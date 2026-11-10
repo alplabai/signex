@@ -208,11 +208,11 @@ const FULLSCREEN_SIZE_TOLERANCE: f32 = 1.5;
 /// MacBook screens a fullscreen window sits below the camera housing and is
 /// shorter than the monitor. With no monitor size the mode decides.
 pub fn is_effectively_fullscreen(
-    mode: iced::window::Mode,
+    fullscreen: bool,
     window_size: (f32, f32),
     monitor_size: Option<iced::Size>,
 ) -> bool {
-    if mode != iced::window::Mode::Fullscreen {
+    if !fullscreen {
         return false;
     }
     match monitor_size {
@@ -331,34 +331,34 @@ mod tests {
 
     #[test]
     fn fullscreen_needs_the_flag_and_a_monitor_sized_window() {
-        use iced::window::Mode::{Fullscreen, Windowed};
+        let (fullscreen, windowed) = (true, false);
         let monitor = Some(iced::Size::new(1728.0, 1117.0));
         assert!(is_effectively_fullscreen(
-            Fullscreen,
+            fullscreen,
             (1728.0, 1117.0),
             monitor
         ));
         // Notched screen: full width, 38 px shorter than the monitor.
         assert!(is_effectively_fullscreen(
-            Fullscreen,
+            fullscreen,
             (1728.0, 1079.0),
             monitor
         ));
         // winit's flag is stale mid-exit: the window is already smaller.
         assert!(!is_effectively_fullscreen(
-            Fullscreen,
+            fullscreen,
             (1400.0, 900.0),
             monitor
         ));
         // Windowed at the monitor's size (e.g. maximized) is not fullscreen.
         assert!(!is_effectively_fullscreen(
-            Windowed,
+            windowed,
             (1728.0, 1117.0),
             monitor
         ));
-        // No monitor size: the mode decides.
-        assert!(is_effectively_fullscreen(Fullscreen, (1400.0, 900.0), None));
-        assert!(!is_effectively_fullscreen(Windowed, (1400.0, 900.0), None));
+        // No monitor size: the flag decides.
+        assert!(is_effectively_fullscreen(fullscreen, (1400.0, 900.0), None));
+        assert!(!is_effectively_fullscreen(windowed, (1400.0, 900.0), None));
     }
 
     #[test]

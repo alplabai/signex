@@ -605,7 +605,7 @@ fn window_during_checkout(message: &WindowMsg) -> DuringCheckout {
         | WindowMsg::DetachedPanelOpened { .. }
         | WindowMsg::NativeMenuFailed(_)
         | WindowMsg::ControlsLayoutDetected(_)
-        | WindowMsg::WindowModeChanged(..)
+        | WindowMsg::WindowFullscreenChanged(..)
         | WindowMsg::MainWindowMonitorSizeRead(_) => DuringCheckout::Hold,
         _ => DuringCheckout::Refuse,
     }

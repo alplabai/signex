@@ -638,10 +638,10 @@ impl Signex {
                 self.ui_state.main_window_monitor_size = size;
                 Task::none()
             }
-            WindowMsg::WindowModeChanged(id, flags) => {
-                // Undocked tabs and detached modals report their own flags.
+            WindowMsg::WindowFullscreenChanged(id, fullscreen) => {
+                // Undocked tabs and detached modals report their own flag.
                 if self.ui_state.main_window_id == Some(id) {
-                    self.ui_state.main_window_mode = flags;
+                    self.ui_state.main_window_fullscreen = fullscreen;
                 }
                 Task::none()
             }

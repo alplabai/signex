@@ -140,7 +140,7 @@ mod tests {
         let (mut app, _task) = Signex::new();
         app.ui_state.window_controls_placement_at_boot = Trailing;
         app.ui_state.window_controls_placement = Trailing;
-        app.ui_state.main_window_mode.fullscreen = true;
+        app.ui_state.main_window_fullscreen = true;
 
         assert_eq!(
             app.main_window_monitor_task(iced::window::Id::unique())
@@ -161,9 +161,9 @@ mod tests {
         app.ui_state.window_controls_placement = Auto;
         assert!(app.window_controls_layout().is_native());
 
-        app.ui_state.main_window_mode.fullscreen = false;
+        app.ui_state.main_window_fullscreen = false;
         let windowed = app.main_window_monitor_task(id).units();
-        app.ui_state.main_window_mode.fullscreen = true;
+        app.ui_state.main_window_fullscreen = true;
         let fullscreen = app.main_window_monitor_task(id).units();
 
         assert!(windowed > 0 && fullscreen == windowed);
