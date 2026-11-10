@@ -464,7 +464,7 @@ impl Signex {
                 preferences_draft_window_controls_placement: window_controls_placement,
                 window_controls_placement_at_boot: window_controls_placement,
                 desktop_button_layout: None,
-                main_window_mode: iced::window::Mode::Windowed,
+                main_window_mode: Default::default(),
                 focused_window: None,
                 main_window_opened: false,
                 lock_unfocused: false,

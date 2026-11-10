@@ -118,11 +118,16 @@ pub enum WindowMsg {
     /// The Linux startup probe finished: the buttons the desktop lists, or
     /// `None` when it could not be read, or the probe's failure reason.
     ControlsLayoutDetected(Result<Option<crate::chrome::desktop::DesktopButtonLayout>, String>),
-    /// The main window's mode (windowed / fullscreen) was read, after a
-    /// resize or a deferred re-query; fullscreen hides the macOS traffic-light inset.
-    MainWindowModeRead(iced::window::Mode),
+    /// A window's maximized / minimized / fullscreen flags changed (the
+    /// fork's `window::Event::ModeChanged`). Only the main window's flags
+    /// are kept; fullscreen hides the macOS traffic-light inset.
+    WindowModeChanged(
+        iced::window::Id,
+        crate::app::state::window_mode::WindowModeFlags,
+    ),
     /// The monitor size was read after a resize; together with the mode it
-    /// tells a real fullscreen window from winit's stale flag mid-exit.
+    /// tells a real fullscreen window from a window still shrinking out of
+    /// fullscreen (the mode event carries no monitor).
     MainWindowMonitorSizeRead(Option<iced::Size>),
     /// View ▸ Window ▸ Tile Horizontally / Tile Vertically (#2247, #2249): show the
     /// main window's documents in tile panes and arrange the main window

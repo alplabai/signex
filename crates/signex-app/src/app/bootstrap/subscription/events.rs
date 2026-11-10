@@ -109,15 +109,7 @@ impl Signex {
             Message::Window(WindowMsg::WindowResizedFor(id, size.width, size.height))
         });
 
-        // A window's OS scale changed (moved to another screen, or the
-        // system setting changed): every window, with its id (#1887).
-        let window_rescale = iced::window::events().filter_map(|(id, event)| match event {
-            iced::window::Event::Moved(_) => Some(Message::Window(WindowMsg::WindowMoved(id))),
-            iced::window::Event::Rescaled(scale) => {
-                Some(Message::Window(WindowMsg::WindowScaleChanged(id, scale)))
-            }
-            _ => None,
-        });
+        let window_events = window_subscriptions::window_events();
 
         // Hover-open timer for the right-click context-menu submenus.
         // Active while ANY menu that owns submenus is open — canvas
@@ -237,7 +229,7 @@ impl Signex {
             window_close,
             window_close_request,
             window_resize,
-            window_rescale,
+            window_events,
             hover_tick,
             hover_tooltip_tick,
             net_hover_tick,

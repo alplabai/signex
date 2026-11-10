@@ -21,6 +21,31 @@ pub(super) fn window_focus() -> Subscription<Message> {
     })
 }
 
+/// Per-window events, each with its window id: moved, OS scale changed
+/// (another screen, or the system setting, #1887), and the mode flags
+/// changed (the fork's `ModeChanged`, one per change, #2256).
+pub(super) fn window_events() -> Subscription<Message> {
+    iced::window::events().filter_map(|(id, event)| match event {
+        iced::window::Event::Moved(_) => Some(Message::Window(WindowMsg::WindowMoved(id))),
+        iced::window::Event::Rescaled(scale) => {
+            Some(Message::Window(WindowMsg::WindowScaleChanged(id, scale)))
+        }
+        iced::window::Event::ModeChanged {
+            maximized,
+            minimized,
+            fullscreen,
+        } => Some(Message::Window(WindowMsg::WindowModeChanged(
+            id,
+            crate::app::state::window_mode::WindowModeFlags {
+                maximized,
+                minimized,
+                fullscreen,
+            },
+        ))),
+        _ => None,
+    })
+}
+
 /// Presses in any window while a net colour chooser is open, so one outside
 /// the palette window closes it. Captured presses count.
 pub(super) fn net_color_chooser_presses(is_open: bool) -> Subscription<Message> {
@@ -125,7 +150,7 @@ pub(super) enum CheckoutInput {
     ClosedWindows,
     /// A window's new size.
     Resizes,
-    /// A window moved or its scale changed.
+    /// A window moved, its scale changed or its mode flags changed.
     MovesAndRescales,
 }
 
@@ -164,15 +189,7 @@ fn checkout_input(
         CheckoutInput::Resizes => iced::window::resize_events().map(|(id, size)| {
             Message::Window(WindowMsg::WindowResizedFor(id, size.width, size.height))
         }),
-        CheckoutInput::MovesAndRescales => {
-            iced::window::events().filter_map(|(id, event)| match event {
-                iced::window::Event::Moved(_) => Some(Message::Window(WindowMsg::WindowMoved(id))),
-                iced::window::Event::Rescaled(scale) => {
-                    Some(Message::Window(WindowMsg::WindowScaleChanged(id, scale)))
-                }
-                _ => None,
-            })
-        }
+        CheckoutInput::MovesAndRescales => window_events(),
     }
 }
 

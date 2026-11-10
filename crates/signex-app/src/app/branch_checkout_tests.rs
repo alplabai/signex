@@ -546,8 +546,9 @@ fn window_reads_are_held_and_agent_edit_results_are_refused() {
         DuringCheckout::Hold
     );
     assert_eq!(
-        during_checkout(&Message::Window(WindowMsg::MainWindowModeRead(
-            iced::window::Mode::Windowed
+        during_checkout(&Message::Window(WindowMsg::WindowModeChanged(
+            iced::window::Id::unique(),
+            Default::default()
         ))),
         DuringCheckout::Hold
     );

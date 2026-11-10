@@ -164,7 +164,7 @@ impl Signex {
                     let before = self.canvas_bounds();
                     self.ui_state.window_size = (w, h);
                     self.follow_main_canvas_resize(before);
-                    return Task::batch([settle, self.main_window_mode_task(id)]);
+                    return Task::batch([settle, self.main_window_monitor_task(id)]);
                 }
                 // An undocked tab window's own size places its overlays.
                 self.follow_undocked_window_resize(id, (w, h));
@@ -638,8 +638,11 @@ impl Signex {
                 self.ui_state.main_window_monitor_size = size;
                 Task::none()
             }
-            WindowMsg::MainWindowModeRead(mode) => {
-                self.ui_state.main_window_mode = mode;
+            WindowMsg::WindowModeChanged(id, flags) => {
+                // Undocked tabs and detached modals report their own flags.
+                if self.ui_state.main_window_id == Some(id) {
+                    self.ui_state.main_window_mode = flags;
+                }
                 Task::none()
             }
             WindowMsg::WindowCloseRequested(id) => {
