@@ -117,6 +117,8 @@ define_ids! {
     PROPERTIES_COLOR_RESET = "properties-color-reset";
     PROPERTIES_UNIT_MM = "properties-unit-mm";
     PROPERTIES_UNIT_MILS = "properties-unit-mils";
+    PROPERTIES_UNIT_INCH = "properties-unit-inch";
+    PROPERTIES_UNIT_UM = "properties-unit-um";
     PROPERTIES_VISIBLE_GRID = "properties-visible-grid";
     PROPERTIES_SNAP_GRID = "properties-snap-grid";
     PROPERTIES_SNAP_TO_HOTSPOTS = "properties-snap-to-hotspots";

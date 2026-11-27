@@ -63,3 +63,15 @@ fn changing_the_unit_drops_the_typed_text() {
     ))));
     assert_eq!(app.document_view.panel_ctx.visible_grid_draft, None);
 }
+
+/// #2640 (Caner, 2026-11-27): picking inch or µm on the Units switch puts
+/// the panel in that unit.
+#[test]
+fn picking_inch_or_um_switches_the_panel_unit() {
+    let mut app = app();
+    for unit in [Unit::Inch, Unit::Micrometer] {
+        let _ = app.update(Message::Dock(DockMessage::Panel(PanelMsg::SetUnit(unit))));
+        assert_eq!(app.ui_state.unit, unit);
+        assert_eq!(app.document_view.panel_ctx.unit, unit);
+    }
+}

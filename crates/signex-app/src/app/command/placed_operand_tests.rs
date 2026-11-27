@@ -517,10 +517,10 @@ fn without_operands_the_command_names_its_properties_row() {
     }
 }
 
-/// #2640: `set_object_position` on a wire is the Start row's edit (the row
-/// stretches the start only since #2605; the operand following it is a
-/// #2640 default, to be confirmed): the start goes to `at`, the end stays,
-/// and the operand and the row leave the same wire.
+/// #2640 (Caner, 2026-11-27): `set_object_position` on a wire is the Start
+/// row's edit (the row stretches the start only since #2605): the start goes
+/// to `at`, the end stays, `keep_wires` bends nothing, the answer has no wire
+/// fields, and the operand and the row leave the same wire.
 #[test]
 fn set_object_position_on_a_wire_is_the_start_rows_edit() {
     let ends = |app: &Signex| {
@@ -530,11 +530,14 @@ fn set_object_position_on_a_wire_is_the_start_rows_edit() {
     let operand_dir = tempfile::tempdir().expect("tempdir");
     let mut by_operand = app_with(operand_dir.path(), sheet());
     let wire = format!("id={}", id(WIRE));
-    answered(run(
+    let answer = answered(run(
         &mut by_operand,
         "set_object_position",
-        &[wire, "at=155,20".into()],
+        &[wire, "at=155,20".into(), "keep_wires=true".into()],
     ));
+    for field in ["moved_wires", "removed_wires", "fallbacks"] {
+        assert!(answer.get(field).is_none(), "{field}: {answer}");
+    }
     let moved = ends(&by_operand);
     let want = (Point::new(155.0, 20.0), Point::new(170.0, 10.0), id(WIRE));
     assert_eq!(moved, want, "the start stretches, the end stays");

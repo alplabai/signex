@@ -797,8 +797,8 @@ set_symbol_parameter id=<uuid> name=Manufacturer [value=..] [document=..]
 ```
 
 - `set_object_position` moves a part, label, sheet symbol, sheet entry, wire
-  or bus (its start), bus entry, junction, no-connect, No-ERC directive or
-  text note so its position is `at`. Its wire handling is in its operands,
+  or bus (its start only, see below), bus entry, junction, no-connect,
+  No-ERC directive or text note so its position is `at`. Its wire handling is in its operands,
   never the person's settings (#2552): `keep_wires` (default `true`) makes
   the wires on a moved part follow it, and `wiring` (default `auto`) bends
   them as the drag wiring mode of that name does (`angle45_start` and

@@ -524,26 +524,26 @@ fn each_pick_list_shows_the_stored_entry() {
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
-/// #2640: the Units switch marks the unit in use, as drawn; inch and µm
-/// have no segment and mark none instead of mm.
+/// #2640 (Caner, 2026-11-27): the Units switch has a segment per unit and
+/// marks the one in use, as drawn (`the_page_switches_report_the_pressed_segment`
+/// presses inch and µm).
 #[test]
-fn the_units_switch_marks_the_unit_in_use_and_none_for_inch() {
-    use signex_types::coord::Unit;
-    let in_unit = |unit: Unit| {
-        let mut ctx = document_options();
-        ctx.unit = unit;
-        ctx
-    };
-    let mm = in_unit(Unit::Mm);
-    let on = segment_fill(&mm, "Units", "mm");
-    let off = segment_fill(&mm, "Units", "mils");
+fn the_units_switch_marks_each_unit_in_use() {
+    use signex_types::coord::Unit::{Inch, Micrometer, Mil, Mm};
+    let units = [Mm, Mil, Inch, Micrometer];
+    let labels = ["mm", "mils", "inch", "µm"];
+    let mut ctx = document_options();
+    ctx.unit = Mm;
+    let on = segment_fill(&ctx, "Units", "mm");
+    let off = segment_fill(&ctx, "Units", "mils");
     assert_ne!(on, off, "mm draws as on");
-    assert_eq!(segment_fill(&in_unit(Unit::Mil), "Units", "mils"), on);
-    assert_eq!(segment_fill(&in_unit(Unit::Mil), "Units", "mm"), off);
-    for unit in [Unit::Inch, Unit::Micrometer] {
-        let ctx = in_unit(unit);
-        assert_eq!(segment_fill(&ctx, "Units", "mm"), off, "{unit:?} is not mm");
-        assert_eq!(segment_fill(&ctx, "Units", "mils"), off, "{unit:?}");
+    for unit in units {
+        ctx.unit = unit;
+        for (shown, label) in units.into_iter().zip(labels) {
+            let want = if shown == unit { on } else { off };
+            let drawn = segment_fill(&ctx, "Units", label);
+            assert_eq!(drawn, want, "{unit:?}: {label}");
+        }
     }
 }
 
@@ -770,8 +770,8 @@ fn a_custom_format_swaps_paper_and_orientation_for_typed_w_and_h() {
     assert!(shows(&shown, "Size") && shows(&shown, "W"), "{shown:#?}");
 }
 
-/// #2531: Format, Orientation and Origin are segmented switches; a press on
-/// a segment reports its value.
+/// #2531: Format, Orientation and Origin (and Units' inch and µm, #2640) are
+/// segmented switches; a press on a segment reports its value.
 #[test]
 fn the_page_switches_report_the_pressed_segment() {
     let mut ctx = document_options();
@@ -786,6 +786,8 @@ fn the_page_switches_report_the_pressed_segment() {
     assert_eq!(pressed("Portrait"), ["SetSheetOrientation(Portrait)"]);
     assert_eq!(pressed("Lower Left"), ["SetPageOrigin(LowerLeft)"]);
     assert_eq!(pressed("Custom"), ["SetPageFormatMode(Custom)"]);
+    assert_eq!(pressed("inch"), ["SetUnit(Inch)"]);
+    assert_eq!(pressed("µm"), ["SetUnit(Micrometer)"]);
 }
 
 /// #2531: the Rules chip shows the empty card, since a sheet has no rules;

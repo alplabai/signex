@@ -192,6 +192,10 @@ properties-color-reset = Reset to Default
 properties-unit-mm = mm
 # Unit toggle: thousandths of an inch.
 properties-unit-mils = mils
+# Unit toggle: inches.
+properties-unit-inch = inch
+# Unit toggle: micrometres.
+properties-unit-um = µm
 properties-visible-grid = Visible Grid
 properties-snap-grid = Snap Grid
 properties-snap-to-hotspots = Snap to Hotspots
