@@ -8,7 +8,9 @@
 //! and each click places a copy as one undo step with the next designator.
 //! Esc, a right-click, a tab switch or a newer pick ends it. A row with no
 //! footprint, or one the board cannot hold, is refused with why in the
-//! Messages panel and nothing is armed. The domain half is
+//! Messages panel and nothing is armed. Graphics on a mechanical layer the
+//! board's layer table does not list are placed, and the Messages panel
+//! names those layers (#3133). The domain half is
 //! `signex_engine::pcb::part_place`.
 
 use std::path::{Path, PathBuf};
@@ -123,6 +125,7 @@ impl Signex {
             )
             .into_string());
         }
+        self.report_unlisted_layers(board, &pn, &resolved.footprint);
         let prefix = self.placement_prefix_for(board, &resolved.placement);
         let part = PartToPlace::new(resolved.footprint, prefix, resolved.placement.value)
             .map_err(|why| refused(&pn, &why.to_string()))?;

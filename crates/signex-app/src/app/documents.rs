@@ -932,6 +932,8 @@ impl FootprintDocument {
     fn restore(&mut self, snap: FootprintHistorySnapshot) {
         // Refused field text belongs to the state that is gone.
         self.state.numeric_buffers.clear();
+        // The snapshot does not keep it, and its indices may point elsewhere.
+        self.state.selected_layer_graphics.clear();
         // The file's id is the live one, not the snapshot's (#2172).
         let live_id = self.file.file_uuid;
         let live_models = std::mem::take(&mut self.file.models);

@@ -107,6 +107,71 @@ impl FpLayer {
     }
 }
 
+/// The colour of a footprint graphic on another board layer (#3133): its
+/// board layer's colour, as on the board. A layer id this build does not
+/// know draws in the Notes colour, so the graphic still shows.
+pub fn layer_graphic_colour(
+    graphic: &signex_library::primitive::footprint::FpLayerGraphic,
+) -> Color {
+    let layer = graphic
+        .board_layer()
+        .unwrap_or(PcbLayer::Technical(TechnicalLayer::Notes));
+    crate::pcb_canvas::layer_style::board_layer_colour(layer)
+}
+
+/// The Layers panel group of a graphic on another board layer (#3133): the
+/// side of its board layer; a board-wide or unknown layer is Board.
+pub fn layer_graphic_side(
+    graphic: &signex_library::primitive::footprint::FpLayerGraphic,
+) -> FpSide {
+    match graphic.board_layer().and_then(PcbLayer::side) {
+        Some(signex_types::pcb_layer::BoardSide::Top) => FpSide::Top,
+        Some(signex_types::pcb_layer::BoardSide::Bottom) => FpSide::Bottom,
+        None => FpSide::Board,
+    }
+}
+
+/// A Layers panel row for the graphics of a footprint on one other board
+/// layer (#3133).
+#[derive(Debug, Clone, PartialEq)]
+pub struct OtherLayerRow {
+    /// The board layer id the graphics carry; the eye sends it.
+    pub id: String,
+    /// The layer the id names; `None` for one this build does not know.
+    pub layer: Option<PcbLayer>,
+    pub side: FpSide,
+    pub colour: Color,
+    pub visible: bool,
+}
+
+/// The rows of the board layers `fp`'s graphics on other layers use, each
+/// once, in board layer order (unknown ids last, by name); `hidden` lists
+/// the ids the panel hides.
+pub fn other_layer_rows(
+    fp: &signex_library::primitive::Footprint,
+    hidden: &[String],
+) -> Vec<OtherLayerRow> {
+    let mut rows: Vec<OtherLayerRow> = Vec::new();
+    for g in &fp.layer_graphics {
+        if rows.iter().any(|r| r.id == g.layer.as_str()) {
+            continue;
+        }
+        rows.push(OtherLayerRow {
+            id: g.layer.0.clone(),
+            layer: g.board_layer(),
+            side: layer_graphic_side(g),
+            colour: layer_graphic_colour(g),
+            visible: !hidden.iter().any(|h| h == g.layer.as_str()),
+        });
+    }
+    let order = |row: &OtherLayerRow| {
+        let at = row.layer.and_then(|l| PcbLayer::all().position(|p| p == l));
+        (at.unwrap_or(usize::MAX), row.id.clone())
+    };
+    rows.sort_by_key(order);
+    rows
+}
+
 /// How the footprint canvases draw the layers. The colours always come
 /// from the board palette ([`FpLayer::color`]); the variant only picks the
 /// drawing style around them.

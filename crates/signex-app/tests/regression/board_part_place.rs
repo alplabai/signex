@@ -280,3 +280,57 @@ fn a_part_the_board_cannot_hold_is_refused_with_its_reason() {
     click(&mut app, 0.0, 0.0);
     assert_eq!(text(&app), before, "no bare tag or footprint was placed");
 }
+
+/// #3133: a footprint with graphics on a mechanical layer the board's layer
+/// table does not list is placed with them on that layer, and Messages names
+/// the layer.
+#[test]
+fn graphics_on_an_unlisted_mechanical_layer_are_placed_and_named() {
+    let Fixture { mut app, _tmp } = open();
+    let key = key_of(&app, "STOCK-D");
+    let mut resolved = signex_app::library::place::resolve_board_part(
+        &key.library_path,
+        &key.table,
+        key.row_id,
+        None,
+        &[],
+    )
+    .expect("STOCK-D resolves");
+    let mut mechanical = resolved
+        .footprint
+        .graphics
+        .first()
+        .cloned()
+        .expect("the stock footprint has graphics");
+    mechanical.layer = "Mechanical5".into();
+    resolved.footprint.graphics.push(mechanical);
+    let board = app.document_state.tabs[app.document_state.active_tab]
+        .path
+        .clone();
+    let since = diagnostics::newest_entry_id().unwrap_or(0);
+    let arm_epoch = app.interaction_state.placement_epoch;
+    settle(
+        &mut app,
+        Message::Library(LibraryMessage::BoardPartResolved {
+            board,
+            window: None,
+            arm_epoch,
+            result: Ok(Box::new(resolved)),
+        }),
+    );
+    assert_eq!(carry(&app), Some(CarryKind::Place), "the part is armed");
+    let said = diagnostics::recent_entries().iter().any(|e| {
+        e.id > since
+            && e.message.replace(['\u{2068}', '\u{2069}'], "").contains(
+                "STOCK-D has footprint graphics on Mechanical 5, which this board does not list",
+            )
+    });
+    assert!(said, "Messages names the layer");
+    click(&mut app, 0.0, 10.0);
+    let fp = placed(&app).pop().expect("placed");
+    assert!(
+        fp.graphics.iter().any(|g| g.layer == "Mechanical5"),
+        "{:?}",
+        fp.graphics.iter().map(|g| &g.layer).collect::<Vec<_>>()
+    );
+}

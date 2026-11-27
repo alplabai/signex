@@ -175,6 +175,7 @@ fn draw_editor_state(editor: &FootprintEditorState, fp: &Footprint, at: &Preview
         silk_f: &fp.silk_f,
         silk_b: &fp.silk_b,
         generated_silk: &fp.generated.silk,
+        layer_graphics: &fp.layer_graphics,
         zoom_step: 1.1,
         trackpad_pan: false,
         wheel_mode: Default::default(),
@@ -365,6 +366,65 @@ fn the_place_pad_ghost_draws_the_next_pads_slot() {
     // The ghost is drawn at all: without the Place Pad tool there is none.
     let no_tool = draw_editor_state(&FootprintEditorState::from_footprint(&fp), &fp, &at);
     assert_ne!(no_tool.dump, round, "the Place Pad ghost is drawn");
+/// #3133: the preview and the editor both draw the graphics on other board
+/// layers: a mechanical line, an assembly circle and a mechanical string,
+/// inside the footprint so the fit stays the same.
+#[test]
+fn both_views_draw_the_graphics_on_other_layers() {
+    use signex_library::primitive::footprint::FpLayerGraphic;
+    use signex_types::pcb_layer::{MechanicalLayer, PcbLayer, TechnicalLayer};
+
+    let mechanical = PcbLayer::Mechanical(MechanicalLayer::new(2).unwrap());
+    let assembly = PcbLayer::Technical(TechnicalLayer::AssemblyTop);
+    let fp = fixture();
+    let mut with = fp.clone();
+    with.layer_graphics = vec![
+        FpLayerGraphic::new(
+            mechanical,
+            FpGraphic::drawn(
+                FpGraphicKind::Line {
+                    from: [-1.0, 1.0],
+                    to: [1.0, 1.0],
+                },
+                0.1,
+                false,
+            ),
+        ),
+        FpLayerGraphic::new(
+            assembly,
+            FpGraphic::drawn(
+                FpGraphicKind::Circle {
+                    center: [0.0, 0.5],
+                    radius: 0.3,
+                },
+                0.1,
+                false,
+            ),
+        ),
+        FpLayerGraphic::new(
+            mechanical,
+            FpGraphic::drawn(
+                FpGraphicKind::Text {
+                    position: [0.0, -0.5],
+                    content: "MECH".into(),
+                    size: 0.5,
+                    frame: None,
+                },
+                0.0,
+                false,
+            ),
+        ),
+    ];
+    let (plain, drawn) = (preview_of(&fp), preview_of(&with));
+    assert_eq!(plain.bbox_mm(), drawn.bbox_mm(), "the fit is unchanged");
+    let state = show(&plain);
+    let (before, after) = (draw_preview(&plain, &state), draw_preview(&drawn, &state));
+    assert_eq!(after.paths(), before.paths() + 2, "the line and the circle");
+    assert!(after.has_text("MECH") && !before.has_text("MECH"));
+
+    let (before, after) = (draw_editor(&fp, &state), draw_editor(&with, &state));
+    assert_eq!(after.paths(), before.paths() + 2, "the line and the circle");
+    assert!(after.has_text("MECH") && !before.has_text("MECH"));
 }
 
 #[test]

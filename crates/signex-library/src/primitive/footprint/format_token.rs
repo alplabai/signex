@@ -4,7 +4,9 @@
 //! `snxfpt/1.1` byte for byte; one that embeds a STEP model writes
 //! `snxfpt/1.4` (#3108), as does one whose pad sets its own thermal relief
 //! (#2593), and one with any of the 1.5 content
-//! (`FootprintFile::needs_1_5`) writes [`SNXFPT_FORMAT_V1_5`].
+//! (`FootprintFile::needs_1_5`) writes [`SNXFPT_FORMAT_V1_5`]. One with
+//! graphics on other board layers (`FootprintFile::needs_1_7`, #3133)
+//! writes [`SNXFPT_FORMAT_V1_7`]; `snxfpt/1.6` belongs to another change.
 
 use signex_types::format_version::{FormatVersion, MissingToken, NewerMinor};
 
@@ -37,10 +39,18 @@ pub(super) const SNXFPT_FORMAT_V1_4: &str = "snxfpt/1.4";
 /// by name. Wins over every lower token.
 pub(super) const SNXFPT_FORMAT_V1_5: &str = "snxfpt/1.5";
 
+/// Written while the file holds any 1.7 content (`FootprintFile::needs_1_7`):
+/// a lower build would ignore the graphics on other board layers and lose
+/// them on save, so it refuses the file by name. Wins over every lower token.
+pub(super) const SNXFPT_FORMAT_V1_7: &str = "snxfpt/1.7";
+
 /// `.snxfpt` version policy. A newer token, minor included, is refused by
 /// name: an older build cannot tell which of its shapes it would misread.
+// `snxfpt/1.6` belongs to another batch and is not on this branch yet: add it
+// to `readable` (between 1.5 and 1.7) when that batch merges; `current`
+// stays 1.7.
 pub(super) const FOOTPRINT_FILE_VERSION: FormatVersion = FormatVersion {
-    current: SNXFPT_FORMAT_V1_5,
+    current: SNXFPT_FORMAT_V1_7,
     readable: &[
         "snxfpt/1",
         SNXFPT_FORMAT_V1_1,
@@ -48,6 +58,7 @@ pub(super) const FOOTPRINT_FILE_VERSION: FormatVersion = FormatVersion {
         SNXFPT_FORMAT_V1_3,
         SNXFPT_FORMAT_V1_4,
         SNXFPT_FORMAT_V1_5,
+        SNXFPT_FORMAT_V1_7,
     ],
     newer_minor: NewerMinor::Refused,
     missing: MissingToken::Refused,
@@ -58,6 +69,9 @@ impl FootprintFile {
     /// file whose last model, link, sweep or generated feature goes drops
     /// back down.
     pub fn format_token(&self) -> &'static str {
+        if self.needs_1_7() {
+            return SNXFPT_FORMAT_V1_7;
+        }
         if self.needs_1_5() {
             return SNXFPT_FORMAT_V1_5;
         }
@@ -81,6 +95,16 @@ impl FootprintFile {
         } else {
             SNXFPT_FORMAT_V1_1
         }
+    }
+
+    /// Whether the file holds content only [`SNXFPT_FORMAT_V1_7`] carries.
+    /// One rule for every 1.7 trigger: a footprint with graphics on other
+    /// board layers (`layer_graphics`, #3133). A file without any keeps its
+    /// lower token, byte for byte.
+    fn needs_1_7(&self) -> bool {
+        self.footprints
+            .iter()
+            .any(|fp| !fp.layer_graphics.is_empty())
     }
 
     /// Whether the file holds content only [`SNXFPT_FORMAT_V1_5`] carries. One rule

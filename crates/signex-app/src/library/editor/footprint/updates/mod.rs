@@ -17,6 +17,9 @@ mod attempt;
 mod attempt_tests;
 mod context_menu;
 mod geometry;
+mod layer_graphics;
+#[cfg(test)]
+mod layer_graphics_tests;
 #[cfg(test)]
 mod no_edit_tests;
 mod pad_scope;
@@ -393,6 +396,9 @@ fn route_primitive_edit(editor: &mut crate::app::FootprintDocument, msg: Footpri
             pad_scope::apply(editor, PadScope::Cancel);
         }
         FootprintEditorMsg::PadScopeAnswered(scope) => pad_scope::apply(editor, scope),
+        FootprintEditorMsg::SelectLayerGraphics(..) | FootprintEditorMsg::SelectBoxed { .. } => {
+            layer_graphics::apply(editor, msg)
+        }
         FootprintEditorMsg::SelectActiveIdx(..)
         | FootprintEditorMsg::ToggleSelectionFilter(..)
         | FootprintEditorMsg::SelectSilkF(..)
@@ -610,6 +616,8 @@ fn mutates_footprint_state(msg: &FootprintEditorMsg) -> bool {
         | SelectPad(_)
         | SelectPads(_)
         | SelectSilkF(_)
+        | SelectLayerGraphics(_)
+        | SelectBoxed { .. }
         | SetSelectionMode2d(_)
         | SelectAllOnLayer
         | LassoArm

@@ -480,6 +480,10 @@ pcb-place-part-refused = { $part } cannot be placed on a board: { $reason }. Not
 # Messages line when the board was closed or switched away from while the
 # part was being read.
 pcb-place-part-board-gone = The board { $board } is no longer active; { $part } was not placed.
+# Messages line when the part's footprint has graphics on mechanical layers
+# the board's layer table does not list (#3133); $layers names them, joined
+# with commas. The graphics are placed on those layers all the same.
+pcb-place-part-layers-missing = { $part } has footprint graphics on { $layers }, which this board does not list; they are placed on those layers. Add the layers to the board to work with them.
 
 ## The board 3D view (#2390) and its toolbar (mockup row 175).
 

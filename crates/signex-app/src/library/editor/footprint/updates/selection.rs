@@ -99,6 +99,7 @@ fn select_silk_f(editor: &mut crate::app::FootprintDocument, sel: Option<usize>)
     editor.state.selected_silk_f = sel;
     if sel.is_some() {
         editor.state.selected_pad = None;
+        editor.state.selected_layer_graphics.clear();
     }
     editor.canvas_cache.clear();
 }
@@ -172,6 +173,9 @@ fn cursor_at(editor: &mut crate::app::FootprintDocument, x_mm: f64, y_mm: f64, p
 
 fn select_pad(editor: &mut crate::app::FootprintDocument, sel: Option<usize>) {
     editor.state.selected_pad = sel;
+    // A pad click, or a click on nothing, ends a selection of graphics on
+    // other layers (#3133).
+    editor.state.selected_layer_graphics.clear();
     // v0.27 — single-pad select replaces the multi-select
     // extras too. Multi-select uses FootprintSelectPads.
     editor.state.selected_pads_extra.clear();
@@ -204,6 +208,7 @@ fn select_pads(editor: &mut crate::app::FootprintDocument, mut pads: Vec<usize>)
     // [3, 7] selected.
     pads.sort_unstable();
     pads.dedup();
+    editor.state.selected_layer_graphics.clear();
     if pads.is_empty() {
         editor.state.selected_pad = None;
         editor.state.selected_pads_extra.clear();
@@ -283,6 +288,8 @@ fn delete_selected(editor: &mut crate::app::FootprintDocument) {
         FootprintEditorState::sync_pads_to_primitive(state, primitive);
         any
     });
+    // #3133: the selected graphics on other layers go in the same step.
+    let did_delete = super::layer_graphics::delete_selected(editor) || did_delete;
     if did_delete {
         editor.canvas_cache.clear();
         editor.mark_dirty();

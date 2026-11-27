@@ -412,6 +412,21 @@ on the clipboard), Find Similar, and **Delete** last. In the symbol editor the m
 **Rotate Selection** and **Align ▸ Align To Grid**, then Join into Polygon,
 Select All, Deselect All, Fit to Window and **Delete**.
 
+A footprint can carry graphics on board layers other than the silkscreen and
+the assembly outline: mechanical layers, the board's assembly layers, the
+courtyard and the documentation layers, for example from a converted library.
+The footprint editor and the footprint previews draw them in their board
+layer's colour, under the silkscreen, and Fit to Window frames them. The
+Layers panel lists each such layer the footprint uses under its side, with an
+eye that hides or shows its graphics; Show all and Top side only include
+them. Click one with the Select tool, or drag a box over several, to select
+them, and press `Delete` to remove them with the rest of the selection (one
+undo step). The drawing tools still draw on the silkscreen only; drawing on
+another layer is planned (#3205). Placing the part, Update PCB and Change
+Footprint copy each graphic to the same board layer; when the board does not
+list one of those mechanical layers, the Messages panel names it and the
+graphics are placed on it anyway.
+
 `Ctrl+G` in the footprint editor opens **Grid Properties**. Set the **Step**
 (both axes, in mm), the **Multiplier** (1, 2, 5 or 10; the coarse spacing shows
 beside it), and how the fine and the coarse grid draw (**Lines**, **Dots** or

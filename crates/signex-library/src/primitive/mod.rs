@@ -26,10 +26,7 @@ pub use container_merge::{ContainerMerge, DuplicatedUuid};
 pub use copy_for_library::unique_copy_name;
 pub use footprint::{
     Body3D, BodyShape, Drill, EmbeddedModel, EmbeddedModels, Footprint, FootprintFile,
-    FootprintFileError, FpGraphic, FpGraphicKind, LayerId, LoadRepair, MAX_MODEL_BYTES,
-    MODEL_DEFLATE_LEVEL, MODEL_ENCODING, ModelError, ModelFault, MountStyle, Pad, PadKind,
-    PadShape, Polygon, StepAttachment, StepFileRefusal, read_step_file_to_attach,
-    step_model_hash, textconv_footprint_text,
+    FootprintFileError, FpGraphic, FpGraphicKind, LayerId, LoadRepair, MAX_MODEL_BYTES, MODEL_DEFLATE_LEVEL, MODEL_ENCODING, ModelError, ModelFault, MountStyle, Pad, PadKind, PadShape, Polygon, StepAttachment, StepFileRefusal, read_step_file_to_attach, step_model_hash, textconv_footprint_text, FpLayerGraphic,
 };
 pub use ref_::PrimitiveRef;
 pub use sim::{SimFile, SimFileError, SimKind, SimModel};

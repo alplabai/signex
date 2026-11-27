@@ -243,6 +243,8 @@ fn footprint_msg_is_view_only(msg: &FootprintEditorMsg) -> bool {
             | F::SelectPad(_)
             | F::SelectPads(_)
             | F::SelectSilkF(_)
+            | F::SelectLayerGraphics(_)
+            | F::SelectBoxed { .. }
             | F::SetSelectionMode2d(_)
             | F::SelectAllOnLayer
             | F::LassoArm

@@ -7,8 +7,8 @@
 //! because a canvas frame cannot be replayed without a window.
 //!
 //! Kept in step with `draw_silk_graphics` (draw/silk.rs), `draw_courtyard`
-//! (draw/layers.rs) and `draw_pad_number` (draw/pad.rs); `parity_tests`
-//! pins the geometry. One shared lowering is epic #662.
+//! and `draw_layer_graphics` (draw/layers.rs) and `draw_pad_number`
+//! (draw/pad.rs); `parity_tests` pins the geometry. One shared lowering is epic #662.
 
 use iced::Color;
 use signex_gfx::primitive::arc::Arc;
@@ -17,10 +17,10 @@ use signex_gfx::primitive::line::LineSegment;
 use signex_gfx::primitive::polygon::GpuPolygon;
 use signex_gfx::primitive::text::{TextHAlign, TextItem, TextVAlign};
 use signex_gfx::scene::Scene;
-use signex_library::primitive::footprint::{FpGraphic, FpGraphicKind};
+use signex_library::primitive::footprint::{FpGraphic, FpGraphicKind, FpLayerGraphic};
 
 use super::PreviewFootprint;
-use crate::library::editor::footprint::layers::FpLayer;
+use crate::library::editor::footprint::layers::{FpLayer, layer_graphic_colour};
 
 /// Stroke of a graphic that stores none (`stroke_width == 0`), mm.
 const DEFAULT_STROKE_MM: f32 = 0.1;
@@ -74,7 +74,23 @@ fn text(content: &str, at: [f32; 2], em_mm: f32, color: [f32; 4]) -> TextItem {
 }
 
 fn graphics(scene: &mut Scene, items: &[FpGraphic], layer: FpLayer) {
-    let base = rgba(layer.color());
+    graphics_in(scene, items, rgba(layer.color()));
+}
+
+/// The graphics on other board layers (#3133), each in its board layer's
+/// colour, shapes first and text last as `draw_layer_graphics` draws them.
+fn layer_graphics(scene: &mut Scene, items: &[FpLayerGraphic]) {
+    for text_pass in [false, true] {
+        for g in items {
+            if matches!(g.graphic.kind, FpGraphicKind::Text { .. }) == text_pass {
+                let one = std::slice::from_ref(&g.graphic);
+                graphics_in(scene, one, rgba(layer_graphic_colour(g)));
+            }
+        }
+    }
+}
+
+fn graphics_in(scene: &mut Scene, items: &[FpGraphic], base: [f32; 4]) {
     // Shapes first, text last, as the canvas orders them.
     for text_pass in [false, true] {
         for g in items {
@@ -156,10 +172,12 @@ fn graphics(scene: &mut Scene, items: &[FpGraphic], layer: FpLayer) {
 
 impl PreviewFootprint {
     /// Everything the Components-panel preview draws, front and back, as one
-    /// scene: fab, silk, courtyard, pads, then the pad numbers.
+    /// scene: the other layers' graphics, fab, silk, courtyard, pads, then
+    /// the pad numbers.
     pub fn scene(&self) -> Scene {
         let mut scene = self.board_pads().clone();
         let input = self.layer_input();
+        layer_graphics(&mut scene, self.layer_graphics());
         graphics(&mut scene, self.fab_b(), FpLayer::BFab);
         graphics(&mut scene, input.silk_b, FpLayer::BSilks);
         graphics(&mut scene, self.fab_f(), FpLayer::FFab);

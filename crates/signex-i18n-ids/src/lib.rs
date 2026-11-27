@@ -395,6 +395,7 @@ define_ids! {
     PCB_PLACE_PART_HINT = "pcb-place-part-hint";
     PCB_PLACE_PART_REFUSED = "pcb-place-part-refused";
     PCB_PLACE_PART_BOARD_GONE = "pcb-place-part-board-gone";
+    PCB_PLACE_PART_LAYERS_MISSING = "pcb-place-part-layers-missing";
     LIBRARY_BROWSER_SEARCH = "library-browser-search";
     LIBRARY_BROWSER_ADD_COMPONENT = "library-browser-add-component";
     LIBRARY_BROWSER_SUMMARY = "library-browser-summary";

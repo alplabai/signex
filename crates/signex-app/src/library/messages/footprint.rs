@@ -87,6 +87,17 @@ pub enum FootprintEditorMsg {
     /// v0.18.18 — delete the selected silk-front graphic.
     DeleteSilkF,
 
+    /// A click picked these `layer_graphics` entries (#3133); empty clears.
+    /// Replaces the pad and silk selection.
+    SelectLayerGraphics(Vec<usize>),
+
+    /// A box selection's result (#3133): the pads and the `layer_graphics`
+    /// entries it took, each list as `SelectPads` takes its own.
+    SelectBoxed {
+        pads: Vec<usize>,
+        layer_graphics: Vec<usize>,
+    },
+
     /// v0.18.14 — Selection Filter pill toggle from the unified
     /// active bar. Mirrors the panel-side
     /// `PanelMsg::FpEditorToggleSelectionFilter` but flows through
