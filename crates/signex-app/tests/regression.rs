@@ -573,6 +573,8 @@ mod library_place_footprint;
 mod library_place_symbol;
 #[path = "regression/library_place_ui.rs"]
 mod library_place_ui;
+#[path = "regression/library_place_value.rs"]
+mod library_place_value;
 #[path = "regression/library_stock_copy.rs"]
 mod library_stock_copy;
 #[path = "regression/library_stock_editable.rs"]

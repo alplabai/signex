@@ -43,6 +43,7 @@ pub mod manufacturer;
 pub mod param;
 pub mod param_edit;
 pub mod part_footprint;
+pub mod placed_value;
 pub mod pricing;
 pub mod pricing_refresh;
 pub mod primitive;
@@ -136,6 +137,7 @@ pub use param_edit::{
     MeasurementParts, blank_slot_value, commit_measurement, commit_slot_measurement,
     slot_field_seed, slot_problem, slot_unit, violation_words,
 };
+pub use placed_value::VALUE_PARAM;
 pub use pricing::{
     CachedPricing, DroppedUpdate, PricingError, PricingUpdate, RowPricing, StoreOutcome, age_label,
     current_pricing, distributor_key, format_price,

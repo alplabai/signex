@@ -33,6 +33,10 @@ the user's click.
   the user blanks Manufacturer, MPN or the footprint on one part, Update /
   Apply fills it from the row. A value the row leaves empty never clears the
   part's own.
+- **The value is not followed.** Update / Apply compares the footprint,
+  Manufacturer and MPN only. A part's value is taken from the row when it is
+  placed or changed (`ComponentRow::placed_value`: the Value parameter, else
+  the MPN, else the symbol comment, #3131) and stays the part's own after.
 
 ## Cost
 
