@@ -27,7 +27,9 @@ From the top: the toolbar, then the side panel, the editor and the
 preview, then the status footer.
 
 **Toolbar.** Source | Split | Preview. Insert reference, Calculation,
-Measurement, Figure, Block (Note, Issue, Decision). At the end: Export PDF…
+Measurement, Figure, Block (a dropdown under the button: Note, Issue,
+Decision, Python cell; a Python cell is written even before a runtime can
+run it, and its page says it has not run). At the end: Export PDF…
 and Save. Export PDF… opens the PDF export dialog (`docs/NOTEBOOK_PDF.md`)
 on the page in view; it is greyed until the notebook is saved, since the
 export reads the file on disk. With no
@@ -37,13 +39,28 @@ file a newer Signex wrote opens read-only: no insert buttons, Save greyed.
 **Views.** The tab opens in Split. Source shows the editor alone, Preview
 the pages alone. The view is kept per project while it is loaded.
 
+**Narrow tabs.** The editor and the page each keep at least 26 em. When
+the side panel (17 em), the editor, the page and the margin lane (22 em)
+do not fit, the lane folds first: a Hide margin lane / Show margin lane
+toggle at the top right of the page, with the lane over the page while it
+is shown; a new card or timeline shows it again. When the side panel and
+the two panes still do not fit, the side panel folds to a strip of three
+buttons (Outline, Pages, References); a button opens that panel over the
+editor and Esc or the same button closes it. At 1440 x 900 with the
+default docks the lane folds and the side panel stays. The editor's
+header strip wraps "Recompiles as you type" in the room it has, and each
+pane clips what it draws.
+
 **Side panel.** Outline, Pages or References.
 
 - Outline: the sections, numbered as the report numbers them (`2.1`), then
   figures and tables (each numbered on its own), then the annotation blocks
   with their ids. It is read from the source, so it is there while the
   notebook does not compile; chapters show where they are included. A row
-  in the notebook file moves the cursor to its line.
+  in the notebook file moves the cursor to its line. A reading written
+  inside a Measurement block is a row of that block and is not listed.
+  Each row shows, at its right, the page it prints on in the last good
+  compile (from the page map), greyed while the newest compile failed.
 - Pages: a thumbnail of each page of the last good compile; a press shows
   that page in the preview.
 - References: each part, pin and net the notebook names, once.
@@ -53,9 +70,20 @@ Signex owns: `+++ header (TOML) · 31 references · managed by Signex +++`.
 The body follows, with line numbers in the file's own numbering, Typst
 colours (headings, functions, references, strings, numbers, math, labels,
 comments, raw text) and a band on the cursor's line. A line with an error
-has a red dot in the gutter and a red wash; a warning is amber. Under the
-editor: the first error with its hints and Go to error, then the Problems
-strip with every problem as `file line:column message`.
+has a red dot in the gutter and a red wash; a warning is amber. The first
+error's peek (its message, its hints and Go to error) is drawn under its
+line and scrolls with the code, so it leaves the view when its line does;
+under the editor the Problems strip lists every problem as `file
+line:column message`. The peek's place comes from the line height, since
+the text editor reports no positions; the picker takes the place of the
+peek while it is open.
+
+**Find.** Ctrl+F opens a bar over the editor: the text to find, the match
+count (`2 of 7`), previous and next, and close. Matching ignores case.
+Every match is coloured through the editor's highlighter and the line of
+the selected match gets the accent band; Enter or F3 selects the next
+match, Shift+Enter or Shift+F3 the previous one, wrapping, and the preview
+follows the selection. Esc closes the bar. There is no replace.
 
 **Preview.** The page under the page navigator (`page 3 of 12`, Previous
 page, Next page). The page follows the theme: under Graphite Dark it is
@@ -66,8 +94,11 @@ keeps the last good compile under a red banner: "Compile failed at line
 fixed." with Go to error.
 
 **Footer.** The compile result (`Compiled in 41 ms · 12 pages`, or
-`Compile failed · 1 error · preview from 14:02:18`), the references, the
-calculation, measurement and issue counts, the save state (`Unsaved,
+`Compile failed · 1 error · preview from 14:02:18`), the references, one
+count per kind (`3 calculations · 9 measurements · 2 open issues`, the
+Measurement blocks and the Issue blocks marked open), then `· 1 fail` when
+a reading fails and `· 1 stale attachment` when there are any (the
+readings are not counted again), the save state (`Unsaved,
 written on Save`, `Saved 14:02`, read-only), and `Ln 48, Col 45 · Typst ·
 UTF-8`.
 
@@ -128,8 +159,11 @@ On the tab: Ctrl+S saves the notebook, Ctrl+\ cycles Source, Split and
 Preview, F8 moves to the next problem (wrapping), Ctrl+Shift+M inserts a
 measurement. Typing `@` opens the reference picker instead of typing an
 `@` (Typst reads `@` as a label reference); in the picker Up and Down move,
-Enter inserts the stored call (`#component("R7")`), Esc closes it. Esc
-also closes the Block menu.
+Enter inserts the stored call (`#component("R7")`), Esc closes it. Ctrl+F
+opens the find bar; while it is open F3 and Shift+F3, and Shift+Enter,
+step through the matches. Esc closes, one at a time: the picker, the
+page's reference menu, the find bar, the side panel opened over the
+editor, the Block menu.
 
 ## Inserts
 
@@ -141,9 +175,12 @@ also closes the Block menu.
   `DEC-001`, `NOTE-001`). An Issue starts `open`, a Decision `proposed`.
 - A block or a figure starts on a line of its own.
 
-The picker lists the parts, then the nets, of the design the project's
-last notebook read built (mockup row 196), filtered as you type; `U3.`
-lists the pins of U3. The read starts when the tab opens.
+The picker opens at the cursor, under the line being typed (mockup row
+195). It lists the parts, then the pins and nets under their own heading,
+of the design the project's last notebook read built (mockup row 196),
+filtered as you type; `U3.` lists the pins of U3. A part row reads its
+value, footprint and sheet (`R7 100 kΩ 1 % · 0402 · power`). The count
+and the keys are under the list. The read starts when the tab opens.
 
 ## Margin lane
 
@@ -156,15 +193,17 @@ cursor, Mark still valid writes the current part values into the text (an
 edit, written on Save), Show change cross-probes the part. References lists
 the references resolved against the design with their uses, a stale one in
 the warning colour, under "31 references · 3 stale"; the status footer adds
-the measurement counts.
+the failing readings and the stale attachments.
 
 ## State
 
 The notebook document (the path, where its read stands, the file, the body
 as typed, the header lines, the chapters, the save state) is a
 `signex_notebook::NotebookDocument` in `DocumentState::notebooks`; the
-editor, the view, the panels, the compile and preview, the picker and the
-lane are the tab's state in `UiState::notebook_tabs`.
+editor, the view, the panels, the compile and preview, the picker, the
+lane, the find bar, what was opened of the folded panes and the Outline's
+page numbers are the tab's state in `UiState::notebook_tabs`; none of them
+is written to the notebook file.
 
 ## Saving
 
@@ -202,6 +241,7 @@ without its operands.
 
 ## Not yet
 
-- Page numbers in the outline.
-- Find (Ctrl+F) and folding per section in the editor.
-- The inline peek is drawn under the editor, not under its line.
+- Folding per section in the editor (mockup row 195) is not built: the
+  text editor cannot hide lines, and drawing a projected text without the
+  folded lines would make every edit and undo map between two texts. It is
+  recorded as a decision (Question 30) with a follow-up issue.
