@@ -449,6 +449,7 @@ fn renaming_a_listed_file_inside_a_skipped_library_is_refused() {
         error.contains("is open read-only because its Git history is missing"),
         "{error}"
     );
+    assert_history_missing_notice(&app);
 }
 
 /// A file inside the library that the project does not list takes the

@@ -413,12 +413,9 @@ impl LibraryState {
     /// because its Git history is missing.
     pub fn is_history_missing_target(&self, path: &Path) -> bool {
         let path = resolved_path(path);
-        self.open_libraries.iter().any(|lib| {
-            self.is_history_missing(&lib.root)
-                && lib
-                    .root_dir()
-                    .is_some_and(|dir| path.starts_with(resolved_path(dir)))
-        })
+        self.open_libraries
+            .iter()
+            .any(|lib| self.is_history_missing(&lib.root) && lib_contains(lib, &path))
     }
 
     /// Display name of a library mounted read-only because its Git history
@@ -431,10 +428,7 @@ impl LibraryState {
             .iter()
             .find(|lib| {
                 self.is_history_missing(&lib.root)
-                    && (resolved_path(&lib.root).starts_with(&path)
-                        || lib
-                            .root_dir()
-                            .is_some_and(|dir| path.starts_with(resolved_path(dir))))
+                    && (resolved_path(&lib.root).starts_with(&path) || lib_contains(lib, &path))
             })
             .map(|lib| lib.display_name.clone())
     }
@@ -973,6 +967,12 @@ impl std::fmt::Debug for OpenLibrary {
             .field("total_rows", &self.total_rows())
             .finish()
     }
+}
+
+/// True when the already resolved `path` lies inside `lib`'s directory.
+fn lib_contains(lib: &OpenLibrary, path: &Path) -> bool {
+    lib.root_dir()
+        .is_some_and(|dir| path.starts_with(resolved_path(dir)))
 }
 
 /// `path` with symlinks, `..` and case differences resolved. A path
