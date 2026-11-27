@@ -166,6 +166,12 @@ fn run_headless(
     if let Some(path) = user_shortcuts {
         session.edit_user_shortcuts_at(path);
     }
+    // #2977 (M4 of the 2026-11-27 security review): only a run that holds
+    // `run-cells` runs notebook cells, and then only those the person
+    // allowed for this project folder in Signex.
+    if options.capabilities.contains(&Capability::RunCells) {
+        session.allow_cells(signex_app::headless::user_cell_trust_answers());
+    }
     let report = drive(&mut session, options, input, out)?;
 
     let unsaved = session.finish()?;

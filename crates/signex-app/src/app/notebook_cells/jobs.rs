@@ -6,7 +6,10 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use signex_cell_runtime::{CellLimits, ProcessRunner, RuntimeProblem, StopFlag, open_runtime};
+use signex_cell_runtime::{
+    CellLimits, ProcessRunner, RuntimeProblem, StopFlag, cells_run_here, is_link,
+    linked_cell_folder, make_real_folder, open_runtime,
+};
 use signex_notebook::attachment::DesignValues;
 use signex_notebook::cell::{
     CELL_CACHE_PATH, CellCache, CellRunner, NoRuntime, PythonCell, RunContext, RunReport,
@@ -25,8 +28,13 @@ pub(crate) fn runtime_data_dir() -> Option<PathBuf> {
     dirs::data_local_dir().map(|dir| dir.join("signex"))
 }
 
-/// Blocking: the runtime as it is on disk now.
+/// Blocking: the runtime as it is on disk now. Where the OS cannot confine
+/// a worker no runtime is ready, whatever is installed
+/// (`signex_cell_runtime::cells_run_here`, #3215).
 pub(super) fn check_runtime(data_dir: Option<&Path>) -> RuntimeState {
+    if !cells_run_here() {
+        return RuntimeState::Missing(RuntimeProblem::NoConfinement);
+    }
     match data_dir {
         None => RuntimeState::Missing(RuntimeProblem::NotInstalled),
         Some(dir) => match open_runtime(dir) {
@@ -36,20 +44,32 @@ pub(super) fn check_runtime(data_dir: Option<&Path>) -> RuntimeState {
     }
 }
 
-/// Blocking: the project's cell results; none when the file is missing or
-/// this build cannot read it (it is a cache).
+/// Blocking: the project's cell results; none when the file is missing,
+/// is a link, or this build cannot read it (it is a cache).
 pub(crate) fn read_cache(project_dir: &Path) -> CellCache {
-    std::fs::read(project_dir.join(CELL_CACHE_PATH))
+    let path = project_dir.join(CELL_CACHE_PATH);
+    if linked_cell_folder(project_dir).is_some() || is_link(&path) {
+        return CellCache::default();
+    }
+    std::fs::read(path)
         .map(|bytes| CellCache::read(&bytes).0)
         .unwrap_or_default()
 }
 
-/// Blocking: write the project's cell results, atomically.
+/// Blocking: write the project's cell results, atomically, never through
+/// a link a received project planted (`.signex/` or the file itself).
 pub(crate) fn write_cache(project_dir: &Path, cache: &CellCache) -> Result<(), String> {
     let path = project_dir.join(CELL_CACHE_PATH);
-    if let Some(folder) = path.parent() {
-        std::fs::create_dir_all(folder)
-            .map_err(|error| format!("{}: {error}", folder.display()))?;
+    let folder = Path::new(CELL_CACHE_PATH)
+        .parent()
+        .map(|folder| folder.to_string_lossy().replace('\\', "/"))
+        .unwrap_or_default();
+    make_real_folder(project_dir, &folder).map_err(|error| error.to_string())?;
+    if is_link(&path) {
+        return Err(format!(
+            "{} is a link; the results are not written through it",
+            path.display()
+        ));
     }
     signex_types::atomic_io::atomic_write(&path, &cache.to_bytes())
         .map_err(|error| format!("{}: {error}", path.display()))

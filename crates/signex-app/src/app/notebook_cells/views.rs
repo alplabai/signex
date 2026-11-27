@@ -6,6 +6,7 @@
 
 use iced::widget::{Row, container, row};
 use iced::{Alignment, Background, Border, Element, Length, Theme, Widget as _};
+use signex_cell_runtime::RuntimeProblem;
 use signex_i18n::{I18n, Localized, MessageId, RenderTranslatable as _, ids, t};
 use signex_notebook::cell::{CellSummary, TrustQuestion};
 use signex_types::theme::ThemeTokens;
@@ -35,6 +36,9 @@ pub(crate) fn status_line(
         ),
         RuntimeState::Unknown | RuntimeState::Checking => {
             t!(i18n, ids::NOTEBOOK_CELLS_STATUS_CHECKING)
+        }
+        RuntimeState::Missing(RuntimeProblem::NoConfinement) => {
+            t!(i18n, ids::NOTEBOOK_CELLS_STATUS_NO_CONFINEMENT)
         }
         RuntimeState::Missing(_) => t!(i18n, ids::NOTEBOOK_CELLS_STATUS_MISSING),
     };
@@ -192,6 +196,11 @@ fn install_notice<'a>(
     let RuntimeState::Missing(problem) = &shared.runtime else {
         return None;
     };
+    // Nothing to install: cells are off on this platform (#3215).
+    if *problem == RuntimeProblem::NoConfinement {
+        let line = t!(i18n, ids::NOTEBOOK_CELLS_NO_CONFINEMENT);
+        return Some(strip(tokens, line, Vec::new(), PillTone::Warn));
+    }
     let line = match (&shared.install_error, problem) {
         (Some(error), _) => error.localized(i18n),
         (None, signex_cell_runtime::RuntimeProblem::NotInstalled) => {

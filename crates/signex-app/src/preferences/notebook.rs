@@ -133,12 +133,17 @@ fn runtime_control<'a>(
         (RuntimeState::Unknown | RuntimeState::Checking, ..) => {
             t!(i18n, ids::NOTEBOOK_CELLS_STATUS_CHECKING)
         }
+        (RuntimeState::Missing(signex_cell_runtime::RuntimeProblem::NoConfinement), ..) => {
+            t!(i18n, ids::NOTEBOOK_CELLS_NO_CONFINEMENT)
+        }
         (RuntimeState::Missing(_), ..) => t!(i18n, ids::NOTEBOOK_CELLS_STATUS_MISSING),
     };
     let mut control = row![text(state).size(TS.label).width(Length::Fill)]
         .spacing(SP.m)
         .align_y(Alignment::Center);
-    if !matches!(cells.runtime, RuntimeState::Ready(_)) && !cells.installing {
+    // Nothing to install where cells do not run (#3215).
+    let installable = signex_cell_runtime::cells_run_here();
+    if installable && !matches!(cells.runtime, RuntimeState::Ready(_)) && !cells.installing {
         control = control.push(small_button(
             t!(i18n, ids::NOTEBOOK_CELLS_INSTALL),
             NotebookPrefsMsg::InstallPressed,

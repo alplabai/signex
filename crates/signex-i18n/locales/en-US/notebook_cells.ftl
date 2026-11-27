@@ -13,6 +13,7 @@ notebook-cells-stop-tip = Stop the running cell (Esc)
 ## Status bar
 notebook-cells-status-ready = { $version } runtime ready
 notebook-cells-status-missing = Python not installed
+notebook-cells-status-no-confinement = Cells off on this platform
 notebook-cells-status-checking = Checking the Python runtime…
 notebook-cells-status-counts = { $cells ->
     [one] 1 cell
@@ -42,6 +43,13 @@ notebook-cells-installing = Installing the Python runtime…
 notebook-cells-install-failed = The Python runtime was not installed: { $why }
 notebook-cells-not-published = No Python runtime is published for this build of Signex yet.
 notebook-cells-runtime-problem = The Python runtime cannot be used: { $why }
+# Windows and macOS until the OS confinement there lands (#3215).
+notebook-cells-no-confinement = OS confinement for cells is not available on this platform yet, so cells do not run here and show their last results greyed.
+
+## Why an export off the window printed the cached results
+notebook-cells-export-no-confinement = Python cells were not run: OS confinement for cells is not available on this platform yet. The PDF prints their cached results.
+notebook-cells-export-no-capability = Python cells were not run: this run does not hold the run-cells capability. The PDF prints their cached results.
+notebook-cells-export-not-allowed = Python cells were not run: no answer is kept that allows these cells in this project folder (run them once in Signex and allow them). The PDF prints their cached results.
 
 ## What a run says
 notebook-cells-no-cell-here = Put the cursor in a Python cell to run it.

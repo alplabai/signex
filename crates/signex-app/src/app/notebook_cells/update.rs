@@ -1,7 +1,7 @@
 //! The cells' router: one arm per message, no wildcard.
 
 use iced::Task;
-use signex_notebook::cell::TrustQuestion;
+use signex_notebook::cell::{TrustQuestion, cells_hash, notebook_cells};
 
 use super::{NotebookCellsMsg, RuntimeState, TrustAnswer, prefs, run::Ask};
 use crate::app::state::ProjectId;
@@ -50,12 +50,10 @@ impl Signex {
             return Task::none();
         };
         let project_root = project.dir().to_string_lossy().into_owned();
-        let Some(notebook) = self
-            .document_state
-            .notebooks
-            .get(&id)
-            .map(|doc| doc.path.to_string_lossy().into_owned())
-        else {
+        let Some((notebook, cells)) = self.document_state.notebooks.get(&id).map(|doc| {
+            let (cells, _) = notebook_cells(&doc.compile_sources());
+            (doc.path.to_string_lossy().into_owned(), cells_hash(&cells))
+        }) else {
             return Task::none();
         };
         let Some(tab) = self.ui_state.notebook_tabs.get_mut(&id) else {
@@ -71,7 +69,9 @@ impl Signex {
                 true
             }
             TrustAnswer::AllowProject => {
-                shared_prefs.trust.record_project(&project_root, true);
+                shared_prefs
+                    .trust
+                    .record_project(&project_root, &cells, true);
                 true
             }
             TrustAnswer::AllowOnce | TrustAnswer::DontRun => false,
@@ -87,7 +87,10 @@ impl Signex {
         let allowed = answer != TrustAnswer::DontRun;
         match question {
             TrustQuestion::Notebook => tab.cells.session.notebook = Some(allowed),
-            TrustQuestion::Project => tab.cells.session.project = Some(allowed),
+            // Allowing is kept with these cells' hash, so cells that change
+            // later in this session ask again; Don't run holds the session.
+            TrustQuestion::Project if !allowed => tab.cells.session.project = Some(false),
+            TrustQuestion::Project => {}
         }
         if !allowed {
             tab.cells.refused = true;

@@ -10,7 +10,7 @@ use std::sync::Arc;
 
 use iced::Task;
 use signex_notebook::attachment::DesignValues;
-use signex_notebook::cell::SandboxPolicy;
+use signex_notebook::cell::{SandboxPolicy, notebook_cells};
 use signex_notebook::export::{
     DesignNames, ExportCells, NotebookInspection, OUTPUT_FOLDERS, StaleRule, TitleBlock,
     default_file_name, export_pdf_running_cells, inspect,
@@ -92,7 +92,10 @@ pub(super) fn resolve_path(project_dir: &Path, text: &str) -> Option<PathBuf> {
 /// cannot be read is left to the compile, which names it where it is
 /// included; the notebook file itself must read. With `confine` (a
 /// headless or agent run) only regular files inside the project are read,
-/// through no link out of it (#3020).
+/// through no link out of it (#3020). The attachments are read that way in
+/// every run, the person's too: a cell writes under `notebook/`, and a
+/// link it or a received project planted there must not put a file from
+/// outside the project into the PDF (security review 2026-11-27, M3).
 pub(super) fn read_sources(
     project_dir: &Path,
     notebook: &str,
@@ -106,7 +109,7 @@ pub(super) fn read_sources(
         return Err(main_problem(notebook, problem));
     }
     for path in sources.missing_attachments() {
-        if let Ok(bytes) = read_notebook_file(confine, &folder.join(&path)) {
+        if let Ok(bytes) = read_notebook_file(Some(project_dir), &folder.join(&path)) {
             let _held = sources.insert(&path, bytes);
         }
     }
@@ -203,16 +206,25 @@ fn build(request: &BuildRequest, design: Option<&DesignInputs>) -> Result<BuiltP
         .project_dir
         .join(NOTEBOOK_DIR)
         .join(&request.notebook);
-    let (runner, trust, keeps_results) = crate::app::notebook_cells::export_runner(
+    let (cells_to_run, _) = notebook_cells(&sources);
+    let export_runner = crate::app::notebook_cells::export_runner(
         &request.cells,
         &request.project_dir,
         &notebook_file,
+        &cells_to_run,
     );
+    // Off the window the run says why the cells printed their cached
+    // results (M4): no `run-cells`, no kept answer, or no confinement here.
+    if let Some(line) = &export_runner.not_run {
+        use signex_i18n::RenderTranslatable as _;
+        crate::diagnostics::log_warning(format!("[notebook] {}", line.render_en_us()));
+    }
+    let keeps_results = export_runner.keeps_results;
     let cells = ExportCells {
         design: values,
-        runner: runner.as_ref(),
+        runner: export_runner.runner.as_ref(),
         policy: &policy,
-        trust,
+        trust: export_runner.trust,
         now: &now,
         cache: &mut cache,
     };

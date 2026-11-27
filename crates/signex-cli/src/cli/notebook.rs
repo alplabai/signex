@@ -173,6 +173,24 @@ mod tests {
         );
     }
 
+    /// M4 of the 2026-11-27 security review: the export alone does not hold
+    /// `run-cells`, so it runs no Python cell; naming it is the only way.
+    #[test]
+    fn export_pdf_runs_cells_only_when_run_cells_is_named() {
+        let plain = notebook(&["export-pdf", "--project", "p.snxprj"]).expect("parses");
+        assert!(!plain.capabilities.contains(&Capability::RunCells));
+        let named = notebook(&[
+            "export-pdf",
+            "--project",
+            "p.snxprj",
+            "--allow",
+            "run-cells",
+        ])
+        .expect("parses");
+        assert!(named.capabilities.contains(&Capability::RunCells));
+        assert!(named.capabilities.contains(&Capability::Export));
+    }
+
     #[test]
     fn the_settings_become_operands_and_run_options_pass_through() {
         let options = notebook(&[

@@ -243,3 +243,68 @@ fn nothing_is_published_until_a_release_pins_it() {
     assert!(inside(Path::new("/r"), "/etc/x").is_none());
     assert!(inside(Path::new("/r"), "bin/w").is_some());
 }
+
+/// Minor 4: a file the manifest does not name (a planted `.pth` or
+/// `sitecustomize.py`, which every later worker would run before the hook
+/// is in) stops the runtime opening, each time it opens.
+#[test]
+fn a_runtime_holding_a_file_its_manifest_does_not_name_does_not_open() {
+    let data = tempfile::tempdir().unwrap();
+    let root = data.path().join(RUNTIME_FOLDER);
+    for (path, bytes) in FILES {
+        let file = root.join(path);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(file, bytes).unwrap();
+    }
+    std::fs::write(
+        root.join(RUNTIME_MANIFEST),
+        serde_json::to_vec(&manifest_for(FILES)).unwrap(),
+    )
+    .unwrap();
+    assert!(open_runtime(data.path()).is_ok());
+    for planted in ["lib/site-packages/evil.pth", "lib/sitecustomize.py"] {
+        let file = root.join(planted);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(&file, b"import os\n").unwrap();
+        assert_eq!(
+            open_runtime(data.path()),
+            Err(RuntimeProblem::Changed {
+                file: planted.into()
+            })
+        );
+        std::fs::remove_file(&file).unwrap();
+    }
+}
+
+/// Minor 4: the installed runtime's folders are read-only too, so no file
+/// can be added to them in place.
+#[cfg(unix)]
+#[test]
+fn an_installed_runtimes_folders_are_read_only() {
+    let data = tempfile::tempdir().unwrap();
+    let archive = zip_of(FILES, &manifest_for(FILES));
+    let signer = Signer::new();
+    let sha = hex_sha256(&archive);
+    let key = signer.pair.public_key().as_ref().to_vec();
+    let runtime = install_from_archive(
+        &archive,
+        &signer.sign(&archive),
+        &pin(&sha, &key),
+        data.path(),
+    )
+    .expect("installs");
+    for folder in ["", "bin", "lib", "lib/json"] {
+        assert!(read_only(&runtime.root.join(folder)), "{folder}");
+    }
+    // A second install still replaces it whole, and the old one is gone.
+    let again = install_from_archive(
+        &archive,
+        &signer.sign(&archive),
+        &pin(&sha, &key),
+        data.path(),
+    );
+    assert!(again.is_ok(), "{again:?}");
+    assert!(!data.path().join("python-runtime.old").exists());
+    // Leave the folder removable for the temporary folder's clean-up.
+    set_read_only(&runtime.root, false).unwrap();
+}

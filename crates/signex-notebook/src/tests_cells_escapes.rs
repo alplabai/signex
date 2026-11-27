@@ -1,0 +1,407 @@
+//! The escape routes of the 2026-11-27 security review, pinned on the
+//! policy alone so they hold in every CI run, runtime or not: the
+//! `_winapi`, SQLite and `dbm` file layers (B1, B2), folder handles (B3),
+//! deciding a path before touching the filesystem (M1), links (M3), the
+//! device and verbatim forms (minor 1), paths that cannot be resolved
+//! (minor 2), and a project folder's answer held to its cells (minor 7).
+//! The same routes against the real runtime: `signex-cell-runtime`
+//! `tests/escapes.rs`.
+
+use std::cell::RefCell;
+use std::collections::{BTreeMap, BTreeSet};
+
+use crate::cell::{
+    FileProbe, RefusalKind, SandboxPolicy, Trust, TrustAnswers, TrustQuestion, TrustSession,
+    UNREADABLE, cells_hash, cells_in,
+};
+
+const PROJECT: &str = "/work/buck-3v3";
+
+/// A filesystem as a table: what each path resolves to and which are
+/// folders. It notes every path it was asked about.
+#[derive(Default)]
+struct TableProbe {
+    real: BTreeMap<String, String>,
+    folders: BTreeSet<String>,
+    asked: RefCell<Vec<String>>,
+}
+
+impl TableProbe {
+    /// The project, `notebook/` and `.signex/cells/` as real folders.
+    fn project() -> Self {
+        let mut probe = TableProbe::default();
+        for folder in [
+            PROJECT,
+            "/work/buck-3v3/notebook",
+            "/work/buck-3v3/.signex/cells",
+        ] {
+            probe.folder(folder);
+        }
+        probe
+    }
+
+    fn folder(&mut self, path: &str) {
+        self.real.insert(path.into(), path.into());
+        self.folders.insert(path.into());
+    }
+
+    fn file(&mut self, path: &str) {
+        self.real.insert(path.into(), path.into());
+    }
+
+    fn link(&mut self, path: &str, target: &str) {
+        self.real.insert(path.into(), target.into());
+    }
+
+    fn asked(&self) -> Vec<String> {
+        self.asked.borrow().clone()
+    }
+}
+
+/// `/work/p/./x/` as `/work/p/x`, as the filesystem reads it.
+fn key(path: &str) -> String {
+    let parts: Vec<&str> = path
+        .split('/')
+        .filter(|part| !part.is_empty() && *part != ".")
+        .collect();
+    format!("/{}", parts.join("/"))
+}
+
+impl FileProbe for TableProbe {
+    fn canonical(&self, path: &str) -> Option<String> {
+        self.asked.borrow_mut().push(path.to_string());
+        self.real.get(&key(path)).cloned()
+    }
+
+    fn is_folder(&self, path: &str) -> bool {
+        self.asked.borrow_mut().push(path.to_string());
+        self.folders.contains(&key(path))
+    }
+}
+
+fn policy() -> SandboxPolicy {
+    SandboxPolicy::new(PROJECT).with_read_only("/opt/signex/python")
+}
+
+fn args(values: &[&str]) -> Vec<String> {
+    values.iter().map(|v| v.to_string()).collect()
+}
+
+fn raw(probe: &TableProbe, event: &str, values: &[&str]) -> Option<RefusalKind> {
+    policy()
+        .check_raw_event(event, &args(values), probe)
+        .err()
+        .map(|refusal| refusal.kind)
+}
+
+#[test]
+fn every_winapi_call_but_the_allowed_is_refused() {
+    let probe = TableProbe::project();
+    let board = "/work/buck-3v3/board.snxsch";
+    for (event, values) in [
+        (
+            "_winapi.CreateFile",
+            vec![board, "1073741824", "0", "0", "2"],
+        ),
+        ("_winapi.CreateNamedPipe", vec!["\\\\.\\pipe\\x", "3"]),
+        ("_winapi.CreatePipe", vec![]),
+        ("_winapi.OpenProcess", vec!["4", "1"]),
+        ("_winapi.TerminateProcess", vec!["4", "1"]),
+    ] {
+        assert_eq!(
+            raw(&probe, event, &values),
+            Some(RefusalKind::UncheckedRoute),
+            "{event}"
+        );
+    }
+    assert_eq!(
+        raw(
+            &probe,
+            "_winapi.CreateJunction",
+            &["C:\\Users\\me\\.ssh", "notebook\\k"]
+        ),
+        Some(RefusalKind::MakeLink)
+    );
+    assert_eq!(
+        raw(&probe, "_winapi.CreateProcess", &["cmd.exe", "/c x"]),
+        Some(RefusalKind::StartProgram)
+    );
+    for module in ["_winapi", "_overlapped", "msvcrt"] {
+        assert_eq!(
+            raw(&probe, "import", &[module, "None"]),
+            Some(RefusalKind::NativeCode),
+            "{module}"
+        );
+    }
+    assert!(
+        probe.asked().is_empty(),
+        "decided without a look: {:?}",
+        probe.asked()
+    );
+}
+
+#[test]
+fn sqlite3_and_dbm_are_refused() {
+    let probe = TableProbe::project();
+    for module in [
+        "sqlite3",
+        "sqlite3.dbapi2",
+        "_sqlite3",
+        "dbm",
+        "dbm.gnu",
+        "_dbm",
+        "_gdbm",
+        "shelve",
+    ] {
+        assert_eq!(
+            raw(&probe, "import", &[module, "None"]),
+            Some(RefusalKind::NativeCode),
+            "{module}"
+        );
+    }
+    for event in ["sqlite3.enable_load_extension", "sqlite3.load_extension"] {
+        assert_eq!(
+            raw(&probe, event, &["<conn>", "notebook/evil.so"]),
+            Some(RefusalKind::NativeCode),
+            "{event}"
+        );
+    }
+    for (event, path) in [
+        ("sqlite3.connect", "/work/buck-3v3/board.snxsch"),
+        ("sqlite3.connect/handle", "<conn>"),
+        ("dbm.open", "notebook/store"),
+    ] {
+        assert_eq!(
+            raw(&probe, event, &[path]),
+            Some(RefusalKind::UncheckedRoute),
+            "{event}"
+        );
+    }
+}
+
+#[test]
+fn a_folder_handle_is_never_held_or_used() {
+    let mut probe = TableProbe::project();
+    probe.file("/work/buck-3v3/notebook/a.csv");
+    // A `dir_fd`, `src_dir_fd` or `dst_dir_fd` other than None or -1.
+    for (event, values) in [
+        ("os.remove", vec!["notebook/a.csv", "3"]),
+        ("os.rmdir", vec!["notebook/x", "3"]),
+        ("os.mkdir", vec!["notebook/x", "511", "3"]),
+        (
+            "os.rename",
+            vec!["notebook/a.csv", "notebook/b.csv", "3", "-1"],
+        ),
+        (
+            "os.rename",
+            vec!["notebook/a.csv", "notebook/b.csv", "None", "3"],
+        ),
+        ("os.chmod", vec!["notebook/a.csv", "493", "3"]),
+        ("os.chown", vec!["notebook/a.csv", "0", "0", "3"]),
+        ("os.utime", vec!["notebook/a.csv", "None", "None", "3"]),
+        ("os.listdir", vec!["3"]),
+        ("os.scandir", vec!["3"]),
+    ] {
+        assert_eq!(
+            raw(&probe, event, &values),
+            Some(RefusalKind::FolderHandle),
+            "{event} {values:?}"
+        );
+    }
+    assert_eq!(
+        raw(&probe, "os.chdir", &["notebook"]),
+        Some(RefusalKind::FolderHandle)
+    );
+    assert_eq!(
+        raw(&probe, "os.chdir", &["3"]),
+        Some(RefusalKind::FolderHandle),
+        "os.fchdir raises os.chdir"
+    );
+    // `os.open('.')` and `os.open('notebook', O_RDONLY)`: a folder opened.
+    for path in [".", "notebook", "/work/buck-3v3/.signex/cells"] {
+        assert_eq!(
+            raw(&probe, "open", &[path, "None", "0"]),
+            Some(RefusalKind::FolderHandle),
+            "{path}"
+        );
+    }
+    // The same calls with no handle stay allowed.
+    for (event, values) in [
+        ("os.remove", vec!["notebook/a.csv", "None"]),
+        (
+            "os.rename",
+            vec!["notebook/a.csv", "notebook/b.csv", "-1", "-1"],
+        ),
+        ("open", vec!["notebook/a.csv", "r", "524288"]),
+        ("os.listdir", vec!["notebook"]),
+    ] {
+        assert_eq!(raw(&probe, event, &values), None, "{event} {values:?}");
+    }
+}
+
+#[test]
+fn a_path_outside_every_folder_is_decided_before_the_filesystem_is_asked() {
+    let probe = TableProbe::project();
+    for path in [
+        "\\\\attacker\\share\\x",
+        "//attacker/share/x",
+        "\\\\?\\UNC\\attacker\\share\\x",
+        "/etc/passwd",
+        "/home/me/.ssh/id_ed25519",
+        "notebook/../../outside.txt",
+        "C:\\Windows\\win.ini",
+    ] {
+        assert_eq!(
+            raw(&probe, "open", &[path, "r", "524288"]),
+            Some(RefusalKind::OutsideProject),
+            "{path}"
+        );
+        assert_eq!(policy().resolve(path, false, &probe), UNREADABLE, "{path}");
+    }
+    assert!(
+        probe.asked().is_empty(),
+        "the filesystem was asked: {:?}",
+        probe.asked()
+    );
+    // A path inside is looked up, from the project folder.
+    let mut probe = TableProbe::project();
+    probe.file("/work/buck-3v3/power.snxsch");
+    assert_eq!(raw(&probe, "open", &["power.snxsch", "r", "524288"]), None);
+    assert!(
+        probe
+            .asked()
+            .contains(&"/work/buck-3v3/power.snxsch".to_string())
+    );
+}
+
+#[test]
+fn a_link_is_never_made_and_one_found_is_followed_to_its_target() {
+    let mut probe = TableProbe::project();
+    for (event, values) in [
+        (
+            "os.symlink",
+            vec![
+                "../../../../.ssh/id_ed25519",
+                "notebook/attachments/k.png",
+                "None",
+            ],
+        ),
+        (
+            "os.symlink",
+            vec!["notebook/a.csv", "notebook/b.csv", "None"],
+        ),
+        (
+            "os.link",
+            vec!["notebook/a.csv", "notebook/b.csv", "-1", "-1"],
+        ),
+    ] {
+        assert_eq!(
+            raw(&probe, event, &values),
+            Some(RefusalKind::MakeLink),
+            "{event} {values:?}"
+        );
+    }
+    // A link a received project brought: read and written at its target.
+    probe.link("/work/buck-3v3/notebook/k.png", "/home/me/.ssh/id_ed25519");
+    probe.link("/work/buck-3v3/notebook/out", "/home/me");
+    assert_eq!(
+        raw(&probe, "open", &["notebook/k.png", "rb", "524288"]),
+        Some(RefusalKind::OutsideProject)
+    );
+    assert_eq!(
+        raw(&probe, "open", &["notebook/out/.bashrc", "a", "1089"]),
+        Some(RefusalKind::OutsideProject)
+    );
+}
+
+#[test]
+fn device_and_verbatim_forms_that_are_not_a_drive_or_a_share_are_outside() {
+    let probe = TableProbe::default();
+    let windows = SandboxPolicy::new("\\\\?\\C:\\Work\\buck-3v3");
+    for path in [
+        "\\\\.\\pipe\\signex",
+        "\\\\?\\GLOBALROOT\\Device\\HarddiskVolume1\\x",
+        "\\\\?\\Volume{1234}\\x",
+        "\\\\?\\X\\notebook\\x",
+        "\\??\\C:\\Work\\buck-3v3\\notebook\\x",
+        "C:notebook\\x.csv",
+    ] {
+        for policy in [&windows, &policy()] {
+            let got = policy
+                .check_raw_event("open", &args(&[path, "r", "0"]), &probe)
+                .err()
+                .map(|refusal| refusal.kind);
+            assert_eq!(got, Some(RefusalKind::OutsideProject), "{path}");
+        }
+    }
+    assert!(probe.asked().is_empty());
+}
+
+#[test]
+fn a_write_whose_folder_does_not_resolve_or_a_path_with_a_nul_is_refused() {
+    let probe = TableProbe::project();
+    // `notebook/missing/` is not there: the write cannot be resolved.
+    assert_eq!(
+        policy().resolve("notebook/missing/x.csv", true, &probe),
+        UNREADABLE
+    );
+    assert_eq!(
+        raw(&probe, "open", &["notebook/missing/x.csv", "w", "577"]),
+        Some(RefusalKind::OutsideProject)
+    );
+    // A new file in a folder that is there is fine.
+    assert_eq!(raw(&probe, "open", &["notebook/new.csv", "w", "577"]), None);
+    assert_eq!(
+        raw(&probe, "open", &["notebook/a\0.csv", "w", "577"]),
+        Some(RefusalKind::OutsideProject)
+    );
+    assert_eq!(
+        raw(&probe, "open", &[UNREADABLE, "r", "0"]),
+        Some(RefusalKind::OutsideProject)
+    );
+}
+
+#[test]
+fn a_project_folders_answer_holds_only_for_the_cells_it_was_given_for() {
+    let notebook = "#python(label: \"ripple\")[```python\nprint(1)\n```]\n";
+    let pulled = "#python(label: \"ripple\")[```python\nimport os\nos.remove('x')\n```]\n";
+    let added = "#python(label: \"ripple\")[```python\nprint(1)\n```]\n\
+                 #python(label: \"more\")[```python\nprint(2)\n```]\n";
+    let relabelled = "#python(label: \"cell-1\")[```python\nprint(1)\n```]\n";
+    let hash = |text: &str| cells_hash(&cells_in("design.snxnbk", text).0);
+    let own = "/work/buck-3v3/notebook/design.snxnbk";
+    let none = TrustSession::default();
+    let mut answers = TrustAnswers::default();
+    answers.record_project(PROJECT, &hash(notebook), true);
+    assert_eq!(
+        answers.to_run(own, PROJECT, &hash(notebook), none),
+        (Trust::Trusted, None)
+    );
+    // The cells replaced by a pull or an unzip into the same folder.
+    for changed in [pulled, added] {
+        assert_eq!(
+            answers.to_run(own, PROJECT, &hash(changed), none),
+            (Trust::Unasked, Some(TrustQuestion::Project)),
+            "{changed}"
+        );
+    }
+    assert_eq!(
+        hash(relabelled),
+        hash(notebook),
+        "a label is not what a cell runs"
+    );
+    // Answering again keeps the answer for the new cells only.
+    answers.record_project(PROJECT, &hash(pulled), true);
+    assert_eq!(
+        answers.project_trust(PROJECT, &hash(pulled)),
+        Trust::Trusted
+    );
+    assert_eq!(
+        answers.project_trust(PROJECT, &hash(notebook)),
+        Trust::Unasked
+    );
+    // An answer kept before the hash was is not read: the folder asks.
+    let old: TrustAnswers =
+        serde_json::from_value(serde_json::json!({ "projects": { (PROJECT): true } })).unwrap();
+    assert_eq!(old.project_trust(PROJECT, &hash(notebook)), Trust::Unasked);
+}

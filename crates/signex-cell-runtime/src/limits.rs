@@ -33,6 +33,13 @@ impl CellLimits {
         figure_bytes: 5_000_000,
     };
 
+    /// The largest file a worker may write (`RLIMIT_FSIZE`, Unix): 256 MiB,
+    /// far past the 1 MB of text and 20 × 5 MB of figures a cell returns,
+    /// so a data file a cell writes under `notebook/` fits and a runaway
+    /// loop does not fill the disk with one file (security review
+    /// 2026-11-27, minor 5). It caps each file, not their total.
+    pub const FILE_BYTES: u64 = 256 << 20;
+
     /// The range Preferences ▸ Notebook offers for the time limits.
     pub const SECONDS_RANGE: std::ops::RangeInclusive<u32> = 1..=3600;
 
@@ -88,6 +95,8 @@ mod tests {
         assert_eq!(limits.text_bytes, 1_000_000);
         assert_eq!(limits.figures, 20);
         assert_eq!(limits.figure_bytes, 5_000_000);
+        assert_eq!(CellLimits::FILE_BYTES, 256 * 1024 * 1024);
+        assert!(CellLimits::FILE_BYTES > limits.reply_bytes());
     }
 
     #[test]

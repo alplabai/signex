@@ -17,6 +17,7 @@ use signex_notebook::cell::{
 };
 
 use crate::confine;
+use crate::folders::{linked_cell_folder, make_real_folder};
 use crate::install::InstalledRuntime;
 use crate::limits::CellLimits;
 use crate::protocol::{WORKER_PROTOCOL, WorkerReply, WorkerRequest};
@@ -95,6 +96,9 @@ impl ProcessRunner {
         if self.stop.is_stopped() {
             return failed(CellError::Stopped);
         }
+        if !confine::cells_run_here() {
+            return worker_failed(crate::RuntimeProblem::NoConfinement.to_string());
+        }
         let left = self.run_deadline.saturating_duration_since(Instant::now());
         if left.is_zero() {
             return failed(CellError::TimedOut {
@@ -108,6 +112,12 @@ impl ProcessRunner {
         };
         let roots = self.roots(run.policy.roots());
         let project = PathBuf::from(&roots.project);
+        if let Some(linked) = linked_cell_folder(&project) {
+            return worker_failed(format!(
+                "{} is a link or not a folder; cells do not run through it",
+                linked.display()
+            ));
+        }
         if let Err(error) = make_scratch(&project) {
             return worker_failed(format!("the cells' folder could not be made: {error}"));
         }
@@ -256,9 +266,11 @@ impl ProcessRunner {
     }
 }
 
+/// The scratch folders, made one real folder at a time: never through a
+/// link a received project planted.
 fn make_scratch(project: &Path) -> std::io::Result<()> {
     for folder in SCRATCH {
-        std::fs::create_dir_all(project.join(folder))?;
+        make_real_folder(project, folder)?;
     }
     Ok(())
 }
@@ -498,5 +510,78 @@ mod tests {
                 version: "Python 3.12.7".into()
             }
         );
+    }
+
+    fn missing_runtime() -> InstalledRuntime {
+        InstalledRuntime {
+            root: PathBuf::from("/nonexistent/runtime"),
+            manifest: crate::install::RuntimeManifest {
+                format: String::new(),
+                python: "3.12.7".into(),
+                platform: String::new(),
+                worker: "bin/none".into(),
+                protocol: WORKER_PROTOCOL,
+                files: Default::default(),
+            },
+        }
+    }
+
+    fn run_in(project: &Path) -> RunOutput {
+        let runner = ProcessRunner::new(missing_runtime(), CellLimits::DEFAULT, StopFlag::new());
+        let (cells, _) = signex_notebook::cell::cells_in(
+            "design.snxnbk",
+            "#python(label: \"a\")[```python\nprint(1)\n```]\n",
+        );
+        let policy = signex_notebook::cell::SandboxPolicy::new(&project.to_string_lossy());
+        runner.run(CellRun {
+            cell: &cells[0],
+            inputs: &[],
+            policy: &policy,
+        })
+    }
+
+    fn worker_message(output: &RunOutput) -> String {
+        match &output.error {
+            Some(CellError::Raised { kind, message, .. }) if kind == "WorkerError" => {
+                message.clone()
+            }
+            other => panic!("not a worker error: {other:?}"),
+        }
+    }
+
+    /// M3: a received project whose `.signex/cells` is a link out runs no
+    /// worker, and no scratch folder is made at the link's target.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_linked_cell_folder_runs_no_worker() {
+        let project = tempfile::tempdir().unwrap();
+        let outside = tempfile::tempdir().unwrap();
+        std::fs::create_dir(project.path().join(".signex")).unwrap();
+        std::os::unix::fs::symlink(outside.path(), project.path().join(".signex/cells")).unwrap();
+        let output = run_in(project.path());
+        assert!(worker_message(&output).contains("is a link"), "{output:?}");
+        assert!(!outside.path().join("tmp").exists());
+        assert!(!outside.path().join("matplotlib").exists());
+    }
+
+    /// M2 (Caner, 2026-11-27, #3215): where the OS cannot confine a worker
+    /// no cell runs, and the reason says so.
+    #[test]
+    fn cells_run_only_where_the_os_confines_the_worker() {
+        assert_eq!(
+            confine::cells_run_here(),
+            cfg!(target_os = "linux"),
+            "the one switch"
+        );
+        if confine::cells_run_here() {
+            return;
+        }
+        let project = tempfile::tempdir().unwrap();
+        let output = run_in(project.path());
+        assert_eq!(
+            worker_message(&output),
+            crate::RuntimeProblem::NoConfinement.to_string()
+        );
+        assert!(!project.path().join(".signex").exists(), "nothing made");
     }
 }

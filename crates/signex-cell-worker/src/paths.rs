@@ -1,8 +1,11 @@
-//! Paths as the sandbox reads them: the CPython home inside the runtime
-//! folder, and an audit event's path argument with its links resolved and
-//! taken from the real working folder.
+//! Paths as the worker finds them: the CPython home inside the runtime
+//! folder, and the filesystem as the sandbox policy may ask it about a
+//! path already inside one of its folders (`FileProbe`). The policy
+//! decides by text first; nothing here is asked about a path outside.
 
 use std::path::{Path, PathBuf};
+
+use signex_notebook::cell::FileProbe;
 
 /// The runtime layout: `<runtime>/bin/signex-cell-worker` beside
 /// `<runtime>/python`, CPython's home.
@@ -16,30 +19,17 @@ pub(crate) fn python_home() -> Result<PathBuf, String> {
     Ok(runtime.join("python"))
 }
 
-/// `path` as the sandbox checks it: absolute from the working folder, with
-/// every link resolved; a file not there yet has its folder resolved.
-pub(crate) fn resolve(path: &str) -> String {
-    let given = Path::new(path);
-    let absolute = if given.is_absolute() {
-        given.to_path_buf()
-    } else {
-        match std::env::current_dir() {
-            Ok(dir) => dir.join(given),
-            // No working folder: nothing relative can be judged.
-            Err(_) => return "/<no working folder>".to_string(),
-        }
-    };
-    if let Ok(real) = std::fs::canonicalize(&absolute) {
-        return text(&real);
-    }
-    if let (Some(parent), Some(name)) = (absolute.parent(), absolute.file_name())
-        && let Ok(real) = std::fs::canonicalize(parent)
-    {
-        return text(&real.join(name));
-    }
-    text(&absolute)
-}
+/// The real filesystem. A resolved path that is not exact text (not
+/// UTF-8) is not given back, so it is never judged by a lossy copy.
+pub(crate) struct RealProbe;
 
-fn text(path: &Path) -> String {
-    path.to_string_lossy().into_owned()
+impl FileProbe for RealProbe {
+    fn canonical(&self, path: &str) -> Option<String> {
+        let real = std::fs::canonicalize(path).ok()?;
+        real.to_str().map(str::to_string)
+    }
+
+    fn is_folder(&self, path: &str) -> bool {
+        std::fs::metadata(path).is_ok_and(|meta| meta.is_dir())
+    }
 }

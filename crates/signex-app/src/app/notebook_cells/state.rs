@@ -129,6 +129,10 @@ pub struct CellsShared {
     pub installing: bool,
     /// Why the last install did not finish.
     pub install_error: Option<signex_i18n::Translatable>,
+    /// A headless run that holds `run-cells`: the person's own kept
+    /// answers, read from their preferences by the CLI. `None` (every
+    /// other headless run) runs no cell (security review 2026-11-27, M4).
+    pub headless_answers: Option<TrustAnswers>,
 }
 
 /// A run going on.

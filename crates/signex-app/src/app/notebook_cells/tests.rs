@@ -11,7 +11,7 @@ use std::sync::Arc;
 use signex_i18n::{I18n, ids};
 use signex_notebook::cell::{
     CellCache, CellState, CellStatus, CellSummary, RunReport, RuntimeStatus, Trigger, Trust,
-    TrustAnswers, TrustQuestion, cells_in,
+    TrustAnswers, TrustQuestion, cells_hash, cells_in,
 };
 
 use super::export::{CellsRight, ExportCellsPlan};
@@ -64,6 +64,22 @@ fn project_root(app: &Signex) -> String {
         .into_owned()
 }
 
+/// The [`cells_hash`] a project folder's answer for `text`'s cells is kept
+/// with; a label is not part of it.
+fn hash_of(text: &str) -> String {
+    cells_hash(&cells_in("design.snxnbk", text).0)
+}
+
+/// The catalog line a run with no runtime leaves: the slim install, or
+/// where cells do not run, why not (#3215).
+fn no_runtime_notice() -> signex_i18n::MessageId {
+    if signex_cell_runtime::cells_run_here() {
+        ids::NOTEBOOK_CELLS_NOT_INSTALLED
+    } else {
+        ids::NOTEBOOK_CELLS_NO_CONFINEMENT
+    }
+}
+
 #[test]
 fn the_first_run_in_a_project_folder_asks_and_dont_run_refuses() {
     let dir = tempfile::tempdir().expect("a folder");
@@ -94,7 +110,7 @@ fn the_first_run_in_a_project_folder_asks_and_dont_run_refuses() {
             .cells
             .prefs
             .trust
-            .project_trust(&root),
+            .project_trust(&root, &hash_of(CELL)),
         Trust::Unasked,
         "Don't run is not kept"
     );
@@ -114,7 +130,10 @@ fn allowing_the_project_keeps_the_answer_and_runs() {
     );
     let root = project_root(&app);
     let shared = &app.ui_state.notebook_tabs.cells;
-    assert_eq!(shared.prefs.trust.project_trust(&root), Trust::Trusted);
+    assert_eq!(
+        shared.prefs.trust.project_trust(&root, &hash_of(CELL)),
+        Trust::Trusted
+    );
     let tab = cells(&app, id);
     let report = tab.last_run.as_ref().expect("the run landed");
     // A test build has no runtime: nothing runs, the slim-install state.
@@ -124,8 +143,44 @@ fn allowing_the_project_keeps_the_answer_and_runs() {
     assert!(matches!(shared.runtime, RuntimeState::Missing(_)));
     assert_eq!(
         tab.notice.as_ref().and_then(|notice| notice.id()),
-        Some(ids::NOTEBOOK_CELLS_NOT_INSTALLED)
+        Some(no_runtime_notice())
     );
+}
+
+/// Caner, 2026-11-27 (refining Q67): the folder's answer holds for the
+/// cells it was given for; the cells replaced (a pull, an unzip into the
+/// same folder) ask once more before anything runs.
+#[test]
+fn changed_cells_in_a_trusted_folder_ask_again() {
+    let dir = tempfile::tempdir().expect("a folder");
+    let (mut app, id) = app_with(dir.path(), CELL);
+    let root = project_root(&app);
+    app.ui_state
+        .notebook_tabs
+        .cells
+        .prefs
+        .trust
+        .record_project(&root, &hash_of(CELL), true);
+    send(&mut app, NotebookCellsMsg::RunAllPressed { project_id: id });
+    assert!(cells(&app, id).asking.is_none(), "the kept answer stands");
+    assert!(cells(&app, id).last_run.is_some(), "it ran");
+    // Someone else's cells land in the same folder (app_with writes them).
+    let pulled = CELL.replace("print(1)", "import os\nos.remove('top.snxsch')");
+    let (mut app, id) = app_with(dir.path(), &pulled);
+    app.ui_state
+        .notebook_tabs
+        .cells
+        .prefs
+        .trust
+        .record_project(&root, &hash_of(CELL), true);
+    send(&mut app, NotebookCellsMsg::RunAllPressed { project_id: id });
+    let tab = cells(&app, id);
+    assert_eq!(
+        tab.asking,
+        Some((TrustQuestion::Project, Trigger::All)),
+        "the question returns"
+    );
+    assert!(tab.last_run.is_none(), "nothing ran");
 }
 
 #[test]
@@ -138,7 +193,7 @@ fn run_cell_writes_a_label_into_the_unlabelled_cell_under_the_cursor() {
         .cells
         .prefs
         .trust
-        .record_project(&root, true);
+        .record_project(&root, &hash_of(CELL), true);
     // Line 6 of the file is the `#python` line.
     send(
         &mut app,
@@ -329,41 +384,85 @@ fn who_may_run_cells_on_export() {
     let project = Path::new("/work/p");
     let own = Path::new("/work/p/notebook/design.snxnbk");
     let outside = Path::new("/downloads/design.snxnbk");
+    let cells = hash_of(CELL);
     let mut prefs = CellPrefs::default();
-    let plan = |right, prefs: &CellPrefs| ExportCellsPlan::new(right, prefs);
+    let plan = |right, prefs: &CellPrefs| ExportCellsPlan::new(right, prefs, None);
     assert_eq!(
-        plan(CellsRight::Headless, &prefs).trust(own, project),
-        Trust::Trusted
-    );
-    assert_eq!(
-        plan(CellsRight::Headless, &prefs).trust(outside, project),
-        Trust::Unasked
-    );
-    assert_eq!(
-        plan(CellsRight::Person, &prefs).trust(own, project),
+        plan(CellsRight::Person, &prefs).trust(own, project, &cells),
         Trust::Unasked,
         "the project folder's first run asks"
     );
-    prefs.trust.record_project("/work/p", true);
+    prefs.trust.record_project("/work/p", &cells, true);
     assert_eq!(
-        plan(CellsRight::Person, &prefs).trust(own, project),
+        plan(CellsRight::Person, &prefs).trust(own, project, &cells),
         Trust::Trusted
     );
     assert_eq!(
-        plan(CellsRight::AllowedAgent, &prefs).trust(own, project),
+        plan(CellsRight::AllowedAgent, &prefs).trust(own, project, &cells),
         Trust::Unasked,
         "agents may not run cells unless the person allows it"
     );
+    assert_eq!(
+        plan(CellsRight::Headless, &prefs).trust(outside, project, &cells),
+        Trust::Unasked
+    );
     prefs.agents_may_run = true;
     assert_eq!(
-        plan(CellsRight::Agent, &prefs).trust(own, project),
+        plan(CellsRight::Agent, &prefs).trust(own, project, &cells),
         Trust::Trusted
     );
-    prefs.trust.record_project("/work/p", false);
+    prefs.trust.record_project("/work/p", &cells, false);
     assert_eq!(
-        plan(CellsRight::Agent, &prefs).trust(own, project),
+        plan(CellsRight::Agent, &prefs).trust(own, project, &cells),
         Trust::Refused
     );
+}
+
+/// M4 of the 2026-11-27 security review: a CLI export (`--allow export`)
+/// runs no cell unless the run also holds `run-cells`, and then only cells
+/// the person allowed for this project folder in Signex (Q67); otherwise
+/// it prints the cached results and says why.
+#[test]
+fn a_headless_export_runs_cells_only_with_run_cells_and_a_kept_answer() {
+    let project = Path::new("/work/p");
+    let own = Path::new("/work/p/notebook/design.snxnbk");
+    let cells = hash_of(CELL);
+    let prefs = CellPrefs::default();
+    let installed = RuntimeState::Missing(signex_cell_runtime::RuntimeProblem::NotInstalled);
+    let unconfined = RuntimeState::Missing(signex_cell_runtime::RuntimeProblem::NoConfinement);
+    let line = |plan: &ExportCellsPlan, trust, runtime: &RuntimeState| {
+        plan.not_run(trust, runtime).and_then(|line| line.id())
+    };
+    // `--allow export` only: no answers handed over, nothing runs.
+    let export_only = ExportCellsPlan::new(CellsRight::Headless, &prefs, None);
+    assert_eq!(export_only.trust(own, project, &cells), Trust::Unasked);
+    assert_eq!(
+        line(&export_only, Trust::Unasked, &installed),
+        Some(ids::NOTEBOOK_CELLS_EXPORT_NO_CAPABILITY)
+    );
+    assert_eq!(
+        line(&export_only, Trust::Unasked, &unconfined),
+        Some(ids::NOTEBOOK_CELLS_EXPORT_NO_CONFINEMENT)
+    );
+    // `run-cells` held, but the person never allowed this folder's cells.
+    let none_kept = TrustAnswers::default();
+    let held = ExportCellsPlan::new(CellsRight::Headless, &prefs, Some(&none_kept));
+    assert_eq!(held.trust(own, project, &cells), Trust::Unasked);
+    assert_eq!(
+        line(&held, Trust::Unasked, &installed),
+        Some(ids::NOTEBOOK_CELLS_EXPORT_NOT_ALLOWED)
+    );
+    // `run-cells` held and these cells allowed in Signex: they run.
+    let mut kept = TrustAnswers::default();
+    kept.record_project("/work/p", &cells, true);
+    let allowed = ExportCellsPlan::new(CellsRight::Headless, &prefs, Some(&kept));
+    assert_eq!(allowed.trust(own, project, &cells), Trust::Trusted);
+    // ... but not once the cells changed.
+    let changed = hash_of(&CELL.replace("print(1)", "print(2)"));
+    assert_eq!(allowed.trust(own, project, &changed), Trust::Unasked);
+    // The window's own export says nothing here: the page shows why.
+    let person = ExportCellsPlan::new(CellsRight::Person, &prefs, None);
+    assert_eq!(line(&person, Trust::Unasked, &installed), None);
 }
 
 #[test]
@@ -373,7 +472,7 @@ fn the_preferences_read_back_and_hold_their_ranges() {
     assert_eq!((defaults.cell_seconds, defaults.run_seconds), (10, 120));
     assert!(!defaults.agents_may_run, "off by default (Q66)");
     let mut answers = TrustAnswers::default();
-    answers.record_project("/work/p", true);
+    answers.record_project("/work/p", &hash_of(CELL), true);
     let json = serde_json::json!({
         (super::prefs::KEY): { "cell_seconds": 0, "run_seconds": 99999, "agents_may_run": true,
                              "trust": serde_json::to_value(&answers).unwrap() }
@@ -419,6 +518,16 @@ fn the_status_line_reads_as_drawn() {
         line.as_deref(),
         Some("Python not installed · 3 cells · 1 ran, 2 cached")
     );
+    // Windows and macOS (#3215): the line says cells are off, not missing.
+    let off = CellsShared {
+        runtime: RuntimeState::Missing(signex_cell_runtime::RuntimeProblem::NoConfinement),
+        ..CellsShared::default()
+    };
+    let line = super::views::status_line(&en, &off, &CellsTab::default(), Some(summary));
+    assert_eq!(
+        line.as_deref(),
+        Some("Cells off on this platform · 3 cells · 1 ran, 2 cached")
+    );
     let none = CellSummary::default();
     assert_eq!(
         super::views::status_line(&en, &shared, &CellsTab::default(), Some(none)),
@@ -458,7 +567,7 @@ fn the_notebook_page_drafts_its_limits_and_save_keeps_them() {
         .cells
         .prefs
         .trust
-        .record_project("/work/p", true);
+        .record_project("/work/p", &hash_of(CELL), true);
     let _ = app.update(page(P::CellSecondsChanged(30)));
     let _ = app.update(page(P::RunSecondsChanged(600)));
     let _ = app.update(page(P::AgentsToggled(true)));
@@ -468,7 +577,7 @@ fn the_notebook_page_drafts_its_limits_and_save_keeps_them() {
     assert_eq!((prefs.cell_seconds, prefs.run_seconds), (30, 600));
     assert!(prefs.agents_may_run);
     assert_eq!(
-        prefs.trust.project_trust("/work/p"),
+        prefs.trust.project_trust("/work/p", &hash_of(CELL)),
         Trust::Unasked,
         "forgotten"
     );

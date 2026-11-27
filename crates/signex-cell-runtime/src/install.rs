@@ -77,6 +77,10 @@ pub enum RuntimeProblem {
     OtherPlatform { found: String },
     #[error("the Python runtime changed since it was installed: {file}")]
     Changed { file: String },
+    /// [`crate::cells_run_here`] is false: the OS cannot confine a worker
+    /// here yet (#3215).
+    #[error("OS confinement for cells is not available on this platform yet")]
+    NoConfinement,
 }
 
 /// Why an install did not finish. The old runtime, if any, is untouched.
@@ -167,6 +171,9 @@ fn open_at(root: &Path) -> Result<InstalledRuntime, RuntimeProblem> {
         manifest,
     };
     check_file(&runtime, &runtime.manifest.worker)?;
+    // Each time it opens: a planted `.pth`, `sitecustomize.py` or extension
+    // module would run in every later worker before the hook is in.
+    only_named_files(&runtime)?;
     Ok(runtime)
 }
 
@@ -176,6 +183,11 @@ pub fn verify_files(runtime: &InstalledRuntime) -> Result<(), RuntimeProblem> {
     for path in runtime.manifest.files.keys() {
         check_file(runtime, path)?;
     }
+    only_named_files(runtime)
+}
+
+/// That `runtime` holds no file or link the manifest does not name.
+fn only_named_files(runtime: &InstalledRuntime) -> Result<(), RuntimeProblem> {
     let mut found = BTreeSet::new();
     list_files(&runtime.root, &runtime.root, &mut found).map_err(|error| {
         RuntimeProblem::Unreadable {
@@ -341,7 +353,15 @@ fn make_read_only(dir: &Path) -> std::io::Result<()> {
     set_read_only(dir, true)
 }
 
+/// Every file and folder under `dir`, and `dir` itself, read-only or
+/// writable again. A folder is unlocked before what is in it is reached
+/// and locked after, so its entries can be changed on the way. Windows
+/// keeps no read-only flag on a folder, so only its files are locked
+/// there.
 fn set_read_only(dir: &Path, read_only: bool) -> std::io::Result<()> {
+    if !read_only {
+        set_folder_flag(dir, false)?;
+    }
     for entry in std::fs::read_dir(dir)? {
         let entry = entry?;
         let path = entry.path();
@@ -353,6 +373,21 @@ fn set_read_only(dir: &Path, read_only: bool) -> std::io::Result<()> {
             std::fs::set_permissions(&path, permissions)?;
         }
     }
+    if read_only {
+        set_folder_flag(dir, true)?;
+    }
+    Ok(())
+}
+
+#[cfg(unix)]
+fn set_folder_flag(dir: &Path, read_only: bool) -> std::io::Result<()> {
+    let mut permissions = std::fs::metadata(dir)?.permissions();
+    set_flag(&mut permissions, read_only);
+    std::fs::set_permissions(dir, permissions)
+}
+
+#[cfg(not(unix))]
+fn set_folder_flag(_dir: &Path, _read_only: bool) -> std::io::Result<()> {
     Ok(())
 }
 

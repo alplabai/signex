@@ -17,9 +17,9 @@ use pyo3::exceptions::PyPermissionError;
 use pyo3::ffi;
 use pyo3::prelude::*;
 use pyo3::types::{PyBytes, PyDict, PyInt, PyString, PyTuple, PyType};
-use signex_notebook::cell::{Access, Refusal, SandboxPolicy, path_positions, rules_on};
+use signex_notebook::cell::{Access, Refusal, SandboxPolicy, UNREADABLE, rules_on};
 
-use crate::paths;
+use crate::paths::RealProbe;
 
 static POLICY: OnceLock<SandboxPolicy> = OnceLock::new();
 static CELL_MODE: AtomicBool = AtomicBool::new(false);
@@ -30,9 +30,6 @@ static LOADER: OnceLock<Loader> = OnceLock::new();
 /// The path classes whose conversion is trusted, and what they and the
 /// modules they call were when the cell started.
 static PATH_TYPES: OnceLock<PathTypes> = OnceLock::new();
-/// What a path argument the hook cannot read is taken as: a path outside
-/// every folder, so the policy refuses it.
-const UNREADABLE: &str = "/<a path the sandbox cannot read>";
 
 struct Loader {
     create_dynamic: Py<PyAny>,
@@ -104,7 +101,7 @@ unsafe extern "C" fn audit(
         let py = unsafe { Python::assume_gil_acquired() };
         let args = unsafe { Bound::from_borrowed_ptr(py, args) };
         let texts = match args.downcast::<PyTuple>() {
-            Ok(tuple) => texts_of(py, &event, tuple),
+            Ok(tuple) => texts_of(py, tuple),
             Err(_) => Vec::new(),
         };
         check_event(&event, &texts).map_err(|error| error.restore(py))
@@ -127,7 +124,11 @@ fn check_event(event: &str, texts: &[String]) -> PyResult<()> {
             "the notebook sandbox has no rules",
         ));
     };
-    policy.check_event(event, texts).map_err(refuse)
+    // The policy decides each path by its text first and asks the
+    // filesystem only about a path already inside one of its folders.
+    policy
+        .check_raw_event(event, texts, &RealProbe)
+        .map_err(refuse)
 }
 
 fn refuse(refusal: Refusal) -> PyErr {
@@ -136,34 +137,26 @@ fn refuse(refusal: Refusal) -> PyErr {
     PyPermissionError::new_err(text)
 }
 
-/// The event's arguments as the policy reads them; path arguments resolved.
-fn texts_of(py: Python<'_>, event: &str, args: &Bound<'_, PyTuple>) -> Vec<String> {
-    let positions = path_positions(event);
-    args.iter()
-        .enumerate()
-        .map(|(index, arg)| {
-            let text = path_text(py, &arg);
-            let is_path =
-                positions.contains(&index) && text != "None" && text.parse::<i64>().is_err();
-            if is_path && text != UNREADABLE {
-                paths::resolve(&text)
-            } else {
-                text
-            }
-        })
-        .collect()
+/// The event's arguments as text; the policy resolves the paths.
+fn texts_of(py: Python<'_>, args: &Bound<'_, PyTuple>) -> Vec<String> {
+    args.iter().map(|arg| path_text(py, &arg)).collect()
 }
 
 /// An argument as text without running any code the cell wrote: a `str`
-/// or `bytes` by its contents, an `int`, `None`, and a path object of the
+/// or `bytes` by its contents when they are exact text (no lone
+/// surrogate, valid UTF-8), an `int`, `None`, and a path object of the
 /// standard library's own classes while neither they nor the modules they
-/// call were changed. Anything else is [`UNREADABLE`].
+/// call were changed. Anything else is [`UNREADABLE`], which the policy
+/// refuses: a path is never judged by a lossy copy of it.
 fn path_text(py: Python<'_>, arg: &Bound<'_, PyAny>) -> String {
     if let Ok(text) = arg.downcast::<PyString>() {
-        return text.to_string_lossy().into_owned();
+        return text
+            .to_str()
+            .map_or_else(|_| UNREADABLE.to_string(), str::to_string);
     }
     if let Ok(bytes) = arg.downcast::<PyBytes>() {
-        return String::from_utf8_lossy(bytes.as_bytes()).into_owned();
+        return std::str::from_utf8(bytes.as_bytes())
+            .map_or_else(|_| UNREADABLE.to_string(), str::to_string);
     }
     if arg.is_none() {
         return "None".into();
@@ -296,10 +289,11 @@ fn create_dynamic(
     file: Option<&Bound<'_, PyAny>>,
 ) -> PyResult<Py<PyAny>> {
     let name = plain_attr(spec, "name")?;
-    let origin = paths::resolve(&plain_attr(spec, "origin")?);
     let policy = POLICY
         .get()
         .ok_or_else(|| PyPermissionError::new_err("the notebook sandbox has no rules"))?;
+    // Outside every folder it stays outside, with no filesystem call.
+    let origin = policy.resolve(&plain_attr(spec, "origin")?, false, &RealProbe);
     policy
         .check(&Access::NativeCode {
             call: format!("import {name}"),

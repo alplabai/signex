@@ -1,13 +1,19 @@
 //! Who may run cells when a notebook PDF is exported (DECISIONS 2026-11-27,
-//! Q66): the person (the dialog or a command in the window) and the CLI
-//! export run them; an agent runs them only when Preferences ▸ Notebook
-//! allows agents to. Each export runs them in the same sandboxed worker
-//! processes as Run all.
+//! Q66, Q67): the person (the dialog or a command in the window) runs them
+//! by the answers they gave; the CLI export runs them only when the run
+//! holds the `run-cells` capability and the person's kept answer allows
+//! these cells in this project folder; an agent runs them only when
+//! Preferences ▸ Notebook allows agents to. Otherwise the cached results
+//! print and a run off the window says why. Each export runs them in the
+//! same sandboxed worker processes as Run all.
 
 use std::path::Path;
 
-use signex_cell_runtime::{CellLimits, ProcessRunner, StopFlag};
-use signex_notebook::cell::{CellRunner, NoRuntime, Trust, TrustAnswers, TrustSession, is_inside};
+use signex_cell_runtime::{CellLimits, ProcessRunner, RuntimeProblem, StopFlag};
+use signex_i18n::{Translatable, ids};
+use signex_notebook::cell::{
+    CellRunner, NoRuntime, PythonCell, Trust, TrustAnswers, TrustSession, cells_hash,
+};
 
 use super::jobs::{check_runtime, runtime_data_dir};
 use super::state::{CellPrefs, RuntimeState};
@@ -17,8 +23,9 @@ use super::state::{CellPrefs, RuntimeState};
 pub(crate) enum CellsRight {
     /// The person, in the window: the answers they gave decide.
     Person,
-    /// `signex-cli notebook export-pdf`: the person at the command line.
-    /// The project's own notebook runs; one from outside it does not.
+    /// `signex-cli notebook export-pdf`: cells run only when the run holds
+    /// `run-cells` ([`crate::app::Signex::allow_headless_cells`]) and the
+    /// person's kept answers allow them.
     Headless,
     /// An agent allowed to run cells: the person's answers decide.
     AllowedAgent,
@@ -32,12 +39,19 @@ pub(crate) struct ExportCellsPlan {
     pub right: CellsRight,
     pub answers: TrustAnswers,
     pub limits: CellLimits,
+    /// A headless run holds `run-cells`.
+    pub headless_may_run: bool,
 }
 
 impl ExportCellsPlan {
     /// The plan for an export `right` starts, with the person's
-    /// preferences.
-    pub(crate) fn new(right: CellsRight, prefs: &CellPrefs) -> Self {
+    /// preferences; `headless` is the person's kept answers when a
+    /// headless run holds `run-cells`, `None` when it does not.
+    pub(crate) fn new(
+        right: CellsRight,
+        prefs: &CellPrefs,
+        headless: Option<&TrustAnswers>,
+    ) -> Self {
         let right = match right {
             CellsRight::AllowedAgent | CellsRight::Agent if prefs.agents_may_run => {
                 CellsRight::AllowedAgent
@@ -45,47 +59,102 @@ impl ExportCellsPlan {
             CellsRight::AllowedAgent | CellsRight::Agent => CellsRight::Agent,
             other => other,
         };
+        let answers = match (right, headless) {
+            (CellsRight::Headless, Some(kept)) => kept.clone(),
+            (CellsRight::Headless, None) => TrustAnswers::default(),
+            _ => prefs.trust.clone(),
+        };
         ExportCellsPlan {
             right,
-            answers: prefs.trust.clone(),
+            answers,
             limits: prefs.limits(),
+            headless_may_run: right == CellsRight::Headless && headless.is_some(),
         }
     }
 
-    /// Whether the cells of `notebook` in `project_dir` may run.
-    pub(super) fn trust(&self, notebook: &Path, project_dir: &Path) -> Trust {
+    /// Whether the cells whose [`cells_hash`] is `cells`, of `notebook` in
+    /// `project_dir`, may run. Nothing asks off the window, so an answer
+    /// not kept is no.
+    pub(super) fn trust(&self, notebook: &Path, project_dir: &Path, cells: &str) -> Trust {
         let (notebook, project) = (notebook.to_string_lossy(), project_dir.to_string_lossy());
         match self.right {
             CellsRight::Agent => Trust::Unasked,
-            CellsRight::Headless if is_inside(&notebook, &project) => Trust::Trusted,
-            CellsRight::Headless => Trust::Unasked,
-            CellsRight::Person | CellsRight::AllowedAgent => {
+            CellsRight::Headless if !self.headless_may_run => Trust::Unasked,
+            CellsRight::Headless | CellsRight::Person | CellsRight::AllowedAgent => {
                 self.answers
-                    .to_run(&notebook, &project, TrustSession::default())
+                    .to_run(&notebook, &project, cells, TrustSession::default())
                     .0
             }
         }
     }
+
+    /// Why a run off the window prints the cached results, as a catalog
+    /// line; `None` when the cells run or the person is in the window (the
+    /// page says why there).
+    pub(super) fn not_run(&self, trust: Trust, runtime: &RuntimeState) -> Option<Translatable> {
+        if self.right == CellsRight::Person {
+            return None;
+        }
+        let id = match runtime {
+            RuntimeState::Missing(RuntimeProblem::NoConfinement) => {
+                ids::NOTEBOOK_CELLS_EXPORT_NO_CONFINEMENT
+            }
+            _ if self.right == CellsRight::Headless && !self.headless_may_run => {
+                ids::NOTEBOOK_CELLS_EXPORT_NO_CAPABILITY
+            }
+            _ if trust != Trust::Trusted => ids::NOTEBOOK_CELLS_EXPORT_NOT_ALLOWED,
+            RuntimeState::Ready(_) => return None,
+            RuntimeState::Unknown | RuntimeState::Checking | RuntimeState::Missing(_) => {
+                ids::NOTEBOOK_CELLS_NOT_INSTALLED
+            }
+        };
+        Some(Translatable::new(id))
+    }
 }
 
-/// Blocking: the runner an export uses, the trust it runs with, and
-/// whether its results are written back to the project's cache file.
+/// The runner an export uses and what it runs with.
+pub(crate) struct ExportRunner {
+    pub runner: Box<dyn CellRunner>,
+    pub trust: Trust,
+    /// Whether its results are written back to the project's cache file.
+    pub keeps_results: bool,
+    /// Why the cells print their cached results, for a run off the window.
+    pub not_run: Option<Translatable>,
+}
+
+/// Blocking: the runner an export of `notebook` with `cells` uses, the
+/// trust it runs with, and why it does not run them when it does not.
 pub(crate) fn export_runner(
     plan: &ExportCellsPlan,
     project_dir: &Path,
     notebook: &Path,
-) -> (Box<dyn CellRunner>, Trust, bool) {
+    cells: &[PythonCell],
+) -> ExportRunner {
     // A run that may not start still names the runtime, so its cells read
     // "waiting for permission", not "no Python runtime"; `run_cells` runs
     // nothing without trust.
-    let trust = plan.trust(notebook, project_dir);
-    match check_runtime(runtime_data_dir().as_deref()) {
+    let trust = plan.trust(notebook, project_dir, &cells_hash(cells));
+    let runtime = check_runtime(runtime_data_dir().as_deref());
+    let not_run = if cells.is_empty() {
+        None
+    } else {
+        plan.not_run(trust, &runtime)
+    };
+    match runtime {
         RuntimeState::Ready(runtime) => {
             let runner = ProcessRunner::new((*runtime).clone(), plan.limits, StopFlag::new());
-            (Box::new(runner), trust, trust == Trust::Trusted)
+            ExportRunner {
+                runner: Box::new(runner),
+                trust,
+                keeps_results: trust == Trust::Trusted,
+                not_run,
+            }
         }
-        RuntimeState::Unknown | RuntimeState::Checking | RuntimeState::Missing(_) => {
-            (Box::new(NoRuntime), trust, false)
-        }
+        RuntimeState::Unknown | RuntimeState::Checking | RuntimeState::Missing(_) => ExportRunner {
+            runner: Box::new(NoRuntime),
+            trust,
+            keeps_results: false,
+            not_run,
+        },
     }
 }

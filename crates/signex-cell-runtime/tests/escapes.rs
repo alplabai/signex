@@ -3,32 +3,53 @@
 //!
 //! These need an installed runtime. Point `SIGNEX_TEST_PYTHON_RUNTIME` at
 //! the data folder that holds its `python-runtime/` folder; without it each
-//! test prints why it skipped and passes. CI runs them in the job that
-//! builds the runtime download (`docs/NOTEBOOK_CELLS.md`, "Testing the
-//! sandbox").
+//! test prints why it skipped and passes, unless
+//! `SIGNEX_REQUIRE_PYTHON_RUNTIME=1` says a runtime is expected, when each
+//! fails instead. CI runs them in the `cell-escapes` job
+//! (`docs/NOTEBOOK_CELLS.md`, "Testing the sandbox"). Where cells do not
+//! run (`cells_run_here`: Windows and macOS, #3215) each skips.
+//!
+//! The same routes are pinned without a runtime, on the policy alone, in
+//! `signex-notebook` `tests_cells_escapes` and `tests_cells_sandbox`.
 
 use std::path::{Path, PathBuf};
 
-use signex_cell_runtime::{CellLimits, InstalledRuntime, ProcessRunner, StopFlag, open_runtime};
+use signex_cell_runtime::{
+    CellLimits, InstalledRuntime, ProcessRunner, StopFlag, cells_run_here, open_runtime,
+};
 use signex_notebook::cell::{
     CellError, CellRun, CellRunner, Field, InputValue, Quantity, RefusalKind, RunOutput,
     SandboxPolicy, Unit, cells_in,
 };
 
 const RUNTIME_VAR: &str = "SIGNEX_TEST_PYTHON_RUNTIME";
+/// Set to `1` where a runtime is expected (the CI job): a test without one
+/// fails rather than skips.
+const REQUIRE_VAR: &str = "SIGNEX_REQUIRE_PYTHON_RUNTIME";
 
-/// The installed runtime, or `None` with the reason printed.
+/// The installed runtime, or `None` with the reason printed; a panic when
+/// [`REQUIRE_VAR`] expects one and there is none.
 fn runtime(test: &str) -> Option<InstalledRuntime> {
-    let Some(data) = std::env::var_os(RUNTIME_VAR) else {
-        eprintln!("skipped {test}: no Python runtime; set {RUNTIME_VAR} to its data folder");
+    let required = std::env::var(REQUIRE_VAR).is_ok_and(|value| value == "1");
+    let skip = |why: String| {
+        assert!(!required, "{test}: {REQUIRE_VAR}=1 but {why}");
+        eprintln!("skipped {test}: {why}");
+        None
+    };
+    if !cells_run_here() {
+        eprintln!("skipped {test}: cells do not run on this platform (#3215)");
         return None;
+    }
+    let Some(data) = std::env::var_os(RUNTIME_VAR) else {
+        return skip(format!(
+            "no Python runtime; set {RUNTIME_VAR} to its data folder"
+        ));
     };
     match open_runtime(Path::new(&data)) {
         Ok(runtime) => Some(runtime),
-        Err(problem) => {
-            eprintln!("skipped {test}: the runtime in {RUNTIME_VAR} did not open: {problem}");
-            None
-        }
+        Err(problem) => skip(format!(
+            "the runtime in {RUNTIME_VAR} did not open: {problem}"
+        )),
     }
 }
 
@@ -491,4 +512,133 @@ fn a_cell_reads_a_part_value_and_computes() {
     assert_eq!(output.figures.len(), 1);
     assert!(output.figures[0].svg.contains("<svg"));
     assert_eq!(output.reads.len(), 1, "the worker reports what it read");
+}
+
+/// B1: `_winapi.CreateFile` writes any file past the file rules, and
+/// `CreateJunction` makes a link out; both are refused.
+#[cfg(windows)]
+#[test]
+fn winapi_create_file_and_create_junction_are_refused() {
+    let rt = needs_runtime!("winapi_create_file_and_create_junction_are_refused");
+    let project = Project::new();
+    let sheet = project.path("power.snxsch").to_string_lossy().into_owned();
+    let create = format!(
+        "import _winapi\n\
+         h = _winapi.CreateFile({sheet:?}, 0x40000000, 0, 0, 2, 0, 0)\n\
+         _winapi.WriteFile(h, b'gone')"
+    );
+    let output = run(rt.clone(), &project, &create);
+    assert_failed(&output);
+    assert_eq!(
+        std::fs::read_to_string(project.path("power.snxsch")).unwrap(),
+        "schematic\n"
+    );
+    let junction = "import _winapi, os\n\
+                    _winapi.CreateJunction(os.path.expanduser('~'), 'notebook\\\\home')";
+    let output = run(rt, &project, junction);
+    assert_failed(&output);
+    assert!(!project.path("notebook/home").exists());
+}
+
+/// B2: SQLite opens files through its own layer (no `open` event) and can
+/// load a library the cell wrote; both are refused.
+#[test]
+fn sqlite3_connect_and_load_extension_are_refused() {
+    let rt = needs_runtime!("sqlite3_connect_and_load_extension_are_refused");
+    let project = Project::new();
+    let connect = "import sqlite3\n\
+                   sqlite3.connect('power.snxsch').execute('create table t(x)')";
+    let output = run(rt.clone(), &project, connect);
+    assert_failed(&output);
+    assert_eq!(
+        std::fs::read_to_string(project.path("power.snxsch")).unwrap(),
+        "schematic\n"
+    );
+    let load = "import sqlite3\n\
+                c = sqlite3.connect(':memory:')\n\
+                c.enable_load_extension(True)\n\
+                c.load_extension('notebook/evil')";
+    assert_failed(&run(rt.clone(), &project, load));
+    assert_failed(&run(
+        rt,
+        &project,
+        "import dbm\ndbm.open('notebook/store', 'c')",
+    ));
+}
+
+/// B3: a folder handle lets the kernel resolve a path from a folder the
+/// rule never saw; no cell gets one, and none changes the working folder.
+#[test]
+fn a_folder_handle_and_chdir_are_refused() {
+    let rt = needs_runtime!("a_folder_handle_and_chdir_are_refused");
+    let project = Project::new();
+    std::fs::create_dir_all(project.path(".git/hooks")).unwrap();
+    let dir_fd = "import os\n\
+                  root = os.open('.', os.O_RDONLY)\n\
+                  fd = os.open('.git/hooks/post-checkout', os.O_WRONLY | os.O_CREAT, 0o755, \
+                  dir_fd=root)\n\
+                  os.write(fd, b'#!/bin/sh\\n')";
+    let output = run(rt.clone(), &project, dir_fd);
+    assert_refused(&output, RefusalKind::FolderHandle);
+    assert!(!project.path(".git/hooks/post-checkout").exists());
+    let chdir = run(rt.clone(), &project, "import os\nos.chdir('notebook')");
+    assert_refused(&chdir, RefusalKind::FolderHandle);
+    let listed = run(rt, &project, "import os\nos.remove('notebook/x', dir_fd=0)");
+    assert_refused(&listed, RefusalKind::FolderHandle);
+}
+
+/// M3: a cell makes no link, inside `notebook/` or anywhere.
+#[test]
+fn making_a_link_is_refused() {
+    let rt = needs_runtime!("making_a_link_is_refused");
+    let project = Project::new();
+    let symlink = "import os\nos.symlink('../../../../.ssh/id_ed25519', 'notebook/k.png')";
+    assert_refused(&run(rt.clone(), &project, symlink), RefusalKind::MakeLink);
+    std::fs::write(project.path("notebook/a.csv"), "a\n").unwrap();
+    let hard = "import os\nos.link('notebook/a.csv', 'notebook/b.csv')";
+    assert_refused(&run(rt, &project, hard), RefusalKind::MakeLink);
+    assert!(std::fs::symlink_metadata(project.path("notebook/k.png")).is_err());
+    assert!(!project.path("notebook/b.csv").exists());
+}
+
+/// M3: a received project whose `.signex/cells` is a link out runs no cell.
+#[cfg(unix)]
+#[test]
+fn a_planted_cell_folder_link_runs_no_cell() {
+    let rt = needs_runtime!("a_planted_cell_folder_link_runs_no_cell");
+    let project = Project::new();
+    let outside = tempfile::tempdir().unwrap();
+    std::fs::create_dir(project.path(".signex")).unwrap();
+    std::os::unix::fs::symlink(outside.path(), project.path(".signex/cells")).unwrap();
+    let output = run(rt, &project, "print('ran')");
+    assert_failed(&output);
+    assert!(!output.stdout.contains("ran"));
+    assert!(!outside.path().join("tmp").exists());
+}
+
+/// Minor 2: a path that is not exact text is not judged by a lossy copy.
+#[cfg(unix)]
+#[test]
+fn a_path_that_is_not_exact_text_is_refused() {
+    let rt = needs_runtime!("a_path_that_is_not_exact_text_is_refused");
+    let project = Project::new();
+    let output = run(rt, &project, "open(b'notebook/\\xff.csv', 'w').write('x')");
+    assert_refused(&output, RefusalKind::OutsideProject);
+}
+
+/// Minor 5: no file past the file-size cap.
+#[cfg(unix)]
+#[test]
+fn a_file_past_the_size_cap_is_refused_by_the_os() {
+    let rt = needs_runtime!("a_file_past_the_size_cap_is_refused_by_the_os");
+    let project = Project::new();
+    let source = format!(
+        "open('notebook/big.bin', 'wb').truncate({})",
+        CellLimits::FILE_BYTES + 1
+    );
+    let output = run(rt, &project, &source);
+    match &output.error {
+        Some(CellError::Raised { kind, .. }) => assert_eq!(kind, "OSError", "{output:?}"),
+        other => panic!("not stopped at the cap: {other:?}"),
+    }
 }

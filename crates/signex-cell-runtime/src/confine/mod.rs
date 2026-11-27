@@ -3,15 +3,29 @@
 //! `docs/NOTEBOOK_CELLS.md`, "Security boundary". In short:
 //!
 //! - Unix: its own process group, killed whole; no second process
-//!   (`RLIMIT_NPROC` 0), a CPU-time and an address-space cap, no core file;
-//!   on Linux it dies with the app (`PR_SET_PDEATHSIG`). Inside the worker,
-//!   Linux adds Landlock (files) and seccomp (no `execve`, no network
-//!   socket).
+//!   (`RLIMIT_NPROC` 0), a CPU-time, an address-space and a file-size cap,
+//!   no core file; on Linux it dies with the app (`PR_SET_PDEATHSIG`).
+//!   Inside the worker, Linux adds Landlock (files) and seccomp (no
+//!   `execve`, no network socket, no io_uring).
 //! - Windows: a Job object, one process, a memory cap, killed with the job.
+//!
+//! Only Linux confines files and network in the OS, so only there do cells
+//! run ([`cells_run_here`]).
 
 use std::process::{Child, Command};
 
 use crate::CellLimits;
+
+/// Whether cells run on this platform: only where the OS confines the
+/// worker's files and network as well as the audit hook does, which is
+/// Linux (Landlock and seccomp). On Windows and macOS the hook is the only
+/// file and network wall, and a cell with raw memory (NumPy) can turn it
+/// off, so cells do not run there until AppContainer/LPAC and Seatbelt
+/// confinement land (Caner, 2026-11-27; #3215). The one switch: the app,
+/// the CLI export and the runner all ask this.
+pub const fn cells_run_here() -> bool {
+    cfg!(target_os = "linux")
+}
 
 #[cfg(unix)]
 mod unix;

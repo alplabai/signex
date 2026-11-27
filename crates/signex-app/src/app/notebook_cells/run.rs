@@ -9,9 +9,12 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use iced::Task;
+use signex_cell_runtime::RuntimeProblem;
 use signex_i18n::{Translatable, ids};
 use signex_notebook::NotebookLoad;
-use signex_notebook::cell::{PythonCell, Trigger, Trust, label_unlabelled, notebook_cells};
+use signex_notebook::cell::{
+    PythonCell, Trigger, Trust, cells_hash, label_unlabelled, notebook_cells,
+};
 
 use super::jobs::{RunJob, runtime_data_dir};
 use super::state::Running;
@@ -89,7 +92,10 @@ impl Signex {
             return Task::none();
         }
         let project_root = project_dir.to_string_lossy();
-        let (trust, question) = answers.to_run(&notebook, &project_root, tab.cells.session);
+        // A project folder's answer holds for these cells only (Q67 as
+        // refined 2026-11-27): changed or new cells ask once more.
+        let hash = cells_hash(&cells);
+        let (trust, question) = answers.to_run(&notebook, &project_root, &hash, tab.cells.session);
         tab.cells.asking = question.map(|question| (question, trigger.clone()));
         tab.cells.refused = trust == Trust::Refused;
         if trust != Trust::Trusted {
@@ -241,6 +247,9 @@ impl Signex {
             (Err(why), _) => Some(
                 Translatable::new(ids::NOTEBOOK_CELLS_RESULTS_NOT_SAVED).arg("why", why.clone()),
             ),
+            (Ok(()), RuntimeState::Missing(RuntimeProblem::NoConfinement)) => {
+                Some(Translatable::new(ids::NOTEBOOK_CELLS_NO_CONFINEMENT))
+            }
             (Ok(()), RuntimeState::Missing(_)) => {
                 Some(Translatable::new(ids::NOTEBOOK_CELLS_NOT_INSTALLED))
             }

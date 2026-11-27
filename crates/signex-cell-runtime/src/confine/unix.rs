@@ -18,13 +18,19 @@ pub(super) fn prepare(command: &mut Command, limits: &CellLimits, seconds: u32) 
     let memory = limits.memory_bytes as libc::rlim_t;
     // CPU time backs the wall-clock limit the app keeps: one second more.
     let cpu = libc::rlim_t::from(seconds.saturating_add(1));
+    let file = CellLimits::FILE_BYTES as libc::rlim_t;
     // SAFETY: the closure runs in the child between fork and exec and only
-    // calls setrlimit and prctl, which are async-signal-safe, and reads
-    // errno; it allocates nothing.
+    // calls setrlimit, signal and prctl, which are async-signal-safe, and
+    // reads errno; it allocates nothing.
     unsafe {
         command.pre_exec(move || {
             set_limit(libc::RLIMIT_CORE, 0)?;
             set_limit(libc::RLIMIT_CPU, cpu)?;
+            // No file past the cap: a write past it fails with EFBIG (an
+            // OSError in the cell) rather than the SIGXFSZ that would kill
+            // the worker; an ignored signal stays ignored across exec.
+            set_limit(libc::RLIMIT_FSIZE, file)?;
+            libc::signal(libc::SIGXFSZ, libc::SIG_IGN);
             // No second process and no thread: fork, posix_spawn and
             // threads fail with EAGAIN inside the worker.
             set_limit(libc::RLIMIT_NPROC, 0)?;
