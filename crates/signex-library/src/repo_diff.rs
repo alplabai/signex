@@ -198,9 +198,10 @@ fn summarised_sides(
         return Ok(Sides::Plain);
     };
     // A side that does not parse is shown as it is, and so is its partner.
-    let (Some(old_text), Some(new_text)) =
-        (summarise_footprint_text(&old), summarise_footprint_text(&new))
-    else {
+    let (Some(old_text), Some(new_text)) = (
+        summarise_footprint_text(&old),
+        summarise_footprint_text(&new),
+    ) else {
         return Ok(Sides::Plain);
     };
     if old_text == old && new_text == new {
@@ -440,7 +441,10 @@ mod tests {
     }
 
     fn is_base64_line(text: &str) -> bool {
-        text.len() > 20 && text.bytes().all(|b| b.is_ascii_alphanumeric() || b"+/=".contains(&b))
+        text.len() > 20
+            && text
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b"+/=".contains(&b))
     }
 
     /// #3109: a changed model reads as its hash, size and summary lines, not
@@ -448,7 +452,10 @@ mod tests {
     #[test]
     fn a_footprint_model_change_shows_its_summary_not_its_data() {
         let (step_a, step_b) = (step_bytes(3, 4000), step_bytes(7, 5000));
-        let (a, b) = (crate::step_model_hash(&step_a), crate::step_model_hash(&step_b));
+        let (a, b) = (
+            crate::step_model_hash(&step_a),
+            crate::step_model_hash(&step_b),
+        );
         let diff = diff_of(&honest(&step_a), &honest(&step_b));
 
         use DiffLineKind::{Added, Removed};
@@ -557,7 +564,11 @@ mod tests {
         let diff = diff_of(&honest(&step), &rewrapped);
         assert!(diff.inside_model_data);
         let lines = kinds(&diff);
-        assert!(lines.iter().any(|(k, t)| *k == DiffLineKind::Added && is_base64_line(t)));
+        assert!(
+            lines
+                .iter()
+                .any(|(k, t)| *k == DiffLineKind::Added && is_base64_line(t))
+        );
         assert!(diff.added > 0 && diff.removed > 0);
     }
 

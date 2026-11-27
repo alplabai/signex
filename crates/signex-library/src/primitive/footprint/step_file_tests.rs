@@ -16,7 +16,11 @@ fn a_step_file_is_read_whole_under_either_extension_in_any_case() {
     let dir = tempfile::tempdir().unwrap();
     for name in ["body.step", "body.stp", "BODY.STEP", "Body.Stp"] {
         let path = write(&dir, name, STEP);
-        assert_eq!(read_step_file_to_attach(&path).as_deref(), Ok(STEP), "{name}");
+        assert_eq!(
+            read_step_file_to_attach(&path).as_deref(),
+            Ok(STEP),
+            "{name}"
+        );
     }
 }
 
@@ -58,6 +62,29 @@ fn a_folder_named_like_a_step_file_is_refused() {
     let folder = dir.path().join("models.step");
     std::fs::create_dir(&folder).unwrap();
     assert!(read_step_file_to_attach(&folder).is_err());
+}
+
+/// A FIFO named like a STEP file is refused without being opened, which
+/// would block the reading thread until something writes to it.
+#[cfg(unix)]
+#[test]
+fn a_fifo_named_like_a_step_file_is_refused_without_blocking() {
+    let dir = tempfile::tempdir().unwrap();
+    let fifo = dir.path().join("x.step");
+    let made = std::process::Command::new("mkfifo")
+        .arg(&fifo)
+        .status()
+        .unwrap();
+    assert!(made.success(), "mkfifo");
+    let (sent, got) = std::sync::mpsc::channel();
+    let path = fifo.clone();
+    std::thread::spawn(move || {
+        let _ = sent.send(read_step_file_to_attach(&path));
+    });
+    let read = got
+        .recv_timeout(std::time::Duration::from_secs(5))
+        .expect("the read returns instead of blocking on the FIFO");
+    assert_eq!(read, Err(StepFileRefusal::NotStep));
 }
 
 #[test]

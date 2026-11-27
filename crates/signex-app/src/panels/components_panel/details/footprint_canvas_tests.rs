@@ -366,6 +366,8 @@ fn the_place_pad_ghost_draws_the_next_pads_slot() {
     // The ghost is drawn at all: without the Place Pad tool there is none.
     let no_tool = draw_editor_state(&FootprintEditorState::from_footprint(&fp), &fp, &at);
     assert_ne!(no_tool.dump, round, "the Place Pad ghost is drawn");
+}
+
 /// #3133: the preview and the editor both draw the graphics on other board
 /// layers: a mechanical line, an assembly circle and a mechanical string,
 /// inside the footprint so the fit stays the same.

@@ -171,7 +171,9 @@ pub(super) fn inflate_data(data: &str) -> Result<Vec<u8>, ModelFault> {
         match status {
             Status::StreamEnd => break,
             Status::BufError => return Err(fault("the data ends before the model does")),
-            Status::Ok if inflater.total_in() == in_before && inflater.total_out() == out_before => {
+            Status::Ok
+                if inflater.total_in() == in_before && inflater.total_out() == out_before =>
+            {
                 return Err(fault("the data ends before the model does"));
             }
             Status::Ok => {}

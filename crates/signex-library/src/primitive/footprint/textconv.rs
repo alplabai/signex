@@ -73,7 +73,11 @@ impl ModelEntry {
             }
         };
         let actual = step_model_hash(&raw);
-        let mut line = format!("<{encoding}, {} bytes, sha256 {}", raw.len(), short(&actual));
+        let mut line = format!(
+            "<{encoding}, {} bytes, sha256 {}",
+            raw.len(),
+            short(&actual)
+        );
         let size = raw.len().to_string();
         match shown(self.size.as_ref()) {
             Some(declared) if declared == size => {}
@@ -86,7 +90,10 @@ impl ModelEntry {
             Some(declared) if declared == actual => {}
             declared => line.push_str(&format!(
                 ", declared hash {} does not match the data",
-                declared.as_deref().map(short).unwrap_or_else(|| "(none)".into())
+                declared
+                    .as_deref()
+                    .map(short)
+                    .unwrap_or_else(|| "(none)".into())
             )),
         }
         line.push('>');

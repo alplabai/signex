@@ -135,7 +135,10 @@ fn stock_with_resistor_values() -> (tempfile::TempDir, PathBuf, String, [Uuid; 3
 fn a_board_part_takes_its_rows_value_else_the_symbol_comment() {
     let (_tmp, stock, table, [bare, ten, four]) = stock_with_resistor_values();
     let reader = LocalGitAdapter::open_to_read(&stock).expect("open");
-    let symbol_ref = reader.read_row(&table, RowId(bare)).expect("row").symbol_ref;
+    let symbol_ref = reader
+        .read_row(&table, RowId(bare))
+        .expect("row")
+        .symbol_ref;
     let comment = reader.get_symbol(symbol_ref.uuid).expect("symbol").comment;
     let [ten_shown, four_shown] = resistances().map(|value| value.display().trim().to_owned());
     for (row, want) in [(ten, ten_shown), (four, four_shown), (bare, comment)] {

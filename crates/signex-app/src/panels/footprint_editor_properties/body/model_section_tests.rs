@@ -143,7 +143,10 @@ fn the_section_buttons_reach_the_editor() {
         FpModelMsg::RemoveClicked,
     )));
     drop(app.update(msg));
-    let editor = app.document_state.footprint_editors.get(&PathBuf::from(PATH));
+    let editor = app
+        .document_state
+        .footprint_editors
+        .get(&PathBuf::from(PATH));
     let editor = editor.expect("the tab's editor");
     assert!(editor.primitive().step_attachment.is_none());
     assert!(editor.history.can_undo());

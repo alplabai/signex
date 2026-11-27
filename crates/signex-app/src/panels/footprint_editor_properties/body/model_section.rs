@@ -8,8 +8,8 @@ use iced::widget::{Column, row};
 use iced::{Element, Length, Widget as _};
 use signex_i18n::{ids, t};
 
-use super::header::{caption, ghost, is_open, kv_row, section};
 use super::Ctx;
+use super::header::{caption, ghost, is_open, kv_row, section};
 use crate::panels::{FpModelMsg, PanelMsg};
 use crate::styles::Spacing;
 

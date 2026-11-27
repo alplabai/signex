@@ -50,8 +50,8 @@ fn attach_step_embeds_once_and_writes_no_step_file() {
 fn attaching_on_the_tab_is_one_undo_step_and_dirties_it() {
     let mut editor = editor();
     let uuid = editor.primitive().uuid;
-    let att = attach_to_editor(&mut editor, uuid, b"ISO-10303-21;", "R0603.step")
-        .expect("attached");
+    let att =
+        attach_to_editor(&mut editor, uuid, b"ISO-10303-21;", "R0603.step").expect("attached");
     assert!(editor.is_dirty());
     assert_eq!(editor.primitive().step_attachment.as_ref(), Some(&att));
     let model = editor.file.models.get(&att.content_hash).expect("embedded");

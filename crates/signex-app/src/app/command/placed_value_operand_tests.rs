@@ -102,7 +102,9 @@ fn library() -> Library {
             row.parameters
                 .insert(VALUE_PARAM.into(), ParamValue::Text(value.into()));
         }
-        adapter.insert_row("Resistors", row, "seed").expect("insert row");
+        adapter
+            .insert_row("Resistors", row, "seed")
+            .expect("insert row");
     }
     drop(adapter);
     drop(LocalGitAdapter::recover_init(&snxlib).expect("recover_init"));
@@ -143,7 +145,10 @@ fn place(app: &mut Signex, lib: &Library, part: &str, at: Point) {
         format!("at={},{}", at.x, at.y),
     ];
     let outcome = run(app, "place_component", &operands);
-    assert!(matches!(outcome, CommandOutcome::Answered(_)), "{outcome:?}");
+    assert!(
+        matches!(outcome, CommandOutcome::Answered(_)),
+        "{outcome:?}"
+    );
 }
 
 fn symbols(app: &Signex) -> &[signex_types::schematic::Symbol] {
@@ -194,7 +199,10 @@ fn a_changed_component_takes_the_new_rows_value() {
             format!("part={part}"),
         ];
         let outcome = run(&mut app, "change_component", &operands);
-        assert!(matches!(outcome, CommandOutcome::Answered(_)), "{outcome:?}");
+        assert!(
+            matches!(outcome, CommandOutcome::Answered(_)),
+            "{outcome:?}"
+        );
         assert_eq!(values(&app), [want], "changed to {part}");
     }
 }

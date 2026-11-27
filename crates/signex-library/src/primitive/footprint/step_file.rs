@@ -55,6 +55,11 @@ pub fn read_step_file_to_attach(path: &Path) -> Result<Vec<u8>, StepFileRefusal>
         return Err(StepFileRefusal::NotStep);
     }
     let unreadable = |e: std::io::Error| StepFileRefusal::Unreadable(e.to_string());
+    // A regular file only, checked before opening: opening a FIFO or a
+    // device would block this thread until something writes to it.
+    if !std::fs::metadata(path).map_err(unreadable)?.is_file() {
+        return Err(StepFileRefusal::NotStep);
+    }
     let file = std::fs::File::open(path).map_err(unreadable)?;
     let meta = file.metadata().map_err(unreadable)?;
     if !meta.is_file() {

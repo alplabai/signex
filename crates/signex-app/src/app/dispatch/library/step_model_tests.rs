@@ -10,7 +10,9 @@ use uuid::Uuid;
 
 use crate::app::{FootprintDocument, InputMsg, Message, Signex, TabInfo, TabKind};
 use crate::diagnostics::logged_count;
-use crate::library::editor::footprint::step_attach::{StepModelBytes, StepModelMsg, step_model_msg};
+use crate::library::editor::footprint::step_attach::{
+    StepModelBytes, StepModelMsg, step_model_msg,
+};
 
 fn tab_path() -> PathBuf {
     std::env::temp_dir().join("step-model-3132.snxfpt")
@@ -122,7 +124,11 @@ fn a_read_file_is_embedded_as_one_undo_step() {
 #[test]
 fn each_refusal_says_why_and_attaches_nothing() {
     let cases = [
-        ("notes-3132-a.txt", StepFileRefusal::NotStep, "it is not a STEP file"),
+        (
+            "notes-3132-a.txt",
+            StepFileRefusal::NotStep,
+            "it is not a STEP file",
+        ),
         (
             "huge-3132-b.step",
             StepFileRefusal::TooLarge {
@@ -147,7 +153,11 @@ fn each_refusal_says_why_and_attaches_nothing() {
             .find(|e| e.message.contains(file))
             .expect("the refusal line");
         assert!(said.message.contains(why), "{}", said.message);
-        assert!(said.message.contains("was not attached"), "{}", said.message);
+        assert!(
+            said.message.contains("was not attached"),
+            "{}",
+            said.message
+        );
         let editor = editor(&app);
         assert!(editor.primitive().step_attachment.is_none());
         assert!(editor.file.models.is_empty());
@@ -184,7 +194,11 @@ fn a_read_for_a_footprint_or_tab_no_longer_open_attaches_nothing_and_says_so() {
             read: bytes(b"ISO-10303-21;"),
         },
     ));
-    assert_eq!(logged_count(file), before + 1, "the closed tab's read says so");
+    assert_eq!(
+        logged_count(file),
+        before + 1,
+        "the closed tab's read says so"
+    );
 }
 
 #[test]

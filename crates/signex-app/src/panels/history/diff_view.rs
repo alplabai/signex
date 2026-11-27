@@ -168,7 +168,10 @@ fn body<'a>(
         return col.push(note(s, t!(i18n, ids::PANELS_HISTORY_DIFF_NO_LINES)));
     }
     if file.inside_model_data {
-        col = col.push(note(s, t!(i18n, ids::PANELS_HISTORY_DIFF_INSIDE_MODEL_DATA)));
+        col = col.push(note(
+            s,
+            t!(i18n, ids::PANELS_HISTORY_DIFF_INSIDE_MODEL_DATA),
+        ));
     }
     let look = LineLook::of(ctx);
     for hunk in hunks {

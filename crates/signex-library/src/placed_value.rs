@@ -10,14 +10,17 @@ pub const VALUE_PARAM: &str = "Value";
 
 impl ComponentRow {
     /// The row's [`VALUE_PARAM`] parameter as shown, `None` when absent or
-    /// blank. The exact spelling wins over one differing only in case.
+    /// blank. The exact spelling wins; otherwise, of the keys differing
+    /// only in case, the first in sorted key order (`VALUE` before `value`),
+    /// whatever order the row was built in.
     pub fn value_param(&self) -> Option<String> {
         let exact = self.parameters.get(VALUE_PARAM);
         exact
             .or_else(|| {
                 self.parameters
                     .iter()
-                    .find(|(key, _)| key.eq_ignore_ascii_case(VALUE_PARAM))
+                    .filter(|(key, _)| key.eq_ignore_ascii_case(VALUE_PARAM))
+                    .min_by(|(a, _), (b, _)| a.cmp(b))
                     .map(|(_, value)| value)
             })
             .map(|value| value.display().trim().to_owned())
@@ -93,6 +96,17 @@ mod tests {
         let mut row = row(Some(("value", text("lower"))), "");
         row.parameters.insert("Value".into(), text("exact"));
         assert_eq!(row.placed_value("R"), "exact");
+    }
+
+    #[test]
+    fn of_several_case_variants_the_first_in_sorted_order_is_the_value() {
+        for order in [["value", "VALUE", "vALue"], ["vALue", "value", "VALUE"]] {
+            let mut row = row(None, "");
+            for key in order {
+                row.parameters.insert(key.to_owned(), text(key));
+            }
+            assert_eq!(row.value_param().as_deref(), Some("VALUE"), "{order:?}");
+        }
     }
 
     #[test]

@@ -4,8 +4,8 @@
 //! Attach STEP… and Remove (#3132), which send the editor's own messages.
 
 use super::*;
-use crate::library::messages::{FootprintEditorMsg, LibraryMessage, PrimitiveEdit};
 use crate::library::editor::footprint::step_attach::StepModelMsg;
+use crate::library::messages::{FootprintEditorMsg, LibraryMessage, PrimitiveEdit};
 use crate::panels::{FpModelMsg, SketchFixMsg};
 
 impl Signex {
