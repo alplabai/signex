@@ -42,7 +42,6 @@ notebook-cells-install-size = Install Python runtime… ({ $size } MB)
 notebook-cells-installing = Installing the Python runtime…
 notebook-cells-install-failed = The Python runtime was not installed: { $why }
 notebook-cells-not-published = No Python runtime is published for this build of Signex yet.
-notebook-cells-runtime-problem = The Python runtime cannot be used: { $why }
 # Windows and macOS until the OS confinement there lands (#3215).
 notebook-cells-no-confinement = OS confinement for cells is not available on this platform yet, so cells do not run here and show their last results greyed.
 
@@ -50,6 +49,30 @@ notebook-cells-no-confinement = OS confinement for cells is not available on thi
 notebook-cells-export-no-confinement = Python cells were not run: OS confinement for cells is not available on this platform yet. The PDF prints their cached results.
 notebook-cells-export-no-capability = Python cells were not run: this run does not hold the run-cells capability. The PDF prints their cached results.
 notebook-cells-export-not-allowed = Python cells were not run: no answer is kept that allows these cells in this project folder (run them once in Signex and allow them). The PDF prints their cached results.
+
+## Why the runtime cannot be used
+notebook-cells-problem-unreadable = The Python runtime's manifest could not be read: { $why }
+notebook-cells-problem-other-format = The Python runtime was made for another Signex ({ $found }).
+notebook-cells-problem-other-platform = The Python runtime is for { $found }, not this computer.
+notebook-cells-problem-changed = The Python runtime changed since it was installed: { $file }. Install it again.
+
+## What a worker says
+notebook-cells-worker-linked-folder = { $path } is a link or not a folder, so cells do not run through it.
+notebook-cells-worker-scratch-folder = The cells' folder could not be made: { $why }
+notebook-cells-worker-did-not-start = The Python worker did not start: { $why }
+notebook-cells-worker-not-confined = The Python worker could not be confined, so it did not run: { $why }
+notebook-cells-worker-hand-off = The cell could not be handed to the worker: { $why }
+notebook-cells-worker-not-watched = The Python worker could not be watched: { $why }
+notebook-cells-worker-inside = The Python worker did not run the cell: { $why }
+notebook-cells-worker-other-protocol = The Python worker speaks protocol { $found }; this Signex speaks { $expected }. Install the runtime again.
+notebook-cells-worker-ended = The Python worker stopped ({ $status }) { $last }
+notebook-cells-worker-crashed = The Python worker crashed (signal { $signal }).
+notebook-cells-worker-planted = { $count ->
+    [one] A cell made a file cells may not make, and it was removed: { $paths }
+   *[other] A cell made { $count } files cells may not make, and they were removed: { $paths }
+}
+notebook-cells-worker-document-changed = A cell changed a Signex document: { $paths }
+notebook-cells-worker-over-quota = A cell wrote more than { $mib } MiB under notebook/ and .signex/cells/ and was stopped.
 
 ## What a run says
 notebook-cells-no-cell-here = Put the cursor in a Python cell to run it.

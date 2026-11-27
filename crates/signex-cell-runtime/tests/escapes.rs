@@ -642,3 +642,76 @@ fn a_file_past_the_size_cap_is_refused_by_the_os() {
         other => panic!("not stopped at the cap: {other:?}"),
     }
 }
+
+/// Review 2, blocker 1: a cell cannot kill or limit the app (its parent)
+/// or the person's other processes; the app is still here after.
+#[cfg(unix)]
+#[test]
+fn the_app_survives_a_cell_that_signals_or_limits_it() {
+    let rt = needs_runtime!("the_app_survives_a_cell_that_signals_or_limits_it");
+    let project = Project::new();
+    for source in [
+        "import os\nos.kill(os.getppid(), 9)",
+        "import os\nos.kill(-1, 0)",
+        "import os\nos.killpg(os.getpgid(os.getppid()), 9)",
+        "import os, resource\nresource.prlimit(os.getppid(), resource.RLIMIT_AS, (1, 1))",
+    ] {
+        let output = run(rt.clone(), &project, source);
+        assert_refused(&output, RefusalKind::OtherProcess);
+    }
+    // This test process is the worker's parent: still running.
+    let limits = parent_address_space_limit();
+    assert!(limits > 1, "the app's own address-space limit was not cut");
+}
+
+/// The address-space limit of this (the parent) process, as `getrlimit`
+/// reads it.
+#[cfg(unix)]
+fn parent_address_space_limit() -> u64 {
+    let status = std::fs::read_to_string("/proc/self/limits").unwrap_or_default();
+    let line = status
+        .lines()
+        .find(|line| line.starts_with("Max address space"))
+        .unwrap_or("Max address space unlimited");
+    if line.contains("unlimited") {
+        u64::MAX
+    } else {
+        line.split_whitespace()
+            .nth(3)
+            .and_then(|n| n.parse().ok())
+            .unwrap_or(0)
+    }
+}
+
+/// Review 2, major 2: no memory map, and no executable memory.
+#[test]
+fn an_executable_memory_map_is_refused() {
+    let rt = needs_runtime!("an_executable_memory_map_is_refused");
+    let project = Project::new();
+    let source = "import mmap\nmmap.mmap(-1, 4096, prot=mmap.PROT_READ | mmap.PROT_WRITE | 4)";
+    assert_refused(&run(rt, &project, source), RefusalKind::NativeCode);
+}
+
+/// Review 2, major 3 and minor 4: no memfd (memory no cap counts), no FIFO
+/// and no device node, refused by the OS (no audit event names them).
+#[cfg(target_os = "linux")]
+#[test]
+fn memfd_fifo_and_device_nodes_are_refused_by_the_os() {
+    let rt = needs_runtime!("memfd_fifo_and_device_nodes_are_refused_by_the_os");
+    let project = Project::new();
+    for source in [
+        "import os\nos.memfd_create('fill')",
+        "import os\nos.mkfifo('notebook/pipe')",
+        "import os, stat\nos.mknod('notebook/x.snxsch', stat.S_IFREG | 0o600)",
+        "import os, stat\nos.mknod('notebook/null', stat.S_IFCHR | 0o600, os.makedev(1, 3))",
+    ] {
+        let output = run(rt.clone(), &project, source);
+        assert_failed(&output);
+    }
+    for left in ["notebook/pipe", "notebook/x.snxsch", "notebook/null"] {
+        assert!(
+            std::fs::symlink_metadata(project.path(left)).is_err(),
+            "{left} was made"
+        );
+    }
+}

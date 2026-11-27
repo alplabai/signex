@@ -33,7 +33,9 @@ const NETWORK_EVENTS: [&str; 8] = [
 /// The audit events that load native code, by prefix. The `gc` walks are
 /// here too: they hand a cell the extension loader the worker wraps.
 /// SQLite's extension loading maps a library the cell may have written.
-const NATIVE_EVENTS: [&str; 8] = [
+/// `mmap` is here too: its event does not carry the protection, and an
+/// executable mapping is native code (security review 2, M2).
+const NATIVE_EVENTS: [&str; 9] = [
     "ctypes.",
     "cffi.",
     "os.add_dll_directory",
@@ -42,6 +44,19 @@ const NATIVE_EVENTS: [&str; 8] = [
     "gc.get_referents",
     "sqlite3.enable_load_extension",
     "sqlite3.load_extension",
+    "mmap.__new__",
+];
+
+/// The audit events that signal or limit a process: the app, or every
+/// process the person owns (`os.kill(-1, 9)`). None is the cell's to make
+/// (security review 2, blocker 1).
+const PROCESS_EVENTS: [&str; 6] = [
+    "os.kill",
+    "os.killpg",
+    "signal.pthread_kill",
+    "signal.pidfd_send_signal",
+    "resource.prlimit",
+    "resource.setrlimit",
 ];
 
 /// The audit events of modules that open files through their own layer,
@@ -156,6 +171,7 @@ pub fn rules_on(event: &str) -> bool {
         || has_prefix(event, &NETWORK_EVENTS)
         || has_prefix(event, &NATIVE_EVENTS)
         || has_prefix(event, &UNCHECKED_EVENTS)
+        || PROCESS_EVENTS.contains(&event)
         || event == "import"
         || !path_positions(event).is_empty()
 }
@@ -180,6 +196,9 @@ pub fn path_positions(event: &str) -> &'static [usize] {
 pub(super) fn refused_outright(event: &str, args: &[String]) -> Option<RefusalKind> {
     if LINK_EVENTS.contains(&event) {
         return Some(RefusalKind::MakeLink);
+    }
+    if PROCESS_EVENTS.contains(&event) {
+        return Some(RefusalKind::OtherProcess);
     }
     if event == "os.chdir" {
         return Some(RefusalKind::FolderHandle);

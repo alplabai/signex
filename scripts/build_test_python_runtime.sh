@@ -57,8 +57,18 @@ echo "$PBS_SHA256  $work/python.tar.gz" | sha256sum --check --strict -
 
 tar -xzf "$work/python.tar.gz" -C "$work"
 python="$work/python/bin/python3"
-"$python" -I -m pip install --no-cache-dir --disable-pip-version-check --no-warn-script-location \
-  "${LIBRARIES[@]}"
+# Every wheel, the transitive ones included, pinned by hash when the lock is
+# there (make it with: pip download --only-binary=:all: <LIBRARIES> and
+# `pip hash` of each wheel, one `name==version --hash=sha256:...` per line).
+lock="$repo/scripts/test_python_runtime.lock"
+pip=("$python" -I -m pip install --no-cache-dir --disable-pip-version-check
+  --no-warn-script-location --only-binary=:all:)
+if [ -f "$lock" ]; then
+  "${pip[@]}" --require-hashes --no-deps -r "$lock"
+else
+  echo "::warning title=Unhashed test runtime::$lock is missing; the wheels are pinned by version only" >&2
+  "${pip[@]}" "${LIBRARIES[@]}"
+fi
 
 echo "building the cell worker against CPython $PYTHON_VERSION"
 # The worker crate keeps its own lockfile (it is outside the workspace).
@@ -66,9 +76,11 @@ locked=()
 if [ -f "$repo/crates/signex-cell-worker/Cargo.lock" ]; then
   locked=(--locked)
 fi
-# The worker finds libpython beside it in the runtime, not on the system.
+# python-build-standalone's sysconfig names its build machine's library
+# folder, so pyo3 gives the linker no usable -L: name this one. At run time
+# the worker finds libpython beside it in the runtime, not on the system.
 PYO3_PYTHON="$python" \
-  RUSTFLAGS="${RUSTFLAGS:-} -C link-arg=-Wl,-rpath,\$ORIGIN/../python/lib" \
+  RUSTFLAGS="${RUSTFLAGS:-} -L native=$work/python/lib -C link-arg=-Wl,-rpath,\$ORIGIN/../python/lib" \
   cargo build --release "${locked[@]}" \
   --manifest-path "$repo/crates/signex-cell-worker/Cargo.toml" \
   --target-dir "$work/target"

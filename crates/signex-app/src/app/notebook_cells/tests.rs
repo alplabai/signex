@@ -262,6 +262,7 @@ fn stop_stops_the_run_and_an_older_run_is_dropped() {
         report: report_of(&[]),
         runtime: RuntimeState::Unknown,
         saved: Ok(()),
+        worker_problem: None,
     };
     send(
         &mut app,

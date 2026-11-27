@@ -18,6 +18,7 @@ mod runner;
 mod sandbox;
 mod schedule;
 mod trust;
+mod worker;
 
 pub use cache::{
     CELL_CACHE_FORMAT, CELL_CACHE_PATH, CacheNote, CachedCell, CellCache, source_hash,
@@ -42,3 +43,4 @@ pub use schedule::{
     run_cells, state_of,
 };
 pub use trust::{Trust, TrustAnswers, TrustQuestion, TrustSession, cells_hash};
+pub use worker::WorkerProblem;

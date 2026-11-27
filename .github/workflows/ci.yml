@@ -394,10 +394,18 @@ jobs:
         with:
           workspaces: crates/signex-cell-worker -> target
 
-      # pyo3's build script reads the interpreter it builds against.
+      # pyo3's build script reads the interpreter it builds against: CPython
+      # 3.12, the runtime's (pyo3 0.24 reads up to 3.13), never whatever the
+      # runner's system Python is.
       - uses: actions/setup-python@v5
+        id: python
         with:
           python-version: "3.12"
+
+      - name: Point pyo3 at CPython 3.12
+        run: |
+          echo "PYO3_PYTHON=${{ steps.python.outputs.python-path }}" >> "$GITHUB_ENV"
+          echo "LD_LIBRARY_PATH=${{ env.pythonLocation }}/lib" >> "$GITHUB_ENV"
 
       - uses: taiki-e/install-action@v2
         with:
@@ -423,6 +431,13 @@ jobs:
       - name: Clippy
         if: ${{ !cancelled() }}
         run: cargo clippy --manifest-path crates/signex-cell-worker/Cargo.toml --all-targets -- -D warnings
+
+      # The worker's own unit tests: the seccomp filter it builds, the
+      # Landlock rights, the loader guard. They link libpython, found
+      # through LD_LIBRARY_PATH above.
+      - name: Test
+        if: ${{ !cancelled() }}
+        run: cargo test --manifest-path crates/signex-cell-worker/Cargo.toml
 
       - name: Check licenses and bans
         if: ${{ !cancelled() }}

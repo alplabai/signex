@@ -13,6 +13,7 @@ use serde::{Deserialize, Serialize};
 use super::inputs::InputValue;
 use super::model::PythonCell;
 use super::sandbox::{Access, Refusal, SandboxPolicy};
+use super::worker::WorkerProblem;
 
 /// Whether this copy of Signex can run cells.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -52,6 +53,9 @@ pub enum CellError {
     TimedOut { seconds: u32 },
     /// Esc stopped it.
     Stopped,
+    /// The worker failed around the cell, or the run left what a cell may
+    /// not make.
+    Worker { problem: WorkerProblem },
 }
 
 /// What one run of a cell gave.

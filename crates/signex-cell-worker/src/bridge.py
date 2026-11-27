@@ -112,6 +112,30 @@ def _signex_module(inputs, registry, reads):
     return module
 
 
+# The extension modules a cell may import, loaded before the sandbox
+# closes: once it does, no code is mapped executable (W^X, seccomp), so an
+# extension module not loaded here cannot load in a cell. The sandbox's own
+# refused modules (ctypes, sqlite3, ...) are not here.
+PRELOADED = (
+    "array", "binascii", "bisect", "cmath", "collections", "csv", "datetime",
+    "decimal", "fractions", "hashlib", "heapq", "itertools", "json", "math",
+    "operator", "pickle", "random", "re", "statistics", "string", "struct",
+    "textwrap", "unicodedata", "zlib", "bz2", "lzma", "contextvars", "queue",
+    "xml.etree.ElementTree", "numpy.fft", "numpy.linalg", "numpy.random",
+    "numpy.polynomial", "matplotlib.backends.backend_svg",
+)
+
+
+def _preload():
+    import importlib
+
+    for name in PRELOADED:
+        try:
+            importlib.import_module(name)
+        except ImportError:
+            pass
+
+
 def prepare(request_json):
     """Load the libraries and the `signex` module; nothing of the cell
     runs here."""
@@ -122,6 +146,8 @@ def prepare(request_json):
     matplotlib.use("svg")
     import matplotlib.pyplot  # noqa: F401
     import pint
+
+    _preload()
 
     registry = pint.UnitRegistry()
     reads = []

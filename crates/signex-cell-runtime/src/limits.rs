@@ -40,6 +40,16 @@ impl CellLimits {
     /// 2026-11-27, minor 5). It caps each file, not their total.
     pub const FILE_BYTES: u64 = 256 << 20;
 
+    /// The most `notebook/` and `.signex/cells/` may grow by in one cell
+    /// run, all files together: 512 MiB, checked while it runs and after
+    /// (security review 2, minor 9).
+    pub const WRITE_GROWTH_BYTES: u64 = 512 << 20;
+
+    /// The most files a worker holds open (`RLIMIT_NOFILE`, Unix): enough
+    /// for Python and its libraries, few enough that no pile of open files
+    /// holds memory past the caps (security review 2, major 3).
+    pub const OPEN_FILES: u64 = 64;
+
     /// The range Preferences ▸ Notebook offers for the time limits.
     pub const SECONDS_RANGE: std::ops::RangeInclusive<u32> = 1..=3600;
 
@@ -97,6 +107,8 @@ mod tests {
         assert_eq!(limits.figure_bytes, 5_000_000);
         assert_eq!(CellLimits::FILE_BYTES, 256 * 1024 * 1024);
         assert!(CellLimits::FILE_BYTES > limits.reply_bytes());
+        assert_eq!(CellLimits::WRITE_GROWTH_BYTES, 512 * 1024 * 1024);
+        assert_eq!(CellLimits::OPEN_FILES, 64);
     }
 
     #[test]

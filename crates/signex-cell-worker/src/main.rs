@@ -17,7 +17,7 @@ use std::io::{Read as _, Write as _};
 use std::process::ExitCode;
 
 use signex_cell_runtime::{WORKER_PROTOCOL, WorkerReply, WorkerRequest};
-use signex_notebook::cell::{CellError, RunOutput, SandboxPolicy};
+use signex_notebook::cell::{CellError, RunOutput, SandboxPolicy, WorkerProblem};
 
 fn main() -> ExitCode {
     let output = match read_request() {
@@ -80,12 +80,10 @@ fn close_os(_request: &WorkerRequest) -> Result<(), String> {
     Ok(())
 }
 
-fn worker_error(message: String) -> RunOutput {
+fn worker_error(why: String) -> RunOutput {
     RunOutput {
-        error: Some(CellError::Raised {
-            line: None,
-            kind: "WorkerError".into(),
-            message,
+        error: Some(CellError::Worker {
+            problem: WorkerProblem::InsideWorker { why },
         }),
         ..RunOutput::default()
     }

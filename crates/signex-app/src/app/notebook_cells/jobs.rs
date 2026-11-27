@@ -12,8 +12,8 @@ use signex_cell_runtime::{
 };
 use signex_notebook::attachment::DesignValues;
 use signex_notebook::cell::{
-    CELL_CACHE_PATH, CellCache, CellRunner, NoRuntime, PythonCell, RunContext, RunReport,
-    SandboxPolicy, Trigger, Trust, run_cells,
+    CELL_CACHE_PATH, CellCache, CellError, CellRunner, CellState, NoRuntime, PythonCell,
+    RunContext, RunReport, SandboxPolicy, Trigger, Trust, WorkerProblem, run_cells,
 };
 
 use super::state::RuntimeState;
@@ -94,6 +94,8 @@ pub struct RanCells {
     pub runtime: RuntimeState,
     /// Whether the results were written to the project's cache file.
     pub saved: Result<(), String>,
+    /// Why a cell's worker failed, the first of the run's.
+    pub worker_problem: Option<WorkerProblem>,
 }
 
 impl RunJob {
@@ -130,10 +132,27 @@ impl RunJob {
             RuntimeState::Ready(_) => write_cache(&self.project_dir, &cache),
             RuntimeState::Unknown | RuntimeState::Checking | RuntimeState::Missing(_) => Ok(()),
         };
+        let worker_problem = first_worker_problem(&report, &cache);
         RanCells {
             report,
             runtime,
             saved,
+            worker_problem,
         }
     }
+}
+
+/// The first worker problem a cell of `report` ended with, for the tab's
+/// line; the page names each cell's own.
+pub(super) fn first_worker_problem(report: &RunReport, cache: &CellCache) -> Option<WorkerProblem> {
+    report
+        .cells
+        .iter()
+        .filter(|status| {
+            matches!(&status.state, CellState::Failed { kind, .. } if kind == "WorkerError")
+        })
+        .find_map(|status| match cache.get(&status.label)?.output.error.as_ref()? {
+            CellError::Worker { problem } => Some(problem.clone()),
+            _ => None,
+        })
 }

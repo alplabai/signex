@@ -3,7 +3,7 @@
 use std::os::unix::process::{CommandExt as _, ExitStatusExt as _};
 use std::process::{Command, ExitStatus};
 
-use signex_notebook::cell::CellError;
+use signex_notebook::cell::{CellError, WorkerProblem};
 
 use crate::CellLimits;
 
@@ -19,11 +19,16 @@ pub(super) fn prepare(command: &mut Command, limits: &CellLimits, seconds: u32) 
     // CPU time backs the wall-clock limit the app keeps: one second more.
     let cpu = libc::rlim_t::from(seconds.saturating_add(1));
     let file = CellLimits::FILE_BYTES as libc::rlim_t;
+    let open_files = CellLimits::OPEN_FILES as libc::rlim_t;
     // SAFETY: the closure runs in the child between fork and exec and only
-    // calls setrlimit, signal and prctl, which are async-signal-safe, and
-    // reads errno; it allocates nothing.
+    // calls setrlimit, signal, fcntl, close_range and prctl, which are
+    // async-signal-safe, and reads errno; it allocates nothing.
     unsafe {
         command.pre_exec(move || {
+            // No descriptor of the app's reaches the worker but its three
+            // pipes (a leaked socket would pass the socket rule).
+            close_inherited();
+            set_limit(libc::RLIMIT_NOFILE, open_files)?;
             set_limit(libc::RLIMIT_CORE, 0)?;
             set_limit(libc::RLIMIT_CPU, cpu)?;
             // No file past the cap: a write past it fails with EFBIG (an
@@ -37,6 +42,39 @@ pub(super) fn prepare(command: &mut Command, limits: &CellLimits, seconds: u32) 
             set_memory(memory)?;
             die_with_parent()
         });
+    }
+}
+
+/// The highest descriptor the fallback walk marks.
+const HIGHEST_FD: libc::c_int = 4096;
+
+/// Mark every descriptor from 3 up close-on-exec, so only stdin, stdout
+/// and stderr reach the worker (security review 2, minor 7). Marking, not
+/// closing, keeps the standard library's own exec-error pipe working.
+fn close_inherited() {
+    #[cfg(target_os = "linux")]
+    {
+        const CLOSE_RANGE_CLOEXEC: libc::c_uint = 1 << 2;
+        // SAFETY: close_range only changes flags on descriptors of this
+        // process.
+        let marked = unsafe {
+            libc::syscall(
+                libc::SYS_close_range,
+                3_u32,
+                libc::c_uint::MAX,
+                CLOSE_RANGE_CLOEXEC,
+            )
+        };
+        if marked == 0 {
+            return;
+        }
+    }
+    for fd in 3..HIGHEST_FD {
+        // SAFETY: fcntl on a descriptor that is not open fails with EBADF
+        // and changes nothing.
+        unsafe {
+            libc::fcntl(fd, libc::F_SETFD, libc::FD_CLOEXEC);
+        }
     }
 }
 
@@ -91,22 +129,90 @@ pub(super) fn kill_group(group: u32) {
     }
 }
 
-/// A worker killed by the CPU-time cap ran past its time; one killed for
-/// memory (the kernel's out-of-memory kill, or an abort on a failed
-/// allocation) went past its memory cap.
+/// A worker killed by the CPU-time cap ran past its time; one the kernel
+/// killed (`SIGKILL`: the out-of-memory kill; the worker cannot send itself
+/// one, seccomp refuses `kill`) went past its memory cap; one that died of
+/// a fault or an abort crashed, and says so (security review 2, minor 15).
 pub(crate) fn limit_error(status: ExitStatus, limits: &CellLimits) -> Option<CellError> {
     match status.signal()? {
         libc::SIGXCPU => Some(CellError::TimedOut {
             seconds: limits.cell_seconds,
         }),
-        libc::SIGKILL | libc::SIGSEGV | libc::SIGABRT | libc::SIGBUS => Some(CellError::Raised {
+        libc::SIGKILL => Some(CellError::Raised {
             line: None,
             kind: "MemoryError".into(),
             message: format!(
-                "the cell went past its memory limit of {} MiB, or the worker crashed",
+                "the cell went past its memory limit of {} MiB",
                 limits.memory_bytes >> 20
             ),
         }),
+        signal @ (libc::SIGSEGV | libc::SIGABRT | libc::SIGBUS | libc::SIGILL) => {
+            Some(CellError::Worker {
+                problem: WorkerProblem::Crashed { signal },
+            })
+        }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::os::unix::process::ExitStatusExt as _;
+
+    use super::*;
+
+    /// Minor 15: a crash is not reported as the memory cap.
+    #[test]
+    fn a_crash_is_named_a_crash_and_a_kill_the_memory_cap() {
+        let limits = CellLimits::DEFAULT;
+        let by = |signal: i32| limit_error(ExitStatus::from_raw(signal), &limits);
+        assert!(matches!(
+            by(libc::SIGSEGV),
+            Some(CellError::Worker {
+                problem: WorkerProblem::Crashed {
+                    signal: libc::SIGSEGV
+                }
+            })
+        ));
+        assert!(matches!(
+            by(libc::SIGKILL),
+            Some(CellError::Raised { ref kind, .. }) if kind == "MemoryError"
+        ));
+        assert!(matches!(
+            by(libc::SIGXCPU),
+            Some(CellError::TimedOut { .. })
+        ));
+        assert_eq!(by(libc::SIGTERM), None);
+    }
+
+    /// Minor 7: a descriptor the app holds open without close-on-exec does
+    /// not reach the worker, and the worker holds at most
+    /// [`CellLimits::OPEN_FILES`].
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn no_descriptor_of_the_app_reaches_the_worker() {
+        let file = std::fs::File::open("/proc/self/status").unwrap();
+        // A number no descriptor the shell opens would take. SAFETY: dup2
+        // makes a new descriptor without close-on-exec.
+        let leaked = unsafe { libc::dup2(std::os::fd::AsRawFd::as_raw_fd(&file), 777) };
+        assert_eq!(leaked, 777);
+        // Shell built-ins only: the worker's limits allow no second process.
+        let mut command = Command::new("/bin/sh");
+        command.args([
+            "-c",
+            "for f in /proc/self/fd/*; do echo \"${f##*/}\"; done; ulimit -n",
+        ]);
+        prepare(&mut command, &CellLimits::DEFAULT, 5);
+        let output = command.output().unwrap();
+        // SAFETY: the descriptor is ours and closed once.
+        unsafe { libc::close(leaked) };
+        let text = String::from_utf8_lossy(&output.stdout);
+        let mut lines: Vec<&str> = text.lines().collect();
+        let limit = lines.pop().unwrap_or_default();
+        assert!(
+            !lines.contains(&leaked.to_string().as_str()),
+            "fd {leaked} leaked: {text}"
+        );
+        assert_eq!(limit, CellLimits::OPEN_FILES.to_string());
     }
 }

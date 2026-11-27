@@ -61,6 +61,9 @@ pub enum RefusalKind {
     /// A module that opens files through its own layer: `_winapi`,
     /// `sqlite3`, `dbm`.
     UncheckedRoute,
+    /// `os.kill`, `os.killpg`, `signal.pthread_kill`, `resource.prlimit`:
+    /// signalling or limiting a process, the app's included.
+    OtherProcess,
 }
 
 /// A refused access: what the cell called and why it was refused.
@@ -89,6 +92,7 @@ impl Refusal {
             RefusalKind::UncheckedRoute => {
                 "cells cannot open files through _winapi, sqlite3 or dbm"
             }
+            RefusalKind::OtherProcess => "cells cannot signal or limit a process",
         };
         format!("PermissionError: {why}.")
     }

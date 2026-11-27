@@ -21,8 +21,9 @@ mod install;
 mod limits;
 mod process;
 mod protocol;
+mod sweep;
 
-pub use confine::cells_run_here;
+pub use confine::{cells_run_here, cells_run_on};
 pub use folders::{CELL_FOLDERS, is_link, linked_cell_folder, make_real_folder};
 pub use install::{
     InstallError, InstalledRuntime, RUNTIME_FOLDER, RUNTIME_MANIFEST, RuntimeManifest, RuntimePin,

@@ -201,16 +201,9 @@ fn install_notice<'a>(
         let line = t!(i18n, ids::NOTEBOOK_CELLS_NO_CONFINEMENT);
         return Some(strip(tokens, line, Vec::new(), PillTone::Warn));
     }
-    let line = match (&shared.install_error, problem) {
-        (Some(error), _) => error.localized(i18n),
-        (None, signex_cell_runtime::RuntimeProblem::NotInstalled) => {
-            t!(i18n, ids::NOTEBOOK_CELLS_NOT_INSTALLED)
-        }
-        (None, other) => t!(
-            i18n,
-            ids::NOTEBOOK_CELLS_RUNTIME_PROBLEM,
-            "why" => other.to_string()
-        ),
+    let line = match &shared.install_error {
+        Some(error) => error.localized(i18n),
+        None => super::lines::runtime_problem_line(problem).localized(i18n),
     };
     let install = match signex_cell_runtime::published_pin() {
         Some(pin) => t!(

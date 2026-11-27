@@ -23,8 +23,13 @@ use crate::CellLimits;
 /// off, so cells do not run there until AppContainer/LPAC and Seatbelt
 /// confinement land (Caner, 2026-11-27; #3215). The one switch: the app,
 /// the CLI export and the runner all ask this.
-pub const fn cells_run_here() -> bool {
-    cfg!(target_os = "linux")
+pub fn cells_run_here() -> bool {
+    cells_run_on(std::env::consts::OS)
+}
+
+/// [`cells_run_here`] for the platform `os` names (`std::env::consts::OS`).
+pub fn cells_run_on(os: &str) -> bool {
+    os == "linux"
 }
 
 #[cfg(unix)]

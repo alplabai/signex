@@ -199,6 +199,14 @@ fn a_runtime_changed_after_install_does_not_verify() {
             file: "lib/json/__init__.py".into()
         })
     );
+    // Review 2, minor 12: a changed library file stops it opening too,
+    // not only the worker binary.
+    assert_eq!(
+        open_runtime(data.path()),
+        Err(RuntimeProblem::Changed {
+            file: "lib/json/__init__.py".into()
+        })
+    );
     std::fs::write(root.join(WORKER), b"another worker").unwrap();
     assert!(matches!(
         open_runtime(data.path()),

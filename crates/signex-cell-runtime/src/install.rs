@@ -170,10 +170,12 @@ fn open_at(root: &Path) -> Result<InstalledRuntime, RuntimeProblem> {
         root: root.to_path_buf(),
         manifest,
     };
+    // Each time it opens, every file against its manifest and nothing
+    // else: a changed `libpython` or standard-library file, or a planted
+    // `.pth`, `sitecustomize.py` or extension module, would run in every
+    // later worker before the hook is in (security review 2, minor 12).
     check_file(&runtime, &runtime.manifest.worker)?;
-    // Each time it opens: a planted `.pth`, `sitecustomize.py` or extension
-    // module would run in every later worker before the hook is in.
-    only_named_files(&runtime)?;
+    verify_files(&runtime)?;
     Ok(runtime)
 }
 

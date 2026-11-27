@@ -350,3 +350,18 @@ fn exec_builtin(py: Python<'_>, module: &Bound<'_, PyAny>) -> PyResult<Py<PyAny>
     }
     loader()?.exec_builtin.call1(py, (module,))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Review 2, minor 16: `_imp` (and with it the unwrapped loader) is not
+    /// made again once the cell runs; other built-ins still load.
+    #[test]
+    fn imp_is_not_made_again_once_the_cell_runs() {
+        assert!(builtin_allowed("_imp"), "the start-up may");
+        enter_cell_mode();
+        assert!(!builtin_allowed("_imp"));
+        assert!(builtin_allowed("math"));
+    }
+}

@@ -14,6 +14,7 @@ mod export;
 mod install;
 mod jobs;
 pub(crate) mod keys;
+mod lines;
 mod page;
 mod prefs;
 mod prefs_page;

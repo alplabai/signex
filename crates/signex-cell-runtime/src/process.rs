@@ -13,7 +13,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use signex_notebook::cell::{
-    CellError, CellRun, CellRunner, Figure, PolicyRoots, RunOutput, RuntimeStatus,
+    CellError, CellRun, CellRunner, Figure, PolicyRoots, RunOutput, RuntimeStatus, WorkerProblem,
 };
 
 use crate::confine;
@@ -21,14 +21,17 @@ use crate::folders::{linked_cell_folder, make_real_folder};
 use crate::install::InstalledRuntime;
 use crate::limits::CellLimits;
 use crate::protocol::{WORKER_PROTOCOL, WorkerReply, WorkerRequest};
+use crate::sweep;
 
 /// How often a running worker is looked at.
 const POLL: Duration = Duration::from_millis(10);
+/// Every this many looks, the cell folders are counted against their quota.
+const QUOTA_EVERY: u32 = 50;
 /// The stderr tail kept for a worker that failed.
 const STDERR_TAIL: usize = 8 << 10;
-/// The folders inside the project the host makes before a run, so the
+/// The folder inside the project the host makes before a run, so the
 /// worker can write its scratch files there.
-const SCRATCH: [&str; 2] = [".signex/cells/tmp", ".signex/cells/matplotlib"];
+const SCRATCH: &str = ".signex/cells/tmp";
 
 /// Esc: stop the running cell and run no more of this run.
 #[derive(Debug, Clone, Default)]
@@ -57,6 +60,9 @@ pub struct ProcessRunner {
     limits: CellLimits,
     stop: StopFlag,
     run_deadline: Instant,
+    /// [`confine::cells_run_here`], held so a test can stand in another
+    /// platform's answer.
+    confined_here: bool,
 }
 
 impl ProcessRunner {
@@ -67,6 +73,7 @@ impl ProcessRunner {
             limits,
             stop,
             run_deadline,
+            confined_here: confine::cells_run_here(),
         }
     }
 }
@@ -96,8 +103,8 @@ impl ProcessRunner {
         if self.stop.is_stopped() {
             return failed(CellError::Stopped);
         }
-        if !confine::cells_run_here() {
-            return worker_failed(crate::RuntimeProblem::NoConfinement.to_string());
+        if !self.confined_here {
+            return worker_failed(WorkerProblem::NoConfinement);
         }
         let left = self.run_deadline.saturating_duration_since(Instant::now());
         if left.is_zero() {
@@ -113,14 +120,25 @@ impl ProcessRunner {
         let roots = self.roots(run.policy.roots());
         let project = PathBuf::from(&roots.project);
         if let Some(linked) = linked_cell_folder(&project) {
-            return worker_failed(format!(
-                "{} is a link or not a folder; cells do not run through it",
-                linked.display()
-            ));
+            return worker_failed(WorkerProblem::LinkedFolder {
+                path: linked.display().to_string(),
+            });
         }
-        if let Err(error) = make_scratch(&project) {
-            return worker_failed(format!("the cells' folder could not be made: {error}"));
+        if let Err(error) = make_real_folder(&project, SCRATCH) {
+            return worker_failed(WorkerProblem::ScratchFolder {
+                why: error.to_string(),
+            });
         }
+        // Matplotlib's settings and caches: a fresh empty folder outside the
+        // project for each worker, never one a received project brought.
+        let config = match ConfigFolder::make() {
+            Ok(config) => config,
+            Err(error) => {
+                return worker_failed(WorkerProblem::ScratchFolder {
+                    why: error.to_string(),
+                });
+            }
+        };
         let request = WorkerRequest {
             protocol: WORKER_PROTOCOL,
             label: run.cell.label.clone(),
@@ -129,9 +147,13 @@ impl ProcessRunner {
             roots,
             limits: self.limits,
         };
-        match self.spawn_and_wait(&project, &request, limit, seconds) {
-            Ok(output) => output,
-            Err(why) => worker_failed(why),
+        let before = sweep::look(&project);
+        let ran = self.spawn_and_wait(&project, &config.0, &request, limit, seconds, &before);
+        // Whatever the worker said, what it left in the cell folders decides
+        // last (native code passes the hook, not this).
+        match (sweep::sweep(&project, &before), ran) {
+            (Some(problem), _) | (None, Err(problem)) => worker_failed(problem),
+            (None, Ok(output)) => output,
         }
     }
 
@@ -156,21 +178,27 @@ impl ProcessRunner {
     fn spawn_and_wait(
         &self,
         project: &Path,
+        config: &Path,
         request: &WorkerRequest,
         limit: Duration,
         seconds: u32,
-    ) -> Result<RunOutput, String> {
-        let mut command = self.command(project, seconds);
+        before: &sweep::Snapshot,
+    ) -> Result<RunOutput, WorkerProblem> {
+        let mut command = self.command(project, config, seconds);
         let mut child = command
             .spawn()
-            .map_err(|error| format!("the Python worker did not start: {error}"))?;
+            .map_err(|error| WorkerProblem::DidNotStart {
+                why: error.to_string(),
+            })?;
         // Confined before it reads its cell: until the request arrives the
         // worker runs no cell code.
         let guard = match confine::attach(&child, &self.limits) {
             Ok(guard) => guard,
             Err(error) => {
                 reap(&mut child, None);
-                return Err(format!("the Python worker could not be confined: {error}"));
+                return Err(WorkerProblem::NotConfined {
+                    why: error.to_string(),
+                });
             }
         };
         let reply = read_capped(child.stdout.take(), self.limits.reply_bytes());
@@ -182,18 +210,21 @@ impl ProcessRunner {
         });
         if let Some(Err(error)) = sent {
             reap(&mut child, Some(&guard));
-            return Err(format!(
-                "the cell could not be handed to the worker: {error}"
-            ));
+            return Err(WorkerProblem::HandOff {
+                why: error.to_string(),
+            });
         }
         let started = Instant::now();
+        let mut looks = 0u32;
         let ended = loop {
             match child.try_wait() {
                 Ok(Some(status)) => break Ended::Exited(status),
                 Ok(None) => {}
                 Err(error) => {
                     reap(&mut child, Some(&guard));
-                    return Err(format!("the Python worker could not be watched: {error}"));
+                    return Err(WorkerProblem::NotWatched {
+                        why: error.to_string(),
+                    });
                 }
             }
             if self.stop.is_stopped() {
@@ -203,6 +234,13 @@ impl ProcessRunner {
             if started.elapsed() >= limit {
                 reap(&mut child, Some(&guard));
                 break Ended::TimedOut(seconds);
+            }
+            looks = looks.wrapping_add(1);
+            if looks.is_multiple_of(QUOTA_EVERY)
+                && let Some(problem) = sweep::over_quota(before, &sweep::look(project))
+            {
+                reap(&mut child, Some(&guard));
+                return Err(problem);
             }
             std::thread::sleep(POLL);
         };
@@ -221,34 +259,34 @@ impl ProcessRunner {
                 enforce_caps(&mut output, &self.limits);
                 Ok(output)
             }
-            Ok(reply) => Err(format!(
-                "the Python worker speaks protocol {}, this Signex {WORKER_PROTOCOL}",
-                reply.protocol
-            )),
+            Ok(reply) => Err(WorkerProblem::OtherProtocol {
+                found: reply.protocol,
+                expected: WORKER_PROTOCOL,
+            }),
             Err(_) => Ok(ended_without_reply(status, &stderr, &self.limits)),
         }
     }
 
     /// The worker's command: a clean environment (no `PYTHONPATH`,
     /// `PYTHONHOME` or user site from the person's), the project as its
-    /// working folder, and the OS limits.
-    fn command(&self, project: &Path, seconds: u32) -> Command {
+    /// working folder, Matplotlib's folder `config`, and the OS limits.
+    fn command(&self, project: &Path, config: &Path, seconds: u32) -> Command {
         #[allow(
             clippy::disallowed_methods,
             reason = "starts the notebook cell worker of the installed Python runtime, not a viewer"
         )]
         let mut command = Command::new(self.runtime.worker());
-        let scratch = |folder: &str| project.join(folder).to_string_lossy().into_owned();
+        let scratch = project.join(SCRATCH).to_string_lossy().into_owned();
         command
             .env_clear()
             .env("PYTHONNOUSERSITE", "1")
             .env("PYTHONDONTWRITEBYTECODE", "1")
             .env("PYTHONIOENCODING", "utf-8")
             .env("MPLBACKEND", "svg")
-            .env("MPLCONFIGDIR", scratch(SCRATCH[1]))
-            .env("TMPDIR", scratch(SCRATCH[0]))
-            .env("TEMP", scratch(SCRATCH[0]))
-            .env("TMP", scratch(SCRATCH[0]))
+            .env("MPLCONFIGDIR", config)
+            .env("TMPDIR", &scratch)
+            .env("TEMP", &scratch)
+            .env("TMP", &scratch)
             .env("OPENBLAS_NUM_THREADS", "1")
             .env("OMP_NUM_THREADS", "1")
             .env("MKL_NUM_THREADS", "1")
@@ -266,13 +304,36 @@ impl ProcessRunner {
     }
 }
 
-/// The scratch folders, made one real folder at a time: never through a
-/// link a received project planted.
-fn make_scratch(project: &Path) -> std::io::Result<()> {
-    for folder in SCRATCH {
-        make_real_folder(project, folder)?;
+/// A fresh, empty folder of this worker's own in the system temporary
+/// folder, removed when it drops (security review 2, minor 8: a settings
+/// folder a received project ships is never read before the sandbox
+/// closes).
+struct ConfigFolder(PathBuf);
+
+impl ConfigFolder {
+    fn make() -> std::io::Result<Self> {
+        use std::sync::atomic::AtomicU64;
+        static NEXT: AtomicU64 = AtomicU64::new(0);
+        let n = NEXT.fetch_add(1, Ordering::Relaxed);
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |since| since.subsec_nanos());
+        let path =
+            std::env::temp_dir().join(format!("signex-cell-{}-{n}-{nanos}", std::process::id()));
+        let mut builder = std::fs::DirBuilder::new();
+        #[cfg(unix)]
+        std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
+        // `create`, not `create_all`: a folder already there is not ours.
+        builder.create(&path)?;
+        Ok(ConfigFolder(path))
     }
-    Ok(())
+}
+
+impl Drop for ConfigFolder {
+    fn drop(&mut self) {
+        // A folder the system cleans up anyway; one left behind is harmless.
+        let _removed = std::fs::remove_dir_all(&self.0);
+    }
 }
 
 /// Kill and reap `child`, and its job or group when it has one.
@@ -292,12 +353,8 @@ fn failed(error: CellError) -> RunOutput {
     }
 }
 
-fn worker_failed(message: String) -> RunOutput {
-    failed(CellError::Raised {
-        line: None,
-        kind: "WorkerError".into(),
-        message,
-    })
+fn worker_failed(problem: WorkerProblem) -> RunOutput {
+    failed(CellError::Worker { problem })
 }
 
 /// A worker that ended with no answer: past its CPU or memory limit, or
@@ -317,7 +374,10 @@ fn ended_without_reply(
         .find(|line| !line.trim().is_empty())
         .unwrap_or_default()
         .to_string();
-    worker_failed(format!("the Python worker stopped ({status}) {last}"))
+    worker_failed(WorkerProblem::Ended {
+        status: status.to_string(),
+        last,
+    })
 }
 
 /// Hold the answer to the limits whatever the worker said: the printed
@@ -528,6 +588,10 @@ mod tests {
 
     fn run_in(project: &Path) -> RunOutput {
         let runner = ProcessRunner::new(missing_runtime(), CellLimits::DEFAULT, StopFlag::new());
+        run_with(&runner, project)
+    }
+
+    fn run_with(runner: &ProcessRunner, project: &Path) -> RunOutput {
         let (cells, _) = signex_notebook::cell::cells_in(
             "design.snxnbk",
             "#python(label: \"a\")[```python\nprint(1)\n```]\n",
@@ -540,12 +604,10 @@ mod tests {
         })
     }
 
-    fn worker_message(output: &RunOutput) -> String {
+    fn worker_problem(output: &RunOutput) -> WorkerProblem {
         match &output.error {
-            Some(CellError::Raised { kind, message, .. }) if kind == "WorkerError" => {
-                message.clone()
-            }
-            other => panic!("not a worker error: {other:?}"),
+            Some(CellError::Worker { problem }) => problem.clone(),
+            other => panic!("not a worker problem: {other:?}"),
         }
     }
 
@@ -559,29 +621,77 @@ mod tests {
         std::fs::create_dir(project.path().join(".signex")).unwrap();
         std::os::unix::fs::symlink(outside.path(), project.path().join(".signex/cells")).unwrap();
         let output = run_in(project.path());
-        assert!(worker_message(&output).contains("is a link"), "{output:?}");
+        assert!(
+            matches!(worker_problem(&output), WorkerProblem::LinkedFolder { .. }),
+            "{output:?}"
+        );
         assert!(!outside.path().join("tmp").exists());
-        assert!(!outside.path().join("matplotlib").exists());
     }
 
-    /// M2 (Caner, 2026-11-27, #3215): where the OS cannot confine a worker
-    /// no cell runs, and the reason says so.
+    /// M2 (Caner, 2026-11-27, #3215): the one switch says Linux only, on
+    /// every platform the test runs on.
     #[test]
     fn cells_run_only_where_the_os_confines_the_worker() {
+        assert!(confine::cells_run_on("linux"));
+        for os in ["windows", "macos", "freebsd", "ios", "android"] {
+            assert!(!confine::cells_run_on(os), "{os}");
+        }
         assert_eq!(
             confine::cells_run_here(),
-            cfg!(target_os = "linux"),
-            "the one switch"
+            confine::cells_run_on(std::env::consts::OS)
         );
-        if confine::cells_run_here() {
-            return;
-        }
+    }
+
+    /// Review 2, minor 16: where the switch says no, the runner starts no
+    /// worker and makes nothing; pinned on Linux too, by the runner's own
+    /// copy of the switch.
+    #[test]
+    fn a_runner_where_cells_do_not_run_starts_no_worker() {
         let project = tempfile::tempdir().unwrap();
-        let output = run_in(project.path());
-        assert_eq!(
-            worker_message(&output),
-            crate::RuntimeProblem::NoConfinement.to_string()
-        );
+        let mut runner =
+            ProcessRunner::new(missing_runtime(), CellLimits::DEFAULT, StopFlag::new());
+        runner.confined_here = false;
+        let output = run_with(&runner, project.path());
+        assert_eq!(worker_problem(&output), WorkerProblem::NoConfinement);
         assert!(!project.path().join(".signex").exists(), "nothing made");
+    }
+
+    /// Review 2, minor 8: each worker gets an empty settings folder of its
+    /// own outside the project, gone when the run ends.
+    #[test]
+    fn each_worker_gets_a_fresh_settings_folder_outside_the_project() {
+        let first = ConfigFolder::make().unwrap();
+        let second = ConfigFolder::make().unwrap();
+        assert_ne!(first.0, second.0);
+        assert!(first.0.starts_with(std::env::temp_dir()));
+        assert_eq!(std::fs::read_dir(&first.0).unwrap().count(), 0, "empty");
+        let path = first.0.clone();
+        drop(first);
+        assert!(!path.exists(), "removed");
+    }
+
+    /// Review 2, major 2: a run whose worker never started still has its
+    /// folders swept: a Signex document left in `notebook/` is removed and
+    /// fails the cell.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn what_a_run_leaves_in_the_cell_folders_is_swept() {
+        let project = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(project.path().join("notebook")).unwrap();
+        // The worker of a missing runtime does not start; a planted file
+        // made "during" the run stands in for a cell's.
+        let runner = ProcessRunner::new(missing_runtime(), CellLimits::DEFAULT, StopFlag::new());
+        let before = sweep::look(project.path());
+        std::fs::write(project.path().join("notebook/x.snxsch"), "x").unwrap();
+        assert!(matches!(
+            sweep::sweep(project.path(), &before),
+            Some(WorkerProblem::Planted { .. })
+        ));
+        assert!(!project.path().join("notebook/x.snxsch").exists());
+        let output = run_with(&runner, project.path());
+        assert!(
+            matches!(worker_problem(&output), WorkerProblem::DidNotStart { .. }),
+            "{output:?}"
+        );
     }
 }

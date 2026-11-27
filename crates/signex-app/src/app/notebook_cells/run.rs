@@ -253,7 +253,10 @@ impl Signex {
             (Ok(()), RuntimeState::Missing(_)) => {
                 Some(Translatable::new(ids::NOTEBOOK_CELLS_NOT_INSTALLED))
             }
-            (Ok(()), _) => None,
+            (Ok(()), _) => ran
+                .worker_problem
+                .as_ref()
+                .map(super::lines::worker_problem_line),
         };
         self.request_notebook_compile(id)
     }

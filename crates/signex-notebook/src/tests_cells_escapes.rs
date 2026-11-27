@@ -405,3 +405,38 @@ fn a_project_folders_answer_holds_only_for_the_cells_it_was_given_for() {
         serde_json::from_value(serde_json::json!({ "projects": { (PROJECT): true } })).unwrap();
     assert_eq!(old.project_trust(PROJECT, &hash(notebook)), Trust::Unasked);
 }
+
+/// Review 2, blocker 1: no cell signals or limits a process, the app (its
+/// parent) or every process the person owns (`os.kill(-1, 9)`).
+#[test]
+fn signalling_or_limiting_a_process_is_refused() {
+    let probe = TableProbe::project();
+    for (event, values) in [
+        ("os.kill", vec!["4242", "9"]),
+        ("os.kill", vec!["-1", "0"]),
+        ("os.killpg", vec!["4242", "9"]),
+        ("signal.pthread_kill", vec!["140000", "9"]),
+        ("signal.pidfd_send_signal", vec!["5", "9"]),
+        ("resource.prlimit", vec!["4242", "9", "(0, 0)"]),
+        ("resource.setrlimit", vec!["9", "(0, 0)"]),
+    ] {
+        assert_eq!(
+            raw(&probe, event, &values),
+            Some(RefusalKind::OtherProcess),
+            "{event} {values:?}"
+        );
+        assert!(crate::cell::rules_on(event), "{event}");
+    }
+}
+
+/// Review 2, major 2: an `mmap` is refused whatever its protection (its
+/// audit event does not carry it); the OS layer refuses executable memory.
+#[test]
+fn a_memory_map_is_refused() {
+    let probe = TableProbe::project();
+    assert_eq!(
+        raw(&probe, "mmap.__new__", &["-1", "4096", "0", "0"]),
+        Some(RefusalKind::NativeCode)
+    );
+    assert!(crate::cell::rules_on("mmap.__new__"));
+}
