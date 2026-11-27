@@ -19,11 +19,13 @@ widget tree (#2426).
 - `<command id>` is the button's catalog `AppCommandId`, as listed in
   `scripts/catalog-ids.txt` and [COMMANDS.md](COMMANDS.md). Command ids are
   public API and never renamed, so a widget id built from one stays stable.
-- One helper builds every id: `widget_ids::command_widget_id(surface,
-  &command)` in `crates/signex-app/src/widget_ids.rs`. Never write an id as
-  a string literal at the widget.
+- One helper builds every command button id: `widget_ids::command_widget_id(
+  surface, &command)` in `crates/signex-app/src/widget_ids.rs`. Panel ids get
+  a sibling helper there with the rollout. Never write an id as a string
+  literal at the widget.
 - A widget that takes no id is wrapped in a shrink `container` that carries
-  it; the wrapper does not change the layout.
+  it; the wrapper does not change the layout (pinned for the Active Bar by
+  `the_id_wrappers_leave_each_button_where_the_slot_maths_puts_it`).
 - Two widgets of one surface never share an id.
 
 ## The Active Bar
@@ -54,8 +56,10 @@ The table is `GROUP_COMMANDS` in `crates/signex-app/src/active_bar/bar.rs`.
 `active_bar::toolbar_simulator_tests` draws the bar in an
 `iced_test::Simulator`, checks that its ids are exactly these, finds the
 Wiring button by its id, clicks it and checks that the click arms the Wire
-tool. The test runs in debug builds only, like the other headless renderer
-tests.
+tool. It also checks each group's id against its default click's command,
+except Filter (its click opens its menu), Power (the power ports have no
+command id yet) and Net Color. The tests run in debug builds only, like the
+other headless renderer tests.
 
 ## The rollout
 

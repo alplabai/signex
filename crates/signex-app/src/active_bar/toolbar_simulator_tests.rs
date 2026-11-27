@@ -105,14 +105,60 @@ fn a_bar_button_found_by_its_id_arms_its_tool() {
     assert_eq!(app.interaction_state.current_tool, Tool::Wire);
 }
 
+/// The id wrappers leave the layout alone: a click at the centre the slot
+/// maths gives the Wiring button (`drawn_trigger_centres_with`, from the
+/// unwrapped items) lands on that button in the bar drawn with ids.
+#[test]
+fn the_id_wrappers_leave_each_button_where_the_slot_maths_puts_it() {
+    use crate::layout_probe::{messages_on_click_at, root_size};
+    let tokens = theme_tokens(ThemeId::DEFAULT);
+    let last_tool = std::collections::HashMap::new();
+    let i18n = signex_i18n::I18n::en_us();
+    let bar = || {
+        view_bar(
+            Tool::Select,
+            CornerMode::Ortho90,
+            &last_tool,
+            &tokens,
+            ThemeId::DEFAULT,
+            false,
+            false,
+            &i18n,
+        )
+    };
+    let window = iced::Size::new(2000.0, 200.0);
+    // The bar laid out alone at the origin is a window exactly its width.
+    let size = root_size(bar(), window);
+    let (_, x) =
+        super::drawn_trigger_centres_with(Tool::Select, size.width, &tokens, ThemeId::DEFAULT)
+            .into_iter()
+            .find(|(menu, _)| *menu == super::ActiveBarMenu::Wiring)
+            .expect("the Wiring button");
+    let messages =
+        messages_on_click_at(bar(), window, None, iced::Point::new(x, size.height / 2.0));
+    assert!(
+        matches!(
+            messages.as_slice(),
+            [ActiveBarMsg::Action(ActiveBarAction::DrawWire)]
+        ),
+        "{messages:?}"
+    );
+}
+
 /// A group button is named by the command its default left click runs,
 /// where that click has a command id; Net Color, whose left click is the
-/// Select tool's, is named by its palette instead.
+/// Select tool's, is named by its palette instead. The groups whose click
+/// has no command id are listed, so every other group's name is checked.
 #[test]
 fn each_group_is_named_by_its_default_clicks_command() {
+    use super::ActiveBarMenu;
     use signex_widgets::active_bar::ActiveBarItem;
+    // Filter's click opens its menu; the power ports have no command id
+    // yet (they wait for command arguments).
+    const CLICK_HAS_NO_COMMAND: [ActiveBarMenu; 2] = [ActiveBarMenu::Filter, ActiveBarMenu::Power];
     let tokens = theme_tokens(ThemeId::DEFAULT);
     let mut named = 0;
+    let mut unnamed = Vec::new();
     for item in test_items(Tool::Select, &tokens, ThemeId::DEFAULT) {
         let ActiveBarItem::Button(button) = item else {
             continue;
@@ -133,7 +179,17 @@ fn each_group_is_named_by_its_default_clicks_command() {
         {
             assert_eq!(id, *command, "{menu:?}");
             named += 1;
+        } else {
+            unnamed.push(menu);
         }
     }
-    assert!(named >= 9, "most groups name their click: {named}");
+    assert_eq!(
+        unnamed, CLICK_HAS_NO_COMMAND,
+        "groups whose click has no id"
+    );
+    assert_eq!(
+        named,
+        GROUP_COMMANDS.len() - 1 - CLICK_HAS_NO_COMMAND.len(),
+        "every other group but Net Color names its click"
+    );
 }
