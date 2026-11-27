@@ -164,9 +164,20 @@ const TWO_PATH_EVENTS: [(&str, bool, bool); 6] = [
 /// runtime's own library, the only place native code may load from).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SandboxPolicy {
+    roots: PolicyRoots,
     project: Vec<String>,
     writable: Vec<Vec<String>>,
     read_only: Vec<Vec<String>>,
+}
+
+/// The folders a policy is made from, as given: what the app hands the
+/// worker process, which makes the same policy from them
+/// ([`SandboxPolicy::from_roots`]).
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct PolicyRoots {
+    pub project: String,
+    #[serde(default)]
+    pub read_only: Vec<String>,
 }
 
 impl SandboxPolicy {
@@ -180,6 +191,10 @@ impl SandboxPolicy {
             .map(|folder| components(folder, &project))
             .collect();
         Self {
+            roots: PolicyRoots {
+                project: project_root.to_string(),
+                read_only: Vec::new(),
+            },
             project,
             writable,
             read_only: Vec::new(),
@@ -188,8 +203,24 @@ impl SandboxPolicy {
 
     /// The policy with `folder` (absolute) open for reading too.
     pub fn with_read_only(mut self, folder: &str) -> Self {
+        self.roots.read_only.push(folder.to_string());
         self.read_only.push(components(folder, &[]));
         self
+    }
+
+    /// The policy `roots` describe.
+    pub fn from_roots(roots: &PolicyRoots) -> Self {
+        roots
+            .read_only
+            .iter()
+            .fold(Self::new(&roots.project), |policy, folder| {
+                policy.with_read_only(folder)
+            })
+    }
+
+    /// The folders this policy was made from.
+    pub fn roots(&self) -> &PolicyRoots {
+        &self.roots
     }
 
     /// Allow or refuse `access`.

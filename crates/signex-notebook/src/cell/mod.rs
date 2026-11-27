@@ -34,8 +34,8 @@ pub use runner::{
     ScriptedRunner,
 };
 pub use sandbox::{
-    Access, CELL_WRITE_FOLDERS, Refusal, RefusalKind, SANDBOX_RULE, SandboxPolicy, classify,
-    is_inside, is_native_file,
+    Access, CELL_WRITE_FOLDERS, PolicyRoots, Refusal, RefusalKind, SANDBOX_RULE, SandboxPolicy,
+    classify, is_inside, is_native_file,
 };
 pub use schedule::{
     CellState, CellStatus, CellSummary, InputChange, RunContext, RunReport, Trigger, cell_states,
