@@ -9,8 +9,10 @@ use signex_types::theme::{ThemeId, theme_tokens};
 use super::super::tests::thumb_look;
 use super::test_fixture::{key_of, parts, show};
 use super::{table_block, toolbar};
-use crate::layout_probe::{find, lay_out_texts, messages_for_events};
-use crate::library::messages::{ComponentsTableMsg as M, LibraryMessage, RangeFilterMsg};
+use crate::layout_probe::{find, lay_out_texts, messages_for_events, messages_on_click};
+use crate::library::messages::{
+    ComponentsTableMsg as M, LibraryMessage, RangeBound, RangeFilterMsg,
+};
 use crate::library::state::LibraryState;
 
 const THEMES: [ThemeId; 2] = [ThemeId::GraphiteLight, ThemeId::GraphiteDark];
@@ -242,4 +244,72 @@ fn a_mounted_or_mounting_stock_library_shows_no_notice() {
     assert!(!state.is_stock_missing(), "still mounting");
     let texts = texts_of(&state, ThemeId::GraphiteLight);
     assert!(!texts.iter().any(|t| t == STOCK_MISSING), "{texts:#?}");
+}
+
+/// #2573. Old: a prefix pick list beside each bound's number. New: the
+/// editors' joined slot, whose face reads "Any prefix" for a new filter
+/// and opens the unit menu's Prefix section.
+#[test]
+fn a_filter_bound_is_the_joined_slot_with_the_prefix_menu() {
+    let mut state = parts();
+    show(&mut state, "capacitor");
+    apply(
+        &mut state,
+        M::RangeFilter(RangeFilterMsg::ColumnPicked {
+            key: "value".into(),
+            unit: signex_types::quantity::Unit::Farad,
+        }),
+    );
+    apply(&mut state, M::FilterToggled);
+    for theme in THEMES {
+        let texts = texts_of(&state, theme);
+        assert!(texts.iter().any(|t| t == "Any prefix"), "{texts:#?}");
+    }
+    let tokens = theme_tokens(ThemeId::GraphiteLight);
+    let i18n = I18n::en_us();
+    let block = table_block(&state, thumb_look(), &tokens, &i18n);
+    let sent = messages_on_click(block, DOCK, "Any prefix");
+    assert!(
+        matches!(
+            sent.as_slice(),
+            [LibraryMessage::ComponentsTable(M::RangeFilter(
+                RangeFilterMsg::PrefixMenuOpened { key, bound: RangeBound::Low }
+            ))] if key == "value"
+        ),
+        "{sent:?}"
+    );
+}
+
+/// A pick of Any prefix, which skips the shared range-filter reducer, still
+/// closes the menu.
+#[test]
+fn picking_any_prefix_closes_the_bound_menu() {
+    let mut state = parts();
+    show(&mut state, "capacitor");
+    apply(
+        &mut state,
+        M::RangeFilter(RangeFilterMsg::ColumnPicked {
+            key: "value".into(),
+            unit: signex_types::quantity::Unit::Farad,
+        }),
+    );
+    let open = |state: &LibraryState| {
+        let filters = state.components_panel.table.filters().unwrap();
+        filters.range.open_prefix_menu("value")
+    };
+    let opened = RangeFilterMsg::PrefixMenuOpened {
+        key: "value".into(),
+        bound: RangeBound::Low,
+    };
+    apply(&mut state, M::RangeFilter(opened));
+    assert_eq!(open(&state), Some(RangeBound::Low));
+    apply(
+        &mut state,
+        M::BoundPrefixPicked {
+            key: "value".into(),
+            high: false,
+            prefix: None,
+        },
+    );
+    assert_eq!(open(&state), None);
 }

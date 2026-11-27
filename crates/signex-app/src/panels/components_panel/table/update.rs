@@ -144,6 +144,7 @@ impl ComponentsTable {
             ComponentsTableMsg::RangeFilter(msg) => self.range_filter(msg),
             ComponentsTableMsg::BoundPrefixPicked { key, high, prefix } => {
                 let range = &mut self.filters_mut().range;
+                range.close_prefix_menu();
                 range.set_any_prefix(&key, high, prefix.is_none());
                 if let Some(prefix) = prefix {
                     let bound = if high {

@@ -39,6 +39,9 @@ impl Signex {
         if self.close_unit_menu_in(window) {
             return Task::none();
         }
+        if self.close_measurement_menu_in(window) {
+            return Task::none();
+        }
         // Esc in a drawing's number box puts the old value back (#2768).
         if self.restore_drawing_field() {
             return self.finish_update();
@@ -256,10 +259,19 @@ impl Signex {
                 }
             }
         }
+        // A bound's prefix menu closes before the popover holding it.
+        use crate::library::messages::{ComponentsTableMsg, RangeFilterMsg};
+        let table = &self.library.components_panel.table;
+        let dismiss = if table
+            .filters()
+            .is_some_and(|f| f.range.has_open_prefix_menu())
+        {
+            ComponentsTableMsg::RangeFilter(RangeFilterMsg::PrefixMenuDismissed)
+        } else {
+            ComponentsTableMsg::PopoverDismissed
+        };
         Some(Message::Library(
-            crate::library::LibraryMessage::ComponentsTable(
-                crate::library::messages::ComponentsTableMsg::PopoverDismissed,
-            ),
+            crate::library::LibraryMessage::ComponentsTable(dismiss),
         ))
     }
 

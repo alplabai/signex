@@ -61,6 +61,9 @@ mod grid_window_tests;
 mod import_dialog;
 mod library_import;
 mod lifecycle;
+mod menu_escape;
+#[cfg(test)]
+mod menu_escape_tests;
 #[cfg(test)]
 mod missing_mount_tests;
 mod new_component;
