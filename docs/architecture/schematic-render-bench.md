@@ -78,6 +78,14 @@ rotated text, so a cached frame no longer pays per rotated text, and the GPU
 mount's text layer is retained across whole-pixel pans; the numbers are in
 #2128.)
 
+Since 2026-11-27 (Caner's #2128 decision) the canvas keeps its rotated and
+oversize texts on a retained layer of their own above the content
+(`docs/RENDERING_RULES.md`, "sch-rotated-text"): an idle frame reuses it
+unchanged and a whole-pixel pan moves it. What a cache miss (cold, zoom,
+fractional pan) still pays per rotated text is its layout; the glyph meshes
+come from the fork's cache. The before and after numbers of that change are in
+#2128; they were measured with the rerun command below, `work` and `fit`.
+
 | `full`, 960 rotated texts, total ms median / p95 | idle | pan | zoom |
 |---|---|---|---|
 | canvas, `fit` | 135 / 147 | 145 / 159 | 308 / 318 |
