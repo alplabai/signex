@@ -41,9 +41,11 @@ pub(super) fn justification(info: &[(String, String)]) -> (HAlign, VAlign) {
     (h_align_from_row(&justify_h_row(info)), v)
 }
 
-/// The quarter turn nearest `degrees`, as every Rotation control marks it.
-fn nearest_quarter_turn(degrees: f64) -> u32 {
-    crate::panels::rotation_steps::nearest_rotation_step(degrees) as u32
+/// The quarter turn `degrees` sits on, `None` off the quarter turns (a note
+/// at 45° from a file): the Rotation row then marks no step, as the Tab
+/// form does (#2640).
+fn quarter_turn(degrees: f64) -> Option<u32> {
+    crate::panels::rotation_steps::exact_rotation_step(degrees).map(|step| step as u32)
 }
 
 pub(super) fn push_text_note_sections<'a>(
@@ -96,7 +98,7 @@ pub(super) fn push_text_note_sections<'a>(
                 c.push(segmented_row(
                     t!(i18n, ids::PANELS_PLACED_ROTATION),
                     steps,
-                    nearest_quarter_turn(rotation),
+                    quarter_turn(rotation),
                     move |degrees| picked(NoteLayout::Rotation(f64::from(degrees))),
                     st,
                     read_only,
@@ -145,7 +147,7 @@ pub(super) fn push_text_note_sections<'a>(
                 c = c.push(segmented_row(
                     t!(i18n, ids::PROPERTIES_JUSTIFY_H),
                     across,
-                    justify_h,
+                    Some(justify_h),
                     move |h| picked(NoteLayout::JustifyH(h)),
                     st,
                     read_only,
@@ -158,7 +160,7 @@ pub(super) fn push_text_note_sections<'a>(
                 c = c.push(segmented_row(
                     t!(i18n, ids::PROPERTIES_JUSTIFY_V),
                     down,
-                    justify_v,
+                    Some(justify_v),
                     move |v| picked(NoteLayout::JustifyV(v)),
                     st,
                     read_only,
@@ -326,12 +328,12 @@ fn note_binding(key: KeyPress, item: SelectedItem) -> Option<Binding<PanelMsg>> 
     Binding::from_key_press(key)
 }
 
-/// A label and a segmented control over `options`, `current` on. Read-only
-/// rows (a locked note) are veiled and take no input.
+/// A label and a segmented control over `options`, `current` on (`None`:
+/// none on). Read-only rows (a locked note) are veiled and take no input.
 fn segmented_row<'a, V, const N: usize>(
     label: Localized,
     options: [(V, Localized); N],
-    current: V,
+    current: Option<V>,
     on_pick: impl Fn(V) -> PanelMsg + 'a,
     st: PanelStyle,
     read_only: bool,
@@ -344,7 +346,7 @@ where
         .map(|(value, name)| {
             seg_btn(
                 name,
-                value == current,
+                current == Some(value),
                 on_pick(value),
                 st.palette.input_bg,
                 st.primary,
@@ -556,11 +558,14 @@ mod tests {
         assert!(texts.iter().any(|t| inside(&t)), "{field:?} {texts:?}");
     }
 
+    /// #2640: the Rotation row marks the step a note sits on, rounded to
+    /// whole degrees, and none off the quarter turns.
     #[test]
-    fn rotation_shows_the_nearest_quarter_turn() {
-        assert_eq!(nearest_quarter_turn(0.0), 0);
-        assert_eq!(nearest_quarter_turn(89.6), 90);
-        assert_eq!(nearest_quarter_turn(-90.0), 270);
-        assert_eq!(nearest_quarter_turn(359.0), 0);
+    fn rotation_shows_the_quarter_turn_it_sits_on() {
+        assert_eq!(quarter_turn(0.0), Some(0));
+        assert_eq!(quarter_turn(89.6), Some(90));
+        assert_eq!(quarter_turn(-90.0), Some(270));
+        assert_eq!(quarter_turn(359.0), None);
+        assert_eq!(quarter_turn(45.0), None);
     }
 }

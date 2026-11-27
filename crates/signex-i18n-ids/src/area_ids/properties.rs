@@ -117,6 +117,8 @@ define_ids! {
     PROPERTIES_COLOR_RESET = "properties-color-reset";
     PROPERTIES_UNIT_MM = "properties-unit-mm";
     PROPERTIES_UNIT_MILS = "properties-unit-mils";
+    PROPERTIES_UNIT_INCH = "properties-unit-inch";
+    PROPERTIES_UNIT_UM = "properties-unit-um";
     PROPERTIES_VISIBLE_GRID = "properties-visible-grid";
     PROPERTIES_SNAP_GRID = "properties-snap-grid";
     PROPERTIES_SNAP_TO_HOTSPOTS = "properties-snap-to-hotspots";
@@ -387,6 +389,11 @@ define_ids! {
     PROPERTIES_PRE_PLACEMENT_LENGTH_DERIVED = "properties-pre-placement-length-derived";
     PROPERTIES_PRE_PLACEMENT_NO_OPTIONS = "properties-pre-placement-no-options";
     PROPERTIES_PRE_PLACEMENT_NO_OPTIONS_HINT = "properties-pre-placement-no-options-hint";
+    PROPERTIES_PRE_PLACEMENT_FIELD_NOT_LENGTH = "properties-pre-placement-field-not-length";
+    PROPERTIES_PRE_PLACEMENT_FIELD_TOO_FAR = "properties-pre-placement-field-too-far";
+    PROPERTIES_PRE_PLACEMENT_ENDS_MEET = "properties-pre-placement-ends-meet";
+    PROPERTIES_PRE_PLACEMENT_WIRE_NOT_PLACED = "properties-pre-placement-wire-not-placed";
+    PROPERTIES_PLACED_COORDINATE_TOO_FAR = "properties-placed-coordinate-too-far";
     PROPERTIES_ANCHOR_TOP_LEFT = "properties-anchor-top-left";
     PROPERTIES_ANCHOR_TOP = "properties-anchor-top";
     PROPERTIES_ANCHOR_TOP_RIGHT = "properties-anchor-top-right";

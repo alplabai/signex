@@ -154,17 +154,17 @@ fn general_section<'a>(
         hover,
         &ctx.tokens,
     ));
+    // A segment per unit the status bar and Ctrl+Q cycle through, so the
+    // unit in use is always the one marked (#2640).
     c = c.push(segmented_row(
         t!(i18n, ids::PANELS_PROPERTIES_UNITS),
         vec![
             (Unit::Mm, t!(i18n, ids::PROPERTIES_UNIT_MM).into()),
             (Unit::Mil, t!(i18n, ids::PROPERTIES_UNIT_MILS).into()),
+            (Unit::Inch, t!(i18n, ids::PROPERTIES_UNIT_INCH).into()),
+            (Unit::Micrometer, t!(i18n, ids::PROPERTIES_UNIT_UM).into()),
         ],
-        if ctx.unit == Unit::Mil {
-            Unit::Mil
-        } else {
-            Unit::Mm
-        },
+        ctx.unit,
         &ctx.tokens,
         PanelMsg::SetUnit,
     ));

@@ -11,7 +11,9 @@ mod rows;
 mod tests;
 
 pub use data::{PrePlacementData, PrePlacementKind, PrePlacementStyle};
-pub use position::{PlacementPosition, PositionField, PrePlacementPositionMsg, wire_length};
+pub use position::{
+    CoordinateReader, PlacementPosition, PositionField, PrePlacementPositionMsg, wire_length,
+};
 
 use iced::widget::{Column, container, row, scrollable};
 use iced::{Element, Length, Widget};
@@ -86,11 +88,11 @@ pub(crate) fn location_texts(pp: &PrePlacementData, ctx: &PanelContext) -> ([Str
     let fmt = LengthFormat::new(&ctx.i18n, ctx.unit);
     let here = cursor(pp);
     let start = if pp.kind == PrePlacementKind::Wire {
-        pp.position.live_start(here)
+        pp.position.live_start(here, ctx)
     } else {
-        pp.position.start(here)
+        pp.position.start(here, ctx)
     };
-    let end = pp.position.end(here);
+    let end = pp.position.end(here, ctx);
     (
         [
             shown(pp, ctx, &fmt, PositionField::X, start.x),
@@ -108,7 +110,7 @@ pub(super) fn view<'a>(pp: &PrePlacementData, ctx: &'a PanelContext) -> Element<
     let look = Look::of(&ctx.tokens);
     let mut col: Column<Element<'a, PanelMsg>> = Column::new().spacing(0).width(Length::Fill);
     col = col.push(rows::header(look, &ctx.tokens, i18n, &pp.tool_name));
-    if let Some(drawing) = illustration_of(pp, i18n) {
+    if let Some(drawing) = illustration_of(pp, ctx) {
         col = col.push(drawing_box(ctx, drawing, pp.kind == PrePlacementKind::Wire));
     }
     col = col.push(location(pp, ctx, look).boxed());
@@ -131,8 +133,9 @@ fn cursor(pp: &PrePlacementData) -> Point {
 /// The illustration of a net label or wire tool; other tools have none.
 fn illustration_of(
     pp: &PrePlacementData,
-    i18n: &I18n,
+    ctx: &PanelContext,
 ) -> Option<signex_widgets::property_illustration::Illustration> {
+    let i18n: &I18n = &ctx.i18n;
     match pp.kind {
         PrePlacementKind::NetLabel => Some(illustration::net_label(
             i18n,
@@ -141,8 +144,8 @@ fn illustration_of(
         )),
         PrePlacementKind::Wire => {
             let (start, end) = (
-                pp.position.live_start(cursor(pp)),
-                pp.position.end(cursor(pp)),
+                pp.position.live_start(cursor(pp), ctx),
+                pp.position.end(cursor(pp), ctx),
             );
             Some(illustration::wire(
                 i18n,
@@ -193,7 +196,7 @@ fn location<'a>(
     let coordinate = |field: PositionField, text: String| rows::Coordinate {
         field,
         text,
-        invalid: pp.position.is_invalid(field),
+        invalid: pp.position.is_invalid(field) || pp.position.is_unstorable(field, ctx),
     };
     let start = (
         coordinate(PositionField::X, x),

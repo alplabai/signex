@@ -797,8 +797,8 @@ set_symbol_parameter id=<uuid> name=Manufacturer [value=..] [document=..]
 ```
 
 - `set_object_position` moves a part, label, sheet symbol, sheet entry, wire
-  or bus (its start), bus entry, junction, no-connect, No-ERC directive or
-  text note so its position is `at`. Its wire handling is in its operands,
+  or bus (its start only, see below), bus entry, junction, no-connect,
+  No-ERC directive or text note so its position is `at`. Its wire handling is in its operands,
   never the person's settings (#2552): `keep_wires` (default `true`) makes
   the wires on a moved part follow it, and `wiring` (default `auto`) bends
   them as the drag wiring mode of that name does (`angle45_start` and
@@ -814,7 +814,10 @@ set_symbol_parameter id=<uuid> name=Manufacturer [value=..] [document=..]
   their Messages line waits for the list's commit. A sheet entry stays on
   its symbol's border. A pin reference is refused here. The Position row in
   Properties makes the same move with the "keep wires" preference and
-  `auto`.
+  `auto`. On a wire or bus, `at` sets its start only and the end stays, as
+  the Start row in Properties does (#2640): `keep_wires` and `wiring` have
+  nothing to bend, the answer has no wire fields, and an `at` on the end is
+  refused because the two ends would meet.
 - `set_object_rotation` turns a part in place or sets a label's angle. A
   part's wires follow it when `keep_wires` (default `true`) is set; the
   operand, never the person's "keep wires" preference, decides (#2326). The
