@@ -1542,11 +1542,13 @@ fn the_fallback_sample_really_falls_back_with_a_notice() {
 /// and changes nothing (Caner, 2026-11-27, #3198).
 #[test]
 fn the_fallback_sample_onto_a_wire_end_is_refused() {
-    let (mut engine, done) = move_symbol_2(fixture());
-    let text = Engine::new(fixture())
+    // One sheet for both sides: a fresh fixture mints a fresh schematic id.
+    let sheet = fixture();
+    let text = Engine::new(sheet.clone())
         .expect("engine")
         .serialize()
         .expect("serialize");
+    let (mut engine, done) = move_symbol_2(sheet);
     assert!(!done.changed);
     assert_eq!(engine.serialize().expect("serialize"), text);
     assert!(!engine.can_undo());
