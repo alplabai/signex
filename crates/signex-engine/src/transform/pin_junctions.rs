@@ -509,6 +509,98 @@ pub(crate) fn crossed_taps_notice(
     (!pins.is_empty()).then_some(crate::EngineNotice::PinDotRefused { pins })
 }
 
+/// The notice for the pins of `pins` (left as a plain move by keep wires,
+/// each with whether its plain dot was left out) that `after` leaves alone
+/// on their net where the plain move `plain` dots them into a wire or puts
+/// them on a net with something else (narrowed (b), #2680, #3198): each with
+/// that net and the net it was on in `before`, as the netlist names them.
+/// A left-out dot is told even into a bare run of wire, or for a power
+/// port's pin. `None` when there are none.
+pub(crate) fn left_bare_notice(
+    before: &SchematicSheet,
+    plain: &SchematicSheet,
+    after: &SchematicSheet,
+    pins: &[(&crate::PinTip, bool)],
+) -> Option<crate::EngineNotice> {
+    if pins.is_empty() {
+        return None;
+    }
+    let holds = |net: &signex_net::NetSignature, ident: &crate::PinIdent| match ident {
+        crate::PinIdent::Terminal(s, p) => net.terminals.contains(&(*s, p.clone())),
+        crate::PinIdent::SheetPin(u) => net.sheet_pins.contains(u),
+    };
+    let others = |net: &signex_net::NetSignature| {
+        net.terminals.len() + net.sheet_pins.len() + net.labels.len() - 1
+    };
+    let (now, then) = (
+        signex_net::net_signatures(after),
+        signex_net::net_signatures(plain),
+    );
+    let net_in = |nets: &[signex_net::NetSignature], ident: &crate::PinIdent| {
+        nets.iter().find(|net| holds(net, ident)).cloned()
+    };
+    let left: Vec<&crate::PinTip> = (pins.iter().copied())
+        .filter(|(tip, _)| net_in(&now[..], tip.ident()).is_none_or(|net| others(&net) == 0))
+        .filter(|(tip, dot_left_out)| {
+            *dot_left_out || net_in(&then[..], tip.ident()).is_some_and(|net| others(&net) > 0)
+        })
+        .map(|(tip, _)| tip)
+        .collect();
+    if left.is_empty() {
+        return None;
+    }
+    let (plain_netlist, was) = (
+        signex_net::build_netlist(plain),
+        signex_net::build_netlist(before),
+    );
+    let bare = (left.into_iter())
+        .map(|tip| crate::BarePin {
+            pin: tip.label().to_string(),
+            other_net: net_now(&plain_netlist, tip).or_else(|| {
+                net_in(&then[..], tip.ident())
+                    .map(|net| net.name)
+                    .filter(|name| !name.is_empty())
+            }),
+            was_on: net_before(before, &was, tip),
+        })
+        .collect();
+    Some(crate::EngineNotice::PinsLeftBare { pins: bare })
+}
+
+/// The name of the net of `netlist` that the terminal of `tip` is on; `None`
+/// for a sheet pin.
+fn net_now(netlist: &signex_types::net::Netlist, tip: &crate::PinTip) -> Option<String> {
+    let crate::PinIdent::Terminal(symbol, pin) = tip.ident() else {
+        return None;
+    };
+    (netlist.nets.iter())
+        .find(|net| (net.terminals.iter()).any(|t| t.symbol == *symbol && t.pin == *pin))
+        .map(|net| net.name.clone())
+}
+
+/// The name of the net of `netlist` that `wire` is on.
+fn net_of_wire(netlist: &signex_types::net::Netlist, wire: uuid::Uuid) -> Option<String> {
+    (netlist.nets.iter())
+        .find(|net| net.wires.contains(&wire))
+        .map(|net| net.name.clone())
+}
+
+/// The name of the net `tip` was on in `before`: its terminal's, or for a
+/// sheet pin the net of a wire at its old place.
+fn net_before(
+    before: &SchematicSheet,
+    netlist: &signex_types::net::Netlist,
+    tip: &crate::PinTip,
+) -> Option<String> {
+    if matches!(tip.ident(), crate::PinIdent::Terminal(..)) {
+        return net_now(netlist, tip);
+    }
+    let k = tip.old_key();
+    (before.wires.iter())
+        .find(|w| point_on_segment(k, pt_key(&w.start), pt_key(&w.end)))
+        .and_then(|w| net_of_wire(netlist, w.uuid))
+}
+
 /// "R1 pin 2" for every pin end of `sheet` at `k` that a refused dot left
 /// unjoined. A power port's pin there is the other net, not a pin the edit
 /// placed, so it is named only when no other part's pin is at `k` (a power

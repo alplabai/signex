@@ -15,8 +15,16 @@ pub enum EngineNotice {
     /// Pins "keep wires" held on their own net that were not joined to the
     /// wire of another net their new end lies in.
     HeldPinsNotJoined { pins: Vec<String> },
+    /// A "keep wires" move refused, which changed nothing: left as a plain
+    /// move, `pin` would join the net `net` names (as the netlist names it;
+    /// `None` when nothing does) through the end of one of its wires (#3198).
+    MoveRefused { pin: String, net: Option<String> },
     /// Pin ends left with no junction dot because one would merge two nets.
     PinDotRefused { pins: Vec<RefusedPinDot> },
+    /// Pins "keep wires" left as a plain move that the plain move would have
+    /// put on another net and that were left unconnected instead (#2680,
+    /// #3198).
+    PinsLeftBare { pins: Vec<BarePin> },
     /// Connected pins a "keep wires" move left as a plain move, because
     /// keeping them connected would cross another net ("R1 pin 1").
     PinsNotKept { pins: Vec<String> },
@@ -52,4 +60,16 @@ pub struct RefusedPinDot {
     /// The other net there: a wire's (as the netlist names it), else a
     /// label's text; `None` when nothing names it.
     pub other: Option<String>,
+}
+
+/// A pin "keep wires" left unconnected instead of on another net.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BarePin {
+    /// The pin, "C1 pin 1".
+    pub pin: String,
+    /// The net the plain move would have put it on, as the netlist names
+    /// it; `None` for a net with no name and no part on it.
+    pub other_net: Option<String>,
+    /// The net the pin was on before the move; `None` when nothing named it.
+    pub was_on: Option<String>,
 }
