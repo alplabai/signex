@@ -46,7 +46,7 @@ pub(super) fn depth_edited(id: SketchEntityId, value: String) -> PanelMsg {
 
 /// The edge radius in mm when the expression is a plain length.
 fn radius_mm(expr: &str) -> Option<f64> {
-    super::expansion::literal_mm(expr).filter(|mm| *mm >= 0.0)
+    crate::library::editor::footprint::length_literal::literal_mm(expr).filter(|mm| *mm >= 0.0)
 }
 
 pub(super) fn view<'a>(

@@ -127,20 +127,16 @@ fn seed_margin(slot: &mut Option<f64>, expr: &Option<String>) {
     }
 }
 
+/// A margin that is a plain number seeds the pad; the shared reader
+/// (`length_literal::literal_mm`) gives its value, and a number the
+/// expression parser does not take (`1e3`) still reads as mm.
 fn literal_mm(expr: &str) -> Option<f64> {
-    use signex_expr::parse;
-    use signex_sketch::expr::eval::{EvalContext, eval};
     if !is_numeric_literal(expr) {
         return None;
     }
     let body = expr.trim().trim_start_matches('=').trim();
-    let mm = parse(body)
-        .ok()
-        .and_then(|ast| eval(&ast, &EvalContext::default()).ok())
-        .and_then(|q| q.as_mm().ok())
-        // Unitless: the evaluator calls it dimensionless; read it as mm.
-        .or_else(|| body.parse::<f64>().ok());
-    mm.filter(|v| v.is_finite())
+    super::super::length_literal::literal_mm(expr)
+        .or_else(|| body.parse::<f64>().ok().filter(|v| v.is_finite()))
 }
 
 /// Pad-stack overrides onto `PadAttr.stack`. `signex_bake::pad` rebuilds

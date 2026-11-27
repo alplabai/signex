@@ -16,7 +16,6 @@ use super::super::{CollapsedSections, FootprintEditorPanelContext, PanelMsg, Pan
 mod board_pattern;
 mod cutout;
 mod drawing;
-mod expansion;
 mod helpers;
 mod keepout;
 mod pattern;

@@ -18,6 +18,7 @@ pub mod filter_presets;
 pub mod layers;
 pub mod layers_panel;
 pub(crate) mod legacy_silk;
+pub mod length_literal;
 pub mod move_by_modal;
 pub(crate) mod pad_scope_prompt;
 pub(crate) mod pad_shape_warnings;

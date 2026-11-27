@@ -6,9 +6,10 @@
 //! under [`depth_buffer_key`] and the cutout is left as it was.
 
 use signex_sketch::attr::{PocketDepthError, check_pocket_depth};
-use signex_sketch::expr::eval::{EvalContext, eval};
 use signex_sketch::expr::parse::parse;
 use signex_sketch::id::SketchEntityId;
+
+use super::length_literal::literal_mm;
 
 /// Why a typed depth was refused.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -56,20 +57,6 @@ pub fn read_depth(text: &str, thickness: Option<f64>) -> DepthEntry {
         }
         None => DepthEntry::Refused(DepthRefusal::NotANumber),
     }
-}
-
-/// The value in mm of a length that names no parameter (`0.6`, `0.6mm`,
-/// `= 0.6mm`); a plain number reads as mm.
-pub fn literal_mm(expr: &str) -> Option<f64> {
-    let body = expr.trim().trim_start_matches('=').trim();
-    let quantity = parse(body)
-        .ok()
-        .and_then(|ast| eval(&ast, &EvalContext::default()).ok())?;
-    quantity
-        .as_mm()
-        .ok()
-        .or_else(|| quantity.as_count().ok())
-        .filter(|mm| mm.is_finite())
 }
 
 #[cfg(test)]
