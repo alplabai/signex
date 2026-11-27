@@ -167,6 +167,9 @@ fn body<'a>(
     if hunks.is_empty() {
         return col.push(note(s, t!(i18n, ids::PANELS_HISTORY_DIFF_NO_LINES)));
     }
+    if file.inside_model_data {
+        col = col.push(note(s, t!(i18n, ids::PANELS_HISTORY_DIFF_INSIDE_MODEL_DATA)));
+    }
     let look = LineLook::of(ctx);
     for hunk in hunks {
         let start = t!(i18n, ids::PANELS_HISTORY_DIFF_HUNK,
@@ -291,6 +294,7 @@ mod tests {
                 }],
                 truncated: false,
             },
+            inside_model_data: false,
         }
     }
 
@@ -512,6 +516,22 @@ mod tests {
                 "{theme:?}: no model data is listed"
             );
         }
+    }
+
+    /// A change inside model data that summarises alike lists the stored
+    /// lines under a note saying so (#3109).
+    #[test]
+    fn a_change_inside_model_data_says_so_over_the_lines() {
+        let inside = FileDiff {
+            inside_model_data: true,
+            ..loaded()
+        };
+        let shown = texts(&context(open(Some(Ok(Arc::new(inside))))));
+        let note = "The change is inside 3D model data; the lines are shown as stored.";
+        assert!(shown.iter().any(|t| t == note), "{shown:?}");
+        assert!(shown.iter().any(|t| t == "PART   Q2   AO3400"), "{shown:?}");
+        let plain = texts(&context(open(Some(Ok(Arc::new(loaded()))))));
+        assert!(!plain.iter().any(|t| t == note), "{plain:?}");
     }
 
     /// Differences of another commit stay closed under this one's strip.

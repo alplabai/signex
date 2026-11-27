@@ -1338,9 +1338,12 @@ The next successful commit records the pending files too.
 shows a footprint file (`.snxfpt`) with each embedded 3D model as one line, its
 encoding, size and the start of its SHA-256, the same line `git diff` shows in
 the library's repository, so a changed model reads as that line before and
-after instead of thousands of lines of model data. Line numbers count the
-lines as shown. A footprint file without a model shows every changed line as
-before.
+after instead of thousands of lines of model data. The size and SHA-256 are
+those of the model the data holds; if the file's own `hash` or `size` line
+says otherwise, the line says it does not match. Line numbers count the
+lines as shown. A footprint file without a model, or one that is not valid
+TOML, shows every changed line as stored, and so does a change inside a
+model's data that leaves the model the same, under a note saying so.
 
 **Where a new library goes.** **New Library…** suggests
 `<project folder>/<project>-lib/<project>-lib.snxlib`: a folder of its own, made

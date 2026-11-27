@@ -65,7 +65,7 @@ pub use pad::*;
 pub use serde_tsv::FootprintFileError;
 pub(crate) use serde_tsv::{pads_from_tsv, pads_to_tsv};
 pub use step_file::{StepFileRefusal, read_step_file_to_attach};
-pub use textconv::textconv_footprint_text;
+pub use textconv::{summarise_footprint_text, textconv_footprint_text};
 #[cfg(test)]
 use wire::PADS_TSV_PLACEHOLDER_PREFIX;
 

@@ -143,6 +143,49 @@ impl EmbeddedModel {
     }
 }
 
+/// The raw bytes a `data` value inflates to, white space ignored. Their
+/// SHA-256 is what `library check` compares with the entry's `hash`; the
+/// diff text (`textconv.rs`) shows it. Stricter than a plain read: a stream
+/// cut short, bytes after its end, or a model past [`MAX_MODEL_BYTES`] is a
+/// fault, so no change to the data can read as the same model.
+pub(super) fn inflate_data(data: &str) -> Result<Vec<u8>, ModelFault> {
+    use flate2::{Decompress, FlushDecompress, Status};
+    let text: Vec<u8> = data.bytes().filter(|b| !b.is_ascii_whitespace()).collect();
+    let deflated = BASE64
+        .decode(&text)
+        .map_err(|e| ModelFault::Base64(e.to_string()))?;
+    let fault = |why: &str| ModelFault::Inflate(why.to_owned());
+    let mut inflater = Decompress::new(false);
+    let mut raw: Vec<u8> = Vec::new();
+    loop {
+        if raw.len() as u64 > MAX_MODEL_BYTES {
+            return Err(fault("it inflates past the model size limit"));
+        }
+        raw.reserve(64 * 1024);
+        let consumed = usize::try_from(inflater.total_in()).unwrap_or(usize::MAX);
+        let rest = deflated.get(consumed..).unwrap_or_default();
+        let (in_before, out_before) = (inflater.total_in(), inflater.total_out());
+        let status = inflater
+            .decompress_vec(rest, &mut raw, FlushDecompress::Finish)
+            .map_err(|e| ModelFault::Inflate(e.to_string()))?;
+        match status {
+            Status::StreamEnd => break,
+            Status::BufError => return Err(fault("the data ends before the model does")),
+            Status::Ok if inflater.total_in() == in_before && inflater.total_out() == out_before => {
+                return Err(fault("the data ends before the model does"));
+            }
+            Status::Ok => {}
+        }
+    }
+    if inflater.total_in() != deflated.len() as u64 {
+        return Err(fault("there are bytes after the end of the model"));
+    }
+    if raw.len() as u64 > MAX_MODEL_BYTES {
+        return Err(fault("it inflates past the model size limit"));
+    }
+    Ok(raw)
+}
+
 /// `base64` wrapped at [`MODEL_DATA_WIDTH`], each line ended.
 fn wrap(base64: &str) -> String {
     let data = base64.as_bytes();

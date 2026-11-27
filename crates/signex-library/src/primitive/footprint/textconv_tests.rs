@@ -70,14 +70,63 @@ fn an_unclosed_data_block_is_printed_as_it_is() {
     assert_eq!(textconv_footprint_text(text), text);
 }
 
+/// The parser, not the look of a line, decides what is model data: text that
+/// does not parse comes back as it is, and a `data` key of another table is
+/// not summarised.
 #[test]
-fn only_a_table_header_ends_a_models_entry() {
-    let text = "[[models]]\nhash = \"ab\"\n[not a header\nsize = 3\ndata = '''\nAAAA\n'''\n";
-    let shown = textconv_footprint_text(text);
-    assert!(
-        shown.ends_with("data = <?, 3 bytes, sha256 ab>\n"),
-        "{shown}"
+fn only_a_models_entrys_data_as_the_parser_reads_it_is_summarised() {
+    let broken = "[[models]]\nhash = \"ab\"\n[not a header\nsize = 3\ndata = '''\nAAAA\n'''\n";
+    assert_eq!(summarise_footprint_text(broken), None);
+    assert_eq!(textconv_footprint_text(broken), broken);
+    let other = "[[models]]\nhash = \"ab\"\n[[footprints]]\ndata = '''\nAAAA\n'''\n";
+    assert_eq!(textconv_footprint_text(other), other);
+}
+
+/// A string that holds what looks like a model block is kept verbatim.
+#[test]
+fn a_model_block_inside_a_string_is_kept_verbatim() {
+    let text = "[file]\nnotes = \"\"\"\n[[models]]\nhash = \"ab\"\nsize = 3\ndata = '''\nQUFBQQ==\n'''\n\"\"\"\n";
+    assert_eq!(textconv_footprint_text(text), text);
+}
+
+/// The summary's hash and size are the data's own: data swapped under an
+/// entry keeps the entry's `hash` line but its summary changes and says the
+/// declared values do not match.
+#[test]
+fn data_that_does_not_match_its_declared_hash_says_so() {
+    let (a, hash_a) = file_with_model(b"first model");
+    let (b, hash_b) = file_with_model(b"second model, longer");
+    let data = |text: &str| -> String {
+        let start = text.find("data = '''").unwrap();
+        text[start..].to_owned()
+    };
+    let forged = a.replace(&data(&a), &data(&b));
+    let shown = textconv_footprint_text(&forged);
+    let expected = format!(
+        "data = <deflate+base64, 20 bytes, sha256 {}…, declared size 11 does not match the data, \
+         declared hash {}… does not match the data>\n",
+        &hash_b[..12],
+        &hash_a[..12]
     );
-    let after = "[[models]]\nhash = \"ab\"\n[[footprints]]\ndata = '''\nAAAA\n'''\n";
-    assert_eq!(textconv_footprint_text(after), after);
+    assert!(shown.ends_with(&expected), "{shown}");
+    assert_ne!(shown, textconv_footprint_text(&a));
+}
+
+/// Data that does not decode shows the hash of its text, so any change to it
+/// changes the summary.
+#[test]
+fn data_that_does_not_decode_shows_the_hash_of_its_text() {
+    let text = |data: &str| {
+        format!(
+            "[[models]]\nhash = \"ab\"\nencoding = \"deflate+base64\"\nsize = 3\ndata = '''\n{data}\n'''\n"
+        )
+    };
+    let (one, two) = (
+        textconv_footprint_text(&text("AAAA")),
+        textconv_footprint_text(&text("BBBB")),
+    );
+    assert!(one.contains("does not decode"), "{one}");
+    assert!(one.contains("text sha256 "), "{one}");
+    assert_ne!(one, two);
+    assert!(!one.contains("AAAA"), "{one}");
 }

@@ -182,8 +182,13 @@ missing, so a user's own value stays.
   `textconv_footprint_text` in-process and are compared with
   `git2::Patch::from_buffers`, so Show differences… lists the summary line
   `signex-cli library textconv` prints; its line numbers count the summarised
-  text. A side that is not UTF-8, or a file with no model, takes the plain
-  tree diff unchanged.
+  text. The summary is computed from the data itself and only for values
+  the TOML parser reads as a `[[models]]` entry's `data` (`docs/CLI.md`,
+  "library textconv"). A side that is not UTF-8 or does not parse, or a
+  file with no model, takes the plain tree diff. When the two blobs differ
+  but summarise alike (data re-wrapped or re-compressed to the same bytes),
+  the plain diff is shown with `FileDiff::inside_model_data` set, which the
+  panel shows as a note, so a change is never shown as no change.
 
 ## Attaching a STEP model in the footprint editor (#3132)
 
