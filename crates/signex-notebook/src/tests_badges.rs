@@ -9,6 +9,7 @@ use crate::{
 fn mention(kind: AnnotationKind, status: Option<Status>, verdict: Option<Verdict>) -> BlockMention {
     BlockMention {
         kind,
+        id: None,
         title: String::new(),
         status,
         date: None,

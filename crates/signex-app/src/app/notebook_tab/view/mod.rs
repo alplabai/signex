@@ -14,18 +14,21 @@ mod find;
 mod footer;
 mod lane;
 mod picker;
+pub(super) mod place;
 mod preview;
+mod references;
 mod side;
 mod toolbar;
 
 #[cfg(test)]
 pub(super) use editor::{Mark, marks};
+use place::{CardPlace, LANE_EMS, SIDE_EMS};
 
 use iced::alignment::Horizontal;
-use iced::widget::{Column, Row, Stack, container};
+use iced::widget::{Column, Row, Space, Stack, column, container, stack};
 use iced::{Element, Length, Size, Widget as _};
 use signex_i18n::{I18n, Localized, MessageId, UserText, ids, t};
-use signex_notebook::{NotebookDocument, ReferenceReport};
+use signex_notebook::{DesignIndex, NotebookDocument, ReferenceReport};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::doc_tab_shell::{DocTabShell, DocTabShellStyle};
 use signex_widgets::{button, text};
@@ -39,10 +42,6 @@ use crate::styles::{Spacing, TypeScale, ti};
 pub(super) const TS: TypeScale = TypeScale::DEFAULT;
 pub(super) const SP: Spacing = Spacing::DEFAULT;
 
-/// The side panel's width, in body-text ems.
-const SIDE_EMS: f32 = 17.0;
-/// The margin lane's width, in body-text ems.
-const LANE_EMS: f32 = 22.0;
 /// The narrowest the editor and the page get before a pane folds (Q25).
 const EDITOR_MIN_EMS: f32 = 26.0;
 const PAGE_MIN_EMS: f32 = 26.0;
@@ -66,6 +65,9 @@ pub(super) struct Look<'a> {
     /// The notebook file's references resolved against the design, once
     /// the project's notebook read has landed (mockup row 196).
     pub references: Option<&'a ReferenceReport>,
+    /// The design they were resolved against, for the References panel's
+    /// values, pin names and pin counts.
+    pub design: Option<&'a DesignIndex>,
 }
 
 impl Look<'_> {
@@ -92,6 +94,7 @@ impl Signex {
             i18n: &self.ui_state.i18n,
             doc,
             references: self.notebook_references_report(id),
+            design: self.notebook_references_design(id),
         };
         let with_lane = doc.load == Load::Open && tab.view.shows_preview();
         tab_view(look, tab, with_lane)
@@ -124,15 +127,18 @@ pub(super) fn tab_view<'a>(
 }
 
 /// Side panel, editor, preview and margin lane in a body `width` wide,
-/// folded as the width needs.
+/// folded as the width needs; the width also places the reference card
+/// level with its reference, or over the page when the lane would leave
+/// the page too narrow.
 fn open_body<'a>(
     look: Look<'a>,
     tab: &'a NotebookTab,
     with_lane: bool,
     width: f32,
 ) -> Element<'a, Message> {
+    let card_at = place::card_place(tab, width);
     let lane = if with_lane {
-        lane::view(look, tab)
+        lane::view(look, tab, card_at)
     } else {
         None
     };
@@ -141,6 +147,7 @@ fn open_body<'a>(
         Some(lane) if folds.lane => (None, Some(lane)),
         lane => (lane, None),
     };
+    let preview_width = place::preview_width(tab, width, beside.is_some());
     let mut middle: Row<Element<'a, Message>> = Row::new().height(Length::Fill);
     if tab.view.shows_source() {
         middle = middle.push(
@@ -152,7 +159,16 @@ fn open_body<'a>(
         );
     }
     if tab.view.shows_preview() {
-        let page: Element<'a, Message> = container(preview::view(look, tab).map(Message::from))
+        let preview = preview::view(look, tab).map(Message::from);
+        let preview = match (card_at, lane::card_with_close(look, tab)) {
+            (CardPlace::OverPage, Some(card)) => stack![
+                preview,
+                over_page(card, place::over_page_top(tab, preview_width))
+            ]
+            .into(),
+            _ => preview,
+        };
+        let page: Element<'a, Message> = container(preview)
             .width(Length::Fill)
             .height(Length::Fill)
             .clip(true)
@@ -243,6 +259,18 @@ fn lane_over_page<'a>(
         .width(Length::Fill)
         .height(Length::Fill)
         .boxed()
+}
+
+/// The reference card over the page, `top` pixels down the preview pane,
+/// at most the lane's width (question 16).
+fn over_page<'a>(card: Element<'a, Message>, top: f32) -> Element<'a, Message> {
+    let card = container(card).max_width(TS.body * LANE_EMS);
+    column![
+        Space::new().height(Length::Fixed(top)),
+        container(card).padding([0.0, SP.m]),
+    ]
+    .width(Length::Fill)
+    .boxed()
 }
 
 /// A line of text in the middle of the body.

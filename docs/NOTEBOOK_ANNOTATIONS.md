@@ -364,7 +364,16 @@ design reads; with a sheet missing no reference is checked.
   net, connected pins and last measurement; for a net, its parts, sheets and
   last measurement; for a stale reference, why and its fixes. Its buttons:
   Cross-probe, Open sheet, Timeline for a part; Cross-probe, Timeline, Copy
-  reference for a pin; Cross-probe, Highlight net, Timeline for a net.
+  reference for a pin; Cross-probe, Highlight net, Timeline for a net; a
+  stale reference's fixes, Update all when a renamed one is among several
+  stale, and Show in source. They wrap onto more rows in a narrow card.
+  Show in source and Update all act in the notebook tab
+  (`DESIGN_NOTEBOOK_TAB.md`, "Margin lane"); from the schematic they say so
+  in Messages.
+- A card's "Used in" and "Last measured", and a badge card's rows, name a
+  block by its title, else by its id (`MEAS-3.2`), else by its kind, so an
+  untitled block leaves no empty entry (question 18). A block listed in a
+  command's answer carries its `id` when it has one.
 - Typing `@` in the editor opens the **reference picker**: the parts, then
   the nets, whose name starts with what follows the `@`, then those that
   contain it; `U3.` lists the pins of U3. Picking one inserts the Typst

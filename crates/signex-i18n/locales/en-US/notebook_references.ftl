@@ -104,3 +104,27 @@ notebook-ref-cmd-not-used = `{ $file }` does not use { $name }
 notebook-picker-pins-and-nets = Pins and nets
 # A part's footprint or sheet after its value: "· 0402", "· power".
 notebook-picker-detail = · { $detail }
+## g3c: the References panel's groups (#3095, mockup row 196). $count is
+## how many references a group holds; $names the ones a long group does
+## not list, comma separated.
+notebook-ref-group-stale = Stale · { $count }
+notebook-ref-group-parts = Parts · { $count }
+notebook-ref-group-pins = Pins · { $count }
+notebook-ref-group-nets = Nets · { $count }
+notebook-ref-group-more = + { $names }
+## Beside a row's name: why it is stale, or a net's pin count.
+notebook-ref-row-renamed = now { $name }
+notebook-ref-row-deleted = not in the design
+notebook-ref-row-missing-pin = no pin { $pin } on { $part }
+notebook-ref-row-pins = { $count ->
+        [one] 1 pin
+       *[other] { $count } pins
+    }
+## g3c: Update all on a stale card in the notebook tab (#3094), in
+## Messages: each stale reference, then how many uses changed.
+notebook-ref-update-all-renamed = Update all: { $old } becomes { $new }
+notebook-ref-update-all-left = Update all: { $name } waits for a choice on its card
+notebook-ref-update-all-done = { $count ->
+        [one] Updated 1 use; written on Save
+       *[other] Updated { $count } uses; written on Save
+    }

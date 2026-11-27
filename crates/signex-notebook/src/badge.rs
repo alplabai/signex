@@ -53,10 +53,21 @@ impl BadgeTarget {
     }
 }
 
+/// What a block is called in a list: the kind is put in words by the view.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BlockName<'a> {
+    Title(&'a str),
+    Id(&'a BlockId),
+    Kind(AnnotationKind),
+}
+
 /// One block a badge, a hover card or Design notes lists.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct BlockMention {
     pub kind: AnnotationKind,
+    /// The block's id (`MEAS-3.2`), when it has one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub id: Option<BlockId>,
     pub title: String,
     pub status: Option<Status>,
     pub date: Option<IsoDate>,
@@ -83,6 +94,7 @@ impl BlockMention {
         };
         Self {
             kind: annotation.kind,
+            id: annotation.id.clone(),
             title: annotation.title.clone(),
             status: annotation.status,
             date: annotation.date,
@@ -91,6 +103,19 @@ impl BlockMention {
             failing: verdict == Some(Verdict::Fail),
             verdict,
             superseded: false,
+        }
+    }
+
+    /// What a list of blocks (a card's "Used in") calls this block: its
+    /// title, else its id, else its kind (question 18).
+    pub fn name(&self) -> BlockName<'_> {
+        let title = self.title.trim();
+        if !title.is_empty() {
+            return BlockName::Title(title);
+        }
+        match &self.id {
+            Some(id) => BlockName::Id(id),
+            None => BlockName::Kind(self.kind),
         }
     }
 

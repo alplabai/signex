@@ -21,7 +21,7 @@ use crate::styles::{Radii, ti};
 
 /// What the pane's padding, the page's margin and the scrollbar take from
 /// the pane's width.
-const PAGE_INSET: f32 = SP.s * 4.0 + 10.0;
+pub(super) const PAGE_INSET: f32 = SP.s * 4.0 + 10.0;
 
 pub(super) fn view<'a>(look: Look<'a>, tab: &'a NotebookTab) -> Element<'a, NotebookMsg> {
     iced::widget::responsive(move |size: Size| pane(look, tab, size.width)).boxed()
@@ -68,7 +68,7 @@ impl Fit {
 }
 
 /// The size in points of the page the preview shows.
-fn shown_size(tab: &NotebookTab) -> Option<Size> {
+pub(super) fn shown_size(tab: &NotebookTab) -> Option<Size> {
     let shown = tab.compile.shown.as_ref()?;
     let good = tab.compile.last_good.as_ref()?;
     let info = good.status.pages.get(shown.page)?;
@@ -126,6 +126,11 @@ fn page_view<'a>(
     )
     .direction(crate::styles::thin_both())
     .style(crate::styles::scrollbar_style(look.tokens))
+    // How far down it is scrolled places the lane's card (#3094).
+    .on_scroll(move |scroll| NotebookMsg::PreviewScrolled {
+        project_id: id,
+        y: scroll.viewport.absolute_offset().y,
+    })
     .width(Length::Fill)
     .height(Length::Fill);
     let zoom = tab.preview.zoom;

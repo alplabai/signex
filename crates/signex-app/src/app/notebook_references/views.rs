@@ -8,8 +8,8 @@ use iced::widget::{Column, Row, container};
 use iced::{Alignment, Element, Length, Theme, Widget as _};
 use signex_i18n::{I18n, Localized, UserText, ids, t};
 use signex_notebook::{
-    Badge, BadgeTone, BlockMention, CardAction, CardFacts, FixOffer, PickerEntry, ReferenceCard,
-    ReferenceReport, ReferenceState,
+    Badge, BadgeTone, BlockMention, BlockName, CardAction, CardFacts, FixOffer, PickerEntry,
+    ReferenceCard, ReferenceReport, ReferenceState,
 };
 use signex_types::theme::ThemeTokens;
 use signex_widgets::theme_ext::warning_color;
@@ -235,14 +235,14 @@ pub fn reference_card<'a>(
         column = column.push(fact(label, value, tokens));
     }
     if !card.blocks.is_empty() {
-        let used: Vec<String> = card.blocks.iter().map(|b| b.title.clone()).collect();
+        let used: Vec<String> = card.blocks.iter().map(|b| block_name(i18n, b)).collect();
         let uses = t!(i18n, ids::NOTEBOOK_CARD_USES, "count" => card.uses).into_string();
         let value = format!("{} ({uses})", used.join(", "));
         column = column.push(fact(t!(i18n, ids::NOTEBOOK_CARD_USED_IN), value, tokens));
     }
     if let Some(last) = &card.last_measurement {
         let when = last.date.map(|d| format!(" · {d}")).unwrap_or_default();
-        let value = format!("{}{when}", last.title);
+        let value = format!("{}{when}", block_name(i18n, last));
         column = column.push(fact(
             t!(i18n, ids::NOTEBOOK_CARD_LAST_MEASURED),
             value,
@@ -253,8 +253,18 @@ pub fn reference_card<'a>(
     card_frame(column, tokens)
 }
 
+/// What a card calls a block: its title, else its id, else its kind in
+/// words (question 18), so an untitled block leaves no gap in a list.
+pub fn block_name(i18n: &I18n, block: &BlockMention) -> String {
+    match block.name() {
+        BlockName::Title(title) => title.to_string(),
+        BlockName::Id(id) => id.to_string(),
+        BlockName::Kind(kind) => crate::panels::annotations::kind_label(i18n, kind).into_string(),
+    }
+}
+
 /// The buttons of a card: a stale reference's fixes first, then its
-/// actions.
+/// actions. They wrap onto more rows when the lane is narrow (question 14).
 fn actions_row<'a>(
     card: &'a ReferenceCard,
     file: &'a str,
@@ -297,7 +307,7 @@ fn actions_row<'a>(
             tokens,
         ));
     }
-    row.boxed()
+    row.wrap().vertical_spacing(SP.s).boxed()
 }
 
 /// The raised card the hover cards sit in.
@@ -382,7 +392,7 @@ fn block_line<'a>(
                 .boxed(),
         )
         .push(
-            text(UserText::new(block.title.as_str()))
+            text(UserText::new(block_name(i18n, block)))
                 .size(TS.caption)
                 .color(ti(tokens.text))
                 .width(Length::Fill)

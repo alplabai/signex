@@ -14,6 +14,8 @@ pub mod views;
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_cards;
 
 use std::path::PathBuf;
 

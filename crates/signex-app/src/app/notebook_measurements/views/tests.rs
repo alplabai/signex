@@ -223,6 +223,43 @@ fn the_stale_card_publishes_its_actions_and_is_absent_when_current() {
     assert!(stale_card(&current, &tokens, &i18n, stale_actions()).is_none());
 }
 
+/// #3094: in the 22 em margin lane (less its padding) the three buttons
+/// wrap and each is inside the lane; Show change is not cut off.
+#[test]
+fn the_stale_card_buttons_wrap_inside_the_lane() {
+    let (ts, sp) = (
+        crate::styles::TypeScale::DEFAULT,
+        crate::styles::Spacing::DEFAULT,
+    );
+    let lane = Size::new(ts.body * 22.0 - sp.s * 2.0, 2000.0);
+    let state = stale_state();
+    let i18n = I18n::en_us();
+    for theme in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
+        let tokens = theme_tokens(theme);
+        let card = stale_card(&state, &tokens, &i18n, stale_actions()).expect("stale");
+        let laid = lay_out_texts(card, lane);
+        let buttons: Vec<_> = ["Re-measure…", "Mark still valid", "Show change"]
+            .iter()
+            .map(|label| {
+                laid.iter()
+                    .find(|t| t.text == *label)
+                    .unwrap_or_else(|| panic!("no {label:?}: {laid:#?}"))
+            })
+            .collect();
+        for button in &buttons {
+            let right = button.bounds.x + button.bounds.width;
+            assert!(
+                right <= lane.width + 0.5,
+                "{:?} is cut: {right}",
+                button.text
+            );
+        }
+        let rows: std::collections::BTreeSet<i64> =
+            buttons.iter().map(|b| b.bounds.y.round() as i64).collect();
+        assert!(rows.len() > 1, "the buttons wrap: {buttons:?}");
+    }
+}
+
 #[test]
 fn the_status_strip_counts_measurements_and_stale_attachments() {
     let text = format!("{READINGS}#attachment(\"a.png\", taken-with: (\"L1\": \"3.3 µH\"))\n");
