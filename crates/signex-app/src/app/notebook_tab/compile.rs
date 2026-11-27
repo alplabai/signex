@@ -17,15 +17,16 @@ use signex_notebook::measurement::Timeline;
 use signex_notebook::report::{AttachmentState, Summary, attachments_report, timeline_report};
 use signex_notebook::{
     CompileOptions, CompiledNotebook, IsoDate, NotebookSources, NotebookStatus, PageColours,
-    PageImage, Reference, compile,
+    PageImage, Reference, SourceSpot, compile_with_inputs, preview_inputs,
 };
 
 use super::{NotebookMsg, NotebookTab};
 use crate::app::state::ProjectId;
 use crate::app::{Message, Signex};
 
-/// Pixels per typographic point of the preview page: sharp at the zoom a
-/// page fits the pane in; the image widget scales it to the pane.
+/// Pixels per typographic point of the preview page at Fit width: sharp at
+/// the zoom a page fits the pane in; the image widget scales it to the
+/// pane. A percentage zoom draws at its own scale (`page_map::Zoom`).
 pub(super) const PREVIEW_PIXELS_PER_PT: f64 = 2.0;
 /// Pixels per point of a page thumbnail in the Pages panel.
 pub(super) const THUMBNAIL_PIXELS_PER_PT: f64 = 0.25;
@@ -66,6 +67,8 @@ pub struct CompileOutcome {
 pub struct ShownPage {
     pub page: usize,
     pub handle: image::Handle,
+    /// The drawn image's width and height in pixels: the zoom's scale.
+    pub pixels: (u32, u32),
 }
 
 /// The compiles of one tab.
@@ -109,6 +112,13 @@ struct CompileJob {
     design: Option<crate::app::notebook_measurements::DesignInputs>,
     timeline: Option<Reference>,
     page: usize,
+    /// The cursor's place when the preview follows it: the page drawn is
+    /// the one it prints on (#3101).
+    follow: Option<SourceSpot>,
+    /// The pixels per point the preview page is drawn at (the zoom's).
+    scale: f64,
+    /// The names of the stale references the preview marks (#3093).
+    stale: Vec<String>,
     colours: PageColours,
     thumbnails: bool,
 }
@@ -136,12 +146,20 @@ impl CompileJob {
             today,
             ..CompileOptions::default()
         };
-        let compilation = compile(&self.sources, &options);
+        // The preview style: kind glyphs, amber stale references, and the
+        // reference links the page map reads; the PDF export passes none.
+        let inputs = preview_inputs(&self.stale);
+        let compilation = compile_with_inputs(&self.sources, &options, &inputs);
         let status = NotebookStatus::of(&self.sources, &compilation);
         let notebook = compilation.notebook.map(Arc::new);
         let page = notebook.as_ref().and_then(|notebook| {
-            let index = self.page.min(notebook.page_count().saturating_sub(1));
-            let drawn = notebook.render_page(index, PREVIEW_PIXELS_PER_PT)?;
+            let followed = self
+                .follow
+                .as_ref()
+                .and_then(|spot| notebook.page_of(spot))
+                .map_or(self.page, |at| at.page);
+            let index = followed.min(notebook.page_count().saturating_sub(1));
+            let drawn = notebook.render_page(index, self.scale)?;
             Some((index, Arc::new(self.colours.apply(&drawn))))
         });
         let thumbnails = match (&notebook, self.thumbnails) {
@@ -222,6 +240,10 @@ impl Signex {
                 crate::app::project_sheets::open_sheets_snapshot(&self.document_state),
             )
         });
+        let stale: Vec<String> = self
+            .notebook_references_report(id)
+            .map(|report| report.stale().map(|r| r.reference.name()).collect())
+            .unwrap_or_default();
         let Some((doc, tab)) = self.notebook_parts_mut(id) else {
             return Task::none();
         };
@@ -232,6 +254,11 @@ impl Signex {
             tab.compile.owed = true;
             return Task::none();
         }
+        let follow = if tab.preview.held {
+            None
+        } else {
+            super::page_map::cursor_spot(doc, tab)
+        };
         let job = CompileJob {
             generation: text.generation,
             sources: doc.compile_sources(),
@@ -242,6 +269,9 @@ impl Signex {
             design,
             timeline: tab.timeline.as_ref().map(|open| open.shown.clone()),
             page: tab.page,
+            follow,
+            scale: tab.preview.zoom.render_pixels_per_pt(),
+            stale,
             colours,
             thumbnails: tab.panel == super::SidePanel::Pages,
         };
@@ -308,11 +338,12 @@ impl Signex {
         let page = page.min(notebook.page_count().saturating_sub(1));
         tab.page = page;
         let generation = good.generation;
+        let scale = tab.preview.zoom.render_pixels_per_pt();
         Task::perform(
             async move {
                 tokio::task::spawn_blocking(move || {
                     notebook
-                        .render_page(page, PREVIEW_PIXELS_PER_PT)
+                        .render_page(page, scale)
                         .map(|drawn| colours.apply(&drawn))
                 })
                 .await
@@ -352,6 +383,7 @@ impl Signex {
             tab.compile.shown = Some(ShownPage {
                 page,
                 handle: handle(image),
+                pixels: (image.width, image.height),
             });
         }
     }
@@ -367,6 +399,7 @@ pub(super) fn land(tab: &mut NotebookTab, outcome: Arc<CompileOutcome>) {
             tab.compile.shown = Some(ShownPage {
                 page: *page,
                 handle: handle(image),
+                pixels: (image.width, image.height),
             });
         }
         if !outcome.thumbnails.is_empty() {

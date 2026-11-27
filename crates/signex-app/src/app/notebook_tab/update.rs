@@ -34,7 +34,16 @@ impl Signex {
             M::BadgesToggled => self.toggle_notebook_badges(),
             M::Generate(msg) => self.dispatch_notebook_generate_message(msg),
             M::Read { project_id, result } => self.notebook_read(project_id, result),
-            M::TextActed { project_id, action } => self.notebook_text_acted(project_id, action),
+            M::TextActed { project_id, action } => {
+                // A scroll moves no cursor: the preview stays where it is.
+                let moves = !matches!(action, iced::widget::text_editor::Action::Scroll { .. });
+                let acted = self.notebook_text_acted(project_id, action);
+                if moves {
+                    Task::batch([acted, self.notebook_follow_cursor(project_id)])
+                } else {
+                    acted
+                }
+            }
             M::ViewPicked { project_id, view } => {
                 self.on_notebook(project_id, |tab| tab.view = view);
                 Task::none()
@@ -46,7 +55,7 @@ impl Signex {
             M::PanelPicked { project_id, panel } => self.notebook_panel_picked(project_id, panel),
             M::LinePicked { project_id, line } => {
                 self.notebook_line_picked(project_id, line);
-                Task::none()
+                self.notebook_follow_cursor(project_id)
             }
             M::InsertPressed {
                 project_id,
@@ -136,7 +145,10 @@ impl Signex {
                 project_id,
                 forward,
             } => self.notebook_page_stepped(project_id, forward),
-            M::PagePicked { project_id, page } => self.draw_notebook_page(project_id, page),
+            M::PagePicked { project_id, page } => {
+                self.on_notebook(project_id, |tab| tab.preview.held = true);
+                self.draw_notebook_page(project_id, page)
+            }
             M::PageDrawn {
                 project_id,
                 generation,
@@ -183,11 +195,27 @@ impl Signex {
                 self.on_notebook(project_id, |tab| {
                     if tab.picker.is_some() {
                         tab.picker = None;
+                    } else if tab.preview.menu.is_some() {
+                        tab.preview.menu = None;
                     } else {
                         tab.block_menu = false;
                     }
                 });
                 Task::none()
+            }
+            M::ZoomPicked { project_id, zoom } => self.notebook_zoom_picked(project_id, zoom),
+            M::PageHovered { project_id, at } => self.notebook_page_hovered(project_id, at),
+            M::PageHoverSettled { project_id, serial } => {
+                self.notebook_page_hover_settled(project_id, serial);
+                Task::none()
+            }
+            M::PageClicked { project_id } => self.notebook_page_clicked(project_id),
+            M::PageMenuRequested { project_id } => {
+                self.notebook_page_menu_requested(project_id);
+                Task::none()
+            }
+            M::PageMenuPicked { project_id, action } => {
+                self.notebook_page_menu_picked(project_id, action)
             }
         }
     }
@@ -234,6 +262,7 @@ impl Signex {
         if page == tab.page {
             return Task::none();
         }
+        self.on_notebook(id, |tab| tab.preview.held = true);
         self.draw_notebook_page(id, page)
     }
 

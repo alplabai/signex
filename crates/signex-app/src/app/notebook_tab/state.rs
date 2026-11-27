@@ -171,6 +171,9 @@ pub struct NotebookTab {
     /// The reference card the margin lane shows (mockup row 196), with the
     /// notebook's stale count for its Update all.
     pub card: Option<(ReferenceCard, usize)>,
+    /// The preview's zoom, its following of the cursor and the pointer on
+    /// the page (#3099, #3101, #3094).
+    pub preview: super::page_map::PreviewState,
 }
 
 impl NotebookTab {

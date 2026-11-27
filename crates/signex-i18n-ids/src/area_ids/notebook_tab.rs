@@ -126,4 +126,9 @@ define_ids! {
     NOTEBOOK_TAB_CMD_WRITE_OUTSIDE = "notebook-tab-cmd-write-outside";
     NOTEBOOK_TAB_CMD_GIT_TARGET = "notebook-tab-cmd-git-target";
     NOTEBOOK_TAB_CMD_RESERVED_NAME = "notebook-tab-cmd-reserved-name";
+    // notebook-tab-zoom (#3099)
+    NOTEBOOK_TAB_ZOOM_PERCENT = "notebook-tab-zoom-percent";
+    NOTEBOOK_TAB_ZOOM_OUT = "notebook-tab-zoom-out";
+    NOTEBOOK_TAB_ZOOM_IN = "notebook-tab-zoom-in";
+    NOTEBOOK_TAB_ZOOM_FIT = "notebook-tab-zoom-fit";
 }

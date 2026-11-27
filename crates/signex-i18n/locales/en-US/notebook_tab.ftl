@@ -178,3 +178,11 @@ notebook-tab-cmd-write-outside = { $path } is outside the project or behind a li
 notebook-tab-cmd-git-target = `path` is inside a .git folder ({ $value }): pick another place
 # Windows: a name ending in a dot or a space, or holding `:` (#2470).
 notebook-tab-cmd-reserved-name = `path` has a name Windows would change ({ $value }): no trailing dot or space, no `:`
+
+## The preview's zoom (#3099, mockup row 195)
+# The zoom readout over the preview page; `percent` is a whole number.
+notebook-tab-zoom-percent = { $percent } %
+notebook-tab-zoom-out = −
+notebook-tab-zoom-in = +
+# Back to the page as wide as the pane, the default zoom.
+notebook-tab-zoom-fit = Fit width
