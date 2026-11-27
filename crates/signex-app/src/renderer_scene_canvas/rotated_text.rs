@@ -12,6 +12,9 @@ use signex_gfx::primitive::text::{TextHAlign, TextVAlign};
 pub(crate) enum TextPass {
     /// Every text: the atlas ones first, the outline ones after (#2166).
     All,
+    /// Only the atlas texts; the outline ones are on a layer of their own
+    /// ([`draw_outline_texts`]).
+    AtlasOnly,
 }
 
 /// What one replay handed to the frame. Counted in tests only, for the
@@ -122,6 +125,12 @@ where
             world_to_screen,
             options,
         ),
+        TextPass::AtlasOnly => draw_text_items(
+            frame,
+            texts.iter().filter(|text| gpu_stages_text(text, options)),
+            world_to_screen,
+            options,
+        ),
     }
 }
 
@@ -168,6 +177,47 @@ where
         .iter()
         .filter(|text| cpu_draws_beside_gpu(text, options));
     draw_text_items(frame, cpu_texts, world_to_screen, options)
+}
+
+/// Whether the outline texts of `scene` can move to a layer of their own above
+/// the rest without changing the paint order: nothing is drawn after the text
+/// bucket. The content scene has no overlay or ERC marker items.
+pub(crate) fn scene_ends_with_texts(scene: &Scene) -> bool {
+    CPU_SCHEMATIC_DRAW_ORDER
+        .iter()
+        .skip_while(|&&bucket| bucket != SceneBucket::Texts)
+        .skip(1)
+        .all(|&bucket| bucket_is_empty(scene, bucket))
+}
+
+fn bucket_is_empty(scene: &Scene, bucket: SceneBucket) -> bool {
+    match bucket {
+        SceneBucket::Lines => scene.lines.is_empty(),
+        SceneBucket::Circles => scene.circles.is_empty(),
+        SceneBucket::Arcs => scene.arcs.is_empty(),
+        SceneBucket::Polygons => scene.polygons.is_empty(),
+        SceneBucket::TopPolygons => scene.top_polygons.is_empty(),
+        SceneBucket::Drawings => scene.drawings.is_empty(),
+        SceneBucket::DrawingsFront => scene.drawings_front.is_empty(),
+        SceneBucket::Texts => scene.texts.is_empty(),
+        SceneBucket::OverlayLines => scene.overlay_lines.is_empty(),
+        SceneBucket::OverlayCircles => scene.overlay_circles.is_empty(),
+        SceneBucket::OverlayPolygons => scene.overlay_polygons.is_empty(),
+        SceneBucket::ErcMarkerLines => scene.erc_marker_lines.is_empty(),
+        SceneBucket::ErcMarkerCircles => scene.erc_marker_circles.is_empty(),
+        SceneBucket::ErcMarkerPolygons => scene.erc_marker_polygons.is_empty(),
+    }
+}
+
+/// Open a layer of outline texts with an empty atlas text. The outlines drawn
+/// after it then start a section of their own, so the renderer puts them in a
+/// layer above the atlas texts of the geometry before, as when both were one
+/// frame (#2128).
+pub(crate) fn start_above_atlas_texts(frame: &mut canvas::Frame) {
+    frame.fill_text(canvas::Text {
+        content: String::new(),
+        ..canvas::Text::default()
+    });
 }
 
 /// Whether signex's GPU glyph pipeline stages `text`: axis-aligned (the atlas

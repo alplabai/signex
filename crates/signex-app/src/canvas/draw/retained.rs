@@ -3,9 +3,11 @@
 //! The geometry is tessellated once, at the camera it was built at, over a
 //! clip rectangle larger than the viewport. A pan then moves it by a
 //! translation (see `canvas::surface`) instead of tessellating again. Rules
-//! in `docs/RENDERING_RULES.md`, "sch-pan-reuse".
+//! in `docs/RENDERING_RULES.md`, "sch-pan-reuse"; the rotated-text layer in
+//! "sch-rotated-text".
 
 use super::super::*;
+use super::scene::{ContentPass, ContentView};
 use crate::canvas::pan_reuse::{clip_margin, clip_rect, whole_pixel_shift};
 use crate::schematic_runtime::ScreenTransform;
 
@@ -97,6 +99,15 @@ pub(in crate::canvas) struct RetainedLayer {
     pub(in crate::canvas) shift: iced::Vector,
 }
 
+/// What a retained scene layer is drawn for.
+struct LayerRequest<'a> {
+    bounds: Rectangle,
+    snapshot: Option<&'a crate::schematic_runtime::SchematicRenderSnapshot>,
+    focus_set: Option<&'a std::collections::HashSet<uuid::Uuid>>,
+    transform: &'a ScreenTransform,
+    allow_shift: bool,
+}
+
 impl SchematicCanvas<'_> {
     /// The content geometry for `transform`. With `allow_shift` it may be one
     /// built at an earlier offset, to be drawn translated by `shift`; without
@@ -110,12 +121,65 @@ impl SchematicCanvas<'_> {
         transform: &ScreenTransform,
         allow_shift: bool,
     ) -> RetainedLayer {
-        let viewport = bounds.size();
         // A GPU-mounted sheet replays only its rotated and oversize texts here.
-        let mut retained = match self.mode {
-            ContentMode::Cpu => self.content_surface.borrow_mut(),
-            ContentMode::GpuOverlay => self.gpu_text_surface.borrow_mut(),
+        let (surface, pass) = match self.mode {
+            ContentMode::Cpu => (&self.content_surface, ContentPass::Body),
+            ContentMode::GpuOverlay => (&self.gpu_text_surface, ContentPass::OutlineTexts),
         };
+        let request = LayerRequest {
+            bounds,
+            snapshot,
+            focus_set,
+            transform,
+            allow_shift,
+        };
+        self.retained_scene_layer(surface, pass, renderer, request)
+    }
+
+    /// The rotated and oversize texts of a CPU-drawn sheet, retained on a
+    /// layer of their own above the content (#2128), by the rules of
+    /// [`Self::retained_content`].
+    pub(in crate::canvas) fn retained_outline_texts(
+        &self,
+        renderer: &Renderer,
+        bounds: Rectangle,
+        snapshot: Option<&crate::schematic_runtime::SchematicRenderSnapshot>,
+        focus_set: Option<&std::collections::HashSet<uuid::Uuid>>,
+        transform: &ScreenTransform,
+        allow_shift: bool,
+    ) -> RetainedLayer {
+        let request = LayerRequest {
+            bounds,
+            snapshot,
+            focus_set,
+            transform,
+            allow_shift,
+        };
+        self.retained_scene_layer(
+            &self.outline_text_surface,
+            ContentPass::OutlineTexts,
+            renderer,
+            request,
+        )
+    }
+
+    /// The `pass` part of the content scene, retained in `surface`.
+    fn retained_scene_layer(
+        &self,
+        surface: &std::cell::RefCell<RetainedContent>,
+        pass: ContentPass,
+        renderer: &Renderer,
+        request: LayerRequest<'_>,
+    ) -> RetainedLayer {
+        let LayerRequest {
+            bounds,
+            snapshot,
+            focus_set,
+            transform,
+            allow_shift,
+        } = request;
+        let viewport = bounds.size();
+        let mut retained = surface.borrow_mut();
         let mut shift = retained
             .shift_to(transform, viewport)
             .filter(|s| allow_shift || (s.x == 0.0 && s.y == 0.0));
@@ -144,14 +208,13 @@ impl SchematicCanvas<'_> {
         let geometry = retained.cache.draw_with_bounds(renderer, clip, |frame| {
             let texts = snapshot
                 .map(|snapshot| {
-                    self.render_content_scene(
-                        frame,
-                        clip.position(),
+                    let view = ContentView {
                         snapshot,
                         transform,
                         bounds,
                         focus_set,
-                    )
+                    };
+                    self.render_content_scene(frame, clip.position(), view, pass)
                 })
                 .unwrap_or_default();
             #[cfg(test)]
