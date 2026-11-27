@@ -16,18 +16,19 @@ In this order, so a later mark draws over an earlier one:
 1. **Groups**: a frame 5 mm outside the blocks of the group, in the group's
    colour (grey when it has none), its name above the top-left corner. A
    group with no block draws nothing.
-2. **Connections**: a right-angle line from its start to its end with a
-   filled arrow head at the end (the signal flows from `from` to `to`). A
-   connection that names a port starts or ends on that port; one that names
-   none starts or ends in the middle of the block edge that faces the other
-   block. Both ends leave along their edge's direction; when both leave
-   sideways (or both up or down) the line turns halfway between them.
+2. **Connections**: the route the canvas draws (`BlockDiagram::route`,
+   `docs/architecture/snxblk-format.md`, "Routing"; #3181), with a filled
+   arrow head at the end (the signal flows from `from` to `to`): right
+   angles from a port, or from the middle of the block side that faces the
+   other end, and around every block the connection does not end on.
    Power is red and 0.5 mm wide, a bus blue and 0.8 mm wide, any other
    interface the line ink at 0.35 mm.
-3. **Labels of connections**: over the middle of the longest level segment
-   (the longest segment when none is level): the protocol name, then the
-   label (`I2C SDA, SCL`). A plain signal, power, analog or bus connection
-   shows its label alone; another interface shows its own name.
+3. **Labels of connections**: over the point the canvas puts its label
+   on, the middle of the longest level segment no block covers (a
+   straight run is one segment): the protocol name, then the label
+   (`I2C SDA, SCL`). A plain signal, power,
+   analog or bus connection shows its label alone; another interface shows
+   its own name.
 4. **Blocks**: the outline by shape (rectangle; rounded rectangle with a
    radius of 15 % of the shorter side; ellipse; hexagon with its points on
    the left and right sides), filled with 18 % of the block's colour on

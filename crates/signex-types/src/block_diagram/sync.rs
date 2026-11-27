@@ -59,6 +59,32 @@ pub struct DerivedBlock {
     pub rails: Vec<String>,
     /// The sheet's entries, in the order its sheet symbol lists them.
     pub ports: Vec<DerivedPort>,
+    /// The sheet's parts, in placement order, each part once. Shown on the
+    /// block and in Properties (#3180); never written to the `.snxblk`.
+    pub parts: Vec<DerivedPart>,
+}
+
+/// One part on a sheet, as its block lists it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DerivedPart {
+    /// The designator, trimmed (`U1`).
+    pub designator: String,
+    /// The value, trimmed (`TPS54331`); empty when the part has none.
+    pub value: String,
+}
+
+/// The parts of each sheet a hierarchy read found, by the sheet's
+/// document id: what a linked block lists.
+pub type BlockParts = BTreeMap<DocumentId, Vec<DerivedPart>>;
+
+impl DerivedDiagram {
+    /// The parts of every sheet that is a block.
+    pub fn parts_by_sheet(&self) -> BlockParts {
+        self.blocks
+            .iter()
+            .map(|b| (b.sheet, b.parts.clone()))
+            .collect()
+    }
 }
 
 /// A port a sheet entry stands for.
@@ -186,6 +212,9 @@ pub struct Regenerated {
     /// The changes left out by [`RegenerateOptions`]: a block that would
     /// have become unlinked and stays as it is.
     pub skipped: Vec<DiagramChange>,
+    /// The parts of each sheet the hierarchy read found (#3180), for the
+    /// tab to show; empty from [`unlink_blocks`], which reads nothing.
+    pub parts: BlockParts,
 }
 
 /// What a regenerate may change.
@@ -278,6 +307,7 @@ pub fn regenerate_block_diagram_with(
         diagram: next,
         changes,
         skipped,
+        parts: derived.parts_by_sheet(),
     })
 }
 
@@ -313,6 +343,7 @@ pub fn unlink_blocks(diagram: &BlockDiagram, blocks: &[Uuid]) -> Regenerated {
         diagram: next,
         changes,
         skipped: Vec::new(),
+        parts: BlockParts::new(),
     }
 }
 

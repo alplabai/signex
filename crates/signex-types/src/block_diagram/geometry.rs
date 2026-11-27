@@ -1,12 +1,12 @@
 //! Where the parts of a block diagram sit: a block's box, a port's point on
-//! its block's edge, a connection's drawn route and the point its label
-//! sits at, a group's frame, and which object is under a point. Plain maths
-//! over the model, in mm with y down, so the canvas and the exports draw
-//! the same picture.
+//! its block's edge, a group's frame, and which object is under a point. A
+//! connection's route and its label point are in `route`. Plain maths over
+//! the model, in mm with y down, so the canvas and the exports draw the
+//! same picture.
 
 use uuid::Uuid;
 
-use super::{Block, BlockDiagram, BlockPort, Connection, Endpoint, PortSide};
+use super::{Block, BlockDiagram, BlockPort, Endpoint, PortSide};
 use crate::schematic::Point;
 
 /// The margin a group's frame keeps around its blocks, mm.
@@ -64,7 +64,7 @@ impl DiagramBox {
 /// Which way a route leaves its end: across (left or right) or along
 /// (up or down).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Axis {
+pub(super) enum Axis {
     Horizontal,
     Vertical,
 }
@@ -109,7 +109,7 @@ impl Block {
     /// The side facing `target` and the axis a route leaves it on. A
     /// target as far across as along, measured against the box's
     /// proportions, is across.
-    fn facing_side(&self, target: Point) -> (PortSide, Axis) {
+    pub(super) fn facing_side(&self, target: Point) -> (PortSide, Axis) {
         let c = self.bounds().centre();
         let (dx, dy) = (target.x - c.x, target.y - c.y);
         if dx.abs() * self.height_mm >= dy.abs() * self.width_mm {
@@ -127,22 +127,6 @@ impl Block {
             };
             (side, Axis::Vertical)
         }
-    }
-
-    /// The point and axis one end of a route starts on: the port's, or
-    /// the side facing `toward`.
-    fn end_point(&self, port: Option<&BlockPort>, toward: Point) -> (Point, Axis) {
-        match port {
-            Some(port) => (self.port_point(port), side_axis(port.side)),
-            None => (self.facing_point(toward), self.facing_side(toward).1),
-        }
-    }
-}
-
-fn side_axis(side: PortSide) -> Axis {
-    match side {
-        PortSide::Left | PortSide::Right => Axis::Horizontal,
-        PortSide::Top | PortSide::Bottom => Axis::Vertical,
     }
 }
 
@@ -162,43 +146,13 @@ pub fn distance_to_segment(p: Point, a: Point, b: Point) -> f64 {
 impl BlockDiagram {
     /// The block and port an endpoint names, when both are in the diagram
     /// (a port the endpoint does not name is `None`).
-    fn end_parts(&self, end: Endpoint) -> Option<(&Block, Option<&BlockPort>)> {
+    pub(super) fn end_parts(&self, end: Endpoint) -> Option<(&Block, Option<&BlockPort>)> {
         let block = self.block(end.block)?;
         let port = match end.port {
             Some(id) => Some(block.port(id)?),
             None => None,
         };
         Some((block, port))
-    }
-
-    /// The route connection `link` is drawn along: from its start to its
-    /// end in right angles, leaving each end square to its side. `None`
-    /// when an end is not in the diagram.
-    pub fn route(&self, link: &Connection) -> Option<Vec<Point>> {
-        let (from_block, from_port) = self.end_parts(link.from)?;
-        let (to_block, to_port) = self.end_parts(link.to)?;
-        let toward_to = to_port.map_or(to_block.bounds().centre(), |p| to_block.port_point(p));
-        let toward_from =
-            from_port.map_or(from_block.bounds().centre(), |p| from_block.port_point(p));
-        let (a, axis) = from_block.end_point(from_port, toward_to);
-        let (b, _) = to_block.end_point(to_port, toward_from);
-        Some(match axis {
-            Axis::Horizontal => {
-                let mid = (a.x + b.x) / 2.0;
-                vec![a, Point::new(mid, a.y), Point::new(mid, b.y), b]
-            }
-            Axis::Vertical => {
-                let mid = (a.y + b.y) / 2.0;
-                vec![a, Point::new(a.x, mid), Point::new(b.x, mid), b]
-            }
-        })
-    }
-
-    /// Where connection `link`'s label is drawn: the middle of its route.
-    pub fn label_point(&self, link: &Connection) -> Option<Point> {
-        let route = self.route(link)?;
-        let (a, b) = (route[1], route[2]);
-        Some(Point::new((a.x + b.x) / 2.0, (a.y + b.y) / 2.0))
     }
 
     /// The frame drawn around group `group`: its blocks' boxes grown by
@@ -249,22 +203,11 @@ impl BlockDiagram {
     }
 
     /// The connection whose route passes within `tolerance` mm of `p`,
-    /// nearest first; a later connection wins a tie.
+    /// nearest first; a later connection wins a tie. Routes every
+    /// connection: a view asking each frame keeps [`Self::routes`] and asks
+    /// [`super::DiagramRoutes::connection_at`] instead.
     pub fn connection_at(&self, p: Point, tolerance: f64) -> Option<Uuid> {
-        self.connections
-            .iter()
-            .rev()
-            .filter_map(|link| {
-                let route = self.route(link)?;
-                let d = route
-                    .windows(2)
-                    .map(|w| distance_to_segment(p, w[0], w[1]))
-                    .fold(f64::INFINITY, f64::min);
-                Some((link.id, d))
-            })
-            .filter(|(_, d)| *d <= tolerance)
-            .min_by(|(_, a), (_, b)| a.total_cmp(b))
-            .map(|(id, _)| id)
+        self.routes().connection_at(p, tolerance)
     }
 
     /// The group whose frame's edge passes within `tolerance` mm of `p`.

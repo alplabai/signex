@@ -22,6 +22,7 @@ mod edit;
 mod fault;
 mod file;
 mod geometry;
+mod route;
 mod sync;
 mod tokens;
 mod writer;
@@ -32,6 +33,8 @@ mod edit_tests;
 mod file_tests;
 #[cfg(test)]
 mod geometry_tests;
+#[cfg(test)]
+mod route_tests;
 #[cfg(test)]
 mod sync_review_tests;
 #[cfg(test)]
@@ -44,10 +47,11 @@ pub use file::{
     read_block_diagram, write_block_diagram,
 };
 pub use geometry::{DiagramBox, GROUP_MARGIN_MM, PLACEMENT_GAP_MM, distance_to_segment};
+pub use route::{DiagramRoutes, ROUTE_CLEARANCE_MM, RoutedConnection};
 pub use sync::{
-    DerivedBlock, DerivedConnection, DerivedDiagram, DerivedEnd, DerivedPort, DiagramChange,
-    PORT_PITCH_MM, RegenerateOptions, Regenerated, generate_block_diagram,
-    regenerate_block_diagram, regenerate_block_diagram_with, unlink_blocks,
+    BlockParts, DerivedBlock, DerivedConnection, DerivedDiagram, DerivedEnd, DerivedPart,
+    DerivedPort, DiagramChange, PORT_PITCH_MM, RegenerateOptions, Regenerated,
+    generate_block_diagram, regenerate_block_diagram, regenerate_block_diagram_with, unlink_blocks,
 };
 pub use writer::encode_block_diagram;
 

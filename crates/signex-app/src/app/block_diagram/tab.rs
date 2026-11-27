@@ -106,6 +106,7 @@ impl Signex {
         if !keep {
             diagrams.editors.remove(&path);
             self.document_view.block_diagrams.remove(&path);
+            self.document_view.block_diagram_parts.remove(&path);
             // A later open starts its own disk baseline.
             self.document_state
                 .document_saves

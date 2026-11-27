@@ -1,5 +1,6 @@
 //! The block diagram tab's view (mockup row 171): the shared document-tab
-//! shell with the toolbar, the canvas and Properties side by side, and the
+//! shell with the toolbar, the canvas and Properties side by side (the
+//! Hierarchy section at the top of Properties' pane, #3180), and the
 //! footer counting blocks and connections with the mockup's hint. The view
 //! switch puts the Power tree and its rails there instead; the export
 //! popover sits over the canvas. The Re-sync review (mockup row 210) takes
@@ -7,6 +8,7 @@
 //! toolbar and its banner above the canvas (`sync`, #3179).
 
 mod export;
+mod hierarchy;
 mod power_tree;
 mod properties;
 mod review;
@@ -14,6 +16,9 @@ mod sync;
 mod toolbar;
 #[cfg(test)]
 mod toolbar_tests;
+
+#[cfg(test)]
+pub(super) use hierarchy::row_ink;
 
 use std::path::PathBuf;
 
@@ -100,7 +105,25 @@ impl Signex {
         } else {
             Default::default()
         };
-        diagram_canvas(editor, canvas_look(look, editor.tab.show_ground), words)
+        let canvas = canvas_look(look, editor.tab.show_ground);
+        let parts = hierarchy::block_captions(look, editor);
+        diagram_canvas(editor, canvas, words, parts)
+    }
+
+    /// The parts line the canvas draws on each block of the diagram at
+    /// `path` (canvas text is not a laid-out text, so a test reads it here).
+    #[cfg(test)]
+    pub(crate) fn block_diagram_parts_lines(
+        &self,
+        path: &std::path::Path,
+    ) -> super::canvas::BlockCaptions {
+        let look = Look {
+            tokens: &self.document_view.panel_ctx.tokens,
+            i18n: &self.ui_state.i18n,
+        };
+        self.open_diagram(path)
+            .map(|editor| hierarchy::block_captions(look, editor))
+            .unwrap_or_default()
     }
 
     /// The Variant field of the diagram at `path`: the variant picked, else
@@ -224,6 +247,7 @@ fn blocks_main<'a>(look: Look<'a>, editor: OpenDiagram<'a>) -> Element<'a, TabEv
         editor,
         canvas_look(look, editor.tab.show_ground),
         review::preview_tags(look),
+        hierarchy::block_captions(look, editor),
     );
     let canvas = match sync::empty_state(look, editor) {
         Some(line) => stack![canvas, line].boxed(),

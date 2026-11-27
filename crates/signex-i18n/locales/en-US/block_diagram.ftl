@@ -264,3 +264,20 @@ block-diagram-sync-connection-removed = Connection { $net } no longer joins its 
 # hierarchy has no sheets for blocks or the fill was refused.
 block-diagram-empty = No blocks yet. Re-sync builds them from the sheet hierarchy.
 block-diagram-empty-refused = The sheet hierarchy could not be read: { $reason }
+
+# block-diagram-hierarchy: the Hierarchy section over Properties and the
+# parts a linked block lists, read from its sheet (mockup row 171).
+block-diagram-hierarchy = Hierarchy
+block-diagram-hierarchy-empty = No block is linked to a sheet.
+block-diagram-prop-parts = Parts
+block-diagram-prop-no-parts = No parts on this sheet.
+block-diagram-prop-parts-unread = Re-sync reads the parts from the sheet.
+# One part: its designator and its value (U1 TPS54331).
+block-diagram-part = { $designator } { $value }
+# The first two parts on a block.
+block-diagram-parts-two = { $first } · { $second }
+# The parts named on a block, then how many the sheet has in all.
+block-diagram-parts-more = { $shown } … { $count ->
+    [one] 1 part
+   *[other] { $count } parts
+}
