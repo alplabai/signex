@@ -175,7 +175,10 @@ pub use adapters::local_git::{
 /// replaced: only the block between the `# >>> signex (managed) >>>` /
 /// `# <<< signex (managed) <<<` markers is Signex's. Both scopes get the
 /// `.gitignore` block; `project_scope` adds the `.gitattributes` block,
-/// which library scope gets only for LFS. Links and read-only files are refused,
+/// which library scope gets only for LFS. Library scope always adds the
+/// line-ending guard and footprint diff lines to `.gitattributes` and their
+/// settings to the new repository's config (#2343, #3109). Links and
+/// read-only files are refused,
 /// and so are hard-linked files on Unix only (stable std has no link count
 /// on Windows). Any failure after the files are written restores them and
 /// removes the `.git` this call made. `gitignore` is the
@@ -297,6 +300,17 @@ pub fn enable_project_version_control_as(
         let mut notes = files.roll_back();
         notes.extend(vcs_init_files::remove_new_git_dir(project_dir));
         return Err(with_rollback_notes(e, notes));
+    }
+    // A library repository's own config settings (#2343, #3109). The commit
+    // has landed, so a failure is logged and the next open tries again.
+    if !project_scope
+        && let Err(e) = adapters::local_git::prepare_library_repo_settings(project_dir)
+    {
+        tracing::warn!(
+            target: "signex::library",
+            "could not add the line-ending and diff settings to {}: {e}",
+            project_dir.display()
+        );
     }
     Ok(())
 }

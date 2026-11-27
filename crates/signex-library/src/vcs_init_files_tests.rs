@@ -105,3 +105,25 @@ fn rolling_back_keeps_the_files_permissions() {
         0o600
     );
 }
+
+/// #2343, #3109: library scope adds the library repository's lines after the
+/// user's, once each, and a rollback puts the user's file back.
+#[test]
+fn library_scope_adds_the_guard_and_diff_lines_after_the_users() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join(".gitattributes");
+    std::fs::write(&path, "*.x text\n* -text\n").unwrap();
+    let mut files = VcsFilePlan::new(dir.path(), false, false, None, true).unwrap();
+
+    files.write().unwrap();
+
+    assert_eq!(
+        std::fs::read_to_string(&path).unwrap(),
+        "*.x text\n* -text\n*.snxfpt diff=snxfpt\n"
+    );
+    assert!(files.roll_back().is_empty());
+    assert_eq!(
+        std::fs::read_to_string(&path).unwrap(),
+        "*.x text\n* -text\n"
+    );
+}
