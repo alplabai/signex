@@ -206,6 +206,7 @@ impl PanelMsg {
             | Self::HistoryRestoreCancelled { .. }
             | Self::History(..)
             | Self::FpEditorRestorePadStackDefaults { .. }
+            | Self::FpEditorFixPadStack { .. }
             | Self::FpEditorDismissPadStackOffer { .. }
             | Self::FpEditorHoverOverConstraint { .. }
             | Self::FpEditorSetPourNet { .. }

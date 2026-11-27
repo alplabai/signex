@@ -545,6 +545,8 @@ editors-fp-props-pad-stack-restore = { $count ->
        *[other] Enable paste and thermal relief on { $count } pads
     }
 editors-fp-props-pad-stack-keep = Keep as is
+# Applies the recommended values for every reported pad stack problem.
+editors-fp-props-pad-stack-fix = Fix
 # $pads lists the pad numbers.
 editors-fp-props-pad-stack-no-paste = { $count ->
         [one] Warning: 1 SMD pad has paste disabled on its copper side and gets no stencil opening: { $pads }

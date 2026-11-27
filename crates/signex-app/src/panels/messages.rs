@@ -446,6 +446,9 @@ pub enum PanelMsg {
     /// pads that still carry the pre-#1052 all-false stack. One undo step;
     /// the document stays unsaved.
     FpEditorRestorePadStackDefaults,
+    /// #2597 — the pad stack check card's Fix: the recommended values for
+    /// every reported problem, as one undo step.
+    FpEditorFixPadStack,
     /// #1073 — dismiss the open-time pad-stack offer for this editor tab.
     FpEditorDismissPadStackOffer,
     /// Per-row hover on a Properties

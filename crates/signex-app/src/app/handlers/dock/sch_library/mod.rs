@@ -544,6 +544,7 @@ impl Signex {
             PanelMsg::FpEditorRestorePadStackDefaults => {
                 self.fp_editor_restore_pad_stack_defaults()
             }
+            PanelMsg::FpEditorFixPadStack => self.fp_editor_fix_pad_stack(),
             PanelMsg::FpEditorDismissPadStackOffer => self.fp_editor_dismiss_pad_stack_offer(),
             PanelMsg::FpEditorHoverOverConstraint { constraint } => {
                 self.handle_fp_editor_hover_over_constraint(constraint)
