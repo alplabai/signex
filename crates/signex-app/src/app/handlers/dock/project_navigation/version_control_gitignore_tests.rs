@@ -113,7 +113,8 @@ fn unbalanced_markers_keep_the_file_and_the_failure_reaches_the_log() {
 
 /// #1729: a library repository gets the managed `.gitignore` block too,
 /// so OS and temp clutter never reaches its commits; no `.gitattributes`
-/// block without LFS.
+/// block without LFS, only the line-ending guard and footprint diff lines
+/// (#2343, #3109).
 #[test]
 fn library_scope_writes_the_managed_ignore_block() {
     signex_library::git_identity::test_identity::install();
@@ -131,7 +132,10 @@ fn library_scope_writes_the_managed_ignore_block() {
         text.contains(signex_types::project_vcs_files::GITIGNORE_BLOCK_BODY),
         "{text}"
     );
-    assert!(!tmp.path().join(".gitattributes").exists());
+    assert_eq!(
+        std::fs::read_to_string(tmp.path().join(".gitattributes")).unwrap(),
+        "* -text\n*.snxfpt diff=snxfpt\n"
+    );
 }
 
 #[cfg(unix)]

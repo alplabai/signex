@@ -282,7 +282,7 @@ fn prepare_snapshot_repo_with(root: &Path, cli: Option<&Path>) -> Result<bool, L
     Ok(created)
 }
 
-fn local_config(repo: &git2::Repository) -> Result<git2::Config, LibraryError> {
+pub(crate) fn local_config(repo: &git2::Repository) -> Result<git2::Config, LibraryError> {
     repo.config()
         .and_then(|config| config.open_level(git2::ConfigLevel::Local))
         .map_err(|e| backend("git config", e))

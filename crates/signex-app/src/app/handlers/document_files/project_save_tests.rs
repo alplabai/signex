@@ -527,7 +527,10 @@ fn a_left_behind_library_gets_the_lfs_rules_that_were_asked_for() {
     )
     .unwrap();
     drop(repo);
-    assert!(!tmp.path().join(".gitattributes").exists());
+    // The first commit has `.gitattributes`, with the line-ending and
+    // footprint diff lines (#2343, #3109) but no LFS rules yet.
+    let before = std::fs::read_to_string(tmp.path().join(".gitattributes")).unwrap();
+    assert!(!before.contains("filter=lfs"), "{before}");
     fx.app.document_state.projects[0]
         .pending_libraries
         .get_mut(&fx.lib_id)

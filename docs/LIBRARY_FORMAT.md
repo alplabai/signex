@@ -111,9 +111,15 @@ The fixture data is synthetic: it exercises the format, not real parts.
 
 A library works with or without version control. Without `.git/`, Signex
 reads and writes plain files. When the user enables version control, Signex
-runs `git init` in the root, writes a managed block into `.gitignore` and,
-when Git LFS is asked for, `.gitattributes` rules for `*.step`, `*.stp`,
-`*.wrl` and `*.iges`. A converter should not create `.git/` itself unless
+runs `git init` in the root, writes a managed block into `.gitignore` and
+two lines into `.gitattributes`: `* -text`, so git never converts line
+endings and every file is committed as written, and `*.snxfpt diff=snxfpt`,
+the footprint diff driver (`docs/CLI.md`, "library textconv"). When Git LFS
+is asked for, `.gitattributes` also gets rules for `*.step`, `*.stp`, `*.wrl`
+and `*.iges`. The repository's own config gets `core.autocrlf = false` and,
+when a `signex-cli` is installed, `diff.snxfpt.textconv`. Lines and settings
+that are already there are kept (`docs/architecture/library-writes.md`, "Line
+endings and footprint diffs"). A converter should not create `.git/` itself unless
 asked to; if it does, the library is still valid. Signex keeps a write-lock
 file (inside `.git/signex/`, or a hidden sidecar next to the `.snxlib`
 without git); a converter must not create or commit one.
