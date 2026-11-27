@@ -201,9 +201,11 @@ fn export_with_cells(
         return Err(ExportError::Stale(stale));
     }
     let title = main_title(sources);
+    // No computed time: the same notebook exports to the same file.
     let compile_options = CompileOptions {
         today: title.date,
         cells,
+        computed_at: None,
     };
     let inputs = options.typst_inputs(&stale.stale_names());
     let compilation = compile_with_inputs(sources, &compile_options, &inputs);

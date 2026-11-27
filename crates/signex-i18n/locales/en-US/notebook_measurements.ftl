@@ -55,3 +55,12 @@ notebook-strip-stale-attachments =
         [one] 1 stale attachment
        *[other] { $count } stale attachments
     }
+
+## Rows and failing measurements (#3096, #3097)
+# After a reading's id when its block holds several readings: its row in the block.
+notebook-timeline-row = row { $row }
+# The title of the Issue a failing Measurement opens, from its failing row.
+notebook-failing-above = { $quantity } above limit
+notebook-failing-below = { $quantity } below limit
+# In Messages when the notebook tab wrote that Issue into the notebook text.
+notebook-failing-opened = Design Notebook: { $measurement } fails, so { $issue } was opened after it (written on Save)

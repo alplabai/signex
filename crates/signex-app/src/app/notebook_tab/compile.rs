@@ -134,6 +134,8 @@ impl CompileJob {
         // 200); cells run on export.
         let options = CompileOptions {
             today,
+            // The preview's Calculations say when they were computed.
+            computed_at: Some(chrono::Local::now().format("%H:%M").to_string()),
             ..CompileOptions::default()
         };
         let compilation = compile(&self.sources, &options);
@@ -275,6 +277,8 @@ impl Signex {
     /// A compile landed: keep it, show its page when it gave pages, and run
     /// the compile an edit owed meanwhile. A compile that is not the one
     /// running (the tab was reopened, or a later one started) is dropped.
+    /// A compile of the text as it is now writes the Issue of a failing
+    /// Measurement (`failing.rs`, #3097).
     pub(super) fn notebook_compiled(
         &mut self,
         id: ProjectId,
@@ -290,7 +294,7 @@ impl Signex {
         if tab.compile.owed {
             return self.request_notebook_compile(id);
         }
-        Task::none()
+        self.open_failing_measurements_in_tab(id)
     }
 
     /// Draw page `page` of the last good compile for the preview.

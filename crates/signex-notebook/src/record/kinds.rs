@@ -2,6 +2,7 @@
 //! `read_measurement`, `read_issue` and `read_decision`, over a [`Reader`]
 //! that hands out each field once and reports the ones nobody took.
 
+use super::inputs::{InputSource, read_inputs};
 use super::measurement::{Limits, measurement_rows, verdict_of};
 use super::value::FieldValue;
 use super::{
@@ -151,6 +152,14 @@ pub(super) fn read_calculation(reader: &mut Reader) -> CalculationRecord {
     };
     let limits = reader.limits("limit").or(band);
     let result = reader.number("result");
+    let input_rows = read_inputs(reader);
+    let inputs = input_rows
+        .iter()
+        .filter_map(|input| match &input.source {
+            InputSource::Block { id } => Some(id.clone()),
+            _ => None,
+        })
+        .collect();
     CalculationRecord {
         verdict: result.zip(limits).map(|(r, l)| verdict_of(r, l)),
         limits,
@@ -158,7 +167,8 @@ pub(super) fn read_calculation(reader: &mut Reader) -> CalculationRecord {
         result,
         unit: reader.text("unit"),
         requirements: reader.texts("requirement"),
-        inputs: reader.block_ids("inputs"),
+        inputs,
+        input_rows,
     }
 }
 

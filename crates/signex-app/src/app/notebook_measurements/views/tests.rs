@@ -239,3 +239,31 @@ fn the_status_strip_counts_measurements_and_stale_attachments() {
         ["3 measurements · 2 pass · 1 fail", "1 stale attachment"]
     );
 }
+
+/// #3096 (mockup row 199): a reading of a `rows:` block is named with its
+/// row; a reading on its own is not.
+#[test]
+fn a_row_of_a_block_is_named_with_its_row() {
+    let rows = "#measurement(id: \"MEAS-3.1\", rev: \"B\", rows: ((net(\"+5V\"), 5.00, 5%, 4.98), (net(\"+3V3\"), 3.300, 2%, 3.310)), unit: \"V\")\n";
+    let (found, _) = readings(&format!("{READINGS}{rows}"));
+    let net = Reference::Net("+3V3".into());
+    let line = timeline(&found, &net, None, &[], &values());
+    let targets = targets();
+    let tokens = theme_tokens(ThemeId::GraphiteDark);
+    let i18n = I18n::en_us();
+    let view = TimelineView {
+        timeline: &line,
+        targets: &targets,
+        tokens: &tokens,
+        i18n: &i18n,
+    };
+    let shown = texts(timeline_panel(view, actions()));
+    assert!(
+        shown.iter().any(|t| t == "MEAS-3.1 · row 2 · rev B"),
+        "{shown:#?}"
+    );
+    assert!(
+        shown.iter().any(|t| t == "MEAS-005 · rev A rework"),
+        "{shown:#?}"
+    );
+}

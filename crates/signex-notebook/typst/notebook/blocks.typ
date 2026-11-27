@@ -156,8 +156,75 @@
   body: rest.pos().at(0, default: none),
 )
 
-// A Calculation: the equations in the body, then the result line against
-// its target band (target: (3.30, 2%)) or limit (limit: (max: 125)).
+// What a Calculation's inputs read from the design in this compile,
+// written by Signex (the calculation module of the signex-notebook crate).
+#let _design() = json("/derived/design.json")
+
+// One input: a block id alone ("MEAS-3.2"), or (symbol, quantity, source)
+// with the source a part's value (part: "R3"), a part parameter
+// (part: "U1", param: "Vref") or an id.
+#let _input(entry) = {
+  if type(entry) == array and entry.len() == 3 {
+    (symbol: entry.at(0), quantity: entry.at(1), source: entry.at(2))
+  } else {
+    (symbol: none, quantity: none, source: entry)
+  }
+}
+
+#let _is-part(source) = type(source) == dictionary and "part" in source
+
+// Where an input comes from: "R3 value", "U1 Vref", "MEAS-3.2".
+#let _source-name(source) = {
+  if _is-part(source) {
+    let param = source.at("param", default: none)
+    if param == none { source.part + " value" } else { source.part + " " + param }
+  } else if type(source) == str { source } else { repr(source) }
+}
+
+// The design's change of a part input since its result was computed
+// (was: "31.6k"), or none.
+#let _input-change(source, design) = {
+  if not _is-part(source) or type(source.at("was", default: none)) != str { return none }
+  let found = design.changed.filter(c => c.part == source.part and c.was == source.was.trim())
+  if found.len() > 0 { found.first() } else { none }
+}
+
+// The value an input has now. A part's: "missing" when the design was
+// read and has none, "—" when it was not read. A measurement's reading,
+// else "—".
+#let _input-value(source, design) = {
+  if _is-part(source) {
+    let value = if source.at("param", default: none) == none {
+      design.values.at(source.part, default: none)
+    }
+    let change = _input-change(source, design)
+    if value == none {
+      if design.read [missing] else [—]
+    } else if change != none [#value (was #change.was)] else [#value]
+  } else if type(source) == str {
+    let reading = design.readings.at(source, default: none)
+    if reading == none [—] else [#reading]
+  } else [—]
+}
+
+// The inputs table: Symbol, Quantity, Value, Source.
+#let _inputs-table(entries, design) = table(
+  columns: (auto, 1fr, auto, auto),
+  stroke: (x, y) => if y == 0 { (bottom: 0.4pt + luma(60%)) } else { none },
+  table.header([*Symbol*], [*Quantity*], [*Value*], [*Source*]),
+  ..entries.map(e => (
+    if e.symbol == none [] else { e.symbol },
+    if e.quantity == none [] else { e.quantity },
+    _input-value(e.source, design),
+    raw(_source-name(e.source)),
+  )).flatten(),
+)
+
+// A Calculation: the equations in the body, the inputs table, then the
+// result line against its target band (target: (3.30, 2%)) or limit
+// (limit: (max: 125)). The footer names what it is recomputed from and,
+// in the preview, when it was computed; an input whose part changed
+// since marks it out of date.
 #let calculation(
   id: none,
   title: none,
@@ -188,18 +255,30 @@
     if outcome != none { parts.push(_badge(outcome)) }
     block(above: 6pt, parts.join(h(1em)))
   }
+  let entries = if inputs == none { () } else if type(inputs) == array { inputs.map(_input) } else { (_input(inputs),) }
+  let design = if entries.len() > 0 { _design() } else { none }
+  let changed = entries.any(e => _input-change(e.source, design) != none)
+  let stale = changed or status == "stale"
+  let recomputed = if entries.len() > 0 {
+    [Recomputed when #entries.map(e => _source-name(e.source)).join(", ") changes]
+  }
+  let computed = if design != none and design.computed != none [computed #design.computed]
   _block(
     "calculation",
     id: id,
     title: title,
-    status: if outcome != none { outcome } else { status },
+    status: if changed { "stale" } else if outcome != none { outcome } else { status },
     grid: _fields(
       ("Linked", if numeric { none } else { target }),
       ("Requirement", requirement),
       ("Date", date),
     ),
-    body: [#rest.pos().at(0, default: []) #result-line],
-    footer: _footer((if inputs != none [Inputs: #_show(inputs)], if status == "stale" [out of date])),
+    body: [
+      #rest.pos().at(0, default: [])
+      #if entries.len() > 0 { block(above: 6pt, _inputs-table(entries, design)) }
+      #result-line
+    ],
+    footer: _footer((recomputed, computed, if stale [out of date])),
   )
 }
 

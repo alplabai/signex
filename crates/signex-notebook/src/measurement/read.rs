@@ -4,6 +4,8 @@ use crate::annotation::AnnotationKind;
 use crate::id::BlockId;
 use crate::literal::{FoundCall, Literal, calls_of};
 use crate::measurement::{Limit, Reading, Tolerance};
+use crate::record::value::FieldValue;
+use crate::record::{RowBand, rows_of};
 use crate::syntax::typst_source;
 use crate::timestamp::Timestamp;
 
@@ -39,7 +41,8 @@ pub enum MeasurementProblemKind {
 /// The readings of the notebook file text `source`, in source order, and
 /// what could not be read. A block (a call with a body) gives the readings
 /// inside it, each taking the block's id and the fields it does not set; a
-/// block with its own `value:` is a reading too.
+/// block with its own `value:` is a reading too. Each item of a `rows:`
+/// argument is a reading as well, numbered in the order written (#3096).
 pub fn readings(source: &str) -> (Vec<Reading>, Vec<MeasurementProblem>) {
     let text = typst_source(source);
     let calls = calls_of(&text, FUNCTION);
@@ -50,12 +53,15 @@ pub fn readings(source: &str) -> (Vec<Reading>, Vec<MeasurementProblem>) {
     // The last row number used inside each block.
     let mut last_row = vec![0u32; calls.len()];
     let mut found = Vec::new();
+    // The block each found reading is a row of, for `in_block`.
+    let mut groups = Vec::new();
     for (index, call) in calls.iter().enumerate() {
         let mut reading = fields(call, &mut problems);
         if let Some(block) = call.parent.and_then(|p| resolved.get(p)) {
             inherit(&mut reading, block);
         }
-        if is_reading(call) {
+        let rows = row_readings(call, &text, &reading);
+        if is_reading(call, rows.is_some()) {
             reading.row = match call.parent {
                 Some(p) => {
                     last_row[p] += 1;
@@ -66,17 +72,99 @@ pub fn readings(source: &str) -> (Vec<Reading>, Vec<MeasurementProblem>) {
             // A block that is a reading itself is its own first row.
             last_row[index] = 1;
             found.push(reading.clone());
+            groups.push(call.parent.unwrap_or(index));
+        }
+        for mut row in rows.unwrap_or_default() {
+            last_row[index] += 1;
+            row.row = last_row[index];
+            found.push(row);
+            groups.push(index);
         }
         resolved.push(reading);
+    }
+    for (reading, group) in found.iter_mut().zip(&groups) {
+        reading.in_block = groups.iter().filter(|g| *g == group).count() > 1;
     }
     problems.sort_by_key(|p| p.line);
     (found, problems)
 }
 
-/// A call with a value, or one with no body, records a reading; a call
-/// with a body and no value only holds readings.
-fn is_reading(call: &FoundCall) -> bool {
-    call.arg("value").is_some() || call.body().is_none()
+/// A call with a value, or one with no body and no rows, records a
+/// reading; a call with a body or rows and no value only holds readings.
+fn is_reading(call: &FoundCall, has_rows: bool) -> bool {
+    call.arg("value").is_some() || (call.body().is_none() && !has_rows)
+}
+
+/// The readings of the `rows:` of `call`, read by the record's one row
+/// reader (`record::rows_of`): each is `block` (what the call sets) with
+/// its row's target or quantity, band and measured value. `None` without
+/// rows, with no row, or with rows that cannot be read (the block scan
+/// reports those).
+fn row_readings(call: &FoundCall, text: &str, block: &Reading) -> Option<Vec<Reading>> {
+    let raw = text.get(call.arg_span("rows")?)?;
+    let rows = rows_of(&FieldValue::read(raw))?;
+    if rows.is_empty() {
+        return None;
+    }
+    let written: &[Literal] = match call.arg("rows") {
+        Some(Literal::Array(items)) => items,
+        _ => &[],
+    };
+    let readings = rows
+        .into_iter()
+        .zip(0..)
+        .map(|(cells, index)| {
+            let mut reading = block.clone();
+            if let Some(target) = &cells.row.target {
+                reading.targets = vec![target.clone()];
+            }
+            if let Some(quantity) = &cells.row.quantity {
+                reading.quantity.clone_from(quantity);
+            }
+            reading.value = Some(cells.row.measured);
+            reading.value_text =
+                measured_text(written.get(index)).unwrap_or_else(|| cells.row.measured.to_string());
+            reading.limit = band_limit(cells.band);
+            reading
+        })
+        .collect();
+    Some(readings)
+}
+
+/// The measured value of a row as written: its last cell, `3.310` with
+/// its zero.
+fn measured_text(row: Option<&Literal>) -> Option<String> {
+    match row? {
+        Literal::Array(cells) => match cells.last()? {
+            Literal::Number(_, written) => Some(written.clone()),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+/// The limit of a row's band.
+fn band_limit(band: RowBand) -> Option<Limit> {
+    match band {
+        RowBand::Nominal {
+            nominal,
+            tolerance,
+            percent,
+        } => Some(Limit::Nominal {
+            nominal,
+            tolerance: if percent {
+                Tolerance::Percent(tolerance)
+            } else {
+                Tolerance::Absolute(tolerance)
+            },
+        }),
+        RowBand::Limits(limits) => match (limits.min, limits.max) {
+            (Some(min), Some(max)) => Some(Limit::Range { min, max }),
+            (Some(min), None) => Some(Limit::Min { min }),
+            (None, Some(max)) => Some(Limit::Max { max }),
+            (None, None) => None,
+        },
+    }
 }
 
 /// The fields `call` sets, its problems pushed to `problems`.
@@ -142,6 +230,7 @@ fn fields(call: &FoundCall, problems: &mut Vec<MeasurementProblem>) -> Reading {
         file: String::new(),
         id,
         row: 1,
+        in_block: false,
         targets: call
             .arg("target")
             .map(Literal::references)

@@ -38,10 +38,12 @@ pub fn changed_saved_readings(saved: &[Reading], edited: &[Reading]) -> Vec<Read
         .collect()
 }
 
-/// What a reading records, without where it is written.
+/// What a reading records, without where it is written or whether its
+/// block holds other readings.
 fn recorded(reading: &Reading) -> Reading {
     Reading {
         line: 0,
+        in_block: false,
         ..reading.clone()
     }
 }

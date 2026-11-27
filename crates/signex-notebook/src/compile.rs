@@ -32,6 +32,10 @@ pub struct CompileOptions {
     /// never runs a cell (`cell::run_cells` does, on Run, Run all and
     /// export).
     pub cells: PageCells,
+    /// The time a Calculation's footer says it was computed at, `14:02`:
+    /// the preview passes its compile time. `None` prints no time, so an
+    /// export does not depend on the clock (#3098).
+    pub computed_at: Option<String>,
 }
 
 /// How bad a diagnostic is.
@@ -183,7 +187,8 @@ fn compile_now(
     inputs: &[(String, String)],
 ) -> Compilation {
     let cells = options.cells.to_json();
-    let Some(world) = NotebookWorld::new(sources, options.today, cells, inputs) else {
+    let computed = options.computed_at.as_deref();
+    let Some(world) = NotebookWorld::new(sources, options.today, computed, cells, inputs) else {
         return Compilation {
             notebook: None,
             diagnostics: vec![Diagnostic {

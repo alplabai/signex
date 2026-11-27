@@ -15,6 +15,7 @@
 mod commands;
 mod compile;
 mod edit;
+mod failing;
 mod highlighter;
 mod keys;
 mod lane;
@@ -31,6 +32,8 @@ mod tests;
 mod tests_data_loss;
 #[cfg(test)]
 mod tests_edit;
+#[cfg(test)]
+mod tests_failing;
 #[cfg(test)]
 mod tests_lane;
 #[cfg(test)]

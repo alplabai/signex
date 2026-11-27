@@ -197,6 +197,9 @@ fn entry_row<'a, M: Clone + 'a>(
     let mut head = Vec::new();
     if let Some(id) = &entry.id {
         head.push(id.to_string());
+        if entry.in_block {
+            head.push(t!(i18n, ids::NOTEBOOK_TIMELINE_ROW, "row" => entry.row).into_string());
+        }
     }
     if !entry.rev.is_empty() {
         head.push(t!(i18n, ids::NOTEBOOK_TIMELINE_REV, "rev" => entry.rev.as_str()).into_string());
