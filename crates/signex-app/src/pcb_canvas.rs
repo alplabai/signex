@@ -613,11 +613,12 @@ fn renderer_snapshot_bounds(snapshot: &PcbSnapshot) -> Option<Rectangle> {
         include_world_point(&mut bounds, line.p1[0], line.p1[1]);
     }
 
-    // The board itself: its outline, cutouts, keepouts and holes, so Fit
-    // shows the whole board and not only its copper.
+    // The board itself: its outline, cutouts, pockets, keepouts and holes,
+    // so Fit shows the whole board and not only its copper.
     let features = &snapshot.board_features;
     for polygon in std::iter::once(&features.outline)
         .chain(&features.cutouts)
+        .chain(features.pockets.iter().map(|p| &p.ring))
         .chain(&features.keepouts)
     {
         for vertex in polygon {
