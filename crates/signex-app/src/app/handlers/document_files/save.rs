@@ -373,13 +373,13 @@ impl Signex {
                 file_label(&path)
             );
         }
-        // Onto its own file it is a plain save: no new document, so the id
-        // stays (#2172). It is compared with disk like Ctrl+S, so a file
-        // another program changed raises the card instead of being replaced;
-        // a file deleted or moved away is written, as before; a gone folder
-        // raises Folder Missing on Disk.
-        if path == from_path {
-            return self.begin_schematic_save_onto_own_file(path);
+        // Onto its own file, in any spelling (#2677), it is a plain save: no
+        // new document, so the id stays (#2172). It is compared with disk like
+        // Ctrl+S, so a file another program changed raises the card instead
+        // of being replaced; a file deleted or moved away is written, as
+        // before; a gone folder raises Folder Missing on Disk.
+        if self.is_same_document_file(from_path, &path) {
+            return self.begin_schematic_save_onto_own_file(from_path.to_path_buf(), path);
         }
         // The tab keeps its old path and title until the write succeeds.
         self.begin_schematic_save(path, Some(from_path.to_path_buf()))
@@ -411,7 +411,8 @@ impl Signex {
     /// the user-chosen `to_path`, then write the file via
     /// `save_primitive_tab_at`. Same machinery the in-memory editor
     /// already uses for atomic writes; just runs it under the new
-    /// path the user picked.
+    /// path the user picked. A target that is the editor's own file runs
+    /// Ctrl+S instead.
     pub(crate) fn handle_save_primitive_as(
         &mut self,
         from_path: &std::path::Path,
@@ -445,6 +446,12 @@ impl Signex {
                 "[save-as] No file extension given; saving as {}",
                 to_path.display()
             ));
+        }
+        // Onto its own file, in any spelling, it is Ctrl+S: merged into what
+        // is on disk, so another writer's change to a sibling primitive
+        // survives, and no re-key (#2676).
+        if self.is_same_document_file(from_path, to_path) {
+            return self.save_primitive_tab_at(from_path);
         }
 
         // Re-key first so the save (keyed by the editor's path) writes the

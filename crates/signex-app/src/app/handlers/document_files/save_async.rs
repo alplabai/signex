@@ -49,14 +49,18 @@ impl Signex {
         self.begin_schematic_save_checked(target, None, DiskCheck::Skip)
     }
 
-    /// File ▸ Save As onto the sheet's own file: a plain save compared with
-    /// disk like Ctrl+S, except that a file deleted or moved away is written,
-    /// as Save As always did.
+    /// File ▸ Save As of the sheet at `from` onto its own file, `target` in
+    /// any spelling ([`Self::is_same_document_file`]): compared with what
+    /// `from` was loaded or last saved as, like Ctrl+S, except that a file
+    /// deleted or moved away is written, as Save As always did. Another
+    /// spelling is written and keyed as typed, as before (#2677).
     pub(crate) fn begin_schematic_save_onto_own_file(
         &mut self,
+        from: PathBuf,
         target: PathBuf,
     ) -> Result<Task<Message>> {
-        self.begin_schematic_save_checked(target, None, DiskCheck::CompareWritingMissing)
+        let save_as_from = (from != target).then_some(from);
+        self.begin_schematic_save_checked(target, save_as_from, DiskCheck::CompareWritingMissing)
     }
 
     fn begin_schematic_save_checked(
@@ -83,11 +87,9 @@ impl Signex {
         // its own, and the document takes it when the write lands (#2172). A
         // Save As onto another spelling of its own file (a case variant) is
         // the same document: it keeps its id.
-        let new_document = save_as_from.as_ref().is_some_and(|from| {
-            let fold = self.identity_fold_for(from);
-            crate::app::state::scope::path_key_with(from, fold)
-                != crate::app::state::scope::path_key_with(&target, fold)
-        });
+        let new_document = save_as_from
+            .as_ref()
+            .is_some_and(|from| !self.is_same_document_file(from, &target));
         let encoded = if new_document {
             engine.serialize_as_copy_with_extents(
                 signex_types::document_id::DocumentId::new().as_uuid(),
@@ -99,11 +101,13 @@ impl Signex {
         let bytes = encoded
             .with_context(|| format!("encode schematic {}", source.display()))?
             .into_bytes();
-        // A plain save is compared with what the file held when the sheet was
-        // loaded or last saved; a Save As target was confirmed by the dialog.
-        let expected = (check != DiskCheck::Skip && save_as_from.is_none())
-            .then(|| self.document_state.document_saves.baseline(&target))
-            .flatten();
+        // A plain save, or a Save As onto the sheet's own file, is compared
+        // with what the file held when the sheet was loaded or last saved; a
+        // Save As to another file was confirmed by the dialog.
+        let expected = match (check, &save_as_from) {
+            (DiskCheck::Skip, _) | (DiskCheck::Compare, Some(_)) => None,
+            _ => self.document_state.document_saves.baseline(&source),
+        };
         let mut job = self
             .document_state
             .document_saves
@@ -252,8 +256,10 @@ impl Signex {
                 "{} was not written: a newer write to it landed first",
                 path.display()
             )),
+            // Only a save onto the sheet's own file compares, so a Save As
+            // under another spelling names the document by the key it holds.
             Ok(SaveOutcome::DiskChanged(drift)) => {
-                self.handle_save_found_disk_drift(path, drift);
+                self.handle_save_found_disk_drift(save_as_from.unwrap_or(path), drift);
                 return Task::none();
             }
             Err(reason) => Some(reason),

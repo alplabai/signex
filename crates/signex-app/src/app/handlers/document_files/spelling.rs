@@ -52,6 +52,14 @@ impl Signex {
         self.held_spelling(&path).unwrap_or(path)
     }
 
+    /// Whether `to` names the file the document at `from` already is, under
+    /// the identity rule open and Ctrl+S use (case, NFC / NFD, `.` and `..`).
+    /// The one answer behind "is this Save As onto its own file".
+    pub(crate) fn is_same_document_file(&self, from: &Path, to: &Path) -> bool {
+        let fold = self.identity_fold_for(from);
+        path_key_with(from, fold) == path_key_with(to, fold)
+    }
+
     /// Settle an open request against the documents already held. A path that
     /// collides with a held spelling only under the stand-in fold, in a
     /// directory whose rule is still unknown, cannot be decided yet: it is
