@@ -460,9 +460,10 @@ fn every_row_acts_or_is_greyed_with_a_reason(target: FootprintContextTarget) {
         FootprintContextTarget::Pad(_) => 20,
         FootprintContextTarget::SilkF(_) => 2,
     };
+    let labels: Vec<&str> = rows.iter().map(|row| row.label.as_str()).collect();
     assert!(
         rows.len() > floor,
-        "{target:?}: the submenus were expanded: {rows:?}"
+        "{target:?}: the submenus were expanded: {labels:?}"
     );
     for row in &rows {
         let Some(msg) = footprint_msg(row) else {

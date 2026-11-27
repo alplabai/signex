@@ -392,10 +392,6 @@ fn pocket_footprint() -> (Footprint, SketchEntityId) {
     (footprint, seed.unwrap())
 }
 
-fn panel(app: &mut Signex, msg: PanelMsg) {
-    drop(app.update(Message::Dock(DockMessage::Panel(msg))));
-}
-
 fn cutout<'a>(
     app: &'a Signex,
     path: &PathBuf,

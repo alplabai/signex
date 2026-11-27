@@ -195,26 +195,12 @@ fn cutout_ctx(through: bool) -> (FootprintEditorPanelContext, SketchEntityId) {
     (ctx_with(sketch, id), id)
 }
 
-/// The texts the role sub-form of `id` lays out; inert (greyed) fields are
-/// not among them.
-fn form_texts(ctx: &FootprintEditorPanelContext, id: SketchEntityId) -> Vec<String> {
-    let tokens = theme_tokens(ThemeId::GraphiteLight);
-    let palette = PanelPalette::from_tokens(&tokens);
-    let collapsed = CollapsedSections::default();
-    let i18n = signex_i18n::I18n::en_us();
-    let form = view_role_subform(ctx, id, palette, &tokens, &collapsed, &i18n).expect("a form");
-    crate::layout_probe::lay_out_texts(form, iced::Size::new(260.0, 4000.0))
-        .into_iter()
-        .map(|t| t.text.replace(['\u{2068}', '\u{2069}'], ""))
-        .collect()
-}
-
 /// #2595 — the Depth and Cut from fields sit under the pocket header,
 /// greyed (inert) while the cutout goes through the board.
 #[test]
 fn the_depth_field_is_greyed_while_the_pocket_is_off() {
-    let (ctx, id) = cutout_ctx(true);
-    let texts = form_texts(&ctx, id);
+    let (ctx, _) = cutout_ctx(true);
+    let texts = form_texts(&ctx).0;
     assert!(
         texts.iter().any(|t| t == "Limit depth (pocket)"),
         "{texts:#?}"
@@ -222,8 +208,8 @@ fn the_depth_field_is_greyed_while_the_pocket_is_off() {
     assert!(!texts.iter().any(|t| t == "Depth"), "{texts:#?}");
     assert!(!texts.iter().any(|t| t == "Cut from"), "{texts:#?}");
 
-    let (ctx, id) = cutout_ctx(false);
-    let texts = form_texts(&ctx, id);
+    let (ctx, _) = cutout_ctx(false);
+    let texts = form_texts(&ctx).0;
     for label in ["Depth", "Cut from", "Top", "Bottom"] {
         assert!(texts.iter().any(|t| t == label), "{label}: {texts:#?}");
     }
@@ -235,17 +221,17 @@ fn an_out_of_range_depth_is_a_field_error() {
     use crate::library::editor::footprint::cutout_depth::depth_buffer_key;
     let (mut ctx, id) = cutout_ctx(false);
     let reason = "Must be greater than 0";
-    assert!(!form_texts(&ctx, id).iter().any(|t| t == reason));
+    assert!(!form_texts(&ctx).0.iter().any(|t| t == reason));
     ctx.numeric_buffers
         .insert(depth_buffer_key(id), "-1".into());
-    assert!(form_texts(&ctx, id).iter().any(|t| t == reason));
+    assert!(form_texts(&ctx).0.iter().any(|t| t == reason));
 
     // On a board, a depth at its thickness says why.
     let summary = ctx.selected_cutout.as_mut().expect("a cutout");
     summary.board_thickness_mm = Some(1.6);
     ctx.numeric_buffers
         .insert(depth_buffer_key(id), "1.6".into());
-    let texts = form_texts(&ctx, id);
+    let texts = form_texts(&ctx).0;
     assert!(
         texts
             .iter()
@@ -723,7 +709,8 @@ fn board_hole_grid_ctx(dx: &str, dy: &str) -> FootprintEditorPanelContext {
     ctx
 }
 
-/// The texts and the input values of the selected entity's sub-forms.
+/// The texts and the input values of the selected entity's sub-forms;
+/// inert (greyed) fields are not among the texts.
 fn form_texts(ctx: &FootprintEditorPanelContext) -> (Vec<String>, Vec<String>) {
     let id = ctx.selected_sketch_entity_id.expect("a selection");
     let tokens = theme_tokens(ThemeId::GraphiteLight);
