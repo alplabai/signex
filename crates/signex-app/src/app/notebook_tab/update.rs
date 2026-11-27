@@ -259,8 +259,27 @@ impl Signex {
         self.notebook_edited(id)
     }
 
+    /// Import .typ… from outside the tab (the Annotations panel's empty
+    /// card, #3187), after the tab was asked to open: the picker opens now
+    /// on the empty state, or once a running read finds no notebook file.
+    /// A notebook that is there takes no import.
+    pub(crate) fn import_into_notebook(&mut self, id: ProjectId) -> Task<Message> {
+        let Some((doc, tab)) = self.notebook_parts_mut(id) else {
+            return Task::none();
+        };
+        match doc.load {
+            Load::Missing => {}
+            Load::Reading => {
+                tab.import_pending = true;
+                return Task::none();
+            }
+            Load::Open | Load::Failed(_) => return Task::none(),
+        }
+        self.pick_notebook_import(id)
+    }
+
     /// The empty state's Import .typ files…: pick one or more `.typ` files.
-    fn pick_notebook_import(&mut self, id: ProjectId) -> Task<Message> {
+    pub(super) fn pick_notebook_import(&mut self, id: ProjectId) -> Task<Message> {
         let i18n = &self.ui_state.i18n;
         let dialog = self
             .ui_state

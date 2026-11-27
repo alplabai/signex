@@ -7,9 +7,9 @@ record notes, calculations, measurements, issues and decisions next to the
 design, each a design review record with a typed id (mockup row 198). The
 **Annotations** panel (mockup row 165, View ▸ Annotations) lists every
 annotation block of every notebook file of the project, and the
-`list_annotations` command answers with them. The notebook tab that edits
-these files is not built yet; until it is, the files are written with any
-text editor.
+`list_annotations` command answers with them. The notebook tab
+(`docs/DESIGN_NOTEBOOK_TAB.md`) edits the notebook file,
+`notebook/design.snxnbk`; a chapter file is written with any text editor.
 
 The reading rules live in the UI-free crate `signex-notebook`
 (`crates/signex-notebook`); the panel is `panels/annotations/` and its scan
@@ -212,9 +212,9 @@ line:
   Status lists the statuses they carry; Date offers Any date, Last 7 days
   (today and the six days before) and Last 30 days. A field with a value
   shows it with an x that clears it. New annotation (+) ends the row of
-  fields; it inserts a note annotation into the open notebook and is greyed
-  without one (decision 2026-11-24). No notebook tab exists yet, so it is
-  always greyed, with the tooltip "New annotation · open a notebook first".
+  fields; it writes a Note block at the notebook tab's cursor (decision
+  2026-11-24, #3187). See "From the panel to the notebook" for when it is
+  live.
 - **List:** one header per file (its path and how many rows it shows), then
   its rows newest first, undated last. A row shows the kind's icon box, the
   typed id in mono and the title, the snippet, the reference chips, the
@@ -223,16 +223,41 @@ line:
 - **A row click** expands it: its review record (the fields of its kind,
   such as Owner, Review, Chosen, Severity, Due, From, Instrument, Operator,
   a Measurement's "2 pass 1 warn", and the blocks citing it: Opens,
-  Superseded by, Read by), its file and line, the block as written, and a
-  Jump button to its first part. Hovering a row (or expanding it) shows the
-  Jump to schematic button.
+  Superseded by, Read by), its file and line, the block as written, a Jump
+  button to its first part and Open in notebook beside it. Hovering a row
+  (or expanding it) shows the action box: Jump to schematic, when the block
+  names a part or a net, and Open in notebook.
 - **A part chip** opens the sheet that holds the part, centres and zooms the
   view on it and selects it. **A net chip** highlights the net on every sheet and goes
   to its first member, as the Net Inspector does; that needs a sheet of the
   project in view.
 - **Footer:** "N of M annotations" and the number of notebook files.
 - **No notebook:** with no `notebook/` folder, or no `.snxnbk` file in it,
-  the panel shows "No notebook in this project" at the top.
+  the panel shows "No notebook in this project" at the top, with New
+  Notebook and Import .typ… (mockup row 165).
+- **Width (#3188):** the list scrolls with an embedded scrollbar, so no row
+  runs under it. In a row the title ends in an ellipsis and the snippet
+  wraps, breaking a long word too; the date, the file header's count and
+  the + keep their width. Checked at the narrowest dock
+  (`MIN_SIDE_DOCK_WIDTH`), 240 px and the 300 px default, in Light and Dark
+  (`panels/annotations/view_tests.rs`).
+
+## From the panel to the notebook
+
+The panel acts on the notebook tab of the project it lists
+(`app/handlers/annotations/notebook.rs`, #3187). The tab edits the notebook
+file only; nothing is written to disk before the tab's Save.
+
+| Action | What it does | Greyed, and its tooltip |
+|---|---|---|
+| New annotation (+) | Writes one Note block at the tab's cursor, as the tab's Block ▸ Note does: one edit, the file marked unsaved, the tab brought to the front. | While no notebook tab shows the notebook file: "New annotation · open a notebook first". While the file is read only (a newer Signex wrote it): "New annotation · the notebook file is read only". |
+| New Notebook (empty card) | Opens the notebook tab on its empty state, where a template starts the notebook. | Never. |
+| Import .typ… (empty card) | Opens the notebook tab and its import picker; the picker opens once the tab's read has found no notebook file. The picked files start an unsaved notebook. | Never. |
+| Open in notebook (a row) | Brings the notebook tab to the front with its cursor on the block's line, as a badge click does. | For a block of a chapter file, which the tab does not show (decision 2026-11-27): "… this block is in a chapter file, which the notebook tab does not show". While no notebook tab shows the notebook file: "… open the notebook tab first". |
+
+The line is the block's line as the last scan read the file on disk; after
+unsaved edits above the block the cursor can land a few lines off until
+Refresh reads the saved file.
 
 Kind colours: Note the secondary ink, Calculation the info blue,
 Measurement the success green, Issue the error red, Decision purple (Light
@@ -347,10 +372,9 @@ A bad `id` or `kind` is refused before anything is read.
 
 ## Not built yet
 
-These parts of the mock-up wait for the notebook tab and are tracked as
-their own issues: the New annotation action itself (the button is there,
-greyed), the Issue a failing Measurement opens written into the open
-notebook, calculation results computed from part parameters, the reference
+These parts of the mock-up are tracked as their own issues: the Issue a
+failing Measurement opens written into the open notebook, calculation
+results computed from part parameters, the reference
 style, the margin-lane placement of the card and the design-backed `@`
 picker in the editor (their content and views are built), Back to notebook
 and the notebook's own cross-probe strip. Open in notebook (the Properties

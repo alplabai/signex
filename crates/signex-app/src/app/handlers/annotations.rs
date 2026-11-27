@@ -11,7 +11,9 @@ use std::sync::Arc;
 use iced::Task;
 use signex_i18n::{I18n, Localized, ids, t};
 use signex_net::NetMemberKind;
-use signex_notebook::{NOTEBOOK_DIR, NOTEBOOK_EXTENSION, ProblemKind, newest_first};
+use signex_notebook::{
+    DEFAULT_NOTEBOOK_FILE, NOTEBOOK_DIR, NOTEBOOK_EXTENSION, ProblemKind, newest_first,
+};
 use signex_types::schematic::{SelectedItem, SelectedKind};
 
 use crate::app::handlers::canvas::{AfterOpen, SheetOpen};
@@ -29,6 +31,10 @@ use crate::panels::{AnnotationsMsg, NetInspectorMsg, PanelKind, PanelMsg};
 use crate::schematic_runtime::notebook_badges::{
     NotebookBadgeInk, NotebookBadgeView, NotebookBadges,
 };
+
+mod notebook;
+#[cfg(test)]
+mod notebook_tests;
 
 /// The log target of the panel's Messages lines (Source `SIGNEX-NOTEBOOK`).
 const TARGET: &str = "signex::notebook";
@@ -54,6 +60,8 @@ impl Signex {
     /// panel open or not, since the schematic's Notebook badges come from
     /// it and are drawn by default. Runs after every message.
     pub(crate) fn sync_annotations_panel(&mut self) -> Task<Message> {
+        // New annotation and Open in notebook follow the notebook tab.
+        self.sync_annotations_notebook_reach();
         let open = self.is_panel_open(PanelKind::Annotations);
         let newly_shown = open && !std::mem::replace(&mut self.ui_state.annotations.shown, true);
         if !open {
@@ -181,6 +189,10 @@ impl Signex {
                 let target = self.annotations_target();
                 return self.start_annotations_scan(target);
             }
+            AnnotationsMsg::NewAnnotationPressed => return self.insert_note_annotation(),
+            AnnotationsMsg::NewNotebookPressed => return self.open_notebook_from_panel(false),
+            AnnotationsMsg::ImportPressed => return self.open_notebook_from_panel(true),
+            AnnotationsMsg::OpenInNotebookPressed(key) => return self.open_row_in_notebook(&key),
         }
         self.refresh_annotations_view();
         Task::none()
@@ -256,7 +268,8 @@ impl Signex {
 
     /// Rebuild the rows the panel draws from the scan and the filters.
     fn refresh_annotations_view(&mut self) {
-        let view = build_view(&self.ui_state.annotations, today());
+        let mut view = build_view(&self.ui_state.annotations, today());
+        view.notebook = self.notebook_reach();
         self.document_view.panel_ctx.annotations = Arc::new(view);
     }
 
@@ -729,6 +742,12 @@ struct RowPlace<'a> {
     links: &'a [signex_notebook::Link],
 }
 
+/// Whether `file` is the notebook file the notebook tab edits
+/// (`notebook/design.snxnbk`), not a chapter file.
+pub(crate) fn is_notebook_file(file: &NotebookFile) -> bool {
+    file.label == format!("{NOTEBOOK_DIR}/{DEFAULT_NOTEBOOK_FILE}")
+}
+
 fn row_of(place: &RowPlace<'_>, annotation: &Annotation) -> AnnotationRow {
     let (file, parts, expanded) = (place.file, place.parts, place.expanded);
     let cited: Vec<_> = annotation.id.as_ref().map_or_else(Vec::new, |id| {
@@ -781,6 +800,7 @@ fn row_of(place: &RowPlace<'_>, annotation: &Annotation) -> AnnotationRow {
             .unwrap_or_default(),
         line: annotation.line,
         jump,
+        in_notebook_file: is_notebook_file(file),
     }
 }
 

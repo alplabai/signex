@@ -88,4 +88,11 @@ define_ids! {
     ANNOTATIONS_JUMP_NET_OPEN_SHEET = "annotations-jump-net-open-sheet";
     // annotations-panel
     ANNOTATIONS_NEW_NEEDS_NOTEBOOK = "annotations-new-needs-notebook";
+    ANNOTATIONS_NEW_NOTE = "annotations-new-note";
+    ANNOTATIONS_NEW_READ_ONLY = "annotations-new-read-only";
+    ANNOTATIONS_EMPTY_NEW = "annotations-empty-new";
+    ANNOTATIONS_EMPTY_IMPORT = "annotations-empty-import";
+    ANNOTATIONS_OPEN_IN_NOTEBOOK = "annotations-open-in-notebook";
+    ANNOTATIONS_OPEN_IN_NOTEBOOK_CHAPTER = "annotations-open-in-notebook-chapter";
+    ANNOTATIONS_OPEN_IN_NOTEBOOK_NOT_OPEN = "annotations-open-in-notebook-not-open";
 }

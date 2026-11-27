@@ -171,6 +171,9 @@ pub struct NotebookTab {
     /// The reference card the margin lane shows (mockup row 196), with the
     /// notebook's stale count for its Update all.
     pub card: Option<(ReferenceCard, usize)>,
+    /// An Import .typ… asked for while the file was still being read: the
+    /// picker opens once the read finds no notebook file (#3187).
+    pub import_pending: bool,
 }
 
 impl NotebookTab {
