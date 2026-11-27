@@ -767,7 +767,9 @@ parts (the part stepper and the **Body** choice), Mirrored, the local colours
 and the Reference field. **Pins** lists every pin with its number, name, type
 and part: type in the filter to find a pin by number or name, pick a part
 chip to list one part, and **+ Pin** arms the Add Pin tool. A row whose number
-is empty or used twice shows the number in red; a pin with no name reads
+is empty or used twice on one body shows the number in red (the normal and the
+De Morgan body may reuse the same numbers; a pin common to both bodies counts
+on each); a pin with no name reads
 *no name*. Click a row to select that pin: Properties shows its fields, under
 a drawing of the pin whose labels light up as you point at the fields.
 **‹ Pins** clears the selection and goes back to the list. Pin names and the

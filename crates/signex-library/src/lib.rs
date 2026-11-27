@@ -150,9 +150,7 @@ pub use primitive::{
     DuplicatedUuid, EmbeddedModel, EmbeddedModels, Footprint, FootprintFile, FootprintFileError,
     FpGraphic, FpGraphicKind, LayerId, LoadRepair, ModelError, ModelFault, Pad, PadKind, PadShape,
     PinDirection, PinOrientation, PinSymbolKind, Polygon, PrimitiveKind, PrimitiveRef, SimKind,
-    SimModel, StepAttachment, Symbol, SymbolFile, SymbolGraphic, SymbolGraphicKind,
-    SymbolLoadRepair, SymbolPin, UnstorablePinText, chain_into_closed_contour,
-    normalize_arc_endpoints_deg, step_model_hash, textconv_footprint_text, unique_copy_name,
+    SimModel, StepAttachment, Symbol, SymbolFile, SymbolGraphic, SymbolGraphicKind, SymbolLoadRepair, SymbolPin, UnstorablePinText, chain_into_closed_contour, normalize_arc_endpoints_deg, step_model_hash, textconv_footprint_text, unique_copy_name, duplicate_pin_numbers,
 };
 pub use range_filter::{
     EQUALS_RELATIVE_TOLERANCE, FilterBound, RangeFilter, RangeOn, RangeOp, RangeVerdict,

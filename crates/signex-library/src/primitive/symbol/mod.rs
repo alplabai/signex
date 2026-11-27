@@ -1068,6 +1068,9 @@ mod load_repair_tests;
 #[cfg(test)]
 mod no_fill_tests;
 mod pin_text;
+mod pin_numbers;
+#[cfg(test)]
+mod pin_numbers_tests;
 mod serde_tsv;
 #[cfg(test)]
 mod tests;
@@ -1082,4 +1085,5 @@ pub use chain::{
 pub use error::SymbolFileError;
 pub use load_repair::SymbolLoadRepair;
 pub use pin_text::UnstorablePinText;
+pub use pin_numbers::duplicate_pin_numbers;
 pub(crate) use serde_tsv::{pins_from_tsv, pins_to_tsv};
