@@ -2,7 +2,7 @@
 //! in 3D and in the STEP file: its own face opens, a floor stays at its
 //! depth and the far face is whole. Before, every cutout was cut through.
 
-use signex_types::pcb_sketch::{BoardSketch, PcbCutout};
+use signex_types::pcb_sketch::{BoardSketch, PcbCutout, PcbHole};
 use signex_types::sketch::attr::PocketSide;
 
 use super::*;
@@ -119,23 +119,31 @@ fn the_step_board_cuts_each_pocket_blind_and_stays_one_solid() {
     );
 }
 
-/// The test board with a top pocket 0.6 mm deep round its via at
-/// (40, 20): the via is drilled through the pocket's floor.
-fn via_in_pocket() -> PcbBoard {
+/// The test board with a top pocket 0.6 mm deep at (20..26, 20..26) and
+/// an unplated 1 mm mounting hole at its middle, drilled through its floor.
+fn hole_in_pocket() -> PcbBoard {
     let mut board = board();
     board.sketch = Some(BoardSketch {
         cutouts: vec![PcbCutout {
             uuid: Uuid::from_u128(93),
             boundary: vec![
-                Point::new(38.0, 18.0),
-                Point::new(42.0, 18.0),
-                Point::new(42.0, 22.0),
-                Point::new(38.0, 22.0),
+                Point::new(20.0, 20.0),
+                Point::new(26.0, 20.0),
+                Point::new(26.0, 26.0),
+                Point::new(20.0, 26.0),
             ],
             edge_radius: 0.0,
             through: false,
             depth: Some(0.6),
             side: PocketSide::Top,
+        }],
+        holes: vec![PcbHole {
+            uuid: Uuid::from_u128(94),
+            position: Point::new(23.0, 23.0),
+            drill: 1.0,
+            plated: false,
+            net: None,
+            unknown_columns: Default::default(),
         }],
         ..BoardSketch::default()
     });
@@ -144,19 +152,19 @@ fn via_in_pocket() -> PcbBoard {
 
 #[test]
 fn a_hole_in_a_pocket_floor_is_drilled_through_the_floor_not_dropped() {
-    let scene = scene_of(&via_in_pocket());
-    assert_eq!(scene.dropped_holes, 0, "the via in the pocket is kept");
+    let scene = scene_of(&hole_in_pocket());
+    assert_eq!(scene.dropped_holes, 0, "the hole in the pocket is kept");
     assert_eq!(scene.pockets_left_out, 0);
     let hit = |at: [f32; 2]| {
         scene
             .scene
             .ray_hit(scene.board.clone(), [at[0], at[1], 10.0], DOWN)
     };
-    // Beside the via: the pocket's floor.
-    let floor = hit([39.0, -19.0]);
+    // Beside the hole: the pocket's floor.
+    let floor = hit([21.0, -21.0]);
     assert!(floor.is_some_and(|t| close(t, 10.0 - 1.0)), "{floor:?}");
-    // Down the via's axis: through the floor and the board.
-    assert_eq!(hit([40.0, -20.0]), None, "the drill runs through the floor");
+    // Down the hole's axis: through the floor and the board.
+    assert_eq!(hit([23.0, -23.0]), None, "the drill runs through the floor");
 }
 
 #[test]
@@ -188,15 +196,15 @@ fn a_pocket_with_no_depth_is_counted_in_3d_and_in_the_step_model() {
 
 #[test]
 fn the_step_board_drills_a_hole_through_a_pocket_floor() {
-    let board = via_in_pocket();
+    let board = hole_in_pocket();
     let step = step_of(&board);
     assert_eq!(step.dropped_holes, 0);
     assert_eq!(step.pockets_left_out, 0);
     let text = String::from_utf8(step.bytes).expect("ASCII");
     assert_eq!(text.matches("MANIFOLD_SOLID_BREP").count(), 1, "one solid");
-    // The pocket is hole 0, the via hole 1.
+    // The pocket is hole 0, the mounting hole 1, the via 2.
     assert!(text.contains("Pocket 0 floor"), "the pocket is cut");
-    assert!(text.contains("Hole 1 wall"), "the via is drilled");
+    assert!(text.contains("Hole 1 wall"), "the hole is drilled");
 }
 
 fn step_of(board: &PcbBoard) -> BoardStep {
