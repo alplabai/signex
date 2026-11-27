@@ -20,6 +20,7 @@ use super::ToolClickCtx;
 use crate::library::editor::footprint::sketch_dispatch::apply_sketch_edit_with_warnings;
 use crate::library::editor::footprint::sketch_mode::SketchEdit;
 use crate::library::editor::footprint::sketch_mode::mirror_card::{MirrorObject, MirrorRequest};
+use crate::library::editor::footprint::sketch_warning::{DimensionTool, ToolRefusal};
 use crate::library::editor::footprint::state::{PlacementInputKind, SketchTool, ToolPending};
 use signex_sketch::SketchData;
 use signex_sketch::array::ArrayId;
@@ -55,7 +56,7 @@ pub(super) fn mirror(editor: &mut crate::app::FootprintDocument, request: &Mirro
         return;
     };
     let Some(axis) = MirrorAxis::of(sketch, request.line) else {
-        super::mirror_pattern::refuse(editor, "Mirror: degenerate Line (zero length)".into());
+        super::mirror_pattern::refuse(editor, ToolRefusal::MirrorDegenerateLine);
         return;
     };
     let flags = (editor.state.construction_mode, editor.state.centerline_mode);
@@ -63,7 +64,7 @@ pub(super) fn mirror(editor: &mut crate::app::FootprintDocument, request: &Mirro
         mirror_into(sketch, request, &axis, flags)
     });
     if let Err(cycle) = linked {
-        super::mirror_pattern::refuse(editor, format!("Mirror: {cycle} — no mirror was added"));
+        super::mirror_pattern::refuse(editor, ToolRefusal::MirrorCycle(cycle));
     }
 }
 
@@ -216,10 +217,10 @@ fn offset(editor: &mut crate::app::FootprintDocument, ctx: &ToolClickCtx) {
     let source_id = match editor.state.selected_sketch {
         Some(id) => id,
         None => {
-            editor.state.solve_warnings.push(
-                        "Offset: select a Line / Arc / Circle first (Select tool, click the curve, then click on the side to offset)"
-                            .into(),
-                    );
+            editor
+                .state
+                .solve_warnings
+                .push(ToolRefusal::OffsetNoSelection.into());
             editor.state.tool_pending = ToolPending::Idle;
             editor.canvas_cache.clear();
             return;
@@ -245,7 +246,7 @@ fn offset(editor: &mut crate::app::FootprintDocument, ctx: &ToolClickCtx) {
             mm
         }
         super::ToolDimension::Rejected { buffer } => {
-            super::reject_tool_dimension(editor, "Offset", "offset distance", &buffer);
+            super::reject_tool_dimension(editor, DimensionTool::Offset, &buffer);
             return;
         }
     };
@@ -268,7 +269,7 @@ fn offset(editor: &mut crate::app::FootprintDocument, ctx: &ToolClickCtx) {
             editor
                 .state
                 .solve_warnings
-                .push("Offset: selection no longer exists in the sketch".into());
+                .push(ToolRefusal::OffsetSelectionGone.into());
             editor.state.tool_pending = ToolPending::Idle;
             editor.canvas_cache.clear();
             return;
@@ -290,7 +291,7 @@ fn offset(editor: &mut crate::app::FootprintDocument, ctx: &ToolClickCtx) {
             editor
                 .state
                 .solve_warnings
-                .push("Offset: selection is a Point — pick a Line / Arc / Circle".into());
+                .push(ToolRefusal::OffsetPointSelected.into());
         }
     }
     editor.state.tool_pending = ToolPending::Idle;
@@ -331,7 +332,7 @@ fn offset_line(
         editor
             .state
             .solve_warnings
-            .push("Offset: degenerate Line (zero length)".into());
+            .push(ToolRefusal::OffsetDegenerateLine.into());
         editor.canvas_cache.clear();
         return;
     }

@@ -10,7 +10,7 @@
 
 use std::collections::HashMap;
 
-use signex_bake::{bake_arrays, bake_pads};
+use signex_bake::{BakeWarning, bake_arrays, bake_pads};
 use signex_library::primitive::footprint::{
     LayerId, Pad as LibPad, PadKind as LibPadKind, PadShape as LibPadShape,
 };
@@ -328,7 +328,7 @@ fn bake_castellated_native() {
     assert!(!has_layer(pad, "Top Paste"));
     // No warning anymore — variant is native in v0.14.
     assert!(
-        warnings.iter().all(|w| !w.contains("Castellated")),
+        warnings.is_empty(),
         "v0.14 should not warn on Castellated; got {warnings:?}"
     );
 }
@@ -371,7 +371,7 @@ fn bake_chamfered_native() {
     }
     // No warning anymore — variant is native in v0.14.
     assert!(
-        warnings.iter().all(|w| !w.contains("Chamfered")),
+        warnings.is_empty(),
         "v0.14 should not warn on Chamfered; got {warnings:?}"
     );
 }
@@ -423,7 +423,9 @@ fn bake_paste_grid_warns_and_falls_back_to_single() {
     assert_eq!(out.len(), 1);
     assert!(has_layer(&out[0], "Top Paste"));
     assert!(
-        warnings.iter().any(|w| w.contains("Grid")),
+        warnings
+            .iter()
+            .any(|w| matches!(w, BakeWarning::PasteGridIgnored { .. })),
         "expected Grid warning, got {warnings:?}"
     );
 }
@@ -509,7 +511,7 @@ fn bake_non_construction_entity_with_silk_attr_no_longer_warns_in_v014() {
 
     assert_eq!(out.len(), 1, "pad still bakes");
     assert!(
-        warnings.iter().all(|w| !w.contains("SilkAttr")),
+        warnings.is_empty(),
         "v0.14: pad.rs must not warn on SilkAttr (silk bake lives in crate::silk now); got {warnings:?}"
     );
 }
@@ -770,7 +772,10 @@ fn bake_custom_sketch_profile_native_v0141() {
         other => panic!("expected Custom polygon, got {other:?}"),
     }
     assert!(
-        warnings.iter().all(|w| !w.contains("falls back")),
+        !warnings.iter().any(|w| matches!(
+            w,
+            BakeWarning::CustomProfileEmpty { .. } | BakeWarning::CustomProfileTraceFailed { .. }
+        )),
         "v0.14.1 should not fall back; got {warnings:?}"
     );
 }
@@ -930,9 +935,10 @@ fn bake_trapezoid_warns_when_its_delta_makes_no_copper() {
 
     let (_, warnings) = bake("2.5mm");
     assert!(
-        warnings
-            .iter()
-            .any(|w| w.starts_with("pad 1:") && w.contains("twice the side")),
+        warnings.contains(&BakeWarning::TrapezoidNoCopper {
+            pad: "1".into(),
+            fault: signex_types::pcb_pad_shape::PadShapeFault::DeltaTooWide,
+        }),
         "{warnings:?}"
     );
 }

@@ -77,7 +77,13 @@ pub(super) fn places(
         &ctx.instances,
     )
     .map_err(|refused| match refused {
-        PlacesRefused::DoesNotExpand(message) => expression(item.id, what, message),
+        PlacesRefused::Failed(message) => expression(item.id, what, message),
+        PlacesRefused::DoesNotExpand { pattern, warning } => BoardBakeError::PatternDoesNotExpand {
+            entity: item.id,
+            what,
+            pattern,
+            warning,
+        },
         PlacesRefused::OverCap => BoardBakeError::TooManyInstances {
             entity: item.id,
             limit: MAX_ARRAY_INSTANCES,

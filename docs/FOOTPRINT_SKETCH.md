@@ -147,7 +147,12 @@ sections hold the solve state and the sketch parameters:
   the redundant constraints and the conflicting ones. A conflict or redundant
   row selects its entity.
 - **Parameters**: one editable expression per sketch parameter.
-- **Solve warnings**: the notes of the last solve.
+- **Solve warnings**: the notes of the last solve, what the bake left out
+  and the tool clicks that changed nothing. Each warning comes from the
+  message catalog (`sketch_warnings.ftl`), so it is in the UI language and
+  follows a language switch; the solver and the bake hand the editor typed
+  warnings with their values, never finished text (#2571). The Messages
+  panel gets each new warning once, in en-US, as every log line.
 
 In Sketch mode the same sections also follow a selected sketch entity, under
 its Entity section (kind, Role, position, construction, attached constraints

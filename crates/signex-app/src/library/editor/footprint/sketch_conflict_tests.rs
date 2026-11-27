@@ -11,6 +11,7 @@ use signex_sketch::plane::{Plane, PlaneId, PlaneKind};
 
 use super::sketch_dispatch::apply_sketch_edit;
 use super::sketch_mode::SketchEdit;
+use super::sketch_warning::SketchWarning;
 use super::state::FootprintEditorState;
 
 fn distance(p1: SketchEntityId, p2: SketchEntityId, mm: f64) -> Constraint {
@@ -155,12 +156,15 @@ fn a_constraint_on_a_zero_length_line_is_reported_to_the_user() {
         state
             .solve_warnings
             .iter()
-            .any(|w| w.contains("zero length")),
+            .any(|w| matches!(w, SketchWarning::EditFailed(e) if e.contains("zero length"))),
         "{:?}",
         state.solve_warnings
     );
     assert!(
-        !state.solve_warnings.iter().any(|w| w.contains("internal")),
+        !state
+            .solve_warnings
+            .iter()
+            .any(|w| matches!(w, SketchWarning::EditFailed(e) if e.contains("internal"))),
         "{:?}",
         state.solve_warnings
     );
@@ -237,7 +241,7 @@ fn repeated_failing_solves_reach_the_messages_panel_once() {
         state
             .solve_warnings
             .iter()
-            .any(|w| w.contains("zero length")),
+            .any(|w| matches!(w, SketchWarning::EditFailed(e) if e.contains("zero length"))),
         "the strip still shows it: {:?}",
         state.solve_warnings
     );

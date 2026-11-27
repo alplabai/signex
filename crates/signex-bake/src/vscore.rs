@@ -22,6 +22,7 @@ use signex_sketch::solver::FullSolveOutput;
 use signex_sketch::solver::state::point_xy;
 
 use crate::eval_util::{build_ctx, eval_dimensionless, opt_eval_mm};
+use crate::warning::BakeWarning;
 use std::collections::HashMap;
 
 /// Nominal board thickness used to convert `depth_fraction` to mm.
@@ -33,7 +34,7 @@ pub fn bake_v_scores(
     solve: &FullSolveOutput,
     params_canonical: &HashMap<String, f64>,
     out: &mut Vec<FpVScore>,
-    warnings: &mut Vec<String>,
+    warnings: &mut Vec<BakeWarning>,
 ) -> Result<(), SketchError> {
     let ctx = build_ctx(sketch, params_canonical);
     for entity in &sketch.entities {
@@ -47,10 +48,7 @@ pub fn bake_v_scores(
         let (start, end) = match entity.kind {
             EntityKind::Line { start, end } => (start, end),
             _ => {
-                warnings.push(format!(
-                    "entity {}: VScoreHintAttr requires a Line entity (Arcs / Circles ignored — V-scores are straight cuts); skipping",
-                    entity.id
-                ));
+                warnings.push(BakeWarning::VScoreNotALine { entity: entity.id });
                 continue;
             }
         };
@@ -58,20 +56,14 @@ pub fn bake_v_scores(
         let from = match point_xy(start, &solve.result.state, &solve.result.index, sketch) {
             Some(p) => [p.0, p.1],
             None => {
-                warnings.push(format!(
-                    "entity {}: VScoreHintAttr start endpoint missing; skipping",
-                    entity.id
-                ));
+                warnings.push(BakeWarning::VScoreStartMissing { entity: entity.id });
                 continue;
             }
         };
         let to = match point_xy(end, &solve.result.state, &solve.result.index, sketch) {
             Some(p) => [p.0, p.1],
             None => {
-                warnings.push(format!(
-                    "entity {}: VScoreHintAttr end endpoint missing; skipping",
-                    entity.id
-                ));
+                warnings.push(BakeWarning::VScoreEndMissing { entity: entity.id });
                 continue;
             }
         };
@@ -79,10 +71,10 @@ pub fn bake_v_scores(
         let depth = match eval_dimensionless(&attr.depth_fraction_expr, &ctx) {
             Ok(frac) => frac.clamp(0.0, 1.0) * NOMINAL_BOARD_THICKNESS_MM,
             Err(e) => {
-                warnings.push(format!(
-                    "entity {}: VScoreHintAttr.depth_fraction_expr failed to evaluate ({e}); using nominal 1/3",
-                    entity.id
-                ));
+                warnings.push(BakeWarning::VScoreDepthFailed {
+                    entity: entity.id,
+                    detail: e,
+                });
                 NOMINAL_BOARD_THICKNESS_MM / 3.0
             }
         };
@@ -92,10 +84,10 @@ pub fn bake_v_scores(
             Ok(Some(v)) => v.max(0.0),
             Ok(None) => 0.0,
             Err(e) => {
-                warnings.push(format!(
-                    "entity {}: VScoreHintAttr.min_web_expr failed to evaluate ({e}); using 0",
-                    entity.id
-                ));
+                warnings.push(BakeWarning::VScoreMinWebFailed {
+                    entity: entity.id,
+                    detail: e,
+                });
                 0.0
             }
         };
@@ -271,8 +263,9 @@ mod tests {
             .push(Entity::new(p2, plane, EntityKind::Point { x: 1.0, y: 0.0 }));
         data.entities
             .push(Entity::new(pc, plane, EntityKind::Point { x: 0.5, y: 0.0 }));
+        let arc_id = SketchEntityId::new();
         let mut arc = Entity::new(
-            SketchEntityId::new(),
+            arc_id,
             plane,
             EntityKind::Arc {
                 center: pc,
@@ -292,6 +285,9 @@ mod tests {
         let mut warnings = Vec::new();
         bake_v_scores(&data, &solved, &HashMap::new(), &mut out, &mut warnings).unwrap();
         assert!(out.is_empty(), "v-score on arc must skip");
-        assert!(warnings.iter().any(|w| w.contains("requires a Line")));
+        assert!(
+            warnings.contains(&BakeWarning::VScoreNotALine { entity: arc_id }),
+            "{warnings:?}"
+        );
     }
 }

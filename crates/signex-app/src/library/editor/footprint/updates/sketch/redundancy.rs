@@ -6,9 +6,11 @@
 //! applied only if that generation is still current.
 
 use crate::app::FootprintDocument;
-use crate::library::editor::footprint::sketch_dispatch::take_unlogged_warnings;
+use crate::library::editor::footprint::sketch_dispatch::{
+    logged_redundancy_skip, take_unlogged_warnings,
+};
+use crate::library::editor::footprint::sketch_warning::{SketchWarning, SolveWarning};
 use crate::library::messages::FootprintEditorMsg;
-use signex_sketch::solver::REDUNDANCY_SKIPPED;
 
 pub(in crate::library::editor::footprint::updates) fn apply(
     editor: &mut FootprintDocument,
@@ -44,23 +46,22 @@ pub(in crate::library::editor::footprint::updates) fn apply(
     solve.redundant_constraints = report.redundant_constraints.clone();
     solve.redundancy_pending = false;
     for warning in &report.warnings {
-        if !editor.state.solve_warnings.contains(warning) {
-            editor.state.solve_warnings.push(warning.clone());
+        let warning = SketchWarning::Solve(*warning);
+        if !editor.state.solve_warnings.contains(&warning) {
+            editor.state.solve_warnings.push(warning);
         }
     }
     // A pass that completed ends the skip: a later skip is news again.
-    if !report.warnings.iter().any(|w| w == REDUNDANCY_SKIPPED) {
-        editor
-            .state
-            .logged_solve_warnings
-            .retain(|w| w != REDUNDANCY_SKIPPED);
+    if !report.warnings.contains(&SolveWarning::RedundancySkipped) {
+        let skip = logged_redundancy_skip();
+        editor.state.logged_solve_warnings.retain(|w| *w != skip);
     }
     // The Messages panel, like every other solve warning (the bake does the same).
     for warning in take_unlogged_warnings(
         &editor.state.solve_warnings,
         &mut editor.state.logged_solve_warnings,
     ) {
-        crate::diagnostics::log_warning(format!("Sketch bake: {warning}"));
+        crate::diagnostics::log_warning(warning.log_line());
     }
     editor.canvas_cache.clear();
 }

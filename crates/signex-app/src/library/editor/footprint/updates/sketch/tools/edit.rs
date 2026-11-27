@@ -19,6 +19,7 @@
 use super::{ToolClickCtx, pick_line_at};
 use crate::library::editor::footprint::sketch_dispatch::apply_sketch_edit_with_warnings;
 use crate::library::editor::footprint::sketch_mode::SketchEdit;
+use crate::library::editor::footprint::sketch_warning::{DimensionTool, ToolRefusal};
 use crate::library::editor::footprint::state::{PlacementInputKind, SketchTool, ToolPending};
 use signex_sketch::entity::{Entity, EntityKind};
 use signex_sketch::id::SketchEntityId;
@@ -58,7 +59,7 @@ fn fillet(editor: &mut crate::app::FootprintDocument, ctx: &ToolClickCtx) {
     {
         super::ToolDimension::Accepted { mm, .. } => mm,
         super::ToolDimension::Rejected { buffer } => {
-            super::reject_tool_dimension(editor, "Fillet", "fillet radius", &buffer);
+            super::reject_tool_dimension(editor, DimensionTool::Fillet, &buffer);
             return;
         }
     };
@@ -85,9 +86,10 @@ fn fillet_first_click(editor: &mut crate::app::FootprintDocument, click_xy: (f64
             editor.state.tool_pending = ToolPending::FilletFirst { line: id };
         }
         None => {
-            editor.state.solve_warnings.push(
-                "Fillet: click missed any Line — try clicking closer to a line stroke".into(),
-            );
+            editor
+                .state
+                .solve_warnings
+                .push(ToolRefusal::FilletMissed.into());
             editor.state.tool_pending = ToolPending::Idle;
         }
     }
@@ -112,9 +114,10 @@ fn fillet_second_click(
     let second_line = match pick_line_at(sketch_ref, click_xy.0, click_xy.1) {
         Some(id) if id != first_line => id,
         _ => {
-            editor.state.solve_warnings.push(
-                "Fillet: second click missed a different Line — pick the adjacent line".into(),
-            );
+            editor
+                .state
+                .solve_warnings
+                .push(ToolRefusal::FilletSecondMissed.into());
             editor.state.tool_pending = ToolPending::Idle;
             return;
         }
@@ -160,9 +163,10 @@ fn fillet_second_click(
     } else if a_e == b_s || a_e == b_e {
         a_e
     } else {
-        editor.state.solve_warnings.push(
-                    "Fillet: the two Lines do not share an endpoint — bridge them with a Coincident constraint first".into(),
-                );
+        editor
+            .state
+            .solve_warnings
+            .push(ToolRefusal::FilletNoSharedEndpoint.into());
         editor.state.tool_pending = ToolPending::Idle;
         return;
     };
@@ -212,7 +216,7 @@ fn fillet_second_click(
         editor
             .state
             .solve_warnings
-            .push("Fillet: lines are colinear — nothing to round".into());
+            .push(ToolRefusal::FilletColinear.into());
         editor.state.tool_pending = ToolPending::Idle;
         return;
     }
@@ -224,7 +228,7 @@ fn fillet_second_click(
         editor
             .state
             .solve_warnings
-            .push("Fillet: radius too large for these lines — pick a smaller r".into());
+            .push(ToolRefusal::FilletRadiusTooLarge.into());
         editor.state.tool_pending = ToolPending::Idle;
         return;
     }
@@ -396,7 +400,7 @@ fn trim(editor: &mut crate::app::FootprintDocument, ctx: &ToolClickCtx) {
         editor
             .state
             .solve_warnings
-            .push("Trim: click missed any Line — try clicking closer to a line stroke".into());
+            .push(ToolRefusal::TrimMissed.into());
         editor.state.tool_pending = ToolPending::Idle;
         return;
     };
@@ -675,9 +679,10 @@ fn break_track(editor: &mut crate::app::FootprintDocument, ctx: &ToolClickCtx) {
         None => None,
     };
     let Some((line_id, t)) = pick else {
-        editor.state.solve_warnings.push(
-            "Break Track: click missed any Line — try clicking closer to a line stroke".into(),
-        );
+        editor
+            .state
+            .solve_warnings
+            .push(ToolRefusal::BreakMissed.into());
         editor.state.tool_pending = ToolPending::Idle;
         return;
     };
@@ -715,16 +720,17 @@ fn break_track(editor: &mut crate::app::FootprintDocument, ctx: &ToolClickCtx) {
             // wiped. `split_line` only drops a `Midpoint`
             // constraint (its midpoint belongs to neither half).
             if !result.dropped_constraints.is_empty() {
-                editor.state.solve_warnings.push(
-                    "Break Track: a Midpoint constraint on the split Line was dropped".into(),
-                );
+                editor
+                    .state
+                    .solve_warnings
+                    .push(ToolRefusal::BreakMidpointDropped.into());
             }
         }
         Some(Err(e)) => {
             editor
                 .state
                 .solve_warnings
-                .push(format!("Break Track: {e}"));
+                .push(ToolRefusal::BreakFailed(e).into());
         }
         None => {}
     }

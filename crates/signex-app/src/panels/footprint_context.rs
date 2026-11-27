@@ -73,9 +73,10 @@ pub struct FootprintEditorPanelContext {
     /// the Properties panel's Parameters section in Sketch mode.
     /// Empty when the footprint has no `SketchData` yet.
     pub sketch_parameters: Vec<(String, String)>,
-    /// v0.16.2 — solver warnings from the most recent solve + bake.
-    /// Drives the Properties panel's "Solve warnings" section.
-    pub solve_warnings: Vec<String>,
+    /// v0.16.2 — the sketch warnings of the most recent solve + bake and
+    /// the refused tool clicks since. Drives the Properties panel's
+    /// "Solve warnings" section, worded at view time (#2571).
+    pub solve_warnings: Vec<crate::library::editor::footprint::sketch_warning::SketchWarning>,
     /// #1073 — `Some(n)` while the open-time offer to restore paste and
     /// thermal relief on `n` pre-#1052 sketch pads is still pending.
     pub legacy_pad_stack_offer: Option<usize>,

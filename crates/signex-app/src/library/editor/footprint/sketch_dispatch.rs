@@ -18,6 +18,7 @@
 //!   surface them in `state.solve_warnings`; nothing is silently
 //!   swallowed.
 
+use signex_i18n::{RenderTranslatable, Translatable, ids};
 use signex_library::primitive::footprint::Footprint;
 use signex_sketch::id::SketchEntityId;
 use signex_sketch::{SketchData, SketchError, SolveError, parameter};
@@ -25,6 +26,7 @@ use signex_sketch::{SketchData, SketchError, SolveError, parameter};
 use super::sketch_bake::{bake_solution, discard_failed_solve};
 use super::sketch_conflict::{mutate_solve_or_revert, was_reverted};
 use super::sketch_mode::SketchEdit;
+use super::sketch_warning::{LoggedWarning, SketchWarning, SolveWarning};
 use super::state::FootprintEditorState;
 use crate::library::messages::RoleTag;
 
@@ -46,11 +48,26 @@ pub fn apply_sketch_edit(
 /// remembering `current` as the new set. A drag re-solves every frame
 /// with the same warnings; only a change in the set reaches the log.
 pub(in crate::library::editor::footprint) fn take_unlogged_warnings(
-    current: &[String],
-    logged: &mut Vec<String>,
-) -> Vec<String> {
-    let keyed: Vec<(String, String)> = current.iter().map(|w| (w.clone(), w.clone())).collect();
+    current: &[SketchWarning],
+    logged: &mut Vec<LoggedWarning>,
+) -> Vec<SketchWarning> {
+    let keyed: Vec<(LoggedWarning, SketchWarning)> =
+        current.iter().map(|w| (logged_key(w), w.clone())).collect();
     take_unlogged_keyed(&keyed, logged)
+}
+
+/// The key `warning` is logged under. A failed edit's text is the key its
+/// failure was logged under, unless [`solve_failure_key`] names it.
+fn logged_key(warning: &SketchWarning) -> LoggedWarning {
+    match warning {
+        SketchWarning::EditFailed(text) => LoggedWarning::Failure(text.clone()),
+        other => LoggedWarning::Warning(other.clone()),
+    }
+}
+
+/// The logged form of a skipped redundancy pass.
+pub(in crate::library::editor::footprint) fn logged_redundancy_skip() -> LoggedWarning {
+    LoggedWarning::Warning(SketchWarning::Solve(SolveWarning::RedundancySkipped))
 }
 
 /// [`take_unlogged_warnings`] for a bake: a skipped redundancy pass is
@@ -58,10 +75,10 @@ pub(in crate::library::editor::footprint) fn take_unlogged_warnings(
 /// must not make an already-logged skip look new when the next answer
 /// repeats it. `redundancy::apply` forgets it once a pass completes.
 pub(in crate::library::editor::footprint) fn take_unlogged_bake_warnings(
-    current: &[String],
-    logged: &mut Vec<String>,
-) -> Vec<String> {
-    let skip = signex_sketch::solver::REDUNDANCY_SKIPPED.to_string();
+    current: &[SketchWarning],
+    logged: &mut Vec<LoggedWarning>,
+) -> Vec<SketchWarning> {
+    let skip = logged_redundancy_skip();
     let skip_was_logged = logged.contains(&skip);
     let fresh = take_unlogged_warnings(current, logged);
     if skip_was_logged && !logged.contains(&skip) {
@@ -70,16 +87,16 @@ pub(in crate::library::editor::footprint) fn take_unlogged_bake_warnings(
     fresh
 }
 
-/// [`take_unlogged_warnings`] over `(key, text)` pairs: the set comparison
-/// uses the key, the returned warnings are the text.
+/// [`take_unlogged_warnings`] over `(key, warning)` pairs: the set
+/// comparison uses the key, the returned warnings are the warning.
 pub(super) fn take_unlogged_keyed(
-    current: &[(String, String)],
-    logged: &mut Vec<String>,
-) -> Vec<String> {
+    current: &[(LoggedWarning, SketchWarning)],
+    logged: &mut Vec<LoggedWarning>,
+) -> Vec<SketchWarning> {
     let fresh = current
         .iter()
         .filter(|(key, _)| !logged.contains(key))
-        .map(|(_, text)| text.clone())
+        .map(|(_, warning)| warning.clone())
         .collect();
     logged.clear();
     logged.extend(current.iter().map(|(key, _)| key.clone()));
@@ -124,26 +141,28 @@ fn rejected_conflict_key(state: &FootprintEditorState) -> Option<String> {
 
 /// Record `error` in `state.solve_warnings` and return the warnings that
 /// have not been logged since the set last changed. The bake warnings key on
-/// their text, the failure on [`solve_failure_key`].
+/// themselves, the failure on [`solve_failure_key`].
 pub(super) fn unlogged_failure_warnings(
     state: &mut FootprintEditorState,
     error: &SketchError,
-) -> Vec<String> {
-    state.solve_warnings.push(format!("{error}"));
+) -> Vec<SketchWarning> {
+    state
+        .solve_warnings
+        .push(SketchWarning::EditFailed(format!("{error}")));
     let last = state.solve_warnings.len() - 1;
     let failure_key = was_reverted(error)
         .then(|| rejected_conflict_key(state))
         .flatten()
         .unwrap_or_else(|| solve_failure_key(error));
-    let keyed: Vec<(String, String)> = state
+    let keyed: Vec<(LoggedWarning, SketchWarning)> = state
         .solve_warnings
         .iter()
         .enumerate()
         .map(|(i, w)| {
             let key = if i == last {
-                failure_key.clone()
+                LoggedWarning::Failure(failure_key.clone())
             } else {
-                w.clone()
+                logged_key(w)
             };
             (key, w.clone())
         })
@@ -158,14 +177,19 @@ pub(super) fn unlogged_failure_warnings(
 /// the log gets the message once per change of the warning set, not once per
 /// tick (the Properties strip shows it for as long as it holds).
 pub(super) fn report_solve_failure(state: &mut FootprintEditorState, error: &SketchError) {
-    let text = format!("{error}");
+    let failed = SketchWarning::EditFailed(format!("{error}"));
     for warning in unlogged_failure_warnings(state, error) {
-        let message = if warning != text {
-            format!("Sketch bake: {warning}")
-        } else if was_reverted(error) {
-            format!("Sketch edit rejected: {error}")
+        let message = if warning != failed {
+            warning.log_line()
         } else {
-            format!("Sketch solve failed (the edit was kept): {error}")
+            let id = if was_reverted(error) {
+                ids::SKETCH_WARNING_LOG_REJECTED
+            } else {
+                ids::SKETCH_WARNING_LOG_KEPT
+            };
+            Translatable::new(id)
+                .arg("error", error.to_string())
+                .render_en_us()
         };
         crate::diagnostics::log_warning(message);
     }
