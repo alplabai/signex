@@ -26,13 +26,21 @@ BLOCKS = [
 
 def prepare(ctx):
     project = ctx.copy_project(SOURCE, ctx.work / "hierarchy")
+    sheets = [project.parent / sheet for sheet in SHEETS]
     for sheet in SHEETS:
         ctx.copy_file(CORPUS / "schematic" / sheet, project.parent / sheet)
 
     def generate(c):
+        # The corpus sheets predate document ids (their id is the nil uuid),
+        # and generate refuses a sheet without one (#3149). A sheet opened
+        # gets an id in memory; saving it writes the id into the copy, so
+        # every block links to its sheet. The repository's files are not
+        # touched.
+        for sheet in sheets:
+            c.ask("save_document", document=str(sheet))
         c.ask("generate_block_diagram", document=str(project))
 
-    ctx.headless(project, [project], generate)
+    ctx.headless(project, [project, *sheets], generate)
     ctx.show(project, project.with_suffix(".snxblk"))
 
 

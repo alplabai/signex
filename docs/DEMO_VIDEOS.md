@@ -16,9 +16,11 @@ after another in one run with one release build: `<story>.mp4` and an 800
 px, 10 fps `<story>.gif` for the README, the edited cut
 `<story>-landscape.mp4` (see "Edit pass"), then the website hero loop
 (`hero.mp4`, `hero.webm` when it is smaller, `hero-poster.webp`) and the
-overview reel `signex-community.mp4` (see "Overview reel"). A story that
-fails is named at the end and the run exits 1; the others are still
-recorded. Commit the new files with the release; the raw captures it keeps
+overview reel `signex-community.mp4` (see "Overview reel"). Before
+recording, it runs each story's headless check (as `--check` does) and
+records only the stories that pass; a story that fails the check, or its
+recording, is named at the end and the run exits 1, and the others are
+still recorded (`DEMO_STRICT=1` records nothing when a check fails). Commit the new files with the release; the raw captures it keeps
 in `docs/media/.raw/` and the reel's clips in `docs/media/.edit/` are
 ignored by git.
 
@@ -46,6 +48,8 @@ to every story:
 | `DEMO_GIF` | `0` | `1` also writes the edit pass's GIF preview, `<story>-preview.gif` |
 | `DEMO_REEL` | `1` | `0` makes `record_all.sh` skip the overview reel |
 | `DEMO_REEL_CLIP` | `6` | seconds of each story in the reel |
+| `DEMO_PRECHECK` | `1` | `0` makes `record_all.sh` record without running each story's headless check first |
+| `DEMO_STRICT` | `0` | `1` makes `record_all.sh` record nothing when a story fails its headless check |
 | `DEMO_RAW_DIR` | `<out>/.raw` | where the raw capture and its step log are kept |
 | `DEMO_SKIP_FIT_CHECK` | `0` | `1` skips the window fit check and does not need `x11-utils` (a stopgap, see "Window size") |
 
@@ -273,7 +277,7 @@ work, not an empty sheet around it.
 | `routing-fab` | the regulator board with its LED net unrouted: Fit, the net routed pad to pad, the pours filled again, DRC, the fabrication files and a board PDF written into the project |
 | `panelization` | the microcontroller breakout arrayed into a manufacturing panel: mouse bites, three columns, V-score lines, the panel's size, fiducials and tooling holes (`panelize_board`, `set_board_panel`, `board_panel`) |
 | `variants` | the LED indicator gets an assembly variant without the LED and with another resistor value; made active, the sheet crosses the LED out; the variant compared with the base design and its BOM (`project_add_variant`, `project_set_variant_fit`, `project_set_variant_override`, `project_set_active_variant`, `compare_variants`, `variant_bom`) |
-| `block-diagram` | a three-sheet hierarchy from the test corpus gets a diagram generated from its sheets; blocks are added, given ports, linked as power and grouped |
+| `block-diagram` | a three-sheet hierarchy from the test corpus gets a diagram generated from its sheets; blocks are added, given ports, linked as power and grouped. The corpus sheets hold no document id, which generate refuses (#3149), so the set-up opens and saves its copies first, giving each its id |
 | `design-notebook` | a regulator board from the test corpus with its bring-up notebook: the Annotations panel (opened and its dock region expanded, since the side docks start collapsed), the notebook compiled, its measurements checked against their limits, its attachments, the design report generated |
 | `automation` | a script driving the running app over the agent socket: it reads the parts, colours nets, names a net, runs ERC and reverts its own step |
 
