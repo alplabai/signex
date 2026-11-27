@@ -98,13 +98,14 @@ pub enum BoardBakeError {
         entity: SketchEntityId,
         what: &'static str,
         pattern: ArrayId,
-        warning: Option<BakeWarning>,
+        /// Boxed: a warning is large and errors stay small.
+        warning: Option<Box<BakeWarning>>,
     },
 }
 
 /// The end of a [`BoardBakeError::PatternDoesNotExpand`] text: empty when a
 /// warning follows it.
-fn pattern_tail(pattern: &ArrayId, warning: &Option<BakeWarning>) -> String {
+fn pattern_tail(pattern: &ArrayId, warning: &Option<Box<BakeWarning>>) -> String {
     match warning {
         Some(_) => String::new(),
         None => format!(": pattern {} does not expand", pattern.0),

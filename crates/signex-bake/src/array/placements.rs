@@ -48,10 +48,11 @@ pub(crate) enum PlacesRefused {
     /// A pattern does not expand: the walk failed with this error.
     Failed(String),
     /// Pattern `pattern` does not expand; `warning` is the walk's last
-    /// warning, which says why.
+    /// warning, which says why (boxed: a warning is large and errors stay
+    /// small).
     DoesNotExpand {
         pattern: ArrayId,
-        warning: Option<BakeWarning>,
+        warning: Option<Box<BakeWarning>>,
     },
     /// The bake's [`InstanceBudget`] ran out, or one pattern alone goes
     /// over [`MAX_ARRAY_INSTANCES`].
@@ -139,7 +140,7 @@ pub(crate) fn source_places(
             }
             return Err(PlacesRefused::DoesNotExpand {
                 pattern: id,
-                warning: warnings.pop(),
+                warning: warnings.pop().map(Box::new),
             });
         };
         let own = expansion.instances.iter().filter(|x| x.own);
