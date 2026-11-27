@@ -85,8 +85,7 @@ fn breaking_a_pour_profile_clears_the_baked_pour() {
     assert!(
         state
             .solve_warnings
-            .iter()
-            .any(|w| *w == SketchWarning::Cleared(BakedKind::Pours)),
+            .contains(&SketchWarning::Cleared(BakedKind::Pours)),
         "{:?}",
         state.solve_warnings
     );
@@ -240,8 +239,7 @@ fn deleting_the_courtyard_entity_clears_and_reports_it() {
     assert!(
         state
             .solve_warnings
-            .iter()
-            .any(|w| *w == SketchWarning::Cleared(BakedKind::Courtyard)),
+            .contains(&SketchWarning::Cleared(BakedKind::Courtyard)),
         "{:?}",
         state.solve_warnings
     );
