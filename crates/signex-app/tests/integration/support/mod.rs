@@ -248,6 +248,7 @@ fn make_footprint(index: usize) -> Footprint {
             sketch_entity: None,
         }],
         fab_b: Vec::new(),
+        layer_graphics: Vec::new(),
         body_3d: Body3D {
             shape: BodyShape::Extrude,
             height_mm: 1.75,

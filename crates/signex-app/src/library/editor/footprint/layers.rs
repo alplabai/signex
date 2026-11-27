@@ -107,6 +107,18 @@ impl FpLayer {
     }
 }
 
+/// The colour of a footprint graphic on another board layer (#3133): its
+/// board layer's colour, as on the board. A layer id this build does not
+/// know draws in the Notes colour, so the graphic still shows.
+pub fn layer_graphic_colour(
+    graphic: &signex_library::primitive::footprint::FpLayerGraphic,
+) -> Color {
+    let layer = graphic
+        .board_layer()
+        .unwrap_or(PcbLayer::Technical(TechnicalLayer::Notes));
+    crate::pcb_canvas::layer_style::board_layer_colour(layer)
+}
+
 /// How the footprint canvases draw the layers. The colours always come
 /// from the board palette ([`FpLayer::color`]); the variant only picks the
 /// drawing style around them.

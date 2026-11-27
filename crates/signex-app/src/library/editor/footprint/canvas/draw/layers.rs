@@ -5,14 +5,16 @@
 
 use iced::widget::canvas::{self, Path, Stroke};
 use iced::{Point, Size};
-use signex_library::primitive::footprint::FpGraphic;
+use signex_library::primitive::footprint::{FpGraphic, FpGraphicKind, FpLayerGraphic};
 
-use crate::library::editor::footprint::layers::{FpLayer, LayerPalette, LayerVisibility};
+use crate::library::editor::footprint::layers::{
+    FpLayer, LayerPalette, LayerVisibility, layer_graphic_colour,
+};
 use crate::library::editor::footprint::state::{CourtyardRect, EditorPad};
 
 use super::super::FootprintCanvasState;
 use super::pad::{PadLabels, draw_pad, draw_pad_number};
-use super::silk::draw_silk_graphics;
+use super::silk::{draw_graphics_in, draw_silk_graphics};
 
 /// Everything the content layers read. Selection fields are empty/None
 /// for a read-only view.
@@ -47,6 +49,26 @@ pub(crate) fn draw_silk(frame: &mut canvas::Frame, cam: &FootprintCanvasState, i
     }
     if i.visibility.get(FpLayer::BSilks) {
         draw_silk_graphics(frame, cam, i.silk_b, FpLayer::BSilks, None, i.palette);
+    }
+}
+
+/// The graphics on other board layers (#3133), each in its board layer's
+/// colour, shapes first and text last as the silk draws. Drawn under the
+/// silkscreen, in the editor and the previews alike.
+pub(crate) fn draw_layer_graphics(
+    frame: &mut canvas::Frame,
+    cam: &FootprintCanvasState,
+    graphics: &[FpLayerGraphic],
+    palette: LayerPalette,
+) {
+    for text_pass in [false, true] {
+        for g in graphics {
+            if matches!(g.graphic.kind, FpGraphicKind::Text { .. }) != text_pass {
+                continue;
+            }
+            let one = std::slice::from_ref(&g.graphic);
+            draw_graphics_in(frame, cam, one, layer_graphic_colour(g), None, palette);
+        }
     }
 }
 

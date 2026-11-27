@@ -8,7 +8,9 @@
 //! and each click places a copy as one undo step with the next designator.
 //! Esc, a right-click, a tab switch or a newer pick ends it. A row with no
 //! footprint, or one the board cannot hold, is refused with why in the
-//! Messages panel and nothing is armed. The domain half is
+//! Messages panel and nothing is armed. Graphics on a mechanical layer the
+//! board's layer table does not list are placed, and the Messages panel
+//! names those layers (#3133). The domain half is
 //! `signex_engine::pcb::part_place`.
 
 use std::path::{Path, PathBuf};
@@ -20,12 +22,13 @@ use signex_library::RowId;
 use signex_library::primitive::PrimitiveRef;
 use signex_renderer::pcb::PcbSnapshot;
 use signex_types::pcb::Point;
+use signex_types::pcb_layer::PcbLayer;
 use signex_types::pcb_options::GridUse;
 
 use crate::app::{Message, Signex};
 use crate::library::messages::{BoardPartError, LibraryMessage, ResolvedBoardPart};
 use crate::library::place::resolve_board_part;
-use crate::pcb_canvas::{CarryKind, PcbCarry, snap_point_on};
+use crate::pcb_canvas::{CarryKind, PcbCarry, layer_style, snap_point_on};
 
 impl Signex {
     /// Start placing the row on the board in view: read it off the update
@@ -123,11 +126,39 @@ impl Signex {
             )
             .into_string());
         }
+        self.report_unlisted_layers(&pn, &resolved.footprint);
         let prefix = self.placement_prefix_for(board, &resolved.placement);
         let part = PartToPlace::new(resolved.footprint, prefix, resolved.placement.value)
             .map_err(|why| refused(&pn, &why.to_string()))?;
         self.put_part_on_cursor(board, &pn, part);
         Ok(())
+    }
+
+    /// Say in the Messages panel which mechanical layers the graphics of
+    /// `footprint` are on that the board in view does not list (#3133). The
+    /// graphics are placed on those layers all the same.
+    fn report_unlisted_layers(&self, part: &str, footprint: &signex_types::pcb::Footprint) {
+        let Some(board) = self.active_pcb() else {
+            return;
+        };
+        let missing = signex_library::unlisted_mechanical_layers(footprint, &board.layers);
+        if missing.is_empty() {
+            return;
+        }
+        let i18n = &self.ui_state.i18n;
+        let layers: Vec<String> = missing
+            .into_iter()
+            .map(|m| layer_style::layer_name(i18n, PcbLayer::Mechanical(m)).into_string())
+            .collect();
+        crate::diagnostics::log_warning(
+            t!(
+                i18n,
+                ids::PCB_PLACE_PART_LAYERS_MISSING,
+                "part" => part,
+                "layers" => layers.join(", ")
+            )
+            .into_string(),
+        );
     }
 
     /// Put `part`, called `label` in the hint, on the cursor of `board`, the

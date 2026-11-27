@@ -1,8 +1,8 @@
 # Signex library format
 
 Status: normative for `snxlib/2` and `2.1`, `snxsym/v1` to `v4` and
-`snxfpt/1.1` to `1.5` (#3105, #2688, #2598). Section 8 describes the embedded 3D models of `snxfpt/1.4`
-(#3107, #3108).
+`snxfpt/1.1` to `1.5` and `1.7` (#3105, #2688, #2598, #3133). Section 8
+describes the embedded 3D models of `snxfpt/1.4` (#3107, #3108).
 
 This is the byte-level specification of a Signex component library, written
 so that an external converter can produce a library Signex opens and that
@@ -625,7 +625,7 @@ The writer chooses the lowest token the whole file needs:
 A reader accepts all four; the token in the file is ignored on save and
 recomputed.
 
-## 4. `.snxfpt` footprint envelope (`snxfpt/1`, `1.1` to `1.4`)
+## 4. `.snxfpt` footprint envelope (`snxfpt/1`, `1.1` to `1.5`, `1.7`)
 
 A TOML document. Coordinates are millimetres, rotations and angles in
 degrees.
@@ -681,6 +681,11 @@ points = [[x, y], ...]
 [[footprints.silk_f]]               # silk_f, silk_b, fab_f, fab_b when non-empty
 ...
 
+[[footprints.layer_graphics]]       # omitted while empty; snxfpt/1.7
+layer = "Mechanical1"
+[footprints.layer_graphics.graphic]
+...
+
 [footprints.body_3d]
 ...
 
@@ -697,6 +702,21 @@ points = [[x, y], ...]
   (`center`, `radius`), `arc` (`center`, `radius`, `start_deg`, `end_deg`,
   increasing-angle sweep), `text` (`position`, `content`, `size`, optional
   `frame = [w, h]`) or `polygon` (`vertices`).
+- `layer_graphics` (#3133) holds the graphics on every other board layer:
+  mechanical, assembly, courtyard, documentation and the rest. Each element
+  is `layer`, the board's own layer id (`Mechanical1` to `Mechanical32`,
+  `TopAssembly`, `BottomAssembly`, `TopCourtyard`, `Notes`, `Dimensions`,
+  ...: the names `.snxpcb` writes, not the `F.Fab`-style pad tokens), then
+  `[footprints.layer_graphics.graphic]` with the fields of one element of
+  the four lists above and its `kind` table. Silkscreen and fabrication
+  graphics stay in their own lists. The list is written only while it is
+  not empty and then makes the file `snxfpt/1.7` (section 4.4). A layer id
+  Signex does not know is kept as written; placing such a footprint on a
+  board, or one with a graphic on a copper layer, is refused, naming the
+  layer. Placement copies each graphic to the board layer of the same id
+  and names the mechanical layers the board's layer table does not list.
+  A converter writes a mechanical or assembly graphic here instead of
+  dropping it.
 - `courtyard` is one polygon on the top courtyard. **It is always written**,
   even when empty: an empty courtyard is `[footprints.courtyard]` followed by
   `points = []` and a blank line, in the same place as a non-empty one.
@@ -826,14 +846,16 @@ footprint is saved; it never deletes the `step/` file.
 
 | Token | When |
 |---|---|
-| `snxfpt/1.5` | any 1.5 content: a sketch linear pattern with a suppression list (#2688), or a sketch pour with corners other than Sharp (#2598) |
+| `snxfpt/1.7` | any footprint has graphics in `layer_graphics` (#3133) |
+| `snxfpt/1.5` | else, any 1.5 content: a sketch linear pattern with a suppression list (#2688), or a sketch pour with corners other than Sharp (#2598) |
 | `snxfpt/1.4` | else, the file embeds a STEP model (section 8) |
 | `snxfpt/1.3` | else, any footprint has generated features or a sketch pattern numbered other than row by row |
 | `snxfpt/1.2` | else, any sketch holds reference dimensions, pattern links or per-instance pad overrides |
 | `snxfpt/1.1` | otherwise |
 
-`snxfpt/1` is read but never written. A file whose footprints have no
-sketch, no generated features and no model always writes `snxfpt/1.1`. A
+`snxfpt/1` is read but never written; `snxfpt/1.6` is another change's
+token. A file whose footprints have no sketch, no generated features, no
+model and no `layer_graphics` always writes `snxfpt/1.1`. A
 build that does not know a token refuses the file by name. The 1.5 content
 lives in the sketch, which this document does not specify (section 9, item
 9), so a converter that leaves the sketch out never writes 1.5 and the
