@@ -149,7 +149,8 @@ impl BoardBakeError {
             | Self::VScoreNotALine { entity }
             | Self::NotPatternable { entity, .. }
             | Self::TooManyInstances { entity, .. }
-            | Self::Expression { entity, .. } => Some(entity),
+            | Self::Expression { entity, .. }
+            | Self::PatternDoesNotExpand { entity, .. } => Some(entity),
             Self::MissingPoint { point, .. } => Some(point),
             Self::Parameters(_) | Self::Solve(_) | Self::OutlineCount { .. } => None,
         }

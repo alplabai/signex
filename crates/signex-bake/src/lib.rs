@@ -31,6 +31,7 @@ pub mod silk;
 pub mod silk_ownership;
 pub mod traced_loops;
 pub mod vscore;
+pub mod warning;
 
 pub use array::{PatternSlot, bake_arrays, instance_at, pattern_slots};
 pub use board::{BoardBakeError, OutlineChecks, bake_board, outline_checks};
@@ -50,3 +51,4 @@ pub use silk_ownership::{
 };
 pub use traced_loops::TracedLoops;
 pub use vscore::bake_v_scores;
+pub use warning::BakeWarning;

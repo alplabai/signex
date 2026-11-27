@@ -31,12 +31,13 @@ use crate::layer_label::layer_id;
 use crate::open_ends::warn_open_profiles;
 use crate::profile::TraceError;
 use crate::traced_loops::TracedLoops;
+use crate::warning::{BakeWarning, ProfileAttr};
 
 pub fn bake_keepouts(
     sketch: &SketchData,
     solve: &FullSolveOutput,
     out: &mut Vec<FpKeepout>,
-    warnings: &mut Vec<String>,
+    warnings: &mut Vec<BakeWarning>,
 ) -> Result<(), SketchError> {
     let mut open = false;
     let mut loops = TracedLoops::default();
@@ -52,10 +53,10 @@ pub fn bake_keepouts(
             entity.kind,
             EntityKind::Line { .. } | EntityKind::Arc { .. }
         ) {
-            warnings.push(format!(
-                "entity {}: KeepoutAttr requires a Line or Arc seed (Circle seeds are not supported); skipping",
-                entity.id
-            ));
+            warnings.push(BakeWarning::SeedNotAnEdge {
+                entity: entity.id,
+                attr: ProfileAttr::Keepout,
+            });
             continue;
         }
         let attribute = format!("{attr:?}");
@@ -70,18 +71,25 @@ pub fn bake_keepouts(
                 forbids: map_kinds(attr.kinds),
             }),
             Err(TraceError::OpenChain) => open = true,
-            Err(TraceError::Branching) => warnings.push(format!(
-                "entity {}: KeepoutAttr profile branches at a vertex; skipping",
-                entity.id
-            )),
-            Err(other) => warnings.push(format!(
-                "entity {}: KeepoutAttr trace failed ({other:?}); skipping",
-                entity.id
-            )),
+            Err(TraceError::Branching) => warnings.push(BakeWarning::ProfileBranches {
+                entity: entity.id,
+                attr: ProfileAttr::Keepout,
+            }),
+            Err(error) => warnings.push(BakeWarning::TraceFailed {
+                entity: entity.id,
+                attr: ProfileAttr::Keepout,
+                error,
+            }),
         }
     }
     if open {
-        warn_open_profiles(sketch, solve, "Keepout", |e| e.keepout.is_some(), warnings);
+        warn_open_profiles(
+            sketch,
+            solve,
+            ProfileAttr::Keepout,
+            |e| e.keepout.is_some(),
+            warnings,
+        );
     }
     Ok(())
 }

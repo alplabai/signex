@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 
 use signex_bake::array::MAX_ARRAY_INSTANCES;
-use signex_bake::{bake_arrays, bake_pads};
+use signex_bake::{BakeWarning, bake_arrays, bake_pads};
 use signex_sketch::array::{Array, ArrayId, ArrayKind, NumberingScheme};
 use signex_sketch::attr::{PadAttr, PadKind, PadShape, PadSide, PasteAperturePattern};
 use signex_sketch::entity::{Entity, EntityKind};
@@ -49,7 +49,7 @@ fn solved(data: &SketchData) -> signex_sketch::solver::FullSolveOutput {
         .expect("fixture solves")
 }
 
-fn bake_array(kind: ArrayKind, data: &mut SketchData) -> (usize, Vec<String>) {
+fn bake_array(kind: ArrayKind, data: &mut SketchData) -> (usize, Vec<BakeWarning>) {
     data.arrays.push(Array {
         id: ArrayId::new(),
         kind,
@@ -62,10 +62,19 @@ fn bake_array(kind: ArrayKind, data: &mut SketchData) -> (usize, Vec<String>) {
     (out.len(), warnings)
 }
 
-fn assert_capped(baked: usize, warnings: &[String]) {
+fn assert_capped(baked: usize, warnings: &[BakeWarning]) {
     assert_eq!(baked, 0, "an over-cap array must bake nothing");
     assert!(
-        warnings.iter().any(|w| w.contains("instances")),
+        warnings.iter().any(|w| matches!(
+            w,
+            BakeWarning::ArrayOverCap {
+                limit: MAX_ARRAY_INSTANCES,
+                ..
+            } | BakeWarning::ArrayCountOverflows {
+                limit: MAX_ARRAY_INSTANCES,
+                ..
+            }
+        )),
         "the cap must be reported, got {warnings:?}"
     );
 }
@@ -193,7 +202,7 @@ fn array_count_typed_as_a_length_or_angle_is_skipped_with_a_warning() {
         assert!(
             warnings
                 .iter()
-                .any(|w| w.contains("plain number") && w.contains("array skipped")),
+                .any(|w| matches!(w, BakeWarning::ArrayCountNotANumber { .. })),
             "case {which}: {warnings:?}"
         );
     }
@@ -273,7 +282,7 @@ fn a_skipped_array_leaves_its_source_pad_baked() {
 
     assert_eq!(out.len(), 1, "the source pad must survive a skipped array");
     assert!(
-        warnings.iter().any(|w| w.contains("array skipped")),
+        warnings.contains(&BakeWarning::LinearCountRefused { source, count: 0 }),
         "{warnings:?}"
     );
 }

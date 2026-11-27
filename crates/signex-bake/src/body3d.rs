@@ -38,13 +38,14 @@ use signex_sketch::solver::FullSolveOutput;
 
 use crate::eval_util::{build_ctx, eval_mm};
 use crate::profile::{TraceError, trace_closed_profile};
+use crate::warning::BakeWarning;
 
 pub fn bake_body3d(
     sketch: &SketchData,
     solve: &FullSolveOutput,
     params_canonical: &HashMap<String, f64>,
     body_3d: &mut Body3D,
-    warnings: &mut Vec<String>,
+    warnings: &mut Vec<BakeWarning>,
 ) -> Result<(), SketchError> {
     let body_top_planes: Vec<&signex_sketch::plane::Plane> = sketch
         .planes
@@ -55,10 +56,9 @@ pub fn bake_body3d(
         return Ok(()); // no BodyTop plane → nothing to bake
     }
     if body_top_planes.len() > 1 {
-        warnings.push(format!(
-            "{} BodyTop planes found; only the first contributes to body_3d (multi-plane stack-up is not supported yet)",
-            body_top_planes.len()
-        ));
+        warnings.push(BakeWarning::BodyTopPlanes {
+            count: body_top_planes.len(),
+        });
     }
     let body_plane = body_top_planes[0];
     let plane_id = body_plane.id;
@@ -84,34 +84,31 @@ pub fn bake_body3d(
                     // narrowing to f32. A typo like `=1e40mm` would
                     // otherwise produce ±Inf with no warning.
                     if !z_mm.is_finite() {
-                        warnings.push(format!(
-                            "BodyTop plane offset_z_expr `{offset_z_expr}` evaluated to non-finite {z_mm}; keeping prior offset_z_mm = {}",
-                            body_3d.offset_z_mm
-                        ));
+                        warnings.push(BakeWarning::BodyOffsetNotFinite {
+                            expr: offset_z_expr,
+                            value: z_mm,
+                            kept: body_3d.offset_z_mm,
+                        });
                     } else if z_mm.abs() > f32::MAX as f64 {
-                        warnings.push(format!(
-                            "BodyTop plane offset_z_expr `{offset_z_expr}` evaluated to {z_mm} which exceeds f32 range; keeping prior offset_z_mm = {}",
-                            body_3d.offset_z_mm
-                        ));
+                        warnings.push(BakeWarning::BodyOffsetOutOfRange {
+                            expr: offset_z_expr,
+                            value: z_mm,
+                            kept: body_3d.offset_z_mm,
+                        });
                     } else {
                         body_3d.offset_z_mm = z_mm as f32;
                     }
                 }
-                Err(e) => warnings.push(format!(
-                    "BodyTop plane offset_z_expr `{offset_z_expr}` failed to evaluate ({e}); keeping prior offset_z_mm = {}",
-                    body_3d.offset_z_mm
-                )),
+                Err(detail) => warnings.push(BakeWarning::BodyOffsetFailed {
+                    expr: offset_z_expr,
+                    detail,
+                    kept: body_3d.offset_z_mm,
+                }),
             }
         }
-        Err(TraceError::OpenChain) => warnings.push(
-            "Body3D extrude: profile on BodyTop plane is not closed (open chain); keeping prior outline".into(),
-        ),
-        Err(TraceError::Branching) => warnings.push(
-            "Body3D extrude: profile on BodyTop plane branches at a vertex; keeping prior outline".into(),
-        ),
-        Err(other) => warnings.push(format!(
-            "Body3D extrude: trace failed ({other:?}); keeping prior outline"
-        )),
+        Err(TraceError::OpenChain) => warnings.push(BakeWarning::BodyProfileOpen),
+        Err(TraceError::Branching) => warnings.push(BakeWarning::BodyProfileBranches),
+        Err(error) => warnings.push(BakeWarning::BodyTraceFailed { error }),
     }
     Ok(())
 }
@@ -240,7 +237,11 @@ mod tests {
         assert!(body.outline.is_some(), "outline should still bake");
         assert_eq!(body.offset_z_mm, 7.5, "offset_z stays put when expr fails");
         assert!(
-            warnings.iter().any(|w| w.contains("offset_z_expr")),
+            warnings.iter().any(|w| matches!(
+                w,
+                BakeWarning::BodyOffsetFailed { expr, kept, .. }
+                    if expr == "(((bad" && *kept == 7.5
+            )),
             "expected offset_z parse warning, got {warnings:?}"
         );
     }
