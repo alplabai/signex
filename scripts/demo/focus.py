@@ -26,6 +26,14 @@ NESTED_KEYS = {"ends", "results", "edits", "args", "tracks", "vias"}
 PAD_MM = 2.54  # drawing margin around the edited items (a part's body)
 PAD_PX = 16  # screen margin around the mapped box
 MAX_RESIDUAL_PX = 40.0  # a view fit worse than this is not trusted
+INLIER_PX = 24.0  # how far outside its changed box a pair's centre may land
+# Below this many raw pixels per mm (the whole sheet in view) a part is a few
+# pixels across, and even the largest zoom shows a smudge: such a step stays
+# an overview. The story frames its work first instead (zoom_to_fit).
+MIN_PX_PER_MM = 6.0
+# The changed box stands in for a step only when it is this long: a smaller
+# change (a marker on a tiny part) is not worth a zoom.
+MIN_CHANGED_PX = 80.0
 
 
 def _number(v) -> bool:
@@ -82,11 +90,9 @@ def center(box) -> tuple[float, float]:
     return (box[0] + box[2]) / 2, (box[1] + box[3]) / 2
 
 
-def fit_view(pairs: list[tuple[list[float], list[float]]]) -> dict | None:
-    """The camera `px = scale * mm + offset` that best maps the mm boxes onto
-    their pixel boxes, from their centres (least squares, one scale), or from
-    their sizes when every centre is the same point. None when it cannot be
-    solved or fits worse than MAX_RESIDUAL_PX."""
+def _solve(pairs: list[tuple[list[float], list[float]]]) -> dict | None:
+    """Least squares on the box centres, one scale for both axes; from the
+    box sizes when every centre is the same point."""
     pts = [(center(w), center(p)) for w, p in pairs]
     if not pts:
         return None
@@ -110,13 +116,57 @@ def fit_view(pairs: list[tuple[list[float], list[float]]]) -> dict | None:
         scale = statistics.median(ratios)
     if not scale > 0:
         return None
-    view = {"scale": scale, "dx": px - scale * mx, "dy": py - scale * my}
-    residual = statistics.median(
-        abs(view["scale"] * w[0] + view["dx"] - p[0]) + abs(view["scale"] * w[1] + view["dy"] - p[1])
-        for w, p in pts
+    return {"scale": scale, "dx": px - scale * mx, "dy": py - scale * my}
+
+
+def _residual(view: dict, pairs) -> float:
+    return statistics.median(
+        abs(view["scale"] * cw[0] + view["dx"] - cp[0]) + abs(view["scale"] * cw[1] + view["dy"] - cp[1])
+        for cw, cp in ((center(w), center(p)) for w, p in pairs)
     )
-    view["residual"] = residual
-    return view if residual <= MAX_RESIDUAL_PX else None
+
+
+def _inliers(view: dict, pairs) -> list:
+    """The pairs whose mm centre lands inside their changed box (with a
+    margin). A step that placed two parts far apart, whose changed box
+    caught only one of them, is not one."""
+    keep = []
+    for w, p in pairs:
+        cx, cy = center(to_screen(w, view))
+        if p[0] - INLIER_PX <= cx <= p[2] + INLIER_PX and p[1] - INLIER_PX <= cy <= p[3] + INLIER_PX:
+            keep.append((w, p))
+    return keep
+
+
+def fit_view(pairs: list[tuple[list[float], list[float]]]) -> dict | None:
+    """The camera `px = scale * mm + offset` that best maps the mm boxes onto
+    their pixel boxes. With three pairs or more, every model solved from two
+    of them (and from all) is scored by how many pairs it explains, and the
+    best is solved again on those, so one pair whose changed box caught the
+    wrong thing does not pull the view off. None when it cannot be solved or
+    fits worse than MAX_RESIDUAL_PX."""
+    if not pairs:
+        return None
+    used = pairs
+    if len(pairs) >= 3:
+        candidates = [_solve(pairs)] + [
+            _solve([a, b]) for k, a in enumerate(pairs) for b in pairs[k + 1 :]
+        ]
+        best: list = []
+        for view in candidates:
+            if view is None:
+                continue
+            inliers = _inliers(view, pairs)
+            if len(inliers) > len(best):
+                best = inliers
+        if len(best) >= 2:
+            used = best
+    view = _solve(used)
+    if view is None:
+        return None
+    view["residual"] = _residual(view, used)
+    view["pairs"] = len(used)
+    return view if view["residual"] <= MAX_RESIDUAL_PX else None
 
 
 def to_screen(box: list[float], view: dict) -> list[float]:
@@ -134,9 +184,11 @@ def focus_rects(steps: list[dict], changed: dict[int, list[float]], size: tuple[
     """The screen box (pixels) each step happens in, or None for an overview
     (the whole window). `changed[i]` is the box of pixels step i changed.
 
-    A step with a mm box maps it through its view's fit; when that view
-    could not be fitted, the changed box stands in. A step with no mm box
-    (a check, a layer toggle, a fit) is an overview."""
+    A step with a mm box maps it through its view's fit, so everything it
+    placed is in the box (a net label's own position too, not only the wire
+    it sits on); when that view could not be fitted, a large enough changed
+    box stands in. A step with no mm box (a check, a layer toggle, a fit),
+    or in a view zoomed out too far to show a part, is an overview."""
     by_view: dict[int, list] = {}
     for i, step in enumerate(steps):
         if step.get("world") and i in changed and not step.get("overview"):
@@ -147,9 +199,12 @@ def focus_rects(steps: list[dict], changed: dict[int, list[float]], size: tuple[
         box = None
         if not step.get("overview") and step.get("visual", True):
             view = views.get(step.get("view", 0))
-            if step.get("world") and view:
+            if view and view["scale"] < MIN_PX_PER_MM:
+                box = None
+            elif step.get("world") and view:
                 box = to_screen(pad(step["world"], PAD_MM), view)
-            elif i in changed:
+            elif i in changed and max(changed[i][2] - changed[i][0],
+                                      changed[i][3] - changed[i][1]) >= MIN_CHANGED_PX:
                 box = changed[i]
         if box is not None:
             box = clamp_box(pad(box, PAD_PX), size)

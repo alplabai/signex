@@ -11,6 +11,10 @@ See docs/DEMO_VIDEOS.md, "Edit pass".
 
 from __future__ import annotations
 
+from pathlib import Path
+
+import ttf_metrics
+
 FPS = 30
 LEAD = 0.4  # s kept before a step's command
 SETTLE = 0.7  # s after a visual step's answer for the window to draw it
@@ -166,10 +170,21 @@ def ass_text(text: str) -> str:
     return text.replace("\\", "\\\\").replace("{", "(").replace("}", ")").replace("\n", " ")
 
 
+CAPTION_FONT = Path(__file__).resolve().parents[2] / "crates/signex-app/assets/fonts/Inter-SemiBold.ttf"
+
+# The caption's box by theme, ASS colours (&HBBGGRR) and alphas (00 opaque):
+# (fill, fill alpha, edge, edge alpha, edge width). On the light canvas a
+# dark box; on the dark canvas a dark box would vanish, so it is a lighter
+# slate with a faint light edge. The text is white on both.
+CAPTION_BOX = {
+    "graphite_light": ("&H1E1A16&", "&H38&", "&H1E1A16&", "&HFF&", 0),
+    "graphite_dark": ("&H4A423A&", "&H20&", "&HFFFFFF&", "&H90&", 1.5),
+}
+
+
 def caption_style(out: tuple[int, int]) -> dict:
     """Caption size and place: about 6% of the height in landscape, 4.6% of
-    the height on the taller phone frame; always bottom centre, on a
-    translucent dark box that reads on the light and the dark theme."""
+    the height on the taller phone frame; always bottom centre."""
     width, height = out
     portrait = height > width
     size = round(height * (0.046 if portrait else 0.058))
@@ -177,8 +192,43 @@ def caption_style(out: tuple[int, int]) -> dict:
         "size": size,
         "margin_v": round(height * (0.08 if portrait else 0.05)),
         "margin_h": round(width * 0.06),
-        "box": round(size * 0.35),
+        "pad_h": round(size * 0.55),
+        "pad_v": round(size * 0.3),
     }
+
+
+def caption_box(text: str, out: tuple[int, int], font=None) -> dict:
+    """The caption wrapped to fit the frame, and ONE box around all of its
+    lines: as wide as the longest line, as tall as the lines, centred, its
+    bottom MarginV above the frame's. Widths are the font's own advances."""
+    width, height = out
+    style = caption_style(out)
+    size = style["size"]
+    room = width - 2 * style["margin_h"] - 2 * style["pad_h"]
+    lines = ttf_metrics.wrap(font, text, size, room)
+    text_w = max(ttf_metrics.width(font, line, size) for line in lines) if lines else 0
+    box_w = round(text_w + 2 * style["pad_h"])
+    box_h = round(len(lines) * size + 2 * style["pad_v"])
+    bottom = height - style["margin_v"]
+    return {
+        "lines": lines,
+        "x": round((width - box_w) / 2),
+        "y": bottom - box_h,
+        "w": box_w,
+        "h": box_h,
+        "text_x": width // 2,
+        "text_y": bottom - style["pad_v"],
+        "radius": round(size * 0.25),
+    }
+
+
+def rounded_rect(w: int, h: int, r: int) -> str:
+    """An ASS drawing of a w x h rectangle with corners of radius r."""
+    r = max(0, min(r, w // 2, h // 2))
+    k = round(r * 0.4477)  # 1 - 0.5523, the Bezier circle constant
+    return (f"m {r} 0 l {w - r} 0 b {w - k} 0 {w} {k} {w} {r} l {w} {h - r} "
+            f"b {w} {h - k} {w - k} {h} {w - r} {h} l {r} {h} b {k} {h} 0 {h - k} 0 {h - r} "
+            f"l 0 {r} b 0 {k} {k} 0 {r} 0")
 
 
 def ass_document(out: tuple[int, int], events: list[str], *, title_colour: str = "&H00FFFFFF",
@@ -192,12 +242,14 @@ def ass_document(out: tuple[int, int], events: list[str], *, title_colour: str =
            "BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding")
     return "\n".join([
         "[Script Info]", "ScriptType: v4.00+", f"PlayResX: {width}", f"PlayResY: {height}",
-        "WrapStyle: 0", "ScaledBorderAndShadow: yes", "", "[V4+ Styles]", fmt,
-        # BorderStyle 3: the outline colour is an opaque box behind the text;
-        # alpha 0x50 leaves the picture faintly visible through it.
-        f"Style: Caption,Inter SemiBold,{style['size']},&H00FFFFFF,&H00FFFFFF,&H50101214,"
-        f"&H00000000,0,0,0,0,100,100,0,0,3,{style['box']},0,2,{style['margin_h']},"
-        f"{style['margin_h']},{style['margin_v']},1",
+        # WrapStyle 2: lines break only at the \N caption_box put in.
+        "WrapStyle: 2", "ScaledBorderAndShadow: yes", "", "[V4+ Styles]", fmt,
+        # The box is a drawing of its own (caption_events), not a per-line
+        # BorderStyle 3 box, which draws one box per line.
+        f"Style: Caption,Inter SemiBold,{style['size']},&H00FFFFFF,&H00FFFFFF,&H00000000,"
+        f"&H00000000,0,0,0,0,100,100,0,0,1,0,0,2,0,0,0,1",
+        "Style: Box,Inter,10,&H00FFFFFF,&H00FFFFFF,&H00FFFFFF,&H00000000,"
+        "0,0,0,0,100,100,0,0,1,0,0,7,0,0,0,1",
         f"Style: Title,Inter SemiBold,{title},{title_colour},{title_colour},&H00000000,"
         f"&H00000000,0,0,0,0,100,100,0,0,1,0,0,8,40,40,0,1",
         f"Style: Sub,Inter Medium,{sub},{sub_colour},{sub_colour},&H00000000,"
@@ -208,12 +260,26 @@ def ass_document(out: tuple[int, int], events: list[str], *, title_colour: str =
     ])
 
 
-def caption_events(steps: list[dict], spans: dict[int, tuple[float, float]]) -> list[str]:
+def caption_events(steps: list[dict], spans: dict[int, tuple[float, float]],
+                   out: tuple[int, int], theme: str = "graphite_light") -> list[str]:
+    """Per step: its box (layer 1) and its wrapped text (layer 2), both
+    fading in and out together."""
+    font = ttf_metrics.load(str(CAPTION_FONT))
+    fill, fill_a, edge, edge_a, edge_w = CAPTION_BOX[theme]
     events = []
     for i in sorted(spans):
         begin, end = spans[i]
-        events.append(f"Dialogue: 2,{ass_time(begin)},{ass_time(end)},Caption,,0,0,0,,"
-                      f"{ass_text(steps[i]['caption'])}")
+        box = caption_box(steps[i]["caption"].replace("\n", " "), out, font)
+        if not box["lines"]:
+            continue
+        when = f"{ass_time(begin)},{ass_time(end)}"
+        events.append(
+            f"Dialogue: 1,{when},Box,,0,0,0,,{{\\an7\\pos({box['x']},{box['y']})\\fad(120,120)"
+            f"\\1c{fill}\\1a{fill_a}\\3c{edge}\\3a{edge_a}\\bord{edge_w}\\shad0\\p1}}"
+            f"{rounded_rect(box['w'], box['h'], box['radius'])}{{\\p0}}")
+        text = "\\N".join(ass_text(line) for line in box["lines"])
+        events.append(f"Dialogue: 2,{when},Caption,,0,0,0,,"
+                      f"{{\\an2\\pos({box['text_x']},{box['text_y']})\\fad(120,120)}}{text}")
     return events
 
 

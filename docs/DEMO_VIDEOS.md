@@ -152,25 +152,41 @@ twelve seconds, the landscape cut sped up).
   it. The agent socket has no query for the view's camera, so the mm-to-pixel
   mapping is measured from the capture: within one view every step that
   changed the picture pairs its mm box with the box of pixels that changed,
-  and one scale and offset are fitted to the pairs. Each step's box, padded,
-  is mapped through it; where a view cannot be fitted, the changed pixels
-  stand in. A step with no box (a check, a layer toggle, a Fit) is an
-  overview: the whole window, or on the phone the full height around the
-  last focus. The rects land in `<name>.focus.json` in the work folder
+  and one scale and offset are fitted to the pairs. A pair whose changed box
+  caught only part of the step (two ground ports far apart, one of them
+  found) is left out of the fit: the model that the most pairs agree with
+  wins. Each step's whole mm box, padded, is mapped through it, so what it
+  placed is in its rect: a net label's own position, not only the wire it
+  sits on. Where a view cannot be fitted, the changed pixels stand in when
+  they are at least 80 px long. A step with no box (a check, a layer
+  toggle, a Fit) is an overview: the whole window, or on the phone the full
+  height around the last focus. So is a step in a view zoomed out under 6
+  raw px per mm (the whole sheet), where a part is a few pixels across and
+  any zoom shows a smudge, and a step whose only change is a small marker.
+  The rects land in `<name>.focus.json` in the work folder
   (`DEMO_KEEP_WORK=1` keeps it).
 - **Zoom.** The crop around a step's rect keeps the output's aspect and
   enlarges a raw pixel at most 2.4 times. The camera eases from one crop to
-  the next as a step begins.
+  the next as a step begins. A readable zoom comes from the story, not the
+  crop: a story frames its build area with `zoom_to_fit` before its small
+  edits (the agent channel has no zoom-to-area command). The schematic story
+  places the connector and the LED, the two ends of the circuit, first, and
+  fits the view to them, so every later part and wire lands in a framed
+  view.
 - **Time.** The app's start is dropped. Each step keeps 0.4 s before its
   command, its action and a hold just long enough to read the caption (1.2
   to 3 s); idle time past that is cut. An action longer than 1.5 s is sped
   up 2 to 4 times.
 - **Cards.** A title card (the Signex mark and the story's title) opens the
   video and an end card closes it, in the theme's colours, each faded in
-  and out; the cut fades in and out of the same colour.
-- **Captions.** Bottom centre, in Inter, on a translucent dark box that reads
-  on both themes; about 6% of the height in landscape and 4.6% on the phone
-  frame.
+  and out; the cut fades in and out of the same colour. The mark is blended
+  with its transparency, in RGB.
+- **Captions.** Bottom centre, in white Inter, about 6% of the height in
+  landscape and 4.6% on the phone frame. A caption is wrapped into even
+  lines by the font's own widths (`ttf_metrics.py`) and drawn on ONE
+  rounded box around all of its lines. In Graphite Light the box is dark
+  and translucent; in Graphite Dark it is a lighter slate with a faint light
+  edge, since a dark box vanishes on the dark canvas.
 
 The pure parts (the window size rule, the focus rects, the timeline and the
 camera) are unit-tested without a display:

@@ -96,6 +96,35 @@ class Captions(unittest.TestCase):
         self.assertGreater(phone["size"], land["size"])
         self.assertGreaterEqual(land["size"], 40)
 
+    def test_a_long_phone_caption_wraps_inside_one_box(self):
+        font = tl.ttf_metrics.load(str(tl.CAPTION_FONT))
+        self.assertIsNotNone(font)
+        out = (1080, 1350)
+        text = "Place a two-pin connector and a green LED from the stock library"
+        box = tl.caption_box(text, out, font)
+        self.assertGreater(len(box["lines"]), 1)
+        size = tl.caption_style(out)["size"]
+        widest = max(font.width(line, size) for line in box["lines"])
+        self.assertGreaterEqual(box["w"], widest)
+        self.assertEqual(box["h"], len(box["lines"]) * size + 2 * tl.caption_style(out)["pad_v"])
+        self.assertAlmostEqual(box["x"] + box["w"] / 2, out[0] / 2, delta=1)
+        self.assertLessEqual(box["x"] + box["w"], out[0])
+
+    def test_each_caption_is_one_box_event_and_one_text_event(self):
+        steps = [{"caption": "Place a two-pin connector and a green LED from the stock library"}]
+        for theme in ("graphite_light", "graphite_dark"):
+            events = tl.caption_events(steps, {0: (1.0, 3.0)}, (1080, 1350), theme)
+            self.assertEqual(len(events), 2)
+            self.assertIn("\\p1", events[0])
+            self.assertIn("\\N", events[1])
+        dark = tl.caption_events(steps, {0: (1.0, 3.0)}, (1280, 720), "graphite_dark")[0]
+        self.assertIn("\\bord1.5", dark)  # the light edge that reads on the dark canvas
+
+    def test_the_font_widths_are_the_fonts_own(self):
+        font = tl.ttf_metrics.load(str(tl.CAPTION_FONT))
+        self.assertGreater(font.width("WWWW", 40), font.width("iiii", 40) * 2)
+        self.assertEqual(tl.ttf_metrics.wrap(font, "a b", 40, 10_000), ["a b"])
+
     def test_caption_text_cannot_inject_override_tags(self):
         self.assertEqual(tl.ass_text("a {\\b1} b"), "a (\\\\b1) b")
 

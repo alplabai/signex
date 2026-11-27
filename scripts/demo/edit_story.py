@@ -152,7 +152,7 @@ def main_cut(a, parts, crops, spans, steps, raw_size, profile, work) -> tuple[Pa
     padded, offset = tl.letterbox(raw_size, out_size[0] / out_size[1])
     keys = tl.camera_keys(spans, crops)
     ass = work / f"{a.name}-{profile}.ass"
-    ass.write_text(tl.ass_document(out_size, tl.caption_events(steps, spans)))
+    ass.write_text(tl.ass_document(out_size, tl.caption_events(steps, spans, out_size, a.theme)))
     total = tl.length(parts)
     graph = (
         tl.cut_filter(parts)
@@ -176,9 +176,14 @@ def card(a, profile: str, lines: list[tuple[str, str]], path: Path, work: Path) 
     ass.write_text(tl.ass_document(out_size, tl.card_events(out_size, lines, 0.58),
                                    title_colour=title_colour, sub_colour=sub_colour))
     mark = round(min(out_size) * 0.26)
+    # The mark's PNG is transparent around the S. Keep it RGBA through the
+    # scale and blend the card in RGB, converting to YUV once afterwards: a
+    # blend in YUV left a lighter square around the mark.
     graph = (
-        f"[1:v]scale={mark}:-1:flags=lanczos[m];"
-        f"[0:v][m]overlay=(W-w)/2:H*0.54-h:shortest=1,setsar=1,ass={ass}:fontsdir={FONTS},"
+        f"[1:v]format=rgba,scale={mark}:-1:flags=lanczos,format=rgba[m];"
+        f"[0:v]format=rgb24[bg];"
+        f"[bg][m]overlay=(W-w)/2:H*0.54-h:shortest=1:format=rgb:alpha=straight,"
+        f"format=yuv420p,setsar=1,ass={ass}:fontsdir={FONTS},"
         f"fade=t=in:st=0:d={tl.FADE}:color={bg},"
         f"fade=t=out:st={tl.CARD - tl.FADE:.3f}:d={tl.FADE}:color={bg}[v]"
     )

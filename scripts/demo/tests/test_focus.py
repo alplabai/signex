@@ -66,8 +66,43 @@ class ViewFit(unittest.TestCase):
         pairs = [(worlds[0], [900, 400, 910, 410]), (worlds[1], [100, 400, 110, 410])]
         self.assertIsNone(focus.fit_view(pairs))
 
+    def test_a_step_whose_changed_box_caught_one_of_two_parts_does_not_pull_the_view(self):
+        # The wiring view of the schematic story: wires, then two GND ports
+        # far apart whose changed box caught only the left one, then the
+        # VIN label left of R1.
+        worlds = [[104, 100, 123, 102], [130, 100, 147, 101], [111, 102, 112, 108],
+                  [111.76, 107.95, 162.56, 107.95], [116.84, 100.33, 116.84, 100.33]]
+        pairs = [(w, self.camera(w)) for w in worlds]
+        left_port = self.camera([111.76, 107.95, 111.76, 107.95])
+        pairs[3] = (worlds[3], focus.pad(left_port, 20))
+        pairs[4] = (worlds[4], focus.pad(self.camera(worlds[4]), 10))
+        view = focus.fit_view(pairs)
+        self.assertAlmostEqual(view["scale"], 8.0, places=3)
+        self.assertEqual(view["pairs"], 4)
+        # the label's own position lands inside its focus rect
+        steps = [{"world": w, "overview": False, "visual": True, "view": 1} for w in worlds]
+        rects, _ = focus.focus_rects(steps, dict(enumerate(p for _, p in pairs)), (1280, 720))
+        lx, ly = self.camera(worlds[4])[:2]
+        self.assertTrue(rects[4][0] <= lx <= rects[4][2] and rects[4][1] <= ly <= rects[4][3])
+
 
 class FocusRects(unittest.TestCase):
+    def test_a_view_zoomed_out_to_the_whole_sheet_is_not_zoomed_into(self):
+        def px(w):
+            return [3 * w[0] + 100, 3 * w[1] + 50, 3 * w[2] + 100, 3 * w[3] + 50]
+
+        worlds = [[100, 100, 104, 103], [125, 98, 129, 102], [148, 98, 152, 102]]
+        steps = [{"world": w, "overview": False, "visual": True, "view": 0} for w in worlds]
+        rects, views = focus.focus_rects(steps, {i: px(w) for i, w in enumerate(worlds)},
+                                         (1280, 720))
+        self.assertLess(views[0]["scale"], focus.MIN_PX_PER_MM)
+        self.assertEqual(rects, [None, None, None])
+
+    def test_a_small_changed_box_alone_is_no_zoom(self):
+        steps = [{"world": None, "overview": False, "visual": True, "view": 0}]
+        rects, _ = focus.focus_rects(steps, {0: [600, 300, 640, 340]}, (1280, 720))
+        self.assertEqual(rects, [None])
+
     def test_steps_map_through_their_view_and_overviews_stay_whole(self):
         size = (1280, 720)
 
@@ -89,11 +124,11 @@ class FocusRects(unittest.TestCase):
             self.assertAlmostEqual(got, want, places=3)
 
     def test_a_view_that_cannot_fit_falls_back_to_the_changed_box(self):
-        steps = [{"world": [100, 100, 101, 101], "overview": False, "visual": True, "view": 0}]
-        rects, _ = focus.focus_rects(steps, {0: [100, 100, 100.5, 100.5]}, (1280, 720))
-        # one pair whose pixel box is too small for a size fit: changed box
-        self.assertEqual(rects[0], focus.clamp_box(focus.pad([100, 100, 100.5, 100.5],
-                                                             focus.PAD_PX), (1280, 720)))
+        # one pair whose mm box is a point: no size fit, so the changed box
+        steps = [{"world": [100, 100, 100.5, 100.5], "overview": False, "visual": True, "view": 0}]
+        changed = [100, 100, 300, 200]
+        rects, _ = focus.focus_rects(steps, {0: changed}, (1280, 720))
+        self.assertEqual(rects[0], focus.clamp_box(focus.pad(changed, focus.PAD_PX), (1280, 720)))
 
     def test_frame_rect_keeps_the_aspect_the_zoom_limit_and_the_frame(self):
         size = (1280, 720)
