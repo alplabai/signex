@@ -9,9 +9,7 @@
 //!   socket).
 //! - Windows: a Job object, one process, a memory cap, killed with the job.
 
-use std::process::{Child, Command, ExitStatus};
-
-use signex_notebook::cell::CellError;
+use std::process::{Child, Command};
 
 use crate::CellLimits;
 
@@ -19,6 +17,11 @@ use crate::CellLimits;
 mod unix;
 #[cfg(windows)]
 mod windows;
+
+#[cfg(unix)]
+pub(crate) use unix::limit_error;
+#[cfg(windows)]
+pub(crate) use windows::limit_error;
 
 /// What holds a started worker: its process group or its job. Dropping it
 /// kills what is left (Windows), and [`Guard::kill`] kills it now.
@@ -40,25 +43,35 @@ pub(crate) fn prepare(command: &mut Command, limits: &CellLimits, seconds: u32) 
 
 /// Put the started `child` under its guard; an error means it is not
 /// confined and must not run.
+#[cfg(unix)]
+pub(crate) fn attach(child: &Child, _limits: &CellLimits) -> std::io::Result<Guard> {
+    Ok(Guard { group: child.id() })
+}
+
+/// Put the started `child` under its guard; an error means it is not
+/// confined and must not run.
+#[cfg(windows)]
 pub(crate) fn attach(child: &Child, limits: &CellLimits) -> std::io::Result<Guard> {
-    #[cfg(unix)]
-    {
-        let _unused = limits;
-        Ok(Guard { group: child.id() })
-    }
-    #[cfg(windows)]
-    {
-        let job = windows::Job::create(limits)?;
-        job.assign(child)?;
-        Ok(Guard { job })
-    }
-    #[cfg(not(any(unix, windows)))]
-    {
-        let _unused = (child, limits);
-        Err(std::io::Error::other(
-            "notebook cells run only where the worker can be confined",
-        ))
-    }
+    let job = windows::Job::create(limits)?;
+    job.assign(child)?;
+    Ok(Guard { job })
+}
+
+/// Nowhere else can a worker be confined, so none runs.
+#[cfg(not(any(unix, windows)))]
+pub(crate) fn attach(_child: &Child, _limits: &CellLimits) -> std::io::Result<Guard> {
+    Err(std::io::Error::other(
+        "notebook cells run only where the worker can be confined",
+    ))
+}
+
+/// No OS limit names a reason a worker ended here.
+#[cfg(not(any(unix, windows)))]
+pub(crate) fn limit_error(
+    _status: std::process::ExitStatus,
+    _limits: &CellLimits,
+) -> Option<signex_notebook::cell::CellError> {
+    None
 }
 
 impl Guard {
@@ -68,19 +81,5 @@ impl Guard {
         unix::kill_group(self.group);
         #[cfg(windows)]
         self.job.kill();
-    }
-}
-
-/// The cell error a worker that ended with no answer stands for, when an
-/// OS limit ended it.
-pub(crate) fn limit_error(status: ExitStatus, limits: &CellLimits) -> Option<CellError> {
-    #[cfg(unix)]
-    return unix::limit_error(status, limits);
-    #[cfg(windows)]
-    return windows::limit_error(status, limits);
-    #[cfg(not(any(unix, windows)))]
-    {
-        let _unused = (status, limits);
-        None
     }
 }

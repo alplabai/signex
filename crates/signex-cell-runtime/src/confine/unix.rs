@@ -88,7 +88,7 @@ pub(super) fn kill_group(group: u32) {
 /// A worker killed by the CPU-time cap ran past its time; one killed for
 /// memory (the kernel's out-of-memory kill, or an abort on a failed
 /// allocation) went past its memory cap.
-pub(super) fn limit_error(status: ExitStatus, limits: &CellLimits) -> Option<CellError> {
+pub(crate) fn limit_error(status: ExitStatus, limits: &CellLimits) -> Option<CellError> {
     match status.signal()? {
         libc::SIGXCPU => Some(CellError::TimedOut {
             seconds: limits.cell_seconds,

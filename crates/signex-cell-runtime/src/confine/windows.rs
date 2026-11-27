@@ -90,7 +90,7 @@ impl Drop for Job {
 }
 
 /// A worker the job's memory cap stopped went past its memory limit.
-pub(super) fn limit_error(status: ExitStatus, limits: &CellLimits) -> Option<CellError> {
+pub(crate) fn limit_error(status: ExitStatus, limits: &CellLimits) -> Option<CellError> {
     let code = u32::from_ne_bytes(status.code()?.to_ne_bytes());
     OUT_OF_MEMORY.contains(&code).then(|| CellError::Raised {
         line: None,

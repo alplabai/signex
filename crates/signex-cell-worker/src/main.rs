@@ -69,14 +69,15 @@ fn run(request: &WorkerRequest) -> RunOutput {
 
 /// Python and the libraries are loaded: from here no new program and no
 /// network socket, whatever the cell does.
+#[cfg(target_os = "linux")]
 fn close_os(request: &WorkerRequest) -> Result<(), String> {
-    #[cfg(target_os = "linux")]
-    return linux::close(request);
-    #[cfg(not(target_os = "linux"))]
-    {
-        let _unused = request;
-        Ok(())
-    }
+    linux::close(request)
+}
+
+/// Elsewhere the app's limits on the process are the OS layer.
+#[cfg(not(target_os = "linux"))]
+fn close_os(_request: &WorkerRequest) -> Result<(), String> {
+    Ok(())
 }
 
 fn worker_error(message: String) -> RunOutput {
