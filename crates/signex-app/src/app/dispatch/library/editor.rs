@@ -319,7 +319,7 @@ impl Signex {
         if on_board {
             return self.apply_board_sketch_edit(msg);
         }
-        use crate::library::editor::footprint::state::FootprintContextAction as MenuAction;
+        use crate::library::editor::footprint::FootprintContextAction as MenuAction;
         // What the dispatcher answers beside the editor's own edit.
         let mut answered = Task::none();
         // v0.26-E — clipboard ops need both `pad_clipboard` and the

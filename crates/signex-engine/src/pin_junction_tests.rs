@@ -548,12 +548,18 @@ fn a_moved_pin_gets_its_dot_where_another_pin_already_sat_bare() {
     add_pin(&mut sheet, "TP2", (50.0, 40.0));
     let tp1 = add_pin(&mut sheet, "TP1", (50.0, 10.0));
     let mut engine = Engine::new(sheet).unwrap();
-    assert_eq!(bare_pin_taps(engine.document()), vec![Point::new(50.0, 40.0)]);
+    assert_eq!(
+        bare_pin_taps(engine.document()),
+        vec![Point::new(50.0, 40.0)]
+    );
 
     let part = SelectedItem::new(tp1, SelectedKind::Symbol);
     mv(&mut engine, vec![part], 0.0, 30.0, false);
     assert_eq!(dots(&engine), vec![Point::new(50.0, 40.0)]);
-    assert!(one_net(engine.document(), &[tp1, j1]), "TP1 joins J1's wire");
+    assert!(
+        one_net(engine.document(), &[tp1, j1]),
+        "TP1 joins J1's wire"
+    );
     assert!(crossed_notices(&mut engine).is_empty());
 }
 
@@ -584,9 +590,10 @@ fn a_power_flag_mid_wire_does_not_refuse_the_dot() {
     let j1 = add_pin(&mut sheet, "J1", (0.0, 40.0));
     add_wire(&mut sheet, (0.0, 40.0), (100.0, 40.0));
     let flag_lib = "power:PWR_FLAG";
-    sheet
-        .lib_symbols
-        .insert(flag_lib.to_string(), lib_symbol(flag_lib, vec![lib_pin("1", 0.0)]));
+    sheet.lib_symbols.insert(
+        flag_lib.to_string(),
+        lib_symbol(flag_lib, vec![lib_pin("1", 0.0)]),
+    );
     let flag = place(&mut sheet, "#FLG1", flag_lib, Point::new(50.0, 40.0));
     let port = sheet
         .symbols
@@ -615,7 +622,10 @@ fn turning_a_part_about_its_own_bare_pin_leaves_it_bare() {
     add_wire(&mut sheet, (0.0, 40.0), (100.0, 40.0));
     let tp1 = add_pin(&mut sheet, "TP1", (50.0, 40.0));
     let mut engine = Engine::new(sheet).unwrap();
-    assert_eq!(bare_pin_taps(engine.document()), vec![Point::new(50.0, 40.0)]);
+    assert_eq!(
+        bare_pin_taps(engine.document()),
+        vec![Point::new(50.0, 40.0)]
+    );
 
     engine
         .execute(Command::TransformSelection {
@@ -626,7 +636,10 @@ fn turning_a_part_about_its_own_bare_pin_leaves_it_bare() {
         })
         .unwrap();
     assert!(dots(&engine).is_empty(), "no dot: {:?}", dots(&engine));
-    assert_eq!(bare_pin_taps(engine.document()), vec![Point::new(50.0, 40.0)]);
+    assert_eq!(
+        bare_pin_taps(engine.document()),
+        vec![Point::new(50.0, 40.0)]
+    );
 }
 
 /// #2684: a moved part's dot joins every pin end at its point. R2's pin 2
@@ -640,7 +653,10 @@ fn a_moved_pin_gets_no_dot_that_would_short_the_part_already_there() {
     let r2 = add_resistor(&mut sheet, "R2", Point::new(55.0, 40.0)); // pins 50, 60
     let tp1 = add_pin(&mut sheet, "TP1", (50.0, 10.0));
     let mut engine = Engine::new(sheet).unwrap();
-    assert!(bare_pin_taps(engine.document()).is_empty(), "a short, not a tap");
+    assert!(
+        bare_pin_taps(engine.document()).is_empty(),
+        "a short, not a tap"
+    );
 
     let part = SelectedItem::new(tp1, SelectedKind::Symbol);
     mv(&mut engine, vec![part], 0.0, 30.0, false);

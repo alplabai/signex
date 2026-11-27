@@ -310,7 +310,10 @@ fn set_layer_color_on_a_read_only_board_is_disabled() {
         board.options.layer_colors.clone()
     };
     let before = colours(&app);
-    for operands in [vec!["layer=TopCopper", "color=#00ff00"], vec!["layer=TopCopper"]] {
+    for operands in [
+        vec!["layer=TopCopper", "color=#00ff00"],
+        vec!["layer=TopCopper"],
+    ] {
         let outcome = run(&mut app, &path, "set_layer_color", &operands);
         assert!(
             matches!(outcome, CommandOutcome::Disabled { .. }),

@@ -262,7 +262,9 @@ fn left_of_row(app: &Signex, label: &str) -> Vec<PanelMsg> {
     while x < row.x {
         let at = iced::Point::new(x, row.center_y());
         let view = view_panel(PanelKind::Layers, &ctx);
-        sent.extend(crate::layout_probe::messages_on_click_at(view, PANEL, None, at));
+        sent.extend(crate::layout_probe::messages_on_click_at(
+            view, PANEL, None, at,
+        ));
         x += 1.0;
     }
     sent

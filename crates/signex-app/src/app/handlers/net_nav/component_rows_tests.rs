@@ -226,7 +226,11 @@ fn a_pin_two_units_wire_to_one_net_is_one_row() {
         .map(|row| row.net.as_deref())
         .collect();
     assert_eq!(eights, [Some("VCC")]);
-    assert_eq!(rows.len(), same.pin_count(), "the header counts each pin once");
+    assert_eq!(
+        rows.len(),
+        same.pin_count(),
+        "the header counts each pin once"
+    );
     let (shown, more) = preview(rows, false);
     assert_eq!(shown.len() + more, same.pin_count());
 

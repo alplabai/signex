@@ -398,7 +398,9 @@ fn delete_file_inside_a_skipped_library_is_refused() {
         is_directory_package: false,
         choice: None,
     });
-    let task = app.update(Message::Remove(RemoveMsg::Confirm(RemoveChoice::DeleteFile)));
+    let task = app.update(Message::Remove(RemoveMsg::Confirm(
+        RemoveChoice::DeleteFile,
+    )));
     crate::drive::drive(&mut app, task);
 
     assert!(symbol.exists(), "the file inside the library stays");

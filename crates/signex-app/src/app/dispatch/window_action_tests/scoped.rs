@@ -102,7 +102,9 @@ fn every_properties_message_that_writes_the_shown_sheet_or_its_context_is_scoped
         P::CommandButtonPressed("open_child_sheet"),
         P::CommandButtonPressed("create_sheet_from_sheet_symbol"),
         P::SelectionForm(crate::panels::SelectionFormMsg::AllRulesUnticked(id)),
-        P::SelectionForm(crate::panels::SelectionFormMsg::RuleQueryChanged(String::new())),
+        P::SelectionForm(crate::panels::SelectionFormMsg::RuleQueryChanged(
+            String::new(),
+        )),
         P::SelectionForm(crate::panels::SelectionFormMsg::KindChipPicked(None)),
         P::SelectionForm(crate::panels::SelectionFormMsg::IllustrationHovered(
             signex_widgets::property_illustration::IllustrationMsg::FieldLeft(
@@ -170,7 +172,9 @@ fn select_a_main_window_symbol(d: &mut Descent, filename: &str) {
         ..child_sheet(symbol)
     };
     let engine = d.app.document_state.engines.get_mut(&main_sheet).unwrap();
-    let place = signex_engine::Command::PlaceChildSheet { child_sheet: on_main };
+    let place = signex_engine::Command::PlaceChildSheet {
+        child_sheet: on_main,
+    };
     engine.execute(place).unwrap();
     let selected = SelectedItem::new(symbol, SelectedKind::ChildSheet);
     d.app.interaction_state.canvas.selected = vec![selected];

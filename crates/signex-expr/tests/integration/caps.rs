@@ -4,8 +4,8 @@
 use std::collections::BTreeMap;
 
 use signex_expr::{
-    ExprError, MAX_EVAL_DEPTH, MAX_EXPR_CHAIN, MAX_EXPR_DEPTH, MAX_EXPR_LEN, PARSE_FRAME_WEIGHT, eval,
-    parse,
+    ExprError, MAX_EVAL_DEPTH, MAX_EXPR_CHAIN, MAX_EXPR_DEPTH, MAX_EXPR_LEN, PARSE_FRAME_WEIGHT,
+    eval, parse,
 };
 
 #[test]
@@ -117,7 +117,10 @@ fn a_deep_to_parse_body_at_the_end_of_a_long_chain_is_too_deep() {
     ];
     for c in bodies {
         let result = eval_on_small_stack(long_chain_to(c.clone()));
-        assert!(matches!(result, Err(ExprError::TooDeep { .. })), "{c}: {result:?}");
+        assert!(
+            matches!(result, Err(ExprError::TooDeep { .. })),
+            "{c}: {result:?}"
+        );
     }
 }
 
@@ -140,7 +143,10 @@ fn a_chain_past_the_eval_budget_with_a_shallow_body_is_too_deep() {
 fn a_shallow_chain_to_a_deep_to_parse_body_still_evaluates() {
     let table: BTreeMap<String, String> = [
         ("a0".to_string(), "= c".to_string()),
-        ("c".to_string(), format!("= {}1{}", "(".repeat(31), ")".repeat(31))),
+        (
+            "c".to_string(),
+            format!("= {}1{}", "(".repeat(31), ")".repeat(31)),
+        ),
     ]
     .into_iter()
     .collect();
@@ -154,7 +160,10 @@ fn a_full_chain_body_naming_a_body_at_the_depth_cap_still_evaluates() {
     let tail = "+0".repeat(MAX_EXPR_CHAIN - 1);
     let table: BTreeMap<String, String> = [
         ("a0".to_string(), format!("= c{tail}")),
-        ("c".to_string(), format!("= {}1{}", "(".repeat(31), ")".repeat(31))),
+        (
+            "c".to_string(),
+            format!("= {}1{}", "(".repeat(31), ")".repeat(31)),
+        ),
     ]
     .into_iter()
     .collect();
@@ -200,7 +209,10 @@ fn the_deepest_body_the_budget_accepts_evaluates_on_a_small_stack() {
                 }
                 refused_by_budget |= result == budget_refused;
             }
-            assert!(deepest.is_some(), "tail {tail_len}, {open}: no body evaluates");
+            assert!(
+                deepest.is_some(),
+                "tail {tail_len}, {open}: no body evaluates"
+            );
             if refused_by_budget {
                 decided_by_budget += 1;
             }

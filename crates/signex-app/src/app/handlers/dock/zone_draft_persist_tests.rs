@@ -92,7 +92,10 @@ fn a_save_while_typing_writes_the_typed_zone_count() {
     assert_eq!(written_zones(&written), TYPED);
     assert_eq!(zones(&app, &a), TYPED);
     let ui = &app.document_view.panel_ctx.document_options;
-    assert_eq!(ui.zone_draft, None, "the field shows the stored count again");
+    assert_eq!(
+        ui.zone_draft, None,
+        "the field shows the stored count again"
+    );
 }
 
 /// Text that is not a count is not written: the sheet keeps its zones and
@@ -239,9 +242,7 @@ fn undock(app: &mut Signex, sheet: &Path) -> iced::window::Id {
 
 /// `a` in an undocked window, `b` active in the main window, and `text`
 /// typed into the zone count of the window's Properties.
-fn typed_in_undocked_window(
-    text: &str,
-) -> (tempfile::TempDir, Signex, PathBuf, iced::window::Id) {
+fn typed_in_undocked_window(text: &str) -> (tempfile::TempDir, Signex, PathBuf, iced::window::Id) {
     let (dir, mut app, a, _b) = two_sheets();
     switch_to(&mut app, 1);
     let window = undock(&mut app, &a);
@@ -251,10 +252,15 @@ fn typed_in_undocked_window(
         .document_options
         .zone_draft;
     assert!(
-        draft.as_ref().is_some_and(|d| d.sheet.as_deref() == Some(a.as_path())),
+        draft
+            .as_ref()
+            .is_some_and(|d| d.sheet.as_deref() == Some(a.as_path())),
         "the window's field holds the typed count for its sheet"
     );
-    assert_eq!(app.document_view.panel_ctx.document_options.zone_draft, None);
+    assert_eq!(
+        app.document_view.panel_ctx.document_options.zone_draft,
+        None
+    );
     (dir, app, a, window)
 }
 
@@ -287,7 +293,10 @@ fn closing_a_window_with_bad_zone_text_keeps_the_text_unwritten() {
     assert_eq!(zones(&app, &a), before);
     assert!(!app.document_state.is_document_dirty(&a));
     let ui = &app.document_view.panel_ctx.document_options;
-    assert_eq!(ui.zone_text(Some(a.as_path()), ZoneAxis::Horizontal, before), "3x");
+    assert_eq!(
+        ui.zone_text(Some(a.as_path()), ZoneAxis::Horizontal, before),
+        "3x"
+    );
 }
 
 /// A commit of the sheet's drafts from the main window writes the count

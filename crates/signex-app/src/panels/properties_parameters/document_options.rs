@@ -324,12 +324,19 @@ mod tests {
         assert_eq!(ui.zone_clamped_to(Some(sheet.as_path())), None);
         let _ = ui.apply(typed("7x"), Some(sheet.clone()));
         assert_eq!(ui.zone_draft_sheet(), Some(sheet.as_path()));
-        assert_eq!(ui.writable_zone_draft_sheet(), None, "a save cannot write it");
+        assert_eq!(
+            ui.writable_zone_draft_sheet(),
+            None,
+            "a save cannot write it"
+        );
         assert_eq!(
             ui.take_zone_edit(&|_| true),
             Some(Err((sheet.clone(), "7x".to_string())))
         );
-        assert_eq!(ui.zone_text(Some(sheet.as_path()), ZoneAxis::Vertical, 4), "7x");
+        assert_eq!(
+            ui.zone_text(Some(sheet.as_path()), ZoneAxis::Vertical, 4),
+            "7x"
+        );
         assert!(ui.zone_invalid(Some(sheet.as_path()), ZoneAxis::Vertical));
     }
 
@@ -345,7 +352,11 @@ mod tests {
         assert_eq!(ui.writable_zone_draft_sheet(), Some(sheet.as_path()));
         assert_eq!(
             ui.take_zone_edit(&|_| true),
-            Some(Ok((sheet.clone(), SheetFrameEdit::HorizontalZones(max), true)))
+            Some(Ok((
+                sheet.clone(),
+                SheetFrameEdit::HorizontalZones(max),
+                true
+            )))
         );
         assert_eq!(ui.zone_clamped_to(Some(sheet.as_path())), Some(max));
     }

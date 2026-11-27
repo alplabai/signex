@@ -47,7 +47,11 @@ fn absolute(path: PathBuf, cwd: Result<&Path, &io::Error>) -> Result<PathBuf, St
     let cwd = cwd.map_err(|why| unresolved(&path, "the working directory cannot be read", why))?;
     if matches!(path.components().next(), Some(Component::Prefix(_))) {
         return std::path::absolute(&path).map_err(|why| {
-            unresolved(&path, "its drive's working directory cannot be resolved", &why)
+            unresolved(
+                &path,
+                "its drive's working directory cannot be resolved",
+                &why,
+            )
         });
     }
     Ok(cwd.join(path))

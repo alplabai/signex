@@ -251,13 +251,19 @@ fn the_pre_placement_position_reads_y_from_the_page_origin() {
             "200".to_owned(),
         )),
     )));
-    let typed = app.document_view.panel_ctx.typed_coordinate(PositionField::Y);
+    let typed = app
+        .document_view
+        .panel_ctx
+        .typed_coordinate(PositionField::Y);
     assert_eq!(typed, Some(10.0), "200 up from the bottom of A4 is 10 down");
 
     // #2640: the typed text is read again after an origin flip, so the
     // field reads 200 and stands for 200 down from the top.
     set_origin(&mut app, PageOrigin::UpperLeft);
-    let typed = app.document_view.panel_ctx.typed_coordinate(PositionField::Y);
+    let typed = app
+        .document_view
+        .panel_ctx
+        .typed_coordinate(PositionField::Y);
     assert_eq!(typed, Some(200.0), "200 down from the top");
     assert_eq!(readout(&app).1, "200", "the field still reads as typed");
 }

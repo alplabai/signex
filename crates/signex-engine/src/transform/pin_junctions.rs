@@ -101,9 +101,8 @@ impl Nets<'_> {
         // A power port names its net across the sheet: its pin here joins it.
         // A power flag names none (`signex_net::is_power_flag`): a dot on its
         // bare pin merges nothing (#2684).
-        let ports = (sheet.symbols.iter()).filter(|s| {
-            s.is_power && !signex_net::is_power_flag(&s.lib_id) && Some(s.uuid) != own
-        });
+        let ports = (sheet.symbols.iter())
+            .filter(|s| s.is_power && !signex_net::is_power_flag(&s.lib_id) && Some(s.uuid) != own);
         for port in ports {
             for tip in symbol_pin_tips(sheet, port) {
                 if pt_key(&tip) == k && nets.root_of(&tip) != root {
@@ -372,9 +371,9 @@ pub(crate) fn pin_dots_for(
         candidates
             .safe
             .extend((all.safe.into_iter()).filter(|(tip, _)| on_touched(tip)));
-        candidates.crossed.extend(
-            (all.crossed.into_iter()).filter(|(tip, _)| on_touched(tip)),
-        );
+        candidates
+            .crossed
+            .extend((all.crossed.into_iter()).filter(|(tip, _)| on_touched(tip)));
     }
     let made_here = |tip: &Point| before.is_none_or(|old| !old.contains_key(&pt_key(tip)));
     let mut taken = dot_keys(sheet);

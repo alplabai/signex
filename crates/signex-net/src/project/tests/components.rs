@@ -162,7 +162,8 @@ fn two_units_wiring_pin_8(net: &str) -> SchematicSheet {
     let mut s = two_units_sharing_a_pin();
     // Unit 2 sits at x = 100, so its pin 8 is at (100, 50).
     s.wires.push(wire(pt(100.0, 50.0), pt(105.0, 50.0)));
-    s.labels.push(label(net, pt(105.0, 50.0), LabelType::Global));
+    s.labels
+        .push(label(net, pt(105.0, 50.0), LabelType::Global));
     s
 }
 

@@ -325,10 +325,10 @@ fn footprint_save_as_onto_its_own_file_keeps_another_writers_sibling_change() {
     file.footprints.push(Footprint::empty("B"));
     std::fs::write(&path, file.to_toml_string().unwrap()).unwrap();
     let (mut window, _t) = Signex::new();
-    window
-        .document_state
-        .footprint_editors
-        .insert(path.clone(), FootprintDocument::new(path.clone(), file.clone()));
+    window.document_state.footprint_editors.insert(
+        path.clone(),
+        FootprintDocument::new(path.clone(), file.clone()),
+    );
     open_tab(&mut window, &path, TabKind::FootprintEditor(path.clone()));
     let mut theirs = file;
     theirs.footprints[1].description = "written by another program".into();
@@ -343,10 +343,12 @@ fn footprint_save_as_onto_its_own_file_keeps_another_writers_sibling_change() {
     editor.mark_dirty();
     save_as_onto(&mut window, &path, &path);
 
-    let written =
-        FootprintFile::from_toml_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    let written = FootprintFile::from_toml_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
     assert_eq!(written.footprints[0].description, "edited here");
-    assert_eq!(written.footprints[1].description, "written by another program");
+    assert_eq!(
+        written.footprints[1].description,
+        "written by another program"
+    );
     assert!(window.document_state.footprint_editors.contains_key(&path));
     assert!(!window.document_state.is_document_dirty(&path));
 }

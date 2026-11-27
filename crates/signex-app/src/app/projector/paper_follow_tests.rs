@@ -74,7 +74,10 @@ fn assert_views_follow(v: &Views, what: &str) {
     assert!(!frame.is_empty(), "{what}: the sheet has a frame");
     let slots = [
         ("window", &v.app.interaction_state.canvases[&v.window]),
-        ("tile pane", &v.app.interaction_state.tile_panes.schematic[&v.a]),
+        (
+            "tile pane",
+            &v.app.interaction_state.tile_panes.schematic[&v.a],
+        ),
     ];
     for (name, slot) in slots {
         let drawn = (slot.paper_width_mm, slot.paper_height_mm);
@@ -135,7 +138,10 @@ fn a_paper_change_by_path_reaches_the_window_and_the_pane() {
 fn a_zone_change_reaches_the_window_and_the_pane() {
     let mut v = views(true);
     let before = window_frame(&v);
-    panel(&mut v.app, PanelMsg::EditSheetFrame(SheetFrameEdit::VerticalZones(3)));
+    panel(
+        &mut v.app,
+        PanelMsg::EditSheetFrame(SheetFrameEdit::VerticalZones(3)),
+    );
     assert_eq!(sheet_of(&v).frame.vertical_zones, 3);
     assert_views_follow(&v, "a zone change in Properties");
     assert_ne!(window_frame(&v), before, "the window's frame was rebuilt");

@@ -77,6 +77,10 @@ pub use state::{BoardBackdrop, EditorMode, FpActiveBarMenu, SketchTool, ToolPend
 pub use state::{NextPadDefaults, PadsTool, SelectionFilterKind};
 pub(crate) use updates::apply_footprint_primitive_edit;
 
+// The context menu rows the app dispatcher routes (clipboard, grid picker,
+// Properties; #2599).
+pub use state::FootprintContextAction;
+
 // What the footprint Properties panel, the Grid Properties dialog, the pad
 // edit handlers, the board sketch host and the regression tests read, named
 // here so they do not reach into `state` or `updates` (layer ratchet,
