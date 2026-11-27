@@ -161,6 +161,8 @@ impl Signex {
         let Some((doc, tab)) = self.notebook_parts_mut(id) else {
             return Task::none();
         };
+        // An import asked for during the read runs only on an empty state.
+        let import = std::mem::take(&mut tab.import_pending);
         // An edit or a template since the read started wins over it.
         if doc.load != Load::Reading {
             return Task::none();
@@ -182,6 +184,9 @@ impl Signex {
         doc.sources = read.sources.clone();
         let Some(text) = read.text.as_deref() else {
             doc.load = Load::Missing;
+            if import {
+                return self.pick_notebook_import(id);
+            }
             return Task::none();
         };
         match doc.open_text(text) {

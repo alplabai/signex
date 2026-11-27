@@ -87,6 +87,8 @@ define_ids! {
     NOTEBOOK_TAB_IMPORT = "notebook-tab-import";
     NOTEBOOK_TAB_IMPORT_TITLE = "notebook-tab-import-title";
     NOTEBOOK_TAB_IMPORT_FILTER = "notebook-tab-import-filter";
+    NOTEBOOK_TAB_IMPORT_HAS_NOTEBOOK = "notebook-tab-import-has-notebook";
+    NOTEBOOK_TAB_IMPORT_UNREADABLE = "notebook-tab-import-unreadable";
     NOTEBOOK_TAB_EMPTY_NOTE = "notebook-tab-empty-note";
     // notebook-tab-commands
     NOTEBOOK_TAB_CMD_BECAUSE = "notebook-tab-cmd-because";

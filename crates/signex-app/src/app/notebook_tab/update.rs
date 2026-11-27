@@ -346,8 +346,40 @@ impl Signex {
         self.notebook_edited(id)
     }
 
+    /// Import .typ… from outside the tab (the Annotations panel's empty
+    /// card, #3187), after the tab was asked to open: the picker opens now
+    /// on the empty state, or once a running read finds no notebook file.
+    /// A notebook the tab already holds (one read, or a template not saved
+    /// yet) takes no import, nor does a file that could not be read; the
+    /// Messages panel says why.
+    pub(crate) fn import_into_notebook(&mut self, id: ProjectId) -> Task<Message> {
+        let Some((doc, tab)) = self.notebook_parts_mut(id) else {
+            return Task::none();
+        };
+        let refused = match doc.load {
+            Load::Missing => None,
+            Load::Reading => {
+                tab.import_pending = true;
+                return Task::none();
+            }
+            Load::Open => Some((ids::NOTEBOOK_TAB_IMPORT_HAS_NOTEBOOK, false)),
+            Load::Failed(_) => Some((ids::NOTEBOOK_TAB_IMPORT_UNREADABLE, true)),
+        };
+        let Some((why, is_warning)) = refused else {
+            return self.pick_notebook_import(id);
+        };
+        let file = doc.path.display().to_string();
+        let line = signex_i18n::t!(self.ui_state.i18n, why, "file" => file).into_string();
+        if is_warning {
+            crate::diagnostics::log_warning(line);
+        } else {
+            crate::diagnostics::log_info(line);
+        }
+        Task::none()
+    }
+
     /// The empty state's Import .typ files…: pick one or more `.typ` files.
-    fn pick_notebook_import(&mut self, id: ProjectId) -> Task<Message> {
+    pub(super) fn pick_notebook_import(&mut self, id: ProjectId) -> Task<Message> {
         let i18n = &self.ui_state.i18n;
         let dialog = self
             .ui_state

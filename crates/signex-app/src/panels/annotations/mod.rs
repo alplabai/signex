@@ -21,8 +21,8 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use iced::widget::{Column, Space, column, container, row, scrollable};
-use iced::{Alignment, Background, Border, Element, Length, Theme, Widget as _};
+use iced::widget::{Column, Space, column, container, row};
+use iced::{Alignment, Background, Border, Element, Length, Padding, Theme, Widget as _};
 use signex_i18n::{I18n, Localized, MessageId, ids, t};
 use signex_types::schematic::InstancePath;
 use signex_widgets::text;
@@ -77,6 +77,30 @@ pub enum AnnotationsMsg {
     ReferenceClicked(Reference),
     /// The title bar's Refresh: read the notebook files again.
     RefreshRequested,
+    /// New annotation (+): a Note block at the notebook tab's cursor.
+    NewAnnotationPressed,
+    /// The empty card's New Notebook: the notebook tab opens on its
+    /// templates.
+    NewNotebookPressed,
+    /// The empty card's Import .typ…: the notebook tab opens and its import
+    /// picker with it.
+    ImportPressed,
+    /// Open in notebook on a row: the notebook tab moves to the block.
+    OpenInNotebookPressed(RowKey),
+}
+
+/// Where the notebook tab of the project in view stands: New annotation
+/// and Open in notebook need it to show the notebook file
+/// (`docs/NOTEBOOK_ANNOTATIONS.md`, "From the panel to the notebook").
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum NotebookReach {
+    /// No notebook tab shows the notebook file's text.
+    #[default]
+    NotOpen,
+    /// The tab shows it, but a newer Signex wrote it: it takes no edit.
+    ReadOnly,
+    /// The tab shows it and takes edits.
+    Editable,
 }
 
 /// What a scan read: each notebook file of the project and where each part
@@ -220,6 +244,9 @@ pub struct AnnotationRow {
     pub line: u32,
     /// Where Jump goes: the first part named, else the first net.
     pub jump: Option<Reference>,
+    /// The block is in the notebook file the notebook tab edits, not in a
+    /// chapter file.
+    pub in_notebook_file: bool,
 }
 
 /// The rows of one notebook file the filters keep.
@@ -248,6 +275,8 @@ pub struct AnnotationsView {
     pub total: usize,
     /// Notebook files read.
     pub files: usize,
+    /// Where the notebook tab stands, kept current after every message.
+    pub notebook: NotebookReach,
 }
 
 pub(super) fn msg(m: AnnotationsMsg) -> PanelMsg {
@@ -317,7 +346,7 @@ fn body<'a>(ctx: &'a PanelContext, view: &'a AnnotationsView) -> Element<'a, Pan
         } else {
             ids::ANNOTATIONS_NO_MATCH
         };
-        return container(hint_card(ctx, None, t!(ctx.i18n, id)))
+        return container(hint_card(ctx, None, t!(ctx.i18n, id), None))
             .width(Length::Fill)
             .height(Length::Fill)
             .boxed();
@@ -329,9 +358,8 @@ fn body<'a>(ctx: &'a PanelContext, view: &'a AnnotationsView) -> Element<'a, Pan
             list = list.push(rows::annotation_row(ctx, item));
         }
     }
-    scrollable(list)
-        .width(Length::Fill)
-        .height(Length::Fill)
+    // The embedded bar: rows end beside it, not under it (#3188).
+    super::scroll::panel_scrollable(list)
         .style(super::form_look::scrollbar_style)
         .boxed()
 }
@@ -378,24 +406,43 @@ fn note<'a>(ctx: &'a PanelContext, id: MessageId) -> Element<'a, PanelMsg> {
     .boxed()
 }
 
-/// No notebook yet: the card sits at the top of the panel.
+/// No notebook yet: the card sits at the top of the panel, with New
+/// Notebook and Import .typ…, the notebook tab's create and import paths
+/// (mockup row 165).
 fn empty_card<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
     let i18n = &*ctx.i18n;
+    let tokens = &ctx.tokens;
+    let new = signex_widgets::button(text(t!(i18n, ids::ANNOTATIONS_EMPTY_NEW)).size(TS.body))
+        .padding([PAD_TIGHT, PAD])
+        .style(crate::styles::primary_button(tokens))
+        .on_press(msg(AnnotationsMsg::NewNotebookPressed));
+    let import =
+        signex_widgets::button(text(t!(i18n, ids::ANNOTATIONS_EMPTY_IMPORT)).size(TS.body))
+            .padding([PAD_TIGHT, PAD])
+            .style(crate::styles::outline_button(tokens))
+            .on_press(msg(AnnotationsMsg::ImportPressed));
+    let actions = row![new.boxed(), import.boxed()]
+        .spacing(PAD_TIGHT * 1.5)
+        .align_y(Alignment::Center)
+        .wrap()
+        .vertical_spacing(PAD_TIGHT);
     container(hint_card(
         ctx,
         Some(t!(i18n, ids::ANNOTATIONS_EMPTY_TITLE)),
         t!(i18n, ids::ANNOTATIONS_EMPTY_BODY),
+        Some(container(actions).center_x(Length::Fill).boxed()),
     ))
     .width(Length::Fill)
     .boxed()
 }
 
-/// The mock-up's hint card: an optional title, centred muted text, a
-/// rounded line around it.
+/// The mock-up's hint card: an optional title, centred muted text, an
+/// optional row of actions, a rounded line around it.
 fn hint_card<'a>(
     ctx: &'a PanelContext,
     title: Option<Localized>,
     body: Localized,
+    actions: Option<Element<'a, PanelMsg>>,
 ) -> Element<'a, PanelMsg> {
     let r = resolve(&ctx.tokens);
     let mut lines = Column::new()
@@ -419,6 +466,16 @@ fn hint_card<'a>(
             .width(Length::Fill)
             .center(),
     );
+    if let Some(actions) = actions {
+        lines = lines.push(
+            container(actions)
+                .padding(Padding {
+                    top: PAD_TIGHT,
+                    ..Padding::ZERO
+                })
+                .width(Length::Fill),
+        );
+    }
     let line = r.line_strong;
     container(
         container(lines)
@@ -452,6 +509,9 @@ pub(super) fn rule<'a>(color: iced::Color) -> Element<'a, PanelMsg> {
 }
 
 #[cfg(test)]
+mod view_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::layout_probe::{find, lay_out_texts, messages_on_click_at, root_size};
@@ -470,7 +530,8 @@ mod tests {
     }
 
     /// Decision 2026-11-24: New annotation (+) sits at the filter bar's right
-    /// end and is greyed without an open notebook, which this build never has.
+    /// end and is greyed without an open notebook (no notebook tab here; the
+    /// live + is in `view_tests`).
     #[test]
     fn new_annotation_sits_greyed_at_the_right_end_of_the_filter_bar() {
         let ctx = ready_context();

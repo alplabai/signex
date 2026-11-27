@@ -30,6 +30,10 @@ use crate::schematic_runtime::notebook_badges::{
     NotebookBadgeInk, NotebookBadgeView, NotebookBadges,
 };
 
+mod notebook;
+#[cfg(test)]
+mod notebook_tests;
+
 /// The log target of the panel's Messages lines (Source `SIGNEX-NOTEBOOK`).
 const TARGET: &str = "signex::notebook";
 const SECONDS_PER_DAY: u64 = 86_400;
@@ -54,6 +58,8 @@ impl Signex {
     /// panel open or not, since the schematic's Notebook badges come from
     /// it and are drawn by default. Runs after every message.
     pub(crate) fn sync_annotations_panel(&mut self) -> Task<Message> {
+        // New annotation and Open in notebook follow the notebook tab.
+        self.sync_annotations_notebook_reach();
         let open = self.is_panel_open(PanelKind::Annotations);
         let newly_shown = open && !std::mem::replace(&mut self.ui_state.annotations.shown, true);
         if !open {
@@ -181,6 +187,10 @@ impl Signex {
                 let target = self.annotations_target();
                 return self.start_annotations_scan(target);
             }
+            AnnotationsMsg::NewAnnotationPressed => return self.insert_note_annotation(),
+            AnnotationsMsg::NewNotebookPressed => return self.open_notebook_from_panel(false),
+            AnnotationsMsg::ImportPressed => return self.open_notebook_from_panel(true),
+            AnnotationsMsg::OpenInNotebookPressed(key) => return self.open_row_in_notebook(&key),
         }
         self.refresh_annotations_view();
         Task::none()
@@ -256,7 +266,8 @@ impl Signex {
 
     /// Rebuild the rows the panel draws from the scan and the filters.
     fn refresh_annotations_view(&mut self) {
-        let view = build_view(&self.ui_state.annotations, today());
+        let mut view = build_view(&self.ui_state.annotations, today());
+        view.notebook = self.notebook_reach();
         self.document_view.panel_ctx.annotations = Arc::new(view);
     }
 
@@ -781,6 +792,7 @@ fn row_of(place: &RowPlace<'_>, annotation: &Annotation) -> AnnotationRow {
             .unwrap_or_default(),
         line: annotation.line,
         jump,
+        in_notebook_file: notebook::is_main_notebook_file(file),
     }
 }
 

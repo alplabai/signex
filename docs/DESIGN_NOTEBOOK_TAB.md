@@ -51,7 +51,9 @@ default docks the lane folds and the side panel stays. The editor's
 header strip wraps "Recompiles as you type" in the room it has, and each
 pane clips what it draws.
 
-**Side panel.** Outline, Pages or References.
+**Side panel.** Outline, Pages or References. The notebook has no object
+properties: with the tab in front, the Properties dock says so and points
+here (#3186, mockup row 60b).
 
 - Outline: the sections, numbered as the report numbers them (`2.1`), then
   figures and tables (each numbered on its own), then the annotation blocks

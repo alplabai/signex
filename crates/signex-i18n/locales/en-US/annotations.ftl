@@ -125,3 +125,13 @@ annotations-jump-net-open-sheet = Open a sheet of this project, then click { $na
 
 # annotations-panel
 annotations-new-needs-notebook = New annotation · open a notebook first
+# New annotation (+) live: it writes a Note block at the notebook tab's cursor.
+annotations-new-note = New annotation · a Note at the notebook's cursor
+annotations-new-read-only = New annotation · the notebook file is read only
+# The empty card's buttons: the notebook tab's create and import paths.
+annotations-empty-new = New Notebook
+annotations-empty-import = Import .typ…
+# A row's Open in notebook, and why it is greyed.
+annotations-open-in-notebook = Open in notebook
+annotations-open-in-notebook-chapter = Open in notebook · this block is in a chapter file, which the notebook tab does not show
+annotations-open-in-notebook-not-open = Open in notebook · open the notebook tab first

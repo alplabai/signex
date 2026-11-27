@@ -190,7 +190,7 @@ pub(crate) use symbol_editor_properties::{pin_table_acted_rows, view_pin_table};
 //    sibling `super::` / `crate::panels::` paths resolving after the split. --
 pub use annotations::{AnnotationsMsg, AnnotationsState, AnnotationsView};
 pub use color_field::{ColorFieldProps, color_field};
-pub use context::{FootprintChoiceItem, PINS_SECTION_KEY, PanelContext, SymbolChoiceItem};
+pub use context::{FootprintChoiceItem, FrontTab, PINS_SECTION_KEY, PanelContext, SymbolChoiceItem};
 pub use erc_waivers::{ErcViolationWaiverEntry, ErcWaiveDraft, ErcWaiverMsg, ErcWaiverStatus};
 pub use footprint_context::{
     ArrayKindSummary, ArrayParamField, ArraySummary, BgaConfigSummary, CutoutSummary,
