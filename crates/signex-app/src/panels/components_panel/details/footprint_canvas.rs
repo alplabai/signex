@@ -308,7 +308,13 @@ impl FootprintPreview<'_> {
             if let Some((_, palette)) = self.graphite {
                 layers.palette = palette;
             }
-            draw_layer_graphics(frame, &camera, self.model.layer_graphics(), layers.palette);
+            draw_layer_graphics(
+                frame,
+                &camera,
+                self.model.layer_graphics(),
+                Default::default(),
+                layers.palette,
+            );
             draw_back_layers(
                 frame,
                 &camera,

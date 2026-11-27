@@ -33,6 +33,8 @@ mod chrome_fit_tests;
 #[cfg(test)]
 mod held_flip_tests;
 #[cfg(test)]
+mod layer_graphics_tests;
+#[cfg(test)]
 mod layout_keys_tests;
 #[cfg(test)]
 mod middle_zoom_tests;

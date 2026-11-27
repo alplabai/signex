@@ -46,6 +46,9 @@ pub(super) const SNXFPT_FORMAT_V1_7: &str = "snxfpt/1.7";
 
 /// `.snxfpt` version policy. A newer token, minor included, is refused by
 /// name: an older build cannot tell which of its shapes it would misread.
+// `snxfpt/1.6` belongs to another batch and is not on this branch yet: add it
+// to `readable` (between 1.5 and 1.7) when that batch merges; `current`
+// stays 1.7.
 pub(super) const FOOTPRINT_FILE_VERSION: FormatVersion = FormatVersion {
     current: SNXFPT_FORMAT_V1_7,
     readable: &[

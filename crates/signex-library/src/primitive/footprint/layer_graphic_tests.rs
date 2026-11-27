@@ -212,3 +212,12 @@ fn a_1_5_build_refuses_layer_graphics_by_name() {
         "this build reads it"
     );
 }
+
+/// The extent a view fits the list to (#3133).
+#[test]
+fn the_extent_covers_every_graphic_kind() {
+    assert_eq!(layer_graphics_extent_mm(&[]), None);
+    let extent = layer_graphics_extent_mm(&graphics_on_every_layer_kind());
+    // The line reaches x = +-2; the arc's square y = +-1.25; the text 1.5.
+    assert_eq!(extent, Some((-2.0, -1.25, 2.0, 1.5)));
+}

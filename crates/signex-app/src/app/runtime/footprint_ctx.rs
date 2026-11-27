@@ -659,6 +659,10 @@ pub(super) fn build_footprint_editor_panel_ctx(
         selected_sketch_entity,
         auto_fit_courtyard: editor.state.auto_fit_courtyard,
         layer_visibility: editor.state.layer_visibility,
+        other_layers: crate::library::editor::footprint::layers::other_layer_rows(
+            editor.primitive(),
+            &editor.state.hidden_layer_ids,
+        ),
         library_siblings,
         library_stem,
         internal_footprints,

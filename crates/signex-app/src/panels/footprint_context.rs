@@ -52,6 +52,9 @@ pub struct FootprintEditorPanelContext {
     pub auto_fit_courtyard: bool,
     /// Mirrors `editor.state.layer_visibility` — drives the Layers panel eyes.
     pub layer_visibility: crate::library::editor::footprint::layers::LayerVisibility,
+    /// One Layers panel row per board layer the footprint's graphics on
+    /// other layers use (#3133), with whether it is shown.
+    pub other_layers: Vec<crate::library::editor::footprint::layers::OtherLayerRow>,
     /// v0.14.2 — every `.snxfpt` sibling inside the containing
     /// `.snxlib`'s `footprints/` directory. Drives the new Footprint
     /// Library panel (mirror of SCH Library). Empty when the active

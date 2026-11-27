@@ -287,6 +287,10 @@ pub struct FootprintEditorState {
     pub place_polygon_vertices: Vec<(f64, f64)>,
     /// v0.18.18 — currently-selected silk-front graphic index.
     pub selected_silk_f: Option<usize>,
+    /// The selected `layer_graphics` entries, by index (#3133).
+    pub selected_layer_graphics: Vec<usize>,
+    /// The board layer ids whose `layer_graphics` the canvas hides (#3133).
+    pub hidden_layer_ids: Vec<String>,
     /// v0.18.20 — Altium-style guide lines.
     pub guides: Vec<Guide>,
     /// v0.18.21 — Altium-style grid table.
@@ -467,6 +471,8 @@ impl FootprintEditorState {
             place_arc_pending: PlaceArcPending::default(),
             place_polygon_vertices: Vec::new(),
             selected_silk_f: None,
+            selected_layer_graphics: Vec::new(),
+            hidden_layer_ids: Vec::new(),
             guides: Vec::new(),
             grids: vec![GridDef::from_snap_options(&SnapOptions::default())],
             active_grid_idx: 0,

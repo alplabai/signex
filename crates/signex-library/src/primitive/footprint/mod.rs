@@ -56,7 +56,7 @@ pub use generated::{
     DEFAULT_COURTYARD_LINE_WIDTH_MM, DEFAULT_PAD_CLEARANCE_MM, DEFAULT_SILK_LINE_WIDTH_MM,
     GeneratedFeatures,
 };
-pub use layer_graphic::FpLayerGraphic;
+pub use layer_graphic::{FpLayerGraphic, layer_graphics_extent_mm};
 pub use load_repair::LoadRepair;
 pub use models::{
     EmbeddedModel, EmbeddedModels, MODEL_DEFLATE_LEVEL, MODEL_ENCODING, ModelError, ModelFault,

@@ -32,3 +32,35 @@ impl FpLayerGraphic {
         parse_pcb_layer(self.layer.as_str())
     }
 }
+
+/// The box `(min_x, min_y, max_x, max_y)` in mm around `graphics`, for a
+/// view that fits them (#3133): line and rectangle ends, circle and arc
+/// squares, polygon vertices and text anchors. `None` when empty.
+pub fn layer_graphics_extent_mm(graphics: &[FpLayerGraphic]) -> Option<(f64, f64, f64, f64)> {
+    let mut points: Vec<[f64; 2]> = Vec::new();
+    for g in graphics {
+        match &g.graphic.kind {
+            FpGraphicKind::Line { from, to } | FpGraphicKind::Rectangle { from, to } => {
+                points.extend([*from, *to]);
+            }
+            FpGraphicKind::Circle { center, radius }
+            | FpGraphicKind::Arc { center, radius, .. } => {
+                points.push([center[0] - radius, center[1] - radius]);
+                points.push([center[0] + radius, center[1] + radius]);
+            }
+            FpGraphicKind::Polygon { vertices } => points.extend(vertices.iter().copied()),
+            FpGraphicKind::Text { position, .. } => points.push(*position),
+        }
+    }
+    points.into_iter().fold(None, |bbox, [x, y]| {
+        Some(match bbox {
+            Some((a, b, c, d)) => (
+                f64::min(a, x),
+                f64::min(b, y),
+                f64::max(c, x),
+                f64::max(d, y),
+            ),
+            None => (x, y, x, y),
+        })
+    })
+}

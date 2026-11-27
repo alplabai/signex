@@ -42,6 +42,9 @@ fn toggle_layer(editor: &mut crate::app::FootprintDocument, name: String) {
     if let Some(layer) = FpLayer::from_standard_name(&name) {
         editor.state.layer_visibility.toggle(layer);
         editor.canvas_cache.clear();
+    } else if super::layer_graphics::toggle_layer(editor, &name) {
+        // A board layer id of the graphics on other layers (#3133).
+        editor.canvas_cache.clear();
     }
 }
 
@@ -55,6 +58,8 @@ fn set_layers(editor: &mut crate::app::FootprintDocument, preset: LayerPreset) {
         LayerPreset::All => editor.state.layer_visibility.show_all(),
         LayerPreset::TopSideOnly => editor.state.layer_visibility.show_top_side_only(),
     }
+    let top_side_only = matches!(preset, LayerPreset::TopSideOnly);
+    super::layer_graphics::apply_preset(editor, top_side_only);
     editor.canvas_cache.clear();
 }
 
