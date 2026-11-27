@@ -115,6 +115,8 @@ pub(crate) fn stale_card<'a, M: Clone + 'a>(
             Some(actions.show_change),
             tokens,
         ));
+    // The buttons wrap in the 22 em margin lane (#3094, question 14).
+    let buttons = buttons.wrap().vertical_spacing(GAP);
     card = card.push(buttons.boxed()).push(
         text(t!(i18n, ids::NOTEBOOK_STALE_NOTE))
             .size(TS.caption)

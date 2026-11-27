@@ -217,6 +217,15 @@ impl Signex {
             M::PageMenuPicked { project_id, action } => {
                 self.notebook_page_menu_picked(project_id, action)
             }
+            M::ShowInSourcePressed {
+                project_id,
+                reference,
+            } => self.notebook_show_in_source(project_id, &reference),
+            M::UpdateAllStalePressed { project_id } => self.notebook_update_all_stale(project_id),
+            M::PreviewScrolled { project_id, y } => {
+                self.on_notebook(project_id, |tab| tab.preview.scroll_y = y);
+                Task::none()
+            }
         }
     }
 

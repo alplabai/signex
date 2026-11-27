@@ -12,6 +12,7 @@
 //! are `signex-notebook`'s; this module holds the tab's state, runs the
 //! reads, compiles and saves in tasks, and draws.
 
+mod card_actions;
 mod commands;
 mod compile;
 mod edit;
@@ -28,6 +29,8 @@ mod view;
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_cards;
 #[cfg(test)]
 mod tests_data_loss;
 #[cfg(test)]
@@ -301,6 +304,23 @@ pub enum NotebookMsg {
         project_id: ProjectId,
         action: signex_notebook::CardAction,
     },
+    /// Show in source on a card in the lane, or in the page's reference
+    /// menu: the cursor moves to the reference's first use (question 19).
+    ShowInSourcePressed {
+        project_id: ProjectId,
+        reference: Reference,
+    },
+    /// Update all on a stale card in the lane: every renamed reference is
+    /// updated in the tab's text.
+    UpdateAllStalePressed {
+        project_id: ProjectId,
+    },
+    /// The preview page scrolled; `y` is how far down, in pixels. The
+    /// lane's card stays level with its reference.
+    PreviewScrolled {
+        project_id: ProjectId,
+        y: f32,
+    },
 }
 
 impl From<NotebookMsg> for crate::app::Message {
@@ -361,7 +381,10 @@ impl NotebookMsg {
             | M::PageHoverSettled { project_id, .. }
             | M::PageClicked { project_id }
             | M::PageMenuRequested { project_id }
-            | M::PageMenuPicked { project_id, .. } => Some(*project_id),
+            | M::PageMenuPicked { project_id, .. }
+            | M::ShowInSourcePressed { project_id, .. }
+            | M::UpdateAllStalePressed { project_id }
+            | M::PreviewScrolled { project_id, .. } => Some(*project_id),
         }
     }
 }

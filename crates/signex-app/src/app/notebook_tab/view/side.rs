@@ -12,7 +12,7 @@ use signex_widgets::{button, segmented, text, text_input};
 
 use super::editor::mono;
 use super::{Look, SP, TS, user};
-use crate::app::notebook_references::views::{picker_list, summary_line};
+use crate::app::notebook_references::views::picker_list;
 use crate::app::notebook_tab::open::MAIN_FILE;
 use crate::app::notebook_tab::picker::{PICKER_INPUT_ID, Picker};
 use crate::app::notebook_tab::{NotebookMsg, NotebookTab, SidePanel};
@@ -185,8 +185,8 @@ fn pages<'a>(look: Look<'a>, tab: &'a NotebookTab) -> Element<'a, NotebookMsg> {
 
 /// Each reference the notebook file makes. Once the project's notebook
 /// read has resolved them against the design (mockup row 196): the summary
-/// line, then every reference with its uses, a stale one in the warning
-/// colour; a row shows its card in the margin lane.
+/// line, then the groups Stale, Parts, Pins and Nets (`references.rs`); a
+/// row shows its card in the margin lane.
 fn references<'a>(look: Look<'a>, tab: &'a NotebookTab) -> Element<'a, NotebookMsg> {
     if let Some(report) = look.references {
         return resolved_references(look, report);
@@ -218,6 +218,7 @@ fn references<'a>(look: Look<'a>, tab: &'a NotebookTab) -> Element<'a, NotebookM
     list.boxed()
 }
 
+/// The references grouped as the read resolved them (#3095).
 fn resolved_references<'a>(
     look: Look<'a>,
     report: &'a ReferenceReport,
@@ -225,46 +226,7 @@ fn resolved_references<'a>(
     if report.references.is_empty() {
         return quiet(look, ids::NOTEBOOK_TAB_REFERENCES_EMPTY);
     }
-    let r = resolve(look.tokens);
-    let summary = summary_line(look.i18n, report);
-    let mut list: Column<Element<'a, NotebookMsg>> =
-        column![text(summary).size(TS.caption).color(r.ink3).boxed()].spacing(SP.xs);
-    for entry in &report.references {
-        let ink = if entry.is_stale() {
-            ti(look.tokens.warning)
-        } else {
-            ti(look.tokens.text)
-        };
-        let face = row![
-            text(user(entry.reference.name()))
-                .size(TS.dense)
-                .font(mono())
-                .color(ink)
-                .boxed(),
-            text(look.t(kind_label(&entry.reference)))
-                .size(TS.caption)
-                .color(r.ink3)
-                .width(Length::Fill)
-                .boxed(),
-            text(user(entry.uses().to_string()))
-                .size(TS.caption)
-                .color(r.ink3)
-                .boxed(),
-        ]
-        .spacing(SP.s);
-        list = list.push(
-            button(face)
-                .padding([0.0, SP.xs])
-                .width(Length::Fill)
-                .style(crate::styles::ghost_button(look.tokens))
-                .on_press(NotebookMsg::ReferenceShown {
-                    project_id: look.id,
-                    reference: Some(entry.reference.clone()),
-                })
-                .boxed(),
-        );
-    }
-    list.boxed()
+    super::references::grouped(look, report)
 }
 
 pub(super) fn kind_label(reference: &Reference) -> MessageId {

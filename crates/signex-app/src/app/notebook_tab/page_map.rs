@@ -110,6 +110,8 @@ pub struct PreviewState {
     /// card was opened from the page: the lane places the card level
     /// with it.
     pub card_anchor: Option<PageRect>,
+    /// How far the page is scrolled down, in pixels, for the card's place.
+    pub scroll_y: f32,
 }
 
 /// The place of `tab`'s cursor in the notebook file, at its line's start.
@@ -261,6 +263,10 @@ impl Signex {
         else {
             return Task::none();
         };
+        // Show in source belongs to this tab (question 19).
+        if action == CardAction::ShowInSource {
+            return self.notebook_show_in_source(id, &found.reference);
+        }
         self.handle_notebook_reference_message(
             crate::app::notebook_references::NotebookReferenceMsg::CardActionPicked {
                 reference: found.reference,
