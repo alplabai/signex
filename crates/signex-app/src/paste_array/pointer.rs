@@ -135,7 +135,7 @@ mod tests {
         pointer_at((10.16, 0.0), is_dragging)
     }
 
-    /// Four copies drawn `spacing` mm apart.
+    /// The original and three copies drawn `spacing` mm apart.
     fn pointer_at(spacing: (f64, f64), is_dragging: bool) -> PreviewPointer {
         let text = |s: &str| UserText::new(s.to_owned()).into();
         let spec = PreviewSpec {
@@ -149,7 +149,7 @@ mod tests {
             x_label: text("X 10.16 mm"),
             y_label: text("Y 0 mm"),
             more_label: text("+0 more"),
-            copies_label: text("4 copies"),
+            copies_label: text("3 copies"),
             step_label: Some(text("+1 per copy")),
         };
         PreviewPointer {
@@ -258,7 +258,7 @@ mod tests {
     #[test]
     fn a_pointer_held_still_keeps_the_spacing_as_the_drawing_refits() {
         let mut s = PasteArrayState::new(Unit::Mm, 10.16, 0.0, 1, PasteDesignators::Keep, 3, None);
-        s.count = "4".to_owned();
+        s.count = "3".to_owned();
         let p = pointer_at(spacing(&s), false);
         let (ox, oy) = p.layout.origin;
         let copy_two = on_screen(&p, Point::new((ox + 10.16 + 4.0) as f32, (oy + 2.0) as f32));

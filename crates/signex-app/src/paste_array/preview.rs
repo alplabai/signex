@@ -101,7 +101,8 @@ pub struct PreviewSpec {
     pub x_label: Text,
     pub y_label: Text,
     pub more_label: Text,
-    /// The Copies value drawn on the drawing ("4 copies").
+    /// The Copies value drawn on the drawing: the new copies, the original
+    /// left out ("3 copies" for four positions, #3157).
     pub copies_label: Text,
     /// The step value drawn under copy 2 ("+1 per copy"); `None` while label
     /// numbers are not counted up.
@@ -516,7 +517,7 @@ mod tests {
             x_label: UserText::new("X 10.16 mm".to_owned()).into(),
             y_label: UserText::new("Y 0 mm".to_owned()).into(),
             more_label: UserText::new("+N more".to_owned()).into(),
-            copies_label: UserText::new(format!("{positions} copies")).into(),
+            copies_label: UserText::new(format!("{} copies", positions - 1)).into(),
             step_label: Some(UserText::new("+1 per copy".to_owned()).into()),
         }
     }
@@ -610,7 +611,7 @@ mod tests {
     fn every_value_is_drawn_on_the_drawing() {
         let ill = illustration(spec(4));
         let texts = label_texts(&ill);
-        for wanted in ["4 copies", "Y 0 mm", "+1 per copy"] {
+        for wanted in ["3 copies", "Y 0 mm", "+1 per copy"] {
             assert!(texts.iter().any(|t| t == wanted), "{wanted:?} in {texts:?}");
         }
         let fields: Vec<_> = layout(&spec(4)).values.iter().map(|v| v.field).collect();

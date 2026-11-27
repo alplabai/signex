@@ -8,12 +8,12 @@ use crate::paste_prefs::PasteDesignators;
 use signex_types::measure::{length_field_text, parse_length_field_mm};
 use signex_types::text_increment::{STEP_MAX, STEP_MIN};
 
-/// The largest Copies value. Copies counts the original, so this places one
-/// fewer new copy.
-pub const MAX_COPIES: u32 = 1000;
+/// The largest Copies value. Copies counts only the new copies, so with the
+/// original the array holds at most 1000 positions.
+pub const MAX_COPIES: u32 = 999;
 
-/// The smallest Copies value: the original and one new copy.
-const MIN_COPIES: u32 = 2;
+/// The smallest Copies value: one new copy beside the original.
+const MIN_COPIES: u32 = 1;
 
 /// Most items (new copies times the items in one copy) one Paste Array places.
 pub const MAX_PLACED_ITEMS: usize = 100_000;
@@ -29,7 +29,7 @@ const COUNT_UP_FALLBACK_STEP: i32 = 1;
 /// The open dialog: what is typed, as typed.
 #[derive(Debug, Clone)]
 pub struct PasteArrayState {
-    /// The Copies field: positions in the array, the original included.
+    /// The Copies field: the new copies placed beside the original.
     pub count: String,
     pub x_spacing: String,
     pub y_spacing: String,
@@ -68,7 +68,7 @@ pub struct PasteArrayState {
 /// A dialog whose fields all parse.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct PasteArrayInput {
-    /// New copies to place: the Copies field less the original.
+    /// New copies to place: the Copies field.
     pub new_copies: u32,
     pub dx_mm: f64,
     pub dy_mm: f64,
@@ -93,7 +93,7 @@ pub enum PasteArrayField {
 }
 
 impl PasteArrayState {
-    /// A fresh dialog: Copies 2 (the original and one new copy), `dx_mm` /
+    /// A fresh dialog: Copies 1 (one new copy beside the original), `dx_mm` /
     /// `dy_mm` apart, counting by `step`, of a copy holding `items_per_copy`
     /// items.
     pub fn new(
@@ -106,7 +106,7 @@ impl PasteArrayState {
         origin: Option<PathBuf>,
     ) -> Self {
         Self {
-            count: "2".to_owned(),
+            count: "1".to_owned(),
             x_spacing: length_field_text(dx_mm, unit),
             y_spacing: length_field_text(dy_mm, unit),
             step: step.to_string(),
@@ -188,14 +188,13 @@ impl PasteArrayState {
     }
 
     /// The new copies the typed Copies places, when it is a whole number from
-    /// 2 to [`MAX_COPIES`]. Copies counts the original, so 1 places nothing.
+    /// 1 to [`MAX_COPIES`]. Copies leaves out the original (#3157).
     pub fn new_copies(&self) -> Option<u32> {
         self.count
             .trim()
             .parse::<u32>()
             .ok()
             .filter(|n| (MIN_COPIES..=MAX_COPIES).contains(n))
-            .map(|positions| positions - 1)
     }
 
     /// How many items the paste places: new copies times the items in one
@@ -242,7 +241,7 @@ impl PasteArrayState {
             (
                 PasteArrayField::Copies,
                 format!(
-                    "Copies must be a whole number from {MIN_COPIES} to {MAX_COPIES}; it counts the original, so 1 places nothing."
+                    "Copies must be a whole number from {MIN_COPIES} to {MAX_COPIES}: the new copies beside the original."
                 ),
             )
         })?;
@@ -354,13 +353,13 @@ mod tests {
 
     #[test]
     fn the_count_is_a_whole_number_in_range() {
-        for bad in ["0", "1", "1001", "-1", "2.5", "", "x"] {
+        for bad in ["0", "1000", "-1", "2.5", "", "x"] {
             let mut s = state();
             s.count = bad.to_owned();
             assert!(s.input().unwrap_err().contains("Copies"), "{bad:?}");
             assert_eq!(s.invalid_field(), Some(PasteArrayField::Copies), "{bad:?}");
         }
-        for good in ["2", "1000", " 7 "] {
+        for good in ["1", "2", "999", " 7 "] {
             let mut s = state();
             s.count = good.to_owned();
             assert!(s.input().is_ok(), "{good:?}");
@@ -371,41 +370,59 @@ mod tests {
     #[test]
     fn the_total_item_count_is_capped() {
         let mut s = PasteArrayState::new(Unit::Mm, 10.0, 0.0, 1, PasteDesignators::Keep, 101, None);
-        s.count = "1000".to_owned();
+        s.count = "999".to_owned();
         assert!(s.input().unwrap_err().contains("100000 items"));
         assert_eq!(s.invalid_field(), Some(PasteArrayField::Copies));
-        s.count = "991".to_owned();
+        s.count = "990".to_owned();
         assert!(s.input().is_ok(), "990 new copies, 99 990 items");
-        s.count = "992".to_owned();
+        s.count = "991".to_owned();
         assert!(s.input().is_err(), "991 new copies, 100 091 items");
         s.items_per_copy = 200;
-        s.count = "501".to_owned();
+        s.count = "500".to_owned();
         assert!(s.input().is_ok(), "exactly the cap is allowed");
-        s.count = "502".to_owned();
+        s.count = "501".to_owned();
         assert!(s.input().is_err(), "one new copy over the cap");
     }
 
-    /// #2847: the furthest copy sits Copies - 1 spacings from the original.
+    /// #3157: the furthest copy sits Copies spacings from the original.
     #[test]
     fn the_extent_limit_counts_the_new_copies() {
         let mut s = state();
-        s.count = "3".to_owned();
+        s.count = "2".to_owned();
         s.x_spacing = "500000".to_owned();
         assert!(s.input().is_ok(), "2 spacings reach exactly the limit");
         s.x_spacing = "500001".to_owned();
         assert_eq!(s.invalid_field(), Some(PasteArrayField::XSpacing));
     }
 
-    /// #2847: Copies = 4 is four positions and three new copies.
+    /// #3157: Copies = 3 is three new copies and four positions; 0 places
+    /// nothing and is refused, 1 places one copy, 999 is the most.
     #[test]
-    fn copies_counts_the_original() {
+    fn copies_excludes_the_original() {
         let mut s = state();
-        s.count = "4".to_owned();
+        s.count = "3".to_owned();
         let input = s.input().unwrap();
         assert_eq!((input.new_copies, input.positions()), (3, 4));
+        assert_eq!(s.placed_items(), Some(9), "3 copies of 3 items");
         s.count = "1".to_owned();
-        assert_eq!(s.new_copies(), None, "1 places nothing");
-        assert!(s.input().unwrap_err().contains("1 places nothing"));
+        assert_eq!(s.new_copies(), Some(1), "1 places one copy");
+        assert_eq!(s.input().unwrap().positions(), 2);
+        s.count = "0".to_owned();
+        assert_eq!(s.new_copies(), None, "0 places nothing");
+        assert!(s.input().unwrap_err().contains("from 1 to 999"));
+        s.count = "999".to_owned();
+        assert_eq!(s.input().unwrap().positions(), 1000);
+        s.count = "1000".to_owned();
+        assert_eq!(s.invalid_field(), Some(PasteArrayField::Copies));
+    }
+
+    /// #3157 (default, open to the maintainer): a fresh dialog places one
+    /// new copy, the same result as the old default of 2 with the original.
+    #[test]
+    fn a_fresh_dialog_places_one_new_copy() {
+        let s = state();
+        assert_eq!(s.count, "1");
+        assert_eq!(s.new_copies(), Some(1));
     }
 
     #[test]
@@ -511,7 +528,7 @@ mod tests {
         assert_eq!(s.count, "6", "the field follows");
         s.start_preview_edit(PasteArrayField::Copies);
         assert!(s.cancel_preview_edit());
-        assert_eq!(s.count, "2", "Esc restores the text from before");
+        assert_eq!(s.count, "1", "Esc restores the text from before");
         assert!(!s.cancel_preview_edit(), "nothing open");
 
         s.start_preview_edit(PasteArrayField::Step);
@@ -524,11 +541,11 @@ mod tests {
     #[test]
     fn the_placed_items_are_new_copies_times_items_per_copy() {
         let mut s = state();
-        s.count = "4".to_owned();
+        s.count = "3".to_owned();
         assert_eq!(s.placed_items(), Some(9));
-        s.count = "1001".to_owned();
+        s.count = "1000".to_owned();
         assert_eq!(s.placed_items(), None);
-        s.count = "1".to_owned();
+        s.count = "0".to_owned();
         assert_eq!(s.placed_items(), None);
     }
 }

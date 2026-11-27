@@ -678,7 +678,8 @@ exporting are unchanged, and hiding is not an undo step. Details:
 [SCHEMATIC_UNIONS.md](SCHEMATIC_UNIONS.md).
 
 **Paste array** (from the command palette, `Ctrl+Shift+P`) places many copies
-of what you copied in a row or grid. Set **Copies** (up to 1000) and the X and
+of what you copied in a row or grid. Set **Copies**, the new copies placed
+beside the original (1 to 999, so Copies 3 gives four in all), and the X and
 Y **Spacing**, typed in the display unit; copy *k* sits *k* spacings from the
 copied original. Under **Numbering**, **Count up label numbers** moves the
 numbers in labels by the **Text increment step** per copy, and **Designators**
