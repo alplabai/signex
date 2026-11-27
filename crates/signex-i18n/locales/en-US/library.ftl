@@ -939,3 +939,22 @@ library-import-update-restored = The update failed, and the library was restored
 library-import-update-not-restored = The update failed: { $error } The library could not be restored to its last import ({ $reason }); check its folder before using it.
 # $path is the imported library, $other the mounted library with the same id.
 library-import-id-clash = The imported library { $path } has the same library id as { $other }, which is already open, so it was not added. Close the other library first.
+
+## Project-wide Update from library and the project's body table (#2212)
+
+# $name is the library symbol, $sheets how many sheets of the project changed.
+library-update-project-done = Update from library: { $name } changed on { $sheets ->
+    [one] 1 sheet
+   *[other] { $sheets } sheets
+} of the project, as one undo step; save the sheets to keep them.
+# $path is the sheet that stopped the update; nothing was changed.
+library-update-project-busy = Update from library changed nothing: { $path } is being saved or moved.
+library-update-project-read-only = Update from library changed nothing: { $path } is read-only.
+library-update-project-not-loaded = Update from library changed nothing: { $path } could not be loaded.
+library-update-project-not-changed = Update from library changed nothing: { $path } refused the change.
+# $path is a sheet of the project the update could not read, $why the reason.
+library-update-project-unreadable = Update from library left { $path } as it was: it could not be read ({ $why }).
+# $ref is a library symbol body version id.
+library-update-project-collision = Update from library changed nothing: the project already holds a different body under { $ref }.
+# $sheet is a sheet, $ref a body version id. The sheet keeps its bodies in its own file.
+project-bodies-collision = { $sheet } holds a library symbol body under { $ref } that differs from the project's; the sheet keeps its bodies in its own file.

@@ -377,4 +377,12 @@ define_ids! {
     LIBRARY_IMPORT_UPDATE_RESTORED = "library-import-update-restored";
     LIBRARY_IMPORT_UPDATE_NOT_RESTORED = "library-import-update-not-restored";
     LIBRARY_IMPORT_ID_CLASH = "library-import-id-clash";
+    LIBRARY_UPDATE_PROJECT_DONE = "library-update-project-done";
+    LIBRARY_UPDATE_PROJECT_BUSY = "library-update-project-busy";
+    LIBRARY_UPDATE_PROJECT_READ_ONLY = "library-update-project-read-only";
+    LIBRARY_UPDATE_PROJECT_NOT_LOADED = "library-update-project-not-loaded";
+    LIBRARY_UPDATE_PROJECT_NOT_CHANGED = "library-update-project-not-changed";
+    LIBRARY_UPDATE_PROJECT_UNREADABLE = "library-update-project-unreadable";
+    LIBRARY_UPDATE_PROJECT_COLLISION = "library-update-project-collision";
+    PROJECT_BODIES_COLLISION = "project-bodies-collision";
 }

@@ -33,8 +33,9 @@ fn read_for_reload(path: &Path, is_pcb: bool) -> Result<Box<ReloadedFile>, Strin
         let parsed = signex_types::format::SnxPcb::parse(&text).map_err(|e| parse_failed(&e))?;
         RestoreJobDocument::Pcb(Box::new(parsed.board))
     } else {
-        let parsed =
+        let mut parsed =
             signex_types::format::SnxSchematic::parse(&text).map_err(|e| parse_failed(&e))?;
+        crate::app::project_bodies::hydrate_from_disk(&mut parsed.sheet, path);
         RestoreJobDocument::Schematic(Box::new(parsed.sheet))
     };
     Ok(Box::new(ReloadedFile {

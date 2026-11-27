@@ -467,6 +467,69 @@ the `snxprj/1` token. It sits beside `variant_definitions` and
 - A section this build cannot read opens the project, is not applied, is
   written back verbatim and refuses every variant settings edit.
 
+## Library symbol bodies (`lib_symbols`, #2212)
+
+Decided by Caner on 2026-11-27: a project-level table holds one versioned body
+per library symbol, every sheet points to it, and one Update changes every
+placement. `ProjectData.lib_symbols` (`ProjectLibSymbols`) is that table:
+
+```json
+"lib_symbols": {
+  "bodies": { "<library uuid>:<symbol uuid>#1a2b3c4d": { "id": "…", "pins": [] } },
+  "current": { "<library uuid>:<symbol uuid>": "<library uuid>:<symbol uuid>#1a2b3c4d" }
+}
+```
+
+- `bodies`: every version a sheet of the project draws with, keyed by its
+  body ref (`docs/architecture/library-symbol-versions.md`, the one hash). A
+  stored key is the identity sheets point at and is never re-keyed. A body is
+  never removed: an older version stays for the placements still on it, and
+  for undo.
+- `current`: the version new placements and Update use, per library symbol.
+  Absent for a library symbol that holds several versions no Update has
+  brought together yet (migration).
+- The key is written only while a body is held, and the file is then
+  `snxprj/1.2`; a project without one stays as it was, byte for byte. A
+  value this build cannot read is kept as written, the file stays `1.2`, and
+  nothing is added to it; its 1.5 sheets stay read-only.
+
+**Sheets.** A sheet saved as part of its project (`format::BodyStorage::Project`)
+writes `snxsch/1.5`: no `[extras.sheet.lib_symbols]`, every symbol's
+`body_ref`, and the manifest key `body_table`, the `.snxprj` relative to the
+sheet's folder (`"Proj.snxprj"`, `"../Proj.snxprj"`). The writer is a pure
+function of the sheet and that input, and refuses when the table lacks a body
+the sheet holds. A sheet outside the project's folder, a standalone sheet and
+a Save As embed their bodies (1.1-1.4); a sheet with no body keeps its token. The reader follows `body_table` only
+through `..` steps to a `*.snxprj` file name. A 1.5 sheet whose project file
+cannot be read is read-only, its parts drawn as missing bodies, and ERC
+reports them (part without library body); when it opens inside an open
+project that owns it, that project's table gives the bodies instead.
+
+**Order of writes.** Migration and Update change the table in memory only. A
+save of a project sheet first puts the sheet's bodies into the table and
+writes refs only when every one of them is in the project file on disk (read
+from it, or written by a project save that succeeded). Otherwise the sheet
+embeds them and the project is marked unsaved, so the same Ctrl+S (which
+saves the active project when it is unsaved) writes the table, and the next
+save of the sheet leaves its bodies out. Both files go through the atomic
+writer; a sheet file never names a body its project file lacks.
+
+**Migration.** A 1.1-1.4 sheet's bodies join the table when the sheet is
+saved: deduplicated by body ref, all or nothing per sheet. Two different
+bodies under one ref are refused, naming both sheets (or the sheet and the
+table), and the sheet keeps embedding its own. Nothing is written on open and
+nothing is marked unsaved by opening.
+
+**Update from library.** One off-thread library read; the worker also reads
+the project's closed sheets (pages, root and the children of its open sheets,
+down `child_sheets`, each file once). Every sheet of the project that draws
+the library symbol with another body takes the new one, open sheets through
+their engines and closed ones loaded into tabless engines and left unsaved
+(`app/sheet_write.rs`, as Back Annotate), as one `LibraryUpdate` undo group.
+A part on another sheet that shares a row with a part of the sheet the Update
+ran on gets that row's version stamp. A read-only or unreadable closed sheet
+is left as it was, with a Messages line. "Only this one" stays on its part.
+
 ## Known gaps (open questions)
 
 - **Unknown keys and the version token (#788, fixed).** `ProjectData`,

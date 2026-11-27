@@ -97,6 +97,7 @@ fn rig() -> Rig {
         requirements: Default::default(),
         parameters: Default::default(),
         bom_alternates: Vec::new(),
+        lib_symbols: Default::default(),
         unknown: Default::default(),
     };
     let project = dir.join("Proj.snxprj");

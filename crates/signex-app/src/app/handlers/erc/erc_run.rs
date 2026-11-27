@@ -546,7 +546,7 @@ impl Signex {
             ));
             return false;
         };
-        let Ok(sheet) = signex_types::format::SnxSchematic::parse(&text).map(|snx| snx.sheet)
+        let Ok(mut sheet) = signex_types::format::SnxSchematic::parse(&text).map(|snx| snx.sheet)
         else {
             crate::diagnostics::log_warning(format!(
                 "Sheet could not be parsed, ERC navigation skipped: {}",
@@ -554,6 +554,7 @@ impl Signex {
             ));
             return false;
         };
+        crate::app::project_bodies::hydrate_from_disk(&mut sheet, path);
         let disk = crate::persist::DiskRead::of(path, &text);
         if self.focus_alias_if_open(path, &disk) {
             self.sync_active_tab();

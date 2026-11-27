@@ -120,5 +120,6 @@ they disagree; it never reads only the first unit.
 
 ## Not covered
 
-Sharing versions across sheets of a project is not done: each sheet embeds its
-own versions, as before.
+Sharing versions across the sheets of a project is #2212: the project's
+`.snxprj` holds one table of versions and its sheets point to it
+(`docs/architecture/snxprj-format.md`, "Library symbol bodies").
