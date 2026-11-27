@@ -8,6 +8,7 @@ use super::{
     Alternative, CalculationRecord, DecisionRecord, FieldProblem, Fields, IssueRecord,
     MeasurementRecord, NoteRecord, Severity,
 };
+use crate::annotation::AnnotationKind;
 use crate::id::BlockId;
 
 /// The fields of one block, each read at most once.
@@ -164,19 +165,13 @@ pub(super) fn read_calculation(reader: &mut Reader) -> CalculationRecord {
 
 /// The arguments of a reading (mockup row 199) the scanner takes without
 /// keeping: the measurement model (`crate::measurement`) reads them.
-const READING_ARGUMENTS: [&str; 6] = [
-    "attach",
-    "taken-with",
-    "computed",
-    "supersedes",
-    "caption",
-    "timestamp",
-];
+const READING_ARGUMENTS: [&str; 5] = ["attach", "taken-with", "computed", "caption", "timestamp"];
 
 /// One `#measurement` for mockup rows 198 and 199: the record block's rows
 /// and fields, and a reading's arguments (`quantity`, `nominal`,
-/// `tolerance`, `requirements`, `rev`, `board` and those of
-/// [`READING_ARGUMENTS`]).
+/// `tolerance`, `requirements`, `rev`, `board`, `supersedes` and those of
+/// [`READING_ARGUMENTS`]). A `supersedes:` that is not a `MEAS-` id is
+/// left out; the measurement model reports it.
 pub(super) fn read_measurement(reader: &mut Reader) -> MeasurementRecord {
     let rows = measurement_rows(reader);
     let mut requirements = reader.texts("requirement");
@@ -184,6 +179,10 @@ pub(super) fn read_measurement(reader: &mut Reader) -> MeasurementRecord {
     for argument in READING_ARGUMENTS {
         reader.value(argument);
     }
+    let supersedes = reader
+        .value("supersedes")
+        .and_then(FieldValue::as_text)
+        .and_then(|text| BlockId::parse_for(AnnotationKind::Measurement, text.trim()));
     MeasurementRecord {
         verdict: rows.iter().filter_map(|row| row.verdict).max(),
         rows,
@@ -194,6 +193,7 @@ pub(super) fn read_measurement(reader: &mut Reader) -> MeasurementRecord {
         requirements,
         rev: reader.text("rev"),
         board: reader.text("board"),
+        supersedes,
     }
 }
 

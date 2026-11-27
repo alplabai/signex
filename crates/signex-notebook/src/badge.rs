@@ -6,6 +6,7 @@
 use crate::annotation::{Annotation, AnnotationKind, Status};
 use crate::date::IsoDate;
 use crate::reference::Reference;
+use crate::{BlockId, Record, Verdict};
 
 /// A badge's colour key, mildest first; a badge takes the worst of its
 /// blocks.
@@ -65,12 +66,21 @@ pub struct BlockMention {
     pub line: u32,
     /// True for a measurement whose result fails its limits (#3021).
     pub failing: bool,
+    /// A measurement's verdict: the worst of its rows; `None` unchecked.
+    pub verdict: Option<Verdict>,
+    /// True for a measurement a later one `supersedes:`; it no longer
+    /// counts for the badge colour.
+    pub superseded: bool,
 }
 
 impl BlockMention {
     /// The mention of `annotation` in `file`: a measurement fails when its
     /// record's verdict is Fail.
     pub fn of(annotation: &Annotation, file: &str) -> Self {
+        let verdict = match annotation.kind {
+            AnnotationKind::Measurement => annotation.record.verdict(),
+            _ => None,
+        };
         Self {
             kind: annotation.kind,
             title: annotation.title.clone(),
@@ -78,23 +88,27 @@ impl BlockMention {
             date: annotation.date,
             file: file.to_string(),
             line: annotation.line,
-            failing: annotation.kind == AnnotationKind::Measurement
-                && annotation.record.verdict() == Some(crate::Verdict::Fail),
+            failing: verdict == Some(Verdict::Fail),
+            verdict,
+            superseded: false,
         }
     }
 
-    /// The tone this block alone gives.
+    /// The tone this block alone gives. A measurement goes by its verdict,
+    /// whatever its status: Pass is green, Warn and unchecked stay blue.
     pub fn tone(&self) -> BadgeTone {
-        match (self.kind, self.status) {
-            (AnnotationKind::Measurement, _) if self.failing => BadgeTone::Failing,
-            (AnnotationKind::Issue, Some(Status::Open)) => BadgeTone::OpenIssue,
-            (AnnotationKind::Measurement, Some(Status::Done)) => BadgeTone::Pass,
+        match self.kind {
+            AnnotationKind::Measurement if self.superseded => BadgeTone::Notes,
+            AnnotationKind::Measurement if self.failing => BadgeTone::Failing,
+            AnnotationKind::Measurement if self.verdict == Some(Verdict::Pass) => BadgeTone::Pass,
+            AnnotationKind::Issue if self.status == Some(Status::Open) => BadgeTone::OpenIssue,
             _ => BadgeTone::Notes,
         }
     }
 
-    fn is_measurement(&self) -> bool {
-        self.kind == AnnotationKind::Measurement
+    /// A measurement that counts for the colour: not superseded.
+    fn counts_as_measurement(&self) -> bool {
+        self.kind == AnnotationKind::Measurement && !self.superseded
     }
 }
 
@@ -115,8 +129,9 @@ impl Badge {
 }
 
 /// The tone of `blocks`: red for a failing measurement, else amber for an
-/// open issue, else green when there are measurements and all pass, else
-/// blue. A measurement still planned keeps a badge blue.
+/// open issue, else green when there are measurements and every verdict is
+/// Pass, else blue. A Warn or unchecked measurement keeps a badge blue; a
+/// superseded one does not count.
 pub fn worst_tone(blocks: &[BlockMention]) -> BadgeTone {
     let tones: Vec<BadgeTone> = blocks.iter().map(BlockMention::tone).collect();
     if tones.contains(&BadgeTone::Failing) {
@@ -125,7 +140,10 @@ pub fn worst_tone(blocks: &[BlockMention]) -> BadgeTone {
     if tones.contains(&BadgeTone::OpenIssue) {
         return BadgeTone::OpenIssue;
     }
-    let mut measurements = blocks.iter().filter(|b| b.is_measurement()).peekable();
+    let mut measurements = blocks
+        .iter()
+        .filter(|b| b.counts_as_measurement())
+        .peekable();
     let any = measurements.peek().is_some();
     if any && measurements.all(|b| b.tone() == BadgeTone::Pass) {
         BadgeTone::Pass
@@ -136,12 +154,15 @@ pub fn worst_tone(blocks: &[BlockMention]) -> BadgeTone {
 
 /// The badges of the notebook's blocks, each `(file, annotations)` in
 /// notebook order. A block naming a target twice (`#component("U1")` and
-/// `#pin("U1", "3")`) counts once. Sorted by target.
+/// `#pin("U1", "3")`) counts once. A measurement another one `supersedes:`
+/// is listed but leaves the colour. Sorted by target.
 pub fn badges<'a>(files: impl IntoIterator<Item = (&'a str, &'a [Annotation])>) -> Vec<Badge> {
+    let files: Vec<(&str, &[Annotation])> = files.into_iter().collect();
+    let superseded = superseded_measurements(&files);
     let mut found: Vec<(BadgeTarget, Vec<BlockMention>)> = Vec::new();
     // The typed ids each badge already counts: a block copied under the
     // same id (a generated report's decisions) counts once (#3021).
-    let mut counted: Vec<(BadgeTarget, crate::BlockId)> = Vec::new();
+    let mut counted: Vec<(BadgeTarget, BlockId)> = Vec::new();
     for (file, annotations) in files {
         for annotation in annotations {
             let mut targets: Vec<BadgeTarget> = Vec::new();
@@ -158,7 +179,12 @@ pub fn badges<'a>(files: impl IntoIterator<Item = (&'a str, &'a [Annotation])>) 
                     }
                     counted.push(key);
                 }
-                let mention = BlockMention::of(annotation, file);
+                let mut mention = BlockMention::of(annotation, file);
+                mention.superseded = annotation.kind == AnnotationKind::Measurement
+                    && annotation
+                        .id
+                        .as_ref()
+                        .is_some_and(|id| superseded.contains(id));
                 match found.iter_mut().find(|(t, _)| *t == target) {
                     Some((_, blocks)) => blocks.push(mention),
                     None => found.push((target, vec![mention])),
@@ -173,6 +199,18 @@ pub fn badges<'a>(files: impl IntoIterator<Item = (&'a str, &'a [Annotation])>) 
             tone: worst_tone(&blocks),
             target,
             blocks,
+        })
+        .collect()
+}
+
+/// The ids of the measurements a measurement of `files` `supersedes:`.
+fn superseded_measurements(files: &[(&str, &[Annotation])]) -> Vec<BlockId> {
+    files
+        .iter()
+        .flat_map(|(_, annotations)| annotations.iter())
+        .filter_map(|annotation| match &annotation.record {
+            Record::Measurement(record) => record.supersedes.clone(),
+            _ => None,
         })
         .collect()
 }

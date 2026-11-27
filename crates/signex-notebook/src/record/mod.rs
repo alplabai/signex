@@ -70,6 +70,9 @@ pub struct MeasurementRecord {
     /// The board a reading was taken on (`board: "SN 0007"`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub board: Option<String>,
+    /// The reading it corrects (`supersedes: "MEAS-001"`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub supersedes: Option<BlockId>,
 }
 
 impl MeasurementRecord {
