@@ -69,6 +69,7 @@ pub(crate) const EN_US_SOURCES: [&str; 66] = [
     include_str!("../locales/en-US/sketch_snap.ftl"),
     include_str!("../locales/en-US/sketch_bake.ftl"),
     include_str!("../locales/en-US/sketch_tools.ftl"),
+    include_str!("../locales/en-US/sketch_warnings.ftl"),
     include_str!("../locales/en-US/block_diagram.ftl"),
     include_str!("../locales/en-US/notebook_tab.ftl"),
     include_str!("../locales/en-US/notebook_measurements.ftl"),
