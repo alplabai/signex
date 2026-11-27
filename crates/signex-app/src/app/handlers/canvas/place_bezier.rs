@@ -18,8 +18,9 @@ pub(crate) fn bezier_from_clicks(points: [Point; 4], width: f64) -> SchBezier {
 
 impl Signex {
     pub(super) fn bezier_tool_point(&mut self, p: Point) {
-        let points = &mut self.interaction_state.annotation_tool.points;
-        points.push(p);
+        // A curve begun in another window is dropped: this click starts a
+        // new one here, as a dimension does (#2842).
+        let points = &mut self.take_annotation_point(p).points;
         let clicked = if points.len() >= 4 {
             std::mem::take(points)
         } else {

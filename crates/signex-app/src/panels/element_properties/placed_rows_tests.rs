@@ -641,7 +641,11 @@ fn a_position_past_the_files_range_is_refused_and_the_sheet_stays_saveable() {
     assert_eq!(active_doc(&app).symbols[0].position, Point::new(60.0, 60.0));
     assert!(crate::diagnostics::logged_count(SAID) > before, "said why");
     let draft = app.document_view.panel_ctx.placed.draft.as_ref();
-    assert_eq!(draft.map(|d| d.text.as_str()), Some("1e13"), "the draft stays");
+    assert_eq!(
+        draft.map(|d| d.text.as_str()),
+        Some("1e13"),
+        "the draft stays"
+    );
     let engine = app.document_state.active_engine().expect("engine");
     assert!(engine.serialize().is_ok(), "the sheet is still saveable");
 }
@@ -740,4 +744,80 @@ fn the_part_menu_closes_on_esc_and_on_a_new_selection() {
     assert_eq!(menu(&app), None, "another selection closes it");
     select(&mut app, part);
     assert_eq!(menu(&app), None, "the part comes back with it closed");
+}
+
+const GLOBAL_PORT: u128 = 21;
+const HIER_PORT: u128 = 22;
+
+/// The label sheet with a global and a hierarchical port beside the net
+/// label.
+fn ports_app() -> (tempfile::TempDir, Signex) {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (mut app, _task) = Signex::new();
+    let mut s = sheet(false);
+    for (id, kind, x) in [
+        (GLOBAL_PORT, LabelType::Global, 120.0),
+        (HIER_PORT, LabelType::Hierarchical, 150.0),
+    ] {
+        let mut port = Label::new("PORT", Point::new(x, 10.0), kind);
+        port.uuid = Uuid::from_u128(id);
+        s.labels.push(port);
+    }
+    add_sheet_with(&mut app, &dir.path().join("ports.snxsch"), s);
+    (dir, app)
+}
+
+/// What a click at `point` on the Properties view of `item` sends.
+fn clicked_at(
+    app: &mut Signex,
+    item: SelectedItem,
+    point: iced::Point,
+) -> Vec<crate::panels::PanelMsg> {
+    app.interaction_state.active_canvas_mut().selected = vec![item];
+    app.update_selection_info();
+    let mut ctx = app.document_view.panel_ctx.clone();
+    ctx.unit = Unit::Mm;
+    ctx.paper_size = "A4".into();
+    let view = super::view_selected_element_properties(
+        &ctx,
+        iced::Color::WHITE,
+        iced::Color::WHITE,
+        iced::Color::BLACK,
+    );
+    crate::layout_probe::messages_on_click_at(view, iced::Size::new(400.0, 4000.0), None, point)
+}
+
+/// #2639 (Caner, 2026-11-27): a global and a hierarchical port show the
+/// Justification row as a net label does, and a press on the grid's middle
+/// right cell sends `EditLabelDirection` for that port (anchor at the right,
+/// reading left). The net label keeps its row.
+#[test]
+fn ports_show_the_justification_grid_and_a_press_sets_the_direction() {
+    use signex_types::schematic::HAlign;
+    let (_dir, mut app) = ports_app();
+    for id in [GLOBAL_PORT, HIER_PORT, LABEL] {
+        let item = SelectedItem::new(Uuid::from_u128(id), SelectedKind::Label);
+        let texts = laid_out(&mut app, item, |_| {});
+        let name = row_text(&texts, "Justification");
+        let word = row_text(&texts, "Bottom left");
+        assert!(name.x + name.width <= word.x, "{id}: {name:?} {word:?}");
+        // The grid ends a row gap left of its word; its right column's
+        // centre is the container padding and half a cell further in.
+        let body = crate::styles::TypeScale::DEFAULT.body;
+        let gap = crate::styles::Spacing::DEFAULT.xs / 2.0;
+        let cell = body * crate::panels::form_look::ANCHOR_CELL_EM;
+        let right_cell = iced::Point::new(
+            word.x - crate::styles::Spacing::DEFAULT.m - gap - cell / 2.0,
+            word.center_y(),
+        );
+        let sent = clicked_at(&mut app, item, right_cell);
+        assert!(
+            sent.iter().any(|m| matches!(
+                m,
+                crate::panels::PanelMsg::EditLabelDirection(uuid, deg, HAlign::Right)
+                    if *uuid == item.uuid && *deg == 0.0
+            )),
+            "{id}: {sent:?}"
+        );
+    }
 }

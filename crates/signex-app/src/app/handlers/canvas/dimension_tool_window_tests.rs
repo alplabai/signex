@@ -92,7 +92,7 @@ fn a_click_in_main_drops_the_point_of_a_window() {
     click(&mut app, A_POINT);
     let state = &app.interaction_state;
     assert_eq!(state.annotation_tool.points, vec![point(A_POINT)]);
-    assert_eq!(state.dimension_points_window(), Some(None));
+    assert_eq!(state.annotation_points_window(), Some(None));
     assert!(state.canvases[&window].annotation_draft.is_none());
 }
 
@@ -129,17 +129,17 @@ fn the_owner_ends_with_the_points() {
     let window = undocked_over(&mut app, &paths[1]);
     click_in(&mut app, window, B_FROM);
     assert_eq!(
-        app.interaction_state.dimension_points_window(),
+        app.interaction_state.annotation_points_window(),
         Some(Some(window))
     );
     click_in(&mut app, window, B_TO);
     click_in(&mut app, window, B_LINE);
     assert_eq!(dimensions_on(&app, &paths[1]), 1);
-    assert_eq!(app.interaction_state.dimension_points_window(), None);
+    assert_eq!(app.interaction_state.annotation_points_window(), None);
     click(&mut app, A_POINT);
     click(&mut app, B_TO);
     assert_eq!(held_points(&app), 2, "main's clicks build one dimension");
-    assert_eq!(app.interaction_state.dimension_points_window(), Some(None));
+    assert_eq!(app.interaction_state.annotation_points_window(), Some(None));
 }
 
 #[test]
@@ -163,7 +163,7 @@ fn closing_a_window_ends_the_dimension_begun_there() {
     click_in(&mut app, window, B_FROM);
     let _ = app.update(Message::Window(WindowMsg::SecondaryWindowClosed(window)));
     assert_eq!(held_points(&app), 0);
-    assert_eq!(app.interaction_state.dimension_points_window(), None);
+    assert_eq!(app.interaction_state.annotation_points_window(), None);
 }
 
 #[test]

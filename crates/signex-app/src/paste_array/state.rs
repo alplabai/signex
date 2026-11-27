@@ -8,12 +8,12 @@ use crate::paste_prefs::PasteDesignators;
 use signex_types::measure::{length_field_text, parse_length_field_mm};
 use signex_types::text_increment::{STEP_MAX, STEP_MIN};
 
-/// The largest Copies value. Copies counts the original, so this places one
-/// fewer new copy.
-pub const MAX_COPIES: u32 = 1000;
+/// The largest Copies value. Copies counts only the new copies, so with the
+/// original the array holds at most 1000 positions.
+pub const MAX_COPIES: u32 = 999;
 
-/// The smallest Copies value: the original and one new copy.
-const MIN_COPIES: u32 = 2;
+/// The smallest Copies value: one new copy beside the original.
+const MIN_COPIES: u32 = 1;
 
 /// Most items (new copies times the items in one copy) one Paste Array places.
 pub const MAX_PLACED_ITEMS: usize = 100_000;
@@ -29,7 +29,7 @@ const COUNT_UP_FALLBACK_STEP: i32 = 1;
 /// The open dialog: what is typed, as typed.
 #[derive(Debug, Clone)]
 pub struct PasteArrayState {
-    /// The Copies field: positions in the array, the original included.
+    /// The Copies field: the new copies placed beside the original.
     pub count: String,
     pub x_spacing: String,
     pub y_spacing: String,
@@ -59,7 +59,7 @@ pub struct PasteArrayState {
     pub hover: IllustrationHover,
     /// The preview is drawn at its taller size.
     pub preview_expanded: bool,
-    /// Copy 2 is held on the preview.
+    /// Copy 1, the first new copy, is held on the preview.
     pub preview_drag: Option<PreviewDrag>,
     /// The value being typed on the preview, and its text from before.
     pub preview_edit: Option<(PasteArrayField, String)>,
@@ -68,7 +68,7 @@ pub struct PasteArrayState {
 /// A dialog whose fields all parse.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct PasteArrayInput {
-    /// New copies to place: the Copies field less the original.
+    /// New copies to place: the Copies field.
     pub new_copies: u32,
     pub dx_mm: f64,
     pub dy_mm: f64,
@@ -93,7 +93,7 @@ pub enum PasteArrayField {
 }
 
 impl PasteArrayState {
-    /// A fresh dialog: Copies 2 (the original and one new copy), `dx_mm` /
+    /// A fresh dialog: Copies 1 (one new copy beside the original), `dx_mm` /
     /// `dy_mm` apart, counting by `step`, of a copy holding `items_per_copy`
     /// items.
     pub fn new(
@@ -106,7 +106,7 @@ impl PasteArrayState {
         origin: Option<PathBuf>,
     ) -> Self {
         Self {
-            count: "2".to_owned(),
+            count: "1".to_owned(),
             x_spacing: length_field_text(dx_mm, unit),
             y_spacing: length_field_text(dy_mm, unit),
             step: step.to_string(),
@@ -136,9 +136,9 @@ impl PasteArrayState {
         }
     }
 
-    /// Copy 2 was pressed at `at`, in pixels in a drawing of `scale` pixels
-    /// per mm. A dialog whose spacing does not parse has no copy 2 to hold.
-    pub fn grab_copy_two(&mut self, at: (f64, f64), scale: f64) {
+    /// Copy 1 was pressed at `at`, in pixels in a drawing of `scale` pixels
+    /// per mm. A dialog whose spacing does not parse has no copy 1 to hold.
+    pub fn grab_first_copy(&mut self, at: (f64, f64), scale: f64) {
         self.preview_drag = self.input().ok().map(|input| PreviewDrag {
             press: at,
             scale,
@@ -146,9 +146,9 @@ impl PasteArrayState {
         });
     }
 
-    /// The held copy 2 moved to `at`, in pixels in the drawing: the spacing
+    /// The held copy 1 moved to `at`, in pixels in the drawing: the spacing
     /// follows, snapped to the drag step, in the dialog's unit.
-    pub fn drag_copy_two(&mut self, at: (f64, f64)) {
+    pub fn drag_first_copy(&mut self, at: (f64, f64)) {
         let Some(drag) = self.preview_drag else {
             return;
         };
@@ -188,14 +188,13 @@ impl PasteArrayState {
     }
 
     /// The new copies the typed Copies places, when it is a whole number from
-    /// 2 to [`MAX_COPIES`]. Copies counts the original, so 1 places nothing.
+    /// 1 to [`MAX_COPIES`]. Copies leaves out the original (#3157).
     pub fn new_copies(&self) -> Option<u32> {
         self.count
             .trim()
             .parse::<u32>()
             .ok()
             .filter(|n| (MIN_COPIES..=MAX_COPIES).contains(n))
-            .map(|positions| positions - 1)
     }
 
     /// How many items the paste places: new copies times the items in one
@@ -242,7 +241,7 @@ impl PasteArrayState {
             (
                 PasteArrayField::Copies,
                 format!(
-                    "Copies must be a whole number from {MIN_COPIES} to {MAX_COPIES}; it counts the original, so 1 places nothing."
+                    "Copies must be a whole number from {MIN_COPIES} to {MAX_COPIES}: the new copies beside the original."
                 ),
             )
         })?;
@@ -306,15 +305,15 @@ pub enum PasteArrayMsg {
     PreviewHovered(IllustrationMsg),
     /// The preview's expand button was pressed.
     PreviewExpandToggled,
-    /// Copy 2 was pressed on the preview at `at`, in pixels in the drawing,
+    /// Copy 1 was pressed on the preview at `at`, in pixels in the drawing,
     /// which drew `scale` pixels per mm.
     PreviewCopyGrabbed {
         at: (f64, f64),
         scale: f64,
     },
-    /// The held copy 2 was dragged to this point, in pixels in the drawing.
+    /// The held copy 1 was dragged to this point, in pixels in the drawing.
     PreviewCopyDragged((f64, f64)),
-    /// The held copy 2 was let go.
+    /// The held copy 1 was let go.
     PreviewCopyDropped,
     /// A value drawn on the preview was clicked, to be typed there.
     PreviewValueClicked(PasteArrayField),
@@ -354,13 +353,13 @@ mod tests {
 
     #[test]
     fn the_count_is_a_whole_number_in_range() {
-        for bad in ["0", "1", "1001", "-1", "2.5", "", "x"] {
+        for bad in ["0", "1000", "-1", "2.5", "", "x"] {
             let mut s = state();
             s.count = bad.to_owned();
             assert!(s.input().unwrap_err().contains("Copies"), "{bad:?}");
             assert_eq!(s.invalid_field(), Some(PasteArrayField::Copies), "{bad:?}");
         }
-        for good in ["2", "1000", " 7 "] {
+        for good in ["1", "2", "999", " 7 "] {
             let mut s = state();
             s.count = good.to_owned();
             assert!(s.input().is_ok(), "{good:?}");
@@ -371,41 +370,59 @@ mod tests {
     #[test]
     fn the_total_item_count_is_capped() {
         let mut s = PasteArrayState::new(Unit::Mm, 10.0, 0.0, 1, PasteDesignators::Keep, 101, None);
-        s.count = "1000".to_owned();
+        s.count = "999".to_owned();
         assert!(s.input().unwrap_err().contains("100000 items"));
         assert_eq!(s.invalid_field(), Some(PasteArrayField::Copies));
-        s.count = "991".to_owned();
+        s.count = "990".to_owned();
         assert!(s.input().is_ok(), "990 new copies, 99 990 items");
-        s.count = "992".to_owned();
+        s.count = "991".to_owned();
         assert!(s.input().is_err(), "991 new copies, 100 091 items");
         s.items_per_copy = 200;
-        s.count = "501".to_owned();
+        s.count = "500".to_owned();
         assert!(s.input().is_ok(), "exactly the cap is allowed");
-        s.count = "502".to_owned();
+        s.count = "501".to_owned();
         assert!(s.input().is_err(), "one new copy over the cap");
     }
 
-    /// #2847: the furthest copy sits Copies - 1 spacings from the original.
+    /// #3157: the furthest copy sits Copies spacings from the original.
     #[test]
     fn the_extent_limit_counts_the_new_copies() {
         let mut s = state();
-        s.count = "3".to_owned();
+        s.count = "2".to_owned();
         s.x_spacing = "500000".to_owned();
         assert!(s.input().is_ok(), "2 spacings reach exactly the limit");
         s.x_spacing = "500001".to_owned();
         assert_eq!(s.invalid_field(), Some(PasteArrayField::XSpacing));
     }
 
-    /// #2847: Copies = 4 is four positions and three new copies.
+    /// #3157: Copies = 3 is three new copies and four positions; 0 places
+    /// nothing and is refused, 1 places one copy, 999 is the most.
     #[test]
-    fn copies_counts_the_original() {
+    fn copies_excludes_the_original() {
         let mut s = state();
-        s.count = "4".to_owned();
+        s.count = "3".to_owned();
         let input = s.input().unwrap();
         assert_eq!((input.new_copies, input.positions()), (3, 4));
+        assert_eq!(s.placed_items(), Some(9), "3 copies of 3 items");
         s.count = "1".to_owned();
-        assert_eq!(s.new_copies(), None, "1 places nothing");
-        assert!(s.input().unwrap_err().contains("1 places nothing"));
+        assert_eq!(s.new_copies(), Some(1), "1 places one copy");
+        assert_eq!(s.input().unwrap().positions(), 2);
+        s.count = "0".to_owned();
+        assert_eq!(s.new_copies(), None, "0 places nothing");
+        assert!(s.input().unwrap_err().contains("from 1 to 999"));
+        s.count = "999".to_owned();
+        assert_eq!(s.input().unwrap().positions(), 1000);
+        s.count = "1000".to_owned();
+        assert_eq!(s.invalid_field(), Some(PasteArrayField::Copies));
+    }
+
+    /// #3157 (default, open to the maintainer): a fresh dialog places one
+    /// new copy, the same result as the old default of 2 with the original.
+    #[test]
+    fn a_fresh_dialog_places_one_new_copy() {
+        let s = state();
+        assert_eq!(s.count, "1");
+        assert_eq!(s.new_copies(), Some(1));
     }
 
     #[test]
@@ -462,14 +479,14 @@ mod tests {
         assert_eq!(s.step, "1", "a 0 preference turns on with 1");
     }
 
-    /// Mockup row 69: dragging copy 2 writes the spacing fields, snapped to
+    /// Mockup row 69: dragging copy 1 writes the spacing fields, snapped to
     /// 1.27 mm and in the dialog's unit; the drop ends the drag.
     #[test]
-    fn dragging_copy_two_sets_the_spacing_fields() {
+    fn dragging_first_copy_sets_the_spacing_fields() {
         let mut s = state();
-        // Pressed at 10 px per mm with copy 2 at 10 mm, moved 5 mm right and
+        // Pressed at 10 px per mm with copy 1 at 10 mm, moved 5 mm right and
         // 2.5 mm down.
-        s.grab_copy_two((110.0, 5.0), 10.0);
+        s.grab_first_copy((110.0, 5.0), 10.0);
         assert_eq!(
             s.preview_drag,
             Some(PreviewDrag {
@@ -478,12 +495,12 @@ mod tests {
                 start: (10.0, 0.0),
             })
         );
-        s.drag_copy_two((160.0, 30.0));
+        s.drag_first_copy((160.0, 30.0));
         let input = s.input().unwrap();
         assert!((input.dx_mm - 15.24).abs() < 1e-9, "{}", input.dx_mm);
         assert!((input.dy_mm - 2.54).abs() < 1e-9, "{}", input.dy_mm);
         s.preview_drag = None;
-        s.drag_copy_two((40.0, 40.0));
+        s.drag_first_copy((40.0, 40.0));
         assert!(
             (s.input().unwrap().dx_mm - 15.24).abs() < 1e-9,
             "no drag held"
@@ -491,14 +508,14 @@ mod tests {
 
         let mut mil =
             PasteArrayState::new(Unit::Mil, 2.54, 0.0, 1, PasteDesignators::Keep, 3, None);
-        mil.grab_copy_two((25.4, 0.0), 10.0);
-        mil.drag_copy_two((50.8, 0.0));
+        mil.grab_first_copy((25.4, 0.0), 10.0);
+        mil.drag_first_copy((50.8, 0.0));
         assert_eq!(mil.x_spacing, length_field_text(5.08, Unit::Mil));
 
         let mut bad = state();
         bad.x_spacing = "x".to_owned();
-        bad.grab_copy_two((1.0, 1.0), 10.0);
-        assert_eq!(bad.preview_drag, None, "no copy 2 to hold");
+        bad.grab_first_copy((1.0, 1.0), 10.0);
+        assert_eq!(bad.preview_drag, None, "no copy 1 to hold");
     }
 
     /// Mockup row 69: a value typed on the drawing is the field's own text;
@@ -511,7 +528,7 @@ mod tests {
         assert_eq!(s.count, "6", "the field follows");
         s.start_preview_edit(PasteArrayField::Copies);
         assert!(s.cancel_preview_edit());
-        assert_eq!(s.count, "2", "Esc restores the text from before");
+        assert_eq!(s.count, "1", "Esc restores the text from before");
         assert!(!s.cancel_preview_edit(), "nothing open");
 
         s.start_preview_edit(PasteArrayField::Step);
@@ -524,11 +541,11 @@ mod tests {
     #[test]
     fn the_placed_items_are_new_copies_times_items_per_copy() {
         let mut s = state();
-        s.count = "4".to_owned();
+        s.count = "3".to_owned();
         assert_eq!(s.placed_items(), Some(9));
-        s.count = "1001".to_owned();
+        s.count = "1000".to_owned();
         assert_eq!(s.placed_items(), None);
-        s.count = "1".to_owned();
+        s.count = "0".to_owned();
         assert_eq!(s.placed_items(), None);
     }
 }

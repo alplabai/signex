@@ -118,7 +118,7 @@ impl Signex {
             Some(crate::app::state::SheetPlacementPause::Sheet { window: Some(w), .. })
                 if w == window
         );
-        if !is_paused_here && state.dimension_points_window() != Some(Some(window)) {
+        if !is_paused_here && state.annotation_points_window() != Some(Some(window)) {
             return;
         }
         if is_paused_here {

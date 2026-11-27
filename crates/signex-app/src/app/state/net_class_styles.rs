@@ -70,6 +70,8 @@ struct ProjectEntry {
     nets: HashMap<Uuid, String>,
     placed_styles: PlacedStyles,
     placed_nets: PlacedNets,
+    label_nets: HashMap<Uuid, String>,
+    placed_label_nets: PlacedNets,
     warnings: Vec<String>,
 }
 
@@ -138,6 +140,12 @@ pub struct ResolvedProject {
     pub placed_styles: PlacedStyles,
     /// [`Self::nets`] per placement.
     pub placed_nets: PlacedNets,
+    /// The chosen net name of every label, for the label picker (#2888): read
+    /// from this stitch, so a label on no wire has its net too. Empty for a
+    /// project with no classes.
+    pub label_nets: HashMap<Uuid, String>,
+    /// [`Self::label_nets`] per placement.
+    pub placed_label_nets: PlacedNets,
     /// Sheets that would not parse and stitch issues, for the Messages panel.
     pub warnings: Vec<String>,
 }
@@ -289,6 +297,25 @@ impl NetClassStyleCache {
             .map(String::as_str)
     }
 
+    /// The chosen name of the net `label` is on in `project`, in the sheet
+    /// placement the canvas shows (with no known placement, the flat answer),
+    /// from the style job's stitch (#2888). A label on no wire has one too;
+    /// `None` while that project has not been resolved or has no classes.
+    #[must_use]
+    pub fn label_net_in(
+        &self,
+        project: ProjectId,
+        label: Uuid,
+        placement: Option<&InstancePath>,
+    ) -> Option<&str> {
+        let entry = self.projects.get(&project)?;
+        let nets = match placement {
+            None => &entry.label_nets,
+            Some(placement) => entry.placed_label_nets.get(placement)?,
+        };
+        nets.get(&label).map(String::as_str)
+    }
+
     /// `true` when the open sheets or the loaded projects differ from the
     /// last call: `sheets` is a stamp over every open sheet's connectivity
     /// revision, and the projects are compared by class table, root, sheet
@@ -426,8 +453,16 @@ impl NetClassStyleCache {
                 |old| old.styles != entry.styles || old.placed_styles != entry.placed_styles,
             );
             applied.nets_changed |= previous.map_or(
-                !entry.nets.is_empty() || !entry.placed_nets.is_empty(),
-                |old| old.nets != entry.nets || old.placed_nets != entry.placed_nets,
+                !entry.nets.is_empty()
+                    || !entry.placed_nets.is_empty()
+                    || !entry.label_nets.is_empty()
+                    || !entry.placed_label_nets.is_empty(),
+                |old| {
+                    old.nets != entry.nets
+                        || old.placed_nets != entry.placed_nets
+                        || old.label_nets != entry.label_nets
+                        || old.placed_label_nets != entry.placed_label_nets
+                },
             );
             let old_warnings = previous.map(|old| old.warnings.as_slice()).unwrap_or(&[]);
             applied.warnings.extend(
@@ -446,6 +481,8 @@ impl NetClassStyleCache {
                     nets: entry.nets.clone(),
                     placed_styles: entry.placed_styles.clone(),
                     placed_nets: entry.placed_nets.clone(),
+                    label_nets: entry.label_nets.clone(),
+                    placed_label_nets: entry.placed_label_nets.clone(),
                     warnings: entry.warnings.clone(),
                 },
             );

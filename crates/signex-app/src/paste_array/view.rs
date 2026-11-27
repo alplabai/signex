@@ -1,5 +1,5 @@
 //! The Paste Array card (#2527): Layout (copies, spacing), a preview that
-//! takes a drag of copy 2 and edits on its values (mockup row 69), Numbering
+//! takes a drag of copy 1 and edits on its values (mockup row 69), Numbering
 //! (count up, step, designators), a worked example, and a footer that says
 //! what the paste places.
 
@@ -237,11 +237,19 @@ fn preview_spec(state: &PasteArrayState, input: &PasteArrayInput, i18n: &I18n) -
         x_label: t!(i18n, ids::PASTE_ARRAY_PREVIEW_X, "value" => length(input.dx_mm)).into(),
         y_label: t!(i18n, ids::PASTE_ARRAY_PREVIEW_Y, "value" => length(input.dy_mm)).into(),
         more_label: t!(i18n, ids::PASTE_ARRAY_PREVIEW_MORE, "count" => plan.more).into(),
-        copies_label: t!(i18n, ids::PASTE_ARRAY_PREVIEW_COPIES, "count" => input.positions())
-            .into(),
+        copies_label: t!(i18n, ids::PASTE_ARRAY_PREVIEW_COPIES, "count" => input.new_copies).into(),
         step_label: state
             .counts_up()
             .then(|| t!(i18n, ids::PASTE_ARRAY_PREVIEW_STEP, "step" => step).into()),
+    }
+}
+
+/// The caption over the preview: the original and the Copies value, which
+/// leaves the original out (#3157).
+fn preview_caption(state: &PasteArrayState, i18n: &I18n) -> Localized {
+    match state.new_copies() {
+        Some(n) => t!(i18n, ids::PASTE_ARRAY_PREVIEW_CAPTION, "count" => n),
+        None => t!(i18n, ids::PASTE_ARRAY_PREVIEW_CAPTION_NONE),
     }
 }
 
@@ -250,7 +258,7 @@ fn preview_block<'a>(
     tokens: &ThemeTokens,
     i18n: &I18n,
 ) -> Element<'a, PasteArrayMsg> {
-    let caption = t!(i18n, ids::PASTE_ARRAY_PREVIEW_CAPTION);
+    let caption = preview_caption(state, i18n);
     let Ok(input) = state.input() else {
         let note = text(caption)
             .size(TS.caption)
@@ -607,11 +615,14 @@ mod tests {
         text.into_string().replace(['\u{2068}', '\u{2069}'], "")
     }
 
+    /// #3157: Copies 3 of a 3-item copy reads 3 everywhere: four positions in
+    /// the preview, "3 copies" drawn on it and in the caption, 9 new items in
+    /// the footer and "Paste 3 copies" on the button.
     #[test]
-    fn the_footer_counts_new_copies_times_items_per_copy() {
+    fn copies_the_preview_the_footer_and_the_button_count_the_same_copies() {
         let en = I18n::en_us();
         let mut s = state();
-        s.count = "4".into();
+        s.count = "3".into();
         assert_eq!(
             plain(items_line(&s, &en).unwrap()),
             "9 items will be placed"
@@ -619,17 +630,37 @@ mod tests {
         let (label, msg) = paste_button(&s, &en);
         assert_eq!(plain(label), "Paste 3 copies");
         assert!(matches!(msg, Some(PasteArrayMsg::ApplyPressed)));
+        let spec = preview_spec(&s, &s.input().unwrap(), &en);
+        assert_eq!(spec.positions, 4, "the original and three copies");
+        assert_eq!(
+            spec.copies_label
+                .as_str()
+                .replace(['\u{2068}', '\u{2069}'], ""),
+            "3 copies"
+        );
+        assert_eq!(
+            plain(preview_caption(&s, &en)),
+            "Preview · the original and 3 copies · drag copy 1 or click a value"
+        );
     }
 
-    /// #2847: the default places one new copy; Copies = 1 places nothing, so
+    /// #3157: the default places one new copy; Copies = 0 places nothing, so
     /// the button has no action and the field says why.
     #[test]
-    fn the_default_is_one_new_copy_and_copies_1_is_refused() {
+    fn the_default_is_one_new_copy_and_copies_0_is_refused() {
         let en = I18n::en_us();
         let mut s = state();
-        assert_eq!(s.count, "2");
+        assert_eq!(s.count, "1");
         assert_eq!(plain(paste_button(&s, &en).0), "Paste 1 copy");
-        s.count = "1".into();
+        assert_eq!(
+            plain(preview_caption(&s, &en)),
+            "Preview · the original and 1 copy · drag copy 1 or click a value"
+        );
+        s.count = "0".into();
+        assert_eq!(
+            plain(preview_caption(&s, &en)),
+            "Preview · drag copy 1 or click a value"
+        );
         let (label, msg) = paste_button(&s, &en);
         assert_eq!(plain(label), "Paste");
         assert!(msg.is_none());
@@ -641,14 +672,14 @@ mod tests {
     fn above_the_limit_the_paste_button_has_no_action() {
         let en = I18n::en_us();
         let mut s = state();
-        s.count = "1001".into();
+        s.count = "1000".into();
         let (label, msg) = paste_button(&s, &en);
         assert_eq!(plain(label), "Paste");
         assert!(msg.is_none(), "over MAX_COPIES");
         assert_eq!(s.invalid_field(), Some(PasteArrayField::Copies));
 
         s.items_per_copy = 101;
-        s.count = "1000".into();
+        s.count = "999".into();
         let (_, msg) = paste_button(&s, &en);
         assert!(msg.is_none(), "over MAX_PLACED_ITEMS");
         assert_eq!(s.invalid_field(), Some(PasteArrayField::Copies));
@@ -717,9 +748,9 @@ mod tests {
     fn the_help_line_works_an_example_from_the_copy() {
         let en = I18n::en_us();
         let mut s = state();
-        s.count = "4".into();
+        s.count = "3".into();
         assert!(plain(help_line(&s, &en)).ends_with("(D0 → D1, D2, D3)."));
-        s.count = "2".into();
+        s.count = "1".into();
         assert!(plain(help_line(&s, &en)).ends_with("(D0 → D1)."));
         s.sample_label = None;
         assert_eq!(
@@ -754,7 +785,7 @@ mod tests {
             .collect()
     }
 
-    /// Mockup row 69: the caption says the drawing takes a drag of copy 2
+    /// Mockup row 69: the caption says the drawing takes a drag of copy 1
     /// and a click on a value.
     #[test]
     fn the_preview_caption_names_the_drag_and_the_click() {
@@ -765,7 +796,7 @@ mod tests {
         );
         crate::layout_probe::find(
             &texts,
-            "Preview · copy 1 is the original · drag copy 2 or click a value",
+            "Preview · the original and 1 copy · drag copy 1 or click a value",
         );
     }
 
@@ -785,7 +816,7 @@ mod tests {
         let texts = crate::layout_probe::lay_out_texts(view(&s, &tokens, &en), WINDOW);
         let caption = crate::layout_probe::find(
             &texts,
-            "Preview · copy 1 is the original · drag copy 2 or click a value",
+            "Preview · the original and 1 copy · drag copy 1 or click a value",
         )
         .bounds;
         let on_drawing = shown[1];
@@ -807,12 +838,12 @@ mod tests {
     fn the_drawing_carries_the_copies_and_the_step() {
         let en = I18n::en_us();
         let mut s = state();
-        s.count = "4".into();
+        s.count = "3".into();
         let bare = |t: &signex_widgets::property_illustration::Text| {
             t.as_str().replace(['\u{2068}', '\u{2069}'], "")
         };
         let spec = preview_spec(&s, &s.input().unwrap(), &en);
-        assert_eq!(bare(&spec.copies_label), "4 copies");
+        assert_eq!(bare(&spec.copies_label), "3 copies");
         assert_eq!(
             spec.step_label.as_ref().map(bare).as_deref(),
             Some("+1 per copy")

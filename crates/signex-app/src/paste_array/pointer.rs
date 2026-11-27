@@ -15,7 +15,7 @@ use super::preview::PreviewLayout;
 /// The press, drag and click layer laid over the drawing.
 pub(super) struct PreviewPointer {
     pub layout: PreviewLayout,
-    /// Copy 2 is held.
+    /// Copy 1, the first new copy, is held.
     pub is_dragging: bool,
     /// The drawing's caption size, in pixels.
     pub text_size: f32,
@@ -33,7 +33,7 @@ impl PreviewPointer {
             return Some(PasteArrayMsg::PreviewValueClicked(field));
         }
         self.layout
-            .is_on_copy_two(&fit, self.text_size, at)
+            .is_on_first_copy(&fit, self.text_size, at)
             .then(|| PasteArrayMsg::PreviewCopyGrabbed {
                 at: pixels(at),
                 scale: f64::from(fit.scale),
@@ -102,7 +102,7 @@ impl canvas::Program<PasteArrayMsg> for PreviewPointer {
         let fit = self.fit(bounds);
         if self.layout.value_at(&fit, self.text_size, at).is_some() {
             mouse::Interaction::Text
-        } else if self.layout.is_on_copy_two(&fit, self.text_size, at) {
+        } else if self.layout.is_on_first_copy(&fit, self.text_size, at) {
             mouse::Interaction::Grab
         } else {
             mouse::Interaction::default()
@@ -135,7 +135,7 @@ mod tests {
         pointer_at((10.16, 0.0), is_dragging)
     }
 
-    /// Four copies drawn `spacing` mm apart.
+    /// The original and three copies drawn `spacing` mm apart.
     fn pointer_at(spacing: (f64, f64), is_dragging: bool) -> PreviewPointer {
         let text = |s: &str| UserText::new(s.to_owned()).into();
         let spec = PreviewSpec {
@@ -149,7 +149,7 @@ mod tests {
             x_label: text("X 10.16 mm"),
             y_label: text("Y 0 mm"),
             more_label: text("+0 more"),
-            copies_label: text("4 copies"),
+            copies_label: text("3 copies"),
             step_label: Some(text("+1 per copy")),
         };
         PreviewPointer {
@@ -180,17 +180,17 @@ mod tests {
     }
 
     #[test]
-    fn a_press_on_copy_two_grabs_it_and_a_press_on_a_value_edits_it() {
+    fn a_press_on_first_copy_grabs_it_and_a_press_on_a_value_edits_it() {
         let p = pointer(false);
         let (ox, oy) = p.layout.origin;
-        let copy_two = on_screen(&p, Point::new((ox + 10.16 + 4.0) as f32, (oy + 2.0) as f32));
+        let first_copy = on_screen(&p, Point::new((ox + 10.16 + 4.0) as f32, (oy + 2.0) as f32));
         let press = mouse::Event::ButtonPressed(mouse::Button::Left);
-        let Some(PasteArrayMsg::PreviewCopyGrabbed { at, scale }) = sent(&p, press, copy_two)
+        let Some(PasteArrayMsg::PreviewCopyGrabbed { at, scale }) = sent(&p, press, first_copy)
         else {
-            panic!("copy 2 is grabbed");
+            panic!("copy 1 is grabbed");
         };
         // The press in drawing pixels and the drawing's scale: through that
-        // fit it reads back as the point 4 mm into copy 2.
+        // fit it reads back as the point 4 mm into copy 1.
         let fit = p.fit(BOUNDS);
         assert_eq!(scale, f64::from(fit.scale));
         let x = (at.0 - f64::from(fit.offset.x)) / scale - ox;
@@ -246,8 +246,8 @@ mod tests {
     /// What the handler does with the pointer's grab and drag messages.
     fn apply(s: &mut PasteArrayState, msg: Option<PasteArrayMsg>) {
         match msg {
-            Some(PasteArrayMsg::PreviewCopyGrabbed { at, scale }) => s.grab_copy_two(at, scale),
-            Some(PasteArrayMsg::PreviewCopyDragged(at)) => s.drag_copy_two(at),
+            Some(PasteArrayMsg::PreviewCopyGrabbed { at, scale }) => s.grab_first_copy(at, scale),
+            Some(PasteArrayMsg::PreviewCopyDragged(at)) => s.drag_first_copy(at),
             other => panic!("not a grab or a drag: {other:?}"),
         }
     }
@@ -258,15 +258,15 @@ mod tests {
     #[test]
     fn a_pointer_held_still_keeps_the_spacing_as_the_drawing_refits() {
         let mut s = PasteArrayState::new(Unit::Mm, 10.16, 0.0, 1, PasteDesignators::Keep, 3, None);
-        s.count = "4".to_owned();
+        s.count = "3".to_owned();
         let p = pointer_at(spacing(&s), false);
         let (ox, oy) = p.layout.origin;
-        let copy_two = on_screen(&p, Point::new((ox + 10.16 + 4.0) as f32, (oy + 2.0) as f32));
+        let first_copy = on_screen(&p, Point::new((ox + 10.16 + 4.0) as f32, (oy + 2.0) as f32));
         let press = mouse::Event::ButtonPressed(mouse::Button::Left);
-        apply(&mut s, sent(&p, press, copy_two));
+        apply(&mut s, sent(&p, press, first_copy));
 
         // Moved right a few millimetres' worth, then held there.
-        let held = Point::new(copy_two.x + 20.0, copy_two.y);
+        let held = Point::new(first_copy.x + 20.0, first_copy.y);
         let mut seen = Vec::new();
         for _ in 0..5 {
             let p = pointer_at(spacing(&s), true);

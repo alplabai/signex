@@ -56,7 +56,23 @@ pub(super) fn view_dimension_properties<'a>(
         rows.t(title),
         signex_i18n::UserText::new(d.label()),
     );
-    body(&rows, header, d, (Shown::Clicked, Shown::Clicked), false)
+    body(
+        &rows,
+        header,
+        d,
+        (Shown::Clicked, Shown::Clicked),
+        OverrideLook::default(),
+    )
+}
+
+/// How the Override box of the tool's form takes typing.
+#[derive(Debug, Clone, Copy, Default)]
+struct OverrideLook {
+    /// Tab paused the tool: the box stays live with its header off.
+    is_paused: bool,
+    /// Another window holds the dimension under way: the box is read-only
+    /// here, veiled as during a pause elsewhere (#2842).
+    is_held_elsewhere: bool,
 }
 
 /// The armed tool's form (mockup row 157): the same rows, editing what the
@@ -86,7 +102,10 @@ pub(super) fn view_dimension_tool<'a>(
             Shown::of(form.has_from, false),
             Shown::of(form.has_to, form.is_to_following),
         ),
-        form.is_paused,
+        OverrideLook {
+            is_paused: form.is_paused,
+            is_held_elsewhere: form.is_held_elsewhere,
+        },
     )
 }
 
@@ -97,7 +116,7 @@ fn body<'a>(
     header: Element<'a, PanelMsg>,
     d: &SchDimension,
     shown: (Shown, Shown),
-    is_paused: bool,
+    look: OverrideLook,
 ) -> Element<'a, PanelMsg> {
     Column::new()
         .spacing(0)
@@ -112,7 +131,7 @@ fn body<'a>(
         .push(rows.section(
             super::annotation::DIMENSION_TEXT_SECTION,
             ids::PROPERTIES_DIMENSION_SECTION_TEXT,
-            text_rows(rows, d, shown.1 == Shown::Clicked, is_paused),
+            text_rows(rows, d, shown.1 == Shown::Clicked, look),
         ))
         .boxed()
 }
@@ -194,7 +213,7 @@ fn text_rows<'a>(
     rows: &Rows<'a>,
     d: &SchDimension,
     has_measure: bool,
-    is_paused: bool,
+    look: OverrideLook,
 ) -> Vec<Element<'a, PanelMsg>> {
     vec![
         units_row(rows, d),
@@ -207,7 +226,7 @@ fn text_rows<'a>(
                 AnnotationEdit::Arrows,
             ),
         ),
-        override_row(rows, d, has_measure, is_paused),
+        override_row(rows, d, has_measure, look),
     ]
 }
 
@@ -251,8 +270,19 @@ fn precision_row<'a>(rows: &Rows<'a>, d: &SchDimension) -> Element<'a, PanelMsg>
 }
 
 /// The Override text header, which switches its Text row. While the tool is
-/// paused the box stays live with the header off: typing turns it on.
+/// paused the box stays live with the header off: typing turns it on. While
+/// another window holds the dimension the row is veiled and deaf.
 fn override_row<'a>(
+    rows: &Rows<'a>,
+    d: &SchDimension,
+    has_measure: bool,
+    look: OverrideLook,
+) -> Element<'a, PanelMsg> {
+    let row = override_section(rows, d, has_measure, look.is_paused);
+    crate::panels::properties::read_only_unless(rows.ctx, row, !look.is_held_elsewhere)
+}
+
+fn override_section<'a>(
     rows: &Rows<'a>,
     d: &SchDimension,
     has_measure: bool,

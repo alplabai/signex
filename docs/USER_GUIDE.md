@@ -548,6 +548,11 @@ attached:
   nothing. The wire tool takes a Start and an End and places one straight
   wire between them. A typed position is used once; the object after it
   starts from the cursor again. Every placement tool has this form.
+- With a sheet undocked into its own window, a paused tool belongs to the
+  window you pressed `Tab` in, whatever the tool. Only that window's `Esc`
+  resumes it; clicks and double-clicks on other sheets are ignored, and their
+  Properties show the form read-only. `Tab` in a detached Properties acts on
+  that window. Picking another tool in any window ends the pause.
 - Click to place it. One click is one **Undo** step. The part stays on the
   cursor, and each further click places another copy with the next free
   designator (R1, R2, R3...). A designator typed in the `Tab` form is used for
@@ -758,7 +763,8 @@ exporting are unchanged, and hiding is not an undo step. Details:
 [SCHEMATIC_UNIONS.md](SCHEMATIC_UNIONS.md).
 
 **Paste array** (from the command palette, `Ctrl+Shift+P`) places many copies
-of what you copied in a row or grid. Set **Copies** (up to 1000) and the X and
+of what you copied in a row or grid. Set **Copies**, the new copies placed
+beside the original (1 to 999, so Copies 3 gives four in all), and the X and
 Y **Spacing**, typed in the display unit; copy *k* sits *k* spacings from the
 copied original. Under **Numbering**, **Count up label numbers** moves the
 numbers in labels by the **Text increment step** per copy, and **Designators**

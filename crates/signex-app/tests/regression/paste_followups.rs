@@ -123,7 +123,7 @@ fn paste_array_checks_the_item_cap_against_the_copy_it_places() {
 
     let before = references(&app).len();
     for msg in [
-        PasteArrayMsg::CountChanged("1000".to_owned()),
+        PasteArrayMsg::CountChanged("999".to_owned()),
         PasteArrayMsg::ApplyPressed,
     ] {
         let _ = app.update(Message::Edit(EditMsg::PasteArray(msg)));
