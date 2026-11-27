@@ -3163,8 +3163,10 @@ is enforced before the app sees a command.
   test. `delete` has no command yet: it exists so the first file-removing
   command cannot run unnamed. `run-cells` is `run_notebook_cells`, which runs
   the Design Notebook's Python cells (#2977): no run holds it unless it names
-  it. `notebook export-pdf` runs the cells as the person's export does, in the
-  same sandbox (`docs/NOTEBOOK_CELLS.md`, "Who can run cells").
+  it. `notebook export-pdf` runs no cell unless the run also holds
+  `run-cells` (`--allow run-cells`), and then only cells the person allowed
+  for that project folder in Signex; otherwise it prints the cached results
+  and says why (`docs/NOTEBOOK_CELLS.md`, "Who can run cells").
 - **Honest results.** A command whose only effect was a window the headless
   driver dropped is `refused` ("needs a window"; the catalog already refuses
   the known ones, see `gui_only` below), and so is a dialog that could not be answered. Closing a
@@ -3176,9 +3178,12 @@ is enforced before the app sees a command.
   the user's own `keyboard_shortcuts.toml`, the file the app loads its
   keyboard profiles from, through `atomic_write`. They need the `save`
   capability, refuse a built-in profile and refuse a file that does not
-  load; nothing else in the run reads the user's config, and the agent
-  socket still refuses both (they name no document). See
-  `docs/KEYBOARD_SHORTCUTS.md`, "Key bindings from the CLI".
+  load; and the agent socket still refuses both (they name no document).
+  See `docs/KEYBOARD_SHORTCUTS.md`, "Key bindings from the CLI". A second,
+  read-only one (#2977): a run that holds `run-cells` reads the Python-cell
+  answers kept in the user's `prefs.json`, so its export runs only the
+  cells the person allowed for that project folder. Nothing else in the run
+  reads the user's config.
   Launching a browser, viewer or file manager is refused by
   the app's headless ports, and no command that reaches a library server is
   runnable headless (every `library` command is `gui_only`; `query_library`

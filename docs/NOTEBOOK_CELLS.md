@@ -104,37 +104,55 @@ and spaces and an NTFS stream name taken off as Windows does) (Q64). They
 cannot start programs (`subprocess`, `os.system`, `os.exec*`, `os.fork`,
 ...), open network connections or look up hosts, load native code
 (`ctypes`, `cffi`, an extension module from outside the runtime folder, the
-C-API test modules, the sub-interpreter modules) (Q65), or open, list,
-change or remove files outside the project folder. A refused attempt raises
-a `PermissionError` with one plain sentence; only that cell fails and the
-rest of the page compiles.
+C-API test modules, the sub-interpreter modules) (Q65), make a link
+(`os.symlink`, `os.link`, `_winapi.CreateJunction`), change the working
+folder (`os.chdir`) or hold a folder handle (a `dir_fd`, `os.open` of a
+folder, `os.listdir` of a handle), open files through a layer of their own
+(every `_winapi` call, `sqlite3`, the `dbm` stores, `_overlapped`,
+`msvcrt`), or open, list, change or remove files outside the project
+folder. A refused attempt raises a `PermissionError` with one plain
+sentence; only that cell fails and the rest of the page compiles. A cell
+that needs `shutil.rmtree` finds it refused too: it walks folders by handle.
 
 The worker reports each attempt as a Python audit event; the crate decides
-(`SandboxPolicy::check_event`, `classify`, `rules_on`, `path_positions`),
-and is the only place that does. Paths are compared by their folder names
-after `.` and `..` are applied, `\` is read as `/`, the verbatim forms
-(`\\?\C:\`, `\\?\UNC\server\share`) are read as their plain form and a
-drive letter is compared in lower case; a relative path is taken from the
-project folder. The worker hands over every path argument absolute and with
-its links resolved. Both paths of `os.rename`, `os.link`, `os.symlink` and
-the `shutil` copies are checked, and `os.open` flags that write count as a
-write.
+(`SandboxPolicy::check_raw_event`, `classify`, `rules_on`,
+`path_positions`), and is the only place that does. What is refused
+whatever its paths (a link, a folder handle, the layers above) is refused
+before any path is looked at. A path is then decided by its text first,
+with no filesystem call: `.` and `..` applied (never past a drive or a
+share), `\` read as `/`, the verbatim forms `\\?\C:\` and
+`\\?\UNC\server\share` read as their plain form, a drive letter compared in
+lower case, a relative path taken from the project folder (where the cell
+stays). A device or verbatim form that is not a drive or a share
+(`\\.\pipe\x`, `\\?\GLOBALROOT\x`, `\??\x`), a drive-relative path (`C:x`),
+a path with a NUL, a Windows device name (`notebook\COM1`, on Windows) and
+any path outside the project and the runtime folder are outside, decided
+without touching the filesystem, so a UNC path never reaches the network to
+be judged. Only a path already inside is resolved through the filesystem
+(`FileProbe`), links and all; a write whose folder does not resolve is
+refused, and so is a path argument that is not exact text (a lone surrogate,
+bytes that are not UTF-8). Both paths of `os.rename` and the `shutil` copies
+are checked, and `os.open` flags that write count as a write.
 
 ## Security boundary
 
 A notebook is a project file people share, so a cell is code from whoever
 sent the project. The boundary is three pieces and nothing else:
 `signex_notebook::cell::sandbox` (the rules), `signex-cell-runtime` (the
-worker process, its limits and the runtime install) and
-`crates/signex-cell-worker` (the hook inside the worker). Each layer is
-meant to hold on its own:
+worker process, its limits, the cell folders and the runtime install) and
+`crates/signex-cell-worker` (the hook inside the worker). The layers do not
+each hold on their own everywhere; what holds is per platform, below.
 
 1. **A process per cell (Q60).** The app never loads Python. Each cell runs
    in a fresh worker started with an empty environment (no `PYTHONPATH`,
    `PYTHONHOME` or user site), the project as its working folder, and an
    isolated interpreter (`sys.flags.isolated`). A crash, a hang or a cell
    that reads memory reaches only the worker. On timeout or Esc the worker
-   is killed, native code included.
+   is killed, native code included. Before each run the app refuses to run
+   when `notebook/`, `.signex/` or `.signex/cells/` is a link or a
+   junction, and makes its own folders under `.signex/` one real folder at a
+   time, so nothing is written through a link a received project planted;
+   the results file is neither read nor written through a link.
 2. **The audit hook.** A C-level hook (`PySys_AddAuditHook`), put in before
    the interpreter starts, so it covers every interpreter and Python code
    cannot take it out; it allows the trusted start-up (NumPy, Matplotlib,
@@ -145,52 +163,84 @@ meant to hold on its own:
    would hand back the old loader are refused. A path object counts only
    when it is one of the standard `pathlib` classes and neither they nor the
    modules their conversion calls were changed; any other object in a path
-   argument is a path outside the project, so it is refused.
-3. **The OS.** On Linux and macOS the worker has its own process group,
-   killed whole, no second process or thread (`RLIMIT_NPROC` 0), a CPU-time
-   cap one second past its time limit, an address-space cap of 1 GiB and no
-   core file; on Linux it dies with the app. Once the libraries are loaded
-   and before the cell runs, Linux adds Landlock (read the project, the
-   runtime and the system library folders; write the two cell folders) and
-   a seccomp filter (no `execve`, no socket, no `connect`). On Windows the
-   worker is in a Job object: one process, a 1 GiB memory cap, killed with
-   the job.
+   argument is a path outside the project, so it is refused. The hook is a
+   flag in the worker's own memory: a cell with raw memory access (NumPy
+   hands it out with no audit event) can turn it off, so on its own it is a
+   guard against accident and plain Python, not a wall.
+3. **The OS.** On Unix the worker has its own process group, killed whole,
+   no second process or thread (`RLIMIT_NPROC` 0), a CPU-time cap one second
+   past its time limit, an address-space cap of 1 GiB, a file-size cap of
+   256 MiB per file (`RLIMIT_FSIZE`; a write past it fails with `EFBIG`)
+   and no core file; on Linux it dies with the app. Once the libraries are
+   loaded and before the cell runs, Linux adds Landlock (read the project,
+   the runtime and the system library folders; write the two cell folders,
+   each resolved and required to be inside the resolved project) and a
+   seccomp filter (no `execve`, no socket, no `connect`, no io_uring). A
+   kernel whose Landlock does not enforce the rules in full (ABI 3, Linux
+   6.2 or later) runs no cell. On Windows the worker is in a Job object: one
+   process, a 1 GiB memory cap, killed with the job.
 
-What is known not to be covered: macOS does not hold a process to the
-address-space cap, and neither macOS nor Windows confines the worker's files
-and network at the OS level (the hook alone stands there); see "What is not
-built yet". Inside the boundary a cell can change what it reports about
-itself (its printed text, figures and the values it read) and the files it
-may write under `notebook/` and `.signex/cells/` (an attachment there
-included), never a Signex document or what the app holds. Each escape route
-is a test against the real runtime: "Testing the sandbox".
+What holds, per platform:
+
+- **Linux:** all three. Landlock and seccomp hold files and network in the
+  kernel even if a cell turns the hook off; cells run.
+- **Windows and macOS:** the process, the limits and the hook only. Neither
+  confines the worker's files and network at the OS level, so a cell that
+  turns the hook off through raw memory reaches any file and the network,
+  and threads are not limited (link-swap races work). Cells therefore do not
+  run on Windows and macOS (Caner, 2026-11-27): the tab, Preferences ▸
+  Notebook and the CLI export say "OS confinement for cells is not available
+  on this platform yet", and each cell shows its cached result. The one
+  switch is `signex_cell_runtime::cells_run_here`; AppContainer/LPAC on
+  Windows and a Seatbelt profile on macOS are #3215. macOS also does not
+  hold a process to the address-space cap.
+
+Inside the boundary a cell can change what it reports about itself (its
+printed text, figures and the values it read, even the whole worker reply:
+accepted, as it says nothing a cell could not print) and the files it may
+write under `notebook/` and `.signex/cells/` (an attachment there included),
+never a Signex document or what the app holds. Each escape route is a test:
+"Testing the sandbox".
 
 ## Limits
 
 10 s per cell and 120 s per Run all or export, 1 GiB of memory, 1 MB of
-printed text, 20 figures of at most 5 MB of SVG each (Q63). The two time
-limits are the person's to change in Preferences ▸ Notebook ▸ Python cells;
-a cell's never passes its run's. A cell past a limit fails with
-`TimeoutError`, `MemoryError` or `OutputLimitError`, its text cut and its
-extra figures left out; a stopped or timed-out run keeps the last result.
+printed text, 20 figures of at most 5 MB of SVG each (Q63), and no file
+past 256 MiB (security review 2026-11-27; it caps each file, not their
+total, and Windows has no such cap). The two time limits are the person's to
+change in Preferences ▸ Notebook ▸ Python cells; a cell's never passes its
+run's. A cell past a limit fails with `TimeoutError`, `MemoryError`,
+`OutputLimitError` or `OSError` (the file cap), its text cut and its extra
+figures left out; a stopped or timed-out run keeps the last result.
 
 ## Who can run cells
 
-The person (Run cell, Run all, the PDF export) and `signex-cli notebook
-export-pdf` run cells (Q66). An agent runs them only when Preferences ▸
-Notebook ▸ Agents may run cells is on, which it is not by default: without
-it the agent's export prints the cached results and `run_notebook_cells` is
-refused. A CLI run of `run_notebook_cells` needs the `run-cells`
-capability, which no run holds unless it names it.
+The person runs cells (Run cell, Run all, the PDF export in the window), by
+the answers they gave (Q66). `signex-cli notebook export-pdf` runs them only
+when the run holds the `run-cells` capability as well as `export`, and then
+only cells the person allowed for that project folder in Signex: the CLI
+reads the person's kept answers from their own preferences (read-only, the
+second carve-out from the throwaway config root, `docs/CLI.md`). Otherwise,
+and wherever cells do not run, the export prints the cached results and the
+run's Messages say why (no `run-cells`, no kept answer, or no OS
+confinement). An agent runs them only when Preferences ▸ Notebook ▸ Agents
+may run cells is on, which it is not by default: without it the agent's
+export prints the cached results and `run_notebook_cells` is refused. A CLI
+run of `run_notebook_cells` needs `run-cells`, which no run holds unless it
+names it.
 
 ## Asking before cells run
 
 A notebook that is not inside the project folder asks in a banner on the
 tab: "This notebook is outside the project. Run its cells?" with Allow once,
-Always for this notebook and Don't run. Every project folder also asks once,
-on its first run, since a project someone sent is inside its own folder
-(Q67). Allow once and Don't run last for the session; Always for this
-notebook and Run cells in this project are kept per path with the person's
+Always for this notebook and Don't run. Every project folder also asks on
+its first run, since a project someone sent is inside its own folder (Q67).
+A project folder's answer is kept with a hash of the cells it was given for
+(`cells_hash`: each cell's file and Python source, not its label), so cells
+that changed or were added since (a pull of someone's branch, an unzip into
+the same folder, an edit) ask once more before anything runs (Caner,
+2026-11-27). Allow once and Don't run last for the session; Always for this
+notebook and Run cells in this project are kept with the person's
 preferences, never in a project (`TrustAnswers`), and Preferences ▸
 Notebook ▸ Ask again before cells run forgets them. Nothing runs before the
 answer; the page shows the cells waiting for permission, or not allowed.
@@ -200,7 +250,8 @@ answer; the page shows the cells waiting for permission, or not allowed.
 A copy of Signex without the Python runtime runs no cell. Each cell shows
 its last cached result greyed, with "Python is not installed" and the
 date of that result, and the page still compiles. The tab and Preferences ▸
-Notebook offer Install Python runtime….
+Notebook offer Install Python runtime… (not on Windows and macOS, where
+cells do not run yet).
 
 ## The runtime download
 
@@ -211,42 +262,70 @@ platform by SHA-256 and checks its Ed25519 signature
 (`signex_cell_runtime::RuntimePin`); it is unpacked beside the old runtime,
 refused if an entry would land outside its folder or is a link, checked file
 by file against its manifest (`signex-runtime.json`, every file with its
-SHA-256, and no file the manifest does not name), made read-only, and only
-then swapped in. The worker's own checksum is checked each time the runtime
-is opened. It holds CPython 3.12, the standard library, NumPy, Matplotlib
-(SVG output) and pint (Q62), and the worker built against that CPython.
+SHA-256, and no file the manifest does not name), made read-only (its files
+and, on Unix, its folders), and only then swapped in. Each time the runtime
+is opened the worker's checksum is checked and a file the manifest does not
+name (a planted `.pth` or `sitecustomize.py`) stops it opening. It holds
+CPython 3.12, the standard library, NumPy, Matplotlib (SVG output) and pint
+(Q62), and the worker built against that CPython.
 
 ## Testing the sandbox
 
-`crates/signex-cell-runtime/tests/escapes.rs` tries each escape route
-against the real runtime: `subprocess.run`, `os.system`, `os.exec*`,
-`os.fork` and `posix_spawn`, a process started past the hook, a socket
-connect, a host lookup, a `urllib` fetch, opening outside the project by an
-absolute path, by `..` and through a link, the Windows drive, UNC and
-verbatim forms, listing, removing and renaming outside, writing a Signex
-document and outside the cell folders, writing into the runtime folder,
-`ctypes` and `cffi`, a native module from the project, the isolated
+The rules are pinned without a runtime, so every CI run checks them:
+`signex-notebook` `tests_cells_sandbox` (where a cell may write, native
+code, the Windows forms, the two-path events, the questions) and
+`tests_cells_escapes` (the 2026-11-27 security review: every `_winapi`
+call, SQLite and `dbm`, folder handles and `os.chdir`, a path outside
+decided with no filesystem call, links never made and followed to their
+target, device and verbatim forms, writes whose folder does not resolve,
+and a folder's answer held to its cells), with a table standing in for the
+filesystem. `signex-cell-runtime` pins the planted cell-folder links, the
+platform switch, the file-size cap and the runtime's planted files and
+read-only folders in its unit tests, and `signex-app` who may run cells on
+export.
+
+`crates/signex-cell-runtime/tests/escapes.rs` tries each route against the
+real runtime: `subprocess.run`, `os.system`, `os.exec*`, `os.fork` and
+`posix_spawn`, a process started past the hook, a socket connect, a host
+lookup, a `urllib` fetch, opening outside the project by an absolute path,
+by `..` and through a link, the Windows drive, UNC and verbatim forms,
+`_winapi.CreateFile` and `CreateJunction`, `sqlite3` and `dbm`, a folder
+handle and `os.chdir`, making a link, a planted cell-folder link, a path
+that is not exact text, listing, removing and renaming outside, writing a
+Signex document and outside the cell folders, writing into the runtime
+folder, `ctypes` and `cffi`, a native module from the project, the isolated
 interpreter, an endless loop and a long NumPy call at the time limit, a
-large allocation at the memory cap, and the text and figure caps, plus the
-issue's "done when": a cell that reads a part value and computes. Point
-`SIGNEX_TEST_PYTHON_RUNTIME` at the data folder that holds `python-runtime/`
-to run them; without it each test says it skipped and passes, so they run
-in the job that builds the runtime download. The rules themselves are pinned
-without a runtime in `signex-notebook` `tests_cells_sandbox`.
+large allocation at the memory cap, the file-size cap, and the text and
+figure caps, plus the issue's "done when": a cell that reads a part value
+and computes. Point `SIGNEX_TEST_PYTHON_RUNTIME` at the data folder that
+holds `python-runtime/` to run them; without it each test says it skipped
+and passes, unless `SIGNEX_REQUIRE_PYTHON_RUNTIME=1`, when each fails. CI's
+`test · cell sandbox escapes` job builds a test runtime
+(`scripts/build_test_python_runtime.sh`: a SHA-256-pinned
+python-build-standalone CPython, NumPy, Matplotlib and pint pinned by
+version, the worker built against it) and runs them with both variables
+set. The worker crate is outside the workspace (it links CPython), so the
+`check · cell worker` job formats, checks, clippy-checks and license-checks
+it against its own lockfile.
 
 ## In print
 
 The Python source is hidden in print: the page shows the result only. An
 export option prints the source above each result (`PageCells::print_source`,
-for the Export PDF dialog of mockup row 202).
+for the Export PDF dialog of mockup row 202). The export reads the
+notebook's attachments only from inside the project and through no link out
+of it, the person's export too, so a link a cell or a received project
+planted under `notebook/` never puts a file from outside into the PDF.
 
 ## What is not built yet
 
 - The dashed preview of the new value on an out-of-date plot (Q70: a
   follow-up issue).
 - File and network confinement of the worker at the OS level on macOS and
-  Windows (a sandbox profile, an AppContainer), and a memory cap macOS
-  holds a process to.
+  Windows (a Seatbelt profile, AppContainer/LPAC), and with it cells on
+  those platforms (#3215); a memory cap macOS holds a process to; a disk
+  quota on Windows.
 - The published runtime: this build's pin table is empty until the release
   that publishes the download fills it, so Install Python runtime… says no
-  runtime is published yet.
+  runtime is published yet. The release build pins its wheels by hash; the
+  CI test runtime pins them by version only.
