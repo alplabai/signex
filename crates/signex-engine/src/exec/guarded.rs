@@ -397,9 +397,21 @@ impl Engine {
                         | DocumentPatch::WIRES
                         | DocumentPatch::JUNCTIONS;
                 }
+                // Every contact plain, and a pin the guard would hold joins
+                // another net through a wire end there, with no dot to leave
+                // out: the move is refused (Caner, 2026-11-27, #3198).
+                let all_plain = (contacts.tips.iter().map(crate::PinTip::old_key))
+                    .chain(contacts.wires.iter().map(crate::WirePoint::old_key))
+                    .all(|k| policy.plain.contains(&k));
+                let preview = self.preset_sheet.is_some();
+                if all_plain
+                    && let Some(i) = self.joined_through_wire_end(&holdable, &left_out, &tips_now)
+                {
+                    self.refuse_move(before, &contacts.tips[i], !preview);
+                    return DocumentPatch::NONE;
+                }
                 // A drag preview's notices are never shown, so it lists the pins
                 // it left plain (cheap) and skips the rest, which reads nets.
-                let preview = self.preset_sheet.is_some();
                 self.warn_plain_pins(&guard, &contacts.tips, &policy, !preview);
                 if !preview {
                     self.warn_plain_wire_points(before, contacts, &policy, items);
@@ -593,6 +605,49 @@ impl Engine {
             .collect();
         self.notices
             .push(crate::EngineNotice::HeldPinsNotJoined { pins: names });
+    }
+
+    /// The first of `holdable` (indices into the tips) whose new tip lies on
+    /// a wire end of the sheet in hand, joining it to that wire, where no
+    /// plain dot was left out (#3198).
+    fn joined_through_wire_end(
+        &self,
+        holdable: &[usize],
+        left_out: &HashSet<signex_net::uf::Key>,
+        tips_now: &[Option<Point>],
+    ) -> Option<usize> {
+        use signex_net::pt_key;
+        holdable.iter().copied().find(|&i| {
+            tips_now[i].is_some_and(|p| {
+                let k = pt_key(&p);
+                !left_out.contains(&k)
+                    && (self.document.wires.iter())
+                        .any(|w| pt_key(&w.start) == k || pt_key(&w.end) == k)
+            })
+        })
+    }
+
+    /// Refuse the move: put the sheet back as it was before it (`before`)
+    /// and, unless a drag preview asks, tell which pin would have joined
+    /// which net (#3198). The command then changes nothing.
+    fn refuse_move(&mut self, before: &SchematicSheet, tip: &crate::PinTip, notice: bool) {
+        if notice {
+            let netlist = signex_net::build_netlist(&self.document);
+            let net = match tip.ident() {
+                crate::PinIdent::Terminal(symbol, pin) => (netlist.nets.iter())
+                    .find(|net| {
+                        (net.terminals.iter()).any(|t| t.symbol == *symbol && t.pin == *pin)
+                    })
+                    .map(|net| net.name.clone()),
+                crate::PinIdent::SheetPin(_) => None,
+            };
+            self.notices.push(crate::EngineNotice::MoveRefused {
+                pin: tip.label().to_string(),
+                net,
+            });
+        }
+        self.document.clone_from(before);
+        self.move_refused = true;
     }
 
     /// One notice for the pins the guard would hold (`holdable`, each with

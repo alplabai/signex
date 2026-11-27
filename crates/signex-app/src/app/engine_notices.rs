@@ -31,6 +31,18 @@ pub(crate) fn notice_line(i18n: &I18n, notice: &EngineNotice) -> String {
             ids::PANELS_MESSAGES_HELD_PINS_ONE,
             ids::PANELS_MESSAGES_HELD_PINS_MANY,
         ),
+        EngineNotice::MoveRefused { pin, net } => i18n.message_plain(
+            ids::PANELS_MESSAGES_MOVE_REFUSED,
+            &[
+                ("pin", Arg::from(pin.as_str())),
+                (
+                    "net",
+                    Arg::from(net.clone().unwrap_or_else(|| {
+                        i18n.message_plain(ids::PANELS_MESSAGES_UNNAMED_NET, &[])
+                    })),
+                ),
+            ],
+        ),
         EngineNotice::PinDotRefused { pins } => refused_line(i18n, pins),
         EngineNotice::PinsLeftBare { pins } => left_bare_line(i18n, pins),
         EngineNotice::PinsNotKept { pins } => pins_not_kept_line(i18n, pins),
@@ -228,6 +240,14 @@ mod tests {
             notice_line(en(), &two),
             "left 2 pins unconnected instead of joining other nets: \
              C1 pin 1 (GND, was +5V), C2 pin 1 (GND, was +5V)"
+        );
+        let refused = EngineNotice::MoveRefused {
+            pin: "J1 pin 1".to_string(),
+            net: Some("GND".to_string()),
+        };
+        assert_eq!(
+            notice_line(en(), &refused),
+            "J1 pin 1 would join GND; move refused"
         );
     }
 }

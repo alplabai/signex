@@ -1785,6 +1785,15 @@ pub(crate) fn property_case(seed: u64, index: usize, case: Case, counts: &mut Ru
         *counts.unjoined_only.entry(kind).or_default() += 1;
     }
     let after = engine.document();
+    // A refused move changes nothing (Caner, 2026-11-27, #3198).
+    if (notices.iter()).any(|n| matches!(n, crate::EngineNotice::MoveRefused { .. })) {
+        assert_eq!(
+            describe(after),
+            described,
+            "seed {seed:#x} case {index}: a refused move changed the sheet"
+        );
+        return;
+    }
     counts.rerouted += usize::from(
         after
             .wires

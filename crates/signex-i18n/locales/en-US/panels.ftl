@@ -1100,6 +1100,9 @@ panels-messages-pin-left-bare-one = left { $pin } unconnected instead of joining
 panels-messages-pin-left-bare-many = left { $count } pins unconnected instead of joining other nets: { $names }
 # One entry of that list: a pin, the net it would have joined and its old net.
 panels-messages-pin-left-bare-entry = { $pin } ({ $other }, was { $net })
+# A "keep wires" move was refused and changed nothing: left as a plain move,
+# $pin would join $net through the end of one of its wires.
+panels-messages-move-refused = { $pin } would join { $net }; move refused
 # "Keep wires" left a connected pin as a plain move: keeping it connected
 # would cross another net.
 panels-messages-pins-not-kept-one = could not keep { $name } connected without crossing another net

@@ -15,6 +15,10 @@ pub enum EngineNotice {
     /// Pins "keep wires" held on their own net that were not joined to the
     /// wire of another net their new end lies in.
     HeldPinsNotJoined { pins: Vec<String> },
+    /// A "keep wires" move refused, which changed nothing: left as a plain
+    /// move, `pin` would join the net `net` names (as the netlist names it;
+    /// `None` when nothing does) through the end of one of its wires (#3198).
+    MoveRefused { pin: String, net: Option<String> },
     /// Pin ends left with no junction dot because one would merge two nets.
     PinDotRefused { pins: Vec<RefusedPinDot> },
     /// Pins "keep wires" left as a plain move that the plain move would have

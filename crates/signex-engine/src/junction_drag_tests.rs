@@ -286,14 +286,15 @@ fn a_bare_plain_pin_does_not_take_its_partner_down_the_ladder() {
     assert_eq!(warned, ["C1 pin 1"], "{warnings:?}");
 }
 
-/// #3198, the guard: J1 moved two steps down with keep wires, in Auto.
-/// Pin 1 (+5V, at (50.80, 99.06)) lands on (50.80, 104.14), the top end of
-/// the GND wire down from pin 2, where a wire end joins it with no dot. Pin 1
-/// never joins GND that way (Caner, 2026-11-27, #3198): it keeps +5V when
-/// its wire follows it; left as a plain move, it is on no net, the GND wire
-/// end following pin 2 away, and the warning names it. Closes #3198.
+/// #3198: J1 moved two steps down with keep wires, in Auto. Pin 1 (+5V, at
+/// (50.80, 99.06)) lands on (50.80, 104.14), the top end of the GND wire down
+/// from pin 2, where a wire end joins it with no dot. Left as a plain move,
+/// pin 1 would join GND that way, so the move is refused (Caner, 2026-11-27,
+/// #3198): the sheet is byte for byte as it was, no undo step, and a notice
+/// names the pin and GND. The drag's ghost shows J1 unmoved. With keep wires
+/// off the plain move still joins it (2026-11-18). Closes #3198.
 #[test]
-fn moving_j1_onto_the_gnd_wire_end_never_joins_pin_1_to_gnd() {
+fn moving_j1_onto_the_gnd_wire_end_is_refused() {
     let (sheet, _) = sample();
     let j1 = (sheet.symbols.iter())
         .find(|s| s.reference == "J1")
@@ -301,50 +302,43 @@ fn moving_j1_onto_the_gnd_wire_end_never_joins_pin_1_to_gnd() {
         .uuid;
     assert_eq!(net_of_pin(&sheet, j1, "1").as_deref(), Some("+5V"));
     assert_eq!(net_of_pin(&sheet, j1, "2").as_deref(), Some("GND"));
+    let dy = 2.0 * STEP;
+    let move_j1 = |keep_wires: bool| Command::MoveSelection {
+        items: vec![symbol_item(j1)],
+        dx: 0.0,
+        dy,
+        keep_wires,
+        wiring: DragWiringMode::Auto,
+    };
     let mut engine = Engine::new(sheet.clone()).expect("engine");
-    engine
-        .execute(Command::MoveSelection {
-            items: vec![symbol_item(j1)],
-            dx: 0.0,
-            dy: 2.0 * STEP,
-            keep_wires: true,
-            wiring: DragWiringMode::Auto,
-        })
-        .expect("move");
+    let text = engine.serialize().expect("serialize");
+    let done = engine.execute(move_j1(true)).expect("move");
     let warnings = engine.take_warnings();
     let notices = engine.take_notices();
-    let after = engine.document();
     let seen = format!(
         "warnings {warnings:?}\nnotices {notices:?}\nAFTER {}",
-        crate::rubber_band_tests::describe(after)
+        crate::rubber_band_tests::describe(engine.document())
     );
-    let pin_1 = net_of_pin(after, j1, "1");
-    assert_ne!(
-        pin_1.as_deref(),
-        Some("GND"),
-        "J1 pin 1 joined GND through the wire end\n{seen}"
-    );
-    let stepped_down = (warnings.iter()).any(|w| w.pins_not_kept().iter().any(|p| p == "J1 pin 1"));
-    if !stepped_down {
-        // Pin 1's wire followed it: everything is as it was.
-        assert_eq!(pin_1.as_deref(), Some("+5V"), "J1 pin 1 left +5V\n{seen}");
-        assert_eq!(net_shape(after), net_shape(&sheet), "nets\n{seen}");
-        return;
-    }
-    // Left as a plain move, pin 1 is on no net (Caner, 2026-11-27, #3198):
-    // the nets are the sheet's own less J1 pin 1, which the warning names
-    // ("could not keep J1 pin 1 connected").
-    let without_pin_1 = |sheet: &signex_types::schematic::SchematicSheet| {
-        let mut nets: Vec<_> = (net_shape(sheet).into_iter())
-            .map(|(name, mut pins)| {
-                pins.retain(|p| *p != (j1, "1".to_string()));
-                (name, pins)
-            })
-            .filter(|(name, pins)| !(name.is_empty() && pins.is_empty()))
-            .collect();
-        nets.sort();
-        nets
+    assert!(!done.changed, "the move changed the sheet\n{seen}");
+    assert_eq!(engine.serialize().expect("serialize"), text, "{seen}");
+    assert!(!engine.can_undo(), "an undo step\n{seen}");
+    let refused = crate::EngineNotice::MoveRefused {
+        pin: "J1 pin 1".to_string(),
+        net: Some("GND".to_string()),
     };
-    assert_eq!(without_pin_1(after), without_pin_1(&sheet), "nets\n{seen}");
-    assert_ne!(pin_1.as_deref(), Some("+5V"), "J1 pin 1 on +5V\n{seen}");
+    assert!(notices.contains(&refused), "{seen}");
+    // The ghost of the drag is the commit: J1 where it was.
+    let ghost = MovePreview::new(&sheet)
+        .moved_with_wiring(&[(symbol_item(j1), 0.0, dy)], true, DragWiringMode::Auto)
+        .0;
+    assert_eq!(
+        crate::rubber_band_tests::describe(&ghost),
+        crate::rubber_band_tests::describe(&sheet),
+        "the ghost moved"
+    );
+    // Keep wires off: the plain move, which joins pin 1 to GND (2026-11-18).
+    let mut plain = Engine::new(sheet.clone()).expect("engine");
+    assert!(plain.execute(move_j1(false)).expect("move").changed);
+    let pin_1 = net_of_pin(plain.document(), j1, "1");
+    assert_eq!(pin_1.as_deref(), Some("GND"));
 }

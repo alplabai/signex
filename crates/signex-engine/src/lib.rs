@@ -324,6 +324,9 @@ pub struct Engine {
     /// Pin ends the command in flight left without a dot because
     /// a dot there would merge two nets; named in a notice once it commits.
     crossed_taps: Vec<transform::CrossedTap>,
+    /// The guarded pass of the command in flight refused the move and put
+    /// the sheet back (#3198); the command then changes nothing.
+    move_refused: bool,
     /// The host's id source for the pin dots the engine derives (#2429).
     derived_ids: derived_ids::DerivedIds,
     /// The bare pin contacts and the pin ends of the pre-move sheet, so a drag
@@ -538,6 +541,7 @@ impl Engine {
             preset_sheet: None,
             taps_before: None,
             crossed_taps: Vec::new(),
+            move_refused: false,
             derived_ids: derived_ids::DerivedIds::default(),
             notices: Vec::new(),
             preset_taps: None,
@@ -587,6 +591,7 @@ impl Engine {
             preset_sheet: None,
             taps_before: None,
             crossed_taps: Vec::new(),
+            move_refused: false,
             derived_ids: derived_ids::DerivedIds::default(),
             notices: Vec::new(),
             preset_taps: None,

@@ -402,6 +402,19 @@ fn every_contact_plain_commits_the_plain_move() {
                 run(true)
             };
             let record = take_record();
+            let notices = kept.take_notices();
+            // A move whose plain fallback would join a held pin to another
+            // net through a wire end is refused and changes nothing (Caner,
+            // 2026-11-27, #3198).
+            if (notices.iter()).any(|n| matches!(n, crate::EngineNotice::MoveRefused { .. })) {
+                assert_eq!(
+                    shape(kept.document()),
+                    shape(&case.sheet),
+                    "seed {seed:#x} case {index}: a refused move changed the sheet"
+                );
+                checked += 1;
+                continue;
+            }
             let items: Vec<SelectedItem> = case.moves.iter().map(|(item, _, _)| *item).collect();
             let tips = crate::moved_pin_tips(&case.sheet, &items);
             let refused = (record.as_ref())
@@ -422,7 +435,6 @@ fn every_contact_plain_commits_the_plain_move() {
                 want,
                 "seed {seed:#x} case {index}: all-plain differs from the plain move"
             );
-            let notices = kept.take_notices();
             for (ident, _) in &refused {
                 let Some(tip) = tips.iter().find(|tip| tip.ident() == ident) else {
                     continue;
