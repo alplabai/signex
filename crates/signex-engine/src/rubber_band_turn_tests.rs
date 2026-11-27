@@ -2,7 +2,7 @@
 //! after a turn too, so wires on the turned pins follow them.
 
 use crate::rubber_band_tests::{
-    Case, Lcg, add_resistor, add_wire, assert_clean, check_closure_oracle, describe, lib_pin,
+    Case, Item, Lcg, add_resistor, add_wire, assert_clean, check_closure_oracle, describe, lib_pin,
     lib_symbol, moved_pin_items, net_shape, place, random_case, segments, series_fixture,
     symbol_item, warned_items,
 };
@@ -154,6 +154,51 @@ fn keep_wires_off_turns_alone() {
     assert_eq!(segments(&engine), before);
 }
 
+/// The warned pins of a turn, less those the engine reports left bare inside
+/// a wire of another net (`PinsLeftBare`): those are not where the plain turn
+/// put them (Caner, 2026-11-27, #2680), and each must be on no net instead.
+fn warned_but_left_bare(
+    engine: &mut Engine,
+    sheet: &signex_types::schematic::SchematicSheet,
+    unkept: &[String],
+    tips: &[crate::PinTip],
+) -> std::collections::BTreeSet<Item> {
+    let left_bare: Vec<String> = (engine.take_notices().into_iter())
+        .filter_map(|n| match n {
+            crate::EngineNotice::PinsLeftBare { pins } => Some(pins),
+            _ => None,
+        })
+        .flatten()
+        .map(|pin| pin.pin)
+        .collect();
+    let mut warned = warned_items(sheet, unkept);
+    if left_bare.is_empty() {
+        return warned;
+    }
+    let nets = signex_net::net_signatures(engine.document());
+    let reported = |t: &&crate::PinTip| left_bare.iter().any(|l| l == t.label());
+    for tip in tips.iter().filter(reported) {
+        let item = moved_pin_items(std::slice::from_ref(tip))
+            .pop_first()
+            .expect("one pin");
+        let on = |net: &signex_net::NetSignature| match tip.ident() {
+            crate::PinIdent::Terminal(s, p) => net.terminals.contains(&(*s, p.clone())),
+            crate::PinIdent::SheetPin(u) => net.sheet_pins.contains(u),
+        };
+        let alone = (nets.iter()).find(|net| on(net)).is_none_or(|net| {
+            net.labels.is_empty() && net.terminals.len() + net.sheet_pins.len() == 1
+        });
+        assert!(
+            alone,
+            "{} is reported left bare but is on a net\nAFTER {}",
+            tip.label(),
+            describe(engine.document())
+        );
+        warned.remove(&item);
+    }
+    warned
+}
+
 #[test]
 fn random_turns_never_change_the_netlist_beyond_the_plain_turn() {
     let mut exercised = 0;
@@ -201,6 +246,7 @@ fn random_turns_never_change_the_netlist_beyond_the_plain_turn() {
             let _warnings = engine.take_warnings();
             let unkept = engine.take_unkept_pins();
             let tips = crate::moved_pin_tips(&sheet, &items);
+            let warned = warned_but_left_bare(&mut engine, &sheet, &unkept, &tips);
             exercised += 1;
             rerouted += usize::from(engine.document().wires.len() != sheet.wires.len());
             for w in &engine.document().wires {
@@ -215,7 +261,7 @@ fn random_turns_never_change_the_netlist_beyond_the_plain_turn() {
                 &sheet,
                 plain.document(),
                 engine.document(),
-                &warned_items(&sheet, &unkept),
+                &warned,
                 &moved_pin_items(&tips),
                 &[],
             ) {

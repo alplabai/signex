@@ -1836,13 +1836,13 @@ pub(crate) fn property_case(seed: u64, index: usize, case: Case, counts: &mut Ru
     if let Some(record) = &record {
         carried.retain(|id| !record.bailed_wires.contains(id));
     }
-    // A warned pin spec gap (a) leaves bare is not where the plain move put
-    // it (2026-11-27, #2680): `check_allowed` holds it on no net instead.
+    // A warned pin the narrowed (b) leaves bare is not where the plain move
+    // put it (2026-11-27, #2680, #3198): `check_allowed` holds it on no net.
     let mut warned = warned_items(&sheet, &unkept);
     if let Some(record) = &record {
-        let refused =
-            crate::carry_guard_tests::refused_pins(&sheet, plain.document(), &tips, record);
-        for (ident, _) in refused {
+        let unheld =
+            crate::carry_guard_tests::unheld_pins(&sheet, plain.document(), after, &tips, record);
+        for ident in unheld {
             warned.remove(&match ident {
                 crate::PinIdent::Terminal(s, p) => Item::Pin(s, p),
                 crate::PinIdent::SheetPin(u) => Item::SheetPin(u),
@@ -2015,26 +2015,50 @@ fn moving_a_part_by_its_own_pitch_does_not_short_its_pins() {
 
 #[test]
 /// A pin end landing inside a wire joins it through a dot (2026-11-18; this
-/// used to leave the nets apart, the bare contact counting for nothing).
+/// used to leave the nets apart, the bare contact counting for nothing),
+/// unless keep wires held it on its own net and left it plain (2026-11-27).
 fn a_pin_landing_on_a_foreign_wire_interior_joins_it_through_a_dot() {
     let mut sheet = test_sheet();
     let r1 = add_resistor(&mut sheet, "R1", Point::new(50.0, 50.0)); // 45/55
-    let _r2 = add_resistor(&mut sheet, "R2", Point::new(25.0, 50.0)); // 20/30
+    let r2 = add_resistor(&mut sheet, "R2", Point::new(25.0, 50.0)); // 20/30
     let r5 = add_resistor(&mut sheet, "R5", Point::new(50.0, 90.0)); // 45/55 @ y90
     add_wire(&mut sheet, (30.0, 50.0), (45.0, 50.0));
     add_wire(&mut sheet, (45.0, 60.0), (45.0, 90.0)); // foreign net, R5.1
-    let mut e = Engine::new(sheet).unwrap();
-    mv(&mut e, vec![symbol_item(r1)], 0.0, 15.0, true);
     let at = Point::new(45.0, 65.0);
+    let r1_on = |e: &Engine, other: (Uuid, &str)| {
+        net_shape(e.document()).into_iter().any(|(_, pins)| {
+            pins.contains(&(r1, "1".to_string())) && pins.contains(&(other.0, other.1.to_string()))
+        })
+    };
+    // Keep wires off: the plain move dots it in (2026-11-18).
+    let mut e = Engine::new(sheet.clone()).unwrap();
+    mv(&mut e, vec![symbol_item(r1)], 0.0, 15.0, false);
     assert!(
         e.document().junctions.iter().any(|j| j.position == at),
         "{}",
         describe(e.document())
     );
-    let joined = net_shape(e.document()).into_iter().any(|(_, pins)| {
-        pins.contains(&(r1, "1".to_string())) && pins.contains(&(r5, "1".to_string()))
-    });
-    assert!(joined, "R1.1 joins R5.1");
+    assert!(r1_on(&e, (r5, "1")), "R1.1 joins R5.1");
+    assert_no_overlaps(&e);
+    // Keep wires on: R1.1 was on R2's net, its wire cannot follow without
+    // crossing R5's, so it is left as a plain move, and as such it gets no
+    // dot into R5's net and is left on no net, with a notice (Caner,
+    // 2026-11-27, #2680).
+    let mut e = Engine::new(sheet).unwrap();
+    mv(&mut e, vec![symbol_item(r1)], 0.0, 15.0, true);
+    assert!(
+        !e.document().junctions.iter().any(|j| j.position == at),
+        "{}",
+        describe(e.document())
+    );
+    assert!(!r1_on(&e, (r5, "1")), "R1.1 joins R5.1");
+    assert!(!r1_on(&e, (r2, "2")), "R1.1 is still on R2.2's net");
+    let notices = e.take_notices();
+    let named = |n: &crate::EngineNotice| match n {
+        crate::EngineNotice::PinsLeftBare { pins } => pins.iter().any(|p| p.pin == "R1 pin 1"),
+        _ => false,
+    };
+    assert!(notices.iter().any(named), "{notices:?}");
     assert_no_overlaps(&e);
 }
 

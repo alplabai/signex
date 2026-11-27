@@ -58,17 +58,56 @@ fn root(parent: &[usize], mut at: usize) -> usize {
 }
 
 /// The warned pins spec gap (a) leaves bare (Caner, 2026-11-27, #2680), by
-/// the written rule and nothing of the guard's code: a moved pin the pass
-/// kept as a contact, on a net before, left plain, with something still at
-/// its old tip, that the plain move dots inside a wire of another net than
-/// the one at its old tip, the only pin end at that dot (a dot another pin
-/// shares stays). Each with where the plain move put its tip.
+/// the written rule and nothing of the guard's code: the pins of
+/// [`holdable_plain`] that the plain move dots inside a wire of the other
+/// net, the only pin end at that dot (a dot another pin shares stays). Each
+/// with where the plain move put its tip.
 pub(crate) fn refused_pins(
     before: &SchematicSheet,
     plain: &SchematicSheet,
     tips: &[PinTip],
     record: &Record,
 ) -> Vec<(PinIdent, Point)> {
+    (holdable_plain(before, plain, tips, record).into_iter())
+        .filter(|(_, _, dotted)| *dotted)
+        .map(|(ident, at, _)| (ident, at))
+        .collect()
+}
+
+/// The warned pins that may end on no net (2026-11-27, #2680 and #3198):
+/// every one of [`refused_pins`], and any other of [`holdable_plain`] that
+/// `after` leaves alone on its net.
+pub(crate) fn unheld_pins(
+    before: &SchematicSheet,
+    plain: &SchematicSheet,
+    after: &SchematicSheet,
+    tips: &[PinTip],
+    record: &Record,
+) -> Vec<PinIdent> {
+    let now = net_signatures(after);
+    let alone = |ident: &PinIdent| {
+        (now.iter()).find(|net| on(net, ident)).is_none_or(|net| {
+            net.labels.is_empty() && net.terminals.len() + net.sheet_pins.len() == 1
+        })
+    };
+    (holdable_plain(before, plain, tips, record).into_iter())
+        .filter(|(ident, _, dotted)| *dotted || alone(ident))
+        .map(|(ident, _, _)| ident)
+        .collect()
+}
+
+/// The warned pins keep wires would have held, by the written rule: a moved
+/// pin the pass kept as a contact, on a net before, left plain, with
+/// something still at its old tip, that the plain move lands on another net
+/// than the one at its old tip. Each with where the plain move put its tip,
+/// and whether the plain move dots it there inside a wire, the only pin end
+/// at that dot.
+fn holdable_plain(
+    before: &SchematicSheet,
+    plain: &SchematicSheet,
+    tips: &[PinTip],
+    record: &Record,
+) -> Vec<(PinIdent, Point, bool)> {
     let was = net_signatures(before);
     let dots: BTreeSet<signex_net::uf::Key> = (crate::transform::new_pin_dots(before, plain))
         .iter()
@@ -89,13 +128,12 @@ pub(crate) fn refused_pins(
             let connected = was.iter().any(|net| on(net, tip.ident()))
                 && (!tip.is_sheet_pin() || point_is_occupied(before, tip.old_key()));
             let home = nets.iter().position(|net| on(net, tip.ident()));
-            let refused = connected
+            let holdable = connected
                 && point_is_occupied(plain, tip.old_key())
                 && home.is_some()
-                && at_old.1 != home
-                && dots.contains(&pt_key(&now))
-                && alone(pt_key(&now));
-            refused.then(|| (tip.ident().clone(), now))
+                && at_old.1 != home;
+            let dotted = dots.contains(&pt_key(&now)) && alone(pt_key(&now));
+            holdable.then(|| (tip.ident().clone(), now, dotted))
         })
         .collect()
 }
@@ -104,7 +142,7 @@ pub(crate) fn refused_pins(
 /// the guard's code: the plain move's nets; a moved pin that was on a net and
 /// is not warned goes on the net at its old tip when something stays there,
 /// else where the plain move put it; a warned pin, or one on no net before,
-/// stays where the plain move put it, except one of [`refused_pins`], which
+/// stays where the plain move put it, except one of [`unheld_pins`], which
 /// is on no net (2026-11-27); a kept carried point joins the net at its old
 /// place to the net its wire landed on, unless either holds a warned pin,
 /// named as the netlist names the join (decisions 2026-11-19). Power ports
@@ -120,9 +158,7 @@ pub(crate) fn check_allowed(
     if tips.iter().any(PinTip::is_power) {
         return Ok(false);
     }
-    let refused: Vec<PinIdent> = (refused_pins(before, plain, tips, record).into_iter())
-        .map(|(ident, _)| ident)
-        .collect();
+    let refused = unheld_pins(before, plain, after, tips, record);
     // A pin riding on a carried wire is no contact of its own: it is where
     // the plain move put it, like any member of the plain nets.
     let tips: Vec<&PinTip> = (tips.iter())

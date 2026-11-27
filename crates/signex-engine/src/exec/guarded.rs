@@ -315,15 +315,22 @@ impl Engine {
         let tips_now: Vec<Option<Point>> = (contacts.tips.iter())
             .map(|tip| tip.now(at.moved))
             .collect();
-        // Narrowed (b) (#2680): a pin the guard would hold ends bare when it
-        // is left plain, its plain dot into the other net left out.
+        // Narrowed (b): a pin the guard would hold ends bare when it is left
+        // plain, its plain dot into the other net left out (#2680); one that
+        // reaches the other net any other way (a wire end there) may end
+        // bare too, when the round moved that away (#3198).
         let holdable = guard.held_tips(&contacts.tips, &crate::Policy::default());
         let left_out = left_out_dots(at, &holdable, &tips_now);
-        let bare: HashSet<signex_net::uf::Key> = (holdable.iter())
-            .filter(|&&i| tips_now[i].is_some_and(|p| left_out.contains(&signex_net::pt_key(&p))))
-            .map(|&i| contacts.tips[i].old_key())
-            .collect();
-        let guard = guard.leaving_bare(bare);
+        let (bare, may_be_bare): (Vec<usize>, Vec<usize>) =
+            (holdable.iter().copied()).partition(|&i| {
+                tips_now[i].is_some_and(|p| left_out.contains(&signex_net::pt_key(&p)))
+            });
+        let old_keys = |list: Vec<usize>| -> HashSet<signex_net::uf::Key> {
+            list.into_iter()
+                .map(|i| contacts.tips[i].old_key())
+                .collect()
+        };
+        let guard = guard.leaving_bare(old_keys(bare), old_keys(may_be_bare));
         for round in 0.. {
             self.document.clone_from(at.moved);
             let carried = crate::carry_points(&mut self.document, &contacts.wires, items, &policy);

@@ -335,6 +335,10 @@ pub struct Guard<'a> {
     /// Old keys of the tips that end bare when left plain: their plain pin
     /// dot into another net is left out (`intent::WARNED_PIN_JOINS_LANDING_WIRE`).
     pub(super) bare_when_plain: HashSet<Key>,
+    /// Old keys of the tips that, left plain, may end bare instead of on
+    /// their plain net (the rest of the pins the guard would hold, #3198).
+    /// Holds every key of `bare_when_plain` too.
+    pub(super) may_be_bare: HashSet<Key>,
 }
 
 impl<'a> Guard<'a> {
@@ -389,14 +393,18 @@ impl<'a> Guard<'a> {
             wires: wires.to_vec(),
             wire_pins,
             bare_when_plain: HashSet::new(),
+            may_be_bare: HashSet::new(),
         }
     }
 
-    /// This guard expecting the tips at `old_keys`, when left plain, on no
-    /// net: the rounds leave out their plain pin dot (#2680).
+    /// This guard expecting the tips at `bare`, when left plain, on no net
+    /// (the rounds leave out their plain pin dot, #2680), and accepting the
+    /// tips at `may_be_bare` there or on their plain net (#3198).
     #[must_use]
-    pub fn leaving_bare(mut self, old_keys: HashSet<Key>) -> Self {
-        self.bare_when_plain = old_keys;
+    pub fn leaving_bare(mut self, bare: HashSet<Key>, may_be_bare: HashSet<Key>) -> Self {
+        self.may_be_bare = may_be_bare;
+        self.may_be_bare.extend(bare.iter().copied());
+        self.bare_when_plain = bare;
         self
     }
 
@@ -569,7 +577,7 @@ impl<'a> Guard<'a> {
                 home: &view.home,
                 carried: &view.carried,
                 at_old: &view.at_old,
-                bare: &self.bare_when_plain,
+                bare: &self.may_be_bare,
             },
             |tip| self.was_connected(tip),
         );
@@ -742,9 +750,10 @@ impl<'a> Guard<'a> {
     /// differs from its net in the plain move (the moved pins left out of
     /// both), the plain one goes to `want` and the candidate's to `got`, so
     /// the comparison fails and blames what joined it. The local comparison
-    /// adds the same, so both decide alike. A warned pin of
-    /// [`Self::bare_when_plain`] is held on no net instead (narrowed (b),
-    /// 2026-11-27, #2680).
+    /// adds the same, so both decide alike. Narrowed (b) (2026-11-27): a
+    /// warned pin of [`Self::bare_when_plain`] must be alone on its net, with
+    /// nothing else on it, moved or not (#2680); one of
+    /// [`Self::may_be_bare`] may be alone instead of on its plain net (#3198).
     pub(super) fn restate_warned(
         &self,
         candidate: &SchematicSheet,
@@ -769,10 +778,9 @@ impl<'a> Guard<'a> {
                 }
             }
         }
-        let bare: Vec<&PinIdent> = (tips.iter())
-            .filter(|tip| self.bare_when_plain.contains(&tip.old_key()))
-            .map(PinTip::ident)
-            .collect();
+        let rule = |set: &HashSet<Key>, ident: &PinIdent| {
+            (tips.iter()).any(|tip| tip.ident() == ident && set.contains(&tip.old_key()))
+        };
         let plain = &self.plain_view(tips).nets;
         let now = self.nets_of(candidate);
         for ident in warned {
@@ -781,12 +789,23 @@ impl<'a> Guard<'a> {
                     .find(|net| holds(net, ident))
                     .and_then(|net| net.without(&terminals, &sheet_pins))
             };
-            let was = if bare.contains(&ident) {
-                None
-            } else {
-                on(plain)
-            };
-            let (was, is) = (was, on(&now));
+            // Alone: on no net with anything else, a moved pin included.
+            let mine = now.iter().find(|net| holds(net, ident));
+            let alone = mine.is_none_or(|net| {
+                net.labels.is_empty() && net.terminals.len() + net.sheet_pins.len() == 1
+            });
+            if rule(&self.bare_when_plain, ident) {
+                if !alone {
+                    #[cfg(test)]
+                    reasons::note("(b) narrowed: a bare plain pin joined a net");
+                    got.extend(mine.cloned());
+                }
+                continue;
+            }
+            if alone && rule(&self.may_be_bare, ident) {
+                continue;
+            }
+            let (was, is) = (on(plain), on(&now));
             if was != is {
                 #[cfg(test)]
                 reasons::note("(b): a warned pin off its plain net");

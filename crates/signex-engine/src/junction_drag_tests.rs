@@ -289,8 +289,9 @@ fn a_bare_plain_pin_does_not_take_its_partner_down_the_ladder() {
 /// #3198, the guard: J1 moved two steps down with keep wires, in Auto.
 /// Pin 1 (+5V, at (50.80, 99.06)) lands on (50.80, 104.14), the top end of
 /// the GND wire down from pin 2, where a wire end joins it with no dot. Pin 1
-/// never joins GND that way (rule (a), 2026-11-27): it keeps +5V when its
-/// wire follows it, and if the wire cannot follow, a notice names it.
+/// never joins GND that way (Caner, 2026-11-27, #3198): it keeps +5V when
+/// its wire follows it; left as a plain move, it is on no net, the GND wire
+/// end following pin 2 away, and the warning names it. Closes #3198.
 #[test]
 fn moving_j1_onto_the_gnd_wire_end_never_joins_pin_1_to_gnd() {
     let (sheet, _) = sample();
@@ -313,31 +314,37 @@ fn moving_j1_onto_the_gnd_wire_end_never_joins_pin_1_to_gnd() {
     let warnings = engine.take_warnings();
     let notices = engine.take_notices();
     let after = engine.document();
+    let seen = format!(
+        "warnings {warnings:?}\nnotices {notices:?}\nAFTER {}",
+        crate::rubber_band_tests::describe(after)
+    );
     let pin_1 = net_of_pin(after, j1, "1");
     assert_ne!(
         pin_1.as_deref(),
         Some("GND"),
-        "J1 pin 1 joined GND through the wire end"
-    );
-    let names: Vec<String> = (signex_net::build_netlist(after).nets.into_iter())
-        .map(|net| net.name)
-        .collect();
-    assert!(
-        names.iter().any(|n| n == "+5V") && names.iter().any(|n| n == "GND"),
-        "+5V and GND are not two nets: {names:?}"
+        "J1 pin 1 joined GND through the wire end\n{seen}"
     );
     let stepped_down = (warnings.iter()).any(|w| w.pins_not_kept().iter().any(|p| p == "J1 pin 1"));
     if !stepped_down {
         // Pin 1's wire followed it: everything is as it was.
-        assert_eq!(pin_1.as_deref(), Some("+5V"), "J1 pin 1 left +5V");
-        assert_eq!(net_shape(after), net_shape(&sheet), "nets");
+        assert_eq!(pin_1.as_deref(), Some("+5V"), "J1 pin 1 left +5V\n{seen}");
+        assert_eq!(net_shape(after), net_shape(&sheet), "nets\n{seen}");
         return;
     }
-    let named = (notices.iter()).any(|n| match n {
-        crate::EngineNotice::PinDotRefused { pins } => pins.iter().any(|p| p.pin == "J1 pin 1"),
-        crate::EngineNotice::PinsLeftBare { pins } => pins.iter().any(|p| p.pin == "J1 pin 1"),
-        crate::EngineNotice::HeldPinsNotJoined { pins } => pins.iter().any(|p| p == "J1 pin 1"),
-        _ => false,
-    });
-    assert!(named, "J1 pin 1 is not named: {notices:?}");
+    // Left as a plain move, pin 1 is on no net (Caner, 2026-11-27, #3198):
+    // the nets are the sheet's own less J1 pin 1, which the warning names
+    // ("could not keep J1 pin 1 connected").
+    let without_pin_1 = |sheet: &signex_types::schematic::SchematicSheet| {
+        let mut nets: Vec<_> = (net_shape(sheet).into_iter())
+            .map(|(name, mut pins)| {
+                pins.retain(|p| *p != (j1, "1".to_string()));
+                (name, pins)
+            })
+            .filter(|(name, pins)| !(name.is_empty() && pins.is_empty()))
+            .collect();
+        nets.sort();
+        nets
+    };
+    assert_eq!(without_pin_1(after), without_pin_1(&sheet), "nets\n{seen}");
+    assert_ne!(pin_1.as_deref(), Some("+5V"), "J1 pin 1 on +5V\n{seen}");
 }
