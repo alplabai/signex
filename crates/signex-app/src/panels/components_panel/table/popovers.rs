@@ -482,9 +482,9 @@ impl std::fmt::Display for TargetChoice {
     }
 }
 
-/// Width of one bound's slot: the number and its prefix segment, wide
-/// enough for "Any prefix".
-const BOUND_W: f32 = 200.0;
+/// Width of one bound's slot (the number and its prefix segment, wide
+/// enough for "Any prefix"), in em of the row text size.
+const BOUND_WIDTH_EM: f32 = 16.5;
 
 #[allow(clippy::too_many_arguments)]
 fn range_row<'a>(
@@ -685,6 +685,6 @@ fn bound<'a>(
     let picker = filter_prefix_menu(menu, shown, on_prefix, tokens, i18n)
         .unwrap_or_else(|| unit_label(unit.glyph(), tokens).boxed());
     container(measurement_slot(number, Some(picker), tokens))
-        .width(Length::Fixed(BOUND_W))
+        .width(ROW_TEXT_SIZE * BOUND_WIDTH_EM)
         .boxed()
 }

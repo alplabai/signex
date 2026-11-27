@@ -26,8 +26,9 @@ use crate::library::unit_menu::{UnitMenu, prefix_menu};
 
 const TS: crate::styles::TypeScale = crate::styles::TypeScale::DEFAULT;
 const SP: crate::styles::Spacing = crate::styles::Spacing::DEFAULT;
-/// Width of one bound's slot: the number and its prefix segment.
-const BOUND_W: f32 = 140.0;
+/// Width of one bound's slot (the number and its prefix segment), in em of
+/// the body size, as the unit menu's list width is.
+const BOUND_WIDTH_EM: f32 = 11.5;
 
 /// A column a range filter can be put on.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -479,6 +480,6 @@ fn bound<'a, M: Clone + 'a>(
     let picker = prefix_menu(menu, b.prefix, on_prefix, tokens, i18n)
         .unwrap_or_else(|| unit_label(unit.glyph(), tokens).boxed());
     container(measurement_slot(number, Some(picker), tokens))
-        .width(Length::Fixed(BOUND_W))
+        .width(TS.body * BOUND_WIDTH_EM)
         .boxed()
 }
