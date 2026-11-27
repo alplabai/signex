@@ -415,7 +415,7 @@ fn a_framed_text_and_a_feature_the_board_cannot_hold_are_refused() {
 /// beside it.
 #[test]
 fn a_footprint_pocket_is_refused_on_a_board_naming_its_follow_up() {
-    let cutout = |depth_mm| FpCutout {
+    let cutout = |depth_mm: Option<f64>| FpCutout {
         boundary: Polygon::default(),
         edge_radius_mm: 0.0,
         through: depth_mm.is_none(),

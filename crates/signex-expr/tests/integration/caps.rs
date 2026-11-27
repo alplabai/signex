@@ -167,7 +167,7 @@ fn a_full_chain_body_naming_a_body_at_the_depth_cap_still_evaluates() {
     ]
     .into_iter()
     .collect();
-    assert!(MAX_EXPR_DEPTH * PARSE_FRAME_WEIGHT + MAX_EXPR_CHAIN < MAX_EVAL_DEPTH);
+    const { assert!(MAX_EXPR_DEPTH * PARSE_FRAME_WEIGHT + MAX_EXPR_CHAIN < MAX_EVAL_DEPTH) };
     assert_eq!(eval_on_small_stack(table), Ok(1.0));
 }
 

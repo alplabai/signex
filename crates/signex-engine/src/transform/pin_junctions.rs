@@ -282,7 +282,8 @@ pub(crate) fn pin_dot(position: Point, ids: &mut dyn IdSource) -> Junction {
 /// Where a pin end touches a wire strictly inside it with no dot: the bare
 /// contacts a sheet holds, read before an edit so the edit leaves them be.
 #[must_use]
-pub fn bare_tap_keys(sheet: &SchematicSheet) -> HashSet<Key> {
+#[cfg(test)]
+pub(crate) fn bare_tap_keys(sheet: &SchematicSheet) -> HashSet<Key> {
     bare_tap_owners(sheet).into_keys().collect()
 }
 
