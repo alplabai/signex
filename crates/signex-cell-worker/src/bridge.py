@@ -1,0 +1,204 @@
+# The Python half of the notebook cell worker. `prepare` runs before the
+# sandbox closes and loads what a cell may use: NumPy, Matplotlib (SVG)
+# and pint, and the `signex` module that hands the cell its schematic
+# values. `execute` runs the cell under the sandbox and returns its
+# result as the JSON of `signex_notebook::cell::RunOutput`.
+#
+# Nothing here is a wall: the audit hook and the OS limits are. A cell can
+# reach this module and change what it reports about itself, nothing more.
+
+import contextlib
+import io
+import json
+import sys
+import time
+import traceback
+import types
+
+import _signex_worker
+
+CELL_FILE = "<cell>"
+
+# The unit names of `signex_notebook::cell::Unit`, as pint names them.
+UNITS = {
+    "ohm": "ohm",
+    "farad": "farad",
+    "henry": "henry",
+    "hertz": "hertz",
+    "volt": "volt",
+    "ampere": "ampere",
+    "watt": "watt",
+    "second": "second",
+    "one": "dimensionless",
+}
+
+
+class OutputLimitError(Exception):
+    """The cell printed past its limit."""
+
+
+class _Capped(io.TextIOBase):
+    """What the cell prints, up to `cap` bytes of UTF-8."""
+
+    def __init__(self, cap):
+        super().__init__()
+        self.cap = cap
+        self.size = 0
+        self.parts = []
+
+    def writable(self):
+        return True
+
+    def write(self, text):
+        text = str(text)
+        size = len(text.encode("utf-8", "replace"))
+        if self.size + size > self.cap:
+            room = self.cap - self.size
+            kept = text.encode("utf-8", "replace")[:room].decode("utf-8", "ignore")
+            self.parts.append(kept)
+            self.size = self.cap
+            raise OutputLimitError(
+                "the cell printed more than %d bytes; the rest was cut" % self.cap
+            )
+        self.parts.append(text)
+        self.size += size
+        return len(text)
+
+    def text(self):
+        return "".join(self.parts)
+
+
+def _signex_module(inputs, registry, reads):
+    module = types.ModuleType("signex")
+    module.units = registry
+
+    def value_of(entry):
+        quantity = entry.get("quantity")
+        if quantity is not None:
+            unit = UNITS.get(quantity.get("unit"), "dimensionless")
+            return registry.Quantity(quantity["magnitude"], unit)
+        return entry.get("written")
+
+    def read(designator, field):
+        for entry in inputs:
+            if entry["designator"] == designator and entry["field"] == field:
+                if entry not in reads:
+                    reads.append(entry)
+                if entry.get("written") is None:
+                    what = "a value" if field["field"] == "value" else field["name"]
+                    raise LookupError("%s has no %s in the schematic" % (designator, what))
+                return value_of(entry)
+        raise LookupError(
+            "%s is read with a name the notebook cannot see before the run; "
+            'write it as component("%s")' % (designator, designator)
+        )
+
+    class Component:
+        def __init__(self, designator):
+            self.designator = designator
+
+        @property
+        def value(self):
+            return read(self.designator, {"field": "value"})
+
+        def param(self, name):
+            return read(self.designator, {"field": "param", "name": str(name)})
+
+    def component(designator):
+        return Component(str(designator))
+
+    module.component = component
+    module.Component = Component
+    return module
+
+
+def prepare(request_json):
+    """Load the libraries and the `signex` module; nothing of the cell
+    runs here."""
+    request = json.loads(request_json)
+    import numpy  # noqa: F401
+    import matplotlib
+
+    matplotlib.use("svg")
+    import matplotlib.pyplot  # noqa: F401
+    import pint
+
+    registry = pint.UnitRegistry()
+    reads = []
+    sys.modules["signex"] = _signex_module(request["inputs"], registry, reads)
+    state = {"request": request, "code": None, "reads": reads, "error": None}
+    try:
+        state["code"] = compile(request["source"], CELL_FILE, "exec")
+    except SyntaxError as wrong:
+        state["error"] = {
+            "error": "raised",
+            "line": wrong.lineno,
+            "kind": "SyntaxError",
+            "message": str(wrong.msg),
+        }
+    return state
+
+
+def _cell_line(error):
+    line = None
+    for frame, number in traceback.walk_tb(error.__traceback__):
+        if frame.f_code.co_filename == CELL_FILE:
+            line = number
+    return line
+
+
+def _error_of(error):
+    refusal = _signex_worker.take_refusal()
+    line = _cell_line(error)
+    if refusal is not None:
+        return {"error": "refused", "line": line or 0, "refusal": json.loads(refusal)}
+    return {
+        "error": "raised",
+        "line": line,
+        "kind": type(error).__name__,
+        "message": str(error),
+    }
+
+
+def _figures(limits):
+    import matplotlib.pyplot as plt
+
+    figures = []
+    for number in plt.get_fignums()[: limits["figures"] + 1]:
+        figure = plt.figure(number)
+        buffer = io.BytesIO()
+        figure.savefig(buffer, format="svg")
+        title = figure._suptitle.get_text() if figure._suptitle is not None else ""
+        figures.append({"svg": buffer.getvalue().decode("utf-8"), "caption": title})
+    plt.close("all")
+    return figures
+
+
+def execute(state):
+    """Run the cell, under the sandbox, and give its result."""
+    request = state["request"]
+    limits = request["limits"]
+    printed = _Capped(limits["text_bytes"])
+    namespace = {"__name__": "__cell__", "__builtins__": __builtins__}
+    error = state["error"]
+    started = time.monotonic()
+    if state["code"] is not None:
+        try:
+            with contextlib.redirect_stdout(printed), contextlib.redirect_stderr(printed):
+                exec(state["code"], namespace)
+        except BaseException as raised:  # the cell's own SystemExit too
+            error = _error_of(raised)
+    figures = []
+    try:
+        figures = _figures(limits)
+    except BaseException as raised:
+        error = error or _error_of(raised)
+    output = {
+        "stdout": printed.text(),
+        "figures": figures,
+        "duration_ms": int((time.monotonic() - started) * 1000),
+        "reads": state["reads"],
+    }
+    if error is not None:
+        output["error"] = error
+    return json.dumps(output)

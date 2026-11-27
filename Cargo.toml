@@ -2,7 +2,9 @@
 resolver = "2"
 # cargo-fuzz crate: standalone (own [workspace]), needs nightly to run.
 # vendor/iced_aw: patched third-party crate, a path dependency only; not linted.
-exclude = ["fuzz", "vendor/iced_aw"]
+# crates/signex-cell-worker: the notebook cell worker, linked against the
+# CPython it ships with; built into the Python runtime download only.
+exclude = ["fuzz", "vendor/iced_aw", "crates/signex-cell-worker"]
 members = [
     "crates/signex-app",
     "crates/signex-cli",
@@ -34,6 +36,7 @@ members = [
     "crates/signex-mcad",
     "crates/signex-gerber",
     "crates/signex-notebook",
+    "crates/signex-cell-runtime",
 ]
 # A bare `cargo build` / `cargo test` at the root only builds the daily-
 # driver crates. The library server and the chrome-catalog dev sandbox are
@@ -66,6 +69,7 @@ default-members = [
     "crates/signex-mcad",
     "crates/signex-gerber",
     "crates/signex-notebook",
+    "crates/signex-cell-runtime",
 ]
 
 [workspace.package]
@@ -140,6 +144,7 @@ signex-3d-model-importer = { path = "crates/signex-3d-model-importer" }
 signex-mcad = { path = "crates/signex-mcad" }
 signex-gerber = { path = "crates/signex-gerber" }
 signex-notebook = { path = "crates/signex-notebook" }
+signex-cell-runtime = { path = "crates/signex-cell-runtime" }
 
 # Design Notebook: the Typst compiler, its paged layout, PDF and raster
 # exporters (Apache-2.0; DECISIONS, Typst row) and typst-assets' fonts, which

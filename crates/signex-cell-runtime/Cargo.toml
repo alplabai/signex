@@ -1,0 +1,46 @@
+[package]
+name = "signex-cell-runtime"
+description = "Design Notebook Python cells: the runner that runs each cell in a separate, confined worker process of the installed Python runtime, the limits, the worker protocol, and the verified install of the hash-pinned, signed runtime download"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+# UI-free. The security boundary of the cells lives here and in
+# `signex-notebook::cell::sandbox`; see docs/NOTEBOOK_CELLS.md, "Security
+# boundary". The worker binary itself (CPython embedded) is
+# crates/signex-cell-worker, built into the runtime download, not into Signex.
+[dependencies]
+signex-notebook = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
+thiserror = { workspace = true }
+# Ed25519 check of the runtime download's signature. Already in the lock
+# through rustls (Apache-2.0 AND ISC).
+ring = "0.17"
+# The runtime download is a zip. Already in the lock at this version, with
+# these features, through rust_xlsxwriter and signex-app.
+zip = { version = "9.0", default-features = false, features = ["deflate"] }
+
+[target.'cfg(unix)'.dependencies]
+# Resource limits on the worker (`setrlimit` in `pre_exec`) and killing its
+# process group. Already in the dependency graph.
+libc = "0.2"
+
+[target.'cfg(windows)'.dependencies]
+# A Job object holds the worker: one process, a memory cap, killed with the
+# job. 0.61 is the version signex-app and winit already pull.
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_System_JobObjects",
+    "Win32_System_Threading",
+] }
+
+[dev-dependencies]
+tempfile = "3"
+
+[lints]
+workspace = true

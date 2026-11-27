@@ -1,0 +1,101 @@
+//! The limits a cell runs under (DECISIONS 2026-11-27, Q63): 10 s per
+//! cell, 120 s per Run all or export, 1 GiB of memory, 1 MB of printed
+//! text, 20 figures of at most 5 MB each. The two time limits are the
+//! person's to change in Preferences ▸ Notebook; the others are fixed.
+
+use std::time::Duration;
+
+use serde::{Deserialize, Serialize};
+
+/// The limits of one run.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CellLimits {
+    /// Wall time of one cell, in seconds.
+    pub cell_seconds: u32,
+    /// Wall time of a Run all or an export, in seconds.
+    pub run_seconds: u32,
+    /// Address space of the worker, in bytes.
+    pub memory_bytes: u64,
+    /// What a cell may print, in bytes.
+    pub text_bytes: u64,
+    pub figures: u32,
+    /// Bytes of one figure's SVG.
+    pub figure_bytes: u64,
+}
+
+impl CellLimits {
+    pub const DEFAULT: CellLimits = CellLimits {
+        cell_seconds: 10,
+        run_seconds: 120,
+        memory_bytes: 1 << 30,
+        text_bytes: 1_000_000,
+        figures: 20,
+        figure_bytes: 5_000_000,
+    };
+
+    /// The range Preferences ▸ Notebook offers for the time limits.
+    pub const SECONDS_RANGE: std::ops::RangeInclusive<u32> = 1..=3600;
+
+    /// The limits with the person's time limits, each kept in
+    /// [`Self::SECONDS_RANGE`] and a cell's never past a run's.
+    pub fn with_times(cell_seconds: u32, run_seconds: u32) -> Self {
+        let clamp = |s: u32| s.clamp(*Self::SECONDS_RANGE.start(), *Self::SECONDS_RANGE.end());
+        let run_seconds = clamp(run_seconds);
+        CellLimits {
+            cell_seconds: clamp(cell_seconds).min(run_seconds),
+            run_seconds,
+            ..Self::DEFAULT
+        }
+    }
+
+    pub fn cell_time(&self) -> Duration {
+        Duration::from_secs(u64::from(self.cell_seconds))
+    }
+
+    pub fn run_time(&self) -> Duration {
+        Duration::from_secs(u64::from(self.run_seconds))
+    }
+
+    /// The most a worker's answer can be: the text, every figure, and room
+    /// for the rest of the JSON.
+    pub fn reply_bytes(&self) -> u64 {
+        const ROOM: u64 = 1 << 20;
+        self.text_bytes
+            .saturating_mul(2)
+            .saturating_add(
+                u64::from(self.figures).saturating_mul(self.figure_bytes.saturating_mul(2)),
+            )
+            .saturating_add(ROOM)
+    }
+}
+
+impl Default for CellLimits {
+    fn default() -> Self {
+        Self::DEFAULT
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::CellLimits;
+
+    #[test]
+    fn the_decided_limits_are_the_default() {
+        let limits = CellLimits::default();
+        assert_eq!(limits.cell_seconds, 10);
+        assert_eq!(limits.run_seconds, 120);
+        assert_eq!(limits.memory_bytes, 1024 * 1024 * 1024);
+        assert_eq!(limits.text_bytes, 1_000_000);
+        assert_eq!(limits.figures, 20);
+        assert_eq!(limits.figure_bytes, 5_000_000);
+    }
+
+    #[test]
+    fn the_time_limits_stay_in_range_and_a_cell_within_its_run() {
+        let limits = CellLimits::with_times(0, 100_000);
+        assert_eq!((limits.cell_seconds, limits.run_seconds), (1, 3600));
+        let limits = CellLimits::with_times(300, 60);
+        assert_eq!((limits.cell_seconds, limits.run_seconds), (60, 60));
+        assert_eq!(limits.memory_bytes, CellLimits::DEFAULT.memory_bytes);
+    }
+}

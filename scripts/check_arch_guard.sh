@@ -36,6 +36,7 @@ DOMAIN=(
   signex-bom signex-output signex-library signex-sketch signex-bake
   signex-3d-model-importer pcb-geom signex-drc signex-drc-dsl signex-i18n-ids
   signex-commands signex-req signex-mcad signex-gerber signex-notebook signex-expr
+  signex-cell-runtime
 )
 # Matched as exact names or, with a trailing *, as a prefix.
 UI_STACK=(iced 'iced_*' wgpu 'wgpu-*' naga winit cryoglyph glyphon rfd signex-widgets signex-i18n signex-app)

@@ -113,11 +113,58 @@ const NETWORK_EVENTS: [&str; 8] = [
     "webbrowser.open",
 ];
 
-/// The audit events that load native code, by prefix.
-const NATIVE_EVENTS: [&str; 3] = ["ctypes.", "cffi.", "os.add_dll_directory"];
+/// The audit events that load native code, by prefix. The `gc` walks are
+/// here too: they hand a cell the extension loader the worker wraps.
+const NATIVE_EVENTS: [&str; 6] = [
+    "ctypes.",
+    "cffi.",
+    "os.add_dll_directory",
+    "gc.get_objects",
+    "gc.get_referrers",
+    "gc.get_referents",
+];
 
-/// The modules whose import alone hands a cell native code (Q65).
-const NATIVE_MODULES: [&str; 4] = ["ctypes", "_ctypes", "cffi", "_cffi_backend"];
+/// Whether the sandbox has a rule for the audit event `event`: the
+/// runtime turns the arguments of only these into text.
+pub fn rules_on(event: &str) -> bool {
+    let named = |prefixes: &[&str]| prefixes.iter().any(|prefix| event.starts_with(prefix));
+    named(&PROGRAM_EVENTS)
+        || named(&NETWORK_EVENTS)
+        || named(&NATIVE_EVENTS)
+        || event == "import"
+        || !path_positions(event).is_empty()
+}
+
+/// The arguments of the audit event `event` that are paths, which the
+/// runtime resolves (links, the working folder) before it asks.
+pub fn path_positions(event: &str) -> &'static [usize] {
+    if TWO_PATH_EVENTS.iter().any(|(name, ..)| *name == event) {
+        &[0, 1]
+    } else if FILE_EVENTS.iter().any(|(name, _)| *name == event) {
+        &[0]
+    } else if event == "import" {
+        &[1]
+    } else {
+        &[]
+    }
+}
+
+/// The modules whose import alone hands a cell native code (Q65), raw
+/// memory (the C-API test modules) or an interpreter of its own (the
+/// sub-interpreter modules).
+const NATIVE_MODULES: [&str; 11] = [
+    "ctypes",
+    "_ctypes",
+    "cffi",
+    "_cffi_backend",
+    "_testcapi",
+    "_testinternalcapi",
+    "_xxsubinterpreters",
+    "_interpreters",
+    "_xxinterpchannels",
+    "_interpchannels",
+    "_interpqueues",
+];
 
 /// The file suffixes of an extension module.
 const NATIVE_SUFFIXES: [&str; 4] = [".so", ".pyd", ".dylib", ".dll"];

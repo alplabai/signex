@@ -131,7 +131,16 @@ fn both_paths_of_a_rename_link_or_copy_are_checked() {
 
 #[test]
 fn native_code_is_refused_unless_it_is_the_runtimes_own() {
-    for module in ["ctypes", "ctypes.util", "_ctypes", "cffi", "_cffi_backend"] {
+    for module in [
+        "ctypes",
+        "ctypes.util",
+        "_ctypes",
+        "cffi",
+        "_cffi_backend",
+        "_testcapi",
+        "_xxsubinterpreters",
+        "_interpreters",
+    ] {
         assert_eq!(
             kind("import", &[module, "None"]),
             Some(RefusalKind::NativeCode),
@@ -289,4 +298,43 @@ fn run_cell_labels_only_the_cell_under_the_cursor() {
         None,
         "line 4 is in none"
     );
+}
+
+#[test]
+fn the_runtime_resolves_only_the_path_arguments() {
+    use crate::cell::{path_positions, rules_on};
+    assert_eq!(path_positions("open"), &[0]);
+    assert_eq!(path_positions("os.rename"), &[0, 1]);
+    assert_eq!(path_positions("shutil.copyfile"), &[0, 1]);
+    assert_eq!(path_positions("import"), &[1]);
+    assert!(path_positions("socket.connect").is_empty());
+    for event in [
+        "open",
+        "os.remove",
+        "socket.connect",
+        "subprocess.Popen",
+        "import",
+        "ctypes.dlopen",
+    ] {
+        assert!(rules_on(event), "{event}");
+    }
+    for event in ["exec", "compile", "object.__getattr__", "sys.addaudithook"] {
+        assert!(!rules_on(event), "{event}");
+    }
+}
+
+#[test]
+fn walking_the_heap_for_the_wrapped_loader_is_refused() {
+    for event in ["gc.get_objects", "gc.get_referrers", "gc.get_referents"] {
+        assert_eq!(kind(event, &[]), Some(RefusalKind::NativeCode), "{event}");
+    }
+}
+
+#[test]
+fn a_policy_is_made_again_from_its_roots() {
+    let policy = policy();
+    let again = SandboxPolicy::from_roots(policy.roots());
+    assert_eq!(again, policy);
+    assert_eq!(policy.roots().project, "/work/buck-3v3");
+    assert_eq!(policy.roots().read_only, ["/opt/signex/python"]);
 }
