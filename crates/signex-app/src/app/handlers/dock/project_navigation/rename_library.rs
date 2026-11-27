@@ -405,7 +405,7 @@ impl Signex {
         }
         // No writes while it is open read-only for want of its Git history
         // (mockup row 138): moving its files is one.
-        if let Some(library) = self.library.history_missing_library_under(old_path) {
+        if let Some(library) = self.library.history_missing_library_touching(old_path) {
             return Some(self.history_missing_reason(&library));
         }
         if self.library.writes.pending(old_path) > 0 {

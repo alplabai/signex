@@ -422,14 +422,19 @@ impl LibraryState {
     }
 
     /// Display name of a library mounted read-only because its Git history
-    /// is missing whose `.snxlib` is `path` or lies under the folder `path`,
-    /// so deleting `path` would remove it.
-    pub fn history_missing_library_under(&self, path: &Path) -> Option<String> {
+    /// is missing that `path` touches either way: `path` lies inside the
+    /// library, or its `.snxlib` is `path` or lies under the folder `path`.
+    /// Deleting or moving `path` would then write into that library.
+    pub fn history_missing_library_touching(&self, path: &Path) -> Option<String> {
         let path = resolved_path(path);
         self.open_libraries
             .iter()
             .find(|lib| {
-                self.is_history_missing(&lib.root) && resolved_path(&lib.root).starts_with(&path)
+                self.is_history_missing(&lib.root)
+                    && (resolved_path(&lib.root).starts_with(&path)
+                        || lib
+                            .root_dir()
+                            .is_some_and(|dir| path.starts_with(resolved_path(dir))))
             })
             .map(|lib| lib.display_name.clone())
     }
