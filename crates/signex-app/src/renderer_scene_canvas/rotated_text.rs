@@ -37,9 +37,11 @@ pub(crate) struct TextPassCounts {
 }
 
 impl TextPassCounts {
-    /// Count one text handed to the frame; `atlas` when the glyph atlas draws it.
+    /// Count one text handed to the frame; `atlas` says whether the glyph atlas
+    /// draws it, evaluated only in tests.
     #[cfg(test)]
-    fn count(&mut self, atlas: bool) {
+    fn count(&mut self, atlas: impl FnOnce() -> bool) {
+        let atlas = atlas();
         if atlas {
             self.atlas += 1;
         } else {
@@ -52,7 +54,7 @@ impl TextPassCounts {
     }
 
     #[cfg(not(test))]
-    fn count(&mut self, _atlas: bool) {}
+    fn count(&mut self, _atlas: impl FnOnce() -> bool) {}
 }
 
 fn to_text_h_align(align: TextHAlign) -> advanced_text::Alignment {
@@ -274,7 +276,7 @@ where
             },
             TextRaster::Bitmap => text.content.clone(),
         };
-        counts.count(gpu_stages_text(text, options));
+        counts.count(|| gpu_stages_text(text, options));
         let draw_text = canvas::Text {
             content,
             position: Point::ORIGIN,

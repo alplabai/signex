@@ -1,7 +1,8 @@
 //! Rotated text on the CPU canvas is laid out once and reused (#2128): an idle
 //! frame lays out no rotated text and draws it in a constant number of runs,
 //! however many rotated labels the sheet has. The rotated and oversize texts
-//! have a retained layer of their own above the content.
+//! have a retained layer of their own above the content, which a whole-pixel
+//! pan moves instead of rebuilding.
 //!
 //! The counters need no GPU: they count what the retained layers hand to the
 //! frame when they build (`RetainedContent::outline_texts`, `text_runs`). The
@@ -100,7 +101,9 @@ fn pan(slot: &CanvasSlot, dx: f32, dy: f32) {
 
 /// The measurement #2128 asks for first: the second of two identical idle
 /// frames does no rotated-text work, and the runs (renderer sections) of text
-/// do not grow with the number of rotated labels.
+/// do not grow with the number of rotated labels. This held before the text
+/// layer too (one content layer, #2166); it pins that the split keeps it. The
+/// layer itself is pinned by the tests below.
 #[test]
 fn an_idle_frame_lays_out_no_rotated_text_and_its_text_runs_do_not_grow() {
     let renderer = crate::layout_probe::headless_renderer();
@@ -277,11 +280,16 @@ fn rotated_texts_leave_the_scene_only_when_nothing_follows_them() {
 
 /// The content with its rotated texts on a layer of their own renders like
 /// the content drawn in one frame, with a selection over it: the same z-order
-/// against the atlas text and the selection.
+/// against the atlas text and the selection. The rotated labels are
+/// hierarchical, so where they cross a horizontal net label the two colours
+/// differ and a swapped order would show.
 #[test]
 fn the_rotated_text_layer_renders_like_one_frame() {
     let mut gpu = gpu();
-    let sheet = labelled_sheet(12);
+    let mut sheet = labelled_sheet(12);
+    for label in sheet.labels.iter_mut().filter(|l| l.rotation != 0.0) {
+        label.label_type = LabelType::Hierarchical;
+    }
     let mut frame = |reference: bool| {
         let mut slot = slot_with(&sheet);
         slot.selected = vec![SelectedItem::new(sheet.labels[1].uuid, SelectedKind::Label)];

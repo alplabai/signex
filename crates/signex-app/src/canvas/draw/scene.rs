@@ -211,13 +211,8 @@ impl SchematicCanvas<'_> {
         ) else {
             return TextPassCounts::default();
         };
-        // The options `schematic_runtime::draw_built_scene` replays with.
-        let options = crate::renderer_scene_canvas::SceneDrawOptions {
-            frame_origin,
-            ..crate::schematic_runtime::schematic_draw_options(view.transform)
-        };
-        let transform = view.transform;
-        let to_screen = |p: [f32; 2]| transform.world_to_screen((p[0] as f64, p[1] as f64));
+        let (options, to_screen) =
+            crate::schematic_runtime::scene_replay(view.transform, frame_origin);
         // The outline texts have their own layer only where nothing is drawn
         // after them; otherwise the content layer keeps them.
         let split = rotated_text::scene_ends_with_texts(scene);
