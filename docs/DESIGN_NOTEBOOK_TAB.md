@@ -46,7 +46,8 @@ the pages alone. The view is kept per project while it is loaded.
   in the notebook file moves the cursor to its line.
 - Pages: a thumbnail of each page of the last good compile; a press shows
   that page in the preview.
-- References: each part, pin and net the notebook names, once.
+- References: each part, pin and net the notebook names, once, grouped
+  as the "Margin lane" section says.
 
 **Editor.** The header between the `+++` lines is one folded line that
 Signex owns: `+++ header (TOML) · 31 references · managed by Signex +++`.
@@ -153,10 +154,35 @@ timeline of a net, part or pin opened from a card, a notebook badge or a
 timeline tab (mockup row 199: its tabs, export CSV and Close), and the card
 of each stale attachment: Re-measure… inserts a Measurement block at the
 cursor, Mark still valid writes the current part values into the text (an
-edit, written on Save), Show change cross-probes the part. References lists
-the references resolved against the design with their uses, a stale one in
-the warning colour, under "31 references · 3 stale"; the status footer adds
-the measurement counts.
+edit, written on Save), Show change cross-probes the part. The status
+footer adds the measurement counts.
+
+- A card's buttons, and a stale attachment card's, wrap onto more rows
+  when they do not fit the lane's 22 em (question 14).
+- Close is at the lane's right edge, away from the preview's Next page.
+- A card opened from the page sits level with its reference: its top is
+  the reference's top at the shown zoom, less how far the page is scrolled
+  (`view/place.rs`; the page's top in the pane is estimated from the rows
+  above it). A card opened from a References row sits at the lane's top.
+- When the lane would leave the preview narrower than 20 em, a card opened
+  from the page is drawn over the page just below its reference, at most
+  the lane's width, and the lane does not open for it (question 16).
+- Show in source moves the cursor to the reference's first use in the
+  notebook file as typed now, switching Preview to Split; from the page's
+  menu too (question 19). Update all says each stale reference and what
+  happens to it in Messages, updates the renamed ones in the tab's text
+  (written on Save) and closes the card. The other buttons act as they do
+  from the schematic.
+
+**References panel** (#3095, mockup row 196, question 17). Under "31
+references · 3 stale", the references the read resolved, in groups:
+Stale (why: "now R17", "not in the design", "no pin 14 on U3"), Parts (the
+value, or the description when there is none), Pins (the pin's name) and
+Nets (how many pins), each with its uses, in first-use order, a group
+heading with its count ("Parts · 9"). Parts, Pins and Nets list their first
+five rows and name the rest on one line ("+ C9, C14, C16, R9"); every stale
+reference is listed. Before the read lands the panel lists the references
+the compile found, by kind.
 
 ## State
 
@@ -205,3 +231,7 @@ without its operands.
 - Page numbers in the outline.
 - Find (Ctrl+F) and folding per section in the editor.
 - The inline peek is drawn under the editor, not under its line.
+- On a reference in the page: Ctrl+click to open its sheet in a new tab,
+  and Tab through the page's references (question 15: a follow-up).
+- A card drawn over the page is not yet moved aside from an equation it
+  would cover.
