@@ -110,9 +110,16 @@ folder (`os.chdir`) or hold a folder handle (a `dir_fd`, `os.open` of a
 folder, `os.listdir` of a handle), open files through a layer of their own
 (every `_winapi` call, `sqlite3`, the `dbm` stores, `_overlapped`,
 `msvcrt`), or open, list, change or remove files outside the project
-folder. A refused attempt raises a `PermissionError` with one plain
-sentence; only that cell fails and the rest of the page compiles. A cell
-that needs `shutil.rmtree` finds it refused too: it walks folders by handle.
+folder. Nor can they signal or limit a process (`os.kill`, `os.killpg`,
+`signal.pthread_kill`, `resource.prlimit`, `resource.setrlimit`: the app is
+the worker's parent) or map memory (`mmap`: its audit event does not carry
+the protection, and executable memory is native code). A refused attempt
+raises a `PermissionError` with one plain sentence; only that cell fails and
+the rest of the page compiles. A cell that needs `shutil.rmtree` finds it
+refused too: it walks folders by handle. Extension modules load only before
+the cell (the libraries and a fixed list of standard ones, `PRELOADED` in
+the worker's bridge): once the cell runs no code is mapped executable, so
+an extension module not loaded by then cannot load.
 
 The worker reports each attempt as a Python audit event; the crate decides
 (`SandboxPolicy::check_raw_event`, `classify`, `rules_on`,
@@ -152,7 +159,15 @@ each hold on their own everywhere; what holds is per platform, below.
    when `notebook/`, `.signex/` or `.signex/cells/` is a link or a
    junction, and makes its own folders under `.signex/` one real folder at a
    time, so nothing is written through a link a received project planted;
-   the results file is neither read nor written through a link.
+   the results file is neither read nor written through a link. Matplotlib's
+   settings and caches go in a fresh empty folder of the worker's own
+   outside the project, removed after it, so settings a received project
+   ships are never read. While the cell runs and after it, the app looks
+   at `notebook/` and `.signex/cells/` without following links: a new
+   Signex document, link, FIFO, device or socket there is removed and fails
+   the cell, a Signex document changed in place fails it and is named, and
+   a run whose folders grow by more than 512 MiB is stopped. This check
+   does not depend on the hook.
 2. **The audit hook.** A C-level hook (`PySys_AddAuditHook`), put in before
    the interpreter starts, so it covers every interpreter and Python code
    cannot take it out; it allows the trusted start-up (NumPy, Matplotlib,
@@ -164,26 +179,41 @@ each hold on their own everywhere; what holds is per platform, below.
    when it is one of the standard `pathlib` classes and neither they nor the
    modules their conversion calls were changed; any other object in a path
    argument is a path outside the project, so it is refused. The hook is a
-   flag in the worker's own memory: a cell with raw memory access (NumPy
-   hands it out with no audit event) can turn it off, so on its own it is a
-   guard against accident and plain Python, not a wall.
+   flag in the worker's own memory: a cell with raw memory access (NumPy's
+   `__array_interface__`, `ctypes` objects NumPy already loaded, with no
+   audit event) can turn it off, so on its own it is a guard against
+   accident and plain Python, not a wall.
 3. **The OS.** On Unix the worker has its own process group, killed whole,
-   no second process or thread (`RLIMIT_NPROC` 0), a CPU-time cap one second
-   past its time limit, an address-space cap of 1 GiB, a file-size cap of
-   256 MiB per file (`RLIMIT_FSIZE`; a write past it fails with `EFBIG`)
-   and no core file; on Linux it dies with the app. Once the libraries are
-   loaded and before the cell runs, Linux adds Landlock (read the project,
-   the runtime and the system library folders; write the two cell folders,
-   each resolved and required to be inside the resolved project) and a
-   seccomp filter (no `execve`, no socket, no `connect`, no io_uring). A
-   kernel whose Landlock does not enforce the rules in full (ABI 3, Linux
-   6.2 or later) runs no cell. On Windows the worker is in a Job object: one
-   process, a 1 GiB memory cap, killed with the job.
+   no second process or thread (`RLIMIT_NPROC` 0), at most 64 open files, a
+   CPU-time cap one second past its time limit, an address-space cap of
+   1 GiB, a file-size cap of 256 MiB per file (`RLIMIT_FSIZE`; a write past
+   it fails with `EFBIG`), no core file and none of the app's descriptors
+   but its three pipes; on Linux it dies with the app. Once the libraries
+   are loaded and before the cell runs, Linux adds Landlock (read the
+   project, the runtime and the system library folders; write the two cell
+   folders, each resolved and required to be inside the resolved project,
+   with no device, FIFO, socket or link made there; and, on a kernel with
+   Landlock ABI 6, no signal out of the sandbox) and a seccomp filter on
+   every thread (no `execve`, socket, `connect`, io_uring; no `kill`,
+   `tkill`, `tgkill` or pidfd signal, and `prlimit64` only on itself; no
+   `mmap`, `mprotect` or `pkey_mprotect` with `PROT_EXEC` (W^X); no
+   `memfd_create`, `mknod`, `ptrace`, `process_vm_*`, `personality`,
+   `shmat`, keyrings, `perf_event_open`, namespaces, `userfaultfd`, `bpf`,
+   mounts or module loading; and on x86_64 no x32-ABI call at all). The
+   worker runs no cell as root, with a second thread, or under a Landlock
+   that does not enforce the rules in full (ABI 3, Linux 6.2 or later). On
+   Windows the worker is in a Job object: one process, a 1 GiB memory cap,
+   killed with the job.
 
 What holds, per platform:
 
-- **Linux:** all three. Landlock and seccomp hold files and network in the
-  kernel even if a cell turns the hook off; cells run.
+- **Linux:** all three. Landlock and seccomp hold files, network, other
+  processes and executable memory in the kernel even if a cell turns the
+  hook off, and the app's sweep of the cell folders catches what native
+  code could still make there; cells run. Not held: memory outside the
+  address-space cap is bounded by the file and open-file caps (a cgroup
+  `memory.max` is not set), and the seccomp filter is a list of refused
+  calls, not an allow-list.
 - **Windows and macOS:** the process, the limits and the hook only. Neither
   confines the worker's files and network at the OS level, so a cell that
   turns the hook off through raw memory reaches any file and the network,
@@ -205,9 +235,10 @@ never a Signex document or what the app holds. Each escape route is a test:
 ## Limits
 
 10 s per cell and 120 s per Run all or export, 1 GiB of memory, 1 MB of
-printed text, 20 figures of at most 5 MB of SVG each (Q63), and no file
-past 256 MiB (security review 2026-11-27; it caps each file, not their
-total, and Windows has no such cap). The two time limits are the person's to
+printed text, 20 figures of at most 5 MB of SVG each (Q63), no file past
+256 MiB, `notebook/` and `.signex/cells/` grown by at most 512 MiB in one
+cell run, and 64 open files (security reviews 2026-11-27; Windows has no
+file caps). The two time limits are the person's to
 change in Preferences ▸ Notebook ▸ Python cells; a cell's never passes its
 run's. A cell past a limit fails with `TimeoutError`, `MemoryError`,
 `OutputLimitError` or `OSError` (the file cap), its text cut and its extra
@@ -227,7 +258,9 @@ confinement). An agent runs them only when Preferences ▸ Notebook ▸ Agents
 may run cells is on, which it is not by default: without it the agent's
 export prints the cached results and `run_notebook_cells` is refused. A CLI
 run of `run_notebook_cells` needs `run-cells`, which no run holds unless it
-names it.
+names it. Open (for Caner, security review 2, finding 11): `--allow
+run-cells` is the caller's to pass, so an agent with a shell can pass it,
+and the CLI path does not read Agents may run cells.
 
 ## Asking before cells run
 
@@ -244,6 +277,10 @@ notebook and Run cells in this project are kept with the person's
 preferences, never in a project (`TrustAnswers`), and Preferences ▸
 Notebook ▸ Ask again before cells run forgets them. Nothing runs before the
 answer; the page shows the cells waiting for permission, or not allowed.
+Open (for Caner, security review 2, finding 10): the hash covers the cells
+only, not a `.py` file a cell imports or runs from `notebook/`, nor the
+cached results in `.signex/notebook-cells.json` that print without a run,
+so a pull can change those without a new question.
 
 ## The slim install
 
@@ -264,8 +301,10 @@ refused if an entry would land outside its folder or is a link, checked file
 by file against its manifest (`signex-runtime.json`, every file with its
 SHA-256, and no file the manifest does not name), made read-only (its files
 and, on Unix, its folders), and only then swapped in. Each time the runtime
-is opened the worker's checksum is checked and a file the manifest does not
-name (a planted `.pth` or `sitecustomize.py`) stops it opening. It holds
+is opened every file is checked against its manifest (a changed
+`libpython` or standard-library file stops it opening, not only a changed
+worker) and a file the manifest does not name (a planted `.pth` or
+`sitecustomize.py`) stops it opening too. It holds
 CPython 3.12, the standard library, NumPy, Matplotlib (SVG output) and pint
 (Q62), and the worker built against that CPython.
 
@@ -325,7 +364,14 @@ planted under `notebook/` never puts a file from outside into the PDF.
   Windows (a Seatbelt profile, AppContainer/LPAC), and with it cells on
   those platforms (#3215); a memory cap macOS holds a process to; a disk
   quota on Windows.
+- A cgroup v2 `memory.max` for the worker (it would need a systemd user
+  scope and the session bus the worker's clean environment does not have);
+  with `memfd_create` refused, memory past the address-space cap is page
+  cache of files under the caps above, which the kernel can drop.
+- A seccomp allow-list in place of the list of refused calls.
 - The published runtime: this build's pin table is empty until the release
   that publishes the download fills it, so Install Python runtime… says no
-  runtime is published yet. The release build pins its wheels by hash; the
-  CI test runtime pins them by version only.
+  runtime is published yet, and the download-and-install path has no test
+  yet. The CI test runtime pins its wheels by hash once
+  `scripts/test_python_runtime.lock` is committed, by version until then;
+  the release build is to use the same lock.
