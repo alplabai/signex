@@ -278,7 +278,7 @@ work, not an empty sheet around it.
 | `routing-fab` | the regulator board with its LED net unrouted: Fit, the net routed pad to pad, the pours filled again, DRC, the fabrication files and a board PDF written into the project |
 | `panelization` | the microcontroller breakout arrayed into a manufacturing panel: mouse bites, three columns, V-score lines, the panel's size, fiducials and tooling holes (`panelize_board`, `set_board_panel`, `board_panel`) |
 | `variants` | the LED indicator gets an assembly variant without the LED and with another resistor value; made active, the sheet crosses the LED out; the variant compared with the base design and its BOM (`project_add_variant`, `project_set_variant_fit`, `project_set_variant_override`, `project_set_active_variant`, `compare_variants`, `variant_bom`) |
-| `block-diagram` | a three-sheet hierarchy from the test corpus gets a diagram generated from its sheets; blocks are added, given ports, linked as power and grouped. The corpus sheets hold no document id, which generate refuses (#3149), so the set-up opens and saves its copies first, giving each its id |
+| `block-diagram` | a new project's empty block diagram: three blocks (input, regulator, MCU) are added, given ports, linked as power and USB, and the power path grouped, all inside the view the empty diagram holds (see "Limits") |
 | `design-notebook` | a regulator board from the test corpus with its bring-up notebook: the Annotations panel (opened and its dock region expanded, since the side docks start collapsed), the notebook compiled, its measurements checked against their limits, its attachments, the design report generated |
 | `automation` | a script driving the running app over the agent socket: it reads the parts, colours nets, names a net, runs ERC and reverts its own step |
 
@@ -306,9 +306,12 @@ company or product.
   tab to the front), so a story's set-up makes the project headless and the
   window opens it at start.
 - There is no autorouter: the routing story routes its net pad to pad.
-- `zoom_to_fit` acts on a schematic or a board and is refused on the block
-  diagram tab; the diagram's own camera fits the whole diagram, so the
-  Block Diagram story has no Fit step.
+- The block diagram tab has no Fit on the agent channel: `zoom_to_fit` acts
+  on a schematic or a board and is refused there, and the toolbar's Fit is
+  not a catalog command. The tab fits the diagram until its first edit and
+  then holds that view, so the Block Diagram story starts from an empty
+  diagram (fitted as 0,0 to 120,80 mm) and draws every block inside it; a
+  unit test keeps its blocks and group frame in that box.
 - On the agent channel a story names a project by one of its documents (a
   sheet or the board), not by the `.snxprj`: the channel's document gate
   finds no open project for the project file itself, while a headless run

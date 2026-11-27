@@ -1,47 +1,45 @@
-"""Story: Block Diagram. A three-sheet hierarchy from the test corpus gets a
-block diagram file generated for it; the story then draws the system on it:
-blocks for the input, the regulator and the MCU, their ports, the power and
-signal links between them, and a group, each a catalog command on the named
-diagram. The block diagram commands are in the catalog and on the agent
-channel (#2796, #2968), so the story records with the others."""
+"""Story: Block Diagram. A new project gets an empty block diagram, and the
+story draws the system on it: blocks for the input, the regulator and the
+MCU, their ports, the power and signal links between them, and a group,
+each a catalog command on the named diagram (#2796).
 
-from demo_lib import REPO
+The diagram starts empty on purpose. The tab's view fits the diagram's
+extent until the first edit, and then holds the box it fitted, so an edit
+never moves the view (core/block_diagram_editor.rs, `Camera::hold`). An
+empty diagram is fitted as the box (0, 0)-(120, 80) mm; every block below
+lies inside it, so the whole drawing stays in view. A diagram generated
+from a hierarchy fits its own blocks instead, and blocks added beside them
+fall off the view: the agent channel has no Fit for the diagram tab
+(`zoom_to_fit` acts on a schematic or a board)."""
 
 TITLE = "Block Diagram"
-
-CORPUS = REPO / "crates/signex-types/tests/corpus"
-SOURCE = CORPUS / "project/hierarchical-three-sheets.snxprj"
-SHEETS = [
-    "hierarchy-root-two-children.snxsch",
-    "hierarchy-nested-middle.snxsch",
-    "hierarchy-child-leaf.snxsch",
-]
-# The blocks drawn: name, function, top-left corner and rails.
+DIAGRAM = "system"
+# The view an empty diagram holds, mm: (x, y, width, height).
+EMPTY_VIEW = (0.0, 0.0, 120.0, 80.0)
+SIZE = [30, 20]
+# The blocks drawn: name, function, top-left corner and rails. Each, with
+# its group frame, lies inside EMPTY_VIEW.
 BLOCKS = [
-    ("USB-C Input", "5 V in, ESD", [10, 40], "VBUS"),
-    ("LDO 3.3 V", "Linear regulator", [70, 40], "VBUS,+3V3"),
-    ("MCU", "Microcontroller", [130, 40], "+3V3"),
+    ("USB-C Input", "5 V in, ESD", [5, 30], "VBUS"),
+    ("LDO 3.3 V", "Linear regulator", [45, 30], "VBUS,+3V3"),
+    ("MCU", "Microcontroller", [85, 30], "+3V3"),
 ]
+# The group frame's margin around its blocks (signex-types, GROUP_MARGIN_MM).
+GROUP_MARGIN = 5.0
 
 
 def prepare(ctx):
-    project = ctx.copy_project(SOURCE, ctx.work / "hierarchy")
-    sheets = [project.parent / sheet for sheet in SHEETS]
-    for sheet in SHEETS:
-        ctx.copy_file(CORPUS / "schematic" / sheet, project.parent / sheet)
+    project = ctx.new_project(ctx.work / "system", "system")
+    diagram = project.parent / f"{DIAGRAM}.snxblk"
 
-    def generate(c):
-        # The corpus sheets predate document ids (their id is the nil uuid),
-        # and generate refuses a sheet without one (#3149). A sheet opened
-        # gets an id in memory; saving it writes the id into the copy, so
-        # every block links to its sheet. The repository's files are not
-        # touched.
-        for sheet in sheets:
-            c.ask("save_document", document=str(sheet))
-        c.ask("generate_block_diagram", document=str(project))
+    def new_diagram(c):
+        # new_block_diagram opens it unsaved; the save writes the file the
+        # window opens at start.
+        c.ask("new_block_diagram", name=DIAGRAM)
+        c.ask("save_document", document=str(diagram))
 
-    ctx.headless(project, [project, *sheets], generate)
-    ctx.show(project, project.with_suffix(".snxblk"))
+    ctx.headless(project, [project], new_diagram)
+    ctx.show(project, diagram)
 
 
 def counted(result):
@@ -52,8 +50,8 @@ def counted(result):
 
 
 def run(ctx):
-    doc = str(ctx.project.with_suffix(".snxblk"))
-    ctx.step("The project's block diagram, ready to draw on", hold=2.0)
+    doc = str(ctx.project.parent / f"{DIAGRAM}.snxblk")
+    ctx.step("A new project's block diagram, ready to draw on", hold=2.0)
     ids = {}
     for name, function, at, rails in BLOCKS:
         added = ctx.step(
@@ -64,16 +62,12 @@ def run(ctx):
                 name=name,
                 function=function,
                 at=at,
-                size=[40, 25],
+                size=SIZE,
                 rails=rails,
             ),
         )
         block = added["data"]["block"]
         ids[name] = block["id"] if isinstance(block, dict) else block
-    # No Fit step: `zoom_to_fit` acts on a schematic or a board and is
-    # refused on the block diagram tab, and the catalog has no fit of its
-    # own for a diagram. The tab's camera at zoom 1 already fits the whole
-    # diagram (block_diagram/canvas.rs, `Fit`), so the blocks stay framed.
     for block, side, port, direction in [
         ("USB-C Input", "right", "VBUS", "output"),
         ("LDO 3.3 V", "left", "VIN", "input"),
