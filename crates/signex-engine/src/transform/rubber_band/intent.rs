@@ -51,22 +51,25 @@ pub fn plain_pin_dots_left_out(
         .collect()
 }
 
-/// Whether the net `then` the plain move lands a pin on holds something the
-/// pin's net `was` held before the move, moved pins (`moved`) aside: the pin
-/// lands among its own (a net the user's own edit split or renamed, say),
-/// and [`WARNED_PIN_JOINS_LANDING_WIRE`] is about another net, so it stays
-/// on `then` as the 2026-11-19 answer (b) has it.
+/// Whether the net `then` the plain move lands the pin `own` on holds
+/// something its net `was` held before the move, the pin itself aside: the
+/// pin lands among its own (a net the user's own edit split or renamed, or
+/// another moved pin of its net landing on the same net, say), and
+/// [`WARNED_PIN_JOINS_LANDING_WIRE`] is about another net, so it stays on
+/// `then` as the 2026-11-19 answer (b) has it. Leaving it bare would part
+/// it from that member.
 pub(super) fn lands_among_own(
     was: &NetSignature,
     then: &NetSignature,
-    moved: &[&super::PinIdent],
+    own: &super::PinIdent,
 ) -> bool {
-    let moved_terminal = |(s, p): &(uuid::Uuid, String)| {
-        (moved.iter()).any(|m| matches!(m, super::PinIdent::Terminal(ms, mp) if ms == s && mp == p))
+    let is_own_terminal = |(s, p): &(uuid::Uuid, String)| match own {
+        super::PinIdent::Terminal(os, op) => os == s && op == p,
+        super::PinIdent::SheetPin(_) => false,
     };
-    let moved_sheet_pin = |u: &uuid::Uuid| moved.contains(&&super::PinIdent::SheetPin(*u));
-    (was.terminals.iter()).any(|t| !moved_terminal(t) && then.terminals.contains(t))
-        || (was.sheet_pins.iter()).any(|u| !moved_sheet_pin(u) && then.sheet_pins.contains(u))
+    let is_own_sheet_pin = |u: &uuid::Uuid| *own == super::PinIdent::SheetPin(*u);
+    (was.terminals.iter()).any(|t| !is_own_terminal(t) && then.terminals.contains(t))
+        || (was.sheet_pins.iter()).any(|u| !is_own_sheet_pin(u) && then.sheet_pins.contains(u))
         || was.labels.iter().any(|l| then.labels.contains(l))
 }
 

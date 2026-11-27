@@ -443,13 +443,13 @@ impl<'a> Guard<'a> {
             return Vec::new();
         }
         let view = self.plain_view(tips);
-        let moved: Vec<&PinIdent> = tips.iter().map(PinTip::ident).collect();
         (held.iter().copied())
             .filter(|&i| {
-                let was = self.before.iter().find(|net| holds(net, tips[i].ident()));
-                let then = (view.nets.iter()).find(|net| holds(net, tips[i].ident()));
+                let own = tips[i].ident();
+                let was = self.before.iter().find(|net| holds(net, own));
+                let then = (view.nets.iter()).find(|net| holds(net, own));
                 was.zip(then)
-                    .is_some_and(|(was, then)| intent::lands_among_own(was, then, &moved))
+                    .is_some_and(|(was, then)| intent::lands_among_own(was, then, own))
             })
             .collect()
     }

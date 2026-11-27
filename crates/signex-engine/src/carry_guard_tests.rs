@@ -116,13 +116,13 @@ fn holdable_plain(
         .iter()
         .map(pt_key)
         .collect();
-    let moved: Vec<&PinIdent> = tips.iter().map(PinTip::ident).collect();
-    let shares = |a: &NetSignature, b: &NetSignature| {
+    // Something of `a` on `b` besides the pin `own` itself, another moved pin
+    // included: leaving `own` bare would part it from that.
+    let shares = |a: &NetSignature, b: &NetSignature, own: &PinIdent| {
         (a.terminals.iter()).any(|(s, p)| {
-            b.terminals.contains(&(*s, p.clone()))
-                && !moved.contains(&&PinIdent::Terminal(*s, p.clone()))
+            b.terminals.contains(&(*s, p.clone())) && *own != PinIdent::Terminal(*s, p.clone())
         }) || (a.sheet_pins.iter())
-            .any(|u| b.sheet_pins.contains(u) && !moved.contains(&&PinIdent::SheetPin(*u)))
+            .any(|u| b.sheet_pins.contains(u) && *own != PinIdent::SheetPin(*u))
             || a.labels.iter().any(|l| b.labels.contains(l))
     };
     let tips: Vec<&PinTip> = (tips.iter())
@@ -142,7 +142,7 @@ fn holdable_plain(
             let home = nets.iter().position(|net| on(net, tip.ident()));
             let own = (was.iter().find(|net| on(net, tip.ident())))
                 .zip(home.map(|n| &nets[n]))
-                .is_some_and(|(was, then)| shares(was, then));
+                .is_some_and(|(was, then)| shares(was, then, tip.ident()));
             let holdable = connected
                 && point_is_occupied(plain, tip.old_key())
                 && home.is_some()
