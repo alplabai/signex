@@ -443,7 +443,7 @@ Ids and where each file kind stores one: [DOCUMENT_IDS.md](DOCUMENT_IDS.md).
 | `set_sheet_symbol_size` | Set the size of a sheet symbol | edit | — | — |
 | `set_sheet_variable` | Set a sheet variable | edit | — | — |
 | `set_symbol_parameter` | Set a parameter of a placed part | edit | — | — |
-| `sheet_navigation_back` | Sheet navigation back | navigation | — | `Alt+Left` |
+| `sheet_navigation_back` | Sheet navigation back | navigation | `Alt+Left` | `Alt+Left` |
 | `sheet_navigation_forward` | Sheet navigation forward | navigation | — | `Alt+Right` |
 | `swap_schematic_gates` | Swap two equivalent gates of a part on its schematic; Update PCB carries the swap to the board | modify | — | — |
 | `swap_schematic_pins` | Swap the nets of two equivalent pins of a part on its schematic; Update PCB carries the swap to the board | modify | — | — |

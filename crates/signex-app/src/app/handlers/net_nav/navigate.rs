@@ -182,6 +182,10 @@ impl Signex {
             crate::diagnostics::log_info(messages::no_history(forward));
             return Task::none();
         };
+        // A cross-probe from the Design Notebook put its file here (#3092).
+        if let Some(task) = self.step_history_to_notebook(forward, &path) {
+            return task;
+        }
         // A second press before the first step's sheet is read would only
         // ask for the same sheet again; the first one is still on its way.
         if self.ui_state.pending_sheet_opens.get(&path).is_some_and(|d| {
@@ -226,5 +230,7 @@ impl Signex {
         self.sync_net_highlight_to_canvases();
         // A card read on the sheet just left is stale.
         self.document_view.net_nav.hover = Default::default();
+        // So is a badge card, and a notebook cross-probe may have left its sheet.
+        self.notebook_front_tab_changed();
     }
 }

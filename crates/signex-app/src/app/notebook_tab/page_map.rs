@@ -110,7 +110,11 @@ pub struct PreviewState {
     /// card was opened from the page: the lane places the card level
     /// with it.
     pub card_anchor: Option<PageRect>,
-    /// How far the page is scrolled down, in pixels, for the card's place.
+    /// How far the page is scrolled across, in pixels, for Back to
+    /// notebook (decision Q10).
+    pub scroll_x: f32,
+    /// How far the page is scrolled down, in pixels, for the card's place
+    /// and Back to notebook.
     pub scroll_y: f32,
 }
 

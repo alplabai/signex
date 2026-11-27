@@ -253,6 +253,7 @@ fn a_preview_scroll_is_kept_for_the_card_place() {
         &mut app,
         NotebookMsg::PreviewScrolled {
             project_id: id,
+            x: 0.0,
             y: 40.0,
         },
     );

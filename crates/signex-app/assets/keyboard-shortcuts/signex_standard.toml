@@ -32,6 +32,7 @@ context = "global"
 
 [keyboard_shortcuts.sections.bindings]
 "Alt+A" = "annotate_schematic_quietly"
+"Alt+Left" = "sheet_navigation_back"
 "Backspace" = "remove_last_vertex"
 "Mod+C" = "copy"
 "Mod+D" = "duplicate"

@@ -214,3 +214,8 @@ notebook-tab-lane-hide = Hide margin lane
 notebook-tab-strip-outline = ≡
 notebook-tab-strip-pages = ▤
 notebook-tab-strip-references = @
+## Opened from a Notebook badge (#3092, mockup row 197)
+# $part is the designator or net the badge is on; $block counts from 1.
+notebook-tab-from-schematic = Opened from the schematic at { $part }: block { $block } of { $count }
+notebook-tab-next-block = Next block
+notebook-tab-back-to-schematic = Back to schematic

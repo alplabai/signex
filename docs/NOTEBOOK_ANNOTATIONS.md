@@ -337,6 +337,56 @@ Signex Standard profile) hides or shows them on every sheet.
 each with its kind, title, status and date, and Open in notebook; a row
 opens the notebook at its block.
 
+## From the schematic to the notebook
+
+A badge click and Open in notebook name a block by the line the last read
+found it on (#3090, mockup row 197).
+
+- The notebook tab opens or comes forward. When it holds the file's text
+  the cursor lands on the block at once; while the file is still being
+  read, the landing waits and is applied when the read lands, so the cursor
+  never stops on line 1 first.
+- The file may have changed since the read. The block on the line is taken
+  while it is still the same block (the same id, or the same kind and title
+  for a block without one); else the block with its id; else the block of
+  its kind and title. When the file has none of these, the tab opens on its
+  first body line and Messages names the block (decision Q5).
+- The block is rung for two seconds: its lines are banded in the editor and
+  a ring is drawn round it on the preview page, which moves to the block's
+  page; the editor scrolls so the block is in view (decision Q11).
+- After a badge click a banner over the tab says "Opened from the schematic
+  at R7: block 1 of 2", with Next block (when the badge has more than one
+  block; after the last it goes back to the first) and Back to schematic,
+  which brings the sheet the badge was clicked on forward. The banner closes
+  on Back to schematic, on Esc and on the first edit (decision Q12). Alt+click
+  listing the blocks is a follow-up (decision Q13).
+- The badge's hover card shows only while a sheet is the tab in front; a
+  badge click and every tab switch clear it (#3091, decision Q6).
+
+## Cross-probe from the notebook
+
+Cross-probe or Open sheet on a reference card while the notebook tab is in
+front (the margin lane's card, the page's right-click menu) goes to the part
+as from any card, and more (#3092, mockup row 197):
+
+- Every other symbol, wire and label of the sheet is dimmed, with the dim
+  the net highlight and AutoFocus use, until the next click on the canvas,
+  Esc, or leaving the sheet (decisions Q7, Q8). The decided amount is the
+  PCB "dim others" percentage; carrying it into the schematic draw is a
+  follow-up.
+- A strip over the sheet says "From Design Notebook · <section> · Back to
+  notebook (Alt+←)", the section being the one the cursor was in. It stays
+  while the sheet is in front, after the dim ends.
+- The notebook goes on the sheet back history, so Back to notebook and
+  `sheet_navigation_back` (Alt+Left in both built-in profiles) return to
+  it, and Forward goes to the sheet again (decision Q9). The tab comes back
+  with the cursor on the line it was on, the preview held on the page it
+  showed and scrolled where it was; the editor scrolls to the cursor
+  (decision Q10). A notebook whose project has closed is dropped from the
+  history as an unreadable sheet is.
+- A cross-probe from a card while another tab is in front goes to the part
+  only, without the dim, the strip or the history entry.
+
 ## References
 
 The same read resolves every reference of every notebook file against the
@@ -424,9 +474,9 @@ greyed), calculation results computed from their inputs (the result stays
 typed; a `compute:` function is a follow-up), part parameters read from
 the design for a Calculation's inputs, the reference
 style, the margin-lane placement of the card and the design-backed `@`
-picker in the editor (their content and views are built), Back to notebook
-and the notebook's own cross-probe strip. Open in notebook (the Properties
-button and a badge click) opens the notebook tab, at the block's line when
-it is in the notebook file. A badge does not yet move to a free corner when
+picker in the editor (their content and views are built). Open in notebook
+(the Properties button and a badge click) lands on a block of the notebook
+file only; a block in a chapter file opens the tab without moving the
+cursor. A badge does not yet move to a free corner when
 it would cover a pin or a label. The header More button is left out until
 its items are decided (decision 2026-11-24).

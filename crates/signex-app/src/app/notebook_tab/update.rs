@@ -38,6 +38,10 @@ impl Signex {
                 // A scroll moves no cursor: the preview stays where it is.
                 let moves = !matches!(action, iced::widget::text_editor::Action::Scroll { .. });
                 let edits = action.is_edit();
+                // The badge banner closes on the first edit (decision Q12).
+                if edits {
+                    self.on_notebook(project_id, |tab| tab.from_schematic.origin = None);
+                }
                 let acted = self.notebook_text_acted(project_id, action);
                 if edits {
                     self.refresh_notebook_find(project_id);
@@ -145,9 +149,10 @@ impl Signex {
                 project_id,
                 outcome,
             } => {
-                let drawn = self.notebook_compiled(project_id, outcome);
+                let landed = self.notebook_compiled(project_id, outcome);
                 self.read_notebook_outline_pages(project_id);
-                drawn
+                // A block landed on before the first compile: its page.
+                Task::batch([landed, self.page_to_ring(project_id)])
             }
             M::PageStepped {
                 project_id,
@@ -209,8 +214,11 @@ impl Signex {
                         tab.find = None;
                     } else if tab.panes.side_open {
                         tab.panes.side_open = false;
-                    } else {
+                    } else if tab.block_menu {
                         tab.block_menu = false;
+                    } else {
+                        // Last, the badge banner (decision Q12).
+                        tab.from_schematic.origin = None;
                     }
                 });
                 Task::none()
@@ -254,10 +262,19 @@ impl Signex {
                 reference,
             } => self.notebook_show_in_source(project_id, &reference),
             M::UpdateAllStalePressed { project_id } => self.notebook_update_all_stale(project_id),
-            M::PreviewScrolled { project_id, y } => {
-                self.on_notebook(project_id, |tab| tab.preview.scroll_y = y);
+            M::PreviewScrolled { project_id, x, y } => {
+                self.on_notebook(project_id, |tab| {
+                    tab.preview.scroll_x = x;
+                    tab.preview.scroll_y = y;
+                });
                 Task::none()
             }
+            M::RingTicked { project_id, at } => {
+                self.notebook_ring_ticked(project_id, at);
+                Task::none()
+            }
+            M::OriginNextPressed { project_id } => self.notebook_origin_next(project_id),
+            M::OriginBackPressed { project_id } => self.notebook_origin_back(project_id),
         }
     }
 

@@ -149,4 +149,8 @@ define_ids! {
     NOTEBOOK_TAB_STRIP_OUTLINE = "notebook-tab-strip-outline";
     NOTEBOOK_TAB_STRIP_PAGES = "notebook-tab-strip-pages";
     NOTEBOOK_TAB_STRIP_REFERENCES = "notebook-tab-strip-references";
+    // notebook-tab-from-schematic (#3092)
+    NOTEBOOK_TAB_FROM_SCHEMATIC = "notebook-tab-from-schematic";
+    NOTEBOOK_TAB_NEXT_BLOCK = "notebook-tab-next-block";
+    NOTEBOOK_TAB_BACK_TO_SCHEMATIC = "notebook-tab-back-to-schematic";
 }

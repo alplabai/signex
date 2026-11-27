@@ -164,7 +164,18 @@ Enter inserts the stored call (`#component("R7")`), Esc closes it. Ctrl+F
 opens the find bar; while it is open F3 and Shift+F3, and Shift+Enter,
 step through the matches. Esc closes, one at a time: the picker, the
 page's reference menu, the find bar, the side panel opened over the
-editor, the Block menu.
+editor, the Block menu, the banner a badge click shows.
+
+## Opened from the schematic
+
+A badge click or Open in notebook lands the cursor on the block, also when
+the tab was still reading its file, and rings the block for two seconds in
+the editor and on the page. After a badge click a banner names the part and
+the block ("block 1 of 2") with Next block and Back to schematic. A
+cross-probe from the tab leaves it where it was: Back to notebook (Alt+Left)
+returns to the same cursor line, page and preview scroll. The rules are in
+`docs/NOTEBOOK_ANNOTATIONS.md`, "From the schematic to the notebook" and
+"Cross-probe from the notebook".
 
 ## Inserts
 

@@ -128,3 +128,12 @@ notebook-ref-update-all-done = { $count ->
         [one] Updated 1 use; written on Save
        *[other] Updated { $count } uses; written on Save
     }
+## From the schematic to the notebook and back (#3090, #3092, mockup row 197)
+# Messages: the block a badge named is no longer in the notebook file; the
+# tab opens at its first body line. $block is the block's title.
+notebook-ref-block-gone = Design Notebook: "{ $block }" is no longer at line { $line } or anywhere in the notebook; it opens at the start
+# The strip over a sheet a cross-probe from the notebook opened.
+notebook-probe-from = From Design Notebook
+# $section is the title of the notebook section the cross-probe came from.
+notebook-probe-section = · { $section }
+notebook-probe-back = Back to notebook (Alt+←)

@@ -175,6 +175,8 @@ pub struct AnnotationsState {
     /// The project whose Close Project is resolving its sheets: a change of
     /// the project in view does not read its notebook meanwhile.
     pub closing: Option<crate::app::ProjectId>,
+    /// A cross-probe from the notebook tab and what it dims (#3092).
+    pub probe: Option<crate::app::notebook_references::NotebookProbe>,
 }
 
 /// A kind chip: its count over every annotation and whether it is shown.

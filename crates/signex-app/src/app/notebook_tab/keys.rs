@@ -2,11 +2,11 @@
 //! notebook, Ctrl+\ cycles Source, Split and Preview, F8 goes to the next
 //! problem, Ctrl+Shift+M inserts a measurement; while the reference picker
 //! is open Up and Down move its highlight and Esc closes it (Esc closes the
-//! Block menu, the page's menu, the find bar and the side panel open over
-//! the editor too). Ctrl+F opens the find bar, F3 / Shift+F3 and
-//! Shift+Enter step it while it is open. Typing `@` in the editor opens the
-//! picker (`edit::act`). Each is claimed only while the tab is the one
-//! shown.
+//! Block menu, the page's menu, the find bar, the side panel open over the
+//! editor and the badge banner too). Ctrl+F opens the find bar, F3 /
+//! Shift+F3 and Shift+Enter step it while it is open. Typing `@` in the
+//! editor opens the picker (`edit::act`). Each is claimed only while the
+//! tab is the one shown.
 
 use iced::keyboard::{self, Key, Modifiers, key::Named};
 use signex_notebook::{AnnotationKind, Insertion};
@@ -117,12 +117,13 @@ impl Signex {
             .tab_shown_in_window(window, &self.ui_state)?;
         let id = shown.kind.as_notebook()?;
         let tab = self.ui_state.notebook_tabs.get(&id)?;
-        // Esc also closes the page's menu, the find bar and the side panel
-        // open over the editor.
+        // Esc also closes the page's menu, the find bar, the side panel
+        // open over the editor and the badge banner (decision Q12).
         let closable = tab.block_menu
             || tab.preview.menu.is_some()
             || tab.find.is_some()
-            || tab.panes.side_open;
+            || tab.panes.side_open
+            || tab.from_schematic.origin.is_some();
         let found = find_key(key, *modifiers, tab.find.is_some())
             .or_else(|| tab_key(key, *modifiers, tab.picker.is_some(), closable))?;
         if found == TabKey::Escape && self.escape_overlay_message().is_some() {

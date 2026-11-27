@@ -183,6 +183,10 @@ pub struct NotebookTab {
     pub panes: super::panes::PaneFolds,
     /// The page of each Outline row, from the last good compile (#3101).
     pub outline_pages: super::outline_pages::OutlinePages,
+    /// Where the schematic sent the tab (mockup row 197): the block it
+    /// lands on once the read lands, the ring around it, the banner, and
+    /// the place the tab was left at for Back to notebook.
+    pub from_schematic: super::landing::FromSchematic,
 }
 
 impl NotebookTab {

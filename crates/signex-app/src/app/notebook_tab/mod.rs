@@ -20,6 +20,7 @@ mod failing;
 mod find;
 mod highlighter;
 mod keys;
+mod landing;
 mod lane;
 mod open;
 mod outline_pages;
@@ -44,6 +45,8 @@ mod tests_edit;
 #[cfg(test)]
 mod tests_failing;
 #[cfg(test)]
+mod tests_landing;
+#[cfg(test)]
 mod tests_lane;
 #[cfg(test)]
 mod tests_preview;
@@ -60,6 +63,7 @@ use signex_notebook::{Insertion, Reference, Template};
 
 pub(crate) use commands::{notebook_compile, notebook_insert, notebook_view};
 pub use compile::{CompileOutcome, CompileState, Lane, ShownPage};
+pub use landing::Landing;
 pub use open::NotebookRead;
 pub use page_map::{PreviewState, Zoom};
 pub use picker::Picker;
@@ -352,11 +356,26 @@ pub enum NotebookMsg {
     UpdateAllStalePressed {
         project_id: ProjectId,
     },
-    /// The preview page scrolled; `y` is how far down, in pixels. The
-    /// lane's card stays level with its reference.
+    /// The preview page was scrolled to `(x, y)` px: the lane's card stays
+    /// level with its reference, and Back to notebook restores it.
     PreviewScrolled {
         project_id: ProjectId,
+        x: f32,
         y: f32,
+    },
+    /// The ring around a block landed on is checked at `at` (mockup row
+    /// 197: rung for two seconds).
+    RingTicked {
+        project_id: ProjectId,
+        at: std::time::Instant,
+    },
+    /// The badge banner's Next block.
+    OriginNextPressed {
+        project_id: ProjectId,
+    },
+    /// The badge banner's Back to schematic.
+    OriginBackPressed {
+        project_id: ProjectId,
     },
 }
 
@@ -427,7 +446,10 @@ impl NotebookMsg {
             | M::SideStripPicked { project_id, .. }
             | M::ShowInSourcePressed { project_id, .. }
             | M::UpdateAllStalePressed { project_id }
-            | M::PreviewScrolled { project_id, .. } => Some(*project_id),
+            | M::PreviewScrolled { project_id, .. }
+            | M::RingTicked { project_id, .. }
+            | M::OriginNextPressed { project_id }
+            | M::OriginBackPressed { project_id } => Some(*project_id),
         }
     }
 }

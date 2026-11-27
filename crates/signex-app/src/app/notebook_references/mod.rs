@@ -9,6 +9,7 @@
 mod badge_hover;
 mod buffer;
 pub(crate) mod commands;
+mod probe;
 mod read;
 pub mod views;
 
@@ -23,6 +24,7 @@ use iced::Task;
 use signex_i18n::{ids, t};
 use signex_notebook::{Badge, CardAction, Fix, Reference};
 
+pub use probe::NotebookProbe;
 pub use read::FileReferences;
 pub(crate) use read::{file_references, of_text, read_design};
 
@@ -91,6 +93,9 @@ pub enum NotebookReferenceMsg {
     BadgesToggled,
     /// A reference command's read landed: the command runs again on it.
     CommandRead(Box<ReferenceCommandRead>),
+    /// The strip over a sheet a notebook cross-probe opened: Back to
+    /// notebook (mockup row 197).
+    BackToNotebookPressed,
 }
 
 impl Signex {
@@ -123,6 +128,7 @@ impl Signex {
                 Task::none()
             }
             NotebookReferenceMsg::CommandRead(read) => self.rerun_on_command_read(*read),
+            NotebookReferenceMsg::BackToNotebookPressed => self.back_to_notebook(),
         }
     }
 
@@ -144,9 +150,10 @@ impl Signex {
             return Task::batch([open, shown]);
         }
         match action {
-            CardAction::CrossProbe | CardAction::OpenSheet | CardAction::HighlightNet => {
-                self.jump_to_reference(reference)
-            }
+            CardAction::CrossProbe | CardAction::OpenSheet => self
+                .cross_probe_from_notebook(reference)
+                .unwrap_or_else(|| self.jump_to_reference(reference)),
+            CardAction::HighlightNet => self.jump_to_reference(reference),
             CardAction::CopyReference => {
                 let line = t!(
                     self.ui_state.i18n, ids::NOTEBOOK_REF_COPIED,

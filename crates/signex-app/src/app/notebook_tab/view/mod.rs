@@ -13,6 +13,7 @@ mod empty;
 mod find;
 mod footer;
 mod lane;
+mod origin;
 mod picker;
 pub(super) mod place;
 mod preview;
@@ -20,6 +21,7 @@ mod references;
 mod side;
 mod toolbar;
 
+pub(super) use editor::line_offset;
 #[cfg(test)]
 pub(super) use editor::{Mark, marks};
 use place::{CardPlace, LANE_EMS, SIDE_EMS};
@@ -192,13 +194,26 @@ fn open_body<'a>(
                 .boxed(),
         );
     }
+    let panes = with_side(look, tab, folds.side, middle);
+    // After a badge click, the banner over the panes (mockup row 197).
+    origin::with_banner(look, tab, panes)
+}
+
+/// The side panel beside `middle`, or, `folded`, its strip, with the panel
+/// opened from the strip over the editor.
+fn with_side<'a>(
+    look: Look<'a>,
+    tab: &'a NotebookTab,
+    folded: bool,
+    middle: Row<Element<'a, Message>>,
+) -> Element<'a, Message> {
     let side = |look: Look<'a>| {
         container(side::view(look, tab).map(Message::from))
             .width(Length::Fixed(PANE_WIDTHS.side))
             .height(Length::Fill)
     };
     let mut panes: Row<Element<'a, Message>> = Row::new().height(Length::Fill);
-    if !folds.side {
+    if !folded {
         return panes.push(side(look).boxed()).push(middle.boxed()).boxed();
     }
     panes = panes.push(side::strip(look, tab).map(Message::from));

@@ -80,4 +80,9 @@ define_ids! {
     NOTEBOOK_REF_UPDATE_ALL_RENAMED = "notebook-ref-update-all-renamed";
     NOTEBOOK_REF_UPDATE_ALL_LEFT = "notebook-ref-update-all-left";
     NOTEBOOK_REF_UPDATE_ALL_DONE = "notebook-ref-update-all-done";
+    // From the schematic to the notebook and back (#3090, #3092)
+    NOTEBOOK_REF_BLOCK_GONE = "notebook-ref-block-gone";
+    NOTEBOOK_PROBE_FROM = "notebook-probe-from";
+    NOTEBOOK_PROBE_SECTION = "notebook-probe-section";
+    NOTEBOOK_PROBE_BACK = "notebook-probe-back";
 }
