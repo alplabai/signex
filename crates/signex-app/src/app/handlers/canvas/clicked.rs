@@ -148,9 +148,9 @@ impl Signex {
         if self.interaction_state.active_canvas_mut().placement_paused {
             return Task::none();
         }
-        // The point buffer of a tool paused in another window belongs to
-        // that window's sheet, even while it is still empty.
-        if self.is_annotation_pause_of_another(None) {
+        // A tool paused in another window, whatever the tool, belongs to that
+        // window's sheet: this canvas ignores the click (#2842).
+        if self.is_pause_of_another(None) {
             return Task::none();
         }
         // A click outside the inline editor commits its current value
