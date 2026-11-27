@@ -124,12 +124,10 @@ pub(super) fn push_label_sections<'a>(
                     move |pt| PanelMsg::EditLabelFontSizePt(id, pt),
                     st,
                 ));
-                if port {
-                    return c;
-                }
                 // Justification is a row (mockup row 44): its name in the
                 // label column at the grid's top, the 3x3 dot grid with the
-                // word that names its anchor beside it.
+                // word that names its anchor beside it. Net labels and ports
+                // alike show it (#2639).
                 let anchor = t!(i18n, crate::panels::label_anchor(rotation_deg, justify_h));
                 let grid = row![
                     justification_grid(id, rotation_deg, justify_h),
