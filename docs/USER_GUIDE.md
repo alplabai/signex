@@ -1247,7 +1247,11 @@ project's **Project** tab (project tree, **Project Options**) and choose
 date, company, drawn by, checked by, approved by, author, engineer,
 organization and address 1 to 4) applies to every sheet, and
 the **Variables** group holds your own name/value pairs (the project
-variables). A name is letters, digits and `_`, not starting with a digit. Add
+variables). A name is letters, digits and `_`, not starting with a digit, and
+is not `pi`: expressions read that as the constant π, so a new variable named
+`pi` is refused with a line in **Messages** (this holds for sheet variables
+too). A file that already has one keeps its value, and **Messages** says so
+each time the file opens; rename it to use its value. Add
 one with the Name field and **Add** at the end of the list, remove one with ×
 on its row, and rename one by typing over its name and pressing Enter. A value
 that is an `=` expression shows what it evaluates to, or why it does not, under

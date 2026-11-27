@@ -844,7 +844,9 @@ the text as stored after the edit.
 one variable of the sheet (what `${NAME}` and expressions on it resolve), as
 the Sheet Variables rows in Properties do, in one undo step. A left-out or
 empty `value` keeps the variable with no value; `remove=true` deletes it and
-takes no `value`. A name is letters, digits and `_` and does not start with a
+takes no `value`. A new variable named `pi` is refused, because expressions
+read the constant π; one the sheet already has can still be set or removed.
+A name is letters, digits and `_` and does not start with a
 digit. Variables that then do not evaluate (a cycle, an unknown name) are
 reported in Messages. The answer is `{"name", "value", "variables"}`.
 

@@ -65,6 +65,19 @@ pub fn is_variable_name(name: &str) -> bool {
         && chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
 }
 
+/// Whether `name` is a constant an expression reads (`pi`), so a variable of
+/// that name is never read (#2684). A new one is refused; one a file already
+/// has keeps its value and is reported when the file opens.
+pub fn is_reserved_variable_name(name: &str) -> bool {
+    signex_expr::is_reserved_constant(name)
+}
+
+/// The names in `table` that are reserved constants, in name order.
+pub fn reserved_variable_names(table: &BTreeMap<String, String>) -> Vec<&str> {
+    let reserved = table.keys().filter(|name| is_reserved_variable_name(name));
+    reserved.map(String::as_str).collect()
+}
+
 /// What the stored `text` shows under the `=` rule: an expression is
 /// evaluated through `resolver`, a literal is shown as written (an escaping
 /// `==` becomes `=`).
@@ -148,7 +161,7 @@ fn issues_in(
     table
         .iter()
         .filter_map(|(name, text)| {
-            let error = if signex_expr::is_reserved_constant(name) {
+            let error = if is_reserved_variable_name(name) {
                 ExprError::ReservedName(name.clone())
             } else if matches!(classify(text), FieldText::Expression(_)) {
                 eval(&ExprNode::Ref(name.clone()), resolver).err()?

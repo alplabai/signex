@@ -565,3 +565,40 @@ fn a_noted_row_keeps_the_section_height_to_its_content() {
     );
     assert!(!section_fills_height(&app, id), "rename note");
 }
+
+/// #2684, Caner (2026-11-27): a new parameter named `pi` is refused, from the
+/// Add row and as a rename, with a Messages line; the parameters are left as
+/// they were and the typed name stays to be corrected.
+#[test]
+fn a_new_parameter_named_pi_is_refused_with_a_messages_line() {
+    let (mut app, id) = app();
+    add_variable(&mut app, id, "VIN", "12V");
+    let before_add = parameters(&app).clone();
+    let said = "Parameter pi was not added: pi is a constant in expressions";
+    let logged = crate::diagnostics::logged_count(said);
+    send(
+        &mut app,
+        ProjectTabMsg::NewParameterNameEdited {
+            project_id: id,
+            text: "pi".into(),
+        },
+    );
+    send(&mut app, ProjectTabMsg::ParameterAdded { project_id: id });
+    assert_eq!(parameters(&app), &before_add);
+    assert_eq!(crate::diagnostics::logged_count(said), logged + 1);
+    assert_eq!(app.document_view.project_tabs[&id].new_parameter_name, "pi");
+
+    let check = |text: &str| checked_rename(&before_add, "VIN", text);
+    assert_eq!(check("pi"), Err(ParameterNameProblem::Reserved));
+    assert_eq!(check("PI"), Ok(Some("PI".to_string())), "only `pi` itself");
+    let said = "pi is a constant in expressions, so no expression would read this parameter";
+    let logged = crate::diagnostics::logged_count(said);
+    rename(&mut app, id, "VIN", "pi");
+    assert_eq!(parameters(&app), &before_add);
+    assert_eq!(crate::diagnostics::logged_count(said), logged + 1);
+    let tab = &app.document_view.project_tabs[&id];
+    assert!(
+        tab.parameter_rename_refused,
+        "the refusal shows under the row"
+    );
+}

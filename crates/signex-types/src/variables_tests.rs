@@ -154,6 +154,12 @@ fn a_variable_named_pi_is_reported_as_reserved() {
     assert_eq!(issues.len(), 1, "{issues:?}");
     assert_eq!(issues[0].scope, VariableScope::Sheet);
     assert_eq!(issues[0].error, ExprError::ReservedName("pi".to_string()));
+    assert_eq!(reserved_variable_names(&project), ["pi"]);
+    let near = table(&[("PI", "3"), ("pin", "1")]);
+    assert!(
+        reserved_variable_names(&near).is_empty(),
+        "only `pi` itself"
+    );
     // The constant wins in an expression: TAU reads 2π, not 2 × 3.
     assert_eq!(
         variable_text(&TextTable(&project), "TAU"),
