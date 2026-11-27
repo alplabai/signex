@@ -1,5 +1,5 @@
 //! The project's library symbol body table in the app (#2212, DECISIONS
-//! 2026-11-27). A `snxsch/1.5` sheet read from disk gets its bodies from the
+//! 2026-11-27). A `snxsch/1.6` sheet read from disk gets its bodies from the
 //! `.snxprj` it names; a save of a project sheet first holds the sheet's
 //! bodies in the project's table and leaves them out of the sheet file only
 //! once the project file on disk holds them. Format and rules:
@@ -17,7 +17,7 @@ use crate::app::{ProjectId, Signex};
 /// project file is far smaller.
 const MAX_PROJECT_BYTES: u64 = 64 * 1024 * 1024;
 
-/// The `.snxprj` a 1.5 sheet at `sheet_path` names in `body_table`, when the
+/// The `.snxprj` a 1.6 sheet at `sheet_path` names in `body_table`, when the
 /// name is one the reader follows: only `..` steps and then a file name
 /// ending `.snxprj`, so a sheet cannot make the reader open anything else.
 pub(crate) fn body_table_path(sheet_path: &Path, pointer: &str) -> Option<PathBuf> {
@@ -63,7 +63,7 @@ pub(crate) fn body_table_pointer(sheet_path: &Path, project_path: &Path) -> Opti
 /// Most other `.snxprj` files beside the named one that a reader tries.
 const MAX_OTHER_PROJECT_FILES: usize = 8;
 
-/// Give a `snxsch/1.5` sheet read from `sheet_path` its bodies from the
+/// Give a `snxsch/1.6` sheet read from `sheet_path` its bodies from the
 /// project file it names. Blocking; run off the UI thread. When that file is
 /// gone or does not hold them (Rename Project or Save Project As gave the
 /// project file a new name), the other `.snxprj` files in its folder are
@@ -92,7 +92,7 @@ pub(crate) fn hydrate_from_disk(sheet: &mut SchematicSheet, sheet_path: &Path) {
     }
 }
 
-/// Parse the `.snxsch` text read from `path`, a 1.5 sheet given its bodies
+/// Parse the `.snxsch` text read from `path`, a 1.6 sheet given its bodies
 /// as [`hydrate_from_disk`] does: the one parse for a reader that looks at
 /// symbols or pins. Blocking.
 pub(crate) fn parse_sheet(
@@ -160,8 +160,8 @@ impl Signex {
         let pointer = body_table_pointer(path, &project_path)?;
         let state = &mut self.document_state;
         let sheet = state.engines.get(path)?.document();
-        // A sheet with no body gains nothing from 1.5: it keeps its token.
-        // One with a part drawn as a missing body embeds, so a 1.5 sheet
+        // A sheet with no body gains nothing from 1.6: it keeps its token.
+        // One with a part drawn as a missing body embeds, so a 1.6 sheet
         // never names a body its project's table did not hold.
         if sheet.is_read_only() || sheet.lib_symbols.is_empty() || !every_part_has_a_body(sheet) {
             return None;
@@ -190,7 +190,7 @@ impl Signex {
         None
     }
 
-    /// Give a `snxsch/1.5` sheet about to open at the active path the bodies
+    /// Give a `snxsch/1.6` sheet about to open at the active path the bodies
     /// of the open project that owns it, when its own `body_table` did not
     /// lead to them (the sheet or the project moved). Without such a project
     /// it stays read-only.
@@ -200,7 +200,7 @@ impl Signex {
         }
     }
 
-    /// Give a `snxsch/1.5` sheet read from `path` the bodies of the open
+    /// Give a `snxsch/1.6` sheet read from `path` the bodies of the open
     /// project that owns `path`, from memory. `false` when it still waits for
     /// them: no open project owns it, or its table lacks one.
     pub(crate) fn hydrate_from_project_of(&self, sheet: &mut SchematicSheet, path: &Path) -> bool {
@@ -338,7 +338,7 @@ mod tests {
     use signex_types::project::ProjectData;
     use signex_types::schematic::{LibSymbol, Symbol};
 
-    /// A project folder holding `Proj.snxprj` with one body and a 1.5 sheet
+    /// A project folder holding `Proj.snxprj` with one body and a 1.6 sheet
     /// `a.snxsch` drawing with it; the sheet's path and file text.
     fn project_with_a_refs_only_sheet(dir: &Path) -> (PathBuf, String) {
         let body: LibSymbol = serde_json::from_value(serde_json::json!({

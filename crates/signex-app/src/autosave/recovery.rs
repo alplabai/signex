@@ -261,7 +261,7 @@ pub fn load_document(recovery_dir: &Path, document: &Path) -> Result<RestoredDoc
         }
         _ => {
             let text = String::from_utf8(bytes).map_err(|e| unreadable("schematic", &e))?;
-            // A copy of a 1.5 sheet takes its bodies from the project file
+            // A copy of a 1.6 sheet takes its bodies from the project file
             // its document names (#2212).
             crate::app::project_bodies::parse_sheet(&text, document)
                 .map(|schematic| RestoredDocument::Schematic(Box::new(schematic.sheet)))

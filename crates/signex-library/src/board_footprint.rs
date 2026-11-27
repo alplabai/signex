@@ -154,6 +154,11 @@ fn unconvertible(what: &'static str, value: impl Into<String>) -> FootprintResol
     }
 }
 
+/// What a footprint pocket is refused as when it is placed on a board: a
+/// board takes pockets from its own sketch only until #3201.
+pub(crate) const POCKETS_NOT_PLACED: &str =
+    "footprint pocket cutouts (a footprint pocket is not placed on a board yet, #3201)";
+
 /// A board footprint holds pads, graphics and texts only. Copper pours,
 /// keepouts, cutouts, v-scores and standalone mask or paste shapes would be
 /// lost, so a footprint that has any is refused, not carried over without.
@@ -164,9 +169,13 @@ fn refuse_unheld_features(footprint: &Footprint) -> Result<(), FootprintResolveE
             format!("{:?}", footprint.anchor),
         ));
     }
+    // A pocket (#2595) is named apart from a through cutout: placing one on
+    // a board is follow-up #3201, so the refusal says so.
+    let pockets = footprint.cutouts.iter().filter(|c| c.has_pocket_data());
     let features = [
         ("footprint copper pours", footprint.pours.len()),
         ("footprint keepouts", footprint.keepouts.len()),
+        (POCKETS_NOT_PLACED, pockets.count()),
         ("footprint cutouts", footprint.cutouts.len()),
         ("footprint v-scores", footprint.v_scores.len()),
         ("footprint mask openings", footprint.mask_openings.len()),

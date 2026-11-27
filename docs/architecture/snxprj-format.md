@@ -489,18 +489,18 @@ placement. `ProjectData.lib_symbols` (`ProjectLibSymbols`) is that table:
   Absent for a library symbol that holds several versions no Update has
   brought together yet (migration).
 - The key is written only while a body is held, and the file is then
-  `snxprj/1.2`; a project without one stays as it was, byte for byte. A
-  value this build cannot read is kept as written, the file stays `1.2`, and
-  nothing is added to it; its 1.5 sheets stay read-only.
+  `snxprj/1.3`; a project without one stays as it was, byte for byte. A
+  value this build cannot read is kept as written, the file stays `1.3`, and
+  nothing is added to it; its 1.6 sheets stay read-only.
 
 **Sheets.** A sheet saved as part of its project (`format::BodyStorage::Project`)
-writes `snxsch/1.5`: no `[extras.sheet.lib_symbols]`, every symbol's
+writes `snxsch/1.6`: no `[extras.sheet.lib_symbols]`, every symbol's
 `body_ref`, and the manifest key `body_table`, the `.snxprj` relative to the
 sheet's folder (`"Proj.snxprj"`, `"../Proj.snxprj"`). The writer is a pure
 function of the sheet and that input, and refuses when the table lacks a body
 the sheet holds. A sheet outside the project's folder, a standalone sheet and
 a Save As embed their bodies (1.1-1.4); a sheet with no body keeps its
-token, and a sheet with a part drawn as a missing body embeds, so a 1.5 sheet
+token, and a sheet with a part drawn as a missing body embeds, so a 1.6 sheet
 never names a body its table did not hold. The reader follows `body_table`
 only through `..` steps to a `*.snxprj` file name. When that file is gone or
 does not hold every body the sheet names (Rename Project and Save Project As
@@ -545,6 +545,14 @@ becomes `current` and the project is marked unsaved. "Only this one" stays
 on its part and leaves `current` alone; its body joins the table when the
 sheet is saved.
 
+**Decided (DECISIONS 2026-11-27).** The table lives in the `.snxprj` under
+`lib_symbols`, not in a file of its own. A migration that finds two versions
+of one library symbol keeps both and sets no `current` (the library symbol
+is mixed); the next Update brings every placement to one. A sheet opened
+without its project, or with a project file that lacks a body it names, is
+read-only with its parts drawn as missing bodies, and Save As out of the
+project embeds the bodies.
+
 **Open questions (implementation defaults, pending the maintainer).** Each
 of these is how the code behaves now, not a decision:
 
@@ -556,8 +564,7 @@ of these is how the code behaves now, not a decision:
   the same Ctrl+S; only a later save leaves the bodies out. Writing the
   project file first and the refs-only sheet after it in one save is the
   alternative.
-- No version is pruned; a migration that finds two versions of a library
-  symbol sets no `current`.
+- No version is pruned.
 - Undo of an Update puts the placements back but not `current`.
 - Drift is computed per open sheet, the Library Updates modal speaks per
   sheet, the Personal-mode update at open changes the one sheet, and a new

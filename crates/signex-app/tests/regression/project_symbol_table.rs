@@ -3,7 +3,7 @@
 //! library changes every placement on every sheet of the project, open or
 //! closed, as one undo group, and a child sheet two sheet symbols reuse is
 //! changed once. A project sheet's save leaves its bodies out of the sheet
-//! file (`snxsch/1.5`) once the project file holds them.
+//! file (`snxsch/1.6`) once the project file holds them.
 
 use std::path::{Path, PathBuf};
 
@@ -321,7 +321,7 @@ fn a_project_sheet_writes_refs_only_once_the_project_file_holds_its_bodies() {
     assert!(first.starts_with("format = \"snxsch/1.1\""), "{first}");
     let saved: serde_json::Value =
         serde_json::from_slice(&std::fs::read(&rig.project).unwrap()).unwrap();
-    assert_eq!(saved["format"], serde_json::json!("snxprj/1.2"));
+    assert_eq!(saved["format"], serde_json::json!("snxprj/1.3"));
     assert!(
         saved["lib_symbols"]["bodies"].get(&key).is_some(),
         "{saved}"
@@ -329,7 +329,7 @@ fn a_project_sheet_writes_refs_only_once_the_project_file_holds_its_bodies() {
 
     settle(&mut rig.app, Message::File(FileMsg::Save));
     let second = std::fs::read_to_string(&rig.root).unwrap();
-    assert!(second.starts_with("format = \"snxsch/1.5\""), "{second}");
+    assert!(second.starts_with("format = \"snxsch/1.6\""), "{second}");
     assert!(second.contains("body_table = \"Proj.snxprj\""), "{second}");
     assert!(!second.contains("[extras.sheet.lib_symbols"), "{second}");
 

@@ -554,7 +554,7 @@ impl Signex {
             ));
             return false;
         };
-        // A 1.5 sheet takes its bodies from its open project, from memory
+        // A 1.6 sheet takes its bodies from its open project, from memory
         // (#2212); without them it opens read-only and Messages says why.
         if !self.hydrate_from_project_of(&mut sheet, path) {
             let line = signex_i18n::t!(

@@ -1,5 +1,5 @@
 //! #2595 — a board sketch cutout's pocket depth and side: written only when
-//! set, read back as saved, and a board with one writes `snxpcb/1.13`,
+//! set, read back as saved, and a board with one writes `snxpcb/1.14`,
 //! which a build that knows only 1.12 opens read-only. A board without one
 //! keeps its token, byte for byte.
 
@@ -128,12 +128,12 @@ fn one_twelve() -> FormatVersion {
 }
 
 #[test]
-fn a_pocket_depth_writes_snxpcb_1_13_and_round_trips() {
+fn a_pocket_depth_writes_snxpcb_1_14_and_round_trips() {
     for side in [PocketSide::Top, PocketSide::Bottom] {
         let (attr, cutout) = pocket(side);
         let board = board_with(attr, cutout);
         let text = save(&board);
-        assert_eq!(token_of(&text), SNXPCB_FORMAT_V1_13, "{text}");
+        assert_eq!(token_of(&text), SNXPCB_FORMAT_POCKETS, "{text}");
         assert!(text.contains("depth = 0.8"), "{text}");
         assert!(text.contains("depth_expr = \"0.8mm\""), "{text}");
         assert_eq!(
@@ -142,7 +142,7 @@ fn a_pocket_depth_writes_snxpcb_1_13_and_round_trips() {
             "{text}"
         );
         let file = SnxPcb::parse(&text).unwrap();
-        assert!(!file.is_from_newer_minor(), "this build reads 1.13");
+        assert!(!file.is_from_newer_minor(), "this build reads 1.14");
         assert_eq!(file.board.sketch, board.sketch);
         assert_eq!(
             file.write_string().unwrap(),
@@ -152,12 +152,15 @@ fn a_pocket_depth_writes_snxpcb_1_13_and_round_trips() {
     }
 }
 
-/// A depth on the sketch attribute alone, before any bake, needs 1.13 too.
+/// A depth on the sketch attribute alone, before any bake, needs 1.14 too.
 #[test]
-fn a_depth_on_the_sketch_attribute_alone_writes_1_13() {
+fn a_depth_on_the_sketch_attribute_alone_writes_1_14() {
     let (attr, _) = pocket(PocketSide::Top);
     let (_, cutout) = through();
-    assert_eq!(snxpcb_token(&board_with(attr, cutout)), SNXPCB_FORMAT_V1_13);
+    assert_eq!(
+        snxpcb_token(&board_with(attr, cutout)),
+        SNXPCB_FORMAT_POCKETS
+    );
 }
 
 /// A board with no depth writes no key and keeps its token; clearing the
@@ -170,10 +173,10 @@ fn a_board_without_a_pocket_depth_keeps_its_token() {
     for key in ["depth", "side ="] {
         assert!(!before.contains(key), "{key} written: {before}");
     }
-    assert_ne!(token_of(&before), SNXPCB_FORMAT_V1_13);
+    assert_ne!(token_of(&before), SNXPCB_FORMAT_POCKETS);
     let (pocket_attr, pocket_cutout) = pocket(PocketSide::Bottom);
     set_cutout(&mut board, pocket_attr, pocket_cutout);
-    assert_eq!(token_of(&save(&board)), SNXPCB_FORMAT_V1_13);
+    assert_eq!(token_of(&save(&board)), SNXPCB_FORMAT_POCKETS);
     let (attr, cutout) = through();
     set_cutout(&mut board, attr, cutout);
     assert_eq!(save(&board), before, "the file is what it was");
@@ -198,7 +201,7 @@ fn a_pocket_opens_read_only_in_a_build_that_knows_only_1_12() {
     let (attr, cutout) = pocket(PocketSide::Top);
     let text = save(&board_with(attr, cutout));
     let token = token_of(&text);
-    assert_eq!(token, SNXPCB_FORMAT_V1_13);
+    assert_eq!(token, SNXPCB_FORMAT_POCKETS);
     let older = one_twelve();
     assert!(older.is_newer_minor(token), "{token}");
     assert!(older.refuse_save(token).is_err(), "{token}");

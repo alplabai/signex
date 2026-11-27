@@ -93,7 +93,7 @@ pub use setup_profile::{
     designator_token, stepped_layers,
 };
 pub use token::{
-    SNXPRJ_FORMAT_V1, SNXPRJ_FORMAT_V1_1, SNXPRJ_FORMAT_V1_2, SNXPRJ_VERSION,
+    SNXPRJ_FORMAT_LIB_SYMBOLS, SNXPRJ_FORMAT_V1, SNXPRJ_FORMAT_V1_1, SNXPRJ_VERSION,
     snxprj_opens_read_only, snxprj_token,
 };
 pub use unknown::UnknownJson;
@@ -362,7 +362,7 @@ pub struct ProjectData {
     /// Every library symbol body version the project's sheets draw with, and
     /// the current one of each (#2212). Skipped when empty, so a project
     /// without one stays `snxprj/1` byte for byte; when set, the file is
-    /// `snxprj/1.2` ([`snxprj_token`]). Format:
+    /// `snxprj/1.3` ([`snxprj_token`]). Format:
     /// `docs/architecture/snxprj-format.md`, "Library symbol bodies".
     #[serde(default, skip_serializing_if = "ProjectLibSymbols::is_empty")]
     pub lib_symbols: ProjectLibSymbols,

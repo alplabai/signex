@@ -117,7 +117,7 @@ pub struct PcbCutout {
     #[serde(default = "default_through")]
     pub through: bool,
     /// Pocket depth in mm from [`Self::side`] (#2595), only while `through`
-    /// is false. A board sketch with a depth writes `snxpcb/1.13`.
+    /// is false. A board sketch with a depth writes `snxpcb/1.14`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub depth: Option<f64>,
     /// The side a pocket is cut from (#2595). Written only when Bottom.

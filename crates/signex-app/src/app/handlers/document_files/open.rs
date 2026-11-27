@@ -793,7 +793,7 @@ fn read_and_parse_schematic(
         .with_context(|| format!("read schematic {}", path.display()))
         .and_then(|text| {
             let disk = crate::persist::DiskRead::of(path, &text);
-            // A 1.5 sheet's bodies are in its project file (#2212).
+            // A 1.6 sheet's bodies are in its project file (#2212).
             crate::app::project_bodies::parse_sheet(&text, path)
                 .with_context(|| format!("parse schematic {}", path.display()))
                 .map(|schematic| (schematic.sheet, disk))

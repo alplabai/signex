@@ -87,7 +87,7 @@ fn a_body_ref_only_change_refreshes_the_pin_tips() {
 }
 
 /// #2212: a sheet migrated into its project's body table (written
-/// `snxsch/1.5` refs only, read back and hydrated) connects exactly as it did
+/// `snxsch/1.6` refs only, read back and hydrated) connects exactly as it did
 /// with its bodies embedded.
 #[test]
 fn a_sheet_migrated_into_a_project_table_keeps_its_nets() {

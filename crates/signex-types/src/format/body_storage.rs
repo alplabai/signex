@@ -1,7 +1,7 @@
 //! Where a `.snxsch` save puts the sheet's library symbol bodies (#2212,
 //! DECISIONS 2026-11-27). A standalone sheet embeds them (`snxsch/1.1`..`1.4`);
 //! a sheet of a project names them by ref only and its project's table holds
-//! them (`snxsch/1.5`). The writer stays a pure function of the sheet and the
+//! them (`snxsch/1.6`). The writer stays a pure function of the sheet and the
 //! [`BodyStorage`] its caller passes: nothing here reads project state.
 //! Format: `docs/architecture/snxprj-format.md`, "Library symbol bodies".
 
@@ -10,7 +10,7 @@ use super::{FormatError, SheetExtras, SymbolExtras, UnknownFields};
 use crate::project::ProjectLibSymbols;
 use crate::schematic::{SchematicSheet, Symbol};
 
-/// The manifest key naming the `.snxprj` that holds a 1.5 sheet's bodies.
+/// The manifest key naming the `.snxprj` that holds a 1.6 sheet's bodies.
 const BODY_TABLE_KEY: &str = "body_table";
 
 /// Where a save puts the sheet's library symbol bodies.
@@ -141,7 +141,7 @@ impl BodyWrite<'_> {
     }
 }
 
-/// After a parse: a `snxsch/1.5` sheet (or a newer one naming a holder) waits
+/// After a parse: a `snxsch/1.6` sheet (or a newer one naming a holder) waits
 /// for its project's bodies. A holder key in an older file is not ours and is
 /// kept as a foreign manifest key.
 pub(super) fn on_read(sheet: &mut SchematicSheet, format: &str, body_table: Option<String>) {

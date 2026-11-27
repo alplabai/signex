@@ -2,7 +2,7 @@
 //! save writes follows the content, as the schematic's does. A file whose
 //! sketches hold no link and whose footprints generate nothing writes
 //! `snxfpt/1.1` byte for byte; one that embeds a STEP model writes
-//! `snxfpt/1.4` (#3108); one with a pocket depth writes `snxfpt/1.5`
+//! `snxfpt/1.4` (#3108); one with a pocket depth writes `snxfpt/1.6`
 //! (#2595).
 
 use signex_types::format_version::{FormatVersion, MissingToken, NewerMinor};
@@ -32,22 +32,24 @@ pub(super) const SNXFPT_FORMAT_V1_3: &str = "snxfpt/1.3";
 pub(super) const SNXFPT_FORMAT_V1_4: &str = "snxfpt/1.4";
 
 /// Written while a cutout is a pocket with a depth or a bottom side
-/// (#2595), on the baked cutout or its sketch attribute:
-/// a 1.4 build would drop both on save and cut the pocket through, so it
-/// refuses the file by name. Wins over every lower token.
-pub(super) const SNXFPT_FORMAT_V1_5: &str = "snxfpt/1.5";
+/// (#2595), on the baked cutout or its sketch attribute: a 1.4 build would
+/// drop both on save and cut the pocket through, so it refuses the file by
+/// name. Wins over every lower token. 1.5 is reserved for a library change
+/// and is not one of this build's tokens; this constant is the only place
+/// the number is set.
+pub(super) const SNXFPT_FORMAT_POCKETS: &str = "snxfpt/1.6";
 
 /// `.snxfpt` version policy. A newer token, minor included, is refused by
 /// name: an older build cannot tell which of its shapes it would misread.
 pub(super) const FOOTPRINT_FILE_VERSION: FormatVersion = FormatVersion {
-    current: SNXFPT_FORMAT_V1_5,
+    current: SNXFPT_FORMAT_POCKETS,
     readable: &[
         "snxfpt/1",
         SNXFPT_FORMAT_V1_1,
         SNXFPT_FORMAT_SKETCH_LINKS,
         SNXFPT_FORMAT_V1_3,
         SNXFPT_FORMAT_V1_4,
-        SNXFPT_FORMAT_V1_5,
+        SNXFPT_FORMAT_POCKETS,
     ],
     newer_minor: NewerMinor::Refused,
     missing: MissingToken::Refused,
@@ -72,7 +74,7 @@ impl FootprintFile {
     /// drops back down.
     pub fn format_token(&self) -> &'static str {
         if self.footprints.iter().any(has_pocket_data) {
-            return SNXFPT_FORMAT_V1_5;
+            return SNXFPT_FORMAT_POCKETS;
         }
         if self.writes_models() || self.footprints.iter().any(has_pad_thermal) {
             return SNXFPT_FORMAT_V1_4;

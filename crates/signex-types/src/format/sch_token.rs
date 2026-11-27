@@ -32,10 +32,13 @@ pub const SNXSCH_FORMAT_BUS_STYLE: &str = "snxsch/1.4";
 /// Written by a sheet of a project (#2212, DECISIONS 2026-11-27): its
 /// library symbol bodies live in the project's table and the sheet names
 /// them by ref only (`body_table` in the manifest names the `.snxprj`). A
-/// 1.4 build would find no bodies and draw every part without pins, so it
-/// opens 1.5 read-only. A standalone sheet keeps embedding its bodies and
-/// writes 1.1-1.4 as before. Format: `docs/architecture/snxprj-format.md`.
-pub const SNXSCH_FORMAT_PROJECT_BODIES: &str = "snxsch/1.5";
+/// build that reads up to 1.4 would find no bodies and draw every part
+/// without pins, so it opens 1.6 read-only. A standalone sheet keeps
+/// embedding its bodies and writes 1.1-1.4 as before. 1.5 is reserved for
+/// curve drawings (#1267) and is not one of this build's tokens; this
+/// constant is the only place the number is set. Format:
+/// `docs/architecture/snxprj-format.md`.
+pub const SNXSCH_FORMAT_PROJECT_BODIES: &str = "snxsch/1.6";
 
 /// `.snxsch` version policy: a newer minor opens read-only. A save writes the
 /// lowest token its content needs ([`snxsch_token`]).

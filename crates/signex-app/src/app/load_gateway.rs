@@ -491,7 +491,7 @@ impl Signex {
     ) -> bool {
         let installed = match schematic {
             Some(mut schematic) => {
-                // A 1.5 sheet whose project file is not where it says takes
+                // A 1.6 sheet whose project file is not where it says takes
                 // its bodies from the open project that owns it (#2212).
                 self.hydrate_from_owning_project(&mut schematic);
                 logged_active_install(

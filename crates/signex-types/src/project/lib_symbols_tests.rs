@@ -1,11 +1,11 @@
 //! #2212 (DECISIONS 2026-11-27): the project's library symbol body table,
-//! its `snxprj/1.2` token and the migration of embedded sheet bodies.
+//! its `snxprj/1.3` token and the migration of embedded sheet bodies.
 
 use super::*;
 use crate::format::SnxSchematic;
 use crate::project::{
-    ProjectData, SNXPRJ_FORMAT_V1, SNXPRJ_FORMAT_V1_2, encode_project, parse_project, snxprj_token,
-    write_project,
+    ProjectData, SNXPRJ_FORMAT_LIB_SYMBOLS, SNXPRJ_FORMAT_V1, encode_project, parse_project,
+    snxprj_token, write_project,
 };
 use crate::schematic::Symbol;
 use serde_json::{Value, json};
@@ -55,16 +55,16 @@ fn bare() -> Value {
 }
 
 #[test]
-fn a_project_with_a_table_writes_snxprj_1_2_and_round_trips_byte_for_byte() {
+fn a_project_with_a_table_writes_snxprj_1_3_and_round_trips_byte_for_byte() {
     let dir = tempfile::tempdir().unwrap();
     let path = write_raw(dir.path(), &bare());
     let mut data = parse_project(&path).unwrap();
     let key = data.lib_symbols.adopt(body("L:A", "1")).unwrap();
-    assert_eq!(snxprj_token(&data), SNXPRJ_FORMAT_V1_2);
+    assert_eq!(snxprj_token(&data), SNXPRJ_FORMAT_LIB_SYMBOLS);
     write_project(&path, &data).unwrap();
     let first = std::fs::read(&path).unwrap();
     let saved: Value = serde_json::from_slice(&first).unwrap();
-    assert_eq!(saved["format"], json!(SNXPRJ_FORMAT_V1_2));
+    assert_eq!(saved["format"], json!(SNXPRJ_FORMAT_LIB_SYMBOLS));
     assert_eq!(saved["lib_symbols"]["current"]["L:A"], json!(key));
 
     let back = parse_project(&path).unwrap();
@@ -203,7 +203,7 @@ fn a_body_ref_collision_is_refused_naming_both_sheets() {
 fn an_unreadable_table_is_kept_as_written_and_flagged() {
     let dir = tempfile::tempdir().unwrap();
     let mut raw = bare();
-    raw["format"] = json!(SNXPRJ_FORMAT_V1_2);
+    raw["format"] = json!(SNXPRJ_FORMAT_LIB_SYMBOLS);
     raw["lib_symbols"] = json!("not a table");
     let path = write_raw(dir.path(), &raw);
     let data: ProjectData = parse_project(&path).unwrap();
@@ -211,7 +211,11 @@ fn an_unreadable_table_is_kept_as_written_and_flagged() {
     assert!(data.lib_symbols.is_empty());
     let saved: Value = serde_json::from_slice(&encode_project(&data).unwrap()).unwrap();
     assert_eq!(saved["lib_symbols"], json!("not a table"));
-    assert_eq!(saved["format"], json!(SNXPRJ_FORMAT_V1_2), "still 1.2");
+    assert_eq!(
+        saved["format"],
+        json!(SNXPRJ_FORMAT_LIB_SYMBOLS),
+        "still 1.3"
+    );
 }
 
 #[test]

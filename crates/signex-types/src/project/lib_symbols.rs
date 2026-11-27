@@ -3,8 +3,8 @@
 //! One table per project holds every version of every library symbol its
 //! sheets draw with, keyed by the body ref of `schematic/lib_symbol_version.rs`
 //! (`<lib_id>#<8 hex>`, the one hash). A sheet of the project names its bodies
-//! by ref only (`snxsch/1.5`); the table is the `lib_symbols` key of the
-//! `.snxprj` (`snxprj/1.2`). `current` names the one version of each library
+//! by ref only (`snxsch/1.6`); the table is the `lib_symbols` key of the
+//! `.snxprj` (`snxprj/1.3`). `current` names the one version of each library
 //! symbol that new placements and Update use. Format:
 //! `docs/architecture/snxprj-format.md`, "Library symbol bodies".
 

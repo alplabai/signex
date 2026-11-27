@@ -319,7 +319,7 @@ notice-save-failed-edits-kept = Your edits are still open and unsaved.
 ## A project written by a newer version opens read-only (#2904)
 
 # The Save Failed card. $project is the project's name; $format is the
-# format it was written in, such as "snxprj/1.2".
+# format it was written in, such as "snxprj/1.4".
 notice-project-read-only-save = '{ $project }' was written by a newer { -brand-name } ({ $format }) and is read-only in this build, so it was not saved. Edit it in that version.
 # The Rename dialog's error. $project is the project's name; $format is the
 # format it was written in.

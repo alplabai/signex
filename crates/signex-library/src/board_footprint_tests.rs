@@ -410,6 +410,31 @@ fn a_framed_text_and_a_feature_the_board_cannot_hold_are_refused() {
     );
 }
 
+/// #2595 / #3201: a footprint with a pocket is refused on a board with a
+/// reason that names the pocket and the follow-up, before a through cutout
+/// beside it.
+#[test]
+fn a_footprint_pocket_is_refused_on_a_board_naming_its_follow_up() {
+    let cutout = |depth_mm| FpCutout {
+        boundary: Polygon::default(),
+        edge_radius_mm: 0.0,
+        through: depth_mm.is_none(),
+        depth_mm,
+        side: Default::default(),
+    };
+    let mut fp = library(Vec::new());
+    fp.cutouts = vec![cutout(None), cutout(Some(0.5))];
+    let error = board_footprint(&fp).unwrap_err();
+    assert_eq!(
+        error,
+        FootprintResolveError::Unconvertible {
+            what: POCKETS_NOT_PLACED,
+            value: "1".into()
+        }
+    );
+    assert!(error.to_string().contains("#3201"), "{error}");
+}
+
 #[test]
 fn the_board_footprint_is_top_side_at_the_origin_with_empty_texts() {
     let lib = library(vec![pad("1", PadKind::Smd, PadShape::Rect, &["F.Cu"])]);

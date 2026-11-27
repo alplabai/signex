@@ -1,4 +1,4 @@
-//! #2212: a sheet of a project writes `snxsch/1.5` with refs only; a
+//! #2212: a sheet of a project writes `snxsch/1.6` with refs only; a
 //! standalone sheet keeps embedding its bodies, byte for byte.
 
 use super::*;
@@ -45,13 +45,13 @@ fn project(table: &ProjectLibSymbols) -> BodyStorage<'_> {
 }
 
 #[test]
-fn a_project_sheet_writes_1_5_with_refs_only_and_round_trips() {
+fn a_project_sheet_writes_1_6_with_refs_only_and_round_trips() {
     let (sheet, key) = sheet_with_part();
     let table = table_of(&sheet);
     let text = SnxSchematic::new(sheet.clone())
         .write_string_as(project(&table))
         .unwrap();
-    assert!(text.starts_with("format = \"snxsch/1.5\""), "{text}");
+    assert!(text.starts_with("format = \"snxsch/1.6\""), "{text}");
     assert!(text.contains("body_table = \"Proj.snxprj\""), "{text}");
     assert!(!text.contains("lib_symbols"), "no body in the file: {text}");
     assert!(text.contains(&format!("body_ref = \"{key}\"")), "{text}");
@@ -59,7 +59,7 @@ fn a_project_sheet_writes_1_5_with_refs_only_and_round_trips() {
     let read = SnxSchematic::parse(&text).unwrap();
     assert!(read.sheet.unknown.bodies_pending);
     assert!(read.sheet.is_read_only(), "no pins until hydrated");
-    assert!(!read.is_from_newer_minor(), "1.5 is this build's own");
+    assert!(!read.is_from_newer_minor(), "1.6 is this build's own");
     assert!(
         read.sheet.unknown.load_repairs.is_empty(),
         "not dangling yet"
@@ -185,10 +185,10 @@ fn a_body_keyed_by_lib_id_is_named_by_its_ref() {
     assert_eq!(back.body_of(&back.symbols[0]), Some(&b));
 }
 
-/// An older build's policy: `snxsch/1.5` is a newer minor, so it opens the
+/// An older build's policy: `snxsch/1.6` is a newer minor, so it opens the
 /// sheet read-only and refuses its saves.
 #[test]
-fn a_1_4_build_opens_1_5_read_only() {
+fn a_1_4_build_opens_1_6_read_only() {
     let older = FormatVersion {
         current: crate::format::SNXSCH_FORMAT_BUS_STYLE,
         readable: &[

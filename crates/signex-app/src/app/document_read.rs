@@ -327,7 +327,7 @@ fn read_schematic(path: &Path, title: String) -> Result<LoadedDocument, OpenFail
         .with_context(|| format!("parse schematic {}", path.display()))
         .map_err(|e| OpenFailure::LogOnly(format!("{e:#}")))?
         .sheet;
-    // A 1.5 sheet's bodies are in its project file (#2212).
+    // A 1.6 sheet's bodies are in its project file (#2212).
     crate::app::project_bodies::hydrate_from_disk(&mut sheet, path);
     Ok(LoadedDocument::Schematic {
         title,

@@ -191,9 +191,9 @@ pub use pcb_rows::{
     PcbFootprintRow, PcbPadRow, PcbTrackRow, PcbViaRow, parse_pcb_layer, pcb_layer_token,
 };
 pub use pcb_token::{
-    SNXPCB_FORMAT_BOARD_SKETCH_TARGETS, SNXPCB_FORMAT_LAYER_COLORS, SNXPCB_FORMAT_ROOMS,
-    SNXPCB_FORMAT_V1, SNXPCB_FORMAT_V1_8, SNXPCB_FORMAT_V1_9, SNXPCB_FORMAT_V1_10,
-    SNXPCB_FORMAT_V1_11, SNXPCB_FORMAT_V1_12, SNXPCB_FORMAT_V1_13, SNXPCB_VERSION,
+    SNXPCB_FORMAT_BOARD_SKETCH_TARGETS, SNXPCB_FORMAT_LAYER_COLORS, SNXPCB_FORMAT_POCKETS,
+    SNXPCB_FORMAT_ROOMS, SNXPCB_FORMAT_V1, SNXPCB_FORMAT_V1_8, SNXPCB_FORMAT_V1_9,
+    SNXPCB_FORMAT_V1_10, SNXPCB_FORMAT_V1_11, SNXPCB_FORMAT_V1_12, SNXPCB_VERSION,
     snxpcb_opens_read_only, snxpcb_read, snxpcb_refuse_save, snxpcb_token,
 };
 pub use sch_rows::{SchComponentRow, SchJunctionRow, SchLabelRow, SchWireRow};
@@ -478,7 +478,7 @@ impl SnxSchematic {
     }
 
     /// Serialise to a TOML+TSV string for writing to disk, the bodies
-    /// embedded (a `snxsch/1.5` sheet never hydrated is written as read).
+    /// embedded (a `snxsch/1.6` sheet never hydrated is written as read).
     pub fn write_string(&self) -> Result<String, FormatError> {
         self.write_with(body_storage::as_read(&self.sheet))
     }
@@ -744,7 +744,7 @@ impl SnxSchematic {
         };
         body_storage::on_read(&mut sheet, &format, raw.body_table);
         sheet.upgrade_unversioned_bodies();
-        // A 1.5 sheet's bodies are in its project: they dangle until hydrated.
+        // A 1.6 sheet's bodies are in its project: they dangle until hydrated.
         let body_repairs = if sheet.unknown.bodies_pending {
             Vec::new()
         } else {
@@ -779,7 +779,7 @@ struct SchManifest {
     paper_size: String,
     #[serde(default)]
     root_sheet_page: String,
-    /// The `.snxprj` holding a `snxsch/1.5` sheet's bodies (#2212).
+    /// The `.snxprj` holding a `snxsch/1.6` sheet's bodies (#2212).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     body_table: Option<String>,
     /// Foreign manifest keys, re-emitted verbatim (see [`UnknownFields`]).

@@ -1,7 +1,7 @@
-//! `snxfpt/1.5` (#2595): a footprint whose cutout is a
-//! pocket with a depth (or a bottom side) writes 1.5 and round-trips it; a
+//! `snxfpt/1.6` (#2595): a footprint whose cutout is a
+//! pocket with a depth (or a bottom side) writes 1.6 and round-trips it; a
 //! file without one keeps the token its other content selects, byte for
-//! byte; a 1.4-only build refuses 1.5 by name.
+//! byte; a 1.4-only build refuses 1.6 by name.
 
 use signex_sketch::SketchData;
 use signex_sketch::attr::BoardCutoutAttr;
@@ -102,13 +102,13 @@ fn token_line(text: &str) -> &str {
 }
 
 #[test]
-fn a_pocket_depth_writes_snxfpt_1_5_and_round_trips() {
+fn a_pocket_depth_writes_snxfpt_1_6_and_round_trips() {
     for side in [PocketSide::Top, PocketSide::Bottom] {
         let (cutout, attr) = pocket(side);
         let file = file_with(cutout.clone(), attr.clone());
-        assert_eq!(file.format_token(), "snxfpt/1.5");
+        assert_eq!(file.format_token(), "snxfpt/1.6");
         let text = file.to_toml_string().expect("serialise");
-        assert_eq!(token_line(&text), "snxfpt/1.5");
+        assert_eq!(token_line(&text), "snxfpt/1.6");
         let back = FootprintFile::from_toml_str(&text).expect("reads back");
         let fp = &back.footprints[0];
         assert_eq!(fp.cutouts, vec![cutout]);
@@ -124,11 +124,11 @@ fn a_pocket_depth_writes_snxfpt_1_5_and_round_trips() {
 }
 
 #[test]
-fn a_depth_on_the_sketch_attribute_alone_needs_1_5() {
+fn a_depth_on_the_sketch_attribute_alone_needs_1_6() {
     let (_, attr) = pocket(PocketSide::Top);
     assert_eq!(
         file_with(through_cutout(), attr).format_token(),
-        "snxfpt/1.5"
+        "snxfpt/1.6"
     );
 }
 
@@ -182,10 +182,10 @@ fn a_1_4_only_build_refuses_a_pocket_file_by_name() {
     let token = token_line(&text);
     let refused = SNXFPT_1_4_ONLY
         .read(Some(token))
-        .expect_err("a 1.4 build refuses 1.5");
-    assert_eq!(refused.found(), Some("snxfpt/1.5"));
+        .expect_err("a 1.4 build refuses 1.6");
+    assert_eq!(refused.found(), Some("snxfpt/1.6"));
     let message = refused.to_string();
-    assert!(message.contains("snxfpt/1.5"), "{message}");
+    assert!(message.contains("snxfpt/1.6"), "{message}");
     assert!(message.contains("newer Signex"), "{message}");
     // This build reads every token it ever wrote.
     for token in [
@@ -194,7 +194,7 @@ fn a_1_4_only_build_refuses_a_pocket_file_by_name() {
         "snxfpt/1.2",
         "snxfpt/1.3",
         "snxfpt/1.4",
-        "snxfpt/1.5",
+        "snxfpt/1.6",
     ] {
         assert_eq!(
             FOOTPRINT_FILE_VERSION.read(Some(token)).as_deref(),

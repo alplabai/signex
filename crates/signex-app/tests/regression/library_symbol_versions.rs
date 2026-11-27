@@ -270,7 +270,7 @@ fn only_this_one_is_not_offered_for_an_instance_that_is_current() {
 }
 
 /// #2212: both versions of a two-version sheet migrate into a project's body
-/// table and come back from it; a `snxsch/1.5` copy opened without its
+/// table and come back from it; a `snxsch/1.6` copy opened without its
 /// project is read-only and ERC reports its parts' bodies missing.
 #[test]
 fn two_versions_migrate_into_a_project_table_and_a_copy_alone_is_read_only() {

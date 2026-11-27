@@ -33,7 +33,7 @@ fn a_pre_2209_file_upgrades_and_its_pins_resolve() {
 }
 
 /// #2212: the upgraded pre-2209 sheet migrates into a project table, writes
-/// `snxsch/1.5` with its ref only, and draws with the same body once the
+/// `snxsch/1.6` with its ref only, and draws with the same body once the
 /// table hydrates it.
 #[test]
 fn a_pre_2209_file_migrates_into_a_project_table() {
@@ -53,7 +53,7 @@ fn a_pre_2209_file_migrates_into_a_project_table() {
     let saved = SnxSchematic::new(sheet.clone())
         .write_string_as(storage)
         .unwrap();
-    assert!(saved.starts_with("format = \"snxsch/1.5\""), "{saved}");
+    assert!(saved.starts_with("format = \"snxsch/1.6\""), "{saved}");
     assert!(!saved.contains("[extras.sheet.lib_symbols"), "{saved}");
 
     let mut again = SnxSchematic::parse(&saved).unwrap().sheet;
