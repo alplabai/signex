@@ -335,13 +335,17 @@ pub(super) fn seeded(dir: &Path, rng: &mut Rng, w: &World, rows: usize, git: boo
     drop(LocalGitAdapter::init(&file, manifest.clone(), opts).unwrap());
     if git {
         // The commit stores the clean-filtered file; with LF text and
-        // autocrlf on, that is still the bytes on disk.
-        git2::Repository::open(file.parent().unwrap())
-            .unwrap()
-            .config()
+        // autocrlf on, that is still the bytes on disk. The repository's
+        // info attributes outrank the `* -text` guard init commits, so the
+        // filter really runs.
+        let repo = git2::Repository::open(file.parent().unwrap()).unwrap();
+        repo.config()
             .unwrap()
             .set_bool("core.autocrlf", true)
             .unwrap();
+        let info = repo.path().join("info");
+        fs::create_dir_all(&info).unwrap();
+        fs::write(info.join("attributes"), "* text=auto\n").unwrap();
     }
     let mut parts = LibraryTable {
         columns: legacy_columns(),

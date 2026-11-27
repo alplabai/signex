@@ -186,8 +186,10 @@ Every other line is printed as it is, so a file with no embedded model comes
 out unchanged, and a file that is not text is printed byte for byte. It is
 meant as git's `textconv` driver, so that `git diff` and `git log -p` show a
 changed model as its `hash`, `size` and summary lines instead of thousands of
-base64 lines. When an imported library is initialised (#3114) its git setup
-always gets this `.gitattributes` line:
+base64 lines. When an imported library is initialised (#3114), and when an
+ordinary library gets version control or is next opened (#3109), its git
+setup always gets this `.gitattributes` line (for a library opened with an
+older repository, in `.git/info/attributes`, so nothing tracked changes):
 
 ```
 *.snxfpt diff=snxfpt
@@ -201,7 +203,8 @@ for git's shell:
 git config diff.snxfpt.textconv "'/path/to/signex-cli' library textconv"
 ```
 
-Release builds ship the app without `signex-cli`; then the setting is not
+An ordinary library's repository keeps a driver it already names. Release
+builds ship the app without `signex-cli`; then the setting is not
 written (one line goes to the log) and git, given the attribute but no driver,
 shows the full text diff, which is correct, only long. The exit code is `0`, or `2` when the file cannot be read.
 

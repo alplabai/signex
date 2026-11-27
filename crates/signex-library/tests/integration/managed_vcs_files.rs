@@ -108,6 +108,8 @@ fn unbalanced_markers_refuse_enable_and_leave_the_file_untouched() {
 
 /// #1729: library scope gets the managed `.gitignore` block too (not the
 /// `.gitattributes` one), committed, and keeps the user's lines and rows.
+/// Its `.gitattributes` holds the library repository's line-ending guard and
+/// footprint diff lines (#2343, #3109), committed too.
 #[test]
 fn library_scope_gets_the_managed_ignore_block_and_keeps_the_users_lines() {
     with_identity();
@@ -122,13 +124,23 @@ fn library_scope_gets_the_managed_ignore_block_and_keeps_the_users_lines() {
         text.contains(".DS_Store\n") && text.contains("*.tmp\n"),
         "{text}"
     );
-    assert!(!dir.path().join(".gitattributes").exists());
+    assert_eq!(
+        read(&dir, ".gitattributes"),
+        "* -text\n*.snxfpt diff=snxfpt\n"
+    );
     let repo = git2::Repository::open(dir.path()).unwrap();
     let tree = repo.head().unwrap().peel_to_tree().unwrap();
     assert!(
         tree.get_name(".gitignore").is_some(),
         "committed with the rest"
     );
+    assert!(tree.get_name(".gitattributes").is_some());
+    let local = repo
+        .config()
+        .unwrap()
+        .open_level(git2::ConfigLevel::Local)
+        .unwrap();
+    assert!(!local.get_bool("core.autocrlf").unwrap());
 
     let dir = project();
     std::fs::write(dir.path().join(".gitignore"), "mine\n").unwrap();
