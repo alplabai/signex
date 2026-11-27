@@ -6,7 +6,7 @@
 use serde_json::json;
 
 use super::{app_in, call};
-use crate::app::Signex;
+use crate::app::{Message, Signex, WindowMsg};
 
 /// [`app_in`] with the project listing `board.snxpcb`, written to disk.
 fn app_with_board(dir: &std::path::Path) -> (Signex, std::path::PathBuf) {
@@ -55,6 +55,64 @@ fn an_agent_turns_the_named_boards_view_in_its_window_and_reads_the_angle() {
 
     let quarter = call(&mut app, "view_rotate", json!({"document": doc}));
     assert_eq!(quarter["data"]["view_rotation_deg"], 323.0, "{quarter}");
+}
+
+/// Undock the board's tab into its own window; the new window's id.
+fn undock_board(app: &mut Signex, file: &std::path::Path) -> iced::window::Id {
+    let before: Vec<iced::window::Id> = app.ui_state.windows.keys().copied().collect();
+    let tab = app.document_state.active_tab;
+    let _ = app.update(Message::Window(WindowMsg::UndockTab(tab)));
+    let window = app
+        .ui_state
+        .windows
+        .keys()
+        .copied()
+        .find(|id| !before.contains(id))
+        .expect("the board's window");
+    let _ = app.update(Message::Window(WindowMsg::UndockedTabOpened {
+        path: file.to_path_buf(),
+        id: window,
+    }));
+    // The main window moved off the board to a docked sheet when it left.
+    let main = app.active_tab_path();
+    assert!(
+        main.as_deref()
+            .is_some_and(|path| path.extension() == Some("snxsch".as_ref())),
+        "the main window shows a sheet: {main:?}"
+    );
+    window
+}
+
+/// The board shown only in an undocked window turns there; the main
+/// window's canvas, on a sheet, does not.
+#[test]
+fn an_agent_turns_a_board_shown_in_an_undocked_window_there() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, file) = app_with_board(dir.path());
+    show_board(&mut app, &file);
+    let window = undock_board(&mut app, &file);
+    let doc = file.display().to_string();
+
+    let reply = call(
+        &mut app,
+        "view_rotate",
+        json!({"document": doc, "degrees": "45"}),
+    );
+
+    assert_eq!(reply["status"], "answered", "{reply}");
+    assert_eq!(reply["data"]["view_rotation_deg"], 45.0, "{reply}");
+    let undocked = app
+        .interaction_state
+        .pcb_canvas_for_window(window)
+        .view_rotation_deg();
+    assert_eq!(undocked, 45.0, "the undocked window's board turned");
+    assert_eq!(
+        app.interaction_state.pcb_canvas.view_rotation_deg(),
+        0.0,
+        "the main window's canvas did not turn"
+    );
+    let info = call(&mut app, "document_info", json!({"document": doc}));
+    assert_eq!(info["data"]["view_rotation_deg"], 45.0, "{info}");
 }
 
 #[test]

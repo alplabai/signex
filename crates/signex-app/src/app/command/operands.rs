@@ -621,9 +621,7 @@ mod tests {
             let meta: &CommandMetadata = metadata_for_str(id).unwrap();
             filled += usize::from(!meta.operands.is_empty());
             assert!(
-                !(meta.flags.gui_only
-                    && !meta.operands.is_empty()
-                    && !crate::app::agent::is_agent_window_command(id)),
+                !(meta.flags.gui_only && !meta.operands.is_empty() && id != "view_rotate"),
                 "{id} is gui_only but has an operand form"
             );
             let mut seen = Vec::new();

@@ -139,7 +139,11 @@ by Caner on 2026-11-27). Four modes:
   window shows one line above the status bar, "Agent <client> wants to
   <command> <document>", with Allow, Allow for this session and Deny, and
   Messages says the same once. It is never a dialog and never takes the
-  person's focus; later requests queue behind it ("+N waiting"). Allow runs
+  person's focus; later requests queue behind it ("+N waiting"). It paints
+  above every open dialog (Preferences included), so it can be answered
+  while one is up; only a blocking card (an error notice, Print Preview)
+  hides it, and the 60 s still run then. A request naming a document with
+  no file of its own (a component row) is asked about too. Allow runs
   the request as it would have run at once (one undo step, journaled) after
   the gate is checked again (connections on, the same token, the document
   still open, its `if_revision`); Allow for this session also lets the

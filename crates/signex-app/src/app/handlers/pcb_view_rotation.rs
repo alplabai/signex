@@ -108,8 +108,9 @@ impl Signex {
     }
 
     /// The window whose canvas shows the board at `path`, the main window
-    /// first; `None` while no window shows it, as in a headless run, which
-    /// has none. `document_info` and the agent's `view_rotate` (#2550) both
+    /// first, else the undocked window with the lowest id (so the pick does
+    /// not hang on map order); `None` while no window shows it, as in a
+    /// headless run, which has none. `document_info` and the agent's `view_rotate` (#2550) both
     /// read it.
     pub(crate) fn board_view_window(&self, path: &Path) -> Option<BoardViewWindow> {
         let in_main = self.ui_state.main_window_id.is_some()
@@ -122,7 +123,8 @@ impl Signex {
             .pcb_canvases
             .keys()
             .copied()
-            .find(|id| self.undocked_pcb_path(*id).as_deref() == Some(path))
+            .filter(|id| self.undocked_pcb_path(*id).as_deref() == Some(path))
+            .min()
             .map(BoardViewWindow::Undocked)
     }
 

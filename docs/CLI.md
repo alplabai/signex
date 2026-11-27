@@ -3059,7 +3059,7 @@ adds groups on top:
 | `--mode` | Holds | Headless | Attached to a running Signex |
 |---|---|---|---|
 | `plan` | `read` | edits and writes refused | the same |
-| `manual` | `read` | edits and writes refused: there is no person to ask | edits and saves are sent, and the app asks its person for each |
+| `manual` | `read` | edits and writes refused: there is no person to ask | edits and saves are sent, and the app asks its person for each; exports and library writes are refused here and never reach the app |
 | `auto-edit` (default) | `read`, `edit` | writes refused unless `--allow` names them | the same |
 | `full-auto` (`--save`) | `read`, `edit`, `save` | as headless runs with `--save` always did | the same |
 
@@ -3069,7 +3069,10 @@ adds groups on top:
   `--mode full-auto`) with another `--mode` is refused, and so is
   `--dry-run` with either ("--dry-run changes nothing").
 - `plan` and `manual` take no `--allow` of a group they would refuse or ask
-  about (`--allow read` is accepted).
+  about (`--allow read` is accepted). So an attached `manual` run is
+  stricter than the app's own Manual mode: the app would ask about an
+  export or a library write, but the run never sends one (`export` and
+  `library-write` need `auto-edit` or `full-auto` with `--allow`).
 - A refused command names the mode and the flag that gives its capability:
   "`save_document` needs the `save` capability; pass --save (--mode
   full-auto)", or "...; the run's mode is plan, which only reads; pass

@@ -48,8 +48,7 @@ pub(crate) struct PendingApproval {
     pub(crate) request: CommandRequest,
     /// The named document's name, as the approval line shows it.
     pub(crate) document: String,
-    /// Its file, and its project's file.
-    target: PathBuf,
+    /// Its project's file (`None`: a document of no project).
     project: Option<PathBuf>,
     origin: Origin,
 }
@@ -164,17 +163,17 @@ impl Signex {
         }
     }
 
-    /// The `document` a request names: its name, its file and its project's
-    /// file.
+    /// The `document` a request names: its name and its project's file. A
+    /// document with no file of its own (a component row) still resolves.
     fn agent_named_document(
         &mut self,
         request: &CommandRequest,
-    ) -> Option<(String, PathBuf, Option<PathBuf>)> {
+    ) -> Option<(String, Option<PathBuf>)> {
         let Some(OperandValue::Document(target)) = request.args.operand("document") else {
             return None;
         };
         let entry = self.resolve_document_target(target).ok()?;
-        Some((entry.name, entry.path?, entry.project.map(|p| p.path)))
+        Some((entry.name, entry.project.map(|p| p.path)))
     }
 
     /// The permission mode's gate (#2274), after the allowlist and the
@@ -192,7 +191,7 @@ impl Signex {
         }
         let peer = self.agent_peer();
         let named = self.agent_named_document(request);
-        let project = named.as_ref().and_then(|(_, _, project)| project.clone());
+        let project = named.as_ref().and_then(|(_, project)| project.clone());
         let mode = self
             .agent
             .permission
@@ -216,7 +215,7 @@ impl Signex {
                 None
             }
             PermissionVerdict::Ask => {
-                let Some((document, target, project)) = named else {
+                let Some((document, project)) = named else {
                     let why = Translatable::new(ids::COMMAND_NEEDS_AGENT_APPROVAL_NO_DOCUMENT)
                         .arg("command", command);
                     return Some((refusal(why), Task::none()));
@@ -226,7 +225,6 @@ impl Signex {
                     class,
                     request: request.clone(),
                     document,
-                    target,
                     project,
                     origin: self.agent.origin.clone(),
                 };
@@ -310,11 +308,11 @@ impl Signex {
         let journaled = self.journal_approval(&pending, event);
         let PendingApproval {
             request,
-            target,
+            project,
             origin,
             ..
         } = pending;
-        let ran = self.run_after_approval(ticket, request, &target, origin);
+        let ran = self.run_after_approval(ticket, request, project, origin);
         Task::batch([journaled, ran])
     }
 

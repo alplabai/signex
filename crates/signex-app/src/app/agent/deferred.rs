@@ -7,7 +7,7 @@
 //! disk". A request that waits for the person's approval (#2274,
 //! `permission.rs`) is answered on its ticket the same way.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use iced::Task;
 
@@ -212,12 +212,14 @@ impl Signex {
     /// the gate again (connections on, the same token, its document open,
     /// its `if_revision`), then runs as `origin` as it would have at once,
     /// one undo step and journaled. An edit that now waits for its reads
-    /// moves its reply to that ticket.
+    /// moves its reply to that ticket. `project` is the named document's
+    /// project, whose journal a turned-away line goes to (`None`: every open
+    /// project's).
     pub(super) fn run_after_approval(
         &mut self,
         ticket: u64,
         request: CommandRequest,
-        target: &Path,
+        project: Option<PathBuf>,
         origin: super::Origin,
     ) -> Task<Message> {
         let mark = crate::diagnostics::newest_entry_id();
@@ -225,7 +227,7 @@ impl Signex {
         let CommandRequest { command, args, .. } = request;
         let id = command.as_str().to_string();
         if let Some(reason) = self.agent_gate_closed(ticket, &command, &args) {
-            let (outcome, task) = self.turned_away_waiting(ticket, target, reason);
+            let (outcome, task) = self.turned_away_in(ticket, project, reason);
             self.answer_waiting(ticket, &id, mark, &before, Waited::Ran(outcome));
             return task;
         }
@@ -288,11 +290,21 @@ impl Signex {
         target: &Path,
         reason: String,
     ) -> (CommandOutcome, Task<Message>) {
-        let pid = self.agent.waiting.get(&ticket).and_then(|w| w.pid);
         let named = self
             .document_state
             .document_project(target)
             .map(|project| project.path.clone());
+        self.turned_away_in(ticket, named, reason)
+    }
+
+    /// [`Self::turned_away_waiting`] with the project already known.
+    fn turned_away_in(
+        &mut self,
+        ticket: u64,
+        named: Option<PathBuf>,
+        reason: String,
+    ) -> (CommandOutcome, Task<Message>) {
+        let pid = self.agent.waiting.get(&ticket).and_then(|w| w.pid);
         let refused = self.journal_turned_away(pid, Some(&reason), named);
         (CommandOutcome::disabled(reason), refused)
     }
