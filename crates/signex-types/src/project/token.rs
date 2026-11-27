@@ -16,20 +16,31 @@ pub const SNXPRJ_FORMAT_V1: &str = "snxprj/1";
 /// `snxprj/1`, byte for byte.
 pub const SNXPRJ_FORMAT_V1_1: &str = "snxprj/1.1";
 
+/// Written when the project holds library symbol bodies (`lib_symbols`,
+/// #2212, DECISIONS 2026-11-27): its `snxsch/1.5` sheets draw with them. A
+/// 1.1 build would keep the key but never add a body a sheet needs, so it
+/// opens 1.2 read-only. A project without bodies stays as it was, byte for
+/// byte.
+pub const SNXPRJ_FORMAT_V1_2: &str = "snxprj/1.2";
+
 /// `.snxprj` version policy: a newer minor opens read-only, a newer major
 /// is refused, a missing token reads as `snxprj/1`. A save writes the
 /// lowest token its content needs ([`snxprj_token`]).
 pub const SNXPRJ_VERSION: FormatVersion = FormatVersion {
-    current: SNXPRJ_FORMAT_V1_1,
-    readable: &[SNXPRJ_FORMAT_V1, SNXPRJ_FORMAT_V1_1],
+    current: SNXPRJ_FORMAT_V1_2,
+    readable: &[SNXPRJ_FORMAT_V1, SNXPRJ_FORMAT_V1_1, SNXPRJ_FORMAT_V1_2],
     newer_minor: NewerMinor::ReadOnly,
     missing: MissingToken::ReadAs(SNXPRJ_FORMAT_V1),
 };
 
-/// The token a save of `data` writes: [`SNXPRJ_FORMAT_V1_1`] when it has
-/// variant settings, [`SNXPRJ_FORMAT_V1`] otherwise.
+/// The token a save of `data` writes: [`SNXPRJ_FORMAT_V1_2`] when it holds
+/// library symbol bodies, else [`SNXPRJ_FORMAT_V1_1`] when it has variant
+/// settings, else [`SNXPRJ_FORMAT_V1`]. From content, so a project whose
+/// table is emptied goes back to the lower token.
 pub fn snxprj_token(data: &ProjectData) -> &'static str {
-    if data.variant_settings.is_empty() {
+    if !data.lib_symbols.is_empty() || data.has_unreadable_lib_symbols() {
+        SNXPRJ_FORMAT_V1_2
+    } else if data.variant_settings.is_empty() {
         SNXPRJ_FORMAT_V1
     } else {
         SNXPRJ_FORMAT_V1_1

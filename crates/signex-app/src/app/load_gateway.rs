@@ -490,10 +490,15 @@ impl Signex {
         refresh_panel_ctx: bool,
     ) -> bool {
         let installed = match schematic {
-            Some(schematic) => logged_active_install(
-                self.document_state
-                    .sync_engine_from_schematic(Some(schematic)),
-            ),
+            Some(mut schematic) => {
+                // A 1.5 sheet whose project file is not where it says takes
+                // its bodies from the open project that owns it (#2212).
+                self.hydrate_from_owning_project(&mut schematic);
+                logged_active_install(
+                    self.document_state
+                        .sync_engine_from_schematic(Some(schematic)),
+                )
+            }
             None => false,
         };
         if !self.document_state.has_active_engine() {

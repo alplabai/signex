@@ -29,22 +29,41 @@ pub const SNXSCH_FORMAT_REFINEMENT: &str = "snxsch/1.3";
 /// drops unknown keys of a typed bus row on save, so it opens 1.4 read-only.
 pub const SNXSCH_FORMAT_BUS_STYLE: &str = "snxsch/1.4";
 
+/// Written by a sheet of a project (#2212, DECISIONS 2026-11-27): its
+/// library symbol bodies live in the project's table and the sheet names
+/// them by ref only (`body_table` in the manifest names the `.snxprj`). A
+/// 1.4 build would find no bodies and draw every part without pins, so it
+/// opens 1.5 read-only. A standalone sheet keeps embedding its bodies and
+/// writes 1.1-1.4 as before. Format: `docs/architecture/snxprj-format.md`.
+pub const SNXSCH_FORMAT_PROJECT_BODIES: &str = "snxsch/1.5";
+
 /// `.snxsch` version policy: a newer minor opens read-only. A save writes the
 /// lowest token its content needs ([`snxsch_token`]).
 pub const SNXSCH_VERSION: FormatVersion = FormatVersion {
-    current: SNXSCH_FORMAT_BUS_STYLE,
+    current: SNXSCH_FORMAT_PROJECT_BODIES,
     readable: &[
         "snxsch/1",
         SNXSCH_FORMAT_V1,
         SNXSCH_FORMAT_NO_ERC_RULES,
         SNXSCH_FORMAT_REFINEMENT,
         SNXSCH_FORMAT_BUS_STYLE,
+        SNXSCH_FORMAT_PROJECT_BODIES,
     ],
     newer_minor: NewerMinor::ReadOnly,
     missing: MissingToken::Refused,
 };
 
-/// The token a save of `sheet` writes: [`SNXSCH_FORMAT_BUS_STYLE`] when a bus
+/// The token a save of `sheet` writes: [`SNXSCH_FORMAT_PROJECT_BODIES`] when
+/// its bodies leave the file (`refs_only`), else [`snxsch_token`].
+pub(super) fn snxsch_token_for(sheet: &SchematicSheet, refs_only: bool) -> &'static str {
+    if refs_only {
+        SNXSCH_FORMAT_PROJECT_BODIES
+    } else {
+        snxsch_token(sheet)
+    }
+}
+
+/// The token an embedding save of `sheet` writes: [`SNXSCH_FORMAT_BUS_STYLE`] when a bus
 /// has its own style, else [`SNXSCH_FORMAT_REFINEMENT`] with Schematic
 /// Refinement content, else [`SNXSCH_FORMAT_NO_ERC_RULES`] when a No-ERC
 /// directive names rules, else [`SNXSCH_FORMAT_V1`]. From content, not the

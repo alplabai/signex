@@ -524,4 +524,15 @@ define_ids! {
     LIBRARY_IMPORT_DIALOG_PARTIAL = "library-import-dialog-partial";
     LIBRARY_IMPORT_DIALOG_UNREADABLE_HINT = "library-import-dialog-unreadable-hint";
     LIBRARY_BROWSER_IMPORT = "library-browser-import";
+    LIBRARY_UPDATE_PROJECT_DONE = "library-update-project-done";
+    LIBRARY_UPDATE_PROJECT_BUSY = "library-update-project-busy";
+    LIBRARY_UPDATE_PROJECT_READ_ONLY = "library-update-project-read-only";
+    LIBRARY_UPDATE_PROJECT_NOT_LOADED = "library-update-project-not-loaded";
+    LIBRARY_UPDATE_PROJECT_NOT_CHANGED = "library-update-project-not-changed";
+    LIBRARY_UPDATE_PROJECT_UNREADABLE = "library-update-project-unreadable";
+    LIBRARY_UPDATE_PROJECT_COLLISION = "library-update-project-collision";
+    LIBRARY_UPDATE_PROJECT_DISK_CHANGED = "library-update-project-disk-changed";
+    LIBRARY_UPDATE_PROJECT_CHECK_FAILED = "library-update-project-check-failed";
+    PROJECT_BODIES_COLLISION = "project-bodies-collision";
+    PROJECT_BODIES_NOT_HELD = "project-bodies-not-held";
 }

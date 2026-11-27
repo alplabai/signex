@@ -52,6 +52,8 @@ pub enum UndoGroupKind {
     RailRename,
     /// A Parameter Manager edit across several sheets (#1784).
     Parameters,
+    /// Update from library across the sheets of a project (#2212).
+    LibraryUpdate,
 }
 
 impl UndoGroupSheets {
@@ -69,6 +71,7 @@ impl UndoGroupSheets {
             UndoGroupKind::SheetEntrySync => "sheet entry sync",
             UndoGroupKind::RailRename => "power rail rename",
             UndoGroupKind::Parameters => "parameter edit",
+            UndoGroupKind::LibraryUpdate => "library update",
         }
     }
 
@@ -95,6 +98,7 @@ impl UndoGroupSheets {
             UndoGroupKind::SheetEntrySync => "Sheet entry sync",
             UndoGroupKind::RailRename => "Rename power rail",
             UndoGroupKind::Parameters => "Parameter Manager",
+            UndoGroupKind::LibraryUpdate => "Update from library",
         }
     }
 

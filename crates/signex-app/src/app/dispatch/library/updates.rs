@@ -12,6 +12,7 @@ use crate::library::drift::{ApplyInput, CapturedStamp, SymbolRead, SymbolsRead, 
 use crate::library::part_sync::PartSync;
 use signex_types::schematic::{LibSymbol, LinkStamp};
 
+mod project;
 mod scan;
 mod selection;
 #[cfg(test)]
@@ -513,7 +514,12 @@ impl Signex {
     /// Run the off-thread apply read for `input`; its completion is
     /// [`Self::handle_library_update_symbols_read`]. The one path both the
     /// modal's Apply and "Update from library" take.
-    pub(crate) fn spawn_apply_read(&mut self, input: ApplyInput) -> Task<Message> {
+    pub(crate) fn spawn_apply_read(&mut self, mut input: ApplyInput) -> Task<Message> {
+        // The Update speaks for the sheet's project (#2212); "Only this one"
+        // stays on its part.
+        if input.only.is_none() {
+            input.project = self.update_project_scope(&input.sheet);
+        }
         let libs = self.mounted_libraries();
         let fallback = input.clone();
         Task::perform(
@@ -541,6 +547,17 @@ impl Signex {
         &mut self,
         read: SymbolsRead,
     ) -> Task<Message> {
+        // The closed sheets a project-wide update loads are stated again
+        // first, off the UI thread (#2212, `updates/project.rs`).
+        if !read.closed.stamps.is_empty() && self.update_sheet_still_open(&read) {
+            return project::check_closed_sheets(read);
+        }
+        self.apply_symbols_read(read)
+    }
+
+    /// [`Self::handle_library_update_symbols_read`] once nothing the update
+    /// loads changed on disk.
+    fn apply_symbols_read(&mut self, read: SymbolsRead) -> Task<Message> {
         let SymbolsRead {
             sheet,
             engine_instance,
@@ -550,6 +567,7 @@ impl Signex {
             problem,
             reads,
             only,
+            closed,
         } = read;
         let same_open = self
             .document_state
@@ -568,7 +586,8 @@ impl Signex {
             }
             return Task::none();
         }
-        let all_applied = self.apply_reads(&sheet, reads, only.as_deref()) && problem.is_none();
+        let all_applied =
+            self.apply_reads(&sheet, reads, only.as_deref(), &closed) && problem.is_none();
         // The drift rows adopted above no longer show on the selection.
         self.update_selection_info();
         if !tracks_pending {
@@ -588,6 +607,7 @@ impl Signex {
         sheet: &std::path::Path,
         reads: Vec<SymbolRead>,
         only: Option<&[uuid::Uuid]>,
+        closed: &crate::library::drift::ClosedRead,
     ) -> bool {
         let mut all_applied = true;
         for r in reads {
@@ -617,7 +637,27 @@ impl Signex {
                         all_applied = false;
                     }
                     let part_syncs = self.revalidated_part_syncs(sheet, part_syncs, &mut stamps);
+                    // Other sheets of the project behind: one Update for all (#2212).
+                    let followers = only
+                        .is_none()
+                        .then(|| self.project_followers(sheet, &fresh, closed))
+                        .flatten();
+                    if let Some(followers) = followers {
+                        all_applied &=
+                            self.adopt_across_project(sheet, fresh, stamps, part_syncs, followers);
+                        continue;
+                    }
+                    // An Update of every placement makes the body its project's
+                    // current one, so a collision there refuses it first. "Only
+                    // this one" leaves `current` alone; its body joins the
+                    // table when the sheet is saved.
+                    let whole = only.is_none();
+                    if whole && self.project_table_collides(sheet, &fresh) {
+                        all_applied = false;
+                        continue;
+                    }
                     let lines: Vec<String> = part_syncs.iter().flat_map(PartSync::lines).collect();
+                    let body = fresh.clone();
                     let landed = self.adopt_library_symbol(
                         sheet,
                         fresh,
@@ -628,6 +668,9 @@ impl Signex {
                     );
                     if landed {
                         lines.iter().for_each(crate::diagnostics::log_info);
+                        if whole {
+                            self.adopt_into_project_table(sheet, &body);
+                        }
                     }
                     all_applied &= landed;
                 }

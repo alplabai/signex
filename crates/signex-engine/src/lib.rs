@@ -652,7 +652,16 @@ impl Engine {
         Self::encode(self.document.clone())
     }
 
-    fn encode(mut sheet: SchematicSheet) -> Result<String, EngineError> {
+    fn encode(sheet: SchematicSheet) -> Result<String, EngineError> {
+        Self::encode_as(sheet, None)
+    }
+
+    /// `bodies`: where the library symbol bodies go (#2212); `None` embeds
+    /// them, or keeps a sheet that never got its project's bodies as read.
+    fn encode_as(
+        mut sheet: SchematicSheet,
+        bodies: Option<signex_types::format::BodyStorage<'_>>,
+    ) -> Result<String, EngineError> {
         // The colour of a wire or junction the sheet no longer holds is not
         // written; the engine keeps it so an undo can bring the element back.
         let live: std::collections::HashSet<uuid::Uuid> = sheet
@@ -662,11 +671,14 @@ impl Engine {
             .chain(sheet.junctions.iter().map(|j| j.uuid))
             .collect();
         sheet.net_colors.retain(|id, _| live.contains(id));
-        signex_types::format::SnxSchematic::new(sheet)
-            .write_string()
-            // The typed `FormatError` stays reachable through the io error's
-            // `get_ref()`, so the app can list the objects a refusal names.
-            .map_err(|error| EngineError::SaveFailed(std::io::Error::other(error)))
+        let file = signex_types::format::SnxSchematic::new(sheet);
+        let written = match bodies {
+            Some(bodies) => file.write_string_as(bodies),
+            None => file.write_string(),
+        };
+        // The typed `FormatError` stays reachable through the io error's
+        // `get_ref()`, so the app can list the objects a refusal names.
+        written.map_err(|error| EngineError::SaveFailed(std::io::Error::other(error)))
     }
 
     /// Changes whenever the document changed (a command, undo, redo,
@@ -747,9 +759,20 @@ impl Engine {
         &self,
         measure: impl FnMut(&signex_types::schematic::TextProbe<'_>) -> Option<f64>,
     ) -> Result<String, EngineError> {
+        self.serialize_with_extents_as(None, measure)
+    }
+
+    /// [`Self::serialize_with_extents`] with the library symbol bodies stored
+    /// as `bodies` says (#2212): a sheet of a project leaves them in the
+    /// project's table.
+    pub fn serialize_with_extents_as(
+        &self,
+        bodies: Option<signex_types::format::BodyStorage<'_>>,
+        measure: impl FnMut(&signex_types::schematic::TextProbe<'_>) -> Option<f64>,
+    ) -> Result<String, EngineError> {
         let mut sheet = self.document.clone();
         sheet.text_extents = sheet.text_extents.refreshed(&sheet, measure);
-        Self::encode(sheet)
+        Self::encode_as(sheet, bodies)
     }
 
     /// [`Self::serialize_with_extents`] for a Save As (#2172): the copy being

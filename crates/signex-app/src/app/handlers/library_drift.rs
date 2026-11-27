@@ -8,9 +8,11 @@
 //! * "Update from library" takes the same off-thread read as the Library
 //!   Updates modal's Apply (`dispatch/library/updates.rs`): the worker reads
 //!   the library's symbol and each instance's row fresh, and the completion
-//!   applies them through `Command::ReplaceLibSymbol` - one undo step. The
-//!   engine refuses it when a connected pin would vanish or move; the
-//!   refusal reaches the Messages panel and the sheet is left untouched.
+//!   applies them through `Command::ReplaceLibSymbol` - one undo step, across
+//!   every sheet of the sheet's project that is behind (#2212,
+//!   `updates/project.rs`). The engine refuses it when a connected pin would
+//!   vanish or move; the refusal reaches the Messages panel and nothing is
+//!   changed.
 //! * "Keep" is doing nothing: the choice is not persisted, so the drift
 //!   shows again the next time the sheet is opened.
 
@@ -285,6 +287,7 @@ impl Signex {
             scan_failed: false,
             tracks_pending: false,
             wanted: vec![(lib_id, stamps)],
+            project: None,
         };
         self.spawn_apply_read(input)
     }

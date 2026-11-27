@@ -22,6 +22,10 @@ use signex_library::primitive::SymbolFile;
 use signex_types::schematic::{Point, SymbolTransform, Wire};
 use uuid::Uuid;
 
+// #2212: Update from library for every sheet of a project.
+#[path = "project_symbol_table.rs"]
+mod project_symbol_table;
+
 // ---- #950: content hash is the truth, library_version a stamp both paths move ----
 
 fn version(app: &Signex) -> String {

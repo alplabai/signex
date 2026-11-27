@@ -544,6 +544,7 @@ fn a_paste_into_a_sheet_of_another_project_brings_the_body() {
                 fab_outputs: None,
                 router_tool_diameter: None,
                 bom_alternates: Vec::new(),
+                lib_symbols: Default::default(),
                 requirements: Default::default(),
                 parameters: Default::default(),
                 unknown: Default::default(),

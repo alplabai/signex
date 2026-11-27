@@ -264,6 +264,7 @@ fn project_referencing(dir: &Path, libs: &[PathBuf]) -> ProjectData {
         fab_outputs: None,
         router_tool_diameter: None,
         bom_alternates: Vec::new(),
+        lib_symbols: Default::default(),
         requirements: Default::default(),
         parameters: Default::default(),
         unknown: Default::default(),

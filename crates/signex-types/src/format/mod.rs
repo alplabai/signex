@@ -42,6 +42,7 @@ mod board_options;
 mod board_panel;
 mod board_sketch;
 mod board_teardrops;
+mod body_storage;
 mod drawn_copper;
 mod extras;
 mod finite_toml;
@@ -180,6 +181,7 @@ mod zone_unfilled_tests;
 // Public API re-exports — preserve the `format::…` import paths that
 // signex-app / signex-engine / signex-output rely on.
 pub use board_dimension::{board_uses_dimension_style, dimension_uses_style};
+pub use body_storage::BodyStorage;
 pub use drawn_copper::board_has_drawn_copper;
 pub use header_id::document_id_in_header;
 pub use load_repair::{RepairedObject, SheetLoadRepair};
@@ -194,8 +196,8 @@ pub use pcb_token::{
 };
 pub use sch_rows::{SchComponentRow, SchJunctionRow, SchLabelRow, SchWireRow};
 pub use sch_token::{
-    SNXSCH_FORMAT_BUS_STYLE, SNXSCH_FORMAT_NO_ERC_RULES, SNXSCH_FORMAT_REFINEMENT,
-    SNXSCH_FORMAT_V1, SNXSCH_VERSION, snxsch_token,
+    SNXSCH_FORMAT_BUS_STYLE, SNXSCH_FORMAT_NO_ERC_RULES, SNXSCH_FORMAT_PROJECT_BODIES,
+    SNXSCH_FORMAT_REFINEMENT, SNXSCH_FORMAT_V1, SNXSCH_VERSION, snxsch_token,
 };
 pub use text_size_repair::MAX_TEXT_SIZE_MM;
 pub use tsv::{parse_tsv_block, write_tsv_block};
@@ -304,6 +306,12 @@ pub enum FormatError {
          (refusing to write a header the loader would reject)"
     )]
     TsvForeignColumnShadowsKnown { block: String, column: String },
+    /// #2212: the sheet never got its project's bodies, so it cannot embed them.
+    #[error("the sheet's library symbol bodies were not read from its project; not saved")]
+    BodiesNotLoaded,
+    /// #2212: a refs-only save would leave out a body the project lacks.
+    #[error("the project lacks the library symbol body {body_ref}; the sheet was not saved")]
+    BodyNotInProject { body_ref: String },
     #[error(
         "TSV block {block:?}: foreign column name {prefix:?}... is {len} bytes, \
          over the limit of {max} (refusing to load rather than truncate it)"
@@ -463,11 +471,22 @@ impl SnxSchematic {
     /// build knows: it loaded for viewing but `write_string` refuses to
     /// save it (unknown content would be lost); the caller should warn.
     pub fn is_from_newer_minor(&self) -> bool {
-        SNXSCH_VERSION.is_newer_minor(&self.format) || self.sheet.is_read_only()
+        SNXSCH_VERSION.is_newer_minor(&self.format)
+            || self.sheet.unknown.newer_minor_source.is_some()
     }
 
-    /// Serialise to a TOML+TSV string for writing to disk.
+    /// Serialise to a TOML+TSV string for writing to disk, the bodies
+    /// embedded (a `snxsch/1.5` sheet never hydrated is written as read).
     pub fn write_string(&self) -> Result<String, FormatError> {
+        self.write_with(body_storage::as_read(&self.sheet))
+    }
+
+    /// [`Self::write_string`] with the bodies stored as `storage` says (#2212).
+    pub fn write_string_as(&self, storage: BodyStorage<'_>) -> Result<String, FormatError> {
+        self.write_with(body_storage::plan(&self.sheet, storage)?)
+    }
+
+    fn write_with(&self, bodies: body_storage::BodyWrite<'_>) -> Result<String, FormatError> {
         SNXSCH_VERSION.refuse_save(&self.format)?;
         if let Some(src) = &self.sheet.unknown.newer_minor_source {
             SNXSCH_VERSION.refuse_save(src)?;
@@ -476,14 +495,15 @@ impl SnxSchematic {
 
         // Manifest header — emit as a small TOML document.
         let manifest = SchManifest {
-            format: snxsch_token(&self.sheet).to_string(),
+            format: bodies.token(&self.sheet).to_string(),
+            body_table: bodies.pointer(),
             schematic_id: self.sheet.uuid,
             version: self.sheet.version,
             generator: self.sheet.generator.clone(),
             generator_version: self.sheet.generator_version.clone(),
             paper_size: self.sheet.paper_size.clone(),
             root_sheet_page: self.sheet.root_sheet_page.clone(),
-            unknown: self.sheet.unknown.manifest.clone(),
+            unknown: bodies.manifest_unknown(&self.sheet),
         };
         finite_toml::ensure_finite_manifest(&manifest)?;
         out.push_str(&toml::to_string_pretty(&manifest)?);
@@ -527,7 +547,7 @@ impl SnxSchematic {
             .sheet
             .symbols
             .iter()
-            .map(|s| (s.uuid.to_string(), SymbolExtras::from_symbol(s)))
+            .map(|s| (s.uuid.to_string(), bodies.symbol_extras(&self.sheet, s)))
             .filter(|(_, e)| !e.is_default())
             .collect();
 
@@ -539,7 +559,7 @@ impl SnxSchematic {
             .filter(|(_, e)| !e.is_default())
             .collect();
 
-        let sheet_extras = SheetExtras::from_sheet(&self.sheet);
+        let sheet_extras = bodies.sheet_extras(&self.sheet);
         let sheet_extras_opt = if sheet_extras.is_default() {
             None
         } else {
@@ -716,10 +736,18 @@ impl SnxSchematic {
                     .then(|| format.clone()),
                 load_repairs: Vec::new(),
                 source_hash: None,
+                bodies_pending: false,
+                body_table: None,
             },
         };
+        body_storage::on_read(&mut sheet, &format, raw.body_table);
         sheet.upgrade_unversioned_bodies();
-        let body_repairs = sheet.repair_dangling_body_refs();
+        // A 1.5 sheet's bodies are in its project: they dangle until hydrated.
+        let body_repairs = if sheet.unknown.bodies_pending {
+            Vec::new()
+        } else {
+            sheet.repair_dangling_body_refs()
+        };
         sheet.unknown.load_repairs = uuid_repair::repair_duplicate_uuids(&mut sheet);
         sheet.unknown.load_repairs.splice(0..0, body_repairs);
         let dangling = refinement_extras::drop_dangling_references(&mut sheet);
@@ -749,6 +777,9 @@ struct SchManifest {
     paper_size: String,
     #[serde(default)]
     root_sheet_page: String,
+    /// The `.snxprj` holding a `snxsch/1.5` sheet's bodies (#2212).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    body_table: Option<String>,
     /// Foreign manifest keys, re-emitted verbatim (see [`UnknownFields`]).
     #[serde(flatten)]
     unknown: UnknownFields,
@@ -789,6 +820,8 @@ struct SchRaw {
     paper_size: String,
     #[serde(default)]
     root_sheet_page: String,
+    #[serde(default)]
+    body_table: Option<String>,
     #[serde(default)]
     sheets: SchSheetsRaw,
     #[serde(default)]

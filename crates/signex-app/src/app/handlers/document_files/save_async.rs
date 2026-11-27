@@ -76,6 +76,12 @@ impl Signex {
         self.refuse_save_while_path_op(&target)?;
         self.refuse_while_project_moves(&source, "save")?;
         self.refuse_while_project_moves(&target, "save")?;
+        // A plain save of a project sheet may leave its library symbol
+        // bodies in the project's table (#2212); a Save As embeds them.
+        let refs_only = save_as_from
+            .is_none()
+            .then(|| self.prepare_project_bodies(&source))
+            .flatten();
         let engine = self
             .document_state
             .engines
@@ -96,7 +102,7 @@ impl Signex {
                 measure,
             )
         } else {
-            engine.serialize_with_extents(measure)
+            self.encode_sheet_for_save(engine, refs_only.as_ref(), measure)
         };
         let bytes = encoded
             .with_context(|| format!("encode schematic {}", source.display()))?

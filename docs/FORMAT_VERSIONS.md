@@ -32,8 +32,11 @@ format declares only its own table row below.
   `snxpcb/1.12` when it has a layout plan (#2942), a length-matching group
   (#2797), a teardrop rule other than the default
   (`[board_options.teardrops]`) or a pour with corners other than Sharp
-  (#2578) or a hatched fill (#2579). A project stays `snxprj/1`, byte for
-  byte, and writes `snxprj/1.1` when it has variant settings. A build that
+  (#2578) or a hatched fill (#2579). A sheet saved as part of
+  its project writes `snxsch/1.5` with its library symbol bodies left in the
+  project's table (#2212). A project stays `snxprj/1`, byte for
+  byte, writes `snxprj/1.1` when it has variant settings and `snxprj/1.2`
+  when it holds library symbol bodies. A build that
   reads only the lower token opens such a sheet or board read-only. A project
   is different: a released build refuses a `snxprj/1.1` project on load; see
   the `.snxprj` variant settings row below.
@@ -67,7 +70,8 @@ format declares only its own table row below.
 
 | File | Writes | Reads | Newer minor | No token |
 |---|---|---|---|---|
-| `.snxsch` | `snxsch/1.1`, `1.2` with a No-ERC rule list, `1.3` with Schematic Refinement content, `1.4` with a bus's own width or colour | `snxsch/1`, `1.1`, `1.2`, `1.3`, `1.4` | opens read-only | refused |
+| `.snxsch` | `snxsch/1.1`, `1.2` with a No-ERC rule list, `1.3` with Schematic Refinement content, `1.4` with a bus's own width or colour | `snxsch/1`, `1.1`, `1.2`, `1.3`, `1.4`, `1.5` | opens read-only | refused |
+| `.snxsch`, sheet of a project | `snxsch/1.5` when the sheet is saved as part of its project, holds at least one library symbol body and the project file on disk holds every one of them (#2212; DECISIONS 2026-11-27): the bodies are left out, each symbol names its body by `body_ref` and the manifest's `body_table` names the `.snxprj`, relative to the sheet's folder (`format::BodyStorage::Project`). Otherwise, and for a standalone sheet, the tokens above with the bodies embedded, byte for byte. A 1.5 sheet read without its project stays read-only, its parts drawn as missing bodies. A 1.4 build would draw every part without pins | adds `snxsch/1.5` | opens read-only | refused |
 | `.snxpcb` | `snxpcb/1.4`; `1.5` with layer colours; `1.6` with rooms | `snxpcb/1` to `snxpcb/1.6` | opens read-only | refused |
 | `.snxpcb`, board sketch targets | `snxpcb/1.7` while the board sketch carries a slot, pour, mechanical drawing or component anchor (decision 2, 2026-11-20), or a reference dimension, pattern link, pattern mirror or pad override (decisions 5, 9, 10), rooms or not; else the token above, byte for byte | adds `snxpcb/1.7` | opens read-only | refused |
 | `.snxpcb`, stackup name, patterned targets, numbering sweep | `snxpcb/1.8` while `[stackup]` carries `stack_name` (mockup row 105, #2833), an array or mirror repeats a baked target (a source on or connected to one; #2517), or an array's numbering sweep is not row by row (mockup row 126), whatever else the board holds; else the tokens above, byte for byte | adds `snxpcb/1.8` | opens read-only | refused |
@@ -84,6 +88,7 @@ format declares only its own table row below.
 | BOM template | `snxbomt/1` (a BOM column preset with computed columns, #1988; `docs/BOM_COLUMNS.md`). An unknown key is refused, so a newer template is never rewritten without it | `snxbomt/1` | refused | refused |
 | `.snxprj` | `snxprj/1` | `snxprj/1` | opens read-only | read as `snxprj/1` |
 | `.snxprj`, variant settings | `snxprj/1.1` while `variant_settings` is not empty (a default variant or a part entry, a channel's copy of a part on a repeated sheet included, #2662; `project::snxprj_token`; DECISIONS 2026-11-25); else `snxprj/1`, byte for byte. A `snxprj/1` build would keep the section but not follow a variant rename or removal. Builds released before this policy (v26.11.0 and earlier) refuse any newer minor on load, so they refuse a 1.1 project rather than open it read-only | adds `snxprj/1.1` | opens read-only | read as `snxprj/1` |
+| `.snxprj`, library symbol bodies | `snxprj/1.2` while `lib_symbols` holds a body (one table per project: every version keyed by body ref, and the current version of each library symbol; #2212; `project::snxprj_token`; DECISIONS 2026-11-27), whatever else the project holds, and while an unreadable `lib_symbols` value is kept as written; else the tokens above, byte for byte. A 1.1 build would keep the key but never add a body a sheet needs | adds `snxprj/1.2` | opens read-only | read as `snxprj/1` |
 | `.snxlib` | `snxlib/2` | `snxlib/2` | refused | refused |
 | `.snxfpt` | `snxfpt/1.1`, `1.2` with sketch links (reference dimensions, pattern sources and mirrors, per-instance pad overrides), or `1.3` with generated features (silkscreen outline, pad clearance, pin 1 marker, assembly outline; mockup row 124, #2834) or a pattern numbering sweep other than row by row (mockup row 126), whatever else it holds; `1.4` while a pad or a sketch pad sets its own thermal relief air gap, spoke width or spoke count (#2593: the `thermal_air_gap`, `thermal_spoke_width` and `thermal_spokes` pad columns, the sketch pad's `stack.thermal`), whatever else it holds. A 1.3 build refuses the pad columns and would drop the sketch pad's values on save | `snxfpt/1`, `1.1`, `1.2`, `1.3`, `1.4` | refused | refused |
 | `.snxfpt`, embedded 3D models | `snxfpt/1.4` while the file embeds a STEP model a footprint attaches (`[[models]]`, #3107/#3108; DECISIONS 2026-11-26), whatever else it holds; else the tokens above, byte for byte, and removing the last model writes the lower token again. A 1.3 build would ignore the section and drop the models on save | `snxfpt/1.4`, as above | refused | refused |
@@ -125,6 +130,16 @@ rows, written only when some pad sets one. A build that does not know the
 column keeps it as a foreign cell and writes it back unchanged, and it draws
 no thermal relief spokes at all, so it reads nothing differently because of
 the cell. A free pad has no such key: its own values are refused on save.
+
+**`snxsch/1.5` and `snxprj/1.2`.** A build that reads up to `snxsch/1.4`
+opens a 1.5 sheet read-only: it finds no bodies, so it would draw every part
+without pins. A build that reads up to `snxprj/1.1` opens a 1.2 project
+read-only. Migration writes nothing on open: a 1.1-1.4 sheet's bodies join
+the project's table when the sheet is saved. That save writes the sheet with
+its bodies still embedded and, in the same Ctrl+S, the `.snxprj` with the
+table; a later save of the sheet leaves its bodies out, since only then does
+the project file on disk hold them (`docs/architecture/snxprj-format.md`,
+"Library symbol bodies").
 
 **`.snxprj` stays `snxprj/1`.** The Schematic Refinement project settings
 (`schematic_design`: channel naming, harness definitions, differential pair
