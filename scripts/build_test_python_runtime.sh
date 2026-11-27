@@ -38,7 +38,7 @@ PBS_URL="https://github.com/astral-sh/python-build-standalone/releases/download/
 # Must agree with signex_cell_runtime's WORKER_PROTOCOL and MANIFEST_FORMAT.
 WORKER_PROTOCOL=1
 MANIFEST_FORMAT=signex-python-runtime/1
-LIBRARIES=(numpy==2.1.2 matplotlib==3.9.2 pint==0.24.3)
+LIBRARIES=(numpy==2.1.2 matplotlib==3.9.2 pint==0.24.4)
 
 repo=$(cd "$(dirname "$0")/.." && pwd)
 data=$(mkdir -p "$1" && cd "$1" && pwd)
