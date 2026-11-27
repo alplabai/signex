@@ -3,13 +3,17 @@
 //! footer counting blocks and connections with the mockup's hint. The view
 //! switch puts the Power tree and its rails there instead; the export
 //! popover sits over the canvas. The Re-sync review (mockup row 210) takes
-//! Properties' place while it is open.
+//! Properties' place while it is open. The sync check's status sits in the
+//! toolbar and its banner above the canvas (`sync`, #3179).
 
 mod export;
 mod power_tree;
 mod properties;
 mod review;
+mod sync;
 mod toolbar;
+#[cfg(test)]
+mod toolbar_tests;
 
 use std::path::PathBuf;
 
@@ -170,11 +174,7 @@ fn tab<'a>(
 ) -> Element<'a, TabEvent> {
     let (main, side) = match editor.tab.view {
         DiagramView::Blocks => (
-            diagram_canvas(
-                editor,
-                canvas_look(look, editor.tab.show_ground),
-                review::preview_tags(look),
-            ),
+            blocks_main(look, editor),
             match &editor.tab.review {
                 Some(open) => review::view(look, open),
                 None => properties::view(look, editor),
@@ -215,6 +215,24 @@ fn tab<'a>(
     .toolbar(toolbar::view(look, editor, variant))
     .footer(footer(look, editor))
     .view()
+}
+
+/// The Block diagram view's canvas, with the out-of-sync banner above it
+/// (#3179) and an empty diagram's line over it (#3178).
+fn blocks_main<'a>(look: Look<'a>, editor: OpenDiagram<'a>) -> Element<'a, TabEvent> {
+    let canvas = diagram_canvas(
+        editor,
+        canvas_look(look, editor.tab.show_ground),
+        review::preview_tags(look),
+    );
+    let canvas = match sync::empty_state(look, editor) {
+        Some(line) => stack![canvas, line].boxed(),
+        None => canvas,
+    };
+    match sync::banner(look, editor) {
+        Some(banner) => sync::over_canvas(banner, canvas),
+        None => canvas,
+    }
 }
 
 /// "4 blocks · 4 connections", and how the canvas is used.

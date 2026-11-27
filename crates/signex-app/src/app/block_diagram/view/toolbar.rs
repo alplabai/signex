@@ -1,7 +1,8 @@
 //! The toolbar (mockup row 171): the view switch and Re-sync, then the
 //! Select and Connect tools, Add Block, Add Port, Group and Delete, Undo,
 //! Redo, Save and Fit, and the SVG and PDF… exports, with the Variant field
-//! and Show GND. The Power tree view keeps the switch, Re-sync and Variant. A tool that has nothing to act on is
+//! and Show GND. The sync check's status follows Re-sync (#3179). The Power
+//! tree view keeps the switch, Re-sync and Variant. A tool that has nothing to act on is
 //! greyed with the reason as its hint; on a read-only diagram every edit is
 //! greyed and the end of the bar says so.
 
@@ -40,7 +41,7 @@ pub(super) fn view<'a>(
         };
         tool(look, label, false, on_press, hint)
     };
-    let head = Toolbar::new()
+    let mut head = Toolbar::new()
         .push(views(look, editor))
         .separator()
         .push(edit(
@@ -49,21 +50,17 @@ pub(super) fn view<'a>(
             true,
             ids::BLOCK_DIAGRAM_RESYNC_TIP,
             ids::BLOCK_DIAGRAM_RESYNC_TIP,
-        ))
-        .separator()
-        .push(variant_field(look, variant));
+        ));
+    // The sync check's status beside Re-sync (#3179, mockup row 171).
+    if let Some(status) = super::sync::status(look, editor) {
+        head = head.push(status);
+    }
+    let head = head.separator().push(variant_field(look, variant));
     if editor.tab.view == DiagramView::PowerTree {
         return head;
     }
-    let show_ground = checkbox(editor.tab.show_ground)
-        .style(crate::panels::form_look::checkbox_style)
-        .size(TS.body)
-        .labelled(look.t(ids::BLOCK_DIAGRAM_SHOW_GND))
-        .text_size(TS.dense)
-        .on_toggle(TabEvent::ShowGroundToggled)
-        .boxed();
     let mut bar = head
-        .push(show_ground)
+        .push(show_ground(look, editor.tab.show_ground))
         .separator()
         .push(tools(look, editor))
         .separator()
@@ -163,6 +160,32 @@ pub(super) fn view<'a>(
         );
     }
     bar
+}
+
+/// Show GND (mockup row 171), its label in the toolbar's text ink (#3182):
+/// the form checkbox's box, whose label colour would fall back to the
+/// window's default text and read white on the light toolbar.
+pub(super) fn show_ground<'a>(look: Look<'a>, on: bool) -> Element<'a, TabEvent> {
+    let ink = ti(look.tokens.text);
+    checkbox(on)
+        .style(move |theme, status| toolbar_checkbox_style(theme, status, ink))
+        .size(TS.body)
+        .labelled(look.t(ids::BLOCK_DIAGRAM_SHOW_GND))
+        .text_size(TS.dense)
+        .on_toggle(TabEvent::ShowGroundToggled)
+        .boxed()
+}
+
+/// A toolbar checkbox: the form checkbox's box with its label in `ink`.
+pub(super) fn toolbar_checkbox_style(
+    theme: &iced::Theme,
+    status: iced::widget::checkbox::Status,
+    ink: iced::Color,
+) -> iced::widget::checkbox::Style {
+    iced::widget::checkbox::Style {
+        text_color: Some(ink),
+        ..crate::panels::form_look::checkbox_style(theme, status)
+    }
 }
 
 /// The Variant field: one variant at a time (mockup row 171).

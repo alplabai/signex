@@ -8,9 +8,20 @@ tab behaves.
 
 ## Opening and making one
 
-- File ▸ New ▸ Block Diagram (`new_block_diagram`) makes an empty diagram
-  named after the open project, in the project's folder, and opens it
-  unsaved. Greyed with no project open.
+- File ▸ New ▸ Block Diagram (`new_block_diagram`), and Add New ▸ Block
+  Diagram on a project in the Projects tree, make a diagram named after the
+  project, in the project's folder, and open it unsaved, filled from the
+  sheet hierarchy at once by the tab's own Re-sync (one undo step, nothing
+  written; #3178). When a diagram is open, being read or found in the folder
+  under that name, the new one takes the next free `<project>-2`, `-3`…; it
+  never replaces one. An empty diagram shows "No blocks yet" with Re-sync
+  over its canvas once no check and no Re-sync (the fill) is running, with
+  the reason when the hierarchy could not be read.
+  The command run with operands (CLI, agent) makes an empty diagram. File ▸
+  New is greyed with no project open.
+- Project ▸ Block Diagram ▸ Generate Block Diagram and Regenerate Block
+  Diagram run the two commands on the project in view, as the palette does
+  ([MENU_BAR.md](MENU_BAR.md#project-block-diagram)).
 - File ▸ Open, or `open_document`, on a `.snxblk` reads the file in a task
   and opens its tab when the read lands. A file from a newer Signex opens
   read-only: the toolbar's edits are greyed with the reason, and the bar
@@ -47,6 +58,23 @@ tab behaves.
   unchecked block is not remembered: the next Re-sync lists it again,
   checked. A Re-sync run while the side sheet is open and finding nothing
   to unlink shows "Nothing to change".
+- The sync status (#3179, mockup row 171) follows Re-sync on the toolbar:
+  "In sync · 4 sheets · 4 connections", or an amber "2 changes in the
+  hierarchy" pill with an amber banner above the canvas ("The hierarchy
+  changed since this diagram was built.") offering Re-sync and Show
+  changes, which lists each change in the banner. A diagram is checked when
+  it opens, when its tab is picked in the tab strip (a click or the "+N"
+  menu; a tab that comes to the front another way waits for the next
+  trigger), when a folder probe sees a change (a sheet saved or changed on
+  disk) and after a Re-sync lands, or after its review's Apply when it
+  opened one; never on an unsaved keystroke. The check runs the listing
+  regenerate off the update thread on a copy of the diagram as the tab
+  holds it, unlinking counted, so a block whose sheet left the project
+  counts as a change. It never changes the diagram, its history or its
+  file; the answer of a check overtaken by a newer one is dropped, also
+  across a close and reopen of the tab. What the hierarchy holds stays in
+  the tab's view state (`sync.derived`), never in the `.snxblk`. Drawing new
+  connections in amber until Re-sync is left for a later change.
 - On the canvas a click picks a block, a port, a connection or a group's
   frame; Shift adds to the selection. A drag on a block moves it and lands
   as one edit on release; a drag on empty canvas, or with the middle

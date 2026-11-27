@@ -61,7 +61,7 @@ use crate::app::core::block_diagram_editor as state;
 pub use io::{DiagramFile, FileFailure};
 pub use state::{
     BlockDiagramEditor, BlockDiagramViewState, BlockDiagrams, Camera, DiagramItem, DiagramTool,
-    DiagramView, ExportKind, ExportPage, ExportPaper, PropertyField, ResyncReview,
+    DiagramView, ExportKind, ExportPage, ExportPaper, PropertyField, ResyncReview, SyncState,
 };
 
 /// Whether `link` is a ground connection, which Show GND hides: a power
@@ -206,6 +206,8 @@ pub enum TabEvent {
     Review(ReviewEvent),
     /// Re-sync: the diagram rebuilt from the sheet hierarchy, layout kept.
     ResyncPressed,
+    /// The out-of-sync banner's Show changes (`true`) or Hide changes.
+    ShowChangesToggled(bool),
     Export(ExportEvent),
 }
 

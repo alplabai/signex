@@ -8,9 +8,14 @@
 //! regenerate a person runs lists its changes and applies nothing; the
 //! block diagram tab's Re-sync applies them (`Requested { apply: true }`)
 //! into the open diagram, as an undo step (`tab_merge`). A run that writes
-//! the file holds it as a project write until it lands.
+//! the file holds it as a project write until it lands. The sync check
+//! (`check`, #3179) runs the listing regenerate on a copy of an open
+//! diagram and only tells its tab what it found.
 //! Rules: `docs/architecture/snxblk-format.md`, "Generate and regenerate".
 
+mod check;
+#[cfg(test)]
+mod check_tests;
 mod job;
 #[cfg(test)]
 mod no_id_tests;
@@ -23,6 +28,7 @@ mod tab_merge_tests;
 #[cfg(test)]
 pub(crate) mod tests;
 
+pub use check::SyncChecked;
 pub(crate) use operands::{generate_block_diagram, regenerate_block_diagram};
 pub use tab_merge::TabMerge;
 
@@ -44,6 +50,8 @@ pub enum BlockDiagramSyncMsg {
     Requested { regenerate: bool, apply: bool },
     /// A run landed.
     Synced(Box<SyncLanded>),
+    /// A sync check of an open diagram landed (#3179).
+    Checked(Box<SyncChecked>),
 }
 
 /// A finished run and whom to answer.
@@ -68,17 +76,23 @@ impl Signex {
     ) -> Task<Message> {
         match msg {
             BlockDiagramSyncMsg::Requested { regenerate, apply } => {
-                self.request_block_diagram_sync(regenerate, apply)
+                let diagram = self.block_diagram_tab_in_window(true);
+                self.request_block_diagram_sync(diagram, regenerate, apply)
             }
             BlockDiagramSyncMsg::Synced(landed) => self.land_block_diagram_sync(*landed),
+            BlockDiagramSyncMsg::Checked(checked) => self.land_sync_check(*checked),
         }
     }
 
-    /// A person's run on the project in view, through the same handler an
-    /// agent runs.
-    fn request_block_diagram_sync(&mut self, regenerate: bool, apply: bool) -> Task<Message> {
-        // A diagram in view is the one run on, in its own project.
-        let diagram = self.block_diagram_tab_in_window(true);
+    /// A person's run on the project of `diagram` (the diagram in view, or
+    /// the one whose tab asked), else the project in view, through the same
+    /// handler an agent runs.
+    pub(crate) fn request_block_diagram_sync(
+        &mut self,
+        diagram: Option<PathBuf>,
+        regenerate: bool,
+        apply: bool,
+    ) -> Task<Message> {
         let project = match &diagram {
             Some(path) => crate::app::block_diagram::project_holding(&self.document_state, path),
             None => self
@@ -97,7 +111,7 @@ impl Signex {
         } else {
             ("generate_block_diagram", Vec::new())
         };
-        if let Some(path) = diagram {
+        if let Some(path) = &diagram {
             let path = path.to_string_lossy().into_owned();
             operands.push(("path", OperandValue::Path(path)));
         }
@@ -105,6 +119,11 @@ impl Signex {
         if let CommandOutcome::Disabled { reason } = outcome {
             let why = reason.render(&self.ui_state.i18n);
             self.say_block_diagram_refused(&why);
+            // The tab's own status says why too (#3179): a refused fill
+            // leaves the new diagram's empty-state line with the reason.
+            if let Some(path) = &diagram {
+                return Task::batch([task, self.check_block_diagram_sync(path)]);
+            }
         }
         task
     }
@@ -120,11 +139,20 @@ impl Signex {
         if let Some(target) = &written_to {
             self.end_project_write(target);
         }
+        // The tab's Re-sync is checked again once it lands (#3179).
+        let resynced = merge.as_ref().map(|merge| merge.path.clone());
+        if let Some(tab) = (resynced.as_ref()).and_then(|path| self.open_diagram_view_mut(path)) {
+            tab.sync.resyncing = false;
+        }
         let result = match (merge, result) {
             (Some(merge), Ok(answer)) => self.merge_into_tab(merge).map(|()| answer),
             (_, result) => result,
         };
-        match waiting {
+        let check = match &resynced {
+            Some(path) => self.check_block_diagram_sync(path),
+            None => Task::none(),
+        };
+        let answered = match waiting {
             Some(waiting) => {
                 self.finish_waiting_command(waiting, &project, move |_| match result {
                     Ok(answer) => CommandOutcome::Answered(answer),
@@ -135,7 +163,8 @@ impl Signex {
                 self.say_block_diagram_result(&result);
                 Task::none()
             }
-        }
+        };
+        Task::batch([answered, check])
     }
 
     /// What a person's run did, in Messages.
