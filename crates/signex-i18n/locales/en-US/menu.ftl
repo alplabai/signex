@@ -244,7 +244,10 @@ ctx-fp-pad = Pad
 ctx-fp-track = Track
 ctx-fp-polygon-region = Polygon (Region)
 ctx-fp-string-text = String (Text)
-ctx-fp-selection = Selection
+# Empty-canvas menu: the launcher of the grid step list.
+ctx-fp-grid = Grid
+# Tooltip of the greyed Paste row when the clipboard holds no pad.
+ctx-fp-paste-no-pad = The clipboard holds no pad to paste
 # Header of the menu on a pad. { $number } is the pad number.
 ctx-fp-pad-header = Pad { $number }
 ctx-fp-pad-actions = Pad Actions

@@ -165,7 +165,8 @@ define_ids! {
         CTX_FP_TRACK = "ctx-fp-track";
         CTX_FP_POLYGON_REGION = "ctx-fp-polygon-region";
         CTX_FP_STRING_TEXT = "ctx-fp-string-text";
-        CTX_FP_SELECTION = "ctx-fp-selection";
+        CTX_FP_GRID = "ctx-fp-grid";
+        CTX_FP_PASTE_NO_PAD = "ctx-fp-paste-no-pad";
         CTX_FP_PAD_HEADER = "ctx-fp-pad-header";
         CTX_FP_PAD_ACTIONS = "ctx-fp-pad-actions";
         CTX_FP_ROTATE_90 = "ctx-fp-rotate-90";

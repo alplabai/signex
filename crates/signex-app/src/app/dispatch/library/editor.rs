@@ -349,6 +349,9 @@ impl Signex {
             FootprintEditorMsg::CaptureFilterPreset => {
                 return self.capture_footprint_filter_preset(&path);
             }
+            FootprintEditorMsg::ContextMenuAction(
+                crate::library::editor::footprint::state::FootprintContextAction::OpenGridPicker,
+            ) => self.open_grid_picker_from_context_menu(&path),
             _ => {}
         }
 
@@ -409,6 +412,41 @@ impl Signex {
             "primitive editor event: no matching tab state",
         );
         Task::none()
+    }
+
+    /// The right-click menu's Grid ▸ (#2599): the grid step list opens on
+    /// the editor at `path`, where its menu stood, in the undocked window
+    /// that shows it (else the main window). The editor then closes the menu.
+    fn open_grid_picker_from_context_menu(&mut self, path: &std::path::Path) {
+        let Some(menu) = self
+            .document_state
+            .footprint_editors
+            .get(path)
+            .and_then(|editor| editor.state.context_menu.as_ref())
+        else {
+            return;
+        };
+        let (x, y) = (menu.x, menu.y);
+        let shows_path = |window: iced::window::Id| {
+            self.document_state
+                .tab_shown_in_window(window, &self.ui_state)
+                .and_then(|tab| tab.kind.as_footprint_editor())
+                .is_some_and(|shown| shown == path)
+        };
+        let owner = self
+            .ui_state
+            .windows
+            .keys()
+            .copied()
+            .find(|&window| self.overlay_owner(window).is_some() && shows_path(window));
+        self.interaction_state.grid_picker = Some(crate::app::GridPickerState {
+            x,
+            y,
+            target: path.to_path_buf(),
+            owner,
+            hovered_step_mm: None,
+            opens_upward: false,
+        });
     }
 
     /// Task 6 / #1639 — capture the editor's current selection filter as a

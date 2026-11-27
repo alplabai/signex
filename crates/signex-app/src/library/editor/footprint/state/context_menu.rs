@@ -29,11 +29,16 @@ pub enum FootprintContextTarget {
 pub enum FootprintContextSubmenu {
     Place,
     View,
-    Selection,
     /// Pad operations (rotate, flip layer, the planned custom-pad rows).
     PadActions,
     /// The align and distribute operations on the pad selection.
     Align,
+}
+
+impl FootprintContextSubmenu {
+    /// Every submenu, for tests that open each in turn.
+    #[cfg(test)]
+    pub const ALL: [Self; 4] = [Self::Place, Self::View, Self::PadActions, Self::Align];
 }
 
 /// v0.26 — actions issued from the context menu that don't already
@@ -43,6 +48,14 @@ pub enum FootprintContextAction {
     SelectAllPads,
     DeselectAll,
     FitToWindow,
+    /// One zoom pill step in, about the canvas centre.
+    ZoomIn,
+    /// One zoom pill step out, about the canvas centre.
+    ZoomOut,
+    /// Open the grid step list on this editor at the menu's place. The
+    /// list lives beside the editors, so the dispatcher answers it
+    /// (`handle_footprint_primitive_edit`); the editor only closes the menu.
+    OpenGridPicker,
     /// A row of the menu on a pad: closes the menu, then runs the action.
     OnSelection(SelectionAction),
 }

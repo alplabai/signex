@@ -1,7 +1,8 @@
 //! Right-click canvas context menu for the footprint editor.
 //!
-//! - On bare canvas: Find Similar, Place ▸, Selection ▸, View ▸, Paste
-//!   (with a pad on the clipboard), Properties.
+//! - On bare canvas, as the sheet canvas menu: Paste (greyed with its
+//!   reason without a pad on the clipboard), Select All, Deselect All,
+//!   Place ▸, Grid ▸ (the grid step list), View ▸ (Fit, Zoom In, Zoom Out).
 //! - On a pad (the selection): Move Selection By…, Align ▸, Rotate
 //!   Selection, Flip Selection, Rectangular Pattern…, Edit Sketch,
 //!   Properties, Pad Actions ▸, Cut, Copy, Paste, Find Similar, and
@@ -109,8 +110,37 @@ pub(super) fn menu_entries(
     Some(menu.entries)
 }
 
+/// The sheet canvas menu's working rows (#2599): Paste, Select All and
+/// Deselect All, then Place ▸, Grid ▸ and View ▸. Every row acts.
 fn empty_canvas_rows(menu: &mut Menu<'_>, has_clipboard: bool) {
-    menu.command_disabled("find_similar_objects", ic::icon_dd_find_similar(ICON_THEME));
+    // Paste pastes the clipboard pad at the last known cursor position;
+    // greyed, with the reason, while the clipboard holds no pad.
+    if has_clipboard {
+        menu.command_row(
+            "paste",
+            ic::icon_dd_paste(ICON_THEME),
+            FootprintEditorMsg::PastePad,
+        );
+    } else {
+        menu.command_greyed_because(
+            "paste",
+            ic::icon_dd_paste(ICON_THEME),
+            menu_ids::CTX_FP_PASTE_NO_PAD,
+        );
+    }
+    let (label, keys) = (menu.command_label("select_all"), menu.keys("select_all"));
+    menu.row(
+        label,
+        ic::icon_dd_select_all(ICON_THEME),
+        keys,
+        action(FootprintContextAction::SelectAllPads),
+    );
+    let (label, keys) = (
+        menu.text(menu_ids::CTX_DESELECT_ALL),
+        menu.keys("unselect_all"),
+    );
+    let item = DropdownItem::new(label, menu.msg(action(FootprintContextAction::DeselectAll)));
+    menu.push(item, keys);
     menu.separator();
 
     // Place ▸ switches the Pads-mode tool; the rest of the Pads palette
@@ -132,19 +162,15 @@ fn empty_canvas_rows(menu: &mut Menu<'_>, has_clipboard: bool) {
         }
     }
 
-    if menu.submenu(
-        menu_ids::CTX_FP_SELECTION,
-        ic::icon_dd_select_all(ICON_THEME),
-        FootprintContextSubmenu::Selection,
-    ) {
-        let (label, keys) = (menu.command_label("select_all"), menu.keys("select_all"));
-        menu.child(label, keys, action(FootprintContextAction::SelectAllPads));
-        let (label, keys) = (
-            menu.text(menu_ids::CTX_DESELECT_ALL),
-            menu.keys("unselect_all"),
-        );
-        menu.child(label, keys, action(FootprintContextAction::DeselectAll));
-    }
+    // Grid ▸ opens the grid step list (the status bar's picker) on this
+    // editor, where the menu stood.
+    let item = DropdownItem::new(
+        menu.text(menu_ids::CTX_FP_GRID),
+        menu.msg(action(FootprintContextAction::OpenGridPicker)),
+    )
+    .icon(ic::icon_dd_align_grid(ICON_THEME))
+    .submenu();
+    menu.push(item, String::new());
 
     if menu.submenu(
         menu_ids::MENU_VIEW,
@@ -157,23 +183,15 @@ fn empty_canvas_rows(menu: &mut Menu<'_>, has_clipboard: bool) {
             "V, F".to_string(),
             action(FootprintContextAction::FitToWindow),
         );
+        // The zoom pill's steps, about the canvas centre.
+        for (id, zoom) in [
+            ("zoom_in_at_cursor", FootprintContextAction::ZoomIn),
+            ("zoom_out_at_cursor", FootprintContextAction::ZoomOut),
+        ] {
+            let label = menu.command_label(id);
+            menu.child(label, String::new(), action(zoom));
+        }
     }
-
-    // Paste appears only with a pad on the clipboard; it pastes at the
-    // last known cursor position.
-    if has_clipboard {
-        menu.command_row(
-            "paste",
-            ic::icon_dd_paste(ICON_THEME),
-            FootprintEditorMsg::PastePad,
-        );
-        menu.separator();
-    }
-    menu.command_row_without_keys(
-        "edit_selected_object_properties",
-        ic::icon_dd_properties(ICON_THEME),
-        FootprintEditorMsg::CloseContextMenu,
-    );
 }
 
 fn pad_rows(menu: &mut Menu<'_>, header: String, has_clipboard: bool) {
@@ -419,6 +437,18 @@ impl Menu<'_> {
     ) {
         let label = self.command_label(id);
         self.row(label, icon, String::new(), msg);
+    }
+
+    /// A command row greyed because it cannot run here, with `reason` as
+    /// its tooltip; it keeps the command's text and key.
+    fn command_greyed_because(&mut self, id: &'static str, icon: Handle, reason: MessageId) {
+        let item = DropdownItem::passive(self.command_label(id))
+            .icon(icon)
+            .disabled(true)
+            .tooltip(self.text(reason))
+            .command(id);
+        let keys = self.keys(id);
+        self.push(item, keys);
     }
 
     fn command_disabled(&mut self, id: &'static str, icon: Handle) {

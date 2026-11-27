@@ -249,9 +249,11 @@ fn the_silk_menu_ends_with_delete() {
     assert!(matches!(msg, Some(FootprintEditorMsg::DeleteSilkF)));
 }
 
-/// The empty-canvas menu keeps its rows: no selection rows, no Delete.
+/// #2599: the empty-canvas menu holds the sheet canvas menu's working rows,
+/// in its order: Paste, Select All (and Deselect All), Place ▸, Grid ▸,
+/// View ▸. No selection rows, no Delete, no Find Similar, no Properties.
 #[test]
-fn the_empty_canvas_menu_is_unchanged() {
+fn the_empty_canvas_menu_lists_the_sheet_menus_working_rows() {
     let editor = editor_with_menu(FootprintContextTarget::Empty, None);
     let labels: Vec<String> = rows(&editor, &keymap_with(Vec::new()))
         .into_iter()
@@ -260,11 +262,301 @@ fn the_empty_canvas_menu_is_unchanged() {
     assert_eq!(
         labels,
         [
-            "Find Similar Objects...",
+            "Paste",
+            "Select All",
+            "Deselect All",
             "Place",
-            "Selection",
-            "View",
-            "Properties...",
+            "Grid",
+            "View"
         ]
     );
+    let items = items(false, &[]);
+    for launcher in ["Place", "Grid", "View"] {
+        let item = items.iter().find(|i| i.label == launcher).expect("row");
+        assert!(item.submenu, "{launcher} draws the submenu chevron");
+    }
+}
+
+/// #2599: Paste is always shown; without a pad on the clipboard it is greyed
+/// and says why, with one it pastes.
+#[test]
+fn paste_is_greyed_with_its_reason_until_the_clipboard_holds_a_pad() {
+    let without = items(false, &[]);
+    let paste = without.iter().find(|i| i.label == "Paste").expect("row");
+    assert!(paste.disabled && paste.on_press.is_none());
+    assert_eq!(
+        paste.tooltip.as_deref(),
+        Some("The clipboard holds no pad to paste")
+    );
+
+    let with = items(true, &[]);
+    let paste = with.iter().find(|i| i.label == "Paste").expect("row");
+    assert!(!paste.disabled);
+    assert!(matches!(
+        footprint_msg(paste),
+        Some(FootprintEditorMsg::PastePad)
+    ));
+}
+
+type Item = signex_widgets::active_bar_dropdown::DropdownItem<LibraryMessage>;
+
+/// Every row of the empty-canvas menu, closed and then with each submenu in
+/// `open` expanded in turn; a row seen twice (a launcher) is listed once,
+/// as it shows with its submenu closed.
+fn items(has_clipboard: bool, open: &[FootprintContextSubmenu]) -> Vec<Item> {
+    let en = signex_i18n::I18n::en_us_ref();
+    let keymap = keymap_with(Vec::new());
+    let mut seen: Vec<Item> = Vec::new();
+    let submenus = std::iter::once(None).chain(open.iter().copied().map(Some));
+    for submenu in submenus {
+        let editor = editor_with_menu(FootprintContextTarget::Empty, submenu);
+        let entries = menu_entries(&editor, Path::new("t.snxfpt"), has_clipboard, &keymap, en)
+            .expect("the menu is open");
+        for entry in entries {
+            if let DropdownEntry::Item(item) = entry
+                && !seen.iter().any(|s| s.label == item.label)
+            {
+                seen.push(item);
+            }
+        }
+    }
+    seen
+}
+
+fn footprint_msg(item: &Item) -> Option<FootprintEditorMsg> {
+    match item.on_press.clone()? {
+        LibraryMessage::PrimitiveEditorEvent {
+            msg: PrimitiveEdit::Footprint(msg),
+            ..
+        } => Some(msg),
+        other => panic!("not a footprint message: {other:?}"),
+    }
+}
+
+/// An app showing one footprint with two pads, pad 0 selected, its
+/// empty-canvas menu open, and a pad on the clipboard.
+fn app_with_menu_open() -> (crate::app::Signex, std::path::PathBuf) {
+    let (mut app, _boot) = crate::app::Signex::new();
+    let path = std::path::PathBuf::from("t.snxfpt");
+    app.document_state.tabs.push(crate::app::TabInfo {
+        title: "t".into(),
+        path: path.clone(),
+        project_id: None,
+        kind: crate::app::TabKind::FootprintEditor(path.clone()),
+    });
+    app.document_state.active_tab = app.document_state.tabs.len() - 1;
+    let editor = editor_with_menu(FootprintContextTarget::Empty, None);
+    app.document_view.pad_clipboard = editor.state.pads.first().cloned();
+    app.document_state
+        .footprint_editors
+        .insert(path.clone(), editor);
+    (app, path)
+}
+
+/// What a row may change, the menu itself left out: closing the menu is
+/// not an effect (the dead Properties row did only that).
+fn effects(app: &crate::app::Signex, path: &Path) -> String {
+    let state = &app.document_state.footprint_editors[path].state;
+    format!(
+        "{:?} {:?} {} {:?} {} {} {}",
+        state.selected_pad,
+        state.selected_pads_extra,
+        state.pads.len(),
+        state.pads_tool,
+        state.fit_pending,
+        state.zoom_request.seq,
+        app.interaction_state.grid_picker.is_some(),
+    )
+}
+
+fn press(app: &mut crate::app::Signex, path: &Path, msg: FootprintEditorMsg) {
+    let _ = app.update(crate::app::Message::Library(
+        LibraryMessage::PrimitiveEditorEvent {
+            path: path.to_path_buf(),
+            msg: PrimitiveEdit::Footprint(msg),
+        },
+    ));
+}
+
+/// #2599: no row of the empty-canvas menu is a no-op. A live row, pressed
+/// the way a click does, changes the editor (a launcher opens its submenu);
+/// a greyed row says why.
+#[test]
+fn every_empty_canvas_row_acts_or_is_greyed_with_a_reason() {
+    let rows = items(true, &FootprintContextSubmenu::ALL);
+    assert!(rows.len() > 6, "the submenus were expanded: {rows:?}");
+    for row in &rows {
+        let Some(msg) = footprint_msg(row) else {
+            assert!(
+                row.disabled,
+                "{:?} sends nothing and is not greyed",
+                row.label
+            );
+            assert!(
+                row.tooltip.is_some(),
+                "{:?} is greyed without a reason",
+                row.label
+            );
+            continue;
+        };
+        let (mut app, path) = app_with_menu_open();
+        let before = effects(&app, &path);
+        let submenu_before = app.document_state.footprint_editors[&path]
+            .state
+            .context_menu
+            .as_ref()
+            .map(|m| m.submenu);
+        press(&mut app, &path, msg);
+        let editor = &app.document_state.footprint_editors[&path];
+        let submenu_after = editor.state.context_menu.as_ref().map(|m| m.submenu);
+        let opened_submenu = submenu_after.flatten().is_some() && submenu_after != submenu_before;
+        assert!(
+            opened_submenu || effects(&app, &path) != before,
+            "{:?} changed nothing",
+            row.label
+        );
+    }
+}
+
+/// #2599: Grid ▸ opens the grid step list on this editor, where the menu
+/// stood, and closes the menu.
+#[test]
+fn grid_opens_the_grid_picker_on_this_editor() {
+    let (mut app, path) = app_with_menu_open();
+    let rows = items(true, &[]);
+    let grid = rows.iter().find(|i| i.label == "Grid").expect("row");
+    press(&mut app, &path, footprint_msg(grid).expect("live"));
+    let picker = app.interaction_state.grid_picker.as_ref().expect("opened");
+    assert_eq!(picker.target, path);
+    assert_eq!((picker.x, picker.y), (10.0, 10.0));
+    assert_eq!(picker.owner, None, "the main window shows the editor");
+    assert!(
+        app.document_state.footprint_editors[&path]
+            .state
+            .context_menu
+            .is_none()
+    );
+}
+
+/// #2599: Paste from the menu pastes the clipboard pad and closes the menu.
+#[test]
+fn paste_from_the_menu_pastes_the_pad_and_closes_the_menu() {
+    let (mut app, path) = app_with_menu_open();
+    press(&mut app, &path, FootprintEditorMsg::PastePad);
+    let editor = &app.document_state.footprint_editors[&path];
+    assert_eq!(editor.state.pads.len(), 3);
+    assert!(editor.state.context_menu.is_none());
+}
+
+/// #2599: no footprint menu shows a "Coming soon" row: not an active bar
+/// dropdown, not a right-click menu on empty canvas, a pad or a silk
+/// graphic, with every submenu open.
+#[test]
+fn no_footprint_menu_row_reads_coming_soon() {
+    use crate::library::editor::footprint::active_bar_dropdowns;
+    let en = signex_i18n::I18n::en_us_ref();
+    let banned = [
+        "coming soon".to_string(),
+        en.message_plain(signex_i18n::ids::PANELS_COMING_SOON, &[])
+            .to_lowercase(),
+    ];
+    let mut texts: Vec<String> = Vec::new();
+    let mut take = |entries: Vec<DropdownEntry<LibraryMessage>>| {
+        for entry in entries {
+            match entry {
+                DropdownEntry::Header(text) => texts.push(text),
+                DropdownEntry::Item(item) => texts.extend(
+                    [Some(item.label), item.tooltip, item.caption]
+                        .into_iter()
+                        .flatten(),
+                ),
+                DropdownEntry::Custom(element) => texts.extend(
+                    crate::layout_probe::lay_out_texts(element, iced::Size::new(800.0, 800.0))
+                        .into_iter()
+                        .map(|t| t.text),
+                ),
+                DropdownEntry::Separator => {}
+            }
+        }
+    };
+    let state = crate::library::editor::footprint::state::FootprintEditorState::empty();
+    for menu in ALL_ACTIVE_BAR_MENUS {
+        take(active_bar_dropdowns::entries(
+            menu,
+            &state,
+            std::path::PathBuf::from("t.snxfpt"),
+            signex_types::theme::ThemeId::DEFAULT,
+            &[],
+            en,
+        ));
+    }
+    let keymap = keymap_with(Vec::new());
+    for target in [
+        FootprintContextTarget::Empty,
+        FootprintContextTarget::Pad(0),
+        FootprintContextTarget::SilkF(0),
+    ] {
+        for submenu in std::iter::once(None).chain(FootprintContextSubmenu::ALL.map(Some)) {
+            let mut editor = editor_with_menu(target, submenu);
+            editor.primitive_mut().silk_f = vec![FpGraphic::drawn(
+                FpGraphicKind::Line {
+                    from: [0.0, 0.0],
+                    to: [1.0, 0.0],
+                },
+                0.12,
+                false,
+            )];
+            for clipboard in [false, true] {
+                take(
+                    menu_entries(&editor, Path::new("t.snxfpt"), clipboard, &keymap, en)
+                        .expect("open"),
+                );
+            }
+        }
+    }
+    assert!(texts.len() > 50, "the menus were read: {}", texts.len());
+    for text in &texts {
+        let lower = text.replace(['\u{2068}', '\u{2069}'], "").to_lowercase();
+        assert!(
+            !banned.iter().any(|b| lower.contains(b.as_str())),
+            "a footprint menu row reads {text:?}"
+        );
+    }
+}
+
+/// Every active bar dropdown; the match makes a new one a compile error
+/// until it is listed here.
+const ALL_ACTIVE_BAR_MENUS: [crate::library::editor::footprint::state::FpActiveBarMenu; 10] = {
+    use crate::library::editor::footprint::state::FpActiveBarMenu as M;
+    [
+        M::Filter,
+        M::Snap,
+        M::Place,
+        M::Select,
+        M::Align,
+        M::Body3d,
+        M::Text,
+        M::Shapes,
+        M::SketchCreate,
+        M::SketchModify,
+    ]
+};
+
+#[expect(dead_code, reason = "exhaustiveness guard for ALL_ACTIVE_BAR_MENUS")]
+fn every_active_bar_menu_is_listed(
+    menu: crate::library::editor::footprint::state::FpActiveBarMenu,
+) {
+    use crate::library::editor::footprint::state::FpActiveBarMenu as M;
+    match menu {
+        M::Filter
+        | M::Snap
+        | M::Place
+        | M::Select
+        | M::Align
+        | M::Body3d
+        | M::Text
+        | M::Shapes
+        | M::SketchCreate
+        | M::SketchModify => {}
+    }
 }
