@@ -76,4 +76,6 @@ mod en_us_copy_tests;
 #[cfg(test)]
 mod format_tests;
 #[cfg(test)]
+mod plural_tests;
+#[cfg(test)]
 mod tests;

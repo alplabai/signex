@@ -9,6 +9,7 @@
 
 mod export;
 mod hierarchy;
+mod power_chain;
 mod power_tree;
 mod properties;
 mod review;

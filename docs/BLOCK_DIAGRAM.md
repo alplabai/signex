@@ -122,14 +122,20 @@ picking does not change the project), each time the view or a variant is
 picked ([POWER_TREE.md](POWER_TREE.md)). The totals line names the scenario
 (Max load, every fitted load at its stated draw, the one scenario there
 is), how many sources feed a load in it, and the rail with the least
-headroom. One row per rail: its sources (a converter or a source part), the
-rail with its voltage and total draw, and its loads. A source's bar is the
+headroom. The tree is one chain per root rail (POWER_TREE.md, "One chain",
+#3184): the rail's sources, the rail with its voltage, total draw, load
+count and capacitors, then its loads and its converters, each converter
+drawn once with its voltages, input draw, output budget and in / out / loss
+line, followed by the rails it feeds. A source's or converter's bar is the
 rail's draw against its limit, green under 50 %, amber to 90 %, red above;
 a load's bar is its share of the rail, accent under 50 %, amber to 90 %,
-red above. A click on a source or load opens its sheet at the part's sheet
-occurrence with the part selected. The side panel lists the rails; a click
-on one shows its nominal voltage, source, limit, load and headroom. Showing
-the tree changes nothing in the diagram.
+red above. A rail whose loads do not all state their current reads "at
+least" and "at most", lists its problems on its card and in the side panel,
+and its bar is never green (#3183). A click on a source, converter or load
+opens its sheet at the part's sheet occurrence with the part selected. The
+side panel lists the rails; a click on one shows its nominal voltage,
+source, limit, load and headroom. Showing the tree changes nothing in the
+diagram.
 
 Show GND on the Block diagram view's toolbar draws and picks the ground
 connections (a power connection whose net is a ground); it is off, as

@@ -34,6 +34,8 @@ mod page_tests;
 #[cfg(test)]
 mod parts_tests;
 #[cfg(test)]
+mod power_view_tests;
+#[cfg(test)]
 mod tab_tests;
 #[cfg(test)]
 mod tests;

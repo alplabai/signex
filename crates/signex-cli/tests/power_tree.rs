@@ -68,6 +68,8 @@ fn the_power_tree_is_answered_headless_and_nothing_is_written() {
     assert_eq!(out_rail["voltage"], json!(3.3));
     assert_eq!(out_rail["sources"][0]["part"]["designator"], "R1");
     assert_eq!(out_rail["loads"][0]["part"]["designator"], "C1");
+    // #3183: a capacitor with a rail parameter is a load, not passive.
+    assert_eq!(out_rail["passive"], json!([]), "{out_rail}");
     assert_eq!(out_rail["total_a"], json!(0.45));
     assert_eq!(out_rail["limit_a"], json!(1.0));
     assert_eq!(out_rail["level"], "fine");
