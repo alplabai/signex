@@ -21,6 +21,7 @@ impl Signex {
             .into_iter()
             .chain(self.document_view.drafts.sheet_variable_sheets())
             .chain(self.typed_note_sheets())
+            .chain(self.zone_draft_sheets())
             .filter(|sheet| {
                 self.document_state
                     .document_project(sheet)

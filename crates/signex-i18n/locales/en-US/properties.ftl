@@ -498,6 +498,9 @@ properties-zones-h-short = H
 # Under the zone counts when a typed count was over the limit. $max is the
 # most zones a border has, $used the count stored instead.
 properties-zones-clamped = Out of range (0 to { $max }): { $used } is used.
+# A zone count typed without Enter is written with its sheet (save, close,
+# export); $text is what was typed, which is not a whole number.
+properties-zones-not-written = Properties: the zone count typed on { $sheet } was not written, { $text } is not a whole number. The sheet keeps its zones.
 # Short name of the paper width field.
 properties-paper-w-short = W
 # Short name of the paper height field.

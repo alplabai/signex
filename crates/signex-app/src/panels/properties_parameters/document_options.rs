@@ -4,7 +4,9 @@
 //!
 //! The state lives in `PanelContext::document_options`, kept across context
 //! rebuilds like the open tab; it is view state only, never written to the
-//! sheet. Edits of the sheet go through the existing Page Options messages.
+//! sheet. Edits of the sheet go through the existing Page Options messages,
+//! and a zone count typed without Enter is written by a save, a close or an
+//! export (`handlers/dock/zone_drafts.rs`, #2637).
 
 use std::path::PathBuf;
 
@@ -125,6 +127,31 @@ impl DocumentOptionsUi {
             DocumentOptionsMsg::Illustration(hover) => self.hover.update(hover),
         }
         None
+    }
+
+    /// The sheet a zone count was typed on and not entered yet.
+    pub fn zone_draft_sheet(&self) -> Option<&std::path::Path> {
+        self.zone_draft.as_ref()?.sheet.as_deref()
+    }
+
+    /// The zone count typed on a sheet `matches` picks, for a save, a close
+    /// or an export to write (#2637). `Ok` takes it out of the field as the
+    /// frame edit that writes it on its sheet. `Err` is text that is not a
+    /// count: it stays in the field, marked, and its sheet and text are
+    /// returned to be said.
+    pub fn take_zone_edit(
+        &mut self,
+        matches: &dyn Fn(&std::path::Path) -> bool,
+    ) -> Option<Result<(PathBuf, SheetFrameEdit), (PathBuf, String)>> {
+        let draft = self.zone_draft.as_mut()?;
+        let sheet = draft.sheet.clone().filter(|sheet| matches(sheet))?;
+        let Some((used, _clamped)) = read_zone_count(&draft.text) else {
+            draft.invalid = true;
+            return Some(Err((sheet, draft.text.clone())));
+        };
+        let edit = draft.axis.edit(used);
+        self.zone_draft = None;
+        Some(Ok((sheet, edit)))
     }
 
     /// The text a zone field shows: its draft on `sheet`, else `stored`.
@@ -258,6 +285,32 @@ mod tests {
         assert!(!ui.zone_invalid(sheet.as_deref(), ZoneAxis::Horizontal));
         let _ = ui.apply(typed("4"), sheet.clone());
         assert!(!ui.zone_invalid(sheet.as_deref(), ZoneAxis::Vertical));
+    }
+
+    /// A typed count is taken as its frame edit for a save to write, on a
+    /// sheet the caller picks only; text that is not a count stays, marked.
+    #[test]
+    fn a_typed_zone_count_is_taken_as_its_edit_and_bad_text_stays() {
+        let sheet = PathBuf::from("a.snxsch");
+        let mut ui = DocumentOptionsUi::default();
+        let typed =
+            |text: &str| DocumentOptionsMsg::ZoneCountTyped(ZoneAxis::Vertical, text.into());
+        let _ = ui.apply(typed("7"), Some(sheet.clone()));
+        assert_eq!(ui.zone_draft_sheet(), Some(sheet.as_path()));
+        assert_eq!(ui.take_zone_edit(&|p| p != sheet.as_path()), None);
+        assert!(ui.zone_draft.is_some(), "another sheet's save leaves it");
+        assert_eq!(
+            ui.take_zone_edit(&|_| true),
+            Some(Ok((sheet.clone(), SheetFrameEdit::VerticalZones(7))))
+        );
+        assert_eq!(ui.zone_draft, None);
+        let _ = ui.apply(typed("7x"), Some(sheet.clone()));
+        assert_eq!(
+            ui.take_zone_edit(&|_| true),
+            Some(Err((sheet.clone(), "7x".to_string())))
+        );
+        assert_eq!(ui.zone_text(Some(sheet.as_path()), ZoneAxis::Vertical, 4), "7x");
+        assert!(ui.zone_invalid(Some(sheet.as_path()), ZoneAxis::Vertical));
     }
 
     /// A count over the limit is clamped and says so, on its own sheet only.

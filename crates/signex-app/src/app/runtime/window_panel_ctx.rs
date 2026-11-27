@@ -142,8 +142,10 @@ impl Signex {
         // Main's History rows belong to main's file; the window lists its own
         // once its first load lands (see `refresh_window_histories`).
         ctx.history = Default::default();
-        // Main's typed boxes stay main's: a copy would apply them twice.
+        // Main's typed boxes stay main's: a copy would apply them twice, or
+        // write a stale zone count after main's own was entered (#2637).
         ctx.placed = Default::default();
+        ctx.document_options.zone_draft = None;
         if !self.window_shares_main_navigator(window) {
             ctx.navigator = Default::default();
         }
@@ -281,8 +283,12 @@ impl Signex {
     }
 
     /// Drop the context of `window`, which has closed or been reattached.
-    /// Its typed note boxes are owed to their sheets first (#2649).
+    /// Its typed note boxes are owed to their sheets first (#2649), and its
+    /// typed zone count is written to its sheet (#2637).
     pub(crate) fn retire_window_panel_ctx(&mut self, window: iced::window::Id) {
+        // Written while the context is still the window's, so the refresh
+        // that follows the edit updates it rather than building a new one.
+        self.commit_zone_draft_of_window(window);
         self.document_view.window_panel_ctx_keys.remove(&window);
         self.document_view.window_history.remove(&window);
         if let Some(ctx) = self.document_view.window_panel_ctx.remove(&window) {

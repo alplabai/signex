@@ -346,6 +346,7 @@ define_ids! {
     PROPERTIES_ZONES_V_SHORT = "properties-zones-v-short";
     PROPERTIES_ZONES_H_SHORT = "properties-zones-h-short";
     PROPERTIES_ZONES_CLAMPED = "properties-zones-clamped";
+    PROPERTIES_ZONES_NOT_WRITTEN = "properties-zones-not-written";
     PROPERTIES_PAPER_W_SHORT = "properties-paper-w-short";
     PROPERTIES_PAPER_H_SHORT = "properties-paper-h-short";
     PROPERTIES_PAPER_CHOICE = "properties-paper-choice";

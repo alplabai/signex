@@ -114,6 +114,7 @@ impl Signex {
         self.commit_sheet_variable_drafts_where(&matches);
         // So is text typed into a note's Text box.
         self.commit_note_drafts_where(&matches);
+        self.commit_zone_drafts_where(&matches);
     }
 
     /// Commit the pending drafts (title-block fields, sheet variables, typed
@@ -132,6 +133,7 @@ impl Signex {
             .into_iter()
             .chain(self.document_view.drafts.sheet_variable_sheets())
             .chain(self.typed_note_sheets())
+            .chain(self.zone_draft_sheets())
             .chain((self.document_view.live_drawing_edit.iter()).map(|live| live.path.clone()))
             .filter(|sheet| {
                 sheet == anchor
