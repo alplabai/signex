@@ -333,6 +333,9 @@ The glyph atlas only draws axis-aligned text. Rotated text, and text past the
 atlas limit, is drawn as vector outlines; the fork tessellates each glyph
 outline once per (font, glyph, size, tolerance bucket) and only transforms it
 afterwards (alplabai/iced#79). Code: `renderer_scene_canvas/rotated_text.rs`.
+Rotated glyphs stay outline meshes: no rotated bitmap atlas glyphs, and
+nothing is deleted from either render path (Hakan's direction on #2128,
+2026-11-06).
 
 - **Order.** In one frame the atlas texts come first and the outline texts
   after them, each group in scene order (#2166). iced starts a renderer
