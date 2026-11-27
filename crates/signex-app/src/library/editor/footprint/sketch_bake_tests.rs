@@ -108,6 +108,7 @@ fn breaking_or_removing_a_cutout_clears_it() {
     entity_mut(&mut fp, edges[0]).board_cutout = Some(BoardCutoutAttr {
         edge_radius_expr: None,
         through: true,
+        ..BoardCutoutAttr::default()
     });
     let mut state = FootprintEditorState::from_footprint(&fp);
     rebuild(&mut state, &mut fp);

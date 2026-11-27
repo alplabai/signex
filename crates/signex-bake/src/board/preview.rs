@@ -127,6 +127,7 @@ mod tests {
             self.get(id).board_cutout = Some(BoardCutoutAttr {
                 edge_radius_expr: None,
                 through: true,
+                ..BoardCutoutAttr::default()
             });
         }
 

@@ -799,6 +799,7 @@ mod tests {
             line.board_cutout = Some(BoardCutoutAttr {
                 edge_radius_expr: Some("0.5mm".into()),
                 through: true,
+                ..BoardCutoutAttr::default()
             });
             sketch.entities.push(line);
         }

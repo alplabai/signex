@@ -15,7 +15,7 @@ use crate::format::UnknownColumns;
 use crate::pcb::Point;
 use crate::pcb_layer::PcbLayer;
 use crate::sketch::SketchData;
-use crate::sketch::attr::{KeepoutKinds, VScoreSide};
+use crate::sketch::attr::{KeepoutKinds, PocketSide, VScoreSide};
 use crate::sketch::baked_kinds::BakedKind;
 
 /// What a bake of a board sketch produced. Each item takes the uuid of the
@@ -114,6 +114,20 @@ pub struct PcbCutout {
     /// Whether the opening goes through the whole board.
     #[serde(default = "default_through")]
     pub through: bool,
+    /// Pocket depth in mm from [`Self::side`] (#2595), only while `through`
+    /// is false. A board sketch with a depth writes `snxpcb/1.13`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub depth: Option<f64>,
+    /// The side a pocket is cut from (#2595). Written only when Bottom.
+    #[serde(default, skip_serializing_if = "PocketSide::is_top")]
+    pub side: PocketSide,
+}
+
+impl PcbCutout {
+    /// Whether the cutout holds pocket data a 1.12 build would drop.
+    pub fn has_pocket_data(&self) -> bool {
+        self.depth.is_some() || !self.side.is_top()
+    }
 }
 
 fn default_through() -> bool {
@@ -177,14 +191,22 @@ mod tests {
             boundary: square(),
             edge_radius: 0.5,
             through: true,
+            depth: None,
+            side: PocketSide::Top,
         };
         let json = serde_json::to_string(&cutout).unwrap();
         assert_eq!(serde_json::from_str::<PcbCutout>(&json).unwrap(), cutout);
+        assert!(
+            !json.contains("depth") && !json.contains("side"),
+            "a through cutout writes no pocket keys: {json}"
+        );
 
         let bare = format!(r#"{{"uuid":"{}","boundary":[]}}"#, Uuid::nil());
         let read: PcbCutout = serde_json::from_str(&bare).unwrap();
         assert!(read.through, "a cutout goes through unless it says not");
         assert_eq!(read.edge_radius, 0.0);
+        assert_eq!(read.depth, None, "no depth unless the file gives one");
+        assert_eq!(read.side, PocketSide::Top);
 
         let hole = PcbHole {
             uuid: Uuid::now_v7(),
@@ -208,5 +230,30 @@ mod tests {
         };
         let json = serde_json::to_string(&grounded).unwrap();
         assert_eq!(serde_json::from_str::<PcbHole>(&json).unwrap(), grounded);
+    }
+
+    #[test]
+    fn a_pocket_keeps_its_depth_and_side_through_serde() {
+        let pocket = PcbCutout {
+            uuid: Uuid::now_v7(),
+            boundary: square(),
+            edge_radius: 0.0,
+            through: false,
+            depth: Some(0.8),
+            side: PocketSide::Bottom,
+        };
+        let json = serde_json::to_string(&pocket).unwrap();
+        assert!(json.contains(r#""depth":0.8"#), "{json}");
+        assert!(json.contains(r#""side":"Bottom""#), "{json}");
+        assert_eq!(serde_json::from_str::<PcbCutout>(&json).unwrap(), pocket);
+        assert!(pocket.has_pocket_data());
+
+        let top = PcbCutout {
+            side: PocketSide::Top,
+            ..pocket
+        };
+        let json = serde_json::to_string(&top).unwrap();
+        assert!(!json.contains("side"), "Top is not written: {json}");
+        assert_eq!(serde_json::from_str::<PcbCutout>(&json).unwrap(), top);
     }
 }

@@ -74,6 +74,7 @@ impl Sketch {
         self.get(seed).board_cutout = Some(BoardCutoutAttr {
             edge_radius_expr: None,
             through: true,
+            ..BoardCutoutAttr::default()
         });
         self.get(seed).board_slot = Some(BoardSlotAttr::default());
         seed
@@ -138,6 +139,7 @@ fn every_narrow_slot_is_named_once() {
         s.get(edge).board_cutout = Some(BoardCutoutAttr {
             edge_radius_expr: None,
             through: true,
+            ..BoardCutoutAttr::default()
         });
     }
     s.get(edges[0]).board_slot = Some(BoardSlotAttr::default());
@@ -181,6 +183,7 @@ fn a_plain_cutout_is_no_slot_and_is_not_checked() {
     s.get(edges[0]).board_cutout = Some(BoardCutoutAttr {
         edge_radius_expr: None,
         through: true,
+        ..BoardCutoutAttr::default()
     });
     assert_eq!(s.checks(Some(0.8)).min_slot, CheckState::Passed);
 }

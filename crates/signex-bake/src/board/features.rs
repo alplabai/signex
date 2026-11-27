@@ -15,7 +15,7 @@ use uuid::Uuid;
 use super::geometry::{boundary, circle, point};
 use super::patterned::{boundary_places, own_sources, places};
 use super::{BoardBakeError, Context, slot};
-use crate::eval_util::{build_ctx, eval_dimensionless, eval_mm, opt_eval_mm};
+use crate::eval_util::{build_ctx, eval_dimensionless, eval_mm, opt_eval_mm, pocket_depth_mm};
 use crate::profile::trace_closed_profile_entities;
 use crate::traced_loops::TracedLoops;
 
@@ -78,6 +78,8 @@ pub(super) fn cutouts_with_slots(ctx: &Context<'_>) -> Result<CutoutsWithSlots, 
                 .and_then(|r| finite(r.unwrap_or(0.0)))
                 .map_err(|message| expression(entity.id, "cutout edge radius", message))?,
         };
+        let depth = pocket_depth_mm(attr, &eval)
+            .map_err(|message| expression(entity.id, "pocket depth", message))?;
         let kind = BakedKind::Cutouts;
         for place in boundary_places(ctx, entity, &polygon, kind, "cutout pattern")? {
             if let Some(slot) = slot {
@@ -88,6 +90,8 @@ pub(super) fn cutouts_with_slots(ctx: &Context<'_>) -> Result<CutoutsWithSlots, 
                 boundary: place.ring(&polygon),
                 edge_radius,
                 through: attr.through,
+                depth,
+                side: attr.side,
             });
         }
     }

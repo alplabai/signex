@@ -2,7 +2,8 @@
 //! save writes follows the content, as the schematic's does. A file whose
 //! sketches hold no link and whose footprints generate nothing writes
 //! `snxfpt/1.1` byte for byte; one that embeds a STEP model writes
-//! `snxfpt/1.4` (#3108).
+//! `snxfpt/1.4` (#3108); one with a pocket depth writes `snxfpt/1.5`
+//! (#2595).
 
 use signex_types::format_version::{FormatVersion, MissingToken, NewerMinor};
 
@@ -27,26 +28,49 @@ pub(super) const SNXFPT_FORMAT_V1_3: &str = "snxfpt/1.3";
 /// refuses the file by name. Wins over every lower token.
 pub(super) const SNXFPT_FORMAT_V1_4: &str = "snxfpt/1.4";
 
+/// Written while a cutout is a pocket with a depth or a bottom side
+/// (#2595, Caner 2026-11-27), on the baked cutout or its sketch attribute:
+/// a 1.4 build would drop both on save and cut the pocket through, so it
+/// refuses the file by name. Wins over every lower token.
+pub(super) const SNXFPT_FORMAT_V1_5: &str = "snxfpt/1.5";
+
 /// `.snxfpt` version policy. A newer token, minor included, is refused by
 /// name: an older build cannot tell which of its shapes it would misread.
 pub(super) const FOOTPRINT_FILE_VERSION: FormatVersion = FormatVersion {
-    current: SNXFPT_FORMAT_V1_4,
+    current: SNXFPT_FORMAT_V1_5,
     readable: &[
         "snxfpt/1",
         SNXFPT_FORMAT_V1_1,
         SNXFPT_FORMAT_SKETCH_LINKS,
         SNXFPT_FORMAT_V1_3,
         SNXFPT_FORMAT_V1_4,
+        SNXFPT_FORMAT_V1_5,
     ],
     newer_minor: NewerMinor::Refused,
     missing: MissingToken::Refused,
 };
 
+/// Whether `fp` holds pocket data (#2595): a baked cutout or a sketch
+/// cutout attribute with a depth or a bottom side.
+fn has_pocket_data(fp: &Footprint) -> bool {
+    fp.cutouts.iter().any(super::FpCutout::has_pocket_data)
+        || fp.sketch.as_ref().is_some_and(|sketch| {
+            sketch
+                .entities
+                .iter()
+                .filter_map(|e| e.board_cutout.as_ref())
+                .any(|attr| attr.has_pocket_data())
+        })
+}
+
 impl FootprintFile {
     /// The lowest token that holds this file's content. From content, so a
-    /// file whose last model, link, sweep or generated feature goes drops
-    /// back down.
+    /// file whose last pocket, model, link, sweep or generated feature goes
+    /// drops back down.
     pub fn format_token(&self) -> &'static str {
+        if self.footprints.iter().any(has_pocket_data) {
+            return SNXFPT_FORMAT_V1_5;
+        }
         if self.writes_models() {
             return SNXFPT_FORMAT_V1_4;
         }

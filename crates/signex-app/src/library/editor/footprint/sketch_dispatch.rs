@@ -339,6 +339,7 @@ pub fn set_entity_role(footprint: &mut Footprint, id: SketchEntityId, role: Role
             entity.board_cutout = Some(BoardCutoutAttr {
                 edge_radius_expr: None,
                 through: true,
+                ..BoardCutoutAttr::default()
             });
         }
         RoleTag::MaskOpeningTop => {
@@ -408,6 +409,7 @@ pub fn set_entity_role(footprint: &mut Footprint, id: SketchEntityId, role: Role
             entity.board_cutout = Some(BoardCutoutAttr {
                 edge_radius_expr: None,
                 through: true,
+                ..BoardCutoutAttr::default()
             });
             entity.board_slot = Some(Default::default());
         }

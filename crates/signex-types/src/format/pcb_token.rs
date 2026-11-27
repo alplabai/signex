@@ -70,8 +70,32 @@ pub const SNXPCB_FORMAT_V1_11: &str = "snxpcb/1.11";
 /// 1.12 read-only. A board without a plan keeps its token, byte for byte.
 pub const SNXPCB_FORMAT_V1_12: &str = "snxpcb/1.12";
 
+/// Written when a board sketch cutout is a pocket with a depth or a bottom
+/// side (#2595, Caner 2026-11-27), baked or on its sketch attribute: a
+/// build that knows only 1.12 would drop both on save and cut the pocket
+/// through, so it opens 1.13 read-only. A board without one keeps its
+/// token, byte for byte.
+pub const SNXPCB_FORMAT_V1_13: &str = "snxpcb/1.13";
+
+/// Whether the board sketch holds pocket data (#2595).
+fn board_has_pocket_data(board: &PcbBoard) -> bool {
+    board.sketch.as_ref().is_some_and(|stored| {
+        stored
+            .cutouts
+            .iter()
+            .any(crate::pcb_sketch::PcbCutout::has_pocket_data)
+            || stored
+                .sketch
+                .entities
+                .iter()
+                .filter_map(|e| e.board_cutout.as_ref())
+                .any(|attr| attr.has_pocket_data())
+    })
+}
+
 /// The token a save of `board` writes, from its content, highest need
-/// first: a layout plan needs [`SNXPCB_FORMAT_V1_12`], a pour cutout, a
+/// first: a pocket depth needs [`SNXPCB_FORMAT_V1_13`], a layout plan
+/// [`SNXPCB_FORMAT_V1_12`], a pour cutout, a
 /// dimension look, drawn copper or an unfilled pour
 /// [`SNXPCB_FORMAT_V1_11`],
 /// stack materials [`SNXPCB_FORMAT_V1_10`], a shelved pour
@@ -92,7 +116,9 @@ pub fn snxpcb_token(board: &PcbBoard) -> &'static str {
     let cutout = board.zones.iter().any(|zone| zone.is_pour_cutout());
     let unfilled = board.zones.iter().any(|zone| zone.is_unfilled_pour());
     let look = super::board_uses_dimension_style(board);
-    if !board.options.layout_plan.is_empty() {
+    if board_has_pocket_data(board) {
+        SNXPCB_FORMAT_V1_13
+    } else if !board.options.layout_plan.is_empty() {
         SNXPCB_FORMAT_V1_12
     } else if cutout || look || unfilled || super::board_has_drawn_copper(board) {
         SNXPCB_FORMAT_V1_11
@@ -116,7 +142,7 @@ pub fn snxpcb_token(board: &PcbBoard) -> &'static str {
 /// `.snxpcb` version policy: a newer minor opens read-only. A save writes
 /// the lowest token its content needs ([`snxpcb_token`]).
 pub const SNXPCB_VERSION: FormatVersion = FormatVersion {
-    current: SNXPCB_FORMAT_V1_12,
+    current: SNXPCB_FORMAT_V1_13,
     readable: &[
         "snxpcb/1",
         "snxpcb/1.1",
@@ -131,6 +157,7 @@ pub const SNXPCB_VERSION: FormatVersion = FormatVersion {
         SNXPCB_FORMAT_V1_10,
         SNXPCB_FORMAT_V1_11,
         SNXPCB_FORMAT_V1_12,
+        SNXPCB_FORMAT_V1_13,
     ],
     newer_minor: NewerMinor::ReadOnly,
     missing: MissingToken::Refused,

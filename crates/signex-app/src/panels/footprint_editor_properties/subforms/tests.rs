@@ -188,6 +188,7 @@ fn a_cutout_line_gets_the_cutout_form() {
             .board_cutout = Some(BoardCutoutAttr {
             edge_radius_expr: None,
             through: true,
+            ..BoardCutoutAttr::default()
         });
         id = Some(line);
     });

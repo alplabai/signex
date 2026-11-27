@@ -586,6 +586,7 @@ mod tests {
         s.get(edges[0]).board_cutout = Some(BoardCutoutAttr {
             edge_radius_expr: None,
             through: true,
+            ..BoardCutoutAttr::default()
         });
         s.get(edges[0]).board_slot = Some(BoardSlotAttr::default());
         let cutouts = bake_board(&s.data, &[]).unwrap().cutouts;
@@ -602,6 +603,7 @@ mod tests {
         s.get(edges[1]).board_cutout = Some(BoardCutoutAttr {
             edge_radius_expr: None,
             through: true,
+            ..BoardCutoutAttr::default()
         });
         s.get(edges[1]).board_slot = Some(BoardSlotAttr::default());
         let error = bake_board(&s.data, &[]).unwrap_err();
@@ -621,6 +623,7 @@ mod tests {
         s.get(edges[0]).board_cutout = Some(BoardCutoutAttr {
             edge_radius_expr: None,
             through: true,
+            ..BoardCutoutAttr::default()
         });
         assert_eq!(
             bake_board(&s.data, &[]).unwrap().cutouts[0].edge_radius,
