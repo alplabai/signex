@@ -20,6 +20,7 @@ mod highlighter;
 mod keys;
 mod lane;
 mod open;
+mod page_map;
 mod picker;
 mod save;
 mod state;
@@ -37,6 +38,8 @@ mod tests_failing;
 #[cfg(test)]
 mod tests_lane;
 #[cfg(test)]
+mod tests_preview;
+#[cfg(test)]
 mod tests_save;
 #[cfg(test)]
 mod tests_view;
@@ -50,6 +53,7 @@ use signex_notebook::{Insertion, Reference, Template};
 pub(crate) use commands::{notebook_compile, notebook_insert, notebook_view};
 pub use compile::{CompileOutcome, CompileState, Lane, ShownPage};
 pub use open::NotebookRead;
+pub use page_map::{PreviewState, Zoom};
 pub use picker::Picker;
 pub use state::{
     Load, NotebookTab, NotebookTabs, NotebookText, SidePanel, TimelineTarget, ViewMode,
@@ -265,9 +269,40 @@ pub enum NotebookMsg {
         path: PathBuf,
         answer: Arc<Result<serde_json::Value, signex_i18n::Translatable>>,
     },
-    /// Esc on the tab: the picker, else the Block menu, closes.
+    /// Esc on the tab: the picker, else the page's reference menu, else the
+    /// Block menu, closes.
     EscapePressed {
         project_id: ProjectId,
+    },
+    /// The preview's zoom readout: −, +, Fit width or Ctrl+wheel over the
+    /// page (mockup row 195).
+    ZoomPicked {
+        project_id: ProjectId,
+        zoom: Zoom,
+    },
+    /// The pointer moved on the preview page (`None`: it left the page).
+    PageHovered {
+        project_id: ProjectId,
+        at: Option<signex_notebook::PagePoint>,
+    },
+    /// The pointer rested on a reference for the hover delay; `serial`
+    /// names the wait.
+    PageHoverSettled {
+        project_id: ProjectId,
+        serial: u64,
+    },
+    /// A click on the preview page, where the pointer last moved.
+    PageClicked {
+        project_id: ProjectId,
+    },
+    /// A right-click on the preview page: the reference menu.
+    PageMenuRequested {
+        project_id: ProjectId,
+    },
+    /// A row of the page's reference menu was pressed.
+    PageMenuPicked {
+        project_id: ProjectId,
+        action: signex_notebook::CardAction,
     },
 }
 
@@ -323,7 +358,13 @@ impl NotebookMsg {
             | M::ImportPicked { project_id, .. }
             | M::ImportRead { project_id, .. }
             | M::CommandCompiled { project_id, .. }
-            | M::EscapePressed { project_id } => Some(*project_id),
+            | M::EscapePressed { project_id }
+            | M::ZoomPicked { project_id, .. }
+            | M::PageHovered { project_id, .. }
+            | M::PageHoverSettled { project_id, .. }
+            | M::PageClicked { project_id }
+            | M::PageMenuRequested { project_id }
+            | M::PageMenuPicked { project_id, .. } => Some(*project_id),
         }
     }
 }

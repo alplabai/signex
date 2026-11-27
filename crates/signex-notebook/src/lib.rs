@@ -97,6 +97,7 @@ mod lexer;
 mod links;
 mod location;
 mod outline;
+mod page_map;
 mod preview;
 mod record;
 mod reference;
@@ -140,7 +141,11 @@ pub use location::{is_notebook_file, notebook_path};
 pub use outline::{
     BlockEntry, Figure, FigureKind, Outline, Section, SourceAt, outline, outline_of_text,
 };
-pub use preview::PageColours;
+pub use page_map::{
+    PageHit, PagePoint, PageRect, PageReference, REFERENCE_LINK_PREFIX, SourceSpot,
+    reference_of_link,
+};
+pub use preview::{PageColours, preview_inputs};
 pub use record::{
     Alternative, CalculationInput, CalculationRecord, Citation, DecisionRecord, InputSource,
     IssueRecord, Limits, MeasurementRecord, MeasurementRow, NoteRecord, Record, Severity,
@@ -200,6 +205,8 @@ mod tests_measure_rows;
 mod tests_measurement;
 #[cfg(test)]
 mod tests_model;
+#[cfg(test)]
+mod tests_page_map;
 #[cfg(test)]
 mod tests_records;
 #[cfg(test)]

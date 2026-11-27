@@ -174,6 +174,9 @@ pub struct NotebookTab {
     /// The failing Measurements the tab wrote an Issue for (#3097): each
     /// gets one once while the tab is held.
     pub opened_failures: Vec<signex_notebook::BlockId>,
+    /// The preview's zoom, its following of the cursor and the pointer on
+    /// the page (#3099, #3101, #3094).
+    pub preview: super::page_map::PreviewState,
 }
 
 impl NotebookTab {
