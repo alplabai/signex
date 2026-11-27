@@ -854,7 +854,8 @@ Junctions does, in one undo step; the answer is `{"added"}`.
 `reset_board_origin document=..` and `reset_layer_colors document=..` are
 the Reset rows of the board menus on the board named: the origin to the
 bottom-left of the outline (answer `{"document", "origin"}`), and every
-layer back to the palette colour. A read-only board is refused.
+layer back to the palette colour. A read-only board is refused, by
+`reset_layer_colors` and by `set_layer_color` alike (#2684).
 
 A locked object is refused with the lock's reason before anything is sent.
 Without operands (the palette, a key) each says which Properties row to use.

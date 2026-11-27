@@ -5,6 +5,7 @@
 //! undo step.
 
 use iced::Task;
+use signex_i18n::{Translatable, ids};
 use signex_renderer::pcb::{BoardObject, BoardPaint};
 
 use super::layer_strip_operands::{layer_operand, on_named_board, text_operand};
@@ -42,9 +43,23 @@ pub(super) fn set_active_layer(app: &mut Signex, args: &CommandArgs) -> Ran {
     on_named_board(app, args, event)
 }
 
+/// Why a layer colour command on the board `document` names does nothing:
+/// the board opens read-only (#2684). `None` for an editable board, and for
+/// a missing one, whose refusal `on_named_board` gives.
+pub(super) fn named_board_read_only(app: &Signex, args: &CommandArgs) -> Option<Ran> {
+    let path = app.named_output_board(args).ok()?;
+    let board = app.document_state.pcb_board(&path)?;
+    board.unknown.newer_minor_source.as_ref()?;
+    let reason = Translatable::new(ids::PCB_LAYERS_COLOUR_READ_ONLY);
+    Some((CommandOutcome::Disabled { reason }, Task::none()))
+}
+
 /// `set_layer_color layer=.. [color=..] document=..`: a colour picked under
 /// a layer's chip; without `color`, the palette colour again.
 pub(super) fn set_layer_color(app: &mut Signex, args: &CommandArgs) -> Ran {
+    if let Some(refused) = named_board_read_only(app, args) {
+        return refused;
+    }
     let colour = match args.operand("color") {
         Some(OperandValue::Color(r, g, b)) => Some([*r, *g, *b]),
         _ => None,

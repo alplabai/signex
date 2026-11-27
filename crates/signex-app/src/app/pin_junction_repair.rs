@@ -11,6 +11,7 @@ use std::path::Path;
 use signex_types::schematic::SchematicSheet;
 
 use super::Signex;
+use crate::app::mutation_gateway::MutationOutcome;
 
 /// The Messages line for `count` bare contacts in the file `file`.
 pub(crate) fn bare_taps_line(file: &str, count: usize) -> String {
@@ -54,22 +55,52 @@ impl Signex {
         self.repair_pin_junctions();
     }
 
-    /// Repair Pin Junctions: a dot on every bare contact of the active sheet,
-    /// one undo step. Says so in Messages when there is nothing to repair.
+    /// Repair Pin Junctions from the menu: [`Self::repair_pin_junctions_on_target`]
+    /// on the active sheet. A refusal is already in Messages: the read-only
+    /// notice or the gateway's line; with no sheet open there is nothing to
+    /// say.
     pub(crate) fn repair_pin_junctions(&mut self) {
-        let Some(engine) = self.document_state.active_engine() else {
-            return;
-        };
+        if let Err(reason) = self.repair_pin_junctions_on_target() {
+            crate::diagnostics::log_debug(format!("Repair Pin Junctions: {reason}"));
+        }
+    }
+
+    /// The one Repair Pin Junctions (#2684), for the menu and for the
+    /// `repair_pin_junctions` command: a dot on every bare contact of the
+    /// sheet an edit acts on (an agent's target, else the active sheet), one
+    /// undo step. Refused on a read-only sheet before anything is computed.
+    /// Says in Messages how many dots it added, or that there was nothing to
+    /// repair; the count added.
+    pub(crate) fn repair_pin_junctions_on_target(&mut self) -> Result<usize, String> {
+        if let Some(reason) = self.refuse_if_active_read_only() {
+            return Err(reason);
+        }
+        let engine = self
+            .document_state
+            .edit_engine()
+            .ok_or("no schematic is open")?;
         let mut ids = signex_types::object_id::UuidV7Ids;
         let repairs = signex_engine::pin_junction_repairs(engine.document(), &mut ids);
         if repairs.is_empty() {
             crate::diagnostics::log_info("No pin touches a wire without a junction");
-            return;
+            return Ok(0);
         }
         let count = repairs.len();
-        if self.apply_engine_commands(repairs, true, true) {
-            crate::diagnostics::log_info(format!("Added {count} pin junction(s)"));
+        let (outcome, reason) = self.apply_engine_commands_reporting(repairs, true, true);
+        if outcome == MutationOutcome::Failed {
+            return Err(reason.unwrap_or_else(|| "the engine refused the repair".into()));
         }
+        crate::diagnostics::log_info(format!("Added {count} pin junction(s)"));
+        Ok(count)
+    }
+
+    /// The Messages links that act on the document at `from` follow it to
+    /// `to` after a rename or a Save As (#2684): the logged ring and the
+    /// panel's copy of it.
+    pub(crate) fn rekey_message_links(&mut self, from: &Path, to: &Path) {
+        crate::diagnostics::rekey_links(from, to);
+        let shown = self.document_view.panel_ctx.diagnostics.iter_mut();
+        crate::diagnostics::rekey_entry_links(shown, from, to);
     }
 }
 
@@ -120,12 +151,17 @@ pub(crate) mod tests {
     }
 
     fn app_with(sheet: SchematicSheet) -> (Signex, std::path::PathBuf) {
+        app_at(sheet, "bare_tap")
+    }
+
+    /// `sheet` open and active as `<stem>.snxsch`.
+    fn app_at(sheet: SchematicSheet, stem: &str) -> (Signex, std::path::PathBuf) {
         let (mut app, _task) = Signex::new();
-        let path = std::path::PathBuf::from("bare_tap.snxsch");
+        let path = std::path::PathBuf::from(format!("{stem}.snxsch"));
         let engine = signex_engine::Engine::new(sheet).unwrap();
         app.document_state.engines.insert(path.clone(), engine);
         app.document_state.tabs.push(crate::app::TabInfo {
-            title: "bare_tap".to_string(),
+            title: stem.to_string(),
             path: path.clone(),
             project_id: None,
             kind: crate::app::TabKind::Schematic,
@@ -226,5 +262,97 @@ pub(crate) mod tests {
         let _ = app.update(message);
         let junctions = &app.document_state.engines[&path].document().junctions;
         assert_eq!(junctions.len(), 1);
+    }
+
+    /// `repair_pin_junctions` with no operands, on the active sheet.
+    fn operand_repair(app: &mut Signex) -> crate::app::command::CommandOutcome {
+        let command = crate::keymap::AppCommandId::new("repair_pin_junctions").expect("id");
+        let args = crate::app::command::CommandArgs::parse_operands(&command, &[]).expect("args");
+        app.run_operands_settled(&command, &args).0
+    }
+
+    fn dot_points(app: &Signex, path: &Path) -> Vec<(f64, f64)> {
+        let sheet = app.document_state.engines[path].document();
+        sheet.junctions.iter().map(|j| (j.position.x, j.position.y)).collect()
+    }
+
+    /// #2684: the menu row and the command are one repair: the same dots on
+    /// an editable sheet, and the same refusal on a read-only one.
+    #[test]
+    fn menu_and_operand_repair_give_the_same_result_and_refusal() {
+        use signex_i18n::RenderTranslatable;
+        let (mut menu, path) = app_with(sheet_with_bare_tap());
+        let (mut operand, _) = app_with(sheet_with_bare_tap());
+        menu.repair_pin_junctions();
+        let answered = operand_repair(&mut operand);
+        assert!(
+            matches!(&answered, crate::app::command::CommandOutcome::Answered(v) if v["added"] == 1),
+            "{answered:?}"
+        );
+        assert_eq!(dot_points(&menu, &path), dot_points(&operand, &path));
+        assert_eq!(dot_points(&menu, &path).len(), 1);
+
+        let mut newer = sheet_with_bare_tap();
+        newer.unknown.newer_minor_source = Some("snxsch/1.99".into());
+        let (mut menu, path) = app_with(newer.clone());
+        let (mut operand, _) = app_with(newer);
+        let refused = menu
+            .repair_pin_junctions_on_target()
+            .expect_err("a read-only sheet is refused");
+        let outcome = operand_repair(&mut operand);
+        let crate::app::command::CommandOutcome::Disabled { reason } = outcome else {
+            panic!("not refused: {outcome:?}");
+        };
+        assert_eq!(reason.render_en_us(), refused);
+        menu.repair_pin_junctions();
+        assert!(dot_points(&menu, &path).is_empty());
+        assert!(dot_points(&operand, &path).is_empty());
+    }
+
+    /// #2684: after a rename and after a Save As the Messages row's link
+    /// follows the sheet and repairs it under its new name.
+    #[test]
+    fn the_link_follows_a_rename_and_a_save_as() {
+        // The link a report about `old` logged after the entry `from`.
+        let link_of = |from: Option<u64>, old: &Path| {
+            let file = old.file_name().unwrap_or_default().to_string_lossy();
+            let line = bare_taps_line(&file, 1);
+            crate::diagnostics::entries_since(from)
+                .entries
+                .into_iter()
+                .find(|entry| entry.message == line)
+                .and_then(|entry| entry.link)
+                .expect("the report is logged with its link")
+        };
+        let _ = crate::diagnostics::logged_count("installs the logger");
+
+        let (mut app, old) = app_at(sheet_with_bare_tap(), "link_before_rename");
+        let before = crate::diagnostics::newest_entry_id();
+        report_bare_pin_taps(&old, &sheet_with_bare_tap());
+        let renamed = std::path::PathBuf::from("link_after_rename.snxsch");
+        app.rekey_document(&old, &renamed);
+        let link = link_of(before, &old);
+        assert_eq!(
+            link,
+            crate::diagnostics::MessageLink::RepairPinJunctions(renamed.clone())
+        );
+        let pressed = crate::panels::PanelMsg::MessageLinkPressed(link);
+        let _ = app.update(crate::app::Message::Dock(crate::dock::DockMessage::Panel(
+            pressed,
+        )));
+        assert_eq!(dot_points(&app, &renamed).len(), 1, "renamed sheet repaired");
+
+        let (mut app, old) = app_at(sheet_with_bare_tap(), "link_before_save_as");
+        let before = crate::diagnostics::newest_entry_id();
+        report_bare_pin_taps(&old, &sheet_with_bare_tap());
+        let saved_as = std::path::PathBuf::from("link_after_save_as.snxsch");
+        assert!(app.rekey_active_schematic(saved_as.clone(), |_| false));
+        let link = link_of(before, &old);
+        assert_eq!(
+            link,
+            crate::diagnostics::MessageLink::RepairPinJunctions(saved_as.clone())
+        );
+        app.repair_pin_junctions_at(&saved_as);
+        assert_eq!(dot_points(&app, &saved_as).len(), 1, "saved-as sheet repaired");
     }
 }

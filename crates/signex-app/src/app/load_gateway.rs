@@ -86,6 +86,7 @@ impl Signex {
             // The new file is not what any sheet symbol places.
             self.document_view.tab_placements.forget(&old_path);
             self.rekey_undocked_windows(&old_path, &to);
+            self.rekey_message_links(&old_path, &to);
         }
         // Write back only a change `finish` made: a dirty mark re-written
         // here would count as one from outside the history and keep undo
