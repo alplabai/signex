@@ -7,7 +7,8 @@
 # manifest points to is missing, when there are fewer than 50 boards, when a
 # file outside testdata/ and the routing tests reads the corpus, and when a
 # board file (`*.snxpcb`) or a file under examples/ outside them is a byte
-# copy of a corpus board, a symlink to one included (#2684).
+# copy of a corpus board, a symlink to one included, and when a symlink
+# outside them leads into the corpus directory (#2684).
 # Why the allow-list is what it is: testdata/routing-corpus/README.md; the
 # use rule: docs/LICENSING.md, "Third-party test data".
 #
@@ -223,8 +224,50 @@ copy_of() {
   return 0
 }
 
+# Where the symlink `path` finally leads, physical, or nothing when it
+# dangles. `readlink` without -f and `pwd -P` only (macOS has no
+# `readlink -f` before 12.3).
+resolved() {
+  local p="$1" target hops=0
+  while [[ -L "$p" && $hops -lt 40 ]]; do
+    target="$(readlink "$p")"
+    case "$target" in
+      /*) p="$target" ;;
+      *) p="$(dirname "$p")/$target" ;;
+    esac
+    hops=$((hops + 1))
+  done
+  if [[ -d "$p" ]]; then
+    (cd "$p" && pwd -P)
+  elif [[ -e "$p" ]]; then
+    echo "$(cd "$(dirname "$p")" && pwd -P)/$(basename "$p")"
+  fi
+}
+
+# Whether the symlink `path` leads to the corpus directory or into it.
+corpus_real="$(cd "$DIR" && pwd -P)"
+links_into_corpus() {
+  local target
+  target="$(resolved "$1")"
+  [[ -n "$target" ]] || return 1
+  [[ "$target" == "$corpus_real" || "$target" == "$corpus_real"/* ]]
+}
+
+# A tracked symlink to a directory is one path that is not a regular file,
+# so the content match below skips it: a symlink outside testdata/ and the
+# routing tests that leads into the corpus fails on its own.
+while IFS= read -r path; do
+  [[ -L "$path" ]] || continue
+  links_into_corpus "$path" || continue
+  fail "$path links into $DIR/; only testdata/ and crates/signex-engine/tests/routing/ may hold the corpus boards (docs/LICENSING.md, \"Third-party test data\")"
+done < <(tree_files | { grep -v -E "$MAY_HOLD_BOARDS" || true; })
+
 while IFS= read -r path; do
   [[ -f "$path" ]] || continue
+  # Already named above as a link into the corpus.
+  if [[ -L "$path" ]] && links_into_corpus "$path"; then
+    continue
+  fi
   board="$(copy_of "$path")"
   [[ -n "$board" ]] || continue
   fail "$path is a copy of $board; only testdata/ and crates/signex-engine/tests/routing/ may hold the corpus boards (docs/LICENSING.md, \"Third-party test data\")"

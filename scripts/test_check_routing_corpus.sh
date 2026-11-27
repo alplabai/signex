@@ -164,6 +164,24 @@ mkdir -p "$TMP/copied_past_an_lfs_pointer/examples/demo"
 printf 'board content\n' > "$TMP/copied_past_an_lfs_pointer/examples/demo/demo.snxpcb"
 expect copied_past_an_lfs_pointer fail
 
+# In a checkout the gate reads `git ls-files`, where a tracked symlink to a
+# directory is one path, not a file: it is caught by where it leads.
+# track <name> — makes $TMP/<name> a repository with every file tracked.
+track() {
+  git -C "$TMP/$1" init -q
+  git -C "$TMP/$1" add -A
+}
+
+make_tree "$TMP/complete_in_git" 50
+track complete_in_git
+expect complete_in_git pass
+
+make_tree "$TMP/linked_dir_from_an_example" 50
+mkdir -p "$TMP/linked_dir_from_an_example/examples"
+ln -s ../$C "$TMP/linked_dir_from_an_example/examples/boards"
+track linked_dir_from_an_example
+expect linked_dir_from_an_example fail
+
 # An example's own board, and the routing tests' copy, pass.
 make_tree "$TMP/own_example_board" 50
 mkdir -p "$TMP/own_example_board/examples/demo"
