@@ -517,8 +517,9 @@ fn without_operands_the_command_names_its_properties_row() {
     }
 }
 
-/// #2640: `set_object_position` on a wire is the Start row's edit (the
-/// 2026-11-20 maintainer decision): the start goes to `at`, the end stays,
+/// #2640: `set_object_position` on a wire is the Start row's edit (the row
+/// stretches the start only since #2605; the operand following it is a
+/// #2640 default, to be confirmed): the start goes to `at`, the end stays,
 /// and the operand and the row leave the same wire.
 #[test]
 fn set_object_position_on_a_wire_is_the_start_rows_edit() {

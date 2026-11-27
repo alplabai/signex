@@ -594,19 +594,8 @@ impl Signex {
                 }
             }
             crate::panels::PanelMsg::ConfirmPrePlacement => {
-                // OK / Enter: resume placement and keep pre_placement so the
-                // next click uses the values the user just edited; a typed
-                // position places the next object there at once (#2532). A
-                // typed position OK cannot place (a field that does not
-                // read, a coordinate past the file's range, a wire whose
-                // ends meet, #2640) refuses OK: the form stays up with the
-                // fields, and the pause (what Esc restores) stays too.
-                let refused = self.typed_position_refusal().is_some();
-                if !refused {
-                    self.interaction_state.active_canvas_mut().placement_paused = false;
-                    self.interaction_state.end_sheet_placement_pause();
-                }
-                follow = self.place_at_typed_position();
+                // OK / Enter (#2532, #2640): see `confirm_pre_placement`.
+                follow = self.confirm_pre_placement();
             }
             crate::panels::PanelMsg::PrePlacementPosition(msg) => {
                 self.handle_pre_placement_position(msg);

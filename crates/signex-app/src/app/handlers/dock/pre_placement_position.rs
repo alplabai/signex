@@ -96,7 +96,7 @@ impl Signex {
     /// Why OK cannot place at the typed position, if it cannot: a field
     /// that does not read, a coordinate the file cannot store, or a typed
     /// wire whose ends meet. OK then keeps the pause and the typed fields.
-    pub(crate) fn typed_position_refusal(&self) -> Option<MessageId> {
+    fn typed_position_refusal(&self) -> Option<MessageId> {
         let ctx = &self.document_view.panel_ctx;
         let pp = ctx.pre_placement.as_ref()?;
         if !pp.position.is_typed() {
@@ -116,31 +116,49 @@ impl Signex {
         None
     }
 
-    /// OK / Enter with a typed position: place the next object there, as a
-    /// click at that point would (no snapping: the typed point is exact).
-    /// The wire tool places one straight wire from Start to End. The typed
-    /// position is then forgotten; a refused or failed placement keeps it
-    /// and says why in Messages.
-    pub(crate) fn place_at_typed_position(&mut self) -> Task<Message> {
-        let ctx = &self.document_view.panel_ctx;
-        let Some(pp) = ctx.pre_placement.as_ref() else {
-            return Task::none();
-        };
-        if !pp.position.is_typed() {
-            return Task::none();
-        }
+    /// OK / Enter: resume placement and keep pre_placement so the next click
+    /// uses the values just edited; a typed position places the next object
+    /// there at once (#2532). A typed position OK cannot place, refused up
+    /// front or by the engine, keeps the form, the typed fields and the
+    /// pause, so Esc still restores it (#2640).
+    pub(crate) fn confirm_pre_placement(&mut self) -> Task<Message> {
         if let Some(why) = self.typed_position_refusal() {
             crate::diagnostics::log_warning(t!(self.ui_state.i18n, why).into_string());
             return Task::none();
         }
+        let was_paused = self.interaction_state.active_canvas().placement_paused;
+        let pause = self.interaction_state.placement_pause.clone();
+        self.interaction_state.active_canvas_mut().placement_paused = false;
+        self.interaction_state.end_sheet_placement_pause();
+        let (task, placed) = self.place_at_typed_position();
+        if !placed {
+            self.interaction_state.active_canvas_mut().placement_paused = was_paused;
+            self.interaction_state.placement_pause = pause;
+        }
+        task
+    }
+
+    /// A typed position: place the next object there, as a click at that
+    /// point would (no snapping: the typed point is exact). The wire tool
+    /// places one straight wire from Start to End. The typed position is
+    /// then forgotten; a failed placement keeps it, says why in Messages
+    /// and answers `false`. No typed position answers `true` (nothing to do).
+    fn place_at_typed_position(&mut self) -> (Task<Message>, bool) {
+        let ctx = &self.document_view.panel_ctx;
+        let Some(pp) = ctx.pre_placement.as_ref() else {
+            return (Task::none(), true);
+        };
+        if !pp.position.is_typed() {
+            return (Task::none(), true);
+        }
         let task = if self.places_typed_wire() {
             let Some((start, end)) = self.typed_wire_ends() else {
-                return Task::none();
+                return (Task::none(), true);
             };
             if !self.place_wire_segment(start, end) {
                 let why = ids::PROPERTIES_PRE_PLACEMENT_WIRE_NOT_PLACED;
                 crate::diagnostics::log_warning(t!(self.ui_state.i18n, why).into_string());
-                return Task::none();
+                return (Task::none(), false);
             }
             if self.interaction_state.wire_drawing {
                 self.interaction_state.wire_points = vec![end];
@@ -157,6 +175,6 @@ impl Signex {
             )
         };
         self.clear_typed_position();
-        task
+        (task, true)
     }
 }
