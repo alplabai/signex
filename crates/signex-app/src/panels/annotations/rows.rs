@@ -376,6 +376,7 @@ fn action_button<'a>(
     let tokens = &ctx.tokens;
     let r = resolve(tokens);
     let ink = if press.is_some() { r.ink3 } else { r.ink4 };
+    let greyed = press.is_none();
     let face = button(container(super::filters::glyph(glyph, TS.body, ink)).center(Length::Fill))
         .width(ACTION)
         .height(ACTION)
@@ -384,7 +385,7 @@ fn action_button<'a>(
         .style(crate::styles::menu_item(tokens))
         .boxed();
     hint_tooltip(
-        face,
+        swallow_if_greyed(face, greyed),
         t!(ctx.i18n, tip),
         tokens,
         iced::widget::tooltip::Position::Bottom,
@@ -483,6 +484,7 @@ fn source_block<'a>(ctx: &'a PanelContext, item: &'a AnnotationRow) -> Element<'
         ));
     }
     let (press, tip) = open_in_notebook(ctx, item);
+    let greyed = press.is_none();
     let open = dialog_button(
         t!(ctx.i18n, ids::ANNOTATIONS_OPEN_IN_NOTEBOOK),
         DialogButtonKind::Secondary,
@@ -490,7 +492,7 @@ fn source_block<'a>(ctx: &'a PanelContext, item: &'a AnnotationRow) -> Element<'
         tokens,
     );
     buttons = buttons.push(hint_tooltip(
-        open,
+        swallow_if_greyed(open, greyed),
         t!(ctx.i18n, tip),
         tokens,
         iced::widget::tooltip::Position::Bottom,
@@ -502,6 +504,16 @@ fn source_block<'a>(ctx: &'a PanelContext, item: &'a AnnotationRow) -> Element<'
         }),
     );
     block.boxed()
+}
+
+/// A greyed button inside the row's own button takes its press, so a
+/// click on it neither folds the row nor takes its tooltip away.
+fn swallow_if_greyed(face: Element<'_, PanelMsg>, greyed: bool) -> Element<'_, PanelMsg> {
+    if greyed {
+        iced::widget::opaque(face).boxed()
+    } else {
+        face
+    }
 }
 
 /// The gap above an expanded row's source.

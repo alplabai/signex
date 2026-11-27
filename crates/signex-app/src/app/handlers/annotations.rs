@@ -11,9 +11,7 @@ use std::sync::Arc;
 use iced::Task;
 use signex_i18n::{I18n, Localized, ids, t};
 use signex_net::NetMemberKind;
-use signex_notebook::{
-    DEFAULT_NOTEBOOK_FILE, NOTEBOOK_DIR, NOTEBOOK_EXTENSION, ProblemKind, newest_first,
-};
+use signex_notebook::{NOTEBOOK_DIR, NOTEBOOK_EXTENSION, ProblemKind, newest_first};
 use signex_types::schematic::{SelectedItem, SelectedKind};
 
 use crate::app::handlers::canvas::{AfterOpen, SheetOpen};
@@ -742,12 +740,6 @@ struct RowPlace<'a> {
     links: &'a [signex_notebook::Link],
 }
 
-/// Whether `file` is the notebook file the notebook tab edits
-/// (`notebook/design.snxnbk`), not a chapter file.
-pub(crate) fn is_notebook_file(file: &NotebookFile) -> bool {
-    file.label == format!("{NOTEBOOK_DIR}/{DEFAULT_NOTEBOOK_FILE}")
-}
-
 fn row_of(place: &RowPlace<'_>, annotation: &Annotation) -> AnnotationRow {
     let (file, parts, expanded) = (place.file, place.parts, place.expanded);
     let cited: Vec<_> = annotation.id.as_ref().map_or_else(Vec::new, |id| {
@@ -800,7 +792,7 @@ fn row_of(place: &RowPlace<'_>, annotation: &Annotation) -> AnnotationRow {
             .unwrap_or_default(),
         line: annotation.line,
         jump,
-        in_notebook_file: is_notebook_file(file),
+        in_notebook_file: notebook::is_main_notebook_file(file),
     }
 }
 

@@ -4,11 +4,18 @@
 //! (one edit, the file unsaved, nothing on disk); the empty card's buttons
 //! open the tab's create and import paths; Open in notebook moves the tab
 //! to a block of the notebook file and does nothing for a chapter's block
-//! (decision 2026-11-27). #3186: the panel context names the notebook tab in front.
+//! (decision 2026-11-27). #3186: the panel context names the notebook tab
+//! or the block diagram tab in front.
 
 use std::path::{Path, PathBuf};
 
+use iced::widget::text_editor::{Action, Edit};
+use signex_notebook::Template;
+
+use crate::app::block_diagram::BlockDiagramMsg;
 use crate::app::handlers::menu::export::tests::app_workspace;
+use crate::diagnostics::{entries_since, newest_entry_id};
+use crate::tab_bar::TabMessage;
 use crate::app::{Message, NotebookMsg, ProjectId, Signex, TabKind};
 use crate::dock::DockMessage;
 use crate::io_ports::{HeadlessAnswers, IoPorts};
@@ -157,6 +164,17 @@ fn new_annotation_writes_one_note_at_the_cursor_unsaved_and_nothing_on_disk() {
     let on_disk = std::fs::read_to_string(notebook_file(dir.path())).expect("the file");
     assert_eq!(on_disk, NOTEBOOK, "nothing written before Save");
     assert!(front_is_notebook(&app, id), "the tab is in front");
+    // One undo step: a single Undo in the tab takes the whole Note back and
+    // the file reads as saved again.
+    settle(
+        &mut app,
+        Message::from(NotebookMsg::TextActed {
+            project_id: id,
+            action: Action::Edit(Edit::Undo),
+        }),
+    );
+    assert_eq!(body(&app, id), before, "one Undo takes the Note back");
+    assert!(!is_dirty(&app, id), "back to the file");
 }
 
 #[test]
@@ -252,4 +270,78 @@ fn the_panel_context_names_the_notebook_tab_in_front() {
     assert_eq!(app.document_view.panel_ctx.front_tab, FrontTab::Other);
     open_tab(&mut app, id);
     assert_eq!(app.document_view.panel_ctx.front_tab, FrontTab::Notebook);
+}
+
+/// #3186: the block diagram tab in front, reached through the update loop
+/// (File ▸ New ▸ Block Diagram, then the tab bar), and another tab after it.
+#[test]
+fn the_panel_context_names_the_block_diagram_tab_in_front() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, id, _answers) = app_in(dir.path());
+    app.document_state.active_project = Some(id);
+    let _ = app.update(Message::from(BlockDiagramMsg::NewRequested));
+    assert_eq!(app.document_view.panel_ctx.front_tab, FrontTab::BlockDiagram);
+    let diagram = app.document_state.active_tab;
+    app.open_project_tab(0);
+    let project = app.document_state.active_tab;
+    assert_ne!(diagram, project, "the Project tab is its own tab");
+    let window = app.ui_state.main_window_id.expect("the main window");
+    let select = |index| Message::Tab {
+        window_id: window,
+        msg: TabMessage::Select(index),
+    };
+    let _ = app.update(select(diagram));
+    assert_eq!(
+        app.document_view.panel_ctx.front_tab,
+        FrontTab::BlockDiagram,
+        "back on the block diagram"
+    );
+    let _ = app.update(select(project));
+    assert_eq!(
+        app.document_view.panel_ctx.front_tab,
+        FrontTab::Other,
+        "the Project tab keeps its own line"
+    );
+}
+
+/// Import .typ… while the notebook tab already holds a notebook from a
+/// template (not saved, so the panel still shows its empty card) runs no
+/// import and says why in the Messages panel.
+#[test]
+fn import_over_an_unsaved_template_runs_nothing_and_says_why() {
+    let dir = tempfile::tempdir().unwrap();
+    let typ = dir.path().join("lab.typ");
+    std::fs::write(&typ, "= Lab notes\nFirst entry.\n").expect("the .typ file");
+    let (mut app, id, answers) = app_in(dir.path());
+    panel(&mut app, AnnotationsMsg::RefreshRequested);
+    panel(&mut app, AnnotationsMsg::NewNotebookPressed);
+    settle(
+        &mut app,
+        Message::from(NotebookMsg::TemplatePicked {
+            project_id: id,
+            template: Template::DesignReport,
+        }),
+    );
+    let before = body(&app, id);
+    assert_eq!(
+        app.document_view.panel_ctx.annotations.status,
+        ListStatus::NoNotebook,
+        "nothing on disk yet, so the card stays"
+    );
+    // Were the picker to open, it would import this file.
+    answers.set("paths", typ.to_string_lossy());
+    let mark = newest_entry_id();
+    panel(&mut app, AnnotationsMsg::ImportPressed);
+    assert_eq!(body(&app, id), before, "the template is kept as it is");
+    assert!(!before.contains("= Lab notes"));
+    let file = notebook_file(dir.path()).display().to_string();
+    let said: Vec<String> = entries_since(mark)
+        .entries
+        .into_iter()
+        .map(|entry| entry.message)
+        .filter(|line| line.contains(&file) && line.contains("Import .typ"))
+        .collect();
+    assert_eq!(said.len(), 1, "one Messages line: {said:?}");
+    assert!(said[0].contains("already holds a notebook"), "{}", said[0]);
+    assert!(!notebook_file(dir.path()).exists(), "nothing written");
 }

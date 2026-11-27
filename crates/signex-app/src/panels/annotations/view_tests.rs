@@ -260,5 +260,13 @@ fn open_in_notebook_is_greyed_with_its_reason() {
             )),
             "{notebook:?} {in_notebook_file}: {pressed:?}"
         );
+        // The greyed button takes the click itself: the row does not fold,
+        // so its tooltip with the reason stays.
+        assert!(
+            !pressed
+                .iter()
+                .any(|m| matches!(m, PanelMsg::Annotations(AnnotationsMsg::RowToggled(_)))),
+            "{notebook:?} {in_notebook_file}: {pressed:?}"
+        );
     }
 }
