@@ -29,6 +29,7 @@ to every story:
 | `DEMO_DOCKS` | `auto` | the side docks: `open`, `collapsed`, or `auto` (collapsed when the window is under 1200 logical px wide, see "Window size") |
 | `DEMO_EDIT` | `1` | `0` skips the edit pass |
 | `DEMO_RAW_DIR` | `<out>/.raw` | where the raw capture and its step log are kept |
+| `DEMO_SKIP_FIT_CHECK` | `0` | `1` skips the window fit check and does not need `x11-utils` (a stopgap, see "Window size") |
 
 One story in one theme, into a folder of its own:
 
@@ -115,6 +116,12 @@ at its default size and applies the saved geometry once it knows the
 monitors), and stops the recording when the window is larger than the screen
 or reaches past it. The agent socket has no query for the window's size, so
 the check reads it from X.
+
+`DEMO_SKIP_FIT_CHECK=1` is a stopgap for a host without `x11-utils`: that run
+skips the check, does not ask for `xwininfo`, and prints a line marked
+`!!!! WARNING` to stderr saying the check was skipped. A window that is cut
+off then goes unnoticed, so look at the result, and install `x11-utils`
+when you can. The check is on by default.
 
 At 853 logical px the docks do not fit open: the left (240) and right (300)
 docks and the canvas's minimum (360) need about 910, and the app would

@@ -32,7 +32,11 @@ fi
 if [ "$mode" = record ]; then
 	command -v Xvfb >/dev/null || missing+=(xvfb)
 	# The window size check reads the app's window off the display.
-	command -v xwininfo >/dev/null || missing+=(x11-utils)
+	# DEMO_SKIP_FIT_CHECK=1 (a stopgap for a host without x11-utils) skips
+	# that check, so that run does not need xwininfo.
+	if [ "${DEMO_SKIP_FIT_CHECK:-0}" != 1 ]; then
+		command -v xwininfo >/dev/null || missing+=(x11-utils)
+	fi
 	[ -e /usr/share/vulkan/icd.d/lvp_icd.json ] || missing+=(mesa-vulkan-drivers)
 	# The X11 libraries the app's windowing loads at start, by package.
 	libs=$(ldconfig -p 2>/dev/null)

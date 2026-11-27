@@ -7,7 +7,8 @@
 # DEMO_UI_SCALE (1.5), DEMO_THEME (graphite_light | graphite_dark, default
 # graphite_light), DEMO_DOCKS (auto | open | collapsed), DEMO_EDIT=0 skips the
 # edit pass, DEMO_RAW_DIR (<out>/.raw) keeps the raw capture, DEMO_KEEP_WORK=1
-# keeps the work folder. See docs/DEMO_VIDEOS.md.
+# keeps the work folder, DEMO_SKIP_FIT_CHECK=1 skips the window fit check (a
+# stopgap for a host without x11-utils). See docs/DEMO_VIDEOS.md.
 set -euo pipefail
 
 story=$(realpath "$1")
@@ -133,7 +134,12 @@ sleep 4 # the first frames under software rendering
 
 # The window must fit the screen, or the docks, the window controls and the
 # status bar are cut off the capture: stop before recording anything.
-if ! python3 "$here/demo_window.py" check --screen "$size"; then
+# DEMO_SKIP_FIT_CHECK=1 skips it on a host without xwininfo (x11-utils): a
+# stopgap, so it says so loudly in the log.
+if [ "${DEMO_SKIP_FIT_CHECK:-0}" = 1 ]; then
+	echo "!!!! WARNING: DEMO_SKIP_FIT_CHECK=1: the window fit check was SKIPPED;" \
+		"the window may be larger than the $size screen and cut off !!!!" >&2
+elif ! python3 "$here/demo_window.py" check --screen "$size"; then
 	DEMO_KEEP_WORK=1
 	exit 1
 fi
