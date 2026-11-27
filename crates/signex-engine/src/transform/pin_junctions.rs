@@ -509,10 +509,10 @@ pub(crate) fn crossed_taps_notice(
     (!pins.is_empty()).then_some(crate::EngineNotice::PinDotRefused { pins })
 }
 
-/// The notice for pins keep-wires stepped down to plain whose pin dot was
-/// left out (spec gap (a) in the fallback, #2680): each `(pin, new tip)` with
-/// the net of the wire through its tip on `after` and the net it was on in
-/// `before`, as the netlist names them. `None` when `pins` is empty.
+/// The notice for pins keep-wires left as a plain move whose pin dot was
+/// left out (narrowed (b), #2680): each `(pin, new tip)` with the net of the
+/// wire through its tip on `after` and the net it was on in `before`, as the
+/// netlist names them. `None` when `pins` is empty.
 pub(crate) fn left_out_pin_dots_notice(
     before: &SchematicSheet,
     after: &SchematicSheet,
@@ -526,14 +526,19 @@ pub(crate) fn left_out_pin_dots_notice(
         signex_net::build_netlist(after),
         signex_net::build_netlist(before),
     );
-    let refused = (pins.iter())
-        .map(|(tip, at)| crate::RefusedPinDot {
-            pin: tip.label().to_string(),
-            through: (lines.through(pt_key(at)).first()).and_then(|w| net_of_wire(&now, w.uuid)),
-            other: net_before(before, &was, tip),
+    // A pin no wire passes through any more (the round moved it) is told by
+    // the "could not keep" warning alone.
+    let bare: Vec<crate::BarePin> = (pins.iter())
+        .filter_map(|(tip, at)| {
+            let wire = *lines.through(pt_key(at)).first()?;
+            Some(crate::BarePin {
+                pin: tip.label().to_string(),
+                wire_net: net_of_wire(&now, wire.uuid),
+                was_on: net_before(before, &was, tip),
+            })
         })
         .collect();
-    Some(crate::EngineNotice::PinDotRefused { pins: refused })
+    (!bare.is_empty()).then_some(crate::EngineNotice::PinsLeftBare { pins: bare })
 }
 
 /// The name of the net of `netlist` that `wire` is on.

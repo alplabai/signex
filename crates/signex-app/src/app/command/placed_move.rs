@@ -111,6 +111,10 @@ fn fallback(notice: &EngineNotice) -> Value {
             "pin_dot_refused",
             pins.iter().map(|p| p.pin.clone()).collect(),
         ),
+        EngineNotice::PinsLeftBare { pins } => (
+            "pins_left_bare",
+            pins.iter().map(|p| p.pin.clone()).collect(),
+        ),
         EngineNotice::GripEndLeft { at } => {
             return json!({ "kind": "grip_end_left", "at": [at.x, at.y], "message": message });
         }
@@ -120,7 +124,7 @@ fn fallback(notice: &EngineNotice) -> Value {
 
 #[cfg(test)]
 mod tests {
-    use signex_engine::RefusedPinDot;
+    use signex_engine::{BarePin, RefusedPinDot};
 
     use super::*;
 
@@ -155,6 +159,16 @@ mod tests {
                     pins: vec![pin_dot],
                 },
                 json!({"kind": "pin_dot_refused", "names": ["R3 pin 2"]}),
+            ),
+            (
+                EngineNotice::PinsLeftBare {
+                    pins: vec![BarePin {
+                        pin: "C1 pin 1".into(),
+                        wire_net: Some("GND".into()),
+                        was_on: Some("+5V".into()),
+                    }],
+                },
+                json!({"kind": "pins_left_bare", "names": ["C1 pin 1"]}),
             ),
             (
                 EngineNotice::GripEndLeft {

@@ -8,7 +8,7 @@ mod clipboard_harness;
 mod clipboard_text;
 mod derived_ids;
 mod notice;
-pub use notice::{EngineNotice, NoticeMark, RefusedPinDot};
+pub use notice::{BarePin, EngineNotice, NoticeMark, RefusedPinDot};
 mod history;
 mod history_snapshot;
 mod id_collision;
@@ -204,6 +204,7 @@ pub use transform::rubber_band::{
 };
 pub(crate) use transform::rubber_band::{
     WirePoint, bailing_wires, carried_points, carry_points, held_at, pin_dots_to_keep,
+    plain_pin_dots_left_out,
 };
 pub use unions::UnionRefusal;
 

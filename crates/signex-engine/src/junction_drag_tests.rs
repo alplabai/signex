@@ -236,19 +236,54 @@ fn a_c1_pin_left_plain_on_the_sample_gets_no_dot_into_gnd() {
         (warnings.iter()).any(|w| w.pins_not_kept().iter().any(|p| p == "C1 pin 1")),
         "{warnings:?}"
     );
-    let refused = crate::RefusedPinDot {
-        pin: "C1 pin 1".to_string(),
-        through: Some("GND".to_string()),
-        other: Some("+5V".to_string()),
+    assert_left_bare(&engine.take_notices(), "C1 pin 1");
+}
+
+/// `notices` holds one [`crate::EngineNotice::PinsLeftBare`], and it names
+/// `pin` inside a GND wire, from +5V; no [`crate::EngineNotice::PinDotRefused`]
+/// beside it.
+fn assert_left_bare(notices: &[crate::EngineNotice], pin: &str) {
+    let bare = crate::BarePin {
+        pin: pin.to_string(),
+        wire_net: Some("GND".to_string()),
+        was_on: Some("+5V".to_string()),
     };
-    let notices = engine.take_notices();
+    let left_bare: Vec<_> = (notices.iter())
+        .filter_map(|n| match n {
+            crate::EngineNotice::PinsLeftBare { pins } => Some(pins),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(left_bare.len(), 1, "{notices:?}");
+    assert!(left_bare[0].contains(&bare), "{notices:?}");
     assert!(
-        (notices.iter()).any(|n| matches!(
-            n,
-            crate::EngineNotice::PinDotRefused { pins } if pins.contains(&refused)
-        )),
+        !(notices.iter()).any(|n| matches!(n, crate::EngineNotice::PinDotRefused { .. })),
         "{notices:?}"
     );
+}
+
+/// #2680 probe of the narrowed (b): only C1 pin 1 starts plain. It is left
+/// bare, which the guard now expects, so pin 2 is not taken down the ladder:
+/// it is not warned and stays on GND, its wire following it.
+#[test]
+fn a_bare_plain_pin_does_not_take_its_partner_down_the_ladder() {
+    let (sheet, c1) = sample();
+    let pin_1_old = pt_key(&Point::new(PIN_1.0, PIN_1.1));
+    let mut engine = {
+        let _plain = crate::exec::guarded::plain_from_start([pin_1_old]);
+        move_c1_down(&sheet, c1)
+    };
+    let _ = crate::exec::guarded::take_record();
+    let after = engine.document();
+    assert_eq!(net_of_pin(after, c1.uuid, "2").as_deref(), Some("GND"));
+    let pin_1 = net_of_pin(after, c1.uuid, "1");
+    assert_ne!(pin_1.as_deref(), Some("GND"), "pin 1 joined GND");
+    assert_ne!(pin_1.as_deref(), Some("+5V"), "pin 1 is still on +5V");
+    let warnings = engine.take_warnings();
+    let warned: Vec<&String> = (warnings.iter())
+        .flat_map(|w| w.pins_not_kept().iter())
+        .collect();
+    assert_eq!(warned, ["C1 pin 1"], "{warnings:?}");
 }
 
 /// #3198, the guard: J1 moved two steps down with keep wires, in Auto.
@@ -300,6 +335,7 @@ fn moving_j1_onto_the_gnd_wire_end_never_joins_pin_1_to_gnd() {
     }
     let named = (notices.iter()).any(|n| match n {
         crate::EngineNotice::PinDotRefused { pins } => pins.iter().any(|p| p.pin == "J1 pin 1"),
+        crate::EngineNotice::PinsLeftBare { pins } => pins.iter().any(|p| p.pin == "J1 pin 1"),
         crate::EngineNotice::HeldPinsNotJoined { pins } => pins.iter().any(|p| p == "J1 pin 1"),
         _ => false,
     });

@@ -74,6 +74,9 @@ struct PlainOff<'o> {
 thread_local! {
     /// Test switch: every contact starts plain (invariant I1).
     static ALL_PLAIN: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// Test switch: the contacts at these old keys start plain.
+    static SEEDED_PLAIN: std::cell::RefCell<Vec<signex_net::uf::Key>> =
+        const { std::cell::RefCell::new(Vec::new()) };
     /// The last guarded pass on this thread, for the tests' own check.
     static LAST: std::cell::RefCell<Option<Record>> = const { std::cell::RefCell::new(None) };
 }
@@ -111,6 +114,27 @@ impl Drop for AllPlain {
 #[cfg(test)]
 pub(crate) fn all_plain() -> AllPlain {
     AllPlain(ALL_PLAIN.with(|on| on.replace(true)))
+}
+
+/// Turns [`SEEDED_PLAIN`] on for this thread until dropped.
+#[cfg(test)]
+pub(crate) struct SeededPlain(Vec<signex_net::uf::Key>);
+
+#[cfg(test)]
+impl Drop for SeededPlain {
+    fn drop(&mut self) {
+        SEEDED_PLAIN.with(|seeded| *seeded.borrow_mut() = std::mem::take(&mut self.0));
+    }
+}
+
+/// The contacts at `old_keys` start plain in every guarded pass on this
+/// thread; the others go down the ladder as usual.
+#[cfg(test)]
+pub(crate) fn plain_from_start(
+    old_keys: impl IntoIterator<Item = signex_net::uf::Key>,
+) -> SeededPlain {
+    let keys = old_keys.into_iter().collect();
+    SeededPlain(SEEDED_PLAIN.with(|seeded| seeded.replace(keys)))
 }
 
 /// The record of the last guarded pass on this thread, taken.
@@ -286,18 +310,20 @@ impl Engine {
                 .plain
                 .extend(contacts.wires.iter().map(crate::WirePoint::old_key));
         }
+        #[cfg(test)]
+        SEEDED_PLAIN.with(|seeded| policy.plain.extend(seeded.borrow().iter().copied()));
         let tips_now: Vec<Option<Point>> = (contacts.tips.iter())
             .map(|tip| tip.now(at.moved))
             .collect();
-        // Spec gap (a) for every pin the guard would hold, live or stepped
-        // down to plain: no pin dot into the other net (#2680).
+        // Narrowed (b) (#2680): a pin the guard would hold ends bare when it
+        // is left plain, its plain dot into the other net left out.
         let holdable = guard.held_tips(&contacts.tips, &crate::Policy::default());
-        let holdable_at: Vec<Point> = holdable.iter().filter_map(|&i| tips_now[i]).collect();
-        let dots = crate::pin_dots_to_keep(at.plain_dots, &holdable_at);
-        let left_out: HashSet<signex_net::uf::Key> = (at.plain_dots.iter())
-            .map(signex_net::pt_key)
-            .filter(|k| !dots.iter().any(|d| signex_net::pt_key(d) == *k))
+        let left_out = left_out_dots(at, &holdable, &tips_now);
+        let bare: HashSet<signex_net::uf::Key> = (holdable.iter())
+            .filter(|&&i| tips_now[i].is_some_and(|p| left_out.contains(&signex_net::pt_key(&p))))
+            .map(|&i| contacts.tips[i].old_key())
             .collect();
+        let guard = guard.leaving_bare(bare);
         for round in 0.. {
             self.document.clone_from(at.moved);
             let carried = crate::carry_points(&mut self.document, &contacts.wires, items, &policy);
@@ -307,6 +333,8 @@ impl Engine {
             touched.extend(pins.touched);
             let held_tips = guard.held_tips(&contacts.tips, &policy);
             let held: Vec<Point> = held_tips.iter().filter_map(|&i| tips_now[i]).collect();
+            let mut dots = crate::pin_dots_to_keep(at.plain_dots, &held);
+            dots.retain(|d| !left_out.contains(&signex_net::pt_key(d)));
             let mut patch = DocumentPatch::from_selected_items(&touched);
             let frozen = crate::transform::Frozen {
                 pin_dots: &dots,
@@ -588,6 +616,30 @@ impl Engine {
             self.notices.push(notice);
         }
     }
+}
+
+/// The places of the plain move's pin dots left out for the pins the guard
+/// would hold (`holdable`, indices into the tips) when left plain. Only where
+/// that pin is the only pin end: a dot joins every pin end at its place, so
+/// a dot another pin shares stays (#2680).
+fn left_out_dots(
+    at: &Reference<'_>,
+    holdable: &[usize],
+    tips_now: &[Option<Point>],
+) -> HashSet<signex_net::uf::Key> {
+    let would_hold: Vec<Point> = holdable.iter().filter_map(|&i| tips_now[i]).collect();
+    if would_hold.is_empty() || at.plain_dots.is_empty() {
+        return HashSet::new();
+    }
+    let owners = crate::transform::pin_owners(at.moved);
+    let alone: Vec<Point> = (would_hold.into_iter())
+        .filter(|p| {
+            owners
+                .get(&signex_net::pt_key(p))
+                .is_some_and(|o| o.len() == 1)
+        })
+        .collect();
+    crate::plain_pin_dots_left_out(at.plain_dots, &alone)
 }
 
 /// Takes off `sheet`, a copy of the plain move, the pin dots it made (none

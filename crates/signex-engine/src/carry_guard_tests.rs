@@ -61,7 +61,8 @@ fn root(parent: &[usize], mut at: usize) -> usize {
 /// the written rule and nothing of the guard's code: a moved pin the pass
 /// kept as a contact, on a net before, left plain, with something still at
 /// its old tip, that the plain move dots inside a wire of another net than
-/// the one at its old tip. Each with where the plain move put its tip.
+/// the one at its old tip, the only pin end at that dot (a dot another pin
+/// shares stays). Each with where the plain move put its tip.
 pub(crate) fn refused_pins(
     before: &SchematicSheet,
     plain: &SchematicSheet,
@@ -80,6 +81,8 @@ pub(crate) fn refused_pins(
         .map(|tip| (tip.old_key(), tip.is_sheet_pin()))
         .collect();
     let (nets, found) = net_signatures_at(plain, &keys);
+    let owners = crate::transform::pin_owners(plain);
+    let alone = |k: signex_net::uf::Key| owners.get(&k).is_some_and(|o| o.len() == 1);
     (tips.iter().zip(&found))
         .filter_map(|(tip, at_old)| {
             let now = tip.now(plain)?;
@@ -90,7 +93,8 @@ pub(crate) fn refused_pins(
                 && point_is_occupied(plain, tip.old_key())
                 && home.is_some()
                 && at_old.1 != home
-                && dots.contains(&pt_key(&now));
+                && dots.contains(&pt_key(&now))
+                && alone(pt_key(&now));
             refused.then(|| (tip.ident().clone(), now))
         })
         .collect()
@@ -368,7 +372,7 @@ fn every_contact_plain_commits_the_plain_move() {
                     .map(PinTip::label)
                     .unwrap_or_default();
                 let named = notices.iter().any(|notice| {
-                    matches!(notice, crate::EngineNotice::PinDotRefused { pins }
+                    matches!(notice, crate::EngineNotice::PinsLeftBare { pins }
                         if pins.iter().any(|pin| pin.pin == label))
                 });
                 assert!(

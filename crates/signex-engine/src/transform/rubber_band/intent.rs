@@ -4,9 +4,10 @@
 //! The intent is the plain move's nets with every kept contact restored: a
 //! moved pin on the net its old tip sits on (`guard::place_moved_pins`), and a
 //! point a dragged wire carries joining the net at its old place to the net
-//! the wire landed on. Both answers below are the maintainer's decisions
-//! (docs/DECISIONS.md, 2026-11-19); each is the conservative choice, which
-//! never merges two nets the move did not already join.
+//! the wire landed on. The answers below are the maintainer's decisions
+//! (docs/DECISIONS.md, 2026-11-19, with (b) narrowed on 2026-11-27); each is
+//! the conservative choice, which never merges two nets the move did not
+//! already join.
 
 use std::collections::BTreeMap;
 
@@ -23,6 +24,32 @@ pub(super) const KEPT_PIN_JOINS_LANDING_NET: bool = false;
 /// exactly the net the plain move gives it; a carried wire's kept contact may
 /// not join that net to another. `true` would let it.
 pub(super) const WARNED_PIN_MAY_JOIN_CARRIED_NET: bool = false;
+
+/// Spec gap (b), narrowed (Caner, 2026-11-27, #2680): a warned pin the guard
+/// would have held under spec gap (a), whose plain move dots its new tip
+/// inside a wire of another net, ends on no net: the dot is left out, in the
+/// rounds and in the fallback to the plain move, and the user is told.
+/// `true` would leave it on the plain move's net, as (b) had it.
+pub(super) const WARNED_PIN_JOINS_LANDING_WIRE: bool = false;
+
+/// The places of the plain move's pin dots `plain_dots` left out for the
+/// warned pins of [`WARNED_PIN_JOINS_LANDING_WIRE`]: those at `would_hold`,
+/// the new tips of the pins the guard would hold. The caller passes only a
+/// tip that is the only pin end at its place: a dot joins every pin end
+/// there, so one another pin shares stays.
+#[must_use]
+pub fn plain_pin_dots_left_out(
+    plain_dots: &[Point],
+    would_hold: &[Point],
+) -> std::collections::HashSet<Key> {
+    if WARNED_PIN_JOINS_LANDING_WIRE {
+        return std::collections::HashSet::new();
+    }
+    (plain_dots.iter())
+        .map(pt_key)
+        .filter(|k| would_hold.iter().any(|tip| pt_key(tip) == *k))
+        .collect()
+}
 
 /// The plain move's pin dots a guarded round keeps: all of them, except
 /// (spec gap (a)) one at the new tip of a pin held on its old net.
