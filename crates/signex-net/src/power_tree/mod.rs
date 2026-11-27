@@ -36,7 +36,7 @@ pub use budget::{
     BlockBudget, BudgetLevel, FINE_BELOW, OVER_ABOVE, RailDraw, RailFeed, SheetBudget,
     block_budgets, sheet_budgets,
 };
-pub use chain::{ConverterBranch, RailChain, power_chains};
+pub use chain::{ConverterBranch, RailChain, power_chains, sources_beside};
 pub use quantity::{
     EFFICIENCY_PARAMETER, LOAD_PARAMETER, RailRole, SUPPLY_PARAMETER, is_ground_net,
     parse_current_a, parse_efficiency, rail_parameter, voltage_from_net_name,

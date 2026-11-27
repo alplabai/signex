@@ -36,9 +36,11 @@ fn part(reference: &str, fields: &[(&str, &str)]) -> Symbol {
 }
 
 /// The child sheet: J1 supplies VIN_12V, U1 turns it into +3V3 at 88 %
-/// (its own draw unread), U2 draws 0.21 A and U3's draw is unread.
-fn write_child_not_all_known(dir: &tempfile::TempDir) {
+/// (its own draw unread), U2 draws 0.21 A and U3's draw is unread;
+/// `extra` joins them.
+fn write_child_not_all_known(dir: &tempfile::TempDir, extra: Vec<Symbol>) {
     let mut sheet = child();
+    sheet.symbols.extend(extra);
     sheet.symbols.extend([
         part("J1", &[("Rail Supply VIN_12V", "1.5A")]),
         part(
@@ -71,12 +73,12 @@ fn texts(app: &Signex, path: &Path) -> Vec<String> {
         .collect()
 }
 
-fn power_tree_open(dir: &tempfile::TempDir) -> (Signex, PathBuf) {
+fn power_tree_open(dir: &tempfile::TempDir, extra: Vec<Symbol>) -> (Signex, PathBuf) {
     let mut app = project_app(dir);
     app.document_state.active_project = Some(app.document_state.projects[0].id);
     let _ = app.update(Message::from(BlockDiagramMsg::NewRequested));
     let path = dir.path().join("ProjectA.snxblk");
-    write_child_not_all_known(dir);
+    write_child_not_all_known(dir, extra);
     send(
         &mut app,
         &path,
@@ -89,7 +91,7 @@ fn power_tree_open(dir: &tempfile::TempDir) -> (Signex, PathBuf) {
 #[test]
 fn a_rail_not_all_known_says_at_least_and_lists_its_problems_in_both_themes() {
     let dir = tempfile::tempdir().unwrap();
-    let (mut app, path) = power_tree_open(&dir);
+    let (mut app, path) = power_tree_open(&dir, Vec::new());
     for theme in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
         app.document_view.panel_ctx.tokens = theme_tokens(theme);
         let shown = texts(&app, &path);
@@ -99,7 +101,7 @@ fn a_rail_not_all_known_says_at_least_and_lists_its_problems_in_both_themes() {
             "at least 0.21 A of 3.00 A · 7 % or more",
             "U3: Rail Load +3V3 reads “tbd”, which is no current or efficiency",
             "U1: Rail Load VIN_12V reads “tbd”, which is no current or efficiency",
-            "Not complete",
+            "Problems",
             "at most 93 % free",
         ] {
             assert!(has(expected), "{theme:?}: {expected}: {shown:?}");
@@ -113,7 +115,7 @@ fn a_rail_not_all_known_says_at_least_and_lists_its_problems_in_both_themes() {
 #[test]
 fn the_converter_is_drawn_once_between_its_rails_in_both_themes() {
     let dir = tempfile::tempdir().unwrap();
-    let (mut app, path) = power_tree_open(&dir);
+    let (mut app, path) = power_tree_open(&dir, Vec::new());
     for theme in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
         app.document_view.panel_ctx.tokens = theme_tokens(theme);
         let shown = texts(&app, &path);
@@ -127,5 +129,19 @@ fn the_converter_is_drawn_once_between_its_rails_in_both_themes() {
         assert_eq!(count("12.00 V → 3.30 V"), 1, "{theme:?}: {shown:?}");
         assert_eq!(count("Load not known"), 2, "{theme:?}: U1's input and U3");
         assert_eq!(count("3 rails · 1 converter"), 1, "{theme:?}: {shown:?}");
+    }
+}
+
+#[test]
+fn a_rail_under_its_converter_shows_its_other_source_in_both_themes() {
+    let dir = tempfile::tempdir().unwrap();
+    let j2 = part("J2", &[("Rail Supply +3V3", "0.5A")]);
+    let (mut app, path) = power_tree_open(&dir, vec![j2]);
+    for theme in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
+        app.document_view.panel_ctx.tokens = theme_tokens(theme);
+        let shown = texts(&app, &path);
+        let count = |expected: &str| shown.iter().filter(|t| *t == expected).count();
+        assert_eq!(count("J2 J2"), 1, "{theme:?}: J2 beside +3V3: {shown:?}");
+        assert_eq!(count("U1 U1"), 1, "{theme:?}: U1 still once: {shown:?}");
     }
 }

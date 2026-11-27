@@ -10,7 +10,10 @@
 //! catalog, worded when the export was planned; a word with a number in it
 //! is a template filled here (`fill`).
 
-use signex_net::power_tree::{ConverterBranch, PowerRail, PowerTopology, RailChain, power_chains};
+use signex_net::power_tree::{
+    Converter, ConverterBranch, PowerProblem, PowerRail, PowerTopology, RailChain, power_chains,
+    sources_beside,
+};
 use signex_output::{BlockDiagramTable, BlockDiagramTableRow};
 
 use crate::app::core::block_diagram_panes::PowerTreeRead;
@@ -42,6 +45,56 @@ pub struct PowerPageWords {
     pub watts: String,
     /// "Also fed from {rails}", a converter's other inputs.
     pub also_fed: String,
+    /// What keeps a rail's budget from being told, one template a kind.
+    pub problems: ProblemWords,
+}
+
+/// The templates of a rail's problems (`docs/POWER_TREE.md`, "Problems"),
+/// filled with the problem's parts. `several_sources` is worded for a
+/// count of two or more, the only counts it is said of.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct ProblemWords {
+    pub no_voltage: String,
+    pub no_source: String,
+    /// `{count}`.
+    pub several_sources: String,
+    /// `{designator}`.
+    pub unknown_load: String,
+    /// `{designator}`, `{parameter}`, `{text}`.
+    pub unread: String,
+    /// `{designator}`.
+    pub unknown_input: String,
+}
+
+impl ProblemWords {
+    /// `problem` in words.
+    fn line(&self, problem: &PowerProblem) -> String {
+        match problem {
+            PowerProblem::NoVoltage => self.no_voltage.clone(),
+            PowerProblem::NoSource => self.no_source.clone(),
+            PowerProblem::SeveralSources(count) => {
+                fill(&self.several_sources, &[("count", count.to_string().as_str())])
+            }
+            PowerProblem::UnknownLoad { designator } => {
+                fill(&self.unknown_load, &[("designator", designator.as_str())])
+            }
+            PowerProblem::UnreadParameter {
+                designator,
+                parameter,
+                text,
+            } => fill(
+                &self.unread,
+                &[
+                    ("designator", designator.as_str()),
+                    ("parameter", parameter.as_str()),
+                    ("text", text.as_str()),
+                ],
+            ),
+            PowerProblem::UnknownInput { designator } => {
+                fill(&self.unknown_input, &[("designator", designator.as_str())])
+            }
+        }
+    }
 }
 
 /// The marker a template holds where `name` goes: `{name}`.
@@ -107,6 +160,7 @@ fn row(cells: Vec<String>, indent: u8, strong: bool) -> BlockDiagramTableRow {
         cells,
         indent,
         strong,
+        spans: false,
     }
 }
 
@@ -119,7 +173,7 @@ pub fn power_tree_table(read: &PowerTreeRead, words: &PowerPageWords) -> BlockDi
         rows: Vec::new(),
     };
     for chain in power_chains(&read.tree) {
-        outline.rail(&chain, 0, None);
+        outline.rail(&chain, 0);
     }
     BlockDiagramTable {
         heading: words.power_heading.clone(),
@@ -135,42 +189,52 @@ struct Outline<'a> {
 }
 
 impl Outline<'_> {
-    /// The rail of `chain` at `indent`, then what hangs off it. `fed_by` is
-    /// the converter part it is drawn under, left out of its sources.
-    fn rail(&mut self, chain: &RailChain, indent: u8, fed_by: Option<usize>) {
+    /// A row of `cells` (the rest left empty) at `indent`.
+    fn push(&mut self, cells: Vec<String>, indent: u8, strong: bool) {
+        self.rows.push(row(cells, indent, strong));
+    }
+
+    /// A line of words across the row at `indent` (a problem, a
+    /// converter's watts), kept out of the column widths.
+    fn line(&mut self, words: String, indent: u8) {
+        self.rows.push(BlockDiagramTableRow {
+            spans: true,
+            ..row(vec![words], indent, false)
+        });
+    }
+
+    /// The rail of `chain` at `indent`, its problems, then what hangs off
+    /// it. Its sources are those drawn beside it (`sources_beside`), so a
+    /// converter is printed once, as a branch under its input.
+    fn rail(&mut self, chain: &RailChain, indent: u8) {
         let (read, words) = (self.read, self.words);
         let rail = &read.tree.rails[chain.rail];
-        self.rows.push(row(
-            vec![
-                rail.net.clone(),
-                words.rail.clone(),
-                volts(rail, words),
-                rail_total(rail, words),
-                amps(rail.limit_a(), words),
-                String::new(),
-            ],
-            indent,
-            true,
-        ));
+        let cells = vec![
+            rail.net.clone(),
+            words.rail.clone(),
+            volts(rail, words),
+            rail_total(rail, words),
+            amps(rail.limit_a(), words),
+        ];
+        self.push(cells, indent, true);
         let inner = indent.saturating_add(1);
-        for source in rail.sources.iter().filter(|s| Some(s.part) != fed_by) {
+        for problem in &rail.problems {
+            self.line(words.problems.line(problem), inner);
+        }
+        for source in sources_beside(&read.tree, rail) {
             let role = if source.is_converter {
                 &words.converter
             } else {
                 &words.source
             };
-            self.rows.push(row(
-                vec![
-                    part_name(&read.topology, source.part),
-                    role.clone(),
-                    String::new(),
-                    String::new(),
-                    amps(source.limit_a, words),
-                    String::new(),
-                ],
-                inner,
-                false,
-            ));
+            let cells = vec![
+                part_name(&read.topology, source.part),
+                role.clone(),
+                String::new(),
+                String::new(),
+                amps(source.limit_a, words),
+            ];
+            self.push(cells, inner, false);
         }
         for load in chain.loads.iter().filter_map(|&at| rail.loads.get(at)) {
             // A share of a draw not all known would overstate the load.
@@ -178,32 +242,19 @@ impl Outline<'_> {
                 .current_a
                 .filter(|_| rail.is_complete && rail.total_a > 0.0)
                 .map(|current| current / rail.total_a);
-            self.rows.push(row(
-                vec![
-                    part_name(&read.topology, load.part),
-                    words.load.clone(),
-                    String::new(),
-                    amps(load.current_a, words),
-                    String::new(),
-                    percent(share, words),
-                ],
-                inner,
-                false,
-            ));
+            let cells = vec![
+                part_name(&read.topology, load.part),
+                words.load.clone(),
+                String::new(),
+                amps(load.current_a, words),
+                String::new(),
+                percent(share, words),
+            ];
+            self.push(cells, inner, false);
         }
         for &part in &rail.passive {
-            self.rows.push(row(
-                vec![
-                    part_name(&read.topology, part),
-                    words.passive.clone(),
-                    String::new(),
-                    String::new(),
-                    String::new(),
-                    String::new(),
-                ],
-                inner,
-                false,
-            ));
+            let cells = vec![part_name(&read.topology, part), words.passive.clone()];
+            self.push(cells, inner, false);
         }
         for branch in &chain.converters {
             self.converter(branch, rail, inner);
@@ -215,69 +266,73 @@ impl Outline<'_> {
     /// inputs, then the rails it feeds.
     fn converter(&mut self, branch: &ConverterBranch, input: &PowerRail, indent: u8) {
         let (read, words) = (self.read, self.words);
-        let tree = &read.tree;
-        let converter = &tree.converters[branch.converter];
-        let output = converter.outputs.first().and_then(|net| tree.rail(net));
-        let conversion = match (input.voltage, output.and_then(|rail| rail.voltage)) {
-            (Some(from), Some(to)) => fill(
-                &words.conversion,
-                &[
-                    ("input", &format!("{:.2}", from.volts)),
-                    ("output", &format!("{:.2}", to.volts)),
-                ],
-            ),
-            _ => words.unknown.clone(),
-        };
+        let converter = &read.tree.converters[branch.converter];
+        let output = converter.outputs.first().and_then(|net| read.tree.rail(net));
         let drawn = input
             .loads
             .iter()
             .find(|load| load.part == converter.part)
             .and_then(|load| load.current_a);
-        let limit = output.and_then(|rail| {
-            let source = rail.sources.iter().find(|s| s.part == converter.part)?;
-            source.limit_a
-        });
-        self.rows.push(row(
-            vec![
-                part_name(&read.topology, converter.part),
-                words.converter.clone(),
-                conversion,
-                amps(drawn, words),
-                amps(limit, words),
-                String::new(),
-            ],
-            indent,
-            false,
-        ));
+        let limit = output
+            .and_then(|rail| rail.sources.iter().find(|s| s.part == converter.part))
+            .and_then(|source| source.limit_a);
+        let cells = vec![
+            part_name(&read.topology, converter.part),
+            words.converter.clone(),
+            conversion(input, output, words),
+            amps(drawn, words),
+            amps(limit, words),
+        ];
+        self.push(cells, indent, false);
         let detail = indent.saturating_add(1);
-        if let (Some(input_w), Some(output_w), Some(loss_w)) =
-            (converter.input_w, converter.output_w, converter.loss_w())
+        for line in [converter_watts(converter, words), also_fed(converter, words)]
+            .into_iter()
+            .flatten()
         {
-            let watts = |w: f64| format!("{w:.2}");
-            let line = fill(
-                &words.watts,
-                &[
-                    ("input", &watts(input_w)),
-                    ("output", &watts(output_w)),
-                    ("loss", &watts(loss_w)),
-                ],
-            );
-            self.rows.push(row(vec![line], detail, false));
-        }
-        let others: Vec<&str> = converter
-            .inputs
-            .iter()
-            .skip(1)
-            .map(String::as_str)
-            .collect();
-        if !others.is_empty() {
-            let line = fill(&words.also_fed, &[("rails", &others.join(", "))]);
-            self.rows.push(row(vec![line], detail, false));
+            self.line(line, detail);
         }
         for output in &branch.outputs {
-            self.rail(output, detail, Some(converter.part));
+            self.rail(output, detail);
         }
     }
+}
+
+/// "12.00 V → 3.30 V", or not known.
+fn conversion(input: &PowerRail, output: Option<&PowerRail>, words: &PowerPageWords) -> String {
+    match (input.voltage, output.and_then(|rail| rail.voltage)) {
+        (Some(from), Some(to)) => {
+            let from = format!("{:.2}", from.volts);
+            let to = format!("{:.2}", to.volts);
+            fill(
+                &words.conversion,
+                &[("input", from.as_str()), ("output", to.as_str())],
+            )
+        }
+        _ => words.unknown.clone(),
+    }
+}
+
+/// "In 2.40 W · out 2.11 W · loss 0.29 W", when all three are known.
+fn converter_watts(converter: &Converter, words: &PowerPageWords) -> Option<String> {
+    let watts = |w: f64| format!("{w:.2}");
+    let input = watts(converter.input_w?);
+    let output = watts(converter.output_w?);
+    let loss = watts(converter.loss_w()?);
+    Some(fill(
+        &words.watts,
+        &[
+            ("input", input.as_str()),
+            ("output", output.as_str()),
+            ("loss", loss.as_str()),
+        ],
+    ))
+}
+
+/// "Also fed from VB_5V", the converter's inputs after its first.
+fn also_fed(converter: &Converter, words: &PowerPageWords) -> Option<String> {
+    let others: Vec<&str> = converter.inputs.iter().skip(1).map(String::as_str).collect();
+    let rails = others.join(", ");
+    (!others.is_empty()).then(|| fill(&words.also_fed, &[("rails", rails.as_str())]))
 }
 
 /// The Budget table page: one row per rail.

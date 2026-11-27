@@ -4,7 +4,7 @@
 //! instead of as a load of its input rail. Rules: `docs/POWER_TREE.md`,
 //! "One chain".
 
-use super::tree::PowerTree;
+use super::tree::{PowerRail, PowerTree, RailSource};
 
 /// One rail in the chain and what hangs off it.
 #[derive(Debug, Clone, PartialEq)]
@@ -101,4 +101,31 @@ fn is_converter_fed_from(tree: &PowerTree, part: usize, net: &str) -> bool {
     tree.converters
         .iter()
         .any(|converter| converter.part == part && converter.inputs.contains(net))
+}
+
+/// The sources of `rail` to draw beside it in the chains: every source but
+/// a converter drawn as a branch under its own first input rail, so each
+/// converter is drawn once. A rail fed by a converter and by a connector
+/// shows the connector; a converter whose first input is no rail of the
+/// tree is drawn here, as it is drawn nowhere else.
+pub fn sources_beside<'a>(
+    tree: &'a PowerTree,
+    rail: &'a PowerRail,
+) -> impl Iterator<Item = &'a RailSource> + 'a {
+    rail.sources
+        .iter()
+        .filter(move |source| !is_drawn_as_branch(tree, source))
+}
+
+/// Whether `source` is a converter that [`power_chains`] draws under its
+/// first input rail.
+fn is_drawn_as_branch(tree: &PowerTree, source: &RailSource) -> bool {
+    source.is_converter
+        && tree.converters.iter().any(|converter| {
+            converter.part == source.part
+                && converter
+                    .inputs
+                    .first()
+                    .is_some_and(|net| tree.rail(net).is_some())
+        })
 }

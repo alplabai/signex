@@ -92,6 +92,7 @@ fn table(rows: usize) -> BlockDiagramTable {
                 cells: vec![format!("RAIL_{i}"), "0.10 A".into()],
                 indent: (i % 2) as u8,
                 strong: i % 2 == 0,
+                spans: false,
             })
             .collect(),
     }

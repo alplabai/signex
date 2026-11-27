@@ -1,6 +1,7 @@
 //! The PDF's power pages (#3183, #3184, mockup row 171): one chain with the
 //! converter once between its rails, capacitors apart from the loads, and a
-//! rail whose loads are not all known printed "at least" / "at most".
+//! rail whose loads are not all known printed "at least" / "at most" with
+//! its problems under it.
 
 use std::collections::{BTreeMap, HashMap};
 
@@ -9,7 +10,7 @@ use signex_net::power_tree::{PowerPart, PowerTopology, power_tree};
 use signex_types::schematic::InstancePath;
 use uuid::Uuid;
 
-use super::{PowerPageWords, budget_table, power_tree_table};
+use super::{PowerPageWords, ProblemWords, budget_table, power_tree_table};
 use crate::app::core::block_diagram_panes::PowerTreeRead;
 
 fn part(designator: &str, pins_on: &[&str], fields: &[(&str, &str)]) -> PowerPart {
@@ -42,8 +43,13 @@ fn read(extra: Vec<PowerPart>) -> PowerTreeRead {
         part("U2", &["+3V3"], &[("Rail Load +3V3", "640mA")]),
     ];
     parts.extend(extra);
+    read_of(&["+3V3", "VIN_12V"], parts)
+}
+
+/// The read of `parts` on `rails`.
+fn read_of(rails: &[&str], parts: Vec<PowerPart>) -> PowerTreeRead {
     let topology = PowerTopology {
-        rails: ["+3V3", "VIN_12V"].iter().map(|n| n.to_string()).collect(),
+        rails: rails.iter().map(|n| n.to_string()).collect(),
         grounds: Default::default(),
         parts,
     };
@@ -70,6 +76,14 @@ fn words() -> PowerPageWords {
         conversion: "{input} V → {output} V".into(),
         watts: "In {input} W · out {output} W · loss {loss} W".into(),
         also_fed: "Also fed from {rails}".into(),
+        problems: ProblemWords {
+            no_voltage: "No voltage".into(),
+            no_source: "No source".into(),
+            several_sources: "{count} sources".into(),
+            unknown_load: "{designator} states no current".into(),
+            unread: "{designator}: {parameter} reads {text}".into(),
+            unknown_input: "{designator}: input not known".into(),
+        },
         ..PowerPageWords::default()
     }
 }
@@ -147,4 +161,60 @@ fn an_incomplete_rail_prints_at_least_and_at_most_never_a_plain_number() {
         (out.cells[4].as_str(), out.cells[5].as_str()),
         ("0.64 A", "79 %")
     );
+}
+
+#[test]
+fn a_rails_problems_are_printed_under_it_across_the_row() {
+    let partial = read(vec![part("U3", &["+3V3"], &[])]);
+    let power = power_tree_table(&partial, &words());
+    let at = power
+        .rows
+        .iter()
+        .position(|row| row.cells[0] == "+3V3")
+        .expect("+3V3");
+    let problem = &power.rows[at + 1];
+    assert_eq!(problem.cells, ["U3 states no current"]);
+    assert_eq!(problem.indent, power.rows[at].indent + 1);
+    assert!(problem.spans, "a line of words, out of the column widths");
+
+    let complete = power_tree_table(&read(Vec::new()), &words());
+    assert!(
+        complete.rows.iter().all(|row| !row.cells[0].contains("states")),
+        "a rail with no problems prints none"
+    );
+}
+
+#[test]
+fn a_rail_under_its_converter_still_prints_its_other_source() {
+    let both = read(vec![part("J2", &["+3V3"], &[("Rail Supply +3V3", "0.5A")])]);
+    let rows = outline(&both);
+    let s = |text: &str| text.to_string();
+    let at = rows
+        .iter()
+        .position(|row| row.1 == "+3V3")
+        .expect("+3V3");
+    assert!(
+        rows[at + 1..].contains(&(3, s("J2"), s("Source"))),
+        "J2 under +3V3: {rows:?}"
+    );
+    let converters = rows.iter().filter(|row| row.2 == "Converter").count();
+    assert_eq!(converters, 1, "U1 once, under VIN_12V: {rows:?}");
+}
+
+#[test]
+fn a_loop_of_converters_prints_each_converter_once() {
+    let looped = read_of(
+        &["+3V3", "+5V"],
+        vec![
+            part("U1", &["+5V", "+3V3"], &[("Rail Supply +3V3", "1")]),
+            part("U2", &["+3V3", "+5V"], &[("Rail Supply +5V", "1")]),
+        ],
+    );
+    let rows = outline(&looped);
+    for designator in ["U1", "U2"] {
+        let seen = rows.iter().filter(|row| row.1 == designator).count();
+        assert_eq!(seen, 1, "{designator} once: {rows:?}");
+    }
+    let rails = rows.iter().filter(|row| row.2 == "Rail").count();
+    assert_eq!(rails, 2, "each rail once: {rows:?}");
 }

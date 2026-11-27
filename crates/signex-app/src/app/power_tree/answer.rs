@@ -231,3 +231,7 @@ fn problem(problem: &PowerProblem) -> Value {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "answer_tests.rs"]
+mod tests;

@@ -116,3 +116,40 @@ fn a_loop_of_converters_draws_each_rail_and_converter_once() {
     };
     assert_eq!(converters, 2);
 }
+
+/// The designators of the sources drawn beside `net`.
+fn beside(topology: &PowerTopology, tree: &PowerTree, net: &str) -> Vec<String> {
+    let rail = tree.rail(net).expect("rail");
+    sources_beside(tree, rail)
+        .map(|source| topology.parts[source.part].designator.clone())
+        .collect()
+}
+
+#[test]
+fn a_rail_shows_its_other_sources_beside_it_but_never_its_converter_again() {
+    let parts = vec![
+        part("J1", &["VIN_12V"], &[("Rail Supply VIN_12V", "1.5A")]),
+        part("J2", &["+3V3"], &[("Rail Supply +3V3", "0.5A")]),
+        part("U1", &["VIN_12V", "+3V3"], &[("Rail Supply +3V3", "3A")]),
+    ];
+    let topology = topology(&["+3V3", "VIN_12V"], parts);
+    let tree = power_tree(&topology, &BTreeMap::new());
+    assert_eq!(beside(&topology, &tree, "VIN_12V"), ["J1"]);
+    assert_eq!(
+        beside(&topology, &tree, "+3V3"),
+        ["J2"],
+        "J2 beside +3V3; U1 is drawn under VIN_12V"
+    );
+}
+
+#[test]
+fn a_loop_of_converters_draws_no_converter_beside_a_rail() {
+    let parts = vec![
+        part("U1", &["+5V", "+3V3"], &[("Rail Supply +3V3", "1")]),
+        part("U2", &["+3V3", "+5V"], &[("Rail Supply +5V", "1")]),
+    ];
+    let topology = topology(&["+3V3", "+5V"], parts);
+    let tree = power_tree(&topology, &BTreeMap::new());
+    assert!(beside(&topology, &tree, "+3V3").is_empty());
+    assert!(beside(&topology, &tree, "+5V").is_empty());
+}

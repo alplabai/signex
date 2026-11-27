@@ -12,7 +12,7 @@ use signex_types::schematic::SheetOrientation;
 
 use super::file_label;
 use super::job::ExportJob;
-use super::power_pages::{PowerPageWords, marker};
+use super::power_pages::{PowerPageWords, ProblemWords, marker};
 use crate::app::Signex;
 use crate::app::core::block_diagram_panes::{ExportPage, ExportPaper};
 
@@ -95,6 +95,37 @@ fn words(i18n: &I18n) -> PowerPageWords {
             i18n,
             ids::BLOCK_DIAGRAM_POWER_CONVERTER_ALSO_FED,
             &["rails"],
+        ),
+        problems: problem_words(i18n),
+    }
+}
+
+/// A rail's problems as the Power tree tab words them, left as templates.
+fn problem_words(i18n: &I18n) -> ProblemWords {
+    ProblemWords {
+        no_voltage: template(i18n, ids::BLOCK_DIAGRAM_POWER_PROBLEM_NO_VOLTAGE, &[]),
+        no_source: template(i18n, ids::BLOCK_DIAGRAM_POWER_PROBLEM_NO_SOURCE, &[]),
+        // A count put in as its marker takes the catalog's default plural
+        // form, the one for two or more in en-US.
+        several_sources: template(
+            i18n,
+            ids::BLOCK_DIAGRAM_POWER_PROBLEM_SEVERAL_SOURCES,
+            &["count"],
+        ),
+        unknown_load: template(
+            i18n,
+            ids::BLOCK_DIAGRAM_POWER_PROBLEM_UNKNOWN_LOAD,
+            &["designator"],
+        ),
+        unread: template(
+            i18n,
+            ids::BLOCK_DIAGRAM_POWER_PROBLEM_UNREAD,
+            &["designator", "parameter", "text"],
+        ),
+        unknown_input: template(
+            i18n,
+            ids::BLOCK_DIAGRAM_POWER_PROBLEM_UNKNOWN_INPUT,
+            &["designator"],
         ),
     }
 }

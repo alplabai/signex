@@ -12,7 +12,7 @@ use iced::widget::{Column, Row, Space, column, container, row, scrollable};
 use iced::{Background, Border, Color, Element, Length, Theme, Widget as _};
 use signex_i18n::{Localized, MessageId, UserText, ids, t};
 use signex_net::power_tree::{
-    BudgetLevel, PowerRail, PowerTopology, power_chains, scenario_summary,
+    BudgetLevel, PowerRail, PowerTopology, power_chains, scenario_summary, sources_beside,
 };
 use signex_types::theme::ThemeTokens;
 use signex_widgets::{button, text};
@@ -235,15 +235,23 @@ pub(super) fn total_line(look: Look<'_>, rail: &PowerRail) -> Localized {
         "amps" => amps(rail.total_a), "unknown" => unknown)
 }
 
-/// The sources of a chain's top rail: kind, part, and the rail's draw
-/// against the source's limit.
+/// The sources drawn beside a rail in the chain (`sources_beside`): kind,
+/// part, and the rail's draw against the source's limit. A converter drawn
+/// under its own input is left out, so it is drawn once. `None` when there
+/// is nothing to draw; a rail no part supplies says so.
 pub(super) fn sources<'a>(
     look: Look<'a>,
     read: &'a PowerTreeRead,
     rail: &'a PowerRail,
-) -> Items<'a> {
+) -> Option<Items<'a>> {
+    if rail.sources.is_empty() {
+        let none = note(look, look.t(ids::BLOCK_DIAGRAM_POWER_NO_SOURCE));
+        return Some(Column::new().push(none));
+    }
     let mut list: Items<'a> = Column::new().spacing(SP.s);
-    for source in &rail.sources {
+    let mut any = false;
+    for source in sources_beside(&read.tree, rail) {
+        any = true;
         let kind = if source.is_converter {
             ids::BLOCK_DIAGRAM_POWER_CONVERTER
         } else {
@@ -258,10 +266,7 @@ pub(super) fn sources<'a>(
         }
         list = list.push(part_card(look, body, source.part));
     }
-    if rail.sources.is_empty() {
-        list = list.push(note(look, look.t(ids::BLOCK_DIAGRAM_POWER_NO_SOURCE)));
-    }
-    list
+    any.then_some(list)
 }
 
 pub(super) fn rail_card<'a>(

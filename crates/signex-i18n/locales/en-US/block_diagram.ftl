@@ -221,7 +221,7 @@ block-diagram-power-passive = { $count ->
     }
 # What keeps a rail's budget from being told. $designator is a part,
 # $parameter a parameter name, $text what it holds, $count how many parts.
-block-diagram-power-problems = Not complete
+block-diagram-power-problems = Problems
 block-diagram-power-problem-no-voltage = No voltage: the project lists none and the net name spells none
 block-diagram-power-problem-no-source = No fitted part supplies this rail
 block-diagram-power-problem-several-sources = { $count ->
