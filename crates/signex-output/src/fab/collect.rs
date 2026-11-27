@@ -1,6 +1,6 @@
 //! The board as Gerber images: every item on the image of its layer, in a
 //! fixed order (zone fills, footprints, tracks, vias, board graphics, texts,
-//! extra strokes, the profile, then the V-score lines), so one board gives
+//! extra strokes, the profile, the pockets, then the V-score lines), so one board gives
 //! the same bytes.
 
 use std::collections::BTreeMap;
@@ -60,6 +60,7 @@ pub(crate) fn collect(
     super::text::texts(&mut images, board, frame, tally);
     extra_strokes(&mut images, extras, frame, tally);
     profile(&mut images, board, frame, tally);
+    super::pockets::pockets(&mut images, board, frame, tally);
     v_scores(&mut images, board, frame, tally);
     images
 }
@@ -102,7 +103,7 @@ pub(crate) fn used_copper(board: &PcbBoard, extras: &FabExtras) -> Vec<CopperLay
     named.chain(extra).collect()
 }
 
-fn push(images: &mut Images, layer: FabLayer, mark: Mark) {
+pub(super) fn push(images: &mut Images, layer: FabLayer, mark: Mark) {
     images.entry(layer).or_default().push(mark);
 }
 
@@ -419,6 +420,7 @@ fn pad_marks(
             net: net.clone(),
             pin: pin.clone(),
             pad: key,
+            depth: None,
         };
         push(
             images,

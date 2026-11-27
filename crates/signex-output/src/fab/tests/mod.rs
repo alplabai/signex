@@ -11,6 +11,7 @@ mod odb;
 mod odb_eda;
 mod origin;
 mod panel;
+mod pockets;
 mod reference_sign;
 mod same_net;
 

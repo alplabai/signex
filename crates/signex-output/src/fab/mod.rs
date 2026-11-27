@@ -31,6 +31,7 @@ mod naming;
 mod notes;
 mod odb;
 mod parts;
+mod pockets;
 mod roles;
 mod text;
 

@@ -10,6 +10,9 @@ use super::xml::Xml;
 use crate::fab::frame::millionths;
 use crate::fab::marks::{ApertureShape, Function, Mark, Shape, Step};
 
+/// The `NonstandardAttribute` name of a pocket's depth in mm (#2595).
+pub(crate) const POCKET_DEPTH: &str = "POCKET_DEPTH";
+
 /// The dictionary id of a shape: the kind and sizes in mm, so it reads on
 /// its own; a polygon pad is `CONTOUR_<n>`, numbered in the order the
 /// file first flashes one. The turn goes on the feature's `Xform`.
@@ -196,6 +199,18 @@ fn write_mark(xml: &mut Xml, dictionary: &mut Dictionary, names: &Names<'_>, mar
                 return;
             }
             xml.open("Set", &net_attr(attributes.net.as_ref()));
+            // A pocket's depth (#2595): the format has no standard
+            // attribute for a routing depth.
+            if let Some(depth) = attributes.depth {
+                xml.leaf(
+                    "NonstandardAttribute",
+                    &[
+                        ("name", POCKET_DEPTH.into()),
+                        ("value", millionths(depth)),
+                        ("type", "DOUBLE".into()),
+                    ],
+                );
+            }
             xml.open("Features", &[]);
             xml.leaf("Location", &xy(PointNm::new(0, 0)));
             contour(xml, "Contour", outline, holes);
@@ -323,6 +338,7 @@ mod tests {
                 net: Some("A:B".into()),
                 pin: Some(("R1".into(), "2".into())),
                 pad: None,
+                depth: None,
             },
         };
         let parts = no_parts();

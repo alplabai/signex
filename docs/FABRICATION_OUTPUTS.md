@@ -96,6 +96,7 @@ Generate's goes to Messages. The operands and the answer:
 | `<name>-soldermask-<top\|bottom>.gbr` | mask openings (negative polarity) |
 | `<name>-paste-<top\|bottom>.gbr` | paste apertures |
 | `<name>-profile.gbr` | board outline and through cutouts |
+| `<name>-depthrout-<top\|bottom>.gbr` | pockets cut from that side to a depth, when there are any (#2595) |
 | `<name>-vscore.gbr` | V-score lines, when there are any (#2410) |
 | `<name>-pth.drl`, `<name>-npth.drl` | plated and non-plated holes and slots through the whole stack |
 | `<name>-blind-l<i>-l<j>.drl`, `<name>-buried-l<i>-l<j>.drl` | plated holes of a blind or buried via span, one file per span |
@@ -202,6 +203,22 @@ as one board (every copy, the frame as the profile, the routed edges, the
 fiducials, the tooling and bite holes in the non-plated drill file, and the
 panel's V-scores). Unticked, the board alone is written. A panel that does
 not lay out on the board's outline is refused with the reason.
+
+## Pockets (#2595)
+
+A board sketch cutout that is not through the board is a pocket: it is
+cut from one side (Top unless set to Bottom) to a depth in mm. A pocket is
+not on the profile. Each side with pockets has its own image,
+`<name>-depthrout-<top|bottom>.gbr` (`.FileFunction` `Depthrout,Top` or
+`Depthrout,Bot`), one filled region per pocket with the user object
+attribute `PocketDepth` holding the depth in mm (X2 has no standard one).
+IPC-2581 declares a `ROUT` layer per side (`DepthRout_Top`,
+`DepthRout_Bottom`) whose contours carry a `NonstandardAttribute`
+`POCKET_DEPTH`; ODB++ adds a `ROUT` matrix layer per side
+(`depth_rout_top`, `depth_rout_bot`) that starts and ends on that side's
+outer copper, its surfaces carrying the `pocket_depth` attribute. A pocket
+with no depth yet is written without the attribute. Footprint pockets do
+not reach a board yet: a footprint with cutouts is refused on placement.
 
 ## Drill
 

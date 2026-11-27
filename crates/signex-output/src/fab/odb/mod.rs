@@ -23,6 +23,7 @@ use super::layers::{CopperStack, FabLayer};
 use super::marks::Mark;
 use super::notes::Tally;
 use super::parts::Parts;
+use super::pockets::pocket_faces;
 use super::roles::board_stack;
 use eda::{CopperFeatures, Eda};
 use features::{Features, round_symbol};
@@ -74,6 +75,7 @@ pub(crate) fn write_odb(
                 .iter()
                 .any(|p| p.package.is_some() && Side::of_layer(&p.footprint.layer) == side)
         }),
+        depth_rout: pocket_faces(&images),
         v_score: images.contains_key(&FabLayer::VScore),
         drills: &drills,
     };
@@ -94,6 +96,9 @@ pub(crate) fn write_odb(
         let marks: &[Mark] = match layer.source {
             Source::Board(board_layer) => board_marks(&images, &documents, board_layer),
             Source::VScore => images.get(&FabLayer::VScore).map_or(&[][..], Vec::as_slice),
+            Source::DepthRout(face) => images
+                .get(&FabLayer::DepthRout(face))
+                .map_or(&[][..], Vec::as_slice),
             Source::Dielectric => &[],
             Source::Drill(file) => {
                 files.push((format!("{dir}/features"), drill_features(file, &holes)));
