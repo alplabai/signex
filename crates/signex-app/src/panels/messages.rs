@@ -384,56 +384,34 @@ pub enum PanelMsg {
         id: signex_sketch::id::SketchEntityId,
         value: String,
     },
-    /// v0.21 — "Edit in Sketch" jump from a selected pad to its
-    /// backing sketch entity. Switches editor mode to Sketch and
-    /// selects the entity. No-op when the pad has no
-    /// `sketch_entity_id` (placed before sketch-mode auto-mint).
+    /// "Edit in Sketch" from a selected pad: Sketch mode with its backing
+    /// entity selected; no-op for a pad with no `sketch_entity_id`.
     FpEditorEditPadInSketch {
         pad_idx: usize,
     },
-    /// v0.24 Phase 3 (Track A2) — Properties-panel parametric handle
-    /// row edit. The handler looks up `pad.shape_params[key]` to
-    /// resolve the bound parameter name, writes `value` into
-    /// `sketch.parameters[parameter_name]`, then dispatches a sketch
-    /// `ForceRebuild` so the solver re-runs and every entity bound to
-    /// that parameter (e.g. all 4 corner Arcs of a RoundRect) updates
-    /// in lockstep.
+    /// A parametric handle row edit: `value` goes into the parameter
+    /// `pad.shape_params[key]` names, then the sketch rebuilds.
     FpEditorEditPadShapeParam {
         pad_idx: usize,
         key: String,
         value: String,
     },
-    /// v0.24 Phase 3 (Track A3) — sketch-canvas right-click action.
-    /// "Unlink corner radius" mints a fresh per-corner parameter and
-    /// rebinds the clicked Arc to it so the user can override that
-    /// one corner independently. The other three corners stay on the
-    /// shared `corner_r` parameter. No-op when the Arc isn't part of
-    /// any pad's `shape_params` graph.
+    /// "Unlink corner radius": the clicked Arc gets its own parameter;
+    /// no-op for an Arc outside every pad's `shape_params`.
     FpEditorUnlinkCornerRadius {
         arc_entity_id: signex_sketch::id::SketchEntityId,
     },
-    /// v0.22 Phase D6 — Mirror of `FpEditorEditPadInSketch` going the
-    /// other direction. From a sketch entity carrying a `PadAttr`,
-    /// switch to Pads mode and select the EditorPad whose
-    /// `sketch_entity_id` matches this id. No-op when no pad has
-    /// this entity as its backing point.
+    /// From a sketch entity with a `PadAttr`: Pads mode with its pad
+    /// selected; no-op when no pad is backed by it.
     FpEditorEditSketchPadInPads {
         id: signex_sketch::id::SketchEntityId,
     },
-    /// v0.22 Phase E3+E4 — Properties-panel "Conflicts (worst first)"
-    /// over-constrained constraint row. Click → select the row's
-    /// focus entity in the sketch so the canvas re-renders with the
-    /// constraint icon highlighted. The handler dispatches the
-    /// equivalent `FootprintSketchSelect` library message.
+    /// A "Conflicts (worst first)" row: select its focus entity.
     FpEditorSelectSketchEntity {
         id: signex_sketch::id::SketchEntityId,
     },
-    /// v0.22 Phase 8.5 — Right-dock History panel "Restore this
-    /// version" button. The handler resolves the active tab's
-    /// owning project, opens `LocalGitProjectAdapter`, and runs
-    /// `restore_at(rel_path, oid)` to overwrite the working-tree
-    /// file with the historical blob. Marks the file dirty so the
-    /// next save commits the restored content.
+    /// History panel "Restore this version": the working-tree file takes
+    /// the blob at `sha` and is marked dirty.
     HistoryRestoreClicked {
         sha: String,
     },
@@ -451,12 +429,8 @@ pub enum PanelMsg {
     FpEditorFixPadStack,
     /// #1073 — dismiss the open-time pad-stack offer for this editor tab.
     FpEditorDismissPadStackOffer,
-    /// Per-row hover on a Properties
-    /// panel "Conflicts" list row. `Some(constraint_id)` highlights
-    /// the specific constraint at full red and dims everything else
-    /// (including other over-constraints) so the user can isolate a
-    /// single offender. `None` clears the isolation back to the
-    /// default rendering.
+    /// Hover on a "Conflicts" row: `Some` isolates that constraint, `None`
+    /// clears the isolation.
     FpEditorHoverOverConstraint {
         constraint: Option<signex_sketch::id::ConstraintId>,
     },
@@ -501,19 +475,15 @@ pub enum PanelMsg {
         id: signex_sketch::id::SketchEntityId,
         value: signex_sketch::attr::PocketSide,
     },
-    /// v0.23 — Pattern Properties sub-form text-input edit. The
-    /// handler walks `sketch.arrays`, finds the array with `array_id`,
-    /// mutates the field identified by `field`, then runs
-    /// `SketchEdit::ForceRebuild` so the bake re-expands.
+    /// A Pattern sub-form field edit on array `array_id`; the bake
+    /// re-expands.
     FpEditorEditArrayParam {
         array_id: signex_sketch::array::ArrayId,
         field: ArrayParamField,
         value: String,
     },
-    /// v0.23 — Switch the numbering scheme on an array. The handler
-    /// preserves the existing inner fields when possible (LinearIncrement
-    /// keeps prior start/step exprs; flipping to Explicit clears the
-    /// names list).
+    /// An array's numbering scheme, keeping its inner fields where they
+    /// carry over.
     FpEditorSetArrayNumberingScheme {
         array_id: signex_sketch::array::ArrayId,
         scheme: NumberingSchemeKindUi,
@@ -541,15 +511,13 @@ pub enum PanelMsg {
         array_id: signex_sketch::array::ArrayId,
         value: bool,
     },
-    /// v0.25 polish — set BGA `start_row` letter. Empty input no-ops;
-    /// non-letter input no-ops; multi-char input takes the first
-    /// letter. Uppercased before storage.
+    /// BGA `start_row`: the first letter typed, uppercased; anything else
+    /// is a no-op.
     FpEditorSetBgaStartRow {
         array_id: signex_sketch::array::ArrayId,
         value: String,
     },
-    /// v0.25 polish — set BGA `start_col` integer. Empty input no-ops;
-    /// non-numeric input no-ops; bounds are otherwise unconstrained.
+    /// BGA `start_col`: an integer; anything else is a no-op.
     FpEditorSetBgaStartCol {
         array_id: signex_sketch::array::ArrayId,
         value: String,
