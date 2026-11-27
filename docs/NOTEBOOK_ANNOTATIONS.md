@@ -359,7 +359,7 @@ found it on (#3090, mockup row 197).
   block; after the last it goes back to the first) and Back to schematic,
   which brings the sheet the badge was clicked on forward. The banner closes
   on Back to schematic, on Esc and on the first edit (decision Q12). Alt+click
-  listing the blocks is a follow-up (decision Q13).
+  listing the blocks is a follow-up (decision Q13, #3211).
 - The badge's hover card shows only while a sheet is the tab in front; a
   badge click and every tab switch clear it (#3091, decision Q6).
 
