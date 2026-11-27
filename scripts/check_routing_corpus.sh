@@ -4,8 +4,11 @@
 # boards under their own licences, each listed in MANIFEST.tsv. The gate
 # fails when a board has no manifest row or a row has no board, when a row
 # names a licence outside the allow-list, when a licence text or notice the
-# manifest points to is missing, when there are fewer than 50 boards, and
-# when a file outside testdata/ and the routing tests reads the corpus.
+# manifest points to is missing, when there are fewer than 50 boards, when a
+# file outside testdata/ and the routing tests reads the corpus, and when a
+# board file (`*.snxpcb`) or a file under examples/ outside them is a byte
+# copy of a corpus board, a symlink to one included, and when a symlink
+# outside them leads into the corpus directory (#2684).
 # Why the allow-list is what it is: testdata/routing-corpus/README.md; the
 # use rule: docs/LICENSING.md, "Third-party test data".
 #
@@ -139,7 +142,8 @@ tree_files() {
   if [[ -e .git ]] && git ls-files >/dev/null 2>&1; then
     git -c core.quotepath=off ls-files
   else
-    find . \( -name .git -o -name target -o -name node_modules \) -prune -o -type f -print |
+    # -L: a symlink to a file is listed as one (and read through).
+    find -L . \( -name .git -o -name target -o -name node_modules \) -prune -o -type f -print |
       sed 's|^\./||'
   fi
 }
@@ -156,8 +160,122 @@ while IFS= read -r path; do
   fail "$path reads $DIR/; only testdata/ and crates/signex-engine/tests/routing/ may (docs/LICENSING.md, \"Third-party test data\")"
 done < <(readers)
 
+# A copy names nothing, so the boards are also matched by content: every
+# board file outside testdata/ and the routing tests, and every file under
+# examples/, against the corpus boards. `cksum` (POSIX) narrows, `cmp`
+# decides. A symlink is read through, so a link to a board is a copy too.
+# Without `git lfs pull` a board is its LFS pointer, so a file is also
+# matched against the pointer's size and SHA-256 object id.
+MAY_HOLD_BOARDS='^(testdata/|crates/signex-engine/tests/routing/)'
+content_key() {
+  cksum < "$1" | awk '{ print $1 "-" $2 }'
+}
+sha256_of() {
+  if command -v sha256sum >/dev/null; then
+    sha256sum < "$1" | awk '{ print $1 }'
+  elif command -v shasum >/dev/null; then
+    shasum -a 256 < "$1" | awk '{ print $1 }'
+  else
+    openssl dgst -sha256 < "$1" | awk '{ print $NF }'
+  fi
+}
+boards_by_key="$NL"
+lfs_objects="$NL"
+while IFS= read -r path; do
+  boards_by_key="$boards_by_key$(content_key "$path")$TAB$path$NL"
+  if [[ "$(head -c 40 "$path")" == "version https://git-lfs.github.com/spec/"* ]]; then
+    object="$(awk '$1 == "size" { size = $2 } $1 == "oid" { sub(/^sha256:/, "", $2); oid = $2 }
+      END { if (size != "" && oid != "") print size "-" oid }' "$path")"
+    if [[ -n "$object" ]]; then
+      lfs_objects="$lfs_objects$object$TAB$path$NL"
+    fi
+  fi
+done < <(find "$DIR" -maxdepth 1 -type f -name '*.snxpcb' | sort)
+
+# The corpus board `path` holds, or nothing.
+copy_of() {
+  local path="$1" key rest board
+  key="$(content_key "$path")"
+  case "$boards_by_key" in
+    *"$NL$key$TAB"*)
+      rest="${boards_by_key#*"$NL$key$TAB"}"
+      board="${rest%%"$NL"*}"
+      if cmp -s "$path" "$board"; then
+        echo "$board"
+        return 0
+      fi
+      ;;
+  esac
+  if [[ "$lfs_objects" == "$NL" ]]; then
+    return 0
+  fi
+  key="${key#*-}"
+  case "$lfs_objects" in
+    *"$NL$key-"*) ;;
+    *) return 0 ;;
+  esac
+  key="$key-$(sha256_of "$path")"
+  case "$lfs_objects" in
+    *"$NL$key$TAB"*)
+      rest="${lfs_objects#*"$NL$key$TAB"}"
+      echo "${rest%%"$NL"*}"
+      ;;
+  esac
+  return 0
+}
+
+# Where the symlink `path` finally leads, physical, or nothing when it
+# dangles. `readlink` without -f and `pwd -P` only (macOS has no
+# `readlink -f` before 12.3).
+resolved() {
+  local p="$1" target hops=0
+  while [[ -L "$p" && $hops -lt 40 ]]; do
+    target="$(readlink "$p")"
+    case "$target" in
+      /*) p="$target" ;;
+      *) p="$(dirname "$p")/$target" ;;
+    esac
+    hops=$((hops + 1))
+  done
+  if [[ -d "$p" ]]; then
+    (cd "$p" && pwd -P)
+  elif [[ -e "$p" ]]; then
+    echo "$(cd "$(dirname "$p")" && pwd -P)/$(basename "$p")"
+  fi
+}
+
+# Whether the symlink `path` leads to the corpus directory or into it.
+corpus_real="$(cd "$DIR" && pwd -P)"
+links_into_corpus() {
+  local target
+  target="$(resolved "$1")"
+  [[ -n "$target" ]] || return 1
+  [[ "$target" == "$corpus_real" || "$target" == "$corpus_real"/* ]]
+}
+
+# A tracked symlink to a directory is one path that is not a regular file,
+# so the content match below skips it: a symlink outside testdata/ and the
+# routing tests that leads into the corpus fails on its own.
+while IFS= read -r path; do
+  [[ -L "$path" ]] || continue
+  links_into_corpus "$path" || continue
+  fail "$path links into $DIR/; only testdata/ and crates/signex-engine/tests/routing/ may hold the corpus boards (docs/LICENSING.md, \"Third-party test data\")"
+done < <(tree_files | { grep -v -E "$MAY_HOLD_BOARDS" || true; })
+
+while IFS= read -r path; do
+  [[ -f "$path" ]] || continue
+  # Already named above as a link into the corpus.
+  if [[ -L "$path" ]] && links_into_corpus "$path"; then
+    continue
+  fi
+  board="$(copy_of "$path")"
+  [[ -n "$board" ]] || continue
+  fail "$path is a copy of $board; only testdata/ and crates/signex-engine/tests/routing/ may hold the corpus boards (docs/LICENSING.md, \"Third-party test data\")"
+done < <(tree_files | { grep -v -E "$MAY_HOLD_BOARDS" || true; } |
+  { grep -E '(^examples/|\.snxpcb$)' || true; })
+
 if [[ $errors -ne 0 ]]; then
   echo "Routing corpus gate: FAIL — $errors problem(s) above."
   exit 1
 fi
-echo "Routing corpus gate: OK — $boards boards, each with a manifest row and an allowed licence; only the routing tests read them."
+echo "Routing corpus gate: OK — $boards boards, each with a manifest row and an allowed licence; only the routing tests read them, and no copy of one lies outside them."

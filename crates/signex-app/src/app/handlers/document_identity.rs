@@ -107,5 +107,6 @@ impl Signex {
         // placement no longer reaches this file.
         self.document_view.tab_placements.forget(old_path);
         self.rekey_undocked_windows(old_path, new_path);
+        self.rekey_message_links(old_path, new_path);
     }
 }

@@ -241,9 +241,7 @@ fn makes_pin_contacts(cmd: &Command) -> bool {
 
 const JUNCTION_TOLERANCE_MM: f64 = 0.01;
 
-/// Pin points in the netlist's 1 um key space.
-type PinKeys = std::collections::HashSet<signex_net::uf::Key>;
-/// Each pin point with the parts whose pin ends sit there.
+/// Each pin point (the netlist's 1 um key space) with the parts whose pin ends sit there.
 type PinOwners = std::collections::HashMap<signex_net::uf::Key, Vec<uuid::Uuid>>;
 
 #[derive(Debug)]
@@ -318,17 +316,18 @@ pub struct Engine {
     /// The pre-move sheet itself, which a drag preview's move reads in place
     /// of a copy of the engine's document (drag previews).
     preset_sheet: Option<std::sync::Arc<SchematicSheet>>,
-    /// Where pin ends touched a wire bare before the command in flight: the
-    /// reconcile leaves those contacts be (`transform::pin_junctions`).
-    taps_before: Option<std::sync::Arc<PinKeys>>,
+    /// Where pin ends touched a wire bare before the command in flight, with
+    /// the parts that touched there: the reconcile leaves those contacts be
+    /// (`transform::pin_junctions`).
+    taps_before: Option<std::sync::Arc<PinOwners>>,
     /// Pin ends the command in flight left without a dot because
     /// a dot there would merge two nets; named in a notice once it commits.
-    crossed_taps: Vec<signex_types::schematic::Point>,
+    crossed_taps: Vec<transform::CrossedTap>,
     /// The host's id source for the pin dots the engine derives (#2429).
     derived_ids: derived_ids::DerivedIds,
     /// The bare pin contacts and the pin ends of the pre-move sheet, so a drag
     /// preview does not scan the whole sheet for them on every frame.
-    preset_taps: Option<std::sync::Arc<PinKeys>>,
+    preset_taps: Option<std::sync::Arc<PinOwners>>,
     preset_pin_owners: Option<std::sync::Arc<PinOwners>>,
     /// Test switch: a move folds by weighing every wire, as it did before the
     /// fold looked only where wires changed.
@@ -362,7 +361,7 @@ pub struct MovePreview {
     dots: Option<std::sync::Arc<transform::DotVerdicts>>,
     wires: std::sync::Arc<PreWires>,
     /// The pre-move sheet's bare pin contacts and pin ends, read once.
-    taps: std::sync::Arc<PinKeys>,
+    taps: std::sync::Arc<PinOwners>,
     pin_owners: std::sync::Arc<PinOwners>,
     /// Test switch: fold the moved sheet by weighing every wire.
     #[cfg(test)]
@@ -385,7 +384,7 @@ impl MovePreview {
             base: Some(std::sync::Arc::new(base)),
             dots: transform::DotVerdicts::new(sheet).map(std::sync::Arc::new),
             wires: std::sync::Arc::new(PreWires::new(&sheet.wires)),
-            taps: std::sync::Arc::new(transform::bare_tap_keys(sheet)),
+            taps: std::sync::Arc::new(transform::bare_tap_owners(sheet)),
             pin_owners: std::sync::Arc::new(transform::pin_owners(sheet)),
             #[cfg(test)]
             full_scan_moves: false,
@@ -815,10 +814,9 @@ impl Engine {
         // The bare pin contacts the sheet holds now: an edit that can make a
         // pin end touch a wire dots only the contacts it makes.
         self.taps_before = if makes_pin_contacts(&cmd) {
-            let taps = self
-                .preset_taps
-                .clone()
-                .unwrap_or_else(|| std::sync::Arc::new(transform::bare_tap_keys(&self.document)));
+            let taps = self.preset_taps.clone().unwrap_or_else(|| {
+                std::sync::Arc::new(transform::bare_tap_owners(&self.document))
+            });
             Some(taps)
         } else {
             None

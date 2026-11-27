@@ -23,13 +23,20 @@ impl Signex {
         let ui = &mut ctx.pcb_layers_ui;
         ui.tab = LayersTab::LayersAndColors;
         ui.search.clear();
-        ui.picker = Some(layer);
+        // A read-only board keeps its colours: no card opens (#2684).
+        ui.picker = (!ctx.pcb_layers.read_only).then_some(layer);
         ui.hex = ctx.pcb_layers.hex_of(layer);
         self.show_panel(PanelKind::Layers)
     }
 
     pub(crate) fn handle_layers_panel(&mut self, msg: &LayersPanelMsg) -> Task<Message> {
         let ctx = &mut self.document_view.panel_ctx;
+        // The chip of a read-only board is inert, whatever sent the toggle;
+        // a toggle there only closes a card.
+        if matches!(msg, LayersPanelMsg::ColourChipToggled(_)) && ctx.pcb_layers.read_only {
+            ctx.pcb_layers_ui.picker = None;
+            return Task::none();
+        }
         if ctx.pcb_layers_ui.apply(msg) {
             match msg {
                 // An opened card's hex field starts at the layer's colour.

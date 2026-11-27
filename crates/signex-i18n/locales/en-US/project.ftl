@@ -86,6 +86,13 @@ project-parameter-name-empty = Enter a parameter name.
 project-parameter-name-invalid = A parameter name is letters, digits and _, and does not start with a digit.
 project-parameter-name-title-block = { $name } is a title block field; choose another name.
 project-parameter-name-taken = The project already has a parameter named { $name }.
+# A name that is a constant in expressions, `pi` (#2684): under a name box
+# being renamed, and after "was not added" in Messages.
+project-parameter-name-reserved = { $name } is a constant in expressions, so no expression would read this parameter; choose another name.
+project-parameter-not-added-reserved = Parameter { $name } was not added: { $name } is a constant in expressions, so no expression would read it; choose another name.
+# Said once when a project that already has such a parameter opens (#2684);
+# $project is the project's name.
+project-parameter-reserved-on-open = { $project }: the parameter { $name } keeps its value, but expressions read the constant { $name } instead; rename the parameter to use its value.
 project-parameter-rename-references = Sheet text that uses { $name } as a special string, and sheet values named { $name }, keep the old name: they stop showing this value. Press Enter to rename anyway.
 # What a project variable's `=` expression evaluates to. $value is the
 # result, such as 1.65V.

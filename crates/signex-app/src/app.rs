@@ -92,6 +92,7 @@ mod project_tab;
 pub(crate) mod projector;
 pub(crate) mod rail_rename;
 pub use rail_rename::RailRenameMsg;
+pub(crate) mod reserved_variables;
 pub(crate) mod rooms;
 mod rules_tab;
 pub(crate) mod sch_tables;

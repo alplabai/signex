@@ -24,17 +24,20 @@ use signex_expr::{ExprNode, eval, parse};
 /// case, as the markup's lookups always did.
 pub struct TextTable<'a, M>(pub &'a M);
 
-/// The first entry of `entries` whose key matches `name` exactly, else the
-/// first that matches ignoring ASCII case.
+/// The entry of `entries` whose key matches `name` exactly, else, of those
+/// that match ignoring ASCII case, the first by key (byte order), as
+/// `part_fields::part_field_text` reads a part's fields for the BOM. So the
+/// answer never depends on a map's order (#2684).
 fn text_binding<'a>(
     exact: Option<&'a String>,
-    mut entries: impl Iterator<Item = (&'a String, &'a String)>,
+    entries: impl Iterator<Item = (&'a String, &'a String)>,
     name: &str,
 ) -> Option<Binding<'a>> {
     exact
         .or_else(|| {
             entries
-                .find(|(key, _)| key.eq_ignore_ascii_case(name))
+                .filter(|(key, _)| key.eq_ignore_ascii_case(name))
+                .min_by(|(a, _), (b, _)| a.cmp(b))
                 .map(|(_, value)| value)
         })
         .map(|value| Binding::Text(Cow::Borrowed(value.as_str())))
@@ -60,6 +63,19 @@ pub fn is_variable_name(name: &str) -> bool {
         .next()
         .is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
         && chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
+}
+
+/// Whether `name` is a constant an expression reads (`pi`), so a variable of
+/// that name is never read (#2684). A new one is refused; one a file already
+/// has keeps its value and is reported when the file opens.
+pub fn is_reserved_variable_name(name: &str) -> bool {
+    signex_expr::is_reserved_constant(name)
+}
+
+/// The names in `table` that are reserved constants, in name order.
+pub fn reserved_variable_names(table: &BTreeMap<String, String>) -> Vec<&str> {
+    let reserved = table.keys().filter(|name| is_reserved_variable_name(name));
+    reserved.map(String::as_str).collect()
 }
 
 /// What the stored `text` shows under the `=` rule: an expression is
@@ -133,7 +149,10 @@ impl std::fmt::Display for VariableIssue {
 }
 
 /// The expression variables of `table` that do not evaluate through
-/// `resolver`, in name order. Literal values are text and never fail.
+/// `resolver`, in name order. Literal values are text and never fail. A
+/// variable named after a reserved constant (`pi`) is one too, whatever its
+/// value: every expression reads the constant instead (#2684), as a sketch
+/// parameter of that name is refused.
 fn issues_in(
     scope: VariableScope,
     table: &BTreeMap<String, String>,
@@ -141,9 +160,14 @@ fn issues_in(
 ) -> Vec<VariableIssue> {
     table
         .iter()
-        .filter(|(_, text)| matches!(classify(text), FieldText::Expression(_)))
-        .filter_map(|(name, _)| {
-            let error = eval(&ExprNode::Ref(name.clone()), resolver).err()?;
+        .filter_map(|(name, text)| {
+            let error = if is_reserved_variable_name(name) {
+                ExprError::ReservedName(name.clone())
+            } else if matches!(classify(text), FieldText::Expression(_)) {
+                eval(&ExprNode::Ref(name.clone()), resolver).err()?
+            } else {
+                return None;
+            };
             Some(VariableIssue {
                 scope,
                 name: name.clone(),

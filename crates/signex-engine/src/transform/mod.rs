@@ -831,7 +831,7 @@ use autoplace::autoplace_fields;
 pub use autoplace::place_fields_for_new_symbol;
 pub(crate) use dot_verdicts::DotVerdicts;
 pub(crate) use merge::{PreWires, TouchingPairs};
-pub(crate) use pin_junctions::bare_t_keys;
+pub(crate) use pin_junctions::{bare_t_keys, bare_tap_owners};
 
 /// The choices a guarded round's reconcile takes from its plain move (see
 /// `Engine::reconcile_wire_junctions_frozen`).
@@ -842,7 +842,7 @@ pub(crate) struct Frozen<'f> {
     pub(crate) bare: &'f std::collections::HashSet<signex_net::uf::Key>,
 }
 pub use pin_junctions::{bare_pin_taps, bare_tap_keys, pin_junction_repairs};
-pub(crate) use pin_junctions::{crossed_taps_notice, new_pin_dots, pin_owners};
+pub(crate) use pin_junctions::{CrossedTap, crossed_taps_notice, new_pin_dots, pin_owners};
 use wire_index::WireIndex;
 
 // ---------------------------------------------------------------------------

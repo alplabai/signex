@@ -237,6 +237,12 @@ properties-sheet-variable-remove = Remove
 properties-sheet-variable-shows = Shows { $value }
 # Why a variable's `=` expression does not evaluate. $error is the reason.
 properties-sheet-variable-error = Error: { $error }
+# Why a new sheet variable named after an expression constant is refused
+# (#2684); $name is the name, `pi`.
+properties-sheet-variable-name-reserved = `{ $name }` is a constant in expressions, so no expression would read this variable; choose another name
+# Said once when a sheet that already has such a variable opens (#2684);
+# $file is the sheet's file name.
+properties-sheet-variable-reserved-on-open = { $file }: the sheet variable `{ $name }` keeps its value, but expressions read the constant `{ $name }` instead; rename the variable to use its value
 # The read-only rows of Document Options, Parameters: special strings of the
 # sheet that nothing in the panel edits.
 properties-parameter-document-name = Document Name

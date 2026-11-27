@@ -425,6 +425,13 @@ impl Signex {
                 project_path.display()
             ));
         }
+        // A parameter named `pi` keeps its value and is said once (#2684).
+        let reserved = crate::app::reserved_variables::project_lines(
+            &data.name,
+            &data.parameters,
+            &self.ui_state.i18n,
+        );
+        crate::app::reserved_variables::report(reserved);
         // A project an older build wrote has no id yet: it gets one now and
         // the next save writes it (#2172). Not an edit, so not dirty.
         data.document_id

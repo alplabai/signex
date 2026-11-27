@@ -172,6 +172,11 @@ pub(super) fn chip<'a>(
     if !BoardPaint::can_recolour(layer) {
         return not_yet(inert(face), panel, ctx);
     }
+    // A board from a newer version keeps its colours: the chip opens no card.
+    if panel.read_only {
+        let tip = t!(panel.i18n, ids::PCB_LAYERS_COLOUR_READ_ONLY);
+        return hint_tooltip(inert(face), tip, &ctx.tokens, Position::Top);
+    }
     let open = ctx.pcb_layers_ui.picker == Some(layer);
     let r = resolve(&ctx.tokens);
     let (accent, hover) = (ti(ctx.tokens.accent), r.line_strong);
