@@ -198,4 +198,29 @@ define_ids! {
     BLOCK_DIAGRAM_REVIEW_TAG_RENAMED = "block-diagram-review-tag-renamed";
     BLOCK_DIAGRAM_REVIEW_TAG_MOVED = "block-diagram-review-tag-moved";
     BLOCK_DIAGRAM_REVIEW_TAG_UNLINKED = "block-diagram-review-tag-unlinked";
+    // block-diagram-sync: the sync status and banner (#3179, mockup row 171).
+    BLOCK_DIAGRAM_SYNC_IN = "block-diagram-sync-in";
+    BLOCK_DIAGRAM_SYNC_CHANGES = "block-diagram-sync-changes";
+    BLOCK_DIAGRAM_SYNC_CHECKING = "block-diagram-sync-checking";
+    BLOCK_DIAGRAM_SYNC_NOT_CHECKED = "block-diagram-sync-not-checked";
+    BLOCK_DIAGRAM_SYNC_NOT_CHECKED_TIP = "block-diagram-sync-not-checked-tip";
+    BLOCK_DIAGRAM_SYNC_BANNER_TITLE = "block-diagram-sync-banner-title";
+    BLOCK_DIAGRAM_SYNC_BANNER_NOTE = "block-diagram-sync-banner-note";
+    BLOCK_DIAGRAM_SYNC_SHOW_CHANGES = "block-diagram-sync-show-changes";
+    BLOCK_DIAGRAM_SYNC_HIDE_CHANGES = "block-diagram-sync-hide-changes";
+    BLOCK_DIAGRAM_SYNC_BLOCK_ADDED = "block-diagram-sync-block-added";
+    BLOCK_DIAGRAM_SYNC_SHEET_MOVED = "block-diagram-sync-sheet-moved";
+    BLOCK_DIAGRAM_SYNC_NAME_FOLLOWED = "block-diagram-sync-name-followed";
+    BLOCK_DIAGRAM_SYNC_SHEET_REMOVED = "block-diagram-sync-sheet-removed";
+    BLOCK_DIAGRAM_SYNC_SHEET_RETURNED = "block-diagram-sync-sheet-returned";
+    BLOCK_DIAGRAM_SYNC_RAILS_CHANGED = "block-diagram-sync-rails-changed";
+    BLOCK_DIAGRAM_SYNC_PORT_ADDED = "block-diagram-sync-port-added";
+    BLOCK_DIAGRAM_SYNC_PORT_REMOVED = "block-diagram-sync-port-removed";
+    BLOCK_DIAGRAM_SYNC_PORT_CHANGED = "block-diagram-sync-port-changed";
+    BLOCK_DIAGRAM_SYNC_CONNECTION_ADDED = "block-diagram-sync-connection-added";
+    BLOCK_DIAGRAM_SYNC_CONNECTION_CHANGED = "block-diagram-sync-connection-changed";
+    BLOCK_DIAGRAM_SYNC_CONNECTION_REMOVED = "block-diagram-sync-connection-removed";
+    // The empty diagram's line (#3178).
+    BLOCK_DIAGRAM_EMPTY = "block-diagram-empty";
+    BLOCK_DIAGRAM_EMPTY_REFUSED = "block-diagram-empty-refused";
 }

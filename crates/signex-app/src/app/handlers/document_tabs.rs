@@ -65,6 +65,10 @@ impl Signex {
                     self.park_active_schematic_session();
                     self.document_state.active_tab = idx;
                     self.sync_active_tab();
+                    // A block diagram brought to the front is checked
+                    // against its sheets (#3179).
+                    self.ui_state.tab_dragging = None;
+                    return self.check_focused_block_diagram();
                 }
                 // Always clear the drag state on release. The
                 // press-handler arms it on every mouse-down; if

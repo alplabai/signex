@@ -12,7 +12,7 @@ use uuid::Uuid;
 
 pub use super::block_diagram_panes::{
     DiagramView, ExportDraft, ExportKind, ExportPage, ExportPaper, PowerTreeRead, PowerTreeView,
-    ResyncReview,
+    ResyncReview, SyncFound, SyncState, SyncStatus,
 };
 pub use super::block_diagram_view::BlockDiagramViewState;
 

@@ -224,3 +224,43 @@ block-diagram-review-tag-added = new
 block-diagram-review-tag-renamed = renamed
 block-diagram-review-tag-moved = moved
 block-diagram-review-tag-unlinked = unlinked
+
+# block-diagram-sync: whether the open diagram matches its sheet hierarchy
+# (#3179, mockup row 171). A check runs on open, on tab focus, after a sheet
+# save and after a Re-sync; it changes nothing. $reason is the run's own
+# words; $name, $path, $from, $to, $block, $port and $net come from the
+# diagram and the sheets.
+block-diagram-sync-in = In sync · { $sheets ->
+        [one] 1 sheet
+       *[other] { $sheets } sheets
+    } · { $connections ->
+        [one] 1 connection
+       *[other] { $connections } connections
+    }
+block-diagram-sync-changes = { $changes ->
+        [one] 1 change in the hierarchy
+       *[other] { $changes } changes in the hierarchy
+    }
+block-diagram-sync-checking = Checking the sheets…
+block-diagram-sync-not-checked = Not checked
+block-diagram-sync-not-checked-tip = The sheet hierarchy could not be read: { $reason }
+block-diagram-sync-banner-title = The hierarchy changed since this diagram was built.
+block-diagram-sync-banner-note = Re-sync applies the changes and keeps your layout.
+block-diagram-sync-show-changes = Show changes
+block-diagram-sync-hide-changes = Hide changes
+block-diagram-sync-block-added = { $name } ({ $path }) is new in the hierarchy
+block-diagram-sync-sheet-moved = { $from } moved to { $to }
+block-diagram-sync-name-followed = { $from } is now named { $to }
+block-diagram-sync-sheet-removed = { $path } left the project; its block would become unlinked
+block-diagram-sync-sheet-returned = { $path } is back in the project
+block-diagram-sync-rails-changed = { $block } touches other power nets
+block-diagram-sync-port-added = { $block } gained port { $port }
+block-diagram-sync-port-removed = { $block } lost port { $port }
+block-diagram-sync-port-changed = Port { $port } of { $block } changed direction
+block-diagram-sync-connection-added = New connection { $net }
+block-diagram-sync-connection-changed = Connection { $net } changed
+block-diagram-sync-connection-removed = Connection { $net } no longer joins its blocks
+# The empty diagram's line over the canvas (#3178): shown when the
+# hierarchy has no sheets for blocks or the fill was refused.
+block-diagram-empty = No blocks yet. Re-sync builds them from the sheet hierarchy.
+block-diagram-empty-refused = The sheet hierarchy could not be read: { $reason }

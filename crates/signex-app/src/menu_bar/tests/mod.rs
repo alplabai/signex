@@ -11,6 +11,7 @@
 //! unchanged.
 
 mod annotation_tile_rows;
+mod block_diagram_rows;
 mod edit_rows;
 mod file_rows;
 mod help_tools_rows;

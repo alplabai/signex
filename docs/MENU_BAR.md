@@ -98,6 +98,8 @@ greyed.
   [below](#project-compare-board))
 - Design Notebook ▸ Open Design Notebook, Generate from Project… (see
   [below](#project-design-notebook))
+- Block Diagram ▸ Generate Block Diagram, Regenerate Block Diagram (see
+  [below](#project-block-diagram))
 - Project Options... (greyed with no project, like Close Project)
 - Close Project
 
@@ -382,6 +384,26 @@ and Notebook Badges are window-only, so a headless run is refused with a
 reason; `generate_design_notebook` and `export_notebook_pdf` also run
 headless with operands (`docs/DESIGN_NOTEBOOK_GENERATE.md`,
 `docs/NOTEBOOK_PDF.md`). Each request is also said in Messages.
+
+## Project ▸ Block Diagram {#project-block-diagram}
+
+A project's block diagrams are `.snxblk` files in its folder (mockup row
+171). The submenu puts the two commands that were palette-only in a menu
+(#3178):
+
+| Row | Command | Greyed |
+|---|---|---|
+| Project ▸ Block Diagram ▸ Generate Block Diagram | `generate_block_diagram` | with no project sheet |
+| Project ▸ Block Diagram ▸ Regenerate Block Diagram | `regenerate_block_diagram` | with no project sheet |
+
+Both run on the project in view, as from the palette: Generate writes
+`<project>.snxblk` (refused over a file already there), Regenerate lists
+its changes in Messages and applies nothing; the diagram tab's Re-sync is
+what applies them. File ▸ New ▸ Block Diagram and the Projects tree's Add
+New ▸ Block Diagram open a new, unsaved diagram filled from the sheet
+hierarchy at once (one undo step, nothing written), named after the
+project, or `<project>-2` and on when that name is taken. The
+`new_block_diagram` command run with operands keeps making an empty one.
 
 ## Board Properties: designator and value {#board-properties}
 
