@@ -291,8 +291,7 @@ fn moving_j1_onto_the_gnd_wire_end_never_joins_pin_1_to_gnd() {
         names.iter().any(|n| n == "+5V") && names.iter().any(|n| n == "GND"),
         "+5V and GND are not two nets: {names:?}"
     );
-    let stepped_down =
-        (warnings.iter()).any(|w| w.pins_not_kept().iter().any(|p| p == "J1 pin 1"));
+    let stepped_down = (warnings.iter()).any(|w| w.pins_not_kept().iter().any(|p| p == "J1 pin 1"));
     if !stepped_down {
         // Pin 1's wire followed it: everything is as it was.
         assert_eq!(pin_1.as_deref(), Some("+5V"), "J1 pin 1 left +5V");
