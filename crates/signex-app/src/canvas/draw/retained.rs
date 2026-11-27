@@ -219,7 +219,9 @@ impl SchematicCanvas<'_> {
                 .unwrap_or_default();
             #[cfg(test)]
             retained.record_build(texts);
+            // `texts` is read only by the test build's layer counter.
             #[cfg(not(test))]
+            // ast-grep-ignore: no-binding-silencer
             let _ = texts;
         });
         if rebuild {
