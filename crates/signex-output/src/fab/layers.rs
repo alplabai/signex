@@ -5,9 +5,9 @@ use signex_types::format::parse_pcb_layer;
 use signex_types::pcb::PcbBoard;
 use signex_types::pcb_layer::{BoardSide, CopperLayer, PcbLayer, TechnicalLayer};
 
-/// One Gerber image: a copper layer, a side's legend, mask or paste, or
-/// the board profile, or the V-score lines. Ordered the way the files are
-/// written.
+/// One Gerber image: a copper layer, a side's legend, mask or paste, the
+/// board profile, a side's pockets, or the V-score lines. Ordered the way
+/// the files are written.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum FabLayer {
     Copper(CopperLayer),
@@ -15,6 +15,8 @@ pub(crate) enum FabLayer {
     Mask(Face),
     Paste(Face),
     Profile,
+    /// The pockets cut from one side to a depth (#2595).
+    DepthRout(Face),
     /// The V-score lines (#2410): the board sketch's and a panel's.
     VScore,
 }
@@ -77,6 +79,12 @@ impl FabLayer {
     pub(crate) fn is_copper(self) -> bool {
         matches!(self, FabLayer::Copper(_))
     }
+
+    /// Whether the image's marks carry object attributes: copper (net and
+    /// pin) and the depth-routing images (a pocket's depth, #2595).
+    pub(crate) fn has_object_attributes(self) -> bool {
+        matches!(self, FabLayer::Copper(_) | FabLayer::DepthRout(_))
+    }
 }
 
 /// The board's copper layers top to bottom: top and bottom always, every
@@ -133,6 +141,7 @@ pub(crate) fn file_function(layer: FabLayer, stack: &CopperStack) -> String {
         FabLayer::Mask(face) => format!("Soldermask,{}", face.word()),
         FabLayer::Paste(face) => format!("Paste,{}", face.word()),
         FabLayer::Profile => "Profile,NP".to_string(),
+        FabLayer::DepthRout(face) => format!("Depthrout,{}", face.word()),
         FabLayer::VScore => "Vcut".to_string(),
     }
 }
@@ -161,6 +170,7 @@ pub(crate) fn file_suffix(layer: FabLayer, stack: &CopperStack) -> String {
         FabLayer::Mask(face) => format!("soldermask-{}", face.file_word()),
         FabLayer::Paste(face) => format!("paste-{}", face.file_word()),
         FabLayer::Profile => "profile".to_string(),
+        FabLayer::DepthRout(face) => format!("depthrout-{}", face.file_word()),
         FabLayer::VScore => "vscore".to_string(),
     }
 }

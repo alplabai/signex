@@ -398,6 +398,8 @@ fn a_framed_text_and_a_feature_the_board_cannot_hold_are_refused() {
         boundary: Polygon::default(),
         edge_radius_mm: 0.0,
         through: true,
+        depth_mm: None,
+        side: Default::default(),
     }];
     assert_eq!(
         board_footprint(&fp),
@@ -550,6 +552,8 @@ fn a_drawn_footprint_keeps_every_pad_the_board_can_hold() {
         boundary: Polygon::default(),
         edge_radius_mm: 0.0,
         through: true,
+        depth_mm: None,
+        side: Default::default(),
     });
     assert!(
         board_footprint(&fp).is_err(),

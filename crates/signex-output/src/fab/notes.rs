@@ -4,6 +4,7 @@
 use pcb_geom::DrawnCopperFault;
 use signex_types::pcb_graphic::BoardGraphicKind;
 use signex_types::pcb_layer::CopperLayer;
+use signex_types::pcb_sketch::PocketFault;
 use uuid::Uuid;
 
 /// Something the fabrication files do not hold. The app words it; this
@@ -29,6 +30,11 @@ pub enum FabNote {
         layer: CopperLayer,
         fault: DrawnCopperFault,
     },
+    /// A board sketch pocket (#2595) left off its depth-routing image,
+    /// by the cutout's uuid: it has no depth, or its depth is not inside
+    /// the board's thickness. The 3D view and the STEP model do not cut
+    /// it either.
+    PocketSkipped { id: Uuid, fault: PocketFault },
 }
 
 /// A board drawing or string, by identity, as a note names it.
@@ -50,11 +56,14 @@ pub(crate) struct Tally {
     pub skipped: usize,
     /// Every [`FabNote::DrawnCopperSkipped`], in board order, each once.
     pub drawn_copper_skipped: Vec<FabNote>,
+    /// Every [`FabNote::PocketSkipped`], in board order, each once.
+    pub pockets_skipped: Vec<FabNote>,
 }
 
 impl Tally {
     /// The notes, in a fixed order, leaving out every zero count; the
-    /// drawn copper left out follows, one note per item.
+    /// drawn copper left out follows, one note per item, then the pockets
+    /// left out.
     pub(crate) fn notes(&self, zones_not_filled: usize) -> Vec<FabNote> {
         [
             FabNote::ZonesNotFilled {
@@ -70,7 +79,16 @@ impl Tally {
         .into_iter()
         .filter(|note| note.count() > 0)
         .chain(self.drawn_copper_skipped.iter().copied())
+        .chain(self.pockets_skipped.iter().copied())
         .collect()
+    }
+
+    /// Note that the pocket `id` was left out for `fault`.
+    pub(crate) fn skip_pocket(&mut self, id: Uuid, fault: PocketFault) {
+        let note = FabNote::PocketSkipped { id, fault };
+        if !self.pockets_skipped.contains(&note) {
+            self.pockets_skipped.push(note);
+        }
     }
 
     /// Note that `item` on `layer` was left out of the copper for `fault`.
@@ -83,11 +101,16 @@ impl Tally {
         self.note_drawn_copper(FabNote::DrawnCopperSkipped { item, layer, fault });
     }
 
-    /// Take the drawn copper notes of another output's tally: the copper
-    /// images of every output skip the same items, named once.
-    pub(crate) fn merge_drawn_copper(&mut self, other: &Tally) {
+    /// Take the per-item notes (drawn copper, pockets) of another output's
+    /// tally: the images of every output skip the same items, named once.
+    pub(crate) fn merge_named(&mut self, other: &Tally) {
         for note in &other.drawn_copper_skipped {
             self.note_drawn_copper(*note);
+        }
+        for note in &other.pockets_skipped {
+            if let FabNote::PocketSkipped { id, fault } = *note {
+                self.skip_pocket(id, fault);
+            }
         }
     }
 
@@ -105,7 +128,7 @@ impl FabNote {
             FabNote::ZonesNotFilled { count }
             | FabNote::PartsWithoutDesignator { count }
             | FabNote::ItemsSkipped { count } => count,
-            FabNote::DrawnCopperSkipped { .. } => 1,
+            FabNote::DrawnCopperSkipped { .. } | FabNote::PocketSkipped { .. } => 1,
         }
     }
 }

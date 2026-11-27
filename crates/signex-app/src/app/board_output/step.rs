@@ -171,7 +171,16 @@ impl Signex {
                 return Task::none();
             }
         };
-        let warnings = step_warnings(&built);
+        let mut warnings = step_warnings(&built);
+        let pockets = built.step.pockets_left_out;
+        if pockets > 0 {
+            let line = signex_i18n::t!(
+                self.ui_state.i18n,
+                ids::FAB_OUTPUTS_NOTE_POCKETS,
+                "count" => pockets
+            );
+            warnings.push(line.into_string());
+        }
         let log = format!(
             "Wrote {} (STEP model of {}, {} part(s), {} bytes)",
             path.display(),

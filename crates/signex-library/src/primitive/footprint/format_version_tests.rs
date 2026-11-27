@@ -52,9 +52,10 @@ fn a_snxfpt_1_file_reads_and_its_next_save_writes_1_1() {
 
 #[test]
 fn a_newer_snxfpt_format_is_refused_by_name() {
-    // 1.4 is this build's own since #2593 (a pad's own thermal relief) and
-    // #3107/#3108 (embedded STEP models).
-    for newer in ["snxfpt/1.5", "snxfpt/2"] {
+    // 1.4 is a pad's own thermal relief (#2593) and embedded STEP models
+    // (#3107/#3108); 1.5 is the pocket-depth token (#2595), so the first
+    // newer minor is 1.6.
+    for newer in ["snxfpt/1.6", "snxfpt/2"] {
         match FootprintFile::from_toml_str(&file_text(newer)) {
             Err(error @ FootprintFileError::UnsupportedFormat { .. }) => {
                 let message = error.to_string();

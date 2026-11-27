@@ -1,9 +1,11 @@
 //! Cutout role sub-form (mockup row 126): header, the hole in the board with its edge
-//! radius, the Edge radius field and the "Limit depth (pocket)" switch.
+//! radius, the Edge radius field and the "Limit depth (pocket)" switch with
+//! the pocket's Depth and Cut from fields under it (#2595).
 
 use iced::widget::Column;
-use iced::{Element, Point, Rectangle, Widget as _};
+use iced::{Element, Length, Point, Rectangle, Widget as _};
 use signex_i18n::{I18n, ids, t};
+use signex_sketch::attr::PocketSide;
 use signex_sketch::id::SketchEntityId;
 use signex_types::theme::ThemeTokens;
 use signex_widgets::property_illustration::{
@@ -13,9 +15,14 @@ use signex_widgets::property_illustration::{
 use super::super::super::{
     CollapsedSections, CutoutSummary, FootprintEditorPanelContext, PanelMsg,
 };
+use super::super::pad::{Refusal, Shown, number_input, with_refusals};
 use super::drawing::{canvas, centred, hatch, label};
 use super::helpers::{
-    caption, enable_section, field_row, form, header, illustration, input, is_open, section_header,
+    Segment, caption, enable_section, field_row, form, header, illustration, input, is_open,
+    section_header, segmented,
+};
+use crate::library::editor::footprint::cutout_depth::{
+    DepthEntry, DepthRefusal, depth_buffer_key, read_depth,
 };
 
 pub(super) const EDGE_RADIUS: FieldId = FieldId::new("cutout.edge_radius");
@@ -32,9 +39,14 @@ pub(super) fn pocket_toggled(id: SketchEntityId, is_pocket: bool) -> PanelMsg {
     }
 }
 
+/// The message the Depth field sends with the text typed (#2595).
+pub(super) fn depth_edited(id: SketchEntityId, value: String) -> PanelMsg {
+    PanelMsg::FpEditorSetCutoutDepth { id, value }
+}
+
 /// The edge radius in mm when the expression is a plain length.
 fn radius_mm(expr: &str) -> Option<f64> {
-    super::expansion::literal_mm(expr).filter(|mm| *mm >= 0.0)
+    crate::library::editor::footprint::length_literal::literal_mm(expr).filter(|mm| *mm >= 0.0)
 }
 
 pub(super) fn view<'a>(
@@ -80,10 +92,74 @@ pub(super) fn view<'a>(
         is_pocket,
         move |on| pocket_toggled(id, on),
         (!is_pocket).then(|| t!(i18n, ids::EDITORS_ROLE_CUTOUT_THROUGH)),
-        Column::<Element<'a, PanelMsg>>::new().boxed(),
+        pocket_fields(fp, cutout, id, tokens, i18n),
         tokens,
     ));
     form(parts)
+}
+
+/// The fields under the pocket header (#2595), greyed while it is off: the
+/// depth, refused text shown with its reason, and the face it is cut from.
+fn pocket_fields<'a>(
+    fp: &'a FootprintEditorPanelContext,
+    cutout: &'a CutoutSummary,
+    id: SketchEntityId,
+    tokens: &'a ThemeTokens,
+    i18n: &I18n,
+) -> Element<'a, PanelMsg> {
+    let shown = depth_shown(fp, cutout, id);
+    let depth = field_row(
+        t!(i18n, ids::EDITORS_ROLE_CUTOUT_DEPTH),
+        number_input(&shown, move |value| depth_edited(id, value), tokens),
+        tokens,
+    );
+    let side = |label, value: PocketSide| Segment {
+        label,
+        active: cutout.side == value,
+        msg: Some(PanelMsg::FpEditorSetCutoutSide { id, value }),
+    };
+    let sides = field_row(
+        t!(i18n, ids::EDITORS_ROLE_CUTOUT_SIDE),
+        segmented(vec![
+            side(t!(i18n, ids::EDITORS_ROLE_CUTOUT_SIDE_TOP), PocketSide::Top),
+            side(
+                t!(i18n, ids::EDITORS_ROLE_CUTOUT_SIDE_BOTTOM),
+                PocketSide::Bottom,
+            ),
+        ]),
+        tokens,
+    );
+    Column::<Element<'a, PanelMsg>>::new()
+        .width(Length::Fill)
+        .push(with_refusals(depth, &[shown.refusal], tokens, i18n))
+        .push(sides)
+        .boxed()
+}
+
+/// What the Depth field shows: the refused text and its reason while there
+/// is one, else the stored depth.
+pub(super) fn depth_shown(
+    fp: &FootprintEditorPanelContext,
+    cutout: &CutoutSummary,
+    id: SketchEntityId,
+) -> Shown {
+    let stored = cutout.depth_expr.clone().unwrap_or_default();
+    let Some(text) = fp.numeric_buffers.get(&depth_buffer_key(id)) else {
+        return Shown {
+            text: stored,
+            refusal: None,
+        };
+    };
+    let refusal = match read_depth(text, cutout.board_thickness_mm) {
+        DepthEntry::Refused(DepthRefusal::NotANumber) => Some(Refusal::NotANumber),
+        DepthEntry::Refused(DepthRefusal::NotPositive) => Some(Refusal::NotPositive),
+        DepthEntry::Refused(DepthRefusal::TooDeep) => Some(Refusal::PocketTooDeep),
+        DepthEntry::Clear | DepthEntry::Expr(_) => None,
+    };
+    Shown {
+        text: text.clone(),
+        refusal,
+    }
 }
 
 /// The board with the cutout in it: knocked out when it goes through, a

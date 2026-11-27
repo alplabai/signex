@@ -19,7 +19,7 @@ use signex_sketch::entity::EntityKind;
 use signex_sketch::sketch::SketchData;
 use signex_sketch::solver::FullSolveOutput;
 
-use crate::eval_util::{build_ctx, opt_eval_mm};
+use crate::eval_util::{build_ctx, opt_eval_mm, pocket_depth_mm};
 use crate::open_ends::warn_open_profiles;
 use crate::profile::TraceError;
 use crate::traced_loops::TracedLoops;
@@ -74,10 +74,24 @@ pub fn bake_cutouts(
                         continue;
                     }
                 };
+                // #2595 — a pocket carries its depth; one that cannot be
+                // used is skipped like an unevaluable radius.
+                let depth_mm = match pocket_depth_mm(attr, &ctx) {
+                    Ok(depth) => depth,
+                    Err(e) => {
+                        warnings.push(format!(
+                            "entity {}: BoardCutoutAttr.depth_expr is not a usable depth ({e}); cutout skipped",
+                            entity.id
+                        ));
+                        continue;
+                    }
+                };
                 out.push(FpCutout {
                     boundary: Polygon::new(vertices),
                     edge_radius_mm,
                     through: attr.through,
+                    depth_mm,
+                    side: attr.side,
                 });
             }
             Err(TraceError::OpenChain) => open = true,
@@ -168,6 +182,7 @@ mod tests {
         let data = rectangle_with_cutout(BoardCutoutAttr {
             edge_radius_expr: None,
             through: true,
+            ..BoardCutoutAttr::default()
         });
         let solved = solve(&data);
         let mut out = Vec::new();
@@ -190,6 +205,7 @@ mod tests {
         let data = rectangle_with_cutout(BoardCutoutAttr {
             edge_radius_expr: Some("0.5".into()),
             through: true,
+            ..BoardCutoutAttr::default()
         });
         let solved = solve(&data);
         let mut out = Vec::new();
@@ -204,6 +220,7 @@ mod tests {
         let data = rectangle_with_cutout(BoardCutoutAttr {
             edge_radius_expr: Some("1mm".into()),
             through: true,
+            ..BoardCutoutAttr::default()
         });
         let solved = solve(&data);
         let mut out = Vec::new();
@@ -222,6 +239,7 @@ mod tests {
         let data = rectangle_with_cutout(BoardCutoutAttr {
             edge_radius_expr: None,
             through: false,
+            ..BoardCutoutAttr::default()
         });
         let solved = solve(&data);
         let mut out = Vec::new();
@@ -232,11 +250,66 @@ mod tests {
         assert!(warnings.is_empty());
     }
 
+    fn bake(attr: BoardCutoutAttr) -> (Vec<FpCutout>, Vec<String>) {
+        let data = rectangle_with_cutout(attr);
+        let solved = solve(&data);
+        let mut out = Vec::new();
+        let mut warnings = Vec::new();
+        bake_cutouts(&data, &solved, &HashMap::new(), &mut out, &mut warnings).unwrap();
+        (out, warnings)
+    }
+
+    #[test]
+    fn a_pocket_carries_its_depth_and_side() {
+        use signex_sketch::attr::PocketSide;
+        let (out, warnings) = bake(BoardCutoutAttr {
+            through: false,
+            depth_expr: Some("0.8mm".into()),
+            side: PocketSide::Bottom,
+            ..BoardCutoutAttr::default()
+        });
+        assert!(warnings.is_empty(), "{warnings:?}");
+        assert_eq!(out.len(), 1);
+        assert_eq!(out[0].depth_mm, Some(0.8));
+        assert_eq!(out[0].side, PocketSide::Bottom);
+        assert!(!out[0].through);
+    }
+
+    #[test]
+    fn a_through_cutout_bakes_no_depth_even_with_one_written() {
+        let (out, warnings) = bake(BoardCutoutAttr {
+            through: true,
+            depth_expr: Some("0.8mm".into()),
+            ..BoardCutoutAttr::default()
+        });
+        assert!(warnings.is_empty(), "{warnings:?}");
+        assert_eq!(out[0].depth_mm, None);
+    }
+
+    #[test]
+    fn a_pocket_with_an_unusable_depth_is_skipped_with_a_warning() {
+        for depth in ["0mm", "-1mm", "= no_such_param"] {
+            let (out, warnings) = bake(BoardCutoutAttr {
+                through: false,
+                depth_expr: Some(depth.into()),
+                ..BoardCutoutAttr::default()
+            });
+            assert!(out.is_empty(), "{depth}: {out:?}");
+            assert!(
+                warnings
+                    .iter()
+                    .any(|w| w.contains("depth_expr") && w.contains("skipped")),
+                "{depth}: {warnings:?}"
+            );
+        }
+    }
+
     #[test]
     fn tagging_every_edge_bakes_the_loop_once() {
         let attr = BoardCutoutAttr {
             edge_radius_expr: None,
             through: true,
+            ..BoardCutoutAttr::default()
         };
         let mut data = rectangle_with_cutout(attr.clone());
         for e in data
@@ -259,10 +332,12 @@ mod tests {
         let through = BoardCutoutAttr {
             edge_radius_expr: None,
             through: true,
+            ..BoardCutoutAttr::default()
         };
         let partial = BoardCutoutAttr {
             edge_radius_expr: None,
             through: false,
+            ..BoardCutoutAttr::default()
         };
         let mut data = rectangle_with_cutout(through);
         let third = data
@@ -286,6 +361,7 @@ mod tests {
         let data = rectangle_with_cutout(BoardCutoutAttr {
             edge_radius_expr: Some("= no_such_param".into()),
             through: true,
+            ..BoardCutoutAttr::default()
         });
         let solved = solve(&data);
         let mut out = Vec::new();

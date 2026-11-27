@@ -169,7 +169,8 @@ pub(crate) fn stack_rows(stack: &LayerStack) -> Vec<(StackRow, f64)> {
     rows
 }
 
-/// The board layer an image is drawn on; `None` for the V-score image.
+/// The board layer an image is drawn on; `None` for the V-score and the
+/// depth-routing images, which no board layer holds.
 pub(crate) fn image_layer(image: FabLayer) -> Option<PcbLayer> {
     use TechnicalLayer as T;
     let face = |face: Face, top: T, bottom: T| {
@@ -181,7 +182,7 @@ pub(crate) fn image_layer(image: FabLayer) -> Option<PcbLayer> {
         FabLayer::Mask(f) => face(f, T::SolderMaskTop, T::SolderMaskBottom),
         FabLayer::Paste(f) => face(f, T::PasteTop, T::PasteBottom),
         FabLayer::Profile => PcbLayer::Technical(T::EdgeCuts),
-        FabLayer::VScore => return None,
+        FabLayer::VScore | FabLayer::DepthRout(_) => return None,
     })
 }
 

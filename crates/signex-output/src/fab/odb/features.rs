@@ -12,6 +12,19 @@ use crate::fab::marks::{ApertureShape, Function, Mark, Shape, Step, doubled_area
 /// The `.smd` attribute: a copper pad for surface mounting.
 const SMD: &str = ".smd";
 
+/// A pocket's depth in mm (#2595), on a depth-routing layer's surfaces.
+/// A user attribute, so the job declares it in `misc/userattr`.
+const POCKET_DEPTH: &str = "pocket_depth";
+
+/// The `misc/userattr` file declaring [`POCKET_DEPTH`]: a float on
+/// features, from 0 up to the board's `thickness_mm`.
+pub(crate) fn pocket_depth_userattr(thickness_mm: f64) -> String {
+    format!(
+        "FLOAT {{\nNAME={POCKET_DEPTH}\nPROMPT=Pocket depth\nENTITY=FEATURE\n\
+         MIN_VAL=0\nMAX_VAL={thickness_mm}\nDEF=0\n}}\n"
+    )
+}
+
 #[derive(Debug, Default)]
 pub(crate) struct Features {
     symbols: Vec<String>,
@@ -42,7 +55,7 @@ impl Features {
                                 .iter()
                                 .map(|c| PointNm::new(at.x + c.x, at.y + c.y))
                                 .collect();
-                            self.filled(&outline, &[], smd);
+                            self.filled(&outline, &[], smd.map(|a| a.to_string()));
                         }
                     }
                 }
@@ -53,7 +66,17 @@ impl Features {
                 steps,
                 ..
             } => self.path(*start, steps, *width),
-            Mark::Region { outline, holes, .. } => self.surface(outline, holes),
+            Mark::Region {
+                outline,
+                holes,
+                attributes,
+            } => {
+                // A pocket's depth (#2595) as a valued feature attribute.
+                let depth = attributes
+                    .depth
+                    .map(|d| format!("{}={}", self.attribute(POCKET_DEPTH), mm(d)));
+                self.filled(outline, holes, depth);
+            }
         }
         first..self.records.len()
     }
@@ -92,8 +115,9 @@ impl Features {
         self.filled(outline, holes, None);
     }
 
-    /// A surface with an optional attribute; nothing under three points.
-    fn filled(&mut self, outline: &[PointNm], holes: &[Vec<PointNm>], attribute: Option<usize>) {
+    /// A surface with an optional attribute (its number, and `=value` for a
+    /// valued one); nothing under three points.
+    fn filled(&mut self, outline: &[PointNm], holes: &[Vec<PointNm>], attribute: Option<String>) {
         if outline.len() < 3 {
             return;
         }

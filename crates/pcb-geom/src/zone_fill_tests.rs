@@ -546,6 +546,8 @@ fn a_fill_leaves_out_the_boards_through_cutouts() {
         ],
         edge_radius: 0.0,
         through: true,
+        depth: None,
+        side: Default::default(),
     };
     b.sketch = Some(BoardSketch {
         cutouts: vec![opening],

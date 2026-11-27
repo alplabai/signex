@@ -2,7 +2,8 @@
 //! restore paste and thermal relief on sketch pads that older builds wrote
 //! with neither, and the standing warning listing SMD pads that have no
 //! paste opening. An inline card on the theme's warning tone; its actions
-//! are the shipped Restore and Keep as is.
+//! are Fix (#2597, the recommended values for every reported problem),
+//! Restore and Keep as is; the no-paste warning carries its own Fix.
 
 use iced::widget::{Column, column, container, row};
 use iced::{Background, Border, Color, Element, Length, Theme, Widget};
@@ -50,6 +51,11 @@ pub(super) fn view_pad_stack_check<'a>(
         body = body.push(
             row![
                 action_button(
+                    t!(i18n, ids::EDITORS_FP_PROPS_PAD_STACK_FIX),
+                    PanelMsg::FpEditorFixPadStack,
+                    false,
+                ),
+                action_button(
                     t!(i18n, ids::EDITORS_FP_PROPS_PAD_STACK_RESTORE, "count" => n),
                     PanelMsg::FpEditorRestorePadStackDefaults,
                     false,
@@ -90,6 +96,11 @@ pub(super) fn view_pad_stack_check<'a>(
             .size(TS.caption)
             .boxed(),
         );
+        body = body.push(action_button(
+            t!(i18n, ids::EDITORS_FP_PROPS_PAD_STACK_FIX),
+            PanelMsg::FpEditorFixPadStack,
+            false,
+        ));
     }
     let card = container(body)
         .padding([SP.s, SP.m])
