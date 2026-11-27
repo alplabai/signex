@@ -215,6 +215,8 @@ impl PanelMsg {
             | Self::FpEditorSetKeepoutKind { .. }
             | Self::FpEditorSetCutoutEdgeRadius { .. }
             | Self::FpEditorSetCutoutThrough { .. }
+            | Self::FpEditorSetCutoutDepth { .. }
+            | Self::FpEditorSetCutoutSide { .. }
             | Self::FpEditorEditArrayParam { .. }
             | Self::FpEditorSetArrayNumberingScheme { .. }
             | Self::FpEditorSetArraySweep { .. }

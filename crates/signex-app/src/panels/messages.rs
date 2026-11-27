@@ -491,6 +491,16 @@ pub enum PanelMsg {
         id: signex_sketch::id::SketchEntityId,
         value: bool,
     },
+    /// #2595 — the pocket's Depth field: the text typed.
+    FpEditorSetCutoutDepth {
+        id: signex_sketch::id::SketchEntityId,
+        value: String,
+    },
+    /// #2595 — the face the pocket is cut from.
+    FpEditorSetCutoutSide {
+        id: signex_sketch::id::SketchEntityId,
+        value: signex_sketch::attr::PocketSide,
+    },
     /// v0.23 — Pattern Properties sub-form text-input edit. The
     /// handler walks `sketch.arrays`, finds the array with `array_id`,
     /// mutates the field identified by `field`, then runs

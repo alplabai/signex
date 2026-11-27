@@ -543,7 +543,10 @@ mesh, `signex_gfx::scene3d::Scene3d`):
   cutout and mounting hole that lies inside it cut through; hidden layers do
   not close a hole. A board with no outline gets the box round its copper,
   1 mm wider each side. Edge and unplated hole walls are FR-4, plated drill
-  walls take the finish; walls run the full thickness. A hole that meets one
+  walls take the finish; walls run the full thickness. A pocket (a cutout
+  not through the board, #2595) opens only the face it is cut from, with
+  that face's copper, mask and silk, and leaves a floor at its depth; a
+  pocket with no depth is not cut. A hole that meets one
   cut before it (two vias at one point, a pad drill on a mounting hole, a
   drill inside a cutout) is left out (`signex_gfx::ring_fill::disjoint_holes`,
   counted in `BoardScene3d::dropped_holes` and logged), so one such pair

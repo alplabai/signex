@@ -13,6 +13,7 @@ pub mod body3d;
 pub mod body3d_mint;
 pub mod canvas;
 pub mod context_menu;
+pub mod cutout_depth;
 pub mod filter_presets;
 pub mod layers;
 pub mod layers_panel;
