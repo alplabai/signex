@@ -5,7 +5,7 @@
 //! checkbox's look, drawn with the probe's fixed theme.
 
 use iced::widget::container;
-use iced::{Background, Element, Length, Size, Theme};
+use iced::{Background, Element, Length, Size, Theme, Widget as _};
 use signex_i18n::I18n;
 use signex_types::theme::{ThemeId, theme_tokens};
 
@@ -29,7 +29,7 @@ fn on_toolbar(id: ThemeId, element: Element<'_, TabEvent>) -> Vec<u8> {
             background: Some(Background::Color(fill)),
             ..container::Style::default()
         });
-    draw_pixels(bar.into(), AREA)
+    draw_pixels(bar.boxed(), AREA)
 }
 
 /// The luminance (0..=255) of each drawn pixel right of the checkbox's

@@ -232,6 +232,7 @@ fn banner_style(look: Look<'_>) -> impl Fn(&Theme) -> container::Style + 'static
             width: 1.0,
             color: edge,
             radius: crate::styles::Radii::GRAPHITE.button.into(),
+            ..Border::default()
         },
         ..container::Style::default()
     }

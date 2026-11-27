@@ -28,9 +28,9 @@ pub(super) fn chain_row<'a>(
 ) -> Element<'a, TabEvent> {
     let rail = &read.tree.rails[chain.rail];
     let is_picked = picked == Some(rail.net.as_str());
-    let mut line = Row::new().spacing(SP.m).align_y(Alignment::Center);
+    let mut line: Row<Element<'a, TabEvent>> = Row::new().spacing(SP.m).align_y(Alignment::Center);
     if let Some(list) = sources(look, read, rail) {
-        line = line.push(list).push(arrow(look));
+        line = line.push(list.boxed()).push(arrow(look));
     }
     line = line.push(rail_card(look, rail, is_picked));
     if chain.loads.is_empty() && chain.converters.is_empty() {
@@ -40,7 +40,7 @@ pub(super) fn chain_row<'a>(
     for branch in &chain.converters {
         after = after.push(converter_branch(look, read, branch, picked));
     }
-    line.push(arrow(look)).push(after).boxed()
+    line.push(arrow(look)).push(after.boxed()).boxed()
 }
 
 /// A converter's card, then the rails it feeds.
@@ -50,7 +50,7 @@ fn converter_branch<'a>(
     branch: &ConverterBranch,
     picked: Option<&str>,
 ) -> Element<'a, TabEvent> {
-    let mut line = Row::new()
+    let mut line: Row<Element<'a, TabEvent>> = Row::new()
         .push(converter_card(look, read, branch.converter))
         .spacing(SP.m)
         .align_y(Alignment::Center);
@@ -59,7 +59,7 @@ fn converter_branch<'a>(
         for output in &branch.outputs {
             outputs = outputs.push(chain_row(look, read, output, picked));
         }
-        line = line.push(arrow(look)).push(outputs);
+        line = line.push(arrow(look)).push(outputs.boxed());
     }
     line.boxed()
 }

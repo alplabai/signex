@@ -359,7 +359,7 @@ fn body<'a>(ctx: &'a PanelContext, view: &'a AnnotationsView) -> Element<'a, Pan
         }
     }
     // The embedded bar: rows end beside it, not under it (#3188).
-    super::scroll::panel_scrollable(list)
+    super::scroll::panel_scrollable(list.boxed())
         .style(super::form_look::scrollbar_style)
         .boxed()
 }
@@ -445,7 +445,7 @@ fn hint_card<'a>(
     actions: Option<Element<'a, PanelMsg>>,
 ) -> Element<'a, PanelMsg> {
     let r = resolve(&ctx.tokens);
-    let mut lines = Column::new()
+    let mut lines: Column<Element<'a, PanelMsg>> = Column::new()
         .spacing(PAD_TIGHT)
         .align_x(Alignment::Center)
         .width(Length::Fill);
@@ -456,7 +456,8 @@ fn hint_card<'a>(
                 .font(rows::medium())
                 .color(ti(ctx.tokens.text))
                 .width(Length::Fill)
-                .center(),
+                .center()
+                .boxed(),
         );
     }
     lines = lines.push(
@@ -464,7 +465,8 @@ fn hint_card<'a>(
             .size(TS.body)
             .color(r.ink3)
             .width(Length::Fill)
-            .center(),
+            .center()
+            .boxed(),
     );
     if let Some(actions) = actions {
         lines = lines.push(
@@ -473,7 +475,8 @@ fn hint_card<'a>(
                     top: PAD_TIGHT,
                     ..Padding::ZERO
                 })
-                .width(Length::Fill),
+                .width(Length::Fill)
+                .boxed(),
         );
     }
     let line = r.line_strong;
