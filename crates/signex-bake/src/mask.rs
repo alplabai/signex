@@ -110,7 +110,7 @@ where
         ) {
             warnings.push(BakeWarning::SeedNotAnEdge {
                 entity: entity.id,
-                attr: attr,
+                attr,
             });
             continue;
         }
@@ -127,11 +127,11 @@ where
             Err(TraceError::OpenChain) => open = true,
             Err(TraceError::Branching) => warnings.push(BakeWarning::ProfileBranches {
                 entity: entity.id,
-                attr: attr,
+                attr,
             }),
             Err(error) => warnings.push(BakeWarning::TraceFailed {
                 entity: entity.id,
-                attr: attr,
+                attr,
                 error,
             }),
         }
