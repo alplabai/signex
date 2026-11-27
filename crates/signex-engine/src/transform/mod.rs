@@ -831,7 +831,7 @@ use autoplace::autoplace_fields;
 pub use autoplace::place_fields_for_new_symbol;
 pub(crate) use dot_verdicts::DotVerdicts;
 pub(crate) use merge::{PreWires, TouchingPairs};
-pub(crate) use pin_junctions::bare_t_keys;
+pub(crate) use pin_junctions::{bare_t_keys, bare_tap_owners};
 
 /// The choices a guarded round's reconcile takes from its plain move (see
 /// `Engine::reconcile_wire_junctions_frozen`).

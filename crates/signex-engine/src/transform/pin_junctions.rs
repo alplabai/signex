@@ -116,12 +116,30 @@ impl Nets<'_> {
 }
 
 /// The pin ends inside a wire that may join it, and those refused because
-/// a dot there would merge two nets (`Nets::merges_at`), with the part whose
-/// pin end it is.
+/// a dot there would merge two nets (`Nets::merges_at`), each with the part
+/// whose pin end it is.
 #[derive(Default)]
 struct Taps {
-    safe: Vec<Point>,
+    safe: Vec<(Point, uuid::Uuid)>,
     crossed: Vec<(Point, uuid::Uuid)>,
+}
+
+/// Whether a dot at `k` would short `symbol`, whose pin end sits there: the
+/// no-short rules of [`safe_taps`] for its pin ends. A dot joins every pin
+/// end at its point, so a moved part's dot is checked for the others too.
+fn shorts_part(
+    sheet: &SchematicSheet,
+    lines: &WireLines<'_>,
+    nets: &mut Nets<'_>,
+    symbol: &Symbol,
+    k: Key,
+) -> bool {
+    let through = lines.through(k);
+    let Some(&wire) = through.first() else {
+        return false;
+    };
+    let tips = symbol_pin_tips(sheet, symbol);
+    through.iter().any(|w| holds_another(w, k, &tips)) || nets.net_holds_another(wire, k, &tips)
 }
 
 /// The pin ends of the symbols of `sheet` that `pick` keeps which lie strictly
@@ -158,7 +176,7 @@ fn safe_taps(
                 || joined.iter().any(|other| nets.same_net(other, wire));
             if !shorts {
                 joined.push(wire);
-                out.safe.push(*tip);
+                out.safe.push((*tip, symbol.uuid));
             }
         }
     }
@@ -230,6 +248,7 @@ pub fn bare_pin_taps(sheet: &SchematicSheet) -> Vec<Point> {
     safe_taps(sheet, &lines, |_| true)
         .safe
         .into_iter()
+        .map(|(tip, _)| tip)
         .filter(|tip| {
             let k = pt_key(tip);
             !dots.contains(&k) && seen.insert(k)
@@ -265,13 +284,25 @@ pub(crate) fn pin_dot(position: Point, ids: &mut dyn IdSource) -> Junction {
 /// contacts a sheet holds, read before an edit so the edit leaves them be.
 #[must_use]
 pub fn bare_tap_keys(sheet: &SchematicSheet) -> HashSet<Key> {
+    bare_tap_owners(sheet).into_keys().collect()
+}
+
+/// [`bare_tap_keys`] with the parts whose pin ends touch there, so an edit
+/// can tell a contact it made from one a part already had.
+#[must_use]
+pub(crate) fn bare_tap_owners(sheet: &SchematicSheet) -> HashMap<Key, Vec<uuid::Uuid>> {
     let dots = dot_keys(sheet);
     let lines = WireLines::of(&sheet.wires);
-    (sheet.symbols.iter())
-        .flat_map(|symbol| symbol_pin_tips(sheet, symbol))
-        .map(|tip| pt_key(&tip))
-        .filter(|k| !dots.contains(k) && !lines.through(*k).is_empty())
-        .collect()
+    let mut owners: HashMap<Key, Vec<uuid::Uuid>> = HashMap::new();
+    for symbol in &sheet.symbols {
+        for tip in symbol_pin_tips(sheet, symbol) {
+            let k = pt_key(&tip);
+            if !dots.contains(&k) && !lines.through(k).is_empty() {
+                owners.entry(k).or_default().push(symbol.uuid);
+            }
+        }
+    }
+    owners
 }
 
 /// What a reconcile decides for the pin ends an edit put inside a wire.
@@ -295,14 +326,14 @@ pub(crate) struct CrossedTap {
 /// The dots an edit needs because a pin end now lies strictly inside a wire:
 /// the pins of the `items` symbols on any wire, and any pin on the `items`
 /// wires. Only places with no dot yet; called with the edit applied. A pin end
-/// that touched a wire bare before the edit (`before`, see [`bare_tap_keys`])
+/// that touched a wire bare before the edit (`before`, see [`bare_tap_owners`])
 /// stays bare: the edit did not make that contact, and only Repair Pin
 /// Junctions turns an old bare touch into a connection. The dots' ids come
 /// from `ids`.
 pub(crate) fn pin_dots_for(
     sheet: &SchematicSheet,
     items: &[SelectedItem],
-    before: Option<&HashSet<Key>>,
+    before: Option<&HashMap<Key, Vec<uuid::Uuid>>>,
     ids: &mut dyn IdSource,
 ) -> PinDots {
     let kinds = |kind: SelectedKind| -> HashSet<uuid::Uuid> {
@@ -318,10 +349,10 @@ pub(crate) fn pin_dots_for(
     let lines = WireLines::of(&sheet.wires);
     let mut candidates = safe_taps(sheet, &lines, |symbol| symbols.contains(&symbol.uuid));
     // A moved part's pin end is a contact the edit made, even where another
-    // part's pin already touched bare (`before` keys points, not pins): its
-    // dot is minted, or its refused dot is told (#2684). Only a wire edit's
-    // taps go through `before`.
-    let moved_safe = std::mem::take(&mut candidates.safe);
+    // part's pin already touched bare: its dot is minted, or its refused dot
+    // is told (#2684). Not where that same part's pin already touched bare
+    // (a turn about it): the edit did not make that contact.
+    let moved_safe = moved_dots(sheet, &lines, std::mem::take(&mut candidates.safe), before);
     let moved_crossed: Vec<CrossedTap> = (std::mem::take(&mut candidates.crossed).into_iter())
         .map(|(at, part)| CrossedTap {
             at,
@@ -340,15 +371,18 @@ pub(crate) fn pin_dots_for(
         let all = safe_taps(sheet, &lines, |_| true);
         candidates
             .safe
-            .extend(all.safe.into_iter().filter(on_touched));
+            .extend((all.safe.into_iter()).filter(|(tip, _)| on_touched(tip)));
         candidates.crossed.extend(
             (all.crossed.into_iter()).filter(|(tip, _)| on_touched(tip)),
         );
     }
-    let made_here = |tip: &Point| before.is_none_or(|old| !old.contains(&pt_key(tip)));
+    let made_here = |tip: &Point| before.is_none_or(|old| !old.contains_key(&pt_key(tip)));
     let mut taken = dot_keys(sheet);
+    let wire_safe = (candidates.safe.into_iter())
+        .map(|(tip, _)| tip)
+        .filter(made_here);
     let dots = (moved_safe.into_iter())
-        .chain(candidates.safe.into_iter().filter(made_here))
+        .chain(wire_safe)
         .filter(|tip| taken.insert(pt_key(tip)))
         .map(|tip| pin_dot(tip, ids))
         .collect();
@@ -361,6 +395,40 @@ pub(crate) fn pin_dots_for(
         .filter(|tap| !taken.contains(&pt_key(&tap.at)) && seen.insert(pt_key(&tap.at)))
         .collect();
     PinDots { dots, crossed }
+}
+
+/// The moved parts' pin ends of `safe` that get a dot. Not one where that
+/// part's own pin already touched bare before the edit (`before`): rotating
+/// a part about such a pin leaves it bare. Nor one whose dot would short
+/// another part with a pin end at the same point (`shorts_part`): the dot
+/// joins that pin too, so it stays bare, as an own-part short does.
+fn moved_dots(
+    sheet: &SchematicSheet,
+    lines: &WireLines<'_>,
+    safe: Vec<(Point, uuid::Uuid)>,
+    before: Option<&HashMap<Key, Vec<uuid::Uuid>>>,
+) -> Vec<Point> {
+    let owned_before = |k: Key, part: uuid::Uuid| {
+        before.is_some_and(|old| old.get(&k).is_some_and(|ids| ids.contains(&part)))
+    };
+    let mut nets = Nets { sheet, cache: None };
+    let mut owners: Option<HashMap<Key, Vec<uuid::Uuid>>> = None;
+    let mut out = Vec::new();
+    for (tip, part) in safe {
+        let k = pt_key(&tip);
+        if owned_before(k, part) {
+            continue;
+        }
+        let owners = owners.get_or_insert_with(|| pin_owners(sheet));
+        let others = (owners.get(&k).into_iter().flatten()).filter(|id| **id != part);
+        let shorts = others
+            .filter_map(|id| sheet.symbols.iter().find(|s| s.uuid == *id))
+            .any(|other| shorts_part(sheet, lines, &mut nets, other, k));
+        if !shorts {
+            out.push(tip);
+        }
+    }
+    out
 }
 
 /// The notice for the pin ends of `crossed` that `sheet` still leaves bare

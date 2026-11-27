@@ -604,3 +604,49 @@ fn a_power_flag_mid_wire_does_not_refuse_the_dot() {
     assert!(one_net(engine.document(), &[tp1, j1]));
     assert!(crossed_notices(&mut engine).is_empty());
 }
+
+/// #2684: turning a part about its own pin that already sat bare inside a
+/// wire does not make that contact, so no dot is minted and it is still
+/// reported for Repair Pin Junctions.
+#[test]
+fn turning_a_part_about_its_own_bare_pin_leaves_it_bare() {
+    let mut sheet = test_sheet();
+    add_pin(&mut sheet, "J1", (0.0, 40.0));
+    add_wire(&mut sheet, (0.0, 40.0), (100.0, 40.0));
+    let tp1 = add_pin(&mut sheet, "TP1", (50.0, 40.0));
+    let mut engine = Engine::new(sheet).unwrap();
+    assert_eq!(bare_pin_taps(engine.document()), vec![Point::new(50.0, 40.0)]);
+
+    engine
+        .execute(Command::TransformSelection {
+            items: vec![SelectedItem::new(tp1, SelectedKind::Symbol)],
+            centre: Point::new(50.0, 40.0),
+            transform: crate::SelectionTransform::RotateCounterclockwise,
+            keep_wires: false,
+        })
+        .unwrap();
+    assert!(dots(&engine).is_empty(), "no dot: {:?}", dots(&engine));
+    assert_eq!(bare_pin_taps(engine.document()), vec![Point::new(50.0, 40.0)]);
+}
+
+/// #2684: a moved part's dot joins every pin end at its point. R2's pin 2
+/// ends J1's wire and its pin 1 sits bare inside it, left so R2 is not
+/// shorted; TP1 moved onto pin 1 gets no dot, and R2 stays unshorted.
+#[test]
+fn a_moved_pin_gets_no_dot_that_would_short_the_part_already_there() {
+    let mut sheet = test_sheet();
+    add_pin(&mut sheet, "J1", (0.0, 40.0));
+    add_wire(&mut sheet, (0.0, 40.0), (60.0, 40.0));
+    let r2 = add_resistor(&mut sheet, "R2", Point::new(55.0, 40.0)); // pins 50, 60
+    let tp1 = add_pin(&mut sheet, "TP1", (50.0, 10.0));
+    let mut engine = Engine::new(sheet).unwrap();
+    assert!(bare_pin_taps(engine.document()).is_empty(), "a short, not a tap");
+
+    let part = SelectedItem::new(tp1, SelectedKind::Symbol);
+    mv(&mut engine, vec![part], 0.0, 30.0, false);
+    assert!(dots(&engine).is_empty(), "no dot: {:?}", dots(&engine));
+    let shorted = net_shape(engine.document()).into_iter().any(|(_, pins)| {
+        pins.contains(&(r2, "1".to_string())) && pins.contains(&(r2, "2".to_string()))
+    });
+    assert!(!shorted, "R2 is not shorted");
+}
