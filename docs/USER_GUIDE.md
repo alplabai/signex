@@ -425,6 +425,22 @@ its corner draws it taller. **OK** applies; a step that is not a number above
 zero is refused and the dialog stays open. **Cancel** closes the dialog and
 discards the changes.
 
+### The footprint's STEP model
+
+Two places attach a `.step` or `.stp` file to the footprint you are editing:
+**Attach STEP…** in the **3D model** section of the Properties panel (shown
+with nothing selected, in the Pads, Sketch and 3D modes alike), and **Tools ▸
+Attach STEP Model…** (greyed when no footprint editor is in front). Pick the
+file; it is
+read without holding up the window and stored inside the footprint file, so
+the footprint carries its model to any computer. The attach is one undo step
+and makes the tab unsaved; **Save** writes the model. A file that is not a
+STEP file, or is over the 268,435,456-byte model limit, is not attached, and
+the Messages panel says which file and why. With a model attached the 3D
+model section shows its file name and the start of its SHA-256; **Attach
+STEP…** then replaces it, and **Remove** takes it off the footprint, again one
+undo step.
+
 ## 5. Place a symbol
 
 A symbol is a part on the sheet: a resistor, a connector, a chip. Symbols come
@@ -1323,6 +1339,17 @@ Messages panel says "Saved, not committed" once per cause, and the Library
 Browser shows a banner, "Uncommitted changes: N saved file(s) not in version
 control" with the cause and a **Commit now** button that retries the commit.
 The next successful commit records the pending files too.
+
+**Footprint changes in History.** **Show differences…** in the History panel
+shows a footprint file (`.snxfpt`) with each embedded 3D model as one line, its
+encoding, size and the start of its SHA-256, the same line `git diff` shows in
+the library's repository, so a changed model reads as that line before and
+after instead of thousands of lines of model data. The size and SHA-256 are
+those of the model the data holds; if the file's own `hash` or `size` line
+says otherwise, the line says it does not match. Line numbers count the
+lines as shown. A footprint file without a model, or one that is not valid
+TOML, shows every changed line as stored, and so does a change inside a
+model's data that leaves the model the same, under a note saying so.
 
 **Where a new library goes.** **New Library…** suggests
 `<project folder>/<project>-lib/<project>-lib.snxlib`: a folder of its own, made

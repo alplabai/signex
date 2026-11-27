@@ -1,10 +1,12 @@
 //! The sketch fixes Properties offers in the editor in view: Remove and
 //! Convert to reference on a conflict row (Caner 2026-11-20), and Close gap on an open
-//! outline's check line (mockup row 190).
+//! outline's check line (mockup row 190). Also the 3D model section's
+//! Attach STEP… and Remove (#3132), which send the editor's own messages.
 
 use super::*;
 use crate::library::messages::{FootprintEditorMsg, LibraryMessage, PrimitiveEdit};
-use crate::panels::SketchFixMsg;
+use crate::library::editor::footprint::step_attach::StepModelMsg;
+use crate::panels::{FpModelMsg, SketchFixMsg};
 
 impl Signex {
     /// `Some(task)` when `panel_msg` is a sketch fix, else `None`.
@@ -47,6 +49,16 @@ impl Signex {
                 FootprintEditorMsg::SetMode(crate::library::editor::footprint::EditorMode::Sketch),
             ),
         })
+    }
+
+    /// A press in the 3D model section (#3132): the STEP model flow of the
+    /// footprint editor in view.
+    pub(super) fn handle_fp_model_press(&mut self, press: FpModelMsg) -> Task<Message> {
+        let step = match press {
+            FpModelMsg::AttachClicked => StepModelMsg::AttachRequested,
+            FpModelMsg::RemoveClicked => StepModelMsg::RemoveRequested,
+        };
+        self.send_to_footprint_editor(FootprintEditorMsg::StepModel(step))
     }
 
     /// `msg` for the footprint editor in view; nothing without one.

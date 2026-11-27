@@ -264,3 +264,17 @@ fn repair_pin_junctions_is_a_live_tools_row() {
     let _ = click(&mut app, ROW);
     assert_eq!(doc(&app).junctions.len(), 1, "the bare touch got its dot");
 }
+
+/// Tools ▸ Attach STEP Model… (#3132): greyed off a footprint editor; on one
+/// it opens the STEP file dialog of the footprint being edited.
+#[test]
+fn attach_step_model_is_a_live_row_in_the_footprint_editor() {
+    const ROW: &str = "Tools/Attach STEP Model…";
+    let (bare, _) = crate::app::Signex::new();
+    assert!(!row_is_live(&bare, ROW));
+    assert!(!row_is_live(&symbol_editor_app(), ROW));
+    let mut app = footprint_editor_app();
+    assert!(row_is_live(&app, ROW));
+    let task = click(&mut app, ROW);
+    assert!(has_work(&task), "the file dialog opens");
+}

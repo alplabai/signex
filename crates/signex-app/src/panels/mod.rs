@@ -87,6 +87,8 @@ pub use validation_state::ValidationPanels;
 mod waiver_form;
 pub use waiver_form::{UserIdentity, WaiverReason};
 mod footprint_context;
+mod footprint_model;
+pub use footprint_model::{FootprintModelSummary, FpModelMsg};
 mod footprint_outline;
 mod footprint_place_block;
 mod footprint_properties_msg;

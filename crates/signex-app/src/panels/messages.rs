@@ -1206,4 +1206,6 @@ pub enum PanelMsg {
     FpSubform(super::FpSubformMsg),
     /// A sketch fix picked in Properties for the sketch in view.
     SketchFix(super::SketchFixMsg),
+    /// The 3D model section of the footprint Properties (#3132).
+    FpModel(super::FpModelMsg),
 }

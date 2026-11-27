@@ -700,6 +700,11 @@ pub(super) fn build_footprint_editor_panel_ctx(
         footprint_default_designator: editor.primitive().default_designator.clone(),
         footprint_component_type: editor.primitive().component_type,
         footprint_height_mm: editor.primitive().height_mm,
+        step_model: editor
+            .primitive()
+            .step_attachment
+            .as_ref()
+            .map(crate::panels::FootprintModelSummary::of),
         next_pad_hole_tolerance_plus_mm: editor.state.next_pad_defaults.hole_tolerance_plus_mm,
         next_pad_hole_tolerance_minus_mm: editor.state.next_pad_defaults.hole_tolerance_minus_mm,
         next_pad_hole_rotation_deg: editor.state.next_pad_defaults.hole_rotation_deg,

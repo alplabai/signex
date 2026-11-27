@@ -38,6 +38,9 @@ mod pitch;
 mod pour_corner_format_tests;
 mod serde_tsv;
 mod silk_marker;
+mod step_file;
+#[cfg(test)]
+mod step_file_tests;
 #[cfg(test)]
 mod tests;
 mod textconv;
@@ -54,14 +57,15 @@ pub use generated::{
 };
 pub use load_repair::LoadRepair;
 pub use models::{
-    EmbeddedModel, EmbeddedModels, MODEL_DEFLATE_LEVEL, MODEL_ENCODING, ModelError, ModelFault,
-    step_model_hash,
+    EmbeddedModel, EmbeddedModels, MAX_MODEL_BYTES, MODEL_DEFLATE_LEVEL, MODEL_ENCODING,
+    ModelError, ModelFault, step_model_hash,
 };
 pub use mount_style::MountStyle;
 pub use pad::*;
 pub use serde_tsv::FootprintFileError;
 pub(crate) use serde_tsv::{pads_from_tsv, pads_to_tsv};
-pub use textconv::textconv_footprint_text;
+pub use step_file::{StepFileRefusal, read_step_file_to_attach};
+pub use textconv::{summarise_footprint_text, textconv_footprint_text};
 #[cfg(test)]
 use wire::PADS_TSV_PLACEHOLDER_PREFIX;
 

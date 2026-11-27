@@ -577,6 +577,10 @@ flip_selection	in_window_rewrite	document_window	gui	window	routing
 flip_selection	refusal_needs	PcbPlacement	split	active document,selection,tool state	routing
 flip_selection	disabled_still_runs_refusal	explains_refusal_in	split	active document,selection,tool state	handler
 flip_selection	split_core_command	the core command after the router	core	active document,selection	declared
+footprint_attach_step	bridge	Input(FootprintStepAttachRequested)	gui	active document	handler
+footprint_attach_step	in_window_rewrite	document_window	gui	window	routing
+footprint_attach_step	refusal_needs	FootprintEditor	gui	active document	routing
+footprint_attach_step	headless_refusal	headless_refusal	gui	none	routing
 footprint_mode_pads	bridge	Input(FootprintModeShortcut(Normal))	gui	active document	handler
 footprint_mode_pads	in_window_rewrite	document_window	gui	window	routing
 footprint_mode_pads	headless_refusal	headless_refusal	gui	none	routing

@@ -176,6 +176,34 @@ missing, so a user's own value stays.
   off under files git checked out with CRLF would show each of them as
   changed and sweep CRLF into the next commit. The diff driver is added
   either way. A failure here is logged and the open goes on.
+- **In the History panel** (`repo_diff::commit_file_diff`, #3109): the
+  app does not run the git driver. When either side of a `.snxfpt` change
+  holds a model's `data` block, both sides go through
+  `textconv_footprint_text` in-process and are compared with
+  `git2::Patch::from_buffers`, so Show differences… lists the summary line
+  `signex-cli library textconv` prints; its line numbers count the summarised
+  text. The summary is computed from the data itself and only for values
+  the TOML parser reads as a `[[models]]` entry's `data` (`docs/CLI.md`,
+  "library textconv"). A side that is not UTF-8 or does not parse, or a
+  file with no model, takes the plain tree diff. When the two blobs differ
+  but summarise alike (data re-wrapped or re-compressed to the same bytes),
+  the plain diff is shown with `FileDiff::inside_model_data` set, which the
+  panel shows as a note, so a change is never shown as no change.
+
+## Attaching a STEP model in the footprint editor (#3132)
+
+Tools ▸ Attach STEP Model… (`footprint_attach_step`) and Attach STEP… in
+the footprint Properties panel's 3D model section (`PanelMsg::FpModel`,
+`body/model_section.rs`; its Remove sends `RemoveRequested`) send
+`StepModelMsg::AttachRequested` to the footprint tab. The host
+(`app/dispatch/library/step_model.rs`) opens the picker for the footprint
+then being edited (its UUID travels with the answer), reads the file on the
+blocking pool through `read_step_file_to_attach` (extension, regular file,
+`MAX_MODEL_BYTES`, the `ISO-10303-21` header), and lands the bytes with
+`step_attach::attach_to_editor`: one `push_history` step, then
+`FootprintFile::attach_step_model`. Nothing is written until the tab is
+saved, which embeds the model as #3107 does. A refusal, a footprint gone from
+the file or a closed tab is a Messages line and changes nothing.
 
 ## Save All and rows with staged PDFs (#1728)
 
