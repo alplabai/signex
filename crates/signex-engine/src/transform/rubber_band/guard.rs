@@ -1054,8 +1054,8 @@ pub(super) struct Placement<'a> {
     pub(super) carried: &'a [bool],
     /// Per tip: the net its old tip sits on (opaque id, index when named).
     pub(super) at_old: &'a [(Key, Option<usize>)],
-    /// Old keys of the tips that end bare when left plain
-    /// (`Guard::bare_when_plain`).
+    /// Old keys of the tips that may end bare when left plain
+    /// (`Guard::may_be_bare`).
     pub(super) bare: &'a HashSet<Key>,
 }
 
@@ -1086,9 +1086,9 @@ pub(super) fn place_moved_pins(
             PinIdent::SheetPin(u) => skip.sheet_pins.contains(u),
         };
         if skipped && at.bare.contains(&tip.old_key()) {
-            // A plain pin whose plain dot into another net is left out ends
-            // on no net (2026-11-27, #2680). It stays out of the nets on both
-            // sides; `Guard::restate_warned` holds it on no net.
+            // A plain pin that may end on no net (2026-11-27, #2680, #3198)
+            // stays out of the nets on both sides; `Guard::restate_warned`
+            // checks where it ended.
             match tip.ident() {
                 PinIdent::Terminal(s, p) => {
                     extra.terminals.insert((*s, p.clone()));
