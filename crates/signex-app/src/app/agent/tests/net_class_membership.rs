@@ -292,14 +292,11 @@ fn the_membership_check_logs_no_refused_child_reference() {
     assert_eq!(logged, 0, "the check logged the refused reference");
 }
 
-/// Trunk behaviour kept, not decided by #2549: the Properties label picker
-/// still reads the style cache through the label's wire, so a label-only net
-/// gets no picker, while the `assign_net_class` id takes that net.
-#[test]
-fn the_label_picker_still_offers_no_class_for_a_label_only_net() {
-    let dir = tempfile::tempdir().unwrap();
-    let mut app = app_with_label_only_and_shared_nets(dir.path());
-    let child = dir.path().join("power.snxsch");
+/// The fixture with the child open and active and its `LONELY` label, which
+/// is on no wire, selected. The style job has not run.
+fn lonely_label_selected(dir: &Path) -> Signex {
+    let mut app = app_with_label_only_and_shared_nets(dir);
+    let child = dir.join("power.snxsch");
     fixture::add_sheet_with(&mut app, &child, child_sheet());
     app.document_state.mark_document_clean(&child);
     app.interaction_state.active_canvas_mut().selected =
@@ -308,17 +305,73 @@ fn the_label_picker_still_offers_no_class_for_a_label_only_net() {
             signex_types::schematic::SelectedKind::Label,
         )];
     app.update_selection_info();
+    app
+}
+
+/// Decision (Caner, 2026-11-27, #2888): the Properties label picker reads
+/// the project netlist, so a label-only net offers the project's classes,
+/// the same net the `assign_net_class` id takes.
+#[test]
+fn the_label_picker_offers_a_class_for_a_label_only_net() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = lonely_label_selected(dir.path());
     app.settle_net_class_styles_blocking();
 
-    assert!(app.selected_label_class_pick().is_none());
+    let pick = app.selected_label_class_pick().expect("a picker");
+    assert_eq!(pick.net, LONELY);
+    assert_eq!(pick.project, app.document_state.projects[0].id);
     let reply = agents_pick(&mut app, dir.path(), LONELY);
     assert_eq!(reply["status"], "ran", "{reply}");
 }
 
+/// #2888: the picker's net comes from the style job's stitch. Before that
+/// job has run there is no picker, so keeping the picker in step on every
+/// update stitches nothing on the UI thread.
+#[test]
+fn the_label_picker_reads_the_style_job_and_stitches_nothing_itself() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = lonely_label_selected(dir.path());
+
+    app.sync_label_class_pick();
+    assert_eq!(app.document_view.panel_ctx.net_classes.label, None);
+    app.settle_net_class_styles_blocking();
+    app.sync_label_class_pick();
+    let pick = app.document_view.panel_ctx.net_classes.label.as_ref();
+    assert_eq!(pick.map(|p| p.net.as_str()), Some(LONELY));
+}
+
+/// #2888, one behaviour by both routes: an assign from the label picker of a
+/// label-only net stores the class under the net's chosen name, the same
+/// table the `assign_net_class` id leaves for that net.
+#[test]
+fn a_pick_from_the_label_picker_stores_what_the_command_stores() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut picker = lonely_label_selected(dir.path());
+    picker.settle_net_class_styles_blocking();
+    let pick = picker.selected_label_class_pick().expect("a picker");
+    let msg = crate::panels::NetClassMsg::AssignNet {
+        project: pick.project,
+        net: pick.net.clone(),
+        class: Some("Power".into()),
+    };
+    let _ = picker.update(crate::app::Message::Dock(crate::dock::DockMessage::Panel(
+        crate::panels::PanelMsg::NetClass(msg),
+    )));
+
+    let mut command = app_with_label_only_and_shared_nets(dir.path());
+    assert_eq!(
+        persons_pick(&mut command, dir.path(), LONELY),
+        CommandOutcome::Ran
+    );
+
+    assert_eq!(members(&picker), [LONELY]);
+    assert_eq!(members(&picker), members(&command));
+}
+
 /// One command id, one behaviour: every run of `assign_net_class` (the app's
 /// own dispatch of the id and the agent's) answers the same for a label-only
-/// net, a net in no document and a wired one. This is the id, not the
-/// Properties label picker, which still reads the style cache.
+/// net, a net in no document and a wired one. The Properties label picker
+/// stores what the id stores (`a_pick_from_the_label_picker_stores_what_the_command_stores`).
 #[test]
 fn every_run_of_the_assign_net_class_id_gives_the_same_answer() {
     let dir = tempfile::tempdir().unwrap();

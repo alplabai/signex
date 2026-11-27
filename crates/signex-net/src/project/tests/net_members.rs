@@ -363,6 +363,50 @@ fn class_styles_and_names_follow_the_placement_of_a_child_placed_twice() {
     );
 }
 
+/// #2888: a label reads the chosen name of its net in each placement, an
+/// alias label (one that lost the naming) included; with no placement, the
+/// net whose class draws a style.
+#[test]
+fn label_nets_are_the_chosen_net_name_per_placement() {
+    use signex_types::net_class::NetLineStyle;
+    let mut root = empty_sheet();
+    for (n, y) in [(500u128, 0.0), (501, 20.0)] {
+        let mut cs = child_sheet(
+            if n == 500 { "A" } else { "B" },
+            "c.sch",
+            vec![entry("SIG", pt(0.0, y), 600 + n)],
+        );
+        cs.uuid = id(n);
+        root.child_sheets.push(cs);
+        root.wires.push(wire(pt(0.0, y), pt(5.0, y)));
+    }
+    let mut c = empty_sheet();
+    c.wires.push(wire(pt(0.0, 0.0), pt(5.0, 0.0)));
+    c.labels
+        .push(labelled("SIG", pt(0.0, 0.0), LabelType::Hierarchical, 21));
+    c.labels
+        .push(labelled("ALIAS", pt(5.0, 0.0), LabelType::Net, 22));
+    let shared = c.wires[0].uuid;
+    let idx = indexed(&root, &[("c.sch", c)]);
+    let via = |n: u128| InstancePath::from_chain(vec![id(n)]);
+
+    let wires = crate::placement_net_names(&idx);
+    let labels = crate::placement_label_nets(&idx);
+    for n in [500, 501] {
+        let net = &wires[&via(n)][&shared];
+        assert_eq!(&labels[&via(n)][&id(21)], net, "placement {n}");
+        assert_eq!(&labels[&via(n)][&id(22)], net, "the alias, placement {n}");
+    }
+
+    let styled = wires[&via(501)][&shared].clone();
+    let mut class = NetClass::named("Fast");
+    class.nets.push(styled.clone());
+    class.style.line = Some(NetLineStyle::Dashed);
+    let flat = crate::label_net_names(&idx, &[class]);
+    assert_eq!(flat[&id(21)], styled, "the styled placement's net");
+    assert_eq!(flat[&id(22)], styled);
+}
+
 #[test]
 fn a_power_port_is_a_port_and_its_partner_is_the_same_rail_elsewhere() {
     let mut root = root_with_child("a.sch", vec![]);

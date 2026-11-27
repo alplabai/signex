@@ -2,10 +2,14 @@
 //!
 //! A class is keyed by the net's name in the project netlist, which is not the
 //! label's own text on a child sheet (`LOCAL` there is the net `/LOCAL`) and
-//! can be another label's or a power port's name. So the picker resolves the
-//! net from the project's resolved netlist, through the wire the label is
-//! attached to, and targets the project the label's own sheet belongs to,
-//! never whichever project happens to be active.
+//! can be another label's or a power port's name. So the picker offers the
+//! chosen name of the label's net in the project netlist, as the
+//! `assign_net_class` command takes it (#2888): a label on no wire gets the
+//! picker too. The name comes from the net-class style job's stitch, never a
+//! stitch here, since this runs on every update. Only the chosen name counts;
+//! a label that lost the naming offers the name that won. The picker targets
+//! the project the label's own sheet belongs to, never whichever project
+//! happens to be active.
 
 use signex_types::schematic::SelectedKind;
 
@@ -26,12 +30,11 @@ impl Signex {
 
     /// The picker for the single selected label, or `None` when no label is
     /// selected, its sheet belongs to no project, the project has no class
-    /// table to pick from, or the project netlist has not resolved the
-    /// label's net yet (the picker then appears once it has).
+    /// table to pick from, or the style job has not resolved the label's net
+    /// yet (the picker then appears once it has).
     pub(crate) fn selected_label_class_pick(&self) -> Option<LabelClassPick> {
         let document = &self.document_state;
-        let document_view = &self.document_view;
-        let ctx = &document_view.panel_ctx;
+        let ctx = &self.document_view.panel_ctx;
         if ctx.selected_kind != Some(SelectedKind::Label) {
             return None;
         }
@@ -42,13 +45,15 @@ impl Signex {
             return None;
         }
         let sheet = document.engines.get(path)?.document();
-        let label = sheet.labels.iter().find(|l| l.uuid == label_id)?;
-        let wire = signex_net::wire_at_point(sheet, &label.position)?;
+        if !sheet.labels.iter().any(|l| l.uuid == label_id) {
+            return None;
+        }
         let placement = self.shown_placement(path);
-        let net = self
-            .ui_state
-            .net_class_styles
-            .net_in(project.id, wire, placement.as_ref())?;
+        let net = self.ui_state.net_class_styles.label_net_in(
+            project.id,
+            label_id,
+            placement.as_ref(),
+        )?;
         Some(LabelClassPick {
             project: project.id,
             net: net.to_string(),
