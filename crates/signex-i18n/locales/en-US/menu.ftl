@@ -255,6 +255,11 @@ ctx-fp-rotate-90 = Rotate 90°
 ctx-fp-flip-layer = Flip Layer
 ctx-fp-custom-pad = Custom Pad from Outline...
 ctx-fp-thermal-points = Thermal Connection Points...
+# Tooltips of the greyed rows of the menu on a pad or a silkscreen graphic.
+ctx-fp-custom-pad-unsupported = A pad cannot be made from a drawn outline
+ctx-fp-thermal-points-in-properties = Set the pad's thermal relief in the Properties panel
+ctx-fp-find-similar-unavailable = Find Similar Objects does not search a footprint
+ctx-fp-silk-baked = The sketch draws this graphic; change it in Sketch mode
 # Header of the menu on a silkscreen graphic. { $kind } is one of the kinds below.
 ctx-fp-silk-header = { $kind } (silk)
 ctx-fp-silk-unknown = Silk graphic { $index }

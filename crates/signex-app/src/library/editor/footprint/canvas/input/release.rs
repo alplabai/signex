@@ -520,6 +520,7 @@ impl FootprintCanvas<'_> {
 
 #[cfg(test)]
 mod tests {
+    use iced::event::Event;
     use iced::widget::canvas;
     use iced::{Color, Point, Rectangle, Size, mouse};
 
@@ -558,11 +559,18 @@ mod tests {
         };
         let mut cstate = FootprintCanvasState::with_view(20.0, Point::new(400.0, 300.0));
         let bounds = Rectangle::new(Point::new(5.0, 7.0), Size::new(800.0, 600.0));
-        let cursor = mouse::Cursor::Available(Point::new(205.0, 107.0));
+        let at = Point::new(205.0, 107.0);
+        let cursor = mouse::Cursor::Available(at);
         let right = mouse::Button::Right;
-        let pressed = fpc.on_button_pressed(&mut cstate, &right, bounds, cursor);
+        // The whole event path a click takes: a first event lets the camera
+        // settle (a resize refit consumes its tick), then the press and the
+        // release.
+        let mut send =
+            |event: Event| canvas::Program::update(&fpc, &mut cstate, &event, bounds, cursor);
+        let _ = send(Event::Mouse(mouse::Event::CursorMoved { position: at }));
+        let pressed = send(Event::Mouse(mouse::Event::ButtonPressed(right)));
         assert!(pressed.is_some(), "the press starts the pan");
-        let released = fpc.on_button_released(&mut cstate, &right, bounds, cursor)?;
+        let released = send(Event::Mouse(mouse::Event::ButtonReleased(right)))?;
         match released.into_inner().0? {
             LibraryMessage::EditorEvent {
                 msg: EditorMsg::Footprint(msg),

@@ -134,10 +134,24 @@ fn run_action(
             editor.state.zoom_request.step(factor);
             editor.state.context_menu = None;
         }
-        // The dispatcher opens the step list before routing here.
-        Act::OpenGridPicker => editor.state.context_menu = None,
+        // The dispatcher opens the step list, shows the Properties panel or
+        // runs the clipboard op before routing here.
+        Act::OpenGridPicker | Act::OpenProperties | Act::Clipboard(_) => {
+            editor.state.context_menu = None;
+        }
         Act::OnSelection(_) => {
             unreachable!("apply_footprint_primitive_edit unwraps selection rows before routing")
+        }
+    }
+}
+
+impl crate::library::editor::footprint::state::PadClipboardOp {
+    /// The message the op's key sends.
+    pub(crate) fn message(self) -> FootprintEditorMsg {
+        match self {
+            Self::Cut => FootprintEditorMsg::CutPad,
+            Self::Copy => FootprintEditorMsg::CopyPad,
+            Self::Paste => FootprintEditorMsg::PastePad,
         }
     }
 }

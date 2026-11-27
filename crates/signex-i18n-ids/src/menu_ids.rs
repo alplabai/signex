@@ -173,6 +173,10 @@ define_ids! {
         CTX_FP_FLIP_LAYER = "ctx-fp-flip-layer";
         CTX_FP_CUSTOM_PAD = "ctx-fp-custom-pad";
         CTX_FP_THERMAL_POINTS = "ctx-fp-thermal-points";
+        CTX_FP_CUSTOM_PAD_UNSUPPORTED = "ctx-fp-custom-pad-unsupported";
+        CTX_FP_THERMAL_POINTS_IN_PROPERTIES = "ctx-fp-thermal-points-in-properties";
+        CTX_FP_FIND_SIMILAR_UNAVAILABLE = "ctx-fp-find-similar-unavailable";
+        CTX_FP_SILK_BAKED = "ctx-fp-silk-baked";
         CTX_FP_SILK_HEADER = "ctx-fp-silk-header";
         CTX_FP_SILK_UNKNOWN = "ctx-fp-silk-unknown";
         CTX_FP_SILK_STRING = "ctx-fp-silk-string";

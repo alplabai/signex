@@ -56,8 +56,22 @@ pub enum FootprintContextAction {
     /// list lives beside the editors, so the dispatcher answers it
     /// (`handle_footprint_primitive_edit`); the editor only closes the menu.
     OpenGridPicker,
+    /// Show the Properties panel, where the selected pad or silk graphic
+    /// is edited. The dispatcher answers it, as `OpenGridPicker`.
+    OpenProperties,
+    /// A Cut, Copy or Paste row: the dispatcher closes the menu, then runs
+    /// the clipboard op. The keys send the bare op, which leaves the menu.
+    Clipboard(PadClipboardOp),
     /// A row of the menu on a pad: closes the menu, then runs the action.
     OnSelection(SelectionAction),
+}
+
+/// The pad clipboard ops a menu row runs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PadClipboardOp {
+    Cut,
+    Copy,
+    Paste,
 }
 
 /// The rows of the menu on a pad that act on the selection. Each runs the

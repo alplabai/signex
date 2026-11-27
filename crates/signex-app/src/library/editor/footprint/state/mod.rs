@@ -52,7 +52,7 @@ pub use board_checks::{CheckLine, CheckStatus, check_lines, check_lines_against}
 pub use canvas_text::SketchCanvasText;
 pub use context_menu::{
     FootprintContextAction, FootprintContextMenuState, FootprintContextSubmenu,
-    FootprintContextTarget,
+    FootprintContextTarget, PadClipboardOp,
 };
 pub use mode::{EditorMode, FpActiveBarMenu, PadStackTab};
 pub use pad::{

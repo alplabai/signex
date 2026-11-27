@@ -197,8 +197,6 @@ fn scale_axis(centres: &mut [(f64, f64)], axis: SpacingAxis, pivot: f64, step: f
 ///    picks a free designator (max + 1), pre-computes a fresh
 ///    `sketch_entity_id` so the new pad mirrors into the sketch on
 ///    its first edit, and selects the new pad post-paste.
-///
-/// Each one closes the right-click menu, whose rows send them (#2599).
 pub(crate) fn apply_footprint_clipboard_op(
     editor: &mut crate::app::FootprintDocument,
     clipboard: &mut Option<crate::library::editor::footprint::state::EditorPad>,
@@ -207,7 +205,6 @@ pub(crate) fn apply_footprint_clipboard_op(
     use crate::library::editor::footprint::pad_to_sketch;
     use crate::library::editor::footprint::state::FootprintEditorState;
 
-    editor.state.context_menu = None;
     match msg {
         FootprintEditorMsg::CopyPad => {
             let Some(idx) = editor.state.selected_pad else {
