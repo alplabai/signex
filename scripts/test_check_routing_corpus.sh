@@ -131,6 +131,48 @@ printf 'The boards live in `testdata/routing-corpus/`.\n' \
   > "$TMP/read_by_the_routing_tests/docs/PCB_TOOLS.md"
 expect read_by_the_routing_tests pass
 
+# A copy names nothing; it is caught by its content (#2684).
+make_tree "$TMP/copied_into_an_example" 50
+mkdir -p "$TMP/copied_into_an_example/examples/demo"
+cp "$TMP/copied_into_an_example/$C/board-1.snxpcb" \
+  "$TMP/copied_into_an_example/examples/demo/demo.snxpcb"
+expect copied_into_an_example fail
+
+make_tree "$TMP/copied_under_another_name" 50
+mkdir -p "$TMP/copied_under_another_name/examples/demo"
+cp "$TMP/copied_under_another_name/$C/board-1.snxpcb" \
+  "$TMP/copied_under_another_name/examples/demo/layout.txt"
+expect copied_under_another_name fail
+
+make_tree "$TMP/copied_into_a_fixture" 50
+mkdir -p "$TMP/copied_into_a_fixture/crates/signex-app/tests/fixtures"
+cp "$TMP/copied_into_a_fixture/$C/board-1.snxpcb" \
+  "$TMP/copied_into_a_fixture/crates/signex-app/tests/fixtures/board.snxpcb"
+expect copied_into_a_fixture fail
+
+make_tree "$TMP/linked_from_an_example" 50
+mkdir -p "$TMP/linked_from_an_example/examples/demo"
+ln -s ../../$C/board-1.snxpcb "$TMP/linked_from_an_example/examples/demo/demo.snxpcb"
+expect linked_from_an_example fail
+
+# Without `git lfs pull` a board is its pointer: a copy of the real content
+# matches the pointer's size and object id.
+make_tree "$TMP/copied_past_an_lfs_pointer" 50
+printf 'version https://git-lfs.github.com/spec/v1\noid sha256:7dc95d1500c848ec83e7ce7f8c07aee5d18b2d96980ea407ffa5cceb77abf85a\nsize 14\n' \
+  > "$TMP/copied_past_an_lfs_pointer/$C/board-1.snxpcb"
+mkdir -p "$TMP/copied_past_an_lfs_pointer/examples/demo"
+printf 'board content\n' > "$TMP/copied_past_an_lfs_pointer/examples/demo/demo.snxpcb"
+expect copied_past_an_lfs_pointer fail
+
+# An example's own board, and the routing tests' copy, pass.
+make_tree "$TMP/own_example_board" 50
+mkdir -p "$TMP/own_example_board/examples/demo"
+printf 'format = "snxpcb/1.4"\npcb_id = "own"\n' > "$TMP/own_example_board/examples/demo/demo.snxpcb"
+mkdir -p "$TMP/own_example_board/crates/signex-engine/tests/routing"
+cp "$TMP/own_example_board/$C/board-1.snxpcb" \
+  "$TMP/own_example_board/crates/signex-engine/tests/routing/board.snxpcb"
+expect own_example_board pass
+
 # A tree without the manifest is an error, never a pass.
 mkdir -p "$TMP/no_manifest"
 status=0
