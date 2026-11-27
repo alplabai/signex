@@ -287,3 +287,62 @@ fn the_svg_is_the_same_bytes_every_time_and_escapes_its_text() {
     let width = crate::svg::board::num(drawing.max.x - drawing.min.x + 10.0);
     assert!(svg.contains(&format!("width=\"{width}mm\"")), "{svg}");
 }
+
+/// #3181 (mockup row 171): the export draws the canvas's route, around a
+/// block between the two ends, with the label where no block covers it.
+#[test]
+fn a_connection_past_a_block_is_drawn_around_it_as_on_the_canvas() {
+    let mut diagram = BlockDiagram::new();
+    diagram.blocks = vec![
+        block(1, 0.0, Vec::new()),
+        block(2, 60.0, Vec::new()),
+        block(3, 120.0, Vec::new()),
+    ];
+    diagram.connections = vec![Connection {
+        id: id(4),
+        from: Endpoint {
+            block: id(1),
+            port: None,
+        },
+        to: Endpoint {
+            block: id(3),
+            port: None,
+        },
+        interface: Interface::Power,
+        label: "+3V3".to_string(),
+        derived_from: None,
+    }];
+    assert_eq!(diagram.fault(), None);
+    let drawing = block_diagram_drawing(&diagram, &BlockDiagramLook::default());
+    let links = strokes(&drawing);
+    assert_eq!(links.len(), 1);
+    let (points, _, _) = links[0];
+    let canvas = diagram.route(&diagram.connections[0]).unwrap();
+    assert_eq!(points, &geometry::without_repeats(canvas));
+    let between = diagram.blocks[1].bounds();
+    for w in points.windows(2) {
+        let (x0, x1) = (w[0].x.min(w[1].x), w[0].x.max(w[1].x));
+        let (y0, y1) = (w[0].y.min(w[1].y), w[0].y.max(w[1].y));
+        let through = x1 > between.x
+            && x0 < between.x + between.width
+            && y1 > between.y
+            && y0 < between.y + between.height;
+        assert!(!through, "crosses the middle block: {points:?}");
+    }
+    let label = drawing
+        .marks
+        .iter()
+        .find_map(|mark| match mark {
+            BlockMark::Text { at, text, .. } if text == "+3V3" => Some(*at),
+            _ => None,
+        })
+        .expect("the label is drawn");
+    let hangs_from = Point::new(label.x, label.y + LINK_TEXT_MM);
+    assert!(
+        diagram
+            .blocks
+            .iter()
+            .all(|b| !b.bounds().contains(hangs_from)),
+        "the label {label:?} is under a block"
+    );
+}

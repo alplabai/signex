@@ -198,4 +198,14 @@ define_ids! {
     BLOCK_DIAGRAM_REVIEW_TAG_RENAMED = "block-diagram-review-tag-renamed";
     BLOCK_DIAGRAM_REVIEW_TAG_MOVED = "block-diagram-review-tag-moved";
     BLOCK_DIAGRAM_REVIEW_TAG_UNLINKED = "block-diagram-review-tag-unlinked";
+    // block-diagram-hierarchy: the Hierarchy section and the parts a linked
+    // block lists (#3180, mockup row 171).
+    BLOCK_DIAGRAM_HIERARCHY = "block-diagram-hierarchy";
+    BLOCK_DIAGRAM_HIERARCHY_EMPTY = "block-diagram-hierarchy-empty";
+    BLOCK_DIAGRAM_PROP_PARTS = "block-diagram-prop-parts";
+    BLOCK_DIAGRAM_PROP_NO_PARTS = "block-diagram-prop-no-parts";
+    BLOCK_DIAGRAM_PROP_PARTS_UNREAD = "block-diagram-prop-parts-unread";
+    BLOCK_DIAGRAM_PART = "block-diagram-part";
+    BLOCK_DIAGRAM_PARTS_TWO = "block-diagram-parts-two";
+    BLOCK_DIAGRAM_PARTS_MORE = "block-diagram-parts-more";
 }

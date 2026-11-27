@@ -4,7 +4,7 @@
 //! label; a group's name and colour; a port's facts. Text is committed with
 //! Enter; every commit is one edit through the tab's commit path.
 
-use iced::widget::{Column, Row, Space, column, container, pick_list, row, scrollable};
+use iced::widget::{Column, Row, Space, container, pick_list, row, scrollable};
 use iced::{Alignment, Background, Border, Element, Length, Theme, Widget as _};
 use signex_i18n::{MessageId, UserText, ids};
 use signex_types::block_diagram::{
@@ -28,11 +28,14 @@ use crate::styles::tokens::resolve;
 /// A swatch's side, in body-text ems.
 const SWATCH_EMS: f32 = 1.2;
 
-type Items<'a> = Column<Element<'a, TabEvent>>;
+pub(super) type Items<'a> = Column<Element<'a, TabEvent>>;
 
 pub(super) fn view<'a>(look: Look<'a>, editor: OpenDiagram<'a>) -> Element<'a, TabEvent> {
     let diagram = &editor.doc.diagram;
-    let mut list: Items<'a> = column![caption(look, ids::BLOCK_DIAGRAM_PROPERTIES)].spacing(SP.xs);
+    // The Hierarchy section sits above Properties (#3180, mockup row 171).
+    let top: Items<'a> = Column::new().spacing(SP.xs);
+    let mut list = super::hierarchy::section(look, editor, top)
+        .push(caption(look, ids::BLOCK_DIAGRAM_PROPERTIES));
     let editable = !editor.doc.is_read_only();
     list = match editor.tab.single_selection() {
         Some(DiagramItem::Block(id)) => match diagram.block(id) {
@@ -230,6 +233,7 @@ fn block_rows<'a>(
             look.t(ids::BLOCK_DIAGRAM_SHEET_NONE),
         )),
     };
+    list = super::hierarchy::part_rows(look, editor, block, list);
     list = list.push(caption(look, ids::BLOCK_DIAGRAM_PROP_PORTS));
     if block.ports.is_empty() {
         return list.push(hint(look, ids::BLOCK_DIAGRAM_PROP_NO_PORTS));

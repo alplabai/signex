@@ -255,3 +255,57 @@ fn deleting_a_sheet_marks_its_block_unlinked() {
     assert_eq!(mcu.sheet.as_ref().unwrap().state, LinkState::Unlinked);
     assert_eq!(again.diagram.blocks.len(), 3);
 }
+
+/// #3180 (mockup row 171): each block lists its sheet's parts in placement
+/// order with their values, power ports left out; the generated file holds
+/// none of them.
+#[test]
+fn each_block_lists_its_sheets_parts_with_their_values() {
+    let mut p = linked_project();
+    let buck = p.sheet_mut(BUCK);
+    buck.symbols[0].value = " TPS54331 ".into();
+    let inductor = buck
+        .symbols
+        .iter_mut()
+        .find(|s| s.reference == "L1")
+        .unwrap();
+    inductor.value = "10uH".into();
+    let d = derived(&p);
+    let parts: Vec<Vec<(&str, &str)>> = d
+        .blocks
+        .iter()
+        .map(|b| {
+            b.parts
+                .iter()
+                .map(|part| (part.designator.as_str(), part.value.as_str()))
+                .collect()
+        })
+        .collect();
+    assert_eq!(parts[0], [("J1", ""), ("R1", ""), ("J2", "")]);
+    assert_eq!(
+        parts[1],
+        [
+            ("U1", "TPS54331"),
+            ("C5", ""),
+            ("C3", ""),
+            ("C6", ""),
+            ("R4", ""),
+            ("L1", "10uH"),
+            ("C4", ""),
+            ("R5", ""),
+            ("D1", ""),
+        ]
+    );
+    assert_eq!(
+        parts[2],
+        [("R11", ""), ("R12", ""), ("R13", ""), ("R14", "")]
+    );
+
+    let mut ids = SequentialIds::default();
+    let diagram = generate_block_diagram(&d, &mut ids, id_of(0x99)).unwrap();
+    let text = signex_types::block_diagram::encode_block_diagram(&diagram).unwrap();
+    assert!(
+        !text.contains("TPS54331") && !text.contains("10uH"),
+        "{text}"
+    );
+}

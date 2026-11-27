@@ -163,6 +163,33 @@ Re-sync, which merges into the open diagram as one undo step (answer key
 `into_tab`) and leaves the write to Save. An edit made while Re-sync reads
 the hierarchy wins: the merge is dropped and Messages says so.
 
+**Parts (#3180).** The read also lists each block sheet's parts
+(`DerivedBlock::parts`: designator and value, in placement order, each part
+once, power ports left out), handed to the tab as `Regenerated::parts` by
+sheet id. A linked block draws its sheet's file and a parts line (the first
+two parts with their values, then `… N parts` when there are more; mockup
+row 171), Properties lists them under Parts, and the Hierarchy section at the
+top of the side pane lists the linked blocks and picks one on click. The
+parts are view state: no key in the file holds them, so a changed part list
+is no change to the diagram.
+
+## Routing
+
+`BlockDiagram::route` (`block_diagram/route.rs`, #3181) is the one route a
+connection is drawn along, on the canvas and in the SVG and PDF exports.
+Each end starts on its port, or in the middle of the side of its block that
+faces the other end, and leaves square to that side. When nothing is in the
+way the route turns halfway between two ends that leave along one axis
+(four points), and once where the lines of two ends on crossing axes meet.
+When that route would pass through a block it does not end on, it goes
+around instead: each end leaves straight for `ROUTE_CLEARANCE_MM` (4 mm),
+and the route runs along lines that clearance outside every block, keeping
+half of it off each block, the shortest such route with a turn costing as
+much as 10 mm of length. Where no such route exists (blocks closer than the
+clearance) the plain route is drawn. The label sits on the middle of the
+longest level segment no block covers, else of the longest segment no
+block covers, else of the longest segment; the first of equal ones.
+
 ## Version
 
 `snxblk/1` (`SNXBLK_VERSION`). A newer minor opens read-only and its saves

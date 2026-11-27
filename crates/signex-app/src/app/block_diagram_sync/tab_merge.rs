@@ -34,7 +34,7 @@ impl Signex {
     pub(super) fn merge_into_tab(&mut self, merge: TabMerge) -> Result<(), Translatable> {
         let TabMerge { path, base, merged } = merge;
         let about = |id| Translatable::new(id).arg("path", path.display().to_string());
-        let Some(merged) = merged else {
+        let Some(mut merged) = merged else {
             return Ok(());
         };
         let depth = self.document_state.undo_depth;
@@ -42,6 +42,12 @@ impl Signex {
         let Some(editor) = editors.get_mut(&path) else {
             return Err(about(ids::PROJECT_BLOCK_DIAGRAM_RESYNC_CLOSED));
         };
+        // The parts are what the sheets hold now, whatever the diagram does
+        // with the merge (#3180).
+        let parts = std::mem::take(&mut merged.parts);
+        self.document_view
+            .block_diagram_parts
+            .insert(path.clone(), parts);
         if editor.diagram != base {
             return Err(about(ids::PROJECT_BLOCK_DIAGRAM_RESYNC_CHANGED));
         }

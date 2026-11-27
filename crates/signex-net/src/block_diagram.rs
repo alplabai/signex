@@ -9,13 +9,14 @@
 use std::collections::{HashMap, HashSet};
 
 use signex_types::block_diagram::{
-    DerivedBlock, DerivedConnection, DerivedDiagram, DerivedEnd, DerivedPort, Interface,
-    PortDirection,
+    DerivedBlock, DerivedConnection, DerivedDiagram, DerivedEnd, DerivedPart, DerivedPort,
+    Interface, PortDirection,
 };
 use signex_types::document_id::DocumentId;
 use signex_types::project::ChannelNaming;
 use signex_types::schematic::{
-    BusName, BusTerm, ChildSheet, LabelType, SchematicSheet, parse_bus_name, repeated_entry_name,
+    BusName, BusTerm, ChildSheet, InstancePath, LabelType, SchematicSheet, parse_bus_name,
+    repeated_entry_name,
 };
 
 use crate::{CompiledDesign, ProjectGraph, SheetKey, compile_design};
@@ -91,6 +92,7 @@ impl BlockSheets {
                 depth: row.depth,
                 rails: Vec::new(),
                 ports,
+                parts: sheet_parts(&row.path, sheet),
             });
         }
         // A block's rails: the power nets touching any of its occurrences.
@@ -142,6 +144,26 @@ fn is_frame(design: &CompiledDesign, key: &SheetKey, sheet: &SchematicSheet) -> 
             .iter()
             .filter(|row| row.key == *key)
             .all(|row| row.parts == 0)
+}
+
+/// The parts of `sheet` at its first occurrence `path`, in placement order:
+/// each part once (its units grouped by the schematic's own rule), with the value
+/// of its first unit. Power ports are not parts.
+fn sheet_parts(path: &InstancePath, sheet: &SchematicSheet) -> Vec<DerivedPart> {
+    crate::design_parts(&[(path.clone(), sheet)])
+        .into_iter()
+        .map(|part| {
+            let value = part
+                .units
+                .first()
+                .and_then(|id| sheet.symbols.iter().find(|s| s.uuid == *id))
+                .map_or_else(String::new, |s| s.value.trim().to_string());
+            DerivedPart {
+                designator: part.designator,
+                value,
+            }
+        })
+        .collect()
 }
 
 /// The ports of a sheet placed by `symbol`: its entries, a repeated entry

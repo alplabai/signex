@@ -1,6 +1,7 @@
 //! The diagram canvas (mockup row 171): groups as frames under the blocks,
-//! the connections in right angles with their labels, then the blocks with
-//! their names, functions, notes and port glyphs, the selection in the
+//! the connections along their shared route (around other blocks, #3181)
+//! with their labels, then the blocks with their names, functions, sheet
+//! files, parts lines, notes and port glyphs, the selection in the
 //! accent. A power connection draws in the error colour and a bus thicker
 //! in the accent, as the mockup's legend reads. Wheel zooms at the pointer;
 //! a drag on empty canvas (left or middle button) pans; a left drag on a
@@ -153,7 +154,13 @@ pub struct DiagramCanvas<'a> {
     pub look: CanvasLook,
     /// The Re-sync review's tag words.
     pub tags: PreviewTags,
+    /// The parts line of each linked block whose parts were read (#3180),
+    /// worded by the view.
+    pub parts: BlockCaptions,
 }
+
+/// A worded line per block, by block id.
+pub type BlockCaptions = std::collections::BTreeMap<Uuid, String>;
 
 /// What a held button is doing.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -561,17 +568,15 @@ impl Painter<'_, '_> {
         if let [.., before, last] = points.as_slice() {
             frame.fill(&arrow_head(*before, *last, self.look().slop * 0.8), color);
         }
-        if let Some(at) = diagram.label_point(link) {
-            let at = self.fit.to_screen(at);
-            let above = Point::new(at.x, at.y - self.look().text_size * 0.7);
-            self.text(
-                frame,
-                &link.label,
-                above,
-                color,
-                self.look().text_size * 0.85,
-            );
-        }
+        let at = self.fit.to_screen(diagram.route_label_point(&route));
+        let above = Point::new(at.x, at.y - self.look().text_size * 0.7);
+        self.text(
+            frame,
+            &link.label,
+            above,
+            color,
+            self.look().text_size * 0.85,
+        );
     }
 
     fn draw_block(&self, frame: &mut Frame, block: &Block) {
@@ -608,28 +613,11 @@ impl Painter<'_, '_> {
         let cx = top_left.x + size.width / 2.0;
         let line = look.text_size * 1.3;
         let middle = top_left.y + size.height / 2.0;
-        let has_function = !block.function.is_empty();
-        let name_y = if has_function {
-            middle - line / 2.0
-        } else {
-            middle
-        };
-        self.text(
-            frame,
-            &block.name,
-            Point::new(cx, name_y),
-            look.text,
-            look.text_size,
-        );
-        if has_function {
-            let at = Point::new(cx, middle + line / 2.0);
-            self.text(
-                frame,
-                &block.function,
-                at,
-                look.text_secondary,
-                look.text_size * 0.85,
-            );
+        let lines = self.block_lines(block);
+        let first = middle - line * (lines.len() as f32 - 1.0) / 2.0;
+        for (i, (content, color, size)) in lines.into_iter().enumerate() {
+            let at = Point::new(cx, first + line * i as f32);
+            self.text(frame, content, at, color, size);
         }
         if !block.note.is_empty() {
             let at = Point::new(cx, top_left.y + size.height + line * 0.7);
@@ -652,6 +640,27 @@ impl Painter<'_, '_> {
                 color,
             );
         }
+    }
+
+    /// The lines drawn in a block, top to bottom: its name, its function,
+    /// its sheet's file and its parts line (#3180, mockup row 171), each
+    /// with its colour and size.
+    fn block_lines<'s>(&'s self, block: &'s Block) -> Vec<(&'s str, Color, f32)> {
+        let look = self.look();
+        let mut lines = vec![(block.name.as_str(), look.text, look.text_size)];
+        if !block.function.is_empty() {
+            let size = look.text_size * 0.85;
+            lines.push((block.function.as_str(), look.text_secondary, size));
+        }
+        if let Some(link) = &block.sheet {
+            let path = link.path.as_str();
+            let file = path.rsplit(['/', '\\']).next().unwrap_or(path);
+            lines.push((file, look.text_secondary, look.text_size * 0.8));
+        }
+        if let Some(parts) = self.canvas.parts.get(&block.id) {
+            lines.push((parts.as_str(), look.text_secondary, look.text_size * 0.8));
+        }
+        lines
     }
 
     fn draw_connect_start(&self, frame: &mut Frame, diagram: &BlockDiagram, end: Endpoint) {
@@ -731,9 +740,15 @@ pub fn diagram_canvas<'a>(
     editor: OpenDiagram<'a>,
     look: CanvasLook,
     tags: PreviewTags,
+    parts: BlockCaptions,
 ) -> Element<'a, TabEvent> {
-    Canvas::new(DiagramCanvas { editor, look, tags })
-        .width(Length::Fill)
-        .height(Length::Fill)
-        .boxed()
+    Canvas::new(DiagramCanvas {
+        editor,
+        look,
+        tags,
+        parts,
+    })
+    .width(Length::Fill)
+    .height(Length::Fill)
+    .boxed()
 }
