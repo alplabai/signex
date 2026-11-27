@@ -379,10 +379,15 @@ Each acts on the project of the active document, else the active project,
 by the same rule as Design ▸ Rules. The Projects tree reaches the same
 notebook for the project it is on: Add New ▸ Design Notebook (live since
 the notebook landed; before, a planned row) and a double-click on the
-notebook's row. The row shows under a Notebook group, after PCB, once the
-project probe finds the file; a notebook that was never saved has no row.
+notebook's row. The row shows under a Notebook group, after the PCB and
+Block Diagrams groups, once the project probe finds the file; a notebook
+that was never saved has no row. Block diagrams (`.snxblk`) have the Block
+Diagrams group, after PCB: they are not counted or numbered as sheets
+(#3177).
 A palette search for "notebook" or "wiki" finds `open_design_notebook`:
-"Wiki" is the old dock panel's name (mockup row 60b). Open Design Notebook
+"Wiki" is the name of the retired dock panel (mockup row 60b). There is no
+Wiki panel and no Wiki row in View ▸ Panels; a saved layout that docked it
+loads without it (#3189). Open Design Notebook
 and Notebook Badges are window-only, so a headless run is refused with a
 reason; `generate_design_notebook` and `export_notebook_pdf` also run
 headless with operands (`docs/DESIGN_NOTEBOOK_GENERATE.md`,

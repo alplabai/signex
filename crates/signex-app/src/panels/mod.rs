@@ -300,7 +300,6 @@ pub enum PanelKind {
     Favorites,
     Snippets,
     Todo,
-    Wiki,
     /// The one Library panel (mockup row 119): the symbols of the open `.snxsym`,
     /// the footprints of the open `.snxfpt` or the parts of every open
     /// library, picked with its kind chips.
@@ -363,7 +362,6 @@ pub const ALL_PANELS: &[PanelKind] = &[
     PanelKind::Variants,
     PanelKind::OutputJobs,
     PanelKind::Todo,
-    PanelKind::Wiki,
     PanelKind::SchLibrary,
     PanelKind::FootprintLibrary,
     PanelKind::PcbNets,
@@ -439,7 +437,6 @@ impl PanelKind {
             PanelKind::Favorites => ids::PANELS_KIND_FAVORITES,
             PanelKind::Snippets => ids::PANELS_KIND_SNIPPETS,
             PanelKind::Todo => ids::PANELS_KIND_TODO,
-            PanelKind::Wiki => ids::PANELS_KIND_WIKI,
             PanelKind::OutputJobs => ids::PANELS_KIND_OUTPUT_JOBS,
             PanelKind::Library => ids::PANELS_KIND_LIBRARY,
             PanelKind::SchLibrary => ids::PANELS_KIND_SCH_LIBRARY,
@@ -484,7 +481,6 @@ impl PanelKind {
             PanelKind::Favorites => "Favorites",
             PanelKind::Snippets => "Snippets",
             PanelKind::Todo => "To-Do",
-            PanelKind::Wiki => "Wiki",
             PanelKind::OutputJobs => "Export Jobs",
             PanelKind::Library => "Library",
             PanelKind::SchLibrary => "SCH Library",
@@ -628,7 +624,6 @@ pub fn view_panel<'a>(kind: PanelKind, ctx: &'a PanelContext) -> Element<'a, Pan
         }
         PanelKind::Snippets => view_stub(ids::PANELS_KIND_SNIPPETS, ids::PANELS_STUB_SNIPPETS, ctx),
         PanelKind::Todo => view_stub(ids::PANELS_KIND_TODO, ids::PANELS_STUB_TODO, ctx),
-        PanelKind::Wiki => view_stub(ids::PANELS_KIND_WIKI, ids::PANELS_STUB_WIKI, ctx),
         // The dock draws the Library panel and its aliases with
         // `library::panel::view`; this arm is only reached by a surface
         // that does not route them there.

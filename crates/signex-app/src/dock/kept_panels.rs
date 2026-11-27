@@ -108,7 +108,7 @@ mod tests {
         let owner = crate::extension::ExtensionId::new("sample").expect("valid name");
         let mut panels = Panels::for_tests(owner);
         panels
-            .add(key, signex_i18n::ids::PANELS_KIND_WIKI, home, Blank)
+            .add(key, signex_i18n::ids::PANELS_KIND_HISTORY, home, Blank)
             .expect("registered")
     }
 
