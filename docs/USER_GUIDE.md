@@ -529,6 +529,14 @@ The picker's header counts the open libraries and their parts. Its search
 field and **Add range filter…** share the top row, and the list shows each
 part's internal PN, lifecycle state, MPN and description.
 
+The placed part's value is the row's **Value** parameter (any letter case,
+so a class template's `value` counts). A row without one gives its MPN, and a
+row with neither gives the symbol's comment. Rows that share one symbol, such
+as the resistor values of a database library, each place with their own
+value. Change Component, a part placed on a board and the `place_component`
+and `change_component` commands take the value the same way. **Update from
+library** leaves a placed part's value alone.
+
 The part attaches to the cursor and follows it on the grid. While it is
 attached:
 

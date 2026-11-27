@@ -163,10 +163,8 @@ pub fn resolve_placement_of(
         String::new()
     } else if is_power {
         power_port_net_name(&symbol)
-    } else if row.primary_mpn.mpn.is_empty() {
-        symbol.comment.clone()
     } else {
-        row.primary_mpn.mpn.clone()
+        row.placed_value(&symbol.comment)
     };
     if let Some(footprint) = chosen_footprint
         .as_ref()
