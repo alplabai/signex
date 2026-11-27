@@ -359,7 +359,11 @@ mod tests {
             .find(|(g, _)| *g == PanelGroup::Project)
             .map(|(_, kinds)| kinds.clone())
             .unwrap_or_default();
-        for kind in [PanelKind::BomStudio, PanelKind::OutputJobs, PanelKind::Variants] {
+        for kind in [
+            PanelKind::BomStudio,
+            PanelKind::OutputJobs,
+            PanelKind::Variants,
+        ] {
             assert!(project.contains(&kind), "{kind:?} in {project:?}");
         }
         let listed: Vec<PanelKind> = groups.into_iter().flat_map(|(_, k)| k).collect();
