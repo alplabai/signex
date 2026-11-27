@@ -474,3 +474,61 @@ fn renaming_an_unlisted_file_inside_a_skipped_library_is_refused() {
     );
     assert_history_missing_notice(&app);
 }
+
+/// With the skipped library's `.snxlib` in the project root, only the files
+/// the library lists are refused: a project sheet beside it is deleted, a
+/// symbol the library lists stays (Caner, 2026-11-27; #2647).
+#[test]
+fn a_project_sheet_beside_a_skipped_library_is_deleted_and_its_symbol_is_not() {
+    use signex_app::app::{RemoveChoice, RemoveDialogState, RemoveMsg};
+    use signex_types::project::SheetEntry;
+
+    let tmp = tempfile::tempdir().unwrap();
+    let (mut app, symbol) = skipped_with_loose_symbol(tmp.path());
+    let project_id = app.document_state.projects[0].id;
+    assert_eq!(
+        app.document_state.projects[0].path.parent(),
+        Some(tmp.path()),
+        "the .snxlib sits in the project root"
+    );
+    let sheet = tmp.path().join("main.snxsch");
+    std::fs::write(&sheet, b"sheet").unwrap();
+    let data = &mut app.document_state.projects[0].data;
+    data.schematic_root = Some("main.snxsch".to_string());
+    data.sheets.push(SheetEntry {
+        name: "main.snxsch".to_string(),
+        filename: "main.snxsch".to_string(),
+        symbols_count: 0,
+        wires_count: 0,
+        labels_count: 0,
+        unknown: Default::default(),
+    });
+    let delete = |app: &mut Signex, target: &Path, tree_path: Vec<usize>| {
+        app.ui_state.remove_dialog = Some(RemoveDialogState {
+            project_id: Some(project_id),
+            target_path: target.to_path_buf(),
+            tree_path,
+            display_name: target.file_name().unwrap().to_string_lossy().into_owned(),
+            is_outside_project: false,
+            unsaved_prompt: false,
+            is_directory_package: false,
+            choice: None,
+        });
+        crate::settle_support::settle(
+            app,
+            Message::Remove(RemoveMsg::Confirm(RemoveChoice::DeleteFile)),
+        );
+    };
+
+    delete(&mut app, &sheet, vec![0, 0]);
+    assert!(!sheet.exists(), "the project sheet is deleted");
+    assert!(
+        app.document_view.error_notice.is_none(),
+        "no read-only notice for a project sheet: {:?}",
+        app.document_view.error_notice
+    );
+
+    delete(&mut app, &symbol, vec![0]);
+    assert!(symbol.exists(), "the symbol the library lists stays");
+    assert_history_missing_notice(&app);
+}
