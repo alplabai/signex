@@ -117,7 +117,9 @@ fn a_read_file_is_embedded_as_one_undo_step() {
         .unwrap();
     assert!(editor_mut.undo());
     assert!(editor_mut.primitive().step_attachment.is_none());
-    assert!(editor_mut.file.models.is_empty());
+    // Kept through undo (#3107), not written once nothing attaches it.
+    let saved = editor_mut.file.to_toml_string().unwrap();
+    assert!(!saved.contains("[[models]]"), "{saved}");
 }
 
 /// A refused file attaches nothing and says why in Messages, naming it.

@@ -59,7 +59,10 @@ fn attaching_on_the_tab_is_one_undo_step_and_dirties_it() {
 
     assert!(editor.undo());
     assert_eq!(editor.primitive().step_attachment, None);
-    assert!(editor.file.models.is_empty());
+    // Models are content-addressed and kept through undo (#3107); the one
+    // nothing attaches no longer is not written.
+    let saved = editor.file.to_toml_string().unwrap();
+    assert!(!saved.contains("[[models]]"), "{saved}");
     assert!(!editor.is_dirty(), "back at the opened file");
     assert!(editor.redo());
     assert_eq!(editor.primitive().step_attachment.as_ref(), Some(&att));

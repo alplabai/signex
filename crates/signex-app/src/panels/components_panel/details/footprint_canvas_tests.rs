@@ -14,7 +14,7 @@ use super::footprint_scale::{
 use super::{FIT_PAD, FootprintPreview, PreviewState};
 use crate::layout_probe::headless_renderer;
 use crate::library::editor::footprint::canvas::{FootprintCanvas, FootprintCanvasState};
-use crate::library::editor::footprint::state::FootprintEditorState;
+use crate::library::editor::footprint::state::{FootprintEditorState, PadsTool};
 use crate::library::messages::LibraryMessage;
 use crate::library::state::EditorAddress;
 
@@ -339,8 +339,6 @@ fn a_slotted_pad_draws_its_slot_in_the_preview_and_the_editor() {
 /// will be drawn, not a round hole.
 #[test]
 fn the_place_pad_ghost_draws_the_next_pads_slot() {
-    use crate::library::editor::footprint::state::PadsTool;
-
     let fp = Footprint::empty("GHOST");
     let at = show(&preview_of(&fixture()));
     let ghost = |slot: Option<f64>, hole_rotation: Option<f64>| {

@@ -168,15 +168,16 @@ pub(super) fn inflate_data(data: &str) -> Result<Vec<u8>, ModelFault> {
         let status = inflater
             .decompress_vec(rest, &mut raw, FlushDecompress::Finish)
             .map_err(|e| ModelFault::Inflate(e.to_string()))?;
+        let progressed = inflater.total_in() != in_before || inflater.total_out() != out_before;
+        let output_full = raw.len() == raw.capacity();
         match status {
             Status::StreamEnd => break,
-            Status::BufError => return Err(fault("the data ends before the model does")),
-            Status::Ok
-                if inflater.total_in() == in_before && inflater.total_out() == out_before =>
-            {
+            // A full output buffer asks for more room (zlib reports that as a
+            // buffer error too); only no progress with room left is a cut.
+            Status::Ok | Status::BufError if progressed || output_full => {}
+            Status::Ok | Status::BufError => {
                 return Err(fault("the data ends before the model does"));
             }
-            Status::Ok => {}
         }
     }
     if inflater.total_in() != deflated.len() as u64 {

@@ -71,6 +71,8 @@ fn a_folder_named_like_a_step_file_is_refused() {
 fn a_fifo_named_like_a_step_file_is_refused_without_blocking() {
     let dir = tempfile::tempdir().unwrap();
     let fifo = dir.path().join("x.step");
+    // No io_ports route makes a FIFO; the test spawns mkfifo itself.
+    #[allow(clippy::disallowed_methods)]
     let made = std::process::Command::new("mkfifo")
         .arg(&fifo)
         .status()
