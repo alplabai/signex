@@ -61,7 +61,9 @@ tab behaves.
   block count. A port is shown, not edited: the model has no port edit yet.
   Text is committed with Enter; a value the model refuses (a blank name, a
   size of zero, a spec with no `=`) is named in Messages and changes
-  nothing.
+  nothing. This Properties pane is the tab's own; the Properties dock
+  beside it says so instead of asking for a schematic (#3186, mockup row
+  171).
 - Every edit, from the tab or a `block_*` command, goes through one commit
   path (`app/block_diagram/edit.rs`): one undo step, refused on a read-only
   diagram, the dirty mark set exactly when the diagram differs from its
