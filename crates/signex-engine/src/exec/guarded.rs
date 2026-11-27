@@ -404,7 +404,12 @@ impl Engine {
                 if !preview {
                     self.warn_plain_wire_points(before, contacts, &policy, items);
                     self.warn_unjoined_pins(contacts, at, &held, &dots, &tips_now);
-                    self.warn_plain_pins_left_bare(before, at, contacts, &policy, &holdable);
+                    let dot_left_out = |i: usize| {
+                        tips_now[i].is_some_and(|p| left_out.contains(&signex_net::pt_key(&p)))
+                    };
+                    let unheld: Vec<(usize, bool)> =
+                        holdable.iter().map(|&i| (i, dot_left_out(i))).collect();
+                    self.warn_plain_pins_left_bare(before, at, contacts, &policy, &unheld);
                 }
                 #[cfg(test)]
                 LAST.with(|last| {
@@ -590,9 +595,10 @@ impl Engine {
             .push(crate::EngineNotice::HeldPinsNotJoined { pins: names });
     }
 
-    /// One notice for the pins the guard would hold (`holdable`) that it left
-    /// plain and the commit leaves on no net where the plain move puts them
-    /// on another (Caner, 2026-11-27, #2680, #3198). A held pin's is told by
+    /// One notice for the pins the guard would hold (`holdable`, each with
+    /// whether its plain dot was left out) that it left plain and the commit
+    /// leaves on no net where the plain move puts them on another (Caner,
+    /// 2026-11-27, #2680, #3198). A held pin's is told by
     /// [`Self::warn_unjoined_pins`].
     fn warn_plain_pins_left_bare(
         &mut self,
@@ -600,11 +606,11 @@ impl Engine {
         at: &Reference<'_>,
         contacts: &Contacts,
         policy: &crate::Policy,
-        holdable: &[usize],
+        holdable: &[(usize, bool)],
     ) {
-        let pins: Vec<&crate::PinTip> = (holdable.iter())
-            .map(|&i| &contacts.tips[i])
-            .filter(|tip| policy.plain.contains(&tip.old_key()))
+        let pins: Vec<(&crate::PinTip, bool)> = (holdable.iter())
+            .map(|&(i, dot_left_out)| (&contacts.tips[i], dot_left_out))
+            .filter(|(tip, _)| policy.plain.contains(&tip.old_key()))
             .collect();
         let notice = crate::transform::left_bare_notice(before, at.plain, &self.document, &pins);
         self.notices.extend(notice);

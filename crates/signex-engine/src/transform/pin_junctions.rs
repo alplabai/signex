@@ -509,16 +509,18 @@ pub(crate) fn crossed_taps_notice(
     (!pins.is_empty()).then_some(crate::EngineNotice::PinDotRefused { pins })
 }
 
-/// The notice for the pins of `pins` (left as a plain move by keep wires)
-/// that `after` leaves alone on their net where the plain move `plain` puts
+/// The notice for the pins of `pins` (left as a plain move by keep wires,
+/// each with whether its plain dot was left out) that `after` leaves alone
+/// on their net where the plain move `plain` dots them into a wire or puts
 /// them on a net with something else (narrowed (b), #2680, #3198): each with
 /// that net and the net it was on in `before`, as the netlist names them.
-/// `None` when there are none.
+/// A left-out dot is told even into a bare run of wire, or for a power
+/// port's pin. `None` when there are none.
 pub(crate) fn left_bare_notice(
     before: &SchematicSheet,
     plain: &SchematicSheet,
     after: &SchematicSheet,
-    pins: &[&crate::PinTip],
+    pins: &[(&crate::PinTip, bool)],
 ) -> Option<crate::EngineNotice> {
     if pins.is_empty() {
         return None;
@@ -538,8 +540,11 @@ pub(crate) fn left_bare_notice(
         nets.iter().find(|net| holds(net, ident)).cloned()
     };
     let left: Vec<&crate::PinTip> = (pins.iter().copied())
-        .filter(|tip| net_in(&now[..], tip.ident()).is_none_or(|net| others(&net) == 0))
-        .filter(|tip| net_in(&then[..], tip.ident()).is_some_and(|net| others(&net) > 0))
+        .filter(|(tip, _)| net_in(&now[..], tip.ident()).is_none_or(|net| others(&net) == 0))
+        .filter(|(tip, dot_left_out)| {
+            *dot_left_out || net_in(&then[..], tip.ident()).is_some_and(|net| others(&net) > 0)
+        })
+        .map(|(tip, _)| tip)
         .collect();
     if left.is_empty() {
         return None;
