@@ -318,7 +318,13 @@ fn unpack(archive: &[u8], dest: &Path) -> Result<(), InstallError> {
         let mut entry = zip
             .by_index(index)
             .map_err(|error| InstallError::Archive(error.to_string()))?;
-        let name = entry.name().to_string();
+        // An entry whose name is not readable text is unsafe by itself.
+        let name = entry
+            .name()
+            .map_err(|_| InstallError::UnsafeEntry {
+                name: format!("entry {index}"),
+            })?
+            .to_string();
         let unsafe_entry = || InstallError::UnsafeEntry { name: name.clone() };
         let relative = entry.enclosed_name().ok_or_else(unsafe_entry)?;
         if entry.unix_mode().is_some_and(|mode| mode & KIND == LINK) {

@@ -4,7 +4,7 @@
 //! the body: the question asked before a run, or the slim install's
 //! notice with Install Python runtime…
 
-use iced::widget::{Row, container, row};
+use iced::widget::{Row, container};
 use iced::{Alignment, Background, Border, Element, Length, Theme, Widget as _};
 use signex_cell_runtime::RuntimeProblem;
 use signex_i18n::{I18n, Localized, MessageId, RenderTranslatable as _, ids, t};
@@ -234,7 +234,8 @@ fn strip<'a>(
     buttons: Vec<Element<'a, Message>>,
     tone: PillTone,
 ) -> Element<'a, Message> {
-    let mut content: Row<'a, Message> = row![text(line).size(TS.caption).width(Length::Fill)]
+    let mut content: Row<Element<'a, Message>> = Row::new()
+        .push(text(line).size(TS.caption).width(Length::Fill).boxed())
         .spacing(SP.s)
         .align_y(Alignment::Center);
     for button in buttons {
