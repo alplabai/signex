@@ -192,8 +192,10 @@ missing, so a user's own value stays.
 
 ## Attaching a STEP model in the footprint editor (#3132)
 
-Tools ▸ Attach STEP Model… (`footprint_attach_step`) and the Body 3D pane's
-card send `StepModelMsg::AttachRequested` to the footprint tab. The host
+Tools ▸ Attach STEP Model… (`footprint_attach_step`) and Attach STEP… in
+the footprint Properties panel's 3D model section (`PanelMsg::FpModel`,
+`body/model_section.rs`; its Remove sends `RemoveRequested`) send
+`StepModelMsg::AttachRequested` to the footprint tab. The host
 (`app/dispatch/library/step_model.rs`) opens the picker for the footprint
 then being edited (its UUID travels with the answer), reads the file on the
 blocking pool through `read_step_file_to_attach` (extension, regular file,

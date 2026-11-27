@@ -67,6 +67,9 @@ impl Signex {
         if let Some(task) = self.handle_sketch_fix_message(panel_msg) {
             return Some(task);
         }
+        if let PanelMsg::FpModel(press) = panel_msg {
+            return Some(self.handle_fp_model_press(*press));
+        }
         let mut follow = Task::none();
         let handled = match panel_msg {
             PanelMsg::FpLibraryOpenSibling(sibling_path) => {

@@ -427,15 +427,19 @@ discards the changes.
 
 ### The footprint's STEP model
 
-**Tools ▸ Attach STEP Model…** attaches a `.step` or `.stp` file to the
-footprint you are editing (greyed when no footprint editor is in front). Pick
-the file; it is
+Two places attach a `.step` or `.stp` file to the footprint you are editing:
+**Attach STEP…** in the **3D model** section of the Properties panel (shown
+with nothing selected, in the Pads, Sketch and 3D modes alike), and **Tools ▸
+Attach STEP Model…** (greyed when no footprint editor is in front). Pick the
+file; it is
 read without holding up the window and stored inside the footprint file, so
 the footprint carries its model to any computer. The attach is one undo step
 and makes the tab unsaved; **Save** writes the model. A file that is not a
 STEP file, or is over the 268,435,456-byte model limit, is not attached, and
-the Messages panel says which file and why. Attaching another file replaces
-the footprint's model.
+the Messages panel says which file and why. With a model attached the 3D
+model section shows its file name and the start of its SHA-256; **Attach
+STEP…** then replaces it, and **Remove** takes it off the footprint, again one
+undo step.
 
 ## 5. Place a symbol
 

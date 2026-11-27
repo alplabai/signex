@@ -176,6 +176,8 @@ pub struct FootprintEditorPanelContext {
     pub footprint_default_designator: String,
     pub footprint_component_type: signex_library::primitive::footprint::ComponentType,
     pub footprint_height_mm: Option<f64>,
+    /// The footprint's STEP model, for the 3D model section (#3132).
+    pub step_model: Option<super::FootprintModelSummary>,
     /// v0.21 — Pad Hole detail fields surfaced for the Multi-Layer
     /// pad placement form.
     pub next_pad_hole_tolerance_plus_mm: Option<f64>,

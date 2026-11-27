@@ -1,14 +1,11 @@
-//! The footprint's STEP model: the embed, its undo step and the Body 3D
-//! pane's card (#3132).
+//! The footprint's STEP model: the embed and its undo step (#3132). The 3D
+//! model section's view is tested in `body/model_section_tests.rs`.
 
 use std::path::PathBuf;
 
-use signex_types::theme::{ThemeId, theme_tokens};
+use signex_library::Footprint;
 
 use super::*;
-use crate::layout_probe::{lay_out_texts, messages_on_click};
-
-const WINDOW: iced::Size = iced::Size::new(420.0, 400.0);
 
 fn tab_path() -> PathBuf {
     std::env::temp_dir().join("R0603.snxfpt")
@@ -89,66 +86,4 @@ fn remove_is_one_undo_step_and_nothing_without_a_model() {
     assert_eq!(editor.primitive().step_attachment, None);
     assert!(editor.undo());
     assert!(editor.primitive().step_attachment.is_some());
-}
-
-fn texts(element: Element<'_, LibraryMessage>) -> Vec<String> {
-    lay_out_texts(element, WINDOW)
-        .into_iter()
-        .map(|t| t.text.replace(['\u{2068}', '\u{2069}'], ""))
-        .collect()
-}
-
-fn step_msgs(element: Element<'_, LibraryMessage>, label: &str) -> Vec<StepModelMsg> {
-    messages_on_click(element, WINDOW, label)
-        .into_iter()
-        .filter_map(|msg| match msg {
-            LibraryMessage::PrimitiveEditorEvent {
-                path,
-                msg: PrimitiveEdit::Footprint(FootprintEditorMsg::StepModel(msg)),
-            } if path == tab_path() => Some(msg),
-            _ => None,
-        })
-        .collect()
-}
-
-/// The card without a model offers Attach STEP…, which asks the tab to pick
-/// a file, in both Graphite themes.
-#[test]
-fn the_card_without_a_model_offers_attach() {
-    let i18n = I18n::en_us();
-    let fp = Footprint::empty("R0603");
-    for theme in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
-        let tokens = theme_tokens(theme);
-        let shown = texts(view(&fp, &tab_path(), &tokens, &i18n));
-        assert!(shown.iter().any(|t| t == "STEP model"), "{shown:?}");
-        assert!(shown.iter().any(|t| t == "Attach STEP…"), "{shown:?}");
-        let pressed = step_msgs(view(&fp, &tab_path(), &tokens, &i18n), "Attach STEP…");
-        assert!(
-            matches!(pressed[..], [StepModelMsg::AttachRequested]),
-            "{pressed:?}"
-        );
-    }
-}
-
-/// With a model the card names its file and hash and offers Remove.
-#[test]
-fn the_card_with_a_model_names_it_and_offers_remove() {
-    let i18n = I18n::en_us();
-    let mut file = FootprintFile::from_footprint(Footprint::empty("R0603"));
-    let uuid = file.footprints[0].uuid;
-    let att = attach_step(&mut file, uuid, b"abc", "R0603.step").expect("attached");
-    let fp = &file.footprints[0];
-    for theme in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
-        let tokens = theme_tokens(theme);
-        let shown = texts(view(fp, &tab_path(), &tokens, &i18n));
-        assert!(shown.iter().any(|t| t == "File: R0603.step"), "{shown:?}");
-        let hash = format!("SHA-256: {}", &att.content_hash[..16]);
-        assert!(shown.iter().any(|t| *t == hash), "{shown:?}");
-        assert!(!shown.iter().any(|t| t == "Attach STEP…"), "{shown:?}");
-        let pressed = step_msgs(view(fp, &tab_path(), &tokens, &i18n), "Remove");
-        assert!(
-            matches!(pressed[..], [StepModelMsg::RemoveRequested]),
-            "{pressed:?}"
-        );
-    }
 }

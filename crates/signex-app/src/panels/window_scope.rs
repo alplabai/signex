@@ -410,7 +410,8 @@ impl PanelMsg {
             | Self::SymbolProps { .. }
             | Self::FpProperties { .. }
             | Self::FpSubform { .. }
-            | Self::SketchFix { .. } => true,
+            | Self::SketchFix { .. }
+            | Self::FpModel { .. } => true,
         }
     }
 }

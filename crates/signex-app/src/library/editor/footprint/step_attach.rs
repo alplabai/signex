@@ -1,5 +1,6 @@
 //! The STEP model of the footprint being edited (#3132). Tools ▸ Attach STEP
-//! Model… and Attach STEP… on the Body 3D pane's card (not mounted yet) send
+//! Model… and Attach STEP… in the Properties panel's 3D model section
+//! (`panels/footprint_editor_properties/body/model_section.rs`) send
 //! [`StepModelMsg::AttachRequested`]; the tab's host
 //! (`app/dispatch/library/step_model.rs`) picks and reads the file off the UI
 //! thread, refuses a file that is not STEP or is over the model limit, and
@@ -10,21 +11,11 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use iced::widget::{Space, Widget, column, container, row};
-use iced::{Element, Length};
-use signex_i18n::{I18n, ids, t};
-use signex_library::{Footprint, FootprintFile, StepAttachment, StepFileRefusal};
-use signex_types::theme::ThemeTokens;
-use signex_widgets::{button, text};
+use signex_library::{FootprintFile, StepAttachment, StepFileRefusal};
 use uuid::Uuid;
 
 use crate::app::FootprintDocument;
 use crate::library::messages::{FootprintEditorMsg, LibraryMessage, PrimitiveEdit};
-use crate::styles::{Spacing, TypeScale};
-use signex_widgets::theme_ext;
-
-/// Hex digits of the model's SHA-256 the card shows.
-const SHOWN_HASH_DIGITS: usize = 16;
 
 /// The STEP model flow of one footprint tab.
 #[derive(Debug, Clone)]
@@ -63,79 +54,6 @@ pub(crate) fn step_model_msg(path: &Path, msg: StepModelMsg) -> LibraryMessage {
         path: path.to_path_buf(),
         msg: PrimitiveEdit::Footprint(FootprintEditorMsg::StepModel(msg)),
     }
-}
-
-/// The STEP model card of the Body 3D pane for the footprint `fp` of the tab
-/// at `path`: Attach STEP… without a model, its file name, hash and Remove
-/// with one.
-pub fn view<'a>(
-    fp: &'a Footprint,
-    path: &Path,
-    tokens: &'a ThemeTokens,
-    i18n: &I18n,
-) -> Element<'a, LibraryMessage> {
-    let ts = TypeScale::default();
-    let sp = Spacing::default();
-    let muted = theme_ext::text_secondary(tokens);
-    let text_c = theme_ext::text_primary(tokens);
-    let title = || text(t!(i18n, ids::LIBRARY_STEP_TITLE)).size(ts.title).color(text_c);
-
-    let body: Element<'a, LibraryMessage> = match fp.step_attachment.as_ref() {
-        Some(att) => {
-            let remove_btn = button(
-                container(
-                    text(t!(i18n, ids::LIBRARY_STEP_REMOVE))
-                        .size(ts.caption)
-                        .color(text_c),
-                )
-                .padding([sp.xs, sp.m]),
-            )
-            .on_press(step_model_msg(path, StepModelMsg::RemoveRequested))
-            .style(crate::styles::outline_button(tokens));
-            let hash: String = att.content_hash.chars().take(SHOWN_HASH_DIGITS).collect();
-            column![
-                row![title(), Space::new().width(Length::Fill), remove_btn]
-                    .align_y(iced::Alignment::Center),
-                Space::new().height(sp.s),
-                text(t!(i18n, ids::LIBRARY_STEP_FILE, "file" => att.filename.clone()))
-                    .size(ts.body)
-                    .color(text_c),
-                text(t!(i18n, ids::LIBRARY_STEP_HASH, "hash" => hash))
-                    .size(ts.caption)
-                    .color(muted),
-            ]
-            .spacing(0)
-            .boxed()
-        }
-        None => {
-            let attach_btn = button(
-                container(
-                    text(t!(i18n, ids::LIBRARY_STEP_ATTACH))
-                        .size(ts.body)
-                        .color(crate::styles::tokens::on_accent(tokens)),
-                )
-                .padding([sp.s, sp.l]),
-            )
-            .on_press(step_model_msg(path, StepModelMsg::AttachRequested))
-            .style(crate::styles::accent_button(tokens));
-            column![
-                row![title(), Space::new().width(Length::Fill), attach_btn]
-                    .align_y(iced::Alignment::Center),
-                Space::new().height(sp.s),
-                text(t!(i18n, ids::LIBRARY_STEP_HELP))
-                    .size(ts.caption)
-                    .color(muted),
-            ]
-            .spacing(0)
-            .boxed()
-        }
-    };
-
-    container(body)
-        .padding(sp.l)
-        .style(crate::styles::modal_card(tokens))
-        .width(Length::Fill)
-        .boxed()
 }
 
 /// Embed a freshly picked STEP file in `file` and attach it to the
