@@ -240,12 +240,12 @@ fn a_c1_pin_left_plain_on_the_sample_gets_no_dot_into_gnd() {
 }
 
 /// `notices` holds one [`crate::EngineNotice::PinsLeftBare`], and it names
-/// `pin` inside a GND wire, from +5V; no [`crate::EngineNotice::PinDotRefused`]
+/// `pin` kept off GND, from +5V; no [`crate::EngineNotice::PinDotRefused`]
 /// beside it.
 fn assert_left_bare(notices: &[crate::EngineNotice], pin: &str) {
     let bare = crate::BarePin {
         pin: pin.to_string(),
-        wire_net: Some("GND".to_string()),
+        other_net: Some("GND".to_string()),
         was_on: Some("+5V".to_string()),
     };
     let left_bare: Vec<_> = (notices.iter())

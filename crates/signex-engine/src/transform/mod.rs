@@ -842,7 +842,7 @@ pub(crate) struct Frozen<'f> {
     pub(crate) bare: &'f std::collections::HashSet<signex_net::uf::Key>,
 }
 pub(crate) use pin_junctions::{
-    CrossedTap, crossed_taps_notice, left_out_pin_dots_notice, new_pin_dots, pin_owners,
+    CrossedTap, crossed_taps_notice, left_bare_notice, new_pin_dots, pin_owners,
 };
 pub use pin_junctions::{bare_pin_taps, bare_tap_keys, pin_junction_repairs};
 use wire_index::WireIndex;

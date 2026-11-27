@@ -164,7 +164,7 @@ mod tests {
                 EngineNotice::PinsLeftBare {
                     pins: vec![BarePin {
                         pin: "C1 pin 1".into(),
-                        wire_net: Some("GND".into()),
+                        other_net: Some("GND".into()),
                         was_on: Some("+5V".into()),
                     }],
                 },

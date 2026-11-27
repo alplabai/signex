@@ -61,15 +61,6 @@ struct Reference<'r> {
     pin_tips: &'r HashSet<signex_net::uf::Key>,
 }
 
-/// The pins spec gap (a) keeps off a wire of another net (#2680): the tips
-/// the guard would hold (indices into the tips), where the move put them,
-/// and the places of the plain move's pin dots no round keeps.
-struct PlainOff<'o> {
-    holdable: &'o [usize],
-    left_out: &'o HashSet<signex_net::uf::Key>,
-    tips_now: &'o [Option<Point>],
-}
-
 #[cfg(test)]
 thread_local! {
     /// Test switch: every contact starts plain (invariant I1).
@@ -318,8 +309,11 @@ impl Engine {
         // Narrowed (b): a pin the guard would hold ends bare when it is left
         // plain, its plain dot into the other net left out (#2680); one that
         // reaches the other net any other way (a wire end there) may end
-        // bare too, when the round moved that away (#3198).
-        let holdable = guard.held_tips(&contacts.tips, &crate::Policy::default());
+        // bare too, when the round moved that away (#3198). Not one the plain
+        // move lands among its own: that is no other net.
+        let mut holdable = guard.held_tips(&contacts.tips, &crate::Policy::default());
+        let own = guard.landing_among_own(&contacts.tips, &holdable);
+        holdable.retain(|i| !own.contains(i));
         let left_out = left_out_dots(at, &holdable, &tips_now);
         let (bare, may_be_bare): (Vec<usize>, Vec<usize>) =
             (holdable.iter().copied()).partition(|&i| {
@@ -410,12 +404,7 @@ impl Engine {
                 if !preview {
                     self.warn_plain_wire_points(before, contacts, &policy, items);
                     self.warn_unjoined_pins(contacts, at, &held, &dots, &tips_now);
-                    let off = PlainOff {
-                        holdable: &holdable,
-                        left_out: &left_out,
-                        tips_now: &tips_now,
-                    };
-                    self.warn_plain_pins_off_wire(before, contacts, &policy, &off);
+                    self.warn_plain_pins_left_bare(before, at, contacts, &policy, &holdable);
                 }
                 #[cfg(test)]
                 LAST.with(|last| {
@@ -601,27 +590,24 @@ impl Engine {
             .push(crate::EngineNotice::HeldPinsNotJoined { pins: names });
     }
 
-    /// One notice for the pins the guard stepped down to plain whose pin dot
-    /// spec gap (a) left out: each stays bare inside a wire of another net
-    /// and joins neither (Caner, 2026-11-27, #2680). A held pin's is told by
+    /// One notice for the pins the guard would hold (`holdable`) that it left
+    /// plain and the commit leaves on no net where the plain move puts them
+    /// on another (Caner, 2026-11-27, #2680, #3198). A held pin's is told by
     /// [`Self::warn_unjoined_pins`].
-    fn warn_plain_pins_off_wire(
+    fn warn_plain_pins_left_bare(
         &mut self,
         before: &SchematicSheet,
+        at: &Reference<'_>,
         contacts: &Contacts,
         policy: &crate::Policy,
-        off: &PlainOff<'_>,
+        holdable: &[usize],
     ) {
-        let pins: Vec<(&crate::PinTip, Point)> = (off.holdable.iter())
-            .filter(|&&i| policy.plain.contains(&contacts.tips[i].old_key()))
-            .filter_map(|&i| off.tips_now[i].map(|at| (&contacts.tips[i], at)))
-            .filter(|(_, at)| off.left_out.contains(&signex_net::pt_key(at)))
+        let pins: Vec<&crate::PinTip> = (holdable.iter())
+            .map(|&i| &contacts.tips[i])
+            .filter(|tip| policy.plain.contains(&tip.old_key()))
             .collect();
-        if let Some(notice) =
-            crate::transform::left_out_pin_dots_notice(before, &self.document, &pins)
-        {
-            self.notices.push(notice);
-        }
+        let notice = crate::transform::left_bare_notice(before, at.plain, &self.document, &pins);
+        self.notices.extend(notice);
     }
 }
 

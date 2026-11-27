@@ -51,6 +51,25 @@ pub fn plain_pin_dots_left_out(
         .collect()
 }
 
+/// Whether the net `then` the plain move lands a pin on holds something the
+/// pin's net `was` held before the move, moved pins (`moved`) aside: the pin
+/// lands among its own (a net the user's own edit split or renamed, say),
+/// and [`WARNED_PIN_JOINS_LANDING_WIRE`] is about another net, so it stays
+/// on `then` as the 2026-11-19 answer (b) has it.
+pub(super) fn lands_among_own(
+    was: &NetSignature,
+    then: &NetSignature,
+    moved: &[&super::PinIdent],
+) -> bool {
+    let moved_terminal = |(s, p): &(uuid::Uuid, String)| {
+        (moved.iter()).any(|m| matches!(m, super::PinIdent::Terminal(ms, mp) if ms == s && mp == p))
+    };
+    let moved_sheet_pin = |u: &uuid::Uuid| moved.contains(&&super::PinIdent::SheetPin(*u));
+    (was.terminals.iter()).any(|t| !moved_terminal(t) && then.terminals.contains(t))
+        || (was.sheet_pins.iter()).any(|u| !moved_sheet_pin(u) && then.sheet_pins.contains(u))
+        || was.labels.iter().any(|l| then.labels.contains(l))
+}
+
 /// The plain move's pin dots a guarded round keeps: all of them, except
 /// (spec gap (a)) one at the new tip of a pin held on its old net.
 #[must_use]

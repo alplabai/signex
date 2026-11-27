@@ -509,36 +509,68 @@ pub(crate) fn crossed_taps_notice(
     (!pins.is_empty()).then_some(crate::EngineNotice::PinDotRefused { pins })
 }
 
-/// The notice for pins keep-wires left as a plain move whose pin dot was
-/// left out (narrowed (b), #2680): each `(pin, new tip)` with the net of the
-/// wire through its tip on `after` and the net it was on in `before`, as the
-/// netlist names them. `None` when `pins` is empty.
-pub(crate) fn left_out_pin_dots_notice(
+/// The notice for the pins of `pins` (left as a plain move by keep wires)
+/// that `after` leaves alone on their net where the plain move `plain` puts
+/// them on a net with something else (narrowed (b), #2680, #3198): each with
+/// that net and the net it was on in `before`, as the netlist names them.
+/// `None` when there are none.
+pub(crate) fn left_bare_notice(
     before: &SchematicSheet,
+    plain: &SchematicSheet,
     after: &SchematicSheet,
-    pins: &[(&crate::PinTip, Point)],
+    pins: &[&crate::PinTip],
 ) -> Option<crate::EngineNotice> {
     if pins.is_empty() {
         return None;
     }
-    let lines = WireLines::of(&after.wires);
-    let (now, was) = (
-        signex_net::build_netlist(after),
+    let holds = |net: &signex_net::NetSignature, ident: &crate::PinIdent| match ident {
+        crate::PinIdent::Terminal(s, p) => net.terminals.contains(&(*s, p.clone())),
+        crate::PinIdent::SheetPin(u) => net.sheet_pins.contains(u),
+    };
+    let others = |net: &signex_net::NetSignature| {
+        net.terminals.len() + net.sheet_pins.len() + net.labels.len() - 1
+    };
+    let (now, then) = (
+        signex_net::net_signatures(after),
+        signex_net::net_signatures(plain),
+    );
+    let net_in = |nets: &[signex_net::NetSignature], ident: &crate::PinIdent| {
+        nets.iter().find(|net| holds(net, ident)).cloned()
+    };
+    let left: Vec<&crate::PinTip> = (pins.iter().copied())
+        .filter(|tip| net_in(&now[..], tip.ident()).is_none_or(|net| others(&net) == 0))
+        .filter(|tip| net_in(&then[..], tip.ident()).is_some_and(|net| others(&net) > 0))
+        .collect();
+    if left.is_empty() {
+        return None;
+    }
+    let (plain_netlist, was) = (
+        signex_net::build_netlist(plain),
         signex_net::build_netlist(before),
     );
-    // A pin no wire passes through any more (the round moved it) is told by
-    // the "could not keep" warning alone.
-    let bare: Vec<crate::BarePin> = (pins.iter())
-        .filter_map(|(tip, at)| {
-            let wire = *lines.through(pt_key(at)).first()?;
-            Some(crate::BarePin {
-                pin: tip.label().to_string(),
-                wire_net: net_of_wire(&now, wire.uuid),
-                was_on: net_before(before, &was, tip),
-            })
+    let bare = (left.into_iter())
+        .map(|tip| crate::BarePin {
+            pin: tip.label().to_string(),
+            other_net: net_now(&plain_netlist, tip).or_else(|| {
+                net_in(&then[..], tip.ident())
+                    .map(|net| net.name)
+                    .filter(|name| !name.is_empty())
+            }),
+            was_on: net_before(before, &was, tip),
         })
         .collect();
-    (!bare.is_empty()).then_some(crate::EngineNotice::PinsLeftBare { pins: bare })
+    Some(crate::EngineNotice::PinsLeftBare { pins: bare })
+}
+
+/// The name of the net of `netlist` that the terminal of `tip` is on; `None`
+/// for a sheet pin.
+fn net_now(netlist: &signex_types::net::Netlist, tip: &crate::PinTip) -> Option<String> {
+    let crate::PinIdent::Terminal(symbol, pin) = tip.ident() else {
+        return None;
+    };
+    (netlist.nets.iter())
+        .find(|net| (net.terminals.iter()).any(|t| t.symbol == *symbol && t.pin == *pin))
+        .map(|net| net.name.clone())
 }
 
 /// The name of the net of `netlist` that `wire` is on.
@@ -555,10 +587,8 @@ fn net_before(
     netlist: &signex_types::net::Netlist,
     tip: &crate::PinTip,
 ) -> Option<String> {
-    if let crate::PinIdent::Terminal(symbol, pin) = tip.ident() {
-        return (netlist.nets.iter())
-            .find(|net| (net.terminals.iter()).any(|t| t.symbol == *symbol && t.pin == *pin))
-            .map(|net| net.name.clone());
+    if matches!(tip.ident(), crate::PinIdent::Terminal(..)) {
+        return net_now(netlist, tip);
     }
     let k = tip.old_key();
     (before.wires.iter())

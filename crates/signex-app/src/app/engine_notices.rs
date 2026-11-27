@@ -135,8 +135,8 @@ fn refused_line(i18n: &I18n, pins: &[RefusedPinDot]) -> String {
     )
 }
 
-/// The line for pins "keep wires" left unconnected inside a wire of another
-/// net (#2680).
+/// The line for pins "keep wires" left unconnected instead of on another
+/// net (#2680, #3198).
 fn left_bare_line(i18n: &I18n, pins: &[BarePin]) -> String {
     let net = |name: &Option<String>| {
         name.clone()
@@ -145,7 +145,7 @@ fn left_bare_line(i18n: &I18n, pins: &[BarePin]) -> String {
     let args = |b: &BarePin| {
         [
             ("pin", Arg::from(b.pin.as_str())),
-            ("wire", Arg::from(net(&b.wire_net))),
+            ("other", Arg::from(net(&b.other_net))),
             ("net", Arg::from(net(&b.was_on))),
         ]
     };
@@ -211,7 +211,7 @@ mod tests {
         );
         let bare = |pin: &str| BarePin {
             pin: pin.to_string(),
-            wire_net: Some("GND".to_string()),
+            other_net: Some("GND".to_string()),
             was_on: Some("+5V".to_string()),
         };
         let one = EngineNotice::PinsLeftBare {
@@ -219,14 +219,14 @@ mod tests {
         };
         assert_eq!(
             notice_line(en(), &one),
-            "left C1 pin 1 unconnected inside a wire of GND; it was on +5V"
+            "left C1 pin 1 unconnected instead of joining GND; it was on +5V"
         );
         let two = EngineNotice::PinsLeftBare {
             pins: vec![bare("C1 pin 1"), bare("C2 pin 1")],
         };
         assert_eq!(
             notice_line(en(), &two),
-            "left 2 pins unconnected inside wires of other nets: \
+            "left 2 pins unconnected instead of joining other nets: \
              C1 pin 1 (GND, was +5V), C2 pin 1 (GND, was +5V)"
         );
     }

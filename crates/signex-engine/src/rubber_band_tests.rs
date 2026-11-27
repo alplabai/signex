@@ -874,12 +874,11 @@ pub(crate) fn describe(sheet: &SchematicSheet) -> String {
         .symbols
         .iter()
         .map(|s| {
-            let n = sheet.lib_symbols[&s.lib_id].pins.len();
-            let tips: Vec<String> = (0..n)
-                .map(|i| {
-                    let p = pin_tip(sheet, s.uuid, i);
-                    format!("{},{}", p.x, p.y)
-                })
+            // A body keyed by its body ref, or none: read as the sheet does.
+            let xform = SymbolTransform::from_symbol(s);
+            let tips: Vec<String> = (sheet.resolve_lib_symbol(s).iter())
+                .flat_map(|lib| lib.pins.iter().map(|p| xform.apply(p.pin.position)))
+                .map(|p| format!("{},{}", p.x, p.y))
                 .collect();
             let value = if s.is_power {
                 format!("={}", s.value)
@@ -1836,18 +1835,23 @@ pub(crate) fn property_case(seed: u64, index: usize, case: Case, counts: &mut Ru
     if let Some(record) = &record {
         carried.retain(|id| !record.bailed_wires.contains(id));
     }
-    // A warned pin the narrowed (b) leaves bare is not where the plain move
-    // put it (2026-11-27, #2680, #3198): `check_allowed` holds it on no net.
+    // A warned pin the engine reports left bare (`PinsLeftBare`) is not where
+    // the plain move put it (2026-11-27, #2680, #3198): it must be alone, and
+    // `check_allowed` holds it on no net.
+    let left_bare = crate::carry_guard_tests::left_bare_pins(&notices, &tips);
+    for ident in &left_bare {
+        assert!(
+            crate::carry_guard_tests::alone_in(after, ident),
+            "seed {seed:#x} case {index}: {ident:?} reported left bare is on a net\nAFTER {}",
+            describe(after)
+        );
+    }
     let mut warned = warned_items(&sheet, &unkept);
-    if let Some(record) = &record {
-        let unheld =
-            crate::carry_guard_tests::unheld_pins(&sheet, plain.document(), after, &tips, record);
-        for ident in unheld {
-            warned.remove(&match ident {
-                crate::PinIdent::Terminal(s, p) => Item::Pin(s, p),
-                crate::PinIdent::SheetPin(u) => Item::SheetPin(u),
-            });
-        }
+    for ident in &left_bare {
+        warned.remove(&match ident.clone() {
+            crate::PinIdent::Terminal(s, p) => Item::Pin(s, p),
+            crate::PinIdent::SheetPin(u) => Item::SheetPin(u),
+        });
     }
     let oracle = check_closure_oracle(
         &sheet,
@@ -1866,8 +1870,14 @@ pub(crate) fn property_case(seed: u64, index: usize, case: Case, counts: &mut Ru
     // The written rule worked out apart from the guard (a differential
     // check): the plain nets with every kept contact restored.
     if let Some(record) = &record {
-        let allowed =
-            crate::carry_guard_tests::check_allowed(&sheet, plain.document(), after, &tips, record);
+        let allowed = crate::carry_guard_tests::check_allowed(
+            &sheet,
+            plain.document(),
+            after,
+            &tips,
+            record,
+            &left_bare,
+        );
         match allowed {
             Ok(checked) => counts.allowed_skipped += usize::from(!checked),
             Err(why) => panic!(

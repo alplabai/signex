@@ -435,6 +435,25 @@ impl<'a> Guard<'a> {
             .collect()
     }
 
+    /// Of `held` (indices into `tips`), the pins the plain move lands among
+    /// their own (`intent::lands_among_own`), on the nets of every net.
+    #[must_use]
+    pub fn landing_among_own(&self, tips: &[PinTip], held: &[usize]) -> Vec<usize> {
+        if held.is_empty() {
+            return Vec::new();
+        }
+        let view = self.plain_view(tips);
+        let moved: Vec<&PinIdent> = tips.iter().map(PinTip::ident).collect();
+        (held.iter().copied())
+            .filter(|&i| {
+                let was = self.before.iter().find(|net| holds(net, tips[i].ident()));
+                let then = (view.nets.iter()).find(|net| holds(net, tips[i].ident()));
+                was.zip(then)
+                    .is_some_and(|(was, then)| intent::lands_among_own(was, then, &moved))
+            })
+            .collect()
+    }
+
     /// This guard comparing over every net, as it does without a drag
     /// preview's base: the reference the local comparison is held to.
     #[cfg(test)]
