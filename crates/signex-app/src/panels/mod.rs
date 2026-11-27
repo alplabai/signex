@@ -171,8 +171,8 @@ pub use numeric_draft::{
 };
 pub use properties_parameters::{
     BuiltinParameter, DocumentOptionsMsg, DocumentOptionsUi, PaperEdge, PaperEdgeDraft,
-    SheetVariableMsg, TitleBlockDraft, TitleBlockField, TitleBlockSource, shown_title_block_value,
-    title_block_source, typed_mm,
+    SheetVariableMsg, TitleBlockDraft, TitleBlockField, TitleBlockSource, ZoneAxis, ZoneTake,
+    shown_title_block_value, title_block_source, typed_mm,
 };
 pub(super) use properties_parameters::{
     canvas_font_popup, empty_section_row, font_style_row, form_check_row, form_check_row_shortcut,

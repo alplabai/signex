@@ -74,6 +74,7 @@ impl Signex {
             )
             .chain(document_view.drafts.sheet_variable_sheets())
             .chain(self.typed_note_sheets())
+            .chain(self.writable_zone_draft_sheets())
             .filter(|p| path_is_under(p, target, fold))
             // A project file's own dirty marker is metadata, not a document
             // the user can lose by excluding a row.

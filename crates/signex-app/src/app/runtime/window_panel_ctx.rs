@@ -137,13 +137,24 @@ impl Signex {
 
     /// A context for a window that has none yet: the main window's, as the
     /// starting point for `init_window_panel_ctx`.
-    pub(crate) fn new_window_panel_ctx(&self, window: iced::window::Id) -> PanelContext {
+    pub(crate) fn new_window_panel_ctx(&mut self, window: iced::window::Id) -> PanelContext {
         let mut ctx = self.document_view.panel_ctx.clone();
         // Main's History rows belong to main's file; the window lists its own
         // once its first load lands (see `refresh_window_histories`).
         ctx.history = Default::default();
         // Main's typed boxes stay main's: a copy would apply them twice.
         ctx.placed = Default::default();
+        // A zone count has one owner (#2637): main's count for the sheet the
+        // window shows moves to the window, where it is seen and saved; any
+        // other stays main's.
+        let shown = match self.ui_state.windows.get(&window) {
+            Some(WindowKind::UndockedTab { path, .. }) => Some(path.as_path()),
+            _ => None,
+        };
+        let main_options = &mut self.document_view.panel_ctx.document_options;
+        ctx.document_options.zone_draft = main_options
+            .zone_draft
+            .take_if(|draft| shown.is_some() && draft.sheet.as_deref() == shown);
         if !self.window_shares_main_navigator(window) {
             ctx.navigator = Default::default();
         }
@@ -281,8 +292,12 @@ impl Signex {
     }
 
     /// Drop the context of `window`, which has closed or been reattached.
-    /// Its typed note boxes are owed to their sheets first (#2649).
+    /// Its typed note boxes are owed to their sheets first (#2649), and its
+    /// typed zone count is written to its sheet (#2637).
     pub(crate) fn retire_window_panel_ctx(&mut self, window: iced::window::Id) {
+        // Written while the context is still the window's, so the refresh
+        // that follows the edit updates it rather than building a new one.
+        self.commit_zone_draft_of_window(window);
         self.document_view.window_panel_ctx_keys.remove(&window);
         self.document_view.window_history.remove(&window);
         if let Some(ctx) = self.document_view.window_panel_ctx.remove(&window) {

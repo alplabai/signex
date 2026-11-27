@@ -36,7 +36,7 @@ mod title_block;
 
 #[cfg(test)]
 pub(crate) use document_options::ParametersFilter;
-pub use document_options::{DocumentOptionsMsg, DocumentOptionsUi};
+pub use document_options::{DocumentOptionsMsg, DocumentOptionsUi, ZoneAxis, ZoneTake};
 #[cfg(test)]
 pub(crate) use form_rows::check_state_color;
 pub(crate) use form_rows::form_choice_row;
