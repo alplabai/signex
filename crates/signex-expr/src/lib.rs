@@ -69,6 +69,15 @@ pub const MAX_EXPR_CHAIN: usize = 256;
 /// main thread); twice the full tree depth did not.
 pub const MAX_EVAL_DEPTH: usize = 2 * MAX_EXPR_CHAIN + MAX_EXPR_DEPTH / 2;
 
+/// Evaluator levels of [`MAX_EVAL_DEPTH`] that one parser nesting level
+/// costs: the stack bytes of one nesting level over those of one evaluator
+/// level, on a 1 MiB thread in a debug build. A body the evaluator parses
+/// when it follows a reference is charged against the budget left, so a
+/// body that is deep to parse, met at the end of a long reference chain, is
+/// [`ExprError::TooDeep`] and not a stack overflow (#2682). At this weight
+/// a body at the chain cap may still name a body at the depth cap.
+pub const PARSE_FRAME_WEIGHT: usize = 4;
+
 /// Longest expression source, in bytes, the parser accepts.
 pub const MAX_EXPR_LEN: usize = 4096;
 
@@ -129,7 +138,8 @@ pub enum ExprError {
 
     /// Expression nesting exceeds [`MAX_EXPR_DEPTH`], a reference chain is
     /// longer than [`MAX_EXPR_DEPTH`], or one evaluation, across the
-    /// references it follows, walks deeper than [`MAX_EVAL_DEPTH`].
+    /// references it follows and the bodies it parses on the way
+    /// ([`PARSE_FRAME_WEIGHT`]), walks deeper than [`MAX_EVAL_DEPTH`].
     #[error("expression nests deeper than {max} levels")]
     TooDeep { max: usize },
 
