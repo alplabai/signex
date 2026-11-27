@@ -428,3 +428,99 @@ fn names_with_quotes_and_wide_characters_are_escaped() {
     assert!(text.is_ascii());
     assert!(text.contains("SHELL_BASED_SURFACE_MODEL('C''1 \\X2\\03A9\\X0\\'"));
 }
+
+/// #2595: a 40 x 20 board with a 4 x 4 pocket `depth` mm deep, from the top
+/// or the bottom.
+fn pocketed_board(depth: f64, from_bottom: bool) -> Solid {
+    let outline = [[0.0, 0.0], [40.0, 0.0], [40.0, 20.0], [0.0, 20.0]];
+    let holes = [Hole::Pocket {
+        outline: vec![[18.0, 8.0], [22.0, 8.0], [22.0, 12.0], [18.0, 12.0]],
+        depth,
+        from_bottom,
+    }];
+    board_body(&outline, &holes, THICKNESS).expect("board body")
+}
+
+/// The z of every corner of the face named `name`.
+fn face_heights(file: &StepFile, name: &str) -> Vec<f64> {
+    let face = file
+        .of_kind("ADVANCED_FACE")
+        .into_iter()
+        .find(|f| file.name(*f) == name)
+        .unwrap_or_else(|| panic!("no face named {name}"));
+    file.bounds(face)
+        .into_iter()
+        .flat_map(|(_, uses)| uses)
+        .flat_map(|(edge, _)| {
+            let (start, end) = file.edge_ends(edge);
+            [start[2], end[2]]
+        })
+        .collect()
+}
+
+#[test]
+fn a_pocket_is_a_blind_cut_with_a_floor_at_its_depth_and_one_solid() {
+    for (from_bottom, floor, up) in [(false, THICKNESS - 0.6, 1.0), (true, 0.6, -1.0)] {
+        let mut board = pocketed_board(0.6, from_bottom);
+        let volume = board.volume().expect("volume");
+        let want = 40.0 * 20.0 * THICKNESS - 4.0 * 4.0 * 0.6;
+        assert!(
+            (volume - want).abs() <= 1e-5 * want,
+            "volume {volume}, want {want}: a blind cut, not a through hole"
+        );
+        let bytes = write_step(&model(
+            StepSchema::Ap214,
+            vec![StepSolid {
+                name: "Board",
+                solid: &board,
+            }],
+            Vec::new(),
+        ))
+        .expect("STEP");
+        let file = StepFile::parse(&bytes);
+        assert_eq!(file.count("MANIFOLD_SOLID_BREP"), 1, "one solid");
+        assert_eq!(file.count("CLOSED_SHELL"), 1);
+        assert_closed_and_oriented(&file);
+        let heights = face_heights(&file, "Pocket 0 floor");
+        assert!(
+            heights.iter().all(|z| (z - floor).abs() < 1e-6),
+            "the floor sits at {floor}: {heights:?}"
+        );
+        let face = file
+            .of_kind("ADVANCED_FACE")
+            .into_iter()
+            .find(|f| file.name(*f) == "Pocket 0 floor")
+            .expect("floor");
+        let normal = file.plane_normal(face).expect("a flat floor");
+        assert_close(normal, [0.0, 0.0, up], 1e-9);
+        // The face the pocket is cut from still exists, with the pocket's
+        // rim in it; the far face is whole.
+        let names: Vec<String> = file
+            .of_kind("ADVANCED_FACE")
+            .into_iter()
+            .map(|f| file.name(f))
+            .collect();
+        for name in ["Top", "Bottom", "Cut-out 0 wall"] {
+            assert!(names.iter().any(|n| n == name), "{name} in {names:?}");
+        }
+    }
+}
+
+#[test]
+fn a_pocket_depth_outside_the_board_is_refused() {
+    let outline = [[0.0, 0.0], [10.0, 0.0], [10.0, 10.0], [0.0, 10.0]];
+    for depth in [0.0, -0.1, THICKNESS, 2.0, f64::NAN] {
+        let holes = [Hole::Pocket {
+            outline: vec![[2.0, 2.0], [4.0, 2.0], [4.0, 4.0], [2.0, 4.0]],
+            depth,
+            from_bottom: false,
+        }];
+        assert!(
+            matches!(
+                board_body(&outline, &holes, THICKNESS),
+                Err(signex_mcad::McadError::InvalidInput { .. })
+            ),
+            "depth {depth}"
+        );
+    }
+}

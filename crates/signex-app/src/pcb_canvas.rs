@@ -1175,6 +1175,7 @@ mod tests {
             board_features: BoardFeaturesInput {
                 outline: vec![[0.0, 0.0], [50.0, 0.0], [50.0, 40.0], [0.0, 40.0]],
                 cutouts: vec![],
+                pockets: vec![],
                 holes: vec![HoleInput {
                     center: [55.0, 20.0],
                     drill_mm: 4.0,

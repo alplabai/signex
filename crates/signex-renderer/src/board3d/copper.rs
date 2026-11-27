@@ -22,7 +22,8 @@ const NO_OUTLINE_MARGIN_MM: f32 = 1.0;
 /// the box round the copper) less the cutouts, mounting holes, pad drills
 /// and via drills that lie inside it. The walls run the board's full
 /// thickness, FR-4 on the edge and in unplated holes, plated in a plated
-/// drill. Empty when there is nothing to frame. A hole that meets one cut
+/// drill; a pocket opens only its own face and its walls stop at its
+/// floor (#2595). Empty when there is nothing to frame. A hole that meets one cut
 /// before it (two vias at one point, a drill in a cutout) is left out, so
 /// one such pair cannot cost every hole; the second value counts them.
 pub(super) fn append_board_slab(
@@ -35,19 +36,31 @@ pub(super) fn append_board_slab(
     let Some(outline) = slab_outline(every) else {
         return (start..start, 0);
     };
-    let (openings, dropped) = slab_openings(every, &outline);
-    let holes: Vec<Vec<[f32; 2]>> = openings.iter().map(Opening::ring).collect();
-    for z in [heights.bottom_core, heights.top_core] {
+    let (openings, dropped) = slab_openings(every, &outline, heights.thickness);
+    let rings: Vec<Vec<[f32; 2]>> = openings.iter().map(Opening::ring).collect();
+    for (z, bottom) in [(heights.bottom_core, true), (heights.top_core, false)] {
+        let holes: Vec<Vec<[f32; 2]>> = openings
+            .iter()
+            .zip(&rings)
+            .filter(|(opening, _)| opening.opens(bottom))
+            .map(|(_, ring)| ring.clone())
+            .collect();
         scene.append_face(&outline, &holes, z, colors.substrate);
     }
     scene.append_walls(&outline, 0.0, heights.thickness, colors.substrate);
-    for (opening, ring) in openings.iter().zip(&holes) {
+    for (opening, ring) in openings.iter().zip(&rings) {
         let wall = if opening.is_plated() {
             colors.finish
         } else {
             colors.substrate
         };
-        scene.append_walls(ring, 0.0, heights.thickness, wall);
+        let (z0, z1) = opening.span(heights.thickness);
+        // A pocket's floor: the board left under (or over) the cut.
+        if let Opening::Pocket { from_bottom, .. } = opening {
+            let floor = if *from_bottom { z1 } else { z0 };
+            scene.append_face(ring, &[], floor, colors.substrate);
+        }
+        scene.append_walls(ring, z0, z1, wall);
     }
     (start..scene.indices.len() as u32, dropped)
 }
@@ -57,6 +70,13 @@ pub(super) fn append_board_slab(
 pub(super) enum Opening {
     /// A cutout, closing point not repeated.
     Cutout(Vec<[f32; 2]>),
+    /// A pocket (#2595): a cutout from one face that stops `depth` mm in,
+    /// leaving a floor; strictly inside the board's thickness.
+    Pocket {
+        ring: Vec<[f32; 2]>,
+        depth: f32,
+        from_bottom: bool,
+    },
     /// A mounting hole, pad drill or via drill.
     Drill {
         center: [f32; 2],
@@ -71,7 +91,7 @@ impl Opening {
     /// points.
     pub(super) fn ring(&self) -> Vec<[f32; 2]> {
         match self {
-            Self::Cutout(ring) => ring.clone(),
+            Self::Cutout(ring) | Self::Pocket { ring, .. } => ring.clone(),
             Self::Drill {
                 center, diameter, ..
             } => circle(*center, diameter * 0.5, ROUND_SEGMENTS),
@@ -80,6 +100,26 @@ impl Opening {
 
     fn is_plated(&self) -> bool {
         matches!(self, Self::Drill { plated: true, .. })
+    }
+
+    /// Whether the opening breaks the bottom face (`bottom`) or the top
+    /// face: a through opening breaks both, a pocket only its own.
+    pub(super) fn opens(&self, bottom: bool) -> bool {
+        match self {
+            Self::Pocket { from_bottom, .. } => *from_bottom == bottom,
+            Self::Cutout(_) | Self::Drill { .. } => true,
+        }
+    }
+
+    /// The heights its walls run between in a board `thickness` mm thick.
+    pub(super) fn span(&self, thickness: f32) -> (f32, f32) {
+        match self {
+            Self::Pocket {
+                depth, from_bottom, ..
+            } if *from_bottom => (0.0, *depth),
+            Self::Pocket { depth, .. } => (thickness - depth, thickness),
+            Self::Cutout(_) | Self::Drill { .. } => (0.0, thickness),
+        }
     }
 }
 
@@ -94,16 +134,32 @@ pub(super) fn slab_outline(every: &PcbSnapshot) -> Option<Vec<[f32; 2]>> {
     }
 }
 
-/// The cutouts, mounting holes, pad drills and via drills that lie inside
-/// `outline`, less each that meets one before it (as rings,
-/// `disjoint_holes`); the second value counts those.
-pub(super) fn slab_openings(every: &PcbSnapshot, outline: &[[f32; 2]]) -> (Vec<Opening>, usize) {
+/// The cutouts, pockets, mounting holes, pad drills and via drills that lie
+/// inside `outline`, less each that meets one before it (as rings,
+/// `disjoint_holes`); the second value counts those. A pocket with no depth,
+/// or one not strictly inside the board's `thickness`, is not cut.
+pub(super) fn slab_openings(
+    every: &PcbSnapshot,
+    outline: &[[f32; 2]],
+    thickness: f32,
+) -> (Vec<Opening>, usize) {
     let features = &every.board_features;
     let cutouts = features
         .cutouts
         .iter()
         .filter(|cutout| cutout.len() >= 3)
         .map(|cutout| Opening::Cutout(cutout.iter().copied().map(board_xy).collect()));
+    let pockets = features.pockets.iter().filter_map(|pocket| {
+        let depth = pocket
+            .depth_mm
+            .filter(|d| d.is_finite() && *d > 0.0 && *d < thickness)?;
+        (pocket.ring.len() >= 3).then(|| Opening::Pocket {
+            ring: pocket.ring.iter().copied().map(board_xy).collect(),
+            depth,
+            from_bottom: pocket.from_bottom,
+        })
+    });
+    let cutouts = cutouts.chain(pockets);
     let drills = features
         .holes
         .iter()

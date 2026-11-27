@@ -54,17 +54,28 @@ pub fn board_step(input: &BoardStepInput<'_>) -> Result<BoardStep, McadError> {
         operation: "board STEP",
         reason: "the board has no outline and no copper".to_owned(),
     })?;
-    let (openings, dropped_holes) = slab_openings(&every, &outline);
+    let (openings, dropped_holes) = slab_openings(&every, &outline, thickness as f32);
     let holes: Vec<Hole> = openings
         .iter()
-        .map(|opening| match opening {
-            Opening::Cutout(ring) => Hole::Polygon(ring.iter().map(|&p| xy(p)).collect()),
+        .filter_map(|opening| match opening {
+            Opening::Cutout(ring) => Some(Hole::Polygon(ring.iter().map(|&p| xy(p)).collect())),
+            // A blind cut to its depth (#2595); one the rounding puts at
+            // the far face is left out rather than cut through.
+            Opening::Pocket {
+                ring,
+                depth,
+                from_bottom,
+            } => (mm(*depth) < thickness).then(|| Hole::Pocket {
+                outline: ring.iter().map(|&p| xy(p)).collect(),
+                depth: mm(*depth),
+                from_bottom: *from_bottom,
+            }),
             Opening::Drill {
                 center, diameter, ..
-            } => Hole::Round {
+            } => Some(Hole::Round {
                 center: xy(*center),
                 diameter: mm(*diameter),
-            },
+            }),
         })
         .collect();
     let outline: Vec<[f64; 2]> = outline.iter().map(|&p| xy(p)).collect();
