@@ -92,6 +92,7 @@ mod highlight;
 mod id;
 mod insert;
 mod json;
+mod landing;
 mod lexer;
 mod links;
 mod location;
@@ -132,6 +133,7 @@ pub use header::{Header, HeaderError, NOTEBOOK_FORMAT, StoredReference};
 pub use highlight::{Highlights, Token};
 pub use id::{BlockId, SERIAL_WIDTH};
 pub use insert::{Inserted, Insertion, insertion_text, numbers_within_section};
+pub use landing::{BlockLines, BlockSought, find_block};
 pub use links::{
     Link, cited_by, issue_for_failure, links, open_failing_measurements, unopened_failures,
 };
@@ -191,6 +193,8 @@ mod tests_generate;
 mod tests_generate_project;
 #[cfg(test)]
 mod tests_generate_report;
+#[cfg(test)]
+mod tests_landing;
 #[cfg(test)]
 mod tests_measure_print;
 #[cfg(test)]
