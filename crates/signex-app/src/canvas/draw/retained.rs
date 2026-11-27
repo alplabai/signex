@@ -27,6 +27,14 @@ pub(in crate::canvas) struct RetainedContent {
     /// Test-only: how often the geometry was tessellated.
     #[cfg(test)]
     rebuilds: std::cell::Cell<u32>,
+    /// Test-only: texts laid out as outlines (rotated, oversize), over every
+    /// build (#2128).
+    #[cfg(test)]
+    outline_texts: std::cell::Cell<u32>,
+    /// Test-only: runs of one text kind (atlas, outline) in the last build;
+    /// each run after the first is another renderer section.
+    #[cfg(test)]
+    text_runs: std::cell::Cell<u32>,
 }
 
 impl RetainedContent {
@@ -39,6 +47,25 @@ impl RetainedContent {
     #[cfg(test)]
     pub(in crate::canvas) fn rebuilds(&self) -> u32 {
         self.rebuilds.get()
+    }
+
+    #[cfg(test)]
+    pub(in crate::canvas) fn outline_texts(&self) -> u32 {
+        self.outline_texts.get()
+    }
+
+    #[cfg(test)]
+    pub(in crate::canvas) fn text_runs(&self) -> u32 {
+        self.text_runs.get()
+    }
+
+    /// Count a build: what it laid out of the texts (tests only).
+    #[cfg(test)]
+    fn record_build(&self, texts: crate::renderer_scene_canvas::rotated_text::TextPassCounts) {
+        self.rebuilds.set(self.rebuilds.get() + 1);
+        self.outline_texts
+            .set(self.outline_texts.get() + texts.outlines);
+        self.text_runs.set(texts.runs);
     }
 
     /// The translation that carries the retained geometry to `live`, `None`
@@ -115,18 +142,22 @@ impl SchematicCanvas<'_> {
         }
         let clip = clip_rect(viewport, transform.device_px_per_logical_px);
         let geometry = retained.cache.draw_with_bounds(renderer, clip, |frame| {
+            let texts = snapshot
+                .map(|snapshot| {
+                    self.render_content_scene(
+                        frame,
+                        clip.position(),
+                        snapshot,
+                        transform,
+                        bounds,
+                        focus_set,
+                    )
+                })
+                .unwrap_or_default();
             #[cfg(test)]
-            retained.rebuilds.set(retained.rebuilds.get() + 1);
-            if let Some(snapshot) = snapshot {
-                self.render_content_scene(
-                    frame,
-                    clip.position(),
-                    snapshot,
-                    transform,
-                    bounds,
-                    focus_set,
-                );
-            }
+            retained.record_build(texts);
+            #[cfg(not(test))]
+            let _ = texts;
         });
         if rebuild {
             retained.built = Some(BuiltAt {

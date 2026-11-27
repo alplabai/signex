@@ -1,4 +1,5 @@
 use super::super::*;
+use crate::renderer_scene_canvas::rotated_text::{self, TextPass, TextPassCounts};
 
 /// Width (px) of the line drawn over a clicked pin.
 const FOCUSED_PIN_LINE_PX: f32 = 3.0;
@@ -138,7 +139,8 @@ impl SchematicCanvas<'_> {
 
     /// Draw `snapshot` through the camera-independent scene cache. `frame_origin`
     /// is where `frame` starts in screen space (the retained layer's frame
-    /// starts a viewport up and left of the viewport).
+    /// starts a viewport up and left of the viewport). Returns what it laid
+    /// out of the texts (counted in tests).
     pub(in crate::canvas) fn render_content_scene(
         &self,
         frame: &mut canvas::Frame,
@@ -147,34 +149,35 @@ impl SchematicCanvas<'_> {
         transform: &crate::schematic_runtime::ScreenTransform,
         bounds: Rectangle,
         focus_set: Option<&std::collections::HashSet<uuid::Uuid>>,
-    ) {
+    ) -> TextPassCounts {
         let mut cache = self.content_scene.borrow_mut();
-        if let Some(scene) = cache.scene_for(
+        let Some(scene) = cache.scene_for(
             snapshot,
             transform,
             &self.prefs.canvas_colors,
             bounds,
             focus_set,
             self.scene_overrides(),
-        ) {
-            match self.mode {
-                ContentMode::Cpu => {
-                    crate::schematic_runtime::draw_built_scene(
-                        frame,
-                        scene,
-                        transform,
-                        frame_origin,
-                    );
-                }
-                // The GPU shader beneath draws everything else.
-                ContentMode::GpuOverlay => {
-                    crate::schematic_runtime::draw_canvas_text_fallback(
-                        frame,
-                        scene,
-                        transform,
-                        frame_origin,
-                    );
-                }
+        ) else {
+            return TextPassCounts::default();
+        };
+        // The options `schematic_runtime::draw_built_scene` replays with.
+        let options = crate::renderer_scene_canvas::SceneDrawOptions {
+            frame_origin,
+            ..crate::schematic_runtime::schematic_draw_options(transform)
+        };
+        let to_screen = |p: [f32; 2]| transform.world_to_screen((p[0] as f64, p[1] as f64));
+        match self.mode {
+            ContentMode::Cpu => crate::renderer_scene_canvas::draw_scene_pass(
+                frame,
+                scene,
+                to_screen,
+                options,
+                TextPass::All,
+            ),
+            // The GPU shader beneath draws everything else.
+            ContentMode::GpuOverlay => {
+                rotated_text::draw_outline_texts(frame, scene, to_screen, options)
             }
         }
     }

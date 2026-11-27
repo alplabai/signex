@@ -1113,6 +1113,8 @@ pub(crate) mod render_bench_tests;
 #[cfg(test)]
 mod rotated_label_pixel_tests;
 #[cfg(test)]
+mod rotated_text_reuse_tests;
+#[cfg(test)]
 mod sheet_color_tests;
 #[cfg(test)]
 mod view_gesture_tests;
