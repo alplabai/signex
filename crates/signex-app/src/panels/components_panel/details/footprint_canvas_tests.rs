@@ -285,6 +285,51 @@ fn preview_shows_drill_hole_pad_shapes_and_silk_text() {
     assert_eq!(draw_preview(&model, &show(&model)).texts(), 5);
 }
 
+/// #2895: a slotted pad, which the board cannot hold, is drawn by the
+/// editor's pad renderer in both the preview and the editor canvas, with
+/// its slot: a longer slot or a turned slot paints a different hole than
+/// a slot as short as the drill, which draws round.
+#[test]
+fn a_slotted_pad_draws_its_slot_in_the_preview_and_the_editor() {
+    let slotted = |length: f64, hole_rotation: Option<f64>| {
+        let mut fp = Footprint::empty("SLOT");
+        let mut tht = pad("1", [0.0, 0.0], PadShape::Oval, PadKind::Tht);
+        tht.size = [1.2, 2.4];
+        tht.drill = Some(Drill {
+            diameter: 0.6,
+            slot_length: Some(length),
+        });
+        tht.hole_rotation_deg = hole_rotation;
+        fp.pads = vec![tht];
+        fp
+    };
+    let round = slotted(0.6, None);
+    let model = preview_of(&round);
+    let at = show(&model);
+    assert_eq!(
+        model.unheld_pads().len(),
+        1,
+        "the board does not hold a slot"
+    );
+    type Draw<'a> = &'a dyn Fn(&Footprint) -> String;
+    let preview: Draw<'_> = &|fp| draw_preview(&preview_of(fp), &at).dump;
+    let editor: Draw<'_> = &|fp| draw_editor(fp, &at).dump;
+    for (name, draw) in [("preview", preview), ("editor", editor)] {
+        let round_hole = draw(&round);
+        assert_eq!(draw(&round), round_hole, "{name}: a draw is repeatable");
+        assert_ne!(
+            draw(&slotted(1.6, None)),
+            round_hole,
+            "{name}: the slot is drawn"
+        );
+        assert_ne!(
+            draw(&slotted(1.6, Some(90.0))),
+            draw(&slotted(1.6, None)),
+            "{name}: the slot turns by its hole rotation"
+        );
+    }
+}
+
 #[test]
 fn first_show_fits_the_footprint_into_the_box() {
     let model = preview_of(&fixture());
