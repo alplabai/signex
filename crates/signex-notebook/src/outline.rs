@@ -239,6 +239,9 @@ fn items(source: &str) -> Vec<Item> {
     let text = typst_source(source);
     let root = typst::syntax::parse(&text);
     let mut found = Vec::new();
+    // The byte spans of the Measurement blocks seen so far: a reading
+    // written inside one is a row of that block, not a block (Q28).
+    let mut measurements: Vec<std::ops::Range<usize>> = Vec::new();
     walk(&root, 0, &mut |node, offset| {
         let line = line_of(&text, offset);
         if let Some(heading) = node.cast::<ast::Heading>() {
@@ -265,6 +268,16 @@ fn items(source: &str) -> Vec<Item> {
         } else if let Some(call) = node.cast::<ast::FuncCall>()
             && let Some(item) = call_item(call, line)
         {
+            if let Item::Block {
+                kind: AnnotationKind::Measurement,
+                ..
+            } = item
+            {
+                if measurements.iter().any(|outer| outer.contains(&offset)) {
+                    return;
+                }
+                measurements.push(offset..offset + node.len());
+            }
             found.push(item);
         }
     });
@@ -438,6 +451,27 @@ mod tests {
             ]
         );
         assert_eq!(outline.block_ids().count(), 2);
+    }
+
+    #[test]
+    fn a_reading_inside_a_measurement_block_is_not_a_block_of_its_own() {
+        let text = "= Bring-up\n\
+            #measurement(id: \"MEAS-3.2\", title: [Rails])[\n\
+            \x20 #measurement(quantity: \"+3V3 DC\", value: 3.31, unit: \"V\")\n\
+            \x20 #measurement(quantity: \"ripple\", value: 18.0, unit: \"mV\")\n\
+            ]\n\
+            #measurement(id: \"MEAS-005\", quantity: \"ripple\", value: 27.0)\n";
+        let outline = outline_of_text("design.snxnbk", text);
+        let rows: Vec<(Option<String>, u32)> = outline
+            .blocks
+            .iter()
+            .map(|b| (b.id.as_ref().map(ToString::to_string), b.at.line))
+            .collect();
+        assert_eq!(
+            rows,
+            [(Some("MEAS-3.2".into()), 2), (Some("MEAS-005".into()), 6)],
+            "no unnamed row for the readings of MEAS-3.2"
+        );
     }
 
     #[test]

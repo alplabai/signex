@@ -1,9 +1,10 @@
 //! What the notebook tab's insert toolbar writes (mockup row 195): a
 //! reference call, an annotation block with the next free id of its kind,
-//! or a figure. The text is plain Typst the person then fills in; nothing
-//! here knows the cursor beyond the section it is in.
+//! a figure, or a Python cell. The text is plain Typst the person then
+//! fills in; nothing here knows the cursor beyond the section it is in.
 
 use crate::annotation::AnnotationKind;
+use crate::cell::{CELL_FUNCTION, CELL_LANGUAGE};
 use crate::id::BlockId;
 use crate::outline::Outline;
 use crate::reference::Reference;
@@ -18,6 +19,10 @@ pub enum Insertion {
     Block(AnnotationKind),
     /// A figure with an image and a caption.
     Figure,
+    /// A Python cell (mockup row 200, Block ▸ Python cell), labelled by
+    /// the line it is written on. Written even before a runtime can run
+    /// it (Q26); the page says it has not run.
+    PythonCell,
 }
 
 impl Insertion {
@@ -66,6 +71,12 @@ pub fn insertion_text(insertion: &Insertion, outline: &Outline, file: &str, line
         },
         Insertion::Figure => Inserted {
             text: "#figure(\n  image(\"img/\"),\n  caption: [],\n)\n".to_string(),
+            id: None,
+        },
+        Insertion::PythonCell => Inserted {
+            text: format!(
+                "#{CELL_FUNCTION}(label: \"cell-{line}\")[\n```{CELL_LANGUAGE}\n\n```\n]\n"
+            ),
             id: None,
         },
         Insertion::Block(kind) => {
@@ -194,6 +205,16 @@ mod tests {
         let figure = at(Insertion::Figure, 5).text;
         assert!(figure.starts_with("#figure("), "{figure}");
         assert!(figure.contains("caption: []"), "{figure}");
+    }
+
+    #[test]
+    fn a_python_cell_is_a_labelled_cell_the_cell_reader_finds() {
+        let cell = at(Insertion::PythonCell, 5).text;
+        assert_eq!(cell, "#python(label: \"cell-5\")[\n```python\n\n```\n]\n");
+        let (cells, problems) = crate::cell::cells_in("design.snxnbk", &cell);
+        assert_eq!(cells.len(), 1, "{problems:?}");
+        assert_eq!(cells[0].label, "cell-5");
+        assert_eq!(Insertion::parse("python"), None, "not a command token");
     }
 
     #[test]

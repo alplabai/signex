@@ -407,8 +407,10 @@ fn block_line<'a>(
     line.boxed()
 }
 
-/// The `@` picker: one row per entry (the call's name in mono and its
-/// detail), `selected` highlighted; a click picks the entry. An empty list
+/// The `@` picker: one row per entry (the call's name in mono, its detail
+/// and, for a part, its footprint and sheet: "R7 100 kΩ 1 % · 0402 ·
+/// power"), the pins and nets under their own group heading (mockup row
+/// 195), `selected` highlighted; a click picks the entry. An empty list
 /// says nothing matches.
 pub fn picker_list<'a>(
     entries: &'a [PickerEntry],
@@ -428,7 +430,35 @@ pub fn picker_list<'a>(
     }
     let mono = crate::fonts::iced_font_for_family(crate::fonts::CHROME_MONO_FONT);
     let (selection, ink) = (ti(tokens.selection), ti(tokens.text));
+    let first_other = entries.iter().position(|entry| !entry.is_part());
     for (index, entry) in entries.iter().enumerate() {
+        if first_other == Some(index) {
+            column = column.push(
+                container(
+                    text(t!(i18n, ids::NOTEBOOK_PICKER_PINS_AND_NETS))
+                        .size(TS.caption)
+                        .color(r.ink3),
+                )
+                .padding([SP.xs, SP.s])
+                .boxed(),
+            );
+        }
+        let mut detail: Row<Element<'a, PickerEntry>> = Row::new().spacing(SP.xs).push(
+            text(UserText::new(entry.detail.as_str()))
+                .size(TS.caption)
+                .color(r.ink3)
+                .boxed(),
+        );
+        for place in [&entry.footprint, &entry.sheet] {
+            if !place.is_empty() {
+                detail = detail.push(
+                    text(t!(i18n, ids::NOTEBOOK_PICKER_DETAIL, "detail" => place.as_str()))
+                        .size(TS.caption)
+                        .color(r.ink3)
+                        .boxed(),
+                );
+            }
+        }
         let row: Row<Element<'a, PickerEntry>> = Row::new()
             .spacing(SP.m)
             .push(
@@ -438,12 +468,7 @@ pub fn picker_list<'a>(
                     .color(ink)
                     .boxed(),
             )
-            .push(
-                text(UserText::new(entry.detail.as_str()))
-                    .size(TS.caption)
-                    .color(r.ink3)
-                    .boxed(),
-            );
+            .push(detail.boxed());
         let chosen = index == selected;
         column = column.push(
             button(row)

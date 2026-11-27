@@ -177,6 +177,12 @@ pub struct NotebookTab {
     /// The preview's zoom, its following of the cursor and the pointer on
     /// the page (#3099, #3101, #3094).
     pub preview: super::page_map::PreviewState,
+    /// The find bar over the editor, while it is open (#3101).
+    pub find: Option<super::find::Find>,
+    /// What was opened of the panes the width folds (#3099).
+    pub panes: super::panes::PaneFolds,
+    /// The page of each Outline row, from the last good compile (#3101).
+    pub outline_pages: super::outline_pages::OutlinePages,
 }
 
 impl NotebookTab {

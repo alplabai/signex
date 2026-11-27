@@ -98,3 +98,9 @@ notebook-ref-cmd-pick-needs-pin = `pick_pin` needs the operand `pin`
 notebook-ref-cmd-bad-fix = `fix` is `update`, `remove`, `keep_text`, `pick_pin` or `update_all`, not `{ $value }`
 notebook-ref-cmd-no-file = the notebook has no file `{ $file }`
 notebook-ref-cmd-not-used = `{ $file }` does not use { $name }
+
+## The @ picker at the cursor (#3100, mockup row 195)
+# The group after the parts.
+notebook-picker-pins-and-nets = Pins and nets
+# A part's footprint or sheet after its value: "· 0402", "· power".
+notebook-picker-detail = · { $detail }

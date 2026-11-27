@@ -16,11 +16,14 @@ mod commands;
 mod compile;
 mod edit;
 mod failing;
+mod find;
 mod highlighter;
 mod keys;
 mod lane;
 mod open;
+mod outline_pages;
 mod page_map;
+mod panes;
 mod picker;
 mod save;
 mod state;
@@ -29,6 +32,8 @@ mod view;
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_chrome;
 #[cfg(test)]
 mod tests_data_loss;
 #[cfg(test)]
@@ -123,7 +128,8 @@ pub enum NotebookMsg {
         project_id: ProjectId,
         insertion: Insertion,
     },
-    /// The Block button: its menu (Note, Issue, Decision) opens or closes.
+    /// The Block button: its dropdown (Note, Issue, Decision, Python cell)
+    /// opens or closes, or a press off the open dropdown closes it.
     BlockMenuToggled {
         project_id: ProjectId,
     },
@@ -270,7 +276,8 @@ pub enum NotebookMsg {
         answer: Arc<Result<serde_json::Value, signex_i18n::Translatable>>,
     },
     /// Esc on the tab: the picker, else the page's reference menu, else the
-    /// Block menu, closes.
+    /// find bar, else the side panel open over the editor, else the Block
+    /// menu, closes.
     EscapePressed {
         project_id: ProjectId,
     },
@@ -303,6 +310,33 @@ pub enum NotebookMsg {
     PageMenuPicked {
         project_id: ProjectId,
         action: signex_notebook::CardAction,
+    },
+    /// Ctrl+F on the tab: the find bar opens over the editor (#3101).
+    FindOpened {
+        project_id: ProjectId,
+    },
+    FindQueryChanged {
+        project_id: ProjectId,
+        query: String,
+    },
+    /// Enter or F3 (`forward`), Shift+Enter or Shift+F3: the next or the
+    /// previous match is selected.
+    FindStepped {
+        project_id: ProjectId,
+        forward: bool,
+    },
+    /// The find bar's close button, or Esc.
+    FindClosed {
+        project_id: ProjectId,
+    },
+    /// The toggle of the margin lane folded over the page (#3099).
+    LaneFoldToggled {
+        project_id: ProjectId,
+    },
+    /// A button of the folded side panel's strip (#3099).
+    SideStripPicked {
+        project_id: ProjectId,
+        panel: SidePanel,
     },
 }
 
@@ -364,7 +398,13 @@ impl NotebookMsg {
             | M::PageHoverSettled { project_id, .. }
             | M::PageClicked { project_id }
             | M::PageMenuRequested { project_id }
-            | M::PageMenuPicked { project_id, .. } => Some(*project_id),
+            | M::PageMenuPicked { project_id, .. }
+            | M::FindOpened { project_id }
+            | M::FindQueryChanged { project_id, .. }
+            | M::FindStepped { project_id, .. }
+            | M::FindClosed { project_id }
+            | M::LaneFoldToggled { project_id }
+            | M::SideStripPicked { project_id, .. } => Some(*project_id),
         }
     }
 }

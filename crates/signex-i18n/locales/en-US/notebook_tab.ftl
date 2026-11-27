@@ -102,8 +102,8 @@ notebook-tab-status-blocks = { $calculations ->
     [one] 1 measurement
    *[other] { $measurements } measurements
 } · { $issues ->
-    [one] 1 issue
-   *[other] { $issues } issues
+    [one] 1 open issue
+   *[other] { $issues } open issues
 }
 notebook-tab-status-unsaved = Unsaved, written on Save
 notebook-tab-status-saved = Saved
@@ -186,3 +186,31 @@ notebook-tab-zoom-out = −
 notebook-tab-zoom-in = +
 # Back to the page as wide as the pane, the default zoom.
 notebook-tab-zoom-fit = Fit width
+
+## Tab chrome and editor (#3099, #3100, #3101, mockup row 195)
+# The Block dropdown's row for a Python cell (mockup row 200).
+notebook-tab-block-python = Python cell
+# The find bar over the editor (Ctrl+F); no replace.
+notebook-tab-find-placeholder = Find in notebook
+# $current is the selected match, 1-based.
+notebook-tab-find-count = { $current } of { $count }
+notebook-tab-find-matches = { $count ->
+    [one] 1 match
+   *[other] { $count } matches
+}
+notebook-tab-find-none = No matches
+notebook-tab-find-previous = ↑
+notebook-tab-find-previous-tip = Previous match (Shift+Enter, Shift+F3)
+notebook-tab-find-next = ↓
+notebook-tab-find-next-tip = Next match (Enter, F3)
+notebook-tab-find-close = ×
+notebook-tab-find-close-tip = Close (Esc)
+# The page an Outline row prints on, from the last good compile.
+notebook-tab-outline-page = { $page }
+# The toggle of the margin lane folded over the page on a narrow tab.
+notebook-tab-lane-show = Show margin lane
+notebook-tab-lane-hide = Hide margin lane
+# The folded side panel's strip: one button per panel; the tooltip names it.
+notebook-tab-strip-outline = ≡
+notebook-tab-strip-pages = ▤
+notebook-tab-strip-references = @

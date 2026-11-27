@@ -1,20 +1,22 @@
 //! The code editor (mockup row 195): a header strip (the file, "Recompiles
-//! as you type", the error count), the folded header line, the Typst source
-//! with line numbers in the file's own numbering, gutter marks (red dot:
-//! error, amber: warning), a current-line band and a wash on a line with an
-//! error; under it the inline peek of the first error and the Problems
-//! strip; over it the reference picker while it is open.
+//! as you type", the error count), the find bar while it is open, the
+//! folded header line, the Typst source with line numbers in the file's
+//! own numbering, gutter marks (red dot: error, amber: warning), a
+//! current-line band and a wash on a line with an error; under it the
+//! Problems strip. Drawn at a line of the code, and scrolled with it: the
+//! reference picker under the cursor's line while it is open (#3100, Q32),
+//! else the peek of the first error under its line (#3101, Q31).
 
 use iced::advanced::text::{self as core_text, highlighter};
 use iced::widget::text::LineHeight;
 use iced::widget::{Column, Space, Stack, column, container, row, scrollable, text_editor};
-use iced::{Alignment, Background, Border, Color, Element, Length, Theme, Widget as _};
+use iced::{Alignment, Background, Border, Color, Element, Length, Padding, Theme, Widget as _};
 use signex_i18n::{ids, t};
 use signex_notebook::{Diagnostic, DiagnosticSeverity, Token};
 use signex_widgets::{button, text};
 
 use super::{Look, SP, TS, user};
-use crate::app::notebook_tab::highlighter::NotebookHighlighter;
+use crate::app::notebook_tab::highlighter::{NotebookHighlighter, Paint, Paints};
 use crate::app::notebook_tab::open::MAIN_FILE;
 use crate::app::notebook_tab::{NotebookMsg, NotebookTab, NotebookText};
 use crate::styles::tokens::resolve;
@@ -26,6 +28,15 @@ const LINE_EM: f32 = 1.3;
 const MARK_EM: f32 = 0.5;
 /// How many problems the strip lists before "and N more".
 const PROBLEM_ROWS: usize = 6;
+/// The advance of one character of the code font, in em of its size: where
+/// the picker starts under the cursor.
+const MONO_ADVANCE_EM: f32 = 0.6;
+/// The furthest column the picker follows the cursor to.
+const PICKER_MAX_COLUMN: usize = 40;
+/// The editor lines the error peek takes below its line, at most.
+const PEEK_LINES: usize = 6;
+/// The error peek's widest, in body-text ems.
+const PEEK_EMS: f32 = 36.0;
 
 /// The mark a body line carries in the gutter.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -71,21 +82,12 @@ pub(super) fn view<'a>(look: Look<'a>, tab: &'a NotebookTab) -> Element<'a, Note
     let Some(text) = &tab.text else {
         return Space::new().boxed();
     };
-    let code = code(look, tab, text);
-    let code: Element<'a, NotebookMsg> = match &tab.picker {
-        Some(picker) => Stack::new()
-            .push(code)
-            .push(super::side::picker_card(look, picker))
-            .width(Length::Fill)
-            .height(Length::Fill)
-            .boxed(),
-        None => code,
-    };
     let mut body: Column<Element<'a, NotebookMsg>> =
-        column![header_strip(look, tab), code].spacing(SP.xs);
-    if let Some(peek) = peek(look, tab) {
-        body = body.push(peek);
+        column![header_strip(look, tab)].spacing(SP.xs);
+    if let Some(find) = &tab.find {
+        body = body.push(super::find::bar(look, find));
     }
+    body = body.push(code(look, tab, text));
     body = body.push(problems(look, tab));
     container(body.height(Length::Fill))
         .padding(SP.s)
@@ -94,6 +96,8 @@ pub(super) fn view<'a>(look: Look<'a>, tab: &'a NotebookTab) -> Element<'a, Note
 }
 
 /// `design.snxnbk · Typst`, "Recompiles as you type" and the error count.
+/// "Recompiles as you type" takes the room left and wraps in it, so a
+/// narrow editor never draws one text over another (#3099).
 fn header_strip<'a>(look: Look<'a>, tab: &NotebookTab) -> Element<'a, NotebookMsg> {
     let r = resolve(look.tokens);
     let file = t!(look.i18n, ids::NOTEBOOK_TAB_EDITOR_FILE, "file" => MAIN_FILE);
@@ -105,10 +109,11 @@ fn header_strip<'a>(look: Look<'a>, tab: &NotebookTab) -> Element<'a, NotebookMs
             .size(TS.dense)
             .color(ti(look.tokens.text))
             .boxed(),
-        Space::new().width(Length::Fill).boxed(),
         text(look.t(ids::NOTEBOOK_TAB_RECOMPILES))
             .size(TS.caption)
             .color(r.ink3)
+            .width(Length::Fill)
+            .align_x(iced::alignment::Horizontal::Right)
             .boxed(),
     ]
     .spacing(SP.s)
@@ -124,7 +129,46 @@ fn header_strip<'a>(look: Look<'a>, tab: &NotebookTab) -> Element<'a, NotebookMs
     strip.boxed()
 }
 
-/// The gutter and the editor, scrolled together.
+/// A card drawn under a line of the code.
+struct Anchored<'a> {
+    card: Element<'a, NotebookMsg>,
+    /// The 0-based body line it sits under.
+    line: usize,
+    /// Its left edge from the code's, in pixels.
+    left: f32,
+    /// The lines it may take below `line`: the code keeps that room.
+    room: usize,
+}
+
+/// The picker under the cursor while it is open, else the first error's
+/// peek under its line.
+fn anchored<'a>(look: Look<'a>, tab: &'a NotebookTab, text: &NotebookText) -> Option<Anchored<'a>> {
+    if let Some(picker) = &tab.picker {
+        let (line, index) = text.cursor();
+        let column = text
+            .content
+            .line(line)
+            .and_then(|typed| typed.text.get(..index).map(|before| before.chars().count()))
+            .unwrap_or(0);
+        let advance = TS.body * MONO_ADVANCE_EM;
+        return Some(Anchored {
+            card: super::picker::card(look, picker),
+            line,
+            left: SP.m + column.min(PICKER_MAX_COLUMN) as f32 * advance,
+            room: super::picker::CARD_LINES,
+        });
+    }
+    let (line, card) = peek(look, tab)?;
+    Some(Anchored {
+        card,
+        line,
+        left: SP.m,
+        room: PEEK_LINES,
+    })
+}
+
+/// The gutter and the editor, scrolled together, with the anchored card
+/// over the code.
 fn code<'a>(
     look: Look<'a>,
     tab: &'a NotebookTab,
@@ -136,6 +180,11 @@ fn code<'a>(
     let line_px = TS.body * LINE_EM;
     let marks = marks(look.doc, tab);
     let (cursor_line, _) = text.cursor();
+    let found_line = tab
+        .find
+        .as_ref()
+        .and_then(|find| find.selected())
+        .map(|found| found.line);
     let (placeholder, value, selection) = (r.ink4, ti(tokens.text), ti(tokens.selection));
     let editor = text_editor(&text.content)
         .on_action(move |action| NotebookMsg::TextActed {
@@ -156,8 +205,8 @@ fn code<'a>(
             selection,
         })
         .highlight_with::<NotebookHighlighter>(
-            text.highlights.clone(),
-            move |token: Token, _: &Theme| colours.style(token),
+            Paints::new(text.highlights.clone(), tab.find.as_ref()),
+            move |paint: Paint, _: &Theme| colours.style(paint),
         );
     let lines = text.content.line_count().max(1);
     let mut wash: Column<Element<'a, NotebookMsg>> = Column::new();
@@ -170,6 +219,7 @@ fn code<'a>(
         let band = match mark {
             Some(Mark::Error) => Some(r.err_soft),
             Some(Mark::Warning) => Some(r.warn_soft),
+            None if found_line == Some(line) => Some(r.accent_soft),
             None if line == cursor_line => Some(r.raised),
             None => None,
         };
@@ -185,10 +235,38 @@ fn code<'a>(
         );
         gutter = gutter.push(gutter_row(look, look.doc.file_line(line), mark, line_px));
     }
-    let code = Stack::new()
-        .push(editor.boxed())
+    let anchored = anchored(look, tab, text);
+    // A card near the last line keeps its room: the code grows under it.
+    let base_lines = anchored
+        .as_ref()
+        .map_or(lines, |card| lines.max(card.line + 1 + card.room));
+    let base: Element<'a, NotebookMsg> = if base_lines > lines {
+        container(editor)
+            .width(Length::Fill)
+            .height(Length::Fixed(base_lines as f32 * line_px))
+            .boxed()
+    } else {
+        editor.boxed()
+    };
+    let mut code = Stack::new()
+        .push(base)
         .push_under(wash.boxed())
         .width(Length::Fill);
+    if let Some(card) = anchored {
+        let at = Padding {
+            top: (card.line + 1) as f32 * line_px,
+            left: card.left,
+            right: SP.m,
+            bottom: 0.0,
+        };
+        code = code.push(
+            container(card.card)
+                .padding(at)
+                .width(Length::Fill)
+                .height(Length::Fill)
+                .boxed(),
+        );
+    }
     let mut rows: Column<Element<'a, NotebookMsg>> = Column::new().padding([SP.s, 0.0]);
     if look.doc.header_lines > 0 {
         rows = rows.push(header_row(look, tab, line_px));
@@ -288,9 +366,11 @@ fn header_row<'a>(look: Look<'a>, _tab: &NotebookTab, line_px: f32) -> Element<'
     .boxed()
 }
 
-/// The first error of the notebook file with its hints, and Go to error.
-fn peek<'a>(look: Look<'a>, tab: &'a NotebookTab) -> Option<Element<'a, NotebookMsg>> {
+/// The first error of the notebook file with its hints, and Go to error,
+/// with the 0-based body line it is drawn under.
+fn peek<'a>(look: Look<'a>, tab: &'a NotebookTab) -> Option<(usize, Element<'a, NotebookMsg>)> {
     let first = main_problems(tab).find(|d| d.severity == DiagnosticSeverity::Error)?;
+    let line = look.doc.body_line(first.line)?;
     let mut lines: Column<Element<'a, NotebookMsg>> = column![
         text(user(first.message.clone()))
             .size(TS.body)
@@ -309,21 +389,21 @@ fn peek<'a>(look: Look<'a>, tab: &'a NotebookTab) -> Option<Element<'a, Notebook
             line: first.line,
         });
     let (fill, ink) = crate::styles::pill_colors(look.tokens, crate::styles::PillTone::Err);
-    Some(
-        container(row![lines.width(Length::Fill).boxed(), go.boxed()].spacing(SP.s))
-            .padding([SP.s, SP.m])
-            .width(Length::Fill)
-            .style(move |_: &Theme| container::Style {
-                background: Some(Background::Color(fill)),
-                text_color: Some(ink),
-                border: Border {
-                    radius: Radii::GRAPHITE.control.into(),
-                    ..Border::default()
-                },
-                ..container::Style::default()
-            })
-            .boxed(),
-    )
+    let card = container(row![lines.width(Length::Fill).boxed(), go.boxed()].spacing(SP.s))
+        .padding([SP.s, SP.m])
+        .width(Length::Fill)
+        .max_width(TS.body * PEEK_EMS)
+        .style(move |_: &Theme| container::Style {
+            background: Some(Background::Color(fill)),
+            text_color: Some(ink),
+            border: Border {
+                radius: Radii::GRAPHITE.control.into(),
+                ..Border::default()
+            },
+            ..container::Style::default()
+        })
+        .boxed();
+    Some((line, card))
 }
 
 /// The Problems strip: every problem of the newest compile with its
@@ -398,7 +478,7 @@ fn problem_row<'a>(look: Look<'a>, problem: &Diagnostic) -> Element<'a, Notebook
         .boxed()
 }
 
-/// The Typst colours, from the theme.
+/// The Typst colours and the find bar's, from the theme.
 #[derive(Clone, Copy)]
 struct Colours {
     heading: Color,
@@ -410,6 +490,8 @@ struct Colours {
     label: Color,
     comment: Color,
     keyword: Color,
+    found: Color,
+    current: Color,
 }
 
 impl Colours {
@@ -425,10 +507,17 @@ impl Colours {
             label: r.info,
             comment: r.ink4,
             keyword: r.accent_text,
+            found: ti(look.tokens.accent),
+            current: r.accent_soft_ink,
         }
     }
 
-    fn style(self, token: Token) -> highlighter::Style {
+    fn style(self, paint: Paint) -> highlighter::Style {
+        let token = match paint {
+            Paint::Typst(token) => token,
+            Paint::Found => return plain(self.found),
+            Paint::Current => return plain(self.current),
+        };
         let (color, font) = match token {
             Token::Heading => (self.heading, None),
             Token::Function => (self.function, None),
@@ -445,6 +534,13 @@ impl Colours {
             color: Some(color),
             style: font,
         }
+    }
+}
+
+fn plain(color: Color) -> highlighter::Style {
+    highlighter::Style {
+        color: Some(color),
+        style: None,
     }
 }
 
