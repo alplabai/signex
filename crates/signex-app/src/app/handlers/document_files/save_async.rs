@@ -50,7 +50,7 @@ impl Signex {
     }
 
     /// File ▸ Save As of the sheet at `from` onto its own file, `target` in
-    /// any spelling ([`Self::is_same_document_file`]): compared with what
+    /// any spelling ([`Self::is_save_as_onto_own_file`]): compared with what
     /// `from` was loaded or last saved as, like Ctrl+S, except that a file
     /// deleted or moved away is written, as Save As always did. Another
     /// spelling is written and keyed as typed, as before (#2677).

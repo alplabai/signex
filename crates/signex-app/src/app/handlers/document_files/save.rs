@@ -373,12 +373,13 @@ impl Signex {
                 file_label(&path)
             );
         }
-        // Onto its own file, in any spelling (#2677), it is a plain save: no
-        // new document, so the id stays (#2172). It is compared with disk like
-        // Ctrl+S, so a file another program changed raises the card instead
-        // of being replaced; a file deleted or moved away is written, as
-        // before; a gone folder raises Folder Missing on Disk.
-        if self.is_same_document_file(from_path, &path) {
+        // Onto its own file, in any spelling a decided probe folds (#2677),
+        // it is a plain save: no new document, so the id stays (#2172). It is
+        // compared with disk like Ctrl+S, so a file another program changed
+        // raises the card instead of being replaced; a file deleted or moved
+        // away is written, as before; a gone folder raises Folder Missing on
+        // Disk.
+        if self.is_save_as_onto_own_file(from_path, &path) {
             return self.begin_schematic_save_onto_own_file(from_path.to_path_buf(), path);
         }
         // The tab keeps its old path and title until the write succeeds.
@@ -447,10 +448,10 @@ impl Signex {
                 to_path.display()
             ));
         }
-        // Onto its own file, in any spelling, it is Ctrl+S: merged into what
-        // is on disk, so another writer's change to a sibling primitive
-        // survives, and no re-key (#2676).
-        if self.is_same_document_file(from_path, to_path) {
+        // Onto its own file, in any spelling a decided probe folds, it is
+        // Ctrl+S: merged into what is on disk, so another writer's change to
+        // a sibling primitive survives, and no re-key (#2676).
+        if self.is_save_as_onto_own_file(from_path, to_path) {
             return self.save_primitive_tab_at(from_path);
         }
 

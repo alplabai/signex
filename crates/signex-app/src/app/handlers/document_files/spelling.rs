@@ -54,10 +54,18 @@ impl Signex {
 
     /// Whether `to` names the file the document at `from` already is, under
     /// the identity rule open and Ctrl+S use (case, NFC / NFD, `.` and `..`).
-    /// The one answer behind "is this Save As onto its own file".
+    /// Folds while the directory's rule is undecided, as open does.
     pub(crate) fn is_same_document_file(&self, from: &Path, to: &Path) -> bool {
         let fold = self.identity_fold_for(from);
         path_key_with(from, fold) == path_key_with(to, fold)
+    }
+
+    /// Whether File ▸ Save As of the document at `from` onto `to` is a save
+    /// onto its own file (#2676 / #2677). Another spelling counts only once a
+    /// probe decided the rule: on an undecided volume it may be a separate
+    /// file the user picked, which is then written as typed.
+    pub(crate) fn is_save_as_onto_own_file(&self, from: &Path, to: &Path) -> bool {
+        from == to || (self.identity_decision(from).decided && self.is_same_document_file(from, to))
     }
 
     /// Settle an open request against the documents already held. A path that
