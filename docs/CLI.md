@@ -40,7 +40,8 @@ Signex".
 | `--attach` | only work through a running Signex; fail (exit 2) if none has the project open |
 | `--headless` | only run headless; fail (exit 2) if a running Signex has the project open |
 | `--keep-going` | run the rest after a refused or failed command (default: stop at the first) |
-| `--save` | allow commands that write files (capability `save`) |
+| `--mode <mode>` | what the run may do without a person's yes (#2274): `plan` (reads only), `manual` (edits and writes ask the person of a running Signex; refused headless), `auto-edit` (the default: reads and edits) or `full-auto` (also saves). See "Permission modes" |
+| `--save` | the same as `--mode full-auto`: also allow commands that write files (capability `save`) |
 | `--dry-run` | run every command with `dry_run=true`: a wire or bus run reports and changes nothing. A read-only query and `open_document` run as given; any other command without that operand is refused, and so is `--dry-run` together with `--save` or `--allow save`. `--dry-run` cannot dry-run a placement in an attached run (placements reach a running Signex only through `apply_edits`, which has no `dry_run` operand); put `dry_run=true` on a wire or bus edit inside `apply_edits` instead (the other placements take no `dry_run`) |
 | `--allow <caps>` | also allow capabilities (comma list) |
 | `--allow-path <dir>` | also allow paths inside `<dir>` (repeatable) |
@@ -1158,7 +1159,9 @@ checks with `check_erc`. `toggle_live_erc` turns the preference (`live_erc`
 in `prefs.json`, on by default) on or off: `enabled` sets it, and without it
 the command flips it, as its palette row does. It needs no capability beyond
 `read`; a headless run writes the preference under its own config root,
-never the user's. It names no document, so the agent channel refuses it: a
+never the user's (the one exception is the keyboard profile file that
+`keymap_assign` and `keymap_clear` write, see "No code execution, no
+network" below). It names no document, so the agent channel refuses it: a
 person's preference is theirs. The answer is the preference after the call
 and whether the call changed it:
 
@@ -3117,6 +3120,41 @@ run holds exclusively in another one. Known limit: a lock is only looked at in
 those other folders, not taken, so two apps that name different folders and
 start at the same moment can still both pass.
 
+## Permission modes
+
+`--mode` (#2274, decided by Caner on 2026-11-27) is the run's side of the
+agent channel's permission modes ([AGENT_SOCKET.md](AGENT_SOCKET.md),
+"Permission modes"). It picks the capabilities the run holds; `--allow`
+adds groups on top:
+
+| `--mode` | Holds | Headless | Attached to a running Signex |
+|---|---|---|---|
+| `plan` | `read` | edits and writes refused | the same |
+| `manual` | `read` | edits and writes refused: there is no person to ask | edits and saves are sent, and the app asks its person for each; exports and library writes are refused here and never reach the app |
+| `auto-edit` (default) | `read`, `edit` | writes refused unless `--allow` names them | the same |
+| `full-auto` (`--save`) | `read`, `edit`, `save` | as headless runs with `--save` always did | the same |
+
+- With no `--mode` and no `--save` a run is `auto-edit`: the `read,edit` it
+  always held, so a script that ran before still runs.
+- `--save` is `--mode full-auto`; giving both is fine, but `--save` (or
+  `--mode full-auto`) with another `--mode` is refused, and so is
+  `--dry-run` with either ("--dry-run changes nothing").
+- `plan` and `manual` take no `--allow` of a group they would refuse or ask
+  about (`--allow read` is accepted). So an attached `manual` run is
+  stricter than the app's own Manual mode: the app would ask about an
+  export or a library write, but the run never sends one (`export` and
+  `library-write` need `auto-edit` or `full-auto` with `--allow`).
+- A refused command names the mode and the flag that gives its capability:
+  "`save_document` needs the `save` capability; pass --save (--mode
+  full-auto)", or "...; the run's mode is plan, which only reads; pass
+  --mode auto-edit". The end-of-run log names the mode when it did not save.
+- Attached, each request carries the run's mode and the app applies the
+  stricter of it and the person's mode for the project, so neither side can
+  widen the other: a `full-auto` run in a Manual project still asks before
+  each edit, and a `plan` run in a Full auto project still only reads. A
+  request the app asks about is answered when the person answers, or refused
+  after 60 s.
+
 ## Security
 
 The input may come from an agent that read untrusted text, so every rule below
@@ -3174,8 +3212,8 @@ is enforced before the app sees a command.
   document with unsaved changes closes its tab and parks the edits in memory,
   as in the GUI; the end-of-run log lists the sheet as unsaved.
 - **No code execution, no network.** The run uses a throwaway config root,
-  never the user's, with one carve-out (#2495, decided for Caner overnight
-  2026-11-26, to confirm): `keymap_assign` and `keymap_clear` read and write
+  never the user's, with one carve-out (#2495, confirmed by Caner on
+  2026-11-27, #3036): `keymap_assign` and `keymap_clear` read and write
   the user's own `keyboard_shortcuts.toml`, the file the app loads its
   keyboard profiles from, through `atomic_write`. They need the `save`
   capability, refuse a built-in profile and refuse a file that does not

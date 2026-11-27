@@ -4,8 +4,9 @@
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 
-use crate::capability::{self, Capability};
 use crate::input::Limits;
+use signex_app::keymap::capability::{self, Capability};
+use signex_app::keymap::permission::AgentPermissionMode;
 
 pub mod library;
 pub mod library_check;
@@ -48,7 +49,11 @@ OPTIONS (run):
     --headless              only run headless; fail if a running Signex has
                             the project open
     --keep-going            run the rest after a refused or failed command
-    --save                  allow commands that write files (capability `save`)
+    --mode <mode>           what the run may do without a person's yes: plan
+                            (read only), manual (edits and writes ask the person
+                            in a running Signex; refused headless), auto-edit
+                            (edits; the default) or full-auto (edits and saves)
+    --save                  the same as --mode full-auto (capability `save`)
     --dry-run               run every command with dry_run=true (a wire or bus run
                             reports and changes nothing); not with --save
     --allow <caps>          also allow capabilities: read, edit, save, export,
@@ -116,6 +121,9 @@ pub struct RunOptions {
     pub keep_going: bool,
     /// Every command runs with `dry_run=true` (#2199).
     pub dry_run: bool,
+    /// The run's permission mode (#2274): `--mode`, `--save` for full-auto,
+    /// auto-edit when neither is given.
+    pub mode: AgentPermissionMode,
     pub capabilities: BTreeSet<Capability>,
     pub allow_paths: Vec<PathBuf>,
     pub limits: Limits,
@@ -161,13 +169,17 @@ fn parse_run(mut args: impl Iterator<Item = String>) -> Result<RunOptions, Strin
     let mut positional: Vec<String> = Vec::new();
     let mut operands: Vec<String> = Vec::new();
     let (mut attach, mut headless) = (false, false);
+    // The flag that set the mode, and the mode.
+    let mut mode: Option<(String, AgentPermissionMode)> = None;
+    let mut allowed = BTreeSet::new();
     let mut options = RunOptions {
         project: PathBuf::new(),
         route: Route::Auto,
         single: None,
         keep_going: false,
         dry_run: false,
-        capabilities: Capability::DEFAULT.into_iter().collect(),
+        mode: AgentPermissionMode::AutoEdit,
+        capabilities: BTreeSet::new(),
         allow_paths: Vec::new(),
         limits: Limits::default(),
         status_exit: false,
@@ -179,12 +191,15 @@ fn parse_run(mut args: impl Iterator<Item = String>) -> Result<RunOptions, Strin
             "--headless" => headless = true,
             "--keep-going" => options.keep_going = true,
             "--dry-run" => options.dry_run = true,
-            "--save" => {
-                options.capabilities.insert(Capability::Save);
+            "--save" => pick_mode(&mut mode, "--save", AgentPermissionMode::FullAuto)?,
+            "--mode" => {
+                let name = value("--mode")?;
+                let picked = AgentPermissionMode::from_name(&name).ok_or_else(|| {
+                    format!("--mode is one of plan, manual, auto-edit or full-auto, not `{name}`")
+                })?;
+                pick_mode(&mut mode, &format!("--mode {name}"), picked)?;
             }
-            "--allow" => options
-                .capabilities
-                .extend(capability::parse_list(&value("--allow")?)?),
+            "--allow" => allowed.extend(capability::parse_list(&value("--allow")?)?),
             "--allow-path" => options
                 .allow_paths
                 .push(PathBuf::from(value("--allow-path")?)),
@@ -204,8 +219,13 @@ fn parse_run(mut args: impl Iterator<Item = String>) -> Result<RunOptions, Strin
             _ => positional.push(arg),
         }
     }
+    options.mode = mode.map_or(AgentPermissionMode::AutoEdit, |(_, mode)| mode);
+    options.capabilities = mode_capabilities(options.mode, allowed)?;
     if options.dry_run && options.capabilities.contains(&Capability::Save) {
-        return Err("--dry-run changes nothing, so it cannot be combined with --save".into());
+        return Err(
+            "--dry-run changes nothing, so it cannot be combined with --save or --mode full-auto"
+                .into(),
+        );
     }
     options.route = match (attach, headless) {
         (true, true) => return Err("--attach and --headless exclude each other".into()),
@@ -227,6 +247,51 @@ fn parse_run(mut args: impl Iterator<Item = String>) -> Result<RunOptions, Strin
         return Err(format!("unexpected argument `{extra}`"));
     }
     Ok(options)
+}
+
+/// Take the mode `flag` asks for; a second flag that asks for another one
+/// is refused (`--save` is `--mode full-auto`).
+fn pick_mode(
+    mode: &mut Option<(String, AgentPermissionMode)>,
+    flag: &str,
+    picked: AgentPermissionMode,
+) -> Result<(), String> {
+    match mode {
+        Some((earlier, was)) if *was != picked => {
+            Err(format!("{earlier} and {flag} ask for different modes"))
+        }
+        Some(_) => Ok(()),
+        None => {
+            *mode = Some((flag.to_string(), picked));
+            Ok(())
+        }
+    }
+}
+
+/// What a run in `mode` holds (#2274), with the groups `--allow` adds. Plan
+/// reads; Manual reads unasked, and its edits and writes go to the person of
+/// an attached Signex (`Policy::authorize_in`); Auto-edit edits; Full auto
+/// also saves, as `--save` did. Plan and Manual take no `--allow` of a group
+/// they would ask about.
+fn mode_capabilities(
+    mode: AgentPermissionMode,
+    allowed: BTreeSet<Capability>,
+) -> Result<BTreeSet<Capability>, String> {
+    let preset: &[Capability] = match mode {
+        AgentPermissionMode::Plan | AgentPermissionMode::Manual => &[Capability::Read],
+        AgentPermissionMode::AutoEdit => &Capability::DEFAULT,
+        AgentPermissionMode::FullAuto => &[Capability::Read, Capability::Edit, Capability::Save],
+    };
+    let asks = matches!(
+        mode,
+        AgentPermissionMode::Plan | AgentPermissionMode::Manual
+    );
+    if let Some(cap) = allowed.iter().find(|cap| asks && **cap != Capability::Read) {
+        return Err(format!(
+            "--mode {mode} does not run `{cap}` unasked, so it cannot be combined with --allow {cap}"
+        ));
+    }
+    Ok(preset.iter().copied().chain(allowed).collect())
 }
 
 fn number<T: std::str::FromStr>(flag: &str, text: &str) -> Result<T, String> {
@@ -346,6 +411,63 @@ mod tests {
         );
         let both = parse_args(&["run", "p", "--attach", "--headless"]).unwrap_err();
         assert!(both.contains("exclude each other"), "{both}");
+    }
+
+    /// #2274: `--mode` picks what the run holds; a run that names none is
+    /// auto-edit (read and edit, as before).
+    #[test]
+    fn a_mode_sets_the_runs_capabilities() {
+        use AgentPermissionMode as M;
+        use Capability as C;
+        for (name, mode, held) in [
+            ("plan", M::Plan, &[C::Read][..]),
+            ("manual", M::Manual, &[C::Read][..]),
+            ("auto-edit", M::AutoEdit, &[C::Read, C::Edit][..]),
+            ("full-auto", M::FullAuto, &[C::Read, C::Edit, C::Save][..]),
+        ] {
+            let options = run(&["run", "p.snxprj", "--mode", name]);
+            assert_eq!(options.mode, mode, "{name}");
+            assert_eq!(
+                options.capabilities,
+                held.iter().copied().collect::<BTreeSet<_>>(),
+                "{name}"
+            );
+        }
+        assert_eq!(run(&["run", "p.snxprj"]).mode, M::AutoEdit);
+        let wrong = parse_args(&["run", "p", "--mode", "yolo"]).unwrap_err();
+        assert!(wrong.contains("not `yolo`"), "{wrong}");
+    }
+
+    /// #2274: `--save` stays, as `--mode full-auto`.
+    #[test]
+    fn save_is_the_full_auto_mode() {
+        let save = run(&["run", "p.snxprj", "--save"]);
+        let full = run(&["run", "p.snxprj", "--mode", "full-auto"]);
+        assert_eq!(save, full);
+        let both = run(&["run", "p.snxprj", "--save", "--mode", "full-auto"]);
+        assert_eq!(both, full);
+        let clash = parse_args(&["run", "p", "--save", "--mode", "plan"]).unwrap_err();
+        assert!(clash.contains("ask for different modes"), "{clash}");
+    }
+
+    /// #2274: a dry run with full-auto is refused as one with `--save` is,
+    /// and Plan or Manual take no `--allow` of a group they ask about.
+    #[test]
+    fn a_mode_refuses_what_contradicts_it() {
+        for args in [
+            &["run", "p", "--dry-run", "--mode", "full-auto"][..],
+            &["run", "p", "--mode", "full-auto", "--dry-run"][..],
+        ] {
+            let err = parse_args(args).unwrap_err();
+            assert!(err.contains("--dry-run changes nothing"), "{args:?}: {err}");
+        }
+        let err = parse_args(&["run", "p", "--mode", "plan", "--allow", "edit"]).unwrap_err();
+        assert!(
+            err.contains("cannot be combined with --allow edit"),
+            "{err}"
+        );
+        let read = run(&["run", "p.snxprj", "--mode", "manual", "--allow", "read"]);
+        assert_eq!(read.capabilities, BTreeSet::from([Capability::Read]));
     }
 
     #[test]

@@ -269,7 +269,7 @@ fn an_id_outside_the_owners_prefix_is_refused() {
         refusal(&[&BAD_LOCAL]),
         RegisterError::InvalidId("ext.sample.Say".into())
     );
-    // Orchestrator decision 2026-11-25: one segment after the name.
+    // One segment after the name: docs/DECISIONS.md, 2026-11-25 "Extension ids".
     assert_eq!(
         refusal(&[&TWO_SEGMENTS]),
         RegisterError::InvalidId("ext.sample.say.hello".into())

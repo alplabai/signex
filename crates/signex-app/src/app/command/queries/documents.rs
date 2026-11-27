@@ -116,23 +116,12 @@ impl Signex {
 
     /// How a board in view is turned on screen (#2316): the main window's
     /// canvas while it shows the board, else an undocked window's; `null`
-    /// while no window shows it.
+    /// while no window shows it (and so always in a headless run).
     fn board_view_details(&self, entry: &DocumentEntry) -> Value {
         let Some(path) = entry.path.as_deref() else {
             return Value::Null;
         };
-        let shown_in_main =
-            self.has_active_pcb() && self.active_tab_path().as_deref() == Some(path);
-        let angle = if shown_in_main {
-            Some(self.interaction_state.pcb_canvas.view_rotation_deg())
-        } else {
-            self.interaction_state
-                .pcb_canvases
-                .iter()
-                .find(|(id, _)| self.undocked_pcb_path(**id).as_deref() == Some(path))
-                .map(|(_, canvas)| canvas.view_rotation_deg())
-        };
-        json!({ "view_rotation_deg": angle })
+        json!({ "view_rotation_deg": self.board_view_angle(path) })
     }
 
     fn sheet_details(&self, entry: &DocumentEntry) -> Value {

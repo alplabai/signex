@@ -61,7 +61,9 @@ pub struct EditEntry {
 pub struct AccessEntry {
     pub v: u64,
     pub ts: String,
-    /// `accepted`, `refused`, `closed`, `grants`, `started` or `ended`.
+    /// `accepted`, `refused`, `closed`, `grants`, `started` or `ended`; for
+    /// the permission modes (#2274) `approval_asked`, `approved`,
+    /// `approved_for_session`, `denied`, `approval_timed_out` or `mode`.
     pub event: String,
     /// `socket` (the running app) or `headless`.
     pub mode: String,

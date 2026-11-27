@@ -2,13 +2,24 @@
 //! it lives in the canvas camera (`pcb_canvas::BoardCamera`), so nothing here
 //! touches the board, its undo history or its dirty mark.
 
+use std::path::Path;
+
 use iced::Task;
 use iced::widget::operation;
-use signex_i18n::{ids, t};
+use signex_i18n::{Translatable, ids, t};
 
 use crate::app::contracts::VIEW_ANGLE_INPUT_ID;
-use crate::app::{Message, Signex, ViewAngleEntry, ViewRotationMsg};
+use crate::app::document_ids::{DocumentEntry, DocumentKind};
+use crate::app::{Message, PcbMsg, Signex, ViewAngleEntry, ViewRotationMsg};
 use crate::status_bar::ViewAngleReadout;
+
+/// Where a board is in view: the main window's canvas or an undocked
+/// window's.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum BoardViewWindow {
+    Main,
+    Undocked(iced::window::Id),
+}
 
 impl Signex {
     /// Apply `event` to the board canvas in the main slot: the main window's,
@@ -94,6 +105,77 @@ impl Signex {
             // An open field would show the angle it was opened at.
             self.ui_state.pcb_view_angle_entry = None;
         }
+    }
+
+    /// The window whose canvas shows the board at `path`, the main window
+    /// first, else the undocked window with the lowest id (so the pick does
+    /// not hang on map order); `None` while no window shows it, as in a
+    /// headless run, which has none. `document_info` and the agent's `view_rotate` (#2550) both
+    /// read it.
+    pub(crate) fn board_view_window(&self, path: &Path) -> Option<BoardViewWindow> {
+        let in_main = self.ui_state.main_window_id.is_some()
+            && self.has_active_pcb()
+            && self.active_tab_path().as_deref() == Some(path);
+        if in_main {
+            return Some(BoardViewWindow::Main);
+        }
+        self.interaction_state
+            .pcb_canvases
+            .keys()
+            .copied()
+            .filter(|id| self.undocked_pcb_path(*id).as_deref() == Some(path))
+            .min()
+            .map(BoardViewWindow::Undocked)
+    }
+
+    /// How the board at `path` is turned on screen; `None` while no window
+    /// shows it.
+    pub(crate) fn board_view_angle(&self, path: &Path) -> Option<f32> {
+        match self.board_view_window(path)? {
+            BoardViewWindow::Main => Some(self.interaction_state.pcb_canvas.view_rotation_deg()),
+            BoardViewWindow::Undocked(id) => self
+                .interaction_state
+                .pcb_canvases
+                .get(&id)
+                .map(|canvas| canvas.view_rotation_deg()),
+        }
+    }
+
+    /// `view_rotate document=<board>` (#2550): turn the view of the board
+    /// `entry` names by `degrees`, in the window that shows it, as its View
+    /// row turns it there, and answer `{document, name, view_rotation_deg}`.
+    /// Refused for a document that is not a board or that no window shows.
+    pub(crate) fn turn_board_view_of(
+        &mut self,
+        entry: &DocumentEntry,
+        degrees: f32,
+    ) -> Result<(serde_json::Value, Task<Message>), Translatable> {
+        let name = entry.name.as_str();
+        let path = match (&entry.path, entry.kind) {
+            (Some(path), DocumentKind::Pcb) => path.clone(),
+            _ => {
+                return Err(Translatable::new(ids::COMMAND_NEEDS_BOARD_VIEW_NOT_A_BOARD)
+                    .arg("document", name));
+            }
+        };
+        let Some(window) = self.board_view_window(&path) else {
+            return Err(
+                Translatable::new(ids::COMMAND_NEEDS_BOARD_VIEW_NOT_SHOWN).arg("document", name)
+            );
+        };
+        let event = ViewRotationMsg::TurnedBy(degrees);
+        let task = match window {
+            BoardViewWindow::Main => self.update(Message::Pcb(PcbMsg::ViewRotation(event))),
+            BoardViewWindow::Undocked(window) => {
+                self.update(Message::Pcb(PcbMsg::ViewRotationInWindow { window, event }))
+            }
+        };
+        let answer = serde_json::json!({
+            "document": entry.id.map(|id| id.to_string()),
+            "name": name,
+            "view_rotation_deg": self.board_view_angle(&path),
+        });
+        Ok((answer, task))
     }
 
     /// The view angle of the board canvas `window` shows, if it shows one.

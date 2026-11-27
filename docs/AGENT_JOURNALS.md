@@ -9,7 +9,7 @@ partial last line, and YAML's implicit typing reads `NO` as `false`).
 | File | What |
 |---|---|
 | `agent-edits.jsonl` | every agent command that changes a document, or writes or closes one (a `mutates_doc` command, `save_document`, `save_document_as`, `new_document`, `new_project_with_profile`, `close_active_document`), whatever came of it |
-| `agent-access.jsonl` | a connection accepted, refused (with the reason) or closed; the rights a client reported; a headless run's start and end |
+| `agent-access.jsonl` | a connection accepted, refused (with the reason) or closed; the rights a client reported; a headless run's start and end; the permission mode's asks, answers, timeouts and mode changes (#2274) |
 
 Read queries are not logged one by one: the access record covers them.
 Journals are not documents: they never mark one dirty and are not part of Save
@@ -35,7 +35,10 @@ replayable line by line (`replayable: false`: one line alone cannot replay the
 all-or-nothing group); group replay is future work.
 
 An access line: `ts`, `event` (`accepted`, `refused`, `closed`, `grants`,
-`started`, `ended`), `mode` (`socket` or `headless`), `pid`, `client`, `reason`,
+`started`, `ended`, and for the permission modes `approval_asked`, `approved`,
+`approved_for_session`, `denied`, `approval_timed_out` and `mode`, #2274),
+`mode` (`socket` or `headless`), `pid`, `client`, `reason` (for a permission
+line the command and the document's name, or the new mode's name),
 `capabilities` (`read`, `edit`, `save`, ..., `allow-path:<dir>`) and, when
 something was cut, `truncated`.
 

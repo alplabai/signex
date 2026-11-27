@@ -23,6 +23,8 @@ Two commands, both with capability `edit` in `signex-cli`:
                                                 "document": "power.snxsch"}}]}}
 ```
 
+On the agent socket both are edits for the person's permission mode, which may ask them first (#2274, [AGENT_SOCKET.md](AGENT_SOCKET.md), "Permission modes").
+
 ## apply_edits
 
 - `edits` is a list of existing catalog commands with their operands, the same
