@@ -1098,6 +1098,9 @@ mod chain_tests;
 mod curves;
 #[cfg(test)]
 mod curves_tests;
+mod pin_numbers;
+#[cfg(test)]
+mod pin_numbers_tests;
 mod serde_tsv;
 #[cfg(test)]
 mod tests;
@@ -1109,4 +1112,5 @@ pub use chain::{
     CHAIN_ARC_SAMPLES, CHAIN_ENDPOINT_EPSILON_MM, ChainError, ChainSegment,
     chain_into_closed_contour,
 };
+pub use pin_numbers::duplicate_pin_numbers;
 pub(crate) use serde_tsv::{pins_from_tsv, pins_to_tsv};

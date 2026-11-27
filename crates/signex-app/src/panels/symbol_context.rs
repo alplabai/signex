@@ -272,6 +272,8 @@ pub struct SymbolPinDetails {
     /// Multi-part scoping: 1 = single-part default, 0 = the shared part
     /// (pin appears on every part), 2..N = scoped to that part.
     pub part_number: u8,
+    /// De Morgan body: `0` common to both, `1` normal, `2` alternate.
+    pub body_style: u8,
 }
 
 #[derive(Debug, Clone, PartialEq)]

@@ -140,7 +140,7 @@ pub use primitive::{
     FpGraphic, FpGraphicKind, LayerId, LoadRepair, ModelError, ModelFault, Pad, PadKind, PadShape,
     PinDirection, PinOrientation, PinSymbolKind, Polygon, PrimitiveKind, PrimitiveRef, SimKind,
     SimModel, StepAttachment, Symbol, SymbolFile, SymbolGraphic, SymbolGraphicKind, SymbolPin,
-    chain_into_closed_contour, normalize_arc_endpoints_deg, step_model_hash,
+    chain_into_closed_contour, duplicate_pin_numbers, normalize_arc_endpoints_deg, step_model_hash,
     textconv_footprint_text, unique_copy_name,
 };
 pub use range_filter::{
