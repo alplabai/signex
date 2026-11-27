@@ -1322,6 +1322,14 @@ Browser shows a banner, "Uncommitted changes: N saved file(s) not in version
 control" with the cause and a **Commit now** button that retries the commit.
 The next successful commit records the pending files too.
 
+**Footprint changes in History.** **Show differences…** in the History panel
+shows a footprint file (`.snxfpt`) with each embedded 3D model as one line, its
+encoding, size and the start of its SHA-256, the same line `git diff` shows in
+the library's repository, so a changed model reads as that line before and
+after instead of thousands of lines of model data. Line numbers count the
+lines as shown. A footprint file without a model shows every changed line as
+before.
+
 **Where a new library goes.** **New Library…** suggests
 `<project folder>/<project>-lib/<project>-lib.snxlib`: a folder of its own, made
 when the library is created, so that a library with version control gets its own

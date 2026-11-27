@@ -439,6 +439,81 @@ mod tests {
         );
     }
 
+    /// Commit `body` as `name` in `repo`; the new commit's sha.
+    fn commit_file(repo: &git2::Repository, name: &str, body: &str, msg: &str) -> String {
+        std::fs::write(repo.workdir().unwrap().join(name), body).unwrap();
+        let mut index = repo.index().unwrap();
+        index.add_path(std::path::Path::new(name)).unwrap();
+        index.write().unwrap();
+        let tree = repo.find_tree(index.write_tree().unwrap()).unwrap();
+        let sig = git2::Signature::now("Test", "test@example.com").unwrap();
+        let parent = repo.head().ok().and_then(|h| h.peel_to_commit().ok());
+        let parents: Vec<&git2::Commit<'_>> = parent.iter().collect();
+        repo.commit(Some("HEAD"), &sig, &sig, msg, &tree, &parents)
+            .unwrap()
+            .to_string()
+    }
+
+    /// The base64 lines of the `data` blocks in a footprint file's text.
+    fn model_data_lines(text: &str) -> Vec<String> {
+        let mut inside = false;
+        let mut out = Vec::new();
+        for line in text.lines() {
+            if line.starts_with("data = '''") {
+                inside = true;
+            } else if inside && line.trim_end().ends_with("'''") {
+                inside = false;
+            } else if inside {
+                out.push(line.to_owned());
+            }
+        }
+        out
+    }
+
+    /// #3109: a footprint whose STEP model changed shows the model as its
+    /// summary line, as `signex-cli library textconv` prints it, and none of
+    /// its data, in both Graphite themes.
+    #[test]
+    fn a_footprint_model_change_shows_its_summary_line_not_its_data() {
+        use signex_library::{Footprint, FootprintFile};
+        use signex_types::theme::{ThemeId, theme_tokens};
+
+        let dir = tempfile::tempdir().unwrap();
+        let repo = git2::Repository::init(dir.path()).unwrap();
+        let mut file = FootprintFile::from_footprint(Footprint::empty("R0603"));
+        let uuid = file.footprints[0].uuid;
+        let old_step: Vec<u8> = (0..4000u32).flat_map(|i| i.to_le_bytes()).collect();
+        file.attach_step_model(uuid, "R0603.step", &old_step);
+        let old_text = file.to_toml_string().unwrap();
+        commit_file(&repo, "R0603.snxfpt", &old_text, "base");
+        let new_step: Vec<u8> = (0..5000u32).flat_map(|i| (i * 7).to_le_bytes()).collect();
+        file.attach_step_model(uuid, "R0603.step", &new_step);
+        let new_text = file.to_toml_string().unwrap();
+        let sha = commit_file(&repo, "R0603.snxfpt", &new_text, "model");
+        let data: Vec<String> = model_data_lines(&old_text)
+            .into_iter()
+            .chain(model_data_lines(&new_text))
+            .collect();
+        assert!(!data.is_empty(), "the files embed their model");
+
+        let diff = signex_library::repo_diff::commit_file_diff(dir.path(), &sha, "R0603.snxfpt")
+            .expect("the diff reads");
+        let summary = format!("data = <deflate+base64, {} bytes, sha256 ", new_step.len());
+        for theme in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
+            let mut ctx = context(open(Some(Ok(Arc::new(diff.clone())))));
+            ctx.tokens = theme_tokens(theme);
+            let shown = texts(&ctx);
+            assert!(
+                shown.iter().any(|t| t.starts_with(&summary)),
+                "{theme:?}: {shown:?}"
+            );
+            assert!(
+                !shown.iter().any(|t| data.contains(t)),
+                "{theme:?}: no model data is listed"
+            );
+        }
+    }
+
     /// Differences of another commit stay closed under this one's strip.
     #[test]
     fn differences_of_another_commit_are_not_shown() {

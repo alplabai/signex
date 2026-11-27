@@ -176,6 +176,14 @@ missing, so a user's own value stays.
   off under files git checked out with CRLF would show each of them as
   changed and sweep CRLF into the next commit. The diff driver is added
   either way. A failure here is logged and the open goes on.
+- **In the History panel** (`repo_diff::commit_file_diff`, #3109): the
+  app does not run the git driver. When either side of a `.snxfpt` change
+  holds a model's `data` block, both sides go through
+  `textconv_footprint_text` in-process and are compared with
+  `git2::Patch::from_buffers`, so Show differences… lists the summary line
+  `signex-cli library textconv` prints; its line numbers count the summarised
+  text. A side that is not UTF-8, or a file with no model, takes the plain
+  tree diff unchanged.
 
 ## Save All and rows with staged PDFs (#1728)
 
