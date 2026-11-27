@@ -33,7 +33,8 @@ struct ToolFormSync {
 }
 
 /// Whether `form` was built for another kind of tool than the armed one, so
-/// it is not shown until such a tool is armed again (#2842).
+/// it is not shown until such a tool is armed again (#2842). Tools that
+/// share a kind (every tool of `PrePlacementKind::Other`) share its form.
 fn is_form_of_another_tool(
     form: Option<&PrePlacementData>,
     armed: Option<PrePlacementKind>,
