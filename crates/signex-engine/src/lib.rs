@@ -323,7 +323,7 @@ pub struct Engine {
     taps_before: Option<std::sync::Arc<PinKeys>>,
     /// Pin ends the command in flight left without a dot because
     /// a dot there would merge two nets; named in a notice once it commits.
-    crossed_taps: Vec<signex_types::schematic::Point>,
+    crossed_taps: Vec<transform::CrossedTap>,
     /// The host's id source for the pin dots the engine derives (#2429).
     derived_ids: derived_ids::DerivedIds,
     /// The bare pin contacts and the pin ends of the pre-move sheet, so a drag
