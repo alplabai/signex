@@ -239,7 +239,7 @@ fn is_bundled(spec: &PackageSpec) -> bool {
     *spec == bundled_spec()
 }
 
-fn project_id(path: &str) -> Option<FileId> {
+pub(crate) fn project_id(path: &str) -> Option<FileId> {
     let vpath = VirtualPath::new(format!("/{path}")).ok()?;
     Some(RootedPath::new(VirtualRoot::Project, vpath).intern())
 }

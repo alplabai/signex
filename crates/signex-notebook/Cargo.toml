@@ -22,6 +22,8 @@ thiserror = { workspace = true }
 toml = { workspace = true }
 typst = { workspace = true }
 typst-assets = { workspace = true }
+# The page map (src/page_map.rs): page point to source, line to page.
+typst-ide = { workspace = true }
 typst-layout = { workspace = true }
 typst-pdf = { workspace = true }
 typst-render = { workspace = true }

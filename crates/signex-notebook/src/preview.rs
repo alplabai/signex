@@ -55,6 +55,20 @@ impl PageColours {
     }
 }
 
+/// The `sys.inputs` the preview compiles with (#3093): the preview style
+/// and the names of the stale references, as they print (`R7`, `U3.14`).
+/// The preview style marks a stale reference amber with a warning glyph
+/// and a wavy underline, gives every reference a kind glyph, and makes
+/// each reference a link the page map finds (`page_map.rs`); the PDF
+/// export passes no style, so it prints the plain style with the margin
+/// mark.
+pub fn preview_inputs(stale: &[String]) -> Vec<(String, String)> {
+    vec![
+        ("signex-stale".to_string(), stale.join("\n")),
+        ("signex-style".to_string(), "preview".to_string()),
+    ]
+}
+
 /// `from` at 0 to `to` at 255.
 fn mix(from: u8, to: u8, at: u16) -> u8 {
     let (from, to) = (i32::from(from), i32::from(to));
