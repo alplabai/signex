@@ -548,6 +548,9 @@ fn route_primitive_edit(editor: &mut crate::app::FootprintDocument, msg: Footpri
         // The board host answers it before this router; a footprint has no
         // such button.
         FootprintEditorMsg::SketchImportDxfRequested => {}
+        // The tab's host answers it (`dispatch/library/step_model.rs`): the
+        // file dialog and read are IO, the refusals need the catalog.
+        FootprintEditorMsg::StepModel(_) => {}
     }
 }
 
@@ -757,6 +760,9 @@ fn mutates_footprint_state(msg: &FootprintEditorMsg) -> bool {
         SketchAddFilletsRequested | SketchProfileRolePicked { .. } => false,
         // Opens a file dialog; the import records its own step.
         SketchImportDxfRequested => false,
+        // Attaching or removing a model records its own step, only when it
+        // changes the footprint.
+        StepModel(_) => false,
         // The Mirror card's own state; its OK is `SketchMirrorApplied`.
         SketchMirrorCard(_) => false,
         // All other variants either add/remove/move geometry,

@@ -319,6 +319,13 @@ impl Signex {
         if on_board {
             return self.apply_board_sketch_edit(msg);
         }
+        // The STEP model flow needs the file dialog, a read and the catalog.
+        let msg = match msg {
+            FootprintEditorMsg::StepModel(step) => {
+                return self.handle_footprint_step_model(path, step);
+            }
+            other => other,
+        };
         // v0.26-E — clipboard ops need both `pad_clipboard` and the
         // editor mutable simultaneously, so split-borrow at the call
         // site instead of routing through `apply_footprint_primitive_edit`.

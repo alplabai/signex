@@ -105,6 +105,9 @@ mod settings_tests;
 #[cfg(test)]
 mod stale_row_tests;
 mod start_libraries;
+mod step_model;
+#[cfg(test)]
+mod step_model_tests;
 mod stock_copy;
 mod updates;
 mod use_site;

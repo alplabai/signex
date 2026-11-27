@@ -4,8 +4,9 @@
 //! editor in [`crate::library::editor::standalone`], which re-uses
 //! [`canvas`] / [`layers`] / [`state`] verbatim.
 //!
-//! `body3d`, `preview3d`, and `step_attach` remain on disk for the
-//! eventual standalone Body 3D / STEP attach editor side-pane.
+//! `body3d`, `preview3d` and the STEP model card of `step_attach` remain on
+//! disk for the eventual standalone Body 3D side-pane; `step_attach` also
+//! holds the STEP model flow Tools ▸ Attach STEP Model… drives (#3132).
 
 pub mod active_bar_dropdowns;
 pub mod align_modal;

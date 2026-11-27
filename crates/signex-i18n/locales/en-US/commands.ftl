@@ -760,6 +760,9 @@ cmd-footprint-mode-pads = Switch footprint editor to Pads mode
 cmd-footprint-mode-sketch = Switch footprint editor to Sketch mode
 cmd-footprint-mode-view-3d = Switch footprint editor to 3D View mode
 cmd-footprint-recompute-courtyard-outline = Recompute footprint courtyard outline from pads
+# #3132: picks a .step / .stp file and embeds it in the footprint file.
+cmd-footprint-attach-step = Attach a STEP model to the footprint being edited
+cmd-menu-footprint-attach-step = Attach STEP Model…
 
 cmd-category-edit = Edit
 cmd-category-modify = Modify

@@ -185,6 +185,19 @@ missing, so a user's own value stays.
   text. A side that is not UTF-8, or a file with no model, takes the plain
   tree diff unchanged.
 
+## Attaching a STEP model in the footprint editor (#3132)
+
+Tools ▸ Attach STEP Model… (`footprint_attach_step`) and the Body 3D pane's
+card send `StepModelMsg::AttachRequested` to the footprint tab. The host
+(`app/dispatch/library/step_model.rs`) opens the picker for the footprint
+then being edited (its UUID travels with the answer), reads the file on the
+blocking pool through `read_step_file_to_attach` (extension, regular file,
+`MAX_MODEL_BYTES`, the `ISO-10303-21` header), and lands the bytes with
+`step_attach::attach_to_editor`: one `push_history` step, then
+`FootprintFile::attach_step_model`. Nothing is written until the tab is
+saved, which embeds the model as #3107 does. A refusal, a footprint gone from
+the file or a closed tab is a Messages line and changes nothing.
+
 ## Save All and rows with staged PDFs (#1728)
 
 A staged-PDF row of a Save All stores its PDFs on a worker, and

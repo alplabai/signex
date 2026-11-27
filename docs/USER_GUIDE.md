@@ -425,6 +425,18 @@ its corner draws it taller. **OK** applies; a step that is not a number above
 zero is refused and the dialog stays open. **Cancel** closes the dialog and
 discards the changes.
 
+### The footprint's STEP model
+
+**Tools ▸ Attach STEP Model…** attaches a `.step` or `.stp` file to the
+footprint you are editing (greyed when no footprint editor is in front). Pick
+the file; it is
+read without holding up the window and stored inside the footprint file, so
+the footprint carries its model to any computer. The attach is one undo step
+and makes the tab unsaved; **Save** writes the model. A file that is not a
+STEP file, or is over the 268,435,456-byte model limit, is not attached, and
+the Messages panel says which file and why. Attaching another file replaces
+the footprint's model.
+
 ## 5. Place a symbol
 
 A symbol is a part on the sheet: a resistor, a connector, a chip. Symbols come

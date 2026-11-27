@@ -1220,3 +1220,19 @@ library-supply-manual-over-fetched = Entered by hand in the library; { $distribu
 library-supply-none = No value yet: Refresh All Pricing asks the distributors the row lists
 # The Supply tab's lifecycle picker: no hand-entered value, the fetched one is used.
 library-supply-lifecycle-fetched = From distributor
+# The STEP model card of the footprint being edited (#3132).
+library-step-title = STEP model
+library-step-attach = Attach STEP…
+library-step-remove = Remove
+# $file is the model's original file name.
+library-step-file = File: { $file }
+# $hash is the start of the model's SHA-256.
+library-step-hash = SHA-256: { $hash }
+library-step-help = Attach a .step or .stp file. It is stored in the footprint file.
+# A picked file that is not attached. $file is its name.
+library-step-not-step = { $file } was not attached: it is not a STEP file (.step or .stp).
+# $size and $limit are byte counts.
+library-step-too-large = { $file } was not attached: it is { $size } bytes, over the { $limit }-byte limit for a model.
+# $why is the system's reason.
+library-step-unreadable = { $file } was not attached: { $why }
+library-step-footprint-gone = { $file } was not attached: its footprint is no longer open.

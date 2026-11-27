@@ -651,6 +651,8 @@ pub(crate) fn needs(command: &AppCommandId) -> Option<Needs> {
             Needs::FitTarget
         }
         "cycle_snap_grid_forward" | "open_grid_picker" => Needs::FootprintEditor,
+        // #3132: the STEP file dialog of the footprint being edited.
+        "footprint_attach_step" => Needs::FootprintEditor,
         "toggle_ratsnest"
         // #2879: Shift+E on a board.
         | "cycle_board_snapping"

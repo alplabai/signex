@@ -35,8 +35,9 @@ pub const MODEL_DEFLATE_LEVEL: u32 = 6;
 /// Width of the wrapped base64 lines in `data`.
 const MODEL_DATA_WIDTH: usize = 76;
 
-/// Largest raw model a file may declare or inflate to.
-const MAX_MODEL_BYTES: u64 = 256 * 1024 * 1024;
+/// Largest raw model a file may declare or inflate to, and the largest STEP
+/// file the footprint editor attaches.
+pub const MAX_MODEL_BYTES: u64 = 256 * 1024 * 1024;
 
 /// Stands in for each `data` value until the literal block is spliced in.
 const MODEL_DATA_PLACEHOLDER_PREFIX: &str = "__SIGNEX_MODEL_DATA_a1b2c3d4_";
