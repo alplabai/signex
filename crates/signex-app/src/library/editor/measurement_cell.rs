@@ -251,7 +251,7 @@ fn right_segment<'a>(
             tokens,
             i18n,
         )),
-        Segment::Label(glyph) => Some(unit_label(&glyph, tokens).boxed()),
+        Segment::Label(glyph) => Some(unit_label(&glyph, tokens)),
         Segment::Nothing => None,
     }
 }

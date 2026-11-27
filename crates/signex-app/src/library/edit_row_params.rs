@@ -437,10 +437,10 @@ fn unit_segment<'a>(
     i18n: &I18n,
     send: &(impl Fn(BrowserEditMsg) -> LibraryMessage + Clone + 'a),
 ) -> Option<Element<'a, LibraryMessage>> {
-    let label = |glyph: &str| unit_label(glyph, tokens);
+    let label = |glyph: &str| unit_label::<LibraryMessage>(glyph, tokens);
     match segment {
         UnitSegment::InPrefix => None,
-        UnitSegment::Fixed(u) => Some(label(u.glyph()).boxed()),
+        UnitSegment::Fixed(u) => Some(label(u.glyph())),
         UnitSegment::Menu(selected) => Some(menu_segment(edit, key, selected, tokens, i18n, send)),
         UnitSegment::KeptAsWritten(written) => Some(
             signex_widgets::tooltip(

@@ -3,7 +3,7 @@
 //! the right segment behind a hairline divider, and only the outer corners
 //! are rounded. Without a picker the field keeps all four corners.
 
-use iced::widget::{Container, Space, container, row, text_input as text_input_mod};
+use iced::widget::{Space, container, row, text_input as text_input_mod};
 use iced::{Background, Border, Element, Length, Theme, Widget as _};
 use signex_i18n::{Localized, UserText};
 use signex_types::theme::ThemeTokens;
@@ -115,7 +115,7 @@ pub(crate) fn measurement_slot<'a, M: Clone + 'a>(
 
 /// A read-only right segment: a unit that takes no prefix, or one kept as
 /// written, in the muted mono of the menu face.
-pub(crate) fn unit_label<'a, M: 'a>(glyph: &str, tokens: &ThemeTokens) -> Container<'a, M> {
+pub(crate) fn unit_label<'a, M: 'a>(glyph: &str, tokens: &ThemeTokens) -> Element<'a, M> {
     let ink4 = crate::styles::tokens::resolve(tokens).ink4;
     container(
         text(UserText::new(glyph.to_string()))
@@ -126,6 +126,7 @@ pub(crate) fn unit_label<'a, M: 'a>(glyph: &str, tokens: &ThemeTokens) -> Contai
             .color(ink4),
     )
     .padding([SP.xs + SP.xs, SP.s + SP.xs])
+    .boxed()
 }
 
 /// The hairline between two segments of a slot.

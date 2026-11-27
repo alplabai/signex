@@ -478,7 +478,7 @@ fn bound<'a, M: Clone + 'a>(
         })
     };
     let picker = prefix_menu(menu, b.prefix, on_prefix, tokens, i18n)
-        .unwrap_or_else(|| unit_label(unit.glyph(), tokens).boxed());
+        .unwrap_or_else(|| unit_label(unit.glyph(), tokens));
     container(measurement_slot(number, Some(picker), tokens))
         .width(TS.body * BOUND_WIDTH_EM)
         .boxed()

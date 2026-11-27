@@ -40,7 +40,7 @@ fn changed_paths(root: &Path) -> Vec<String> {
     statuses
         .iter()
         .filter(|entry| entry.status() != git2::Status::CURRENT)
-        .filter_map(|entry| entry.path().map(str::to_owned))
+        .filter_map(|entry| entry.path().ok().map(str::to_owned))
         .collect()
 }
 

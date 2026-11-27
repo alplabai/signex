@@ -683,7 +683,7 @@ fn bound<'a>(
     };
     let shown = (!b.any_prefix).then_some(b.prefix);
     let picker = filter_prefix_menu(menu, shown, on_prefix, tokens, i18n)
-        .unwrap_or_else(|| unit_label(unit.glyph(), tokens).boxed());
+        .unwrap_or_else(|| unit_label(unit.glyph(), tokens));
     container(measurement_slot(number, Some(picker), tokens))
         .width(ROW_TEXT_SIZE * BOUND_WIDTH_EM)
         .boxed()
