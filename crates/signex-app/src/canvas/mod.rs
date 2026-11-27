@@ -1101,6 +1101,8 @@ mod hit_cache_tests;
 #[cfg(test)]
 mod middle_zoom_tests;
 #[cfg(test)]
+mod notebook_badge_pixel_tests;
+#[cfg(test)]
 pub(crate) mod overlay_camera_tests;
 #[cfg(test)]
 mod pan_bench_tests;

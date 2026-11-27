@@ -250,11 +250,18 @@ Signex Standard profile) hides or shows them on every sheet.
   name the part (or one of its pins) or the net. A block naming the part
   twice (`#component("U1")` and `#pin("U1", "3")`) counts once. Power
   ports carry none.
-- The colour is the worst status of those blocks: red for a failing
-  measurement, else amber for an open issue, else green when there are
-  measurements and every one passes, else blue (notes and calculations
-  only; a planned measurement keeps it blue). The blocks are read without a
-  measurement result today, so no badge is red yet.
+- The colour is the worst of those blocks: red for a failing measurement,
+  else amber for an open issue, else green when there are measurements and
+  every one passes, else blue (notes and calculations only). A measurement
+  goes by its verdict, not its status: a Pass verdict counts as passing
+  whether the block says `planned`, `done` or nothing; a Warn verdict, or a
+  measurement with no limit to judge it against (unchecked, the earlier
+  `#annotation(kind: "measurement")` form included), keeps the badge blue.
+  A measurement that a later one `supersedes:` stays on the badge and in
+  its card but no longer counts for the colour.
+- The pennant shows the block count in the count ink (white in Light, the
+  background colour in Dark), drawn after the pennant so the fill never
+  covers it.
 - Hovering a badge shows its card: the part or net with the block count,
   what the colour says, and one line per block (kind, title, status,
   date). Clicking a badge with the Select tool opens the notebook at its
