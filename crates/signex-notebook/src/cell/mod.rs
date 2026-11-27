@@ -24,8 +24,8 @@ pub use cache::{
 };
 pub use inputs::{DesignValues, Field, InputValue, ValueRead, current_inputs, value_reads};
 pub use model::{
-    CELL_FUNCTION, CELL_LANGUAGE, CellProblem, CellProblemKind, PythonCell, cells_in,
-    notebook_cells,
+    CELL_FUNCTION, CELL_LANGUAGE, CellProblem, CellProblemKind, LabelEdit, PythonCell,
+    WRITTEN_LABEL_PREFIX, cells_in, label_unlabelled, notebook_cells,
 };
 pub use page::{PageCell, PageCells, PageFigure, PageValue, caption, note};
 pub use quantity::{Quantity, Unit};
@@ -33,9 +33,12 @@ pub use runner::{
     CellError, CellRun, CellRunner, Figure, NoRuntime, RunOutput, RuntimeStatus, Script,
     ScriptedRunner,
 };
-pub use sandbox::{Access, Refusal, RefusalKind, SANDBOX_RULE, SandboxPolicy, classify, is_inside};
+pub use sandbox::{
+    Access, CELL_WRITE_FOLDERS, Refusal, RefusalKind, SANDBOX_RULE, SandboxPolicy, classify,
+    is_inside, is_native_file,
+};
 pub use schedule::{
     CellState, CellStatus, CellSummary, InputChange, RunContext, RunReport, Trigger, cell_states,
     run_cells, state_of,
 };
-pub use trust::{Trust, TrustAnswers};
+pub use trust::{Trust, TrustAnswers, TrustQuestion};
