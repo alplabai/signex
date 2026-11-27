@@ -14,6 +14,7 @@ use signex_sketch::sketch::{PatternCycle, SketchData};
 use crate::app::FootprintDocument;
 use crate::library::editor::footprint::sketch_conflict::mutate_solve_or_revert;
 use crate::library::editor::footprint::sketch_dispatch::report_solve_failure;
+use crate::library::editor::footprint::sketch_warning::ToolRefusal;
 
 /// The selected pattern, when the sketch still has it.
 pub(super) fn selected_pattern(editor: &FootprintDocument) -> Option<ArrayId> {
@@ -48,8 +49,8 @@ pub(super) fn link_patterns(
 
 /// Report a refused pattern link. The click is recorded as rejected, so
 /// it leaves no undo step and no dirty flag.
-pub(super) fn refuse(editor: &mut FootprintDocument, warning: String) {
-    editor.state.solve_warnings.push(warning);
+pub(super) fn refuse(editor: &mut FootprintDocument, refusal: ToolRefusal) {
+    editor.state.solve_warnings.push(refusal.into());
     editor
         .state
         .conflict

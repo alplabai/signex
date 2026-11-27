@@ -18,6 +18,7 @@
 use chrono::Utc;
 use signex_app::library::editor::footprint::sketch_dispatch::apply_sketch_edit;
 use signex_app::library::editor::footprint::sketch_mode::SketchEdit;
+use signex_app::library::editor::footprint::sketch_warning::{BakeWarning, SketchWarning};
 use signex_app::library::editor::footprint::state::FootprintEditorState;
 use signex_library::primitive::footprint::Footprint;
 use signex_sketch::SketchData;
@@ -178,11 +179,20 @@ fn qfn16_solve_warnings_empty_on_clean_sketch() {
     let mut state = FootprintEditorState::from_footprint(&fp);
     apply_sketch_edit(&mut state, &mut fp, SketchEdit::ForceRebuild).unwrap();
 
-    let unrelated_warnings: Vec<&String> = state
+    // A pad feature the bake ignores is not an error.
+    let unrelated_warnings: Vec<&SketchWarning> = state
         .solve_warnings
         .iter()
         .filter(|w| {
-            !w.contains("ignored") && !w.contains("deferred") && !w.contains("approximated")
+            !matches!(
+                w,
+                SketchWarning::Bake(
+                    BakeWarning::FiducialPasteIgnored { .. }
+                        | BakeWarning::FiducialDrillIgnored { .. }
+                        | BakeWarning::PasteGridIgnored { .. }
+                        | BakeWarning::PasteCustomIgnored { .. }
+                )
+            )
         })
         .collect();
     assert!(

@@ -16,6 +16,7 @@ use crate::app::{BoardSketchMsg, Message, PcbMsg, Signex};
 use crate::layout_probe;
 use crate::library::editor::footprint::sketch_dispatch::apply_sketch_edit_with_warnings;
 use crate::library::editor::footprint::sketch_mode::{SketchCanvasMsg, SketchEdit};
+use crate::library::editor::footprint::sketch_warning::{BakeWarning, SketchWarning};
 use crate::library::messages::FootprintEditorMsg;
 
 /// A mounting hole circle at (3.5, 3.5) and its 2 x 2 pattern spaced by
@@ -119,9 +120,22 @@ fn a_board_hole_pattern_bakes_a_hole_per_instance_without_a_pad_warning() {
         let session = app.interaction_state.board_sketch.as_ref().expect("on");
         let warnings = &session.editor.state.solve_warnings;
         assert!(
-            warnings
-                .iter()
-                .all(|w| !w.contains("not a pad") && !w.contains("array skipped")),
+            !warnings.iter().any(|w| matches!(
+                w,
+                SketchWarning::Bake(
+                    BakeWarning::SourceNotAPad { .. }
+                        | BakeWarning::ArraySourceMissing { .. }
+                        | BakeWarning::ArrayOverCap { .. }
+                        | BakeWarning::ArrayCountOverflows { .. }
+                        | BakeWarning::ArrayCountNotANumber { .. }
+                        | BakeWarning::LinearCountRefused { .. }
+                        | BakeWarning::GridSizeRefused { .. }
+                        | BakeWarning::PolarCountRefused { .. }
+                        | BakeWarning::PolarSweepNotAnAngle { .. }
+                        | BakeWarning::PolarCenterUnplaced { .. }
+                        | BakeWarning::PolarSourceUnplaced { .. }
+                )
+            )),
             "a board pattern is not a pad pattern: {warnings:?}"
         );
     }

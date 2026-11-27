@@ -11,7 +11,7 @@
 use iced::widget::{Column, container, row};
 use iced::{Element, Length, Widget as _};
 use signex_i18n::{Localized, UserText, ids, t};
-use signex_widgets::{raw, text, text_input};
+use signex_widgets::{text, text_input};
 
 use super::super::{FootprintModeKind, PanelMsg, SketchDof};
 use super::body::{Ctx, caption, is_open, kv_row, pill, section};
@@ -311,8 +311,7 @@ fn warnings_section<'a>(
         ));
     }
     for warning in fp.solve_warnings.iter().take(MAX_WARNINGS) {
-        // raw: the solver's own note, not yet in the catalog.
-        col = col.push(caption(raw(warning.clone()), tokens));
+        col = col.push(caption(warning.localized(i18n), tokens));
     }
     if fp.solve_warnings.len() > MAX_WARNINGS {
         col = col.push(more_rows(cx, fp.solve_warnings.len() - MAX_WARNINGS));

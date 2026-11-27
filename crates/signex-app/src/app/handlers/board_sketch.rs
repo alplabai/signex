@@ -401,7 +401,9 @@ impl Signex {
         let (command, locked) = match board_sketch_command(sketch, board) {
             Ok(made) => made,
             Err(error) => {
-                self.refuse_board_sketch(error.to_string());
+                self.refuse_board_sketch(
+                    crate::library::editor::footprint::sketch_warning::board_refusal_text(&error),
+                );
                 return false;
             }
         };

@@ -223,11 +223,12 @@ pub struct FootprintEditorState {
     pub last_good_solve: Option<signex_sketch::solver::FullSolveOutput>,
     /// Bookkeeping for the off-thread drag solve (#1047).
     pub sketch_solve: super::sketch_solve_task::SketchSolveSlot,
-    /// Last solve's audit / over-constraint warnings.
-    pub solve_warnings: Vec<String>,
-    /// Bake warnings already sent to the Messages panel, so a re-solve
-    /// during a drag does not repeat the same line on every frame.
-    pub logged_solve_warnings: Vec<String>,
+    /// The last solve's and bake's warnings and the refused tool clicks
+    /// since, worded at view time (#2571).
+    pub solve_warnings: Vec<super::sketch_warning::SketchWarning>,
+    /// Warnings already sent to the Messages panel, so a re-solve during a
+    /// drag does not repeat the same line on every frame.
+    pub logged_solve_warnings: Vec<super::sketch_warning::LoggedWarning>,
     /// Centre Points a switch to Polar minted (#2596), removed again when
     /// the pattern leaves Polar and nothing uses them. Session only: after a
     /// reload such a centre counts as drawn and stays.

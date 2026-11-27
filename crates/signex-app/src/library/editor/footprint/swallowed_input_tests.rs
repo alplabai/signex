@@ -24,6 +24,9 @@ mod tests {
     use signex_sketch::plane::{Plane, PlaneId, PlaneKind};
     use std::path::PathBuf;
 
+    use crate::library::editor::footprint::sketch_warning::{
+        DimensionTool, SketchWarning, ToolRefusal,
+    };
     use crate::library::editor::footprint::state::SketchTool;
     use crate::library::editor::footprint::updates::apply_footprint_primitive_edit;
     use crate::library::messages::{FootprintEditorMsg, SketchConstraintTag};
@@ -160,11 +163,13 @@ mod tests {
             "an unreadable dimension must not mint a constraint"
         );
         assert!(
-            editor
-                .state
-                .solve_warnings
-                .iter()
-                .any(|w| w.contains("1,5")),
+            editor.state.solve_warnings.iter().any(|w| matches!(
+                w,
+                SketchWarning::Tool(ToolRefusal::ConstraintBadDimension {
+                    constraint: SketchConstraintTag::DistancePtPt,
+                    value,
+                }) if value == "1,5"
+            )),
             "the refused dimension must be named back to the user, got {:?}",
             editor.state.solve_warnings
         );
@@ -184,11 +189,13 @@ mod tests {
 
         assert_eq!(constraint_count(&editor), 0);
         assert!(
-            editor
-                .state
-                .solve_warnings
-                .iter()
-                .any(|w| w.contains("45deg")),
+            editor.state.solve_warnings.iter().any(|w| matches!(
+                w,
+                SketchWarning::Tool(ToolRefusal::ConstraintBadDimension {
+                    constraint: SketchConstraintTag::Angle,
+                    value,
+                }) if value == "45deg"
+            )),
             "got {:?}",
             editor.state.solve_warnings
         );
@@ -238,7 +245,13 @@ mod tests {
                 "{bad:?} must not mint a constraint"
             );
             assert!(
-                editor.state.solve_warnings.iter().any(|w| w.contains(bad)),
+                editor.state.solve_warnings.iter().any(|w| matches!(
+                    w,
+                    SketchWarning::Tool(ToolRefusal::ConstraintBadDimension {
+                        constraint: SketchConstraintTag::DistancePtPt,
+                        value,
+                    }) if value == bad
+                )),
                 "{bad:?} must be named back to the user, got {:?}",
                 editor.state.solve_warnings
             );
@@ -264,7 +277,13 @@ mod tests {
                 "{bad:?} must not mint a constraint"
             );
             assert!(
-                editor.state.solve_warnings.iter().any(|w| w.contains(bad)),
+                editor.state.solve_warnings.iter().any(|w| matches!(
+                    w,
+                    SketchWarning::Tool(ToolRefusal::ConstraintBadDimension {
+                        constraint: SketchConstraintTag::Angle,
+                        value,
+                    }) if value == bad
+                )),
                 "got {:?}",
                 editor.state.solve_warnings
             );
@@ -317,11 +336,13 @@ mod tests {
             "an unreadable offset distance must not mint geometry at the default"
         );
         assert!(
-            editor
-                .state
-                .solve_warnings
-                .iter()
-                .any(|w| w.contains("2,5")),
+            editor.state.solve_warnings.iter().any(|w| matches!(
+                w,
+                SketchWarning::Tool(ToolRefusal::Dimension {
+                    tool: DimensionTool::Offset,
+                    value,
+                }) if value == "2,5"
+            )),
             "the refused distance must be named back to the user, got {:?}",
             editor.state.solve_warnings
         );
@@ -375,11 +396,13 @@ mod tests {
             "an unreadable fillet radius must not mint an arc at the default"
         );
         assert!(
-            editor
-                .state
-                .solve_warnings
-                .iter()
-                .any(|w| w.contains("1,5")),
+            editor.state.solve_warnings.iter().any(|w| matches!(
+                w,
+                SketchWarning::Tool(ToolRefusal::Dimension {
+                    tool: DimensionTool::Fillet,
+                    value,
+                }) if value == "1,5"
+            )),
             "the refused radius must be named back to the user, got {:?}",
             editor.state.solve_warnings
         );
@@ -412,8 +435,18 @@ mod tests {
     #[test]
     fn repeated_bake_warnings_are_logged_once_until_the_set_changes() {
         use super::super::sketch_dispatch::take_unlogged_warnings;
+        use super::super::sketch_warning::BakeWarning;
+        let skipped: SketchWarning = BakeWarning::LinearCountRefused {
+            source: SketchEntityId::new(),
+            count: 0,
+        }
+        .into();
+        let dropped: SketchWarning = BakeWarning::PourCornersUnshapeable {
+            entity: SketchEntityId::new(),
+        }
+        .into();
         let mut logged = Vec::new();
-        let set_a = vec!["array skipped".to_string()];
+        let set_a = vec![skipped.clone()];
 
         assert_eq!(take_unlogged_warnings(&set_a, &mut logged), set_a);
         // Every later re-solve of the same drag yields the same warning.
@@ -421,11 +454,8 @@ mod tests {
         assert!(take_unlogged_warnings(&set_a, &mut logged).is_empty());
 
         // A new warning joins the set: only the new one is logged.
-        let set_b = vec!["array skipped".to_string(), "feature dropped".to_string()];
-        assert_eq!(
-            take_unlogged_warnings(&set_b, &mut logged),
-            vec!["feature dropped".to_string()]
-        );
+        let set_b = vec![skipped, dropped.clone()];
+        assert_eq!(take_unlogged_warnings(&set_b, &mut logged), vec![dropped]);
 
         // The warning clears and later returns: it is news again.
         assert!(take_unlogged_warnings(&[], &mut logged).is_empty());
