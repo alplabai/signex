@@ -115,7 +115,6 @@ define_ids! {
     PANELS_STUB_FAVORITES = "panels-stub-favorites";
     PANELS_STUB_SNIPPETS = "panels-stub-snippets";
     PANELS_STUB_TODO = "panels-stub-todo";
-    PANELS_STUB_WIKI = "panels-stub-wiki";
     PANELS_STUB_LIBRARY = "panels-stub-library";
     // history-show-differences
     PANELS_HISTORY_DIFF_CLOSE = "panels-history-diff-close";

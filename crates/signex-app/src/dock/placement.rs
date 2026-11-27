@@ -166,7 +166,6 @@ impl PanelPosition {
             | PanelKind::Favorites
             | PanelKind::Snippets
             | PanelKind::Todo
-            | PanelKind::Wiki
             | PanelKind::History
             | PanelKind::NetInspector
             | PanelKind::Unions

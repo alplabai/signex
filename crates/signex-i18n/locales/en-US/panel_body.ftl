@@ -164,7 +164,6 @@ panels-stub-bom-studio = Bill of Materials management
 panels-stub-favorites = Favorite components
 panels-stub-snippets = Reusable schematic snippets
 panels-stub-todo = Task and issue tracking
-panels-stub-wiki = Project documentation wiki
 panels-stub-library = Open a library from the Projects panel to browse it.
 
 # history-show-differences
