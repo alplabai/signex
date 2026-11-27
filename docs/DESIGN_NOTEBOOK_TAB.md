@@ -129,7 +129,19 @@ Preview, F8 moves to the next problem (wrapping), Ctrl+Shift+M inserts a
 measurement. Typing `@` opens the reference picker instead of typing an
 `@` (Typst reads `@` as a label reference); in the picker Up and Down move,
 Enter inserts the stored call (`#component("R7")`), Esc closes it. Esc
-also closes the Block menu.
+also closes the page's reference menu, the Block menu and the banner a
+badge click shows.
+
+## Opened from the schematic
+
+A badge click or Open in notebook lands the cursor on the block, also when
+the tab was still reading its file, and rings the block for two seconds in
+the editor and on the page. After a badge click a banner names the part and
+the block ("block 1 of 2") with Next block and Back to schematic. A
+cross-probe from the tab leaves it where it was: Back to notebook (Alt+Left)
+returns to the same cursor line, page and preview scroll. The rules are in
+`docs/NOTEBOOK_ANNOTATIONS.md`, "From the schematic to the notebook" and
+"Cross-probe from the notebook".
 
 ## Inserts
 
