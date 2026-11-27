@@ -235,6 +235,9 @@ pub struct CanvasSlot {
     /// What the net highlight keeps bright on this sheet (#1271); see
     /// [`CanvasSlot::set_net_highlight`].
     net_highlight: Option<std::sync::Arc<std::collections::HashSet<uuid::Uuid>>>,
+    /// What a cross-probe from the notebook keeps bright (#3092); see
+    /// [`CanvasSlot::set_probe_focus`].
+    probe_focus: Option<std::sync::Arc<std::collections::HashSet<uuid::Uuid>>>,
     /// Pending fit target to transfer to CanvasState.
     /// Uses Cell so canvas::Program::update (&self) can consume it.
     pub pending_fit: std::cell::Cell<Option<Rectangle>>,
@@ -394,6 +397,7 @@ impl CanvasSlot {
             render_cache: None,
             selected: Vec::new(),
             net_highlight: None,
+            probe_focus: None,
             pending_fit: std::cell::Cell::new(None),
             pending_sheet_fit: std::cell::Cell::new(false),
             fitted: std::cell::Cell::new(None),
@@ -920,6 +924,11 @@ impl<'a> SchematicCanvas<'a> {
             .then(|| self.selected.iter().map(|item| item.uuid).collect());
         // A net highlight keeps its elements bright the same way.
         if let Some(bright) = self.net_highlight() {
+            set.get_or_insert_with(std::collections::HashSet::new)
+                .extend(bright.iter().copied());
+        }
+        // So does a cross-probe from the notebook (#3092).
+        if let Some(bright) = self.probe_focus() {
             set.get_or_insert_with(std::collections::HashSet::new)
                 .extend(bright.iter().copied());
         }

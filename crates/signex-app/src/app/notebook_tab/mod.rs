@@ -17,6 +17,7 @@ mod compile;
 mod edit;
 mod highlighter;
 mod keys;
+mod landing;
 mod lane;
 mod open;
 mod page_map;
@@ -32,6 +33,8 @@ mod tests;
 mod tests_data_loss;
 #[cfg(test)]
 mod tests_edit;
+#[cfg(test)]
+mod tests_landing;
 #[cfg(test)]
 mod tests_lane;
 #[cfg(test)]
@@ -49,6 +52,7 @@ use signex_notebook::{Insertion, Reference, Template};
 
 pub(crate) use commands::{notebook_compile, notebook_insert, notebook_view};
 pub use compile::{CompileOutcome, CompileState, Lane, ShownPage};
+pub use landing::Landing;
 pub use open::NotebookRead;
 pub use page_map::{PreviewState, Zoom};
 pub use picker::Picker;
@@ -301,6 +305,26 @@ pub enum NotebookMsg {
         project_id: ProjectId,
         action: signex_notebook::CardAction,
     },
+    /// The preview page was scrolled to `(x, y)` px.
+    PreviewScrolled {
+        project_id: ProjectId,
+        x: f32,
+        y: f32,
+    },
+    /// The ring around a block landed on is checked at `at` (mockup row
+    /// 197: rung for two seconds).
+    RingTicked {
+        project_id: ProjectId,
+        at: std::time::Instant,
+    },
+    /// The badge banner's Next block.
+    OriginNextPressed {
+        project_id: ProjectId,
+    },
+    /// The badge banner's Back to schematic.
+    OriginBackPressed {
+        project_id: ProjectId,
+    },
 }
 
 impl From<NotebookMsg> for crate::app::Message {
@@ -361,7 +385,11 @@ impl NotebookMsg {
             | M::PageHoverSettled { project_id, .. }
             | M::PageClicked { project_id }
             | M::PageMenuRequested { project_id }
-            | M::PageMenuPicked { project_id, .. } => Some(*project_id),
+            | M::PageMenuPicked { project_id, .. }
+            | M::PreviewScrolled { project_id, .. }
+            | M::RingTicked { project_id, .. }
+            | M::OriginNextPressed { project_id }
+            | M::OriginBackPressed { project_id } => Some(*project_id),
         }
     }
 }

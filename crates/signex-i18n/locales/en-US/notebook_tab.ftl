@@ -186,3 +186,9 @@ notebook-tab-zoom-out = −
 notebook-tab-zoom-in = +
 # Back to the page as wide as the pane, the default zoom.
 notebook-tab-zoom-fit = Fit width
+
+## Opened from a Notebook badge (#3092, mockup row 197)
+# $part is the designator or net the badge is on; $block counts from 1.
+notebook-tab-from-schematic = Opened from the schematic at { $part }: block { $block } of { $count }
+notebook-tab-next-block = Next block
+notebook-tab-back-to-schematic = Back to schematic

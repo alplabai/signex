@@ -174,6 +174,10 @@ pub struct NotebookTab {
     /// The preview's zoom, its following of the cursor and the pointer on
     /// the page (#3099, #3101, #3094).
     pub preview: super::page_map::PreviewState,
+    /// Where the schematic sent the tab (mockup row 197): the block it
+    /// lands on once the read lands, the ring around it, the banner, and
+    /// the place the tab was left at for Back to notebook.
+    pub from_schematic: super::landing::FromSchematic,
 }
 
 impl NotebookTab {

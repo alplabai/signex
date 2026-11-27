@@ -98,3 +98,13 @@ notebook-ref-cmd-pick-needs-pin = `pick_pin` needs the operand `pin`
 notebook-ref-cmd-bad-fix = `fix` is `update`, `remove`, `keep_text`, `pick_pin` or `update_all`, not `{ $value }`
 notebook-ref-cmd-no-file = the notebook has no file `{ $file }`
 notebook-ref-cmd-not-used = `{ $file }` does not use { $name }
+
+## From the schematic to the notebook and back (#3090, #3092, mockup row 197)
+# Messages: the block a badge named is no longer in the notebook file; the
+# tab opens at its first body line. $block is the block's title.
+notebook-ref-block-gone = Design Notebook: "{ $block }" is no longer at line { $line } or anywhere in the notebook; it opens at the start
+# The strip over a sheet a cross-probe from the notebook opened.
+notebook-probe-from = From Design Notebook
+# $section is the title of the notebook section the cross-probe came from.
+notebook-probe-section = · { $section }
+notebook-probe-back = Back to notebook (Alt+←)

@@ -21,6 +21,8 @@ impl Signex {
         world_y: f64,
         wire_point: WirePoint,
     ) -> Task<Message> {
+        // The dim of a notebook cross-probe ends at the next click (#3092).
+        self.end_notebook_probe_dim();
         // Altium-style lasso: first click anchors the start,
         // the cursor path auto-samples vertices, a second
         // click closes the polygon and commits. Escape /

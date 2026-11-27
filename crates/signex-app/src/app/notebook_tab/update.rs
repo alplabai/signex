@@ -37,6 +37,10 @@ impl Signex {
             M::TextActed { project_id, action } => {
                 // A scroll moves no cursor: the preview stays where it is.
                 let moves = !matches!(action, iced::widget::text_editor::Action::Scroll { .. });
+                // The badge banner closes on the first edit (decision Q12).
+                if action.is_edit() {
+                    self.on_notebook(project_id, |tab| tab.from_schematic.origin = None);
+                }
                 let acted = self.notebook_text_acted(project_id, action);
                 if moves {
                     Task::batch([acted, self.notebook_follow_cursor(project_id)])
@@ -140,7 +144,11 @@ impl Signex {
             M::Compiled {
                 project_id,
                 outcome,
-            } => self.notebook_compiled(project_id, outcome),
+            } => {
+                let landed = self.notebook_compiled(project_id, outcome);
+                // A block landed on before the first compile: its page.
+                Task::batch([landed, self.page_to_ring(project_id)])
+            }
             M::PageStepped {
                 project_id,
                 forward,
@@ -197,8 +205,11 @@ impl Signex {
                         tab.picker = None;
                     } else if tab.preview.menu.is_some() {
                         tab.preview.menu = None;
-                    } else {
+                    } else if tab.block_menu {
                         tab.block_menu = false;
+                    } else {
+                        // Last, the badge banner (decision Q12).
+                        tab.from_schematic.origin = None;
                     }
                 });
                 Task::none()
@@ -217,6 +228,18 @@ impl Signex {
             M::PageMenuPicked { project_id, action } => {
                 self.notebook_page_menu_picked(project_id, action)
             }
+            M::PreviewScrolled { project_id, x, y } => {
+                self.on_notebook(project_id, |tab| {
+                    tab.from_schematic.preview_scroll = (x, y);
+                });
+                Task::none()
+            }
+            M::RingTicked { project_id, at } => {
+                self.notebook_ring_ticked(project_id, at);
+                Task::none()
+            }
+            M::OriginNextPressed { project_id } => self.notebook_origin_next(project_id),
+            M::OriginBackPressed { project_id } => self.notebook_origin_back(project_id),
         }
     }
 

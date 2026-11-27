@@ -131,4 +131,8 @@ define_ids! {
     NOTEBOOK_TAB_ZOOM_OUT = "notebook-tab-zoom-out";
     NOTEBOOK_TAB_ZOOM_IN = "notebook-tab-zoom-in";
     NOTEBOOK_TAB_ZOOM_FIT = "notebook-tab-zoom-fit";
+    // notebook-tab-from-schematic (#3092)
+    NOTEBOOK_TAB_FROM_SCHEMATIC = "notebook-tab-from-schematic";
+    NOTEBOOK_TAB_NEXT_BLOCK = "notebook-tab-next-block";
+    NOTEBOOK_TAB_BACK_TO_SCHEMATIC = "notebook-tab-back-to-schematic";
 }

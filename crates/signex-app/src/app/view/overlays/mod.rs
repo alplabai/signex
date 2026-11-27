@@ -23,6 +23,7 @@ mod dock_zones;
 mod filter_menu_tests;
 mod modals;
 mod net_hover;
+mod notebook_origin;
 mod orientation;
 mod palette;
 #[cfg(test)]

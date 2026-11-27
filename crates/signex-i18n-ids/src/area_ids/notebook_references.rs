@@ -64,4 +64,9 @@ define_ids! {
     NOTEBOOK_REF_CMD_BAD_FIX = "notebook-ref-cmd-bad-fix";
     NOTEBOOK_REF_CMD_NO_FILE = "notebook-ref-cmd-no-file";
     NOTEBOOK_REF_CMD_NOT_USED = "notebook-ref-cmd-not-used";
+    // From the schematic to the notebook and back (#3090, #3092)
+    NOTEBOOK_REF_BLOCK_GONE = "notebook-ref-block-gone";
+    NOTEBOOK_PROBE_FROM = "notebook-probe-from";
+    NOTEBOOK_PROBE_SECTION = "notebook-probe-section";
+    NOTEBOOK_PROBE_BACK = "notebook-probe-back";
 }

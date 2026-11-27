@@ -2,7 +2,8 @@
 //! notebook, Ctrl+\ cycles Source, Split and Preview, F8 goes to the next
 //! problem, Ctrl+Shift+M inserts a measurement; while the reference picker
 //! is open Up and Down move its highlight and Esc closes it (Esc closes the
-//! Block menu too). Typing `@` in the editor opens the picker
+//! Block menu, the page's reference menu and the badge banner too). Typing
+//! `@` in the editor opens the picker
 //! (`edit::act`). Each is claimed only while the tab is the one shown.
 
 use iced::keyboard::{self, Key, Modifiers, key::Named};
@@ -85,7 +86,11 @@ impl Signex {
             .tab_shown_in_window(window, &self.ui_state)?;
         let id = shown.kind.as_notebook()?;
         let tab = self.ui_state.notebook_tabs.get(&id)?;
-        let found = tab_key(key, *modifiers, tab.picker.is_some(), tab.block_menu)?;
+        // Esc closes the page's reference menu, the Block menu or the
+        // badge banner too (decision Q12).
+        let closable =
+            tab.block_menu || tab.preview.menu.is_some() || tab.from_schematic.origin.is_some();
+        let found = tab_key(key, *modifiers, tab.picker.is_some(), closable)?;
         if found == TabKey::Escape && self.escape_overlay_message().is_some() {
             return None;
         }

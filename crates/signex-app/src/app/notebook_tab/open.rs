@@ -187,7 +187,10 @@ impl Signex {
         match doc.open_text(text) {
             Ok(()) => {
                 tab.show_body(doc);
-                self.request_notebook_compile(id)
+                let compile = self.request_notebook_compile(id);
+                // A badge click or Open in notebook waiting for this read
+                // lands now (#3090), not on line 1.
+                Task::batch([compile, self.land_pending_block(id)])
             }
             Err(error) => {
                 let why = format!("{}: {error}", doc.path.display());

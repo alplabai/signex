@@ -24,6 +24,20 @@ use crate::styles::{HAIRLINE, Radii, ti};
 const LINE_EM: f32 = 1.3;
 /// The gutter mark's size, in em of the text size.
 const MARK_EM: f32 = 0.5;
+/// The lines kept in view above a line the editor is scrolled to.
+const LINES_ABOVE: usize = 3;
+
+/// How far down the code's scrollable body line `line` (0-based) starts,
+/// px, less a few lines so it is not the top one; `header` when the folded
+/// header line is drawn above the body.
+pub(in crate::app::notebook_tab) fn line_offset(line: usize, header: bool) -> f32 {
+    if line <= LINES_ABOVE {
+        return 0.0;
+    }
+    let line_px = TS.body * LINE_EM;
+    let above = if header { line_px } else { 0.0 };
+    SP.s + above + line_px * (line - LINES_ABOVE) as f32
+}
 /// How many problems the strip lists before "and N more".
 const PROBLEM_ROWS: usize = 6;
 
@@ -160,6 +174,17 @@ fn code<'a>(
             move |token: Token, _: &Theme| colours.style(token),
         );
     let lines = text.content.line_count().max(1);
+    // The block a badge or Open in notebook landed on, for two seconds.
+    let ringed = tab.from_schematic.ring.map(|ring| {
+        let first = look.doc.body_line(ring.lines.first);
+        let last = look.doc.body_line(ring.lines.last);
+        first.zip(last)
+    });
+    let rung = |line: usize| {
+        ringed
+            .flatten()
+            .is_some_and(|(first, last)| (first..=last).contains(&line))
+    };
     let mut wash: Column<Element<'a, NotebookMsg>> = Column::new();
     let mut gutter: Column<Element<'a, NotebookMsg>> = Column::new().padding([0.0, SP.s]);
     for line in 0..lines {
@@ -170,6 +195,7 @@ fn code<'a>(
         let band = match mark {
             Some(Mark::Error) => Some(r.err_soft),
             Some(Mark::Warning) => Some(r.warn_soft),
+            None if rung(line) => Some(r.accent_soft),
             None if line == cursor_line => Some(r.raised),
             None => None,
         };
@@ -201,6 +227,7 @@ fn code<'a>(
     let (field, line) = (r.field, ti(tokens.border));
     container(
         scrollable(rows)
+            .id(crate::app::notebook_tab::landing::EDITOR_SCROLL_ID)
             .direction(crate::styles::thin_vertical())
             .style(crate::styles::scrollbar_style(tokens))
             .height(Length::Fill),

@@ -1,0 +1,187 @@
+//! A cross-probe from the Design Notebook tab (#3092, mockup row 197): the
+//! part's sheet comes forward with everything but the part dimmed until Esc
+//! or a click, the notebook goes on the back history, and Back returns to
+//! the notebook where it was left; leaving the sheet ends the probe.
+
+use std::collections::HashSet;
+
+use signex_notebook::{CardAction, Reference};
+
+use super::fixture::*;
+use crate::app::notebook_references::NotebookReferenceMsg;
+use crate::app::path_ops::settle_task;
+use crate::app::state::ProjectId;
+use crate::app::{InputMsg, Message, NetNavMsg, NotebookMsg};
+
+/// The section the cursor is put in, line 6 of the file naming R2 (on mid).
+const NOTEBOOK: &str = "+++\nformat = \"snxnbk/1\"\n+++\n\
+#import \"@signex/notebook:0.1.0\": *\n\
+= Power stage\n\
+The divider #component(\"R2\") sets the rail.\n\
+Another line.\n";
+const R2_LINE: u32 = 6;
+const R2_BODY_LINE: usize = 2;
+
+/// The fixture's project with its notebook written and its tab in front.
+fn with_notebook(p: &mut Project) -> ProjectId {
+    let dir = p.root.parent().expect("the project folder").to_path_buf();
+    let path = dir.join("notebook").join("design.snxnbk");
+    std::fs::create_dir_all(path.parent().expect("notebook/")).expect("the folder");
+    std::fs::write(&path, NOTEBOOK).expect("the notebook");
+    let id = p.app.document_state.projects[0].id;
+    notebook(p, NotebookMsg::OpenRequested { project: Some(id) });
+    notebook(
+        p,
+        NotebookMsg::LinePicked {
+            project_id: id,
+            line: R2_LINE,
+        },
+    );
+    id
+}
+
+fn notebook(p: &mut Project, msg: NotebookMsg) {
+    let task = p.app.update(Message::from(msg));
+    settle_task(&mut p.app, task);
+}
+
+fn cross_probe(p: &mut Project, part: &str) {
+    let task = p
+        .app
+        .handle_notebook_reference_message(NotebookReferenceMsg::CardActionPicked {
+            reference: Reference::Component(part.into()),
+            action: CardAction::CrossProbe,
+        });
+    settle_task(&mut p.app, task);
+}
+
+fn notebook_in_front(p: &Project) -> Option<ProjectId> {
+    let docs = &p.app.document_state;
+    docs.tabs.get(docs.active_tab)?.kind.as_notebook()
+}
+
+fn probe_bright(p: &Project) -> Option<HashSet<uuid::Uuid>> {
+    p.app.interaction_state.canvas.probe_focus().cloned()
+}
+
+fn cursor_line(p: &Project, id: ProjectId) -> usize {
+    p.app.ui_state.notebook_tabs[&id]
+        .text
+        .as_ref()
+        .expect("text")
+        .cursor()
+        .0
+}
+
+#[test]
+fn a_cross_probe_from_the_notebook_dims_all_but_the_part_until_esc() {
+    let mut p = project();
+    let project_id = with_notebook(&mut p);
+    assert_eq!(notebook_in_front(&p), Some(project_id));
+
+    cross_probe(&mut p, "R2");
+
+    assert_eq!(p.active(), Some(p.mid.clone()));
+    assert_eq!(probe_bright(&p), Some(HashSet::from([id(MID_R2)])));
+    let probe = p.app.probe_in_view().expect("the strip shows");
+    assert_eq!(probe.section.as_deref(), Some("Power stage"));
+
+    let _ = p
+        .app
+        .update(Message::Input(InputMsg::EscapePressed { window: None }));
+
+    assert_eq!(probe_bright(&p), None, "Esc ends the dim");
+    assert!(
+        p.app.probe_in_view().is_some(),
+        "the strip stays on the sheet"
+    );
+}
+
+#[test]
+fn a_cross_probe_from_another_tab_dims_nothing() {
+    let mut p = project();
+    let _id = with_notebook(&mut p);
+    p.focus(&p.root.clone());
+
+    cross_probe(&mut p, "R2");
+
+    assert_eq!(p.active(), Some(p.mid.clone()));
+    assert_eq!(probe_bright(&p), None);
+    assert!(p.app.probe_in_view().is_none());
+}
+
+#[test]
+fn back_returns_to_the_notebook_at_the_line_page_and_scroll_it_was_left_at() {
+    let mut p = project();
+    let id = with_notebook(&mut p);
+    notebook(
+        &mut p,
+        NotebookMsg::PreviewScrolled {
+            project_id: id,
+            x: 0.0,
+            y: 40.0,
+        },
+    );
+    cross_probe(&mut p, "R2");
+    let notebook_path = p.app.document_state.notebooks[&id].path.clone();
+    assert_eq!(
+        p.app.document_view.net_nav.history.peek(false),
+        Some(notebook_path.as_path()),
+        "the notebook is the step back"
+    );
+    // The notebook's cursor moves meanwhile; Back puts it where it was left.
+    notebook(
+        &mut p,
+        NotebookMsg::LinePicked {
+            project_id: id,
+            line: 5,
+        },
+    );
+
+    p.send_opening(NetNavMsg::SheetBackRequested);
+
+    assert_eq!(notebook_in_front(&p), Some(id));
+    assert_eq!(cursor_line(&p, id), R2_BODY_LINE);
+    let tab = &p.app.ui_state.notebook_tabs[&id];
+    assert!(tab.preview.held, "the page it was left on is held");
+    assert!(tab.from_schematic.left_at.is_none(), "used up");
+    assert!(
+        p.app.ui_state.annotations.probe.is_none(),
+        "the sheet was left"
+    );
+
+    p.send_opening(NetNavMsg::SheetForwardRequested);
+    assert_eq!(
+        p.active(),
+        Some(p.mid.clone()),
+        "forward goes to the sheet again"
+    );
+}
+
+#[test]
+fn the_strips_back_to_notebook_returns_to_the_notebook() {
+    let mut p = project();
+    let id = with_notebook(&mut p);
+    cross_probe(&mut p, "R2");
+
+    let task = p
+        .app
+        .handle_notebook_reference_message(NotebookReferenceMsg::BackToNotebookPressed);
+    settle_task(&mut p.app, task);
+
+    assert_eq!(notebook_in_front(&p), Some(id));
+    assert_eq!(cursor_line(&p, id), R2_BODY_LINE);
+}
+
+#[test]
+fn leaving_the_sheet_ends_the_probe() {
+    let mut p = project();
+    let _id = with_notebook(&mut p);
+    cross_probe(&mut p, "R2");
+    assert!(probe_bright(&p).is_some());
+
+    p.focus(&p.root.clone());
+
+    assert!(p.app.ui_state.annotations.probe.is_none());
+    assert_eq!(probe_bright(&p), None);
+}

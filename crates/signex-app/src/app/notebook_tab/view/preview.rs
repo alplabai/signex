@@ -6,7 +6,7 @@
 //! (`notebook_tab::page_map`): a click, a hover on a reference, a
 //! right-click menu, Ctrl+wheel to zoom.
 
-use iced::widget::{Column, Space, column, container, image, mouse_area, row, scrollable, stack};
+use iced::widget::{Column, Space, Stack, column, container, image, mouse_area, row, scrollable};
 use iced::{Alignment, Background, Border, ContentFit, Element, Length, Size, Theme, Widget as _};
 use signex_i18n::{ids, t};
 use signex_notebook::{CONTEXT_ACTIONS, DiagnosticSeverity, PagePoint, PageReference};
@@ -15,9 +15,13 @@ use signex_widgets::{button, text};
 
 use super::editor::main_problems;
 use super::{Look, SP, TS};
+use crate::app::notebook_tab::open::MAIN_FILE;
 use crate::app::notebook_tab::{NotebookMsg, NotebookTab, ShownPage, Zoom};
 use crate::styles::tokens::resolve;
 use crate::styles::{Radii, ti};
+
+/// The width of the ring around a block landed on, px.
+const RING_WIDTH: f32 = 2.0;
 
 /// What the pane's padding, the page's margin and the scrollbar take from
 /// the pane's width.
@@ -112,9 +116,16 @@ fn page_view<'a>(
         .menu
         .as_ref()
         .filter(|menu| menu.rect.page == page);
-    let content = match menu {
-        Some(menu) => stack![pointed, reference_menu(look, menu, scale)].boxed(),
-        None => pointed,
+    let mut layers = vec![pointed];
+    if let Some(ring) = block_ring(look, tab, page, scale) {
+        layers.push(ring);
+    }
+    if let Some(menu) = menu {
+        layers.push(reference_menu(look, menu, scale));
+    }
+    let content = match layers.len() {
+        1 => layers.remove(0),
+        _ => Stack::with_children(layers).boxed(),
     };
     // A fixed width, as a scrollable that scrolls sideways needs: the pane's
     // when the page is narrower, so it stays centred.
@@ -124,6 +135,16 @@ fn page_view<'a>(
             .padding(SP.s)
             .center_x(Length::Fixed(across)),
     )
+    .id(crate::app::notebook_tab::landing::PREVIEW_SCROLL_ID)
+    .on_scroll(move |scroll| {
+        // Kept for Back to notebook (decision Q10).
+        let at = scroll.viewport.absolute_offset();
+        NotebookMsg::PreviewScrolled {
+            project_id: id,
+            x: at.x,
+            y: at.y,
+        }
+    })
     .direction(crate::styles::thin_both())
     .style(crate::styles::scrollbar_style(look.tokens))
     .width(Length::Fill)
@@ -165,6 +186,45 @@ fn reference_menu<'a>(
         row![Space::new().width(Length::Fixed(left)), card],
     ]
     .boxed()
+}
+
+/// The ring around a block a badge landed on (mockup row 197), where the
+/// block prints on `page`; none once its two seconds are up.
+fn block_ring<'a>(
+    look: Look<'a>,
+    tab: &NotebookTab,
+    page: usize,
+    scale: f32,
+) -> Option<Element<'a, NotebookMsg>> {
+    let ring = tab.from_schematic.ring?;
+    let notebook = tab.compile.last_good.as_ref()?.notebook.as_ref()?;
+    let rect = notebook
+        .bounds_of(MAIN_FILE, ring.lines.first, ring.lines.last)
+        .into_iter()
+        .find(|rect| rect.page == page)?;
+    let gap = SP.xs;
+    let accent = ti(look.tokens.accent);
+    let frame = container(Space::new())
+        .width(Length::Fixed(rect.width as f32 * scale + gap * 2.0))
+        .height(Length::Fixed(rect.height as f32 * scale + gap * 2.0))
+        .style(move |_: &Theme| container::Style {
+            border: Border {
+                width: RING_WIDTH,
+                color: accent,
+                radius: Radii::GRAPHITE.control.into(),
+                ..Border::default()
+            },
+            ..container::Style::default()
+        });
+    let left = (rect.x as f32 * scale - gap).max(0.0);
+    let top = (rect.y as f32 * scale - gap).max(0.0);
+    Some(
+        column![
+            Space::new().height(Length::Fixed(top)),
+            row![Space::new().width(Length::Fixed(left)), frame],
+        ]
+        .boxed(),
+    )
 }
 
 /// What the preview says before it has a page.

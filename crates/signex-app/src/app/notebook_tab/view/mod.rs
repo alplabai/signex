@@ -10,10 +10,12 @@ mod editor;
 mod empty;
 mod footer;
 mod lane;
+mod origin;
 mod preview;
 mod side;
 mod toolbar;
 
+pub(super) use editor::line_offset;
 #[cfg(test)]
 pub(super) use editor::{Mark, marks};
 
@@ -141,8 +143,10 @@ fn open_body<'a>(
                 .boxed(),
         );
     }
+    // After a badge click, the banner over the panes (mockup row 197).
+    let panes = origin::with_banner(look, tab, panes.boxed());
     if !tab.block_menu {
-        return panes.boxed();
+        return panes;
     }
     // The Block menu over the body's top; a press off it closes it.
     let close = Message::from(NotebookMsg::BlockMenuToggled {
@@ -154,7 +158,7 @@ fn open_body<'a>(
         .padding(SP.s)
         .width(Length::Fill)
         .center_x(Length::Fill);
-    stack![panes.boxed(), backdrop.boxed(), menu.boxed()]
+    stack![panes, backdrop.boxed(), menu.boxed()]
         .width(Length::Fill)
         .height(Length::Fill)
         .boxed()
