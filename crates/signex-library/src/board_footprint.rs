@@ -323,6 +323,7 @@ fn pad_shape(shape: &PadShape) -> Result<BoardShape, FootprintResolveError> {
 }
 
 fn drill(drill: &Drill) -> Result<DrillDef, FootprintResolveError> {
+    // The board has no slotted drill yet (#3128).
     if let Some(length) = drill.slot_length {
         return Err(unconvertible("slotted drill of length", length.to_string()));
     }

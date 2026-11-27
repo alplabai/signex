@@ -19,7 +19,8 @@
 //! - [`layers`] — silk, courtyard, pads over a read-only `LayerInput`
 //!   (shared with the Components-panel preview).
 //! - [`grid`] — fine + coarse grid rendering.
-//! - [`pad`] — pad copper / hole / number + Pads-mode tool preview.
+//! - [`pad`] — pad copper / number + Pads-mode tool preview.
+//! - [`pad_hole`] — a pad's round or slotted hole.
 //! - [`silk`] — silk-front + silk-back graphics renderer.
 //! - [`sketch`] — sketch entity overlay, DOF arrows, snap glyph,
 //!   constraint icons, filled closed loops, and the multi-click ghost
@@ -34,6 +35,7 @@ mod grid;
 mod layers;
 mod overlays;
 mod pad;
+mod pad_hole;
 mod scene;
 mod silk;
 mod sketch;

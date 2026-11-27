@@ -11,7 +11,9 @@ use signex_widgets::dropdown_style::GraphiteDropdown as _;
 use signex_widgets::{CheckboxLabel as _, Label, text_input};
 
 use super::super::super::super::PanelMsg;
-use super::super::field::{Shown, labelled_row, number_input, pair, read_only_cell, with_refusals};
+use super::super::field::{
+    Shown, fixed, labelled_row, number_input, pair, read_only_cell, with_refusals,
+};
 use super::{
     Form, PadClass, pad_designator_msg, pad_electrical_type_msg, pad_locked_msg, pad_net_msg,
     pad_pick_row_w, pad_rotation_msg, pad_side_msg,
@@ -91,7 +93,7 @@ pub(super) fn push<'a>(
 
     // Position is read-only: a pad moves by dragging it on the canvas.
     if let Some([x, y]) = v.position_mm {
-        let cell = |n: f64| read_only_cell(UserText::new(format!("{n:.3}")), form.tokens);
+        let cell = |n: f64| read_only_cell(UserText::new(fixed(n, 3)), form.tokens);
         col = col.push(labelled_row(
             t!(i18n, ids::EDITORS_FP_PAD_POSITION),
             pair(cell(x), cell(y)),
@@ -102,7 +104,7 @@ pub(super) fn push<'a>(
 
     let rotation = Shown::from_buffer(
         form.buffer(pad_field::ROTATION),
-        format!("{:.1}", v.rotation_deg),
+        fixed(v.rotation_deg, 1),
         false,
         |_| true,
     );

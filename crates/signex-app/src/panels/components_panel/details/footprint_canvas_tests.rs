@@ -156,10 +156,13 @@ fn draw_preview(
 }
 
 fn draw_editor(fp: &Footprint, at: &PreviewState) -> Painted {
-    let editor = FootprintEditorState::from_footprint(fp);
+    draw_editor_state(&FootprintEditorState::from_footprint(fp), fp, at)
+}
+
+fn draw_editor_state(editor: &FootprintEditorState, fp: &Footprint, at: &PreviewState) -> Painted {
     let cache = iced::widget::canvas::Cache::default();
     let program = FootprintCanvas {
-        state: &editor,
+        state: editor,
         address: EditorAddress::new(
             std::path::PathBuf::new(),
             String::new(),
@@ -284,6 +287,84 @@ fn preview_shows_drill_hole_pad_shapes_and_silk_text() {
     no_text.silk_f.pop();
     let model = preview_of(&no_text);
     assert_eq!(draw_preview(&model, &show(&model)).texts(), 5);
+}
+
+/// #2895: a slotted pad, which the board cannot hold, is drawn by the
+/// editor's pad renderer in both the preview and the editor canvas, with
+/// its slot: a longer slot or a turned slot paints a different hole than
+/// a slot as short as the drill, which draws round.
+#[test]
+fn a_slotted_pad_draws_its_slot_in_the_preview_and_the_editor() {
+    let slotted = |length: f64, hole_rotation: Option<f64>| {
+        let mut fp = Footprint::empty("SLOT");
+        let mut tht = pad("1", [0.0, 0.0], PadShape::Oval, PadKind::Tht);
+        tht.size = [1.2, 2.4];
+        tht.drill = Some(Drill {
+            diameter: 0.6,
+            slot_length: Some(length),
+        });
+        tht.hole_rotation_deg = hole_rotation;
+        fp.pads = vec![tht];
+        fp
+    };
+    let round = slotted(0.6, None);
+    let model = preview_of(&round);
+    let at = show(&model);
+    assert_eq!(
+        model.unheld_pads().len(),
+        1,
+        "the board does not hold a slot"
+    );
+    type Draw<'a> = &'a dyn Fn(&Footprint) -> String;
+    let preview: Draw<'_> = &|fp| draw_preview(&preview_of(fp), &at).dump;
+    let editor: Draw<'_> = &|fp| draw_editor(fp, &at).dump;
+    for (name, draw) in [("preview", preview), ("editor", editor)] {
+        let round_hole = draw(&round);
+        assert_eq!(draw(&round), round_hole, "{name}: a draw is repeatable");
+        assert_ne!(
+            draw(&slotted(1.6, None)),
+            round_hole,
+            "{name}: the slot is drawn"
+        );
+        assert_ne!(
+            draw(&slotted(1.6, Some(90.0))),
+            draw(&slotted(1.6, None)),
+            "{name}: the slot turns by its hole rotation"
+        );
+    }
+}
+
+/// #2895: the Place Pad ghost draws the next pad's slot as the placed pad
+/// will be drawn, not a round hole.
+#[test]
+fn the_place_pad_ghost_draws_the_next_pads_slot() {
+    use crate::library::editor::footprint::state::PadsTool;
+
+    let fp = Footprint::empty("GHOST");
+    let at = show(&preview_of(&fixture()));
+    let ghost = |slot: Option<f64>, hole_rotation: Option<f64>| {
+        let mut editor = FootprintEditorState::from_footprint(&fp);
+        editor.pads_tool = PadsTool::PlacePad;
+        editor.cursor_mm = Some((0.0, 0.0));
+        let next = &mut editor.next_pad_defaults;
+        next.size_x_mm = 1.2;
+        next.size_y_mm = 2.4;
+        next.drill_diameter_mm = Some(0.6);
+        next.drill_slot_length_mm = slot;
+        next.hole_rotation_deg = hole_rotation;
+        draw_editor_state(&editor, &fp, &at).dump
+    };
+    let round = ghost(None, None);
+    assert_eq!(ghost(None, None), round, "a draw is repeatable");
+    assert_ne!(ghost(Some(1.6), None), round, "the ghost draws the slot");
+    assert_ne!(
+        ghost(Some(1.6), Some(90.0)),
+        ghost(Some(1.6), None),
+        "the ghost's slot turns by its hole rotation"
+    );
+    // The ghost is drawn at all: without the Place Pad tool there is none.
+    let no_tool = draw_editor_state(&FootprintEditorState::from_footprint(&fp), &fp, &at);
+    assert_ne!(no_tool.dump, round, "the Place Pad ghost is drawn");
 }
 
 #[test]
