@@ -1,4 +1,4 @@
-//! `snxfpt/1.5` (#2595, Caner 2026-11-27): a footprint whose cutout is a
+//! `snxfpt/1.5` (#2595): a footprint whose cutout is a
 //! pocket with a depth (or a bottom side) writes 1.5 and round-trips it; a
 //! file without one keeps the token its other content selects, byte for
 //! byte; a 1.4-only build refuses 1.5 by name.

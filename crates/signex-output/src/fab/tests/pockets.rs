@@ -3,14 +3,14 @@
 //! the Gerber set, the IPC-2581 file and the ODB++ job.
 
 use signex_types::pcb::PcbBoard;
-use signex_types::pcb_sketch::{BoardSketch, PcbCutout};
+use signex_types::pcb_sketch::{BoardSketch, PcbCutout, PocketFault};
 use signex_types::sketch::attr::PocketSide;
 use uuid::Uuid;
 
 use super::fixture::{fixture_board, p};
 use super::odb::{job, matrix};
 use super::{file, generated};
-use crate::fab::{FabExtras, FabFileKind, FabOptions, generate};
+use crate::fab::{FabExtras, FabFileKind, FabNote, FabOptions, generate};
 
 fn cutout(n: u128, x: f64, through: bool, depth: Option<f64>, side: PocketSide) -> PcbCutout {
     PcbCutout {
@@ -129,4 +129,91 @@ fn the_odb_job_has_a_rout_layer_per_side_with_the_depths() {
     assert!(top.contains("S P 0;0=0.8"), "{top}");
     let bottom = &job["steps/pcb/layers/depth_rout_bot/features"];
     assert!(bottom.contains("S P 0;0=0.4"), "{bottom}");
+    // The user attribute is declared, a float on features.
+    let userattr = &job["misc/userattr"];
+    assert!(userattr.starts_with("FLOAT {\n"), "{userattr}");
+    assert!(userattr.contains("NAME=pocket_depth\n"), "{userattr}");
+    assert!(userattr.contains("ENTITY=FEATURE\n"), "{userattr}");
+    assert!(userattr.contains("MAX_VAL=1.6\n"), "{userattr}");
+}
+
+#[test]
+fn a_job_without_pockets_declares_no_user_attribute() {
+    let job = job(&fixture_board(), &FabExtras::default(), "fab");
+    assert!(!job.contains_key("misc/userattr"));
+}
+
+/// The fixture board with one top pocket of `depth`.
+fn one_pocket(depth: Option<f64>) -> PcbBoard {
+    let mut board = fixture_board();
+    board.sketch = Some(BoardSketch {
+        cutouts: vec![cutout(81, 5.0, false, depth, PocketSide::Top)],
+        ..BoardSketch::default()
+    });
+    board
+}
+
+#[test]
+fn a_pocket_with_no_depth_is_left_out_and_named() {
+    let set = generated(&one_pocket(None));
+    assert!(
+        set.files.iter().all(|f| !f.name.contains("depthrout")),
+        "no depth-routing area without a depth"
+    );
+    assert_eq!(
+        set.notes,
+        vec![FabNote::PocketSkipped {
+            id: Uuid::from_u128(81),
+            fault: PocketFault::NoDepth,
+        }]
+    );
+}
+
+#[test]
+fn a_pocket_at_or_past_the_board_thickness_is_left_out_and_named() {
+    // A depth a parameter drove past the board (`= p`), or a thicker
+    // board edited thinner: the fixture board is 1.6 mm thick.
+    for depth in [1.6, 2.0] {
+        let set = generated(&one_pocket(Some(depth)));
+        assert!(
+            set.files.iter().all(|f| !f.name.contains("depthrout")),
+            "{depth}"
+        );
+        assert_eq!(
+            set.notes,
+            vec![FabNote::PocketSkipped {
+                id: Uuid::from_u128(81),
+                fault: PocketFault::NotLessThanThickness,
+            }],
+            "{depth}"
+        );
+    }
+}
+
+#[test]
+fn a_pocket_on_a_board_with_no_thickness_is_checked_at_the_default() {
+    let mut board = one_pocket(Some(1.0));
+    board.thickness = 0.0;
+    let set = generated(&board);
+    assert!(file(&set, "fab-depthrout-top.gbr").is_some(), "1.0 < 1.6");
+    let mut board = one_pocket(Some(1.7));
+    board.thickness = 0.0;
+    let set = generated(&board);
+    assert!(file(&set, "fab-depthrout-top.gbr").is_none(), "1.7 >= 1.6");
+}
+
+#[test]
+fn every_output_names_a_left_out_pocket_once() {
+    let set = generate(
+        &one_pocket(None),
+        &FabExtras::default(),
+        &FabOptions::all("fab"),
+    )
+    .expect("generates");
+    let named = set
+        .notes
+        .iter()
+        .filter(|n| matches!(n, FabNote::PocketSkipped { .. }))
+        .count();
+    assert_eq!(named, 1, "{:?}", set.notes);
 }

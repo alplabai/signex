@@ -29,7 +29,7 @@ pub(super) const SNXFPT_FORMAT_V1_3: &str = "snxfpt/1.3";
 pub(super) const SNXFPT_FORMAT_V1_4: &str = "snxfpt/1.4";
 
 /// Written while a cutout is a pocket with a depth or a bottom side
-/// (#2595, Caner 2026-11-27), on the baked cutout or its sketch attribute:
+/// (#2595), on the baked cutout or its sketch attribute:
 /// a 1.4 build would drop both on save and cut the pocket through, so it
 /// refuses the file by name. Wins over every lower token.
 pub(super) const SNXFPT_FORMAT_V1_5: &str = "snxfpt/1.5";

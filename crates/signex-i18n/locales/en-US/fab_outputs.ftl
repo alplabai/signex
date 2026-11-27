@@ -102,10 +102,24 @@ fab-outputs-note-unnamed-parts = { $count ->
     [one] One part has no designator and has no pick-and-place row.
    *[other] { $count } parts have no designator and have no pick-and-place row.
 }
+# A board sketch pocket left off the depth-routing images (#2595), by the
+# cutout's id. $fault is no-depth, not-finite, not-positive or too-deep.
+fab-outputs-note-pocket = The pocket { $id } was left out of the fabrication files and the 3D model: { $fault ->
+    [no-depth] it has no depth.
+    [not-finite] its depth is not a finite number.
+    [not-positive] its depth is not above zero.
+   *[too-deep] its depth is not less than the board thickness.
+}
 # What the STEP model leaves out (#2489).
 fab-outputs-note-holes = { $count ->
     [one] One hole meets a hole cut before it and is left out of the STEP board body.
    *[other] { $count } holes meet a hole cut before them and are left out of the STEP board body.
+}
+# Board sketch pockets the STEP board body does not cut (#2595): no depth,
+# or a depth not inside the board's thickness.
+fab-outputs-note-pockets = { $count ->
+    [one] One pocket has no depth inside the board's thickness and is not cut in the STEP board body.
+   *[other] { $count } pockets have no depth inside the board's thickness and are not cut in the STEP board body.
 }
 fab-outputs-note-model-unread = The 3D model of { $source } could not be read ({ $why }); the STEP model holds its plain body.
 # Characters of the assembly PDF no bundled font covers.

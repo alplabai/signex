@@ -224,6 +224,13 @@ impl Board3dSession {
                 scene.scene.dropped_holes
             ));
         }
+        if scene.scene.pockets_left_out > 0 {
+            crate::diagnostics::log_warning(format!(
+                "[board-3d] {} left {} pocket(s) uncut: no depth, or one not inside the board thickness",
+                self.board_path.display(),
+                scene.scene.pockets_left_out
+            ));
+        }
         *built = Some((key, scene.clone()));
         scene
     }

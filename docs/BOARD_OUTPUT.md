@@ -213,7 +213,9 @@ board as it is in memory and changes nothing.
   mounting holes, pad drills and via drills inside the outline are cut
   through; a pocket (a cutout not through the board, #2595) is cut blind
   from its side to its depth, leaving a floor face named `Pocket <n>
-  floor`, and a pocket with no depth is not cut. A hole that meets one cut
+  floor`, and a drill in its floor is cut through the floor. A pocket with
+  no depth, or with a depth not less than the board thickness, is not cut
+  and the export warns how many. A hole that meets one cut
   before it is left out, as in the 3D view, and the export warns how many. The body is built on the MCAD kernel
   (`signex_mcad::board_body`) and written exactly: flat faces on a `PLANE`,
   hole walls on a `CYLINDRICAL_SURFACE`, straight edges on a `LINE`, hole

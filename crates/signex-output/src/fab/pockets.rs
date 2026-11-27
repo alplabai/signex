@@ -35,21 +35,28 @@ pub(crate) fn pocket_image(side: PocketSide) -> FabLayer {
 }
 
 /// Every board sketch cutout that is not through the board, as a region on
-/// its side's depth-routing image. A pocket whose ring or depth cannot be
-/// written is counted as skipped.
+/// its side's depth-routing image. A pocket with no depth, or a depth not
+/// inside the board's thickness (`PcbCutout::pocket_cut_depth`, the
+/// check the 3D view and the STEP model make), is left out with a note
+/// naming it; one whose ring or depth cannot be written is counted as
+/// skipped.
 pub(crate) fn pockets(images: &mut Images, board: &PcbBoard, frame: FabFrame, tally: &mut Tally) {
+    let thickness = board.effective_thickness_mm();
     let cutouts = board.sketch.iter().flat_map(|s| s.cutouts.iter());
     for cutout in cutouts.filter(|c| !c.through) {
+        let depth = match cutout.pocket_cut_depth(thickness) {
+            Ok(depth) => depth,
+            Err(fault) => {
+                tally.skip_pocket(cutout.uuid, fault);
+                continue;
+            }
+        };
         let outline = cutout
             .boundary
             .iter()
             .map(|p| frame.of_mm(*p, "pocket"))
             .collect::<Result<Vec<_>, _>>();
-        let depth = cutout
-            .depth
-            .map(|d| mm_to_nm(d, "pocket.depth"))
-            .transpose();
-        match (outline, depth) {
+        match (outline, mm_to_nm(depth, "pocket.depth")) {
             (Ok(outline), Ok(depth)) if outline.len() >= 3 => push(
                 images,
                 pocket_image(cutout.side),
@@ -57,7 +64,7 @@ pub(crate) fn pockets(images: &mut Images, board: &PcbBoard, frame: FabFrame, ta
                     outline,
                     holes: Vec::new(),
                     attributes: Attributes {
-                        depth,
+                        depth: Some(depth),
                         ..Attributes::default()
                     },
                 },

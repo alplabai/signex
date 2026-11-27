@@ -545,8 +545,13 @@ mesh, `signex_gfx::scene3d::Scene3d`):
   1 mm wider each side. Edge and unplated hole walls are FR-4, plated drill
   walls take the finish; walls run the full thickness. A pocket (a cutout
   not through the board, #2595) opens only the face it is cut from, with
-  that face's copper, mask and silk, and leaves a floor at its depth; a
-  pocket with no depth is not cut. A hole that meets one
+  that face's copper, mask and silk, and leaves a floor at its depth. A
+  drill wholly inside a pocket is drilled through its floor, its wall
+  running through the floor only; one across a pocket's edge is left out.
+  A pocket with no depth, or with a depth not less than the board
+  thickness (`PcbCutout::pocket_cut_depth`, the fabrication files' own
+  check), is not cut, counted in `BoardScene3d::pockets_left_out` and
+  logged. A hole that meets one
   cut before it (two vias at one point, a pad drill on a mounting hole, a
   drill inside a cutout) is left out (`signex_gfx::ring_fill::disjoint_holes`,
   counted in `BoardScene3d::dropped_holes` and logged), so one such pair

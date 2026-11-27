@@ -12,6 +12,7 @@ use signex_gfx::primitive::polygon::GpuPolygon;
 use signex_gfx::scene::Scene;
 use signex_gfx::style::ColorSlot;
 use signex_types::pcb::PcbBoard;
+use signex_types::pcb_sketch::PocketFault;
 use signex_types::sketch::attr::PocketSide;
 
 use super::emit::{point_to_xy, with_alpha_mul};
@@ -44,6 +45,10 @@ pub struct PocketInput {
     /// The depth in mm; `None` while no depth is given.
     pub depth_mm: Option<f32>,
     pub from_bottom: bool,
+    /// Why the pocket is not cut in the board's thickness
+    /// (`PcbCutout::pocket_cut_depth`, the fabrication files' check);
+    /// `None` for a pocket the 3D view and the STEP model cut.
+    pub fault: Option<PocketFault>,
 }
 
 /// The outline, openings and keepouts of a board, in board mm.
@@ -76,12 +81,14 @@ impl BoardFeaturesInput {
             let (through, pockets): (Vec<_>, Vec<_>) =
                 sketch.cutouts.iter().partition(|c| c.through);
             features.cutouts = through.iter().map(|c| polygon(&c.boundary)).collect();
+            let thickness = board.effective_thickness_mm();
             features.pockets = pockets
                 .iter()
                 .map(|c| PocketInput {
                     ring: polygon(&c.boundary),
                     depth_mm: c.depth.map(|d| d as f32),
                     from_bottom: c.side == PocketSide::Bottom,
+                    fault: c.pocket_cut_depth(thickness).err(),
                 })
                 .collect();
             features.keepouts = sketch
@@ -236,6 +243,7 @@ mod tests {
                 ring: square(3.0),
                 depth_mm: Some(0.5),
                 from_bottom: false,
+                fault: None,
             }],
             ..BoardFeaturesInput::default()
         };

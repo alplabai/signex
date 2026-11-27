@@ -71,7 +71,7 @@ pub const SNXPCB_FORMAT_V1_11: &str = "snxpcb/1.11";
 pub const SNXPCB_FORMAT_V1_12: &str = "snxpcb/1.12";
 
 /// Written when a board sketch cutout is a pocket with a depth or a bottom
-/// side (#2595, Caner 2026-11-27), baked or on its sketch attribute: a
+/// side (#2595), baked or on its sketch attribute: a
 /// build that knows only 1.12 would drop both on save and cut the pocket
 /// through, so it opens 1.13 read-only. A board without one keeps its
 /// token, byte for byte.

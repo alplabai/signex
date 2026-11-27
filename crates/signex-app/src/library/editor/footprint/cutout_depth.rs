@@ -1,4 +1,4 @@
-//! What a cutout's Depth field takes (#2595, Caner 2026-11-27): a pocket
+//! What a cutout's Depth field takes (#2595): a pocket
 //! depth in mm from the face it is cut from. A depth that needs no
 //! parameter is checked when it is typed (finite, above zero and, on a
 //! board, below its thickness); one that names a parameter is checked by

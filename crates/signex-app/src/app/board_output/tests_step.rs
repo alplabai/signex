@@ -78,6 +78,7 @@ fn warnings_name_dropped_holes_and_unread_models() {
             bytes: Vec::new(),
             parts: 0,
             dropped_holes: 2,
+            pockets_left_out: 0,
         },
         unread_models: vec![("lib:fp@1".to_owned(), "not found".to_owned())],
     };

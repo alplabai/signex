@@ -129,7 +129,8 @@ pub(super) fn board_art(input: &ArtInput<'_>) -> BoardArt {
 }
 
 /// The pockets cut from the bottom face (`from_bottom`) or the top face
-/// that the slab cuts: each with a depth strictly inside the board.
+/// that the slab cuts: each with no fault and, after the `f32` rounding,
+/// a depth still inside the board (the slab's own test).
 fn pocket_holes(input: &ArtInput<'_>, from_bottom: bool) -> Vec<Polygon> {
     let thickness = input.heights.thickness;
     input
@@ -138,10 +139,7 @@ fn pocket_holes(input: &ArtInput<'_>, from_bottom: bool) -> Vec<Polygon> {
         .pockets
         .iter()
         .filter(|p| p.from_bottom == from_bottom)
-        .filter(|p| {
-            p.depth_mm
-                .is_some_and(|d| d.is_finite() && d > 0.0 && d < thickness)
-        })
+        .filter(|p| p.fault.is_none() && p.depth_mm.is_some_and(|d| d < thickness))
         .filter_map(|p| {
             let ring: Vec<[f32; 2]> = p.ring.iter().copied().map(board_xy).collect();
             polygon(&ring, &[])

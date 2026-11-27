@@ -13,7 +13,17 @@ use crate::fab::marks::{ApertureShape, Function, Mark, Shape, Step, doubled_area
 const SMD: &str = ".smd";
 
 /// A pocket's depth in mm (#2595), on a depth-routing layer's surfaces.
+/// A user attribute, so the job declares it in `misc/userattr`.
 const POCKET_DEPTH: &str = "pocket_depth";
+
+/// The `misc/userattr` file declaring [`POCKET_DEPTH`]: a float on
+/// features, from 0 up to the board's `thickness_mm`.
+pub(crate) fn pocket_depth_userattr(thickness_mm: f64) -> String {
+    format!(
+        "FLOAT {{\nNAME={POCKET_DEPTH}\nPROMPT=Pocket depth\nENTITY=FEATURE\n\
+         MIN_VAL=0\nMAX_VAL={thickness_mm}\nDEF=0\n}}\n"
+    )
+}
 
 #[derive(Debug, Default)]
 pub(crate) struct Features {

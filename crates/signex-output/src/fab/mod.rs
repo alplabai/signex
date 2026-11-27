@@ -39,7 +39,7 @@ mod text;
 mod tests;
 
 use pcb_geom::PointNm;
-use signex_types::pcb::{PCB_DEFAULT_THICKNESS_MM, PcbBoard, Point, Zone};
+use signex_types::pcb::{PcbBoard, Point, Zone};
 use signex_types::pcb_layer::PcbLayer;
 use signex_types::zone_keepout::KEEPOUT_FILL;
 use thiserror::Error;
@@ -272,24 +272,20 @@ pub fn generate(
             contents: ipc2581::write_ipc2581(board, extras, &stack, name, &mut own),
         });
         skipped = skipped.max(own.skipped);
-        tally.merge_drawn_copper(&own);
+        tally.merge_named(&own);
     }
     if let Some(form) = options.odb {
         let mut own = Tally::default();
         let job = odb::write_odb(board, extras, &stack, name, &mut own);
         odb_files(form, name, job, &mut files);
         skipped = skipped.max(own.skipped);
-        tally.merge_drawn_copper(&own);
+        tally.merge_named(&own);
     }
     let facts = job::JobFacts {
         name: name.to_string(),
         extent: outline_extent(board),
         copper_layers: stack.count(),
-        thickness_mm: if board.thickness > 0.0 {
-            board.thickness
-        } else {
-            PCB_DEFAULT_THICKNESS_MM
-        },
+        thickness_mm: board.effective_thickness_mm(),
     };
     let job = job::write_job(&facts, &files);
     files.push(FabFile {

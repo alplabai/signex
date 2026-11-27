@@ -216,9 +216,19 @@ IPC-2581 declares a `ROUT` layer per side (`DepthRout_Top`,
 `DepthRout_Bottom`) whose contours carry a `NonstandardAttribute`
 `POCKET_DEPTH`; ODB++ adds a `ROUT` matrix layer per side
 (`depth_rout_top`, `depth_rout_bot`) that starts and ends on that side's
-outer copper, its surfaces carrying the `pocket_depth` attribute. A pocket
-with no depth yet is written without the attribute. Footprint pockets do
-not reach a board yet: a footprint with cutouts is refused on placement.
+outer copper, its surfaces carrying the `pocket_depth` attribute, which
+the job declares in `misc/userattr` (a `FLOAT` on `FEATURE`, from 0 to
+the board thickness) whenever it has pockets.
+
+A pocket is written only with a depth above zero and less than the board
+thickness (`PcbCutout::pocket_cut_depth`; a board with no thickness is
+checked at the default 1.6 mm). A pocket with no depth, or a depth at or
+past the thickness (a parameter-driven depth, or a board made thinner
+after), is left off the depth-routing image, and the result names it by
+its cutout id with the reason (`FabNote::PocketSkipped`). The 3D view and
+the STEP model make the same check and do not cut it either. Footprint
+pockets do not reach a board yet: a footprint with cutouts is refused on
+placement.
 
 ## Drill
 

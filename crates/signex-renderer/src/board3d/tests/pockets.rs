@@ -118,3 +118,98 @@ fn the_step_board_cuts_each_pocket_blind_and_stays_one_solid() {
         "the through cutout has none"
     );
 }
+
+/// The test board with a top pocket 0.6 mm deep round its via at
+/// (40, 20): the via is drilled through the pocket's floor.
+fn via_in_pocket() -> PcbBoard {
+    let mut board = board();
+    board.sketch = Some(BoardSketch {
+        cutouts: vec![PcbCutout {
+            uuid: Uuid::from_u128(93),
+            boundary: vec![
+                Point::new(38.0, 18.0),
+                Point::new(42.0, 18.0),
+                Point::new(42.0, 22.0),
+                Point::new(38.0, 22.0),
+            ],
+            edge_radius: 0.0,
+            through: false,
+            depth: Some(0.6),
+            side: PocketSide::Top,
+        }],
+        ..BoardSketch::default()
+    });
+    board
+}
+
+#[test]
+fn a_hole_in_a_pocket_floor_is_drilled_through_the_floor_not_dropped() {
+    let scene = scene_of(&via_in_pocket());
+    assert_eq!(scene.dropped_holes, 0, "the via in the pocket is kept");
+    assert_eq!(scene.pockets_left_out, 0);
+    let hit = |at: [f32; 2]| {
+        scene
+            .scene
+            .ray_hit(scene.board.clone(), [at[0], at[1], 10.0], DOWN)
+    };
+    // Beside the via: the pocket's floor.
+    let floor = hit([39.0, -19.0]);
+    assert!(floor.is_some_and(|t| close(t, 10.0 - 1.0)), "{floor:?}");
+    // Down the via's axis: through the floor and the board.
+    assert_eq!(hit([40.0, -20.0]), None, "the drill runs through the floor");
+}
+
+#[test]
+fn a_pocket_at_or_past_the_board_thickness_is_counted_not_cut() {
+    for depth in [1.6, 2.0] {
+        let mut board = pocketed();
+        if let Some(sketch) = board.sketch.as_mut() {
+            sketch.cutouts[1].depth = Some(depth);
+        }
+        let scene = scene_of(&board);
+        assert_eq!(scene.pockets_left_out, 1, "{depth}");
+        let t = scene
+            .scene
+            .ray_hit(scene.board.clone(), [16.0, -22.0, 10.0], DOWN);
+        assert!(t.is_some_and(|t| close(t, 10.0 - 1.6)), "{depth}: {t:?}");
+    }
+}
+
+#[test]
+fn a_pocket_with_no_depth_is_counted_in_3d_and_in_the_step_model() {
+    let mut board = pocketed();
+    if let Some(sketch) = board.sketch.as_mut() {
+        sketch.cutouts[1].depth = None;
+    }
+    assert_eq!(scene_of(&board).pockets_left_out, 1);
+    let step = step_of(&board);
+    assert_eq!(step.pockets_left_out, 1);
+}
+
+#[test]
+fn the_step_board_drills_a_hole_through_a_pocket_floor() {
+    let board = via_in_pocket();
+    let step = step_of(&board);
+    assert_eq!(step.dropped_holes, 0);
+    assert_eq!(step.pockets_left_out, 0);
+    let text = String::from_utf8(step.bytes).expect("ASCII");
+    assert_eq!(text.matches("MANIFOLD_SOLID_BREP").count(), 1, "one solid");
+    // The pocket is hole 0, the via hole 1.
+    assert!(text.contains("Pocket 0 floor"), "the pocket is cut");
+    assert!(text.contains("Hole 1 wall"), "the via is drilled");
+}
+
+fn step_of(board: &PcbBoard) -> BoardStep {
+    board_step(&BoardStepInput {
+        board,
+        models: &HashMap::new(),
+        schema: StepSchema::Ap214,
+        header: StepHeader {
+            file_name: "pockets.step".into(),
+            timestamp: "2026-11-27T00:00:00".into(),
+            system: "Signex test".into(),
+        },
+        product: "pockets".into(),
+    })
+    .expect("STEP")
+}

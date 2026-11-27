@@ -26,7 +26,7 @@ use super::parts::Parts;
 use super::pockets::pocket_faces;
 use super::roles::board_stack;
 use eda::{CopperFeatures, Eda};
-use features::{Features, round_symbol};
+use features::{Features, pocket_depth_userattr, round_symbol};
 use matrix::{MatrixPlan, Source, write_matrix};
 use text::{entity_name, um};
 
@@ -90,6 +90,13 @@ pub(crate) fn write_odb(
             profile(board, frame, &mut tally.skipped),
         ),
     ];
+    // The pockets' depth is a user attribute, declared once (#2595).
+    if !plan.depth_rout.is_empty() {
+        files.push((
+            "misc/userattr".into(),
+            pocket_depth_userattr(board.effective_thickness_mm()),
+        ));
+    }
     let mut copper_features = Vec::new();
     for layer in &layers {
         let dir = format!("{step}/layers/{}", layer.name);
