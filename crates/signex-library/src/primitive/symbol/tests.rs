@@ -40,6 +40,7 @@ fn symbol_json_roundtrip() {
             stroke_width: 0.15,
             part_number: 0,
             fill: None,
+            unfilled: false,
         }],
         schematic_params: ParamMap::new(),
         designator: "U?".into(),
@@ -427,15 +428,21 @@ fn symbol_file_tokens_follow_the_shared_version_policy() {
                 created = \"2026-05-04T00:00:00Z\"\n\
                 updated = \"2026-05-04T00:00:00Z\"\n\
                 symbols = []\n";
-    for token in ["snxsym/v1", "snxsym/v2", "snxsym/v3", "snxsym/v4"] {
+    for token in [
+        "snxsym/v1",
+        "snxsym/v2",
+        "snxsym/v3",
+        "snxsym/v4",
+        "snxsym/v5",
+    ] {
         let file = SymbolFile::from_toml_str(&format!("format = \"{token}\"\n{body}"))
             .unwrap_or_else(|e| panic!("{token}: {e}"));
         assert_eq!(file.format, token);
     }
-    match SymbolFile::from_toml_str(&format!("format = \"snxsym/v5\"\n{body}")) {
+    match SymbolFile::from_toml_str(&format!("format = \"snxsym/v6\"\n{body}")) {
         Err(error @ SymbolFileError::UnsupportedFormat(_)) => {
             let message = error.to_string();
-            assert!(message.contains("snxsym/v5"), "{message}");
+            assert!(message.contains("snxsym/v6"), "{message}");
             assert!(message.contains("newer Signex"), "{message}");
         }
         other => panic!("expected UnsupportedFormat, got {other:?}"),
@@ -589,6 +596,7 @@ fn graphic_part_number_round_trips() {
         stroke_width: 0.15,
         part_number: 2,
         fill: None,
+        unfilled: false,
     });
     let file = SymbolFile::from_symbol(s);
     let toml_text = file.to_toml_string().expect("serialise");
@@ -613,6 +621,7 @@ fn graphic_fill_round_trips() {
         stroke_width: 0.15,
         part_number: 0,
         fill: Some([220, 60, 60, 255]),
+        unfilled: false,
     });
     let file = SymbolFile::from_symbol(s);
     let toml_text = file.to_toml_string().expect("serialise");
@@ -635,6 +644,7 @@ fn graphic_missing_part_number_defaults_to_zero() {
         stroke_width: 0.15,
         part_number: 0,
         fill: None,
+        unfilled: false,
     });
     let file = SymbolFile::from_symbol(s);
     let toml_text = file.to_toml_string().expect("serialise");
@@ -661,6 +671,7 @@ fn polygon_graphic_round_trips() {
         stroke_width: 0.2,
         part_number: 1,
         fill: Some([30, 144, 255, 255]),
+        unfilled: false,
     });
     let file = SymbolFile::from_symbol(s);
     let toml_text = file.to_toml_string().expect("serialise");
@@ -695,6 +706,7 @@ fn symbol_file_with_no_polygon_graphic_stays_v1() {
         stroke_width: 0.15,
         part_number: 0,
         fill: None,
+        unfilled: false,
     });
     let file = SymbolFile::from_symbol(s);
     let toml_text = file.to_toml_string().expect("serialise");
@@ -717,6 +729,7 @@ fn arc_symbol(start_deg: f64, end_deg: f64) -> Symbol {
         stroke_width: 0.15,
         part_number: 0,
         fill: None,
+        unfilled: false,
     });
     s
 }
@@ -804,6 +817,7 @@ fn arc_full_turn_migrates_to_circle_on_load() {
         stroke_width: 0.2,
         part_number: 1,
         fill: None,
+        unfilled: false,
     });
     let file = SymbolFile::from_symbol(s);
     let toml_text = file.to_toml_string().expect("serialise");
@@ -927,6 +941,7 @@ fn to_toml_string_refuses_a_non_finite_graphic() {
             stroke_width: 0.0,
             fill: None,
             part_number: 0,
+            unfilled: false,
         });
         assert_non_finite_names(
             SymbolFile::from_symbol(sym).to_toml_string(),

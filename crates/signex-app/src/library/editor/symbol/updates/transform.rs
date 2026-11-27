@@ -152,6 +152,7 @@ mod tests {
             stroke_width: 0.15,
             fill: Some([220, 60, 60, 255]),
             part_number: 0,
+            unfilled: false,
         });
         let file = SymbolFile::from_symbol(sym);
         let mut editor = SymbolDocument::new(PathBuf::from("t.snxsym"), file);

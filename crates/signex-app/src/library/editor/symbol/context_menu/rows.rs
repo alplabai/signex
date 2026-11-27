@@ -435,6 +435,7 @@ mod tests {
             stroke_width: 0.15,
             fill: None,
             part_number: 0,
+            unfilled: false,
         });
         sym.graphics.push(SymbolGraphic {
             body_style: 1,
@@ -445,6 +446,7 @@ mod tests {
             stroke_width: 0.15,
             fill: None,
             part_number: 0,
+            unfilled: false,
         });
         let selected = Some(SymbolSelection::Multiple {
             pin_indices: Vec::new(),
@@ -475,6 +477,7 @@ mod tests {
             stroke_width: 0.15,
             fill: None,
             part_number: 0,
+            unfilled: false,
         });
         let selected = Some(SymbolSelection::Graphic(0));
         let rows = build_symbol_context_menu_rows(
@@ -503,6 +506,7 @@ mod tests {
             stroke_width: 0.15,
             fill: None,
             part_number: 0,
+            unfilled: false,
         });
         let selected = Some(SymbolSelection::Graphic(0));
         let rows = build_symbol_context_menu_rows(
@@ -532,6 +536,7 @@ mod tests {
                 stroke_width: 0.15,
                 fill: None,
                 part_number: 0,
+                unfilled: false,
             });
         }
         let selected = Some(SymbolSelection::All);
@@ -559,6 +564,7 @@ mod tests {
             stroke_width: 0.15,
             fill: None,
             part_number: 0,
+            unfilled: false,
         });
         sym.graphics.push(SymbolGraphic {
             body_style: 1,
@@ -569,6 +575,7 @@ mod tests {
             stroke_width: 0.15,
             fill: None,
             part_number: 0,
+            unfilled: false,
         });
         let selected = Some(SymbolSelection::Multiple {
             pin_indices: Vec::new(),
@@ -597,6 +604,7 @@ mod tests {
             stroke_width: 0.15,
             fill: None,
             part_number: 0,
+            unfilled: false,
         });
         let selected = Some(SymbolSelection::Graphic(0));
         let rows = build_symbol_context_menu_rows(

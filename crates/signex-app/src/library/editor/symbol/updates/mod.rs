@@ -132,6 +132,7 @@ fn push_graphic(
             stroke_width,
             fill: None,
             part_number: view.part,
+            unfilled: false,
         });
     mark_dirty(editor);
 }

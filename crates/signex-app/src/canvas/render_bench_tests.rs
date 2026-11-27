@@ -67,6 +67,7 @@ fn lib(name: &str, half: (f64, f64), pins: &[(f64, f64, f64)], text: bool) -> Li
             width: 0.254,
             fill: FillType::Background,
         },
+        authored_fill: None,
     });
     for (n, (x, y, rotation)) in pins.iter().enumerate() {
         lib.pins.push(LibPin {

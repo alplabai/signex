@@ -27,6 +27,7 @@ pub(super) fn resistor() -> LibSymbol {
             width: 0.0,
             fill: signex_types::schematic::FillType::None,
         },
+        authored_fill: None,
     }];
     let pin = |number: &str, x: f64| LibPin {
         unit: 0,

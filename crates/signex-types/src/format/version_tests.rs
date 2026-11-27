@@ -14,11 +14,11 @@ fn snxsch_accepts_current_and_newer_minor_rejects_other_major() {
     let cur = SnxSchematic::parse(&format!("format = \"snxsch/1\"\n{SCH_ID}")).unwrap();
     assert!(!cur.is_from_newer_minor());
 
-    let newer = SnxSchematic::parse(&format!("format = \"snxsch/1.7\"\n{SCH_ID}")).unwrap();
+    let newer = SnxSchematic::parse(&format!("format = \"snxsch/1.9\"\n{SCH_ID}")).unwrap();
     assert!(newer.is_from_newer_minor());
     // Saving would drop content this build cannot represent: refused.
     let err = newer.write_string().unwrap_err();
-    assert!(err.to_string().contains("snxsch/1.7"), "{err}");
+    assert!(err.to_string().contains("snxsch/1.9"), "{err}");
     // Even re-wrapped (as the engine does), the source is remembered.
     assert!(
         SnxSchematic::new(newer.sheet.clone())
@@ -234,7 +234,7 @@ fn snxpcb_non_contiguous_layer_ids_round_trip() {
 fn newer_minor_sheet_is_read_only() {
     let cur = SnxSchematic::parse(&format!("format = \"snxsch/1\"\n{SCH_ID}")).unwrap();
     assert!(!cur.sheet.is_read_only());
-    let newer = SnxSchematic::parse(&format!("format = \"snxsch/1.7\"\n{SCH_ID}")).unwrap();
+    let newer = SnxSchematic::parse(&format!("format = \"snxsch/1.9\"\n{SCH_ID}")).unwrap();
     assert!(newer.sheet.is_read_only());
     // Re-wrapped (as the engine does), the sheet still says read-only.
     assert!(SnxSchematic::new(newer.sheet).is_from_newer_minor());
@@ -332,7 +332,7 @@ fn a_sheet_and_a_board_keep_their_uuid_across_write_and_parse() {
 /// refused, and a build that knew only 1.2 sees 1.3 as a newer minor.
 #[test]
 fn snxsch_1_3_is_read_and_1_5_opens_read_only() {
-    assert_eq!(SNXSCH_VERSION.current, SNXSCH_FORMAT_BUS_STYLE);
+    assert_eq!(SNXSCH_VERSION.current, SNXSCH_FORMAT_EXPLICIT_NO_FILL);
     assert!(SNXSCH_VERSION.readable.contains(&"snxsch/1.3"));
     let file = SnxSchematic::parse(&format!("format = \"snxsch/1.3\"\n{SCH_ID}")).unwrap();
     assert!(!file.is_from_newer_minor());

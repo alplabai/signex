@@ -469,6 +469,11 @@ pub struct LibGraphic {
     #[serde(default = "default_body_style")]
     pub body_style: u32,
     pub graphic: Graphic,
+    /// The Symbol Editor's explicit No fill or fill colour (#2511, #2512);
+    /// written only when set. An explicit No fill makes the sheet
+    /// `snxsch/1.7` (`format::sch_token`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub authored_fill: Option<AuthoredFill>,
 }
 
 /// A pin inside a library symbol, tagged with unit and body-style.
@@ -807,6 +812,8 @@ impl Default for Symbol {
 
 // ---------------------------------------------------------------------------
 // Wiring primitives
+mod authored_fill;
+pub use authored_fill::AuthoredFill;
 mod body_fill;
 pub use body_fill::{BodyFillShape, default_body_fill_shapes};
 mod body_style;

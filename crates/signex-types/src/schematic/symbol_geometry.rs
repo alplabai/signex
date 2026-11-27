@@ -27,12 +27,18 @@ pub enum SymbolPrimitive {
         closed: bool,
         width: f64,
         fill: FillType,
+        /// The author's fill colour, drawn instead of the theme's body fill
+        /// (`LibGraphic::fill_color`, #2512).
+        fill_color: Option<[u8; 4]>,
     },
     Circle {
         center: Point,
         radius: f64,
         width: f64,
         fill: FillType,
+        /// The author's fill colour, drawn instead of the theme's body fill
+        /// (`LibGraphic::fill_color`, #2512).
+        fill_color: Option<[u8; 4]>,
     },
     /// Arc through three points. The sweep is the side that contains `mid`,
     /// which stays correct under mirroring.
@@ -42,6 +48,9 @@ pub enum SymbolPrimitive {
         end: Point,
         width: f64,
         fill: FillType,
+        /// The author's fill colour, drawn instead of the theme's body fill
+        /// (`LibGraphic::fill_color`, #2512).
+        fill_color: Option<[u8; 4]>,
     },
     Text {
         text: String,
@@ -97,7 +106,7 @@ pub fn body_bounds(lib: &LibSymbol, sym: &Symbol) -> Option<Aabb> {
     let mut lowered = Vec::new();
     for lg in &lib.graphics {
         if item_shown(lg.unit, lg.body_style, sym.unit, body) {
-            lower_graphic(&lg.graphic, &t, &mut lowered);
+            lower_graphic(&lg.graphic, lg.fill_color(), &t, &mut lowered);
         }
     }
     lowered
@@ -179,7 +188,7 @@ pub fn lower_symbol(
     let body = lib.effective_body(sym.unit, sym.body_style);
     for lg in &lib.graphics {
         if item_shown(lg.unit, lg.body_style, sym.unit, body) {
-            lower_graphic(&lg.graphic, &t, &mut out);
+            lower_graphic(&lg.graphic, lg.fill_color(), &t, &mut out);
         }
     }
     let pin_width = defaults.symbol_stroke_mm(out.iter().filter_map(SymbolPrimitive::stroke_width));
@@ -223,12 +232,18 @@ pub fn lower_placed_symbol(
     lower_symbol(&super::power_port_lib_symbol(&sym.lib_id), sym, defaults)
 }
 
-fn lower_graphic(graphic: &Graphic, t: &SymbolTransform, out: &mut Vec<SymbolPrimitive>) {
+fn lower_graphic(
+    graphic: &Graphic,
+    fill_color: Option<[u8; 4]>,
+    t: &SymbolTransform,
+    out: &mut Vec<SymbolPrimitive>,
+) {
     let path = |local: &[Point], closed: bool, width: f64, fill: FillType| SymbolPrimitive::Path {
         points: local.iter().map(|p| t.apply(*p)).collect(),
         closed,
         width,
         fill,
+        fill_color,
     };
     match graphic {
         Graphic::Polyline {
@@ -257,6 +272,7 @@ fn lower_graphic(graphic: &Graphic, t: &SymbolTransform, out: &mut Vec<SymbolPri
             radius: *radius,
             width: *width,
             fill: *fill,
+            fill_color,
         }),
         Graphic::Arc {
             start,
@@ -270,6 +286,7 @@ fn lower_graphic(graphic: &Graphic, t: &SymbolTransform, out: &mut Vec<SymbolPri
             end: t.apply(*end),
             width: *width,
             fill: *fill,
+            fill_color,
         }),
         Graphic::Bezier {
             points,

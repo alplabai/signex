@@ -89,6 +89,7 @@ fn graphic(kind: SymbolGraphicKind, fill: Option<[u8; 4]>) -> SymbolGraphic {
         stroke_width: STROKE_MM,
         fill,
         part_number: 0,
+        unfilled: false,
     }
 }
 

@@ -38,6 +38,7 @@ fn part_sheet_wired(hide_pin_2: bool, wired: bool) -> (SchematicSheet, uuid::Uui
             width: 0.254,
             fill: FillType::None,
         },
+        authored_fill: None,
     }];
     let template = lib.pins[0].clone();
     let pin = |number: &str, x: f64, rotation: f64, visible: bool| {
@@ -354,6 +355,7 @@ fn stock_r_sheet() -> (SchematicSheet, uuid::Uuid) {
             width: 0.254,
             fill: FillType::None,
         },
+        authored_fill: None,
     }];
     for (lp, (y, rotation)) in lib.pins.iter_mut().zip([(3.81, 270.0), (-3.81, 90.0)]) {
         lp.pin.position = Point::new(0.0, y);

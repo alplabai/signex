@@ -9,6 +9,7 @@ fn lib(graphics: Vec<Graphic>, pins: Vec<Pin>) -> LibSymbol {
             unit: 0,
             body_style: 1,
             graphic,
+            authored_fill: None,
         })
         .collect();
     lib.pins = pins
@@ -113,11 +114,13 @@ fn other_units_and_de_morgan_graphics_are_skipped() {
         unit: 2,
         body_style: 1,
         graphic: rect(50.0, 50.0),
+        authored_fill: None,
     });
     l.graphics.push(LibGraphic {
         unit: 0,
         body_style: 2,
         graphic: rect(60.0, 60.0),
+        authored_fill: None,
     });
     assert_box(bounds(&l, &placed(0.0, 0.0, 0.0)), -1.0, -1.0, 1.0, 1.0);
 }
@@ -360,6 +363,7 @@ fn two_bodies() -> LibSymbol {
         unit: 0,
         body_style: 2,
         graphic: rect(6.0, 6.0),
+        authored_fill: None,
     });
     lib
 }

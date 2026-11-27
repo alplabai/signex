@@ -17,6 +17,7 @@ fn body_lib() -> LibSymbol {
                 width: 0.5,
                 fill: FillType::None,
             },
+            authored_fill: None,
         },
         LibGraphic {
             unit: 0,
@@ -31,6 +32,7 @@ fn body_lib() -> LibSymbol {
                 bold: false,
                 italic: false,
             },
+            authored_fill: None,
         },
     ];
     lib.pins = vec![LibPin {

@@ -14,6 +14,7 @@ fn rect_lib() -> LibSymbol {
             width: 0.25,
             fill: FillType::None,
         },
+        authored_fill: None,
     }];
     lib
 }

@@ -203,6 +203,7 @@ fn the_editor_draws_an_elliptical_arc_open_and_a_round_rectangle_as_a_ring() {
                 fill: None,
                 part_number: 1,
                 body_style: 1,
+                unfilled: false,
             });
     }
     let drawn = snapshot(&rig);
@@ -353,6 +354,7 @@ fn the_editor_draws_a_bezier_as_segments_and_a_pie_as_a_closed_ring() {
         fill: None,
         part_number: 1,
         body_style: 1,
+        unfilled: false,
     };
     let bezier = SymbolGraphicKind::Bezier {
         points: [[0.0, 0.0], [2.54, 2.54], [5.08, 2.54], [7.62, 0.0]],

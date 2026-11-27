@@ -347,6 +347,7 @@ fn a_rectangle_without_fill_drops_its_fill_from_the_illustration() {
         },
         stroke_width: 0.2,
         fill: Some([255, 255, 200, 255]),
+        unfilled: false,
     };
     let fill = FieldId::new(field::G_FILL);
     let has_fill = |g: &GraphicSummary| {

@@ -83,6 +83,7 @@ pub(super) fn build_symbol_editor_panel_ctx(
             kind: graphic_kind_to_summary(&g.kind),
             stroke_width: g.stroke_width,
             fill: g.fill,
+            unfilled: g.unfilled,
         })
         .collect();
 
@@ -107,6 +108,7 @@ pub(super) fn build_symbol_editor_panel_ctx(
                     kind: graphic_kind_to_summary(&g.kind),
                     stroke_width: g.stroke_width,
                     fill: g.fill,
+                    unfilled: g.unfilled,
                 })
             })
             .unwrap_or(SymbolEditorSelection::None),

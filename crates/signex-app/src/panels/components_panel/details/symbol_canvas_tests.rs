@@ -18,6 +18,7 @@ fn body_symbol() -> LibSymbol {
             width: 0.0,
             fill: FillType::Background,
         },
+        authored_fill: None,
     });
     lib
 }
@@ -474,6 +475,7 @@ fn an_edited_body_under_the_same_id_refits() {
             width: 0.0,
             fill: FillType::Background,
         },
+        authored_fill: None,
     });
     let second = program(taller, DOTS);
     assert_eq!(first.lib.id, second.lib.id);

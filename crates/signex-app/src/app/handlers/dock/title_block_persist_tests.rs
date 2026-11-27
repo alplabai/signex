@@ -149,7 +149,7 @@ fn close_project_commits_the_draft_before_anything_else() {
 fn a_draft_on_a_read_only_sheet_is_refused_when_another_sheet_saves() {
     let (mut app, _t) = Signex::new();
     let mut newer = SchematicSheet::default();
-    newer.unknown.newer_minor_source = Some("snxsch/1.7".into());
+    newer.unknown.newer_minor_source = Some("snxsch/1.9".into());
     let a = open(&mut app, "a", SchematicSheet::default());
     let b = open(&mut app, "b", newer);
     type_drawn_by(&mut app, "X");

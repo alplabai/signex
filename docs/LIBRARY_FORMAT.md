@@ -1,6 +1,6 @@
 # Signex library format
 
-Status: normative for `snxlib/2` and `2.1`, `snxsym/v1` to `v4` and
+Status: normative for `snxlib/2` and `2.1`, `snxsym/v1` to `v5` and
 `snxfpt/1.1` to `1.5` (#3105, #2688, #2598). Section 8 describes the embedded 3D models of `snxfpt/1.4`
 (#3107, #3108).
 
@@ -473,7 +473,7 @@ reported and the lifecycle the newest record's.
 
 Each sidecar section is preceded by one blank line.
 
-## 3. `.snxsym` symbol envelope (`snxsym/v1` to `v4`)
+## 3. `.snxsym` symbol envelope (`snxsym/v1` to `v5`)
 
 A TOML document. Coordinates are millimetres in the symbol's frame, +y up;
 angles are degrees counter-clockwise from +x.
@@ -589,6 +589,7 @@ stroke_width = 0.254        # mm; 0 = renderer default
 fill = [r, g, b, a]         # omitted when unfilled; closed shapes only
 part_number = 0             # unit, 0 = every unit
 body_style = 2              # omitted when 1
+unfilled = true             # No fill on purpose; omitted when not set
 
 [symbols.graphics.kind]
 kind = "rectangle"
@@ -608,6 +609,11 @@ kind = "rectangle"
 | `elliptical_arc` | `center`, `radius_x`, `radius_y`, `start_deg`, `end_deg` |
 | `round_rectangle` | `from`, `to`, `corner_radius` |
 
+A closed shape without `fill` is unset: a placed symbol gives it the
+default body fill when Preferences fills symbol bodies. `unfilled = true`
+(the Symbol Editor's No fill, #2511) keeps it unfilled there; `fill` is then
+absent. A placed symbol draws `fill` in its own colour (#2512).
+
 Points are `[x, y]` arrays. An arc sweeps counter-clockwise from
 `start_deg` to `end_deg`, wrapping through 360 when `end_deg < start_deg`.
 Write both angles in `[0, 360)`: on load an arc with a negative angle is
@@ -620,13 +626,14 @@ The writer chooses the lowest token the whole file needs:
 
 | Token | When |
 |---|---|
-| `snxsym/v4` | any graphic is `bezier`, `pie`, `elliptical_arc` or `round_rectangle` |
+| `snxsym/v5` | any graphic has `unfilled = true` |
+| `snxsym/v4` | else, any graphic is `bezier`, `pie`, `elliptical_arc` or `round_rectangle` |
 | `snxsym/v3` | else, any pin or graphic has `body_style` 0 or 2 |
 | `snxsym/v2` | else, any graphic is a `polygon` |
 | `snxsym/v1` | otherwise |
 
-A reader accepts all four; the token in the file is ignored on save and
-recomputed.
+A reader accepts all five; the token in the file is ignored on save and
+recomputed. A build that reads only up to `v4` refuses a `v5` file by name.
 
 ## 4. `.snxfpt` footprint envelope (`snxfpt/1`, `1.1` to `1.4`)
 

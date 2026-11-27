@@ -22,6 +22,7 @@ fn graphic(body_style: u8) -> SymbolGraphic {
         fill: None,
         part_number: 0,
         body_style,
+        unfilled: false,
     }
 }
 

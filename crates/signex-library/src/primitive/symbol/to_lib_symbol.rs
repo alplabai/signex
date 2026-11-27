@@ -51,14 +51,16 @@
 //! side has one flat 7-variant `PinShapeStyle` per pin. `outside_edge_symbol`
 //! is chosen as the authoritative slot — see [`pin_shape_style`].
 //!
-//! ## Fill — colour is dropped
+//! ## Fill — kept with its colour
 //!
-//! `SymbolGraphic::fill: Option<[u8; 4]>` becomes `FillType`, which
-//! carries no colour: `None -> FillType::None`, `Some(_) ->
-//! FillType::Background`. The RGBA value itself has nowhere to land.
+//! `SymbolGraphic::fill: Option<[u8; 4]>` becomes `FillType` (`None ->
+//! FillType::None`, `Some(_) -> FillType::Background`), and the colour, or
+//! an explicit No fill, rides on `LibGraphic::authored_fill` (#2511,
+//! #2512), so the placed symbol draws the colour the author chose.
 
 use signex_types::schematic::{
-    FillType, Graphic, HAlign, LibGraphic, LibPin, LibSymbol, Pin, PinShapeStyle, Point, VAlign,
+    AuthoredFill, FillType, Graphic, HAlign, LibGraphic, LibPin, LibSymbol, Pin, PinShapeStyle,
+    Point, VAlign,
 };
 
 use super::{PinSymbolKind, Symbol, SymbolGraphic, SymbolGraphicKind, SymbolPin};
@@ -174,19 +176,28 @@ fn lib_graphic_from(graphic: &SymbolGraphic) -> LibGraphic {
         unit: u32::from(graphic.part_number),
         body_style: u32::from(graphic.body_style),
         graphic: to_graphic(graphic),
+        authored_fill: authored_fill(graphic),
     }
 }
 
 fn fill_type(fill: Option<[u8; 4]>) -> FillType {
-    // `FillType` is flag-only (`None` / `Outline` / `Background`) with no
-    // colour channel, so the RGBA value itself is dropped here — comment
-    // the loss rather than inventing a colour field `FillType` doesn't
-    // have. `Outline` is never produced by this conversion: `.snxsym`'s
-    // `fill: Option<[u8; 4]>` only ever distinguishes unfilled vs filled,
-    // so `Some(_)` always becomes `Background`.
+    // `Outline` is never produced by this conversion: `.snxsym`'s
+    // `fill: Option<[u8; 4]>` only distinguishes unfilled vs filled. The
+    // colour rides on `LibGraphic::authored_fill` (#2512).
     match fill {
         None => FillType::None,
         Some(_) => FillType::Background,
+    }
+}
+
+/// The Symbol Editor's fill the placed symbol keeps: its colour (#2512), or
+/// an explicit No fill (#2511); `None` for an unset fill, which takes the
+/// default body fill.
+fn authored_fill(graphic: &SymbolGraphic) -> Option<AuthoredFill> {
+    match graphic.fill {
+        Some(rgba) => Some(AuthoredFill::Color(rgba)),
+        None if graphic.unfilled => Some(AuthoredFill::NoFill),
+        None => None,
     }
 }
 

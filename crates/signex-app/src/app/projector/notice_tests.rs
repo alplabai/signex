@@ -40,7 +40,7 @@ fn warning(text: Translatable) -> Notice {
 #[test]
 fn each_notice_renders_byte_identical_to_trunk() {
     let skips = locked_skips(&["R1".to_string(), "R2".to_string()]).unwrap();
-    let refusal = read_only_refusal(Some(Path::new("/w/power.snxsch")), "snxsch/1.7");
+    let refusal = read_only_refusal(Some(Path::new("/w/power.snxsch")), "snxsch/1.9");
     let error = format!("{:#}", anyhow::Error::new(EngineError::ReadOnly));
     let failed = Translatable::new(ids::NOTICE_EDIT_COMMAND_FAILED).arg("error", error.clone());
     let table = [
@@ -50,7 +50,7 @@ fn each_notice_renders_byte_identical_to_trunk() {
         ),
         (
             warning(refusal),
-            "Not changed: power.snxsch is read-only, written by a newer Signex (snxsch/1.7). \
+            "Not changed: power.snxsch is read-only, written by a newer Signex (snxsch/1.9). \
              Edit it in that version."
                 .to_string(),
         ),
@@ -79,16 +79,16 @@ fn each_notice_renders_byte_identical_to_trunk() {
 #[test]
 fn the_read_only_notice_reads_as_the_refusal_reason() {
     for path in [Some(Path::new("/w/power.snxsch")), None] {
-        let notice = warning(read_only_refusal(path, "snxsch/1.7"));
+        let notice = warning(read_only_refusal(path, "snxsch/1.9"));
         assert_eq!(
             rendered(&notice),
-            read_only_refusal_message(path, "snxsch/1.7")
+            read_only_refusal_message(path, "snxsch/1.9")
         );
         assert_translated(&notice);
     }
     assert_eq!(
-        read_only_refusal_message(None, "snxsch/1.7"),
-        "Not changed: This sheet is read-only, written by a newer Signex (snxsch/1.7). \
+        read_only_refusal_message(None, "snxsch/1.9"),
+        "Not changed: This sheet is read-only, written by a newer Signex (snxsch/1.9). \
          Edit it in that version."
     );
 }

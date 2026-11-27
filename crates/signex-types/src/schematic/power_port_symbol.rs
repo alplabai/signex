@@ -343,6 +343,7 @@ pub fn power_port_lib_symbol(lib_id: &str) -> LibSymbol {
                 unit: 0,
                 body_style: 1,
                 graphic,
+                authored_fill: None,
             })
             .collect(),
         pins: vec![LibPin {
@@ -617,6 +618,7 @@ mod tests {
                 unit: 0,
                 body_style: 1,
                 graphic: line((-1.0, dir * 1.27), (1.0, dir * 1.27)),
+                authored_fill: None,
             });
             let at = Point::new(10.0, 20.0);
             let value = power_port_value_field_for(&old, at);

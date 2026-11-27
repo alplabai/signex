@@ -318,6 +318,9 @@ pub struct GraphicSummary {
     /// Solid fill colour (RGBA) or `None` for an unfilled outline.
     /// Only surfaced in the panel for closed shapes (Rectangle / Circle).
     pub fill: Option<[u8; 4]>,
+    /// The shape is marked No fill (#2511): it stays unfilled where an unset
+    /// fill takes the default body fill.
+    pub unfilled: bool,
 }
 
 /// Per-variant geometry for [`GraphicSummary`] — mirrors

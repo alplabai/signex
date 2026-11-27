@@ -347,6 +347,7 @@ impl PanelMsg {
             | Self::SymEditorCancelGraphicFillPicker { .. }
             | Self::SymEditorSetGraphicFill { .. }
             | Self::SymEditorClearGraphicFill { .. }
+            | Self::SymEditorSetGraphicNoFill { .. }
             | Self::SymEditorSetSymbolName { .. }
             | Self::SymEditorSetSymbolDesignator { .. }
             | Self::SymEditorSetSymbolComment { .. }

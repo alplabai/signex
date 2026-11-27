@@ -6,7 +6,7 @@
 //! exercised here, exactly what a real caller has.
 
 use signex_types::schematic::{
-    FillType, Graphic, PinDirection as SchematicPinDirection, PinShapeStyle,
+    AuthoredFill, FillType, Graphic, PinDirection as SchematicPinDirection, PinShapeStyle,
 };
 
 use super::{
@@ -29,6 +29,7 @@ fn line_graphic(part_number: u8, from: [f64; 2], to: [f64; 2]) -> SymbolGraphic 
         stroke_width: 0.2,
         fill: None,
         part_number,
+        unfilled: false,
     }
 }
 
@@ -227,45 +228,53 @@ fn legacy_pin_tokens_convert_to_their_old_schematic_type() {
     }
 }
 
-/// Fill is lossy by construction: `None -> FillType::None`, `Some(_) ->
-/// FillType::Background` — the RGBA colour itself is dropped.
+/// #2511, #2512 (changed on purpose: the colour used to be dropped): an
+/// unset fill maps to `FillType::None` with no authored fill, so it takes the
+/// default body fill; a colour maps to `Background` and keeps the colour;
+/// an explicit No fill maps to `None` and is marked so.
 #[test]
 fn fill_none_and_some_map_to_fill_type() {
+    let rect = |fill: Option<[u8; 4]>, unfilled: bool| SymbolGraphic {
+        body_style: 1,
+        kind: SymbolGraphicKind::Rectangle {
+            from: [0.0, 0.0],
+            to: [1.0, 1.0],
+        },
+        stroke_width: 0.1,
+        fill,
+        part_number: 0,
+        unfilled,
+    };
     let mut sym = Symbol::empty("FILL-CHECK");
     sym.graphics = vec![
-        SymbolGraphic {
-            body_style: 1,
-            kind: SymbolGraphicKind::Rectangle {
-                from: [0.0, 0.0],
-                to: [1.0, 1.0],
-            },
-            stroke_width: 0.1,
-            fill: None,
-            part_number: 0,
-        },
-        SymbolGraphic {
-            body_style: 1,
-            kind: SymbolGraphicKind::Rectangle {
-                from: [0.0, 0.0],
-                to: [1.0, 1.0],
-            },
-            stroke_width: 0.1,
-            fill: Some([10, 20, 30, 255]),
-            part_number: 0,
-        },
+        rect(None, false),
+        rect(Some([10, 20, 30, 255]), false),
+        rect(None, true),
     ];
 
     let lib = sym.to_lib_symbol("id");
 
-    let Graphic::Rectangle { fill, .. } = &lib.graphics[0].graphic else {
-        panic!("expected a Rectangle");
-    };
-    assert_eq!(*fill, FillType::None);
-
-    let Graphic::Rectangle { fill, .. } = &lib.graphics[1].graphic else {
-        panic!("expected a Rectangle");
-    };
-    assert_eq!(*fill, FillType::Background);
+    let fills: Vec<_> = lib
+        .graphics
+        .iter()
+        .map(|lg| {
+            let Graphic::Rectangle { fill, .. } = &lg.graphic else {
+                panic!("expected a Rectangle");
+            };
+            (*fill, lg.authored_fill)
+        })
+        .collect();
+    assert_eq!(
+        fills,
+        vec![
+            (FillType::None, None),
+            (
+                FillType::Background,
+                Some(AuthoredFill::Color([10, 20, 30, 255]))
+            ),
+            (FillType::None, Some(AuthoredFill::NoFill)),
+        ]
+    );
 }
 
 /// Header fields: `designator -> reference`, `comment -> value`,
@@ -324,6 +333,7 @@ fn arc_converts_to_three_points_along_the_ccw_sweep() {
         stroke_width: 0.1,
         fill: None,
         part_number: 0,
+        unfilled: false,
     }];
 
     let lib = sym.to_lib_symbol("id");
@@ -356,6 +366,7 @@ fn polygon_closes_explicitly_when_converted_to_polyline() {
         stroke_width: 0.1,
         fill: None,
         part_number: 0,
+        unfilled: false,
     }];
 
     let lib = sym.to_lib_symbol("id");

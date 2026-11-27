@@ -361,6 +361,7 @@ mod tests {
                 width: 0.2,
                 fill: FillType::None,
             },
+            authored_fill: None,
         });
         sheet.schematic.lib_symbols.insert("T:Big".into(), lib);
         sheet.schematic.symbols.push(Symbol {

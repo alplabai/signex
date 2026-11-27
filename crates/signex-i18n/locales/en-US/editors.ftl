@@ -1278,3 +1278,8 @@ editors-symbol-pin-text-refused = The { $column } of pin { $pin } cannot hold th
 # than the person's own Save of it (Save All, a close, a command or an agent),
 # is refused so the file is never rewritten unasked. $file is the file name.
 editors-symbol-repaired-write-refused = { $file } was repaired when it opened and is written only when you save it yourself (Save on its tab); this write was refused.
+# Symbol editor Properties, a closed shape's Style section (#2511): the shape
+# is kept unfilled on purpose, also when Preferences fills symbol bodies.
+editors-symprops-no-fill = No fill
+# The check box beside "No fill".
+editors-symprops-no-fill-detail = Keep unfilled, even when symbol bodies are filled
