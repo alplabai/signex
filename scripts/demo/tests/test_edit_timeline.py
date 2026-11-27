@@ -23,18 +23,46 @@ class Timeline(unittest.TestCase):
         self.assertAlmostEqual(parts[0]["from"], 10 - tl.LEAD)
         holds = [p for p in parts if p["kind"] == "hold"]
         for p in holds:
-            self.assertLessEqual(p["to"] - p["from"], tl.HOLD_MAX + 1e-9)
+            self.assertLessEqual(p["to"] - p["from"], tl.READ_MAX + 1e-9)
         # 10 s between the steps become a couple of seconds
-        self.assertLess(tl.length(parts), 2 * (tl.LEAD + 0.3 + tl.SETTLE + tl.HOLD_MAX))
+        self.assertLess(tl.length(parts), 2 * (tl.LEAD + 0.3 + tl.SETTLE + tl.READ_MAX))
 
-    def test_a_long_wait_is_sped_up_two_to_four_times(self):
-        parts = tl.timeline([step(5, 5.4), step(10, 22, "Electrical rules check")], START, 40)
-        action = [p for p in parts if p["step"] == 1 and p["kind"] == "action"][0]
-        self.assertEqual(action["speed"], tl.SPEED_MAX)
+    def test_a_long_action_is_sped_up_one_and_a_half_to_two_times(self):
         parts = tl.timeline([step(5, 6.0)], START, 40)
         self.assertEqual(parts[0]["speed"], tl.SPEED_MIN)
+        parts = tl.timeline([step(5, 8.0)], START, 40)
+        self.assertEqual(parts[0]["speed"], tl.SPEED_MAX)
         parts = tl.timeline([step(5, 5.3)], START, 40)
         self.assertEqual(parts[0]["speed"], 1.0)
+
+    def test_a_very_long_action_loses_its_middle(self):
+        parts = tl.timeline([step(5, 5.4), step(10, 22, "Route the net")], START, 40)
+        action = [p for p in parts if p["step"] == 1 and p["kind"] == "action"]
+        self.assertEqual(len(action), 2)
+        shown = sum((p["to"] - p["from"]) / p["speed"] for p in action)
+        self.assertAlmostEqual(shown, tl.ACTION_CAP)
+        self.assertLess(action[0]["to"], action[1]["from"])
+
+    def test_a_querys_wait_is_dead_time(self):
+        parts = tl.timeline([step(5, 15, "Electrical rules check", visual=False)], START, 40)
+        action = [p for p in parts if p["kind"] == "action"][0]
+        self.assertAlmostEqual(action["from"], 15 - tl.QUERY_KEEP)
+
+    def test_every_caption_stays_two_seconds_even_with_little_still_time(self):
+        # 0.3 s of still picture between the steps: the hold is stretched
+        steps = [step(5, 5.1, "Save"), step(5.1 + tl.SETTLE + 0.3 + tl.LEAD, 7, "Next")]
+        parts = tl.timeline(steps, START, 40)
+        spans = tl.step_spans(parts)
+        self.assertGreaterEqual(spans[0][1] - spans[0][0], tl.CAPTION_MIN - 1e-9)
+        hold = [p for p in parts if p["step"] == 0 and p["kind"] == "hold"][0]
+        self.assertLess(hold["speed"], 1.0)
+
+    def test_a_story_of_twelve_short_steps_lasts_twenty_to_thirty_seconds(self):
+        steps = [step(5 + 4 * k, 5.3 + 4 * k, "Wire the connector to the resistor")
+                 for k in range(12)]
+        length = tl.length(tl.timeline(steps, START, 80))
+        self.assertGreaterEqual(length, 20)
+        self.assertLessEqual(length, 30)
 
     def test_parts_never_overlap_and_out_times_add_up(self):
         steps = [step(5, 5.2), step(5.5, 9.0), step(9.2, 9.3, visual=False), step(15, 15.1)]
@@ -45,12 +73,13 @@ class Timeline(unittest.TestCase):
         spans = tl.step_spans(parts)
         self.assertEqual(sorted(spans), [0, 1, 2, 3])
 
-    def test_the_hold_is_long_enough_to_read(self):
-        mid = "Wire the connector to the resistor"
-        self.assertAlmostEqual(tl.hold_for({"caption": mid, "hold": 1.5}), len(mid) / tl.READ_CPS)
-        long = "Add a 470 R resistor; parts are numbered as they are placed"
-        self.assertEqual(tl.hold_for({"caption": long, "hold": 2.5}), tl.HOLD_MAX)
-        self.assertEqual(tl.hold_for({"caption": "Save", "hold": 2.5}), tl.HOLD_MIN)
+    def test_the_caption_is_up_long_enough_to_read(self):
+        mid = "Wire the connector to the resistor, pin to pin"
+        self.assertAlmostEqual(tl.hold_for({"caption": mid}, 1.0), len(mid) / tl.READ_CPS - 1.0)
+        long = "Add a 470 R resistor between them; parts are numbered as they are placed"
+        self.assertEqual(tl.hold_for({"caption": long}, 1.0), tl.READ_MAX - 1.0)
+        self.assertEqual(tl.hold_for({"caption": "Save"}, 0.4), tl.CAPTION_MIN - 0.4)
+        self.assertEqual(tl.hold_for({"caption": "Save"}, 3.0), tl.HOLD_MIN)
 
 
 class Camera(unittest.TestCase):

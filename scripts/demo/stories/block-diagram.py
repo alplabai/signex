@@ -2,22 +2,12 @@
 block diagram file generated for it; the story then draws the system on it:
 blocks for the input, the regulator and the MCU, their ports, the power and
 signal links between them, and a group, each a catalog command on the named
-diagram.
-
-Pending until the Block Diagram batch merges (after #3126): set
-`BLOCK_DIAGRAM_MERGED = True` then. Until then `record_all.sh` skips the
-story with `PENDING`; `DEMO_RUN_PENDING=1` runs it anyway, against a
-`signex-cli` built from the batch (docs/DEMO_VIDEOS.md, "Stories")."""
+diagram. The block diagram commands are in the catalog and on the agent
+channel (#2796, #2968), so the story records with the others."""
 
 from demo_lib import REPO
 
 TITLE = "Block Diagram"
-BLOCK_DIAGRAM_MERGED = False
-PENDING = (
-    ""
-    if BLOCK_DIAGRAM_MERGED
-    else "the Block Diagram batch has not merged yet; its commands are not in the catalog"
-)
 
 CORPUS = REPO / "crates/signex-types/tests/corpus"
 SOURCE = CORPUS / "project/hierarchical-three-sheets.snxprj"
@@ -110,6 +100,7 @@ def run(ctx):
                 label=label,
                 **{"from": ids[source]},
             ),
+            highlight=label == "+3V3",
         )
     ctx.step(
         "Group the power path",

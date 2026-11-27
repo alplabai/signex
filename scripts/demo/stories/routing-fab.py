@@ -59,6 +59,7 @@ def run(ctx):
     ctx.step(
         routed,
         lambda: ctx.ask("place_board_route", document=board, start="R1.2", end="D1.1"),
+        highlight=True,
     )
     ctx.step(to_route, lambda: ctx.ask("query_board_nets", document=board), visual=False)
     ctx.step("Fill the pours again", lambda: ctx.ask("repour_all", document=board))

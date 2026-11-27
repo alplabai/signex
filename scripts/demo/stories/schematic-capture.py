@@ -11,6 +11,8 @@ TITLE = "Schematic capture"
 # happens in the framed build area. The agent channel has no zoom-to-area
 # command; zoom_to_fit is the one framing command it accepts.
 FRAME_AFTER = 1
+# The step the overview reel shows: wiring the resistor to the LED.
+HIGHLIGHT = 3
 
 
 def prepare(ctx):
@@ -22,7 +24,8 @@ def run(ctx):
     sheet = ctx.project.with_suffix(".snxsch")
     ctx.step("A new project with one empty sheet", hold=2.0)
     for index, (caption, edits) in enumerate(STEPS):
-        ctx.step(caption, lambda edits=edits: ctx.edit(sheet, *edits))
+        ctx.step(caption, lambda edits=edits: ctx.edit(sheet, *edits),
+                 highlight=index == HIGHLIGHT)
         if index == FRAME_AFTER - 1:
             ctx.step("Fit the view to the parts", lambda: ctx.window("zoom_to_fit"), hold=1.5)
     # The wires, ports and label reach past the parts: frame them all.

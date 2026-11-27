@@ -6,7 +6,8 @@
 # Environment: SIGNEX_BIN, SIGNEX_CLI (release binaries), DEMO_SIZE (1280x720),
 # DEMO_UI_SCALE (1.5), DEMO_THEME (graphite_light | graphite_dark, default
 # graphite_light), DEMO_DOCKS (auto | open | collapsed), DEMO_EDIT=0 skips the
-# edit pass, DEMO_RAW_DIR (<out>/.raw) keeps the raw capture, DEMO_KEEP_WORK=1
+# edit pass, DEMO_PHONE=1 and DEMO_GIF=1 add its phone cut and GIF preview
+# (edit_story.sh), DEMO_RAW_DIR (<out>/.raw) keeps the raw capture, DEMO_KEEP_WORK=1
 # keeps the work folder, DEMO_SKIP_FIT_CHECK=1 skips the window fit check (a
 # stopgap for a host without x11-utils). See docs/DEMO_VIDEOS.md.
 set -euo pipefail

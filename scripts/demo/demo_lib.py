@@ -183,12 +183,15 @@ class Context:
         self._world += focus.world_points({"results": (result.get("data") or {}).get("results")})
         return result
 
-    def step(self, caption: str, action=None, *, hold: float = 2.5, visual: bool = True):
+    def step(self, caption: str, action=None, *, hold: float = 2.5, visual: bool = True,
+             highlight: bool = False):
         """Run `action()` (catalog commands) under `caption` and time it.
 
         `visual` says the step changes the canvas, so the video draws the
         pointer and a click where it changed. The caption may be a callable
-        that turns the action's result into text (a check's counts)."""
+        that turns the action's result into text (a check's counts).
+        `highlight` marks the step the overview reel shows from this story
+        (reel.py); one per story."""
         self._world = []
         view = self.view
         t0 = time.time()
@@ -208,6 +211,7 @@ class Context:
                 "world": world,
                 "overview": world is None or self.view != view,
                 "view": self.view,
+                "highlight": highlight,
             }
         )
         print(f"  [{t1 - t0:5.2f}s] {text}", file=sys.stderr)

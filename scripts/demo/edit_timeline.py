@@ -2,11 +2,16 @@
 expressions. Pure: no ffmpeg runs here, so it is unit-tested without a
 display (scripts/demo/tests). edit_story.py runs what this builds.
 
-Timeline: the app's start is dropped; each step keeps a short lead, its
-action (a long wait sped up 2 to 4 times) and a hold just long enough to
-read its caption; idle time past that is cut. Camera: each step's crop
-eases in from the previous one as the step begins.
-See docs/DEMO_VIDEOS.md, "Edit pass".
+Timeline (Caner, 2026-11-27: short videos, ~20-30 s a story): the app's
+start is dropped. Each step keeps a short lead and its action: a visual
+action over SLOW is sped up 1.5 to 2 times, and when even that leaves more
+than ACTION_CAP on screen its middle is cut; a query's wait (a check that
+draws nothing) is dead time and only its last moment is kept. Then a hold
+long enough to read the caption, and every caption at least CAPTION_MIN on
+screen: when the capture has less still time after a step than that, the
+hold is stretched (a still picture slowed down is a held frame). Idle time
+past the hold is cut. Camera: each step's crop eases in from the previous
+one as the step begins. See docs/DEMO_VIDEOS.md, "Edit pass".
 """
 
 from __future__ import annotations
@@ -16,28 +21,48 @@ from pathlib import Path
 import ttf_metrics
 
 FPS = 30
-LEAD = 0.4  # s kept before a step's command
-SETTLE = 0.7  # s after a visual step's answer for the window to draw it
+LEAD = 0.25  # s kept before a step's command
+SETTLE = 0.5  # s after a visual step's answer for the window to draw it
 SLOW = 1.5  # s an action may last at normal speed
-SPEED_MIN, SPEED_MAX = 2.0, 4.0  # how much a longer action is sped up
-READ_CPS = 15.0  # caption characters read per second
-HOLD_MIN, HOLD_MAX = 1.2, 3.0  # s a step's result stays on screen
+SPEED_MIN, SPEED_MAX = 1.5, 2.0  # how much a longer visual action is sped up
+ACTION_CAP = 3.0  # s an action may last on screen after the speed-up
+QUERY_KEEP = 0.3  # s kept of a query's wait, ending at its answer
+READ_CPS = 17.0  # caption characters read per second
+READ_MAX = 3.0  # s the longest caption needs
+HOLD_MIN = 0.8  # s a step's result stays on screen after its action
+CAPTION_MIN = 2.0  # s every caption stays on screen, action and hold together
+MIN_STRETCH = 0.1  # slowest a hold is played, as a speed
 PAN = 0.7  # s the camera takes to reach a step's crop
 CARD = 2.2  # s of the title card and of the end card
 FADE = 0.4  # s of every fade
 
 
-def hold_for(step: dict) -> float:
-    """Long enough to read the caption, within HOLD_MIN..HOLD_MAX; the
+def hold_for(step: dict, shown: float = 0.0) -> float:
+    """The hold after a step's action, which was on screen `shown` seconds
+    under the same caption: at least HOLD_MIN, and long enough that the
+    caption is up CAPTION_MIN and long enough to read (up to READ_MAX). The
     story's own hold (paced for the uncut video) is not used."""
-    reading = len(step.get("caption", "")) / READ_CPS
-    return min(max(reading, HOLD_MIN), HOLD_MAX)
+    reading = min(len(step.get("caption", "")) / READ_CPS, READ_MAX)
+    return max(HOLD_MIN, max(CAPTION_MIN, reading) - shown)
 
 
 def speed_for(length: float) -> float:
     if length <= SLOW:
         return 1.0
     return min(max(length / SLOW, SPEED_MIN), SPEED_MAX)
+
+
+def action_parts(begin: float, end: float, i: int) -> list[dict]:
+    """A visual action from `begin` to `end` (raw s): sped up, and its middle
+    cut when it would still last more than ACTION_CAP."""
+    speed = speed_for(end - begin)
+    if (end - begin) / speed <= ACTION_CAP:
+        return [{"from": begin, "to": end, "speed": speed, "step": i, "kind": "action"}]
+    keep = ACTION_CAP / 2 * speed  # raw seconds kept at each end
+    return [
+        {"from": begin, "to": begin + keep, "speed": speed, "step": i, "kind": "action"},
+        {"from": end - keep, "to": end, "speed": speed, "step": i, "kind": "action"},
+    ]
 
 
 def timeline(steps: list[dict], start: float, duration: float) -> list[dict]:
@@ -49,19 +74,32 @@ def timeline(steps: list[dict], start: float, duration: float) -> list[dict]:
     floor = 0.0
     for i, step in enumerate(steps):
         a, b = rel[i]
-        begin = max(a - LEAD, floor, 0.0)
         limit = min(rel[i + 1][0] - LEAD, duration) if i + 1 < len(steps) else duration
-        limit = max(limit, begin)
-        action_end = min(b + (SETTLE if step.get("visual") else 0.2), limit)
-        action_end = max(action_end, begin)
-        hold_end = min(action_end + hold_for(step), limit)
-        if action_end > begin:
-            parts.append({"from": begin, "to": action_end, "speed": speed_for(action_end - begin),
-                          "step": i, "kind": "action"})
-        if hold_end > action_end:
-            parts.append({"from": action_end, "to": hold_end, "speed": 1.0, "step": i,
-                          "kind": "hold"})
-        floor = max(hold_end, action_end)
+        if step.get("visual"):
+            begin = max(a - LEAD, floor, 0.0)
+            limit = max(limit, begin)
+            action_end = max(min(b + SETTLE, limit), begin)
+            action = action_parts(begin, action_end, i) if action_end > begin else []
+        else:
+            begin = max(b - QUERY_KEEP, a - LEAD, floor, 0.0)
+            limit = max(limit, begin)
+            action_end = max(min(b + 0.1, limit), begin)
+            action = ([{"from": begin, "to": action_end, "speed": 1.0, "step": i,
+                        "kind": "action"}] if action_end > begin else [])
+        parts += action
+        shown = sum((p["to"] - p["from"]) / p["speed"] for p in action)
+        hold = hold_for(step, shown)
+        available = limit - action_end
+        if available > 1.0 / FPS:
+            raw = min(hold, available)
+            # Less still time than the hold needs: play it slower (a held
+            # frame), never slower than MIN_STRETCH.
+            speed = max(raw / hold, MIN_STRETCH) if raw < hold else 1.0
+            parts.append({"from": action_end, "to": action_end + raw, "speed": speed,
+                          "step": i, "kind": "hold"})
+            floor = action_end + raw
+        else:
+            floor = action_end
     out = 0.0
     for part in parts:
         part["out"] = out
@@ -283,13 +321,14 @@ def caption_events(steps: list[dict], spans: dict[int, tuple[float, float]],
     return events
 
 
-def card_events(out: tuple[int, int], lines: list[tuple[str, str]], top: float) -> list[str]:
+def card_events(out: tuple[int, int], lines: list[tuple[str, str]], top: float,
+                length: float = CARD) -> list[str]:
     """Centred lines from `top` (a fraction of the height) down: (style, text)."""
     width, height = out
     y = round(height * top)
     events = []
     for style, text in lines:
-        events.append(f"Dialogue: 1,{ass_time(0)},{ass_time(CARD)},{style},,0,0,0,,"
+        events.append(f"Dialogue: 1,{ass_time(0)},{ass_time(length)},{style},,0,0,0,,"
                       f"{{\\an8\\pos({width // 2},{y})}}{ass_text(text)}")
         y += round(min(width, height) * (0.11 if style == "Title" else 0.07))
     return events

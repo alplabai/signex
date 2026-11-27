@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
-# Record every demo story into docs/media/ and cut the website hero loop (#2437).
+# Record every demo story in stories/ into docs/media/, edit each, cut the
+# website hero loop and the overview reel (#2437).
 #   scripts/demo/record_all.sh            record (needs Xvfb, ffmpeg, lavapipe)
 #   scripts/demo/record_all.sh --check    run every story headless, no display
 # Build first: cargo build --release -p signex-app -p signex-cli
-# DEMO_THEME, DEMO_SIZE, DEMO_UI_SCALE, DEMO_DOCKS and DEMO_EDIT reach every
-# story's record_story.sh, which documents them.
+# DEMO_THEME, DEMO_SIZE, DEMO_UI_SCALE, DEMO_DOCKS, DEMO_EDIT, DEMO_PHONE and
+# DEMO_GIF reach every story's record_story.sh, which documents them;
+# DEMO_REEL=0 skips the reel.
 # A story that sets PENDING is skipped with its reason. One recording at a
 # time (a lock file); the encodes run under nice. See docs/DEMO_VIDEOS.md.
 set -euo pipefail
@@ -14,7 +16,8 @@ repo=$(cd "$here/../.." && pwd)
 out=${DEMO_OUT:-$repo/docs/media}
 export SIGNEX_BIN=${SIGNEX_BIN:-${CARGO_TARGET_DIR:-$repo/target}/release/signex}
 export SIGNEX_CLI=${SIGNEX_CLI:-${CARGO_TARGET_DIR:-$repo/target}/release/signex-cli}
-stories=(schematic-capture board-layout automation design-notebook block-diagram routing-fab)
+# Every story in stories/, in the order drive_story.py lists them.
+IFS=, read -r -a stories <<<"$(python3 "$here/drive_story.py" order)"
 
 # The reason a story is pending, or nothing when it is ready.
 pending() {
@@ -65,16 +68,28 @@ exec 9>"${TMPDIR:-/tmp}/signex-demo.lock"
 flock -n 9 || { echo "another recording is running" >&2; exit 2; }
 
 mkdir -p "$out"
+# One story failing (its fit check, a refused command) does not stop the
+# others; the run names it at the end and exits 1.
+failed=()
 for story in "${stories[@]}"; do
 	why=$(pending "$story")
 	if [ -n "$why" ]; then
 		echo "== $story: skipped, pending: $why" >&2
 		continue
 	fi
-	"$here/record_story.sh" "$here/stories/$story.py" "$out"
+	"$here/record_story.sh" "$here/stories/$story.py" "$out" || failed+=("$story")
 done
-echo "== hero loop" >&2
-nice -n 10 python3 "$here/render.py" hero --schematic "$out/.schematic-capture.clean.mp4" \
-	--board "$out/.board-layout.clean.mp4" --out "$out" --width "${size%x*}"
+if [ -e "$out/.schematic-capture.clean.mp4" ] && [ -e "$out/.board-layout.clean.mp4" ]; then
+	echo "== hero loop" >&2
+	nice -n 10 python3 "$here/render.py" hero --schematic "$out/.schematic-capture.clean.mp4" \
+		--board "$out/.board-layout.clean.mp4" --out "$out" --width "${size%x*}"
+fi
 rm -f "$out"/.*.clean.mp4
+if [ "${DEMO_EDIT:-1}" != 0 ] && [ "${DEMO_REEL:-1}" != 0 ]; then
+	"$here/reel.sh" "$out" || failed+=(reel)
+fi
 ls -l "$out"
+if [ ${#failed[@]} -gt 0 ]; then
+	echo "failed: ${failed[*]}" >&2
+	exit 1
+fi

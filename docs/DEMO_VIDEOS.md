@@ -11,12 +11,26 @@ cargo build --release -p signex-app -p signex-cli
 scripts/demo/record_all.sh
 ```
 
-This records every story into `docs/media/`: `<story>.mp4` and an 800 px,
-10 fps `<story>.gif` for the README, the edited cuts (`<story>-landscape.mp4`,
-`<story>-phone.mp4` and `<story>-preview.gif`, see "Edit pass"), then cuts
-the website hero loop (`hero.mp4`, `hero.webm` when it is smaller,
-`hero-poster.webp`). Commit the new files with the release; the raw captures
-it keeps in `docs/media/.raw/` are ignored by git.
+This records every story in `scripts/demo/stories/` into `docs/media/`, one
+after another in one run with one release build: `<story>.mp4` and an 800
+px, 10 fps `<story>.gif` for the README, the edited cut
+`<story>-landscape.mp4` (see "Edit pass"), then the website hero loop
+(`hero.mp4`, `hero.webm` when it is smaller, `hero-poster.webp`) and the
+overview reel `signex-community.mp4` (see "Overview reel"). A story that
+fails is named at the end and the run exits 1; the others are still
+recorded. Commit the new files with the release; the raw captures it keeps
+in `docs/media/.raw/` and the reel's clips in `docs/media/.edit/` are
+ignored by git.
+
+### Caner (2026-11-27)
+
+| Decision | Where |
+|---|---|
+| The default output is Graphite Light, landscape 1280x720 only. The dark theme, the 4:5 phone cut and the GIF preview stay, behind `DEMO_THEME=graphite_dark`, `DEMO_PHONE=1` and `DEMO_GIF=1`. | `record_story.sh`, `edit_story.sh` |
+| `record_all.sh` records every story in `stories/` with the same window fit check, in one run. | `record_all.sh`, `drive_story.py order` |
+| More stories, for the Community surfaces the agent channel can drive today: panelization and assembly variants. Surfaces it cannot drive yet are listed under "Stories". | `stories/` |
+| Shorter videos, about 20 to 30 s a story: dead time cut, long actions sped up 1.5 to 2 times, every caption at least 2 s on screen. | `edit_timeline.py` |
+| One overview reel, "Signex Community": a title card, a clip around each story's highlight step with the story's title, an end card. | `reel.sh`, `reel.py` |
 
 The recording is set by environment variables, which `record_all.sh` passes
 to every story:
@@ -27,15 +41,19 @@ to every story:
 | `DEMO_SIZE` | `1280x720` | the virtual screen |
 | `DEMO_UI_SCALE` | `1.5` | the app's interface scale, 0.8 to 2.0; at 1.5 on a 1280x720 screen text and symbols stay readable on a phone |
 | `DEMO_DOCKS` | `auto` | the side docks: `open`, `collapsed`, or `auto` (collapsed when the window is under 1200 logical px wide, see "Window size") |
-| `DEMO_EDIT` | `1` | `0` skips the edit pass |
+| `DEMO_EDIT` | `1` | `0` skips the edit pass (and the reel) |
+| `DEMO_PHONE` | `0` | `1` also writes the 1080x1350 phone cut, `<story>-phone.mp4` |
+| `DEMO_GIF` | `0` | `1` also writes the edit pass's GIF preview, `<story>-preview.gif` |
+| `DEMO_REEL` | `1` | `0` makes `record_all.sh` skip the overview reel |
+| `DEMO_REEL_CLIP` | `6` | seconds of each story in the reel |
 | `DEMO_RAW_DIR` | `<out>/.raw` | where the raw capture and its step log are kept |
 | `DEMO_SKIP_FIT_CHECK` | `0` | `1` skips the window fit check and does not need `x11-utils` (a stopgap, see "Window size") |
 
-One story in one theme, into a folder of its own:
+One story, into a folder of its own (add `DEMO_THEME=graphite_dark` or
+`DEMO_PHONE=1` for those cuts):
 
 ```bash
-DEMO_THEME=graphite_dark scripts/demo/record_story.sh \
-    scripts/demo/stories/schematic-capture.py /tmp/demo-dark
+scripts/demo/record_story.sh scripts/demo/stories/schematic-capture.py /tmp/demo
 ```
 
 `scripts/demo/record_all.sh --check` runs every story without a display, in a
@@ -93,7 +111,8 @@ encodes run under `nice`.
    the picture and a click ripple there, burns in the captions in Inter, and
    writes the MP4 and the GIF.
 6. The raw capture and its step log are copied to `DEMO_RAW_DIR`, and the
-   edit pass (`edit_story.sh`) cuts them into the landscape and phone videos.
+   edit pass (`edit_story.sh`) cuts them into the landscape video (and the
+   phone one with `DEMO_PHONE=1`).
 
 The hero loop is the schematic story sped up to six seconds, faded into the
 first seconds of the board story and back to the empty sheet, without
@@ -137,14 +156,16 @@ capture into the published cuts and leaves the raw capture as it is.
 `record_story.sh` runs it after `render.py`; to edit a kept capture again:
 
 ```bash
-DEMO_THEME=graphite_dark scripts/demo/edit_story.sh \
+scripts/demo/edit_story.sh \
     docs/media/.raw/schematic-capture.mkv docs/media/.raw/schematic-capture.steps.json \
     docs/media schematic-capture "Schematic capture"
 ```
 
-It writes `<name>-landscape.mp4` (1280x720, H.264), `<name>-phone.mp4`
-(1080x1350, 4:5, H.264) and `<name>-preview.gif` (640 px, at most about
-twelve seconds, the landscape cut sped up).
+It writes `<name>-landscape.mp4` (1280x720, H.264), and for the reel the
+captionless cut and the story's highlight step in `<out>/.edit/`. With
+`DEMO_PHONE=1` it also writes `<name>-phone.mp4` (1080x1350, 4:5, H.264),
+and with `DEMO_GIF=1` `<name>-preview.gif` (640 px, at most about twelve
+seconds, the landscape cut sped up). The log names each cut's length.
 
 - **Focus.** Each step's log in `steps.json` holds `world`, the box in mm of
   what it placed or edited, read from the command's operands and its answer
@@ -173,10 +194,17 @@ twelve seconds, the landscape cut sped up).
   places the connector and the LED, the two ends of the circuit, first, and
   fits the view to them, so every later part and wire lands in a framed
   view.
-- **Time.** The app's start is dropped. Each step keeps 0.4 s before its
-  command, its action and a hold just long enough to read the caption (1.2
-  to 3 s); idle time past that is cut. An action longer than 1.5 s is sped
-  up 2 to 4 times.
+- **Time.** About 20 to 30 s a story (Caner, 2026-11-27). The app's start
+  is dropped. Each step keeps 0.25 s before its command and its action, and
+  0.5 s after a visual step's answer for the window to draw it. A visual
+  action longer than 1.5 s is sped up 1.5 to 2 times, and when it would
+  still last more than 3 s its middle is cut. A query's wait (a check that
+  draws nothing) is dead time: only its last 0.3 s is kept. Then a hold:
+  every caption stays at least 2 s on screen, and as long as it takes to
+  read (17 characters a second, at most 3 s), action and hold together; at
+  least 0.8 s of the result. When the capture has less still time after a
+  step than that, the hold is played slower, which on a still picture is a
+  held frame. Idle time past the hold is cut.
 - **Cards.** A title card (the Signex mark and the story's title) opens the
   video and an end card closes it, in the theme's colours, each faded in
   and out; the cut fades in and out of the same colour. The mark is blended
@@ -188,8 +216,27 @@ twelve seconds, the landscape cut sped up).
   and translucent; in Graphite Dark it is a lighter slate with a faint light
   edge, since a dark box vanishes on the dark canvas.
 
-The pure parts (the window size rule, the focus rects, the timeline and the
-camera) are unit-tested without a display:
+## Overview reel
+
+`scripts/demo/reel.sh [media dir]` (default `docs/media`) cuts one "Signex
+Community" video, `signex-community.mp4`, 1280x720 in the stories' theme,
+from what the edit pass left in `<media>/.edit/`: a title card, a 6 s clip
+(`DEMO_REEL_CLIP`) of each story starting half a second before its
+highlight step, with the story's title as its one-line caption, then the
+end card, every piece faded in and out of the theme's background. Eight
+stories make about a minute. `record_all.sh` runs it last; run it alone to
+cut the reel again from edited stories:
+
+```bash
+scripts/demo/reel.sh docs/media
+```
+
+A story marks its highlight step with `ctx.step(..., highlight=True)`; one
+that marks none gives its last zoomed step. The stories appear in
+`drive_story.py`'s `ORDER`, then any other story by name.
+
+The pure parts (the window size rule, the focus rects, the timeline, the
+camera and the reel's plan) are unit-tested without a display:
 
 ```bash
 python3 -m unittest discover -s scripts/demo/tests
@@ -223,10 +270,25 @@ work, not an empty sheet around it.
 |---|---|
 | `schematic-capture` | a new project; a connector, a resistor and an LED from the stock library; wires, ground ports and a net label; ERC |
 | `board-layout` | a routed two-layer microcontroller breakout from the test corpus; layer highlighting, teardrops, DRC, net status, the bill of materials |
-| `automation` | a script driving the running app over the agent socket: it reads the parts, colours nets, names a net, runs ERC and reverts its own step |
-| `design-notebook` | a regulator board from the test corpus with its bring-up notebook: the Annotations panel, the notebook compiled, its measurements checked against their limits, its attachments, the design report generated |
-| `block-diagram` | pending until the Block Diagram batch merges (then set `BLOCK_DIAGRAM_MERGED = True` in the story): a three-sheet hierarchy from the test corpus gets a diagram generated from its sheets; a block is added, given a port, linked as power and grouped |
 | `routing-fab` | the regulator board with its LED net unrouted: Fit, the net routed pad to pad, the pours filled again, DRC, the fabrication files and a board PDF written into the project |
+| `panelization` | the microcontroller breakout arrayed into a manufacturing panel: mouse bites, three columns, V-score lines, the panel's size, fiducials and tooling holes (`panelize_board`, `set_board_panel`, `board_panel`) |
+| `variants` | the LED indicator gets an assembly variant without the LED and with another resistor value; made active, the sheet crosses the LED out; the variant compared with the base design and its BOM (`project_add_variant`, `project_set_variant_fit`, `project_set_variant_override`, `project_set_active_variant`, `compare_variants`, `variant_bom`) |
+| `block-diagram` | a three-sheet hierarchy from the test corpus gets a diagram generated from its sheets; blocks are added, given ports, linked as power and grouped |
+| `design-notebook` | a regulator board from the test corpus with its bring-up notebook: the Annotations panel (opened and its dock region expanded, since the side docks start collapsed), the notebook compiled, its measurements checked against their limits, its attachments, the design report generated |
+| `automation` | a script driving the running app over the agent socket: it reads the parts, colours nets, names a net, runs ERC and reverts its own step |
+
+Community surfaces without a story yet, and why:
+
+| Surface | Commands it would need | Today |
+|---|---|---|
+| Symbol and footprint library editors | opening a library or footprint tab, and the editors' own edits | not on the agent channel (`open_document` is refused; the editor edits are window commands) |
+| 3D view | turning the 3D view on, orbiting it | window-only view commands, refused on the channel; `export_board_step` is CLI only |
+| BOM export to a file | a BOM writer into the project | `query_bom` and `bom_lines` answer on the channel but write nothing; no BOM writer is on it |
+| Part search and swap | `search_parts`, `find_items`, `change_component`, `assign_footprint` | all on the channel; not written yet: the search reads only libraries open in the app, which a recording does not open for certain |
+| Rules and DRC fixes | `rules_set`, `check_drc`, `show_drc_violation`, `fix_drc` | all on the channel; needs a corpus board with violations to fix |
+| Rooms and auto-place | `create_rooms_from_sheets`, `auto_place`, `arrange_in_room` | all on the channel; needs a corpus project with sheets and an unplaced board |
+| Length tuning | `tune_net_length`, `tune_diff_pair` | on the channel; needs a corpus board with a net to tune |
+| Power tree, rail budget, requirements | `query_power_tree`, `query_rail_budget`, `check_requirements` | queries: nothing on the canvas changes, so a video shows only captions |
 
 Captions are plain English about what the product does. They name no other
 company or product.
@@ -245,5 +307,5 @@ company or product.
   pixels (at most 2.4 times) and is softer than the overview. The phone cut
   shows at most a 576 px wide strip of the capture.
 - With the side docks collapsed, a story that opens a dock panel
-  (`set_dock_panel`, the notebook story) shows it in a collapsed region
-  unless it also expands it.
+  (`set_dock_panel`) must also expand its region, as the notebook story
+  does; opened alone it stays behind the rail.

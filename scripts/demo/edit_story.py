@@ -3,11 +3,15 @@
 
   edit_story.py --raw raw.mkv --steps steps.json --title T --name N --out DIR
                 [--theme graphite_light|graphite_dark] [--work DIR]
+                [--profiles landscape[,phone]] [--gif]
 
 Writes, next to render.py's cut and leaving the raw capture as it is:
   N-landscape.mp4   1280x720 H.264, zoomed on each step's focus rect
-  N-phone.mp4       1080x1350 (4:5) H.264, cropped and panned the same way
-  N-preview.gif     a short, sped-up preview of the landscape cut
+  N-phone.mp4       with --profiles landscape,phone: 1080x1350 (4:5),
+                    cropped and panned the same way
+  N-preview.gif     with --gif: a short, sped-up preview of the landscape cut
+  .edit/N.json and .edit/N-landscape.clean.mp4, the captionless cut and its
+                    highlight step, for reel.py
 Each has a title card (the Signex mark and the story title) and an end card,
 faded in and out, and the captions at the bottom. Timeline and camera:
 edit_timeline.py; focus rects: focus.py. See docs/DEMO_VIDEOS.md, "Edit pass".
@@ -29,6 +33,7 @@ REPO = Path(__file__).resolve().parents[2]
 FONTS = REPO / "crates/signex-app/assets/fonts"
 MARK = REPO / "crates/signex-app/assets/brand/generated/signex-512.png"
 
+END_LINES = [("Title", "Signex"), ("Sub", "github.com/alplabai/signex")]
 PROFILES = {
     "landscape": {"size": (1280, 720)},
     "phone": {"size": (1080, 1350)},
@@ -146,34 +151,39 @@ def encode(args: list[str], out: Path, crf: int, preset: str = "medium") -> None
          str(crf), "-pix_fmt", "yuv420p", "-r", str(tl.FPS), "-movflags", "+faststart", str(out)])
 
 
-def main_cut(a, parts, crops, spans, steps, raw_size, profile, work) -> tuple[Path, float]:
+def main_cut(a, parts, crops, spans, steps, raw_size, profile, work) -> tuple[Path, Path, float]:
+    """The cut, zoomed and faded, first without captions (`clean`, which
+    the reel takes its clips from) and then with them (`main`)."""
     out_size = PROFILES[profile]["size"]
     bg = CARDS[a.theme][0]
     padded, offset = tl.letterbox(raw_size, out_size[0] / out_size[1])
     keys = tl.camera_keys(spans, crops)
-    ass = work / f"{a.name}-{profile}.ass"
-    ass.write_text(tl.ass_document(out_size, tl.caption_events(steps, spans, out_size, a.theme)))
     total = tl.length(parts)
     graph = (
         tl.cut_filter(parts)
         + f";[cut]pad={padded[0]}:{padded[1]}:{offset[0]}:{offset[1]}:color={bg},"
         f"scale=iw*{SUPERSAMPLE}:ih*{SUPERSAMPLE}:flags=bicubic,"
         + tl.zoompan_filter(keys, padded, offset, out_size)
-        + f",setsar=1,ass={ass}:fontsdir={FONTS},"
-        f"fade=t=in:st=0:d={tl.FADE}:color={bg},"
+        + f",setsar=1,fade=t=in:st=0:d={tl.FADE}:color={bg},"
         f"fade=t=out:st={max(total - tl.FADE, 0):.3f}:d={tl.FADE}:color={bg}[v]"
     )
     (work / f"{a.name}-{profile}.graph.txt").write_text(graph)
+    clean = work / f"{a.name}-{profile}.clean.mp4"
+    encode(["-i", str(a.raw), "-filter_complex", graph, "-map", "[v]", "-an"], clean, crf=16)
+    ass = work / f"{a.name}-{profile}.ass"
+    ass.write_text(tl.ass_document(out_size, tl.caption_events(steps, spans, out_size, a.theme)))
     main = work / f"{a.name}-{profile}.main.mp4"
-    encode(["-i", str(a.raw), "-filter_complex", graph, "-map", "[v]", "-an"], main, crf=16)
-    return main, total
+    encode(["-i", str(clean), "-vf", f"ass={ass}:fontsdir={FONTS}", "-an"], main, crf=16)
+    return clean, main, total
 
 
-def card(a, profile: str, lines: list[tuple[str, str]], path: Path, work: Path) -> None:
-    out_size = PROFILES[profile]["size"]
-    bg, title_colour, sub_colour = CARDS[a.theme]
+def card(theme: str, out_size: tuple[int, int], lines: list[tuple[str, str]], path: Path,
+         length: float = tl.CARD) -> None:
+    """A card of `length` s: the Signex mark over `lines` ((style, text)),
+    in the theme's colours, faded in and out of its background."""
+    bg, title_colour, sub_colour = CARDS[theme]
     ass = path.with_suffix(".ass")
-    ass.write_text(tl.ass_document(out_size, tl.card_events(out_size, lines, 0.58),
+    ass.write_text(tl.ass_document(out_size, tl.card_events(out_size, lines, 0.58, length),
                                    title_colour=title_colour, sub_colour=sub_colour))
     mark = round(min(out_size) * 0.26)
     # The mark's PNG is transparent around the S. Keep it RGBA through the
@@ -185,12 +195,24 @@ def card(a, profile: str, lines: list[tuple[str, str]], path: Path, work: Path) 
         f"[bg][m]overlay=(W-w)/2:H*0.54-h:shortest=1:format=rgb:alpha=straight,"
         f"format=yuv420p,setsar=1,ass={ass}:fontsdir={FONTS},"
         f"fade=t=in:st=0:d={tl.FADE}:color={bg},"
-        f"fade=t=out:st={tl.CARD - tl.FADE:.3f}:d={tl.FADE}:color={bg}[v]"
+        f"fade=t=out:st={length - tl.FADE:.3f}:d={tl.FADE}:color={bg}[v]"
     )
     encode(["-f", "lavfi", "-i",
-            f"color=c={bg}:s={out_size[0]}x{out_size[1]}:r={tl.FPS}:d={tl.CARD}",
+            f"color=c={bg}:s={out_size[0]}x{out_size[1]}:r={tl.FPS}:d={length}",
             "-loop", "1", "-i", str(MARK), "-filter_complex", graph, "-map", "[v]", "-an",
-            "-t", f"{tl.CARD}"], path, crf=16)
+            "-t", f"{length}"], path, crf=16)
+
+
+def highlight_step(steps: list[dict], rects: list) -> int:
+    """The step the reel shows: the one the story marks, else the last step
+    with a focus rect, else the last step."""
+    for i, step in enumerate(steps):
+        if step.get("highlight"):
+            return i
+    for i in range(len(steps) - 1, -1, -1):
+        if rects[i] is not None:
+            return i
+    return len(steps) - 1
 
 
 def join(pieces: list[Path], out: Path) -> None:
@@ -218,7 +240,8 @@ def main() -> int:
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--theme", choices=sorted(CARDS), default="graphite_light")
     parser.add_argument("--work", type=Path, default=None)
-    parser.add_argument("--profiles", default="landscape,phone")
+    parser.add_argument("--profiles", default="landscape")
+    parser.add_argument("--gif", action="store_true", help="also write N-preview.gif")
     a = parser.parse_args()
 
     meta = json.loads(a.steps.read_text())
@@ -239,18 +262,33 @@ def main() -> int:
     (work / f"{a.name}.focus.json").write_text(json.dumps(
         {"changed": changed, "rects": rects, "views": views}, indent=1))
 
+    sidecar = a.out / ".edit"
+    sidecar.mkdir(exist_ok=True)
     for profile in a.profiles.split(","):
         out_size = PROFILES[profile]["size"]
         crops = crops_for(rects, raw_size, out_size)
-        main_clip, total = main_cut(a, parts, crops, spans, steps, raw_size, profile, work)
+        clean, main_clip, total = main_cut(a, parts, crops, spans, steps, raw_size, profile, work)
         title = work / f"{a.name}-{profile}.title.mp4"
         end = work / f"{a.name}-{profile}.end.mp4"
-        card(a, profile, [("Title", a.title), ("Sub", "Signex")], title, work)
-        card(a, profile, [("Title", "Signex"), ("Sub", "github.com/alplabai/signex")], end, work)
+        card(a.theme, out_size, [("Title", a.title), ("Sub", "Signex")], title)
+        card(a.theme, out_size, END_LINES, end)
         join([title, main_clip, end], a.out / f"{a.name}-{profile}.mp4")
         if profile == "landscape":
-            preview_gif(main_clip, total, a.out / f"{a.name}-preview.gif")
-        print(f"== {a.name}: {a.out / f'{a.name}-{profile}.mp4'}", file=sys.stderr)
+            if a.gif:
+                preview_gif(main_clip, total, a.out / f"{a.name}-preview.gif")
+            # What reel.py needs: the captionless cut and where the story's
+            # highlight step sits in it.
+            hl = highlight_step(steps, rects)
+            clean_copy = sidecar / f"{a.name}-landscape.clean.mp4"
+            clean_copy.write_bytes(clean.read_bytes())
+            (sidecar / f"{a.name}.json").write_text(json.dumps({
+                "name": a.name, "title": a.title, "theme": a.theme, "length": total,
+                "clean": clean_copy.name, "highlight": hl,
+                "highlight_span": spans.get(hl),
+                "captions": {i: steps[i]["caption"] for i in spans},
+            }, indent=1))
+        print(f"== {a.name}: {a.out / f'{a.name}-{profile}.mp4'} ({total:.1f} s cut)",
+              file=sys.stderr)
     return 0
 
 
