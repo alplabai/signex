@@ -100,6 +100,7 @@ mod page_map;
 mod preview;
 mod record;
 mod reference;
+mod reference_list;
 mod resolution;
 mod scan;
 mod sources;
@@ -110,7 +111,9 @@ mod templates;
 mod world;
 
 pub use annotation::{Annotation, AnnotationKind, Status};
-pub use badge::{Badge, BadgeTarget, BadgeTone, BlockMention, badge_of, badges, worst_tone};
+pub use badge::{
+    Badge, BadgeTarget, BadgeTone, BlockMention, BlockName, badge_of, badges, worst_tone,
+};
 pub use card::{
     CONTEXT_ACTIONS, CardAction, CardFacts, ReferenceCard, last_measurement, reference_card,
 };
@@ -150,6 +153,9 @@ pub use record::{
     verdict_of,
 };
 pub use reference::{Reference, quote};
+pub use reference_list::{
+    GROUP_ROWS, ReferenceGroup, ReferenceGroupKind, ReferenceRow, RowDetail, reference_groups,
+};
 pub use resolution::{
     ReferenceReport, ReferenceState, ResolvedReference, resolve_one, resolve_references,
 };
@@ -201,6 +207,8 @@ mod tests_model;
 mod tests_page_map;
 #[cfg(test)]
 mod tests_records;
+#[cfg(test)]
+mod tests_reference_list;
 #[cfg(test)]
 mod tests_references;
 #[cfg(test)]
