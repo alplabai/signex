@@ -48,8 +48,9 @@ missed. This file is the fix, and it is tracked by issue #306.
 | Circuit simulation | **ngspice** | Mixed — Berkeley SPICE3 lineage plus other terms; consult upstream `COPYING` | FFI against `libngspice` | Simulation band |
 | EM / S-parameter extraction | **OpenEMS** + **CSXCAD** | GPL-3.0 / LGPL-3.0 | **Subprocess bridge** — see §4 | Simulation band |
 | FEM / thermal | **Elmer** + **GMSH** | Mixed / GPL-family; consult upstream | **Subprocess bridge** — see §4 | Simulation band |
-| RF math — Touchstone, S-params, Smith chart | **scikit-rf** | BSD-3-Clause | Embedded CPython via `pyo3`, in the Design Notebook compute layer | Design Notebook |
-| Control / systems math | **python-control** | BSD-3-Clause | Same compute layer | Design Notebook |
+| Design Notebook Python cells | **CPython 3.12** + **NumPy**, **Matplotlib** (SVG), **pint** | PSF-2.0 / BSD-3-Clause / Matplotlib (PSF-based) / BSD-3-Clause | A worker process per cell embedding CPython via `pyo3`, from a separate, hash-pinned and signed per-user runtime download (#2977, `docs/NOTEBOOK_CELLS.md`) | Design Notebook |
+| RF math — Touchstone, S-params, Smith chart | **scikit-rf** | BSD-3-Clause | The same cell runtime; not in its first download (DECISIONS 2026-11-27, Q62) | Design Notebook |
+| Control / systems math | **python-control** | BSD-3-Clause | Same; not in the first download | Design Notebook |
 | Formula + document rendering | **typst** | Apache-2.0 | Rust crate, linked | Design Notebook |
 | 3D kernel / STEP import | **OpenCascade** + **truck-modeling** | LGPL / Apache-2.0 | OpenCascade via a `step-to-gltf` conversion step; `truck-modeling` linked | 3D Viewer |
 | Router geometry | **rstar**, **spade**, **kurbo**, **parry2d** | MIT / Apache-2.0 | Cargo dependencies of `pcb-geom` | PCB Routing |
@@ -82,10 +83,11 @@ straight from upstream — no fork.
 **RF math — scikit-rf.** Touchstone parsing, network algebra, cascading,
 de-embedding, Smith charts, TDR. This is a mature, well-tested, BSD-3
 library, and reimplementing it in Rust is a multi-year project that ends
-with a worse version of it. It is reached through the embedded CPython
-runtime (`pyo3`) that the Design Notebook compute layer already carries
-for NumPy / SciPy / Matplotlib — so it costs us no new runtime, no new
-build dependency, and no new FFI surface.
+with a worse version of it. It is reached through the same Python
+runtime the Design Notebook cells run in (a worker process per cell, never
+the app's own process) — so it costs us no new runtime, no new build
+dependency, and no new FFI surface. The first runtime download carries
+NumPy, Matplotlib and pint only; scikit-rf joins it later.
 
 **Control / systems math — python-control.** Same runtime, same
 reasoning. Together with scikit-rf it also covers the legacy-MATLAB use

@@ -51,8 +51,12 @@ name cannot hold becomes `_`.
 The export runs the Python cells before it compiles, as Run all does: every
 cell with no result or an out-of-date one runs, and the pages print each
 cell's result; the source prints only with Python cell source on
-(`docs/NOTEBOOK_CELLS.md`). Until the Python runtime is built the app runs
-them with no runtime, so a cell prints its cached result, greyed, with the
+(`docs/NOTEBOOK_CELLS.md`). They run in the same sandboxed worker processes
+as Run all, under the same limits, and their results are written back to the
+project's cache. The person's export and `signex-cli notebook export-pdf` run
+them; an agent's export runs them only when Preferences ▸ Notebook lets agents
+run cells, and otherwise prints the cached results ("Who can run cells").
+Without the Python runtime a cell prints its cached result, greyed, with the
 slim-install note.
 
 ## Stale references

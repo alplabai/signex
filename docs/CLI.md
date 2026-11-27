@@ -3157,11 +3157,14 @@ is enforced before the app sees a command.
   commit of a pending library that asks for `enable_git`. Who made the change
   is not recorded in the commit (provenance is tracked in #2253).
 - **Capabilities.** Each catalog command needs exactly one group: `read`,
-  `edit`, `save`, `export`, `delete` or `library-write`. A run holds
+  `edit`, `save`, `export`, `delete`, `library-write` or `run-cells`. A run holds
   `read,edit`; `--allow` adds groups. A refused command names the one it needs. `edit` is any command
   the catalog marks `mutates_doc`; the writers and exporters are pinned by a
   test. `delete` has no command yet: it exists so the first file-removing
-  command cannot run unnamed.
+  command cannot run unnamed. `run-cells` is `run_notebook_cells`, which runs
+  the Design Notebook's Python cells (#2977): no run holds it unless it names
+  it. `notebook export-pdf` runs the cells as the person's export does, in the
+  same sandbox (`docs/NOTEBOOK_CELLS.md`, "Who can run cells").
 - **Honest results.** A command whose only effect was a window the headless
   driver dropped is `refused` ("needs a window"; the catalog already refuses
   the known ones, see `gui_only` below), and so is a dialog that could not be answered. Closing a
