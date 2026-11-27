@@ -70,11 +70,10 @@ def run(ctx):
         )
         block = added["data"]["block"]
         ids[name] = block["id"] if isinstance(block, dict) else block
-    ctx.step(
-        "Frame the diagram",
-        lambda: ctx.window("zoom_to_fit"),
-        hold=1.5,
-    )
+    # No Fit step: `zoom_to_fit` acts on a schematic or a board and is
+    # refused on the block diagram tab, and the catalog has no fit of its
+    # own for a diagram. The tab's camera at zoom 1 already fits the whole
+    # diagram (block_diagram/canvas.rs, `Fit`), so the blocks stay framed.
     for block, side, port, direction in [
         ("USB-C Input", "right", "VBUS", "output"),
         ("LDO 3.3 V", "left", "VIN", "input"),

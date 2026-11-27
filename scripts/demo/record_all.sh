@@ -6,7 +6,7 @@
 # Build first: cargo build --release -p signex-app -p signex-cli
 # DEMO_THEME, DEMO_SIZE, DEMO_UI_SCALE, DEMO_DOCKS, DEMO_EDIT, DEMO_PHONE and
 # DEMO_GIF reach every story's record_story.sh, which documents them;
-# DEMO_REEL=0 skips the reel.
+# DEMO_REEL=0 skips the reel; DEMO_ONLY=a,b runs only those stories.
 # A recording first runs each story's headless check and records the ones
 # that pass, naming the others at the end (exit 1); DEMO_STRICT=1 stops
 # before recording anything when one fails, DEMO_PRECHECK=0 skips the check.
@@ -21,6 +21,15 @@ export SIGNEX_BIN=${SIGNEX_BIN:-${CARGO_TARGET_DIR:-$repo/target}/release/signex
 export SIGNEX_CLI=${SIGNEX_CLI:-${CARGO_TARGET_DIR:-$repo/target}/release/signex-cli}
 # Every story in stories/, in the order drive_story.py lists them.
 IFS=, read -r -a stories <<<"$(python3 "$here/drive_story.py" order)"
+# DEMO_ONLY=a,b records (or checks) only those stories; the reel still takes
+# every story already edited in the output folder.
+if [ -n "${DEMO_ONLY:-}" ]; then
+	IFS=, read -r -a only <<<"$DEMO_ONLY"
+	for name in "${only[@]}"; do
+		[ -e "$here/stories/$name.py" ] || { echo "DEMO_ONLY: no story '$name'" >&2; exit 2; }
+	done
+	stories=("${only[@]}")
+fi
 
 # The reason a story is pending, or nothing when it is ready.
 pending() {

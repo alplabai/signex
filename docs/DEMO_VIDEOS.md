@@ -50,6 +50,7 @@ to every story:
 | `DEMO_REEL_CLIP` | `6` | seconds of each story in the reel |
 | `DEMO_PRECHECK` | `1` | `0` makes `record_all.sh` record without running each story's headless check first |
 | `DEMO_STRICT` | `0` | `1` makes `record_all.sh` record nothing when a story fails its headless check |
+| `DEMO_ONLY` | all | `record_all.sh` runs (or `--check`s) only these stories, comma separated, e.g. `DEMO_ONLY=block-diagram,design-notebook`; the reel still takes every story already edited in the output folder |
 | `DEMO_RAW_DIR` | `<out>/.raw` | where the raw capture and its step log are kept |
 | `DEMO_SKIP_FIT_CHECK` | `0` | `1` skips the window fit check and does not need `x11-utils` (a stopgap, see "Window size") |
 
@@ -305,6 +306,13 @@ company or product.
   tab to the front), so a story's set-up makes the project headless and the
   window opens it at start.
 - There is no autorouter: the routing story routes its net pad to pad.
+- `zoom_to_fit` acts on a schematic or a board and is refused on the block
+  diagram tab; the diagram's own camera fits the whole diagram, so the
+  Block Diagram story has no Fit step.
+- On the agent channel a story names a project by one of its documents (a
+  sheet or the board), not by the `.snxprj`: the channel's document gate
+  finds no open project for the project file itself, while a headless run
+  takes it, so `--check` passes a story the window run would refuse.
 - The GIFs are 800 px wide (the preview 640): small canvas text is not
   readable in them; the MP4s are.
 - The edit pass zooms into a 1280x720 capture, so a tight crop enlarges raw

@@ -61,7 +61,11 @@ def show_panel(ctx, panel):
 
 
 def run(ctx):
-    project = str(ctx.project)
+    # The notebook commands take the project or any of its documents. The
+    # agent channel's document gate resolves the project file itself to no
+    # project ("not part of a project open in this app"), while a headless
+    # run takes it, so the board, open in the window, names the project.
+    project = str(ctx.project.with_suffix(".snxpcb"))
     ctx.step("A regulator board and its bring-up notebook", hold=2.0)
     ctx.step("Frame the whole board", lambda: ctx.window("zoom_to_fit"), hold=1.5)
     ctx.step(
