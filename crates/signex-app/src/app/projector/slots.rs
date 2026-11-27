@@ -1,7 +1,10 @@
 //! A loaded or replaced schematic engine, drawn into the canvas slots that
 //! show it.
 
+use signex_output::template::FramePrimitive;
+
 use crate::app::Signex;
+use crate::canvas::CanvasSlot;
 
 impl Signex {
     pub(crate) fn active_render_snapshot(
@@ -33,6 +36,17 @@ impl Signex {
             .set_render_cache(None);
     }
 
+    /// The page the sheet at `path` is drawn on: its paper (width, height)
+    /// in mm and its frame lowered for that paper. Every slot showing the
+    /// sheet takes both from here, so a paper or frame change, its undo and
+    /// an edit by path reach all of them (#2915).
+    fn sheet_page_of(&self, path: &std::path::Path) -> ((f32, f32), Vec<FramePrimitive>) {
+        let engine = self.document_state.engines.get(path);
+        let stored = engine.map_or("", |engine| engine.document().paper_size.as_str());
+        let paper = crate::panels::paper_dimensions(&super::effective_paper_size(stored));
+        (paper, self.sheet_frame_for_path(path, paper.0, paper.1))
+    }
+
     /// Redraw every canvas slot showing the engine at `path` from it: the
     /// undocked windows on that sheet (#171) and, with `include_main`, the
     /// main window's slot. `clear_selection` also drops each slot's
@@ -45,6 +59,8 @@ impl Signex {
         invalidation: crate::schematic_runtime::RenderInvalidation,
         clear_selection: bool,
     ) {
+        // Before the slots are borrowed: the frame reads the whole app.
+        let (paper, frame) = self.sheet_page_of(path);
         let Some(engine) = self.document_state.engines.get(path) else {
             return;
         };
@@ -79,6 +95,7 @@ impl Signex {
             if clear_selection {
                 slot.selected.clear();
             }
+            follow_page(slot, paper, &frame);
             // The retained layers rebuild on a clear, a zoom, a non-whole-pixel
             // pan or a new scene; a whole-pixel pan only moves them.
             slot.clear_content_cache();
@@ -89,6 +106,7 @@ impl Signex {
     /// an edit made through an undocked window's swapped-in slot. The other
     /// undocked slots were already refreshed by that edit's own sync.
     pub(crate) fn refresh_main_canvas_from_engine(&mut self, path: &std::path::Path) {
+        let (paper, frame) = self.sheet_page_of(path);
         let Some(engine) = self.document_state.engines.get(path) else {
             return;
         };
@@ -106,6 +124,20 @@ impl Signex {
                 crate::schematic_runtime::SchematicRenderCache::from_sheet_at(sheet, revision),
             )),
         }
+        follow_page(slot, paper, &frame);
         slot.clear_content_cache();
     }
+}
+
+/// Put the sheet's paper and frame on `slot`; the paper and grid redraw only
+/// when either changed.
+fn follow_page(slot: &mut CanvasSlot, (w, h): (f32, f32), frame: &[FramePrimitive]) {
+    let same_paper = slot.paper_width_mm == w && slot.paper_height_mm == h;
+    if same_paper && slot.sheet_frame.as_slice() == frame {
+        return;
+    }
+    slot.paper_width_mm = w;
+    slot.paper_height_mm = h;
+    slot.sheet_frame = frame.to_vec();
+    slot.clear_bg_cache();
 }
