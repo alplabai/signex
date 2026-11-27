@@ -176,6 +176,25 @@ define_ids! {
     BLOCK_DIAGRAM_POWER_FOOTER_NOTE = "block-diagram-power-footer-note";
     BLOCK_DIAGRAM_POWER_SCENARIO = "block-diagram-power-scenario";
     BLOCK_DIAGRAM_POWER_SCENARIO_NO_LIMIT = "block-diagram-power-scenario-no-limit";
+    // block-diagram-power, a rail whose draw is not all known (#3183).
+    BLOCK_DIAGRAM_POWER_TOTAL_PARTIAL = "block-diagram-power-total-partial";
+    BLOCK_DIAGRAM_POWER_OF_LIMIT_PARTIAL = "block-diagram-power-of-limit-partial";
+    BLOCK_DIAGRAM_POWER_FREE_PARTIAL = "block-diagram-power-free-partial";
+    BLOCK_DIAGRAM_POWER_SCENARIO_PARTIAL = "block-diagram-power-scenario-partial";
+    BLOCK_DIAGRAM_POWER_PASSIVE = "block-diagram-power-passive";
+    BLOCK_DIAGRAM_POWER_PROBLEMS = "block-diagram-power-problems";
+    BLOCK_DIAGRAM_POWER_PROBLEM_NO_VOLTAGE = "block-diagram-power-problem-no-voltage";
+    BLOCK_DIAGRAM_POWER_PROBLEM_NO_SOURCE = "block-diagram-power-problem-no-source";
+    BLOCK_DIAGRAM_POWER_PROBLEM_SEVERAL_SOURCES = "block-diagram-power-problem-several-sources";
+    BLOCK_DIAGRAM_POWER_PROBLEM_UNKNOWN_LOAD = "block-diagram-power-problem-unknown-load";
+    BLOCK_DIAGRAM_POWER_PROBLEM_UNREAD = "block-diagram-power-problem-unread";
+    BLOCK_DIAGRAM_POWER_PROBLEM_UNKNOWN_INPUT = "block-diagram-power-problem-unknown-input";
+    // block-diagram-power, a converter's card in the chain (#3184).
+    BLOCK_DIAGRAM_POWER_CONVERTER_EFFICIENCY = "block-diagram-power-converter-efficiency";
+    BLOCK_DIAGRAM_POWER_CONVERSION = "block-diagram-power-conversion";
+    BLOCK_DIAGRAM_POWER_CONVERTER_DRAWS = "block-diagram-power-converter-draws";
+    BLOCK_DIAGRAM_POWER_CONVERTER_WATTS = "block-diagram-power-converter-watts";
+    BLOCK_DIAGRAM_POWER_CONVERTER_ALSO_FED = "block-diagram-power-converter-also-fed";
     BLOCK_DIAGRAM_VARIANT = "block-diagram-variant";
     BLOCK_DIAGRAM_SHOW_GND = "block-diagram-show-gnd";
     // block-diagram-review: the Re-sync review side sheet (mockup row 210).

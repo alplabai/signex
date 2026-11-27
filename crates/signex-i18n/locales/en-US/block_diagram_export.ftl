@@ -9,7 +9,13 @@ block-diagram-export-filter-diagram = Block Diagram (.snxblk)
 block-diagram-export-filter-svg = SVG (.svg)
 block-diagram-export-filter-pdf = PDF (.pdf)
 # Messages panel, after the file is written. $file is the written file.
-block-diagram-export-written = Wrote { $file }: { $blocks } blocks, { $connections } connections
+block-diagram-export-written = Wrote { $file }: { $blocks ->
+        [one] 1 block
+       *[other] { $blocks } blocks
+    }, { $connections ->
+        [one] 1 connection
+       *[other] { $connections } connections
+    }
 # Why nothing was written. $document is the diagram as named, $file the
 # file to write, $kind the format as given, $reason what went wrong.
 block-diagram-export-no-document = Name the block diagram (.snxblk) with the operand `document`.
@@ -66,7 +72,13 @@ block-diagram-export-role-rail = Rail
 block-diagram-export-role-source = Source
 block-diagram-export-role-converter = Converter
 block-diagram-export-role-load = Load
+block-diagram-export-role-passive = Capacitor, not a load
 block-diagram-export-not-known = —
+# A rail whose loads do not all state their current (#3183): its load is a
+# lower bound and its headroom an upper one. $amount is the amount with its
+# unit ("0.21 A", "58 %").
+block-diagram-export-at-least = at least { $amount }
+block-diagram-export-at-most = at most { $amount }
 
 # Why the pages or paper asked for were refused. $page, $paper,
 # $orientation and $variant are as given; $document is the diagram.

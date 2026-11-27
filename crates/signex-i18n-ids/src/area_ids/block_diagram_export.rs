@@ -61,7 +61,10 @@ define_ids! {
     BLOCK_DIAGRAM_EXPORT_ROLE_SOURCE = "block-diagram-export-role-source";
     BLOCK_DIAGRAM_EXPORT_ROLE_CONVERTER = "block-diagram-export-role-converter";
     BLOCK_DIAGRAM_EXPORT_ROLE_LOAD = "block-diagram-export-role-load";
+    BLOCK_DIAGRAM_EXPORT_ROLE_PASSIVE = "block-diagram-export-role-passive";
     BLOCK_DIAGRAM_EXPORT_NOT_KNOWN = "block-diagram-export-not-known";
+    BLOCK_DIAGRAM_EXPORT_AT_LEAST = "block-diagram-export-at-least";
+    BLOCK_DIAGRAM_EXPORT_AT_MOST = "block-diagram-export-at-most";
     // Why the pages or paper were refused.
     BLOCK_DIAGRAM_EXPORT_BAD_PAGE = "block-diagram-export-bad-page";
     BLOCK_DIAGRAM_EXPORT_NO_PAGES = "block-diagram-export-no-pages";

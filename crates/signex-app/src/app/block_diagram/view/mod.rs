@@ -6,6 +6,7 @@
 //! Properties' place while it is open.
 
 mod export;
+mod power_chain;
 mod power_tree;
 mod properties;
 mod review;

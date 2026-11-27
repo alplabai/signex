@@ -32,6 +32,13 @@ net or one of its rail parameters names the rail. On a rail, a part is:
 - a **source** when it has `Rail Supply <net>`: the most current it can
   supply, which is the rail's limit when it is the rail's only source;
 - a **converter** when it is a source fed from another rail it is on;
+- **passive** when it is a capacitor without a rail parameter: its
+  designator class (the letters that head its designator, `C` of `C12`, in
+  any case) is `C` and it has no `Rail Load <net>` or `Rail Supply <net>`
+  for any rail. A decoupling capacitor draws no current, so it is no load:
+  it is listed apart (`passive`), says nothing unknown and keeps the rail's
+  budget complete (#3183). A capacitor with a rail parameter is a load or a
+  source like any part; `CN1` (class `CN`) is no capacitor;
 - a **load** otherwise. A load's current is its `Rail Load <net>`. A converter
   without one draws what its outputs deliver over its efficiency:
   `sum(output volts x output amps) / Efficiency / input volts`. That is worked
@@ -68,6 +75,30 @@ budget from being told, as `{"kind": ...}`:
 | `unread_parameter` | A parameter (`designator`, `parameter`, `text`) is no current or no efficiency. |
 | `unknown_input` | A converter's (`designator`) input current cannot be worked out. |
 
+A rail whose loads do not all state their current (`complete: false`) has a
+`total_a` that is only what the loads that tell draw. The block diagram tab
+and the PDF pages never show it as a plain total, and never show its
+headroom as a plain share (#3183): the total reads "at least 0.21 A · 2
+loads not known", a limit's use "at least 0.21 A of 3.00 A · 7 % or more",
+the headroom "at most 93 % free", and the rail's problems are listed under
+it. Its bar takes the neutral tone while it is under 50 % of the limit, so
+it never reads as a pass; amber and red still show, because the draw is at
+least that much. A load's share of such a rail is not shown.
+
+## One chain
+
+The block diagram tab and the PDF's Power tree page draw the tree as one
+chain per root rail (#3184, mockup row 171):
+`signex_net::power_tree::power_chains`. A root rail comes with its sources,
+then its loads, then each converter whose first input it is; a converter is
+drawn once, with its voltages, what it draws from its input, its first
+output's draw against its limit and its in / out / loss line when that is
+known, followed by the rails it feeds and their own loads and converters. A
+converter is not drawn as a load of its input rails. A converter with
+several input rails sits under the first by name and names the others on its
+card. Each rail and each converter is in the chains once: a rail no root
+reaches (a loop of converters) starts a chain of its own, after the roots.
+
 ## Budget levels
 
 A use of a limit (a rail's total against its one source's limit) has a level,
@@ -99,6 +130,7 @@ known.
     "sources": [{"part": {...}, "limit_a": 3.0, "converter": true}],
     "loads": [{"part": {...}, "current_a": 0.14, "current_from": "parameter",
                "share_of_rail": 0.22}],
+    "passive": [{...}],
     "total_a": 0.64, "complete": true, "limit_a": 3.0, "headroom_a": 2.36,
     "level": "fine", "fed_from": ["VIN_12V"], "problems": []
   }],
@@ -118,6 +150,8 @@ A `part` is `{"designator", "value", "sheet", "sheet_path", "symbol"}`: `sheet`
 is the sheet's document id and `symbol` the part's first placed unit, where a
 click on the part goes. `current_from` is `parameter` or `converter`.
 `voltage_from` is `project` or `net_name`. Numbers not known are `null`.
+`passive` lists the rail's capacitors that are no load, as `part`s
+(#3183); they are in neither `loads` nor `problems`.
 
 ## Scenario
 

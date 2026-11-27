@@ -31,6 +31,8 @@ mod on_demand_tests;
 #[cfg(test)]
 mod page_tests;
 #[cfg(test)]
+mod power_view_tests;
+#[cfg(test)]
 mod tab_tests;
 #[cfg(test)]
 mod tests;

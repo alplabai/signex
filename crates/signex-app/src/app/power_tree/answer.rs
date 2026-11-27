@@ -119,6 +119,7 @@ impl Parts<'_> {
             "voltage_from": rail.voltage.map(|v| voltage_from(v.from)),
             "sources": sources,
             "loads": loads,
+            "passive": rail.passive.iter().map(|&at| self.part(at)).collect::<Vec<_>>(),
             "total_a": rail.total_a,
             "complete": rail.is_complete,
             "limit_a": limit,

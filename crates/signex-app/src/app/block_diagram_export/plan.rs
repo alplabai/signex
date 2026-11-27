@@ -12,7 +12,7 @@ use signex_types::schematic::SheetOrientation;
 
 use super::file_label;
 use super::job::ExportJob;
-use super::power_pages::PowerPageWords;
+use super::power_pages::{PowerPageWords, marker};
 use crate::app::Signex;
 use crate::app::core::block_diagram_panes::{ExportPage, ExportPaper};
 
@@ -77,8 +77,36 @@ fn words(i18n: &I18n) -> PowerPageWords {
         source: w(ids::BLOCK_DIAGRAM_EXPORT_ROLE_SOURCE),
         converter: w(ids::BLOCK_DIAGRAM_EXPORT_ROLE_CONVERTER),
         load: w(ids::BLOCK_DIAGRAM_EXPORT_ROLE_LOAD),
+        passive: w(ids::BLOCK_DIAGRAM_EXPORT_ROLE_PASSIVE),
         unknown: w(ids::BLOCK_DIAGRAM_EXPORT_NOT_KNOWN),
+        at_least: template(i18n, ids::BLOCK_DIAGRAM_EXPORT_AT_LEAST, &["amount"]),
+        at_most: template(i18n, ids::BLOCK_DIAGRAM_EXPORT_AT_MOST, &["amount"]),
+        conversion: template(
+            i18n,
+            ids::BLOCK_DIAGRAM_POWER_CONVERSION,
+            &["input", "output"],
+        ),
+        watts: template(
+            i18n,
+            ids::BLOCK_DIAGRAM_POWER_CONVERTER_WATTS,
+            &["input", "output", "loss"],
+        ),
+        also_fed: template(
+            i18n,
+            ids::BLOCK_DIAGRAM_POWER_CONVERTER_ALSO_FED,
+            &["rails"],
+        ),
     }
+}
+
+/// Message `id` with each of `names` left as its marker, for the worker to
+/// fill once the power tree is read (`power_pages::fill`).
+fn template(i18n: &I18n, id: MessageId, names: &[&str]) -> String {
+    let args: Vec<(&str, signex_i18n::Arg)> = names
+        .iter()
+        .map(|name| (*name, marker(name).into()))
+        .collect();
+    i18n.message_plain(id, &args)
 }
 
 impl Signex {
