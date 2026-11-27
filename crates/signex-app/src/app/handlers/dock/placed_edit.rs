@@ -289,6 +289,14 @@ impl Signex {
         let unit = self.ui_state.unit;
         let typed = signex_types::measure::parse_length_field_mm(text, unit)
             .ok_or_else(|| PlacedRefusal::new(format!("`{}` is not a number", text.trim())))?;
+        // A length the file cannot store would leave the sheet unsaveable
+        // (#2640): the one bound the Tab form's OK uses.
+        let too_far = || {
+            let why = t!(self.ui_state.i18n, ids::PROPERTIES_PLACED_COORDINATE_TOO_FAR,
+                "text" => text.trim().to_string());
+            PlacedRefusal::new(why.into_string())
+        };
+        let typed = signex_types::measure::storable_coordinate_mm(typed).ok_or_else(too_far)?;
         let engine = self
             .document_state
             .edit_engine()

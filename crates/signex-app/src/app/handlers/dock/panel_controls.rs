@@ -597,11 +597,11 @@ impl Signex {
                 // OK / Enter: resume placement and keep pre_placement so the
                 // next click uses the values the user just edited; a typed
                 // position places the next object there at once (#2532). A
-                // Location field that does not read refuses OK: the form
-                // stays up with the field marked, and the pause (what Esc
-                // restores) stays too.
-                let refused = (self.document_view.panel_ctx.pre_placement.as_ref())
-                    .is_some_and(|pp| pp.position.has_invalid());
+                // typed position OK cannot place (a field that does not
+                // read, a coordinate past the file's range, a wire whose
+                // ends meet, #2640) refuses OK: the form stays up with the
+                // fields, and the pause (what Esc restores) stays too.
+                let refused = self.typed_position_refusal().is_some();
                 if !refused {
                     self.interaction_state.active_canvas_mut().placement_paused = false;
                     self.interaction_state.end_sheet_placement_pause();

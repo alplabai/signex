@@ -47,6 +47,8 @@ pub enum PartPanelMsg {
     PinNetShowRequested(String),
     /// The pointer moved over a field or a drawing part.
     IllustrationHovered(IllustrationMsg),
+    /// Esc closed the ⋯ menu.
+    MenuDismissed,
 }
 
 /// What the app does after the state took a message.
@@ -82,6 +84,20 @@ impl PartPanelState {
                 self.hover.update(hover);
                 PartPanelEffect::None
             }
+            PartPanelMsg::MenuDismissed => {
+                self.menu_for = None;
+                PartPanelEffect::None
+            }
+        }
+    }
+
+    /// The selection is now `selected`: the ⋯ menu stays open only while
+    /// its part is the one selected, so a part selected again opens with
+    /// the menu closed (#2640).
+    pub fn follow_selection(&mut self, selected: &[signex_types::schematic::SelectedItem]) {
+        let still_selected = matches!(selected, [one] if self.menu_for == Some(one.uuid));
+        if !still_selected {
+            self.menu_for = None;
         }
     }
 

@@ -524,6 +524,47 @@ fn each_pick_list_shows_the_stored_entry() {
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
+/// #2640: the Units switch marks the unit in use, as drawn; inch and µm
+/// have no segment and mark none instead of mm.
+#[test]
+fn the_units_switch_marks_the_unit_in_use_and_none_for_inch() {
+    use signex_types::coord::Unit;
+    let in_unit = |unit: Unit| {
+        let mut ctx = document_options();
+        ctx.unit = unit;
+        ctx
+    };
+    let mm = in_unit(Unit::Mm);
+    let on = segment_fill(&mm, "Units", "mm");
+    let off = segment_fill(&mm, "Units", "mils");
+    assert_ne!(on, off, "mm draws as on");
+    assert_eq!(segment_fill(&in_unit(Unit::Mil), "Units", "mils"), on);
+    assert_eq!(segment_fill(&in_unit(Unit::Mil), "Units", "mm"), off);
+    for unit in [Unit::Inch, Unit::Micrometer] {
+        let ctx = in_unit(unit);
+        assert_eq!(segment_fill(&ctx, "Units", "mm"), off, "{unit:?} is not mm");
+        assert_eq!(segment_fill(&ctx, "Units", "mils"), off, "{unit:?}");
+    }
+}
+
+/// The Tab form's Rotation marks the step a stored angle sits on, as drawn
+/// (the view-level check the pick list had, #2640): 89.9999 marks 90°, 0
+/// marks 0°, and 45° marks none.
+#[test]
+fn the_tab_forms_rotation_marks_the_step_it_sits_on() {
+    let near_ninety = net_label_form(89.9999);
+    let on = segment_fill(&near_ninety, "Rotation", "90°");
+    let off = segment_fill(&near_ninety, "Rotation", "0°");
+    assert_ne!(on, off, "90° draws as on");
+    let at_zero = net_label_form(0.0);
+    assert_eq!(segment_fill(&at_zero, "Rotation", "0°"), on);
+    assert_eq!(segment_fill(&at_zero, "Rotation", "90°"), off);
+    let between = net_label_form(45.0);
+    for step in ["0°", "90°", "180°", "270°"] {
+        assert_eq!(segment_fill(&between, "Rotation", step), off, "{step}");
+    }
+}
+
 /// Pressing a power-port style tile asks for that style's library id (mockup row 45:
 /// the Style list became a grid of toggle tiles).
 #[test]

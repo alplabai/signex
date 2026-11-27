@@ -247,8 +247,8 @@ pub use placed_edit::{
     RunNet,
 };
 pub use pre_placement::{
-    PlacementPosition, PositionField, PrePlacementData, PrePlacementKind, PrePlacementPositionMsg,
-    PrePlacementStyle,
+    CoordinateReader, PlacementPosition, PositionField, PrePlacementData, PrePlacementKind,
+    PrePlacementPositionMsg, PrePlacementStyle,
 };
 #[cfg(test)]
 pub(crate) use projects::NOTEBOOK_ROW_KEY;

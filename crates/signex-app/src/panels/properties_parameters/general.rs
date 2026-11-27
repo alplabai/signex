@@ -154,17 +154,15 @@ fn general_section<'a>(
         hover,
         &ctx.tokens,
     ));
+    // The unit in use is marked; inch and µm (status bar, Ctrl+Q) have no
+    // segment here, so they mark none rather than say mm (#2640).
     c = c.push(segmented_row(
         t!(i18n, ids::PANELS_PROPERTIES_UNITS),
         vec![
             (Unit::Mm, t!(i18n, ids::PROPERTIES_UNIT_MM).into()),
             (Unit::Mil, t!(i18n, ids::PROPERTIES_UNIT_MILS).into()),
         ],
-        if ctx.unit == Unit::Mil {
-            Unit::Mil
-        } else {
-            Unit::Mm
-        },
+        ctx.unit,
         &ctx.tokens,
         PanelMsg::SetUnit,
     ));

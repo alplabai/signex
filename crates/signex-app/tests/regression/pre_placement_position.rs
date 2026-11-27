@@ -34,11 +34,7 @@ fn stored_y(app: &Signex, shown: f64) -> f64 {
 }
 
 fn typed(app: &Signex, field: PositionField) -> Option<f64> {
-    app.document_view
-        .panel_ctx
-        .pre_placement
-        .as_ref()
-        .and_then(|pp| pp.position.value(field))
+    app.document_view.panel_ctx.typed_coordinate(field)
 }
 
 fn near(a: Point, b: Point) -> bool {
@@ -131,16 +127,8 @@ fn a_cursor_move_updates_the_untyped_fields_only() {
         .expect("form open");
     assert!((pp.cursor_x_mm - 25.4).abs() < 1e-3, "{}", pp.cursor_x_mm);
     assert!((pp.cursor_y_mm - 38.1).abs() < 1e-3, "{}", pp.cursor_y_mm);
-    assert_eq!(
-        pp.position.value(PositionField::X),
-        Some(50.0),
-        "typed X stays"
-    );
-    assert_eq!(
-        pp.position.value(PositionField::Y),
-        None,
-        "Y follows the cursor"
-    );
+    assert_eq!(typed(&app, PositionField::X), Some(50.0), "typed X stays");
+    assert_eq!(typed(&app, PositionField::Y), None, "Y follows the cursor");
 }
 
 #[test]
@@ -215,16 +203,117 @@ fn ok_with_a_field_that_does_not_read_places_nothing() {
     assert_eq!(doc(&app).junctions.len(), 1, "a field that reads places");
 }
 
+/// How many Messages lines read `needle`, the logger installed first.
+fn said(needle: &str) -> usize {
+    let _ = signex_app::diagnostics::init_logging();
+    signex_app::diagnostics::recent_entries()
+        .iter()
+        .filter(|entry| entry.message.contains(needle))
+        .count()
+}
+
 /// A typed wire whose Start and End are the same point (under 1 µm apart,
-/// `signex_net::pt_key`) is not placed.
+/// `signex_net::pt_key`) is not placed. #2640: OK says so in Messages and
+/// keeps the pause and the typed fields, as a field that does not read does.
 #[test]
 fn a_typed_wire_with_meeting_ends_is_not_placed() {
+    const SAID: &str = "Start and End are the same point";
     let mut app = app_with_empty_sheet();
     tab_in(&mut app, Tool::Wire);
     type_field(&mut app, PositionField::X, "88.9");
     type_field(&mut app, PositionField::Y, "63.5");
     type_field(&mut app, PositionField::EndX, "88.9000001");
     type_field(&mut app, PositionField::EndY, "63.5");
+    let before = said(SAID);
     panel(&mut app, PanelMsg::ConfirmPrePlacement);
     assert!(doc(&app).wires.is_empty(), "{:?}", doc(&app).wires);
+    assert!(said(SAID) > before, "the refusal reaches Messages");
+    assert!(
+        app.interaction_state.active_canvas().placement_paused,
+        "the pause stays, so Esc still goes back to placing"
+    );
+    assert_eq!(typed(&app, PositionField::EndX), Some(88.9000001));
+    let pp = app.document_view.panel_ctx.pre_placement.as_ref();
+    let draft = pp.and_then(|pp| pp.position.draft(PositionField::EndX));
+    assert_eq!(draft, Some("88.9000001"), "the typed fields stay");
+}
+
+/// #2640: a typed field keeps its text and is read in the unit of the
+/// moment: X = 200 typed in mm, then the unit switched to mil, places at
+/// 200 mil (5.08 mm), and the field still reads 200.
+#[test]
+fn a_typed_position_follows_a_unit_switch() {
+    use signex_types::coord::Unit;
+    let mut app = app_with_empty_sheet();
+    panel(&mut app, PanelMsg::SetUnit(Unit::Mm));
+    tab_in(&mut app, Tool::Junction);
+    type_field(&mut app, PositionField::X, "200");
+    type_field(&mut app, PositionField::Y, "76.2");
+    panel(&mut app, PanelMsg::SetUnit(Unit::Mil));
+    let pp = app.document_view.panel_ctx.pre_placement.as_ref();
+    let draft = pp.and_then(|pp| pp.position.draft(PositionField::X));
+    assert_eq!(draft, Some("200"), "the field still reads as typed");
+    panel(&mut app, PanelMsg::ConfirmPrePlacement);
+    let junctions = &doc(&app).junctions;
+    assert_eq!(junctions.len(), 1);
+    let want = Point::new(5.08, stored_y(&app, 76.2 * 0.0254));
+    assert!(
+        near(junctions[0].position, want),
+        "{:?} != {want:?}",
+        junctions[0].position
+    );
+}
+
+/// #2640: a typed Y is read from the page origin of the moment: 50 typed,
+/// then the origin flipped, places 50 from the new origin.
+#[test]
+fn a_typed_y_follows_a_page_origin_flip() {
+    use signex_types::coord::Unit;
+    use signex_types::schematic::PageOrigin;
+    let mut app = app_with_empty_sheet();
+    panel(&mut app, PanelMsg::SetUnit(Unit::Mm));
+    tab_in(&mut app, Tool::Junction);
+    let origin = app.document_view.panel_ctx.page_origin;
+    let flipped = match origin {
+        PageOrigin::UpperLeft => PageOrigin::LowerLeft,
+        PageOrigin::LowerLeft => PageOrigin::UpperLeft,
+    };
+    type_field(&mut app, PositionField::X, "101.6");
+    type_field(&mut app, PositionField::Y, "50");
+    let before = typed(&app, PositionField::Y).expect("reads");
+    panel(&mut app, PanelMsg::SetPageOrigin(flipped));
+    assert_eq!(app.document_view.panel_ctx.page_origin, flipped);
+    let after = typed(&app, PositionField::Y).expect("reads");
+    assert!((after - before).abs() > 1.0, "{before} -> {after}");
+    panel(&mut app, PanelMsg::ConfirmPrePlacement);
+    let junctions = &doc(&app).junctions;
+    assert_eq!(junctions.len(), 1);
+    let want = Point::new(101.6, stored_y(&app, 50.0));
+    assert!(
+        near(junctions[0].position, want),
+        "{:?} != {want:?}",
+        junctions[0].position
+    );
+}
+
+/// #2640: X = 1e13 is refused at OK, with a Messages line: the sheet could
+/// not hold it, so nothing is placed, the form keeps it and the sheet stays
+/// saveable.
+#[test]
+fn a_coordinate_past_the_files_range_is_refused_at_ok() {
+    use signex_types::coord::Unit;
+    const SAID: &str = "too far out for the sheet to be saved";
+    let mut app = app_with_empty_sheet();
+    panel(&mut app, PanelMsg::SetUnit(Unit::Mm));
+    tab_in(&mut app, Tool::Junction);
+    type_field(&mut app, PositionField::X, "1e13");
+    type_field(&mut app, PositionField::Y, "76.2");
+    let before = said(SAID);
+    panel(&mut app, PanelMsg::ConfirmPrePlacement);
+    assert!(doc(&app).junctions.is_empty(), "nothing placed");
+    assert!(said(SAID) > before, "the refusal reaches Messages");
+    assert!(app.interaction_state.active_canvas().placement_paused);
+    assert_eq!(typed(&app, PositionField::X), Some(1e13), "the field stays");
+    let engine = app.document_state.active_engine().expect("engine");
+    assert!(engine.serialize().is_ok(), "the sheet is still saveable");
 }

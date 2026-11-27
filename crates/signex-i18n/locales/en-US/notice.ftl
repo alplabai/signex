@@ -107,6 +107,8 @@ notice-sheet-name-taken = Another sheet symbol in this project is already named 
 notice-sheet-file-outside = '{ $file }' points outside the sheet's folder. A sheet file must live beside, or below, the sheet that references it.
 # $file is a sheet file reference.
 notice-sheet-file-taken = Another sheet symbol in this project already references '{ $file }'.
+# $file is a sheet file reference as typed or browsed.
+notice-sheet-file-self = '{ $file }' is the sheet this symbol is placed on. A sheet symbol cannot point at its own sheet.
 # $name is the sheet symbol's name.
 notice-child-sheet-no-folder = Sheet '{ $name }' has no file yet, and its parent sheet is not saved, so there is no folder to create it in. Save the parent sheet first.
 # $path is the sheet file.

@@ -553,6 +553,14 @@ properties-pre-placement-length-derived = Length is derived from Start and End
 # Card under Location of a tool with nothing else to set.
 properties-pre-placement-no-options = No other options
 properties-pre-placement-no-options-hint = Set the position above, or click on the sheet to place.
+# Messages lines when OK cannot place at the typed Location (#2640). The
+# form stays open with the typed fields.
+properties-pre-placement-field-not-length = Properties: a Location field is not a length; fix it or clear it to place
+properties-pre-placement-field-too-far = Properties: a Location field is too far out for the sheet to be saved; type a smaller coordinate to place
+properties-pre-placement-ends-meet = Properties: the wire's Start and End are the same point, so no wire was placed; change one of them to place
+properties-pre-placement-wire-not-placed = Properties: the typed wire was not placed; its Start and End are kept
+# Why a typed Position row was refused (#2640). $text is the text typed.
+properties-placed-coordinate-too-far = '{ $text }' is too far out for the sheet to be saved
 # The anchor the justification grid marks.
 properties-anchor-top-left = Top left
 properties-anchor-top = Top
