@@ -92,14 +92,13 @@ pub(super) fn draw_table_page(
 fn column_widths(table: &BlockDiagramTable, width: f32) -> Vec<f32> {
     let count = table.columns.len().max(1);
     let mut widest = vec![0.0f32; count];
-    let rows = std::iter::once((&table.columns, 0u8))
-        .chain(
-            table
-                .rows
-                .iter()
-                .filter(|row| !row.spans)
-                .map(|row| (&row.cells, row.indent)),
-        );
+    let rows = std::iter::once((&table.columns, 0u8)).chain(
+        table
+            .rows
+            .iter()
+            .filter(|row| !row.spans)
+            .map(|row| (&row.cells, row.indent)),
+    );
     for (cells, indent) in rows {
         for (at, cell) in cells.iter().enumerate().take(count) {
             let lead = if at == 0 {
@@ -172,9 +171,6 @@ mod tests {
             &["U3: Rail Load +3V3 reads “tbd”, which is no current or efficiency"],
             true,
         ));
-        assert_eq!(
-            column_widths(&plain, 1000.0),
-            column_widths(&noted, 1000.0)
-        );
+        assert_eq!(column_widths(&plain, 1000.0), column_widths(&noted, 1000.0));
     }
 }

@@ -425,6 +425,8 @@ fn a_preference_label_or_help_from_another_namespace_is_refused() {
             None,
             serde_json::json!(1)
         ),
-        Err(RegisterError::ForeignMessage("panels-kind-history".to_owned()))
+        Err(RegisterError::ForeignMessage(
+            "panels-kind-history".to_owned()
+        ))
     );
 }

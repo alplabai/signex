@@ -156,10 +156,7 @@ pub(super) fn part_rows<'a>(
     }
     let list = list.push(caption(look, ids::BLOCK_DIAGRAM_PROP_PARTS));
     let Some(parts) = editor.parts_of(block) else {
-        return list.push(note(
-            look,
-            look.t(ids::BLOCK_DIAGRAM_PROP_PARTS_UNREAD),
-        ));
+        return list.push(note(look, look.t(ids::BLOCK_DIAGRAM_PROP_PARTS_UNREAD)));
     };
     if parts.is_empty() {
         return list.push(note(look, look.t(ids::BLOCK_DIAGRAM_PROP_NO_PARTS)));

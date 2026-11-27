@@ -57,10 +57,19 @@ mod tests {
         let first = memo.of(&d);
         assert!(Rc::ptr_eq(&first, &memo.of(&d)), "a redraw routes nothing");
         let link = d.connections[0].id;
-        assert_eq!(first.get(link).map(|r| r.label), d.label_point(&d.connections[0]));
+        assert_eq!(
+            first.get(link).map(|r| r.label),
+            d.label_point(&d.connections[0])
+        );
         d.blocks[1].position.y += 30.0;
         let moved = memo.of(&d);
-        assert!(!Rc::ptr_eq(&first, &moved), "a changed diagram routes again");
-        assert_eq!(moved.get(link).map(|r| r.points.clone()), d.route(&d.connections[0]));
+        assert!(
+            !Rc::ptr_eq(&first, &moved),
+            "a changed diagram routes again"
+        );
+        assert_eq!(
+            moved.get(link).map(|r| r.points.clone()),
+            d.route(&d.connections[0])
+        );
     }
 }

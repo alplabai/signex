@@ -18,7 +18,7 @@ use signex_types::object_id::UuidV7Ids;
 use signex_types::project::ChannelNaming;
 use signex_types::schematic::SchematicSheet;
 
-use crate::app::core::block_diagram_panes::SyncFound;
+use crate::app::block_diagram::SyncFound;
 use crate::app::design_read::DesignGraph;
 use crate::app::project_sheets::{self, OpenSheets};
 use crate::app::state::scope::CaseFold;

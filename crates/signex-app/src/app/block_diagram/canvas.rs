@@ -699,7 +699,10 @@ pub(super) fn block_lines<'s>(
         lines.push((block.function.as_str(), look.text_secondary, size));
     }
     let always = lines.len();
-    let linked = block.sheet.as_ref().filter(|l| l.state == LinkState::Linked);
+    let linked = block
+        .sheet
+        .as_ref()
+        .filter(|l| l.state == LinkState::Linked);
     if let Some(link) = linked {
         let path = link.path.as_str();
         let file = path.rsplit(['/', '\\']).next().unwrap_or(path);

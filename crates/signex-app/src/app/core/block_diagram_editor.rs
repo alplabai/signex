@@ -2,7 +2,7 @@
 //! diagram by its path, with its undo and redo steps, and the types its view
 //! state names. Pure data and pure rules; the reads and writes run in
 //! `app::block_diagram`, off the update thread. What the tab shows of a
-//! diagram is in `block_diagram_view`.
+//! diagram is in `app::block_diagram::view_state`.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
@@ -12,9 +12,8 @@ use uuid::Uuid;
 
 pub use super::block_diagram_panes::{
     DiagramView, ExportDraft, ExportKind, ExportPage, ExportPaper, PowerTreeRead, PowerTreeView,
-    ResyncReview, SyncFound, SyncState, SyncStatus,
+    ResyncReview,
 };
-pub use super::block_diagram_view::BlockDiagramViewState;
 
 /// Every open block diagram, and the paths being read or written.
 #[derive(Debug, Default)]
@@ -109,7 +108,7 @@ pub enum PropertyField {
 
 /// One open diagram: the document and its history. What the tab shows of
 /// it (selection, tool, camera, pane, popovers, the Re-sync review) is its
-/// [`BlockDiagramViewState`](super::block_diagram_view::BlockDiagramViewState),
+/// `BlockDiagramViewState` (`app::block_diagram::view_state`),
 /// kept with the GUI state (`DocumentViewState::block_diagrams`).
 #[derive(Debug, Clone)]
 pub struct BlockDiagramEditor {

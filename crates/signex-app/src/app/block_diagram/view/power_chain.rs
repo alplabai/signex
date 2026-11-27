@@ -136,10 +136,15 @@ fn converter_watts(look: Look<'_>, converter: &Converter) -> Option<Localized> {
 
 /// "Also fed from VB_5V", the converter's inputs after its first.
 fn also_fed(look: Look<'_>, converter: &Converter) -> Option<Localized> {
-    let others: Vec<&str> = converter.inputs.iter().skip(1).map(String::as_str).collect();
-    (!others.is_empty()).then(|| {
-        t!(look.i18n, ids::BLOCK_DIAGRAM_POWER_CONVERTER_ALSO_FED, "rails" => others.join(", "))
-    })
+    let others: Vec<&str> = converter
+        .inputs
+        .iter()
+        .skip(1)
+        .map(String::as_str)
+        .collect();
+    (!others.is_empty()).then(
+        || t!(look.i18n, ids::BLOCK_DIAGRAM_POWER_CONVERTER_ALSO_FED, "rails" => others.join(", ")),
+    )
 }
 
 /// What converter `part` draws from `input`: "Draws 0.20 A from VIN_12V",

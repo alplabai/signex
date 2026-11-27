@@ -21,9 +21,11 @@ mod power;
 mod query;
 mod refusal;
 mod review;
+mod sync_status;
 mod tab;
 mod update;
 mod view;
+mod view_state;
 
 #[cfg(test)]
 mod command_tests;
@@ -65,9 +67,11 @@ pub(crate) use commands::{
 use crate::app::core::block_diagram_editor as state;
 pub use io::{DiagramFile, FileFailure};
 pub use state::{
-    BlockDiagramEditor, BlockDiagramViewState, BlockDiagrams, Camera, DiagramItem, DiagramTool,
-    DiagramView, ExportKind, ExportPage, ExportPaper, PropertyField, ResyncReview, SyncState,
+    BlockDiagramEditor, BlockDiagrams, Camera, DiagramItem, DiagramTool, DiagramView, ExportKind,
+    ExportPage, ExportPaper, PropertyField, ResyncReview,
 };
+pub use sync_status::{SyncFound, SyncState, SyncStatus};
+pub use view_state::BlockDiagramViewState;
 
 /// Whether `link` is a ground connection, which Show GND hides: a power
 /// connection whose label, or the net it was made from, is a ground.

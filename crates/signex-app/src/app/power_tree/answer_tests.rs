@@ -51,6 +51,13 @@ fn a_capacitor_without_a_rail_parameter_is_answered_as_passive() {
     let rail = &answer["rails"][0];
     assert_eq!(rail["passive"][0]["designator"], "C5", "{rail}");
     assert_eq!(rail["passive"].as_array().map(Vec::len), Some(1), "{rail}");
-    assert_eq!(rail["loads"].as_array().map(Vec::len), Some(1), "U2 only: {rail}");
-    assert_eq!(rail["complete"], true, "C5 leaves the budget complete: {rail}");
+    assert_eq!(
+        rail["loads"].as_array().map(Vec::len),
+        Some(1),
+        "U2 only: {rail}"
+    );
+    assert_eq!(
+        rail["complete"], true,
+        "C5 leaves the budget complete: {rail}"
+    );
 }

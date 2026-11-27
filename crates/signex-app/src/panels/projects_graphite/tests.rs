@@ -602,9 +602,9 @@ fn a_block_diagram_has_its_own_group_and_no_page_position() {
         let mut ctx = context("en-US");
         ctx.tokens = theme_tokens(theme);
         assert!(!texts(&ctx).iter().any(|t| t == "BLOCK DIAGRAMS"));
-        ctx.project_tree[0].children[0].children.push(
-            TreeNode::leaf("dcdc.snxblk", TreeIcon::SnxBlockDiagram).with_key("dcdc.snxblk"),
-        );
+        ctx.project_tree[0].children[0]
+            .children
+            .push(TreeNode::leaf("dcdc.snxblk", TreeIcon::SnxBlockDiagram).with_key("dcdc.snxblk"));
         let shown = texts(&ctx);
         let at = |label: &str| {
             shown
@@ -637,9 +637,9 @@ fn a_block_diagram_has_its_own_group_and_no_page_position() {
 #[test]
 fn a_block_diagram_row_routes_by_its_real_key() {
     let mut ctx = context("en-US");
-    ctx.project_tree[0].children[0].children.push(
-        TreeNode::leaf("dcdc.snxblk", TreeIcon::SnxBlockDiagram).with_key("dcdc.snxblk"),
-    );
+    ctx.project_tree[0].children[0]
+        .children
+        .push(TreeNode::leaf("dcdc.snxblk", TreeIcon::SnxBlockDiagram).with_key("dcdc.snxblk"));
     let roots = regroup(&ctx.project_tree, &ctx.projects_view);
     let shown = ["proj", BLOCK_DIAGRAMS, "dcdc.snxblk"].map(String::from);
     let real = ["proj", SOURCE, "dcdc.snxblk"].map(String::from);

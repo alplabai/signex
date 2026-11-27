@@ -179,7 +179,10 @@ fn a_rails_problems_are_printed_under_it_across_the_row() {
 
     let complete = power_tree_table(&read(Vec::new()), &words());
     assert!(
-        complete.rows.iter().all(|row| !row.cells[0].contains("states")),
+        complete
+            .rows
+            .iter()
+            .all(|row| !row.cells[0].contains("states")),
         "a rail with no problems prints none"
     );
 }
@@ -189,10 +192,7 @@ fn a_rail_under_its_converter_still_prints_its_other_source() {
     let both = read(vec![part("J2", &["+3V3"], &[("Rail Supply +3V3", "0.5A")])]);
     let rows = outline(&both);
     let s = |text: &str| text.to_string();
-    let at = rows
-        .iter()
-        .position(|row| row.1 == "+3V3")
-        .expect("+3V3");
+    let at = rows.iter().position(|row| row.1 == "+3V3").expect("+3V3");
     assert!(
         rows[at + 1..].contains(&(3, s("J2"), s("Source"))),
         "J2 under +3V3: {rows:?}"

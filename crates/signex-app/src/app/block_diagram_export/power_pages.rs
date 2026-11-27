@@ -72,9 +72,10 @@ impl ProblemWords {
         match problem {
             PowerProblem::NoVoltage => self.no_voltage.clone(),
             PowerProblem::NoSource => self.no_source.clone(),
-            PowerProblem::SeveralSources(count) => {
-                fill(&self.several_sources, &[("count", count.to_string().as_str())])
-            }
+            PowerProblem::SeveralSources(count) => fill(
+                &self.several_sources,
+                &[("count", count.to_string().as_str())],
+            ),
             PowerProblem::UnknownLoad { designator } => {
                 fill(&self.unknown_load, &[("designator", designator.as_str())])
             }
@@ -267,7 +268,10 @@ impl Outline<'_> {
     fn converter(&mut self, branch: &ConverterBranch, input: &PowerRail, indent: u8) {
         let (read, words) = (self.read, self.words);
         let converter = &read.tree.converters[branch.converter];
-        let output = converter.outputs.first().and_then(|net| read.tree.rail(net));
+        let output = converter
+            .outputs
+            .first()
+            .and_then(|net| read.tree.rail(net));
         let drawn = input
             .loads
             .iter()
@@ -285,9 +289,12 @@ impl Outline<'_> {
         ];
         self.push(cells, indent, false);
         let detail = indent.saturating_add(1);
-        for line in [converter_watts(converter, words), also_fed(converter, words)]
-            .into_iter()
-            .flatten()
+        for line in [
+            converter_watts(converter, words),
+            also_fed(converter, words),
+        ]
+        .into_iter()
+        .flatten()
         {
             self.line(line, detail);
         }
@@ -330,7 +337,12 @@ fn converter_watts(converter: &Converter, words: &PowerPageWords) -> Option<Stri
 
 /// "Also fed from VB_5V", the converter's inputs after its first.
 fn also_fed(converter: &Converter, words: &PowerPageWords) -> Option<String> {
-    let others: Vec<&str> = converter.inputs.iter().skip(1).map(String::as_str).collect();
+    let others: Vec<&str> = converter
+        .inputs
+        .iter()
+        .skip(1)
+        .map(String::as_str)
+        .collect();
     let rails = others.join(", ");
     (!others.is_empty()).then(|| fill(&words.also_fed, &[("rails", rails.as_str())]))
 }

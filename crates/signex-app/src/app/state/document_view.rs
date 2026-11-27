@@ -100,7 +100,7 @@ pub struct DocumentViewState {
     /// path `DocumentState::block_diagrams` holds the diagram under.
     pub block_diagrams: std::collections::BTreeMap<
         std::path::PathBuf,
-        crate::app::core::block_diagram_view::BlockDiagramViewState,
+        crate::app::block_diagram::BlockDiagramViewState,
     >,
     /// The last block diagram sync check started (#3179): one counter for
     /// every tab, kept when a tab closes, so an overtaken check is told

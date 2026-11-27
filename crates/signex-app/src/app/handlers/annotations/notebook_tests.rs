@@ -14,13 +14,13 @@ use signex_notebook::Template;
 
 use crate::app::block_diagram::BlockDiagramMsg;
 use crate::app::handlers::menu::export::tests::app_workspace;
-use crate::diagnostics::{entries_since, newest_entry_id};
-use crate::tab_bar::TabMessage;
 use crate::app::{Message, NotebookMsg, ProjectId, Signex, TabKind};
+use crate::diagnostics::{entries_since, newest_entry_id};
 use crate::dock::DockMessage;
 use crate::io_ports::{HeadlessAnswers, IoPorts};
 use crate::panels::annotations::{AnnotationRow, ListStatus, NotebookReach, RowKey};
 use crate::panels::{AnnotationsMsg, FrontTab, PanelMsg};
+use crate::tab_bar::TabMessage;
 use crate::task_driver::TaskDriver;
 
 /// A notebook file with a header, a section and one Decision block on
@@ -280,7 +280,10 @@ fn the_panel_context_names_the_block_diagram_tab_in_front() {
     let (mut app, id, _answers) = app_in(dir.path());
     app.document_state.active_project = Some(id);
     let _ = app.update(Message::from(BlockDiagramMsg::NewRequested));
-    assert_eq!(app.document_view.panel_ctx.front_tab, FrontTab::BlockDiagram);
+    assert_eq!(
+        app.document_view.panel_ctx.front_tab,
+        FrontTab::BlockDiagram
+    );
     let diagram = app.document_state.active_tab;
     app.open_project_tab(0);
     let project = app.document_state.active_tab;

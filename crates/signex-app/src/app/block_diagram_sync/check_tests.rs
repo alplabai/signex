@@ -12,9 +12,10 @@ use signex_types::theme::{ThemeId, theme_tokens};
 
 use super::tests::{app_on, write_hierarchy};
 use super::{BlockDiagramSyncMsg, SyncChecked};
-use crate::app::block_diagram::{BlockDiagramMsg, ReviewEvent, SyncState, TabEvent};
+use crate::app::block_diagram::{
+    BlockDiagramMsg, ReviewEvent, SyncFound, SyncState, SyncStatus, TabEvent,
+};
 use crate::app::command::{CommandArgs, CommandOutcome};
-use crate::app::core::block_diagram_panes::{SyncFound, SyncStatus};
 use crate::app::{Message, ProjectMsg, ProjectTreeAction, Signex};
 use crate::keymap::AppCommandId;
 use crate::layout_probe::{lay_out_texts, messages_on_click};

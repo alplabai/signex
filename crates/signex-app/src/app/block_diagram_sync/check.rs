@@ -15,7 +15,7 @@ use signex_i18n::Translatable;
 
 use super::BlockDiagramSyncMsg;
 use super::job::not_run;
-use crate::app::core::block_diagram_panes::SyncFound;
+use crate::app::block_diagram::SyncFound;
 use crate::app::{Message, ProjectMsg, Signex};
 
 /// A finished check of the diagram at `path`.

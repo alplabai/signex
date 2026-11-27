@@ -1,19 +1,20 @@
 //! What the block diagram tab shows of one open diagram (mockup row 171):
 //! the selection, the armed tool, the camera, the pane, the Properties text
 //! being typed, the export popover, the Re-sync review sheet and the sync
-//! check's status (#3179). View state,
-//! kept with the GUI side (`DocumentViewState::block_diagrams`, ADR-0006
-//! slice 4a); the diagram and its history stay in `DocumentState`. Pure data
-//! and pure rules.
+//! check's status (#3179). View state, kept with the GUI side
+//! (`DocumentViewState::block_diagrams`, ADR-0006 slice 4a) and outside the
+//! application core (ADR-0006 H7); the diagram and its history stay in
+//! `DocumentState`. Pure data and pure rules.
 
 use std::collections::BTreeMap;
 
 use signex_types::block_diagram::{BlockDiagram, Endpoint};
 use uuid::Uuid;
 
-use super::block_diagram_editor::{
+use super::sync_status::SyncStatus;
+use crate::app::core::block_diagram_editor::{
     Camera, DiagramItem, DiagramTool, DiagramView, ExportDraft, PowerTreeView, PropertyField,
-    ResyncReview, SyncStatus, has_item,
+    ResyncReview, has_item,
 };
 
 /// The tab's view of one diagram.
