@@ -161,3 +161,50 @@ fn a_full_chain_body_naming_a_body_at_the_depth_cap_still_evaluates() {
     assert!(MAX_EXPR_DEPTH * PARSE_FRAME_WEIGHT + MAX_EXPR_CHAIN < MAX_EVAL_DEPTH);
     assert_eq!(eval_on_small_stack(table), Ok(1.0));
 }
+
+#[test]
+fn the_deepest_body_the_budget_accepts_evaluates_on_a_small_stack() {
+    // #2682: where the budget left, not the parser's depth cap, decides how
+    // deep a referenced body may nest, the deepest body it accepts still
+    // evaluates on a 1 MiB thread. That holds only while PARSE_FRAME_WEIGHT
+    // is at least the stack cost of a parser level over an evaluator level;
+    // a smaller weight overflows here and aborts the test binary.
+    let full = "+0".repeat(MAX_EXPR_CHAIN - 1);
+    let forms = [("(", ")"), ("abs(", ")"), ("-", "")];
+    let mut decided_by_budget = 0;
+    for tail_len in [0, 64, 128, 192, 224] {
+        let tail = "+0".repeat(tail_len);
+        for (open, close) in forms {
+            let table = |n: usize| -> BTreeMap<String, String> {
+                [
+                    ("a0".to_string(), format!("= a1{full}")),
+                    ("a1".to_string(), format!("= c{tail}")),
+                    (
+                        "c".to_string(),
+                        format!("= {}1{}", open.repeat(n), close.repeat(n)),
+                    ),
+                ]
+                .into_iter()
+                .collect()
+            };
+            let budget_refused = Err(ExprError::TooDeep {
+                max: MAX_EVAL_DEPTH,
+            });
+            let mut refused_by_budget = false;
+            let mut deepest = None;
+            for n in (0..=MAX_EXPR_DEPTH).rev() {
+                let result = eval_on_small_stack(table(n));
+                if matches!(result, Ok(v) if v.abs() == 1.0) {
+                    deepest = Some(n);
+                    break;
+                }
+                refused_by_budget |= result == budget_refused;
+            }
+            assert!(deepest.is_some(), "tail {tail_len}, {open}: no body evaluates");
+            if refused_by_budget {
+                decided_by_budget += 1;
+            }
+        }
+    }
+    assert!(decided_by_budget > 0, "no case reached the budget boundary");
+}
