@@ -167,11 +167,11 @@ fn a_junction_pin_with_no_stub_that_fits_lets_its_wires_follow() {
 /// C1 pin 1 lands here, inside the GND wire, six steps down.
 const PIN_1_LANDED: (f64, f64) = (63.5, 114.3);
 
-/// The name of the net C1's pin `pin` is on in `sheet`, as the netlist
+/// The name of the net pin `pin` of `part` is on in `sheet`, as the netlist
 /// names it.
-fn net_of_c1_pin(sheet: &SchematicSheet, c1: uuid::Uuid, pin: &str) -> Option<String> {
+fn net_of_pin(sheet: &SchematicSheet, part: uuid::Uuid, pin: &str) -> Option<String> {
     (signex_net::build_netlist(sheet).nets.into_iter())
-        .find(|net| (net.terminals.iter()).any(|t| t.symbol == c1 && t.pin == pin))
+        .find(|net| (net.terminals.iter()).any(|t| t.symbol == part && t.pin == pin))
         .map(|net| net.name)
 }
 
@@ -200,8 +200,8 @@ fn move_c1_down(sheet: &SchematicSheet, c1: SelectedItem) -> Engine {
 #[test]
 fn moving_c1_down_on_the_sample_keeps_its_nets() {
     let (sheet, c1) = sample();
-    assert_eq!(net_of_c1_pin(&sheet, c1.uuid, "1").as_deref(), Some("+5V"));
-    assert_eq!(net_of_c1_pin(&sheet, c1.uuid, "2").as_deref(), Some("GND"));
+    assert_eq!(net_of_pin(&sheet, c1.uuid, "1").as_deref(), Some("+5V"));
+    assert_eq!(net_of_pin(&sheet, c1.uuid, "2").as_deref(), Some("GND"));
     let engine = move_c1_down(&sheet, c1);
     let after = engine.document();
     assert_eq!(net_shape(after), net_shape(&sheet), "nets");
@@ -221,7 +221,7 @@ fn a_c1_pin_left_plain_on_the_sample_gets_no_dot_into_gnd() {
     let _ = crate::exec::guarded::take_record();
     let after = engine.document();
     assert!(!has_dot_at(after, PIN_1_LANDED), "a pin dot into GND");
-    let pin_1 = net_of_c1_pin(after, c1.uuid, "1");
+    let pin_1 = net_of_pin(after, c1.uuid, "1");
     assert_ne!(pin_1.as_deref(), Some("GND"), "pin 1 joined GND");
     assert_ne!(pin_1.as_deref(), Some("+5V"), "pin 1 is still on +5V");
     let names: Vec<String> = (signex_net::build_netlist(after).nets.into_iter())
@@ -249,4 +249,60 @@ fn a_c1_pin_left_plain_on_the_sample_gets_no_dot_into_gnd() {
         )),
         "{notices:?}"
     );
+}
+
+/// #3198, the guard: J1 moved two steps down with keep wires, in Auto.
+/// Pin 1 (+5V, at (50.80, 99.06)) lands on (50.80, 104.14), the top end of
+/// the GND wire down from pin 2, where a wire end joins it with no dot. Pin 1
+/// never joins GND that way (rule (a), 2026-11-27): it keeps +5V when its
+/// wire follows it, and if the wire cannot follow, a notice names it.
+#[test]
+fn moving_j1_onto_the_gnd_wire_end_never_joins_pin_1_to_gnd() {
+    let (sheet, _) = sample();
+    let j1 = (sheet.symbols.iter())
+        .find(|s| s.reference == "J1")
+        .expect("J1")
+        .uuid;
+    assert_eq!(net_of_pin(&sheet, j1, "1").as_deref(), Some("+5V"));
+    assert_eq!(net_of_pin(&sheet, j1, "2").as_deref(), Some("GND"));
+    let mut engine = Engine::new(sheet.clone()).expect("engine");
+    engine
+        .execute(Command::MoveSelection {
+            items: vec![symbol_item(j1)],
+            dx: 0.0,
+            dy: 2.0 * STEP,
+            keep_wires: true,
+            wiring: DragWiringMode::Auto,
+        })
+        .expect("move");
+    let warnings = engine.take_warnings();
+    let notices = engine.take_notices();
+    let after = engine.document();
+    let pin_1 = net_of_pin(after, j1, "1");
+    assert_ne!(
+        pin_1.as_deref(),
+        Some("GND"),
+        "J1 pin 1 joined GND through the wire end"
+    );
+    let names: Vec<String> = (signex_net::build_netlist(after).nets.into_iter())
+        .map(|net| net.name)
+        .collect();
+    assert!(
+        names.iter().any(|n| n == "+5V") && names.iter().any(|n| n == "GND"),
+        "+5V and GND are not two nets: {names:?}"
+    );
+    let stepped_down =
+        (warnings.iter()).any(|w| w.pins_not_kept().iter().any(|p| p == "J1 pin 1"));
+    if !stepped_down {
+        // Pin 1's wire followed it: everything is as it was.
+        assert_eq!(pin_1.as_deref(), Some("+5V"), "J1 pin 1 left +5V");
+        assert_eq!(net_shape(after), net_shape(&sheet), "nets");
+        return;
+    }
+    let named = (notices.iter()).any(|n| match n {
+        crate::EngineNotice::PinDotRefused { pins } => pins.iter().any(|p| p.pin == "J1 pin 1"),
+        crate::EngineNotice::HeldPinsNotJoined { pins } => pins.iter().any(|p| p == "J1 pin 1"),
+        _ => false,
+    });
+    assert!(named, "J1 pin 1 is not named: {notices:?}");
 }
