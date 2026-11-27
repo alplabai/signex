@@ -470,7 +470,10 @@ fn arm_power_port(app: &mut Signex) {
     app.interaction_state.pending_power = Some(("GND".into(), "power:GND".into()));
 }
 
-const ARMS: [(&str, fn(&mut Signex)); 2] = [("wire", arm_wire), ("part", arm_power_port)];
+/// A named way to arm a tool.
+type Arm = (&'static str, fn(&mut Signex));
+
+const ARMS: [Arm; 2] = [("wire", arm_wire), ("part", arm_power_port)];
 
 /// A tool `arm` picks, paused by Tab with nothing clicked in `owner`; the
 /// other window is `other` (`None` is main).
@@ -579,7 +582,7 @@ fn a_tool_pick_in_either_window_ends_a_paused_wire_or_part() {
 
 #[test]
 fn tab_in_a_detached_properties_resumes_in_the_owners_window() {
-    let arms: [(&str, fn(&mut Signex)); 2] = [("wire", arm_wire), ("dimension", arm_dimension)];
+    let arms: [Arm; 2] = [("wire", arm_wire), ("dimension", arm_dimension)];
     for (name, arm) in arms {
         for in_window in [false, true] {
             let mut s = SheetPaused::new(arm, in_window);
