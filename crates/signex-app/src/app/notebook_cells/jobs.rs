@@ -84,6 +84,8 @@ pub(super) struct RunJob {
     pub limits: CellLimits,
     pub stop: StopFlag,
     pub data_dir: Option<PathBuf>,
+    /// The notebook's files the app has open: the sweep never moves them.
+    pub protected: Vec<PathBuf>,
 }
 
 /// What a run gave.
@@ -114,7 +116,8 @@ impl RunJob {
         let process;
         let runner: &dyn CellRunner = match &runtime {
             RuntimeState::Ready(installed) => {
-                process = ProcessRunner::new((**installed).clone(), self.limits, self.stop);
+                process = ProcessRunner::new((**installed).clone(), self.limits, self.stop)
+                    .protecting(self.protected);
                 &process
             }
             RuntimeState::Unknown | RuntimeState::Checking | RuntimeState::Missing(_) => &NoRuntime,

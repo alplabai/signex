@@ -81,7 +81,14 @@ impl Signex {
             return Task::none();
         }
         let notebook = doc.path.to_string_lossy().into_owned();
-        let (cells, _) = notebook_cells(&doc.compile_sources());
+        let sources = doc.compile_sources();
+        let (cells, _) = notebook_cells(&sources);
+        // The notebook and its chapters: the app's own files, which the
+        // sweep after a run never moves.
+        let folder = project_dir.join(signex_notebook::NOTEBOOK_DIR);
+        let protected: Vec<std::path::PathBuf> = std::iter::once(doc.path.clone())
+            .chain(sources.paths().map(|path| folder.join(path)))
+            .collect();
         let prefs = &self.ui_state.notebook_tabs.cells.prefs;
         let limits = prefs.limits();
         let answers = prefs.trust.clone();
@@ -119,6 +126,7 @@ impl Signex {
             limits,
             stop,
             data_dir: runtime_data_dir(),
+            protected,
         };
         Task::perform(
             async move {

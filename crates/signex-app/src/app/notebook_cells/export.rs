@@ -142,7 +142,9 @@ pub(crate) fn export_runner(
     };
     match runtime {
         RuntimeState::Ready(runtime) => {
-            let runner = ProcessRunner::new((*runtime).clone(), plan.limits, StopFlag::new());
+            // The notebook being exported is never moved by the sweep.
+            let runner = ProcessRunner::new((*runtime).clone(), plan.limits, StopFlag::new())
+                .protecting([notebook.to_path_buf()]);
             ExportRunner {
                 runner: Box::new(runner),
                 trust,

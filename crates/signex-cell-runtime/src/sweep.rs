@@ -3,17 +3,29 @@
 //! while it runs and after it (security review 2, major 2 and minors 4
 //! and 9). The hook refuses a Signex document, a link, a FIFO or a device
 //! there, but native code inside a cell passes the hook; this is the check
-//! that does not depend on it. A new one is removed and fails the cell; a
-//! Signex document changed in place fails it and is named; the folders may
+//! that does not depend on it. A new link, FIFO, device or socket (never
+//! the person's data) is removed; a new Signex document is never deleted,
+//! since the person may have made it while the cell ran (a chapter, an
+//! attachment, a copy from the file manager): it is moved into the run's
+//! quarantine folder and named with its new place. Either fails the cell.
+//! The main notebook and every file the app has open are never touched; a
+//! Signex document changed in place is named, not moved. The folders may
 //! grow by [`CellLimits::WRITE_GROWTH_BYTES`] at most.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
-use signex_notebook::cell::{CELL_WRITE_FOLDERS, WorkerProblem};
+use signex_notebook::cell::{CELL_WRITE_FOLDERS, MovedFile, WorkerProblem};
+use signex_notebook::{DEFAULT_NOTEBOOK_FILE, NOTEBOOK_DIR};
 
 use crate::CellLimits;
+use crate::folders::make_real_folder;
+
+/// Where the sweep moves a Signex document a run left, inside the project:
+/// `<QUARANTINE>/<run>/<its path in the project>`. The sweep does not walk
+/// it.
+pub const QUARANTINE: &str = ".signex/cells/quarantine";
 
 /// The most entries one look walks; past it the rest is not counted, and
 /// the folders count as over their quota.
@@ -52,13 +64,17 @@ pub(crate) struct Snapshot {
 pub(crate) fn look(project: &Path) -> Snapshot {
     let mut snapshot = Snapshot::default();
     let mut seen = 0usize;
+    let quarantine = project.join(QUARANTINE);
     for folder in CELL_WRITE_FOLDERS {
-        walk(&project.join(folder), &mut snapshot, &mut seen);
+        walk(&project.join(folder), &quarantine, &mut snapshot, &mut seen);
     }
     snapshot
 }
 
-fn walk(dir: &Path, snapshot: &mut Snapshot, seen: &mut usize) {
+fn walk(dir: &Path, quarantine: &Path, snapshot: &mut Snapshot, seen: &mut usize) {
+    if dir == quarantine {
+        return;
+    }
     let Ok(entries) = std::fs::read_dir(dir) else {
         return;
     };
@@ -86,7 +102,7 @@ fn walk(dir: &Path, snapshot: &mut Snapshot, seen: &mut usize) {
             snapshot.marks.insert(path.clone(), mark);
         }
         if meta.is_dir() && kind != Some(Kind::Document) {
-            walk(&path, snapshot, seen);
+            walk(&path, quarantine, snapshot, seen);
         }
     }
 }
@@ -140,30 +156,89 @@ fn names_document(path: &Path) -> bool {
         .is_some_and(|(_, extension)| extension.to_ascii_lowercase().starts_with("snx"))
 }
 
-/// After a run: remove what it made that a cell may not make, and say so;
-/// name a Signex document it changed in place. `None` when it left
-/// nothing of the kind.
-pub(crate) fn sweep(project: &Path, before: &Snapshot) -> Option<WorkerProblem> {
+/// After the run `run` (a name unique to it, a folder name): remove the
+/// links, FIFOs, devices and sockets it made, move the Signex documents
+/// that appeared into the quarantine folder, and say so; name a Signex
+/// document changed in place. The main notebook and `protected` (files
+/// the app has open or is saving, with links resolved) are never moved.
+/// `None` when the run left nothing of the kind.
+pub(crate) fn sweep(
+    project: &Path,
+    before: &Snapshot,
+    run: &str,
+    protected: &[PathBuf],
+) -> Option<WorkerProblem> {
     let after = look(project);
-    let mut planted = Vec::new();
-    let mut changed = Vec::new();
+    let main = project.join(NOTEBOOK_DIR).join(DEFAULT_NOTEBOOK_FILE);
+    let is_protected = |path: &Path| {
+        path == main
+            || protected.iter().any(|kept| kept == path)
+            || std::fs::canonicalize(path).is_ok_and(|real| protected.contains(&real))
+    };
+    let (mut removed, mut moved, mut kept, mut changed) = (vec![], vec![], vec![], vec![]);
     for (path, mark) in &after.marks {
         match before.marks.get(path) {
-            None => {
-                remove(path, mark.kind);
-                planted.push(path.display().to_string());
+            Some(was) if was != mark && mark.kind == Kind::Document => {
+                changed.push(path.display().to_string());
             }
-            Some(was) if was != mark => changed.push(path.display().to_string()),
             Some(_) => {}
+            None if mark.kind == Kind::Document => {
+                if is_protected(path) {
+                    continue;
+                }
+                match quarantine(project, run, path) {
+                    Ok(to) => moved.push(MovedFile {
+                        from: path.display().to_string(),
+                        to: to.display().to_string(),
+                    }),
+                    Err(_) => kept.push(path.display().to_string()),
+                }
+            }
+            None => {
+                // Gone already is fine; one that will not go is named too.
+                let _removed = std::fs::remove_file(path);
+                removed.push(path.display().to_string());
+            }
         }
     }
-    if !planted.is_empty() {
-        return Some(WorkerProblem::Planted { paths: planted });
+    if !(removed.is_empty() && moved.is_empty() && kept.is_empty()) {
+        return Some(WorkerProblem::Planted {
+            removed,
+            moved,
+            kept,
+        });
     }
     if !changed.is_empty() {
         return Some(WorkerProblem::DocumentChanged { paths: changed });
     }
     over_quota(before, &after)
+}
+
+/// Move `path` (a file or folder under `project`) to
+/// `<QUARANTINE>/<run>/<its path in the project>`, the folders made one
+/// real folder at a time and nothing replaced; its new place.
+fn quarantine(project: &Path, run: &str, path: &Path) -> std::io::Result<PathBuf> {
+    let relative = path
+        .strip_prefix(project)
+        .map_err(|_| std::io::Error::other("not inside the project"))?;
+    let parts: Vec<String> = relative
+        .components()
+        .map(|part| part.as_os_str().to_string_lossy().into_owned())
+        .collect();
+    let (name, folders) = parts
+        .split_last()
+        .ok_or_else(|| std::io::Error::other("no name"))?;
+    let mut folder = format!("{QUARANTINE}/{run}");
+    for part in folders {
+        folder.push('/');
+        folder.push_str(part);
+    }
+    let target = make_real_folder(project, &folder)?.join(name);
+    if std::fs::symlink_metadata(&target).is_ok() {
+        return Err(std::io::Error::other("already there"));
+    }
+    std::fs::rename(path, &target)?;
+    Ok(target)
 }
 
 /// The run's folders grew past their quota (or could not be counted).
@@ -172,17 +247,6 @@ pub(crate) fn over_quota(before: &Snapshot, now: &Snapshot) -> Option<WorkerProb
     (now.cut || grown > CellLimits::WRITE_GROWTH_BYTES).then_some(WorkerProblem::OverQuota {
         mib: CellLimits::WRITE_GROWTH_BYTES >> 20,
     })
-}
-
-fn remove(path: &Path, kind: Kind) {
-    let is_folder = std::fs::symlink_metadata(path).is_ok_and(|meta| meta.is_dir());
-    // Gone already is fine; a removal that fails leaves the cell failed and
-    // the entry named all the same.
-    let _removed = if kind == Kind::Document && is_folder {
-        std::fs::remove_dir_all(path)
-    } else {
-        std::fs::remove_file(path)
-    };
 }
 
 #[cfg(test)]
@@ -197,28 +261,76 @@ mod tests {
         dir
     }
 
+    fn swept(dir: &tempfile::TempDir, before: &Snapshot) -> Option<WorkerProblem> {
+        sweep(dir.path(), before, "run-7", &[])
+    }
+
     #[test]
     fn a_run_that_left_nothing_new_passes() {
         let dir = project();
         let before = look(dir.path());
         std::fs::write(dir.path().join("notebook/ripple.csv"), "t,v\n").unwrap();
-        assert_eq!(sweep(dir.path(), &before), None);
+        assert_eq!(swept(&dir, &before), None);
         assert!(dir.path().join("notebook/design.snxnbk").exists(), "kept");
     }
 
+    /// The person may make a chapter while a cell runs: a new Signex
+    /// document is moved to the run's quarantine, never deleted, and named
+    /// with its new place; it reads there as it was.
     #[test]
-    fn a_new_signex_document_is_removed_and_fails_the_cell() {
+    fn a_new_signex_document_is_moved_to_the_quarantine_not_deleted() {
         let dir = project();
         let before = look(dir.path());
-        let planted = dir.path().join("notebook/attachments/board.SNXSCH.");
-        std::fs::write(&planted, "x").unwrap();
-        let problem = sweep(dir.path(), &before);
-        assert!(
-            matches!(&problem, Some(WorkerProblem::Planted { paths }) if paths.len() == 1),
-            "{problem:?}"
+        let chapter = dir.path().join("notebook/chapters/power.snxnbk");
+        std::fs::create_dir_all(chapter.parent().unwrap()).unwrap();
+        std::fs::write(&chapter, "= Power stage\n").unwrap();
+        let odd = dir.path().join("notebook/attachments/board.SNXSCH.");
+        std::fs::write(&odd, "x").unwrap();
+        let problem = swept(&dir, &before);
+        let Some(WorkerProblem::Planted {
+            removed,
+            moved,
+            kept,
+        }) = &problem
+        else {
+            panic!("not named: {problem:?}");
+        };
+        assert!(removed.is_empty() && kept.is_empty(), "{problem:?}");
+        assert_eq!(moved.len(), 2, "{problem:?}");
+        let quarantined = dir
+            .path()
+            .join(".signex/cells/quarantine/run-7/notebook/chapters/power.snxnbk");
+        assert!(!chapter.exists(), "moved out of the way");
+        assert_eq!(
+            std::fs::read_to_string(&quarantined).unwrap(),
+            "= Power stage\n",
+            "still readable at its new place"
         );
-        assert!(!planted.exists(), "removed");
+        assert!(
+            moved
+                .iter()
+                .any(|file| file.from == chapter.display().to_string()
+                    && Path::new(&file.to)
+                        .ends_with("quarantine/run-7/notebook/chapters/power.snxnbk"))
+        );
         assert!(dir.path().join("notebook/design.snxnbk").exists());
+        // The next run does not walk the quarantine.
+        assert_eq!(swept(&dir, &look(dir.path())), None);
+    }
+
+    /// The main notebook and the files the app has open are never moved,
+    /// even when they appeared during the run.
+    #[test]
+    fn the_main_notebook_and_the_apps_open_files_are_never_moved() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(dir.path().join("notebook")).unwrap();
+        let before = look(dir.path());
+        let main = dir.path().join("notebook/design.snxnbk");
+        let open = dir.path().join("notebook/chapter.snxnbk");
+        std::fs::write(&main, "= New\n").unwrap();
+        std::fs::write(&open, "= Open in a tab\n").unwrap();
+        assert_eq!(sweep(dir.path(), &before, "run-8", &[open.clone()]), None);
+        assert!(main.exists() && open.exists());
     }
 
     #[test]
@@ -231,9 +343,13 @@ mod tests {
         )
         .unwrap();
         assert!(matches!(
-            sweep(dir.path(), &before),
+            swept(&dir, &before),
             Some(WorkerProblem::DocumentChanged { .. })
         ));
+        assert!(
+            dir.path().join("notebook/design.snxnbk").exists(),
+            "named, not moved"
+        );
     }
 
     #[cfg(unix)]
@@ -247,9 +363,10 @@ mod tests {
         let name = std::ffi::CString::new(fifo.to_string_lossy().as_bytes()).unwrap();
         // SAFETY: mkfifo reads the NUL-terminated path it is handed.
         assert_eq!(unsafe { libc::mkfifo(name.as_ptr(), 0o600) }, 0);
-        let problem = sweep(dir.path(), &before);
+        let problem = swept(&dir, &before);
         assert!(
-            matches!(&problem, Some(WorkerProblem::Planted { paths }) if paths.len() == 2),
+            matches!(&problem, Some(WorkerProblem::Planted { removed, moved, .. })
+                if removed.len() == 2 && moved.is_empty()),
             "{problem:?}"
         );
         assert!(std::fs::symlink_metadata(&link).is_err());

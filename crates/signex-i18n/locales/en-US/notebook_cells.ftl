@@ -67,9 +67,20 @@ notebook-cells-worker-inside = The Python worker did not run the cell: { $why }
 notebook-cells-worker-other-protocol = The Python worker speaks protocol { $found }; this Signex speaks { $expected }. Install the runtime again.
 notebook-cells-worker-ended = The Python worker stopped ({ $status }) { $last }
 notebook-cells-worker-crashed = The Python worker crashed (signal { $signal }).
-notebook-cells-worker-planted = { $count ->
-    [one] A cell made a file cells may not make, and it was removed: { $paths }
-   *[other] A cell made { $count } files cells may not make, and they were removed: { $paths }
+# A Signex document that appeared in notebook/ or .signex/cells/ while a cell
+# ran is moved to the run's quarantine folder, never deleted: the person may
+# have made it.
+notebook-cells-worker-moved = { $count ->
+    [one] A Signex document appeared while the cell ran; it was moved, not deleted: { $places }
+   *[other] { $count } Signex documents appeared while the cell ran; they were moved, not deleted: { $places }
+}
+notebook-cells-worker-not-moved = { $count ->
+    [one] A Signex document appeared while the cell ran and could not be moved, so it was left where it is: { $paths }
+   *[other] { $count } Signex documents appeared while the cell ran and could not be moved, so they were left where they are: { $paths }
+}
+notebook-cells-worker-removed = { $count ->
+    [one] The cell made a link, FIFO or device, which cells may not make; it was removed: { $paths }
+   *[other] The cell made { $count } links, FIFOs or devices, which cells may not make; they were removed: { $paths }
 }
 notebook-cells-worker-document-changed = A cell changed a Signex document: { $paths }
 notebook-cells-worker-over-quota = A cell wrote more than { $mib } MiB under notebook/ and .signex/cells/ and was stopped.

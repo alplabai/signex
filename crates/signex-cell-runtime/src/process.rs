@@ -63,6 +63,9 @@ pub struct ProcessRunner {
     /// [`confine::cells_run_here`], held so a test can stand in another
     /// platform's answer.
     confined_here: bool,
+    /// Files the app has open or is saving, links resolved: the sweep
+    /// never moves them.
+    protected: Vec<PathBuf>,
 }
 
 impl ProcessRunner {
@@ -74,7 +77,18 @@ impl ProcessRunner {
             stop,
             run_deadline,
             confined_here: confine::cells_run_here(),
+            protected: Vec::new(),
         }
+    }
+
+    /// The runner, never moving `files` (the notebook and the chapters the
+    /// app has open) when it sweeps the cell folders after a run.
+    pub fn protecting(mut self, files: impl IntoIterator<Item = PathBuf>) -> Self {
+        for file in files {
+            let real = std::fs::canonicalize(&file).unwrap_or(file);
+            self.protected.push(real);
+        }
+        self
     }
 }
 
@@ -151,7 +165,8 @@ impl ProcessRunner {
         let ran = self.spawn_and_wait(&project, &config.0, &request, limit, seconds, &before);
         // Whatever the worker said, what it left in the cell folders decides
         // last (native code passes the hook, not this).
-        match (sweep::sweep(&project, &before), ran) {
+        let swept = sweep::sweep(&project, &before, &unique_name(), &self.protected);
+        match (swept, ran) {
             (Some(problem), _) | (None, Err(problem)) => worker_failed(problem),
             (None, Ok(output)) => output,
         }
@@ -310,16 +325,22 @@ impl ProcessRunner {
 /// closes).
 struct ConfigFolder(PathBuf);
 
+/// A name no other worker of any Signex on this machine gets: the app's
+/// process id, a count and the time. Names a run's quarantine folder and a
+/// worker's settings folder.
+fn unique_name() -> String {
+    use std::sync::atomic::AtomicU64;
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    let n = NEXT.fetch_add(1, Ordering::Relaxed);
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |since| since.subsec_nanos());
+    format!("{}-{n}-{nanos}", std::process::id())
+}
+
 impl ConfigFolder {
     fn make() -> std::io::Result<Self> {
-        use std::sync::atomic::AtomicU64;
-        static NEXT: AtomicU64 = AtomicU64::new(0);
-        let n = NEXT.fetch_add(1, Ordering::Relaxed);
-        let nanos = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_or(0, |since| since.subsec_nanos());
-        let path =
-            std::env::temp_dir().join(format!("signex-cell-{}-{n}-{nanos}", std::process::id()));
+        let path = std::env::temp_dir().join(format!("signex-cell-{}", unique_name()));
         let mut builder = std::fs::DirBuilder::new();
         #[cfg(unix)]
         std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
@@ -671,8 +692,9 @@ mod tests {
     }
 
     /// Review 2, major 2: a run whose worker never started still has its
-    /// folders swept: a Signex document left in `notebook/` is removed and
-    /// fails the cell.
+    /// folders swept: a Signex document that appeared in `notebook/` is
+    /// moved to the quarantine (never deleted) and fails the cell; a file
+    /// the runner protects stays where it is.
     #[cfg(target_os = "linux")]
     #[test]
     fn what_a_run_leaves_in_the_cell_folders_is_swept() {
@@ -680,14 +702,27 @@ mod tests {
         std::fs::create_dir_all(project.path().join("notebook")).unwrap();
         // The worker of a missing runtime does not start; a planted file
         // made "during" the run stands in for a cell's.
-        let runner = ProcessRunner::new(missing_runtime(), CellLimits::DEFAULT, StopFlag::new());
+        let open = project.path().join("notebook/power.snxnbk");
+        let runner = ProcessRunner::new(missing_runtime(), CellLimits::DEFAULT, StopFlag::new())
+            .protecting([open.clone()]);
         let before = sweep::look(project.path());
         std::fs::write(project.path().join("notebook/x.snxsch"), "x").unwrap();
-        assert!(matches!(
-            sweep::sweep(project.path(), &before),
-            Some(WorkerProblem::Planted { .. })
-        ));
+        std::fs::write(&open, "= Power\n").unwrap();
+        let swept = sweep::sweep(project.path(), &before, "run-1", &runner.protected);
+        assert!(
+            matches!(&swept, Some(WorkerProblem::Planted { moved, .. }) if moved.len() == 1),
+            "{swept:?}"
+        );
         assert!(!project.path().join("notebook/x.snxsch").exists());
+        let kept = project
+            .path()
+            .join(".signex/cells/quarantine/run-1/notebook/x.snxsch");
+        assert_eq!(
+            std::fs::read_to_string(kept).unwrap(),
+            "x",
+            "moved, not lost"
+        );
+        assert!(open.exists(), "the app's open file is never moved");
         let output = run_with(&runner, project.path());
         assert!(
             matches!(worker_problem(&output), WorkerProblem::DidNotStart { .. }),

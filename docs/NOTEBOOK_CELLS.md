@@ -163,11 +163,18 @@ each hold on their own everywhere; what holds is per platform, below.
    settings and caches go in a fresh empty folder of the worker's own
    outside the project, removed after it, so settings a received project
    ships are never read. While the cell runs and after it, the app looks
-   at `notebook/` and `.signex/cells/` without following links: a new
-   Signex document, link, FIFO, device or socket there is removed and fails
-   the cell, a Signex document changed in place fails it and is named, and
-   a run whose folders grow by more than 512 MiB is stopped. This check
-   does not depend on the hook.
+   at `notebook/` and `.signex/cells/` without following links. A new link,
+   FIFO, device or socket there is removed (never the person's data). A
+   new Signex document is never deleted, since the person may have made it
+   while the cell ran (a chapter, an attachment, a copy from the file
+   manager): it is moved to `.signex/cells/quarantine/<run>/<its path>`
+   (made one real folder at a time) and named with its new place, and one
+   that cannot be moved is left where it is. Either fails the cell. The
+   main notebook and the files the app has open are never moved, and a
+   Signex document changed in place fails the cell and is named, not moved.
+   A run whose folders grow by more than 512 MiB is stopped (a large file
+   the person copies in while it runs counts too, and only stops the
+   cell). This check does not depend on the hook.
 2. **The audit hook.** A C-level hook (`PySys_AddAuditHook`), put in before
    the interpreter starts, so it covers every interpreter and Python code
    cannot take it out; it allows the trusted start-up (NumPy, Matplotlib,

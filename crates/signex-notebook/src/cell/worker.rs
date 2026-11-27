@@ -40,10 +40,17 @@ pub enum WorkerProblem {
     /// It died of a signal no limit sends (a crash).
     #[error("the Python worker crashed (signal {signal})")]
     Crashed { signal: i32 },
-    /// The run left what a cell must never make in its folders (a Signex
-    /// document, a link, a FIFO, a device or socket); each was removed.
-    #[error("the cell made {} that cells may not make, and it was removed: {}", .paths.len(), .paths.join(", "))]
-    Planted { paths: Vec<String> },
+    /// The run left what a cell must never make in its folders. A link, a
+    /// FIFO, a device or a socket (never the person's data) was removed; a
+    /// Signex document was moved, never deleted, into the run's quarantine
+    /// folder, since the person may have made it there while the cell ran;
+    /// one that could not be moved was left where it is.
+    #[error("{}", planted_sentence(.removed, .moved, .kept))]
+    Planted {
+        removed: Vec<String>,
+        moved: Vec<MovedFile>,
+        kept: Vec<String>,
+    },
     /// The run changed a Signex document in its folders; it cannot be
     /// undone here, so the cell fails and names it.
     #[error("the cell changed a Signex document: {}", .paths.join(", "))]
@@ -53,4 +60,38 @@ pub enum WorkerProblem {
         "the cell wrote more than {mib} MiB under notebook/ and .signex/cells/ and was stopped"
     )]
     OverQuota { mib: u64 },
+}
+
+/// A file the sweep moved out of the way: where it was and where it is.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MovedFile {
+    pub from: String,
+    pub to: String,
+}
+
+fn planted_sentence(removed: &[String], moved: &[MovedFile], kept: &[String]) -> String {
+    let mut parts = Vec::new();
+    if !removed.is_empty() {
+        parts.push(format!(
+            "the cell made a link, FIFO or device, removed: {}",
+            removed.join(", ")
+        ));
+    }
+    if !moved.is_empty() {
+        let each: Vec<String> = moved
+            .iter()
+            .map(|file| format!("{} to {}", file.from, file.to))
+            .collect();
+        parts.push(format!(
+            "a Signex document appeared while the cell ran and was moved, not deleted: {}",
+            each.join(", ")
+        ));
+    }
+    if !kept.is_empty() {
+        parts.push(format!(
+            "a Signex document appeared while the cell ran and could not be moved: {}",
+            kept.join(", ")
+        ));
+    }
+    parts.join("; ")
 }

@@ -6,7 +6,7 @@
 
 use signex_cell_runtime::RuntimeProblem;
 use signex_i18n::{Translatable, ids};
-use signex_notebook::cell::WorkerProblem;
+use signex_notebook::cell::{MovedFile, WorkerProblem};
 
 /// Why the installed runtime cannot be used.
 pub(crate) fn runtime_problem_line(problem: &RuntimeProblem) -> Translatable {
@@ -64,9 +64,11 @@ pub(crate) fn worker_problem_line(problem: &WorkerProblem) -> Translatable {
         WorkerProblem::Crashed { signal } => {
             Translatable::new(ids::NOTEBOOK_CELLS_WORKER_CRASHED).arg("signal", *signal)
         }
-        WorkerProblem::Planted { paths } => Translatable::new(ids::NOTEBOOK_CELLS_WORKER_PLANTED)
-            .arg("count", paths.len())
-            .arg("paths", paths.join(", ")),
+        WorkerProblem::Planted {
+            removed,
+            moved,
+            kept,
+        } => planted_line(removed, moved, kept),
         WorkerProblem::DocumentChanged { paths } => {
             Translatable::new(ids::NOTEBOOK_CELLS_WORKER_DOCUMENT_CHANGED)
                 .arg("paths", paths.join(", "))
@@ -75,6 +77,29 @@ pub(crate) fn worker_problem_line(problem: &WorkerProblem) -> Translatable {
             Translatable::new(ids::NOTEBOOK_CELLS_WORKER_OVER_QUOTA).arg("mib", *mib)
         }
     }
+}
+
+/// What the sweep did with what a run left, the person's files first: a
+/// Signex document moved to the quarantine (with its new place), one that
+/// could not be moved, then the links, FIFOs and devices removed.
+fn planted_line(removed: &[String], moved: &[MovedFile], kept: &[String]) -> Translatable {
+    if !moved.is_empty() {
+        let places: Vec<String> = moved
+            .iter()
+            .map(|file| format!("{} → {}", file.from, file.to))
+            .collect();
+        return Translatable::new(ids::NOTEBOOK_CELLS_WORKER_MOVED)
+            .arg("count", moved.len())
+            .arg("places", places.join(", "));
+    }
+    if !kept.is_empty() {
+        return Translatable::new(ids::NOTEBOOK_CELLS_WORKER_NOT_MOVED)
+            .arg("count", kept.len())
+            .arg("paths", kept.join(", "));
+    }
+    Translatable::new(ids::NOTEBOOK_CELLS_WORKER_REMOVED)
+        .arg("count", removed.len())
+        .arg("paths", removed.join(", "))
 }
 
 #[cfg(test)]
@@ -115,7 +140,22 @@ mod tests {
             },
             WorkerProblem::Crashed { signal: 11 },
             WorkerProblem::Planted {
-                paths: vec!["notebook/x.snxsch".into()],
+                removed: vec!["notebook/pipe".into()],
+                moved: Vec::new(),
+                kept: Vec::new(),
+            },
+            WorkerProblem::Planted {
+                removed: Vec::new(),
+                moved: vec![MovedFile {
+                    from: "notebook/power.snxnbk".into(),
+                    to: ".signex/cells/quarantine/r/notebook/power.snxnbk".into(),
+                }],
+                kept: Vec::new(),
+            },
+            WorkerProblem::Planted {
+                removed: Vec::new(),
+                moved: Vec::new(),
+                kept: vec!["notebook/x.snxsch".into()],
             },
             WorkerProblem::DocumentChanged {
                 paths: vec!["notebook/design.snxnbk".into()],
@@ -138,5 +178,13 @@ mod tests {
             file: "lib/x.py".into(),
         });
         assert!(changed.render_en_us().contains("lib/x.py"));
+        // A moved file is named with its new place, and as moved, not
+        // removed.
+        let moved = worker_problem_line(&worker[12]).render_en_us();
+        assert!(
+            moved.contains(".signex/cells/quarantine/r/notebook/power.snxnbk"),
+            "{moved}"
+        );
+        assert!(moved.contains("not deleted"), "{moved}");
     }
 }

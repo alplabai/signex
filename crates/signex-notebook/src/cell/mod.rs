@@ -43,4 +43,4 @@ pub use schedule::{
     run_cells, state_of,
 };
 pub use trust::{Trust, TrustAnswers, TrustQuestion, TrustSession, cells_hash};
-pub use worker::WorkerProblem;
+pub use worker::{MovedFile, WorkerProblem};
