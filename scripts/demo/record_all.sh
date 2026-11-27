@@ -3,6 +3,8 @@
 #   scripts/demo/record_all.sh            record (needs Xvfb, ffmpeg, lavapipe)
 #   scripts/demo/record_all.sh --check    run every story headless, no display
 # Build first: cargo build --release -p signex-app -p signex-cli
+# DEMO_THEME, DEMO_SIZE, DEMO_UI_SCALE, DEMO_DOCKS and DEMO_EDIT reach every
+# story's record_story.sh, which documents them.
 # A story that sets PENDING is skipped with its reason. One recording at a
 # time (a lock file); the encodes run under nice. See docs/DEMO_VIDEOS.md.
 set -euo pipefail
@@ -19,8 +21,17 @@ pending() {
 	python3 "$here/drive_story.py" pending "$here/stories/$1.py"
 }
 
+case "${DEMO_THEME:-graphite_light}" in
+graphite_light | graphite_dark) ;;
+*) echo "DEMO_THEME must be graphite_light or graphite_dark, not '$DEMO_THEME'" >&2; exit 2 ;;
+esac
+size=${DEMO_SIZE:-1280x720}
+
 if [ "${1:-}" = --check ]; then
 	"$here/check_tools.sh" check
+	# The window size rule without a display: the geometry the recording
+	# would write must fit DEMO_SIZE at DEMO_UI_SCALE.
+	python3 "$here/demo_window.py" geometry --screen "$size" --scale "${DEMO_UI_SCALE:-1.5}" >/dev/null
 	[ -x "$SIGNEX_CLI" ] || { echo "no $SIGNEX_CLI: cargo build --release -p signex-cli" >&2; exit 2; }
 	failed=()
 	for story in "${stories[@]}"; do
@@ -64,6 +75,6 @@ for story in "${stories[@]}"; do
 done
 echo "== hero loop" >&2
 nice -n 10 python3 "$here/render.py" hero --schematic "$out/.schematic-capture.clean.mp4" \
-	--board "$out/.board-layout.clean.mp4" --out "$out"
+	--board "$out/.board-layout.clean.mp4" --out "$out" --width "${size%x*}"
 rm -f "$out"/.*.clean.mp4
 ls -l "$out"
