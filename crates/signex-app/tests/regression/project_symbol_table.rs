@@ -8,9 +8,11 @@
 use std::path::{Path, PathBuf};
 
 use crate::library_place_symbol::{Fixture, app_with_library, doc, fixture, place};
-use crate::library_symbol_drift::{add_pin, check_drift, click_update, edit_library_symbol};
+use crate::library_symbol_drift::{add_pin, check_drift, edit_library_symbol, run_task};
 use crate::settle_support::settle;
 use signex_app::app::{EditMsg, FileMsg, LoadedProject, Message, Signex, TabInfo, TabKind};
+use signex_app::dock::DockMessage;
+use signex_app::panels::PanelMsg;
 use signex_types::format::SnxSchematic;
 use signex_types::schematic::{ChildSheet, FillType, Point, SchematicSheet, Wire};
 use tempfile::TempDir;
@@ -157,12 +159,33 @@ fn pins(app: &Signex, path: &Path) -> usize {
     sheet.body_of(&sheet.symbols[0]).expect("body").pins.len()
 }
 
-/// Edit the library symbol and click Update from library on the root's U1.
-fn update_from_library(rig: &mut Rig) {
+/// Edit the library symbol and click Update from library on the root's U1;
+/// the worker's completions, not yet given to `update`.
+fn read_update(rig: &mut Rig) -> Vec<Message> {
     edit_library_symbol(&rig.f, add_pin);
     let id = doc(&rig.app).symbols[0].uuid;
     check_drift(&mut rig.app);
-    click_update(&mut rig.app, id);
+    let task = rig.app.update(Message::Dock(DockMessage::Panel(
+        PanelMsg::UpdateSymbolFromLibrary(id),
+    )));
+    run_task(task)
+}
+
+/// Give the worker's completions to `update`, and the completion of the
+/// closed sheets' second stat that each returns.
+fn apply(app: &mut Signex, completions: Vec<Message>) {
+    for message in completions {
+        let task = app.update(message);
+        for message in run_task(task) {
+            let _ = app.update(message);
+        }
+    }
+}
+
+/// Edit the library symbol and click Update from library on the root's U1.
+fn update_from_library(rig: &mut Rig) {
+    let completions = read_update(rig);
+    apply(&mut rig.app, completions);
 }
 
 fn files(rig: &Rig) -> Vec<Vec<u8>> {
@@ -208,6 +231,34 @@ fn one_update_changes_every_placement_on_every_sheet_as_one_undo_group() {
         buf.is_none() || buf.as_deref() == Some(old.as_str()),
         "the closed child is back as read: {buf:?}"
     );
+}
+
+/// A closed sheet whose file changes after the worker read it (another
+/// in-app write, another tool) is never installed from the stale copy: the
+/// whole Update is refused and nothing moves, so a later Save All cannot
+/// write the old copy over the newer file.
+#[test]
+fn a_closed_sheet_changed_after_the_read_refuses_the_whole_update() {
+    let mut rig = rig();
+    let old = body_ref(&rig.app, &rig.root).unwrap();
+    let completions = read_update(&mut rig);
+    let mut newer = std::fs::read_to_string(&rig.buf).unwrap();
+    newer.push_str("\n# written elsewhere while the update read the library\n");
+    std::fs::write(&rig.buf, &newer).unwrap();
+
+    apply(&mut rig.app, completions);
+
+    assert_eq!(body_ref(&rig.app, &rig.root).as_deref(), Some(old.as_str()));
+    assert_eq!(body_ref(&rig.app, &rig.amp).as_deref(), Some(old.as_str()));
+    assert!(
+        body_ref(&rig.app, &rig.buf).is_none(),
+        "the stale copy of the closed sheet is not loaded"
+    );
+    let unsaved = rig.app.document_state.dirty_document_paths();
+    for path in [&rig.root, &rig.amp, &rig.buf] {
+        assert!(!unsaved.contains(path), "{} changed", path.display());
+    }
+    assert_eq!(std::fs::read_to_string(&rig.buf).unwrap(), newer);
 }
 
 /// The child sheet the root places twice is one file: its part is moved once

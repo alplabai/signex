@@ -222,3 +222,40 @@ fn the_refs_a_save_wrote_are_read_from_its_bytes() {
     assert_eq!(written_body_refs(&encode_project(&data).unwrap()), [key]);
     assert!(written_body_refs(b"{\"lib_symbols\": \"not a table\"}").is_empty());
 }
+
+/// A body read back from the `.snxprj` is the same version, bit for bit, on
+/// 16-17 digit values (a mil conversion, a rotation): its body ref still
+/// matches its key, so the next save hits no false collision.
+#[test]
+fn a_body_with_long_decimals_reads_back_as_the_same_version() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = write_raw(dir.path(), &bare());
+    let mut data = parse_project(&path).unwrap();
+    let mut keys = Vec::new();
+    for (n, offset) in [
+        // 2.5400000000000005, one step above 2.54.
+        2.54_f64 + 2.0 * f64::EPSILON,
+        0.1 + 0.2,
+        30.0_f64.to_radians().sin() * 25.4,
+        25.4 / 3.0,
+        0.7_f64.sqrt(),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let version: LibSymbol = serde_json::from_value(json!({
+            "id": format!("L:{n}"),
+            "pin_name_offset": offset,
+        }))
+        .expect("lib symbol");
+        keys.push((data.lib_symbols.adopt(version.clone()).unwrap(), version));
+    }
+    write_project(&path, &data).unwrap();
+    let back = parse_project(&path).unwrap();
+    for (key, version) in &keys {
+        let read = back.lib_symbols.get(key).expect("held");
+        assert!(read.same_version(version), "{key}");
+        assert_eq!(&read.body_ref(), key);
+        assert!(back.lib_symbols.check(version).is_ok(), "{key}");
+    }
+}

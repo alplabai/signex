@@ -384,5 +384,8 @@ define_ids! {
     LIBRARY_UPDATE_PROJECT_NOT_CHANGED = "library-update-project-not-changed";
     LIBRARY_UPDATE_PROJECT_UNREADABLE = "library-update-project-unreadable";
     LIBRARY_UPDATE_PROJECT_COLLISION = "library-update-project-collision";
+    LIBRARY_UPDATE_PROJECT_DISK_CHANGED = "library-update-project-disk-changed";
+    LIBRARY_UPDATE_PROJECT_CHECK_FAILED = "library-update-project-check-failed";
     PROJECT_BODIES_COLLISION = "project-bodies-collision";
+    PROJECT_BODIES_NOT_HELD = "project-bodies-not-held";
 }

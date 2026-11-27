@@ -492,7 +492,7 @@ impl SnxSchematic {
             generator_version: self.sheet.generator_version.clone(),
             paper_size: self.sheet.paper_size.clone(),
             root_sheet_page: self.sheet.root_sheet_page.clone(),
-            unknown: self.sheet.unknown.manifest.clone(),
+            unknown: bodies.manifest_unknown(&self.sheet),
         };
         finite_toml::ensure_finite_manifest(&manifest)?;
         out.push_str(&toml::to_string_pretty(&manifest)?);

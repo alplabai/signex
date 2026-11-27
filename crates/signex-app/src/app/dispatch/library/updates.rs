@@ -547,6 +547,17 @@ impl Signex {
         &mut self,
         read: SymbolsRead,
     ) -> Task<Message> {
+        // The closed sheets a project-wide update loads are stated again
+        // first, off the UI thread (#2212, `updates/project.rs`).
+        if !read.closed.stamps.is_empty() && self.update_sheet_still_open(&read) {
+            return project::check_closed_sheets(read);
+        }
+        self.apply_symbols_read(read)
+    }
+
+    /// [`Self::handle_library_update_symbols_read`] once nothing the update
+    /// loads changed on disk.
+    fn apply_symbols_read(&mut self, read: SymbolsRead) -> Task<Message> {
         let SymbolsRead {
             sheet,
             engine_instance,
@@ -636,6 +647,15 @@ impl Signex {
                             self.adopt_across_project(sheet, fresh, stamps, part_syncs, followers);
                         continue;
                     }
+                    // An Update of every placement makes the body its project's
+                    // current one, so a collision there refuses it first. "Only
+                    // this one" leaves `current` alone; its body joins the
+                    // table when the sheet is saved.
+                    let whole = only.is_none();
+                    if whole && self.project_table_collides(sheet, &fresh) {
+                        all_applied = false;
+                        continue;
+                    }
                     let lines: Vec<String> = part_syncs.iter().flat_map(PartSync::lines).collect();
                     let body = fresh.clone();
                     let landed = self.adopt_library_symbol(
@@ -648,7 +668,9 @@ impl Signex {
                     );
                     if landed {
                         lines.iter().for_each(crate::diagnostics::log_info);
-                        self.adopt_into_project_table(sheet, &body);
+                        if whole {
+                            self.adopt_into_project_table(sheet, &body);
+                        }
                     }
                     all_applied &= landed;
                 }

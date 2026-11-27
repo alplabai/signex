@@ -122,10 +122,11 @@ token, byte for byte.
 opens a 1.5 sheet read-only: it finds no bodies, so it would draw every part
 without pins. A build that reads up to `snxprj/1.1` opens a 1.2 project
 read-only. Migration writes nothing on open: a 1.1-1.4 sheet's bodies join
-the project's table in memory and reach the files at the next save, the
-`.snxprj` first; a sheet leaves its bodies out only once the project file on
-disk holds them (`docs/architecture/snxprj-format.md`, "Library symbol
-bodies").
+the project's table when the sheet is saved. That save writes the sheet with
+its bodies still embedded and, in the same Ctrl+S, the `.snxprj` with the
+table; a later save of the sheet leaves its bodies out, since only then does
+the project file on disk hold them (`docs/architecture/snxprj-format.md`,
+"Library symbol bodies").
 
 **`.snxprj` stays `snxprj/1`.** The Schematic Refinement project settings
 (`schematic_design`: channel naming, harness definitions, differential pair

@@ -293,6 +293,9 @@ impl Signex {
             LibraryMessage::LibraryUpdateSymbolsRead(read) => {
                 self.handle_library_update_symbols_read(*read)
             }
+            LibraryMessage::LibraryUpdateClosedSheetsChecked(checked) => {
+                self.handle_library_update_closed_sheets_checked(*checked)
+            }
             LibraryMessage::BoardPartResolved {
                 board,
                 window,

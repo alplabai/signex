@@ -236,12 +236,28 @@ impl ProjectLibSymbols {
         Ok(added)
     }
 
-    /// Give `sheet` every body its symbols name that the table holds and the
-    /// sheet does not, end its wait for the project's bodies, and repair what
-    /// still dangles (see `SchematicSheet::repair_dangling_body_refs`). The
-    /// repairs are kept on the sheet for its opener to report once.
-    pub fn hydrate(&self, sheet: &mut SchematicSheet) {
-        let wanted: Vec<String> = sheet
+    /// Whether the table holds every body `sheet`'s symbols name that the
+    /// sheet does not hold itself.
+    pub fn completes(&self, sheet: &SchematicSheet) -> bool {
+        sheet.symbols.iter().all(|s| {
+            let key = s.body_key();
+            sheet.lib_symbols.contains_key(key) || self.bodies.contains_key(key)
+        })
+    }
+
+    /// Give `sheet` every body its symbols name that it does not hold, and
+    /// end its wait for the project's bodies, when the table holds all of
+    /// them; returns whether it did. A table that lacks one (a project file
+    /// behind its sheets) changes nothing: the sheet stays read-only with
+    /// its parts drawn as missing bodies, and no placement is repointed to
+    /// another version. What still dangles after a complete hydrate is
+    /// repaired (`SchematicSheet::repair_dangling_body_refs`) and kept on
+    /// the sheet for its opener to report once.
+    pub fn hydrate(&self, sheet: &mut SchematicSheet) -> bool {
+        if !self.completes(sheet) {
+            return false;
+        }
+        let wanted: BTreeSet<String> = sheet
             .symbols
             .iter()
             .map(|s| s.body_key().to_owned())
@@ -255,6 +271,7 @@ impl ProjectLibSymbols {
         sheet.unknown.bodies_pending = false;
         let repairs = sheet.repair_dangling_body_refs();
         sheet.unknown.load_repairs.extend(repairs);
+        true
     }
 
     /// Whether every body `sheet` holds is in the table under the ref a

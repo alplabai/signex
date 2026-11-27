@@ -554,7 +554,17 @@ impl Signex {
             ));
             return false;
         };
-        crate::app::project_bodies::hydrate_from_disk(&mut sheet, path);
+        // A 1.5 sheet takes its bodies from its open project, from memory
+        // (#2212); without them it opens read-only and Messages says why.
+        if !self.hydrate_from_project_of(&mut sheet, path) {
+            let line = signex_i18n::t!(
+                self.ui_state.i18n,
+                signex_i18n::ids::PROJECT_BODIES_NOT_HELD,
+                "path" => path.display().to_string()
+            )
+            .into_string();
+            crate::diagnostics::log_warning(line);
+        }
         let disk = crate::persist::DiskRead::of(path, &text);
         if self.focus_alias_if_open(path, &disk) {
             self.sync_active_tab();

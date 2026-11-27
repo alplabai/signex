@@ -2,7 +2,7 @@
 //! standalone sheet keeps embedding its bodies, byte for byte.
 
 use super::*;
-use crate::format::{FormatError, SNXSCH_FORMAT_V1, SheetLoadRepair, SnxSchematic};
+use crate::format::{FormatError, SNXSCH_FORMAT_V1, SnxSchematic};
 use crate::format_version::{FormatVersion, MissingToken, NewerMinor};
 use crate::schematic::{LibSymbol, Symbol};
 
@@ -118,27 +118,45 @@ fn a_sheet_that_never_got_its_bodies_cannot_embed_them() {
     assert!(matches!(err, FormatError::BodiesNotLoaded), "{err:?}");
 }
 
-/// Opened without its project (copied out, open point 3): read-only, and a
-/// hydrate from a table that lacks the body reports it dangling.
+/// Opened without its project (copied out): a table that lacks the body
+/// changes nothing, so the sheet stays read-only with its parts drawn as
+/// missing bodies and no repair is made or reported.
 #[test]
-fn a_body_the_table_lacks_dangles_after_hydrate_and_is_reported() {
-    let (sheet, key) = sheet_with_part();
+fn a_table_that_lacks_a_body_leaves_the_sheet_read_only() {
+    let (sheet, _) = sheet_with_part();
     let table = table_of(&sheet);
     let text = SnxSchematic::new(sheet)
         .write_string_as(project(&table))
         .unwrap();
     let mut alone = SnxSchematic::parse(&text).unwrap().sheet;
-    ProjectLibSymbols::default().hydrate(&mut alone);
-    let repairs = alone.take_load_repairs();
-    assert_eq!(repairs.len(), 2, "{repairs:?}");
-    assert!(
-        repairs.iter().all(|r| matches!(
-            r,
-            SheetLoadRepair::BodyRefDangling { missing, repointed: None, .. } if *missing == key
-        )),
-        "{repairs:?}"
-    );
+    assert!(!ProjectLibSymbols::default().hydrate(&mut alone));
+    assert!(alone.is_read_only());
+    assert!(alone.take_load_repairs().is_empty());
     assert!(alone.body_of(&alone.symbols[0]).is_none());
+}
+
+/// A project file behind its sheets (reverted, restored from a backup)
+/// holds another version of the part's library symbol only: the part is not
+/// repointed to it, and the sheet stays read-only.
+#[test]
+fn a_partial_table_never_repoints_a_part_to_another_version() {
+    let (sheet, key) = sheet_with_part();
+    let table = table_of(&sheet);
+    let text = SnxSchematic::new(sheet)
+        .write_string_as(project(&table))
+        .unwrap();
+    let mut behind = ProjectLibSymbols::default();
+    let other = behind.adopt(body("L:A", "older")).unwrap();
+    assert_ne!(other, key);
+    let mut read = SnxSchematic::parse(&text).unwrap();
+    assert!(!behind.hydrate(&mut read.sheet));
+    let sheet = &mut read.sheet;
+    assert!(sheet.is_read_only(), "still waiting for its bodies");
+    assert!(sheet.take_load_repairs().is_empty(), "nothing repointed");
+    assert!(sheet.symbols.iter().all(|s| s.body_ref == key));
+    assert!(sheet.lib_symbols.is_empty(), "no body was half given");
+    // Written back as read, the file is unchanged.
+    assert_eq!(read.write_string().unwrap(), text);
 }
 
 /// A body keyed by plain `lib_id` (built in code) is written as its own ref.
@@ -188,4 +206,24 @@ fn a_1_4_build_opens_1_5_read_only() {
     assert!(older.is_newer_minor(token));
     assert!(older.refuse_save(token).is_err());
     assert!(!crate::format::SNXSCH_VERSION.is_newer_minor(token));
+}
+
+/// A `body_table` key in an older file is foreign and kept; a refs-only save
+/// writes its own holder instead, so the key is written once.
+#[test]
+fn a_foreign_body_table_key_is_replaced_not_repeated() {
+    let (sheet, _) = sheet_with_part();
+    let table = table_of(&sheet);
+    let plain = SnxSchematic::new(sheet).write_string().unwrap();
+    let first = format!("format = \"{SNXSCH_FORMAT_V1}\"\n");
+    assert!(plain.starts_with(&first), "{plain}");
+    let foreign = plain.replacen(&first, &format!("{first}body_table = \"Old.snxprj\"\n"), 1);
+    let read = SnxSchematic::parse(&foreign).unwrap();
+    assert!(!read.sheet.is_read_only(), "a 1.1 file embeds its bodies");
+    assert!(read.sheet.unknown.manifest.contains_key("body_table"));
+
+    let text = read.write_string_as(project(&table)).unwrap();
+    assert_eq!(text.matches("body_table = ").count(), 1, "{text}");
+    assert!(text.contains("body_table = \"Proj.snxprj\""), "{text}");
+    assert!(SnxSchematic::parse(&text).is_ok());
 }

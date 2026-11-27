@@ -26,7 +26,7 @@ use signex_types::schematic::{LinkStamp, RowStamp};
 mod check;
 mod project;
 pub(crate) use check::PartSyncCheck;
-pub use project::{ClosedRead, ProjectScope};
+pub use project::{ClosedRead, ClosedSheetsChecked, ProjectScope};
 
 /// Whether the library's current body is a different version from the
 /// embedded one. The one rule versioning uses (`LibSymbol::same_version`), so

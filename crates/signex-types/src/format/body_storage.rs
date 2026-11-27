@@ -6,7 +6,7 @@
 //! Format: `docs/architecture/snxprj-format.md`, "Library symbol bodies".
 
 use super::sch_token::{SNXSCH_FORMAT_PROJECT_BODIES, SNXSCH_VERSION, snxsch_token_for};
-use super::{FormatError, SheetExtras, SymbolExtras};
+use super::{FormatError, SheetExtras, SymbolExtras, UnknownFields};
 use crate::project::ProjectLibSymbols;
 use crate::schematic::{SchematicSheet, Symbol};
 
@@ -105,6 +105,17 @@ impl BodyWrite<'_> {
 
     pub(super) fn pointer(&self) -> Option<String> {
         self.pointer.map(str::to_owned)
+    }
+
+    /// The sheet's foreign manifest keys; a save that writes its own holder
+    /// drops a foreign `body_table` an older file carried, so the key is not
+    /// written twice.
+    pub(super) fn manifest_unknown(&self, sheet: &SchematicSheet) -> UnknownFields {
+        let mut unknown = sheet.unknown.manifest.clone();
+        if self.pointer.is_some() {
+            unknown.remove(BODY_TABLE_KEY);
+        }
+        unknown
     }
 
     /// The extras of `symbol`; in a refs-only save a symbol drawing with a

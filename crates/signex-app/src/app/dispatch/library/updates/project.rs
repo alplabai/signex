@@ -4,18 +4,37 @@
 //! through their engines and closed ones through `app/sheet_write.rs`, as ONE
 //! undo group (`UndoGroupKind::LibraryUpdate`), the Back Annotate pattern. A
 //! sheet edited after the Update refuses the grouped undo (`app/undo_groups.rs`).
+//! A closed sheet is loaded from the copy the worker read only after its file
+//! is stated again off the UI thread and found unchanged; one that changed
+//! refuses the whole Update (`sheet_write.rs`, `disk_changed`).
 
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 
+use iced::Task;
 use signex_engine::Command;
 use signex_i18n::{ids, t};
 use signex_types::schematic::{LibSymbol, LinkStamp, SchematicSheet};
 
-use crate::app::sheet_write::{SheetWrite, SheetWriteRefusal};
-use crate::app::{Signex, UndoGroupKind};
-use crate::library::drift::{ClosedRead, ProjectScope};
+use crate::app::sheet_write::{SheetWrite, SheetWriteRefusal, disk_changed};
+use crate::app::{Message, Signex, UndoGroupKind};
+use crate::library::LibraryMessage;
+use crate::library::drift::{ClosedRead, ClosedSheetsChecked, ProjectScope, SymbolsRead};
 use crate::library::part_sync::PartSync;
+
+/// State again, off the UI thread, the closed sheets `read` would load; the
+/// completion is [`Signex::handle_library_update_closed_sheets_checked`].
+pub(super) fn check_closed_sheets(read: SymbolsRead) -> Task<Message> {
+    let to_check = read.closed.stamps.clone();
+    Task::perform(
+        crate::app::path_op_jobs::run_blocking(move || disk_changed(&to_check)),
+        move |changed| {
+            Message::Library(LibraryMessage::LibraryUpdateClosedSheetsChecked(Box::new(
+                ClosedSheetsChecked { read, changed },
+            )))
+        },
+    )
+}
 
 /// The other sheets of the project an Update moves along with its own.
 pub(super) struct Followers {
@@ -33,6 +52,52 @@ fn behind(doc: &SchematicSheet, body: &LibSymbol, body_ref: &str) -> bool {
 }
 
 impl Signex {
+    /// Whether the sheet `read` is for is still open in the engine it was
+    /// read from.
+    pub(super) fn update_sheet_still_open(&self, read: &SymbolsRead) -> bool {
+        self.document_state
+            .engines
+            .get(&read.sheet)
+            .is_some_and(|engine| engine.instance_id() == read.engine_instance)
+    }
+
+    /// The closed sheets of the update were stated again: apply it, or
+    /// refuse it whole, with a Messages line, when one of them changed on
+    /// disk since the worker read it or could not be stated. Nothing is
+    /// changed then; the user runs the Update again.
+    pub(crate) fn handle_library_update_closed_sheets_checked(
+        &mut self,
+        checked: ClosedSheetsChecked,
+    ) -> Task<Message> {
+        let ClosedSheetsChecked { read, changed } = checked;
+        let refusal = match changed {
+            Err(why) => Some(
+                t!(
+                    self.ui_state.i18n,
+                    ids::LIBRARY_UPDATE_PROJECT_CHECK_FAILED,
+                    "why" => why
+                )
+                .into_string(),
+            ),
+            Ok(changed) => changed.first().map(|path| {
+                t!(
+                    self.ui_state.i18n,
+                    ids::LIBRARY_UPDATE_PROJECT_DISK_CHANGED,
+                    "path" => path.display().to_string()
+                )
+                .into_string()
+            }),
+        };
+        let Some(text) = refusal else {
+            return self.apply_symbols_read(read);
+        };
+        crate::diagnostics::log_warning(text);
+        if read.tracks_pending {
+            self.library.skipped_updates_for.insert(read.sheet);
+        }
+        Task::none()
+    }
+
     /// Where the apply worker reads the closed sheets of `sheet`'s project:
     /// its pages and root and the children of its open sheets. `None` for a
     /// sheet of no project.
@@ -133,18 +198,7 @@ impl Signex {
         part_syncs: Vec<PartSync>,
         followers: Followers,
     ) -> bool {
-        let collision = self
-            .document_state
-            .document_project(sheet)
-            .and_then(|p| p.data.lib_symbols.check(&fresh).err());
-        if let Some(collision) = collision {
-            let text = t!(
-                self.ui_state.i18n,
-                ids::LIBRARY_UPDATE_PROJECT_COLLISION,
-                "ref" => collision.body_ref
-            )
-            .into_string();
-            crate::diagnostics::log_warning(text);
+        if self.project_table_collides(sheet, &fresh) {
             return false;
         }
         let edits = self.project_update_edits(sheet, &fresh, stamps, &part_syncs, &followers);

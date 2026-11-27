@@ -499,11 +499,20 @@ writes `snxsch/1.5`: no `[extras.sheet.lib_symbols]`, every symbol's
 sheet's folder (`"Proj.snxprj"`, `"../Proj.snxprj"`). The writer is a pure
 function of the sheet and that input, and refuses when the table lacks a body
 the sheet holds. A sheet outside the project's folder, a standalone sheet and
-a Save As embed their bodies (1.1-1.4); a sheet with no body keeps its token. The reader follows `body_table` only
-through `..` steps to a `*.snxprj` file name. A 1.5 sheet whose project file
-cannot be read is read-only, its parts drawn as missing bodies, and ERC
-reports them (part without library body); when it opens inside an open
-project that owns it, that project's table gives the bodies instead.
+a Save As embed their bodies (1.1-1.4); a sheet with no body keeps its
+token, and a sheet with a part drawn as a missing body embeds, so a 1.5 sheet
+never names a body its table did not hold. The reader follows `body_table`
+only through `..` steps to a `*.snxprj` file name. When that file is gone or
+does not hold every body the sheet names (Rename Project and Save Project As
+give the project file a new name and leave closed sheets naming the old one),
+the reader tries the other `*.snxprj` files in that folder, at most eight, in
+name order: a body ref names one body, so any table holding every ref gives
+the same bodies. A table that lacks one changes nothing: the sheet stays
+read-only, its parts drawn as missing bodies, no part is moved to another
+version, and ERC reports them (part without library body). When the sheet
+opens inside an open project that owns it, or ERC navigates to it, that
+project's table in memory gives the bodies instead, and ERC navigation says
+in Messages when it does not hold them.
 
 **Order of writes.** Migration and Update change the table in memory only. A
 save of a project sheet first puts the sheet's bodies into the table and
@@ -528,7 +537,31 @@ their engines and closed ones loaded into tabless engines and left unsaved
 (`app/sheet_write.rs`, as Back Annotate), as one `LibraryUpdate` undo group.
 A part on another sheet that shares a row with a part of the sheet the Update
 ran on gets that row's version stamp. A read-only or unreadable closed sheet
-is left as it was, with a Messages line. "Only this one" stays on its part.
+is left as it was, with a Messages line. Before any closed sheet is loaded
+from the worker's copy, its file is stated again off the UI thread
+(`sheet_write::disk_changed`); one that changed since the read refuses the
+whole Update with a Messages line, and nothing is changed. The new body
+becomes `current` and the project is marked unsaved. "Only this one" stays
+on its part and leaves `current` alone; its body joins the table when the
+sheet is saved.
+
+**Open questions (implementation defaults, pending the maintainer).** Each
+of these is how the code behaves now, not a decision:
+
+- Migration is lazy: a closed 1.1-1.4 sheet's bodies reach the table only
+  when that sheet is saved, so a collision names the saving sheet and the
+  table, not two sheets. Hoisting every sheet on project open is the
+  alternative.
+- A save writes the sheet with its bodies embedded and the project file in
+  the same Ctrl+S; only a later save leaves the bodies out. Writing the
+  project file first and the refs-only sheet after it in one save is the
+  alternative.
+- No version is pruned; a migration that finds two versions of a library
+  symbol sets no `current`.
+- Undo of an Update puts the placements back but not `current`.
+- Drift is computed per open sheet, the Library Updates modal speaks per
+  sheet, the Personal-mode update at open changes the one sheet, and a new
+  placement does not set `current`.
 
 ## Known gaps (open questions)
 

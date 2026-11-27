@@ -956,5 +956,11 @@ library-update-project-not-changed = Update from library changed nothing: { $pat
 library-update-project-unreadable = Update from library left { $path } as it was: it could not be read ({ $why }).
 # $ref is a library symbol body version id.
 library-update-project-collision = Update from library changed nothing: the project already holds a different body under { $ref }.
+# $path is a closed sheet of the project whose file changed after the update read it; nothing was changed.
+library-update-project-disk-changed = Update from library changed nothing: { $path } changed on disk after it was read. Run the update again.
+# $why is why the closed sheets of the project could not be checked again; nothing was changed.
+library-update-project-check-failed = Update from library changed nothing: the project's closed sheets could not be checked again ({ $why }).
 # $sheet is a sheet, $ref a body version id. The sheet keeps its bodies in its own file.
 project-bodies-collision = { $sheet } holds a library symbol body under { $ref } that differs from the project's; the sheet keeps its bodies in its own file.
+# $path is a sheet whose library symbol bodies are kept in its project file, which does not hold all of them.
+project-bodies-not-held = { $path } opens read-only: its project does not hold every library symbol body the sheet draws with.

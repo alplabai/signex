@@ -60,22 +60,68 @@ pub(crate) fn body_table_pointer(sheet_path: &Path, project_path: &Path) -> Opti
     Some(pointer)
 }
 
+/// Most other `.snxprj` files beside the named one that a reader tries.
+const MAX_OTHER_PROJECT_FILES: usize = 8;
+
 /// Give a `snxsch/1.5` sheet read from `sheet_path` its bodies from the
-/// project file it names. Blocking; run off the UI thread. A project file
-/// that cannot be found or read leaves the sheet waiting for its bodies, so
-/// it stays read-only with its parts drawn as missing bodies.
+/// project file it names. Blocking; run off the UI thread. When that file is
+/// gone or does not hold them (Rename Project or Save Project As gave the
+/// project file a new name), the other `.snxprj` files in its folder are
+/// tried: a body ref names one body, so any table holding every ref the
+/// sheet names gives it the same bodies. Without one the sheet keeps waiting
+/// for its bodies: read-only, its parts drawn as missing bodies.
 pub(crate) fn hydrate_from_disk(sheet: &mut SchematicSheet, sheet_path: &Path) {
     if !sheet.unknown.bodies_pending {
         return;
     }
-    let project = sheet
+    let Some(named) = sheet
         .unknown
         .body_table
         .as_deref()
-        .and_then(|pointer| body_table_path(sheet_path, pointer));
-    if let Some(table) = project.as_deref().and_then(read_table) {
-        table.hydrate(sheet);
+        .and_then(|pointer| body_table_path(sheet_path, pointer))
+    else {
+        return;
+    };
+    if read_table(&named).is_some_and(|table| table.hydrate(sheet)) {
+        return;
     }
+    for other in other_project_files(&named) {
+        if read_table(&other).is_some_and(|table| table.hydrate(sheet)) {
+            return;
+        }
+    }
+}
+
+/// Parse the `.snxsch` text read from `path`, a 1.5 sheet given its bodies
+/// as [`hydrate_from_disk`] does: the one parse for a reader that looks at
+/// symbols or pins. Blocking.
+pub(crate) fn parse_sheet(
+    text: &str,
+    path: &Path,
+) -> Result<signex_types::format::SnxSchematic, signex_types::format::FormatError> {
+    let mut parsed = signex_types::format::SnxSchematic::parse(text)?;
+    hydrate_from_disk(&mut parsed.sheet, path);
+    Ok(parsed)
+}
+
+/// The `.snxprj` files beside `named` other than it, in name order.
+fn other_project_files(named: &Path) -> Vec<PathBuf> {
+    let Some(entries) = named.parent().and_then(|dir| std::fs::read_dir(dir).ok()) else {
+        return Vec::new();
+    };
+    let mut found: Vec<PathBuf> = entries
+        .filter_map(Result::ok)
+        .map(|entry| entry.path())
+        .filter(|path| {
+            path.as_path() != named
+                && path
+                    .extension()
+                    .is_some_and(|ext| ext.eq_ignore_ascii_case("snxprj"))
+        })
+        .collect();
+    found.sort();
+    found.truncate(MAX_OTHER_PROJECT_FILES);
+    found
 }
 
 fn read_table(path: &Path) -> Option<ProjectLibSymbols> {
@@ -115,7 +161,9 @@ impl Signex {
         let state = &mut self.document_state;
         let sheet = state.engines.get(path)?.document();
         // A sheet with no body gains nothing from 1.5: it keeps its token.
-        if sheet.is_read_only() || sheet.lib_symbols.is_empty() {
+        // One with a part drawn as a missing body embeds, so a 1.5 sheet
+        // never names a body its project's table did not hold.
+        if sheet.is_read_only() || sheet.lib_symbols.is_empty() || !every_part_has_a_body(sheet) {
             return None;
         }
         let project = state.projects.iter_mut().find(|p| p.id == id)?;
@@ -147,18 +195,22 @@ impl Signex {
     /// lead to them (the sheet or the project moved). Without such a project
     /// it stays read-only.
     pub(crate) fn hydrate_from_owning_project(&self, sheet: &mut SchematicSheet) {
+        if let Some(path) = self.document_state.active_path.clone() {
+            self.hydrate_from_project_of(sheet, &path);
+        }
+    }
+
+    /// Give a `snxsch/1.5` sheet read from `path` the bodies of the open
+    /// project that owns `path`, from memory. `false` when it still waits for
+    /// them: no open project owns it, or its table lacks one.
+    pub(crate) fn hydrate_from_project_of(&self, sheet: &mut SchematicSheet, path: &Path) -> bool {
         if !sheet.unknown.bodies_pending {
-            return;
+            return true;
         }
-        let Some(path) = self.document_state.active_path.as_deref() else {
-            return;
-        };
-        let Some(project) = self.document_state.document_project(path) else {
-            return;
-        };
-        if !project.data.has_unreadable_lib_symbols() {
-            project.data.lib_symbols.hydrate(sheet);
-        }
+        self.document_state
+            .document_project(path)
+            .filter(|project| !project.data.has_unreadable_lib_symbols())
+            .is_some_and(|project| project.data.lib_symbols.hydrate(sheet))
     }
 
     /// Encode the open sheet `engine` for a save: refs only into its
@@ -193,15 +245,47 @@ impl Signex {
         }
     }
 
+    /// Whether the table of the project that owns `sheet` holds a different
+    /// body under `body`'s ref; said in Messages. The Update checks this
+    /// before it changes anything.
+    pub(crate) fn project_table_collides(
+        &self,
+        sheet: &Path,
+        body: &signex_types::schematic::LibSymbol,
+    ) -> bool {
+        let collision = self
+            .document_state
+            .document_project(sheet)
+            .and_then(|p| p.data.lib_symbols.check(body).err());
+        let Some(collision) = collision else {
+            return false;
+        };
+        let text = t!(
+            self.ui_state.i18n,
+            ids::LIBRARY_UPDATE_PROJECT_COLLISION,
+            "ref" => collision.body_ref
+        )
+        .into_string();
+        crate::diagnostics::log_warning(text);
+        true
+    }
+
     /// Make `body` the current version of its library symbol in the table of
-    /// the project that owns `sheet` (Update from library). A collision or a
-    /// read-only or unreadable table leaves the table as it was.
+    /// the project that owns `sheet` (an Update of every placement), and mark
+    /// the project unsaved when that changed the table. A read-only or
+    /// unreadable table is left as it was. A collision (checked before the
+    /// Update with [`Self::project_table_collides`]) changes nothing and is
+    /// said in Messages: the sheet then keeps its bodies in its own file.
     pub(crate) fn adopt_into_project_table(
         &mut self,
         sheet: &Path,
         body: &signex_types::schematic::LibSymbol,
     ) {
-        let Some(id) = self.document_state.document_project(sheet).map(|p| p.id) else {
+        let Some((id, project_path)) = self
+            .document_state
+            .document_project(sheet)
+            .map(|p| (p.id, p.path.clone()))
+        else {
             return;
         };
         let Some(project) = self.document_state.project_by_id_mut(id) else {
@@ -211,9 +295,33 @@ impl Signex {
         if data.is_from_newer_minor() || data.has_unreadable_lib_symbols() {
             return;
         }
-        // A collision was refused before the update ran; nothing to add.
-        let _ = data.lib_symbols.adopt(body.clone());
+        let before = data.lib_symbols.current_ref(&body.id).map(str::to_owned);
+        match data.lib_symbols.adopt(body.clone()) {
+            Ok(key) => {
+                if before.as_deref() != Some(key.as_str()) {
+                    self.document_state.mark_document_dirty(&project_path);
+                }
+            }
+            Err(collision) => {
+                let text = t!(
+                    self.ui_state.i18n,
+                    ids::PROJECT_BODIES_COLLISION,
+                    "sheet" => file_name(sheet),
+                    "ref" => collision.body_ref
+                )
+                .into_string();
+                crate::diagnostics::log_warning(text);
+            }
+        }
     }
+}
+
+/// Whether every part of `sheet` draws with a body the sheet holds.
+fn every_part_has_a_body(sheet: &SchematicSheet) -> bool {
+    sheet
+        .symbols
+        .iter()
+        .all(|s| sheet.lib_symbols.contains_key(s.body_key()))
 }
 
 fn file_name(path: &Path) -> String {
@@ -226,6 +334,89 @@ fn file_name(path: &Path) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use signex_types::format::{BodyStorage, SnxSchematic};
+    use signex_types::project::ProjectData;
+    use signex_types::schematic::{LibSymbol, Symbol};
+
+    /// A project folder holding `Proj.snxprj` with one body and a 1.5 sheet
+    /// `a.snxsch` drawing with it; the sheet's path and file text.
+    fn project_with_a_refs_only_sheet(dir: &Path) -> (PathBuf, String) {
+        let body: LibSymbol = serde_json::from_value(serde_json::json!({
+            "id": "L:A",
+            "pin_name_offset": 0.5,
+        }))
+        .expect("lib symbol");
+        let mut sheet = SchematicSheet::default();
+        let key = sheet.embed_body(body).expect("embed");
+        sheet.symbols.push(Symbol {
+            uuid: uuid::Uuid::now_v7(),
+            lib_id: "L:A".into(),
+            body_ref: key,
+            reference: "U1".into(),
+            ..Default::default()
+        });
+        let mut data: ProjectData = serde_json::from_value(serde_json::json!({
+            "name": "Proj", "dir": "", "schematic_root": null, "pcb_file": null,
+        }))
+        .expect("project");
+        data.lib_symbols
+            .hoist_sheets([("a.snxsch", &sheet)])
+            .expect("hoist");
+        signex_types::project::write_project(&dir.join("Proj.snxprj"), &data).expect("write");
+        let text = SnxSchematic::new(sheet)
+            .write_string_as(BodyStorage::Project {
+                table: &data.lib_symbols,
+                project_file: "Proj.snxprj",
+            })
+            .expect("encode");
+        let path = dir.join("a.snxsch");
+        std::fs::write(&path, &text).expect("write sheet");
+        (path, text)
+    }
+
+    #[test]
+    fn a_sheet_takes_its_bodies_from_the_project_file_it_names() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (path, text) = project_with_a_refs_only_sheet(dir.path());
+        let sheet = parse_sheet(&text, &path).expect("parse").sheet;
+        assert!(!sheet.is_read_only());
+        assert!(sheet.body_of(&sheet.symbols[0]).is_some());
+    }
+
+    /// Rename Project and Save Project As give the project file a new name
+    /// while closed sheets still name the old one: the project file beside
+    /// it holding every body the sheet names gives them.
+    #[test]
+    fn a_renamed_project_file_still_gives_its_sheets_their_bodies() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (path, text) = project_with_a_refs_only_sheet(dir.path());
+        std::fs::rename(
+            dir.path().join("Proj.snxprj"),
+            dir.path().join("New.snxprj"),
+        )
+        .expect("rename");
+        let sheet = parse_sheet(&text, &path).expect("parse").sheet;
+        assert!(!sheet.is_read_only(), "hydrated from New.snxprj");
+        assert!(sheet.body_of(&sheet.symbols[0]).is_some());
+    }
+
+    /// Another project file beside it that lacks the body gives nothing: the
+    /// sheet stays read-only.
+    #[test]
+    fn a_project_file_without_the_body_leaves_the_sheet_read_only() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (path, text) = project_with_a_refs_only_sheet(dir.path());
+        std::fs::remove_file(dir.path().join("Proj.snxprj")).expect("remove");
+        let empty: ProjectData = serde_json::from_value(serde_json::json!({
+            "name": "Other", "dir": "", "schematic_root": null, "pcb_file": null,
+        }))
+        .expect("project");
+        signex_types::project::write_project(&dir.path().join("Other.snxprj"), &empty)
+            .expect("write");
+        let sheet = parse_sheet(&text, &path).expect("parse").sheet;
+        assert!(sheet.is_read_only());
+        assert!(sheet.body_of(&sheet.symbols[0]).is_none());
+    }
 
     #[test]
     fn a_pointer_names_the_project_file_up_from_the_sheet() {
