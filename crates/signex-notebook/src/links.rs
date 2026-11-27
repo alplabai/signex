@@ -115,27 +115,81 @@ pub fn open_failing_measurements(
     today: IsoDate,
     title: impl Fn(&Annotation) -> String,
 ) -> Option<String> {
+    open_failing_measurements_where(text, today, title, |_| true).map(|(text, _)| text)
+}
+
+/// [`open_failing_measurements`] for the failing Measurements `wanted`
+/// keeps: the text, and each Measurement's id with the id of the Issue it
+/// opens. `None` when it opens none. The notebook tab leaves out the block
+/// the cursor is in and the ones it opened before (#3097).
+pub fn open_failing_measurements_where(
+    text: &str,
+    today: IsoDate,
+    title: impl Fn(&Annotation) -> String,
+    wanted: impl Fn(&Annotation) -> bool,
+) -> Option<(String, Vec<(BlockId, BlockId)>)> {
     let (annotations, _) = crate::scan(text);
-    let failures = unopened_failures(&annotations);
-    if failures.is_empty() {
-        return None;
-    }
     let mut taken: Vec<BlockId> = annotations.iter().filter_map(|a| a.id.clone()).collect();
     let mut inserts = Vec::new();
-    for measurement in failures {
+    let mut opened = Vec::new();
+    for measurement in unopened_failures(&annotations) {
+        if !wanted(measurement) {
+            continue;
+        }
         let Some((id, source)) = issue_for_failure(measurement, &taken, today, &title(measurement))
         else {
             continue;
         };
+        if let Some(from) = &measurement.id {
+            opened.push((from.clone(), id.clone()));
+        }
         taken.push(id);
         inserts.push((measurement.span.end, source));
+    }
+    if inserts.is_empty() {
+        return None;
     }
     let mut out = text.to_string();
     // From the end, so each offset still points where it did.
     for (at, source) in inserts.into_iter().rev() {
         out.insert_str(at, &format!("\n\n{source}"));
     }
-    Some(out)
+    Some((out, opened))
+}
+
+/// Which side of its limits a failing value lies on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LimitSide {
+    Above,
+    Below,
+}
+
+/// The first failing row of `measurement`, named by its quantity, else by
+/// its target, and the side of its limits the value lies on: what the
+/// Issue it opens is titled from, `VBUS below limit` (mockup row 198).
+/// `None` when no row fails or the failing row names nothing.
+pub fn failing_row(measurement: &Annotation) -> Option<(String, LimitSide)> {
+    let Record::Measurement(record) = &measurement.record else {
+        return None;
+    };
+    let row = record
+        .rows
+        .iter()
+        .find(|row| row.verdict == Some(Verdict::Fail))?;
+    let name = row
+        .quantity
+        .clone()
+        .or_else(|| row.target.as_ref().map(Reference::name))?;
+    let above = row
+        .limits
+        .and_then(|limits| limits.max)
+        .is_some_and(|max| row.measured > max);
+    let side = if above {
+        LimitSide::Above
+    } else {
+        LimitSide::Below
+    };
+    Some((name, side))
 }
 
 /// The targets of the rows that fail, else every reference of the block.

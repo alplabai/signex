@@ -33,4 +33,8 @@ define_ids! {
     NOTEBOOK_STALE_NOTE = "notebook-stale-note";
     NOTEBOOK_STRIP_MEASUREMENTS = "notebook-strip-measurements";
     NOTEBOOK_STRIP_STALE_ATTACHMENTS = "notebook-strip-stale-attachments";
+    NOTEBOOK_TIMELINE_ROW = "notebook-timeline-row";
+    NOTEBOOK_FAILING_ABOVE = "notebook-failing-above";
+    NOTEBOOK_FAILING_BELOW = "notebook-failing-below";
+    NOTEBOOK_FAILING_OPENED = "notebook-failing-opened";
 }

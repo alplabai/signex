@@ -16,6 +16,8 @@ use crate::timestamp::Timestamp;
 pub struct TimelineEntry {
     pub id: Option<BlockId>,
     pub row: u32,
+    /// One of several readings of its block: shown with its row.
+    pub in_block: bool,
     pub file: String,
     pub line: u32,
     pub quantity: String,
@@ -96,6 +98,7 @@ pub fn timeline(
             TimelineEntry {
                 id: reading.id.clone(),
                 row: reading.row,
+                in_block: reading.in_block,
                 file: reading.file.clone(),
                 line: reading.line,
                 quantity: reading.quantity.clone(),

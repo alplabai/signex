@@ -109,7 +109,7 @@ page break. The fields each kind takes (`signex_notebook::Record`):
 | Kind | Fields |
 |---|---|
 | Note | `author` |
-| Calculation | `target: (3.30, 2%)` (the nominal and its tolerance, a percentage or an absolute value) or `limit: (min: .., max: ..)`; `result`, `unit`, `requirement`, `inputs` (the block ids it reads) |
+| Calculation | `target: (3.30, 2%)` (the nominal and its tolerance, a percentage or an absolute value) or `limit: (min: .., max: ..)`; `result`, `unit`, `requirement`, `inputs` (what it reads: see "Calculation inputs" below) |
 | Measurement | `rows: ((net("VBUS"), 5.00, 5%, 4.78), ...)` (what, nominal, tolerance, measured; or what, `(max: ..)`, measured), or one row of `target`, `value` and `limit`; `unit`, `conditions`, `instrument`, `operator`, `requirement` |
 | Issue | `owner`, `severity` (`minor`, `major` or `critical`), `due` (a revision), `from` (the block that raised it), `requirement`, `closes` (what closes it, the footer) |
 | Decision | `owner`, `review`, `requirement`, `chosen`, `alternatives: ((option, why it was dropped), ...)`, `supersedes`, `approver` |
@@ -137,7 +137,62 @@ raised from, `signex_notebook::open_failing_measurements` writes an
 `#issue` right after it: the next free `ISS-` id in the Measurement's own
 section (`MEAS-3.2` opens `ISS-3.1`), `status: "open"`, today's date,
 `from:` the Measurement and `target:` its failing rows. It does nothing
-once the Issue is there. The notebook tab runs it when it is built.
+once the Issue is there.
+
+The notebook tab runs it (#3097): when a compile of the text as it is now
+lands, each failing Measurement of the file open in the editor that opens
+no Issue yet gets one, titled from its first failing row, "VBUS below
+limit" or "VIN ripple above limit" (else the Measurement's title), with no
+owner or severity. It is one edit of the editor, so the file is unsaved,
+Undo takes it back and Save writes it; Messages says which Issue was
+opened. The block the cursor is in waits until the cursor leaves it and a
+compile lands, so a value being typed opens nothing. A Measurement gets
+its Issue once while the tab is held: one taken back with Undo, or
+deleted, is not written again. A chapter's Measurements get theirs when the
+chapter is the file in the editor; a read-only notebook gets none.
+
+### Calculation inputs
+
+A Calculation names what it reads in `inputs:` (#3098, mockup row 198),
+one entry per symbol, and prints them as a table (Symbol, Quantity, Value,
+Source) between its equations and its result line:
+
+```text
+#calculation(id: "CALC-2.1", title: [Output voltage], target: (3.30, 2%),
+  result: 3.33, unit: "V",
+  inputs: (
+    ($R_1$, [Upper divider], (part: "R3")),
+    ($R_2$, [Lower divider], (part: "R4", was: "31.6k")),
+    ($V_"ref"$, [Reference], (part: "U1", param: "Vref")),
+    ($I$, [Load], "MEAS-2.1"),
+  ),
+)[ $ V_"out" = V_"ref" (1 + R_1 / R_2) $ ]
+```
+
+- The source is a part's value, `(part: "R3")`, a part parameter,
+  `(part: "U1", param: "Vref")`, a block id (`"MEAS-2.1"`, which the
+  Calculation cites) or a requirement id (`"REQ-004"`). A bare id,
+  `inputs: ("MEAS-011",)`, is an input with no symbol or quantity, the
+  earlier form.
+- The Value column is read at compile: a part's value from the open design
+  (the part values the margin lane's stale marks use), a Measurement's
+  reading with its unit. A part or parameter the design does not hold
+  prints `missing`; with no design read (the command line) it prints `—`.
+  Part parameters are not read from the design yet and print `missing`.
+- The result stays as typed. `was:` stores the part value the result was
+  computed with; while the design holds another (`4.7 µH` and `4.7uH` are
+  the same value), the row prints `33k (was 31.6k)` and the block prints
+  as Out of date.
+- The footer names what it is recomputed from, "Recomputed when R3 value,
+  R4 value, U1 Vref, MEAS-2.1 changes", and in the preview the time of the
+  compile, "computed 14:02". The PDF export prints no time, so the same
+  notebook exports to the same file.
+
+**Equation numbers.** Under `report`, equations are numbered within their
+top-level section, `(2.1)`, `(2.2)`, then `(3.1)` after the next `=`
+heading (#3098); an equation before the first section is `(1)`. Notebooks
+numbered through the document before (`(1)`, `(2)`, ...) print the new
+numbers.
 
 **New blocks.** `signex_notebook::new_block_source` is what the
 Calculation, Measurement and Block buttons insert: the next free id of the
@@ -356,8 +411,9 @@ A bad `id` or `kind` is refused before anything is read.
 
 These parts of the mock-up wait for the notebook tab and are tracked as
 their own issues: the New annotation action itself (the button is there,
-greyed), the Issue a failing Measurement opens written into the open
-notebook, calculation results computed from part parameters, the reference
+greyed), calculation results computed from their inputs (the result stays
+typed; a `compute:` function is a follow-up), part parameters read from
+the design for a Calculation's inputs, the reference
 style, the margin-lane placement of the card and the design-backed `@`
 picker in the editor (their content and views are built), Back to notebook
 and the notebook's own cross-probe strip. Open in notebook (the Properties

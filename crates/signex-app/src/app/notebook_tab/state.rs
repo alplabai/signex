@@ -171,6 +171,9 @@ pub struct NotebookTab {
     /// The reference card the margin lane shows (mockup row 196), with the
     /// notebook's stale count for its Update all.
     pub card: Option<(ReferenceCard, usize)>,
+    /// The failing Measurements the tab wrote an Issue for (#3097): each
+    /// gets one once while the tab is held.
+    pub opened_failures: Vec<signex_notebook::BlockId>,
 }
 
 impl NotebookTab {

@@ -183,7 +183,13 @@
   )
   set text(font: "Libertinus Serif", size: 10.5pt)
   set heading(numbering: "1.1", bookmarked: if bookmarks { auto } else { false })
-  set math.equation(numbering: "(1)")
+  // Equations are numbered within their top-level section, (2.1) (#3098);
+  // one before the first section is (1).
+  set math.equation(numbering: n => {
+    let section = counter(heading).get().first()
+    if section == 0 { numbering("(1)", n) } else { numbering("(1.1)", section, n) }
+  })
+  show heading.where(level: 1): it => { counter(math.equation).update(0); it }
   show figure: it => if bookmarks and _on("export", false) { _figure-bookmark(it) } else { it }
   if _on("title-block", false) { _title-block(doc, rev, title, date) }
   if _on("contents", false) { outline() }
