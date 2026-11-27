@@ -17,11 +17,11 @@ use signex_app::io_ports::HeadlessAnswers;
 use signex_app::task_driver::TaskDriver;
 use signex_types::project::{ErcRules, RuleProfile};
 
-use crate::capability::capability_of;
 use crate::edits::{authorize_edits, named_document_paths, scrub_sheets};
 use crate::policy::{Approved, Policy};
 use crate::protocol::{Mode, Request, ResultLine, Status};
 use crate::roots::folder_and_roots;
+use signex_app::keymap::capability::capability_of;
 
 /// How much of a command line the audit log keeps.
 const AUDIT_LINE_CHARS: usize = 400;

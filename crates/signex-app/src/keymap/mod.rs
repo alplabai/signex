@@ -61,7 +61,7 @@ pub use profile::{
     load_profile_set, load_profile_set_at, read_backup_profiles_at, read_profile_file,
     save_profile_set, save_profile_set_at, user_config_path, write_profile_file,
 };
-pub use signex_commands::{AppCommandId, Platform};
+pub use signex_commands::{AppCommandId, Platform, capability, permission};
 
 #[cfg(test)]
 mod assign_tests;

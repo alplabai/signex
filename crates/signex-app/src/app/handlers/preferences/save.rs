@@ -85,6 +85,8 @@ impl Signex {
         // and hand new libraries the same values so none of them reads
         // `prefs.json` while those writes are in flight.
         writes.extend(self.committed_pref_writes());
+        // #2274: the agent permission mode of the project the page showed.
+        writes.extend(self.commit_agent_mode_draft());
         self.library.new_library_defaults = crate::library::NewLibraryDefaults {
             grid_size_mm: self.ui_state.symbol_grid_size_mm,
             pin_selection: self.ui_state.symbol_pin_selection,

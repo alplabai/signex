@@ -19,6 +19,7 @@ mod handler;
 pub mod journal;
 mod listener;
 mod origin;
+mod permission;
 mod registry;
 mod reply;
 mod state;
@@ -43,6 +44,8 @@ pub(in crate::app) use allow::is_window_layout;
 pub use allow::{is_agent_window_command, names_document_on_channel};
 pub use deferred::QueryAnswered;
 pub(crate) use deferred::WaitingCommand;
+pub use permission::{AgentModeDraft, AgentPeer, ApprovalAnswer};
+pub(crate) use permission::{agent_peer_label, mode_label};
 pub use reply::{
     ChangeSnapshot, MessageLine, Status, changed_between, messages_since, outcome_verdict,
 };
@@ -95,6 +98,12 @@ pub enum AgentMsg {
     ConnectionOpened { pid: Option<u32> },
     /// A connection ended: the client left, idled out or was dropped.
     ConnectionClosed { pid: Option<u32> },
+    /// The person answered the request waiting on `ticket` for their
+    /// approval (#2274), on the approval line.
+    ApprovalAnswered { ticket: u64, answer: ApprovalAnswer },
+    /// The request waiting on `ticket` for the person's approval waited
+    /// `permission::APPROVAL_TIMEOUT` with no answer.
+    ApprovalTimedOut { ticket: u64 },
     /// The task that appended a project's queued journal lines is done;
     /// `failures` is what could not be written, to be said in Messages.
     JournalDrained {

@@ -40,7 +40,8 @@ Signex".
 | `--attach` | only work through a running Signex; fail (exit 2) if none has the project open |
 | `--headless` | only run headless; fail (exit 2) if a running Signex has the project open |
 | `--keep-going` | run the rest after a refused or failed command (default: stop at the first) |
-| `--save` | allow commands that write files (capability `save`) |
+| `--mode <mode>` | what the run may do without a person's yes (#2274): `plan` (reads only), `manual` (edits and writes ask the person of a running Signex; refused headless), `auto-edit` (the default: reads and edits) or `full-auto` (also saves). See "Permission modes" |
+| `--save` | the same as `--mode full-auto`: also allow commands that write files (capability `save`) |
 | `--dry-run` | run every command with `dry_run=true`: a wire or bus run reports and changes nothing. A read-only query and `open_document` run as given; any other command without that operand is refused, and so is `--dry-run` together with `--save` or `--allow save`. `--dry-run` cannot dry-run a placement in an attached run (placements reach a running Signex only through `apply_edits`, which has no `dry_run` operand); put `dry_run=true` on a wire or bus edit inside `apply_edits` instead (the other placements take no `dry_run`) |
 | `--allow <caps>` | also allow capabilities (comma list) |
 | `--allow-path <dir>` | also allow paths inside `<dir>` (repeatable) |
@@ -3047,6 +3048,38 @@ folder in another place, and the window refuses to open a project a headless
 run holds exclusively in another one. Known limit: a lock is only looked at in
 those other folders, not taken, so two apps that name different folders and
 start at the same moment can still both pass.
+
+## Permission modes
+
+`--mode` (#2274, decided by Caner on 2026-11-27) is the run's side of the
+agent channel's permission modes ([AGENT_SOCKET.md](AGENT_SOCKET.md),
+"Permission modes"). It picks the capabilities the run holds; `--allow`
+adds groups on top:
+
+| `--mode` | Holds | Headless | Attached to a running Signex |
+|---|---|---|---|
+| `plan` | `read` | edits and writes refused | the same |
+| `manual` | `read` | edits and writes refused: there is no person to ask | edits and saves are sent, and the app asks its person for each |
+| `auto-edit` (default) | `read`, `edit` | writes refused unless `--allow` names them | the same |
+| `full-auto` (`--save`) | `read`, `edit`, `save` | as headless runs with `--save` always did | the same |
+
+- With no `--mode` and no `--save` a run is `auto-edit`: the `read,edit` it
+  always held, so a script that ran before still runs.
+- `--save` is `--mode full-auto`; giving both is fine, but `--save` (or
+  `--mode full-auto`) with another `--mode` is refused, and so is
+  `--dry-run` with either ("--dry-run changes nothing").
+- `plan` and `manual` take no `--allow` of a group they would refuse or ask
+  about (`--allow read` is accepted).
+- A refused command names the mode and the flag that gives its capability:
+  "`save_document` needs the `save` capability; pass --save (--mode
+  full-auto)", or "...; the run's mode is plan, which only reads; pass
+  --mode auto-edit". The end-of-run log names the mode when it did not save.
+- Attached, each request carries the run's mode and the app applies the
+  stricter of it and the person's mode for the project, so neither side can
+  widen the other: a `full-auto` run in a Manual project still asks before
+  each edit, and a `plan` run in a Full auto project still only reads. A
+  request the app asks about is answered when the person answers, or refused
+  after 60 s.
 
 ## Security
 

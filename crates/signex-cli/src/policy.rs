@@ -11,7 +11,8 @@ use signex_app::keymap::{
 
 use signex_app::headless::is_agent_window_command;
 
-use crate::capability::{Capability, capability_of};
+use signex_app::keymap::capability::{Capability, capability_of};
+use signex_app::keymap::permission::AgentPermissionMode;
 
 use crate::confine::confine;
 use crate::input::Limits;
@@ -20,6 +21,10 @@ use crate::protocol::Request;
 #[derive(Debug, Clone)]
 pub struct Policy {
     pub capabilities: BTreeSet<Capability>,
+    /// The run's permission mode (#2274): it chose `capabilities`, names the
+    /// way out of a refusal, and on an attached run sends a Manual run's
+    /// edits and writes to the person.
+    pub mode: AgentPermissionMode,
     /// Folders outside the project a run may name (`--allow-path`), resolved.
     pub allow_paths: Vec<PathBuf>,
     pub limits: Limits,
@@ -47,6 +52,19 @@ impl Policy {
                     .map(|dir| format!("allow-path:{}", dir.display())),
             )
             .collect()
+    }
+
+    /// This policy for a run attached to a running Signex (#2274): a Manual
+    /// run sends its edits and saves there, where the app asks its person
+    /// (the run's mode rides on each request and the stricter applies), so it
+    /// holds them here; headless nobody can be asked and it does not.
+    #[must_use]
+    pub fn for_attached(mut self) -> Self {
+        if self.mode == AgentPermissionMode::Manual {
+            self.capabilities
+                .extend([Capability::Edit, Capability::Save]);
+        }
+        self
     }
 
     /// Does this run write files? Only a run that does journals what it did.
@@ -96,7 +114,7 @@ impl Policy {
         }
         let needed = capability_of(meta);
         if !self.capabilities.contains(&needed) {
-            return Err(needs_capability(command.as_str(), needed));
+            return Err(needs_capability(command.as_str(), needed, self.mode));
         }
         let allowed = self.allowed(roots);
         let writes = needed.writes_files();
@@ -304,14 +322,22 @@ fn refuse_link(path: &Path) -> Result<(), String> {
     }
 }
 
-/// The refusal for a command whose capability the run does not hold.
-pub fn needs_capability(command: &str, needed: Capability) -> String {
-    let how = if needed == Capability::Save {
-        "pass --save".to_string()
-    } else {
-        format!("pass --allow {needed}")
+/// The refusal for a command whose capability the run in `mode` does not
+/// hold, naming the flag that gives it (#2274).
+pub fn needs_capability(command: &str, needed: Capability, mode: AgentPermissionMode) -> String {
+    let flag = match needed {
+        Capability::Save => "--save (--mode full-auto)".to_string(),
+        Capability::Edit => "--mode auto-edit".to_string(),
+        other => format!("--allow {other}"),
     };
-    format!("`{command}` needs the `{needed}` capability; {how}")
+    let why = match mode {
+        AgentPermissionMode::Plan => "the run's mode is plan, which only reads; ",
+        AgentPermissionMode::Manual => {
+            "the run's mode is manual, and with no running Signex there is no person to ask; "
+        }
+        AgentPermissionMode::AutoEdit | AgentPermissionMode::FullAuto => "",
+    };
+    format!("`{command}` needs the `{needed}` capability; {why}pass {flag}")
 }
 
 #[cfg(test)]
@@ -336,6 +362,7 @@ mod tests {
 
     fn policy(caps: &[Capability]) -> Policy {
         Policy {
+            mode: AgentPermissionMode::AutoEdit,
             capabilities: caps.iter().copied().collect(),
             allow_paths: Vec::new(),
             limits: Limits::default(),
@@ -361,7 +388,7 @@ mod tests {
         let err = authorize(&policy(&DEFAULT), &fx, &request("save_document", &[])).unwrap_err();
         assert_eq!(
             err,
-            "`save_document` needs the `save` capability; pass --save"
+            "`save_document` needs the `save` capability; pass --save (--mode full-auto)"
         );
         // Window only comes before the capability (#2170).
         let err =
@@ -378,6 +405,44 @@ mod tests {
         let err = authorize(&read_only, &fx, &request("undo", &[])).unwrap_err();
         assert!(err.contains("needs the `edit` capability"), "{err}");
         assert!(authorize(&read_only, &fx, &request("select_all", &[])).is_ok());
+    }
+
+    /// #2274: a refusal names the run's mode and the flag that gives the
+    /// capability; a Manual run sends an edit or a save to the person of an
+    /// attached Signex (it carries its mode, and the stricter applies there),
+    /// and refuses it headless, where nobody can be asked.
+    #[test]
+    fn a_refusal_names_the_mode_and_manual_asks_only_through_signex() {
+        let fx = fixture();
+        let roots = std::slice::from_ref(&fx.root);
+        let mode = |mode| Policy {
+            mode,
+            ..policy(&[Capability::Read])
+        };
+        let plan = authorize(&mode(AgentPermissionMode::Plan), &fx, &request("undo", &[]));
+        let why = plan.unwrap_err();
+        assert!(
+            why.contains("mode is plan") && why.contains("--mode auto-edit"),
+            "{why}"
+        );
+        let manual = mode(AgentPermissionMode::Manual);
+        let attached = manual.clone().for_attached();
+        for id in ["undo", "save_document"] {
+            let why = authorize(&manual, &fx, &request(id, &[])).unwrap_err();
+            assert!(why.contains("mode is manual"), "{id}: {why}");
+            assert!(
+                attached
+                    .authorize_attached(&request(id, &[]), &fx.root, roots)
+                    .is_ok(),
+                "{id}: the attached Signex asks its person"
+            );
+        }
+        let auto = mode(AgentPermissionMode::AutoEdit).for_attached();
+        assert_eq!(auto.capabilities, BTreeSet::from([Capability::Read]));
+        let why = auto
+            .authorize_attached(&request("save_document", &[]), &fx.root, roots)
+            .unwrap_err();
+        assert!(why.ends_with("pass --save (--mode full-auto)"), "{why}");
     }
 
     #[test]
@@ -403,7 +468,8 @@ mod tests {
         let fx = fixture();
         let read = policy(&[Capability::Read]);
         let roots = std::slice::from_ref(&fx.root);
-        for id in ["zoom_to_fit", "tile_windows_vertically"] {
+        // #2550: `view_rotate` is GUI-only and reaches a running Signex this way.
+        for id in ["zoom_to_fit", "tile_windows_vertically", "view_rotate"] {
             let err = authorize(&read, &fx, &request(id, &[])).unwrap_err();
             assert_eq!(err, format!("`{id}` only works in a window"));
             let ok = read.authorize_attached(&request(id, &[]), &fx.root, roots);

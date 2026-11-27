@@ -50,7 +50,7 @@ fn a_run_without_save_reports_what_would_change_and_writes_nothing() {
     let save = &out.lines[6];
     assert_eq!(
         save["reason"],
-        "`save_document` needs the `save` capability; pass --save"
+        "`save_document` needs the `save` capability; pass --save (--mode full-auto)"
     );
     let sheet = fx.sheet.display().to_string();
     assert_eq!(
@@ -62,7 +62,7 @@ fn a_run_without_save_reports_what_would_change_and_writes_nothing() {
     assert_eq!(snapshot(&root), before, "a dry run writes nothing");
     assert!(
         out.stderr
-            .contains("changes NOT written (--save was not given)"),
+            .contains("changes NOT written (--save was not given; the run's mode is auto-edit)"),
         "{}",
         out.stderr
     );

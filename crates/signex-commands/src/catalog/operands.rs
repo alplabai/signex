@@ -359,8 +359,12 @@ pub const NEW_SCHEMATIC: &[Operand] = &[
 ];
 
 /// Turn the board view by `degrees` (90 when left out), clockwise positive
-/// (#2316).
-pub const TURN: &[Operand] = &[optional("degrees", OperandKind::Turn)];
+/// (#2316): the view of the board `document` names, in the window that shows
+/// it, else the board in view (#2550).
+pub const TURN: &[Operand] = &[
+    optional("document", OperandKind::Document),
+    optional("degrees", OperandKind::Turn),
+];
 
 /// One layer of the named board by its name in the board file, e.g.
 /// `BottomCopper` (#2394).

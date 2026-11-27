@@ -15,6 +15,7 @@ use super::*;
 const TS: crate::styles::TypeScale = crate::styles::TypeScale::DEFAULT;
 const SP: crate::styles::Spacing = crate::styles::Spacing::DEFAULT;
 
+mod agent_approval;
 mod bars;
 #[cfg(test)]
 mod dismiss_tests;

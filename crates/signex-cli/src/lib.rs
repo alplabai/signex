@@ -5,11 +5,10 @@
 //! command. A running Signex that has the project open takes the commands
 //! instead (#1924: `route`, `attach`). The security rules (no writes without `--save`, path confinement,
 //! capability groups, input limits, audit log) live in [`policy`], [`confine`],
-//! [`capability`] and [`input`]; see `docs/CLI.md`.
+//! `signex_commands::capability` and [`input`]; see `docs/CLI.md`.
 
 pub mod agent_log;
 mod attach;
-pub mod capability;
 pub mod catalog;
 pub mod cli;
 pub mod confine;
