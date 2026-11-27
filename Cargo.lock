@@ -3049,6 +3049,30 @@ dependencies = [
 ]
 
 [[package]]
+name = "iced_selector"
+version = "0.15.0-dev"
+source = "git+https://github.com/alplabai/iced?rev=cc3924c4c0c210e14380915510d7aa9b3ddc0e53#cc3924c4c0c210e14380915510d7aa9b3ddc0e53"
+dependencies = [
+ "iced_core",
+]
+
+[[package]]
+name = "iced_test"
+version = "0.15.0-dev"
+source = "git+https://github.com/alplabai/iced?rev=cc3924c4c0c210e14380915510d7aa9b3ddc0e53#cc3924c4c0c210e14380915510d7aa9b3ddc0e53"
+dependencies = [
+ "iced_futures",
+ "iced_program",
+ "iced_renderer",
+ "iced_runtime",
+ "iced_selector",
+ "nom 8.0.0",
+ "png 0.18.1",
+ "sha2",
+ "thiserror 2.0.18",
+]
+
+[[package]]
 name = "iced_vello_cpu"
 version = "0.15.0-dev"
 source = "git+https://github.com/alplabai/iced?rev=cc3924c4c0c210e14380915510d7aa9b3ddc0e53#cc3924c4c0c210e14380915510d7aa9b3ddc0e53"
@@ -6503,6 +6527,7 @@ dependencies = [
  "iced",
  "iced_aw",
  "iced_runtime",
+ "iced_test",
  "iced_vello_cpu",
  "iced_wgpu",
  "image",
