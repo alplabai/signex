@@ -37,7 +37,7 @@ impl Signex {
     /// Apply one Page Options frame change (border, title block, zone
     /// counts) to the engine's settings, not the panel's copy, so two edits
     /// in one frame both land. One undo step.
-    fn apply_sheet_frame_edit(&mut self, edit: crate::panels::SheetFrameEdit) {
+    pub(super) fn apply_sheet_frame_edit(&mut self, edit: crate::panels::SheetFrameEdit) {
         if let Some(engine) = self.document_state.active_engine() {
             let settings = edit.apply(engine.document().frame);
             self.apply_engine_command(

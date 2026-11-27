@@ -217,18 +217,13 @@ fn exclude_with_a_typed_zone_count_asks_and_save_writes_it() {
     assert_eq!(written_zones(&on_disk), TYPED);
 }
 
-/// `a` in an undocked window, `b` active in the main window, and `text`
-/// typed into the zone count of the window's Properties.
-fn typed_in_undocked_window(
-    text: &str,
-) -> (tempfile::TempDir, Signex, PathBuf, iced::window::Id) {
-    let (dir, mut app, a, _b) = two_sheets();
-    switch_to(&mut app, 1);
+/// Show `sheet` in a new undocked window and build its context.
+fn undock(app: &mut Signex, sheet: &Path) -> iced::window::Id {
     let window = iced::window::Id::unique();
     app.ui_state.windows.insert(
         window,
         crate::app::state::WindowKind::UndockedTab {
-            path: a.clone(),
+            path: sheet.to_path_buf(),
             title: "a".into(),
         },
     );
@@ -239,6 +234,17 @@ fn typed_in_undocked_window(
         app.update_selection_info();
         Task::none()
     }));
+    window
+}
+
+/// `a` in an undocked window, `b` active in the main window, and `text`
+/// typed into the zone count of the window's Properties.
+fn typed_in_undocked_window(
+    text: &str,
+) -> (tempfile::TempDir, Signex, PathBuf, iced::window::Id) {
+    let (dir, mut app, a, _b) = two_sheets();
+    switch_to(&mut app, 1);
+    let window = undock(&mut app, &a);
     let msg = app.scope_dock_message(window, zone_typed(text));
     let _ = app.update(msg);
     let draft = &app.document_view.window_panel_ctx[&window]
@@ -284,13 +290,89 @@ fn closing_a_window_with_bad_zone_text_keeps_the_text_unwritten() {
     assert_eq!(ui.zone_text(Some(a.as_path()), ZoneAxis::Horizontal, before), "3x");
 }
 
-/// A Save in the main window writes the count typed in an undocked
-/// window's Properties for the sheet being saved.
+/// A commit of the sheet's drafts from the main window writes the count
+/// typed in an undocked window's Properties for that sheet.
 #[test]
-fn a_save_of_the_sheet_writes_the_count_typed_in_its_window() {
+fn a_commit_of_the_sheet_writes_the_count_typed_in_its_window() {
     let (_dir, mut app, a, window) = typed_in_undocked_window(&TYPED.to_string());
     app.commit_title_block_drafts_where(|sheet| sheet == a.as_path());
     assert_eq!(zones(&app, &a), TYPED);
     let ui = &app.document_view.window_panel_ctx[&window].document_options;
     assert_eq!(ui.zone_draft, None);
+}
+
+/// A count typed in main for a sheet that is then undocked moves to the
+/// window: the window shows it, a Save there writes it, and main holds no
+/// copy a later save could write unseen.
+#[test]
+fn a_count_typed_in_main_moves_to_its_undocked_window_and_saves_there() {
+    use crate::app::command::CommandArgs;
+    use crate::keymap::AppCommandId;
+    let (_dir, mut app, a, _b) = two_sheets();
+    let recorder = Arc::new(Recorder::default());
+    app.document_state.document_saves = DocumentSaves::new(recorder.clone());
+    type_zone(&mut app, &TYPED.to_string());
+    switch_to(&mut app, 1);
+    let window = undock(&mut app, &a);
+    let stored = zones(&app, &a);
+    let ui = &app.document_view.window_panel_ctx[&window].document_options;
+    let shown = ui.zone_text(Some(a.as_path()), ZoneAxis::Horizontal, stored);
+    assert_eq!(shown, TYPED.to_string(), "the window shows the typed count");
+    let main = &app.document_view.panel_ctx.document_options;
+    assert_eq!(main.zone_draft, None, "main holds no draft");
+    let save = AppCommandId::new("save_document").expect("a command");
+    let task = app.dispatch_command(&save, CommandArgs::none(), Some(window));
+    settle(&mut app, task);
+    let written = recorder.0.lock().unwrap().last().cloned().expect("a write");
+    assert_eq!(written_zones(&written), TYPED);
+    assert_eq!(zones(&app, &a), TYPED);
+    let main = &app.document_view.panel_ctx.document_options;
+    assert_eq!(main.zone_draft, None);
+    let ui = &app.document_view.window_panel_ctx[&window].document_options;
+    assert_eq!(ui.zone_draft, None);
+}
+
+/// A window its own handler closes (Close Document) still writes its typed
+/// count once the main window's slots are back.
+#[test]
+fn a_window_closed_by_its_handler_writes_its_typed_zone_count() {
+    let (_dir, mut app, a, window) = typed_in_undocked_window(&TYPED.to_string());
+    drop(app.run_in_window(window, true, |app| {
+        app.ui_state.windows.remove(&window);
+        Task::none()
+    }));
+    assert!(!app.document_view.window_panel_ctx.contains_key(&window));
+    assert_eq!(zones(&app, &a), TYPED);
+    assert!(app.document_state.is_document_dirty(&a));
+}
+
+/// A count over the limit typed without Enter is written clamped, and
+/// Messages says so.
+#[test]
+fn a_save_of_a_count_over_the_limit_writes_the_limit_and_says_so() {
+    let _ = crate::diagnostics::init_logging();
+    let (_dir, mut app, a, _b) = two_sheets();
+    let max = signex_types::schematic::MAX_ZONES;
+    type_zone(&mut app, "300");
+    app.commit_title_block_drafts_where(|sheet| sheet == a.as_path());
+    assert_eq!(zones(&app, &a), max);
+    let said = crate::diagnostics::recent_entries()
+        .iter()
+        .any(|e| e.message.contains("out of range") && e.message.contains(&max.to_string()));
+    assert!(said, "Messages says the count was clamped");
+    let ui = &app.document_view.panel_ctx.document_options;
+    assert_eq!(ui.zone_clamped_to(Some(a.as_path())), Some(max));
+}
+
+/// Text that is not a count is no unsaved edit: a save never writes it, so
+/// an Exclude does not ask to save it. A count is one.
+#[test]
+fn only_a_writable_zone_count_makes_its_sheet_unsaved() {
+    use crate::app::state::scope::CaseFold;
+    let (_dir, mut app, a, _b) = two_sheets();
+    let fold = CaseFold::host_default();
+    type_zone(&mut app, "3x");
+    assert!(app.unsaved_documents(&a, fold).is_empty());
+    type_zone(&mut app, &TYPED.to_string());
+    assert_eq!(app.unsaved_documents(&a, fold), vec![a.clone()]);
 }

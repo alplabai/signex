@@ -169,7 +169,7 @@ pub use numeric_draft::{
 };
 pub use properties_parameters::{
     BuiltinParameter, DocumentOptionsMsg, DocumentOptionsUi, PaperEdge, PaperEdgeDraft,
-    SheetVariableMsg, TitleBlockDraft, TitleBlockField, TitleBlockSource, ZoneAxis,
+    SheetVariableMsg, TitleBlockDraft, TitleBlockField, TitleBlockSource, ZoneAxis, ZoneTake,
     shown_title_block_value, title_block_source, typed_mm,
 };
 pub(super) use properties_parameters::{

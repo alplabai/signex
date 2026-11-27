@@ -137,15 +137,24 @@ impl Signex {
 
     /// A context for a window that has none yet: the main window's, as the
     /// starting point for `init_window_panel_ctx`.
-    pub(crate) fn new_window_panel_ctx(&self, window: iced::window::Id) -> PanelContext {
+    pub(crate) fn new_window_panel_ctx(&mut self, window: iced::window::Id) -> PanelContext {
         let mut ctx = self.document_view.panel_ctx.clone();
         // Main's History rows belong to main's file; the window lists its own
         // once its first load lands (see `refresh_window_histories`).
         ctx.history = Default::default();
-        // Main's typed boxes stay main's: a copy would apply them twice, or
-        // write a stale zone count after main's own was entered (#2637).
+        // Main's typed boxes stay main's: a copy would apply them twice.
         ctx.placed = Default::default();
-        ctx.document_options.zone_draft = None;
+        // A zone count has one owner (#2637): main's count for the sheet the
+        // window shows moves to the window, where it is seen and saved; any
+        // other stays main's.
+        let shown = match self.ui_state.windows.get(&window) {
+            Some(WindowKind::UndockedTab { path, .. }) => Some(path.as_path()),
+            _ => None,
+        };
+        let main_options = &mut self.document_view.panel_ctx.document_options;
+        ctx.document_options.zone_draft = main_options
+            .zone_draft
+            .take_if(|draft| shown.is_some() && draft.sheet.as_deref() == shown);
         if !self.window_shares_main_navigator(window) {
             ctx.navigator = Default::default();
         }
