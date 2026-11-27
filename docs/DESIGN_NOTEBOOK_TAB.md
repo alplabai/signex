@@ -84,7 +84,43 @@ Each edit asks for a compile. One runs at a time, off the UI thread; an
 edit made while it runs asks for one more compile when it lands, so the
 preview is never more than one compile behind. The compile reads the text
 as typed and the chapter files as read when the tab opened. `datetime.today()`
-is today's date in the preview.
+is today's date in the preview. The preview compiles with the preview style
+of references (`docs/NOTEBOOK_PDF.md`, "What the export passes to the
+page"): the stale names come from the References report.
+
+## Preview zoom and the page map
+
+The preview's readout shows the zoom as a percentage of the printed size
+(100 % is the page at its size on a 96 dpi screen). Fit width, the default,
+fits the page to the pane; − and + step through 25 % to 400 %, and
+Ctrl+wheel over the page does the same. The zoom is kept per tab for the
+session only. A percentage zoom draws the page at twice its shown scale, so
+it stays sharp; Fit width draws at 2 pixels per point.
+
+The page map is `signex_notebook::CompiledNotebook`'s: `hit` (what a point
+on a page shows: a reference, or the file, line and column the text was
+written at), `page_of` (the page and point a file line prints at),
+`references_on` (every reference on a page and its area) and `bounds_of`
+(the area a run of lines prints in, one per page). Pages are 0-based and
+lengths are points from the page's top left. Point to source and line to
+page are typst-ide's jump functions; the reference areas are the links the
+preview style draws round each reference, so a compile without the preview
+style (the PDF) has none. Text the bundled package prints by itself (a
+block's header) maps to no line.
+
+- The preview follows the cursor's page: an edit or a cursor move shows the
+  page the cursor's line prints on. Previous page, Next page or a thumbnail
+  hold the page until the next edit or cursor move. A scroll of the editor
+  is not a cursor move.
+- A click on text in the page moves the cursor to the line it was written
+  on, switching Preview to Split.
+- A click on a reference, or the pointer resting on it for 300 ms (mockup
+  row 196), opens its card in the margin lane; the tab keeps the
+  reference's area (`PreviewState::card_anchor`) so the card can sit level
+  with it.
+- A right-click on a reference opens its menu (Cross-probe, Open sheet,
+  Timeline, Show in source, Copy reference); Esc or a click on the page
+  closes it.
 
 ## Keys
 
@@ -166,7 +202,6 @@ without its operands.
 
 ## Not yet
 
-- Page numbers in the outline, the preview following the cursor's page,
-  and a click in the preview moving the cursor.
+- Page numbers in the outline.
 - Find (Ctrl+F) and folding per section in the editor.
 - The inline peek is drawn under the editor, not under its line.
