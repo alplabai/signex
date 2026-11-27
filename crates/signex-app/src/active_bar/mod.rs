@@ -20,7 +20,7 @@ pub mod presets;
 
 pub use action::{ActiveBarAction, requires_net_color, requires_selection};
 pub(crate) use action::{DIRECTIVES_DEFAULT_ACTION, action_enabled};
-use bar::bar_items;
+use bar::{bar_items, slot_ids};
 #[cfg(test)]
 pub(crate) use bar::{
     drawn_trigger_centres, drawn_trigger_centres_for, drawn_trigger_centres_with,
@@ -140,6 +140,8 @@ pub fn view_bar<'a>(
         has_net_colors,
     };
     let mut items = bar_items(&state, tokens, i18n);
+    // Named before the right press is remapped below: the ids key on it.
+    let ids = slot_ids(&items);
     for item in &mut items {
         if let signex_widgets::active_bar::ActiveBarItem::Button(button) = item
             && let Some(ActiveBarMsg::ToggleMenu(menu)) = button.on_right_press
@@ -149,10 +151,13 @@ pub fn view_bar<'a>(
     }
     // Buttons take their own right press first; this takes the rest of the
     // bar (the corner pill, separators, padding).
-    iced::widget::mouse_area(signex_widgets::active_bar::view(items, tokens))
+    let bar = signex_widgets::active_bar::view_with_ids(items.into_iter().zip(ids), tokens);
+    iced::widget::mouse_area(bar)
         .on_right_press(ActiveBarMsg::RightPressTaken)
         .boxed()
 }
 
 #[cfg(test)]
 mod layout_tests;
+#[cfg(all(test, debug_assertions))]
+mod toolbar_simulator_tests;

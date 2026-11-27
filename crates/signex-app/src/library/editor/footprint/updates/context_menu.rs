@@ -124,8 +124,34 @@ fn run_action(
             editor.state.context_menu = None;
             editor.canvas_cache.clear();
         }
+        Act::ZoomIn | Act::ZoomOut => {
+            use crate::library::editor::standalone::dof_chip::ZOOM_PILL_STEP;
+            let factor = if action == Act::ZoomIn {
+                ZOOM_PILL_STEP
+            } else {
+                1.0 / ZOOM_PILL_STEP
+            };
+            editor.state.zoom_request.step(factor);
+            editor.state.context_menu = None;
+        }
+        // The dispatcher opens the step list, shows the Properties panel or
+        // runs the clipboard op before routing here.
+        Act::OpenGridPicker | Act::OpenProperties | Act::Clipboard(_) => {
+            editor.state.context_menu = None;
+        }
         Act::OnSelection(_) => {
             unreachable!("apply_footprint_primitive_edit unwraps selection rows before routing")
+        }
+    }
+}
+
+impl crate::library::editor::footprint::state::PadClipboardOp {
+    /// The message the op's key sends.
+    pub(crate) fn message(self) -> FootprintEditorMsg {
+        match self {
+            Self::Cut => FootprintEditorMsg::CutPad,
+            Self::Copy => FootprintEditorMsg::CopyPad,
+            Self::Paste => FootprintEditorMsg::PastePad,
         }
     }
 }

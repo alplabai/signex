@@ -1,12 +1,17 @@
 //! Right-click canvas context menu for the footprint editor.
 //!
-//! - On bare canvas: Find Similar, Place ▸, Selection ▸, View ▸, Paste
-//!   (with a pad on the clipboard), Properties.
+//! - On bare canvas, as the sheet canvas menu: Paste (greyed with its
+//!   reason without a pad on the clipboard), Select All, Deselect All,
+//!   Place ▸, Grid ▸ (the grid step list), View ▸ (Fit, Zoom In, Zoom Out).
 //! - On a pad (the selection): Move Selection By…, Align ▸, Rotate
 //!   Selection, Flip Selection, Rectangular Pattern…, Edit Sketch,
 //!   Properties, Pad Actions ▸, Cut, Copy, Paste, Find Similar, and
 //!   Delete last after a divider.
 //! - On a silk graphic: Properties, Find Similar, Delete last.
+//!
+//! Every row acts or is greyed with its reason as the tooltip (#2599):
+//! Properties shows the Properties panel; Find Similar, Custom Pad and
+//! Thermal Connection Points are greyed.
 //!
 //! The rows are data ([`menu_entries`]) drawn by the shared
 //! `signex_widgets::active_bar_dropdown` renderer, so the card has one icon
@@ -33,7 +38,8 @@ use crate::keymap::{CatalogTextExt, CompiledKeymap};
 use crate::library::editor::footprint::state::context_menu::SelectionAction;
 use crate::library::editor::footprint::state::silk_selection::is_sketch_owned_silk;
 use crate::library::editor::footprint::state::{
-    AlignOp, FootprintContextAction, FootprintContextSubmenu, FootprintContextTarget, PadsTool,
+    AlignOp, FootprintContextAction, FootprintContextSubmenu, FootprintContextTarget,
+    PadClipboardOp, PadsTool,
 };
 use crate::library::messages::{FootprintEditorMsg, LibraryMessage, PrimitiveEdit};
 
@@ -109,78 +115,144 @@ pub(super) fn menu_entries(
     Some(menu.entries)
 }
 
+/// The sheet canvas menu's working rows (#2599): Paste, Select All and
+/// Deselect All, then Place ▸, Grid ▸ and View ▸. Every row acts.
 fn empty_canvas_rows(menu: &mut Menu<'_>, has_clipboard: bool) {
-    menu.command_disabled("find_similar_objects", ic::icon_dd_find_similar(ICON_THEME));
+    clipboard_and_selection_rows(menu, has_clipboard);
     menu.separator();
+    place_submenu(menu);
+    grid_row(menu);
+    view_submenu(menu);
+}
 
-    // Place ▸ switches the Pads-mode tool; the rest of the Pads palette
-    // stays on the active bar.
-    if menu.submenu(
+/// Paste pastes the clipboard pad at the last known cursor position;
+/// greyed, with the reason, while the clipboard holds no pad. Then Select
+/// All and Deselect All.
+fn clipboard_and_selection_rows(menu: &mut Menu<'_>, has_clipboard: bool) {
+    if has_clipboard {
+        menu.clipboard_row(
+            "paste",
+            ic::icon_dd_paste(ICON_THEME),
+            PadClipboardOp::Paste,
+        );
+    } else {
+        menu.command_greyed_because(
+            "paste",
+            ic::icon_dd_paste(ICON_THEME),
+            menu_ids::CTX_FP_PASTE_NO_PAD,
+        );
+    }
+    let (label, keys) = (menu.command_label("select_all"), menu.keys("select_all"));
+    menu.row(
+        label,
+        ic::icon_dd_select_all(ICON_THEME),
+        keys,
+        action(FootprintContextAction::SelectAllPads),
+    );
+    let (label, keys) = (
+        menu.text(menu_ids::CTX_DESELECT_ALL),
+        menu.keys("unselect_all"),
+    );
+    let item = DropdownItem::new(label, menu.msg(action(FootprintContextAction::DeselectAll)));
+    menu.push(item, keys);
+}
+
+/// Place ▸ switches the Pads-mode tool; the rest of the Pads palette stays
+/// on the active bar.
+fn place_submenu(menu: &mut Menu<'_>) {
+    if !menu.submenu(
         menu_ids::MENU_PLACE,
         ic::icon_dd_place_menu(ICON_THEME),
         FootprintContextSubmenu::Place,
     ) {
-        for (label, key, tool) in [
-            (menu_ids::CTX_FP_PAD, "P", PadsTool::PlacePad),
-            (menu_ids::CTX_FP_TRACK, "T", PadsTool::PlaceTrack),
-            (menu_ids::CTX_SHAPE_ARC, "A", PadsTool::PlaceArc),
-            (menu_ids::CTX_FP_POLYGON_REGION, "R", PadsTool::PlacePolygon),
-            (menu_ids::CTX_FP_STRING_TEXT, "S", PadsTool::PlaceString),
-        ] {
-            let text = menu.text(label);
-            menu.child(text, key.to_string(), FootprintEditorMsg::SetPadsTool(tool));
-        }
+        return;
     }
-
-    if menu.submenu(
-        menu_ids::CTX_FP_SELECTION,
-        ic::icon_dd_select_all(ICON_THEME),
-        FootprintContextSubmenu::Selection,
-    ) {
-        let (label, keys) = (menu.command_label("select_all"), menu.keys("select_all"));
-        menu.child(label, keys, action(FootprintContextAction::SelectAllPads));
-        let (label, keys) = (
-            menu.text(menu_ids::CTX_DESELECT_ALL),
-            menu.keys("unselect_all"),
-        );
-        menu.child(label, keys, action(FootprintContextAction::DeselectAll));
+    for (label, key, tool) in [
+        (menu_ids::CTX_FP_PAD, "P", PadsTool::PlacePad),
+        (menu_ids::CTX_FP_TRACK, "T", PadsTool::PlaceTrack),
+        (menu_ids::CTX_SHAPE_ARC, "A", PadsTool::PlaceArc),
+        (menu_ids::CTX_FP_POLYGON_REGION, "R", PadsTool::PlacePolygon),
+        (menu_ids::CTX_FP_STRING_TEXT, "S", PadsTool::PlaceString),
+    ] {
+        let text = menu.text(label);
+        menu.child(text, key.to_string(), FootprintEditorMsg::SetPadsTool(tool));
     }
+}
 
-    if menu.submenu(
+/// Grid ▸ opens the grid step list (the status bar's picker) on this
+/// editor, where the menu stood.
+fn grid_row(menu: &mut Menu<'_>) {
+    let item = DropdownItem::new(
+        menu.text(menu_ids::CTX_FP_GRID),
+        menu.msg(action(FootprintContextAction::OpenGridPicker)),
+    )
+    .icon(ic::icon_dd_align_grid(ICON_THEME))
+    .submenu();
+    menu.push(item, String::new());
+}
+
+/// View ▸: Fit to Window and the zoom pill's steps, about the canvas centre.
+fn view_submenu(menu: &mut Menu<'_>) {
+    if !menu.submenu(
         menu_ids::MENU_VIEW,
         ic::icon_dd_preferences(ICON_THEME),
         FootprintContextSubmenu::View,
     ) {
-        let label = menu.text(menu_ids::CTX_FIT_TO_WINDOW);
-        menu.child(
-            label,
-            "V, F".to_string(),
-            action(FootprintContextAction::FitToWindow),
-        );
+        return;
     }
-
-    // Paste appears only with a pad on the clipboard; it pastes at the
-    // last known cursor position.
-    if has_clipboard {
-        menu.command_row(
-            "paste",
-            ic::icon_dd_paste(ICON_THEME),
-            FootprintEditorMsg::PastePad,
-        );
-        menu.separator();
-    }
-    menu.command_row_without_keys(
-        "edit_selected_object_properties",
-        ic::icon_dd_properties(ICON_THEME),
-        FootprintEditorMsg::CloseContextMenu,
+    let label = menu.text(menu_ids::CTX_FIT_TO_WINDOW);
+    menu.child(
+        label,
+        "V, F".to_string(),
+        action(FootprintContextAction::FitToWindow),
     );
+    // These rows borrow the zoom commands' text but not their keys: the
+    // keys zoom about the cursor, a row about the canvas centre.
+    for (id, zoom) in [
+        ("zoom_in_at_cursor", FootprintContextAction::ZoomIn),
+        ("zoom_out_at_cursor", FootprintContextAction::ZoomOut),
+    ] {
+        let label = menu.command_label(id);
+        menu.child(label, String::new(), action(zoom));
+    }
 }
 
 fn pad_rows(menu: &mut Menu<'_>, header: String, has_clipboard: bool) {
     menu.entries.push(DropdownEntry::Header(header));
     menu.separator();
+    selection_transform_rows(menu);
+    menu.separator();
 
-    // The selection: transforms first, as on the active bar's Move menu.
+    menu.command_row_without_keys(
+        "edit_selected_object_properties",
+        ic::icon_dd_properties(ICON_THEME),
+        action(FootprintContextAction::OpenProperties),
+    );
+    pad_actions_submenu(menu);
+    menu.clipboard_row("cut", ic::icon_dd_cut(ICON_THEME), PadClipboardOp::Cut);
+    menu.clipboard_row("copy", ic::icon_dd_copy(ICON_THEME), PadClipboardOp::Copy);
+    if has_clipboard {
+        menu.clipboard_row(
+            "paste",
+            ic::icon_dd_paste(ICON_THEME),
+            PadClipboardOp::Paste,
+        );
+    }
+    menu.command_greyed_because(
+        "find_similar_objects",
+        ic::icon_dd_find_similar(ICON_THEME),
+        menu_ids::CTX_FP_FIND_SIMILAR_UNAVAILABLE,
+    );
+    menu.separator();
+    menu.command_row(
+        "delete_selection",
+        ic::icon_dd_delete(ICON_THEME),
+        FootprintEditorMsg::DeleteSelected,
+    );
+}
+
+/// The selection's transforms, first, as on the active bar's Move menu.
+fn selection_transform_rows(menu: &mut Menu<'_>) {
     menu.pick(
         menu_ids::CTX_FP_MOVE_BY,
         ic::icon_dd_move_xy(ICON_THEME),
@@ -205,7 +277,7 @@ fn pad_rows(menu: &mut Menu<'_>, header: String, has_clipboard: bool) {
     menu.pick(
         menu_ids::CTX_FP_ROTATE_SELECTION,
         ic::icon_dd_rotate(ICON_THEME),
-        space.clone(),
+        space,
         SelectionAction::Rotate,
     );
     menu.pick(
@@ -227,86 +299,59 @@ fn pad_rows(menu: &mut Menu<'_>, header: String, has_clipboard: bool) {
         String::new(),
         SelectionAction::EditSketch,
     );
-    menu.separator();
+}
 
-    menu.command_row_without_keys(
-        "edit_selected_object_properties",
-        ic::icon_dd_properties(ICON_THEME),
-        FootprintEditorMsg::CloseContextMenu,
-    );
-    // Pad Actions ▸: rotate and flip wired; Custom Pad and Thermal
-    // Connection Points wait for their subsystems.
-    if menu.submenu(
+/// Pad Actions ▸: rotate and flip act; Custom Pad and Thermal Connection
+/// Points are greyed, each with its reason.
+fn pad_actions_submenu(menu: &mut Menu<'_>) {
+    if !menu.submenu(
         menu_ids::CTX_FP_PAD_ACTIONS,
         ic::icon_dd_part_actions(ICON_THEME),
         FootprintContextSubmenu::PadActions,
     ) {
-        let rows = [
-            (
-                menu_ids::CTX_FP_ROTATE_90,
-                space,
-                FootprintEditorMsg::ActiveBarRotateSelection,
-            ),
-            (
-                menu_ids::CTX_FP_FLIP_LAYER,
-                "X".to_string(),
-                FootprintEditorMsg::ActiveBarFlipSelection,
-            ),
-            (
-                menu_ids::CTX_FP_CUSTOM_PAD,
-                String::new(),
-                FootprintEditorMsg::CloseContextMenu,
-            ),
-            (
-                menu_ids::CTX_FP_THERMAL_POINTS,
-                String::new(),
-                FootprintEditorMsg::CloseContextMenu,
-            ),
-        ];
-        for (label, keys, msg) in rows {
-            let text = menu.text(label);
-            menu.child(text, keys, msg);
-        }
+        return;
     }
-    menu.command_row(
-        "cut",
-        ic::icon_dd_cut(ICON_THEME),
-        FootprintEditorMsg::CutPad,
+    let space = menu.text(key_ids::KEY_SPACE);
+    let rotate = menu.text(menu_ids::CTX_FP_ROTATE_90);
+    menu.child(rotate, space, FootprintEditorMsg::ActiveBarRotateSelection);
+    let flip = menu.text(menu_ids::CTX_FP_FLIP_LAYER);
+    menu.child(
+        flip,
+        "X".to_string(),
+        FootprintEditorMsg::ActiveBarFlipSelection,
     );
-    menu.command_row(
-        "copy",
-        ic::icon_dd_copy(ICON_THEME),
-        FootprintEditorMsg::CopyPad,
+    menu.child_greyed_because(
+        menu_ids::CTX_FP_CUSTOM_PAD,
+        menu_ids::CTX_FP_CUSTOM_PAD_UNSUPPORTED,
     );
-    if has_clipboard {
-        menu.command_row(
-            "paste",
-            ic::icon_dd_paste(ICON_THEME),
-            FootprintEditorMsg::PastePad,
-        );
-    }
-    menu.command_disabled("find_similar_objects", ic::icon_dd_find_similar(ICON_THEME));
-    menu.separator();
-    menu.command_row(
-        "delete_selection",
-        ic::icon_dd_delete(ICON_THEME),
-        FootprintEditorMsg::DeleteSelected,
+    menu.child_greyed_because(
+        menu_ids::CTX_FP_THERMAL_POINTS,
+        menu_ids::CTX_FP_THERMAL_POINTS_IN_PROPERTIES,
     );
 }
 
 fn silk_rows(menu: &mut Menu<'_>, header: String, delete: Option<FootprintEditorMsg>) {
     menu.entries.push(DropdownEntry::Header(header));
     menu.separator();
-    menu.command_disabled(
+    menu.command_row_without_keys(
         "edit_selected_object_properties",
         ic::icon_dd_properties(ICON_THEME),
+        action(FootprintContextAction::OpenProperties),
     );
-    menu.command_disabled("find_similar_objects", ic::icon_dd_find_similar(ICON_THEME));
+    menu.command_greyed_because(
+        "find_similar_objects",
+        ic::icon_dd_find_similar(ICON_THEME),
+        menu_ids::CTX_FP_FIND_SIMILAR_UNAVAILABLE,
+    );
     menu.separator();
     // A baked entry comes back with the next bake: not deletable.
     match delete {
         Some(msg) => menu.command_row("delete_selection", ic::icon_dd_delete(ICON_THEME), msg),
-        None => menu.command_disabled("delete_selection", ic::icon_dd_delete(ICON_THEME)),
+        None => menu.command_greyed_because(
+            "delete_selection",
+            ic::icon_dd_delete(ICON_THEME),
+            menu_ids::CTX_FP_SILK_BAKED,
+        ),
     }
 }
 
@@ -410,7 +455,14 @@ impl Menu<'_> {
         self.push(item, keys);
     }
 
-    /// A command row that shows no key: the row does not run the command.
+    /// A Cut, Copy or Paste row: the command's text and key; the row
+    /// closes the menu, then runs `op`.
+    fn clipboard_row(&mut self, id: &'static str, icon: Handle, op: PadClipboardOp) {
+        self.command_row(id, icon, action(FootprintContextAction::Clipboard(op)));
+    }
+
+    /// A command row that shows no key: the row runs its own action, which
+    /// the command's key may not run in this editor.
     fn command_row_without_keys(
         &mut self,
         id: &'static str,
@@ -421,11 +473,16 @@ impl Menu<'_> {
         self.row(label, icon, String::new(), msg);
     }
 
-    fn command_disabled(&mut self, id: &'static str, icon: Handle) {
+    /// A command row greyed because it cannot run here, with `reason` as
+    /// its tooltip; it keeps the command's text and key.
+    fn command_greyed_because(&mut self, id: &'static str, icon: Handle, reason: MessageId) {
         let item = DropdownItem::passive(self.command_label(id))
             .icon(icon)
-            .disabled(true);
-        self.entries.push(DropdownEntry::Item(item));
+            .disabled(true)
+            .tooltip(self.text(reason))
+            .command(id);
+        let keys = self.keys(id);
+        self.push(item, keys);
     }
 
     /// A row acting on the selection: closes the menu, then runs `pick`.
@@ -456,6 +513,15 @@ impl Menu<'_> {
     fn child(&mut self, label: String, keys: String, msg: FootprintEditorMsg) {
         let item = DropdownItem::new(format!("  {label}"), self.msg(msg));
         self.push(item, keys);
+    }
+
+    /// A row of an open submenu greyed because it cannot run here, with
+    /// `reason` as its tooltip.
+    fn child_greyed_because(&mut self, label: MessageId, reason: MessageId) {
+        let item = DropdownItem::passive(format!("  {}", self.text(label)))
+            .disabled(true)
+            .tooltip(self.text(reason));
+        self.entries.push(DropdownEntry::Item(item));
     }
 }
 

@@ -244,7 +244,10 @@ ctx-fp-pad = Pad
 ctx-fp-track = Track
 ctx-fp-polygon-region = Polygon (Region)
 ctx-fp-string-text = String (Text)
-ctx-fp-selection = Selection
+# Empty-canvas menu: the launcher of the grid step list.
+ctx-fp-grid = Grid
+# Tooltip of the greyed Paste row when the clipboard holds no pad.
+ctx-fp-paste-no-pad = The clipboard holds no pad to paste
 # Header of the menu on a pad. { $number } is the pad number.
 ctx-fp-pad-header = Pad { $number }
 ctx-fp-pad-actions = Pad Actions
@@ -252,6 +255,11 @@ ctx-fp-rotate-90 = Rotate 90°
 ctx-fp-flip-layer = Flip Layer
 ctx-fp-custom-pad = Custom Pad from Outline...
 ctx-fp-thermal-points = Thermal Connection Points...
+# Tooltips of the greyed rows of the menu on a pad or a silkscreen graphic.
+ctx-fp-custom-pad-unsupported = A pad cannot be made from a drawn outline
+ctx-fp-thermal-points-in-properties = Set the pad's thermal relief in the Properties panel
+ctx-fp-find-similar-unavailable = Find Similar Objects does not search a footprint
+ctx-fp-silk-baked = The sketch draws this graphic; change it in Sketch mode
 # Header of the menu on a silkscreen graphic. { $kind } is one of the kinds below.
 ctx-fp-silk-header = { $kind } (silk)
 ctx-fp-silk-unknown = Silk graphic { $index }
