@@ -254,7 +254,7 @@ impl LocalGuard {
                 home: &self.home,
                 carried: &self.carried,
                 at_old: &self.plain.found[..tips.len()],
-                bare: &guard.bare_when_plain,
+                bare: &guard.may_be_bare,
             },
             |tip| guard.was_connected(tip),
         );
