@@ -1,5 +1,5 @@
 //! The Paste Array card (#2527): Layout (copies, spacing), a preview that
-//! takes a drag of copy 2 and edits on its values (mockup row 69), Numbering
+//! takes a drag of copy 1 and edits on its values (mockup row 69), Numbering
 //! (count up, step, designators), a worked example, and a footer that says
 //! what the paste places.
 
@@ -785,7 +785,7 @@ mod tests {
             .collect()
     }
 
-    /// Mockup row 69: the caption says the drawing takes a drag of copy 2
+    /// Mockup row 69: the caption says the drawing takes a drag of copy 1
     /// and a click on a value.
     #[test]
     fn the_preview_caption_names_the_drag_and_the_click() {

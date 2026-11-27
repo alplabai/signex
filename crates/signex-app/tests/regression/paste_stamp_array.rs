@@ -138,6 +138,8 @@ fn paste_array_reads_the_spacing_in_the_active_unit() {
         PasteArrayMsg::ApplyPressed,
     )));
     let doc = app.document_state.active_engine().unwrap().document();
+    // Copies 1 is one new copy beside the original (#3157).
+    assert_eq!(doc.symbols.len(), 5 + 1, "Copies 1 places one copy");
     assert!((doc.symbols[5].position.x - (doc.symbols[0].position.x + 2.54)).abs() < 1e-9);
 }
 
@@ -145,8 +147,11 @@ fn paste_array_reads_the_spacing_in_the_active_unit() {
 fn invalid_paste_array_input_places_nothing_and_says_why() {
     let _ = signex_app::diagnostics::init_logging();
     for (count, dx, reason) in [
-        ("0", "10", "Copies must be a whole number"),
-        ("0", "10", "the new copies beside the original"),
+        (
+            "0",
+            "10",
+            "Copies must be a whole number from 1 to 999: the new copies",
+        ),
         ("1000", "10", "Copies must be a whole number"),
         ("3", "nan", "X spacing must be a number"),
         ("3", "inf", "X spacing must be a number"),

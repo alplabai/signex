@@ -59,7 +59,7 @@ pub struct PasteArrayState {
     pub hover: IllustrationHover,
     /// The preview is drawn at its taller size.
     pub preview_expanded: bool,
-    /// Copy 2 is held on the preview.
+    /// Copy 1, the first new copy, is held on the preview.
     pub preview_drag: Option<PreviewDrag>,
     /// The value being typed on the preview, and its text from before.
     pub preview_edit: Option<(PasteArrayField, String)>,
@@ -136,9 +136,9 @@ impl PasteArrayState {
         }
     }
 
-    /// Copy 2 was pressed at `at`, in pixels in a drawing of `scale` pixels
-    /// per mm. A dialog whose spacing does not parse has no copy 2 to hold.
-    pub fn grab_copy_two(&mut self, at: (f64, f64), scale: f64) {
+    /// Copy 1 was pressed at `at`, in pixels in a drawing of `scale` pixels
+    /// per mm. A dialog whose spacing does not parse has no copy 1 to hold.
+    pub fn grab_first_copy(&mut self, at: (f64, f64), scale: f64) {
         self.preview_drag = self.input().ok().map(|input| PreviewDrag {
             press: at,
             scale,
@@ -146,9 +146,9 @@ impl PasteArrayState {
         });
     }
 
-    /// The held copy 2 moved to `at`, in pixels in the drawing: the spacing
+    /// The held copy 1 moved to `at`, in pixels in the drawing: the spacing
     /// follows, snapped to the drag step, in the dialog's unit.
-    pub fn drag_copy_two(&mut self, at: (f64, f64)) {
+    pub fn drag_first_copy(&mut self, at: (f64, f64)) {
         let Some(drag) = self.preview_drag else {
             return;
         };
@@ -305,15 +305,15 @@ pub enum PasteArrayMsg {
     PreviewHovered(IllustrationMsg),
     /// The preview's expand button was pressed.
     PreviewExpandToggled,
-    /// Copy 2 was pressed on the preview at `at`, in pixels in the drawing,
+    /// Copy 1 was pressed on the preview at `at`, in pixels in the drawing,
     /// which drew `scale` pixels per mm.
     PreviewCopyGrabbed {
         at: (f64, f64),
         scale: f64,
     },
-    /// The held copy 2 was dragged to this point, in pixels in the drawing.
+    /// The held copy 1 was dragged to this point, in pixels in the drawing.
     PreviewCopyDragged((f64, f64)),
-    /// The held copy 2 was let go.
+    /// The held copy 1 was let go.
     PreviewCopyDropped,
     /// A value drawn on the preview was clicked, to be typed there.
     PreviewValueClicked(PasteArrayField),
@@ -479,14 +479,14 @@ mod tests {
         assert_eq!(s.step, "1", "a 0 preference turns on with 1");
     }
 
-    /// Mockup row 69: dragging copy 2 writes the spacing fields, snapped to
+    /// Mockup row 69: dragging copy 1 writes the spacing fields, snapped to
     /// 1.27 mm and in the dialog's unit; the drop ends the drag.
     #[test]
-    fn dragging_copy_two_sets_the_spacing_fields() {
+    fn dragging_first_copy_sets_the_spacing_fields() {
         let mut s = state();
-        // Pressed at 10 px per mm with copy 2 at 10 mm, moved 5 mm right and
+        // Pressed at 10 px per mm with copy 1 at 10 mm, moved 5 mm right and
         // 2.5 mm down.
-        s.grab_copy_two((110.0, 5.0), 10.0);
+        s.grab_first_copy((110.0, 5.0), 10.0);
         assert_eq!(
             s.preview_drag,
             Some(PreviewDrag {
@@ -495,12 +495,12 @@ mod tests {
                 start: (10.0, 0.0),
             })
         );
-        s.drag_copy_two((160.0, 30.0));
+        s.drag_first_copy((160.0, 30.0));
         let input = s.input().unwrap();
         assert!((input.dx_mm - 15.24).abs() < 1e-9, "{}", input.dx_mm);
         assert!((input.dy_mm - 2.54).abs() < 1e-9, "{}", input.dy_mm);
         s.preview_drag = None;
-        s.drag_copy_two((40.0, 40.0));
+        s.drag_first_copy((40.0, 40.0));
         assert!(
             (s.input().unwrap().dx_mm - 15.24).abs() < 1e-9,
             "no drag held"
@@ -508,14 +508,14 @@ mod tests {
 
         let mut mil =
             PasteArrayState::new(Unit::Mil, 2.54, 0.0, 1, PasteDesignators::Keep, 3, None);
-        mil.grab_copy_two((25.4, 0.0), 10.0);
-        mil.drag_copy_two((50.8, 0.0));
+        mil.grab_first_copy((25.4, 0.0), 10.0);
+        mil.drag_first_copy((50.8, 0.0));
         assert_eq!(mil.x_spacing, length_field_text(5.08, Unit::Mil));
 
         let mut bad = state();
         bad.x_spacing = "x".to_owned();
-        bad.grab_copy_two((1.0, 1.0), 10.0);
-        assert_eq!(bad.preview_drag, None, "no copy 2 to hold");
+        bad.grab_first_copy((1.0, 1.0), 10.0);
+        assert_eq!(bad.preview_drag, None, "no copy 1 to hold");
     }
 
     /// Mockup row 69: a value typed on the drawing is the field's own text;
