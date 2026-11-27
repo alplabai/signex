@@ -56,6 +56,7 @@ fn resistor_symbol() -> signex_library::primitive::Symbol {
         },
         stroke_width: 0.1,
         fill: None,
+        unfilled: false,
         part_number: 1,
     });
     symbol

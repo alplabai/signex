@@ -83,7 +83,7 @@ fn escape_closes_an_inline_editor_unit_menu() {
     let (mut app, _task) = Signex::new();
     let root = PathBuf::from("menu-escape").join("Lib.snxlib");
     let row = row();
-    let address = EditorAddress::new(root.clone(), "R".into(), row.row_id);
+    let address = EditorAddress::new(root.clone(), "R".into(), signex_library::RowId(row.row_id));
     let mut editor = ComponentPreviewState::from_row(root, "R".into(), row);
     editor.params_unit_menu = Some("value".into());
     app.library.editors.insert(address.clone(), editor);

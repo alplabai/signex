@@ -72,7 +72,7 @@ fn address(state: &ComponentPreviewState) -> EditorAddress {
     EditorAddress::new(
         state.library_path.clone(),
         state.table.clone(),
-        state.row.row_id,
+        signex_library::RowId(state.row.row_id),
     )
 }
 
