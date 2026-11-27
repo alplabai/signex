@@ -5,9 +5,11 @@
 //! `docs/architecture/snxblk-format.md`, "Routing".
 
 use std::cmp::Ordering;
-use std::collections::BinaryHeap;
+use std::collections::{BinaryHeap, HashMap};
 
-use super::geometry::{Axis, DiagramBox};
+use uuid::Uuid;
+
+use super::geometry::{Axis, DiagramBox, distance_to_segment};
 use super::{Block, BlockDiagram, BlockPort, Connection, PortSide};
 use crate::schematic::Point;
 
@@ -20,8 +22,9 @@ pub const ROUTE_CLEARANCE_MM: f64 = 4.0;
 const BEND_COST_MM: f64 = 10.0;
 
 /// A diagram with more blocks than this is not searched for detours; its
-/// routes are the plain ones.
-const MAX_SEARCHED_BLOCKS: usize = 200;
+/// routes are the plain ones. The detour grid has at most
+/// `(2 * blocks + 3)^2` nodes, so this keeps one search near 70k states.
+const MAX_SEARCHED_BLOCKS: usize = 64;
 
 /// Lengths closer than this are equal.
 const SAME_MM: f64 = 1e-9;
@@ -139,13 +142,36 @@ impl BlockDiagram {
         Some(self.route_label_point(&route))
     }
 
+    /// Every connection's route and label point, worked out once: what a
+    /// view that draws and hit-tests the diagram each frame keeps until the
+    /// diagram changes, so it does not search again.
+    pub fn routes(&self) -> DiagramRoutes {
+        let routed: Vec<RoutedConnection> = self
+            .connections
+            .iter()
+            .filter_map(|link| {
+                let points = self.route(link)?;
+                let label = self.route_label_point(&points);
+                Some(RoutedConnection {
+                    id: link.id,
+                    points,
+                    label,
+                })
+            })
+            .collect();
+        let index = routed.iter().enumerate().map(|(i, r)| (r.id, i)).collect();
+        DiagramRoutes { routed, index }
+    }
+
     /// Where the label of a connection drawn along `route` sits: the middle
     /// of its longest level segment no block covers, else of its longest
     /// segment no block covers, else of its longest segment; the first of
-    /// equal ones.
+    /// equal ones. A straight run counts as one segment however many
+    /// points it passes.
     pub fn route_label_point(&self, route: &[Point]) -> Point {
         let covered = |p: Point| self.blocks.iter().any(|b| b.bounds().contains(p));
-        let segments: Vec<(Point, Point)> = route
+        let merged = straightened(route.to_vec());
+        let segments: Vec<(Point, Point)> = merged
             .windows(2)
             .map(|w| (w[0], w[1]))
             .filter(|(a, b)| length(*a, *b) > SAME_MM)
@@ -168,6 +194,49 @@ impl BlockDiagram {
             Some((a, b)) => middle(a, b),
             None => route.first().copied().unwrap_or(Point::ZERO),
         }
+    }
+}
+
+/// One connection as routed: its route and where its label sits.
+#[derive(Debug, Clone, PartialEq)]
+pub struct RoutedConnection {
+    pub id: Uuid,
+    pub points: Vec<Point>,
+    pub label: Point,
+}
+
+/// The routes of one state of a diagram, from [`BlockDiagram::routes`].
+#[derive(Debug, Clone, Default)]
+pub struct DiagramRoutes {
+    /// In the diagram's connection order; a connection with an end not in
+    /// the diagram has none.
+    routed: Vec<RoutedConnection>,
+    index: HashMap<Uuid, usize>,
+}
+
+impl DiagramRoutes {
+    /// Connection `id` as routed.
+    pub fn get(&self, id: Uuid) -> Option<&RoutedConnection> {
+        self.index.get(&id).map(|i| &self.routed[*i])
+    }
+
+    /// The connection whose route passes within `tolerance` mm of `p`,
+    /// nearest first; a later connection wins a tie.
+    pub fn connection_at(&self, p: Point, tolerance: f64) -> Option<Uuid> {
+        self.routed
+            .iter()
+            .rev()
+            .map(|r| {
+                let d = r
+                    .points
+                    .windows(2)
+                    .map(|w| distance_to_segment(p, w[0], w[1]))
+                    .fold(f64::INFINITY, f64::min);
+                (r.id, d)
+            })
+            .filter(|(_, d)| *d <= tolerance)
+            .min_by(|(_, a), (_, b)| a.total_cmp(b))
+            .map(|(id, _)| id)
     }
 }
 
@@ -246,14 +315,22 @@ impl PartialOrd for Queued {
 
 /// The lines a detour may run along, a clearance outside every block's
 /// sides and through both ends, and the points where they cross. A node
-/// is a crossing, numbered row by row.
+/// is a crossing, numbered row by row. The steps that pass through a block
+/// are closed once, when the grid is made, so the search never tests a
+/// step against every block.
 struct Grid {
     xs: Vec<f64>,
     ys: Vec<f64>,
+    /// By node: whether the step to the next node right is closed.
+    closed_right: Vec<bool>,
+    /// By node: whether the step to the next node down is closed.
+    closed_down: Vec<bool>,
 }
 
 impl Grid {
-    fn new(start: Point, goal: Point, blocks: &[DiagramBox]) -> Self {
+    /// The grid from `start` to `goal`, its steps through any of `blocks`
+    /// grown by `keep_off` closed.
+    fn new(start: Point, goal: Point, blocks: &[DiagramBox], keep_off: f64) -> Self {
         let mut xs = vec![start.x, goal.x, (start.x + goal.x) / 2.0];
         let mut ys = vec![start.y, goal.y, (start.y + goal.y) / 2.0];
         for area in blocks {
@@ -262,9 +339,46 @@ impl Grid {
             xs.extend([area.x - ROUTE_CLEARANCE_MM, right]);
             ys.extend([area.y - ROUTE_CLEARANCE_MM, bottom]);
         }
-        Self {
-            xs: sorted_once(xs),
-            ys: sorted_once(ys),
+        let (xs, ys) = (sorted_once(xs), sorted_once(ys));
+        let nodes = xs.len() * ys.len();
+        let mut grid = Self {
+            xs,
+            ys,
+            closed_right: vec![false; nodes],
+            closed_down: vec![false; nodes],
+        };
+        for area in blocks {
+            grid.close_through(area.grown(keep_off));
+        }
+        grid
+    }
+
+    /// Closes every step that passes through the inside of `area` (its
+    /// edge does not count), as [`crosses`] reads it.
+    fn close_through(&mut self, area: DiagramBox) {
+        let (left, right) = (area.x + SAME_MM, area.x + area.width - SAME_MM);
+        let (top, bottom) = (area.y + SAME_MM, area.y + area.height - SAME_MM);
+        let width = self.xs.len();
+        for j in lines_inside(&self.ys, top, bottom) {
+            for i in steps_over(&self.xs, left, right) {
+                self.closed_right[j * width + i] = true;
+            }
+        }
+        for i in lines_inside(&self.xs, left, right) {
+            for j in steps_over(&self.ys, top, bottom) {
+                self.closed_down[j * width + i] = true;
+            }
+        }
+    }
+
+    /// Whether the step from `node` to its neighbour `next`, going
+    /// `heading`, is open.
+    fn open(&self, node: usize, next: usize, heading: Heading) -> bool {
+        match heading {
+            Heading::Right => !self.closed_right[node],
+            Heading::Left => !self.closed_right[next],
+            Heading::Down => !self.closed_down[node],
+            Heading::Up => !self.closed_down[next],
         }
     }
 
@@ -305,20 +419,35 @@ fn sorted_once(mut lines: Vec<f64>) -> Vec<f64> {
     lines
 }
 
+/// The indices of the sorted `lines` strictly between `low` and `high`.
+fn lines_inside(lines: &[f64], low: f64, high: f64) -> std::ops::Range<usize> {
+    lines.partition_point(|v| *v <= low)..lines.partition_point(|v| *v < high)
+}
+
+/// The steps between neighbouring sorted `lines` (step `k` runs from line
+/// `k` to line `k + 1`) that overlap the open span `low`..`high`.
+fn steps_over(lines: &[f64], low: f64, high: f64) -> std::ops::Range<usize> {
+    let first = lines.partition_point(|v| *v <= low).saturating_sub(1);
+    let end = lines
+        .partition_point(|v| *v < high)
+        .min(lines.len().saturating_sub(1));
+    first..end
+}
+
 /// The shortest route from `a` to `b` with the fewest turns that keeps
 /// half a clearance off every block in `blocks`, along the [`Grid`]. Each
 /// end leaves straight for a clearance first. `None` when there is none.
 fn detour(a: RouteEnd, b: RouteEnd, blocks: &[DiagramBox]) -> Option<Vec<Point>> {
     let keep_off = ROUTE_CLEARANCE_MM / 2.0;
-    let blocked = |p: Point, q: Point| blocks.iter().any(|area| crosses(p, q, *area, keep_off));
+    let inside = |p: Point| blocks.iter().any(|area| crosses(p, p, *area, keep_off));
     let start = a.out.step(a.at, ROUTE_CLEARANCE_MM);
     let goal = b.out.step(b.at, ROUTE_CLEARANCE_MM);
-    if blocked(start, start) || blocked(goal, goal) {
+    if inside(start) || inside(goal) {
         return None;
     }
-    let grid = Grid::new(start, goal, blocks);
+    let grid = Grid::new(start, goal, blocks, keep_off);
     let (first, last) = (grid.node_at(start)?, grid.node_at(goal)?);
-    let nodes = search(&grid, (first, a.out), (last, b.out.reverse()), &blocked)?;
+    let nodes = search(&grid, (first, a.out), (last, b.out.reverse()))?;
     let mut route = vec![a.at];
     route.extend(nodes.into_iter().map(|n| grid.point(n)));
     route.push(b.at);
@@ -326,15 +455,11 @@ fn detour(a: RouteEnd, b: RouteEnd, blocks: &[DiagramBox]) -> Option<Vec<Point>>
 }
 
 /// The cheapest walk over `grid` from `start`, leaving on its heading, to
-/// `goal`, arriving on its heading or paying a turn: each step costs its
-/// length, each turn [`BEND_COST_MM`]; a step `blocked` refuses is not
-/// taken. The nodes in order; `None` when `goal` cannot be reached.
-fn search(
-    grid: &Grid,
-    start: (usize, Heading),
-    goal: (usize, Heading),
-    blocked: &dyn Fn(Point, Point) -> bool,
-) -> Option<Vec<usize>> {
+/// `goal`, arriving on its heading or paying a turn, never against it (the
+/// last leg would double back): each step costs its length, each turn
+/// [`BEND_COST_MM`]; a closed step is not taken. The nodes in order;
+/// `None` when `goal` cannot be reached.
+fn search(grid: &Grid, start: (usize, Heading), goal: (usize, Heading)) -> Option<Vec<usize>> {
     // A state is a node and the heading the walk arrived on.
     let headings = Heading::ALL.len();
     let state = |node: usize, h: Heading| node * headings + h.index();
@@ -360,7 +485,7 @@ fn search(
             continue;
         }
         let (node, heading) = (here / headings, Heading::ALL[here % headings]);
-        if node == goal.0 {
+        if node == goal.0 && heading != goal.1.reverse() {
             let total = spent + turn(heading, goal.1);
             if best.is_none_or(|(c, _)| total < c) {
                 best = Some((total, here));
@@ -370,10 +495,10 @@ fn search(
             let Some(next_node) = grid.neighbour(node, next_heading) else {
                 continue;
             };
-            let (p, q) = (grid.point(node), grid.point(next_node));
-            if blocked(p, q) {
+            if !grid.open(node, next_node, next_heading) {
                 continue;
             }
+            let (p, q) = (grid.point(node), grid.point(next_node));
             let next = state(next_node, next_heading);
             let total = spent + length(p, q) + turn(heading, next_heading);
             if total < cost[next] {
@@ -414,4 +539,53 @@ fn straightened(route: Vec<Point>) -> Vec<Point> {
         out.push(p);
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// One row of three nodes, 10 mm apart: no turn is possible.
+    fn row_of_three() -> Grid {
+        Grid {
+            xs: vec![0.0, 10.0, 20.0],
+            ys: vec![0.0],
+            closed_right: vec![false; 3],
+            closed_down: vec![false; 3],
+        }
+    }
+
+    #[test]
+    fn the_walk_reaches_a_goal_it_arrives_at_along_its_heading() {
+        let walk = search(&row_of_three(), (0, Heading::Right), (1, Heading::Right));
+        assert_eq!(walk, Some(vec![0, 1]));
+    }
+
+    #[test]
+    fn the_walk_never_arrives_against_the_goal_heading() {
+        // Arriving at node 1 heading right, the last leg to a block on its
+        // left would double back: no route, rather than one turn.
+        let walk = search(&row_of_three(), (0, Heading::Right), (1, Heading::Left));
+        assert_eq!(walk, None);
+    }
+
+    #[test]
+    fn a_closed_step_is_not_taken() {
+        let mut grid = row_of_three();
+        grid.close_through(DiagramBox {
+            x: 12.0,
+            y: -1.0,
+            width: 2.0,
+            height: 2.0,
+        });
+        assert_eq!(grid.closed_right, [false, true, false]);
+        assert_eq!(
+            search(&grid, (0, Heading::Right), (2, Heading::Right)),
+            None
+        );
+        assert_eq!(
+            search(&grid, (0, Heading::Right), (1, Heading::Right)),
+            Some(vec![0, 1])
+        );
+    }
 }

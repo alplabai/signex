@@ -203,22 +203,11 @@ impl BlockDiagram {
     }
 
     /// The connection whose route passes within `tolerance` mm of `p`,
-    /// nearest first; a later connection wins a tie.
+    /// nearest first; a later connection wins a tie. Routes every
+    /// connection: a view asking each frame keeps [`Self::routes`] and asks
+    /// [`super::DiagramRoutes::connection_at`] instead.
     pub fn connection_at(&self, p: Point, tolerance: f64) -> Option<Uuid> {
-        self.connections
-            .iter()
-            .rev()
-            .filter_map(|link| {
-                let route = self.route(link)?;
-                let d = route
-                    .windows(2)
-                    .map(|w| distance_to_segment(p, w[0], w[1]))
-                    .fold(f64::INFINITY, f64::min);
-                Some((link.id, d))
-            })
-            .filter(|(_, d)| *d <= tolerance)
-            .min_by(|(_, a), (_, b)| a.total_cmp(b))
-            .map(|(id, _)| id)
+        self.routes().connection_at(p, tolerance)
     }
 
     /// The group whose frame's edge passes within `tolerance` mm of `p`.

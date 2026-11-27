@@ -10,6 +10,7 @@
 
 mod canvas;
 mod canvas_review;
+mod canvas_routes;
 mod commands;
 mod edit;
 mod export;
@@ -276,7 +277,11 @@ impl<'a> OpenDiagram<'a> {
     /// The parts of `block`'s linked sheet as the last hierarchy read found
     /// them; `None` for a block with no linked sheet, or before any read.
     // TODO(#3179 integration): read `self.tab.sync`'s derived diagram here
-    // (`DerivedDiagram::parts_by_sheet`) instead of the separate store.
+    // (`DerivedDiagram::parts_by_sheet`) instead of the separate store, and
+    // delete the store with all its writers in the same change: the
+    // `parts` field above, `DocumentViewState::block_diagram_parts`, its
+    // default in `bootstrap/new.rs`, the insert in
+    // `block_diagram_sync/tab_merge.rs` and the remove in `tab.rs`.
     pub(crate) fn parts_of(
         &self,
         block: &signex_types::block_diagram::Block,

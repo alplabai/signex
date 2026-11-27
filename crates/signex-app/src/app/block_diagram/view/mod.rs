@@ -13,6 +13,9 @@ mod properties;
 mod review;
 mod toolbar;
 
+#[cfg(test)]
+pub(super) use hierarchy::row_ink;
+
 use std::path::PathBuf;
 
 use iced::widget::{container, row, stack};

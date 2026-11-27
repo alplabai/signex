@@ -116,6 +116,52 @@ fn a_connection_with_nothing_in_the_way_keeps_the_plain_route() {
 }
 
 #[test]
+fn a_straight_connection_carries_its_label_at_its_middle() {
+    // A straight run is one segment, not two level halves: the label sits
+    // halfway along it, from the canvas's route and from the export's
+    // (the same route with its repeated point dropped).
+    let mut ids = SequentialIds::default();
+    let (mut d, [power_in, regulator, ..]) = row_of_four(&mut ids);
+    let c = d
+        .connect(
+            &mut ids,
+            edge(power_in),
+            edge(regulator),
+            Interface::Power,
+            "+5V",
+        )
+        .unwrap();
+    let link = d.connection(c).unwrap().clone();
+    assert_eq!(d.label_point(&link), Some(at(50.0, 12.5)));
+    let route = d.route(&link).unwrap();
+    let without_repeats = [route[0], route[1], route[3]];
+    assert_eq!(d.route_label_point(&without_repeats), at(50.0, 12.5));
+}
+
+#[test]
+fn the_routes_read_once_match_each_route() {
+    let mut ids = SequentialIds::default();
+    let (mut d, [power_in, regulator, _, load]) = row_of_four(&mut ids);
+    let ends = [(power_in, regulator), (regulator, load), (power_in, load)];
+    let mut links = Vec::new();
+    for (a, b) in ends {
+        let link = d.connect(&mut ids, edge(a), edge(b), Interface::Signal, "");
+        links.push(link.unwrap());
+    }
+    let routes = d.routes();
+    for id in links {
+        let link = d.connection(id).unwrap();
+        let routed = routes.get(id).expect("routed");
+        assert_eq!(Some(&routed.points), d.route(link).as_ref());
+        assert_eq!(Some(routed.label), d.label_point(link));
+        assert_eq!(
+            routes.connection_at(routed.label, 0.5),
+            d.connection_at(routed.label, 0.5)
+        );
+    }
+}
+
+#[test]
 fn ends_on_crossing_axes_meet_in_one_turn() {
     let mut ids = SequentialIds::default();
     let mut d = BlockDiagram::new();
@@ -201,4 +247,14 @@ fn a_connection_with_no_way_around_keeps_the_plain_route() {
     assert_eq!(route.first(), Some(&at(40.0, 12.5)));
     assert_eq!(route.last(), Some(&at(120.0, 12.5)));
     assert!(right_angles(&route));
+    assert_eq!(
+        route,
+        [
+            at(40.0, 12.5),
+            at(80.0, 12.5),
+            at(80.0, 12.5),
+            at(120.0, 12.5)
+        ],
+        "the plain route"
+    );
 }

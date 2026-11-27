@@ -6,7 +6,9 @@
 use std::path::{Path, PathBuf};
 
 use iced::Size;
-use signex_types::block_diagram::encode_block_diagram;
+use signex_types::block_diagram::{
+    Block, BlockDiagram, BlockFields, LinkState, SheetLink, encode_block_diagram,
+};
 use signex_types::schematic::{SchematicSheet, Symbol};
 use signex_types::theme::{ThemeId, theme_tokens};
 use uuid::Uuid;
@@ -111,29 +113,25 @@ fn a_linked_block_lists_its_parts_after_a_resync() {
     assert!(app.block_diagram_parts_lines(&file).is_empty());
 
     send(&mut app, &file, TabEvent::ResyncPressed);
-    for theme in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
-        app.document_view.panel_ctx.tokens = theme_tokens(theme);
-        let lines = app.block_diagram_parts_lines(&file);
-        assert_eq!(
-            lines.get(&regulator).map(String::as_str),
-            Some("U1 TPS54331 · L1 10uH … 3 parts"),
-            "{theme:?}"
-        );
-        assert!(!lines.contains_key(&mcu), "an empty sheet draws no line");
+    let lines = app.block_diagram_parts_lines(&file);
+    assert_eq!(
+        lines.get(&regulator).map(String::as_str),
+        Some("U1 TPS54331 · L1 10uH … 3 parts"),
+    );
+    assert!(!lines.contains_key(&mcu), "an empty sheet draws no line");
 
-        pick(&mut app, &file, regulator);
-        let shown = texts(&app, &file);
-        for expected in ["Parts", "U1 TPS54331", "L1 10uH", "C1 22uF"] {
-            assert!(shown.iter().any(|t| t == expected), "{expected}: {shown:?}");
-        }
-        assert!(!shown.iter().any(|t| t == unread), "{theme:?}");
-        pick(&mut app, &file, mcu);
-        let shown = texts(&app, &file);
-        assert!(
-            shown.iter().any(|t| t == "No parts on this sheet."),
-            "{theme:?}: {shown:?}"
-        );
+    pick(&mut app, &file, regulator);
+    let shown = texts(&app, &file);
+    for expected in ["Parts", "U1 TPS54331", "L1 10uH", "C1 22uF"] {
+        assert!(shown.iter().any(|t| t == expected), "{expected}: {shown:?}");
     }
+    assert!(!shown.iter().any(|t| t == unread));
+    pick(&mut app, &file, mcu);
+    let shown = texts(&app, &file);
+    assert!(
+        shown.iter().any(|t| t == "No parts on this sheet."),
+        "{shown:?}"
+    );
 
     // The parts are view state only: neither the diagram nor its file
     // carries them.
@@ -142,6 +140,78 @@ fn a_linked_block_lists_its_parts_after_a_resync() {
     assert!(!text.contains("TPS54331"), "{text}");
     let saved = std::fs::read_to_string(&file).expect("the file");
     assert!(!saved.contains("TPS54331"));
+}
+
+#[test]
+fn a_picked_hierarchy_row_takes_the_accent_in_light_and_dark() {
+    let (app, _boot) = Signex::new();
+    let mut bodies = Vec::new();
+    for theme in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
+        let tokens = theme_tokens(theme);
+        let look = super::view::Look {
+            tokens: &tokens,
+            i18n: &app.ui_state.i18n,
+        };
+        let picked = super::view::row_ink(look, true);
+        let body = super::view::row_ink(look, false);
+        assert_eq!(picked, crate::styles::ti(tokens.accent), "{theme:?}");
+        assert_eq!(body, crate::styles::ti(tokens.text), "{theme:?}");
+        assert_ne!(picked, body, "{theme:?}: the pick shows");
+        bodies.push(body);
+    }
+    assert_ne!(bodies[0], bodies[1], "each theme has its own body ink");
+}
+
+/// A block whose sheet is linked, with a function: four lines in all.
+fn linked_block(state: LinkState) -> Block {
+    let mut d = BlockDiagram::new();
+    let mut ids = signex_types::object_id::SequentialIds::default();
+    let mut fields = BlockFields::named("Regulator", signex_types::schematic::Point::ZERO);
+    fields.function = "3V3 buck".into();
+    let id = d.add_block(&mut ids, fields).expect("adds");
+    let mut block = d.block(id).expect("the block").clone();
+    block.sheet = Some(SheetLink {
+        sheet: signex_types::document_id::DocumentId::new(),
+        path: "sheets/reg.snxsch".into(),
+        state,
+    });
+    block
+}
+
+#[test]
+fn a_block_draws_its_sheet_lines_only_while_linked_and_while_they_fit() {
+    let tokens = theme_tokens(ThemeId::GraphiteLight);
+    let (app, _boot) = Signex::new();
+    let look = super::view::Look {
+        tokens: &tokens,
+        i18n: &app.ui_state.i18n,
+    };
+    let look = super::view::canvas_look(look, false);
+    let words = |lines: Vec<(&str, iced::Color, f32)>| -> Vec<String> {
+        lines.into_iter().map(|(t, _, _)| t.to_string()).collect()
+    };
+    let parts = Some("U1 TPS54331 · L1 10uH … 3 parts");
+    let block = linked_block(LinkState::Linked);
+    assert_eq!(
+        words(super::canvas::block_lines(look, &block, parts, 9)),
+        ["Regulator", "3V3 buck", "reg.snxsch", parts.unwrap()]
+    );
+    // Three lines of room: the parts line goes first.
+    assert_eq!(
+        words(super::canvas::block_lines(look, &block, parts, 3)),
+        ["Regulator", "3V3 buck", "reg.snxsch"]
+    );
+    // Too small for even two: the name and function still show.
+    assert_eq!(
+        words(super::canvas::block_lines(look, &block, parts, 0)),
+        ["Regulator", "3V3 buck"]
+    );
+    let unlinked = linked_block(LinkState::Unlinked);
+    assert_eq!(
+        words(super::canvas::block_lines(look, &unlinked, None, 9)),
+        ["Regulator", "3V3 buck"],
+        "an unlinked block draws no sheet file"
+    );
 }
 
 #[test]

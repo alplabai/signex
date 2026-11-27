@@ -346,3 +346,37 @@ fn a_connection_past_a_block_is_drawn_around_it_as_on_the_canvas() {
         "the label {label:?} is under a block"
     );
 }
+
+/// #3181: a straight connection's label sits halfway along it, where the
+/// canvas puts it, not halfway along one of its two level halves.
+#[test]
+fn a_straight_connection_is_labelled_at_its_middle_as_on_the_canvas() {
+    let mut diagram = BlockDiagram::new();
+    diagram.blocks = vec![block(1, 0.0, Vec::new()), block(2, 60.0, Vec::new())];
+    diagram.connections = vec![Connection {
+        id: id(4),
+        from: Endpoint {
+            block: id(1),
+            port: None,
+        },
+        to: Endpoint {
+            block: id(2),
+            port: None,
+        },
+        interface: Interface::Power,
+        label: "+5V".to_string(),
+        derived_from: None,
+    }];
+    let drawing = block_diagram_drawing(&diagram, &BlockDiagramLook::default());
+    let label = drawing
+        .marks
+        .iter()
+        .find_map(|mark| match mark {
+            BlockMark::Text { at, text, .. } if text == "+5V" => Some(*at),
+            _ => None,
+        })
+        .expect("the label is drawn");
+    let canvas = diagram.label_point(&diagram.connections[0]).unwrap();
+    assert_eq!(canvas, Point::new(50.0, 10.0), "midway between the blocks");
+    assert_eq!(label, Point::new(canvas.x, canvas.y - LINK_TEXT_MM));
+}

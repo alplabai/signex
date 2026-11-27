@@ -185,10 +185,20 @@ When that route would pass through a block it does not end on, it goes
 around instead: each end leaves straight for `ROUTE_CLEARANCE_MM` (4 mm),
 and the route runs along lines that clearance outside every block, keeping
 half of it off each block, the shortest such route with a turn costing as
-much as 10 mm of length. Where no such route exists (blocks closer than the
-clearance) the plain route is drawn. The label sits on the middle of the
-longest level segment no block covers, else of the longest segment no
-block covers, else of the longest segment; the first of equal ones.
+much as 10 mm of length, never arriving with a last leg that doubles
+back. Where no such route exists (blocks closer than the clearance) the
+plain route is drawn, as it is in a diagram of more than 64 blocks, which
+is not searched. The label sits on the middle of the longest level segment
+no block covers, else of the longest segment no block covers, else of the
+longest segment; the first of equal ones. A straight run is one segment
+however many points it passes, so a straight connection carries its label
+at its middle.
+
+`BlockDiagram::routes` works out every connection's route and label point
+at once. The canvas keeps them for the diagram as it is and works them out
+again only when the diagram differs, so a pan, a zoom or a hit test does
+not search again; the steps of the search grid that pass through a block
+are closed once, when the grid is made.
 
 ## Version
 

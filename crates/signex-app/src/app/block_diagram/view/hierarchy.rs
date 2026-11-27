@@ -5,12 +5,13 @@
 //! read and are never stored in the `.snxblk`.
 
 use iced::widget::row;
-use iced::{Element, Length, Widget as _};
+use iced::{Length, Widget as _};
 use signex_i18n::{UserText, ids};
 use signex_types::block_diagram::{Block, DerivedPart, LinkState};
-use signex_widgets::{Label, button, text};
+use signex_widgets::{button, text};
 
 use super::properties::Items;
+use super::review::note;
 use super::{Look, SP, TS, caption};
 use crate::app::block_diagram::OpenDiagram;
 use crate::app::block_diagram::TabEvent;
@@ -83,12 +84,14 @@ pub(super) fn block_captions(look: Look<'_>, editor: OpenDiagram<'_>) -> BlockCa
         .collect()
 }
 
-/// A note in the secondary ink.
-fn secondary<'a>(look: Look<'a>, line: impl Into<Label<'a>>) -> Element<'a, TabEvent> {
-    text(line)
-        .size(TS.dense)
-        .color(ti(look.tokens.text_secondary))
-        .boxed()
+/// The ink of a Hierarchy row's block name: the accent while the block is
+/// picked, the body ink otherwise.
+pub(in crate::app::block_diagram) fn row_ink(look: Look<'_>, picked: bool) -> iced::Color {
+    if picked {
+        ti(look.tokens.accent)
+    } else {
+        ti(look.tokens.text)
+    }
 }
 
 /// The Hierarchy section: one row per block linked to a sheet, its
@@ -103,18 +106,14 @@ pub(super) fn section<'a>(look: Look<'a>, editor: OpenDiagram<'a>, list: Items<'
         })
         .collect();
     if linked.is_empty() {
-        return list.push(secondary(look, look.t(ids::BLOCK_DIAGRAM_HIERARCHY_EMPTY)));
+        return list.push(note(look, look.t(ids::BLOCK_DIAGRAM_HIERARCHY_EMPTY)));
     }
     for block in linked {
         let Some(link) = &block.sheet else {
             continue;
         };
         let picked = editor.tab.selection.contains(&DiagramItem::Block(block.id));
-        let ink = if picked {
-            ti(look.tokens.accent)
-        } else {
-            ti(look.tokens.text)
-        };
+        let ink = row_ink(look, picked);
         let face = row![
             text(UserText::new(block.name.clone()))
                 .size(TS.dense)
@@ -157,13 +156,13 @@ pub(super) fn part_rows<'a>(
     }
     let list = list.push(caption(look, ids::BLOCK_DIAGRAM_PROP_PARTS));
     let Some(parts) = editor.parts_of(block) else {
-        return list.push(secondary(
+        return list.push(note(
             look,
             look.t(ids::BLOCK_DIAGRAM_PROP_PARTS_UNREAD),
         ));
     };
     if parts.is_empty() {
-        return list.push(secondary(look, look.t(ids::BLOCK_DIAGRAM_PROP_NO_PARTS)));
+        return list.push(note(look, look.t(ids::BLOCK_DIAGRAM_PROP_NO_PARTS)));
     }
     parts.iter().fold(list, |list, part| {
         list.push(
