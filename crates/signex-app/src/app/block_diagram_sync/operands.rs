@@ -77,6 +77,11 @@ fn start(app: &mut Signex, args: &CommandArgs, id: &str, mode: SyncMode) -> Ran 
         app.begin_project_write(target);
     }
     let merge = base.as_ref().map(|base| (job.target.clone(), base.clone()));
+    // The tab's own Re-sync is running until it lands (#3179); a merge run
+    // always lands, and its landing clears this.
+    if let Some(tab) = (merge.as_ref()).and_then(|(path, _)| app.open_diagram_view_mut(path)) {
+        tab.sync.resyncing = true;
+    }
     // A person's run (the translator) is answered in Messages; a caller with
     // operands waits on its ticket.
     let waiting = (!app.agent.from_view).then(|| app.wait_for_command(&command, args));

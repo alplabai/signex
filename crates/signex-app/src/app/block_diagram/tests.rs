@@ -71,8 +71,8 @@ fn new_opens_an_unsaved_diagram_named_after_the_project_in_its_own_tab() {
     assert!(matches!(&tab.kind, TabKind::BlockDiagram(p) if *p == path));
     assert_eq!(tab.title, "ProjectA");
     assert!(app.document_state.is_document_dirty(&path));
-    // A second New takes the next free name (#3178, Q4: never replace);
-    // the first is kept.
+    // A second New takes the next free name (#3178, mockup row 171: never
+    // replace); the first is kept.
     let _ = app.update(Message::from(BlockDiagramMsg::NewRequested));
     assert_eq!(app.document_state.block_diagrams.editors.len(), 2);
     assert!(

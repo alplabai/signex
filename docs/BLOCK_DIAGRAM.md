@@ -15,7 +15,8 @@ tab behaves.
   written; #3178). When a diagram is open, being read or found in the folder
   under that name, the new one takes the next free `<project>-2`, `-3`…; it
   never replaces one. An empty diagram shows "No blocks yet" with Re-sync
-  over its canvas, with the reason when the hierarchy could not be read.
+  over its canvas once no check and no Re-sync (the fill) is running, with
+  the reason when the hierarchy could not be read.
   The command run with operands (CLI, agent) makes an empty diagram. File ▸
   New is greyed with no project open.
 - Project ▸ Block Diagram ▸ Generate Block Diagram and Regenerate Block
@@ -62,13 +63,16 @@ tab behaves.
   hierarchy" pill with an amber banner above the canvas ("The hierarchy
   changed since this diagram was built.") offering Re-sync and Show
   changes, which lists each change in the banner. A diagram is checked when
-  it opens, when its tab comes to the front, when a folder probe sees a
-  change (a sheet saved or changed on disk) and after a Re-sync lands; never
-  on an unsaved keystroke. The check runs the listing regenerate off the
-  update thread on a copy of the diagram as the tab holds it, unlinking
-  counted, so a block whose sheet left the project counts as a change. It
-  never changes the diagram, its history or its file; the answer of a check
-  overtaken by a newer one is dropped. What the hierarchy holds stays in
+  it opens, when its tab is picked in the tab strip (a click or the "+N"
+  menu; a tab that comes to the front another way waits for the next
+  trigger), when a folder probe sees a change (a sheet saved or changed on
+  disk) and after a Re-sync lands, or after its review's Apply when it
+  opened one; never on an unsaved keystroke. The check runs the listing
+  regenerate off the update thread on a copy of the diagram as the tab
+  holds it, unlinking counted, so a block whose sheet left the project
+  counts as a change. It never changes the diagram, its history or its
+  file; the answer of a check overtaken by a newer one is dropped, also
+  across a close and reopen of the tab. What the hierarchy holds stays in
   the tab's view state (`sync.derived`), never in the `.snxblk`. Drawing new
   connections in amber until Re-sync is left for a later change.
 - On the canvas a click picks a block, a port, a connection or a group's

@@ -136,12 +136,17 @@ impl Signex {
                 if !is_main || idx >= self.document_state.tabs.len() {
                     return Task::none();
                 }
+                let mut check = Task::none();
                 if idx != self.document_state.active_tab {
                     self.park_active_schematic_session();
                     self.document_state.active_tab = idx;
                     self.sync_active_tab();
+                    // As a click on its tab: a block diagram picked here is
+                    // checked against its sheets (#3179).
+                    check = self.check_focused_block_diagram();
                 }
-                crate::tab_bar::reveal_active_tab(idx, self.document_state.tabs.len())
+                let reveal = crate::tab_bar::reveal_active_tab(idx, self.document_state.tabs.len());
+                Task::batch([reveal, check])
             }
         }
     }

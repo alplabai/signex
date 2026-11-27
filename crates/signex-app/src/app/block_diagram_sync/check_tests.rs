@@ -12,7 +12,7 @@ use signex_types::theme::{ThemeId, theme_tokens};
 
 use super::tests::{app_on, write_hierarchy};
 use super::{BlockDiagramSyncMsg, SyncChecked};
-use crate::app::block_diagram::{BlockDiagramMsg, SyncState, TabEvent};
+use crate::app::block_diagram::{BlockDiagramMsg, ReviewEvent, SyncState, TabEvent};
 use crate::app::command::{CommandArgs, CommandOutcome};
 use crate::app::core::block_diagram_panes::{SyncFound, SyncStatus};
 use crate::app::{Message, ProjectMsg, ProjectTreeAction, Signex};
@@ -231,10 +231,137 @@ fn focusing_the_tab_checks_it() {
 }
 
 #[test]
+fn picking_the_tab_from_the_overflow_menu_checks_it() {
+    let dir = tempfile::tempdir().expect("dir");
+    let (mut app, file) = opened(dir.path());
+    let main = iced::window::Id::unique();
+    app.ui_state.main_window_id = Some(main);
+    let index = app.block_diagram_tab(&file).expect("its tab");
+    app.new_block_diagram(Some("Other")).expect("made");
+    write_hierarchy(
+        dir.path(),
+        &[
+            ("Alpha", "a.snxsch"),
+            ("Beta", "b.snxsch"),
+            ("Gamma", "c.snxsch"),
+        ],
+    );
+    let task = app.update(Message::Tab {
+        window_id: main,
+        msg: crate::tab_bar::TabMessage::OverflowTabPicked(index),
+    });
+    settle(&mut app, task);
+    assert_eq!(state(&app, &file), SyncState::OutOfSync { changes: 1 });
+}
+
+#[test]
+fn a_probe_that_saw_a_change_checks_the_open_diagram() {
+    let dir = tempfile::tempdir().expect("dir");
+    let (mut app, file) = opened(dir.path());
+    assert!(matches!(state(&app, &file), SyncState::InSync { .. }));
+    // A sheet saved or changed on disk: the next folder probe sees it.
+    write_hierarchy(
+        dir.path(),
+        &[
+            ("Alpha", "a.snxsch"),
+            ("Beta", "b.snxsch"),
+            ("Gamma", "c.snxsch"),
+        ],
+    );
+    let (generation, request) = (app.document_state.project_fs)
+        .begin_probe(true)
+        .expect("a probe starts");
+    let mut facts = crate::app::state::project_fs::probe(&request);
+    // A fact the last probe did not hold, so the facts read as changed
+    // whatever the clock's resolution.
+    facts.set_exists(dir.path().join("c.snxsch"), true);
+    let task = app.update(Message::Project(ProjectMsg::FsFactsProbed(
+        generation,
+        Ok(Box::new(facts)),
+    )));
+    settle(&mut app, task);
+    assert_eq!(state(&app, &file), SyncState::OutOfSync { changes: 1 });
+}
+
+#[test]
+fn applying_the_review_leaves_the_diagram_in_sync() {
+    let dir = tempfile::tempdir().expect("dir");
+    let (mut app, file) = opened(dir.path());
+    // Beta's sheet leaves the project: the Re-sync opens the review.
+    write_hierarchy(dir.path(), &[("Alpha", "a.snxsch")]);
+    send(&mut app, &file, TabEvent::ResyncPressed);
+    let tab = app.open_diagram_view(&file).expect("open");
+    assert!(tab.review.is_some(), "the review opened");
+    assert_eq!(state(&app, &file), SyncState::OutOfSync { changes: 1 });
+    send(&mut app, &file, TabEvent::Review(ReviewEvent::ApplyPressed));
+    assert_eq!(
+        state(&app, &file),
+        SyncState::InSync {
+            sheets: 1,
+            connections: 0
+        }
+    );
+}
+
+#[test]
+fn a_check_from_before_a_reopen_is_dropped() {
+    let dir = tempfile::tempdir().expect("dir");
+    let (mut app, file) = opened(dir.path());
+    let old = app.open_diagram_view(&file).expect("open").sync.generation;
+    // The tab's view goes with its tab; the reopened tab starts afresh.
+    app.document_view.block_diagrams.remove(&file);
+    let _running = app.check_block_diagram_sync(&file);
+    let fresh = app.open_diagram_view(&file).expect("open").sync.clone();
+    assert!(fresh.generation > old, "the counter outlives the tab");
+    let stale = SyncChecked {
+        path: file.clone(),
+        generation: old,
+        result: Err(signex_i18n::Translatable::new(
+            signex_i18n::ids::PROJECT_BLOCK_DIAGRAM_NO_PROJECT,
+        )),
+    };
+    let task = app.update(Message::Project(ProjectMsg::BlockDiagramSync(
+        BlockDiagramSyncMsg::Checked(Box::new(stale)),
+    )));
+    settle(&mut app, task);
+    assert_eq!(app.open_diagram_view(&file).expect("open").sync, fresh);
+}
+
+#[test]
+fn the_empty_state_line_waits_for_the_fill() {
+    let dir = tempfile::tempdir().expect("dir");
+    write_hierarchy(dir.path(), &[("Alpha", "a.snxsch"), ("Beta", "b.snxsch")]);
+    let mut app = app_on(dir.path());
+    let path = app.new_block_diagram(None).expect("made");
+    let empty = "No blocks yet. Re-sync builds them from the sheet hierarchy.";
+    // The fill's Re-sync started and has not landed.
+    let running = app.update(Message::from(BlockDiagramMsg::Tab {
+        path: path.clone(),
+        event: TabEvent::ResyncPressed,
+    }));
+    assert!(app.open_diagram_view(&path).expect("open").sync.resyncing);
+    for id in THEMES {
+        app.document_view.panel_ctx.tokens = theme_tokens(id);
+        let shown = texts(&app, &path);
+        assert!(!shown.iter().any(|t| t == empty), "{id:?}: {shown:?}");
+    }
+    settle(&mut app, running);
+    let tab = app.open_diagram_view(&path).expect("open");
+    assert!(!tab.sync.resyncing, "cleared when it lands");
+    assert_eq!(
+        app.document_state.block_diagrams.editors[&path]
+            .diagram
+            .blocks
+            .len(),
+        2
+    );
+}
+
+#[test]
 fn an_overtaken_check_is_dropped() {
     let mut sync = SyncStatus::default();
-    let first = sync.begin();
-    let second = sync.begin();
+    let first = sync.begin(1);
+    let second = sync.begin(2);
     let found = |changes| SyncFound {
         derived: Default::default(),
         changes,

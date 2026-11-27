@@ -225,9 +225,15 @@ fn draft_file(stem: &str, kind: ExportKind) -> String {
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct SyncStatus {
     /// The newest check started; the answer of an older one is dropped.
+    /// Drawn from one counter for every diagram that outlives the tab
+    /// (`DocumentViewState::block_diagram_checks`), so a check started
+    /// before a close never lands on the reopened tab.
     pub generation: u64,
     /// A check is running.
     pub checking: bool,
+    /// The tab's own Re-sync is running: set when its run starts and
+    /// cleared when it lands, so the empty-state line waits for the fill.
+    pub resyncing: bool,
     /// What the hierarchy holds, as the last check read it. Read-only view
     /// state: nothing of it is saved in the `.snxblk`.
     pub derived: Option<Box<DerivedDiagram>>,
@@ -260,9 +266,9 @@ pub enum SyncState {
 }
 
 impl SyncStatus {
-    /// Start a check: its generation.
-    pub fn begin(&mut self) -> u64 {
-        self.generation += 1;
+    /// Start check `generation`, newer than any started before it.
+    pub fn begin(&mut self, generation: u64) -> u64 {
+        self.generation = generation;
         self.checking = true;
         self.generation
     }

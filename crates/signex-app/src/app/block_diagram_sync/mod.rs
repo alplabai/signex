@@ -141,6 +141,9 @@ impl Signex {
         }
         // The tab's Re-sync is checked again once it lands (#3179).
         let resynced = merge.as_ref().map(|merge| merge.path.clone());
+        if let Some(tab) = (resynced.as_ref()).and_then(|path| self.open_diagram_view_mut(path)) {
+            tab.sync.resyncing = false;
+        }
         let result = match (merge, result) {
             (Some(merge), Ok(answer)) => self.merge_into_tab(merge).map(|()| answer),
             (_, result) => result,

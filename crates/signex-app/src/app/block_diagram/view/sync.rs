@@ -127,15 +127,15 @@ pub(super) fn banner<'a>(look: Look<'a>, editor: OpenDiagram<'a>) -> Option<Elem
     )
 }
 
-/// The empty diagram's line with Re-sync (#3178): shown when it has no
-/// block and no check or fill is running; a check that could not read the
-/// hierarchy adds its reason.
+/// The empty diagram's line with Re-sync (#3178): shown on any diagram with
+/// no block while neither a check nor the tab's Re-sync (a New's fill) is
+/// running; a check that could not read the hierarchy adds its reason.
 pub(super) fn empty_state<'a>(
     look: Look<'a>,
     editor: OpenDiagram<'_>,
 ) -> Option<Element<'a, TabEvent>> {
     let sync = &editor.tab.sync;
-    if !editor.doc.diagram.blocks.is_empty() || sync.checking {
+    if !editor.doc.diagram.blocks.is_empty() || sync.checking || sync.resyncing {
         return None;
     }
     let mut lines: Column<Element<'a, TabEvent>> = column![

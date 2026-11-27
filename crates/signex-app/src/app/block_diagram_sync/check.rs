@@ -3,9 +3,10 @@
 //! of the diagram as its tab holds it, off the update thread; the answer
 //! lands in the tab's view state (`BlockDiagramViewState::sync`) and the
 //! diagram, its history and its file are never touched. Each check has a
-//! generation, and the answer of a check overtaken by a newer one is
-//! dropped. When it runs: on open, on tab focus, after a sheet save or a
-//! folder probe that saw a change, and after a Re-sync lands.
+//! generation from one app-wide counter, and the answer of a check
+//! overtaken by a newer one is dropped. When it runs: on open, when the tab
+//! is picked in the tab strip, after a sheet save or a folder probe that
+//! saw a change, and after a Re-sync lands or its review's Apply.
 
 use std::path::{Path, PathBuf};
 
@@ -35,10 +36,11 @@ impl Signex {
         };
         let base = editor.diagram.clone();
         let job = self.sync_check_job(path);
-        let sync =
-            &mut crate::app::block_diagram::view_of(&mut self.document_view.block_diagrams, path)
-                .sync;
-        let generation = sync.begin();
+        let views = &mut self.document_view;
+        views.block_diagram_checks += 1;
+        let next = views.block_diagram_checks;
+        let sync = &mut crate::app::block_diagram::view_of(&mut views.block_diagrams, path).sync;
+        let generation = sync.begin(next);
         let job = match job {
             Ok(job) => job,
             Err(reason) => {
