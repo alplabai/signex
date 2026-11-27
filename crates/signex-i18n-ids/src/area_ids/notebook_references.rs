@@ -64,4 +64,7 @@ define_ids! {
     NOTEBOOK_REF_CMD_BAD_FIX = "notebook-ref-cmd-bad-fix";
     NOTEBOOK_REF_CMD_NO_FILE = "notebook-ref-cmd-no-file";
     NOTEBOOK_REF_CMD_NOT_USED = "notebook-ref-cmd-not-used";
+    // notebook-picker at the cursor (#3100)
+    NOTEBOOK_PICKER_PINS_AND_NETS = "notebook-picker-pins-and-nets";
+    NOTEBOOK_PICKER_DETAIL = "notebook-picker-detail";
 }

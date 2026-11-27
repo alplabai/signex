@@ -31,6 +31,6 @@ define_ids! {
     NOTEBOOK_STALE_MARK_VALID = "notebook-stale-mark-valid";
     NOTEBOOK_STALE_SHOW_CHANGE = "notebook-stale-show-change";
     NOTEBOOK_STALE_NOTE = "notebook-stale-note";
-    NOTEBOOK_STRIP_MEASUREMENTS = "notebook-strip-measurements";
+    NOTEBOOK_STRIP_FAIL = "notebook-strip-fail";
     NOTEBOOK_STRIP_STALE_ATTACHMENTS = "notebook-strip-stale-attachments";
 }

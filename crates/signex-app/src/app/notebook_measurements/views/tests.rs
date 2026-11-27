@@ -6,7 +6,7 @@ use iced::Size;
 use signex_i18n::I18n;
 use signex_notebook::attachment::DesignValues;
 use signex_notebook::measurement::{Timeline, readings, timeline};
-use signex_notebook::report::{AttachmentState, attachments_report, measurements_report};
+use signex_notebook::report::{AttachmentState, Summary, attachments_report, measurements_report};
 use signex_notebook::{NotebookSources, Reference};
 use signex_types::theme::{ThemeId, theme_tokens};
 
@@ -234,8 +234,17 @@ fn the_status_strip_counts_measurements_and_stale_attachments() {
         .into_iter()
         .map(|p| p.into_string().replace(['\u{2068}', '\u{2069}'], ""))
         .collect();
-    assert_eq!(
-        parts,
-        ["3 measurements · 2 pass · 1 fail", "1 stale attachment"]
-    );
+    // Q27: the readings are not counted again beside the block counts.
+    assert_eq!((summary.readings, summary.pass, summary.fail), (3, 2, 1));
+    assert_eq!(parts, ["1 fail", "1 stale attachment"]);
+}
+
+#[test]
+fn the_status_strip_adds_nothing_with_no_failing_reading_and_no_stale_attachment() {
+    let summary = Summary {
+        readings: 4,
+        pass: 4,
+        ..Summary::default()
+    };
+    assert!(strip_counts(&I18n::en_us(), &summary).is_empty());
 }

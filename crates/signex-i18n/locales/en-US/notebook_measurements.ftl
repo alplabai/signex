@@ -45,11 +45,9 @@ notebook-stale-show-change = Show change
 notebook-stale-note = Each attachment stores the values of the parts named in its target when it was added.
 
 ## Status strip
-notebook-strip-measurements =
-    { $readings ->
-        [one] 1 measurement
-       *[other] { $readings } measurements
-    } · { $pass } pass · { $fail } fail
+# The failing readings, after the block counts (Q27: readings are not
+# counted again beside the Measurement blocks).
+notebook-strip-fail = { $fail } fail
 notebook-strip-stale-attachments =
     { $count ->
         [one] 1 stale attachment

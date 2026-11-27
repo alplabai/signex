@@ -37,7 +37,11 @@ impl Signex {
             M::TextActed { project_id, action } => {
                 // A scroll moves no cursor: the preview stays where it is.
                 let moves = !matches!(action, iced::widget::text_editor::Action::Scroll { .. });
+                let edits = action.is_edit();
                 let acted = self.notebook_text_acted(project_id, action);
+                if edits {
+                    self.refresh_notebook_find(project_id);
+                }
                 if moves {
                     Task::batch([acted, self.notebook_follow_cursor(project_id)])
                 } else {
@@ -140,7 +144,11 @@ impl Signex {
             M::Compiled {
                 project_id,
                 outcome,
-            } => self.notebook_compiled(project_id, outcome),
+            } => {
+                let drawn = self.notebook_compiled(project_id, outcome);
+                self.read_notebook_outline_pages(project_id);
+                drawn
+            }
             M::PageStepped {
                 project_id,
                 forward,
@@ -197,6 +205,10 @@ impl Signex {
                         tab.picker = None;
                     } else if tab.preview.menu.is_some() {
                         tab.preview.menu = None;
+                    } else if tab.find.is_some() {
+                        tab.find = None;
+                    } else if tab.panes.side_open {
+                        tab.panes.side_open = false;
                     } else {
                         tab.block_menu = false;
                     }
@@ -216,6 +228,26 @@ impl Signex {
             }
             M::PageMenuPicked { project_id, action } => {
                 self.notebook_page_menu_picked(project_id, action)
+            }
+            M::FindOpened { project_id } => self.open_notebook_find(project_id),
+            M::FindQueryChanged { project_id, query } => {
+                self.notebook_find_query_changed(project_id, query);
+                Task::none()
+            }
+            M::FindStepped {
+                project_id,
+                forward,
+            } => self.notebook_find_stepped(project_id, forward),
+            M::FindClosed { project_id } => {
+                self.on_notebook(project_id, |tab| tab.find = None);
+                Task::none()
+            }
+            M::LaneFoldToggled { project_id } => {
+                self.notebook_lane_fold_toggled(project_id);
+                Task::none()
+            }
+            M::SideStripPicked { project_id, panel } => {
+                self.notebook_side_strip_picked(project_id, panel)
             }
         }
     }
