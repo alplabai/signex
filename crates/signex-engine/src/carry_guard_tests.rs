@@ -5,7 +5,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use signex_net::{NetSignature, net_signatures, net_signatures_at, point_is_occupied, pt_key};
-use signex_types::schematic::{SchematicSheet, SelectedItem, SelectedKind};
+use signex_types::schematic::{Point, SchematicSheet, SelectedItem, SelectedKind};
 use uuid::Uuid;
 
 use crate::exec::guarded::{Record, all_plain, take_record};
@@ -57,15 +57,55 @@ fn root(parent: &[usize], mut at: usize) -> usize {
     at
 }
 
+/// The warned pins spec gap (a) leaves bare (Caner, 2026-11-27, #2680), by
+/// the written rule and nothing of the guard's code: a moved pin the pass
+/// kept as a contact, on a net before, left plain, with something still at
+/// its old tip, that the plain move dots inside a wire of another net than
+/// the one at its old tip. Each with where the plain move put its tip.
+pub(crate) fn refused_pins(
+    before: &SchematicSheet,
+    plain: &SchematicSheet,
+    tips: &[PinTip],
+    record: &Record,
+) -> Vec<(PinIdent, Point)> {
+    let was = net_signatures(before);
+    let dots: BTreeSet<signex_net::uf::Key> = (crate::transform::new_pin_dots(before, plain))
+        .iter()
+        .map(pt_key)
+        .collect();
+    let tips: Vec<&PinTip> = (tips.iter())
+        .filter(|tip| record.tips.contains(tip.ident()) && record.plain.contains(&tip.old_key()))
+        .collect();
+    let keys: Vec<(signex_net::uf::Key, bool)> = (tips.iter())
+        .map(|tip| (tip.old_key(), tip.is_sheet_pin()))
+        .collect();
+    let (nets, found) = net_signatures_at(plain, &keys);
+    (tips.iter().zip(&found))
+        .filter_map(|(tip, at_old)| {
+            let now = tip.now(plain)?;
+            let connected = was.iter().any(|net| on(net, tip.ident()))
+                && (!tip.is_sheet_pin() || point_is_occupied(before, tip.old_key()));
+            let home = nets.iter().position(|net| on(net, tip.ident()));
+            let refused = connected
+                && point_is_occupied(plain, tip.old_key())
+                && home.is_some()
+                && at_old.1 != home
+                && dots.contains(&pt_key(&now));
+            refused.then(|| (tip.ident().clone(), now))
+        })
+        .collect()
+}
+
 /// The nets a guarded move may commit, by the written rule and nothing of
 /// the guard's code: the plain move's nets; a moved pin that was on a net and
 /// is not warned goes on the net at its old tip when something stays there,
 /// else where the plain move put it; a warned pin, or one on no net before,
-/// stays where the plain move put it; a kept carried point joins the net at
-/// its old place to the net its wire landed on, unless either holds a warned
-/// pin, named as the netlist names the join (decisions 2026-11-19). Power
-/// ports name nets across the sheet, which this check does not restate: it
-/// passes a move of one, returning `false` (counted by the property run).
+/// stays where the plain move put it, except one of [`refused_pins`], which
+/// is on no net (2026-11-27); a kept carried point joins the net at its old
+/// place to the net its wire landed on, unless either holds a warned pin,
+/// named as the netlist names the join (decisions 2026-11-19). Power ports
+/// name nets across the sheet, which this check does not restate: it passes
+/// a move of one, returning `false` (counted by the property run).
 pub(crate) fn check_allowed(
     before: &SchematicSheet,
     plain: &SchematicSheet,
@@ -76,6 +116,9 @@ pub(crate) fn check_allowed(
     if tips.iter().any(PinTip::is_power) {
         return Ok(false);
     }
+    let refused: Vec<PinIdent> = (refused_pins(before, plain, tips, record).into_iter())
+        .map(|(ident, _)| ident)
+        .collect();
     // A pin riding on a carried wire is no contact of its own: it is where
     // the plain move put it, like any member of the plain nets.
     let tips: Vec<&PinTip> = (tips.iter())
@@ -119,6 +162,9 @@ pub(crate) fn check_allowed(
         let stays = point_is_occupied(plain, tip.old_key());
         if is_plain && connected(tip) {
             warned.push(tip.ident());
+        }
+        if refused.contains(tip.ident()) {
+            continue;
         }
         let target = if is_plain || !connected(tip) || !stays {
             home
@@ -266,7 +312,9 @@ fn shape(sheet: &SchematicSheet) -> Shape {
 }
 
 /// Invariant I1: with every contact plain from the first round, the guarded
-/// pass commits exactly the plain move, on every property case.
+/// pass commits exactly the plain move, on every property case, less the pin
+/// dot of each of [`refused_pins`], which a notice names (Caner, 2026-11-27,
+/// #2680: spec gap (a) holds for a pin left plain too).
 #[test]
 fn every_contact_plain_commits_the_plain_move() {
     let mut checked = 0;
@@ -287,16 +335,47 @@ fn every_contact_plain_commits_the_plain_move() {
                 engine
             };
             let plain = run(false);
-            let kept = {
+            let _ = take_record();
+            let mut kept = {
                 let _plain = all_plain();
                 run(true)
             };
-            let _ = take_record();
+            let record = take_record();
+            let items: Vec<SelectedItem> = case.moves.iter().map(|(item, _, _)| *item).collect();
+            let tips = crate::moved_pin_tips(&case.sheet, &items);
+            let refused = (record.as_ref())
+                .map(|record| refused_pins(&case.sheet, plain.document(), &tips, record))
+                .unwrap_or_default();
+            let mut want = shape(plain.document());
+            let spots: BTreeSet<String> = (refused.iter())
+                .map(|(_, at)| format!("{:?}", pt_key(at)))
+                .collect();
+            for spot in spots {
+                assert!(
+                    want.1.remove(&(spot.clone(), true)),
+                    "seed {seed:#x} case {index}: no plain pin dot at {spot}"
+                );
+            }
             assert_eq!(
                 shape(kept.document()),
-                shape(plain.document()),
+                want,
                 "seed {seed:#x} case {index}: all-plain differs from the plain move"
             );
+            let notices = kept.take_notices();
+            for (ident, _) in &refused {
+                let label = (tips.iter())
+                    .find(|tip| tip.ident() == ident)
+                    .map(PinTip::label)
+                    .unwrap_or_default();
+                let named = notices.iter().any(|notice| {
+                    matches!(notice, crate::EngineNotice::PinDotRefused { pins }
+                        if pins.iter().any(|pin| pin.pin == label))
+                });
+                assert!(
+                    named,
+                    "seed {seed:#x} case {index}: {label} is not named: {notices:?}"
+                );
+            }
             checked += 1;
         }
     }
@@ -329,7 +408,6 @@ fn netlist_name(sheet: &SchematicSheet, net: &NetSignature) -> Option<String> {
 #[test]
 fn a_dragged_segment_never_leaves_a_bare_touch_on_a_pin_end() {
     use crate::rubber_band_tests::{add_wire, lib_pin, lib_symbol, place};
-    use signex_types::schematic::Point;
     let mut sheet = crate::test_support::test_sheet();
     sheet
         .lib_symbols

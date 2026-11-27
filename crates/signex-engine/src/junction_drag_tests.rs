@@ -163,3 +163,90 @@ fn a_junction_pin_with_no_stub_that_fits_lets_its_wires_follow() {
         "the wires followed: {segs:?}"
     );
 }
+
+/// C1 pin 1 lands here, inside the GND wire, six steps down.
+const PIN_1_LANDED: (f64, f64) = (63.5, 114.3);
+
+/// The name of the net C1's pin `pin` is on in `sheet`, as the netlist
+/// names it.
+fn net_of_c1_pin(sheet: &SchematicSheet, c1: uuid::Uuid, pin: &str) -> Option<String> {
+    (signex_net::build_netlist(sheet).nets.into_iter())
+        .find(|net| (net.terminals.iter()).any(|t| t.symbol == c1 && t.pin == pin))
+        .map(|net| net.name)
+}
+
+fn has_dot_at(sheet: &SchematicSheet, at: (f64, f64)) -> bool {
+    let k = pt_key(&Point::new(at.0, at.1));
+    sheet.junctions.iter().any(|j| pt_key(&j.position) == k)
+}
+
+/// C1 moved six steps down with keep wires, in Auto.
+fn move_c1_down(sheet: &SchematicSheet, c1: SelectedItem) -> Engine {
+    let mut engine = Engine::new(sheet.clone()).expect("engine");
+    engine
+        .execute(Command::MoveSelection {
+            items: vec![c1],
+            dx: 0.0,
+            dy: 15.24,
+            keep_wires: true,
+            wiring: DragWiringMode::Auto,
+        })
+        .expect("move");
+    engine
+}
+
+/// #2680, the issue's move: pin 1 lands inside the GND wire. Keep wires
+/// keeps both pins on their nets, with no pin dot into GND.
+#[test]
+fn moving_c1_down_on_the_sample_keeps_its_nets() {
+    let (sheet, c1) = sample();
+    assert_eq!(net_of_c1_pin(&sheet, c1.uuid, "1").as_deref(), Some("+5V"));
+    assert_eq!(net_of_c1_pin(&sheet, c1.uuid, "2").as_deref(), Some("GND"));
+    let engine = move_c1_down(&sheet, c1);
+    let after = engine.document();
+    assert_eq!(net_shape(after), net_shape(&sheet), "nets");
+    assert!(!has_dot_at(after, PIN_1_LANDED), "a pin dot into GND");
+}
+
+/// #2680, the fallback (Caner, 2026-11-27): with pin 1 stepped down to plain
+/// it lands inside the GND wire, gets no dot there and joins neither net; the
+/// +5V and GND nets stay apart and a notice names the pin and both nets.
+#[test]
+fn a_c1_pin_left_plain_on_the_sample_gets_no_dot_into_gnd() {
+    let (sheet, c1) = sample();
+    let mut engine = {
+        let _plain = crate::exec::guarded::all_plain();
+        move_c1_down(&sheet, c1)
+    };
+    let _ = crate::exec::guarded::take_record();
+    let after = engine.document();
+    assert!(!has_dot_at(after, PIN_1_LANDED), "a pin dot into GND");
+    let pin_1 = net_of_c1_pin(after, c1.uuid, "1");
+    assert_ne!(pin_1.as_deref(), Some("GND"), "pin 1 joined GND");
+    assert_ne!(pin_1.as_deref(), Some("+5V"), "pin 1 is still on +5V");
+    let names: Vec<String> = (signex_net::build_netlist(after).nets.into_iter())
+        .map(|net| net.name)
+        .collect();
+    assert!(
+        names.iter().any(|n| n == "+5V") && names.iter().any(|n| n == "GND"),
+        "+5V and GND are not two nets: {names:?}"
+    );
+    let warnings = engine.take_warnings();
+    assert!(
+        (warnings.iter()).any(|w| w.pins_not_kept().iter().any(|p| p == "C1 pin 1")),
+        "{warnings:?}"
+    );
+    let refused = crate::RefusedPinDot {
+        pin: "C1 pin 1".to_string(),
+        through: Some("GND".to_string()),
+        other: Some("+5V".to_string()),
+    };
+    let notices = engine.take_notices();
+    assert!(
+        (notices.iter()).any(|n| matches!(
+            n,
+            crate::EngineNotice::PinDotRefused { pins } if pins.contains(&refused)
+        )),
+        "{notices:?}"
+    );
+}

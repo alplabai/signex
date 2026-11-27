@@ -2,15 +2,17 @@
 //! reference, one list of contacts, every round checked as it is committed.
 //!
 //! `P` is what the plain move commits (the move, its junctions reconciled,
-//! its wires folded). It is made once and never edited, and the guard's
-//! intent is read from it and the pre-move nets alone. The contacts are the
-//! moved pins and the points the dragged wires carry (`exec::ownership` says
-//! which pass has which point). Each round starts from the moved sheet,
-//! carries the wires, follows the pins, reconciles with the pin dots `P`
-//! decided, folds, and is checked against the intent; a contact the guard
-//! blames goes down the ladder (follow, forced new path, plain) and the round
-//! runs again. A contact that was connected and ends plain is named in a
-//! notice. Decision: docs/DECISIONS.md, 2026-11-19.
+//! its wires folded). It is made once, and the guard's intent is read from
+//! it and the pre-move nets alone. The contacts are the moved pins and the
+//! points the dragged wires carry (`exec::ownership` says which pass has
+//! which point). Each round starts from the moved sheet, carries the wires,
+//! follows the pins, reconciles with the pin dots `P` decided, folds, and is
+//! checked against the intent; a contact the guard blames goes down the
+//! ladder (follow, forced new path, plain) and the round runs again. A
+//! contact that was connected and ends plain is named in a notice. No round,
+//! and no fallback to `P`, keeps a pin dot spec gap (a) leaves out, for a pin
+//! the guard holds or stepped down to plain. Decisions: docs/DECISIONS.md,
+//! 2026-11-19 and 2026-11-27 (#2680).
 
 use std::collections::HashSet;
 
@@ -57,6 +59,15 @@ struct Reference<'r> {
     bare: &'r HashSet<signex_net::uf::Key>,
     /// Every pin tip, where the move put it (the rounds do not move parts).
     pin_tips: &'r HashSet<signex_net::uf::Key>,
+}
+
+/// The pins spec gap (a) keeps off a wire of another net (#2680): the tips
+/// the guard would hold (indices into the tips), where the move put them,
+/// and the places of the plain move's pin dots no round keeps.
+struct PlainOff<'o> {
+    holdable: &'o [usize],
+    left_out: &'o HashSet<signex_net::uf::Key>,
+    tips_now: &'o [Option<Point>],
 }
 
 #[cfg(test)]
@@ -278,6 +289,15 @@ impl Engine {
         let tips_now: Vec<Option<Point>> = (contacts.tips.iter())
             .map(|tip| tip.now(at.moved))
             .collect();
+        // Spec gap (a) for every pin the guard would hold, live or stepped
+        // down to plain: no pin dot into the other net (#2680).
+        let holdable = guard.held_tips(&contacts.tips, &crate::Policy::default());
+        let holdable_at: Vec<Point> = holdable.iter().filter_map(|&i| tips_now[i]).collect();
+        let dots = crate::pin_dots_to_keep(at.plain_dots, &holdable_at);
+        let left_out: HashSet<signex_net::uf::Key> = (at.plain_dots.iter())
+            .map(signex_net::pt_key)
+            .filter(|k| !dots.iter().any(|d| signex_net::pt_key(d) == *k))
+            .collect();
         for round in 0.. {
             self.document.clone_from(at.moved);
             let carried = crate::carry_points(&mut self.document, &contacts.wires, items, &policy);
@@ -287,7 +307,6 @@ impl Engine {
             touched.extend(pins.touched);
             let held_tips = guard.held_tips(&contacts.tips, &policy);
             let held: Vec<Point> = held_tips.iter().filter_map(|&i| tips_now[i]).collect();
-            let dots = crate::pin_dots_to_keep(at.plain_dots, &held);
             let mut patch = DocumentPatch::from_selected_items(&touched);
             let frozen = crate::transform::Frozen {
                 pin_dots: &dots,
@@ -341,8 +360,10 @@ impl Engine {
                 if commit_plain {
                     // Every contact is plain and the nets still differ from the
                     // intent, or the round leaves a bare touch nothing can step
-                    // down: the plain move itself is what is committed.
+                    // down: the plain move itself is what is committed, less
+                    // the pin dots spec gap (a) leaves out (#2680).
                     self.document.clone_from(at.plain);
+                    drop_pin_dots(&mut self.document, at.moved, &left_out);
                     patch = DocumentPatch::from_selected_items(&[items, followed].concat())
                         | DocumentPatch::WIRES
                         | DocumentPatch::JUNCTIONS;
@@ -354,6 +375,12 @@ impl Engine {
                 if !preview {
                     self.warn_plain_wire_points(before, contacts, &policy, items);
                     self.warn_unjoined_pins(contacts, at, &held, &dots, &tips_now);
+                    let off = PlainOff {
+                        holdable: &holdable,
+                        left_out: &left_out,
+                        tips_now: &tips_now,
+                    };
+                    self.warn_plain_pins_off_wire(before, contacts, &policy, &off);
                 }
                 #[cfg(test)]
                 LAST.with(|last| {
@@ -538,6 +565,45 @@ impl Engine {
         self.notices
             .push(crate::EngineNotice::HeldPinsNotJoined { pins: names });
     }
+
+    /// One notice for the pins the guard stepped down to plain whose pin dot
+    /// spec gap (a) left out: each stays bare inside a wire of another net
+    /// and joins neither (Caner, 2026-11-27, #2680). A held pin's is told by
+    /// [`Self::warn_unjoined_pins`].
+    fn warn_plain_pins_off_wire(
+        &mut self,
+        before: &SchematicSheet,
+        contacts: &Contacts,
+        policy: &crate::Policy,
+        off: &PlainOff<'_>,
+    ) {
+        let pins: Vec<(&crate::PinTip, Point)> = (off.holdable.iter())
+            .filter(|&&i| policy.plain.contains(&contacts.tips[i].old_key()))
+            .filter_map(|&i| off.tips_now[i].map(|at| (&contacts.tips[i], at)))
+            .filter(|(_, at)| off.left_out.contains(&signex_net::pt_key(at)))
+            .collect();
+        if let Some(notice) =
+            crate::transform::left_out_pin_dots_notice(before, &self.document, &pins)
+        {
+            self.notices.push(notice);
+        }
+    }
+}
+
+/// Takes off `sheet`, a copy of the plain move, the pin dots it made (none
+/// `moved` had) at the places of `left_out`.
+fn drop_pin_dots(
+    sheet: &mut SchematicSheet,
+    moved: &SchematicSheet,
+    left_out: &HashSet<signex_net::uf::Key>,
+) {
+    if left_out.is_empty() {
+        return;
+    }
+    let had: HashSet<Uuid> = moved.junctions.iter().map(|j| j.uuid).collect();
+    sheet.junctions.retain(|j| {
+        !(j.minted && !had.contains(&j.uuid) && left_out.contains(&signex_net::pt_key(&j.position)))
+    });
 }
 
 /// Whether only one wire end lies at `k` on `sheet`: no other wire end or

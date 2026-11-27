@@ -1836,11 +1836,24 @@ pub(crate) fn property_case(seed: u64, index: usize, case: Case, counts: &mut Ru
     if let Some(record) = &record {
         carried.retain(|id| !record.bailed_wires.contains(id));
     }
+    // A warned pin spec gap (a) leaves bare is not where the plain move put
+    // it (2026-11-27, #2680): `check_allowed` holds it on no net instead.
+    let mut warned = warned_items(&sheet, &unkept);
+    if let Some(record) = &record {
+        let refused =
+            crate::carry_guard_tests::refused_pins(&sheet, plain.document(), &tips, record);
+        for (ident, _) in refused {
+            warned.remove(&match ident {
+                crate::PinIdent::Terminal(s, p) => Item::Pin(s, p),
+                crate::PinIdent::SheetPin(u) => Item::SheetPin(u),
+            });
+        }
+    }
     let oracle = check_closure_oracle(
         &sheet,
         plain.document(),
         after,
-        &warned_items(&sheet, &unkept),
+        &warned,
         &moved_pin_items(&tips),
         &carried,
     );
