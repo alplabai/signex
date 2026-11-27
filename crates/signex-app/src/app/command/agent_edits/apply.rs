@@ -17,7 +17,7 @@ use super::wire::{
 use crate::app::command::document_operands::named_sheet;
 use crate::app::command::operand_handlers::{OperandHandler, operand_handler};
 use crate::app::document::DocumentKey;
-use crate::app::document_ids::DocumentTarget;
+use crate::app::document_ids::{DocumentKind, DocumentTarget};
 use crate::app::{Message, Signex};
 use crate::keymap::{AppCommandId, metadata_for};
 
@@ -72,12 +72,14 @@ pub(super) fn sheet_named(app: &Signex, value: &str) -> Result<(PathBuf, Option<
     }
 }
 
-/// Whether `value` (an id or a path) names an open or referenced board.
+/// Whether `value` (an id or a path) names a board, loaded or only referenced
+/// by a project: decided by the entry's kind, so an unloaded board gets the
+/// board reason rather than "open it first".
 fn names_board(app: &Signex, value: &str) -> bool {
     DocumentTarget::parse(value)
         .ok()
         .and_then(|target| app.resolve_document_target(&target).ok())
-        .is_some_and(|entry| matches!(entry.key, Some(DocumentKey::Pcb(_))))
+        .is_some_and(|entry| entry.kind == DocumentKind::Pcb)
 }
 
 /// Every edit parsed against its descriptor, before any of them runs, so a

@@ -68,8 +68,9 @@ Two commands, both with capability `edit` in `signex-cli`:
   is applied. The ids must name items that exist when the list is sent: a
   step cannot name an item an earlier step of the same list creates, whose
   uuid the agent learns only from the answer, so such a change runs in two
-  calls. `delete_selection` whose `document` names a board is refused in a
-  list with the board edit's reason (it edits a board, which no sheet's
+  calls (current behaviour; whether a list may name an item it creates is
+  still open on #2877). `delete_selection` whose `document` names a board,
+  loaded or only referenced by the project, is refused in a list with the board edit's reason (it edits a board, which no sheet's
   undo step covers); on its own it deletes board items as one board step.
 - An edit acts on the call's `document`, or on the sheet its own `document`
   names (an id or a path). Where a command takes a `document` operand
