@@ -206,7 +206,7 @@ mod tests {
     fn wheel(held: Modifiers, at: Point, y: f32) -> Vec<u8> {
         let area: Element<'static, u8, Theme, ()> = mouse_area(Space::new().width(40).height(20))
             .on_scroll(|_| 7)
-            .into();
+            .boxed();
         let mut element: Element<'static, u8, Theme, ()> =
             CommandWheel::new(area, |up| if up { 1 } else { 2 }).into();
         let mut tree = Tree::new(&element);

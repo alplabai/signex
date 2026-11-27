@@ -16,7 +16,7 @@ use std::time::{Duration, Instant};
 use iced::Task;
 use iced::widget::operation::Animation;
 use iced::widget::operation::scrollable::{AbsoluteOffset, scroll_to};
-use signex_i18n::{RenderTranslatable, ids, t};
+use signex_i18n::{ids, t};
 use signex_notebook::{BlockLines, BlockMention, BlockSought, find_block};
 
 use super::open::MAIN_FILE;

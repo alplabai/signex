@@ -8,6 +8,7 @@
 //! and colour pipeline. Before the fix the pennant covered the number and
 //! no pixel inside it passed.
 
+use iced::widget::Widget as _;
 use iced::widget::canvas;
 use iced::{Color, Rectangle, Renderer, Theme, mouse};
 use signex_notebook::BadgeTone;
@@ -147,7 +148,7 @@ fn every_badge_shows_its_count_at_fit_zoom_and_zoomed_in_in_light_and_dark() {
                 let element = canvas(program)
                     .width(iced::Length::Fill)
                     .height(iced::Length::Fill)
-                    .into();
+                    .boxed();
                 let frame = render(&mut gpu, element);
                 let (digit, filled) =
                     inside_pennant(&frame, at, scale, rgb(ink.of(tone)), rgb(ink.count));

@@ -418,8 +418,7 @@ fn peek<'a>(look: Look<'a>, tab: &'a NotebookTab) -> Option<(usize, Element<'a, 
     let (fill, ink) = crate::styles::pill_colors(look.tokens, crate::styles::PillTone::Err);
     let card = container(row![lines.width(Length::Fill).boxed(), go.boxed()].spacing(SP.s))
         .padding([SP.s, SP.m])
-        .width(Length::Fill)
-        .max_width(TS.body * PEEK_EMS)
+        .width(Length::Fill.max(TS.body * PEEK_EMS))
         .style(move |_: &Theme| container::Style {
             background: Some(Background::Color(fill)),
             text_color: Some(ink),

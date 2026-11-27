@@ -285,4 +285,4 @@ without its operands.
 - On a reference in the page: Ctrl+click to open its sheet in a new tab,
   and Tab through the page's references (question 15, follow-up #3212).
 - A card drawn over the page is not yet moved aside from an equation it
-  would cover.
+  would cover (follow-up #3218).

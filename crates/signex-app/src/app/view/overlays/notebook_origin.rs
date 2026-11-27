@@ -38,7 +38,7 @@ impl Signex {
         .align_y(Alignment::Center);
         if let Some(section) = &probe.section {
             let shown = t!(i18n, ids::NOTEBOOK_PROBE_SECTION, "section" => section.as_str());
-            line = line.push(text(shown).size(TS.caption).color(ink));
+            line = line.push(text(shown).size(TS.caption).color(ink).boxed());
         }
         let back = Message::Dock(crate::dock::DockMessage::Panel(
             crate::panels::PanelMsg::NotebookReferences(
@@ -49,7 +49,8 @@ impl Signex {
             button(text(t!(i18n, ids::NOTEBOOK_PROBE_BACK)).size(TS.caption))
                 .padding([0.0, SP.s])
                 .style(styles::ghost_button(tokens))
-                .on_press(back),
+                .on_press(back)
+                .boxed(),
         );
         let chip = container(line)
             .padding([SP.xs, SP.m])

@@ -20,7 +20,7 @@ pub(super) fn with_banner<'a>(
     body: Element<'a, Message>,
 ) -> Element<'a, Message> {
     match banner(look, tab) {
-        Some(banner) => column![banner.map(Message::from), body]
+        Some(banner) => column![banner.map(Message::from).boxed(), body]
             .spacing(SP.xs)
             .height(Length::Fill)
             .boxed(),

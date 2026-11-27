@@ -112,7 +112,7 @@ pub(super) fn card_with_close<'a>(
             .spacing(SP.xs)
             .width(Length::Fill)
             .push(close_button(look, close))
-            .push(card)
+            .push(card.boxed())
             .boxed(),
     )
 }
@@ -130,7 +130,7 @@ pub(super) fn view<'a>(
         && let Some(card) = card_with_close(look, tab)
     {
         if top > 0.0 {
-            lane = lane.push(Space::new().height(Length::Fixed(top)));
+            lane = lane.push(Space::new().height(Length::Fixed(top)).boxed());
         }
         lane = lane.push(card);
         shown = true;

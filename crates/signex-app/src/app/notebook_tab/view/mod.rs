@@ -161,13 +161,13 @@ fn open_body<'a>(
         );
     }
     if tab.view.shows_preview() {
-        let preview = preview::view(look, tab).map(Message::from);
+        let preview = preview::view(look, tab).map(Message::from).boxed();
         let preview = match (card_at, lane::card_with_close(look, tab)) {
             (CardPlace::OverPage, Some(card)) => stack![
                 preview,
                 over_page(card, place::over_page_top(tab, preview_width))
             ]
-            .into(),
+            .boxed(),
             _ => preview,
         };
         let page: Element<'a, Message> = container(preview)
@@ -216,7 +216,7 @@ fn with_side<'a>(
     if !folded {
         return panes.push(side(look).boxed()).push(middle.boxed()).boxed();
     }
-    panes = panes.push(side::strip(look, tab).map(Message::from));
+    panes = panes.push(side::strip(look, tab).map(Message::from).boxed());
     if !tab.panes.side_open {
         return panes.push(middle.boxed()).boxed();
     }
@@ -279,10 +279,10 @@ fn lane_over_page<'a>(
 /// The reference card over the page, `top` pixels down the preview pane,
 /// at most the lane's width (question 16).
 fn over_page<'a>(card: Element<'a, Message>, top: f32) -> Element<'a, Message> {
-    let card = container(card).max_width(TS.body * LANE_EMS);
+    let card = container(card).width(Length::Fill.max(TS.body * LANE_EMS));
     column![
-        Space::new().height(Length::Fixed(top)),
-        container(card).padding([0.0, SP.m]),
+        Space::new().height(Length::Fixed(top)).boxed(),
+        container(card).padding([0.0, SP.m]).boxed(),
     ]
     .width(Length::Fill)
     .boxed()

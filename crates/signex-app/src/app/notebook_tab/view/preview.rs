@@ -151,7 +151,7 @@ fn page_view<'a>(
     .width(Length::Fill)
     .height(Length::Fill);
     let zoom = tab.preview.zoom;
-    Element::from(CommandWheel::new(scrolled, move |up| {
+    Element::from(CommandWheel::new(scrolled.boxed(), move |up| {
         NotebookMsg::ZoomPicked {
             project_id: id,
             zoom: zoom.stepped(fit.available, fit.page_width_pt, up),

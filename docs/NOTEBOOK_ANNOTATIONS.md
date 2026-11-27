@@ -373,7 +373,7 @@ as from any card, and more (#3092, mockup row 197):
   the net highlight and AutoFocus use, until the next click on the canvas,
   Esc, or leaving the sheet (decisions Q7, Q8). The decided amount is the
   PCB "dim others" percentage; carrying it into the schematic draw is a
-  follow-up.
+  follow-up (#3217).
 - A strip over the sheet says "From Design Notebook · <section> · Back to
   notebook (Alt+←)", the section being the one the cursor was in. It stays
   while the sheet is in front, after the dim ends.
@@ -471,7 +471,7 @@ A bad `id` or `kind` is refused before anything is read.
 These parts of the mock-up wait for the notebook tab and are tracked as
 their own issues: the New annotation action itself (the button is there,
 greyed), calculation results computed from their inputs (the result stays
-typed; a `compute:` function is a follow-up), part parameters read from
+typed; a `compute:` function is a follow-up, #3219), part parameters read from
 the design for a Calculation's inputs, the reference
 style, the margin-lane placement of the card and the design-backed `@`
 picker in the editor (their content and views are built). Open in notebook

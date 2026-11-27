@@ -3,7 +3,7 @@
 //! opens the notebook at the first block, before the click would select.
 
 use iced::{Element, Task, Widget as _};
-use signex_i18n::{RenderTranslatable, ids, t};
+use signex_i18n::{ids, t};
 use signex_notebook::{BadgeTarget, badge_of};
 
 use super::NotebookReferenceMsg;
