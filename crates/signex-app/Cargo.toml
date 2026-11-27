@@ -44,6 +44,12 @@ signex-drc = { workspace = true }
 signex-drc-dsl = { workspace = true }
 signex-req = { workspace = true }
 signex-notebook = { workspace = true }
+# The notebook's Python cells (#2977): each runs in a worker process of the
+# installed runtime; the runtime installs from its pinned, signed download.
+signex-cell-runtime = { workspace = true }
+# Install Python runtime… downloads the runtime. The same client
+# signex-library builds; already in the lock.
+reqwest = { workspace = true }
 signex-net = { workspace = true }
 signex-output = { workspace = true }
 # The Gerber Viewer's reader and compare (#2539), UI-free.

@@ -24,6 +24,20 @@ pub(super) fn view<'a>(look: Look<'a>, tab: &NotebookTab) -> Footer<'a> {
         "blocks" => blocks_text(look, tab),
         "saved" => saved_text(look).into_string()
     );
+    // #2977, mockup row 200: "Python 3.12 runtime ready · 3 cells · 1 ran,
+    // 2 cached" once the notebook has a cell.
+    let summary = tab.compile.last.as_ref().map(|last| last.cells.summary);
+    let status = match crate::app::notebook_cells::views::status_line(
+        look.i18n, look.cells, &tab.cells, summary,
+    ) {
+        Some(cells) => t!(
+            look.i18n,
+            ids::NOTEBOOK_CELLS_FOOTER,
+            "status" => status.into_string(),
+            "cells" => cells
+        ),
+        None => status,
+    };
     let (line, column) = tab.text.as_ref().map_or((0, 0), |text| text.cursor());
     let cursor = t!(
         look.i18n,

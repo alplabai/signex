@@ -7,8 +7,8 @@
 use std::collections::BTreeSet;
 
 use crate::cell::{
-    Access, RefusalKind, SANDBOX_RULE, SandboxPolicy, Trust, TrustAnswers, TrustQuestion, cells_in,
-    classify, is_native_file, label_unlabelled,
+    Access, RefusalKind, SANDBOX_RULE, SandboxPolicy, Trust, TrustAnswers, TrustQuestion,
+    TrustSession, cells_in, classify, is_native_file, label_unlabelled,
 };
 
 fn policy() -> SandboxPolicy {
@@ -225,31 +225,76 @@ fn every_project_folder_asks_once_on_its_first_run() {
     let project = "/work/buck-3v3";
     let own = "/work/buck-3v3/notebook/design.snxnbk";
     let shared = "/downloads/review/design.snxnbk";
+    let none = TrustSession::default();
     assert_eq!(
-        answers.to_run(own, project),
+        answers.to_run(own, project, none),
         (Trust::Unasked, Some(TrustQuestion::Project))
     );
     assert_eq!(
-        answers.to_run(shared, project),
+        answers.to_run(shared, project, none),
         (Trust::Unasked, Some(TrustQuestion::Notebook)),
         "the notebook's question comes first"
     );
     answers.record_project(project, true);
-    assert_eq!(answers.to_run(own, project), (Trust::Trusted, None));
+    assert_eq!(answers.to_run(own, project, none), (Trust::Trusted, None));
     assert_eq!(
-        answers.to_run(shared, project).1,
+        answers.to_run(shared, project, none).1,
         Some(TrustQuestion::Notebook),
         "a trusted folder does not trust a notebook from outside it"
     );
     answers.record(shared, true);
-    assert_eq!(answers.to_run(shared, project), (Trust::Trusted, None));
+    assert_eq!(
+        answers.to_run(shared, project, none),
+        (Trust::Trusted, None)
+    );
     answers.record_project(project, false);
-    assert_eq!(answers.to_run(own, project), (Trust::Refused, None));
+    assert_eq!(answers.to_run(own, project, none), (Trust::Refused, None));
     answers.forget_project(project);
     assert_eq!(answers.project_trust(project), Trust::Unasked);
     let kept: TrustAnswers =
         serde_json::from_value(serde_json::to_value(&answers).unwrap()).unwrap();
     assert_eq!(kept, answers);
+}
+
+#[test]
+fn an_answer_for_this_session_stands_before_a_kept_one() {
+    let mut answers = TrustAnswers::default();
+    let project = "/work/buck-3v3";
+    let own = "/work/buck-3v3/notebook/design.snxnbk";
+    let shared = "/downloads/review/design.snxnbk";
+    let once = TrustSession {
+        notebook: Some(true),
+        project: Some(true),
+    };
+    assert_eq!(
+        answers.to_run(shared, project, once),
+        (Trust::Trusted, None)
+    );
+    let dont = TrustSession {
+        notebook: None,
+        project: Some(false),
+    };
+    answers.record_project(project, true);
+    assert_eq!(answers.to_run(own, project, dont), (Trust::Refused, None));
+    let refused_notebook = TrustSession {
+        notebook: Some(false),
+        project: None,
+    };
+    answers.record(shared, true);
+    assert_eq!(
+        answers.to_run(shared, project, refused_notebook),
+        (Trust::Refused, None)
+    );
+    assert_eq!(
+        answers,
+        {
+            let mut kept = TrustAnswers::default();
+            kept.record_project(project, true);
+            kept.record(shared, true);
+            kept
+        },
+        "a session answer is never kept"
+    );
 }
 
 #[test]

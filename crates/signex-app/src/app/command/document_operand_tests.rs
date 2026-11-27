@@ -714,6 +714,8 @@ fn the_catalog_declares_the_document_operand_where_a_command_acts_on_one() {
                     "notebook_compile",
                     "notebook_insert",
                     "notebook_view",
+                    // #2977: the Python cells of the named project's notebook.
+                    "run_notebook_cells",
                     // Mockup row 199: the readings, timelines and
                     // attachments of the named project's notebook.
                     "notebook_measurements",

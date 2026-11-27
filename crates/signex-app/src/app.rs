@@ -65,6 +65,8 @@ pub(crate) mod new_project;
 // #2945, mockup row 201: Generate design notebook.
 pub(crate) mod notebook_generate;
 pub use notebook_generate::{NotebookGenerateMsg, NotebookGenerateUi};
+// #2977, mockup row 200: the notebook tab's Python cells.
+pub mod notebook_cells;
 pub(crate) mod notebook_measurements;
 // Mockup row 202: Export Design Notebook PDF and `export_notebook_pdf`.
 pub(crate) mod notebook_pdf;

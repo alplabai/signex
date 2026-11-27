@@ -264,3 +264,54 @@ fn save_is_greyed_until_the_text_changes() {
     );
     assert!(has(&shown(&app, id), "Unsaved, written on Save"));
 }
+
+/// #2977, mockup row 200 and Q69: Run all is always on the toolbar, Run
+/// cell answers only while the cursor is in a cell, the status bar names
+/// the runtime and the counts, and a test build with no runtime shows
+/// "Python is not installed" with Install Python runtime….
+#[test]
+fn the_cells_run_from_the_toolbar_and_the_status_bar_counts_them() {
+    use crate::app::notebook_cells::NotebookCellsMsg as C;
+    let dir = tempfile::tempdir().unwrap();
+    let text = format!("{NOTEBOOK}#python(label: \"ripple\")[```python\nprint(1)\n```]\n");
+    let (mut app, id) = app_with_notebook(dir.path(), &text);
+    let texts = shown(&app, id);
+    for part in [
+        "Run cell",
+        "Run all",
+        "1 cell · 0 ran, 0 cached",
+        "Python not installed",
+    ] {
+        assert!(has(&texts, part), "{part} in {texts:?}");
+    }
+    assert!(has(&texts, "Python is not installed"), "{texts:?}");
+    assert!(has(&texts, "Install Python runtime…"), "{texts:?}");
+    let all = clicked(&app, id, "Run all");
+    assert!(
+        matches!(
+            all.as_slice(),
+            [NotebookMsg::Cells(C::RunAllPressed { .. })]
+        ),
+        "{all:?}"
+    );
+    assert!(
+        clicked(&app, id, "Run cell").is_empty(),
+        "the cursor is on line 1"
+    );
+    // Line 7 of the file is the cell's `#python` line.
+    send(
+        &mut app,
+        NotebookMsg::LinePicked {
+            project_id: id,
+            line: 7,
+        },
+    );
+    let one = clicked(&app, id, "Run cell");
+    assert!(
+        matches!(
+            one.as_slice(),
+            [NotebookMsg::Cells(C::RunCellPressed { .. })]
+        ),
+        "{one:?}"
+    );
+}

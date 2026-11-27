@@ -375,6 +375,9 @@ pub(super) const ANNOTATIONS: &[(&[&str], Form, &[Input])] = &[
     // insert lands at the tab's cursor unless `line` names one.
     (&["notebook_compile", "notebook_view"], Operand, &[]),
     (&["notebook_insert"], Operand, &[Cursor]),
+    // #2977: who calls (an agent only when the preferences allow it), and
+    // the run answers and time limits kept with the preferences.
+    (&["run_notebook_cells"], Operand, &[Origin, Settings]),
     // Mockup rows 196 and 197: each reads the project it names first and
     // answers from that read; a fix edits the notebook tab's text.
     (

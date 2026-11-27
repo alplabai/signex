@@ -33,6 +33,14 @@ pub enum TrustQuestion {
     Project,
 }
 
+/// The answers given for one session and not kept: Allow once and Don't
+/// run, for the notebook's question and the project's.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct TrustSession {
+    pub notebook: Option<bool>,
+    pub project: Option<bool>,
+}
+
 /// The answers given, by the notebook's and the project folder's absolute
 /// path. The app keeps them with the person's preferences, never in a
 /// project.
@@ -62,14 +70,28 @@ impl TrustAnswers {
 
     /// Whether a run may start, and the question to ask when it may not
     /// yet: the notebook's first, then the project folder's. A refusal of
-    /// either is a refusal.
-    pub fn to_run(&self, notebook: &str, project_root: &str) -> (Trust, Option<TrustQuestion>) {
-        match self.trust(notebook, project_root) {
+    /// either is a refusal. An answer given for this session only
+    /// (`session`: Allow once, Don't run) stands before a kept one.
+    pub fn to_run(
+        &self,
+        notebook: &str,
+        project_root: &str,
+        session: TrustSession,
+    ) -> (Trust, Option<TrustQuestion>) {
+        let notebook_trust = session.notebook.map_or_else(
+            || self.trust(notebook, project_root),
+            |allowed| answer(Some(&allowed)),
+        );
+        match notebook_trust {
             Trust::Refused => return (Trust::Refused, None),
             Trust::Unasked => return (Trust::Unasked, Some(TrustQuestion::Notebook)),
             Trust::Trusted => {}
         }
-        match self.project_trust(project_root) {
+        let project_trust = session.project.map_or_else(
+            || self.project_trust(project_root),
+            |allowed| answer(Some(&allowed)),
+        );
+        match project_trust {
             Trust::Unasked => (Trust::Unasked, Some(TrustQuestion::Project)),
             other => (other, None),
         }

@@ -1,0 +1,476 @@
+//! #2977, mockup row 200: the tab's cells driven through `Signex::update`
+//! with no Python runtime installed (a test build's data folder is empty),
+//! and the pure parts: the page's states, who may run cells on export, the
+//! preferences, the cell under the cursor and the status-bar line. What a
+//! cell can and cannot do in the real runtime is
+//! `signex-cell-runtime/tests/escapes.rs`.
+
+use std::path::Path;
+use std::sync::Arc;
+
+use signex_i18n::{I18n, ids};
+use signex_notebook::cell::{
+    CellCache, CellState, CellStatus, CellSummary, RunReport, RuntimeStatus, Trigger, Trust,
+    TrustAnswers, TrustQuestion, cells_in,
+};
+
+use super::export::{CellsRight, ExportCellsPlan};
+use super::page::{CellsInput, shown_states};
+use super::run::cell_at;
+use super::{CellPrefs, CellsShared, CellsTab, NotebookCellsMsg, RuntimeState, TrustAnswer};
+use crate::app::notebook_tab::NotebookMsg;
+use crate::app::state::ProjectId;
+use crate::app::{Message, Signex};
+
+const CELL: &str = "+++\nformat = \"snxnbk/1\"\n+++\n\
+    #import \"@signex/notebook:0.1.0\": *\n\
+    = Ripple\n\
+    #python(label: \"ripple\")[```python\nprint(1)\n```]\n";
+
+const UNLABELLED: &str = "+++\nformat = \"snxnbk/1\"\n+++\n\
+    #import \"@signex/notebook:0.1.0\": *\n\
+    = Ripple\n\
+    #python[```python\nprint(1)\n```]\n";
+
+fn app_with(dir: &Path, text: &str) -> (Signex, ProjectId) {
+    let _ = crate::diagnostics::init_logging();
+    let path = dir.join("notebook").join("design.snxnbk");
+    std::fs::create_dir_all(path.parent().expect("a folder")).expect("the folder");
+    std::fs::write(&path, text).expect("the notebook");
+    let mut app = crate::app::handlers::menu::export::tests::app_workspace(
+        &dir.to_string_lossy(),
+        &["top.snxsch"],
+    );
+    let id = app.document_state.projects[0].id;
+    send(&mut app, NotebookMsg::OpenRequested { project: Some(id) });
+    (app, id)
+}
+
+fn send(app: &mut Signex, msg: impl Into<Message>) {
+    let task = app.update(msg.into());
+    crate::task_driver::TaskDriver::new()
+        .settle(app, task)
+        .expect("the task settles");
+}
+
+fn cells(app: &Signex, id: ProjectId) -> &CellsTab {
+    &app.ui_state.notebook_tabs[&id].cells
+}
+
+fn project_root(app: &Signex) -> String {
+    app.document_state.projects[0]
+        .dir()
+        .to_string_lossy()
+        .into_owned()
+}
+
+#[test]
+fn the_first_run_in_a_project_folder_asks_and_dont_run_refuses() {
+    let dir = tempfile::tempdir().expect("a folder");
+    let (mut app, id) = app_with(dir.path(), CELL);
+    send(&mut app, NotebookCellsMsg::RunAllPressed { project_id: id });
+    let tab = cells(&app, id);
+    assert_eq!(
+        tab.asking,
+        Some((TrustQuestion::Project, Trigger::All)),
+        "nothing runs before the answer"
+    );
+    assert!(!tab.is_running());
+    assert!(tab.last_run.is_none());
+    send(
+        &mut app,
+        NotebookCellsMsg::TrustAnswered {
+            project_id: id,
+            answer: TrustAnswer::DontRun,
+        },
+    );
+    let tab = cells(&app, id);
+    assert!(tab.refused && tab.asking.is_none() && tab.last_run.is_none());
+    assert_eq!(tab.session.project, Some(false));
+    let root = project_root(&app);
+    assert_eq!(
+        app.ui_state
+            .notebook_tabs
+            .cells
+            .prefs
+            .trust
+            .project_trust(&root),
+        Trust::Unasked,
+        "Don't run is not kept"
+    );
+}
+
+#[test]
+fn allowing_the_project_keeps_the_answer_and_runs() {
+    let dir = tempfile::tempdir().expect("a folder");
+    let (mut app, id) = app_with(dir.path(), CELL);
+    send(&mut app, NotebookCellsMsg::RunAllPressed { project_id: id });
+    send(
+        &mut app,
+        NotebookCellsMsg::TrustAnswered {
+            project_id: id,
+            answer: TrustAnswer::AllowProject,
+        },
+    );
+    let root = project_root(&app);
+    let shared = &app.ui_state.notebook_tabs.cells;
+    assert_eq!(shared.prefs.trust.project_trust(&root), Trust::Trusted);
+    let tab = cells(&app, id);
+    let report = tab.last_run.as_ref().expect("the run landed");
+    // A test build has no runtime: nothing runs, the slim-install state.
+    assert_eq!(report.runtime, RuntimeStatus::NotInstalled);
+    assert!(matches!(report.cells[0].state, CellState::NoRuntime { .. }));
+    assert!(!tab.is_running());
+    assert!(matches!(shared.runtime, RuntimeState::Missing(_)));
+    assert_eq!(
+        tab.notice.as_ref().and_then(|notice| notice.id()),
+        Some(ids::NOTEBOOK_CELLS_NOT_INSTALLED)
+    );
+}
+
+#[test]
+fn run_cell_writes_a_label_into_the_unlabelled_cell_under_the_cursor() {
+    let dir = tempfile::tempdir().expect("a folder");
+    let (mut app, id) = app_with(dir.path(), UNLABELLED);
+    let root = project_root(&app);
+    app.ui_state
+        .notebook_tabs
+        .cells
+        .prefs
+        .trust
+        .record_project(&root, true);
+    // Line 6 of the file is the `#python` line.
+    send(
+        &mut app,
+        NotebookMsg::LinePicked {
+            project_id: id,
+            line: 6,
+        },
+    );
+    send(
+        &mut app,
+        NotebookCellsMsg::RunCellPressed { project_id: id },
+    );
+    let body = app.ui_state.notebook_tabs[&id]
+        .text
+        .as_ref()
+        .expect("text")
+        .body();
+    assert!(body.contains("#python(label: \"cell-1\")["), "{body}");
+    let path = app.document_state.notebooks[&id].path.clone();
+    assert!(
+        app.document_state.is_document_dirty(&path),
+        "written on Save"
+    );
+    let report = cells(&app, id).last_run.as_ref().expect("it ran");
+    assert_eq!(report.trigger, Trigger::Cell("cell-1".into()));
+}
+
+#[test]
+fn run_cell_off_a_cell_says_so_and_runs_nothing() {
+    let dir = tempfile::tempdir().expect("a folder");
+    let (mut app, id) = app_with(dir.path(), CELL);
+    send(
+        &mut app,
+        NotebookMsg::LinePicked {
+            project_id: id,
+            line: 5,
+        },
+    );
+    send(
+        &mut app,
+        NotebookCellsMsg::RunCellPressed { project_id: id },
+    );
+    let tab = cells(&app, id);
+    assert_eq!(
+        tab.notice.as_ref().and_then(|notice| notice.id()),
+        Some(ids::NOTEBOOK_CELLS_NO_CELL_HERE)
+    );
+    assert!(tab.asking.is_none() && tab.last_run.is_none());
+}
+
+#[test]
+fn stop_stops_the_run_and_an_older_run_is_dropped() {
+    let dir = tempfile::tempdir().expect("a folder");
+    let (mut app, id) = app_with(dir.path(), CELL);
+    let stop = signex_cell_runtime::StopFlag::new();
+    let tab = &mut app.ui_state.notebook_tabs.get_mut(&id).expect("tab").cells;
+    tab.generation = 2;
+    tab.running = Some(super::state::Running {
+        generation: 2,
+        trigger: Trigger::All,
+        stop: stop.clone(),
+    });
+    send(&mut app, NotebookCellsMsg::StopPressed { project_id: id });
+    assert!(stop.is_stopped());
+    let old = super::RanCells {
+        report: report_of(&[]),
+        runtime: RuntimeState::Unknown,
+        saved: Ok(()),
+    };
+    send(
+        &mut app,
+        NotebookCellsMsg::Ran {
+            project_id: id,
+            generation: 1,
+            ran: Arc::new(old),
+        },
+    );
+    assert!(
+        cells(&app, id).is_running(),
+        "the run for generation 2 goes on"
+    );
+}
+
+fn report_of(cells: &[CellStatus]) -> RunReport {
+    RunReport {
+        trigger: Trigger::All,
+        runtime: RuntimeStatus::Ready {
+            version: "Python 3.12.7".into(),
+        },
+        needs_trust: false,
+        unknown_cell: None,
+        cells: cells.to_vec(),
+        summary: CellSummary::of(cells),
+    }
+}
+
+struct NoValues;
+
+impl signex_notebook::cell::DesignValues for NoValues {
+    fn value(&self, _: &str) -> Option<String> {
+        None
+    }
+
+    fn param(&self, _: &str, _: &str) -> Option<String> {
+        None
+    }
+}
+
+fn input(last_run: Option<RunReport>) -> CellsInput {
+    CellsInput {
+        project_dir: "/work/p".into(),
+        runtime: RuntimeStatus::Ready {
+            version: "Python 3.12.7".into(),
+        },
+        last_run: last_run.map(Arc::new),
+        waiting: false,
+        refused: false,
+    }
+}
+
+fn cached_cache(source: &str) -> CellCache {
+    let mut cache = CellCache::default();
+    cache.insert(
+        "ripple",
+        signex_notebook::cell::CachedCell {
+            source_hash: signex_notebook::cell::source_hash(source),
+            runtime: "Python 3.12.7".into(),
+            inputs: Vec::new(),
+            output: signex_notebook::cell::RunOutput::default(),
+            ran_at: "2026-11-27T10:00".into(),
+        },
+    );
+    cache
+}
+
+#[test]
+fn the_page_shows_ran_waiting_refused_and_stopped_states() {
+    let (cells, _) = cells_in("design.snxnbk", CELL);
+    let cache = cached_cache(&cells[0].source);
+    let ran = CellState::Ran {
+        duration_ms: 212,
+        ran_at: "14:20".into(),
+    };
+    let status = |state: CellState| CellStatus {
+        label: "ripple".into(),
+        file: "design.snxnbk".into(),
+        line: 6,
+        state,
+    };
+    let shown = shown_states(
+        &cells,
+        &cache,
+        &NoValues,
+        &input(Some(report_of(&[status(ran.clone())]))),
+    );
+    assert_eq!(shown[0].state, ran, "just ran and nothing changed");
+    let shown = shown_states(&cells, &cache, &NoValues, &input(None));
+    assert!(matches!(shown[0].state, CellState::Cached { .. }));
+    let stopped = CellState::Failed {
+        line: None,
+        kind: "TimeoutError".into(),
+        message: "the cell ran longer than 10 s and was stopped".into(),
+    };
+    let shown = shown_states(
+        &cells,
+        &cache,
+        &NoValues,
+        &input(Some(report_of(&[status(stopped.clone())]))),
+    );
+    assert_eq!(shown[0].state, stopped);
+    let empty = CellCache::default();
+    let waiting = CellsInput {
+        waiting: true,
+        ..input(None)
+    };
+    let shown = shown_states(&cells, &empty, &NoValues, &waiting);
+    assert_eq!(shown[0].state, CellState::AwaitingTrust);
+    let refused = CellsInput {
+        refused: true,
+        ..input(None)
+    };
+    let shown = shown_states(&cells, &empty, &NoValues, &refused);
+    assert_eq!(shown[0].state, CellState::TrustRefused);
+}
+
+#[test]
+fn who_may_run_cells_on_export() {
+    let project = Path::new("/work/p");
+    let own = Path::new("/work/p/notebook/design.snxnbk");
+    let outside = Path::new("/downloads/design.snxnbk");
+    let mut prefs = CellPrefs::default();
+    let plan = |right, prefs: &CellPrefs| ExportCellsPlan::new(right, prefs);
+    assert_eq!(
+        plan(CellsRight::Headless, &prefs).trust(own, project),
+        Trust::Trusted
+    );
+    assert_eq!(
+        plan(CellsRight::Headless, &prefs).trust(outside, project),
+        Trust::Unasked
+    );
+    assert_eq!(
+        plan(CellsRight::Person, &prefs).trust(own, project),
+        Trust::Unasked,
+        "the project folder's first run asks"
+    );
+    prefs.trust.record_project("/work/p", true);
+    assert_eq!(
+        plan(CellsRight::Person, &prefs).trust(own, project),
+        Trust::Trusted
+    );
+    assert_eq!(
+        plan(CellsRight::AllowedAgent, &prefs).trust(own, project),
+        Trust::Unasked,
+        "agents may not run cells unless the person allows it"
+    );
+    prefs.agents_may_run = true;
+    assert_eq!(
+        plan(CellsRight::Agent, &prefs).trust(own, project),
+        Trust::Trusted
+    );
+    prefs.trust.record_project("/work/p", false);
+    assert_eq!(
+        plan(CellsRight::Agent, &prefs).trust(own, project),
+        Trust::Refused
+    );
+}
+
+#[test]
+fn the_preferences_read_back_and_hold_their_ranges() {
+    let defaults = super::prefs_from_json(None);
+    assert_eq!(defaults, CellPrefs::default());
+    assert_eq!((defaults.cell_seconds, defaults.run_seconds), (10, 120));
+    assert!(!defaults.agents_may_run, "off by default (Q66)");
+    let mut answers = TrustAnswers::default();
+    answers.record_project("/work/p", true);
+    let json = serde_json::json!({
+        (super::prefs::KEY): { "cell_seconds": 0, "run_seconds": 99999, "agents_may_run": true,
+                             "trust": serde_json::to_value(&answers).unwrap() }
+    });
+    let read = super::prefs_from_json(Some(&json));
+    assert_eq!((read.cell_seconds, read.run_seconds), (1, 3600));
+    assert!(read.agents_may_run);
+    assert_eq!(read.trust, answers);
+    let wrong = serde_json::json!({ (super::prefs::KEY): "not an object" });
+    assert_eq!(super::prefs_from_json(Some(&wrong)), CellPrefs::default());
+}
+
+#[test]
+fn the_cell_under_the_cursor_is_the_one_whose_call_spans_the_line() {
+    let (cells, _) = cells_in("design.snxnbk", CELL);
+    assert_eq!(
+        cell_at(&cells, 6).map(|cell| cell.label.as_str()),
+        Some("ripple")
+    );
+    assert_eq!(
+        cell_at(&cells, 7).map(|cell| cell.label.as_str()),
+        Some("ripple")
+    );
+    assert!(cell_at(&cells, 5).is_none());
+    assert!(cell_at(&cells, 9).is_none());
+}
+
+#[test]
+fn the_status_line_reads_as_drawn() {
+    let en = I18n::en_us();
+    let shared = CellsShared {
+        runtime: RuntimeState::Missing(signex_cell_runtime::RuntimeProblem::NotInstalled),
+        ..CellsShared::default()
+    };
+    let summary = CellSummary {
+        cells: 3,
+        ran: 1,
+        cached: 2,
+        ..CellSummary::default()
+    };
+    let line = super::views::status_line(&en, &shared, &CellsTab::default(), Some(summary));
+    assert_eq!(
+        line.as_deref(),
+        Some("Python not installed · 3 cells · 1 ran, 2 cached")
+    );
+    let none = CellSummary::default();
+    assert_eq!(
+        super::views::status_line(&en, &shared, &CellsTab::default(), Some(none)),
+        None,
+        "a notebook with no cell shows no cells line"
+    );
+}
+
+/// Q63: the time limits are a draft of Notebook ▸ Python cells, as is
+/// letting agents run cells (Q66); Save keeps them, Discard drops them,
+/// and Forget answers clears the kept run answers only on Save.
+#[test]
+fn the_notebook_page_drafts_its_limits_and_save_keeps_them() {
+    use super::NotebookPrefsMsg as P;
+    use crate::app::PreferencesMsg;
+    use crate::preferences::{PrefMsg, PrefNav};
+    let page = |msg: P| Message::Preferences(PreferencesMsg::Inner(PrefMsg::NotebookCells(msg)));
+    let (mut app, _boot) = Signex::new();
+    let _ = app.update(Message::Preferences(PreferencesMsg::Open));
+    let _ = app.update(page(P::CellSecondsChanged(30)));
+    assert_eq!(
+        app.ui_state.preferences_pages.dirty_pages,
+        [PrefNav::Notebook]
+    );
+    let _ = app.update(Message::Preferences(PreferencesMsg::Inner(
+        PrefMsg::DiscardAndClose,
+    )));
+    assert_eq!(app.ui_state.notebook_tabs.cells.prefs.cell_seconds, 10);
+    assert_eq!(
+        app.ui_state.notebook_tabs.cells.draft.cell_seconds, 10,
+        "discarded"
+    );
+
+    let _ = app.update(Message::Preferences(PreferencesMsg::Open));
+    app.ui_state
+        .notebook_tabs
+        .cells
+        .prefs
+        .trust
+        .record_project("/work/p", true);
+    let _ = app.update(page(P::CellSecondsChanged(30)));
+    let _ = app.update(page(P::RunSecondsChanged(600)));
+    let _ = app.update(page(P::AgentsToggled(true)));
+    let _ = app.update(page(P::ForgetAnswersPressed));
+    let _ = app.update(Message::Preferences(PreferencesMsg::Inner(PrefMsg::Save)));
+    let prefs = &app.ui_state.notebook_tabs.cells.prefs;
+    assert_eq!((prefs.cell_seconds, prefs.run_seconds), (30, 600));
+    assert!(prefs.agents_may_run);
+    assert_eq!(
+        prefs.trust.project_trust("/work/p"),
+        Trust::Unasked,
+        "forgotten"
+    );
+    assert!(!app.ui_state.preferences_dirty);
+}

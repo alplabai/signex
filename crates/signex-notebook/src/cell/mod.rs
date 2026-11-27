@@ -41,4 +41,4 @@ pub use schedule::{
     CellState, CellStatus, CellSummary, InputChange, RunContext, RunReport, Trigger, cell_states,
     run_cells, state_of,
 };
-pub use trust::{Trust, TrustAnswers, TrustQuestion};
+pub use trust::{Trust, TrustAnswers, TrustQuestion, TrustSession};

@@ -10,7 +10,7 @@ use std::sync::Arc;
 
 use iced::Task;
 use signex_notebook::attachment::DesignValues;
-use signex_notebook::cell::{CELL_CACHE_PATH, CellCache, NoRuntime, SandboxPolicy, Trust};
+use signex_notebook::cell::SandboxPolicy;
 use signex_notebook::export::{
     DesignNames, ExportCells, NotebookInspection, OUTPUT_FOLDERS, StaleRule, TitleBlock,
     default_file_name, export_pdf_running_cells, inspect,
@@ -172,18 +172,11 @@ pub(super) fn build_task(request: BuildRequest, design: Option<DesignInputs>) ->
     )
 }
 
-/// Blocking: the project's cell results; none when the file is missing or
-/// this build cannot read it (it is a cache).
-fn read_cell_cache(project_dir: &Path) -> CellCache {
-    std::fs::read(project_dir.join(CELL_CACHE_PATH))
-        .map(|bytes| CellCache::read(&bytes).0)
-        .unwrap_or_default()
-}
-
 /// Blocking: read, run the Python cells, export, and make the output
-/// folder. The cells run as an export runs them (mockup row 200): this
-/// build has no Python runtime, so each prints its cached result greyed
-/// with the slim-install note, or none.
+/// folder. The cells run as an export runs them (mockup row 200), each in
+/// its sandboxed worker process, when the runtime is installed and the
+/// export may run them (`notebook_cells::ExportCellsPlan`); otherwise each
+/// prints its cached result greyed with the reason, or none.
 fn build(request: &BuildRequest, design: Option<&DesignInputs>) -> Result<BuiltPdf, String> {
     let confine = request.confined.then_some(request.project_dir.as_path());
     let sources = read_sources(&request.project_dir, &request.notebook, confine)?;
@@ -203,20 +196,38 @@ fn build(request: &BuildRequest, design: Option<&DesignInputs>) -> Result<BuiltP
     };
     let values = &values;
     let ident = pdf_ident(&request.project_name, &request.notebook);
-    let mut cache = read_cell_cache(&request.project_dir);
+    let mut cache = crate::app::notebook_cells::read_cache(&request.project_dir);
     let policy = SandboxPolicy::new(&request.project_dir.to_string_lossy());
     let now = chrono::Local::now().format("%Y-%m-%dT%H:%M").to_string();
+    let notebook_file = request
+        .project_dir
+        .join(NOTEBOOK_DIR)
+        .join(&request.notebook);
+    let (runner, trust, keeps_results) = crate::app::notebook_cells::export_runner(
+        &request.cells,
+        &request.project_dir,
+        &notebook_file,
+    );
     let cells = ExportCells {
         design: values,
-        runner: &NoRuntime,
+        runner: runner.as_ref(),
         policy: &policy,
-        trust: Trust::Unasked,
+        trust,
         now: &now,
         cache: &mut cache,
     };
     let (export, _report) =
         export_pdf_running_cells(&sources, &request.options, &ident, |r| names.has(r), cells)
             .map_err(|e| e.to_string())?;
+    // The results the export ran are the project's newest; a failed write
+    // of the cache is logged and the PDF still goes out.
+    if keeps_results
+        && let Err(why) = crate::app::notebook_cells::write_cache(&request.project_dir, &cache)
+    {
+        crate::diagnostics::log_warning(format!(
+            "[notebook] the cell results were not saved: {why}"
+        ));
+    }
     let path = match &request.path {
         Some(path) => path.clone(),
         None => request.project_dir.join(default_path(

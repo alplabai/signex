@@ -102,6 +102,21 @@ fn the_sidebar_follows_the_mock_groups() {
             ("Validation", "Rule Profiles"),
             ("Library", "Distributor APIs"),
             ("Library", "Component Classes"),
+            // #2977 (DECISIONS 2026-11-27, Q63): the time limits and the
+            // Python runtime.
+            ("Notebook", "Python cells"),
         ]
     );
+}
+
+/// #2977: a search for a cells setting shows Notebook ▸ Python cells.
+#[test]
+fn a_search_for_the_cell_time_limit_shows_the_notebook_page() {
+    let en = signex_i18n::I18n::en_us();
+    let found: Vec<PrefNav> = PrefNav::ALL
+        .iter()
+        .copied()
+        .filter(|&item| super::graphite_fields::nav_matches(&en, item, "time limit per cell"))
+        .collect();
+    assert_eq!(found, [PrefNav::Notebook]);
 }

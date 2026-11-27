@@ -142,6 +142,13 @@ fn code<'a>(
             project_id: id,
             action,
         })
+        // Shift+Enter and Ctrl+Shift+Enter run cells (#2977): no line break.
+        .key_binding(|press| {
+            if crate::app::notebook_cells::keys::editor_skips(&press.key, press.modifiers) {
+                return None;
+            }
+            text_editor::Binding::from_key_press(press)
+        })
         .font(mono())
         .size(TS.body)
         .line_height(LineHeight::Relative(LINE_EM))

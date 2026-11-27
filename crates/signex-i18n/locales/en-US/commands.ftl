@@ -879,6 +879,7 @@ cmd-menu-toggle-notebook-badges = Notebook Badges
 cmd-notebook-compile = Compile the project's Design Notebook and report its pages and problems
 cmd-notebook-insert = Insert a reference or a block into the open Design Notebook
 cmd-notebook-view = Set the view, the side panel or the next problem of the Design Notebook tab
+cmd-run-notebook-cells = Run the Python cells of the Design Notebook, one by its label or all, or stop them
 # notebook-references
 # Design Notebook references and the Notebook badges (mockup rows 196 and 197).
 cmd-notebook-references = List the notebook's references and the stale ones
