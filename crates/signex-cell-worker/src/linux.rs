@@ -40,13 +40,16 @@ const SIGNAL_SCOPE_ABI: libc::c_long = 6;
 /// `PROT_EXEC`, the bit an executable mapping sets.
 const PROT_EXEC: u64 = libc::PROT_EXEC as u64;
 
+/// `CLONE_THREAD`, the bit that makes a `clone` a thread of this process.
+const CLONE_THREAD: u64 = libc::CLONE_THREAD as u64;
+
 pub(crate) fn close(request: &WorkerRequest) -> Result<(), String> {
     if is_root() {
         return Err(
             "cells do not run as root: the process limits do not hold a root worker".into(),
         );
     }
-    let threads = thread_count();
+    let threads = settled_thread_count();
     if threads != Some(1) {
         let count = threads.map_or_else(|| "an unknown number of".to_string(), |n| n.to_string());
         return Err(format!(
@@ -61,6 +64,19 @@ pub(crate) fn close(request: &WorkerRequest) -> Result<(), String> {
 fn is_root() -> bool {
     // SAFETY: geteuid only reads the process's credentials.
     unsafe { libc::geteuid() == 0 }
+}
+
+/// The threads of this process once a start-up thread the bridge joined
+/// has left the kernel too: a joined thread can stay listed for a moment.
+fn settled_thread_count() -> Option<usize> {
+    const TRIES: u32 = 100;
+    for _ in 1..TRIES {
+        if thread_count() == Some(1) {
+            return Some(1);
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    thread_count()
 }
 
 /// The threads of this process, from `/proc/self/task`.
@@ -215,9 +231,23 @@ pub(crate) fn deny_rules() -> Result<BTreeMap<i64, Vec<SeccompRule>>, String> {
         libc::SYS_delete_module,
         #[cfg(target_arch = "x86_64")]
         libc::SYS_mknod,
+        // No second process: `RLIMIT_NPROC` would stop threads too on
+        // Linux, so this is where new processes stop.
+        #[cfg(target_arch = "x86_64")]
+        libc::SYS_fork,
+        #[cfg(target_arch = "x86_64")]
+        libc::SYS_vfork,
     ];
     let mut rules: BTreeMap<i64, Vec<SeccompRule>> =
         always.into_iter().map(|call| (call, Vec::new())).collect();
+    // A thread (`CLONE_THREAD`) may start; a process (fork, posix_spawn,
+    // any clone without it) may not. `clone3` passes its flags in memory a
+    // filter cannot read, so `clone3_program` answers it "not there" and
+    // glibc starts threads with `clone`.
+    rules.insert(
+        libc::SYS_clone,
+        vec![when(0, SeccompCmpOp::MaskedEq(CLONE_THREAD), 0)?],
+    );
     // prlimit64(0, ...) is the worker's own (glibc's getrlimit); any other
     // pid is another process.
     rules.insert(libc::SYS_prlimit64, vec![when(0, SeccompCmpOp::Ne, 0)?]);
@@ -239,6 +269,24 @@ pub(crate) fn deny_program() -> Result<BpfProgram, String> {
         deny_rules()?,
         SeccompAction::Allow,
         SeccompAction::Errno(libc::EACCES as u32),
+        arch,
+    )
+    .map_err(|error| format!("seccomp: {error}"))?;
+    filter
+        .try_into()
+        .map_err(|error: seccompiler::BackendError| format!("seccomp: {error}"))
+}
+
+/// `clone3` answered `ENOSYS`, so glibc falls back to `clone`, whose flags
+/// [`deny_rules`] reads (a thread yes, a process no).
+pub(crate) fn clone3_program() -> Result<BpfProgram, String> {
+    let arch = TargetArch::try_from(std::env::consts::ARCH)
+        .map_err(|error| format!("seccomp: {error}"))?;
+    let rules: BTreeMap<i64, Vec<SeccompRule>> = BTreeMap::from([(libc::SYS_clone3, Vec::new())]);
+    let filter = SeccompFilter::new(
+        rules,
+        SeccompAction::Allow,
+        SeccompAction::Errno(libc::ENOSYS as u32),
         arch,
     )
     .map_err(|error| format!("seccomp: {error}"))?;
@@ -280,6 +328,7 @@ fn restrict_syscalls() -> Result<(), String> {
     let seccomp = |error: seccompiler::Error| format!("seccomp: {error}");
     // TSYNC: every thread of the worker, not only this one.
     seccompiler::apply_filter_all_threads(&deny_program()?).map_err(seccomp)?;
+    seccompiler::apply_filter_all_threads(&clone3_program()?).map_err(seccomp)?;
     let x32 = x32_program();
     if !x32.is_empty() {
         seccompiler::apply_filter_all_threads(&x32).map_err(seccomp)?;
@@ -322,6 +371,7 @@ mod tests {
             libc::SYS_mmap,
             libc::SYS_mprotect,
             libc::SYS_pkey_mprotect,
+            libc::SYS_clone,
         ] {
             assert_eq!(
                 rules.get(&call).map(Vec::len),
@@ -331,6 +381,25 @@ mod tests {
         }
         let program = deny_program().expect("the filter compiles");
         assert!(!program.is_empty());
+    }
+
+    /// Threads are Python's own (Matplotlib's font-cache timer, a cell's
+    /// `threading`): a `clone` with `CLONE_THREAD` passes, any other (a
+    /// process) is refused, `clone3` is answered "not there" so glibc uses
+    /// `clone`, and `fork`/`vfork` are refused outright.
+    #[test]
+    fn threads_start_and_processes_do_not() {
+        let rules = deny_rules().expect("the rules build");
+        assert!(rules.contains_key(&libc::SYS_clone));
+        assert!(
+            !rules.contains_key(&libc::SYS_clone3),
+            "the ENOSYS filter's"
+        );
+        #[cfg(target_arch = "x86_64")]
+        for call in [libc::SYS_fork, libc::SYS_vfork] {
+            assert!(rules.get(&call).is_some_and(Vec::is_empty), "{call}");
+        }
+        assert!(!clone3_program().expect("compiles").is_empty());
     }
 
     #[cfg(target_arch = "x86_64")]

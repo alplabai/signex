@@ -143,9 +143,9 @@ impl ProcessRunner {
                 why: error.to_string(),
             });
         }
-        // Matplotlib's settings and caches: a fresh empty folder outside the
-        // project for each worker, never one a received project brought.
-        let config = match ConfigFolder::make() {
+        // Matplotlib's settings and caches: the app's own folder outside the
+        // project, never one a received project brought.
+        let config = match settings_folder(&self.runtime.root) {
             Ok(config) => config,
             Err(error) => {
                 return worker_failed(WorkerProblem::ScratchFolder {
@@ -162,7 +162,7 @@ impl ProcessRunner {
             limits: self.limits,
         };
         let before = sweep::look(&project);
-        let ran = self.spawn_and_wait(&project, &config.0, &request, limit, seconds, &before);
+        let ran = self.spawn_and_wait(&project, &config, &request, limit, seconds, &before);
         // Whatever the worker said, what it left in the cell folders decides
         // last (native code passes the hook, not this).
         let swept = sweep::sweep(&project, &before, &unique_name(), &self.protected);
@@ -319,15 +319,27 @@ impl ProcessRunner {
     }
 }
 
-/// A fresh, empty folder of this worker's own in the system temporary
-/// folder, removed when it drops (security review 2, minor 8: a settings
-/// folder a received project ships is never read before the sandbox
-/// closes).
-struct ConfigFolder(PathBuf);
+/// Matplotlib's settings and caches (`MPLCONFIGDIR`), relative to the
+/// person's data folder that holds the runtime: the app's, never the
+/// project's, so settings a received project ships are never read
+/// (security review 2, minor 8). It is kept between runs so the font cache
+/// is built once, not on every cell (a fresh folder rebuilt it each time:
+/// slow, and its build starts a thread). Workers write it only while they
+/// load the libraries; a cell cannot, as Landlock and the hook hold its
+/// writes to the project's cell folders.
+const SETTINGS_FOLDER: &str = "cell-cache/matplotlib";
 
-/// A name no other worker of any Signex on this machine gets: the app's
-/// process id, a count and the time. Names a run's quarantine folder and a
-/// worker's settings folder.
+/// The settings folder beside `runtime_root`, made one real folder at a
+/// time.
+fn settings_folder(runtime_root: &Path) -> std::io::Result<PathBuf> {
+    let data = runtime_root
+        .parent()
+        .ok_or_else(|| std::io::Error::other("the runtime has no data folder"))?;
+    make_real_folder(data, SETTINGS_FOLDER)
+}
+
+/// A name no other run of any Signex on this machine gets: the app's
+/// process id, a count and the time. Names a run's quarantine folder.
 fn unique_name() -> String {
     use std::sync::atomic::AtomicU64;
     static NEXT: AtomicU64 = AtomicU64::new(0);
@@ -336,25 +348,6 @@ fn unique_name() -> String {
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |since| since.subsec_nanos());
     format!("{}-{n}-{nanos}", std::process::id())
-}
-
-impl ConfigFolder {
-    fn make() -> std::io::Result<Self> {
-        let path = std::env::temp_dir().join(format!("signex-cell-{}", unique_name()));
-        let mut builder = std::fs::DirBuilder::new();
-        #[cfg(unix)]
-        std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
-        // `create`, not `create_all`: a folder already there is not ours.
-        builder.create(&path)?;
-        Ok(ConfigFolder(path))
-    }
-}
-
-impl Drop for ConfigFolder {
-    fn drop(&mut self) {
-        // A folder the system cleans up anyway; one left behind is harmless.
-        let _removed = std::fs::remove_dir_all(&self.0);
-    }
 }
 
 /// Kill and reap `child`, and its job or group when it has one.
@@ -677,18 +670,31 @@ mod tests {
         assert!(!project.path().join(".signex").exists(), "nothing made");
     }
 
-    /// Review 2, minor 8: each worker gets an empty settings folder of its
-    /// own outside the project, gone when the run ends.
+    /// Review 2, minor 8: Matplotlib's settings folder is the app's, in the
+    /// data folder beside the runtime, never the project's, and the same
+    /// for every run (its font cache is built once).
     #[test]
-    fn each_worker_gets_a_fresh_settings_folder_outside_the_project() {
-        let first = ConfigFolder::make().unwrap();
-        let second = ConfigFolder::make().unwrap();
-        assert_ne!(first.0, second.0);
-        assert!(first.0.starts_with(std::env::temp_dir()));
-        assert_eq!(std::fs::read_dir(&first.0).unwrap().count(), 0, "empty");
-        let path = first.0.clone();
-        drop(first);
-        assert!(!path.exists(), "removed");
+    fn the_settings_folder_is_the_apps_and_outside_the_project() {
+        let data = tempfile::tempdir().unwrap();
+        let runtime = data.path().join("python-runtime");
+        let first = settings_folder(&runtime).unwrap();
+        let second = settings_folder(&runtime).unwrap();
+        assert_eq!(first, second, "kept between runs");
+        assert_eq!(first, data.path().join(SETTINGS_FOLDER));
+        assert!(first.is_dir());
+        assert!(!first.starts_with(&runtime), "not in the verified runtime");
+    }
+
+    /// The settings folder is never reached through a link planted in the
+    /// data folder.
+    #[cfg(unix)]
+    #[test]
+    fn the_settings_folder_is_not_made_through_a_link() {
+        let data = tempfile::tempdir().unwrap();
+        let elsewhere = tempfile::tempdir().unwrap();
+        std::os::unix::fs::symlink(elsewhere.path(), data.path().join("cell-cache")).unwrap();
+        assert!(settings_folder(&data.path().join("python-runtime")).is_err());
+        assert!(!elsewhere.path().join("matplotlib").exists());
     }
 
     /// Review 2, major 2: a run whose worker never started still has its
@@ -703,7 +709,13 @@ mod tests {
         // The worker of a missing runtime does not start; a planted file
         // made "during" the run stands in for a cell's.
         let open = project.path().join("notebook/power.snxnbk");
-        let runner = ProcessRunner::new(missing_runtime(), CellLimits::DEFAULT, StopFlag::new())
+        // A data folder the settings folder can be made in.
+        let data = tempfile::tempdir().unwrap();
+        let runtime = InstalledRuntime {
+            root: data.path().join("python-runtime"),
+            ..missing_runtime()
+        };
+        let runner = ProcessRunner::new(runtime, CellLimits::DEFAULT, StopFlag::new())
             .protecting([open.clone()]);
         let before = sweep::look(project.path());
         std::fs::write(project.path().join("notebook/x.snxsch"), "x").unwrap();

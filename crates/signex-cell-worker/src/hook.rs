@@ -38,11 +38,15 @@ struct Loader {
     namespace: Py<PyAny>,
 }
 
+/// A namespace (a class's `__dict__`, a module's) and each of its entries:
+/// the key and the address of the value it held.
+type Namespace = (Py<PyAny>, Vec<(Py<PyAny>, usize)>);
+
 struct PathTypes {
     types: Vec<Py<PyType>>,
     fspath: Py<PyAny>,
-    /// Each namespace (a class's `__dict__`, a module's) and its entries.
-    namespaces: Vec<(Py<PyAny>, Vec<(Py<PyAny>, usize)>)>,
+    /// Each namespace and its entries, as they were when the cell started.
+    namespaces: Vec<Namespace>,
 }
 
 pub(crate) fn set_policy(policy: SandboxPolicy) {
@@ -235,7 +239,7 @@ pub(crate) fn trust_path_types(py: Python<'_>) -> PyResult<()> {
     Ok(())
 }
 
-fn snapshot(namespace: &Bound<'_, PyAny>) -> PyResult<(Py<PyAny>, Vec<(Py<PyAny>, usize)>)> {
+fn snapshot(namespace: &Bound<'_, PyAny>) -> PyResult<Namespace> {
     let mut entries = Vec::new();
     for item in namespace.call_method0("items")?.try_iter()? {
         let (key, value): (Bound<'_, PyAny>, Bound<'_, PyAny>) = item?.extract()?;

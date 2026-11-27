@@ -136,6 +136,18 @@ def _preload():
             pass
 
 
+def _join_start_up_threads():
+    """Wait for the threads the start-up left (Matplotlib's font-cache
+    timer, cancelled once the cache is built): Landlock holds the thread
+    that closes the sandbox and the threads started after it, so the
+    worker closes it with only this thread left, and refuses otherwise."""
+    import threading
+
+    for thread in threading.enumerate():
+        if thread is not threading.main_thread():
+            thread.join(timeout=5)
+
+
 def prepare(request_json):
     """Load the libraries and the `signex` module; nothing of the cell
     runs here."""
@@ -148,6 +160,7 @@ def prepare(request_json):
     import pint
 
     _preload()
+    _join_start_up_threads()
 
     registry = pint.UnitRegistry()
     reads = []

@@ -160,9 +160,12 @@ each hold on their own everywhere; what holds is per platform, below.
    junction, and makes its own folders under `.signex/` one real folder at a
    time, so nothing is written through a link a received project planted;
    the results file is neither read nor written through a link. Matplotlib's
-   settings and caches go in a fresh empty folder of the worker's own
-   outside the project, removed after it, so settings a received project
-   ships are never read. While the cell runs and after it, the app looks
+   settings and caches go in the app's own folder beside the runtime
+   (`cell-cache/matplotlib` in the person's data folder), never the
+   project's, so settings a received project ships are never read; it is
+   kept between runs so the font cache is built once, and only the start-up
+   writes it (a cell's writes stay in the project's cell folders). While
+   the cell runs and after it, the app looks
    at `notebook/` and `.signex/cells/` without following links. A new link,
    FIFO, device or socket there is removed (never the person's data). A
    new Signex document is never deleted, since the person may have made it
@@ -191,7 +194,9 @@ each hold on their own everywhere; what holds is per platform, below.
    audit event) can turn it off, so on its own it is a guard against
    accident and plain Python, not a wall.
 3. **The OS.** On Unix the worker has its own process group, killed whole,
-   no second process or thread (`RLIMIT_NPROC` 0), at most 64 open files, a
+   no second process (on Linux the seccomp filter below; `RLIMIT_NPROC`
+   counts threads there, so 0 would stop Python's own threads; elsewhere
+   `RLIMIT_NPROC` 0), at most 64 open files, a
    CPU-time cap one second past its time limit, an address-space cap of
    1 GiB, a file-size cap of 256 MiB per file (`RLIMIT_FSIZE`; a write past
    it fails with `EFBIG`), no core file and none of the app's descriptors
@@ -201,14 +206,20 @@ each hold on their own everywhere; what holds is per platform, below.
    folders, each resolved and required to be inside the resolved project,
    with no device, FIFO, socket or link made there; and, on a kernel with
    Landlock ABI 6, no signal out of the sandbox) and a seccomp filter on
-   every thread (no `execve`, socket, `connect`, io_uring; no `kill`,
+   every thread (no `fork`, `vfork` or `clone` without `CLONE_THREAD`:
+   threads start, processes do not, and `clone3`, whose flags a filter
+   cannot read, answers "not there" so threads use `clone`; a thread
+   inherits Landlock and seccomp; no `execve`, socket, `connect`, io_uring; no `kill`,
    `tkill`, `tgkill` or pidfd signal, and `prlimit64` only on itself; no
    `mmap`, `mprotect` or `pkey_mprotect` with `PROT_EXEC` (W^X); no
    `memfd_create`, `mknod`, `ptrace`, `process_vm_*`, `personality`,
    `shmat`, keyrings, `perf_event_open`, namespaces, `userfaultfd`, `bpf`,
    mounts or module loading; and on x86_64 no x32-ABI call at all). The
-   worker runs no cell as root, with a second thread, or under a Landlock
-   that does not enforce the rules in full (ABI 3, Linux 6.2 or later). On
+   worker runs no cell as root, with a second thread left when it closes
+   the sandbox (Landlock holds the closing thread and those it starts
+   after; the bridge joins the start-up's own threads first), or under a
+   Landlock that does not enforce the rules in full (ABI 3, Linux 6.2 or
+   later). On
    Windows the worker is in a Job object: one process, a 1 GiB memory cap,
    killed with the job.
 

@@ -36,9 +36,7 @@ pub(super) fn prepare(command: &mut Command, limits: &CellLimits, seconds: u32) 
             // the worker; an ignored signal stays ignored across exec.
             set_limit(libc::RLIMIT_FSIZE, file)?;
             libc::signal(libc::SIGXFSZ, libc::SIG_IGN);
-            // No second process and no thread: fork, posix_spawn and
-            // threads fail with EAGAIN inside the worker.
-            set_limit(libc::RLIMIT_NPROC, 0)?;
+            no_second_process()?;
             set_memory(memory)?;
             die_with_parent()
         });
@@ -76,6 +74,23 @@ fn close_inherited() {
             libc::fcntl(fd, libc::F_SETFD, libc::FD_CLOEXEC);
         }
     }
+}
+
+/// No second process. On Linux `RLIMIT_NPROC` counts threads too, so 0
+/// would stop Python's own threads (Matplotlib's font-cache timer, a
+/// cell's `threading`); there the worker's seccomp filter refuses every
+/// new process instead (`fork`, `vfork`, `clone` without `CLONE_THREAD`;
+/// `clone3` answers "not there", so threads use `clone`), and a thread
+/// inherits Landlock and seccomp. Elsewhere `RLIMIT_NPROC` 0 holds, as
+/// cells do not run there yet (#3215).
+#[cfg(target_os = "linux")]
+fn no_second_process() -> std::io::Result<()> {
+    Ok(())
+}
+
+#[cfg(not(target_os = "linux"))]
+fn no_second_process() -> std::io::Result<()> {
+    set_limit(libc::RLIMIT_NPROC, 0)
 }
 
 fn set_limit(resource: Resource, value: libc::rlim_t) -> std::io::Result<()> {
