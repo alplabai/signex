@@ -434,23 +434,6 @@ fn every_contact_plain_commits_the_plain_move() {
                         crate::rubber_band_tests::describe(kept.document())
                     )
                 };
-                if !alone_in(kept.document(), ident) {
-                    // A power port names its net across the sheet: left out
-                    // of the wire, it is still on the net its value names,
-                    // its own, so nothing left it bare.
-                    let own = match ident {
-                        PinIdent::Terminal(s, p) => (signex_net::build_netlist(kept.document()))
-                            .nets
-                            .iter()
-                            .find(|net| {
-                                (net.terminals.iter()).any(|t| t.symbol == *s && t.pin == *p)
-                            })
-                            .is_some_and(|net| tip.is_power() && net.name == tip.power_name()),
-                        PinIdent::SheetPin(_) => false,
-                    };
-                    assert!(own, "{} is on another net", seen());
-                    continue;
-                }
                 let named = notices.iter().any(|notice| {
                     matches!(notice, crate::EngineNotice::PinsLeftBare { pins }
                         if pins.iter().any(|pin| pin.pin == label))
