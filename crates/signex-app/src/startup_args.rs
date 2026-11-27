@@ -44,18 +44,19 @@ fn absolute(path: PathBuf, cwd: Result<&Path, &io::Error>) -> Result<PathBuf, St
     if path.is_absolute() {
         return Ok(path);
     }
-    let cwd = cwd.map_err(|why| unresolved(&path, why))?;
+    let cwd = cwd.map_err(|why| unresolved(&path, "the working directory cannot be read", why))?;
     if matches!(path.components().next(), Some(Component::Prefix(_))) {
-        return std::path::absolute(&path).map_err(|why| unresolved(&path, &why));
+        return std::path::absolute(&path).map_err(|why| {
+            unresolved(&path, "its drive's working directory cannot be resolved", &why)
+        });
     }
     Ok(cwd.join(path))
 }
 
-/// Why the relative `path` cannot be made absolute.
-fn unresolved(path: &Path, why: &io::Error) -> String {
+/// Why the relative `path` cannot be made absolute: `cause` says what failed.
+fn unresolved(path: &Path, cause: &str, why: &io::Error) -> String {
     format!(
-        "cannot open {}: it is a relative path and the working directory \
-         cannot be read ({why}); pass an absolute path",
+        "cannot open {}: it is a relative path and {cause} ({why}); pass an absolute path",
         path.display()
     )
 }

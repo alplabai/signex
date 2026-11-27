@@ -545,10 +545,11 @@ fn a_symbol_from_a_sheet_lands_with_every_port_as_one_step() {
     assert_eq!(entries, ["VIN", "VOUT"]);
     // The edit runs on its target sheet, whose owed repaint leaves the
     // Properties panel alone: only the placement's own refresh fills it
-    // with the selected sheet symbol (#2646).
+    // (without it `properties_pins` panics on the empty panel). The
+    // selection is still the rig's own symbol, which has no entries (#2646).
     assert!(
         properties_pins(&rig.app).is_empty(),
-        "Properties shows the selected sheet symbol, which has no entries"
+        "Properties is refreshed and still shows the selected rig symbol (no entries)"
     );
     rig.app
         .document_state
