@@ -1126,7 +1126,9 @@ checks with `check_erc`. `toggle_live_erc` turns the preference (`live_erc`
 in `prefs.json`, on by default) on or off: `enabled` sets it, and without it
 the command flips it, as its palette row does. It needs no capability beyond
 `read`; a headless run writes the preference under its own config root,
-never the user's. It names no document, so the agent channel refuses it: a
+never the user's (the one exception is the keyboard profile file that
+`keymap_assign` and `keymap_clear` write, see "No code execution, no
+network" below). It names no document, so the agent channel refuses it: a
 person's preference is theirs. The answer is the preference after the call
 and whether the call changed it:
 
@@ -3103,8 +3105,8 @@ is enforced before the app sees a command.
   document with unsaved changes closes its tab and parks the edits in memory,
   as in the GUI; the end-of-run log lists the sheet as unsaved.
 - **No code execution, no network.** The run uses a throwaway config root,
-  never the user's, with one carve-out (#2495, decided for Caner overnight
-  2026-11-26, to confirm): `keymap_assign` and `keymap_clear` read and write
+  never the user's, with one carve-out (#2495, confirmed by Caner on
+  2026-11-27, #3036): `keymap_assign` and `keymap_clear` read and write
   the user's own `keyboard_shortcuts.toml`, the file the app loads its
   keyboard profiles from, through `atomic_write`. They need the `save`
   capability, refuse a built-in profile and refuse a file that does not
