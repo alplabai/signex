@@ -221,7 +221,7 @@ pub fn rekey_entry_links<'a>(
 ) {
     for entry in entries {
         match &mut entry.link {
-            Some(MessageLink::RepairPinJunctions(path)) if path == from => {
+            Some(MessageLink::RepairPinJunctions(path)) if path.as_path() == from => {
                 *path = to.to_path_buf();
             }
             Some(MessageLink::RepairPinJunctions(_)) | None => {}
