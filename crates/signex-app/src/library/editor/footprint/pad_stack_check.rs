@@ -62,14 +62,7 @@ pub fn legacy_default_pads(sketch: &SketchData) -> Vec<SketchEntityId> {
 /// every other SMD pad by its top flag.
 pub fn smd_pads_without_paste(pads: &[EditorPad]) -> Vec<String> {
     pads.iter()
-        .filter(|pad| matches!(pad.kind, signex_library::primitive::footprint::PadKind::Smd))
-        .filter(|pad| {
-            if matches!(pad.primary_layer(), FpLayer::BCu) {
-                !pad.stack.paste_enabled_bottom
-            } else {
-                !pad.stack.paste_enabled_top
-            }
-        })
+        .filter(|pad| is_smd(pad) && !copper_side_paste(pad))
         .map(|pad| {
             if pad.number.is_empty() {
                 "(unnumbered)".to_string()
@@ -101,13 +94,20 @@ pub fn restore_pad_stack_defaults(editor: &mut crate::app::FootprintDocument) ->
 }
 
 /// The card's Fix (#2597): apply the recommended values for every problem
-/// the check reports, as ONE undo step. Each [`legacy_default_pads`] pad
-/// gets the current default stack, and each pad
+/// the check reports, as ONE undo step. While the legacy offer is showing,
+/// each [`legacy_default_pads`] pad gets the current default stack; after
+/// Keep as is that stack is no longer reported and stays as kept. Each pad
 /// [`smd_pads_without_paste`] names gets paste enabled on its copper side.
 /// Returns whether anything changed; the editor is left dirty and unsaved.
+/// The offer flag is left as is: the restored pads no longer match, so it
+/// hides, and one undo brings it back with the legacy stack.
 pub fn fix_pad_stack(editor: &mut crate::app::FootprintDocument) -> bool {
     editor.record_edit(None, |editor| {
-        let ids = legacy_ids(editor);
+        let ids = if editor.state.legacy_pad_stack_offered {
+            legacy_ids(editor)
+        } else {
+            Vec::new()
+        };
         if ids.is_empty() && smd_pads_without_paste(&editor.state.pads).is_empty() {
             return false;
         }
@@ -147,15 +147,34 @@ fn apply_current_defaults(pads: &mut [EditorPad], ids: &[SketchEntityId]) {
 /// Paste on the copper side of every SMD pad, judged the way
 /// [`smd_pads_without_paste`] judges it.
 fn enable_copper_side_paste(pads: &mut [EditorPad]) {
-    for pad in pads {
-        if !matches!(pad.kind, signex_library::primitive::footprint::PadKind::Smd) {
-            continue;
-        }
-        if matches!(pad.primary_layer(), FpLayer::BCu) {
-            pad.stack.paste_enabled_bottom = true;
-        } else {
-            pad.stack.paste_enabled_top = true;
-        }
+    for pad in pads.iter_mut().filter(|pad| is_smd(pad)) {
+        *copper_side_paste_mut(pad) = true;
+    }
+}
+
+fn is_smd(pad: &EditorPad) -> bool {
+    matches!(pad.kind, signex_library::primitive::footprint::PadKind::Smd)
+}
+
+/// The one copper-side rule the check and the Fix share: a pad on the
+/// bottom copper layer pastes from the bottom, every other from the top.
+fn is_bottom_copper(pad: &EditorPad) -> bool {
+    matches!(pad.primary_layer(), FpLayer::BCu)
+}
+
+fn copper_side_paste(pad: &EditorPad) -> bool {
+    if is_bottom_copper(pad) {
+        pad.stack.paste_enabled_bottom
+    } else {
+        pad.stack.paste_enabled_top
+    }
+}
+
+fn copper_side_paste_mut(pad: &mut EditorPad) -> &mut bool {
+    if is_bottom_copper(pad) {
+        &mut pad.stack.paste_enabled_bottom
+    } else {
+        &mut pad.stack.paste_enabled_top
     }
 }
 
@@ -353,6 +372,23 @@ mod tests {
             legacy_default_pads(editor.primitive().sketch.as_ref().unwrap()),
             before_legacy
         );
+    }
+
+    #[test]
+    fn fix_after_keep_as_is_only_enables_copper_side_paste() {
+        let mut editor = open(legacy_footprint(&[legacy_stack(), legacy_stack()]));
+        assert!(editor.state.legacy_pad_stack_offered);
+        // Keep as is withdraws the offer for this tab.
+        editor.state.legacy_pad_stack_offered = false;
+        assert!(fix_pad_stack(&mut editor));
+        assert!(smd_pads_without_paste(&editor.state.pads).is_empty());
+        let stacks = sketch_stacks(&editor);
+        assert_eq!(stacks.len(), 2);
+        for stack in stacks {
+            assert!(stack.paste_top_enabled, "copper-side (top) paste on");
+            assert!(!stack.paste_bottom_enabled, "far-side paste stays as kept");
+            assert!(!stack.thermal_relief, "thermal relief stays as kept");
+        }
     }
 
     #[test]
