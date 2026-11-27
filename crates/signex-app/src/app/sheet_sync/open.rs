@@ -159,7 +159,17 @@ impl Signex {
                 state.previews = Some(previews);
                 state.entries = Some(entries);
             }
-            Err(problem) => state.problem = Some(problem),
+            Err(problem) => {
+                // Said once per new problem: refreshes repeat it.
+                if state.problem.as_ref() != Some(&problem) {
+                    crate::diagnostics::log_warning(format!(
+                        "{LABEL}: no preview for {}: {}",
+                        state.child_path.display(),
+                        super::apply::english(&problem)
+                    ));
+                }
+                state.problem = Some(problem);
+            }
         }
     }
 
