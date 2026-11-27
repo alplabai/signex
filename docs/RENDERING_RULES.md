@@ -295,7 +295,9 @@ The move-drag layers do not use it.
 The GPU mount's static rotated-text layer (`canvas::gpu_text_layer`) uses the
 same retained geometry and the same rules for its idle frames, on a surface of
 its own (`gpu_text_surface`), so the CPU content layer and the GPU text layer
-are never reused as each other (#2128).
+are never reused as each other (#2128). The CPU canvas keeps its rotated text
+on a third surface the same way (`outline_text_surface`, see
+`sch-rotated-text`).
 
 Three things follow from the widget drawing in its own clip layer:
 
@@ -324,6 +326,42 @@ colour, sheet frame) next to the zoom, display and viewport, so a `clear_bg_cach
 plain canvas keeps the old `draw_background`. Over the larger clip a grid dot that would straddle the
 canvas edge shows its inside part; the plain canvas drops it. `canvas::background_reuse_tests` pins a panned
 frame to a fresh one pixel for pixel and to the plain canvas away from the edge.
+
+## sch-rotated-text — Rotated text on the CPU canvas (#2128)
+
+The glyph atlas only draws axis-aligned text. Rotated text, and text past the
+atlas limit, is drawn as vector outlines; the fork tessellates each glyph
+outline once per (font, glyph, size, tolerance bucket) and only transforms it
+afterwards (alplabai/iced#79). Code: `renderer_scene_canvas/rotated_text.rs`.
+Rotated glyphs stay outline meshes: no rotated bitmap atlas glyphs, and
+nothing is deleted from either render path (Hakan's direction on #2128,
+2026-11-06).
+
+- **Order.** In one frame the atlas texts come first and the outline texts
+  after them, each group in scene order (#2166). iced starts a renderer
+  section at every switch between the two, so this keeps a frame at two text
+  sections however many rotated labels it has.
+- **Own layer.** On the CPU canvas the outline texts are a retained layer of
+  their own (`outline_text_surface`, layer 2b of `SurfaceLayers`, drawn with
+  `text_shift`) right above the content layer, which then draws only atlas
+  text. The layer follows the `sch-pan-reuse` rules: built once, reused
+  unchanged on idle frames, moved on whole-pixel pans, rebuilt on a zoom, a
+  display or viewport change, another scene (theme, document, focus) and on
+  `clear_content_cache`. It opens with an empty atlas text, so its outlines
+  start a renderer section above the content's atlas texts, as they did when
+  both were one frame; the pixels do not change.
+- **When it is not split.** If anything is drawn after the text bucket
+  (overlay or ERC marker items; the content scene has none), the content layer
+  keeps its outline texts and the text layer is empty. A move-drag draws the
+  content live or from its drag layers, outline texts included, and leaves the
+  text layer out.
+- **Not cached yet.** A rebuild still lays out (shapes) every outline text;
+  only the glyph meshes are reused. Reusing whole laid-out texts needs a fork
+  API that places a laid-out glyph run through a transform.
+
+`canvas::rotated_text_reuse_tests` counts what each layer lays out
+(`RetainedContent::outline_texts`, `text_runs`) and compares the split layers
+with one frame pixel for pixel.
 
 ## pcb-cpu-content — The CPU board layer (#2321)
 

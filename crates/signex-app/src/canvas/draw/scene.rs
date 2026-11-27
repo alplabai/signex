@@ -1,4 +1,28 @@
 use super::super::*;
+use crate::renderer_scene_canvas::draw_scene_pass;
+use crate::renderer_scene_canvas::rotated_text::{self, TextPass, TextPassCounts};
+
+/// What the content of one frame is drawn from.
+#[derive(Clone, Copy)]
+pub(in crate::canvas) struct ContentView<'a> {
+    pub(in crate::canvas) snapshot: &'a crate::schematic_runtime::SchematicRenderSnapshot,
+    pub(in crate::canvas) transform: &'a crate::schematic_runtime::ScreenTransform,
+    pub(in crate::canvas) bounds: Rectangle,
+    pub(in crate::canvas) focus_set: Option<&'a std::collections::HashSet<uuid::Uuid>>,
+}
+
+/// Which part of the content scene a layer draws.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(in crate::canvas) enum ContentPass {
+    /// Everything in one frame, as before #2128: the pixel tests' reference.
+    #[cfg(test)]
+    Full,
+    /// Everything but the rotated and oversize texts, which have a layer of
+    /// their own when nothing is drawn after them.
+    Body,
+    /// The rotated and oversize texts alone.
+    OutlineTexts,
+}
 
 /// Width (px) of the line drawn over a clicked pin.
 const FOCUSED_PIN_LINE_PX: f32 = 3.0;
@@ -33,14 +57,13 @@ impl SchematicCanvas<'_> {
         if self.trunk_content.get() && drag_offset.is_none() {
             let geometry = self.content_cache.draw(renderer, bounds.size(), |frame| {
                 if let Some(snapshot) = effective_snapshot {
-                    self.render_content_scene(
-                        frame,
-                        iced::Point::ORIGIN,
+                    let view = ContentView {
                         snapshot,
-                        &live_transform,
+                        transform: &live_transform,
                         bounds,
-                        focus_ref,
-                    );
+                        focus_set: focus_ref,
+                    };
+                    self.render_content_scene(frame, iced::Point::ORIGIN, view, ContentPass::Full);
                 }
             });
             return super::retained::RetainedLayer {
@@ -136,45 +159,90 @@ impl SchematicCanvas<'_> {
         [static_layer, moving.into_geometry()]
     }
 
-    /// Draw `snapshot` through the camera-independent scene cache. `frame_origin`
-    /// is where `frame` starts in screen space (the retained layer's frame
-    /// starts a viewport up and left of the viewport).
+    /// Layer 2b — the rotated and oversize texts of the content, retained on a
+    /// layer of their own (#2128). `None` while the content layer draws them
+    /// itself: live under a drag offset, or as the test reference.
+    pub(in crate::canvas) fn draw_outline_text_layer(
+        &self,
+        renderer: &Renderer,
+        bounds: Rectangle,
+        snapshot: Option<&crate::schematic_runtime::SchematicRenderSnapshot>,
+        drag_offset: Option<(f64, f64)>,
+        allow_shift: bool,
+    ) -> Option<super::retained::RetainedLayer> {
+        if drag_offset.is_some() {
+            return None;
+        }
+        #[cfg(test)]
+        if self.trunk_content.get() {
+            return None;
+        }
+        let transform = self.screen_transform();
+        let focus_set = self.auto_focus_set();
+        Some(self.retained_outline_texts(
+            renderer,
+            crate::schematic_runtime::frame_local_bounds(bounds),
+            snapshot,
+            focus_set.as_ref(),
+            &transform,
+            allow_shift,
+        ))
+    }
+
+    /// Draw the `pass` part of the content through the camera-independent
+    /// scene cache. `frame_origin` is where `frame` starts in screen space
+    /// (the retained layer's frame starts a viewport up and left of the
+    /// viewport). Returns what it laid out of the texts (counted in tests).
     pub(in crate::canvas) fn render_content_scene(
         &self,
         frame: &mut canvas::Frame,
         frame_origin: iced::Point,
-        snapshot: &crate::schematic_runtime::SchematicRenderSnapshot,
-        transform: &crate::schematic_runtime::ScreenTransform,
-        bounds: Rectangle,
-        focus_set: Option<&std::collections::HashSet<uuid::Uuid>>,
-    ) {
+        view: ContentView<'_>,
+        pass: ContentPass,
+    ) -> TextPassCounts {
         let mut cache = self.content_scene.borrow_mut();
-        if let Some(scene) = cache.scene_for(
-            snapshot,
-            transform,
+        let Some(scene) = cache.scene_for(
+            view.snapshot,
+            view.transform,
             &self.prefs.canvas_colors,
-            bounds,
-            focus_set,
+            view.bounds,
+            view.focus_set,
             self.scene_overrides(),
-        ) {
-            match self.mode {
-                ContentMode::Cpu => {
-                    crate::schematic_runtime::draw_built_scene(
-                        frame,
-                        scene,
-                        transform,
-                        frame_origin,
-                    );
+        ) else {
+            return TextPassCounts::default();
+        };
+        let (options, to_screen) =
+            crate::schematic_runtime::scene_replay(view.transform, frame_origin);
+        // The outline texts have their own layer only where nothing is drawn
+        // after them; otherwise the content layer keeps them.
+        let split = rotated_text::scene_ends_with_texts(scene);
+        match (self.mode, pass) {
+            // The GPU shader beneath draws everything else.
+            (ContentMode::GpuOverlay, _) => {
+                rotated_text::draw_outline_texts(frame, scene, to_screen, options)
+            }
+            #[cfg(test)]
+            (ContentMode::Cpu, ContentPass::Full) => {
+                draw_scene_pass(frame, scene, to_screen, options, TextPass::All)
+            }
+            (ContentMode::Cpu, ContentPass::Body) => {
+                let texts = if split {
+                    TextPass::AtlasOnly
+                } else {
+                    TextPass::All
+                };
+                draw_scene_pass(frame, scene, to_screen, options, texts)
+            }
+            (ContentMode::Cpu, ContentPass::OutlineTexts) => {
+                let any = scene
+                    .texts
+                    .iter()
+                    .any(|text| rotated_text::cpu_draws_beside_gpu(text, options));
+                if !split || !any {
+                    return TextPassCounts::default();
                 }
-                // The GPU shader beneath draws everything else.
-                ContentMode::GpuOverlay => {
-                    crate::schematic_runtime::draw_canvas_text_fallback(
-                        frame,
-                        scene,
-                        transform,
-                        frame_origin,
-                    );
-                }
+                rotated_text::start_above_atlas_texts(frame);
+                rotated_text::draw_outline_texts(frame, scene, to_screen, options)
             }
         }
     }
