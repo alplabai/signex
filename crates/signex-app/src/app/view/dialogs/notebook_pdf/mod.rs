@@ -36,20 +36,36 @@ impl Signex {
         let Some(dialog) = self.ui_state.notebook_pdf.dialog.as_ref() else {
             return container(Space::new()).boxed();
         };
-        let size = match dialog.stage {
-            Stage::Done(_) => sizes::NOTEBOOK_PDF_DONE,
-            _ => sizes::NOTEBOOK_PDF,
+        let width = match dialog.stage {
+            Stage::Done(_) => sizes::NOTEBOOK_PDF_DONE_WIDTH,
+            _ => sizes::NOTEBOOK_PDF_WIDTH,
         };
+        let room = room(self.ui_state.window_size, width);
         let tokens = &self.document_view.panel_ctx.tokens;
         let (header, body, footer) = parts(dialog, self.ui_state.i18n.as_ref(), tokens);
-        let card = container(column![header, body, footer].width(Length::Fixed(
-            super::widgets::modal_card_width(self.ui_state.window_size, size.0),
-        )))
-        .style(crate::styles::modal_card(tokens))
-        .clip(true)
-        .boxed();
-        self.wrap_centred_dialog(card, size)
+        let card = container(column![header, body, footer].width(Length::Fixed(room.0)))
+            .style(crate::styles::modal_card(tokens))
+            .clip(true)
+            .boxed();
+        self.wrap_centred_dialog(centred_in(card, room), room)
     }
+}
+
+/// The room the card may use: `width` and the window height, each capped to
+/// the window less the modal margin.
+pub(super) fn room(window: (f32, f32), width: f32) -> (f32, f32) {
+    super::widgets::fit_modal_size(window, (width, window.1))
+}
+
+/// `card` centred top to bottom in a box of `room`. The card takes only the
+/// height its content needs, up to the box; past that the form body scrolls
+/// (#3087).
+fn centred_in<'a>(card: Element<'a, Message>, room: (f32, f32)) -> Element<'a, Message> {
+    container(card)
+        .width(Length::Fixed(room.0))
+        .height(Length::Fixed(room.1))
+        .align_y(iced::alignment::Vertical::Center)
+        .boxed()
 }
 
 /// The header, body and footer of `dialog` as it stands.

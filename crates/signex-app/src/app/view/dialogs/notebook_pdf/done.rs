@@ -107,7 +107,6 @@ pub(super) fn parts<'a>(done: &'a ExportDone, i18n: &I18n, tokens: &ThemeTokens)
     )
     .padding(SP.l + SP.xs)
     .width(Length::Fill)
-    .height(Length::Fill)
     .boxed();
     let footer = dialog_footer_split(
         vec![dialog_button(
