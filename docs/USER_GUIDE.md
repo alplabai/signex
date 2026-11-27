@@ -486,7 +486,8 @@ columns:
 **Filter** holds **In stock only** and range filters on measurement columns.
 **Add range filter…** picks a column; pick an operator (≥, ≤, =, between) and
 type a number. A new filter is on **Any prefix**: `100` keeps 100 pF, 100 nF
-and 100 µF. Pick a prefix to compare the true value. A min-to-max column such
+and 100 µF. Pick a prefix from the menu right of the number to compare the
+true value. A min-to-max column such
 as supply voltage filters on **Covers** (`3.3` keeps the parts that run at
 3.3 V), **Min** or **Max**. A part without a value in the column is left out,
 and the filter says how many. **Clear filters** removes them all; the status
@@ -562,14 +563,17 @@ Browser. When the listed rows are in several libraries, pick a symbol from a
 library: one from outside every library cannot be copied into them.
 
 **Typed values and the range filter.** A measurement such as a resistance or a
-capacitance is a number, an SI prefix and a unit, each chosen separately: you
-type the number, pick the prefix (`k`, `µ`, ...) from a list, and the unit is
-fixed by the part's template or picked from a list. You do not type the unit,
-and `4k7` or `4.7uF` in the number field is refused with a message. The
-Library Browser opens the **Edit Component Details** modal for a measurement
-cell, and the component editor's **Parameters** tab edits the same way. In the
-modal the number and its prefix list form one field; a unit this version does
-not know is shown as written and kept. Parameters that come from the class
+capacitance is a number, an SI prefix and a unit: you type the number and pick
+the prefix (`k`, `µ`, ...) and the unit from the menu at the right of the same
+field, which reads them joined (`kΩ`). The menu lists the prefixes, then the
+units with their names, and marks the current ones with a check; the empty
+choice reads **no unit**. A unit fixed by the part's template leaves only the
+prefixes in the menu. You do not type the unit, and `4k7` or `4.7uF` in the
+number field is refused with a message. The Library Browser opens the **Edit
+Component Details** modal for a measurement cell, and the component editor's
+**Parameters** tab uses the same field, laid across its Value and Unit
+columns. A unit this version does not know is shown as written and kept. Esc
+closes an open menu and nothing else. Parameters that come from the class
 template are marked **template** and cannot be removed there, except one you
 added in this edit with its **+ name** offer and have not edited yet, which
 keeps its **✕** until you change its value, unit or prefix; your own parameters keep their **✕**. If the **Internal PN** you type is already used by
@@ -577,8 +581,8 @@ another component in the library, the field turns red, says which table has
 it, and the footer counts the problem; **Save** waits until the PN is unique.
 A save the library refuses shows its reason in the same footer spot. In the
 Library Browser and in the **Place Component** picker, **Add range filter…**
-filters a measurement column with an operator (`≥`, `≤`, `=` or `between`), a
-number and a prefix, compared in base units, so 4.7 kΩ and 4700 Ω match. Rows
+filters a measurement column with an operator (`≥`, `≤`, `=` or `between`) and
+the same number-and-prefix field, compared in base units, so 4.7 kΩ and 4700 Ω match. Rows
 whose cell is not a measurement in that unit are left out, and the filter says
 how many ("N excluded: not a measurement in Ω."). **✕** removes the filter.
 

@@ -126,8 +126,8 @@ impl ColumnKind {
     }
 
     /// What pressing this column's cell does for `r`: a measurement opens
-    /// the Edit Component Details modal (it needs the SI-prefix picker and
-    /// the unit, which a grid cell has no room for), so the cell is a
+    /// the Edit Component Details modal (it needs the unit menu for the
+    /// prefix and unit, which a grid cell has no room for), so the cell is a
     /// button and never a raw text input. `None` for every other cell.
     pub(super) fn measurement_press(
         &self,

@@ -199,6 +199,10 @@ pub struct ComponentPreviewState {
     /// the slot's unit and sign rules.
     pub params_slot: HashMap<String, signex_library::ParamSlot>,
 
+    /// The measurement row whose unit menu is open, by parameter name
+    /// (mockup row 139). One at a time.
+    pub params_unit_menu: Option<String>,
+
     /// Why a measurement's pending edit was refused, by parameter name.
     /// Shown next to the field; Save is blocked while one is pending.
     pub params_error: HashMap<String, String>,
@@ -301,6 +305,7 @@ impl ComponentPreviewState {
             params_edit_buf: HashMap::new(),
             params_prefix: HashMap::new(),
             params_slot: HashMap::new(),
+            params_unit_menu: None,
             params_error: HashMap::new(),
             params_note: HashMap::new(),
             new_param_name: String::new(),
@@ -321,7 +326,7 @@ impl ComponentPreviewState {
         }
     }
 
-    /// The prefix the picker beside a measurement's number shows: the one
+    /// The prefix the unit menu beside a measurement's number shows: the one
     /// picked, else the one the stored value displays with, else none.
     pub fn measurement_prefix(&self, name: &str) -> signex_types::quantity::SiPrefix {
         self.params_prefix

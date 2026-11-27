@@ -6,7 +6,7 @@ use signex_library::{FilterBound, RangeFilter, RangeOn, RangeOp};
 use signex_types::quantity::{MantissaError, SiPrefix, Unit, parse_mantissa, quantity_from_parts};
 
 use crate::library::messages::{RangeBound, RangeFilterMsg};
-use crate::library::prefix_picker::effective_prefix;
+use crate::library::prefix_choice::effective_prefix;
 
 /// One end of the range as the user is typing it.
 #[derive(Debug, Clone, PartialEq)]
@@ -137,6 +137,8 @@ impl RangeFilterDraft {
 pub struct RangeFilters {
     drafts: BTreeMap<String, RangeFilterDraft>,
     editing: Option<String>,
+    /// The bound whose prefix menu is open, by column key (mockup row 139).
+    prefix_menu: Option<(String, RangeBound)>,
 }
 
 impl RangeFilters {
@@ -206,6 +208,24 @@ impl RangeFilters {
             && self.drafts.get(key).is_some_and(|d| d.filter().is_some())
     }
 
+    /// Which bound of `key`'s filter has its prefix menu open.
+    pub fn open_prefix_menu(&self, key: &str) -> Option<RangeBound> {
+        self.prefix_menu
+            .as_ref()
+            .filter(|(k, _)| k == key)
+            .map(|(_, bound)| *bound)
+    }
+
+    /// Whether a bound of any filter has its prefix menu open.
+    pub fn has_open_prefix_menu(&self) -> bool {
+        self.prefix_menu.is_some()
+    }
+
+    /// Close an open prefix menu; `true` if one was open.
+    pub fn close_prefix_menu(&mut self) -> bool {
+        self.prefix_menu.take().is_some()
+    }
+
     /// Apply one user action.
     pub fn apply(&mut self, msg: RangeFilterMsg) {
         match msg {
@@ -222,6 +242,7 @@ impl RangeFilters {
                 let is_complete = self.drafts.get(&key).is_some_and(|d| d.filter().is_some());
                 if is_complete && self.editing.as_deref() == Some(key.as_str()) {
                     self.editing = None;
+                    self.close_menu_of(&key);
                 }
             }
             RangeFilterMsg::OperatorPicked { key, op } => {
@@ -237,17 +258,33 @@ impl RangeFilters {
                 self.open_editor(key);
             }
             RangeFilterMsg::PrefixPicked { key, bound, prefix } => {
+                self.prefix_menu = None;
                 if let Some(d) = self.drafts.get_mut(&key) {
                     d.bound_mut(bound).prefix = prefix;
                 }
                 self.open_editor(key);
             }
+            RangeFilterMsg::PrefixMenuOpened { key, bound } => {
+                if self.drafts.contains_key(&key) {
+                    self.prefix_menu = Some((key.clone(), bound));
+                }
+                self.open_editor(key);
+            }
+            RangeFilterMsg::PrefixMenuDismissed => self.prefix_menu = None,
             RangeFilterMsg::Cleared { key } => {
                 if self.editing.as_deref() == Some(key.as_str()) {
                     self.editing = None;
                 }
+                self.close_menu_of(&key);
                 self.drafts.remove(&key);
             }
+        }
+    }
+
+    /// Close the prefix menu if it belongs to `key`'s filter.
+    fn close_menu_of(&mut self, key: &str) {
+        if self.open_prefix_menu(key).is_some() {
+            self.prefix_menu = None;
         }
     }
 
