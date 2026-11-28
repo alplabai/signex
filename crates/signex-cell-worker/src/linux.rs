@@ -57,7 +57,11 @@ pub(crate) fn close(request: &WorkerRequest) -> Result<(), WorkerProblem> {
         return Err(WorkerProblem::ThreadsLeft { count });
     }
     lower_cpu_limit(request.cpu_seconds);
-    // Before Landlock: the count reads every process's /proc status.
+    // Before Landlock: the count reads every process's /proc status, and
+    // only counts right where /proc shows every task of the uid.
+    if tasks_hidden(&namespace("pid"), &namespace("user")) {
+        return Err(WorkerProblem::HiddenTasks);
+    }
     limit_tasks(person_tasks()?)?;
     restrict_files(request)?;
     crate::seccomp::restrict_syscalls().map_err(|why| WorkerProblem::InsideWorker { why })
@@ -101,6 +105,28 @@ fn read_implies_exec() -> bool {
     persona == -1 || libc::c_ulong::try_from(persona).unwrap_or(0) & READ_IMPLIES_EXEC != 0
 }
 
+/// The kernel's fixed inode numbers of the first PID and user namespaces
+/// (`PROC_PID_INIT_INO`, `PROC_USER_INIT_INO`).
+const INITIAL_PID_NAMESPACE: &str = "pid:[4026531836]";
+const INITIAL_USER_NAMESPACE: &str = "user:[4026531837]";
+
+/// The `/proc/self/ns/<kind>` link of this process (empty if unreadable).
+fn namespace(kind: &str) -> String {
+    std::fs::read_link(format!("/proc/self/ns/{kind}"))
+        .map(|link| link.to_string_lossy().into_owned())
+        .unwrap_or_default()
+}
+
+/// Whether `/proc` may hide tasks the kernel counts against the uid: in a
+/// PID namespace of its own (a container) but the first user namespace
+/// (Docker `--user 1000` without user namespaces), the kernel counts every
+/// task of the uid on the host while `/proc` shows the container's; the
+/// count would be too low and the cell left with no threads. An unreadable
+/// link counts as hidden (review 6, minor C).
+fn tasks_hidden(pid: &str, user: &str) -> bool {
+    pid != INITIAL_PID_NAMESPACE && (user == INITIAL_USER_NAMESPACE || user.is_empty())
+}
+
 /// The tasks (threads) of the person's real uid in all, from each
 /// process's `/proc/<pid>/status`: what the kernel counts `RLIMIT_NPROC`
 /// against when this process starts a thread.
@@ -135,15 +161,22 @@ fn tasks_of(uid: libc::uid_t, statuses: impl Iterator<Item = String>) -> u64 {
         .sum()
 }
 
+/// The most `RLIMIT_NPROC` may be: the lower of its soft and hard limit.
+fn ceiling(current: &libc::rlimit) -> u64 {
+    current.rlim_cur.min(current.rlim_max)
+}
+
 /// The `RLIMIT_NPROC` the worker closes with: the person's tasks now, the
-/// cell's 64 threads and [`THREAD_MARGIN`], never above the hard limit it
-/// has.
-fn task_limit(tasks: u64, hard: u64) -> u64 {
+/// cell's 64 threads and [`THREAD_MARGIN`], never above `ceiling`, the
+/// lower of the soft and hard limit it has: the app runs under that soft
+/// limit, so a worker past it would make the app's own thread starts fail
+/// (review 6, minor A).
+fn task_limit(tasks: u64, ceiling: u64) -> u64 {
     let cell = u64::from(signex_notebook::cell::MAX_CELL_THREADS);
     tasks
         .saturating_add(cell)
         .saturating_add(THREAD_MARGIN)
-        .min(hard)
+        .min(ceiling)
 }
 
 /// Hold the worker's thread starts to [`task_limit`] (soft = hard: the
@@ -156,7 +189,7 @@ fn limit_tasks(tasks: u64) -> Result<(), WorkerProblem> {
     let set = unsafe {
         let mut current: libc::rlimit = std::mem::zeroed();
         libc::getrlimit(libc::RLIMIT_NPROC, &raw mut current);
-        let limit = task_limit(tasks, current.rlim_max);
+        let limit = task_limit(tasks, ceiling(&current));
         let lowered = libc::rlimit {
             rlim_cur: limit,
             rlim_max: limit,
@@ -349,7 +382,45 @@ mod tests {
         assert_eq!(tasks_of(1000, statuses.into_iter()), 43);
         assert_eq!(task_limit(43, u64::MAX), 43 + 64 + THREAD_MARGIN);
         assert_eq!(task_limit(43, 100), 100, "never above the hard limit");
+        // Review 6, minor A: `ulimit -Su 100` under a higher hard limit:
+        // the ceiling is the soft limit, which the app runs under.
+        let held = libc::rlimit {
+            rlim_cur: 100,
+            rlim_max: 60_000,
+        };
+        assert_eq!(ceiling(&held), 100);
+        assert_eq!(
+            task_limit(43, ceiling(&held)),
+            100,
+            "never above the soft limit"
+        );
         assert_eq!(task_limit(u64::MAX, u64::MAX), u64::MAX);
+    }
+
+    /// Review 6, minor C: a container's PID namespace without its own user
+    /// namespace hides tasks the kernel counts, so no cell runs there; the
+    /// host's namespaces, and a container with its own user namespace
+    /// (Flatpak, rootless Podman), are fine.
+    #[test]
+    fn a_container_without_its_own_user_namespace_hides_tasks() {
+        let host_pid = INITIAL_PID_NAMESPACE;
+        let host_user = INITIAL_USER_NAMESPACE;
+        let other_pid = "pid:[4026532201]";
+        let other_user = "user:[4026532202]";
+        assert!(!tasks_hidden(host_pid, host_user));
+        assert!(tasks_hidden(other_pid, host_user), "Docker --user 1000");
+        assert!(
+            !tasks_hidden(other_pid, other_user),
+            "Flatpak, rootless Podman"
+        );
+        assert!(
+            tasks_hidden("", host_user),
+            "an unreadable link fails closed"
+        );
+        assert!(
+            tasks_hidden(other_pid, ""),
+            "an unreadable link fails closed"
+        );
     }
 
     /// A thread that waits until its process ends.
@@ -382,16 +453,22 @@ mod tests {
             eprintln!("skipped: root is not held to RLIMIT_NPROC");
             return;
         }
+        if tasks_hidden(&namespace("pid"), &namespace("user")) {
+            // The worker refuses to run here (`HiddenTasks`): the count
+            // would miss the host's tasks.
+            eprintln!("skipped: /proc does not show every task of the uid");
+            return;
+        }
         const STACK: usize = 64 << 10;
         const BOUND: usize = 64 + THREAD_MARGIN as usize + 1024;
         let tasks = person_tasks().expect("the person's tasks");
         // SAFETY: getrlimit fills the struct.
-        let hard = unsafe {
+        let ceiling = unsafe {
             let mut current: libc::rlimit = std::mem::zeroed();
             libc::getrlimit(libc::RLIMIT_NPROC, &raw mut current);
-            current.rlim_max
+            ceiling(&current)
         };
-        let limit = task_limit(tasks, hard);
+        let limit = task_limit(tasks, ceiling);
         let mut report = [0_i32; 2];
         // SAFETY: a pipe into a two-slot array; the stacks one mapping.
         let stacks = unsafe {
@@ -411,13 +488,13 @@ mod tests {
         let child = unsafe { libc::fork() };
         assert!(child >= 0, "fork");
         if child == 0 {
-            // SAFETY: as above, in the child.
+            // SAFETY: as above, in the child; `limit_tasks` allocates only
+            // on its error path.
             unsafe {
-                let lowered = libc::rlimit {
-                    rlim_cur: limit,
-                    rlim_max: limit,
-                };
-                let set = libc::setrlimit(libc::RLIMIT_NPROC, &raw const lowered) == 0;
+                let set = limit_tasks(tasks).is_ok();
+                let mut lowered: libc::rlimit = std::mem::zeroed();
+                libc::getrlimit(libc::RLIMIT_NPROC, &raw mut lowered);
+                let held = lowered.rlim_cur == limit && lowered.rlim_max == limit;
                 let flags = libc::CLONE_THREAD | libc::CLONE_VM | libc::CLONE_SIGHAND;
                 let mut started = 0_u32;
                 let mut error = 0_i32;
@@ -434,7 +511,7 @@ mod tests {
                 raised.rlim_cur = raised.rlim_max;
                 let stays = libc::setrlimit(libc::RLIMIT_NPROC, &raw const raised) == -1;
                 let answer = [
-                    u32::from(set),
+                    u32::from(set && held),
                     started,
                     error.unsigned_abs(),
                     u32::from(stays),
@@ -455,7 +532,11 @@ mod tests {
             answer
         };
         let [set, started, error, stays] = answer;
-        assert_eq!(set, 1, "the limit was set");
+        assert_eq!(set, 1, "limit_tasks set soft = hard = {limit}");
+        assert!(
+            started >= u32::from(signex_notebook::cell::MAX_CELL_THREADS),
+            "the cell keeps its 64 threads (started {started})"
+        );
         assert_eq!(
             i32::try_from(error).ok(),
             Some(libc::EAGAIN),

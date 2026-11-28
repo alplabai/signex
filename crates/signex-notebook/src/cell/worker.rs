@@ -51,6 +51,13 @@ pub enum WorkerProblem {
         "the worker was started with readable memory executable (READ_IMPLIES_EXEC), so the cell did not run"
     )]
     ReadImpliesExec,
+    /// `/proc` shows only a container's tasks while the kernel counts every
+    /// task of the person's uid (a PID namespace without its own user
+    /// namespace): the worker's thread limit could not be set right.
+    #[error(
+        "the worker runs in a container whose /proc does not show all of the person's tasks, so its thread limit cannot be set; the cell did not run"
+    )]
+    HiddenTasks,
     /// The cell's answer went past one of its output limits.
     #[error("{}", output_sentence(*.what, *.limit))]
     OutputLimit { what: OutputLimitKind, limit: u64 },
@@ -129,6 +136,7 @@ impl WorkerProblem {
                 | WorkerProblem::ThreadsLeft { .. }
                 | WorkerProblem::WeakLandlock
                 | WorkerProblem::ReadImpliesExec
+                | WorkerProblem::HiddenTasks
                 | WorkerProblem::LinkedFolder { .. }
         )
     }
@@ -214,6 +222,7 @@ mod tests {
             WorkerProblem::ThreadsLeft { count: 2 },
             WorkerProblem::WeakLandlock,
             WorkerProblem::ReadImpliesExec,
+            WorkerProblem::HiddenTasks,
             WorkerProblem::LinkedFolder { path: "n".into() },
         ];
         assert!(own.iter().all(WorkerProblem::worker_may_send));

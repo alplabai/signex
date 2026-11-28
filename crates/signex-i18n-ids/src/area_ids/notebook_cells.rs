@@ -56,6 +56,7 @@ define_ids! {
     NOTEBOOK_CELLS_WORKER_THREADS_LEFT = "notebook-cells-worker-threads-left";
     NOTEBOOK_CELLS_WORKER_WEAK_LANDLOCK = "notebook-cells-worker-weak-landlock";
     NOTEBOOK_CELLS_WORKER_READ_IMPLIES_EXEC = "notebook-cells-worker-read-implies-exec";
+    NOTEBOOK_CELLS_WORKER_HIDDEN_TASKS = "notebook-cells-worker-hidden-tasks";
     NOTEBOOK_CELLS_WORKER_TEXT_CUT = "notebook-cells-worker-text-cut";
     NOTEBOOK_CELLS_WORKER_FIGURE_TOO_LARGE = "notebook-cells-worker-figure-too-large";
     NOTEBOOK_CELLS_WORKER_TOO_MANY_FIGURES = "notebook-cells-worker-too-many-figures";

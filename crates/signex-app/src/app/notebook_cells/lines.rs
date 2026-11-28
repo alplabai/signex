@@ -91,6 +91,7 @@ pub(crate) fn worker_problem_line(problem: &WorkerProblem) -> Translatable {
         WorkerProblem::ReadImpliesExec => {
             Translatable::new(ids::NOTEBOOK_CELLS_WORKER_READ_IMPLIES_EXEC)
         }
+        WorkerProblem::HiddenTasks => Translatable::new(ids::NOTEBOOK_CELLS_WORKER_HIDDEN_TASKS),
         WorkerProblem::OutputLimit { what, limit } => {
             let id = match what {
                 OutputLimitKind::Text => ids::NOTEBOOK_CELLS_WORKER_TEXT_CUT,
@@ -198,6 +199,7 @@ mod tests {
             WorkerProblem::ThreadsLeft { count: 2 },
             WorkerProblem::WeakLandlock,
             WorkerProblem::ReadImpliesExec,
+            WorkerProblem::HiddenTasks,
             WorkerProblem::OutputLimit {
                 what: OutputLimitKind::Text,
                 limit: 1_000_000,

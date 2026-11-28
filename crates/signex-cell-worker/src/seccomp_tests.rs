@@ -108,7 +108,8 @@ fn every_x32_call_is_refused() {
 }
 
 /// What the child checks, one bit each: a refused call fails with `EPERM`
-/// (or `EACCES` from the x32 filter), an allowed one is not refused.
+/// exactly (`EACCES` exactly from the x32 filter); an allowed one is not
+/// refused.
 const CHECKS: [&str; 60] = [
     // Refused.
     "kill(parent, 0) refused",
@@ -249,9 +250,10 @@ unsafe fn checks_in_the_child(
             libc::_exit(102);
         }
         let errno = || *libc::__errno_location();
-        let refused = |result: i64| result == -1 && matches!(errno(), libc::EPERM | libc::EACCES);
-        let not_refused =
-            |result: i64| result != -1 || !matches!(errno(), libc::EPERM | libc::EACCES);
+        // The allow-list answers EPERM, exactly: an EACCES from elsewhere (an
+        // LSM refusing execmem, Landlock) must not pass for it (review 6).
+        let refused = |result: i64| result == -1 && errno() == libc::EPERM;
+        let not_refused = |result: i64| result != -1 || errno() != libc::EPERM;
         let mut passed = 0_u64;
         let mut bit = 0_u32;
         let mut mark = |ok: bool| {
@@ -293,12 +295,12 @@ unsafe fn checks_in_the_child(
             -1,
             0,
         );
-        mark(exec == libc::MAP_FAILED && matches!(errno(), libc::EPERM | libc::EACCES));
+        mark(exec == libc::MAP_FAILED && errno() == libc::EPERM);
         let forked = libc::fork();
         if forked == 0 {
             libc::_exit(0);
         }
-        mark(forked == -1 && matches!(errno(), libc::EPERM | libc::EACCES));
+        mark(forked == -1 && errno() == libc::EPERM);
         mark(refused(libc::syscall(
             libc::SYS_memfd_create,
             c"fill".as_ptr(),
@@ -319,7 +321,7 @@ unsafe fn checks_in_the_child(
             &raw const set,
         )));
         mark(if cfg!(target_arch = "x86_64") {
-            refused(libc::syscall(libc::SYS_getpid | 0x4000_0000))
+            libc::syscall(libc::SYS_getpid | 0x4000_0000) == -1 && errno() == libc::EACCES
         } else {
             true
         });

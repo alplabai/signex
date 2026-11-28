@@ -242,7 +242,7 @@ each hold on their own everywhere; what holds is per platform, below.
    Landlock ABI 6, no signal out of the sandbox) and a seccomp
    **allow-list** on every thread: a cell may make only the system calls
    the real runtime makes after confinement (traced with strace: reading,
-   writing and listing files, memory, threads and locks, its own signals,
+   writing and listing files, memory, threads, its own signals,
    time, random bytes) and a few more any Python program needs on other
    paths, each named with its reason in `crates/signex-cell-worker/src/seccomp.rs`;
    every other call fails with `EPERM` (the cell sees an `OSError`; the
@@ -437,14 +437,22 @@ planted under `notebook/` never puts a file from outside into the PDF.
   64 by the hook (soft) and, for native code past it, by `RLIMIT_NPROC`.
   Before Landlock closes `/proc` the worker counts the person's tasks
   (every thread of every process of the real uid) and sets its soft and
-  hard limit to that count + 64 + 192; the kernel checks the person's
+  hard limit to that count + 64 + 192, never above the soft limit the app
+  runs under (a worker past it would make the app's own thread starts
+  fail); the kernel checks the person's
   total at each of the worker's thread starts, so the worker adds at most
   256 tasks however small its threads' stacks (a few MiB of kernel
   memory), and the app and the person's other programs are not limited.
   The 192 is room for what the person's other programs start between the
   count and the cell's threads (the app's own threads, a desktop's
   churn): a session that starts more than that meanwhile leaves the cell
-  fewer threads (its thread start fails), never more. Files a cell holds open after removing them (`tempfile.TemporaryFile`)
+  fewer threads (its thread start fails), never more. In a container with
+  a PID namespace but no user namespace of its own (Docker `--user 1000`),
+  `/proc` shows only the container's tasks while the kernel counts every
+  task of the uid on the host, so the count would be too low: the worker
+  sees that (its PID namespace is not the first and its user namespace
+  is) and runs no cell there, and the page says why. Files a cell holds
+  open after removing them (`tempfile.TemporaryFile`)
   are not seen by the sweep: at most 64 open files of 256 MiB each, for the
   cell's run only.
 - The quarantine holds at most 1 GiB in all; past it a new Signex document

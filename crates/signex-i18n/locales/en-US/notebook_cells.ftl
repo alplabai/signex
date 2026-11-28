@@ -93,6 +93,7 @@ notebook-cells-worker-privileged = Cells do not run as root or with raised privi
 notebook-cells-worker-threads-left = The worker still had { $count } threads when it closed the sandbox, where it must have one; the cell did not run.
 notebook-cells-worker-weak-landlock = This computer's Landlock does not hold the cell's files in full (it needs Linux 6.2 or later), so the cell did not run.
 notebook-cells-worker-read-implies-exec = The worker was started with all readable memory executable (setarch -X, READ_IMPLIES_EXEC), which would let native code run data, so the cell did not run.
+notebook-cells-worker-hidden-tasks = Signex runs in a container whose process list does not show all of your processes, so the worker could not cap the threads a cell starts; the cell did not run. Run Signex outside the container, or in one with its own user namespace.
 notebook-cells-worker-text-cut = The cell printed more than { $limit } bytes; the rest was cut.
 notebook-cells-worker-figure-too-large = A figure was larger than { $limit } bytes and was left out.
 notebook-cells-worker-too-many-figures = The cell drew more than { $limit } figures; the rest were left out.
