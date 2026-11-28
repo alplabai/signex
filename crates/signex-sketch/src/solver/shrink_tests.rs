@@ -24,6 +24,7 @@ fn triangle_that_cannot_close() -> (SketchData, Vec<ConstraintId>) {
             p2,
             target: DimTarget::Literal(mm),
         },
+        suppressed: false,
     };
     let links = vec![
         distance(a.0, b.0, 1.0),
@@ -34,6 +35,7 @@ fn triangle_that_cannot_close() -> (SketchData, Vec<ConstraintId>) {
     let mut constraints = vec![Constraint {
         id: ConstraintId::new(),
         kind: ConstraintKind::Fixed { point: a.0 },
+        suppressed: false,
     }];
     constraints.extend(links);
     let data = SketchData {

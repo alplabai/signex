@@ -34,6 +34,7 @@ fn editor_ready_to_constrain(mm: &str) -> FootprintDocument {
             Constraint {
                 id: ConstraintId::new(),
                 kind: ConstraintKind::Fixed { point: p1 },
+                suppressed: false,
             },
             Constraint {
                 id: ConstraintId::new(),
@@ -42,6 +43,7 @@ fn editor_ready_to_constrain(mm: &str) -> FootprintDocument {
                     p2,
                     target: DimTarget::Literal(5.0),
                 },
+                suppressed: false,
             },
         ],
         ..SketchData::default()

@@ -19,6 +19,8 @@ mod derivatives_tests;
 mod driven_tests;
 #[cfg(test)]
 mod shrink_tests;
+#[cfg(test)]
+mod suppressed_tests;
 
 use std::collections::HashMap;
 

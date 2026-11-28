@@ -54,8 +54,9 @@ fn a_snxfpt_1_file_reads_and_its_next_save_writes_1_1() {
 fn a_newer_snxfpt_format_is_refused_by_name() {
     // 1.4 is a token of this build since #2593 (a pad's own thermal relief)
     // and #3107/#3108 (embedded STEP models); 1.5 since #2688; 1.7 since
-    // #3133 (graphics on other board layers).
-    for newer in ["snxfpt/1.8", "snxfpt/2"] {
+    // #3133 (graphics on other board layers); 1.8 since #2687 (a suppressed
+    // sketch constraint).
+    for newer in ["snxfpt/1.9", "snxfpt/2"] {
         match FootprintFile::from_toml_str(&file_text(newer)) {
             Err(error @ FootprintFileError::UnsupportedFormat { .. }) => {
                 let message = error.to_string();

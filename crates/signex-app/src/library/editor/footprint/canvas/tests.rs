@@ -431,6 +431,7 @@ mod drag_track_end {
             constraints: vec![Constraint {
                 id: ConstraintId::new(),
                 kind: ConstraintKind::Fixed { point: p1 },
+                suppressed: false,
             }],
             ..SketchData::default()
         };
@@ -450,6 +451,7 @@ mod drag_track_end {
                     p2,
                     target: DimTarget::Literal(5.0),
                 },
+                suppressed: false,
             }),
         )
         .unwrap();

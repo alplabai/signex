@@ -142,6 +142,10 @@ pub struct SketchOverlay {
     /// The pattern whose glyph was clicked: its values show on the drawing
     /// and a click on one of its instances suppresses it.
     pub selected_pattern: Option<ArrayId>,
+    /// What the next fit frames instead of the whole content, in world mm
+    /// `(min_x, min_y, max_x, max_y)`: Show conflicts sets it with
+    /// `fit_pending` (#3015) and the fit takes it.
+    pub frame_mm: Option<(f64, f64, f64, f64)>,
 }
 
 impl SketchOverlay {

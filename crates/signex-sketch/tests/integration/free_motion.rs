@@ -15,6 +15,7 @@ fn constrain(s: &mut Sketch, kind: ConstraintKind) {
     s.data.constraints.push(Constraint {
         id: ConstraintId::new(),
         kind,
+        suppressed: false,
     });
 }
 

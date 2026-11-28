@@ -28,10 +28,12 @@ fn editor_with_a_redundant_constraint() -> (
     let first = Constraint {
         id: ConstraintId::new(),
         kind: ConstraintKind::Horizontal { line },
+        suppressed: false,
     };
     let second = Constraint {
         id: ConstraintId::new(),
         kind: ConstraintKind::Horizontal { line },
+        suppressed: false,
     };
     let second_id = second.id;
     let mut fp = Footprint::empty("redundant");

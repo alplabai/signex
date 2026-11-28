@@ -723,6 +723,7 @@ fn resolve_click_point(
                     p1: new_id,
                     p2: target,
                 },
+                suppressed: false,
             };
             editor.with_parts(|state, primitive| {
                 apply_sketch_edit_with_warnings(

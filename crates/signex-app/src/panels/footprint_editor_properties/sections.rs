@@ -2,7 +2,8 @@
 //! with the free motions, entity and constraint counts, the last solve's
 //! iterations, residual and time, the redundant and conflicting
 //! constraints; a board drops the constraint count and time rows the card
-//! shows), Parameters and Solve warnings.
+//! shows), Suppressed constraints (while any), Parameters and Solve
+//! warnings.
 //! The nothing-selected body shows them, and so does Sketch mode under a
 //! selection. A board sketch leads with the solve section, titled Sketch DOF,
 //! right under its object header, and shows Parameters and Bake as under it
@@ -35,6 +36,7 @@ pub(super) fn view_sketch_sections<'a>(
     cx: Ctx<'a, '_>,
 ) -> Column<Element<'a, PanelMsg>> {
     let col = solve_section(col, cx);
+    let col = super::suppressed_section::view(col, cx);
     let col = parameters_section(col, cx);
     warnings_section(col, cx)
 }
@@ -200,8 +202,15 @@ fn conflict_rows<'a>(
         t!(cx.i18n, ids::EDITORS_FP_PROPS_CONFLICTS),
         cx.tokens,
     ));
+    // The Suppressed check box: footprint sketch only (#2687).
+    let can_suppress = fp.sketch_host.can_suppress_constraints();
     for row in rows.iter().take(conflicts::MAX_ROWS) {
-        col = col.push(conflicts::conflict_row(row, cx.i18n));
+        let suppressed = can_suppress.then(|| {
+            fp.suppressed_constraints
+                .iter()
+                .any(|s| s.constraint_id == row.constraint)
+        });
+        col = col.push(conflicts::conflict_row(row, suppressed, cx.i18n));
     }
     if rows.len() > conflicts::MAX_ROWS {
         col = col.push(more_rows(cx, rows.len() - conflicts::MAX_ROWS));

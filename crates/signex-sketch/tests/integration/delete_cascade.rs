@@ -12,7 +12,11 @@ use signex_sketch::solver::residual::ResolvedParams;
 
 fn constrain(s: &mut Sketch, kind: ConstraintKind) -> ConstraintId {
     let id = ConstraintId::new();
-    s.data.constraints.push(Constraint { id, kind });
+    s.data.constraints.push(Constraint {
+        id,
+        kind,
+        suppressed: false,
+    });
     id
 }
 

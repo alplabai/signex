@@ -450,13 +450,33 @@ a language change, because a canvas cannot read the catalog.
 A right-click on a constraint's glyph or value (Select tool) opens one
 menu at the click: Edit value, Make parameter and Convert to reference
 (dimensions only; a reference shows Make driving instead, see
-[Reference dimensions](#reference-dimensions)), Suppress, Select
-constrained entities, Show conflicts (only when the constraint is in a
-conflict; it selects every entity of the conflict) and Delete. Make
-parameter hands the dimension to the sketch parameters table, and is
-greyed when the value already is a parameter. Suppress is greyed with a
-tooltip that says why: the sketch file cannot store a suppressed
-constraint yet (see `DECISIONS.md`). Esc closes the menu first. A right-click anywhere
+[Reference dimensions](#reference-dimensions)), Suppress (Unsuppress on a
+suppressed constraint), Select constrained entities, Show conflicts and
+Delete. Make parameter hands the dimension to the sketch parameters
+table, and is greyed when the value already is a parameter.
+
+Show conflicts (Caner 2026-11-28, #3015) selects the entities of every
+constraint in the conflict set the Over-constrained readout counts (the
+last solve's over-constrained constraints and the last rejected edit's)
+and frames them: the next fit takes their extent
+(`SketchData::extent_mm`, 1 mm margin) through `fit_pending`. With no
+conflict the row is greyed with the reason "No conflicts". Each Properties
+conflict row has a Show conflicts glyph button that does the same.
+
+Suppress (Caner 2026-11-28, #2687) switches the constraint off as one undo
+step, solved and baked like every sketch edit; Unsuppress switches it on
+again, and one that would over-constrain the sketch is reverted with its
+conflict named and leaves no step. A suppressed constraint draws in the
+reference-constraint dim style (the reference ink; a dimension's label and
+line dashed) with its glyph struck through. A Properties conflict row has a
+Suppressed check box that does the same, and the Suppressed constraints
+section of Properties (shown while any is suppressed) lists every
+suppressed constraint by kind and value with its check box; unticking it
+switches the constraint on again. On a board sketch Suppress is
+greyed with its reason and the check box is not drawn: only the footprint
+file stores the flag (`SketchHost::can_suppress_constraints`; storage:
+[Suppressed constraints in the file](#suppressed-constraints-in-the-file)).
+Esc closes the menu first. A right-click anywhere
 else keeps its behaviour: it cancels a tool, pans, or opens the footprint
 context menu.
 
@@ -816,6 +836,22 @@ The four lists above (`driven_dimensions`, `pattern_sources`,
 `pattern_mirrors`, `pad_overrides`) are absent from a file when empty;
 any of them makes a save write `snxfpt/1.2`, which a 1.1 build refuses by
 name instead of dropping them ([FORMAT_VERSIONS.md](FORMAT_VERSIONS.md)).
+
+## Suppressed constraints in the file
+
+Caner 2026-11-28 (#2687). A suppressed constraint carries `suppressed =
+true` on its own constraint table (`Constraint::suppressed`,
+`signex-types/src/sketch/suppressed.rs`), written only while set, so a
+sketch without one re-saves byte for byte. Any constraint kind can be
+suppressed. A footprint file holding one writes `snxfpt/1.8`
+(`FootprintFile::needs_1_8`, checked before `needs_1_7`), which a 1.7 build
+refuses by name ([FORMAT_VERSIONS.md](FORMAT_VERSIONS.md)). The solver and
+the bake skip it through the one list they read,
+`SketchData::driving_constraints`: no residual, no Jacobian row, no degree
+of freedom taken, never named in a conflict, and a suppressed Fixed holds
+nothing. A line split keeps the flag on both halves. The board sketch does
+not store it yet: the `.snxpcb` `[board_sketch]` section strips it on read
+and never writes it.
 
 ## Reference dimensions {#reference-dimensions}
 

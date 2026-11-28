@@ -59,6 +59,7 @@ fn line_sketch() -> SketchData {
     sketch.constraints.push(Constraint {
         id: ConstraintId::new(),
         kind: ConstraintKind::Fixed { point: a },
+        suppressed: false,
     });
     sketch.constraints.push(Constraint {
         id: ConstraintId::new(),
@@ -67,6 +68,7 @@ fn line_sketch() -> SketchData {
             p2: b,
             target: DimTarget::Expr("w".into()),
         },
+        suppressed: false,
     });
     sketch
 }

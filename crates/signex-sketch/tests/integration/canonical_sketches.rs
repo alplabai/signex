@@ -73,22 +73,27 @@ fn rectangle_10_by_5() {
     s.data.constraints.push(Constraint {
         id: ConstraintId::new(),
         kind: ConstraintKind::Fixed { point: p1 },
+        suppressed: false,
     });
     s.data.constraints.push(Constraint {
         id: ConstraintId::new(),
         kind: ConstraintKind::Horizontal { line: l1 },
+        suppressed: false,
     });
     s.data.constraints.push(Constraint {
         id: ConstraintId::new(),
         kind: ConstraintKind::Horizontal { line: l3 },
+        suppressed: false,
     });
     s.data.constraints.push(Constraint {
         id: ConstraintId::new(),
         kind: ConstraintKind::Vertical { line: l2 },
+        suppressed: false,
     });
     s.data.constraints.push(Constraint {
         id: ConstraintId::new(),
         kind: ConstraintKind::Vertical { line: l4 },
+        suppressed: false,
     });
     s.data.constraints.push(Constraint {
         id: ConstraintId::new(),
@@ -97,6 +102,7 @@ fn rectangle_10_by_5() {
             p2,
             target: DimTarget::Literal(10.0),
         },
+        suppressed: false,
     });
     s.data.constraints.push(Constraint {
         id: ConstraintId::new(),
@@ -105,6 +111,7 @@ fn rectangle_10_by_5() {
             p2: p4,
             target: DimTarget::Literal(5.0),
         },
+        suppressed: false,
     });
 
     let result = solve_lm(&s.data, &ResolvedParams::new(), u64::MAX, TOL, ITER_CAP)
@@ -181,26 +188,32 @@ fn parallelogram_base10_side5_60deg() {
     s.data.constraints.push(Constraint {
         id: ConstraintId::new(),
         kind: ConstraintKind::Fixed { point: p1 },
+        suppressed: false,
     });
     s.data.constraints.push(Constraint {
         id: ConstraintId::new(),
         kind: ConstraintKind::Horizontal { line: l1 },
+        suppressed: false,
     });
     s.data.constraints.push(Constraint {
         id: ConstraintId::new(),
         kind: ConstraintKind::Parallel { l1, l2: l3 },
+        suppressed: false,
     });
     s.data.constraints.push(Constraint {
         id: ConstraintId::new(),
         kind: ConstraintKind::Parallel { l1: l2, l2: l4 },
+        suppressed: false,
     });
     s.data.constraints.push(Constraint {
         id: ConstraintId::new(),
         kind: ConstraintKind::EqualLength { l1, l2: l3 },
+        suppressed: false,
     });
     s.data.constraints.push(Constraint {
         id: ConstraintId::new(),
         kind: ConstraintKind::EqualLength { l1: l2, l2: l4 },
+        suppressed: false,
     });
     s.data.constraints.push(Constraint {
         id: ConstraintId::new(),
@@ -209,6 +222,7 @@ fn parallelogram_base10_side5_60deg() {
             p2,
             target: DimTarget::Literal(10.0),
         },
+        suppressed: false,
     });
     s.data.constraints.push(Constraint {
         id: ConstraintId::new(),
@@ -217,6 +231,7 @@ fn parallelogram_base10_side5_60deg() {
             p2: p4,
             target: DimTarget::Literal(5.0),
         },
+        suppressed: false,
     });
     s.data.constraints.push(Constraint {
         id: ConstraintId::new(),
@@ -225,6 +240,7 @@ fn parallelogram_base10_side5_60deg() {
             l2: l4,
             target: DimTarget::Literal(-2.0 * PI / 3.0),
         },
+        suppressed: false,
     });
 
     let result = solve_lm(&s.data, &ResolvedParams::new(), u64::MAX, TOL, ITER_CAP)
@@ -310,10 +326,12 @@ fn isosceles_triangle_apex_60() {
     s.data.constraints.push(Constraint {
         id: ConstraintId::new(),
         kind: ConstraintKind::Fixed { point: p1 },
+        suppressed: false,
     });
     s.data.constraints.push(Constraint {
         id: ConstraintId::new(),
         kind: ConstraintKind::EqualLength { l1, l2 },
+        suppressed: false,
     });
     s.data.constraints.push(Constraint {
         id: ConstraintId::new(),
@@ -322,6 +340,7 @@ fn isosceles_triangle_apex_60() {
             l2,
             target: DimTarget::Literal(-PI / 3.0),
         },
+        suppressed: false,
     });
     s.data.constraints.push(Constraint {
         id: ConstraintId::new(),
@@ -330,10 +349,12 @@ fn isosceles_triangle_apex_60() {
             p2,
             target: DimTarget::Literal(10.0),
         },
+        suppressed: false,
     });
     s.data.constraints.push(Constraint {
         id: ConstraintId::new(),
         kind: ConstraintKind::Horizontal { line: l3 },
+        suppressed: false,
     });
 
     let result = solve_lm(&s.data, &ResolvedParams::new(), u64::MAX, TOL, ITER_CAP)
@@ -423,6 +444,7 @@ fn regular_hexagon_circumradius_10() {
     s.data.constraints.push(Constraint {
         id: ConstraintId::new(),
         kind: ConstraintKind::Fixed { point: centre },
+        suppressed: false,
     });
 
     // Six circumradius constraints.
@@ -434,6 +456,7 @@ fn regular_hexagon_circumradius_10() {
                 p2: v,
                 target: DimTarget::Literal(10.0),
             },
+            suppressed: false,
         });
     }
 
@@ -448,6 +471,7 @@ fn regular_hexagon_circumradius_10() {
                 l2: spokes[i + 1],
                 target: DimTarget::Literal(PI / 3.0),
             },
+            suppressed: false,
         });
     }
 
@@ -455,6 +479,7 @@ fn regular_hexagon_circumradius_10() {
     s.data.constraints.push(Constraint {
         id: ConstraintId::new(),
         kind: ConstraintKind::Horizontal { line: spokes[0] },
+        suppressed: false,
     });
 
     let result = solve_lm(&s.data, &ResolvedParams::new(), u64::MAX, TOL, ITER_CAP)

@@ -865,7 +865,8 @@ footprint is saved; it never deletes the `step/` file.
 
 | Token | When |
 |---|---|
-| `snxfpt/1.7` | any footprint has graphics in `layer_graphics` (#3133) |
+| `snxfpt/1.8` | any footprint sketch has a suppressed constraint (`suppressed = true` on the constraint, written only while set; #2687) |
+| `snxfpt/1.7` | else, any footprint has graphics in `layer_graphics` (#3133) |
 | `snxfpt/1.5` | else, any 1.5 content: a sketch linear pattern with a suppression list (#2688), or a sketch pour with corners other than Sharp (#2598) |
 | `snxfpt/1.4` | else, the file embeds a STEP model (section 8) |
 | `snxfpt/1.3` | else, any footprint has generated features or a sketch pattern numbered other than row by row |
@@ -878,7 +879,8 @@ model and no `layer_graphics` always writes `snxfpt/1.1`. A
 build that does not know a token refuses the file by name. The 1.5 content
 lives in the sketch, which this document does not specify (section 9, item
 9), so a converter that leaves the sketch out never writes 1.5 and the
-conformance fixtures are unchanged.
+conformance fixtures are unchanged. The same holds for 1.8: a suppressed
+constraint is sketch content.
 
 ## 5. Canonical output
 

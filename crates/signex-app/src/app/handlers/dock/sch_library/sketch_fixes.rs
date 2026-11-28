@@ -4,6 +4,7 @@
 //! Attach STEP… and Remove (#3132), which send the editor's own messages.
 
 use super::*;
+use crate::library::editor::footprint::sketch_mode::SketchCanvasMsg;
 use crate::library::editor::footprint::step_attach::StepModelMsg;
 use crate::library::messages::{FootprintEditorMsg, LibraryMessage, PrimitiveEdit};
 use crate::panels::{FpModelMsg, SketchFixMsg};
@@ -24,6 +25,18 @@ impl Signex {
             SketchFixMsg::ConflictConvertClicked(constraint) => {
                 self.fp_editor_convert_conflicting_constraint(constraint)
             }
+            SketchFixMsg::ConflictsShowClicked(constraint) => self.send_to_footprint_editor(
+                FootprintEditorMsg::SketchCanvas(SketchCanvasMsg::ConflictsShown(constraint)),
+            ),
+            SketchFixMsg::ConstraintSuppressToggled {
+                constraint,
+                suppressed,
+            } => self.send_to_footprint_editor(FootprintEditorMsg::SketchCanvas(
+                SketchCanvasMsg::SuppressionChanged {
+                    constraint,
+                    suppressed,
+                },
+            )),
             SketchFixMsg::CloseGapClicked { keep, merge } => {
                 self.send_to_footprint_editor(FootprintEditorMsg::SketchCloseGapRequested {
                     keep,

@@ -202,7 +202,7 @@ pub use footprint_context::{
     FootprintPadSummary, FootprintSelectedSilkSummary, FootprintSketchEntitySummary,
     FootprintSolveSummary, KeepoutKindFlag, KeepoutSummary, NumberingSchemeKindUi,
     OverConstraintSummary, PadShapeParamSummary, PourSummary, RejectedConflictSummary,
-    SilkKindGeometry, SketchPadAttrSummary, SnapOptionFlag,
+    SilkKindGeometry, SketchPadAttrSummary, SnapOptionFlag, SuppressedConstraintSummary,
 };
 pub use footprint_context::{
     PATTERN_PREVIEW_MAX_INSTANCES, SketchStateSummary, number_mask_buffer_key,
