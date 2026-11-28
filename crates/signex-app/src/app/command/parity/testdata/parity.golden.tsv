@@ -1513,7 +1513,7 @@ save_board_reuse_block	in_window_rewrite	document_window	gui	window	routing
 save_board_reuse_block	refusal_needs	ReuseSource	gui	active document,selection	routing
 save_board_reuse_block	headless_missing_operand	needs `document`	core	none	routing
 save_document	bridge	File(Save)	core	active document,window	handler
-save_document	operand_handler	run_operands: named document	core	in-progress edit,origin	handler
+save_document	operand_handler	run_operands: named document	core	origin	handler
 save_document	window_document	window_document_command	gui	active document,window	routing
 save_document	in_window_rewrite	document_window	gui	window	routing
 save_document	refusal_needs	SaveTarget	core	active document,window	routing

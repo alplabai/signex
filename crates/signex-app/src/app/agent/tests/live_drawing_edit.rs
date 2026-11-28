@@ -3,7 +3,7 @@
 //! settled as its own step first, never folded into the agent's or left out
 //! of the history.
 
-use serde_json::json;
+use serde_json::{Value, json};
 use signex_types::schematic::{FillType, Point, SchDrawing, SelectedItem, SelectedKind};
 
 use super::super::Input;
@@ -146,4 +146,40 @@ fn an_agent_save_on_a_typo_writes_the_value_from_before_the_edit() {
     assert_eq!(written_width(&mut app, &b, task), 20.0);
     assert!(!app.document_state.is_document_dirty(&b));
     assert_eq!(width(&app, &b), 20.0, "no clean point on the preview");
+}
+
+/// The request is refused and the person's typing is left as it was: the
+/// preview still open, the sheet clean, nothing written.
+fn refused_leaving_the_preview(app: &mut Signex, b: &std::path::Path, id: &str, args: Value) {
+    let before = std::fs::read_to_string(b).ok();
+    let reply = call(app, id, args);
+    assert_eq!(reply["status"], "refused", "{reply}");
+    assert!(app.document_state.engines[b].live_edit_drawing().is_some());
+    assert!(app.document_view.live_drawing_edit.is_some());
+    assert_eq!(width(app, b), 45.0);
+    assert!(!app.document_state.is_document_dirty(b));
+    assert_eq!(std::fs::read_to_string(b).ok(), before, "nothing written");
+}
+
+/// #3231: an agent's Save As never reaches the sheet; the channel refuses a
+/// command that writes a path it names, so the preview is not settled.
+#[test]
+fn an_agent_save_as_mid_typing_is_refused_and_the_typing_stays() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (mut app, b) = typing_on_b(dir.path());
+    let to = dir.path().join("copy.snxsch").display().to_string();
+    let args = json!({"document": b.display().to_string(), "path": to});
+    refused_leaving_the_preview(&mut app, &b, "save_document_as", args);
+    assert!(!dir.path().join("copy.snxsch").exists());
+}
+
+/// #3231, today's behaviour pinned: the person types on their active sheet,
+/// and an agent's close of that sheet is refused, so the typing is not lost.
+#[test]
+fn an_agent_close_of_the_sheet_being_typed_on_is_refused_and_the_typing_stays() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (mut app, b) = typing_on_b(dir.path());
+    let args = json!({"document": b.display().to_string()});
+    refused_leaving_the_preview(&mut app, &b, "close_active_document", args);
+    assert!(app.document_state.tabs.iter().any(|t| t.path == b));
 }

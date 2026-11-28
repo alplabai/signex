@@ -118,6 +118,7 @@ impl Signex {
             let (outcome, task) = self.run_agent_window_layout(command, args);
             return (RequestOutcome::of(command.as_str(), outcome), task);
         }
+        self.settle_person_edit_before_save(command, args);
         self.agent.serving = true;
         let ran = if is_query(command) {
             self.run_query_headless(command, args)
@@ -131,6 +132,22 @@ impl Signex {
                 RequestOutcome::refused("not a query", RefusalCause::NotAvailable),
                 Task::none(),
             ),
+        }
+    }
+
+    /// The GUI step ADR-0006 runs before a boundary command: a drawing value
+    /// the person is still typing on the sheet an agent saves is settled as
+    /// their Save would, committed or put back on a typo (#3231). A save
+    /// plans no reads, so it never reaches the deferred re-runs; Save As is
+    /// refused at the channel's gate (it takes a path).
+    fn settle_person_edit_before_save(&mut self, command: &AppCommandId, args: &CommandArgs) {
+        if command.as_str() != "save_document" {
+            return;
+        }
+        if let Ok(entry) = super::document_operands::named(self, args)
+            && let Some(path) = entry.path
+        {
+            self.commit_live_drawing_edit_where(|sheet| sheet == path);
         }
     }
 

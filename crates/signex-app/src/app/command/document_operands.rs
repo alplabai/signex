@@ -255,9 +255,6 @@ pub(super) fn save(app: &mut Signex, args: &CommandArgs) -> Ran {
             entry.name
         ));
     };
-    // The person's drawing value still being typed settles first, as the
-    // GUI's Save does: committed, or put back on a typo (#3231).
-    app.commit_live_drawing_edit_where(|sheet| sheet == path);
     let started = match key {
         DocumentKey::Pcb(_) => app
             .begin_pcb_save(path)
