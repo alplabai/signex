@@ -123,19 +123,6 @@ ignore = [
     { id = "RUSTSEC-2026-0371", reason = "unmaintained, no upgrade; via zbus/mundy/iced_winit. Review 2027-01-22" },
     { id = "RUSTSEC-2026-0370", reason = "unmaintained, no upgrade; via zbus/mundy/iced_winit. Review 2027-01-22" },
     { id = "RUSTSEC-2026-0372", reason = "unmaintained, no upgrade; via zbus/mundy/iced_winit. Review 2027-01-22" },
-    # chrono 0.4 (unmaintained notice, no patched release): a direct dep of
-    # signex-app, signex-i18n, signex-library, signex-library-server and
-    # signex-widgets (timestamps), and via sqlx; moving to `time` or `jiff`
-    # is its own change.
-    { id = "RUSTSEC-2026-0543", reason = "unmaintained, no patched release; direct in five crates and via sqlx. Review 2027-01-22" },
-    # quick-xml 0.38.4 <- citationberg 0.7.0 (pins ^0.38.1) <- hayagriva <- typst
-    # (signex-notebook, and so the cell worker). Fixed in 0.41, which
-    # citationberg does not accept; the 0.41/0.42 copies elsewhere are fixed.
-    # Reached only through a bibliography style (CSL, XML) a notebook names:
-    # CPU time on the person's own compile (denial of service, no data), the
-    # compile running off the UI thread. Not in the cell worker's path: a
-    # cell does not compile Typst.
-    { id = "RUSTSEC-2026-0194", reason = "no fixed version citationberg accepts; via typst/hayagriva/citationberg, a notebook's own CSL only (CPU, no data). Review 2027-01-22" },
 ]
 
 [sources]
