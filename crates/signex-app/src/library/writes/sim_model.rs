@@ -3,13 +3,15 @@
 //! The model is saved into the library it lives in (`sim_ref.library_id`),
 //! like a symbol or footprint save, before the row is written: a row never
 //! lands pointing at a model that was not stored. A model that cannot be
-//! written refuses the row save, the way a datasheet PDF that cannot be
-//! stored does.
+//! written, or that changed in the library since the editor read it,
+//! refuses the row save, the way a datasheet PDF that cannot be stored or a
+//! stale row does.
 
 use std::sync::Arc;
 
 use signex_library::{
-    ComponentRow, LibraryAdapter, LibraryError, RowId, SimModel, WorkflowMode, patch_bump,
+    ComponentRow, LibraryAdapter, LibraryError, PrimitiveRef, RowId, SimModel, WorkflowMode,
+    patch_bump,
 };
 
 use super::{OwnRevisions, Turn};
@@ -17,42 +19,50 @@ use super::{OwnRevisions, Turn};
 /// An edited model to save before its row.
 pub struct ModelWrite {
     pub sim: SimModel,
+    /// The model as the editor read it; `None` for a model made there.
+    pub base: Option<SimModel>,
     /// The library the model lives in, with its write turn, when that is
     /// not the row's library. `None` writes through the row's adapter.
     pub library: Option<(Arc<dyn LibraryAdapter>, Turn)>,
 }
 
-/// Save `model` before the row `row_id` of `table` (read through
-/// `row_adapter`) that points at it, and return the version it was saved
+/// Save `model` before the row (written through `row_adapter`, whose write
+/// ledger is `own`) that points at it, and return the version it was saved
 /// at. Under the Personal workflow an edit of a stored model gets a patch
 /// bump, as a symbol or footprint save does. The model's library cascades
-/// that version onto its rows; a move of this row by that cascade is
-/// recorded so the row's own write is rebased onto it instead of refused as
-/// stale (#1840).
+/// that version onto its rows; every row it moves is recorded in that
+/// library's ledger, so an open edit of it is rebased instead of refused as
+/// stale (#1840). `saver` is the row being saved with the revision its copy
+/// was read at.
 pub(super) fn store_before_row(
     row_adapter: &dyn LibraryAdapter,
     own: &OwnRevisions,
-    table: &str,
-    row_id: RowId,
     model: ModelWrite,
+    saver: (RowId, Option<u64>),
     message: &str,
 ) -> Result<String, LibraryError> {
-    let ModelWrite { mut sim, library } = model;
-    let target: &dyn LibraryAdapter = match &library {
+    let ModelWrite {
+        mut sim,
+        base,
+        library,
+    } = model;
+    let (target, target_own): (&dyn LibraryAdapter, &OwnRevisions) = match &library {
         Some((adapter, turn)) => {
             turn.wait();
-            adapter.as_ref()
+            (adapter.as_ref(), turn.own_revisions())
         }
-        None => row_adapter,
+        None => (row_adapter, own),
     };
-    if target.manifest().workflow.mode == WorkflowMode::Personal
-        && let Ok(stored) = target.get_sim(sim.uuid)
+    let stored = stored_matching_base(target, &sim, base.as_ref())?;
+    if let Some(stored) = stored
+        && target.manifest().workflow.mode == WorkflowMode::Personal
     {
         sim.version = patch_bump(&stored.version);
     }
     let version = sim.version.clone();
     let name = sim.name.clone();
-    let before = row_adapter.read_row(table, row_id).ok();
+    let model_ref = PrimitiveRef::new(target.manifest().library.library_id, sim.uuid);
+    let bound = rows_bound_to(target, model_ref);
     target.save_sim(sim, message).map_err(|e| {
         LibraryError::Backend(format!(
             "the SPICE model \"{name}\" could not be saved in library {}, so the component was \
@@ -60,14 +70,89 @@ pub(super) fn store_before_row(
             target.manifest().library.name
         ))
     })?;
-    if let Some(before) = before
-        && let Ok(after) = row_adapter.read_row(table, row_id)
-        && after.server_revision != before.server_revision
-        && crate::library::preview_rebase::only_cascade_fields_differ(&before, &after)
-    {
-        own.record_cascade(row_id, before.server_revision, after.server_revision);
-    }
+    // The saver's own row lives in the target only when no other library was
+    // named.
+    let saver = library.is_none().then_some(saver);
+    record_cascade_steps(target, target_own, &bound, saver);
     Ok(version)
+}
+
+/// The stored model, when it is still the one the editor read (`base`);
+/// `None` for a new model not stored yet. Anything else refuses the write,
+/// so one editor's stale copy never overwrites another's saved model.
+fn stored_matching_base(
+    target: &dyn LibraryAdapter,
+    sim: &SimModel,
+    base: Option<&SimModel>,
+) -> Result<Option<SimModel>, LibraryError> {
+    match (target.get_sim(sim.uuid), base) {
+        (Ok(stored), Some(base)) if same_content(&stored, base) => Ok(Some(stored)),
+        (Err(LibraryError::NotFound(_)), None) => Ok(None),
+        (Ok(_), _) | (Err(LibraryError::NotFound(_)), Some(_)) => {
+            Err(LibraryError::PrimitiveChanged {
+                subject: format!("the SPICE model \"{}\"", sim.name),
+                current_revision: 0,
+            })
+        }
+        (Err(e), _) => Err(LibraryError::Backend(format!(
+            "the SPICE model \"{}\" could not be read before saving it, so the component was \
+             not saved ({e})",
+            sim.name
+        ))),
+    }
+}
+
+/// The content an edit can change; the timestamps are left out.
+fn same_content(a: &SimModel, b: &SimModel) -> bool {
+    a.name == b.name
+        && a.kind == b.kind
+        && a.body == b.body
+        && a.default_node_map == b.default_node_map
+        && a.version == b.version
+        && a.released == b.released
+}
+
+/// Every row of `adapter` bound to `model`, with its table, as it stands
+/// before the save. A listing that fails is reported; no step is then
+/// recorded and an open edit of a moved row is refused as stale.
+fn rows_bound_to(adapter: &dyn LibraryAdapter, model: PrimitiveRef) -> Vec<(String, ComponentRow)> {
+    match adapter.iter_rows() {
+        Ok(rows) => rows
+            .into_iter()
+            .filter(|(_, row)| row.sim_ref == Some(model))
+            .collect(),
+        Err(e) => {
+            crate::diagnostics::log_warning(format!(
+                "The rows could not be listed before a SPICE model save ({e}); an open edit of \
+                 a row it moves may be refused as stale, so reload it."
+            ));
+            Vec::new()
+        }
+    }
+}
+
+/// Record each bound row the save's cascade moved, when only a cascade's
+/// fields changed (#1840). A step continues an earlier cascade of the row,
+/// for an editor that read it before both; but the saver's copy was read at
+/// the revision this cascade starts from, so its step starts there.
+fn record_cascade_steps(
+    adapter: &dyn LibraryAdapter,
+    own: &OwnRevisions,
+    bound: &[(String, ComponentRow)],
+    saver: Option<(RowId, Option<u64>)>,
+) {
+    for (table, before) in bound {
+        let row_id = RowId::from_uuid(before.row_id);
+        if let Ok(after) = adapter.read_row(table, row_id)
+            && after.server_revision != before.server_revision
+            && crate::library::preview_rebase::only_cascade_fields_differ(before, &after)
+        {
+            if saver == Some((row_id, before.server_revision)) {
+                own.record(row_id, before.server_revision);
+            }
+            own.record_cascade(row_id, before.server_revision, after.server_revision);
+        }
+    }
 }
 
 /// Refuse a row that newly points at a model of this library the library

@@ -184,9 +184,14 @@ impl Signex {
             _ => {}
         }
 
+        let home = self
+            .library
+            .library_at(&address.library_path)
+            .map(|lib| lib.library_id);
         let Some(state) = self.library.editors.get_mut(&address) else {
             return Task::none();
         };
+        state.home_library_id = home;
         apply_inline_edit(state, msg);
         Task::none()
     }
@@ -323,7 +328,7 @@ impl Signex {
             Ok(revision) => {
                 if saved.sim.is_some() {
                     let sim_ref = saved.row.sim_ref;
-                    model_refresh = self.refresh_model_library(&address.library_path, sim_ref);
+                    model_refresh = self.refresh_model_editors(&address, sim_ref);
                 }
                 if current {
                     let row = written.map_or(saved.row, |row| *row);
@@ -385,7 +390,12 @@ impl Signex {
             .and_then(|(mut write, sim)| {
                 write.sim = match (sim, write.row.sim_ref) {
                     (Some(sim), Some(sim_ref)) => {
-                        Some(self.model_write_of(&library_path, sim, sim_ref)?)
+                        let base = self
+                            .library
+                            .editors
+                            .get(address)
+                            .and_then(|state| state.sim_base.clone());
+                        Some(self.model_write_of(&library_path, sim, base, sim_ref)?)
                     }
                     _ => None,
                 };

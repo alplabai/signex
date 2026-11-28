@@ -28,18 +28,21 @@ pub(super) fn set_enabled(state: &mut ComponentPreviewState, enabled: bool) {
                 created: chrono::Utc::now(),
                 updated: chrono::Utc::now(),
             };
-            state.row.sim_ref = Some(signex_library::PrimitiveRef::new(
-                state.row.symbol_ref.library_id,
-                sim.uuid,
-            ));
+            // A new model lives in the row's own library (#3259).
+            let home = state
+                .home_library_id
+                .unwrap_or(state.row.symbol_ref.library_id);
+            state.row.sim_ref = Some(signex_library::PrimitiveRef::new(home, sim.uuid));
             state.sim_body = Some(iced::widget::text_editor::Content::new());
             state.sim = Some(sim);
+            state.sim_base = None;
             state.has_unsaved_sim = true;
         }
     } else {
         state.row.sim_ref = None;
         state.sim = None;
         state.sim_body = None;
+        state.sim_base = None;
         // No model, nothing owed to the library.
         state.has_unsaved_sim = false;
     }

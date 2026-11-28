@@ -106,7 +106,8 @@ pub struct PreviewRowSave {
 #[derive(Debug, Clone)]
 pub struct WriteFailure {
     pub reason: String,
-    /// The row changed since the caller read it.
+    /// The row, or the SPICE model saved with it (#3259), changed since the
+    /// caller read it: a reload is offered.
     pub row_changed: bool,
 }
 
@@ -114,7 +115,10 @@ impl WriteFailure {
     pub fn of(error: &LibraryError) -> Self {
         Self {
             reason: error.to_string(),
-            row_changed: matches!(error, LibraryError::RowChanged { .. }),
+            row_changed: matches!(
+                error,
+                LibraryError::RowChanged { .. } | LibraryError::PrimitiveChanged { .. }
+            ),
         }
     }
 
@@ -228,8 +232,12 @@ pub fn row_edit_task(
         let model = match sim {
             Some(model) => {
                 let (uuid, name) = (model.sim.uuid, model.sim.name.clone());
-                let version =
-                    sim_model::store_before_row(adapter, own, &table, row_id, model, message)?;
+                let base = match &start {
+                    RowStart::Full(row) | RowStart::FullOverCascade(row) => row.server_revision,
+                    RowStart::FromStored { base_revision } => *base_revision,
+                };
+                let saver = (row_id, base);
+                let version = sim_model::store_before_row(adapter, own, model, saver, message)?;
                 Some((uuid, name, version))
             }
             None => None,
