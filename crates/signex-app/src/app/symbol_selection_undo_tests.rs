@@ -27,6 +27,7 @@ fn line(y: f64) -> SymbolGraphic {
         },
         stroke_width: 0.15,
         fill: None,
+        unfilled: false,
         part_number: 0,
         body_style: 1,
     }

@@ -5,6 +5,7 @@
 //! popover's fields, parameter list and Reset to base.
 
 use iced::Size;
+use iced::Widget as _;
 use signex_types::theme::{ThemeId, theme_tokens};
 
 use super::VariantPartEditMsg;
@@ -386,7 +387,7 @@ fn a_long_cell_stays_inside_its_column_and_shows_whole_in_a_tooltip() {
             signex_widgets::text(signex_i18n::UserText::new(words.to_string()))
                 .size(TS.body)
                 .font(crate::library::picker::mono())
-                .into()
+                .boxed()
         };
         assert!(
             natural(mono(VALUE), VALUE).width > value.width,
