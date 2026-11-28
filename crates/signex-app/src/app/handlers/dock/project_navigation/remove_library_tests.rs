@@ -187,6 +187,138 @@ fn exclude_with_a_dirty_editor_asks_instead_of_dropping_it() {
     assert!(f.app.library.library_at(&f.manifest).is_some());
 }
 
+// #2326 R0. The fixture mounts no adapter, so a row cannot be read through
+// `OpenComponentRow`: the editor is parked as a tab close leaves it, and the
+// typing goes through `update`.
+
+/// A clean row editor of `f`'s library whose row has a numeric `tcr`.
+fn parked_row(f: &mut Fixture) -> crate::library::state::EditorAddress {
+    let mut row = crate::library::component_preview::test_row();
+    row.parameters
+        .insert("tcr".into(), signex_library::ParamValue::Number(1.0));
+    let address = crate::library::state::EditorAddress::new(
+        f.manifest.clone(),
+        "components".into(),
+        signex_library::RowId::from_uuid(row.row_id),
+    );
+    let preview = crate::library::state::ComponentPreviewState::from_row(
+        f.manifest.clone(),
+        "components".into(),
+        row,
+    );
+    f.app.library.editors.insert(address.clone(), preview);
+    address
+}
+
+/// [`parked_row`] with text typed into `tcr` that does not parse: not
+/// dirty, but unsaved input.
+fn half_typed_preview(f: &mut Fixture) -> crate::library::state::EditorAddress {
+    use crate::library::messages::{EditorMsg, LibraryMessage};
+    let address = parked_row(f);
+    let task = f.app.update(Message::Library(LibraryMessage::EditorEvent {
+        library_path: address.library_path.clone(),
+        table: address.table.clone(),
+        row_id: address.row_id,
+        msg: EditorMsg::ParamSetNumberBuf {
+            name: "tcr".into(),
+            buf: "1.2.3".into(),
+        },
+    }));
+    crate::app::path_ops::settle_task(&mut f.app, task);
+    assert!(!f.app.library.editors[&address].dirty);
+    assert!(typed_text_kept(&f.app, &address));
+    address
+}
+
+fn typed_text_kept(app: &Signex, address: &crate::library::state::EditorAddress) -> bool {
+    app.library.editors.get(address).is_some_and(|editor| {
+        editor.params_edit_buf.get("tcr").map(String::as_str) == Some("1.2.3")
+    })
+}
+
+/// Exclude with a half-typed row, answered with `choice` in the prompt.
+fn exclude_then(f: &mut Fixture, choice: crate::library::messages::CloseLibraryChoice) {
+    remove(f, RemoveChoice::ExcludeFromProject);
+    assert!(f.app.library.close_library_confirm.is_some(), "asks");
+    settle(
+        &mut f.app,
+        Message::Library(crate::library::messages::LibraryMessage::CloseLibraryConfirm(choice)),
+    );
+}
+
+#[test]
+fn exclude_with_only_typed_text_asks_and_keeps_the_text() {
+    let mut f = fixture();
+    let address = half_typed_preview(&mut f);
+
+    remove(&mut f, RemoveChoice::ExcludeFromProject);
+
+    let confirm = f.app.library.close_library_confirm.as_ref().expect("asks");
+    assert_eq!(confirm.dirty_editors, vec![address.clone()]);
+    assert!(f.app.library.library_at(&f.manifest).is_some());
+    assert!(typed_text_kept(&f.app, &address));
+}
+
+#[test]
+fn exclude_then_save_all_refuses_the_typo_and_keeps_library_and_text() {
+    use crate::library::messages::CloseLibraryChoice;
+    let mut f = fixture();
+    let address = half_typed_preview(&mut f);
+
+    exclude_then(&mut f, CloseLibraryChoice::SaveAll);
+
+    // The typo, not the missing adapter, is what refused the save.
+    let card = f
+        .app
+        .document_view
+        .error_notice
+        .as_ref()
+        .map(|notice| signex_i18n::RenderTranslatable::render_en_us(&notice.detail))
+        .unwrap_or_default();
+    assert!(card.contains("tcr"), "the card names the field: {card:?}");
+    assert!(
+        f.app.library.library_at(&f.manifest).is_some(),
+        "kept mounted"
+    );
+    assert!(typed_text_kept(&f.app, &address));
+}
+
+#[test]
+fn exclude_then_discard_all_drops_the_row_and_unmounts() {
+    use crate::library::messages::CloseLibraryChoice;
+    let mut f = fixture();
+    let address = half_typed_preview(&mut f);
+
+    exclude_then(&mut f, CloseLibraryChoice::DiscardAll);
+
+    assert!(!f.app.library.editors.contains_key(&address));
+    assert!(f.app.library.library_at(&f.manifest).is_none());
+}
+
+#[test]
+fn delete_with_only_typed_text_is_refused() {
+    let mut f = fixture();
+    let address = half_typed_preview(&mut f);
+
+    remove(&mut f, RemoveChoice::DeleteFile);
+
+    assert!(f.manifest.exists(), "typed text dropped without asking");
+    assert!(f.app.document_view.error_notice.is_some());
+    assert!(typed_text_kept(&f.app, &address));
+}
+
+#[test]
+fn exclude_drops_a_clean_row_editor_with_the_library() {
+    let mut f = fixture();
+    let address = parked_row(&mut f);
+
+    remove(&mut f, RemoveChoice::ExcludeFromProject);
+
+    assert!(f.app.library.close_library_confirm.is_none());
+    assert!(f.app.library.library_at(&f.manifest).is_none());
+    assert!(!f.app.library.editors.contains_key(&address));
+}
+
 #[test]
 fn a_sibling_library_in_the_folder_keeps_its_primitives() {
     let mut f = fixture();
