@@ -117,6 +117,26 @@ fn a_folder_or_file_that_leaves_the_job_folder_is_a_fault() {
     }
 }
 
+/// Windows drops a trailing dot, so `ProjectA.snxprj.` would replace the
+/// project file: a file, folder or release name ending in a dot is not
+/// plain (#3247).
+#[test]
+fn a_name_ending_in_a_dot_is_refused_as_windows_drops_the_dot() {
+    for file in ["ProjectA.snxprj.", "main.snxsch.", "fab.snxout.", "report."] {
+        let mut job = sample();
+        job.outputs[0].file = Some(file.into());
+        assert!(
+            matches!(job.fault(), Some(OutputJobFault::BadFile { .. })),
+            "{file:?}"
+        );
+    }
+    let mut job = sample();
+    job.folder = "out./rev-b".into();
+    assert!(matches!(job.fault(), Some(OutputJobFault::BadFolder(_))));
+    assert!(!is_plain_name("rev-b."));
+    assert!(is_plain_name("rev-b.1"));
+}
+
 #[test]
 fn names_must_be_given_once_and_dpi_in_range() {
     let mut job = sample();

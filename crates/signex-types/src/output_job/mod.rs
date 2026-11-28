@@ -282,12 +282,15 @@ pub struct JobPlan {
     pub skipped: Vec<String>,
 }
 
-/// A file or folder name with no separator, drive or dot step.
+/// A file or folder name with no separator, drive or dot step, and no
+/// trailing dot or space: Windows drops those, so `a.snxprj.` would write
+/// `a.snxprj` (#3247).
 fn plain_name(part: &str) -> bool {
     !part.is_empty()
         && part != "."
         && part != ".."
         && part.trim() == part
+        && !part.ends_with('.')
         && !part.contains([':', '/', '\\'])
         && !part.chars().any(char::is_control)
 }

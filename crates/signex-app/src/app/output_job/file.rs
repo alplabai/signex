@@ -33,6 +33,27 @@ fn io_error(path: &Path, e: impl std::fmt::Display) -> OutputJobError {
     OutputJobError::Io(format!("{}: {e}", path.display()))
 }
 
+/// Open the job file for reading and keep it only when the opened handle is
+/// a regular file. The path may be swapped after a check by name: on Unix
+/// the open never follows a link (`O_NOFOLLOW`) and never blocks on a pipe
+/// (`O_NONBLOCK`), and the handle, not the name, is judged (#3247).
+fn open_regular(path: &Path) -> Result<std::fs::File, OutputJobError> {
+    let mut options = std::fs::OpenOptions::new();
+    options.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt as _;
+        options.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
+    }
+    let file = options.open(path).map_err(|e| io_error(path, e))?;
+    let meta = file.metadata().map_err(|e| io_error(path, e))?;
+    if !meta.is_file() {
+        return Err(io_error(path, "not a regular file"));
+    }
+    check_output_job_size(path, meta.len())?;
+    Ok(file)
+}
+
 /// The job file's text: refused unless `path` is a regular file (a link, a
 /// device or a pipe is never opened), and when it is larger than an Export
 /// Job reads, by its size and again by what the read returns.
@@ -42,7 +63,7 @@ fn read_text(path: &Path) -> Result<String, OutputJobError> {
         return Err(io_error(path, "not a regular file"));
     }
     check_output_job_size(path, meta.len())?;
-    let file = std::fs::File::open(path).map_err(|e| io_error(path, e))?;
+    let file = open_regular(path)?;
     let mut bytes = Vec::new();
     file.take(MAX_OUTPUT_JOB_BYTES + 1)
         .read_to_end(&mut bytes)

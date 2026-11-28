@@ -206,4 +206,21 @@ define_ids! {
     OUTPUT_JOB_VIEWER_BACK = "output-job-viewer-back";
     OUTPUT_JOB_VIEWER_CLOSE = "output-job-viewer-close";
     OUTPUT_JOB_AUTO_UNREADABLE = "output-job-auto-unreadable";
+    OUTPUT_JOB_RELEASE_NAME_NOT_PLAIN = "output-job-release-name-not-plain";
+    OUTPUT_JOB_PACKAGE_RELEASE_NOT_PLAIN = "output-job-package-release-not-plain";
+    OUTPUT_JOB_PACKAGE_RELEASE_FULL = "output-job-package-release-full";
+    OUTPUT_JOB_PACKAGE_NOT_A_FILE_NAME = "output-job-package-not-a-file-name";
+    OUTPUT_JOB_PACKAGE_KEPT_NAME = "output-job-package-kept-name";
+    OUTPUT_JOB_PACKAGE_KEPT_ON_DISK = "output-job-package-kept-on-disk";
+    OUTPUT_JOB_PACKAGE_SAME_FILE = "output-job-package-same-file";
+    OUTPUT_JOB_PACKAGE_ZIP_CLASH = "output-job-package-zip-clash";
+    OUTPUT_JOB_PACKAGE_OWNED_FOLDER = "output-job-package-owned-folder";
+    OUTPUT_JOB_PACKAGE_CLEAR_REFUSED = "output-job-package-clear-refused";
+    OUTPUT_JOB_PACKAGE_CLEAR_OUTSIDE = "output-job-package-clear-outside";
+    OUTPUT_JOB_PACKAGE_CLEAR_PROJECT_FOLDER = "output-job-package-clear-project-folder";
+    OUTPUT_JOB_PACKAGE_CLEAR_JOB_FOLDER = "output-job-package-clear-job-folder";
+    OUTPUT_JOB_PACKAGE_CLEAR_NOT_BELOW = "output-job-package-clear-not-below";
+    OUTPUT_JOB_PACKAGE_CLEAR_OWNED = "output-job-package-clear-owned";
+    OUTPUT_JOB_PACKAGE_CLEAR_REPOSITORY = "output-job-package-clear-repository";
+    OUTPUT_JOB_PACKAGE_READ_FAILED = "output-job-package-read-failed";
 }

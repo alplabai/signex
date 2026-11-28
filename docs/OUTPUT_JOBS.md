@@ -98,7 +98,8 @@ and `{variant}` filled in.
 
 A job cannot run (and is not saved) when a `folder` leaves the job's folder
 (an absolute path, a drive, `..`, an empty step) or a `file` is not a plain
-file name, when two outputs share a name or a file (names compare exactly,
+file name (a name ending in a dot or a space is not one: Windows drops
+them, so `ProjectA.snxprj.` would write the project file), when two outputs share a name or a file (names compare exactly,
 files without case; two board outputs of one kind share a stem), when a
 `dpi` is out of range, when a `gerber_layers` list is empty or holds a word
 that is not a layer id, when two profiles share a name (without case), when
@@ -183,7 +184,10 @@ are variant-free.
   `.git` is refused as `.git` is; no part of an output's file name, the
   name itself included, may be a dot name or a Signex document (`.snx*`),
   so no run replaces a `.git` gitfile, the project, a sheet, a board or the
-  job file; the release folder's name (from the revision and the naming
+  job file; a file already on disk is judged by its real name too (links
+  and the volume's aliases resolved, such as the Windows 8.3 short name
+  `GIT~1` of `.git`), before anything is written and again just before it
+  is replaced; the release folder's name (from the revision and the naming
   pattern) must be one plain name; two files on one name are refused, the
   zip that goes inside the folder counted.
   Clear the folder then deletes the files there (and one level down) that
@@ -197,7 +201,8 @@ are variant-free.
   fixed date, beside the folder; the zip of the job's own folder goes inside
   it, never beside the project.
 - **Reading the job**: only a regular file is read (a link, a device or a
-  pipe is refused unopened), and never past 1 MiB. A run's history record
+  pipe is refused unopened, and on Unix the open itself follows no link and
+  never blocks, the opened handle judged again), and never past 1 MiB. A run's history record
   and a command's edit of a job file each read, change and write it under
   one lock, so neither loses the other's change. The history record keeps
   the rest of the file as it is, comments too.

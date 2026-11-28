@@ -112,7 +112,10 @@ impl Signex {
         let now = self.ui_state.io.clock.now();
         let packaging = &run_plan.packaging;
         let release = match packaging.release_folder {
-            true => Some(checked_release_name(&stem, &scope.rev, &now)?),
+            true => Some(
+                checked_release_name(&stem, &scope.rev, &now)
+                    .map_err(|why| why.render(&self.ui_state.i18n))?,
+            ),
             false => None,
         };
         // The pages print the date of this run (`read_clock`).
@@ -215,12 +218,13 @@ fn checked_release_name(
     stem: &str,
     rev: &str,
     now: &chrono::DateTime<chrono::Local>,
-) -> Result<String, String> {
+) -> Result<String, signex_i18n::Translatable> {
     let name = release_folder_name(stem, rev, &now.format("%Y-%m-%d").to_string());
     match is_plain_name(&name) {
         true => Ok(name),
-        false => Err(format!(
-            "the release folder {name:?} is not a plain folder name: check the revision and the naming pattern"
-        )),
+        false => Err(signex_i18n::Translatable::new(
+            signex_i18n::ids::OUTPUT_JOB_RELEASE_NAME_NOT_PLAIN,
+        )
+        .arg("name", format!("{name:?}"))),
     }
 }

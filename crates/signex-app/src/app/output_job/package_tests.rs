@@ -382,6 +382,36 @@ fn an_output_named_git_is_refused_and_the_gitfile_is_kept() {
     assert!(said.contains("dot name"), "{said}");
 }
 
+/// Windows drops a trailing dot, so `ProjectA.snxprj.` would replace the
+/// project file with a PDF: the job is refused before it runs.
+#[test]
+fn an_output_named_as_a_design_file_with_a_trailing_dot_is_refused() {
+    let design = [
+        ("ProjectA.snxprj", "{\"project\":1}"),
+        ("main.snxsch", "sheet"),
+    ];
+    for file in ["ProjectA.snxprj.", "main.snxsch."] {
+        let dir = tempfile::tempdir().unwrap();
+        for (path, text) in design {
+            std::fs::write(dir.path().join(path), text).unwrap();
+        }
+        let mut app = project_app(dir.path());
+        let mut content = pdf_into("", |_| {});
+        content.outputs[0].file = Some("PLACEHOLDER.pdf".into());
+        let job = write_job(dir.path(), &content);
+        // The encoder refuses the name, so the hostile file is written by hand.
+        let text = std::fs::read_to_string(&job).unwrap();
+        std::fs::write(&job, text.replace("PLACEHOLDER.pdf", file)).unwrap();
+        let said = refusal(&run(&mut app, &job));
+        assert!(!said.is_empty(), "{file}");
+        for (path, text) in design {
+            let now = std::fs::read_to_string(dir.path().join(path)).unwrap();
+            assert_eq!(now, text, "{file}: {path} is kept");
+        }
+        assert!(!dir.path().join(file).exists(), "{file}: nothing written");
+    }
+}
+
 /// `assets` holds the project's placed images: an output named as one of
 /// them would replace it, so the run writes nothing there.
 #[test]

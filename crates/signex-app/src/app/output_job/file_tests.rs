@@ -86,6 +86,31 @@ fn a_job_file_that_is_a_link_or_a_pipe_is_refused_without_reading_it() {
     assert!(refused.contains("not a regular file"), "{refused}");
 }
 
+/// The open itself judges what it opened: a path swapped for a pipe after
+/// the check by name is opened without blocking and refused on its handle,
+/// and a path swapped for a link is never followed (#3247).
+#[cfg(unix)]
+#[test]
+fn the_open_refuses_a_pipe_on_its_handle_without_blocking_and_never_follows_a_link() {
+    use super::open_regular;
+
+    let dir = tempfile::tempdir().unwrap();
+    let pipe = dir.path().join("pipe.snxout");
+    let name = std::ffi::CString::new(pipe.to_string_lossy().as_bytes()).unwrap();
+    // SAFETY: `name` is a valid NUL-terminated path.
+    assert_eq!(unsafe { libc::mkfifo(name.as_ptr(), 0o600) }, 0);
+    // No writer: a blocking open would never return.
+    let refused = open_regular(&pipe).unwrap_err().to_string();
+    assert!(refused.contains("not a regular file"), "{refused}");
+
+    let real = dir.path().join("real.snxout");
+    write_output_job(&real, &job()).unwrap();
+    let link = dir.path().join("link.snxout");
+    std::os::unix::fs::symlink(&real, &link).unwrap();
+    assert!(open_regular(&link).is_err(), "a link is not followed");
+    assert!(open_regular(&real).is_ok());
+}
+
 /// A job file larger than an Export Job reads is refused.
 #[test]
 fn a_job_file_larger_than_an_export_job_reads_is_refused() {

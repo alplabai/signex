@@ -232,3 +232,24 @@ output-job-viewer-close = Close
 # none of its profiles ran on that save (#3247). Said once until the reason
 # changes.
 output-job-auto-unreadable = Export Job { $job } was not read, so its profiles did not run on save: { $reason }
+
+# Why a run's Package step, or its start, wrote nothing (#3247). A job file
+# arrives with a cloned project, so every name and folder it gives is
+# checked; `$folder`, `$file`, `$real` and `$name` are paths or names.
+output-job-release-name-not-plain = the release folder { $name } is not a plain folder name: check the revision and the naming pattern
+output-job-package-release-not-plain = the release folder { $name } is not a plain folder name
+output-job-package-release-full = { $count } release folders named { $name } exist already
+output-job-package-not-a-file-name = { $file }: not a file name inside the folder
+output-job-package-kept-name = { $file }: a dot name or a Signex document, which a run never writes
+output-job-package-kept-on-disk = { $file } is { $real } on disk: a dot name or a Signex document, which a run never writes
+output-job-package-same-file = two outputs write the file { $file }
+output-job-package-zip-clash = two outputs write the file { $file }: an output and the zip
+output-job-package-owned-folder = the folder { $folder } lies in a dot folder of the project, such as .git, or in a folder of its own files, such as assets: a run writes nothing there
+output-job-package-clear-refused = Clear the folder is refused for { $folder }: { $why }
+output-job-package-clear-outside = it is not inside the project folder
+output-job-package-clear-project-folder = it is the project folder
+output-job-package-clear-job-folder = it is the job file's own folder
+output-job-package-clear-not-below = it is not a folder below the project folder
+output-job-package-clear-owned = it holds the project's own files
+output-job-package-clear-repository = it holds a repository or a project
+output-job-package-read-failed = could not read { $path }: { $error }
