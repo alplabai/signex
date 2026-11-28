@@ -21,7 +21,7 @@ use std::hash::{Hash, Hasher};
 use signex_types::schematic::{HAlign, TextNote};
 use typst_layout::PagedDocument;
 
-pub use bound::{MAX_OVERDUE_NOTE_COMPILES, NOTE_COMPILE_TIME_LIMIT, NoteCompiler};
+pub use bound::{MAX_RUNNING_NOTE_COMPILES, NOTE_COMPILE_TIME_LIMIT, NoteCompiler};
 pub use place::PlacedNote;
 pub use shape::{NoteDrawing, NoteLink, NotePaint, NotePathOp, NoteShape, NoteShapeKind};
 
@@ -140,6 +140,19 @@ pub fn note_key(input: &NoteInput<'_>) -> NoteKey {
 pub struct NoteCompilation {
     pub drawing: Option<NoteDrawing>,
     pub diagnostics: Vec<Diagnostic>,
+    /// Set when the compile did not run to its end: then the outcome says
+    /// nothing about the note's text (#3248).
+    pub unfinished: Option<Unfinished>,
+}
+
+/// Why a note compile did not run to its end (#3248).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Unfinished {
+    /// It passed its time limit and was stopped.
+    Stopped,
+    /// Every compile slot was taken by compiles past their limit, so it was
+    /// not started. Compile again once [`NoteCompiler::ended`] moves.
+    Busy,
 }
 
 impl NoteCompilation {
@@ -205,6 +218,7 @@ fn compile_main(main_text: &str) -> NoteCompilation {
     NoteCompilation {
         drawing,
         diagnostics,
+        unfinished: None,
     }
 }
 
@@ -237,5 +251,6 @@ fn failed(message: String) -> NoteCompilation {
     NoteCompilation {
         drawing: None,
         diagnostics: vec![error_at_top(message)],
+        unfinished: None,
     }
 }

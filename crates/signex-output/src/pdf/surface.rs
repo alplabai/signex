@@ -45,6 +45,9 @@ pub struct PageContent {
     pub links: Vec<super::links::PageLink>,
     /// The pictures the stream paints, `/Im<index>` in this order (#1116).
     pub images: Vec<std::sync::Arc<crate::svg::SvgPicture>>,
+    /// Rich notes the page prints as their source because their compile
+    /// did not run to its end (#3248).
+    pub unfinished_notes: usize,
 }
 
 /// The `/XObject` resource name of a page's picture `index`, e.g. `Im0`.
@@ -180,6 +183,7 @@ impl<'a> PdfSurface<'a> {
             fill_alphas: self.fill_alphas,
             links: Vec::new(),
             images: self.images,
+            unfinished_notes: 0,
         }
     }
 

@@ -247,7 +247,7 @@ pub(crate) fn compile_rich_note(app: &mut Signex, args: &CommandArgs) -> Ran {
     let Some(found) = engine.document().text_notes.iter().find(|n| n.uuid == note) else {
         return refused(format!("no text note {note} on the sheet in view"));
     };
-    let job = NoteJob::of(found);
+    let job = NoteJob::of(found, &app.ui_state.rich_notes.compiler);
     if let Some(outcome) = app.ui_state.rich_notes.compiled.get(&job.key) {
         let answer = compile_answer(note, job.key, outcome, true);
         return (CommandOutcome::Answered(answer), Task::none());

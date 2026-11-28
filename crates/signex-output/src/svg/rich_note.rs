@@ -1,27 +1,44 @@
 //! A rich text note (#1114, mockup row 203) in the SVG and PDF export: its
 //! Typst source compiled as the canvas compiles it and drawn as vector
 //! paths, with its Frame section. A note that does not compile prints its
-//! source as text, as a plain note would. Rules:
+//! source as text, as a plain note would; so does one whose compile was
+//! stopped or found no free slot, and the export counts it (#3248). Rules:
 //! `docs/architecture/snxsch-note-format.md`, "Drawing".
 
 use signex_notebook::note::{
-    NoteDrawing, NoteInput, NotePaint, NotePathOp, NoteShapeKind, PlacedNote, compile_note,
+    NoteCompiler, NoteDrawing, NoteInput, NotePaint, NotePathOp, NoteShapeKind, PlacedNote,
 };
 use signex_types::schematic::{NoteFrame, SchematicDefaults, TextNote};
 
 use super::{SvgElement, SvgPathCommand, SvgPoint, SvgStyle};
 use crate::pdf::layout::PageTransform;
 
-/// The rich note's elements, or `None` when its source does not compile.
+/// Why a rich note is not drawn as paths.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum NotDrawn {
+    /// Its source has an error.
+    DoesNotCompile,
+    /// Its compile was stopped at its limit or not started for want of a
+    /// slot: nothing is known about its source.
+    Unfinished,
+}
+
+/// The rich note's elements, compiled with `compiler`, or why there are
+/// none.
 pub(super) fn rich_note_elements(
     note: &TextNote,
+    compiler: &NoteCompiler,
     xform: &PageTransform,
     ink: (f32, f32, f32),
     paper: (f32, f32, f32),
     defaults: &SchematicDefaults,
-) -> Option<Vec<SvgElement>> {
-    let drawing = compile_note(&NoteInput::of(note)).drawing?;
-    Some(drawing_elements(
+) -> Result<Vec<SvgElement>, NotDrawn> {
+    let compiled = compiler.compile(&NoteInput::of(note));
+    if compiled.unfinished.is_some() {
+        return Err(NotDrawn::Unfinished);
+    }
+    let drawing = compiled.drawing.ok_or(NotDrawn::DoesNotCompile)?;
+    Ok(drawing_elements(
         note, &drawing, xform, ink, paper, defaults,
     ))
 }
@@ -130,10 +147,27 @@ pub(super) fn drawing_elements(
 
 #[cfg(test)]
 mod tests {
+    use std::sync::mpsc::{Sender, channel};
+    use std::time::Duration;
+
     use super::*;
+    use crate::Exporter as _;
+    use signex_notebook::note::NoteCompilation;
     use signex_types::schematic::{
         HAlign, NoteSize, Point, RichNoteLayout, TextNoteFormat, VAlign,
     };
+
+    /// The note exported with the shared compiler.
+    fn export(note: &TextNote) -> Result<Vec<SvgElement>, NotDrawn> {
+        rich_note_elements(
+            note,
+            &NoteCompiler::shared(),
+            &unit(),
+            INK,
+            PAPER,
+            &SchematicDefaults::BUILT_IN,
+        )
+    }
 
     fn rich_note(text: &str, frame: NoteFrame) -> TextNote {
         TextNote {
@@ -170,8 +204,7 @@ mod tests {
     #[test]
     fn a_rich_note_exports_as_ink_paths_and_no_text() {
         let note = rich_note("$V_\"out\" = 3.3 \"V\"$", NoteFrame::None);
-        let elements = rich_note_elements(&note, &unit(), INK, PAPER, &SchematicDefaults::BUILT_IN)
-            .expect("it compiles");
+        let elements = export(&note).expect("it compiles");
         assert!(elements.len() > 5);
         for element in &elements {
             let SvgElement::Path { commands, style } = element else {
@@ -188,8 +221,7 @@ mod tests {
     #[test]
     fn a_filled_frame_is_drawn_first_in_the_paper_tone() {
         let note = rich_note("Notes", NoteFrame::Filled);
-        let elements = rich_note_elements(&note, &unit(), INK, PAPER, &SchematicDefaults::BUILT_IN)
-            .expect("it compiles");
+        let elements = export(&note).expect("it compiles");
         let SvgElement::Path { commands, style } = &elements[0] else {
             panic!("the frame is a path");
         };
@@ -208,8 +240,65 @@ mod tests {
     #[test]
     fn a_note_that_does_not_compile_has_no_paths() {
         let note = rich_note("#nope(", NoteFrame::Border);
-        assert!(
-            rich_note_elements(&note, &unit(), INK, PAPER, &SchematicDefaults::BUILT_IN).is_none()
+        assert!(matches!(export(&note), Err(NotDrawn::DoesNotCompile)));
+    }
+
+    /// Looping notes that took every slot of `compiler`, were stopped and
+    /// still run: each ends when its sender is dropped.
+    fn hold_every_slot(compiler: &NoteCompiler) -> Vec<Sender<()>> {
+        let quick = compiler.with_limit(Duration::from_millis(50));
+        (0..compiler.max_running())
+            .map(|_| {
+                let (release, wait) = channel::<()>();
+                let _stopped = quick.compile_with(move || {
+                    let _released = wait.recv();
+                    NoteCompilation {
+                        drawing: None,
+                        diagnostics: Vec::new(),
+                        unfinished: None,
+                    }
+                });
+                release
+            })
+            .collect()
+    }
+
+    fn wait_until_ended(compiler: &NoteCompiler) {
+        let deadline = std::time::Instant::now() + Duration::from_secs(10);
+        while compiler.running() != 0 && std::time::Instant::now() < deadline {
+            std::thread::yield_now();
+        }
+        assert_eq!(compiler.running(), 0);
+    }
+
+    /// #3248 review: a note whose compile found no free slot is not passed
+    /// off as a note that does not compile, and the PDF export counts it
+    /// for its caller to warn; once the slots free it draws.
+    #[test]
+    fn an_unfinished_note_compile_is_counted_by_the_pdf_export() {
+        let compiler = NoteCompiler::new(Duration::from_secs(60), 1);
+        let note = rich_note("Notes", NoteFrame::Border);
+        let mut ctx = crate::pdf::tests::sample_ctx(1);
+        ctx.sheets[0].schematic.text_notes.push(note.clone());
+        let opts = crate::pdf::PdfOptions {
+            note_compiler: compiler.clone(),
+            ..Default::default()
+        };
+        let releases = hold_every_slot(&compiler);
+        let unfinished = rich_note_elements(
+            &note,
+            &compiler,
+            &unit(),
+            INK,
+            PAPER,
+            &SchematicDefaults::BUILT_IN,
         );
+        assert!(matches!(unfinished, Err(NotDrawn::Unfinished)));
+        let out = crate::pdf::PdfExporter.export(&ctx, &opts).expect("export");
+        assert_eq!(out.unfinished_notes, 1, "the caller is told");
+        drop(releases);
+        wait_until_ended(&compiler);
+        let out = crate::pdf::PdfExporter.export(&ctx, &opts).expect("export");
+        assert_eq!(out.unfinished_notes, 0);
     }
 }

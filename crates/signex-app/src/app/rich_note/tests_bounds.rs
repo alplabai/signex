@@ -4,19 +4,56 @@
 //! the focus, and a toolbar press gives the focus back to the source.
 
 use std::sync::Arc;
+use std::sync::mpsc::{Sender, channel};
 use std::time::{Duration, Instant};
 
 use iced::futures::StreamExt as _;
-use signex_notebook::note::{NoteCompiler, NoteInput, NoteKey, note_key};
+use signex_notebook::note::{
+    NoteCompilation, NoteCompiler, NoteInput, NoteKey, Unfinished, note_key,
+};
 use signex_types::schematic::{SchematicSheet, TextNote};
 use uuid::Uuid;
 
 use super::tests::{app_with, note_id, rich_note, send};
+use super::tests_commands::{answered, run};
 use super::{NoteOutcome, RichNoteMsg, Wrap};
 use crate::app::handlers::editing_commands::net_color_driver::add_sheet_with;
 use crate::app::{InputMsg, Message, Signex};
 
-const LOOP: &str = "#for i in range(100000) { for j in range(100000) {} }\n";
+/// A loop that ends a moment after it starts: with a zero limit its compile
+/// is always stopped, and no test leaves a core spinning (#3248 review).
+const LOOP: &str = "#for i in range(300) { for j in range(300) {} }\n";
+
+/// Wait until every compile thread of `compiler` has ended.
+fn wait_until_ended(compiler: &NoteCompiler) {
+    let deadline = Instant::now() + Duration::from_secs(60);
+    while compiler.running() != 0 && Instant::now() < deadline {
+        std::thread::yield_now();
+    }
+    assert_eq!(compiler.running(), 0, "every compile thread ended");
+    assert_eq!(compiler.overdue(), 0);
+}
+
+/// Looping notes that took every slot of `compiler`, were stopped and still
+/// run: each ends when its sender is dropped.
+fn hold_every_slot(compiler: &NoteCompiler) -> Vec<Sender<()>> {
+    let quick = compiler.with_limit(Duration::from_millis(50));
+    (0..compiler.max_running())
+        .map(|_| {
+            let (release, wait) = channel::<()>();
+            let stopped = quick.compile_with(move || {
+                let _released = wait.recv();
+                NoteCompilation {
+                    drawing: None,
+                    diagnostics: Vec::new(),
+                    unfinished: None,
+                }
+            });
+            assert_eq!(stopped.unfinished, Some(Unfinished::Stopped));
+            release
+        })
+        .collect()
+}
 
 /// A looping note's compile is stopped at its limit and reported as the
 /// note's error; the update settles and the session, its runtime included,
@@ -26,7 +63,8 @@ fn a_looping_note_is_stopped_and_a_headless_session_ends() {
     let started = Instant::now();
     let dir = tempfile::tempdir().expect("tempdir");
     let mut app = app_with(dir.path(), rich_note(LOOP));
-    app.ui_state.rich_notes.compiler = NoteCompiler::new(Duration::from_millis(500), 2);
+    let compiler = NoteCompiler::new(Duration::ZERO, 2);
+    app.ui_state.rich_notes.compiler = compiler.clone();
     send(&mut app, Message::noop());
     let shown = (app.ui_state.rich_notes.renders.get(note_id())).expect("shown");
     assert!(shown.failed && shown.drawing.is_none());
@@ -48,6 +86,95 @@ fn a_looping_note_is_stopped_and_a_headless_session_ends() {
         "{:?}",
         started.elapsed()
     );
+    wait_until_ended(&compiler);
+}
+
+/// Two looping notes hold every slot: a fine note is refused as busy, which
+/// is neither cached nor shown as a failure, and is not asked again until a
+/// slot frees; once the loops end it compiles and draws (#3248 review).
+#[test]
+fn a_note_refused_while_loops_hold_every_slot_draws_once_they_end() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let mut app = app_with(dir.path(), rich_note("*fine*"));
+    let compiler = NoteCompiler::new(Duration::from_secs(60), 2);
+    app.ui_state.rich_notes.compiler = compiler.clone();
+    let releases = hold_every_slot(&compiler);
+    send(&mut app, Message::noop());
+    let key = note_key(&NoteInput::of(&rich_note("*fine*")));
+    let rich = &app.ui_state.rich_notes;
+    assert!(
+        !rich.compiled.contains_key(&key),
+        "a busy refusal is not kept"
+    );
+    assert!(
+        rich.renders
+            .get(note_id())
+            .is_none_or(|shown| !shown.failed),
+        "not marked as failing"
+    );
+    assert_eq!(rich.compiles, 1);
+    send(&mut app, Message::noop());
+    assert_eq!(
+        app.ui_state.rich_notes.compiles, 1,
+        "no new compile while no slot frees"
+    );
+    drop(releases);
+    wait_until_ended(&compiler);
+    send(&mut app, Message::noop());
+    let shown = (app.ui_state.rich_notes.renders.get(note_id())).expect("shown");
+    assert!(shown.drawing.is_some() && !shown.failed, "it draws");
+    assert_eq!(app.ui_state.rich_notes.compiles, 2);
+}
+
+/// The issue's case: while looping notes hold every slot, typing pause
+/// after typing pause starts no thread past the cap, and the preview says
+/// busy; once they end the next pause compiles.
+#[test]
+fn editor_pauses_while_every_slot_is_held_start_no_thread() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let mut app = app_with(dir.path(), rich_note("*fine*"));
+    let compiler = NoteCompiler::new(Duration::from_secs(60), 2);
+    app.ui_state.rich_notes.compiler = compiler.clone();
+    let releases = hold_every_slot(&compiler);
+    open_editor(&mut app);
+    let generation_of =
+        |app: &Signex| (app.ui_state.rich_notes.editor.as_ref()).map(|e| e.generation);
+    for _ in 0..4 {
+        let generation = generation_of(&app).expect("the editor is open");
+        send(&mut app, RichNoteMsg::EditorPaused { generation }.into());
+        assert_eq!(compiler.running(), 2, "no thread past the cap");
+    }
+    let editor = app.ui_state.rich_notes.editor.as_ref().expect("open");
+    let preview = editor.preview.clone().expect("a preview");
+    assert!(preview.is_busy(), "{preview:?}");
+    drop(releases);
+    wait_until_ended(&compiler);
+    let generation = generation_of(&app).expect("the editor is open");
+    send(&mut app, RichNoteMsg::EditorPaused { generation }.into());
+    let editor = app.ui_state.rich_notes.editor.as_ref().expect("open");
+    let preview = editor.preview.clone().expect("a preview");
+    assert!(preview.drawing.is_some(), "{preview:?}");
+}
+
+/// `compile_rich_note` compiles with the model's compiler, not a hidden
+/// one: with its slots held the command answers busy.
+#[test]
+fn compile_rich_note_uses_the_model_compiler() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let mut app = app_with(dir.path(), rich_note("*fine*"));
+    let compiler = NoteCompiler::new(Duration::from_secs(60), 1);
+    app.ui_state.rich_notes.compiler = compiler.clone();
+    let releases = hold_every_slot(&compiler);
+    let answer = answered(run(&mut app, "compile_rich_note", &[]));
+    assert_eq!(answer["compiled"], false, "{answer}");
+    let message = answer["problems"][0]["message"]
+        .as_str()
+        .unwrap_or_default();
+    assert!(message.contains("still running"), "{answer}");
+    drop(releases);
+    wait_until_ended(&compiler);
+    let answer = answered(run(&mut app, "compile_rich_note", &[]));
+    assert_eq!(answer["compiled"], true, "{answer}");
 }
 
 fn many_notes(count: u128) -> Vec<TextNote> {
@@ -161,4 +288,17 @@ fn a_toolbar_press_gives_the_focus_back_to_the_source() {
         .filter(|action| matches!(action, iced_runtime::Action::Widget(_)))
         .count();
     assert_eq!(focuses, 1, "one focus operation");
+}
+
+/// The PDF export's warning for notes printed as their source because their
+/// compile did not finish (#3248 review): said, from the catalog, and
+/// nothing for none.
+#[test]
+fn a_pdf_export_warns_of_notes_that_did_not_finish() {
+    use crate::app::handlers::menu::export::unfinished_notes_warning;
+    assert_eq!(unfinished_notes_warning(0), None, "nothing to say");
+    let one = unfinished_notes_warning(1).expect("a warning");
+    assert!(one.contains("did not finish compiling"), "{one}");
+    let two = unfinished_notes_warning(2).expect("a warning");
+    assert!(two.contains('2'), "{two}");
 }

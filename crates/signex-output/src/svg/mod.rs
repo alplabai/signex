@@ -118,6 +118,9 @@ pub struct SvgRenderContext {
     /// The page's paper colour (the sheet's own, else the theme's), which
     /// Black & White maps against.
     pub paper: (f32, f32, f32),
+    /// Rich notes printed as their source because their compile did not run
+    /// to its end (#3248).
+    pub unfinished_notes: usize,
 }
 
 pub struct SvgEvaluatorInputs<'a> {
@@ -291,6 +294,7 @@ mod tests {
             height: 40.0,
             elements,
             paper,
+            unfinished_notes: 0,
         }
     }
 

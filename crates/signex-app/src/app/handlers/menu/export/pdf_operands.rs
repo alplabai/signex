@@ -185,6 +185,8 @@ impl Signex {
             variant: Some(variant),
             // The user's "Cross out not-fitted parts" preference (#1294).
             draw_not_fitted: self.ui_state.cross_out_not_fitted,
+            // Rich notes compile in the model's slots (#3248).
+            note_compiler: self.ui_state.rich_notes.compiler.clone(),
             ..PdfOptions::default()
         }
     }

@@ -150,7 +150,8 @@ pub fn compile_within(
     });
     match run {
         Bounded::Done(compilation) => compilation,
-        Bounded::NoThread => compile_now(sources, options, inputs),
+        // Without slots a run is never refused as busy.
+        Bounded::NoThread | Bounded::Busy => compile_now(sources, options, inputs),
         Bounded::Stopped => Compilation {
             notebook: None,
             diagnostics: vec![Diagnostic {

@@ -1,24 +1,98 @@
 //! A Typst compile on a thread of its own, with a time limit and a large
 //! stack (#3020, #3248). Typst cannot be interrupted, so a compile still
 //! running at its limit is left behind: the caller answers at once, the
-//! process can exit, and the thread ends with its loop. An [`Overdue`]
-//! counts the ones left behind, so a caller can refuse to start more while
-//! too many still spin.
+//! process can exit, and the thread ends with its loop. [`Slots`] caps how
+//! many such threads run at once: a slot is taken before the thread starts
+//! and given back when it ends, overdue or not.
 
-use std::sync::Arc;
-use std::sync::atomic::{AtomicU8, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicU8, Ordering};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 /// The stack a compile runs on: Typst recurses deeply on nested content.
 pub(crate) const COMPILE_STACK: usize = 64 * 1024 * 1024;
 
-/// How many compiles passed their limit and are still running.
-#[derive(Debug, Default)]
-pub(crate) struct Overdue(AtomicUsize);
+/// What [`Slots`] counts.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct SlotCount {
+    /// Threads started and not yet ended.
+    pub running: usize,
+    /// Of those, the ones past their limit.
+    pub overdue: usize,
+    /// How many threads have ended so far: moves whenever a slot frees.
+    pub ended: u64,
+}
 
-impl Overdue {
-    pub(crate) fn count(&self) -> usize {
-        self.0.load(Ordering::SeqCst)
+/// At most `max` bounded runs at once. Taking a slot checks and counts in
+/// one step under the lock, so callers racing each other never start more.
+#[derive(Debug)]
+pub(crate) struct Slots {
+    max: usize,
+    count: Mutex<SlotCount>,
+    changed: Condvar,
+}
+
+impl Slots {
+    pub(crate) fn new(max: usize) -> Self {
+        Self {
+            max,
+            count: Mutex::new(SlotCount::default()),
+            changed: Condvar::new(),
+        }
+    }
+
+    pub(crate) fn max(&self) -> usize {
+        self.max
+    }
+
+    fn lock(&self) -> MutexGuard<'_, SlotCount> {
+        self.count.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub(crate) fn count(&self) -> SlotCount {
+        *self.lock()
+    }
+
+    /// Take a slot. While every slot is held by a run still within its
+    /// limit, wait up to `wait` for one to end or pass its limit; when every
+    /// holder is overdue, give up at once. `false`: no slot.
+    fn take(&self, wait: Duration) -> bool {
+        let max = self.max;
+        let held = |c: &mut SlotCount| c.running >= max && c.overdue < c.running;
+        let (mut count, _) = self
+            .changed
+            .wait_timeout_while(self.lock(), wait, held)
+            .unwrap_or_else(PoisonError::into_inner);
+        if count.running >= max {
+            return false;
+        }
+        count.running += 1;
+        true
+    }
+
+    /// A run passed its limit: counted overdue unless its thread just ended.
+    fn left_behind(&self, state: &AtomicU8) {
+        let mut count = self.lock();
+        let left = state
+            .compare_exchange(RUNNING, LEFT, Ordering::SeqCst, Ordering::SeqCst)
+            .is_ok();
+        if left {
+            count.overdue += 1;
+        }
+        drop(count);
+        self.changed.notify_all();
+    }
+
+    /// A run's thread ended (or never started).
+    fn ended(&self, state: &AtomicU8) {
+        let mut count = self.lock();
+        if state.swap(FINISHED, Ordering::SeqCst) == LEFT {
+            count.overdue = count.overdue.saturating_sub(1);
+        }
+        count.running = count.running.saturating_sub(1);
+        count.ended += 1;
+        drop(count);
+        self.changed.notify_all();
     }
 }
 
@@ -28,6 +102,8 @@ pub(crate) enum Bounded<T> {
     Done(T),
     /// The limit passed first; the thread was left behind.
     Stopped,
+    /// Every slot stayed taken: nothing was started.
+    Busy,
     /// No thread could be started.
     NoThread,
 }
@@ -36,28 +112,45 @@ const RUNNING: u8 = 0;
 const FINISHED: u8 = 1;
 const LEFT: u8 = 2;
 
+/// Gives the slot back when the thread ends, a panic included, or when the
+/// thread never starts (the closure holding it is dropped).
+struct Held {
+    slots: Arc<Slots>,
+    state: Arc<AtomicU8>,
+}
+
+impl Drop for Held {
+    fn drop(&mut self) {
+        self.slots.ended(&self.state);
+    }
+}
+
 /// Run `work` on a thread named `name` with [`COMPILE_STACK`], waiting at
-/// most `limit`. A run left behind is counted in `overdue` until its thread
-/// ends.
+/// most `limit`. With `slots`, the thread starts only once a slot is taken
+/// (waiting at most `limit` for one) and holds it until it ends.
 pub(crate) fn run_bounded<T: Send + 'static>(
     name: &str,
     limit: Duration,
-    overdue: Option<Arc<Overdue>>,
+    slots: Option<Arc<Slots>>,
     work: impl FnOnce() -> T + Send + 'static,
 ) -> Bounded<T> {
+    if let Some(slots) = &slots
+        && !slots.take(limit)
+    {
+        return Bounded::Busy;
+    }
     let (sent, received) = std::sync::mpsc::channel();
     let state = Arc::new(AtomicU8::new(RUNNING));
-    let (state_in, overdue_in) = (state.clone(), overdue.clone());
+    let held = (slots.clone()).map(|slots| Held {
+        slots,
+        state: state.clone(),
+    });
     let spawned = std::thread::Builder::new()
         .name(name.into())
         .stack_size(COMPILE_STACK)
         .spawn(move || {
+            let _held = held;
             let _gone = sent.send(work());
-            if state_in.swap(FINISHED, Ordering::SeqCst) == LEFT
-                && let Some(overdue) = overdue_in
-            {
-                overdue.0.fetch_sub(1, Ordering::SeqCst);
-            }
         });
     if spawned.is_err() {
         return Bounded::NoThread;
@@ -65,11 +158,8 @@ pub(crate) fn run_bounded<T: Send + 'static>(
     match received.recv_timeout(limit) {
         Ok(done) => Bounded::Done(done),
         Err(_) => {
-            let left = state
-                .compare_exchange(RUNNING, LEFT, Ordering::SeqCst, Ordering::SeqCst)
-                .is_ok();
-            if left && let Some(overdue) = overdue {
-                overdue.0.fetch_add(1, Ordering::SeqCst);
+            if let Some(slots) = &slots {
+                slots.left_behind(&state);
             }
             Bounded::Stopped
         }
@@ -80,31 +170,67 @@ pub(crate) fn run_bounded<T: Send + 'static>(
 mod tests {
     use super::*;
 
+    fn settle(slots: &Slots) {
+        let deadline = std::time::Instant::now() + Duration::from_secs(10);
+        while slots.count().running != 0 && std::time::Instant::now() < deadline {
+            std::thread::yield_now();
+        }
+    }
+
     #[test]
     fn a_run_past_its_limit_is_counted_until_its_thread_ends() {
-        let overdue = Arc::new(Overdue::default());
+        let slots = Arc::new(Slots::new(4));
         let (release, wait) = std::sync::mpsc::channel::<()>();
         let stopped = run_bounded(
             "probe",
             Duration::from_millis(50),
-            Some(overdue.clone()),
+            Some(slots.clone()),
             move || wait.recv().is_ok(),
         );
         assert!(matches!(stopped, Bounded::Stopped));
-        assert_eq!(overdue.count(), 1);
+        assert_eq!(slots.count().overdue, 1);
         release.send(()).expect("the thread waits");
-        let deadline = std::time::Instant::now() + Duration::from_secs(10);
-        while overdue.count() != 0 && std::time::Instant::now() < deadline {
-            std::thread::yield_now();
-        }
-        assert_eq!(overdue.count(), 0, "the ended thread is not counted");
-        let done = run_bounded(
-            "probe",
-            Duration::from_secs(10),
-            Some(overdue.clone()),
-            || 7,
-        );
+        settle(&slots);
+        assert_eq!(slots.count().overdue, 0, "the ended thread is not counted");
+        let done = run_bounded("probe", Duration::from_secs(10), Some(slots.clone()), || 7);
         assert!(matches!(done, Bounded::Done(7)));
-        assert_eq!(overdue.count(), 0);
+        settle(&slots);
+        assert_eq!(slots.count().overdue, 0);
+        assert_eq!(slots.count().ended, 2);
+    }
+
+    /// Many callers at once on two slots: two threads start, the others are
+    /// refused once both holders pass their limit, and each slot frees when
+    /// its thread ends.
+    #[test]
+    fn parallel_runs_never_start_more_threads_than_slots() {
+        let slots = Arc::new(Slots::new(2));
+        let started = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let (release, gate) = std::sync::mpsc::channel::<()>();
+        let gate = Arc::new(Mutex::new(gate));
+        let callers: Vec<_> = (0..8)
+            .map(|_| {
+                let (slots, started, gate) = (slots.clone(), started.clone(), gate.clone());
+                std::thread::spawn(move || {
+                    let work = move || {
+                        started.fetch_add(1, Ordering::SeqCst);
+                        let _released = gate.lock().map(|gate| gate.recv());
+                    };
+                    let run = run_bounded("probe", Duration::from_millis(200), Some(slots), work);
+                    matches!(run, Bounded::Busy)
+                })
+            })
+            .collect();
+        let busy = (callers.into_iter())
+            .map(|caller| caller.join().expect("caller"))
+            .filter(|busy| *busy)
+            .count();
+        assert_eq!(started.load(Ordering::SeqCst), 2, "two threads started");
+        assert_eq!(busy, 6, "the others were refused");
+        assert_eq!(slots.count().running, 2);
+        drop(release);
+        settle(&slots);
+        let count = slots.count();
+        assert_eq!((count.running, count.overdue, count.ended), (0, 0, 2));
     }
 }

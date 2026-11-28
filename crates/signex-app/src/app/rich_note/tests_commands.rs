@@ -36,7 +36,7 @@ fn run_headless(app: &mut Signex, id: &str, operands: &[&str]) -> CommandOutcome
     app.run_headless_command_in_test(&command, args).0
 }
 
-fn answered(outcome: CommandOutcome) -> Value {
+pub(super) fn answered(outcome: CommandOutcome) -> Value {
     match outcome {
         CommandOutcome::Answered(value) => value,
         other => panic!("not answered: {other:?}"),

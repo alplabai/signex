@@ -65,6 +65,7 @@ impl SvgRenderContext {
         let xform = PageTransform::new(sheet, page_w_mm, page_h_mm, opts, units_per_mm);
 
         let mut elements = Vec::new();
+        let mut unfinished_notes = 0;
         // A sheet with its own paper colour (#2034) fills the page with it,
         // except in Black & White: that prints black ink on white paper
         // whatever the sheet or theme (#1342), mapped against the theme paper.
@@ -315,18 +316,24 @@ impl SvgRenderContext {
         if opts.include_notes {
             for note in &sheet.schematic.text_notes {
                 // A rich note draws as vector paths (#1114); one that does
-                // not compile prints its source as a plain note does.
-                if note.format == signex_types::schematic::TextNoteFormat::Typst
-                    && let Some(rich) = super::rich_note::rich_note_elements(
+                // not compile prints its source as a plain note does, and
+                // one whose compile did not finish is counted (#3248).
+                if note.format == signex_types::schematic::TextNoteFormat::Typst {
+                    match super::rich_note::rich_note_elements(
                         note,
+                        &opts.note_compiler,
                         &xform,
                         palette.note_text,
                         palette.paper,
                         &opts.schematic_defaults,
-                    )
-                {
-                    elements.extend(rich);
-                    continue;
+                    ) {
+                        Ok(rich) => {
+                            elements.extend(rich);
+                            continue;
+                        }
+                        Err(super::rich_note::NotDrawn::Unfinished) => unfinished_notes += 1,
+                        Err(super::rich_note::NotDrawn::DoesNotCompile) => {}
+                    }
                 }
                 let font_alias =
                     alias_for_family(note.font_family.as_deref(), document_family, "F1");
@@ -575,6 +582,7 @@ impl SvgRenderContext {
                 height,
                 elements,
                 paper: palette.paper,
+                unfinished_notes,
             },
             layers,
         )

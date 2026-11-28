@@ -41,5 +41,8 @@ define_ids! {
     OVERLAY_RICH_NOTE_LINK_OUTSIDE_PROJECT = "overlay-rich-note-link-outside-project";
     OVERLAY_RICH_NOTE_LINK_NOT_A_FILE = "overlay-rich-note-link-not-a-file";
     OVERLAY_RICH_NOTE_LINK_EXECUTABLE = "overlay-rich-note-link-executable";
+    OVERLAY_RICH_NOTE_LINK_NOT_ITS_TYPE = "overlay-rich-note-link-not-its-type";
     OVERLAY_RICH_NOTE_NEEDS_SOURCE = "overlay-rich-note-needs-source";
+    // A PDF export printed notes whose compile did not finish (#3248).
+    OVERLAY_RICH_NOTE_EXPORT_UNFINISHED = "overlay-rich-note-export-unfinished";
 }

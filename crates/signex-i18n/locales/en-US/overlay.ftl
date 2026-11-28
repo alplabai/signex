@@ -115,6 +115,14 @@ overlay-rich-note-link-symlink = `{ $target }` is a link to another file or fold
 overlay-rich-note-link-outside-project = `{ $target }` leads outside the project folder
 overlay-rich-note-link-not-a-file = `{ $target }` is not a file
 overlay-rich-note-link-executable = `{ $target }` is marked as a program, which a note does not open
+overlay-rich-note-link-not-its-type = `{ $target }` does not hold the kind of file its name says, which a note does not open
 # The refusal of apply_rich_note_edit from a CLI or agent call without
 # `source`: such a call never takes the person's typing in the editor.
 overlay-rich-note-needs-source = `apply_rich_note_edit` needs the operand `source`, the note's full text; a command never applies the typing in the note editor
+# A Messages line after a PDF export: rich notes whose compile was stopped at
+# its time limit, or not started while earlier ones still ran, are printed as
+# their Typst source. $count is how many.
+overlay-rich-note-export-unfinished = { $count ->
+    [one] PDF export: a rich text note did not finish compiling and was printed as its source
+   *[other] PDF export: { $count } rich text notes did not finish compiling and were printed as their source
+}

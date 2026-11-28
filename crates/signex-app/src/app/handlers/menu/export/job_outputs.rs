@@ -94,8 +94,9 @@ impl JobWork {
                     .export(&ctx, &options)
                     .map_err(|e| format!("{output}: PDF export failed: {e}"))?;
                 let warnings = super::uncovered_chars_warning(&pdf.uncovered_chars)
-                    .map(|warning| format!("{output}: {warning}"))
                     .into_iter()
+                    .chain(super::unfinished_notes_warning(pdf.unfinished_notes))
+                    .map(|warning| format!("{output}: {warning}"))
                     .collect();
                 let bytes = pdf.bytes;
                 Ok((

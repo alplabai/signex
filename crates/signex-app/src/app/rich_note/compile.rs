@@ -59,6 +59,7 @@ impl NoteJob {
     #[must_use]
     pub fn run(&self) -> NoteOutcome {
         let started = Instant::now();
+        let slots_ended = self.compiler.ended();
         let compiled = self.compiler.compile(&NoteInput {
             source: &self.source,
             width_mm: self.width_mm,
@@ -66,7 +67,10 @@ impl NoteJob {
             align: self.align,
         });
         let elapsed = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
-        NoteOutcome::of(compiled, elapsed)
+        NoteOutcome {
+            slots_ended,
+            ..NoteOutcome::of(compiled, elapsed)
+        }
     }
 }
 
@@ -90,7 +94,7 @@ pub(super) fn stopped(why: &str) -> NoteOutcome {
             message: why.to_string(),
             hints: Vec::new(),
         }],
-        elapsed_ms: 0,
+        ..NoteOutcome::default()
     }
 }
 
@@ -129,6 +133,7 @@ impl Signex {
                 seen.push((note.uuid, key));
                 let wanted = !rich.compiled.contains_key(&key)
                     && !rich.pending.contains(&key)
+                    && !rich.is_still_busy(&key)
                     && jobs.iter().all(|job| job.key != key);
                 if wanted {
                     jobs.push(NoteJob::of(note, &rich.compiler));
@@ -137,6 +142,8 @@ impl Signex {
         }
         let rich = &mut self.ui_state.rich_notes;
         rich.pending.extend(jobs.iter().map(|job| job.key));
+        rich.busy
+            .retain(|key, _| seen.iter().any(|(_, shown)| shown == key));
         // What the open sheets show is never evicted (#3248).
         (rich.compiled).set_in_use(seen.iter().map(|(_, key)| *key).collect());
         let mut changed = false;

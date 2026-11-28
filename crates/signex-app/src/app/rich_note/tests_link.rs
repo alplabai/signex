@@ -55,7 +55,8 @@ fn a_file_link_opens_only_a_regular_file_under_the_project_folder() {
     let project = dir.path().join("project");
     write(&project.join("docs/guide.pdf"), b"%PDF-1.7\n");
     std::fs::create_dir_all(project.join("docs/folder.pdf")).expect("folder");
-    let checked = |relative: &str| checked_project_file(&project.join(relative), &project);
+    let checked =
+        |relative: &str| checked_project_file(&project.join(relative), &project).map(|_| ());
     assert_eq!(checked("docs/guide.pdf"), Ok(()));
     assert_eq!(checked("docs/gone.pdf"), Err(LinkRefusal::Missing));
     assert_eq!(checked("docs/folder.pdf"), Err(LinkRefusal::NotAFile));
@@ -81,7 +82,8 @@ fn a_symlinked_or_executable_document_is_refused_before_any_viewer_runs() {
         resolve_link("docs/h.pdf", &project),
         Ok(LinkTarget::ProjectFile(_))
     ));
-    let checked = |relative: &str| checked_project_file(&project.join(relative), &project);
+    let checked =
+        |relative: &str| checked_project_file(&project.join(relative), &project).map(|_| ());
     assert_eq!(checked("docs/h.pdf"), Err(LinkRefusal::Symlink));
     assert_eq!(checked("linked/h.pdf"), Err(LinkRefusal::OutsideProject));
     assert_eq!(checked("docs/run.pdf"), Err(LinkRefusal::Executable));
@@ -184,4 +186,51 @@ fn a_link_a_fixed_box_clips_does_not_take_ctrl_click() {
         (true, true),
         "drawn: the link opens"
     );
+}
+
+/// The viewer is handed the canonical path the checks read, not the path
+/// as joined, so a folder on the way cannot be swapped for a link between
+/// the check and the launch (#3248 review).
+#[test]
+fn the_viewer_gets_the_canonical_path_the_checks_read() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let project = dir.path().join("project");
+    write(&project.join("docs/guide.pdf"), b"%PDF-1.7\n");
+    let real = project
+        .join("docs/guide.pdf")
+        .canonicalize()
+        .expect("canonical");
+    let checked = checked_project_file(&project.join("docs/./guide.pdf"), &project);
+    assert_eq!(
+        checked,
+        Ok(crate::recent_projects::strip_verbatim_prefix(real))
+    );
+}
+
+/// A launcher may pick the viewer by content, so a `.pdf` or a picture that
+/// holds something else (a web page) is refused; text types are not read
+/// (#3248 review).
+#[test]
+fn a_pdf_or_picture_that_holds_something_else_is_refused() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let project = dir.path().join("project");
+    let page = b"<!doctype html><script>alert(1)</script>";
+    write(&project.join("docs/page.pdf"), page);
+    write(&project.join("docs/page.png"), page);
+    write(
+        &project.join("docs/shot.png"),
+        b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR",
+    );
+    write(
+        &project.join("docs/photo.JPG"),
+        b"\xFF\xD8\xFF\xE0\0\x10JFIF",
+    );
+    write(&project.join("docs/notes.txt"), page);
+    let checked =
+        |relative: &str| checked_project_file(&project.join(relative), &project).map(|_| ());
+    assert_eq!(checked("docs/page.pdf"), Err(LinkRefusal::NotItsType));
+    assert_eq!(checked("docs/page.png"), Err(LinkRefusal::NotItsType));
+    assert_eq!(checked("docs/shot.png"), Ok(()));
+    assert_eq!(checked("docs/photo.JPG"), Ok(()));
+    assert_eq!(checked("docs/notes.txt"), Ok(()), "text is not sniffed");
 }

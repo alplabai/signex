@@ -50,6 +50,8 @@ pub enum LinkRefusal {
     NotAFile,
     /// A file marked executable.
     Executable,
+    /// A PDF or picture by its name whose first bytes are something else.
+    NotItsType,
 }
 
 impl LinkRefusal {
@@ -65,6 +67,7 @@ impl LinkRefusal {
             Self::OutsideProject => ids::OVERLAY_RICH_NOTE_LINK_OUTSIDE_PROJECT,
             Self::NotAFile => ids::OVERLAY_RICH_NOTE_LINK_NOT_A_FILE,
             Self::Executable => ids::OVERLAY_RICH_NOTE_LINK_EXECUTABLE,
+            Self::NotItsType => ids::OVERLAY_RICH_NOTE_LINK_NOT_ITS_TYPE,
         };
         Translatable::new(id)
             .arg("target", target.to_string())
@@ -113,10 +116,38 @@ pub fn resolve_link(target: &str, folder: &Path) -> Result<LinkTarget, LinkRefus
     Ok(LinkTarget::ProjectFile(folder.join(relative)))
 }
 
+/// Whether the first bytes of a file named with extension `ext` are what
+/// that name says, for the binary types. A launcher may pick the viewer by
+/// content rather than name (`xdg-open`), so a `.pdf` holding a web page
+/// would open in the browser. Text types (txt, md, csv) are not checked.
+fn starts_as_named(ext: &str, head: &[u8]) -> bool {
+    let tiff = |h: &[u8]| h.starts_with(b"II*\0") || h.starts_with(b"MM\0*");
+    match ext.to_ascii_lowercase().as_str() {
+        "pdf" => head.starts_with(b"%PDF-"),
+        "png" => head.starts_with(b"\x89PNG\r\n\x1a\n"),
+        "jpg" | "jpeg" => head.starts_with(b"\xFF\xD8\xFF"),
+        "gif" => head.starts_with(b"GIF87a") || head.starts_with(b"GIF89a"),
+        "webp" => head.starts_with(b"RIFF") && head.get(8..12) == Some(b"WEBP".as_slice()),
+        "bmp" => head.starts_with(b"BM"),
+        "tif" | "tiff" => tiff(head),
+        _ => true,
+    }
+}
+
+/// The first bytes of the file at `path`.
+fn head_of(path: &Path) -> std::io::Result<Vec<u8>> {
+    use std::io::Read as _;
+    let mut head = Vec::with_capacity(12);
+    std::fs::File::open(path)?.take(12).read_to_end(&mut head)?;
+    Ok(head)
+}
+
 /// Whether `path` may open in a viewer: it is not a link, it resolves under
-/// `folder` (both canonical) and it is a regular file with a viewable name.
-/// Blocking: reads the disk.
-pub fn checked_project_file(path: &Path, folder: &Path) -> Result<(), LinkRefusal> {
+/// `folder` (both canonical), it is a regular file with a viewable name and
+/// a PDF or picture starts as one. Gives the canonical path checked, which
+/// the viewer opens, so no folder on the way can be swapped for a link
+/// between the check and the launch. Blocking: reads the disk.
+pub fn checked_project_file(path: &Path, folder: &Path) -> Result<PathBuf, LinkRefusal> {
     let link = std::fs::symlink_metadata(path).map_err(|_| LinkRefusal::Missing)?;
     if link.file_type().is_symlink() {
         return Err(LinkRefusal::Symlink);
@@ -136,7 +167,16 @@ pub fn checked_project_file(path: &Path, folder: &Path) -> Result<(), LinkRefusa
     if is_executable(&file) {
         return Err(LinkRefusal::Executable);
     }
-    Ok(())
+    let ext = real
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or_default();
+    let head = head_of(&real).map_err(|_| LinkRefusal::Missing)?;
+    if !starts_as_named(ext, &head) {
+        return Err(LinkRefusal::NotItsType);
+    }
+    // Windows spells a canonical path `\\?\C:\…`; a viewer wants `C:\…`.
+    Ok(crate::recent_projects::strip_verbatim_prefix(real))
 }
 
 /// A file marked as a program: refused whatever its name, as a launcher
@@ -162,10 +202,11 @@ fn open_link(
     let launched = match link {
         LinkTarget::Web(url) => opener.browse(&url),
         LinkTarget::ProjectFile(path) => {
-            checked_project_file(&path, folder).map_err(LinkFailure::Refused)?;
-            // The checked path itself, not its canonical form (a `\\?\`
-            // path on Windows): with links refused both name one file.
-            opener.view(&path)
+            let real = checked_project_file(&path, folder).map_err(LinkFailure::Refused)?;
+            // The leaf itself can still be replaced between the check and
+            // the launch by someone writing to the project folder, which a
+            // cloned repository does not do.
+            opener.view(&real)
         }
     };
     launched.map_err(|error| LinkFailure::Launch(error.to_string()))

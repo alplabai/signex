@@ -101,10 +101,24 @@ an open sheet shows, so many notes never compile again in a loop (#3248).
 **Time limit.** Typst has no step counter and does not cap a `for` loop, so
 every note compile (the sheet's, the editor's, `compile_rich_note`'s and the
 exports') runs on a large-stack thread of its own and is reported as stopped
-after 20 s; the loop is left to end on its own. While two stopped compiles
-still run, a new one is refused at once, so a looping note holds at most two
-cores and Export PDF, Print Preview and a headless run still finish (#3248,
-the note side of #3020).
+after 20 s; the loop is left to end on its own. At most two compile threads
+run at once, stopped ones included: a compile takes a slot before its thread
+starts and gives it back when the thread ends. A compile that finds both
+slots taken waits for one while a holder is still within its limit, and is
+refused as busy at once when both holders are past it. So a looping note
+holds at most two cores, however often the editor's typing pauses, and
+Export PDF, Print Preview and a headless run still finish (#3248, the note
+side of #3020). The app and the exports share the two slots.
+
+A stopped compile is cached like an error until the text changes. A busy
+refusal says nothing about the note, so it is not cached and the note is not
+marked as failing: the sheet asks again on the next update after a slot
+frees, and the editor on its next typing pause. The PDF export prints such a
+note as its source and says in Messages how many notes it printed that way.
+
+The limit is on time only, not on memory: a stopped compile that keeps
+allocating keeps growing until its loop ends, as an unbounded compile did
+before the limit.
 
 **Errors.** A note that does not compile keeps its last good drawing on the
 sheet with a red corner mark, and its first error goes to Messages once per
@@ -132,7 +146,10 @@ picture under the project folder in its viewer. A file opens only when its
 extension is `.pdf`, `.png`, `.jpg`, `.jpeg`, `.gif`, `.webp`, `.bmp`,
 `.tif`, `.tiff`, `.txt`, `.md` or `.csv`; in the task, before the viewer is
 asked, it must not be a symbolic link, must resolve under the project folder,
-must be a regular file and must not be marked executable (#3248). A path that
+must be a regular file and must not be marked executable, and a PDF or
+picture must start with that type's signature, since a launcher may pick the
+viewer by content; the viewer gets the canonical path the checks read
+(#3248). A path that
 leaves the project folder or names another scheme is refused. A link a Fixed
 box clips is not drawn and does not take the click. A plain click selects
 the note.
