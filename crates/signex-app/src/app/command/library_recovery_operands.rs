@@ -14,7 +14,9 @@ use signex_i18n::{Translatable, ids};
 
 use super::library_dialog_operands::{needs, path, refuse, send, text};
 use super::{CommandArgs, CommandOutcome};
+use crate::app::agent::{AgentMsg, QueryAnswered, WaitingCommand};
 use crate::app::{Message, Signex};
+use crate::keymap::AppCommandId;
 use crate::library::messages::LibraryMessage;
 use crate::library::recovery::{GitMissingChoice, LibraryMissingChoice, RecoveryDialog};
 
@@ -102,16 +104,72 @@ fn answer_git_missing(app: &mut Signex, library: &Path, action: &str, args: &Com
             Translatable::new(ids::LIBRARY_COMMAND_RECOVERY_NO_GIT).arg("path", shown(library)),
         );
     }
-    let choice = if action == "reinit" {
-        GitMissingChoice::ReInit
-    } else {
-        GitMissingChoice::Skip
+    if action != "reinit" {
+        let task = send(
+            app,
+            LibraryMessage::RecoveryGitMissing(GitMissingChoice::Skip),
+        );
+        return (
+            CommandOutcome::Answered(answer(library, action, args)),
+            task,
+        );
+    }
+    // What makes the dialog's Re-init do nothing is refused here, so the
+    // re-init that is sent always runs and lands.
+    if app.library.is_read_only_target(library) {
+        return refuse(
+            Translatable::new(ids::NOTICE_STOCK_LIBRARY_NOT_REINITIALISED)
+                .arg("path", shown(library)),
+        );
+    }
+    if app.library.writes.pending(library) > 0 {
+        return refuse(
+            Translatable::new(ids::LIBRARY_COMMAND_RECOVERY_BUSY).arg("path", shown(library)),
+        );
+    }
+    let Ok(command) = AppCommandId::new("recover_library") else {
+        return refuse(Translatable::new(ids::LIBRARY_COMMAND_RECOVERY_ACTION));
     };
-    let task = send(app, LibraryMessage::RecoveryGitMissing(choice));
-    (
-        CommandOutcome::Answered(answer(library, action, args)),
-        task,
-    )
+    let waiting = app.wait_for_command(&command, args);
+    let ticket = waiting.ticket;
+    let task = send(
+        app,
+        LibraryMessage::RecoveryGitMissing(GitMissingChoice::ReInit),
+    );
+    let task = answered_when_reinit(task, waiting, answer(library, action, args));
+    (CommandOutcome::Deferred { ticket }, task)
+}
+
+/// `task` with `recover_library action=reinit` answered once the `git
+/// init` in it lands (#3250): `answer`, or why the re-init failed.
+fn answered_when_reinit(
+    task: Task<Message>,
+    waiting: WaitingCommand,
+    answer: serde_json::Value,
+) -> Task<Message> {
+    task.then(move |message| {
+        let finished = match &message {
+            Message::Library(LibraryMessage::GitReinitFinished { path, result }) => {
+                let answer = match result {
+                    Ok(()) => Ok(answer.clone()),
+                    Err(error) => Err(Translatable::new(ids::LIBRARY_RECOVERY_GIT_REINIT_FAILED)
+                        .arg("error", error.clone())),
+                };
+                Some((path.clone(), answer))
+            }
+            _ => None,
+        };
+        let Some((document, answer)) = finished else {
+            return Task::done(message);
+        };
+        let answered = QueryAnswered {
+            waiting: waiting.clone(),
+            document,
+            answer,
+        };
+        let answered = Message::Agent(AgentMsg::QueryAnswered(Box::new(answered)));
+        Task::batch([Task::done(message), Task::done(answered)])
+    })
 }
 
 fn answer(library: &Path, action: &str, args: &CommandArgs) -> serde_json::Value {
@@ -126,7 +184,8 @@ fn answer(library: &Path, action: &str, args: &CommandArgs) -> serde_json::Value
 /// [located=<.snxlib>]`: Locate… (with `located`), Remove from project and
 /// Skip for now of Library Missing; Re-init and Skip for now (the library
 /// opened read-only) of Git Repository Missing. A Locate or a Re-init
-/// finishes off the UI thread, as the dialog's does.
+/// finishes off the UI thread, as the dialog's does; a Re-init is answered
+/// once its `git init` landed, or refused with why it failed (#3250).
 pub(super) fn recover_library(app: &mut Signex, args: &CommandArgs) -> Ran {
     let Some(library) = path(args, "path") else {
         return needs("recover_library", "path");

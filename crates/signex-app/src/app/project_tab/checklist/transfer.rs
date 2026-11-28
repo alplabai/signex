@@ -4,12 +4,13 @@
 //! project… reads another `.snxprj` off the UI thread and starts this
 //! checklist from its items, each open, keeping stage, title and link. The
 //! import is one undo step and writes nothing until Save. Catalog commands:
-//! `project_export_checklist_csv` and `project_import_checklist`.
+//! `project_export_checklist_csv` (answered once its file is written) and
+//! `project_import_checklist`. A failed import is said in Messages too.
 
 use std::path::{Path, PathBuf};
 
 use iced::Task;
-use serde_json::json;
+use serde_json::{Value, json};
 use signex_engine::ProjectChecklistCommand;
 use signex_i18n::{Translatable, ids};
 use signex_types::project::{ChecklistProblem, NewChecklistItem, parse_project};
@@ -17,10 +18,12 @@ use signex_types::project::{ChecklistProblem, NewChecklistItem, parse_project};
 use super::commands::{Ran, edit_in_tab, named_project, refused};
 use super::words::problem_refusal;
 use super::{ChecklistMsg, ChecklistNotice, message};
-use crate::app::agent::WaitingCommand;
+use crate::app::agent::{AgentMsg, QueryAnswered, WaitingCommand};
 use crate::app::command::{CommandArgs, CommandOutcome, OperandValue};
+use crate::app::handlers::menu::export::write::WriteRule;
+use crate::app::notebook_project::{because, export_target, overwrite};
 use crate::app::state::ProjectId;
-use crate::app::{Message, Signex};
+use crate::app::{ExportMsg, Message, Signex};
 use crate::keymap::AppCommandId;
 
 /// Another project's checklist, read to import.
@@ -104,8 +107,42 @@ fn import_task(
     )
 }
 
-/// `project_export_checklist_csv {document, path}`: the checklist written
-/// to `path` as CSV; answers with the file and the number of items.
+/// `task` with the command `waiting` answered once the export write in it
+/// lands (#3250): `answer` when the file was written, else the write's
+/// failure. The write's own message still runs, for its Messages line.
+fn answered_when_written(
+    task: Task<Message>,
+    waiting: WaitingCommand,
+    document: PathBuf,
+    answer: Value,
+) -> Task<Message> {
+    task.then(move |message| {
+        let written = match &message {
+            Message::Export(ExportMsg::FileWritten(outcome)) => Some(match &outcome.result {
+                Ok(()) => Ok(answer.clone()),
+                Err(why) => Err(because(why.clone())),
+            }),
+            _ => None,
+        };
+        let Some(answer) = written else {
+            return Task::done(message);
+        };
+        let answered = QueryAnswered {
+            waiting: waiting.clone(),
+            document: document.clone(),
+            answer,
+        };
+        let answered = Message::Agent(AgentMsg::QueryAnswered(Box::new(answered)));
+        Task::batch([Task::done(message), Task::done(answered)])
+    })
+}
+
+/// `project_export_checklist_csv {document, path, overwrite?}`: the
+/// checklist written to `path` as CSV, by the one export rule
+/// (`notebook_project::export_target`: a `.csv`, no Signex document, no
+/// file replaced without `overwrite=true`, nothing but a regular file
+/// replaced). Answered with the file and the number of items once the file
+/// is written, or refused with why it was not (#3250).
 pub(crate) fn project_export_checklist_csv(app: &mut Signex, args: &CommandArgs) -> Ran {
     let id = match named_project(app, args) {
         Ok(id) => id,
@@ -114,13 +151,46 @@ pub(crate) fn project_export_checklist_csv(app: &mut Signex, args: &CommandArgs)
     let Some(path) = path_operand(args) else {
         return refused(needs_path(ids::CHECKLIST_OPERAND_CSV));
     };
-    let rows = match app.checklist_rows(id) {
-        Ok(rows) => rows,
+    let Some(project) = app.document_state.project_by_id(id) else {
+        return refused(Translatable::new(ids::CHECKLIST_REFUSAL_PROJECT_CLOSED));
+    };
+    let (folder, document) = (project.dir().to_path_buf(), project.path.clone());
+    let target = match export_target(&folder, &path, "csv", true) {
+        Ok(target) => target,
+        Err(reason) => return refused(reason),
+    };
+    if let Err(why) = app.refuse_while_project_moves(&target, "export to") {
+        return refused(because(why.to_string()));
+    }
+    let (rows, bytes) = match app.checklist_csv(id) {
+        Ok(csv) => csv,
         Err(problem) => return refused(problem_refusal(&problem)),
     };
-    let answer = json!({"path": path.display().to_string(), "rows": rows});
-    let task = app.write_checklist_csv(id, path);
-    (CommandOutcome::Answered(answer), task)
+    let command = match AppCommandId::new("project_export_checklist_csv") {
+        Ok(command) => command,
+        Err(reason) => {
+            let reason = Translatable::new(ids::CHECKLIST_REFUSAL_COMMAND).arg("reason", reason);
+            return refused(reason);
+        }
+    };
+    let waiting = app.wait_for_command(&command, args);
+    let ticket = waiting.ticket;
+    let rule = WriteRule {
+        confine: app.agent_write_root(&document),
+        replace: overwrite(args),
+    };
+    let answer = json!({"path": target.display().to_string(), "rows": rows});
+    let log = csv_written_log(&target, rows);
+    let task = app.write_command_export(rule, target, bytes, "CSV", log, Vec::new());
+    (
+        CommandOutcome::Deferred { ticket },
+        answered_when_written(task, waiting, document, answer),
+    )
+}
+
+/// The Messages line of a written checklist CSV.
+fn csv_written_log(path: &Path, rows: usize) -> String {
+    format!("Wrote {} (design checklist, {rows} items)", path.display())
 }
 
 /// `project_import_checklist {document, path}`: this project's checklist
@@ -149,14 +219,15 @@ pub(crate) fn project_import_checklist(app: &mut Signex, args: &CommandArgs) -> 
 }
 
 impl Signex {
-    /// How many items project `id`'s checklist has; refused without one.
-    fn checklist_rows(&self, id: ProjectId) -> Result<usize, ChecklistProblem> {
+    /// Project `id`'s checklist as CSV, with its number of items; refused
+    /// without one.
+    fn checklist_csv(&self, id: ProjectId) -> Result<(usize, Vec<u8>), ChecklistProblem> {
         self.document_state
             .project_by_id(id)
             .ok_or(ChecklistProblem::NotStarted)?
             .data
             .design_checklist()?
-            .map(|checklist| checklist.items.len())
+            .map(|checklist| (checklist.items.len(), checklist.to_csv().into_bytes()))
             .ok_or(ChecklistProblem::NotStarted)
     }
 
@@ -185,26 +256,11 @@ impl Signex {
     /// Write project `id`'s checklist as CSV to `path`, off the UI thread;
     /// the export writer reports the outcome in Messages.
     pub(super) fn write_checklist_csv(&mut self, id: ProjectId, path: PathBuf) -> Task<Message> {
-        let checklist = self
-            .document_state
-            .project_by_id(id)
-            .and_then(|project| project.data.design_checklist().ok().flatten());
-        let Some(checklist) = checklist else {
+        let Ok((rows, bytes)) = self.checklist_csv(id) else {
             return Task::none();
         };
-        let log = format!(
-            "Wrote {} (design checklist, {} items)",
-            path.display(),
-            checklist.items.len()
-        );
-        self.write_export(
-            path,
-            checklist.to_csv().into_bytes(),
-            "CSV",
-            log,
-            None,
-            Vec::new(),
-        )
+        let log = csv_written_log(&path, rows);
+        self.write_export(path, bytes, "CSV", log, None, Vec::new())
     }
 
     /// Import from another project…: the open dialog, then the read.
@@ -255,7 +311,7 @@ impl Signex {
             }
             Err(notice) => {
                 let reason = import_refusal(&notice);
-                app.checklist_tab(project_id).notice = Some(notice);
+                app.checklist_failed(project_id, notice);
                 CommandOutcome::Disabled { reason }
             }
         })

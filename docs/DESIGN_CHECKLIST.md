@@ -114,7 +114,17 @@ that had none) has nothing to reset from.
 More ▸ Export CSV… writes one row per item, in list order, under a header of
 the file's own key names: `id,stage,state,title,owner,link,reason,notes,updated`.
 The header is the same in every language. Lines end in CRLF; a cell holding a
-comma, a quote or a line break is quoted. The write is reported in Messages.
+comma, a quote or a line break is quoted. A cell that starts with `=`, `+`,
+`-`, `@`, a tab or a carriage return gets a leading `'`, so a spreadsheet
+shows it as text and never runs it as a formula (#3250). The write is
+reported in Messages.
+
+`project_export_checklist_csv` writes by the export rule every command export
+follows: `path` must name a `.csv` file, never a Signex document (`.snx*`) or
+a place inside a `.git` folder; a file already there is replaced only with
+`overwrite=true`; a folder, a device or a pipe is never replaced. A relative
+`path` is taken from the project folder. The command is answered once the
+file is written, or refused with why it was not.
 
 ## Import
 
@@ -131,6 +141,8 @@ written only once a checklist exists, so a project without one saves
 byte-identical, and no format token changes: a version that predates the
 checklist keeps the key as it is. Keys a newer version wrote, on the
 checklist, on an item or on a history line, are kept through every edit.
+Keys inside an item's `link` are kept while an edit leaves that link as it
+is; setting or clearing the link drops them with the old link (#3250).
 
 ```json
 "design_checklist": {
@@ -168,15 +180,20 @@ An item id is a number written as text, one above the highest in use.
 | `project_import_checklist` | `document`, `path` (the `.snxprj`) | the checklist, `changed` |
 | `project_checklist_templates` | `document` | `builtin` and `saved`: each `template` key, `items` and `stages` counts; a saved one also `name` and `saved_from` |
 | `project_save_checklist_template` | `document`, `name` | `name`, `template` (`user:<name>`), `templates` (the saved ones) |
-| `project_export_checklist_csv` | `document`, `path` | `path`, `rows` |
+| `project_export_checklist_csv` | `document`, `path`, `overwrite` | `path`, `rows`, once the file is written |
 | `project_checklist_link_choices` | `document` | `choices`: each `group` (`check`, `requirement`, `part`, `net`, `sheet`, `board`) and `link` (the text `project_set_checklist_item` takes) |
 | `project_open_checklist_link` | `document`, `item` | `item`, `link`, `opens` (`requirements`, `erc`, `drc`, `parameters`, `sheet`, `board`, `not_found`), and `document` and `object` for a sheet |
 
 `document` names the project or any of its documents. The edits take the same
 path as the tab and refuse with the reason (an unknown item, a blank title, a
 waive without a reason, an unreadable checklist, a second start, a reset with
-no template, an unknown saved template). The template, import and library
-commands answer once their file work has run. A headless run has a config
+no template, an unknown saved template). The template, import, library and
+CSV commands answer once their file work has run; when the project closes
+before that, they are answered then (a template the library took as saved,
+the others refused). A failed import, template save or library read is said
+in Messages as well as in the tab. `project_save_checklist_template` writes
+the person's own template library, shared by all their projects, so it is
+not on the agent channel (`docs/AGENT_SOCKET.md`). A headless run has a config
 folder of its own, so templates saved in one run are not there in the next.
 On the CLI, `project_save_checklist_template` needs the `save` capability and
 `project_export_checklist_csv` the `export` one; the import's `path` is

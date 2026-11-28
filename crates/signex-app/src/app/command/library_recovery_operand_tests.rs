@@ -253,6 +253,25 @@ fn reinit_by_operands_is_git_missings_reinit() {
     assert!(!read_only, "a re-init library is writable");
 }
 
+/// #3250: a Re-init whose `git init` fails (the library file is gone) is
+/// refused with why, never answered as done; the recovery stays open.
+#[test]
+fn a_reinit_that_fails_is_refused_not_answered() {
+    signex_library::git_identity::test_identity::install();
+    let dir = tempfile::tempdir().expect("tempdir");
+    let lib = dir.path().join("lib").join("lib.snxlib");
+    std::fs::create_dir_all(lib.parent().expect("folder")).expect("folder");
+    let (mut app, _boot) = Signex::new();
+    app.library.recovery = Some(RecoveryDialog::GitMissing {
+        path: lib.clone(),
+        remote: None,
+        error: None,
+    });
+    let reason = refusal(headless(&mut app, &[&arg("path", &lib), "action=reinit"]));
+    assert!(reason.contains("Re-init failed"), "{reason}");
+    assert!(app.library.recovery.is_some(), "the recovery stays open");
+}
+
 #[test]
 fn what_no_recovery_asks_is_refused_with_nothing_changed() {
     let dir = tempfile::tempdir().expect("tempdir");

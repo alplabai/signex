@@ -77,11 +77,17 @@ const SAVE_TEMPLATE: &[Operand] = &[
     required("document", OperandKind::Document),
     required("name", OperandKind::Text),
 ];
-/// `project_export_checklist_csv` (the CSV file) and
-/// `project_import_checklist` (the `.snxprj` to import from).
+/// `project_import_checklist`: the `.snxprj` to import from.
 const FILE: &[Operand] = &[
     required("document", OperandKind::Document),
     required("path", OperandKind::Path),
+];
+/// `project_export_checklist_csv`: the CSV file; one already there is
+/// replaced only with `overwrite=true` (#3250).
+const EXPORT: &[Operand] = &[
+    required("document", OperandKind::Document),
+    required("path", OperandKind::Path),
+    optional("overwrite", OperandKind::Bool),
 ];
 
 pub(super) const CHECKLIST: &[CommandMetadata] = &[
@@ -233,7 +239,7 @@ pub(super) const CHECKLIST: &[CommandMetadata] = &[
         group: CommandGroup::General,
         enable: Enablement::Always,
         flags: CommandFlags::NONE,
-        operands: FILE,
+        operands: EXPORT,
         ..CommandMetadata::DEFAULT
     },
     // The link picker's rows.

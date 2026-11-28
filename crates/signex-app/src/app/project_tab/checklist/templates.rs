@@ -138,6 +138,23 @@ fn templates_json(saved: &[SavedTemplate]) -> Value {
     json!({"builtin": builtin, "saved": own})
 }
 
+/// `project_save_checklist_template`'s answer: the template `name` saved,
+/// and the saved templates now in the library.
+fn saved_answer(name: &str, list: &[SavedTemplate]) -> Value {
+    json!({
+        "name": name,
+        "template": TemplateRef::Saved(name.to_string()).key(),
+        "templates": templates_json(list)["saved"],
+    })
+}
+
+/// The refusal of a template the library did not take, and why.
+fn not_saved(why: String) -> CommandOutcome {
+    CommandOutcome::Disabled {
+        reason: Translatable::new(ids::CHECKLIST_REFUSAL_TEMPLATE_NOT_SAVED).arg("reason", why),
+    }
+}
+
 /// The catalog id `id`, for a command that waits for its file work.
 fn command_id(id: &str) -> Result<AppCommandId, Translatable> {
     AppCommandId::new(id).map_err(|error| {
@@ -344,25 +361,48 @@ impl Signex {
         let tab = self.checklist_tab(project_id);
         let outcome = match saved {
             Ok(list) => {
-                let answer = json!({
-                    "name": name,
-                    "template": TemplateRef::Saved(name.clone()).key(),
-                    "templates": templates_json(&list)["saved"],
-                });
+                let answer = saved_answer(&name, &list);
                 tab.saved = SavedTemplates::Read(list);
                 tab.template_name = None;
                 tab.notice = Some(ChecklistNotice::TemplateSaved(name));
                 CommandOutcome::Answered(answer)
             }
             Err(why) => {
-                tab.notice = Some(ChecklistNotice::TemplateNotSaved(why.clone()));
-                CommandOutcome::Disabled {
-                    reason: Translatable::new(ids::CHECKLIST_REFUSAL_TEMPLATE_NOT_SAVED)
-                        .arg("reason", why),
-                }
+                self.checklist_failed(project_id, ChecklistNotice::TemplateNotSaved(why.clone()));
+                not_saved(why)
             }
         };
         self.answer_checklist_wait(project_id, waiting, move |_| outcome)
+    }
+
+    /// A file action's completion `msg` for a project closed meanwhile
+    /// (#3250): the command waiting on it is answered, never left to time
+    /// out. A template the library took was saved, and is answered so; a
+    /// read for the closed project is refused.
+    pub(super) fn answer_closed_checklist_wait(&mut self, msg: ChecklistMsg) -> Task<Message> {
+        let (waiting, outcome) = match msg {
+            ChecklistMsg::TemplateSaved {
+                saved,
+                name,
+                waiting,
+            } => {
+                let outcome = match saved {
+                    Ok(list) => CommandOutcome::Answered(saved_answer(&name, &list)),
+                    Err(why) => not_saved(why),
+                };
+                (waiting, outcome)
+            }
+            ChecklistMsg::LibraryRead { waiting, .. }
+            | ChecklistMsg::ImportRead { waiting, .. } => {
+                let reason = Translatable::new(ids::CHECKLIST_REFUSAL_PROJECT_CLOSED);
+                (waiting, CommandOutcome::Disabled { reason })
+            }
+            _ => return Task::none(),
+        };
+        let Some(waiting) = waiting else {
+            return Task::none();
+        };
+        self.finish_waiting_command(waiting, std::path::Path::new(""), move |_| outcome)
     }
 
     /// The library was read: the tab's list, then what the read was for.
@@ -381,7 +421,7 @@ impl Signex {
             }
             Err(why) => {
                 tab.saved = SavedTemplates::Unreadable(why.clone());
-                tab.notice = Some(ChecklistNotice::LibraryUnreadable(why.clone()));
+                self.checklist_failed(project_id, ChecklistNotice::LibraryUnreadable(why.clone()));
                 let reason =
                     Translatable::new(ids::CHECKLIST_REFUSAL_LIBRARY_UNREADABLE).arg("reason", why);
                 return self.answer_checklist_wait(project_id, waiting, move |_| {
@@ -454,6 +494,14 @@ impl Signex {
             tab.selected = None;
             tab.drafts.clear();
         }
+    }
+
+    /// A failed file action's `notice`: kept for the tab and said in
+    /// Messages, since the tab may sit unseen in another pane (#3250).
+    pub(super) fn checklist_failed(&mut self, project_id: ProjectId, notice: ChecklistNotice) {
+        let (words, _) = super::words::notice_words(&notice, &self.ui_state.i18n);
+        crate::diagnostics::log_warning(words.into_string());
+        self.checklist_tab(project_id).notice = Some(notice);
     }
 
     /// Run `run` for the command `waiting` stands for and answer it; from the

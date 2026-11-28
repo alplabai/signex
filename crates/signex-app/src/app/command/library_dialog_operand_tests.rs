@@ -289,6 +289,26 @@ fn a_stock_copy_that_cannot_be_made_is_refused_with_nothing_copied() {
     assert!(app.document_state.footprint_editors.is_empty());
 }
 
+/// #3250: a copy that fails on its worker is refused with why, never
+/// answered as copied.
+#[test]
+fn a_stock_copy_that_fails_on_its_worker_is_refused_not_answered() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (mut app, _boot) = Signex::new();
+    let _ = with_stock(&mut app);
+    let target = mounted_library(&mut app, dir.path(), "gone");
+    std::fs::remove_file(&target).expect("the library file goes");
+    let to = arg("path", &target);
+    let outcome = headless(
+        &mut app,
+        "copy_stock_to_library",
+        &["name=SOIC-8", "kind=footprint", to.as_str()],
+    );
+    let reason = refusal(outcome);
+    assert!(reason.contains("could not be copied into"), "{reason}");
+    assert!(app.document_state.footprint_editors.is_empty());
+}
+
 /// An app with the project `ProjectA.snxprj` of `dir` open.
 fn project_app(dir: &Path) -> (Signex, PathBuf) {
     let app = crate::app::handlers::menu::export::tests::app_workspace(&dir.to_string_lossy(), &[]);

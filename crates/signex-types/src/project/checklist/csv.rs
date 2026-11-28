@@ -10,12 +10,22 @@ pub const CSV_COLUMNS: [&str; 9] = [
     "id", "stage", "state", "title", "owner", "link", "reason", "notes", "updated",
 ];
 
-/// One cell, quoted when it holds a comma, a quote or a line break.
+/// The first characters that make a spreadsheet read a cell as a formula.
+const FORMULA_STARTS: [char; 6] = ['=', '+', '-', '@', '\t', '\r'];
+
+/// One cell, quoted when it holds a comma, a quote or a line break. A cell
+/// a spreadsheet would run as a formula gets a leading `'` (#3250): a
+/// shared project's item title must not run in the reader's spreadsheet.
 fn cell(text: &str) -> String {
+    let text = if text.starts_with(FORMULA_STARTS) {
+        format!("'{text}")
+    } else {
+        text.to_string()
+    };
     if text.contains([',', '"', '\n', '\r']) {
         format!("\"{}\"", text.replace('"', "\"\""))
     } else {
-        text.to_string()
+        text
     }
 }
 

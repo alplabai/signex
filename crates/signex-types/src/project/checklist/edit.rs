@@ -264,7 +264,7 @@ impl ProjectData {
             .last()
             .map(|item| item.id.clone())
             .unwrap_or_default();
-        self.store_design_checklist(&checklist)?;
+        self.store_edited_design_checklist(&checklist)?;
         Ok(id)
     }
 
@@ -305,7 +305,7 @@ impl ProjectData {
         };
         let line = HistoryEntry::new(field.event(), value, stamp);
         touch(item, &before, stamp, line);
-        self.store_design_checklist(&checklist)
+        self.store_edited_design_checklist(&checklist)
     }
 
     /// Move item `id` to `state`. Waived needs a non-blank `reason`; Open and
@@ -336,7 +336,7 @@ impl ProjectData {
         };
         let line = HistoryEntry::new(event, item.reason.clone(), stamp);
         touch(item, &before, stamp, line);
-        self.store_design_checklist(&checklist)
+        self.store_edited_design_checklist(&checklist)
     }
 
     /// Remove item `id`.
@@ -347,7 +347,7 @@ impl ProjectData {
         if checklist.items.len() == before {
             return Err(ChecklistProblem::UnknownItem(id.to_string()));
         }
-        self.store_design_checklist(&checklist)
+        self.store_edited_design_checklist(&checklist)
     }
 }
 

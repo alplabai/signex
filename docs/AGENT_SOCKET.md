@@ -252,7 +252,21 @@ Derived from the command catalog (`allow.rs`), not listed by hand:
   `apply_library_updates` (#3013; the Library Updates dialog's Update
   Selected Components for the named sheet; [CLI.md](CLI.md), "Library
   dialogs"). The other library dialog commands take a file path or name no
-  document, so they stay off the channel. A test
+  document, so they stay off the channel. The Design Checklist's commands
+  (#1291; [DESIGN_CHECKLIST.md](DESIGN_CHECKLIST.md), "Commands")
+  `project_checklist`, `project_checklist_link_choices`,
+  `project_checklist_templates`, `project_start_checklist`,
+  `project_add_checklist_item`, `project_set_checklist_item`,
+  `project_set_checklist_state`, `project_remove_checklist_item`,
+  `project_reset_checklist`, `project_run_checklist` and
+  `project_open_checklist_link` are on it: each edit is one step of the
+  project's history, and a start or reset from a saved template only reads
+  the person's template library. `project_save_checklist_template` is not:
+  it writes that library, shared by all the person's projects, so an agent
+  could replace a template of theirs whatever its grant (#3250, in
+  `WRITES_USER_CONFIG`). The Fonts section's `project_remove_font` and
+  `project_set_font_license` (#1178; `project_add_font` takes a file path)
+  and the sheet query `query_cross_references` (#1273) are on it too. A test
   pins this set, so a catalog row that joins or leaves it is a visible
   decision.
   The window-layout commands `tile_windows_horizontally`,
