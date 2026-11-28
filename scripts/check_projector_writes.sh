@@ -37,7 +37,9 @@
 # the listed and derived names are caught; a `&mut self` method on the whole
 # document_state or document_view that is neither on the std trait list in
 # scripts/projector-writes.yml nor declared in an `impl` of the type here (an
-# outside trait's default method, a blanket `impl<T: X> Y for T`). A
+# outside trait's default method, a blanket `impl<T: X> Y for T`); a non-test
+# `struct DocumentViewState` anywhere under crates/signex-app/src satisfies
+# the existence check even if it is not the type of `Signex::document_view`. A
 # destructure of `Signex` refuses every binding of either field but `_` and a
 # plain `ref` one, so a split-borrow read goes through `self.document_view.x`.
 # The structural fix is #2713 (the projector takes `&DocumentState` at 4a).
