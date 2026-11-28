@@ -8,9 +8,10 @@ use signex_library::repo_branches::BranchTarget;
 use signex_types::schematic::SchematicSheet;
 
 use super::{ProjectGitMsg, SwitchBlock, SwitchDone, SwitchRequest, SwitchSurface};
+use crate::app::contracts::{SaveAllNext, SaveAllSettle};
 use crate::app::handlers::menu::export::tests::{app_workspace, open_with};
 use crate::app::state::ProjectId;
-use crate::app::{Message, ProjectSection, Signex, TabInfo, TabKind};
+use crate::app::{FileMsg, Message, ProjectSection, Signex, TabInfo, TabKind};
 use crate::dock::DockMessage;
 use crate::panels::{PanelMsg, TitleBlockField};
 
@@ -488,4 +489,218 @@ fn toggling_the_switcher_drops_the_offer() {
     app.ui_state.project_git.save_offer = Some(request(id, &root));
     send(&mut app, ProjectGitMsg::SwitcherToggled { project_id: id });
     assert!(!app.ui_state.project_git.offers_save_and_switch(id));
+}
+
+/// The settle of the Save All that Save and switch started for `request`,
+/// with `failed`; the request is held while it writes, as the press holds it.
+fn switch_settle(
+    app: &mut Signex,
+    request: SwitchRequest,
+    failed: Vec<(String, String)>,
+) -> SaveAllSettle {
+    let ticket = app.ui_state.project_git.hold_while_saving(request);
+    settle_of(ticket, failed)
+}
+
+fn settle_of(ticket: u64, failed: Vec<(String, String)>) -> SaveAllSettle {
+    SaveAllSettle {
+        next: SaveAllNext::SwitchBranch(ticket),
+        items: 1,
+        paths: Vec::new(),
+        failed,
+        rows: Vec::new(),
+        batch: 0,
+        case_variants: Vec::new(),
+        stopped: Vec::new(),
+    }
+}
+
+fn settle(app: &mut Signex, settle: SaveAllSettle) {
+    let _ = app.update(Message::File(FileMsg::SaveAllSettled(Box::new(settle))));
+}
+
+/// The Save All that Save and switch started landed: the switch it waited
+/// for starts, reported on the surface that asked.
+#[test]
+fn a_landed_save_all_continues_into_the_switch() {
+    let (mut app, id, root) = app();
+
+    let landed = switch_settle(&mut app, request(id, &root), Vec::new());
+    settle(&mut app, landed);
+
+    assert_eq!(app.document_state.branch_switch, Some(root));
+    let repo = app.ui_state.project_git.repo(id).unwrap();
+    assert_eq!(repo.switching.as_deref(), Some("other"));
+    assert_eq!(repo.block, None);
+}
+
+/// A History switch continues the same way, and closes the History switcher.
+#[test]
+fn a_landed_save_all_continues_a_history_switch() {
+    let (mut app, id, root) = app();
+    app.document_view.history.ui.switcher_open = true;
+    let history = SwitchRequest {
+        surface: SwitchSurface::History,
+        ..request(id, &root)
+    };
+
+    let landed = switch_settle(&mut app, history, Vec::new());
+    settle(&mut app, landed);
+
+    assert_eq!(app.document_state.branch_switch, Some(root));
+    assert!(!app.document_view.history.ui.switcher_open);
+    assert_eq!(app.document_view.history.ui.switch_block, None);
+    assert!(app.ui_state.project_git.repo(id).is_none());
+}
+
+/// A Save All that did not save everything starts no switch.
+#[test]
+fn a_failed_save_all_does_not_switch() {
+    let (mut app, id, root) = app();
+    let failed = vec![("a.snxsch".to_string(), "disk full".to_string())];
+
+    let refused = switch_settle(&mut app, request(id, &root), failed);
+    settle(&mut app, refused);
+
+    assert!(app.document_state.branch_switch.is_none());
+    assert!(app.ui_state.project_git.parked.is_none());
+    assert!(app.ui_state.project_git.saving.is_empty());
+    assert!(
+        app.document_view.error_notice.is_some(),
+        "the Save All failure notice names what did not save"
+    );
+    assert!(
+        app.ui_state
+            .project_git
+            .repo(id)
+            .is_none_or(|repo| repo.switching.is_none())
+    );
+}
+
+/// Nothing dirty: the switch starts at once on the Project tab.
+#[test]
+fn a_clean_project_tab_switch_starts_at_once() {
+    let (mut app, id, root) = app();
+
+    let _ = app.request_branch_switch(request(id, &root));
+
+    assert_eq!(app.document_state.branch_switch, Some(root));
+    let repo = app.ui_state.project_git.repo(id).unwrap();
+    assert_eq!(repo.switching.as_deref(), Some("other"));
+    assert_eq!(repo.block, None);
+    assert!(app.ui_state.project_git.parked.is_none());
+}
+
+/// Nothing dirty: the switch starts at once from the History panel.
+#[test]
+fn a_clean_history_switch_starts_at_once() {
+    let (mut app, id, root) = app();
+    app.document_view.history.ui.switcher_open = true;
+
+    let _ = app.request_branch_switch(SwitchRequest {
+        surface: SwitchSurface::History,
+        ..request(id, &root)
+    });
+
+    assert_eq!(app.document_state.branch_switch, Some(root));
+    assert!(!app.document_view.history.ui.switcher_open);
+    assert!(app.ui_state.project_git.repo(id).is_none());
+}
+
+/// Unsaved edits stop the switch, and only the surface that asked hears why.
+#[test]
+fn unsaved_edits_block_the_switch_on_the_asking_surface() {
+    let (mut app, id, root) = app();
+    app.document_state
+        .mark_document_dirty(&root.join("a.snxsch"));
+
+    let _ = app.request_branch_switch(request(id, &root));
+    assert!(app.document_state.branch_switch.is_none());
+    assert_eq!(
+        app.ui_state.project_git.repo(id).unwrap().block,
+        Some(SwitchBlock::UnsavedEdits("a.snxsch".into()))
+    );
+    assert_eq!(app.document_view.history.ui.switch_block, None);
+
+    let _ = app.request_branch_switch(SwitchRequest {
+        surface: SwitchSurface::History,
+        ..request(id, &root)
+    });
+    assert!(app.document_state.branch_switch.is_none());
+    assert_eq!(
+        app.document_view.history.ui.switch_block,
+        Some(SwitchBlock::UnsavedEdits("a.snxsch".into()))
+    );
+}
+
+/// Cancel at the unsaved prompt: closing the switcher drops the offer, and
+/// a late Save and switch press neither saves nor switches.
+#[test]
+fn cancel_at_the_unsaved_prompt_saves_and_switches_nothing() {
+    let (mut app, id, root) = app();
+    let sheet = root.join("a.snxsch");
+    app.document_state.mark_document_dirty(&sheet);
+    send(&mut app, ProjectGitMsg::SwitcherToggled { project_id: id });
+    let _ = app.request_branch_switch(request(id, &root));
+    let pick = app.ui_state.project_git.pick;
+    send(
+        &mut app,
+        ProjectGitMsg::SwitchChecked {
+            request: Box::new(request(id, &root)),
+            pick,
+            result: Ok(true),
+        },
+    );
+    assert!(app.ui_state.project_git.offers_save_and_switch(id));
+
+    send(&mut app, ProjectGitMsg::SwitcherToggled { project_id: id });
+    send(&mut app, ProjectGitMsg::SaveAndSwitchPressed);
+
+    assert!(!app.ui_state.project_git.offers_save_and_switch(id));
+    assert!(
+        app.ui_state.project_git.saving.is_empty(),
+        "no Save and switch Save All started"
+    );
+    assert!(!app.document_state.document_saves.is_saving(&sheet));
+    assert!(app.document_state.branch_switch.is_none());
+    assert!(app.ui_state.project_git.parked.is_none());
+    assert!(app.document_state.is_document_dirty(&sheet));
+}
+
+/// Today's behaviour, pinned: a branch picked while a Save and switch Save
+/// All writes does not replace the switch that Save All waits for. When it
+/// settles, the first pick's target is checked out, not the later one.
+/// The bug and the decision it needs are #3263; its fix flips this test.
+#[test]
+fn a_pick_during_save_and_switch_still_switches_to_the_first_target_today() {
+    let (mut app, id, root) = app();
+    let sheet = root.join("a.snxsch");
+    app.document_state.mark_document_dirty(&sheet);
+    let first = SwitchRequest {
+        target: BranchTarget::Local("b".into()),
+        ..request(id, &root)
+    };
+    let _ = app.request_branch_switch(first.clone());
+    let pick = app.ui_state.project_git.pick;
+    send(
+        &mut app,
+        ProjectGitMsg::SwitchChecked {
+            request: Box::new(first),
+            pick,
+            result: Ok(true),
+        },
+    );
+    send(&mut app, ProjectGitMsg::SaveAndSwitchPressed);
+    let ticket = app.ui_state.project_git.saving_ticket;
+
+    let _ = app.request_branch_switch(SwitchRequest {
+        target: BranchTarget::Local("c".into()),
+        ..request(id, &root)
+    });
+    app.document_state.clear_document_dirty(&sheet);
+    settle(&mut app, settle_of(ticket, Vec::new()));
+
+    assert_eq!(app.document_state.branch_switch, Some(root));
+    let repo = app.ui_state.project_git.repo(id).unwrap();
+    assert_eq!(repo.switching.as_deref(), Some("b"));
 }
