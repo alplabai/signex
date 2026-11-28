@@ -14,7 +14,6 @@ use signex_types::schematic::{
 use super::{Origin, Outcome, TestAdapter};
 use crate::app::{Message, Signex, TabKind, WindowMsg};
 use crate::canvas::CanvasEvent;
-use crate::persist::{ContentHash, DiskDrift};
 
 /// The rectangle the Properties test types into.
 const RECT: u128 = 0x2EC7;
@@ -293,9 +292,16 @@ fn render_snapshot_at_rest_after_a_reload_from_disk() {
     let a = fx.a.clone();
     fx.place_text(&a, Origin::Person);
     std::fs::write(&a, sheet_text(2)).expect("change the file under the open sheet");
-    let app = &mut fx.adapter.app;
-    app.record_disk_baseline(&a, ContentHash::of(b"as opened"));
-    app.handle_save_found_disk_drift(a.clone(), DiskDrift::Changed);
+    // The save finds the drift itself and puts up the card.
+    fx.run(
+        "save_document",
+        &[&format!("document={}", a.display())],
+        Origin::Person,
+    );
+    assert!(
+        fx.app().document_view.error_notice.is_some(),
+        "the card is up"
+    );
     fx.send(Message::Overlay(
         crate::app::OverlayMsg::DiskConflictReloadChosen,
     ));
@@ -369,29 +375,114 @@ fn render_snapshot_with_a_pcb_tab_active_is_none_and_erc_files_nothing_under_the
     assert!(!a.is_empty(), "a's finding is filed under a");
 }
 
-/// The undocked sheet's own canvas is level with its engine, and the pair
-/// ERC reads (main's) stays at rest while the undocked window has the focus.
+impl Fixture {
+    /// Undock the tab showing `path` and focus its window; the window's id.
+    fn undock(&mut self, path: &Path) -> iced::window::Id {
+        let index = (self.app().document_state.tabs.iter())
+            .position(|tab| tab.path == path)
+            .expect("the sheet's tab");
+        self.send(Message::Window(WindowMsg::UndockTab(index)));
+        let window = (self.app().interaction_state.canvases.keys().next().copied())
+            .expect("the undocked window has a canvas");
+        self.send(Message::Window(WindowMsg::WindowFocused(window)));
+        window
+    }
+
+    /// Move the wire of the sheet in `window` 10.16 mm right, from its canvas.
+    fn move_wire_in(&mut self, window: iced::window::Id) {
+        for event in [
+            CanvasEvent::Clicked {
+                world_x: 20.32,
+                world_y: 10.16,
+            },
+            CanvasEvent::MoveSelected {
+                dx: 10.16,
+                dy: 0.0,
+                connections: crate::canvas::MoveConnections::Preference,
+            },
+        ] {
+            self.send(Message::CanvasEventInWindow {
+                window_id: window,
+                event,
+            });
+        }
+    }
+
+    /// Undo or redo typed in `window` (the history-step route, #1546).
+    fn step_in(&mut self, window: iced::window::Id, id: &str) {
+        let command = crate::keymap::AppCommandId::new(id).expect("an id");
+        let args = crate::app::command::CommandArgs::none();
+        let app = &mut self.adapter.app;
+        let (outcome, task) = app.dispatch_command_reporting(&command, args, Some(window));
+        assert!(
+            matches!(outcome, crate::app::command::CommandOutcome::Ran),
+            "{id} runs in the window"
+        );
+        (self.adapter.driver.settle(app, task)).expect("its work finishes");
+    }
+
+    fn wire_start_x(&self, path: &Path) -> f64 {
+        self.app().document_state.engines[path].document().wires[0]
+            .start
+            .x
+    }
+
+    /// The canvas of `window` draws its sheet as the engine holds it.
+    fn assert_window_level(&self, window: iced::window::Id, path: &Path, state: &str) {
+        let app = self.app();
+        let own = (app.interaction_state.canvases[&window].active_snapshot())
+            .unwrap_or_else(|| panic!("{state}: the undocked canvas draws no sheet"));
+        assert!(
+            same(own, app.document_state.engines[path].document()),
+            "{state}: the undocked canvas is not level with its engine"
+        );
+    }
+}
+
+/// An edit, undo and redo made in the focused undocked window of b swap b
+/// into the main slots while they run; main's tab (a) comes back and its
+/// snapshot stays a's engine document.
 #[test]
-fn render_snapshot_at_rest_with_a_detached_sheet_window_focused() {
+fn render_snapshot_at_rest_after_edits_in_a_focused_detached_sheet_window() {
     let mut fx = fixture();
-    let b = fx.b.clone();
-    let index = (fx.app().document_state.tabs.iter())
-        .position(|tab| tab.path == b)
-        .expect("b's tab");
-    fx.send(Message::Window(WindowMsg::UndockTab(index)));
-    let window = (fx.app().interaction_state.canvases.keys().next().copied())
-        .expect("the undocked window has a canvas");
-    fx.send(Message::Window(WindowMsg::WindowFocused(window)));
-    fx.place_text(&b, Origin::Agent);
-    assert_eq!(fx.notes(&b), 1, "the edit landed on the undocked sheet");
-    let app = fx.app();
-    let own = (app.interaction_state.canvases[&window].active_snapshot())
-        .expect("the undocked canvas draws a sheet");
-    assert!(
-        same(own, app.document_state.engines[&b].document()),
-        "the undocked canvas is level with b's engine"
-    );
-    assert_at_rest(app, "with a detached sheet window focused");
+    let (a, b) = (fx.a.clone(), fx.b.clone());
+    let window = fx.undock(&b);
+    assert_eq!(erc_pair(fx.app()).0, a.as_path(), "main shows a");
+    for (step, start_x) in [("edit", 20.32), ("undo", 10.16), ("redo", 20.32)] {
+        match step {
+            "edit" => fx.move_wire_in(window),
+            id => fx.step_in(window, id),
+        }
+        assert_eq!(fx.wire_start_x(&b), start_x, "{step} reached b");
+        assert_eq!(fx.wire_start_x(&a), 10.16, "{step} left a alone");
+        assert_eq!(erc_pair(fx.app()).0, a.as_path(), "{step}: main is on a");
+        assert_at_rest(fx.app(), &format!("after {step} in b's window"));
+        fx.assert_window_level(window, &b, step);
+    }
+}
+
+/// The only docked tab undocked: main keeps showing the sheet the window
+/// edits, so the main canvas is refreshed after each in-window step.
+#[test]
+fn render_snapshot_at_rest_when_main_shows_the_sheet_its_detached_window_edits() {
+    let mut fx = fixture();
+    let a = fx.a.clone();
+    for path in [fx.board.clone(), fx.b.clone()] {
+        fx.adapter.activate(&path).expect("a tab");
+        fx.run("close_active_document", &[], Origin::Person);
+    }
+    assert_eq!(fx.app().document_state.tabs.len(), 1, "only a is left");
+    let window = fx.undock(&a);
+    assert_eq!(erc_pair(fx.app()).0, a.as_path(), "main still shows a");
+    for (step, start_x) in [("edit", 20.32), ("undo", 10.16), ("redo", 20.32)] {
+        match step {
+            "edit" => fx.move_wire_in(window),
+            id => fx.step_in(window, id),
+        }
+        assert_eq!(fx.wire_start_x(&a), start_x, "{step} reached a");
+        assert_at_rest(fx.app(), &format!("after {step} in a's window"));
+        fx.assert_window_level(window, &a, step);
+    }
 }
 
 /// Mid-drag the dragged item is drawn as a preview over the canvas; the
@@ -418,7 +509,15 @@ fn render_snapshot_mid_drag_still_equals_the_engine_today() {
         }));
         fx.send(Message::Ui(crate::app::UiMsg::DragMove(x, 15.24)));
     }
-    assert_at_rest(fx.app(), "mid-drag");
+    let app = fx.app();
+    let (_, snapshot) = erc_pair(app);
+    let snapshot = snapshot.expect("a snapshot");
+    for sheet in [snapshot, app.document_state.engines[&fx.a].document()] {
+        let wire = &sheet.wires[0];
+        assert_eq!((wire.start.x, wire.start.y), (10.16, 10.16), "not moved");
+        assert_eq!((wire.end.x, wire.end.y), (30.48, 10.16), "not moved");
+    }
+    assert_at_rest(app, "mid-drag");
 }
 
 /// A typed, uncommitted value in Properties is previewed in the engine
@@ -426,12 +525,19 @@ fn render_snapshot_mid_drag_still_equals_the_engine_today() {
 #[test]
 fn render_snapshot_during_a_live_drawing_edit_still_equals_the_engine_today() {
     let mut fx = fixture();
-    let app = &mut fx.adapter.app;
-    app.interaction_state.active_canvas_mut().selected = vec![SelectedItem::new(
-        uuid::Uuid::from_u128(RECT),
-        SelectedKind::Drawing,
-    )];
-    app.update_selection_info();
+    // A click on the rectangle's left edge selects it.
+    fx.send(Message::CanvasEvent(CanvasEvent::Clicked {
+        world_x: 100.0,
+        world_y: 105.0,
+    }));
+    assert_eq!(
+        fx.app().interaction_state.active_canvas().selected,
+        vec![SelectedItem::new(
+            uuid::Uuid::from_u128(RECT),
+            SelectedKind::Drawing
+        )],
+        "the click selected the rectangle"
+    );
     fx.send(Message::Dock(crate::dock::DockMessage::Panel(
         crate::panels::PanelMsg::DrawingFieldTyping(
             crate::panels::DrawingFieldId::RectWidth,
