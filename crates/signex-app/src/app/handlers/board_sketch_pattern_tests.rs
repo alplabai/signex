@@ -123,7 +123,7 @@ fn a_board_hole_pattern_bakes_a_hole_per_instance_without_a_pad_warning() {
             !warnings.iter().any(|w| matches!(
                 w,
                 SketchWarning::Bake(
-                    BakeWarning::SourceNotAPad { .. }
+                    BakeWarning::SourceNotPadOrSilk { .. }
                         | BakeWarning::ArraySourceMissing { .. }
                         | BakeWarning::ArrayOverCap { .. }
                         | BakeWarning::ArrayCountOverflows { .. }

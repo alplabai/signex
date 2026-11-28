@@ -278,7 +278,8 @@ fn kind_label(kind: &ArrayKind) -> ArrayLabel {
 /// Bake the instances pattern `id` places itself into `out`. A plain array
 /// (one that repeats no other pattern) warns by its kind and, as a lone pad
 /// does, refuses a source with no position; a linked pattern or a mirror
-/// warns and is skipped.
+/// warns and is skipped. A silk source writes no pads: the silk bake repeats
+/// it (#3244); any other source warns and is skipped.
 pub(crate) fn bake_pattern(
     id: ArrayId,
     sketch: &SketchData,
@@ -305,12 +306,18 @@ pub(crate) fn bake_pattern(
                 label: kind_label(&array.kind),
                 source,
             },
-            None => super::not_a_pad(label, sketch, solve, source),
+            None => super::not_pad_or_silk(label, sketch, solve, source),
         });
         return Ok(());
     };
     let Some(pad) = entity.pad.as_ref() else {
-        warnings.push(super::not_a_pad(label, sketch, solve, source));
+        if bakes_silk(entity) {
+            // The silk bake writes its instances (`silk::bake_silk`, #3244);
+            // the walk here says why a pattern does not expand.
+            Walk::new(sketch, solve, params_ast, warnings).expand(id)?;
+        } else {
+            warnings.push(super::not_pad_or_silk(label, sketch, solve, source));
+        }
         return Ok(());
     };
     let at = point_xy(source, &solve.result.state, &solve.result.index, sketch);
@@ -343,6 +350,14 @@ pub(crate) fn bake_pattern(
     super::overrides::bake_instances(
         &source, &expansion, sketch, solve, params_ast, out, warnings,
     )
+}
+
+/// Whether `entity` bakes silk on its own, so its patterns repeat it there.
+fn bakes_silk(entity: &signex_sketch::entity::Entity) -> bool {
+    entity
+        .silk
+        .as_ref()
+        .is_some_and(|attr| entity.bakes_silk_on(attr.layer))
 }
 
 /// Bake every live mirror's instances into `out`.

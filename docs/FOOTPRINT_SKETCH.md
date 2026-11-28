@@ -813,6 +813,21 @@ with the per-instance spacing and the sweep's written unit; a slot the
 suppression list holds back draws as suppressed, and a slot the mask drops
 has no ring.
 
+### What a pattern repeats {#what-a-pattern-repeats}
+
+A footprint pattern repeats what its source bakes alone (mockup row 191,
+#3244). A pad source bakes a pad per instance. A silk source (a circle,
+line or arc on Top or Bottom silk) bakes the same silk graphic per
+instance, each marked with the source entity, so a re-bake replaces them
+all (`signex_bake::silk`, through `array::source_places`, the walk the board
+bake uses for its patterned items). A reflected arc keeps its sweep. A
+pattern that does not expand bakes its silk source once, as a pad source
+does. Only a pad and silk bake per entity in a footprint: every other role
+refuses a lone circle, so a pattern of any other source is skipped with "the
+source is neither a pad nor silk" (`BakeWarning::SourceNotPadOrSilk`; it read
+"the source is not a pad" before, and a silk circle's pattern baked one
+circle).
+
 ## Per-pad overrides {#per-pad-overrides}
 
 Decision 9 (Caner, 2026-11-20, mockup row 192, item D1). Editing a Pads-mode

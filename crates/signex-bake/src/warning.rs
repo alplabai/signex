@@ -330,8 +330,9 @@ pub enum BakeWarning {
         label: ArrayLabel,
         source: SketchEntityId,
     },
-    /// A footprint pattern repeats pads only.
-    SourceNotAPad {
+    /// A footprint pattern repeats a pad or silk only: its source is
+    /// neither (#3244).
+    SourceNotPadOrSilk {
         pattern: PatternLabel,
         name: SourceName,
     },
