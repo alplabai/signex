@@ -5,10 +5,10 @@
 //! reason.
 
 use iced::Task;
-use signex_i18n::{ids, t};
+use signex_i18n::{I18n, ids, t};
 
 use super::VariantPartEditMsg;
-use super::candidates::alternate_values;
+use super::candidates::{Candidate, alternate_values};
 use super::state::{CandidateRead, VariantPartEdit};
 use crate::app::project_tab::{alternate_parameters, variant_parameters_command};
 use crate::app::{Message, Signex};
@@ -145,14 +145,8 @@ impl Signex {
             part.this_part.designator.clone(),
             part.variant.clone(),
         );
-        let done = t!(
-            self.ui_state.i18n,
-            ids::VARIANT_EDIT_ALTERNATE_DONE,
-            "part" => designator,
-            "mpn" => mpn,
-            "variant" => variant
-        );
-        self.finish_variant_part_edit(project, &command, done.into_string());
+        let done = alternate_done(&self.ui_state.i18n, &designator, picked, &variant);
+        self.finish_variant_part_edit(project, &command, done);
     }
 
     /// Give the popover's parameter `value` in its scope, or the Base value
@@ -242,4 +236,55 @@ impl Signex {
         popover.parameters_open = false;
         popover.problem = None;
     }
+}
+
+/// The Messages line for an applied alternate (#3139): the part is named by
+/// its part number, else by its value and its row's internal number, else by
+/// its value alone.
+pub(super) fn alternate_done(
+    i18n: &I18n,
+    designator: &str,
+    candidate: &Candidate,
+    variant: &str,
+) -> String {
+    let (mpn, row, value) = (
+        candidate.mpn.trim(),
+        candidate.internal_pn.trim(),
+        candidate.value.trim(),
+    );
+    let line = if !mpn.is_empty() {
+        t!(
+            i18n,
+            ids::VARIANT_EDIT_ALTERNATE_DONE,
+            "part" => designator,
+            "mpn" => mpn,
+            "variant" => variant
+        )
+    } else if !row.is_empty() && !value.is_empty() {
+        t!(
+            i18n,
+            ids::VARIANT_EDIT_ALTERNATE_DONE_ROW,
+            "part" => designator,
+            "value" => value,
+            "row" => row,
+            "variant" => variant
+        )
+    } else if !row.is_empty() {
+        t!(
+            i18n,
+            ids::VARIANT_EDIT_ALTERNATE_DONE_ROW_ONLY,
+            "part" => designator,
+            "row" => row,
+            "variant" => variant
+        )
+    } else {
+        t!(
+            i18n,
+            ids::VARIANT_EDIT_ALTERNATE_DONE_VALUE,
+            "part" => designator,
+            "value" => value,
+            "variant" => variant
+        )
+    };
+    line.into_string()
 }

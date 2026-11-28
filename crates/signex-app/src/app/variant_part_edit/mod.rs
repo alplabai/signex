@@ -21,6 +21,8 @@ mod popover;
 mod state;
 mod update;
 #[cfg(test)]
+mod alternate_done_tests;
+#[cfg(test)]
 mod update_tests;
 #[cfg(test)]
 mod view_tests;

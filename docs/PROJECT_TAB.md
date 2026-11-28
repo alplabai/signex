@@ -354,7 +354,10 @@ before a compile. Code: `crates/signex-app/src/app/variant_part_edit/`.
   part is `SetVariantPartParameters` or `SetVariantPartParameter`, every
   channel's copy `SetVariantPartsParameters`. Each is one step of the General
   history. A refusal keeps the card open with its reason; Esc and a click
-  outside cancel.
+  outside cancel. After an Apply, Messages names the part the variant now
+  uses by its part number ("R1 uses ERJ-2RKF1002X in Variant 1."); a row
+  without one by its value and the row's internal number ("R1 uses 10k (row
+  RES-0402-10K) in Variant 1."), else by its value alone (#3139).
 - **Canvas marks.** In the active variant a part with an alternate draws a
   small `alt` tag by its designator, and a part with a value of its own a
   `Δ` by its value; the value itself draws in the accent (the theme's
