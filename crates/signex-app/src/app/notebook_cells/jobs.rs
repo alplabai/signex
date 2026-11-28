@@ -86,20 +86,25 @@ impl RunJob {
             .map(DesignInputs::values)
             .unwrap_or_else(DesignValues::new);
         let on_disk = read_cells_on_disk(&self.project_dir, &self.cells);
-        if self.checked.as_ref() != Some(&on_disk.inputs) {
+        // The helpers could not be checked (bytecode, a link out, too many,
+        // unreadable): nothing runs, and the tab says why (fail closed).
+        let refused = on_disk.problem.clone();
+        let changed = (self.checked.as_ref() != Some(&on_disk.inputs) && refused.is_none())
+            .then(|| on_disk.inputs.clone());
+        if refused.is_some() || changed.is_some() {
             return RanCells {
                 report: RunReport {
                     trigger: self.trigger,
                     runtime: runtime.status(),
-                    needs_trust: true,
+                    needs_trust: changed.is_some(),
                     unknown_cell: None,
                     cells: Vec::new(),
                     summary: CellSummary::of(&[]),
                 },
                 runtime,
                 saved: Ok(()),
-                worker_problem: None,
-                changed: Some(on_disk.inputs),
+                worker_problem: refused,
+                changed,
             };
         }
         // Only results the app wrote, with these helpers (Caner, 2026-11-28).

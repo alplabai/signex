@@ -18,7 +18,7 @@ use signex_notebook::cell::{
 };
 
 use crate::confine;
-use crate::folders::{linked_cell_folder, make_real_folder};
+use crate::folders::{hard_linked_file, linked_cell_folder, make_real_folder};
 use crate::install::InstalledRuntime;
 use crate::limits::CellLimits;
 use crate::protocol::{WORKER_PROTOCOL, WorkerReply, WorkerRequest};
@@ -163,6 +163,19 @@ impl ProcessRunner {
             return worker_failed(WorkerProblem::ScratchFolder {
                 why: error.to_string(),
             });
+        }
+        // A file in a write folder with another name (a hard link a
+        // received project brought) would let a cell write that other
+        // name, the notebook perhaps: no run (review of the 2026-11-28
+        // rulings, M1).
+        // And no helper file under notebook/ that could not be checked
+        // (bytecode, a link out, too many, unreadable): the app asked about
+        // the helpers it could hash, so no cell runs past what it could not
+        // (review of the 2026-11-28 rulings, M2 and M3).
+        let checked = hard_linked_file(&project)
+            .and_then(|()| crate::helpers::notebook_helpers(&project).map(drop));
+        if let Err(problem) = checked {
+            return worker_failed(problem);
         }
         // Matplotlib's settings and caches: the app's own folder outside the
         // project, never one a received project brought.

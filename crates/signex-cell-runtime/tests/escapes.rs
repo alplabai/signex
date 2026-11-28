@@ -18,8 +18,8 @@ use signex_cell_runtime::{
     CellLimits, InstalledRuntime, ProcessRunner, StopFlag, cells_run_here, open_runtime,
 };
 use signex_notebook::cell::{
-    CellError, CellRun, CellRunner, Field, InputValue, Quantity, RefusalKind, RunOutput,
-    SandboxPolicy, Unit, cells_in,
+    CellError, CellRun, CellRunner, Field, HelperIssue, InputValue, Quantity, RefusalKind,
+    RunOutput, SandboxPolicy, Unit, WorkerProblem, cells_in,
 };
 
 const RUNTIME_VAR: &str = "SIGNEX_TEST_PYTHON_RUNTIME";
@@ -944,4 +944,114 @@ fn a_signex_document_folder_and_a_folder_rename_are_refused() {
     );
     assert_refused(&rename, RefusalKind::MoveFolder);
     assert!(project.path("notebook/chapters").exists());
+}
+
+/// Review of the 2026-11-28 rulings, M1: a hard link a received project
+/// brought into `notebook/cell-output/`, to the notebook, would let a cell
+/// write the notebook past Landlock (which holds paths): no cell runs,
+/// the file is named, and the notebook is as it was.
+#[cfg(unix)]
+#[test]
+fn a_hard_link_into_the_notebook_runs_no_cell() {
+    let rt = needs_runtime!("a_hard_link_into_the_notebook_runs_no_cell");
+    let project = Project::new();
+    let notebook = project.path("notebook/design.snxnbk");
+    std::fs::write(&notebook, "kept\n").unwrap();
+    let planted = project.path("notebook/cell-output/planted.csv");
+    std::fs::hard_link(&notebook, &planted).unwrap();
+    let output = run(
+        rt,
+        &project,
+        "open('notebook/cell-output/planted.csv', 'w').write('gone')",
+    );
+    match &output.error {
+        Some(CellError::Worker {
+            problem: WorkerProblem::HardLinkedFile { path },
+        }) => assert!(path.ends_with("planted.csv"), "{path}"),
+        other => panic!("not refused for the hard link: {other:?}"),
+    }
+    assert_eq!(std::fs::read_to_string(&notebook).unwrap(), "kept\n");
+}
+
+/// Review of the 2026-11-28 rulings, M2: bytecode or a zip a project ships
+/// never imports in place of the source. In `notebook/`, where the answer's
+/// hash looks, it stops the run, named; elsewhere on `sys.path` the worker
+/// imports source only: an unchecked-hash `__pycache__` file does not
+/// shadow its `.py`, a sourceless `.pyc` and a zip do not import at all.
+#[test]
+fn bytecode_and_zips_a_project_ships_do_not_import() {
+    let rt = needs_runtime!("bytecode_and_zips_a_project_ships_do_not_import");
+    let project = Project::new();
+    // The runtime's own bytecode and zip, made by a cell in its folder.
+    let made = run(
+        rt.clone(),
+        &project,
+        "import py_compile, zipfile, sys\n\
+         open('notebook/cell-output/helpers.py', 'w').write('X = 2\\n')\n\
+         py_compile.compile('notebook/cell-output/helpers.py', \
+         cfile='notebook/cell-output/helpers.pyc', doraise=True, \
+         invalidation_mode=py_compile.PycInvalidationMode.UNCHECKED_HASH)\n\
+         with zipfile.ZipFile('notebook/cell-output/z.zip', 'w') as z:\n    \
+         z.writestr('zipped.py', 'X = 3\\n')\n\
+         print(f'cpython-{sys.version_info[0]}{sys.version_info[1]}')",
+    );
+    assert_eq!(made.error, None, "{made:?}");
+    let tag = made.stdout.trim().to_string();
+    let out = project.path("notebook/cell-output");
+    let bytecode = std::fs::read(out.join("helpers.pyc")).unwrap();
+    let zipped = std::fs::read(out.join("z.zip")).unwrap();
+    for name in ["helpers.py", "helpers.pyc", "z.zip"] {
+        std::fs::remove_file(out.join(name)).unwrap();
+    }
+    std::fs::create_dir_all(project.path("lib/__pycache__")).unwrap();
+    std::fs::write(project.path("lib/helpers.py"), "X = 1\n").unwrap();
+    std::fs::write(
+        project.path(&format!("lib/__pycache__/helpers.{tag}.pyc")),
+        &bytecode,
+    )
+    .unwrap();
+    std::fs::write(project.path("lib/evil.pyc"), &bytecode).unwrap();
+    std::fs::write(project.path("lib.zip"), &zipped).unwrap();
+    let source = run(
+        rt.clone(),
+        &project,
+        "import sys\nsys.path.insert(0, 'lib')\nimport helpers\nprint(helpers.X)",
+    );
+    assert_eq!(source.error, None, "{source:?}");
+    assert_eq!(
+        source.stdout.trim(),
+        "1",
+        "the source, not the shipped bytecode"
+    );
+    assert_failed(&run(
+        rt.clone(),
+        &project,
+        "import sys\nsys.path.insert(0, 'lib')\nimport evil",
+    ));
+    assert_failed(&run(
+        rt.clone(),
+        &project,
+        "import sys\nsys.path.insert(0, 'lib.zip')\nimport zipped\nprint(zipped.X)",
+    ));
+    // Under notebook/: the run stops before the cell, and says why.
+    std::fs::create_dir_all(project.path("notebook/__pycache__")).unwrap();
+    std::fs::write(
+        project.path(&format!("notebook/__pycache__/helpers.{tag}.pyc")),
+        &bytecode,
+    )
+    .unwrap();
+    let stopped = run(rt, &project, "print('ran')");
+    assert!(
+        matches!(
+            &stopped.error,
+            Some(CellError::Worker {
+                problem: WorkerProblem::HelperFiles {
+                    issue: HelperIssue::Bytecode,
+                    ..
+                }
+            })
+        ),
+        "{stopped:?}"
+    );
+    assert!(!stopped.stdout.contains("ran"));
 }

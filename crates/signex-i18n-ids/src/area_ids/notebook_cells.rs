@@ -57,6 +57,12 @@ define_ids! {
     NOTEBOOK_CELLS_WORKER_WEAK_LANDLOCK = "notebook-cells-worker-weak-landlock";
     NOTEBOOK_CELLS_WORKER_READ_IMPLIES_EXEC = "notebook-cells-worker-read-implies-exec";
     NOTEBOOK_CELLS_WORKER_HIDDEN_TASKS = "notebook-cells-worker-hidden-tasks";
+    NOTEBOOK_CELLS_WORKER_HARD_LINKED_FILE = "notebook-cells-worker-hard-linked-file";
+    NOTEBOOK_CELLS_WORKER_HELPERS_TOO_MANY = "notebook-cells-worker-helpers-too-many";
+    NOTEBOOK_CELLS_WORKER_HELPERS_TOO_LARGE = "notebook-cells-worker-helpers-too-large";
+    NOTEBOOK_CELLS_WORKER_HELPERS_UNREADABLE = "notebook-cells-worker-helpers-unreadable";
+    NOTEBOOK_CELLS_WORKER_HELPERS_LINK = "notebook-cells-worker-helpers-link";
+    NOTEBOOK_CELLS_WORKER_HELPERS_BYTECODE = "notebook-cells-worker-helpers-bytecode";
     NOTEBOOK_CELLS_WORKER_TEXT_CUT = "notebook-cells-worker-text-cut";
     NOTEBOOK_CELLS_WORKER_FIGURE_TOO_LARGE = "notebook-cells-worker-figure-too-large";
     NOTEBOOK_CELLS_WORKER_TOO_MANY_FIGURES = "notebook-cells-worker-too-many-figures";

@@ -101,6 +101,49 @@ pub enum WorkerProblem {
         "{folder} holds too many files (more than {limit} in the cell folders) for cells to run"
     )]
     TooManyEntries { folder: String, limit: u64 },
+    /// A file in a folder a cell writes in has another name (a hard link a
+    /// received project brought): a write to it would land on its other
+    /// name, the notebook perhaps, past every folder rule (review of the
+    /// 2026-11-28 rulings, M1).
+    #[error(
+        "{path} has another name elsewhere (a hard link), so a cell could write through it; cells do not run while it is there"
+    )]
+    HardLinkedFile { path: String },
+    /// The files under `notebook/` a cell may import could not all be
+    /// read for the run's question, or one is of a kind no cell imports
+    /// from a project: no cell runs (review of the 2026-11-28 rulings, M2
+    /// and M3).
+    #[error("{}", helper_sentence(*.issue, .path))]
+    HelperFiles { path: String, issue: HelperIssue },
+}
+
+/// Why the helper files under `notebook/` stop a run.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum HelperIssue {
+    /// More entries under `notebook/` than are read for the question.
+    TooMany,
+    /// A helper file, or all of them together, past the size read.
+    TooLarge,
+    /// A folder or file could not be read.
+    Unreadable,
+    /// `notebook/` is a link, or a link there leads out of the project
+    /// (or nowhere) where a cell could import through it.
+    Link,
+    /// Compiled or packed Python (`__pycache__`, `.pyc`, `.zip`, `.whl`,
+    /// `.egg`), which would import over the source the person can read.
+    Bytecode,
+}
+
+fn helper_sentence(issue: HelperIssue, path: &str) -> String {
+    let why = match issue {
+        HelperIssue::TooMany => "holds too many files to check before cells run",
+        HelperIssue::TooLarge => "holds Python files too large to check before cells run",
+        HelperIssue::Unreadable => "could not be read to check it before cells run",
+        HelperIssue::Link => "is a link that leads out of the project or nowhere",
+        HelperIssue::Bytecode => "is compiled or packed Python, which cells do not import",
+    };
+    format!("{path} {why}; cells do not run")
 }
 
 /// Which output limit a cell's answer went past.
@@ -138,6 +181,7 @@ impl WorkerProblem {
                 | WorkerProblem::WeakLandlock
                 | WorkerProblem::ReadImpliesExec
                 | WorkerProblem::HiddenTasks
+                | WorkerProblem::HardLinkedFile { .. }
                 | WorkerProblem::LinkedFolder { .. }
         )
     }
@@ -224,6 +268,7 @@ mod tests {
             WorkerProblem::WeakLandlock,
             WorkerProblem::ReadImpliesExec,
             WorkerProblem::HiddenTasks,
+            WorkerProblem::HardLinkedFile { path: "n".into() },
             WorkerProblem::LinkedFolder { path: "n".into() },
         ];
         assert!(own.iter().all(WorkerProblem::worker_may_send));
@@ -248,6 +293,10 @@ mod tests {
             WorkerProblem::TooManyEntries {
                 folder: "n".into(),
                 limit: 1,
+            },
+            WorkerProblem::HelperFiles {
+                path: "notebook/__pycache__".into(),
+                issue: HelperIssue::Bytecode,
             },
         ];
         assert!(!not_its.iter().any(WorkerProblem::worker_may_send));

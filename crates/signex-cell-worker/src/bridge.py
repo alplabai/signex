@@ -190,8 +190,32 @@ def prepare(request_json):
     threading.stack_size(CELL_THREAD_STACK)
     # The start-up ran in an empty folder of the app's; the cell runs in
     # its project, where its relative paths are taken from.
+    _source_imports_only()
     os.chdir(request["roots"]["project"])
     return state
+
+
+def _source_imports_only():
+    """From the cell on, Python imports source only: no bytecode a project
+    ships (`__pycache__/*.pyc`, a sourceless `.pyc`) and no zip archive
+    takes the place of the source the person can read, wherever it is on
+    `sys.path` (review of the 2026-11-28 rulings, M2). With no cache tag
+    importlib neither looks up nor writes bytecode at all (stronger than a
+    `pycache_prefix`, which would still read from it); the path hooks keep
+    the source and extension loaders only (extensions load only through
+    the hook's own rules). The runtime's own modules were loaded before."""
+    import importlib.machinery as machinery
+
+    sys.dont_write_bytecode = True
+    sys.implementation.cache_tag = None
+    sys.pycache_prefix = os.getcwd()
+    sys.path_hooks[:] = [
+        machinery.FileFinder.path_hook(
+            (machinery.ExtensionFileLoader, machinery.EXTENSION_SUFFIXES),
+            (machinery.SourceFileLoader, machinery.SOURCE_SUFFIXES),
+        )
+    ]
+    sys.path_importer_cache.clear()
 
 
 def _pin_matplotlibrc():

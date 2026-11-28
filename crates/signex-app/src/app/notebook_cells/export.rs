@@ -126,18 +126,26 @@ pub(crate) struct ExportRunner {
 
 /// Blocking: the runner an export of `notebook` with `cells` uses, the
 /// trust it runs with, and why it does not run them when it does not.
+/// `on_disk` is the project's cells as the export read them, once
+/// (review of the 2026-11-28 rulings, m1): helper files that could not be
+/// checked run no cell (fail closed).
 pub(crate) fn export_runner(
     plan: &ExportCellsPlan,
     project_dir: &Path,
     notebook: &Path,
     cells: &[PythonCell],
+    on_disk: &super::results::CellsOnDisk,
 ) -> ExportRunner {
     // A run that may not start still names the runtime, so its cells read
     // "waiting for permission", not "no Python runtime"; `run_cells` runs
     // nothing without trust.
-    let on_disk = super::read_cells_on_disk(project_dir, cells);
-    let trust = plan.trust(notebook, project_dir, &on_disk.inputs);
-    let helpers = on_disk.inputs.helpers;
+    let trust = if let Some(problem) = &on_disk.problem {
+        crate::diagnostics::log_warning(format!("[notebook] {problem}"));
+        Trust::Unasked
+    } else {
+        plan.trust(notebook, project_dir, &on_disk.inputs)
+    };
+    let helpers = on_disk.inputs.helpers.clone();
     let runtime = check_runtime(runtime_data_dir().as_deref());
     let not_run = if cells.is_empty() {
         None

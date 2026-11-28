@@ -199,7 +199,6 @@ fn build(request: &BuildRequest, design: Option<&DesignInputs>) -> Result<BuiltP
     };
     let values = &values;
     let ident = pdf_ident(&request.project_name, &request.notebook);
-    let mut cache = crate::app::notebook_cells::read_cache(&request.project_dir);
     let policy = SandboxPolicy::new(&request.project_dir.to_string_lossy());
     let now = chrono::Local::now().format("%Y-%m-%dT%H:%M").to_string();
     let notebook_file = request
@@ -207,11 +206,17 @@ fn build(request: &BuildRequest, design: Option<&DesignInputs>) -> Result<BuiltP
         .join(NOTEBOOK_DIR)
         .join(&request.notebook);
     let (cells_to_run, _) = notebook_cells(&sources);
+    // The project's cells on disk, read once for the cache and the run's
+    // inputs (review of the 2026-11-28 rulings, m1).
+    let on_disk =
+        crate::app::notebook_cells::read_cells_on_disk(&request.project_dir, &cells_to_run);
+    let mut cache = on_disk.cache.clone();
     let export_runner = crate::app::notebook_cells::export_runner(
         &request.cells,
         &request.project_dir,
         &notebook_file,
         &cells_to_run,
+        &on_disk,
     );
     // Off the window the run says why the cells printed their cached
     // results (M4): no `run-cells`, no kept answer, or no confinement here.

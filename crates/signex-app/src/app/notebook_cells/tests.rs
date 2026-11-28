@@ -224,7 +224,7 @@ fn results_the_app_did_not_write_ask_again_and_are_not_printed() {
     .expect("a results file");
     let (mut app, id) = app_with(dir.path(), CELL);
     assert!(
-        super::read_cache(dir.path()).is_empty(),
+        super::read_cells_on_disk(dir.path(), &[]).cache.is_empty(),
         "never printed nor reused"
     );
     let root = project_root(&app);

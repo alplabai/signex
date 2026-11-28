@@ -47,4 +47,4 @@ pub use schedule::{
 pub use trust::{
     RunInputs, Trust, TrustAnswers, TrustQuestion, TrustSession, cells_hash, helpers_hash,
 };
-pub use worker::{MovedFile, OutputLimitKind, WorkerProblem};
+pub use worker::{HelperIssue, MovedFile, OutputLimitKind, WorkerProblem};

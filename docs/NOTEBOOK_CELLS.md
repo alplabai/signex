@@ -215,7 +215,14 @@ each hold on their own everywhere; what holds is per platform, below.
    runs no cell when it, `notebook/` or `.signex/cells/` is a link; the
    worker opens it for writing only if it resolves to that very folder.
    Inside the two folders a cell can still change or remove what an
-   earlier cell wrote there.
+   earlier cell wrote there. Landlock holds paths, not files: a hard link
+   a received project brought into either folder (tar, `rsync -H`, `cp
+   -a`) would let a write land on the file's other name, the notebook
+   perhaps, so the app before each run and the worker before Landlock
+   refuse to run while any file there has another name (`HardLinkedFile`,
+   naming it), and the sweep fails a run that made one; a cell cannot make
+   one across folders itself (no `REFER` right). A folder there that
+   cannot be read, or more than 200 000 entries, also stops the run.
 2. **The audit hook.** A C-level hook (`PySys_AddAuditHook`), put in before
    the interpreter starts, so it covers every interpreter and Python code
    cannot take it out; it allows the trusted start-up (NumPy, Matplotlib,
@@ -349,8 +356,8 @@ its first run, since a project someone sent is inside its own folder (Q67).
 A project folder's answer is kept with what it was given for
 (`RunInputs`): a hash of the cells (`cells_hash`: each cell's file and
 Python source, not its label; Caner, 2026-11-27), a hash of every `.py`
-file under `notebook/` a cell may import (`helpers_hash`, read without
-following a link), and the state of the cached results (Caner,
+file under `notebook/` a cell may import (`helpers_hash`, a link inside
+the project as what it leads to), and the state of the cached results (Caner,
 2026-11-28, trust scope (a)). Cells or helpers that changed or were added
 since (a pull of someone's branch, an unzip into the same folder, an
 edit) ask once more before anything runs. The app keeps, in its own data
@@ -367,6 +374,22 @@ cells in this project are kept with the person's preferences, never in a
 project (`TrustAnswers`), and Preferences ▸ Notebook ▸ Ask again before
 cells run forgets them. Nothing runs before the answer; the page shows the
 cells waiting for permission, or not allowed.
+
+Every check on the helper files fails closed: no cell runs, and the page
+names the file and why (`HelperFiles`), when `notebook/` holds compiled or
+packed Python (a `__pycache__` folder, `.pyc`, `.pyo`, `.pyz`, `.zip`,
+`.whl`, `.egg`), a link out of the project or to nowhere that a cell could
+import through (a folder, or a Python file name), a folder or file that
+cannot be read, more than 50 000 entries, a Python file over 8 MiB or
+64 MiB of them in all, or when `notebook/` itself is a link. A link inside
+the project counts as what it leads to. The files are hashed as they are
+read, never loaded whole. The worker also imports source only from the
+cell on, wherever the module is: no bytecode a project ships (a
+`__pycache__` file, a sourceless `.pyc`) and no zip archive imports in place
+of a source file, and no bytecode is looked up or written at all (no cache
+tag). Not covered by the question: data a cell reads and `exec`s
+itself, and Python files outside `notebook/` a cell puts on `sys.path` (they
+import as source, the hook and Landlock holding them like any file).
 
 ## The slim install
 

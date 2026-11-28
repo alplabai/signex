@@ -98,6 +98,16 @@ impl Signex {
         if tab.cells.is_running() {
             return Task::none();
         }
+        // The helper files could not be checked when the page last read the
+        // project: ask nothing; the job looks on disk again, says why if it
+        // still is so, and otherwise hands back the inputs to ask about. A
+        // job with nothing checked never runs a cell.
+        let unchecked = tab.cells.found.is_none()
+            && tab
+                .compile
+                .last
+                .as_ref()
+                .is_some_and(|last| last.cells.problem.is_some());
         let project_root = project_dir.to_string_lossy();
         // A project folder's answer holds for these cells, helpers and
         // results only (Q67 as refined 2026-11-27 and 2026-11-28): what
@@ -116,8 +126,11 @@ impl Signex {
             })
             .unwrap_or_else(|| RunInputs::of_cells(&cells));
         inputs.cells = cells_hash(&cells);
-        let (trust, question) =
-            answers.to_run(&notebook, &project_root, &inputs, tab.cells.session);
+        let (trust, question) = if unchecked {
+            (Trust::Trusted, None)
+        } else {
+            answers.to_run(&notebook, &project_root, &inputs, tab.cells.session)
+        };
         tab.cells.asking = question.map(|question| (question, trigger.clone()));
         tab.cells.asked = question.map(|_| inputs.clone());
         tab.cells.refused = trust == Trust::Refused;
@@ -143,7 +156,7 @@ impl Signex {
             stop,
             data_dir: runtime_data_dir(),
             protected,
-            checked: Some(inputs),
+            checked: (!unchecked).then_some(inputs),
         };
         Task::perform(
             async move {
@@ -275,7 +288,14 @@ impl Signex {
             return self.start_cells_run(id, running.trigger);
         }
         tab.cells.last_run = Some(Arc::new(ran.report.clone()));
+        // Refused before any cell ran (the helper files could not be
+        // checked): that reason, whatever the runtime.
+        let refused_before = ran.report.cells.is_empty() && ran.worker_problem.is_some();
         tab.cells.notice = match (&ran.saved, &ran.runtime) {
+            (Ok(()), _) if refused_before => ran
+                .worker_problem
+                .as_ref()
+                .map(super::lines::worker_problem_line),
             (Err(why), _) => Some(
                 Translatable::new(ids::NOTEBOOK_CELLS_RESULTS_NOT_SAVED).arg("why", why.clone()),
             ),

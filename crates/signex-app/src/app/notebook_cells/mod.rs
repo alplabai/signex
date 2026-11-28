@@ -36,7 +36,7 @@ pub use page::CellsOutcome;
 pub(crate) use page::{CellsInput, page_cells};
 pub(crate) use prefs::from_prefs as prefs_from_json;
 pub use prefs_page::NotebookPrefsMsg;
-pub(crate) use results::{read_cache, read_cells_on_disk, write_cache};
+pub(crate) use results::{read_cells_on_disk, write_cache};
 pub use state::{CellPrefs, CellPrefsDraft, CellsShared, CellsTab, Running, RuntimeState};
 
 use crate::app::state::ProjectId;

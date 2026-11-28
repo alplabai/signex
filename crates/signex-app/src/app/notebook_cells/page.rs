@@ -38,6 +38,9 @@ pub struct CellsOutcome {
     /// The inputs a run's answer covers, as this compile read them; the
     /// run checks them again before it starts.
     pub inputs: Option<RunInputs>,
+    /// Why no cell may run, as this compile found it (the helper files
+    /// could not be checked): Run says so before it asks anything.
+    pub problem: Option<signex_notebook::cell::WorkerProblem>,
 }
 
 impl CellsOutcome {
@@ -67,6 +70,7 @@ pub(crate) fn page_cells(
             .map(|cell| (cell.line, super::run::last_line(cell)))
             .collect(),
         inputs: Some(on_disk.inputs),
+        problem: on_disk.problem,
     };
     (PageCells::build(&cells, &statuses, &cache, false), outcome)
 }

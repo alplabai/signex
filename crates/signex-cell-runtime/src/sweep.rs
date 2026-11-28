@@ -22,7 +22,7 @@ use signex_notebook::cell::{CELL_WRITE_FOLDERS, MovedFile, WorkerProblem};
 use signex_notebook::{DEFAULT_NOTEBOOK_FILE, NOTEBOOK_DIR};
 
 use crate::CellLimits;
-use crate::folders::{is_link, make_real_folder};
+use crate::folders::{is_link, link_count, make_real_folder};
 
 /// Where the sweep moves a Signex document a run left, inside the project:
 /// `<QUARANTINE>/<run>/<its path in the project>`. Outside every folder a
@@ -68,6 +68,10 @@ pub(crate) struct Snapshot {
     pub(crate) quarantine_bytes: u64,
     /// The folder the walk was in when it stopped at [`MAX_ENTRIES`].
     pub(crate) cut: Option<PathBuf>,
+    /// The first file under the write folders with another name (a hard
+    /// link): the run is refused before, and fails after (review of the
+    /// 2026-11-28 rulings, M1).
+    pub(crate) hard_linked: Option<PathBuf>,
 }
 
 /// The cell folders of `project` now, and the quarantine's bytes.
@@ -123,6 +127,11 @@ impl Walk<'_> {
             let kind = kind_of(&path, &meta, in_document);
             if meta.is_file() {
                 self.snapshot.bytes = self.snapshot.bytes.saturating_add(meta.len());
+            }
+            if self.mark && !meta.is_dir() && link_count(&meta) > 1 {
+                self.snapshot
+                    .hard_linked
+                    .get_or_insert_with(|| path.clone());
             }
             if let Some(kind) = kind.filter(|_| self.mark) {
                 // A folder changes as files come and go in it; its files
@@ -331,6 +340,14 @@ pub(crate) fn sweep(
             kept,
             changed,
             gone,
+        });
+    }
+    // A hard link made during the run, inside a write folder (native code
+    // past the hook): it fails the cell, and the next run is refused
+    // until it is gone.
+    if let Some(path) = &after.hard_linked {
+        return Some(WorkerProblem::HardLinkedFile {
+            path: path.display().to_string(),
         });
     }
     over_quota(baseline, &after)
@@ -679,6 +696,32 @@ mod tests {
         );
         assert!(std::fs::symlink_metadata(&link).is_err());
         assert!(std::fs::symlink_metadata(&fifo).is_err());
+    }
+
+    /// Review of the 2026-11-28 rulings, M1: a hard link in a write folder
+    /// is seen by the look, and one made during the run fails the cell,
+    /// named; the file is left where it is.
+    #[cfg(unix)]
+    #[test]
+    fn a_hard_link_made_during_the_run_fails_the_cell() {
+        let dir = project();
+        std::fs::create_dir_all(dir.path().join("notebook/cell-output")).unwrap();
+        let own = dir.path().join("notebook/cell-output/a.csv");
+        std::fs::write(&own, "t,v\n").unwrap();
+        let before = look(dir.path());
+        assert_eq!(before.hard_linked, None);
+        let second = dir.path().join("notebook/cell-output/b.csv");
+        std::fs::hard_link(&own, &second).unwrap();
+        let after = look(dir.path());
+        assert!(after.hard_linked.is_some());
+        assert!(
+            matches!(
+                swept(&dir, &before),
+                Some(WorkerProblem::HardLinkedFile { .. })
+            ),
+            "named"
+        );
+        assert!(own.exists() && second.exists(), "nothing removed");
     }
 
     /// Minor 9: the folders may grow by the quota and no more.

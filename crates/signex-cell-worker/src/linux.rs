@@ -64,6 +64,9 @@ pub(crate) fn close(request: &WorkerRequest) -> Result<(), WorkerProblem> {
     }
     limit_tasks(person_tasks()?)?;
     let read_only: Vec<PathBuf> = request.roots.read_only.iter().map(PathBuf::from).collect();
+    // A file in a write folder with another name lets a write past
+    // Landlock, which holds paths: no cell runs (the app checked too).
+    signex_cell_runtime::hard_linked_file(Path::new(&request.roots.project))?;
     restrict_files(Path::new(&request.roots.project), &read_only)?;
     crate::seccomp::restrict_syscalls().map_err(|why| WorkerProblem::InsideWorker { why })
 }
@@ -687,6 +690,70 @@ mod tests {
         }
         assert!(project.join("notebook/chapters").is_dir());
         assert!(project.join("notebook/cell-output/ripple.csv").exists());
+    }
+
+    /// Review of the 2026-11-28 rulings, M1: Landlock holds paths, so a
+    /// hard link a received project brought into `notebook/cell-output/`
+    /// (to the notebook) is written through under the worker's Landlock, in
+    /// a real process: the reason the worker, like the app, runs no cell
+    /// while one is there (`HardLinkedFile`, checked before Landlock).
+    #[test]
+    fn a_hard_link_into_the_notebook_is_refused_before_landlock() {
+        if kernel_landlock_abi() < 3 {
+            eprintln!("skipped: this kernel has no Landlock ABI 3");
+            return;
+        }
+        let dir = Scratch::new("hard-link");
+        let project = std::fs::canonicalize(&dir.0).unwrap();
+        std::fs::create_dir_all(project.join("notebook/cell-output")).unwrap();
+        let notebook = project.join("notebook/design.snxnbk");
+        std::fs::write(&notebook, "kept\n").unwrap();
+        let planted = project.join("notebook/cell-output/planted.csv");
+        std::fs::hard_link(&notebook, &planted).unwrap();
+        assert_eq!(
+            signex_cell_runtime::hard_linked_file(&project),
+            Err(WorkerProblem::HardLinkedFile {
+                path: planted.display().to_string()
+            }),
+            "the worker's check before Landlock"
+        );
+        let through = std::ffi::CString::new(planted.to_string_lossy().into_owned()).unwrap();
+        let mut report = [0_i32; 2];
+        // SAFETY: a pipe of two descriptors into a two-slot array.
+        assert_eq!(unsafe { libc::pipe(report.as_mut_ptr()) }, 0);
+        // SAFETY: the child sets Landlock, makes system calls, writes its
+        // answer and `_exit`s.
+        let child = unsafe { libc::fork() };
+        assert!(child >= 0, "fork");
+        if child == 0 {
+            // SAFETY: as above, in the child.
+            unsafe {
+                if restrict_files(&project, &[]).is_err() {
+                    libc::_exit(100);
+                }
+                let fd = libc::open(through.as_ptr(), libc::O_WRONLY | libc::O_TRUNC);
+                let wrote = fd >= 0 && libc::write(fd, b"gone\n".as_ptr().cast(), 5) == 5;
+                let answer = u32::from(wrote);
+                libc::write(report[1], (&raw const answer).cast(), 4);
+                libc::_exit(0);
+            }
+        }
+        // SAFETY: the parent's ends: read four bytes, reap the child.
+        let wrote = unsafe {
+            libc::close(report[1]);
+            let mut answer = 0_u32;
+            let read = libc::read(report[0], (&raw mut answer).cast(), 4);
+            let mut status = 0;
+            libc::waitpid(child, &raw mut status, 0);
+            assert_eq!(read, 4, "the child answered (status {status})");
+            answer
+        };
+        assert_eq!(wrote, 1, "Landlock alone does not see the other name");
+        assert_eq!(
+            std::fs::read_to_string(&notebook).unwrap(),
+            "gone\n",
+            "so the check above, not Landlock, is what keeps the notebook"
+        );
     }
 
     /// A cell folder that is a link, at `notebook/cell-output` or at

@@ -6,7 +6,7 @@
 
 use signex_cell_runtime::RuntimeProblem;
 use signex_i18n::{Translatable, ids};
-use signex_notebook::cell::{MovedFile, OutputLimitKind, WorkerProblem};
+use signex_notebook::cell::{HelperIssue, MovedFile, OutputLimitKind, WorkerProblem};
 
 /// Why the installed runtime cannot be used.
 pub(crate) fn runtime_problem_line(problem: &RuntimeProblem) -> Translatable {
@@ -92,6 +92,19 @@ pub(crate) fn worker_problem_line(problem: &WorkerProblem) -> Translatable {
             Translatable::new(ids::NOTEBOOK_CELLS_WORKER_READ_IMPLIES_EXEC)
         }
         WorkerProblem::HiddenTasks => Translatable::new(ids::NOTEBOOK_CELLS_WORKER_HIDDEN_TASKS),
+        WorkerProblem::HardLinkedFile { path } => {
+            Translatable::new(ids::NOTEBOOK_CELLS_WORKER_HARD_LINKED_FILE).arg("path", path.clone())
+        }
+        WorkerProblem::HelperFiles { path, issue } => {
+            let id = match issue {
+                HelperIssue::TooMany => ids::NOTEBOOK_CELLS_WORKER_HELPERS_TOO_MANY,
+                HelperIssue::TooLarge => ids::NOTEBOOK_CELLS_WORKER_HELPERS_TOO_LARGE,
+                HelperIssue::Unreadable => ids::NOTEBOOK_CELLS_WORKER_HELPERS_UNREADABLE,
+                HelperIssue::Link => ids::NOTEBOOK_CELLS_WORKER_HELPERS_LINK,
+                HelperIssue::Bytecode => ids::NOTEBOOK_CELLS_WORKER_HELPERS_BYTECODE,
+            };
+            Translatable::new(id).arg("path", path.clone())
+        }
         WorkerProblem::OutputLimit { what, limit } => {
             let id = match what {
                 OutputLimitKind::Text => ids::NOTEBOOK_CELLS_WORKER_TEXT_CUT,
@@ -200,6 +213,29 @@ mod tests {
             WorkerProblem::WeakLandlock,
             WorkerProblem::ReadImpliesExec,
             WorkerProblem::HiddenTasks,
+            WorkerProblem::HardLinkedFile {
+                path: "notebook/cell-output/planted.csv".into(),
+            },
+            WorkerProblem::HelperFiles {
+                path: "notebook/__pycache__".into(),
+                issue: HelperIssue::Bytecode,
+            },
+            WorkerProblem::HelperFiles {
+                path: "notebook".into(),
+                issue: HelperIssue::TooMany,
+            },
+            WorkerProblem::HelperFiles {
+                path: "notebook/big.py".into(),
+                issue: HelperIssue::TooLarge,
+            },
+            WorkerProblem::HelperFiles {
+                path: "notebook/locked".into(),
+                issue: HelperIssue::Unreadable,
+            },
+            WorkerProblem::HelperFiles {
+                path: "notebook/lib".into(),
+                issue: HelperIssue::Link,
+            },
             WorkerProblem::OutputLimit {
                 what: OutputLimitKind::Text,
                 limit: 1_000_000,

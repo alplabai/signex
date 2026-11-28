@@ -10,8 +10,8 @@ use std::path::{Path, PathBuf};
 
 use signex_cell_runtime::{is_link, linked_cell_folder, make_real_folder, notebook_helpers};
 use signex_notebook::cell::{
-    CELL_CACHE_PATH, CacheRecord, CellCache, PythonCell, RunInputs, cache_file_hash, cache_state,
-    cells_hash, helpers_hash, trusted_cache,
+    CELL_CACHE_PATH, CacheRecord, CellCache, PythonCell, RunInputs, WorkerProblem, cache_file_hash,
+    cache_state, cells_hash, helpers_hash, trusted_cache,
 };
 
 use super::jobs::runtime_data_dir;
@@ -20,33 +20,39 @@ use super::jobs::runtime_data_dir;
 const RECORDS_FOLDER: &str = "cell-results";
 
 /// What a run, a page or an export reads of a project's cells on disk: the
-/// results it may print and reuse, and the inputs a run's answer covers.
+/// results it may print and reuse, the inputs a run's answer covers, and
+/// why no cell may run when the helper files could not be checked
+/// (review of the 2026-11-28 rulings, M2 and M3: fail closed).
 #[derive(Debug, Clone, Default)]
 pub(crate) struct CellsOnDisk {
     pub cache: CellCache,
     pub inputs: RunInputs,
+    pub problem: Option<WorkerProblem>,
 }
 
-/// Blocking: the project's cells on disk for `cells`.
+/// Blocking: the project's cells on disk for `cells`. When the helpers
+/// could not be checked, no result prints and `problem` says why.
 pub(crate) fn read_cells_on_disk(project_dir: &Path, cells: &[PythonCell]) -> CellsOnDisk {
-    let helpers = helpers_hash(&notebook_helpers(project_dir));
+    let (helpers, problem) = match notebook_helpers(project_dir) {
+        Ok(files) => (helpers_hash(&files), None),
+        Err(problem) => (format!("not checked: {problem}"), Some(problem)),
+    };
     let bytes = cache_bytes(project_dir);
     let record = runtime_data_dir().and_then(|data| read_record(&data, project_dir));
+    let cache = if problem.is_some() {
+        CellCache::default()
+    } else {
+        trusted_cache(bytes.as_deref(), record.as_ref(), &helpers)
+    };
     CellsOnDisk {
-        cache: trusted_cache(bytes.as_deref(), record.as_ref(), &helpers),
+        cache,
         inputs: RunInputs {
             cells: cells_hash(cells),
             cache: cache_state(bytes.as_deref(), record.as_ref()),
             helpers,
         },
+        problem,
     }
-}
-
-/// Blocking: the project's cell results the app may print and reuse; none
-/// when the file is missing, is a link, this build cannot read it, or the
-/// app did not write it as it is.
-pub(crate) fn read_cache(project_dir: &Path) -> CellCache {
-    read_cells_on_disk(project_dir, &[]).cache
 }
 
 /// Blocking: write the project's cell results, atomically, never through a
@@ -144,7 +150,7 @@ mod tests {
         let data = tempfile::tempdir().unwrap();
         let project = tempfile::tempdir().unwrap();
         std::fs::create_dir_all(project.path().join("notebook")).unwrap();
-        let helpers = helpers_hash(&notebook_helpers(project.path()));
+        let helpers = helpers_hash(&notebook_helpers(project.path()).unwrap());
         let cache = one_result();
         // `write_cache` with this test's data folder.
         let bytes = cache.to_bytes();
@@ -181,7 +187,7 @@ mod tests {
             "asks again"
         );
         std::fs::write(project.path().join("notebook/helpers.py"), "x = 2\n").unwrap();
-        let changed = helpers_hash(&notebook_helpers(project.path()));
+        let changed = helpers_hash(&notebook_helpers(project.path()).unwrap());
         assert!(
             read(Some(&bytes), &changed).is_empty(),
             "a helper changed since"
@@ -189,5 +195,27 @@ mod tests {
         // Another project folder has no record of its own.
         let other = tempfile::tempdir().unwrap();
         assert!(read_record(data.path(), other.path()).is_none());
+    }
+
+    /// Review of the 2026-11-28 rulings, M2 and M3: helper files that
+    /// could not be checked print no result and name why, so no run starts.
+    #[test]
+    fn helpers_that_cannot_be_checked_print_nothing_and_say_why() {
+        let project = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(project.path().join("notebook/__pycache__")).unwrap();
+        std::fs::write(project.path().join("notebook/__pycache__/h.pyc"), b"\x00").unwrap();
+        let on_disk = read_cells_on_disk(project.path(), &[]);
+        assert!(on_disk.cache.is_empty());
+        assert!(
+            matches!(
+                on_disk.problem,
+                Some(WorkerProblem::HelperFiles {
+                    issue: signex_notebook::cell::HelperIssue::Bytecode,
+                    ..
+                })
+            ),
+            "{:?}",
+            on_disk.problem
+        );
     }
 }
