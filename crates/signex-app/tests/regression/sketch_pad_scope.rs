@@ -260,6 +260,50 @@ fn all_pads_changes_every_instance() {
     assert_eq!(nets(doc.primitive()), expected(&["1", "2", "3", "4"]));
 }
 
+/// Mockup row 221: the ↺ of an overridden attribute, and Reset all, give an
+/// instance back its pattern's value, one undo step each.
+#[test]
+fn reset_gives_an_instance_back_its_pattern_value() {
+    for reset in [None, Some(signex_app::library::editor::footprint::PadAttribute::Designator)] {
+        let (mut app, path, array) = open("scope-reset");
+        set_net(&mut app, &path, "3", "GND");
+        answer(&mut app, &path, PadScope::ThisPad);
+        let idx = idx_of(&app, &path, "3");
+        drop(
+            app.update(Message::Library(LibraryMessage::PrimitiveEditorEvent {
+                path: path.clone(),
+                msg: PrimitiveEdit::Footprint(FootprintEditorMsg::SelectPad(Some(idx))),
+            })),
+        );
+        assert!(
+            editor(&app, &path)
+                .primitive()
+                .sketch
+                .as_ref()
+                .unwrap()
+                .override_for(array, 2, 0)
+                .is_some()
+        );
+        let undo_before = editor(&app, &path).history.undo_len();
+
+        drop(app.update(Message::Dock(DockMessage::Panel(
+            PanelMsg::FpEditorResetPadOverride(reset),
+        ))));
+
+        let doc = editor(&app, &path);
+        let sketch = doc.primitive().sketch.as_ref().unwrap();
+        if reset.is_none() {
+            assert!(sketch.pad_overrides.is_empty(), "Reset all clears it");
+            assert_eq!(nets(doc.primitive()), expected(&[]));
+            assert_eq!(doc.history.undo_len(), undo_before + 1);
+        } else {
+            // The net is not a table attribute: resetting the designator
+            // leaves the net override alone and records nothing.
+            assert_eq!(nets(doc.primitive()), expected(&["3"]));
+        }
+    }
+}
+
 #[test]
 fn cancel_changes_nothing() {
     let (mut app, path, _) = open("scope-cancel");

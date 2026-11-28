@@ -912,6 +912,36 @@ array, `(array, outer slot, inner instance)` for a pattern of a pattern and
 `(mirror, mirrored instance, 0)` for a mirror. An override of a pattern
 that is deleted goes with it.
 
+Mockup row 221 (#3257) makes an override visible and removable. A row of the
+scope table whose Scope is **This pad** carries a ↺ that gives that attribute
+back to the pattern, and **↺ Reset all** (with "N fields differ from the
+pattern") above the table gives back every one, each one undo step
+(`pad_reset::reset_overrides`, through the override store above; the stack
+is stored whole, so a reset puts back only its own parts of it). X and Y
+stay read-only on a patterned pad: the pattern places it. The canvas draws a
+small dot at the top-right corner of a pad whose instance holds an override
+(plain patterns). The pad form ends with "Pad numbers map to symbol pins by
+number."
+
+## Suppressed pads in a pattern's numbering {#suppressed-pads}
+
+Mockup row 221 (#3257). A suppressed instance keeps its place in the
+numbering and bakes no pad. **Skip their numbers** (the default, and what
+the bake has always done) leaves its number unused, so the others keep
+theirs; **Close up** numbers the kept instances one after another in the
+numbering's order (a grid's sweep). The choice is `Array::suppressed_pads`,
+written only for Close up, which makes the footprint file `snxfpt/1.9`
+(`docs/FORMAT_VERSIONS.md`); a board pattern never holds it and its form has
+no Numbering section. One function decides it: `signex_bake::array`
+(`SuppressedPads`, `numbered_by`, `number_indices`), read by the form's two
+previews and, for the bake, `overrides::bake_instances`; only a plain pattern
+closes up (a pattern of a pattern and a mirror keep the gap). Close up
+changes numbers, so the form says "N pads change number; pins mapped to them
+follow." A per-instance number override still wins. The suppressed
+instances are listed as chips by row and column (a line or a ring by pad
+number); a click on a chip restores one, and so does a right-click on its
+ring on the sketch canvas (a left click toggles it too).
+
 ## Reference dimensions in the file
 
 Decision 5 (storage). `SketchData::driven_dimensions` lists the
