@@ -53,7 +53,13 @@ pub(super) fn store_before_row(
         }
         None => (row_adapter, own),
     };
-    let stored = stored_matching_base(target, &sim, base.as_ref())?;
+    let stored = match stored_matching_base(target, &sim, base.as_ref())? {
+        // This model was written by an earlier attempt of this save whose
+        // row write failed: nothing to write again, the row pins it.
+        Stored::AlreadySaved(version) => return Ok(version),
+        Stored::New => None,
+        Stored::AsRead(stored) => Some(stored),
+    };
     if let Some(stored) = stored
         && target.manifest().workflow.mode == WorkflowMode::Personal
     {
@@ -77,17 +83,30 @@ pub(super) fn store_before_row(
     Ok(version)
 }
 
-/// The stored model, when it is still the one the editor read (`base`);
-/// `None` for a new model not stored yet. Anything else refuses the write,
-/// so one editor's stale copy never overwrites another's saved model.
+/// What the library holds of the model about to be written.
+enum Stored {
+    /// Not stored yet: a model made in the editor.
+    New,
+    /// Still the model the editor read.
+    AsRead(SimModel),
+    /// Already holds exactly what is being written (an earlier attempt of
+    /// this save): its stored version.
+    AlreadySaved(String),
+}
+
+/// What the library holds of `sim`, checked against `base`, the model as
+/// the editor read it. A stored model that is neither the one read nor the
+/// one being written refuses the write, so one editor's stale copy never
+/// overwrites another's saved model.
 fn stored_matching_base(
     target: &dyn LibraryAdapter,
     sim: &SimModel,
     base: Option<&SimModel>,
-) -> Result<Option<SimModel>, LibraryError> {
+) -> Result<Stored, LibraryError> {
     match (target.get_sim(sim.uuid), base) {
-        (Ok(stored), Some(base)) if same_content(&stored, base) => Ok(Some(stored)),
-        (Err(LibraryError::NotFound(_)), None) => Ok(None),
+        (Ok(stored), _) if same_edit(&stored, sim) => Ok(Stored::AlreadySaved(stored.version)),
+        (Ok(stored), Some(base)) if same_content(&stored, base) => Ok(Stored::AsRead(stored)),
+        (Err(LibraryError::NotFound(_)), None) => Ok(Stored::New),
         (Ok(_), _) | (Err(LibraryError::NotFound(_)), Some(_)) => {
             Err(LibraryError::PrimitiveChanged {
                 subject: format!("the SPICE model \"{}\"", sim.name),
@@ -104,11 +123,15 @@ fn stored_matching_base(
 
 /// The content an edit can change; the timestamps are left out.
 fn same_content(a: &SimModel, b: &SimModel) -> bool {
+    same_edit(a, b) && a.version == b.version
+}
+
+/// [`same_content`] without the version, which the save itself bumps.
+fn same_edit(a: &SimModel, b: &SimModel) -> bool {
     a.name == b.name
         && a.kind == b.kind
         && a.body == b.body
         && a.default_node_map == b.default_node_map
-        && a.version == b.version
         && a.released == b.released
 }
 

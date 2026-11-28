@@ -113,8 +113,17 @@ pub struct WriteFailure {
 
 impl WriteFailure {
     pub fn of(error: &LibraryError) -> Self {
+        let reason = match error {
+            // Only a row save's SPICE model reaches a row write this way, and
+            // its editor offers a reload, not the save-as the adapter text
+            // suggests.
+            LibraryError::PrimitiveChanged { subject, .. } => format!(
+                "{subject} was changed in the library since this editor read it; reload to see it"
+            ),
+            other => other.to_string(),
+        };
         Self {
-            reason: error.to_string(),
+            reason,
             row_changed: matches!(
                 error,
                 LibraryError::RowChanged { .. } | LibraryError::PrimitiveChanged { .. }

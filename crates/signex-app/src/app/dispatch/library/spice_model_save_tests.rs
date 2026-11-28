@@ -551,6 +551,10 @@ fn a_stale_copy_of_a_shared_model_does_not_overwrite_its_saved_edit() {
         format!("{notice:?}").contains("FROM-Y"),
         "names it: {notice:?}"
     );
+    assert!(
+        format!("{notice:?}").contains("since this editor read it; reload to see it"),
+        "offers the reload the preview has, not a save-as: {notice:?}"
+    );
     let editor = &f.app.library.editors[&y];
     assert!(
         editor.dirty && editor.stale_base,
