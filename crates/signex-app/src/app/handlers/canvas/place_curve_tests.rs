@@ -118,3 +118,39 @@ fn two_clicks_on_one_point_place_no_curve() {
         assert!(app.interaction_state.annotation_tool.points.is_empty());
     }
 }
+
+/// #3251: a curve belongs to the window of its first click, as a dimension
+/// does. The centre clicked on sheet B in its own window, then a click on
+/// sheet A in main: nothing lands on A around B's point, B's preview goes,
+/// and the main click starts a new ellipse there.
+#[test]
+fn a_curve_never_mixes_clicks_from_two_windows() {
+    use super::dimension_tool_pause_tests::{app_on_sheet_a, click_in, undocked_over};
+    let (mut app, paths) = app_on_sheet_a(&["b.snxsch"]);
+    app.interaction_state.current_tool = Tool::Ellipse;
+    let window = undocked_over(&mut app, &paths[1]);
+    let (b_center, a_corner) = (grid(8.0, 8.0), grid(12.0, 10.0));
+    click_in(&mut app, window, (b_center.x, b_center.y));
+    assert!(
+        app.interaction_state.canvases[&window]
+            .annotation_draft
+            .is_some(),
+        "B previews its centre"
+    );
+    click(&mut app, (a_corner.x, a_corner.y));
+    let drawings = |app: &Signex, n: usize| {
+        app.document_state.engines[&paths[n]]
+            .document()
+            .drawings
+            .len()
+    };
+    assert_eq!(drawings(&app, 0), 0, "nothing lands on A around B's point");
+    assert_eq!(drawings(&app, 1), 0, "nothing lands on B");
+    assert_eq!(app.interaction_state.annotation_tool.points, vec![a_corner]);
+    assert!(
+        app.interaction_state.canvases[&window]
+            .annotation_draft
+            .is_none(),
+        "B's preview is gone"
+    );
+}

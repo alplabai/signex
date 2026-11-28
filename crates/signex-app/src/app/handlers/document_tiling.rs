@@ -12,6 +12,7 @@ use std::path::{Path, PathBuf};
 use iced::Task;
 
 use crate::app::{Message, Signex, TileLayout};
+use crate::document_panes::PaneId;
 
 impl Signex {
     /// The tabs the main window shows, by index in tab-strip order: every tab
@@ -271,30 +272,34 @@ impl Signex {
     /// A canvas for each unfocused schematic or board pane, kept while the
     /// pane stays unfocused; the focused pane's and the gone panes' dropped.
     /// A pane that was focused gets a fresh one from its document as it is
-    /// now.
+    /// now. Each pane has its own, so two views of one document that are
+    /// both unfocused keep their own pan and zoom (#3251).
     pub(crate) fn refresh_tile_pane_canvases(&mut self) {
         let Some(view) = self.tiled_pane_view() else {
             self.interaction_state.tile_panes = Default::default();
             return;
         };
         // A second view of the active document is an unfocused pane too.
-        let shown: Vec<PathBuf> = view
+        let shown: Vec<(PathBuf, Option<PaneId>)> = view
             .tabs
             .iter()
+            .zip(&view.ids)
             .enumerate()
             .filter(|(n, _)| *n != view.focused)
-            .filter_map(|(_, &index)| self.document_state.tabs.get(index))
-            .map(|tab| tab.path.clone())
+            .filter_map(|(_, (&index, &id))| Some((self.document_state.tabs.get(index)?, id)))
+            .map(|(tab, id)| (tab.path.clone(), id))
             .collect();
+        let is_shown =
+            |path: &Path, id: Option<PaneId>| shown.iter().any(|(p, i)| p == path && *i == id);
         let tile_panes = &mut self.interaction_state.tile_panes;
-        tile_panes.schematic.retain(|path, _| shown.contains(path));
-        tile_panes.board.retain(|path, _| shown.contains(path));
-        for path in shown {
+        tile_panes.schematic.retain(is_shown);
+        tile_panes.board.retain(is_shown);
+        for (path, id) in shown.clone() {
             let missing_sheet = !self
                 .interaction_state
                 .tile_panes
                 .schematic
-                .contains_key(&path);
+                .contains(&path, id);
             if missing_sheet && let Some(engine) = self.document_state.engines.get(&path) {
                 let size =
                     crate::app::projector::effective_paper_size(&engine.document().paper_size);
@@ -303,12 +308,13 @@ impl Signex {
                 self.interaction_state
                     .tile_panes
                     .schematic
-                    .insert(path.clone(), slot);
+                    .insert_for(path.clone(), id, slot);
             }
-            if !self.interaction_state.tile_panes.board.contains_key(&path)
+            if !self.interaction_state.tile_panes.board.contains(&path, id)
                 && let Some(board) = self.new_pcb_canvas_for(&path)
             {
-                self.interaction_state.tile_panes.board.insert(path, board);
+                let boards = &mut self.interaction_state.tile_panes.board;
+                boards.insert_for(path, id, board);
             }
         }
     }

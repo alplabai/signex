@@ -140,9 +140,12 @@ the cell. A free pad has no such key: its own values are refused on save.
 **`snxsch/1.5` and older builds.** A curve drawing is a new drawing `type`,
 `curve`, whose `shape` table names its kind (`ellipse`, `elliptical_arc` or
 `round_rect`) and geometry in mm and degrees. A build that reads up to
-`snxsch/1.4` has no such type, so it opens a 1.5 sheet read-only and refuses
-its saves instead of failing on the drawing. A sheet with no curve drawing
-keeps its lower token, byte for byte.
+`snxsch/1.4` takes the 1.5 token as a newer minor, but its drawing list has
+no `curve` type, so it refuses to open the sheet at all (`unknown variant
+curve` on `extras.sheet.drawings`) rather than opening it read-only. Nothing
+is read or overwritten either way. A sheet with no curve drawing keeps its
+lower token, byte for byte. A build has no fallback for an unknown drawing
+`type`, so the same holds for any drawing type added later (#3251).
 
 **Images need no token.** Placed images (#1116) are `[[extras.sheet.images]]`
 rows, a key of `[extras.sheet]` written only when the sheet has an image, not

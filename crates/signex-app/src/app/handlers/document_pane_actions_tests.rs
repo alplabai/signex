@@ -298,3 +298,38 @@ fn closing_an_earlier_pane_keeps_each_view_with_its_pane() {
         "the focused view did not take the other pane's"
     );
 }
+
+/// #3251: three views of one sheet keep a camera each. Open Second View
+/// twice, zoom the middle pane, then focus the third: the first pane keeps
+/// its own zoom instead of taking the middle pane's.
+#[test]
+fn three_views_of_one_sheet_keep_a_camera_each() {
+    let (mut app, main) = app();
+    second_view(&mut app, main, 2);
+    second_view(&mut app, main, 2);
+    let view = app.tiled_pane_view().expect("three panes");
+    assert_eq!(view.tabs, [2, 2, 2], "three views of io");
+    send(&mut app, Message::Window(WindowMsg::TilePanePressed(1)));
+    let view = app.tiled_pane_view().expect("three panes");
+    assert_eq!(view.focused, 1, "the middle pane");
+    let first = app.pane_zoom_percent(&view, 0).expect("a sheet");
+    app.interaction_state
+        .canvas
+        .set_pane_camera((40.0, 30.0, 9.0));
+    let middle = app.interaction_state.canvas.zoom_percent();
+    assert_ne!(first, middle, "the middle pane zoomed");
+
+    send(&mut app, Message::Window(WindowMsg::TilePanePressed(2)));
+    let view = app.tiled_pane_view().expect("three panes");
+    assert_eq!(view.focused, 2);
+    assert_eq!(
+        app.pane_zoom_percent(&view, 0),
+        Some(first),
+        "the first pane kept its own zoom"
+    );
+    assert_eq!(
+        app.pane_zoom_percent(&view, 1),
+        Some(middle),
+        "the middle pane kept the zoom it was given"
+    );
+}

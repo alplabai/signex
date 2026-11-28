@@ -47,7 +47,13 @@ pub(super) fn hint_id(tool: CurveTool, step: usize) -> MessageId {
 
 impl Signex {
     pub(super) fn curve_tool_point(&mut self, tool: CurveTool, p: Point) {
-        let points = &mut self.interaction_state.annotation_tool.points;
+        self.drop_curve_of_another_window();
+        let acting_window = self.interaction_state.acting_window;
+        let state = &mut self.interaction_state.annotation_tool;
+        if state.points.is_empty() {
+            state.first_point_window = acting_window;
+        }
+        let points = &mut state.points;
         points.push(p);
         let clicked = if points.len() >= tool.clicks() {
             std::mem::take(points)
@@ -60,6 +66,23 @@ impl Signex {
             self.place_curve_at(shape, width, fill);
         }
         self.sync_annotation_draft();
+    }
+
+    /// A curve belongs to the window of its first click, as a dimension does
+    /// (#3251): a click from another window drops the held points and their
+    /// preview there, so the click starts a new curve in its own window.
+    fn drop_curve_of_another_window(&mut self) {
+        let state = &mut self.interaction_state;
+        let tool = &mut state.annotation_tool;
+        let owner = tool.first_point_window;
+        if tool.points.is_empty() || owner == state.acting_window {
+            return;
+        }
+        tool.points.clear();
+        if let Some(slot) = owner.and_then(|id| state.canvases.get_mut(&id)) {
+            slot.annotation_draft = None;
+            slot.clear_overlay_cache();
+        }
     }
 
     /// Place `shape` as one drawing and one undo step: the id it got, or

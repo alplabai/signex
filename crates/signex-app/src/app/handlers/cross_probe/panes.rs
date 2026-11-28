@@ -58,10 +58,11 @@ impl Signex {
             let what = self.cross_selection_from_sheet(&source, &selected);
             for path in others {
                 let outline = self.board_outline(&path, &what);
-                if let Some(board) = self.interaction_state.tile_panes.board.get_mut(&path)
-                    && board.highlight() != &outline
-                {
-                    board.set_highlight(outline);
+                // Every pane on the board (#3251).
+                for board in self.interaction_state.tile_panes.board.all_mut(&path) {
+                    if board.highlight() != &outline {
+                        board.set_highlight(outline.clone());
+                    }
                 }
             }
         } else {
@@ -69,11 +70,11 @@ impl Signex {
             let what = self.cross_selection_from_board(&source, &items);
             for path in others {
                 let outline = self.sheet_items_for(&path, &what);
-                if let Some(slot) = self.interaction_state.tile_panes.schematic.get_mut(&path)
-                    && slot.selected != outline
-                {
-                    slot.selected = outline;
-                    slot.clear_overlay_cache();
+                for slot in self.interaction_state.tile_panes.schematic.all_mut(&path) {
+                    if slot.selected != outline {
+                        slot.selected = outline.clone();
+                        slot.clear_overlay_cache();
+                    }
                 }
             }
         }

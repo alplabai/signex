@@ -1,6 +1,7 @@
 //! Curve drawings (#1267) in `.snxsch`: an ellipse, elliptical arc or round
 //! rectangle round-trips byte for byte under `snxsch/1.5`, a sheet without
-//! one keeps its lower token, and a 1.4 build opens the token read-only.
+//! one keeps its lower token, and a 1.4 build sees the token as a newer
+//! minor yet cannot parse the drawing, so it refuses the sheet (#3251).
 
 use super::tests::empty_sheet;
 use super::*;
@@ -97,10 +98,11 @@ fn a_sheet_without_a_curve_keeps_its_token_and_drops_back_when_the_last_goes() {
     assert!(starts_with_token(&save(&sheet), SNXSCH_FORMAT_V1));
 }
 
-/// A 1.4 build has no curve drawing kind, so it must see this token as a
-/// newer minor and refuse the save instead of failing on the drawing.
+/// A 1.4 build sees this token as a newer minor and would refuse a save, but
+/// it has no curve drawing kind, so it fails on the drawing before that and
+/// does not open the sheet at all (#3251). Nothing is overwritten.
 #[test]
-fn a_1_4_build_opens_a_curve_sheet_read_only() {
+fn a_1_4_build_sees_a_newer_minor_and_refuses_the_curve_sheet() {
     let one_four = FormatVersion {
         current: SNXSCH_FORMAT_BUS_STYLE,
         readable: &[
@@ -114,4 +116,33 @@ fn a_1_4_build_opens_a_curve_sheet_read_only() {
     };
     assert!(one_four.is_newer_minor(SNXSCH_FORMAT_CURVES));
     assert!(one_four.refuse_save(SNXSCH_FORMAT_CURVES).is_err());
+}
+
+/// What a 1.4 reader really does with a curve sheet (#3251), shown with this
+/// build's own reader on the same situation: a newer-minor token (1.6, which
+/// this build would open read-only) over a drawing `type` its closed drawing
+/// enum lacks. The parse fails with `unknown variant`; no read-only fallback
+/// catches an unknown drawing type.
+#[test]
+fn an_unknown_drawing_type_fails_the_parse_even_under_a_newer_minor() {
+    let text = save(&sheet_of(vec![curve(1, ellipse())]));
+    let newer = text
+        .replacen(
+            &format!("format = \"{SNXSCH_FORMAT_CURVES}\""),
+            "format = \"snxsch/1.6\"",
+            1,
+        )
+        .replace("type = \"curve\"", "type = \"future_curve\"");
+    assert!(newer.starts_with("format = \"snxsch/1.6\""), "{newer}");
+    assert!(
+        SnxSchematic::parse(&newer.replace("future_curve", "curve"))
+            .expect("the token alone opens")
+            .is_from_newer_minor(),
+        "1.6 alone is a newer minor, read-only"
+    );
+    let err = SnxSchematic::parse(&newer).unwrap_err();
+    assert!(
+        err.to_string().contains("unknown variant `future_curve`"),
+        "{err}"
+    );
 }

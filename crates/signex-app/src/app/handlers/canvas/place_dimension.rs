@@ -64,9 +64,9 @@ pub(crate) struct AnnotationTool {
     /// The Esc press that resumed from the Override box is still down, so
     /// its repeats are not new presses.
     pub is_resume_esc_held: bool,
-    /// The window of a dimension's first point; `None` is main. Read through
-    /// `dimension_points_window`, which ends with the points.
-    first_point_window: Option<iced::window::Id>,
+    /// The window of a dimension's or curve's first point; `None` is main.
+    /// Read through `dimension_points_window`, which ends with the points.
+    pub(super) first_point_window: Option<iced::window::Id>,
 }
 
 impl crate::app::state::InteractionState {

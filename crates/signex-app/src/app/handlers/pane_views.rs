@@ -15,14 +15,18 @@ use signex_types::schematic::SelectedItem;
 use super::document_pane_actions::PaneOutcome;
 use super::document_panes::TiledPanes;
 use crate::app::Signex;
-use crate::document_panes::{PaneCamera, SplitRefusal, zoom_kept_centre};
+use crate::document_panes::{PaneCamera, PaneId, SplitRefusal, zoom_kept_centre};
+
+/// An unfocused pane's canvas key: its document and the split's id of the
+/// pane (`None` under plain tiling).
+type PaneKey = (PathBuf, Option<PaneId>);
 
 /// What moves between the main canvases and a pane canvas when the focus
 /// moves to another pane.
 pub(crate) struct PaneHandover {
-    /// The document the main canvases drew, their view and, for a second
-    /// view of the same sheet, their selection.
-    leaving: Option<(PathBuf, PaneCamera, Option<Vec<SelectedItem>>)>,
+    /// The document and pane the main canvases drew, their view and, for a
+    /// second view of the same sheet, their selection.
+    leaving: Option<(PaneKey, PaneCamera, Option<Vec<SelectedItem>>)>,
     /// The view of the pane now focused, read from its own canvas, and its
     /// selection for a second view of the same sheet.
     arriving: Option<(PaneCamera, Option<Vec<SelectedItem>>)>,
@@ -42,16 +46,20 @@ impl Signex {
             .map(|_| self.interaction_state.pcb_canvas.live_camera())
     }
 
-    /// The view of the unfocused pane canvas of `path`, and its selection
-    /// when it is a sheet.
-    fn pane_camera_of(&self, path: &Path) -> Option<(PaneCamera, Option<Vec<SelectedItem>>)> {
+    /// The view of the unfocused canvas of pane `pane` drawing `path`, and
+    /// its selection when it is a sheet.
+    fn pane_camera_of(
+        &self,
+        path: &Path,
+        pane: Option<PaneId>,
+    ) -> Option<(PaneCamera, Option<Vec<SelectedItem>>)> {
         let panes = &self.interaction_state.tile_panes;
-        if let Some(slot) = panes.schematic.get(path) {
+        if let Some(slot) = panes.schematic.of(path, pane) {
             return Some((slot.live_camera(), Some(slot.selected.clone())));
         }
         panes
             .board
-            .get(path)
+            .of(path, pane)
             .map(|board| (board.live_camera(), None))
     }
 
@@ -59,6 +67,13 @@ impl Signex {
     fn pane_document(&self, view: &TiledPanes, n: usize) -> Option<PathBuf> {
         let tab = self.document_state.tabs.get(*view.tabs.get(n)?)?;
         Some(tab.path.clone())
+    }
+
+    /// The document pane `n` of `view` draws, and the pane's id: the key of
+    /// its own canvas while it is unfocused.
+    fn pane_key(&self, view: &TiledPanes, n: usize) -> Option<PaneKey> {
+        let path = self.pane_document(view, n)?;
+        Some((path, view.ids.get(n).copied().flatten()))
     }
 
     /// Read after the panes settled and before their canvases are
@@ -82,10 +97,10 @@ impl Signex {
         let leaving = self.main_camera_of(&was_path).map(|camera| {
             let selected =
                 (same && is_sheet).then(|| self.interaction_state.canvas.selected.clone());
-            (was_path.clone(), camera, selected)
+            ((was_path.clone(), was_pane), camera, selected)
         });
         let arriving = self
-            .pane_camera_of(&focused)
+            .pane_camera_of(&focused, view.focused_id)
             .map(|(camera, selected)| (camera, selected.filter(|_| same)));
         Some(PaneHandover {
             leaving,
@@ -130,15 +145,15 @@ impl Signex {
                 self.interaction_state.pcb_canvas.set_pane_camera(camera);
             }
         }
-        if let Some((path, camera, selected)) = leaving {
+        if let Some(((path, pane), camera, selected)) = leaving {
             let panes = &mut self.interaction_state.tile_panes;
-            if let Some(slot) = panes.schematic.get_mut(&path) {
+            if let Some(slot) = panes.schematic.of_mut(&path, pane) {
                 slot.set_pane_camera(camera);
                 if let Some(selected) = selected {
                     slot.selected = selected;
                     slot.clear_overlay_cache();
                 }
-            } else if let Some(board) = panes.board.get_mut(&path) {
+            } else if let Some(board) = panes.board.of_mut(&path, pane) {
                 board.set_pane_camera(camera);
             }
         }
@@ -161,12 +176,18 @@ impl Signex {
                 .pcb_board(&path)
                 .map(|_| self.interaction_state.pcb_canvas.zoom_percent());
         }
+        let pane = view.ids.get(n).copied().flatten();
         let panes = &self.interaction_state.tile_panes;
         panes
             .schematic
-            .get(&path)
+            .of(&path, pane)
             .map(|slot| slot.zoom_percent())
-            .or_else(|| panes.board.get(&path).map(|board| board.zoom_percent()))
+            .or_else(|| {
+                panes
+                    .board
+                    .of(&path, pane)
+                    .map(|board| board.zoom_percent())
+            })
     }
 
     /// Sync Zoom with Other Pane: every other pane that shows a sheet or a
@@ -177,17 +198,17 @@ impl Signex {
             .pane_document(&view, view.focused)
             .ok_or(SplitRefusal::NotTiled)?;
         let (_, _, scale) = self.main_camera_of(&focused).ok_or(SplitRefusal::NoZoom)?;
-        let others: Vec<PathBuf> = (0..view.tabs.len())
+        let others: Vec<PaneKey> = (0..view.tabs.len())
             .filter(|n| *n != view.focused)
-            .filter_map(|n| self.pane_document(&view, n))
+            .filter_map(|n| self.pane_key(&view, n))
             .collect();
         let panes = &mut self.interaction_state.tile_panes;
-        for path in others {
-            if let Some(slot) = panes.schematic.get_mut(&path) {
+        for (path, pane) in others {
+            if let Some(slot) = panes.schematic.of_mut(&path, pane) {
                 let size = slot.viewport_size();
                 let camera = zoom_kept_centre(slot.live_camera(), (size.width, size.height), scale);
                 slot.set_pane_camera(camera);
-            } else if let Some(board) = panes.board.get_mut(&path) {
+            } else if let Some(board) = panes.board.of_mut(&path, pane) {
                 let size = board.viewport_size();
                 let camera =
                     zoom_kept_centre(board.live_camera(), (size.width, size.height), scale);

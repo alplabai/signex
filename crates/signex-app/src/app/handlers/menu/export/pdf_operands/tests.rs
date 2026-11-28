@@ -231,3 +231,70 @@ fn the_cli_refuses_a_document_that_is_not_an_open_sheet() {
         "{outcome:?}"
     );
 }
+
+/// #3251: with `pages=current` the answer names the page the PDF prints. A
+/// child that is no declared page, entered through placement B, prints the
+/// child, so the answer names the child's file, not the root's.
+#[test]
+fn pages_current_answers_the_descended_child_it_prints() {
+    use crate::app::handlers::menu::export::tests::current_placement::{
+        PLACEMENT_B, descend_by_canvas, placed_twice_on_disk,
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, top, child) = placed_twice_on_disk(&dir);
+    descend_by_canvas(&mut app, PLACEMENT_B);
+    let document = format!("document={}", child.display());
+    let path = format!("path={}", dir.path().join("current.pdf").display());
+    let (outcome, _) = headless(&mut app, &[&document, &path, "pages=current"]);
+    let CommandOutcome::Answered(answer) = outcome else {
+        panic!("not answered: {outcome:?}");
+    };
+    assert_eq!(
+        answer["page_files"],
+        json!([child.display().to_string()]),
+        "not the root {}",
+        top.display()
+    );
+}
+
+/// #3251: a sheet placed twice and entered through its second placement
+/// prints that copy under `pages=current`, and the answer names that copy's
+/// sheet number, not the first copy's.
+#[test]
+fn pages_current_answers_the_copy_entered_through() {
+    use crate::app::handlers::menu::export::tests::current_placement::{
+        PLACEMENT_A, PLACEMENT_B, descend_by_canvas, placed_twice_listing,
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, _top, child) = placed_twice_listing(&dir, &["top.snxsch", "child.snxsch"]);
+    descend_by_canvas(&mut app, PLACEMENT_B);
+    let (ctx, _) = crate::app::handlers::menu::export::build_export_scope_for_source(
+        &app.document_state,
+        &child,
+    )
+    .expect("scope");
+    let number_of = |placement: u128| {
+        let at = signex_types::schematic::InstancePath::from_chain(vec![uuid::Uuid::from_u128(
+            placement,
+        )]);
+        ctx.sheets
+            .iter()
+            .find(|s| s.path == child && s.placement == at)
+            .map(|s| s.sheet_number)
+            .expect("a copy of the child")
+    };
+    let (first, second) = (number_of(PLACEMENT_A), number_of(PLACEMENT_B));
+    assert_ne!(first, second, "the copies carry their own numbers");
+    let document = format!("document={}", child.display());
+    let path = format!("path={}", dir.path().join("current.pdf").display());
+    let (outcome, _) = headless(&mut app, &[&document, &path, "pages=current"]);
+    let CommandOutcome::Answered(answer) = outcome else {
+        panic!("not answered: {outcome:?}");
+    };
+    assert_eq!(
+        answer["pages"],
+        json!([second]),
+        "not the first copy's {first}"
+    );
+    assert_eq!(answer["page_files"], json!([child.display().to_string()]));
+}

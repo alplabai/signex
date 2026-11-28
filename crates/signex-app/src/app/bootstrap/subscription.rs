@@ -138,6 +138,8 @@ struct OpenOverlays {
     /// The Properties part ⋯ menu's close message, for the window whose
     /// panel holds it (#3063).
     part_menu: Option<Message>,
+    /// A document pane's ⋯ menu is painted (mockup row 207, #3251).
+    pane_menu_open: bool,
 }
 
 // `KeyContext` used to live here — the slice of modal state the
@@ -279,7 +281,8 @@ impl OpenOverlays {
             | OverlayId::GridPicker
             | OverlayId::ZoomPresets
             | OverlayId::GridSnapPopover
-            | OverlayId::BoardStatusPopover => self.menu_rung(id),
+            | OverlayId::BoardStatusPopover
+            | OverlayId::PaneMenu => self.menu_rung(id),
 
             // ── Editor chrome, menus, pickers, panels: no rung ───────
             // None of these is a modal. The symbol editor's menu closes from
@@ -1151,6 +1154,13 @@ mod tests {
                 crate::panels::PanelMsg::Part(crate::panels::PartPanelMsg::MenuDismissed)
             )))
         ));
+        // #3251: a document pane's ⋯ menu.
+        assert!(matches!(
+            only(|o| o.pane_menu_open = true),
+            Some(Message::Window(crate::app::WindowMsg::Pane(
+                crate::app::PaneMsg::MenuDismissed
+            )))
+        ));
         assert!(matches!(
             only(|o| o.document_setup_open = true),
             Some(Message::Project(crate::app::ProjectMsg::DocumentSetup(
@@ -1900,6 +1910,7 @@ mod tests {
             grid_snap_popover_open,
             board_status_popover_open,
             part_menu,
+            pane_menu_open,
         ];
 
         type EscapeSetter = fn(&mut OpenOverlays);
@@ -2047,6 +2058,7 @@ mod tests {
                 o.board_status_popover_open = true
             }),
             ("part_menu", |o| o.part_menu = Some(part_menu_dismissed())),
+            ("pane_menu_open", |o| o.pane_menu_open = true),
         ];
 
         // Where a notice lives, not a modal of its own: no rung.

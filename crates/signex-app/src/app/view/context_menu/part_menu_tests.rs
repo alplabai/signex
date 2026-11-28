@@ -78,9 +78,38 @@ fn a_detached_properties_window_opens_the_menu_in_itself() {
         !main_texts.iter().any(|t| t.text == "Open Datasheet"),
         "the main window paints no part menu"
     );
-    // Its Esc and its scrim close the menu the detached panel shows.
-    let esc = app.escape_overlay_message().expect("the menu claims Esc");
-    let _ = app.update(esc);
+    // Esc typed in that window closes the menu it shows (#3251).
+    escape_in(&mut app, panel);
+    assert_eq!(app.document_view.panel_ctx.part_panel.menu_for, None);
+}
+
+fn escape_in(app: &mut Signex, window: iced::window::Id) {
+    let _ = app.update(Message::Input(crate::app::InputMsg::EscapePressed {
+        window: Some(window),
+    }));
+}
+
+/// #3251: Esc in the main window does not close the part menu a detached
+/// Properties window shows; Esc in that window does.
+#[test]
+fn esc_closes_the_part_menu_only_in_the_window_that_shows_it() {
+    let (mut app, main) = app_with_part_menu((120.0, 160.0));
+    let panel = iced::window::Id::unique();
+    app.ui_state.windows.insert(
+        panel,
+        crate::app::state::WindowKind::DetachedPanel(PanelKind::Properties),
+    );
+    assert!(
+        app.escape_overlay_message().is_none(),
+        "the main window's ladder does not reach it"
+    );
+    escape_in(&mut app, main);
+    assert_eq!(
+        app.document_view.panel_ctx.part_panel.menu_for,
+        Some(PART),
+        "Esc in main left it open"
+    );
+    escape_in(&mut app, panel);
     assert_eq!(app.document_view.panel_ctx.part_panel.menu_for, None);
 }
 

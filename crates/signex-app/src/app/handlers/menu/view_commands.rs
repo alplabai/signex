@@ -9,11 +9,16 @@ impl Signex {
     /// Step the grid to the next preset — shared by `UiMsg::GridCycle` and the
     /// `next_grid` command, which View > Cycle Grid Size runs (#791).
     ///
-    /// Same preset list as the grid pickers. The snap grid (the size the
-    /// status bar shows) steps; the visible grid follows it unless the user
-    /// set the two apart.
+    /// Same preset list as the grid pickers: on a board the board's Grid
+    /// popover presets (#3251), else the schematic list. The snap grid (the
+    /// size the status bar shows) steps; the visible grid follows it unless
+    /// the user set the two apart.
     pub(crate) fn cycle_grid_size(&mut self, forward: bool) -> Task<Message> {
-        let sizes = crate::canvas::grid::GRID_SIZES_MM;
+        let sizes: &[f32] = if self.has_active_pcb() {
+            &crate::status_bar::BOARD_GRID_PRESETS_MM
+        } else {
+            crate::canvas::grid::GRID_SIZES_MM
+        };
         let current = self.snap_grid_in_view();
         let i = sizes
             .iter()
@@ -108,5 +113,44 @@ impl Signex {
             }
             _ => None,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A board open in the main window, its own tab active.
+    fn board_app() -> Signex {
+        let (mut app, _boot) = Signex::new();
+        app.ui_state.first_run_tour_open = false;
+        let _ = app.update(Message::File(crate::app::FileMsg::PcbOpenFinished {
+            disk: None,
+            path: std::path::PathBuf::from("/w/grid-cycle.snxpcb"),
+            title: "grid-cycle".to_string(),
+            result: Ok(Box::new(
+                crate::app::handlers::document_files::save_async_tests::empty_board(),
+            )),
+        }));
+        app.sync_pcb_canvas_from_visible_board();
+        assert!(app.has_active_pcb());
+        app
+    }
+
+    /// #3251: G on a board steps through the board's Grid presets, the ones
+    /// its popover lists, not the schematic grid list.
+    #[test]
+    fn g_on_a_board_steps_through_the_board_grid_presets() {
+        let mut app = board_app();
+        let _ = app.set_snap_grid(0.25);
+        assert_eq!(app.snap_grid_in_view(), 0.25);
+        let mut seen = Vec::new();
+        for _ in 0..3 {
+            let _ = app.cycle_grid_size(true);
+            seen.push(app.snap_grid_in_view());
+        }
+        assert_eq!(seen, [0.5, 1.27, 0.1]);
+        let _ = app.cycle_grid_size(false);
+        assert_eq!(app.snap_grid_in_view(), 1.27, "back from the first wraps");
     }
 }

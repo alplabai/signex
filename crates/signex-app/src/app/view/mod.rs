@@ -389,10 +389,6 @@ impl Signex {
         if is_main_window && let Some(target) = self.pane_drop_overlay() {
             overlays.push(target);
         }
-        // The pane menu of a pane's ⋯ button.
-        if is_main_window && let Some(menu) = self.pane_menu_overlay() {
-            overlays.push(menu);
-        }
         // Tab drag ghost: only renders once the cursor has travelled past
         // the same 6 px threshold the cursor gating uses
         // (`tab_bar::view`). Mirrors that gate here so press-without-move

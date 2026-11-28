@@ -107,7 +107,13 @@ impl Signex {
             // the inline Component Preview tab has no Esc, so giving only
             // the detached form a dismissal is the asymmetry
             // `detached_modal_escape_message` argues against.
-            InputTarget::DetachedPanel | InputTarget::ComponentEditor => Task::none(),
+            // The one exception: the part ⋯ menu a detached Properties
+            // window shows is that window's to close (#3251).
+            InputTarget::DetachedPanel => match self.part_menu_escape_in(window) {
+                Some(dismiss) => self.update(dismiss),
+                None => Task::none(),
+            },
+            InputTarget::ComponentEditor => Task::none(),
 
             // An undocked tab paints the same overlay stack as the main
             // window, so the ladder is right — but the editor branch
