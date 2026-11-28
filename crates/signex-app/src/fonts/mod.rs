@@ -790,6 +790,8 @@ pub use prefs_file::{
     PrefsLoadError, check_prefs_file, check_prefs_file_at, move_prefs_file_aside,
     move_prefs_file_aside_at, prefs_file_path,
 };
+#[cfg(feature = "test-prefs-redirect")]
+pub use prefs_file::replace_prefs_file_for_test;
 
 pub use board_views::*;
 pub use dock_layout::*;
