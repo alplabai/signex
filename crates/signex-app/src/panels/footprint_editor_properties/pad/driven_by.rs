@@ -10,9 +10,9 @@ use iced::widget::{Column, Row, container};
 use iced::{Color, Element, Length, Widget as _};
 use signex_i18n::{I18n, UserText, ids, t};
 use signex_types::theme::ThemeTokens;
-use signex_widgets::{Label, text};
+use signex_widgets::{Label, button, text};
 
-use super::super::super::{FootprintEditorPanelContext, PanelMsg, PanelPalette};
+use super::super::super::{FootprintEditorPanelContext, PanelMsg, PanelPalette, form_look};
 use super::form::PadEditTarget;
 use crate::library::editor::footprint::{
     PadAttribute, PadInstance, PadPatternKind, PadSketchSource, ScopeMargin, ScopeNumber,
@@ -228,8 +228,15 @@ fn scope_section<'a>(
     let mut section: Column<Element<'a, PanelMsg>> = Column::new()
         .width(Length::Fill)
         .push(caption(title.into(), inks.label))
-        .push(caption(from.into(), inks.value))
-        .push(cells(
+        .push(caption(from.into(), inks.value));
+    let held = scope_rows(instance)
+        .into_iter()
+        .filter(|(_, scope)| *scope == Scope::ThisPad)
+        .count();
+    if held > 0 {
+        section = section.push(reset_all_row(held, inks, i18n));
+    }
+    section = section.push(cells(
             [
                 t!(i18n, ids::PROPERTIES_FP_PAD_SCOPE_ATTRIBUTE).into(),
                 pad_title.into(),
@@ -252,7 +259,7 @@ fn scope_section<'a>(
             );
             UserText::new(text).into()
         };
-        section = section.push(cells(
+        let table_row = cells(
             [
                 t!(i18n, attribute_label(attr)).into(),
                 side(sides.map(|v| &v.pad)),
@@ -260,9 +267,57 @@ fn scope_section<'a>(
                 t!(i18n, scope_label(scope)).into(),
             ],
             [inks.label, inks.value, inks.value, ink],
-        ));
+        );
+        section = section.push(if scope == Scope::ThisPad {
+            // An override is marked and gives itself back with its own ↺.
+            Row::<Element<'a, PanelMsg>>::new()
+                .align_y(iced::Alignment::Center)
+                .push(container(table_row).width(Length::Fill).boxed())
+                .push(reset_button(Some(attr), t!(i18n, ids::PROPERTIES_FP_PAD_SCOPE_RESET), ink))
+                .boxed()
+        } else {
+            table_row
+        });
     }
     Some(section.boxed())
+}
+
+/// A ↺ button that gives `attr` back to the pattern, or every attribute when
+/// `attr` is `None`.
+fn reset_button<'a>(
+    attr: Option<PadAttribute>,
+    label: signex_i18n::Localized,
+    ink: Color,
+) -> Element<'a, PanelMsg> {
+    button(text(label).size(TS.caption).color(ink))
+        .padding([SP.xs / 2.0, SP.s])
+        .on_press(PanelMsg::FpEditorResetPadOverride(attr))
+        .style(form_look::ghost_button)
+        .boxed()
+}
+
+/// "N fields differ from the pattern" with Reset all (mockup row 221).
+fn reset_all_row<'a>(held: usize, inks: ScopeInks, i18n: &I18n) -> Element<'a, PanelMsg> {
+    let differ = t!(i18n, ids::PROPERTIES_FP_PAD_SCOPE_DIFFER, "count" => held);
+    container(
+        Row::<Element<'a, PanelMsg>>::new()
+            .align_y(iced::Alignment::Center)
+            .push(
+                text(differ)
+                    .size(TS.caption)
+                    .color(inks.label)
+                    .width(Length::Fill)
+                    .boxed(),
+            )
+            .push(reset_button(
+                None,
+                t!(i18n, ids::PROPERTIES_FP_PAD_SCOPE_RESET_ALL),
+                inks.this_pad,
+            )),
+    )
+    .padding([SP.xs, SP.m])
+    .width(Length::Fill)
+    .boxed()
 }
 
 /// One caption line of the section.

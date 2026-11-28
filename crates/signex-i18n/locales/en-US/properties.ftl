@@ -843,6 +843,15 @@ properties-fp-pad-scope-unset = —
 properties-fp-pad-scope-mm = { $value } mm
 properties-fp-pad-scope-from-sketch = from sketch
 properties-fp-pad-scope-sides = { $top } / { $bottom }
+# The overrides of a pattern instance (mockup row 221): how many fields differ
+# from the pattern, and the buttons that give them back.
+properties-fp-pad-scope-differ =
+    { $count ->
+        [one] { $count } field differs from the pattern
+       *[other] { $count } fields differ from the pattern
+    }
+properties-fp-pad-scope-reset-all = ↺ Reset all
+properties-fp-pad-scope-reset = ↺
 # The Linked pad section of a sketch entity that drives a pad (mockup row
 # 192, item D6; Caner 2026-11-28, #3244). $number is the pad's designator,
 # $instance where the pattern puts it.

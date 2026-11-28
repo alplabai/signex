@@ -52,6 +52,7 @@ fn app_with_linear(stem: &str) -> (Signex, PathBuf, ArrayId) {
                 depopulation: None,
             },
             numbering: NumberingScheme::default(),
+            suppressed_pads: Default::default(),
         }],
         ..SketchData::default()
     });

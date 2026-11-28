@@ -495,6 +495,21 @@ impl Signex {
         true
     }
 
+    /// Give the selected pattern instance back one attribute, or all of them
+    /// (`None`), as one undo step (mockup row 221, #3257).
+    pub(crate) fn fp_editor_reset_pad_overrides(
+        &mut self,
+        attr: Option<crate::library::editor::footprint::PadAttribute>,
+    ) -> bool {
+        if let Some(editor) = self.active_footprint_editor_mut()
+            && let Some(idx) = editor.state.selected_pad
+        {
+            crate::library::editor::footprint::reset_overrides(editor, idx, attr);
+        }
+        self.refresh_panel_ctx();
+        true
+    }
+
     pub(crate) fn fp_editor_set_bga_skip_letters(
         &mut self,
         array_id: signex_sketch::array::ArrayId,

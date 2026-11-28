@@ -225,6 +225,7 @@ impl PanelMsg {
             | Self::FpEditorSetArrayNumberingScheme { .. }
             | Self::FpEditorSetArraySweep { .. }
             | Self::FpEditorSetArraySuppressedPads { .. }
+            | Self::FpEditorResetPadOverride(_)
             | Self::FpEditorPickNextPadTemplate { .. }
             | Self::FpEditorPickSelectedPadTemplate { .. }
             | Self::FpEditorSetBgaSkipLetters { .. }

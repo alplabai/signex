@@ -588,6 +588,7 @@ impl Signex {
             PanelMsg::FpEditorSetArraySweep { array_id, sweep } => {
                 self.fp_editor_set_array_sweep(*array_id, *sweep)
             }
+            PanelMsg::FpEditorResetPadOverride(attr) => self.fp_editor_reset_pad_overrides(*attr),
             PanelMsg::FpEditorSetArraySuppressedPads { array_id, mode } => {
                 self.fp_editor_set_array_suppressed_pads(*array_id, *mode)
             }

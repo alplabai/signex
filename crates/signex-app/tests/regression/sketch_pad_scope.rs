@@ -53,6 +53,7 @@ fn row() -> (Footprint, ArrayId) {
                 depopulation: None,
             },
             numbering: NumberingScheme::default(),
+            suppressed_pads: Default::default(),
         }],
         ..SketchData::default()
     };

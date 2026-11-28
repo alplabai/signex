@@ -103,6 +103,7 @@ pub use state::{
 };
 pub(crate) use updates::hold_patterned_pad_edit;
 pub(crate) use updates::pattern_kind_picked;
+pub(crate) use updates::reset_overrides;
 
 #[cfg(test)]
 mod tests;
