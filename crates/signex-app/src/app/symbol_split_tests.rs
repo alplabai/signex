@@ -8,8 +8,8 @@ use iced::Point;
 use signex_library::{Symbol, SymbolFile};
 
 use super::{SymbolDocument, SymbolViewRequest};
-use crate::library::editor::symbol::SymbolSelection;
 use crate::library::editor::symbol::FieldKey;
+use crate::library::editor::symbol::SymbolSelection;
 
 /// Selected when the edit of [`edited_editor`] was recorded.
 const RECORDED: SymbolSelection = SymbolSelection::Field(FieldKey::Reference);

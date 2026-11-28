@@ -560,7 +560,10 @@ fn a_board_dimension_reads_name_and_value_once_bound() {
     if !table_open(&app) {
         table(&mut app, SketchParametersMsg::TableToggled);
     }
-    assert!(table_open(&app), "the Parameters table is open for the rename");
+    assert!(
+        table_open(&app),
+        "the Parameters table is open for the rename"
+    );
     table(
         &mut app,
         SketchParametersMsg::RenameStarted {

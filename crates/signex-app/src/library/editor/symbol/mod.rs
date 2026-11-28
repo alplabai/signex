@@ -36,6 +36,9 @@ pub use state::{
     BodyScope, BodyScopeRow, PartChip, PartStep, SymActiveBarMenu, SymbolPropsMsg, SymbolPropsTab,
     SymbolPropsUi, SymbolSelection, rect_end_for_extent, rect_extent,
 };
+/// The selection the undo history keeps beside each symbol snapshot, and the
+/// field key it names: Undo and Redo restore the selection.
+pub use state::{FieldKey, SymbolSelectionHistory, SymbolSelectionRecord};
 /// The rows `edit_symbol_pins` sets and pastes (#2817), read and applied
 /// by the same rules as the Pin table tab.
 pub use state::{
@@ -47,6 +50,3 @@ pub use state::{
     PasteDraft, PasteField, PasteMode, PinTableMsg, PinTableUi, add_table_pin, apply_bulk,
     apply_paste, drop_pin_selection, parse_mm, paste_preview, remove_pins,
 };
-/// The selection the undo history keeps beside each symbol snapshot, and the
-/// field key it names: Undo and Redo restore the selection.
-pub use state::{FieldKey, SymbolSelectionHistory, SymbolSelectionRecord};

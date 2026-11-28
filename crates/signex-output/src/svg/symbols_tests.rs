@@ -469,7 +469,7 @@ fn a_body_filled_with_a_colour_prints_that_colour() {
         .iter()
         .filter_map(|e| match e {
             SvgElement::Path { style, .. } => Some(style.fill_rgb),
-            SvgElement::Text { .. } => None,
+            SvgElement::Text { .. } | SvgElement::Image { .. } => None,
         })
         .collect();
     assert_eq!(fills, vec![Some((1.0, 0.0, 0.2))]);
