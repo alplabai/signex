@@ -58,8 +58,9 @@ pub(crate) use commands::{
     block_port_remove, block_remove, block_set, block_ungroup, block_unlink, new_block_diagram,
     save_by_command, step_by_command,
 };
-/// The tab's state in one place. The diagram, its history and the export
-/// vocabulary are core-bound (ADR-0006) and live in the application core;
+/// The tab's state in one place. The diagram, its history, the export
+/// vocabulary and the power tree read are core-bound (ADR-0006) and live in
+/// the application core;
 /// what the tab shows of a diagram is adapter state (`view_state.rs`,
 /// `panes.rs`), held by `DocumentViewState::block_diagrams`.
 mod state {
