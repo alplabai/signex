@@ -460,7 +460,8 @@ jobs:
 
       - name: Check licenses and bans
         if: ${{ !cancelled() }}
-        run: cargo deny --manifest-path crates/signex-cell-worker/Cargo.toml --all-features check --config deny.toml licenses bans
+        # `--config` is a top-level option, before `check` (cargo-deny 0.19+).
+        run: cargo deny --manifest-path crates/signex-cell-worker/Cargo.toml --all-features --config deny.toml check licenses bans
 
   # The sandbox escape tests (crates/signex-cell-runtime/tests/escapes.rs)
   # against a real runtime: a pinned python-build-standalone CPython with
