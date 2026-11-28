@@ -164,9 +164,9 @@ pub(crate) fn read_asset_facts(root: &Path, file: &str) -> Option<image_asset::I
 /// Why one copy into the project was not written.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CopyFailure {
-    /// Another file took the path between the choice of a free name and
-    /// the write: it is never replaced.
-    Exists,
+    /// Another file took this project path (the free name the copy chose)
+    /// between the choice and the write: it is never replaced.
+    Exists(String),
     Refused(ImageRefusal),
     Io(String),
 }
@@ -208,19 +208,40 @@ fn hash_at(target: &Path) -> Result<Option<String>, CopyFailure> {
     }
 }
 
+/// Put `copy`'s bytes at the project path `file` (`target` on disk) when
+/// nothing is there; a file already holding the same content counts as
+/// landed. Anything else there is never replaced, even when it appears
+/// during the write: that is [`CopyFailure::Exists`].
+pub(super) fn land_copy(
+    copy: &PendingImageCopy,
+    target: &Path,
+    file: &str,
+    landed: CopyLanded,
+) -> Result<CopyLanded, CopyFailure> {
+    let taken = || CopyFailure::Exists(file.to_string());
+    match hash_at(target)? {
+        Some(hash) if hash == copy.hash => return Ok(landed),
+        Some(_) => return Err(taken()),
+        None => {}
+    }
+    match signex_types::atomic_io::atomic_write_new(target, &copy.bytes) {
+        Ok(()) => Ok(landed),
+        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => match hash_at(target)? {
+            Some(hash) if hash == copy.hash => Ok(landed),
+            _ => Err(taken()),
+        },
+        Err(error) => Err(CopyFailure::Io(error.to_string())),
+    }
+}
+
 /// Write `copy` into its project: a file already there with the same
 /// content counts as written. A file with other content is never replaced:
 /// the copy takes a free name beside it, as a pick does (#3249).
 pub(crate) fn write_image_copy(copy: &PendingImageCopy) -> Result<CopyLanded, CopyFailure> {
     let target = confined_target(&copy.root, &copy.file)?;
-    match hash_at(&target)? {
-        Some(hash) if hash == copy.hash => return Ok(CopyLanded::Written),
-        None => {
-            return signex_types::atomic_io::atomic_write(&target, &copy.bytes)
-                .map(|()| CopyLanded::Written)
-                .map_err(|error| CopyFailure::Io(error.to_string()));
-        }
-        Some(_) => {}
+    match land_copy(copy, &target, &copy.file, CopyLanded::Written) {
+        Err(CopyFailure::Exists(_)) => {}
+        landed => return landed,
     }
     let wanted = copy.file.rsplit('/').next().unwrap_or(&copy.file);
     let mut taken = assets_on_disk(&copy.root, copy.bytes.len() as u64);
@@ -233,10 +254,6 @@ pub(crate) fn write_image_copy(copy: &PendingImageCopy) -> Result<CopyLanded, Co
     if choice.reuses_existing {
         return Ok(CopyLanded::Renamed(choice.file));
     }
-    if hash_at(&target)?.is_some() {
-        return Err(CopyFailure::Exists);
-    }
-    signex_types::atomic_io::atomic_write(&target, &copy.bytes)
-        .map(|()| CopyLanded::Renamed(choice.file))
-        .map_err(|error| CopyFailure::Io(error.to_string()))
+    let landed = CopyLanded::Renamed(choice.file.clone());
+    land_copy(copy, &target, &choice.file, landed)
 }

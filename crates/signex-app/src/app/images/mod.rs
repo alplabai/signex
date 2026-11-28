@@ -40,7 +40,7 @@ use signex_i18n::{I18n, ids, t};
 use signex_types::image_asset::{ImageFormat, ImageReadError, ImageRefusal, PendingImageCopy};
 use signex_types::image_asset_report::AssetReport;
 
-pub(crate) use assets::{missing_images_by_sheet, pending_image_keys};
+pub(crate) use assets::{ErcImages, missing_images_by_sheet};
 pub(crate) use cache::{ImageCache, ImageEntry, ImageKey};
 pub use dialog::PlaceDialogMsg;
 pub use panel::ImagePanelMsg;

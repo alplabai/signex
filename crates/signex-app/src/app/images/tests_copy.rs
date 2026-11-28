@@ -6,14 +6,19 @@
 //! pictures.
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::Duration;
 
-use signex_types::image_asset::content_hash;
+use signex_types::image_asset::{PendingImageCopy, content_hash};
 use signex_types::schematic::{Point, SchDrawing, SchImage, SchematicSheet};
 use uuid::Uuid;
 
+use super::ImagesMsg;
+use super::read::{CopyFailure, CopyLanded};
 use super::tests::{answered, app_in, empty_sheet, images, place, png, undo, write};
-use crate::app::Signex;
 use crate::app::handlers::editing_commands::net_color_driver::{add_sheet_with, is_dirty};
+use crate::app::{EditMsg, FileMsg, Message, Signex};
+use crate::task_driver::TaskDriver;
 
 /// Save the sheet at `target` (from `save_as_from` for a Save As) and land
 /// every message the save yields, the copies included.
@@ -249,4 +254,184 @@ fn the_print_preview_reads_the_placed_pictures() {
     let preview = app.document_view.preview.as_ref().expect("the preview");
     let source = preview.raster_source.as_ref().expect("a layout");
     assert_eq!(source.options.pdf.images.len(), 1);
+}
+
+/// The preview says which file it could not read, as the PDF export does.
+#[test]
+fn the_print_preview_says_which_image_file_it_left_out() {
+    let project = tempfile::tempdir().unwrap();
+    let (mut app, _sheet) = app_in(
+        project.path(),
+        sheet_naming("assets/images/preview-gone-3249.png", "ab"),
+    );
+    let needle = "preview-gone-3249.png was not embedded";
+    let before = crate::diagnostics::logged_count(needle);
+
+    let task = app.handle_print_preview_requested();
+    crate::app::handlers::menu::export::settle(&mut app, task);
+
+    assert!(crate::diagnostics::logged_count(needle) > before, "said");
+}
+
+fn is_copies_written(message: &Message) -> bool {
+    matches!(
+        message,
+        Message::Edit(EditMsg::Images(ImagesMsg::CopiesWritten(_)))
+    )
+}
+
+fn is_document_saved(message: &Message) -> bool {
+    matches!(message, Message::File(FileMsg::DocumentSaved(_)))
+}
+
+/// The copy lands before the sheet that names it, inside the same save, so
+/// the write's completion knows whether a copy is still owed.
+#[test]
+fn the_picture_is_copied_before_the_sheet_write_lands() {
+    let project = tempfile::tempdir().unwrap();
+    let Picked {
+        mut app,
+        sheet,
+        bytes,
+        file,
+        ..
+    } = picked_into(project.path());
+    let task = app.begin_schematic_save(sheet.clone(), None).unwrap();
+    let mut driver = TaskDriver::new();
+
+    let messages = driver.outputs(task).expect("the save runs");
+
+    let copied = messages.iter().position(is_copies_written).expect("a copy");
+    let saved = messages
+        .iter()
+        .position(is_document_saved)
+        .expect("a write");
+    assert!(copied < saved, "the copy reports first");
+    for message in messages {
+        driver.send(&mut app, message).expect("lands");
+    }
+    assert_eq!(std::fs::read(project.path().join(&file)).unwrap(), bytes);
+    assert!(!is_dirty(&app, &sheet));
+}
+
+/// Quit waits on the document saves; the copy runs inside the save, so the
+/// picture is on disk before that wait ends.
+#[test]
+fn the_quit_waits_for_a_copy_still_being_written() {
+    let project = tempfile::tempdir().unwrap();
+    let Picked {
+        mut app,
+        sheet,
+        file,
+        ..
+    } = picked_into(project.path());
+    let task = app.begin_schematic_save(sheet, None).unwrap();
+    let barrier = app.document_state.document_saves.barrier();
+    let target = project.path().join(&file);
+    let (sent, waited) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        barrier.wait();
+        let _ = sent.send(target.exists());
+    });
+
+    let _ = TaskDriver::new().outputs(task).expect("the save runs");
+
+    let on_disk = waited
+        .recv_timeout(Duration::from_secs(10))
+        .expect("the wait ended");
+    assert!(on_disk, "the picture was written before the wait ended");
+}
+
+/// A copy that fails while the sheet's tab closes keeps the sheet's engine
+/// and keeps it unsaved, so the quit prompt still lists it.
+#[test]
+fn a_failed_copy_keeps_a_closed_tab_unsaved_for_the_quit_prompt() {
+    let project = tempfile::tempdir().unwrap();
+    let Picked { mut app, sheet, .. } = picked_into(project.path());
+    write(&project.path().join("assets/images"), b"not a folder");
+    let task = app.begin_schematic_save(sheet.clone(), None).unwrap();
+    let mut driver = TaskDriver::new();
+    let messages = driver.outputs(task).expect("the save runs");
+    let tab = app
+        .document_state
+        .tabs
+        .iter()
+        .position(|tab| tab.path == sheet)
+        .expect("a tab");
+    let _ = app.close_tab_parking_dirty(tab);
+
+    for message in messages {
+        driver.send(&mut app, message).expect("lands");
+    }
+
+    assert!(app.document_state.engines.contains_key(&sheet));
+    assert!(app.unsaved_set().paths().contains(&sheet));
+    assert_eq!(app.document_state.image_copies.len(), 1, "the bytes stay");
+}
+
+/// Exclude from Project's Save writes the sheet with a blocking save; the
+/// pictures it shows are copied there too.
+#[test]
+fn exclude_from_projects_save_copies_the_picture() {
+    let project = tempfile::tempdir().unwrap();
+    let Picked {
+        mut app,
+        sheet,
+        bytes,
+        file,
+        ..
+    } = picked_into(project.path());
+
+    app.try_save_dirty_path(&sheet).expect("saved");
+
+    assert_eq!(std::fs::read(project.path().join(&file)).unwrap(), bytes);
+    assert!(!is_dirty(&app, &sheet));
+    assert!(app.document_state.image_copies.is_empty());
+}
+
+/// Two saves copying the same picture at once: the second finds the first's
+/// file at its free name, and that counts as landed.
+#[test]
+fn a_free_name_that_already_holds_the_picture_counts_as_landed() {
+    let project = tempfile::tempdir().unwrap();
+    let bytes = png(30, 20);
+    let file = "assets/images/logo-1.png";
+    let target = write(&project.path().join(file), &bytes);
+    let copy = PendingImageCopy {
+        root: project.path().to_path_buf(),
+        file: "assets/images/logo.png".into(),
+        hash: content_hash(&bytes),
+        bytes: Arc::from(bytes.as_slice()),
+    };
+
+    let landed = super::read::land_copy(&copy, &target, file, CopyLanded::Renamed(file.into()));
+
+    assert_eq!(landed, Ok(CopyLanded::Renamed(file.into())));
+    let other = write(&project.path().join("assets/images/other.png"), &png(1, 1));
+    assert_eq!(
+        super::read::land_copy(
+            &copy,
+            &other,
+            "assets/images/other.png",
+            CopyLanded::Written
+        ),
+        Err(CopyFailure::Exists("assets/images/other.png".into())),
+        "other content is never replaced"
+    );
+    assert_eq!(std::fs::read(&other).unwrap(), png(1, 1));
+}
+
+/// The line for a lost race names the path the other file took.
+#[test]
+fn the_exists_line_names_the_path_another_file_took() {
+    let project = tempfile::tempdir().unwrap();
+    let Picked { mut app, .. } = picked_into(project.path());
+    let copy = app.document_state.image_copies[0].clone();
+    let taken = "assets/images/taken-3249-race.png";
+    let before = crate::diagnostics::logged_count(taken);
+
+    app.image_copies_written(vec![(copy, Err(CopyFailure::Exists(taken.into())))]);
+
+    assert_eq!(crate::diagnostics::logged_count(taken), before + 1);
+    assert_eq!(app.document_state.image_copies.len(), 1, "the bytes stay");
 }

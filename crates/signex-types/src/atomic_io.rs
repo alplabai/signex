@@ -237,7 +237,7 @@ fn resolve_document_target(path: &Path) -> io::Result<PathBuf> {
 /// `path` is an existing read-only file. A symlink at `path` is replaced, not
 /// followed.
 pub fn atomic_write(path: &Path, bytes: &[u8]) -> io::Result<()> {
-    write_resolved(path, bytes, true)
+    write_resolved(path, bytes, true, Landing::Replace)
 }
 
 /// [`atomic_write`] for a document that lives in a folder the project already
@@ -247,10 +247,56 @@ pub fn atomic_write(path: &Path, bytes: &[u8]) -> io::Result<()> {
 /// regular file is written through and survives (#1827).
 pub fn atomic_write_existing_dir(path: &Path, bytes: &[u8]) -> io::Result<()> {
     let target = resolve_document_target(path)?;
-    write_resolved(&target, bytes, false)
+    write_resolved(&target, bytes, false, Landing::Replace)
 }
 
-fn write_resolved(path: &Path, bytes: &[u8], create_parents: bool) -> io::Result<()> {
+/// [`atomic_write`] for a file that must not replace anything: when `path`
+/// exists (a file, a link, a folder) the write fails with
+/// [`io::ErrorKind::AlreadyExists`] and nothing at `path` changes, even when
+/// it appeared while the bytes were written (#3249). The temp file is hard
+/// linked to `path`; where the file system has no hard links, an existing
+/// `path` is refused and the temp file is renamed, which leaves a short race.
+pub fn atomic_write_new(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    write_resolved(path, bytes, true, Landing::NoReplace)
+}
+
+/// How the written temp file takes `path`.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Landing {
+    /// Rename over whatever is there.
+    Replace,
+    /// Never replace: see [`atomic_write_new`].
+    NoReplace,
+}
+
+/// Give the temp file `tmp` the name `path` only when nothing is there.
+fn link_no_replace(tmp: &Path, path: &Path) -> io::Result<()> {
+    match std::fs::hard_link(tmp, path) {
+        Ok(()) => {
+            if let Err(e) = std::fs::remove_file(tmp) {
+                // The file landed; only the temp name stays behind.
+                tracing::warn!(
+                    path = %tmp.display(),
+                    error = %e,
+                    "could not remove the temp file of a write that landed"
+                );
+            }
+            Ok(())
+        }
+        Err(e) if e.kind() == io::ErrorKind::AlreadyExists => Err(e),
+        Err(_) if std::fs::symlink_metadata(path).is_ok() => {
+            Err(io::ErrorKind::AlreadyExists.into())
+        }
+        Err(_) => std::fs::rename(tmp, path),
+    }
+}
+
+fn write_resolved(
+    path: &Path,
+    bytes: &[u8],
+    create_parents: bool,
+    landing: Landing,
+) -> io::Result<()> {
     if let Some(parent) = path.parent()
         && !parent.as_os_str().is_empty()
     {
@@ -265,7 +311,9 @@ fn write_resolved(path: &Path, bytes: &[u8], create_parents: bool) -> io::Result
             ));
         }
     }
-    refuse_read_only_target(path)?;
+    if landing == Landing::Replace {
+        refuse_read_only_target(path)?;
+    }
     let first = tmp_path_for(path)?;
 
     // Write the temp file and fsync it before the rename, so its bytes
@@ -292,7 +340,11 @@ fn write_resolved(path: &Path, bytes: &[u8], create_parents: bool) -> io::Result
             "could not keep the replaced file's permissions; writing with default ones"
         );
     }
-    if let Err(e) = std::fs::rename(&tmp, path) {
+    let landed = match landing {
+        Landing::Replace => std::fs::rename(&tmp, path),
+        Landing::NoReplace => link_no_replace(&tmp, path),
+    };
+    if let Err(e) = landed {
         let _ = std::fs::remove_file(&tmp);
         return Err(e);
     }
@@ -336,6 +388,26 @@ mod tests {
         atomic_write(&path, b"hi").unwrap();
         assert_eq!(std::fs::read(&path).unwrap(), b"hi");
         assert!(!has_stray_tmp(dir.path()));
+    }
+
+    /// #3249: a new file is written whole, and a file already there (or a
+    /// folder) is never replaced.
+    #[test]
+    fn a_new_file_write_never_replaces_what_is_there() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("a/new.bin");
+        atomic_write_new(&path, b"first").unwrap();
+        assert_eq!(std::fs::read(&path).unwrap(), b"first");
+
+        let error = atomic_write_new(&path, b"second").unwrap_err();
+
+        assert_eq!(error.kind(), io::ErrorKind::AlreadyExists, "{error}");
+        assert_eq!(std::fs::read(&path).unwrap(), b"first");
+        let folder = dir.path().join("a/taken");
+        std::fs::create_dir(&folder).unwrap();
+        let error = atomic_write_new(&folder, b"x").unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::AlreadyExists, "{error}");
+        assert!(!has_stray_tmp(&dir.path().join("a")));
     }
 
     #[cfg(unix)]

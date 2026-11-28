@@ -241,3 +241,63 @@ fn a_gif_over_the_decoders_default_frame_limit_decodes() {
     assert_eq!((width, height), (3600, 3500));
     assert_eq!(&rgba[..4], &[255, 0, 0, 255]);
 }
+
+/// The CRC-32 a PNG chunk ends with.
+fn png_crc(bytes: &[u8]) -> u32 {
+    let mut crc = !0_u32;
+    for &byte in bytes {
+        crc ^= u32::from(byte);
+        for _ in 0..8 {
+            crc = if crc & 1 == 1 {
+                0xEDB8_8320 ^ (crc >> 1)
+            } else {
+                crc >> 1
+            };
+        }
+    }
+    !crc
+}
+
+fn png_chunk(out: &mut Vec<u8>, kind: &[u8; 4], data: &[u8]) {
+    let len = u32::try_from(data.len()).expect("a chunk fits");
+    out.extend_from_slice(&len.to_be_bytes());
+    let start = out.len();
+    out.extend_from_slice(kind);
+    out.extend_from_slice(data);
+    let crc = png_crc(&out[start..]);
+    out.extend_from_slice(&crc.to_be_bytes());
+}
+
+/// #3249: a PNG the checks take whose RGBA is over the PNG decoder's
+/// default 64 MiB limit still decodes (that limit counts the decoder's own
+/// buffers, never the picture): the checks and the decoder agree.
+#[test]
+fn a_png_over_64_mib_of_rgba_decodes() {
+    // 16384 × 1100 grey px is 72 MB as RGBA; the file stays under 32 MiB.
+    let (w, h) = (16_384_u32, 1_100_u32);
+    let row = usize::try_from(w).unwrap() + 1;
+    let raw = vec![0_u8; row * usize::try_from(h).unwrap()];
+    let mut header = Vec::new();
+    header.extend_from_slice(&w.to_be_bytes());
+    header.extend_from_slice(&h.to_be_bytes());
+    header.extend_from_slice(&[8, 0, 0, 0, 0]);
+    let mut png_bytes = b"\x89PNG\r\n\x1a\n".to_vec();
+    png_chunk(&mut png_bytes, b"IHDR", &header);
+    png_chunk(
+        &mut png_bytes,
+        b"IDAT",
+        &miniz_oxide::deflate::compress_to_vec_zlib(&raw, 0),
+    );
+    png_chunk(&mut png_bytes, b"IEND", &[]);
+    signex_types::image_asset::check_image(&png_bytes).expect("the checks take it");
+    let picture = SvgPicture {
+        format: signex_types::image_asset::ImageFormat::Png,
+        bytes: Arc::from(png_bytes.as_slice()),
+        file: "assets/images/wide.png".into(),
+    };
+
+    let (width, height, rgba) = crate::svg::decode_rgba(&picture).expect("decoded, not blank");
+
+    assert_eq!((width, height), (w, h));
+    assert_eq!(&rgba[..4], &[0, 0, 0, 255]);
+}

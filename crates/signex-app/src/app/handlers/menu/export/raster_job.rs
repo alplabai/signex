@@ -92,13 +92,15 @@ impl PreviewRasterJob {
         match self.work {
             RasterWork::Layout { focus } => {
                 let mut images = None;
+                let mut image_warnings = Vec::new();
                 let (outline, pages) = if superseded {
                     (Vec::new(), Vec::new())
                 } else {
                     if let Some(reads) = self.images.take() {
-                        let read = reads.read().images;
-                        self.options.pdf.images = read.clone();
-                        images = Some(Arc::new(read));
+                        let read = reads.read();
+                        image_warnings = read.warnings;
+                        self.options.pdf.images = read.images.clone();
+                        images = Some(Arc::new(read.images));
                     }
                     let outline = PreviewRasterizer.outline(&self.ctx, &self.options);
                     let focus = focus.min(outline.len().saturating_sub(1));
@@ -111,6 +113,7 @@ impl PreviewRasterJob {
                     outline: Arc::new(outline),
                     pages: Arc::new(pages),
                     images,
+                    image_warnings,
                 }
             }
             RasterWork::Page { position } => {
@@ -154,6 +157,7 @@ fn worker_failure(generation: u64, error: tokio::task::JoinError) -> PrintPrevie
             outline: Arc::new(Vec::new()),
             pages: Arc::new(Vec::new()),
             images: None,
+            image_warnings: Vec::new(),
         };
     }
     PrintPreviewMsg::RasterFailed {
@@ -205,6 +209,7 @@ impl Signex {
         outline: &[signex_output::PreviewPageInfo],
         pages: Arc<Vec<(usize, signex_output::PreviewPage)>>,
         images: Option<Arc<signex_output::svg::ExportImages>>,
+        image_warnings: &[String],
     ) -> Task<Message> {
         let Some(preview) = self.document_view.preview.as_mut() else {
             return Task::none();
@@ -224,6 +229,10 @@ impl Signex {
                 "Print preview: laid out {} page(s), drew the shown one",
                 preview.pages.len()
             );
+            // Once per layout: the files whose pictures it leaves out.
+            for warning in image_warnings {
+                crate::diagnostics::log_warning(warning);
+            }
         }
         if outcome == crate::app::state::RasterOutcome::Empty {
             // Only a real empty range reaches here; a crashed render is

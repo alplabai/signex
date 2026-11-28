@@ -120,18 +120,80 @@ fn the_erc_run_names_the_missing_and_changed_files_but_not_a_pick_waiting() {
     sheets.insert(path.clone(), with_changed);
 
     let project: HashSet<PathBuf> = [path.clone()].into_iter().collect();
-    let missing = super::missing_images_by_sheet(Some(dir.path()), &project, &sheets, &[]);
+    let none = super::ErcImages::default();
+    let missing = super::missing_images_by_sheet(Some(dir.path()), &project, &sheets, &none);
     let on_sheet = &missing[&path];
     assert!(on_sheet.contains(&key("assets/images/gone.png", "ab")));
     assert!(on_sheet.contains(&key("assets/images/present.png", "stale")));
     // #3249: the image whose file holds its content is not reported.
     assert!(!on_sheet.contains(&key("assets/images/present.png", &content_hash(&bytes))));
 
-    let waiting = [("assets/images/gone.png".to_string(), "ab".to_string())];
+    let waiting = super::ErcImages {
+        pending: vec![(
+            dir.path().to_path_buf(),
+            "assets/images/gone.png".to_string(),
+            "ab".to_string(),
+        )],
+        ..Default::default()
+    };
     let mut only_gone = HashMap::new();
     only_gone.insert(path, sheet(&content_hash(&bytes)));
     let missing = super::missing_images_by_sheet(Some(dir.path()), &project, &only_gone, &waiting);
     assert!(missing.is_empty(), "{missing:?}");
+}
+
+/// #3249: a pick waiting for its copy into one project is missing in
+/// another project that names the same file and content.
+#[test]
+fn a_pick_waiting_in_another_root_does_not_hide_a_missing_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let other = tempfile::tempdir().unwrap();
+    let path = dir.path().join("main.snxsch");
+    let mut sheets = HashMap::new();
+    sheets.insert(path.clone(), sheet("unused"));
+    let project: HashSet<PathBuf> = [path.clone()].into_iter().collect();
+    let waiting_elsewhere = super::ErcImages {
+        pending: vec![(
+            other.path().to_path_buf(),
+            "assets/images/gone.png".to_string(),
+            "ab".to_string(),
+        )],
+        ..Default::default()
+    };
+
+    let missing =
+        super::missing_images_by_sheet(Some(dir.path()), &project, &sheets, &waiting_elsewhere);
+
+    assert!(missing[&path].contains(&key("assets/images/gone.png", "ab")));
+}
+
+/// #3249: an open sheet reads its images from the root the canvas uses,
+/// its project's folder, even from a subfolder outside the run's project.
+#[test]
+fn an_open_sheet_in_a_subfolder_reads_its_images_from_its_project_root() {
+    let other_project = tempfile::tempdir().unwrap();
+    let run_project = tempfile::tempdir().unwrap();
+    let bytes = png(40, 20);
+    write(
+        &other_project.path().join("assets/images/present.png"),
+        &bytes,
+    );
+    let nested = other_project.path().join("sub/nested.snxsch");
+    let mut sheets = HashMap::new();
+    sheets.insert(nested.clone(), sheet(&content_hash(&bytes)));
+    let images = super::ErcImages {
+        roots: [(nested.clone(), other_project.path().to_path_buf())]
+            .into_iter()
+            .collect(),
+        ..Default::default()
+    };
+
+    let missing =
+        super::missing_images_by_sheet(Some(run_project.path()), &HashSet::new(), &sheets, &images);
+
+    let on_sheet = &missing[&nested];
+    assert!(!on_sheet.contains(&key("assets/images/present.png", &content_hash(&bytes))));
+    assert!(on_sheet.contains(&key("assets/images/gone.png", "ab")));
 }
 
 fn key(file: &str, hash: &str) -> (String, String) {
@@ -150,8 +212,9 @@ fn a_loose_sheet_in_a_project_run_reads_its_images_from_its_own_folder() {
     let mut sheets = HashMap::new();
     sheets.insert(loose.clone(), sheet(&content_hash(&bytes)));
 
+    let none = super::ErcImages::default();
     let missing =
-        super::missing_images_by_sheet(Some(project.path()), &HashSet::new(), &sheets, &[]);
+        super::missing_images_by_sheet(Some(project.path()), &HashSet::new(), &sheets, &none);
 
     let on_sheet = &missing[&loose];
     assert!(!on_sheet.contains(&key("assets/images/present.png", &content_hash(&bytes))));

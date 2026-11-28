@@ -599,6 +599,9 @@ pub enum PrintPreviewMsg {
         /// The placed images' bytes the layout read, for the pages drawn
         /// later; `None` when it read none (#3249).
         images: Option<std::sync::Arc<signex_output::svg::ExportImages>>,
+        /// One line per image file the layout could not read, whose picture
+        /// the preview leaves out (#3249).
+        image_warnings: Vec<String>,
     },
     /// Pages the user navigated to finished rasterising, for the layout of
     /// `generation`. Dropped when a newer request has begun.

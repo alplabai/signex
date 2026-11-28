@@ -35,7 +35,7 @@ pub(crate) fn open_nonblocking(path: &Path) -> std::io::Result<std::fs::File> {
 /// The open never blocks on a FIFO, the kind is read from the opened handle,
 /// and a file that grows past the cap while it is read is refused.
 pub(crate) fn read_regular_file(path: &Path, max_bytes: u64) -> Result<Vec<u8>, UntrustedRead> {
-    let file = open_nonblocking(path).map_err(UntrustedRead::Io)?;
+    let file = open_nonblocking(path).map_err(|error| refused_open(path, error))?;
     let meta = file.metadata().map_err(UntrustedRead::Io)?;
     if !meta.is_file() {
         return Err(UntrustedRead::NotARegularFile);
@@ -54,6 +54,16 @@ pub(crate) fn read_regular_file(path: &Path, max_bytes: u64) -> Result<Vec<u8>, 
         });
     }
     Ok(bytes)
+}
+
+/// Why the open of `path` failed: a folder (Windows refuses to open one for
+/// reading) or another non-file is [`UntrustedRead::NotARegularFile`], so a
+/// caller treats it as a taken name, not as an IO failure.
+fn refused_open(path: &Path, error: std::io::Error) -> UntrustedRead {
+    match std::fs::metadata(path) {
+        Ok(meta) if !meta.is_file() => UntrustedRead::NotARegularFile,
+        _ => UntrustedRead::Io(error),
+    }
 }
 
 #[cfg(test)]
@@ -81,6 +91,26 @@ mod tests {
             read_regular_file(tmp.path(), 10),
             Err(UntrustedRead::NotARegularFile)
         ));
+    }
+
+    /// A folder whose open is refused (as Windows refuses every folder) is
+    /// still not a regular file, never an IO failure.
+    #[cfg(unix)]
+    #[test]
+    fn a_folder_that_cannot_be_opened_is_not_a_regular_file() {
+        use std::os::unix::fs::PermissionsExt;
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let folder = tmp.path().join("locked");
+        std::fs::create_dir(&folder).expect("mkdir");
+        std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(0o000)).expect("chmod");
+
+        let read = read_regular_file(&folder, 10);
+
+        std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(0o700)).expect("chmod");
+        assert!(
+            matches!(read, Err(UntrustedRead::NotARegularFile)),
+            "{read:?}"
+        );
     }
 
     #[allow(

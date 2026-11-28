@@ -6,9 +6,11 @@
 //! by the sheet it was picked on, so a cut and paste to another sheet, a
 //! rename or a Save As into another folder still writes it (#3249). It stays
 //! waiting until it lands: a copy that fails keeps its bytes, holds the
-//! sheets that name it dirty and runs again on the next save. A file already
-//! there with other content is never replaced; the copy takes a free name and
-//! the images follow it. Rules: docs/SCHEMATIC_IMAGES.md, "Copy on save".
+//! sheets that name it dirty and runs again on the next save. The copies run
+//! before the sheet's write, inside the save the quit waits for, and a sheet
+//! that still owes one is not marked clean. A file already there with other
+//! content is never replaced; the copy takes a free name and the images
+//! follow it. Rules: docs/SCHEMATIC_IMAGES.md, "Copy on save".
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -103,8 +105,9 @@ impl Signex {
     }
 
     /// Start the copies a save of `source` to `target` makes, off the UI
-    /// thread. The caller runs it after the sheet's write, so a failure that
-    /// marks the sheet dirty lands after the write marked it clean.
+    /// thread. The caller runs it before the sheet's write, so the results
+    /// are in before the write's completion decides whether the sheet is
+    /// clean, and the write's slot holds the quit until they landed.
     pub(crate) fn begin_image_copies(&self, source: &Path, target: &Path) -> Task<Message> {
         let copies = self.image_copies_for_save(source, target);
         if copies.is_empty() {
@@ -124,6 +127,42 @@ impl Signex {
             },
             |results| ImagesMsg::CopiesWritten(results).into(),
         )
+    }
+
+    /// The copies a save of `path` makes, written now on the calling
+    /// thread: for a save that already blocks (Exclude from Project's Save).
+    pub(crate) fn write_image_copies_blocking(&mut self, path: &Path) {
+        let copies = self.image_copies_for_save(path, path);
+        if !copies.is_empty() {
+            let results = write_image_copies(copies);
+            self.image_copies_written(results);
+        }
+    }
+
+    /// Whether the open sheet at `path` shows a picture whose copy into its
+    /// project has not landed: until it has, the sheet is unsaved work.
+    pub(crate) fn sheet_owes_image_copy(&self, path: &Path) -> bool {
+        let docs = &self.document_state;
+        if docs.image_copies.is_empty() {
+            return false;
+        }
+        let Some(engine) = docs.engines.get(path) else {
+            return false;
+        };
+        let named = named_images(engine.document());
+        let root = self.image_root(path);
+        docs.image_copies.iter().any(|copy| {
+            copy.root == root && named.contains(&(copy.file.as_str(), copy.hash.as_str()))
+        })
+    }
+
+    /// A write of the sheet at `path` landed: while a picture it shows
+    /// still owes its copy, the sheet stays unsaved, so the close and quit
+    /// gates keep it and ask (#3249).
+    pub(crate) fn keep_unsaved_while_copy_owed(&mut self, path: &Path) {
+        if self.sheet_owes_image_copy(path) {
+            self.document_state.mark_document_dirty_display_only(path);
+        }
     }
 
     /// The copies landed: say each in the Messages panel, take a landed one
@@ -152,7 +191,9 @@ impl Signex {
                 }
                 Err(failure) => {
                     let line = match &failure {
-                        CopyFailure::Exists => t!(i18n, ids::IMAGES_COPY_EXISTS, "file" => file),
+                        CopyFailure::Exists(taken) => {
+                            t!(i18n, ids::IMAGES_COPY_EXISTS, "file" => taken.as_str())
+                        }
                         CopyFailure::Refused(refusal) => {
                             let error = super::refusal_text(i18n, refusal);
                             t!(i18n, ids::IMAGES_COPY_FAILED, "file" => file, "error" => error)
