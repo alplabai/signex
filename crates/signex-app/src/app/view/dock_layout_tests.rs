@@ -110,7 +110,7 @@ fn a_crowded_side_dock_shows_every_tab_inside_the_dock() {
 }
 
 /// Mockup row 119: the Library panel in the left dock draws its kind chips inside the
-/// dock; Open Library… is the title bar's folder button, not a footer row.
+/// dock, on one row; Open Library… is the title bar's folder button, not a footer row.
 #[test]
 fn the_library_panel_draws_its_chips_and_no_open_library_footer() {
     let (mut app, main) = app_with_sheet();
@@ -125,6 +125,21 @@ fn the_library_panel_draws_its_chips_and_no_open_library_footer() {
                 .iter()
                 .any(|t| t.text == chip && t.bounds.x + t.bounds.width <= LEFT_W + 0.5),
             "no {chip} chip inside the left dock"
+        );
+    }
+    // #3007: the three chips share one row at the default dock width.
+    let row_of = |chip: &str| {
+        texts
+            .iter()
+            .find(|t| t.text == chip && t.bounds.x < LEFT_W)
+            .map(|t| t.bounds.center_y())
+            .unwrap_or_else(|| panic!("no {chip} chip"))
+    };
+    let symbols_row = row_of("Symbols");
+    for chip in ["Footprints", "Parts"] {
+        assert!(
+            (row_of(chip) - symbols_row).abs() < 1.0,
+            "the {chip} chip wrapped off the Symbols row"
         );
     }
     assert!(

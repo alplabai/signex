@@ -301,3 +301,78 @@ fn a_mirror_glyph_selects_like_a_pattern() {
         "a click on the mirror glyph hits it"
     );
 }
+
+/// A point and a linear pattern of it, four along X at 1.27 mm, solved.
+fn linear_row() -> (SketchData, ArrayId, FootprintEditorState) {
+    use signex_sketch::array::{ArrayKind, NumberingScheme};
+    let plane = PlaneId::new();
+    let p = SketchEntityId::new();
+    let linear = ArrayId::new();
+    let sketch = SketchData {
+        planes: vec![Plane {
+            id: plane,
+            kind: PlaneKind::BoardTop,
+        }],
+        entities: vec![Entity::new(p, plane, EntityKind::Point { x: 0.0, y: 0.0 })],
+        arrays: vec![Array {
+            id: linear,
+            kind: ArrayKind::Linear {
+                source: p,
+                count_expr: "4".into(),
+                dx_expr: "1.27mm".into(),
+                dy_expr: "0mm".into(),
+                depopulation: None,
+            },
+            numbering: NumberingScheme::default(),
+        }],
+        ..SketchData::default()
+    };
+    let mut state = FootprintEditorState::empty();
+    state.canvas_text = SketchCanvasText {
+        pattern_count: "count".into(),
+        pattern_spacing_x: "spacing X".into(),
+        pattern_spacing_y: "spacing Y".into(),
+        ..words()
+    };
+    let params = signex_sketch::parameter::resolve(&sketch.parameters).expect("resolves");
+    state.last_solve = Some(
+        signex_sketch::Solver::default()
+            .solve(&sketch, &params)
+            .expect("solves"),
+    );
+    (sketch, linear, state)
+}
+
+/// #3009, mockup row 126: at the default zoom the "L×4" tag of a linear
+/// pattern and its "spacing X · 1.27 mm" (and count) labels do not
+/// overlap, and selecting the pattern leaves the tag where it was.
+#[test]
+fn a_linear_patterns_tag_clears_its_spacing_label() {
+    let (sketch, linear, mut state) = linear_row();
+    let cstate = FootprintCanvasState::default();
+    let array = sketch.arrays[0].clone();
+    let pills = super::super::draw::rest_label_rects(&array, &sketch, &state, &cstate);
+    assert_eq!(pills.len(), 2, "the X spacing and the count: {pills:?}");
+    let tag = |state: &FootprintEditorState| {
+        sketch_glyphs(&sketch, state, &cstate)
+            .into_iter()
+            .find(|g| g.target == GlyphTarget::Pattern(linear))
+            .expect("the pattern tag")
+    };
+    let at_rest = tag(&state);
+    assert!(
+        matches!(&at_rest.face, GlyphFace::Pattern { text, .. } if text == "L×4"),
+        "{:?}",
+        at_rest.face
+    );
+    for pill in &pills {
+        assert!(
+            !pill.intersects(&at_rest.rect),
+            "the tag {:?} is drawn on the label {pill:?}",
+            at_rest.rect
+        );
+    }
+    state.sketch_overlay.selected_pattern = Some(linear);
+    let picked = tag(&state);
+    assert_eq!(picked.rect, at_rest.rect, "the tag stays put when selected");
+}

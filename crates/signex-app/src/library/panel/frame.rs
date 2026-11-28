@@ -82,8 +82,8 @@ fn chip_count(n: usize) -> Option<u32> {
     Some(u32::try_from(n).unwrap_or(u32::MAX))
 }
 
-/// The kind chips: Symbols, Footprints and Parts with their counts. With
-/// nothing open they are inert and say why.
+/// The kind chips: Symbols, Footprints and Parts with their counts, on one
+/// row that never wraps. With nothing open they are inert and say why.
 pub(super) fn kind_chips<'a>(
     kind: LibraryPanelKind,
     counts: KindCounts,
@@ -100,7 +100,13 @@ pub(super) fn kind_chips<'a>(
         on_fill: r.accent_soft,
         on_ink: r.accent_soft_ink,
     };
-    let metrics = ChipMetrics::from_text_size(TS.body);
+    // Tighter than the shared chip so the three fit one row of the default
+    // left dock (#3007); the counts stay.
+    let metrics = ChipMetrics {
+        pad_h: SP.s,
+        gap: SP.xs,
+        ..ChipMetrics::from_text_size(TS.body)
+    };
     let chips = [
         (
             LibraryPanelKind::Symbols,
@@ -121,7 +127,7 @@ pub(super) fn kind_chips<'a>(
             counts.parts,
         ),
     ];
-    let mut bar: Row<Element<'a, DockMessage>> = Row::new().spacing(metrics.row_gap);
+    let mut bar: Row<Element<'a, DockMessage>> = Row::new().spacing(SP.s);
     for (value, label, hint, count) in chips {
         let on_press =
             enabled.then(|| lib(LibraryMessage::Picker(PickerMsg::PanelKindPicked(value))));
@@ -142,7 +148,8 @@ pub(super) fn kind_chips<'a>(
         };
         bar = bar.push(hint_tooltip(pill, tip, tokens, Position::Bottom));
     }
-    container(bar.wrap().vertical_spacing(metrics.row_gap))
+    container(bar)
+        .clip(true)
         .padding(Padding {
             top: SP.m,
             right: SP.m,

@@ -463,13 +463,17 @@ context menu.
 ## Patterns on the drawing {#patterns-on-the-drawing}
 
 Each pattern draws a glyph by its source, like a constraint: `L×4`
-(linear), `G×3×4` (rectangular, columns by rows), `P×8` (circular). A
+(linear), `G×3×4` (rectangular, columns by rows), `P×8` (circular). The
+glyph sits off a corner of its source, left of and below it unless that
+crowds the pattern's own spacing or count label, then at the first other
+corner that is clear (#3009); it keeps that corner while selected. A
 click on it selects the pattern (a second click, or Esc, drops it); a
 right-click opens its menu: one Edit row per value (count, or columns and
 rows; X and Y spacing; the sweep of a circular pattern) and Delete pattern,
 which keeps the source.
 
-A selected pattern shows its values under its glyph (`count = rows · 4`,
+A selected pattern shows its values under its glyph (above it when the
+glyph sits above its source) (`count = rows · 4`,
 `spacing X · 0.65 mm`); they edit on the drawing like a dimension and
 write the pattern's expression as typed.
 
