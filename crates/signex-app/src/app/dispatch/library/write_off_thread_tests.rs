@@ -897,6 +897,9 @@ mod close_ownership_tests;
 #[path = "nested_unmounted_tests.rs"]
 mod nested_unmounted_tests;
 
+#[path = "spice_model_save_tests.rs"]
+mod spice_model_save_tests;
+
 // Unix only: the test makes its unreadable file with `chmod 000`.
 #[cfg(unix)]
 #[path = "held_back_tests.rs"]
