@@ -89,9 +89,9 @@ pub(super) fn explain_failure(text: &str) -> Option<SymbolFileError> {
 }
 
 /// `text` without the control characters of its pin tables, and where they
-/// were; `None` when there are none. Tab and LF are kept, and a CR before
-/// the LF that ends the opener line, which TOML reads as part of the line
-/// break.
+/// were; `None` when there are none. Tab, LF and a CR before an LF are
+/// kept: a CRLF is a line ending, which the pin table reader normalises
+/// without a repair (#3208).
 fn strip_pin_tables(text: &str) -> Option<(String, Vec<Removed>)> {
     let mut out = String::with_capacity(text.len());
     let mut removed = Vec::new();
@@ -126,7 +126,7 @@ fn strip_table(tail: &str, table: usize, out: &mut String, removed: &mut Vec<Rem
                 cell = 0;
             }
             '\t' => cell += 1,
-            '\r' if line == 0 && chars.peek().map(|&(_, next)| next) == Some('\n') => {}
+            '\r' if chars.peek().map(|&(_, next)| next) == Some('\n') => {}
             c if c.is_ascii_control() => {
                 removed.push(Removed {
                     table,
@@ -191,11 +191,12 @@ mod tests {
     }
 
     #[test]
-    fn a_cr_ending_a_row_is_removed_but_not_the_one_ending_the_opener_line() {
-        let text = "a = 1\npins_tsv = '''\r\nh\r\n1\t2\r\n'''\n";
+    fn a_crlf_is_kept_and_a_lone_cr_is_removed() {
+        let text = "a = 1\npins_tsv = '''\r\nh\r\n1\r2\t3\r\n'''\n";
         let (out, at) = removed(text);
-        assert_eq!(at, vec![(1, 0, '\r'), (2, 1, '\r')]);
-        assert_eq!(out, "a = 1\npins_tsv = '''\r\nh\n1\t2\n'''\n");
+        assert_eq!(at, vec![(2, 0, '\r')]);
+        assert_eq!(out, "a = 1\npins_tsv = '''\r\nh\r\n12\t3\r\n'''\n");
+        assert!(strip_pin_tables("\npins_tsv = '''\r\nh\r\n'''\r\n").is_none());
     }
 
     #[test]
