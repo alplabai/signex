@@ -13,6 +13,7 @@ mod camera;
 mod context_menu;
 mod history;
 mod join;
+mod move_by;
 mod movement;
 mod parts;
 mod refusals;
@@ -28,6 +29,7 @@ pub(crate) use camera::fit_to_viewport;
 use context_menu::apply_symbol_context_menu;
 use history::apply_symbol_history;
 use join::apply_symbol_join;
+use move_by::apply_symbol_move_by;
 use movement::apply_symbol_move;
 use parts::apply_symbol_parts;
 pub(crate) use refusals::{
@@ -545,10 +547,16 @@ fn apply_edit(editor: &mut crate::app::SymbolDocument, msg: SymbolEditorMsg) {
 
         // ── Transform ────────────────────────────────────────────
         SymbolEditorMsg::RotateSelected { .. }
+        | SymbolEditorMsg::FlipSelected
         | SymbolEditorMsg::DeleteSelected
         | SymbolEditorMsg::AlignSelectedToGrid
         | SymbolEditorMsg::SetPinNumber { .. }
         | SymbolEditorMsg::SetPinName { .. } => apply_symbol_transform(editor, msg),
+
+        // ── Move Selection By dialog (one undo step on Move) ─────
+        SymbolEditorMsg::MoveByOpen | SymbolEditorMsg::MoveBy(_) => {
+            apply_symbol_move_by(editor, msg)
+        }
 
         // ── Camera / viewport (no undo) ──────────────────────────
         SymbolEditorMsg::Pan { .. }
@@ -744,6 +752,8 @@ fn rotate_pivot_msg_to_state(
 
 #[cfg(test)]
 mod curve_tool_tests;
+#[cfg(test)]
+mod move_flip_tests;
 #[cfg(test)]
 mod move_run_tests;
 #[cfg(test)]

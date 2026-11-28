@@ -91,41 +91,9 @@ use super::layers::LayerVisibility;
 pub(crate) const COURTYARD_SLACK_MM: f64 = 0.25;
 
 /// v0.14 — typed-delta "Move Selection By X, Y" modal. `None` on
-/// `FootprintEditorState::move_by_modal` means the modal is closed.
-/// Two erasable string buffers (same pattern as `dimension_input`) so
-/// typing "-" / "." mid-entry doesn't fight an f64 binding.
-#[derive(Debug, Clone, Default, PartialEq)]
-pub struct MoveByModal {
-    pub dx_buf: String,
-    pub dy_buf: String,
-}
-
-/// What Confirm on the [`MoveByModal`] should do with its buffers.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub enum MoveByInput {
-    /// Both buffers are finite numbers, in mm.
-    Offset(f64, f64),
-    /// A buffer is not a number at all: nothing moves and the dialog closes.
-    NotANumber,
-    /// A buffer holds `nan` / `inf` / an overflow (#828), already reported
-    /// to the Messages panel: nothing moves and the dialog stays open.
-    Refused,
-}
-
-impl MoveByModal {
-    /// Classify both buffers as mm. Both are read, so a refusal on either
-    /// axis is reported, before anything moves.
-    pub fn parsed(&self) -> MoveByInput {
-        use crate::numeric_field::{FieldNumber, parse_named_field_number};
-        let dx = parse_named_field_number("Move Selection By X", &self.dx_buf);
-        let dy = parse_named_field_number("Move Selection By Y", &self.dy_buf);
-        match (dx, dy) {
-            (FieldNumber::Number(dx), FieldNumber::Number(dy)) => MoveByInput::Offset(dx, dy),
-            (FieldNumber::Refused, _) | (_, FieldNumber::Refused) => MoveByInput::Refused,
-            _ => MoveByInput::NotANumber,
-        }
-    }
-}
+/// `FootprintEditorState::move_by_modal` means the modal is closed. The
+/// dialog is the one both library editors open (`library::editor::move_by`).
+pub use crate::library::editor::move_by::{MoveByInput, MoveByModal};
 
 /// #370 — "Align…" dialog state. `None` on
 /// [`FootprintEditorState::align_modal`] means the modal is closed.

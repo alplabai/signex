@@ -267,7 +267,14 @@ impl Signex {
         // Symbol-only mutations.
         let replay_probe = self.probe_symbol_edit(&path, &msg);
         if let Some(editor) = self.document_state.symbol_editors.get_mut(&path) {
+            let move_by_was_open = editor.gui.move_by.is_some();
             crate::library::editor::symbol::apply_symbol_primitive_edit(editor, msg);
+            // The Move Selection By dialog opens with its X field focused.
+            let focus = if !move_by_was_open && editor.gui.move_by.is_some() {
+                crate::library::editor::symbol::move_by_modal::focus_x_field()
+            } else {
+                Task::none()
+            };
             // v0.20 — primitive editor edits (designator/size/etc, and
             // critically `placement_paused`) need the panel context
             // rebuilt so the right-dock view reads the new value next
@@ -276,7 +283,7 @@ impl Signex {
             // changes (Pad form vs no Pad form) silently miss.
             self.refresh_panel_ctx();
             self.finish_editor_edit(&path, replay_probe);
-            return Task::none();
+            return focus;
         }
 
         tracing::warn!(

@@ -423,6 +423,37 @@ impl Signex {
         out
     }
 
+    /// The symbol editor's Move Selection By dialog (#2602), mounted as the
+    /// footprint editor's is: a dismiss backdrop that cancels it, then the
+    /// centred card.
+    pub(in crate::app::view) fn symbol_move_by_overlay(
+        &self,
+        window_id: iced::window::Id,
+    ) -> Vec<Element<'_, Message>> {
+        let Some((path, editor)) = self.symbol_editor_in_window(window_id) else {
+            return Vec::new();
+        };
+        let Some(card) = crate::library::editor::symbol::move_by_modal::view_move_by_modal(
+            editor,
+            path,
+            &self.document_view.panel_ctx.tokens,
+            &self.ui_state.i18n,
+        ) else {
+            return Vec::new();
+        };
+        let close_msg = Message::Library(
+            crate::library::messages::LibraryMessage::PrimitiveEditorEvent {
+                path: path.to_path_buf(),
+                msg: crate::library::messages::PrimitiveEdit::Symbol(
+                    crate::library::messages::SymbolEditorMsg::MoveBy(
+                        crate::library::editor::move_by::MoveByEvent::Cancelled,
+                    ),
+                ),
+            },
+        );
+        Self::dismiss_and_centre(close_msg, card.map(Message::Library).boxed())
+    }
+
     /// Right-click context menu overlay for the symbol canvas. Mirrors
     /// [`Self::footprint_context_menu_overlay`] 1:1 in structure — see
     /// that method for the coordinate / clamping rationale.

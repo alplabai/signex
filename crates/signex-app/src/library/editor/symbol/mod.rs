@@ -7,6 +7,7 @@
 pub mod active_bar;
 pub mod canvas;
 pub mod context_menu;
+pub mod move_by_modal;
 #[cfg(test)]
 mod resize_tests;
 pub mod state;

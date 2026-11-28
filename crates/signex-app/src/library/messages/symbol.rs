@@ -149,6 +149,17 @@ pub enum SymbolEditorMsg {
         pivot: SymbolRotatePivotMsg,
     },
 
+    /// Flip Selection (#2602): mirror the selection left-right about the
+    /// middle of its extent, as one undo step.
+    FlipSelected,
+
+    /// Move Selection (#2602): open the Move Selection By dialog.
+    MoveByOpen,
+
+    /// What the open Move Selection By dialog reported; Confirm moves the
+    /// selection by the typed offset as one undo step.
+    MoveBy(crate::library::editor::move_by::MoveByEvent),
+
     /// Delete-key — drop the currently-selected element.
     DeleteSelected,
 

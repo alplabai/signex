@@ -67,6 +67,7 @@
 //! this module rather than inventing a parallel one.
 
 mod key_repeat;
+mod symbol_editor_keys;
 mod text_edit_tab;
 
 use super::*;
@@ -179,6 +180,9 @@ enum InputConsumer {
     /// Ctrl/Alt+1-8 — the digit is data the keymap profile cannot
     /// express, which is why these stay hardcoded.
     SelectionSlots,
+    /// The key a symbol editor menu row shows runs that row over the
+    /// symbol editor (#2602).
+    SymbolEditorKeys,
     /// The fallback: resolve against the active keymap profile.
     Keymap,
 }
@@ -189,7 +193,7 @@ enum InputConsumer {
 /// Order is behaviour. It is ported verbatim from the `if` chain this
 /// module replaced, and it is NOT derived from `PAINT_ORDER` — see the
 /// module docs for the counterexample that rules that out.
-const CLAIM_ORDER: [InputConsumer; 15] = [
+const CLAIM_ORDER: [InputConsumer; 16] = [
     InputConsumer::KeymapRecorder,
     InputConsumer::CommandPalette,
     InputConsumer::RulePreview,
@@ -204,6 +208,7 @@ const CLAIM_ORDER: [InputConsumer; 15] = [
     InputConsumer::ShortcutsSheet,
     InputConsumer::TextEditTab,
     InputConsumer::SelectionSlots,
+    InputConsumer::SymbolEditorKeys,
     InputConsumer::Keymap,
 ];
 
@@ -421,6 +426,7 @@ impl Signex {
             InputConsumer::ShortcutsSheet => self.claim_shortcuts_sheet(target, event),
             InputConsumer::TextEditTab => self.claim_text_edit_tab(target, window, event),
             InputConsumer::SelectionSlots => Self::claim_selection_slots(event),
+            InputConsumer::SymbolEditorKeys => self.claim_symbol_editor_key(target, event),
             InputConsumer::Keymap => self.claim_keymap(target, window, event),
         }
     }
@@ -981,6 +987,9 @@ mod key_repeat_tests;
 mod physical_key_tests;
 
 #[cfg(test)]
+mod symbol_editor_keys_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::app::state::{ModalId, WindowKind};
@@ -1072,6 +1081,7 @@ mod tests {
             InputConsumer::ShortcutsSheet,
             InputConsumer::TextEditTab,
             InputConsumer::SelectionSlots,
+            InputConsumer::SymbolEditorKeys,
             InputConsumer::Keymap,
         ] {
             assert_eq!(
