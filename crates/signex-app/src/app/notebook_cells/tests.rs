@@ -584,7 +584,8 @@ fn the_status_line_reads_as_drawn() {
         runtime: RuntimeState::Missing(signex_cell_runtime::RuntimeProblem::NoConfinement),
         ..CellsShared::default()
     };
-    let line = super::views::status_line(&en, &off, &CellsTab::default(), Some(summary));
+    let line = super::views::status_line(&en, &off, &CellsTab::default(), Some(summary))
+        .map(|l| l.replace(['\u{2068}', '\u{2069}'], ""));
     assert_eq!(
         line.as_deref(),
         Some("Cells off on this platform · 3 cells · 1 ran, 2 cached")
