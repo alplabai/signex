@@ -144,3 +144,37 @@ fn before_close_runs_or_names_the_out_of_date_profiles() {
     use signex_i18n::RenderTranslatable as _;
     assert!(notice.detail.render_en_us().contains("out of date"));
 }
+
+/// A job file a save cannot read (a newer format, a unit this Signex does
+/// not know) runs no profile, and Messages says so once, not on every save
+/// (#3247).
+#[test]
+fn a_job_a_save_cannot_read_is_said_in_messages_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = project_app(dir.path());
+    let job = dir.path().join("fab.snxout");
+    std::fs::write(&job, "format = \"snxout/2\"\nfolder = \"out\"\n").unwrap();
+    let needle = job.display().to_string();
+    let before = crate::diagnostics::logged_count(&needle);
+    saved(&mut app, &dir.path().join("main.snxsch"));
+    assert!(app.output_jobs().auto.unreadable(&job).is_some());
+    assert_eq!(crate::diagnostics::logged_count(&needle), before + 1);
+    saved(&mut app, &dir.path().join("main.snxsch"));
+    assert_eq!(
+        crate::diagnostics::logged_count(&needle),
+        before + 1,
+        "the same reason is not said again"
+    );
+
+    let content = auto_job(|p| p.triggers.on_save = true);
+    let text = signex_types::output_job::encode_output_job(&content)
+        .unwrap()
+        .replace(
+            "kind = \"gerber\"",
+            "kind = \"gerber\"\ngerber_units = \"mil\"",
+        );
+    std::fs::write(&job, text).unwrap();
+    saved(&mut app, &dir.path().join("main.snxsch"));
+    assert_eq!(crate::diagnostics::logged_count(&needle), before + 2);
+    assert!(!dir.path().join("out").exists(), "nothing ran");
+}

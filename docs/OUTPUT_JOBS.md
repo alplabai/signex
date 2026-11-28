@@ -98,7 +98,8 @@ and `{variant}` filled in.
 
 A job cannot run (and is not saved) when a `folder` leaves the job's folder
 (an absolute path, a drive, `..`, an empty step) or a `file` is not a plain
-file name, when two outputs share a name or a file (names compare exactly,
+file name (a name ending in a dot or a space is not one: Windows drops
+them, so `ProjectA.snxprj.` would write the project file), when two outputs share a name or a file (names compare exactly,
 files without case; two board outputs of one kind share a stem), when a
 `dpi` is out of range, when a `gerber_layers` list is empty or holds a word
 that is not a layer id, when two profiles share a name (without case), when
@@ -127,12 +128,17 @@ A layer id is the file's suffix without the copper layer's number:
 `copper-top`, `copper-bottom`, `copper-inner2` (and on), `legend-top`,
 `legend-bottom`, `soldermask-top`, `soldermask-bottom`, `paste-top`,
 `paste-bottom`, `profile` and `vscore`; `copper` takes every copper layer.
-An id the board has no image for writes nothing. The drill files and the
-other board outputs do not follow these settings. In inches a coordinate is
-rounded to the format's last digit and an aperture to a millionth of an
-inch; the job file (`.gbrjob`) lists the images written. With `trailing`
-and a board wider than the format's integer digits hold, the integer part
-is written in full. A `gerber_units`, `gerber_format`, `gerber_zeros` or
+An id the board has no layer for (a typo such as `soldermask-tp`, or
+`copper-inner2` on a two-layer board) stops the run and is named (#3247);
+an id of a layer with nothing drawn on it writes no image. The drill files
+and the other board outputs do not follow these settings. In inches a
+coordinate is rounded to the format's last digit and an aperture to a
+millionth of an inch; the job file (`.gbrjob`) lists the images written.
+With `trailing` or `none`, every integer digit of the format is written, so
+a board whose coordinates (the outline, and every mark as it is written,
+inside the outline or not) need more integer digits than the format holds
+is refused with the digits it needs (#3247); `leading` writes the plain
+integer and takes any size. A `gerber_units`, `gerber_format`, `gerber_zeros` or
 `gerber_apertures` value outside the table makes the job file unreadable:
 it is refused with the reason and never written over.
 
@@ -168,12 +174,38 @@ are variant-free.
   stops the run.
 - **Package**: every file is written crash-safely, into the release folder
   when the profile has one (`-2`, `-3`, ... when a run the same day made one
-  already), in group subfolders when asked; the folder must resolve, links
-  followed, inside the project folder. Clear the folder then deletes the
-  files there (and one level down) that the run did not write; it never
-  deletes a Signex document (`.snx*`) and does nothing in the job's own
-  folder or the project folder. The zip holds the same files under the same
-  names, with a fixed date, beside the folder.
+  already; named on the day of the host clock), in group subfolders when
+  asked. A job file comes with a cloned project, so what it names is
+  checked before anything is written (#3247): the folder, every subfolder a
+  file goes in (group and ODB++ folders) and the zip's folder must resolve,
+  links followed, inside the project folder and in none of its dot folders
+  (`.git`, `.signex`) or folders of its own files (`assets`, `notebook`,
+  `library`, `libraries`, `reuse-blocks`), so a folder that links into
+  `.git` is refused as `.git` is; no part of an output's file name, the
+  name itself included, may be a dot name or a Signex document (`.snx*`),
+  so no run replaces a `.git` gitfile, the project, a sheet, a board or the
+  job file; a file already on disk is judged by its real name too (links
+  and the volume's aliases resolved, such as the Windows 8.3 short name
+  `GIT~1` of `.git`), before anything is written and again just before it
+  is replaced; the release folder's name (from the revision and the naming
+  pattern) must be one plain name; two files on one name are refused, the
+  zip that goes inside the folder counted.
+  Clear the folder then deletes the files there (and one level down) that
+  the run did not write. It never deletes a Signex document (`.snx*`) or a
+  dot file or folder, does nothing when the folder is the job's own
+  (`folder = ""`), and refuses the run when the folder, links followed, is
+  the project folder, is the job file's own folder through a link, lies in
+  a dot folder or in `assets`, `notebook`, `library`, `libraries` or
+  `reuse-blocks`, or holds a `.git` or a `.snxprj`. A run on save meets the
+  same checks. The zip holds the same files under the same names, with a
+  fixed date, beside the folder; the zip of the job's own folder goes inside
+  it, never beside the project.
+- **Reading the job**: only a regular file is read (a link, a device or a
+  pipe is refused unopened, and on Unix the open itself follows no link and
+  never blocks, the opened handle judged again), and never past 1 MiB. A run's history record
+  and a command's edit of a job file each read, change and write it under
+  one lock, so neither loses the other's change. The history record keeps
+  the rest of the file as it is, comments too.
 - **Summary**: the tab shows outputs, files, warnings, errors and time, where
   the files went, Open folder, Copy path and View in Gerber Viewer. A run
   from the window (a person's, or a trigger's) is kept in the job's history;
@@ -229,6 +261,9 @@ Selected on a job with unsaved edits save it first and run what was saved.
   release or tag yet, so nothing starts it.
 
 Auto runs work in the background and never ask; a headless run starts none.
+A job file a save cannot read (a newer format, a value this Signex does not
+know) runs no profile, and Messages says why, once until the reason changes
+(#3247).
 
 ## View in Gerber Viewer
 
@@ -268,6 +303,8 @@ that write the job file (`new_output_job`, `add_job_output`,
 `set_job_gerber_*`) need `--save`. A `set_job_gerber_*` command answers with
 the output's five settings (`output`, `units`, `format`, `zeros`, `layers`,
 `apertures`) and is refused for an output that is not a Gerber output.
+`run_output_job` and `export_sheet_png` commit the project's pending
+Properties drafts first, as `export_schematic_pdf` does (#3247).
 `run_output_job` answers, once the run ends, with:
 
 ```json

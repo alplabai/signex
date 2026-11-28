@@ -230,7 +230,7 @@ pub enum RunMsg {
     /// Every file was written, or why none was.
     Packaged {
         run: u64,
-        result: Arc<Result<Packaged, String>>,
+        result: Arc<Result<Packaged, signex_i18n::Translatable>>,
     },
     /// The run was kept in its job file's history, or why not.
     Recorded {

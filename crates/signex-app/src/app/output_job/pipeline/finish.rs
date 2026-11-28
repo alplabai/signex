@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use iced::Task;
+use signex_i18n::Translatable;
 use signex_types::output_job::{RunRecord, RunResult, RunTrigger};
 
 use super::package::{Packaged, write_package};
@@ -78,7 +79,9 @@ impl Signex {
             crate::app::path_op_jobs::run_blocking(move || write_package(&layout, files)),
             move |result| {
                 let result = result
-                    .map_err(|why| format!("the write did not finish: {why}"))
+                    .map_err(|why| {
+                        Translatable::legacy_english(format!("the write did not finish: {why}"))
+                    })
                     .and_then(|packaged| packaged);
                 Message::from(RunMsg::Packaged {
                     run,
@@ -92,8 +95,11 @@ impl Signex {
     pub(super) fn job_run_packaged(
         &mut self,
         run: u64,
-        result: Result<Packaged, String>,
+        result: Result<Packaged, Translatable>,
     ) -> Task<Message> {
+        // The reason is kept in the run's history as text, in the language
+        // of the run.
+        let result = result.map_err(|why| why.render(&self.ui_state.i18n));
         let Some(job) = self.output_jobs_mut().runs.get_mut(run) else {
             return Task::none();
         };
@@ -205,9 +211,10 @@ impl Signex {
         }
         let path = job.to_path_buf();
         let reported = job.to_path_buf();
+        let lock = self.output_jobs().file_lock.clone();
         Task::perform(
             crate::app::path_op_jobs::run_blocking(move || {
-                append_run_record(&path, record).map_err(|e| e.to_string())
+                append_run_record(&lock, &path, record).map_err(|e| e.to_string())
             }),
             move |result| {
                 Message::from(RunMsg::Recorded {

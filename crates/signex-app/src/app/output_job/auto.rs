@@ -24,16 +24,33 @@ use crate::app::{Message, Signex};
 const BUSY_RETRY_SECONDS: u64 = 5;
 
 /// What automation knows: the saved content of the jobs read this session,
-/// the waits after saves, and the outputs out of date since their last run.
+/// the waits after saves, the outputs out of date since their last run, and
+/// why a job file could not be read, said once in Messages until it changes.
 #[derive(Default)]
 pub struct AutoRuns {
     known: BTreeMap<PathBuf, OutputJob>,
     waits: HashMap<(PathBuf, String), u64>,
     generation: u64,
     stale: BTreeMap<PathBuf, BTreeSet<String>>,
+    unreadable: BTreeMap<PathBuf, String>,
 }
 
 impl AutoRuns {
+    /// Why the job file at `path` could not be read at the last save.
+    pub fn unreadable(&self, path: &Path) -> Option<&str> {
+        self.unreadable.get(path).map(String::as_str)
+    }
+
+    /// Note that `path` could not be read for `why`; `true` when that was
+    /// not said yet.
+    fn newly_unreadable(&mut self, path: &Path, why: &str) -> bool {
+        if self.unreadable(path) == Some(why) {
+            return false;
+        }
+        self.unreadable.insert(path.to_path_buf(), why.to_string());
+        true
+    }
+
     /// Keep `job` as the saved content of the file at `path`.
     pub(crate) fn remember(&mut self, path: &Path, job: &OutputJob) {
         self.known.insert(path.to_path_buf(), job.clone());
@@ -169,10 +186,15 @@ impl Signex {
             .unwrap_or_default();
         let mut tasks = Vec::new();
         for (path, read) in jobs {
-            let Ok(job) = read else {
-                continue;
+            let job = match read {
+                Ok(job) => job,
+                Err(why) => {
+                    self.say_job_unreadable(&path, &why);
+                    continue;
+                }
             };
             let auto = &mut self.output_jobs_mut().auto;
+            auto.unreadable.remove(&path);
             auto.remember(&path, &job);
             let fed: Vec<String> = job
                 .outputs
@@ -256,6 +278,19 @@ impl Signex {
             trigger,
             waiting: None,
         })
+    }
+
+    /// The job file `path` could not be read after a save, so none of its
+    /// profiles ran: a Messages line says why, once until the reason
+    /// changes (#3247).
+    fn say_job_unreadable(&mut self, path: &Path, why: &str) {
+        if !self.output_jobs_mut().auto.newly_unreadable(path, why) {
+            return;
+        }
+        let line = signex_i18n::Translatable::new(signex_i18n::ids::OUTPUT_JOB_AUTO_UNREADABLE)
+            .arg("job", path.display().to_string())
+            .arg("reason", why.to_string());
+        crate::diagnostics::log_warning(line.render(&self.ui_state.i18n));
     }
 
     /// A run wrote `written` of `job`: they are up to date.

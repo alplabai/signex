@@ -178,10 +178,10 @@ pub(super) fn message(project_id: ProjectId, msg: ChecklistMsg) -> Message {
 }
 
 impl Signex {
-    /// The day and the editor an edit is stamped with: today, and the git
-    /// identity once it is known.
+    /// The day and the editor an edit is stamped with: today by the host
+    /// clock (`IoPorts::clock`), and the git identity once it is known.
     pub(super) fn checklist_stamp(&self) -> EditStamp {
-        let day = chrono::Local::now().date_naive().to_string();
+        let day = self.ui_state.io.clock.now().date_naive().to_string();
         let by = self.checklist_user();
         EditStamp::new(Some(day.as_str()), Some(by.as_str()))
     }

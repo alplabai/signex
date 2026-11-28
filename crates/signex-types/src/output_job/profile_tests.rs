@@ -248,3 +248,33 @@ fn the_history_keeps_the_newest_runs_and_a_record_leaves_the_rest_of_the_file() 
     assert_eq!(read.profiles, saved.profiles);
     assert_eq!(read.outputs, saved.outputs);
 }
+
+/// A run record is added to the file as it is: its comments stay, the
+/// newest record comes first and the oldest past the limit go (#3247).
+#[test]
+fn a_history_record_keeps_the_comments_of_the_file() {
+    let text = format!(
+        "# The fab job, kept by hand.\n{}",
+        encode_output_job(&job()).unwrap()
+    )
+    .replacen(
+        "[[outputs]]",
+        "# What the board house gets.\n[[outputs]]",
+        1,
+    );
+    let mut kept = text.clone();
+    for n in 0..(MAX_HISTORY as u32 + 3) {
+        kept = with_run_record(&kept, record(n)).unwrap();
+    }
+    assert!(kept.starts_with("# The fab job, kept by hand.\n"), "{kept}");
+    assert!(
+        kept.contains("# What the board house gets.\n[[outputs]]"),
+        "{kept}"
+    );
+    let read = parse_output_job(&kept).unwrap();
+    assert_eq!(read.history.len(), MAX_HISTORY);
+    assert_eq!(read.history[0], record(MAX_HISTORY as u32 + 2));
+    assert_eq!(read.history[1], record(MAX_HISTORY as u32 + 1));
+    assert_eq!(read.outputs, job().outputs);
+    assert_eq!(read.profiles, job().profiles);
+}

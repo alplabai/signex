@@ -20,6 +20,7 @@ use signex_types::output_job::{
 
 use super::auto::AutoRuns;
 use super::document::SaveSlots;
+use super::file::JobFileLock;
 use super::pipeline::RunBook;
 use crate::app::{Message, Signex};
 
@@ -77,6 +78,8 @@ pub struct OutputJobUi {
     pub runs: RunBook,
     pub(crate) saves: SaveSlots,
     pub auto: AutoRuns,
+    /// Held by each read, change and write of a job file (`file.rs`).
+    pub(crate) file_lock: JobFileLock,
 }
 
 /// A trigger edit of the shown profile (mockup row 114, "Automation").

@@ -9,6 +9,7 @@ use signex_types::output_job::{
     GerberApertures, GerberFormat, GerberSettings, GerberUnits, GerberZeros,
 };
 
+use super::FabError;
 use super::frame::{div_round, millionths};
 use super::layers::{CopperStack, FabLayer, file_function, file_polarity};
 use super::marks::{ApertureShape, Attributes, Function, Mark, Step};
@@ -20,13 +21,34 @@ const FIRST_APERTURE: usize = 10;
 /// release bump does not change the bytes of an unchanged board.
 pub(crate) const GENERATION_SOFTWARE: &str = "Alp Lab,Signex";
 
-/// One image as a Gerber file, written with `settings`.
+/// The integer digits a coordinate of `nm` from the origin takes in the
+/// unit and decimals of `settings` (#3247): 123.4 mm in millimetres takes
+/// three.
+pub(crate) fn integer_digits(settings: &GerberSettings, nm: u64) -> u8 {
+    let scaled = Numbers::of(settings)
+        .scaled(i64::try_from(nm).unwrap_or(i64::MAX))
+        .unsigned_abs();
+    digits_before_decimals(scaled, settings.format.decimal)
+}
+
+/// The integer digits of a coordinate already counted in the format's last
+/// decimal digit.
+fn digits_before_decimals(scaled: u64, decimal: u8) -> u8 {
+    let digits = scaled.checked_ilog10().map_or(1, |log| log + 1);
+    let integer = digits.saturating_sub(u32::from(decimal));
+    u8::try_from(integer).unwrap_or(u8::MAX)
+}
+
+/// One image as a Gerber file, written with `settings`. With trailing or
+/// no zero suppression every coordinate written, not only the outline's,
+/// must fit the format's integer digits, else a reader places it wrongly:
+/// `Err` then (#3247).
 pub(crate) fn write_image(
     layer: FabLayer,
     marks: &[Mark],
     stack: &CopperStack,
     settings: &GerberSettings,
-) -> String {
+) -> Result<String, FabError> {
     let numbers = Numbers::of(settings);
     let apertures = Apertures::of(marks, settings.apertures);
     let mut out = String::new();
@@ -39,13 +61,18 @@ pub(crate) fn write_image(
         mode: None,
         with_attributes: layer.is_copper(),
         numbers,
+        widest: 0,
     };
     for mark in marks {
         writer.mark(mark, &apertures);
     }
+    let needed = digits_before_decimals(writer.widest, settings.format.decimal);
+    if settings.zeros != GerberZeros::Leading && needed > settings.format.integer {
+        return Err(FabError::GerberFormatTooNarrow { needed });
+    }
     let mut out = writer.out;
     out.push_str("M02*\n");
-    out
+    Ok(out)
 }
 
 fn header(out: &mut String, layer: FabLayer, stack: &CopperStack, numbers: Numbers) {
@@ -294,6 +321,9 @@ struct Body {
     mode: Option<Mode>,
     with_attributes: bool,
     numbers: Numbers,
+    /// The largest coordinate written, counted in the format's last
+    /// decimal digit.
+    widest: u64,
 }
 
 impl Body {
@@ -361,9 +391,15 @@ impl Body {
     }
 
     /// `X<x>Y<y>` in the file's numbers.
-    fn xy(&self, p: PointNm) -> String {
-        let n = self.numbers;
-        format!("X{}Y{}", n.coord(p.x), n.coord(p.y))
+    fn xy(&mut self, p: PointNm) -> String {
+        format!("X{}Y{}", self.coord(p.x), self.coord(p.y))
+    }
+
+    /// One coordinate in the file's numbers, kept in [`Body::widest`].
+    fn coord(&mut self, nm: i64) -> String {
+        let scaled = self.numbers.scaled(nm).unsigned_abs();
+        self.widest = self.widest.max(scaled);
+        self.numbers.coord(nm)
     }
 
     fn stroke(&mut self, start: PointNm, steps: &[Step]) {
@@ -384,8 +420,7 @@ impl Body {
                     } else {
                         Mode::Clockwise
                     });
-                    let n = self.numbers;
-                    let (i, j) = (n.coord(center.x - at.x), n.coord(center.y - at.y));
+                    let (i, j) = (self.coord(center.x - at.x), self.coord(center.y - at.y));
                     let to_xy = self.xy(to);
                     self.out.push_str(&format!("{to_xy}I{i}J{j}D01*\n"));
                     at = to;

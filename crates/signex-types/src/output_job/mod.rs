@@ -282,12 +282,15 @@ pub struct JobPlan {
     pub skipped: Vec<String>,
 }
 
-/// A file or folder name with no separator, drive or dot step.
+/// A file or folder name with no separator, drive or dot step, and no
+/// trailing dot or space: Windows drops those, so `a.snxprj.` would write
+/// `a.snxprj` (#3247).
 fn plain_name(part: &str) -> bool {
     !part.is_empty()
         && part != "."
         && part != ".."
         && part.trim() == part
+        && !part.ends_with('.')
         && !part.contains([':', '/', '\\'])
         && !part.chars().any(char::is_control)
 }
@@ -312,6 +315,13 @@ fn relative_folder(text: &str) -> Option<PathBuf> {
 /// profile's folder and a run's release folder pass.
 pub fn folder_below(text: &str) -> Option<PathBuf> {
     relative_folder(text)
+}
+
+/// Whether `name` is one plain file or folder name: no separator, drive,
+/// dot step or control character. A release folder's name passes it before
+/// the folder is made (#3247).
+pub fn is_plain_name(name: &str) -> bool {
+    plain_name(name)
 }
 
 impl OutputJob {
@@ -433,10 +443,13 @@ impl OutputJob {
             }
             // Compared without case: one file on a case-insensitive volume.
             // A board output's files start with its stem and its kind's
-            // own suffixes, so only two of one kind can meet.
-            let key = match kind.file_is_stem() {
-                true => format!("{}:{}", kind.id(), file.to_lowercase()),
-                false => file.to_lowercase(),
+            // own suffixes, so only two of one kind can meet. A PNG output
+            // writes its pages from its stem, so `board.png` and `board`
+            // write the same pages (#3247).
+            let key = match kind {
+                OutputKind::SchematicPng => png_page_file(&file, 1).to_lowercase(),
+                _ if kind.file_is_stem() => format!("{}:{}", kind.id(), file.to_lowercase()),
+                _ => file.to_lowercase(),
             };
             if let Some((first, _)) = files.iter().find(|(_, other)| *other == key) {
                 return Err(PlanProblem::SameFile {

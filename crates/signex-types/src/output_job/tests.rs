@@ -117,6 +117,26 @@ fn a_folder_or_file_that_leaves_the_job_folder_is_a_fault() {
     }
 }
 
+/// Windows drops a trailing dot, so `ProjectA.snxprj.` would replace the
+/// project file: a file, folder or release name ending in a dot is not
+/// plain (#3247).
+#[test]
+fn a_name_ending_in_a_dot_is_refused_as_windows_drops_the_dot() {
+    for file in ["ProjectA.snxprj.", "main.snxsch.", "fab.snxout.", "report."] {
+        let mut job = sample();
+        job.outputs[0].file = Some(file.into());
+        assert!(
+            matches!(job.fault(), Some(OutputJobFault::BadFile { .. })),
+            "{file:?}"
+        );
+    }
+    let mut job = sample();
+    job.folder = "out./rev-b".into();
+    assert!(matches!(job.fault(), Some(OutputJobFault::BadFolder(_))));
+    assert!(!is_plain_name("rev-b."));
+    assert!(is_plain_name("rev-b.1"));
+}
+
 #[test]
 fn names_must_be_given_once_and_dpi_in_range() {
     let mut job = sample();
@@ -190,6 +210,22 @@ fn an_unknown_kind_is_skipped_in_a_full_run_and_refused_by_name() {
         job.plan("demo", Some("ODB")),
         Err(PlanProblem::UnknownKind { .. })
     ));
+}
+
+/// Two PNG outputs whose files share a stem write the same pages, so the
+/// plan refuses them before anything is drawn (#3247).
+#[test]
+fn two_png_outputs_with_one_stem_write_the_same_pages_and_are_refused() {
+    let mut job = sample();
+    let mut other = JobOutput::new("Board PNG", OutputKind::SchematicPng);
+    other.file = Some("demo".into());
+    job.outputs.push(other);
+    assert!(matches!(
+        job.plan("demo", None),
+        Err(PlanProblem::SameFile { .. })
+    ));
+    job.outputs[4].file = Some("board".into());
+    assert!(job.plan("demo", None).is_ok(), "another stem is fine");
 }
 
 #[test]
