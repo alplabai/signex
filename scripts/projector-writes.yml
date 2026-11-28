@@ -139,8 +139,10 @@ rule:
               regex: '^(clone_from|extend|as_mut|borrow_mut|deref_mut|index_mut|(add|sub|mul|div|rem|bitand|bitor|bitxor|shl|shr)_assign)$'
     # A destructure of `Signex` (or `Self` inside its impl) that binds
     # `document_state` or `document_view` (#3104): the writes through the
-    # binding name neither field, so no rule above sees them. A plain `ref`
-    # binding is a read and stays allowed.
+    # binding name neither field, so no rule above sees them. Only a plain
+    # `ref` binding (a read) and `field: _` (binds nothing) are allowed; every
+    # other binding is refused, even one under `= &*self`, since the rule
+    # cannot see the binding mode: read through `self.document_view.x`.
     - kind: field_pattern
       all:
         - has: {field: name, regex: '^(document_state|document_view)$'}
@@ -149,6 +151,8 @@ rule:
             has: {field: type, regex: '^(Self|(.*::)?Signex)$'}
         - not:
             regex: '^ref\s+document_(state|view)$'
+        - not:
+            has: {field: pattern, regex: '^_$'}
   not:
     inside:
       stopBy: end

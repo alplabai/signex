@@ -34,8 +34,13 @@
 # inside a macro's token tree (`dbg!(..)`, `vec![..]`) is not parsed for the
 # writes, though a listed name inside it is still caught; a `Signex` method
 # or free function defined outside the projector that writes core state: only
-# the listed and derived names are caught. The structural fix is #2713 (the
-# projector takes `&DocumentState` at 4a).
+# the listed and derived names are caught; a `&mut self` method on the whole
+# document_state or document_view that is neither on the std trait list in
+# scripts/projector-writes.yml nor declared in an `impl` of the type here (an
+# outside trait's default method, a blanket `impl<T: X> Y for T`). A
+# destructure of `Signex` refuses every binding of either field but `_` and a
+# plain `ref` one, so a split-borrow read goes through `self.document_view.x`.
+# The structural fix is #2713 (the projector takes `&DocumentState` at 4a).
 #
 # Usage: scripts/check_projector_writes.sh   (PROJECTOR_WRITES_ROOT overrides
 # the tree, for scripts/test_check_projector_writes.sh)
@@ -118,7 +123,7 @@ rule:
     stopBy: end
     has:
       field: type
-      regex: '(^|::)$1\$'" crates/signex-app/src)" || return 1
+      regex: '(^|::)$1(<.*>)?\$'" crates/signex-app/src)" || return 1
   jq -r '.[] | .text | capture("fn\\s+(?<n>[A-Za-z_][A-Za-z0-9_]*)").n' <<<"$decls" | sort -u | paste -sd '|' -
 }
 if ! state_names="$(mut_methods DocumentState)" || ! view_names="$(mut_methods DocumentViewState)"; then
@@ -129,8 +134,22 @@ if [[ -z "$state_names" ]]; then
   echo "Projector write guard: FAIL — no \`&mut self\` method of DocumentState under crates/signex-app/src."
   exit 2
 fi
-# DocumentViewState has no `impl` block at #3104, so an empty set adds no
-# rule instead of failing the scan the way an empty DocumentState set does.
+# DocumentViewState may have no `&mut self` method, so an empty set adds no
+# rule; but only while the struct itself exists, or a rename would turn the
+# view check off silently.
+if ! view_structs="$(ast-grep scan --json=compact --inline-rules "
+id: view-struct
+language: rust
+rule:
+  kind: struct_item
+  has: {field: name, regex: '^DocumentViewState\$'}" crates/signex-app/src)"; then
+  echo "Projector write guard: FAIL — ast-grep could not look for DocumentViewState."
+  exit 2
+fi
+if [[ "$(jq length <<<"$view_structs")" -eq 0 ]]; then
+  echo "Projector write guard: FAIL — no \`struct DocumentViewState\` under crates/signex-app/src; update the guard to its new name."
+  exit 2
+fi
 view_rule=""
 if [[ -n "$view_names" ]]; then
   view_rule="
@@ -145,7 +164,7 @@ if [[ -n "$view_names" ]]; then
     # \`DocumentViewState::<m>\`, called or named as a value
     - kind: scoped_identifier
       all:
-        - has: {field: path, regex: '(^|::)DocumentViewState\$'}
+        - has: {field: path, regex: '(^|::)DocumentViewState(<.*>)?\$'}
         - has: {field: name, regex: '^($view_names)\$'}"
 fi
 

@@ -18,7 +18,8 @@ read_only_refusal.rs refuse_if_read_only_at'
 STATE='impl DocumentState {
     pub(crate) fn bump(&mut self) {}
     pub(crate) fn peek(&self) -> bool { true }
-}'
+}
+pub struct DocumentViewState {}'
 
 # run_case <name> <expected: fail|pass> <file under projector> <body> [<file under crates/signex-app/src> <body>]
 run_case() {
@@ -125,8 +126,10 @@ run_case document_state_panel_ctx_push fail slots.rs "$(in_fn 'self.document_sta
 # A std trait method taking `&mut self` on the whole field: derived or
 # blanket, so no `impl` block in the crate names it (#3104 item 2).
 run_case state_clone_from fail slots.rs "$(in_fn 'self.document_state.clone_from(&s);')"
-run_case view_clone_from fail slots.rs "$(in_fn 'self.document_view.clone_from(&v);')"
-run_case view_as_mut fail slots.rs "$(in_fn 'let v = self.document_view.as_mut();')"
+for m in clone_from extend as_mut borrow_mut deref_mut index_mut add_assign sub_assign \
+  mul_assign div_assign rem_assign bitand_assign bitor_assign bitxor_assign shl_assign shr_assign; do
+  run_case "view_$m" fail slots.rs "$(in_fn "self.document_view.$m(x);")"
+done
 run_case view_add_assign_split fail slots.rs "$(in_fn 'self
             .document_view
             .add_assign(x);')"
@@ -145,7 +148,11 @@ run_case destructure_ref_mut fail slots.rs "$(in_fn 'let Signex { ref mut docume
 run_case destructure_in_match fail slots.rs "$(in_fn 'match self { Signex { document_view, .. } => document_view.preview = None }')"
 run_case destructure_reads pass slots.rs "$(in_fn 'let Signex { interaction_state, .. } = self;
         let Signex { ref document_view, .. } = *self;
+        let Signex { document_view: _, interaction_state, .. } = self;
         let PanelInputs { document_view, .. } = inputs;')"
+# The rule cannot see the binding mode, so a split-borrow read is refused
+# too; it reads through `self.document_view.x` instead.
+run_case destructure_shared_borrow fail slots.rs "$(in_fn 'let Signex { document_view, .. } = &*self;')"
 # `&mut self` methods of DocumentViewState, collected like DocumentState's
 # (#3104 item 1); a name that is `&mut` there and `&self` on DocumentState
 # stays a read on document_state.
@@ -163,6 +170,11 @@ run_case view_mut_as_value fail slots.rs "$(in_fn 'let f = crate::app::DocumentV
 run_case view_ref_method pass slots.rs "$(in_fn 'let _ = self.document_view.summary();')" app/state/view.rs "$VIEW_IMPL"
 run_case view_mut_name_on_state pass slots.rs "$(in_fn 'let _ = self.document_state.peek();')" app/state/view.rs "$VIEW_IMPL"
 run_case view_mut_name_elsewhere pass slots.rs "$(in_fn 'slot.reset(); self.reset();')" app/state/view.rs "$VIEW_IMPL"
+run_case view_mut_generic_impl fail slots.rs "$(in_fn 'self.document_view.reset();')" app/state/view.rs 'impl<T> DocumentViewState<T> {
+    pub(crate) fn reset(&mut self) {}
+}'
+# The struct with no `impl` block (the default fixture) adds no rule.
+run_case view_struct_no_impl pass slots.rs "$(in_fn 'let _ = self.document_view.preview.is_some();')"
 # Marks and engine-map methods, as a call, a path call and a value.
 for mark in insert_engine remove_engine clear_active_engine mark_document_dirty \
   mark_document_dirty_display_only mark_history_edit_dirty mark_document_clean \
@@ -222,6 +234,27 @@ if [[ $status -ne 2 ]]; then
   failures=$((failures + 1))
 else
   echo "ok    no_state"
+fi
+
+# No `struct DocumentViewState` (renamed, say) would turn the view check off
+# silently, so it is an error too.
+tree="$TMP/no_view_struct" status=0
+mkdir -p "$tree/scripts" "$tree/$SRC" "$tree/crates/signex-app/src/app/state"
+printf '%s\n' "$LIST" > "$tree/scripts/sheet-change-wrappers.txt"
+printf '%s\n' 'impl DocumentState {
+    pub(crate) fn bump(&mut self) {}
+}
+pub struct DocumentView {}
+impl DocumentView {
+    pub(crate) fn reset(&mut self) {}
+}' > "$tree/crates/signex-app/src/app/state/document.rs"
+printf '%s\n' "$(in_fn 'self.document_view.reset();')" > "$tree/$SRC/mod.rs"
+PROJECTOR_WRITES_ROOT="$tree" bash "$GATE" >/dev/null 2>&1 || status=$?
+if [[ $status -ne 2 ]]; then
+  echo "FAIL  no_view_struct — expected exit 2, gate exit $status"
+  failures=$((failures + 1))
+else
+  echo "ok    no_view_struct"
 fi
 
 for missing in projector list; do
