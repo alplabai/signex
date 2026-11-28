@@ -534,7 +534,7 @@ mod tests {
         let [set, started, error, stays] = answer;
         assert_eq!(set, 1, "limit_tasks set soft = hard = {limit}");
         assert!(
-            started >= u32::from(signex_notebook::cell::MAX_CELL_THREADS),
+            started >= signex_notebook::cell::MAX_CELL_THREADS,
             "the cell keeps its 64 threads (started {started})"
         );
         assert_eq!(

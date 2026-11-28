@@ -108,7 +108,8 @@ fn every_x32_call_is_refused() {
 }
 
 /// What the child checks, one bit each: a refused call fails with `EPERM`
-/// exactly (`EACCES` exactly from the x32 filter); an allowed one is not
+/// exactly (an x32 call is refused by both filters, and the kernel takes the
+/// allow-list's `EPERM`, installed last, over the x32 filter's `EACCES`; either refuses); an allowed one is not
 /// refused.
 const CHECKS: [&str; 60] = [
     // Refused.
@@ -321,7 +322,8 @@ unsafe fn checks_in_the_child(
             &raw const set,
         )));
         mark(if cfg!(target_arch = "x86_64") {
-            libc::syscall(libc::SYS_getpid | 0x4000_0000) == -1 && errno() == libc::EACCES
+            libc::syscall(libc::SYS_getpid | 0x4000_0000) == -1
+                && matches!(errno(), libc::EACCES | libc::EPERM)
         } else {
             true
         });
