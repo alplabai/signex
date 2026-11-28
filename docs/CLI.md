@@ -1035,14 +1035,20 @@ new_library document=<project> path=<.snxlib> [git=true|false] [lfs=true|false]
 - `copy_stock_to_library` is Copy to Library's "Copy to <library>" (row
   134). The stock primitive is named as the stock library lists it; `path`
   is an open, writable library. The copy is written off the UI thread and
-  opens in its editor, as from the dialog. It needs `save`.
+  opens in its editor, as from the dialog. The command is answered once the
+  copy is written, the answer then also carrying `copy` (the copy's file),
+  or refused with why the copy failed. It needs `save`.
 - `recover_library` answers the recovery open for the library (row 138):
   Library Missing's Locate… (`locate`, with `located`), Remove from project
   (`remove`) and Skip for now (`skip`); Git Repository Missing's Re-init
   (`reinit`) and Skip for now (`read_only`, the library opened read only).
   A Library Missing recovery the person skipped is raised again first, as
-  the status bar chip raises it. It needs `save`, as Re-init writes the
-  library's Git history.
+  the status bar chip raises it. `reinit` is answered once `git init` and
+  the first commit land, or refused with why they failed; it is refused up
+  front for a read-only library or one still being written. `locate`,
+  `skip` and `read_only` are answered when started; their mount lands
+  before the next command of a headless run. It needs `save`, as Re-init
+  writes the library's Git history.
 - `new_library` is the New Library dialog's Create Library (row 133). The
   library is registered with the project and written when the project is
   saved; the answer is `{"project", "library", "library_id", "name", "git",

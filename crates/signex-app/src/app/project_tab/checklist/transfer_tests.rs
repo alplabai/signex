@@ -2,13 +2,14 @@
 //! writes only by the export rule (no Signex document, no file replaced
 //! without `overwrite=true`, nothing but a regular file replaced) and is
 //! answered only once the file is written; a command waiting on its file
-//! work is answered when its project closes meanwhile; a failed import from
-//! the tab is said in Messages.
+//! work is answered when its project closes meanwhile; a failed import,
+//! template save or library read from the tab is said in Messages.
 
 use iced::Task;
 use signex_i18n::RenderTranslatable;
 use signex_types::project::ChecklistTemplate;
 
+use super::ChecklistMsg;
 use super::library_tests::{app_as_jberg, click};
 use super::tests::{refusal, settle, start};
 use crate::app::command::{CommandArgs, CommandOutcome};
@@ -172,4 +173,121 @@ fn a_failed_import_from_the_tab_is_said_in_messages() {
         before + 1,
         "Messages says it too"
     );
+}
+
+/// A ticket for `project_save_checklist_template` on the project, as the
+/// command takes it before its library write.
+fn save_ticket(app: &mut Signex) -> crate::app::agent::WaitingCommand {
+    let document = format!("document={}", app.document_state.projects[0].path.display());
+    let command = AppCommandId::new("project_save_checklist_template").expect("a catalog id");
+    let operands = [document.as_str(), "name=Bring-up"];
+    let args = CommandArgs::parse_operands(&command, &operands).expect("operands parse");
+    app.wait_for_command(&command, &args)
+}
+
+/// The completion `msg` for project `id` delivered, and the answer of the
+/// command waiting on `ticket`.
+fn deliver(app: &mut Signex, id: ProjectId, ticket: u64, msg: ChecklistMsg) -> CommandOutcome {
+    let task = app.update(super::message(id, msg));
+    app.settle_deferred(ticket, task).0
+}
+
+#[test]
+fn a_template_save_that_lands_after_its_project_closed_is_answered_by_its_result() {
+    let (mut app, id, _dir) = app_as_jberg();
+    let refused_ticket = save_ticket(&mut app);
+    let saved_ticket = save_ticket(&mut app);
+    close_project(&mut app, id);
+
+    // The library refused the write: refused with why, and said in Messages.
+    let before = crate::diagnostics::logged_count("zz3250save");
+    let failed = ChecklistMsg::TemplateSaved {
+        saved: Err("zz3250save".into()),
+        name: "Bring-up".into(),
+        waiting: Some(refused_ticket.clone()),
+    };
+    let reason = reason_of(deliver(&mut app, id, refused_ticket.ticket, failed));
+    assert!(reason.contains("the template was not saved"), "{reason}");
+    assert!(
+        crate::diagnostics::logged_count("zz3250save") > before,
+        "Messages says it"
+    );
+
+    // The library took it: answered as saved, the file being written.
+    let took = ChecklistMsg::TemplateSaved {
+        saved: Ok(Vec::new()),
+        name: "Bring-up".into(),
+        waiting: Some(saved_ticket.clone()),
+    };
+    let CommandOutcome::Answered(value) = deliver(&mut app, id, saved_ticket.ticket, took) else {
+        panic!("a saved template was not answered as saved");
+    };
+    assert_eq!(value["name"], "Bring-up");
+}
+
+/// A tab save that lands after its project closed was not dropped: nothing
+/// says "the edit was dropped" for it.
+#[test]
+fn a_template_the_library_took_after_its_project_closed_is_not_logged_as_dropped() {
+    let (mut app, id, _dir) = app_as_jberg();
+    close_project(&mut app, id);
+    let before = crate::diagnostics::said_on_this_thread();
+    let took = ChecklistMsg::TemplateSaved {
+        saved: Ok(Vec::new()),
+        name: "Bring-up".into(),
+        waiting: None,
+    };
+    let task = app.update(super::message(id, took));
+    settle(&mut app, task);
+    assert_eq!(crate::diagnostics::said_on_this_thread(), before);
+}
+
+#[test]
+fn a_library_read_that_lands_after_its_project_closed_is_refused() {
+    let (mut app, id, _dir) = app_as_jberg();
+    let waiting = save_ticket(&mut app);
+    close_project(&mut app, id);
+    let read = ChecklistMsg::LibraryRead {
+        read: Ok(Vec::new()),
+        then: super::LibraryUse::List,
+        waiting: Some(waiting.clone()),
+    };
+    let reason = reason_of(deliver(&mut app, id, waiting.ticket, read));
+    assert!(reason.contains("the project was closed"), "{reason}");
+}
+
+/// The tab's template save and library read failures reach Messages, not
+/// only the tab's notice.
+#[test]
+fn a_failed_template_save_or_library_read_from_the_tab_is_said_in_messages() {
+    let (mut app, id, _dir) = app_as_jberg();
+    start(&mut app, id, ChecklistTemplate::PrototypeBuild);
+    for (needle, msg) in [
+        (
+            "zz3250tabsave",
+            ChecklistMsg::TemplateSaved {
+                saved: Err("zz3250tabsave".into()),
+                name: "Bring-up".into(),
+                waiting: None,
+            },
+        ),
+        (
+            "zz3250tabread",
+            ChecklistMsg::LibraryRead {
+                read: Err("zz3250tabread".into()),
+                then: super::LibraryUse::Show,
+                waiting: None,
+            },
+        ),
+    ] {
+        let before = crate::diagnostics::logged_count(needle);
+        let task = app.update(super::message(id, msg));
+        settle(&mut app, task);
+        assert!(super::tests::tab(&app, id).notice.is_some(), "{needle}");
+        assert_eq!(
+            crate::diagnostics::logged_count(needle),
+            before + 1,
+            "{needle}: Messages says it"
+        );
+    }
 }
