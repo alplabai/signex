@@ -20,7 +20,13 @@ pub(super) fn apply(editor: &mut crate::app::FootprintDocument, msg: FootprintEd
         FootprintEditorMsg::ToggleAutoFit => toggle_auto_fit(editor),
         FootprintEditorMsg::SetMode(mode) => set_mode(editor, mode),
         FootprintEditorMsg::TogglePlacementPause => toggle_placement_pause(editor),
-        FootprintEditorMsg::FitConsumed { px_per_mm } => fit_consumed(editor, px_per_mm),
+        FootprintEditorMsg::FitConsumed {
+            px_per_mm,
+            offset_px,
+        } => {
+            fit_consumed(editor, px_per_mm);
+            editor.state.view_offset_px = offset_px;
+        }
         FootprintEditorMsg::ZoomPillStepped { factor } => editor.state.zoom_request.step(factor),
         FootprintEditorMsg::ZoomPillFitClicked => {
             editor.state.fit_pending = true;

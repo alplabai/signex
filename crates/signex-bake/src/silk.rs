@@ -16,6 +16,10 @@
 //! - `EntityKind::Point` carrying a SilkAttr emits no graphic and
 //!   triggers a warning (a Point is not a renderable silk primitive).
 //! - Construction entities are skipped silently.
+//! - A pattern whose source is a silk entity (a circle, a line, an arc)
+//!   repeats it: one graphic per instance, each marked with the source
+//!   entity, as the source bakes alone (mockup row 191, #3244). Rules:
+//!   `docs/FOOTPRINT_SKETCH.md`, "What a pattern repeats".
 //!
 //! Layer routing: SilkAttr.layer is used directly. `TopSilk` →
 //! `silk_f`, `BottomSilk` → `silk_b`. Other layers (e.g. someone tags
@@ -33,6 +37,7 @@ use signex_sketch::solver::FullSolveOutput;
 use signex_sketch::solver::state::point_xy;
 use signex_types::pcb_layer::{PcbLayer, TechnicalLayer};
 
+use crate::array::{InstanceBudget, SourcePlace, source_places};
 use crate::warning::BakeWarning;
 
 /// Bake every SilkAttr-tagged non-construction entity into an
@@ -49,6 +54,8 @@ pub fn bake_silk(
     silk_b: &mut Vec<FpGraphic>,
     warnings: &mut Vec<BakeWarning>,
 ) -> Result<(), SketchError> {
+    let params_ast = crate::params::params_ast(sketch, &solve.params);
+    let budget = InstanceBudget::default();
     for entity in &sketch.entities {
         if entity.bake_skipped() {
             continue;
@@ -76,7 +83,15 @@ pub fn bake_silk(
         }
 
         match entity_to_graphic(entity, sketch, solve) {
-            Ok(Some(g)) => target.push(g),
+            Ok(Some(g)) => {
+                let copies = Repeat {
+                    sketch,
+                    solve,
+                    params_ast: &params_ast,
+                    budget: &budget,
+                };
+                target.extend(copies.of(entity, g));
+            }
             Ok(None) => {}
             Err(point) => warnings.push(BakeWarning::SilkEndpointMissing {
                 entity: entity.id,
@@ -85,6 +100,114 @@ pub fn bake_silk(
         }
     }
     Ok(())
+}
+
+/// What the instances of a patterned silk entity are read from.
+struct Repeat<'a> {
+    sketch: &'a SketchData,
+    solve: &'a FullSolveOutput,
+    params_ast: &'a std::collections::BTreeMap<String, signex_expr::ExprNode>,
+    budget: &'a InstanceBudget,
+}
+
+impl Repeat<'_> {
+    /// `graphic`, baked from `entity`, at every place the patterns whose
+    /// source is `entity` put it; `graphic` alone when no pattern repeats it
+    /// or its pattern does not expand (the pattern bake warns why, and a
+    /// pad source bakes alone then too).
+    fn of(&self, entity: &Entity, graphic: FpGraphic) -> Vec<FpGraphic> {
+        let shape = defining_points(&graphic.kind);
+        match source_places(
+            self.sketch,
+            self.solve,
+            self.params_ast,
+            &[entity.id],
+            &shape,
+            self.budget,
+        ) {
+            Ok(Some(places)) => places.iter().map(|at| placed(&graphic, at)).collect(),
+            Ok(None) | Err(_) => vec![graphic],
+        }
+    }
+}
+
+/// The points that place a silk graphic: a circle's centre, a line's ends,
+/// an arc's centre and ends.
+fn defining_points(kind: &FpGraphicKind) -> Vec<(f64, f64)> {
+    match kind {
+        FpGraphicKind::Line { from, to } => vec![(from[0], from[1]), (to[0], to[1])],
+        FpGraphicKind::Circle { center, .. } => vec![(center[0], center[1])],
+        FpGraphicKind::Arc {
+            center,
+            radius,
+            start_deg,
+            end_deg,
+        } => {
+            let [s, e] = arc_ends(*center, *radius, *start_deg, *end_deg);
+            vec![(center[0], center[1]), (s[0], s[1]), (e[0], e[1])]
+        }
+        FpGraphicKind::Rectangle { .. }
+        | FpGraphicKind::Text { .. }
+        | FpGraphicKind::Polygon { .. } => Vec::new(),
+    }
+}
+
+/// The start and end points of an arc.
+fn arc_ends(center: [f64; 2], radius: f64, start_deg: f64, end_deg: f64) -> [[f64; 2]; 2] {
+    let at = |deg: f64| {
+        let (sin, cos) = deg.to_radians().sin_cos();
+        [center[0] + radius * cos, center[1] + radius * sin]
+    };
+    [at(start_deg), at(end_deg)]
+}
+
+/// `graphic` at `place`. A reflected arc runs the other way round, so its
+/// ends swap to keep the increasing-angle sweep.
+fn placed(graphic: &FpGraphic, place: &SourcePlace) -> FpGraphic {
+    let at = |p: [f64; 2]| {
+        let (x, y) = place.apply((p[0], p[1]));
+        [x, y]
+    };
+    let kind = match &graphic.kind {
+        FpGraphicKind::Line { from, to } => FpGraphicKind::Line {
+            from: at(*from),
+            to: at(*to),
+        },
+        FpGraphicKind::Circle { center, radius } => FpGraphicKind::Circle {
+            center: at(*center),
+            radius: *radius,
+        },
+        FpGraphicKind::Arc {
+            center,
+            radius,
+            start_deg,
+            end_deg,
+        } => {
+            let [s, e] = arc_ends(*center, *radius, *start_deg, *end_deg);
+            let c = at(*center);
+            let (mut s, mut e) = (at(s), at(e));
+            if place.mirrors() {
+                std::mem::swap(&mut s, &mut e);
+            }
+            let deg = |p: [f64; 2]| {
+                (p[1] - c[1])
+                    .atan2(p[0] - c[0])
+                    .to_degrees()
+                    .rem_euclid(360.0)
+            };
+            FpGraphicKind::Arc {
+                center: c,
+                radius: *radius,
+                start_deg: deg(s),
+                end_deg: deg(e),
+            }
+        }
+        other => other.clone(),
+    };
+    FpGraphic {
+        kind,
+        ..graphic.clone()
+    }
 }
 
 /// Translate a single edge entity to an `FpGraphic`. Returns

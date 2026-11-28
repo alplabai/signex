@@ -111,6 +111,9 @@ pub struct FootprintEditorPanelContext {
     /// A footprint sketch's open bake preview, which Properties shows in
     /// place of the canvas card (mockup row 190).
     pub footprint_bake: Option<crate::library::editor::standalone::sketch_exit::FootprintBakeCard>,
+    /// The pad the selected sketch entity drives, for the Linked pad row
+    /// with Jump to pad (Caner 2026-11-28, #3244).
+    pub linked_pad: Option<crate::library::editor::footprint::state::LinkedPad>,
     /// The Roles section's rows, in a footprint sketch and after its Bake
     /// (mockup row 190).
     pub profile_roles: Vec<crate::library::editor::footprint::sketch_mode::roles::ProfileRoleRow>,
@@ -691,6 +694,10 @@ pub struct FootprintPadSummary {
     pub copper_offset_y_mm: Option<f64>,
     /// The sketch geometry that drives the pad (mockup row 192, item D5).
     pub sketch_source: Option<crate::library::editor::footprint::PadSketchSource>,
+    /// Each attribute on the baked pad and in the sketch, for the attribute
+    /// scope table's value columns (Caner 2026-11-28, #3244); empty unless
+    /// a pattern places the pad.
+    pub scope_values: Vec<crate::library::editor::footprint::ScopeValues>,
 }
 
 /// v0.18.24 — Read-only summary of the currently-selected silk-front

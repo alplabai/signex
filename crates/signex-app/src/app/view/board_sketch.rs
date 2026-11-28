@@ -46,7 +46,18 @@ impl Signex {
             &self.document_view.panel_ctx.ui_font_name,
         )
         .map(Message::Library);
-        let mut layers = stack![canvas, menu, self.board_sketch_bar(session)];
+        // The open parameters table docks under the canvas and the mode bar
+        // (Caner 2026-11-28, #3244).
+        let table = crate::library::editor::footprint::parameters_table::view::panel(
+            &session.editor,
+            tokens,
+            &self.ui_state.i18n,
+        )
+        .map(|table| table.map(Message::Library));
+        let above = stack![canvas, menu, self.board_sketch_bar(session)].boxed();
+        let docked =
+            crate::library::editor::footprint::parameters_table::view::dock_under(above, table);
+        let mut layers = stack![docked];
         // Over everything: the sketch waits for Import or Cancel (mockup row 179c).
         if let Some(dialog) = session.dxf_dialog.as_deref() {
             layers = layers.push(super::board_sketch_dxf::overlay(

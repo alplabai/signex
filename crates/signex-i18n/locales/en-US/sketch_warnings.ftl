@@ -98,10 +98,11 @@ sketch-warning-polar-center-unplaced = polar array center { $center }: position 
 sketch-warning-polar-source-unplaced = polar array source { $source }: position unknown — array skipped
 sketch-warning-pattern-source-unplaced = pattern source { $source }: position unknown — pattern skipped
 sketch-warning-array-source-missing = { $kind } array source { $source }: entity not found — array skipped
-# A pattern of something that is not a pad (mockup row 179e). $name is one
-# of the source names below.
-sketch-warning-array-not-a-pad = { $kind } array of { $name }: the source is not a pad — array skipped
-sketch-warning-pattern-not-a-pad = pattern of { $name }: the source is not a pad — pattern skipped
+# A pattern of something that is neither a pad nor silk (mockup rows 179e,
+# 191; #3244): a silk source repeats as silk. $name is one of the source
+# names below.
+sketch-warning-array-not-pad-or-silk = { $kind } array of { $name }: the source is neither a pad nor silk — array skipped
+sketch-warning-pattern-not-pad-or-silk = pattern of { $name }: the source is neither a pad nor silk — pattern skipped
 sketch-warning-source-missing = entity { $id }
 # $shape is one of the shapes below; $x and $y are millimetres.
 sketch-warning-source-at = the { $shape } at ({ $x }, { $y }) mm

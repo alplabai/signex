@@ -98,14 +98,9 @@ pub fn view_footprint<'a>(
         // The sketch mode bar: Bake preview · Discard changes · Bake (#2518).
         EditorMode::Sketch => stack
             .push(super::dof_chip::zoom_pill_overlay(editor, tokens))
-            // The parameters table panel sits under the mode bar, an open
-            // bake preview card and its legend, so they stay in sight.
-            .push(
-                crate::library::editor::footprint::parameters_table::view::overlay(
-                    editor, tokens, i18n,
-                ),
-            )
             .push(super::sketch_exit::footprint_overlay(editor, tokens, i18n))
+            // ◂ Back to pad beside its pad (mockup row 192).
+            .push(super::pad_link::back_to_pad_overlay(editor, tokens, i18n))
             .push(super::bake_legend::overlay(editor, tokens, i18n))
             .push(chrome())
             // The constraint / pattern menu at the right-click (mockup row 188).
@@ -134,6 +129,15 @@ pub fn view_footprint<'a>(
                 editor, tokens, i18n, None,
             ))
             .boxed(),
+    };
+    // The open parameters table docks under the canvas, its mode bar and
+    // overlays (Caner 2026-11-28, #3244).
+    let body = match editor.state.mode {
+        EditorMode::Sketch => {
+            use crate::library::editor::footprint::parameters_table::view;
+            view::dock_under(body, view::panel(editor, tokens, i18n))
+        }
+        EditorMode::Normal | EditorMode::View3d => body,
     };
     // The strip stands in for the Layers panel where the panel cannot
     // reach this editor (see the caller).

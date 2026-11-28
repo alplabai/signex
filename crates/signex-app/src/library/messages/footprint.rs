@@ -118,11 +118,14 @@ pub enum FootprintEditorMsg {
     /// Cursor moved over the canvas — drives the footer X/Y readout.
     /// `px_per_mm` is the canvas camera's scale at that moment: the camera
     /// lives in the widget, so this is how the model (and the status bar's
-    /// zoom readout) learns it (#1789).
+    /// zoom readout) learns it (#1789). `offset_px` is the camera's
+    /// offset, `screen = world · px_per_mm + offset_px`, which places the
+    /// floating pad link beside its pad (Caner 2026-11-28, #3244).
     CursorAt {
         x_mm: f64,
         y_mm: f64,
         px_per_mm: f32,
+        offset_px: [f32; 2],
     },
 
     /// The canvas fitted its camera on the first draw, so the scale changed
@@ -130,6 +133,7 @@ pub enum FootprintEditorMsg {
     /// from the model (#1808).
     ViewScaleChanged {
         px_per_mm: f32,
+        offset_px: [f32; 2],
     },
 
     /// Select / deselect a pad. `None` deselects everything.
@@ -230,6 +234,7 @@ pub enum FootprintEditorMsg {
     /// `px_per_mm` is the scale the fit settled on (the status bar reads it).
     FitConsumed {
         px_per_mm: f32,
+        offset_px: [f32; 2],
     },
 
     /// The zoom pill's `-` or `+` was clicked: zoom about the canvas centre

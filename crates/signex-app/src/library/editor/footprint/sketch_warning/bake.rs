@@ -278,12 +278,12 @@ pub(super) fn bake_message(warning: &BakeWarning) -> Translatable {
         W::ArraySourceMissing { label, source } => {
             on_kind(ids::SKETCH_WARNING_ARRAY_SOURCE_MISSING, *label, source)
         }
-        W::SourceNotAPad { pattern, name } => match pattern {
-            PatternLabel::Array(label) => msg(ids::SKETCH_WARNING_ARRAY_NOT_A_PAD)
+        W::SourceNotPadOrSilk { pattern, name } => match pattern {
+            PatternLabel::Array(label) => msg(ids::SKETCH_WARNING_ARRAY_NOT_PAD_OR_SILK)
                 .arg("kind", array_label(*label))
                 .arg("name", source_name(name)),
             PatternLabel::Pattern => {
-                msg(ids::SKETCH_WARNING_PATTERN_NOT_A_PAD).arg("name", source_name(name))
+                msg(ids::SKETCH_WARNING_PATTERN_NOT_PAD_OR_SILK).arg("name", source_name(name))
             }
         },
         W::PatternLoops { pattern } => {

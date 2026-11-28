@@ -204,7 +204,7 @@ impl FootprintEditorState {
     }
 
     /// The pattern instance that lands at `position_mm` in the last solve.
-    fn pattern_key_at(
+    pub(super) fn pattern_key_at(
         &self,
         sketch: &SketchData,
         position_mm: (f64, f64),

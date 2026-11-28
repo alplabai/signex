@@ -35,6 +35,7 @@ pub mod mode;
 pub mod pad;
 pub mod pad_link;
 pub mod pad_scope;
+mod pad_scope_values;
 mod pad_source;
 pub mod pad_thermal;
 pub mod placement;
@@ -61,7 +62,8 @@ pub use pad::{
     AlignOp, CourtyardRect, DEFAULT_THROUGH_HOLE_DRILL_MM, EditorPad, NextPadDefaults,
     PadPassthrough, PadSide, PadStackUi, ShapeParamMap,
 };
-pub use pad_link::{PadLinkFocus, PadLinkMsg, PadLinkOffer};
+pub use pad_link::{LinkedPad, PadLinkFocus, PadLinkMsg, PadLinkOffer};
+pub use pad_scope_values::{ScopeMargin, ScopeNumber, ScopeValue, ScopeValues};
 pub use pad_source::{
     InstanceOverrides, PadAttribute, PadInstance, PadPatternKind, PadSketchSource,
 };
@@ -180,6 +182,10 @@ pub struct FootprintEditorState {
     /// reported it. The camera itself lives in the canvas widget; this copy
     /// feeds the status bar's zoom readout (#1789).
     pub view_px_per_mm: f32,
+    /// The camera's offset as the same events reported it, `screen = world
+    /// · view_px_per_mm + view_offset_px`: the floating Back to pad link
+    /// sits beside its pad by it (Caner 2026-11-28, #3244).
+    pub view_offset_px: [f32; 2],
     /// Phase 5.3: which editor mode the user has switched to.
     pub mode: EditorMode,
     /// Phase 5.3: shared LM solver config.
@@ -430,6 +436,7 @@ impl FootprintEditorState {
             courtyard_outline_pads: Vec::new(),
             cursor_mm: None,
             view_px_per_mm: DEFAULT_PX_PER_MM,
+            view_offset_px: [0.0, 0.0],
             mode: EditorMode::Normal,
             sketch_solver: signex_sketch::solver::Solver {
                 clock: super::sketch_solve_task::host_clock,

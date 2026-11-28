@@ -48,6 +48,8 @@ mod placements;
 #[cfg(test)]
 mod polar_tests;
 mod preview;
+#[cfg(test)]
+mod silk_pattern_tests;
 mod slots;
 mod walk;
 
@@ -92,15 +94,16 @@ fn source_name(
     }
 }
 
-/// The warning for a pattern whose source carries no pad: a footprint
-/// pattern repeats pads only.
-fn not_a_pad(
+/// The warning for a pattern whose source is neither a pad nor silk: a
+/// footprint pattern repeats what its source bakes alone, and only a pad
+/// and silk bake per entity (#3244).
+fn not_pad_or_silk(
     pattern: PatternLabel,
     sketch: &SketchData,
     solve: &FullSolveOutput,
     source: signex_sketch::id::SketchEntityId,
 ) -> BakeWarning {
-    BakeWarning::SourceNotAPad {
+    BakeWarning::SourceNotPadOrSilk {
         pattern,
         name: source_name(sketch, solve, source),
     }

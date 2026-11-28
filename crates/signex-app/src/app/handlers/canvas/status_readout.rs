@@ -317,6 +317,7 @@ mod tests {
                         x_mm: 0.0,
                         y_mm: 0.0,
                         px_per_mm: 60.0,
+                        offset_px: [0.0, 0.0],
                     },
                 ),
             },

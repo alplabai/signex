@@ -102,7 +102,7 @@ fn bake_samples() -> Vec<BakeWarning> {
                 slot: MaskSlot::Index(3),
                 error: expr_error(),
             },
-            W::SourceNotAPad {
+            W::SourceNotPadOrSilk {
                 pattern: PatternLabel::Array(label),
                 name: SourceName::Missing(e),
             },
@@ -117,11 +117,11 @@ fn bake_samples() -> Vec<BakeWarning> {
     }
     for kind in SourceKind::ALL {
         out.extend([
-            W::SourceNotAPad {
+            W::SourceNotPadOrSilk {
                 pattern: PatternLabel::Pattern,
                 name: SourceName::At { kind, at },
             },
-            W::SourceNotAPad {
+            W::SourceNotPadOrSilk {
                 pattern: PatternLabel::Pattern,
                 name: SourceName::Unplaced(kind),
             },
@@ -414,7 +414,7 @@ fn bake_variant(w: &BakeWarning) -> usize {
         W::PolarSourceUnplaced { .. } => 41,
         W::PatternSourceUnplaced { .. } => 42,
         W::ArraySourceMissing { .. } => 43,
-        W::SourceNotAPad { .. } => 44,
+        W::SourceNotPadOrSilk { .. } => 44,
         W::PatternLoops { .. } => 45,
         W::PatternMissing { .. } => 46,
         W::PatternChainBroken { .. } => 47,
@@ -578,7 +578,7 @@ fn the_english_text_is_unchanged() {
             format!("entity {e}: BoardCutoutAttr trace failed (OpenChain); skipping"),
         ),
         (
-            BakeWarning::SourceNotAPad {
+            BakeWarning::SourceNotPadOrSilk {
                 pattern: PatternLabel::Array(ArrayLabel::Linear),
                 name: SourceName::At {
                     kind: SourceKind::Line,
@@ -586,16 +586,16 @@ fn the_english_text_is_unchanged() {
                 },
             }
             .into(),
-            "linear array of the line at (5.000, -1.000) mm: the source is not a pad — array skipped"
+            "linear array of the line at (5.000, -1.000) mm: the source is neither a pad nor silk — array skipped"
                 .into(),
         ),
         (
-            BakeWarning::SourceNotAPad {
+            BakeWarning::SourceNotPadOrSilk {
                 pattern: PatternLabel::Pattern,
                 name: SourceName::Unplaced(SourceKind::Circle),
             }
             .into(),
-            "pattern of a circle: the source is not a pad — pattern skipped".into(),
+            "pattern of a circle: the source is neither a pad nor silk — pattern skipped".into(),
         ),
         (
             BakeWarning::ArrayOverCap {

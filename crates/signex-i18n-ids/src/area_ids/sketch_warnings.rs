@@ -70,8 +70,8 @@ define_ids! {
     SKETCH_WARNING_POLAR_SOURCE_UNPLACED = "sketch-warning-polar-source-unplaced";
     SKETCH_WARNING_PATTERN_SOURCE_UNPLACED = "sketch-warning-pattern-source-unplaced";
     SKETCH_WARNING_ARRAY_SOURCE_MISSING = "sketch-warning-array-source-missing";
-    SKETCH_WARNING_ARRAY_NOT_A_PAD = "sketch-warning-array-not-a-pad";
-    SKETCH_WARNING_PATTERN_NOT_A_PAD = "sketch-warning-pattern-not-a-pad";
+    SKETCH_WARNING_ARRAY_NOT_PAD_OR_SILK = "sketch-warning-array-not-pad-or-silk";
+    SKETCH_WARNING_PATTERN_NOT_PAD_OR_SILK = "sketch-warning-pattern-not-pad-or-silk";
     SKETCH_WARNING_SOURCE_MISSING = "sketch-warning-source-missing";
     SKETCH_WARNING_SOURCE_AT = "sketch-warning-source-at";
     SKETCH_WARNING_SOURCE_UNPLACED = "sketch-warning-source-unplaced";

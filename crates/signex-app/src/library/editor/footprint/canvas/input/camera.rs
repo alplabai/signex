@@ -53,6 +53,7 @@ impl FootprintCanvas<'_> {
             row_id: self.address.row_id,
             msg: EditorMsg::Footprint(FootprintEditorMsg::ViewScaleChanged {
                 px_per_mm: cstate.scale,
+                offset_px: [cstate.offset.x, cstate.offset.y],
             }),
         }))
     }
@@ -86,6 +87,7 @@ impl FootprintCanvas<'_> {
                 row_id: self.address.row_id,
                 msg: EditorMsg::Footprint(FootprintEditorMsg::FitConsumed {
                     px_per_mm: cstate.scale,
+                    offset_px: [cstate.offset.x, cstate.offset.y],
                 }),
             }));
         }
@@ -123,6 +125,9 @@ impl FootprintCanvas<'_> {
             crate::canvas::ResizeFollow::Shift { dx, dy } => {
                 cstate.pan_by(iced::Vector::new(dx, dy));
                 self.cache.clear();
+                // The event goes through; the next redraw publishes the
+                // shifted offset (`publish_owed_offset`).
+                cstate.offset_owed = true;
                 None
             }
             crate::canvas::ResizeFollow::Refit(target) => {
@@ -140,10 +145,38 @@ impl FootprintCanvas<'_> {
                     row_id: self.address.row_id,
                     msg: EditorMsg::Footprint(FootprintEditorMsg::ViewScaleChanged {
                         px_per_mm: cstate.scale,
+                        offset_px: [cstate.offset.x, cstate.offset.y],
                     }),
                 }))
             }
         }
+    }
+
+    /// On a redraw, publish the offset a resize shift left unreported, so the
+    /// model's camera (`view_offset_px`) follows without a cursor move
+    /// (#3244). Any other event goes through untouched; the flag waits.
+    pub(in crate::library::editor::footprint::canvas) fn publish_owed_offset(
+        &self,
+        cstate: &mut FootprintCanvasState,
+        event: &iced::event::Event,
+    ) -> Option<canvas::Action<LibraryMessage>> {
+        let is_redraw = matches!(
+            event,
+            iced::event::Event::Window(iced::window::Event::RedrawRequested(_))
+        );
+        if !cstate.offset_owed || !is_redraw {
+            return None;
+        }
+        cstate.offset_owed = false;
+        Some(canvas::Action::publish(LibraryMessage::EditorEvent {
+            library_path: self.address.library_path.clone(),
+            table: self.address.table.clone(),
+            row_id: self.address.row_id,
+            msg: EditorMsg::Footprint(FootprintEditorMsg::ViewScaleChanged {
+                px_per_mm: cstate.scale,
+                offset_px: [cstate.offset.x, cstate.offset.y],
+            }),
+        }))
     }
 
     /// What a fit frames: the editor's content and the graphics on other
@@ -219,6 +252,7 @@ impl FootprintCanvas<'_> {
             row_id: self.address.row_id,
             msg: EditorMsg::Footprint(FootprintEditorMsg::ViewScaleChanged {
                 px_per_mm: cstate.scale,
+                offset_px: [cstate.offset.x, cstate.offset.y],
             }),
         }))
     }
@@ -303,6 +337,7 @@ impl FootprintCanvas<'_> {
                 x_mm: world.0,
                 y_mm: world.1,
                 px_per_mm: cstate.scale,
+                offset_px: [cstate.offset.x, cstate.offset.y],
             }),
         })
         .and_capture()
@@ -363,6 +398,7 @@ impl FootprintCanvas<'_> {
                         x_mm: world.0,
                         y_mm: world.1,
                         px_per_mm: cstate.scale,
+                        offset_px: [cstate.offset.x, cstate.offset.y],
                     }),
                 })
                 .and_capture(),

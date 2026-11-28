@@ -29,6 +29,7 @@ mod conflict_suggestion;
 mod conflicts;
 mod dof_card;
 mod illustration;
+mod linked_pad;
 mod managers;
 mod pad;
 mod pad_stack_check;

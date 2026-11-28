@@ -12,7 +12,7 @@ use signex_sketch::geom::{Point2, point_in_polygon, signed_area};
 use signex_sketch::id::SketchEntityId;
 use signex_types::sketch::SketchHost;
 
-use super::{EditorMode, FootprintEditorState, SketchOverlay};
+use super::{EditorMode, FootprintEditorState, PadInstance, SketchOverlay};
 
 /// The pad an Edit in Sketch came from and the entity that drives it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -55,7 +55,38 @@ impl PadLinkOffer {
     }
 }
 
+/// The pad the selected sketch entity drives, for the Linked pad row in
+/// Properties (mockup row 192, item D6; Caner 2026-11-28, #3244).
+#[derive(Debug, Clone, PartialEq)]
+pub struct LinkedPad {
+    /// The entity whose pad Jump to pad shows.
+    pub entity: SketchEntityId,
+    pub pad_idx: usize,
+    pub number: String,
+    /// Where its pattern puts the pad; `None` for a pad no pattern places.
+    pub instance: Option<PadInstance>,
+}
+
 impl FootprintEditorState {
+    /// The Linked pad row's pad: the one the link offers, `None` when it
+    /// offers nothing.
+    pub fn linked_pad(&self, sketch: Option<&SketchData>) -> Option<LinkedPad> {
+        let offer = self.pad_link_offer()?;
+        let pad_idx = match offer {
+            PadLinkOffer::BackToPad { pad_idx, .. } => pad_idx,
+            PadLinkOffer::JumpToPad { entity } => self.pad_driven_by(entity)?,
+        };
+        let pad = self.pads.get(pad_idx)?;
+        Some(LinkedPad {
+            entity: offer.entity(),
+            pad_idx,
+            number: pad.number.clone(),
+            instance: self
+                .pad_sketch_source(sketch, pad_idx)
+                .and_then(|source| source.instance),
+        })
+    }
+
     /// The Edit in Sketch focus while it holds: in sketch mode, with its
     /// entity still the selection and still driving its pad. A mode change
     /// or a selection elsewhere ends it.

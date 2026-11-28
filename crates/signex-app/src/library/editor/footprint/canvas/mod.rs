@@ -146,6 +146,10 @@ pub struct FootprintCanvasState {
     /// on iced 0.14, so we track them out-of-band and read on press
     /// for Ctrl/Cmd-click toggle + Shift-click extend semantics.
     current_modifiers: keyboard::Modifiers,
+    /// A resize shifted the camera to keep its centre and nothing has
+    /// published the new offset yet; the next redraw does, so the floating
+    /// Back to pad link follows its pad (#3244).
+    offset_owed: bool,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -207,6 +211,7 @@ impl Default for FootprintCanvasState {
             last_snap: None,
             round_resize_drag: None,
             current_modifiers: keyboard::Modifiers::empty(),
+            offset_owed: false,
         }
     }
 }
@@ -366,6 +371,9 @@ impl<'a> canvas::Program<LibraryMessage> for FootprintCanvas<'a> {
             return Some(action);
         }
         if let Some(action) = self.apply_pending_zoom(cstate, bounds) {
+            return Some(action);
+        }
+        if let Some(action) = self.publish_owed_offset(cstate, event) {
             return Some(action);
         }
 

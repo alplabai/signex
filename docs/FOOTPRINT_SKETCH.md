@@ -381,9 +381,10 @@ Centerline; it replaces the click-to-cycle pill.
 
 With nothing selected, Properties in a footprint sketch has a **Roles**
 section: one row per closed profile with its role, then Solder mask (from the
-pad rule, no entity), the centerlines (they never bake), and Bake preview and
-Bake (mockup row 190). A role picked on a row applies to the whole profile as
-one undo step.
+pad rule, no entity) and the centerlines (they never bake) (mockup row 190).
+Bake preview and Bake are on the mode bar only, not repeated under the
+section (#3244). A role picked on a row applies to the whole profile as one
+undo step.
 
 A closed profile of lines and arcs can take the **Pad** role: a centre Point
 carries the pad, and its custom shape is traced from the loop. Picking Pad on
@@ -419,7 +420,12 @@ solve's numbers would be read with the table's new units (Caner,
 2026-11-27, #2859). Live checks sits beside it,
 parameter errors first.
 
-**The table** is a card over the canvas with one row per parameter:
+**The table** docks at the bottom of the canvas area (Caner, 2026-11-28,
+#3244): the canvas shrinks above it and keeps the sketch mode bar, and
+nothing of the table is drawn over the canvas, on the footprint and the
+board sketch alike. Value stays on one line; a value too long for its
+column is cut with an ellipsis, and a row in error shows its whole
+"N last good" in a tooltip. The table has one row per parameter:
 
 - **Name**, **Expression**, **Value**, **Unit** (mm, deg or count, the unit
   family the expression resolves to) and **Used by** (the parameters,
@@ -770,11 +776,17 @@ A pad made in the sketch keeps the id of the entity that drives it
 - The sketch canvas draws the driving profile in the selection colour: the
   entity, the Lines of the pad outline, and the closed loop it lies in. It
   also outlines the pad that entity drives, with the same halo
-  (`FootprintEditorState::pad_link_highlight`). A floating link reads
-  **◂ Back to pad N** and returns to the pads view with that pad selected.
-- With a pad's driving entity selected in sketch mode and no focus, the
-  link reads **Jump to pad ▸** and does the same; the profile and the pad
-  outline are highlighted then too.
+  (`FootprintEditorState::pad_link_highlight`). A floating link
+  **◂ Back to pad N** returns to the pads view with that pad selected. It is
+  anchored beside the pad, above it and right of its centre, or below it for
+  a pad on the bottom row (Caner, 2026-11-28, #3244), by the camera the
+  canvas reports with every cursor, zoom and fit event and on the redraw
+  after a resize that keeps the view's centre (`view_px_per_mm`,
+  `view_offset_px`); it never covers the pad.
+- With a pad's driving entity selected in sketch mode, Properties shows a
+  **Linked pad** section, "Pad N · instance" with **Jump to pad ▸**, which
+  does the same (mockup row 192, item D6); the profile and the pad outline
+  are highlighted then too. Jump to pad is no longer on the canvas.
 - The focus ends when the mode changes or the selection moves to another
   entity. The links change the mode and the selection only, so they record
   no undo step and do not mark the document changed. A board sketch has no
@@ -847,6 +859,21 @@ with the per-instance spacing and the sweep's written unit; a slot the
 suppression list holds back draws as suppressed, and a slot the mask drops
 has no ring.
 
+### What a pattern repeats {#what-a-pattern-repeats}
+
+A footprint pattern repeats what its source bakes alone (mockup row 191,
+#3244). A pad source bakes a pad per instance. A silk source (a circle,
+line or arc on Top or Bottom silk) bakes the same silk graphic per
+instance, each marked with the source entity, so a re-bake replaces them
+all (`signex_bake::silk`, through `array::source_places`, the walk the board
+bake uses for its patterned items). A reflected arc keeps its sweep. A
+pattern that does not expand bakes its silk source once, as a pad source
+does. Only a pad and silk bake per entity in a footprint: every other role
+refuses a lone circle, so a pattern of any other source is skipped with "the
+source is neither a pad nor silk" (`BakeWarning::SourceNotPadOrSilk`; it read
+"the source is not a pad" before, and a silk circle's pattern baked one
+circle).
+
 ## Per-pad overrides {#per-pad-overrides}
 
 Decision 9 (Caner, 2026-11-20, mockup row 192, item D1). Editing a Pads-mode
@@ -869,6 +896,15 @@ as it was until the answer.
 - **All pads** writes the changed attributes onto the pattern's source pad,
   so every instance changes.
 - **Cancel**, or Esc, drops the edit.
+
+A selected patterned pad's Properties shows the attribute scope table,
+**Attribute · Pad N · Sketch · Scope** (Caner, 2026-11-28, #3244): Pad N is
+what the baked pad holds, Sketch the pattern source's attribute with this
+instance's override applied (the designator is the pattern's numbering unless
+the override holds one), and Scope whether the source shares it or this pad
+overrides it. Shape and rotation read "from sketch". A footprint bakes on
+every solve, so the two value columns agree after a bake and differ while one
+is owed (`FootprintEditorState::pad_scope_values`).
 
 Each answer that changes the sketch is one undo step and re-bakes. The key
 of an instance (`signex_bake::instance_at`) is `(array, i, j)` for a plain

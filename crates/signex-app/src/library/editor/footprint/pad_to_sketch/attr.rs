@@ -128,7 +128,9 @@ fn seed_margin(slot: &mut Option<f64>, expr: &Option<String>) {
     }
 }
 
-fn literal_mm(expr: &str) -> Option<f64> {
+/// The millimetres of `expr` when it is a bare number with an optional
+/// unit suffix; `None` for anything that reads a parameter.
+pub fn literal_mm(expr: &str) -> Option<f64> {
     use signex_expr::parse;
     use signex_sketch::expr::eval::{EvalContext, eval};
     if !is_numeric_literal(expr) {
