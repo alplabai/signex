@@ -67,10 +67,7 @@ pub(super) fn prepare_existing_repo_with(
     }
     rows.retain(|row| !tracked.lines().any(|line| line.trim_end() == *row));
     if !rows.is_empty() {
-        if let Some(dir) = info_path.parent() {
-            std::fs::create_dir_all(dir)
-                .map_err(|e| backend(&format!("create {}", dir.display()), e))?;
-        }
+        // The atomic write makes a missing `info` folder.
         add_missing_lines(&info_path, &rows)?;
     }
     set_textconv_if_missing(&mut local, cli)
@@ -138,11 +135,17 @@ pub(super) fn sets_conversion(attributes: &str) -> bool {
         })
 }
 
+/// The text of the attributes file at `path`, empty when it is missing. A
+/// link, read-only, hard-linked or non-UTF-8 file reads as empty too: it is
+/// never read through, as `add_missing_lines` never writes it (a read-only
+/// one that sets a conversion then counts only through `core.autocrlf`).
 fn read_or_empty(path: &Path) -> Result<String, LibraryError> {
-    match std::fs::read_to_string(path) {
-        Ok(text) => Ok(text),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(String::new()),
-        Err(e) => Err(backend(&format!("read {}", path.display()), e)),
+    match read_for_edit(path) {
+        Ok(text) => Ok(text.unwrap_or_default()),
+        Err(e @ (ManagedFileError::Read { .. } | ManagedFileError::Write { .. })) => {
+            Err(backend(&format!("read {}", path.display()), e))
+        }
+        Err(_) => Ok(String::new()),
     }
 }
 
