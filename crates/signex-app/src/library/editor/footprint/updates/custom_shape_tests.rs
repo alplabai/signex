@@ -128,6 +128,45 @@ fn replace_gives_the_pad_the_picked_shape_in_one_undo_step() {
     assert_eq!(editor.primitive().sketch, before);
 }
 
+/// Mockup row 219 (Caner 2026-11-28): Replace outline never deletes the old
+/// profile; its lines stay in the sketch as unassigned geometry.
+#[test]
+fn replace_keeps_the_old_profile_lines_as_unassigned_geometry() {
+    let (mut editor, _) = l_shaped_profile_pad();
+    let lines = |editor: &FootprintDocument| {
+        editor
+            .primitive()
+            .sketch
+            .as_ref()
+            .unwrap()
+            .entities
+            .iter()
+            .filter(|e| matches!(e.kind, EntityKind::Line { .. }))
+            .map(|e| e.id)
+            .collect::<Vec<_>>()
+    };
+    let before = lines(&editor);
+    assert_eq!(before.len(), 6);
+    assert!(hold_custom_shape_change(
+        Some(&mut editor),
+        0,
+        &LibPadShape::Round
+    ));
+
+    apply(&mut editor, true);
+
+    assert_eq!(lines(&editor), before, "every line of the profile stays");
+    let sketch = editor.primitive().sketch.as_ref().unwrap();
+    assert!(
+        sketch
+            .entities
+            .iter()
+            .filter(|e| matches!(e.kind, EntityKind::Line { .. }))
+            .all(|e| e.pad.is_none() && e.courtyard.is_none() && e.silk.is_none()),
+        "and none of them has a role"
+    );
+}
+
 #[test]
 fn a_pad_that_is_no_profile_pad_takes_a_shape_pick_at_once() {
     let mut fp = Footprint::empty("plain");
