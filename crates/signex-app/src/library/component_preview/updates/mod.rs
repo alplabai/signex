@@ -31,18 +31,18 @@ use crate::library::messages::EditorMsg;
 /// mutations across the datasheet, pin-map, supply, parameters, and
 /// simulation field groups.
 pub(crate) fn apply_inline_edit(state: &mut ComponentPreviewState, msg: EditorMsg) {
-    let scope = state.begin_edit();
+    let scope = state.draft.begin_edit();
     route_inline_edit(state, msg);
-    state.finish_edit(scope);
+    state.draft.finish_edit(scope);
 }
 
 fn route_inline_edit(state: &mut ComponentPreviewState, msg: EditorMsg) {
     match msg {
         // ── Component-level ──────────────────────────────────────────
-        EditorMsg::SelectTab(tab) => state.active_tab = tab,
+        EditorMsg::SelectTab(tab) => state.gui.active_tab = tab,
         EditorMsg::SetLifecycle(lifecycle) => {
-            state.row.state = lifecycle;
-            state.mark_dirty();
+            state.draft.row.state = lifecycle;
+            state.draft.mark_dirty();
         }
 
         // ── Datasheet ────────────────────────────────────────────────
@@ -91,6 +91,12 @@ fn route_inline_edit(state: &mut ComponentPreviewState, msg: EditorMsg) {
             supply::set_alternate_notes(state, idx, value)
         }
         EditorMsg::SupplyAlternateRemove { idx } => supply::remove_alternate(state, idx),
+        EditorMsg::SupplyAlternateStockEdited { idx, value } => {
+            supply::set_alternate_stock(state, idx, &value)
+        }
+        EditorMsg::SupplyAlternateLifecyclePicked { idx, value } => {
+            supply::set_alternate_lifecycle(state, idx, value)
+        }
 
         // ── Supply: distributor listings ─────────────────────────────
         EditorMsg::SupplyListingAdd => supply::add_listing(state),
@@ -122,8 +128,8 @@ fn route_inline_edit(state: &mut ComponentPreviewState, msg: EditorMsg) {
         EditorMsg::ParamRemove { name } => parameters::remove(state, name),
         EditorMsg::ParamNewNameChanged(name) => {
             // Half-typed text: a reload read started before it lands stale.
-            state.new_param_name = name;
-            state.note_edit();
+            state.gui.new_param_name = name;
+            state.draft.note_edit();
         }
         EditorMsg::ParamAddCustom { kind } => parameters::add_custom(state, kind),
 

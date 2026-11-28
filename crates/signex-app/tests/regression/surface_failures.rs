@@ -66,7 +66,10 @@ fn saving_a_component_row_that_cannot_be_written_shows_the_save_failed_card() {
 
     let notice = app.document_view.error_notice.as_ref().expect("a card");
     assert_eq!(notice.title.render_en_us(), "Save Failed");
-    assert!(app.library.editors[&address].dirty, "the draft stays dirty");
+    assert!(
+        app.library.editors[&address].draft.dirty,
+        "the draft stays dirty"
+    );
 }
 
 #[test]
@@ -115,7 +118,7 @@ fn closing_a_dirty_component_preview_tab_keeps_the_draft() {
     close_tab(&mut app, last);
 
     assert!(
-        app.library.editors[&address].dirty,
+        app.library.editors[&address].draft.dirty,
         "draft parked, not lost"
     );
 }
@@ -334,7 +337,10 @@ fn close_library_save_all_with_a_failing_row_keeps_the_library_and_drafts() {
         )),
     );
 
-    assert!(app.library.editors[&address].dirty, "the draft survives");
+    assert!(
+        app.library.editors[&address].draft.dirty,
+        "the draft survives"
+    );
     let notice = app.document_view.error_notice.as_ref().expect("a card");
     assert_eq!(notice.title.render_en_us(), "Save Failed");
 }

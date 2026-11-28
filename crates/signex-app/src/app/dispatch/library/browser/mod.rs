@@ -459,6 +459,7 @@ impl Signex {
                     }
                 }
                 BrowserEditMsg::SetParamValue { key, value } => {
+                    modal.touch_slot(&key);
                     let entry = modal
                         .param_buf
                         .entry(key.clone())
@@ -481,12 +482,14 @@ impl Signex {
                     }
                 }
                 BrowserEditMsg::SetParamUnit { key, unit } => {
+                    modal.touch_slot(&key);
                     modal.unit_menu_open = None;
                     param_commit::pick_unit(modal, &key, unit, template);
                 }
                 BrowserEditMsg::UnitMenuOpened { key } => modal.unit_menu_open = Some(key),
                 BrowserEditMsg::UnitMenuDismissed => modal.unit_menu_open = None,
                 BrowserEditMsg::ParamPrefixPicked { key, prefix } => {
+                    modal.touch_slot(&key);
                     modal.unit_menu_open = None;
                     modal.param_prefix.insert(key.clone(), prefix);
                     param_commit::drop_pending_prefix_letter(modal, &key, template);
@@ -518,6 +521,7 @@ impl Signex {
                     modal.draft.parameters.remove(&key);
                     modal.param_buf.remove(&key);
                     modal.param_prefix.remove(&key);
+                    modal.added_slots.remove(&key);
                 }
                 BrowserEditMsg::SetTags(s) => {
                     modal.tags_buf = s;
@@ -675,7 +679,7 @@ impl Signex {
             .get(&address)
             .is_some_and(|editor| editor.has_unsaved_edits())
         {
-            let preview = ComponentPreviewState::from_row(library_path.clone(), table.clone(), row);
+            let preview = ComponentPreviewState::from_row(row);
             self.library.editors.insert(address.clone(), preview);
             // An earlier run's recovery copy of this row (#2141): hold
             // autosave back and let `update` start the check.
@@ -731,7 +735,7 @@ impl Signex {
     /// Look up, off the UI thread, what the preview's shown tab needs that
     /// is not resolved yet, so the panes are filled without a tab switch.
     fn resolve_open_preview_tab(&mut self, address: &EditorAddress) -> Task<Message> {
-        let Some(tab) = self.library.editors.get(address).map(|e| e.active_tab) else {
+        let Some(tab) = self.library.editors.get(address).map(|e| e.gui.active_tab) else {
             return Task::none();
         };
         crate::library::preview_reads::tab_resolve_task(&mut self.library, address, tab)

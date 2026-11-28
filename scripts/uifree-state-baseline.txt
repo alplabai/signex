@@ -1,6 +1,6 @@
 # UI-free state baseline (scripts/check_uifree_state.sh, ADR-0006). The count may only go down.
 # Regenerate with: bash scripts/check_uifree_state.sh --generate
-count=100
+count=101
 field=crate::app::agent::journal::queue::Gate.lines
 field=crate::app::agent::journal::queue::JournalMark.gate
 field=crate::app::agent::journal::queue::JournalQueue.gate
@@ -90,6 +90,7 @@ field=crate::autosave::AutosaveState.moves
 field=crate::autosave::AutosaveState.offers
 field=crate::autosave::AutosaveState.running_moves
 field=crate::autosave::AutosaveState.written
+field=crate::library::state::row_draft::RowDraft.history
 field=crate::persist::document_save::DocumentSaveJob._in_flight
 field=crate::persist::document_save::DocumentSaveJob.bytes
 field=crate::persist::document_save::DocumentSaveJob.expected

@@ -12,9 +12,9 @@ use iced::Size;
 use signex_types::block_diagram::{LinkState, read_block_diagram};
 
 use super::tests::{app_on, write_hierarchy};
+use crate::app::block_diagram::ResyncReview;
 use crate::app::block_diagram::{BlockDiagramMsg, Preview, ReviewEvent, TabEvent, previews};
 use crate::app::command::{CommandArgs, CommandOutcome};
-use crate::app::core::block_diagram_panes::ResyncReview;
 use crate::app::{Message, Signex};
 use crate::keymap::AppCommandId;
 use crate::layout_probe::{draw_pixels, lay_out_texts, messages_for_moves, messages_on_click};

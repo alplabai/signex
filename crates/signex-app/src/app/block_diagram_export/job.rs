@@ -13,7 +13,8 @@ use signex_output::{
 use signex_types::block_diagram::read_block_diagram;
 
 use super::power_pages::{PowerPageWords, budget_table, power_tree_table};
-use crate::app::core::block_diagram_panes::{ExportPage, PowerTreeRead};
+use crate::app::core::block_diagram_export_vocab::ExportPage;
+use crate::app::core::power_tree_read::PowerTreeRead;
 
 /// The largest diagram an export reads: far past any real one, so a stray
 /// pick of a huge file is refused instead of read into memory.

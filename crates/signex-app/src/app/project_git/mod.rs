@@ -21,14 +21,30 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 
 use signex_library::adapters::local_git::project_repo::{RepoFacts, SwitchRefusal};
+use signex_library::repo_branches::BranchTarget;
 
-pub use crate::app::core::branch_switch::{SwitchRequest, SwitchSurface};
 use crate::app::state::ProjectId;
 use crate::app::state::sheet_refs::SheetRefs;
 
 /// The branch glyph, 24 x 24 stroke art tinted when shown; the Project tab's
 /// glyph set reads the same source.
 pub(crate) const BRANCH_GLYPH: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="7" cy="5" r="2"/><circle cx="7" cy="19" r="2"/><circle cx="17" cy="7" r="2"/><path d="M7 7v10M17 9c0 4-10 2-10 6"/></svg>"##;
+
+/// The surface a switch was asked from, which hears why it did not happen.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SwitchSurface {
+    ProjectTab(ProjectId),
+    History,
+}
+
+/// One asked-for branch switch. GUI adapter state (ADR-0006 H7): the
+/// switch itself is `repo_branches::switch(root, target, held)`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SwitchRequest {
+    pub surface: SwitchSurface,
+    pub root: PathBuf,
+    pub target: BranchTarget,
+}
 
 /// Why the last branch switch did not happen.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -98,6 +114,11 @@ pub struct ProjectGitState {
     save_offer: Option<SwitchRequest>,
     /// A switch whose save landed and whose commit is still running.
     parked: Option<SwitchRequest>,
+    /// Switches whose Save and switch Save All is still writing, by the
+    /// ticket its `SaveAllNext::SwitchBranch` carries. A new pick leaves them.
+    saving: HashMap<u64, SwitchRequest>,
+    /// The last ticket handed to a Save and switch Save All.
+    saving_ticket: u64,
     /// Moves on with each pick and each close of a switcher, so the read of
     /// an earlier pick cannot offer Save and switch.
     pick: u64,
@@ -112,6 +133,18 @@ impl ProjectGitState {
         self.save_offer
             .as_ref()
             .is_some_and(|offer| offer.surface == SwitchSurface::ProjectTab(project))
+    }
+
+    /// Hold `request` while its Save All writes; the ticket names it.
+    pub(crate) fn hold_while_saving(&mut self, request: SwitchRequest) -> u64 {
+        self.saving_ticket += 1;
+        self.saving.insert(self.saving_ticket, request);
+        self.saving_ticket
+    }
+
+    /// The switch a settled Save All was writing for. Asked once.
+    pub(crate) fn take_saving(&mut self, ticket: u64) -> Option<SwitchRequest> {
+        self.saving.remove(&ticket)
     }
 
     /// `project`'s repository as last read, if it has been.

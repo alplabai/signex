@@ -367,12 +367,8 @@ fn a_replacement_never_drops_a_library_with_unsaved_edits() {
     let address =
         signex_app::library::state::EditorAddress::new(weak.clone(), key.table.clone(), key.row_id);
     let row = app.library.library_at(&weak).unwrap().tables[&key.table][0].clone();
-    let mut editor = signex_app::library::state::ComponentPreviewState::from_row(
-        weak.clone(),
-        key.table.clone(),
-        row,
-    );
-    editor.dirty = true;
+    let mut editor = signex_app::library::state::ComponentPreviewState::from_row(row);
+    editor.draft.dirty = true;
     app.library.editors.insert(address, editor);
 
     assert!(land(&mut app, &strong, &project_paths).is_err());

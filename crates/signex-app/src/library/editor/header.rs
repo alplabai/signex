@@ -23,8 +23,8 @@ pub(super) fn header_height() -> f32 {
 }
 
 /// The library's display name: its folder name without `.snxlib`.
-fn library_name(state: &ComponentPreviewState) -> String {
-    state
+fn library_name(address: &EditorAddress) -> String {
+    address
         .library_path
         .file_stem()
         .map(|stem| stem.to_string_lossy().into_owned())
@@ -49,8 +49,8 @@ pub(super) fn view<'a>(
     let location = text(t!(
         i18n,
         ids::EDITORS_COMPONENT_HEADER_LOCATION,
-        "library" => library_name(state),
-        "table" => state.table.as_str()
+        "library" => library_name(&address),
+        "table" => address.table.as_str()
     ))
     .size(TS.caption)
     .color(crate::styles::tokens::resolve(tokens).ink4);
@@ -88,7 +88,7 @@ fn identity_line<'a>(
     i18n: &I18n,
     address: &EditorAddress,
 ) -> Element<'a, LibraryMessage> {
-    let pn = state.row.internal_pn.as_str();
+    let pn = state.draft.row.internal_pn.as_str();
     let pn = if pn.trim().is_empty() {
         NO_PART_NUMBER
     } else {
@@ -108,7 +108,7 @@ fn identity_line<'a>(
     ]
     .spacing(SP.m)
     .align_y(iced::Alignment::Center);
-    let version = state.row.version.trim();
+    let version = state.draft.row.version.trim();
     if !version.is_empty() {
         line = line.push(kit::toned_pill(
             t!(i18n, ids::EDITORS_COMPONENT_HEADER_VERSION, "version" => version).to_string(),
@@ -116,7 +116,7 @@ fn identity_line<'a>(
             tokens,
         ));
     }
-    if state.dirty {
+    if state.draft.dirty {
         line = line.push(kit::toned_pill(
             t!(i18n, ids::EDITORS_COMPONENT_UNSAVED_MARKER).to_string(),
             PillTone::Neutral,
@@ -125,7 +125,7 @@ fn identity_line<'a>(
     }
     // Measurements typed on the Parameters tab that did not parse. A press
     // shows the first one, outlined; Save stays disabled meanwhile.
-    let unparsed = state.params_error.len();
+    let unparsed = state.gui.params_error.len();
     if unparsed > 0 {
         let pill = kit::toned_pill(
             t!(i18n, ids::EDITORS_COMPONENT_HEADER_UNPARSED, "count" => unparsed).to_string(),
