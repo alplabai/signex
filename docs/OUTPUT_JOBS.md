@@ -134,8 +134,9 @@ and the other board outputs do not follow these settings. In inches a
 coordinate is rounded to the format's last digit and an aperture to a
 millionth of an inch; the job file (`.gbrjob`) lists the images written.
 With `trailing` or `none`, every integer digit of the format is written, so
-a board whose outline is wider than the format's integer digits hold is
-refused with the digits it needs (#3247); `leading` writes the plain
+a board whose coordinates (the outline, and every mark as it is written,
+inside the outline or not) need more integer digits than the format holds
+is refused with the digits it needs (#3247); `leading` writes the plain
 integer and takes any size. A `gerber_units`, `gerber_format`, `gerber_zeros` or
 `gerber_apertures` value outside the table makes the job file unreadable:
 it is refused with the reason and never written over.
@@ -176,14 +177,17 @@ are variant-free.
   asked. A job file comes with a cloned project, so what it names is
   checked before anything is written (#3247): the folder, every subfolder a
   file goes in (group and ODB++ folders) and the zip's folder must resolve,
-  links followed, inside the project folder; a `.git` folder is no place to
-  write; the release folder's name (from the revision and the naming
-  pattern) must be one plain name; two files on one name are refused.
+  links followed, inside the project folder and in none of its dot folders
+  (`.git`, `.signex`), so a folder that links into `.git` is refused as
+  `.git` is; the release folder's name (from the revision and the naming
+  pattern) must be one plain name; two files on one name are refused, the
+  zip that goes inside the folder counted.
   Clear the folder then deletes the files there (and one level down) that
   the run did not write. It never deletes a Signex document (`.snx*`) or a
-  dot file or folder, does nothing in the job's own folder, and refuses the
-  run when the folder, links followed, is the project folder, lies in a dot
-  folder or in `assets`, `notebook`, `library`, `libraries` or
+  dot file or folder, does nothing when the folder is the job's own
+  (`folder = ""`), and refuses the run when the folder, links followed, is
+  the project folder, is the job file's own folder through a link, lies in
+  a dot folder or in `assets`, `notebook`, `library`, `libraries` or
   `reuse-blocks`, or holds a `.git` or a `.snxprj`. A run on save meets the
   same checks. The zip holds the same files under the same names, with a
   fixed date, beside the folder; the zip of the job's own folder goes inside

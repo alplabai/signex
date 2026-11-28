@@ -244,7 +244,7 @@ pub fn generate(
         check_gerber_settings(board, &stack, settings)?;
         gerber_files(
             board, extras, &stack, name, settings, &mut tally, &mut files,
-        );
+        )?;
         skipped = skipped.max(tally.skipped);
     }
     if options.drill {
@@ -346,7 +346,8 @@ pub fn generate(
 /// Refuse Gerber settings that would write a wrong set rather than say
 /// nothing (#3247): a layer id this board has no image for (a typo would
 /// leave the image out), and a format whose integer digits cannot hold the
-/// board's coordinates with trailing or no zero suppression.
+/// board outline with trailing or no zero suppression. Marks outside the
+/// outline are measured as each file is written (`gerber::write_image`).
 fn check_gerber_settings(
     board: &PcbBoard,
     stack: &CopperStack,
@@ -401,7 +402,7 @@ fn gerber_files(
     settings: &GerberSettings,
     tally: &mut Tally,
     files: &mut Vec<FabFile>,
-) {
+) -> Result<(), FabError> {
     let mut images = collect::collect(board, extras, stack, tally);
     for copper in stack.layers() {
         images.entry(FabLayer::Copper(*copper)).or_default();
@@ -417,9 +418,10 @@ fn gerber_files(
                 function: file_function(*layer, stack),
                 polarity: file_polarity(*layer),
             },
-            contents: gerber::write_image(*layer, marks, stack, settings),
+            contents: gerber::write_image(*layer, marks, stack, settings)?,
         });
     }
+    Ok(())
 }
 
 fn drill_files(

@@ -178,15 +178,15 @@ fn clear_keeps_a_repository_and_dot_files_and_deletes_old_outputs() {
     assert_eq!(files, [".gitignore", "ProjectA.pdf", "notes.snxsch"]);
 }
 
-/// A run on save meets the same guard: its Clear in `.git` deletes nothing.
-#[test]
-fn a_run_on_save_never_clears_the_git_folder() {
+/// Save `main.snxsch` of a project whose job runs on save into `folder`,
+/// with Clear on; the project's folder.
+fn saved_with_on_save_into(folder: &str) -> tempfile::TempDir {
     let dir = tempfile::tempdir().unwrap();
     project_files(dir.path());
     let mut app = project_app(dir.path());
     let _job = write_job(
         dir.path(),
-        &pdf_into(".git", |p| {
+        &pdf_into(folder, |p| {
             p.clear_folder = true;
             p.triggers.on_save = true;
             p.triggers.wait_seconds = 0;
@@ -194,8 +194,83 @@ fn a_run_on_save_never_clears_the_git_folder() {
     );
     let task = app.auto_runs_after_save(&dir.path().join("main.snxsch"));
     settle(&mut app, task);
+    dir
+}
+
+/// A run on save meets the same guard: its Clear in `.git` deletes nothing.
+/// The same save with the folder `out` writes the PDF, so the save does
+/// start a run here and the guard is what keeps `.git`.
+#[test]
+fn a_run_on_save_never_clears_the_git_folder() {
+    let control = saved_with_on_save_into("out");
+    assert!(
+        control.path().join("out").join("ProjectA.pdf").is_file(),
+        "a save runs the profile"
+    );
+    let dir = saved_with_on_save_into(".git");
     assert_project_files(dir.path());
     assert!(!dir.path().join(".git").join("ProjectA.pdf").exists());
+}
+
+/// A folder that is a link into `.git` is `.git`: an output named `HEAD`
+/// there would replace the repository's HEAD, so the run is refused and
+/// `.git` is left as it was.
+#[cfg(unix)]
+#[test]
+fn a_folder_that_links_into_the_git_folder_is_refused_and_head_is_kept() {
+    let dir = tempfile::tempdir().unwrap();
+    project_files(dir.path());
+    std::os::unix::fs::symlink(dir.path().join(".git"), dir.path().join("out")).unwrap();
+    let mut app = project_app(dir.path());
+    let mut content = pdf_into("out", |_| {});
+    content.outputs[0].file = Some("HEAD".into());
+    let job = write_job(dir.path(), &content);
+    let outcome = run(&mut app, &job);
+    assert!(refusal(&outcome).contains("dot folder"), "{outcome:?}");
+    let head = std::fs::read_to_string(dir.path().join(".git").join("HEAD")).unwrap();
+    assert_eq!(head, "ref: refs/heads/trunk\n");
+    assert_project_files(dir.path());
+}
+
+/// A folder that is a link to the job file's own folder is that folder:
+/// Clear there is refused, and the files beside the job file stay.
+#[cfg(unix)]
+#[test]
+fn clear_through_a_link_to_the_job_folder_is_refused() {
+    let dir = tempfile::tempdir().unwrap();
+    let jobs = dir.path().join("jobs");
+    std::fs::create_dir(&jobs).unwrap();
+    std::fs::write(jobs.join("notes.txt"), "kept").unwrap();
+    std::os::unix::fs::symlink(&jobs, jobs.join("out")).unwrap();
+    let mut app = project_app(dir.path());
+    let job = write_job(&jobs, &pdf_into("out", |p| p.clear_folder = true));
+    let outcome = run(&mut app, &job);
+    assert!(
+        refusal(&outcome).contains("the job file's own folder"),
+        "{outcome:?}"
+    );
+    assert!(jobs.join("notes.txt").is_file());
+    assert!(!jobs.join("ProjectA.pdf").exists());
+}
+
+/// The zip of the job's own folder goes inside it, so an output whose file
+/// has the zip's name would be replaced by the zip: refused before anything
+/// is written.
+#[test]
+fn an_output_with_the_name_of_the_zip_is_refused() {
+    let root = tempfile::tempdir().unwrap();
+    let project = root.path().join("proj");
+    std::fs::create_dir(&project).unwrap();
+    let mut app = project_app(&project);
+    let mut content = pdf_into("", |p| p.zip = true);
+    content.outputs[0].file = Some("proj.zip".into());
+    let job = write_job(&project, &content);
+    let outcome = run(&mut app, &job);
+    assert!(
+        refusal(&outcome).contains("an output and the zip"),
+        "{outcome:?}"
+    );
+    assert!(!project.join("proj.zip").exists(), "nothing is written");
 }
 
 /// A revision that climbs out of the project, or a naming pattern that is

@@ -8,7 +8,7 @@ use signex_types::output_job::{
 };
 
 use super::super::{FabError, FabExtras, FabFileKind, FabOptions, FabSet, generate};
-use super::fixture::fixture_board;
+use super::fixture::{fixture_board, p};
 use super::{file, golden_path};
 
 fn with(settings: GerberSettings) -> FabSet {
@@ -238,4 +238,38 @@ fn a_board_wider_than_the_format_is_refused_with_trailing_or_no_zeros() {
         ..GerberSettings::default()
     };
     assert!(with(wide).files.iter().any(|f| f.name.ends_with(".gbr")));
+}
+
+/// Every coordinate written counts, not only the outline's (#3247): a trace
+/// out at 160 mm needs three integer digits, so 2:6 with trailing or no
+/// zeros is refused though the 20 mm outline fits; leading zeros write it.
+#[test]
+fn a_mark_outside_the_outline_wider_than_the_format_is_refused() {
+    let mut board = fixture_board();
+    let mut far = board.segments[0].clone();
+    far.uuid = uuid::Uuid::from_u128(31);
+    far.start = p(150.0, 5.0);
+    far.end = p(160.0, 5.0);
+    board.segments.push(far);
+    let two_six = |zeros| FabOptions {
+        gerber_settings: GerberSettings {
+            format: GerberFormat::parse("2:6").expect("2:6"),
+            zeros,
+            ..GerberSettings::default()
+        },
+        ..FabOptions::all("fab")
+    };
+    for zeros in [GerberZeros::Trailing, GerberZeros::None] {
+        assert_eq!(
+            generate(&board, &FabExtras::default(), &two_six(zeros)),
+            Err(FabError::GerberFormatTooNarrow { needed: 3 }),
+            "{zeros:?}"
+        );
+    }
+    let leading = generate(
+        &board,
+        &FabExtras::default(),
+        &two_six(GerberZeros::Leading),
+    );
+    assert!(leading.is_ok(), "{leading:?}");
 }

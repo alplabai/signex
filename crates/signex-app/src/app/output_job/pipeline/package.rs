@@ -133,17 +133,18 @@ pub(super) fn write_package(layout: &Layout, files: Vec<JobFile>) -> Result<Pack
     };
     confined(&folder, project)?;
     let placed = place(layout, files)?;
-    for item in &placed {
-        if let Some(parent) = folder.join(&item.relative).parent() {
-            confined(parent, project)?;
-        }
-    }
     // The job's own folder or the project folder hold the design: Clear
     // never deletes there.
     let holds_design = folder == layout.job_dir || folder == layout.project_dir;
     let clear = layout.clear && !holds_design;
     if clear {
-        clear_allowed(&folder, project)?;
+        clear_allowed(&folder, layout)?;
+    }
+    writable(&folder, project)?;
+    for item in &placed {
+        if let Some(parent) = folder.join(&item.relative).parent() {
+            writable(parent, project)?;
+        }
     }
     let zip = match layout.zip {
         true => Some(build_zip(&folder, layout, &placed)?),
@@ -151,7 +152,7 @@ pub(super) fn write_package(layout: &Layout, files: Vec<JobFile>) -> Result<Pack
     };
     std::fs::create_dir_all(&folder)
         .map_err(|e| format!("could not make the folder {}: {e}", folder.display()))?;
-    confined(&folder, project)?;
+    writable(&folder, project)?;
     let mut outputs: Vec<WrittenOutput> = Vec::new();
     let mut written: BTreeSet<String> = BTreeSet::new();
     let mut viewable = Vec::new();
@@ -165,7 +166,7 @@ pub(super) fn write_package(layout: &Layout, files: Vec<JobFile>) -> Result<Pack
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent)
                 .map_err(|e| format!("could not make the folder {}: {e}", parent.display()))?;
-            confined(parent, project)?;
+            writable(parent, project)?;
         }
         if path.is_dir() {
             return Err(format!("{} is a folder, not a file", path.display()));
@@ -208,25 +209,55 @@ fn is_kept(name: &str) -> bool {
     name.starts_with('.') || is_design_file(name)
 }
 
+/// `path`, links followed ([`resolved`]), below the real project folder;
+/// `None` when it is not inside it.
+fn real_below(path: &Path, project: &Path) -> Option<PathBuf> {
+    let at = resolved(path)?;
+    let root = std::fs::canonicalize(project).ok()?;
+    at.strip_prefix(&root).ok().map(Path::to_path_buf)
+}
+
+/// `Err` unless `folder`, links followed, is inside the project and in no
+/// dot folder of it (`.git`, `.signex`): a link into `.git` is refused as
+/// the name `.git` is, so no output replaces `.git/HEAD` (#3247). Checked
+/// before anything is written and again after a folder is made.
+fn writable(folder: &Path, project: &Path) -> Result<(), String> {
+    confined(folder, project)?;
+    let in_dot_folder = real_below(folder, project).is_none_or(|below| {
+        below.components().any(|part| match part {
+            Component::Normal(name) => name.to_string_lossy().starts_with('.'),
+            _ => true,
+        })
+    });
+    match in_dot_folder {
+        true => Err(format!(
+            "the folder {} lies in a dot folder of the project, such as .git: a run writes nothing there",
+            folder.display()
+        )),
+        false => Ok(()),
+    }
+}
+
 /// `Err` when Clear must not run in `folder`: the folder, links followed, is
-/// the project folder or lies in a dot folder or a folder of the project's
-/// own content ([`PROJECT_OWNED`]), or it holds a repository or a project
-/// file. Checked before anything is written.
-fn clear_allowed(folder: &Path, project: &Path) -> Result<(), String> {
+/// the project folder or the job file's own folder, lies in a dot folder or
+/// a folder of the project's own content ([`PROJECT_OWNED`]), or holds a
+/// repository or a project file. Checked before anything is written.
+fn clear_allowed(folder: &Path, layout: &Layout) -> Result<(), String> {
     let refused = |why: &str| {
         Err(format!(
             "Clear the folder is refused for {}: {why}",
             folder.display()
         ))
     };
-    let (Some(at), Ok(root)) = (resolved(folder), std::fs::canonicalize(project)) else {
-        return refused("it is not inside the project folder");
-    };
-    let Ok(below) = at.strip_prefix(&root) else {
+    let (Some(at), Some(below)) = (resolved(folder), real_below(folder, &layout.project_dir))
+    else {
         return refused("it is not inside the project folder");
     };
     if below.as_os_str().is_empty() {
         return refused("it is the project folder");
+    }
+    if std::fs::canonicalize(&layout.job_dir).is_ok_and(|dir| dir == at) {
+        return refused("it is the job file's own folder");
     }
     for part in below.components() {
         let Component::Normal(name) = part else {
@@ -322,12 +353,23 @@ fn build_zip(folder: &Path, layout: &Layout, placed: &[Placed]) -> Result<BuiltZ
         .file_name()
         .map(|n| format!("{}.zip", n.to_string_lossy()))
         .ok_or_else(|| format!("{} has no name to give a zip", folder.display()))?;
-    let path = match folder != layout.job_dir && folder.starts_with(&layout.job_dir) {
+    let beside = folder != layout.job_dir && folder.starts_with(&layout.job_dir);
+    let path = match beside {
         true => folder.with_file_name(&name),
         false => folder.join(&name),
     };
+    // Inside the folder, the zip would replace an output's file of its name.
+    if !beside
+        && placed
+            .iter()
+            .any(|item| item.shown.eq_ignore_ascii_case(&name))
+    {
+        return Err(format!(
+            "two outputs write the file {name}: an output and the zip"
+        ));
+    }
     if let Some(parent) = path.parent() {
-        confined(parent, &layout.project_dir)?;
+        writable(parent, &layout.project_dir)?;
     }
     if path.is_dir() {
         return Err(format!("{} is a folder, not a file", path.display()));
