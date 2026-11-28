@@ -16,6 +16,7 @@ use signex_library::{Symbol, SymbolFile};
 use super::SavePoint;
 use super::SymbolDraft;
 use super::documents::{FieldEditKey, SymbolDocument};
+use crate::library::editor::symbol::state::SymbolSelectionRecord;
 
 /// One undo / redo step: the container and which symbol was active.
 #[derive(Debug, Clone)]
@@ -138,9 +139,20 @@ impl SymbolDocument {
         self.draft.snapshot()
     }
 
-    /// See [`SymbolDraft::commit_history`].
+    /// See [`SymbolDraft::commit_history`]. The selection is recorded with
+    /// the step, against the snapshot's content, so Undo can bring it back
+    /// (#3207); the record stays in the GUI view, never in the draft.
     pub fn commit_history(&mut self, snap: SymbolHistorySnapshot) {
+        let record = SymbolSelectionRecord::capture(
+            self.gui.selected.as_ref(),
+            snap.symbols.get(snap.active_idx).map(Arc::as_ref),
+        );
+        let undo_before = self.draft.history.undo_len();
         self.draft.commit_history(snap);
+        let undo_after = self.draft.history.undo_len();
+        self.gui
+            .selection_history
+            .recorded(record, undo_before, undo_after);
     }
 
     /// Start the newly active symbol on unit 1 with a fresh viewport, so
@@ -190,15 +202,26 @@ impl SymbolDocument {
         self.apply_history_step(false)
     }
 
-    /// Selection and the drag live outside the snapshot: a step clears
-    /// them (the drag in [`SymbolDraft::step`]), and when it lands on a
-    /// different symbol the unit and viewport reset as a symbol switch
-    /// does, so new pins cannot land on a unit the symbol lacks.
+    /// The drag lives outside the snapshot and a step closes it (in
+    /// [`SymbolDraft::step`]). The selection comes back as it was when the
+    /// step was recorded, less the items gone from the restored content
+    /// (#3207). A step that lands on a different symbol resets the unit and
+    /// viewport as a symbol switch does, so new pins cannot land on a unit
+    /// the symbol lacks.
     fn apply_history_step(&mut self, back: bool) -> bool {
+        let history = &self.draft.history;
+        let before = (history.undo_len(), history.redo_len());
+        let selected = self.gui.selected.as_ref();
+        let current = SymbolSelectionRecord::capture(selected, Some(self.primitive()));
         let Some(previous_idx) = self.draft.step(back) else {
             return false;
         };
-        self.gui.selected = None;
+        let history = &self.draft.history;
+        let after = (history.undo_len(), history.redo_len());
+        let shown = self
+            .gui
+            .selection_history
+            .stepped(back, current, before, after);
         if self.draft.active_idx == previous_idx {
             let max = crate::library::editor::symbol::state::max_part_number(self.primitive());
             self.draft.active_part = self.draft.active_part.clamp(1, max);
@@ -206,6 +229,7 @@ impl SymbolDocument {
         } else {
             self.reset_view_for_symbol_switch();
         }
+        self.gui.selected = shown.and_then(|record| record.resolve(self.primitive()));
         true
     }
 }

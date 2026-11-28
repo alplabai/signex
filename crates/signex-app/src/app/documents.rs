@@ -310,8 +310,9 @@ pub enum SymbolViewRequest {
 
 /// An open `.snxsym` editor, split as ADR-0006 asks before slice 4a: the
 /// core-bound [`SymbolDraft`] and the GUI [`SymbolEditorView`]. Undo and
-/// redo run here, not on the draft, because a step also clears the
-/// selection and, on a symbol switch, resets the camera.
+/// redo run here, not on the draft, because a step also restores the
+/// selection from the view's own record and, on a symbol switch, resets
+/// the camera.
 #[derive(Debug)]
 pub struct SymbolDocument {
     pub path: PathBuf,
@@ -320,11 +321,15 @@ pub struct SymbolDocument {
 }
 
 /// The GUI half of a symbol editor: canvas, camera, tool, selection and
-/// the transient pickers and menus. Never serialized, never in an undo step.
+/// the transient pickers and menus. Never serialized, never in the draft's
+/// undo steps.
 #[derive(Debug)]
 pub struct SymbolEditorView {
     pub tool: crate::library::editor::symbol::canvas::SymbolTool,
     pub selected: Option<crate::library::editor::symbol::state::SymbolSelection>,
+    /// The selection current when each draft undo / redo step was recorded,
+    /// which Undo and Redo bring back (#3207).
+    pub selection_history: crate::library::editor::symbol::state::SymbolSelectionHistory,
     pub canvas_cache: iced::widget::canvas::Cache,
     /// Pan/zoom camera state — mirrors the schematic canvas so the
     /// user's viewport survives across tool / selection changes
@@ -500,6 +505,7 @@ impl SymbolEditorView {
         Self {
             tool: crate::library::editor::symbol::canvas::SymbolTool::Select,
             selected: None,
+            selection_history: Default::default(),
             canvas_cache: iced::widget::canvas::Cache::default(),
             camera: crate::canvas::Camera::default(),
             zoom_step: default_zoom_step(),
