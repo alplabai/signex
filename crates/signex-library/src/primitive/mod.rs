@@ -28,7 +28,7 @@ pub use footprint::{
     Body3D, BodyShape, Drill, EmbeddedModel, EmbeddedModels, Footprint, FootprintFile,
     FootprintFileError, FpGraphic, FpGraphicKind, FpLayerGraphic, LayerId, LoadRepair,
     MAX_MODEL_BYTES, MODEL_DEFLATE_LEVEL, MODEL_ENCODING, ModelError, ModelFault, MountStyle, Pad,
-    PadKind, PadShape, Polygon, StepAttachment, StepFileRefusal, read_step_file_to_attach,
+    PadKind, PadShape, Polygon, StepAttachment, StepFileRefusal, check_step_bytes, has_step_extension,
     step_model_hash, textconv_footprint_text,
 };
 pub use ref_::PrimitiveRef;

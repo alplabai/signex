@@ -7,7 +7,9 @@ use std::sync::Arc;
 
 use iced::Task;
 use signex_i18n::{ids, t};
-use signex_library::{MAX_MODEL_BYTES, StepFileRefusal, read_step_file_to_attach};
+use signex_library::{MAX_MODEL_BYTES, StepFileRefusal};
+
+use super::step_file_read::read_step_file_to_attach;
 use uuid::Uuid;
 
 use super::*;

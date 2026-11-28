@@ -198,8 +198,9 @@ the footprint Properties panel's 3D model section (`PanelMsg::FpModel`,
 `StepModelMsg::AttachRequested` to the footprint tab. The host
 (`app/dispatch/library/step_model.rs`) opens the picker for the footprint
 then being edited (its UUID travels with the answer), reads the file on the
-blocking pool through `read_step_file_to_attach` (extension, regular file,
-`MAX_MODEL_BYTES`, the `ISO-10303-21` header), and lands the bytes with
+blocking pool through `read_step_file_to_attach` (`step_file_read.rs`:
+extension, regular file, `MAX_MODEL_BYTES`, the `ISO-10303-21` header; the
+checks on the name and bytes are signex-library's `check_step_bytes`), and lands the bytes with
 `step_attach::attach_to_editor`: one `push_history` step, then
 `FootprintFile::attach_step_model`. Nothing is written until the tab is
 saved, which embeds the model as #3107 does. A refusal, a footprint gone from

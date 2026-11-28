@@ -1,7 +1,6 @@
-//! A STEP file the user picked to attach to a footprint (#3132): read whole,
-//! or refused when it is not a STEP file or is over the model size limit.
+//! A STEP file the user picked to attach to a footprint (#3132): the checks
+//! on its name and bytes. The app reads the file and hands the bytes in.
 
-use std::io::Read;
 use std::path::Path;
 
 use super::models::MAX_MODEL_BYTES;
@@ -22,14 +21,14 @@ pub enum StepFileRefusal {
 }
 
 /// `.step` or `.stp`, in any case.
-fn has_step_extension(path: &Path) -> bool {
+pub fn has_step_extension(path: &Path) -> bool {
     path.extension()
         .and_then(|e| e.to_str())
         .is_some_and(|e| e.eq_ignore_ascii_case("step") || e.eq_ignore_ascii_case("stp"))
 }
 
 /// `size` bytes fit the model limit.
-pub(super) fn refuse_size(size: u64) -> Result<(), StepFileRefusal> {
+pub fn refuse_size(size: u64) -> Result<(), StepFileRefusal> {
     if size > MAX_MODEL_BYTES {
         return Err(StepFileRefusal::TooLarge { size });
     }
@@ -38,7 +37,7 @@ pub(super) fn refuse_size(size: u64) -> Result<(), StepFileRefusal> {
 
 /// The bytes start like a STEP file, after an optional UTF-8 byte order mark
 /// and white space.
-pub(super) fn has_step_header(bytes: &[u8]) -> bool {
+pub fn has_step_header(bytes: &[u8]) -> bool {
     let body = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(bytes);
     let start = body
         .iter()
@@ -47,33 +46,13 @@ pub(super) fn has_step_header(bytes: &[u8]) -> bool {
     body[start..].starts_with(STEP_MAGIC)
 }
 
-/// The whole STEP file at `path`, refused before reading when its name or
-/// length is wrong, and after when its text is not a STEP file's. Blocking:
-/// run it off the UI thread.
-pub fn read_step_file_to_attach(path: &Path) -> Result<Vec<u8>, StepFileRefusal> {
-    if !has_step_extension(path) {
-        return Err(StepFileRefusal::NotStep);
-    }
-    let unreadable = |e: std::io::Error| StepFileRefusal::Unreadable(e.to_string());
-    // A regular file only, checked before opening: opening a FIFO or a
-    // device would block this thread until something writes to it.
-    if !std::fs::metadata(path).map_err(unreadable)?.is_file() {
-        return Err(StepFileRefusal::NotStep);
-    }
-    let file = std::fs::File::open(path).map_err(unreadable)?;
-    let meta = file.metadata().map_err(unreadable)?;
-    if !meta.is_file() {
-        return Err(StepFileRefusal::NotStep);
-    }
-    refuse_size(meta.len())?;
-    let mut bytes = Vec::with_capacity(usize::try_from(meta.len()).unwrap_or(0));
-    // One byte past the limit tells a file that grew while read.
-    file.take(MAX_MODEL_BYTES + 1)
-        .read_to_end(&mut bytes)
-        .map_err(unreadable)?;
+/// Whether `bytes`, read from a file named like a STEP file, may be
+/// attached: within the model limit and starting like a STEP file. The app
+/// reads the file (the domain crate does no IO, #2431) and asks this.
+pub fn check_step_bytes(bytes: &[u8]) -> Result<(), StepFileRefusal> {
     refuse_size(bytes.len() as u64)?;
-    if !has_step_header(&bytes) {
+    if !has_step_header(bytes) {
         return Err(StepFileRefusal::NotStep);
     }
-    Ok(bytes)
+    Ok(())
 }
