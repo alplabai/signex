@@ -179,7 +179,7 @@ fn the_section_lists_a_suppressed_constraint_and_unticking_clears_it() {
             "{theme:?}: {shown:?}"
         );
         let pressed = messages_on_click(section_of(&app, &fp, &tokens, &i18n), DOCK, "Suppressed");
-        assert_eq!(fixes(pressed), [untick.clone()], "{theme:?}");
+        assert_eq!(fixes(pressed), std::slice::from_ref(&untick), "{theme:?}");
     }
 
     send(&mut app, untick);
