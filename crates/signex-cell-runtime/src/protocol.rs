@@ -8,8 +8,13 @@ use signex_notebook::cell::{InputValue, PolicyRoots, RunOutput};
 
 use crate::CellLimits;
 
-/// The version of the exchange; a worker of another version is not run.
-pub const WORKER_PROTOCOL: u32 = 1;
+/// The version of the exchange; a worker of another version is not run,
+/// and a runtime whose manifest names another does not open. Bumped also
+/// whenever the worker's own rules change (its hook policy, Landlock or
+/// seccomp), so a runtime holding a worker built before them is refused
+/// instead of running cells under the older rules (2: the folder-mode
+/// rules of the PR #3276 review).
+pub const WORKER_PROTOCOL: u32 = 2;
 
 /// One cell to run.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

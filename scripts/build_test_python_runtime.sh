@@ -35,12 +35,19 @@ PBS_RELEASE=20241016
 PBS_ASSET="cpython-${PYTHON_VERSION}+${PBS_RELEASE}-x86_64-unknown-linux-gnu-install_only.tar.gz"
 PBS_SHA256=43576f7db1033dd57b900307f09c2e86f371152ac8a2607133afa51cbfc36064
 PBS_URL="https://github.com/astral-sh/python-build-standalone/releases/download/${PBS_RELEASE}/${PBS_ASSET/+/%2B}"
-# Must agree with signex_cell_runtime's WORKER_PROTOCOL and MANIFEST_FORMAT.
-WORKER_PROTOCOL=1
 MANIFEST_FORMAT=signex-python-runtime/1
 LIBRARIES=(numpy==2.1.2 matplotlib==3.9.2 pint==0.24.4)
 
 repo=$(cd "$(dirname "$0")/.." && pwd)
+# The worker protocol the runtime's manifest names, read from the source it
+# is built from, so the two never drift (a runtime with a worker of other
+# rules does not open).
+WORKER_PROTOCOL=$(sed -n 's/^pub const WORKER_PROTOCOL: u32 = \([0-9][0-9]*\);$/\1/p' \
+  "$repo/crates/signex-cell-runtime/src/protocol.rs")
+if [ -z "$WORKER_PROTOCOL" ]; then
+  echo "WORKER_PROTOCOL not found in crates/signex-cell-runtime/src/protocol.rs" >&2
+  exit 1
+fi
 data=$(mkdir -p "$1" && cd "$1" && pwd)
 runtime="$data/python-runtime"
 work=$(mktemp -d)
