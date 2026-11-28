@@ -136,17 +136,18 @@ if [[ -z "$state_names" ]]; then
 fi
 # DocumentViewState may have no `&mut self` method, so an empty set adds no
 # rule; but only while the struct itself exists, or a rename would turn the
-# view check off silently.
+# view check off silently. A test stub of that name does not count.
 if ! view_structs="$(ast-grep scan --json=compact --inline-rules "
 id: view-struct
 language: rust
 rule:
   kind: struct_item
-  has: {field: name, regex: '^DocumentViewState\$'}" crates/signex-app/src)"; then
+  has: {field: name, regex: '^DocumentViewState\$'}
+$NOT_IN_TEST" crates/signex-app/src)"; then
   echo "Projector write guard: FAIL — ast-grep could not look for DocumentViewState."
   exit 2
 fi
-if [[ "$(jq length <<<"$view_structs")" -eq 0 ]]; then
+if [[ "$(jq '[.[] | select(.file | test("(^|/|_)tests/|(^|/|_)tests\\.rs$") | not)] | length' <<<"$view_structs")" -eq 0 ]]; then
   echo "Projector write guard: FAIL — no \`struct DocumentViewState\` under crates/signex-app/src; update the guard to its new name."
   exit 2
 fi

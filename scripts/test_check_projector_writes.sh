@@ -237,25 +237,35 @@ else
 fi
 
 # No `struct DocumentViewState` (renamed, say) would turn the view check off
-# silently, so it is an error too.
-tree="$TMP/no_view_struct" status=0
-mkdir -p "$tree/scripts" "$tree/$SRC" "$tree/crates/signex-app/src/app/state"
-printf '%s\n' "$LIST" > "$tree/scripts/sheet-change-wrappers.txt"
-printf '%s\n' 'impl DocumentState {
+# silently, so it is an error too; a leftover test stub of the old name does
+# not count as the struct.
+# no_view_case <name> [<file under crates/signex-app/src> <body>]
+no_view_case() {
+  local tree="$TMP/$1" status=0
+  mkdir -p "$tree/scripts" "$tree/$SRC" "$tree/crates/signex-app/src/app/state"
+  printf '%s\n' "$LIST" > "$tree/scripts/sheet-change-wrappers.txt"
+  printf '%s\n' 'impl DocumentState {
     pub(crate) fn bump(&mut self) {}
 }
 pub struct DocumentView {}
 impl DocumentView {
     pub(crate) fn reset(&mut self) {}
 }' > "$tree/crates/signex-app/src/app/state/document.rs"
-printf '%s\n' "$(in_fn 'self.document_view.reset();')" > "$tree/$SRC/mod.rs"
-PROJECTOR_WRITES_ROOT="$tree" bash "$GATE" >/dev/null 2>&1 || status=$?
-if [[ $status -ne 2 ]]; then
-  echo "FAIL  no_view_struct — expected exit 2, gate exit $status"
-  failures=$((failures + 1))
-else
-  echo "ok    no_view_struct"
-fi
+  printf '%s\n' "$(in_fn 'self.document_view.reset();')" > "$tree/$SRC/mod.rs"
+  if [[ $# -ge 3 ]]; then printf '%s\n' "$3" > "$tree/crates/signex-app/src/$2"; fi
+  PROJECTOR_WRITES_ROOT="$tree" bash "$GATE" >/dev/null 2>&1 || status=$?
+  if [[ $status -ne 2 ]]; then
+    echo "FAIL  $1 — expected exit 2, gate exit $status"
+    failures=$((failures + 1))
+  else
+    echo "ok    $1"
+  fi
+}
+no_view_case no_view_struct
+no_view_case view_struct_only_in_test_mod app/state/view.rs 'fn g() {}
+#[cfg(test)]
+mod tests { struct DocumentViewState; }'
+no_view_case view_struct_only_in_tests_file app/state/view_tests.rs 'struct DocumentViewState;'
 
 for missing in projector list; do
   tree="$TMP/no_$missing" status=0
