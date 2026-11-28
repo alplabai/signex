@@ -14,6 +14,7 @@ use super::row_draft_lifecycle_tests::{
     send, stored_at,
 };
 use super::*;
+use crate::app::dispatch::library::LIBRARY_BACKGROUND_WRITE_REFUSAL;
 use crate::app::dispatch::library::datasheet_save::picked_file;
 use crate::app::state::LoadedProject;
 use crate::app::{FileMsg, RenameDialogState, RenameMsg, TabKind};
@@ -25,6 +26,9 @@ use crate::menu_bar::MenuMessage;
 const PDF: &[u8] = b"%PDF-1.7 the datasheet";
 const EDITED_MPN: &str = "EDITED-MPN";
 const NEW_NAME: &str = "Moved.snxlib";
+/// The rename refusal while a library write is queued (`library_rename_refusal`).
+const PENDING_WRITE_REFUSAL: &str =
+    "A library edit is still being written; rename the library once it has finished.";
 
 /// Pin `PDF` on the row's primary document, staged, the way the dialog's
 /// mode pick and its finished upload arrive.
@@ -229,7 +233,12 @@ fn the_rename_gate_refuses_while_a_save_all_row_write_or_its_pdf_store_runs() {
     edit_mpn(&mut f, &plain);
     let plain_batch = f.app.update(Message::Menu(MenuMessage::SaveAll));
     drop(submit_rename(&mut f));
-    assert!(rename_refusal(&f).is_some(), "refused while the row writes");
+    // The `writes.pending` check of `library_rename_refusal`.
+    assert_eq!(
+        rename_refusal(&f).as_deref(),
+        Some(PENDING_WRITE_REFUSAL),
+        "refused while the row writes"
+    );
     run_task(&mut f.app, plain_batch);
 
     let staged = open_from_browser(&mut f, 1);
@@ -238,8 +247,10 @@ fn the_rename_gate_refuses_while_a_save_all_row_write_or_its_pdf_store_runs() {
     assert_eq!(batch_rows(&f.app), vec![staged.clone()]);
     drop(submit_rename(&mut f));
 
-    assert!(
-        rename_refusal(&f).is_some(),
+    // `library_background_write_running`: the library is saving.
+    assert_eq!(
+        rename_refusal(&f).as_deref(),
+        Some(LIBRARY_BACKGROUND_WRITE_REFUSAL),
         "refused while the PDFs are stored"
     );
     assert!(f.app.document_state.pending_path_ops.is_empty());
@@ -249,8 +260,9 @@ fn the_rename_gate_refuses_while_a_save_all_row_write_or_its_pdf_store_runs() {
     // so the gate still refuses. The report then starts the row write.
     let reports = outputs(store);
     drop(submit_rename(&mut f));
-    assert!(
-        rename_refusal(&f).is_some(),
+    assert_eq!(
+        rename_refusal(&f).as_deref(),
+        Some(LIBRARY_BACKGROUND_WRITE_REFUSAL),
         "refused until the store's report is handled"
     );
     for report in reports {

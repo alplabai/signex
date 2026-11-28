@@ -267,10 +267,15 @@ fn exclude_then_save_all_refuses_the_typo_and_keeps_library_and_text() {
 
     exclude_then(&mut f, CloseLibraryChoice::SaveAll);
 
-    assert!(
-        f.app.document_view.error_notice.is_some(),
-        "Save All failed"
-    );
+    // The typo, not the missing adapter, is what refused the save.
+    let card = f
+        .app
+        .document_view
+        .error_notice
+        .as_ref()
+        .map(|notice| signex_i18n::RenderTranslatable::render_en_us(&notice.detail))
+        .unwrap_or_default();
+    assert!(card.contains("tcr"), "the card names the field: {card:?}");
     assert!(
         f.app.library.library_at(&f.manifest).is_some(),
         "kept mounted"
