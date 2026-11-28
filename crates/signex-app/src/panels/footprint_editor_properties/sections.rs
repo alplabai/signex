@@ -4,9 +4,9 @@
 //! diagnostics, #3242), Suppressed constraints (while any), Parameters and
 //! Solve warnings.
 //! The nothing-selected body shows them, and so does Sketch mode under a
-//! selection. A board sketch leads with the solve section, titled Sketch DOF,
-//! right under its object header, and shows Parameters and Bake as under it
-//! or under the selection's section (mockup row 179).
+//! selection. In Sketch mode both hosts lead with the solve section, right
+//! under the object header, and show Parameters (and on a board Bake as)
+//! under it or under the selection's section (mockup rows 179 and 187).
 
 use iced::widget::{Column, container, row};
 use iced::{Element, Length, Widget as _};
@@ -40,24 +40,28 @@ pub(super) fn view_sketch_sections<'a>(
     warnings_section(col, cx)
 }
 
-/// A board sketch in Sketch mode puts the Sketch DOF section right under
-/// its object header (mockup row 179, m179-slot); a footprint keeps it with
+/// Sketch mode puts the solve section right under the object header, on a
+/// board (mockup row 179, m179-slot) and on a footprint (mockup row 187,
+/// #3242), so the conflict list and its Remove and Convert to reference
+/// show without scrolling. Outside Sketch mode the footprint keeps it with
 /// the other sketch sections.
 pub(super) fn leads_with_solve(cx: Ctx<'_, '_>) -> bool {
-    cx.fp.board.is_some() && cx.fp.mode_kind == FootprintModeKind::Sketch
+    cx.fp.mode_kind == FootprintModeKind::Sketch
 }
 
-/// The Sketch solve section alone, for a body that leads with it.
+/// The Sketch solve section and the Suppressed constraints section under
+/// it, for a body that leads with them.
 pub(super) fn view_sketch_solve_section<'a>(
     col: Column<Element<'a, PanelMsg>>,
     cx: Ctx<'a, '_>,
 ) -> Column<Element<'a, PanelMsg>> {
-    solve_section(col, cx)
+    let col = solve_section(col, cx);
+    super::suppressed_section::view(col, cx)
 }
 
-/// A board sketch's Parameters and Bake as, right under its Sketch DOF
-/// section or under the selection's section (mockup row 179).
-pub(super) fn view_board_parameters_and_bake_as<'a>(
+/// Parameters, and on a board Bake as, right under the solve section or
+/// under the selection's section (mockup rows 179 and 187).
+pub(super) fn view_parameters_and_bake_as<'a>(
     col: Column<Element<'a, PanelMsg>>,
     cx: Ctx<'a, '_>,
 ) -> Column<Element<'a, PanelMsg>> {

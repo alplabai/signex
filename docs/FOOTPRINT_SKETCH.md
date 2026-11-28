@@ -173,9 +173,14 @@ sections hold the solve state and the sketch parameters:
   warnings with their values, never finished text (#2571). The Messages
   panel gets each new warning once, in en-US, as every log line.
 
-In Sketch mode the same sections also follow a selected sketch entity, under
-its Entity section (kind, Role, position, construction, attached constraints
-and a banner with the entity's constraint state) and Snap Options.
+In Sketch mode the Sketch solve section (and Suppressed constraints, while
+any) comes right under the panel's header, with Parameters under it, above
+the Footprint and Snap Options sections, so the conflict fixes show without
+scrolling (mockup row 187, #3242). Under a selected sketch entity it comes
+under the selection's header, above its Entity section (kind, Role,
+position, construction, attached constraints and a banner with the entity's
+constraint state); Parameters follows the Entity section, and Solve warnings
+stays at the bottom, under Snap Options.
 
 ## Role sub-forms
 

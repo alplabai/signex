@@ -1,7 +1,9 @@
 //! #3242, mockup rows 179 and 187: the canvas badge, the DOF chip and card
 //! and the board's section title show one conflict count, and the
 //! Properties conflict list names each constraint of the conflict once, on
-//! the footprint and the board sketch, in both Graphite themes.
+//! the footprint and the board sketch, in both Graphite themes; and the
+//! footprint sketch's solve section, with Remove and Convert to reference,
+//! sits above Snap Options and on screen at the default panel height.
 
 use std::path::PathBuf;
 
@@ -33,6 +35,10 @@ use crate::panels::{
 const PATH: &str = "conflict-count-tests.snxfpt";
 const DOCK: iced::Size = iced::Size::new(300.0, 4000.0);
 const THEMES: [ThemeId; 2] = [ThemeId::GraphiteLight, ThemeId::GraphiteDark];
+/// The Properties body at the 1400 × 900 default window, less the menu
+/// bar, the document tabs, the dock's title and tabs and the status bar,
+/// rounded down.
+const DEFAULT_PANEL_HEIGHT: f32 = 600.0;
 
 /// P1 fixed and P2 held 5 mm away by two distances, `first` and `second`;
 /// then `second` edited to 9 mm, which the solver refuses: the rejected
@@ -157,6 +163,23 @@ fn texts(app: &Signex, fp: &FootprintEditorPanelContext, theme: ThemeId) -> Vec<
         .collect()
 }
 
+fn bottom_of(texts: &[LaidOutText], label: &str) -> f32 {
+    let t = texts
+        .iter()
+        .find(|t| t.text == label)
+        .unwrap_or_else(|| panic!("{label:?} missing: {texts:#?}"));
+    t.bounds.y + t.bounds.height
+}
+
+fn top_of(texts: &[LaidOutText], label: &str) -> f32 {
+    texts
+        .iter()
+        .find(|t| t.text == label)
+        .unwrap_or_else(|| panic!("{label:?} missing: {texts:#?}"))
+        .bounds
+        .y
+}
+
 /// `count` conflicts in en-US, as the badge, the card and the title say it.
 fn conflicts(count: usize) -> (String, String, String) {
     let noun = if count == 1 { "conflict" } else { "conflicts" };
@@ -210,5 +233,31 @@ fn the_badge_the_card_and_the_title_show_one_count_and_the_list_names_each_const
                 }
             }
         }
+    }
+}
+
+/// Mockup row 187: in the footprint sketch the solve section leads, under
+/// the header and above Snap Options, so the suggestion's Remove and
+/// Convert to reference show at the default panel height.
+#[test]
+fn the_footprint_solve_section_and_its_fixes_show_without_scrolling() {
+    let editor = conflicted_editor(false);
+    let app = app_with(editor);
+    let fp = sketch_ctx(&app, SketchHost::Footprint);
+    assert!(fp.conflict_suggestion.is_some(), "a conflict to suggest");
+    for theme in THEMES {
+        let shown = texts(&app, &fp, theme);
+        let solve = top_of(&shown, "SKETCH SOLVE");
+        assert!(top_of(&shown, "Footprint") < solve, "{theme:?}: {shown:#?}");
+        assert!(solve < top_of(&shown, "SNAP OPTIONS"), "{theme:?}");
+        for fix in ["Remove conflicting constraint", "Convert to reference"] {
+            let bottom = bottom_of(&shown, fix);
+            assert!(
+                bottom <= DEFAULT_PANEL_HEIGHT,
+                "{theme:?}: {fix:?} ends at {bottom}: {shown:#?}"
+            );
+        }
+        let solves = shown.iter().filter(|t| t.text == "SKETCH SOLVE").count();
+        assert_eq!(solves, 1, "{theme:?}: {shown:#?}");
     }
 }
