@@ -28,9 +28,7 @@ impl SketchData {
     /// predicate behind `FootprintFile::needs_1_9`. Every 1.9 field adds
     /// one term here and nowhere else.
     pub fn has_1_9_content(&self) -> bool {
-        self.has_close_up_pattern()
-        // 1.9 TERMS: #3255's `PadAttr.name` (non-empty on any sketch pad)
-        // joins with `||` at integration.
+        self.has_close_up_pattern() || self.has_pad_name()
     }
 
     /// Whether any pattern closes up the numbers of its suppressed
@@ -66,6 +64,16 @@ impl SketchData {
                 NumberingScheme::LinearIncrement { sweep, .. } if !sweep.is_row_by_row()
             )
         })
+    }
+
+    /// Whether a pad carries a name (#3255): an older build does not know
+    /// the key and would drop it on save. A trigger of `snxfpt/1.9`:
+    /// `FootprintFile::needs_1_9` (owned by the numbering change) calls this.
+    pub fn has_pad_name(&self) -> bool {
+        self.entities
+            .iter()
+            .filter_map(|e| e.pad.as_ref())
+            .any(|pad| !pad.name.is_empty())
     }
 
     /// Whether a linear array has a depopulation (#2688): an older build

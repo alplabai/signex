@@ -8,18 +8,22 @@
 
 use iced::widget::{Column, container, row};
 use iced::{Element, Length, Widget as _};
-use signex_i18n::{ids, t};
+use signex_bake::BakesAs;
+use signex_i18n::{MessageId, UserText, ids, t};
 use signex_types::sketch::SketchHost;
+use signex_widgets::{text, text_input, theme_ext};
 
 use super::super::{FootprintModeKind, PanelMsg, SketchFixMsg};
 use super::body::{Ctx, caption, ghost, is_open, section};
 use crate::library::editor::footprint::sketch_mode::roles::{ProfileRoleRow, role_labels};
 use crate::library::messages::RoleTag;
-use crate::styles::Spacing;
+use crate::styles::{Spacing, TypeScale};
 
 const SP: Spacing = Spacing::DEFAULT;
+const TS: TypeScale = TypeScale::DEFAULT;
 
 const SECTION: &str = "fp_sketch_roles";
+const LIST_SECTION: &str = "fp_sketch_bake_as_list";
 const BOARD_SECTION: &str = "board_sketch_bake_as";
 
 pub(super) fn view_roles<'a>(
@@ -37,12 +41,110 @@ pub(super) fn view_roles<'a>(
     if !is_open(SECTION, cx.collapsed) {
         return col;
     }
-    profile_rows(col, cx)
+    bake_as_list(profile_rows(col, cx), cx)
         .push(caption(t!(i18n, ids::SKETCH_BAKE_ROLES_MASK), tokens))
         .push(caption(
             t!(i18n, ids::SKETCH_BAKE_ROLES_CENTERLINES, "count" => fp.centerline_count),
             tokens,
         ))
+}
+
+/// The Bake as list (mockup row 219): each profile set to Bake as: Pad with
+/// its number, its name (typed here) and what it bakes as. Nothing when no
+/// profile is a pad.
+fn bake_as_list<'a>(
+    mut col: Column<Element<'a, PanelMsg>>,
+    cx: Ctx<'a, '_>,
+) -> Column<Element<'a, PanelMsg>> {
+    let (fp, tokens, i18n) = (cx.fp, cx.tokens, cx.i18n);
+    if fp.profile_roles.iter().all(|p| p.pad_number.is_none()) {
+        return col;
+    }
+    let title = t!(i18n, ids::EDITORS_SKETCH_BAKE_LIST_TITLE);
+    col = col.push(section(
+        LIST_SECTION,
+        &title,
+        None,
+        cx.collapsed,
+        tokens,
+        i18n,
+    ));
+    if !is_open(LIST_SECTION, cx.collapsed) {
+        return col;
+    }
+    let muted = cx.palette.muted;
+    let head = |label: MessageId, portion: u16| -> Element<'a, PanelMsg> {
+        text(t!(i18n, label))
+            .size(TS.caption)
+            .color(muted)
+            .width(Length::FillPortion(portion))
+            .boxed()
+    };
+    col = col.push(
+        container(
+            row![
+                head(ids::EDITORS_SKETCH_BAKE_LIST_PROFILE, 5),
+                head(ids::EDITORS_SKETCH_BAKE_LIST_NUMBER, 2),
+                head(ids::EDITORS_SKETCH_BAKE_LIST_NAME, 4),
+                head(ids::EDITORS_SKETCH_BAKE_LIST_BAKES_AS, 3),
+            ]
+            .spacing(SP.s),
+        )
+        .padding([SP.xs, SP.m])
+        .width(Length::Fill),
+    );
+    let ink = theme_ext::text_primary(tokens);
+    for (index, profile) in fp.profile_roles.iter().enumerate() {
+        let (Some(number), Some(name)) = (&profile.pad_number, &profile.pad_name) else {
+            continue;
+        };
+        let seed = profile.seed;
+        let bakes_as = match profile.bakes_as {
+            Some(BakesAs::Rect) => t!(i18n, ids::EDITORS_SKETCH_BAKE_LIST_RECT).into_string(),
+            Some(BakesAs::Oval) => t!(i18n, ids::EDITORS_SKETCH_BAKE_LIST_OVAL).into_string(),
+            Some(BakesAs::Custom) => t!(i18n, ids::EDITORS_SKETCH_BAKE_LIST_CUSTOM).into_string(),
+            None => String::from("–"),
+        };
+        let cell = |label: String, portion: u16| -> Element<'a, PanelMsg> {
+            text(UserText::new(label))
+                .size(TS.caption)
+                .color(ink)
+                .width(Length::FillPortion(portion))
+                .boxed()
+        };
+        let name_input = text_input(t!(i18n, ids::EDITORS_SKETCH_BAKE_LIST_NAME), name.clone())
+            .size(TS.caption)
+            .width(Length::FillPortion(4))
+            .padding(SP.xs)
+            .style(crate::panels::form_look::text_input_style)
+            .on_input(move |value| {
+                PanelMsg::SketchFix(SketchFixMsg::ProfilePadNameEdited { seed, value })
+            })
+            .boxed();
+        col = col.push(
+            container(
+                row![
+                    cell(
+                        profile_name_plain(cx, index + 1, profile),
+                        5
+                    ),
+                    cell(number.clone(), 2),
+                    name_input,
+                    cell(bakes_as, 3),
+                ]
+                .spacing(SP.s)
+                .align_y(iced::Alignment::Center),
+            )
+            .padding([SP.xs, SP.m])
+            .width(Length::Fill),
+        );
+    }
+    col.push(caption(t!(i18n, ids::EDITORS_SKETCH_BAKE_LIST_CAPTION), tokens))
+}
+
+/// The profile's own name for the list: "Pad 1 profile · 4 edges".
+fn profile_name_plain(cx: Ctx<'_, '_>, index: usize, profile: &ProfileRoleRow) -> String {
+    own_name(cx, index, profile)
 }
 
 /// The Bake as section of a board sketch, in its Bake panel and its

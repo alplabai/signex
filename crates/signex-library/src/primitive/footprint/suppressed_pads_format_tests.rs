@@ -137,6 +137,36 @@ fn a_1_8_build_refuses_close_up_by_name() {
     );
 }
 
+/// #3255: a sketch pad's name is the other `snxfpt/1.9` trigger, through
+/// the same one rule. A named pad writes 1.9 and round-trips; clearing the
+/// name writes the file's old bytes and token again.
+#[test]
+fn a_named_sketch_pad_writes_snxfpt_1_9_and_clearing_it_restores_the_bytes() {
+    use signex_sketch::attr::PadAttr;
+    let with_pad = |name: &str| {
+        let mut sketch = sketch(SuppressedPads::Skip);
+        sketch.entities[0].pad = Some(PadAttr {
+            number: "1".into(),
+            name: name.into(),
+            ..PadAttr::default()
+        });
+        file_of(sketch)
+    };
+    let before = with_pad("").to_toml_string().expect("serialise");
+    assert_ne!(token_of(&before), SNXFPT_FORMAT_V1_9, "{before}");
+
+    let named = with_pad("GND");
+    assert_eq!(named.format_token(), SNXFPT_FORMAT_V1_9);
+    let text = named.to_toml_string().expect("serialise");
+    assert_eq!(token_of(&text), SNXFPT_FORMAT_V1_9, "{text}");
+    let mut back = FootprintFile::from_toml_str(&text).expect("1.9 reads");
+    let sketch = back.footprints[0].sketch.as_mut().expect("sketch kept");
+    let pad = sketch.entities[0].pad.as_mut().expect("the pad");
+    assert_eq!(pad.name, "GND");
+    pad.name.clear();
+    assert_eq!(back.to_toml_string().expect("serialise"), before);
+}
+
 /// A file newer than 1.9 is refused by name.
 #[test]
 fn this_build_refuses_snxfpt_1_10_by_name() {

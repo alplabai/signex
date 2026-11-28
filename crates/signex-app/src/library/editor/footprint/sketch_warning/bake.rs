@@ -42,6 +42,7 @@ fn profile_object(attr: ProfileAttr) -> Translatable {
         ProfileAttr::MaskOpening => ids::SKETCH_WARNING_PROFILE_MASK_OPENING,
         ProfileAttr::MaskExclude => ids::SKETCH_WARNING_PROFILE_MASK_EXCLUDE,
         ProfileAttr::PasteAperture => ids::SKETCH_WARNING_PROFILE_PASTE_APERTURE,
+        ProfileAttr::Pad => ids::SKETCH_WARNING_PROFILE_PAD,
     })
 }
 
@@ -228,6 +229,10 @@ pub(super) fn bake_message(warning: &BakeWarning) -> Translatable {
         W::CustomProfileTraceFailed { pad, error } => {
             on_pad(ids::SKETCH_WARNING_CUSTOM_PROFILE_TRACE_FAILED, pad)
                 .arg("error", format!("{error:?}"))
+        }
+        W::CustomProfileOpen { pad } => on_pad(ids::SKETCH_WARNING_CUSTOM_PROFILE_OPEN, pad),
+        W::CustomProfileRefused { pad, fault } => {
+            on_pad(ids::SKETCH_WARNING_PAD_SHAPE_FAULT, pad).arg("fault", pad_shape_fault(*fault))
         }
 
         W::ArrayOverCap {

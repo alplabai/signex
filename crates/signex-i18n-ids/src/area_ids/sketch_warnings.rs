@@ -18,6 +18,7 @@ define_ids! {
     SKETCH_WARNING_PROFILE_MASK_OPENING = "sketch-warning-profile-mask-opening";
     SKETCH_WARNING_PROFILE_MASK_EXCLUDE = "sketch-warning-profile-mask-exclude";
     SKETCH_WARNING_PROFILE_PASTE_APERTURE = "sketch-warning-profile-paste-aperture";
+    SKETCH_WARNING_PROFILE_PAD = "sketch-warning-profile-pad";
     SKETCH_WARNING_COURTYARD_EXTRA = "sketch-warning-courtyard-extra";
     SKETCH_WARNING_COURTYARD_CIRCLE = "sketch-warning-courtyard-circle";
     SKETCH_WARNING_CUTOUT_RADIUS_FAILED = "sketch-warning-cutout-radius-failed";
@@ -55,6 +56,7 @@ define_ids! {
     SKETCH_WARNING_FAULT_OUTLINE_HAS_NO_AREA = "sketch-warning-fault-outline-has-no-area";
     SKETCH_WARNING_CUSTOM_PROFILE_EMPTY = "sketch-warning-custom-profile-empty";
     SKETCH_WARNING_CUSTOM_PROFILE_TRACE_FAILED = "sketch-warning-custom-profile-trace-failed";
+    SKETCH_WARNING_CUSTOM_PROFILE_OPEN = "sketch-warning-custom-profile-open";
     SKETCH_WARNING_ARRAY_LINEAR = "sketch-warning-array-linear";
     SKETCH_WARNING_ARRAY_GRID = "sketch-warning-array-grid";
     SKETCH_WARNING_ARRAY_POLAR = "sketch-warning-array-polar";

@@ -7,13 +7,16 @@
 
 use iced::widget::{Column, Space, container};
 use iced::{Element, Length, Widget as _};
-use signex_i18n::{MessageId, ids, t};
+use signex_i18n::{MessageId, UserText, ids, t};
 use signex_types::pcb_layer::CopperLayer;
 use signex_widgets::{Label, raw, segmented};
 
 use super::super::super::super::{PadShapeParamSummary, PanelMsg};
+use super::super::super::body::{caption, ghost};
 use super::super::choices::PadShapeChoice;
-use super::super::field::{Shown, labelled_row, number_input, pair, segment_style, with_refusals};
+use super::super::field::{
+    Shown, fixed, labelled_row, number_input, pair, read_only_cell, segment_style, with_refusals,
+};
 use super::super::illustration::{CORNER, SHAPE, SIZE_X, SIZE_Y};
 use super::super::table::{COPPER_CELLS, pad_copper_row, pad_size_buf, pad_table_header};
 use super::{
@@ -173,6 +176,10 @@ fn push_shape_and_size<'a>(
 ) -> Column<Element<'a, PanelMsg>> {
     let (v, target) = (form.values, form.target);
     let (fw, muted) = (form.fw(), form.palette.muted);
+    // A custom outline is drawn in sketch mode only (mockup row 219).
+    if matches!(v.shape, signex_library::PadShape::Custom(_)) {
+        return push_custom_shape(col, form);
+    }
     let shape = pad_pick_row_w(
         fw,
         t!(form.i18n, ids::EDITORS_PAD_SHAPE),
@@ -212,6 +219,41 @@ fn push_shape_and_size<'a>(
         form.tokens,
         form.i18n,
     ))
+}
+
+/// The shape and size of a custom pad (mockup row 219): read-only, with Edit
+/// in sketch ▸ to the profile that is the pad's outline. Its other fields
+/// edit as for any pad and keep the outline.
+fn push_custom_shape<'a>(
+    mut col: Column<Element<'a, PanelMsg>>,
+    form: &Form<'_>,
+) -> Column<Element<'a, PanelMsg>> {
+    let (v, i18n, tokens) = (form.values, form.i18n, form.tokens);
+    let (fw, muted) = (form.fw(), form.palette.muted);
+    col = col.push(labelled_row(
+        t!(i18n, ids::EDITORS_PAD_SHAPE),
+        read_only_cell(t!(i18n, ids::EDITORS_PAD_SHAPE_CUSTOM_FROM_SKETCH), tokens),
+        fw,
+        muted,
+    ));
+    let cell = |mm: f64| read_only_cell(UserText::new(fixed(mm, 3)), tokens);
+    col = col.push(labelled_row(
+        t!(i18n, ids::EDITORS_FP_PAD_SIZE),
+        pair(cell(v.size_x_mm), cell(v.size_y_mm)),
+        fw,
+        muted,
+    ));
+    if let PadEditTarget::Selected(pad_idx) = form.target {
+        col = col.push(
+            container(ghost(
+                t!(i18n, ids::EDITORS_PAD_EDIT_IN_SKETCH),
+                Some(PanelMsg::FpEditorEditPadInSketch { pad_idx }),
+                tokens,
+            ))
+            .padding([SP.xs, SP.m]),
+        );
+    }
+    col.push(caption(t!(i18n, ids::EDITORS_PAD_SHAPE_CUSTOM_CAPTION), tokens))
 }
 
 /// The per-layer copper table: Top, the inner layers and Bottom. Only the

@@ -342,6 +342,9 @@ pub struct FootprintEditorState {
     /// or `All pads` apply a patterned pad edit without asking; `None` asks
     /// each time (decision 9). Never stored in the file.
     pub pad_scope_switch: Option<pad_scope::PadScope>,
+    /// A shape pick on a custom pad waiting for "Replace outline / Keep
+    /// outline" (mockup row 219); the pad list never holds the new shape.
+    pub custom_shape_change: Option<Box<pad_scope::CustomShapeChange>>,
     /// The mode the 3D toggle returns to (mockup row 187); set when 3D is entered.
     pub mode_before_3d: EditorMode,
     /// The selection each undo step of the document gives back (#2326).
@@ -501,6 +504,7 @@ impl FootprintEditorState {
             pad_link: None,
             pad_scope: None,
             pad_scope_switch: None,
+            custom_shape_change: None,
             mode_before_3d: EditorMode::Normal,
             selection_memo: Default::default(),
         }

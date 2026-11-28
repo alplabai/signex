@@ -628,6 +628,15 @@ pub enum FootprintEditorMsg {
     /// mockup row 192, item D1 — the answer to "This pad / All pads" after an edit of a
     /// patterned pad.
     PadScopeAnswered(crate::library::editor::footprint::state::pad_scope::PadScope),
+    /// Mockup row 219 — the answer to "Replace outline / Keep outline" after
+    /// a shape pick on a custom pad: `true` replaces the outline.
+    CustomShapeChangeAnswered(bool),
+    /// Mockup row 219 — the Name field of a profile's Bake as: Pad row was
+    /// edited: the pad of the profile through `seed` takes `name`.
+    SketchProfilePadNameEdited {
+        seed: signex_sketch::id::SketchEntityId,
+        name: String,
+    },
     /// Convert to reference, Make driving and Delete mirror, from the
     /// constraint and pattern menus and the Properties conflict rows
     /// (mockup row 187, mockup row 188).

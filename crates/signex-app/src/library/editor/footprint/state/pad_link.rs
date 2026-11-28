@@ -206,6 +206,13 @@ pub fn driving_profile(
         })
         .collect();
     let mut out = vec![entity];
+    // A profile pad is driven by the profile it traces, arcs included, not
+    // by whichever loop its centre point happens to lie inside (mockup row
+    // 219: an L-shaped pad's centroid can lie outside it).
+    let own_profile = profile_pad_edges(sketch, entity);
+    if let Some(edges) = &own_profile {
+        out.extend(edges.iter().copied());
+    }
     if let Some(corners) = corners {
         out.extend(
             lines
@@ -216,6 +223,9 @@ pub fn driving_profile(
     }
     let loops = closed_loops(&lines);
     let own_loop = loops.iter().find(|lp| lp.contains(&entity)).or_else(|| {
+        if own_profile.is_some() {
+            return None;
+        }
         let at = point_at(sketch, entity)?;
         loops
             .iter()
@@ -232,6 +242,18 @@ pub fn driving_profile(
     let mut seen = HashSet::new();
     out.retain(|id| seen.insert(*id));
     out
+}
+
+/// The edges of the closed profile pad `centre` traces, when it is a profile
+/// pad (mockup row 219).
+fn profile_pad_edges(sketch: &SketchData, centre: SketchEntityId) -> Option<Vec<SketchEntityId>> {
+    use signex_sketch::attr::{CustomPadShape, PadShape};
+    let attr = sketch.entities.iter().find(|e| e.id == centre)?.pad.as_ref()?;
+    let PadShape::Custom(CustomPadShape::SketchProfile { source }) = &attr.shape else {
+        return None;
+    };
+    let profile = signex_bake::closed_profiles::profile_of(sketch, *source.first()?)?;
+    Some(profile.edges)
 }
 
 fn point_at(sketch: &SketchData, id: SketchEntityId) -> Option<Point2> {

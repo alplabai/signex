@@ -391,6 +391,42 @@ carries the pad, and its custom shape is traced from the loop. Picking Pad on
 any edge of the loop does the same, and an edge of that loop reads Pad. Another
 role on the loop removes the pad. A Point stays a simple pad.
 
+### Custom pads from profiles {#custom-pads-from-profiles}
+
+A custom pad shape is authored in sketch mode only (mockup row 219): the
+Pads view shows it as "Custom (from sketch)" and links to the profile, and no
+outline editor exists. What a profile pad bakes as:
+
+- A plain axis-aligned rectangle (four lines) bakes as a Rect pad at the
+  profile's centre, an axis-aligned slot (two lines, two arcs, the board's
+  slot rule) as an Oval pad. Any other outline, and a turned one, bakes as a
+  custom pad whose points are relative to the pad's own point.
+- A pattern of a profile pad bakes every instance with the source's outline,
+  moved by the pattern, as its own pad; "This pad" overrides apply as for any
+  patterned pad.
+- A profile that does not close, branches or crosses itself bakes no pad.
+  An open one gives one warning per gap naming its place, as the other
+  profiles do (`ProfileAttr::Pad`); a crossing one gives the custom-outline
+  fault.
+- Pad Actions ▸ Custom Pad selects the pad's source profile in sketch mode;
+  the profile and its pad are linked as in "Pads and the sketch".
+- The **Bake as list** in the Roles section lists each profile pad as
+  Profile · No. · Name · Bakes as (Rect, Oval or Custom); the Name is typed
+  there. The pad's name is stored on its `PadAttr` as `name`, written only
+  when set, which needs `snxfpt/1.9` (`SketchData::has_pad_name`, a trigger
+  of `FootprintFile::needs_1_9`). The baked library pad keeps no name and no
+  net.
+- While any profile is open the mode bar says "Open profile · nothing bakes",
+  the canvas rings each open end, and Bake stays in sketch mode and shows
+  the ends. The bake warning names the pad by number and, when set, name.
+- In the Pads view a custom pad reads "Custom (from sketch)" with its size,
+  read-only, and Edit in sketch ▸ to its profile; the shape picker lists Oval.
+  Picking another shape on a pad drawn from a profile asks "Replace outline /
+  Keep outline": Keep drops the pick, Replace gives the pad the picked shape
+  (one undo step) and frees the profile. Other field edits keep the outline.
+- Opening a footprint never rebakes it: a stored pad stays as stored, and the
+  document stays clean, until the user rebakes and saves.
+
 ## Parameters {#parameters}
 
 A sketch's parameters are named values its expressions read: dimensions,

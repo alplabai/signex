@@ -16,6 +16,7 @@ mod attempt;
 #[cfg(test)]
 mod attempt_tests;
 mod context_menu;
+mod custom_shape;
 mod geometry;
 mod layer_graphics;
 #[cfg(test)]
@@ -26,9 +27,12 @@ mod pad_reset;
 mod pad_scope;
 mod selection;
 mod sketch;
+#[cfg(test)]
+mod stored_profile_pad_tests;
 mod view;
 
 pub(crate) use active_bar::{apply_filter_preset, capture_filter_preset};
+pub(crate) use custom_shape::hold_custom_shape_change;
 pub(crate) use pad_reset::reset_overrides;
 pub(crate) use pad_scope::hold_patterned_pad_edit;
 pub(crate) use sketch::pattern_kind::kind_picked as pattern_kind_picked;
@@ -398,6 +402,16 @@ fn route_primitive_edit(editor: &mut crate::app::FootprintDocument, msg: Footpri
             pad_scope::apply(editor, PadScope::Cancel);
         }
         FootprintEditorMsg::PadScopeAnswered(scope) => pad_scope::apply(editor, scope),
+        // Esc answers an open "Replace outline / Keep outline" with Keep.
+        FootprintEditorMsg::ToolEscape if editor.state.custom_shape_change.is_some() => {
+            custom_shape::apply(editor, false)
+        }
+        FootprintEditorMsg::CustomShapeChangeAnswered(replace) => {
+            custom_shape::apply(editor, replace)
+        }
+        FootprintEditorMsg::SketchProfilePadNameEdited { seed, name } => {
+            sketch::profile_roles::set_pad_name(editor, seed, name)
+        }
         FootprintEditorMsg::SelectLayerGraphics(..) | FootprintEditorMsg::SelectBoxed { .. } => {
             layer_graphics::apply(editor, msg)
         }
@@ -764,6 +778,9 @@ fn mutates_footprint_state(msg: &FootprintEditorMsg) -> bool {
         // This pad / All pads records its own step (`record_edit`) when it
         // changes the sketch; Cancel changes nothing.
         PadScopeAnswered(_) => false,
+        // Replace outline records its own step (`record_edit`); Keep
+        // changes nothing. The name records its own step, coalesced.
+        CustomShapeChangeAnswered(_) | SketchProfilePadNameEdited { .. } => false,
         // Close gap records its own step (`record_edit`), only when it joins.
         SketchCloseGapRequested { .. } => false,
         // Likewise, only when they change the sketch.
