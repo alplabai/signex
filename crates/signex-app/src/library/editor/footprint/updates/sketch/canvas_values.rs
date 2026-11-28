@@ -54,6 +54,10 @@ pub(in crate::library::editor::footprint::updates) fn apply(
             let ids = conflict_entities(editor);
             select_entities(editor, ids)
         }
+        SketchCanvasMsg::SuppressionChanged {
+            constraint,
+            suppressed,
+        } => super::suppress::set(editor, constraint, suppressed),
         SketchCanvasMsg::ConstraintDeleted(id) => delete_constraint(editor, id),
         SketchCanvasMsg::ParameterRequested(id) => request_parameter(editor, id),
         SketchCanvasMsg::PatternSelected(array) => select_pattern(editor, array),

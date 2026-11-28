@@ -449,13 +449,23 @@ a language change, because a canvas cannot read the catalog.
 A right-click on a constraint's glyph or value (Select tool) opens one
 menu at the click: Edit value, Make parameter and Convert to reference
 (dimensions only; a reference shows Make driving instead, see
-[Reference dimensions](#reference-dimensions)), Suppress, Select
-constrained entities, Show conflicts (only when the constraint is in a
-conflict; it selects every entity of the conflict) and Delete. Make
-parameter hands the dimension to the sketch parameters table, and is
-greyed when the value already is a parameter. Suppress is greyed with a
-tooltip that says why: the sketch file cannot store a suppressed
-constraint yet (see `DECISIONS.md`). Esc closes the menu first. A right-click anywhere
+[Reference dimensions](#reference-dimensions)), Suppress (Unsuppress on a
+suppressed constraint), Select constrained entities, Show conflicts (only
+when the constraint is in a conflict; it selects every entity of the
+conflict) and Delete. Make parameter hands the dimension to the sketch
+parameters table, and is greyed when the value already is a parameter.
+
+Suppress (Caner 2026-11-28, #2687) switches the constraint off as one undo
+step, solved and baked like every sketch edit; Unsuppress switches it on
+again, and one that would over-constrain the sketch is reverted with its
+conflict named and leaves no step. A suppressed constraint draws in the
+reference-constraint dim style (the reference ink; a dimension's label and
+line dashed) with its glyph struck through. A Properties conflict row has a
+Suppressed check box that does the same. On a board sketch Suppress is
+greyed with its reason and the check box is not drawn: only the footprint
+file stores the flag (`SketchHost::can_suppress_constraints`; storage:
+[Suppressed constraints in the file](#suppressed-constraints-in-the-file)).
+Esc closes the menu first. A right-click anywhere
 else keeps its behaviour: it cancels a tool, pans, or opens the footprint
 context menu.
 

@@ -78,8 +78,12 @@ pub(crate) enum GlyphTarget {
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum GlyphFace {
     /// A relation's mark in a small upright pill; the coincident mark is
-    /// a dot.
-    Mark { text: &'static str },
+    /// a dot. A suppressed one (#2687) draws in the reference ink, struck
+    /// through.
+    Mark {
+        text: &'static str,
+        suppressed: bool,
+    },
     /// A value on the drawing (`name · value`), or the text being typed.
     Value {
         text: String,
@@ -88,6 +92,9 @@ pub(crate) enum GlyphFace {
         /// A reference (driven) dimension: dashed, in the reference ink,
         /// showing the value it measures.
         reference: bool,
+        /// A suppressed dimension (#2687): drawn as a reference is, its
+        /// value struck through.
+        suppressed: bool,
         /// The dimension line, from one measured end to the other, in
         /// canvas pixels; `None` for an angle and a pattern value.
         span: Option<(Point, Point)>,
@@ -387,7 +394,10 @@ fn constraint_glyph(
     let Some(text) = value_text(c, l, params) else {
         return Some(Glyph {
             target,
-            face: GlyphFace::Mark { text: mark },
+            face: GlyphFace::Mark {
+                text: mark,
+                suppressed: c.suppressed,
+            },
             anchor,
             rect: mark_rect(anchor, mark),
         });
@@ -408,6 +418,7 @@ fn constraint_glyph(
             editing: edit.is_some(),
             invalid: edit.is_some_and(|e| e.invalid),
             reference: l.sketch.is_driven(c.id),
+            suppressed: c.suppressed,
             span,
         },
         anchor,
@@ -535,6 +546,7 @@ fn pattern_glyphs(
                 editing: edit.is_some(),
                 invalid: edit.is_some_and(|e| e.invalid),
                 reference: false,
+                suppressed: false,
                 span: None,
             },
             anchor: value_anchor,

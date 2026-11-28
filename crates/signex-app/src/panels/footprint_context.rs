@@ -32,6 +32,9 @@ pub struct FootprintEditorPanelContext {
     /// is back at its last good solve; these rows say why the edit did not
     /// stick. Empty after any edit or solve that succeeds.
     pub rejected_conflicts: Vec<RejectedConflictSummary>,
+    /// The sketch's suppressed constraints: a conflict row's Suppressed
+    /// check box reads it (#2687).
+    pub suppressed_constraints: Vec<signex_sketch::id::ConstraintId>,
     /// The conflict the DOF card suggests removing (mockup row 179).
     pub conflict_suggestion: Option<super::ConflictSuggestion>,
     /// Read-only summary of the selected pad — populated when in

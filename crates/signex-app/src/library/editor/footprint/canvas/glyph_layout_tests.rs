@@ -193,7 +193,13 @@ fn relations_draw_the_mockup_marks() {
             .iter()
             .find(|g| g.constraint() == Some(id))
             .expect("glyph");
-        assert_eq!(glyph.face, GlyphFace::Mark { text: mark });
+        assert_eq!(
+            glyph.face,
+            GlyphFace::Mark {
+                text: mark,
+                suppressed: false
+            }
+        );
         assert_eq!(
             glyph_at(
                 &glyphs,
@@ -305,4 +311,25 @@ fn a_mirror_glyph_selects_like_a_pattern() {
         Some(GlyphTarget::Pattern(mirror)),
         "a click on the mirror glyph hits it"
     );
+}
+
+/// #2687: a suppressed dimension's value glyph says so (it draws in the
+/// reference look, struck through); a driving one does not.
+#[test]
+fn a_suppressed_dimension_value_is_marked_suppressed() {
+    let (mut sketch, id) = sketch(DimTarget::Literal(0.7));
+    let suppressed_of = |sketch: &SketchData| {
+        let glyphs = glyphs_of(sketch);
+        let glyph = glyphs
+            .iter()
+            .find(|g| g.constraint() == Some(id))
+            .expect("glyph");
+        match glyph.face {
+            GlyphFace::Value { suppressed, .. } => suppressed,
+            ref other => panic!("a value: {other:?}"),
+        }
+    };
+    assert!(!suppressed_of(&sketch));
+    assert!(sketch.set_suppressed(id, true));
+    assert!(suppressed_of(&sketch));
 }

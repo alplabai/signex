@@ -4,11 +4,12 @@
 //! row's focus entity; hovering isolates the constraint's glyph on the canvas.
 //! Each row has Remove; a dimension's row also has Convert to reference
 //! (mockup row 187, item E4), which keeps it as a measurement that never drives.
+//! On a footprint sketch each row has a Suppressed check box (#2687).
 
 use iced::widget::{container, mouse_area};
 use iced::{Background, Element, Length, Theme, Widget};
 use signex_i18n::{ids, t};
-use signex_widgets::{button, raw, text};
+use signex_widgets::{CheckboxLabel as _, button, checkbox, raw, text};
 
 use super::super::{OverConstraintSummary, PanelMsg, RejectedConflictSummary, SketchFixMsg};
 use crate::styles::{Spacing, TypeScale};
@@ -82,9 +83,12 @@ fn danger_text(label: String) -> iced::widget::Text<'static, Theme> {
         })
 }
 
-/// One clickable (when it has a focus entity) conflict row.
+/// One clickable (when it has a focus entity) conflict row. `suppressed`:
+/// the state its Suppressed check box shows; `None` draws no box (a board
+/// sketch).
 pub(super) fn conflict_row<'a>(
     row: &ConflictRowView,
+    suppressed: Option<bool>,
     i18n: &signex_i18n::I18n,
 ) -> Element<'a, PanelMsg> {
     let inner: Element<'a, PanelMsg> = match row.focus {
@@ -108,6 +112,9 @@ pub(super) fn conflict_row<'a>(
     let mut line = iced::widget::row![inner]
         .align_y(iced::Alignment::Center)
         .width(Length::Fill);
+    if let Some(suppressed) = suppressed {
+        line = line.push(suppressed_box(constraint, suppressed, i18n));
+    }
     if row.dimension {
         line = line.push(convert_button(constraint, i18n));
     }
@@ -117,6 +124,29 @@ pub(super) fn conflict_row<'a>(
             constraint: Some(constraint),
         })
         .on_exit(PanelMsg::FpEditorHoverOverConstraint { constraint: None })
+        .boxed()
+}
+
+/// The Suppressed check box (#2687): ticking it suppresses the row's
+/// constraint, clearing it switches the constraint on again; one undo step
+/// either way.
+fn suppressed_box<'a>(
+    constraint: ConstraintId,
+    suppressed: bool,
+    i18n: &signex_i18n::I18n,
+) -> Element<'a, PanelMsg> {
+    checkbox(suppressed)
+        .labelled(t!(i18n, ids::SKETCH_CANVAS_CONFLICT_SUPPRESSED))
+        .size(TS.body)
+        .text_size(TS.caption)
+        .spacing(SP.xs)
+        .style(crate::panels::form_look::checkbox_style)
+        .on_toggle(move |suppressed| {
+            PanelMsg::SketchFix(SketchFixMsg::ConflictSuppressToggled {
+                constraint,
+                suppressed,
+            })
+        })
         .boxed()
 }
 

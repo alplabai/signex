@@ -200,8 +200,11 @@ fn conflict_rows<'a>(
         t!(cx.i18n, ids::EDITORS_FP_PROPS_CONFLICTS),
         cx.tokens,
     ));
+    // The Suppressed check box: footprint sketch only (#2687).
+    let can_suppress = fp.sketch_host.can_suppress_constraints();
     for row in rows.iter().take(conflicts::MAX_ROWS) {
-        col = col.push(conflicts::conflict_row(row, cx.i18n));
+        let suppressed = can_suppress.then(|| fp.suppressed_constraints.contains(&row.constraint));
+        col = col.push(conflicts::conflict_row(row, suppressed, cx.i18n));
     }
     if rows.len() > conflicts::MAX_ROWS {
         col = col.push(more_rows(cx, rows.len() - conflicts::MAX_ROWS));

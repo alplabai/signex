@@ -51,6 +51,12 @@ pub enum SketchCanvasMsg {
     ConstrainedEntitiesSelected(ConstraintId),
     /// Show conflicts: select every entity of the conflict.
     ConflictsShown(ConstraintId),
+    /// Suppress (`suppressed`) or Unsuppress, from the menu or the
+    /// Properties constraint row (#2687).
+    SuppressionChanged {
+        constraint: ConstraintId,
+        suppressed: bool,
+    },
     /// Delete, from the menu or a Properties conflict row.
     ConstraintDeleted(ConstraintId),
     /// Make parameter, handed to the sketch parameters table.

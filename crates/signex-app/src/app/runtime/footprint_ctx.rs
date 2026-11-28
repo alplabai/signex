@@ -650,6 +650,14 @@ pub(super) fn build_footprint_editor_panel_ctx(
             &editor.state.conflict,
         ),
         conflict_suggestion: build_conflict_suggestion(editor),
+        suppressed_constraints: editor
+            .primitive()
+            .sketch
+            .iter()
+            .flat_map(|s| s.constraints.iter())
+            .filter(|c| c.suppressed)
+            .map(|c| c.id)
+            .collect(),
         selected_pad,
         selected_pad_count: editor
             .state

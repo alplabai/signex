@@ -1748,6 +1748,14 @@ to rename or delete a parameter. **Make parameter** on a dimension names its
 value. The footprint sketch has the same table
 ([FOOTPRINT_SKETCH.md](FOOTPRINT_SKETCH.md#parameters)).
 
+Right-click a constraint's mark or value for its menu. In the footprint
+sketch, **Suppress** switches a constraint off for now, to see what the sketch does
+without it: the solver and the bake ignore it, and it draws dimmed and
+struck through. **Unsuppress** (or clearing **Suppressed** on its
+Properties conflict row) switches it on again. Each is one undo step, and
+the setting is saved with the footprint. A board sketch cannot suppress a
+constraint yet.
+
 Two other ways to get an outline:
 
 - **File ▸ Import ▸ DXF as Board Outline…** reads the outline from a DXF
