@@ -7,8 +7,8 @@
 use iced::{Point, Rectangle, Size};
 use signex_i18n::{I18n, ids, t};
 use signex_widgets::property_illustration::{
-    Anchor, Callout, Illustration, Ink, Paint, Part, Primitive, Style, TextLabel, TextRole, Tint,
-    Weight,
+    Anchor, Callout, Illustration, Ink, Leader, Paint, Part, Primitive, Style, TextLabel, TextRole,
+    Tint, Weight,
 };
 
 use super::fields;
@@ -30,12 +30,17 @@ const COARSE_DOT_RADIUS: f32 = 1.1;
 const CROSS_ARM: f32 = 5.0;
 /// Bounds of a drawn radius, so a tiny or huge setting still reads.
 const MIN_RADIUS: f32 = 3.0;
-const MAX_SNAP_RADIUS: f32 = 34.0;
+const MAX_SNAP_RADIUS: f32 = 30.0;
 const MAX_AXIS_HALF: f32 = 18.0;
 /// Where the Step callout and the axis callout sit.
 const STEP_Y: f32 = VIEW_H - 8.0;
 const AXIS_CALLOUT_X: f32 = VIEW_W - 12.0;
 const LABEL_GAP: f32 = 4.0;
+/// How far the Snap Distance label's centre line sits above the circle's
+/// top, so the label clears the circle at every dock width (#3008).
+const SNAP_LABEL_RISE: f32 = LABEL_GAP * 3.0;
+/// The share of the radius that puts the leader dot on the circle at 45°.
+const DIAGONAL: f32 = std::f32::consts::FRAC_1_SQRT_2;
 /// The coarse grid is drawn only for multipliers in this range.
 const COARSE_RANGE: std::ops::RangeInclusive<u32> = 2..=12;
 
@@ -215,15 +220,10 @@ fn snap_parts(radius: f32, snaps_to_grid: bool, i18n: &I18n) -> Vec<Part> {
         .linked(fields::SNAP_DISTANCE)
         .requires(fields::SNAPPING_ON),
     );
-    let edge = Point::new(cursor.x + radius, cursor.y);
     parts.push(
-        Part::callout(
-            Callout::new(cursor, edge)
-                .label(t!(i18n, ids::EDITORS_FP_PROPS_SNAP_DISTANCE))
-                .label_at(Point::new(edge.x + LABEL_GAP, cursor.y), Anchor::Start),
-        )
-        .linked(fields::SNAP_DISTANCE)
-        .requires(fields::SNAPPING_ON),
+        Part::leader(snap_leader(cursor, radius, i18n))
+            .linked(fields::SNAP_DISTANCE)
+            .requires(fields::SNAPPING_ON),
     );
     let target = Point::new(
         ORIGIN.x + CURSOR_CELLS.0.round() * CELL,
@@ -244,4 +244,20 @@ fn snap_parts(radius: f32, snaps_to_grid: bool, i18n: &I18n) -> Vec<Part> {
         );
     }
     parts
+}
+
+/// The Snap Distance leader: a dot on the circle at its upper right, a line
+/// out to the label above the circle, so the label never sits on the
+/// circle, the cursor or the grid point it snaps to (mockup row 124).
+fn snap_leader(cursor: Point, radius: f32, i18n: &I18n) -> Leader {
+    let at = Point::new(
+        cursor.x + radius * DIAGONAL,
+        cursor.y - radius * DIAGONAL,
+    );
+    Leader {
+        at,
+        label_at: Point::new(at.x + LABEL_GAP, cursor.y - radius - SNAP_LABEL_RISE),
+        label: t!(i18n, ids::EDITORS_FP_PROPS_SNAP_DISTANCE).into(),
+        anchor: Anchor::Start,
+    }
 }

@@ -776,3 +776,114 @@ fn a_selected_silk_graphic_is_the_silk_body() {
         assert!(has(&texts, label), "{label:?} missing: {texts:#?}");
     }
 }
+
+/// #3008, mockup row 124: a generated feature's header label and the note at
+/// the right of its header line never overlap, at the narrow and the default
+/// dock width, with the longest note ("needs a 3D body or fab outline").
+#[test]
+fn the_generated_feature_headers_clear_their_notes() {
+    let app = app_with_eight_pads();
+    let mut fp = panel_ctx(&app);
+    fp.generated.silk_outline = true;
+    fp.generated.assembly_outline = true;
+    fp.body_extent_mm = None;
+    fp.auto_fit_courtyard = true;
+    fp.courtyard_extent_mm = Some([-3.5, -2.7, 3.5, 2.7]);
+    let headers = [
+        "Courtyard (generated)",
+        "Silkscreen outline",
+        "Assembly outline",
+    ];
+    let notes = ["needs a 3D body or fab outline", "7.00 × 5.40 mm"];
+    for width in [220.0, 300.0] {
+        let laid: Vec<LaidOutText> = lay_out_texts(body(&app, &fp), iced::Size::new(width, 4000.0))
+            .into_iter()
+            .map(|mut t| {
+                t.text = t.text.replace(['\u{2068}', '\u{2069}'], "");
+                t
+            })
+            .collect();
+        let of = |label: &str| -> Vec<iced::Rectangle> {
+            laid.iter()
+                .filter(|t| t.text == label)
+                .map(|t| t.bounds)
+                .collect()
+        };
+        for header in headers {
+            let header_rects = of(header);
+            assert!(!header_rects.is_empty(), "{header:?} missing at {width}");
+            for note in notes {
+                let note_rects = of(note);
+                assert!(!note_rects.is_empty(), "{note:?} missing at {width}");
+                for h in &header_rects {
+                    for n in &note_rects {
+                        assert!(
+                            h.intersection(n).is_none(),
+                            "at {width}: {header:?} {h:?} runs into {note:?} {n:?}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// #3008, mockup row 124: the Snap Distance label is led out above the snap
+/// circle, clear of the circle, the cursor and its target, at every drawn
+/// radius and at the narrow and default dock widths.
+#[test]
+fn the_snap_distance_label_clears_the_snap_drawing() {
+    use signex_widgets::property_illustration::{Fit, Primitive};
+    let app = app_with_eight_pads();
+    let mut fp = panel_ctx(&app);
+    fp.snapping_mode = SnappingMode::AllLayers;
+    let i18n = signex_i18n::I18n::en_us();
+    // The canvas estimate of a caption's box (`callout_layout`): a wide
+    // advance and the canvas line height, at the caption size.
+    let caption = crate::styles::TypeScale::DEFAULT.caption;
+    let (advance, line) = (0.58 * caption, 1.3 * caption);
+    for snap_mm in [0.01, 0.1, 0.3, 1.0, 10.0] {
+        fp.snap_options.snap_distance_mm = snap_mm;
+        let ill = super::snap_illustration::illustration(&fp, &i18n);
+        let parts: Vec<_> = ill.visible_parts().collect();
+        let leader = parts
+            .iter()
+            .find_map(|p| match &p.primitive {
+                Primitive::Leader(l) => Some(l.clone()),
+                _ => None,
+            })
+            .expect("the Snap Distance leader");
+        let circle = parts
+            .iter()
+            .find_map(|p| match &p.primitive {
+                Primitive::Circle { center, radius }
+                    if p.is_linked_to(&super::fields::SNAP_DISTANCE) =>
+                {
+                    Some((*center, *radius))
+                }
+                _ => None,
+            })
+            .expect("the snap circle");
+        let (center, radius) = circle;
+        for width in [220.0, 300.0] {
+            let height = signex_widgets::property_illustration::DEFAULT_HEIGHT_EM * caption;
+            let fit = Fit::new(ill.view_size(), iced::Size::new(width, height));
+            let end = fit.point(leader.label_at);
+            let label = iced::Rectangle::new(
+                iced::Point::new(end.x, end.y - line / 2.0),
+                iced::Size::new(leader.label.as_str().chars().count() as f32 * advance, line),
+            );
+            let c = fit.point(center);
+            let r = fit.length(radius);
+            let drawing = iced::Rectangle::new(
+                iced::Point::new(c.x - r, c.y - r),
+                iced::Size::new(2.0 * r, 2.0 * r),
+            );
+            assert!(
+                label.y + label.height <= drawing.y,
+                "{snap_mm} mm at {width}: the label {label:?} sits on the circle {drawing:?}"
+            );
+            assert!(label.y >= 0.0, "{snap_mm} mm at {width}: above the view {label:?}");
+        }
+    }
+}
