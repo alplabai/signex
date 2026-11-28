@@ -118,6 +118,51 @@ run_case document_view_assign fail slots.rs "$(in_fn 'self.document_view = view;
 run_case view_field_reads pass slots.rs "$(in_fn 'let _ = self.document_view.preview.is_some();
         let _ = (self.document_view.window_panel_ctx.get(&id), self.document_view.history.clone());
         let n = self.document_view.raster_queue.generation;')"
+# The `+= 1` and `.push(row)` forms of a document_state.panel_ctx write,
+# pinned on their own (#3104 item 3).
+run_case document_state_panel_ctx_compound fail slots.rs "$(in_fn 'self.document_state.panel_ctx.sym_count += 1;')"
+run_case document_state_panel_ctx_push fail slots.rs "$(in_fn 'self.document_state.panel_ctx.projects.push(row);')"
+# A std trait method taking `&mut self` on the whole field: derived or
+# blanket, so no `impl` block in the crate names it (#3104 item 2).
+run_case state_clone_from fail slots.rs "$(in_fn 'self.document_state.clone_from(&s);')"
+run_case view_clone_from fail slots.rs "$(in_fn 'self.document_view.clone_from(&v);')"
+run_case view_as_mut fail slots.rs "$(in_fn 'let v = self.document_view.as_mut();')"
+run_case view_add_assign_split fail slots.rs "$(in_fn 'self
+            .document_view
+            .add_assign(x);')"
+run_case whole_field_reads pass slots.rs "$(in_fn 'let _ = (self.document_state.clone(), self.document_view.clone());
+        self.document_view.panel_ctx.clone_from(&ctx);
+        let _ = self.document_view.as_ref();')"
+# A destructure of `self` that binds document_state or document_view, which
+# the writes through the binding then hide (#3104 item 2).
+run_case destructure_view fail slots.rs "$(in_fn 'let Signex { document_view, .. } = self;
+        document_view.preview = None;')"
+run_case destructure_state_self fail slots.rs "$(in_fn 'let Self { document_state, .. } = self;
+        document_state.active_tab = 0;')"
+run_case destructure_view_renamed fail slots.rs "$(in_fn 'let crate::app::Signex { document_view: v, .. } = self;
+        v.preview = None;')"
+run_case destructure_ref_mut fail slots.rs "$(in_fn 'let Signex { ref mut document_state, .. } = *self;')"
+run_case destructure_in_match fail slots.rs "$(in_fn 'match self { Signex { document_view, .. } => document_view.preview = None }')"
+run_case destructure_reads pass slots.rs "$(in_fn 'let Signex { interaction_state, .. } = self;
+        let Signex { ref document_view, .. } = *self;
+        let PanelInputs { document_view, .. } = inputs;')"
+# `&mut self` methods of DocumentViewState, collected like DocumentState's
+# (#3104 item 1); a name that is `&mut` there and `&self` on DocumentState
+# stays a read on document_state.
+VIEW_IMPL='impl DocumentViewState {
+    pub(crate) fn reset(&mut self) {}
+    pub(crate) fn peek(&mut self) {}
+    pub(crate) fn summary(&self) -> bool { true }
+}'
+run_case view_mut_method fail slots.rs "$(in_fn 'self.document_view.reset();')" app/state/view.rs "$VIEW_IMPL"
+run_case view_mut_split fail slots.rs "$(in_fn 'self
+            .document_view
+            .reset();')" app/state/view.rs "$VIEW_IMPL"
+run_case view_mut_by_path fail slots.rs "$(in_fn 'DocumentViewState::reset(&mut v);')" app/state/view.rs "$VIEW_IMPL"
+run_case view_mut_as_value fail slots.rs "$(in_fn 'let f = crate::app::DocumentViewState::reset;')" app/state/view.rs "$VIEW_IMPL"
+run_case view_ref_method pass slots.rs "$(in_fn 'let _ = self.document_view.summary();')" app/state/view.rs "$VIEW_IMPL"
+run_case view_mut_name_on_state pass slots.rs "$(in_fn 'let _ = self.document_state.peek();')" app/state/view.rs "$VIEW_IMPL"
+run_case view_mut_name_elsewhere pass slots.rs "$(in_fn 'slot.reset(); self.reset();')" app/state/view.rs "$VIEW_IMPL"
 # Marks and engine-map methods, as a call, a path call and a value.
 for mark in insert_engine remove_engine clear_active_engine mark_document_dirty \
   mark_document_dirty_display_only mark_history_edit_dirty mark_document_clean \
