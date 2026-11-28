@@ -535,4 +535,8 @@ define_ids! {
     EDITORS_SYMBOL_READ_ONLY_REPAIRED = "editors-symbol-read-only-repaired";
     EDITORS_SYMBOL_PIN_TEXT_REFUSED = "editors-symbol-pin-text-refused";
     EDITORS_SYMBOL_REPAIRED_WRITE_REFUSED = "editors-symbol-repaired-write-refused";
+    EDITORS_SYMBOL_PIN_COLUMN_NUMBER = "editors-symbol-pin-column-number";
+    EDITORS_SYMBOL_PIN_COLUMN_NAME = "editors-symbol-pin-column-name";
+    EDITORS_SYMBOL_PIN_COLUMN_DESCRIPTION = "editors-symbol-pin-column-description";
+    EDITORS_SYMBOL_PIN_COLUMN_FUNCTION = "editors-symbol-pin-column-function";
 }
