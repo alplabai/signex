@@ -142,9 +142,15 @@ impl BodyWrite<'_> {
 }
 
 /// After a parse: a `snxsch/1.6` sheet (or a newer one naming a holder) waits
-/// for its project's bodies. A holder key in an older file is not ours and is
-/// kept as a foreign manifest key.
+/// for its project's bodies when a part of it has none in the file. A 1.6
+/// sheet with no such part needs nothing from its project and stays
+/// editable. A holder key in an older file is not ours and is kept as a
+/// foreign manifest key.
 pub(super) fn on_read(sheet: &mut SchematicSheet, format: &str, body_table: Option<String>) {
+    if format == SNXSCH_FORMAT_PROJECT_BODIES && !a_part_lacks_its_body(sheet) {
+        sheet.unknown.body_table = body_table;
+        return;
+    }
     let refs_only = format == SNXSCH_FORMAT_PROJECT_BODIES
         || (SNXSCH_VERSION.is_newer_minor(format) && body_table.is_some());
     if refs_only {
@@ -156,6 +162,14 @@ pub(super) fn on_read(sheet: &mut SchematicSheet, format: &str, body_table: Opti
             .manifest
             .insert_value(BODY_TABLE_KEY, toml::Value::String(value));
     }
+}
+
+/// Whether a part of `sheet` draws with a body the sheet does not hold.
+fn a_part_lacks_its_body(sheet: &SchematicSheet) -> bool {
+    sheet
+        .symbols
+        .iter()
+        .any(|symbol| sheet.body_of(symbol).is_none())
 }
 
 #[cfg(test)]

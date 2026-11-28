@@ -151,8 +151,9 @@ impl Signex {
                     ))
                 } else if !exists && signex_types::variables::is_reserved_variable_name(&name) {
                     let id = signex_i18n::ids::PROJECT_PARAMETER_NOT_ADDED_RESERVED;
-                    let line = signex_i18n::t!(self.ui_state.i18n, id, "name" => name.clone());
-                    Some(line.into_string())
+                    // A Messages line: plain text, no bidi isolation marks.
+                    let name = signex_i18n::Arg::from(name.clone());
+                    Some(self.ui_state.i18n.message_plain(id, &[("name", name)]))
                 } else {
                     None
                 };

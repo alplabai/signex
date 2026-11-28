@@ -227,3 +227,21 @@ fn a_foreign_body_table_key_is_replaced_not_repeated() {
     assert!(text.contains("body_table = \"Proj.snxprj\""), "{text}");
     assert!(SnxSchematic::parse(&text).is_ok());
 }
+
+/// A 1.6 sheet with no part needs no body from its project: it opens for
+/// editing and a save writes the lowest token its content needs.
+#[test]
+fn a_1_6_sheet_with_no_part_opens_for_editing() {
+    let token = crate::format::SNXSCH_FORMAT_PROJECT_BODIES;
+    let (sheet, _) = sheet_with_part();
+    let mut empty = sheet;
+    empty.symbols.clear();
+    empty.lib_symbols.clear();
+    let plain = SnxSchematic::new(empty).write_string().unwrap();
+    let first = format!("format = \"{SNXSCH_FORMAT_V1}\"\n");
+    let text = plain.replacen(&first, &format!("format = \"{token}\"\n"), 1);
+    let read = SnxSchematic::parse(&text).unwrap();
+    assert!(!read.sheet.unknown.bodies_pending);
+    assert!(!read.sheet.is_read_only());
+    assert!(read.write_string().unwrap().starts_with(&first));
+}

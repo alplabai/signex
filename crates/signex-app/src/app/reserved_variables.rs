@@ -7,7 +7,7 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use signex_i18n::{I18n, ids, t};
+use signex_i18n::{Arg, I18n, ids};
 use signex_types::variables::reserved_variable_names;
 
 /// The Messages lines for the reserved names among the variables of the
@@ -20,7 +20,11 @@ pub(crate) fn sheet_lines(
     let file = path.file_name().unwrap_or_default().to_string_lossy();
     let line = |name: &str| {
         let id = ids::PROPERTIES_SHEET_VARIABLE_RESERVED_ON_OPEN;
-        t!(i18n, id, "file" => file.to_string(), "name" => name.to_string()).into_string()
+        let args = [
+            ("file", Arg::from(file.to_string())),
+            ("name", Arg::from(name.to_string())),
+        ];
+        i18n.message_plain(id, &args)
     };
     reserved_variable_names(variables)
         .into_iter()
@@ -37,7 +41,11 @@ pub(crate) fn project_lines(
 ) -> Vec<String> {
     let line = |name: &str| {
         let id = ids::PROJECT_PARAMETER_RESERVED_ON_OPEN;
-        t!(i18n, id, "project" => project.to_string(), "name" => name.to_string()).into_string()
+        let args = [
+            ("project", Arg::from(project.to_string())),
+            ("name", Arg::from(name.to_string())),
+        ];
+        i18n.message_plain(id, &args)
     };
     reserved_variable_names(parameters)
         .into_iter()

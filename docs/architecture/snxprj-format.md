@@ -494,7 +494,8 @@ placement. `ProjectData.lib_symbols` (`ProjectLibSymbols`) is that table:
   nothing is added to it; its 1.6 sheets stay read-only.
 
 **Sheets.** A sheet saved as part of its project (`format::BodyStorage::Project`)
-writes `snxsch/1.6`: no `[extras.sheet.lib_symbols]`, every symbol's
+writes `snxsch/1.6`: no body under `[extras.sheet.lib_symbols]` (the
+empty table stays where `[extras.sheet]` is written at all), every symbol's
 `body_ref`, and the manifest key `body_table`, the `.snxprj` relative to the
 sheet's folder (`"Proj.snxprj"`, `"../Proj.snxprj"`). The writer is a pure
 function of the sheet and that input, and refuses when the table lacks a body

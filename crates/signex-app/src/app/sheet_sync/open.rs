@@ -160,11 +160,14 @@ impl Signex {
                 state.entries = Some(entries);
             }
             Err(problem) => {
-                // Said once per new problem: refreshes repeat it.
+                // Said once per new problem: refreshes repeat it. The sheet
+                // is named by its file name, so a long folder path does not
+                // push the reason past the Messages line's length cap.
                 if state.problem.as_ref() != Some(&problem) {
+                    let child = state.child_path.file_name().unwrap_or_default();
                     crate::diagnostics::log_warning(format!(
                         "{LABEL}: no preview for {}: {}",
-                        state.child_path.display(),
+                        child.to_string_lossy(),
                         super::apply::english(&problem)
                     ));
                 }

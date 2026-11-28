@@ -108,8 +108,9 @@ impl Signex {
         // A new `pi` would never be read (#2684); one the file has stays.
         if !exists && signex_types::variables::is_reserved_variable_name(name) {
             let id = signex_i18n::ids::PROPERTIES_SHEET_VARIABLE_NAME_RESERVED;
-            let why = signex_i18n::t!(self.ui_state.i18n, id, "name" => name.to_string());
-            return Err(why.into_string());
+            // A refusal and a Messages line: plain text, no isolation marks.
+            let name = signex_i18n::Arg::from(name.to_string());
+            return Err(self.ui_state.i18n.message_plain(id, &[("name", name)]));
         }
         let command = signex_engine::Command::SetSheetVariable {
             name: name.to_string(),

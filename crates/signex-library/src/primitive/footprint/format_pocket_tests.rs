@@ -148,8 +148,13 @@ fn a_footprint_without_a_depth_stays_snxfpt_1_1_byte_for_byte() {
         assert_eq!(file.format_token(), "snxfpt/1.1");
         let text = file.to_toml_string().expect("serialise");
         assert_eq!(token_line(&text), "snxfpt/1.1");
+        // The key itself, not a longer key that starts with it
+        // (`side_color` of the 3D body).
         for key in ["depth_mm", "depth_expr", "side"] {
-            assert!(!text.contains(key), "{key} written: {text}");
+            let written = [format!("\n{key} ="), format!(" {key} =")]
+                .iter()
+                .any(|needle| text.contains(needle.as_str()));
+            assert!(!written, "{key} written: {text}");
         }
         let again = FootprintFile::from_toml_str(&text)
             .expect("reads back")

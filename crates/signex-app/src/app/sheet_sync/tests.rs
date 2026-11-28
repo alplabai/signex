@@ -710,11 +710,12 @@ fn apply_after_the_parent_sheet_closed_is_refused_with_a_messages_line() {
     assert!(said, "the Messages panel names the closed parent sheet");
 }
 
-/// The Messages lines that say the dialog for `child` has no preview.
+/// The Messages lines that say the dialog for `child` has no preview; the
+/// line names the sheet by its file name.
 fn no_preview_lines(child: &std::path::Path, mark: Option<u64>) -> Vec<String> {
     let prefix = format!(
         "Synchronize Sheet Entries and Ports: no preview for {}:",
-        child.display()
+        child.file_name().unwrap_or_default().to_string_lossy()
     );
     crate::diagnostics::entries_since(mark)
         .entries

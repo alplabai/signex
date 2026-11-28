@@ -65,21 +65,41 @@ fn window_frame(v: &Views) -> Vec<signex_output::template::FramePrimitive> {
     slot.sheet_frame.clone()
 }
 
+/// `a`'s frame as the undocked window builds it: its context runs with its
+/// own sheet active (`refresh_window_panel_ctxs`), and a loose sheet's
+/// "N of M" lists the active sheet first, so it can differ from the main
+/// window's numbering of the same sheet.
+fn frame_in_window(v: &mut Views, w: f32, h: f32) -> Vec<signex_output::template::FramePrimitive> {
+    let mut frame = Vec::new();
+    drop(v.app.run_in_window(v.window, false, |app| {
+        frame = app.sheet_frame_for_active(w, h);
+        iced::Task::none()
+    }));
+    frame
+}
+
 /// The window and the pane draw `a`'s page as its engine holds it now: its
-/// paper, and its frame lowered for that paper.
-fn assert_views_follow(v: &Views, what: &str) {
+/// paper, and its frame lowered for that paper, each in its own window's
+/// context.
+fn assert_views_follow(v: &mut Views, what: &str) {
     let token = super::effective_paper_size(&paper_of(v));
     let (w, h) = crate::panels::paper_dimensions(&token);
-    let frame = v.app.sheet_frame_for_path(&v.a, w, h);
-    assert!(!frame.is_empty(), "{what}: the sheet has a frame");
+    let in_main = v.app.sheet_frame_for_path(&v.a, w, h);
+    let in_window = frame_in_window(v, w, h);
+    assert!(!in_main.is_empty(), "{what}: the sheet has a frame");
     let slots = [
-        ("window", &v.app.interaction_state.canvases[&v.window]),
+        (
+            "window",
+            &v.app.interaction_state.canvases[&v.window],
+            in_window,
+        ),
         (
             "tile pane",
             &v.app.interaction_state.tile_panes.schematic[&v.a],
+            in_main,
         ),
     ];
-    for (name, slot) in slots {
+    for (name, slot, frame) in slots {
         let drawn = (slot.paper_width_mm, slot.paper_height_mm);
         assert_eq!(drawn, (w, h), "{what}: the {name}'s paper");
         assert_eq!(slot.sheet_frame, frame, "{what}: the {name}'s frame");
@@ -96,7 +116,7 @@ fn a_paper_change_in_the_main_properties_reaches_the_window_and_the_pane() {
     assert_eq!(v.app.document_state.active_path.as_ref(), Some(&v.a));
     panel(&mut v.app, PanelMsg::SetPaperSize("A3".into()));
     assert!(paper_of(&v).starts_with("A3"), "{}", paper_of(&v));
-    assert_views_follow(&v, "the change");
+    assert_views_follow(&mut v, "the change");
     assert_ne!(
         v.app.interaction_state.canvases[&v.window].paper_width_mm,
         crate::panels::paper_dimensions("A4").0,
@@ -105,11 +125,11 @@ fn a_paper_change_in_the_main_properties_reaches_the_window_and_the_pane() {
 
     v.app.handle_undo_requested();
     assert!(paper_of(&v).starts_with("A4"), "{}", paper_of(&v));
-    assert_views_follow(&v, "its undo");
+    assert_views_follow(&mut v, "its undo");
 
     v.app.handle_redo_requested();
     assert!(paper_of(&v).starts_with("A3"), "{}", paper_of(&v));
-    assert_views_follow(&v, "its redo");
+    assert_views_follow(&mut v, "its redo");
 }
 
 #[test]
@@ -122,15 +142,15 @@ fn a_paper_change_by_path_reaches_the_window_and_the_pane() {
     };
     assert_eq!(v.app.execute_on_sheet(&a, set), Ok(true));
     assert_eq!(paper_of(&v), "A2");
-    assert_views_follow(&v, "the set by path");
+    assert_views_follow(&mut v, "the set by path");
 
     assert_eq!(v.app.step_sheet_on(&a, true), Ok(true));
     assert_eq!(paper_of(&v), "A4");
-    assert_views_follow(&v, "its undo by path");
+    assert_views_follow(&mut v, "its undo by path");
 
     assert_eq!(v.app.step_sheet_on(&a, false), Ok(true));
     assert_eq!(paper_of(&v), "A2");
-    assert_views_follow(&v, "its redo by path");
+    assert_views_follow(&mut v, "its redo by path");
 }
 
 /// A zone count change redraws the frame of every view too.
@@ -143,7 +163,7 @@ fn a_zone_change_reaches_the_window_and_the_pane() {
         PanelMsg::EditSheetFrame(SheetFrameEdit::VerticalZones(3)),
     );
     assert_eq!(sheet_of(&v).frame.vertical_zones, 3);
-    assert_views_follow(&v, "a zone change in Properties");
+    assert_views_follow(&mut v, "a zone change in Properties");
     assert_ne!(window_frame(&v), before, "the window's frame was rebuilt");
 
     let mut v = views(false);
@@ -152,6 +172,6 @@ fn a_zone_change_reaches_the_window_and_the_pane() {
     let settings = SheetFrameEdit::HorizontalZones(3).apply(sheet_of(&v).frame);
     let set = Command::SetSheetFrame { settings };
     assert_eq!(v.app.execute_on_sheet(&a, set), Ok(true));
-    assert_views_follow(&v, "a zone change by path");
+    assert_views_follow(&mut v, "a zone change by path");
     assert_ne!(window_frame(&v), before, "the window's frame was rebuilt");
 }

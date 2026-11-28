@@ -331,9 +331,12 @@ fn a_project_sheet_writes_refs_only_once_the_project_file_holds_its_bodies() {
     let second = std::fs::read_to_string(&rig.root).unwrap();
     assert!(second.starts_with("format = \"snxsch/1.6\""), "{second}");
     assert!(second.contains("body_table = \"Proj.snxprj\""), "{second}");
-    assert!(!second.contains("[extras.sheet.lib_symbols"), "{second}");
+    // No body is written: the empty `[extras.sheet.lib_symbols]` table a
+    // sheet with child sheets always carries holds no entry (#2212).
+    assert!(!second.contains("[extras.sheet.lib_symbols."), "{second}");
 
     let mut back = SnxSchematic::parse(&second).unwrap().sheet;
+    assert!(back.lib_symbols.is_empty(), "the file holds no body");
     assert!(back.is_read_only(), "no bodies until its project is read");
     let table = signex_types::project::parse_project(&rig.project)
         .unwrap()

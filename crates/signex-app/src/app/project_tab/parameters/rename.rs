@@ -142,8 +142,10 @@ impl Signex {
                 // A name refused for being a constant is said in Messages
                 // too, as the Add row says it (#2684).
                 if problem == ParameterNameProblem::Reserved {
+                    // A Messages line: plain text, no bidi isolation marks.
                     let words = problem_words(problem, &text, &self.ui_state.i18n);
-                    crate::diagnostics::log_warning(words.into_string());
+                    let plain = words.into_string().replace(['\u{2068}', '\u{2069}'], "");
+                    crate::diagnostics::log_warning(plain);
                 }
                 return;
             }
