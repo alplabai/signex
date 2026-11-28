@@ -906,6 +906,8 @@ pub use pin_labels::{
     PIN_NUMBER_ALONG_RATIO, PIN_NUMBER_OFFSET_MM, PinLabel, PinLabelKind, PinTextLayout,
     lower_pin_labels, pin_text_layout,
 };
+mod pin_marks;
+pub use pin_marks::{PIN_BUBBLE_RADIUS_MM, PIN_CLOCK_DEPTH_MM, PIN_CLOCK_HALF_WIDTH_MM, PinMark};
 mod symbol_geometry;
 mod text_extents;
 mod text_widths;

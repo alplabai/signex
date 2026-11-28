@@ -5,8 +5,9 @@
 use super::snapshot::{ArcStroke, push_arc};
 use super::*;
 use signex_types::schematic::{
-    BodyFillShape, LibSymbol, PinLabelKind, SCHEMATIC_TEXT_MM, SchematicDefaults, SymbolPrimitive,
-    arc_polyline, lower_pin_labels, lower_placed_symbol, primitives_bounds, primitives_bounds_in,
+    BodyFillShape, LibSymbol, PinLabelKind, PinMark, SCHEMATIC_TEXT_MM, SchematicDefaults,
+    SymbolPrimitive, arc_polyline, lower_pin_labels, lower_placed_symbol, primitives_bounds,
+    primitives_bounds_in,
 };
 
 /// Half extents of the box a symbol gets when its library graphics are
@@ -412,6 +413,25 @@ pub(super) fn push_primitives(
                     to_rgba(style.pin),
                 );
             }
+            SymbolPrimitive::PinMark { mark, width } => match mark {
+                PinMark::Bubble { center, radius } => sink.polygons.push(PolygonInput {
+                    vertices: circle_vertices([center.x, center.y], *radius as f32, 24),
+                    fill_color: [0.0; 4],
+                    stroke_color: Some(to_rgba(style.pin)),
+                    stroke_width_mm: style.stroke_mm(*width),
+                }),
+                PinMark::ClockWedge { points } => {
+                    for pair in points.windows(2) {
+                        segment(
+                            sink,
+                            pair[0],
+                            pair[1],
+                            style.stroke_mm(*width),
+                            to_rgba(style.pin),
+                        );
+                    }
+                }
+            },
         }
     }
 }
@@ -419,3 +439,7 @@ pub(super) fn push_primitives(
 #[cfg(test)]
 #[path = "symbol_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "pin_mark_tests.rs"]
+mod pin_mark_tests;

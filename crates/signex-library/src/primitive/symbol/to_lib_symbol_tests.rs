@@ -294,14 +294,15 @@ fn header_fields_map_designator_comment_description_and_caller_supplied_id() {
     assert_eq!(lib.description, "Dual op-amp");
 }
 
-/// `outside_edge_symbol` is the chosen authoritative glyph slot; the
-/// other three slots are dropped regardless of what they carry.
+/// `outside_edge_symbol` is the authoritative glyph slot; `inside_symbol`
+/// and `outside_symbol` are dropped. A clock on the inside edge is kept
+/// (#3130), pinned by the tests below.
 #[test]
 fn pin_shape_style_uses_outside_edge_symbol_as_the_authoritative_slot() {
     let mut sym = Symbol::empty("GLYPH-CHECK");
     let mut ignored_slots_pin = pin(1, PinOrientation::Right, PinDirection::Input);
     ignored_slots_pin.inside_symbol = PinSymbolKind::Dot;
-    ignored_slots_pin.inside_edge_symbol = PinSymbolKind::ClockEdge;
+    ignored_slots_pin.inside_edge_symbol = PinSymbolKind::SchmittTrigger;
     ignored_slots_pin.outside_edge_symbol = PinSymbolKind::None;
     ignored_slots_pin.outside_symbol = PinSymbolKind::Sigma;
 
@@ -314,6 +315,53 @@ fn pin_shape_style_uses_outside_edge_symbol_as_the_authoritative_slot() {
 
     assert_eq!(lib.pins[0].pin.shape_style, PinShapeStyle::Plain);
     assert_eq!(lib.pins[1].pin.shape_style, PinShapeStyle::InvertedBubble);
+}
+
+fn edge_style(inside_edge: PinSymbolKind, outside_edge: PinSymbolKind) -> PinShapeStyle {
+    let mut sym = Symbol::empty("EDGE-CHECK");
+    let mut p = pin(1, PinOrientation::Right, PinDirection::Input);
+    p.inside_edge_symbol = inside_edge;
+    p.outside_edge_symbol = outside_edge;
+    sym.pins = vec![p];
+    sym.to_lib_symbol("id").pins[0].pin.shape_style
+}
+
+/// #3130: a clock on the inside edge reaches the placed symbol; it used to
+/// be dropped, leaving a plain pin.
+#[test]
+fn an_inside_edge_clock_is_carried_to_the_placed_pin() {
+    assert_eq!(
+        edge_style(PinSymbolKind::ClockEdge, PinSymbolKind::None),
+        PinShapeStyle::ClockTriangle
+    );
+}
+
+/// #3130: a dot outside and a clock inside keep both edges; placement draws
+/// them as two glyphs.
+#[test]
+fn a_dot_and_an_inside_edge_clock_carry_both_edges() {
+    assert_eq!(
+        edge_style(PinSymbolKind::ClockEdge, PinSymbolKind::Dot),
+        PinShapeStyle::InvertedClockBubble
+    );
+}
+
+/// #3130: the outside edge alone maps as before.
+#[test]
+fn an_outside_edge_glyph_alone_maps_as_before() {
+    assert_eq!(
+        edge_style(PinSymbolKind::None, PinSymbolKind::ClockEdge),
+        PinShapeStyle::ClockTriangle
+    );
+    assert_eq!(
+        edge_style(PinSymbolKind::None, PinSymbolKind::Dot),
+        PinShapeStyle::InvertedBubble
+    );
+    // A clock on both edges is one clock.
+    assert_eq!(
+        edge_style(PinSymbolKind::ClockEdge, PinSymbolKind::ClockEdge),
+        PinShapeStyle::ClockTriangle
+    );
 }
 
 /// `SymbolGraphicKind::Arc` (`center`/`radius`/CCW `start_deg..end_deg`)

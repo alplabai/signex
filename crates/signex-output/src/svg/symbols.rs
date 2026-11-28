@@ -1,7 +1,7 @@
 //! Symbol emitters — library body graphics and pins.
 //!
-//! Body graphics and pin stubs come from the shared `lower_placed_symbol`
-//! lowering, the same list the canvas draws. Pin numbers and names come from
+//! Body graphics, pin stubs and pin edge marks come from the shared
+//! `lower_placed_symbol` lowering, the same list the canvas draws. Pin numbers and names come from
 //! the shared `lower_pin_labels`, with the expression text evaluated here.
 
 use super::geometry::{arc_path_commands, circle_path};
@@ -12,8 +12,9 @@ use crate::pdf::layout::PageTransform;
 use crate::pdf::palette::SchematicPalette;
 use signex_types::markup::ExpressionEvalContext;
 use signex_types::schematic::{
-    BodyFillShape, FillType, LibSymbol, PinLabelKind, Point, SchematicDefaults, SchematicSheet,
-    Symbol, SymbolPrimitive, default_body_fill_shapes, lower_pin_labels, lower_placed_symbol,
+    BodyFillShape, FillType, LibSymbol, PinLabelKind, PinMark, Point, SchematicDefaults,
+    SchematicSheet, Symbol, SymbolPrimitive, default_body_fill_shapes, lower_pin_labels,
+    lower_placed_symbol,
 };
 use signex_types::variables::{Resolver, TextTable};
 use std::collections::{HashMap, HashSet};
@@ -196,6 +197,32 @@ pub(super) fn push_symbol_lib_graphics(
                     stroke_width: (defaults.symbol_line_mm(width) * xform.mm_to_unit) as f32,
                 },
             }),
+            SymbolPrimitive::PinMark { mark, width } => {
+                let style = SvgStyle {
+                    stroke_alpha: 1.0,
+                    stroke_rgb: Some(pin_rgb),
+                    fill_rgb: None,
+                    stroke_width: (defaults.symbol_line_mm(width) * xform.mm_to_unit) as f32,
+                };
+                out.push(match mark {
+                    PinMark::Bubble { center, radius } => circle_path(
+                        xform.x(center.x),
+                        xform.px_y(center.y),
+                        (radius * xform.mm_to_unit) as f32,
+                        style,
+                    ),
+                    PinMark::ClockWedge {
+                        points: [a, apex, b],
+                    } => SvgElement::Path {
+                        commands: vec![
+                            SvgPathCommand::MoveTo(px(&a)),
+                            SvgPathCommand::LineTo(px(&apex)),
+                            SvgPathCommand::LineTo(px(&b)),
+                        ],
+                        style,
+                    },
+                });
+            }
         }
     }
 }
@@ -241,3 +268,7 @@ pub(super) fn push_symbol_pins(
 #[cfg(test)]
 #[path = "symbols_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "pin_mark_tests.rs"]
+mod pin_mark_tests;

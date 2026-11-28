@@ -49,7 +49,9 @@
 //! (`inside_symbol`, `inside_edge_symbol`, `outside_edge_symbol`,
 //! `outside_symbol`), each a 15-variant [`PinSymbolKind`]. The schematic
 //! side has one flat 7-variant `PinShapeStyle` per pin. `outside_edge_symbol`
-//! is chosen as the authoritative slot — see [`pin_shape_style`].
+//! is the authoritative slot, and a clock on `inside_edge_symbol` is added
+//! to it, so a dot plus a clock carries both edges (#3130) — see
+//! [`pin_shape_style`].
 //!
 //! ## Fill — kept with its colour
 //!
@@ -113,7 +115,7 @@ fn lib_pin_from(pin: &SymbolPin) -> LibPin {
         body_style: u32::from(pin.body_style),
         pin: Pin {
             direction: pin.electrical,
-            shape_style: pin_shape_style(pin.outside_edge_symbol),
+            shape_style: pin_shape_style(pin.inside_edge_symbol, pin.outside_edge_symbol),
             position: Point::new(pin.position[0], pin.position[1]),
             rotation: pin.orientation.rotation_deg(),
             length: pin.length,
@@ -126,19 +128,37 @@ fn lib_pin_from(pin: &SymbolPin) -> LibPin {
     }
 }
 
-/// `outside_edge_symbol` is the chosen authoritative glyph slot: its own
-/// doc comment (`SymbolPin::outside_edge_symbol`) already calls it out as
-/// the slot that "most commonly carries the inverted-pin dot" — the
-/// modifier that matters electrically (bubble / clock edge). The other
-/// three slots (`inside_symbol`, `inside_edge_symbol`, `outside_symbol`)
-/// are dropped entirely; they only ever layer decorative glyphs the flat
-/// `PinShapeStyle` has no room for anyway.
+/// `outside_edge_symbol` is the authoritative glyph slot: its own doc
+/// comment (`SymbolPin::outside_edge_symbol`) calls it out as the slot that
+/// "most commonly carries the inverted-pin dot". A clock on the inside edge
+/// is added to it (#3130): `Plain` becomes `ClockTriangle` and
+/// `InvertedBubble` becomes `InvertedClockBubble`, which placement draws as
+/// two glyphs, the bubble outside and the wedge inside. Any other
+/// inside-edge glyph, and `inside_symbol` / `outside_symbol`, are dropped:
+/// the flat `PinShapeStyle` has no room for them.
+fn pin_shape_style(
+    inside_edge_symbol: PinSymbolKind,
+    outside_edge_symbol: PinSymbolKind,
+) -> PinShapeStyle {
+    let outside = outside_edge_shape_style(outside_edge_symbol);
+    if inside_edge_symbol != PinSymbolKind::ClockEdge {
+        return outside;
+    }
+    match outside {
+        PinShapeStyle::Plain => PinShapeStyle::ClockTriangle,
+        PinShapeStyle::InvertedBubble => PinShapeStyle::InvertedClockBubble,
+        // Already a clock, or a glyph with no clock variant to combine with.
+        other => other,
+    }
+}
+
+/// The flat style of the outside-edge glyph alone.
 ///
 /// `PinSymbolKind` is `#[non_exhaustive]` for downstream crates, but this
 /// match lives in the crate that defines it, so it stays exhaustive with
 /// no wildcard arm — a future glyph fails this match at compile time
 /// instead of silently degrading.
-fn pin_shape_style(outside_edge_symbol: PinSymbolKind) -> PinShapeStyle {
+fn outside_edge_shape_style(outside_edge_symbol: PinSymbolKind) -> PinShapeStyle {
     match outside_edge_symbol {
         PinSymbolKind::None => PinShapeStyle::Plain,
         PinSymbolKind::Dot => PinShapeStyle::InvertedBubble,
