@@ -170,7 +170,7 @@ pub(super) fn dof_tile<'a>(
 pub(super) fn card_dof(cx: Ctx<'_, '_>, solve: &FootprintSolveSummary) -> SketchDof {
     cx.fp.sketch_state.dof.unwrap_or_else(|| {
         SketchDof::of(
-            solve.over_constraint_count,
+            solve.over_constraints.len(),
             !cx.fp.rejected_conflicts.is_empty(),
             solve.dof,
         )

@@ -1,3 +1,5 @@
+use crate::library::editor::footprint::state::SketchCanvasText;
+
 pub(super) fn footprint_pad_kind_label(
     pad: &crate::library::editor::footprint::state::EditorPad,
 ) -> &'static str {
@@ -48,16 +50,32 @@ pub(super) fn build_free_motion_summaries(
 
 /// v0.22 Phase E3+E4 — Build the per-over-constraint summary list
 /// from the solver's `over_constraints` IDs. Resolves each
-/// constraint's actual kind (label + first touched entity) so the
-/// Properties panel can show meaningful rows + click-to-focus.
+/// constraint's actual kind (name, value and first touched entity) so
+/// the Properties panel can show meaningful rows + click-to-focus.
+/// `text` holds the units a dimension's value is written in.
 ///
 /// Rows whose residual cannot be evaluated come first, then the rest
 /// descending by residual magnitude — see [`residual_magnitude_of`].
 pub(super) fn build_over_constraint_summaries(
     fp: &signex_library::primitive::footprint::Footprint,
     out: &signex_sketch::solver::FullSolveOutput,
+    text: &SketchCanvasText,
 ) -> Vec<crate::panels::OverConstraintSummary> {
-    let mut summaries = constraint_summaries(fp, &out.over_constraints, out);
+    let Some(sketch) = fp.sketch.as_ref() else {
+        return Vec::new();
+    };
+    let ids: std::collections::HashSet<_> = out.over_constraints.iter().copied().collect();
+    let mut summaries: Vec<_> = sketch
+        .constraints
+        .iter()
+        .filter(|c| ids.contains(&c.id))
+        .map(|c| crate::panels::OverConstraintSummary {
+            constraint_id: c.id,
+            naming: constraint_naming(&c.kind, sketch, &out.params, text),
+            residual_magnitude: residual_magnitude_of(c, out, sketch, c.kind.label()),
+            focus_entity_id: c.kind.focus_entity(),
+        })
+        .collect();
     // Unevaluable rows sort FIRST: the user cannot judge them from a
     // number, so they must not be buried under rows that at least
     // carry one. The rest stay descending by magnitude.
@@ -70,66 +88,54 @@ pub(super) fn build_over_constraint_summaries(
     summaries
 }
 
-/// #1649 — the constraints the solver found redundant but consistent, in
-/// constraint order, as panel rows (the residual is ~0 by construction).
-pub(super) fn build_redundant_constraint_summaries(
-    fp: &signex_library::primitive::footprint::Footprint,
-    out: &signex_sketch::solver::FullSolveOutput,
-) -> Vec<crate::panels::OverConstraintSummary> {
-    constraint_summaries(fp, &out.redundant_constraints, out)
-}
-
-fn constraint_summaries(
-    fp: &signex_library::primitive::footprint::Footprint,
-    ids: &[signex_sketch::id::ConstraintId],
-    out: &signex_sketch::solver::FullSolveOutput,
-) -> Vec<crate::panels::OverConstraintSummary> {
-    use crate::panels::OverConstraintSummary;
-
-    let sketch = match fp.sketch.as_ref() {
-        Some(s) => s,
-        None => return Vec::new(),
-    };
-    if ids.is_empty() {
-        return Vec::new();
+/// How every Properties row names a constraint (#3242): the kind's catalog
+/// name, as the constraint menu says it, and a dimension's value as the
+/// drawing shows it (#3014).
+fn constraint_naming(
+    kind: &signex_sketch::constraint::ConstraintKind,
+    sketch: &signex_sketch::sketch::SketchData,
+    params: &std::collections::HashMap<String, f64>,
+    text: &SketchCanvasText,
+) -> crate::panels::ConstraintNaming {
+    use crate::library::editor::footprint::sketch_mode::constraint_menu::kind_name;
+    use crate::library::editor::footprint::sketch_mode::value_edit::dimension_label_text;
+    crate::panels::ConstraintNaming {
+        kind_name: kind_name(kind),
+        value: dimension_label_text(kind, sketch, params, text),
+        dimension: kind.dim_target().is_some(),
     }
-    let id_set: std::collections::HashSet<_> = ids.iter().copied().collect();
-
-    sketch
-        .constraints
-        .iter()
-        .filter(|c| id_set.contains(&c.id))
-        .map(|c| {
-            let label = c.kind.label();
-            OverConstraintSummary {
-                constraint_id: c.id,
-                kind_label: label,
-                residual_magnitude: residual_magnitude_of(c, out, sketch, label),
-                focus_entity_id: c.kind.focus_entity(),
-            }
-        })
-        .collect()
 }
 
 /// The rows for the last rejected edit's conflict. A row's focus entity is
 /// dropped when the revert removed it (the rejected edit made it), so a click
-/// never selects something that is gone.
+/// never selects something that is gone. A dimension still in the sketch
+/// shows its value; the rejected edit's own constraint is gone, so it is
+/// named by its kind alone.
 pub(super) fn build_rejected_conflict_summaries(
     fp: &signex_library::primitive::footprint::Footprint,
     conflict: &crate::library::editor::footprint::state::conflict::ConflictHighlight,
+    params: &std::collections::HashMap<String, f64>,
+    text: &SketchCanvasText,
 ) -> Vec<crate::panels::RejectedConflictSummary> {
-    let exists = |id| {
-        fp.sketch
-            .as_ref()
-            .is_some_and(|s| s.entities.iter().any(|e| e.id == id))
-    };
+    let sketch = fp.sketch.as_ref();
+    let exists = |id| sketch.is_some_and(|s| s.entities.iter().any(|e| e.id == id));
     conflict
         .rows()
         .iter()
-        .map(|row| crate::panels::RejectedConflictSummary {
-            constraint_id: row.constraint,
-            kind_label: row.kind_label,
-            focus_entity_id: row.focus.filter(|id| exists(*id)),
+        .map(|row| {
+            let kept = sketch.and_then(|s| {
+                let c = s.constraints.iter().find(|c| c.id == row.constraint)?;
+                Some(constraint_naming(&c.kind, s, params, text))
+            });
+            crate::panels::RejectedConflictSummary {
+                constraint_id: row.constraint,
+                naming: kept.unwrap_or(crate::panels::ConstraintNaming {
+                    kind_name: row.kind_name,
+                    value: None,
+                    dimension: row.dimension,
+                }),
+                focus_entity_id: row.focus.filter(|id| exists(*id)),
+            }
         })
         .collect()
 }
@@ -253,12 +259,7 @@ pub(super) fn suppressed_constraint_summaries(
         .filter(|c| c.suppressed)
         .map(|c| crate::panels::SuppressedConstraintSummary {
             constraint_id: c.id,
-            kind_label: c.kind.label(),
-            value: value_edit::dimension_label(&c.kind, sketch, &params, &editor.state.canvas_text)
-                .map(|(name, value)| match name {
-                    Some(name) => format!("{name} · {value}"),
-                    None => value,
-                }),
+            naming: constraint_naming(&c.kind, sketch, &params, &editor.state.canvas_text),
         })
         .collect()
 }
@@ -373,7 +374,7 @@ mod tests {
             .parameters
             .insert("w", "1 +");
 
-        let summaries = build_over_constraint_summaries(&fp, &out);
+        let summaries = build_over_constraint_summaries(&fp, &out, &SketchCanvasText::default());
 
         assert_eq!(summaries.len(), 1);
         assert_eq!(summaries[0].constraint_id, cid);
@@ -407,7 +408,7 @@ mod tests {
             ResolvedParams::new(),
         );
 
-        let summaries = build_over_constraint_summaries(&fp, &out);
+        let summaries = build_over_constraint_summaries(&fp, &out, &SketchCanvasText::default());
 
         assert_eq!(summaries.len(), 2);
         assert_eq!(
@@ -536,18 +537,23 @@ mod tests {
             ..SketchData::default()
         });
         let mut state = FootprintEditorState::from_footprint(&fp);
+        let rows_of = |fp: &Footprint, state: &FootprintEditorState| {
+            let params = std::collections::HashMap::new();
+            build_rejected_conflict_summaries(fp, &state.conflict, &params, &state.canvas_text)
+        };
         apply_sketch_edit(&mut state, &mut fp, SketchEdit::ForceRebuild).expect("solvable");
-        assert!(build_rejected_conflict_summaries(&fp, &state.conflict).is_empty());
+        assert!(rows_of(&fp, &state).is_empty());
 
         let rejected = distance(9.0);
         let rejected_id = rejected.id;
         apply_sketch_edit(&mut state, &mut fp, SketchEdit::AddConstraint(rejected))
             .expect_err("9 mm contradicts 5 mm");
 
-        let rows = build_rejected_conflict_summaries(&fp, &state.conflict);
+        let rows = rows_of(&fp, &state);
         assert!(
             rows.iter().any(|r| r.constraint_id == rejected_id
-                && r.kind_label == "DistancePtPt"
+                && r.naming.kind_name == signex_i18n::ids::SKETCH_CANVAS_KIND_DISTANCE
+                && r.naming.dimension
                 && r.focus_entity_id == Some(p1)),
             "{rows:?}"
         );
@@ -562,7 +568,7 @@ mod tests {
         );
 
         apply_sketch_edit(&mut state, &mut fp, SketchEdit::ForceRebuild).expect("solves");
-        assert!(build_rejected_conflict_summaries(&fp, &state.conflict).is_empty());
+        assert!(rows_of(&fp, &state).is_empty());
     }
 
     /// Mockup row 179: after a rejected edit the chip, the section and the

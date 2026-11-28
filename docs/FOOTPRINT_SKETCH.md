@@ -131,9 +131,10 @@ to the board's top silkscreen and fab layers.
 `FullSolveOutput.redundant_constraints` names consistent constraints whose
 every Jacobian row is implied by the EARLIER constraints (and the arc
 closures), so the verdict depends on constraint order and names the later
-duplicate. They are listed under "Redundant" in the Sketch solve section
-of the footprint editor's Properties panel. Conflicts are reported
-separately as over-constrained.
+duplicate. The Properties panel does not list them: they are a solver
+diagnostic, and the Sketch solve section shows only what mockup rows 179
+and 187 show (#3242). Conflicts are reported separately as
+over-constrained.
 
 ## The sketch in the Properties panel
 
@@ -143,10 +144,27 @@ sections hold the solve state and the sketch parameters:
 
 - **Sketch solve**: a pill in the header names the state (DOF 0 in green when
   fully constrained, Under-constrained in blue, Over-constrained in red, or
-  No sketch / Sketch not solved), then the entity and constraint counts and
-  the last solve's iterations, residual, time and over-constrained count,
-  the redundant constraints and the conflicting ones. A conflict or redundant
-  row selects its entity.
+  No sketch / Sketch not solved), then the DOF card (the free degrees of
+  freedom, or minus the conflict count, the constraint count and the solve
+  time), one row per free motion, the solve time under an over-constrained
+  card (whose second line says "last good solve kept" instead), and the
+  conflicting constraints with the suggestion's Remove and Convert to
+  reference. Before a first solve it shows the constraint count and "Not
+  solved yet". No solver diagnostics (entity count, iterations, residual,
+  over-constrained count, redundant constraints) are shown (#3242). A
+  conflict row selects its entity.
+  - **One conflict count.** The canvas badge, the DOF chip and card and
+    the board's section title show one number, `panels::conflict_count`:
+    the last solve's over-constrained constraints, else one for an edit the
+    solver refused (Caner 2026-11-25), however many constraints it names.
+    The conflict list names every constraint of the conflict once
+    (`panels::conflict_ids`), so a rejected edit reads "1 conflict" above
+    the constraint it changed and the ones it fights, as mockup row 187
+    does.
+  - **Plain names.** A conflict row and a Suppressed constraints row name
+    their constraint as the constraint menu does (`constraint_menu::kind_name`,
+    "Distance", "Horizontal"), then a dimension's value as the drawing shows
+    it ("Distance — 0.70 mm"), never the solver's kind name.
 - **Parameters**: one editable expression per sketch parameter.
 - **Solve warnings**: the notes of the last solve, what the bake left out
   and the tool clicks that changed nothing. Each warning comes from the

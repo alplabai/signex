@@ -14,14 +14,10 @@ fn plain(text: impl Into<String>) -> String {
     text.into().replace(['\u{2068}', '\u{2069}'], "")
 }
 
-fn solve(dof: usize, conflicts: usize) -> FootprintSolveSummary {
+fn solve(dof: usize) -> FootprintSolveSummary {
     FootprintSolveSummary {
-        iterations: 4,
         elapsed_ms: 3,
-        final_residual_norm: 0.0,
-        over_constraint_count: conflicts,
         over_constraints: Vec::new(),
-        redundant_constraints: Vec::new(),
         dof,
         free_motions: Vec::new(),
     }
@@ -33,7 +29,7 @@ fn card_texts(
     constraints: usize,
 ) -> (String, PillTone, String, String) {
     let state = SketchDof::of(conflicts, false, dof);
-    let card = dof_card(state, &solve(dof, conflicts), constraints, &I18n::en_us());
+    let card = dof_card(state, &solve(dof), constraints, &I18n::en_us());
     (
         plain(card.number.into_string()),
         card.tone,
@@ -74,7 +70,7 @@ fn an_over_constrained_sketch_shows_its_conflicts_and_keeps_the_last_solve() {
 #[test]
 fn a_rejected_edit_shows_the_over_constrained_card_over_a_free_solve() {
     let state = SketchDof::of(0, true, 4);
-    let card = dof_card(state, &solve(4, 0), 7, &I18n::en_us());
+    let card = dof_card(state, &solve(4), 7, &I18n::en_us());
     assert_eq!(
         (plain(card.number.into_string()).as_str(), card.tone),
         ("\u{2212}1", PillTone::Err)
@@ -155,9 +151,8 @@ fn the_chip_and_the_card_read_full_where_the_qr_colours_read_over() {
     assert_eq!(state, SketchDof::Full);
     let out = editor.state.last_solve.as_ref().expect("the solve");
     let summary = FootprintSolveSummary {
-        over_constraint_count: out.over_constraints.len(),
         dof: out.free_motions.dof,
-        ..solve(0, 0)
+        ..solve(0)
     };
     let card = dof_card(state, &summary, 0, &I18n::en_us());
     assert_eq!(
