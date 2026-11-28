@@ -394,7 +394,12 @@ impl Signex {
                 SaveAllNext::SwitchBranch(ticket) => {
                     match self.ui_state.project_git.take_saving(ticket) {
                         Some(request) => Task::batch([sweep, self.resume_branch_switch(request)]),
-                        None => sweep,
+                        None => {
+                            crate::diagnostics::log_warning(format!(
+                                "Save All: no branch switch is waiting on ticket {ticket}; nothing to resume"
+                            ));
+                            sweep
+                        }
                     }
                 }
                 SaveAllNext::Nothing => {

@@ -670,6 +670,7 @@ fn cancel_at_the_unsaved_prompt_saves_and_switches_nothing() {
 /// Today's behaviour, pinned: a branch picked while a Save and switch Save
 /// All writes does not replace the switch that Save All waits for. When it
 /// settles, the first pick's target is checked out, not the later one.
+/// The bug and the decision it needs are #3263; its fix flips this test.
 #[test]
 fn a_pick_during_save_and_switch_still_switches_to_the_first_target_today() {
     let (mut app, id, root) = app();
