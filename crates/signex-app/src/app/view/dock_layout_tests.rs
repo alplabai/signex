@@ -155,6 +155,7 @@ fn the_kind_chips_share_one_line_in_the_default_left_dock() {
             observed_stamp: None,
             dangling: Default::default(),
             pricing: Default::default(),
+            alternate_supply: Default::default(),
             own_edit_stamp: None,
             display: crate::library::state::LibraryDisplaySettings::default(),
             provenance: Default::default(),
