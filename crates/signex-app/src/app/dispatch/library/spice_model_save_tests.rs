@@ -233,8 +233,13 @@ fn a_model_save_that_moves_the_stored_row_does_not_refuse_the_row() {
         f.app.document_view.error_notice.is_none(),
         "not refused as stale"
     );
-    assert_eq!(stored_model(&f, 0).expect("stored").name, "NEW");
-    assert_eq!(stored_row(&f, 0).sim_version, "0.0.2");
+    let model = stored_model(&f, 0).expect("stored");
+    assert_eq!(model.name, "NEW");
+    assert_eq!(
+        model.version, "0.0.3",
+        "a Personal save patch-bumps the model"
+    );
+    assert_eq!(stored_row(&f, 0).sim_version, "0.0.3");
     let editor = &f.app.library.editors[&address];
     assert!(!editor.dirty && !editor.stale_base);
 }
@@ -259,4 +264,228 @@ fn a_row_pointing_at_a_model_the_library_lacks_is_refused() {
     );
     assert!(f.app.library.editors[&address].dirty);
     assert!(f.app.document_view.error_notice.is_some());
+}
+
+#[test]
+fn an_edit_made_while_the_save_runs_then_saved_keeps_a_resolving_model() {
+    let mut f = fixture();
+    let address = open_from_browser(&mut f, 0);
+    type_deck(&mut f, &address);
+    let first = f.app.update(editor_event(&address, EditorMsg::SaveDraft));
+    // Typed before the first write lands.
+    edit(
+        &mut f,
+        &address,
+        EditorMsg::SupplyPrimarySetMpn("TYPED".into()),
+    );
+    run_task(&mut f.app, first);
+    assert!(f.app.library.editors[&address].dirty, "the MPN is unsaved");
+
+    edit(&mut f, &address, EditorMsg::SaveDraft);
+
+    assert!(f.app.document_view.error_notice.is_none());
+    let stored = stored_row(&f, 0);
+    assert_eq!(stored.primary_mpn.mpn, "TYPED");
+    let model = stored_model(&f, 0).expect("the stored sim_ref resolves");
+    assert_eq!(model.body, DECK);
+    assert_eq!(stored.sim_version, model.version);
+    assert!(!f.app.library.editors[&address].dirty);
+}
+
+#[test]
+fn a_disabled_model_leaves_nothing_owed_after_save() {
+    let mut f = fixture();
+    let address = open_from_browser(&mut f, 0);
+    type_deck(&mut f, &address);
+    edit(&mut f, &address, EditorMsg::SimSetEnabled(false));
+
+    edit(&mut f, &address, EditorMsg::SaveDraft);
+
+    let editor = &f.app.library.editors[&address];
+    assert!(!editor.dirty, "the tab is clean");
+    assert!(!editor.has_unsaved_sim);
+    assert_eq!(stored_row(&f, 0).sim_ref, None);
+    assert!(
+        f.app.unsaved_set().is_empty(),
+        "the quit prompt lists nothing"
+    );
+}
+
+/// A second library at `name` beside the fixture's, holding model `Y` and
+/// one row bound to it at `Y`'s version. Not mounted.
+struct Other {
+    file: PathBuf,
+    model: PrimitiveRef,
+    row: RowId,
+}
+
+fn other_library(f: &Fixture, name: &str) -> Other {
+    let file = f._dir.path().join(name).join(format!("{name}.snxlib"));
+    let library_id = Uuid::now_v7();
+    let manifest = SnxlibManifest {
+        format: FORMAT_TOKEN.into(),
+        library_id,
+        library: LibrarySection {
+            name: name.into(),
+            description: None,
+            ..Default::default()
+        },
+        mode: LibraryMode::default(),
+        workflow: WorkflowConfig::default(),
+        users: UsersConfig::default(),
+        classes: Vec::new(),
+    };
+    let adapter = LocalGitAdapter::init(
+        &file,
+        manifest,
+        LibraryInitOptions {
+            enable_git: true,
+            use_lfs: false,
+        },
+    )
+    .expect("init");
+    let mut sim = signex_library::SimModel::empty("Y", signex_library::SimKind::Spice3);
+    sim.body = "* Y as stored".into();
+    adapter.save_sim(sim.clone(), "seed Y").unwrap();
+    let model = PrimitiveRef::new(library_id, sim.uuid);
+    let mut seed = test_row();
+    seed.row_id = Uuid::now_v7();
+    seed.internal_pn = signex_library::InternalPn::new("B-1");
+    seed.symbol_ref = PrimitiveRef::new(library_id, Uuid::now_v7());
+    seed.sim_ref = Some(model);
+    seed.sim_version = sim.version.clone();
+    adapter.insert_row(TABLE, seed.clone(), "seed").unwrap();
+    Other {
+        file,
+        model,
+        row: RowId::from_uuid(seed.row_id),
+    }
+}
+
+fn model_in(file: &Path, model: PrimitiveRef) -> signex_library::SimModel {
+    LocalGitAdapter::open(file)
+        .unwrap()
+        .get_sim(model.uuid)
+        .unwrap()
+}
+
+/// Bind row 0 of the fixture's library to `other`'s model `Y`, as stored.
+fn bind_row_to(f: &mut Fixture, other: &Other) {
+    let mut row = stored_row(f, 0);
+    row.sim_ref = Some(other.model);
+    row.sim_version = model_in(&other.file, other.model).version;
+    LocalGitAdapter::open(&f.file)
+        .unwrap()
+        .update_row(TABLE, row, "bind Y")
+        .unwrap();
+}
+
+#[test]
+fn a_model_picked_from_another_library_is_not_rewritten_by_the_save() {
+    let mut f = fixture();
+    let other = other_library(&f, "B");
+    f.app
+        .library
+        .open_library(other.file.clone())
+        .expect("mount B");
+    let address = open_from_browser(&mut f, 0);
+    type_deck(&mut f, &address);
+    let before = model_in(&other.file, other.model);
+    let bind =
+        f.app
+            .apply_primitive_pick_to_preview(address.clone(), PrimitiveKind::Sim, other.model);
+    run_write(&mut f.app, bind);
+
+    edit(&mut f, &address, EditorMsg::SaveDraft);
+
+    assert!(f.app.document_view.error_notice.is_none());
+    assert_eq!(
+        model_in(&other.file, other.model),
+        before,
+        "Y not rewritten"
+    );
+    assert_eq!(stored_row(&f, 0).sim_ref, Some(other.model));
+    assert!(!f.app.library.editors[&address].dirty);
+}
+
+#[test]
+fn a_model_edited_from_another_library_is_saved_where_it_lives() {
+    let mut f = fixture();
+    let other = other_library(&f, "B");
+    bind_row_to(&mut f, &other);
+    f.app
+        .library
+        .open_library(other.file.clone())
+        .expect("mount B");
+    let address = open_from_browser(&mut f, 0);
+    edit(
+        &mut f,
+        &address,
+        EditorMsg::SelectTab(PreviewTab::Simulation),
+    );
+    edit(&mut f, &address, EditorMsg::SimSetName("Y-EDITED".into()));
+
+    edit(&mut f, &address, EditorMsg::SaveDraft);
+
+    assert!(f.app.document_view.error_notice.is_none());
+    let saved = model_in(&other.file, other.model);
+    assert_eq!(saved.name, "Y-EDITED", "B holds the edit");
+    let stored = stored_row(&f, 0);
+    assert_eq!(
+        stored.sim_ref,
+        Some(other.model),
+        "the row still points at B"
+    );
+    assert_eq!(stored.sim_version, saved.version);
+    assert!(
+        LocalGitAdapter::open(&f.file)
+            .unwrap()
+            .get_sim(other.model.uuid)
+            .is_err(),
+        "no copy lands in the row's own library"
+    );
+    let b_row = LocalGitAdapter::open(&other.file)
+        .unwrap()
+        .read_row(TABLE, other.row)
+        .unwrap();
+    assert_eq!(b_row.sim_version, saved.version, "B's row got the cascade");
+    assert!(!f.app.library.editors[&address].dirty);
+}
+
+#[test]
+fn a_model_in_a_read_only_library_refuses_the_save() {
+    let mut f = fixture();
+    let other = other_library(&f, "B");
+    bind_row_to(&mut f, &other);
+    f.app
+        .library
+        .open_library_read_only(other.file.clone())
+        .expect("mount B read-only");
+    let address = open_from_browser(&mut f, 0);
+    edit(
+        &mut f,
+        &address,
+        EditorMsg::SelectTab(PreviewTab::Simulation),
+    );
+    edit(&mut f, &address, EditorMsg::SimSetName("Y-EDITED".into()));
+    let row_before = stored_row(&f, 0);
+    let model_before = model_in(&other.file, other.model);
+
+    edit(&mut f, &address, EditorMsg::SaveDraft);
+
+    let notice = f
+        .app
+        .document_view
+        .error_notice
+        .as_ref()
+        .expect("refused visibly");
+    assert!(
+        format!("{notice:?}").contains("Y-EDITED"),
+        "names the model: {notice:?}"
+    );
+    assert_eq!(stored_row(&f, 0), row_before, "the row is not written");
+    assert_eq!(model_in(&other.file, other.model), model_before);
+    let editor = &f.app.library.editors[&address];
+    assert!(editor.dirty && editor.has_unsaved_sim, "the edit is kept");
+    assert!(editor.saving_row.is_none(), "not left saving");
 }

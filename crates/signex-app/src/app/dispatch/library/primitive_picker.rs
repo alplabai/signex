@@ -580,6 +580,13 @@ impl Signex {
                     &primitive_ref,
                     "primitive pick",
                 );
+                // The picked model is the stored one: nothing owed, and the
+                // deck shows its text, not the one it replaced (#3259).
+                state.has_unsaved_sim = false;
+                state.sim_body = state
+                    .sim
+                    .as_ref()
+                    .map(|sim| iced::widget::text_editor::Content::with_text(&sim.body));
             }
             _ => return Task::none(),
         }

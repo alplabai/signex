@@ -23,7 +23,7 @@ struct RowWrite {
     /// Hashes of the staged PDFs the row pins.
     saved_hashes: Vec<String>,
     /// The edited SPICE model the row points at, written before it.
-    sim: Option<signex_library::SimModel>,
+    sim: Option<crate::library::writes::ModelWrite>,
 }
 
 impl Signex {
@@ -285,7 +285,7 @@ impl Signex {
             saved: Box::new(PreviewRowSave {
                 row: row.clone(),
                 saved_hashes,
-                sim: sim.clone(),
+                sim: sim.as_ref().map(|model| model.sim.clone()),
             }),
         };
         let edit = RowEdit {
@@ -318,8 +318,13 @@ impl Signex {
             state.saving_row.is_some() && state.saving_generation == generation
         });
         let mut cleanup = Task::none();
+        let mut model_refresh = Task::none();
         match outcome {
             Ok(revision) => {
+                if saved.sim.is_some() {
+                    let sim_ref = saved.row.sim_ref;
+                    model_refresh = self.refresh_model_library(&address.library_path, sim_ref);
+                }
                 if current {
                     let row = written.map_or(saved.row, |row| *row);
                     let sim = saved.sim.as_ref();
@@ -345,7 +350,12 @@ impl Signex {
         // the refresh shows what is stored. Built before the resume: a
         // resumed Close Library unmounts at once.
         let refresh = self.refresh_library_task(&address.library_path, RefreshFollowUp::Nothing);
-        Task::batch([refresh, cleanup, self.resume_parked_settle(batch)])
+        Task::batch([
+            refresh,
+            model_refresh,
+            cleanup,
+            self.resume_parked_settle(batch),
+        ])
     }
 
     /// Everything a row save needs, taken from the editor: the copy to
@@ -367,22 +377,34 @@ impl Signex {
         // The mounted adapter still points at the old path while the library
         // is being renamed (#859).
         let refusal = self.refuse_while_path_op(&library_path, "saved");
-        let library_id = self.library.library_at(&library_path).map(|l| l.library_id);
         let Some(state) = self.library.editors.get_mut(address) else {
             return Ok(None);
         };
-        let prepared = refusal.and_then(|()| Self::row_write_of(state, written_assets, library_id));
-        if prepared.is_err() {
+        let prepared = refusal
+            .and_then(|()| Self::row_write_of(state, written_assets))
+            .and_then(|(mut write, sim)| {
+                write.sim = match (sim, write.row.sim_ref) {
+                    (Some(sim), Some(sim_ref)) => {
+                        Some(self.model_write_of(&library_path, sim, sim_ref)?)
+                    }
+                    _ => None,
+                };
+                Ok(write)
+            });
+        if prepared.is_err()
+            && let Some(state) = self.library.editors.get_mut(address)
+        {
             state.abort_save();
         }
         prepared.map(Some)
     }
 
+    /// The row write, and the edited model it points at (attached by the
+    /// caller, which picks the library it is saved in).
     fn row_write_of(
         state: &mut ComponentPreviewState,
         written_assets: &[String],
-        library_id: Option<uuid::Uuid>,
-    ) -> anyhow::Result<RowWrite> {
+    ) -> anyhow::Result<(RowWrite, Option<signex_library::SimModel>)> {
         use anyhow::Context as _;
         if state.saving_row.is_none() {
             // A typed number still in its edit buffer is part of the row.
@@ -402,7 +424,7 @@ impl Signex {
         if let Some(missing) = needed.iter().find(|rel| !written_assets.contains(rel)) {
             anyhow::bail!("a datasheet PDF ({missing}) is not stored yet; save again");
         }
-        let sim = unsaved_sim_of(state, &mut row, library_id);
+        let sim = super::sim_model_save::unsaved_sim_of(state, &row);
         // A document added and never filled in is not saved (#1231).
         row.drop_empty_documents();
         row.updated = chrono::Utc::now();
@@ -410,14 +432,15 @@ impl Signex {
         // hash failure fails the save instead of being warned past.
         row.refresh_content_hash()
             .context("refresh row content hash")?;
-        Ok(RowWrite {
+        let write = RowWrite {
             library_path: state.library_path.clone(),
             table: state.table.clone(),
             row,
             needed,
             saved_hashes,
-            sim,
-        })
+            sim: None,
+        };
+        Ok((write, sim))
     }
 
     /// A row save was refused or failed: the editor is no longer saving, and
@@ -444,10 +467,6 @@ impl Signex {
         let Some(state) = self.library.editors.get_mut(address) else {
             return;
         };
-        // A model edited since this save started stays owed.
-        if saved_sim.is_some() && saved_sim == state.sim.as_ref() {
-            state.has_unsaved_sim = false;
-        }
         let snapshot = state.saving_row.take();
         let edited_since_save = snapshot.is_some_and(|saved| saved != state.row);
         state.stale_base = false;
@@ -463,7 +482,12 @@ impl Signex {
                 state.history.forget();
             }
             state.dirty = true;
+            super::sim_model_save::settle_saved_sim(state, saved_sim, &row);
         } else {
+            // The pins the write set (the SPICE model version) reach every
+            // history state, so an undo cannot bring back an older pin.
+            state.history.rebase_onto_cascade(&row);
+            super::sim_model_save::settle_saved_sim(state, saved_sim, &row);
             state.row = row;
             // Clean at the saved position; a position forgotten meanwhile
             // (an edit the history cannot reproduce) stays dirty.
@@ -668,21 +692,4 @@ impl Signex {
             }
         }
     }
-}
-
-/// The edited SPICE model `row` points at, to be written with it (#3259).
-/// The row then names the model in the library that stores it (`library_id`)
-/// and pins the version written.
-fn unsaved_sim_of(
-    state: &ComponentPreviewState,
-    row: &mut signex_library::ComponentRow,
-    library_id: Option<uuid::Uuid>,
-) -> Option<signex_library::SimModel> {
-    let sim = state.sim.as_ref().filter(|_| state.has_unsaved_sim)?;
-    let sim_ref = row.sim_ref.as_mut().filter(|r| r.uuid == sim.uuid)?;
-    if let Some(library_id) = library_id {
-        sim_ref.library_id = library_id;
-    }
-    row.sim_version.clone_from(&sim.version);
-    Some(sim.clone())
 }

@@ -109,6 +109,8 @@ impl PreviewReads {
                 ));
             }
             state.sim = resolved;
+            // The model just read is the stored one: nothing owed (#3259).
+            state.has_unsaved_sim = false;
         }
     }
 }

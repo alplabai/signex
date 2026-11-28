@@ -34,13 +34,16 @@ pub(super) fn set_enabled(state: &mut ComponentPreviewState, enabled: bool) {
             ));
             state.sim_body = Some(iced::widget::text_editor::Content::new());
             state.sim = Some(sim);
+            state.has_unsaved_sim = true;
         }
     } else {
         state.row.sim_ref = None;
         state.sim = None;
         state.sim_body = None;
+        // No model, nothing owed to the library.
+        state.has_unsaved_sim = false;
     }
-    mark_sim_edited(state);
+    state.mark_dirty();
 }
 
 /// The model changed: the row is dirty and its Save writes the model too.
