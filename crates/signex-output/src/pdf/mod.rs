@@ -202,6 +202,9 @@ pub struct PdfOptions {
     /// and crossed out, as the canvas does (#1294). The user's "Cross out
     /// not-fitted parts" preference; on by default.
     pub draw_not_fitted: bool,
+    /// What compiles the rich notes, within its time limit (#3248). The app
+    /// passes its own; the default is the process's shared one.
+    pub note_compiler: signex_notebook::note::NoteCompiler,
 }
 
 /// How the part bookmarks are grouped.
@@ -224,6 +227,9 @@ pub struct PdfOutput {
     pub uncovered_chars: Vec<char>,
     /// The table rows written as links to their sheet's page (#2663).
     pub table_links: Vec<PdfTableLink>,
+    /// Rich notes printed as their source because their compile was stopped
+    /// at its limit or found no free slot (#3248); the caller should warn.
+    pub unfinished_notes: usize,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -328,6 +334,7 @@ impl Default for PdfOptions {
             port_cross_refs: Default::default(),
             images: Default::default(),
             draw_not_fitted: true,
+            note_compiler: Default::default(),
         }
     }
 }
@@ -549,6 +556,7 @@ impl Exporter for PdfExporter {
             page_count: page_refs.len(),
             uncovered_chars: fonts.uncovered_chars(),
             table_links: row_links,
+            unfinished_notes: contents.iter().map(|page| page.unfinished_notes).sum(),
         })
     }
 }

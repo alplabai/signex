@@ -9,12 +9,10 @@ use std::sync::Arc;
 
 use iced::widget::text_editor;
 use signex_notebook::Diagnostic;
-use signex_notebook::note::{NoteCompilation, NoteDrawing, NoteKey};
+use signex_notebook::note::{NoteCompilation, NoteCompiler, NoteDrawing, NoteKey, Unfinished};
 
+use super::cache::NoteCache;
 use crate::schematic_runtime::rich_note::RichNoteRenders;
-
-/// Compiles kept before the cache starts again from empty.
-pub(crate) const CACHE_LIMIT: usize = 512;
 
 /// One compile's result.
 #[derive(Debug, Clone, Default)]
@@ -23,6 +21,11 @@ pub struct NoteOutcome {
     pub diagnostics: Vec<Diagnostic>,
     /// How long the compile took.
     pub elapsed_ms: u64,
+    /// Set when the compile did not run to its end (#3248).
+    pub unfinished: Option<Unfinished>,
+    /// [`NoteCompiler::ended`] when the compile began: a busy refusal is
+    /// tried again once it moves.
+    pub slots_ended: u64,
 }
 
 impl NoteOutcome {
@@ -33,7 +36,16 @@ impl NoteOutcome {
             drawing: compiled.drawing.map(Arc::new),
             diagnostics: compiled.diagnostics,
             elapsed_ms,
+            unfinished: compiled.unfinished,
+            slots_ended: 0,
         }
+    }
+
+    /// Whether the compile was refused for want of a free slot: a fact
+    /// about the moment, not the note, so it is never cached.
+    #[must_use]
+    pub fn is_busy(&self) -> bool {
+        self.unfinished == Some(Unfinished::Busy)
     }
 
     /// The first error, which the editor shows under its line.
@@ -127,9 +139,15 @@ impl RichNoteEditor {
 pub struct RichNotes {
     /// Compiles by key: an unchanged note never compiles again, and the same
     /// source on many sheets compiles once.
-    pub(crate) compiled: HashMap<NoteKey, Arc<NoteOutcome>>,
+    pub(crate) compiled: NoteCache,
+    /// What every compile of the slice runs through: its time limit and its
+    /// compile slots (#3248).
+    pub(crate) compiler: NoteCompiler,
     /// Keys a running task compiles.
     pub(crate) pending: HashSet<NoteKey>,
+    /// Keys refused as busy, with [`NoteCompiler::ended`] as it was then:
+    /// the sync asks again once a slot has freed since (#3248).
+    pub(crate) busy: HashMap<NoteKey, u64>,
     /// What the canvas draws, by note.
     pub renders: RichNoteRenders,
     /// The key whose errors were said in Messages, by note: each failing
@@ -145,13 +163,25 @@ pub struct RichNotes {
 }
 
 impl RichNotes {
-    /// Keep `outcome` for `key`; the cache starts again when it is full.
+    /// Keep `outcome` for `key`; a full cache lets its least recently used
+    /// entry no open sheet shows go (`cache.rs`). A busy refusal is not
+    /// kept, only noted, so the note compiles once a slot frees.
     pub(crate) fn keep(&mut self, key: NoteKey, outcome: Arc<NoteOutcome>) {
-        if self.compiled.len() >= CACHE_LIMIT && !self.compiled.contains_key(&key) {
-            self.compiled.clear();
-        }
         self.pending.remove(&key);
+        if outcome.is_busy() {
+            self.busy.insert(key, outcome.slots_ended);
+            return;
+        }
+        self.busy.remove(&key);
         self.compiled.insert(key, outcome);
+    }
+
+    /// Whether `key` was refused as busy and no slot has freed since.
+    #[must_use]
+    pub(crate) fn is_still_busy(&self, key: &NoteKey) -> bool {
+        self.busy
+            .get(key)
+            .is_some_and(|ended| *ended == self.compiler.ended())
     }
 }
 

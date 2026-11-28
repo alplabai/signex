@@ -95,6 +95,30 @@ size, Justify H, the Typst release and the bundled package version. The app
 compiles in a task every rich note of the open sheets whose key it has not
 seen, once; an unchanged note never compiles again and the same text on many
 sheets compiles once. The editor's typing compiles after a 150 ms pause.
+Past 512 entries the least recently used compile goes, never one a note of
+an open sheet shows, so many notes never compile again in a loop (#3248).
+
+**Time limit.** Typst has no step counter and does not cap a `for` loop, so
+every note compile (the sheet's, the editor's, `compile_rich_note`'s and the
+exports') runs on a large-stack thread of its own and is reported as stopped
+after 20 s; the loop is left to end on its own. At most two compile threads
+run at once, stopped ones included: a compile takes a slot before its thread
+starts and gives it back when the thread ends. A compile that finds both
+slots taken waits for one while a holder is still within its limit, and is
+refused as busy at once when both holders are past it. So a looping note
+holds at most two cores, however often the editor's typing pauses, and
+Export PDF, Print Preview and a headless run still finish (#3248, the note
+side of #3020). The app and the exports share the two slots.
+
+A stopped compile is cached like an error until the text changes. A busy
+refusal says nothing about the note, so it is not cached and the note is not
+marked as failing: the sheet asks again on the next update after a slot
+frees, and the editor on its next typing pause. The PDF export prints such a
+note as its source and says in Messages how many notes it printed that way.
+
+The limit is on time only, not on memory: a stopped compile that keeps
+allocating keeps growing until its loop ends, as an unbounded compile did
+before the limit.
 
 **Errors.** A note that does not compile keeps its last good drawing on the
 sheet with a red corner mark, and its first error goes to Messages once per
@@ -113,12 +137,22 @@ draw, recompiled as you type, the last good drawing kept under an error.
 The toolbar wraps the selection in bold, italic, a heading, a list, math, a
 link or a table (the empty markup when nothing is selected). Ctrl+Enter or
 Apply makes the typed text the note's in one undo step; Esc or Cancel drops
-it. A search hit opens the editor with the cursor on the match.
+it, whatever has the focus; a toolbar press gives the focus back to the
+source. A search hit opens the editor with the cursor on the match.
 
 **Links.** Ctrl+click on a link of a rich note, on the sheet or in the
-preview, opens it: an `http(s)` address in the browser, or a path relative to
-the project folder in its viewer. A path that leaves the project folder or
-names another scheme is refused. A plain click selects the note.
+preview, opens it: an `http(s)` address in the browser, or a document or
+picture under the project folder in its viewer. A file opens only when its
+extension is `.pdf`, `.png`, `.jpg`, `.jpeg`, `.gif`, `.webp`, `.bmp`,
+`.tif`, `.tiff`, `.txt`, `.md` or `.csv`; in the task, before the viewer is
+asked, it must not be a symbolic link, must resolve under the project folder,
+must be a regular file and must not be marked executable, and a PDF or
+picture must start with that type's signature, since a launcher may pick the
+viewer by content; the viewer gets the canonical path the checks read
+(#3248). A path that
+leaves the project folder or names another scheme is refused. A link a Fixed
+box clips is not drawn and does not take the click. A plain click selects
+the note.
 
 **Commands.** `set_text_note_frame`, `set_text_note_size`,
 `apply_rich_note_edit`, `edit_rich_note`, `cancel_rich_note_edit`,

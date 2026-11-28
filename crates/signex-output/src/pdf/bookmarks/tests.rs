@@ -92,6 +92,7 @@ fn default_opts() -> PdfOptions {
         port_cross_refs: Default::default(),
         images: Default::default(),
         draw_not_fitted: true,
+        note_compiler: Default::default(),
     }
 }
 

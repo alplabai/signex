@@ -238,6 +238,18 @@ pub(crate) fn uncovered_chars_warning(chars: &[char]) -> Option<String> {
     ))
 }
 
+/// The warning that `count` rich notes print as their source because their
+/// compile was stopped or found no free slot (#3248); `None` for none. It
+/// travels with the write outcome like [`uncovered_chars_warning`].
+pub(crate) fn unfinished_notes_warning(count: usize) -> Option<String> {
+    use signex_i18n::RenderTranslatable as _;
+    (count > 0).then(|| {
+        signex_i18n::Translatable::new(signex_i18n::ids::OVERLAY_RICH_NOTE_EXPORT_UNFINISHED)
+            .arg("count", count)
+            .render_en_us()
+    })
+}
+
 /// Put the stitch issues in front of the user — called once per *user action*
 /// (print-preview open, PDF written, netlist written), never from the shared
 /// context builder.

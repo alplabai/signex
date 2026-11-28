@@ -35,6 +35,8 @@ struct OpenOverlays {
     /// The Smart Paste dialog (mockup row 155).
     smart_paste_open: bool,
     variant_part_edit_open: bool,
+    /// The rich note editor, painted in the `TextEdit` slot (#3248).
+    rich_note_editor_open: bool,
     kbd_shortcuts_open: bool,
     about_open: bool,
     first_run_tour_open: bool,
@@ -281,6 +283,13 @@ impl OpenOverlays {
             | OverlayId::GridSnapPopover
             | OverlayId::BoardStatusPopover => self.menu_rung(id),
 
+            // The rich note editor shares the in-place text slot; Esc cancels
+            // it even when a toolbar button, not the source, has the focus
+            // (#3248). The one-line text edit has its own Esc.
+            OverlayId::TextEdit => self
+                .rich_note_editor_open
+                .then(|| Message::from(crate::app::rich_note::RichNoteMsg::CancelPressed)),
+
             // ── Editor chrome, menus, pickers, panels: no rung ───────
             // None of these is a modal. The symbol editor's menu closes from
             // its own Esc (`escape_editor_or_tool_reset`).
@@ -302,7 +311,6 @@ impl OpenOverlays {
             | OverlayId::FootprintAlign
             | OverlayId::SymbolEditorActiveBar
             | OverlayId::SymbolContextMenu
-            | OverlayId::TextEdit
             | OverlayId::ActiveBarMenu
             | OverlayId::ComponentsRowContextMenu
             | OverlayId::StartRowContextMenu
@@ -1209,6 +1217,13 @@ mod tests {
                 crate::app::VariantPartEditMsg::CancelPressed
             )))
         ));
+        // #3248: the rich note editor, whatever has the focus.
+        assert!(matches!(
+            only(|o| o.rich_note_editor_open = true),
+            Some(Message::TextEdit(crate::app::TextEditMsg::RichNote(
+                crate::app::rich_note::RichNoteMsg::CancelPressed
+            )))
+        ));
         assert!(matches!(
             only(|o| o.sheet_sync_open = true),
             Some(Message::Edit(crate::app::EditMsg::SheetSync(
@@ -1833,6 +1848,7 @@ mod tests {
             union_popover_open,
             smart_paste_open,
             variant_part_edit_open,
+            rich_note_editor_open,
             kbd_shortcuts_open,
             about_open,
             first_run_tour_open,
@@ -1917,6 +1933,7 @@ mod tests {
             ("variant_part_edit_open", |o| {
                 o.variant_part_edit_open = true
             }),
+            ("rich_note_editor_open", |o| o.rich_note_editor_open = true),
             ("kbd_shortcuts_open", |o| o.kbd_shortcuts_open = true),
             ("about_open", |o| o.about_open = true),
             ("first_run_tour_open", |o| o.first_run_tour_open = true),

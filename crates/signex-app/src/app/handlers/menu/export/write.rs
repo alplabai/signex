@@ -151,6 +151,7 @@ fn build_and_write_pdf(
         advisory: None,
         warnings: super::uncovered_chars_warning(&output.uncovered_chars)
             .into_iter()
+            .chain(super::unfinished_notes_warning(output.unfinished_notes))
             .collect(),
         preview_source: Some(source.to_path_buf()),
     }

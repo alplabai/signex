@@ -100,6 +100,7 @@ pub(super) fn build_page_content(
 
     let mut content = surface.finish_page();
     content.links = text_links;
+    content.unfinished_notes = svg_ctx.unfinished_notes;
     Ok(content)
 }
 

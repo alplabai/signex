@@ -81,6 +81,7 @@ pub use timestamp::Timestamp;
 mod annotation;
 mod badge;
 mod block;
+mod bounded;
 mod card;
 mod compile;
 mod date;

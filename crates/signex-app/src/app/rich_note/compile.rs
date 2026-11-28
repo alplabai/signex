@@ -11,14 +11,15 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use iced::Task;
-use signex_notebook::note::{NoteInput, NoteKey, compile_note, note_key};
+use signex_notebook::note::{NoteCompiler, NoteInput, NoteKey, note_key};
 use signex_types::schematic::{HAlign, SelectedItem, SelectedKind, TextNote, TextNoteFormat};
 
 use super::{NoteOutcome, RichNoteMsg};
 use crate::app::{Message, Signex};
 use crate::schematic_runtime::rich_note::ShownNote;
 
-/// What one compile reads: an owned copy of a note's [`NoteInput`].
+/// What one compile reads: an owned copy of a note's [`NoteInput`], and the
+/// compiler that bounds it (#3248).
 #[derive(Debug, Clone, PartialEq)]
 pub struct NoteJob {
     pub key: NoteKey,
@@ -26,18 +27,19 @@ pub struct NoteJob {
     pub width_mm: Option<f64>,
     pub text_size_mm: f64,
     pub align: HAlign,
+    pub compiler: NoteCompiler,
 }
 
 impl NoteJob {
     /// The job of `note` as stored.
     #[must_use]
-    pub fn of(note: &TextNote) -> Self {
-        Self::of_text(note, &note.text)
+    pub fn of(note: &TextNote, compiler: &NoteCompiler) -> Self {
+        Self::of_text(note, &note.text, compiler)
     }
 
     /// The job of `note` with `text` as its source (the editor's typing).
     #[must_use]
-    pub fn of_text(note: &TextNote, text: &str) -> Self {
+    pub fn of_text(note: &TextNote, text: &str, compiler: &NoteCompiler) -> Self {
         let input = NoteInput {
             source: text,
             ..NoteInput::of(note)
@@ -48,21 +50,27 @@ impl NoteJob {
             width_mm: input.width_mm,
             text_size_mm: input.text_size_mm,
             align: input.align,
+            compiler: compiler.clone(),
         }
     }
 
-    /// Compile. Blocking: run it on a worker.
+    /// Compile, within the compiler's time limit. Blocking: run it on a
+    /// worker.
     #[must_use]
     pub fn run(&self) -> NoteOutcome {
         let started = Instant::now();
-        let compiled = compile_note(&NoteInput {
+        let slots_ended = self.compiler.ended();
+        let compiled = self.compiler.compile(&NoteInput {
             source: &self.source,
             width_mm: self.width_mm,
             text_size_mm: self.text_size_mm,
             align: self.align,
         });
         let elapsed = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
-        NoteOutcome::of(compiled, elapsed)
+        NoteOutcome {
+            slots_ended,
+            ..NoteOutcome::of(compiled, elapsed)
+        }
     }
 }
 
@@ -86,7 +94,7 @@ pub(super) fn stopped(why: &str) -> NoteOutcome {
             message: why.to_string(),
             hints: Vec::new(),
         }],
-        elapsed_ms: 0,
+        ..NoteOutcome::default()
     }
 }
 
@@ -125,14 +133,19 @@ impl Signex {
                 seen.push((note.uuid, key));
                 let wanted = !rich.compiled.contains_key(&key)
                     && !rich.pending.contains(&key)
+                    && !rich.is_still_busy(&key)
                     && jobs.iter().all(|job| job.key != key);
                 if wanted {
-                    jobs.push(NoteJob::of(note));
+                    jobs.push(NoteJob::of(note, &rich.compiler));
                 }
             }
         }
         let rich = &mut self.ui_state.rich_notes;
         rich.pending.extend(jobs.iter().map(|job| job.key));
+        rich.busy
+            .retain(|key, _| seen.iter().any(|(_, shown)| shown == key));
+        // What the open sheets show is never evicted (#3248).
+        (rich.compiled).set_in_use(seen.iter().map(|(_, key)| *key).collect());
         let mut changed = false;
         for (note, key) in &seen {
             let cached = self.ui_state.rich_notes.compiled.get(key).cloned();
