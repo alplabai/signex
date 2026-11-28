@@ -1270,8 +1270,8 @@ editors-symbol-repaired-more = { $file }: { $count } more control characters rem
 # Symbol editor status line: an edit refused while a repaired file waits to be saved.
 editors-symbol-read-only-repaired = This file was repaired when it opened. Save it to keep the repair, then edit.
 # Under a pin's fields and in the symbol editor status line: pin text holding a
-# control character is not taken (#3129). $column is the field as the file
-# names it (name, number, description, function), $pin the pin number,
+# control character is not taken (#3129). $column is the field, one of the
+# editors-symbol-pin-column-* labels below, $pin the pin number,
 # $character the character as a code point such as U+000D.
 editors-symbol-pin-text-refused = The { $column } of pin { $pin } cannot hold the control character { $character }; the edit was not applied.
 # Messages panel (#3129): a write of a symbol file that opened repaired, other
@@ -1283,3 +1283,9 @@ editors-symbol-repaired-write-refused = { $file } was repaired when it opened an
 editors-symprops-no-fill = No fill
 # The check box beside "No fill".
 editors-symprops-no-fill-detail = Keep unfilled, even when symbol bodies are filled
+# The pin field named in editors-symbol-pin-text-refused, as a word inside a
+# sentence ("The name of pin 7 ..."), so written in lower case.
+editors-symbol-pin-column-number = number
+editors-symbol-pin-column-name = name
+editors-symbol-pin-column-description = description
+editors-symbol-pin-column-function = function
