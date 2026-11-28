@@ -40,9 +40,20 @@ mod unix;
 mod windows;
 
 #[cfg(unix)]
-pub(crate) use unix::limit_error;
+pub(crate) use unix::{limit_error, try_wait};
 #[cfg(windows)]
 pub(crate) use windows::limit_error;
+
+/// Whether the worker has ended, without waiting, and the CPU it used
+/// (not known here: zero).
+#[cfg(not(unix))]
+pub(crate) fn try_wait(
+    child: &mut Child,
+) -> std::io::Result<Option<(std::process::ExitStatus, std::time::Duration)>> {
+    Ok(child
+        .try_wait()?
+        .map(|status| (status, std::time::Duration::ZERO)))
+}
 
 /// What holds a started worker: its process group or its job. Dropping it
 /// kills what is left (Windows), and [`Guard::kill`] kills it now.
@@ -93,6 +104,7 @@ pub(crate) fn limit_error(
     _limits: &CellLimits,
     _seconds: u32,
     _ran: std::time::Duration,
+    _cpu: std::time::Duration,
 ) -> Option<signex_notebook::cell::CellError> {
     None
 }

@@ -29,19 +29,19 @@ const PROT_EXEC: u64 = libc::PROT_EXEC as u64;
 const CLONE_THREAD: u64 = libc::CLONE_THREAD as u64;
 
 /// The `fcntl` commands a cell may give: duplicate a descriptor, read and
-/// set its close-on-exec and status flags, and lock a range of its own
-/// file. Not the commands that hand a file's signals to a process
-/// (`F_SETOWN`, `F_SETSIG`, `F_SETOWN_EX`), lease it (`F_SETLEASE`) or
-/// watch a folder (`F_NOTIFY`).
-pub(crate) const FCNTL_ALLOWED: [u64; 9] = [
+/// set its close-on-exec and status flags. Not the commands that hand a
+/// file's signals to a process (`F_SETOWN`, `F_SETSIG`, `F_SETOWN_EX`),
+/// lease it (`F_SETLEASE`) or watch a folder (`F_NOTIFY`); and no lock
+/// (`F_SETLK`, `F_SETLKW`, `F_GETLK`, the `F_OFD_*` ones): a read lock on a
+/// project file would stall a writer that locks for the cell's whole time,
+/// and the trace took none (review 5, nit). So `sqlite3` works on
+/// `:memory:` only.
+pub(crate) const FCNTL_ALLOWED: [u64; 6] = [
     libc::F_DUPFD as u64,
     libc::F_GETFD as u64,
     libc::F_SETFD as u64,
     libc::F_GETFL as u64,
     libc::F_SETFL as u64,
-    libc::F_GETLK as u64,
-    libc::F_SETLK as u64,
-    libc::F_SETLKW as u64,
     libc::F_DUPFD_CLOEXEC as u64,
 ];
 
@@ -217,8 +217,18 @@ pub(crate) fn allow_rules() -> Result<BTreeMap<i64, Vec<SeccompRule>>, String> {
     // The trace's ioctl, and the few others Python makes on its streams.
     rules.insert(libc::SYS_ioctl, one_of(1, &IOCTL_ALLOWED)?);
     // Limits and priority of the worker itself (pid 0; `which` the
-    // process and `who` 0): glibc's getrlimit and `os.nice`.
-    rules.insert(libc::SYS_prlimit64, one_of(0, &[0])?);
+    // process and `who` 0): glibc's getrlimit and `os.nice`. A limit is
+    // only read (the new limit, a pointer, is NULL in all 64 bits): no
+    // cell lowers or raises one (review 5, nit).
+    let own_limits = [
+        SeccompCondition::new(0, SeccompCmpArgLen::Dword, SeccompCmpOp::Eq, 0),
+        SeccompCondition::new(2, SeccompCmpArgLen::Qword, SeccompCmpOp::Eq, 0),
+    ]
+    .into_iter()
+    .collect::<Result<Vec<_>, _>>()
+    .and_then(SeccompRule::new)
+    .map_err(seccomp)?;
+    rules.insert(libc::SYS_prlimit64, vec![own_limits]);
     rules.insert(
         libc::SYS_setpriority,
         vec![rule(&[(0, SeccompCmpOp::Eq, 0), (1, SeccompCmpOp::Eq, 0)])?],

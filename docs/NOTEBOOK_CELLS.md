@@ -121,9 +121,14 @@ fail (they copy the mode, and no cell changes a file's mode, owner, times or
 attributes); `shutil.copyfile` copies the contents and works. Renaming or
 moving a folder is refused (a file still moves), and nothing is written
 inside a folder whose name is a Signex document's (`*.snx*`). A cell can
-still learn whether a file outside the project exists, and its size and
-times (`os.stat` raises no audit event, and Landlock does not hold it), and
-print that into a notebook someone shares. Extension modules load only before
+still learn whether a file outside the project exists, its size and times,
+and where a link outside the project points (`os.stat`, `os.lstat`,
+`os.access` and `os.readlink`, that is `stat`/`statx`/`newfstatat`,
+`faccessat` and `readlink`/`readlinkat`: they raise no audit event, and
+Landlock does not hold them), and print that into a notebook someone
+shares. A cell takes no file lock (`fcntl` locks are refused, so a cell
+cannot stall a program that locks a file to write it): `sqlite3` works on
+`:memory:` only. Extension modules load only before
 the cell (the libraries and a fixed list of standard ones, `PRELOADED` in
 the worker's bridge): once the cell runs no code is mapped executable, so
 an extension module not loaded by then cannot load.
@@ -224,7 +229,9 @@ each hold on their own everywhere; what holds is per platform, below.
    `RLIMIT_NPROC` 0), at most 64 threads a cell starts (the hook counts
    them), at most 64 open files, a CPU-time cap one second past its time
    limit (its soft limit, which sends the time-out; the hard limit, the
-   kernel's kill, a second later), an address-space cap of
+   kernel's kill, a second later; a kill once the worker's threads spent
+   the cell's CPU seconds is named a time-out, not the memory cap), an
+   address-space cap of
    1 GiB, a file-size cap of 256 MiB per file (`RLIMIT_FSIZE`; a write past
    it fails with `EFBIG`), no core file and none of the app's descriptors
    but its three pipes; on Linux it dies with the app. Once the libraries
@@ -243,14 +250,19 @@ each hold on their own everywhere; what holds is per platform, below.
    `CLONE_THREAD` (threads start, processes do not; `clone3`, whose flags
    a filter cannot read, answers "not there" so glibc uses `clone`);
    `mmap` and `mprotect` never with `PROT_EXEC` (W^X); `fcntl` only to
-   duplicate a descriptor, read and set its flags and lock its own file
-   (never `F_SETOWN`, `F_SETSIG`, `F_SETOWN_EX`, `F_SETLEASE` or
-   `F_NOTIFY`); `ioctl` only `TCGETS`, `FIONREAD`, `FIOCLEX` and `FIONCLEX`;
-   `prlimit64` and `setpriority` only on the worker itself. So no program,
+   duplicate a descriptor and read and set its flags (no lock, and never
+   `F_SETOWN`, `F_SETSIG`, `F_SETOWN_EX`, `F_SETLEASE` or `F_NOTIFY`);
+   `ioctl` only `TCGETS`, `FIONREAD`, `FIOCLEX` and `FIONCLEX`;
+   `prlimit64` only reading the worker's own limits and `setpriority` only
+   on the worker itself. So no program,
    socket, signal to another process, mode/owner/attribute/time change,
    IPC, namespace, keyring, BPF, io_uring, memfd or device node, among the
-   rest; and on x86_64 no x32-ABI call at all. The
-   worker runs no cell as root or holding any effective capability, with a
+   rest; and on x86_64 no x32-ABI call at all. Before Landlock closes, the
+   worker also caps its thread starts with `RLIMIT_NPROC` (the bound: "What is
+   not built yet" for the bound). The
+   worker runs no cell as root or holding any effective capability, under
+   `READ_IMPLIES_EXEC` (`setarch -X`, which makes every readable mapping
+   executable past the W^X rules), with a
    second thread left when it closes
    the sandbox (Landlock holds the closing thread and those it starts
    after; the bridge joins the start-up's own threads first), or under a
@@ -421,9 +433,18 @@ planted under `notebook/` never puts a file from outside into the PDF.
   a systemd user scope and the session bus the worker's clean environment
   does not have); with `memfd_create` refused, memory past the
   address-space cap is page cache of files under the caps above, which the
-  kernel can drop, and a cell's threads are capped at 64 by the hook
-  (soft: native code past the hook starts more, within the 1 GiB address
-  space). Files a cell holds open after removing them (`tempfile.TemporaryFile`)
+  kernel can drop. In place of `pids.max`: a cell's threads are capped at
+  64 by the hook (soft) and, for native code past it, by `RLIMIT_NPROC`.
+  Before Landlock closes `/proc` the worker counts the person's tasks
+  (every thread of every process of the real uid) and sets its soft and
+  hard limit to that count + 64 + 192; the kernel checks the person's
+  total at each of the worker's thread starts, so the worker adds at most
+  256 tasks however small its threads' stacks (a few MiB of kernel
+  memory), and the app and the person's other programs are not limited.
+  The 192 is room for what the person's other programs start between the
+  count and the cell's threads (the app's own threads, a desktop's
+  churn): a session that starts more than that meanwhile leaves the cell
+  fewer threads (its thread start fails), never more. Files a cell holds open after removing them (`tempfile.TemporaryFile`)
   are not seen by the sweep: at most 64 open files of 256 MiB each, for the
   cell's run only.
 - The quarantine holds at most 1 GiB in all; past it a new Signex document

@@ -122,7 +122,8 @@ impl CellRunner for ProcessRunner {
 
 /// How a worker ended.
 enum Ended {
-    Exited(std::process::ExitStatus),
+    /// Its status and the CPU it spent (zero where the OS does not say).
+    Exited(std::process::ExitStatus, Duration),
     Stopped,
     TimedOut(u32),
 }
@@ -250,8 +251,8 @@ impl ProcessRunner {
         let started = Instant::now();
         let mut looks = 0u32;
         let ended = loop {
-            match child.try_wait() {
-                Ok(Some(status)) => break Ended::Exited(status),
+            match confine::try_wait(&mut child) {
+                Ok(Some((status, cpu))) => break Ended::Exited(status, cpu),
                 Ok(None) => {}
                 Err(error) => {
                     reap(&mut child, Some(&guard));
@@ -280,10 +281,10 @@ impl ProcessRunner {
         // A worker that exited and was reaped is not signalled again (its
         // group id may be another's by now); on Windows the job, dropped
         // at the end of this call, takes anything left with it.
-        let status = match ended {
+        let (status, cpu) = match ended {
             Ended::Stopped => return Ok(failed(CellError::Stopped)),
             Ended::TimedOut(seconds) => return Ok(failed(CellError::TimedOut { seconds })),
-            Ended::Exited(status) => status,
+            Ended::Exited(status, cpu) => (status, cpu),
         };
         let bytes = reply.join().unwrap_or_default();
         match serde_json::from_slice::<WorkerReply>(&bytes) {
@@ -311,6 +312,7 @@ impl ProcessRunner {
                     status,
                     seconds,
                     ran: started.elapsed(),
+                    cpu,
                 };
                 Ok(ended_without_reply(&ending, &stderr, &self.limits))
             }
@@ -454,6 +456,8 @@ struct Ending {
     status: std::process::ExitStatus,
     seconds: u32,
     ran: Duration,
+    /// The CPU it spent, user and system.
+    cpu: Duration,
 }
 
 /// A worker that ended with no answer: past its CPU or memory limit, or
@@ -464,7 +468,9 @@ fn ended_without_reply(
     limits: &CellLimits,
 ) -> RunOutput {
     let status = ending.status;
-    if let Some(error) = confine::limit_error(status, limits, ending.seconds, ending.ran) {
+    if let Some(error) =
+        confine::limit_error(status, limits, ending.seconds, ending.ran, ending.cpu)
+    {
         return failed(error);
     }
     let kept = stderr.lock().unwrap_or_else(PoisonError::into_inner);

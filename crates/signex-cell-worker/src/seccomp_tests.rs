@@ -65,6 +65,20 @@ fn the_allow_list_leaves_out_what_a_cell_must_never_call() {
             "syscall {call}"
         );
     }
+    // No lock: a cell holding a read lock would stall a writer (review 5).
+    for command in [
+        libc::F_GETLK,
+        libc::F_SETLK,
+        libc::F_SETLKW,
+        libc::F_OFD_GETLK,
+        libc::F_OFD_SETLK,
+        libc::F_OFD_SETLKW,
+    ] {
+        assert!(
+            !FCNTL_ALLOWED.contains(&(command as u64)),
+            "fcntl lock {command}"
+        );
+    }
     // The refused fcntl commands and ioctl requests are not among the allowed.
     for command in signex_notebook::cell::SIGNAL_OWNER_FCNTL {
         assert!(
@@ -95,7 +109,7 @@ fn every_x32_call_is_refused() {
 
 /// What the child checks, one bit each: a refused call fails with `EPERM`
 /// (or `EACCES` from the x32 filter), an allowed one is not refused.
-const CHECKS: [&str; 54] = [
+const CHECKS: [&str; 60] = [
     // Refused.
     "kill(parent, 0) refused",
     "fcntl(F_SETOWN, parent) refused",
@@ -152,7 +166,16 @@ const CHECKS: [&str; 54] = [
     "getresgid allowed",
     "getuid, geteuid, getgid, getegid allowed",
     "getpgrp allowed (x86_64)",
+    "mprotect of a writable page to PROT_READ | PROT_EXEC refused",
+    "raw fork and vfork refused (x86_64)",
+    "clone(CLONE_VM | CLONE_VFORK) refused",
+    "clone(CLONE_THREAD | CLONE_VM | CLONE_SIGHAND) allowed",
+    "fcntl(F_SETLK) and fcntl(F_SETLKW) refused",
+    "prlimit setting a limit on itself refused",
 ];
+
+/// One bit each in the child's 64-bit answer.
+const _: () = assert!(CHECKS.len() <= 64);
 
 /// Review 3, blocker 2; review 4; the allow-list: the compiled filters,
 /// applied in a real process, refuse what native code past the hook would
@@ -189,6 +212,11 @@ fn the_filters_hold_in_a_real_process() {
     for (bit, name) in CHECKS.iter().enumerate() {
         assert!(passed & (1 << bit) != 0, "{name} (passed {passed:#x})");
     }
+}
+
+/// A thread or process started by `clone` that ends at once.
+extern "C" fn ends(_: *mut libc::c_void) -> libc::c_int {
+    0
 }
 
 /// The checks of [`the_filters_hold_in_a_real_process`], in the forked
@@ -466,6 +494,79 @@ unsafe fn checks_in_the_child(
         mark(libc::syscall(libc::SYS_getpgrp) > 0);
         #[cfg(not(target_arch = "x86_64"))]
         mark(true);
+        // Review 5, minor 2 and nits: W^X on a mapping made writable,
+        // the raw process calls, a thread start, locks, limits set.
+        let page = libc::mmap(
+            std::ptr::null_mut(),
+            4096,
+            libc::PROT_READ | libc::PROT_WRITE,
+            flags,
+            -1,
+            0,
+        );
+        mark(
+            page != libc::MAP_FAILED
+                && refused(i64::from(libc::mprotect(
+                    page,
+                    4096,
+                    libc::PROT_READ | libc::PROT_EXEC,
+                ))),
+        );
+        #[cfg(target_arch = "x86_64")]
+        mark(refused(libc::syscall(libc::SYS_fork)) && refused(libc::syscall(libc::SYS_vfork)));
+        #[cfg(not(target_arch = "x86_64"))]
+        mark(true);
+        const STACK: usize = 64 << 10;
+        let stack = libc::mmap(
+            std::ptr::null_mut(),
+            STACK,
+            libc::PROT_READ | libc::PROT_WRITE,
+            flags,
+            -1,
+            0,
+        );
+        let top = stack.cast::<u8>().add(STACK).cast();
+        let vfork = libc::CLONE_VM | libc::CLONE_VFORK | libc::SIGCHLD;
+        mark(
+            stack != libc::MAP_FAILED
+                && refused(i64::from(libc::clone(
+                    ends,
+                    top,
+                    vfork,
+                    std::ptr::null_mut(),
+                ))),
+        );
+        let thread = libc::CLONE_THREAD | libc::CLONE_VM | libc::CLONE_SIGHAND;
+        mark(libc::clone(ends, top, thread, std::ptr::null_mut()) > 0);
+        let mut lock: libc::flock = std::mem::zeroed();
+        lock.l_type = libc::F_RDLCK as libc::c_short;
+        let read_fd = libc::openat(
+            libc::AT_FDCWD,
+            c"/proc/self/status".as_ptr(),
+            libc::O_RDONLY,
+        );
+        mark(
+            read_fd >= 0
+                && refused(i64::from(libc::fcntl(
+                    read_fd,
+                    libc::F_SETLK,
+                    &raw const lock,
+                )))
+                && refused(i64::from(libc::fcntl(
+                    read_fd,
+                    libc::F_SETLKW,
+                    &raw const lock,
+                ))),
+        );
+        let mut lowered = limit;
+        lowered.rlim_cur = lowered.rlim_cur.min(1 << 30);
+        mark(refused(libc::syscall(
+            libc::SYS_prlimit64,
+            0,
+            libc::RLIMIT_AS,
+            &raw const lowered,
+            null,
+        )));
         let bytes = passed.to_ne_bytes();
         libc::write(out, bytes.as_ptr().cast(), 8);
         libc::_exit(0);

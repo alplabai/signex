@@ -88,6 +88,9 @@ pub(crate) fn worker_problem_line(problem: &WorkerProblem) -> Translatable {
             Translatable::new(ids::NOTEBOOK_CELLS_WORKER_THREADS_LEFT).arg("count", *count)
         }
         WorkerProblem::WeakLandlock => Translatable::new(ids::NOTEBOOK_CELLS_WORKER_WEAK_LANDLOCK),
+        WorkerProblem::ReadImpliesExec => {
+            Translatable::new(ids::NOTEBOOK_CELLS_WORKER_READ_IMPLIES_EXEC)
+        }
         WorkerProblem::OutputLimit { what, limit } => {
             let id = match what {
                 OutputLimitKind::Text => ids::NOTEBOOK_CELLS_WORKER_TEXT_CUT,
@@ -194,6 +197,7 @@ mod tests {
             WorkerProblem::Privileged,
             WorkerProblem::ThreadsLeft { count: 2 },
             WorkerProblem::WeakLandlock,
+            WorkerProblem::ReadImpliesExec,
             WorkerProblem::OutputLimit {
                 what: OutputLimitKind::Text,
                 limit: 1_000_000,

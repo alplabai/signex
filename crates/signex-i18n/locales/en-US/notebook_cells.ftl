@@ -92,6 +92,7 @@ notebook-cells-worker-too-many-entries = { $folder } holds more than { $limit } 
 notebook-cells-worker-privileged = Cells do not run as root or with raised privileges: the limits would not hold the worker.
 notebook-cells-worker-threads-left = The worker still had { $count } threads when it closed the sandbox, where it must have one; the cell did not run.
 notebook-cells-worker-weak-landlock = This computer's Landlock does not hold the cell's files in full (it needs Linux 6.2 or later), so the cell did not run.
+notebook-cells-worker-read-implies-exec = The worker was started with all readable memory executable (setarch -X, READ_IMPLIES_EXEC), which would let native code run data, so the cell did not run.
 notebook-cells-worker-text-cut = The cell printed more than { $limit } bytes; the rest was cut.
 notebook-cells-worker-figure-too-large = A figure was larger than { $limit } bytes and was left out.
 notebook-cells-worker-too-many-figures = The cell drew more than { $limit } figures; the rest were left out.

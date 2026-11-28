@@ -45,6 +45,12 @@ pub enum WorkerProblem {
         "this kernel's Landlock does not hold the cell's files in full (it needs Landlock ABI 3, Linux 6.2 or later)"
     )]
     WeakLandlock,
+    /// The worker was started with every readable mapping executable
+    /// (`READ_IMPLIES_EXEC`, `setarch -X`): seccomp could not keep W^X.
+    #[error(
+        "the worker was started with readable memory executable (READ_IMPLIES_EXEC), so the cell did not run"
+    )]
+    ReadImpliesExec,
     /// The cell's answer went past one of its output limits.
     #[error("{}", output_sentence(*.what, *.limit))]
     OutputLimit { what: OutputLimitKind, limit: u64 },
@@ -122,6 +128,7 @@ impl WorkerProblem {
                 | WorkerProblem::Privileged
                 | WorkerProblem::ThreadsLeft { .. }
                 | WorkerProblem::WeakLandlock
+                | WorkerProblem::ReadImpliesExec
                 | WorkerProblem::LinkedFolder { .. }
         )
     }
@@ -206,6 +213,7 @@ mod tests {
             WorkerProblem::Privileged,
             WorkerProblem::ThreadsLeft { count: 2 },
             WorkerProblem::WeakLandlock,
+            WorkerProblem::ReadImpliesExec,
             WorkerProblem::LinkedFolder { path: "n".into() },
         ];
         assert!(own.iter().all(WorkerProblem::worker_may_send));

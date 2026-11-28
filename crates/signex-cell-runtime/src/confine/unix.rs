@@ -1,7 +1,8 @@
 //! The worker's limits on Unix, set between fork and exec.
 
 use std::os::unix::process::{CommandExt as _, ExitStatusExt as _};
-use std::process::{Command, ExitStatus};
+use std::process::{Child, Command, ExitStatus};
+use std::time::Duration;
 
 use signex_notebook::cell::{CellError, WorkerProblem};
 
@@ -168,17 +169,22 @@ pub(super) fn kill_group(group: u32) {
 /// `seconds` is the time the cell had (its own, or what was left of the
 /// run's) and `ran` how long the worker ran: a `SIGKILL` once that time
 /// was up is the CPU cap's hard limit (a cell that ignored `SIGXCPU`), not
-/// the memory cap (review 4, minor 5).
+/// the memory cap (review 4, minor 5). So is one once the worker's `cpu`
+/// (user and system, all threads) reached the cell's seconds: threads
+/// spend CPU faster than the wall clock runs, and the CPU hard limit is
+/// never below those seconds (review 5, minor 1).
 pub(crate) fn limit_error(
     status: ExitStatus,
     limits: &CellLimits,
     seconds: u32,
-    ran: std::time::Duration,
+    ran: Duration,
+    cpu: Duration,
 ) -> Option<CellError> {
     let timed_out = Some(CellError::TimedOut { seconds });
+    let time_up = ran.as_secs().max(cpu.as_secs()) >= u64::from(seconds);
     match status.signal()? {
         libc::SIGXCPU => timed_out,
-        libc::SIGKILL if ran.as_secs() >= u64::from(seconds) => timed_out,
+        libc::SIGKILL if time_up => timed_out,
         libc::SIGKILL => Some(CellError::Worker {
             problem: WorkerProblem::MemoryCap {
                 mib: limits.memory_bytes >> 20,
@@ -193,6 +199,41 @@ pub(crate) fn limit_error(
     }
 }
 
+/// Whether the worker has ended, without waiting; when it has, its status
+/// and the CPU it used (user and system), from `wait4`, which reaps it.
+pub(crate) fn try_wait(child: &mut Child) -> std::io::Result<Option<(ExitStatus, Duration)>> {
+    let pid = libc::pid_t::try_from(child.id()).map_err(std::io::Error::other)?;
+    let mut status = 0;
+    // SAFETY: wait4 fills the status and the usage it is handed; the pid
+    // is our own child's, not reaped before (the loop stops once it is).
+    let (reaped, usage) = unsafe {
+        let mut usage: libc::rusage = std::mem::zeroed();
+        let reaped = libc::wait4(pid, &raw mut status, libc::WNOHANG, &raw mut usage);
+        (reaped, usage)
+    };
+    match reaped {
+        0 => Ok(None),
+        -1 => {
+            let error = std::io::Error::last_os_error();
+            if error.kind() == std::io::ErrorKind::Interrupted {
+                Ok(None)
+            } else {
+                Err(error)
+            }
+        }
+        _ => {
+            let cpu = duration(usage.ru_utime).saturating_add(duration(usage.ru_stime));
+            Ok(Some((ExitStatus::from_raw(status), cpu)))
+        }
+    }
+}
+
+fn duration(time: libc::timeval) -> Duration {
+    let seconds = u64::try_from(time.tv_sec).unwrap_or(0);
+    let micros = u64::try_from(time.tv_usec).unwrap_or(0);
+    Duration::from_secs(seconds).saturating_add(Duration::from_micros(micros))
+}
+
 #[cfg(test)]
 mod tests {
     use std::os::unix::process::ExitStatusExt as _;
@@ -204,7 +245,7 @@ mod tests {
     fn a_crash_is_named_a_crash_and_a_kill_the_memory_cap() {
         let limits = CellLimits::DEFAULT;
         let early = std::time::Duration::from_secs(1);
-        let by = |signal: i32| limit_error(ExitStatus::from_raw(signal), &limits, 10, early);
+        let by = |signal: i32| limit_error(ExitStatus::from_raw(signal), &limits, 10, early, early);
         assert!(matches!(
             by(libc::SIGSEGV),
             Some(CellError::Worker {
@@ -235,14 +276,59 @@ mod tests {
         let late = std::time::Duration::from_secs(4);
         let kill = ExitStatus::from_raw(libc::SIGKILL);
         assert_eq!(
-            limit_error(kill, &limits, 3, late),
+            limit_error(kill, &limits, 3, late, late),
             Some(CellError::TimedOut { seconds: 3 })
         );
         let xcpu = ExitStatus::from_raw(libc::SIGXCPU);
         assert_eq!(
-            limit_error(xcpu, &limits, 3, late),
+            limit_error(xcpu, &limits, 3, late, late),
             Some(CellError::TimedOut { seconds: 3 })
         );
+    }
+
+    /// Review 5, minor 1: threads spent the cell's CPU seconds before the
+    /// wall clock ran them out; the CPU cap's kill is a time-out, and a
+    /// kill with CPU and wall time left is still the memory cap.
+    #[test]
+    fn a_kill_once_the_cpu_seconds_are_spent_is_a_time_out() {
+        let limits = CellLimits::DEFAULT;
+        let wall = std::time::Duration::from_secs(2);
+        let cpu = std::time::Duration::from_secs(11);
+        let kill = ExitStatus::from_raw(libc::SIGKILL);
+        assert_eq!(
+            limit_error(kill, &limits, 10, wall, cpu),
+            Some(CellError::TimedOut { seconds: 10 })
+        );
+        assert_eq!(
+            limit_error(kill, &limits, 10, wall, wall),
+            Some(CellError::Worker {
+                problem: WorkerProblem::MemoryCap { mib: 1024 }
+            })
+        );
+    }
+
+    /// `try_wait` reaps an ended child once, with the CPU it spent.
+    #[test]
+    fn try_wait_reports_the_cpu_an_ended_child_spent() {
+        #[allow(
+            clippy::disallowed_methods,
+            reason = "a test child that spends CPU, not a viewer"
+        )]
+        let mut child = Command::new("/bin/sh")
+            .args([
+                "-c",
+                "i=0; while [ $i -lt 200000 ]; do i=$((i+1)); done; kill -9 $$",
+            ])
+            .spawn()
+            .expect("sh starts");
+        let ended = loop {
+            if let Some(ended) = try_wait(&mut child).expect("wait4") {
+                break ended;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        };
+        assert_eq!(ended.0.signal(), Some(libc::SIGKILL));
+        assert!(ended.1 > Duration::ZERO, "it spent CPU: {:?}", ended.1);
     }
 
     /// Minor 7: a descriptor the app holds open without close-on-exec does
