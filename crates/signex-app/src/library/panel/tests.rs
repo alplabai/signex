@@ -639,3 +639,50 @@ fn thumbnail_parts_rows_ask_for_their_symbols() {
         "a closed library lists no rows"
     );
 }
+
+/// #3007, mockup row 119: at the default left-dock width the three kind
+/// chips and their counts sit on one row, inside the dock, in both Graphite
+/// themes.
+#[test]
+fn the_kind_chips_fit_one_row_at_the_default_dock_width() {
+    use signex_types::theme::{ThemeId, theme_tokens};
+    let (app, _boot) = Signex::new();
+    let i18n = &*app.document_view.panel_ctx.i18n;
+    let dock = iced::Size::new(crate::dock::DEFAULT_LEFT_DOCK_WIDTH, 640.0);
+    let counts = frame::KindCounts {
+        symbols: 3,
+        footprints: 5,
+        parts: 305,
+    };
+    for id in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
+        let tokens = theme_tokens(id);
+        for kind in [
+            LibraryPanelKind::Symbols,
+            LibraryPanelKind::Footprints,
+            LibraryPanelKind::Parts,
+        ] {
+            let laid = lay_out_texts(
+                frame::kind_chips(kind, counts, true, &tokens, i18n),
+                dock,
+            );
+            let at = |label: &str| {
+                laid.iter()
+                    .find(|t| t.text.replace(['\u{2068}', '\u{2069}'], "") == label)
+                    .unwrap_or_else(|| panic!("{label} not laid out: {laid:#?}"))
+                    .bounds
+            };
+            let symbols = at("Symbols");
+            for label in ["Footprints", "Parts", "3", "5", "305"] {
+                let b = at(label);
+                assert!(
+                    (b.center_y() - symbols.center_y()).abs() < 1.0,
+                    "{id:?} {kind:?}: {label} left the chip row: {b:?} vs {symbols:?}"
+                );
+                assert!(
+                    b.x + b.width <= dock.width + 0.5,
+                    "{id:?} {kind:?}: {label} runs past the dock edge: {b:?}"
+                );
+            }
+        }
+    }
+}
