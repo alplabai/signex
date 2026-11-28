@@ -452,6 +452,10 @@ fn a_model_edited_from_another_library_is_saved_where_it_lives() {
     assert!(!f.app.library.editors[&address].dirty);
 }
 
+/// The refusal comes from two layers: `model_write_of`'s read-only check
+/// before anything is queued, and the read-only adapter's own `save_sim`
+/// refusal in the worker. Either alone passes this test, so it does not
+/// pin which one fired.
 #[test]
 fn a_model_in_a_read_only_library_refuses_the_save() {
     let mut f = fixture();
@@ -488,4 +492,145 @@ fn a_model_in_a_read_only_library_refuses_the_save() {
     let editor = &f.app.library.editors[&address];
     assert!(editor.dirty && editor.has_unsaved_sim, "the edit is kept");
     assert!(editor.saving_row.is_none(), "not left saving");
+}
+
+// ── One model shared by two rows of one library ─────────────────────────
+
+/// Store model `M` in the fixture's library and bind rows 0 and 1 to it.
+fn share_model(f: &mut Fixture) -> PrimitiveRef {
+    let adapter = LocalGitAdapter::open(&f.file).unwrap();
+    let mut sim = signex_library::SimModel::empty("M", signex_library::SimKind::Spice3);
+    sim.body = "* M as stored".into();
+    adapter.save_sim(sim.clone(), "seed M").unwrap();
+    let model = PrimitiveRef::new(f.library_id, sim.uuid);
+    for row in [0, 1] {
+        let mut stored = stored_row(f, row);
+        stored.sim_ref = Some(model);
+        stored.sim_version = sim.version.clone();
+        adapter.update_row(TABLE, stored, "bind M").unwrap();
+    }
+    model
+}
+
+/// Open row `row` on its Simulation tab, the model read.
+fn open_on_model(f: &mut Fixture, row: usize) -> EditorAddress {
+    let address = open_from_browser(f, row);
+    edit(f, &address, EditorMsg::SelectTab(PreviewTab::Simulation));
+    assert!(f.app.library.editors[&address].sim.is_some(), "model read");
+    address
+}
+
+#[test]
+fn a_stale_copy_of_a_shared_model_does_not_overwrite_its_saved_edit() {
+    let mut f = fixture();
+    let model = share_model(&mut f);
+    let x = open_on_model(&mut f, 0);
+    let y = open_on_model(&mut f, 1);
+    type_deck(&mut f, &x);
+    // Y edits its copy before X's save lands.
+    edit(&mut f, &y, EditorMsg::SimSetName("FROM-Y".into()));
+
+    edit(&mut f, &x, EditorMsg::SaveDraft);
+    assert!(f.app.document_view.error_notice.is_none(), "X saved");
+    edit(&mut f, &y, EditorMsg::SaveDraft);
+
+    let saved = model_in(&f.file, model);
+    assert!(
+        saved.body.contains(DECK),
+        "X's deck survives: {}",
+        saved.body
+    );
+    assert_eq!(saved.name, "M", "Y's stale copy was not written");
+    let notice = f
+        .app
+        .document_view
+        .error_notice
+        .as_ref()
+        .expect("Y refused");
+    assert!(
+        format!("{notice:?}").contains("FROM-Y"),
+        "names it: {notice:?}"
+    );
+    let editor = &f.app.library.editors[&y];
+    assert!(
+        editor.dirty && editor.stale_base,
+        "Y keeps its edit, reload offered"
+    );
+}
+
+#[test]
+fn a_shared_model_edited_after_another_save_keeps_that_save() {
+    let mut f = fixture();
+    let model = share_model(&mut f);
+    let x = open_on_model(&mut f, 0);
+    let y = open_on_model(&mut f, 1);
+    type_deck(&mut f, &x);
+    edit(&mut f, &x, EditorMsg::SaveDraft);
+
+    // Y was clean while X saved; it edits the model afterwards.
+    edit(&mut f, &y, EditorMsg::SimSetName("FROM-Y".into()));
+    edit(&mut f, &y, EditorMsg::SaveDraft);
+
+    let notice = &f.app.document_view.error_notice;
+    assert!(notice.is_none(), "Y saved: {notice:?}");
+    let saved = model_in(&f.file, model);
+    assert!(
+        saved.body.contains(DECK),
+        "X's deck survives: {}",
+        saved.body
+    );
+    assert_eq!(saved.name, "FROM-Y");
+}
+
+#[test]
+fn a_dirty_sibling_of_a_saved_model_still_saves_its_own_edit() {
+    let mut f = fixture();
+    share_model(&mut f);
+    let x = open_on_model(&mut f, 0);
+    let y = open_on_model(&mut f, 1);
+    edit(&mut f, &y, EditorMsg::SupplyPrimarySetMpn("Y-MPN".into()));
+    type_deck(&mut f, &x);
+    edit(&mut f, &x, EditorMsg::SaveDraft);
+    assert!(f.app.document_view.error_notice.is_none(), "X saved");
+
+    edit(&mut f, &y, EditorMsg::SaveDraft);
+
+    assert!(
+        f.app.document_view.error_notice.is_none(),
+        "Y is rebased onto the model cascade, not refused as stale"
+    );
+    let stored_y = stored_row(&f, 1);
+    assert_eq!(stored_y.primary_mpn.mpn, "Y-MPN", "Y keeps its edit");
+    assert_eq!(stored_y.sim_version, stored_row(&f, 0).sim_version);
+    let editor = &f.app.library.editors[&y];
+    assert!(!editor.dirty && !editor.stale_base);
+}
+
+#[test]
+fn a_new_model_is_created_in_the_rows_own_library() {
+    let mut f = fixture();
+    let other = other_library(&f, "B");
+    let mut row = stored_row(&f, 0);
+    row.symbol_ref = PrimitiveRef::new(other.model.library_id, Uuid::now_v7());
+    LocalGitAdapter::open(&f.file)
+        .unwrap()
+        .update_row(TABLE, row, "symbol from B")
+        .unwrap();
+    f.app
+        .library
+        .open_library_read_only(other.file.clone())
+        .expect("mount B read-only");
+    let address = open_from_browser(&mut f, 0);
+    type_deck(&mut f, &address);
+
+    edit(&mut f, &address, EditorMsg::SaveDraft);
+
+    assert!(f.app.document_view.error_notice.is_none(), "saved");
+    let stored = stored_row(&f, 0);
+    assert_eq!(
+        stored.sim_ref.map(|r| r.library_id),
+        Some(f.library_id),
+        "the model lives in the row's library"
+    );
+    assert_eq!(stored_model(&f, 0).expect("stored in A").body, DECK);
 }
