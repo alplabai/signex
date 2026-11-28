@@ -1,8 +1,8 @@
 use super::footprint_summaries::{
-    build_conflict_suggestion, build_free_motion_summaries, build_over_constraint_summaries,
-    build_redundant_constraint_summaries, build_rejected_conflict_summaries,
+    build_conflict_suggestion, build_over_constraint_summaries, build_rejected_conflict_summaries,
     build_sketch_entity_summary, footprint_pad_kind_label, footprint_pad_shape_label,
 };
+use super::free_motion_summaries::build_free_motion_summaries;
 use crate::library::editor::footprint::sketch_mode::exit::shown_outcome;
 use crate::library::editor::standalone::sketch_exit::FootprintBakeCard;
 
@@ -34,19 +34,29 @@ pub(super) fn build_footprint_editor_panel_ctx(
         None => (0, 0),
     };
 
-    let last_solve = editor.state.last_solve.as_ref().map(|out| {
-        let over_constraints = build_over_constraint_summaries(editor.primitive(), out);
-        FootprintSolveSummary {
-            iterations: out.result.iterations,
-            elapsed_ms: out.result.elapsed_ms,
-            final_residual_norm: out.result.final_residual_norm,
-            over_constraint_count: out.over_constraints.len(),
-            over_constraints,
-            redundant_constraints: build_redundant_constraint_summaries(editor.primitive(), out),
-            dof: out.free_motions.dof,
-            free_motions: build_free_motion_summaries(&out.free_motions),
-        }
+    let canvas_text = &editor.state.canvas_text;
+    let sketch = editor.primitive().sketch.as_ref();
+    let last_solve = editor.state.last_solve.as_ref().map(|out| FootprintSolveSummary {
+        elapsed_ms: out.result.elapsed_ms,
+        over_constraints: build_over_constraint_summaries(editor.primitive(), out, canvas_text),
+        dof: out.free_motions.dof,
+        free_motions: build_free_motion_summaries(&out.free_motions, sketch),
     });
+    let rejected_conflicts = {
+        use crate::library::editor::footprint::sketch_mode::value_edit::resolved_params;
+        let params = editor
+            .primitive()
+            .sketch
+            .as_ref()
+            .map(|sketch| resolved_params(sketch, &editor.state).into_owned())
+            .unwrap_or_default();
+        build_rejected_conflict_summaries(
+            editor.primitive(),
+            &editor.state.conflict,
+            &params,
+            canvas_text,
+        )
+    };
 
     // Pad summary — populated only when in Pads mode AND a pad is
     // selected. Avoids confusing the user with a stale pad selection
@@ -645,10 +655,7 @@ pub(super) fn build_footprint_editor_panel_ctx(
         sketch_entity_count,
         sketch_constraint_count,
         last_solve,
-        rejected_conflicts: build_rejected_conflict_summaries(
-            editor.primitive(),
-            &editor.state.conflict,
-        ),
+        rejected_conflicts,
         conflict_suggestion: build_conflict_suggestion(editor),
         suppressed_constraints: super::footprint_summaries::suppressed_constraint_summaries(editor),
         selected_pad,

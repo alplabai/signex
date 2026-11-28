@@ -71,8 +71,9 @@ pub enum SketchCanvasMsg {
 }
 
 /// Every constraint in conflict: the last solve's over-constrained set and
-/// the constraints the last rejected edit clashed with. The canvas badge,
-/// the menu's Show conflicts and its selection all read this one set.
+/// the constraints the last rejected edit clashed with. The canvas badge's
+/// place, the menu's Show conflicts and its selection all read this one
+/// set; the badge's number is [`crate::panels::conflict_count`] (#3242).
 pub fn conflicting_constraints(state: &FootprintEditorState) -> HashSet<ConstraintId> {
     state
         .last_solve

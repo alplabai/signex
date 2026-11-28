@@ -467,19 +467,17 @@ editors-fp-props-grid-none = No grids
 editors-fp-props-section-solve = Sketch solve
 # Pill of a fully constrained sketch: no degree of freedom left.
 editors-fp-props-dof-zero = DOF 0
-editors-fp-props-entities = Entities
 editors-fp-props-constraints = Constraints
-editors-fp-props-iterations = Iterations
-editors-fp-props-residual = Residual
 editors-fp-props-elapsed = Elapsed
 # A solve time. $ms is a whole number of milliseconds.
 editors-fp-props-elapsed-value = { $ms } ms
-editors-fp-props-over-constrained = Over-constrained
 editors-fp-props-not-solved = Not solved yet
-editors-fp-props-redundant = Redundant
-# A constraint that restates earlier ones. $kind names the constraint.
-editors-fp-props-redundant-row = { $kind } — already implied by earlier constraints
 editors-fp-props-conflicts = Conflicts (worst first)
+# A constraint row in the conflict list or the Suppressed constraints section
+# (#3242): $kind is the constraint's name as the constraint menu says it
+# ("Distance"), $value a dimension's value as the drawing shows it
+# ("0.70 mm", "pitch · 0.65 mm").
+editors-fp-props-constraint-value = { $kind } — { $value }
 # More rows than the list shows. $count is a whole number.
 editors-fp-props-more = … +{ $count } more
 # A count in a section header pill. $count is a whole number.

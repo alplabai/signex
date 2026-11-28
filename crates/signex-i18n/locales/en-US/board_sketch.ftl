@@ -220,33 +220,21 @@ sketch-dof-kept =
         [one] { $count } constraint · last good solve kept
        *[other] { $count } constraints · last good solve kept
     }
-# A free motion of the sketch; $count is how many points or radii it moves,
-# $angle its direction in degrees from X.
-sketch-dof-slide-x =
-    { $count ->
-        [one] One point slides along X
-       *[other] { $count } points slide along X
-    }
-sketch-dof-slide-y =
-    { $count ->
-        [one] One point slides along Y
-       *[other] { $count } points slide along Y
-    }
-sketch-dof-slide-angle =
-    { $count ->
-        [one] One point slides at { $angle }°
-       *[other] { $count } points slide at { $angle }°
-    }
-sketch-dof-any =
-    { $count ->
-        [one] One point moves in any direction
-       *[other] { $count } points move in any direction
-    }
-sketch-dof-reshape =
-    { $count ->
-        [one] One entity can change shape
-       *[other] { $count } entities can change shape
-    }
+# A free motion of the sketch (#3242): $object names what moves (a role,
+# a closed shape or "Line 3"), $pivot the point it turns about, $angle a
+# slide's direction in degrees from X.
+sketch-dof-motion-slide-x = { $object }: slides along X
+sketch-dof-motion-slide-y = { $object }: slides along Y
+sketch-dof-motion-slide-line = { $object }: slides along its line
+sketch-dof-motion-slide-angle = { $object }: slides at { $angle }°
+sketch-dof-motion-rotate = { $object }: rotates about { $pivot }
+sketch-dof-motion-size = { $object }: changes size
+# A sketch entity named by its kind and its place in creation order among
+# the entities of that kind; $n counts from one.
+sketch-dof-object-point = Point { $n }
+sketch-dof-object-line = Line { $n }
+sketch-dof-object-arc = Arc { $n }
+sketch-dof-object-circle = Circle { $n }
 # Selects what a free motion moves.
 sketch-dof-show = Show
 # Bake panel rows (mockup row 179). $count holes of one drill and plating;
