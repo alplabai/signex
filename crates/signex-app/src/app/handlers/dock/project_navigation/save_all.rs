@@ -395,8 +395,16 @@ impl Signex {
                 // The UI stayed live during the writes, so anything edited
                 // meanwhile is dirty now; the quit gate prompts for it.
                 SaveAllNext::Quit => Task::batch([sweep, self.handle_app_quit_requested()]),
-                SaveAllNext::SwitchBranch(request) => {
-                    Task::batch([sweep, self.resume_branch_switch(*request)])
+                SaveAllNext::SwitchBranch(ticket) => {
+                    match self.ui_state.project_git.take_saving(ticket) {
+                        Some(request) => Task::batch([sweep, self.resume_branch_switch(request)]),
+                        None => {
+                            crate::diagnostics::log_warning(format!(
+                                "Save All: no branch switch is waiting on ticket {ticket}; nothing to resume"
+                            ));
+                            sweep
+                        }
+                    }
                 }
                 SaveAllNext::Nothing => {
                     crate::diagnostics::log_info(format!("Save All: saved {} item(s)", items));
@@ -421,6 +429,10 @@ impl Signex {
         // waiting on this close is dropped.
         if let SaveAllNext::CloseLibrary { library_path } = &next {
             self.drop_library_removal(library_path);
+        }
+        // The switch waiting on this Save All goes with it.
+        if let SaveAllNext::SwitchBranch(ticket) = next {
+            self.ui_state.project_git.take_saving(ticket);
         }
         let listing = Self::save_all_failure_listing(&failed);
         let id = match next {
@@ -518,11 +530,11 @@ impl Signex {
                 .finish(&address.library_path);
         }
         if let Some(state) = self.library.editors.get_mut(address)
-            && state.saving_row.is_some()
-            && store.is_none_or(|generation| state.saving_generation == generation)
+            && state.draft.saving_row.is_some()
+            && store.is_none_or(|generation| state.draft.saving_generation == generation)
         {
-            state.abort_save();
-            state.saving_batch = None;
+            state.draft.abort_save();
+            state.draft.saving_batch = None;
         }
     }
 

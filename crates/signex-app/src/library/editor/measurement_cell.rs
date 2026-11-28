@@ -29,7 +29,7 @@ fn row_unit(
     if let Some(u) = slot.and_then(|s| s.unit.clone()) {
         return u;
     }
-    match (unit, state.row.parameters.get(name)) {
+    match (unit, state.draft.row.parameters.get(name)) {
         (Some(u), _) => u,
         (None, Some(ParamValue::Measurement { unit, .. })) => unit.clone(),
         _ => String::new(),
@@ -44,14 +44,14 @@ fn field_text(
     typed_unit: bool,
     slot_unit: Option<&Unit>,
 ) -> String {
-    if let Some(buf) = state.params_edit_buf.get(name) {
+    if let Some(buf) = state.gui.params_edit_buf.get(name) {
         return buf.clone();
     }
     // A slot's field shows the seed the commit compares against.
-    if let (Some(unit), Some(v)) = (slot_unit, state.row.parameters.get(name)) {
+    if let (Some(unit), Some(v)) = (slot_unit, state.draft.row.parameters.get(name)) {
         return signex_library::slot_field_seed(v, unit).0;
     }
-    match state.row.parameters.get(name) {
+    match state.draft.row.parameters.get(name) {
         Some(v) if typed_unit && v.measurement_parts().is_some() => v
             .measurement_parts()
             .map(|p| p.mantissa)
@@ -91,7 +91,7 @@ pub(super) fn view<'a>(
     let (input_address, input_name) = (address.clone(), name.to_string());
     // A pending edit that does not parse gets the error outline:
     // the header pill focuses this field by its id.
-    let refused = state.params_error.contains_key(name);
+    let refused = state.gui.params_error.contains_key(name);
     let error_c = theme_ext::error_color(tokens);
     let field = text_input(raw(""), buf)
         .id(super::unparsed_field_id(address, name))
@@ -144,14 +144,14 @@ pub(super) fn view<'a>(
         None => field.boxed(),
     };
     let mut lines = column![line].spacing(SP.xs).width(Length::Fill);
-    if let Some(why) = state.params_error.get(name) {
+    if let Some(why) = state.gui.params_error.get(name) {
         lines = lines.push(
             text(raw(why.clone()))
                 .size(TS.caption)
                 .color(theme_ext::error_color(tokens))
                 .boxed(),
         );
-    } else if let Some(note) = state.params_note.get(name) {
+    } else if let Some(note) = state.gui.params_note.get(name) {
         lines = lines.push(
             text(raw(note.clone()))
                 .size(TS.caption)

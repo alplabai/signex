@@ -83,9 +83,7 @@ impl Signex {
         matches: impl Fn(&std::path::Path) -> bool,
     ) {
         // A drawing value still being typed is written with the sheet (#2768).
-        if (self.document_view.live_drawing_edit.as_ref()).is_some_and(|l| matches(&l.path)) {
-            self.commit_live_drawing_edit();
-        }
+        self.commit_live_drawing_edit_where(&matches);
         let picked = self.document_view.drafts.take_title_blocks_where(&matches);
         let active = self.document_state.active_path.clone();
         let (mine, others): (Vec<_>, Vec<_>) = picked

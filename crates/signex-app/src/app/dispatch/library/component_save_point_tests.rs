@@ -48,7 +48,7 @@ fn app_with_clean_editor() -> (Signex, EditorAddress) {
         alternate_supply: Default::default(),
         provenance: Default::default(),
     });
-    let preview = ComponentPreviewState::from_row(root, TABLE.into(), row);
+    let preview = ComponentPreviewState::from_row(row);
     app.library.editors.insert(address.clone(), preview);
     (app, address)
 }
@@ -67,15 +67,15 @@ fn undo_back_to_the_row_that_was_saved_reads_clean() {
     set_lifecycle(&mut app, &address, LifecycleState::Released);
     let task = app.handle_save_row(&address);
     run_write(&mut app, task);
-    assert!(!editor(&mut app, &address).dirty, "the save landed");
+    assert!(!editor(&mut app, &address).draft.dirty, "the save landed");
 
     set_lifecycle(&mut app, &address, LifecycleState::Deprecated);
     let preview = editor(&mut app, &address);
-    assert!(preview.dirty);
+    assert!(preview.draft.dirty);
     assert!(preview.step_history(true));
-    assert!(!preview.dirty, "undo returned to the saved row");
+    assert!(!preview.draft.dirty, "undo returned to the saved row");
     assert!(preview.step_history(true));
-    assert!(preview.dirty, "the opened row is not what was saved");
+    assert!(preview.draft.dirty, "the opened row is not what was saved");
 }
 
 #[test]
@@ -87,9 +87,12 @@ fn an_edit_made_while_the_write_runs_keeps_the_row_dirty() {
     run_write(&mut app, task);
 
     let preview = editor(&mut app, &address);
-    assert!(preview.dirty, "the saved copy is not the row on screen");
+    assert!(
+        preview.draft.dirty,
+        "the saved copy is not the row on screen"
+    );
     assert!(preview.step_history(true));
-    assert!(!preview.dirty, "undo returns to the saved row");
+    assert!(!preview.draft.dirty, "undo returns to the saved row");
 }
 
 #[test]
@@ -102,7 +105,7 @@ fn an_outside_write_to_a_dirty_row_makes_undo_stay_dirty() {
     let preview = editor(&mut app, &address);
     assert!(preview.step_history(true));
     assert!(
-        preview.dirty,
+        preview.draft.dirty,
         "the saved position names replaced disk content"
     );
 }
@@ -113,7 +116,7 @@ fn a_reload_starts_clean_with_no_history() {
     set_lifecycle(&mut app, &address, LifecycleState::Released);
     app.library.reload_editor_blocking(&address, false);
     let preview = editor(&mut app, &address);
-    assert!(!preview.dirty);
+    assert!(!preview.draft.dirty);
     assert!(!preview.step_history(true), "the reload dropped the steps");
 }
 
@@ -143,7 +146,7 @@ fn ctrl_z_in_a_component_tab_reaches_the_row_history() {
     let (mut app, address) = app_with_clean_editor();
     open_component_tab(&mut app, &address);
     set_lifecycle(&mut app, &address, LifecycleState::Released);
-    assert!(editor(&mut app, &address).dirty);
+    assert!(editor(&mut app, &address).draft.dirty);
     let ctx = app.command_context(None);
     assert!(
         ctx.can_undo && !ctx.can_redo,
@@ -155,7 +158,7 @@ fn ctrl_z_in_a_component_tab_reaches_the_row_history() {
         None,
     );
     assert!(
-        !editor(&mut app, &address).dirty,
+        !editor(&mut app, &address).draft.dirty,
         "Ctrl+Z was dropped by the enablement gate"
     );
     assert!(app.command_context(None).can_redo);
@@ -164,7 +167,7 @@ fn ctrl_z_in_a_component_tab_reaches_the_row_history() {
         crate::app::command::CommandArgs::none(),
         None,
     );
-    assert!(editor(&mut app, &address).dirty);
+    assert!(editor(&mut app, &address).draft.dirty);
 }
 
 #[test]
@@ -196,7 +199,7 @@ fn ctrl_z_in_a_component_window_steps_that_window_not_the_main_tab() {
         Some(window),
     );
     assert!(
-        !editor(&mut app, &address).dirty,
+        !editor(&mut app, &address).draft.dirty,
         "the window's own row stepped"
     );
 }
@@ -209,7 +212,10 @@ fn an_edit_typed_before_an_outside_write_reload_lands_cannot_undo_clean() {
     set_lifecycle(&mut app, &address, LifecycleState::Released);
     let preview = editor(&mut app, &address);
     assert!(preview.step_history(true));
-    assert!(preview.dirty, "the library was written behind this editor");
+    assert!(
+        preview.draft.dirty,
+        "the library was written behind this editor"
+    );
 }
 
 /// Mockup row 128: the header's "N fields do not parse" pill shows the
@@ -220,13 +226,17 @@ fn the_parse_pill_switches_to_the_tab_of_the_bad_field() {
     use crate::library::state::PreviewTab;
     let (mut app, address) = app_with_clean_editor();
     let _ = app.handle_editor_event(address.clone(), EditorMsg::UnparsedFieldsPillPressed);
-    assert_eq!(editor(&mut app, &address).active_tab, PreviewTab::Preview);
+    assert_eq!(
+        editor(&mut app, &address).gui.active_tab,
+        PreviewTab::Preview
+    );
 
     editor(&mut app, &address)
+        .gui
         .params_error
         .insert("value".into(), "not a number".into());
     let _ = app.handle_editor_event(address.clone(), EditorMsg::UnparsedFieldsPillPressed);
     let preview = editor(&mut app, &address);
-    assert_eq!(preview.active_tab, PreviewTab::Parameters);
-    assert!(!preview.dirty, "showing the field edits nothing");
+    assert_eq!(preview.gui.active_tab, PreviewTab::Parameters);
+    assert!(!preview.draft.dirty, "showing the field edits nothing");
 }

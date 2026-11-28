@@ -22,13 +22,13 @@ fn open_preview(dirty: bool) -> (Signex, EditorAddress) {
         "R".into(),
         RowId::from_uuid(row.row_id),
     );
-    let mut preview = ComponentPreviewState::from_row(library_path.clone(), "R".into(), row);
+    let mut preview = ComponentPreviewState::from_row(row);
     if dirty {
         apply_inline_edit(
             &mut preview,
             EditorMsg::SetLifecycle(LifecycleState::Obsolete),
         );
-        assert!(preview.dirty, "the edit marks the copy dirty");
+        assert!(preview.draft.dirty, "the edit marks the copy dirty");
     }
     app.library.editors.insert(address.clone(), preview);
     app.document_state.tabs.push(TabInfo {
@@ -74,8 +74,8 @@ fn the_header_close_parks_a_dirty_row_draft() {
         .editors
         .get(&address)
         .expect("the dirty draft is parked, not discarded");
-    assert!(parked.dirty, "the parked draft keeps its edit");
-    assert_eq!(parked.row.state, LifecycleState::Obsolete);
+    assert!(parked.draft.dirty, "the parked draft keeps its edit");
+    assert_eq!(parked.draft.row.state, LifecycleState::Obsolete);
 }
 
 #[test]
