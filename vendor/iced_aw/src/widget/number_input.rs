@@ -618,7 +618,11 @@ where
                 child_tree.diff(&mut element);
                 child_tree
             } else {
-                let child_tree = Tree::new(&element);
+                // `Tree::new` is shallow: only `diff` builds the Row/Column's
+                // child trees, which its flex layout indexes. Without it the
+                // first layout panics with an index out of bounds.
+                let mut child_tree = Tree::new(&element);
+                child_tree.diff(&mut element);
                 tree.children.insert(1, child_tree);
                 &mut tree.children[1]
             };
@@ -1352,6 +1356,34 @@ mod tests {
         let mut tree = Tree::new::<TestMessage, iced_widget::Theme, Renderer>(&input);
         Widget::<TestMessage, iced_widget::Theme, Renderer>::diff(&mut input, &mut tree);
         assert_eq!(tree.children.len(), 1); // Only the content (TypedInput) is a child initially
+    }
+
+    /// The first layout gives each modifier button a tree. Without one the
+    /// Row or Column holding them panics in its flex layout.
+    #[test]
+    fn first_layout_builds_the_modifier_button_trees() {
+        let limits = Limits::new(Size::ZERO, Size::new(240.0, 100.0));
+        // Padding below the default puts the buttons in a Row, the default
+        // or more in a Column.
+        for padding in [2.0_f32, 8.0] {
+            let value = 10u32;
+            let mut input = NumberInput::<'_, u32, TestMessage, iced_widget::Theme, ()>::new(
+                &value,
+                0..=100,
+                TestMessage::Changed,
+            )
+            .padding(padding);
+            let mut tree = Tree::new::<TestMessage, iced_widget::Theme, ()>(&input);
+            Widget::<TestMessage, iced_widget::Theme, ()>::diff(&mut input, &mut tree);
+            Widget::<TestMessage, iced_widget::Theme, ()>::layout(
+                &mut input,
+                &mut tree,
+                &(),
+                &limits,
+            );
+            assert_eq!(tree.children.len(), 2, "padding {padding}");
+            assert_eq!(tree.children[1].children.len(), 2, "padding {padding}");
+        }
     }
 
     #[test]
