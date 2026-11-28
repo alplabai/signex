@@ -424,6 +424,10 @@ Angle) draws its value where its letter glyph used to be, in a small label:
 `name · value` when its target is exactly one parameter (`pitch · 0.65 mm`),
 else the evaluated value with its unit (`0.70 mm`, `90°`); a reference
 shows the value it measures ([Reference dimensions](#reference-dimensions)).
+The name is the parameter's: it is renamed in the Parameters table, not on
+the drawing, and the label follows. The footprint and the board sketch draw
+the label from one function (`sketch_mode::value_edit::dimension_label_text`,
+#3014).
 Constraints that are not dimensions draw their marks
 ([Canvas look](#canvas-look)). One layout
 (`canvas/glyph_layout.rs`) places every glyph, value and pattern glyph; the

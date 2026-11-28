@@ -1,4 +1,4 @@
-//! Symbol editor — rotate / delete / pin-field transform update logic.
+//! Symbol editor — rotate / flip / delete / pin-field transform update logic.
 
 use super::{SymEditor, close_pickers, mark_dirty, push_undo, rotate_pivot_msg_to_state};
 use crate::library::messages::SymbolEditorMsg;
@@ -18,6 +18,22 @@ pub(super) fn apply_symbol_transform(editor: &mut SymEditor, msg: SymbolEditorMs
                 selected,
                 clockwise,
                 pivot_mode,
+            );
+            if *editor.primitive() != before {
+                editor.commit_history(snapshot);
+                mark_dirty(editor);
+            }
+        }
+        // Flip Selection (#2602): one undo step, none when nothing turned.
+        SymbolEditorMsg::FlipSelected => {
+            let snapshot = editor.snapshot();
+            let before = editor.primitive().clone();
+            let selected = editor.gui.selected.clone();
+            let view = editor.view();
+            crate::library::editor::symbol::state::flip_selected_horizontal(
+                editor.primitive_mut(),
+                &selected,
+                view,
             );
             if *editor.primitive() != before {
                 editor.commit_history(snapshot);

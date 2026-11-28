@@ -88,6 +88,49 @@ fn a_dimension_bound_to_a_parameter_draws_name_and_value() {
     );
 }
 
+/// #3014: only a target that is exactly one parameter shows a name; an
+/// expression over it, and a number, show the value alone.
+#[test]
+fn a_dimension_not_bound_to_one_parameter_draws_its_value_only() {
+    for (target, shown) in [
+        (DimTarget::Expr("pitch * 2".into()), "1.30 mm"),
+        (DimTarget::Literal(0.7), "0.70 mm"),
+    ] {
+        let (sketch, id) = sketch(target);
+        let (text, ..) = value_of(&glyphs_of(&sketch), id);
+        assert_eq!(text, shown);
+    }
+}
+
+/// #3014: a click on a bound value edits it in place as before: the label
+/// shows the text being typed, starting from the parameter's name.
+#[test]
+fn a_bound_value_edits_in_place_from_its_name() {
+    use crate::library::editor::footprint::state::sketch_overlay::ValueEdit;
+    let (sketch, id) = sketch(DimTarget::Expr("pitch".into()));
+    let kind = &sketch.constraints[0].kind;
+    let buffer = value_edit::constraint_buffer(kind).expect("a dimension");
+    assert_eq!(buffer, "pitch");
+    let mut state = FootprintEditorState::empty();
+    state.canvas_text = words();
+    state.sketch_overlay.value_edit = Some(ValueEdit {
+        target: ValueTarget::Constraint(id),
+        buffer,
+        invalid: false,
+    });
+    let cstate = FootprintCanvasState::with_view(100.0, Point::new(50.0, 50.0));
+    let glyphs = sketch_glyphs(&sketch, &state, &cstate);
+    let glyph = glyphs
+        .iter()
+        .find(|g| g.constraint() == Some(id))
+        .expect("glyph");
+    assert!(
+        matches!(&glyph.face, GlyphFace::Value { text, editing: true, .. } if text == "pitch"),
+        "{:?}",
+        glyph.face
+    );
+}
+
 /// The value glyph of constraint `id`.
 fn value_of(glyphs: &[Glyph], id: ConstraintId) -> (String, bool, Option<(Point, Point)>) {
     let glyph = glyphs

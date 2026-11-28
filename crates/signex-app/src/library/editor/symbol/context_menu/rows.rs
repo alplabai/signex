@@ -16,26 +16,18 @@ use crate::library::editor::symbol::state::{
 use crate::library::messages::{
     SymbolEditorMsg, SymbolRotatePivotMsg, SymbolSelectionMsg, SymbolToolMsg,
 };
-use signex_i18n::{MessageId, key_ids, menu_ids};
+use signex_i18n::{MessageId, menu_ids};
 use signex_library::Symbol;
 
 /// The glyph in a row's icon column; the view maps it to an SVG.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RowIcon {
     Place,
+    Move,
     Rotate,
     Align,
     SelectAll,
     Delete,
-}
-
-/// The key a row shows at its right.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum RowKeys {
-    /// The canvas's own key for the same action (Space rotates).
-    Canvas(MessageId),
-    /// The key the active keymap binds to this command id.
-    Command(&'static str),
 }
 
 /// One row of the symbol context menu. `id` is a stable, kebab-case,
@@ -46,8 +38,9 @@ pub enum RowKeys {
 /// `submenu`, when present, holds the rows shown in place directly
 /// below this row while it's the open submenu (accordion — mirrors
 /// the footprint context menu's Place ▸ / Align ▸ expand-in-place
-/// behaviour), not a hover flyout. `keys` names the key that does the
-/// same; `divider_before` draws a divider above the row.
+/// behaviour), not a hover flyout. `keys` is the command whose key the
+/// active keymap binds is shown at the right (#2602); `divider_before`
+/// draws a divider above the row.
 pub struct SymbolMenuRow {
     pub id: &'static str,
     pub label: MessageId,
@@ -55,7 +48,7 @@ pub struct SymbolMenuRow {
     pub msg: Option<SymbolEditorMsg>,
     pub submenu: Option<Vec<SymbolMenuRow>>,
     pub icon: Option<RowIcon>,
-    pub keys: Option<RowKeys>,
+    pub keys: Option<&'static str>,
     pub divider_before: bool,
 }
 
@@ -86,8 +79,8 @@ impl SymbolMenuRow {
         self
     }
 
-    fn keys(mut self, keys: RowKeys) -> Self {
-        self.keys = Some(keys);
+    fn keys(mut self, command: &'static str) -> Self {
+        self.keys = Some(command);
         self
     }
 
@@ -97,15 +90,25 @@ impl SymbolMenuRow {
     }
 }
 
+/// The commands whose keys the symbol menu shows, and which the symbol
+/// editor runs when their key is pressed over it (#2602). Flip is the
+/// keymap's horizontal flip (`X` in both built-in profiles).
+pub const MOVE_SELECTION_COMMAND: &str = "move_selection_xy";
+pub const ROTATE_SELECTION_COMMAND: &str = "rotate_counterclockwise";
+pub const FLIP_SELECTION_COMMAND: &str = "mirror_x";
+pub const SELECT_ALL_COMMAND: &str = "select_all";
+pub const DELETE_COMMAND: &str = "delete_selection";
+
 /// Build the full row tree for the current selection. Every row is
 /// present unconditionally — selection-awareness lives entirely in
 /// `enabled` (not row presence), so callers/tests get a stable id
 /// list regardless of selection state; the renderer greys out /
 /// disables clicks on a `enabled: false` row.
 ///
-/// Order (mockup row 141): Place ▸, the transforms (Rotate Selection, Align ▸), a
-/// divider, Join into Polygon, Select All, Deselect All, Fit to Window,
-/// and Delete last.
+/// Order (mockup row 141): Place ▸, the transforms (Move Selection, Rotate
+/// Selection, Flip Selection, Align ▸), a divider, Join into Polygon, Select
+/// All, Deselect All, Fit to Window, and Delete last. Every key shown is the
+/// one the active keymap binds to the row's command (#2602).
 pub fn build_symbol_context_menu_rows(
     sym: &Symbol,
     view: crate::library::editor::symbol::state::PartView,
@@ -114,7 +117,15 @@ pub fn build_symbol_context_menu_rows(
     let transformable = selected_is_alignable(selected);
     vec![
         place_submenu().icon(RowIcon::Place),
-        // Space on the canvas: counter-clockwise about the world origin.
+        SymbolMenuRow::item(
+            "symbol.move-selection",
+            menu_ids::CTX_SYMBOL_MOVE_SELECTION,
+            transformable,
+            SymbolEditorMsg::MoveByOpen,
+        )
+        .icon(RowIcon::Move)
+        .keys(MOVE_SELECTION_COMMAND),
+        // Counter-clockwise about the world origin, as Space on the canvas.
         SymbolMenuRow::item(
             "symbol.rotate-selection",
             menu_ids::CTX_SYMBOL_ROTATE_SELECTION,
@@ -125,7 +136,14 @@ pub fn build_symbol_context_menu_rows(
             },
         )
         .icon(RowIcon::Rotate)
-        .keys(RowKeys::Canvas(key_ids::KEY_SPACE)),
+        .keys(ROTATE_SELECTION_COMMAND),
+        SymbolMenuRow::item(
+            "symbol.flip-selection",
+            menu_ids::CTX_SYMBOL_FLIP_SELECTION,
+            transformable,
+            SymbolEditorMsg::FlipSelected,
+        )
+        .keys(FLIP_SELECTION_COMMAND),
         SymbolMenuRow::submenu(
             "symbol.align",
             menu_ids::CTX_ALIGN,
@@ -150,7 +168,8 @@ pub fn build_symbol_context_menu_rows(
             true,
             SymbolEditorMsg::Select(SymbolSelectionMsg::All),
         )
-        .icon(RowIcon::SelectAll),
+        .icon(RowIcon::SelectAll)
+        .keys(SELECT_ALL_COMMAND),
         SymbolMenuRow::item(
             "symbol.deselect-all",
             menu_ids::CTX_DESELECT_ALL,
@@ -170,7 +189,7 @@ pub fn build_symbol_context_menu_rows(
             SymbolEditorMsg::DeleteSelected,
         )
         .icon(RowIcon::Delete)
-        .keys(RowKeys::Command("delete_selection")),
+        .keys(DELETE_COMMAND),
     ]
 }
 
@@ -278,7 +297,9 @@ mod tests {
             row_ids(&rows),
             vec![
                 "symbol.place",
+                "symbol.move-selection",
                 "symbol.rotate-selection",
+                "symbol.flip-selection",
                 "symbol.align",
                 "symbol.join-into-polygon",
                 "symbol.select-all",
@@ -344,6 +365,46 @@ mod tests {
         }
     }
 
+    /// #2602: Move Selection opens the Move Selection By dialog and Flip
+    /// Selection flips; every row that shows a key names the command whose
+    /// key it shows.
+    #[test]
+    fn move_and_flip_rows_run_their_commands_and_name_their_keys() {
+        let rows = build_symbol_context_menu_rows(
+            &Symbol::empty("T"),
+            crate::library::editor::symbol::state::PartView::normal(1),
+            &Some(SymbolSelection::Graphic(0)),
+        );
+        assert!(matches!(
+            find(&rows, "symbol.move-selection").msg,
+            Some(SymbolEditorMsg::MoveByOpen)
+        ));
+        assert!(matches!(
+            find(&rows, "symbol.flip-selection").msg,
+            Some(SymbolEditorMsg::FlipSelected)
+        ));
+        let keys: Vec<(&str, Option<&str>)> = rows.iter().map(|r| (r.id, r.keys)).collect();
+        assert_eq!(
+            keys,
+            [
+                ("symbol.place", None),
+                ("symbol.move-selection", Some("move_selection_xy")),
+                ("symbol.rotate-selection", Some("rotate_counterclockwise")),
+                ("symbol.flip-selection", Some("mirror_x")),
+                ("symbol.align", None),
+                ("symbol.join-into-polygon", None),
+                ("symbol.select-all", Some("select_all")),
+                ("symbol.deselect-all", None),
+                ("symbol.fit-to-window", None),
+                ("symbol.delete", Some("delete_selection")),
+            ]
+        );
+        let en = signex_i18n::I18n::en_us_ref();
+        let text = |id| en.message(find(&rows, id).label, &[]).to_string();
+        assert_eq!(text("symbol.move-selection"), "Move Selection");
+        assert_eq!(text("symbol.flip-selection"), "Flip Selection");
+    }
+
     /// Delete and Select All read their text through a command id
     /// string; a mistyped id would quietly show "Unnamed command".
     #[test]
@@ -379,6 +440,8 @@ mod tests {
         assert!(find(&rows, "symbol.place").enabled);
         // Rotate would push an empty undo step with nothing selected.
         assert!(!find(&rows, "symbol.rotate-selection").enabled);
+        assert!(!find(&rows, "symbol.move-selection").enabled);
+        assert!(!find(&rows, "symbol.flip-selection").enabled);
         let align = find(&rows, "symbol.align");
         assert!(align.enabled);
         assert!(!align.submenu.as_ref().expect("submenu")[0].enabled);
@@ -393,6 +456,8 @@ mod tests {
             &Some(SymbolSelection::Graphic(0)),
         );
         assert!(find(&rows, "symbol.rotate-selection").enabled);
+        assert!(find(&rows, "symbol.move-selection").enabled);
+        assert!(find(&rows, "symbol.flip-selection").enabled);
         assert!(
             find(&rows, "symbol.align")
                 .submenu

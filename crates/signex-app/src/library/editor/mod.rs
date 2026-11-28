@@ -23,6 +23,7 @@ mod general;
 mod header;
 pub(crate) mod kit;
 mod measurement_cell;
+pub mod move_by;
 pub mod params;
 pub(crate) mod pin_labels;
 pub mod preview;

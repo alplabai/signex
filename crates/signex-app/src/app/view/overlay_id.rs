@@ -58,6 +58,8 @@ pub(crate) enum OverlayId {
     FootprintMoveBy,
     FootprintAlign,
     SymbolEditorActiveBar,
+    /// The symbol editor's Move Selection By dialog (#2602).
+    SymbolMoveBy,
     TextEdit,
 
     // The Active Bar dropdown, dock drag zones, floating panels.
@@ -192,7 +194,7 @@ const PRE_BLOCKING: usize = 5;
 /// behaviour change to both the paint stack and the Esc precedence, and
 /// `paint_order_is_exhaustive_and_unique` keeps it honest about covering
 /// every [`OverlayId`] exactly once.
-pub(crate) const PAINT_ORDER: [OverlayId; 89] = [
+pub(crate) const PAINT_ORDER: [OverlayId; 90] = [
     OverlayId::ErrorNotice,
     OverlayId::NetlistIncompletePrompt,
     OverlayId::PrintPreview,
@@ -206,6 +208,7 @@ pub(crate) const PAINT_ORDER: [OverlayId; 89] = [
     OverlayId::FootprintMoveBy,
     OverlayId::FootprintAlign,
     OverlayId::SymbolEditorActiveBar,
+    OverlayId::SymbolMoveBy,
     OverlayId::TextEdit,
     OverlayId::ActiveBarMenu,
     OverlayId::DockDragZone,
@@ -360,6 +363,7 @@ pub(crate) fn swallows_scroll(id: OverlayId) -> bool {
         | OverlayId::FootprintContextMenu
         | OverlayId::FootprintMoveBy
         | OverlayId::FootprintAlign
+        | OverlayId::SymbolMoveBy
         | OverlayId::SymbolContextMenu
         | OverlayId::TextEdit
         | OverlayId::ActiveBarMenu
@@ -585,6 +589,7 @@ impl Signex {
             OverlayId::SymbolEditorActiveBar => {
                 layers.extend(self.symbol_editor_active_bar_overlay(window_id))
             }
+            OverlayId::SymbolMoveBy => layers.extend(self.symbol_move_by_overlay(window_id)),
             OverlayId::SymbolContextMenu => {
                 layers.extend(self.symbol_context_menu_overlay(window_id))
             }

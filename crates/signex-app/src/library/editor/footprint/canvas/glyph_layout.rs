@@ -365,11 +365,7 @@ fn value_text(c: &Constraint, l: &Lookup<'_>, params: &HashMap<String, f64>) -> 
         });
     }
     let shown = l.state.shown_constraint(&c.kind);
-    let (name, value) = value_edit::dimension_label(&shown, l.sketch, params, words)?;
-    Some(match name {
-        Some(name) => format!("{name} · {value}"),
-        None => value,
-    })
+    value_edit::dimension_label_text(&shown, l.sketch, params, words)
 }
 
 /// The glyph of one constraint: a value for a dimension, its mark

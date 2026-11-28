@@ -378,14 +378,19 @@ impl Signex {
             .and_then(|t| t.kind.as_symbol_editor())
             .cloned();
         if let Some(path) = symbol_path {
-            // Symbol editor tab: Esc closes an open right-click context
-            // menu first, otherwise leaves the active placement tool
+            // Symbol editor tab: Esc closes an open dialog or right-click
+            // context menu first, otherwise leaves the active placement tool
             // (an in-flight gesture was already cancelled by the canvas,
             // which only claims the key while one exists).
             let Some(editor) = self.document_state.symbol_editors.get(&path) else {
                 return Task::none();
             };
-            let msg = if editor.gui.context_menu.is_some() {
+            // The Move Selection By dialog closes first (#2602).
+            let msg = if editor.gui.move_by.is_some() {
+                crate::library::messages::SymbolEditorMsg::MoveBy(
+                    crate::library::editor::move_by::MoveByEvent::Cancelled,
+                )
+            } else if editor.gui.context_menu.is_some() {
                 crate::library::messages::SymbolEditorMsg::CloseContextMenu
             } else if editor.gui.tool != crate::library::editor::symbol::canvas::SymbolTool::Select
             {

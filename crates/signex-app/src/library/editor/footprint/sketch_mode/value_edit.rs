@@ -155,6 +155,23 @@ pub fn dimension_label(
     Some((name, value))
 }
 
+/// The label a dimension shows on the drawing, in the footprint and the
+/// board sketch alike (#3014): `name · value` when its target is exactly one
+/// parameter (`pitch · 0.65 mm`), else its value alone. `None` for a
+/// constraint that is not a dimension.
+pub fn dimension_label_text(
+    kind: &ConstraintKind,
+    sketch: &SketchData,
+    params: &HashMap<String, f64>,
+    text: &SketchCanvasText,
+) -> Option<String> {
+    let (name, value) = dimension_label(kind, sketch, params, text)?;
+    Some(match name {
+        Some(name) => format!("{name} · {value}"),
+        None => value,
+    })
+}
+
 /// A number as an edit starts from it: up to four decimals, trailing
 /// zeros dropped ("0.7", "90").
 fn plain_number(v: f64) -> String {

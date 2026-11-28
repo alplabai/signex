@@ -310,6 +310,7 @@ impl OpenOverlays {
             | OverlayId::FootprintMoveBy
             | OverlayId::FootprintAlign
             | OverlayId::SymbolEditorActiveBar
+            | OverlayId::SymbolMoveBy
             | OverlayId::SymbolContextMenu
             | OverlayId::TextEdit
             | OverlayId::ActiveBarMenu

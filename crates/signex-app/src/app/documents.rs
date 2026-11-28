@@ -414,6 +414,9 @@ pub struct SymbolEditorView {
     /// `FootprintEditorState`'s `context_menu` field 1:1 in structure —
     /// see `crate::library::editor::symbol::state::SymbolContextMenuState`.
     pub context_menu: Option<crate::library::editor::symbol::state::SymbolContextMenuState>,
+    /// The open Move Selection By dialog (#2602), if any; the footprint
+    /// editor's `move_by_modal`.
+    pub move_by: Option<crate::library::editor::move_by::MoveByModal>,
     /// Pin text the last edit was refused for (#3129); the Properties panel
     /// shows why under the pin's fields until the next edit.
     pub pin_text_refusal: Option<signex_library::UnstorablePinText>,
@@ -526,6 +529,7 @@ impl SymbolEditorView {
             tool_epoch: 0,
             status_message: None,
             context_menu: None,
+            move_by: None,
             pin_text_refusal: None,
             read_only_refused: false,
         }

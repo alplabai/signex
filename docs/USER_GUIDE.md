@@ -409,8 +409,15 @@ single align and distribute operations, and **Align To Grid**), **Rotate
 Selection** (`Space`), **Flip Selection** (`X`), **Rectangular Pattern…**,
 **Edit Sketch**, Properties, Pad Actions, Cut, Copy, Paste (while a pad is
 on the clipboard), Find Similar, and **Delete** last. In the symbol editor the menu starts with **Place ▸**, then
-**Rotate Selection** and **Align ▸ Align To Grid**, then Join into Polygon,
-Select All, Deselect All, Fit to Window and **Delete**.
+**Move Selection** (the same Move Selection By dialog), **Rotate Selection**,
+**Flip Selection** (left to right, about the middle of the selection) and
+**Align ▸ Align To Grid**, then Join into Polygon, Select All, Deselect All,
+Fit to Window and **Delete**. Each key the symbol menu shows is the one your
+keyboard profile binds to that command (`Space` or `R` for Rotate, `X` for
+Flip, `Ctrl+A` for Select All), and that key runs the row over the symbol;
+change the binding in Preferences ▸ Keyboard Shortcuts and the menu changes
+with it. Move Selection has no key until you bind one to Move Selection by
+X, Y.
 
 A footprint can carry graphics on board layers other than the silkscreen and
 the assembly outline: mechanical layers, the board's assembly layers, the
