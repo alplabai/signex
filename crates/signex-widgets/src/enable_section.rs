@@ -9,7 +9,7 @@
 //! module only draws it. The caller passes its form look in
 //! [`EnableSectionStyle`].
 
-use iced::widget::{Column, container, row};
+use iced::widget::{Column, container};
 use iced::{Color, Element, Font, Length, Padding, Theme, Widget as _};
 
 use crate::inert::Inert;
@@ -214,16 +214,18 @@ fn header<'a, M: 'a>(
         check = check.on_toggle(on_toggle);
     }
     let line: Element<'a, M> = match note {
-        Some(note) => row![
-            check,
-            container(note)
-                .width(Length::Fill)
-                .align_x(iced::alignment::Horizontal::Right),
-        ]
-        .spacing(SP.m)
-        .align_y(iced::Alignment::Center)
-        .into(),
-        None => check.into(),
+        Some(note) => iced::widget::Row::new()
+            .push(check.boxed())
+            .push(
+                container(note)
+                    .width(Length::Fill)
+                    .align_x(iced::alignment::Horizontal::Right)
+                    .boxed(),
+            )
+            .spacing(SP.m)
+            .align_y(iced::Alignment::Center)
+            .boxed(),
+        None => check.boxed(),
     };
     container(line)
         .padding(Padding {
