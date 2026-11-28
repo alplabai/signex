@@ -1,9 +1,10 @@
 //! The Roles section of a footprint sketch (mockup row 190): one row per
-//! closed profile with its role, what bakes without an entity, and the way
-//! to preview or run the bake. Rules: `docs/FOOTPRINT_SKETCH.md`, "Roles".
-//! A board sketch's Bake panel reuses the rows as Bake as (mockup row 179).
-//! With the preview open, the footprint's Bake panel shows the section and
-//! puts the buttons last (`bake_panel::view_footprint_bake_panel`).
+//! closed profile with its role and what bakes without an entity. Rules:
+//! `docs/FOOTPRINT_SKETCH.md`, "Roles". The mode bar carries Bake preview
+//! and Bake, so the section has no second pair (#3244). A board sketch's
+//! Bake panel reuses the rows as Bake as (mockup row 179). With the preview
+//! open, the footprint's Bake panel shows the section and puts Back to
+//! sketch and Bake last (`bake_panel::view_footprint_bake_panel`).
 
 use iced::widget::{Column, container, row};
 use iced::{Element, Length, Widget as _};
@@ -36,18 +37,12 @@ pub(super) fn view_roles<'a>(
     if !is_open(SECTION, cx.collapsed) {
         return col;
     }
-    let col = profile_rows(col, cx)
+    profile_rows(col, cx)
         .push(caption(t!(i18n, ids::SKETCH_BAKE_ROLES_MASK), tokens))
         .push(caption(
             t!(i18n, ids::SKETCH_BAKE_ROLES_CENTERLINES, "count" => fp.centerline_count),
             tokens,
-        ));
-    // With the preview open, the Bake panel puts the buttons last.
-    if fp.footprint_bake.is_some() {
-        col
-    } else {
-        col.push(bake_buttons(cx))
-    }
+        ))
 }
 
 /// The Bake as section of a board sketch, in its Bake panel and its
@@ -144,9 +139,9 @@ fn role_row<'a>(
     )
 }
 
-/// Bake preview, or Back to sketch while the preview is open, and Bake.
-/// Bake stays clickable with errors: a refused bake stays in sketch mode
-/// and shows the open ends (mockup row 190, Changed 2026-11-22).
+/// Back to sketch and Bake, last in the open preview's Bake panel. Bake
+/// stays clickable with errors: a refused bake stays in sketch mode and
+/// shows the open ends (mockup row 190, Changed 2026-11-22).
 pub(super) fn bake_buttons<'a>(cx: Ctx<'a, '_>) -> Element<'a, PanelMsg> {
     let (tokens, i18n) = (cx.tokens, cx.i18n);
     let preview = if cx.fp.footprint_bake.is_some() {

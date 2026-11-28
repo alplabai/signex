@@ -346,9 +346,10 @@ Centerline; it replaces the click-to-cycle pill.
 
 With nothing selected, Properties in a footprint sketch has a **Roles**
 section: one row per closed profile with its role, then Solder mask (from the
-pad rule, no entity), the centerlines (they never bake), and Bake preview and
-Bake (mockup row 190). A role picked on a row applies to the whole profile as
-one undo step.
+pad rule, no entity) and the centerlines (they never bake) (mockup row 190).
+Bake preview and Bake are on the mode bar only, not repeated under the
+section (#3244). A role picked on a row applies to the whole profile as one
+undo step.
 
 A closed profile of lines and arcs can take the **Pad** role: a centre Point
 carries the pad, and its custom shape is traced from the loop. Picking Pad on
