@@ -28,8 +28,12 @@ fn shown(app: &Signex, id: ProjectId) -> Vec<String> {
         .collect()
 }
 
+/// Whether a shown text holds `part`, read without the isolation marks the
+/// catalog puts around a message's arguments.
 fn has(texts: &[String], part: &str) -> bool {
-    texts.iter().any(|text| text.contains(part))
+    texts
+        .iter()
+        .any(|text| text.replace(['\u{2068}', '\u{2069}'], "").contains(part))
 }
 
 fn pick_view(app: &mut Signex, id: ProjectId, view: ViewMode) {
