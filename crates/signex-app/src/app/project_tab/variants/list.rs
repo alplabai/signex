@@ -23,8 +23,8 @@ use crate::styles::{PillTone, Radii, ti};
 
 /// Width of the list, in `body`-size characters.
 const LIST_EMS: f32 = 222.0 / 12.0;
-/// Width of the selected row's accent bar, in px.
-const ACCENT_BAR: f32 = 2.0;
+/// Width of the selected row's edge bar, in px.
+const EDGE_BAR: f32 = 2.0;
 
 pub(super) fn view<'a>(m: &Manager<'_>) -> Element<'a, Message> {
     let mut rows: Column<Element<'a, Message>> = Column::new().spacing(SP.xs);
@@ -172,16 +172,17 @@ fn variant_row<'a>(m: &Manager<'_>, variant: Option<&str>) -> Element<'a, Messag
         };
         lines = lines.push(text(words).size(TS.caption).color(ink).boxed());
     }
-    let line = row![default_star(m, variant), lines]
+    let line = row![default_star(m, variant, is_selected), lines]
         .spacing(SP.m)
         .align_y(Alignment::Center);
     let fill = is_selected.then_some(r.selected);
+    // The copper edge bar stays under Neutral and takes the ink under Accent.
     let bar = if is_selected {
-        r.selected_ink
+        crate::styles::tokens::mark_on_selected(m.tokens, r.accent_text)
     } else {
         iced::Color::TRANSPARENT
     };
-    let side = iced::border::Side::default().width(ACCENT_BAR).color(bar);
+    let side = iced::border::Side::default().width(EDGE_BAR).color(bar);
     let body = container(line)
         .width(Length::Fill)
         .padding([SP.s, SP.m])
@@ -206,12 +207,23 @@ fn variant_row<'a>(m: &Manager<'_>, variant: Option<&str>) -> Element<'a, Messag
 }
 
 /// The star of the default variant; the same room, empty, on every other
-/// row so the names line up.
-fn default_star<'a>(m: &Manager<'_>, variant: Option<&str>) -> Element<'a, Message> {
+/// row so the names line up. On the selected row's `selected` fill it takes
+/// `selected_ink` (#3245).
+fn default_star<'a>(
+    m: &Manager<'_>,
+    variant: Option<&str>,
+    selected: bool,
+) -> Element<'a, Message> {
     if !m.is_default(variant) {
         return Space::new().width(TS.body).height(TS.body).boxed();
     }
-    let star = glyph(GLYPH_STAR, TS.body, resolve(m.tokens).accent_text);
+    let r = resolve(m.tokens);
+    let ink = if selected {
+        r.selected_ink
+    } else {
+        r.accent_text
+    };
+    let star = glyph(GLYPH_STAR, TS.body, ink);
     with_tip(
         star,
         t!(m.i18n, ids::VARIANT_MANAGER_DEFAULT_STAR),

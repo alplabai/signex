@@ -38,7 +38,8 @@ pub(super) struct Look {
     pub accent: Color,
     /// Fill of a selected (lit) row.
     pub selected: Color,
-    /// [`Self::selected`] at hover strength: a hover-linked row.
+    /// Glow of a hover-linked row: the hover colour under Neutral, the
+    /// accent at 0.25 under Accent.
     pub selected_hover: Color,
     pub sunken: Color,
     pub line: Color,

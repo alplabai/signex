@@ -131,7 +131,13 @@ fn header<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
 /// One net: a click selects it and highlights it on the board.
 fn net_row<'a>(ctx: &'a PanelContext, net: &'a PcbNetRow) -> Element<'a, PanelMsg> {
     let i18n = &*ctx.i18n;
-    let ink = ti(ctx.tokens.text);
+    let is_selected = ctx.pcb_panel.selected.as_deref() == Some(net.name.as_str());
+    // The selected net is on the `selected` fill: its text takes the ink.
+    let ink = if is_selected {
+        crate::panels::graphite::selected_row_inks(&ctx.tokens).0
+    } else {
+        ti(ctx.tokens.text)
+    };
     let mono = crate::fonts::iced_font_for_family(crate::fonts::CHROME_MONO_FONT);
     // A length is an engineering value: `.` in every locale.
     let length: Label<'a> = if net.length_mm > 0.0 {
@@ -173,7 +179,6 @@ fn net_row<'a>(ctx: &'a PanelContext, net: &'a PcbNetRow) -> Element<'a, PanelMs
             Horizontal::Right
         ),
     ];
-    let is_selected = ctx.pcb_panel.selected.as_deref() == Some(net.name.as_str());
     button(line)
         .width(Length::Fill)
         .padding([0.0, SP.l])

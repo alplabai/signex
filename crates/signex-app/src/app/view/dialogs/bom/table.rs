@@ -485,10 +485,12 @@ fn table_line<'a>(
         text(raw(line_no.to_string()))
             .size(TS.caption)
             .font(mono)
-            .color(if selected {
-                faint
-            } else {
-                edge.unwrap_or(faint)
+            // A flagged line's number keeps its flag colour, readable on the
+            // selected fill.
+            .color(match (edge, selected) {
+                (Some(flag), true) => crate::styles::tokens::keep_readable_on(flag, res.selected),
+                (Some(flag), false) => flag,
+                (None, _) => faint,
             }),
     )
     .width(Length::Fill)

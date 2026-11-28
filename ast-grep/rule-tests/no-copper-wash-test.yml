@@ -4,6 +4,8 @@ valid:
   - 'fn v(r: ResolvedTokens) { let f = r.chip_neutral; let i = r.chip_neutral_ink; }'
   - 'fn v(t: &ThemeTokens) { theme_ext::selected(t); pill(t, PillTone::Neutral); }'
   - 'fn v(t: &ThemeTokens) { let s = GridStyle::from_tokens(t, 12.0).text_selection; }'
+  - 'fn v(r: ResolvedTokens) { let ResolvedTokens { selected, selected_ink, .. } = r; }'
+  - 'fn v() { let t = ResolvedTokens { accent_soft, ..base }; }'
   - |
     #[cfg(test)]
     mod tests {
@@ -17,3 +19,6 @@ invalid:
   - 'fn v(t: &ThemeTokens) { pill(t, PillTone::Accent); }'
   - 'fn v(t: &ThemeTokens) { container(a).style(crate::styles::dock_zone_highlight(t)); }'
   - 'fn v(s: ChipStyle) { ChipStyle { on_fill: r.accent_soft, on_ink: r.accent_soft_ink, ..s }; }'
+  - 'fn v(t: &ThemeTokens) { let tint = tokens::selection_tint(t); }'
+  - 'fn v(r: ResolvedTokens) { let ResolvedTokens { accent_soft, .. } = r; }'
+  - 'fn v(r: ResolvedTokens) { let ResolvedTokens { accent_soft_ink: ink, .. } = r; }'

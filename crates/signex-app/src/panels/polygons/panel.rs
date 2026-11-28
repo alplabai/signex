@@ -151,12 +151,17 @@ fn line<'a>(
     let ui = &ctx.pcb_panel.polygons;
     let picked = ui.is_for(&facts.board) && ui.current == Some(pour.zone);
     let mono = crate::fonts::iced_font_for_family(crate::fonts::CHROME_MONO_FONT);
-    let muted = resolve(&ctx.tokens).ink3;
+    // The picked pour is on the `selected` fill: its text takes the inks.
+    let (ink, muted) = if picked {
+        crate::panels::graphite::selected_row_inks(&ctx.tokens)
+    } else {
+        (ti(ctx.tokens.text), resolve(&ctx.tokens).ink3)
+    };
     let what = column![
         text(UserText::new(pour.name.as_str()))
             .size(TS.body)
             .font(mono)
-            .color(ti(ctx.tokens.text)),
+            .color(ink),
         text(t!(
             ctx.i18n,
             ids::POLYGON_MANAGER_PANEL_WHERE,

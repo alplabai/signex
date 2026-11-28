@@ -155,10 +155,17 @@ fn part_row<'a>(
     let r = crate::styles::tokens::resolve(tokens);
     let pins = session.pin_match(summary.row_id);
     let pickable = !matches!(pins, Some(PinMatch::Differs { .. }));
-    let ink = if pickable {
-        theme_ext::text_primary(tokens)
+    // The picked part is on the `selected` fill (#3245): its text takes the
+    // `selected` inks.
+    let faint = if is_picked {
+        r.selected_ink_muted
     } else {
         r.ink4
+    };
+    let ink = match (is_picked, pickable) {
+        (true, true) => r.selected_ink,
+        (false, true) => theme_ext::text_primary(tokens),
+        (_, false) => faint,
     };
     let title = if summary.mpn.trim().is_empty() {
         summary.internal_pn.as_str()
@@ -167,7 +174,7 @@ fn part_row<'a>(
     };
     let lines = column![
         one_line(title, Some(mono()), TS.body, ink),
-        one_line(summary.description.as_str(), None, TS.caption, r.ink4),
+        one_line(summary.description.as_str(), None, TS.caption, faint),
     ]
     .spacing(SP.xs)
     .width(Length::Fill);
@@ -176,7 +183,7 @@ fn part_row<'a>(
         line = line.push(pin_tag(pins, session, tokens, i18n));
     }
     let (tint, hover, rule, bar) = (
-        crate::styles::tokens::selection_tint(tokens),
+        r.selected,
         crate::styles::tokens::hover_overlay(tokens),
         r.line_soft,
         ti(tokens.accent),

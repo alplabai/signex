@@ -438,7 +438,13 @@ fn part_row<'a>(
 ) -> Element<'a, LibraryMessage> {
     let summary = &entry.summary;
     let r = crate::styles::tokens::resolve(tokens);
-    let (ink, muted) = (theme_ext::text_primary(tokens), r.ink4);
+    // The selected component is on the `selected` fill (#3245): its text
+    // takes the `selected` inks.
+    let (ink, muted) = if is_selected {
+        (r.selected_ink, r.selected_ink_muted)
+    } else {
+        (theme_ext::text_primary(tokens), r.ink4)
+    };
     let cell = |content: Element<'a, LibraryMessage>, column: usize| {
         container(content)
             .padding([0.0, SP.m])
@@ -458,7 +464,7 @@ fn part_row<'a>(
     .height(Length::Fill)
     .align_y(iced::Alignment::Center);
     let (tint, hover, rule, bar) = (
-        crate::styles::tokens::selection_tint(tokens),
+        r.selected,
         crate::styles::tokens::hover_overlay(tokens),
         r.line_soft,
         crate::styles::ti(tokens.accent),

@@ -33,7 +33,8 @@ pub(super) fn view_illustration<'a>(
 }
 
 /// `content` linked to `field`: entering it highlights the callouts of
-/// `field`, and a hovered callout of `field` tints it with `selected` at hover strength.
+/// `field`, and a hovered callout of `field` tints it with the hover-link
+/// glow: the hover colour under Neutral, the accent at 0.25 under Accent.
 pub(super) fn linked_field<'a>(
     content: Element<'a, PanelMsg>,
     field: FieldId,

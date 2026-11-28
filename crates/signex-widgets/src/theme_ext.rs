@@ -110,13 +110,57 @@ pub fn selected_ink(tokens: &ThemeTokens) -> Color {
         .map_or_else(|| text_primary(tokens), |c| to_color(&c))
 }
 
-/// Alpha of [`selected_ink_muted`]: secondary text on a selected fill.
+/// Alpha of [`selected_ink_muted`]: secondary text on a neutral selected
+/// fill.
 pub const SELECTED_INK_MUTED_ALPHA: f32 = 0.75;
 
+/// Contrast below which a label is lost on its fill (the app's
+/// `styles::tokens::UNREADABLE_CONTRAST`).
+const UNREADABLE_CONTRAST: f32 = 1.5;
+
+/// WCAG contrast ratio between two opaque colours (1.0 ..= 21.0).
+pub fn contrast(a: Color, b: Color) -> f32 {
+    let lum = |c: Color| {
+        let lin = |v: f32| {
+            if v <= 0.03928 {
+                v / 12.92
+            } else {
+                ((v + 0.055) / 1.055).powf(2.4)
+            }
+        };
+        0.2126 * lin(c.r) + 0.7152 * lin(c.g) + 0.0722 * lin(c.b)
+    };
+    let (la, lb) = (lum(a), lum(b));
+    let (hi, lo) = if la >= lb { (la, lb) } else { (lb, la) };
+    (hi + 0.05) / (lo + 0.05)
+}
+
+/// A status colour (an error, a warning) on a selected row: kept wherever it
+/// still shows on `fill`, else `ink` (the row's selected ink). The widgets'
+/// twin of the app's `keep_readable_on` (#3245).
+pub fn keep_status_on(status: Color, fill: Color, ink: Color) -> Color {
+    if contrast(status, fill) >= UNREADABLE_CONTRAST {
+        status
+    } else {
+        ink
+    }
+}
+
+/// Whether the selected fill is the theme's accent: the Accent look of the
+/// Selected-option preference.
+pub fn selected_is_accent(tokens: &ThemeTokens) -> bool {
+    tokens.extended.selected == Some(tokens.accent)
+}
+
 /// Secondary text (captions, details, glyphs) on [`selected`]:
-/// [`selected_ink`] at [`SELECTED_INK_MUTED_ALPHA`].
+/// [`selected_ink`] at [`SELECTED_INK_MUTED_ALPHA`] on a neutral fill. On
+/// the accent fill a lighter ink would fall under 4.5:1, so it is
+/// [`selected_ink`] itself (#3245).
 pub fn selected_ink_muted(tokens: &ThemeTokens) -> Color {
     let ink = selected_ink(tokens);
+    if selected_is_accent(tokens) {
+        return ink;
+    }
     Color {
         a: ink.a * SELECTED_INK_MUTED_ALPHA,
         ..ink
@@ -812,6 +856,9 @@ mod scale_tests {
             let muted = selected_ink_muted(&t);
             assert_eq!(muted.a, SELECTED_INK_MUTED_ALPHA, "{id:?}");
             assert_eq!(Color { a: 1.0, ..muted }, selected_ink(&t), "{id:?}");
+            // On the accent fill the muted ink is the full ink (4.5:1).
+            assert!(selected_is_accent(&accent_look) && !selected_is_accent(&t));
+            assert_eq!(selected_ink_muted(&accent_look), selected_ink(&accent_look));
             for c in [selected(&t), chip_neutral(&t), selected_hover(&t), glow] {
                 assert_ne!(c, accent_soft(&t), "{id:?}");
             }

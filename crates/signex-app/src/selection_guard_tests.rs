@@ -25,8 +25,8 @@ use crate::styles::{PillTone, pill_colors};
 
 const LOOKS: [SelectedSegmentLook; 2] = [SelectedSegmentLook::Neutral, SelectedSegmentLook::Accent];
 
-/// The least contrast of secondary text (`selected_ink_muted`) on the
-/// `selected` fill.
+/// The least contrast of secondary text (`selected_ink_muted`) on a neutral
+/// `selected` fill; on the accent fill it must reach text contrast.
 const MIN_MUTED_CONTRAST: f32 = 3.0;
 
 /// Every built-in theme under both looks: its tokens and the iced theme the
@@ -130,6 +130,30 @@ fn no_selection_or_chip_style_resolves_to_the_copper_wash() {
             checked.push((at("mixed box"), c));
         }
         checked.push((at("mixed box ink"), mixed.icon_color));
+        // The shared list-row button (pcb nets, pairs, pours, net classes,
+        // polygons, variant pickers).
+        let row = crate::styles::hover_row(&t, true)(&theme, button::Status::Active);
+        checked.extend(background(row.background).map(|c| (at("hover_row selected"), c)));
+        checked.push((at("hover_row selected ink"), row.text_color));
+        assert_eq!(
+            background(row.background),
+            Some(r.selected),
+            "{id:?} {look:?}"
+        );
+        assert_eq!(row.text_color, r.selected_ink, "{id:?} {look:?}");
+        assert_ne!(
+            background(row.background),
+            Some(crate::styles::tokens::selection_tint(&t)),
+            "{id:?} {look:?}: the text-selection tint"
+        );
+        // An edge bar beside the fill: copper under Neutral, the ink under
+        // Accent.
+        let bar = crate::styles::tokens::mark_on_selected(&t, r.accent_text);
+        let want = match look {
+            SelectedSegmentLook::Neutral => r.accent_text,
+            SelectedSegmentLook::Accent => r.selected_ink,
+        };
+        assert_eq!(bar, want, "{id:?} {look:?}: edge bar");
         for (what, colour) in &checked {
             assert_not_copper(what, *colour, &r);
         }
@@ -148,8 +172,9 @@ fn no_selection_or_chip_style_resolves_to_the_copper_wash() {
 }
 
 /// Text on the `selected` fill reads: `selected_ink` at text contrast (4.5)
-/// and `selected_ink_muted` at 3:1, in every theme and under both looks,
-/// and every style that copies the inks takes those two.
+/// in every theme and under both looks, `selected_ink_muted` at 3:1 on a
+/// neutral fill and at 4.5:1 on the accent fill (where it is the ink), and
+/// every style that copies the inks takes those two.
 #[test]
 fn text_on_the_selected_fill_is_readable() {
     for (id, look, t, _) in cases() {
@@ -158,10 +183,16 @@ fn text_on_the_selected_fill_is_readable() {
         let ink = contrast_ratio(r.selected_ink, r.selected);
         assert!(ink >= MIN_TEXT_CONTRAST, "{what}: selected_ink {ink:.2}");
         let muted = contrast_ratio(composite_over(r.selected_ink_muted, r.selected), r.selected);
-        assert!(
-            muted >= MIN_MUTED_CONTRAST,
-            "{what}: selected_ink_muted {muted:.2}"
-        );
+        // Neutral fills keep a lighter muted ink well above 3:1; on the
+        // accent fill the muted ink is the full ink, at text contrast.
+        let floor = match look {
+            SelectedSegmentLook::Neutral => MIN_MUTED_CONTRAST,
+            SelectedSegmentLook::Accent => MIN_TEXT_CONTRAST,
+        };
+        assert!(muted >= floor, "{what}: selected_ink_muted {muted:.2}");
+        if look == SelectedSegmentLook::Accent {
+            assert_eq!(r.selected_ink_muted, r.selected_ink, "{what}");
+        }
         let grid = GridStyle::from_tokens(&t, 12.0);
         assert_eq!(
             (grid.selected_ink, grid.selected_ink_muted),

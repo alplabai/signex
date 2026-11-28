@@ -92,6 +92,8 @@ fn bare_input(
 ) -> impl Fn(&Theme, iced_text_input::Status) -> iced_text_input::Style + 'static {
     let placeholder = tokens::resolve(theme_tokens).ink4;
     let value = ti(theme_tokens.text);
+    // Text selection keeps its copper highlight (#3245 ruling 1).
+    // ast-grep-ignore: no-copper-wash
     let selection = tokens::selection_tint(theme_tokens);
     move |_, _| iced_text_input::Style {
         background: Background::Color(iced::Color::TRANSPARENT),

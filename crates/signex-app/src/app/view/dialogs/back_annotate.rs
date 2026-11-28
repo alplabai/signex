@@ -407,6 +407,7 @@ fn row_view<'a>(
             detail: detail_text(
                 change_text(i18n, &row.change),
                 row.blocked.is_some(),
+                state.focused == Some(row.key),
                 tokens,
             ),
             caption,

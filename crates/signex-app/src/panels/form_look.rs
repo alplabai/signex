@@ -42,7 +42,8 @@ pub(in crate::panels) struct FormLook {
     pub selected: Color,
     /// Text and glyph on [`Self::selected`].
     pub selected_ink: Color,
-    /// [`Self::selected`] at hover strength: a hover-linked field.
+    /// Glow of a hover-linked field: the hover colour under Neutral, the
+    /// accent at 0.25 under Accent.
     pub selected_hover: Color,
     /// Neutral fill of a hovered ghost button.
     pub hover: Color,

@@ -86,14 +86,21 @@ pub fn outline_button(
 }
 
 /// List-row button: transparent, hover overlay; `selected` rows get the
-/// selection tint (kept on hover). Full-width, square, no border.
+/// `selected` fill and ink (kept on hover, #3245). Full-width, square, no
+/// border. Children that set their own colour take
+/// `panels::graphite::selected_row_inks` on a selected row.
 pub fn hover_row(
     tokens: &ThemeTokens,
     selected: bool,
 ) -> impl Fn(&Theme, button::Status) -> button::Style + 'static {
-    let text = ti(tokens.text);
+    let r = tokens::resolve(tokens);
+    let text = if selected {
+        r.selected_ink
+    } else {
+        ti(tokens.text)
+    };
     let hover = tokens::overlay(tokens, Overlay::Hover);
-    let tint = tokens::selection_tint(tokens);
+    let tint = r.selected;
     move |_: &Theme, status: button::Status| button::Style {
         background: if selected {
             fill(tint)

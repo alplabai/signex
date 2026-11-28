@@ -124,7 +124,8 @@ pub(crate) fn is_field_highlighted(ctx: &PanelContext, field: &FieldId) -> bool 
 
 /// A field row linked to `field`: entering it lights the callouts of the
 /// field, leaving it clears them, and a hover on a callout lights the row
-/// in the `selected` fill at hover strength. The row sits in a plain container, which never
+/// with the hover-link glow (the hover colour under Neutral, the accent at
+/// 0.25 under Accent). The row sits in a plain container, which never
 /// captures the pointer, so the mouse area sees every move.
 pub(crate) fn field_row<'a>(
     ctx: &PanelContext,

@@ -11,6 +11,8 @@ note: |
   `// ast-grep-ignore: no-copper-wash` on the line above with the reason.
   `PillTone::Accent` is retired: a pill is never copper. The dock drop-zone
   style is the copper wash too, so only the dock overlay may call it.
+  `selection_tint` (the accent at 0.4) is a text-input selection highlight
+  only; a selected row takes `selected`.
 files:
   - crates/signex-app/src/**/*.rs
   - crates/signex-widgets/src/**/*.rs
@@ -37,8 +39,20 @@ rule:
             - kind: call_expression
             - has:
                 field: function
-                regex: '(^|::)(accent_soft|accent_soft_ink|dock_zone_highlight)$'
+                regex: '(^|::)(accent_soft|accent_soft_ink|dock_zone_highlight|selection_tint)$'
         - pattern: PillTone::Accent
+        # A destructured copper field: `let ResolvedTokens { accent_soft, .. }`
+        # or `{ accent_soft: wash, .. }`.
+        - all:
+            - kind: shorthand_field_identifier
+            - regex: '^accent_soft(_ink)?$'
+            - inside:
+                kind: struct_pattern
+        - all:
+            - kind: field_pattern
+            - has:
+                field: name
+                regex: '^accent_soft(_ink)?$'
     - not:
         inside:
           stopBy: end

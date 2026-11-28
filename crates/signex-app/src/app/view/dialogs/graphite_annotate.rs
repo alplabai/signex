@@ -3,7 +3,7 @@
 //! table.
 
 use iced::widget::{Column, Row, Space, canvas, container};
-use iced::{Background, Border, Element, Length, Theme, Widget as _};
+use iced::{Background, Border, Color, Element, Length, Theme, Widget as _};
 use signex_i18n::{I18n, Localized, UserText, ids, t};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::{button, raw, text};
@@ -290,16 +290,29 @@ fn tick_button<'a>(pip: Element<'a, Message>, message: Option<Message>) -> Eleme
 
 /// One row's sheet cell: the mono file name, then the current-sheet pill or
 /// the placement it stands for.
+/// The faint ink of a sheet row: `selected_ink_muted` on the current
+/// sheet's `selected` fill, else ink4.
+fn current_faint(theme_tokens: &ThemeTokens, is_current: bool) -> Color {
+    let r = tokens::resolve(theme_tokens);
+    if is_current {
+        r.selected_ink_muted
+    } else {
+        r.ink4
+    }
+}
+
 fn sheet_name_cell<'a>(
     theme_tokens: &ThemeTokens,
     i18n: &I18n,
     sheet: &SheetTickRow,
 ) -> Element<'a, Message> {
     let r = tokens::resolve(theme_tokens);
-    let ink = if sheet.ticked {
-        crate::styles::ti(theme_tokens.text)
-    } else {
-        r.ink4
+    let faint = current_faint(theme_tokens, sheet.is_current);
+    // The current sheet's row is on the `selected` fill (#3245).
+    let ink = match (sheet.is_current, sheet.ticked) {
+        (true, true) => r.selected_ink,
+        (false, true) => crate::styles::ti(theme_tokens.text),
+        (_, false) => faint,
     };
     let mut cell = Row::<Element<'a, Message>>::new()
         .spacing(SP.s)
@@ -321,7 +334,7 @@ fn sheet_name_cell<'a>(
                 t!(i18n, ids::DIALOG_ANNOTATE_SHEET_PLACEMENT, "n" => *n).into_string()
             )),
         };
-        cell = cell.push(text(label).size(TS.body).color(r.ink4).font(mono()).boxed());
+        cell = cell.push(text(label).size(TS.body).color(faint).font(mono()).boxed());
     }
     if sheet.is_current {
         let (fill, pill_ink) = crate::styles::pill_colors(theme_tokens, PillTone::Neutral);
@@ -412,7 +425,7 @@ pub(super) fn sheet_table<'a>(
                 .boxed(),
         );
     }
-    let current_fill = tokens::selection_tint(theme_tokens);
+    let current_fill = r.selected;
     for sheet in rows {
         let toggle =
             editable.then(|| Message::Annotate(AnnotateMsg::SheetTickToggled(sheet.path.clone())));
@@ -423,7 +436,7 @@ pub(super) fn sheet_table<'a>(
             // (#1292) starts each page at its block; else numbering runs on.
             text(raw(sheet.start.unwrap_or(1).to_string()))
                 .size(TS.body)
-                .color(r.ink4)
+                .color(current_faint(theme_tokens, sheet.is_current))
                 .font(mono())
                 .width(Length::Fixed(START_COL_W))
                 .align_x(iced::alignment::Horizontal::Right)

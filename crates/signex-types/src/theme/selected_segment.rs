@@ -18,8 +18,8 @@ const ACCENT_HOVER_ALPHA: u8 = 64;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum SelectedSegmentLook {
     /// A neutral a step stronger than the theme's selection: the theme's own
-    /// `selected`, `selected_hover` (its hover colour) and selected-segment
-    /// tokens.
+    /// `selected` and selected-segment tokens; `selected_hover` stays unset,
+    /// so the hover-link glow is the hover colour.
     #[default]
     Neutral,
     /// The solid accent with white text (and no shadow on a segmented chip).
@@ -125,7 +125,8 @@ mod tests {
             let e = SelectedSegmentLook::Neutral.apply(id, base).extended;
             assert_eq!(e.selected, Some(Color::from_hex(neutral)), "{id:?}");
             assert_eq!(e.selected_ink, Some(Color::from_hex(neutral_ink)), "{id:?}");
-            assert_eq!(e.selected_hover, Some(base.hover), "{id:?}");
+            // Unset: theme_ext falls back to the hover colour.
+            assert_eq!(e.selected_hover, None, "{id:?}");
             assert_ne!(e.selected, Some(base.selection), "{id:?}");
             assert_ne!(e.selected, e.accent_soft, "{id:?}");
             let e = SelectedSegmentLook::Accent.apply(id, base).extended;

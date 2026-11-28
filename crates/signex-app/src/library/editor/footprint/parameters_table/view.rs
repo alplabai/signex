@@ -103,12 +103,14 @@ impl Look {
 impl Look {
     /// This look with its inks for text on the focused row's fill.
     fn on_focus(self) -> Self {
+        // A status colour stays a status colour, readable on the fill.
+        let keep = |status| crate::styles::tokens::keep_readable_on(status, self.focus);
         Self {
             ink: self.focus_ink,
             muted: self.focus_muted,
             name: self.focus_ink,
-            error: self.focus_ink,
-            warn: self.focus_ink,
+            error: keep(self.error),
+            warn: keep(self.warn),
             ..self
         }
     }

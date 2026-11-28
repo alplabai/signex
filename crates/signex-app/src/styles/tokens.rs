@@ -53,8 +53,8 @@ pub fn hover_overlay(tokens: &ThemeTokens) -> Color {
     overlay(tokens, Overlay::Hover)
 }
 
-/// Translucent selected-row / selection tint: the accent at 40 % alpha
-/// (replaces `rgba(0.4, 0.6, 1.0, 0.4)`).
+/// Text-selection highlight inside a text input: the accent at 40 % alpha.
+/// Not for a selected row or chip: those take `selected` (#3245).
 pub fn selection_tint(tokens: &ThemeTokens) -> Color {
     Color {
         a: 0.4,
@@ -89,6 +89,17 @@ pub fn keep_readable_on(preferred: Color, fill: Color) -> Color {
         preferred
     } else {
         readable_on(fill)
+    }
+}
+
+/// A copper `mark` (an edge bar) beside a `selected` fill: the mark under
+/// the Neutral look, `selected_ink` under the Accent look, where the fill is
+/// the accent itself and the mark would vanish on it (#3245).
+pub fn mark_on_selected(tokens: &ThemeTokens, mark: Color) -> Color {
+    if theme_ext::selected_is_accent(tokens) {
+        resolve(tokens).selected_ink
+    } else {
+        mark
     }
 }
 
@@ -297,7 +308,8 @@ pub struct ResolvedTokens {
     pub selected_ink: Color,
     /// Secondary text on [`Self::selected`].
     pub selected_ink_muted: Color,
-    /// [`Self::selected`] at hover strength: a hover-linked row.
+    /// Glow of a hover-linked row: the hover colour under Neutral, the
+    /// accent at 0.25 under Accent.
     pub selected_hover: Color,
     /// Fill of a count or status chip or badge.
     pub chip_neutral: Color,

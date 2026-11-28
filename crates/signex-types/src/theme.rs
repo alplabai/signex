@@ -579,7 +579,8 @@ const GRAPHITE_LIGHT_TOKENS: ThemeTokens = ThemeTokens {
         // `SelectedSegmentLook::apply` swaps in Accent.
         selected: s(0xE9, 0xE6, 0xDF),
         selected_ink: s(0x15, 0x17, 0x1A),
-        selected_hover: s(0xF1, 0xEF, 0xEA),
+        // Unset: the Neutral glow is the hover colour (theme_ext's fallback).
+        selected_hover: None,
         chip_neutral: s(0xF1, 0xEF, 0xEA),
         chip_neutral_ink: s(0x5B, 0x5E, 0x66),
     },
@@ -669,7 +670,8 @@ const GRAPHITE_DARK_TOKENS: ThemeTokens = ThemeTokens {
         selected_segment_shadow: Some(Color::new(0, 0, 0, 115)),
         selected: s(0x3D, 0x40, 0x47),
         selected_ink: s(0xFF, 0xFF, 0xFF),
-        selected_hover: s(0x22, 0x24, 0x29),
+        // Unset: the Neutral glow is the hover colour (theme_ext's fallback).
+        selected_hover: None,
         chip_neutral: s(0x22, 0x24, 0x29),
         chip_neutral_ink: s(0xA3, 0xA5, 0xAB),
     },
@@ -976,6 +978,9 @@ mod tests {
     #[test]
     fn every_graphite_extended_token_is_set() {
         for id in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
+            // `selected_hover` alone is left to the hover colour under the
+            // Neutral look (#3245); the Accent look sets it.
+            assert_eq!(theme_tokens(id).extended.selected_hover, None, "{id:?}");
             let json = serde_json::to_value(theme_tokens(id).extended).unwrap();
             let set = json.as_object().unwrap().len();
             let all = serde_json::to_value(ExtendedTokens {
@@ -1003,7 +1008,7 @@ mod tests {
                 selected_segment_shadow: Some(c(0, 0, 0)),
                 selected: Some(c(0, 0, 0)),
                 selected_ink: Some(c(0, 0, 0)),
-                selected_hover: Some(c(0, 0, 0)),
+                selected_hover: None,
                 chip_neutral: Some(c(0, 0, 0)),
                 chip_neutral_ink: Some(c(0, 0, 0)),
             })
