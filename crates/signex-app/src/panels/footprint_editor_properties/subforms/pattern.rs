@@ -523,7 +523,7 @@ fn sweep_row<'a>(
 
 /// The instances on a pattern's suppressed list, as `(i, j)` (`j` is 0 on
 /// a linear or a polar pattern).
-fn suppressed_cells(pattern: &ArraySummary) -> Vec<(u32, u32)> {
+pub(super) fn suppressed_cells(pattern: &ArraySummary) -> Vec<(u32, u32)> {
     match &pattern.kind {
         ArrayKindSummary::Grid {
             suppressed_instances,
@@ -676,6 +676,7 @@ fn numbering_rows<'a>(
     );
     rows.push(gated(start, enabled, tokens));
     rows.push(number_mask_row(pattern, mask, tokens, i18n));
+    rows.extend(super::pattern_suppressed::suppressed_row(pattern, tokens, i18n));
     let skip_row = field_row(
         UserText::new(String::new()),
         check(
@@ -687,5 +688,6 @@ fn numbering_rows<'a>(
         tokens,
     );
     rows.push(gated(skip_row, enabled, tokens));
+    rows.push(super::pattern_suppressed::pin_hint(tokens, i18n));
     rows
 }

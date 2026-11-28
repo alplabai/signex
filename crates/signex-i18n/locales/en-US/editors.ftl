@@ -1153,6 +1153,11 @@ editors-role-pattern-number-mask-hint = skip, e.g. 4,5 or B2,C4
 editors-role-pattern-number-mask-unknown = No pad { $number } in this pattern
 editors-role-pattern-number-mask-unresolved = The pattern's pads are not known yet
 editors-role-pattern-number-mask-source = Pad { $number } is the source pad and is not skipped
+# The suppressed instances of a pattern as chips (mockup row 221); a click restores one.
+editors-role-pattern-suppressed = Suppressed
+editors-role-pattern-suppressed-chip-cell = R{ $row } C{ $col } ✕
+editors-role-pattern-suppressed-chip-number = No. { $number } ✕
+editors-role-pattern-pin-hint = Pad numbers map to symbol pins by number.
 # pin-table-tab
 ## The Pin table document tab of a symbol (mockup row 122b), opened by the
 ## Pins tab's Edit pins in table….
