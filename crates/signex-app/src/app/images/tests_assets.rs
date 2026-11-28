@@ -3,7 +3,8 @@
 //! tree and the status bar count), the missing-image ERC check's file
 //! reads, and the bytes a PDF export embeds.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
+use std::path::PathBuf;
 
 use signex_types::image_asset::content_hash;
 use signex_types::schematic::{Point, SchDrawing, SchImage, SchematicSheet};
@@ -118,29 +119,43 @@ fn the_erc_run_names_the_missing_and_changed_files_but_not_a_pick_waiting() {
     )));
     sheets.insert(path.clone(), with_changed);
 
-    let config = super::with_missing_images(
-        &signex_erc::ErcConfig::default(),
-        Some(dir.path()),
-        &sheets,
-        &[],
-    );
-    assert!(config.missing_images.contains("assets/images/gone.png"));
-    assert!(config.missing_images.contains("assets/images/present.png"));
+    let project: HashSet<PathBuf> = [path.clone()].into_iter().collect();
+    let missing = super::missing_images_by_sheet(Some(dir.path()), &project, &sheets, &[]);
+    let on_sheet = &missing[&path];
+    assert!(on_sheet.contains(&key("assets/images/gone.png", "ab")));
+    assert!(on_sheet.contains(&key("assets/images/present.png", "stale")));
+    // #3249: the image whose file holds its content is not reported.
+    assert!(!on_sheet.contains(&key("assets/images/present.png", &content_hash(&bytes))));
 
     let waiting = [("assets/images/gone.png".to_string(), "ab".to_string())];
     let mut only_gone = HashMap::new();
     only_gone.insert(path, sheet(&content_hash(&bytes)));
-    let config = super::with_missing_images(
-        &signex_erc::ErcConfig::default(),
-        Some(dir.path()),
-        &only_gone,
-        &waiting,
-    );
-    assert!(
-        config.missing_images.is_empty(),
-        "{:?}",
-        config.missing_images
-    );
+    let missing = super::missing_images_by_sheet(Some(dir.path()), &project, &only_gone, &waiting);
+    assert!(missing.is_empty(), "{missing:?}");
+}
+
+fn key(file: &str, hash: &str) -> (String, String) {
+    (file.to_string(), hash.to_string())
+}
+
+/// #3249: a loose sheet of another folder, checked in a project's run,
+/// reads its images from its own folder, not the project's.
+#[test]
+fn a_loose_sheet_in_a_project_run_reads_its_images_from_its_own_folder() {
+    let project = tempfile::tempdir().unwrap();
+    let elsewhere = tempfile::tempdir().unwrap();
+    let bytes = png(40, 20);
+    write(&elsewhere.path().join("assets/images/present.png"), &bytes);
+    let loose = elsewhere.path().join("loose.snxsch");
+    let mut sheets = HashMap::new();
+    sheets.insert(loose.clone(), sheet(&content_hash(&bytes)));
+
+    let missing =
+        super::missing_images_by_sheet(Some(project.path()), &HashSet::new(), &sheets, &[]);
+
+    let on_sheet = &missing[&loose];
+    assert!(!on_sheet.contains(&key("assets/images/present.png", &content_hash(&bytes))));
+    assert!(on_sheet.contains(&key("assets/images/gone.png", "ab")));
 }
 
 #[test]
@@ -152,7 +167,6 @@ fn a_pdf_export_reads_the_placed_files_and_takes_a_waiting_pick_from_memory() {
     app.document_state
         .image_copies
         .push(signex_types::image_asset::PendingImageCopy {
-            sheet: path.clone(),
             root: dir.path().to_path_buf(),
             file: "assets/images/gone.png".into(),
             hash: "ab".into(),
@@ -186,7 +200,63 @@ fn a_pdf_export_reads_the_placed_files_and_takes_a_waiting_pick_from_memory() {
         (1, 1),
         "one file to read, one pick in memory"
     );
-    let options = reads.into_options(signex_output::PdfOptions::default());
+    let (options, warnings) = reads.into_options(signex_output::PdfOptions::default());
 
     assert_eq!(options.images.len(), 2);
+    assert!(warnings.is_empty(), "{warnings:?}");
+}
+
+/// #3249: a file the export cannot read is said in Messages, not dropped
+/// silently.
+#[test]
+fn a_pdf_export_says_which_image_file_it_left_out() {
+    let dir = tempfile::tempdir().unwrap();
+    let bytes = png(40, 20);
+    write(&dir.path().join("assets/images/present.png"), &bytes);
+    let (app, path) = app_in(dir.path(), sheet(&content_hash(&bytes)));
+    let schematic = app
+        .document_state
+        .active_engine()
+        .unwrap()
+        .document()
+        .clone();
+    let ctx = signex_output::ExportContext {
+        sheets: vec![signex_output::SheetSnapshot {
+            path,
+            schematic,
+            sheet_name: "main".into(),
+            sheet_number: 1,
+            sheet_count: 1,
+            placement: Default::default(),
+        }],
+        metadata: Default::default(),
+        netlist: None,
+        netlist_sheets: Vec::new(),
+        current_sheet: None,
+        netlist_placements: Vec::new(),
+    };
+
+    let read = app.export_image_reads(&ctx).read();
+
+    assert_eq!(read.images.len(), 1);
+    assert_eq!(read.warnings.len(), 1, "{:?}", read.warnings);
+    assert!(
+        read.warnings[0].contains("assets/images/gone.png"),
+        "{:?}",
+        read.warnings
+    );
+}
+
+#[test]
+fn a_blank_picture_in_the_pdf_is_one_warning_naming_the_files() {
+    let files = vec![
+        "assets/images/a.gif".to_string(),
+        "assets/images/b.jpg".to_string(),
+    ];
+    let warning = super::export::blank_images_warning(&files).expect("a warning");
+    assert!(
+        warning.contains("assets/images/a.gif, assets/images/b.jpg"),
+        "{warning}"
+    );
+    assert_eq!(super::export::blank_images_warning(&[]), None);
 }

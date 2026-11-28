@@ -86,7 +86,7 @@ pub(super) fn place_graphic(app: &mut Signex, args: &CommandArgs) -> Ran {
         let copied = app.image_fragment(&picked, width, &target)?;
         let before = image_ids(app);
         app.place_fragment_at(&copied, at)?;
-        app.note_image_copy(&target, &picked);
+        app.note_image_copy(&picked);
         let placed = app.document_state.edit_engine().and_then(|engine| {
             engine.document().drawings.iter().find_map(|d| match d {
                 SchDrawing::Image(image) if !before.contains(&image.uuid) => Some(image.clone()),

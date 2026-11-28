@@ -56,16 +56,33 @@ command that takes a file path.
 - A file inside the project folder (its root, with links resolved) is placed
   where it is; nothing is copied.
 - A file from anywhere else gets a name under `assets/images/` and is copied
-  there when the sheet that places it is saved. Nothing is written before the
+  there when a sheet that places it is saved. Nothing is written before the
   save. The name is the picked file's own name with only letters, digits,
   `.`, `-` and `_` kept, and the extension of its kind.
 - A file already in `assets/images/` with the same content (the same hash) is
   reused under its name, so one picture placed on several sheets is one file.
 - A name already taken by other content gets the first 8 digits of the hash
-  added (`logo-1a2b3c4d.png`). A file already at the target path with other
-  content is never replaced: the copy says so in Messages and is not retried.
-- A copy that fails for any other reason is said in Messages and runs again on
-  the next save of the sheet.
+  added (`logo-1a2b3c4d.png`).
+
+### Copy on save
+
+The picked bytes wait in memory, keyed by what they write (the project
+folder, the path and the hash), never by the sheet they were picked on
+(#3249). Any save of a sheet whose image names that path and hash writes them
+under the project (or folder) the sheet is saved into, so a cut and paste to
+another sheet, a renamed sheet or folder, and a Save As into another folder
+all still get the file. The copy runs after the sheet's write.
+
+- The bytes leave memory only once the file is written. Until then the canvas,
+  the PDF and the asset scan take them from memory.
+- A file of other content that appeared at the path before the save (a pull)
+  is never replaced: the copy takes a free name beside it, as a pick does, and
+  the open sheets' images that named the old path point at the new one as one
+  undo step. The changed sheets are unsaved, so the next save writes the new
+  path.
+- A copy that fails (a disk error, a refused path) is said in Messages, keeps
+  its bytes and keeps every open sheet that shows it unsaved, so the quit and
+  close prompts still ask; the next save tries again.
 
 For a sheet in no project, the sheet's own folder stands in for the project
 folder.
@@ -88,8 +105,16 @@ placed or drawn:
 - A sheet names only a relative path inside its project: an absolute path, a
   drive or share, a `~` path or a `..` step is refused, and a path that leaves
   the project through a link is refused.
-- A file over 32 MiB is refused before it is read.
+- A file over 32 MiB is refused before it is read. The file is opened once,
+  without waiting on a FIFO; anything but a regular file (a FIFO, a device, a
+  folder) is refused on the opened handle, and no more than 32 MiB is ever
+  read, so a file that grows while it is read is refused too (#3249). A font
+  added to the project is read the same way, and its copy is refused when
+  `assets/fonts` leads out of the project through a link.
 - The kind is read from the file's first bytes, not its name.
+- A JPEG in CMYK (any component count but 1 or 3) is refused: the PDF writer
+  cannot print it faithfully, and the checks and the writer read JPEG headers
+  with one reader (#3249).
 - The size is read from the header (PNG, GIF, JPEG) or from the SVG's
   `width` / `height` or `viewBox`. A raster image over 16 384 pixels on a side
   or over 64 Mpx is refused before anything decodes it.
@@ -226,7 +251,11 @@ change; a project with no image is scanned when Place ▸ Graphic… opens or
   project misses image files.
 - **ERC:** `image_file_missing` (Warning, group Parts) is one finding per
   image whose file is missing, at its centre; Run ERC and `check_erc` read the
-  files on their run's thread.
+  files on their run's thread. A file is checked by its folder, path and hash
+  (#3249): an image whose file holds its content is never reported because
+  another image of the same path names a stale hash. A sheet of the run's
+  project reads against the project folder, a loose sheet of another folder
+  against its own.
 - `list_image_assets document=<sheet>` answers `{"root", "folder", "assets":
   [{"file", "format", "bytes", "width_px", "height_px", "uses", "missing",
   "pending", "sheets"}], "missing"}` once the scan lands.
@@ -248,5 +277,11 @@ under its border line:
   an SVG one as paths.
 
 A missing, refused or changed file prints as an empty box with its border
-line when it has one. The PDF colour modes leave an embedded picture in
-colour.
+line when it has one, and the export names it in Messages. A picture the
+writer cannot embed prints as an empty box too and is named in one Messages
+line beside the characters no font covers (#3249). The GIF decoder takes a
+frame as large as the checks allow. The PDF colour modes leave an embedded
+picture in colour.
+
+The Export PDF window's print preview reads the same files on its layout
+job's thread and draws the pictures the PDF embeds (#3249).

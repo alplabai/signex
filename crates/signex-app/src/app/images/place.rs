@@ -135,7 +135,7 @@ impl Signex {
             });
         match placed {
             Ok((picked, copied)) => {
-                self.note_image_copy(target, &picked);
+                self.note_image_copy(&picked);
                 self.arm_fragment(copied, target);
             }
             Err(reason) => {
@@ -189,19 +189,19 @@ impl Signex {
         .ok_or_else(|| picked.file.clone())
     }
 
-    /// Remember that saving `sheet` copies `picked` into its project; a pick
-    /// already in the project needs no copy.
-    pub(crate) fn note_image_copy(&mut self, sheet: &Path, picked: &PickedImage) {
+    /// Remember that saving any sheet that places `picked` copies it into
+    /// its project; a pick already in the project needs no copy. The copy is
+    /// keyed by what it writes, not by the sheet it was picked on (#3249).
+    pub(crate) fn note_image_copy(&mut self, picked: &PickedImage) {
         if !picked.needs_copy {
             return;
         }
         let copies = &mut self.document_state.image_copies;
-        let known = copies.iter().any(|copy| {
-            copy.sheet == sheet && copy.file == picked.file && copy.hash == picked.facts.hash
-        });
+        let known = copies
+            .iter()
+            .any(|copy| copy.writes(&picked.root, &picked.file, &picked.facts.hash));
         if !known {
             copies.push(PendingImageCopy {
-                sheet: sheet.to_path_buf(),
                 root: picked.root.clone(),
                 file: picked.file.clone(),
                 hash: picked.facts.hash.clone(),

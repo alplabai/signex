@@ -294,7 +294,7 @@ impl Signex {
         match self.image_fragment(&picked, Some(width), &target) {
             Ok(copied) => {
                 self.ui_state.image_cache.dialog = None;
-                self.note_image_copy(&target, &picked);
+                self.note_image_copy(&picked);
                 self.arm_fragment(copied, &target);
             }
             Err(reason) => crate::diagnostics::log_warning(

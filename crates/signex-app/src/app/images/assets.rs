@@ -5,7 +5,7 @@
 //! bar count, the Properties facts and `list_image_assets` read its report.
 //! The rules are `signex_types::image_asset_report`'s.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -122,37 +122,48 @@ pub(crate) fn pending_image_keys(docs: &crate::app::DocumentState) -> Vec<(Strin
         .collect()
 }
 
-/// `config` with the image files the sheets of a run name and cannot show
-/// (`image_file_missing`). `project_dir` is the run's project folder; a
-/// loose sheet's images are relative to its own folder. Blocking: it reads
-/// every named file.
-pub(crate) fn with_missing_images(
-    config: &signex_erc::ErcConfig,
+/// Per sheet of a run, the `(file, hash)` its images name and cannot show
+/// (`image_file_missing`), keyed by the folder the file is read from, its
+/// path and its hash (#3249): an image with the content its file holds is
+/// never reported for another image of the same path. A sheet of the run's
+/// project (`project_sheets`) reads against `project_dir`; any other sheet (a
+/// loose tab from another folder) against its own folder. A sheet with
+/// nothing missing has no entry. Blocking: it reads every named file once.
+pub(crate) fn missing_images_by_sheet(
     project_dir: Option<&Path>,
+    project_sheets: &HashSet<PathBuf>,
     sheets: &HashMap<PathBuf, SchematicSheet>,
     pending: &[(String, String)],
-) -> signex_erc::ErcConfig {
-    let mut missing = BTreeSet::new();
+) -> HashMap<PathBuf, BTreeSet<(String, String)>> {
+    let mut read: HashMap<(PathBuf, String, String), bool> = HashMap::new();
+    let mut missing: HashMap<PathBuf, BTreeSet<(String, String)>> = HashMap::new();
     for used in image_uses(sheets.iter()) {
         let waiting = pending
             .iter()
             .any(|(file, hash)| *file == used.file && *hash == used.hash);
-        if waiting || missing.contains(&used.file) {
+        if waiting {
             continue;
         }
         let root = match project_dir {
-            Some(dir) => dir.to_path_buf(),
-            None => used
+            Some(dir) if project_sheets.contains(&used.sheet) => dir.to_path_buf(),
+            _ => used
                 .sheet
                 .parent()
                 .map(Path::to_path_buf)
                 .unwrap_or_default(),
         };
-        if super::read::read_placed_image(&root, &used.file, &used.hash).is_err() {
-            missing.insert(used.file.clone());
+        let key = (root, used.file.clone(), used.hash.clone());
+        let gone = *read.entry(key).or_insert_with_key(|(root, file, hash)| {
+            super::read::read_placed_image(root, file, hash).is_err()
+        });
+        if gone {
+            missing
+                .entry(used.sheet)
+                .or_default()
+                .insert((used.file, used.hash));
         }
     }
-    config.clone().with_missing_images(missing)
+    missing
 }
 
 impl Signex {

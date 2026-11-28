@@ -166,9 +166,10 @@ pub struct ErcConfig {
     /// The project's signal harness definitions (#1280); empty skips the
     /// check of connector entries against their type's definition.
     pub harness_definitions: Vec<signex_types::schematic::HarnessDefinition>,
-    /// The project-relative image files the run found missing (#1116): an
-    /// image naming one is an `image_file_missing` finding.
-    pub missing_images: std::collections::BTreeSet<String>,
+    /// The `(project-relative file, content hash)` pairs the run found
+    /// missing for the sheet being checked (#1116, #3249): an image naming
+    /// one is an `image_file_missing` finding.
+    pub missing_images: std::collections::BTreeSet<(String, String)>,
 }
 
 impl ErcConfig {
@@ -180,10 +181,13 @@ impl ErcConfig {
         }
     }
 
-    /// This config with the image files the run found missing.
+    /// This config with the `(file, hash)` pairs the run found missing.
     #[must_use]
-    pub fn with_missing_images(mut self, files: std::collections::BTreeSet<String>) -> Self {
-        self.missing_images = files;
+    pub fn with_missing_images(
+        mut self,
+        missing: std::collections::BTreeSet<(String, String)>,
+    ) -> Self {
+        self.missing_images = missing;
         self
     }
 

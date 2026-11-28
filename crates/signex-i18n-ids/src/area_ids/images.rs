@@ -18,9 +18,14 @@ define_ids! {
     IMAGES_REFUSAL_EXTERNAL = "images-refusal-external";
     IMAGES_REFUSAL_UNREADABLE = "images-refusal-unreadable";
     IMAGES_REFUSAL_CHANGED = "images-refusal-changed";
+    IMAGES_REFUSAL_NOT_A_FILE = "images-refusal-not-a-file";
+    IMAGES_REFUSAL_JPEG_COLOUR = "images-refusal-jpeg-colour";
     IMAGES_COPIED = "images-copied";
     IMAGES_COPY_FAILED = "images-copy-failed";
     IMAGES_COPY_EXISTS = "images-copy-exists";
+    IMAGES_COPY_RENAMED = "images-copy-renamed";
+    IMAGES_PDF_BLANK = "images-pdf-blank";
+    IMAGES_PDF_LEFT_OUT = "images-pdf-left-out";
     IMAGES_MISSING = "images-missing";
     IMAGES_DIALOG_ON_SHEET = "images-dialog-on-sheet";
     IMAGES_DIALOG_PROJECT_IMAGES = "images-dialog-project-images";

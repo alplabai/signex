@@ -24,12 +24,23 @@ images-refusal-external = the SVG refers to something outside itself ({ $referen
 # { $error } is the system's reason.
 images-refusal-unreadable = the file could not be read ({ $error })
 images-refusal-changed = the file changed since it was placed
+images-refusal-not-a-file = the path is not a regular file
+images-refusal-jpeg-colour = the JPEG is not in greyscale or RGB colour (a CMYK JPEG cannot be printed faithfully)
 
 ## Copy on save and a missing file
 # { $file } is the project-relative path the image is copied to.
 images-copied = Copied { $file } into the project.
-images-copy-failed = { $file } could not be copied into the project ({ $error }); it is copied again on the next save.
-images-copy-exists = { $file } is already in the project with other content; it was not replaced.
+images-copy-failed = { $file } could not be copied into the project ({ $error }); the sheets that show it stay unsaved and it is copied again on the next save.
+images-copy-exists = Another file took { $file } while the image was being copied; it was not replaced, the sheets that show it stay unsaved and it is copied again on the next save.
+# { $file } was taken by other content, so the picture went to { $to }.
+images-copy-renamed = { $file } is already in the project with other content, so the picture was copied to { $to } and the images now show that file. Save the changed sheets to keep it.
+# A PDF export: { $files } lists the project-relative paths.
+images-pdf-blank = PDF export: { $count ->
+        [one] 1 image could not be embedded and prints as an empty box
+       *[other] { $count } images could not be embedded and print as empty boxes
+    }: { $files }
+# { $reason } is one of the refusals above.
+images-pdf-left-out = PDF export: { $file } was not embedded ({ $reason }); its image prints as an empty box.
 # Said once per sheet; { $sheet } is the sheet's file name.
 images-missing = Image file missing on { $sheet }: { $file }. The sheet keeps the image's place and size and draws a placeholder.
 

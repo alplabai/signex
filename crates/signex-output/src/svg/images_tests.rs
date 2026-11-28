@@ -187,4 +187,57 @@ fn the_pdf_embeds_the_picture_once_as_an_image_object() {
         2,
         "the picture and its mask"
     );
+    assert!(out.blank_images.is_empty(), "{:?}", out.blank_images);
+}
+
+/// #3249: a picture the writer cannot encode prints blank and is reported
+/// with its file, beside `uncovered_chars`.
+#[test]
+fn a_picture_the_pdf_cannot_encode_is_reported_with_its_file() {
+    // A PNG signature and header with no image data: sniffed, not decoded.
+    let mut bytes = b"\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR".to_vec();
+    bytes.extend_from_slice(&[0, 0, 0, 4, 0, 0, 0, 2, 8, 6, 0, 0, 0]);
+    let snapshot = snapshot(image("assets/images/broken.png", &bytes, false));
+    let ctx = ExportContext {
+        sheets: vec![snapshot],
+        metadata: ProjectMetadata::default(),
+        netlist: None,
+        netlist_sheets: Vec::new(),
+        current_sheet: None,
+        netlist_placements: Vec::new(),
+    };
+    let opts = options_with("assets/images/broken.png", &bytes);
+
+    let out = PdfExporter.export(&ctx, &opts).expect("export");
+
+    assert_eq!(
+        out.blank_images,
+        vec!["assets/images/broken.png".to_string()]
+    );
+}
+
+/// #3249: the checks take a GIF up to 64 Mpx, so the decoder must not stop
+/// at its own 50 MB frame limit and print the picture blank.
+#[test]
+fn a_gif_over_the_decoders_default_frame_limit_decodes() {
+    // 3600 × 3500 px is 50.4 MB as RGBA, just over the default.
+    let (w, h) = (3600_u16, 3500_u16);
+    let mut gif_bytes = Vec::new();
+    {
+        let mut encoder =
+            gif::Encoder::new(&mut gif_bytes, w, h, &[255, 0, 0, 0, 0, 255]).expect("an encoder");
+        let pixels = vec![0_u8; usize::from(w) * usize::from(h)];
+        let frame = gif::Frame::from_indexed_pixels(w, h, pixels, None);
+        encoder.write_frame(&frame).expect("a frame");
+    }
+    let picture = SvgPicture {
+        format: signex_types::image_asset::ImageFormat::Gif,
+        bytes: Arc::from(gif_bytes.as_slice()),
+        file: "assets/images/big.gif".into(),
+    };
+
+    let (width, height, rgba) = crate::svg::decode_rgba(&picture).expect("decoded, not blank");
+
+    assert_eq!((width, height), (3600, 3500));
+    assert_eq!(&rgba[..4], &[255, 0, 0, 255]);
 }

@@ -596,6 +596,9 @@ pub enum PrintPreviewMsg {
         outline: std::sync::Arc<Vec<signex_output::PreviewPageInfo>>,
         /// `(position in outline, page)`.
         pages: std::sync::Arc<Vec<(usize, signex_output::PreviewPage)>>,
+        /// The placed images' bytes the layout read, for the pages drawn
+        /// later; `None` when it read none (#3249).
+        images: Option<std::sync::Arc<signex_output::svg::ExportImages>>,
     },
     /// Pages the user navigated to finished rasterising, for the layout of
     /// `generation`. Dropped when a newer request has begun.

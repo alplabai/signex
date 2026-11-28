@@ -199,6 +199,25 @@ fn a_name_taken_by_other_content_gets_the_hash_added() {
 }
 
 #[test]
+fn a_cmyk_jpeg_is_refused_so_the_pdf_writer_never_blanks_it() {
+    let mut cmyk = jpeg(40, 20);
+    // The component count of the SOF0 segment (#3249).
+    cmyk[17] = 4;
+    assert_eq!(check_image(&cmyk), Err(ImageRefusal::UnsupportedJpegColour));
+    assert!(check_image(&jpeg(40, 20)).is_ok());
+}
+
+#[test]
+fn a_jpeg_frame_is_read_past_fill_bytes() {
+    // Fill bytes (0xFF) may sit before any marker (#3249).
+    let mut bytes = vec![0xFF, 0xD8, 0xFF, 0xFF, 0xFF, 0xC0, 0x00, 0x11, 0x08];
+    // Height, width, components and the rest of the segment.
+    bytes.extend_from_slice(&jpeg(40, 20)[13..]);
+    let frame = jpeg_frame(&bytes).expect("a frame past the fill bytes");
+    assert_eq!((frame.width, frame.height, frame.components), (40, 20, 3));
+}
+
+#[test]
 fn the_natural_size_is_read_at_96_dpi() {
     let facts = check_image(&png(96, 192)).expect("a png");
     let (w, h) = facts.natural_size_mm();

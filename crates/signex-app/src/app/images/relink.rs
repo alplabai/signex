@@ -54,7 +54,7 @@ pub struct RelinkRead {
     pub project: Option<Arc<ProjectSheets>>,
 }
 
-fn refusal_text(refusal: SheetWriteRefusal) -> String {
+pub(super) fn refusal_text(refusal: SheetWriteRefusal) -> String {
     match refusal {
         SheetWriteRefusal::Busy(path) => format!("{} is being saved or moved", path.display()),
         SheetWriteRefusal::ReadOnly(path) => format!("{} opens read-only", path.display()),
@@ -151,9 +151,7 @@ impl Signex {
             relink_commands(sheet, &scope_for, &picked_for)
         })
         .map_err(refusal_text)?;
-        for sheet in &sheets {
-            self.note_image_copy(sheet, picked);
-        }
+        self.note_image_copy(picked);
         self.ui_state.image_cache.retry_missing();
         Ok(json!({
             "relinked": images,
