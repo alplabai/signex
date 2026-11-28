@@ -409,6 +409,13 @@ pub struct SymbolEditorView {
     /// `FootprintEditorState`'s `context_menu` field 1:1 in structure —
     /// see `crate::library::editor::symbol::state::SymbolContextMenuState`.
     pub context_menu: Option<crate::library::editor::symbol::state::SymbolContextMenuState>,
+    /// Pin text the last edit was refused for (#3129); the Properties panel
+    /// shows why under the pin's fields until the next edit.
+    pub pin_text_refusal: Option<signex_library::UnstorablePinText>,
+    /// The last edit was refused because the file opened repaired and is
+    /// read-only until saved (#3129); the status line says so, in the
+    /// language the app shows, until the next edit.
+    pub read_only_refused: bool,
 }
 
 impl SymbolDocument {
@@ -513,6 +520,8 @@ impl SymbolEditorView {
             tool_epoch: 0,
             status_message: None,
             context_menu: None,
+            pin_text_refusal: None,
+            read_only_refused: false,
         }
     }
 }
@@ -586,6 +595,9 @@ pub struct FootprintDocument {
     /// Cleared by every other history push, undo and redo, and by a
     /// sibling switch, add or delete (anything that rewrites `active_idx`).
     last_edit_key: Option<(FieldEditKey, usize)>,
+    /// The id the last history step was given; see
+    /// [`FootprintHistorySnapshot::step_id`].
+    last_step_id: u64,
 }
 
 /// Identifies one field of one target (a pad index, a sketch entity or
@@ -598,8 +610,9 @@ pub type FieldEditKey = (&'static str, u128);
 /// - the full multi-footprint `FootprintFile` (typically <50 KB of
 ///   in-memory representation),
 /// - the active footprint index,
-/// - the canvas-side `EditorPad` cache and its selection state,
-/// - sketch selection state.
+/// - the canvas-side `EditorPad` cache,
+/// - the step's id, under which the editor's view state keeps the
+///   selection the step gives back (`state::selection_memo`).
 ///
 /// Stored by-value (not by-Arc) so undo/redo never aliases the live
 /// state. Memory cost: ~5 KB × `HISTORY_DEPTH` = ~500 KB per editor.
@@ -610,9 +623,9 @@ pub struct FootprintHistorySnapshot {
     pub file: signex_library::FootprintFile,
     pub active_idx: usize,
     pub pads: Vec<crate::library::editor::footprint::state::EditorPad>,
-    pub selected_pad: Option<usize>,
-    pub selected_sketch: Option<signex_sketch::id::SketchEntityId>,
-    pub selected_sketch_secondary: Option<signex_sketch::id::SketchEntityId>,
+    /// This step's identity, shared by its clones; the selection memo keeps
+    /// its entry while any of them is held.
+    pub(in crate::app) step_id: std::sync::Arc<u64>,
     /// The save point when the step was captured, i.e. before the edit it
     /// precedes: [`FootprintDocument::commit_history`] gives it back, so an
     /// edit's own `mark_dirty` cannot cost the point.
@@ -729,6 +742,7 @@ impl FootprintDocument {
                 super::History::at_start(Self::HISTORY_DEPTH)
             },
             last_edit_key: None,
+            last_step_id: 0,
         }
     }
 
@@ -803,7 +817,7 @@ impl FootprintDocument {
 
     /// [`Self::begin_edit`] for a sketch drag tick, which owes its own
     /// solve and so must not settle the previous tick's.
-    pub(crate) fn begin_tick_edit(&self) -> FootprintHistorySnapshot {
+    pub(crate) fn begin_tick_edit(&mut self) -> FootprintHistorySnapshot {
         self.snapshot()
     }
 
@@ -907,14 +921,15 @@ impl FootprintDocument {
     /// v0.24 Phase 1 — capture the current state into a snapshot
     /// without altering the history stack. Used by `push_history`
     /// + `undo`/`redo` to read the canonical state by-value.
-    fn snapshot(&self) -> FootprintHistorySnapshot {
+    fn snapshot(&mut self) -> FootprintHistorySnapshot {
+        self.last_step_id += 1;
+        let step_id = std::sync::Arc::new(self.last_step_id);
+        self.state.remember_selection(&step_id);
         FootprintHistorySnapshot {
             file: self.file.clone(),
             active_idx: self.active_idx,
             pads: self.state.pads.clone(),
-            selected_pad: self.state.selected_pad,
-            selected_sketch: self.state.selected_sketch,
-            selected_sketch_secondary: self.state.selected_sketch_secondary,
+            step_id,
             point: self.history.point(),
         }
     }
@@ -933,9 +948,10 @@ impl FootprintDocument {
         self.file.models.absorb(&live_models);
         self.active_idx = snap.active_idx;
         self.state.pads = snap.pads;
-        self.state.selected_pad = snap.selected_pad;
-        self.state.selected_sketch = snap.selected_sketch;
-        self.state.selected_sketch_secondary = snap.selected_sketch_secondary;
+        let selection = self.state.selection_memo.recall(&snap.step_id);
+        self.state.selected_pad = selection.pad;
+        self.state.selected_sketch = selection.sketch;
+        self.state.selected_sketch_secondary = selection.sketch_secondary;
         // Bakes shift hand-entry indices and the snapshot keeps no silk
         // selection, so a stale index would point at another entry.
         self.state.clear_silk_selection();
