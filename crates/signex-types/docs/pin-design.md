@@ -84,7 +84,7 @@ A placed symbol draws two of these decorations, from the shared lowering
 `InvertedClockBubble` is the two glyphs together, as the Symbol Editor draws
 a dot on the outside edge and a clock on the inside edge; there is no
 combined glyph. Both marks stroke at the pin's width in the pin colour. The
-Schmitt and hysteresis variants are not drawn yet.
+Schmitt and hysteresis variants are not drawn yet (#3229).
 
 ### Differences from other EDA tools
 
