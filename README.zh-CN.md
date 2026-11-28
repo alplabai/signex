@@ -343,7 +343,7 @@ Signex Community Edition 以[Functional Source License 1.1, Apache 2.0 Future Li
 - **不允许：** 竞争性用途（Competing Use），即把 Signex 作为商业产品或服务提供给别人，且该产品或服务替代 Signex（或替代 Alp Lab 基于 Signex 提供的产品或服务），或提供与 Signex 相同或实质相似的功能。免费、非商业的再分发是允许的。
 - **之后：** 每个版本在发布两年后转为 Apache-2.0。
 
-许可证变更之前发布的版本仍为 Apache-2.0。变更（#2344）之前做出的贡献按 Apache-2.0 授权，这些授权继续有效；整个项目按 FSL-1.1-ALv2 分发。Apache-2.0 文本的副本位于 [LICENSE-APACHE](LICENSE-APACHE)（见 [NOTICE](NOTICE)）。
+许可证变更之前发布的版本仍为 Apache-2.0。变更（#2344）之前做出的贡献按 Apache-2.0 授权，这些授权继续有效；整个项目按 FSL-1.1-ALv2 分发。Apache-2.0 文本的副本位于 [LICENSES/Apache-2.0.txt](LICENSES/Apache-2.0.txt)（见 [NOTICE](NOTICE)）。
 
 主仓库不包含源自 GPL 的代码，因此无论 Apache-2.0 转换前后，你的构建依赖闭包中都不存在 GPL 聚合问题。
 
