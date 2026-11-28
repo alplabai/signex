@@ -327,7 +327,11 @@ before a compile. Code: `crates/signex-app/src/app/variant_part_edit/`.
   which, from which distributor and when. An alternate approved only as
   Conditional or Disqualified shows that beside its MPN. For a picked
   alternate the compare strip adds a fourth cell, Stock and lifecycle, with
-  the same tooltips. Same
+  the same tooltips. Each cell stays on one line inside its column, cut
+  with an ellipsis, and shows its whole text on hover; the columns sit
+  `SP.m` apart, MPN and manufacturer share what the fixed value,
+  footprint, stock and lifecycle columns leave, stock reads right-aligned,
+  and the captions use the same widths (#3138). Same
   footprint only hides the rest. The compare strip of the picked row: pins
   (numbers and names), footprint, and what the variant gets: the part
   number, and the value and footprint where they differ from the placed
