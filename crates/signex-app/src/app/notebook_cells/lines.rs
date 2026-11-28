@@ -99,6 +99,10 @@ pub(crate) fn worker_problem_line(problem: &WorkerProblem) -> Translatable {
         WorkerProblem::HelpersChanged => {
             Translatable::new(ids::NOTEBOOK_CELLS_WORKER_HELPERS_CHANGED)
         }
+        WorkerProblem::FolderNotListed { path } => {
+            Translatable::new(ids::NOTEBOOK_CELLS_WORKER_FOLDER_NOT_LISTED)
+                .arg("path", path.clone())
+        }
         WorkerProblem::HardLinkedFile { path } => {
             Translatable::new(ids::NOTEBOOK_CELLS_WORKER_HARD_LINKED_FILE).arg("path", path.clone())
         }
@@ -252,6 +256,9 @@ mod tests {
                 path: "notebook/cell-output/results.zip".into(),
             },
             WorkerProblem::HelpersChanged,
+            WorkerProblem::FolderNotListed {
+                path: "notebook/cell-output/h".into(),
+            },
             WorkerProblem::OutputLimit {
                 what: OutputLimitKind::Text,
                 limit: 1_000_000,

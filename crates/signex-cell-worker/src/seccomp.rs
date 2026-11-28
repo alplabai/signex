@@ -21,6 +21,7 @@ use seccompiler::{
     BpfProgram, SeccompAction, SeccompCmpArgLen, SeccompCmpOp, SeccompCondition, SeccompFilter,
     SeccompRule, TargetArch, sock_filter,
 };
+use signex_notebook::cell::OWNER_RWX;
 
 /// `PROT_EXEC`, the bit an executable mapping sets.
 const PROT_EXEC: u64 = libc::PROT_EXEC as u64;
@@ -94,11 +95,11 @@ pub(crate) fn allow_rules() -> Result<BTreeMap<i64, Vec<SeccompRule>>, String> {
         libc::SYS_dup3,
         // A thread's start (the trace).
         libc::SYS_pipe2,
-        // Removing, renaming and making files and folders: Landlock holds
-        // them to the cell folders, the hook to non-documents.
+        // Removing, renaming and making files (and folders, below, by their
+        // mode): Landlock holds them to the cell folders, the hook to
+        // non-documents.
         libc::SYS_unlinkat,
         libc::SYS_renameat2,
-        libc::SYS_mkdirat,
         // `file.truncate`, `file.flush` with `os.fsync`.
         libc::SYS_ftruncate,
         libc::SYS_fsync,
@@ -185,8 +186,6 @@ pub(crate) fn allow_rules() -> Result<BTreeMap<i64, Vec<SeccompRule>>, String> {
         #[cfg(target_arch = "x86_64")]
         libc::SYS_renameat,
         #[cfg(target_arch = "x86_64")]
-        libc::SYS_mkdir,
-        #[cfg(target_arch = "x86_64")]
         libc::SYS_rmdir,
         #[cfg(target_arch = "x86_64")]
         libc::SYS_poll,
@@ -201,6 +200,21 @@ pub(crate) fn allow_rules() -> Result<BTreeMap<i64, Vec<SeccompRule>>, String> {
     // A thread only: a `clone` without `CLONE_THREAD` is a process.
     let thread = (0, SeccompCmpOp::MaskedEq(CLONE_THREAD), CLONE_THREAD);
     rules.insert(libc::SYS_clone, vec![rule(&[thread])?]);
+    // A folder only with the owner's read, write and enter bits: one the
+    // owner cannot list would hide its files from the sweep and the write
+    // quota (review of PR #3276, major 1). The mode is `mkdirat`'s third
+    // argument and `mkdir`'s second. `umask` is not on the list, so the
+    // worker's own (which leaves the owner's bits) holds.
+    let rwx = u64::from(OWNER_RWX);
+    rules.insert(
+        libc::SYS_mkdirat,
+        vec![rule(&[(2, SeccompCmpOp::MaskedEq(rwx), rwx)])?],
+    );
+    #[cfg(target_arch = "x86_64")]
+    rules.insert(
+        libc::SYS_mkdir,
+        vec![rule(&[(1, SeccompCmpOp::MaskedEq(rwx), rwx)])?],
+    );
     // W^X: no mapping made or turned executable (the trace: mmap; the
     // protection is the third argument of both).
     let no_exec = (2, SeccompCmpOp::MaskedEq(PROT_EXEC), 0);

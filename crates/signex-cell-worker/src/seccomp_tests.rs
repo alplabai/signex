@@ -55,6 +55,9 @@ fn the_allow_list_leaves_out_what_a_cell_must_never_call() {
         libc::SYS_link,
         #[cfg(target_arch = "x86_64")]
         libc::SYS_symlink,
+        // No umask: the owner's bits of every folder made stay (review of
+        // PR #3276, major 1).
+        libc::SYS_umask,
     ] {
         assert!(!rules.contains_key(&call), "syscall {call} is not allowed");
     }
@@ -66,6 +69,7 @@ fn the_allow_list_leaves_out_what_a_cell_must_never_call() {
         (libc::SYS_ioctl, IOCTL_ALLOWED.len()),
         (libc::SYS_prlimit64, 1),
         (libc::SYS_setpriority, 1),
+        (libc::SYS_mkdirat, 1),
     ] {
         assert_eq!(
             rules.get(&call).map(Vec::len),
@@ -119,7 +123,7 @@ fn every_x32_call_is_refused() {
 /// exactly (an x32 call is refused by both filters, and the kernel takes the
 /// allow-list's `EPERM`, installed last, over the x32 filter's `EACCES`; either refuses); an allowed one is not
 /// refused.
-const CHECKS: [&str; 60] = [
+const CHECKS: [&str; 63] = [
     // Refused.
     "kill(parent, 0) refused",
     "fcntl(F_SETOWN, parent) refused",
@@ -182,6 +186,9 @@ const CHECKS: [&str; 60] = [
     "clone(CLONE_THREAD | CLONE_VM | CLONE_SIGHAND) allowed",
     "fcntl(F_SETLK) and fcntl(F_SETLKW) refused",
     "prlimit setting a limit on itself refused",
+    "mkdirat of a folder without the owner's rwx (0o300) refused",
+    "mkdirat with the owner's rwx (0o750) not refused (ENOENT)",
+    "umask refused",
 ];
 
 /// One bit each in the child's 64-bit answer.
@@ -579,6 +586,23 @@ unsafe fn checks_in_the_child(
             &raw const lowered,
             null,
         )));
+        // Review of PR #3276, major 1: no folder its owner cannot list,
+        // write and enter; one with the owner's rwx reaches the kernel; no
+        // umask that would take the owner's bits.
+        let missing = c"/nonexistent-signex-seccomp-test/h";
+        mark(refused(libc::syscall(
+            libc::SYS_mkdirat,
+            libc::AT_FDCWD,
+            missing.as_ptr(),
+            0o300,
+        )));
+        mark(not_refused(libc::syscall(
+            libc::SYS_mkdirat,
+            libc::AT_FDCWD,
+            missing.as_ptr(),
+            0o750,
+        )));
+        mark(refused(libc::syscall(libc::SYS_umask, 0o077)));
         let bytes = passed.to_ne_bytes();
         libc::write(out, bytes.as_ptr().cast(), 8);
         libc::_exit(0);

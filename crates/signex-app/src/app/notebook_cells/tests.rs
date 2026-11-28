@@ -42,6 +42,11 @@ fn app_with(dir: &Path, text: &str) -> (Signex, ProjectId) {
         &["top.snxsch"],
     );
     let id = app.document_state.projects[0].id;
+    // These tests drive a run as on Linux, on every platform (where cells
+    // do not run, the run then ends at the runtime check, as before the
+    // gate of review of PR #3276, minor 7); the gate itself is
+    // `where_cells_do_not_run_nothing_is_offered_or_written`.
+    app.ui_state.notebook_tabs.cells.runs_here_as = Some(true);
     send(&mut app, NotebookMsg::OpenRequested { project: Some(id) });
     (app, id)
 }
@@ -238,6 +243,56 @@ fn results_the_app_did_not_write_ask_again_and_are_not_printed() {
     let tab = cells(&app, id);
     assert_eq!(tab.asking, Some((TrustQuestion::Project, Trigger::All)));
     assert!(tab.last_run.is_none(), "nothing ran");
+}
+
+/// Review of PR #3276, minor 7: where cells do not run (Windows, macOS:
+/// #3215), Run all, Run cell and the command write no label into the
+/// notebook (which would mark it changed), ask nothing and start nothing,
+/// and say why; the toolbar offers no Run. Where they run, it does.
+#[test]
+fn where_cells_do_not_run_nothing_is_offered_or_written() {
+    let dir = tempfile::tempdir().expect("a folder");
+    let (mut app, id) = app_with(dir.path(), UNLABELLED);
+    app.ui_state.notebook_tabs.cells.runs_here_as = Some(false);
+    let before = app.notebook_tab_file_text(id);
+    send(&mut app, NotebookCellsMsg::RunAllPressed { project_id: id });
+    send(
+        &mut app,
+        NotebookCellsMsg::RunCellPressed { project_id: id },
+    );
+    let _ = app.run_notebook_cells_by_label(id, None);
+    assert_eq!(app.notebook_tab_file_text(id), before, "no label written");
+    let tab = cells(&app, id);
+    assert!(tab.asking.is_none() && tab.last_run.is_none() && !tab.is_running());
+    assert_eq!(
+        tab.notice.as_ref().and_then(|notice| notice.id()),
+        Some(ids::NOTEBOOK_CELLS_NO_CONFINEMENT)
+    );
+    let shared = CellsShared {
+        runs_here_as: Some(false),
+        ..CellsShared::default()
+    };
+    assert!(!shared.runs_here());
+    assert!(super::views::run_buttons(false, id, tab, true).is_empty());
+    let offered: Vec<_> = super::views::run_buttons(true, id, tab, true)
+        .into_iter()
+        .map(|(label, on_press)| (label, on_press.is_some()))
+        .collect();
+    assert_eq!(
+        offered,
+        [
+            (ids::NOTEBOOK_CELLS_RUN_CELL, true),
+            (ids::NOTEBOOK_CELLS_RUN_ALL, true)
+        ]
+    );
+    // Where they run, Run all labels the cell (and the question follows).
+    app.ui_state.notebook_tabs.cells.runs_here_as = Some(true);
+    send(&mut app, NotebookCellsMsg::RunAllPressed { project_id: id });
+    assert_ne!(
+        app.notebook_tab_file_text(id),
+        before,
+        "the label is written"
+    );
 }
 
 #[test]

@@ -48,6 +48,9 @@ pub(super) fn last_line(cell: &PythonCell) -> u32 {
 impl Signex {
     /// Run cell or Run all on `id`'s notebook.
     pub(super) fn run_notebook_cells(&mut self, id: ProjectId, ask: Ask) -> Task<Message> {
+        if self.cells_do_not_run_here(id) {
+            return Task::none();
+        }
         // The cell under the cursor is found before the label is written:
         // the edit may move the cursor.
         let trigger = self.cells_trigger(id, ask);
@@ -247,6 +250,9 @@ impl Signex {
         id: ProjectId,
         label: Option<String>,
     ) -> Task<Message> {
+        if self.cells_do_not_run_here(id) {
+            return Task::none();
+        }
         let trigger = label.map_or(Trigger::All, Trigger::Cell);
         let labelled = match trigger {
             Trigger::All => self.label_cells_before_run(id, Ask::All).0,
@@ -317,6 +323,17 @@ impl Signex {
         if let Some(tab) = self.ui_state.notebook_tabs.get_mut(&id) {
             tab.cells.notice = Some(notice);
         }
+    }
+
+    /// Where cells do not run (Windows, macOS: #3215) a run is not even
+    /// begun: no label is written into the notebook (which would mark it
+    /// changed) and the tab says why (review of PR #3276, minor 7).
+    fn cells_do_not_run_here(&mut self, id: ProjectId) -> bool {
+        if self.ui_state.notebook_tabs.cells.runs_here() {
+            return false;
+        }
+        self.cells_notice(id, Translatable::new(ids::NOTEBOOK_CELLS_NO_CONFINEMENT));
+        true
     }
 
     /// The runtime as the run or the check found it; look once when it was

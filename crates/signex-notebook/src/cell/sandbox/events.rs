@@ -257,11 +257,33 @@ pub(super) fn refused_outright(event: &str, args: &[String]) -> Option<RefusalKi
     if dir_fd || listed_handle {
         return Some(RefusalKind::FolderHandle);
     }
+    // A folder its owner cannot list, write and enter hides what is in it
+    // from the sweep and the write quota; and no cell changes a mode
+    // (`os.chmod` stands for `chmod`, `fchmod` and `lchmod`; seccomp
+    // refuses them too) (review of PR #3276, major 1).
+    if event == "os.chmod" || (event == "os.mkdir" && !owner_has_rwx(args.get(1))) {
+        return Some(RefusalKind::Mode);
+    }
     let unchecked = has_prefix(event, &UNCHECKED_EVENTS)
         && !has_prefix(event, &PROGRAM_EVENTS)
         && !has_prefix(event, &NATIVE_EVENTS)
         && !WINAPI_ALLOWED.contains(&event);
     unchecked.then_some(RefusalKind::UncheckedRoute)
+}
+
+/// The owner's read, write and enter bits of a folder mode.
+pub const OWNER_RWX: u32 = 0o700;
+
+/// Whether the `os.mkdir` mode argument `mode` gives the owner read, write
+/// and enter: no mode given is Python's default (`0o777`); one that is not
+/// a number is not.
+fn owner_has_rwx(mode: Option<&String>) -> bool {
+    match mode.map(String::as_str) {
+        None | Some("None") => true,
+        Some(text) => text
+            .parse::<i64>()
+            .is_ok_and(|mode| mode & i64::from(OWNER_RWX) == i64::from(OWNER_RWX)),
+    }
 }
 
 /// Whether the event's path argument at `index` is written.

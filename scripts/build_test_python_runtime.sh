@@ -70,11 +70,13 @@ fi
   --no-warn-script-location --only-binary=:all: --require-hashes --no-deps -r "$lock"
 
 echo "building the cell worker against CPython $PYTHON_VERSION"
-# The worker crate keeps its own lockfile (it is outside the workspace).
-locked=()
-if [ -f "$repo/crates/signex-cell-worker/Cargo.lock" ]; then
-  locked=(--locked)
+# The worker crate keeps its own committed lockfile (it is outside the
+# workspace), and is built from it as it is: never floating dependencies.
+if [ ! -f "$repo/crates/signex-cell-worker/Cargo.lock" ]; then
+  echo "crates/signex-cell-worker/Cargo.lock is missing; the worker builds only --locked" >&2
+  exit 1
 fi
+locked=(--locked)
 # python-build-standalone's sysconfig names its build machine's library
 # folder, so pyo3 gives the linker no usable -L: name this one. At run time
 # the worker finds libpython beside it in the runtime, not on the system.

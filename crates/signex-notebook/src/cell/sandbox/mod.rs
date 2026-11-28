@@ -18,7 +18,7 @@ mod paths;
 use serde::{Deserialize, Serialize};
 
 pub use events::{
-    MAX_CELL_THREADS, SIGNAL_OWNER_FCNTL, SIGNAL_OWNER_IOCTL, THREAD_EVENT, classify,
+    MAX_CELL_THREADS, OWNER_RWX, SIGNAL_OWNER_FCNTL, SIGNAL_OWNER_IOCTL, THREAD_EVENT, classify,
     is_native_file, may_start_thread, path_positions, rules_on,
 };
 pub use paths::{FileProbe, UNREADABLE};
@@ -72,6 +72,9 @@ pub enum RefusalKind {
     TooManyThreads,
     /// `os.rename` or `shutil.move` of a folder.
     MoveFolder,
+    /// `os.chmod`, or `os.mkdir` of a folder its owner cannot list, write
+    /// and enter (which would hide its files from the sweep and the quota).
+    Mode,
 }
 
 /// A refused access: what the cell called and why it was refused.
@@ -103,6 +106,9 @@ impl Refusal {
             RefusalKind::OtherProcess => "cells cannot signal or limit a process",
             RefusalKind::TooManyThreads => "a cell cannot start more than 64 threads",
             RefusalKind::MoveFolder => "cells cannot move or rename a folder",
+            RefusalKind::Mode => {
+                "cells cannot change a mode or make a folder they cannot read, write and enter"
+            }
         };
         format!("PermissionError: {why}.")
     }

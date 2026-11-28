@@ -1057,3 +1057,55 @@ fn bytecode_and_zips_a_project_ships_do_not_import() {
     );
     assert!(!stopped.stdout.contains("ran"));
 }
+
+/// Review of PR #3276, major 1: a folder the sweep cannot list (made
+/// 0o300: write and enter, no read) would hide its bytes from the write
+/// quota. No cell makes one: `os.mkdir` with such a mode is refused by the
+/// hook, a mode change too, and the umask that would take the owner's bits
+/// is not a cell's (seccomp). No such folder is left, and the next run
+/// runs.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_folder_its_owner_cannot_list_is_never_made() {
+    let rt = needs_runtime!("a_folder_its_owner_cannot_list_is_never_made");
+    let project = Project::new();
+    let made = run(
+        rt.clone(),
+        &project,
+        "import os\nos.mkdir('notebook/cell-output/h', 0o300)\n\
+         open('notebook/cell-output/h/fill', 'wb').write(b'x' * 4096)",
+    );
+    assert_refused(&made, RefusalKind::Mode);
+    std::fs::create_dir(project.path("notebook/cell-output/open")).unwrap();
+    let changed = run(
+        rt.clone(),
+        &project,
+        "import os\nos.chmod('notebook/cell-output/open', 0o300)",
+    );
+    assert_refused(&changed, RefusalKind::Mode);
+    // `umask` is refused by seccomp; glibc's wrapper reports no error, so
+    // the cell may go on, but the folder keeps the owner's rwx.
+    let masked = run(
+        rt.clone(),
+        &project,
+        "import os\nos.umask(0o777)\nos.mkdir('notebook/cell-output/m')",
+    );
+    assert!(!project.path("notebook/cell-output/h").exists());
+    use std::os::unix::fs::PermissionsExt as _;
+    let owner = |relative: &str| {
+        std::fs::metadata(project.path(relative))
+            .map(|meta| meta.permissions().mode() & 0o700)
+            .ok()
+    };
+    assert!(
+        matches!(owner("notebook/cell-output/m"), None | Some(0o700)),
+        "a folder made under a cell's umask keeps the owner's rwx: {masked:?}"
+    );
+    assert_eq!(
+        owner("notebook/cell-output/open"),
+        Some(0o700),
+        "the owner keeps rwx"
+    );
+    let next = run(rt, &project, "print('ran')");
+    assert_eq!(next.error, None, "{next:?}");
+}

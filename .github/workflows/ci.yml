@@ -429,13 +429,14 @@ jobs:
         with:
           tool: cargo-deny
 
-      # The lockfile is committed; a run without one makes it and says so,
-      # so the job still checks the crate.
+      # The lockfile is committed and every build below uses it as it is
+      # (--locked): the sandbox's own binary never builds against floating
+      # dependencies. A run without it fails.
       - name: Lockfile
         run: |
           if [ ! -f crates/signex-cell-worker/Cargo.lock ]; then
-            echo "::warning title=No cell-worker lockfile::crates/signex-cell-worker/Cargo.lock is missing; generated for this run. Commit it."
-            cargo generate-lockfile --manifest-path crates/signex-cell-worker/Cargo.toml
+            echo "::error title=No cell-worker lockfile::crates/signex-cell-worker/Cargo.lock is missing; commit it."
+            exit 1
           fi
 
       - name: Format
@@ -444,18 +445,18 @@ jobs:
 
       - name: Check
         if: ${{ !cancelled() }}
-        run: cargo check --manifest-path crates/signex-cell-worker/Cargo.toml --all-targets
+        run: cargo check --locked --manifest-path crates/signex-cell-worker/Cargo.toml --all-targets
 
       - name: Clippy
         if: ${{ !cancelled() }}
-        run: cargo clippy --manifest-path crates/signex-cell-worker/Cargo.toml --all-targets -- -D warnings
+        run: cargo clippy --locked --manifest-path crates/signex-cell-worker/Cargo.toml --all-targets -- -D warnings
 
       # The worker's own unit tests: the seccomp filter it builds, the
       # Landlock rights, the loader guard. They link libpython, found
       # through LD_LIBRARY_PATH above.
       - name: Test
         if: ${{ !cancelled() }}
-        run: cargo test --manifest-path crates/signex-cell-worker/Cargo.toml
+        run: cargo test --locked --manifest-path crates/signex-cell-worker/Cargo.toml
 
       - name: Check licenses and bans
         if: ${{ !cancelled() }}

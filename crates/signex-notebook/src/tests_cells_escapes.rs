@@ -750,3 +750,38 @@ fn renaming_a_folder_is_refused() {
         Some(RefusalKind::WriteNotAllowed)
     );
 }
+
+/// Review of PR #3276, major 1: a folder its owner cannot list, write and
+/// enter would hide its files from the sweep and the write quota, so no
+/// cell makes one, and no cell changes a mode; a folder with the owner's
+/// rwx (whatever else) is still made.
+#[test]
+fn a_folder_its_owner_cannot_enter_and_a_mode_change_are_refused() {
+    let probe = TableProbe::project();
+    let folder = "notebook/cell-output/h";
+    // 0o300, 0o500, 0o600, 0, and a mode that is not a number.
+    for mode in ["192", "320", "384", "0", "x"] {
+        assert_eq!(
+            raw(&probe, "os.mkdir", &[folder, mode, "-1"]),
+            Some(RefusalKind::Mode),
+            "mode {mode}"
+        );
+    }
+    // 0o700, 0o777 (Python's default), 0o755, and no mode given.
+    for mode in ["448", "511", "493", "None"] {
+        assert_eq!(
+            raw(&probe, "os.mkdir", &[folder, mode, "-1"]),
+            None,
+            "mode {mode}"
+        );
+    }
+    assert_eq!(raw(&probe, "os.mkdir", &[folder]), None);
+    assert_eq!(
+        raw(
+            &probe,
+            "os.chmod",
+            &["notebook/cell-output/a.csv", "448", "-1"]
+        ),
+        Some(RefusalKind::Mode)
+    );
+}

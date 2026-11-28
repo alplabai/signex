@@ -133,6 +133,20 @@ pub struct CellsShared {
     /// answers, read from their preferences by the CLI. `None` (every
     /// other headless run) runs no cell (security review 2026-11-27, M4).
     pub headless_answers: Option<TrustAnswers>,
+    /// A test's stand-in for [`signex_cell_runtime::cells_run_here`]
+    /// (`None`: the platform's own answer), so the gate below is tested on
+    /// every platform, both ways.
+    pub runs_here_as: Option<bool>,
+}
+
+impl CellsShared {
+    /// Whether cells run on this platform (`cells_run_here`: Linux): where
+    /// they do not, Run cell, Run all and the command write no label and
+    /// start nothing (review of PR #3276, minor 7).
+    pub fn runs_here(&self) -> bool {
+        self.runs_here_as
+            .unwrap_or_else(signex_cell_runtime::cells_run_here)
+    }
 }
 
 /// A run going on.

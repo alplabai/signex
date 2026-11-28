@@ -36,9 +36,10 @@ pub use runner::{
     ScriptedRunner,
 };
 pub use sandbox::{
-    Access, CELL_OUTPUT_DIR, CELL_WRITE_FOLDERS, FileProbe, MAX_CELL_THREADS, PolicyRoots, Refusal,
-    RefusalKind, SANDBOX_RULE, SIGNAL_OWNER_FCNTL, SIGNAL_OWNER_IOCTL, SandboxPolicy, THREAD_EVENT,
-    UNREADABLE, classify, is_inside, is_native_file, may_start_thread, path_positions, rules_on,
+    Access, CELL_OUTPUT_DIR, CELL_WRITE_FOLDERS, FileProbe, MAX_CELL_THREADS, OWNER_RWX,
+    PolicyRoots, Refusal, RefusalKind, SANDBOX_RULE, SIGNAL_OWNER_FCNTL, SIGNAL_OWNER_IOCTL,
+    SandboxPolicy, THREAD_EVENT, UNREADABLE, classify, is_inside, is_native_file, may_start_thread,
+    path_positions, rules_on,
 };
 pub use schedule::{
     CellState, CellStatus, CellSummary, InputChange, RunContext, RunReport, Trigger, cell_states,

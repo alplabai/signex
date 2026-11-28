@@ -103,6 +103,7 @@ notebook-cells-worker-helpers-bytecode = { $path } is compiled or packed Python 
 notebook-cells-worker-helpers-not-a-folder = { $path } is a file where the notebook folder belongs, so the cell did not run.
 notebook-cells-worker-packed-file-written = This cell wrote { $path }, compiled or packed Python, which may not be under notebook/: no cell runs until it is gone. Delete it, or move it out of notebook/.
 notebook-cells-worker-helpers-changed = The Python files under notebook/ changed after the cells were allowed (a cell or someone else wrote one), so this cell did not run. Run again to be asked.
+notebook-cells-worker-folder-not-listed = { $path } could not be listed, so what the cell wrote there could not be checked, and the cell was stopped. Give the folder back its owner's read, write and enter rights, or remove it.
 notebook-cells-worker-text-cut = The cell printed more than { $limit } bytes; the rest was cut.
 notebook-cells-worker-figure-too-large = A figure was larger than { $limit } bytes and was left out.
 notebook-cells-worker-too-many-figures = The cell drew more than { $limit } figures; the rest were left out.

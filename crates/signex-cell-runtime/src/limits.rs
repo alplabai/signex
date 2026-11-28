@@ -40,9 +40,12 @@ impl CellLimits {
     /// 2026-11-27, minor 5). It caps each file, not their total.
     pub const FILE_BYTES: u64 = 256 << 20;
 
-    /// The most `notebook/cell-output/` and `.signex/cells/` may grow by in one cell
-    /// run, all files together: 512 MiB, checked while it runs and after
-    /// (security review 2, minor 9).
+    /// How far `notebook/cell-output/` and `.signex/cells/` may grow in one
+    /// run, all files together, before the cell is stopped: 512 MiB. The
+    /// folders are counted about every half second while a cell runs and
+    /// once after it, so a cell is stopped once past it, and what it wrote
+    /// before the count saw it stays (security review 2, minor 9; the
+    /// wording, review of PR #3276, minor 4).
     pub const WRITE_GROWTH_BYTES: u64 = 512 << 20;
 
     /// The most files a worker holds open (`RLIMIT_NOFILE`, Unix): enough

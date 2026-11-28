@@ -26,7 +26,9 @@ use crate::sweep;
 
 /// How often a running worker is looked at.
 const POLL: Duration = Duration::from_millis(10);
-/// Every this many looks, the cell folders are counted against their quota.
+/// Every this many looks (50 × 10 ms: about every half second), the cell
+/// folders are counted against their quota; a cell is stopped once past
+/// it, and what it wrote before the count saw it stays.
 const QUOTA_EVERY: u32 = 50;
 /// The stderr tail kept for a worker that failed.
 const STDERR_TAIL: usize = 8 << 10;

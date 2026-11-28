@@ -204,9 +204,16 @@ each hold on their own everywhere; what holds is per platform, below.
    moved. The main notebook, the files it includes as they are on disk
    when the sweep runs, and the files the app has open are never moved nor
    named, since the person may save them while the cell runs. Every byte
-   under the two folders counts, and a run (all its cells) may grow them
-   by 512 MiB at most; past it the cell is stopped (a large file the person
-   copies in while it runs counts too, and only stops the cell). This
+   under the two folders counts, and a cell is stopped once a run (all
+   its cells) has grown them past 512 MiB: they are counted about every
+   half second while it runs and once after, so what it wrote before the
+   count saw it stays (a large file the person copies in while it runs
+   counts too, and only stops the cell). A folder there the app cannot
+   list stops the cell too, naming it (`FolderNotListed`), since what is
+   in it cannot be counted; and no cell makes one (`os.mkdir` of a folder
+   without its owner's read, write and enter, and every mode change, are
+   refused by the hook; `mkdir`/`mkdirat` without them, `chmod` and
+   `umask` by seccomp). This
    check does not depend on the hook. The notebook, its chapters and
    attachments are outside both folders (Caner, 2026-11-28): Landlock
    holds them read only, so no cell, native code included, overwrites,
@@ -318,8 +325,9 @@ never a Signex document or what the app holds. Each escape route is a test:
 
 10 s per cell and 120 s per Run all or export, 1 GiB of memory, 1 MB of
 printed text, 20 figures of at most 5 MB of SVG each (Q63), no file past
-256 MiB, `notebook/cell-output/` and `.signex/cells/` grown by at most 512 MiB in one
-cell run, and 64 open files (security reviews 2026-11-27; Windows has no
+256 MiB, a cell stopped once `notebook/cell-output/` and `.signex/cells/`
+have grown past 512 MiB in one run (counted about every half second), and
+64 open files (security reviews 2026-11-27; Windows has no
 file caps). The two time limits are the person's to
 change in Preferences ▸ Notebook ▸ Python cells; a cell's never passes its
 run's. A cell past a limit fails with `TimeoutError`, `MemoryError`,

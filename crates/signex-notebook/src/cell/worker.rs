@@ -129,6 +129,14 @@ pub enum WorkerProblem {
         "the Python files under notebook/ changed since the cells were allowed; run again to be asked"
     )]
     HelpersChanged,
+    /// A folder or file under the cell folders could not be listed or read
+    /// while the cell ran (a folder made without its owner's rights): what
+    /// is in it cannot be counted or checked, so the cell was stopped
+    /// (review of PR #3276, major 1).
+    #[error(
+        "{path} could not be listed, so what the cell wrote there could not be checked; the cell was stopped"
+    )]
+    FolderNotListed { path: String },
 }
 
 /// Why the helper files under `notebook/` stop a run.
@@ -321,6 +329,9 @@ mod tests {
                 path: "notebook/cell-output/r.zip".into(),
             },
             WorkerProblem::HelpersChanged,
+            WorkerProblem::FolderNotListed {
+                path: "notebook/cell-output/h".into(),
+            },
         ];
         assert!(!not_its.iter().any(WorkerProblem::worker_may_send));
     }

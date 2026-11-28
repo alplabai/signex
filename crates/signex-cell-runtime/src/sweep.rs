@@ -11,8 +11,10 @@
 //! quarantine folder and named with its new place. Either fails the cell.
 //! The main notebook and every file the app has open are never touched; a
 //! Signex document changed in place or gone is named, not moved. All the
-//! cell folders' bytes count, and a run (every cell of it) may grow them
-//! by [`CellLimits::WRITE_GROWTH_BYTES`] at most.
+//! cell folders' bytes count, and a run (every cell of it) is stopped once
+//! it has grown them past [`CellLimits::WRITE_GROWTH_BYTES`] (counted about
+//! every half second while a cell runs, and after; what was written before
+//! the count saw it stays). A folder the walk cannot list stops it too.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -77,6 +79,11 @@ pub(crate) struct Snapshot {
     /// the 2026-11-28 rulings, minor 2): a new one fails the run that
     /// wrote it, named, since no later run starts while it is there.
     pub(crate) packed: std::collections::BTreeSet<PathBuf>,
+    /// The first folder or entry under the write folders or the quarantine
+    /// the walk could not list or read (one gone meanwhile is not): what
+    /// is in it is not counted, so the run is stopped (review of PR #3276,
+    /// major 1: fail closed).
+    pub(crate) unlisted: Option<PathBuf>,
 }
 
 /// The cell folders of `project` now, and the quarantine's bytes.
@@ -117,11 +124,32 @@ struct Walk<'a> {
 }
 
 impl Walk<'_> {
+    /// Note `path` as not listed or read, unless it is simply not there
+    /// (removed meanwhile, or a folder not made yet).
+    fn unlisted(&mut self, path: &Path, error: &std::io::Error) {
+        if error.kind() != std::io::ErrorKind::NotFound {
+            self.snapshot
+                .unlisted
+                .get_or_insert_with(|| path.to_path_buf());
+        }
+    }
+
     fn folder(&mut self, dir: &Path, in_document: bool) {
-        let Ok(entries) = std::fs::read_dir(dir) else {
-            return;
+        let entries = match std::fs::read_dir(dir) {
+            Ok(entries) => entries,
+            Err(error) => {
+                self.unlisted(dir, &error);
+                return;
+            }
         };
-        for entry in entries.flatten() {
+        for entry in entries {
+            let entry = match entry {
+                Ok(entry) => entry,
+                Err(error) => {
+                    self.unlisted(dir, &error);
+                    continue;
+                }
+            };
             *self.seen += 1;
             if *self.seen > MAX_ENTRIES {
                 if self.snapshot.cut.is_none() {
@@ -130,8 +158,12 @@ impl Walk<'_> {
                 return;
             }
             let path = entry.path();
-            let Ok(meta) = std::fs::symlink_metadata(&path) else {
-                continue;
+            let meta = match std::fs::symlink_metadata(&path) {
+                Ok(meta) => meta,
+                Err(error) => {
+                    self.unlisted(&path, &error);
+                    continue;
+                }
             };
             let kind = kind_of(&path, &meta, in_document);
             if meta.is_file() {
@@ -410,6 +442,13 @@ fn quarantine(project: &Path, run: &str, path: &Path) -> std::io::Result<PathBuf
 
 /// The run's folders grew past their quota (or could not be counted).
 pub(crate) fn over_quota(baseline: u64, now: &Snapshot) -> Option<WorkerProblem> {
+    // Bytes in a folder the walk cannot list are not counted: the run is
+    // stopped, naming it (review of PR #3276, major 1).
+    if let Some(path) = &now.unlisted {
+        return Some(WorkerProblem::FolderNotListed {
+            path: path.display().to_string(),
+        });
+    }
     if let Some(folder) = &now.cut {
         return Some(WorkerProblem::TooManyEntries {
             folder: folder.display().to_string(),
@@ -796,6 +835,40 @@ mod tests {
             "named"
         );
         assert!(own.exists() && second.exists(), "nothing removed");
+    }
+
+    /// Review of PR #3276, major 1: a folder the walk cannot list (made
+    /// 0o300, write and enter but no read) hides its bytes from the quota;
+    /// the look notes it and the quota check stops the run, naming it, and
+    /// so does the sweep after.
+    #[cfg(unix)]
+    #[test]
+    fn a_folder_that_cannot_be_listed_stops_the_run() {
+        use std::os::unix::fs::PermissionsExt as _;
+        // SAFETY: geteuid only reads the process's credentials.
+        if unsafe { libc::geteuid() } == 0 {
+            eprintln!("skipped: root lists every folder");
+            return;
+        }
+        let dir = project();
+        let before = look(dir.path());
+        assert_eq!(before.unlisted, None);
+        let hidden = dir.path().join("notebook/cell-output/h");
+        std::fs::create_dir_all(&hidden).unwrap();
+        std::fs::write(hidden.join("fill"), vec![0_u8; 4096]).unwrap();
+        std::fs::set_permissions(&hidden, std::fs::Permissions::from_mode(0o300)).unwrap();
+        let now = look(dir.path());
+        let swept = swept(&dir, &before);
+        std::fs::set_permissions(&hidden, std::fs::Permissions::from_mode(0o700)).unwrap();
+        let named = Some(WorkerProblem::FolderNotListed {
+            path: hidden.display().to_string(),
+        });
+        assert_eq!(now.unlisted.as_deref(), Some(hidden.as_path()));
+        assert_eq!(over_quota(before.bytes, &now), named, "while it runs");
+        assert_eq!(swept, named, "after it");
+        // A folder not made yet, or removed meanwhile, is no such folder.
+        let fresh = tempfile::tempdir().unwrap();
+        assert_eq!(look(fresh.path()).unlisted, None);
     }
 
     /// Minor 9: the folders may grow by the quota and no more.

@@ -84,25 +84,43 @@ pub(crate) fn toolbar_buttons<'a>(
     tab: &CellsTab,
     cursor_in_cell: bool,
 ) -> Vec<Element<'a, Message>> {
+    run_buttons(
+        signex_cell_runtime::cells_run_here(),
+        id,
+        tab,
+        cursor_in_cell,
+    )
+    .into_iter()
+    .map(|(label, on_press)| tool(i18n, tokens, label, on_press))
+    .collect()
+}
+
+/// The toolbar's Run cell, Run all and (while a run goes on) Stop, each
+/// with what it sends; none where cells do not run (`runs_here` false:
+/// Windows and macOS, #3215), so running is not offered there (review of
+/// PR #3276, minor 7).
+pub(crate) fn run_buttons(
+    runs_here: bool,
+    id: ProjectId,
+    tab: &CellsTab,
+    cursor_in_cell: bool,
+) -> Vec<(MessageId, Option<NotebookCellsMsg>)> {
+    if !runs_here {
+        return Vec::new();
+    }
     let idle = !tab.is_running();
     let mut buttons = vec![
-        tool(
-            i18n,
-            tokens,
+        (
             ids::NOTEBOOK_CELLS_RUN_CELL,
             (idle && cursor_in_cell).then_some(NotebookCellsMsg::RunCellPressed { project_id: id }),
         ),
-        tool(
-            i18n,
-            tokens,
+        (
             ids::NOTEBOOK_CELLS_RUN_ALL,
             idle.then_some(NotebookCellsMsg::RunAllPressed { project_id: id }),
         ),
     ];
     if !idle {
-        buttons.push(tool(
-            i18n,
-            tokens,
+        buttons.push((
             ids::NOTEBOOK_CELLS_STOP,
             Some(NotebookCellsMsg::StopPressed { project_id: id }),
         ));
