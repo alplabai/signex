@@ -44,6 +44,8 @@ pub mod erc;
 pub mod find_replace;
 pub mod find_similar;
 mod footprint_layer_notice;
+#[cfg(test)]
+mod footprint_select_all_tests;
 pub(crate) mod grid_snap_popover;
 mod intro_wrap;
 pub(in crate::app) mod keymap_mod_prompt;

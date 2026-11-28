@@ -21,14 +21,14 @@ use super::super::{DragState, FootprintCanvas, FootprintCanvasState};
 impl FootprintCanvas<'_> {
     /// A bare click (no drag) on a pad of a multi-pad selection: the press
     /// kept the selection for a drag, so the click now selects that pad
-    /// alone (#2726). `None` for a held Ctrl/Cmd or Shift, which edited the
-    /// selection on the press.
+    /// alone (#2726). `None` when Ctrl/Cmd or Shift was held at the press,
+    /// which edited the selection then, even if the key is up by now.
     pub(in crate::library::editor::footprint::canvas) fn released_on_group_pad(
         &self,
-        cstate: &FootprintCanvasState,
-        pad_idx: usize,
+        drag: &DragState,
     ) -> Option<canvas::Action<LibraryMessage>> {
-        let modifiers = cstate.current_modifiers;
+        let modifiers = drag.press_modifiers;
+        let pad_idx = drag.pad_idx;
         let selected = self.state.selected_pad_indices();
         if modifiers.command()
             || modifiers.shift()
@@ -352,14 +352,10 @@ impl FootprintCanvas<'_> {
             Some(SketchInference::Off) | None if !snapped_off_point => snap_id,
             _ => None,
         };
-        // A centre pick from the Pattern form takes the click under any
-        // tool, Select included (#2596).
-        let picks_centre = matches!(
-            self.state.tool_pending,
-            crate::library::editor::footprint::state::ToolPending::RepickPolarCenter { .. }
-        );
+        // An armed centre pick never gets here: its press took the click
+        // (`try_centre_pick`).
         let msg = match self.state.active_tool {
-            SketchTool::Select if !picks_centre => {
+            SketchTool::Select => {
                 EditorMsg::Footprint(FootprintEditorMsg::SketchSelect {
                     id: select_id,
                     shift: false,
@@ -399,7 +395,6 @@ impl FootprintCanvas<'_> {
             | SketchTool::Chamfer
             | SketchTool::Extend
             | SketchTool::LinearPattern
-            | SketchTool::Select
             // #372 — Break Track routes its single click through the
             // same SketchToolClick path as Trim; the dispatcher's edit
             // arm hit-tests the Line and hands off to `split_line`.
