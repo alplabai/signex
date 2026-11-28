@@ -29,6 +29,11 @@ impl<T> Default for PaneCanvases<T> {
 }
 
 impl<T> PaneCanvases<T> {
+    /// Whether no pane holds a canvas.
+    pub fn is_empty(&self) -> bool {
+        self.entries.is_empty()
+    }
+
     /// The one canvas that draws `path`; panics unless exactly one does.
     /// Tests only: app code names the pane ([`Self::of`]) or reaches every
     /// view of the document ([`Self::all`]).
@@ -143,6 +148,20 @@ impl<T> PaneCanvases<T> {
             Some(slot) => *slot = canvas,
             None => self.entries.push(PaneCanvas { path, pane, canvas }),
         }
+    }
+}
+
+/// The first canvas that draws `path`, as the map this type replaced read
+/// it; panics when none does. Under plain tiling a document has one.
+impl<T> std::ops::Index<&Path> for PaneCanvases<T> {
+    type Output = T;
+
+    fn index(&self, path: &Path) -> &T {
+        self.entries
+            .iter()
+            .find(|entry| entry.path == path)
+            .map(|entry| &entry.canvas)
+            .unwrap_or_else(|| panic!("no pane canvas draws {}", path.display()))
     }
 }
 
