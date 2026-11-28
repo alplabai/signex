@@ -250,10 +250,7 @@ fn snap_parts(radius: f32, snaps_to_grid: bool, i18n: &I18n) -> Vec<Part> {
 /// out to the label above the circle, so the label never sits on the
 /// circle, the cursor or the grid point it snaps to (mockup row 124).
 fn snap_leader(cursor: Point, radius: f32, i18n: &I18n) -> Leader {
-    let at = Point::new(
-        cursor.x + radius * DIAGONAL,
-        cursor.y - radius * DIAGONAL,
-    );
+    let at = Point::new(cursor.x + radius * DIAGONAL, cursor.y - radius * DIAGONAL);
     Leader {
         at,
         label_at: Point::new(at.x + LABEL_GAP, cursor.y - radius - SNAP_LABEL_RISE),

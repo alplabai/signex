@@ -130,11 +130,17 @@ fn a_row_whose_primitives_are_not_mounted_says_so_instead_of_loading() {
 
     let browser = &app.library.library_browsers[&root];
     let source = tile_source(&row, browser);
-    assert!(!source.loading, "the tiles say Could not be read, not Loading…");
+    assert!(
+        !source.loading,
+        "the tiles say Could not be read, not Loading…"
+    );
     let details = source.details.expect("the row itself was read");
     assert!(details.symbol.is_none() && details.footprint.is_none());
 
     let (symbol, footprint) = cards(&app);
     assert_eq!(symbol, "Symbol unresolved (UUID not in mounted libraries)");
-    assert_eq!(footprint, "Footprint unresolved (UUID not in mounted libraries)");
+    assert_eq!(
+        footprint,
+        "Footprint unresolved (UUID not in mounted libraries)"
+    );
 }

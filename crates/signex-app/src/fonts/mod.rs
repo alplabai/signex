@@ -781,6 +781,8 @@ pub(crate) use prefs_file::PrefsIoHold;
 /// the sibling modules pick it up through their own `use super::*;`.
 use prefs_file::{try_update_prefs_json, update_prefs_json, update_prefs_json_checked};
 
+#[cfg(feature = "test-prefs-redirect")]
+pub use prefs_file::replace_prefs_file_for_test;
 /// The prefs file's health probe and its one in-app recovery (#602).
 /// Re-exported because the app shell owns the reporting: `Signex::new`
 /// probes at boot, the Preferences handler re-probes on open and runs the
@@ -791,8 +793,6 @@ pub use prefs_file::{
     PrefsLoadError, check_prefs_file, check_prefs_file_at, move_prefs_file_aside,
     move_prefs_file_aside_at, prefs_file_path,
 };
-#[cfg(feature = "test-prefs-redirect")]
-pub use prefs_file::replace_prefs_file_for_test;
 
 pub use board_views::*;
 pub use components_views::*;

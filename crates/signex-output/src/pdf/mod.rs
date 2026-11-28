@@ -497,9 +497,9 @@ pub(crate) mod page_range;
 #[cfg(test)]
 mod page_range_tests;
 #[cfg(test)]
-pub(crate) mod tests;
-#[cfg(test)]
 mod pin_mark_tests;
+#[cfg(test)]
+pub(crate) mod tests;
 #[cfg(test)]
 mod unicode_tests;
 #[cfg(test)]

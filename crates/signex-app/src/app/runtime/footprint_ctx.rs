@@ -650,9 +650,7 @@ pub(super) fn build_footprint_editor_panel_ctx(
             &editor.state.conflict,
         ),
         conflict_suggestion: build_conflict_suggestion(editor),
-        suppressed_constraints: super::footprint_summaries::suppressed_constraint_summaries(
-            editor,
-        ),
+        suppressed_constraints: super::footprint_summaries::suppressed_constraint_summaries(editor),
         selected_pad,
         selected_pad_count: editor
             .state

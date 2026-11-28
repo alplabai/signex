@@ -582,8 +582,7 @@ mod tests {
     fn editable_and_read_only() -> (tempfile::TempDir, std::path::PathBuf, [LibraryState; 2]) {
         let dir = tempfile::tempdir().expect("tempdir");
         let root = dir.path().join("Counts.snxlib");
-        crate::library::commands::create_library_file(&root, &Default::default())
-            .expect("library");
+        crate::library::commands::create_library_file(&root, &Default::default()).expect("library");
         let mut editable = LibraryState::default();
         editable.open_library(root.clone()).expect("mount");
         let mut read_only = LibraryState::default();

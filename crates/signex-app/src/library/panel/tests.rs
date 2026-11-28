@@ -661,10 +661,7 @@ fn the_kind_chips_fit_one_row_at_the_default_dock_width() {
             LibraryPanelKind::Footprints,
             LibraryPanelKind::Parts,
         ] {
-            let laid = lay_out_texts(
-                frame::kind_chips(kind, counts, true, &tokens, i18n),
-                dock,
-            );
+            let laid = lay_out_texts(frame::kind_chips(kind, counts, true, &tokens, i18n), dock);
             let at = |label: &str| {
                 laid.iter()
                     .find(|t| t.text.replace(['\u{2068}', '\u{2069}'], "") == label)

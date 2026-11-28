@@ -404,7 +404,11 @@ fn an_open_after_a_restart_reuses_the_copy() {
     signex_app::panels::components_panel::global_prefs::add_path(target.clone()).unwrap();
     let before = bytes_of(&w.target_dir());
     let (remembered, global) = remembered_on_disk();
-    assert_eq!(remembered.as_deref(), Some(target.as_path()), "pref written");
+    assert_eq!(
+        remembered.as_deref(),
+        Some(target.as_path()),
+        "pref written"
+    );
     assert!(global.contains(&target), "listed as global");
 
     let mut app = restarted(&w);

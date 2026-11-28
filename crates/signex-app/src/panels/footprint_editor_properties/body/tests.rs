@@ -883,7 +883,10 @@ fn the_snap_distance_label_clears_the_snap_drawing() {
                 label.y + label.height <= drawing.y,
                 "{snap_mm} mm at {width}: the label {label:?} sits on the circle {drawing:?}"
             );
-            assert!(label.y >= 0.0, "{snap_mm} mm at {width}: above the view {label:?}");
+            assert!(
+                label.y >= 0.0,
+                "{snap_mm} mm at {width}: above the view {label:?}"
+            );
         }
     }
 }
