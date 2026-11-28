@@ -596,6 +596,7 @@ mod pin_table_ui;
 mod props_ui;
 mod rect_extent;
 mod rotation;
+mod selection_history;
 #[cfg(test)]
 mod tests;
 
@@ -612,3 +613,4 @@ pub use pin_table_ui::{
 pub use props_ui::{PartChip, PartStep, SymbolPropsMsg, SymbolPropsTab, SymbolPropsUi};
 pub use rect_extent::{rect_end_for_extent, rect_extent};
 pub use rotation::*;
+pub use selection_history::{SymbolSelectionHistory, SymbolSelectionRecord};

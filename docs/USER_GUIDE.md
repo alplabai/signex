@@ -402,6 +402,10 @@ on the clipboard), Find Similar, and **Delete** last. In the symbol editor the m
 **Rotate Selection** and **Align ▸ Align To Grid**, then Join into Polygon,
 Select All, Deselect All, Fit to Window and **Delete**.
 
+In both editors, **Undo** and **Redo** bring back the selection you had when
+the step was made: undoing a move selects the moved pins and graphics again.
+An item that no longer exists after the step is left out of the selection.
+
 `Ctrl+G` in the footprint editor opens **Grid Properties**. Set the **Step**
 (both axes, in mm), the **Multiplier** (1, 2, 5 or 10; the coarse spacing shows
 beside it), and how the fine and the coarse grid draw (**Lines**, **Dots** or
