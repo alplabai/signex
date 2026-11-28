@@ -8,6 +8,7 @@
 
 use std::path::PathBuf;
 
+use iced::widget::text::{Ellipsis, Wrapping};
 use iced::widget::{Space, column, container, opaque, row, scrollable};
 use iced::{Alignment, Border, Color, Element, Length, Theme, Widget as _};
 use signex_i18n::{I18n, ListKind, Localized, UserText, ids, t};
@@ -269,7 +270,7 @@ fn row_view<'a>(
     let main = row![
         name_cell(row, table, send, look, tokens, i18n),
         expression_cell(row, send, look, tokens, i18n),
-        value_cell(row, table, look, i18n),
+        value_cell(row, table, look, tokens, i18n),
         unit_cell(row, table, look, i18n),
         text(used_by_text(&row.uses, i18n))
             .size(TS.caption)
@@ -437,30 +438,62 @@ fn problem_line(row: &Row, table: &ParametersTableState, i18n: &I18n) -> Option<
     ))
 }
 
+/// The Value cell, on one line: a value that does not fit (a row in error
+/// reads "4 last good") is cut with an ellipsis, and a row in error shows
+/// the whole text in a tooltip (mockup row 189).
 fn value_cell<'a>(
     row: &Row,
     table: &ParametersTableState,
     look: Look,
+    tokens: &ThemeTokens,
     i18n: &I18n,
 ) -> Element<'a, LibraryMessage> {
-    let (label, color) = match shown_value(row, table) {
+    let (label, color, is_last_good) = match shown_value(row, table) {
         Some((value, _, false)) => (
             t!(i18n, ids::SKETCH_PARAMETERS_VALUE, "value" => value),
             look.ink,
+            false,
         ),
         Some((value, _, true)) => (
             t!(i18n, ids::SKETCH_PARAMETERS_LAST_GOOD, "value" => value),
             look.error,
+            true,
         ),
-        None => (t!(i18n, ids::SKETCH_PARAMETERS_NO_VALUE), look.muted),
+        None => (t!(i18n, ids::SKETCH_PARAMETERS_NO_VALUE), look.muted, false),
     };
-    text(label)
+    let cell = text(label.clone())
         .size(TS.dense)
         .font(mono())
         .color(color)
         .align_x(iced::alignment::Horizontal::Right)
         .width(Length::Fixed(TS.body * VALUE_EM))
-        .boxed()
+        .wrapping(Wrapping::None)
+        .ellipsis(Ellipsis::End)
+        .boxed();
+    if !is_last_good {
+        return cell;
+    }
+    whole_text_tip(cell, label, tokens)
+}
+
+/// `content` with `tip` on hover, in the house tooltip look.
+fn whole_text_tip<'a>(
+    content: Element<'a, LibraryMessage>,
+    tip: Localized,
+    tokens: &ThemeTokens,
+) -> Element<'a, LibraryMessage> {
+    let r = crate::styles::tokens::resolve(tokens);
+    let tip = container(
+        text(tip)
+            .size(TS.caption)
+            .color(theme_ext::text_primary(tokens)),
+    )
+    .padding([SP.xs, SP.s])
+    .style(signex_widgets::active_bar_dropdown::tooltip_style(
+        r.raised,
+        r.line_strong,
+    ));
+    signex_widgets::tooltip(content, tip, signex_widgets::tooltip::Position::Top).boxed()
 }
 
 fn unit_cell<'a>(
@@ -784,5 +817,68 @@ pub(crate) fn field_style(
             value: if bad { error } else { ink },
             selection: Color { a: 0.4, ..accent },
         }
+    }
+}
+
+#[cfg(test)]
+mod value_cell_tests {
+    use signex_sketch::unit::Quantity;
+    use signex_types::theme::{ThemeId, theme_tokens};
+
+    use super::*;
+
+    /// A count row in error whose last good value is 4.
+    fn error_row() -> (Row, ParametersTableState) {
+        let row = Row {
+            name: "rows".into(),
+            source: "rowz".into(),
+            value: RowValue::Error(signex_expr::ExprError::Unknown("rowz".into())),
+            uses: Vec::new(),
+        };
+        let mut table = ParametersTableState::default();
+        table.last_good.insert("rows".into(), Quantity::count(4.0));
+        (row, table)
+    }
+
+    /// Mockup row 189: the error row's Value reads "4 last good" on one
+    /// line inside its column, in both Graphite themes; it never wraps.
+    #[test]
+    fn the_error_value_stays_on_one_line_in_its_column() {
+        let i18n = I18n::en_us();
+        let (row, table) = error_row();
+        let label = t!(i18n, ids::SKETCH_PARAMETERS_LAST_GOOD, "value" => "4").into_string();
+        for theme in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
+            let tokens = theme_tokens(theme);
+            let cell = value_cell(&row, &table, Look::of(&tokens), &tokens, &i18n);
+            let texts = crate::layout_probe::lay_out_texts(cell, iced::Size::new(600.0, 200.0));
+            let value = crate::layout_probe::find(&texts, &label).bounds;
+            assert!(
+                value.height < 2.0 * TS.dense,
+                "{theme:?}: {label:?} wraps: {value:?}"
+            );
+            assert!(
+                value.width <= TS.body * VALUE_EM + 0.5,
+                "{theme:?}: {label:?} passes its column: {value:?}"
+            );
+        }
+    }
+
+    /// A row with a value shows the value alone, in its column.
+    #[test]
+    fn a_good_value_shows_the_value_alone() {
+        let i18n = I18n::en_us();
+        let tokens = theme_tokens(ThemeId::GraphiteDark);
+        let row = Row {
+            name: "pitch".into(),
+            source: "0.65mm".into(),
+            value: RowValue::Value(Quantity::length(0.65)),
+            uses: Vec::new(),
+        };
+        let table = ParametersTableState::default();
+        let cell = value_cell(&row, &table, Look::of(&tokens), &tokens, &i18n);
+        let texts = crate::layout_probe::lay_out_texts(cell, iced::Size::new(600.0, 200.0));
+        let label = t!(i18n, ids::SKETCH_PARAMETERS_VALUE, "value" => "0.65").into_string();
+        let value = crate::layout_probe::find(&texts, &label).bounds;
+        assert!(value.width <= TS.body * VALUE_EM + 0.5, "{value:?}");
     }
 }
