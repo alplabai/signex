@@ -9,7 +9,9 @@ use std::path::Path;
 
 use signex_types::output_job::{JobOutput, JobProfile, OutputJob, OutputKind};
 
-use super::pipeline_tests::{profile_job, tree, write_job};
+#[cfg(unix)]
+use super::pipeline_tests::profile_job;
+use super::pipeline_tests::{tree, write_job};
 use super::tests::{headless, project_app, refusal};
 use crate::app::command::CommandOutcome;
 use crate::app::handlers::menu::export::settle;
