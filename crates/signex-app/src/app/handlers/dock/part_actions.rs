@@ -74,6 +74,15 @@ impl Signex {
         self.part_menu_message(owner, PartPanelMsg::MenuDismissed)
     }
 
+    /// Esc typed in `window`: the close of the ⋯ menu that window shows,
+    /// if it shows one (#3251).
+    pub(crate) fn part_menu_escape_in(&self, window: Option<iced::window::Id>) -> Option<Message> {
+        let site = self
+            .part_menu_site()
+            .filter(|site| Some(site.window) == window)?;
+        Some(self.part_menu_dismissed(site.owner))
+    }
+
     pub(super) fn handle_dock_part_message(&mut self, msg: &PartPanelMsg) -> Task<Message> {
         // Opening the ⋯ menu closes every other menu first, as each menu's
         // open handler does; a toggle that closes it closes nothing else.

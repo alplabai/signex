@@ -36,6 +36,11 @@ impl OpenOverlays {
                     crate::status_bar::BoardPopoverEvent::Dismissed,
                 )))
             }),
+            OverlayId::PaneMenu => self.pane_menu_open.then(|| {
+                Message::Window(crate::app::WindowMsg::Pane(
+                    crate::app::PaneMsg::MenuDismissed,
+                ))
+            }),
             _ => None,
         }
     }

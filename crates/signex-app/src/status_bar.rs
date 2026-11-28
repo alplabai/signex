@@ -20,7 +20,7 @@ pub(crate) use board::{
     GridChoice, LAYER_DROPDOWN_WIDTH, LayerChoice, LayerDropdownGroup, LayerList, NetRow,
     SelectedRow, SelectedWhat, SelectionList, UnroutedList, board_grid_value, custom_pitch,
     group_layers, popover_left as board_popover_left, popover_view as board_popover_view,
-    two_column_card as layer_dropdown_card,
+    stepped_pitch as board_stepped_pitch, two_column_card as layer_dropdown_card,
 };
 pub use board::{
     BoardCounter, BoardPopoverEvent, BoardPopoverKind, BoardStatusPopover, BoardStatusUi,

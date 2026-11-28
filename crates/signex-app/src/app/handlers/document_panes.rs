@@ -30,6 +30,9 @@ pub(crate) struct TiledPanes {
     pub focused: usize,
     /// The split's id of the focused pane; `None` under plain tiling.
     pub focused_id: Option<PaneId>,
+    /// The split's id of each pane, in pane order; all `None` under plain
+    /// tiling. An unfocused pane's canvas is kept under it (#3251).
+    pub ids: Vec<Option<PaneId>>,
 }
 
 /// The pane key of `tab`: its file and which page of it the tab shows.
@@ -106,8 +109,9 @@ impl Signex {
         let Some(split) = self.ui_state.workspace_layouts.panes.split.as_ref() else {
             let tabs = self.docked_tab_indices();
             let focused = tabs.iter().position(|&tab| tab == active)?;
-            return (tabs.len() >= 2).then_some(TiledPanes {
+            return (tabs.len() >= 2).then(|| TiledPanes {
                 layout,
+                ids: vec![None; tabs.len()],
                 tabs,
                 focused,
                 focused_id: None,
@@ -130,6 +134,7 @@ impl Signex {
             tabs,
             focused,
             focused_id: split.id_of(shown[focused].pane),
+            ids: shown.iter().map(|pane| split.id_of(pane.pane)).collect(),
         })
     }
 

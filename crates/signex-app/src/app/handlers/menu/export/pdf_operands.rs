@@ -192,16 +192,14 @@ impl Signex {
     }
 }
 
-/// Sets the variant, the pages and the layers the operands name on `options`
-/// and returns the sheet numbers the file prints (as the preview shows them),
-/// or why an operand is refused.
+/// Sets the variant, the pages and the layers the operands name on `options`,
+/// or says why an operand is refused.
 fn set_page_operands(
     app: &Signex,
     args: &CommandArgs,
     source: &Path,
-    ctx: &ExportContext,
     options: &mut PdfOptions,
-) -> Result<Value, Translatable> {
+) -> Result<(), Translatable> {
     options.variant = Some(app.printed_variant(source, text_operand(args, "variant"))?);
     if let Some(pages) = text_operand(args, "pages") {
         options.page_range = page_range_operand(pages)?;
@@ -209,6 +207,38 @@ fn set_page_operands(
     if let Some(layers) = text_operand(args, "layers") {
         options.layers = Some(layers_operand(layers)?);
     }
+    Ok(())
+}
+
+/// The pages the write prints: for `pages=current`, `ctx` narrowed as
+/// `handle_export_pdf_finished` narrows it (a descended child that is no
+/// declared page, the copy of a repeated sheet entered), so the answer
+/// names the page the PDF prints (#3251).
+fn printed_scope<'a>(
+    app: &Signex,
+    ctx: &'a ExportContext,
+    issues: &super::ExportIssues,
+    source: &Path,
+    options: &PdfOptions,
+) -> std::borrow::Cow<'a, ExportContext> {
+    if !matches!(options.page_range, signex_output::PageRange::Current) {
+        return std::borrow::Cow::Borrowed(ctx);
+    }
+    let mut narrowed = ctx.clone();
+    super::isolate_undeclared_current(
+        &mut narrowed,
+        issues,
+        &app.document_state,
+        source,
+        app.document_view.tab_placements.get(source),
+        &options.page_range,
+    );
+    std::borrow::Cow::Owned(narrowed)
+}
+
+/// The sheet numbers `ctx` prints under `options` (as the preview shows
+/// them), or why the pages are refused.
+fn printed_page_numbers(ctx: &ExportContext, options: &PdfOptions) -> Result<Value, Translatable> {
     let pages = signex_output::printed_sheet_numbers(
         &options.page_range,
         &ctx.sheets,
@@ -284,7 +314,11 @@ pub(crate) fn export_schematic_pdf(app: &mut Signex, args: &CommandArgs) -> Ran 
         Err(reason) => return refused(reason),
     };
     let mut options = app.sheet_pdf_options(&ctx, &source);
-    let pages = match set_page_operands(app, args, &source, &ctx, &mut options) {
+    if let Err(reason) = set_page_operands(app, args, &source, &mut options) {
+        return refused(reason);
+    }
+    let printed = printed_scope(app, &ctx, &issues, &source, &options);
+    let pages = match printed_page_numbers(&printed, &options) {
         Ok(pages) => pages,
         Err(reason) => return refused(reason),
     };
@@ -300,7 +334,7 @@ pub(crate) fn export_schematic_pdf(app: &mut Signex, args: &CommandArgs) -> Ran 
         .into_iter()
         .map(PdfLayer::group_name)
         .collect();
-    let (page_files, table_links) = table_link_answer(&ctx, &options);
+    let (page_files, table_links) = table_link_answer(&printed, &options);
     let answer = json!({
         "document": source.display().to_string(),
         "path": path.display().to_string(),

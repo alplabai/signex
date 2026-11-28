@@ -28,7 +28,7 @@ fn slots_on<'a>(app: &'a Signex, path: &Path) -> Vec<&'a CanvasSlot> {
             )
         })
         .map(|(_, slot)| slot)
-        .chain(app.interaction_state.tile_panes.schematic.get(path))
+        .chain(app.interaction_state.tile_panes.schematic.all(path))
         .collect()
 }
 

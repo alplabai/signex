@@ -30,8 +30,9 @@ pub const SNXSCH_FORMAT_REFINEMENT: &str = "snxsch/1.3";
 pub const SNXSCH_FORMAT_BUS_STYLE: &str = "snxsch/1.4";
 
 /// Written when the sheet holds an ellipse, elliptical arc or round
-/// rectangle drawing (#1267). A 1.4 build cannot read the drawing kind, so
-/// it opens 1.5 read-only instead of failing on it.
+/// rectangle drawing (#1267). A 1.4 build sees a newer minor, but its
+/// drawing list has no `curve` kind, so it refuses to open the sheet at all
+/// (`unknown variant`); nothing is read or overwritten (#3251).
 pub const SNXSCH_FORMAT_CURVES: &str = "snxsch/1.5";
 
 /// `.snxsch` version policy: a newer minor opens read-only. A save writes the

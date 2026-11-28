@@ -52,7 +52,8 @@ impl Signex {
                 let content = if focused {
                     self.view_center(window_id)
                 } else {
-                    self.view_unfocused_pane(tab, window_id)
+                    let id = view.ids.get(n).copied().flatten();
+                    self.view_unfocused_pane(tab, id, window_id)
                 };
                 let alone = [tab];
                 let own = lists.get(n).map_or(&alone[..], Vec::as_slice);
@@ -111,11 +112,13 @@ impl Signex {
         stack![content, press, edge].boxed()
     }
 
-    /// The document of tab `index` as an unfocused pane shows it. Its own
-    /// messages are dropped: they would act on the active document.
+    /// The document of tab `index` as the unfocused pane `pane` shows it, on
+    /// that pane's own canvas. Its own messages are dropped: they would act
+    /// on the active document.
     fn view_unfocused_pane(
         &self,
         index: usize,
+        pane: Option<crate::document_panes::PaneId>,
         window_id: iced::window::Id,
     ) -> Element<'_, Message> {
         let tokens = &self.document_view.panel_ctx.tokens;
@@ -143,11 +146,11 @@ impl Signex {
             Some(tab) => self
                 .view_library_tab(tab, window_id, true)
                 .or_else(|| {
-                    let slot = panes.schematic.get(&tab.path)?;
+                    let slot = panes.schematic.of(&tab.path, pane)?;
                     Some(self.pane_schematic(slot, &tab.path, window_id))
                 })
                 .or_else(|| {
-                    let board = panes.board.get(&tab.path)?;
+                    let board = panes.board.of(&tab.path, pane)?;
                     Some(self.pane_board(board, window_id))
                 }),
             None => None,

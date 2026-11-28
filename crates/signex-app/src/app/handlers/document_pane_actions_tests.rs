@@ -119,7 +119,11 @@ fn sync_zoom_gives_the_other_pane_the_focused_zoom() {
         .canvas
         .set_pane_camera((40.0, 30.0, 6.0));
     send(&mut app, pane(PaneMsg::SyncZoomRequested));
-    let other = &app.interaction_state.tile_panes.schematic[&path("io.snxsch")];
+    let other = app
+        .interaction_state
+        .tile_panes
+        .schematic
+        .only(&path("io.snxsch"));
     assert_eq!(other.live_camera().2, 6.0);
 }
 
@@ -132,10 +136,20 @@ fn each_pane_keeps_its_own_pan_and_zoom() {
     drop_tab(&mut app, main, 0, (0.95, 0.5));
     let right = (12.0, 34.0, 5.0);
     app.interaction_state.canvas.set_pane_camera(right);
-    let left = app.interaction_state.tile_panes.schematic[&path("io.snxsch")].live_camera();
+    let left = app
+        .interaction_state
+        .tile_panes
+        .schematic
+        .only(&path("io.snxsch"))
+        .live_camera();
     send(&mut app, Message::Window(WindowMsg::TilePanePressed(0)));
     assert_eq!(app.interaction_state.canvas.live_camera(), left);
-    let kept = app.interaction_state.tile_panes.schematic[&path("power.snxsch")].live_camera();
+    let kept = app
+        .interaction_state
+        .tile_panes
+        .schematic
+        .only(&path("power.snxsch"))
+        .live_camera();
     assert_eq!(kept, right, "the right pane kept its view");
     send(&mut app, Message::Window(WindowMsg::TilePanePressed(1)));
     assert_eq!(app.interaction_state.canvas.live_camera(), right);
@@ -280,8 +294,7 @@ fn closing_an_earlier_pane_keeps_each_view_with_its_pane() {
     app.interaction_state
         .tile_panes
         .schematic
-        .get_mut(&io)
-        .expect("the other view of io")
+        .only_mut(&io)
         .set_pane_camera(left);
 
     // Closing power's tab closes the first pane.
@@ -290,11 +303,70 @@ fn closing_an_earlier_pane_keeps_each_view_with_its_pane() {
     let view = app.tiled_pane_view().expect("two panes");
     assert_eq!((view.tabs.len(), view.focused), (2, 1), "its place moved");
     assert_eq!(view.focused_id, Some(focused_id), "its id did not");
-    let other = app.interaction_state.tile_panes.schematic[&io].live_camera();
+    let other = app
+        .interaction_state
+        .tile_panes
+        .schematic
+        .only(&io)
+        .live_camera();
     assert_eq!(other, left, "the other view kept its own view");
     assert_ne!(
         app.interaction_state.canvas.live_camera(),
         left,
         "the focused view did not take the other pane's"
     );
+}
+
+/// #3251: three views of one sheet keep a camera each. Open Second View
+/// twice, zoom the middle pane, then focus the third: the first pane keeps
+/// its own zoom instead of taking the middle pane's.
+#[test]
+fn three_views_of_one_sheet_keep_a_camera_each() {
+    let (mut app, main) = app();
+    second_view(&mut app, main, 2);
+    second_view(&mut app, main, 2);
+    let view = app.tiled_pane_view().expect("three panes");
+    assert_eq!(view.tabs, [2, 2, 2], "three views of io");
+    send(&mut app, Message::Window(WindowMsg::TilePanePressed(1)));
+    let view = app.tiled_pane_view().expect("three panes");
+    assert_eq!(view.focused, 1, "the middle pane");
+    let first = app.pane_zoom_percent(&view, 0).expect("a sheet");
+    app.interaction_state
+        .canvas
+        .set_pane_camera((40.0, 30.0, 9.0));
+    let middle = app.interaction_state.canvas.zoom_percent();
+    assert_ne!(first, middle, "the middle pane zoomed");
+
+    send(&mut app, Message::Window(WindowMsg::TilePanePressed(2)));
+    let view = app.tiled_pane_view().expect("three panes");
+    assert_eq!(view.focused, 2);
+    assert_eq!(
+        app.pane_zoom_percent(&view, 0),
+        Some(first),
+        "the first pane kept its own zoom"
+    );
+    assert_eq!(
+        app.pane_zoom_percent(&view, 1),
+        Some(middle),
+        "the middle pane kept the zoom it was given"
+    );
+}
+
+/// #3251: a split giving way to plain tiling changes every pane's id. The
+/// sheet an unfocused pane showed in the split keeps its pan and zoom
+/// instead of starting over on a fresh canvas.
+#[test]
+fn a_split_giving_way_to_plain_tiling_keeps_an_unfocused_view() {
+    let (mut app, main) = app();
+    drop_tab(&mut app, main, 0, (0.95, 0.5));
+    let io = path("io.snxsch");
+    let left = (3.0, 4.0, 7.0);
+    let panes = &mut app.interaction_state.tile_panes.schematic;
+    panes.only_mut(&io).set_pane_camera(left);
+    app.ui_state.workspace_layouts.panes.split = None;
+    app.refresh_tile_pane_canvases();
+    let view = app.tiled_pane_view().expect("plain tiling");
+    assert!(view.ids.iter().all(Option::is_none), "{:?}", view.ids);
+    let kept = app.interaction_state.tile_panes.schematic.of(&io, None);
+    assert_eq!(kept.expect("io's canvas").live_camera(), left);
 }

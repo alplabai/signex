@@ -183,9 +183,24 @@ impl Signex {
                 .popover
                 .as_ref()
                 .is_some_and(|p| self.status_board_target(p.window).is_some()),
+            // A menu shown in a detached Properties window is that window's
+            // Esc, never this ladder's (#3251).
             part_menu: self
                 .part_menu_site()
+                .filter(|site| {
+                    !matches!(
+                        self.ui_state.windows.get(&site.window),
+                        Some(crate::app::state::WindowKind::DetachedPanel(_))
+                    )
+                })
                 .map(|site| self.part_menu_dismissed(site.owner)),
+            // Painted only while its pane is drawn.
+            pane_menu_open: self
+                .ui_state
+                .workspace_layouts
+                .panes
+                .menu
+                .is_some_and(|pane| self.tiled_pane_view().is_some_and(|v| pane < v.tabs.len())),
         }
     }
 }

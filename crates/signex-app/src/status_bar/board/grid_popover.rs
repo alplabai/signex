@@ -54,6 +54,23 @@ pub(super) fn listed_pitches(current_mm: f32) -> Vec<f32> {
     pitches
 }
 
+/// The preset `G` (or Shift+G, `forward` false) steps to from `current_mm`,
+/// wrapping. A pitch between presets steps to its neighbour, as the list
+/// shows it in its place.
+pub(crate) fn stepped_pitch(current_mm: f32, forward: bool) -> f32 {
+    let presets = BOARD_GRID_PRESETS_MM;
+    if forward {
+        let next = presets.iter().find(|mm| **mm > current_mm + SAME_PITCH_MM);
+        next.copied().unwrap_or(presets[0])
+    } else {
+        let previous = presets
+            .iter()
+            .rev()
+            .find(|mm| **mm < current_mm - SAME_PITCH_MM);
+        previous.copied().unwrap_or(presets[presets.len() - 1])
+    }
+}
+
 pub(super) fn view<'a>(
     grid: &GridChoice,
     tokens: &ThemeTokens,

@@ -64,12 +64,28 @@ pub(crate) struct AnnotationTool {
     /// The Esc press that resumed from the Override box is still down, so
     /// its repeats are not new presses.
     pub is_resume_esc_held: bool,
-    /// The window of a dimension's first point; `None` is main. Read through
-    /// `dimension_points_window`, which ends with the points.
-    first_point_window: Option<iced::window::Id>,
+    /// The window of a dimension's or curve's first point; `None` is main.
+    /// Read through `held_points_window`, which ends with the points.
+    pub(super) first_point_window: Option<iced::window::Id>,
 }
 
 impl crate::app::state::InteractionState {
+    /// The window owning the held dimension or curve points: `None` when
+    /// neither is under way, `Some(None)` for main.
+    pub(crate) fn held_points_window(&self) -> Option<Option<iced::window::Id>> {
+        let tool = self.current_tool;
+        let is_window_owned = matches!(tool, Tool::LinearDimension | Tool::AlignedDimension)
+            || super::curve_tool_of(tool).is_some();
+        let state = &self.annotation_tool;
+        (is_window_owned && !state.points.is_empty()).then_some(state.first_point_window)
+    }
+
+    /// Whether the held dimension or curve points belong to another window.
+    pub(crate) fn are_points_held_elsewhere(&self) -> bool {
+        self.held_points_window()
+            .is_some_and(|owner| owner != self.acting_window)
+    }
+
     /// The window owning the held dimension points: `None` when no dimension
     /// is under way, `Some(None)` for main.
     pub(crate) fn dimension_points_window(&self) -> Option<Option<iced::window::Id>> {
@@ -77,8 +93,7 @@ impl crate::app::state::InteractionState {
             self.current_tool,
             Tool::LinearDimension | Tool::AlignedDimension
         );
-        let tool = &self.annotation_tool;
-        (is_dimension && !tool.points.is_empty()).then_some(tool.first_point_window)
+        self.held_points_window().filter(|_| is_dimension)
     }
 
     /// Whether the held dimension points belong to another window.
@@ -201,7 +216,7 @@ impl Signex {
         self.document_view.panel_ctx.annotation.dimension_tool = self.dimension_tool_form();
         // Points paused in another window are not this canvas's to preview.
         if self.interaction_state.is_sheet_pause_elsewhere()
-            || self.interaction_state.is_dimension_held_elsewhere()
+            || self.interaction_state.are_points_held_elsewhere()
         {
             self.interaction_state.active_canvas_mut().annotation_draft = None;
             return;

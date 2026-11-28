@@ -110,3 +110,76 @@ fn the_pane_menu_runs_its_rows_and_closes_outside() {
         "{outside:?}"
     );
 }
+
+/// #3251: the pane menu is on the Esc ladder. Esc closes it and leaves the
+/// armed tool alone.
+#[test]
+fn esc_closes_the_pane_menu_and_keeps_the_tool() {
+    let mut app = split_app();
+    let main = app.ui_state.main_window_id.expect("main");
+    app.interaction_state.current_tool = crate::app::Tool::Wire;
+    app.ui_state.workspace_layouts.panes.menu = Some(0);
+    let _ = app.update(Message::Input(crate::app::InputMsg::EscapePressed {
+        window: Some(main),
+    }));
+    assert_eq!(app.ui_state.workspace_layouts.panes.menu, None, "closed");
+    assert_eq!(
+        app.interaction_state.current_tool,
+        crate::app::Tool::Wire,
+        "the tool stays"
+    );
+}
+
+/// #3251: a blocking notice paints over the pane menu, so the menu is not
+/// painted while the notice is up and the notice takes the first click.
+#[test]
+fn a_blocking_notice_hides_the_pane_menu() {
+    use crate::layout_probe::lay_out_texts;
+    let mut app = split_app();
+    let main = app.ui_state.main_window_id.expect("main");
+    app.ui_state.workspace_layouts.panes.menu = Some(0);
+    let row = "Move Tab to Other Pane";
+    let shown = |app: &Signex| {
+        lay_out_texts(app.view(main), WINDOW)
+            .iter()
+            .any(|t| t.text == row)
+    };
+    assert!(shown(&app), "the menu paints with nothing over it");
+    app.document_view.error_notice = Some(crate::app::state::ErrorNotice::new(
+        signex_i18n::ids::UPDATE_PCB_TITLE,
+        signex_i18n::ids::UPDATE_PCB_TITLE,
+    ));
+    assert!(!shown(&app), "the menu paints over the notice");
+    let esc = app.escape_overlay_message();
+    assert!(
+        matches!(
+            esc,
+            Some(Message::Overlay(crate::app::OverlayMsg::DismissErrorNotice))
+        ),
+        "{esc:?}"
+    );
+}
+
+/// #3251: the pane menu paints only in main, so an Esc typed in an undocked
+/// tab window is not its Esc and leaves it open.
+#[test]
+fn esc_in_an_undocked_tab_window_leaves_mains_pane_menu_open() {
+    let mut app = split_app();
+    app.ui_state.workspace_layouts.panes.menu = Some(0);
+    let undocked = iced::window::Id::unique();
+    app.ui_state.windows.insert(
+        undocked,
+        crate::app::state::WindowKind::UndockedTab {
+            path: std::path::PathBuf::from("other.snxsch"),
+            title: "other".to_string(),
+        },
+    );
+    let _ = app.update(Message::Input(crate::app::InputMsg::EscapePressed {
+        window: Some(undocked),
+    }));
+    assert_eq!(
+        app.ui_state.workspace_layouts.panes.menu,
+        Some(0),
+        "main's pane menu stays open"
+    );
+}

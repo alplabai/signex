@@ -90,6 +90,8 @@ pub(crate) enum OverlayId {
     GridSnapPopover,
     /// The popover a board counter of the status bar opened (#2460).
     BoardStatusPopover,
+    /// The ⋯ menu of a document pane (mockup row 207), main window only.
+    PaneMenu,
 
     // Dialogs.
     Preferences,
@@ -196,7 +198,7 @@ const PRE_BLOCKING: usize = 5;
 /// behaviour change to both the paint stack and the Esc precedence, and
 /// `paint_order_is_exhaustive_and_unique` keeps it honest about covering
 /// every [`OverlayId`] exactly once.
-pub(crate) const PAINT_ORDER: [OverlayId; 91] = [
+pub(crate) const PAINT_ORDER: [OverlayId; 92] = [
     OverlayId::ErrorNotice,
     OverlayId::NetlistIncompletePrompt,
     OverlayId::PrintPreview,
@@ -232,6 +234,7 @@ pub(crate) const PAINT_ORDER: [OverlayId; 91] = [
     OverlayId::ZoomPresets,
     OverlayId::GridSnapPopover,
     OverlayId::BoardStatusPopover,
+    OverlayId::PaneMenu,
     OverlayId::Preferences,
     OverlayId::FindReplace,
     OverlayId::FindSimilar,
@@ -381,6 +384,7 @@ pub(crate) fn swallows_scroll(id: OverlayId) -> bool {
         | OverlayId::ZoomPresets
         | OverlayId::GridSnapPopover
         | OverlayId::BoardStatusPopover
+        | OverlayId::PaneMenu
         | OverlayId::DockDragZone
         | OverlayId::FloatingPanels
         | OverlayId::Preferences
@@ -629,6 +633,11 @@ impl Signex {
             OverlayId::GridSnapPopover => layers.extend(self.grid_snap_popover_overlay(window_id)),
             OverlayId::BoardStatusPopover => {
                 layers.extend(self.board_status_popover_overlay(window_id))
+            }
+            OverlayId::PaneMenu => {
+                if self.ui_state.main_window_id == Some(window_id) {
+                    layers.extend(self.pane_menu_overlay());
+                }
             }
             OverlayId::DockDragZone => layers.extend(self.dock_drag_zone_overlay()),
             OverlayId::ComponentsRowDragLabel => {

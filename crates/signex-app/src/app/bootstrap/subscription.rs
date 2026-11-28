@@ -140,6 +140,8 @@ struct OpenOverlays {
     /// The Properties part ⋯ menu's close message, for the window whose
     /// panel holds it (#3063).
     part_menu: Option<Message>,
+    /// A document pane's ⋯ menu is painted (mockup row 207, #3251).
+    pane_menu_open: bool,
 }
 
 // `KeyContext` used to live here — the slice of modal state the
@@ -281,7 +283,8 @@ impl OpenOverlays {
             | OverlayId::GridPicker
             | OverlayId::ZoomPresets
             | OverlayId::GridSnapPopover
-            | OverlayId::BoardStatusPopover => self.menu_rung(id),
+            | OverlayId::BoardStatusPopover
+            | OverlayId::PaneMenu => self.menu_rung(id),
 
             // The rich note editor shares the in-place text slot; Esc cancels
             // it even when a toolbar button, not the source, has the focus
@@ -632,6 +635,15 @@ impl Signex {
     /// one concern in one file, and callers only ever want the answer.
     pub(crate) fn escape_overlay_message(&self) -> Option<Message> {
         self.open_overlays(None).escape_message()
+    }
+
+    /// The ladder for an Esc typed in an undocked tab window. A document
+    /// pane's ⋯ menu paints only in main, so it is not that window's to
+    /// close (#3251).
+    pub(crate) fn undocked_tab_escape_overlay_message(&self) -> Option<Message> {
+        let mut overlays = self.open_overlays(None);
+        overlays.pane_menu_open = false;
+        overlays.escape_message()
     }
 
     /// What Esc does inside `modal`'s own detached window: exactly what
@@ -1157,6 +1169,13 @@ mod tests {
             only(|o| o.part_menu = Some(part_menu_dismissed())),
             Some(Message::Dock(crate::dock::DockMessage::Panel(
                 crate::panels::PanelMsg::Part(crate::panels::PartPanelMsg::MenuDismissed)
+            )))
+        ));
+        // #3251: a document pane's ⋯ menu.
+        assert!(matches!(
+            only(|o| o.pane_menu_open = true),
+            Some(Message::Window(crate::app::WindowMsg::Pane(
+                crate::app::PaneMsg::MenuDismissed
             )))
         ));
         assert!(matches!(
@@ -1916,6 +1935,7 @@ mod tests {
             grid_snap_popover_open,
             board_status_popover_open,
             part_menu,
+            pane_menu_open,
         ];
 
         type EscapeSetter = fn(&mut OpenOverlays);
@@ -2064,6 +2084,7 @@ mod tests {
                 o.board_status_popover_open = true
             }),
             ("part_menu", |o| o.part_menu = Some(part_menu_dismissed())),
+            ("pane_menu_open", |o| o.pane_menu_open = true),
         ];
 
         // Where a notice lives, not a modal of its own: no rung.
