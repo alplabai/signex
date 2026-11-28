@@ -70,6 +70,10 @@ pub struct ProcessRunner {
     /// The cell folders' bytes when the run's first cell started: the
     /// quota is the run's, not each cell's (review 3, M2).
     baseline: std::sync::OnceLock<u64>,
+    /// The hash of the helper files the run was allowed with; a cell whose
+    /// helpers hash otherwise at its start does not run (review of the
+    /// 2026-11-28 rulings, minor 3). `None`: not given (a test of one cell).
+    approved_helpers: Option<String>,
 }
 
 impl ProcessRunner {
@@ -83,6 +87,7 @@ impl ProcessRunner {
             confined_here: confine::cells_run_here(),
             protected: Vec::new(),
             baseline: std::sync::OnceLock::new(),
+            approved_helpers: None,
         }
     }
 
@@ -103,6 +108,14 @@ impl ProcessRunner {
             let real = std::fs::canonicalize(&file).unwrap_or(file);
             self.protected.push(real);
         }
+        self
+    }
+
+    /// The runner of a run allowed for the helper files whose
+    /// `helpers_hash` is `helpers`: each cell checks them again before it
+    /// starts, so a helper an earlier cell or a pull changed is caught.
+    pub fn approving_helpers(mut self, helpers: impl Into<String>) -> Self {
+        self.approved_helpers = Some(helpers.into());
         self
     }
 }
@@ -173,7 +186,14 @@ impl ProcessRunner {
         // the helpers it could hash, so no cell runs past what it could not
         // (review of the 2026-11-28 rulings, M2 and M3).
         let checked = hard_linked_file(&project)
-            .and_then(|()| crate::helpers::notebook_helpers(&project).map(drop));
+            .and_then(|()| crate::helpers::notebook_helpers(&project))
+            .and_then(|files| {
+                let now = signex_notebook::cell::helpers_hash(&files);
+                match &self.approved_helpers {
+                    Some(approved) if *approved != now => Err(WorkerProblem::HelpersChanged),
+                    _ => Ok(()),
+                }
+            });
         if let Err(problem) = checked {
             return worker_failed(problem);
         }
@@ -903,5 +923,31 @@ mod tests {
         );
         assert!(project.path().join(CELL_OUTPUT_DIR).is_dir());
         assert!(project.path().join(SCRATCH).is_dir());
+    }
+
+    /// Review of the 2026-11-28 rulings, minor 3: each cell checks the
+    /// helper files against those the run was allowed with; one an earlier
+    /// cell wrote (or a pull changed) stops the next cell, named.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_helper_changed_between_cells_stops_the_next_cell() {
+        let project = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(project.path().join("notebook/cell-output")).unwrap();
+        let data = tempfile::tempdir().unwrap();
+        let runtime = InstalledRuntime {
+            root: data.path().join("python-runtime"),
+            ..missing_runtime()
+        };
+        let allowed = signex_notebook::cell::helpers_hash(&[]);
+        let runner = ProcessRunner::new(runtime, CellLimits::DEFAULT, StopFlag::new())
+            .approving_helpers(allowed);
+        let first = run_with(&runner, project.path());
+        assert!(
+            matches!(worker_problem(&first), WorkerProblem::DidNotStart { .. }),
+            "the helpers it was allowed with: on to the worker ({first:?})"
+        );
+        std::fs::write(project.path().join("notebook/cell-output/h.py"), "x = 1\n").unwrap();
+        let second = run_with(&runner, project.path());
+        assert_eq!(worker_problem(&second), WorkerProblem::HelpersChanged);
     }
 }

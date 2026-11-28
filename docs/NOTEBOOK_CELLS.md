@@ -220,8 +220,10 @@ each hold on their own everywhere; what holds is per platform, below.
    -a`) would let a write land on the file's other name, the notebook
    perhaps, so the app before each run and the worker before Landlock
    refuse to run while any file there has another name (`HardLinkedFile`,
-   naming it), and the sweep fails a run that made one; a cell cannot make
-   one across folders itself (no `REFER` right). A folder there that
+   naming it), and the sweep fails a run that made one. A cell makes no
+   link itself, native code included (the seccomp allow-list has no
+   `link`, `linkat`, `symlink` or `symlinkat`, the hook refuses `os.link`,
+   and `notebook/` has no `REFER` or `MakeReg` right). A folder there that
    cannot be read, or more than 200 000 entries, also stops the run.
 2. **The audit hook.** A C-level hook (`PySys_AddAuditHook`), put in before
    the interpreter starts, so it covers every interpreter and Python code
@@ -390,6 +392,17 @@ of a source file, and no bytecode is looked up or written at all (no cache
 tag). Not covered by the question: data a cell reads and `exec`s
 itself, and Python files outside `notebook/` a cell puts on `sys.path` (they
 import as source, the hook and Landlock holding them like any file).
+
+So archives and compiled Python may not live under `notebook/` at all,
+`notebook/cell-output/` included: a datasheet `.zip` belongs elsewhere in
+the project, and a cell that writes a `.zip`, a `.pyc` or a `__pycache__`
+into `notebook/cell-output/` fails, naming the file (`PackedFileWritten`),
+since no later run starts while it is there; the run that stops names the
+file and says to move it out of `notebook/` (or delete it, if a cell made
+it). Each cell of a run also checks the helper files again before it
+starts: one that changed since the run was allowed (an earlier cell wrote
+a `.py` into `notebook/cell-output/`, or a pull changed one) stops it
+(`HelpersChanged`), and the next run asks again.
 
 ## The slim install
 

@@ -92,6 +92,13 @@ pub(crate) fn worker_problem_line(problem: &WorkerProblem) -> Translatable {
             Translatable::new(ids::NOTEBOOK_CELLS_WORKER_READ_IMPLIES_EXEC)
         }
         WorkerProblem::HiddenTasks => Translatable::new(ids::NOTEBOOK_CELLS_WORKER_HIDDEN_TASKS),
+        WorkerProblem::PackedFileWritten { path } => {
+            Translatable::new(ids::NOTEBOOK_CELLS_WORKER_PACKED_FILE_WRITTEN)
+                .arg("path", path.clone())
+        }
+        WorkerProblem::HelpersChanged => {
+            Translatable::new(ids::NOTEBOOK_CELLS_WORKER_HELPERS_CHANGED)
+        }
         WorkerProblem::HardLinkedFile { path } => {
             Translatable::new(ids::NOTEBOOK_CELLS_WORKER_HARD_LINKED_FILE).arg("path", path.clone())
         }
@@ -102,6 +109,7 @@ pub(crate) fn worker_problem_line(problem: &WorkerProblem) -> Translatable {
                 HelperIssue::Unreadable => ids::NOTEBOOK_CELLS_WORKER_HELPERS_UNREADABLE,
                 HelperIssue::Link => ids::NOTEBOOK_CELLS_WORKER_HELPERS_LINK,
                 HelperIssue::Bytecode => ids::NOTEBOOK_CELLS_WORKER_HELPERS_BYTECODE,
+                HelperIssue::NotAFolder => ids::NOTEBOOK_CELLS_WORKER_HELPERS_NOT_A_FOLDER,
             };
             Translatable::new(id).arg("path", path.clone())
         }
@@ -236,6 +244,14 @@ mod tests {
                 path: "notebook/lib".into(),
                 issue: HelperIssue::Link,
             },
+            WorkerProblem::HelperFiles {
+                path: "notebook".into(),
+                issue: HelperIssue::NotAFolder,
+            },
+            WorkerProblem::PackedFileWritten {
+                path: "notebook/cell-output/results.zip".into(),
+            },
+            WorkerProblem::HelpersChanged,
             WorkerProblem::OutputLimit {
                 what: OutputLimitKind::Text,
                 limit: 1_000_000,

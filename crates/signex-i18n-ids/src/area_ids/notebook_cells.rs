@@ -63,6 +63,9 @@ define_ids! {
     NOTEBOOK_CELLS_WORKER_HELPERS_UNREADABLE = "notebook-cells-worker-helpers-unreadable";
     NOTEBOOK_CELLS_WORKER_HELPERS_LINK = "notebook-cells-worker-helpers-link";
     NOTEBOOK_CELLS_WORKER_HELPERS_BYTECODE = "notebook-cells-worker-helpers-bytecode";
+    NOTEBOOK_CELLS_WORKER_HELPERS_NOT_A_FOLDER = "notebook-cells-worker-helpers-not-a-folder";
+    NOTEBOOK_CELLS_WORKER_PACKED_FILE_WRITTEN = "notebook-cells-worker-packed-file-written";
+    NOTEBOOK_CELLS_WORKER_HELPERS_CHANGED = "notebook-cells-worker-helpers-changed";
     NOTEBOOK_CELLS_WORKER_TEXT_CUT = "notebook-cells-worker-text-cut";
     NOTEBOOK_CELLS_WORKER_FIGURE_TOO_LARGE = "notebook-cells-worker-figure-too-large";
     NOTEBOOK_CELLS_WORKER_TOO_MANY_FIGURES = "notebook-cells-worker-too-many-figures";

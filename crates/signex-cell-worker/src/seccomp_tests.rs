@@ -47,6 +47,14 @@ fn the_allow_list_leaves_out_what_a_cell_must_never_call() {
         libc::SYS_fchdir,
         libc::SYS_seccomp,
         libc::SYS_prctl,
+        // No link of any kind: Landlock holds paths, and the write folders
+        // have `REFER` among themselves (review of the 2026-11-28 rulings).
+        libc::SYS_linkat,
+        libc::SYS_symlinkat,
+        #[cfg(target_arch = "x86_64")]
+        libc::SYS_link,
+        #[cfg(target_arch = "x86_64")]
+        libc::SYS_symlink,
     ] {
         assert!(!rules.contains_key(&call), "syscall {call} is not allowed");
     }

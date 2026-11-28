@@ -115,7 +115,8 @@ impl RunJob {
         let runner: &dyn CellRunner = match &runtime {
             RuntimeState::Ready(installed) => {
                 process = ProcessRunner::new((**installed).clone(), self.limits, self.stop)
-                    .protecting(self.protected);
+                    .protecting(self.protected)
+                    .approving_helpers(on_disk.inputs.helpers.clone());
                 &process
             }
             RuntimeState::Unknown | RuntimeState::Checking | RuntimeState::Missing(_) => &NoRuntime,

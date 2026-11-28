@@ -45,6 +45,13 @@ fn extension(name: &str) -> String {
         .unwrap_or_default()
 }
 
+/// Whether a file or folder of this name is compiled or packed Python
+/// (`__pycache__`, `.pyc`, `.pyo`, `.pyz`, `.zip`, `.whl`, `.egg`), which
+/// may not be under `notebook/`.
+pub fn is_packed_python(name: &str) -> bool {
+    name.eq_ignore_ascii_case("__pycache__") || PACKED.contains(&extension(name).as_str())
+}
+
 /// Every source file under `project`'s `notebook/`, as its `/`-separated
 /// path in the project (through a link, the link's path) and the SHA-256
 /// of its bytes; or why no cell may run. No `notebook/` is none. Blocking.
@@ -55,8 +62,11 @@ pub fn notebook_helpers(project: &Path) -> Result<Vec<(String, Vec<u8>)>, Worker
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
         Err(_) => return Err(refusal(NOTEBOOK_DIR, HelperIssue::Unreadable)),
     };
-    if meta.file_type().is_symlink() || !meta.is_dir() {
+    if meta.file_type().is_symlink() {
         return Err(refusal(NOTEBOOK_DIR, HelperIssue::Link));
+    }
+    if !meta.is_dir() {
+        return Err(refusal(NOTEBOOK_DIR, HelperIssue::NotAFolder));
     }
     let real_project = std::fs::canonicalize(project)
         .map_err(|_| refusal(&project.display().to_string(), HelperIssue::Unreadable))?;
@@ -353,5 +363,18 @@ mod tests {
         }
         let got = issue(notebook_helpers(project.path())).map(|(_, issue)| issue);
         assert_eq!(got, Some(HelperIssue::TooMany));
+    }
+
+    /// A notebook that is a file is named as one, not as a link.
+    #[test]
+    fn a_notebook_file_is_not_a_folder() {
+        let project = tempfile::tempdir().unwrap();
+        std::fs::write(project.path().join("notebook"), "x").unwrap();
+        assert_eq!(
+            issue(notebook_helpers(project.path())),
+            Some(("notebook".to_string(), HelperIssue::NotAFolder))
+        );
+        assert!(is_packed_python("results.ZIP") && is_packed_python("__pycache__"));
+        assert!(!is_packed_python("helpers.py") && !is_packed_python("scope.csv"));
     }
 }

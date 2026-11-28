@@ -18,11 +18,12 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
-use signex_notebook::cell::{CELL_WRITE_FOLDERS, MovedFile, WorkerProblem};
+use signex_notebook::cell::{CELL_OUTPUT_DIR, CELL_WRITE_FOLDERS, MovedFile, WorkerProblem};
 use signex_notebook::{DEFAULT_NOTEBOOK_FILE, NOTEBOOK_DIR};
 
 use crate::CellLimits;
 use crate::folders::{is_link, link_count, make_real_folder};
+use crate::helpers::is_packed_python;
 
 /// Where the sweep moves a Signex document a run left, inside the project:
 /// `<QUARANTINE>/<run>/<its path in the project>`. Outside every folder a
@@ -72,6 +73,10 @@ pub(crate) struct Snapshot {
     /// link): the run is refused before, and fails after (review of the
     /// 2026-11-28 rulings, M1).
     pub(crate) hard_linked: Option<PathBuf>,
+    /// Compiled or packed Python under `notebook/cell-output/` (review of
+    /// the 2026-11-28 rulings, minor 2): a new one fails the run that
+    /// wrote it, named, since no later run starts while it is there.
+    pub(crate) packed: std::collections::BTreeSet<PathBuf>,
 }
 
 /// The cell folders of `project` now, and the quarantine's bytes.
@@ -83,6 +88,7 @@ pub(crate) fn look(project: &Path) -> Snapshot {
             snapshot: &mut snapshot,
             seen: &mut seen,
             mark: true,
+            output: project.join(CELL_OUTPUT_DIR),
         };
         walk.folder(&project.join(folder), false);
     }
@@ -91,6 +97,7 @@ pub(crate) fn look(project: &Path) -> Snapshot {
         snapshot: &mut snapshot,
         seen: &mut seen,
         mark: false,
+        output: project.join(CELL_OUTPUT_DIR),
     };
     walk.folder(&project.join(QUARANTINE), false);
     snapshot.quarantine_bytes = snapshot.bytes.saturating_sub(before);
@@ -105,6 +112,8 @@ struct Walk<'a> {
     /// Whether entries are marked (the write folders) or only counted
     /// (the quarantine).
     mark: bool,
+    /// `notebook/cell-output/` of the project.
+    output: PathBuf,
 }
 
 impl Walk<'_> {
@@ -127,6 +136,12 @@ impl Walk<'_> {
             let kind = kind_of(&path, &meta, in_document);
             if meta.is_file() {
                 self.snapshot.bytes = self.snapshot.bytes.saturating_add(meta.len());
+            }
+            if self.mark
+                && path.starts_with(&self.output)
+                && is_packed_python(&entry.file_name().to_string_lossy())
+            {
+                self.snapshot.packed.insert(path.clone());
             }
             if self.mark && !meta.is_dir() && link_count(&meta) > 1 {
                 self.snapshot
@@ -342,9 +357,22 @@ pub(crate) fn sweep(
             gone,
         });
     }
-    // A hard link made during the run, inside a write folder (native code
-    // past the hook): it fails the cell, and the next run is refused
-    // until it is gone.
+    // Compiled or packed Python the cell wrote into notebook/cell-output/:
+    // no later run starts while it is there, so this run fails and names
+    // it (review of the 2026-11-28 rulings, minor 2).
+    if let Some(path) = after
+        .packed
+        .iter()
+        .find(|path| !before.packed.contains(*path))
+    {
+        return Some(WorkerProblem::PackedFileWritten {
+            path: path.display().to_string(),
+        });
+    }
+    // A hard link under a write folder after the run: no cell makes one
+    // (no link call in the seccomp allow-list, `os.link` refused by the
+    // hook), so this is a last check; it fails the cell, and the next run
+    // is refused until it is gone.
     if let Some(path) = &after.hard_linked {
         return Some(WorkerProblem::HardLinkedFile {
             path: path.display().to_string(),
@@ -696,6 +724,40 @@ mod tests {
         );
         assert!(std::fs::symlink_metadata(&link).is_err());
         assert!(std::fs::symlink_metadata(&fifo).is_err());
+    }
+
+    /// Review of the 2026-11-28 rulings, minor 2: compiled or packed Python
+    /// a cell wrote into `notebook/cell-output/` fails that run, named
+    /// (no later run starts while it is there); one already there before
+    /// is the pre-run check's to name.
+    #[test]
+    fn packed_python_a_cell_wrote_fails_its_run() {
+        let dir = project();
+        let out = dir.path().join("notebook/cell-output");
+        std::fs::create_dir_all(&out).unwrap();
+        std::fs::write(out.join("old.zip"), "x").unwrap();
+        let before = look(dir.path());
+        assert_eq!(swept(&dir, &before), None, "not new in this run");
+        for written in ["results.zip", "__pycache__", "helpers.pyc"] {
+            let before = look(dir.path());
+            let path = out.join(written);
+            if written == "__pycache__" {
+                std::fs::create_dir(&path).unwrap();
+            } else {
+                std::fs::write(&path, "x").unwrap();
+            }
+            assert_eq!(
+                swept(&dir, &before),
+                Some(WorkerProblem::PackedFileWritten {
+                    path: path.display().to_string()
+                }),
+                "{written}"
+            );
+        }
+        // Outside notebook/cell-output/ a zip is no import: not named here.
+        let before = look(dir.path());
+        std::fs::write(dir.path().join(".signex/cells/r.zip"), "x").unwrap();
+        assert_eq!(swept(&dir, &before), None);
     }
 
     /// Review of the 2026-11-28 rulings, M1: a hard link in a write folder

@@ -115,6 +115,20 @@ pub enum WorkerProblem {
     /// and M3).
     #[error("{}", helper_sentence(*.issue, .path))]
     HelperFiles { path: String, issue: HelperIssue },
+    /// The cell wrote compiled or packed Python under `notebook/` (in
+    /// `notebook/cell-output/`), which no run imports past: the run fails,
+    /// and no later one runs until the file is gone.
+    #[error(
+        "the cell wrote {path}, compiled or packed Python, which may not be under notebook/; delete it or move it out of notebook/, or no cell runs"
+    )]
+    PackedFileWritten { path: String },
+    /// The helper files under `notebook/` changed after the run's question
+    /// was answered (an earlier cell wrote one, or a pull did): this cell
+    /// does not run, and the next run asks again.
+    #[error(
+        "the Python files under notebook/ changed since the cells were allowed; run again to be asked"
+    )]
+    HelpersChanged,
 }
 
 /// Why the helper files under `notebook/` stop a run.
@@ -127,6 +141,8 @@ pub enum HelperIssue {
     TooLarge,
     /// A folder or file could not be read.
     Unreadable,
+    /// `notebook/` is a file, not a folder.
+    NotAFolder,
     /// `notebook/` is a link, or a link there leads out of the project
     /// (or nowhere) where a cell could import through it.
     Link,
@@ -141,7 +157,10 @@ fn helper_sentence(issue: HelperIssue, path: &str) -> String {
         HelperIssue::TooLarge => "holds Python files too large to check before cells run",
         HelperIssue::Unreadable => "could not be read to check it before cells run",
         HelperIssue::Link => "is a link that leads out of the project or nowhere",
-        HelperIssue::Bytecode => "is compiled or packed Python, which cells do not import",
+        HelperIssue::NotAFolder => "is a file where the notebook folder belongs",
+        HelperIssue::Bytecode => {
+            "is compiled or packed Python, which may not be under notebook/ (move it out of notebook/, or delete it if a cell made it)"
+        }
     };
     format!("{path} {why}; cells do not run")
 }
@@ -298,6 +317,10 @@ mod tests {
                 path: "notebook/__pycache__".into(),
                 issue: HelperIssue::Bytecode,
             },
+            WorkerProblem::PackedFileWritten {
+                path: "notebook/cell-output/r.zip".into(),
+            },
+            WorkerProblem::HelpersChanged,
         ];
         assert!(!not_its.iter().any(WorkerProblem::worker_may_send));
     }

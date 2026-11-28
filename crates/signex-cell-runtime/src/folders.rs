@@ -87,7 +87,10 @@ pub const MAX_CHECKED_ENTRIES: usize = 200_000;
 /// 2026-11-28 rulings, M1). Walks [`CELL_WRITE_FOLDERS`] without following
 /// a link, one folder at a time; a folder or entry that cannot be read, or
 /// more than [`MAX_CHECKED_ENTRIES`] entries, also stops the run. A cell
-/// cannot add such a link across folders (no `REFER` right: `EXDEV`), so
+/// makes no link itself, native code included: the seccomp allow-list has
+/// no `link`, `linkat`, `symlink` or `symlinkat`, the hook refuses
+/// `os.link`, and `notebook/` has no `REFER` or `MakeReg` right (the write
+/// folders have `REFER` among themselves, which no link call reaches), so
 /// this check before the run is what holds.
 pub fn hard_linked_file(project: &Path) -> Result<(), WorkerProblem> {
     let unreadable = |path: &Path| WorkerProblem::HelperFiles {
