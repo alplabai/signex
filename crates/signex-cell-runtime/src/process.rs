@@ -323,6 +323,10 @@ impl ProcessRunner {
             .env("OPENBLAS_NUM_THREADS", "1")
             .env("OMP_NUM_THREADS", "1")
             .env("MKL_NUM_THREADS", "1")
+            // One malloc arena for every thread: glibc reserves up to 64 MiB
+            // of address space per thread arena, so 14 threads filled the
+            // 1 GiB cap before the cell's 64-thread cap was reached.
+            .env("MALLOC_ARENA_MAX", "1")
             // Not the project: the libraries load from an empty folder of
             // the app's, so no file a received project ships (a
             // `matplotlibrc` Matplotlib would evaluate) is read before the
@@ -750,6 +754,12 @@ mod tests {
         let folders = AppFolders::make(&runner.runtime.root).unwrap();
         let command = runner.command(project.path(), &folders, 5);
         assert_eq!(command.get_current_dir(), Some(folders.start.as_path()));
+        // One malloc arena: 64 threads fit the 1 GiB address space.
+        let arena = command
+            .get_envs()
+            .find(|(key, _)| *key == "MALLOC_ARENA_MAX")
+            .and_then(|(_, value)| value);
+        assert_eq!(arena, Some(std::ffi::OsStr::new("1")));
         assert!(!folders.start.starts_with(project.path()));
         assert_ne!(folders.start, folders.settings);
         let planted = folders.start.join("matplotlibrc");

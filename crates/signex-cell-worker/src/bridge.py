@@ -20,6 +20,10 @@ import _signex_worker
 
 CELL_FILE = "<cell>"
 
+# The stack of each thread a cell starts (see `prepare`): deep enough for
+# Python's default recursion limit, small enough that 64 of them fit.
+CELL_THREAD_STACK = 1 << 20
+
 # The unit names of `signex_notebook::cell::Unit`, as pint names them.
 UNITS = {
     "ohm": "ohm",
@@ -177,6 +181,13 @@ def prepare(request_json):
             "kind": "SyntaxError",
             "message": str(wrong.msg),
         }
+    # A cell's threads get 1 MiB of stack each, not glibc's 8 MiB, and share
+    # one malloc arena (MALLOC_ARENA_MAX=1, set by the app): the 1 GiB
+    # address space then holds the libraries (~140 MiB) and the 64 threads
+    # a cell may start (~70 MiB), so the cap, not the memory, stops the 65th.
+    import threading
+
+    threading.stack_size(CELL_THREAD_STACK)
     # The start-up ran in an empty folder of the app's; the cell runs in
     # its project, where its relative paths are taken from.
     os.chdir(request["roots"]["project"])
