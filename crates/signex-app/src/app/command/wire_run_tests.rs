@@ -1068,7 +1068,10 @@ fn a_run_along_a_body_edge_does_not_cross_it() {
     assert_eq!(report["segments"].as_array().map(Vec::len), Some(1));
 }
 
-fn bytes_and_state(app: &Signex) -> (Vec<u8>, u64, bool, Option<u64>) {
+/// The document's bytes, revision and dirty flag, and how many lines this
+/// thread has logged. The count is this thread's, not the shared Messages
+/// ring, which every test running at the same time writes to (#2493).
+fn bytes_and_state(app: &Signex) -> (Vec<u8>, u64, bool, u64) {
     let path = app
         .document_state
         .edit_path()
@@ -1078,7 +1081,7 @@ fn bytes_and_state(app: &Signex) -> (Vec<u8>, u64, bool, Option<u64>) {
         serde_json::to_vec(&document(app)).unwrap(),
         app.document_state.engines[&path].revision(),
         app.document_state.is_document_dirty(&path),
-        crate::diagnostics::newest_entry_id(),
+        crate::diagnostics::said_on_this_thread(),
     )
 }
 
