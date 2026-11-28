@@ -504,11 +504,13 @@ variant-edit-foot-differs = Pins or footprint differ: check the wiring and the b
 variant-edit-apply = Apply to { $variant }
 # Messages line after Apply (#3139): the part by its part number; without
 # one, by its value and its library row's internal number ($row), by the
-# row's number alone, or by its value alone.
+# row's number alone, or by its value alone; with none of them, as the
+# alternate part.
 variant-edit-alternate-done = { $part } uses { $mpn } in { $variant }.
 variant-edit-alternate-done-row = { $part } uses { $value } (row { $row }) in { $variant }.
 variant-edit-alternate-done-row-only = { $part } uses row { $row } in { $variant }.
 variant-edit-alternate-done-value = { $part } uses { $value } in { $variant }.
+variant-edit-alternate-done-unnamed = { $part } uses the alternate part in { $variant }.
 # The Edit value popover (mockup row 209).
 variant-edit-value-title = Edit value for this variant
 variant-edit-value-where = { $part } · { $variant }

@@ -240,7 +240,7 @@ impl Signex {
 
 /// The Messages line for an applied alternate (#3139): the part is named by
 /// its part number, else by its value and its row's internal number, else by
-/// its value alone.
+/// its value alone, else as "the alternate part".
 pub(super) fn alternate_done(
     i18n: &I18n,
     designator: &str,
@@ -277,12 +277,19 @@ pub(super) fn alternate_done(
             "row" => row,
             "variant" => variant
         )
-    } else {
+    } else if !value.is_empty() {
         t!(
             i18n,
             ids::VARIANT_EDIT_ALTERNATE_DONE_VALUE,
             "part" => designator,
             "value" => value,
+            "variant" => variant
+        )
+    } else {
+        t!(
+            i18n,
+            ids::VARIANT_EDIT_ALTERNATE_DONE_UNNAMED,
+            "part" => designator,
             "variant" => variant
         )
     };

@@ -42,3 +42,13 @@ fn a_row_without_a_part_number_is_named_by_its_value_and_row() {
 fn a_row_without_a_part_number_or_internal_number_is_named_by_its_value() {
     assert_eq!(line("", "", "10k"), "R1 uses 10k in Variant 1.");
 }
+
+/// Caner (2026-11-28): with no part number, internal number or value the
+/// line still says what happened.
+#[test]
+fn a_row_with_no_part_number_internal_number_or_value_is_the_alternate_part() {
+    assert_eq!(
+        line(" ", "", " "),
+        "R1 uses the alternate part in Variant 1."
+    );
+}
