@@ -54,6 +54,8 @@ sketch-canvas-menu-unsuppress = Unsuppress
 sketch-canvas-menu-suppress-why = A board sketch cannot suppress a constraint yet.
 sketch-canvas-menu-select-entities = Select constrained entities
 sketch-canvas-menu-show-conflicts = Show conflicts
+# Why Show conflicts is greyed (#3015).
+sketch-canvas-menu-show-conflicts-none = No conflicts
 sketch-canvas-menu-delete = Delete
 
 ## Constraint names in the menu header.

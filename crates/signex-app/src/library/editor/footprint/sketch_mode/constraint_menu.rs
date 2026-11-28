@@ -4,7 +4,7 @@
 //! (dimensions only; a reference dimension shows Make driving instead and
 //! greys the value rows), Suppress (Unsuppress on a suppressed constraint;
 //! greyed on a board sketch), Select constrained entities, Show conflicts
-//! (only when the constraint is in one), Delete. A pattern glyph
+//! (greyed, "No conflicts", when the constraint is in none), Delete. A pattern glyph
 //! opens the same card with the pattern's rows: one Edit row per value,
 //! then Delete pattern; a mirror glyph offers only Delete mirror. Greyed
 //! rows carry a tooltip that says why. Drawn with the shared dropdown
@@ -268,6 +268,22 @@ fn suppress_row(id: ConstraintId, sketch: &SketchData, host: SketchHost) -> Menu
     )
 }
 
+/// Show conflicts (#3015): selects and frames the conflict; greyed with
+/// "No conflicts" when the constraint is in none.
+fn show_conflicts_row(id: ConstraintId, in_conflict: bool) -> MenuRow {
+    if in_conflict {
+        MenuRow::new(
+            ids::SKETCH_CANVAS_MENU_SHOW_CONFLICTS,
+            SketchCanvasMsg::ConflictsShown(id),
+        )
+    } else {
+        MenuRow::greyed(
+            ids::SKETCH_CANVAS_MENU_SHOW_CONFLICTS,
+            Why::plain(ids::SKETCH_CANVAS_MENU_SHOW_CONFLICTS_NONE),
+        )
+    }
+}
+
 /// [`constraint_rows`] for a dimension reading the parameter `bound`.
 fn rows_bound_to(
     id: ConstraintId,
@@ -289,12 +305,7 @@ fn rows_bound_to(
         ids::SKETCH_CANVAS_MENU_SELECT_ENTITIES,
         SketchCanvasMsg::ConstrainedEntitiesSelected(id),
     ));
-    if context.in_conflict {
-        rows.push(MenuRow::new(
-            ids::SKETCH_CANVAS_MENU_SHOW_CONFLICTS,
-            SketchCanvasMsg::ConflictsShown(id),
-        ));
-    }
+    rows.push(show_conflicts_row(id, context.in_conflict));
     let mut delete = MenuRow::new(
         ids::SKETCH_CANVAS_MENU_DELETE,
         SketchCanvasMsg::ConstraintDeleted(id),
@@ -525,6 +536,7 @@ mod tests {
                 ids::SKETCH_CANVAS_MENU_CONVERT_REFERENCE,
                 ids::SKETCH_CANVAS_MENU_SUPPRESS,
                 ids::SKETCH_CANVAS_MENU_SELECT_ENTITIES,
+                ids::SKETCH_CANVAS_MENU_SHOW_CONFLICTS,
                 ids::SKETCH_CANVAS_MENU_DELETE,
             ]
         );
@@ -541,27 +553,35 @@ mod tests {
             [
                 ids::SKETCH_CANVAS_MENU_SUPPRESS,
                 ids::SKETCH_CANVAS_MENU_SELECT_ENTITIES,
+                ids::SKETCH_CANVAS_MENU_SHOW_CONFLICTS,
                 ids::SKETCH_CANVAS_MENU_DELETE,
             ]
         );
     }
 
+    /// #3015 (Q3): Show conflicts is always on the menu; with no conflict
+    /// it is greyed and says "No conflicts".
     #[test]
-    fn show_conflicts_appears_only_for_a_constraint_in_conflict() {
+    fn show_conflicts_is_greyed_with_no_conflicts_and_works_in_one() {
         let id = ConstraintId::new();
         let sketch = SketchData::default();
         let kind = distance(DimTarget::Literal(1.0));
-        let has = |rows: Vec<MenuRow>| {
-            rows.iter()
-                .any(|r| r.label == ids::SKETCH_CANVAS_MENU_SHOW_CONFLICTS)
+        let row = |in_conflict| {
+            constraint_rows(id, &kind, &sketch, on_footprint(in_conflict))
+                .into_iter()
+                .find(|r| r.label == ids::SKETCH_CANVAS_MENU_SHOW_CONFLICTS)
+                .expect("Show conflicts is on the menu")
         };
-        assert!(!has(constraint_rows(
-            id,
-            &kind,
-            &sketch,
-            on_footprint(false)
-        )));
-        assert!(has(constraint_rows(id, &kind, &sketch, on_footprint(true))));
+        let none = row(false);
+        assert_eq!(none.action, None);
+        assert_eq!(
+            none.why,
+            Some(Why::plain(ids::SKETCH_CANVAS_MENU_SHOW_CONFLICTS_NONE))
+        );
+        assert_eq!(
+            row(true).action,
+            Some(MenuAction::Canvas(SketchCanvasMsg::ConflictsShown(id)))
+        );
     }
 
     /// #2687 (Q2): Suppress on a constraint, Unsuppress on a suppressed one;
@@ -692,6 +712,7 @@ mod tests {
                 ids::SKETCH_CANVAS_MENU_MAKE_DRIVING,
                 ids::SKETCH_CANVAS_MENU_SUPPRESS,
                 ids::SKETCH_CANVAS_MENU_SELECT_ENTITIES,
+                ids::SKETCH_CANVAS_MENU_SHOW_CONFLICTS,
                 ids::SKETCH_CANVAS_MENU_DELETE,
             ]
         );

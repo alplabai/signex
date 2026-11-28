@@ -450,10 +450,16 @@ A right-click on a constraint's glyph or value (Select tool) opens one
 menu at the click: Edit value, Make parameter and Convert to reference
 (dimensions only; a reference shows Make driving instead, see
 [Reference dimensions](#reference-dimensions)), Suppress (Unsuppress on a
-suppressed constraint), Select constrained entities, Show conflicts (only
-when the constraint is in a conflict; it selects every entity of the
-conflict) and Delete. Make parameter hands the dimension to the sketch
-parameters table, and is greyed when the value already is a parameter.
+suppressed constraint), Select constrained entities, Show conflicts and
+Delete. Make parameter hands the dimension to the sketch parameters
+table, and is greyed when the value already is a parameter.
+
+Show conflicts (Caner 2026-11-28, #3015) selects the entities of every
+constraint in the conflict set the Over-constrained readout counts (the
+last solve's over-constrained constraints and the last rejected edit's)
+and frames them: the next fit takes their extent
+(`SketchData::extent_mm`, 1 mm margin) through `fit_pending`. With no
+conflict the row is greyed with the reason "No conflicts".
 
 Suppress (Caner 2026-11-28, #2687) switches the constraint off as one undo
 step, solved and baked like every sketch edit; Unsuppress switches it on

@@ -49,7 +49,8 @@ pub enum SketchCanvasMsg {
     MenuClosed,
     /// Select constrained entities.
     ConstrainedEntitiesSelected(ConstraintId),
-    /// Show conflicts: select every entity of the conflict.
+    /// Show conflicts: select the entities of every constraint in the
+    /// conflict and frame them.
     ConflictsShown(ConstraintId),
     /// Suppress (`suppressed`) or Unsuppress, from the menu or the
     /// Properties constraint row (#2687).

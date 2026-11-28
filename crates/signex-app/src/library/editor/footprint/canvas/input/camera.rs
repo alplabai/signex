@@ -68,7 +68,9 @@ impl FootprintCanvas<'_> {
         bounds: Rectangle,
     ) -> Option<canvas::Action<LibraryMessage>> {
         if self.state.fit_pending && bounds.width > 0.0 && bounds.height > 0.0 {
-            if let Some(bbox) = self.fit_bbox_mm() {
+            // Show conflicts frames its entities, not the whole content.
+            let frame = self.state.sketch_overlay.frame_mm;
+            if let Some(bbox) = frame.or_else(|| self.fit_bbox_mm()) {
                 self.fit_clear_of_chrome(cstate, bbox, bounds);
             } else {
                 cstate.offset = Point::new(bounds.width / 2.0, bounds.height / 2.0);
