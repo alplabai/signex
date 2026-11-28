@@ -982,22 +982,24 @@ fn a_hard_link_into_the_notebook_runs_no_cell() {
 fn bytecode_and_zips_a_project_ships_do_not_import() {
     let rt = needs_runtime!("bytecode_and_zips_a_project_ships_do_not_import");
     let project = Project::new();
-    // The runtime's own bytecode and zip, made by a cell in its folder.
+    // The runtime's own bytecode and zip, made by a cell in .signex/cells/:
+    // packed Python a cell writes under notebook/cell-output/ fails its run.
+    std::fs::create_dir_all(project.path(".signex/cells")).unwrap();
     let made = run(
         rt.clone(),
         &project,
         "import py_compile, zipfile, sys\n\
-         open('notebook/cell-output/helpers.py', 'w').write('X = 2\\n')\n\
-         py_compile.compile('notebook/cell-output/helpers.py', \
-         cfile='notebook/cell-output/helpers.pyc', doraise=True, \
+         open('.signex/cells/helpers.py', 'w').write('X = 2\\n')\n\
+         py_compile.compile('.signex/cells/helpers.py', \
+         cfile='.signex/cells/helpers.pyc', doraise=True, \
          invalidation_mode=py_compile.PycInvalidationMode.UNCHECKED_HASH)\n\
-         with zipfile.ZipFile('notebook/cell-output/z.zip', 'w') as z:\n    \
+         with zipfile.ZipFile('.signex/cells/z.zip', 'w') as z:\n    \
          z.writestr('zipped.py', 'X = 3\\n')\n\
          print(f'cpython-{sys.version_info[0]}{sys.version_info[1]}')",
     );
     assert_eq!(made.error, None, "{made:?}");
     let tag = made.stdout.trim().to_string();
-    let out = project.path("notebook/cell-output");
+    let out = project.path(".signex/cells");
     let bytecode = std::fs::read(out.join("helpers.pyc")).unwrap();
     let zipped = std::fs::read(out.join("z.zip")).unwrap();
     for name in ["helpers.py", "helpers.pyc", "z.zip"] {

@@ -566,7 +566,6 @@ fn read_capped<R: Read + Send + 'static>(
 ) -> std::thread::JoinHandle<Vec<u8>> {
     // A blocking pipe read of the worker, on the run's own thread pool
     // thread: the worker would stall on a full pipe if nobody drained it.
-    // ast-grep-ignore: no-raw-spawn
     std::thread::spawn(move || {
         let mut kept = Vec::new();
         if let Some(pipe) = pipe {
@@ -587,7 +586,6 @@ fn read_capped<R: Read + Send + 'static>(
 fn tail<R: Read + Send + 'static>(pipe: Option<R>) -> Arc<Mutex<Vec<u8>>> {
     let kept = Arc::new(Mutex::new(Vec::new()));
     let shared = kept.clone();
-    // ast-grep-ignore: no-raw-spawn
     std::thread::spawn(move || {
         let Some(mut pipe) = pipe else {
             return;

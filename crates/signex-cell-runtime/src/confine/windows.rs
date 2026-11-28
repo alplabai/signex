@@ -98,7 +98,7 @@ pub(crate) fn limit_error(
     _cpu: std::time::Duration,
 ) -> Option<CellError> {
     let code = u32::from_ne_bytes(status.code()?.to_ne_bytes());
-    OUT_OF_MEMORY.contains(&code).then(|| CellError::Worker {
+    OUT_OF_MEMORY.contains(&code).then_some(CellError::Worker {
         problem: WorkerProblem::MemoryCap {
             mib: limits.memory_bytes >> 20,
         },
