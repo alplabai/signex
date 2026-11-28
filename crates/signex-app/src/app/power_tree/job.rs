@@ -13,7 +13,7 @@ use signex_types::schematic::Symbol;
 
 use super::answer::{AnswerContext, power_tree_answer};
 use crate::app::Signex;
-use crate::app::core::block_diagram_panes::PowerTreeRead;
+use crate::app::core::power_tree_read::PowerTreeRead;
 use crate::app::project_sheets::{
     OpenSheets, assemble_project_sheets_guarded_from, open_sheets_snapshot, project_graph_quiet,
     project_pages, project_root_sheet_path, project_roots, sheet_key_with, stitch_issue_message,

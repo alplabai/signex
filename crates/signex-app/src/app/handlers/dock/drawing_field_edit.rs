@@ -130,6 +130,17 @@ impl Signex {
         self.project_events(vec![event], scope);
     }
 
+    /// [`Self::commit_live_drawing_edit`] when the open edit is on a sheet
+    /// `matches` picks: the settle a save of that sheet runs first.
+    pub(crate) fn commit_live_drawing_edit_where(
+        &mut self,
+        matches: impl Fn(&std::path::Path) -> bool,
+    ) {
+        if (self.document_view.live_drawing_edit.as_ref()).is_some_and(|l| matches(&l.path)) {
+            self.commit_live_drawing_edit();
+        }
+    }
+
     /// End the open edit. A box that reads lands it as one undo step and
     /// marks the sheet. A box that does not read never commits its last good
     /// preview: the sheet goes back, refused text stays to be fixed. `true`
