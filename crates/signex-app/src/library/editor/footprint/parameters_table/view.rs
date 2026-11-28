@@ -2,9 +2,9 @@
 //! Used by, a row menu, the autocomplete under the row being typed, the
 //! in-use delete prompt, and Add parameter; under the rows, the live bake
 //! preview with its driving dimensions beside Live checks
-//! (`preview_canvas`), the preview taking the room left. A panel over the
-//! whole canvas, under the sketch info bar and above the sketch mode bar,
-//! not a card over the drawing; empty while closed.
+//! (`preview_canvas`). Docked at the bottom of the canvas area (Caner
+//! 2026-11-28, #3244): the canvas shrinks above it and keeps the sketch mode
+//! bar; nothing is drawn over the canvas. Absent while closed.
 
 use std::path::PathBuf;
 
@@ -38,15 +38,12 @@ const MENU_EM: f32 = 2.0;
 /// The tallest the row list grows, in body heights; the rows scroll
 /// sooner so the live preview keeps its room.
 const ROWS_MAX_EM: f32 = 18.0;
-/// The panel's distance from the canvas top: under the mode switcher and
-/// the sketch info bar.
+/// The chrome's height at the canvas top, under the mode switcher and the
+/// sketch info bar: an overlay placed lower leaves them in sight.
 pub const TOP_CLEARANCE_EM: f32 = 7.0;
-/// The panel's distance from the canvas bottom: the sketch mode bar
-/// (Bake preview · Discard changes · Bake) and a gap, so the bar stays in
-/// reach on both hosts.
-const fn bottom_clearance() -> f32 {
-    crate::library::editor::standalone::sketch_exit::mode_bar_reach() + SP.m
-}
+/// Height shares of the canvas and the docked table.
+const CANVAS_PORTION: u16 = 1;
+const TABLE_PORTION: u16 = 1;
 
 /// Builds the messages the card sends, for the editor at `path`.
 #[derive(Clone)]
@@ -96,15 +93,36 @@ impl Look {
     }
 }
 
-/// The table panel, or nothing while it is closed.
-pub fn overlay<'a>(
+/// The table panel docked under `above` (the canvas with its overlays and
+/// the sketch mode bar), each taking a share of the height, or `above`
+/// alone while the table is closed (Caner 2026-11-28, #3244).
+pub fn dock_under<'a, M: 'a>(
+    above: Element<'a, M>,
+    table: Option<Element<'a, M>>,
+) -> Element<'a, M> {
+    let Some(table) = table else {
+        return above;
+    };
+    column![
+        container(above)
+            .width(Length::Fill)
+            .height(Length::FillPortion(CANVAS_PORTION)),
+        container(table)
+            .width(Length::Fill)
+            .height(Length::FillPortion(TABLE_PORTION)),
+    ]
+    .width(Length::Fill)
+    .height(Length::Fill)
+    .boxed()
+}
+
+/// The table panel, or `None` while it is closed.
+pub fn panel<'a>(
     editor: &'a FootprintDocument,
     tokens: &'a ThemeTokens,
     i18n: &I18n,
-) -> Element<'a, LibraryMessage> {
-    let Some(table) = editor.state.parameters_table.as_deref() else {
-        return Space::new().boxed();
-    };
+) -> Option<Element<'a, LibraryMessage>> {
+    let table = editor.state.parameters_table.as_deref()?;
     let send = Sender(editor.path.clone());
     let look = Look::of(tokens);
     let rows = rows_of(editor);
@@ -134,26 +152,18 @@ pub fn overlay<'a>(
     card = card.push(super::preview_canvas::live_row(
         editor, problems, look, tokens, i18n,
     ));
-    // Opaque: a press or a wheel on the panel never reaches the sketch
-    // canvas under it (an invisible click would draw or select there).
-    let panel = opaque(
-        container(card)
-            .padding(SP.l)
-            .width(Length::Fill)
-            .height(Length::Fill)
-            .style(crate::styles::card(tokens)),
+    // Opaque: a press or a wheel on the panel stays in it.
+    Some(
+        opaque(
+            container(card)
+                .padding(SP.l)
+                .width(Length::Fill)
+                .height(Length::Fill)
+                .style(crate::styles::card(tokens)),
+        )
+        .capture_scroll(true)
+        .boxed(),
     )
-    .capture_scroll(true)
-    .boxed();
-    container(column![
-        Space::new().height(TS.body * TOP_CLEARANCE_EM),
-        panel,
-        Space::new().height(bottom_clearance()),
-    ])
-    .padding([0.0, SP.m])
-    .width(Length::Fill)
-    .height(Length::Fill)
-    .boxed()
 }
 
 /// The Live checks line of every row in error, in row order.

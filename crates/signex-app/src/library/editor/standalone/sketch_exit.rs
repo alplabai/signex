@@ -37,13 +37,6 @@ pub(crate) const PREVIEW_CARD_MAX_EM: f32 = 26.0;
 /// The mode bar's distance from the canvas edges, on both hosts.
 pub(crate) const MODE_BAR_INSET: f32 = SP.xl;
 
-/// How far the mode bar reaches up from the canvas bottom: its inset, its
-/// own padding and a row of dialog buttons. An overlay that ends this far
-/// up leaves the bar in reach.
-pub(crate) const fn mode_bar_reach() -> f32 {
-    MODE_BAR_INSET + 2.0 * SP.s + crate::styles::ChromeMetrics::DEFAULT.button
-}
-
 /// The messages the mode bar sends; the host decides what they mean.
 pub struct ModeBarMessages<M> {
     pub preview: M,

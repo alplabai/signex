@@ -385,7 +385,12 @@ solve's numbers would be read with the table's new units (Caner,
 2026-11-27, #2859). Live checks sits beside it,
 parameter errors first.
 
-**The table** is a card over the canvas with one row per parameter:
+**The table** docks at the bottom of the canvas area (Caner, 2026-11-28,
+#3244): the canvas shrinks above it and keeps the sketch mode bar, and
+nothing of the table is drawn over the canvas, on the footprint and the
+board sketch alike. Value stays on one line; a value too long for its
+column is cut with an ellipsis, and a row in error shows its whole
+"N last good" in a tooltip. The table has one row per parameter:
 
 - **Name**, **Expression**, **Value**, **Unit** (mm, deg or count, the unit
   family the expression resolves to) and **Used by** (the parameters,
