@@ -148,9 +148,21 @@ fn a_selection_step_a_copy_and_a_check_still_run_headless() {
     run_probe("selection_copy_check");
 }
 
+/// Shards of the `Runs` rows, each probed in its own child process at the
+/// same time: every row boots a fresh app, and in one process the rows took
+/// past CI's per-test limit on a slower runner. Every row is still checked.
+const RUNS_ROW_SHARDS: usize = 6;
+
 #[test]
 fn every_running_command_changes_something_when_it_reports_ran() {
-    run_probe("runs_rows");
+    let shards: Vec<_> = (0..RUNS_ROW_SHARDS)
+        .map(|shard| std::thread::spawn(move || run_probe(&format!("runs_rows_{shard}"))))
+        .collect();
+    for shard in shards {
+        if let Err(panic) = shard.join() {
+            std::panic::resume_unwind(panic);
+        }
+    }
 }
 
 #[test]
@@ -167,8 +179,14 @@ fn probe() {
         "every_window_only" => every_window_only(),
         "document_effect" => document_effect(),
         "selection_copy_check" => selection_copy_check(),
-        "runs_rows" => runs_rows_do_their_work(),
-        other => panic!("unknown scenario {other}"),
+        "runs_rows" => runs_rows_do_their_work(0, 1),
+        other => match other
+            .strip_prefix("runs_rows_")
+            .and_then(|n| n.parse().ok())
+        {
+            Some(shard) => runs_rows_do_their_work(shard, RUNS_ROW_SHARDS),
+            None => panic!("unknown scenario {other}"),
+        },
     }
 }
 
@@ -343,11 +361,15 @@ fn selection_copy_check() {
 /// content and a selection: one that reports `Ran` must have changed the
 /// document, the selection or the clipboard. A `Ran` whose only trace is a
 /// dropped window or a dialog flag is a fake one: classify it window only.
-fn runs_rows_do_their_work() {
+/// `shard` of `of`: the rows whose index among the `Runs` rows leaves that
+/// remainder, so the shards together cover every row once.
+fn runs_rows_do_their_work(shard: usize, of: usize) {
     let mut fakes = Vec::new();
-    for name in all_command_ids() {
-        let meta = metadata_for_str(name).expect("row");
-        if meta.headless_use() != Some(HeadlessUse::Runs) {
+    let runs_rows = all_command_ids().into_iter().filter(|name| {
+        metadata_for_str(name).expect("row").headless_use() == Some(HeadlessUse::Runs)
+    });
+    for (index, name) in runs_rows.enumerate() {
+        if index % of != shard {
             continue;
         }
         let mut session = Session::boot();
