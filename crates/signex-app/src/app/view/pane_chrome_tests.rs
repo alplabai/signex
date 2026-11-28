@@ -116,6 +116,8 @@ fn the_pane_menu_runs_its_rows_and_closes_outside() {
 #[test]
 fn esc_closes_the_pane_menu_and_keeps_the_tool() {
     let mut app = split_app();
+    // The first-run tour sits above the pane menu on the ladder.
+    app.ui_state.first_run_tour_open = false;
     let main = app.ui_state.main_window_id.expect("main");
     app.interaction_state.current_tool = crate::app::Tool::Wire;
     app.ui_state.workspace_layouts.panes.menu = Some(0);

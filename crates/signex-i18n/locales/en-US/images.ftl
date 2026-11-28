@@ -25,7 +25,7 @@ images-refusal-external = the SVG refers to something outside itself ({ $referen
 images-refusal-unreadable = the file could not be read ({ $error })
 images-refusal-changed = the file changed since it was placed
 images-refusal-not-a-file = the path is not a regular file
-images-refusal-jpeg-colour = the JPEG is not in greyscale or RGB colour (a CMYK JPEG cannot be printed faithfully)
+images-refusal-jpeg-colour = the JPEG is not in greyscale or RGB color (a CMYK JPEG cannot be printed faithfully)
 
 ## Copy on save and a missing file
 # { $file } is the project-relative path the image is copied to.

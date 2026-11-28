@@ -260,6 +260,8 @@ fn open_editor(app: &mut Signex) {
 fn esc_cancels_the_editor_after_a_toolbar_press() {
     let dir = tempfile::tempdir().expect("tempdir");
     let mut app = app_with(dir.path(), rich_note("hot loop"));
+    // The first-run tour sits above the note editor on the ladder.
+    app.ui_state.first_run_tour_open = false;
     open_editor(&mut app);
     send(&mut app, RichNoteMsg::WrapPressed(Wrap::Bold).into());
     assert!(app.ui_state.rich_notes.editor.is_some());
