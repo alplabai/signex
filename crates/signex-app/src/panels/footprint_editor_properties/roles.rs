@@ -97,9 +97,24 @@ fn profile_rows<'a>(
     col
 }
 
-/// "Profile 2 · 4 edges", or "Pad 1 profile · 4 edges" for a pad's profile;
+/// "Profile 2 · 4 edges", or "Pad 1 profile · 4 edges" for a pad's profile,
+/// with "· pattern of 4" when a pattern repeats it (mockup row 179e);
 /// `index` counts the profiles from one.
 pub(super) fn profile_name(cx: Ctx<'_, '_>, index: usize, profile: &ProfileRoleRow) -> String {
+    let name = own_name(cx, index, profile);
+    match profile.instances {
+        Some(count) => t!(
+            cx.i18n,
+            ids::SKETCH_BAKE_ROLES_PATTERN,
+            "profile" => name,
+            "count" => count
+        )
+        .into_string(),
+        None => name,
+    }
+}
+
+fn own_name(cx: Ctx<'_, '_>, index: usize, profile: &ProfileRoleRow) -> String {
     let i18n = cx.i18n;
     match &profile.pad_number {
         Some(number) => t!(

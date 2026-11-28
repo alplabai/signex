@@ -11,17 +11,24 @@ use signex_sketch::entity::{Entity, EntityKind};
 use signex_sketch::id::SketchEntityId;
 use signex_sketch::plane::{Plane, PlaneId, PlaneKind};
 
-use super::tests::{send, sketch_edit, sketching_off_grid};
-use crate::app::{BoardSketchMsg, Message, PcbMsg, Signex};
+use super::tests::{board_sketch_data, send, sketch_edit, sketching_off_grid};
+use crate::app::{BoardSketchMsg, EditMsg, Message, PcbMsg, Signex};
 use crate::layout_probe;
+use crate::library::editor::footprint::parameters_table::SketchParametersMsg;
 use crate::library::editor::footprint::sketch_dispatch::apply_sketch_edit_with_warnings;
 use crate::library::editor::footprint::sketch_mode::{SketchCanvasMsg, SketchEdit};
 use crate::library::editor::footprint::sketch_warning::{BakeWarning, SketchWarning};
 use crate::library::messages::FootprintEditorMsg;
+use crate::panels::ArrayParamField;
 
 /// A mounting hole circle at (3.5, 3.5) and its 2 x 2 pattern spaced by
 /// `board_w - 2*hole_inset` and `board_h - 2*hole_inset`.
 fn hole_pattern() -> (SketchData, ArrayId) {
+    hole_pattern_spaced("board_w - 2*hole_inset", "board_h - 2*hole_inset")
+}
+
+/// [`hole_pattern`] with the spacing `dx` and `dy`.
+fn hole_pattern_spaced(dx: &str, dy: &str) -> (SketchData, ArrayId) {
     let plane = PlaneId::new();
     let mut data = SketchData::default();
     data.planes.push(Plane {
@@ -55,8 +62,8 @@ fn hole_pattern() -> (SketchData, ArrayId) {
             source: circle,
             nx_expr: "2".into(),
             ny_expr: "2".into(),
-            dx_expr: "board_w - 2*hole_inset".into(),
-            dy_expr: "board_h - 2*hole_inset".into(),
+            dx_expr: dx.into(),
+            dy_expr: dy.into(),
             depopulation: None,
         },
         numbering: NumberingScheme::default(),
@@ -67,9 +74,16 @@ fn hole_pattern() -> (SketchData, ArrayId) {
 /// The board in sketch mode on [`hole_pattern`], with the pattern's glyph
 /// clicked.
 fn pattern_selected() -> (Signex, tempfile::TempDir) {
+    let (app, tmp, _) = pattern_selected_on(hole_pattern());
+    (app, tmp)
+}
+
+/// The board in sketch mode on `sketch`, with its pattern's glyph clicked;
+/// the pattern's id last.
+fn pattern_selected_on(sketch: (SketchData, ArrayId)) -> (Signex, tempfile::TempDir, ArrayId) {
     let (mut app, tmp) = sketching_off_grid();
     let path = app.active_tab_path().expect("the board tab");
-    let (data, pattern) = hole_pattern();
+    let (data, pattern) = sketch;
     {
         let session = app.interaction_state.board_sketch.as_mut().expect("on");
         let editor = &mut session.editor;
@@ -77,13 +91,14 @@ fn pattern_selected() -> (Signex, tempfile::TempDir) {
         editor.with_parts(|state, primitive| {
             apply_sketch_edit_with_warnings(state, primitive, SketchEdit::ForceRebuild);
         });
+        editor.mark_saved();
     }
     sketch_edit(
         &mut app,
         &path,
         FootprintEditorMsg::SketchCanvas(SketchCanvasMsg::PatternSelected(Some(pattern))),
     );
-    (app, tmp)
+    (app, tmp, pattern)
 }
 
 fn properties_texts(app: &Signex) -> Vec<String> {
@@ -150,4 +165,163 @@ fn a_board_hole_pattern_bakes_a_hole_per_instance_without_a_pad_warning() {
         }
         other => panic!("the preview writes: {other:?}"),
     }
+}
+
+/// #3243: with the pattern selected, Properties shows the Rectangular
+/// pattern section with its counts and Bake as names the holes the pattern
+/// bakes into, in both Graphite themes.
+#[test]
+fn the_pattern_section_and_bake_as_count_the_holes_in_both_themes() {
+    use signex_types::theme::ThemeId;
+    let (mut app, _tmp) = pattern_selected();
+    let mut papers = Vec::new();
+    for theme in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
+        app.ui_state.theme_id = theme;
+        app.document_view.panel_ctx.tokens = app.tokens_for(theme);
+        papers.push(app.document_view.panel_ctx.tokens.paper);
+        let texts = properties_texts(&app);
+        for shown in [
+            "Rectangular pattern",
+            "4 instances",
+            "Bakes into 4 holes",
+            "Count",
+            "Spacing X",
+            "Spacing Y",
+            "Bake as",
+            "Profile 1 · 1 edge · pattern of 4",
+        ] {
+            assert!(texts.iter().any(|t| t == shown), "{theme:?} {shown:?}: {texts:#?}");
+        }
+        assert!(
+            !texts.iter().any(|t| t == "Profile 1 · 1 edge"),
+            "{theme:?}: the row counts the pattern: {texts:#?}"
+        );
+    }
+    assert_ne!(papers[0], papers[1], "two themes were drawn");
+}
+
+/// The baked hole centres, sorted, in micrometres.
+fn baked_centres(app: &Signex) -> Vec<(i64, i64)> {
+    let data = board_sketch_data(app);
+    let baked = signex_bake::board::bake_board(&data, &[]).expect("the sketch bakes");
+    let um = |v: f64| (v * 1000.0).round() as i64;
+    let mut at: Vec<(i64, i64)> = baked
+        .holes
+        .iter()
+        .map(|h| (um(h.position.x), um(h.position.y)))
+        .collect();
+    at.sort_unstable();
+    at
+}
+
+/// The distinct column and row positions of the baked holes, in micrometres.
+fn columns_and_rows(app: &Signex) -> (Vec<i64>, Vec<i64>) {
+    let at = baked_centres(app);
+    let mut xs: Vec<i64> = at.iter().map(|p| p.0).collect();
+    let mut ys: Vec<i64> = at.iter().map(|p| p.1).collect();
+    xs.sort_unstable();
+    xs.dedup();
+    ys.sort_unstable();
+    ys.dedup();
+    (xs, ys)
+}
+
+fn panel(app: &mut Signex, msg: crate::panels::PanelMsg) {
+    send(app, Message::Dock(crate::dock::DockMessage::Panel(msg)));
+}
+
+fn edit_pattern(app: &mut Signex, array_id: ArrayId, field: ArrayParamField, value: &str) {
+    panel(
+        app,
+        crate::panels::PanelMsg::FpEditorEditArrayParam {
+            array_id,
+            field,
+            value: value.into(),
+        },
+    );
+}
+
+fn grid_exprs(app: &Signex) -> [String; 4] {
+    let data = board_sketch_data(app);
+    match &data.arrays[0].kind {
+        ArrayKind::Grid {
+            nx_expr,
+            ny_expr,
+            dx_expr,
+            dy_expr,
+            ..
+        } => [
+            nx_expr.clone(),
+            ny_expr.clone(),
+            dx_expr.clone(),
+            dy_expr.clone(),
+        ],
+        other => panic!("a grid: {other:?}"),
+    }
+}
+
+/// #3243: Spacing X bound to the size parameters through the form moves the
+/// baked holes, and so does a later edit of `board_w`; each edit undoes on
+/// its own.
+#[test]
+fn a_spacing_bound_to_a_parameter_moves_the_baked_holes_and_each_edit_undoes() {
+    let (mut app, _tmp, pattern) = pattern_selected_on(hole_pattern_spaced("5mm", "5mm"));
+    let path = app.active_tab_path().expect("the board tab");
+    let x0 = columns_and_rows(&app).0[0];
+    assert_eq!(columns_and_rows(&app).0, [x0, x0 + 5_000]);
+
+    edit_pattern(&mut app, pattern, ArrayParamField::GridDxExpr, "board_w - 2*hole_inset");
+    assert_eq!(grid_exprs(&app)[2], "board_w - 2*hole_inset");
+    assert_eq!(columns_and_rows(&app).0, [x0, x0 + 53_000]);
+    assert!(
+        properties_texts(&app).iter().any(|t| t == "53.00 mm"),
+        "the field shows what it resolves to"
+    );
+
+    sketch_edit(
+        &mut app,
+        &path,
+        FootprintEditorMsg::SketchParameters(SketchParametersMsg::ExpressionEdited {
+            name: "board_w".into(),
+            expr: "70mm".into(),
+        }),
+    );
+    assert_eq!(columns_and_rows(&app).0, [x0, x0 + 63_000], "board_w moved them");
+    assert!(properties_texts(&app).iter().any(|t| t == "63.00 mm"));
+
+    send(&mut app, Message::Edit(EditMsg::Undo));
+    assert_eq!(board_sketch_data(&app).parameters.get_raw("board_w"), Some("60mm"));
+    assert_eq!(columns_and_rows(&app).0, [x0, x0 + 53_000]);
+
+    send(&mut app, Message::Edit(EditMsg::Undo));
+    assert_eq!(grid_exprs(&app)[2], "5mm");
+    assert_eq!(columns_and_rows(&app).0, [x0, x0 + 5_000]);
+}
+
+/// #3243: a 2 x 3 pattern from the Count field bakes six holes at the grid's
+/// places, Properties and Bake as count six, and undo takes it back to four.
+#[test]
+fn a_two_by_three_count_bakes_six_holes_and_undoes_to_four() {
+    let (mut app, _tmp, pattern) = pattern_selected_on(hole_pattern_spaced("20mm", "7.5mm"));
+    edit_pattern(&mut app, pattern, ArrayParamField::GridNyExpr, "3");
+
+    assert_eq!(grid_exprs(&app)[..2], ["2".to_string(), "3".to_string()]);
+    let at = baked_centres(&app);
+    assert_eq!(at.len(), 6, "{at:?}");
+    let (x0, y0) = at[0];
+    let mut expected: Vec<(i64, i64)> = [0, 20_000]
+        .iter()
+        .flat_map(|&dx| [0, 7_500, 15_000].map(|dy| (x0 + dx, y0 + dy)))
+        .collect();
+    expected.sort_unstable();
+    assert_eq!(at, expected);
+    let texts = properties_texts(&app);
+    for shown in ["Bakes into 6 holes", "Profile 1 · 1 edge · pattern of 6"] {
+        assert!(texts.iter().any(|t| t == shown), "{shown:?}: {texts:#?}");
+    }
+
+    send(&mut app, Message::Edit(EditMsg::Undo));
+    assert_eq!(grid_exprs(&app)[1], "2");
+    assert_eq!(baked_centres(&app).len(), 4);
+    assert!(properties_texts(&app).iter().any(|t| t == "Profile 1 · 1 edge · pattern of 4"));
 }
