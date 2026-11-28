@@ -18,7 +18,7 @@ use super::job::{ExportJob, Exported, is_block_diagram};
 use super::plan::ExportSettings;
 use crate::app::block_diagram::PowerTreeRun;
 use crate::app::command::{CommandArgs, CommandOutcome, OperandValue};
-use crate::app::core::block_diagram_panes::{ExportPage, ExportPaper};
+use crate::app::core::block_diagram_export_vocab::{ExportPage, ExportPaper};
 use crate::app::{Message, Signex};
 use crate::keymap::AppCommandId;
 
