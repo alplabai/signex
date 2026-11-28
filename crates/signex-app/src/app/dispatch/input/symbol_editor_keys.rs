@@ -84,7 +84,7 @@ impl Signex {
         };
         let Some(msg) = ROW_COMMANDS
             .into_iter()
-            .find(|command| pressed(*command))
+            .find(|command| pressed(command))
             .and_then(row_message)
         else {
             return Claim::Pass;
