@@ -28,22 +28,31 @@ const MAX_SAME_DAY: usize = 99;
 /// or below one.
 const PROJECT_OWNED: [&str; 5] = ["assets", "notebook", "library", "libraries", "reuse-blocks"];
 
-/// English with no catalog id yet: an IO error line, and the folder check
-/// Package shares with the export writer.
-fn legacy(text: String) -> Translatable {
-    Translatable::legacy_english(text)
-}
-
-/// `path` could not be read; `error` is the OS's line.
-fn read_failed(path: &Path, error: &std::io::Error) -> Translatable {
-    Translatable::new(ids::OUTPUT_JOB_PACKAGE_READ_FAILED)
+/// An IO step on `path` failed; `error` is the OS's line.
+fn io_failed(id: MessageId, path: &Path, error: &dyn std::fmt::Display) -> Translatable {
+    Translatable::new(id)
         .arg("path", path.display().to_string())
         .arg("error", error.to_string())
 }
 
-/// The export writer's folder check, its reason kept as it is.
+/// `path` could not be read; `error` is the OS's line.
+fn read_failed(path: &Path, error: &std::io::Error) -> Translatable {
+    io_failed(ids::OUTPUT_JOB_PACKAGE_READ_FAILED, path, error)
+}
+
+/// `path` is a folder where a file goes.
+fn is_a_folder(path: &Path) -> Translatable {
+    Translatable::new(ids::OUTPUT_JOB_PACKAGE_IS_A_FOLDER).arg("path", path.display().to_string())
+}
+
+/// The export writer's folder check. Its one reason is "not inside the
+/// project folder", said here from the catalog.
 fn confined(folder: &Path, project: &Path) -> Result<(), Translatable> {
-    crate::app::output_job::write::confined(folder, project).map_err(legacy)
+    crate::app::output_job::write::confined(folder, project).map_err(|_| {
+        Translatable::new(ids::OUTPUT_JOB_PACKAGE_OUTSIDE_PROJECT)
+            .arg("folder", folder.display().to_string())
+            .arg("project", project.display().to_string())
+    })
 }
 
 /// What Package wrote.
@@ -190,12 +199,8 @@ pub(super) fn write_package(
         true => Some(build_zip(&folder, layout, &placed)?),
         false => None,
     };
-    std::fs::create_dir_all(&folder).map_err(|e| {
-        legacy(format!(
-            "could not make the folder {}: {e}",
-            folder.display()
-        ))
-    })?;
+    std::fs::create_dir_all(&folder)
+        .map_err(|e| io_failed(ids::OUTPUT_JOB_PACKAGE_FOLDER_FAILED, &folder, &e))?;
     writable(&folder, project)?;
     let mut outputs: Vec<WrittenOutput> = Vec::new();
     let mut written: BTreeSet<String> = BTreeSet::new();
@@ -208,23 +213,16 @@ pub(super) fn write_package(
     {
         let path = folder.join(relative);
         if let Some(parent) = path.parent() {
-            std::fs::create_dir_all(parent).map_err(|e| {
-                legacy(format!(
-                    "could not make the folder {}: {e}",
-                    parent.display()
-                ))
-            })?;
+            std::fs::create_dir_all(parent)
+                .map_err(|e| io_failed(ids::OUTPUT_JOB_PACKAGE_FOLDER_FAILED, parent, &e))?;
             writable(parent, project)?;
         }
         if path.is_dir() {
-            return Err(legacy(format!(
-                "{} is a folder, not a file",
-                path.display()
-            )));
+            return Err(is_a_folder(&path));
         }
         real_name_writable(&path, shown)?;
         signex_types::atomic_io::atomic_write(&path, &file.bytes)
-            .map_err(|e| legacy(format!("{e}: could not write {}", path.display())))?;
+            .map_err(|e| io_failed(ids::OUTPUT_JOB_PACKAGE_WRITE_FAILED, &path, &e))?;
         written.insert(shown.clone());
         let name = shown.rsplit('/').next().unwrap_or(shown);
         if crate::app::gerber_viewer::opens_by_name(name) && !name.ends_with(".zip") {
@@ -364,14 +362,14 @@ fn clear_allowed(folder: &Path, layout: &Layout) -> Result<(), Translatable> {
 fn clear_folder(folder: &Path, written: &BTreeSet<String>) -> Result<Vec<String>, Translatable> {
     let mut removed = Vec::new();
     let listing = |dir: &Path| {
-        std::fs::read_dir(dir).map_err(|e| legacy(format!("could not list {}: {e}", dir.display())))
+        std::fs::read_dir(dir).map_err(|e| io_failed(ids::OUTPUT_JOB_PACKAGE_LIST_FAILED, dir, &e))
     };
     let mut dirs: Vec<(PathBuf, String)> = vec![(folder.to_path_buf(), String::new())];
     let mut depth = 0;
     while let Some((dir, prefix)) = dirs.pop() {
         for entry in listing(&dir)? {
             let entry =
-                entry.map_err(|e| legacy(format!("could not list {}: {e}", dir.display())))?;
+                entry.map_err(|e| io_failed(ids::OUTPUT_JOB_PACKAGE_LIST_FAILED, &dir, &e))?;
             let kind = entry
                 .file_type()
                 .map_err(|e| read_failed(&entry.path(), &e))?;
@@ -384,7 +382,7 @@ fn clear_folder(folder: &Path, written: &BTreeSet<String>) -> Result<Vec<String>
                 dirs.push((entry.path(), format!("{shown}/")));
             } else if kind.is_file() && !written.contains(&shown) {
                 std::fs::remove_file(entry.path()).map_err(|e| {
-                    legacy(format!("could not delete {}: {e}", entry.path().display()))
+                    io_failed(ids::OUTPUT_JOB_PACKAGE_DELETE_FAILED, &entry.path(), &e)
                 })?;
                 removed.push(shown);
             }
@@ -417,7 +415,7 @@ impl BuiltZip {
     fn write(self) -> Result<String, Translatable> {
         real_name_writable(&self.path, &self.name)?;
         signex_types::atomic_io::atomic_write(&self.path, &self.bytes)
-            .map_err(|e| legacy(format!("could not write {}: {e}", self.path.display())))?;
+            .map_err(|e| io_failed(ids::OUTPUT_JOB_PACKAGE_WRITE_FAILED, &self.path, &e))?;
         Ok(self.name)
     }
 }
@@ -430,7 +428,10 @@ fn build_zip(folder: &Path, layout: &Layout, placed: &[Placed]) -> Result<BuiltZ
     let name = folder
         .file_name()
         .map(|n| format!("{}.zip", n.to_string_lossy()))
-        .ok_or_else(|| legacy(format!("{} has no name to give a zip", folder.display())))?;
+        .ok_or_else(|| {
+            Translatable::new(ids::OUTPUT_JOB_PACKAGE_ZIP_NO_NAME)
+                .arg("folder", folder.display().to_string())
+        })?;
     let beside = folder != layout.job_dir && folder.starts_with(&layout.job_dir);
     let path = match beside {
         true => folder.with_file_name(&name),
@@ -448,14 +449,11 @@ fn build_zip(folder: &Path, layout: &Layout, placed: &[Placed]) -> Result<BuiltZ
         writable(parent, &layout.project_dir)?;
     }
     if path.is_dir() {
-        return Err(legacy(format!(
-            "{} is a folder, not a file",
-            path.display()
-        )));
+        return Err(is_a_folder(&path));
     }
     real_name_writable(&path, &name)?;
     let failed =
-        |e: &dyn std::fmt::Display| legacy(format!("could not write {}: {e}", path.display()));
+        |e: &dyn std::fmt::Display| io_failed(ids::OUTPUT_JOB_PACKAGE_WRITE_FAILED, &path, e);
     let mut writer = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
     let options =
         zip::write::SimpleFileOptions::default().last_modified_time(zip::DateTime::default());

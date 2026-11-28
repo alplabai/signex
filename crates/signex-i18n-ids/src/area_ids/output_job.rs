@@ -223,4 +223,12 @@ define_ids! {
     OUTPUT_JOB_PACKAGE_CLEAR_OWNED = "output-job-package-clear-owned";
     OUTPUT_JOB_PACKAGE_CLEAR_REPOSITORY = "output-job-package-clear-repository";
     OUTPUT_JOB_PACKAGE_READ_FAILED = "output-job-package-read-failed";
+    OUTPUT_JOB_PACKAGE_OUTSIDE_PROJECT = "output-job-package-outside-project";
+    OUTPUT_JOB_PACKAGE_FOLDER_FAILED = "output-job-package-folder-failed";
+    OUTPUT_JOB_PACKAGE_IS_A_FOLDER = "output-job-package-is-a-folder";
+    OUTPUT_JOB_PACKAGE_WRITE_FAILED = "output-job-package-write-failed";
+    OUTPUT_JOB_PACKAGE_LIST_FAILED = "output-job-package-list-failed";
+    OUTPUT_JOB_PACKAGE_DELETE_FAILED = "output-job-package-delete-failed";
+    OUTPUT_JOB_PACKAGE_ZIP_NO_NAME = "output-job-package-zip-no-name";
+    OUTPUT_JOB_PACKAGE_UNFINISHED = "output-job-package-unfinished";
 }

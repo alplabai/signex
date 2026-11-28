@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use iced::Task;
-use signex_i18n::Translatable;
+use signex_i18n::{Translatable, ids};
 use signex_types::output_job::{RunRecord, RunResult, RunTrigger};
 
 use super::package::{Packaged, write_package};
@@ -80,7 +80,7 @@ impl Signex {
             move |result| {
                 let result = result
                     .map_err(|why| {
-                        Translatable::legacy_english(format!("the write did not finish: {why}"))
+                        Translatable::new(ids::OUTPUT_JOB_PACKAGE_UNFINISHED).arg("error", why)
                     })
                     .and_then(|packaged| packaged);
                 Message::from(RunMsg::Packaged {
