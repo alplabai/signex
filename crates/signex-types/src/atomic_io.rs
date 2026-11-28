@@ -424,6 +424,54 @@ mod tests {
         assert!(!has_stray_tmp(&dir.path().join("a")));
     }
 
+    /// #3249: the landing step itself refuses a name that appeared after the
+    /// temp file was written, on the hard-link path and on the create-new
+    /// fallback, and leaves what appeared untouched.
+    #[test]
+    fn a_file_that_appears_before_the_landing_is_never_replaced() {
+        let dir = tempfile::tempdir().unwrap();
+        let tmp = dir.path().join("copy.bin.tmp");
+        std::fs::write(&tmp, b"ours").unwrap();
+        let path = dir.path().join("copy.bin");
+        // Someone else's file lands between the write and the link.
+        std::fs::write(&path, b"theirs").unwrap();
+
+        let error = link_no_replace(&tmp, &path, b"ours").unwrap_err();
+
+        assert_eq!(error.kind(), io::ErrorKind::AlreadyExists, "{error}");
+        assert_eq!(std::fs::read(&path).unwrap(), b"theirs");
+        // The fallback, as on a file system with no hard links.
+        let error = create_new_with(&path, b"ours").unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::AlreadyExists, "{error}");
+        assert_eq!(std::fs::read(&path).unwrap(), b"theirs");
+    }
+
+    /// #3249: a dangling link at the name counts as taken on both landings,
+    /// so the write never follows it to create a file elsewhere.
+    #[cfg(unix)]
+    #[test]
+    fn a_dangling_link_at_the_name_is_never_followed() {
+        let dir = tempfile::tempdir().unwrap();
+        let elsewhere = dir.path().join("elsewhere.bin");
+        let path = dir.path().join("copy.bin");
+        std::os::unix::fs::symlink(&elsewhere, &path).unwrap();
+        let tmp = dir.path().join("copy.bin.tmp");
+        std::fs::write(&tmp, b"ours").unwrap();
+
+        let linked = link_no_replace(&tmp, &path, b"ours").unwrap_err();
+        let created = create_new_with(&path, b"ours").unwrap_err();
+
+        assert_eq!(linked.kind(), io::ErrorKind::AlreadyExists, "{linked}");
+        assert_eq!(created.kind(), io::ErrorKind::AlreadyExists, "{created}");
+        assert!(!elsewhere.exists());
+        assert!(
+            std::fs::symlink_metadata(&path)
+                .unwrap()
+                .file_type()
+                .is_symlink()
+        );
+    }
+
     /// #3249 review: where hard links fail (FAT), the name is created
     /// exclusively, so a file that appeared after any check is still not
     /// replaced; a rename there would replace it.
