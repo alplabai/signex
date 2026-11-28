@@ -320,6 +320,7 @@ fn stop_stops_the_run_and_an_older_run_is_dropped() {
         runtime: RuntimeState::Unknown,
         saved: Ok(()),
         worker_problem: None,
+        changed: None,
     };
     send(
         &mut app,
