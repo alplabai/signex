@@ -739,6 +739,7 @@ fn tangent_arc(editor: &mut crate::app::FootprintDocument, ctx: &ToolClickCtx) {
                         line: line_id,
                         arc: arc_id,
                     },
+                    suppressed: false,
                 };
                 editor.with_parts(|state, primitive| {
                     apply_sketch_edit_with_warnings(

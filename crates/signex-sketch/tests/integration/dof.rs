@@ -71,6 +71,7 @@ fn dof_fully_constrained_marks_black() {
     s.data.constraints.push(Constraint {
         id: ConstraintId::new(),
         kind: ConstraintKind::Fixed { point: p1 },
+        suppressed: false,
     });
     s.data.constraints.push(Constraint {
         id: ConstraintId::new(),
@@ -79,10 +80,12 @@ fn dof_fully_constrained_marks_black() {
             p2,
             target: DimTarget::Literal(5.0),
         },
+        suppressed: false,
     });
     s.data.constraints.push(Constraint {
         id: ConstraintId::new(),
         kind: ConstraintKind::Horizontal { line },
+        suppressed: false,
     });
 
     let result = solve_lm(&s.data, &empty_params(), u64::MAX, TOL, MAX_ITERS)
@@ -127,6 +130,7 @@ fn dof_over_constrained_marks_red() {
     s.data.constraints.push(Constraint {
         id: ConstraintId::new(),
         kind: ConstraintKind::Fixed { point: p1 },
+        suppressed: false,
     });
     let cid_5mm = ConstraintId::new();
     s.data.constraints.push(Constraint {
@@ -136,6 +140,7 @@ fn dof_over_constrained_marks_red() {
             p2,
             target: DimTarget::Literal(5.0),
         },
+        suppressed: false,
     });
     let cid_10mm = ConstraintId::new();
     s.data.constraints.push(Constraint {
@@ -145,6 +150,7 @@ fn dof_over_constrained_marks_red() {
             p2,
             target: DimTarget::Literal(10.0),
         },
+        suppressed: false,
     });
 
     // Conflicting constraints can fail to "converge" in LM's strict
@@ -219,6 +225,7 @@ fn dof_parametric_over_constraint_marks_red() {
     s.data.constraints.push(Constraint {
         id: ConstraintId::new(),
         kind: ConstraintKind::Fixed { point: p1 },
+        suppressed: false,
     });
     let cid_short = ConstraintId::new();
     s.data.constraints.push(Constraint {
@@ -228,6 +235,7 @@ fn dof_parametric_over_constraint_marks_red() {
             p2,
             target: DimTarget::Expr("= d_short".to_string()),
         },
+        suppressed: false,
     });
     let cid_long = ConstraintId::new();
     s.data.constraints.push(Constraint {
@@ -237,6 +245,7 @@ fn dof_parametric_over_constraint_marks_red() {
             p2,
             target: DimTarget::Expr("= d_long".to_string()),
         },
+        suppressed: false,
     });
 
     let mut params = ResolvedParams::new();

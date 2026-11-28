@@ -280,6 +280,7 @@ mod tests {
                 p2: sketch.entities[1].id,
                 target,
             },
+            suppressed: false,
         }
     }
 
@@ -485,6 +486,7 @@ mod tests {
                 p2,
                 target: DimTarget::Literal(mm),
             },
+            suppressed: false,
         };
         let mut fp = Footprint::empty("rows");
         fp.sketch = Some(SketchData {
@@ -500,6 +502,7 @@ mod tests {
                 Constraint {
                     id: ConstraintId::new(),
                     kind: ConstraintKind::Fixed { point: p1 },
+                    suppressed: false,
                 },
                 distance(5.0),
             ],
@@ -555,6 +558,7 @@ mod tests {
                 p2,
                 target: DimTarget::Literal(mm),
             },
+            suppressed: false,
         };
         let kept = distance(5.0);
         let kept_id = kept.id;
@@ -572,6 +576,7 @@ mod tests {
                 Constraint {
                     id: ConstraintId::new(),
                     kind: ConstraintKind::Fixed { point: p1 },
+                    suppressed: false,
                 },
                 kept,
             ],

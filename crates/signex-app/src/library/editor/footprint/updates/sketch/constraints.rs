@@ -233,6 +233,7 @@ fn add_constraint_for_selection(
     let constraint = Constraint {
         id: ConstraintId::new(),
         kind,
+        suppressed: false,
     };
     editor.with_parts(|state, primitive| {
         apply_sketch_edit_with_warnings(state, primitive, SketchEdit::AddConstraint(constraint));

@@ -76,8 +76,11 @@ fn angle_sketch(model_deg: f64) -> AngleSketch {
             },
         ),
     ];
-    data.constraints
-        .extend(kinds.map(|(id, kind)| Constraint { id, kind }));
+    data.constraints.extend(kinds.map(|(id, kind)| Constraint {
+        id,
+        kind,
+        suppressed: false,
+    }));
     AngleSketch {
         data,
         arm_end,

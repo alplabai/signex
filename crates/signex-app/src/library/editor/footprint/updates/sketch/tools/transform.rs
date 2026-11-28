@@ -165,6 +165,7 @@ impl PointCopies<'_> {
                     p2: image_id,
                     line: self.request.line,
                 },
+                suppressed: false,
             });
         }
         self.images.insert(source, image_id);
@@ -394,6 +395,7 @@ fn offset_line(
             l1: source_id,
             l2: new_line_id,
         },
+        suppressed: false,
     };
     let dist_constraint = Constraint {
         id: ConstraintId::new(),
@@ -402,6 +404,7 @@ fn offset_line(
             line: source_id,
             target: DimTarget::Literal(dist),
         },
+        suppressed: false,
     };
     editor.with_parts(|state, primitive| {
         apply_sketch_edit_with_warnings(state, primitive, SketchEdit::AddConstraint(parallel));
@@ -491,6 +494,7 @@ fn offset_circle(
             circle: new_circle_id,
             target: DimTarget::Literal(0.0),
         },
+        suppressed: false,
     };
     let parametric_offset = Constraint {
         id: ConstraintId::new(),
@@ -499,6 +503,7 @@ fn offset_circle(
             circle: source_id,
             target: DimTarget::Literal(signed),
         },
+        suppressed: false,
     };
     editor.with_parts(|state, primitive| {
         apply_sketch_edit_with_warnings(state, primitive, SketchEdit::add_entity(anchor));
@@ -602,6 +607,7 @@ fn offset_arc(
             circle: source_id,
             target: DimTarget::Literal(signed),
         },
+        suppressed: false,
     };
     let dist_end = Constraint {
         id: ConstraintId::new(),
@@ -610,6 +616,7 @@ fn offset_arc(
             circle: source_id,
             target: DimTarget::Literal(signed),
         },
+        suppressed: false,
     };
     editor.with_parts(|state, primitive| {
         apply_sketch_edit_with_warnings(state, primitive, SketchEdit::add_entity(s_entity));

@@ -252,6 +252,7 @@ fn extend(editor: &mut crate::app::FootprintDocument, click: (f64, f64)) -> bool
     let constraint = Constraint {
         id: ConstraintId::new(),
         kind: ext.on_target,
+        suppressed: false,
     };
     editor.with_parts(|state, primitive| {
         apply_sketch_edit_with_warnings(

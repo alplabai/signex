@@ -454,7 +454,11 @@ mod tests {
     /// A sketch holding dimension `id` of `kind`, driven when `driven`.
     fn holding(id: ConstraintId, kind: ConstraintKind, driven: bool) -> SketchData {
         let mut sketch = SketchData {
-            constraints: vec![signex_sketch::constraint::Constraint { id, kind }],
+            constraints: vec![signex_sketch::constraint::Constraint {
+                id,
+                kind,
+                suppressed: false,
+            }],
             ..SketchData::default()
         };
         if driven {

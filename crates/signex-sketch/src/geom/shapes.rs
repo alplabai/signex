@@ -290,6 +290,7 @@ impl ShapeParts {
             .extend(kinds.into_iter().map(|kind| Constraint {
                 id: ConstraintId::new(),
                 kind,
+                suppressed: false,
             }));
     }
 }
@@ -425,10 +426,12 @@ mod tests {
             kind: ConstraintKind::Fixed {
                 point: centres[0].id,
             },
+            suppressed: false,
         });
         sketch.constraints.push(Constraint {
             id: ConstraintId::new(),
             kind: ConstraintKind::Horizontal { line: side },
+            suppressed: false,
         });
 
         let out = solve(&sketch);

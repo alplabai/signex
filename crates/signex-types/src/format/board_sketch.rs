@@ -8,6 +8,10 @@
 //! V-scores are TOML tables like `[[zones]]`; the mounting holes are a TSV
 //! block in integer nm (`[board_sketch.holes]`). The baked outline is the
 //! board's own `[extras.board] outline`. See `docs/PCB_SKETCH.md`.
+//!
+//! A board sketch does not store a suppressed constraint yet (#2687, the
+//! footprint sketch only): the flag is stripped on read and never written,
+//! so a board file's bytes and token stay as they were.
 
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -53,8 +57,10 @@ pub(in crate::format) fn read(
         .into_iter()
         .map(row_to_hole)
         .collect();
+    let mut sketch = raw.sketch;
+    sketch.clear_suppressed();
     let stored = BoardSketch {
-        sketch: raw.sketch,
+        sketch,
         keepouts: raw.keepouts,
         cutouts: raw.cutouts,
         holes,
@@ -90,9 +96,10 @@ pub(in crate::format) fn write(out: &mut String, board: &PcbBoard) -> Result<(),
         #[serde(flatten)]
         unknown: &'a UnknownFields,
     }
+    let sketch = board_sketch_data(&stored.sketch);
     let wrapper = Wrapper {
         board_sketch: Section {
-            sketch: &stored.sketch,
+            sketch: &sketch,
             keepouts: &stored.keepouts,
             cutouts: &stored.cutouts,
             v_scores: &stored.v_scores,
@@ -107,6 +114,18 @@ pub(in crate::format) fn write(out: &mut String, board: &PcbBoard) -> Result<(),
         write_tsv_section(out, HOLES_BLOCK, &hole_rows)?;
     }
     Ok(())
+}
+
+/// The sketch as a board file stores it: without suppressed constraints,
+/// which only a footprint sketch keeps (#2687). Borrowed when there is
+/// nothing to strip.
+fn board_sketch_data(sketch: &SketchData) -> std::borrow::Cow<'_, SketchData> {
+    if !sketch.has_suppressed_constraint() {
+        return std::borrow::Cow::Borrowed(sketch);
+    }
+    let mut stripped = sketch.clone();
+    stripped.clear_suppressed();
+    std::borrow::Cow::Owned(stripped)
 }
 
 /// `skip_serializing_if` for a borrowed list: an empty one is not written.

@@ -82,12 +82,14 @@ mod tests {
                 Constraint {
                     id: ConstraintId::new(),
                     kind: ConstraintKind::Fixed { point: p1 },
+                    suppressed: false,
                 },
                 Constraint {
                     id: ConstraintId::new(),
                     kind: ConstraintKind::Horizontal {
                         line: SketchEntityId::new(), // dummy — Horizontal needs a real Line
                     },
+                    suppressed: false,
                 },
             ],
             ..SketchData::default()
@@ -107,6 +109,7 @@ mod tests {
                     p2,
                     target: DimTarget::Literal(5.0),
                 },
+                suppressed: false,
             }),
         )
         .unwrap();
@@ -146,6 +149,7 @@ mod tests {
             constraints: vec![Constraint {
                 id: ConstraintId::new(),
                 kind: ConstraintKind::Fixed { point: p1 },
+                suppressed: false,
             }],
             ..SketchData::default()
         });
@@ -160,6 +164,7 @@ mod tests {
                     p2,
                     target: DimTarget::Literal(5.0),
                 },
+                suppressed: false,
             }),
         )
         .expect("the first solve is satisfiable");
@@ -179,6 +184,7 @@ mod tests {
                     p2,
                     target: DimTarget::Literal(9.0),
                 },
+                suppressed: false,
             }),
         );
 
@@ -221,6 +227,7 @@ mod tests {
             constraints: vec![Constraint {
                 id: ConstraintId::new(),
                 kind: ConstraintKind::Fixed { point: p1 },
+                suppressed: false,
             }],
             ..SketchData::default()
         });
@@ -242,6 +249,7 @@ mod tests {
                     p2,
                     target: DimTarget::Literal(5.0),
                 },
+                suppressed: false,
             }),
         )
         .expect_err("a solver with no iterations cannot converge");
@@ -1250,6 +1258,7 @@ mod tests {
             constraints: vec![Constraint {
                 id: ConstraintId::new(),
                 kind: ConstraintKind::Horizontal { line },
+                suppressed: false,
             }],
             ..SketchData::default()
         });

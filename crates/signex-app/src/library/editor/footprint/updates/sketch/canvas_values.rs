@@ -394,6 +394,7 @@ mod tests {
                 p2,
                 target: DimTarget::Literal(5.0),
             },
+            suppressed: false,
         }
     }
 
@@ -418,6 +419,7 @@ mod tests {
                 Constraint {
                     id: ConstraintId::new(),
                     kind: ConstraintKind::Fixed { point: p1 },
+                    suppressed: false,
                 },
                 distance(first, p1, p2),
                 distance(second, p1, p2),

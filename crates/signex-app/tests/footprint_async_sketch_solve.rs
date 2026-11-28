@@ -82,6 +82,7 @@ fn distance(p1: SketchEntityId, p2: SketchEntityId, mm: f64) -> Constraint {
             p2,
             target: DimTarget::Literal(mm),
         },
+        suppressed: false,
     }
 }
 
@@ -89,6 +90,7 @@ fn fixed(point: SketchEntityId) -> Constraint {
     Constraint {
         id: ConstraintId::new(),
         kind: ConstraintKind::Fixed { point },
+        suppressed: false,
     }
 }
 

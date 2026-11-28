@@ -812,6 +812,22 @@ The four lists above (`driven_dimensions`, `pattern_sources`,
 any of them makes a save write `snxfpt/1.2`, which a 1.1 build refuses by
 name instead of dropping them ([FORMAT_VERSIONS.md](FORMAT_VERSIONS.md)).
 
+## Suppressed constraints in the file
+
+Caner 2026-11-28 (#2687). A suppressed constraint carries `suppressed =
+true` on its own constraint table (`Constraint::suppressed`,
+`signex-types/src/sketch/suppressed.rs`), written only while set, so a
+sketch without one re-saves byte for byte. Any constraint kind can be
+suppressed. A footprint file holding one writes `snxfpt/1.8`
+(`FootprintFile::needs_1_8`, checked before `needs_1_7`), which a 1.7 build
+refuses by name ([FORMAT_VERSIONS.md](FORMAT_VERSIONS.md)). The solver and
+the bake skip it through the one list they read,
+`SketchData::driving_constraints`: no residual, no Jacobian row, no degree
+of freedom taken, never named in a conflict, and a suppressed Fixed holds
+nothing. A line split keeps the flag on both halves. The board sketch does
+not store it yet: the `.snxpcb` `[board_sketch]` section strips it on read
+and never writes it.
+
 ## Reference dimensions {#reference-dimensions}
 
 A dimension (Distance, Distance to line, Distance to circle, Angle) can be

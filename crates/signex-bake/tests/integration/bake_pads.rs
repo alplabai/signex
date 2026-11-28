@@ -942,3 +942,76 @@ fn bake_trapezoid_warns_when_its_delta_makes_no_copper() {
         "{warnings:?}"
     );
 }
+
+// ─────────────────────────────────────────────────────────────────────
+// #2687 — a suppressed constraint does not drive the bake.
+// ─────────────────────────────────────────────────────────────────────
+
+/// Pad 2 sits 5 mm right of a fixed pad 1, held level, by a driving
+/// distance; a second distance asks for 7 mm. Suppressed, the 7 mm is
+/// skipped and the pad bakes at 5 mm; switched on, the sketch does not
+/// solve and nothing bakes.
+#[test]
+fn a_suppressed_dimension_does_not_move_the_baked_pad() {
+    use signex_sketch::constraint::{Constraint, ConstraintKind, DimTarget};
+    use signex_sketch::id::ConstraintId;
+
+    let mut s = Sketch::new();
+    let p1 = s.add_point(0.0, 0.0);
+    let p2 = s.add_point(4.0, 0.3);
+    s.attach_pad(p1, smd_rect_pad("1", "1.0mm", "0.5mm"));
+    s.attach_pad(p2, smd_rect_pad("2", "1.0mm", "0.5mm"));
+    let distance = |mm: f64| ConstraintKind::DistancePtPt {
+        p1,
+        p2,
+        target: DimTarget::Literal(mm),
+    };
+    let clash = ConstraintId::new();
+    let kinds = [
+        (ConstraintId::new(), ConstraintKind::Fixed { point: p1 }),
+        (ConstraintId::new(), distance(5.0)),
+        (clash, distance(7.0)),
+    ];
+    s.data
+        .constraints
+        .extend(kinds.into_iter().map(|(id, kind)| Constraint {
+            id,
+            kind,
+            suppressed: id == clash,
+        }));
+    let line = SketchEntityId::new();
+    s.data.entities.push(Entity::new(
+        line,
+        s.plane,
+        EntityKind::Line { start: p1, end: p2 },
+    ));
+    s.data.constraints.push(Constraint {
+        id: ConstraintId::new(),
+        kind: ConstraintKind::Horizontal { line },
+        suppressed: false,
+    });
+
+    let solved = solve(&s.data);
+    let mut out = Vec::new();
+    let mut warnings = Vec::new();
+    bake_pads(&s.data, &solved, &HashMap::new(), &mut out, &mut warnings).expect("bake ok");
+    let pad2 = out.iter().find(|p| p.number == "2").expect("pad 2 bakes");
+    assert!(
+        approx_eq(pad2.position[0], 5.0, 1e-6),
+        "{:?}",
+        pad2.position
+    );
+    assert!(
+        approx_eq(pad2.position[1], 0.0, 1e-6),
+        "{:?}",
+        pad2.position
+    );
+
+    assert!(s.data.set_suppressed(clash, false));
+    assert!(
+        Solver::default()
+            .solve(&s.data, &ResolvedParams::new())
+            .is_err(),
+        "switched on, 5 mm and 7 mm clash and there is nothing to bake"
+    );
+}

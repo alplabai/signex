@@ -38,6 +38,7 @@ fn sketch(target: DimTarget) -> (SketchData, ConstraintId) {
         constraints: vec![Constraint {
             id,
             kind: ConstraintKind::DistancePtPt { p1, p2, target },
+            suppressed: false,
         }],
         parameters,
         ..SketchData::default()
@@ -179,7 +180,11 @@ fn relations_draw_the_mockup_marks() {
     let mut expected = Vec::new();
     for (kind, mark) in kinds {
         let id = ConstraintId::new();
-        sketch.constraints.push(Constraint { id, kind });
+        sketch.constraints.push(Constraint {
+            id,
+            kind,
+            suppressed: false,
+        });
         expected.push((id, mark));
     }
     let glyphs = glyphs_of(&sketch);
