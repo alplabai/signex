@@ -3,8 +3,7 @@
 //! `signex-app` outside `app::core`; `scripts/check_core_guard.sh` enforces it.
 
 pub(crate) mod block_diagram_editor;
-pub(crate) mod block_diagram_panes;
-pub(crate) mod block_diagram_view;
+pub(crate) mod block_diagram_export_vocab;
 pub(crate) mod branch_switch;
 pub(crate) mod case_fold;
 pub(crate) mod case_probe;
@@ -25,6 +24,7 @@ pub(crate) mod mutation_outcome;
 pub(crate) mod origin;
 pub(crate) mod parked_boards;
 pub(crate) mod pending_library;
+pub(crate) mod power_tree_read;
 pub(crate) mod project_id;
 pub(crate) mod rail_rename;
 pub(crate) mod resolved_placement;

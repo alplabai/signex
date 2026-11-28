@@ -1,14 +1,12 @@
 //! The block diagram tab's second view and its export popover (mockup row
 //! 171): which view the tab shows, the project's power tree as the last run
 //! read it, the export settings being filled in, and the Re-sync review
-//! (mockup row 210). Pure data.
+//! (mockup row 210). View state of the tab, kept with the GUI side; pure data.
 
-use std::collections::HashMap;
-use std::path::PathBuf;
-
-use signex_net::SheetKey;
-use signex_net::power_tree::{PowerTopology, PowerTree};
 use uuid::Uuid;
+
+use crate::app::core::block_diagram_export_vocab::{ExportPage, ExportPaper};
+use crate::app::core::power_tree_read::PowerTreeRead;
 
 /// The review a Re-sync opens when a block would become unlinked (mockup
 /// row 210). The added and the renamed or moved blocks are already applied
@@ -57,20 +55,6 @@ pub enum DiagramView {
     PowerTree,
 }
 
-/// One power tree run: the parts on the power nets and the tree built from
-/// them, for one variant.
-#[derive(Debug, Clone, PartialEq)]
-pub struct PowerTreeRead {
-    /// The variant read; `None` is Base.
-    pub variant: Option<String>,
-    pub topology: PowerTopology,
-    pub tree: PowerTree,
-    /// What the run could not read, in its own words.
-    pub warnings: Vec<String>,
-    /// Each sheet's file, where a click on a part goes.
-    pub sheet_paths: HashMap<SheetKey, PathBuf>,
-}
-
 /// The Power tree view's state.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct PowerTreeView {
@@ -99,65 +83,6 @@ impl ExportKind {
             Self::Svg => "svg",
             Self::Pdf => "pdf",
         }
-    }
-}
-
-/// One page an export can print (mockup row 171's Pages).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum ExportPage {
-    Blocks,
-    PowerTree,
-    Budget,
-}
-
-impl ExportPage {
-    pub const ALL: [Self; 3] = [Self::Blocks, Self::PowerTree, Self::Budget];
-
-    /// The token in the `pages` operand.
-    pub const fn token(self) -> &'static str {
-        match self {
-            Self::Blocks => "blocks",
-            Self::PowerTree => "power_tree",
-            Self::Budget => "budget",
-        }
-    }
-
-    pub fn from_token(text: &str) -> Option<Self> {
-        Self::ALL
-            .into_iter()
-            .find(|page| page.token() == text.trim())
-    }
-}
-
-/// The paper a PDF export prints on.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum ExportPaper {
-    #[default]
-    A4,
-    A3,
-    A2,
-    Letter,
-    Tabloid,
-}
-
-impl ExportPaper {
-    pub const ALL: [Self; 5] = [Self::A4, Self::A3, Self::A2, Self::Letter, Self::Tabloid];
-
-    /// The token in the `paper` operand.
-    pub const fn token(self) -> &'static str {
-        match self {
-            Self::A4 => "a4",
-            Self::A3 => "a3",
-            Self::A2 => "a2",
-            Self::Letter => "letter",
-            Self::Tabloid => "tabloid",
-        }
-    }
-
-    pub fn from_token(text: &str) -> Option<Self> {
-        Self::ALL
-            .into_iter()
-            .find(|paper| paper.token().eq_ignore_ascii_case(text.trim()))
     }
 }
 
