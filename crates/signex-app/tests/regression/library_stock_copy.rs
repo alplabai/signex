@@ -151,6 +151,28 @@ fn settle_message(app: &mut Signex, message: Message) {
     }
 }
 
+/// The `prefs.json` lock a restart test holds from the start: a test that
+/// snapshots and restores the whole file must not run between the copy's
+/// write and the restart's read. Taken after the world's lock.
+fn prefs_file_lock() -> std::sync::MutexGuard<'static, ()> {
+    crate::preferences_prefs_recovery::serial()
+}
+
+/// What a restart reads back: the library `prefs.json` remembers and the
+/// paths `global_libraries.toml` lists, both read from disk now. A restart
+/// test checks them before restarting, so it waits on the writes having
+/// landed rather than on how fast they ran.
+fn remembered_on_disk() -> (Option<PathBuf>, Vec<PathBuf>) {
+    let target = signex_app::fonts::read_stock_copy_target_pref_from(
+        signex_app::fonts::load_prefs_json().as_ref(),
+    );
+    let global = signex_app::panels::components_panel::global_prefs::load()
+        .into_iter()
+        .map(|entry| entry.path)
+        .collect();
+    (target, global)
+}
+
 /// A new app as a restart builds it: prefs and the global library table are
 /// read, and the boot task mounts what it lists. The stock library is the
 /// world's copy, mounted the way the app mounts it.
@@ -373,6 +395,7 @@ fn copy_again_makes_a_fresh_suffixed_copy() {
 #[test]
 fn an_open_after_a_restart_reuses_the_copy() {
     let mut w = world();
+    let _prefs = prefs_file_lock();
     let stock_r = w.stock_r();
     w.open(&stock_r);
     let target = w.target.clone();
@@ -380,6 +403,9 @@ fn an_open_after_a_restart_reuses_the_copy() {
     // `Mine` is a library the user made earlier and keeps in the global table.
     signex_app::panels::components_panel::global_prefs::add_path(target.clone()).unwrap();
     let before = bytes_of(&w.target_dir());
+    let (remembered, global) = remembered_on_disk();
+    assert_eq!(remembered.as_deref(), Some(target.as_path()), "pref written");
+    assert!(global.contains(&target), "listed as global");
 
     let mut app = restarted(&w);
     assert_eq!(
@@ -408,6 +434,7 @@ fn an_open_after_a_restart_reuses_the_copy() {
 #[test]
 fn a_library_made_in_the_dialog_survives_a_restart() {
     let mut w = world();
+    let _prefs = prefs_file_lock();
     let stock_r = w.stock_r();
     let fresh = w.tmp.path().join("fresh/Fresh.snxlib");
     w.open(&stock_r);
@@ -422,6 +449,10 @@ fn a_library_made_in_the_dialog_survives_a_restart() {
             .any(|entry| entry.path == fresh),
         "the new library is recorded as global"
     );
+    // The restart reads both files: they must hold the new library now.
+    let (remembered, global) = remembered_on_disk();
+    assert_eq!(remembered.as_deref(), Some(fresh.as_path()), "pref written");
+    assert!(global.contains(&fresh), "listed in global_libraries.toml");
 
     let mut app = restarted(&w);
 
