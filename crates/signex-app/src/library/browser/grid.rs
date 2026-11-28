@@ -481,7 +481,7 @@ pub(super) fn view_grid<'a>(
                     .padding([SP.xs, 6.0])
                     .font(look::cell_font(&c.kind))
                     .size(BROWSER_TEXT_SIZE);
-                let input = input.style(look::plain_cell_input(tokens));
+                let input = input.style(look::plain_cell_input(tokens, is_selected));
                 data_row = data_row.push(
                     container(input)
                         .padding([SP.xs, SP.xs])

@@ -185,6 +185,7 @@ fn no_class_chip<'a>(
             width: crate::styles::HAIRLINE,
             color: edge,
             radius: radius.into(),
+            ..iced::Border::default()
         },
         ..container::Style::default()
     })
