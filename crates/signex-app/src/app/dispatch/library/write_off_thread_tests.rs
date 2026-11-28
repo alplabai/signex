@@ -900,6 +900,15 @@ mod nested_unmounted_tests;
 #[path = "spice_model_save_tests.rs"]
 mod spice_model_save_tests;
 
+#[path = "row_draft_lifecycle_tests.rs"]
+mod row_draft_lifecycle_tests;
+
+#[path = "row_draft_rekey_tests.rs"]
+mod row_draft_rekey_tests;
+
+#[path = "row_draft_save_entry_tests.rs"]
+mod row_draft_save_entry_tests;
+
 // Unix only: the test makes its unreadable file with `chmod 000`.
 #[cfg(unix)]
 #[path = "held_back_tests.rs"]
