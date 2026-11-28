@@ -125,6 +125,8 @@ pub fn accent_button(
     let on = tokens::on_accent(tokens);
     let hover = tokens::accent_fill_hover(tokens);
     let pressed = tokens::accent_fill_pressed(tokens);
+    // A disabled primary button is the faded accent, not a selection wash.
+    // ast-grep-ignore: no-copper-wash
     let disabled = composite_over(Color { a: 0.5, ..accent }, ti(tokens.panel_bg));
     move |_: &Theme, status: button::Status| button::Style {
         background: fill(match status {

@@ -291,20 +291,25 @@ fn command_cell<'a>(row: &'a LogRow, ink: Color, id_ink: Color) -> Element<'a, P
 
 /// The result glyph and text; a failed row shows its error code with the
 /// whole error as the tooltip. On the picked row's `selected` fill the glyph
-/// and a failed row's text keep their status colour wherever it still reads
-/// on the fill; other text takes the `selected` ink.
+/// keeps its status colour where it reads at 3:1 (a state glyph) and a
+/// failed row's text where it reads at 4.5:1; otherwise they take the
+/// `selected` ink.
 fn result_cell<'a>(
     tokens: &ThemeTokens,
     i18n: &I18n,
     row: &'a LogRow,
     picked: bool,
 ) -> Element<'a, PanelMsg> {
+    use crate::styles::tokens::{MIN_GLYPH_CONTRAST, MIN_TEXT_CONTRAST, status_on_selected};
     let (glyph, tint) = result_glyph(tokens, &row.outcome);
     let r = resolve(tokens);
-    let keep = |status| crate::styles::tokens::keep_readable_on(status, r.selected);
-    let tint = if picked { keep(tint) } else { tint };
+    let tint = if picked {
+        status_on_selected(tint, tokens, MIN_GLYPH_CONTRAST)
+    } else {
+        tint
+    };
     let ink = if picked && row.outcome.is_failed() {
-        keep(ti(tokens.error))
+        status_on_selected(ti(tokens.error), tokens, MIN_TEXT_CONTRAST)
     } else if picked {
         r.selected_ink
     } else if row.outcome.is_failed() {

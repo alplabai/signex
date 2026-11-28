@@ -186,7 +186,8 @@ fn part_row<'a>(
         r.selected,
         crate::styles::tokens::hover_overlay(tokens),
         r.line_soft,
-        ti(tokens.accent),
+        // The copper bar under Neutral, the ink on the accent fill.
+        crate::styles::tokens::mark_on_selected(tokens, ti(tokens.accent)),
     );
     let mut part = button(line)
         .padding([SP.s, SP.m])

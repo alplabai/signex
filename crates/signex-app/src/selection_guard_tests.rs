@@ -19,9 +19,10 @@ use signex_widgets::{button, checkbox, theme_ext};
 
 use crate::styles::selected_look::with_selected_look;
 use crate::styles::tokens::{
-    MIN_TEXT_CONTRAST, ResolvedTokens, composite_over, contrast_ratio, resolve,
+    MIN_GLYPH_CONTRAST, MIN_TEXT_CONTRAST, ResolvedTokens, composite_over, contrast_ratio, resolve,
+    status_on_selected,
 };
-use crate::styles::{PillTone, pill_colors};
+use crate::styles::{PillTone, pill_colors, ti};
 
 const LOOKS: [SelectedSegmentLook; 2] = [SelectedSegmentLook::Neutral, SelectedSegmentLook::Accent];
 
@@ -216,6 +217,46 @@ fn text_on_the_selected_fill_is_readable() {
         assert_eq!(
             crate::panels::graphite::selected_row_inks(&t),
             (r.selected_ink, r.selected_ink_muted)
+        );
+    }
+}
+
+/// A status colour on the `selected` fill (a problem sheet, an out-of-band
+/// delta, a failed command, an ERC severity letter) reads: the colour it
+/// keeps, or the ink it falls back to, reaches 4.5:1 as text and 3:1 as a
+/// state glyph. A status colour that already reads is kept.
+#[test]
+fn a_status_colour_on_the_selected_fill_reads() {
+    for (id, look, t, _) in cases() {
+        let r = resolve(&t);
+        let statuses = [
+            ("error", ti(t.error)),
+            ("warning", ti(t.warning)),
+            ("success", ti(t.success)),
+            ("info", r.info),
+        ];
+        for (name, status) in statuses {
+            let what = format!("{id:?} {look:?} {name}");
+            for (kind, min) in [("text", MIN_TEXT_CONTRAST), ("glyph", MIN_GLYPH_CONTRAST)] {
+                let chosen = status_on_selected(status, &t, min);
+                let ratio = contrast_ratio(chosen, r.selected);
+                assert!(ratio >= min, "{what} {kind}: {ratio:.2} < {min}");
+                if contrast_ratio(status, r.selected) >= min {
+                    assert_eq!(chosen, status, "{what} {kind}: a readable status is kept");
+                } else {
+                    assert_eq!(
+                        chosen, r.selected_ink,
+                        "{what} {kind}: falls back to the ink"
+                    );
+                }
+            }
+        }
+        // The compact group's out-of-band delta takes the same rule.
+        let group = CompactGroupStyle::from_tokens(&t, 12.0);
+        assert_eq!(
+            group.selected_err,
+            status_on_selected(ti(t.error), &t, MIN_TEXT_CONTRAST),
+            "{id:?} {look:?}"
         );
     }
 }

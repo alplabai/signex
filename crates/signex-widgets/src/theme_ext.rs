@@ -114,35 +114,83 @@ pub fn selected_ink(tokens: &ThemeTokens) -> Color {
 /// fill.
 pub const SELECTED_INK_MUTED_ALPHA: f32 = 0.75;
 
-/// Contrast below which a label is lost on its fill (the app's
-/// `styles::tokens::UNREADABLE_CONTRAST`).
-const UNREADABLE_CONTRAST: f32 = 1.5;
+// ---------------------------------------------------------------------------
+// Contrast: the one set of WCAG helpers the widgets and the app share
+// ---------------------------------------------------------------------------
+
+/// Minimum WCAG contrast for normal-size text.
+pub const MIN_TEXT_CONTRAST: f32 = 4.5;
+
+/// Minimum WCAG contrast for a non-text glyph (an icon that carries a
+/// state).
+pub const MIN_GLYPH_CONTRAST: f32 = 3.0;
+
+/// Contrast below which a label counts as lost on its fill. Every label
+/// the dark built-ins show sits above it except two that were already
+/// unreadable (Catppuccin Mocha "+ Add Filter", GitHub Dark focused ERC
+/// detail); those are corrected, the rest keep their colours. The light
+/// built-in's lost labels sit far under it.
+pub const UNREADABLE_CONTRAST: f32 = 1.5;
+
+/// WCAG relative luminance (linearised sRGB).
+pub fn relative_luminance(c: Color) -> f32 {
+    let lin = |v: f32| {
+        if v <= 0.03928 {
+            v / 12.92
+        } else {
+            ((v + 0.055) / 1.055).powf(2.4)
+        }
+    };
+    0.2126 * lin(c.r) + 0.7152 * lin(c.g) + 0.0722 * lin(c.b)
+}
 
 /// WCAG contrast ratio between two opaque colours (1.0 ..= 21.0).
-pub fn contrast(a: Color, b: Color) -> f32 {
-    let lum = |c: Color| {
-        let lin = |v: f32| {
-            if v <= 0.03928 {
-                v / 12.92
-            } else {
-                ((v + 0.055) / 1.055).powf(2.4)
-            }
-        };
-        0.2126 * lin(c.r) + 0.7152 * lin(c.g) + 0.0722 * lin(c.b)
-    };
-    let (la, lb) = (lum(a), lum(b));
+pub fn contrast_ratio(a: Color, b: Color) -> f32 {
+    let (la, lb) = (relative_luminance(a), relative_luminance(b));
     let (hi, lo) = if la >= lb { (la, lb) } else { (lb, la) };
     (hi + 0.05) / (lo + 0.05)
 }
 
-/// A status colour (an error, a warning) on a selected row: kept wherever it
-/// still shows on `fill`, else `ink` (the row's selected ink). The widgets'
-/// twin of the app's `keep_readable_on` (#3245).
-pub fn keep_status_on(status: Color, fill: Color, ink: Color) -> Color {
-    if contrast(status, fill) >= UNREADABLE_CONTRAST {
-        status
+/// Text colour for an opaque fill `bg`. White is preferred whenever it
+/// reaches [`MIN_TEXT_CONTRAST`] (the long-standing look on dark and
+/// mid-tone fills); only when white fails does the higher-contrast of
+/// black / white win.
+pub fn readable_on(bg: Color) -> Color {
+    let white = contrast_ratio(Color::WHITE, bg);
+    if white >= MIN_TEXT_CONTRAST || white >= contrast_ratio(Color::BLACK, bg) {
+        Color::WHITE
     } else {
+        Color::BLACK
+    }
+}
+
+/// `preferred`, unless it is lost on `fill` ([`UNREADABLE_CONTRAST`]), in
+/// which case [`readable_on`] picks a label that reads. A label keeps its
+/// theme colour wherever it is at least visible and is replaced only where
+/// it vanishes.
+pub fn keep_readable_on(preferred: Color, fill: Color) -> Color {
+    if contrast_ratio(preferred, fill) >= UNREADABLE_CONTRAST {
+        preferred
+    } else {
+        readable_on(fill)
+    }
+}
+
+/// A status colour (an error, a warning, a success) drawn on the `selected`
+/// fill: kept only where it reads at `min` ([`MIN_TEXT_CONTRAST`] for text,
+/// [`MIN_GLYPH_CONTRAST`] for a state glyph), else [`selected_ink`] (or, if
+/// a theme's ink does not reach `min` either, [`readable_on`] the fill)
+/// (#3245).
+pub fn status_on_selected(status: Color, tokens: &ThemeTokens, min: f32) -> Color {
+    let fill = selected(tokens);
+    if contrast_ratio(status, fill) >= min {
+        return status;
+    }
+    let ink = selected_ink(tokens);
+    if contrast_ratio(ink, fill) >= min {
         ink
+    } else {
+        readable_on(fill)
     }
 }
 

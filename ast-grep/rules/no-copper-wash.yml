@@ -28,6 +28,12 @@ ignores:
   # The schematic canvas selection halo is out of #3245 (ruling 2).
   - crates/signex-app/src/canvas/graphite.rs
   - crates/signex-app/src/schematic_runtime/selection.rs
+  # The canvas previews and highlights are drawn copper on the canvas, not a
+  # selected row or chip.
+  - crates/signex-app/src/canvas/draw/previews.rs
+  - crates/signex-app/src/canvas/draw/annotation_preview.rs
+  - crates/signex-app/src/pcb_canvas/highlight.rs
+  - crates/signex-app/src/library/editor/footprint/canvas/draw/sketch/pattern_glyphs.rs
   # The dock overlay draws the drop zones (ruling 3).
   - crates/signex-app/src/app/view/overlays/dock_zones.rs
 rule:
@@ -53,6 +59,31 @@ rule:
             - has:
                 field: name
                 regex: '^accent_soft(_ink)?$'
+        # A hand-rolled wash: `Color { a: 0.22, ..accent }`, `..tokens.accent`
+        # or `..ti(tokens.accent)`. A text-input `selection:` highlight is the
+        # kept copper and passes.
+        - all:
+            - kind: base_field_initializer
+            - regex: '^\.\.\s*(accent|[\w.]*\.accent|(\w+::)*ti\([\w.]*\.accent\))$'
+            - inside:
+                kind: field_initializer_list
+                has:
+                  kind: field_initializer
+                  has:
+                    field: field
+                    regex: '^a$'
+            - not:
+                inside:
+                  stopBy: end
+                  any:
+                    - kind: field_initializer
+                      has:
+                        field: field
+                        regex: '^selection$'
+                    - kind: let_declaration
+                      has:
+                        field: pattern
+                        regex: '^selection$'
     - not:
         inside:
           stopBy: end

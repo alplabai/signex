@@ -199,11 +199,15 @@ fn parameter_list<'a>(
         let own = part.own_value(settings, name);
         let is_current = name.eq_ignore_ascii_case(&popover.parameter);
         // The current parameter is on the `selected` fill: its text takes the
-        // inks, and an override stays a warning that reads on the fill.
+        // inks, and an override stays a warning where it reads at 4.5:1.
         let (ink, overridden, quiet) = if is_current {
             (
                 r.selected_ink,
-                crate::styles::tokens::keep_readable_on(overridden, r.selected),
+                crate::styles::tokens::status_on_selected(
+                    overridden,
+                    tokens,
+                    crate::styles::tokens::MIN_TEXT_CONTRAST,
+                ),
                 r.selected_ink_muted,
             )
         } else {

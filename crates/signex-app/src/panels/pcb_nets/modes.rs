@@ -256,7 +256,7 @@ fn pour_row<'a>(
     };
     let is_selected = ctx.pcb_panel.pour == Some(pour.zone);
     // The selected pour is on the `selected` fill: its text takes the inks,
-    // and the shelved warning stays a warning that reads on the fill.
+    // and the shelved warning stays a warning where it reads at 4.5:1.
     let (ink, muted) = if is_selected {
         (r.selected_ink, r.selected_ink_muted)
     } else {
@@ -265,7 +265,11 @@ fn pour_row<'a>(
     let (state, state_ink) = if pour.shelved {
         let warn = signex_widgets::theme_ext::warning_color(&ctx.tokens);
         let warn = if is_selected {
-            crate::styles::tokens::keep_readable_on(warn, r.selected)
+            crate::styles::tokens::status_on_selected(
+                warn,
+                &ctx.tokens,
+                crate::styles::tokens::MIN_TEXT_CONTRAST,
+            )
         } else {
             warn
         };

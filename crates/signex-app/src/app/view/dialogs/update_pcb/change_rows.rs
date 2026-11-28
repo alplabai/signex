@@ -401,9 +401,10 @@ pub(in crate::app::view::dialogs) fn change_row<'a>(
     let selected = tokens::resolve(tokens).selected;
     let mut middle = Column::new().spacing(SP.xs).push(r.detail);
     if let Some((caption, color)) = r.caption {
-        // A caption's status colour stays, readable on a focused row's fill.
+        // A caption's status colour stays where it reads at 4.5:1 on a
+        // focused row's fill, else the `selected` ink.
         let color = if r.focused {
-            tokens::keep_readable_on(color, selected)
+            tokens::status_on_selected(color, tokens, tokens::MIN_TEXT_CONTRAST)
         } else {
             color
         };

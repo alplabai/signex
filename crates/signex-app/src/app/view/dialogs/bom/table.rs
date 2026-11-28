@@ -485,10 +485,14 @@ fn table_line<'a>(
         text(raw(line_no.to_string()))
             .size(TS.caption)
             .font(mono)
-            // A flagged line's number keeps its flag colour, readable on the
-            // selected fill.
+            // A flagged line's number keeps its flag colour where it reads at
+            // 4.5:1 on the selected fill, else the `selected` ink.
             .color(match (edge, selected) {
-                (Some(flag), true) => crate::styles::tokens::keep_readable_on(flag, res.selected),
+                (Some(flag), true) => crate::styles::tokens::status_on_selected(
+                    flag,
+                    tokens,
+                    crate::styles::tokens::MIN_TEXT_CONTRAST,
+                ),
                 (Some(flag), false) => flag,
                 (None, _) => faint,
             }),

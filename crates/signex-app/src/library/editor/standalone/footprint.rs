@@ -437,6 +437,8 @@ fn view_footprint_sketch_toolbar<'a>(
         border: Border {
             width: 1.0,
             radius: crate::styles::RADIUS.into(),
+            // The sketch-mode button's copper outline, not a selection wash.
+            // ast-grep-ignore: no-copper-wash
             color: iced::Color { a: 0.6, ..accent },
             ..Border::default()
         },

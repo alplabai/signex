@@ -80,21 +80,33 @@ pub(super) struct Look {
     /// Text on [`Self::focus`], the `selected` fill.
     focus_ink: Color,
     focus_muted: Color,
+    /// The error and warning captions on [`Self::focus`]: their status
+    /// colour where it reads at 4.5:1, else the `selected` ink (#3245).
+    focus_error: Color,
+    focus_warn: Color,
     pub(super) line: Color,
 }
 
 impl Look {
     pub(super) fn of(tokens: &ThemeTokens) -> Self {
         let r = crate::styles::tokens::resolve(tokens);
+        let (error, warn) = (
+            theme_ext::error_color(tokens),
+            theme_ext::warning_color(tokens),
+        );
+        let on_focus =
+            |status| theme_ext::status_on_selected(status, tokens, theme_ext::MIN_TEXT_CONTRAST);
         Self {
             ink: theme_ext::text_primary(tokens),
             muted: r.ink4,
             name: r.info,
-            error: theme_ext::error_color(tokens),
-            warn: theme_ext::warning_color(tokens),
+            error,
+            warn,
             focus: r.selected,
             focus_ink: r.selected_ink,
             focus_muted: r.selected_ink_muted,
+            focus_error: on_focus(error),
+            focus_warn: on_focus(warn),
             line: theme_ext::border_color(tokens),
         }
     }
@@ -103,14 +115,12 @@ impl Look {
 impl Look {
     /// This look with its inks for text on the focused row's fill.
     fn on_focus(self) -> Self {
-        // A status colour stays a status colour, readable on the fill.
-        let keep = |status| crate::styles::tokens::keep_readable_on(status, self.focus);
         Self {
             ink: self.focus_ink,
             muted: self.focus_muted,
             name: self.focus_ink,
-            error: keep(self.error),
-            warn: keep(self.warn),
+            error: self.focus_error,
+            warn: self.focus_warn,
             ..self
         }
     }

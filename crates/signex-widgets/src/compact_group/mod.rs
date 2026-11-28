@@ -129,10 +129,13 @@ pub struct CompactGroupStyle {
     pub accent: Color,
     /// Fill of the selected member row.
     pub selected: Color,
-    /// Text on [`Self::selected`]; the out-of-band delta too.
+    /// Text on [`Self::selected`].
     pub selected_ink: Color,
     /// Captions on [`Self::selected`].
     pub selected_ink_muted: Color,
+    /// The out-of-band delta on [`Self::selected`]: [`Self::err`] where it
+    /// reads at 4.5:1, else [`Self::selected_ink`] (#3245).
+    pub selected_err: Color,
     pub ink: Color,
     pub ink3: Color,
     pub ink4: Color,
@@ -158,6 +161,11 @@ impl CompactGroupStyle {
             selected: crate::theme_ext::selected(tokens),
             selected_ink: crate::theme_ext::selected_ink(tokens),
             selected_ink_muted: crate::theme_ext::selected_ink_muted(tokens),
+            selected_err: crate::theme_ext::status_on_selected(
+                to_color(&tokens.error),
+                tokens,
+                crate::theme_ext::MIN_TEXT_CONTRAST,
+            ),
             ink: to_color(&tokens.text),
             ink3: or(ext.ink3, tokens.text_secondary),
             ink4: or(ext.ink4, tokens.text_secondary),

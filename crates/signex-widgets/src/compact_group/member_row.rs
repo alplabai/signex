@@ -24,12 +24,12 @@ pub(super) fn view<'a, K, M: Clone + 'a>(
     let is_selected = member.is_selected;
     let is_out = member.is_out_of_band();
     // On the selected fill the text takes its ink; the out-of-band delta
-    // keeps its weight and its error colour wherever that still reads.
+    // keeps its weight, and its error colour where it reads at 4.5:1.
     let (ink, ink4, err) = if is_selected {
         (
             style.selected_ink,
             style.selected_ink_muted,
-            crate::theme_ext::keep_status_on(style.err, style.selected, style.selected_ink),
+            style.selected_err,
         )
     } else {
         (style.ink, style.ink4, style.err)

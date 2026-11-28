@@ -131,12 +131,16 @@ fn sheet_row<'a>(ctx: &'a PanelContext, line: NavigatorRow) -> Element<'a, Panel
     let mono = crate::fonts::iced_font_for_family(crate::fonts::CHROME_MONO_FONT);
     // The active and the selected sheet's rows are on the `selected` fill:
     // their text takes the `selected` inks; a problem sheet keeps its error
-    // colour wherever it still reads on the fill.
+    // colour where it reads at 4.5:1 on the fill.
     let is_selected = ctx.navigator.selected.as_deref() == Some(line.path.as_slice());
     let lit = line.is_active || is_selected;
     let quiet = if lit { r.selected_ink_muted } else { r.ink3 };
     let name_ink = if line.is_problem && lit {
-        crate::styles::tokens::keep_readable_on(ti(tokens.error), r.selected)
+        crate::styles::tokens::status_on_selected(
+            ti(tokens.error),
+            tokens,
+            crate::styles::tokens::MIN_TEXT_CONTRAST,
+        )
     } else if lit {
         r.selected_ink
     } else if line.is_problem {

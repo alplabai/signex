@@ -231,12 +231,16 @@ pub(super) fn candidate_row<'a>(
     tokens: &ThemeTokens,
 ) -> Element<'a, Message> {
     // The picked candidate is on the `selected` fill: its text takes the
-    // ink, and the footprint warning stays a warning that reads on it.
+    // ink, and the footprint warning stays a warning where it reads at 4.5:1.
     let r = crate::styles::tokens::resolve(tokens);
     let (ink, warn) = if is_picked {
         (
             r.selected_ink,
-            crate::styles::tokens::keep_readable_on(ti(tokens.warning), r.selected),
+            crate::styles::tokens::status_on_selected(
+                ti(tokens.warning),
+                tokens,
+                crate::styles::tokens::MIN_TEXT_CONTRAST,
+            ),
         )
     } else {
         (ti(tokens.text), ti(tokens.warning))

@@ -6,6 +6,10 @@ valid:
   - 'fn v(t: &ThemeTokens) { let s = GridStyle::from_tokens(t, 12.0).text_selection; }'
   - 'fn v(r: ResolvedTokens) { let ResolvedTokens { selected, selected_ink, .. } = r; }'
   - 'fn v() { let t = ResolvedTokens { accent_soft, ..base }; }'
+  - 'fn v(accent: Color) { let s = Style { selection: Color { a: 0.4, ..accent }, ..base }; }'
+  - 'fn v(t: &ThemeTokens) { let selection = Color { a: 0.4, ..ti(t.accent) }; }'
+  - 'fn v(hover: Color) { let f = Color { a: 0.5, ..hover }; }'
+  - 'fn v(accent: Color) { let f = Color { r: 0.0, ..accent }; }'
   - |
     #[cfg(test)]
     mod tests {
@@ -22,3 +26,6 @@ invalid:
   - 'fn v(t: &ThemeTokens) { let tint = tokens::selection_tint(t); }'
   - 'fn v(r: ResolvedTokens) { let ResolvedTokens { accent_soft, .. } = r; }'
   - 'fn v(r: ResolvedTokens) { let ResolvedTokens { accent_soft_ink: ink, .. } = r; }'
+  - 'fn v(accent: Color) { let fill = Color { a: 0.22, ..accent }; }'
+  - 'fn v(t: &ThemeTokens) { let fill = iced::Color { a: 0.18, ..tokens.accent }; }'
+  - 'fn v(t: &ThemeTokens) { let fill = Color { a: 0.18, ..styles::ti(t.accent) }; }'

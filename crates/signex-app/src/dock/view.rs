@@ -131,16 +131,18 @@ impl DockArea {
                 let is_active = i == region.active;
                 let is_last = i == last_panel_idx;
 
-                let text_c = if is_active {
+                // Visual feedback while dragging: the source tab takes the
+                // `selected` fill and ink so the user sees which tab they
+                // grabbed.
+                let is_dragging_this =
+                    matches!(self.tab_drag, Some((p, src)) if p == position && src == i);
+                let text_c = if is_dragging_this {
+                    styles::tokens::resolve(&ctx.tokens).selected_ink
+                } else if is_active {
                     styles::ti(ctx.tokens.text)
                 } else {
                     styles::ti(ctx.tokens.text_secondary)
                 };
-                // Visual feedback while dragging: give the source tab a
-                // brighter border + tinted background so the user sees
-                // which tab they grabbed.
-                let is_dragging_this =
-                    matches!(self.tab_drag, Some((p, src)) if p == position && src == i);
                 let is_hovered =
                     matches!(self.hovered_tab, Some((p, idx)) if p == position && idx == i);
                 // No manual width — Iced's layout engine measures the text.
@@ -154,7 +156,7 @@ impl DockArea {
                 // `TabPill` itself from `accent` + `is_active` below.
                 let accent = styles::ti(ctx.tokens.accent);
                 let fill = if is_dragging_this {
-                    iced::Color { a: 0.22, ..accent }
+                    styles::tokens::resolve(&ctx.tokens).selected
                 } else {
                     // The active tab merges into the panel fill.
                     let panel = styles::ti(ctx.tokens.panel_bg);

@@ -181,15 +181,17 @@ fn field_box<'a>(label: &str, width: f32, tokens: &ThemeTokens) -> Element<'a, M
 
 /// A segmented switch with `active` picked.
 fn segmented<'a>(labels: &[&str], active: usize, tokens: &ThemeTokens) -> Element<'a, Message> {
-    let text_color = theme::color(tokens.text);
-    let accent = theme::color(tokens.accent);
     let border = theme::color(tokens.border);
     let mut cells = Row::new().spacing(0);
     for (index, label) in labels.iter().enumerate() {
-        let fill = if index == active {
-            Color { a: 0.18, ..accent }
+        // The picked cell takes the `selected` fill and ink.
+        let (fill, text_color) = if index == active {
+            (
+                signex_widgets::theme_ext::selected(tokens),
+                signex_widgets::theme_ext::selected_ink(tokens),
+            )
         } else {
-            Color::TRANSPARENT
+            (Color::TRANSPARENT, theme::color(tokens.text))
         };
         cells = cells.push(
             container(text(raw(label.to_string())).size(11).color(text_color))

@@ -218,11 +218,12 @@ pub(crate) fn erc_row_text(tokens: &ThemeTokens, focused: bool) -> (Color, Color
     )
 }
 
-/// Colour of a row's severity letter: on a focused row it is checked
-/// against the `selected` fill like the rest of the row's text.
+/// Colour of a row's severity letter: on a focused row's `selected` fill it
+/// keeps its colour where it reads at 4.5:1, else takes the `selected` ink
+/// (#3245; it was kept down to the 1.5:1 "visible" line before).
 pub(crate) fn erc_severity_text(tokens: &ThemeTokens, focused: bool, severity: Color) -> Color {
     if focused {
-        crate::styles::tokens::keep_readable_on(severity, theme_ext::selected(tokens))
+        theme_ext::status_on_selected(severity, tokens, theme_ext::MIN_TEXT_CONTRAST)
     } else {
         severity
     }

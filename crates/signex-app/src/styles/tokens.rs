@@ -73,24 +73,11 @@ pub fn on_accent(_tokens: &ThemeTokens) -> Color {
     Color::WHITE
 }
 
-/// Contrast below which a label counts as lost on its fill. Every label
-/// the dark built-ins show sits above it except two that were already
-/// unreadable (Catppuccin Mocha "+ Add Filter", GitHub Dark focused ERC
-/// detail); those are corrected, the rest keep their colours. The light
-/// built-in's lost labels sit far under it.
-pub const UNREADABLE_CONTRAST: f32 = 1.5;
-
-/// `preferred`, unless it is lost on `fill` ([`UNREADABLE_CONTRAST`]), in
-/// which case [`readable_on`] picks a label that reads. A label keeps its
-/// theme colour wherever it is at least visible and is replaced only where
-/// it vanishes.
-pub fn keep_readable_on(preferred: Color, fill: Color) -> Color {
-    if contrast_ratio(preferred, fill) >= UNREADABLE_CONTRAST {
-        preferred
-    } else {
-        readable_on(fill)
-    }
-}
+// The contrast helpers live once, in the widgets crate the app builds on.
+pub use signex_widgets::theme_ext::{
+    MIN_GLYPH_CONTRAST, MIN_TEXT_CONTRAST, UNREADABLE_CONTRAST, contrast_ratio, keep_readable_on,
+    readable_on, relative_luminance, status_on_selected,
+};
 
 /// A copper `mark` (an edge bar) beside a `selected` fill: the mark under
 /// the Neutral look, `selected_ink` under the Accent look, where the fill is
@@ -182,22 +169,6 @@ fn from_oklab(l: f32, a: f32, b: f32) -> Color {
     )
 }
 
-/// Minimum WCAG contrast for normal-size text.
-pub const MIN_TEXT_CONTRAST: f32 = 4.5;
-
-/// Text colour for an opaque fill `bg`. White is preferred whenever it
-/// reaches [`MIN_TEXT_CONTRAST`] (the long-standing look on dark and
-/// mid-tone fills); only when white fails does the higher-contrast of
-/// black / white win.
-pub fn readable_on(bg: Color) -> Color {
-    let white = contrast_ratio(Color::WHITE, bg);
-    if white >= MIN_TEXT_CONTRAST || white >= contrast_ratio(Color::BLACK, bg) {
-        Color::WHITE
-    } else {
-        Color::BLACK
-    }
-}
-
 /// Destructive / error colour (replaces `rgb(0.85, 0.3, 0.3)`).
 pub fn danger(tokens: &ThemeTokens) -> Color {
     ti(tokens.error)
@@ -248,25 +219,6 @@ pub fn input_border(tokens: &ThemeTokens) -> Color {
 pub fn composite_over(fg: Color, bg: Color) -> Color {
     let mix = |f: f32, b: f32| f * fg.a + b * (1.0 - fg.a);
     Color::from_rgb(mix(fg.r, bg.r), mix(fg.g, bg.g), mix(fg.b, bg.b))
-}
-
-/// WCAG relative luminance (linearised sRGB).
-pub fn relative_luminance(c: Color) -> f32 {
-    let lin = |v: f32| {
-        if v <= 0.03928 {
-            v / 12.92
-        } else {
-            ((v + 0.055) / 1.055).powf(2.4)
-        }
-    };
-    0.2126 * lin(c.r) + 0.7152 * lin(c.g) + 0.0722 * lin(c.b)
-}
-
-/// WCAG contrast ratio between two opaque colours (1.0 ..= 21.0).
-pub fn contrast_ratio(a: Color, b: Color) -> f32 {
-    let (la, lb) = (relative_luminance(a), relative_luminance(b));
-    let (hi, lo) = if la >= lb { (la, lb) } else { (lb, la) };
-    (hi + 0.05) / (lo + 0.05)
 }
 
 /// Every chrome colour a surface can ask for, with the optional
