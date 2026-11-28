@@ -42,9 +42,10 @@ const ADVANCE_EM: f32 = 0.62;
 const LABEL_HEIGHT_EM: f32 = 1.7;
 /// Horizontal padding inside a label, in text heights.
 const LABEL_PAD_EM: f32 = 0.6;
-/// How far a pattern glyph sits left of and below its source, in text
-/// heights; further glyphs of the same source stack below it. A mirror
-/// glyph sits the same distance right of and above its line.
+/// How far a pattern glyph sits off a corner of its source, in text
+/// heights (left of and below it unless that crowds its own dimensions);
+/// further glyphs of the same source stack away from it. A mirror glyph
+/// sits the same distance right of and above its line.
 const PATTERN_OFFSET_EM: f32 = 2.2;
 /// Radius of an instance slot's click target, in text heights.
 const INSTANCE_RADIUS_EM: f32 = 0.8;
@@ -486,6 +487,37 @@ fn pattern_text(
     })
 }
 
+/// The corners of its source a pattern glyph may sit off, as (x, y) signs,
+/// in the order tried: left of and below it first.
+const PATTERN_CORNERS: [(f32, f32); 4] = [(-1.0, 1.0), (-1.0, -1.0), (1.0, -1.0), (1.0, 1.0)];
+
+/// Where a pattern glyph `text` sits off its source at `base`, the
+/// `stack_index`-th of that source: the first corner whose label box clears
+/// every box in `kept_clear` (the pattern's own spacing and count pills,
+/// #3009), else left of and below. Also the way further rows stack from it
+/// (1 down, -1 up).
+fn pattern_glyph_spot(
+    base: Point,
+    stack_index: usize,
+    text: &str,
+    kept_clear: &[Rectangle],
+) -> (Point, f32) {
+    let row = GLYPH_TEXT * LABEL_HEIGHT_EM + 2.0;
+    let offset = GLYPH_TEXT * PATTERN_OFFSET_EM;
+    let at = |(sx, sy): (f32, f32)| {
+        Point::new(
+            base.x + sx * offset,
+            base.y + sy * (offset + stack_index as f32 * row),
+        )
+    };
+    let clear = PATTERN_CORNERS.into_iter().find(|&corner| {
+        let rect = label_rect(at(corner), text);
+        !kept_clear.iter().any(|r| r.intersects(&rect))
+    });
+    let corner = clear.unwrap_or(PATTERN_CORNERS[0]);
+    (at(corner), corner.1)
+}
+
 /// The glyph of one pattern and, while it is selected, its values and
 /// instance slots.
 fn pattern_glyphs(
@@ -502,10 +534,10 @@ fn pattern_glyphs(
     let text_set = &l.state.canvas_text;
     let row = GLYPH_TEXT * LABEL_HEIGHT_EM + 2.0;
     let base = cstate.world_to_screen(source_at);
-    let offset = GLYPH_TEXT * PATTERN_OFFSET_EM;
-    let anchor = Point::new(base.x - offset, base.y + offset + stack_index as f32 * row);
-    let selected = l.state.sketch_overlay.selected_pattern == Some(array.id);
     let text = pattern_text(l.sketch, array.id, text_set, GLYPH_LINK_DEPTH).unwrap_or_default();
+    let kept_clear = super::draw::rest_label_rects(array, l.sketch, l.state, cstate);
+    let (anchor, down) = pattern_glyph_spot(base, stack_index, &text, &kept_clear);
+    let selected = l.state.sketch_overlay.selected_pattern == Some(array.id);
     out.push(Glyph {
         target: GlyphTarget::Pattern(array.id),
         rect: label_rect(anchor, &text),
@@ -516,7 +548,7 @@ fn pattern_glyphs(
         return;
     }
     for (k, &field) in PatternField::of(&array.kind).iter().enumerate() {
-        let value_anchor = Point::new(anchor.x, anchor.y + (k + 1) as f32 * row);
+        let value_anchor = Point::new(anchor.x, anchor.y + down * (k + 1) as f32 * row);
         let edit = l
             .state
             .sketch_overlay

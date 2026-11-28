@@ -8,7 +8,7 @@
 //! and Y spacing as two dimensions.
 
 use iced::widget::canvas::{self, LineDash, Path, Stroke};
-use iced::{Point, Vector};
+use iced::{Point, Rectangle, Vector};
 use signex_bake::PatternSlot;
 use signex_sketch::SketchData;
 use signex_sketch::array::{Array, ArrayId, ArrayKind};
@@ -281,6 +281,49 @@ fn value_glyph(target: GlyphTarget, text: &str, at: Point, span: Option<(Point, 
     }
 }
 
+/// A linear pattern's dimensions as laid out on screen: each spacing
+/// dimension's two extension lines and its pill on the line, then the count
+/// pill past the last instance.
+struct LaidOutDimensions {
+    spacing: Vec<([(Point, Point); 2], Glyph)>,
+    count: Option<Glyph>,
+}
+
+/// Where `dims` draw at the canvas camera: the one placement the draw pass
+/// and [`rest_label_rects`] share.
+fn lay_out_linear(cstate: &FootprintCanvasState, dims: &LinearDimensions) -> LaidOutDimensions {
+    let clearance = dims.clearance_mm as f32 * cstate.scale;
+    let off = clearance + GLYPH_TEXT * DIMENSION_OFFSET_EM;
+    let reach = off + GLYPH_TEXT * EXTENSION_OVERSHOOT_EM;
+    let mut spacing = Vec::with_capacity(dims.spacing.len());
+    for dim in &dims.spacing {
+        let a = cstate.world_to_screen(dim.from);
+        let b = cstate.world_to_screen(dim.to);
+        let Some((_, normal)) = axes(a, b) else {
+            continue;
+        };
+        let shift = |p: Point, by: f32| p + normal * by;
+        let extensions = [a, b].map(|p| (shift(p, clearance), shift(p, reach)));
+        let span = (shift(a, off), shift(b, off));
+        let mid = Point::new((span.0.x + span.1.x) / 2.0, (span.0.y + span.1.y) / 2.0);
+        let target = GlyphTarget::PatternValue(dims.array, dim.field);
+        spacing.push((extensions, value_glyph(target, &dim.text, mid, Some(span))));
+    }
+    let step = (
+        cstate.world_to_screen(dims.step.0),
+        cstate.world_to_screen(dims.step.1),
+    );
+    let count = axes(step.0, step.1).map(|(dir, _)| {
+        let size = label_rect(Point::ORIGIN, &dims.count).size();
+        let half = (dir.x.abs() * size.width + dir.y.abs() * size.height) / 2.0;
+        let gap = clearance + GLYPH_TEXT * COUNT_GAP_EM + half;
+        let at = cstate.world_to_screen(dims.last) + dir * gap;
+        let target = GlyphTarget::PatternValue(dims.array, PatternField::Count);
+        value_glyph(target, &dims.count, at, None)
+    });
+    LaidOutDimensions { spacing, count }
+}
+
 /// Each spacing dimension beside its instances, its pill on the line, and
 /// the count pill past the last instance.
 fn draw_linear_dimensions(
@@ -289,40 +332,42 @@ fn draw_linear_dimensions(
     dims: &LinearDimensions,
     ink: &LabelInk,
 ) {
-    let clearance = dims.clearance_mm as f32 * cstate.scale;
-    let off = clearance + GLYPH_TEXT * DIMENSION_OFFSET_EM;
-    let reach = off + GLYPH_TEXT * EXTENSION_OVERSHOOT_EM;
+    let laid = lay_out_linear(cstate, dims);
     let extension = dimension_stroke(ink, false, false);
-    for dim in &dims.spacing {
-        let a = cstate.world_to_screen(dim.from);
-        let b = cstate.world_to_screen(dim.to);
-        let Some((_, normal)) = axes(a, b) else {
-            continue;
-        };
-        let shift = |p: Point, by: f32| p + normal * by;
-        for p in [a, b] {
-            frame.stroke(&Path::line(shift(p, clearance), shift(p, reach)), extension);
+    for (extensions, pill) in &laid.spacing {
+        for (from, to) in extensions {
+            frame.stroke(&Path::line(*from, *to), extension);
         }
-        let span = (shift(a, off), shift(b, off));
-        let mid = Point::new((span.0.x + span.1.x) / 2.0, (span.0.y + span.1.y) / 2.0);
-        let target = GlyphTarget::PatternValue(dims.array, dim.field);
-        let pill = value_glyph(target, &dim.text, mid, Some(span));
-        draw_value(frame, &pill, ink, false);
+        draw_value(frame, pill, ink, false);
     }
-    let step = (
-        cstate.world_to_screen(dims.step.0),
-        cstate.world_to_screen(dims.step.1),
-    );
-    let Some((dir, _)) = axes(step.0, step.1) else {
-        return;
+    if let Some(pill) = &laid.count {
+        draw_value(frame, pill, ink, false);
+    }
+}
+
+/// The boxes of `array`'s at-rest spacing and count pills on screen,
+/// selected or not, so the pattern's own glyph can keep clear of them
+/// (#3009). Empty for any pattern but a linear one of two or more.
+pub(in crate::library::editor::footprint::canvas) fn rest_label_rects(
+    array: &Array,
+    sketch: &SketchData,
+    state: &FootprintEditorState,
+    cstate: &FootprintCanvasState,
+) -> Vec<Rectangle> {
+    let Some(solve) = state.last_solve.as_ref() else {
+        return Vec::new();
     };
-    let size = label_rect(Point::ORIGIN, &dims.count).size();
-    let half = (dir.x.abs() * size.width + dir.y.abs() * size.height) / 2.0;
-    let gap = clearance + GLYPH_TEXT * COUNT_GAP_EM + half;
-    let at = cstate.world_to_screen(dims.last) + dir * gap;
-    let target = GlyphTarget::PatternValue(dims.array, PatternField::Count);
-    let pill = value_glyph(target, &dims.count, at, None);
-    draw_value(frame, &pill, ink, false);
+    let Some(dims) = source_slots(array, sketch, solve)
+        .and_then(|found| linear_dimensions(array, sketch, &found, &state.canvas_text))
+    else {
+        return Vec::new();
+    };
+    let laid = lay_out_linear(cstate, &dims);
+    laid.spacing
+        .iter()
+        .map(|(_, pill)| pill.rect)
+        .chain(laid.count.iter().map(|pill| pill.rect))
+        .collect()
 }
 
 #[cfg(test)]
