@@ -14,5 +14,3 @@ crates/signex-app/src/app/core/block_diagram_panes.rs PowerTreeView
 crates/signex-app/src/app/core/block_diagram_panes.rs ResyncReview
 crates/signex-app/src/app/core/block_diagram_panes.rs UnlinkRow
 crates/signex-app/src/app/core/block_diagram_view.rs BlockDiagramViewState
-crates/signex-app/src/app/core/branch_switch.rs SwitchRequest
-crates/signex-app/src/app/core/branch_switch.rs SwitchSurface

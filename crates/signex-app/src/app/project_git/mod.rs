@@ -21,14 +21,30 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 
 use signex_library::adapters::local_git::project_repo::{RepoFacts, SwitchRefusal};
+use signex_library::repo_branches::BranchTarget;
 
-pub use crate::app::core::branch_switch::{SwitchRequest, SwitchSurface};
 use crate::app::state::ProjectId;
 use crate::app::state::sheet_refs::SheetRefs;
 
 /// The branch glyph, 24 x 24 stroke art tinted when shown; the Project tab's
 /// glyph set reads the same source.
 pub(crate) const BRANCH_GLYPH: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="7" cy="5" r="2"/><circle cx="7" cy="19" r="2"/><circle cx="17" cy="7" r="2"/><path d="M7 7v10M17 9c0 4-10 2-10 6"/></svg>"##;
+
+/// The surface a switch was asked from, which hears why it did not happen.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SwitchSurface {
+    ProjectTab(ProjectId),
+    History,
+}
+
+/// One asked-for branch switch. GUI adapter state (ADR-0006 H7): the
+/// switch itself is `repo_branches::switch(root, target, held)`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SwitchRequest {
+    pub surface: SwitchSurface,
+    pub root: PathBuf,
+    pub target: BranchTarget,
+}
 
 /// Why the last branch switch did not happen.
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -69,7 +69,17 @@ enum crates/signex-app/src/app/path_ops.rs PathOpKind
 struct crates/signex-app/src/app/core/dir_case.rs DirCases
 enum crates/signex-app/src/app/core/case_probe.rs CaseProbeOutcome
 struct crates/signex-app/src/app/contracts/state.rs SaveAllSettle
-enum crates/signex-app/src/app/contracts/state.rs SaveAllNext
+# `!SwitchBranch` is a scan boundary: its payload is the GUI adapter's branch
+# switch request (which surface asked, the repository root, the target), the
+# step the GUI takes after its own Save All, not core state (maintainer
+# decision 2026-11-28, #2326 comment 7239070786; classification test step 3,
+# H7). Written only by app/project_git/switch.rs:364 (save_then_switch, the
+# Save and switch press); read only by
+# app/handlers/dock/project_navigation/save_all.rs:394 (resume_branch_switch
+# after a clean Save All) and :425 (the failure notice). No second driver
+# switches branches: the switch itself is repo_branches::switch(root, target,
+# held) in signex-library.
+enum crates/signex-app/src/app/contracts/state.rs SaveAllNext *,!SwitchBranch
 struct crates/signex-app/src/app/contracts/state.rs CaseVariants
 struct crates/signex-app/src/app/contracts/state.rs PinnedSpelling
 struct crates/signex-app/src/app/state/sheet_refs.rs SheetRefs
