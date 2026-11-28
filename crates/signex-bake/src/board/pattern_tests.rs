@@ -80,11 +80,7 @@ impl Sketch {
 
     fn pattern(&mut self, kind: ArrayKind) -> ArrayId {
         let id = ArrayId::new();
-        self.data.arrays.push(Array {
-            id,
-            kind,
-            numbering: NumberingScheme::default(),
-        });
+        self.data.arrays.push(Array { id, kind, numbering: NumberingScheme::default(), suppressed_pads: Default::default() });
         id
     }
 

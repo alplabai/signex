@@ -109,18 +109,14 @@ mod tests {
             ..PadAttr::default()
         });
         sketch.entities.push(point);
-        let array = Array {
-            id: ArrayId::new(),
-            kind: ArrayKind::Grid {
-                source,
-                nx_expr: "2".into(),
-                ny_expr: "4".into(),
-                dx_expr: "1mm".into(),
-                dy_expr: "1mm".into(),
-                depopulation: None,
-            },
-            numbering: NumberingScheme::default(),
-        };
+        let array = Array { id: ArrayId::new(), kind: ArrayKind::Grid {
+            source,
+            nx_expr: "2".into(),
+            ny_expr: "4".into(),
+            dx_expr: "1mm".into(),
+            dy_expr: "1mm".into(),
+            depopulation: None,
+        }, numbering: NumberingScheme::default(), suppressed_pads: Default::default() };
         let array_id = array.id;
         sketch.arrays.push(array);
         let mut footprint = Footprint::empty("grid");

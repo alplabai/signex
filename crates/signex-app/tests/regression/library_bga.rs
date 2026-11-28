@@ -31,21 +31,17 @@ fn fixture_footprint_with_bga_array(stem: &str) -> (Signex, signex_sketch::array
     let pt_id = SketchEntityId::new();
     let pt = Entity::new(pt_id, plane_id, EntityKind::Point { x: 0.0, y: 0.0 });
     let array_id = ArrayId::new();
-    let array = Array {
-        id: array_id,
-        kind: ArrayKind::Linear {
-            source: pt_id,
-            count_expr: "4".into(),
-            dx_expr: "1mm".into(),
-            dy_expr: "0mm".into(),
-            depopulation: None,
-        },
-        numbering: NumberingScheme::BgaRowCol {
-            skip_letters: true,
-            start_row: 'A',
-            start_col: 1,
-        },
-    };
+    let array = Array { id: array_id, kind: ArrayKind::Linear {
+        source: pt_id,
+        count_expr: "4".into(),
+        dx_expr: "1mm".into(),
+        dy_expr: "0mm".into(),
+        depopulation: None,
+    }, numbering: NumberingScheme::BgaRowCol {
+        skip_letters: true,
+        start_row: 'A',
+        start_col: 1,
+    }, suppressed_pads: Default::default() };
     let mut fp = Footprint::empty(stem);
     fp.sketch = Some(SketchData {
         planes: vec![Plane {

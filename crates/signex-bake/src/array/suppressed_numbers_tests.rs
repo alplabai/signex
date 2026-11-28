@@ -45,21 +45,17 @@ fn grid_suppressing_row_2(numbering: NumberingScheme) -> (SketchData, Array) {
         ..PadAttr::default()
     });
     sketch.entities.push(pad);
-    let array = Array {
-        id: ArrayId::new(),
-        kind: ArrayKind::Grid {
-            source,
-            nx_expr: "4".into(),
-            ny_expr: "3".into(),
-            dx_expr: "2.54mm".into(),
-            dy_expr: "2.54mm".into(),
-            depopulation: Some(GridDepopulation {
-                mask_expr: String::new(),
-                suppressed_instances: vec![(1, 1), (2, 1)],
-            }),
-        },
-        numbering,
-    };
+    let array = Array { id: ArrayId::new(), kind: ArrayKind::Grid {
+        source,
+        nx_expr: "4".into(),
+        ny_expr: "3".into(),
+        dx_expr: "2.54mm".into(),
+        dy_expr: "2.54mm".into(),
+        depopulation: Some(GridDepopulation {
+            mask_expr: String::new(),
+            suppressed_instances: vec![(1, 1), (2, 1)],
+        }),
+    }, numbering, suppressed_pads: Default::default() };
     sketch.arrays.push(array.clone());
     (sketch, array)
 }

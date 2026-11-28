@@ -804,17 +804,13 @@ mod tests {
             });
             sketch.entities.push(line);
         }
-        sketch.arrays.push(Array {
-            id: ArrayId::new(),
-            kind: ArrayKind::Linear {
-                source: corners[0],
-                count_expr: "2".into(),
-                dx_expr: "10mm".into(),
-                dy_expr: "0mm".into(),
-                depopulation: None,
-            },
-            numbering: NumberingScheme::default(),
-        });
+        sketch.arrays.push(Array { id: ArrayId::new(), kind: ArrayKind::Linear {
+            source: corners[0],
+            count_expr: "2".into(),
+            dx_expr: "10mm".into(),
+            dy_expr: "0mm".into(),
+            depopulation: None,
+        }, numbering: NumberingScheme::default(), suppressed_pads: Default::default() });
         let solve = solved(&sketch);
         let targets: Vec<(SketchEntityId, f64)> = corners.iter().map(|&c| (c, 1.0)).collect();
 

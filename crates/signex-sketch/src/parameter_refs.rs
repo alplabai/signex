@@ -226,7 +226,13 @@ macro_rules! expression_walker {
                     ),
                 }
             }
-            for Array { id, kind, numbering } in arrays {
+            for Array {
+                id,
+                kind,
+                numbering,
+                ..
+            } in arrays
+            {
                 let array = *id;
                 match kind {
                     ArrayKind::Linear { source: _, count_expr, dx_expr, dy_expr, depopulation } => {

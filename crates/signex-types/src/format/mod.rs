@@ -81,6 +81,8 @@ mod board_free_tests;
 #[cfg(test)]
 mod board_layout_plan_tests;
 #[cfg(test)]
+mod board_close_up_tests;
+#[cfg(test)]
 mod board_linear_suppression_tests;
 #[cfg(test)]
 mod board_options_tests;

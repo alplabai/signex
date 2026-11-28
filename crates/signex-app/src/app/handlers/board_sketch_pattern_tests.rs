@@ -56,18 +56,14 @@ fn hole_pattern_spaced(dx: &str, dy: &str) -> (SketchData, ArrayId) {
     hole.mounting_hole = Some(MountingHoleAttr::default());
     data.entities.push(hole);
     let pattern = ArrayId::new();
-    data.arrays.push(Array {
-        id: pattern,
-        kind: ArrayKind::Grid {
-            source: circle,
-            nx_expr: "2".into(),
-            ny_expr: "2".into(),
-            dx_expr: dx.into(),
-            dy_expr: dy.into(),
-            depopulation: None,
-        },
-        numbering: NumberingScheme::default(),
-    });
+    data.arrays.push(Array { id: pattern, kind: ArrayKind::Grid {
+        source: circle,
+        nx_expr: "2".into(),
+        ny_expr: "2".into(),
+        dx_expr: dx.into(),
+        dy_expr: dy.into(),
+        depopulation: None,
+    }, numbering: NumberingScheme::default(), suppressed_pads: Default::default() });
     (data, pattern)
 }
 

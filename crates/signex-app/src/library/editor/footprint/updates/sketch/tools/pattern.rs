@@ -32,11 +32,7 @@ pub(super) fn apply(
 /// rebuild, so its instances bake. With a pattern selected the new array
 /// repeats every instance of it (mockup row 191, decision 10).
 fn push_array(editor: &mut crate::app::FootprintDocument, kind: ArrayKind) {
-    let array = Array {
-        id: ArrayId::new(),
-        kind,
-        numbering: NumberingScheme::default(),
-    };
+    let array = Array { id: ArrayId::new(), kind, numbering: NumberingScheme::default(), suppressed_pads: Default::default() };
     if let Some(source) = super::mirror_pattern::selected_pattern(editor) {
         push_linked_array(editor, array, source);
         editor.state.tool_pending = ToolPending::Idle;

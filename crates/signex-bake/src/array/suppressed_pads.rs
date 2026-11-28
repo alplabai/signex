@@ -3,25 +3,10 @@
 //! the kept instances one after another. This is the one place that decides
 //! it; the Properties previews and the Renumber Pads tool (#3256) read it.
 
+pub use signex_sketch::array::SuppressedPads;
 use signex_sketch::array::{GridSweep, NumberingScheme};
 
 use super::preview::ArrayPreview;
-
-/// What happens to the numbers of suppressed instances. Skip is what the
-/// bake has always done, so it is the default and no footprint renumbers on
-/// open.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum SuppressedPads {
-    /// A suppressed instance keeps its number free: the others keep theirs.
-    #[default]
-    Skip,
-    /// The kept instances are renumbered without the suppressed ones.
-    CloseUp,
-}
-
-impl SuppressedPads {
-    pub const ALL: [Self; 2] = [Self::Skip, Self::CloseUp];
-}
 
 /// For each place of a pattern's numbering (the order the scheme counts in),
 /// the place whose scheme number the instance there takes. `is_dropped[p]` is
