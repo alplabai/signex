@@ -9,7 +9,6 @@ use std::sync::Arc;
 use signex_cell_runtime::{
     CellLimits, ProcessRunner, RuntimeProblem, StopFlag, cells_run_here, open_runtime,
 };
-use signex_notebook::attachment::DesignValues;
 use signex_notebook::cell::{
     CellCache, CellError, CellRunner, CellState, CellSummary, NoRuntime, PythonCell, RunContext,
     RunInputs, RunReport, SandboxPolicy, Trigger, Trust, WorkerProblem, run_cells,
