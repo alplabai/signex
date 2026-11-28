@@ -365,7 +365,7 @@ fn selection_copy_check() {
 /// remainder, so the shards together cover every row once.
 fn runs_rows_do_their_work(shard: usize, of: usize) {
     let mut fakes = Vec::new();
-    let runs_rows = all_command_ids().into_iter().filter(|name| {
+    let runs_rows = all_command_ids().filter(|name| {
         metadata_for_str(name).expect("row").headless_use() == Some(HeadlessUse::Runs)
     });
     for (index, name) in runs_rows.enumerate() {
