@@ -468,6 +468,33 @@ impl Signex {
         true
     }
 
+    /// What a pattern's numbering does with its suppressed instances (mockup
+    /// row 221, #3257), one undo step. A board pattern has no such choice.
+    pub(crate) fn fp_editor_set_array_suppressed_pads(
+        &mut self,
+        array_id: signex_sketch::array::ArrayId,
+        value: signex_sketch::array::SuppressedPads,
+    ) -> bool {
+        if let Some(editor) = self.active_footprint_editor_mut() {
+            editor.record_edit(None, |editor| {
+                if editor.state.sketch_host() != signex_types::sketch::SketchHost::Footprint {
+                    return false;
+                }
+                let Some(array) = sketch_array_mut(editor, array_id) else {
+                    return false;
+                };
+                if array.suppressed_pads == value {
+                    return false;
+                }
+                array.suppressed_pads = value;
+                rebuild_sketch(editor);
+                true
+            });
+        }
+        self.refresh_panel_ctx();
+        true
+    }
+
     pub(crate) fn fp_editor_set_bga_skip_letters(
         &mut self,
         array_id: signex_sketch::array::ArrayId,

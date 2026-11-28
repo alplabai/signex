@@ -4,7 +4,7 @@
 //! it; the Properties previews and the Renumber Pads tool (#3256) read it.
 
 pub use signex_sketch::array::SuppressedPads;
-use signex_sketch::array::{GridSweep, NumberingScheme};
+use signex_sketch::array::GridSweep;
 
 use super::preview::ArrayPreview;
 
@@ -48,14 +48,11 @@ pub fn number_indices(mode: SuppressedPads, is_dropped: &[bool]) -> Vec<Option<u
 /// `preview` with its kept instances numbered under `mode`. The preview comes
 /// from [`super::preview_array`] and carries the scheme's number of every
 /// slot, dropped ones included, so Close up only re-deals those numbers in
-/// the scheme's order (its sweep, for a grid under Increment). A dropped
-/// instance keeps the number of its own slot, which a caller shows as the gap
-/// or as a dash. Anything but a resolved preview is returned unchanged.
-pub fn numbered_by(
-    mode: SuppressedPads,
-    preview: &ArrayPreview,
-    scheme: &NumberingScheme,
-) -> ArrayPreview {
+/// the scheme's order: `sweep` for a grid under Increment, row by row
+/// (`GridSweep::default()`) for any other scheme. A dropped instance keeps the
+/// number of its own slot, which a caller shows as the gap or as a dash.
+/// Anything but a resolved preview is returned unchanged.
+pub fn numbered_by(mode: SuppressedPads, preview: &ArrayPreview, sweep: GridSweep) -> ArrayPreview {
     let ArrayPreview::Instances(all) = preview else {
         return preview.clone();
     };
@@ -64,11 +61,6 @@ pub fn numbered_by(
     }
     let nx = all.iter().map(|c| c.i + 1).max().unwrap_or(0);
     let ny = all.iter().map(|c| c.j + 1).max().unwrap_or(0);
-    // Only Increment sweeps; BGA and List count row by row.
-    let sweep = match scheme {
-        NumberingScheme::LinearIncrement { sweep, .. } => *sweep,
-        _ => GridSweep::RowByRow,
-    };
     let mut order: Vec<usize> = (0..all.len()).collect();
     order.sort_by_key(|&n| sweep.sequence(all[n].i, all[n].j, nx, ny));
     let dropped: Vec<bool> = order.iter().map(|&n| all[n].is_skipped).collect();
@@ -128,13 +120,13 @@ mod tests {
     #[test]
     fn skip_is_the_default_and_changes_nothing() {
         assert_eq!(SuppressedPads::default(), SuppressedPads::Skip);
-        let scheme = NumberingScheme::default();
-        assert_eq!(numbered_by(SuppressedPads::Skip, &grid(), &scheme), grid());
+        let sweep = GridSweep::default();
+        assert_eq!(numbered_by(SuppressedPads::Skip, &grid(), sweep), grid());
     }
 
     #[test]
     fn close_up_deals_the_numbers_to_the_kept_instances_in_order() {
-        let closed = numbered_by(SuppressedPads::CloseUp, &grid(), &NumberingScheme::default());
+        let closed = numbered_by(SuppressedPads::CloseUp, &grid(), GridSweep::default());
         let got = numbers(&closed);
         // Row 2 is 5, (dropped keeps its slot number 6, 7), 6; row 3 is 7 to 10.
         assert_eq!(
@@ -148,18 +140,14 @@ mod tests {
     /// too.
     #[test]
     fn close_up_follows_the_sweep() {
-        let scheme = NumberingScheme::LinearIncrement {
-            start_expr: "1".into(),
-            step_expr: "1".into(),
-            sweep: GridSweep::ColumnByColumn,
-        };
+        let sweep = GridSweep::ColumnByColumn;
         let ArrayPreview::Instances(mut all) = grid() else {
             unreachable!()
         };
         for c in &mut all {
             c.number = (c.i * 3 + c.j + 1).to_string();
         }
-        let closed = numbered_by(SuppressedPads::CloseUp, &ArrayPreview::Instances(all), &scheme);
+        let closed = numbered_by(SuppressedPads::CloseUp, &ArrayPreview::Instances(all), sweep);
         let ArrayPreview::Instances(closed) = closed else {
             unreachable!()
         };
@@ -191,9 +179,12 @@ mod tests {
 
     #[test]
     fn an_unresolved_preview_is_returned_unchanged() {
-        let scheme = NumberingScheme::default();
         assert_eq!(
-            numbered_by(SuppressedPads::CloseUp, &ArrayPreview::Unresolved, &scheme),
+            numbered_by(
+                SuppressedPads::CloseUp,
+                &ArrayPreview::Unresolved,
+                GridSweep::default()
+            ),
             ArrayPreview::Unresolved
         );
     }

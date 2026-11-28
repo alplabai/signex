@@ -492,6 +492,12 @@ pub enum PanelMsg {
         array_id: signex_sketch::array::ArrayId,
         sweep: signex_sketch::array::GridSweep,
     },
+    /// Skip their numbers or Close up was picked for a pattern's suppressed
+    /// pads (mockup row 221, #3257).
+    FpEditorSetArraySuppressedPads {
+        array_id: signex_sketch::array::ArrayId,
+        mode: signex_sketch::array::SuppressedPads,
+    },
     /// A Template row was picked for the next pad (mockup row 125): the name
     /// and its library together; both empty is "(custom)".
     FpEditorPickNextPadTemplate {

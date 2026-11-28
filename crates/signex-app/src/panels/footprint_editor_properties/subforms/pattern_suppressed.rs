@@ -3,14 +3,18 @@
 //! by its pad number); clicking it restores the instance.
 
 use iced::widget::{Column, Row};
-use iced::{Element, Length, Widget as _};
-use signex_bake::array::ArrayPreview;
-use signex_i18n::{I18n, Localized, ids, t};
+use iced::{Element, Length, Theme, Widget as _};
+use signex_bake::array::{ArrayPreview, SuppressedPads, numbered_by, pads_changing_number};
+use signex_i18n::{I18n, Localized, UserText, ids, t};
 use signex_types::theme::ThemeTokens;
+use signex_widgets::{button, text};
 
-use super::super::super::{ArraySummary, PanelMsg};
-use super::helpers::{SP, field_row, ghost_action, note};
+use super::super::super::{ArraySummary, PanelMsg, form_look};
+use super::helpers::{SP, Segment, TS, field_row, ghost_action, note, segmented};
 use super::pattern::{PatternKind, kind_of, suppressed_cells};
+
+/// The most instances the two side-by-side previews write out.
+const MAX_PREVIEW_INSTANCES: usize = 64;
 
 /// Chips on one line of the Suppressed row.
 const CHIPS_PER_LINE: usize = 3;
@@ -79,4 +83,130 @@ pub(super) fn suppressed_row<'a>(
 /// "Pad numbers map to symbol pins by number."
 pub(super) fn pin_hint<'a>(tokens: &ThemeTokens, i18n: &I18n) -> Element<'a, PanelMsg> {
     note(t!(i18n, ids::EDITORS_ROLE_PATTERN_PIN_HINT), tokens)
+}
+
+/// The numbers of `shown` as lines of text, one per row of the pattern: a
+/// suppressed instance reads "(n)" for the gap, a dash once closed up.
+fn number_lines(shown: &ArrayPreview, mode: SuppressedPads) -> Vec<String> {
+    let ArrayPreview::Instances(all) = shown else {
+        return Vec::new();
+    };
+    let mut lines: Vec<String> = Vec::new();
+    let mut row = None;
+    for instance in all {
+        let cell = match (instance.is_skipped, mode) {
+            (false, _) => instance.number.clone(),
+            (true, SuppressedPads::Skip) => format!("({})", instance.number),
+            (true, SuppressedPads::CloseUp) => "–".to_owned(),
+        };
+        if row == Some(instance.j) {
+            if let Some(line) = lines.last_mut() {
+                line.push(' ');
+                line.push_str(&cell);
+            }
+        } else {
+            row = Some(instance.j);
+            lines.push(cell);
+        }
+    }
+    lines
+}
+
+/// One of the two side-by-side previews: the pattern numbered under `mode`,
+/// lit when it is the pattern's choice; a click makes it so.
+fn preview_card<'a>(
+    pattern: &ArraySummary,
+    mode: SuppressedPads,
+    i18n: &I18n,
+) -> Element<'a, PanelMsg> {
+    let is_active = pattern.suppressed_pads == mode;
+    let shown = numbered_by(mode, &pattern.preview, pattern.sweep.unwrap_or_default());
+    let mut body = Column::<Element<'a, PanelMsg>>::new().spacing(SP.xs / 2.0);
+    for line in number_lines(&shown, mode) {
+        body = body.push(text(UserText::new(line)).size(TS.caption).boxed());
+    }
+    let title = match mode {
+        SuppressedPads::Skip => t!(i18n, ids::EDITORS_ROLE_PATTERN_SUPPRESSED_PREVIEW_SKIP),
+        SuppressedPads::CloseUp => t!(i18n, ids::EDITORS_ROLE_PATTERN_SUPPRESSED_PREVIEW_CLOSE),
+    };
+    body = body.push(text(title).size(TS.caption).boxed());
+    button(body.boxed())
+        .padding(SP.s)
+        .width(Length::FillPortion(1))
+        .on_press(PanelMsg::FpEditorSetArraySuppressedPads {
+            array_id: pattern.array_id,
+            mode,
+        })
+        .style(move |theme: &Theme, status: button::Status| {
+            let hovered = matches!(status, button::Status::Hovered);
+            form_look::segment_cell(theme, is_active, hovered && !is_active)
+        })
+        .boxed()
+}
+
+/// The Suppressed pads choice, its two previews side by side and, under
+/// Close up, the pins warning (mockup row 221). Nothing while the pattern
+/// does not resolve.
+pub(super) fn suppressed_pads_rows<'a>(
+    pattern: &ArraySummary,
+    tokens: &ThemeTokens,
+    i18n: &I18n,
+) -> Vec<Element<'a, PanelMsg>> {
+    let ArrayPreview::Instances(all) = &pattern.preview else {
+        return Vec::new();
+    };
+    let array_id = pattern.array_id;
+    let option = |mode, name| Segment {
+        label: t!(i18n, name),
+        active: pattern.suppressed_pads == mode,
+        msg: Some(PanelMsg::FpEditorSetArraySuppressedPads { array_id, mode }),
+    };
+    let mut rows = vec![field_row(
+        t!(i18n, ids::EDITORS_ROLE_PATTERN_SUPPRESSED_PADS),
+        segmented(vec![
+            option(
+                SuppressedPads::Skip,
+                ids::EDITORS_ROLE_PATTERN_SUPPRESSED_SKIP,
+            ),
+            option(
+                SuppressedPads::CloseUp,
+                ids::EDITORS_ROLE_PATTERN_SUPPRESSED_CLOSE,
+            ),
+        ]),
+        tokens,
+    )];
+    if all.len() <= MAX_PREVIEW_INSTANCES {
+        rows.push(
+            Row::<Element<'a, PanelMsg>>::new()
+                .spacing(SP.xs)
+                .padding([0.0, SP.m])
+                .push(preview_card(pattern, SuppressedPads::Skip, i18n))
+                .push(preview_card(pattern, SuppressedPads::CloseUp, i18n))
+                .boxed(),
+        );
+    }
+    if pattern.suppressed_pads == SuppressedPads::CloseUp {
+        let skip = numbered_by(
+            SuppressedPads::Skip,
+            &pattern.preview,
+            pattern.sweep.unwrap_or_default(),
+        );
+        let closed = numbered_by(
+            SuppressedPads::CloseUp,
+            &pattern.preview,
+            pattern.sweep.unwrap_or_default(),
+        );
+        let changing = pads_changing_number(&skip, &closed);
+        if changing > 0 {
+            rows.push(note(
+                t!(
+                    i18n,
+                    ids::EDITORS_ROLE_PATTERN_SUPPRESSED_CHANGES,
+                    "count" => changing
+                ),
+                tokens,
+            ));
+        }
+    }
+    rows
 }

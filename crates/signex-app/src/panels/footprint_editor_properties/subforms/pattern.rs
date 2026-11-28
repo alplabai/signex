@@ -101,7 +101,13 @@ pub(super) fn view<'a>(
     collapsed: &'a CollapsedSections,
     i18n: &I18n,
 ) -> Element<'a, PanelMsg> {
-    let shown = &pattern.preview;
+    // The drawing and the range show the numbers the pattern's choice gives.
+    let numbered = signex_bake::array::numbered_by(
+        pattern.suppressed_pads,
+        &pattern.preview,
+        pattern.sweep.unwrap_or_default(),
+    );
+    let shown = &numbered;
     let pill = shown
         .kept()
         .map(|n| t!(i18n, ids::EDITORS_ROLE_PATTERN_INSTANCES, "count" => n));
@@ -676,6 +682,9 @@ fn numbering_rows<'a>(
     );
     rows.push(gated(start, enabled, tokens));
     rows.push(number_mask_row(pattern, mask, tokens, i18n));
+    rows.extend(super::pattern_suppressed::suppressed_pads_rows(
+        pattern, tokens, i18n,
+    ));
     rows.extend(super::pattern_suppressed::suppressed_row(pattern, tokens, i18n));
     let skip_row = field_row(
         UserText::new(String::new()),

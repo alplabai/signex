@@ -358,8 +358,12 @@ pub struct ArraySummary {
     /// The sweep of a 1, 2, 3 numbering; `None` under any other scheme.
     pub sweep: Option<signex_sketch::array::GridSweep>,
     /// Every instance with its offset and number, from the bake's own walk
-    /// (`signex_bake::array::preview_array`); the pattern drawing shows it.
+    /// (`signex_bake::array::preview_array`): the numbers with the gap of a
+    /// suppressed instance. The form shows it as `suppressed_pads` numbers it
+    /// (`signex_bake::array::numbered_by`).
     pub preview: signex_bake::array::ArrayPreview,
+    /// What the numbering does with suppressed instances (#3257).
+    pub suppressed_pads: signex_sketch::array::SuppressedPads,
     /// Number of the source pad (`PadAttr::number`); empty when the source
     /// carries no pad.
     pub source_number: String,
