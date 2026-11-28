@@ -187,6 +187,79 @@ fn exclude_with_a_dirty_editor_asks_instead_of_dropping_it() {
     assert!(f.app.library.library_at(&f.manifest).is_some());
 }
 
+/// #2326 R0: a row editor of `f`'s library holding only typed text that
+/// does not parse (not dirty, but unsaved input).
+fn half_typed_preview(f: &mut Fixture) -> crate::library::state::EditorAddress {
+    let row = crate::library::component_preview::test_row();
+    let address = crate::library::state::EditorAddress::new(
+        f.manifest.clone(),
+        "components".into(),
+        signex_library::RowId::from_uuid(row.row_id),
+    );
+    let mut preview = crate::library::state::ComponentPreviewState::from_row(
+        f.manifest.clone(),
+        "components".into(),
+        row,
+    );
+    preview.params_edit_buf.insert("tcr".into(), "1.2.3".into());
+    f.app.library.editors.insert(address.clone(), preview);
+    address
+}
+
+#[test]
+fn exclude_with_only_typed_text_asks_and_keeps_the_text() {
+    let mut f = fixture();
+    let address = half_typed_preview(&mut f);
+
+    remove(&mut f, RemoveChoice::ExcludeFromProject);
+
+    let confirm = f.app.library.close_library_confirm.as_ref().expect("asks");
+    assert_eq!(confirm.dirty_editors, vec![address.clone()]);
+    assert!(f.app.library.library_at(&f.manifest).is_some());
+    assert!(
+        f.app.library.editors[&address]
+            .params_edit_buf
+            .contains_key("tcr")
+    );
+}
+
+#[test]
+fn delete_with_only_typed_text_is_refused() {
+    let mut f = fixture();
+    let address = half_typed_preview(&mut f);
+
+    remove(&mut f, RemoveChoice::DeleteFile);
+
+    assert!(f.manifest.exists(), "typed text dropped without asking");
+    assert!(f.app.document_view.error_notice.is_some());
+    assert!(f.app.library.editors.contains_key(&address));
+}
+
+#[test]
+fn exclude_drops_a_clean_row_editor_with_the_library() {
+    let mut f = fixture();
+    let row = crate::library::component_preview::test_row();
+    let address = crate::library::state::EditorAddress::new(
+        f.manifest.clone(),
+        "components".into(),
+        signex_library::RowId::from_uuid(row.row_id),
+    );
+    f.app.library.editors.insert(
+        address.clone(),
+        crate::library::state::ComponentPreviewState::from_row(
+            f.manifest.clone(),
+            "components".into(),
+            row,
+        ),
+    );
+
+    remove(&mut f, RemoveChoice::ExcludeFromProject);
+
+    assert!(f.app.library.close_library_confirm.is_none());
+    assert!(f.app.library.library_at(&f.manifest).is_none());
+    assert!(!f.app.library.editors.contains_key(&address));
+}
+
 #[test]
 fn a_sibling_library_in_the_folder_keeps_its_primitives() {
     let mut f = fixture();
