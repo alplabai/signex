@@ -684,6 +684,10 @@ pub struct FootprintPadSummary {
     pub copper_offset_y_mm: Option<f64>,
     /// The sketch geometry that drives the pad (mockup row 192, item D5).
     pub sketch_source: Option<crate::library::editor::footprint::PadSketchSource>,
+    /// Each attribute on the baked pad and in the sketch, for the attribute
+    /// scope table's value columns (Caner 2026-11-28, #3244); empty unless
+    /// a pattern places the pad.
+    pub scope_values: Vec<crate::library::editor::footprint::ScopeValues>,
 }
 
 /// v0.18.24 — Read-only summary of the currently-selected silk-front

@@ -102,6 +102,9 @@ pub(super) fn build_footprint_editor_panel_ctx(
                     sketch_source: editor
                         .state
                         .pad_sketch_source(editor.primitive().sketch.as_ref(), idx),
+                    scope_values: editor
+                        .state
+                        .pad_scope_values(editor.primitive().sketch.as_ref(), idx),
                 }
             })
         })

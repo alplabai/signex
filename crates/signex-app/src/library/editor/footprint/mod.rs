@@ -97,7 +97,10 @@ pub use state::{
     SketchCanvasText, SketchOverlay, SnapOptions, SnappingMode, check_lines, check_lines_against,
     pad_field, pad_field_buffer_key, sketch_pad_field_buffer_key,
 };
-pub use state::{InstanceOverrides, PadAttribute, PadThermalField};
+pub use state::{
+    InstanceOverrides, PadAttribute, PadThermalField, ScopeMargin, ScopeNumber, ScopeValue,
+    ScopeValues,
+};
 pub(crate) use updates::hold_patterned_pad_edit;
 pub(crate) use updates::pattern_kind_picked;
 

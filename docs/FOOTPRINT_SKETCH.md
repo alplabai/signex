@@ -856,6 +856,15 @@ as it was until the answer.
   so every instance changes.
 - **Cancel**, or Esc, drops the edit.
 
+A selected patterned pad's Properties shows the attribute scope table,
+**Attribute · Pad N · Sketch · Scope** (Caner, 2026-11-28, #3244): Pad N is
+what the baked pad holds, Sketch the pattern source's attribute with this
+instance's override applied (the designator is the pattern's numbering unless
+the override holds one), and Scope whether the source shares it or this pad
+overrides it. Shape and rotation read "from sketch". A footprint bakes on
+every solve, so the two value columns agree after a bake and differ while one
+is owed (`FootprintEditorState::pad_scope_values`).
+
 Each answer that changes the sketch is one undo step and re-bakes. The key
 of an instance (`signex_bake::instance_at`) is `(array, i, j)` for a plain
 array, `(array, outer slot, inner instance)` for a pattern of a pattern and

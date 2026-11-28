@@ -830,3 +830,16 @@ properties-fp-pad-scope-scope = Scope
 properties-fp-pad-scope-source = Pattern source
 properties-fp-pad-scope-numbering = Numbering
 properties-fp-pad-scope-paste = Paste
+# The scope table's value columns (Caner 2026-11-28, #3244): the baked pad
+# ($number is its designator) and the sketch. The words below are the
+# values; $value is a number, $top and $bottom a copper side's value each.
+properties-fp-pad-scope-pad = Pad { $number }
+properties-fp-pad-scope-sketch = Sketch
+properties-fp-pad-scope-yes = yes
+properties-fp-pad-scope-no = no
+properties-fp-pad-scope-off = off
+properties-fp-pad-scope-rule = rule
+properties-fp-pad-scope-unset = —
+properties-fp-pad-scope-mm = { $value } mm
+properties-fp-pad-scope-from-sketch = from sketch
+properties-fp-pad-scope-sides = { $top } / { $bottom }

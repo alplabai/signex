@@ -35,6 +35,7 @@ pub mod mode;
 pub mod pad;
 pub mod pad_link;
 pub mod pad_scope;
+mod pad_scope_values;
 mod pad_source;
 pub mod pad_thermal;
 pub mod placement;
@@ -62,6 +63,7 @@ pub use pad::{
     PadPassthrough, PadSide, PadStackUi, ShapeParamMap,
 };
 pub use pad_link::{PadLinkFocus, PadLinkMsg, PadLinkOffer};
+pub use pad_scope_values::{ScopeMargin, ScopeNumber, ScopeValue, ScopeValues};
 pub use pad_source::{
     InstanceOverrides, PadAttribute, PadInstance, PadPatternKind, PadSketchSource,
 };
