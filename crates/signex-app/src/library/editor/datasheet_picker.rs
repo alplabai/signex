@@ -72,7 +72,7 @@ pub fn view<'a>(
     read_only: bool,
     veil: Color,
 ) -> Element<'a, LibraryMessage> {
-    let docs = state.row.documents();
+    let docs = state.draft.row.documents();
     let count = docs.len();
 
     let add = veiled(
@@ -103,7 +103,7 @@ pub fn view<'a>(
         ));
     }
     for (index, doc) in docs.into_iter().enumerate() {
-        let error = state.datasheet_errors.get(&index).map(String::as_str);
+        let error = state.gui.datasheet_errors.get(&index).map(String::as_str);
         let stored = !is_staged_only(state, &doc.source);
         list = list.push(view_document(
             index,
@@ -168,7 +168,7 @@ fn field_row<'a>(
 /// Whether `source` pins a PDF that is only staged on this editor: picked,
 /// but not written to the library until the row is saved.
 pub(crate) fn is_staged_only(state: &ComponentPreviewState, source: &DatasheetRef) -> bool {
-    matches!(source, DatasheetRef::HashPinned { hash, .. } if state.staged_datasheets.contains_key(hash))
+    matches!(source, DatasheetRef::HashPinned { hash, .. } if state.draft.staged_datasheets.contains_key(hash))
 }
 
 /// What the read-only library and the save state allow on a document card.

@@ -261,7 +261,7 @@ fn open_quit_prompt(app: &mut Signex) {
 
 fn set_every_row_dirty(app: &mut Signex, dirty: bool) {
     for editor in app.library.editors.values_mut() {
-        editor.dirty = dirty;
+        editor.draft.dirty = dirty;
     }
 }
 

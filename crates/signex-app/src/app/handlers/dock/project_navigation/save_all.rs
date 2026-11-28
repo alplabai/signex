@@ -526,11 +526,11 @@ impl Signex {
                 .finish(&address.library_path);
         }
         if let Some(state) = self.library.editors.get_mut(address)
-            && state.saving_row.is_some()
-            && store.is_none_or(|generation| state.saving_generation == generation)
+            && state.draft.saving_row.is_some()
+            && store.is_none_or(|generation| state.draft.saving_generation == generation)
         {
-            state.abort_save();
-            state.saving_batch = None;
+            state.draft.abort_save();
+            state.draft.saving_batch = None;
         }
     }
 
