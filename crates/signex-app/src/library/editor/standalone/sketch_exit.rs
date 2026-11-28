@@ -424,9 +424,21 @@ pub fn footprint_overlay<'a>(
         msg: PrimitiveEdit::Footprint(msg),
     };
     let exit_state = &editor.state.sketch_exit;
+    // An open profile bakes nothing (mockup rows 190 and 219): the bar says
+    // so; the canvas rings its ends and the preview card names them.
+    let is_open = editor
+        .state
+        .first_open_end(editor.primitive().sketch.as_ref())
+        .is_some();
     let look = ModeBarLook {
         title: t!(i18n, ids::EDITORS_SKETCH_MODE_TITLE),
-        status: None,
+        status: is_open.then(|| {
+            status_line(
+                CheckStatus::Failed,
+                t!(i18n, ids::EDITORS_SKETCH_OPEN_PROFILE_CHIP),
+                None,
+            )
+        }),
         bake_tooltip: t!(i18n, ids::EDITORS_SKETCH_BAKE_TOOLTIP),
     };
     let msgs = ModeBarMessages {

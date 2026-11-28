@@ -410,6 +410,22 @@ outline editor exists. What a profile pad bakes as:
   fault.
 - Pad Actions ▸ Custom Pad selects the pad's source profile in sketch mode;
   the profile and its pad are linked as in "Pads and the sketch".
+- The **Bake as list** in the Roles section lists each profile pad as
+  Profile · No. · Name · Bakes as (Rect, Oval or Custom); the Name is typed
+  there. The pad's name is stored on its `PadAttr` as `name`, written only
+  when set, which needs `snxfpt/1.9` (`SketchData::has_pad_name`, a trigger
+  of `FootprintFile::needs_1_9`). The baked library pad keeps no name and no
+  net.
+- While any profile is open the mode bar says "Open profile · nothing bakes",
+  the canvas rings each open end, and Bake stays in sketch mode and shows
+  the ends. The bake warning names the pad by number and, when set, name.
+- In the Pads view a custom pad reads "Custom (from sketch)" with its size,
+  read-only, and Edit in sketch ▸ to its profile; the shape picker lists Oval.
+  Picking another shape on a pad drawn from a profile asks "Replace outline /
+  Keep outline": Keep drops the pick, Replace gives the pad the picked shape
+  (one undo step) and frees the profile. Other field edits keep the outline.
+- Opening a footprint never rebakes it: a stored pad stays as stored, and the
+  document stays clean, until the user rebakes and saves.
 
 ## Parameters {#parameters}
 

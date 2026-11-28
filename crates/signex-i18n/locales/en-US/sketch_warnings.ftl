@@ -79,6 +79,8 @@ sketch-warning-fault-outline-crosses-itself = a custom pad outline must not cros
 sketch-warning-fault-outline-has-no-area = a custom pad outline must enclose an area
 sketch-warning-custom-profile-empty = pad { $pad }: Custom::SketchProfile.source is empty; falling back to Rect
 sketch-warning-custom-profile-trace-failed = pad { $pad }: Custom::SketchProfile trace failed ({ $error }); falling back to Rect
+# $pad is the pad's number, and its name when set.
+sketch-warning-custom-profile-open = pad { $pad }: its profile is not closed, so the pad bakes nothing
 
 ## Patterns. $kind is one of the array kinds below, $source an entity id,
 ## $pattern and $mirror pattern ids.

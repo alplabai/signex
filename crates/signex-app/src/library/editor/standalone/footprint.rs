@@ -122,6 +122,9 @@ pub fn view_footprint<'a>(
             .push(
                 crate::library::editor::footprint::pad_scope_prompt::overlay(editor, tokens, i18n),
             )
+            .push(crate::library::editor::footprint::custom_shape_prompt::overlay(
+                editor, tokens, i18n,
+            ))
             .boxed(),
         // No chips in 3D: the editor bar alone, with no sketch items.
         EditorMode::View3d => stack

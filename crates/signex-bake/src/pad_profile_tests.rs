@@ -57,6 +57,7 @@ impl Fixture {
         let id = self.point(at.0, at.1);
         let attr = PadAttr {
             number: "1".into(),
+            name: "GND".into(),
             shape: PadShape::Custom(CustomPadShape::SketchProfile { source: vec![seed] }),
             size_x_expr: "1mm".into(),
             size_y_expr: "1mm".into(),
@@ -222,6 +223,12 @@ fn an_open_profile_bakes_nothing_and_names_its_open_ends() {
 
     assert!(out.is_empty(), "nothing bakes");
     assert!(
+        warnings.contains(&BakeWarning::CustomProfileOpen {
+            pad: "1 GND".into()
+        }),
+        "the pad is named by its number and name: {warnings:?}"
+    );
+    assert!(
         warnings.iter().any(|w| matches!(
             w,
             BakeWarning::ProfileOpen {
@@ -248,7 +255,7 @@ fn a_profile_that_crosses_itself_bakes_nothing() {
     assert_eq!(
         warnings,
         [BakeWarning::CustomProfileRefused {
-            pad: "1".into(),
+            pad: "1 GND".into(),
             fault: PadShapeFault::OutlineCrossesItself,
         }]
     );

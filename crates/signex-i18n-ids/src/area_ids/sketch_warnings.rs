@@ -56,6 +56,7 @@ define_ids! {
     SKETCH_WARNING_FAULT_OUTLINE_HAS_NO_AREA = "sketch-warning-fault-outline-has-no-area";
     SKETCH_WARNING_CUSTOM_PROFILE_EMPTY = "sketch-warning-custom-profile-empty";
     SKETCH_WARNING_CUSTOM_PROFILE_TRACE_FAILED = "sketch-warning-custom-profile-trace-failed";
+    SKETCH_WARNING_CUSTOM_PROFILE_OPEN = "sketch-warning-custom-profile-open";
     SKETCH_WARNING_ARRAY_LINEAR = "sketch-warning-array-linear";
     SKETCH_WARNING_ARRAY_GRID = "sketch-warning-array-grid";
     SKETCH_WARNING_ARRAY_POLAR = "sketch-warning-array-polar";

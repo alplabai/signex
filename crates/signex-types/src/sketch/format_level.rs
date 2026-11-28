@@ -35,6 +35,16 @@ impl SketchData {
         })
     }
 
+    /// Whether a pad carries a name (#3255): an older build does not know
+    /// the key and would drop it on save. A trigger of `snxfpt/1.9`:
+    /// `FootprintFile::needs_1_9` (owned by the numbering change) calls this.
+    pub fn has_pad_name(&self) -> bool {
+        self.entities
+            .iter()
+            .filter_map(|e| e.pad.as_ref())
+            .any(|pad| !pad.name.is_empty())
+    }
+
     /// Whether a linear array has a depopulation (#2688): an older build
     /// does not know the key, would bake the suppressed pads and drop the
     /// list on save. One of the triggers of `SNXFPT_FORMAT_V1_5` and

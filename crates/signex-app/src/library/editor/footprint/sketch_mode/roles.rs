@@ -21,6 +21,11 @@ pub struct ProfileRoleRow {
     pub role: SketchRole,
     /// The designator, when the profile is a pad.
     pub pad_number: Option<String>,
+    /// The pad's name, when the profile is a pad (empty while unset).
+    pub pad_name: Option<String>,
+    /// What the pad bakes as (mockup row 219), when the profile is a pad and
+    /// the sketch is solved.
+    pub bakes_as: Option<signex_bake::BakesAs>,
     /// The roles this profile can take.
     pub options: Vec<SketchRole>,
     /// How many items it bakes into when a pattern repeats it (a board's
@@ -60,9 +65,24 @@ fn profile_row(
         edges: profile.edges.len(),
         role,
         pad_number: pad.and_then(|e| e.pad.as_ref()).map(|a| a.number.clone()),
+        pad_name: pad.and_then(|e| e.pad.as_ref()).map(|a| a.name.clone()),
+        bakes_as: None,
         options,
         instances: None,
     })
+}
+
+/// The rows of a footprint sketch with what each pad profile bakes as at
+/// `solve` (mockup row 219, the Bake as list).
+pub fn footprint_profile_rows(
+    sketch: &SketchData,
+    solve: Option<&FullSolveOutput>,
+) -> Vec<ProfileRoleRow> {
+    let mut rows = profile_role_rows(sketch, SketchHost::Footprint);
+    for row in rows.iter_mut().filter(|row| row.pad_number.is_some()) {
+        row.bakes_as = solve.map(|solve| signex_bake::bakes_as(sketch, solve, row.seed));
+    }
+    rows
 }
 
 /// The Bake as rows of a board sketch (mockup row 179): the rows of

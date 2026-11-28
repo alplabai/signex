@@ -293,6 +293,12 @@ pub enum BakeWarning {
         pad: String,
         fault: PadShapeFault,
     },
+    /// A custom pad whose profile does not close: nothing bakes for the pad.
+    /// `pad` is its number and, when set, its name; the open ends come as
+    /// `ProfileOpen` warnings (mockup row 219).
+    CustomProfileOpen {
+        pad: String,
+    },
     // Patterns.
     ArrayOverCap {
         label: ArrayLabel,

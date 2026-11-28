@@ -215,6 +215,7 @@ fn bake_samples() -> Vec<BakeWarning> {
             pad: pad(),
             fault: PadShapeFault::OutlineCrossesItself,
         },
+        W::CustomProfileOpen { pad: pad() },
         W::LinearCountRefused {
             source: e,
             count: 0,
@@ -408,6 +409,7 @@ fn bake_variant(w: &BakeWarning) -> usize {
         W::CustomProfileEmpty { .. } => 31,
         W::CustomProfileTraceFailed { .. } => 32,
         W::CustomProfileRefused { .. } => 56,
+        W::CustomProfileOpen { .. } => 57,
         W::ArrayOverCap { .. } => 33,
         W::ArrayCountOverflows { .. } => 34,
         W::ArrayCountNotANumber { .. } => 35,
@@ -433,7 +435,7 @@ fn bake_variant(w: &BakeWarning) -> usize {
         W::GridNamesRanOut { .. } => 55,
     }
 }
-const BAKE_VARIANTS: usize = 57;
+const BAKE_VARIANTS: usize = 58;
 
 /// [`bake_variant`] for the tool refusals.
 fn tool_variant(r: &ToolRefusal) -> usize {

@@ -230,6 +230,7 @@ pub(super) fn bake_message(warning: &BakeWarning) -> Translatable {
             on_pad(ids::SKETCH_WARNING_CUSTOM_PROFILE_TRACE_FAILED, pad)
                 .arg("error", format!("{error:?}"))
         }
+        W::CustomProfileOpen { pad } => on_pad(ids::SKETCH_WARNING_CUSTOM_PROFILE_OPEN, pad),
         W::CustomProfileRefused { pad, fault } => {
             on_pad(ids::SKETCH_WARNING_PAD_SHAPE_FAULT, pad).arg("fault", pad_shape_fault(*fault))
         }

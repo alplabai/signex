@@ -128,6 +128,18 @@ fn profile_seed(attr: &PadAttr) -> Option<SketchEntityId> {
     }
 }
 
+/// The edges of every profile a pad traces, open or closed: an open one is
+/// found from its seed edge through the edges joined to it.
+pub fn pad_profile_edges(sketch: &SketchData) -> HashSet<SketchEntityId> {
+    sketch
+        .entities
+        .iter()
+        .filter_map(|e| e.pad.as_ref())
+        .filter_map(profile_seed)
+        .flat_map(|seed| chain_edges(sketch, seed))
+        .collect()
+}
+
 /// Whether pad `attr` bakes nothing because its profile is open, branches
 /// or crosses itself; pushes the warning that says where (each once). A pad
 /// that is no profile pad, or whose profile is fine, is not refused.
@@ -146,22 +158,23 @@ pub(crate) fn refuses_profile(
             warnings.push(warning);
         }
     };
+    // The pad as a warning names it: its number, and its name when set.
+    let pad = if attr.name.is_empty() {
+        pad.to_owned()
+    } else {
+        format!("{pad} {}", attr.name)
+    };
     match trace_closed_profile(sketch, solve, seed) {
         Ok(vertices) => {
             let outline: Vec<Point> = vertices.iter().map(|v| Point { x: v[0], y: v[1] }).collect();
             let Some(fault) = outline_fault(&outline) else {
                 return false;
             };
-            say(
-                warnings,
-                BakeWarning::CustomProfileRefused {
-                    pad: pad.to_owned(),
-                    fault,
-                },
-            );
+            say(warnings, BakeWarning::CustomProfileRefused { pad, fault });
             true
         }
         Err(TraceError::OpenChain) => {
+            say(warnings, BakeWarning::CustomProfileOpen { pad });
             let chain = chain_edges(sketch, seed);
             warn_open_profiles(
                 sketch,

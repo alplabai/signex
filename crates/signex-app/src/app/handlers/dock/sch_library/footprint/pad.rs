@@ -582,6 +582,15 @@ impl Signex {
         idx: usize,
         shape: signex_library::PadShape,
     ) -> bool {
+        // A pad drawn from a sketch profile asks before its outline is
+        // replaced (mockup row 219).
+        if crate::library::editor::footprint::hold_custom_shape_change(
+            self.active_footprint_editor_mut(),
+            idx,
+            &shape,
+        ) {
+            return true;
+        }
         self.with_selected_pad(idx, |pad| {
             pad.shape = super::pad_trapezoid::seeded_trapezoid(shape, &pad.shape, pad.size_mm.0);
         });

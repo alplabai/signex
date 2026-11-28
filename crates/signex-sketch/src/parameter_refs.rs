@@ -359,6 +359,7 @@ macro_rules! expression_walker {
                     copper_offset_x_mm: _,
                     copper_offset_y_mm: _,
                     owned: _,
+                    name: _,
                 }) = pad
                 {
                     let number = number.clone();

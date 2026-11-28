@@ -19,6 +19,7 @@ pub mod layers;
 pub mod layers_panel;
 pub(crate) mod legacy_silk;
 pub mod move_by_modal;
+pub(crate) mod custom_shape_prompt;
 pub(crate) mod pad_scope_prompt;
 pub(crate) mod pad_shape_warnings;
 pub mod pad_stack_check;
@@ -101,6 +102,7 @@ pub use state::{
     InstanceOverrides, PadAttribute, PadThermalField, ScopeMargin, ScopeNumber, ScopeValue,
     ScopeValues,
 };
+pub(crate) use updates::hold_custom_shape_change;
 pub(crate) use updates::hold_patterned_pad_edit;
 pub(crate) use updates::pattern_kind_picked;
 

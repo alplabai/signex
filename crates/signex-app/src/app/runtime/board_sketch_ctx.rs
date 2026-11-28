@@ -24,7 +24,7 @@ pub(super) fn sketch_role_rows(
 ) {
     use crate::library::editor::footprint::EditorMode;
     use crate::library::editor::footprint::sketch_mode::roles::{
-        board_profile_rows, profile_role_rows,
+        board_profile_rows, footprint_profile_rows,
     };
     use signex_types::sketch::SketchHost;
     let host = editor.state.sketch_host();
@@ -35,7 +35,10 @@ pub(super) fn sketch_role_rows(
     let shows_roles = editor.state.mode == EditorMode::Sketch || baked.is_some();
     match sketch {
         Some(s) if shows_roles && host == SketchHost::Footprint => {
-            (profile_role_rows(s, host), centerlines(s))
+            (
+                footprint_profile_rows(s, editor.state.last_solve.as_ref()),
+                centerlines(s),
+            )
         }
         Some(s) if editor.state.mode == EditorMode::Sketch && host == SketchHost::Board => (
             board_profile_rows(s, editor.state.last_solve.as_ref()),

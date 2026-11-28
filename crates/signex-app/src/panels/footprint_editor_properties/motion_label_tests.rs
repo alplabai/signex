@@ -151,7 +151,10 @@ fn a_closed_shape_is_named_by_its_role_else_as_the_roles_rows_name_it() {
         edges: 4,
         role,
         pad_number: None,
+        pad_name: None,
+        bakes_as: None,
         options: Vec::new(),
+        instances: None,
     };
     fp.profile_roles = vec![
         row(slot, SketchRole::Slot),
