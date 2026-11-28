@@ -43,7 +43,7 @@ impl Signex {
         let keep_wire = state.wire_drawing && state.wire_window != owner;
         // A Tab pause can sit over a first point another window clicked.
         let keep_points = state
-            .dimension_points_window()
+            .held_points_window()
             .is_some_and(|window| window != owner);
         let acting = state.acting_window;
         let slot = if owner == acting {

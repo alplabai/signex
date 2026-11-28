@@ -29,21 +29,30 @@ impl<T> Default for PaneCanvases<T> {
 }
 
 impl<T> PaneCanvases<T> {
-    /// The canvas of the first pane that draws `path`.
-    pub fn get(&self, path: &Path) -> Option<&T> {
-        self.entries
-            .iter()
-            .find(|e| e.path == path)
-            .map(|e| &e.canvas)
+    /// The one canvas that draws `path`; panics unless exactly one does.
+    /// Tests only: app code names the pane ([`Self::of`]) or reaches every
+    /// view of the document ([`Self::all`]).
+    #[cfg(test)]
+    pub fn only(&self, path: &Path) -> &T {
+        let index = self.only_index(path);
+        &self.entries[index].canvas
     }
 
-    /// The canvas of the first pane that draws `path`. A document change
-    /// goes through [`Self::all_mut`] instead.
-    pub fn get_mut(&mut self, path: &Path) -> Option<&mut T> {
-        self.entries
-            .iter_mut()
-            .find(|e| e.path == path)
-            .map(|e| &mut e.canvas)
+    /// The one canvas that draws `path`, to change; as [`Self::only`].
+    #[cfg(test)]
+    pub fn only_mut(&mut self, path: &Path) -> &mut T {
+        let index = self.only_index(path);
+        &mut self.entries[index].canvas
+    }
+
+    #[cfg(test)]
+    fn only_index(&self, path: &Path) -> usize {
+        let mut found = (0..self.entries.len()).filter(|&n| self.entries[n].path == path);
+        let index = found
+            .next()
+            .unwrap_or_else(|| panic!("no pane canvas draws {}", path.display()));
+        assert!(found.next().is_none(), "two panes draw {}", path.display());
+        index
     }
 
     /// The canvas of pane `pane` drawing `path`.
@@ -99,6 +108,25 @@ impl<T> PaneCanvases<T> {
         self.entries.iter_mut().map(|e| &mut e.canvas)
     }
 
+    /// A split gave way to plain tiling, or plain tiling to a split: hand a
+    /// document's lone canvas to the one pane of `shown` that draws it, so
+    /// the view keeps its pan and zoom across the change of pane ids. Within
+    /// one split the ids hold, and the focus hand-over owns the views.
+    pub fn follow_tiling_change(&mut self, shown: &[(PathBuf, Option<PaneId>)]) {
+        for (path, pane) in shown {
+            if shown.iter().filter(|(p, _)| p == path).count() != 1 {
+                continue;
+            }
+            let mut held = self.entries.iter_mut().filter(|e| &e.path == path);
+            let (Some(entry), None) = (held.next(), held.next()) else {
+                continue;
+            };
+            if entry.pane.is_some() != pane.is_some() {
+                entry.pane = *pane;
+            }
+        }
+    }
+
     /// Keep the canvases whose document and pane `keep` accepts.
     pub fn retain(&mut self, mut keep: impl FnMut(&Path, Option<PaneId>) -> bool) {
         self.entries.retain(|e| keep(&e.path, e.pane));
@@ -115,23 +143,6 @@ impl<T> PaneCanvases<T> {
             Some(slot) => *slot = canvas,
             None => self.entries.push(PaneCanvas { path, pane, canvas }),
         }
-    }
-}
-
-impl<'p, T> std::ops::Index<&'p Path> for PaneCanvases<T> {
-    type Output = T;
-
-    fn index(&self, path: &'p Path) -> &T {
-        self.get(path)
-            .unwrap_or_else(|| panic!("no pane canvas draws {}", path.display()))
-    }
-}
-
-impl<'p, T> std::ops::Index<&'p PathBuf> for PaneCanvases<T> {
-    type Output = T;
-
-    fn index(&self, path: &'p PathBuf) -> &T {
-        &self[path.as_path()]
     }
 }
 
@@ -154,8 +165,43 @@ mod tests {
         for canvas in canvases.all_mut(&path) {
             *canvas += 10;
         }
-        assert_eq!(canvases[&path], 11);
+        assert_eq!(canvases.of(&path, Some(PaneId(1))), Some(&11));
+        assert_eq!(canvases.of(&path, Some(PaneId(2))), Some(&13));
         canvases.retain(|_, pane| pane == Some(PaneId(2)));
-        assert_eq!(canvases[&path], 13);
+        assert_eq!(canvases.of(&path, Some(PaneId(1))), None);
+        assert_eq!(*canvases.only(&path), 13);
+    }
+
+    /// A split giving way to plain tiling and back: a document shown once
+    /// keeps its canvas across the change of pane ids, while a document two
+    /// panes draw is not guessed at (#3251).
+    #[test]
+    fn a_lone_canvas_follows_its_document_across_a_tiling_change() {
+        let (a, b) = (PathBuf::from("/w/a.snxsch"), PathBuf::from("/w/b.snxsch"));
+        let mut canvases = PaneCanvases::default();
+        canvases.insert_for(a.clone(), Some(PaneId(1)), 1);
+        canvases.follow_tiling_change(&[(a.clone(), None)]);
+        assert_eq!(canvases.of(&a, None), Some(&1), "to plain tiling");
+        canvases.follow_tiling_change(&[(a.clone(), Some(PaneId(4)))]);
+        assert_eq!(canvases.of(&a, Some(PaneId(4))), Some(&1), "to a split");
+        canvases.follow_tiling_change(&[(a.clone(), Some(PaneId(5)))]);
+        assert_eq!(canvases.of(&a, Some(PaneId(4))), Some(&1), "same split");
+
+        canvases.insert_for(b.clone(), Some(PaneId(1)), 2);
+        canvases.insert_for(b.clone(), Some(PaneId(2)), 3);
+        canvases.follow_tiling_change(&[(b.clone(), None)]);
+        assert_eq!(canvases.of(&b, None), None, "two views, no guess");
+    }
+
+    /// No lookup by document alone picks one of several views: `only` refuses
+    /// when two panes draw the document (#3251).
+    #[test]
+    #[should_panic(expected = "two panes draw")]
+    fn only_refuses_a_document_two_panes_draw() {
+        let path = PathBuf::from("/w/a.snxsch");
+        let mut canvases = PaneCanvases::default();
+        canvases.insert_for(path.clone(), Some(PaneId(1)), 1);
+        canvases.insert_for(path.clone(), Some(PaneId(2)), 2);
+        let _ = canvases.only(&path);
     }
 }

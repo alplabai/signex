@@ -159,3 +159,27 @@ fn a_blocking_notice_hides_the_pane_menu() {
         "{esc:?}"
     );
 }
+
+/// #3251: the pane menu paints only in main, so an Esc typed in an undocked
+/// tab window is not its Esc and leaves it open.
+#[test]
+fn esc_in_an_undocked_tab_window_leaves_mains_pane_menu_open() {
+    let mut app = split_app();
+    app.ui_state.workspace_layouts.panes.menu = Some(0);
+    let undocked = iced::window::Id::unique();
+    app.ui_state.windows.insert(
+        undocked,
+        crate::app::state::WindowKind::UndockedTab {
+            path: std::path::PathBuf::from("other.snxsch"),
+            title: "other".to_string(),
+        },
+    );
+    let _ = app.update(Message::Input(crate::app::InputMsg::EscapePressed {
+        window: Some(undocked),
+    }));
+    assert_eq!(
+        app.ui_state.workspace_layouts.panes.menu,
+        Some(0),
+        "main's pane menu stays open"
+    );
+}

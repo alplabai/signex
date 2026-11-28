@@ -71,13 +71,15 @@ impl Signex {
     /// A curve belongs to the window of its first click, as a dimension does
     /// (#3251): a click from another window drops the held points and their
     /// preview there, so the click starts a new curve in its own window.
+    /// Main's own slot is out of reach while a window acts:
+    /// `end_main_canvas_work` clears it.
     fn drop_curve_of_another_window(&mut self) {
         let state = &mut self.interaction_state;
-        let tool = &mut state.annotation_tool;
-        let owner = tool.first_point_window;
-        if tool.points.is_empty() || owner == state.acting_window {
+        if !state.are_points_held_elsewhere() {
             return;
         }
+        let tool = &mut state.annotation_tool;
+        let owner = tool.first_point_window;
         tool.points.clear();
         if let Some(slot) = owner.and_then(|id| state.canvases.get_mut(&id)) {
             slot.annotation_draft = None;

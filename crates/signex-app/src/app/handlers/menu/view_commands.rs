@@ -14,12 +14,12 @@ impl Signex {
     /// size the status bar shows) steps; the visible grid follows it unless
     /// the user set the two apart.
     pub(crate) fn cycle_grid_size(&mut self, forward: bool) -> Task<Message> {
-        let sizes: &[f32] = if self.has_active_pcb() {
-            &crate::status_bar::BOARD_GRID_PRESETS_MM
-        } else {
-            crate::canvas::grid::GRID_SIZES_MM
-        };
         let current = self.snap_grid_in_view();
+        if self.has_active_pcb() {
+            let next = crate::status_bar::board_stepped_pitch(current, forward);
+            return self.set_snap_grid(next);
+        }
+        let sizes = crate::canvas::grid::GRID_SIZES_MM;
         let i = sizes
             .iter()
             .position(|s| (s - current).abs() < f32::EPSILON)
@@ -152,5 +152,18 @@ mod tests {
         assert_eq!(seen, [0.5, 1.27, 0.1]);
         let _ = app.cycle_grid_size(false);
         assert_eq!(app.snap_grid_in_view(), 1.27, "back from the first wraps");
+    }
+
+    /// #3251: from a custom pitch between two presets, G steps to the next
+    /// one up and Shift+G to the next one down, as the popover lists them.
+    #[test]
+    fn g_from_a_custom_board_pitch_steps_to_its_neighbours() {
+        let mut app = board_app();
+        let _ = app.set_snap_grid(0.2);
+        let _ = app.cycle_grid_size(true);
+        assert_eq!(app.snap_grid_in_view(), 0.25);
+        let _ = app.set_snap_grid(0.2);
+        let _ = app.cycle_grid_size(false);
+        assert_eq!(app.snap_grid_in_view(), 0.1);
     }
 }

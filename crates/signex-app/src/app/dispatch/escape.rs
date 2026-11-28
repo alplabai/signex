@@ -134,7 +134,7 @@ impl Signex {
                 {
                     return self.update(dismiss);
                 }
-                if let Some(overlay_msg) = self.escape_overlay_message() {
+                if let Some(overlay_msg) = self.undocked_tab_escape_overlay_message() {
                     return self.update(overlay_msg);
                 }
                 // A board window clears its own selection, drag and Move,

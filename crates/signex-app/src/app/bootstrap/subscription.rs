@@ -629,6 +629,15 @@ impl Signex {
         self.open_overlays(None).escape_message()
     }
 
+    /// The ladder for an Esc typed in an undocked tab window. A document
+    /// pane's ⋯ menu paints only in main, so it is not that window's to
+    /// close (#3251).
+    pub(crate) fn undocked_tab_escape_overlay_message(&self) -> Option<Message> {
+        let mut overlays = self.open_overlays(None);
+        overlays.pane_menu_open = false;
+        overlays.escape_message()
+    }
+
     /// What Esc does inside `modal`'s own detached window: exactly what
     /// Esc over that modal's in-window card would do, and nothing else
     /// (#547). Why the ladder is not walked, and what `None` means: see

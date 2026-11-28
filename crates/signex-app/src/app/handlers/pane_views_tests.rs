@@ -110,8 +110,35 @@ fn the_board_pane_keeps_its_view_while_the_sheet_is_focused() {
     app.interaction_state.pcb_canvas.set_pane_camera(view);
     let _ = app.update(Message::Window(WindowMsg::TilePanePressed(0)));
     assert!(!app.has_active_pcb(), "the sheet is focused");
-    let kept = app.interaction_state.tile_panes.board[&board].live_camera();
+    let kept = app
+        .interaction_state
+        .tile_panes
+        .board
+        .only(&board)
+        .live_camera();
     assert_eq!(kept, view);
     let _ = app.update(Message::Window(WindowMsg::TilePanePressed(1)));
     assert_eq!(app.interaction_state.pcb_canvas.live_camera(), view);
+}
+
+/// #3251: a second view of the focused board, zoomed on its own, is not the
+/// canvas a snap reads; the focused pane's zoom is.
+#[test]
+fn a_snap_reads_the_focused_board_not_its_second_view() {
+    let SheetAndBoard { mut app, board, .. } = sheet_and_board();
+    let board_tab = app
+        .document_state
+        .tabs
+        .iter()
+        .position(|tab| tab.path == board)
+        .expect("the board's tab");
+    app.split_document_pane(board_tab, DropEdge::Right, true)
+        .expect("a second view");
+    assert!(app.has_active_pcb(), "a view of the board is focused");
+    let panes = &mut app.interaction_state.tile_panes.board;
+    panes.only_mut(&board).set_pane_camera((0.0, 0.0, 5.0));
+    app.interaction_state
+        .pcb_canvas
+        .set_pane_camera((0.0, 0.0, 20.0));
+    assert_eq!(app.pcb_snap_view().px_per_mm, 20.0);
 }

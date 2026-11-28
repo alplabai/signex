@@ -110,7 +110,7 @@ impl Signex {
         }
     }
 
-    /// A tool paused in `window`, or a dimension begun there, ends with the
+    /// A tool paused in `window`, or a dimension or curve begun there, ends with the
     /// closing window: those points must not go on to the sheet main shows.
     pub(crate) fn end_pause_of_window(&mut self, window: iced::window::Id) {
         let state = &mut self.interaction_state;
@@ -119,7 +119,7 @@ impl Signex {
             Some(crate::app::state::SheetPlacementPause::Sheet { window: Some(w), .. })
                 if w == window
         );
-        if !is_paused_here && state.dimension_points_window() != Some(Some(window)) {
+        if !is_paused_here && state.held_points_window() != Some(Some(window)) {
             return;
         }
         if is_paused_here {
@@ -292,6 +292,8 @@ impl Signex {
         let is_shown =
             |path: &Path, id: Option<PaneId>| shown.iter().any(|(p, i)| p == path && *i == id);
         let tile_panes = &mut self.interaction_state.tile_panes;
+        tile_panes.schematic.follow_tiling_change(&shown);
+        tile_panes.board.follow_tiling_change(&shown);
         tile_panes.schematic.retain(is_shown);
         tile_panes.board.retain(is_shown);
         for (path, id) in shown.clone() {
@@ -380,11 +382,16 @@ mod tests {
         app.document_state.active_tab = 1;
         app.document_state.active_path = Some(paths[1].clone());
         let _task = app.tile(TileLayout::SideBySide);
-        let clears = app.interaction_state.tile_panes.schematic[&paths[0]].content_cache_clears;
+        let clears = app
+            .interaction_state
+            .tile_panes
+            .schematic
+            .only(&paths[0])
+            .content_cache_clears;
 
         app.after_sheet_change(&paths[0], DocumentPatch::NET_COLORS);
 
-        let pane = &app.interaction_state.tile_panes.schematic[&paths[0]];
+        let pane = app.interaction_state.tile_panes.schematic.only(&paths[0]);
         assert!(pane.content_cache_clears > clears, "the pane redraws");
     }
 }

@@ -10,7 +10,12 @@ use crate::app::handlers::pane_views_tests::{FOOTPRINT, SheetAndBoard, sheet_and
 use crate::app::{CrossProbeMsg, Message, UiMsg, WindowMsg};
 
 fn outlined(app: &crate::app::Signex, board: &std::path::Path) -> bool {
-    let highlight = app.interaction_state.tile_panes.board[board].highlight();
+    let highlight = app
+        .interaction_state
+        .tile_panes
+        .board
+        .only(board)
+        .highlight();
     !highlight.selected.is_empty() || !highlight.bodies.is_empty()
 }
 
@@ -44,7 +49,7 @@ fn a_footprint_selected_on_the_board_is_outlined_on_the_sheet_pane() {
     } = sheet_and_board();
     app.select_pcb_items(&[ItemRef::Footprint(FOOTPRINT)]);
     let _ = app.update(Message::Ui(UiMsg::Noop));
-    let pane = &app.interaction_state.tile_panes.schematic[&sheet];
+    let pane = app.interaction_state.tile_panes.schematic.only(&sheet);
     assert_eq!(
         pane.selected,
         [SelectedItem::new(symbol, SelectedKind::Symbol)]
