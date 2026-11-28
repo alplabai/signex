@@ -667,7 +667,13 @@ mod tests {
         std::fs::write(&main, "= New\n").unwrap();
         std::fs::write(&open, "= Open in a tab\n").unwrap();
         assert_eq!(
-            sweep(dir.path(), &before, before.bytes, "run-8", std::slice::from_ref(&open)),
+            sweep(
+                dir.path(),
+                &before,
+                before.bytes,
+                "run-8",
+                std::slice::from_ref(&open)
+            ),
             None
         );
         assert!(main.exists() && open.exists());
@@ -700,7 +706,13 @@ mod tests {
         std::fs::write(dir.path().join("notebook/design.snxnbk"), "= Saved\n").unwrap();
         std::fs::write(&open, "= Chapter, saved\n").unwrap();
         assert_eq!(
-            sweep(dir.path(), &before, before.bytes, "run-10", std::slice::from_ref(&open)),
+            sweep(
+                dir.path(),
+                &before,
+                before.bytes,
+                "run-10",
+                std::slice::from_ref(&open)
+            ),
             None
         );
     }

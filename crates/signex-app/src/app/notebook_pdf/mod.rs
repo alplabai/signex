@@ -236,7 +236,7 @@ pub struct BuildRequest {
     /// project, through no link (#2172, #3020).
     pub confined: bool,
     /// Who may run the Python cells and under what limits (#2977, Q66).
-    pub cells: crate::app::notebook_cells::ExportCellsPlan,
+    pub(crate) cells: crate::app::notebook_cells::ExportCellsPlan,
     pub options: ExportOptions,
     /// The dialog opening it was started from; `None` for the command.
     pub generation: Option<u64>,

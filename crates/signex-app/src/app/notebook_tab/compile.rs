@@ -145,7 +145,6 @@ impl CompileJob {
         let options = CompileOptions {
             today,
             cells: page_cells,
-            ..CompileOptions::default()
         };
         let compilation = compile(&self.sources, &options);
         let status = NotebookStatus::of(&self.sources, &compilation);

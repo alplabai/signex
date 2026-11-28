@@ -84,7 +84,7 @@ impl RunJob {
             .design
             .as_ref()
             .map(DesignInputs::values)
-            .unwrap_or_else(DesignValues::new);
+            .unwrap_or_default();
         let on_disk = read_cells_on_disk(&self.project_dir, &self.cells);
         // The helpers could not be checked (bytecode, a link out, too many,
         // unreadable): nothing runs, and the tab says why (fail closed).
