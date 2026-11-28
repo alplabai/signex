@@ -326,3 +326,30 @@ fn undo_onto_another_symbol_restores_that_symbols_selection() {
     assert_eq!(editor.draft.active_idx, 0);
     assert_eq!(editor.gui.selected, Some(SymbolSelection::Pin(1)));
 }
+
+#[test]
+fn of_two_identical_recorded_items_each_takes_the_first_free_match() {
+    let mut editor = editor();
+    editor.primitive_mut().pins = vec![pin("1", 0.0), pin("1", 0.0)];
+    select(
+        &mut editor,
+        Some(SymbolSelection::Multiple {
+            pin_indices: vec![0, 1],
+            graphic_indices: vec![],
+        }),
+    );
+    edit(&mut editor, SymbolEditorMsg::AddPin { x: 7.62, y: 0.0 });
+    rewrite_newest_undo_step(&mut editor, |symbol| {
+        symbol.pins.insert(0, pin("9", 5.08));
+    });
+
+    assert!(editor.undo());
+    assert_eq!(
+        editor.gui.selected,
+        Some(SymbolSelection::Multiple {
+            pin_indices: vec![1, 2],
+            graphic_indices: vec![],
+        }),
+        "both copies stay selected, none twice"
+    );
+}
