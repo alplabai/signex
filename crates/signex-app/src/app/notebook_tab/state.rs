@@ -183,6 +183,21 @@ impl NotebookTab {
             text.refresh(doc);
         }
     }
+
+    /// Whether the editor's cursor is on a line of a Python cell of `doc`'s
+    /// main file, its `#python` line and closing fence included, as the
+    /// last compile found the cells (#2977, Q69; Caner 2026-11-28 for
+    /// Shift+Enter).
+    pub fn cursor_in_cell(&self, doc: &NotebookDocument) -> bool {
+        let line = self
+            .text
+            .as_ref()
+            .map_or(1, |text| doc.file_line(text.cursor().0));
+        self.compile
+            .last
+            .as_ref()
+            .is_some_and(|last| last.cells.spans_line(line))
+    }
 }
 
 /// Every loaded project's notebook tab, boxed so a project with none costs

@@ -85,9 +85,14 @@ file. A deleted cell's result leaves the file on the next run.
 ## On the tab
 
 The toolbar shows Run cell while the cursor is in a cell and Run all always,
-and Stop while cells run (DECISIONS 2026-11-27, Q69). Shift+Enter runs the
-cell under the cursor, Ctrl+Shift+Enter runs all and Esc stops, only while
-the tab has focus; the editor types no line break for Shift+Enter (Q68).
+and Stop while cells run (DECISIONS 2026-11-27, Q69); where cells do not
+run (Windows, macOS) it offers none. Shift+Enter runs the cell under the
+cursor, Ctrl+Shift+Enter runs all and Esc stops, only while the tab has
+focus (Q68). Shift+Enter is Run cell only while the cursor is in a cell,
+its `#python` line and closing fence included, and then types no line
+break; anywhere else it types a line break (Caner, 2026-11-28). Where cells
+do not run, Shift+Enter in a cell types no line break either, writes no
+label and the tab says why.
 The status bar adds the runtime and the counts: "Python 3.12 runtime ready ·
 3 cells · 1 ran, 2 cached", with out of date, blocked, failed and not run
 when there are any. The preview prints each cell's cached result and the

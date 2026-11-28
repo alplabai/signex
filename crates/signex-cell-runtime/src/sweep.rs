@@ -24,7 +24,7 @@ use signex_notebook::cell::{CELL_OUTPUT_DIR, CELL_WRITE_FOLDERS, MovedFile, Work
 use signex_notebook::{DEFAULT_NOTEBOOK_FILE, NOTEBOOK_DIR};
 
 use crate::CellLimits;
-use crate::folders::{is_link, link_count, make_real_folder};
+use crate::folders::{is_link, link_count, make_real_folder, project_path};
 use crate::helpers::is_packed_python;
 
 /// Where the sweep moves a Signex document a run left, inside the project:
@@ -90,23 +90,26 @@ pub(crate) struct Snapshot {
 pub(crate) fn look(project: &Path) -> Snapshot {
     let mut snapshot = Snapshot::default();
     let mut seen = 0usize;
+    // Each root one part at a time: the paths the sweep names carry the
+    // platform's own separators throughout.
+    let output = project_path(project, CELL_OUTPUT_DIR);
     for folder in CELL_WRITE_FOLDERS {
         let mut walk = Walk {
             snapshot: &mut snapshot,
             seen: &mut seen,
             mark: true,
-            output: project.join(CELL_OUTPUT_DIR),
+            output: output.clone(),
         };
-        walk.folder(&project.join(folder), false);
+        walk.folder(&project_path(project, folder), false);
     }
     let before = snapshot.bytes;
     let mut walk = Walk {
         snapshot: &mut snapshot,
         seen: &mut seen,
         mark: false,
-        output: project.join(CELL_OUTPUT_DIR),
+        output,
     };
-    walk.folder(&project.join(QUARANTINE), false);
+    walk.folder(&project_path(project, QUARANTINE), false);
     snapshot.quarantine_bytes = snapshot.bytes.saturating_sub(before);
     snapshot
 }
@@ -523,8 +526,9 @@ mod tests {
             "= Power stage\n",
             "still readable at its new place"
         );
+        // Compared as paths: the separators are the platform's.
         assert!(moved.iter().any(|file| {
-            file.from == chapter.display().to_string()
+            Path::new(&file.from) == chapter
                 && Path::new(&file.to)
                     .ends_with("quarantine/run-7/notebook/cell-output/chapters/power.snxnbk")
         }));
@@ -548,11 +552,39 @@ mod tests {
         let before = look(dir.path());
         std::fs::remove_file(&chapter).unwrap();
         let problem = swept(&dir, &before);
+        // Compared as paths (the separators are the platform's), and the
+        // path named has one kind of separator throughout.
         assert!(
             matches!(&problem, Some(WorkerProblem::Planted { changed, gone, .. })
-                if changed.is_empty() && gone == &[chapter.display().to_string()]),
+                if changed.is_empty()
+                    && gone.len() == 1
+                    && Path::new(&gone[0]) == chapter
+                    && gone[0] == project_path(dir.path(), "notebook/cell-output/power.snxnbk")
+                        .display()
+                        .to_string()),
             "{problem:?}"
         );
+    }
+
+    /// Review of PR #3276 (Windows): a path built from a `/`-separated
+    /// relative one has the platform's separators throughout.
+    #[test]
+    fn a_project_path_has_one_kind_of_separator() {
+        let root = Path::new("project");
+        let built = project_path(root, "notebook/cell-output/x.csv");
+        assert_eq!(
+            built,
+            root.join("notebook").join("cell-output").join("x.csv")
+        );
+        assert_eq!(
+            built.display().to_string(),
+            root.join("notebook")
+                .join("cell-output")
+                .join("x.csv")
+                .display()
+                .to_string()
+        );
+        assert_eq!(project_path(root, "a//b/"), root.join("a").join("b"));
     }
 
     /// Review 4, minor 1: a planted file does not hide a document changed
@@ -784,7 +816,7 @@ mod tests {
     #[test]
     fn packed_python_a_cell_wrote_fails_its_run() {
         let dir = project();
-        let out = dir.path().join("notebook/cell-output");
+        let out = project_path(dir.path(), "notebook/cell-output");
         std::fs::create_dir_all(&out).unwrap();
         std::fs::write(out.join("old.zip"), "x").unwrap();
         let before = look(dir.path());
@@ -853,7 +885,7 @@ mod tests {
         let dir = project();
         let before = look(dir.path());
         assert_eq!(before.unlisted, None);
-        let hidden = dir.path().join("notebook/cell-output/h");
+        let hidden = project_path(dir.path(), "notebook/cell-output/h");
         std::fs::create_dir_all(&hidden).unwrap();
         std::fs::write(hidden.join("fill"), vec![0_u8; 4096]).unwrap();
         std::fs::set_permissions(&hidden, std::fs::Permissions::from_mode(0o300)).unwrap();

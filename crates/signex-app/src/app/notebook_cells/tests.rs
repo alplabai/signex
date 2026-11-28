@@ -295,6 +295,39 @@ fn where_cells_do_not_run_nothing_is_offered_or_written() {
     );
 }
 
+/// Caner, 2026-11-28: Shift+Enter runs the cell only with the cursor in
+/// it, the `#python` line (6) and the closing fence (8) included, and the
+/// editor then types no line break; on the line before the cell (5) and
+/// after it (9) it is no run key, and the editor types the line break.
+#[test]
+fn shift_enter_runs_only_from_inside_a_cell_its_fences_included() {
+    use crate::app::notebook_cells::keys::{CellKey, cell_key, editor_skips};
+    use iced::keyboard::{Key, Modifiers, key::Named};
+    let dir = tempfile::tempdir().expect("a folder");
+    let text = format!("{CELL}after\n");
+    let (mut app, id) = app_with(dir.path(), &text);
+    let enter = Key::Named(Named::Enter);
+    for (line, inside) in [(5, false), (6, true), (7, true), (8, true), (9, false)] {
+        send(
+            &mut app,
+            NotebookMsg::LinePicked {
+                project_id: id,
+                line,
+            },
+        );
+        let doc = &app.document_state.notebooks[&id];
+        let in_cell = app.ui_state.notebook_tabs[&id].cursor_in_cell(doc);
+        assert_eq!(in_cell, inside, "line {line}");
+        let key = cell_key(&enter, Modifiers::SHIFT, false, in_cell);
+        assert_eq!(key, inside.then_some(CellKey::RunCell), "line {line}");
+        assert_eq!(
+            editor_skips(&enter, Modifiers::SHIFT, in_cell),
+            inside,
+            "line {line}: a line break outside a cell only"
+        );
+    }
+}
+
 #[test]
 fn run_cell_writes_a_label_into_the_unlabelled_cell_under_the_cursor() {
     let dir = tempfile::tempdir().expect("a folder");

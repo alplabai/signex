@@ -18,13 +18,24 @@ pub const CELL_FOLDERS: [&str; 4] = [
     ".signex/cells",
 ];
 
+/// `relative` (a `/`-separated path such as `notebook/cell-output`) under
+/// `project`, one part at a time, so a path the app names to the person
+/// has the platform's own separators throughout (no `notebook/cell-output\x`
+/// on Windows).
+pub fn project_path(project: &Path, relative: &str) -> PathBuf {
+    relative
+        .split('/')
+        .filter(|part| !part.is_empty())
+        .fold(project.to_path_buf(), |path, part| path.join(part))
+}
+
 /// The first of [`CELL_FOLDERS`] under `project` that is a link (a
 /// junction on Windows) or not a folder; `None` when each is a real folder
 /// or not there yet.
 pub fn linked_cell_folder(project: &Path) -> Option<PathBuf> {
     CELL_FOLDERS
         .iter()
-        .map(|folder| project.join(folder))
+        .map(|folder| project_path(project, folder))
         .find(|path| match std::fs::symlink_metadata(path) {
             Ok(meta) => meta.file_type().is_symlink() || !meta.is_dir(),
             Err(_) => false,
@@ -100,7 +111,7 @@ pub fn hard_linked_file(project: &Path) -> Result<(), WorkerProblem> {
     let mut seen = 0usize;
     let mut folders: Vec<PathBuf> = CELL_WRITE_FOLDERS
         .iter()
-        .map(|folder| project.join(folder))
+        .map(|folder| project_path(project, folder))
         .filter(|folder| std::fs::symlink_metadata(folder).is_ok())
         .collect();
     while let Some(folder) = folders.pop() {

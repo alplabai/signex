@@ -324,6 +324,38 @@ mod tests {
         assert!(person.get("chapters/k.snxnbk").is_some());
     }
 
+    /// Caner, 2026-11-28 (kept as built): the person's own export too reads
+    /// attachments only from inside the project, through no link out of
+    /// it; one linked from outside is left out of the PDF (it prints as a
+    /// missing attachment) while one inside prints.
+    #[cfg(unix)]
+    #[test]
+    fn a_persons_export_leaves_out_an_attachment_linked_from_outside() {
+        let dir = tempfile::tempdir().unwrap();
+        let outside = tempfile::tempdir().unwrap();
+        std::fs::write(outside.path().join("secret.csv"), "SECRET\n").unwrap();
+        let folder = dir.path().join("notebook");
+        std::fs::create_dir_all(folder.join("attachments/scope")).unwrap();
+        std::fs::write(
+            folder.join("design.snxnbk"),
+            "#import \"@signex/notebook:0.1.0\": *\n\
+             #attachment(\"scope/in.csv\")\n#attachment(\"scope/out.csv\")\n",
+        )
+        .unwrap();
+        std::fs::write(folder.join("attachments/scope/in.csv"), "t,v\n0,1\n").unwrap();
+        std::os::unix::fs::symlink(
+            outside.path().join("secret.csv"),
+            folder.join("attachments/scope/out.csv"),
+        )
+        .unwrap();
+        let person = read_sources(dir.path(), "design.snxnbk", None).expect("read");
+        assert!(person.get("attachments/scope/in.csv").is_some());
+        assert!(
+            person.get("attachments/scope/out.csv").is_none(),
+            "not read"
+        );
+    }
+
     /// #3020: a headless export writes its default file only inside the
     /// project, through no link.
     #[cfg(unix)]

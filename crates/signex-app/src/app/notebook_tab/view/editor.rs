@@ -137,14 +137,18 @@ fn code<'a>(
     let marks = marks(look.doc, tab);
     let (cursor_line, _) = text.cursor();
     let (placeholder, value, selection) = (r.ink4, ti(tokens.text), ti(tokens.selection));
+    // Shift+Enter runs the cell under the cursor and Ctrl+Shift+Enter all
+    // (#2977): no line break then. Outside a cell Shift+Enter types one
+    // (Caner, 2026-11-28).
+    let in_cell = tab.cursor_in_cell(look.doc);
     let editor = text_editor(&text.content)
         .on_action(move |action| NotebookMsg::TextActed {
             project_id: id,
             action,
         })
-        // Shift+Enter and Ctrl+Shift+Enter run cells (#2977): no line break.
-        .key_binding(|press| {
-            if crate::app::notebook_cells::keys::editor_skips(&press.key, press.modifiers) {
+        .key_binding(move |press| {
+            if crate::app::notebook_cells::keys::editor_skips(&press.key, press.modifiers, in_cell)
+            {
                 return None;
             }
             text_editor::Binding::from_key_press(press)

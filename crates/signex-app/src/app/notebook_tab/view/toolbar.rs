@@ -61,15 +61,7 @@ pub(super) fn view<'a>(look: Look<'a>, tab: &'a NotebookTab) -> Toolbar<'a, Mess
     }
     // #2977, Q69: Run cell while the cursor is in a cell, Run all, Stop.
     if open {
-        let line = tab
-            .text
-            .as_ref()
-            .map_or(1, |text| look.doc.file_line(text.cursor().0));
-        let in_cell = tab
-            .compile
-            .last
-            .as_ref()
-            .is_some_and(|last| last.cells.spans_line(line));
+        let in_cell = tab.cursor_in_cell(look.doc);
         bar = bar.separator();
         for item in crate::app::notebook_cells::views::toolbar_buttons(
             look.i18n,
@@ -77,6 +69,7 @@ pub(super) fn view<'a>(look: Look<'a>, tab: &'a NotebookTab) -> Toolbar<'a, Mess
             id,
             &tab.cells,
             in_cell,
+            look.cells.runs_here(),
         ) {
             bar = bar.push(item);
         }

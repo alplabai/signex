@@ -76,23 +76,20 @@ pub(crate) fn status_line(
 }
 
 /// Run cell (while the cursor is in a cell, Q69), Run all, and Stop while
-/// a run goes on.
+/// a run goes on; none where cells do not run (`runs_here`,
+/// [`super::CellsShared::runs_here`]).
 pub(crate) fn toolbar_buttons<'a>(
     i18n: &'a I18n,
     tokens: &'a ThemeTokens,
     id: ProjectId,
     tab: &CellsTab,
     cursor_in_cell: bool,
+    runs_here: bool,
 ) -> Vec<Element<'a, Message>> {
-    run_buttons(
-        signex_cell_runtime::cells_run_here(),
-        id,
-        tab,
-        cursor_in_cell,
-    )
-    .into_iter()
-    .map(|(label, on_press)| tool(i18n, tokens, label, on_press))
-    .collect()
+    run_buttons(runs_here, id, tab, cursor_in_cell)
+        .into_iter()
+        .map(|(label, on_press)| tool(i18n, tokens, label, on_press))
+        .collect()
 }
 
 /// The toolbar's Run cell, Run all and (while a run goes on) Stop, each
