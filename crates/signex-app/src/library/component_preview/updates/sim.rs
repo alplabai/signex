@@ -40,6 +40,12 @@ pub(super) fn set_enabled(state: &mut ComponentPreviewState, enabled: bool) {
         state.sim = None;
         state.sim_body = None;
     }
+    mark_sim_edited(state);
+}
+
+/// The model changed: the row is dirty and its Save writes the model too.
+fn mark_sim_edited(state: &mut ComponentPreviewState) {
+    state.has_unsaved_sim = true;
     state.mark_dirty();
 }
 
@@ -48,7 +54,7 @@ pub(super) fn set_kind(state: &mut ComponentPreviewState, kind: signex_library::
     if let Some(sim) = state.sim.as_mut() {
         sim.kind = kind;
         sim.updated = chrono::Utc::now();
-        state.mark_dirty();
+        mark_sim_edited(state);
     }
 }
 
@@ -57,7 +63,7 @@ pub(super) fn set_name(state: &mut ComponentPreviewState, name: String) {
     if let Some(sim) = state.sim.as_mut() {
         sim.name = name;
         sim.updated = chrono::Utc::now();
-        state.mark_dirty();
+        mark_sim_edited(state);
     }
 }
 
@@ -79,7 +85,7 @@ pub(super) fn apply_body_action(
             sim.body = content.text();
             sim.updated = chrono::Utc::now();
         }
-        state.mark_dirty();
+        mark_sim_edited(state);
     }
 }
 
@@ -93,6 +99,6 @@ pub(super) fn set_pin_node(state: &mut ComponentPreviewState, pin_number: String
             sim.default_node_map.insert(pin_number, trimmed.to_string());
         }
         sim.updated = chrono::Utc::now();
-        state.mark_dirty();
+        mark_sim_edited(state);
     }
 }

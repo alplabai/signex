@@ -22,6 +22,8 @@ struct RowWrite {
     needed: Vec<String>,
     /// Hashes of the staged PDFs the row pins.
     saved_hashes: Vec<String>,
+    /// The edited SPICE model the row points at, written before it.
+    sim: Option<signex_library::SimModel>,
 }
 
 impl Signex {
@@ -274,6 +276,7 @@ impl Signex {
             row,
             needed,
             saved_hashes,
+            sim,
         } = write;
         let kind = WriteKind::PreviewRowSaved {
             address: address.clone(),
@@ -282,6 +285,7 @@ impl Signex {
             saved: Box::new(PreviewRowSave {
                 row: row.clone(),
                 saved_hashes,
+                sim: sim.clone(),
             }),
         };
         let edit = RowEdit {
@@ -290,6 +294,7 @@ impl Signex {
             start: RowStart::FullOverCascade(Box::new(row)),
             patch: None,
             assets: needed,
+            sim,
             message: "edit row (signex-app)",
         };
         Ok(row_edit_task(&mut self.library, &library_path, kind, edit))
@@ -317,7 +322,8 @@ impl Signex {
             Ok(revision) => {
                 if current {
                     let row = written.map_or(saved.row, |row| *row);
-                    self.apply_row_written(&address, row, &saved.saved_hashes, revision);
+                    let sim = saved.sim.as_ref();
+                    self.apply_row_written(&address, row, &saved.saved_hashes, sim, revision);
                     // The library holds what the recovery copy held (#2141).
                     if self.library.editors.get(&address).is_some_and(|s| !s.dirty) {
                         cleanup = self.autosave_after_save(&address.synthetic_tab_path());
@@ -361,10 +367,11 @@ impl Signex {
         // The mounted adapter still points at the old path while the library
         // is being renamed (#859).
         let refusal = self.refuse_while_path_op(&library_path, "saved");
+        let library_id = self.library.library_at(&library_path).map(|l| l.library_id);
         let Some(state) = self.library.editors.get_mut(address) else {
             return Ok(None);
         };
-        let prepared = refusal.and_then(|()| Self::row_write_of(state, written_assets));
+        let prepared = refusal.and_then(|()| Self::row_write_of(state, written_assets, library_id));
         if prepared.is_err() {
             state.abort_save();
         }
@@ -374,6 +381,7 @@ impl Signex {
     fn row_write_of(
         state: &mut ComponentPreviewState,
         written_assets: &[String],
+        library_id: Option<uuid::Uuid>,
     ) -> anyhow::Result<RowWrite> {
         use anyhow::Context as _;
         if state.saving_row.is_none() {
@@ -394,6 +402,7 @@ impl Signex {
         if let Some(missing) = needed.iter().find(|rel| !written_assets.contains(rel)) {
             anyhow::bail!("a datasheet PDF ({missing}) is not stored yet; save again");
         }
+        let sim = unsaved_sim_of(state, &mut row, library_id);
         // A document added and never filled in is not saved (#1231).
         row.drop_empty_documents();
         row.updated = chrono::Utc::now();
@@ -407,6 +416,7 @@ impl Signex {
             row,
             needed,
             saved_hashes,
+            sim,
         })
     }
 
@@ -427,12 +437,17 @@ impl Signex {
         address: &EditorAddress,
         mut row: signex_library::ComponentRow,
         saved_hashes: &[String],
+        saved_sim: Option<&signex_library::SimModel>,
         revision: Option<u64>,
     ) {
         row.server_revision = revision;
         let Some(state) = self.library.editors.get_mut(address) else {
             return;
         };
+        // A model edited since this save started stays owed.
+        if saved_sim.is_some() && saved_sim == state.sim.as_ref() {
+            state.has_unsaved_sim = false;
+        }
         let snapshot = state.saving_row.take();
         let edited_since_save = snapshot.is_some_and(|saved| saved != state.row);
         state.stale_base = false;
@@ -453,6 +468,7 @@ impl Signex {
             // Clean at the saved position; a position forgotten meanwhile
             // (an edit the history cannot reproduce) stays dirty.
             state.sync_dirty();
+            state.dirty |= state.has_unsaved_sim;
             state.datasheet_errors.clear();
         }
         // Written and committed: those staged copies are spent (a PDF
@@ -652,4 +668,21 @@ impl Signex {
             }
         }
     }
+}
+
+/// The edited SPICE model `row` points at, to be written with it (#3259).
+/// The row then names the model in the library that stores it (`library_id`)
+/// and pins the version written.
+fn unsaved_sim_of(
+    state: &ComponentPreviewState,
+    row: &mut signex_library::ComponentRow,
+    library_id: Option<uuid::Uuid>,
+) -> Option<signex_library::SimModel> {
+    let sim = state.sim.as_ref().filter(|_| state.has_unsaved_sim)?;
+    let sim_ref = row.sim_ref.as_mut().filter(|r| r.uuid == sim.uuid)?;
+    if let Some(library_id) = library_id {
+        sim_ref.library_id = library_id;
+    }
+    row.sim_version.clone_from(&sim.version);
+    Some(sim.clone())
 }

@@ -322,6 +322,7 @@ impl Signex {
             start: RowStart::Full(Box::new(row)),
             patch: Some(patch),
             assets: Vec::new(),
+            sim: None,
             message: commit_msg,
         };
         row_edit_task(&mut self.library, &library_path, kind_done, edit)
@@ -388,6 +389,7 @@ impl Signex {
             start: RowStart::Full(Box::new(row)),
             patch: Some(patch),
             assets: Vec::new(),
+            sim: None,
             message: bind_message(PrimitiveKind::Symbol),
         };
         let done = WriteKind::BrowserRowBound {
@@ -608,6 +610,7 @@ impl Signex {
             start: RowStart::FromStored { base_revision },
             patch: Some(patch),
             assets: Vec::new(),
+            sim: None,
             message: msg,
         };
         row_edit_task(&mut self.library, &library_path, done, edit)

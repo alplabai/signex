@@ -8,6 +8,7 @@ pub mod gate;
 mod part_version;
 #[cfg(test)]
 mod read_failure_tests;
+mod sim_model;
 #[cfg(test)]
 pub(crate) mod test_support;
 
@@ -16,7 +17,7 @@ pub use gate::{IdleWaiter, LibraryWrites, OwnRevisions, Turn, WriteGate};
 use std::path::{Path, PathBuf};
 
 use iced::Task;
-use signex_library::{ComponentRow, LibraryAdapter, LibraryError, PrimitiveKind, RowId};
+use signex_library::{ComponentRow, LibraryAdapter, LibraryError, PrimitiveKind, RowId, SimModel};
 
 use super::messages::LibraryMessage;
 use super::state::{EditorAddress, LibraryState};
@@ -96,6 +97,8 @@ pub struct PreviewRowSave {
     pub row: ComponentRow,
     /// Hashes of the staged PDFs the row pins; spent once it is stored.
     pub saved_hashes: Vec<String>,
+    /// The SPICE model written with the row, if it was edited.
+    pub sim: Option<SimModel>,
 }
 
 /// Why a write failed, in a form a message can carry.
@@ -196,6 +199,8 @@ pub struct RowEdit {
     pub patch: Option<RowPatch>,
     /// Library-relative paths of pinned PDFs committed with the row.
     pub assets: Vec<String>,
+    /// The SPICE model the row points at, written before the row (#3259).
+    pub sim: Option<SimModel>,
     pub message: &'static str,
 }
 
@@ -215,8 +220,12 @@ pub fn row_edit_task(
             start,
             patch,
             assets,
+            sim,
             message,
         } = edit;
+        if let Some(sim) = sim {
+            sim_model::store_before_row(adapter, own, &table, row_id, sim, message)?;
+        }
         let own_revision = own.of(row_id);
         // One read serves the version bump and every branch below. A row
         // that is not there yet is a plain first write; any other failure
@@ -293,6 +302,7 @@ pub fn row_edit_task(
         if let Some(before) = &before {
             part_version::bump_on_part_change(before, &mut to_write);
         }
+        sim_model::refuse_missing_model(adapter, before.as_ref(), &to_write)?;
         let revision =
             adapter.update_row_with_assets(&table, to_write.clone(), message, &assets)?;
         own.record(row_id, revision);
