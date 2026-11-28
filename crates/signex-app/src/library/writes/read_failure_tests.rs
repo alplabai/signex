@@ -131,6 +131,7 @@ fn edit_manufacturer(
             row.primary_mpn.manufacturer = "Other Corp".into()
         })),
         assets: Vec::new(),
+        sim: None,
         message: "edit",
     };
     let task = row_edit_task(

@@ -28,18 +28,30 @@ pub(super) fn set_enabled(state: &mut ComponentPreviewState, enabled: bool) {
                 created: chrono::Utc::now(),
                 updated: chrono::Utc::now(),
             };
-            state.row.sim_ref = Some(signex_library::PrimitiveRef::new(
-                state.row.symbol_ref.library_id,
-                sim.uuid,
-            ));
+            // A new model lives in the row's own library (#3259).
+            let home = state
+                .home_library_id
+                .unwrap_or(state.row.symbol_ref.library_id);
+            state.row.sim_ref = Some(signex_library::PrimitiveRef::new(home, sim.uuid));
             state.sim_body = Some(iced::widget::text_editor::Content::new());
             state.sim = Some(sim);
+            state.sim_base = None;
+            state.has_unsaved_sim = true;
         }
     } else {
         state.row.sim_ref = None;
         state.sim = None;
         state.sim_body = None;
+        state.sim_base = None;
+        // No model, nothing owed to the library.
+        state.has_unsaved_sim = false;
     }
+    state.mark_dirty();
+}
+
+/// The model changed: the row is dirty and its Save writes the model too.
+fn mark_sim_edited(state: &mut ComponentPreviewState) {
+    state.has_unsaved_sim = true;
     state.mark_dirty();
 }
 
@@ -48,7 +60,7 @@ pub(super) fn set_kind(state: &mut ComponentPreviewState, kind: signex_library::
     if let Some(sim) = state.sim.as_mut() {
         sim.kind = kind;
         sim.updated = chrono::Utc::now();
-        state.mark_dirty();
+        mark_sim_edited(state);
     }
 }
 
@@ -57,7 +69,7 @@ pub(super) fn set_name(state: &mut ComponentPreviewState, name: String) {
     if let Some(sim) = state.sim.as_mut() {
         sim.name = name;
         sim.updated = chrono::Utc::now();
-        state.mark_dirty();
+        mark_sim_edited(state);
     }
 }
 
@@ -79,7 +91,7 @@ pub(super) fn apply_body_action(
             sim.body = content.text();
             sim.updated = chrono::Utc::now();
         }
-        state.mark_dirty();
+        mark_sim_edited(state);
     }
 }
 
@@ -93,6 +105,6 @@ pub(super) fn set_pin_node(state: &mut ComponentPreviewState, pin_number: String
             sim.default_node_map.insert(pin_number, trimmed.to_string());
         }
         sim.updated = chrono::Utc::now();
-        state.mark_dirty();
+        mark_sim_edited(state);
     }
 }

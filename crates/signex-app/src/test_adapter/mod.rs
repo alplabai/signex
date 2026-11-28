@@ -16,6 +16,8 @@ mod disk;
 mod gestures;
 #[cfg(test)]
 mod hostile_tests;
+#[cfg(test)]
+mod render_snapshot_at_rest_tests;
 
 use std::collections::BTreeMap;
 use std::path::Path;

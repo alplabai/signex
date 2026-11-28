@@ -322,6 +322,7 @@ impl Signex {
             start: RowStart::Full(Box::new(row)),
             patch: Some(patch),
             assets: Vec::new(),
+            sim: None,
             message: commit_msg,
         };
         row_edit_task(&mut self.library, &library_path, kind_done, edit)
@@ -388,6 +389,7 @@ impl Signex {
             start: RowStart::Full(Box::new(row)),
             patch: Some(patch),
             assets: Vec::new(),
+            sim: None,
             message: bind_message(PrimitiveKind::Symbol),
         };
         let done = WriteKind::BrowserRowBound {
@@ -578,6 +580,14 @@ impl Signex {
                     &primitive_ref,
                     "primitive pick",
                 );
+                // The picked model is the stored one: nothing owed, and the
+                // deck shows its text, not the one it replaced (#3259).
+                state.has_unsaved_sim = false;
+                state.sim_base.clone_from(&state.sim);
+                state.sim_body = state
+                    .sim
+                    .as_ref()
+                    .map(|sim| iced::widget::text_editor::Content::with_text(&sim.body));
             }
             _ => return Task::none(),
         }
@@ -608,6 +618,7 @@ impl Signex {
             start: RowStart::FromStored { base_revision },
             patch: Some(patch),
             assets: Vec::new(),
+            sim: None,
             message: msg,
         };
         row_edit_task(&mut self.library, &library_path, done, edit)

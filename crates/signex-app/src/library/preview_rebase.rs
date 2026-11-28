@@ -45,6 +45,16 @@ pub fn rebase_onto_cascade(draft: &mut ComponentRow, stored: &ComponentRow) {
     draft.server_revision = stored.server_revision;
 }
 
+/// Whether `after` is `before` with only a cascade's changes (pins, row
+/// version, revision, time and hash).
+pub fn only_cascade_fields_differ(before: &ComponentRow, after: &ComponentRow) -> bool {
+    let mut expected = before.clone();
+    rebase_onto_cascade(&mut expected, after);
+    expected.updated = after.updated;
+    expected.content_hash = after.content_hash;
+    expected == *after
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

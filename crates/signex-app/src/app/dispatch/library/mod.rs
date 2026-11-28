@@ -102,6 +102,7 @@ mod save_all_cascade_tests;
 mod settings;
 #[cfg(test)]
 mod settings_tests;
+mod sim_model_save;
 #[cfg(test)]
 mod stale_row_tests;
 mod start_libraries;
