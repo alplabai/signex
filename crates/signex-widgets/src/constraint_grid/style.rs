@@ -24,8 +24,10 @@ pub struct GridStyle {
     pub line: Color,
     /// Selected-cell ring and the found-column marker.
     pub accent: Color,
-    /// Fill behind the selected row and the found column.
-    pub accent_soft: Color,
+    /// Fill behind the selected row, cell and the found column.
+    pub selected: Color,
+    /// Text-selection highlight inside the inline editor (copper, #3245).
+    pub text_selection: Color,
     /// Text-input fill of the inline editor.
     pub field_fill: Color,
     /// Edge of an editor whose text does not parse.
@@ -59,7 +61,8 @@ impl GridStyle {
             header_fill: pick(ext.sunken, tokens.toolbar_bg),
             line: pick(ext.line_soft, tokens.border),
             accent: pick(ext.accent_text, tokens.accent),
-            accent_soft: pick(ext.accent_soft, tokens.selection),
+            selected: crate::theme_ext::selected(tokens),
+            text_selection: crate::theme_ext::accent_soft(tokens),
             field_fill: pick(ext.field, tokens.panel_bg),
             error: to_color(&tokens.error),
             inert_fill: pick(ext.sunken, tokens.hover),

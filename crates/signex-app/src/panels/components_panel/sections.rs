@@ -48,7 +48,7 @@ pub(super) fn view_library_block<'a>(
         // Graphite selects with the neutral selected token, not the accent wash.
         tint: crate::styles::ti(tokens.selection),
         hover: crate::styles::tokens::overlay(tokens, crate::styles::tokens::Overlay::Hover),
-        menu: r.accent_soft,
+        menu: r.selected,
     };
     let cx = RowContext {
         style: panel.row_style,

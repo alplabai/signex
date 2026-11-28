@@ -25,15 +25,15 @@ pub(super) struct ChipPaint {
 }
 
 impl ChipPaint {
-    /// ON: soft accent fill, its ink and an accent hairline. OFF:
+    /// ON: the `selected` fill and ink and an accent hairline. OFF:
     /// transparent (the hover wash under the pointer), a line hairline and
     /// the secondary ink.
     pub(super) fn of(t: &ThemeTokens, on: bool, hovered: bool) -> Self {
         let r = tokens::resolve(t);
         if on {
             Self {
-                fill: Some(r.accent_soft),
-                ink: r.accent_soft_ink,
+                fill: Some(r.selected),
+                ink: r.selected_ink,
                 border: tokens::accent(t),
             }
         } else {
@@ -127,13 +127,18 @@ fn segment_style(
     active: bool,
 ) -> impl Fn(&Theme, button::Status) -> button::Style + use<> {
     let r = tokens::resolve(t);
-    let (raised, soft, ink, ink3) = (r.raised, r.accent_soft, styles::ti(t.text), r.ink3);
+    let (raised, wash, ink, ink3) = (
+        r.raised,
+        tokens::hover_overlay(t),
+        styles::ti(t.text),
+        r.ink3,
+    );
     move |_: &Theme, status: button::Status| {
         let hovered = matches!(status, button::Status::Hovered | button::Status::Pressed);
         let fill = if active {
             Some(Background::Color(raised))
         } else if hovered {
-            Some(Background::Color(soft))
+            Some(Background::Color(wash))
         } else {
             None
         };
@@ -199,15 +204,20 @@ mod tests {
         [b(c.r), b(c.g), b(c.b)]
     }
 
-    /// The maintainer's spec: ON = accent_soft fill, accent ink, accent
-    /// hairline; OFF = transparent, line hairline, secondary ink.
+    /// ON = the `selected` fill and ink (#3245), accent hairline; OFF =
+    /// transparent, line hairline, secondary ink.
     #[test]
     fn chip_paint_follows_the_graphite_tokens() {
-        let t = theme_tokens(ThemeId::GraphiteLight);
+        use signex_types::theme::SelectedSegmentLook;
+        let id = ThemeId::GraphiteLight;
+        let t = theme_tokens(id);
         let on = ChipPaint::of(&t, true, false);
-        assert_eq!(on.fill.map(hex), Some([0xF3, 0xE6, 0xDF]));
-        assert_eq!(hex(on.ink), [0x7E, 0x32, 0x1D]);
+        assert_eq!(on.fill.map(hex), Some([0xE4, 0xE1, 0xDA]));
+        assert_eq!(hex(on.ink), [0x15, 0x17, 0x1A]);
         assert_eq!(hex(on.border), [0xC2, 0x55, 0x2D]);
+        let accent = ChipPaint::of(&SelectedSegmentLook::Accent.apply(id, t), true, false);
+        assert_eq!(accent.fill.map(hex), Some([0xC2, 0x55, 0x2D]));
+        assert_eq!(hex(accent.ink), [0xFF, 0xFF, 0xFF]);
         let off = ChipPaint::of(&t, false, false);
         assert_eq!(off.fill, None);
         assert_eq!(hex(off.border), [0xE4, 0xE2, 0xDC]);
@@ -220,10 +230,15 @@ mod tests {
 
     #[test]
     fn chip_paint_reads_in_graphite_dark() {
-        let t = theme_tokens(ThemeId::GraphiteDark);
+        use signex_types::theme::SelectedSegmentLook;
+        let id = ThemeId::GraphiteDark;
+        let t = theme_tokens(id);
         let on = ChipPaint::of(&t, true, false);
-        assert_eq!(on.fill.map(hex), Some([0x3A, 0x24, 0x18]));
-        assert_eq!(hex(on.ink), [0xF0, 0xB0, 0x8E]);
+        assert_eq!(on.fill.map(hex), Some([0x3D, 0x40, 0x47]));
+        assert_eq!(hex(on.ink), [0xFF, 0xFF, 0xFF]);
+        let accent = ChipPaint::of(&SelectedSegmentLook::Accent.apply(id, t), true, false);
+        assert_eq!(accent.fill.map(hex), Some([0xC2, 0x55, 0x2D]));
+        assert_eq!(hex(accent.ink), [0xFF, 0xFF, 0xFF]);
     }
 
     /// Both Graphite filter and net-colour menus keep their entry shape:

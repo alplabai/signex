@@ -266,7 +266,7 @@ fn entry<'a, M: Clone + 'a>(
     } = look;
     let r = crate::styles::tokens::resolve(tokens);
     let ink = if is_current {
-        r.accent_soft_ink
+        r.selected_ink
     } else {
         theme_ext::text_primary(tokens)
     };
@@ -292,7 +292,7 @@ fn entry<'a, M: Clone + 'a>(
                 .boxed(),
         );
     }
-    let soft = r.accent_soft;
+    let soft = r.selected;
     let idle = crate::styles::menu_item(tokens);
     button(line)
         .width(Length::Fill)

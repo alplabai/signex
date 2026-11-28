@@ -154,7 +154,7 @@ fn thumbnail<'a>(t: &ThemeTokens) -> Element<'a, PrefMsg> {
         backdrop: ti(t.bg),
         panel: ti(t.panel_bg),
         rule: ti(t.border),
-        row_accent: r.accent_soft,
+        row_selected: r.selected,
         paper: ti(t.paper),
         dot: r.line_strong,
         ink: ti(t.text),
@@ -184,7 +184,7 @@ struct Thumbnail {
     backdrop: Color,
     panel: Color,
     rule: Color,
-    row_accent: Color,
+    row_selected: Color,
     paper: Color,
     dot: Color,
     ink: Color,
@@ -205,10 +205,10 @@ impl canvas::Program<PrefMsg> for Thumbnail {
         let mut frame = canvas::Frame::new(renderer, bounds.size());
         let (w, h) = (bounds.width, bounds.height);
         frame.fill_rectangle(Point::ORIGIN, Size::new(w, h), self.backdrop);
-        // Side panel with three rows, the middle one in the accent tint.
+        // Side panel with three rows, the middle one selected.
         frame.fill_rectangle(Point::ORIGIN, Size::new(STRIP_W, h), self.panel);
         frame.fill_rectangle(Point::new(STRIP_W - 1.0, 0.0), Size::new(1.0, h), self.rule);
-        let rows = [self.rule, self.row_accent, self.rule];
+        let rows = [self.rule, self.row_selected, self.rule];
         for (i, colour) in rows.into_iter().enumerate() {
             let y = STRIP_PAD_Y + i as f32 * (STRIP_ROW_H + STRIP_ROW_GAP);
             frame.fill_rectangle(

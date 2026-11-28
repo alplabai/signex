@@ -132,7 +132,7 @@ pub(super) fn later<'a>(frame: &Frame<'a>) -> Element<'a, Message> {
 fn header_box(style: GridStyle, is_marked: bool) -> impl Fn(&Theme) -> container::Style {
     move |_: &Theme| container::Style {
         background: Some(Background::Color(if is_marked {
-            style.accent_soft
+            style.selected
         } else {
             style.header_fill
         })),
@@ -453,11 +453,11 @@ fn name_cell<'a>(
             container(
                 text(t!(i18n, ids::RULES_GRID_SET_CHIP, "set" => set.as_str()))
                     .size(TS.caption)
-                    .color(r.accent_text),
+                    .color(r.chip_neutral_ink),
             )
             .padding(Padding::from([0.0, SP.xs]))
             .style(move |_: &Theme| container::Style {
-                background: Some(Background::Color(r.accent_soft)),
+                background: Some(Background::Color(r.chip_neutral)),
                 border: Border {
                     radius: Radii::GRAPHITE.small.into(),
                     ..Border::default()
@@ -479,7 +479,7 @@ fn name_cell<'a>(
         .align_y(Vertical::Center)
         .clip(true)
         .style(move |_: &Theme| container::Style {
-            background: is_selected.then_some(Background::Color(style.accent_soft)),
+            background: is_selected.then_some(Background::Color(style.selected)),
             border: Border {
                 color: style.line,
                 width: HAIRLINE,

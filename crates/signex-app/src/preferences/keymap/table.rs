@@ -236,7 +236,7 @@ fn table_row<'a>(
     ]
     .height(Length::Fixed(ROW_H - HAIRLINE))
     .align_y(Alignment::Center);
-    let selected = r.accent_soft;
+    let selected = r.selected;
     let base = container(column![cells, rule(r.line_soft)])
         .width(Length::Fill)
         .style(move |_: &Theme| container::Style {

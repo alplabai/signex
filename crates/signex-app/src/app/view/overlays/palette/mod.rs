@@ -339,7 +339,7 @@ pub(super) fn result_row<'a, M: Clone + 'a>(
         line = line.push(caps_row(theme_tokens, &entry.detail));
     }
     let (active_fill, hover_fill) = (
-        r.accent_soft,
+        r.selected,
         styles::tokens::overlay(theme_tokens, styles::tokens::Overlay::Hover),
     );
     button(line)

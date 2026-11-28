@@ -180,7 +180,7 @@ fn stepper<'a>(current: Step, tokens: &ThemeTokens, i18n: &I18n) -> Element<'a, 
         let (fill, ink) = if step == current {
             (ti(tokens.accent), crate::styles::tokens::on_accent(tokens))
         } else if reached {
-            (r.accent_soft, r.accent_soft_ink)
+            (r.selected, r.selected_ink)
         } else {
             (r.sunken, r.ink4)
         };
@@ -244,15 +244,16 @@ pub(super) fn tag<'a>(
         .boxed()
 }
 
-/// A pressable chip: filled in `tone` while `on`, outlined while off.
+/// A pressable chip: filled in `on_paint` (fill, ink) while `on`, outlined
+/// while off.
 pub(super) fn chip<'a>(
     label: impl Into<Label<'a>>,
     on: bool,
-    tone: PillTone,
+    on_paint: (iced::Color, iced::Color),
     message: LibraryMessage,
     tokens: &ThemeTokens,
 ) -> Element<'a, LibraryMessage> {
-    let (fill, ink) = pill_colors(tokens, tone);
+    let (fill, ink) = on_paint;
     let (line, off_ink) = (
         tokens::resolve(tokens).line_strong,
         ti(tokens.text_secondary),

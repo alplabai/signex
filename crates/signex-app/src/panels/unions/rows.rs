@@ -1,6 +1,6 @@
 //! The Unions panel's list (mockup `.urow`, 42 px rows): the union icon,
 //! name and member count, the #tag pills, and the Select members, Lock /
-//! Unlock and Hide / Show actions. The picked row is accent-soft with a
+//! Unlock and Hide / Show actions. The picked row is `selected` with a
 //! 2 px accent bar; a hidden union's row is dimmed. In Project scope the
 //! rows are grouped under their sheet's name.
 
@@ -176,7 +176,7 @@ fn union_row<'a>(ctx: &'a PanelContext, u: &'a UnionRow) -> Element<'a, PanelMsg
         .align_y(Alignment::Center)
         .height(Length::Fixed(ROW_H));
     let (fill, bar) = if u.picked {
-        (Some(r.accent_soft), Some(ti(tokens.accent)))
+        (Some(r.selected), Some(ti(tokens.accent)))
     } else {
         (None, None)
     };

@@ -100,8 +100,8 @@ fn search_row<'a>(
         edge: ti(tokens.border),
         hover: hover_overlay(tokens),
         ink: ink3,
-        on_fill: r.accent_soft,
-        on_ink: r.accent_soft_ink,
+        on_fill: r.selected,
+        on_ink: r.selected_ink,
     };
     let used = hint_tooltip(
         chip(
@@ -119,7 +119,7 @@ fn search_row<'a>(
     );
 
     let open = ui.more_menu_open;
-    let (open_fill, line, wash) = (r.accent_soft, ti(tokens.border), hover_overlay(tokens));
+    let (open_fill, line, wash) = (r.selected, ti(tokens.border), hover_overlay(tokens));
     let more_icon = svg(crate::icons::icon_chrome_more(ctx.theme_id))
         .width(ICON)
         .height(ICON)

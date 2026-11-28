@@ -56,7 +56,7 @@ fn header_cell<'a>(
     .align_y(Vertical::Center)
     .style(move |_: &Theme| container::Style {
         background: Some(Background::Color(if is_marked {
-            style.accent_soft
+            style.selected
         } else {
             style.header_fill
         })),
@@ -187,7 +187,7 @@ fn name_cell<'a>(
     .height(m.row_height)
     .align_y(Vertical::Center)
     .style(move |_: &Theme| container::Style {
-        background: is_selected_row.then_some(Background::Color(style.accent_soft)),
+        background: is_selected_row.then_some(Background::Color(style.selected)),
         border: Border {
             color: style.line,
             width: HAIRLINE,

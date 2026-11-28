@@ -194,7 +194,7 @@ fn sheet_row<'a>(
     .align_y(Alignment::Center);
 
     let selected = r.is_selected;
-    let (soft, accent) = (res.accent_soft, ti(tokens.accent));
+    let (soft, accent) = (res.selected, ti(tokens.accent));
     let hover = ti(tokens.hover);
     let tip = (r.is_stale).then(|| {
         t!(

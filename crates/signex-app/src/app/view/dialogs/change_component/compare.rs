@@ -75,7 +75,7 @@ fn card<'a>(
 ) -> Element<'a, LibraryMessage> {
     let r = crate::styles::tokens::resolve(tokens);
     let (edge, fill, caption_ink) = if accent {
-        (ti(tokens.accent), Some(r.accent_soft), r.accent_soft_ink)
+        (ti(tokens.accent), Some(r.selected), r.selected_ink)
     } else {
         (ti(tokens.border), None, r.ink4)
     };

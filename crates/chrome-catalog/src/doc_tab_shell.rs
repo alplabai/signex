@@ -76,8 +76,8 @@ pub(crate) fn view<'a>(tokens: &ThemeTokens) -> Element<'a, Message> {
         ink: ext(t.extended.info, t.accent),
     };
     let count = ChipTone {
-        fill: ext(t.extended.accent_soft, t.selection),
-        ink: ext(t.extended.accent_soft_ink, t.accent),
+        fill: ext(t.extended.chip_neutral, t.hover),
+        ink: ext(t.extended.chip_neutral_ink, t.text_secondary),
     };
 
     let toolbar = Toolbar::new()

@@ -291,6 +291,16 @@ pub struct ResolvedTokens {
     pub selected_segment_ink: Color,
     /// Shadow under the selected option; alpha 0 is no shadow.
     pub selected_segment_shadow: Color,
+    /// Fill of a selected chip, row, tab or cell (the Selected-option look).
+    pub selected: Color,
+    /// Text on [`Self::selected`].
+    pub selected_ink: Color,
+    /// [`Self::selected`] at hover strength: a hover-linked row.
+    pub selected_hover: Color,
+    /// Fill of a count or status chip or badge.
+    pub chip_neutral: Color,
+    /// Text on [`Self::chip_neutral`].
+    pub chip_neutral_ink: Color,
 }
 
 impl ResolvedTokens {
@@ -323,19 +333,21 @@ pub fn resolve(tokens: &ThemeTokens) -> ResolvedTokens {
     let accent = ti(tokens.accent);
     let raised = pick(e.raised, panel);
     let shadow = pick(e.shadow, scrim(FALLBACK_SHADOW_ALPHA));
+    let sunken = pick(
+        e.sunken,
+        composite_over(overlay(tokens, Overlay::Hover), panel),
+    );
+    let ink3 = pick(e.ink3, muted_text(tokens));
     ResolvedTokens {
         raised,
         field: pick(e.field, input_bg(tokens)),
-        sunken: pick(
-            e.sunken,
-            composite_over(overlay(tokens, Overlay::Hover), panel),
-        ),
+        sunken,
         line_soft: pick(
             e.line_soft,
             composite_over(tint(ti(tokens.border), 0.5), panel),
         ),
         line_strong: pick(e.line_strong, ti(tokens.border)),
-        ink3: pick(e.ink3, muted_text(tokens)),
+        ink3,
         ink4: pick(e.ink4, half_secondary(tokens)),
         accent_text: pick(e.accent_text, accent),
         accent_soft: theme_ext::accent_soft(tokens),
@@ -352,5 +364,11 @@ pub fn resolve(tokens: &ThemeTokens) -> ResolvedTokens {
         selected_segment: pick(e.selected_segment, raised),
         selected_segment_ink: pick(e.selected_segment_ink, ti(tokens.text)),
         selected_segment_shadow: pick(e.selected_segment_shadow, shadow),
+        selected: theme_ext::selected(tokens),
+        selected_ink: theme_ext::selected_ink(tokens),
+        selected_hover: theme_ext::selected_hover(tokens),
+        // The neutral pill's colours unless the theme sets its own.
+        chip_neutral: pick(e.chip_neutral, sunken),
+        chip_neutral_ink: pick(e.chip_neutral_ink, ink3),
     }
 }

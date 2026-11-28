@@ -132,7 +132,7 @@ fn variant_row<'a>(m: &Manager<'_>, variant: Option<&str>) -> Element<'a, Messag
         }
         None => {
             let (ink, font) = if is_selected {
-                (r.accent_soft_ink, semibold())
+                (r.selected_ink, semibold())
             } else {
                 (ti(m.tokens.text), medium())
             };
@@ -158,7 +158,7 @@ fn variant_row<'a>(m: &Manager<'_>, variant: Option<&str>) -> Element<'a, Messag
     if m.is_active(variant) {
         name_line = name_line.push(pill(
             t!(m.i18n, ids::PROJECT_VARIANTS_ACTIVE),
-            PillTone::Accent,
+            PillTone::Neutral,
             m.tokens,
         ));
     }
@@ -169,7 +169,7 @@ fn variant_row<'a>(m: &Manager<'_>, variant: Option<&str>) -> Element<'a, Messag
     let line = row![default_star(m, variant), lines]
         .spacing(SP.m)
         .align_y(Alignment::Center);
-    let fill = is_selected.then_some(r.accent_soft);
+    let fill = is_selected.then_some(r.selected);
     let bar = if is_selected {
         r.accent_text
     } else {

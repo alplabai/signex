@@ -168,7 +168,7 @@ fn table<'a>(ctx: &'a PanelContext, view: &'a ObjectListView) -> Element<'a, Pan
 }
 
 /// One object: kind letter, name, value, sheet. Selected on the canvas, it
-/// has the accent-soft fill and an accent edge.
+/// has the `selected` fill and an accent edge.
 fn object_row<'a>(
     ctx: &'a PanelContext,
     view: &ObjectListView,
@@ -232,7 +232,7 @@ fn object_row<'a>(
     } else {
         iced::Color::TRANSPARENT
     };
-    let fill = selected.then_some(resolved.accent_soft);
+    let fill = selected.then_some(resolved.selected);
     let line = row![
         container(Space::new())
             .width(Length::Fixed(EDGE_W))

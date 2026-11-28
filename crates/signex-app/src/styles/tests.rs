@@ -249,6 +249,11 @@ fn legacy_themes_resolve_to_their_derived_colours() {
         assert_eq!(r.accent_text, accent(&t), "{id:?}");
         assert_eq!(r.accent_soft, soft(t.accent), "{id:?}");
         assert_eq!(r.accent_soft_ink, ti(t.text), "{id:?}");
+        // #3245: selection states fall back to the selection colour and the
+        // text, count/status chips to the neutral pill.
+        assert_eq!(r.selected, ti(t.selection), "{id:?}");
+        assert_eq!(r.selected_ink, ti(t.text), "{id:?}");
+        assert_eq!((r.chip_neutral, r.chip_neutral_ink), (r.sunken, r.ink3));
         assert_eq!(r.primary, accent_fill(&t), "{id:?}");
         assert_eq!(r.primary_ink, on_accent(&t), "{id:?}");
         assert_eq!(r.info, accent(&t), "{id:?}");
@@ -278,6 +283,15 @@ fn graphite_themes_resolve_to_their_own_tokens() {
         assert_eq!(r.accent_text, own(e.accent_text), "{id:?}");
         assert_eq!(r.accent_soft, own(e.accent_soft), "{id:?}");
         assert_eq!(r.accent_soft_ink, own(e.accent_soft_ink), "{id:?}");
+        assert_eq!(r.selected, own(e.selected), "{id:?}");
+        assert_eq!(r.selected_ink, own(e.selected_ink), "{id:?}");
+        assert_eq!(r.chip_neutral, own(e.chip_neutral), "{id:?}");
+        assert_eq!(r.chip_neutral_ink, own(e.chip_neutral_ink), "{id:?}");
+        // #3245: the Neutral look and the neutral chip are never the copper
+        // wash.
+        assert_ne!(r.selected, r.accent_soft, "{id:?}");
+        assert_ne!(r.selected_ink, r.accent_soft_ink, "{id:?}");
+        assert_ne!(r.chip_neutral, r.accent_soft, "{id:?}");
         assert_eq!(r.primary, own(e.primary), "{id:?}");
         assert_eq!(r.primary_ink, own(e.primary_ink), "{id:?}");
         assert_eq!(r.info, own(e.info), "{id:?}");

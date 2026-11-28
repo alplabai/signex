@@ -127,7 +127,8 @@ pub struct CompactGroupStyle {
     pub line_soft: Color,
     pub hover: Color,
     pub accent: Color,
-    pub accent_soft: Color,
+    /// Fill of the selected member row.
+    pub selected: Color,
     pub ink: Color,
     pub ink3: Color,
     pub ink4: Color,
@@ -150,7 +151,7 @@ impl CompactGroupStyle {
             line_soft: or(ext.line_soft, tokens.border),
             hover: to_color(&tokens.hover),
             accent: to_color(&tokens.accent),
-            accent_soft: or(ext.accent_soft, tokens.selection),
+            selected: crate::theme_ext::selected(tokens),
             ink: to_color(&tokens.text),
             ink3: or(ext.ink3, tokens.text_secondary),
             ink4: or(ext.ink4, tokens.text_secondary),

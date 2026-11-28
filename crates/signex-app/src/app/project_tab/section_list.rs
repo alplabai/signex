@@ -130,7 +130,7 @@ impl Signex {
 /// The folder tile, the project's name and the folder that holds it.
 fn header<'a>(project: &LoadedProject, tokens: &ThemeTokens) -> Element<'a, Message> {
     let r = resolve(tokens);
-    let (soft, soft_ink, line_soft) = (r.accent_soft, r.accent_soft_ink, r.line_soft);
+    let (soft, soft_ink, line_soft) = (r.chip_neutral, r.chip_neutral_ink, r.line_soft);
     let tile = container(glyph(Glyph::Folder, ICON, soft_ink))
         .center_x(Length::Fixed(TILE))
         .center_y(Length::Fixed(TILE))
@@ -213,12 +213,12 @@ fn badge_view<'a>(badge: SectionBadge, i18n: &I18n, tokens: &ThemeTokens) -> Ele
     }
 }
 
-/// A row's fill: the soft accent when selected, else the hover overlay.
+/// A row's fill: `selected` when selected, else the hover overlay.
 fn entry_style(
     tokens: &ThemeTokens,
     is_selected: bool,
 ) -> impl Fn(&Theme, button::Status) -> button::Style + 'static {
-    let soft = resolve(tokens).accent_soft;
+    let soft = resolve(tokens).selected;
     let hover = overlay(tokens, Overlay::Hover);
     let pressed = overlay(tokens, Overlay::Pressed);
     move |_: &Theme, status: button::Status| button::Style {
@@ -249,7 +249,7 @@ fn entry<'a>(
 ) -> Element<'a, Message> {
     let is_selected = section == selected;
     let ink = if is_selected {
-        resolve(tokens).accent_soft_ink
+        resolve(tokens).selected_ink
     } else {
         ti(tokens.text_secondary)
     };

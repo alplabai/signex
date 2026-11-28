@@ -201,7 +201,7 @@ fn class_list<'a>(
             .style(crate::panels::form_look::ghost_button),
         ]
         .align_y(iced::Alignment::Center);
-        let tint = r.accent_soft;
+        let tint = r.selected;
         list = list.push(
             container(row_line)
                 .width(Length::Fill)

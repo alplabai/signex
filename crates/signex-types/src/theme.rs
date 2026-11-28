@@ -217,7 +217,9 @@ pub struct ExtendedTokens {
     /// Accent used as text colour.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub accent_text: Option<Color>,
-    /// Accent-tinted fill.
+    /// Accent-tinted fill: drop-zone washes, focus rings, text selection and
+    /// text-action hovers. Selection states use [`ExtendedTokens::selected`]
+    /// and count/status chips [`ExtendedTokens::chip_neutral`] (#3245).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub accent_soft: Option<Color>,
     /// Text on [`ExtendedTokens::accent_soft`].
@@ -256,6 +258,19 @@ pub struct ExtendedTokens {
     /// Shadow under the selected option; alpha 0 is no shadow.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub selected_segment_shadow: Option<Color>,
+    /// Fill of every selected chip, row, tab and cell; set by the
+    /// Selected-option preference (`SelectedSegmentLook::apply`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub selected: Option<Color>,
+    /// Text on [`ExtendedTokens::selected`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub selected_ink: Option<Color>,
+    /// Fill of a count or status chip or badge.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub chip_neutral: Option<Color>,
+    /// Text on [`ExtendedTokens::chip_neutral`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub chip_neutral_ink: Option<Color>,
 }
 
 impl ExtendedTokens {
@@ -283,6 +298,10 @@ impl ExtendedTokens {
         selected_segment: None,
         selected_segment_ink: None,
         selected_segment_shadow: None,
+        selected: None,
+        selected_ink: None,
+        chip_neutral: None,
+        chip_neutral_ink: None,
     };
 
     /// True when no field is set (the serde skip test).
@@ -551,6 +570,11 @@ const GRAPHITE_LIGHT_TOKENS: ThemeTokens = ThemeTokens {
         selected_segment: s(0xFF, 0xFF, 0xFF),
         selected_segment_ink: s(0x15, 0x17, 0x1A),
         selected_segment_shadow: Some(Color::new(0x15, 0x17, 0x1A, 26)),
+        // The Neutral look; `SelectedSegmentLook::apply` swaps in Accent.
+        selected: s(0xE4, 0xE1, 0xDA),
+        selected_ink: s(0x15, 0x17, 0x1A),
+        chip_neutral: s(0xF1, 0xEF, 0xEA),
+        chip_neutral_ink: s(0x5B, 0x5E, 0x66),
     },
 };
 
@@ -636,6 +660,10 @@ const GRAPHITE_DARK_TOKENS: ThemeTokens = ThemeTokens {
         selected_segment: s(0x3D, 0x40, 0x47),
         selected_segment_ink: s(0xFF, 0xFF, 0xFF),
         selected_segment_shadow: Some(Color::new(0, 0, 0, 115)),
+        selected: s(0x3D, 0x40, 0x47),
+        selected_ink: s(0xFF, 0xFF, 0xFF),
+        chip_neutral: s(0x22, 0x24, 0x29),
+        chip_neutral_ink: s(0xA3, 0xA5, 0xAB),
     },
 };
 
@@ -965,6 +993,10 @@ mod tests {
                 selected_segment: Some(c(0, 0, 0)),
                 selected_segment_ink: Some(c(0, 0, 0)),
                 selected_segment_shadow: Some(c(0, 0, 0)),
+                selected: Some(c(0, 0, 0)),
+                selected_ink: Some(c(0, 0, 0)),
+                chip_neutral: Some(c(0, 0, 0)),
+                chip_neutral_ink: Some(c(0, 0, 0)),
             })
             .unwrap()
             .as_object()
@@ -979,7 +1011,8 @@ mod tests {
         let light = theme_tokens(ThemeId::GraphiteLight);
         assert_eq!(light.accent, Color::from_hex("#C2552D"));
         assert_eq!(light.panel_bg, Color::from_hex("#FFFFFF"));
-        assert_eq!(light.extended.accent_soft, Some(Color::from_hex("#F3E6DF")));
+        assert_eq!(light.extended.selected, Some(Color::from_hex("#E4E1DA")));
+        assert_eq!(light.extended.chip_neutral, light.extended.sunken);
         let light_canvas = canvas_colors(ThemeId::GraphiteLight);
         assert_eq!(light_canvas.grid, Color::from_hex("#E2DFD8"));
         let dark = theme_tokens(ThemeId::GraphiteDark);

@@ -95,7 +95,7 @@ fn source_tip<'a>(
 
 pub(super) fn frame(is_selected: bool, style: GridStyle) -> impl Fn(&Theme) -> container::Style {
     move |_: &Theme| container::Style {
-        background: is_selected.then_some(Background::Color(style.accent_soft)),
+        background: is_selected.then_some(Background::Color(style.selected)),
         border: Border {
             color: if is_selected {
                 style.accent
@@ -194,7 +194,7 @@ pub(super) fn length_input<'a, M: Clone + 'a>(
             },
             placeholder: style.muted_ink,
             value: style.ink,
-            selection: style.accent_soft,
+            selection: style.text_selection,
         })
         .boxed()
 }

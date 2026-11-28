@@ -359,7 +359,7 @@ fn library_row<'a>(
     ]
     .spacing(ROW_GAP)
     .align_y(Alignment::Center);
-    let (hover, picked) = (tokens::hover_overlay(tokens), r.accent_soft);
+    let (hover, picked) = (tokens::hover_overlay(tokens), r.selected);
     button(line)
         .height(Length::Fixed(ROW_H))
         .width(Length::Fill)

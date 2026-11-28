@@ -167,11 +167,11 @@ fn header<'a>(facts: &'a RoomFacts, i18n: &I18n, tokens: &ThemeTokens) -> Elemen
     let pill = container(
         text(UserText::new(facts.room.name.clone()))
             .size(TS.caption)
-            .color(r.accent_soft_ink),
+            .color(r.chip_neutral_ink),
     )
     .padding([0.0, SP.s])
     .style(move |_| container::Style {
-        background: Some(Background::Color(r.accent_soft)),
+        background: Some(Background::Color(r.chip_neutral)),
         border: Border {
             radius: Radii::GRAPHITE.pill.into(),
             ..Default::default()

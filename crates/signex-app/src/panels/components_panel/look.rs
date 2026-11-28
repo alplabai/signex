@@ -332,13 +332,13 @@ pub(super) fn source_chip<'a>(
     i18n: &I18n,
 ) -> Element<'a, LibraryMessage> {
     let r = resolve(tokens);
-    let ink = if selected { ti(tokens.text) } else { r.ink3 };
+    let ink = if selected { r.selected_ink } else { r.ink3 };
     let (fill, line) = if selected {
-        (r.accent_soft, ti(tokens.accent))
+        (r.selected, ti(tokens.accent))
     } else {
         (Color::TRANSPARENT, ti(tokens.border))
     };
-    let hover = r.accent_soft;
+    let hover = ti(tokens.hover);
     button(
         row![
             text(label).size(TS.caption).color(ink),

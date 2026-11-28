@@ -93,7 +93,7 @@ pub(super) fn disabled_checkbox_pip<'a, M: 'a>(
         .boxed()
 }
 
-/// Toggle-pill style (order choice, lock): selected takes the soft accent
+/// Toggle-pill style (order choice, lock): selected takes the `selected`
 /// fill, its ink and an accent hairline; unselected is a field box.
 pub(super) fn toggle_style(
     theme_tokens: &ThemeTokens,
@@ -106,7 +106,7 @@ pub(super) fn toggle_style(
     move |_: &Theme, status: button::Status| {
         let hovered = matches!(status, button::Status::Hovered | button::Status::Pressed);
         let (fill, edge, fg) = if selected {
-            (r.accent_soft, accent, r.accent_soft_ink)
+            (r.selected, accent, r.selected_ink)
         } else if hovered {
             (hover, r.line_strong, ink)
         } else {
@@ -324,7 +324,7 @@ fn sheet_name_cell<'a>(
         cell = cell.push(text(label).size(TS.body).color(r.ink4).font(mono()).boxed());
     }
     if sheet.is_current {
-        let (fill, pill_ink) = crate::styles::pill_colors(theme_tokens, PillTone::Accent);
+        let (fill, pill_ink) = crate::styles::pill_colors(theme_tokens, PillTone::Neutral);
         cell = cell.push(
             container(
                 text(t!(i18n, ids::DIALOG_ANNOTATE_SHEET_CURRENT))

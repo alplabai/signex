@@ -1,6 +1,6 @@
 //! One member row: mono name (ellipsis) with an optional caption, the
 //! right-aligned Δ and the small target bar. Hover takes the `hover` token;
-//! a selected row is `accent-soft` with a 2 px `accent` bar on its left
+//! a selected row is `selected` with a 2 px `accent` bar on its left
 //! edge. An out-of-band Δ is `err`, medium weight.
 
 use iced::alignment::Horizontal;
@@ -100,7 +100,7 @@ pub(super) fn view<'a, K, M: Clone + 'a>(
         .on_press(select)
         .style(move |_: &Theme, status: crate::button::Status| {
             let fill = if is_selected {
-                Some(style.accent_soft)
+                Some(style.selected)
             } else if matches!(
                 status,
                 crate::button::Status::Hovered | crate::button::Status::Pressed

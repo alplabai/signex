@@ -466,11 +466,11 @@ preferences-layer-switcher-label = Layer switcher
 preferences-layer-switcher-strip = Strip
 preferences-layer-switcher-dropdown = Dropdown
 preferences-layer-switcher-help = Strip: layer tabs under the board. Dropdown: the status bar's Layer pill opens a list of the visible layers.
-# How the selected option of a segmented control looks.
+# How a selected option looks: every selected chip, row, tab and cell, and the segmented control.
 preferences-selected-segment-label = Selected option
 preferences-selected-segment-neutral = Neutral
 preferences-selected-segment-accent = Accent
-preferences-selected-segment-help = How the selected option of a segmented control looks in Graphite Dark. Neutral: fill #3D4047, text #FFFFFF, with the chip shadow. Accent: fill #C2552D, text #FFFFFF, no shadow. Graphite Light is unchanged under both.
+preferences-selected-segment-help = How every selected chip, row, tab and cell looks, and the selected option of a segmented control. Neutral: a neutral fill, #E4E1DA with dark text in Graphite Light and #3D4047 with text #FFFFFF in Graphite Dark. Accent: fill #C2552D, text #FFFFFF. The segmented control follows in Graphite Dark only, with the chip shadow under Neutral and none under Accent; Graphite Light keeps its own segmented chip.
 preferences-appearance-trackpad-pan-short-help = A two-finger trackpad scroll pans instead of zooming. Pinch and Ctrl/Cmd + scroll still zoom. Only used when Mouse wheel is Zoom.
 preferences-appearance-remember-geometry-short-help = Reopen the main window at the size and position it had when you last closed it.
 

@@ -158,7 +158,7 @@ fn list_row<'a>(item: ListRow, tokens: &'a ThemeTokens, i18n: &I18n) -> Element<
         .width(Length::Fill)
         .on_press_maybe(item.select)
         .style(crate::styles::ghost_button(tokens));
-    let fill = item.is_selected.then_some(r.accent_soft);
+    let fill = item.is_selected.then_some(r.selected);
     let base = container(
         row![mark, open]
             .spacing(SP.m)

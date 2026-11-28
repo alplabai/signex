@@ -207,11 +207,11 @@ fn header_cell<'a>(words: &str, i18n: &I18n, width: f32, style: GridStyle) -> El
         .boxed()
 }
 
-/// The fill of a row: the accent tint while one of its cells has the
+/// The fill of a row: the `selected` fill while one of its cells has the
 /// focus (the row being edited), else none.
 fn row_fill(is_editing: bool, style: GridStyle) -> Color {
     if is_editing {
-        style.accent_soft
+        style.selected
     } else {
         Color::TRANSPARENT
     }
@@ -287,7 +287,7 @@ fn param_header<'a>(
     let mut content = row![container(header_text(key, i18n, style)).width(Length::Fill)]
         .align_y(Alignment::Center);
     if is_hovered {
-        let (ink, hot) = (style.ink, style.accent_soft);
+        let (ink, hot) = (style.ink, style.selected);
         // raw: a remove glyph, not language.
         let remove = button(text(raw("×")).size(TS.caption).color(ink))
             .padding([0.0, m.pad / 2.0])
@@ -742,12 +742,13 @@ mod tests {
         assert!(sheet_column_width(SIZE, PAD, name) >= text_width(name, SIZE, PAD));
     }
 
-    /// Mockup row 70: the row being edited is drawn on the accent tint; the
-    /// other rows have no fill.
+    /// Mockup row 70: the row being edited is drawn on the `selected` fill
+    /// (#3245), never the copper wash; the other rows have no fill.
     #[test]
     fn the_row_being_edited_is_tinted() {
         let style = graphite_style();
-        assert_eq!(row_fill(true, style), style.accent_soft);
+        assert_eq!(row_fill(true, style), style.selected);
+        assert_ne!(row_fill(true, style), style.text_selection);
         assert_eq!(row_fill(false, style), Color::TRANSPARENT);
         let m = style.metrics();
         let window = iced::Size::new(TS.body * 10.0, m.row_height);

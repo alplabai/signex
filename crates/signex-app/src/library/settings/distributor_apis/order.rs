@@ -122,7 +122,7 @@ fn order_list<'a>(
         .boxed()
 }
 
-/// Fill of a row while a drag is on: the drop target takes the accent tint,
+/// Fill of a row while a drag is on: the drop target takes the `selected` fill,
 /// the dragged row a hover tint; otherwise none.
 fn row_fill(
     settings: &DistributorSettings,
@@ -131,7 +131,7 @@ fn row_fill(
 ) -> Option<Color> {
     let dragged = settings.preferred_order_drag?;
     if settings.preferred_order_drop_target == Some(src) && dragged != src {
-        Some(resolve(tokens).accent_soft)
+        Some(resolve(tokens).selected)
     } else if dragged == src {
         Some(crate::styles::tokens::hover_overlay(tokens))
     } else {

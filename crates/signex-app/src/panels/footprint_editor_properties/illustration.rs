@@ -33,7 +33,7 @@ pub(super) fn view_illustration<'a>(
 }
 
 /// `content` linked to `field`: entering it highlights the callouts of
-/// `field`, and a hovered callout of `field` tints it with the soft accent.
+/// `field`, and a hovered callout of `field` tints it with `selected` at hover strength.
 pub(super) fn linked_field<'a>(
     content: Element<'a, PanelMsg>,
     field: FieldId,
@@ -42,7 +42,7 @@ pub(super) fn linked_field<'a>(
 ) -> Element<'a, PanelMsg> {
     let tint = hover
         .is_field_highlighted(&field)
-        .then(|| resolve(tokens).accent_soft);
+        .then(|| resolve(tokens).selected_hover);
     let body = container(content)
         .width(Length::Fill)
         .style(move |_: &Theme| container::Style {

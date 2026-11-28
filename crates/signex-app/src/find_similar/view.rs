@@ -157,7 +157,7 @@ fn row_corners(is_last: bool) -> iced::border::Radius {
 }
 
 /// One property row: name, seed value, Same / Any, laid out by
-/// `styles::dialog_row`. A Same row gets the accent-soft fill.
+/// `styles::dialog_row`. A Same row gets the `selected` fill.
 fn property_row<'a>(
     v: &SimilarValue,
     same: bool,
@@ -186,7 +186,7 @@ fn property_row<'a>(
             .boxed(),
         container(choice).width(MATCH_W).boxed(),
     ]);
-    let fill = same.then_some(tokens::resolve(tokens).accent_soft);
+    let fill = same.then_some(tokens::resolve(tokens).selected);
     let radius = row_corners(is_last);
     container(line)
         .width(Length::Fill)

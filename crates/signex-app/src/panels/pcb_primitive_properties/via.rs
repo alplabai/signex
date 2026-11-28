@@ -492,8 +492,8 @@ fn layer_chips<'a>(look: Look<'a>, f: &'a ViaFacts) -> Option<Element<'a, PanelM
         edge: r.line_soft,
         hover: hover_overlay(tokens),
         ink: ti(tokens.text),
-        on_fill: r.accent_soft,
-        on_ink: r.accent_soft_ink,
+        on_fill: r.selected,
+        on_ink: r.selected_ink,
     };
     let selected = f
         .view_layer

@@ -149,8 +149,8 @@ pub(super) fn project_card<'a>(
 ) -> Element<'a, PanelMsg> {
     let (tokens, i18n) = (&ctx.tokens, &*ctx.i18n);
     let r = resolve(tokens);
-    let (tile_fill, ink, ink4) = (r.accent_soft, ti(tokens.text), r.ink4);
-    let tint = r.accent_text;
+    let (tile_fill, ink, ink4) = (r.chip_neutral, ti(tokens.text), r.ink4);
+    let tint = r.chip_neutral_ink;
     let icon = svg(TreeIcon::SnxProject.svg())
         .width(ICON_GLYPH)
         .height(ICON_GLYPH)
@@ -192,7 +192,7 @@ pub(super) fn project_card<'a>(
         .push(tile.boxed())
         .push(titles.boxed());
     if project.is_dirty {
-        head = head.push(dirty_dot(tint));
+        head = head.push(dirty_dot(r.accent_text));
     }
     head = head.push(iced::widget::space::horizontal().boxed());
     if project.version_control {

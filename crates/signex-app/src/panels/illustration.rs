@@ -124,7 +124,7 @@ pub(crate) fn is_field_highlighted(ctx: &PanelContext, field: &FieldId) -> bool 
 
 /// A field row linked to `field`: entering it lights the callouts of the
 /// field, leaving it clears them, and a hover on a callout lights the row
-/// in the accent-soft wash. The row sits in a plain container, which never
+/// in the `selected` fill at hover strength. The row sits in a plain container, which never
 /// captures the pointer, so the mouse area sees every move.
 pub(crate) fn field_row<'a>(
     ctx: &PanelContext,
@@ -136,7 +136,7 @@ pub(crate) fn field_row<'a>(
         .width(Length::Fill)
         .style(move |theme: &Theme| container::Style {
             background: is_lit
-                .then(|| Background::Color(super::form_look::FormLook::of(theme).accent_soft)),
+                .then(|| Background::Color(super::form_look::FormLook::of(theme).selected_hover)),
             ..container::Style::default()
         });
     mouse_area(row)

@@ -86,7 +86,7 @@ fn route<'a>(
     for kind in state.detected_kinds() {
         line = line.push(tag(
             UserText::new(kind.label.clone()),
-            PillTone::Accent,
+            PillTone::Neutral,
             tokens,
         ));
     }
@@ -182,7 +182,7 @@ pub(super) fn filter_row<'a>(
         line = line.push(chip(
             label,
             !state.hidden.contains(&severity),
-            severity_tone(severity),
+            crate::styles::pill_colors(tokens, severity_tone(severity)),
             msg(ImportDialogMsg::SeverityToggled(severity)),
             tokens,
         ));
@@ -281,7 +281,7 @@ fn item_row<'a>(
     ]
     .spacing(SP.m)
     .align_y(Alignment::Center);
-    let (hover, picked) = (tokens::hover_overlay(tokens), r.accent_soft);
+    let (hover, picked) = (tokens::hover_overlay(tokens), r.selected);
     button(line)
         .height(Length::Fixed(ROW_H))
         .width(Length::Fill)

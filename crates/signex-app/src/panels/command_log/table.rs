@@ -1,6 +1,6 @@
 //! The log table: Time, Source, Command, Arguments, Result and Took, one row
 //! per listed command, oldest at the top. A failed row is tinted, the picked
-//! row takes the soft accent and an undone row is struck through.
+//! row takes the `selected` fill and an undone row is struck through.
 
 use iced::widget::scrollable::{Direction, Scrollbar};
 use iced::widget::{Column, Row, container, row, scrollable};
@@ -157,7 +157,7 @@ fn bottom_edge(color: Color) -> Border {
 fn row_fill(tokens: &ThemeTokens, row: &LogRow, picked: bool) -> Option<Color> {
     let r = resolve(tokens);
     if picked {
-        Some(r.accent_soft)
+        Some(r.selected)
     } else if row.outcome.is_failed() {
         let tint = Color {
             a: r.err_soft.a * FAILED_TINT,

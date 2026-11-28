@@ -166,7 +166,7 @@ impl RowLook<'_> {
     fn fill(&self, tokens: &ThemeTokens) -> Option<Color> {
         let r = resolve(tokens);
         if self.is_drop_target() || (self.is_new && self.issue.is_none()) {
-            Some(r.accent_soft)
+            Some(r.selected)
         } else if self.issue.is_some() {
             Some(Color {
                 a: r.err_soft.a * 0.7,
@@ -227,7 +227,7 @@ fn class_row<'a>(
         label_cell = label_cell.push(
             container(text(t!(i18n, ids::PREFERENCES_CLASSES_NEW)).size(TS.caption))
                 .padding([SP.xs / 2.0, SP.s + SP.xs])
-                .style(crate::styles::pill(tokens, PillTone::Accent))
+                .style(crate::styles::pill(tokens, PillTone::Neutral))
                 .boxed(),
         );
     }
@@ -472,10 +472,10 @@ mod tests {
     }
 
     /// Mockup row 150: a clashing key tints its row in the error tint, even
-    /// on the added row; the added row without an issue keeps the accent
-    /// tint.
+    /// on the added row; the added row without an issue takes the `selected`
+    /// fill (#3245), never the copper wash.
     #[test]
-    fn a_clashing_row_takes_the_error_tint_and_a_clean_added_row_the_accent() {
+    fn a_clashing_row_takes_the_error_tint_and_a_clean_added_row_the_selected_fill() {
         let tokens = theme_tokens(ThemeId::GraphiteLight);
         let r = resolve(&tokens);
         let view = ClassesViewState::default();
@@ -489,7 +489,8 @@ mod tests {
         let tint = look(clash, true).fill(&tokens).expect("an error tint");
         let soft = r.err_soft;
         assert_eq!((tint.r, tint.g, tint.b), (soft.r, soft.g, soft.b));
-        assert_eq!(look(None, true).fill(&tokens), Some(r.accent_soft));
+        assert_eq!(look(None, true).fill(&tokens), Some(r.selected));
+        assert_ne!(look(None, true).fill(&tokens), Some(r.accent_soft));
         assert_eq!(look(None, false).fill(&tokens), None);
     }
 }

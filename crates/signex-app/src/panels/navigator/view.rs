@@ -198,7 +198,7 @@ fn sheet_row<'a>(ctx: &'a PanelContext, line: NavigatorRow) -> Element<'a, Panel
     .align_y(Alignment::Center);
     let is_selected = ctx.navigator.selected.as_deref() == Some(line.path.as_slice());
     let fill = if line.is_active {
-        Some(signex_widgets::theme_ext::accent_soft(tokens))
+        Some(signex_widgets::theme_ext::selected(tokens))
     } else if is_selected {
         Some(selection_fill(tokens))
     } else {

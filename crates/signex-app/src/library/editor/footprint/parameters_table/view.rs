@@ -89,7 +89,7 @@ impl Look {
             name: r.info,
             error: theme_ext::error_color(tokens),
             warn: theme_ext::warning_color(tokens),
-            focus: r.accent_soft,
+            focus: r.selected,
             line: theme_ext::border_color(tokens),
         }
     }

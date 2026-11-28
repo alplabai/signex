@@ -31,8 +31,8 @@ pub(super) fn chip_style(tokens: &ThemeTokens) -> ChipStyle {
         edge: ti(tokens.border),
         hover: ti(tokens.hover),
         ink: r.ink3,
-        on_fill: r.accent_soft,
-        on_ink: r.accent_soft_ink,
+        on_fill: r.selected,
+        on_ink: r.selected_ink,
     }
 }
 

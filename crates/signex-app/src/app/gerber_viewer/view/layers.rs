@@ -99,7 +99,7 @@ fn layer_row<'a>(
     .spacing(SP.xs)
     .align_y(Alignment::Center);
     let current = open.current == Some(layer) || open.grip.is_some_and(|g| g.over == place);
-    let fill = current.then(|| resolve(look.tokens).accent_soft);
+    let fill = current.then(|| resolve(look.tokens).selected);
     let row = container(line)
         .padding([SP.xs, SP.xs])
         .width(Length::Fill)

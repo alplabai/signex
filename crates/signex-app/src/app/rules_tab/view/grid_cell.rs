@@ -165,7 +165,7 @@ pub(super) fn view<'a>(
                 },
                 placeholder: style.muted_ink,
                 value: style.ink,
-                selection: style.accent_soft,
+                selection: style.text_selection,
             })
             .boxed();
         return container(input)
@@ -191,7 +191,7 @@ pub(super) fn view<'a>(
     let fill = if is_inert {
         Some(style.inert_fill)
     } else if is_selected {
-        Some(style.accent_soft)
+        Some(style.selected)
     } else {
         None
     };

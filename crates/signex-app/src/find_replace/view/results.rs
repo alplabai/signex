@@ -274,9 +274,9 @@ fn result_row<'a>(
             .font(font)
             .wrapping(iced::widget::text::Wrapping::None);
         line = line.push(if hit && included {
-            container(piece.color(r.accent_soft_ink))
+            container(piece.color(r.selected_ink))
                 .style(move |_: &Theme| container::Style {
-                    background: Some(Background::Color(r.accent_soft)),
+                    background: Some(Background::Color(r.selected)),
                     border: Border {
                         radius: Radii::GRAPHITE.small.into(),
                         ..Border::default()

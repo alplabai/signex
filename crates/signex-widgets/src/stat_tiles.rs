@@ -105,7 +105,7 @@ pub struct StatTile<'a, M> {
     pub value: TileValue<'a>,
     pub label: Label<'a>,
     pub tone: Tone,
-    /// Selected as a filter: accent edge and accent-soft fill.
+    /// Selected as a filter: accent edge and the `selected` fill.
     pub is_on: bool,
     /// The message a press sends; `None` leaves the tile inert.
     pub on_press: Option<M>,
@@ -167,6 +167,7 @@ pub struct StatTileStyle {
     pub edge: Color,
     /// Fill of a hovered, unselected clickable tile.
     pub hover: Color,
+    /// Fill of the selected (on) tile.
     pub on_fill: Color,
     pub on_edge: Color,
     pub ink: Color,
@@ -187,7 +188,7 @@ impl StatTileStyle {
             fill: or(ext.field, tokens.panel_bg),
             edge: to_color(&tokens.border),
             hover: to_color(&tokens.hover),
-            on_fill: or(ext.accent_soft, tokens.selection),
+            on_fill: crate::theme_ext::selected(tokens),
             on_edge: to_color(&tokens.accent),
             ink: to_color(&tokens.text),
             caption: or(ext.ink3, tokens.text_secondary),

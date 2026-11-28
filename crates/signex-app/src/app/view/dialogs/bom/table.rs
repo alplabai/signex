@@ -384,7 +384,7 @@ impl Signex {
                 );
             }
             // A head lights up only while it is being dragged to a new place.
-            let fill = (active_drag == Some(idx)).then_some(r.accent_soft);
+            let fill = (active_drag == Some(idx)).then_some(r.selected);
             let cell = container(label)
                 .width(Length::Fixed(widths[idx]))
                 .height(ROW_H)

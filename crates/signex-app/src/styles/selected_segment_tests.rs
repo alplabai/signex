@@ -1,5 +1,6 @@
-//! The selected chip of a segmented control: the Neutral and Accent looks in
-//! Graphite Dark, an unchanged Graphite Light, and the chip as rendered.
+//! The Selected-option look: the segmented chip in Neutral and Accent in
+//! Graphite Dark, an unchanged Graphite Light chip, the `selected` tokens of
+//! every selected state, and the chip as rendered.
 
 use super::ti;
 use super::tokens::{ResolvedTokens, resolve};
@@ -79,6 +80,8 @@ fn graphite_light_style_is_the_old_chip_under_both_looks() {
     }
 }
 
+/// #3245: the look moves the segmented chip and the `selected` colours of
+/// every selected chip, row, tab and cell, and nothing else.
 #[test]
 fn the_look_leaves_every_other_chrome_colour_alone() {
     let neutral = resolve(&tokens(ThemeId::GraphiteDark, SelectedSegmentLook::Neutral));
@@ -86,6 +89,9 @@ fn the_look_leaves_every_other_chrome_colour_alone() {
         selected_segment: neutral.selected_segment,
         selected_segment_ink: neutral.selected_segment_ink,
         selected_segment_shadow: neutral.selected_segment_shadow,
+        selected: neutral.selected,
+        selected_ink: neutral.selected_ink,
+        selected_hover: neutral.selected_hover,
         ..resolve(&tokens(ThemeId::GraphiteDark, SelectedSegmentLook::Accent))
     };
     assert_eq!(accent, neutral);
@@ -123,5 +129,39 @@ fn a_rendered_dark_control_shows_its_chip_apart_from_the_track() {
         assert_near(chip, rgb8(hex(want)), "selected chip");
         assert_near(track, rgb8(hex("#222429")), "track");
         assert_ne!(chip, track, "{look:?}");
+    }
+}
+
+/// #3245: both looks give every selected state its decided colour in light
+/// and dark, and never the copper wash: Neutral a neutral a step brighter
+/// than the selection, Accent the solid accent with white ink.
+#[test]
+fn the_selected_tokens_follow_the_look_in_light_and_dark() {
+    for (id, neutral, neutral_ink) in [
+        (ThemeId::GraphiteLight, "#E4E1DA", "#15171A"),
+        (ThemeId::GraphiteDark, "#3D4047", "#FFFFFF"),
+    ] {
+        let n = resolve(&tokens(id, SelectedSegmentLook::Neutral));
+        assert_eq!(
+            (n.selected, n.selected_ink),
+            (hex(neutral), hex(neutral_ink))
+        );
+        assert_ne!(n.selected, ti(theme_tokens(id).selection), "{id:?}");
+        let a = resolve(&tokens(id, SelectedSegmentLook::Accent));
+        assert_eq!(
+            (a.selected, a.selected_ink),
+            (hex("#C2552D"), hex("#FFFFFF"))
+        );
+        for r in [n, a] {
+            assert_ne!(r.selected, r.accent_soft, "{id:?}");
+            assert_eq!(
+                r.selected_hover,
+                Color {
+                    a: 0.5,
+                    ..r.selected
+                },
+                "{id:?}"
+            );
+        }
     }
 }

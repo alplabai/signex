@@ -81,7 +81,7 @@ fn base_swatches(t: &ThemeTokens) -> Vec<Swatch> {
 /// The extended tokens the theme sets; Graphite sets them all.
 fn extended_swatches(t: &ThemeTokens) -> Vec<Swatch> {
     let e = &t.extended;
-    let all: [(&'static str, Option<SxColor>); 19] = [
+    let all: [(&'static str, Option<SxColor>); 23] = [
         ("raised", e.raised),
         ("field", e.field),
         ("sunken", e.sunken),
@@ -101,6 +101,10 @@ fn extended_swatches(t: &ThemeTokens) -> Vec<Swatch> {
         ("info_soft", e.info_soft),
         ("shadow", e.shadow),
         ("scrim", e.scrim),
+        ("selected", e.selected),
+        ("selected_ink", e.selected_ink),
+        ("chip_neutral", e.chip_neutral),
+        ("chip_neutral_ink", e.chip_neutral_ink),
     ];
     all.into_iter()
         .filter_map(|(name, c)| c.map(|c| (name, to_color(&c))))

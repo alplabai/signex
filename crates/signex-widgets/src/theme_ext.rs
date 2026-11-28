@@ -70,8 +70,9 @@ pub fn hover_color(tokens: &ThemeTokens) -> Color {
 /// Alpha of a soft status or accent tint derived from its base colour.
 pub const SOFT_TINT_ALPHA: f32 = 0.15;
 
-/// Fill of a current or "on" item: the theme's `accent_soft`, else the
-/// accent at [`SOFT_TINT_ALPHA`].
+/// Copper wash (drop zones, focus rings, text selection, text-action hovers):
+/// the theme's `accent_soft`, else the accent at [`SOFT_TINT_ALPHA`].
+/// Selection states take [`selected`], count/status chips [`chip_neutral`].
 pub fn accent_soft(tokens: &ThemeTokens) -> Color {
     tokens.extended.accent_soft.map_or_else(
         || Color {
@@ -89,6 +90,54 @@ pub fn accent_soft_ink(tokens: &ThemeTokens) -> Color {
         .extended
         .accent_soft_ink
         .map_or_else(|| text_primary(tokens), |c| to_color(&c))
+}
+
+/// Fill of a selected chip, row, tab or cell: the theme's `selected` (which
+/// the Selected-option preference sets), else the selection colour.
+pub fn selected(tokens: &ThemeTokens) -> Color {
+    tokens
+        .extended
+        .selected
+        .map_or_else(|| selection_color(tokens), |c| to_color(&c))
+}
+
+/// Text and icon colour on [`selected`]: the theme's `selected_ink`, else
+/// the text colour.
+pub fn selected_ink(tokens: &ThemeTokens) -> Color {
+    tokens
+        .extended
+        .selected_ink
+        .map_or_else(|| text_primary(tokens), |c| to_color(&c))
+}
+
+/// Alpha of [`selected`] on a hover-linked row: the row a hover elsewhere
+/// points at glows at this strength of the selected fill (#3245).
+pub const SELECTED_HOVER_ALPHA: f32 = 0.5;
+
+/// Glow of a hover-linked row: [`selected`] at [`SELECTED_HOVER_ALPHA`].
+pub fn selected_hover(tokens: &ThemeTokens) -> Color {
+    Color {
+        a: selected(tokens).a * SELECTED_HOVER_ALPHA,
+        ..selected(tokens)
+    }
+}
+
+/// Fill of a count or status chip or badge: the theme's `chip_neutral`,
+/// else its `sunken`, else the hover colour.
+pub fn chip_neutral(tokens: &ThemeTokens) -> Color {
+    let e = &tokens.extended;
+    e.chip_neutral
+        .or(e.sunken)
+        .map_or_else(|| hover_color(tokens), |c| to_color(&c))
+}
+
+/// Text on [`chip_neutral`]: the theme's `chip_neutral_ink`, else its
+/// `ink3`, else the secondary text colour.
+pub fn chip_neutral_ink(tokens: &ThemeTokens) -> Color {
+    let e = &tokens.extended;
+    e.chip_neutral_ink
+        .or(e.ink3)
+        .map_or_else(|| text_secondary(tokens), |c| to_color(&c))
 }
 
 // ---------------------------------------------------------------------------
@@ -723,6 +772,37 @@ mod scale_tests {
             }
         );
         assert_eq!(accent_soft_ink(&bare), text_primary(&bare));
+    }
+
+    /// #3245: `selected` and `chip_neutral` read the theme's tokens when set,
+    /// else the selection / text and the sunken / ink3 colours, and never the
+    /// copper wash.
+    #[test]
+    fn selected_and_chip_neutral_fall_back_to_neutral_colours() {
+        for &id in ThemeId::BUILTINS {
+            let t = signex_types::theme::theme_tokens(id);
+            let e = t.extended;
+            assert_eq!(selected(&t), to_color(&e.selected.expect("set")), "{id:?}");
+            assert_eq!(selected_ink(&t), to_color(&e.selected_ink.expect("set")));
+            assert_eq!(
+                chip_neutral(&t),
+                to_color(&e.sunken.expect("set")),
+                "{id:?}"
+            );
+            assert_eq!(chip_neutral_ink(&t), to_color(&e.ink3.expect("set")));
+            let hover = selected_hover(&t);
+            assert_eq!(hover.a, SELECTED_HOVER_ALPHA, "{id:?}");
+            assert_eq!(Color { a: 1.0, ..hover }, selected(&t), "{id:?}");
+            for c in [selected(&t), chip_neutral(&t)] {
+                assert_ne!(c, accent_soft(&t), "{id:?}");
+            }
+            let mut bare = t;
+            bare.extended = signex_types::theme::ExtendedTokens::NONE;
+            assert_eq!(selected(&bare), selection_color(&bare), "{id:?}");
+            assert_eq!(selected_ink(&bare), text_primary(&bare), "{id:?}");
+            assert_eq!(chip_neutral(&bare), hover_color(&bare), "{id:?}");
+            assert_eq!(chip_neutral_ink(&bare), text_secondary(&bare), "{id:?}");
+        }
     }
 
     /// Power ports are red on both themes: `#C0392B` light, `#E06C5C` dark.

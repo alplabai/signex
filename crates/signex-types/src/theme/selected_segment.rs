@@ -1,6 +1,8 @@
-//! How the selected option of a segmented control looks in a dark theme:
-//! Preferences ▸ Appearance ▸ Selected option, saved in `prefs.json` as
-//! `selected_segment`. Light themes keep their own chip under either value.
+//! How a selected option looks: Preferences ▸ Appearance ▸ Selected option,
+//! saved in `prefs.json` as `selected_segment`. It sets the `selected` tokens
+//! every selected chip, row, tab and cell paints with, in light and dark
+//! themes (#3245), and the selected chip of a segmented control in a dark
+//! theme; light themes keep their own segmented chip under either value.
 
 use super::{Color, ThemeId, ThemeTokens};
 
@@ -9,14 +11,14 @@ const ACCENT_CHIP_INK: Color = Color::new(0xFF, 0xFF, 0xFF, 0xFF);
 /// The accent chip casts no shadow.
 const NO_SHADOW: Color = Color::new(0, 0, 0, 0);
 
-/// The look of the selected option of a segmented control.
+/// The look of a selected option.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum SelectedSegmentLook {
-    /// A light neutral chip with a shadow: the theme's own selected-segment
-    /// tokens.
+    /// A neutral a step brighter than the theme's selection: the theme's own
+    /// `selected` and selected-segment tokens.
     #[default]
     Neutral,
-    /// A chip in the theme's accent, with white text and no shadow.
+    /// The solid accent with white text (and no shadow on a segmented chip).
     Accent,
 }
 
@@ -37,10 +39,15 @@ impl SelectedSegmentLook {
         }
     }
 
-    /// `tokens` of theme `id` with this look on their selected segment.
+    /// `tokens` of theme `id` with this look on their selected states.
     #[must_use]
     pub fn apply(self, id: ThemeId, mut tokens: ThemeTokens) -> ThemeTokens {
-        if self == Self::Accent && !id.is_light() {
+        if self == Self::Neutral {
+            return tokens;
+        }
+        tokens.extended.selected = Some(tokens.accent);
+        tokens.extended.selected_ink = Some(ACCENT_CHIP_INK);
+        if !id.is_light() {
             tokens.extended.selected_segment = Some(tokens.accent);
             tokens.extended.selected_segment_ink = Some(ACCENT_CHIP_INK);
             tokens.extended.selected_segment_shadow = Some(NO_SHADOW);
@@ -53,6 +60,9 @@ impl SelectedSegmentLook {
 mod tests {
     use super::super::theme_tokens;
     use super::*;
+
+    const LOOKS: [SelectedSegmentLook; 2] =
+        [SelectedSegmentLook::Neutral, SelectedSegmentLook::Accent];
 
     #[test]
     fn neutral_is_the_default_and_an_unknown_value_reads_as_neutral() {
@@ -68,7 +78,7 @@ mod tests {
 
     #[test]
     fn each_look_round_trips_through_its_stored_name() {
-        for look in [SelectedSegmentLook::Neutral, SelectedSegmentLook::Accent] {
+        for look in LOOKS {
             assert_eq!(SelectedSegmentLook::from_pref(look.as_pref()), look);
         }
     }
@@ -94,28 +104,51 @@ mod tests {
         assert_eq!(e.selected_segment_shadow.map(|c| c.a), Some(0));
     }
 
+    /// #3245: Neutral is a neutral brighter than the selection wash in both
+    /// themes; Accent is the solid accent with white ink in both themes.
     #[test]
-    fn graphite_light_is_unchanged_by_either_look() {
-        let id = ThemeId::GraphiteLight;
-        let light = theme_tokens(id);
-        for look in [SelectedSegmentLook::Neutral, SelectedSegmentLook::Accent] {
-            assert_eq!(look.apply(id, light), light, "{look:?}");
+    fn each_look_gives_selected_its_decided_colour_in_light_and_dark() {
+        for (id, neutral, neutral_ink) in [
+            (ThemeId::GraphiteLight, "#E4E1DA", "#15171A"),
+            (ThemeId::GraphiteDark, "#3D4047", "#FFFFFF"),
+        ] {
+            let base = theme_tokens(id);
+            let e = SelectedSegmentLook::Neutral.apply(id, base).extended;
+            assert_eq!(e.selected, Some(Color::from_hex(neutral)), "{id:?}");
+            assert_eq!(e.selected_ink, Some(Color::from_hex(neutral_ink)), "{id:?}");
+            assert_ne!(e.selected, Some(base.selection), "{id:?}");
+            assert_ne!(e.selected, e.accent_soft, "{id:?}");
+            let e = SelectedSegmentLook::Accent.apply(id, base).extended;
+            assert_eq!(e.selected, Some(Color::from_hex("#C2552D")), "{id:?}");
+            assert_eq!(e.selected_ink, Some(Color::from_hex("#FFFFFF")), "{id:?}");
         }
-        let e = light.extended;
-        assert_eq!(e.selected_segment, e.raised);
-        assert_eq!(e.selected_segment_ink, Some(light.text));
-        assert_eq!(e.selected_segment_shadow, e.shadow);
     }
 
     #[test]
-    fn a_look_changes_only_the_selected_segment_tokens() {
-        let id = ThemeId::GraphiteDark;
-        let neutral = theme_tokens(id);
-        let mut accent = SelectedSegmentLook::Accent.apply(id, neutral);
-        assert_ne!(accent, neutral);
-        accent.extended.selected_segment = neutral.extended.selected_segment;
-        accent.extended.selected_segment_ink = neutral.extended.selected_segment_ink;
-        accent.extended.selected_segment_shadow = neutral.extended.selected_segment_shadow;
-        assert_eq!(accent, neutral);
+    fn graphite_light_keeps_its_segment_chip_under_either_look() {
+        let id = ThemeId::GraphiteLight;
+        let light = theme_tokens(id);
+        for look in LOOKS {
+            let e = look.apply(id, light).extended;
+            assert_eq!(e.selected_segment, light.extended.raised, "{look:?}");
+            assert_eq!(e.selected_segment_ink, Some(light.text), "{look:?}");
+            assert_eq!(e.selected_segment_shadow, light.extended.shadow, "{look:?}");
+        }
+    }
+
+    #[test]
+    fn a_look_changes_only_the_selected_tokens() {
+        for &id in ThemeId::BUILTINS {
+            let neutral = theme_tokens(id);
+            let mut accent = SelectedSegmentLook::Accent.apply(id, neutral);
+            assert_ne!(accent, neutral, "{id:?}");
+            let (n, a) = (&neutral.extended, &mut accent.extended);
+            a.selected = n.selected;
+            a.selected_ink = n.selected_ink;
+            a.selected_segment = n.selected_segment;
+            a.selected_segment_ink = n.selected_segment_ink;
+            a.selected_segment_shadow = n.selected_segment_shadow;
+            assert_eq!(accent, neutral, "{id:?}");
+        }
     }
 }

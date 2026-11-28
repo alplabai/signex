@@ -209,7 +209,8 @@ fn card_button<'a>(
 ) -> Element<'a, Message> {
     let (tokens, id) = (frame.tokens, frame.id);
     let r = resolve(tokens);
-    let (fill, wash, ink) = (r.raised, r.accent_soft, ti(tokens.text));
+    let (fill, wash) = (r.raised, r.selected);
+    let ink = if on { r.selected_ink } else { ti(tokens.text) };
     let edge = if on {
         ti(tokens.accent)
     } else {

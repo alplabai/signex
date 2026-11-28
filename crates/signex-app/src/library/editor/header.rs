@@ -119,7 +119,7 @@ fn identity_line<'a>(
     if state.dirty {
         line = line.push(kit::toned_pill(
             t!(i18n, ids::EDITORS_COMPONENT_UNSAVED_MARKER).to_string(),
-            PillTone::Accent,
+            PillTone::Neutral,
             tokens,
         ));
     }

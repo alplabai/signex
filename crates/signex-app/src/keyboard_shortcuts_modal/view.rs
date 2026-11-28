@@ -339,7 +339,7 @@ fn section_column<'a>(
     list.boxed()
 }
 
-/// One row: the action, its match on the accent-soft fill, and the key caps.
+/// One row: the action, its match on the `selected` fill, and the key caps.
 fn shortcut_row<'a>(
     i18n: &I18n,
     tokens: &ThemeTokens,
@@ -359,8 +359,8 @@ fn shortcut_row<'a>(
             let piece = span::<()>(raw(run));
             if hit {
                 piece
-                    .color(r.accent_soft_ink)
-                    .background(r.accent_soft)
+                    .color(r.selected_ink)
+                    .background(r.selected)
                     .border(mark)
             } else {
                 piece.color(ink)

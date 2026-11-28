@@ -198,7 +198,7 @@ pub(super) fn pill_text(state: &FindReplaceState, i18n: &I18n) -> Option<(Locali
     ))
 }
 
-/// One match toggle: a short face ("Aa", "ab", ".*"), the accent-soft fill
+/// One match toggle: a short face ("Aa", "ab", ".*"), the `selected` fill
 /// when on, its name as the tooltip.
 fn toggle<'a>(
     face: MessageId,
@@ -210,7 +210,7 @@ fn toggle<'a>(
 ) -> Element<'a, FindReplaceMsg> {
     let r = tokens::resolve(theme_tokens);
     let (fill, ink) = if on {
-        (Some(Background::Color(r.accent_soft)), r.accent_soft_ink)
+        (Some(Background::Color(r.selected)), r.selected_ink)
     } else {
         (None, r.ink3)
     };

@@ -395,7 +395,7 @@ fn pair_row<'a>(frame: &Frame<'a>, key: CellKey, whole: Option<&CellKey>) -> Ele
         .matrix_pin
         .as_ref()
         .is_some_and(|pin| pin.same_as(&key));
-    let wash = resolve(tokens).accent_soft;
+    let wash = resolve(tokens).selected;
     let line = container(
         Row::new()
             .spacing(SP.s)

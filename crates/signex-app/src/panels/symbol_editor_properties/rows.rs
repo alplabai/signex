@@ -36,7 +36,10 @@ pub(super) struct Look {
     pub ink3: Color,
     pub ink4: Color,
     pub accent: Color,
-    pub accent_soft: Color,
+    /// Fill of a selected (lit) row.
+    pub selected: Color,
+    /// [`Self::selected`] at hover strength: a hover-linked row.
+    pub selected_hover: Color,
     pub sunken: Color,
     pub line: Color,
     pub line_soft: Color,
@@ -52,7 +55,8 @@ impl Look {
             ink3: r.ink3,
             ink4: r.ink4,
             accent: ti(tokens.accent),
-            accent_soft: r.accent_soft,
+            selected: r.selected,
+            selected_hover: r.selected_hover,
             sunken: r.sunken,
             line: ti(tokens.border),
             line_soft: r.line_soft,
@@ -252,7 +256,7 @@ impl<'f> Form<'f> {
         padding: [f32; 2],
     ) -> Element<'a, PanelMsg> {
         let lit = field.is_some_and(|f| self.hover.is_field_highlighted(&FieldId::new(f)));
-        let wash = self.look.accent_soft;
+        let wash = self.look.selected_hover;
         let framed = container(content)
             .padding(padding)
             .width(Length::Fill)

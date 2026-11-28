@@ -49,3 +49,18 @@ fn every_pill_tone_has_a_visible_ink() {
         }
     }
 }
+
+/// #3245: a count or status pill is the neutral chip; the Accent tone, kept
+/// for the dialog icon tiles, is the only one on the copper wash.
+#[test]
+fn the_neutral_pill_is_the_neutral_chip_token() {
+    for id in ThemeId::BUILTINS {
+        let t = theme_tokens(*id);
+        let r = resolve(&t);
+        let neutral = pill_colors(&t, PillTone::Neutral);
+        assert_eq!(neutral, (r.chip_neutral, r.chip_neutral_ink), "{id:?}");
+        assert_ne!(neutral.0, r.accent_soft, "{id:?}");
+        let accent = pill_colors(&t, PillTone::Accent);
+        assert_eq!(accent, (r.accent_soft, r.accent_soft_ink), "{id:?}");
+    }
+}

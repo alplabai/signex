@@ -170,8 +170,8 @@ fn net_row<'a>(ctx: &'a PanelContext, net: &'a NetRow, hovered: bool) -> Element
         Some(class) => (
             UserText::new(class.as_str()).into(),
             ChipTone {
-                fill: r.accent_soft,
-                ink: r.accent_soft_ink,
+                fill: r.chip_neutral,
+                ink: r.chip_neutral_ink,
             },
         ),
         None => (

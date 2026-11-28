@@ -219,7 +219,7 @@ fn library_row<'a>(tokens: &ThemeTokens, i18n: &I18n, lib: &LoadedLibrary) -> El
     .spacing(SP.xs / 2.0)
     .width(Length::Fill);
     let tone = if lib.scope == ComponentsMountSource::Global {
-        PillTone::Accent
+        PillTone::Neutral
     } else {
         PillTone::Neutral
     };
