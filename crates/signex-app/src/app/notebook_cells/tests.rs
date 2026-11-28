@@ -573,6 +573,8 @@ fn the_status_line_reads_as_drawn() {
         ..CellSummary::default()
     };
     let line = super::views::status_line(&en, &shared, &CellsTab::default(), Some(summary));
+    // The catalog isolates each argument (U+2068 .. U+2069); compare the text.
+    let line = line.map(|l| l.replace(['\u{2068}', '\u{2069}'], ""));
     assert_eq!(
         line.as_deref(),
         Some("Python not installed · 3 cells · 1 ran, 2 cached")

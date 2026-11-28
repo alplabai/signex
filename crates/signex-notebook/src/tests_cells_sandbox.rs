@@ -251,7 +251,11 @@ fn windows_verbatim_unc_and_drive_forms_are_read_as_their_plain_form() {
         .err()
         .map(|refusal| refusal.kind)
     };
-    assert_eq!(check("C:\\Work\\buck-3v3\\notebook\\x.csv", true), None);
+    // Cells write only under notebook/cell-output (Caner, 2026-11-28).
+    assert_eq!(
+        check("C:\\Work\\buck-3v3\\notebook\\cell-output\\x.csv", true),
+        None
+    );
     assert_eq!(
         check("\\\\?\\c:\\Work\\buck-3v3\\power.snxsch", false),
         None
