@@ -83,34 +83,67 @@ fn an_agent_edit_mid_typing_lands_the_persons_value_as_its_own_step_first() {
     assert_eq!(width(&app, &b), 30.0 - 10.0);
 }
 
-/// An agent's `save_document` while the person types: the preview is settled
-/// first, and the file holds what the engine holds. A typed value written is
-/// covered by an undo step back to the saved one.
+/// Send the agent's `save_document` for `sheet`: what the app holds once the
+/// request ran (the bytes are encoded by then) and the write still to run.
+fn agent_save(app: &mut Signex, sheet: &std::path::Path) -> iced::Task<Message> {
+    let args = json!({"document": sheet.display().to_string()});
+    let request = line(app, "save_document", args);
+    let (saved, task) = ask_with_task(app, Input::Line(request));
+    assert_eq!(saved["status"], "ran", "{saved}");
+    task
+}
+
+/// Run the save's write to its end and read the rectangle's width back.
+fn written_width(app: &mut Signex, sheet: &std::path::Path, task: iced::Task<Message>) -> f64 {
+    crate::task_driver::TaskDriver::new()
+        .settle(app, task)
+        .expect("the save settled");
+    let text = std::fs::read_to_string(sheet).expect("the sheet was written");
+    let file = signex_types::format::SnxSchematic::parse(&text).expect("reopens");
+    match file.sheet.drawings.last().expect("the rectangle") {
+        SchDrawing::Rect { start, end, .. } => (end.x - start.x).abs(),
+        other => panic!("not a rectangle: {other:?}"),
+    }
+}
+
+/// #3231: an agent's `save_document` while the person types settles the
+/// preview as the GUI's Save does, before the sheet is encoded: the typed
+/// value is one undo step by the time the request has run, then written.
 #[test]
 fn an_agent_save_mid_typing_settles_the_preview_before_it_writes() {
     let dir = tempfile::tempdir().expect("tempdir");
     let (mut app, b) = typing_on_b(dir.path());
-    let request = line(
-        &app,
-        "save_document",
-        json!({"document": b.display().to_string()}),
-    );
-    let (saved, task) = ask_with_task(&mut app, Input::Line(request));
-    assert_eq!(saved["status"], "ran", "{saved}");
-    crate::task_driver::TaskDriver::new()
-        .settle(&mut app, task)
-        .expect("the save settled");
-
+    let task = agent_save(&mut app, &b);
+    // The write has not run yet: the commit cannot be the saved mark's.
     assert_eq!(app.document_state.engines[&b].live_edit_drawing(), None);
-    let text = std::fs::read_to_string(&b).expect("the sheet was written");
-    let file = signex_types::format::SnxSchematic::parse(&text).expect("reopens");
-    let written = match file.sheet.drawings.last().expect("the rectangle") {
-        SchDrawing::Rect { start, end, .. } => (end.x - start.x).abs(),
-        other => panic!("not a rectangle: {other:?}"),
-    };
-    assert_eq!(written, width(&app, &b), "the file is the engine's sheet");
-    if written != 20.0 {
-        let _ = app.update(Message::Edit(EditMsg::Undo));
-        assert_eq!(width(&app, &b), 20.0, "an undo step covers the typed value");
-    }
+    assert!(app.document_view.live_drawing_edit.is_none());
+    assert!(app.document_state.is_document_dirty(&b), "committed first");
+
+    assert_eq!(written_width(&mut app, &b, task), 45.0);
+    assert!(!app.document_state.is_document_dirty(&b), "saved");
+    let _ = app.update(Message::Edit(EditMsg::Undo));
+    assert_eq!(width(&app, &b), 20.0, "an undo step covers the typed value");
+}
+
+/// #3231: text the box cannot store was never a value. The agent's save puts
+/// the last valid preview back and writes the value from before the edit, so
+/// the clean point is never on the preview.
+#[test]
+fn an_agent_save_on_a_typo_writes_the_value_from_before_the_edit() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (mut app, b) = typing_on_b(dir.path());
+    let typo = PanelMsg::DrawingFieldTyping(F::RectWidth, "45x".into());
+    let _ = app.update(Message::Dock(DockMessage::Panel(typo)));
+    assert_eq!(
+        width(&app, &b),
+        45.0,
+        "the engine keeps the last valid preview"
+    );
+    let task = agent_save(&mut app, &b);
+    assert_eq!(app.document_state.engines[&b].live_edit_drawing(), None);
+    assert_eq!(width(&app, &b), 20.0, "put back before the encode");
+
+    assert_eq!(written_width(&mut app, &b, task), 20.0);
+    assert!(!app.document_state.is_document_dirty(&b));
+    assert_eq!(width(&app, &b), 20.0, "no clean point on the preview");
 }

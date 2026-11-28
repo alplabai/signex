@@ -143,8 +143,9 @@ pub(super) const ANNOTATIONS: &[(&[&str], Form, &[Input])] = &[
     // `save_primitive_tab_at` -> `prepare_primitive_save` ->
     // `snapshot_primitive` runs `settle_pending_solve`
     // (dispatch/library/editor/primitive_save.rs). Owed work and drafts are
-    // core-bound (ADR-0006), so nothing implicit.
-    (&["save_document"], Operand, &[]),
+    // core-bound (ADR-0006). A drawing value still being typed is settled by
+    // the box's text, which a typo puts back (#3231).
+    (&["save_document"], Operand, &[InProgressEdit]),
     // Machine configuration (ADR-0006 `CoreSettings`): the saved layer sets
     // and tab-name style of `ui_state.layer_strip`, written to the prefs.
     (

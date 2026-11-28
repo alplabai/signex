@@ -235,6 +235,8 @@ const KILL_LIST: &[(&str, &str)] = &[
     ("revert", "operand_handler"),
     ("run_erc", "bridge"),
     ("save_all", "bridge"),
+    // The agent's save settles a drawing value being typed (#3231).
+    ("save_document", "operand_handler"),
     ("undo", "operand_handler"),
 ];
 
