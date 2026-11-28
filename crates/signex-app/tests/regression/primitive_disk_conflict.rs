@@ -105,11 +105,15 @@ fn save(app: &mut Signex) {
 
 /// File ▸ Save As of the editor at `path` onto `path` itself.
 fn save_as_onto_own_file(app: &mut Signex, path: &Path) {
+    save_as_onto(app, path, path);
+}
+
+fn save_as_onto(app: &mut Signex, from: &Path, to: &Path) {
     settle(
         app,
         Message::File(FileMsg::SavePrimitiveAs {
-            from_path: path.to_path_buf(),
-            to_path: path.to_path_buf(),
+            from_path: from.to_path_buf(),
+            to_path: to.to_path_buf(),
         }),
     );
 }
@@ -192,6 +196,36 @@ fn save_as_onto_its_own_file_over_a_changed_symbol_writes_nothing_and_shows_the_
     assert!(ds.symbol_editors.contains_key(&path), "no re-key");
     assert_eq!(ds.tabs[0].path, path);
     assert!(ds.is_document_dirty(&path));
+}
+
+/// Save As onto another spelling of the editor's own file (letter case, or
+/// a `.` segment) is still its own file: the merge path runs and the card
+/// shows; the whole container is never replaced (#3197).
+#[test]
+fn save_as_onto_its_own_file_spelled_otherwise_writes_nothing_and_shows_the_card() {
+    for spelling in ["PAIR.snxsym", "./pair.snxsym"] {
+        let tmp = TempDir::new().unwrap();
+        let path = tmp.path().join("pair.snxsym");
+        two_symbol_file(&path);
+        let (mut app, _t) = Signex::new();
+        open_symbol(&mut app, &path);
+        let theirs = another_program_changes_symbols(&path, &[1]);
+        edit_symbol(&mut app, &path, 0, "edited here");
+        let other = tmp.path().join(spelling);
+
+        save_as_onto(&mut app, &path, &other);
+
+        let file = on_disk_symbols(&path);
+        assert_eq!(
+            file.symbols[1].description, "written by another program",
+            "{spelling}: the sibling change survives"
+        );
+        assert_ne!(std::fs::read(&path).unwrap(), theirs, "{spelling}: merged");
+        assert!(
+            app.document_state.symbol_editors.contains_key(&path),
+            "{spelling}: no re-key"
+        );
+    }
 }
 
 #[test]
@@ -367,6 +401,25 @@ fn save_as_onto_its_own_file_over_a_changed_footprint_writes_nothing_and_shows_t
     assert!(conflict_card(&app).is_some_and(|card| card.contains("Pad3197")));
     assert!(app.document_state.footprint_editors.contains_key(&path));
     assert!(app.document_state.is_document_dirty(&path));
+}
+
+/// The footprint half of the other-spelling Save As (#3197): the editor's
+/// own file in another letter case still merges and raises the card.
+#[test]
+fn save_as_onto_its_own_footprint_file_in_another_case_writes_nothing_and_shows_the_card() {
+    let tmp = TempDir::new().unwrap();
+    let path = tmp.path().join("pair.snxfpt");
+    two_footprint_file(&path);
+    let (mut app, _t) = Signex::new();
+    open_footprint(&mut app, &path);
+    let theirs = another_program_changes_footprints(&path, &[0]);
+    edit_footprint(&mut app, &path, 0, "edited here");
+
+    save_as_onto(&mut app, &path, &tmp.path().join("PAIR.SNXFPT"));
+
+    assert_eq!(std::fs::read(&path).unwrap(), theirs, "nothing was written");
+    assert!(conflict_card(&app).is_some_and(|card| card.contains("Pad3197")));
+    assert!(app.document_state.footprint_editors.contains_key(&path));
 }
 
 #[test]

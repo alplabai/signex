@@ -451,8 +451,10 @@ impl Signex {
         // Onto its own file it is Ctrl+S, with no re-key: merged into what is
         // on disk, so another writer's change to a sibling primitive
         // survives, and a change to the same primitive raises the
-        // disk-conflict card instead of being replaced (#3197).
-        if to_path == from_path {
+        // disk-conflict card instead of being replaced (#3197). "Its own
+        // file" is the open/Ctrl+S identity rule (case, NFC/NFD, `.`/`..`):
+        // another spelling of it must not reach the replacing write.
+        if self.names_one_file(to_path, from_path) {
             return self.save_primitive_tab_explicitly(from_path);
         }
 

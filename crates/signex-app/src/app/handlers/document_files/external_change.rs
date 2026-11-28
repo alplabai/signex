@@ -355,7 +355,7 @@ impl Signex {
     /// Whether `a` and `b` name one file under the identity rule open and
     /// Ctrl+S use (case, NFC / NFD, `.` and `..`). Links were resolved in the
     /// dialog Task.
-    fn names_one_file(&self, a: &Path, b: &Path) -> bool {
+    pub(super) fn names_one_file(&self, a: &Path, b: &Path) -> bool {
         use crate::app::state::scope::path_key_with;
         let fold = self.identity_fold_for(a);
         path_key_with(a, fold) == path_key_with(b, fold)

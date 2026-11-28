@@ -60,6 +60,11 @@ impl Signex {
         if target != InputTarget::Main || self.has_blocking_modal() {
             return Claim::Pass;
         }
+        // A chord the keymap is half-way through takes the next key: a row
+        // key must not run its row and leave the chord pending.
+        if !self.ui_state.keymap_pending_sequence.is_empty() {
+            return Claim::Pass;
+        }
         let docs = &self.document_state;
         let Some(path) = docs
             .tabs

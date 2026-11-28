@@ -189,3 +189,18 @@ fn the_keys_are_the_symbol_editors_only_over_it() {
     app.document_state.tabs.clear();
     assert!(symbol_message(&app, letter("x")).is_none());
 }
+
+/// With a chord's first stroke pending, a row key goes to the keymap to
+/// finish (or drop) the chord; it does not run its row.
+#[test]
+fn a_pending_chord_takes_the_next_key_before_the_rows() {
+    let (mut app, _path) = app_on_a_symbol();
+    assert!(symbol_message(&app, letter("x")).is_some(), "X flips alone");
+    let prefix = crate::keymap::KeyStroke::from_iced(&letter("g"), keyboard::Modifiers::default())
+        .expect("a stroke");
+    app.ui_state.keymap_pending_sequence.push(prefix);
+    assert!(
+        symbol_message(&app, letter("x")).is_none(),
+        "the chord takes X"
+    );
+}
