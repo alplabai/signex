@@ -745,7 +745,8 @@ A pad made in the sketch keeps the id of the entity that drives it
   **◂ Back to pad N** returns to the pads view with that pad selected. It is
   anchored beside the pad, above it and right of its centre, or below it for
   a pad on the bottom row (Caner, 2026-11-28, #3244), by the camera the
-  canvas reports with every cursor, zoom and fit event (`view_px_per_mm`,
+  canvas reports with every cursor, zoom and fit event and on the redraw
+  after a resize that keeps the view's centre (`view_px_per_mm`,
   `view_offset_px`); it never covers the pad.
 - With a pad's driving entity selected in sketch mode, Properties shows a
   **Linked pad** section, "Pad N · instance" with **Jump to pad ▸**, which

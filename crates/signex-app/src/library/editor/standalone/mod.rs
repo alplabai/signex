@@ -18,7 +18,7 @@ mod bake_legend;
 mod board_sketch;
 pub(crate) mod dof_chip;
 mod footprint;
-mod pad_link;
+pub(crate) mod pad_link;
 pub(crate) mod sketch_exit;
 mod sketch_info_bar;
 pub(crate) mod symbol;
