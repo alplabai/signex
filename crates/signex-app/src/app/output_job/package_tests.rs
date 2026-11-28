@@ -326,3 +326,70 @@ fn the_release_folder_is_named_with_the_day_of_the_host_clock() {
     assert_eq!(answer["zip"], "ProjectA-2026-01-15.zip");
     assert!(folder.join("ProjectA.pdf").is_file());
 }
+
+/// Write a PDF output named `file` into `folder` of a project that holds
+/// `kept` (path, text); the refusal said.
+fn refused_output(folder: &str, file: &str, kept: &[(&str, &str)]) -> (tempfile::TempDir, String) {
+    let dir = tempfile::tempdir().unwrap();
+    for (path, text) in kept {
+        let path = dir.path().join(path);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    }
+    let mut app = project_app(dir.path());
+    let mut content = pdf_into(folder, |_| {});
+    content.outputs[0].file = Some(file.into());
+    let job = write_job(dir.path(), &content);
+    let said = refusal(&run(&mut app, &job));
+    for (path, text) in kept {
+        let now = std::fs::read_to_string(dir.path().join(path)).unwrap();
+        assert_eq!(now, *text, "{file}: {path} is kept");
+    }
+    (dir, said)
+}
+
+/// An output named as a Signex document in the job's own folder would
+/// replace the project, a sheet, a board or the job file with a PDF: the
+/// run is refused before anything is written.
+#[test]
+fn an_output_named_as_a_design_file_is_refused_and_the_file_is_kept() {
+    let design = [
+        ("ProjectA.snxprj", "{\"project\":1}"),
+        ("other.snxsch", "sheet"),
+        ("board.SNXPCB", "board"),
+    ];
+    for (file, _) in design {
+        let (_dir, said) = refused_output("", file, &design);
+        assert!(said.contains("Signex document"), "{file}: {said}");
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = project_app(dir.path());
+    let mut content = pdf_into("", |_| {});
+    content.outputs[0].file = Some("fab.snxout".into());
+    let job = write_job(dir.path(), &content);
+    let said = refusal(&run(&mut app, &job));
+    assert!(said.contains("Signex document"), "{said}");
+    let now = std::fs::read(&job).unwrap();
+    assert!(!now.starts_with(b"%PDF"), "the job file is not replaced");
+}
+
+/// In a worktree `.git` is a file (a gitfile): an output named `.git` would
+/// replace it, and git would no longer see the repository.
+#[test]
+fn an_output_named_git_is_refused_and_the_gitfile_is_kept() {
+    let gitfile = [(".git", "gitdir: /repo/.git/worktrees/proj\n")];
+    let (_dir, said) = refused_output("", ".git", &gitfile);
+    assert!(said.contains("dot name"), "{said}");
+}
+
+/// `assets` holds the project's placed images: an output named as one of
+/// them would replace it, so the run writes nothing there.
+#[test]
+fn an_output_into_the_assets_folder_is_refused_and_the_image_is_kept() {
+    for folder in ["assets", "assets/images", "Notebook"] {
+        let image = format!("{folder}/logo.png");
+        let (dir, said) = refused_output(folder, "logo.png", &[(&image, "png")]);
+        assert!(said.contains("folder of its own files"), "{folder}: {said}");
+        assert!(!dir.path().join(folder).join("ProjectA.pdf").exists());
+    }
+}

@@ -178,8 +178,12 @@ are variant-free.
   checked before anything is written (#3247): the folder, every subfolder a
   file goes in (group and ODB++ folders) and the zip's folder must resolve,
   links followed, inside the project folder and in none of its dot folders
-  (`.git`, `.signex`), so a folder that links into `.git` is refused as
-  `.git` is; the release folder's name (from the revision and the naming
+  (`.git`, `.signex`) or folders of its own files (`assets`, `notebook`,
+  `library`, `libraries`, `reuse-blocks`), so a folder that links into
+  `.git` is refused as `.git` is; no part of an output's file name, the
+  name itself included, may be a dot name or a Signex document (`.snx*`),
+  so no run replaces a `.git` gitfile, the project, a sheet, a board or the
+  job file; the release folder's name (from the revision and the naming
   pattern) must be one plain name; two files on one name are refused, the
   zip that goes inside the folder counted.
   Clear the folder then deletes the files there (and one level down) that

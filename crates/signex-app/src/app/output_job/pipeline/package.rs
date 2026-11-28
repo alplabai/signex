@@ -23,7 +23,8 @@ use crate::app::output_job::write::{WrittenOutput, confined, resolved};
 const MAX_SAME_DAY: usize = 99;
 
 /// Folders of a project that hold its own content (placed images and fonts,
-/// the notebook, libraries, reuse blocks): Clear never runs in or below one.
+/// the notebook, libraries, reuse blocks): a run never writes or clears in
+/// or below one.
 const PROJECT_OWNED: [&str; 5] = ["assets", "notebook", "library", "libraries", "reuse-blocks"];
 
 /// What Package wrote.
@@ -89,7 +90,9 @@ fn release_folder(base: &Path, name: &str) -> Result<PathBuf, String> {
 }
 
 /// Place every file below the folder; `Err` for a name that is not inside
-/// it and for two files on one name (any case).
+/// it, for two files on one name (any case), and for a name with a part
+/// Clear keeps ([`is_kept`]): a `.git` gitfile or a `.snx*` document would
+/// be replaced by an export (#3247).
 fn place(layout: &Layout, files: Vec<JobFile>) -> Result<Vec<Placed>, String> {
     let mut placed: Vec<Placed> = Vec::with_capacity(files.len());
     let mut names: BTreeSet<String> = BTreeSet::new();
@@ -110,6 +113,14 @@ fn place(layout: &Layout, files: Vec<JobFile>) -> Result<Vec<Placed>, String> {
             .map(|c| c.as_os_str().to_string_lossy().into_owned())
             .collect::<Vec<_>>()
             .join("/");
+        if relative
+            .components()
+            .any(|part| is_kept(&part.as_os_str().to_string_lossy()))
+        {
+            return Err(format!(
+                "{shown}: a dot name or a Signex document, which a run never writes"
+            ));
+        }
         if !names.insert(shown.to_lowercase()) {
             return Err(format!("two outputs write the file {shown}"));
         }
@@ -217,21 +228,28 @@ fn real_below(path: &Path, project: &Path) -> Option<PathBuf> {
     at.strip_prefix(&root).ok().map(Path::to_path_buf)
 }
 
+/// Whether a folder name below the project holds the project's own files: a
+/// dot folder (`.git`, `.signex`) or one of [`PROJECT_OWNED`].
+fn is_owned_folder(name: &str) -> bool {
+    name.starts_with('.') || PROJECT_OWNED.iter().any(|o| name.eq_ignore_ascii_case(o))
+}
+
 /// `Err` unless `folder`, links followed, is inside the project and in no
-/// dot folder of it (`.git`, `.signex`): a link into `.git` is refused as
-/// the name `.git` is, so no output replaces `.git/HEAD` (#3247). Checked
-/// before anything is written and again after a folder is made.
+/// folder of its own content ([`is_owned_folder`]): a link into `.git` is
+/// refused as the name `.git` is, so no output replaces `.git/HEAD`, and no
+/// output replaces a placed image in `assets` (#3247). Checked before
+/// anything is written and again after a folder is made.
 fn writable(folder: &Path, project: &Path) -> Result<(), String> {
     confined(folder, project)?;
-    let in_dot_folder = real_below(folder, project).is_none_or(|below| {
+    let in_owned_folder = real_below(folder, project).is_none_or(|below| {
         below.components().any(|part| match part {
-            Component::Normal(name) => name.to_string_lossy().starts_with('.'),
+            Component::Normal(name) => is_owned_folder(&name.to_string_lossy()),
             _ => true,
         })
     });
-    match in_dot_folder {
+    match in_owned_folder {
         true => Err(format!(
-            "the folder {} lies in a dot folder of the project, such as .git: a run writes nothing there",
+            "the folder {} lies in a dot folder of the project, such as .git, or in a folder of its own files, such as assets: a run writes nothing there",
             folder.display()
         )),
         false => Ok(()),
@@ -263,8 +281,7 @@ fn clear_allowed(folder: &Path, layout: &Layout) -> Result<(), String> {
         let Component::Normal(name) = part else {
             return refused("it is not a folder below the project folder");
         };
-        let name = name.to_string_lossy();
-        if name.starts_with('.') || PROJECT_OWNED.iter().any(|o| name.eq_ignore_ascii_case(o)) {
+        if is_owned_folder(&name.to_string_lossy()) {
             return refused("it holds the project's own files");
         }
     }
