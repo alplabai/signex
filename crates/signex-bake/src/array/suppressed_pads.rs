@@ -8,6 +8,19 @@ use signex_sketch::array::{GridSweep, NumberingScheme};
 
 use super::preview::ArrayPreview;
 
+/// The bake's Close up: the rank of each of `places` (the place in the
+/// numbering's order of each kept instance) among them, so the kept
+/// instances take the numbers of places 0, 1, 2, … in that order.
+pub(super) fn closed_up_ranks(places: &[usize]) -> Vec<usize> {
+    let mut order: Vec<usize> = (0..places.len()).collect();
+    order.sort_by_key(|&n| places[n]);
+    let mut ranks = vec![0; places.len()];
+    for (rank, &n) in order.iter().enumerate() {
+        ranks[n] = rank;
+    }
+    ranks
+}
+
 /// For each place of a pattern's numbering (the order the scheme counts in),
 /// the place whose scheme number the instance there takes. `is_dropped[p]` is
 /// whether the instance at place `p` is suppressed or masked.

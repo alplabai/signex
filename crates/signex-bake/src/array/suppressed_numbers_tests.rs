@@ -126,6 +126,38 @@ fn the_gap_follows_the_sweep() {
     assert_eq!(preview_of(&array, &sketch, 2, 1), ("8".into(), true));
 }
 
+/// Close up (mockup row 221): the kept cells take 1 to 10 with no gap, in the
+/// sweep's order, and the preview agrees with the bake.
+#[test]
+fn close_up_numbers_the_kept_cells_one_after_another() {
+    use signex_sketch::array::SuppressedPads;
+    for sweep in [GridSweep::RowByRow, GridSweep::ColumnByColumn] {
+        let (mut sketch, _) = grid_suppressing_row_2(increment(sweep));
+        sketch.arrays[0].suppressed_pads = SuppressedPads::CloseUp;
+        assert_eq!(
+            baked_numbers(&sketch),
+            set(&["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"]),
+            "{sweep:?}"
+        );
+    }
+    // Row by row, the cell after the gap (row 2, column 4) is pad 6.
+    let (mut sketch, _) = grid_suppressing_row_2(increment(GridSweep::RowByRow));
+    sketch.arrays[0].suppressed_pads = SuppressedPads::CloseUp;
+    let solved = Solver::default()
+        .solve(&sketch, &ResolvedParams::new())
+        .expect("solves");
+    let (mut out, mut warnings): (Vec<LibPad>, Vec<crate::warning::BakeWarning>) =
+        (Vec::new(), Vec::new());
+    bake_pads(&sketch, &solved, &HashMap::new(), &mut out, &mut warnings).expect("pads bake");
+    bake_arrays(&sketch, &solved, &HashMap::new(), &mut out, &mut warnings).expect("arrays bake");
+    let at = |x: f64, y: f64| {
+        out.iter()
+            .find(|p| (p.position[0] - x).abs() < 1e-6 && (p.position[1] - y).abs() < 1e-6)
+            .map(|p| p.number.clone())
+    };
+    assert_eq!(at(3.0 * 2.54, 2.54).as_deref(), Some("6"));
+}
+
 /// A BGA pattern skips the suppressed cells' balls: B2 and B3 are not baked
 /// and C2 keeps its name.
 #[test]
