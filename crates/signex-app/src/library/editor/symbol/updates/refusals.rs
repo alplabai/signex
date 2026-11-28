@@ -61,7 +61,9 @@ pub(super) fn can_change_document(msg: &SymbolEditorMsg) -> bool {
         | M::ToggleSelectionFilter(_)
         | M::PolygonClick { .. }
         | M::PolygonCancel
-        | M::ArcSweepRejected => false,
+        | M::ArcSweepRejected
+        // Opening Move Selection By changes nothing; its Apply does.
+        | M::MoveByOpen => false,
         // SetTool and PinTypePicked can commit a half-drawn polygon.
         M::SetTool(_)
         | M::PinTypePicked(_)
@@ -93,7 +95,9 @@ pub(super) fn can_change_document(msg: &SymbolEditorMsg) -> bool {
         | M::SelectionBodyAssigned(_)
         | M::Undo
         | M::Redo
-        | M::DragCommit => true,
+        | M::DragCommit
+        | M::FlipSelected
+        | M::MoveBy(_) => true,
     }
 }
 

@@ -212,7 +212,7 @@ pub(super) fn head_row<'a>(i18n: &I18n, tokens: &ThemeTokens) -> Element<'a, Mes
 }
 
 /// A row of candidate cells, the columns `SP.m` apart.
-fn table_line<'a>() -> Row<'a, Message> {
+fn table_line<'a>() -> Row<Element<'a, Message>> {
     Row::new()
         .spacing(SP.m)
         .width(Length::Fill)

@@ -8,7 +8,8 @@ use std::path::PathBuf;
 
 use signex_i18n::{I18n, LanguagePref, Translatable, UserText};
 
-use super::{ErrorNotice, NoticeSeverity, disk_changed_choices, untranslated, verbatim};
+use super::error_notice::disk_changed_choices;
+use super::{ErrorNotice, NoticeSeverity, untranslated, verbatim};
 use crate::app::{Message, OverlayMsg, Signex, UiMsg};
 use crate::persist::DiskDrift;
 
