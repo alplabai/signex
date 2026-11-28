@@ -462,8 +462,14 @@ pub(super) fn list_row<'a>(
         drawing,
     } = row_text;
     let r = resolve(tokens);
-    let ink = ti(tokens.text);
-    let selection = ti(tokens.selection);
+    // The selected row is on the `selected` fill (#3245): its text takes the
+    // `selected` inks. A highlighted row's lighter wash keeps the theme ink.
+    let (ink, faint) = if matches!(mark, RowMark::Selected) {
+        (r.selected_ink, r.selected_ink_muted)
+    } else {
+        (ti(tokens.text), r.ink4)
+    };
+    let selection = r.selected;
     let hover = overlay(tokens, Overlay::Hover);
     let name: Element<'a, DockMessage> = text(UserText::new(name))
         .size(TS.body)
@@ -478,7 +484,7 @@ pub(super) fn list_row<'a>(
         .map(|label| {
             text(label)
                 .size(TS.caption)
-                .color(r.ink4)
+                .color(faint)
                 .wrapping(Wrapping::None)
                 .ellipsis(Ellipsis::End)
                 .boxed()

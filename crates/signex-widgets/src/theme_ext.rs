@@ -110,16 +110,28 @@ pub fn selected_ink(tokens: &ThemeTokens) -> Color {
         .map_or_else(|| text_primary(tokens), |c| to_color(&c))
 }
 
-/// Alpha of [`selected`] on a hover-linked row: the row a hover elsewhere
-/// points at glows at this strength of the selected fill (#3245).
-pub const SELECTED_HOVER_ALPHA: f32 = 0.5;
+/// Alpha of [`selected_ink_muted`]: secondary text on a selected fill.
+pub const SELECTED_INK_MUTED_ALPHA: f32 = 0.75;
 
-/// Glow of a hover-linked row: [`selected`] at [`SELECTED_HOVER_ALPHA`].
-pub fn selected_hover(tokens: &ThemeTokens) -> Color {
+/// Secondary text (captions, details, glyphs) on [`selected`]:
+/// [`selected_ink`] at [`SELECTED_INK_MUTED_ALPHA`].
+pub fn selected_ink_muted(tokens: &ThemeTokens) -> Color {
+    let ink = selected_ink(tokens);
     Color {
-        a: selected(tokens).a * SELECTED_HOVER_ALPHA,
-        ..selected(tokens)
+        a: ink.a * SELECTED_INK_MUTED_ALPHA,
+        ..ink
     }
+}
+
+/// Glow of a hover-linked row (the row a hover elsewhere points at): the
+/// theme's `selected_hover`, which the Selected-option preference sets (the
+/// hover colour under Neutral, the accent at 0.25 under Accent), else the
+/// hover colour (#3245).
+pub fn selected_hover(tokens: &ThemeTokens) -> Color {
+    tokens
+        .extended
+        .selected_hover
+        .map_or_else(|| hover_color(tokens), |c| to_color(&c))
 }
 
 /// Fill of a count or status chip or badge: the theme's `chip_neutral`,
@@ -790,16 +802,24 @@ mod scale_tests {
                 "{id:?}"
             );
             assert_eq!(chip_neutral_ink(&t), to_color(&e.ink3.expect("set")));
-            let hover = selected_hover(&t);
-            assert_eq!(hover.a, SELECTED_HOVER_ALPHA, "{id:?}");
-            assert_eq!(Color { a: 1.0, ..hover }, selected(&t), "{id:?}");
-            for c in [selected(&t), chip_neutral(&t)] {
+            // The hover glow: the hover colour under Neutral, the accent at
+            // 0.25 under Accent (Caner, delegated 2026-11-28).
+            assert_eq!(selected_hover(&t), hover_color(&t), "{id:?}");
+            let accent_look = signex_types::theme::SelectedSegmentLook::Accent.apply(id, t);
+            let glow = selected_hover(&accent_look);
+            assert_eq!(Color { a: 1.0, ..glow }, accent(&accent_look), "{id:?}");
+            assert!((glow.a - 0.25).abs() < 0.01, "{id:?}: {}", glow.a);
+            let muted = selected_ink_muted(&t);
+            assert_eq!(muted.a, SELECTED_INK_MUTED_ALPHA, "{id:?}");
+            assert_eq!(Color { a: 1.0, ..muted }, selected_ink(&t), "{id:?}");
+            for c in [selected(&t), chip_neutral(&t), selected_hover(&t), glow] {
                 assert_ne!(c, accent_soft(&t), "{id:?}");
             }
             let mut bare = t;
             bare.extended = signex_types::theme::ExtendedTokens::NONE;
             assert_eq!(selected(&bare), selection_color(&bare), "{id:?}");
             assert_eq!(selected_ink(&bare), text_primary(&bare), "{id:?}");
+            assert_eq!(selected_hover(&bare), hover_color(&bare), "{id:?}");
             assert_eq!(chip_neutral(&bare), hover_color(&bare), "{id:?}");
             assert_eq!(chip_neutral_ink(&bare), text_secondary(&bare), "{id:?}");
         }

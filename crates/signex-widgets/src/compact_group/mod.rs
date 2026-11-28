@@ -129,6 +129,10 @@ pub struct CompactGroupStyle {
     pub accent: Color,
     /// Fill of the selected member row.
     pub selected: Color,
+    /// Text on [`Self::selected`]; the out-of-band delta too.
+    pub selected_ink: Color,
+    /// Captions on [`Self::selected`].
+    pub selected_ink_muted: Color,
     pub ink: Color,
     pub ink3: Color,
     pub ink4: Color,
@@ -152,6 +156,8 @@ impl CompactGroupStyle {
             hover: to_color(&tokens.hover),
             accent: to_color(&tokens.accent),
             selected: crate::theme_ext::selected(tokens),
+            selected_ink: crate::theme_ext::selected_ink(tokens),
+            selected_ink_muted: crate::theme_ext::selected_ink_muted(tokens),
             ink: to_color(&tokens.text),
             ink3: or(ext.ink3, tokens.text_secondary),
             ink4: or(ext.ink4, tokens.text_secondary),

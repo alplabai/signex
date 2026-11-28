@@ -295,7 +295,7 @@ Esc cancels), or drag its handle; the field follows, and the other way round.
 **How the canvas looks.** **Tools ▸ Preferences… ▸ Appearance** holds the
 theme (Graphite Light or Graphite Dark), the UI font, the interface scale,
 **Selected option** (how every selected chip, row, tab and cell looks, in
-both themes: Neutral, the default, a neutral fill a step brighter than the
+both themes: Neutral, the default, a neutral fill a step stronger than the
 selection, or Accent, the solid accent with white text; in the dark theme it
 also sets the picked option of an Off / On / Mono style switch), the grid
 style of the schematic and of the symbol editor (dots, lines or

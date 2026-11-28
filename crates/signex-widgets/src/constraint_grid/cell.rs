@@ -309,6 +309,12 @@ pub(super) fn view<'a, V: CellValues>(
     };
     let is_selected = grid.selected() == Some(cell);
     let is_editing = grid.edit().is_some_and(|e| e.cell == cell);
+    // Text on the selected fill takes its ink; the editor keeps its field.
+    let inked = if is_selected && !is_editing {
+        style.on_selected()
+    } else {
+        style
+    };
     let shown = content(
         grid,
         source.values,
@@ -316,7 +322,7 @@ pub(super) fn view<'a, V: CellValues>(
         cell,
         resolved,
         source.format,
-        style,
+        inked,
     );
 
     let mut line: Row<Element<'a, GridMessage>> = Row::new()
@@ -329,7 +335,7 @@ pub(super) fn view<'a, V: CellValues>(
             GridMessage::CellReset(cell),
             words.reset.clone(),
             m,
-            style,
+            inked,
         ));
     }
     let framed = container(line)

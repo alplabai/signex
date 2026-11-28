@@ -115,10 +115,19 @@ fn italic() -> Font {
     }
 }
 
-/// The seed value cell.
-fn value_cell<'a>(value: &str, tokens: &ThemeTokens, i18n: &I18n) -> Element<'a, FindSimilarMsg> {
-    let ink = ti(tokens.text);
-    let faint = tokens::resolve(tokens).ink3;
+/// The seed value cell; `on_selected` inks it for the Same row's fill.
+fn value_cell<'a>(
+    value: &str,
+    tokens: &ThemeTokens,
+    i18n: &I18n,
+    on_selected: bool,
+) -> Element<'a, FindSimilarMsg> {
+    let r = tokens::resolve(tokens);
+    let (ink, faint) = if on_selected {
+        (r.selected_ink, r.selected_ink_muted)
+    } else {
+        (ti(tokens.text), r.ink3)
+    };
     match shown_value(value) {
         ShownValue::Empty => text(t!(i18n, ids::FIND_SIMILAR_EMPTY))
             .size(TS.body)
@@ -178,10 +187,14 @@ fn property_row<'a>(
     let line = styles::dialog_row(vec![
         text(t!(i18n, property_label(v.property)))
             .size(TS.body)
-            .color(ti(tokens.text))
+            .color(if same {
+                tokens::resolve(tokens).selected_ink
+            } else {
+                ti(tokens.text)
+            })
             .width(PROPERTY_W)
             .boxed(),
-        container(value_cell(&row_value(v, i18n), tokens, i18n))
+        container(value_cell(&row_value(v, i18n), tokens, i18n, same))
             .width(Length::Fill)
             .boxed(),
         container(choice).width(MATCH_W).boxed(),

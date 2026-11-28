@@ -346,6 +346,8 @@ struct Look {
     /// Fill and ink of the current-choice row.
     selected_fill: Color,
     selected_ink: Color,
+    /// Hints and chevrons on the current-choice row.
+    selected_ink_muted: Color,
     /// Hairline around a colour swatch.
     swatch_edge: Color,
 }
@@ -370,6 +372,7 @@ impl Look {
             border,
             selected_fill: theme_ext::selected(tokens),
             selected_ink: theme_ext::selected_ink(tokens),
+            selected_ink_muted: theme_ext::selected_ink_muted(tokens),
             swatch_edge: e.line_strong.as_ref().map_or(border, theme_ext::to_color),
         }
     }
@@ -494,6 +497,12 @@ where
     } else {
         look.label_ink(disabled, danger)
     };
+    // Hints, chevrons and check marks on the selected fill take its inks.
+    let (muted, mark) = if selected {
+        (look.selected_ink_muted, look.selected_ink)
+    } else {
+        (look.muted, look.accent)
+    };
     let mut cells: Row<Element<'a, M>> = Row::new()
         .spacing(m.row_spacing)
         .align_y(iced::Alignment::Center)
@@ -502,7 +511,7 @@ where
     match lead_check {
         Some(true) => {
             cells = cells.push(
-                container(check_mark(m, look.accent))
+                container(check_mark(m, mark))
                     .width(Length::Fixed(m.icon_size))
                     .align_x(iced::alignment::Horizontal::Center)
                     .boxed(),
@@ -542,7 +551,7 @@ where
     for s in [caption, shortcut].into_iter().flatten() {
         let mut hint = text(raw(s))
             .size(m.shortcut_size)
-            .color(look.muted)
+            .color(muted)
             .wrapping(text::Wrapping::None);
         if m.mono_shortcut {
             hint = hint.font(iced::Font::with_family(iced::font::Family::name(
@@ -552,13 +561,13 @@ where
         cells = cells.push(hint.boxed());
     }
     if checked && lead_check.is_none() {
-        cells = cells.push(check_mark(m, look.accent));
+        cells = cells.push(check_mark(m, mark));
     }
     if shape.has_chevrons {
         cells = cells.push(
             text(raw(if submenu { CHEVRON } else { "" }))
                 .size(m.chevron_size)
-                .color(look.muted)
+                .color(muted)
                 .width(Length::Fixed(m.chevron_width))
                 .align_x(iced::alignment::Horizontal::Right)
                 .boxed(),

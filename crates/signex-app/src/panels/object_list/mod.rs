@@ -177,14 +177,20 @@ fn object_row<'a>(
     let i18n = &*ctx.i18n;
     let tokens = &ctx.tokens;
     let resolved = resolve(tokens);
-    let (ink, muted) = (ti(tokens.text), resolved.ink3);
     let mono = crate::fonts::iced_font_for_family(crate::fonts::CHROME_MONO_FONT);
     let selected = view.is_selected(r);
+    // Text on the `selected` fill takes its inks; the kind letter sits on its
+    // own sunken tile and keeps ink3.
+    let (ink, muted) = if selected {
+        (resolved.selected_ink, resolved.selected_ink_muted)
+    } else {
+        (ti(tokens.text), resolved.ink3)
+    };
     let mark = container(
         text(t!(i18n, kind_letter(r.kind)))
             .size(TS.caption)
             .font(mono)
-            .color(muted),
+            .color(resolved.ink3),
     )
     .width(Length::Fixed(KIND_W))
     .align_x(iced::alignment::Horizontal::Center)

@@ -229,10 +229,13 @@ fn filled<'a>(content: Element<'a, Message>, color: Color) -> Element<'a, Messag
 
 /// A text input that reads as text until it is hovered or focused. The
 /// open cell (`is_open`, the model's focused cell) is drawn as an active
-/// input whatever the widget reports (#2900).
+/// input whatever the widget reports (#2900). On the edited row's
+/// `selected` fill (`on_selected`) a cell that reads as text takes the
+/// `selected` inks; a field-backed one keeps its own.
 fn inline_cell_style(
     style: GridStyle,
     is_open: bool,
+    on_selected: bool,
 ) -> impl Fn(&Theme, text_input::Status) -> text_input::Style {
     move |_: &Theme, status| {
         let frame = |line: Color| Border {
@@ -241,21 +244,37 @@ fn inline_cell_style(
             radius: styles::Radii::GRAPHITE.control.into(),
             ..Border::default()
         };
-        let (background, border) = match status {
-            _ if is_open => (Background::Color(style.field_fill), frame(style.accent)),
-            text_input::Status::Focused { .. } => {
-                (Background::Color(style.field_fill), frame(style.accent))
-            }
-            text_input::Status::Hovered => (Background::Color(style.field_fill), frame(style.line)),
-            text_input::Status::Active | text_input::Status::Disabled => {
-                (Background::Color(Color::TRANSPARENT), Border::default())
-            }
+        let (background, border, inks) = match status {
+            _ if is_open => (
+                Background::Color(style.field_fill),
+                frame(style.accent),
+                style,
+            ),
+            text_input::Status::Focused { .. } => (
+                Background::Color(style.field_fill),
+                frame(style.accent),
+                style,
+            ),
+            text_input::Status::Hovered => (
+                Background::Color(style.field_fill),
+                frame(style.line),
+                style,
+            ),
+            text_input::Status::Active | text_input::Status::Disabled => (
+                Background::Color(Color::TRANSPARENT),
+                Border::default(),
+                if on_selected {
+                    style.on_selected()
+                } else {
+                    style
+                },
+            ),
         };
         text_input::Style {
             background,
             border,
-            placeholder: style.muted_ink,
-            value: style.ink,
+            placeholder: inks.muted_ink,
+            value: inks.ink,
             selection: Color {
                 a: 0.4,
                 ..style.accent
@@ -287,7 +306,8 @@ fn param_header<'a>(
     let mut content = row![container(header_text(key, i18n, style)).width(Length::Fill)]
         .align_y(Alignment::Center);
     if is_hovered {
-        let (ink, hot) = (style.ink, style.selected);
+        // A hovered icon button takes the neutral hover (#3245, ruling 4).
+        let (ink, hot) = (style.ink, styles::ti(tokens.hover));
         // raw: a remove glyph, not language.
         let remove = button(text(raw("×")).size(TS.caption).color(ink))
             .padding([0.0, m.pad / 2.0])
@@ -351,6 +371,7 @@ fn param_cell<'a>(
     key: &str,
     width: f32,
     style: GridStyle,
+    on_selected: bool,
 ) -> Element<'a, Message> {
     let m = style.metrics();
     let shown: &str = sym.fields.get(key).map_or("", String::as_str);
@@ -401,7 +422,7 @@ fn param_cell<'a>(
         &app.document_view.panel_ctx.ui_font_name,
     ))
     .width(Length::Fill)
-    .style(inline_cell_style(style, is_open));
+    .style(inline_cell_style(style, is_open, on_selected));
     container(row![changed_mark(is_changed, style), input].align_y(Alignment::Center))
         .width(Length::Fixed(width))
         .height(Length::Fixed(m.row_height))
@@ -545,10 +566,17 @@ pub(super) fn view<'a>(
     let body_width =
         sheet_width + widths.value + widths.footprint + widths.params.iter().sum::<f32>();
     let table = &app.ui_state.parameter_table;
-    let [reference_ink, value_ink, footprint_ink] = fixed_cell_inks(style);
     for part in rows {
         let sym = part.symbol;
-        let fill = row_fill(table.is_editing_row(part.sheet, sym.uuid), style);
+        let is_editing = table.is_editing_row(part.sheet, sym.uuid);
+        let fill = row_fill(is_editing, style);
+        // The edited row is on the `selected` fill: its text takes its inks.
+        let row_style = if is_editing {
+            style.on_selected()
+        } else {
+            style
+        };
+        let [reference_ink, value_ink, footprint_ink] = fixed_cell_inks(row_style);
         references.push(filled(
             read_only_cell(
                 &part.reference,
@@ -586,9 +614,9 @@ pub(super) fn view<'a>(
         ));
         for (key, w) in keys.iter().zip(&widths.params) {
             let cell = if part.is_closed {
-                closed_param_cell(app, part.sheet, part.symbol, key, *w, style)
+                closed_param_cell(app, part.sheet, part.symbol, key, *w, row_style)
             } else {
-                param_cell(app, part.sheet, part.symbol, key, *w, style)
+                param_cell(app, part.sheet, part.symbol, key, *w, style, is_editing)
             };
             cells.push(cell);
         }
@@ -722,14 +750,14 @@ mod tests {
     fn the_open_cell_is_drawn_as_an_active_input() {
         let style = graphite_style();
         let theme = Theme::Light;
-        let open = inline_cell_style(style, true)(&theme, text_input::Status::Active);
+        let open = inline_cell_style(style, true, false)(&theme, text_input::Status::Active);
         assert_eq!(open.background, Background::Color(style.field_fill));
         assert_eq!(open.border.color, style.accent);
         assert_eq!(open.border.width, HAIRLINE);
-        let closed = inline_cell_style(style, false)(&theme, text_input::Status::Active);
+        let closed = inline_cell_style(style, false, false)(&theme, text_input::Status::Active);
         assert_eq!(closed.background, Background::Color(Color::TRANSPARENT));
         assert_eq!(closed.border, Border::default());
-        let hovered = inline_cell_style(style, false)(&theme, text_input::Status::Hovered);
+        let hovered = inline_cell_style(style, false, false)(&theme, text_input::Status::Hovered);
         assert_eq!(hovered.border.color, style.line);
     }
 

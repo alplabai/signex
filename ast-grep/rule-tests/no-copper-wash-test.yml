@@ -1,0 +1,19 @@
+id: no-copper-wash
+valid:
+  - 'fn v(r: ResolvedTokens) { let f = r.selected; let i = r.selected_ink; }'
+  - 'fn v(r: ResolvedTokens) { let f = r.chip_neutral; let i = r.chip_neutral_ink; }'
+  - 'fn v(t: &ThemeTokens) { theme_ext::selected(t); pill(t, PillTone::Neutral); }'
+  - 'fn v(t: &ThemeTokens) { let s = GridStyle::from_tokens(t, 12.0).text_selection; }'
+  - |
+    #[cfg(test)]
+    mod tests {
+        fn t(r: ResolvedTokens) { assert_ne!(r.selected, r.accent_soft); }
+    }
+invalid:
+  - 'fn v(r: ResolvedTokens) { let f = r.accent_soft; }'
+  - 'fn v(r: ResolvedTokens) { let i = resolve(t).accent_soft_ink; }'
+  - 'fn v(t: &ThemeTokens) { let f = theme_ext::accent_soft(t); }'
+  - 'fn v(t: &ThemeTokens) { let f = signex_widgets::theme_ext::accent_soft_ink(t); }'
+  - 'fn v(t: &ThemeTokens) { pill(t, PillTone::Accent); }'
+  - 'fn v(t: &ThemeTokens) { container(a).style(crate::styles::dock_zone_highlight(t)); }'
+  - 'fn v(s: ChipStyle) { ChipStyle { on_fill: r.accent_soft, on_ink: r.accent_soft_ink, ..s }; }'

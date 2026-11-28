@@ -110,8 +110,16 @@ fn sheet_row<'a>(
     let tokens = &ctx.tokens;
     let res = resolve(tokens);
     let warn = ti(tokens.warning);
-    let ink = if r.is_stale { warn } else { ti(tokens.text) };
-    let muted = if r.is_stale { warn } else { res.ink3 };
+    // A selected row's text takes the `selected` inks; its stale dot stays.
+    let (ink, muted, chevron_ink) = match (r.is_selected, r.is_stale) {
+        (true, _) => (
+            res.selected_ink,
+            res.selected_ink_muted,
+            res.selected_ink_muted,
+        ),
+        (false, true) => (warn, warn, res.ink3),
+        (false, false) => (ti(tokens.text), res.ink3, res.ink3),
+    };
     let mono = crate::fonts::iced_font_for_family(crate::fonts::CHROME_MONO_FONT);
 
     let mut name = text(UserText::new(r.name.as_str()))
@@ -142,7 +150,7 @@ fn sheet_row<'a>(
 
     let lead: Element<'a, PanelMsg> = match r.kind {
         CompiledRowKind::Repeated { open } => {
-            signex_widgets::button(signex_widgets::chevron::chevron(open, TS.body, res.ink3))
+            signex_widgets::button(signex_widgets::chevron::chevron(open, TS.body, chevron_ink))
                 .padding(0)
                 .on_press(msg(CompiledDesignMsg::RowToggled(r.index)))
                 .style(crate::styles::menu_item(tokens))
@@ -151,7 +159,7 @@ fn sheet_row<'a>(
         _ if r.has_children => signex_widgets::button(signex_widgets::chevron::chevron(
             r.is_expanded,
             TS.body,
-            res.ink3,
+            chevron_ink,
         ))
         .padding(0)
         .on_press(msg(CompiledDesignMsg::RowExpanded(r.index)))

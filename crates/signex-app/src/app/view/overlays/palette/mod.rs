@@ -267,11 +267,15 @@ fn row_label<'a, M: Clone + 'a>(
     theme_tokens: &ThemeTokens,
     shown: &str,
     query: &str,
+    is_active: bool,
 ) -> Element<'a, M> {
-    let (ink, accent) = (
-        ti(theme_tokens.text),
-        tokens::resolve(theme_tokens).accent_text,
-    );
+    let r = tokens::resolve(theme_tokens);
+    // On the active row's `selected` fill the hits keep only their weight.
+    let (ink, accent) = if is_active {
+        (r.selected_ink, r.selected_ink)
+    } else {
+        (ti(theme_tokens.text), r.accent_text)
+    };
     let spans: Vec<_> = label_runs_in(i18n, shown, query)
         .into_iter()
         .map(|(run, hit)| {
@@ -296,7 +300,14 @@ fn row_context<'a, M: 'a>(
     theme_tokens: &ThemeTokens,
     entry: &CommandEntry,
     context: String,
+    is_active: bool,
 ) -> Element<'a, M> {
+    let r = tokens::resolve(theme_tokens);
+    let ink = if is_active {
+        r.selected_ink_muted
+    } else {
+        r.ink4
+    };
     let label: signex_widgets::Label<'a> = if entry.source == CommandSource::Command {
         signex_i18n::UserText::new(context).into()
     } else {
@@ -306,7 +317,7 @@ fn row_context<'a, M: 'a>(
     };
     text(label)
         .size(TS.caption)
-        .color(tokens::resolve(theme_tokens).ink4)
+        .color(ink)
         .wrapping(iced::widget::text::Wrapping::None)
         .boxed()
 }
@@ -322,7 +333,11 @@ pub(super) fn result_row<'a, M: Clone + 'a>(
     on_press: M,
 ) -> Element<'a, M> {
     let r = tokens::resolve(theme_tokens);
-    let ink = ti(theme_tokens.text);
+    let ink = if is_active {
+        r.selected_ink
+    } else {
+        ti(theme_tokens.text)
+    };
     let context = row_context_text(i18n, entry);
     let budget = label_budget(context.as_ref().map_or(0, |c| c.chars().count()));
     let shown = ellipsize(&row_label_text(entry), budget);
@@ -331,9 +346,9 @@ pub(super) fn result_row<'a, M: Clone + 'a>(
         .height(Length::Fill)
         .align_y(Alignment::Center);
     line = line.push(tile::kind_tile(theme_tokens, entry.source));
-    line = line.push(row_label(i18n, theme_tokens, &shown, query));
+    line = line.push(row_label(i18n, theme_tokens, &shown, query, is_active));
     if let Some(context) = context {
-        line = line.push(row_context(theme_tokens, entry, context));
+        line = line.push(row_context(theme_tokens, entry, context, is_active));
     }
     if entry.source == CommandSource::Command && !entry.detail.is_empty() {
         line = line.push(caps_row(theme_tokens, &entry.detail));
@@ -348,9 +363,11 @@ pub(super) fn result_row<'a, M: Clone + 'a>(
         .padding([0.0, SP.l])
         .on_press(on_press)
         .style(move |_: &Theme, status: button::Status| {
+            // The active row keeps its fill under the pointer, so its
+            // `selected_ink` text stays on it.
             let fill = match status {
-                button::Status::Hovered | button::Status::Pressed => Some(hover_fill),
                 _ if is_active => Some(active_fill),
+                button::Status::Hovered | button::Status::Pressed => Some(hover_fill),
                 _ => None,
             };
             button::Style {

@@ -42,7 +42,11 @@ fn header_cell<'a>(
     style: GridStyle,
 ) -> Element<'a, GridMessage> {
     let m = style.metrics();
-    let ink = if is_marked { style.accent } else { style.ink };
+    let ink = if is_marked {
+        style.selected_ink
+    } else {
+        style.ink
+    };
     container(
         text(label)
             .size(style.text_size)
@@ -159,15 +163,20 @@ fn name_cell<'a>(
 ) -> Element<'a, GridMessage> {
     let m = style.metrics();
     let name = grid.row(visible.id).map_or("", |r| r.name.as_str());
+    let is_selected_row = grid.selected().is_some_and(|c| c.row == visible.id);
+    let inked = if is_selected_row {
+        style.on_selected()
+    } else {
+        style
+    };
     let toggle: Element<'a, GridMessage> = if visible.has_children {
-        mouse_area(chevron(visible.is_open, style.text_size, style.muted_ink))
+        mouse_area(chevron(visible.is_open, style.text_size, inked.muted_ink))
             .on_press(GridMessage::RowToggled(visible.id))
             .interaction(iced::mouse::Interaction::Pointer)
             .boxed()
     } else {
         Space::new().width(m.glyph).boxed()
     };
-    let is_selected_row = grid.selected().is_some_and(|c| c.row == visible.id);
     container(
         Row::new()
             .spacing(m.pad / 2.0)
@@ -177,7 +186,7 @@ fn name_cell<'a>(
             .push(
                 text(UserText::new(name))
                     .size(style.text_size)
-                    .color(style.ink)
+                    .color(inked.ink)
                     .wrapping(iced::widget::text::Wrapping::None)
                     .boxed(),
             ),

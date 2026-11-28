@@ -230,7 +230,7 @@ fn flag_ink(tokens: &ThemeTokens, flag: Option<BomIssueSeverity>) -> Option<Colo
     }
 }
 
-/// Fill of a line at rest: the neutral selection fill when selected, else
+/// Fill of a line at rest: the `selected` fill when selected (#3245), else
 /// the soft tint of its flag, else none. Selection never borrows the warning
 /// amber (docs/DECISIONS.md, 2026-11-19).
 fn line_fill(
@@ -239,7 +239,7 @@ fn line_fill(
     selected: bool,
 ) -> Option<Color> {
     if selected {
-        return Some(ti(tokens.selection));
+        return Some(resolve(tokens).selected);
     }
     let r = resolve(tokens);
     let soft = match flag? {
@@ -362,6 +362,13 @@ impl Signex {
                 Some((s, asc)) if s == idx => Some(asc),
                 _ => None,
             };
+            // The dragged head is on the `selected` fill: it takes its ink.
+            let dragged = active_drag == Some(idx);
+            let (head_ink, arrow_ink) = match (dragged, sorted.is_some()) {
+                (true, _) => (r.selected_ink, r.selected_ink),
+                (false, true) => (ink, r.accent_text),
+                (false, false) => (r.ink3, r.accent_text),
+            };
             let mut label: Row<Element<'a, Message>> = Row::new()
                 .spacing(SP.xs)
                 .align_y(iced::Alignment::Center)
@@ -369,22 +376,17 @@ impl Signex {
                     text(column_header(c, self.ui_state.i18n.as_ref()))
                         .size(TS.body)
                         .font(medium)
-                        .color(if sorted.is_some() { ink } else { r.ink3 })
+                        .color(head_ink)
                         .wrapping(iced::widget::text::Wrapping::None)
                         .boxed(),
                 );
             if let Some(asc) = sorted {
                 let arrow = if asc { "\u{25B2}" } else { "\u{25BC}" };
                 // raw: the sort arrow is a glyph.
-                label = label.push(
-                    text(raw(arrow))
-                        .size(TS.caption)
-                        .color(r.accent_text)
-                        .boxed(),
-                );
+                label = label.push(text(raw(arrow)).size(TS.caption).color(arrow_ink).boxed());
             }
             // A head lights up only while it is being dragged to a new place.
-            let fill = (active_drag == Some(idx)).then_some(r.selected);
+            let fill = dragged.then_some(r.selected);
             let cell = container(label)
                 .width(Length::Fixed(widths[idx]))
                 .height(ROW_H)
@@ -465,7 +467,14 @@ fn table_line<'a>(
 ) -> Element<'a, Message> {
     use signex_i18n::ids;
     let res = resolve(tokens);
-    let ink = ti(tokens.text);
+    let selected = preview.selected_row == Some(row_idx);
+    // The selected line is on the `selected` fill: its text takes the
+    // `selected` inks.
+    let (ink, faint) = if selected {
+        (res.selected_ink, res.selected_ink_muted)
+    } else {
+        (ti(tokens.text), res.ink4)
+    };
     let mono = super::super::graphite::mono();
     let flag = preview.row_flags.get(row_idx).copied().flatten();
     let edge = flag_ink(tokens, flag);
@@ -476,7 +485,11 @@ fn table_line<'a>(
         text(raw(line_no.to_string()))
             .size(TS.caption)
             .font(mono)
-            .color(edge.unwrap_or(res.ink4)),
+            .color(if selected {
+                faint
+            } else {
+                edge.unwrap_or(faint)
+            }),
     )
     .width(Length::Fill)
     .height(Length::Fill)
@@ -502,13 +515,13 @@ fn table_line<'a>(
         let value = column_value(c, r);
         // An empty cell reads as a muted dash, as drawn.
         let face = if parts_differ(c, r) {
-            text(i18n.message(ids::BOM_COMPUTED_DIFFERS, &[])).color(res.ink4)
+            text(i18n.message(ids::BOM_COMPUTED_DIFFERS, &[])).color(faint)
         } else if value.is_empty() {
             // raw: a dash glyph for "nothing here", not language.
-            text(raw("\u{2014}")).color(res.ink4)
+            text(raw("\u{2014}")).color(faint)
         } else {
             let colour = if matches!(c, BomColumn::Stock) {
-                res.ink4
+                faint
             } else {
                 ink
             };
@@ -546,7 +559,7 @@ fn table_line<'a>(
     ]
     .width(Length::Fixed(table_width));
 
-    let rest = line_fill(tokens, flag, preview.selected_row == Some(row_idx));
+    let rest = line_fill(tokens, flag, selected);
     let hover = ti(tokens.hover);
     button(content)
         .padding(0)

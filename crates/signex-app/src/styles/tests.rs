@@ -250,10 +250,12 @@ fn legacy_themes_resolve_to_their_derived_colours() {
         assert_eq!(r.accent_soft, soft(t.accent), "{id:?}");
         assert_eq!(r.accent_soft_ink, ti(t.text), "{id:?}");
         // #3245: selection states fall back to the selection colour and the
-        // text, count/status chips to the neutral pill.
+        // text, count/status chips to the hover colour and the secondary text
+        // (`theme_ext::chip_neutral`, the one fallback rule).
         assert_eq!(r.selected, ti(t.selection), "{id:?}");
         assert_eq!(r.selected_ink, ti(t.text), "{id:?}");
-        assert_eq!((r.chip_neutral, r.chip_neutral_ink), (r.sunken, r.ink3));
+        assert_eq!(r.chip_neutral, ti(t.hover), "{id:?}");
+        assert_eq!(r.chip_neutral_ink, ti(t.text_secondary), "{id:?}");
         assert_eq!(r.primary, accent_fill(&t), "{id:?}");
         assert_eq!(r.primary_ink, on_accent(&t), "{id:?}");
         assert_eq!(r.info, accent(&t), "{id:?}");

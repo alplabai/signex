@@ -265,6 +265,10 @@ pub struct ExtendedTokens {
     /// Text on [`ExtendedTokens::selected`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub selected_ink: Option<Color>,
+    /// Glow of a hover-linked row: the hover colour under the Neutral look,
+    /// the accent at 0.25 under Accent (`SelectedSegmentLook::apply`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub selected_hover: Option<Color>,
     /// Fill of a count or status chip or badge.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub chip_neutral: Option<Color>,
@@ -300,6 +304,7 @@ impl ExtendedTokens {
         selected_segment_shadow: None,
         selected: None,
         selected_ink: None,
+        selected_hover: None,
         chip_neutral: None,
         chip_neutral_ink: None,
     };
@@ -570,9 +575,11 @@ const GRAPHITE_LIGHT_TOKENS: ThemeTokens = ThemeTokens {
         selected_segment: s(0xFF, 0xFF, 0xFF),
         selected_segment_ink: s(0x15, 0x17, 0x1A),
         selected_segment_shadow: Some(Color::new(0x15, 0x17, 0x1A, 26)),
-        // The Neutral look; `SelectedSegmentLook::apply` swaps in Accent.
-        selected: s(0xE4, 0xE1, 0xDA),
+        // The Neutral look (#E9E6DF, Caner 2026-11-28, as the mockups);
+        // `SelectedSegmentLook::apply` swaps in Accent.
+        selected: s(0xE9, 0xE6, 0xDF),
         selected_ink: s(0x15, 0x17, 0x1A),
+        selected_hover: s(0xF1, 0xEF, 0xEA),
         chip_neutral: s(0xF1, 0xEF, 0xEA),
         chip_neutral_ink: s(0x5B, 0x5E, 0x66),
     },
@@ -662,6 +669,7 @@ const GRAPHITE_DARK_TOKENS: ThemeTokens = ThemeTokens {
         selected_segment_shadow: Some(Color::new(0, 0, 0, 115)),
         selected: s(0x3D, 0x40, 0x47),
         selected_ink: s(0xFF, 0xFF, 0xFF),
+        selected_hover: s(0x22, 0x24, 0x29),
         chip_neutral: s(0x22, 0x24, 0x29),
         chip_neutral_ink: s(0xA3, 0xA5, 0xAB),
     },
@@ -995,6 +1003,7 @@ mod tests {
                 selected_segment_shadow: Some(c(0, 0, 0)),
                 selected: Some(c(0, 0, 0)),
                 selected_ink: Some(c(0, 0, 0)),
+                selected_hover: Some(c(0, 0, 0)),
                 chip_neutral: Some(c(0, 0, 0)),
                 chip_neutral_ink: Some(c(0, 0, 0)),
             })
@@ -1011,7 +1020,7 @@ mod tests {
         let light = theme_tokens(ThemeId::GraphiteLight);
         assert_eq!(light.accent, Color::from_hex("#C2552D"));
         assert_eq!(light.panel_bg, Color::from_hex("#FFFFFF"));
-        assert_eq!(light.extended.selected, Some(Color::from_hex("#E4E1DA")));
+        assert_eq!(light.extended.selected, Some(Color::from_hex("#E9E6DF")));
         assert_eq!(light.extended.chip_neutral, light.extended.sunken);
         let light_canvas = canvas_colors(ThemeId::GraphiteLight);
         assert_eq!(light_canvas.grid, Color::from_hex("#E2DFD8"));

@@ -233,6 +233,8 @@ fn bare_input(
         border: Border::default(),
         placeholder: r.ink4,
         value: ink,
+        // Text selection keeps the copper wash (#3245 ruling 1).
+        // ast-grep-ignore: no-copper-wash
         selection: r.accent_soft,
     }
 }

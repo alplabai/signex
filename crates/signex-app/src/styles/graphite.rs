@@ -22,10 +22,9 @@ pub fn floating_shadow(tokens: &ThemeTokens) -> Shadow {
 /// Status tone of a [`pill`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PillTone {
-    /// Every count or status pill: the `chip_neutral` token (#3245).
+    /// Every count, status or kind pill and tile: the `chip_neutral` token.
+    /// There is no copper tone: a pill never takes the accent wash (#3245).
     Neutral,
-    /// The copper wash: kept for the dialog icon tiles, a kind mark.
-    Accent,
     Ok,
     Warn,
     Err,
@@ -37,7 +36,6 @@ pub fn pill_colors(tokens: &ThemeTokens, tone: PillTone) -> (Color, Color) {
     let r = resolve(tokens);
     match tone {
         PillTone::Neutral => (r.chip_neutral, r.chip_neutral_ink),
-        PillTone::Accent => (r.accent_soft, r.accent_soft_ink),
         PillTone::Ok => (r.ok_soft, ti(tokens.success)),
         PillTone::Warn => (r.warn_soft, ti(tokens.warning)),
         PillTone::Err => (r.err_soft, ti(tokens.error)),

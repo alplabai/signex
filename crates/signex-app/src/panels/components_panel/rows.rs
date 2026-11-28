@@ -57,6 +57,9 @@ pub(super) struct RowColors {
     pub hover: Color,
     /// Fill of the row whose menu is open.
     pub menu: Color,
+    /// Text and secondary text on [`Self::tint`] and [`Self::menu`].
+    pub on_text: Color,
+    pub on_muted: Color,
 }
 
 /// What the row's state asks of its look.
@@ -72,12 +75,27 @@ impl RowFlags {
     /// The fill the row is drawn with, if any: an open menu wins, then the
     /// selection, then the hover.
     pub(super) fn fill(self, colors: RowColors) -> Option<Color> {
-        if self.menu_open {
-            Some(colors.menu)
-        } else if self.selected {
-            Some(colors.tint)
+        if self.is_lit() {
+            return Some(if self.menu_open {
+                colors.menu
+            } else {
+                colors.tint
+            });
+        }
+        self.hovered.then_some(colors.hover)
+    }
+
+    /// Whether the row is on its selection or open-menu fill.
+    fn is_lit(self) -> bool {
+        self.menu_open || self.selected
+    }
+
+    /// The text and secondary-text inks: the `selected` inks on a lit row.
+    pub(super) fn inks(self, colors: RowColors) -> (Color, Color) {
+        if self.is_lit() {
+            (colors.on_text, colors.on_muted)
         } else {
-            self.hovered.then_some(colors.hover)
+            (colors.text, colors.muted)
         }
     }
 }
@@ -112,9 +130,10 @@ pub(super) fn view_row_button<'a>(
     let previews = cx.style.shows_previews();
     let label = component_row_label(row_data.internal_pn.as_str(), &row_data.primary_mpn.mpn);
     let description = row_data.description.trim();
+    let (ink, muted) = flags.inks(cx.colors);
     let name = text(signex_i18n::UserText::new(label))
         .size(ROW_TEXT_SIZE)
-        .color(cx.colors.text)
+        .color(ink)
         .width(Length::Fill)
         .wrapping(iced::widget::text::Wrapping::None);
     // Compact keeps today's mono part number; Previews sets it in the UI face.
@@ -128,7 +147,7 @@ pub(super) fn view_row_button<'a>(
             name.boxed(),
             text(signex_i18n::UserText::new(description))
                 .size(HINT_TEXT_SIZE)
-                .color(cx.colors.muted)
+                .color(muted)
                 .width(Length::Fill)
                 .wrapping(iced::widget::text::Wrapping::None)
                 .boxed(),

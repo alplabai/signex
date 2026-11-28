@@ -176,12 +176,24 @@ fn header<'a>(project: &LoadedProject, tokens: &ThemeTokens) -> Element<'a, Mess
         .boxed()
 }
 
-fn badge_view<'a>(badge: SectionBadge, i18n: &I18n, tokens: &ThemeTokens) -> Element<'a, Message> {
+/// A section's badge; `on_selected` inks a count for the selected row's fill.
+fn badge_view<'a>(
+    badge: SectionBadge,
+    i18n: &I18n,
+    tokens: &ThemeTokens,
+    on_selected: bool,
+) -> Element<'a, Message> {
+    let r = resolve(tokens);
+    let count_ink = if on_selected {
+        r.selected_ink_muted
+    } else {
+        r.ink3
+    };
     let count = |n: usize| {
         text(UserText::new(i18n.count(n as i64)))
             .size(TS.caption)
             .font(mono_font())
-            .color(resolve(tokens).ink3)
+            .color(count_ink)
     };
     match badge {
         SectionBadge::Count(n) => count(n).boxed(),
@@ -265,7 +277,7 @@ fn entry<'a>(
                 .boxed(),
         );
     if let Some(badge) = section_badge(section, facts) {
-        face = face.push(badge_view(badge, i18n, tokens));
+        face = face.push(badge_view(badge, i18n, tokens, is_selected));
     }
     let pressable = button(
         container(face)

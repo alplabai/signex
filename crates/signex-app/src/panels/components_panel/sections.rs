@@ -45,10 +45,13 @@ pub(super) fn view_library_block<'a>(
     let colors = RowColors {
         text: signex_widgets::theme_ext::text_primary(tokens),
         muted: r.ink4,
-        // Graphite selects with the neutral selected token, not the accent wash.
-        tint: crate::styles::ti(tokens.selection),
+        // A selected row and the row whose menu is open take the `selected`
+        // fill and inks (#3245).
+        tint: r.selected,
         hover: crate::styles::tokens::overlay(tokens, crate::styles::tokens::Overlay::Hover),
         menu: r.selected,
+        on_text: r.selected_ink,
+        on_muted: r.selected_ink_muted,
     };
     let cx = RowContext {
         style: panel.row_style,

@@ -13,7 +13,7 @@ use iced::{
     Widget as _, mouse,
 };
 use signex_i18n::{I18n, MessageId, ids, t};
-use signex_types::theme::{ThemeId, ThemeTokens, theme_tokens};
+use signex_types::theme::{SelectedSegmentLook, ThemeId, ThemeTokens, theme_tokens};
 use signex_widgets::{button, text};
 
 const TS: styles::TypeScale = styles::TypeScale::DEFAULT;
@@ -43,15 +43,25 @@ const FEATURED: [(ThemeId, MessageId, MessageId, MessageId); 2] = [
 ];
 
 /// The two theme cards side by side. `active` carries the dialog's own
-/// tokens (labels, card chrome); each preview uses its theme's tokens.
+/// tokens (labels, card chrome); each preview uses its theme's tokens under
+/// the drafted Selected-option `look`, so its highlighted row shows the
+/// chosen look (#3245).
 pub(super) fn theme_cards<'a>(
     draft: ThemeId,
+    look: SelectedSegmentLook,
     active: &ThemeTokens,
     i18n: &I18n,
 ) -> Element<'a, PrefMsg> {
     let mut cards = row![].spacing(SP.l).width(Length::Fill);
     for (id, name, pill, desc) in FEATURED {
-        cards = cards.push(card(id, [name, pill, desc], draft == id, active, i18n));
+        let preview = look.apply(id, theme_tokens(id));
+        cards = cards.push(card(
+            id,
+            [name, pill, desc],
+            draft == id,
+            (active, &preview),
+            i18n,
+        ));
     }
     container(cards)
         .padding(iced::Padding {
@@ -66,7 +76,7 @@ fn card<'a>(
     id: ThemeId,
     [name, pill, desc]: [MessageId; 3],
     selected: bool,
-    active: &ThemeTokens,
+    (active, preview): (&ThemeTokens, &ThemeTokens),
     i18n: &I18n,
 ) -> Element<'a, PrefMsg> {
     let a = tokens::resolve(active);
@@ -91,7 +101,7 @@ fn card<'a>(
     .spacing(SP.m)
     .align_y(Alignment::Start);
     let body = column![
-        thumbnail(&theme_tokens(id)),
+        thumbnail(preview),
         container(meta).padding([SP.m, SP.l]).width(Length::Fill),
     ];
     let panel = ti(active.panel_bg);

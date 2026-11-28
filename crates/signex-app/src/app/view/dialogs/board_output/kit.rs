@@ -134,7 +134,7 @@ fn glyph_of(tone: PillTone) -> svg::Handle {
     let index = match tone {
         PillTone::Ok => 1,
         PillTone::Warn | PillTone::Err => 2,
-        PillTone::Info | PillTone::Accent | PillTone::Neutral => 0,
+        PillTone::Info | PillTone::Neutral => 0,
     };
     GLYPHS[index].clone()
 }

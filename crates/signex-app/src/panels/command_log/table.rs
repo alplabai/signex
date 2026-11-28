@@ -180,8 +180,13 @@ fn table_row<'a>(
     let i18n: &I18n = &ctx.i18n;
     let r = resolve(tokens);
     let undone = row.undone_at.is_some();
-    let ink = if undone { r.ink4 } else { ti(tokens.text) };
-    let muted = r.ink4;
+    // The picked row's text takes the `selected` inks.
+    let (ink, muted) = match (picked, undone) {
+        (true, true) => (r.selected_ink_muted, r.selected_ink_muted),
+        (true, false) => (r.selected_ink, r.selected_ink_muted),
+        (false, true) => (r.ink4, r.ink4),
+        (false, false) => (ti(tokens.text), r.ink4),
+    };
     let mono_cell = |value: String, color: Color| -> Element<'a, PanelMsg> {
         text(UserText::new(value))
             .size(MONO_SIZE)
@@ -218,7 +223,7 @@ fn table_row<'a>(
         ),
         cell(arguments_cell, Length::Fixed(columns.arguments), false),
         cell(
-            result_cell(tokens, i18n, row),
+            result_cell(tokens, i18n, row, picked),
             Length::Fixed(columns.result),
             false
         ),
@@ -285,10 +290,20 @@ fn command_cell<'a>(row: &'a LogRow, ink: Color, id_ink: Color) -> Element<'a, P
 }
 
 /// The result glyph and text; a failed row shows its error code with the
-/// whole error as the tooltip.
-fn result_cell<'a>(tokens: &ThemeTokens, i18n: &I18n, row: &'a LogRow) -> Element<'a, PanelMsg> {
+/// whole error as the tooltip. On the picked row's `selected` fill the glyph
+/// and text take its ink; the glyph's shape still tells the outcome.
+fn result_cell<'a>(
+    tokens: &ThemeTokens,
+    i18n: &I18n,
+    row: &'a LogRow,
+    picked: bool,
+) -> Element<'a, PanelMsg> {
     let (glyph, tint) = result_glyph(tokens, &row.outcome);
-    let ink = if row.outcome.is_failed() {
+    let selected_ink = resolve(tokens).selected_ink;
+    let tint = if picked { selected_ink } else { tint };
+    let ink = if picked {
+        selected_ink
+    } else if row.outcome.is_failed() {
         ti(tokens.error)
     } else if row.undone_at.is_some() {
         resolve(tokens).ink4

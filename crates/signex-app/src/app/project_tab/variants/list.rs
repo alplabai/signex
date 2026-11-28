@@ -101,7 +101,8 @@ fn header<'a>(m: &Manager<'_>) -> Element<'a, Message> {
 }
 
 /// One variant: its name (or the name box while it is renamed), what it fits
-/// and the active pill; the selected row has the accent fill and bar.
+/// and the active pill; the selected row has the `selected` fill and a bar
+/// in its ink.
 fn variant_row<'a>(m: &Manager<'_>, variant: Option<&str>) -> Element<'a, Message> {
     let r = resolve(m.tokens);
     let project_id = m.project_id;
@@ -164,14 +165,19 @@ fn variant_row<'a>(m: &Manager<'_>, variant: Option<&str>) -> Element<'a, Messag
     }
     let mut lines: Column<Element<'a, Message>> = column![name_line].width(Length::Fill);
     if let Some(words) = fit_line(m, variant) {
-        lines = lines.push(text(words).size(TS.caption).color(r.ink4).boxed());
+        let ink = if is_selected {
+            r.selected_ink_muted
+        } else {
+            r.ink4
+        };
+        lines = lines.push(text(words).size(TS.caption).color(ink).boxed());
     }
     let line = row![default_star(m, variant), lines]
         .spacing(SP.m)
         .align_y(Alignment::Center);
     let fill = is_selected.then_some(r.selected);
     let bar = if is_selected {
-        r.accent_text
+        r.selected_ink
     } else {
         iced::Color::TRANSPARENT
     };

@@ -1,16 +1,13 @@
 //! #3245 guard: selection states and count/status chips never paint the
-//! copper wash (`accent_soft` / `accent_soft_ink`).
+//! copper wash (`accent_soft` / `accent_soft_ink`), and text on a selected
+//! fill stays readable.
 //!
-//! Two halves. The first resolves every shared selection and chip style, in
-//! every built-in theme under both Selected-option looks, and checks it
-//! against the copper pair. The second reads the production source of the
-//! chrome crates and pins where the copper wash may still be read, so a
-//! chip, row, tab, cell, tree, segment or badge builder that reaches for it
-//! again fails here. Where copper stays, and why: `docs/DECISIONS.md`,
-//! 2026-11-28 (#3245).
-
-use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+//! These tests resolve every shared selection and chip style, in every
+//! built-in theme under both Selected-option looks. The builders private to
+//! their slices are guarded structurally by the `no-copper-wash` ast-grep
+//! rule (`ast-grep/rules/no-copper-wash.yml`), which bans reading the copper
+//! wash outside the kept uses. Where copper stays, and why:
+//! `docs/DECISIONS.md`, 2026-11-28 (#3245).
 
 use iced::{Background, Color, Theme};
 use signex_types::theme::{SelectedSegmentLook, ThemeId, ThemeTokens, theme_tokens};
@@ -21,10 +18,16 @@ use signex_widgets::stat_tiles::StatTileStyle;
 use signex_widgets::{button, checkbox, theme_ext};
 
 use crate::styles::selected_look::with_selected_look;
-use crate::styles::tokens::{ResolvedTokens, resolve};
+use crate::styles::tokens::{
+    MIN_TEXT_CONTRAST, ResolvedTokens, composite_over, contrast_ratio, resolve,
+};
 use crate::styles::{PillTone, pill_colors};
 
 const LOOKS: [SelectedSegmentLook; 2] = [SelectedSegmentLook::Neutral, SelectedSegmentLook::Accent];
+
+/// The least contrast of secondary text (`selected_ink_muted`) on the
+/// `selected` fill.
+const MIN_MUTED_CONTRAST: f32 = 3.0;
 
 /// Every built-in theme under both looks: its tokens and the iced theme the
 /// form controls read, as the app builds them.
@@ -60,6 +63,7 @@ fn no_selection_or_chip_style_resolves_to_the_copper_wash() {
         let mut checked: Vec<(String, Color)> = vec![
             (at("selected"), r.selected),
             (at("selected_ink"), r.selected_ink),
+            (at("selected_ink_muted"), r.selected_ink_muted),
             (at("selected_hover"), r.selected_hover),
             (at("chip_neutral"), r.chip_neutral),
             (at("chip_neutral_ink"), r.chip_neutral_ink),
@@ -76,18 +80,36 @@ fn no_selection_or_chip_style_resolves_to_the_copper_wash() {
         let seg = r.segmented(12.0);
         checked.push((at("segment fill"), seg.active_fill));
         checked.push((at("segment ink"), seg.active_ink));
-        // Count and status pills and badges.
-        let (fill, ink) = pill_colors(&t, PillTone::Neutral);
-        checked.push((at("neutral pill"), fill));
-        checked.push((at("neutral pill ink"), ink));
+        // Every pill tone: count, status and kind pills and tiles.
+        for tone in [
+            PillTone::Neutral,
+            PillTone::Ok,
+            PillTone::Warn,
+            PillTone::Err,
+            PillTone::Info,
+        ] {
+            let (fill, ink) = pill_colors(&t, tone);
+            checked.push((at(&format!("{tone:?} pill")), fill));
+            checked.push((at(&format!("{tone:?} pill ink")), ink));
+        }
+        // Tree and list rows.
+        let tree = crate::panels::graphite::tree_style(&t);
+        checked.push((at("tree row"), tree.selected_fill));
+        checked.push((at("tree row ink"), tree.selected_ink));
+        checked.push((
+            at("list row"),
+            crate::panels::graphite::selected_row_fill(&t),
+        ));
         // Widget styles that copy the colour.
         let grid = GridStyle::from_tokens(&t, 12.0);
         checked.push((at("grid selected row/cell"), grid.selected));
-        checked.push((
-            at("compact group row"),
-            CompactGroupStyle::from_tokens(&t, 12.0).selected,
-        ));
-        checked.push((at("stat tile on"), StatTileStyle::from_tokens(&t).on_fill));
+        checked.push((at("grid selected ink"), grid.selected_ink));
+        let group = CompactGroupStyle::from_tokens(&t, 12.0);
+        checked.push((at("compact group row"), group.selected));
+        checked.push((at("compact group ink"), group.selected_ink));
+        let tiles = StatTileStyle::from_tokens(&t);
+        checked.push((at("stat tile on"), tiles.on_fill));
+        checked.push((at("stat tile on ink"), tiles.on_ink));
         let flow = FlowProgressStyle::from_tokens(&t, 12.0);
         checked.push((at("running stage"), flow.chip_neutral));
         // A ChipStyle builder.
@@ -125,123 +147,44 @@ fn no_selection_or_chip_style_resolves_to_the_copper_wash() {
     }
 }
 
-/// Production lines that may read the copper wash, per file, relative to
-/// `crates/`. Each count is the number of lines naming `accent_soft`.
-const COPPER_READERS: &[(&str, usize, &str)] = &[
-    ("signex-widgets/src/theme_ext.rs", 6, "the token helpers"),
-    (
-        "signex-widgets/src/constraint_grid/style.rs",
-        1,
-        "inline editor text selection",
-    ),
-    ("signex-app/src/styles/tokens.rs", 4, "ResolvedTokens"),
-    (
-        "signex-app/src/styles/graphite.rs",
-        1,
-        "PillTone::Accent, the dialog icon tiles",
-    ),
-    ("signex-app/src/styles/mod.rs", 1, "dock drop-zone wash"),
-    (
-        "signex-app/src/app/view/overlays/dock_zones.rs",
-        1,
-        "dock target name chip",
-    ),
-    (
-        "signex-app/src/app/view/overlays/text_edit.rs",
-        2,
-        "text selection, focus ring",
-    ),
-    (
-        "signex-app/src/app/rules_tab/view/grid_toolbar.rs",
-        1,
-        "search field text selection",
-    ),
-    (
-        "signex-app/src/app/view/dialogs/sheet_sync.rs",
-        1,
-        "legend of the canvas's renamed ink",
-    ),
-    (
-        "signex-app/src/panels/footprint_editor_properties/pad/header.rs",
-        1,
-        "text-action hover",
-    ),
-    (
-        "signex-app/src/panels/footprint_editor_properties/body/header.rs",
-        1,
-        "text-action hover",
-    ),
-    (
-        "signex-app/src/canvas/graphite.rs",
-        3,
-        "schematic selection halo (out of #3245)",
-    ),
-    (
-        "signex-app/src/schematic_runtime/selection.rs",
-        1,
-        "schematic selection halo",
-    ),
-    (
-        "chrome-catalog/src/graphite_tokens.rs",
-        2,
-        "the token listing",
-    ),
-];
-
-/// The lines of `source` before its inline `#[cfg(test)] mod … {` block.
-fn production(source: &str) -> impl Iterator<Item = &str> {
-    let lines: Vec<&str> = source.lines().collect();
-    let end = lines
-        .windows(2)
-        .position(|w| {
-            w[0].trim() == "#[cfg(test)]" && w[1].starts_with("mod ") && w[1].ends_with('{')
-        })
-        .unwrap_or(lines.len());
-    lines.into_iter().take(end)
-}
-
-fn rust_files(dir: &Path, out: &mut Vec<PathBuf>) {
-    let entries = std::fs::read_dir(dir).unwrap_or_else(|e| panic!("{}: {e}", dir.display()));
-    for entry in entries {
-        let path = entry.expect("a directory entry").path();
-        if path.is_dir() {
-            rust_files(&path, out);
-        } else if path.extension().is_some_and(|e| e == "rs") {
-            out.push(path);
-        }
-    }
-}
-
-fn is_test_file(path: &Path) -> bool {
-    let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
-    name == "tests.rs" || name.ends_with("_tests.rs")
-}
-
+/// Text on the `selected` fill reads: `selected_ink` at text contrast (4.5)
+/// and `selected_ink_muted` at 3:1, in every theme and under both looks,
+/// and every style that copies the inks takes those two.
 #[test]
-fn only_the_kept_copper_uses_read_the_copper_wash() {
-    let crates = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
-    let mut found: BTreeMap<String, usize> = BTreeMap::new();
-    for krate in ["signex-app", "signex-widgets", "chrome-catalog"] {
-        let mut files = Vec::new();
-        rust_files(&crates.join(krate).join("src"), &mut files);
-        for path in files.iter().filter(|p| !is_test_file(p)) {
-            let source = std::fs::read_to_string(path).expect("a readable source file");
-            let count = production(&source)
-                .filter(|line| line.contains("accent_soft"))
-                .count();
-            if count > 0 {
-                let rel = path.strip_prefix(&crates).expect("under crates/");
-                found.insert(rel.to_string_lossy().replace('\\', "/"), count);
-            }
-        }
+fn text_on_the_selected_fill_is_readable() {
+    for (id, look, t, _) in cases() {
+        let r = resolve(&t);
+        let what = format!("{id:?} {look:?}");
+        let ink = contrast_ratio(r.selected_ink, r.selected);
+        assert!(ink >= MIN_TEXT_CONTRAST, "{what}: selected_ink {ink:.2}");
+        let muted = contrast_ratio(composite_over(r.selected_ink_muted, r.selected), r.selected);
+        assert!(
+            muted >= MIN_MUTED_CONTRAST,
+            "{what}: selected_ink_muted {muted:.2}"
+        );
+        let grid = GridStyle::from_tokens(&t, 12.0);
+        assert_eq!(
+            (grid.selected_ink, grid.selected_ink_muted),
+            (r.selected_ink, r.selected_ink_muted)
+        );
+        let on = grid.on_selected();
+        assert_eq!(
+            (on.ink, on.muted_ink, on.faint_ink),
+            (r.selected_ink, r.selected_ink_muted, r.selected_ink_muted)
+        );
+        let tiles = StatTileStyle::from_tokens(&t);
+        assert_eq!(
+            (tiles.on_ink, tiles.on_caption),
+            (r.selected_ink, r.selected_ink_muted)
+        );
+        let group = CompactGroupStyle::from_tokens(&t, 12.0);
+        assert_eq!(
+            (group.selected_ink, group.selected_ink_muted),
+            (r.selected_ink, r.selected_ink_muted)
+        );
+        assert_eq!(
+            crate::panels::graphite::selected_row_inks(&t),
+            (r.selected_ink, r.selected_ink_muted)
+        );
     }
-    let allowed: BTreeMap<String, usize> = COPPER_READERS
-        .iter()
-        .map(|(path, count, _)| ((*path).to_string(), *count))
-        .collect();
-    assert_eq!(
-        found, allowed,
-        "a selection, chip or badge style reads the copper wash; selection states take \
-         `selected` and count/status chips `chip_neutral` (#3245)"
-    );
 }

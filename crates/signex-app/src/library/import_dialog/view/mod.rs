@@ -278,11 +278,16 @@ pub(super) fn chip<'a>(
 /// User data (a path, a name) in the mono face on one line, cut in the
 /// middle when it does not fit.
 pub(super) fn mono<'a>(value: String, tokens: &ThemeTokens) -> Element<'a, LibraryMessage> {
+    mono_in(value, ti(tokens.text))
+}
+
+/// [`mono`] in `ink`.
+pub(super) fn mono_in<'a>(value: String, ink: iced::Color) -> Element<'a, LibraryMessage> {
     let font = crate::fonts::iced_font_for_family(crate::fonts::CHROME_MONO_FONT);
     text(UserText::new(value))
         .size(TS.body)
         .font(font)
-        .color(ti(tokens.text))
+        .color(ink)
         .wrapping(Wrapping::None)
         .ellipsis(Ellipsis::Middle)
         .boxed()

@@ -356,6 +356,8 @@ fn card_style(
 /// (mockup row 8): `accent-soft` fill, a 2 px accent border, card corners.
 pub fn dock_zone_highlight(tokens: &ThemeTokens) -> impl Fn(&Theme) -> container::Style + 'static {
     let accent = ti(tokens.accent);
+    // A dock drop zone keeps the copper wash (#3245 ruling 3).
+    // ast-grep-ignore: no-copper-wash
     let soft = tokens::resolve(tokens).accent_soft;
     move |_| container::Style {
         background: Some(Background::Color(soft)),

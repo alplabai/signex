@@ -315,6 +315,9 @@ pub(super) fn layer_row<'a>(
     } else {
         ti(tokens.text)
     };
+    // The active row is on the `selected` fill: its captions take its muted
+    // ink.
+    let faint = if active { r.selected_ink_muted } else { r.ink4 };
     let mut name = text(label).size(TS.body).color(ink).width(Length::Fill);
     if active {
         name = name.font(Font {
@@ -331,7 +334,7 @@ pub(super) fn layer_row<'a>(
         named = named.push(active_pill(panel, ctx));
     }
     if let Some(kind) = kind {
-        named = named.push(text(kind).size(TS.caption).color(r.ink4).boxed());
+        named = named.push(text(kind).size(TS.caption).color(faint).boxed());
     }
     let name = button(named)
         .padding([0.0, SP.xs])
@@ -350,7 +353,7 @@ pub(super) fn layer_row<'a>(
                 text(number)
                     .size(TS.caption)
                     .font(Font::MONOSPACE)
-                    .color(r.ink4),
+                    .color(faint),
             )
             .width(NUMBER)
             .align_x(Horizontal::Right)

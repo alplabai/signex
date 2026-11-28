@@ -280,7 +280,17 @@ fn entry<'a, M: Clone + 'a>(
     .spacing(SP.s)
     .align_y(Alignment::Center);
     if let Some(id) = caption {
-        line = line.push(text(t!(i18n, id)).size(TS.caption).color(r.ink3).boxed());
+        let caption_ink = if is_current {
+            r.selected_ink_muted
+        } else {
+            r.ink3
+        };
+        line = line.push(
+            text(t!(i18n, id))
+                .size(TS.caption)
+                .color(caption_ink)
+                .boxed(),
+        );
     }
     if is_current {
         // A mark, not language.

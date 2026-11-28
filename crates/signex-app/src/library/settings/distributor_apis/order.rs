@@ -78,12 +78,19 @@ fn order_list<'a>(
             let grip = mouse_area(grip_handle(tokens))
                 .on_press(settings_msg(SettingsMsg::PreferenceDragStarted(src)))
                 .interaction(iced::mouse::Interaction::Grab);
+            // The drop target is on the `selected` fill: its text takes its inks.
+            let is_target = is_drop_target(settings, src);
+            let (rank_ink, name_ink) = if is_target {
+                (r.selected_ink_muted, Some(r.selected_ink))
+            } else {
+                (ink3, None)
+            };
             let content = row![
                 grip,
                 text(t!(i18n, ids::LIBRARY_ORDER_RANK, "rank" => i + 1))
                     .size(TS.caption)
                     .font(mono())
-                    .color(ink3),
+                    .color(rank_ink),
                 text(name).size(TS.body).width(Length::Fill),
             ]
             .spacing(SP.m)
@@ -96,6 +103,7 @@ fn order_list<'a>(
                 .width(Length::Fill)
                 .style(move |_: &Theme| container::Style {
                     background: fill.map(Background::Color),
+                    text_color: name_ink,
                     border: separator(line_soft, i < last),
                     ..container::Style::default()
                 });
@@ -122,6 +130,13 @@ fn order_list<'a>(
         .boxed()
 }
 
+/// Whether `src` is the row a drag in progress would drop onto.
+fn is_drop_target(settings: &DistributorSettings, src: DistributorSource) -> bool {
+    settings
+        .preferred_order_drag
+        .is_some_and(|dragged| settings.preferred_order_drop_target == Some(src) && dragged != src)
+}
+
 /// Fill of a row while a drag is on: the drop target takes the `selected` fill,
 /// the dragged row a hover tint; otherwise none.
 fn row_fill(
@@ -130,7 +145,7 @@ fn row_fill(
     tokens: &ThemeTokens,
 ) -> Option<Color> {
     let dragged = settings.preferred_order_drag?;
-    if settings.preferred_order_drop_target == Some(src) && dragged != src {
+    if is_drop_target(settings, src) {
         Some(resolve(tokens).selected)
     } else if dragged == src {
         Some(crate::styles::tokens::hover_overlay(tokens))

@@ -175,7 +175,18 @@ pub(super) fn view<'a>(
             .boxed();
     }
     let is_all = matches!(grid.row(at.row), Some(RowRef::All));
-    let body = face(frame, &show, at, is_all, style, m);
+    let is_inert = match show {
+        CellShow::NotApplicable => true,
+        CellShow::NotChecked => fixed_value(frame, at).is_none(),
+        _ => false,
+    };
+    // A selected cell's text and ↺ take the `selected` inks.
+    let inked = if is_selected && !is_inert {
+        style.on_selected()
+    } else {
+        style
+    };
+    let body = face(frame, &show, at, is_all, inked, m);
     let set_edge = matches!(
         show,
         CellShow::Value {
@@ -183,11 +194,6 @@ pub(super) fn view<'a>(
             ..
         }
     );
-    let is_inert = match show {
-        CellShow::NotApplicable => true,
-        CellShow::NotChecked => fixed_value(frame, at).is_none(),
-        _ => false,
-    };
     let fill = if is_inert {
         Some(style.inert_fill)
     } else if is_selected {

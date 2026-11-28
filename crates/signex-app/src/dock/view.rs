@@ -395,7 +395,8 @@ impl DockArea {
                 let label = rail_label(*panel, &ctx.i18n);
                 let is_active = i == region.active;
                 let text_c = if is_active {
-                    styles::ti(ctx.tokens.text)
+                    // The active tab is on the `selected` fill.
+                    signex_widgets::theme_ext::selected_ink(&ctx.tokens)
                 } else {
                     styles::ti(ctx.tokens.text_secondary)
                 };
@@ -438,7 +439,8 @@ impl DockArea {
                 let label = t!(ctx.i18n, panel.message());
                 let is_active = i == region.active;
                 let text_c = if is_active {
-                    styles::ti(ctx.tokens.text)
+                    // The active tab is on the `selected` fill.
+                    signex_widgets::theme_ext::selected_ink(&ctx.tokens)
                 } else {
                     styles::ti(ctx.tokens.text_secondary)
                 };

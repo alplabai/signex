@@ -194,7 +194,11 @@ fn tier_card<'a>(
             ))
             .size(TS.caption)
             .font(mono())
-            .color(tokens::muted_text(tokens))
+            .color(if on {
+                resolve(tokens).selected_ink_muted
+            } else {
+                tokens::muted_text(tokens)
+            })
             .boxed(),
         );
     card_button(frame, face.boxed(), preset, on)

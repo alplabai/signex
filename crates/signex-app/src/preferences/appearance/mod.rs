@@ -115,7 +115,9 @@ fn page_item<'a>(v: PrefsView<'a>, item: PageItem) -> Element<'a, PrefMsg> {
     let (t, i18n) = (v.panel_tokens, v.i18n);
     match item {
         PageItem::Heading(section) => section_header(t!(i18n, section.label()), None, t),
-        PageItem::ThemeCards => super::theme_cards::theme_cards(v.draft_theme, t, i18n),
+        PageItem::ThemeCards => {
+            super::theme_cards::theme_cards(v.draft_theme, v.draft_selected_segment, t, i18n)
+        }
         PageItem::Font => font_row(v),
         PageItem::UiScale => ui_scale_row(v),
         PageItem::SelectedSegment => selected_segment_row(v),
@@ -544,7 +546,7 @@ mod tests {
         let help = I18n::en_us().message_plain(ids::PREFERENCES_SELECTED_SEGMENT_HELP, &[]);
         for needle in [
             "every selected chip, row, tab and cell",
-            "#E4E1DA with dark text in Graphite Light",
+            "#E9E6DF with dark text in Graphite Light",
             "#3D4047 with text #FFFFFF in Graphite Dark",
             "Accent: fill #C2552D, text #FFFFFF",
             "segmented control follows in Graphite Dark only",

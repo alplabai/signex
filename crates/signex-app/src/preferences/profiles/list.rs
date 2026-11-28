@@ -117,6 +117,12 @@ struct ListRow {
 /// while the pointer is over a row that is not the default.
 fn list_row<'a>(item: ListRow, tokens: &'a ThemeTokens, i18n: &I18n) -> Element<'a, PrefMsg> {
     let r = resolve(tokens);
+    // The selected row is on the `selected` fill: its text takes its inks.
+    let (title_ink, note_ink) = if item.is_selected {
+        (r.selected_ink, r.selected_ink_muted)
+    } else {
+        (ti(tokens.text), r.ink3)
+    };
     let choose = pane(ProfilesMsg::DefaultChosen(item.choose));
     let mark = button(radio(item.is_default, tokens))
         .padding(0)
@@ -131,11 +137,11 @@ fn list_row<'a>(item: ListRow, tokens: &'a ThemeTokens, i18n: &I18n) -> Element<
         text(item.title)
             .size(TS.label)
             .font(signex_widgets::ui_font::at(weight))
-            .color(ti(tokens.text))
+            .color(title_ink)
             .boxed(),
     );
     if let Some(note) = item.note {
-        let ink = r.ink3;
+        let ink = note_ink;
         let mut line: Row<Element<'a, PrefMsg>> =
             Row::new().spacing(SP.xs).align_y(Alignment::Center);
         if item.is_locked {

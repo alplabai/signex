@@ -330,7 +330,12 @@ fn library_row<'a>(
     tokens: &ThemeTokens,
 ) -> Element<'a, LibraryMessage> {
     let r = tokens::resolve(tokens);
-    let ink = ti(tokens.text);
+    // The picked row is on the `selected` fill: its text takes its inks.
+    let (ink, quiet) = if selected {
+        (r.selected_ink, r.selected_ink_muted)
+    } else {
+        (ti(tokens.text), r.ink4)
+    };
     let folder = root
         .parent()
         .map(|dir| dir.display().to_string())
@@ -350,7 +355,7 @@ fn library_row<'a>(
         text(UserText::new(folder))
             .size(TS.caption)
             .font(mono)
-            .color(r.ink4)
+            .color(quiet)
             .wrapping(Wrapping::None)
             .ellipsis(Ellipsis::Middle)
             .align_x(iced::alignment::Horizontal::Right)

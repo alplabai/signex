@@ -172,6 +172,12 @@ fn class_list<'a>(
     let mut list = Column::new().spacing(SP.xs);
     for (index, class) in state.classes.iter().enumerate() {
         let selected = index == state.selected;
+        // The selected class is on the `selected` fill: its text takes its inks.
+        let (ink, muted) = if selected {
+            (r.selected_ink, r.selected_ink_muted)
+        } else {
+            (ink, muted)
+        };
         let count = state.pair_count(index) as u32;
         let name = column![
             text(signex_i18n::UserText::new(class.name.clone()))

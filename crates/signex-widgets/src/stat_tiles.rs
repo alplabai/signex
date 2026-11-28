@@ -170,6 +170,11 @@ pub struct StatTileStyle {
     /// Fill of the selected (on) tile.
     pub on_fill: Color,
     pub on_edge: Color,
+    /// Value ink on [`Self::on_fill`], for every tone: a status ink does not
+    /// read on the selected fill.
+    pub on_ink: Color,
+    /// Caption ink on [`Self::on_fill`].
+    pub on_caption: Color,
     pub ink: Color,
     pub caption: Color,
     pub ok: Color,
@@ -189,6 +194,8 @@ impl StatTileStyle {
             edge: to_color(&tokens.border),
             hover: to_color(&tokens.hover),
             on_fill: crate::theme_ext::selected(tokens),
+            on_ink: crate::theme_ext::selected_ink(tokens),
+            on_caption: crate::theme_ext::selected_ink_muted(tokens),
             on_edge: to_color(&tokens.accent),
             ink: to_color(&tokens.text),
             caption: or(ext.ink3, tokens.text_secondary),
@@ -207,6 +214,15 @@ impl StatTileStyle {
             Tone::Info => self.info,
             Tone::Warn => self.warn,
             Tone::Err => self.err,
+        }
+    }
+
+    /// Value and caption ink of a tile in `tone`, lit or not.
+    pub fn inks(&self, tone: Tone, is_on: bool) -> (Color, Color) {
+        if is_on {
+            (self.on_ink, self.on_caption)
+        } else {
+            (self.tone_ink(tone), self.caption)
         }
     }
 
@@ -255,14 +271,14 @@ fn tile<'a, M: Clone + 'a>(
     metrics: StatTileMetrics,
     i18n: &I18n,
 ) -> Element<'a, M> {
-    let ink = style.tone_ink(tile.effective_tone());
+    let (ink, caption) = style.inks(tile.effective_tone(), tile.is_on);
     let is_on = tile.is_on;
     let body: Column<Element<'a, M>> = Column::new()
         .push(value_text(tile.value, ink, metrics, i18n))
         .push(
             text(tile.label)
                 .size(metrics.caption_size)
-                .color(style.caption)
+                .color(caption)
                 .wrapping(Wrapping::None)
                 .ellipsis(Ellipsis::End)
                 .width(Length::Fill)
@@ -403,6 +419,27 @@ mod tests {
         assert_eq!(s.surface(true, true), (s.on_fill, s.on_edge));
         assert_eq!(s.surface(false, false), (s.fill, s.edge));
         assert_eq!(s.on_edge, to_color(&tokens.accent));
+    }
+
+    /// #3245: a lit tile inks its value and caption for the `selected` fill
+    /// in every tone; an unlit tile keeps the tone's ink.
+    #[test]
+    fn a_lit_tile_takes_the_selected_inks_in_every_tone() {
+        use signex_types::theme::SelectedSegmentLook;
+        for id in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
+            for look in [SelectedSegmentLook::Neutral, SelectedSegmentLook::Accent] {
+                let tokens = look.apply(id, theme_tokens(id));
+                let s = StatTileStyle::from_tokens(&tokens);
+                let lit = (
+                    crate::theme_ext::selected_ink(&tokens),
+                    crate::theme_ext::selected_ink_muted(&tokens),
+                );
+                for tone in [Tone::Neutral, Tone::Ok, Tone::Info, Tone::Warn, Tone::Err] {
+                    assert_eq!(s.inks(tone, true), lit, "{id:?} {look:?} {tone:?}");
+                    assert_eq!(s.inks(tone, false), (s.tone_ink(tone), s.caption));
+                }
+            }
+        }
     }
 
     #[test]

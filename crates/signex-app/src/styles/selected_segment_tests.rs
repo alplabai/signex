@@ -133,12 +133,14 @@ fn a_rendered_dark_control_shows_its_chip_apart_from_the_track() {
 }
 
 /// #3245: both looks give every selected state its decided colour in light
-/// and dark, and never the copper wash: Neutral a neutral a step brighter
-/// than the selection, Accent the solid accent with white ink.
+/// and dark, and never the copper wash: Neutral a neutral a step stronger
+/// than the selection (Light #E9E6DF, Caner 2026-11-28) with the hover
+/// colour as its hover glow; Accent the solid accent with white ink and the
+/// accent at 0.25 as its glow (Caner, delegated 2026-11-28).
 #[test]
 fn the_selected_tokens_follow_the_look_in_light_and_dark() {
     for (id, neutral, neutral_ink) in [
-        (ThemeId::GraphiteLight, "#E4E1DA", "#15171A"),
+        (ThemeId::GraphiteLight, "#E9E6DF", "#15171A"),
         (ThemeId::GraphiteDark, "#3D4047", "#FFFFFF"),
     ] {
         let n = resolve(&tokens(id, SelectedSegmentLook::Neutral));
@@ -152,16 +154,19 @@ fn the_selected_tokens_follow_the_look_in_light_and_dark() {
             (a.selected, a.selected_ink),
             (hex("#C2552D"), hex("#FFFFFF"))
         );
+        assert_eq!(n.selected_hover, ti(theme_tokens(id).hover), "{id:?}");
+        assert_eq!(
+            Color {
+                a: 1.0,
+                ..a.selected_hover
+            },
+            a.selected,
+            "{id:?}"
+        );
+        assert!((a.selected_hover.a - 0.25).abs() < 0.01, "{id:?}");
         for r in [n, a] {
             assert_ne!(r.selected, r.accent_soft, "{id:?}");
-            assert_eq!(
-                r.selected_hover,
-                Color {
-                    a: 0.5,
-                    ..r.selected
-                },
-                "{id:?}"
-            );
+            assert_ne!(r.selected_hover, r.accent_soft, "{id:?}");
         }
     }
 }

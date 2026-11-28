@@ -295,6 +295,8 @@ pub struct ResolvedTokens {
     pub selected: Color,
     /// Text on [`Self::selected`].
     pub selected_ink: Color,
+    /// Secondary text on [`Self::selected`].
+    pub selected_ink_muted: Color,
     /// [`Self::selected`] at hover strength: a hover-linked row.
     pub selected_hover: Color,
     /// Fill of a count or status chip or badge.
@@ -366,9 +368,9 @@ pub fn resolve(tokens: &ThemeTokens) -> ResolvedTokens {
         selected_segment_shadow: pick(e.selected_segment_shadow, shadow),
         selected: theme_ext::selected(tokens),
         selected_ink: theme_ext::selected_ink(tokens),
+        selected_ink_muted: theme_ext::selected_ink_muted(tokens),
         selected_hover: theme_ext::selected_hover(tokens),
-        // The neutral pill's colours unless the theme sets its own.
-        chip_neutral: pick(e.chip_neutral, sunken),
-        chip_neutral_ink: pick(e.chip_neutral_ink, ink3),
+        chip_neutral: theme_ext::chip_neutral(tokens),
+        chip_neutral_ink: theme_ext::chip_neutral_ink(tokens),
     }
 }

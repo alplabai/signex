@@ -23,6 +23,17 @@ pub(super) fn view<'a, K, M: Clone + 'a>(
     let m = style.metrics();
     let is_selected = member.is_selected;
     let is_out = member.is_out_of_band();
+    // On the selected fill every text takes its ink; the out-of-band delta
+    // keeps its weight.
+    let (ink, ink4, err) = if is_selected {
+        (
+            style.selected_ink,
+            style.selected_ink_muted,
+            style.selected_ink,
+        )
+    } else {
+        (style.ink, style.ink4, style.err)
+    };
 
     let mut name: Row<Element<'a, M>> = Row::new()
         .spacing(m.column_gap)
@@ -33,7 +44,7 @@ pub(super) fn view<'a, K, M: Clone + 'a>(
             text(member.name.clone())
                 .size(style.text_size)
                 .font(Font::MONOSPACE)
-                .color(style.ink)
+                .color(ink)
                 .wrapping(Wrapping::None)
                 .ellipsis(Ellipsis::End)
                 .boxed(),
@@ -42,7 +53,7 @@ pub(super) fn view<'a, K, M: Clone + 'a>(
         name = name.push(
             text(caption.clone())
                 .size(style.caption_size)
-                .color(style.ink4)
+                .color(ink4)
                 .wrapping(Wrapping::None)
                 .boxed(),
         );
@@ -58,7 +69,7 @@ pub(super) fn view<'a, K, M: Clone + 'a>(
     let delta = text(signed_delta(format, member.delta()))
         .size(style.text_size)
         .font(delta_font)
-        .color(if is_out { style.err } else { style.ink })
+        .color(if is_out { err } else { ink })
         .wrapping(Wrapping::None)
         .width(m.delta_width)
         .align_x(Horizontal::Right);
@@ -111,7 +122,7 @@ pub(super) fn view<'a, K, M: Clone + 'a>(
             };
             crate::button::Style {
                 background: fill.map(Background::Color),
-                text_color: style.ink,
+                text_color: ink,
                 ..crate::button::Style::default()
             }
         });

@@ -205,6 +205,16 @@ pub(super) fn view_grid<'a>(
             super::window::counters::ROWS_BUILT.with(|c| c.set(c.get() + 1));
             let row_id = RowId::from_uuid(r.row_id);
             let is_selected = selected == Some(row_id);
+            // The selected row is on the `selected` fill: its cells take the
+            // `selected` inks.
+            let (cell_ink, cell_muted) = if is_selected {
+                crate::panels::graphite::selected_row_inks(tokens)
+            } else {
+                (
+                    theme_ext::text_primary(tokens),
+                    theme_ext::text_secondary(tokens),
+                )
+            };
             // Lifecycle tinting — deprecated rows render with a faint
             // amber wash so the user spots them at a glance even when
             // they're shown alongside released rows under the
@@ -273,7 +283,7 @@ pub(super) fn view_grid<'a>(
                         text(UserText::new(shown))
                             .size(BROWSER_TEXT_SIZE)
                             .wrapping(iced::widget::text::Wrapping::None)
-                            .color(theme_ext::text_secondary(tokens)),
+                            .color(cell_muted),
                     )
                     .padding([SP.s, 6.0])
                     .width(Length::Fixed(c.width))
@@ -294,7 +304,7 @@ pub(super) fn view_grid<'a>(
                     } else {
                         row_value.clone()
                     };
-                    let color = theme_ext::text_secondary(tokens);
+                    let color = cell_muted;
                     data_row = data_row.push(
                         container(
                             text(UserText::new(fit(label, c.width)))
@@ -318,7 +328,7 @@ pub(super) fn view_grid<'a>(
                             text(UserText::new(fit(prices.text(r), c.width)))
                                 .size(BROWSER_TEXT_SIZE)
                                 .wrapping(iced::widget::text::Wrapping::None)
-                                .color(theme_ext::text_secondary(tokens)),
+                                .color(cell_muted),
                         )
                         .padding([SP.s, 6.0])
                         .width(Length::Fixed(c.width))
@@ -338,7 +348,7 @@ pub(super) fn view_grid<'a>(
                             text(UserText::new(fit(row_value, c.width)))
                                 .size(BROWSER_TEXT_SIZE)
                                 .wrapping(iced::widget::text::Wrapping::None)
-                                .color(theme_ext::text_secondary(tokens)),
+                                .color(cell_muted),
                         )
                         .padding([SP.s, 6.0])
                         .width(Length::Fixed(c.width))
@@ -397,7 +407,7 @@ pub(super) fn view_grid<'a>(
                                 .size(BROWSER_TEXT_SIZE)
                                 .font(look::cell_font(&c.kind))
                                 .wrapping(iced::widget::text::Wrapping::None)
-                                .color(theme_ext::text_secondary(tokens)),
+                                .color(cell_muted),
                         )
                         .padding([SP.s, 6.0])
                         .width(Length::Fixed(c.width))
@@ -413,7 +423,7 @@ pub(super) fn view_grid<'a>(
                 // the cell opens the Edit Component Details modal, which
                 // has both, instead of taking raw text.
                 if let Some(open) = c.kind.measurement_press(r, &lib_pb, table) {
-                    let text_c = theme_ext::text_primary(tokens);
+                    let text_c = cell_ink;
                     let hover = look::hover_fill(tokens);
                     let cell = signex_widgets::button(
                         text(raw(row_value))

@@ -193,6 +193,8 @@ fn editor_style(
     let paper = crate::styles::ti(tokens.paper);
     let ink = crate::styles::ti(tokens.text);
     let accent = crate::styles::ti(tokens.accent);
+    // Text selection keeps the copper wash (#3245 ruling 1).
+    // ast-grep-ignore: no-copper-wash
     let (placeholder, selection) = (r.ink4, r.accent_soft);
     move |_: &iced::Theme, _status| iced::widget::text_input::Style {
         background: iced::Background::Color(paper),
@@ -212,6 +214,8 @@ fn editor_style(
 fn focus_ring_style(
     tokens: &signex_types::theme::ThemeTokens,
 ) -> impl Fn(&iced::Theme) -> container::Style + 'static {
+    // The focus ring keeps the copper wash (#3245).
+    // ast-grep-ignore: no-copper-wash
     let ring = crate::styles::tokens::resolve(tokens).accent_soft;
     move |_: &iced::Theme| container::Style {
         background: Some(iced::Background::Color(ring)),

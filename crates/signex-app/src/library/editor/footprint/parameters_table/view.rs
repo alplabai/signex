@@ -77,6 +77,9 @@ pub(super) struct Look {
     pub(super) error: Color,
     pub(super) warn: Color,
     focus: Color,
+    /// Text on [`Self::focus`], the `selected` fill.
+    focus_ink: Color,
+    focus_muted: Color,
     pub(super) line: Color,
 }
 
@@ -90,7 +93,23 @@ impl Look {
             error: theme_ext::error_color(tokens),
             warn: theme_ext::warning_color(tokens),
             focus: r.selected,
+            focus_ink: r.selected_ink,
+            focus_muted: r.selected_ink_muted,
             line: theme_ext::border_color(tokens),
+        }
+    }
+}
+
+impl Look {
+    /// This look with its inks for text on the focused row's fill.
+    fn on_focus(self) -> Self {
+        Self {
+            ink: self.focus_ink,
+            muted: self.focus_muted,
+            name: self.focus_ink,
+            error: self.focus_ink,
+            warn: self.focus_ink,
+            ..self
         }
     }
 }
@@ -266,19 +285,22 @@ fn row_view<'a>(
     i18n: &I18n,
 ) -> Element<'a, LibraryMessage> {
     let focused = table.focus.as_deref() == Some(row.name.as_str());
+    // The focused row is on the `selected` fill: its own cells take its
+    // inks; the menus under it keep theirs.
+    let cells = if focused { look.on_focus() } else { look };
     let main = row![
-        name_cell(row, table, send, look, tokens, i18n),
-        expression_cell(row, send, look, tokens, i18n),
-        value_cell(row, table, look, i18n),
-        unit_cell(row, table, look, i18n),
+        name_cell(row, table, send, cells, tokens, i18n),
+        expression_cell(row, send, cells, tokens, i18n),
+        value_cell(row, table, cells, i18n),
+        unit_cell(row, table, cells, i18n),
         text(used_by_text(&row.uses, i18n))
             .size(TS.caption)
-            .color(look.muted)
+            .color(cells.muted)
             .width(Length::Fill),
         button(
             text(t!(i18n, ids::SKETCH_PARAMETERS_ROW_MENU))
                 .size(TS.body)
-                .color(look.ink)
+                .color(cells.ink)
                 .align_x(iced::alignment::Horizontal::Center)
                 .width(Length::Fill),
         )

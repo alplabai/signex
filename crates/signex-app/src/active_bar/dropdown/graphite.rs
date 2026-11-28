@@ -212,7 +212,7 @@ mod tests {
         let id = ThemeId::GraphiteLight;
         let t = theme_tokens(id);
         let on = ChipPaint::of(&t, true, false);
-        assert_eq!(on.fill.map(hex), Some([0xE4, 0xE1, 0xDA]));
+        assert_eq!(on.fill.map(hex), Some([0xE9, 0xE6, 0xDF]));
         assert_eq!(hex(on.ink), [0x15, 0x17, 0x1A]);
         assert_eq!(hex(on.border), [0xC2, 0x55, 0x2D]);
         let accent = ChipPaint::of(&SelectedSegmentLook::Accent.apply(id, t), true, false);
