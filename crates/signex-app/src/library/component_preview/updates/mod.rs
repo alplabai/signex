@@ -124,8 +124,8 @@ fn route_inline_edit(state: &mut ComponentPreviewState, msg: EditorMsg) {
             slot,
         } => measurement::pick_prefix(state, name, unit, prefix, slot),
         EditorMsg::ParamUnitPicked { name, unit } => measurement::pick_unit(state, name, unit),
-        EditorMsg::ParamUnitMenuOpened { name } => state.params_unit_menu = Some(name),
-        EditorMsg::ParamUnitMenuDismissed => state.params_unit_menu = None,
+        EditorMsg::ParamUnitMenuOpened { name } => state.gui.params_unit_menu = Some(name),
+        EditorMsg::ParamUnitMenuDismissed => state.gui.params_unit_menu = None,
         EditorMsg::ParamSetBool { name, value } => parameters::set_bool(state, name, value),
         EditorMsg::ParamRemove { name } => parameters::remove(state, name),
         EditorMsg::ParamNewNameChanged(name) => {

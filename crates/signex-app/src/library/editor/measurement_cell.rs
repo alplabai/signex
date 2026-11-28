@@ -202,7 +202,7 @@ impl RowEvents<'_> {
         UnitMenu {
             selected,
             offers_no_unit,
-            is_open: self.state.params_unit_menu.as_deref() == Some(self.name),
+            is_open: self.state.gui.params_unit_menu.as_deref() == Some(self.name),
             on_open: self.event(EditorMsg::ParamUnitMenuOpened {
                 name: self.name.to_string(),
             }),

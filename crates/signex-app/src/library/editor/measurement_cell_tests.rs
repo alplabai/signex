@@ -47,7 +47,7 @@ fn editor_with(name: &str, value: ParamValue) -> ComponentPreviewState {
         content_hash: [0u8; 32],
         server_revision: None,
     };
-    ComponentPreviewState::from_row(PathBuf::from("test.snxlib"), "generics".into(), row)
+    ComponentPreviewState::from_row(row)
 }
 
 fn ohms(value: f64) -> ParamValue {
@@ -68,11 +68,13 @@ fn slot(name: &str, unit: &str) -> ParamSlot {
     }
 }
 
+/// The editor's address: the library and table are the editor map's key,
+/// not part of the editor state.
 fn address(state: &ComponentPreviewState) -> EditorAddress {
     EditorAddress::new(
-        state.library_path.clone(),
-        state.table.clone(),
-        signex_library::RowId(state.row.row_id),
+        PathBuf::from("test.snxlib"),
+        "generics".into(),
+        signex_library::RowId(state.draft.row.row_id),
     )
 }
 
@@ -188,11 +190,11 @@ fn the_menu_closes_on_a_dismiss_or_a_pick() {
     let open = |state: &mut ComponentPreviewState| {
         let name = "value".to_string();
         apply_inline_edit(state, EditorMsg::ParamUnitMenuOpened { name });
-        assert_eq!(state.params_unit_menu.as_deref(), Some("value"));
+        assert_eq!(state.gui.params_unit_menu.as_deref(), Some("value"));
     };
     open(&mut state);
     apply_inline_edit(&mut state, EditorMsg::ParamUnitMenuDismissed);
-    assert_eq!(state.params_unit_menu, None);
+    assert_eq!(state.gui.params_unit_menu, None);
 
     open(&mut state);
     let prefix = EditorMsg::ParamPrefixPicked {
@@ -202,8 +204,8 @@ fn the_menu_closes_on_a_dismiss_or_a_pick() {
         slot: None,
     };
     apply_inline_edit(&mut state, prefix);
-    assert_eq!(state.params_unit_menu, None);
-    let stored = state.row.parameters.get("value");
+    assert_eq!(state.gui.params_unit_menu, None);
+    let stored = state.draft.row.parameters.get("value");
     assert!(
         matches!(stored, Some(ParamValue::Measurement { value, unit })
             if (value - 4.7e6).abs() < 1.0 && unit == "ohm"),
@@ -216,5 +218,5 @@ fn the_menu_closes_on_a_dismiss_or_a_pick() {
         unit: "F".into(),
     };
     apply_inline_edit(&mut state, unit);
-    assert_eq!(state.params_unit_menu, None);
+    assert_eq!(state.gui.params_unit_menu, None);
 }

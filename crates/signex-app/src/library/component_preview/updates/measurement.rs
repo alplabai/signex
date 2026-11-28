@@ -141,7 +141,7 @@ pub(super) fn pick_prefix(
     prefix: SiPrefix,
     slot: Option<ParamSlot>,
 ) {
-    state.params_unit_menu = None;
+    state.gui.params_unit_menu = None;
     if let Some(slot) = slot {
         state.gui.params_slot.insert(name.clone(), slot);
     }
@@ -182,7 +182,7 @@ pub(super) fn pick_prefix(
 /// number as shown and its prefix, so 4.7 k stays 4.7 k in the new unit.
 /// Picking the unit the row already has changes nothing.
 pub(super) fn pick_unit(state: &mut ComponentPreviewState, name: String, unit: String) {
-    state.params_unit_menu = None;
+    state.gui.params_unit_menu = None;
     let Some(new_unit) = Unit::from_alias(unit.trim()) else {
         return;
     };

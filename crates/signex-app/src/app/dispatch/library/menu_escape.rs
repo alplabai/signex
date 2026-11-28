@@ -20,7 +20,7 @@ impl Signex {
                     self.library
                         .editors
                         .get_mut(&address)
-                        .is_some_and(|e| e.params_unit_menu.take().is_some())
+                        .is_some_and(|e| e.gui.params_unit_menu.take().is_some())
                 })
             }
             InputTarget::Main => self.close_main_window_menu(),
@@ -54,7 +54,7 @@ impl Signex {
             .editors
             .iter_mut()
             .filter(|(address, _)| !in_windows.contains(address))
-            .any(|(_, e)| e.params_unit_menu.take().is_some())
+            .any(|(_, e)| e.gui.params_unit_menu.take().is_some())
     }
 }
 

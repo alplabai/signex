@@ -605,10 +605,11 @@ mod tests {
         tab: PreviewTab,
         state: &ComponentPreviewState,
         libraries: &[LibraryState; 2],
+        root: &std::path::Path,
     ) -> [Option<(String, crate::styles::PillTone)>; 2] {
         [
-            graphite_badge(tab, state, &libraries[0]),
-            graphite_badge(tab, state, &libraries[1]),
+            graphite_badge(tab, state, &libraries[0], root),
+            graphite_badge(tab, state, &libraries[1], root),
         ]
     }
 
@@ -620,32 +621,30 @@ mod tests {
         let (_dir, root, libraries) = editable_and_read_only();
 
         // Parameters: the missing required slots of the class template.
-        let mut state = preview_with("RES-0001", "resistor");
-        state.library_path = root.clone();
-        let library_id = params::library_id_of(&state, &libraries[0]).expect("mounted");
+        let state = preview_with("RES-0001", "resistor");
+        let library_id = params::library_id_of(&root, &libraries[0]).expect("mounted");
         let missing = missing_required_in(
             &libraries[0].template_registry,
             library_id,
             "resistor",
-            &state.row.parameters,
+            &state.draft.row.parameters,
         );
         assert!(missing > 0, "the resistor template requires slots");
         let want = Some((missing.to_string(), PillTone::Err));
         assert_eq!(
-            badges_in_both(PreviewTab::Parameters, &state, &libraries),
+            badges_in_both(PreviewTab::Parameters, &state, &libraries, &root),
             [want.clone(), want]
         );
 
         // Parameters: else how many parameters the row has.
         let mut state = preview_with("RES-0002", "");
-        state.library_path = root.clone();
-        state.row.parameters.insert(
+        state.draft.row.parameters.insert(
             "tolerance".into(),
             signex_library::ParamValue::Text("1%".into()),
         );
         let want = Some(("1".to_string(), PillTone::Neutral));
         assert_eq!(
-            badges_in_both(PreviewTab::Parameters, &state, &libraries),
+            badges_in_both(PreviewTab::Parameters, &state, &libraries, &root),
             [want.clone(), want]
         );
 
@@ -655,10 +654,10 @@ mod tests {
             signex_library::SymbolPin::new("1", "A"),
             signex_library::SymbolPin::new("2", "B"),
         ];
-        state.symbol = Some(symbol);
+        state.gui.symbol = Some(symbol);
         let want = Some(("0/2".to_string(), PillTone::Warn));
         assert_eq!(
-            badges_in_both(PreviewTab::PinMap, &state, &libraries),
+            badges_in_both(PreviewTab::PinMap, &state, &libraries, &root),
             [want.clone(), want]
         );
 
@@ -666,10 +665,10 @@ mod tests {
         let (library, symbol) = (uuid::Uuid::now_v7(), uuid::Uuid::now_v7());
         let elsewhere = signex_library::PrimitiveRef::new(library, symbol);
         let alternate = signex_library::AlternateSymbol::new(elsewhere, "", "IEC");
-        state.row.alternate_symbols.push(alternate);
+        state.draft.row.alternate_symbols.push(alternate);
         let want = Some(("1".to_string(), PillTone::Neutral));
         assert_eq!(
-            badges_in_both(PreviewTab::Alternates, &state, &libraries),
+            badges_in_both(PreviewTab::Alternates, &state, &libraries, &root),
             [want.clone(), want]
         );
     }
