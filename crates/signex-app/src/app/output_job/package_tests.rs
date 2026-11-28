@@ -410,7 +410,12 @@ fn an_output_named_as_a_design_file_with_a_trailing_dot_is_refused() {
             let now = std::fs::read_to_string(dir.path().join(path)).unwrap();
             assert_eq!(now, text, "{file}: {path} is kept");
         }
-        assert!(!dir.path().join(file).exists(), "{file}: nothing written");
+        // Read the folder, not `exists()`: Windows resolves `main.snxsch.`
+        // to `main.snxsch`, which is there by design.
+        let written = std::fs::read_dir(dir.path())
+            .unwrap()
+            .any(|entry| entry.unwrap().file_name() == file);
+        assert!(!written, "{file}: nothing written");
     }
 }
 
