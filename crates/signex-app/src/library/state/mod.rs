@@ -29,8 +29,8 @@ use std::sync::Arc;
 
 use signex_library::{
     ComponentRow, ComponentSummary, DistributorSource, Footprint, LibraryAdapter, LibraryError,
-    LibrarySet, LocalGitAdapter, PrimitiveKind, PrimitiveSummary, RowId, SimModel, Symbol,
-    TemplateRegistry, UseSite, WhereUsedIndex,
+    LibrarySet, LocalGitAdapter, PrimitiveKind, PrimitiveSummary, RowId, Symbol, TemplateRegistry,
+    UseSite, WhereUsedIndex,
 };
 use signex_types::coord::Unit;
 
@@ -1083,6 +1083,7 @@ mod refresh;
 #[cfg(test)]
 mod refresh_tests;
 mod relocate;
+mod row_draft;
 #[cfg(test)]
 mod scale_bench_tests;
 mod stock_copy;
@@ -1112,6 +1113,7 @@ pub use preview::*;
 pub use preview_history::{EditScope, RowHistory};
 pub use refresh::{LibrarySnapshot, RefreshFinish, RefreshStart};
 pub use relocate::rebase_path;
+pub use row_draft::RowDraft;
 pub use stock_copy::STOCK_LIBRARY_ID;
 pub use symbol_choice::SymbolChoiceRequests;
 pub use uncommitted::{CommitNowReport, UncommittedState};

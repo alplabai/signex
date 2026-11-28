@@ -117,7 +117,12 @@ fn the_parameters_badge_is_the_same_in_a_read_only_library() {
     let badge = |read_only| {
         let (_dir, address, app) = opened(read_only);
         let state = &app.library.editors[&address];
-        graphite_badge(PreviewTab::Parameters, state, &app.library)
+        graphite_badge(
+            PreviewTab::Parameters,
+            state,
+            &app.library,
+            &address.library_path,
+        )
     };
     let editable = badge(false);
     assert_eq!(editable, Some(("3".to_string(), PillTone::Err)));

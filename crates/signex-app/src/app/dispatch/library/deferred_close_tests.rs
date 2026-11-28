@@ -44,14 +44,14 @@ fn a_dirty_editor_opened_while_the_close_waits_is_kept_and_the_user_is_asked() {
 
     let address = f.open_preview(1);
     let editor = f.app.library.editors.get_mut(&address).unwrap();
-    editor.row.description = "typed while the close waited".into();
-    editor.dirty = true;
+    editor.draft.row.description = "typed while the close waited".into();
+    editor.draft.dirty = true;
 
     finish(&mut f.app, write);
 
     assert!(!closed(&f), "a dirty editor holds the close");
     assert_eq!(
-        f.app.library.editors[&address].row.description, "typed while the close waited",
+        f.app.library.editors[&address].draft.row.description, "typed while the close waited",
         "the unsaved edit survives"
     );
     let confirm = f
@@ -104,7 +104,7 @@ fn reopening_a_library_cancels_its_pending_close() {
 fn a_discard_all_close_does_not_ask_again_when_it_completes() {
     let mut f = fixture();
     let address = f.open_preview(0);
-    f.app.library.editors.get_mut(&address).unwrap().dirty = true;
+    f.app.library.editors.get_mut(&address).unwrap().draft.dirty = true;
     let write = start_cell_edit(&mut f);
     request_close(&mut f);
     send(
@@ -172,7 +172,7 @@ fn cancel_in_the_close_prompt_cancels_a_waiting_close() {
     let write = start_cell_edit(&mut f);
     request_close(&mut f);
     let address = f.open_preview(1);
-    f.app.library.editors.get_mut(&address).unwrap().dirty = true;
+    f.app.library.editors.get_mut(&address).unwrap().draft.dirty = true;
     request_close(&mut f);
     assert!(f.app.library.close_library_confirm.is_some(), "asked");
     send(

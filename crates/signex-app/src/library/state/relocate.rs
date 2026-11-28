@@ -89,9 +89,8 @@ impl LibraryState {
         let editors = std::mem::take(&mut self.editors);
         self.editors = editors
             .into_iter()
-            .map(|(mut key, mut state)| {
+            .map(|(mut key, state)| {
                 rebase_address(&mut key, old, new);
-                state.library_path = rebased_or_same(&state.library_path, old, new);
                 (key, state)
             })
             .collect::<HashMap<_, _>>();

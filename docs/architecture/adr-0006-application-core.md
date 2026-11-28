@@ -328,7 +328,7 @@ Apply it per value, not per struct.
 2. Is it one actor's unfinished change, such as a typed preview or a drag? Then it is core only as a port operation with begin, commit and cancel that the core settles itself before the next command or save (#3194). Otherwise it is adapter state.
 3. Anything else is adapter state. If a port call needs the value, the adapter passes it as an argument. A value that can be rebuilt from a query or from events is a projection.
 
-Under this test, the view types in `app/core/` today move out: block diagram view state (#3169), the Variant Manager UI, row drag, the rule editor filter and tabs, the drawing field edit, the command log filters and `PinSelectionMode`. In `DocumentTimes` the clock becomes an argument and formatting moves to the adapter. `CompiledResult.miniatures` leaves the core result.
+Under this test, the view types in `app/core/` today move out: block diagram view state (#3169, done), the Variant Manager UI, row drag, the rule editor filter and tabs, the drawing field edit, the command log filters and `PinSelectionMode`. In `DocumentTimes` the clock becomes an argument and formatting moves to the adapter. `CompiledResult.miniatures` leaves the core result.
 
 ### Sources
 

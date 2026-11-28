@@ -146,11 +146,8 @@ fn save_on_a_typo_writes_the_value_from_before_the_edit() {
     type_width(&mut app, "45x");
     let task = app.update(Message::Menu(MenuMessage::command("save_document")));
     settle(&mut app, task);
-    let written = recorder.0.lock().unwrap().last().cloned();
-    if let Some(bytes) = written {
-        let saved = signex_types::format::SnxSchematic::parse(&bytes).expect("reopens");
-        assert_eq!(rect_width(&saved.sheet), SAVED_WIDTH);
-    }
+    assert_eq!(recorder.0.lock().unwrap().len(), 1, "the save writes once");
+    assert_eq!(written_width(&recorder), SAVED_WIDTH);
     assert_eq!(width_in_engine(&app, &sheet), SAVED_WIDTH);
     assert_eq!(app.document_state.engines[&sheet].live_edit_drawing(), None);
     assert!(!app.document_state.engines[&sheet].can_undo());

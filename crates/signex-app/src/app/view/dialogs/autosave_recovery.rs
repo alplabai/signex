@@ -284,7 +284,7 @@ impl Signex {
             .find(|(address, _)| address.synthetic_tab_path() == offer.path)
             .map(|(address, editor)| {
                 (
-                    editor.row.internal_pn.as_str().to_string(),
+                    editor.draft.row.internal_pn.as_str().to_string(),
                     self.library.library_label(&address.library_path),
                 )
             })

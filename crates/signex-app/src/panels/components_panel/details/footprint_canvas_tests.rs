@@ -670,16 +670,16 @@ fn silk_outside_the_pads_is_fitted_into_the_box() {
 fn component_preview_dialog_keeps_the_preview_model_in_step() {
     use crate::library::component_preview::test_row;
     use crate::library::state::ComponentPreviewState;
-    let mut state =
-        ComponentPreviewState::from_row(std::path::PathBuf::new(), "T".into(), test_row());
-    assert!(state.footprint_preview().is_none());
-    state.set_footprint(Some(fixture()));
+    let mut state = ComponentPreviewState::from_row(test_row());
+    assert!(state.gui.footprint_preview().is_none());
+    state.gui.set_footprint(Some(fixture()));
     let model = state
+        .gui
         .footprint_preview()
         .expect("model built with footprint");
     assert_eq!(model.pads().len(), 3);
-    state.set_footprint(None);
-    assert!(state.footprint_preview().is_none());
+    state.gui.set_footprint(None);
+    assert!(state.gui.footprint_preview().is_none());
 }
 
 fn over_canvas() -> mouse::Cursor {

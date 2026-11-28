@@ -160,23 +160,24 @@ fn can_add(new_name: &str) -> bool {
 fn resolve_template<'a>(
     state: &ComponentPreviewState,
     library_state: &'a LibraryState,
+    library_path: &std::path::Path,
 ) -> Option<&'a ParameterTemplate> {
-    let class = state.row.class.as_str();
+    let class = state.draft.row.class.as_str();
     if class.trim().is_empty() {
         return None;
     }
-    let library_id = library_id_of(state, library_state)?;
+    let library_id = library_id_of(library_path, library_state)?;
     library_state.template_registry.resolve(library_id, class)
 }
 
 pub(super) fn library_id_of(
-    state: &ComponentPreviewState,
+    library_path: &std::path::Path,
     library_state: &LibraryState,
 ) -> Option<uuid::Uuid> {
     library_state
         .open_libraries
         .iter()
-        .find(|lib| lib.root == state.library_path)
+        .find(|lib| lib.root == library_path)
         .map(|lib| lib.library_id)
 }
 
@@ -197,13 +198,18 @@ fn violation_text(v: &TemplateViolation) -> Option<(&str, String)> {
 fn slot_problems(
     state: &ComponentPreviewState,
     library_state: &LibraryState,
+    library_path: &std::path::Path,
 ) -> std::collections::BTreeMap<String, String> {
-    let Some(library_id) = library_id_of(state, library_state) else {
+    let Some(library_id) = library_id_of(library_path, library_state) else {
         return Default::default();
     };
     library_state
         .template_registry
-        .validate_params(library_id, state.row.class.as_str(), &state.row.parameters)
+        .validate_params(
+            library_id,
+            state.draft.row.class.as_str(),
+            &state.draft.row.parameters,
+        )
         .iter()
         .filter_map(violation_text)
         .map(|(name, why)| (name.to_string(), why))
@@ -217,17 +223,17 @@ pub fn view<'a>(
     i18n: &I18n,
     address: EditorAddress,
 ) -> Element<'a, LibraryMessage> {
-    let template = resolve_template(state, library_state);
-    let problems = slot_problems(state, library_state);
+    let template = resolve_template(state, library_state, &address.library_path);
+    let problems = slot_problems(state, library_state, &address.library_path);
 
     let class_note = text(raw(class_label(
-        state.row.class.as_str(),
+        state.draft.row.class.as_str(),
         template.is_some(),
     )))
     .size(TS.body)
     .color(theme_ext::text_secondary(tokens));
 
-    let specs = row_specs(template, &state.row.parameters);
+    let specs = row_specs(template, &state.draft.row.parameters);
     let mut grid: Column<Element<'a, LibraryMessage>> =
         column![kit::table_header(&COLUMNS, i18n, tokens)];
     if specs.is_empty() {
@@ -281,7 +287,7 @@ fn param_row<'a>(
     let muted = theme_ext::text_secondary(tokens);
     let text_c = theme_ext::text_primary(tokens);
     let name = spec.name;
-    let value = state.row.parameters.get(name);
+    let value = state.draft.row.parameters.get(name);
 
     let (kind, unit) = match (spec.slot, value) {
         (Some(slot), _) => (slot.kind, slot.unit.clone()),
@@ -414,7 +420,7 @@ fn text_cell<'a>(
     name: &str,
     address: &EditorAddress,
 ) -> Element<'a, LibraryMessage> {
-    let value = match state.row.parameters.get(name) {
+    let value = match state.draft.row.parameters.get(name) {
         Some(ParamValue::Text(s)) => s.clone(),
         Some(ParamValue::Number(n)) => n.to_string(),
         Some(ParamValue::Bool(b)) => b.to_string(),
@@ -445,13 +451,16 @@ fn number_cell<'a>(
 ) -> Element<'a, LibraryMessage> {
     // The per-row String buffer wins over `f64::to_string()` on every
     // keystroke: the buffer is what the user is typing.
-    let buf = state.params_edit_buf.get(name).cloned().unwrap_or_else(|| {
-        match state.row.parameters.get(name) {
+    let buf = state
+        .gui
+        .params_edit_buf
+        .get(name)
+        .cloned()
+        .unwrap_or_else(|| match state.draft.row.parameters.get(name) {
             Some(ParamValue::Number(n)) => n.to_string(),
             Some(other) => display_param(other),
             None => String::new(),
-        }
-    });
+        });
     let (input_address, input_name) = (address.clone(), name.to_string());
     let (submit_address, submit_name) = (address.clone(), name.to_string());
     text_input(raw(""), buf)
@@ -478,7 +487,10 @@ fn bool_cell<'a>(
     name: &str,
     address: &EditorAddress,
 ) -> Element<'a, LibraryMessage> {
-    let checked = matches!(state.row.parameters.get(name), Some(ParamValue::Bool(true)));
+    let checked = matches!(
+        state.draft.row.parameters.get(name),
+        Some(ParamValue::Bool(true))
+    );
     let address = address.clone();
     let name = name.to_string();
     signex_widgets::checkbox(checked)
@@ -514,14 +526,14 @@ fn add_custom_card<'a>(
 ) -> Element<'a, LibraryMessage> {
     let name_input = {
         let address = address.clone();
-        text_input(raw("Parameter name"), &state.new_param_name)
+        text_input(raw("Parameter name"), &state.gui.new_param_name)
             .on_input(move |s| editor_event(&address, EditorMsg::ParamNewNameChanged(s)))
             .padding([SP.s, SP.m])
             .size(TS.body)
             .width(Length::FillPortion(3))
             .boxed()
     };
-    let enabled = can_add(&state.new_param_name);
+    let enabled = can_add(&state.gui.new_param_name);
     let kind_button = |label: &'static str, kind: ParamKindMsg| -> Element<'a, LibraryMessage> {
         kit::secondary_button(
             label,

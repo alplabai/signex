@@ -102,8 +102,8 @@ fn app_with_row_and_symbol(stored: u64, read: u64) -> (Signex, EditorAddress, Sy
         alternate_supply: Default::default(),
         provenance: Default::default(),
     });
-    let mut preview = ComponentPreviewState::from_row(root, TABLE.into(), row);
-    preview.dirty = true;
+    let mut preview = ComponentPreviewState::from_row(row);
+    preview.draft.dirty = true;
     app.library.editors.insert(address.clone(), preview);
     (app, address, symbol)
 }
@@ -120,12 +120,13 @@ fn saving_twice_in_a_row_moves_the_base_revision_on() {
 
     run_write(&mut app, task);
     assert!(app.document_view.error_notice.is_none());
-    assert_eq!(editor(&app, &address).row.server_revision, Some(2));
+    assert_eq!(editor(&app, &address).draft.row.server_revision, Some(2));
 
     app.library
         .editors
         .get_mut(&address)
         .expect("editor open")
+        .draft
         .dirty = true;
     let task = app.handle_save_row(&address);
     run_write(&mut app, task);
@@ -133,7 +134,7 @@ fn saving_twice_in_a_row_moves_the_base_revision_on() {
         app.document_view.error_notice.is_none(),
         "our own earlier save must not make the next one stale"
     );
-    assert_eq!(editor(&app, &address).row.server_revision, Some(3));
+    assert_eq!(editor(&app, &address).draft.row.server_revision, Some(3));
 }
 
 #[test]
@@ -157,7 +158,7 @@ fn a_stale_preview_save_is_refused_visibly_and_keeps_the_edit() {
         "{}",
         notice.detail.render_en_us()
     );
-    assert!(editor(&app, &address).dirty, "the edit is kept");
+    assert!(editor(&app, &address).draft.dirty, "the edit is kept");
 }
 
 #[test]
@@ -219,16 +220,16 @@ fn stored_pn(app: &Signex, address: &EditorAddress) -> String {
 #[test]
 fn a_clean_preview_follows_a_browser_cell_commit_in_content_and_revision() {
     let (mut app, address) = app_with_row(1, 1);
-    app.library.editors.get_mut(&address).unwrap().dirty = false;
+    app.library.editors.get_mut(&address).unwrap().draft.dirty = false;
 
     commit_cell(&mut app, &address, "R-115b");
     let task = app.land_pending_refresh(&address.library_path);
     crate::app::path_ops::settle_task(&mut app, task);
 
     let preview = editor(&app, &address);
-    assert_eq!(preview.row.internal_pn.as_str(), "R-115b");
-    assert_eq!(preview.row.server_revision, Some(2));
-    assert!(!preview.dirty);
+    assert_eq!(preview.draft.row.internal_pn.as_str(), "R-115b");
+    assert_eq!(preview.draft.row.server_revision, Some(2));
+    assert!(!preview.draft.dirty);
 }
 
 #[test]
@@ -236,7 +237,7 @@ fn a_dirty_preview_cannot_overwrite_a_browser_cell_commit() {
     let (mut app, address) = app_with_row(1, 1);
 
     commit_cell(&mut app, &address, "R-115b");
-    assert_eq!(editor(&app, &address).row.server_revision, Some(1));
+    assert_eq!(editor(&app, &address).draft.row.server_revision, Some(1));
 
     let task = app.handle_save_row(&address);
 
@@ -244,8 +245,8 @@ fn a_dirty_preview_cannot_overwrite_a_browser_cell_commit() {
 
     assert!(app.document_view.error_notice.is_some(), "save refused");
     assert_eq!(stored_pn(&app, &address), "R-115b", "browser edit survives");
-    assert!(editor(&app, &address).dirty, "the draft is kept");
-    assert!(editor(&app, &address).stale_base);
+    assert!(editor(&app, &address).draft.dirty, "the draft is kept");
+    assert!(editor(&app, &address).draft.stale_base);
 }
 
 #[test]
@@ -260,14 +261,17 @@ fn reload_from_server_confirms_before_it_drops_a_dirty_draft() {
     let task = app.handle_editor_event(a, m);
     run_write(&mut app, task);
     let preview = editor(&app, &address);
-    assert!(preview.reload_confirming && preview.dirty, "asks first");
-    assert_eq!(preview.row.internal_pn.as_str(), "R-115");
+    assert!(
+        preview.gui.reload_confirming && preview.draft.dirty,
+        "asks first"
+    );
+    assert_eq!(preview.draft.row.internal_pn.as_str(), "R-115");
 
     let (a, m) = msg(EditorMsg::ReloadCancelled);
     let task = app.handle_editor_event(a, m);
     run_write(&mut app, task);
-    assert!(!editor(&app, &address).reload_confirming);
-    assert!(editor(&app, &address).dirty);
+    assert!(!editor(&app, &address).gui.reload_confirming);
+    assert!(editor(&app, &address).draft.dirty);
 
     let (a, m) = msg(EditorMsg::ReloadRequested);
     let task = app.handle_editor_event(a, m);
@@ -276,11 +280,11 @@ fn reload_from_server_confirms_before_it_drops_a_dirty_draft() {
     let task = app.handle_editor_event(a, m);
     crate::app::path_ops::settle_task(&mut app, task);
     let preview = editor(&app, &address);
-    assert_eq!(preview.row.internal_pn.as_str(), "R-115b");
-    assert_eq!(preview.row.server_revision, Some(2));
-    assert!(!preview.dirty && !preview.stale_base);
+    assert_eq!(preview.draft.row.internal_pn.as_str(), "R-115b");
+    assert_eq!(preview.draft.row.server_revision, Some(2));
+    assert!(!preview.draft.dirty && !preview.draft.stale_base);
 
-    app.library.editors.get_mut(&address).unwrap().dirty = true;
+    app.library.editors.get_mut(&address).unwrap().draft.dirty = true;
     app.document_view.error_notice = None;
     let task = app.handle_save_row(&address);
     run_write(&mut app, task);
@@ -307,7 +311,7 @@ fn a_cascade_refreshes_a_clean_preview_and_rebases_a_dirty_one() {
         .unwrap()
         .library_id;
     // The cascade rewrote the row on the server.
-    let mut bumped = editor(&app, &address).row.clone();
+    let mut bumped = editor(&app, &address).draft.row.clone();
     bumped.symbol_version = "9.9.9".into();
     app.library
         .set
@@ -323,24 +327,25 @@ fn a_cascade_refreshes_a_clean_preview_and_rebases_a_dirty_one() {
         .editors
         .get_mut(&address)
         .unwrap()
+        .draft
         .row
         .description = "Mine".into();
     let task = app.refresh_editors_after_cascade(&inside, &[address.row_id]);
     crate::app::path_ops::settle_task(&mut app, task);
-    assert_eq!(editor(&app, &address).row.description, "Mine");
-    assert_eq!(editor(&app, &address).row.server_revision, Some(2));
+    assert_eq!(editor(&app, &address).draft.row.description, "Mine");
+    assert_eq!(editor(&app, &address).draft.row.server_revision, Some(2));
     let task = app.handle_save_row(&address);
     run_write(&mut app, task);
     assert!(app.document_view.error_notice.is_none());
 
     // Clean: follows the cascade.
-    app.library.editors.get_mut(&address).unwrap().dirty = false;
+    app.library.editors.get_mut(&address).unwrap().draft.dirty = false;
     let task = app.refresh_editors_after_cascade(&inside, &[address.row_id]);
     crate::app::path_ops::settle_task(&mut app, task);
     let preview = editor(&app, &address);
-    assert_eq!(preview.row.symbol_version, "9.9.9");
+    assert_eq!(preview.draft.row.symbol_version, "9.9.9");
     assert_eq!(
-        preview.row.server_revision,
+        preview.draft.row.server_revision,
         Some(3),
         "after the rebased save"
     );
@@ -352,7 +357,7 @@ fn the_edit_modal_reloads_the_stored_row_after_a_stale_refusal() {
     let (mut app, address) = app_with_row(2, 1);
     let library_path: PathBuf = address.library_path.clone();
     let mut browser = crate::library::state::LibraryBrowserState::new(library_path.clone());
-    let mut draft = editor(&app, &address).row.clone();
+    let mut draft = editor(&app, &address).draft.row.clone();
     draft.internal_pn = signex_library::InternalPn::new("mine");
     browser.edit_modal = Some(crate::library::state::EditRowModalState::new(
         address.clone(),
@@ -394,23 +399,26 @@ fn a_preview_with_a_half_typed_value_is_not_reloaded_over() {
     let (mut app, address) = app_with_row(1, 1);
     {
         let preview = app.library.editors.get_mut(&address).unwrap();
-        preview.dirty = false;
-        preview.params_edit_buf.insert("tcr".into(), "4.".into());
+        preview.draft.dirty = false;
+        preview
+            .gui
+            .params_edit_buf
+            .insert("tcr".into(), "4.".into());
     }
 
     commit_cell(&mut app, &address, "R-115b");
 
     let preview = editor(&app, &address);
     assert_eq!(
-        preview.row.internal_pn.as_str(),
+        preview.draft.row.internal_pn.as_str(),
         "R-115",
         "typed value kept"
     );
     assert_eq!(
-        preview.params_edit_buf.get("tcr").map(String::as_str),
+        preview.gui.params_edit_buf.get("tcr").map(String::as_str),
         Some("4.")
     );
-    assert_eq!(preview.row.server_revision, Some(1));
+    assert_eq!(preview.draft.row.server_revision, Some(1));
 }
 
 #[test]
@@ -425,8 +433,8 @@ fn a_stale_primitive_bind_from_the_preview_offers_the_reload() {
 
     run_write(&mut app, task);
 
-    assert!(editor(&app, &address).stale_base);
-    assert_eq!(editor(&app, &address).row.server_revision, Some(1));
+    assert!(editor(&app, &address).draft.stale_base);
+    assert_eq!(editor(&app, &address).draft.row.server_revision, Some(1));
 }
 
 /// An off-thread symbol save that reports the rows its cascade moved.
@@ -462,7 +470,7 @@ fn an_off_thread_save_refreshes_the_previews_of_the_rows_it_cascaded() {
         .library_at(&address.library_path)
         .unwrap()
         .library_id;
-    let mut bumped = editor(&app, &address).row.clone();
+    let mut bumped = editor(&app, &address).draft.row.clone();
     bumped.symbol_version = "9.9.9".into();
     app.library
         .set
@@ -479,6 +487,7 @@ fn an_off_thread_save_refreshes_the_previews_of_the_rows_it_cascaded() {
         .editors
         .get_mut(&address)
         .unwrap()
+        .draft
         .row
         .description = "Mine".into();
     let task = app.handle_primitive_saved(primitive_saved_with_cascade(
@@ -487,10 +496,10 @@ fn an_off_thread_save_refreshes_the_previews_of_the_rows_it_cascaded() {
     ));
     crate::app::path_ops::settle_task(&mut app, task);
     let preview = editor(&app, &address);
-    assert_eq!(preview.row.description, "Mine", "the edit is kept");
-    assert!(preview.dirty);
-    assert_eq!(preview.row.server_revision, Some(2));
-    assert_eq!(preview.row.symbol_version, "9.9.9");
+    assert_eq!(preview.draft.row.description, "Mine", "the edit is kept");
+    assert!(preview.draft.dirty);
+    assert_eq!(preview.draft.row.server_revision, Some(2));
+    assert_eq!(preview.draft.row.symbol_version, "9.9.9");
     let task = app.handle_save_row(&address);
     run_write(&mut app, task);
     assert!(app.document_view.error_notice.is_none(), "not refused");
@@ -500,14 +509,14 @@ fn an_off_thread_save_refreshes_the_previews_of_the_rows_it_cascaded() {
     assert_eq!(stored.symbol_version, "9.9.9");
 
     // A clean one follows the cascade the worker ran.
-    app.library.editors.get_mut(&address).unwrap().dirty = false;
+    app.library.editors.get_mut(&address).unwrap().draft.dirty = false;
     let task =
         app.handle_primitive_saved(primitive_saved_with_cascade(inside, vec![address.row_id]));
     crate::app::path_ops::settle_task(&mut app, task);
     let preview = editor(&app, &address);
-    assert_eq!(preview.row.symbol_version, "9.9.9");
+    assert_eq!(preview.draft.row.symbol_version, "9.9.9");
     assert_eq!(
-        preview.row.server_revision,
+        preview.draft.row.server_revision,
         Some(3),
         "after the rebased save"
     );
@@ -566,7 +575,7 @@ fn a_browser_cell_commit_shows_the_saved_row_before_the_re_read_lands() {
 #[test]
 fn a_superseded_refreshs_follow_up_runs_when_the_latest_lands() {
     let (mut app, address) = app_with_row(2, 1);
-    app.library.editors.get_mut(&address).unwrap().dirty = false;
+    app.library.editors.get_mut(&address).unwrap().draft.dirty = false;
     let path = address.library_path.clone();
     let _ = app.refresh_library_task(&path, RefreshFollowUp::CleanEditors(vec![address.row_id]));
     let superseded = app.library.refresh_generations[&path];
@@ -575,12 +584,12 @@ fn a_superseded_refreshs_follow_up_runs_when_the_latest_lands() {
 
     // The older read reports first: nothing applies, nothing follows yet.
     drop(app.land_refresh_with_generation(&path, superseded));
-    assert_eq!(editor(&app, &address).row.server_revision, Some(1));
+    assert_eq!(editor(&app, &address).draft.row.server_revision, Some(1));
 
     let task = app.land_pending_refresh(&path);
     crate::app::path_ops::settle_task(&mut app, task);
     assert_eq!(
-        editor(&app, &address).row.server_revision,
+        editor(&app, &address).draft.row.server_revision,
         Some(2),
         "A's clean preview follows the saved row"
     );
@@ -591,7 +600,7 @@ fn a_superseded_refreshs_follow_up_runs_when_the_latest_lands() {
 #[test]
 fn two_quick_commits_still_refresh_the_first_rows_clean_preview() {
     let (mut app, address) = app_with_row(1, 1);
-    app.library.editors.get_mut(&address).unwrap().dirty = false;
+    app.library.editors.get_mut(&address).unwrap().draft.dirty = false;
     commit_cell(&mut app, &address, "R-115b");
     // A second commit's request (another row) is made before the first
     // read lands.
@@ -605,8 +614,8 @@ fn two_quick_commits_still_refresh_the_first_rows_clean_preview() {
     crate::app::path_ops::settle_task(&mut app, task);
 
     let preview = editor(&app, &address);
-    assert_eq!(preview.row.internal_pn.as_str(), "R-115b");
-    assert_eq!(preview.row.server_revision, Some(2));
+    assert_eq!(preview.draft.row.internal_pn.as_str(), "R-115b");
+    assert_eq!(preview.draft.row.server_revision, Some(2));
 }
 
 /// A failed async refresh with no follow-up (Add Existing on a mounted
@@ -665,10 +674,11 @@ fn a_dirty_preview_on_tab_draws_the_rewritten_symbol(tab: crate::library::state:
         .editors
         .get_mut(&address)
         .unwrap()
+        .draft
         .row
         .symbol_ref
         .library_id = library_id;
-    let mut bumped = editor(&app, &address).row.clone();
+    let mut bumped = editor(&app, &address).draft.row.clone();
     bumped.symbol_version = "9.9.9".into();
     app.library
         .set
@@ -679,9 +689,9 @@ fn a_dirty_preview_on_tab_draws_the_rewritten_symbol(tab: crate::library::state:
     record_cascade(&mut app, &address);
     let inside = address.library_path.parent().unwrap().join("x.snxsym");
     let preview = app.library.editors.get_mut(&address).unwrap();
-    preview.row.description = "Mine".into();
-    preview.symbol = Some(signex_library::Symbol::empty("Old"));
-    preview.active_tab = tab;
+    preview.draft.row.description = "Mine".into();
+    preview.gui.symbol = Some(signex_library::Symbol::empty("Old"));
+    preview.gui.active_tab = tab;
 
     let task =
         app.handle_primitive_saved(primitive_saved_with_cascade(inside, vec![address.row_id]));
@@ -689,11 +699,11 @@ fn a_dirty_preview_on_tab_draws_the_rewritten_symbol(tab: crate::library::state:
 
     let preview = editor(&app, &address);
     assert_eq!(
-        preview.symbol.as_ref().map(|s| s.name.as_str()),
+        preview.gui.symbol.as_ref().map(|s| s.name.as_str()),
         Some("Saved")
     );
-    assert_eq!(preview.row.description, "Mine");
-    assert_eq!(preview.row.symbol_version, "9.9.9");
+    assert_eq!(preview.draft.row.description, "Mine");
+    assert_eq!(preview.draft.row.symbol_version, "9.9.9");
 }
 
 #[test]
@@ -702,10 +712,10 @@ fn the_confirm_bar_goes_as_soon_as_the_reload_is_confirmed() {
     commit_cell(&mut app, &address, "R-115b");
     let task = app.handle_editor_event(address.clone(), EditorMsg::ReloadRequested);
     run_write(&mut app, task);
-    assert!(editor(&app, &address).reload_confirming);
+    assert!(editor(&app, &address).gui.reload_confirming);
     // The task that reads the row has not run yet.
     let _task = app.handle_editor_event(address.clone(), EditorMsg::ReloadConfirmed);
-    assert!(!editor(&app, &address).reload_confirming);
+    assert!(!editor(&app, &address).gui.reload_confirming);
 }
 
 /// #1756: a reload of a row whose library is no longer mounted logs a

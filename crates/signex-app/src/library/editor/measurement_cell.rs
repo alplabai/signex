@@ -34,7 +34,7 @@ fn row_unit(
     if let Some(u) = slot.and_then(|s| s.unit.clone()) {
         return u;
     }
-    match (unit, state.row.parameters.get(name)) {
+    match (unit, state.draft.row.parameters.get(name)) {
         (Some(u), _) => u,
         (None, Some(ParamValue::Measurement { unit, .. })) => unit.clone(),
         _ => String::new(),
@@ -49,14 +49,14 @@ fn field_text(
     typed_unit: bool,
     slot_unit: Option<&Unit>,
 ) -> String {
-    if let Some(buf) = state.params_edit_buf.get(name) {
+    if let Some(buf) = state.gui.params_edit_buf.get(name) {
         return buf.clone();
     }
     // A slot's field shows the seed the commit compares against.
-    if let (Some(unit), Some(v)) = (slot_unit, state.row.parameters.get(name)) {
+    if let (Some(unit), Some(v)) = (slot_unit, state.draft.row.parameters.get(name)) {
         return signex_library::slot_field_seed(v, unit).0;
     }
-    match state.row.parameters.get(name) {
+    match state.draft.row.parameters.get(name) {
         Some(v) if typed_unit && v.measurement_parts().is_some() => v
             .measurement_parts()
             .map(|p| p.mantissa)
@@ -146,7 +146,7 @@ pub(super) fn view<'a>(
         )),
         // The header pill focuses a field whose pending edit does not parse.
         id: Some(super::unparsed_field_id(address, name)),
-        is_refused: state.params_error.contains_key(name),
+        is_refused: state.gui.params_error.contains_key(name),
     };
     let row = RowEvents {
         state,
@@ -164,14 +164,14 @@ pub(super) fn view<'a>(
     );
     let field = measurement_slot(number, picker, tokens);
     let mut lines = column![field].spacing(SP.xs).width(Length::Fill);
-    if let Some(why) = state.params_error.get(name) {
+    if let Some(why) = state.gui.params_error.get(name) {
         lines = lines.push(
             text(raw(why.clone()))
                 .size(TS.caption)
                 .color(theme_ext::error_color(tokens))
                 .boxed(),
         );
-    } else if let Some(note) = state.params_note.get(name) {
+    } else if let Some(note) = state.gui.params_note.get(name) {
         lines = lines.push(
             text(raw(note.clone()))
                 .size(TS.caption)

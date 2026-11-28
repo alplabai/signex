@@ -322,6 +322,7 @@ impl Signex {
             start: RowStart::Full(Box::new(row)),
             patch: Some(patch),
             assets: Vec::new(),
+            sim: None,
             message: commit_msg,
         };
         row_edit_task(&mut self.library, &library_path, kind_done, edit)
@@ -388,6 +389,7 @@ impl Signex {
             start: RowStart::Full(Box::new(row)),
             patch: Some(patch),
             assets: Vec::new(),
+            sim: None,
             message: bind_message(PrimitiveKind::Symbol),
         };
         let done = WriteKind::BrowserRowBound {
@@ -535,14 +537,14 @@ impl Signex {
         let Some(state) = self.library.editors.get_mut(&address) else {
             return Task::none();
         };
-        if state.binding_primitive {
+        if state.draft.binding_primitive {
             crate::diagnostics::log_warning(
                 "The primitive was not bound: another bind of this row is still being saved. Bind it again once that has finished.",
             );
             self.sync_diagnostics_panel_ctx();
             return Task::none();
         }
-        if state.saving_row.is_some() {
+        if state.draft.saving_row.is_some() {
             // The bind would move the row's revision under the running
             // save and fail it as stale: ask for it again afterwards.
             crate::diagnostics::log_warning(
@@ -553,8 +555,8 @@ impl Signex {
         }
         match kind {
             PrimitiveKind::Symbol => {
-                state.row.bind_default_symbol(primitive_ref);
-                state.symbol = report_read_failure(
+                state.draft.row.bind_default_symbol(primitive_ref);
+                state.gui.symbol = report_read_failure(
                     self.library.set.resolve_symbol(&primitive_ref),
                     ResolvedKind::Symbol,
                     &primitive_ref,
@@ -562,8 +564,8 @@ impl Signex {
                 );
             }
             PrimitiveKind::Footprint => {
-                state.row.footprint_ref = Some(primitive_ref);
-                state.set_footprint(report_read_failure(
+                state.draft.row.footprint_ref = Some(primitive_ref);
+                state.gui.set_footprint(report_read_failure(
                     self.library.set.resolve_footprint(&primitive_ref),
                     ResolvedKind::Footprint,
                     &primitive_ref,
@@ -571,13 +573,22 @@ impl Signex {
                 ));
             }
             PrimitiveKind::Sim => {
-                state.row.sim_ref = Some(primitive_ref);
-                state.sim = report_read_failure(
+                state.draft.row.sim_ref = Some(primitive_ref);
+                state.draft.sim = report_read_failure(
                     self.library.set.resolve_sim(&primitive_ref),
                     ResolvedKind::Sim,
                     &primitive_ref,
                     "primitive pick",
                 );
+                // The picked model is the stored one: nothing owed, and the
+                // deck shows its text, not the one it replaced (#3259).
+                state.draft.has_unsaved_sim = false;
+                state.draft.sim_base.clone_from(&state.draft.sim);
+                state.gui.sim_body = state
+                    .draft
+                    .sim
+                    .as_ref()
+                    .map(|sim| iced::widget::text_editor::Content::with_text(&sim.body));
             }
             _ => return Task::none(),
         }
@@ -586,12 +597,12 @@ impl Signex {
         // preview's other unsaved edits are saved by its own Save. The
         // stored row keeps the editor's base revision, so a row that moved
         // on is still refused as stale.
-        let base_revision = state.row.server_revision;
-        state.binding_primitive = true;
+        let base_revision = state.draft.row.server_revision;
+        state.draft.binding_primitive = true;
         // The row changed under any reload still being read.
-        state.note_edit();
+        state.draft.note_edit();
         // No snapshot holds the resolved primitive: undo cannot cross a bind.
-        state.restart_history();
+        state.draft.restart_history();
         let table = address.table.clone();
         let row_id = address.row_id;
         let msg = bind_message(kind);
@@ -608,6 +619,7 @@ impl Signex {
             start: RowStart::FromStored { base_revision },
             patch: Some(patch),
             assets: Vec::new(),
+            sim: None,
             message: msg,
         };
         row_edit_task(&mut self.library, &library_path, done, edit)
@@ -620,24 +632,24 @@ impl Signex {
         outcome: Result<Option<u64>, WriteFailure>,
     ) -> Task<Message> {
         if let Some(state) = self.library.editors.get_mut(&address) {
-            state.binding_primitive = false;
+            state.draft.binding_primitive = false;
         }
         match outcome {
             // Keep the editor's base revision current, or its next save
             // would be refused as stale.
             Ok(revision) => {
                 if let Some(state) = self.library.editors.get_mut(&address) {
-                    state.row.server_revision = revision;
+                    state.draft.row.server_revision = revision;
                 }
             }
             Err(failure) => {
                 if let Some(state) = self.library.editors.get_mut(&address) {
                     // The bound row never reached disk: no clean mark holds.
-                    state.history.forget();
-                    state.dirty = true;
+                    state.draft.history.forget();
+                    state.draft.dirty = true;
                     // Offer "Reload saved version" when the row moved on.
                     if failure.row_changed {
-                        state.stale_base = true;
+                        state.draft.stale_base = true;
                     }
                 }
                 crate::diagnostics::log_warning(format!(

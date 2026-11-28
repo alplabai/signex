@@ -118,7 +118,7 @@ impl Signex {
             .library
             .editors
             .iter()
-            .filter(|(_, editor)| editor.dirty || editor.saving_row.is_some())
+            .filter(|(_, editor)| editor.draft.dirty || editor.draft.saving_row.is_some())
             .map(|(address, _)| DocumentKey::Row(address.clone()));
         sheets
             .chain(pcbs)
