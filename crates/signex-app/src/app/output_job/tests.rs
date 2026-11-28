@@ -353,3 +353,46 @@ fn the_job_pdf_prints_the_date_of_the_host_clock() {
     assert_ne!(first, next, "another day prints another date");
     assert_eq!(pdf_on((2026, 11, 27)), first, "the same day, the same PDF");
 }
+
+/// A title-block field typed without Enter on the active sheet.
+fn type_a_draft(app: &mut Signex, text: &str) {
+    use crate::dock::DockMessage;
+    use crate::panels::{PanelMsg, TitleBlockField};
+    let _ = app.update(Message::Dock(DockMessage::Panel(
+        PanelMsg::TitleBlockTyping(TitleBlockField::DrawnBy, text.to_string()),
+    )));
+    assert!(!app.document_view.drafts.is_empty(), "the draft is pending");
+}
+
+/// `run_output_job` and `export_sheet_png` commit the project's pending
+/// drafts before they draw, as `export_schematic_pdf` does: the files show
+/// what the canvas shows (#3247).
+#[test]
+fn a_command_run_or_png_export_commits_the_pending_drafts_first() {
+    use crate::app::{TabInfo, TabKind};
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = project_app(dir.path());
+    app.document_state.tabs.push(TabInfo {
+        title: "main".to_string(),
+        path: dir.path().join("main.snxsch"),
+        project_id: Some(app.document_state.projects[0].id),
+        kind: TabKind::Schematic,
+    });
+    app.document_state.active_tab = app.document_state.tabs.len() - 1;
+    let job = write_job(&dir.path().join("fab.snxout"), &job());
+    type_a_draft(&mut app, "X");
+    let operand = format!("path={}", job.display());
+    let ran = headless(&mut app, "run_output_job", &[&operand]);
+    assert!(matches!(ran, CommandOutcome::Answered(_)), "{ran:?}");
+    assert!(app.document_view.drafts.is_empty(), "the run committed it");
+
+    type_a_draft(&mut app, "Y");
+    let sheet = format!("document={}", dir.path().join("main.snxsch").display());
+    let path = format!("path={}", dir.path().join("png").display());
+    let ran = headless(&mut app, "export_sheet_png", &[&sheet, &path]);
+    assert!(matches!(ran, CommandOutcome::Answered(_)), "{ran:?}");
+    assert!(
+        app.document_view.drafts.is_empty(),
+        "the export committed it"
+    );
+}

@@ -205,9 +205,10 @@ impl Signex {
         }
         let path = job.to_path_buf();
         let reported = job.to_path_buf();
+        let lock = self.output_jobs().file_lock.clone();
         Task::perform(
             crate::app::path_op_jobs::run_blocking(move || {
-                append_run_record(&path, record).map_err(|e| e.to_string())
+                append_run_record(&lock, &path, record).map_err(|e| e.to_string())
             }),
             move |result| {
                 Message::from(RunMsg::Recorded {

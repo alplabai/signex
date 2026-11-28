@@ -341,6 +341,21 @@ fn board_outputs_come_from_the_open_board() {
     assert!(!other.path().join("out").exists());
 }
 
+/// A Gerber layer list with a typo stops the run and names the id, rather
+/// than leaving the image out of a run that reports Complete (#3247).
+#[test]
+fn a_gerber_layer_the_board_does_not_have_stops_the_run_and_is_named() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = board_app(dir.path());
+    let mut content = gerber_job();
+    content.outputs[0].gerber_layers = Some(vec!["copper-top".into(), "soldermask-tp".into()]);
+    let job = write_job(dir.path(), &content);
+    let operand = format!("path={}", job.display());
+    let refused = headless(&mut app, "run_output_job", &[&operand]);
+    assert!(refusal(&refused).contains("soldermask-tp"), "{refused:?}");
+    assert!(!dir.path().join("out").exists(), "nothing written");
+}
+
 /// Mockup row 193b: View in Gerber Viewer opens exactly the files the run
 /// wrote that the viewer reads, with the run's banner; the same run again
 /// focuses the tab; Back to run summary opens the job on its summary.

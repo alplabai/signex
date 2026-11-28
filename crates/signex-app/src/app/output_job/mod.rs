@@ -30,6 +30,8 @@ mod command_tests;
 #[cfg(test)]
 mod gerber_tests;
 #[cfg(test)]
+mod package_tests;
+#[cfg(test)]
 mod pipeline_tests;
 #[cfg(test)]
 mod png_tests;

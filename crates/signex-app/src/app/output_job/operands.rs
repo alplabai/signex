@@ -105,6 +105,11 @@ pub(crate) fn run_output_job(app: &mut Signex, args: &CommandArgs) -> Ran {
         among: None,
         trigger: Some(RunTrigger::Command),
     };
+    // What the canvas shows is what is written: the project's pending
+    // drafts are committed first, as `export_schematic_pdf` does (#3247).
+    if let Ok(scope) = app.output_job_scope(&job) {
+        app.commit_drafts_in_scope_of(Some(&scope.source));
+    }
     let waiting = app.wait_for_command(&command, args);
     let ticket = waiting.ticket;
     let task = super::run::read_job(job, ask, Some(waiting));
@@ -132,6 +137,7 @@ pub(crate) fn export_sheet_png(app: &mut Signex, args: &CommandArgs) -> Ran {
         Ok(command) => command,
         Err(reason) => return refused(reason),
     };
+    app.commit_drafts_in_scope_of(Some(&source));
     let waiting = app.wait_for_command(&command, args);
     let ticket = waiting.ticket;
     match app.start_sheet_png(&source, folder, dpi, Some(waiting)) {

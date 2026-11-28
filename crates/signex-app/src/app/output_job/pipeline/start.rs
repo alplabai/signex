@@ -10,7 +10,8 @@ use std::time::Instant;
 
 use iced::Task;
 use signex_types::output_job::{
-    OutputJob, RunRequest, RunTrigger, expand_naming, folder_below, release_folder_name,
+    OutputJob, RunRequest, RunTrigger, expand_naming, folder_below, is_plain_name,
+    release_folder_name,
 };
 
 use super::{FlowNode, JobRun, Layout, NodeState, RunStage};
@@ -102,7 +103,18 @@ impl Signex {
                 run_plan.folder
             )
         })?;
+        // A `.git` folder, or a name Windows would change, is no place to
+        // write, as for the fabrication outputs (#3247).
+        crate::app::notebook_project::reserved_target(&relative)
+            .map_err(|why| why.render(&self.ui_state.i18n))?;
         let folder = job_dir.join(relative);
+        // The host clock (`IoPorts::clock`) dates the release folder.
+        let now = self.ui_state.io.clock.now();
+        let packaging = &run_plan.packaging;
+        let release = match packaging.release_folder {
+            true => Some(checked_release_name(&stem, &scope.rev, &now)?),
+            false => None,
+        };
         // The pages print the date of this run (`read_clock`).
         self.read_clock();
         let build = self.output_job_work(&scope.source, &run_plan.plan.outputs, &variant)?;
@@ -124,11 +136,6 @@ impl Signex {
                 (build.bom_errors, build.bom_warnings),
             )
         });
-        let now = chrono::Local::now();
-        let packaging = &run_plan.packaging;
-        let release = packaging
-            .release_folder
-            .then(|| release_folder_name(&stem, &scope.rev, &now.format("%Y-%m-%d").to_string()));
         let groups = packaging.group_folders.then(|| {
             run_plan
                 .plan
@@ -198,5 +205,22 @@ impl Signex {
             checks_job,
             waiting: None,
         })
+    }
+}
+
+/// The release folder's name on the day of `now`, refused unless it is one
+/// plain folder name: a revision or a naming pattern from the job file can
+/// hold `..` or a separator, and the folder is made from it (#3247).
+fn checked_release_name(
+    stem: &str,
+    rev: &str,
+    now: &chrono::DateTime<chrono::Local>,
+) -> Result<String, String> {
+    let name = release_folder_name(stem, rev, &now.format("%Y-%m-%d").to_string());
+    match is_plain_name(&name) {
+        true => Ok(name),
+        false => Err(format!(
+            "the release folder {name:?} is not a plain folder name: check the revision and the naming pattern"
+        )),
     }
 }

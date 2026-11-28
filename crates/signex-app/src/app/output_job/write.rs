@@ -97,8 +97,25 @@ pub(super) fn build_and_write(
     Ok((written, warnings))
 }
 
-/// `Err` unless the nearest folder of `folder` that exists resolves, links
-/// followed, inside `project`.
+/// `path` with links followed: its nearest part on disk resolved, the parts
+/// not made yet after it. `None` when that part does not resolve (a link to
+/// nothing) or a part after it is not a plain name.
+pub(super) fn resolved(path: &Path) -> Option<PathBuf> {
+    let nearest = path
+        .ancestors()
+        .find(|ancestor| std::fs::symlink_metadata(ancestor).is_ok())?;
+    let mut at = std::fs::canonicalize(nearest).ok()?;
+    for part in path.strip_prefix(nearest).ok()?.components() {
+        match part {
+            std::path::Component::Normal(name) => at.push(name),
+            _ => return None,
+        }
+    }
+    Some(at)
+}
+
+/// `Err` unless `folder`, links followed ([`resolved`]), is inside
+/// `project`.
 pub(super) fn confined(folder: &Path, project: &Path) -> Result<(), String> {
     let outside = || {
         format!(
@@ -107,13 +124,9 @@ pub(super) fn confined(folder: &Path, project: &Path) -> Result<(), String> {
             project.display()
         )
     };
-    let nearest: Option<PathBuf> = folder
-        .ancestors()
-        .find(|ancestor| ancestor.exists())
-        .and_then(|ancestor| std::fs::canonicalize(ancestor).ok());
     let project = std::fs::canonicalize(project).map_err(|_| outside())?;
-    match nearest {
-        Some(nearest) if nearest.starts_with(&project) => Ok(()),
+    match resolved(folder) {
+        Some(at) if at.starts_with(&project) => Ok(()),
         _ => Err(outside()),
     }
 }

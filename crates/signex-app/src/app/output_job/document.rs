@@ -350,8 +350,10 @@ impl Signex {
         let path = job.to_path_buf();
         let writing = path.clone();
         let saved = draft.clone();
+        let lock = self.output_jobs().file_lock.clone();
         Task::perform(
             crate::app::path_op_jobs::run_blocking(move || {
+                let _held = lock.hold();
                 write_output_job(&writing, &draft).map_err(|e| e.to_string())
             }),
             move |result| {

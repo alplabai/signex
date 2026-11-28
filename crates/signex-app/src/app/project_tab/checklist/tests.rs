@@ -390,3 +390,14 @@ fn a_save_writes_the_checklist_and_reads_back_the_same() {
     assert_eq!(checklist.items.len(), 12);
     assert_eq!(checklist.items[0].state, ItemState::Done);
 }
+
+/// An edit is stamped with the day of the host clock (`IoPorts::clock`), so
+/// a test pins it (#3247).
+#[test]
+fn an_edit_is_stamped_with_the_day_of_the_host_clock() {
+    use crate::app::handlers::menu::export::tests::exit_fixtures::fixture_noon;
+    let (mut app, _id, _dir) = app();
+    app.ui_state.io.clock = crate::io_ports::Clock::Fixed(fixture_noon((2026, 1, 15)));
+    let stamp = app.checklist_stamp();
+    assert_eq!(stamp.day.as_deref(), Some("2026-01-15"));
+}

@@ -20,6 +20,18 @@ const FIRST_APERTURE: usize = 10;
 /// release bump does not change the bytes of an unchanged board.
 pub(crate) const GENERATION_SOFTWARE: &str = "Alp Lab,Signex";
 
+/// The integer digits a coordinate of `nm` from the origin takes in the
+/// unit and decimals of `settings` (#3247): 123.4 mm in millimetres takes
+/// three.
+pub(crate) fn integer_digits(settings: &GerberSettings, nm: u64) -> u8 {
+    let scaled = Numbers::of(settings)
+        .scaled(i64::try_from(nm).unwrap_or(i64::MAX))
+        .unsigned_abs();
+    let digits = scaled.checked_ilog10().map_or(1, |log| log + 1);
+    let integer = digits.saturating_sub(u32::from(settings.format.decimal));
+    u8::try_from(integer).unwrap_or(u8::MAX)
+}
+
 /// One image as a Gerber file, written with `settings`.
 pub(crate) fn write_image(
     layer: FabLayer,

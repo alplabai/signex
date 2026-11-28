@@ -17,7 +17,7 @@ use super::JobDocMsg;
 use super::operands::{check_job_file, job_refusal, path_operand, text_operand};
 use super::tab::edit::{fresh_output_name, kind_base_name};
 use crate::app::command::{CommandArgs, CommandOutcome, OperandValue};
-use crate::app::output_job::file::{read_output_job, write_output_job};
+use crate::app::output_job::file::{edit_output_job, read_output_job, write_output_job};
 use crate::app::{Message, Signex};
 use crate::keymap::AppCommandId;
 
@@ -105,11 +105,10 @@ impl Signex {
         let waiting = self.wait_for_command(&id, args);
         let ticket = waiting.ticket;
         let path = job.clone();
+        let lock = self.output_jobs().file_lock.clone();
         let task = Task::perform(
             crate::app::path_op_jobs::run_blocking(move || {
-                let mut content = read_output_job(&path).map_err(|e| e.to_string())?;
-                let added = edit(&mut content)?;
-                write_output_job(&path, &content).map_err(|e| e.to_string())?;
+                let added = edit_output_job(&lock, &path, edit)?;
                 Ok(json!({"job": path.display().to_string(), "saved": true, "result": added}))
             }),
             move |result| {

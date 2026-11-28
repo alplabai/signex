@@ -107,9 +107,42 @@ impl OutputJob {
 }
 
 /// The job file `text` with `record` added to its history and the rest as it
-/// is. The host reads and writes the file (`app::output_job::file`).
-pub fn with_run_record(text: &str, record: RunRecord) -> Result<String, OutputJobError> {
+/// is, comments and layout kept (#3247). A file whose history this cannot
+/// edit in place is written whole, as [`encode_output_job`] writes it. The
+/// host reads and writes the file (`app::output_job::file`).
+pub fn with_run_record(text: &str, mut record: RunRecord) -> Result<String, OutputJobError> {
+    record.warning_lines.truncate(MAX_RECORD_WARNINGS);
     let mut job: OutputJob = parse_output_job(text)?;
-    job.record_run(record);
-    encode_output_job(&job)
+    job.record_run(record.clone());
+    let whole = encode_output_job(&job)?;
+    match edited_in_place(text, &record) {
+        Some(edited) if parse_output_job(&edited).as_ref() == Ok(&job) => Ok(edited),
+        _ => Ok(whole),
+    }
+}
+
+/// `text` with `record` as the first `[[history]]` table and the oldest past
+/// [`MAX_HISTORY`] removed, every other line as it is; `None` when the
+/// history is not an array of tables.
+fn edited_in_place(text: &str, record: &RunRecord) -> Option<String> {
+    let mut doc: toml_edit::DocumentMut = text.parse().ok()?;
+    let fields: toml_edit::DocumentMut = toml::to_string(record).ok()?.parse().ok()?;
+    let mut table = fields.as_table().clone();
+    table.set_implicit(false);
+    let history = doc
+        .as_table_mut()
+        .entry("history")
+        .or_insert_with(|| toml_edit::Item::ArrayOfTables(toml_edit::ArrayOfTables::new()))
+        .as_array_of_tables_mut()?;
+    let older: Vec<toml_edit::Table> = history.iter().cloned().collect();
+    // Written where the newest record was, ahead of it.
+    if let Some(position) = older.first().and_then(toml_edit::Table::position) {
+        table.set_position(position);
+    }
+    history.clear();
+    history.push(table);
+    for kept in older.into_iter().take(MAX_HISTORY - 1) {
+        history.push(kept);
+    }
+    Some(doc.to_string())
 }

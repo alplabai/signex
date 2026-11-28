@@ -7,7 +7,7 @@ use signex_types::output_job::{
     GerberApertures, GerberFormat, GerberSettings, GerberUnits, GerberZeros,
 };
 
-use super::super::{FabExtras, FabFileKind, FabOptions, FabSet, generate};
+use super::super::{FabError, FabExtras, FabFileKind, FabOptions, FabSet, generate};
 use super::fixture::fixture_board;
 use super::{file, golden_path};
 
@@ -159,4 +159,83 @@ fn the_macro_form_defines_every_aperture_as_a_macro() {
     let body = |text: &str| text[text.find("G75*").expect("body")..].to_string();
     let golden = std::fs::read_to_string(golden_path("fab-copper-l1-top.gbr")).expect("golden");
     assert_eq!(body(copper), body(&golden));
+}
+
+/// A layer list that names an id this board has no image for is refused
+/// with the id named, rather than leaving the image out of a complete run
+/// (#3247); an id the board has, with no marks on it, is no fault.
+#[test]
+fn a_layer_id_the_board_does_not_have_is_refused_by_name() {
+    let options = |layers: &[&str]| FabOptions {
+        gerber_settings: GerberSettings {
+            layers: Some(layers.iter().map(|id| id.to_string()).collect()),
+            ..GerberSettings::default()
+        },
+        ..FabOptions::all("fab")
+    };
+    let typo = generate(
+        &fixture_board(),
+        &FabExtras::default(),
+        &options(&["copper-top", "soldermask-tp", "profle"]),
+    );
+    assert_eq!(
+        typo,
+        Err(FabError::UnknownGerberLayers(vec![
+            "soldermask-tp".into(),
+            "profle".into()
+        ]))
+    );
+    let inner = generate(
+        &fixture_board(),
+        &FabExtras::default(),
+        &options(&["copper-inner5"]),
+    );
+    assert!(
+        matches!(inner, Err(FabError::UnknownGerberLayers(_))),
+        "a two-layer board has no inner copper: {inner:?}"
+    );
+    for fine in [
+        &["copper", "vscore"][..],
+        &["paste-bottom", "legend-top"][..],
+    ] {
+        let set = generate(&fixture_board(), &FabExtras::default(), &options(fine));
+        assert!(set.is_ok(), "{fine:?}: {set:?}");
+    }
+}
+
+/// Trailing zeros (or none) write every integer digit of the format, so a
+/// board wider than the format would be read at the wrong place: refused
+/// (#3247). The fixture's 20 mm needs two integer digits; leading zeros
+/// keep writing it as before.
+#[test]
+fn a_board_wider_than_the_format_is_refused_with_trailing_or_no_zeros() {
+    let narrow = |zeros| FabOptions {
+        gerber_settings: GerberSettings {
+            format: GerberFormat::parse("1:6").expect("1:6"),
+            zeros,
+            ..GerberSettings::default()
+        },
+        ..FabOptions::all("fab")
+    };
+    for zeros in [GerberZeros::Trailing, GerberZeros::None] {
+        assert_eq!(
+            generate(&fixture_board(), &FabExtras::default(), &narrow(zeros)),
+            Err(FabError::GerberFormatTooNarrow { needed: 2 }),
+            "{zeros:?}"
+        );
+    }
+    assert!(
+        generate(
+            &fixture_board(),
+            &FabExtras::default(),
+            &narrow(GerberZeros::Leading)
+        )
+        .is_ok()
+    );
+    let wide = GerberSettings {
+        format: GerberFormat::parse("2:6").expect("2:6"),
+        zeros: GerberZeros::Trailing,
+        ..GerberSettings::default()
+    };
+    assert!(with(wide).files.iter().any(|f| f.name.ends_with(".gbr")));
 }

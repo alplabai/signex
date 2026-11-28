@@ -205,4 +205,5 @@ define_ids! {
     OUTPUT_JOB_VIEWER_FILES_MISSING = "output-job-viewer-files-missing";
     OUTPUT_JOB_VIEWER_BACK = "output-job-viewer-back";
     OUTPUT_JOB_VIEWER_CLOSE = "output-job-viewer-close";
+    OUTPUT_JOB_AUTO_UNREADABLE = "output-job-auto-unreadable";
 }

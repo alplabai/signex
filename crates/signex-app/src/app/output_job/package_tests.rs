@@ -1,0 +1,253 @@
+//! #3247: a job file arrives with a cloned project, so Package confines
+//! everything it names. The zip of the job's own folder lands inside it, a
+//! group folder that links out of the project is refused, Clear never runs
+//! in `.git`, `assets` or a folder that holds a repository, a release
+//! folder's name is checked before the folder is made, and an auto run
+//! (on save) meets the same guard.
+
+use std::path::Path;
+
+use signex_types::output_job::{JobOutput, JobProfile, OutputJob, OutputKind};
+
+use super::pipeline_tests::{profile_job, tree, write_job};
+use super::tests::{headless, project_app, refusal};
+use crate::app::command::CommandOutcome;
+use crate::app::handlers::menu::export::settle;
+
+fn run(app: &mut crate::app::Signex, job: &Path) -> CommandOutcome {
+    let operand = format!("path={}", job.display());
+    headless(app, "run_output_job", &[&operand])
+}
+
+/// Profile `Release` writing the PDF into `folder`, with nothing else on.
+fn pdf_into(folder: &str, set: impl FnOnce(&mut JobProfile)) -> OutputJob {
+    let mut release = JobProfile::new("Release", vec!["PDF".into()]);
+    release.validate = false;
+    release.folder = Some(folder.into());
+    set(&mut release);
+    OutputJob {
+        default_profile: Some("Release".into()),
+        outputs: vec![JobOutput::new("PDF", OutputKind::SchematicPdf)],
+        profiles: vec![release],
+        ..OutputJob::default()
+    }
+}
+
+/// An empty folder is the job's own: its zip goes inside it, never beside
+/// the project folder over a file of that name.
+#[test]
+fn the_zip_of_the_job_folder_lands_inside_it_not_beside_the_project() {
+    let root = tempfile::tempdir().unwrap();
+    let project = root.path().join("proj");
+    std::fs::create_dir(&project).unwrap();
+    let mut app = project_app(&project);
+    let job = write_job(&project, &pdf_into("", |p| p.zip = true));
+    let outcome = run(&mut app, &job);
+    assert!(
+        matches!(outcome, CommandOutcome::Answered(_)),
+        "{outcome:?}"
+    );
+    assert!(
+        !root.path().join("proj.zip").exists(),
+        "nothing is written outside the project"
+    );
+    assert!(project.join("proj.zip").is_file(), "the zip is inside");
+}
+
+/// A group folder that is a link out of the project: the run is refused
+/// and nothing is written, there or in the project.
+#[cfg(unix)]
+#[test]
+fn a_group_folder_that_links_out_of_the_project_is_refused() {
+    let dir = tempfile::tempdir().unwrap();
+    let outside = tempfile::tempdir().unwrap();
+    let mut app = project_app(dir.path());
+    let job = write_job(dir.path(), &profile_job());
+    let rel = dir.path().join("out").join("rel");
+    std::fs::create_dir_all(&rel).unwrap();
+    std::os::unix::fs::symlink(outside.path(), rel.join("Documentation")).unwrap();
+    let outcome = run(&mut app, &job);
+    assert!(
+        refusal(&outcome).contains("not inside the project folder"),
+        "{outcome:?}"
+    );
+    assert!(tree(outside.path()).is_empty(), "nothing written outside");
+    assert!(!rel.join("Reports").exists(), "nothing written inside");
+    assert!(!dir.path().join("out").join("rel.zip").exists());
+}
+
+/// Lay out a project's own files: git internals, placed images and fonts.
+fn project_files(dir: &Path) {
+    for (file, text) in [
+        (".git/HEAD", "ref: refs/heads/trunk\n"),
+        (".git/config", "[core]\n"),
+        (".git/refs/heads/trunk", "0000\n"),
+        ("assets/images/logo.png", "png"),
+        ("assets/fonts/body.ttf", "ttf"),
+    ] {
+        let path = dir.join(file);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    }
+}
+
+fn assert_project_files(dir: &Path) {
+    for file in [
+        ".git/HEAD",
+        ".git/config",
+        ".git/refs/heads/trunk",
+        "assets/images/logo.png",
+        "assets/fonts/body.ttf",
+    ] {
+        assert!(dir.join(file).is_file(), "{file} is kept");
+    }
+}
+
+/// Clear in `.git` or in `assets` is refused before anything is written:
+/// the repository and the project's images and fonts stay. A `.git` folder
+/// is refused as a place to write at all, as the fabrication outputs refuse
+/// it.
+#[test]
+fn clear_refuses_the_git_folder_and_the_assets_and_deletes_nothing() {
+    for (folder, why) in [
+        (".git", ".git"),
+        (".git/refs", ".git"),
+        (".signex", "Clear the folder is refused"),
+        ("assets", "Clear the folder is refused"),
+        ("assets/images", "Clear the folder is refused"),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        project_files(dir.path());
+        let mut app = project_app(dir.path());
+        let job = write_job(dir.path(), &pdf_into(folder, |p| p.clear_folder = true));
+        let outcome = run(&mut app, &job);
+        let said = refusal(&outcome);
+        assert!(said.contains(why), "{folder}: {said}");
+        assert_project_files(dir.path());
+        assert!(!dir.path().join(folder).join("ProjectA.pdf").exists());
+    }
+}
+
+/// A folder that is a link to the project folder is the project folder:
+/// Clear there is refused.
+#[cfg(unix)]
+#[test]
+fn clear_through_a_link_to_the_project_folder_is_refused() {
+    let dir = tempfile::tempdir().unwrap();
+    project_files(dir.path());
+    std::fs::write(dir.path().join("readme.md"), "kept").unwrap();
+    std::os::unix::fs::symlink(dir.path(), dir.path().join("out")).unwrap();
+    let mut app = project_app(dir.path());
+    let job = write_job(dir.path(), &pdf_into("out", |p| p.clear_folder = true));
+    let outcome = run(&mut app, &job);
+    assert!(
+        refusal(&outcome).contains("it is the project folder"),
+        "{outcome:?}"
+    );
+    assert!(dir.path().join("readme.md").is_file());
+    assert_project_files(dir.path());
+}
+
+/// Clear in a folder that holds a repository is refused; in a plain output
+/// folder it deletes the old files and keeps dot files and documents.
+#[test]
+fn clear_keeps_a_repository_and_dot_files_and_deletes_old_outputs() {
+    let dir = tempfile::tempdir().unwrap();
+    let out = dir.path().join("out");
+    std::fs::create_dir_all(out.join(".git")).unwrap();
+    std::fs::write(out.join(".git").join("HEAD"), "ref").unwrap();
+    std::fs::write(out.join("old.pdf"), "old").unwrap();
+    let mut app = project_app(dir.path());
+    let job = write_job(dir.path(), &pdf_into("out", |p| p.clear_folder = true));
+    let outcome = run(&mut app, &job);
+    assert!(
+        refusal(&outcome).contains("holds a repository"),
+        "{outcome:?}"
+    );
+    assert!(out.join("old.pdf").is_file());
+
+    std::fs::remove_dir_all(out.join(".git")).unwrap();
+    std::fs::write(out.join(".gitignore"), "*.zip\n").unwrap();
+    std::fs::write(out.join("notes.snxsch"), "sheet").unwrap();
+    let outcome = run(&mut app, &job);
+    assert!(
+        matches!(outcome, CommandOutcome::Answered(_)),
+        "{outcome:?}"
+    );
+    let files: Vec<String> = tree(&out).into_keys().collect();
+    assert_eq!(files, [".gitignore", "ProjectA.pdf", "notes.snxsch"]);
+}
+
+/// A run on save meets the same guard: its Clear in `.git` deletes nothing.
+#[test]
+fn a_run_on_save_never_clears_the_git_folder() {
+    let dir = tempfile::tempdir().unwrap();
+    project_files(dir.path());
+    let mut app = project_app(dir.path());
+    let _job = write_job(
+        dir.path(),
+        &pdf_into(".git", |p| {
+            p.clear_folder = true;
+            p.triggers.on_save = true;
+            p.triggers.wait_seconds = 0;
+        }),
+    );
+    let task = app.auto_runs_after_save(&dir.path().join("main.snxsch"));
+    settle(&mut app, task);
+    assert_project_files(dir.path());
+    assert!(!dir.path().join(".git").join("ProjectA.pdf").exists());
+}
+
+/// A revision that climbs out of the project, or a naming pattern that is
+/// a path, makes no folder anywhere: the release folder's name is checked
+/// before it is made.
+#[test]
+fn a_release_folder_name_that_is_a_path_makes_no_folder() {
+    let root = tempfile::tempdir().unwrap();
+    let project = root.path().join("proj");
+    std::fs::create_dir(&project).unwrap();
+    let mut app = project_app(&project);
+    let mut content = pdf_into("out", |p| {
+        p.release_folder = true;
+        p.naming = Some("../../escape".into());
+    });
+    // The PDF names its own file, so only the release folder takes the stem.
+    content.outputs[0].file = Some("schematic.pdf".into());
+    let job = write_job(&project, &content);
+    let outcome = run(&mut app, &job);
+    assert!(refusal(&outcome).contains("release folder"), "{outcome:?}");
+    let beside: Vec<String> = std::fs::read_dir(root.path())
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    assert_eq!(beside, ["proj"], "no folder is made outside the project");
+    let inside: Vec<String> = std::fs::read_dir(&project)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    assert_eq!(inside, ["fab.snxout"], "nor inside it");
+}
+
+/// The release folder and its zip are named with the day of the host clock
+/// (`IoPorts::clock`), so a test pins them.
+#[test]
+fn the_release_folder_is_named_with_the_day_of_the_host_clock() {
+    use crate::app::handlers::menu::export::tests::exit_fixtures::fixture_noon;
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = project_app(dir.path());
+    app.ui_state.io.clock = crate::io_ports::Clock::Fixed(fixture_noon((2026, 1, 15)));
+    let job = write_job(
+        dir.path(),
+        &pdf_into("out", |p| {
+            p.release_folder = true;
+            p.zip = true;
+        }),
+    );
+    let CommandOutcome::Answered(answer) = run(&mut app, &job) else {
+        panic!("not answered");
+    };
+    let folder = dir.path().join("out").join("ProjectA-2026-01-15");
+    assert_eq!(answer["folder"], folder.display().to_string());
+    assert_eq!(answer["zip"], "ProjectA-2026-01-15.zip");
+    assert!(folder.join("ProjectA.pdf").is_file());
+}

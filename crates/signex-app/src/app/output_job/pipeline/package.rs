@@ -3,18 +3,28 @@
 //! release folder named with the revision and the date, one subfolder per
 //! group when asked), the files the run did not write cleared when asked,
 //! and a zip of the run beside the folder. Blocking: run off the UI thread.
-//! The folder stays inside the project folder, links followed.
+//! A job file arrives with a cloned project, so everything it names is
+//! untrusted (#3247): every folder a file goes in, and the zip's, stays
+//! inside the project folder, links followed, and Clear never touches a
+//! folder that holds the project's own content. Rules: docs/OUTPUT_JOBS.md,
+//! "Package".
 
 use std::collections::BTreeSet;
 use std::io::Write as _;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
+
+use signex_types::output_job::is_plain_name;
 
 use super::Layout;
 use crate::app::handlers::menu::export::job_outputs::JobFile;
-use crate::app::output_job::write::{WrittenOutput, confined};
+use crate::app::output_job::write::{WrittenOutput, confined, resolved};
 
 /// The most release folders of one name a day takes (`-2`, `-3`, ...).
 const MAX_SAME_DAY: usize = 99;
+
+/// Folders of a project that hold its own content (placed images and fonts,
+/// the notebook, libraries, reuse blocks): Clear never runs in or below one.
+const PROJECT_OWNED: [&str; 5] = ["assets", "notebook", "library", "libraries", "reuse-blocks"];
 
 /// What Package wrote.
 #[derive(Debug, Clone, PartialEq)]
@@ -30,6 +40,15 @@ pub struct Packaged {
     pub viewable: Vec<String>,
 }
 
+/// One file of the run, placed in the folder.
+struct Placed {
+    /// Below the folder.
+    relative: PathBuf,
+    /// `relative`, `/`-separated.
+    shown: String,
+    file: JobFile,
+}
+
 /// A name the run writes under its folder, `/`-separated, with every part a
 /// plain name.
 fn plain_relative(name: &str) -> Option<PathBuf> {
@@ -41,7 +60,7 @@ fn plain_relative(name: &str) -> Option<PathBuf> {
             && !part.contains(['\\', ':'])
             && Path::new(part)
                 .components()
-                .all(|c| matches!(c, std::path::Component::Normal(_)));
+                .all(|c| matches!(c, Component::Normal(_)));
         if !plain {
             return None;
         }
@@ -52,8 +71,13 @@ fn plain_relative(name: &str) -> Option<PathBuf> {
 
 /// The release folder under `base`: `name`, else the first of `name-2`,
 /// `name-3`, ... that does not exist, so a second run on the same day never
-/// writes into the first one's folder.
+/// writes into the first one's folder. `name` must be one plain name.
 fn release_folder(base: &Path, name: &str) -> Result<PathBuf, String> {
+    if !is_plain_name(name) {
+        return Err(format!(
+            "the release folder {name:?} is not a plain folder name"
+        ));
+    }
     let first = base.join(name);
     if !first.exists() {
         return Ok(first);
@@ -64,15 +88,11 @@ fn release_folder(base: &Path, name: &str) -> Result<PathBuf, String> {
         .ok_or_else(|| format!("{MAX_SAME_DAY} release folders named {name} exist already"))
 }
 
-/// Write `files` as `layout` lays them out.
-pub(super) fn write_package(layout: &Layout, files: Vec<JobFile>) -> Result<Packaged, String> {
-    confined(&layout.folder, &layout.project_dir)?;
-    let folder = match &layout.release {
-        Some(name) => release_folder(&layout.folder, name)?,
-        None => layout.folder.clone(),
-    };
-    // Every name is checked before anything is written.
-    let mut placed: Vec<(PathBuf, String, JobFile)> = Vec::with_capacity(files.len());
+/// Place every file below the folder; `Err` for a name that is not inside
+/// it and for two files on one name (any case).
+fn place(layout: &Layout, files: Vec<JobFile>) -> Result<Vec<Placed>, String> {
+    let mut placed: Vec<Placed> = Vec::with_capacity(files.len());
+    let mut names: BTreeSet<String> = BTreeSet::new();
     for file in files {
         let inner = plain_relative(&file.file)
             .ok_or_else(|| format!("{}: not a file name inside the folder", file.file))?;
@@ -90,19 +110,62 @@ pub(super) fn write_package(layout: &Layout, files: Vec<JobFile>) -> Result<Pack
             .map(|c| c.as_os_str().to_string_lossy().into_owned())
             .collect::<Vec<_>>()
             .join("/");
-        placed.push((relative, shown, file));
+        if !names.insert(shown.to_lowercase()) {
+            return Err(format!("two outputs write the file {shown}"));
+        }
+        placed.push(Placed {
+            relative,
+            shown,
+            file,
+        });
     }
+    Ok(placed)
+}
+
+/// Write `files` as `layout` lays them out. Every name and folder is
+/// checked, and the zip built, before anything is written.
+pub(super) fn write_package(layout: &Layout, files: Vec<JobFile>) -> Result<Packaged, String> {
+    let project = &layout.project_dir;
+    confined(&layout.folder, project)?;
+    let folder = match &layout.release {
+        Some(name) => release_folder(&layout.folder, name)?,
+        None => layout.folder.clone(),
+    };
+    confined(&folder, project)?;
+    let placed = place(layout, files)?;
+    for item in &placed {
+        if let Some(parent) = folder.join(&item.relative).parent() {
+            confined(parent, project)?;
+        }
+    }
+    // The job's own folder or the project folder hold the design: Clear
+    // never deletes there.
+    let holds_design = folder == layout.job_dir || folder == layout.project_dir;
+    let clear = layout.clear && !holds_design;
+    if clear {
+        clear_allowed(&folder, project)?;
+    }
+    let zip = match layout.zip {
+        true => Some(build_zip(&folder, layout, &placed)?),
+        false => None,
+    };
     std::fs::create_dir_all(&folder)
         .map_err(|e| format!("could not make the folder {}: {e}", folder.display()))?;
-    confined(&folder, &layout.project_dir)?;
+    confined(&folder, project)?;
     let mut outputs: Vec<WrittenOutput> = Vec::new();
     let mut written: BTreeSet<String> = BTreeSet::new();
     let mut viewable = Vec::new();
-    for (relative, shown, file) in &placed {
+    for Placed {
+        relative,
+        shown,
+        file,
+    } in &placed
+    {
         let path = folder.join(relative);
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent)
                 .map_err(|e| format!("could not make the folder {}: {e}", parent.display()))?;
+            confined(parent, project)?;
         }
         if path.is_dir() {
             return Err(format!("{} is a folder, not a file", path.display()));
@@ -122,16 +185,13 @@ pub(super) fn write_package(layout: &Layout, files: Vec<JobFile>) -> Result<Pack
             }),
         }
     }
-    // The job's own folder or the project folder hold the design: Clear
-    // never deletes there.
-    let holds_design = folder == layout.job_dir || folder == layout.project_dir;
-    let removed = match layout.clear && !holds_design {
+    let removed = match clear {
         true => clear_folder(&folder, &written)?,
         false => Vec::new(),
     };
-    let zip = match layout.zip {
-        true => Some(write_zip(&folder, &placed)?),
-        false => None,
+    let zip = match zip {
+        Some(zip) => Some(zip.write()?),
+        None => None,
     };
     Ok(Packaged {
         folder,
@@ -142,8 +202,59 @@ pub(super) fn write_package(layout: &Layout, files: Vec<JobFile>) -> Result<Pack
     })
 }
 
+/// Whether a folder or file name is one Clear leaves alone: a dot name
+/// (`.git`, `.signex`, `.gitignore`) or a Signex document (`.snx*`).
+fn is_kept(name: &str) -> bool {
+    name.starts_with('.') || is_design_file(name)
+}
+
+/// `Err` when Clear must not run in `folder`: the folder, links followed, is
+/// the project folder or lies in a dot folder or a folder of the project's
+/// own content ([`PROJECT_OWNED`]), or it holds a repository or a project
+/// file. Checked before anything is written.
+fn clear_allowed(folder: &Path, project: &Path) -> Result<(), String> {
+    let refused = |why: &str| {
+        Err(format!(
+            "Clear the folder is refused for {}: {why}",
+            folder.display()
+        ))
+    };
+    let (Some(at), Ok(root)) = (resolved(folder), std::fs::canonicalize(project)) else {
+        return refused("it is not inside the project folder");
+    };
+    let Ok(below) = at.strip_prefix(&root) else {
+        return refused("it is not inside the project folder");
+    };
+    if below.as_os_str().is_empty() {
+        return refused("it is the project folder");
+    }
+    for part in below.components() {
+        let Component::Normal(name) = part else {
+            return refused("it is not a folder below the project folder");
+        };
+        let name = name.to_string_lossy();
+        if name.starts_with('.') || PROJECT_OWNED.iter().any(|o| name.eq_ignore_ascii_case(o)) {
+            return refused("it holds the project's own files");
+        }
+    }
+    let Ok(entries) = std::fs::read_dir(&at) else {
+        return Ok(());
+    };
+    for entry in entries.flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let is_project = Path::new(&name)
+            .extension()
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("snxprj"));
+        if name.eq_ignore_ascii_case(".git") || is_project {
+            return refused("it holds a repository or a project");
+        }
+    }
+    Ok(())
+}
+
 /// Delete the files in `folder` and its subfolders, one level deep, that
-/// are not in `written`. Folders and links are left as they are.
+/// are not in `written`. Folders, links, dot names and Signex documents are
+/// left as they are.
 fn clear_folder(folder: &Path, written: &BTreeSet<String>) -> Result<Vec<String>, String> {
     let mut removed = Vec::new();
     let listing = |dir: &Path| {
@@ -158,10 +269,13 @@ fn clear_folder(folder: &Path, written: &BTreeSet<String>) -> Result<Vec<String>
                 .file_type()
                 .map_err(|e| format!("could not read {}: {e}", entry.path().display()))?;
             let name = entry.file_name().to_string_lossy().into_owned();
+            if is_kept(&name) {
+                continue;
+            }
             let shown = format!("{prefix}{name}");
             if kind.is_dir() && depth == 0 {
                 dirs.push((entry.path(), format!("{shown}/")));
-            } else if kind.is_file() && !written.contains(&shown) && !is_design_file(&name) {
+            } else if kind.is_file() && !written.contains(&shown) {
                 std::fs::remove_file(entry.path())
                     .map_err(|e| format!("could not delete {}: {e}", entry.path().display()))?;
                 removed.push(shown);
@@ -184,25 +298,50 @@ fn is_design_file(name: &str) -> bool {
         })
 }
 
-/// Write the run's files into `<folder>.zip` beside `folder`, its entries
-/// named as in the folder, with a fixed date so two runs zip the same bytes.
-fn write_zip(folder: &Path, placed: &[(PathBuf, String, JobFile)]) -> Result<String, String> {
+/// A zip built and not yet written.
+struct BuiltZip {
+    path: PathBuf,
+    name: String,
+    bytes: Vec<u8>,
+}
+
+impl BuiltZip {
+    fn write(self) -> Result<String, String> {
+        signex_types::atomic_io::atomic_write(&self.path, &self.bytes)
+            .map_err(|e| format!("could not write {}: {e}", self.path.display()))?;
+        Ok(self.name)
+    }
+}
+
+/// The run's files as `<folder>.zip`, its entries named as in the folder,
+/// with a fixed date so two runs zip the same bytes. It goes beside the
+/// folder, or inside it when the folder is the job's own: beside it would be
+/// outside the job's folder (#3247).
+fn build_zip(folder: &Path, layout: &Layout, placed: &[Placed]) -> Result<BuiltZip, String> {
     let name = folder
         .file_name()
         .map(|n| format!("{}.zip", n.to_string_lossy()))
         .ok_or_else(|| format!("{} has no name to give a zip", folder.display()))?;
-    let path = folder.with_file_name(&name);
+    let path = match folder != layout.job_dir && folder.starts_with(&layout.job_dir) {
+        true => folder.with_file_name(&name),
+        false => folder.join(&name),
+    };
+    if let Some(parent) = path.parent() {
+        confined(parent, &layout.project_dir)?;
+    }
+    if path.is_dir() {
+        return Err(format!("{} is a folder, not a file", path.display()));
+    }
     let failed = |e: &dyn std::fmt::Display| format!("could not write {}: {e}", path.display());
     let mut writer = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
     let options =
         zip::write::SimpleFileOptions::default().last_modified_time(zip::DateTime::default());
-    for (_, shown, file) in placed {
+    for item in placed {
         writer
-            .start_file(shown.as_str(), options)
+            .start_file(item.shown.as_str(), options)
             .map_err(|e| failed(&e))?;
-        writer.write_all(&file.bytes).map_err(|e| failed(&e))?;
+        writer.write_all(&item.file.bytes).map_err(|e| failed(&e))?;
     }
     let bytes = writer.finish().map_err(|e| failed(&e))?.into_inner();
-    signex_types::atomic_io::atomic_write(&path, &bytes).map_err(|e| failed(&e))?;
-    Ok(name)
+    Ok(BuiltZip { path, name, bytes })
 }

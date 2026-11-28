@@ -227,3 +227,8 @@ output-job-viewer-from-run = From Export Job run: { $profile } · variant { $var
 output-job-viewer-files-missing = The files of this run are no longer at { $folder }. Open another folder.
 output-job-viewer-back = Back to run summary
 output-job-viewer-close = Close
+
+# Messages line: a job file beside a saved document could not be read, so
+# none of its profiles ran on that save (#3247). Said once until the reason
+# changes.
+output-job-auto-unreadable = Export Job { $job } was not read, so its profiles did not run on save: { $reason }

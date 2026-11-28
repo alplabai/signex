@@ -38,7 +38,7 @@ mod text;
 mod tests;
 
 use pcb_geom::PointNm;
-use signex_types::output_job::GerberSettings;
+use signex_types::output_job::{GERBER_ALL_COPPER, GerberSettings, GerberZeros};
 use signex_types::pcb::{PCB_DEFAULT_THICKNESS_MM, PcbBoard, Point, Zone};
 use signex_types::pcb_layer::PcbLayer;
 use signex_types::zone_keepout::KEEPOUT_FILL;
@@ -191,7 +191,7 @@ pub struct FabSet {
     pub notes: Vec<FabNote>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
+#[derive(Debug, Clone, PartialEq, Eq, Error)]
 pub enum FabError {
     #[error("no output is selected")]
     NothingSelected,
@@ -199,6 +199,14 @@ pub enum FabError {
     BadName,
     #[error("the board has no outline")]
     NoOutline,
+    /// An Export Job's Gerber layer list names ids this board has no layer
+    /// for (#3247); they are listed.
+    #[error("the board has no Gerber layer {}", .0.join(", "))]
+    UnknownGerberLayers(Vec<String>),
+    /// Trailing or no zero suppression would cut the integer digits of a
+    /// coordinate: the board needs `needed` integer digits (#3247).
+    #[error("the board needs {needed} integer digits, more than the Gerber format has")]
+    GerberFormatTooNarrow { needed: u8 },
 }
 
 /// Characters a file-name stem may not hold on any platform.
@@ -233,6 +241,7 @@ pub fn generate(
     let mut files = Vec::new();
     if options.gerber {
         let settings = &options.gerber_settings;
+        check_gerber_settings(board, &stack, settings)?;
         gerber_files(
             board, extras, &stack, name, settings, &mut tally, &mut files,
         );
@@ -332,6 +341,56 @@ pub fn generate(
         files,
         notes: tally.notes(zones_not_filled),
     })
+}
+
+/// Refuse Gerber settings that would write a wrong set rather than say
+/// nothing (#3247): a layer id this board has no image for (a typo would
+/// leave the image out), and a format whose integer digits cannot hold the
+/// board's coordinates with trailing or no zero suppression.
+fn check_gerber_settings(
+    board: &PcbBoard,
+    stack: &CopperStack,
+    settings: &GerberSettings,
+) -> Result<(), FabError> {
+    if let Some(listed) = &settings.layers {
+        let mut known: Vec<String> = stack
+            .layers()
+            .iter()
+            .map(|copper| layer_id(FabLayer::Copper(*copper)))
+            .collect();
+        for face in [layers::Face::Top, layers::Face::Bottom] {
+            for layer in [
+                FabLayer::Legend(face),
+                FabLayer::Mask(face),
+                FabLayer::Paste(face),
+            ] {
+                known.push(layer_id(layer));
+            }
+        }
+        known.extend([FabLayer::Profile, FabLayer::VScore].map(layer_id));
+        let unknown: Vec<String> = listed
+            .iter()
+            .filter(|id| id.as_str() != GERBER_ALL_COPPER && !known.contains(id))
+            .cloned()
+            .collect();
+        if !unknown.is_empty() {
+            return Err(FabError::UnknownGerberLayers(unknown));
+        }
+    }
+    if settings.zeros != GerberZeros::Leading
+        && let Some((min, max)) = outline_extent(board)
+    {
+        let widest = [min.x, min.y, max.x, max.y]
+            .into_iter()
+            .map(i64::unsigned_abs)
+            .max()
+            .unwrap_or(0);
+        let needed = gerber::integer_digits(settings, widest);
+        if needed > settings.format.integer {
+            return Err(FabError::GerberFormatTooNarrow { needed });
+        }
+    }
+    Ok(())
 }
 
 fn gerber_files(

@@ -192,6 +192,22 @@ fn an_unknown_kind_is_skipped_in_a_full_run_and_refused_by_name() {
     ));
 }
 
+/// Two PNG outputs whose files share a stem write the same pages, so the
+/// plan refuses them before anything is drawn (#3247).
+#[test]
+fn two_png_outputs_with_one_stem_write_the_same_pages_and_are_refused() {
+    let mut job = sample();
+    let mut other = JobOutput::new("Board PNG", OutputKind::SchematicPng);
+    other.file = Some("demo".into());
+    job.outputs.push(other);
+    assert!(matches!(
+        job.plan("demo", None),
+        Err(PlanProblem::SameFile { .. })
+    ));
+    job.outputs[4].file = Some("board".into());
+    assert!(job.plan("demo", None).is_ok(), "another stem is fine");
+}
+
 #[test]
 fn two_outputs_on_one_file_or_none_enabled_write_nothing() {
     let mut job = sample();
