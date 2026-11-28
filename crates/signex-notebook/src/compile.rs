@@ -122,9 +122,6 @@ pub fn compile(sources: &NotebookSources, options: &CompileOptions) -> Compilati
 /// reported as stopped, so the preview and the command line go on (#3020).
 pub const COMPILE_TIME_LIMIT: std::time::Duration = std::time::Duration::from_secs(60);
 
-/// The stack a compile runs on: Typst recurses deeply on nested content.
-const COMPILE_STACK: usize = 64 * 1024 * 1024;
-
 /// [`compile`] with `inputs` as Typst's `sys.inputs`, `(key, text)` pairs;
 /// the PDF export passes its settings this way (`docs/NOTEBOOK_PDF.md`).
 /// Stopped after [`COMPILE_TIME_LIMIT`].
@@ -146,20 +143,15 @@ pub fn compile_within(
     inputs: &[(String, String)],
     limit: std::time::Duration,
 ) -> Compilation {
-    let (sent, received) = std::sync::mpsc::channel();
+    use crate::bounded::{Bounded, run_bounded};
     let (sources_c, options_c, inputs_c) = (sources.clone(), options.clone(), inputs.to_vec());
-    let spawned = std::thread::Builder::new()
-        .name("notebook-compile".into())
-        .stack_size(COMPILE_STACK)
-        .spawn(move || {
-            let _gone = sent.send(compile_now(&sources_c, &options_c, &inputs_c));
-        });
-    if spawned.is_err() {
-        return compile_now(sources, options, inputs);
-    }
-    match received.recv_timeout(limit) {
-        Ok(compilation) => compilation,
-        Err(_) => Compilation {
+    let run = run_bounded("notebook-compile", limit, None, move || {
+        compile_now(&sources_c, &options_c, &inputs_c)
+    });
+    match run {
+        Bounded::Done(compilation) => compilation,
+        Bounded::NoThread => compile_now(sources, options, inputs),
+        Bounded::Stopped => Compilation {
             notebook: None,
             diagnostics: vec![Diagnostic {
                 severity: DiagnosticSeverity::Error,

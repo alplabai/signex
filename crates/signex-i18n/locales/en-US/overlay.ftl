@@ -104,6 +104,17 @@ overlay-rich-note-wrap-table = Table
 overlay-rich-note-compile-error = The rich text note at { $x }, { $y } does not compile: line { $line }: { $message }
 # A Messages line: a note's link did not open.
 overlay-rich-note-link-failed = The link { $target } did not open: { $why }
+# Why a note's link is not opened: a Messages line or a command's refusal.
+# $target is the link as the note writes it; $extensions lists the file name
+# extensions a link opens.
+overlay-rich-note-link-not-a-link = `{ $target }` is neither a web address nor a file of the project
+overlay-rich-note-link-leaves-project = `{ $target }` leaves the project folder
+overlay-rich-note-link-not-viewable = `{ $target }` is not a document or picture a note opens (it opens { $extensions })
+overlay-rich-note-link-missing = `{ $target }` is not in the project folder
+overlay-rich-note-link-symlink = `{ $target }` is a link to another file or folder, which a note does not open
+overlay-rich-note-link-outside-project = `{ $target }` leads outside the project folder
+overlay-rich-note-link-not-a-file = `{ $target }` is not a file
+overlay-rich-note-link-executable = `{ $target }` is marked as a program, which a note does not open
 # The refusal of apply_rich_note_edit from a CLI or agent call without
 # `source`: such a call never takes the person's typing in the editor.
 overlay-rich-note-needs-source = `apply_rich_note_edit` needs the operand `source`, the note's full text; a command never applies the typing in the note editor

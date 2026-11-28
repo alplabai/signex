@@ -873,9 +873,15 @@ compile_rich_note id=<uuid>
   and answers the same plus `style`; `cancel_rich_note_edit` drops the
   typing and answers `{"id", "cancelled"}`.
 - `open_rich_note_link` opens a link the note's source makes: an `http(s)`
-  address, or a file under the project folder; anything else is refused. It
-  answers `{"id", "target", "opens": "web"|"file"}`. A headless run launches
+  address, or a document or picture under the project folder (by extension:
+  `pdf`, `png`, `jpg`, `jpeg`, `gif`, `webp`, `bmp`, `tif`, `tiff`, `txt`,
+  `md`, `csv`); anything else, a program or a shortcut included, is refused.
+  It answers `{"id", "target", "opens": "web"|"file"}`; the launch task then
+  refuses a symbolic link, a path that resolves outside the project folder, a
+  folder and a file marked executable, in Messages. A headless run launches
   nothing.
+- `compile_rich_note` and every other note compile stop after 20 s and report
+  the stop as the note's error (#3248).
 - `compile_rich_note` compiles the note off the UI thread (or answers from
   the cache) with `{"id", "key", "compiled", "cached", "width_mm",
   "height_mm", "shapes", "links", "problems", "compile_ms"}`; each problem

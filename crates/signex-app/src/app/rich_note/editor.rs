@@ -2,17 +2,15 @@
 //! the sheet in view (double-click, Edit… in Properties, a search hit or
 //! `edit_rich_note`), type with the preview recompiled after each pause,
 //! wrap the selection from the toolbar, Apply as one undo step or Cancel.
-//! And the note's links: Ctrl+click opens a file of the project or a web
-//! page, in a task.
+//! The note's links are `link.rs`'s.
 
-use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
 use iced::Task;
 use iced::widget::text_editor::{Action, Edit};
 use serde_json::{Value, json};
-use signex_notebook::note::{NoteKey, PlacedNote};
+use signex_notebook::note::NoteKey;
 use signex_types::schematic::{SelectedItem, SelectedKind, TextNote, TextNoteFormat};
 
 use super::compile::NoteJob;
@@ -26,39 +24,6 @@ pub(crate) const TYPING_PAUSE: Duration = Duration::from_millis(150);
 /// The editor's source box, for focus.
 pub(crate) fn editor_id() -> iced::widget::Id {
     iced::widget::Id::new("rich-note-editor")
-}
-
-/// What a note's link opens.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum LinkTarget {
-    /// An `http(s)` page, in the browser.
-    Web(String),
-    /// A file inside the project folder, in its viewer.
-    ProjectFile(PathBuf),
-}
-
-/// What `target`, as written in a note, opens: an `http(s)` address, or a
-/// relative path that stays inside `folder` (the project's). Anything else
-/// (another scheme, an absolute path, a `..`) is refused with the reason.
-pub fn resolve_link(target: &str, folder: &Path) -> Result<LinkTarget, String> {
-    let target = target.trim();
-    let lower = target.to_ascii_lowercase();
-    if lower.starts_with("https://") || lower.starts_with("http://") {
-        return Ok(LinkTarget::Web(target.to_string()));
-    }
-    if target.is_empty() || target.contains(':') {
-        return Err(format!(
-            "`{target}` is neither a web address nor a file of the project"
-        ));
-    }
-    let relative = Path::new(target);
-    let inside = relative
-        .components()
-        .all(|part| matches!(part, Component::Normal(_) | Component::CurDir));
-    if !inside {
-        return Err(format!("`{target}` leaves the project folder"));
-    }
-    Ok(LinkTarget::ProjectFile(folder.join(relative)))
 }
 
 impl Signex {
@@ -204,7 +169,7 @@ impl Signex {
         let Some(note) = self.rich_note_in_view(editor.note) else {
             return Task::none();
         };
-        let job = NoteJob::of_text(note, &text);
+        let job = NoteJob::of_text(note, &text, &self.ui_state.rich_notes.compiler);
         if let Some(outcome) = self.ui_state.rich_notes.compiled.get(&job.key).cloned() {
             self.rich_note_editor_compiled(generation, job.key, outcome);
             return Task::none();
@@ -297,74 +262,6 @@ impl Signex {
         answer["text"] = json!(text);
         answer["applied"] = json!(editor.is_edited());
         Ok(answer)
-    }
-
-    /// Ctrl+click on the sheet: the link of a rich note under `(x, y)` mm,
-    /// opened. `None` when no link is there, so the click selects as usual.
-    pub(crate) fn rich_note_link_at(&mut self, x: f64, y: f64) -> Option<Task<Message>> {
-        let engine = self.document_state.active_engine()?;
-        let renders = &self.ui_state.rich_notes.renders;
-        let target = engine.document().text_notes.iter().find_map(|note| {
-            let drawing = renders.drawing_of(note)?;
-            let local = PlacedNote::of(note, Some(drawing)).sheet_to_text([x, y]);
-            drawing
-                .links
-                .iter()
-                .find(|link| link.contains(local[0], local[1]))
-                .map(|link| link.target.clone())
-        })?;
-        Some(self.open_note_link(&target))
-    }
-
-    /// The folder a note's file links are read in: the project's of the
-    /// sheet in view, else the sheet's own.
-    fn link_folder(&self) -> Option<PathBuf> {
-        let sheet = self.document_state.active_path.as_deref()?;
-        match self.document_state.document_project(sheet) {
-            Some(project) => project.path.parent().map(Path::to_path_buf),
-            None => sheet.parent().map(Path::to_path_buf),
-        }
-    }
-
-    /// Open `target` in a task; a refusal goes to Messages.
-    pub(crate) fn open_note_link(&mut self, target: &str) -> Task<Message> {
-        match self.launch_note_link(target) {
-            Ok(task) => task,
-            Err(why) => {
-                crate::diagnostics::log_warning(why);
-                Task::none()
-            }
-        }
-    }
-
-    /// The task that opens `target`, or why it may not be opened.
-    pub(crate) fn launch_note_link(&self, target: &str) -> Result<Task<Message>, String> {
-        let folder = self
-            .link_folder()
-            .ok_or_else(|| "no sheet is in view".to_string())?;
-        let link = resolve_link(target, &folder)?;
-        let opener = self.ui_state.io.opener;
-        let shown = target.to_string();
-        Ok(Task::perform(
-            async move {
-                tokio::task::spawn_blocking(move || match link {
-                    LinkTarget::Web(url) => opener.browse(&url),
-                    LinkTarget::ProjectFile(path) => opener.view(&path),
-                })
-                .await
-            },
-            move |result| {
-                let failure = match result {
-                    Ok(Ok(())) => None,
-                    Ok(Err(error)) => Some(error.to_string()),
-                    Err(error) => Some(error.to_string()),
-                };
-                Message::from(RichNoteMsg::LinkOpened {
-                    target: shown,
-                    failure,
-                })
-            },
-        ))
     }
 }
 

@@ -9,12 +9,10 @@ use std::sync::Arc;
 
 use iced::widget::text_editor;
 use signex_notebook::Diagnostic;
-use signex_notebook::note::{NoteCompilation, NoteDrawing, NoteKey};
+use signex_notebook::note::{NoteCompilation, NoteCompiler, NoteDrawing, NoteKey};
 
+use super::cache::NoteCache;
 use crate::schematic_runtime::rich_note::RichNoteRenders;
-
-/// Compiles kept before the cache starts again from empty.
-pub(crate) const CACHE_LIMIT: usize = 512;
 
 /// One compile's result.
 #[derive(Debug, Clone, Default)]
@@ -127,7 +125,10 @@ impl RichNoteEditor {
 pub struct RichNotes {
     /// Compiles by key: an unchanged note never compiles again, and the same
     /// source on many sheets compiles once.
-    pub(crate) compiled: HashMap<NoteKey, Arc<NoteOutcome>>,
+    pub(crate) compiled: NoteCache,
+    /// What every compile of the slice runs through: its time limit and its
+    /// count of stopped compiles still running (#3248).
+    pub(crate) compiler: NoteCompiler,
     /// Keys a running task compiles.
     pub(crate) pending: HashSet<NoteKey>,
     /// What the canvas draws, by note.
@@ -145,11 +146,9 @@ pub struct RichNotes {
 }
 
 impl RichNotes {
-    /// Keep `outcome` for `key`; the cache starts again when it is full.
+    /// Keep `outcome` for `key`; a full cache lets its least recently used
+    /// entry no open sheet shows go (`cache.rs`).
     pub(crate) fn keep(&mut self, key: NoteKey, outcome: Arc<NoteOutcome>) {
-        if self.compiled.len() >= CACHE_LIMIT && !self.compiled.contains_key(&key) {
-            self.compiled.clear();
-        }
         self.pending.remove(&key);
         self.compiled.insert(key, outcome);
     }

@@ -20,7 +20,7 @@ use signex_notebook::note::NoteKey;
 use signex_types::schematic::TextNoteFormat;
 
 use super::compile::NoteJob;
-use super::editor::{LinkTarget, resolve_link};
+use super::link::{LinkTarget, resolve_link};
 use super::{NoteOutcome, RichNoteMsg, Wrap};
 use crate::app::command::{CommandArgs, CommandOutcome, OperandValue};
 use crate::app::notebook_project::{because, refusal};
@@ -180,16 +180,14 @@ pub(crate) fn open_rich_note_link(app: &mut Signex, args: &CommandArgs) -> Ran {
     if target.is_empty() || !source.contains(&format!("\"{target}\"")) {
         return refused(format!("the note {note} has no link to `{target}`"));
     }
+    // The same folder Ctrl+click reads links in: the project's (#3248).
     let resolved = app
-        .document_state
-        .active_path
-        .as_deref()
-        .and_then(std::path::Path::parent)
-        .map(|folder| resolve_link(&target, folder));
+        .link_folder()
+        .map(|folder| resolve_link(&target, &folder));
     let kind = match resolved {
         Some(Ok(LinkTarget::Web(_))) => "web",
         Some(Ok(LinkTarget::ProjectFile(_))) => "file",
-        Some(Err(why)) => return refused(why),
+        Some(Err(why)) => return refusal(why.reason(&target)),
         None => return refused("no sheet is in view"),
     };
     match app.launch_note_link(&target) {
@@ -197,7 +195,7 @@ pub(crate) fn open_rich_note_link(app: &mut Signex, args: &CommandArgs) -> Ran {
             let answer = json!({ "id": note.to_string(), "target": target, "opens": kind });
             (CommandOutcome::Answered(answer), task)
         }
-        Err(why) => refused(why),
+        Err(why) => refusal(why),
     }
 }
 

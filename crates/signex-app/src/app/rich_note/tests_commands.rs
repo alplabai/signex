@@ -19,7 +19,7 @@ fn args(command: &AppCommandId, operands: &[&str]) -> CommandArgs {
 }
 
 /// The CLI and agent path.
-fn run(app: &mut Signex, id: &str, operands: &[&str]) -> CommandOutcome {
+pub(super) fn run(app: &mut Signex, id: &str, operands: &[&str]) -> CommandOutcome {
     let command = AppCommandId::new(id).expect("a catalog id");
     let args = args(&command, operands);
     let (outcome, task) = app.run_operands_settled(&command, &args);
@@ -43,7 +43,7 @@ fn answered(outcome: CommandOutcome) -> Value {
     }
 }
 
-fn refusal(outcome: CommandOutcome) -> String {
+pub(super) fn refusal(outcome: CommandOutcome) -> String {
     match outcome {
         CommandOutcome::Disabled { reason } => reason.render_en_us(),
         other => panic!("not refused: {other:?}"),

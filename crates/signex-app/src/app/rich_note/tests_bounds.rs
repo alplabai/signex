@@ -1,0 +1,164 @@
+//! #3248: a looping note is stopped at its compile limit and a headless
+//! session still ends; the compile cache lets its least recently used entry
+//! go and never one an open sheet shows; Esc cancels the editor whatever has
+//! the focus, and a toolbar press gives the focus back to the source.
+
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use iced::futures::StreamExt as _;
+use signex_notebook::note::{NoteCompiler, NoteInput, NoteKey, note_key};
+use signex_types::schematic::{SchematicSheet, TextNote};
+use uuid::Uuid;
+
+use super::tests::{app_with, note_id, rich_note, send};
+use super::{NoteOutcome, RichNoteMsg, Wrap};
+use crate::app::handlers::editing_commands::net_color_driver::add_sheet_with;
+use crate::app::{InputMsg, Message, Signex};
+
+const LOOP: &str = "#for i in range(100000) { for j in range(100000) {} }\n";
+
+/// A looping note's compile is stopped at its limit and reported as the
+/// note's error; the update settles and the session, its runtime included,
+/// ends at once instead of waiting for the loop (#3020's headless hang).
+#[test]
+fn a_looping_note_is_stopped_and_a_headless_session_ends() {
+    let started = Instant::now();
+    let dir = tempfile::tempdir().expect("tempdir");
+    let mut app = app_with(dir.path(), rich_note(LOOP));
+    app.ui_state.rich_notes.compiler = NoteCompiler::new(Duration::from_millis(500), 2);
+    send(&mut app, Message::noop());
+    let shown = (app.ui_state.rich_notes.renders.get(note_id())).expect("shown");
+    assert!(shown.failed && shown.drawing.is_none());
+    let key = shown.key;
+    let outcome = app.ui_state.rich_notes.compiled.get(&key).cloned();
+    let error = outcome
+        .as_deref()
+        .and_then(NoteOutcome::first_error)
+        .cloned();
+    assert!(
+        error.is_some_and(|e| e.message.contains("did not finish compiling")),
+        "the stop is the note's error"
+    );
+    send(&mut app, Message::noop());
+    assert_eq!(app.ui_state.rich_notes.compiles, 1, "the stop is cached");
+    drop(app);
+    assert!(
+        started.elapsed() < Duration::from_secs(60),
+        "{:?}",
+        started.elapsed()
+    );
+}
+
+fn many_notes(count: u128) -> Vec<TextNote> {
+    (0..count)
+        .map(|i| TextNote {
+            uuid: Uuid::from_u128(i + 1),
+            ..rich_note(&format!("note {i}"))
+        })
+        .collect()
+}
+
+/// More notes on the open sheets than the cache holds: every one stays
+/// cached, so none compiles again (the cache used to empty itself when
+/// full, and the sync compiled the dropped notes again, for ever).
+#[test]
+fn a_full_cache_keeps_every_note_the_open_sheets_show() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let notes = many_notes(600);
+    let (mut app, _boot) = Signex::new();
+    let sheet = SchematicSheet {
+        paper_size: "A4".into(),
+        text_notes: notes.clone(),
+        ..Default::default()
+    };
+    add_sheet_with(&mut app, &dir.path().join("main.snxsch"), sheet);
+    // The sync reads which keys the sheets show; its compile task is not run.
+    drop(app.sync_rich_notes());
+    let keys: Vec<NoteKey> = (notes.iter())
+        .map(|note| note_key(&NoteInput::of(note)))
+        .collect();
+    for key in &keys {
+        let outcome = Arc::new(NoteOutcome::default());
+        app.ui_state.rich_notes.keep(*key, outcome);
+    }
+    let kept = keys
+        .iter()
+        .filter(|key| app.ui_state.rich_notes.compiled.contains_key(key))
+        .count();
+    assert_eq!(kept, keys.len(), "no note an open sheet shows was dropped");
+    let compiles = app.ui_state.rich_notes.compiles;
+    drop(app.sync_rich_notes());
+    assert_eq!(
+        app.ui_state.rich_notes.compiles, compiles,
+        "nothing recompiles"
+    );
+}
+
+/// With no sheet open, a full cache lets the least recently used compile
+/// go; one just read stays.
+#[test]
+fn the_least_recently_used_compile_goes_first() {
+    let (mut app, _boot) = Signex::new();
+    let rich = &mut app.ui_state.rich_notes;
+    for n in 0..512 {
+        rich.keep(NoteKey(n), Arc::new(NoteOutcome::default()));
+    }
+    assert!(rich.compiled.get(&NoteKey(0)).is_some(), "read: used now");
+    rich.keep(NoteKey(512), Arc::new(NoteOutcome::default()));
+    assert!(
+        rich.compiled.contains_key(&NoteKey(0)),
+        "the one just read stays"
+    );
+    assert!(!rich.compiled.contains_key(&NoteKey(1)), "the oldest went");
+    for n in 2..=512 {
+        assert!(rich.compiled.contains_key(&NoteKey(n)), "{n}");
+    }
+}
+
+fn open_editor(app: &mut Signex) {
+    send(
+        app,
+        RichNoteMsg::EditorRequested {
+            note: note_id(),
+            at: 0,
+        }
+        .into(),
+    );
+}
+
+/// After a toolbar press the source has lost the focus; Esc still cancels
+/// the editor instead of falling through to the tool reset.
+#[test]
+fn esc_cancels_the_editor_after_a_toolbar_press() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let mut app = app_with(dir.path(), rich_note("hot loop"));
+    open_editor(&mut app);
+    send(&mut app, RichNoteMsg::WrapPressed(Wrap::Bold).into());
+    assert!(app.ui_state.rich_notes.editor.is_some());
+    send(
+        &mut app,
+        Message::Input(InputMsg::EscapePressed { window: None }),
+    );
+    assert!(app.ui_state.rich_notes.editor.is_none(), "Esc cancelled");
+}
+
+/// A toolbar press focuses the source again, so Ctrl+Enter and Esc reach
+/// it: the press's task carries one focus operation.
+#[test]
+fn a_toolbar_press_gives_the_focus_back_to_the_source() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let mut app = app_with(dir.path(), rich_note("hot loop"));
+    open_editor(&mut app);
+    let task = app.dispatch_rich_note_message(RichNoteMsg::WrapPressed(Wrap::Bold));
+    let stream = iced_runtime::task::into_stream(task).expect("a task");
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .expect("runtime");
+    let actions: Vec<_> = runtime.block_on(stream.collect());
+    let focuses = (actions.iter())
+        .filter(|action| matches!(action, iced_runtime::Action::Widget(_)))
+        .count();
+    assert_eq!(focuses, 1, "one focus operation");
+}

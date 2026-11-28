@@ -32,5 +32,14 @@ define_ids! {
     OVERLAY_RICH_NOTE_WRAP_TABLE = "overlay-rich-note-wrap-table";
     OVERLAY_RICH_NOTE_COMPILE_ERROR = "overlay-rich-note-compile-error";
     OVERLAY_RICH_NOTE_LINK_FAILED = "overlay-rich-note-link-failed";
+    // Why a note's link is not opened (#3248).
+    OVERLAY_RICH_NOTE_LINK_NOT_A_LINK = "overlay-rich-note-link-not-a-link";
+    OVERLAY_RICH_NOTE_LINK_LEAVES_PROJECT = "overlay-rich-note-link-leaves-project";
+    OVERLAY_RICH_NOTE_LINK_NOT_VIEWABLE = "overlay-rich-note-link-not-viewable";
+    OVERLAY_RICH_NOTE_LINK_MISSING = "overlay-rich-note-link-missing";
+    OVERLAY_RICH_NOTE_LINK_SYMLINK = "overlay-rich-note-link-symlink";
+    OVERLAY_RICH_NOTE_LINK_OUTSIDE_PROJECT = "overlay-rich-note-link-outside-project";
+    OVERLAY_RICH_NOTE_LINK_NOT_A_FILE = "overlay-rich-note-link-not-a-file";
+    OVERLAY_RICH_NOTE_LINK_EXECUTABLE = "overlay-rich-note-link-executable";
     OVERLAY_RICH_NOTE_NEEDS_SOURCE = "overlay-rich-note-needs-source";
 }

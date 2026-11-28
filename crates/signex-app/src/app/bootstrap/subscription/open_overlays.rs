@@ -19,6 +19,9 @@ impl Signex {
             union_popover_open: self.ui_state.unions.popover.is_some(),
             smart_paste_open: self.ui_state.smart_paste.is_some(),
             variant_part_edit_open: self.ui_state.variant_part_edit.is_some(),
+            // Painted over its own sheet only (`rich_note_editor_overlay`).
+            rich_note_editor_open: (self.ui_state.rich_notes.editor.as_ref())
+                .is_some_and(|editor| editor.sheet == self.document_state.active_path),
             kbd_shortcuts_open: self.ui_state.keyboard_shortcuts_open
                 && !modal_detached(crate::app::state::ModalId::KeyboardShortcuts),
             about_open: self.ui_state.about_open

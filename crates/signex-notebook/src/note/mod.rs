@@ -6,18 +6,22 @@
 //! the same [`NoteDrawing`], so the caller caches by [`note_key`].
 //! Rules: `docs/architecture/snxsch-note-format.md`, "Drawing".
 
+mod bound;
 mod draw;
 mod place;
 mod shape;
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_bound;
 
 use std::hash::{Hash, Hasher};
 
 use signex_types::schematic::{HAlign, TextNote};
 use typst_layout::PagedDocument;
 
+pub use bound::{MAX_OVERDUE_NOTE_COMPILES, NOTE_COMPILE_TIME_LIMIT, NoteCompiler};
 pub use place::PlacedNote;
 pub use shape::{NoteDrawing, NoteLink, NotePaint, NotePathOp, NoteShape, NoteShapeKind};
 
@@ -156,10 +160,18 @@ impl NoteCompilation {
     }
 }
 
-/// Compile `input` and lower it to vector paths. Pure.
+/// Compile `input` and lower it to vector paths with the shared
+/// [`NoteCompiler`]: stopped after [`NOTE_COMPILE_TIME_LIMIT`]. Pure but for
+/// that limit.
 #[must_use]
 pub fn compile_note(input: &NoteInput<'_>) -> NoteCompilation {
-    let sources = NotebookSources::new(NOTE_FILE, input.main_text());
+    NoteCompiler::shared().compile(input)
+}
+
+/// The compile itself, of the file [`NoteInput::main_text`] made, on the
+/// calling thread.
+fn compile_main(main_text: &str) -> NoteCompilation {
+    let sources = NotebookSources::new(NOTE_FILE, main_text.to_string());
     let cells = crate::cell::PageCells::default().to_json();
     let Some(world) = NotebookWorld::new(&sources, None, cells, &[]) else {
         return failed("the note could not be read as a Typst file".to_string());

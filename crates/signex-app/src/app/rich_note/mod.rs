@@ -7,9 +7,11 @@
 //! lowering are `signex_notebook::note`'s. Behaviour:
 //! `docs/architecture/snxsch-note-format.md`.
 
+mod cache;
 mod commands;
 mod compile;
 mod editor;
+mod link;
 mod preview;
 mod state;
 mod view;
@@ -17,7 +19,11 @@ mod view;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
+mod tests_bounds;
+#[cfg(test)]
 mod tests_commands;
+#[cfg(test)]
+mod tests_link;
 #[cfg(test)]
 mod tests_view;
 
@@ -32,7 +38,7 @@ pub(crate) use commands::{
     wrap_rich_note_selection,
 };
 pub use compile::{NoteJob, run_jobs};
-pub use editor::{LinkTarget, resolve_link};
+pub use link::{LinkFailure, LinkRefusal, LinkTarget, checked_project_file, resolve_link};
 pub use state::{NoteOutcome, RichNoteEditor, RichNotes, Wrap, line_and_index};
 
 use crate::app::{Message, Signex, TextEditMsg};
@@ -78,7 +84,7 @@ pub enum RichNoteMsg {
     /// A link's launch finished; `failure` says why it did not open.
     LinkOpened {
         target: String,
-        failure: Option<String>,
+        failure: Option<LinkFailure>,
     },
 }
 
@@ -116,12 +122,17 @@ impl Signex {
                 self.rich_note_editor_compiled(generation, key, outcome);
                 Task::none()
             }
-            RichNoteMsg::WrapPressed(wrap) => {
-                self.wrap_rich_note_editor(wrap).unwrap_or_else(|why| {
+            // The button took the focus: give it back to the source, so
+            // Ctrl+Enter and Esc reach it again (#3248).
+            RichNoteMsg::WrapPressed(wrap) => match self.wrap_rich_note_editor(wrap) {
+                Ok(task) => {
+                    Task::batch([task, iced::widget::operation::focus(editor::editor_id())])
+                }
+                Err(why) => {
                     crate::diagnostics::log_warning(why);
                     Task::none()
-                })
-            }
+                }
+            },
             RichNoteMsg::ApplyPressed => {
                 if let Err(refusal) = self.apply_rich_note_editor() {
                     crate::diagnostics::log_warning(refusal.reason);
@@ -134,16 +145,7 @@ impl Signex {
             }
             RichNoteMsg::LinkClicked { target } => self.open_note_link(&target),
             RichNoteMsg::LinkOpened { target, failure } => {
-                if let Some(why) = failure {
-                    let line = self.ui_state.i18n.message_plain(
-                        signex_i18n::ids::OVERLAY_RICH_NOTE_LINK_FAILED,
-                        &[
-                            ("target", signex_i18n::Arg::from(target)),
-                            ("why", signex_i18n::Arg::from(why)),
-                        ],
-                    );
-                    crate::diagnostics::log_warning(line);
-                }
+                self.note_link_opened(&target, failure);
                 Task::none()
             }
         }
