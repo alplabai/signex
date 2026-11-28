@@ -89,8 +89,8 @@ fn fixture() -> Fixture {
     let mut row = test_row();
     row.symbol_ref = PrimitiveRef::new(library_id, Uuid::now_v7());
     let address = EditorAddress::new(root.clone(), "R".into(), RowId::from_uuid(row.row_id));
-    let mut preview = ComponentPreviewState::from_row(root.clone(), "R".into(), row);
-    preview.symbol = Some(Symbol::empty("Old"));
+    let mut preview = ComponentPreviewState::from_row(row);
+    preview.gui.symbol = Some(Symbol::empty("Old"));
     state.editors.insert(address.clone(), preview);
     Fixture {
         state,
@@ -112,6 +112,7 @@ impl Fixture {
 
     fn shown(&self) -> String {
         self.state.editors[&self.address]
+            .gui
             .symbol
             .as_ref()
             .map(|s| s.name.clone())
@@ -204,6 +205,7 @@ fn a_preview_that_was_rebound_meanwhile_keeps_its_symbol() {
         .editors
         .get_mut(&fx.address)
         .expect("preview")
+        .draft
         .row
         .symbol_ref = PrimitiveRef::new(library_id, Uuid::now_v7());
 
@@ -230,6 +232,7 @@ fn a_failed_lookup_keeps_the_previous_copy() {
     state.apply_preview_readout(plan.read());
 
     let kept = state.editors[&fx.address]
+        .gui
         .symbol
         .as_ref()
         .map(|s| s.name.clone());
@@ -243,6 +246,7 @@ fn a_preview_that_never_resolved_stays_lazy() {
         .editors
         .get_mut(&fx.address)
         .expect("preview")
+        .gui
         .symbol = None;
     let saved = fx.root.parent().unwrap().join("symbols/a.snxsym");
 
@@ -264,7 +268,7 @@ fn a_readout_planned_under_a_closed_mount_does_not_land_on_the_next_mount() {
     fx.store("New");
     let readout = plan.read();
     let library_id = fx.state.open_libraries[0].library_id;
-    let row = fx.state.editors[&fx.address].row.clone();
+    let row = fx.state.editors[&fx.address].draft.row.clone();
     fx.state.close_library(&fx.root.clone());
     // The same library (same id, same path) is opened again, with a
     // preview of its own that resolved "Old".
@@ -278,8 +282,8 @@ fn a_readout_planned_under_a_closed_mount_does_not_land_on_the_next_mount() {
         }))
         .expect("remount");
     open(&mut fx.state, &fx.root, library_id);
-    let mut preview = ComponentPreviewState::from_row(fx.root.clone(), "R".into(), row);
-    preview.symbol = Some(Symbol::empty("Old"));
+    let mut preview = ComponentPreviewState::from_row(row);
+    preview.gui.symbol = Some(Symbol::empty("Old"));
     fx.state.editors.insert(fx.address.clone(), preview);
 
     fx.state.apply_preview_readout(readout);

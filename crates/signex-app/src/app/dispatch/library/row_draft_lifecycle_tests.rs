@@ -186,7 +186,7 @@ pub(super) fn typed(app: &Signex, address: &EditorAddress) -> Option<String> {
     app.library
         .editors
         .get(address)
-        .and_then(|editor| editor.params_edit_buf.get(PARAM).cloned())
+        .and_then(|editor| editor.gui.params_edit_buf.get(PARAM).cloned())
 }
 
 pub(super) fn stored_param(file: &Path, row: RowId) -> Option<ParamValue> {
@@ -252,7 +252,7 @@ fn a_reload_of_an_edited_draft_asks_first_and_keeps_the_edit_until_confirmed() {
 
     edit(&mut f, &address, EditorMsg::ReloadRequested);
 
-    assert!(f.app.library.editors[&address].reload_confirming);
+    assert!(f.app.library.editors[&address].gui.reload_confirming);
     assert_eq!(seen(&mut f.app, &address), EDITED);
 }
 
@@ -266,8 +266,8 @@ fn a_confirmed_reload_replaces_the_draft_with_the_stored_row_and_drops_undo() {
     edit(&mut f, &address, EditorMsg::ReloadConfirmed);
 
     let editor = &f.app.library.editors[&address];
-    assert!(!editor.reload_confirming);
-    assert_ne!(editor.row.primary_mpn.mpn, EDITED_MPN);
+    assert!(!editor.gui.reload_confirming);
+    assert_ne!(editor.draft.row.primary_mpn.mpn, EDITED_MPN);
     assert_eq!(seen(&mut f.app, &address), CLEAN);
 }
 
@@ -281,8 +281,8 @@ fn a_cancelled_reload_keeps_the_edit() {
     edit(&mut f, &address, EditorMsg::ReloadCancelled);
 
     let editor = &f.app.library.editors[&address];
-    assert!(!editor.reload_confirming);
-    assert_eq!(editor.row.primary_mpn.mpn, EDITED_MPN);
+    assert!(!editor.gui.reload_confirming);
+    assert_eq!(editor.draft.row.primary_mpn.mpn, EDITED_MPN);
     assert_eq!(seen(&mut f.app, &address), EDITED);
 }
 
@@ -306,7 +306,7 @@ fn a_reload_confirmed_over_typed_text_drops_the_text() {
 
     edit(&mut f, &address, EditorMsg::ReloadRequested);
     assert!(
-        f.app.library.editors[&address].reload_confirming,
+        f.app.library.editors[&address].gui.reload_confirming,
         "typed text alone makes the reload ask"
     );
     edit(&mut f, &address, EditorMsg::ReloadConfirmed);
@@ -347,7 +347,7 @@ fn an_outside_write_leaves_a_draft_with_typed_text_on_its_old_row() {
     let editor = &f.app.library.editors[&address];
     assert_eq!(typed(&f.app, &address).as_deref(), Some(VALID));
     assert_ne!(
-        editor.row.internal_pn.as_str(),
+        editor.draft.row.internal_pn.as_str(),
         "CELL-EDIT",
         "a draft with unsaved input is not refreshed"
     );
@@ -416,7 +416,7 @@ fn reopening_a_parked_edited_draft_keeps_its_edit() {
     park_and_reopen(&mut f, &address);
 
     assert_eq!(
-        f.app.library.editors[&address].row.primary_mpn.mpn,
+        f.app.library.editors[&address].draft.row.primary_mpn.mpn,
         EDITED_MPN
     );
     assert_eq!(seen(&mut f.app, &address), EDITED);
@@ -457,8 +457,8 @@ fn reopening_a_clean_parked_draft_reads_the_newer_stored_row() {
     let reopened = open_from_browser(&mut f, 0);
 
     let editor = &f.app.library.editors[&reopened];
-    assert_eq!(editor.row.description, "WRITTEN-ELSEWHERE");
-    assert_eq!(editor.row.primary_mpn.mpn, EDITED_MPN);
+    assert_eq!(editor.draft.row.description, "WRITTEN-ELSEWHERE");
+    assert_eq!(editor.draft.row.primary_mpn.mpn, EDITED_MPN);
     assert_eq!(seen(&mut f.app, &reopened), CLEAN);
 }
 
@@ -545,7 +545,7 @@ fn undoing_the_only_edit_makes_every_reader_clean_again() {
     run_task(&mut f.app, task);
 
     assert_eq!(
-        f.app.library.editors[&address].row.state,
+        f.app.library.editors[&address].draft.row.state,
         stored_at(&f.file, TABLE, f.rows[0]).state
     );
     assert_eq!(

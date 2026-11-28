@@ -250,7 +250,7 @@ fn parts_section<'a>(
         Some(editor_event(address, EditorMsg::SupplyAlternateAdd)),
         tokens,
     );
-    let primary = &state.row.primary_mpn;
+    let primary = &state.draft.row.primary_mpn;
     let [
         role_w,
         mfg_w,
@@ -307,11 +307,11 @@ fn parts_section<'a>(
 
     let mut grid: Column<Element<'a, LibraryMessage>> =
         column![kit::table_header(&PART_COLS, i18n, tokens), primary_row];
-    for (idx, alt) in state.row.alternates.iter().enumerate() {
+    for (idx, alt) in state.draft.row.alternates.iter().enumerate() {
         let supply = AlternateSupply::of(alt, fetched);
         grid = grid.push(alternate_row(idx, alt, &supply, tokens, i18n, address));
     }
-    if state.row.alternates.is_empty() {
+    if state.draft.row.alternates.is_empty() {
         grid = grid.push(kit::empty_state(t!(i18n, empty_text(false)), None, tokens));
     }
 
@@ -512,7 +512,7 @@ fn listings_section<'a>(
     );
     let mut grid: Column<Element<'a, LibraryMessage>> =
         column![kit::table_header(&LISTING_COLS, i18n, tokens)];
-    for (idx, listing) in state.row.supply.iter().enumerate() {
+    for (idx, listing) in state.draft.row.supply.iter().enumerate() {
         grid = grid.push(listing_row(
             idx,
             listing.distributor.as_str(),
@@ -522,7 +522,7 @@ fn listings_section<'a>(
             address,
         ));
     }
-    if state.row.supply.is_empty() {
+    if state.draft.row.supply.is_empty() {
         grid = grid.push(kit::empty_state(t!(i18n, empty_text(true)), None, tokens));
     }
     column![

@@ -80,7 +80,7 @@ fn a_saved_row_stores_the_spice_model_it_points_at() {
         f.app.document_view.error_notice.is_none(),
         "save reported ok"
     );
-    assert!(!f.app.library.editors[&address].dirty);
+    assert!(!f.app.library.editors[&address].draft.dirty);
     let model = stored_model(&f, 0).expect("the model the row points at is stored");
     assert_eq!(model.body, DECK);
     assert_eq!(
@@ -105,7 +105,7 @@ fn a_saved_row_stores_the_spice_model_it_points_at() {
     run_task(&mut app, task);
     let reopened = &app.library.editors[&address];
     assert_eq!(
-        reopened.sim.as_ref().map(|s| s.body.as_str()),
+        reopened.draft.sim.as_ref().map(|s| s.body.as_str()),
         Some(DECK),
         "reopening the row resolves its model"
     );
@@ -143,9 +143,9 @@ fn a_failed_model_write_does_not_save_a_row_pointing_at_it() {
         "no dangling sim_ref stored"
     );
     let editor = &f.app.library.editors[&address];
-    assert!(editor.dirty, "the edit stays unsaved");
+    assert!(editor.draft.dirty, "the edit stays unsaved");
     assert_eq!(
-        editor.sim.as_ref().map(|s| s.body.as_str()),
+        editor.draft.sim.as_ref().map(|s| s.body.as_str()),
         Some(DECK),
         "the typed deck is kept"
     );
@@ -177,7 +177,7 @@ fn a_failed_model_write_in_save_all_is_listed_and_stores_no_dangling_ref() {
 
     assert_eq!(stored_row(&f, 0).sim_ref, None);
     assert_eq!(f.app.library.batch_row_failures.len(), 1);
-    assert!(f.app.library.editors[&address].dirty);
+    assert!(f.app.library.editors[&address].draft.dirty);
 }
 
 #[test]
@@ -194,7 +194,7 @@ fn a_second_edit_of_a_saved_model_is_saved_too() {
         )))),
     );
     assert!(
-        f.app.library.editors[&address].dirty,
+        f.app.library.editors[&address].draft.dirty,
         "a model edit dirties"
     );
 
@@ -203,7 +203,7 @@ fn a_second_edit_of_a_saved_model_is_saved_too() {
     assert!(f.app.document_view.error_notice.is_none());
     let body = stored_model(&f, 0).expect("stored").body;
     assert!(body.contains("* more"), "the second edit is stored: {body}");
-    assert!(!f.app.library.editors[&address].dirty);
+    assert!(!f.app.library.editors[&address].draft.dirty);
 }
 
 /// The model write cascades its version onto a stored row pinned at another
@@ -241,7 +241,7 @@ fn a_model_save_that_moves_the_stored_row_does_not_refuse_the_row() {
     );
     assert_eq!(stored_row(&f, 0).sim_version, "0.0.3");
     let editor = &f.app.library.editors[&address];
-    assert!(!editor.dirty && !editor.stale_base);
+    assert!(!editor.draft.dirty && !editor.draft.stale_base);
 }
 
 /// A recovery copy holds the row only, not the model: a restored row that
@@ -252,8 +252,8 @@ fn a_row_pointing_at_a_model_the_library_lacks_is_refused() {
     let address = open_from_browser(&mut f, 0);
     let missing = PrimitiveRef::new(f.library_id, Uuid::now_v7());
     let editor = f.app.library.editors.get_mut(&address).unwrap();
-    editor.row.sim_ref = Some(missing);
-    editor.dirty = true;
+    editor.draft.row.sim_ref = Some(missing);
+    editor.draft.dirty = true;
 
     edit(&mut f, &address, EditorMsg::SaveDraft);
 
@@ -262,7 +262,7 @@ fn a_row_pointing_at_a_model_the_library_lacks_is_refused() {
         None,
         "no dangling sim_ref stored"
     );
-    assert!(f.app.library.editors[&address].dirty);
+    assert!(f.app.library.editors[&address].draft.dirty);
     assert!(f.app.document_view.error_notice.is_some());
 }
 
@@ -279,7 +279,10 @@ fn an_edit_made_while_the_save_runs_then_saved_keeps_a_resolving_model() {
         EditorMsg::SupplyPrimarySetMpn("TYPED".into()),
     );
     run_task(&mut f.app, first);
-    assert!(f.app.library.editors[&address].dirty, "the MPN is unsaved");
+    assert!(
+        f.app.library.editors[&address].draft.dirty,
+        "the MPN is unsaved"
+    );
 
     edit(&mut f, &address, EditorMsg::SaveDraft);
 
@@ -289,7 +292,7 @@ fn an_edit_made_while_the_save_runs_then_saved_keeps_a_resolving_model() {
     let model = stored_model(&f, 0).expect("the stored sim_ref resolves");
     assert_eq!(model.body, DECK);
     assert_eq!(stored.sim_version, model.version);
-    assert!(!f.app.library.editors[&address].dirty);
+    assert!(!f.app.library.editors[&address].draft.dirty);
 }
 
 #[test]
@@ -302,8 +305,8 @@ fn a_disabled_model_leaves_nothing_owed_after_save() {
     edit(&mut f, &address, EditorMsg::SaveDraft);
 
     let editor = &f.app.library.editors[&address];
-    assert!(!editor.dirty, "the tab is clean");
-    assert!(!editor.has_unsaved_sim);
+    assert!(!editor.draft.dirty, "the tab is clean");
+    assert!(!editor.draft.has_unsaved_sim);
     assert_eq!(stored_row(&f, 0).sim_ref, None);
     assert!(
         f.app.unsaved_set().is_empty(),
@@ -405,7 +408,7 @@ fn a_model_picked_from_another_library_is_not_rewritten_by_the_save() {
         "Y not rewritten"
     );
     assert_eq!(stored_row(&f, 0).sim_ref, Some(other.model));
-    assert!(!f.app.library.editors[&address].dirty);
+    assert!(!f.app.library.editors[&address].draft.dirty);
 }
 
 #[test]
@@ -449,7 +452,7 @@ fn a_model_edited_from_another_library_is_saved_where_it_lives() {
         .read_row(TABLE, other.row)
         .unwrap();
     assert_eq!(b_row.sim_version, saved.version, "B's row got the cascade");
-    assert!(!f.app.library.editors[&address].dirty);
+    assert!(!f.app.library.editors[&address].draft.dirty);
 }
 
 /// The refusal comes from two layers: `model_write_of`'s read-only check
@@ -490,8 +493,11 @@ fn a_model_in_a_read_only_library_refuses_the_save() {
     assert_eq!(stored_row(&f, 0), row_before, "the row is not written");
     assert_eq!(model_in(&other.file, other.model), model_before);
     let editor = &f.app.library.editors[&address];
-    assert!(editor.dirty && editor.has_unsaved_sim, "the edit is kept");
-    assert!(editor.saving_row.is_none(), "not left saving");
+    assert!(
+        editor.draft.dirty && editor.draft.has_unsaved_sim,
+        "the edit is kept"
+    );
+    assert!(editor.draft.saving_row.is_none(), "not left saving");
 }
 
 // ── One model shared by two rows of one library ─────────────────────────
@@ -516,7 +522,10 @@ fn share_model(f: &mut Fixture) -> PrimitiveRef {
 fn open_on_model(f: &mut Fixture, row: usize) -> EditorAddress {
     let address = open_from_browser(f, row);
     edit(f, &address, EditorMsg::SelectTab(PreviewTab::Simulation));
-    assert!(f.app.library.editors[&address].sim.is_some(), "model read");
+    assert!(
+        f.app.library.editors[&address].draft.sim.is_some(),
+        "model read"
+    );
     address
 }
 
@@ -557,7 +566,7 @@ fn a_stale_copy_of_a_shared_model_does_not_overwrite_its_saved_edit() {
     );
     let editor = &f.app.library.editors[&y];
     assert!(
-        editor.dirty && editor.stale_base,
+        editor.draft.dirty && editor.draft.stale_base,
         "Y keeps its edit, reload offered"
     );
 }
@@ -607,7 +616,7 @@ fn a_dirty_sibling_of_a_saved_model_still_saves_its_own_edit() {
     assert_eq!(stored_y.primary_mpn.mpn, "Y-MPN", "Y keeps its edit");
     assert_eq!(stored_y.sim_version, stored_row(&f, 0).sim_version);
     let editor = &f.app.library.editors[&y];
-    assert!(!editor.dirty && !editor.stale_base);
+    assert!(!editor.draft.dirty && !editor.draft.stale_base);
 }
 
 #[test]
@@ -662,7 +671,7 @@ fn a_save_retried_after_its_row_write_failed_lands_the_row() {
         "the row write failed"
     );
     assert_eq!(stored_row(&f, 0).sim_ref, None, "the row was not written");
-    let sim_ref = f.app.library.editors[&address].row.sim_ref.unwrap();
+    let sim_ref = f.app.library.editors[&address].draft.row.sim_ref.unwrap();
     assert!(
         LocalGitAdapter::open(&f.file)
             .unwrap()
@@ -680,5 +689,5 @@ fn a_save_retried_after_its_row_write_failed_lands_the_row() {
     assert_eq!(model.body, DECK);
     let sims = LocalGitAdapter::open(&f.file).unwrap().list_sims().unwrap();
     assert_eq!(sims.len(), 1, "the model is not duplicated");
-    assert!(!f.app.library.editors[&address].dirty);
+    assert!(!f.app.library.editors[&address].draft.dirty);
 }

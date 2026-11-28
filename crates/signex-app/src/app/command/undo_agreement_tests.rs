@@ -74,14 +74,14 @@ fn fingerprint(app: &Signex) -> String {
         ));
     }
     for (address, e) in &app.library.editors {
-        let h = &e.history;
+        let h = &e.draft.history;
         parts.push(format!(
             "R {:?} {} {} buf={} dirty={}",
             address,
             h.can_undo(),
             h.can_redo(),
-            e.params_edit_buf.len(),
-            e.dirty
+            e.gui.params_edit_buf.len(),
+            e.draft.dirty
         ));
     }
     for (project, h) in &ds.rules_history {
@@ -196,10 +196,9 @@ fn open_row(app: &mut Signex) -> (EditorAddress, crate::app::ComponentEditorTab)
     let library_path = PathBuf::from("/tmp/agree.snxlib");
     let row_id = signex_library::RowId::from_uuid(row.row_id);
     let address = EditorAddress::new(library_path.clone(), "R".into(), row_id);
-    app.library.editors.insert(
-        address.clone(),
-        ComponentPreviewState::from_row(library_path.clone(), "R".into(), row),
-    );
+    app.library
+        .editors
+        .insert(address.clone(), ComponentPreviewState::from_row(row));
     let tab = crate::app::ComponentEditorTab {
         library_path,
         table: "R".into(),
@@ -483,7 +482,7 @@ fn the_fixtures_with_history_light_the_menu() {
 
 fn type_half_a_value(app: &mut Signex) {
     for row in app.library.editors.values_mut() {
-        row.params_edit_buf.insert("v".into(), "1.".into());
+        row.gui.params_edit_buf.insert("v".into(), "1.".into());
     }
 }
 
@@ -491,7 +490,7 @@ fn buffers(app: &Signex) -> usize {
     app.library
         .editors
         .values()
-        .map(|row| row.params_edit_buf.len())
+        .map(|row| row.gui.params_edit_buf.len())
         .sum()
 }
 

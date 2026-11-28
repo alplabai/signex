@@ -37,6 +37,17 @@ struct crates/signex-app/src/app/documents.rs SymbolDocument
 struct crates/signex-app/src/app/symbol_history.rs SymbolHistorySnapshot
 struct crates/signex-app/src/app/documents.rs FootprintDocument
 struct crates/signex-app/src/app/documents.rs FootprintHistorySnapshot
+# The component row draft (slice 4a, R1): the core half of a Component Preview,
+# split in place; its GUI half, RowEditorView, is not scanned. The row, its
+# undo history, dirty flag, staged PDFs, SPICE model and save bookkeeping.
+# Written by the inline edits (library/component_preview/updates/mod.rs:33),
+# the save (app/dispatch/library/datasheet_save.rs:238) and the reload
+# (library/preview_reads.rs:364); read by the dirty answer
+# (app/document/mod.rs:54) and autosave (app/handlers/autosave.rs:121).
+# Classification step 1: a second driver needs these values to get the same
+# row, history and saved state. RowHistory is its undo line of whole rows.
+struct crates/signex-app/src/library/state/row_draft.rs RowDraft
+struct crates/signex-app/src/library/state/preview_history.rs RowHistory
 # Dirty state, and the disk facts a document's dirty and changed-on-disk
 # answers rest on.
 struct crates/signex-app/src/app/core/dirty_documents.rs DirtyDocuments

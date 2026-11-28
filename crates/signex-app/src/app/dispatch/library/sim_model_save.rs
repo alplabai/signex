@@ -20,7 +20,11 @@ pub(super) fn unsaved_sim_of(
     state: &ComponentPreviewState,
     row: &ComponentRow,
 ) -> Option<SimModel> {
-    let sim = state.sim.as_ref().filter(|_| state.has_unsaved_sim)?;
+    let sim = state
+        .draft
+        .sim
+        .as_ref()
+        .filter(|_| state.draft.has_unsaved_sim)?;
     row.sim_ref
         .is_some_and(|r| r.uuid == sim.uuid)
         .then(|| sim.clone())
@@ -34,17 +38,17 @@ pub(super) fn settle_saved_sim(
     saved: Option<&SimModel>,
     row: &ComponentRow,
 ) {
-    let owed = unsaved_sim_of(state, &state.row).is_some();
-    state.has_unsaved_sim = owed && saved != state.sim.as_ref();
+    let owed = unsaved_sim_of(state, &state.draft.row).is_some();
+    state.draft.has_unsaved_sim = owed && saved != state.draft.sim.as_ref();
     let pinned = |sim: &SimModel| row.sim_ref.is_some_and(|r| r.uuid == sim.uuid);
     // What the library now stores is the base the next write is checked
     // against.
     if let Some(saved) = saved.filter(|sim| pinned(sim)) {
         let mut base = saved.clone();
         base.version.clone_from(&row.sim_version);
-        state.sim_base = Some(base);
+        state.draft.sim_base = Some(base);
     }
-    if let Some(sim) = state.sim.as_mut()
+    if let Some(sim) = state.draft.sim.as_mut()
         && pinned(sim)
         && !row.sim_version.is_empty()
     {
@@ -118,7 +122,7 @@ impl Signex {
             .library
             .editors
             .iter()
-            .filter(|(a, s)| *a != saved_by && s.row.sim_ref == Some(sim_ref))
+            .filter(|(a, s)| *a != saved_by && s.draft.row.sim_ref == Some(sim_ref))
             .map(|(a, _)| a.clone())
             .collect();
         let model_root = self.model_root(sim_ref);
@@ -161,10 +165,10 @@ impl Signex {
             let Some(state) = self.library.editors.get_mut(address) else {
                 continue;
             };
-            if state.has_unsaved_edits() && !state.has_unsaved_sim {
-                state.sim = None;
-                state.sim_body = None;
-                state.sim_base = None;
+            if state.has_unsaved_edits() && !state.draft.has_unsaved_sim {
+                state.draft.sim = None;
+                state.gui.sim_body = None;
+                state.draft.sim_base = None;
                 tasks.push(crate::library::preview_reads::tab_resolve_task(
                     &mut self.library,
                     address,

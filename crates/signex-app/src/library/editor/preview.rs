@@ -71,7 +71,7 @@ pub(crate) fn pin_map_tab<'a>(
 /// or when it has no pins. A pin has a pad when it is overridden or the
 /// footprint carries a pad of its number.
 pub(crate) fn pin_map_counts(state: &ComponentPreviewState) -> Option<(usize, usize)> {
-    let sym = state.symbol.as_ref()?;
+    let sym = state.gui.symbol.as_ref()?;
     if sym.pins.is_empty() {
         return None;
     }
@@ -79,13 +79,14 @@ pub(crate) fn pin_map_counts(state: &ComponentPreviewState) -> Option<(usize, us
         sym.pins
             .iter()
             .map(|p| (p.number.as_str(), p.name.as_str())),
-        &state.row.pin_map_overrides,
+        &state.draft.row.pin_map_overrides,
     );
     let mapped = lines
         .iter()
         .filter(|l| {
             l.is_override
                 || state
+                    .gui
                     .footprint
                     .as_ref()
                     .is_some_and(|f| f.pads.iter().any(|p| p.number == l.pad))
@@ -110,14 +111,18 @@ pub(super) fn symbol_path(
     state: &ComponentPreviewState,
     library_state: &LibraryState,
 ) -> Option<std::path::PathBuf> {
-    library_state.primitive_file(&state.row.symbol_ref, "symbols", "snxsym")
+    library_state.primitive_file(&state.draft.row.symbol_ref, "symbols", "snxsym")
 }
 
 pub(super) fn footprint_path(
     state: &ComponentPreviewState,
     library_state: &LibraryState,
 ) -> Option<std::path::PathBuf> {
-    library_state.primitive_file(state.row.footprint_ref.as_ref()?, "footprints", "snxfpt")
+    library_state.primitive_file(
+        state.draft.row.footprint_ref.as_ref()?,
+        "footprints",
+        "snxfpt",
+    )
 }
 
 /// One Pin Map table line: the pad a symbol pin lands on.
@@ -159,7 +164,7 @@ fn match_pill<'a>(
     if line.is_override {
         return kit::toned_pill("Override".to_string(), PillTone::Info, tokens);
     }
-    let Some(footprint) = state.footprint.as_ref() else {
+    let Some(footprint) = state.gui.footprint.as_ref() else {
         return text(t!(i18n, ids::EDITORS_COMPONENT_NO_MATCH))
             .size(TS.body)
             .boxed();
@@ -194,7 +199,7 @@ fn pin_map_subsection<'a>(
         tokens,
     );
 
-    let Some(sym) = state.symbol.as_ref() else {
+    let Some(sym) = state.gui.symbol.as_ref() else {
         return column![
             header,
             kit::empty_state(
@@ -244,7 +249,7 @@ fn pin_map_subsection<'a>(
         sym.pins
             .iter()
             .map(|p| (p.number.as_str(), p.name.as_str())),
-        &state.row.pin_map_overrides,
+        &state.draft.row.pin_map_overrides,
     )
     .into_iter()
     .enumerate()
@@ -307,10 +312,10 @@ fn pin_map_subsection<'a>(
         table = table.push(kit::table_row(cells, index, None, tokens));
 
         // Inline override editor for the expanded row.
-        if state.pin_map_state.expanded_row.as_deref() == Some(line.number.as_str()) {
+        if state.gui.pin_map_state.expanded_row.as_deref() == Some(line.number.as_str()) {
             table = table.push(override_editor_row(
                 &line.number,
-                &state.pin_map_state.override_buf,
+                &state.gui.pin_map_state.override_buf,
                 tokens,
                 i18n,
                 address,

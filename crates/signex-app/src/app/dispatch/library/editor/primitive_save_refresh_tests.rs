@@ -104,8 +104,8 @@ fn fixture() -> Fixture {
     let mut row = test_row();
     row.symbol_ref = PrimitiveRef::new(library_id, symbol_uuid);
     let address = EditorAddress::new(file.clone(), "R".into(), RowId::from_uuid(row.row_id));
-    let mut preview = ComponentPreviewState::from_row(file.clone(), "R".into(), row);
-    preview.symbol = Some(Symbol::empty("Before"));
+    let mut preview = ComponentPreviewState::from_row(row);
+    preview.gui.symbol = Some(Symbol::empty("Before"));
     app.library.editors.insert(address.clone(), preview);
 
     Fixture {
@@ -136,6 +136,7 @@ fn saving_a_primitive_refreshes_the_picker_cache_and_the_open_preview() {
         .collect();
     assert_eq!(cached, ["After"], "the picker lists the saved symbol");
     let shown = app.library.editors[&address]
+        .gui
         .symbol
         .as_ref()
         .map(|s| s.name.clone());

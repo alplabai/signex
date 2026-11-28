@@ -38,7 +38,7 @@ fn pick(app: &mut Signex, address: &EditorAddress) -> String {
         EditorMsg::Datasheet(DatasheetMsg::SetMode(0, DatasheetMode::PinnedPdf)),
     ));
     run_task(app, task);
-    let picked_for = app.library.editors[address].row.documents()[0].clone();
+    let picked_for = app.library.editors[address].draft.row.documents()[0].clone();
     let file = picked_file(PDF.to_vec(), "ds.pdf".into());
     let task = app.update(editor_event(
         address,
@@ -177,7 +177,13 @@ fn edited_then_renamed() -> (Fixture, EditorAddress, PathBuf) {
 fn a_library_rename_moves_the_draft_and_its_tab_to_the_new_path() {
     let (mut f, address, new) = edited_then_renamed();
 
-    assert_eq!(f.app.library.editors[&address].library_path, new);
+    // The draft's identity is its key (#2326 slice 4a D2): it is keyed at
+    // the new path.
+    assert_eq!(address.library_path, new);
+    assert!(
+        f.app.library.editors.contains_key(&address),
+        "keyed at the new path"
+    );
     assert_eq!(row_tab_library(&f.app, &address), Some(new));
     assert_eq!(seen(&mut f.app, &address), EDITED);
 }
@@ -287,9 +293,10 @@ fn rename_table(f: &mut Fixture, to: &str) {
 
 #[test]
 fn a_table_rename_leaves_an_edited_draft_on_the_old_table_name_today() {
-    // #3260: `table_renamed` re-keys the browser only. The draft's
-    // key and its `table` copy keep the old name, though the message doc
-    // says "swaps every in-memory reference to the table".
+    // #3260: `table_renamed` re-keys the browser only. The draft stays
+    // keyed under the old table name (its key is its identity, #2326 slice
+    // 4a D2), though the message doc says "swaps every in-memory reference
+    // to the table".
     let mut f = fixture();
     let address = open_from_browser(&mut f, 0);
     edit_mpn(&mut f, &address);
@@ -298,7 +305,11 @@ fn a_table_rename_leaves_an_edited_draft_on_the_old_table_name_today() {
 
     let renamed = EditorAddress::new(f.file.clone(), "Q".into(), f.rows[0]);
     assert!(!f.app.library.editors.contains_key(&renamed));
-    assert_eq!(f.app.library.editors[&address].table, TABLE);
+    assert_eq!(address.table, TABLE);
+    assert!(
+        f.app.library.editors.contains_key(&address),
+        "keyed under the old table"
+    );
     assert_eq!(seen(&mut f.app, &address), EDITED);
     assert_eq!(seen(&mut f.app, &renamed), GONE_HERE);
 }
@@ -372,7 +383,7 @@ fn a_restored_row_is_an_unsaved_edit_that_undo_can_step_and_save_writes() {
     let (mut next, address) = restore_in_next_run(&f, &recovery);
 
     assert_eq!(
-        next.library.editors[&address].row.primary_mpn.mpn,
+        next.library.editors[&address].draft.row.primary_mpn.mpn,
         EDITED_MPN
     );
     assert_eq!(seen(&mut next, &address), EDITED);
@@ -399,7 +410,12 @@ fn a_restored_row_pinning_a_staged_pdf_saves_a_pin_with_no_pdf_today() {
     tick(&mut f.app);
 
     let (mut next, address) = restore_in_next_run(&f, &recovery);
-    assert!(next.library.editors[&address].staged_datasheets.is_empty());
+    assert!(
+        next.library.editors[&address]
+            .draft
+            .staged_datasheets
+            .is_empty()
+    );
     let task = next.update(editor_event(&address, EditorMsg::SaveDraft));
     run_task(&mut next, task);
 
