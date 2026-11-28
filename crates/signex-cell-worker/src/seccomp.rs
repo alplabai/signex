@@ -154,6 +154,15 @@ pub(crate) fn allow_rules() -> Result<BTreeMap<i64, Vec<SeccompRule>>, String> {
         libc::SYS_getgid,
         libc::SYS_getegid,
         libc::SYS_uname,
+        // Reading ids only, changing nothing (the escape tests and real
+        // programs ask them): `os.getpgid` and
+        // `os.getsid` (a cell may ask before the hook refuses a `killpg`),
+        // `os.getgroups`, `os.getresuid`, `os.getresgid`.
+        libc::SYS_getpgid,
+        libc::SYS_getsid,
+        libc::SYS_getgroups,
+        libc::SYS_getresuid,
+        libc::SYS_getresgid,
         // `select.poll`, `select.select` on the cell's own pipes.
         libc::SYS_ppoll,
         // The x86_64 forms of the calls above (aarch64 has only theirs).
@@ -183,6 +192,9 @@ pub(crate) fn allow_rules() -> Result<BTreeMap<i64, Vec<SeccompRule>>, String> {
         libc::SYS_poll,
         #[cfg(target_arch = "x86_64")]
         libc::SYS_getrlimit,
+        // `os.getpgrp` (aarch64 asks getpgid(0)).
+        #[cfg(target_arch = "x86_64")]
+        libc::SYS_getpgrp,
     ];
     let mut rules: BTreeMap<i64, Vec<SeccompRule>> =
         any.into_iter().map(|call| (call, Vec::new())).collect();

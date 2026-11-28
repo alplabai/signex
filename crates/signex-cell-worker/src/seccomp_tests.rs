@@ -95,7 +95,7 @@ fn every_x32_call_is_refused() {
 
 /// What the child checks, one bit each: a refused call fails with `EPERM`
 /// (or `EACCES` from the x32 filter), an allowed one is not refused.
-const CHECKS: [&str; 46] = [
+const CHECKS: [&str; 54] = [
     // Refused.
     "kill(parent, 0) refused",
     "fcntl(F_SETOWN, parent) refused",
@@ -144,6 +144,14 @@ const CHECKS: [&str; 46] = [
     "unlinkat not refused (ENOENT)",
     "renameat2 not refused (ENOENT)",
     "dup allowed",
+    "getppid allowed",
+    "getpgid on the parent allowed (before a killpg the hook refuses)",
+    "getsid allowed",
+    "getgroups allowed",
+    "getresuid allowed",
+    "getresgid allowed",
+    "getuid, geteuid, getgid, getegid allowed",
+    "getpgrp allowed (x86_64)",
 ];
 
 /// Review 3, blocker 2; review 4; the allow-list: the compiled filters,
@@ -434,6 +442,30 @@ unsafe fn checks_in_the_child(
             0,
         )));
         mark(libc::dup(fds[0]) >= 0);
+        // The process's identity, read as a normal program reads it.
+        mark(libc::syscall(libc::SYS_getppid) == i64::from(parent));
+        mark(libc::syscall(libc::SYS_getpgid, parent) > 0);
+        mark(libc::syscall(libc::SYS_getsid, 0) > 0);
+        let mut groups: [libc::gid_t; 64] = [0; 64];
+        mark(libc::syscall(libc::SYS_getgroups, 64, groups.as_mut_ptr()) >= 0);
+        let mut ids: [libc::uid_t; 3] = [0; 3];
+        let [r, e, s] = ids.each_mut().map(std::ptr::from_mut);
+        mark(libc::syscall(libc::SYS_getresuid, r, e, s) == 0);
+        mark(libc::syscall(libc::SYS_getresgid, r, e, s) == 0);
+        mark(
+            [
+                libc::SYS_getuid,
+                libc::SYS_geteuid,
+                libc::SYS_getgid,
+                libc::SYS_getegid,
+            ]
+            .into_iter()
+            .all(|call| libc::syscall(call) >= 0),
+        );
+        #[cfg(target_arch = "x86_64")]
+        mark(libc::syscall(libc::SYS_getpgrp) > 0);
+        #[cfg(not(target_arch = "x86_64"))]
+        mark(true);
         let bytes = passed.to_ne_bytes();
         libc::write(out, bytes.as_ptr().cast(), 8);
         libc::_exit(0);
