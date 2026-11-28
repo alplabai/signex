@@ -634,3 +634,47 @@ fn a_new_model_is_created_in_the_rows_own_library() {
     );
     assert_eq!(stored_model(&f, 0).expect("stored in A").body, DECK);
 }
+
+/// The model is written, then the row write fails: a second Save repeats
+/// that model write and lands the row, instead of refusing the model as
+/// changed by someone else. Unix only: the row write is failed with
+/// `chmod`.
+#[cfg(unix)]
+#[test]
+fn a_save_retried_after_its_row_write_failed_lands_the_row() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let mut f = fixture();
+    let address = open_from_browser(&mut f, 0);
+    type_deck(&mut f, &address);
+    let root = f.file.parent().unwrap().to_path_buf();
+    // The model's folder exists; the library folder takes no new file, so
+    // the model lands and the row's `.snxlib` rewrite fails.
+    std::fs::create_dir_all(root.join("sims")).unwrap();
+    std::fs::set_permissions(&root, std::fs::Permissions::from_mode(0o555)).unwrap();
+    edit(&mut f, &address, EditorMsg::SaveDraft);
+    std::fs::set_permissions(&root, std::fs::Permissions::from_mode(0o755)).unwrap();
+    assert!(
+        f.app.document_view.error_notice.is_some(),
+        "the row write failed"
+    );
+    assert_eq!(stored_row(&f, 0).sim_ref, None, "the row was not written");
+    let sim_ref = f.app.library.editors[&address].row.sim_ref.unwrap();
+    assert!(
+        LocalGitAdapter::open(&f.file)
+            .unwrap()
+            .get_sim(sim_ref.uuid)
+            .is_ok(),
+        "the model was written first"
+    );
+    f.app.document_view.error_notice = None;
+
+    edit(&mut f, &address, EditorMsg::SaveDraft);
+
+    let notice = &f.app.document_view.error_notice;
+    assert!(notice.is_none(), "the retry lands: {notice:?}");
+    let model = stored_model(&f, 0).expect("the row points at the stored model");
+    assert_eq!(model.body, DECK);
+    let sims = LocalGitAdapter::open(&f.file).unwrap().list_sims().unwrap();
+    assert_eq!(sims.len(), 1, "the model is not duplicated");
+    assert!(!f.app.library.editors[&address].dirty);
+}
