@@ -312,8 +312,9 @@ pub enum SaveAllNext {
     CloseLibrary { library_path: std::path::PathBuf },
     /// File ▸ Save All: report the outcome and do nothing else.
     Nothing,
-    /// Run the branch switch Save and switch asked for.
-    SwitchBranch(Box<crate::app::project_git::SwitchRequest>),
+    /// Run the branch switch Save and switch asked for: the GUI holds the
+    /// request under this ticket (`ProjectGitState::take_saving`).
+    SwitchBranch(u64),
 }
 
 /// A Save All whose loose documents' volumes have been probed off-thread;

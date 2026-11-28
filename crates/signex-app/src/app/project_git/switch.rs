@@ -361,7 +361,7 @@ impl Signex {
         if paths.is_empty() {
             return self.request_branch_switch(request);
         }
-        let next = SaveAllNext::SwitchBranch(Box::new(request));
+        let next = SaveAllNext::SwitchBranch(self.ui_state.project_git.hold_while_saving(request));
         self.begin_save_all("Switch branch", &paths, &[], next)
     }
 

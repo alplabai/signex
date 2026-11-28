@@ -114,6 +114,11 @@ pub struct ProjectGitState {
     save_offer: Option<SwitchRequest>,
     /// A switch whose save landed and whose commit is still running.
     parked: Option<SwitchRequest>,
+    /// Switches whose Save and switch Save All is still writing, by the
+    /// ticket its `SaveAllNext::SwitchBranch` carries. A new pick leaves them.
+    saving: HashMap<u64, SwitchRequest>,
+    /// The last ticket handed to a Save and switch Save All.
+    saving_ticket: u64,
     /// Moves on with each pick and each close of a switcher, so the read of
     /// an earlier pick cannot offer Save and switch.
     pick: u64,
@@ -128,6 +133,18 @@ impl ProjectGitState {
         self.save_offer
             .as_ref()
             .is_some_and(|offer| offer.surface == SwitchSurface::ProjectTab(project))
+    }
+
+    /// Hold `request` while its Save All writes; the ticket names it.
+    pub(crate) fn hold_while_saving(&mut self, request: SwitchRequest) -> u64 {
+        self.saving_ticket += 1;
+        self.saving.insert(self.saving_ticket, request);
+        self.saving_ticket
+    }
+
+    /// The switch a settled Save All was writing for. Asked once.
+    pub(crate) fn take_saving(&mut self, ticket: u64) -> Option<SwitchRequest> {
+        self.saving.remove(&ticket)
     }
 
     /// `project`'s repository as last read, if it has been.

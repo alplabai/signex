@@ -491,10 +491,20 @@ fn toggling_the_switcher_drops_the_offer() {
     assert!(!app.ui_state.project_git.offers_save_and_switch(id));
 }
 
-/// The settle of the Save All that Save and switch started, with `failed`.
-fn switch_settle(request: SwitchRequest, failed: Vec<(String, String)>) -> SaveAllSettle {
+/// The settle of the Save All that Save and switch started for `request`,
+/// with `failed`; the request is held while it writes, as the press holds it.
+fn switch_settle(
+    app: &mut Signex,
+    request: SwitchRequest,
+    failed: Vec<(String, String)>,
+) -> SaveAllSettle {
+    let ticket = app.ui_state.project_git.hold_while_saving(request);
+    settle_of(ticket, failed)
+}
+
+fn settle_of(ticket: u64, failed: Vec<(String, String)>) -> SaveAllSettle {
     SaveAllSettle {
-        next: SaveAllNext::SwitchBranch(Box::new(request)),
+        next: SaveAllNext::SwitchBranch(ticket),
         items: 1,
         paths: Vec::new(),
         failed,
@@ -515,7 +525,8 @@ fn settle(app: &mut Signex, settle: SaveAllSettle) {
 fn a_landed_save_all_continues_into_the_switch() {
     let (mut app, id, root) = app();
 
-    settle(&mut app, switch_settle(request(id, &root), Vec::new()));
+    let landed = switch_settle(&mut app, request(id, &root), Vec::new());
+    settle(&mut app, landed);
 
     assert_eq!(app.document_state.branch_switch, Some(root));
     let repo = app.ui_state.project_git.repo(id).unwrap();
@@ -533,7 +544,8 @@ fn a_landed_save_all_continues_a_history_switch() {
         ..request(id, &root)
     };
 
-    settle(&mut app, switch_settle(history, Vec::new()));
+    let landed = switch_settle(&mut app, history, Vec::new());
+    settle(&mut app, landed);
 
     assert_eq!(app.document_state.branch_switch, Some(root));
     assert!(!app.document_view.history.ui.switcher_open);
@@ -547,7 +559,8 @@ fn a_failed_save_all_does_not_switch() {
     let (mut app, id, root) = app();
     let failed = vec![("a.snxsch".to_string(), "disk full".to_string())];
 
-    settle(&mut app, switch_settle(request(id, &root), failed));
+    let refused = switch_settle(&mut app, request(id, &root), failed);
+    settle(&mut app, refused);
 
     assert!(app.document_state.branch_switch.is_none());
     assert!(app.ui_state.project_git.parked.is_none());
