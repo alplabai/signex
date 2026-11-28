@@ -107,6 +107,7 @@ fn deliver(
             silk_f: &[],
             silk_b: &[],
             generated_silk: &[],
+            layer_graphics: &[],
             zoom_step: 1.1,
             trackpad_pan: false,
             wheel_mode: Default::default(),
