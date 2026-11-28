@@ -5,6 +5,7 @@
 //! `object:<what>`.
 
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 use crate::check::CheckReport;
 use crate::project::ProjectData;
@@ -165,6 +166,32 @@ pub fn merge_link_run(
         .cloned();
     ran.passed.extend(passed);
     ran
+}
+
+/// Keys a newer build wrote inside an item's `link` (#3250): `encoded` is
+/// the checklist an item edit is about to store, `stored` the value it
+/// replaces. Each item whose link the edit left as it was gets its stored
+/// link object back, with those keys; a changed or cleared link drops them.
+pub(super) fn keep_stored_links(stored: &Value, encoded: &mut Value) {
+    let Some(before) = stored.get("items").and_then(Value::as_array) else {
+        return;
+    };
+    let Some(after) = encoded.get_mut("items").and_then(Value::as_array_mut) else {
+        return;
+    };
+    let decode = |link: &Value| serde_json::from_value::<ChecklistLink>(link.clone()).ok();
+    for item in after {
+        let old_link = before
+            .iter()
+            .find(|old| old.get("id").is_some() && old.get("id") == item.get("id"))
+            .and_then(|old| old.get("link"));
+        let (Some(old_link), Some(new_link)) = (old_link, item.get_mut("link")) else {
+            continue;
+        };
+        if decode(old_link).is_some_and(|old| Some(old) == decode(new_link)) {
+            *new_link = old_link.clone();
+        }
+    }
 }
 
 /// The [`TITLE_BLOCK_REQUIRED`] parameters `data` leaves blank.

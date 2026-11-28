@@ -83,6 +83,42 @@ fn keys_a_newer_build_wrote_survive_an_edit() {
     assert_eq!(item["updated"], json!("2026-11-26"));
 }
 
+/// #3250: keys a newer build wrote inside an item's link survive an edit
+/// that leaves the link as it is; a changed link drops them.
+#[test]
+fn keys_inside_a_link_survive_an_edit_that_keeps_the_link() {
+    let (path, _dir) = project_file(&file_with(json!({
+        "items": [
+            {"id": "1", "stage": "layout", "title": "DRC",
+             "link": {"kind": "drc", "profile": "fab_a"}},
+            {"id": "2", "stage": "layout", "title": "Req",
+             "link": {"kind": "requirement", "id": "R1", "since": 4}},
+        ],
+    })));
+    let mut data = parse_project(&path).unwrap();
+    let stamp = EditStamp::on("2026-11-28");
+    data.set_checklist_state("1", ItemState::Done, None, &stamp)
+        .unwrap();
+    data.set_checklist_field("2", ChecklistField::Notes, "seen", &stamp)
+        .unwrap();
+    data.add_checklist_item("schematic", "New", &stamp).unwrap();
+    let saved = saved_value(&data);
+    let items = &saved[CHECKLIST_KEY]["items"];
+    assert_eq!(items[0]["link"], json!({"kind": "drc", "profile": "fab_a"}));
+    assert_eq!(
+        items[1]["link"],
+        json!({"kind": "requirement", "id": "R1", "since": 4})
+    );
+
+    data.set_checklist_field("2", ChecklistField::Link, "requirement:R2", &stamp)
+        .unwrap();
+    let saved = saved_value(&data);
+    assert_eq!(
+        saved[CHECKLIST_KEY]["items"][1]["link"],
+        json!({"kind": "requirement", "id": "R2"})
+    );
+}
+
 #[test]
 fn an_unreadable_checklist_is_kept_and_never_edited_over() {
     let stored = json!({"items": [{"id": "1", "stage": "schematic", "title": "T",

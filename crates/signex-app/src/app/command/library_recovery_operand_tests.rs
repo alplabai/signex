@@ -253,6 +253,25 @@ fn reinit_by_operands_is_git_missings_reinit() {
     assert!(!read_only, "a re-init library is writable");
 }
 
+/// #3250: a Re-init whose `git init` fails (the library file is gone) is
+/// refused with why, never answered as done; the recovery stays open.
+#[test]
+fn a_reinit_that_fails_is_refused_not_answered() {
+    signex_library::git_identity::test_identity::install();
+    let dir = tempfile::tempdir().expect("tempdir");
+    let lib = dir.path().join("lib").join("lib.snxlib");
+    std::fs::create_dir_all(lib.parent().expect("folder")).expect("folder");
+    let (mut app, _boot) = Signex::new();
+    app.library.recovery = Some(RecoveryDialog::GitMissing {
+        path: lib.clone(),
+        remote: None,
+        error: None,
+    });
+    let reason = refusal(headless(&mut app, &[&arg("path", &lib), "action=reinit"]));
+    assert!(reason.contains("Re-init failed"), "{reason}");
+    assert!(app.library.recovery.is_some(), "the recovery stays open");
+}
+
 #[test]
 fn what_no_recovery_asks_is_refused_with_nothing_changed() {
     let dir = tempfile::tempdir().expect("tempdir");
@@ -281,4 +300,37 @@ fn what_no_recovery_asks_is_refused_with_nothing_changed() {
     app.library.finish_recovery();
     let reason = refusal(headless(&mut app, &[&elsewhere, "action=remove"]));
     assert!(reason.contains("is not a missing library"), "{reason}");
+}
+
+/// #3250: what would make the dialog's Re-init do nothing is refused up
+/// front, never left waiting: a library still being written, and a
+/// read-only one. No `git init` runs and the recovery stays open.
+#[test]
+fn a_reinit_of_a_busy_or_read_only_library_is_refused_up_front() {
+    signex_library::git_identity::test_identity::install();
+    let dir = tempfile::tempdir().expect("tempdir");
+    let lib = dir.path().join("lib").join("lib.snxlib");
+    crate::library::commands::create_library_file(&lib, &Default::default()).expect("library");
+    let git = lib.parent().expect("folder").join(".git");
+    let (mut app, _boot) = Signex::new();
+    app.library.recovery = Some(RecoveryDialog::GitMissing {
+        path: lib.clone(),
+        remote: None,
+        error: None,
+    });
+    let operands = [arg("path", &lib), "action=reinit".to_string()];
+    let operands: Vec<&str> = operands.iter().map(String::as_str).collect();
+
+    let busy = app.library.writes.turn(&lib);
+    let reason = refusal(headless(&mut app, &operands));
+    assert!(reason.contains("is still being written"), "{reason}");
+    drop(busy);
+    assert!(app.library.recovery.is_some(), "the recovery stays open");
+    assert!(!git.exists(), "no re-init ran");
+
+    app.library.stock_library_root = Some(lib.clone());
+    let reason = refusal(headless(&mut app, &operands));
+    assert!(reason.contains("cannot be re-initialised"), "{reason}");
+    assert!(app.library.recovery.is_some(), "the recovery stays open");
+    assert!(!git.exists(), "no re-init ran");
 }

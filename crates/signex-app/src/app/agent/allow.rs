@@ -51,6 +51,10 @@ pub(super) const WRITES_IN_PROJECT: &[&str] = &[
     "fabrication_outputs",
 ];
 
+/// Commands that write the person's own config, shared by all their
+/// projects: not on the channel, whatever the grant (#3250).
+pub(super) const WRITES_USER_CONFIG: &[&str] = &["project_save_checklist_template"];
+
 /// A window-only command and the form the channel takes in its place.
 const CHANNEL_FORM: &[(&str, &str)] = &[("annotate_schematic", "annotate_schematic_quietly")];
 /// Why an extension's command is refused on the agent channel.
@@ -96,6 +100,11 @@ pub(super) fn refusal(command: &AppCommandId) -> Option<String> {
     if PERSON_ONLY.contains(&id) {
         return Some(format!(
             "`{id}` is the person's own; an agent takes back its step with `revert`"
+        ));
+    }
+    if WRITES_USER_CONFIG.contains(&id) {
+        return Some(format!(
+            "`{id}` writes the person's own config, shared by all their projects, so it is not on the agent channel"
         ));
     }
     if is_query(command) || is_window_layout(command) {
@@ -331,7 +340,6 @@ mod tests {
                 "project_reset_checklist",
                 "project_run_checklist",
                 "project_run_requirements",
-                "project_save_checklist_template",
                 "project_set_active_variant",
                 "project_set_annotate_numbering",
                 "project_set_annotate_undo",
@@ -508,6 +516,25 @@ mod tests {
             let why = refusal(&id(name)).unwrap_or_else(|| panic!("`{name}` was accepted"));
             assert!(why.contains("takes a file path"), "{name}: {why}");
         }
+    }
+
+    /// #3250: a command that writes the person's own config (a checklist
+    /// template, shared by all their projects) is not on the channel,
+    /// though it names a document.
+    #[test]
+    fn a_command_that_writes_the_users_config_is_off_the_channel() {
+        for name in WRITES_USER_CONFIG {
+            let meta = metadata_for(&id(name)).expect("in the catalog");
+            assert!(
+                meta.operands
+                    .iter()
+                    .any(|op| op.name == "document" && op.required),
+                "`{name}` names no document, so it needs no entry here"
+            );
+            let why = refusal(&id(name)).unwrap_or_else(|| panic!("`{name}` was accepted"));
+            assert!(why.contains("the person's own config"), "{name}: {why}");
+        }
+        assert!(refusal(&id("project_save_checklist_template")).is_some());
     }
 
     /// #2495: no extension command is on the agent channel in version 1,

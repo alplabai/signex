@@ -4,7 +4,8 @@
 //! design object. Stored under the `design_checklist` key of the `.snxprj`
 //! and read from the project's key bag on demand, so an untouched section is
 //! written back exactly as it was read; keys this build does not know (on
-//! the checklist or an item) are kept on every edit. No format token
+//! the checklist or an item) are kept on every edit, and those inside an
+//! item's link while the edit leaves that link as it is. No format token
 //! changes: a build that predates the checklist keeps the key as it is.
 //! Rules: `docs/DESIGN_CHECKLIST.md`.
 
@@ -253,6 +254,21 @@ impl ProjectData {
     ) -> Result<(), ChecklistProblem> {
         let value = serde_json::to_value(checklist)
             .map_err(|error| ChecklistProblem::NotStored(error.to_string()))?;
+        self.unknown.insert(CHECKLIST_KEY.into(), value);
+        Ok(())
+    }
+
+    /// [`Self::store_design_checklist`] after an edit of its items: a link
+    /// the edit left as it was keeps the keys a newer build wrote in it.
+    pub(crate) fn store_edited_design_checklist(
+        &mut self,
+        checklist: &DesignChecklist,
+    ) -> Result<(), ChecklistProblem> {
+        let mut value = serde_json::to_value(checklist)
+            .map_err(|error| ChecklistProblem::NotStored(error.to_string()))?;
+        if let Some(stored) = self.unknown.get(CHECKLIST_KEY) {
+            link::keep_stored_links(stored, &mut value);
+        }
         self.unknown.insert(CHECKLIST_KEY.into(), value);
         Ok(())
     }

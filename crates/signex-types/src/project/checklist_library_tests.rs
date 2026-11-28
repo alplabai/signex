@@ -270,6 +270,33 @@ fn the_csv_has_a_header_of_file_keys_and_quotes_what_needs_it() {
     assert_eq!(lines[3], "", "every row ends in CRLF");
 }
 
+/// #3250: a cell a spreadsheet would run as a formula starts with `'`.
+#[test]
+fn a_csv_cell_that_reads_as_a_formula_is_written_as_text() {
+    let mut data = empty_project();
+    let items = ["=HYPERLINK(\"x\")", "+1", "-1", "@SUM(A1)", "a = b"]
+        .into_iter()
+        .map(|title| item(ChecklistStage::Schematic, title, None))
+        .collect();
+    data.start_design_checklist(None, items, &stamp("2026-11-28"))
+        .unwrap();
+    let mut checklist = data.design_checklist().unwrap().unwrap();
+    checklist.items[4].notes = Some("\tcmd".into());
+    let csv = checklist.to_csv();
+    let lines: Vec<&str> = csv.split("\r\n").skip(1).collect();
+    assert_eq!(
+        lines,
+        [
+            "1,schematic,open,\"'=HYPERLINK(\"\"x\"\")\",,,,,2026-11-28",
+            "2,schematic,open,'+1,,,,,2026-11-28",
+            "3,schematic,open,'-1,,,,,2026-11-28",
+            "4,schematic,open,'@SUM(A1),,,,,2026-11-28",
+            "5,schematic,open,a = b,,,,'\tcmd,2026-11-28",
+            "",
+        ]
+    );
+}
+
 fn sheet() -> SchematicSheet {
     let symbol = |reference: &str| Symbol {
         uuid: uuid::Uuid::now_v7(),

@@ -48,6 +48,14 @@ fn write_export_task(
             let target = path.clone();
             let result = tokio::task::spawn_blocking(move || {
                 crate::app::notebook_project::confined_write(rule.confine.as_deref(), &path)?;
+                // A folder, a device or a pipe is never replaced (#3250).
+                if std::fs::metadata(&path).is_ok_and(|meta| !meta.is_file()) {
+                    return Err(Translatable::new(
+                        signex_i18n::ids::NOTEBOOK_TAB_CMD_TARGET_NOT_FILE,
+                    )
+                    .arg("value", path.display().to_string())
+                    .render_en_us());
+                }
                 let written = if rule.replace {
                     signex_types::atomic_io::atomic_write(&path, &bytes)
                 } else {

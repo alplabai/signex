@@ -34,6 +34,8 @@ mod library_tests;
 mod link_tests;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod transfer_tests;
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -198,10 +200,7 @@ impl Signex {
     ) -> Task<Message> {
         // A late message for a closed project must not recreate its state.
         if self.document_state.project_by_id(project_id).is_none() {
-            crate::diagnostics::log_warning(
-                "Design Checklist: the project was closed; the edit was dropped",
-            );
-            return Task::none();
+            return self.answer_closed_checklist_wait(msg);
         }
         match msg {
             ChecklistMsg::TemplatePicked(template) => {

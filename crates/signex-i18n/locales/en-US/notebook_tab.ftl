@@ -168,6 +168,8 @@ notebook-tab-cmd-in-chapter = { $what } is in the chapter { $file }: edit it the
 notebook-tab-cmd-bad-target-ext = `path` is a { $ext } file, not { $value }
 notebook-tab-cmd-snx-target = `path` names a Signex document ({ $value }): pick another file
 notebook-tab-cmd-target-exists = { $value } exists: pass overwrite=true to replace it
+# An export's target is a folder, a device or a pipe (#3250).
+notebook-tab-cmd-target-not-file = { $value } is not a regular file, so it is not replaced
 # A new notebook's first Save finds a file at its path (written meanwhile).
 notebook-tab-cmd-file-appeared = { $path } was written since this notebook was started: it is not replaced
 # Something else wrote the notebook file after it was read or saved.

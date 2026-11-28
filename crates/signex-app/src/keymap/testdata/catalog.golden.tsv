@@ -82,7 +82,7 @@ project_reset_checklist	design	Reset the design checklist from its template	-	Ge
 project_import_checklist	design	Start the design checklist from another project's checklist	-	General	-	-	Always	mutates_doc,undoable	document:document,path:path
 project_checklist_templates	design	List the design checklist templates	-	General	-	-	Always	-	document:document
 project_save_checklist_template	design	Save the design checklist as a template	-	General	-	-	Always	-	document:document,name:text
-project_export_checklist_csv	reports	Export the design checklist as a CSV file	-	General	-	-	Always	-	document:document,path:path
+project_export_checklist_csv	reports	Export the design checklist as a CSV file	-	General	-	-	Always	-	document:document,path:path,overwrite:bool?
 project_checklist_link_choices	design	List what a design checklist item can link to	-	General	-	-	Always	-	document:document
 project_open_checklist_link	design	Show what a design checklist item links to	-	General	-	-	Always	-	document:document,item:text
 bom_lines	file	Read the bill of materials	-	General	-	-	Always	-	document:document,template:text?,variant:text?,grouping:text?

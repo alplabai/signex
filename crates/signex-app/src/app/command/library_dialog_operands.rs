@@ -14,8 +14,11 @@ use signex_types::coord::Unit;
 
 use super::operand_handlers::refused;
 use super::{CommandArgs, CommandOutcome, OperandValue};
+use crate::app::agent::{AgentMsg, QueryAnswered, WaitingCommand};
 use crate::app::{Message, Signex};
+use crate::keymap::AppCommandId;
 use crate::library::messages::LibraryMessage;
+use crate::library::stock_copy::job::StockCopyOutcome;
 use crate::library::stock_copy::{StockCopyMsg, StockCopyState, StockPrimitiveKind};
 use crate::panels::SheetColor;
 
@@ -224,7 +227,8 @@ fn stock_file(app: &Signex, name: &str, kind: StockPrimitiveKind) -> Result<Path
 /// `copy_stock_to_library name=<stock primitive> kind=symbol|footprint
 /// path=<.snxlib>`: Copy to Library's "Copy to <library>" with that library
 /// selected. The copy is written off the UI thread, as the dialog's is, and
-/// opens in its editor when it lands; the answer names what was copied where.
+/// opens in its editor when it lands. The command is answered then, naming
+/// what was copied where, or refused with why the copy failed (#3250).
 pub(super) fn copy_stock_to_library(app: &mut Signex, args: &CommandArgs) -> Ran {
     let name = text(args, "name").unwrap_or_default().to_string();
     let kind = match text(args, "kind") {
@@ -273,7 +277,65 @@ pub(super) fn copy_stock_to_library(app: &mut Signex, args: &CommandArgs) -> Ran
         "source": source.display().to_string(),
         "library": target.display().to_string(),
     });
-    (CommandOutcome::Answered(answer), task)
+    if !app.library.stock_copies_in_flight.contains(&source) {
+        return (CommandOutcome::Answered(answer), task);
+    }
+    let Ok(command) = AppCommandId::new("copy_stock_to_library") else {
+        return (CommandOutcome::Answered(answer), task);
+    };
+    let waiting = app.wait_for_command(&command, args);
+    let ticket = waiting.ticket;
+    let task = answered_when_copied(task, waiting, target, answer);
+    (CommandOutcome::Deferred { ticket }, task)
+}
+
+/// `task` with `copy_stock_to_library` answered once the copy in it lands
+/// (#3250): `answer` with the copy's file, or the copy's failure. The
+/// copy's own message still runs, for its editor and its notice.
+fn answered_when_copied(
+    task: Task<Message>,
+    waiting: WaitingCommand,
+    library: PathBuf,
+    answer: Value,
+) -> Task<Message> {
+    task.then(move |message| {
+        let finished = match &message {
+            Message::Library(LibraryMessage::StockCopy(StockCopyMsg::CopyFinished(outcome))) => {
+                Some(copy_answer(outcome, &answer))
+            }
+            _ => None,
+        };
+        let Some(answer) = finished else {
+            return Task::done(message);
+        };
+        let answered = QueryAnswered {
+            waiting: waiting.clone(),
+            document: library.clone(),
+            answer,
+        };
+        let answered = Message::Agent(AgentMsg::QueryAnswered(Box::new(answered)));
+        Task::batch([Task::done(message), Task::done(answered)])
+    })
+}
+
+/// What a finished stock copy answers: `answer` with the copy's file, or
+/// why there is none.
+fn copy_answer(outcome: &StockCopyOutcome, answer: &Value) -> Result<Value, Translatable> {
+    match &outcome.result {
+        Ok(copy) => {
+            let mut answer = answer.clone();
+            answer["copy"] = json!(copy.display().to_string());
+            Ok(answer)
+        }
+        Err(error) => {
+            let kind = StockPrimitiveKind::of_path(&outcome.source)
+                .map_or("primitive", StockPrimitiveKind::noun);
+            Err(Translatable::new(ids::NOTICE_STOCK_COPY_FAILED)
+                .arg("kind", kind)
+                .arg("library", outcome.library.display().to_string())
+                .arg("error", error.clone()))
+        }
+    }
 }
 
 /// The path of the open project `id`.
