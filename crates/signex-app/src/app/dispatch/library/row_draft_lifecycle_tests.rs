@@ -3,7 +3,13 @@
 //! moved into the core. The readers: `Signex::document(DocumentKey::Row)`
 //! (`is_dirty`, `has_unsaved_input`), the quit prompt's row list, Save All
 //! enablement and Undo; plus where a save lands. A test named `_today` pins
-//! behaviour believed wrong; its comment names the suspected bug.
+//! behaviour believed wrong; its comment names the issue (#3260 table
+//! rename, #3262 autosave restore of a staged-PDF pin; both in
+//! `row_draft_rekey_tests`, with what was found for #3261).
+//!
+//! Not pinned here: SPICE model edits are never written, so a saved row's
+//! `sim_ref` names a model that does not exist (#3259). A test would pin
+//! the loss itself; it waits for the fix.
 
 use signex_library::{ComponentRow, LifecycleState, ParamValue};
 
@@ -265,6 +271,21 @@ fn a_confirmed_reload_replaces_the_draft_with_the_stored_row_and_drops_undo() {
     assert_eq!(seen(&mut f.app, &address), CLEAN);
 }
 
+#[test]
+fn a_cancelled_reload_keeps_the_edit() {
+    let mut f = fixture();
+    let address = open_from_browser(&mut f, 0);
+    edit_mpn(&mut f, &address);
+    edit(&mut f, &address, EditorMsg::ReloadRequested);
+
+    edit(&mut f, &address, EditorMsg::ReloadCancelled);
+
+    let editor = &f.app.library.editors[&address];
+    assert!(!editor.reload_confirming);
+    assert_eq!(editor.row.primary_mpn.mpn, EDITED_MPN);
+    assert_eq!(seen(&mut f.app, &address), EDITED);
+}
+
 // ── Same-key reload replace with typed text (preview_reads.rs) ─────────
 
 #[test]
@@ -375,6 +396,72 @@ fn save_all_writes_a_parked_draft_at_its_address() {
     assert!(!after.dirty && !after.save_all && !after.quit_listed);
 }
 
+// ── Reopen a parked draft from the browser (browser/mod.rs) ────────────
+
+/// Close row 0's tab, then open it again from the browser.
+fn park_and_reopen(f: &mut Fixture, address: &EditorAddress) {
+    edit(f, address, EditorMsg::CloseEditor);
+    assert!(!tab_open(&f.app, address));
+    let reopened = open_from_browser(f, 0);
+    assert_eq!(&reopened, address);
+    assert!(tab_open(&f.app, address));
+}
+
+#[test]
+fn reopening_a_parked_edited_draft_keeps_its_edit() {
+    let mut f = fixture();
+    let address = open_from_browser(&mut f, 0);
+    edit_mpn(&mut f, &address);
+
+    park_and_reopen(&mut f, &address);
+
+    assert_eq!(
+        f.app.library.editors[&address].row.primary_mpn.mpn,
+        EDITED_MPN
+    );
+    assert_eq!(seen(&mut f.app, &address), EDITED);
+}
+
+#[test]
+fn reopening_a_parked_draft_holding_only_typed_text_keeps_the_text() {
+    let mut f = fixture();
+    seed_number_param(&mut f, 0);
+    let address = open_from_browser(&mut f, 0);
+    type_param(&mut f, &address, TYPO);
+
+    park_and_reopen(&mut f, &address);
+
+    assert_eq!(typed(&f.app, &address).as_deref(), Some(TYPO));
+    assert!(seen(&mut f.app, &address).unsaved_input);
+}
+
+#[test]
+fn reopening_a_clean_parked_draft_reads_the_newer_stored_row() {
+    let mut f = fixture();
+    let address = open_from_browser(&mut f, 0);
+    edit_mpn(&mut f, &address);
+    edit(&mut f, &address, EditorMsg::CloseEditor);
+    save_all(&mut f);
+    assert!(
+        f.app.library.editors.contains_key(&address),
+        "the saved draft stays parked, clean"
+    );
+    // Another writer moves the stored row on behind the parked draft.
+    let adapter = f.app.library.set.get(f.library_id).expect("mounted");
+    let mut stored = adapter.read_row(TABLE, f.rows[0]).unwrap();
+    stored.description = "WRITTEN-ELSEWHERE".into();
+    adapter
+        .update_row(TABLE, stored, "outside write")
+        .expect("outside write");
+
+    let reopened = open_from_browser(&mut f, 0);
+
+    let editor = &f.app.library.editors[&reopened];
+    assert_eq!(editor.row.description, "WRITTEN-ELSEWHERE");
+    assert_eq!(editor.row.primary_mpn.mpn, EDITED_MPN);
+    assert_eq!(seen(&mut f.app, &reopened), CLEAN);
+}
+
 // ── Close library ───────────────────────────────────────────────────────
 
 #[test]
@@ -451,9 +538,16 @@ fn undoing_the_only_edit_makes_every_reader_clean_again() {
     );
     assert_eq!(seen(&mut f.app, &address), EDITED);
 
-    let stepped = f.app.step_component_editor_at(&address, true);
+    let active = &f.app.document_state.tabs[f.app.document_state.active_tab];
+    assert_eq!(active.path, address.synthetic_tab_path(), "row tab active");
 
-    assert!(stepped);
+    let task = f.app.update(Message::Edit(crate::app::EditMsg::Undo));
+    run_task(&mut f.app, task);
+
+    assert_eq!(
+        f.app.library.editors[&address].row.state,
+        stored_at(&f.file, TABLE, f.rows[0]).state
+    );
     assert_eq!(
         seen(&mut f.app, &address),
         Seen {
