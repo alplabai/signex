@@ -32,8 +32,9 @@ const R2: Uuid = Uuid::from_u128(0x22);
 /// Channel A (U1 at (10, 10), R1 at (14, 10)) routed with a track on A1
 /// between their pads and a GND via; channel B (U2, R2) placed apart and not
 /// routed. Each part links to its channel's sheet placement with the units
-/// the two placements share.
-fn board() -> PcbBoard {
+/// the two placements share. The hostile operand walk places a block on it
+/// too (`test_adapter::hostile_tests`).
+pub(crate) fn board() -> PcbBoard {
     let pad = |number: &str, x: f64, net: (u32, &str)| {
         serde_json::json!({
             "uuid": Uuid::now_v7(), "number": number, "pad_type": "smd", "shape": "rect",

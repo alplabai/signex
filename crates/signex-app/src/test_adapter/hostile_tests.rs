@@ -71,13 +71,18 @@ struct Fixture {
 }
 
 fn fixture() -> Fixture {
+    fixture_with(board_text())
+}
+
+/// [`fixture`] with `board_text` as its board.
+fn fixture_with(board_text: String) -> Fixture {
     let mut adapter = TestAdapter::with_deliver_limit(DELIVER_LIMIT);
     let dir = adapter.root().join("P");
     std::fs::create_dir_all(&dir).expect("the project folder");
     let sheet = dir.join("hostile.snxsch");
     let board = dir.join("hostile.snxpcb");
     std::fs::write(&sheet, sheet_text()).expect("write the sheet");
-    std::fs::write(&board, board_text()).expect("write the board");
+    std::fs::write(&board, board_text).expect("write the board");
     let project = dir.join("P.snxprj");
     signex_types::project::write_project(&project, &project_data(&dir)).expect("write the project");
     open(&mut adapter, &project);
@@ -541,6 +546,73 @@ fn walk(id: &'static str, gates: &BTreeSet<String>, found: &mut Found) {
     }
 }
 
+const PLACE_BLOCK: &str = "place_board_reuse_block";
+
+/// The fixture with the design reuse board of `app::board_reuse::tests`
+/// (channels A and B) and channel A saved as the block `x`, the project's
+/// blocks read: `place_board_reuse_block name=x designator=U2` places it.
+fn reuse_fixture() -> Fixture {
+    let board = crate::app::board_reuse::tests::board();
+    let text = signex_types::format::SnxPcb::new(board)
+        .write_string()
+        .expect("encode the reuse board");
+    let mut fixture = fixture_with(text);
+    let document = format!("document={}", fixture.board.display());
+    let save = ["name=x", "ids=U1,R1", document.as_str()];
+    let (outcome, pending) =
+        fixture
+            .adapter
+            .execute("save_board_reuse_block", &save, Origin::Agent);
+    assert_eq!(outcome, Outcome::Ran, "the fixture saves the block");
+    fixture.adapter.deliver(pending).expect("the save finishes");
+    fixture
+}
+
+/// The arguments of a placement of `x` on U2, with `degrees` when given.
+fn place_block_args(fixture: &Fixture, degrees: Option<&str>) -> Vec<String> {
+    let mut args = vec![
+        format!("document={}", fixture.board.display()),
+        "name=x".to_string(),
+        "designator=U2".to_string(),
+    ];
+    args.extend(degrees.map(|value| format!("degrees={value}")));
+    args
+}
+
+/// Junk in `place_board_reuse_block degrees` on a board where the block
+/// places. Since `view_rotate` is GUI-only (#2550) this is the one `turn`
+/// operand a headless call reaches; the shared fixture has no block or
+/// anchor, so there every call stops before the turn is read.
+fn walk_place_block_turns(gates: &BTreeSet<String>, found: &mut Found) {
+    let command = AppCommandId::new(PLACE_BLOCK).expect("catalog id");
+    let operands = metadata_for(&command).map_or(&[][..], |meta| meta.operands);
+    let degrees = operands
+        .iter()
+        .find(|op| op.name == "degrees")
+        .expect("a degrees operand");
+    let not = NotReached {
+        gates: gates.clone(),
+        resolution: resolution_refusals(PLACE_BLOCK, operands, Target::Board, found),
+    };
+    let mut fixture = reuse_fixture();
+    let args = place_block_args(&fixture, None);
+    match call_on(&mut fixture, Target::Board, PLACE_BLOCK, &args) {
+        Ok(outcome) => assert_eq!(outcome, Outcome::Ran, "the block places on U2"),
+        Err(failure) => found.record(PLACE_BLOCK, "", format!("{PLACE_BLOCK} {args:?}"), failure),
+    }
+    for value in junk(degrees.kind, fixture.adapter.root()) {
+        let mut fixture = reuse_fixture();
+        let args = place_block_args(&fixture, Some(&value));
+        match call_on(&mut fixture, Target::Board, PLACE_BLOCK, &args) {
+            Ok(outcome) => found.count(degrees, &outcome, &not),
+            Err(failure) => {
+                let what = format!("{PLACE_BLOCK} degrees={value:?}");
+                found.record(PLACE_BLOCK, degrees.name, what, failure);
+            }
+        }
+    }
+}
+
 #[test]
 fn every_id_survives_junk_in_each_operand() {
     let _ = crate::diagnostics::init_logging();
@@ -549,6 +621,7 @@ fn every_id_survives_junk_in_each_operand() {
     for id in all_command_ids() {
         walk(id, &gates, &mut found);
     }
+    walk_place_block_turns(&gates, &mut found);
     for line in &found.report {
         eprintln!("{line}");
     }
