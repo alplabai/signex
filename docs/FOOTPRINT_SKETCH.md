@@ -459,7 +459,8 @@ constraint in the conflict set the Over-constrained readout counts (the
 last solve's over-constrained constraints and the last rejected edit's)
 and frames them: the next fit takes their extent
 (`SketchData::extent_mm`, 1 mm margin) through `fit_pending`. With no
-conflict the row is greyed with the reason "No conflicts".
+conflict the row is greyed with the reason "No conflicts". Each Properties
+conflict row has a Show conflicts glyph button that does the same.
 
 Suppress (Caner 2026-11-28, #2687) switches the constraint off as one undo
 step, solved and baked like every sketch edit; Unsuppress switches it on
@@ -467,7 +468,10 @@ again, and one that would over-constrain the sketch is reverted with its
 conflict named and leaves no step. A suppressed constraint draws in the
 reference-constraint dim style (the reference ink; a dimension's label and
 line dashed) with its glyph struck through. A Properties conflict row has a
-Suppressed check box that does the same. On a board sketch Suppress is
+Suppressed check box that does the same, and the Suppressed constraints
+section of Properties (shown while any is suppressed) lists every
+suppressed constraint by kind and value with its check box; unticking it
+switches the constraint on again. On a board sketch Suppress is
 greyed with its reason and the check box is not drawn: only the footprint
 file stores the flag (`SketchHost::can_suppress_constraints`; storage:
 [Suppressed constraints in the file](#suppressed-constraints-in-the-file)).

@@ -32,9 +32,10 @@ pub struct FootprintEditorPanelContext {
     /// is back at its last good solve; these rows say why the edit did not
     /// stick. Empty after any edit or solve that succeeds.
     pub rejected_conflicts: Vec<RejectedConflictSummary>,
-    /// The sketch's suppressed constraints: a conflict row's Suppressed
-    /// check box reads it (#2687).
-    pub suppressed_constraints: Vec<signex_sketch::id::ConstraintId>,
+    /// The sketch's suppressed constraints, in sketch order: the Suppressed
+    /// constraints section lists them and a conflict row's Suppressed check
+    /// box reads them (#2687).
+    pub suppressed_constraints: Vec<SuppressedConstraintSummary>,
     /// The conflict the DOF card suggests removing (mockup row 179).
     pub conflict_suggestion: Option<super::ConflictSuggestion>,
     /// Read-only summary of the selected pad — populated when in
@@ -592,6 +593,17 @@ pub struct FootprintSolveSummary {
     pub dof: usize,
     /// What still moves, one row each under the DOF card.
     pub free_motions: Vec<super::FreeMotionSummary>,
+}
+
+/// One suppressed constraint as the Suppressed constraints section lists
+/// it (#2687): named as a conflict row names a constraint.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SuppressedConstraintSummary {
+    pub constraint_id: signex_sketch::id::ConstraintId,
+    pub kind_label: &'static str,
+    /// A dimension's value as the drawing shows it (`0.70 mm`,
+    /// `pitch · 0.65 mm`); `None` for a relation.
+    pub value: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq)]

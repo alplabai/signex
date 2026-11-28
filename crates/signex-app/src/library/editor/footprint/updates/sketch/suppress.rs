@@ -1,6 +1,6 @@
 //! Suppress and Unsuppress a constraint (mockup row 188, #2687), from the
 //! constraint menu or the Properties constraint row's Suppressed check
-//! box (`SketchFixMsg::ConflictSuppressToggled`, sent here). Each is one undo step through `canvas_values::record_sketch_change`,
+//! box (`SketchFixMsg::ConstraintSuppressToggled`, sent here). Each is one undo step through `canvas_values::record_sketch_change`,
 //! solved and baked like every sketch edit. Unsuppress that over-constrains
 //! the sketch is reverted with its conflict named and records nothing, as
 //! Make driving is. Footprint sketch only: on a board sketch it changes

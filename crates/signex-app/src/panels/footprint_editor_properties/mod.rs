@@ -40,6 +40,7 @@ mod selection;
 mod silk;
 mod snap_options;
 mod subforms;
+mod suppressed_section;
 
 #[cfg(test)]
 mod header_tests;

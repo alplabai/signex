@@ -25,7 +25,10 @@ impl Signex {
             SketchFixMsg::ConflictConvertClicked(constraint) => {
                 self.fp_editor_convert_conflicting_constraint(constraint)
             }
-            SketchFixMsg::ConflictSuppressToggled {
+            SketchFixMsg::ConflictsShowClicked(constraint) => self.send_to_footprint_editor(
+                FootprintEditorMsg::SketchCanvas(SketchCanvasMsg::ConflictsShown(constraint)),
+            ),
+            SketchFixMsg::ConstraintSuppressToggled {
                 constraint,
                 suppressed,
             } => self.send_to_footprint_editor(FootprintEditorMsg::SketchCanvas(

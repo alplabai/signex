@@ -485,6 +485,8 @@ editors-fp-props-more = … +{ $count } more
 # A count in a section header pill. $count is a whole number.
 editors-fp-props-count = { $count }
 editors-fp-props-section-parameters = Parameters
+# The footprint sketch's suppressed constraints, each with its Suppressed check box (#2687).
+editors-fp-props-section-suppressed = Suppressed constraints
 editors-fp-props-parameters-none = None yet: add one through an expression.
 editors-fp-props-parameter-placeholder = expression…
 editors-fp-props-section-warnings = Solve warnings
