@@ -25,7 +25,7 @@ use crate::app::sheet_write::SheetWrite;
 use crate::app::{Message, Signex, UndoGroupKind};
 
 /// What one copy came to.
-pub(crate) type CopyResult =Result<CopyLanded, CopyFailure>;
+pub(crate) type CopyResult = Result<CopyLanded, CopyFailure>;
 
 /// Write each copy, blocking: run it off the UI thread.
 pub(crate) fn write_image_copies(
