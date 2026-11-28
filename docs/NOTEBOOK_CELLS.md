@@ -152,8 +152,19 @@ each hold on their own everywhere; what holds is per platform, below.
 
 1. **A process per cell (Q60).** The app never loads Python. Each cell runs
    in a fresh worker started with an empty environment (no `PYTHONPATH`,
-   `PYTHONHOME` or user site), the project as its working folder, and an
-   isolated interpreter (`sys.flags.isolated`). A crash, a hang or a cell
+   `PYTHONHOME` or user site) and an isolated interpreter
+   (`sys.flags.isolated`). The worker loads its libraries in an empty
+   folder of the app's (`cell-cache/start` in the person's data folder),
+   not in the project, with `MATPLOTLIBRC` set to the runtime's own
+   `matplotlibrc`, and moves into the project only when the libraries are
+   loaded, just before the sandbox closes: no file a received project ships
+   is read while nothing confines the worker (review 3, blocker 1: a
+   project's `matplotlibrc`, whose `axes.prop_cycle` Matplotlib evaluates,
+   ran code there). The start-up reads nothing else from the working folder
+   or the environment: NumPy and pint read their own package files,
+   Python's path holds only the verified runtime, the environment is
+   empty, and Matplotlib's other settings (`stylelib`, the font cache) are
+   in the app's settings folder below. A crash, a hang or a cell
    that reads memory reaches only the worker. On timeout or Esc the worker
    is killed, native code included. Before each run the app refuses to run
    when `notebook/`, `.signex/` or `.signex/cells/` is a link or a
@@ -170,14 +181,21 @@ each hold on their own everywhere; what holds is per platform, below.
    FIFO, device or socket there is removed (never the person's data). A
    new Signex document is never deleted, since the person may have made it
    while the cell ran (a chapter, an attachment, a copy from the file
-   manager): it is moved to `.signex/cells/quarantine/<run>/<its path>`
-   (made one real folder at a time) and named with its new place, and one
-   that cannot be moved is left where it is. Either fails the cell. The
-   main notebook and the files the app has open are never moved, and a
-   Signex document changed in place fails the cell and is named, not moved.
-   A run whose folders grow by more than 512 MiB is stopped (a large file
-   the person copies in while it runs counts too, and only stops the
-   cell). This check does not depend on the hook.
+   manager): it is moved to `.signex/quarantine/<run>/<its path>` (made
+   one real folder at a time, outside every folder a cell may write, so no
+   later cell changes it) and named with its new place, and one that cannot
+   be moved is left where it is. Either fails the cell. A Signex document
+   changed in place or gone after the run fails the cell and is named, not
+   moved. The main notebook, the files it includes as they are on disk
+   when the sweep runs, and the files the app has open are never moved nor
+   named, since the person may save them while the cell runs. Every byte
+   under the two folders counts, and a run (all its cells) may grow them
+   by 512 MiB at most; past it the cell is stopped (a large file the person
+   copies in while it runs counts too, and only stops the cell). This
+   check does not depend on the hook. Not covered: a cell with native code
+   can still overwrite or remove the person's own files under `notebook/`
+   that are not Signex documents (an attachment), as plain Python can by
+   design (Q64); see "Open for Caner".
 2. **The audit hook.** A C-level hook (`PySys_AddAuditHook`), put in before
    the interpreter starts, so it covers every interpreter and Python code
    cannot take it out; it allows the trusted start-up (NumPy, Matplotlib,
@@ -196,8 +214,10 @@ each hold on their own everywhere; what holds is per platform, below.
 3. **The OS.** On Unix the worker has its own process group, killed whole,
    no second process (on Linux the seccomp filter below; `RLIMIT_NPROC`
    counts threads there, so 0 would stop Python's own threads; elsewhere
-   `RLIMIT_NPROC` 0), at most 64 open files, a
-   CPU-time cap one second past its time limit, an address-space cap of
+   `RLIMIT_NPROC` 0), at most 64 threads a cell starts (the hook counts
+   them), at most 64 open files, a CPU-time cap one second past its time
+   limit (its soft limit, which sends the time-out; the hard limit, the
+   kernel's kill, a second later), an address-space cap of
    1 GiB, a file-size cap of 256 MiB per file (`RLIMIT_FSIZE`; a write past
    it fails with `EFBIG`), no core file and none of the app's descriptors
    but its three pipes; on Linux it dies with the app. Once the libraries
@@ -210,12 +230,18 @@ each hold on their own everywhere; what holds is per platform, below.
    threads start, processes do not, and `clone3`, whose flags a filter
    cannot read, answers "not there" so threads use `clone`; a thread
    inherits Landlock and seccomp; no `execve`, socket, `connect`, io_uring; no `kill`,
-   `tkill`, `tgkill` or pidfd signal, and `prlimit64` only on itself; no
+   `tkill`, `tgkill`, `rt_sigqueueinfo`, `rt_tgsigqueueinfo` or pidfd
+   signal; no `fcntl` `F_SETOWN`, `F_SETSIG` or `F_SETOWN_EX` and no
+   `ioctl` `FIOSETOWN` or `SIOCSPGRP`, which would hand a file's signals
+   to the app on a kernel whose Landlock cannot scope signals (the hook
+   refuses them too); `prlimit64`, the scheduling calls, `setpriority` and
+   `ioprio_set` only on itself; no `uselib`; no
    `mmap`, `mprotect` or `pkey_mprotect` with `PROT_EXEC` (W^X); no
    `memfd_create`, `mknod`, `ptrace`, `process_vm_*`, `personality`,
    `shmat`, keyrings, `perf_event_open`, namespaces, `userfaultfd`, `bpf`,
    mounts or module loading; and on x86_64 no x32-ABI call at all). The
-   worker runs no cell as root, with a second thread left when it closes
+   worker runs no cell as root or holding any effective capability, with a
+   second thread left when it closes
    the sandbox (Landlock holds the closing thread and those it starts
    after; the bridge joins the start-up's own threads first), or under a
    Landlock that does not enforce the rules in full (ABI 3, Linux 6.2 or
@@ -382,14 +408,35 @@ planted under `notebook/` never puts a file from outside into the PDF.
   Windows (a Seatbelt profile, AppContainer/LPAC), and with it cells on
   those platforms (#3215); a memory cap macOS holds a process to; a disk
   quota on Windows.
-- A cgroup v2 `memory.max` for the worker (it would need a systemd user
-  scope and the session bus the worker's clean environment does not have);
-  with `memfd_create` refused, memory past the address-space cap is page
-  cache of files under the caps above, which the kernel can drop.
+- A cgroup v2 `memory.max` and `pids.max` for the worker (they would need
+  a systemd user scope and the session bus the worker's clean environment
+  does not have); with `memfd_create` refused, memory past the
+  address-space cap is page cache of files under the caps above, which the
+  kernel can drop, and a cell's threads are capped at 64 by the hook.
 - A seccomp allow-list in place of the list of refused calls.
 - The published runtime: this build's pin table is empty until the release
   that publishes the download fills it, so Install Python runtime… says no
   runtime is published yet, and the download-and-install path has no test
-  yet. The CI test runtime pins its wheels by hash once
-  `scripts/test_python_runtime.lock` is committed, by version until then;
-  the release build is to use the same lock.
+  yet. There is no builder of the shipped runtime in this repository yet,
+  so it cannot be said to share the test runtime's pinning; the CI test
+  runtime installs only the hash-pinned wheels of
+  `scripts/test_python_runtime.lock` and fails without it.
+
+## Open for Caner
+
+Two calls from the third security review, not decided; as built until then:
+
+- **(a) The cell write root.** Cells write anywhere under `notebook/` (Q64),
+  so a cell (plain Python) can change or remove the person's files there
+  that are not Signex documents, and native code can change a Signex
+  document (named afterwards, not undone). The alternative is a dedicated
+  output folder (for example `notebook/cell-output/`). Kept: all of
+  `notebook/`, as Q64 decided.
+- **(b) Landlock ABI 6.** Signals out of the sandbox are scoped by Landlock
+  only from ABI 6 (Linux 6.12); below it seccomp and the hook refuse the
+  calls that signal another process, `fcntl`/`ioctl` signal ownership
+  included. The alternative is to require ABI 6 and run no cell on older
+  kernels (Ubuntu 24.04's 6.8 among them). Kept: ABI 3 with the filters.
+- The two left open by the second review: the trust hash covers the
+  cells' source only (now also the reason a project's `matplotlibrc` mattered),
+  and `--allow run-cells` is the caller's to pass.

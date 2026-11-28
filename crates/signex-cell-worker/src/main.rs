@@ -64,27 +64,29 @@ fn run(request: &WorkerRequest) -> RunOutput {
     if let Err(why) = python::start(&home) {
         return worker_error(why);
     }
-    python::run_cell(request, close_os).unwrap_or_else(worker_error)
+    python::run_cell(request, close_os).unwrap_or_else(worker_problem)
 }
 
 /// Python and the libraries are loaded: from here no new program and no
 /// network socket, whatever the cell does.
 #[cfg(target_os = "linux")]
-fn close_os(request: &WorkerRequest) -> Result<(), String> {
+fn close_os(request: &WorkerRequest) -> Result<(), WorkerProblem> {
     linux::close(request)
 }
 
 /// Elsewhere the app's limits on the process are the OS layer.
 #[cfg(not(target_os = "linux"))]
-fn close_os(_request: &WorkerRequest) -> Result<(), String> {
+fn close_os(_request: &WorkerRequest) -> Result<(), WorkerProblem> {
     Ok(())
 }
 
 fn worker_error(why: String) -> RunOutput {
+    worker_problem(WorkerProblem::InsideWorker { why })
+}
+
+fn worker_problem(problem: WorkerProblem) -> RunOutput {
     RunOutput {
-        error: Some(CellError::Worker {
-            problem: WorkerProblem::InsideWorker { why },
-        }),
+        error: Some(CellError::Worker { problem }),
         ..RunOutput::default()
     }
 }

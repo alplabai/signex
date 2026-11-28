@@ -10,6 +10,7 @@
 import contextlib
 import io
 import json
+import os
 import sys
 import time
 import traceback
@@ -152,6 +153,7 @@ def prepare(request_json):
     """Load the libraries and the `signex` module; nothing of the cell
     runs here."""
     request = json.loads(request_json)
+    _pin_matplotlibrc()
     import numpy  # noqa: F401
     import matplotlib
 
@@ -175,7 +177,22 @@ def prepare(request_json):
             "kind": "SyntaxError",
             "message": str(wrong.msg),
         }
+    # The start-up ran in an empty folder of the app's; the cell runs in
+    # its project, where its relative paths are taken from.
+    os.chdir(request["roots"]["project"])
     return state
+
+
+def _pin_matplotlibrc():
+    """Matplotlib reads the first `matplotlibrc` of the working folder,
+    `$MATPLOTLIBRC` and `$MPLCONFIGDIR`, and evaluates some of its values:
+    point it at the runtime's own, which comes with the verified runtime
+    (review 3, blocker 1)."""
+    import importlib.util
+
+    spec = importlib.util.find_spec("matplotlib")
+    folder = spec.submodule_search_locations[0]
+    os.environ["MATPLOTLIBRC"] = os.path.join(folder, "mpl-data", "matplotlibrc")
 
 
 def _cell_line(error):

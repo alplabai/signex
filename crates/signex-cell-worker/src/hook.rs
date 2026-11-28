@@ -10,19 +10,24 @@
 //! changed is not trusted (see [`path_text`]).
 
 use std::ffi::{CStr, c_char, c_int, c_void};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Mutex, OnceLock, PoisonError};
 
 use pyo3::exceptions::PyPermissionError;
 use pyo3::ffi;
 use pyo3::prelude::*;
 use pyo3::types::{PyBytes, PyDict, PyInt, PyString, PyTuple, PyType};
-use signex_notebook::cell::{Access, Refusal, SandboxPolicy, UNREADABLE, rules_on};
+use signex_notebook::cell::{
+    Access, Refusal, RefusalKind, SandboxPolicy, THREAD_EVENT, UNREADABLE, may_start_thread,
+    rules_on,
+};
 
 use crate::paths::RealProbe;
 
 static POLICY: OnceLock<SandboxPolicy> = OnceLock::new();
 static CELL_MODE: AtomicBool = AtomicBool::new(false);
+/// The threads the cell started (review 3, minor 3).
+static CELL_THREADS: AtomicU32 = AtomicU32::new(0);
 static REFUSAL: Mutex<Option<Refusal>> = Mutex::new(None);
 /// `_imp.create_dynamic`, `create_builtin` and `exec_builtin` as they were,
 /// held only here.
@@ -128,6 +133,12 @@ fn check_event(event: &str, texts: &[String]) -> PyResult<()> {
             "the notebook sandbox has no rules",
         ));
     };
+    if event == THREAD_EVENT && !may_start_thread(CELL_THREADS.fetch_add(1, Ordering::AcqRel)) {
+        return Err(refuse(Refusal {
+            kind: RefusalKind::TooManyThreads,
+            call: event.to_string(),
+        }));
+    }
     // The policy decides each path by its text first and asks the
     // filesystem only about a path already inside one of its folders.
     policy

@@ -4,7 +4,7 @@
 use std::os::windows::io::AsRawHandle as _;
 use std::process::{Child, ExitStatus};
 
-use signex_notebook::cell::CellError;
+use signex_notebook::cell::{CellError, WorkerProblem};
 use windows_sys::Win32::Foundation::{CloseHandle, HANDLE};
 use windows_sys::Win32::System::JobObjects::{
     AssignProcessToJobObject, CreateJobObjectW, JOB_OBJECT_LIMIT_ACTIVE_PROCESS,
@@ -92,12 +92,9 @@ impl Drop for Job {
 /// A worker the job's memory cap stopped went past its memory limit.
 pub(crate) fn limit_error(status: ExitStatus, limits: &CellLimits) -> Option<CellError> {
     let code = u32::from_ne_bytes(status.code()?.to_ne_bytes());
-    OUT_OF_MEMORY.contains(&code).then(|| CellError::Raised {
-        line: None,
-        kind: "MemoryError".into(),
-        message: format!(
-            "the cell went past its memory limit of {} MiB",
-            limits.memory_bytes >> 20
-        ),
+    OUT_OF_MEMORY.contains(&code).then(|| CellError::Worker {
+        problem: WorkerProblem::MemoryCap {
+            mib: limits.memory_bytes >> 20,
+        },
     })
 }

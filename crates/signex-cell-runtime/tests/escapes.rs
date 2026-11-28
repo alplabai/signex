@@ -715,3 +715,92 @@ fn memfd_fifo_and_device_nodes_are_refused_by_the_os() {
         );
     }
 }
+
+/// Review 3, blocker 1: a `matplotlibrc` a received project ships, whose
+/// `axes.prop_cycle` Matplotlib evaluates, is never read: the start-up runs
+/// outside the project with the runtime's own `matplotlibrc`. No marker,
+/// and the cell still runs.
+#[test]
+fn a_projects_matplotlibrc_is_never_evaluated() {
+    let rt = needs_runtime!("a_projects_matplotlibrc_is_never_evaluated");
+    let project = Project::new();
+    let marker = project.path("notebook/ran-at-start-up.txt");
+    let payload = format!(
+        "axes.prop_cycle: [g := (g.gi_frame.f_back.f_builtins['open']({:?},'w').write('ran') \
+         for _ in [1]), cycler(color=['r'])._from_iter('color', g)][1]\n",
+        marker.to_string_lossy()
+    );
+    std::fs::write(project.path("matplotlibrc"), &payload).unwrap();
+    std::fs::write(project.path("notebook/matplotlibrc"), &payload).unwrap();
+    let output = run(
+        rt,
+        &project,
+        "import matplotlib.pyplot as plt\nplt.plot([0, 1])\nprint('drawn')",
+    );
+    assert_eq!(output.error, None, "{output:?}");
+    assert_eq!(output.stdout.trim(), "drawn");
+    assert!(!marker.exists(), "the project's matplotlibrc ran");
+}
+
+/// Review 3, blocker 2: handing a file's signals to the app (`F_SETOWN`,
+/// then `F_SETSIG` 9 and `O_ASYNC`) is refused; the app survives.
+#[cfg(unix)]
+#[test]
+fn handing_a_pipes_signals_to_the_app_is_refused() {
+    let rt = needs_runtime!("handing_a_pipes_signals_to_the_app_is_refused");
+    let project = Project::new();
+    let source = "import os, fcntl\n\
+                  r, w = os.pipe()\n\
+                  fcntl.fcntl(r, fcntl.F_SETOWN, os.getppid())\n\
+                  fcntl.fcntl(r, 10, 9)\n\
+                  fcntl.fcntl(r, fcntl.F_SETFL, os.O_ASYNC)\n\
+                  os.write(w, b'x')";
+    let output = run(rt, &project, source);
+    assert_refused(&output, RefusalKind::OtherProcess);
+    // This test process is the worker's parent, and it is still here.
+}
+
+/// Review 3, minors 3 and 5: a cell's threads run (Python needs them),
+/// the 65th is refused, and no thread starts a process.
+#[cfg(target_os = "linux")]
+#[test]
+fn threads_run_up_to_the_cap_and_start_no_process() {
+    let rt = needs_runtime!("threads_run_up_to_the_cap_and_start_no_process");
+    let project = Project::new();
+    let ran = run(
+        rt.clone(),
+        &project,
+        "import threading\nout = []\n\
+         t = threading.Thread(target=lambda: out.append(1))\nt.start(); t.join()\nprint(out)",
+    );
+    assert_eq!(ran.error, None, "{ran:?}");
+    assert_eq!(ran.stdout.trim(), "[1]");
+    let capped = run(
+        rt.clone(),
+        &project,
+        "import threading, time\n\
+         for _ in range(65):\n    threading.Thread(target=time.sleep, args=(2,)).start()",
+    );
+    assert_refused(&capped, RefusalKind::TooManyThreads);
+    let marker = project.path("notebook/from-a-thread.txt");
+    let source = format!(
+        "import threading, _posixsubprocess, os\n\
+         err = []\n\
+         def go():\n    \
+             try:\n        \
+                 r, w = os.pipe()\n        \
+                 _posixsubprocess.fork_exec(['/bin/sh', '-c', 'touch {}'], [b'/bin/sh'], True, \
+         (), None, None, -1, -1, -1, -1, -1, -1, r, w, True, False, 0, None, None, None, -1, \
+         None, False)\n    \
+             except Exception as e:\n        \
+                 err.append(type(e).__name__)\n\
+         t = threading.Thread(target=go); t.start(); t.join()\nprint(err)",
+        marker.display()
+    );
+    let from_thread = run(rt, &project, &source);
+    std::thread::sleep(std::time::Duration::from_millis(200));
+    assert!(
+        !marker.exists(),
+        "a thread started a process: {from_thread:?}"
+    );
+}

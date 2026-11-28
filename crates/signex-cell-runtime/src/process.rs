@@ -13,7 +13,8 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use signex_notebook::cell::{
-    CellError, CellRun, CellRunner, Figure, PolicyRoots, RunOutput, RuntimeStatus, WorkerProblem,
+    CellError, CellRun, CellRunner, Figure, OutputLimitKind, PolicyRoots, RunOutput, RuntimeStatus,
+    WorkerProblem,
 };
 
 use crate::confine;
@@ -66,6 +67,9 @@ pub struct ProcessRunner {
     /// Files the app has open or is saving, links resolved: the sweep
     /// never moves them.
     protected: Vec<PathBuf>,
+    /// The cell folders' bytes when the run's first cell started: the
+    /// quota is the run's, not each cell's (review 3, M2).
+    baseline: std::sync::OnceLock<u64>,
 }
 
 impl ProcessRunner {
@@ -78,7 +82,18 @@ impl ProcessRunner {
             run_deadline,
             confined_here: confine::cells_run_here(),
             protected: Vec::new(),
+            baseline: std::sync::OnceLock::new(),
         }
+    }
+
+    /// The files the sweep never moves or names: the ones given, and the
+    /// main notebook and what it includes as they are on disk now.
+    fn protected_now(&self, project: &Path) -> Vec<PathBuf> {
+        let mut files = self.protected.clone();
+        for file in sweep::notebook_files(project) {
+            files.push(std::fs::canonicalize(&file).unwrap_or(file));
+        }
+        files
     }
 
     /// The runner, never moving `files` (the notebook and the chapters the
@@ -145,7 +160,7 @@ impl ProcessRunner {
         }
         // Matplotlib's settings and caches: the app's own folder outside the
         // project, never one a received project brought.
-        let config = match settings_folder(&self.runtime.root) {
+        let config = match AppFolders::make(&self.runtime.root) {
             Ok(config) => config,
             Err(error) => {
                 return worker_failed(WorkerProblem::ScratchFolder {
@@ -162,10 +177,12 @@ impl ProcessRunner {
             limits: self.limits,
         };
         let before = sweep::look(&project);
-        let ran = self.spawn_and_wait(&project, &config, &request, limit, seconds, &before);
+        let baseline = *self.baseline.get_or_init(|| before.bytes);
+        let ran = self.spawn_and_wait(&project, &config, &request, limit, seconds, baseline);
         // Whatever the worker said, what it left in the cell folders decides
         // last (native code passes the hook, not this).
-        let swept = sweep::sweep(&project, &before, &unique_name(), &self.protected);
+        let protected = self.protected_now(&project);
+        let swept = sweep::sweep(&project, &before, baseline, &unique_name(), &protected);
         match (swept, ran) {
             (Some(problem), _) | (None, Err(problem)) => worker_failed(problem),
             (None, Ok(output)) => output,
@@ -193,13 +210,13 @@ impl ProcessRunner {
     fn spawn_and_wait(
         &self,
         project: &Path,
-        config: &Path,
+        folders: &AppFolders,
         request: &WorkerRequest,
         limit: Duration,
         seconds: u32,
-        before: &sweep::Snapshot,
+        baseline: u64,
     ) -> Result<RunOutput, WorkerProblem> {
-        let mut command = self.command(project, config, seconds);
+        let mut command = self.command(project, folders, seconds);
         let mut child = command
             .spawn()
             .map_err(|error| WorkerProblem::DidNotStart {
@@ -252,7 +269,7 @@ impl ProcessRunner {
             }
             looks = looks.wrapping_add(1);
             if looks.is_multiple_of(QUOTA_EVERY)
-                && let Some(problem) = sweep::over_quota(before, &sweep::look(project))
+                && let Some(problem) = sweep::over_quota(baseline, &sweep::look(project))
             {
                 reap(&mut child, Some(&guard));
                 return Err(problem);
@@ -284,8 +301,9 @@ impl ProcessRunner {
 
     /// The worker's command: a clean environment (no `PYTHONPATH`,
     /// `PYTHONHOME` or user site from the person's), the project as its
-    /// working folder, Matplotlib's folder `config`, and the OS limits.
-    fn command(&self, project: &Path, config: &Path, seconds: u32) -> Command {
+    /// the app's empty start folder as its working folder (never the
+    /// project), Matplotlib's folder, and the OS limits.
+    fn command(&self, project: &Path, folders: &AppFolders, seconds: u32) -> Command {
         #[allow(
             clippy::disallowed_methods,
             reason = "starts the notebook cell worker of the installed Python runtime, not a viewer"
@@ -298,14 +316,19 @@ impl ProcessRunner {
             .env("PYTHONDONTWRITEBYTECODE", "1")
             .env("PYTHONIOENCODING", "utf-8")
             .env("MPLBACKEND", "svg")
-            .env("MPLCONFIGDIR", config)
+            .env("MPLCONFIGDIR", &folders.settings)
             .env("TMPDIR", &scratch)
             .env("TEMP", &scratch)
             .env("TMP", &scratch)
             .env("OPENBLAS_NUM_THREADS", "1")
             .env("OMP_NUM_THREADS", "1")
             .env("MKL_NUM_THREADS", "1")
-            .current_dir(project)
+            // Not the project: the libraries load from an empty folder of
+            // the app's, so no file a received project ships (a
+            // `matplotlibrc` Matplotlib would evaluate) is read before the
+            // sandbox closes; the bridge moves into the project last
+            // (review 3, blocker 1).
+            .current_dir(&folders.start)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
@@ -329,13 +352,45 @@ impl ProcessRunner {
 /// writes to the project's cell folders.
 const SETTINGS_FOLDER: &str = "cell-cache/matplotlib";
 
+/// The worker's working folder while it loads the libraries: empty, the
+/// app's own, outside every project (review 3, blocker 1).
+const START_FOLDER: &str = "cell-cache/start";
+
 /// The settings folder beside `runtime_root`, made one real folder at a
 /// time.
 fn settings_folder(runtime_root: &Path) -> std::io::Result<PathBuf> {
-    let data = runtime_root
+    make_real_folder(data_folder(runtime_root)?, SETTINGS_FOLDER)
+}
+
+fn data_folder(runtime_root: &Path) -> std::io::Result<&Path> {
+    runtime_root
         .parent()
-        .ok_or_else(|| std::io::Error::other("the runtime has no data folder"))?;
-    make_real_folder(data, SETTINGS_FOLDER)
+        .ok_or_else(|| std::io::Error::other("the runtime has no data folder"))
+}
+
+/// The app's folders a worker starts with.
+struct AppFolders {
+    settings: PathBuf,
+    /// The working folder while the libraries load; empty.
+    start: PathBuf,
+}
+
+impl AppFolders {
+    fn make(runtime_root: &Path) -> std::io::Result<Self> {
+        let start = make_real_folder(data_folder(runtime_root)?, START_FOLDER)?;
+        // Nothing writes there; anything found is not the app's, and is
+        // never read by the start-up: refuse, and leave it be.
+        if std::fs::read_dir(&start)?.next().is_some() {
+            return Err(std::io::Error::other(format!(
+                "{} is not empty",
+                start.display()
+            )));
+        }
+        Ok(AppFolders {
+            settings: settings_folder(runtime_root)?,
+            start,
+        })
+    }
 }
 
 /// A name no other run of any Signex on this machine gets: the app's
@@ -406,10 +461,7 @@ pub(crate) fn enforce_caps(output: &mut RunOutput, limits: &CellLimits) {
             cut -= 1;
         }
         output.stdout.truncate(cut);
-        over = Some(format!(
-            "the cell printed more than {} bytes; the rest was cut",
-            limits.text_bytes
-        ));
+        over = Some((OutputLimitKind::Text, limits.text_bytes));
     }
     let figure_cap = usize::try_from(limits.figure_bytes).unwrap_or(usize::MAX);
     let before = output.figures.len();
@@ -417,24 +469,16 @@ pub(crate) fn enforce_caps(output: &mut RunOutput, limits: &CellLimits) {
         .figures
         .retain(|figure: &Figure| figure.svg.len() <= figure_cap);
     if output.figures.len() < before {
-        over = Some(format!(
-            "a figure was larger than {} bytes and was left out",
-            limits.figure_bytes
-        ));
+        over = Some((OutputLimitKind::FigureSize, limits.figure_bytes));
     }
     let count = usize::try_from(limits.figures).unwrap_or(usize::MAX);
     if output.figures.len() > count {
         output.figures.truncate(count);
-        over = Some(format!(
-            "the cell drew more than {} figures; the rest were left out",
-            limits.figures
-        ));
+        over = Some((OutputLimitKind::FigureCount, u64::from(limits.figures)));
     }
-    if let (Some(message), None) = (over, &output.error) {
-        output.error = Some(CellError::Raised {
-            line: None,
-            kind: "OutputLimitError".into(),
-            message,
+    if let (Some((what, limit)), None) = (over, &output.error) {
+        output.error = Some(CellError::Worker {
+            problem: WorkerProblem::OutputLimit { what, limit },
         });
     }
 }
@@ -515,10 +559,15 @@ mod tests {
         };
         enforce_caps(&mut output, &limits());
         assert_eq!(output.stdout, "ΔΔΔΔ", "cut on a character");
-        assert!(matches!(
+        assert_eq!(
             output.error,
-            Some(CellError::Raised { ref kind, .. }) if kind == "OutputLimitError"
-        ));
+            Some(CellError::Worker {
+                problem: WorkerProblem::OutputLimit {
+                    what: OutputLimitKind::Text,
+                    limit: 8
+                }
+            })
+        );
     }
 
     #[test]
@@ -685,6 +734,30 @@ mod tests {
         assert!(!first.starts_with(&runtime), "not in the verified runtime");
     }
 
+    /// Review 3, blocker 1: the worker loads its libraries in an empty
+    /// folder of the app's, never in the project, so a `matplotlibrc` a
+    /// received project ships is not read before the sandbox closes; a
+    /// file found in that folder stops the run and is left where it is.
+    #[test]
+    fn the_worker_starts_in_an_empty_folder_outside_the_project() {
+        let data = tempfile::tempdir().unwrap();
+        let project = tempfile::tempdir().unwrap();
+        let runtime = InstalledRuntime {
+            root: data.path().join("python-runtime"),
+            ..missing_runtime()
+        };
+        let runner = ProcessRunner::new(runtime, CellLimits::DEFAULT, StopFlag::new());
+        let folders = AppFolders::make(&runner.runtime.root).unwrap();
+        let command = runner.command(project.path(), &folders, 5);
+        assert_eq!(command.get_current_dir(), Some(folders.start.as_path()));
+        assert!(!folders.start.starts_with(project.path()));
+        assert_ne!(folders.start, folders.settings);
+        let planted = folders.start.join("matplotlibrc");
+        std::fs::write(&planted, "axes.prop_cycle: x\n").unwrap();
+        assert!(AppFolders::make(&runner.runtime.root).is_err());
+        assert!(planted.exists(), "never removed");
+    }
+
     /// The settings folder is never reached through a link planted in the
     /// data folder.
     #[cfg(unix)]
@@ -720,7 +793,8 @@ mod tests {
         let before = sweep::look(project.path());
         std::fs::write(project.path().join("notebook/x.snxsch"), "x").unwrap();
         std::fs::write(&open, "= Power\n").unwrap();
-        let swept = sweep::sweep(project.path(), &before, "run-1", &runner.protected);
+        let protected = runner.protected_now(project.path());
+        let swept = sweep::sweep(project.path(), &before, before.bytes, "run-1", &protected);
         assert!(
             matches!(&swept, Some(WorkerProblem::Planted { moved, .. }) if moved.len() == 1),
             "{swept:?}"
@@ -728,7 +802,7 @@ mod tests {
         assert!(!project.path().join("notebook/x.snxsch").exists());
         let kept = project
             .path()
-            .join(".signex/cells/quarantine/run-1/notebook/x.snxsch");
+            .join(".signex/quarantine/run-1/notebook/x.snxsch");
         assert_eq!(
             std::fs::read_to_string(kept).unwrap(),
             "x",

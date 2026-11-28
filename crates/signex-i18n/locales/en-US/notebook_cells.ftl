@@ -67,22 +67,35 @@ notebook-cells-worker-inside = The Python worker did not run the cell: { $why }
 notebook-cells-worker-other-protocol = The Python worker speaks protocol { $found }; this Signex speaks { $expected }. Install the runtime again.
 notebook-cells-worker-ended = The Python worker stopped ({ $status }) { $last }
 notebook-cells-worker-crashed = The Python worker crashed (signal { $signal }).
-# A Signex document that appeared in notebook/ or .signex/cells/ while a cell
-# ran is moved to the run's quarantine folder, never deleted: the person may
-# have made it.
-notebook-cells-worker-moved = { $count ->
-    [one] A Signex document appeared while the cell ran; it was moved, not deleted: { $places }
-   *[other] { $count } Signex documents appeared while the cell ran; they were moved, not deleted: { $places }
+# What the sweep after a run did, every part in one line. A Signex document
+# that appeared in notebook/ or .signex/cells/ while a cell ran is moved to
+# .signex/quarantine/, never deleted: the person may have made it.
+notebook-cells-worker-moved-place = { $from } to { $to }
+notebook-cells-worker-planted = { $moved ->
+    [0] {""}
+    [one] A Signex document appeared while the cell ran and was moved, not deleted: { $place }.
+   *[other] { $moved } Signex documents appeared while the cell ran and were moved, not deleted: { $place } and { $more } more.
+}{ $kept ->
+    [0] {""}
+   *[other] {" "}{ $kept } could not be moved and stay where they are: { $kept_paths }.
+}{ $removed ->
+    [0] {""}
+   *[other] {" "}The cell made { $removed } links, FIFOs or devices, which cells may not make; removed: { $removed_paths }.
 }
-notebook-cells-worker-not-moved = { $count ->
-    [one] A Signex document appeared while the cell ran and could not be moved, so it was left where it is: { $paths }
-   *[other] { $count } Signex documents appeared while the cell ran and could not be moved, so they were left where they are: { $paths }
+notebook-cells-worker-document-changed = { $changed ->
+    [0] {""}
+   *[other] A cell changed { $changed } Signex documents: { $changed_paths }.
+}{ $removed ->
+    [0] {""}
+   *[other] {" "}{ $removed } Signex documents are gone after the cell ran: { $removed_paths }.
 }
-notebook-cells-worker-removed = { $count ->
-    [one] The cell made a link, FIFO or device, which cells may not make; it was removed: { $paths }
-   *[other] The cell made { $count } links, FIFOs or devices, which cells may not make; they were removed: { $paths }
-}
-notebook-cells-worker-document-changed = A cell changed a Signex document: { $paths }
+notebook-cells-worker-privileged = Cells do not run as root or with raised privileges: the limits would not hold the worker.
+notebook-cells-worker-threads-left = The worker still had { $count } threads when it closed the sandbox, where it must have one; the cell did not run.
+notebook-cells-worker-weak-landlock = This computer's Landlock does not hold the cell's files in full (it needs Linux 6.2 or later), so the cell did not run.
+notebook-cells-worker-text-cut = The cell printed more than { $limit } bytes; the rest was cut.
+notebook-cells-worker-figure-too-large = A figure was larger than { $limit } bytes and was left out.
+notebook-cells-worker-too-many-figures = The cell drew more than { $limit } figures; the rest were left out.
+notebook-cells-worker-memory-cap = The cell went past its memory limit of { $mib } MiB.
 notebook-cells-worker-over-quota = A cell wrote more than { $mib } MiB under notebook/ and .signex/cells/ and was stopped.
 
 ## What a run says

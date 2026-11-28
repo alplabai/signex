@@ -59,6 +59,42 @@ const PROCESS_EVENTS: [&str; 6] = [
     "resource.setrlimit",
 ];
 
+/// The `fcntl` commands that hand a file's signals to another process
+/// (`F_SETOWN`, `F_SETSIG`, `F_SETOWN_EX`): with `O_ASYNC` a write then
+/// signals the app (security review 3, blocker 2).
+pub const SIGNAL_OWNER_FCNTL: [i64; 3] = [8, 10, 15];
+
+/// The `ioctl` requests that do the same (`FIOSETOWN`, `SIOCSPGRP`).
+pub const SIGNAL_OWNER_IOCTL: [i64; 2] = [0x8901, 0x8902];
+
+/// The event a new Python thread raises; the hook counts them against
+/// [`MAX_CELL_THREADS`].
+pub const THREAD_EVENT: &str = "_thread.start_new_thread";
+
+/// The most threads a cell may start: enough for a thread pool, few
+/// enough that they do not use up the person's process count (security
+/// review 3, minor 3).
+pub const MAX_CELL_THREADS: u32 = 64;
+
+/// Whether a cell that started `started` threads already may start one
+/// more.
+pub fn may_start_thread(started: u32) -> bool {
+    started < MAX_CELL_THREADS
+}
+
+/// Whether the `fcntl.fcntl` or `fcntl.ioctl` event with `args` (fd,
+/// command, ...) hands a file's signals to a process.
+fn sets_signal_owner(event: &str, args: &[String]) -> bool {
+    let command = args.get(1).and_then(|arg| arg.parse::<i64>().ok());
+    match (event, command) {
+        ("fcntl.fcntl", Some(command)) => SIGNAL_OWNER_FCNTL.contains(&command),
+        ("fcntl.ioctl", Some(request)) => SIGNAL_OWNER_IOCTL.contains(&request),
+        // A command the hook cannot read is refused.
+        ("fcntl.fcntl" | "fcntl.ioctl", None) => true,
+        _ => false,
+    }
+}
+
 /// The audit events of modules that open files through their own layer,
 /// past every file rule (`_winapi.CreateFile`, `sqlite3.connect` and
 /// `ATTACH`, `dbm.open`), by prefix. All are refused but
@@ -172,6 +208,9 @@ pub fn rules_on(event: &str) -> bool {
         || has_prefix(event, &NATIVE_EVENTS)
         || has_prefix(event, &UNCHECKED_EVENTS)
         || PROCESS_EVENTS.contains(&event)
+        || event == "fcntl.fcntl"
+        || event == "fcntl.ioctl"
+        || event == THREAD_EVENT
         || event == "import"
         || !path_positions(event).is_empty()
 }
@@ -197,7 +236,7 @@ pub(super) fn refused_outright(event: &str, args: &[String]) -> Option<RefusalKi
     if LINK_EVENTS.contains(&event) {
         return Some(RefusalKind::MakeLink);
     }
-    if PROCESS_EVENTS.contains(&event) {
+    if PROCESS_EVENTS.contains(&event) || sets_signal_owner(event, args) {
         return Some(RefusalKind::OtherProcess);
     }
     if event == "os.chdir" {

@@ -151,11 +151,11 @@ pub(super) fn first_worker_problem(report: &RunReport, cache: &CellCache) -> Opt
     report
         .cells
         .iter()
-        .filter(|status| {
-            matches!(&status.state, CellState::Failed { kind, .. } if kind == "WorkerError")
-        })
-        .find_map(|status| match cache.get(&status.label)?.output.error.as_ref()? {
-            CellError::Worker { problem } => Some(problem.clone()),
-            _ => None,
-        })
+        .filter(|status| matches!(&status.state, CellState::Failed { .. }))
+        .find_map(
+            |status| match cache.get(&status.label)?.output.error.as_ref()? {
+                CellError::Worker { problem } => Some(problem.clone()),
+                _ => None,
+            },
+        )
 }

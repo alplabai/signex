@@ -2,11 +2,13 @@
 //! 2026-11-27, Q60): what each platform does is in
 //! `docs/NOTEBOOK_CELLS.md`, "Security boundary". In short:
 //!
-//! - Unix: its own process group, killed whole; no second process
-//!   (`RLIMIT_NPROC` 0), a CPU-time, an address-space and a file-size cap,
-//!   no core file; on Linux it dies with the app (`PR_SET_PDEATHSIG`).
-//!   Inside the worker, Linux adds Landlock (files) and seccomp (no
-//!   `execve`, no network socket, no io_uring).
+//! - Unix: its own process group, killed whole; a CPU-time, an
+//!   address-space, a file-size and an open-file cap, no core file; on
+//!   Linux it dies with the app (`PR_SET_PDEATHSIG`). No second process:
+//!   on Linux the worker's seccomp filter (fork, vfork, clone without
+//!   `CLONE_THREAD`), since `RLIMIT_NPROC` counts threads there; elsewhere
+//!   `RLIMIT_NPROC` 0. Inside the worker, Linux adds Landlock (files) and
+//!   seccomp (no `execve`, socket, io_uring, signal to another process).
 //! - Windows: a Job object, one process, a memory cap, killed with the job.
 //!
 //! Only Linux confines files and network in the OS, so only there do cells

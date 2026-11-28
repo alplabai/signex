@@ -32,6 +32,25 @@ pub enum WorkerProblem {
     /// Landlock, a cell folder leading out).
     #[error("the Python worker did not run the cell: {why}")]
     InsideWorker { why: String },
+    /// The worker runs as root or holds a capability: its limits would not
+    /// hold it.
+    #[error("cells do not run as root or with raised privileges")]
+    Privileged,
+    /// A thread of the start-up was still there when the sandbox was to
+    /// close (`count` 0: not known).
+    #[error("the worker had {count} threads when it closed the sandbox, where it must have one")]
+    ThreadsLeft { count: u64 },
+    /// The kernel's Landlock does not hold the cell's files in full.
+    #[error(
+        "this kernel's Landlock does not hold the cell's files in full (it needs Landlock ABI 3, Linux 6.2 or later)"
+    )]
+    WeakLandlock,
+    /// The cell's answer went past one of its output limits.
+    #[error("{}", output_sentence(*.what, *.limit))]
+    OutputLimit { what: OutputLimitKind, limit: u64 },
+    /// The kernel stopped the worker for memory.
+    #[error("the cell went past its memory limit of {mib} MiB")]
+    MemoryCap { mib: u64 },
     #[error("the Python worker speaks protocol {found}, this Signex {expected}")]
     OtherProtocol { found: u32, expected: u32 },
     /// It ended with no answer, and no limit explains why.
@@ -51,15 +70,72 @@ pub enum WorkerProblem {
         moved: Vec<MovedFile>,
         kept: Vec<String>,
     },
-    /// The run changed a Signex document in its folders; it cannot be
-    /// undone here, so the cell fails and names it.
-    #[error("the cell changed a Signex document: {}", .paths.join(", "))]
-    DocumentChanged { paths: Vec<String> },
+    /// The run changed or removed a Signex document in its folders; that
+    /// cannot be undone here, so the cell fails and names each.
+    #[error("{}", touched_sentence(.changed, .removed))]
+    DocumentChanged {
+        changed: Vec<String>,
+        removed: Vec<String>,
+    },
     /// The run wrote more than its folders may grow by.
     #[error(
         "the cell wrote more than {mib} MiB under notebook/ and .signex/cells/ and was stopped"
     )]
     OverQuota { mib: u64 },
+}
+
+/// Which output limit a cell's answer went past.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum OutputLimitKind {
+    /// Printed text, in bytes.
+    Text,
+    /// One figure's SVG, in bytes.
+    FigureSize,
+    /// The number of figures.
+    FigureCount,
+}
+
+impl WorkerProblem {
+    /// The error kind the page names it with, as Python would.
+    pub fn page_kind(&self) -> &'static str {
+        match self {
+            WorkerProblem::OutputLimit { .. } => "OutputLimitError",
+            WorkerProblem::MemoryCap { .. } => "MemoryError",
+            _ => "WorkerError",
+        }
+    }
+}
+
+fn output_sentence(what: OutputLimitKind, limit: u64) -> String {
+    match what {
+        OutputLimitKind::Text => {
+            format!("the cell printed more than {limit} bytes; the rest was cut")
+        }
+        OutputLimitKind::FigureSize => {
+            format!("a figure was larger than {limit} bytes and was left out")
+        }
+        OutputLimitKind::FigureCount => {
+            format!("the cell drew more than {limit} figures; the rest were left out")
+        }
+    }
+}
+
+fn touched_sentence(changed: &[String], removed: &[String]) -> String {
+    let mut parts = Vec::new();
+    if !changed.is_empty() {
+        parts.push(format!(
+            "the cell changed a Signex document: {}",
+            changed.join(", ")
+        ));
+    }
+    if !removed.is_empty() {
+        parts.push(format!(
+            "a Signex document is gone after the cell ran: {}",
+            removed.join(", ")
+        ));
+    }
+    parts.join("; ")
 }
 
 /// A file the sweep moved out of the way: where it was and where it is.

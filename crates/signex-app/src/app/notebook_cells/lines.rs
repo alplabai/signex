@@ -6,7 +6,7 @@
 
 use signex_cell_runtime::RuntimeProblem;
 use signex_i18n::{Translatable, ids};
-use signex_notebook::cell::{MovedFile, WorkerProblem};
+use signex_notebook::cell::{MovedFile, OutputLimitKind, WorkerProblem};
 
 /// Why the installed runtime cannot be used.
 pub(crate) fn runtime_problem_line(problem: &RuntimeProblem) -> Translatable {
@@ -69,37 +69,61 @@ pub(crate) fn worker_problem_line(problem: &WorkerProblem) -> Translatable {
             moved,
             kept,
         } => planted_line(removed, moved, kept),
-        WorkerProblem::DocumentChanged { paths } => {
+        WorkerProblem::DocumentChanged { changed, removed } => {
             Translatable::new(ids::NOTEBOOK_CELLS_WORKER_DOCUMENT_CHANGED)
-                .arg("paths", paths.join(", "))
+                .arg("changed", changed.len())
+                .arg("changed_paths", list(changed))
+                .arg("removed", removed.len())
+                .arg("removed_paths", list(removed))
         }
         WorkerProblem::OverQuota { mib } => {
             Translatable::new(ids::NOTEBOOK_CELLS_WORKER_OVER_QUOTA).arg("mib", *mib)
         }
+        WorkerProblem::Privileged => Translatable::new(ids::NOTEBOOK_CELLS_WORKER_PRIVILEGED),
+        WorkerProblem::ThreadsLeft { count } => {
+            Translatable::new(ids::NOTEBOOK_CELLS_WORKER_THREADS_LEFT).arg("count", *count)
+        }
+        WorkerProblem::WeakLandlock => Translatable::new(ids::NOTEBOOK_CELLS_WORKER_WEAK_LANDLOCK),
+        WorkerProblem::OutputLimit { what, limit } => {
+            let id = match what {
+                OutputLimitKind::Text => ids::NOTEBOOK_CELLS_WORKER_TEXT_CUT,
+                OutputLimitKind::FigureSize => ids::NOTEBOOK_CELLS_WORKER_FIGURE_TOO_LARGE,
+                OutputLimitKind::FigureCount => ids::NOTEBOOK_CELLS_WORKER_TOO_MANY_FIGURES,
+            };
+            Translatable::new(id).arg("limit", *limit)
+        }
+        WorkerProblem::MemoryCap { mib } => {
+            Translatable::new(ids::NOTEBOOK_CELLS_WORKER_MEMORY_CAP).arg("mib", *mib)
+        }
     }
 }
 
-/// What the sweep did with what a run left, the person's files first: a
-/// Signex document moved to the quarantine (with its new place), one that
-/// could not be moved, then the links, FIFOs and devices removed.
+/// Paths as one argument: a list of file names, the same in every
+/// language.
+fn list(paths: &[String]) -> String {
+    paths.join(", ")
+}
+
+/// What the sweep did with what a run left, every part in one line: the
+/// Signex documents moved to the quarantine (the first with its new
+/// place), those that could not be moved, and the links, FIFOs and devices
+/// removed.
 fn planted_line(removed: &[String], moved: &[MovedFile], kept: &[String]) -> Translatable {
-    if !moved.is_empty() {
-        let places: Vec<String> = moved
-            .iter()
-            .map(|file| format!("{} → {}", file.from, file.to))
-            .collect();
-        return Translatable::new(ids::NOTEBOOK_CELLS_WORKER_MOVED)
-            .arg("count", moved.len())
-            .arg("places", places.join(", "));
-    }
-    if !kept.is_empty() {
-        return Translatable::new(ids::NOTEBOOK_CELLS_WORKER_NOT_MOVED)
-            .arg("count", kept.len())
-            .arg("paths", kept.join(", "));
-    }
-    Translatable::new(ids::NOTEBOOK_CELLS_WORKER_REMOVED)
-        .arg("count", removed.len())
-        .arg("paths", removed.join(", "))
+    let (from, to) = moved
+        .first()
+        .map(|file| (file.from.clone(), file.to.clone()))
+        .unwrap_or_default();
+    let place = Translatable::new(ids::NOTEBOOK_CELLS_WORKER_MOVED_PLACE)
+        .arg("from", from)
+        .arg("to", to);
+    Translatable::new(ids::NOTEBOOK_CELLS_WORKER_PLANTED)
+        .arg("moved", moved.len())
+        .arg("place", place)
+        .arg("more", moved.len().saturating_sub(1))
+        .arg("kept", kept.len())
+        .arg("kept_paths", list(kept))
+        .arg("removed", removed.len())
+        .arg("removed_paths", list(removed))
 }
 
 #[cfg(test)]
@@ -148,7 +172,7 @@ mod tests {
                 removed: Vec::new(),
                 moved: vec![MovedFile {
                     from: "notebook/power.snxnbk".into(),
-                    to: ".signex/cells/quarantine/r/notebook/power.snxnbk".into(),
+                    to: ".signex/quarantine/r/notebook/power.snxnbk".into(),
                 }],
                 kept: Vec::new(),
             },
@@ -158,9 +182,26 @@ mod tests {
                 kept: vec!["notebook/x.snxsch".into()],
             },
             WorkerProblem::DocumentChanged {
-                paths: vec!["notebook/design.snxnbk".into()],
+                changed: vec!["notebook/power.snxnbk".into()],
+                removed: vec!["notebook/old.snxnbk".into()],
             },
             WorkerProblem::OverQuota { mib: 512 },
+            WorkerProblem::Privileged,
+            WorkerProblem::ThreadsLeft { count: 2 },
+            WorkerProblem::WeakLandlock,
+            WorkerProblem::OutputLimit {
+                what: OutputLimitKind::Text,
+                limit: 1_000_000,
+            },
+            WorkerProblem::OutputLimit {
+                what: OutputLimitKind::FigureSize,
+                limit: 5_000_000,
+            },
+            WorkerProblem::OutputLimit {
+                what: OutputLimitKind::FigureCount,
+                limit: 20,
+            },
+            WorkerProblem::MemoryCap { mib: 1024 },
         ];
         let lines: Vec<Translatable> = runtime
             .iter()
@@ -182,9 +223,28 @@ mod tests {
         // removed.
         let moved = worker_problem_line(&worker[12]).render_en_us();
         assert!(
-            moved.contains(".signex/cells/quarantine/r/notebook/power.snxnbk"),
+            moved.contains(".signex/quarantine/r/notebook/power.snxnbk"),
             "{moved}"
         );
         assert!(moved.contains("not deleted"), "{moved}");
+        // Review 3, minor 6: every part of a sweep shows, not only the
+        // first.
+        let all = worker_problem_line(&WorkerProblem::Planted {
+            removed: vec!["notebook/pipe".into()],
+            moved: vec![MovedFile {
+                from: "notebook/a.snxnbk".into(),
+                to: ".signex/quarantine/r/notebook/a.snxnbk".into(),
+            }],
+            kept: vec!["notebook/b.snxsch".into()],
+        })
+        .render_en_us();
+        for part in ["notebook/a.snxnbk", "notebook/b.snxsch", "notebook/pipe"] {
+            assert!(all.contains(part), "{part}: {all}");
+        }
+        let touched = worker_problem_line(&worker[14]).render_en_us();
+        assert!(
+            touched.contains("notebook/power.snxnbk") && touched.contains("notebook/old.snxnbk"),
+            "{touched}"
+        );
     }
 }

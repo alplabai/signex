@@ -35,12 +35,13 @@ pub use runner::{
     ScriptedRunner,
 };
 pub use sandbox::{
-    Access, CELL_WRITE_FOLDERS, FileProbe, PolicyRoots, Refusal, RefusalKind, SANDBOX_RULE,
-    SandboxPolicy, UNREADABLE, classify, is_inside, is_native_file, path_positions, rules_on,
+    Access, CELL_WRITE_FOLDERS, FileProbe, MAX_CELL_THREADS, PolicyRoots, Refusal, RefusalKind,
+    SANDBOX_RULE, SIGNAL_OWNER_FCNTL, SIGNAL_OWNER_IOCTL, SandboxPolicy, THREAD_EVENT, UNREADABLE,
+    classify, is_inside, is_native_file, may_start_thread, path_positions, rules_on,
 };
 pub use schedule::{
     CellState, CellStatus, CellSummary, InputChange, RunContext, RunReport, Trigger, cell_states,
     run_cells, state_of,
 };
 pub use trust::{Trust, TrustAnswers, TrustQuestion, TrustSession, cells_hash};
-pub use worker::{MovedFile, WorkerProblem};
+pub use worker::{MovedFile, OutputLimitKind, WorkerProblem};

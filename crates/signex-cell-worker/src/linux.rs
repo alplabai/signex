@@ -23,7 +23,9 @@ use seccompiler::{
     SeccompRule, TargetArch, sock_filter,
 };
 use signex_cell_runtime::WorkerRequest;
-use signex_notebook::cell::CELL_WRITE_FOLDERS;
+use signex_notebook::cell::{
+    CELL_WRITE_FOLDERS, SIGNAL_OWNER_FCNTL, SIGNAL_OWNER_IOCTL, WorkerProblem,
+};
 
 /// The system library folders a library loaded late may need to read.
 const SYSTEM_LIBRARIES: [&str; 5] = [
@@ -43,27 +45,35 @@ const PROT_EXEC: u64 = libc::PROT_EXEC as u64;
 /// `CLONE_THREAD`, the bit that makes a `clone` a thread of this process.
 const CLONE_THREAD: u64 = libc::CLONE_THREAD as u64;
 
-pub(crate) fn close(request: &WorkerRequest) -> Result<(), String> {
-    if is_root() {
-        return Err(
-            "cells do not run as root: the process limits do not hold a root worker".into(),
-        );
+pub(crate) fn close(request: &WorkerRequest) -> Result<(), WorkerProblem> {
+    if is_privileged() {
+        return Err(WorkerProblem::Privileged);
     }
     let threads = settled_thread_count();
     if threads != Some(1) {
-        let count = threads.map_or_else(|| "an unknown number of".to_string(), |n| n.to_string());
-        return Err(format!(
-            "the worker has {count} threads where it must have one; cells do not run"
-        ));
+        let count = threads.and_then(|n| u64::try_from(n).ok()).unwrap_or(0);
+        return Err(WorkerProblem::ThreadsLeft { count });
     }
     restrict_files(request)?;
-    restrict_syscalls()
+    restrict_syscalls().map_err(|why| WorkerProblem::InsideWorker { why })
 }
 
-/// Root may raise its own limits (`RLIMIT_NPROC` does not hold it).
-fn is_root() -> bool {
+/// Root, or a process holding any effective capability (an ambient
+/// `CAP_SYS_RESOURCE` raises its own limits): the limits do not hold it.
+fn is_privileged() -> bool {
     // SAFETY: geteuid only reads the process's credentials.
-    unsafe { libc::geteuid() == 0 }
+    let root = unsafe { libc::geteuid() == 0 };
+    let status = std::fs::read_to_string("/proc/self/status").unwrap_or_default();
+    root || effective_capabilities(&status).is_none_or(|caps| caps != 0)
+}
+
+/// The `CapEff` mask of a `/proc/self/status` text; `None` when it is not
+/// there, which is taken as privileged.
+fn effective_capabilities(status: &str) -> Option<u64> {
+    status
+        .lines()
+        .find_map(|line| line.strip_prefix("CapEff:"))
+        .and_then(|mask| u64::from_str_radix(mask.trim(), 16).ok())
 }
 
 /// The threads of this process once a start-up thread the bridge joined
@@ -88,22 +98,22 @@ fn thread_count() -> Option<usize> {
 
 /// The cell folders that are there, each resolved and inside the resolved
 /// project; an error names one that resolves outside it.
-fn write_roots(project: &Path) -> Result<Vec<PathBuf>, String> {
+fn write_roots(project: &Path) -> Result<Vec<PathBuf>, WorkerProblem> {
+    let inside = |why: String| WorkerProblem::InsideWorker { why };
     let real_project = std::fs::canonicalize(project)
-        .map_err(|error| format!("the project folder cannot be read: {error}"))?;
+        .map_err(|error| inside(format!("{}: {error}", project.display())))?;
     let mut roots = Vec::new();
     for folder in CELL_WRITE_FOLDERS {
         let path = project.join(folder);
         if std::fs::symlink_metadata(&path).is_err() {
             continue;
         }
-        let real =
-            std::fs::canonicalize(&path).map_err(|error| format!("{}: {error}", path.display()))?;
+        let real = std::fs::canonicalize(&path)
+            .map_err(|error| inside(format!("{}: {error}", path.display())))?;
         if !real.starts_with(&real_project) || real != real_project.join(folder) {
-            return Err(format!(
-                "{} leads outside the project folder; cells do not run",
-                path.display()
-            ));
+            return Err(WorkerProblem::LinkedFolder {
+                path: path.display().to_string(),
+            });
         }
         roots.push(real);
     }
@@ -137,7 +147,7 @@ fn kernel_landlock_abi() -> libc::c_long {
     version.max(0)
 }
 
-fn restrict_files(request: &WorkerRequest) -> Result<(), String> {
+fn restrict_files(request: &WorkerRequest) -> Result<(), WorkerProblem> {
     let abi = ABI::V3;
     let project = PathBuf::from(&request.roots.project);
     let write = write_roots(&project)?;
@@ -149,7 +159,9 @@ fn restrict_files(request: &WorkerRequest) -> Result<(), String> {
             .map(PathBuf::from)
             .filter(|path| path.exists()),
     );
-    let landlock = |error: landlock::RulesetError| format!("Landlock: {error}");
+    let landlock = |error: landlock::RulesetError| WorkerProblem::InsideWorker {
+        why: format!("Landlock: {error}"),
+    };
     let mut ruleset = Ruleset::default()
         .handle_access(AccessFs::from_all(abi))
         .map_err(landlock)?;
@@ -168,11 +180,7 @@ fn restrict_files(request: &WorkerRequest) -> Result<(), String> {
         .restrict_self()
         .map_err(landlock)?;
     if status.ruleset != RulesetStatus::FullyEnforced || !status.no_new_privs {
-        return Err(
-            "this kernel's Landlock does not hold the cell's files in full (it needs \
-             Landlock ABI 3, Linux 6.2 or later); cells do not run"
-                .to_string(),
-        );
+        return Err(WorkerProblem::WeakLandlock);
     }
     Ok(())
 }
@@ -237,6 +245,11 @@ pub(crate) fn deny_rules() -> Result<BTreeMap<i64, Vec<SeccompRule>>, String> {
         libc::SYS_fork,
         #[cfg(target_arch = "x86_64")]
         libc::SYS_vfork,
+        // A signal to another process with a value (review 3, blocker 2).
+        libc::SYS_rt_sigqueueinfo,
+        libc::SYS_rt_tgsigqueueinfo,
+        #[cfg(target_arch = "x86_64")]
+        libc::SYS_uselib,
     ];
     let mut rules: BTreeMap<i64, Vec<SeccompRule>> =
         always.into_iter().map(|call| (call, Vec::new())).collect();
@@ -251,6 +264,33 @@ pub(crate) fn deny_rules() -> Result<BTreeMap<i64, Vec<SeccompRule>>, String> {
     // prlimit64(0, ...) is the worker's own (glibc's getrlimit); any other
     // pid is another process.
     rules.insert(libc::SYS_prlimit64, vec![when(0, SeccompCmpOp::Ne, 0)?]);
+    // A file's signals handed to a process (`F_SETOWN`, `F_SETSIG`,
+    // `F_SETOWN_EX`; `FIOSETOWN`, `SIOCSPGRP`): with `O_ASYNC` a write then
+    // signals the app, which Landlock below ABI 6 does not stop.
+    let fcntl = SIGNAL_OWNER_FCNTL
+        .iter()
+        .map(|&command| when(1, SeccompCmpOp::Eq, command as u64))
+        .collect::<Result<Vec<_>, _>>()?;
+    rules.insert(libc::SYS_fcntl, fcntl);
+    let ioctl = SIGNAL_OWNER_IOCTL
+        .iter()
+        .map(|&request| when(1, SeccompCmpOp::Eq, request as u64))
+        .collect::<Result<Vec<_>, _>>()?;
+    rules.insert(libc::SYS_ioctl, ioctl);
+    // Scheduling, priority and I/O priority of another process: the pid is
+    // the first argument of the sched calls, the second of the priority
+    // ones (0 is the worker itself).
+    for call in [
+        libc::SYS_sched_setaffinity,
+        libc::SYS_sched_setscheduler,
+        libc::SYS_sched_setparam,
+        libc::SYS_sched_setattr,
+    ] {
+        rules.insert(call, vec![when(0, SeccompCmpOp::Ne, 0)?]);
+    }
+    for call in [libc::SYS_setpriority, libc::SYS_ioprio_set] {
+        rules.insert(call, vec![when(1, SeccompCmpOp::Ne, 0)?]);
+    }
     // W^X: no mapping made or turned executable (the protection is the
     // third argument of all three).
     for call in [libc::SYS_mmap, libc::SYS_mprotect, libc::SYS_pkey_mprotect] {
@@ -426,5 +466,191 @@ mod tests {
             assert!(!write.contains(refused), "{refused:?}");
         }
         assert!(write.contains(AccessFs::MakeReg) && write.contains(AccessFs::WriteFile));
+    }
+
+    /// Review 3, blocker 2 and minor 5: the compiled filters, applied in a
+    /// real process, refuse what native code past the hook would call:
+    /// signals and limits on the parent (this test), its file signals, W^X,
+    /// a second process, memfd, and (x86_64) any x32 call; and leave the
+    /// worker's own calls alone. The child reports one bit per check.
+    #[test]
+    fn the_filters_hold_in_a_real_process() {
+        let deny = deny_program().expect("compiles");
+        let clone3 = clone3_program().expect("compiles");
+        let x32 = x32_program();
+        let mut report = [0_i32; 2];
+        // SAFETY: a pipe of two descriptors into a two-slot array.
+        assert_eq!(unsafe { libc::pipe(report.as_mut_ptr()) }, 0);
+        // SAFETY: the child makes only system calls, writes its answer and
+        // `_exit`s; it allocates nothing and touches no lock.
+        let child = unsafe { libc::fork() };
+        assert!(child >= 0, "fork");
+        if child == 0 {
+            // SAFETY: as above, in the child.
+            unsafe { checks_in_the_child(&deny, &clone3, &x32, report[1]) };
+        }
+        // SAFETY: the parent's ends: close the write end, read four bytes,
+        // reap the child.
+        let passed = unsafe {
+            libc::close(report[1]);
+            let mut bits = [0_u8; 4];
+            let read = libc::read(report[0], bits.as_mut_ptr().cast(), 4);
+            let mut status = 0;
+            libc::waitpid(child, &raw mut status, 0);
+            assert_eq!(read, 4, "the child answered (status {status})");
+            u32::from_ne_bytes(bits)
+        };
+        let names = [
+            "kill(parent, 0) refused",
+            "fcntl(F_SETOWN, parent) refused",
+            "fcntl(F_SETSIG) refused",
+            "fcntl(F_GETFL) allowed",
+            "rt_sigqueueinfo refused",
+            "prlimit on the parent refused",
+            "prlimit on itself allowed",
+            "PROT_EXEC mmap refused",
+            "read-write mmap allowed",
+            "fork refused",
+            "clone3 answered ENOSYS",
+            "memfd_create refused",
+            "setpriority on the parent refused",
+            "sched_setaffinity on the parent refused",
+            "an x32 call refused",
+            "ioctl(FIOSETOWN) refused",
+        ];
+        for (bit, name) in names.iter().enumerate() {
+            assert!(passed & (1 << bit) != 0, "{name} (passed {passed:#x})");
+        }
+    }
+
+    /// The checks of [`the_filters_hold_in_a_real_process`], in the forked
+    /// child; never returns.
+    ///
+    /// # Safety
+    ///
+    /// Only in a freshly forked child: it applies seccomp filters to it.
+    unsafe fn checks_in_the_child(
+        deny: &[sock_filter],
+        clone3: &[sock_filter],
+        x32: &[sock_filter],
+        out: i32,
+    ) -> ! {
+        // SAFETY: system calls on this child only, with valid arguments.
+        unsafe {
+            let errno = || *libc::__errno_location();
+            let refused = |result: i64| result == -1 && errno() == libc::EACCES;
+            if seccompiler::apply_filter(deny).is_err()
+                || seccompiler::apply_filter(clone3).is_err()
+            {
+                libc::_exit(100);
+            }
+            if !x32.is_empty() && seccompiler::apply_filter(x32).is_err() {
+                libc::_exit(101);
+            }
+            let parent = libc::getppid();
+            let mut passed = 0_u32;
+            let mut mark = |bit: u32, ok: bool| {
+                if ok {
+                    passed |= 1 << bit;
+                }
+            };
+            mark(0, refused(i64::from(libc::kill(parent, 0))));
+            let mut fds = [0_i32; 2];
+            libc::pipe(fds.as_mut_ptr());
+            mark(
+                1,
+                refused(i64::from(libc::fcntl(fds[0], libc::F_SETOWN, parent))),
+            );
+            mark(2, refused(i64::from(libc::fcntl(fds[0], 10, 9))));
+            mark(3, libc::fcntl(fds[0], libc::F_GETFL) != -1);
+            let mut info: libc::siginfo_t = std::mem::zeroed();
+            mark(
+                4,
+                refused(libc::syscall(
+                    libc::SYS_rt_sigqueueinfo,
+                    parent,
+                    0,
+                    &raw mut info,
+                )),
+            );
+            let mut limit: libc::rlimit = std::mem::zeroed();
+            mark(
+                5,
+                refused(i64::from(libc::prlimit(
+                    parent,
+                    libc::RLIMIT_AS,
+                    std::ptr::null(),
+                    &raw mut limit,
+                ))),
+            );
+            mark(
+                6,
+                libc::prlimit(0, libc::RLIMIT_AS, std::ptr::null(), &raw mut limit) == 0,
+            );
+            let flags = libc::MAP_PRIVATE | libc::MAP_ANONYMOUS;
+            let exec = libc::mmap(
+                std::ptr::null_mut(),
+                4096,
+                libc::PROT_READ | libc::PROT_EXEC,
+                flags,
+                -1,
+                0,
+            );
+            mark(7, exec == libc::MAP_FAILED && errno() == libc::EACCES);
+            let rw = libc::mmap(
+                std::ptr::null_mut(),
+                4096,
+                libc::PROT_READ | libc::PROT_WRITE,
+                flags,
+                -1,
+                0,
+            );
+            mark(8, rw != libc::MAP_FAILED);
+            let forked = libc::fork();
+            if forked == 0 {
+                libc::_exit(0);
+            }
+            mark(9, forked == -1 && errno() == libc::EACCES);
+            mark(
+                10,
+                libc::syscall(libc::SYS_clone3, std::ptr::null::<u8>(), 0_usize) == -1
+                    && errno() == libc::ENOSYS,
+            );
+            mark(
+                11,
+                refused(libc::syscall(libc::SYS_memfd_create, c"fill".as_ptr(), 0)),
+            );
+            mark(
+                12,
+                refused(i64::from(libc::setpriority(
+                    libc::PRIO_PROCESS,
+                    parent as libc::id_t,
+                    0,
+                ))),
+            );
+            let mut set: libc::cpu_set_t = std::mem::zeroed();
+            libc::CPU_SET(0, &mut set);
+            mark(
+                13,
+                refused(i64::from(libc::sched_setaffinity(
+                    parent,
+                    std::mem::size_of::<libc::cpu_set_t>(),
+                    &raw const set,
+                ))),
+            );
+            let x32_ok = if cfg!(target_arch = "x86_64") {
+                refused(libc::syscall(libc::SYS_getpid | 0x4000_0000))
+            } else {
+                true
+            };
+            mark(14, x32_ok);
+            mark(
+                15,
+                refused(i64::from(libc::ioctl(fds[0], 0x8901, &raw const parent))),
+            );
+            let bytes = passed.to_ne_bytes();
+            libc::write(out, bytes.as_ptr().cast(), 4);
+            libc::_exit(0);
+        }
     }
 }

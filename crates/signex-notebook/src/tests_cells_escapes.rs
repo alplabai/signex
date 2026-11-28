@@ -440,3 +440,47 @@ fn a_memory_map_is_refused() {
     );
     assert!(crate::cell::rules_on("mmap.__new__"));
 }
+
+/// Review 3, blocker 2: an `fcntl` or `ioctl` that hands a file's signals
+/// to a process (then `O_ASYNC` and a write signal the app) is refused on
+/// every kernel; other commands stay allowed.
+#[test]
+fn handing_a_files_signals_to_a_process_is_refused() {
+    let probe = TableProbe::project();
+    for (event, command) in [
+        ("fcntl.fcntl", "8"),
+        ("fcntl.fcntl", "10"),
+        ("fcntl.fcntl", "15"),
+        ("fcntl.ioctl", "35073"),
+        ("fcntl.ioctl", "35074"),
+        ("fcntl.fcntl", "<a command the hook cannot read>"),
+    ] {
+        assert_eq!(
+            raw(&probe, event, &["3", command, "4242"]),
+            Some(RefusalKind::OtherProcess),
+            "{event} {command}"
+        );
+        assert!(crate::cell::rules_on(event));
+    }
+    // F_GETFL, F_SETFL, F_GETFD: what libraries use.
+    for command in ["3", "4", "1"] {
+        assert_eq!(
+            raw(&probe, "fcntl.fcntl", &["3", command, "0"]),
+            None,
+            "{command}"
+        );
+    }
+}
+
+/// Review 3, minor 3: a cell starts at most 64 threads.
+#[test]
+fn a_cell_starts_at_most_64_threads() {
+    use crate::cell::{MAX_CELL_THREADS, THREAD_EVENT, may_start_thread};
+    assert_eq!(MAX_CELL_THREADS, 64);
+    assert!(may_start_thread(0) && may_start_thread(63));
+    assert!(!may_start_thread(64) && !may_start_thread(u32::MAX));
+    assert!(
+        crate::cell::rules_on(THREAD_EVENT),
+        "the hook sees each one"
+    );
+}

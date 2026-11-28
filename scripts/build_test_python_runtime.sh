@@ -57,18 +57,17 @@ echo "$PBS_SHA256  $work/python.tar.gz" | sha256sum --check --strict -
 
 tar -xzf "$work/python.tar.gz" -C "$work"
 python="$work/python/bin/python3"
-# Every wheel, the transitive ones included, pinned by hash when the lock is
-# there (make it with: pip download --only-binary=:all: <LIBRARIES> and
-# `pip hash` of each wheel, one `name==version --hash=sha256:...` per line).
+# Every wheel, the transitive ones included, pinned by hash (make the lock
+# with: pip download --only-binary=:all: <LIBRARIES> and `pip hash` of each
+# wheel, one `name==version --hash=sha256:...` per line). No lock, no
+# runtime: an unhashed wheel is never installed.
 lock="$repo/scripts/test_python_runtime.lock"
-pip=("$python" -I -m pip install --no-cache-dir --disable-pip-version-check
-  --no-warn-script-location --only-binary=:all:)
-if [ -f "$lock" ]; then
-  "${pip[@]}" --require-hashes --no-deps -r "$lock"
-else
-  echo "::warning title=Unhashed test runtime::$lock is missing; the wheels are pinned by version only" >&2
-  "${pip[@]}" "${LIBRARIES[@]}"
+if [ ! -f "$lock" ]; then
+  echo "$lock is missing; the test runtime installs only hash-pinned wheels" >&2
+  exit 1
 fi
+"$python" -I -m pip install --no-cache-dir --disable-pip-version-check \
+  --no-warn-script-location --only-binary=:all: --require-hashes --no-deps -r "$lock"
 
 echo "building the cell worker against CPython $PYTHON_VERSION"
 # The worker crate keeps its own lockfile (it is outside the workspace).

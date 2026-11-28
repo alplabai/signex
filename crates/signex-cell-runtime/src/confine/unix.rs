@@ -30,7 +30,10 @@ pub(super) fn prepare(command: &mut Command, limits: &CellLimits, seconds: u32) 
             close_inherited();
             set_limit(libc::RLIMIT_NOFILE, open_files)?;
             set_limit(libc::RLIMIT_CORE, 0)?;
-            set_limit(libc::RLIMIT_CPU, cpu)?;
+            // The soft cap sends SIGXCPU (a time-out); the hard cap one
+            // second later is the kernel's SIGKILL, so the soft one names
+            // the reason first (review 3, minor 4).
+            set_limits(libc::RLIMIT_CPU, cpu, cpu.saturating_add(1))?;
             // No file past the cap: a write past it fails with EFBIG (an
             // OSError in the cell) rather than the SIGXFSZ that would kill
             // the worker; an ignored signal stays ignored across exec.
@@ -94,9 +97,13 @@ fn no_second_process() -> std::io::Result<()> {
 }
 
 fn set_limit(resource: Resource, value: libc::rlim_t) -> std::io::Result<()> {
+    set_limits(resource, value, value)
+}
+
+fn set_limits(resource: Resource, soft: libc::rlim_t, hard: libc::rlim_t) -> std::io::Result<()> {
     let limit = libc::rlimit {
-        rlim_cur: value,
-        rlim_max: value,
+        rlim_cur: soft,
+        rlim_max: hard,
     };
     // SAFETY: setrlimit reads the struct it is handed.
     if unsafe { libc::setrlimit(resource, &limit) } == 0 {
@@ -153,13 +160,10 @@ pub(crate) fn limit_error(status: ExitStatus, limits: &CellLimits) -> Option<Cel
         libc::SIGXCPU => Some(CellError::TimedOut {
             seconds: limits.cell_seconds,
         }),
-        libc::SIGKILL => Some(CellError::Raised {
-            line: None,
-            kind: "MemoryError".into(),
-            message: format!(
-                "the cell went past its memory limit of {} MiB",
-                limits.memory_bytes >> 20
-            ),
+        libc::SIGKILL => Some(CellError::Worker {
+            problem: WorkerProblem::MemoryCap {
+                mib: limits.memory_bytes >> 20,
+            },
         }),
         signal @ (libc::SIGSEGV | libc::SIGABRT | libc::SIGBUS | libc::SIGILL) => {
             Some(CellError::Worker {
@@ -189,10 +193,12 @@ mod tests {
                 }
             })
         ));
-        assert!(matches!(
+        assert_eq!(
             by(libc::SIGKILL),
-            Some(CellError::Raised { ref kind, .. }) if kind == "MemoryError"
-        ));
+            Some(CellError::Worker {
+                problem: WorkerProblem::MemoryCap { mib: 1024 }
+            })
+        );
         assert!(matches!(
             by(libc::SIGXCPU),
             Some(CellError::TimedOut { .. })

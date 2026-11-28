@@ -17,7 +17,10 @@ mod paths;
 
 use serde::{Deserialize, Serialize};
 
-pub use events::{classify, is_native_file, path_positions, rules_on};
+pub use events::{
+    MAX_CELL_THREADS, SIGNAL_OWNER_FCNTL, SIGNAL_OWNER_IOCTL, THREAD_EVENT, classify,
+    is_native_file, may_start_thread, path_positions, rules_on,
+};
 pub use paths::{FileProbe, UNREADABLE};
 
 use events::{TWO_PATH_EVENTS, is_descriptor, refused_outright, writes_at};
@@ -61,9 +64,12 @@ pub enum RefusalKind {
     /// A module that opens files through its own layer: `_winapi`,
     /// `sqlite3`, `dbm`.
     UncheckedRoute,
-    /// `os.kill`, `os.killpg`, `signal.pthread_kill`, `resource.prlimit`:
+    /// `os.kill`, `os.killpg`, `signal.pthread_kill`, `resource.prlimit`,
+    /// an `fcntl` or `ioctl` that hands a file's signals to a process:
     /// signalling or limiting a process, the app's included.
     OtherProcess,
+    /// A thread past [`MAX_CELL_THREADS`].
+    TooManyThreads,
 }
 
 /// A refused access: what the cell called and why it was refused.
@@ -93,6 +99,7 @@ impl Refusal {
                 "cells cannot open files through _winapi, sqlite3 or dbm"
             }
             RefusalKind::OtherProcess => "cells cannot signal or limit a process",
+            RefusalKind::TooManyThreads => "a cell cannot start more than 64 threads",
         };
         format!("PermissionError: {why}.")
     }

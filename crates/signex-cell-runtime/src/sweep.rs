@@ -9,8 +9,9 @@
 //! attachment, a copy from the file manager): it is moved into the run's
 //! quarantine folder and named with its new place. Either fails the cell.
 //! The main notebook and every file the app has open are never touched; a
-//! Signex document changed in place is named, not moved. The folders may
-//! grow by [`CellLimits::WRITE_GROWTH_BYTES`] at most.
+//! Signex document changed in place or gone is named, not moved. All the
+//! cell folders' bytes count, and a run (every cell of it) may grow them
+//! by [`CellLimits::WRITE_GROWTH_BYTES`] at most.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -20,12 +21,13 @@ use signex_notebook::cell::{CELL_WRITE_FOLDERS, MovedFile, WorkerProblem};
 use signex_notebook::{DEFAULT_NOTEBOOK_FILE, NOTEBOOK_DIR};
 
 use crate::CellLimits;
-use crate::folders::make_real_folder;
+use crate::folders::{is_link, make_real_folder};
 
 /// Where the sweep moves a Signex document a run left, inside the project:
-/// `<QUARANTINE>/<run>/<its path in the project>`. The sweep does not walk
-/// it.
-pub const QUARANTINE: &str = ".signex/cells/quarantine";
+/// `<QUARANTINE>/<run>/<its path in the project>`. Outside every folder a
+/// cell may write (Landlock and the hook keep it read-only to cells), so no
+/// later cell changes or removes what was put there (review 3, M1 and M2).
+pub const QUARANTINE: &str = ".signex/quarantine";
 
 /// The most entries one look walks; past it the rest is not counted, and
 /// the folders count as over their quota.
@@ -64,17 +66,15 @@ pub(crate) struct Snapshot {
 pub(crate) fn look(project: &Path) -> Snapshot {
     let mut snapshot = Snapshot::default();
     let mut seen = 0usize;
-    let quarantine = project.join(QUARANTINE);
     for folder in CELL_WRITE_FOLDERS {
-        walk(&project.join(folder), &quarantine, &mut snapshot, &mut seen);
+        walk(&project.join(folder), &mut snapshot, &mut seen);
     }
     snapshot
 }
 
-fn walk(dir: &Path, quarantine: &Path, snapshot: &mut Snapshot, seen: &mut usize) {
-    if dir == quarantine {
-        return;
-    }
+/// Every entry under `dir`, none skipped: every byte under the write roots
+/// counts.
+fn walk(dir: &Path, snapshot: &mut Snapshot, seen: &mut usize) {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return;
     };
@@ -102,7 +102,7 @@ fn walk(dir: &Path, quarantine: &Path, snapshot: &mut Snapshot, seen: &mut usize
             snapshot.marks.insert(path.clone(), mark);
         }
         if meta.is_dir() && kind != Some(Kind::Document) {
-            walk(&path, quarantine, snapshot, seen);
+            walk(&path, snapshot, seen);
         }
     }
 }
@@ -156,15 +156,36 @@ fn names_document(path: &Path) -> bool {
         .is_some_and(|(_, extension)| extension.to_ascii_lowercase().starts_with("snx"))
 }
 
+/// The notebook files the app owns now: the main notebook and every file
+/// it includes, read from disk as they are at sweep time (a chapter the
+/// app made while the cell ran is included by then), through no link.
+pub(crate) fn notebook_files(project: &Path) -> Vec<PathBuf> {
+    let folder = project.join(NOTEBOOK_DIR);
+    let read = |path: &str| {
+        let file = folder.join(path);
+        if is_link(&file) {
+            return Err(std::io::Error::other("a link"));
+        }
+        std::fs::read(file)
+    };
+    let (sources, _) = signex_notebook::NotebookSources::load(DEFAULT_NOTEBOOK_FILE, read);
+    std::iter::once(folder.join(DEFAULT_NOTEBOOK_FILE))
+        .chain(sources.paths().map(|path| folder.join(path)))
+        .collect()
+}
+
 /// After the run `run` (a name unique to it, a folder name): remove the
 /// links, FIFOs, devices and sockets it made, move the Signex documents
 /// that appeared into the quarantine folder, and say so; name a Signex
-/// document changed in place. The main notebook and `protected` (files
-/// the app has open or is saving, with links resolved) are never moved.
-/// `None` when the run left nothing of the kind.
+/// document changed in place or gone. The main notebook and `protected`
+/// (files the app owns: open, saving, included; links resolved) are never
+/// moved, nor named as changed or gone, since the app may save them while
+/// the cell runs. `baseline` is the cell folders' bytes when the run's
+/// first cell started. `None` when the run left nothing of the kind.
 pub(crate) fn sweep(
     project: &Path,
     before: &Snapshot,
+    baseline: u64,
     run: &str,
     protected: &[PathBuf],
 ) -> Option<WorkerProblem> {
@@ -176,10 +197,21 @@ pub(crate) fn sweep(
             || std::fs::canonicalize(path).is_ok_and(|real| protected.contains(&real))
     };
     let (mut removed, mut moved, mut kept, mut changed) = (vec![], vec![], vec![], vec![]);
+    // A document gone after the run (removed, or renamed by native code).
+    let gone: Vec<String> = before
+        .marks
+        .iter()
+        .filter(|(path, mark)| {
+            mark.kind == Kind::Document && !after.marks.contains_key(*path) && !is_protected(path)
+        })
+        .map(|(path, _)| path.display().to_string())
+        .collect();
     for (path, mark) in &after.marks {
         match before.marks.get(path) {
             Some(was) if was != mark && mark.kind == Kind::Document => {
-                changed.push(path.display().to_string());
+                if !is_protected(path) {
+                    changed.push(path.display().to_string());
+                }
             }
             Some(_) => {}
             None if mark.kind == Kind::Document => {
@@ -208,10 +240,13 @@ pub(crate) fn sweep(
             kept,
         });
     }
-    if !changed.is_empty() {
-        return Some(WorkerProblem::DocumentChanged { paths: changed });
+    if !(changed.is_empty() && gone.is_empty()) {
+        return Some(WorkerProblem::DocumentChanged {
+            changed,
+            removed: gone,
+        });
     }
-    over_quota(before, &after)
+    over_quota(baseline, &after)
 }
 
 /// Move `path` (a file or folder under `project`) to
@@ -242,8 +277,8 @@ fn quarantine(project: &Path, run: &str, path: &Path) -> std::io::Result<PathBuf
 }
 
 /// The run's folders grew past their quota (or could not be counted).
-pub(crate) fn over_quota(before: &Snapshot, now: &Snapshot) -> Option<WorkerProblem> {
-    let grown = now.bytes.saturating_sub(before.bytes);
+pub(crate) fn over_quota(baseline: u64, now: &Snapshot) -> Option<WorkerProblem> {
+    let grown = now.bytes.saturating_sub(baseline);
     (now.cut || grown > CellLimits::WRITE_GROWTH_BYTES).then_some(WorkerProblem::OverQuota {
         mib: CellLimits::WRITE_GROWTH_BYTES >> 20,
     })
@@ -262,7 +297,7 @@ mod tests {
     }
 
     fn swept(dir: &tempfile::TempDir, before: &Snapshot) -> Option<WorkerProblem> {
-        sweep(dir.path(), before, "run-7", &[])
+        sweep(dir.path(), before, before.bytes, "run-7", &[])
     }
 
     #[test]
@@ -299,7 +334,7 @@ mod tests {
         assert_eq!(moved.len(), 2, "{problem:?}");
         let quarantined = dir
             .path()
-            .join(".signex/cells/quarantine/run-7/notebook/chapters/power.snxnbk");
+            .join(".signex/quarantine/run-7/notebook/chapters/power.snxnbk");
         assert!(!chapter.exists(), "moved out of the way");
         assert_eq!(
             std::fs::read_to_string(&quarantined).unwrap(),
@@ -314,8 +349,71 @@ mod tests {
                         .ends_with("quarantine/run-7/notebook/chapters/power.snxnbk"))
         );
         assert!(dir.path().join("notebook/design.snxnbk").exists());
-        // The next run does not walk the quarantine.
+        // Review 3, M1/M2: the quarantine is outside every folder a cell
+        // may write, so no later cell changes it.
+        for root in CELL_WRITE_FOLDERS {
+            assert!(!quarantined.starts_with(dir.path().join(root)), "{root}");
+        }
+        // The next run starts from the folders as they are now.
         assert_eq!(swept(&dir, &look(dir.path())), None);
+    }
+
+    /// Review 3, M1: a Signex document gone after the run (removed, or
+    /// renamed by native code) is named.
+    #[test]
+    fn a_signex_document_gone_after_the_run_is_named() {
+        let dir = project();
+        let chapter = dir.path().join("notebook/power.snxnbk");
+        std::fs::write(&chapter, "= Power\n").unwrap();
+        let before = look(dir.path());
+        std::fs::remove_file(&chapter).unwrap();
+        let problem = swept(&dir, &before);
+        assert!(
+            matches!(&problem, Some(WorkerProblem::DocumentChanged { changed, removed })
+                if changed.is_empty() && removed == &[chapter.display().to_string()]),
+            "{problem:?}"
+        );
+    }
+
+    /// Review 3, M2: every byte under the write roots counts, and the
+    /// quota is the run's: it counts from the run's first cell.
+    #[test]
+    fn every_byte_counts_against_the_runs_quota() {
+        let dir = project();
+        let first = look(dir.path());
+        let deep = dir.path().join(".signex/cells/quarantine/a");
+        std::fs::create_dir_all(&deep).unwrap();
+        std::fs::write(deep.join("f0"), vec![0_u8; 4096]).unwrap();
+        let now = look(dir.path());
+        assert_eq!(now.bytes, first.bytes + 4096, "no folder is skipped");
+        // A later cell of the same run measures from the run's start.
+        let later_cell = now.clone();
+        assert!(sweep(dir.path(), &later_cell, first.bytes, "run-9", &[]).is_none());
+        let past = Snapshot {
+            bytes: first.bytes + CellLimits::WRITE_GROWTH_BYTES + 1,
+            ..Snapshot::default()
+        };
+        assert!(over_quota(first.bytes, &past).is_some());
+    }
+
+    /// Review 3, minor 2: the files the main notebook includes at sweep
+    /// time are the app's, a chapter made during the run included.
+    #[test]
+    fn the_notebook_files_are_read_at_sweep_time() {
+        let dir = project();
+        std::fs::write(
+            dir.path().join("notebook/design.snxnbk"),
+            "= Notes\n#include \"chapters/power.snxnbk\"\n",
+        )
+        .unwrap();
+        std::fs::create_dir_all(dir.path().join("notebook/chapters")).unwrap();
+        std::fs::write(dir.path().join("notebook/chapters/power.snxnbk"), "= P\n").unwrap();
+        let files = notebook_files(dir.path());
+        assert!(files.contains(&dir.path().join("notebook/design.snxnbk")));
+        assert!(
+            files.contains(&dir.path().join("notebook/chapters/power.snxnbk")),
+            "{files:?}"
+        );
     }
 
     /// The main notebook and the files the app has open are never moved,
@@ -329,26 +427,40 @@ mod tests {
         let open = dir.path().join("notebook/chapter.snxnbk");
         std::fs::write(&main, "= New\n").unwrap();
         std::fs::write(&open, "= Open in a tab\n").unwrap();
-        assert_eq!(sweep(dir.path(), &before, "run-8", &[open.clone()]), None);
+        assert_eq!(
+            sweep(dir.path(), &before, before.bytes, "run-8", &[open.clone()]),
+            None
+        );
         assert!(main.exists() && open.exists());
     }
 
     #[test]
     fn a_signex_document_changed_in_place_is_named() {
         let dir = project();
+        let sheet = dir.path().join("notebook/attachments/board.snxsch");
+        std::fs::write(&sheet, "sheet\n").unwrap();
         let before = look(dir.path());
-        std::fs::write(
-            dir.path().join("notebook/design.snxnbk"),
-            "= Changed by a cell\n",
-        )
-        .unwrap();
+        std::fs::write(&sheet, "sheet changed by a cell\n").unwrap();
         assert!(matches!(
             swept(&dir, &before),
-            Some(WorkerProblem::DocumentChanged { .. })
+            Some(WorkerProblem::DocumentChanged { changed, .. }) if changed.len() == 1
         ));
-        assert!(
-            dir.path().join("notebook/design.snxnbk").exists(),
-            "named, not moved"
+        assert!(sheet.exists(), "named, not moved");
+    }
+
+    /// Review 3, minor 1: the person's own save of the main notebook or an
+    /// open file during the run is not named as a cell's change.
+    #[test]
+    fn the_apps_own_save_during_the_run_is_not_named() {
+        let dir = project();
+        let open = dir.path().join("notebook/chapter.snxnbk");
+        std::fs::write(&open, "= Chapter\n").unwrap();
+        let before = look(dir.path());
+        std::fs::write(dir.path().join("notebook/design.snxnbk"), "= Saved\n").unwrap();
+        std::fs::write(&open, "= Chapter, saved\n").unwrap();
+        assert_eq!(
+            sweep(dir.path(), &before, before.bytes, "run-10", &[open.clone()]),
+            None
         );
     }
 
@@ -376,24 +488,20 @@ mod tests {
     /// Minor 9: the folders may grow by the quota and no more.
     #[test]
     fn the_folders_may_grow_by_their_quota_only() {
-        let before = Snapshot {
-            bytes: 10,
-            ..Snapshot::default()
-        };
         let within = Snapshot {
             bytes: 10 + CellLimits::WRITE_GROWTH_BYTES,
             ..Snapshot::default()
         };
-        assert_eq!(over_quota(&before, &within), None);
+        assert_eq!(over_quota(10, &within), None);
         let past = Snapshot {
             bytes: 11 + CellLimits::WRITE_GROWTH_BYTES,
             ..Snapshot::default()
         };
-        assert!(over_quota(&before, &past).is_some());
+        assert!(over_quota(10, &past).is_some());
         let cut = Snapshot {
             cut: true,
             ..Snapshot::default()
         };
-        assert!(over_quota(&before, &cut).is_some(), "uncounted is over");
+        assert!(over_quota(10, &cut).is_some(), "uncounted is over");
     }
 }
