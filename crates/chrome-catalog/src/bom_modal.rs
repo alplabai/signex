@@ -184,11 +184,13 @@ fn segmented<'a>(labels: &[&str], active: usize, tokens: &ThemeTokens) -> Elemen
     let border = theme::color(tokens.border);
     let mut cells = Row::new().spacing(0);
     for (index, label) in labels.iter().enumerate() {
-        // The picked cell takes the `selected` fill and ink.
+        // The picked cell is a segmented control's chip, as the app's BOM
+        // sidebar draws it: the `selected_segment` tokens.
         let (fill, text_color) = if index == active {
+            let x = &tokens.extended;
             (
-                signex_widgets::theme_ext::selected(tokens),
-                signex_widgets::theme_ext::selected_ink(tokens),
+                theme::color(x.selected_segment.or(x.raised).unwrap_or(tokens.panel_bg)),
+                theme::color(x.selected_segment_ink.unwrap_or(tokens.text)),
             )
         } else {
             (Color::TRANSPARENT, theme::color(tokens.text))

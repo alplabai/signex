@@ -33,7 +33,6 @@ ignores:
   - crates/signex-app/src/canvas/draw/previews.rs
   - crates/signex-app/src/canvas/draw/annotation_preview.rs
   - crates/signex-app/src/pcb_canvas/highlight.rs
-  - crates/signex-app/src/library/editor/footprint/canvas/draw/sketch/pattern_glyphs.rs
   # The dock overlay draws the drop zones (ruling 3).
   - crates/signex-app/src/app/view/overlays/dock_zones.rs
 rule:
