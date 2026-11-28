@@ -96,11 +96,17 @@ fn escape_closes_an_inline_editor_unit_menu() {
 #[test]
 fn escape_closes_a_filter_bound_menu_before_the_popover() {
     let (mut app, _task) = Signex::new();
+    // A fresh app shows the first-run tour, which takes Esc first.
+    app.ui_state.first_run_tour_open = false;
     let table = &mut app.library.components_panel.table;
     let _ = table.apply(ComponentsTableMsg::RangeFilter(picked()));
     let _ = table.apply(ComponentsTableMsg::RangeFilter(opened()));
     let _ = table.apply(ComponentsTableMsg::FilterToggled);
     assert!(table.popover.is_some());
+    let open = table
+        .filters()
+        .is_some_and(|f| f.range.has_open_prefix_menu());
+    assert!(open, "the bound's prefix menu is open before Esc");
 
     let _ = app.handle_escape_pressed(None);
     let table = &app.library.components_panel.table;

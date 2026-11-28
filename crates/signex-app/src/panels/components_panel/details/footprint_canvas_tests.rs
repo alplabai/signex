@@ -418,7 +418,12 @@ fn both_views_draw_the_graphics_on_other_layers() {
     let (plain, drawn) = (preview_of(&fp), preview_of(&with));
     assert_eq!(plain.bbox_mm(), drawn.bbox_mm(), "the fit is unchanged");
     let state = show(&plain);
-    let (before, after) = (draw_preview(&plain, &state), draw_preview(&drawn, &state));
+    // Both copies share the footprint's id and time, the preview's cache
+    // key, so each draws through a state of its own.
+    let (before, after) = (
+        draw_preview(&plain, &state),
+        draw_preview(&drawn, &show(&drawn)),
+    );
     assert_eq!(after.paths(), before.paths() + 2, "the line and the circle");
     assert!(after.has_text("MECH") && !before.has_text("MECH"));
 
