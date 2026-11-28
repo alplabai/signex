@@ -113,7 +113,7 @@ pub fn view<'a>(
         let label = state
             .editors
             .get(address)
-            .map(|st| st.row.internal_pn.as_str().to_string())
+            .map(|st| st.draft.row.internal_pn.as_str().to_string())
             .unwrap_or_else(|| format!("({} / {})", address.table, address.row_id));
         let kind = t!(i18n, ids::LIBRARY_CLOSE_KIND_ROW, "table" => address.table.clone());
         rows.push(draft_row(label, kind, tokens));

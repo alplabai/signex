@@ -110,7 +110,7 @@ fn a_symbol_and_a_row_are_both_listed_and_both_discarded() {
     };
     send(&mut f, open_row);
     let address = f.address(0);
-    f.app.library.editors.get_mut(&address).unwrap().dirty = true;
+    f.app.library.editors.get_mut(&address).unwrap().draft.dirty = true;
 
     request_close(&mut f);
     let confirm = f.app.library.close_library_confirm.as_ref().expect("asked");

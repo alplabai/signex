@@ -69,7 +69,7 @@ fn assert_refused_and_kept(t: &mut Typed, names_row: bool) {
         "text kept"
     );
     let editor = &t.f.app.library.editors[&t.address];
-    assert!(editor.saving_row.is_none(), "not left saving");
+    assert!(editor.draft.saving_row.is_none(), "not left saving");
     assert!(seen(&mut t.f.app, &t.address).unsaved_input);
 }
 

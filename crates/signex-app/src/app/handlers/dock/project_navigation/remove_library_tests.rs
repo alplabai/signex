@@ -173,12 +173,8 @@ fn exclude_with_a_dirty_editor_asks_instead_of_dropping_it() {
         "components".into(),
         signex_library::RowId::from_uuid(row.row_id),
     );
-    let mut preview = crate::library::state::ComponentPreviewState::from_row(
-        f.manifest.clone(),
-        "components".into(),
-        row,
-    );
-    preview.dirty = true;
+    let mut preview = crate::library::state::ComponentPreviewState::from_row(row);
+    preview.draft.dirty = true;
     f.app.library.editors.insert(address, preview);
 
     remove(&mut f, RemoveChoice::ExcludeFromProject);
@@ -201,11 +197,7 @@ fn parked_row(f: &mut Fixture) -> crate::library::state::EditorAddress {
         "components".into(),
         signex_library::RowId::from_uuid(row.row_id),
     );
-    let preview = crate::library::state::ComponentPreviewState::from_row(
-        f.manifest.clone(),
-        "components".into(),
-        row,
-    );
+    let preview = crate::library::state::ComponentPreviewState::from_row(row);
     f.app.library.editors.insert(address.clone(), preview);
     address
 }
@@ -225,14 +217,14 @@ fn half_typed_preview(f: &mut Fixture) -> crate::library::state::EditorAddress {
         },
     }));
     crate::app::path_ops::settle_task(&mut f.app, task);
-    assert!(!f.app.library.editors[&address].dirty);
+    assert!(!f.app.library.editors[&address].draft.dirty);
     assert!(typed_text_kept(&f.app, &address));
     address
 }
 
 fn typed_text_kept(app: &Signex, address: &crate::library::state::EditorAddress) -> bool {
     app.library.editors.get(address).is_some_and(|editor| {
-        editor.params_edit_buf.get("tcr").map(String::as_str) == Some("1.2.3")
+        editor.gui.params_edit_buf.get("tcr").map(String::as_str) == Some("1.2.3")
     })
 }
 
@@ -515,12 +507,8 @@ fn delete_with_a_dirty_component_editor_is_refused() {
         "components".into(),
         signex_library::RowId::from_uuid(row.row_id),
     );
-    let mut preview = crate::library::state::ComponentPreviewState::from_row(
-        f.manifest.clone(),
-        "components".into(),
-        row,
-    );
-    preview.dirty = true;
+    let mut preview = crate::library::state::ComponentPreviewState::from_row(row);
+    preview.draft.dirty = true;
     f.app.library.editors.insert(address, preview);
 
     remove(&mut f, RemoveChoice::DeleteFile);
@@ -605,12 +593,8 @@ fn dirty_preview(f: &mut Fixture) {
         "components".into(),
         signex_library::RowId::from_uuid(row.row_id),
     );
-    let mut preview = crate::library::state::ComponentPreviewState::from_row(
-        f.manifest.clone(),
-        "components".into(),
-        row,
-    );
-    preview.dirty = true;
+    let mut preview = crate::library::state::ComponentPreviewState::from_row(row);
+    preview.draft.dirty = true;
     f.app.library.editors.insert(address, preview);
 }
 

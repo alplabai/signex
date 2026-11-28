@@ -49,7 +49,7 @@ impl Signex {
             history.set_undo_depth(depth);
         }
         for preview in self.library.editors.values_mut() {
-            preview.history.set_undo_depth(depth);
+            preview.draft.history.set_undo_depth(depth);
         }
     }
 }
@@ -101,8 +101,6 @@ mod tests {
             signex_library::RowId::new(),
         );
         let row = crate::library::state::ComponentPreviewState::from_row(
-            PathBuf::from("/p/t.snxlib"),
-            "t".into(),
             crate::library::component_preview::test_row(),
         );
         app.library.editors.insert(address, row);
@@ -124,7 +122,12 @@ mod tests {
         all.extend(d.net_class_history.values().map(|h| h.undo_depth()));
         all.extend(d.rules_history.values().map(|h| h.undo_depth()));
         all.extend(d.general_history.values().map(|h| h.undo_depth()));
-        all.extend(app.library.editors.values().map(|p| p.history.undo_depth()));
+        all.extend(
+            app.library
+                .editors
+                .values()
+                .map(|p| p.draft.history.undo_depth()),
+        );
         all
     }
 

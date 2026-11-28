@@ -51,7 +51,7 @@ impl Document for FootprintDocument {
 
 impl Document for ComponentPreviewState {
     fn is_dirty(&self) -> bool {
-        self.dirty
+        self.draft.dirty
     }
 
     fn has_unsaved_input(&self) -> bool {
