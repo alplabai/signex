@@ -24,9 +24,17 @@ pub(super) fn apply(editor: &mut crate::app::FootprintDocument, msg: FootprintEd
             x_mm,
             y_mm,
             px_per_mm,
-        } => cursor_at(editor, x_mm, y_mm, px_per_mm),
-        FootprintEditorMsg::ViewScaleChanged { px_per_mm } => {
+            offset_px,
+        } => {
+            cursor_at(editor, x_mm, y_mm, px_per_mm);
+            editor.state.view_offset_px = offset_px;
+        }
+        FootprintEditorMsg::ViewScaleChanged {
+            px_per_mm,
+            offset_px,
+        } => {
             editor.state.view_px_per_mm = px_per_mm;
+            editor.state.view_offset_px = offset_px;
         }
         FootprintEditorMsg::SelectPad(sel) => select_pad(editor, sel),
         FootprintEditorMsg::SelectPads(pads) => select_pads(editor, pads),

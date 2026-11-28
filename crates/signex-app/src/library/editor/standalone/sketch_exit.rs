@@ -436,13 +436,9 @@ pub fn footprint_overlay<'a>(
         keep_editing: fp(FootprintEditorMsg::SketchDiscardCancelled),
         bake: Some(fp(FootprintEditorMsg::SketchBakeRequested)),
     };
-    let mut stack = column![].spacing(SP.m);
-    // Jump to pad / Back to pad sit directly above the mode bar.
-    if let Some(link) = super::pad_link::link_button(editor, tokens, i18n) {
-        stack = stack.push(link);
-    }
-    stack = stack.push(mode_bar(look, exit_state, msgs, tokens, i18n));
-    container(stack)
+    // Back to pad sits beside its pad (`pad_link::back_to_pad_overlay`) and
+    // Jump to pad in Properties (Caner 2026-11-28, #3244).
+    container(mode_bar(look, exit_state, msgs, tokens, i18n))
         .padding(MODE_BAR_INSET)
         .width(Length::Fill)
         .height(Length::Fill)
@@ -606,7 +602,7 @@ mod tests {
     }
 
     /// A footprint in sketch mode whose selected Point drives pad "1", so
-    /// the canvas offers Jump to pad.
+    /// the link offers Jump to pad.
     fn editor_offering_jump_to_pad() -> FootprintDocument {
         use signex_sketch::SketchData;
         use signex_sketch::attr::PadAttr;
@@ -647,12 +643,12 @@ mod tests {
         editor
     }
 
-    /// Caner 2026-11-24, mockup row 190: with the Bake preview open, the
-    /// card is in Properties, not over the canvas; Jump to pad sits just
-    /// above the mode bar and covers none of its text.
+    /// Mockup row 190: with the Bake preview open the card is in Properties,
+    /// not over the canvas. Caner 2026-11-28 (#3244, superseding the
+    /// 2026-11-24 place above the mode bar): Jump to pad is the Linked pad
+    /// row in Properties, so the mode bar's overlay carries neither.
     #[test]
-    fn the_pad_link_sits_above_the_mode_bar_with_the_preview_open() {
-        let tokens = signex_types::theme::theme_tokens(signex_types::theme::ThemeId::GraphiteLight);
+    fn the_mode_bar_carries_no_card_and_no_jump_to_pad() {
         let i18n = I18n::en_us();
         let mut editor = editor_offering_jump_to_pad();
         editor.state.sketch_exit.preview = true;
@@ -660,29 +656,23 @@ mod tests {
             FootprintBakeCard::of(&editor).is_some(),
             "Properties shows the card"
         );
-
-        let overlay = footprint_overlay(&editor, &tokens, &i18n);
-        let texts = crate::layout_probe::lay_out_texts(overlay, iced::Size::new(1200.0, 800.0));
-
         let jump = i18n.message_plain(ids::SKETCH_TOOLS_JUMP_TO_PAD, &[]);
         let heading = i18n.message_plain(ids::EDITORS_SKETCH_BAKE_RESULT, &[]);
         let title = i18n.message_plain(ids::EDITORS_SKETCH_MODE_TITLE, &[]);
-        assert!(
-            texts.iter().all(|t| t.text != heading),
-            "the canvas still shows the card"
-        );
-        let link = crate::layout_probe::find(&texts, &jump).bounds;
-        let bar_top = crate::layout_probe::find(&texts, &title).bounds.y;
-        assert!(
-            link.y + link.height <= bar_top,
-            "the link {link:?} reaches below the mode bar title at {bar_top}"
-        );
-        for other in texts.iter().filter(|t| t.text != jump) {
+        for theme in [
+            signex_types::theme::ThemeId::GraphiteLight,
+            signex_types::theme::ThemeId::GraphiteDark,
+        ] {
+            let tokens = signex_types::theme::theme_tokens(theme);
+            let overlay = footprint_overlay(&editor, &tokens, &i18n);
+            let texts = crate::layout_probe::lay_out_texts(overlay, iced::Size::new(1200.0, 800.0));
             assert!(
-                other.bounds.intersection(&link).is_none(),
-                "the link {link:?} covers {:?} at {:?}",
-                other.text,
-                other.bounds
+                texts.iter().any(|t| t.text == title),
+                "{theme:?}: {texts:?}"
+            );
+            assert!(
+                texts.iter().all(|t| t.text != heading && t.text != jump),
+                "{theme:?}: {texts:?}"
             );
         }
     }

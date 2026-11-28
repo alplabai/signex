@@ -111,6 +111,9 @@ pub struct FootprintEditorPanelContext {
     /// A footprint sketch's open bake preview, which Properties shows in
     /// place of the canvas card (mockup row 190).
     pub footprint_bake: Option<crate::library::editor::standalone::sketch_exit::FootprintBakeCard>,
+    /// The pad the selected sketch entity drives, for the Linked pad row
+    /// with Jump to pad (Caner 2026-11-28, #3244).
+    pub linked_pad: Option<crate::library::editor::footprint::state::LinkedPad>,
     /// The Roles section's rows, in a footprint sketch and after its Bake
     /// (mockup row 190).
     pub profile_roles: Vec<crate::library::editor::footprint::sketch_mode::roles::ProfileRoleRow>,

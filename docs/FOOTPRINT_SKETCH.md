@@ -741,11 +741,16 @@ A pad made in the sketch keeps the id of the entity that drives it
 - The sketch canvas draws the driving profile in the selection colour: the
   entity, the Lines of the pad outline, and the closed loop it lies in. It
   also outlines the pad that entity drives, with the same halo
-  (`FootprintEditorState::pad_link_highlight`). A floating link reads
-  **◂ Back to pad N** and returns to the pads view with that pad selected.
-- With a pad's driving entity selected in sketch mode and no focus, the
-  link reads **Jump to pad ▸** and does the same; the profile and the pad
-  outline are highlighted then too.
+  (`FootprintEditorState::pad_link_highlight`). A floating link
+  **◂ Back to pad N** returns to the pads view with that pad selected. It is
+  anchored beside the pad, above it and right of its centre, or below it for
+  a pad on the bottom row (Caner, 2026-11-28, #3244), by the camera the
+  canvas reports with every cursor, zoom and fit event (`view_px_per_mm`,
+  `view_offset_px`); it never covers the pad.
+- With a pad's driving entity selected in sketch mode, Properties shows a
+  **Linked pad** section, "Pad N · instance" with **Jump to pad ▸**, which
+  does the same (mockup row 192, item D6); the profile and the pad outline
+  are highlighted then too. Jump to pad is no longer on the canvas.
 - The focus ends when the mode changes or the selection moves to another
   entity. The links change the mode and the selection only, so they record
   no undo step and do not mark the document changed. A board sketch has no

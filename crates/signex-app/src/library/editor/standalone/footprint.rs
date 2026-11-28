@@ -99,6 +99,8 @@ pub fn view_footprint<'a>(
         EditorMode::Sketch => stack
             .push(super::dof_chip::zoom_pill_overlay(editor, tokens))
             .push(super::sketch_exit::footprint_overlay(editor, tokens, i18n))
+            // ◂ Back to pad beside its pad (mockup row 192).
+            .push(super::pad_link::back_to_pad_overlay(editor, tokens, i18n))
             .push(super::bake_legend::overlay(editor, tokens, i18n))
             .push(chrome())
             // The constraint / pattern menu at the right-click (mockup row 188).

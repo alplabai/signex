@@ -110,7 +110,7 @@ fn growing_the_canvas_refits_a_fitted_footprint() {
         matches!(
             published,
             Some(LibraryMessage::EditorEvent {
-                msg: EditorMsg::Footprint(FootprintEditorMsg::ViewScaleChanged { px_per_mm }),
+                msg: EditorMsg::Footprint(FootprintEditorMsg::ViewScaleChanged { px_per_mm, .. }),
                 ..
             }) if px_per_mm == cstate.scale
         ),

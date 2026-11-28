@@ -53,6 +53,7 @@ impl FootprintCanvas<'_> {
             row_id: self.address.row_id,
             msg: EditorMsg::Footprint(FootprintEditorMsg::ViewScaleChanged {
                 px_per_mm: cstate.scale,
+                offset_px: [cstate.offset.x, cstate.offset.y],
             }),
         }))
     }
@@ -86,6 +87,7 @@ impl FootprintCanvas<'_> {
                 row_id: self.address.row_id,
                 msg: EditorMsg::Footprint(FootprintEditorMsg::FitConsumed {
                     px_per_mm: cstate.scale,
+                    offset_px: [cstate.offset.x, cstate.offset.y],
                 }),
             }));
         }
@@ -140,6 +142,7 @@ impl FootprintCanvas<'_> {
                     row_id: self.address.row_id,
                     msg: EditorMsg::Footprint(FootprintEditorMsg::ViewScaleChanged {
                         px_per_mm: cstate.scale,
+                        offset_px: [cstate.offset.x, cstate.offset.y],
                     }),
                 }))
             }
@@ -219,6 +222,7 @@ impl FootprintCanvas<'_> {
             row_id: self.address.row_id,
             msg: EditorMsg::Footprint(FootprintEditorMsg::ViewScaleChanged {
                 px_per_mm: cstate.scale,
+                offset_px: [cstate.offset.x, cstate.offset.y],
             }),
         }))
     }
@@ -303,6 +307,7 @@ impl FootprintCanvas<'_> {
                 x_mm: world.0,
                 y_mm: world.1,
                 px_per_mm: cstate.scale,
+                offset_px: [cstate.offset.x, cstate.offset.y],
             }),
         })
         .and_capture()
@@ -363,6 +368,7 @@ impl FootprintCanvas<'_> {
                         x_mm: world.0,
                         y_mm: world.1,
                         px_per_mm: cstate.scale,
+                        offset_px: [cstate.offset.x, cstate.offset.y],
                     }),
                 })
                 .and_capture(),

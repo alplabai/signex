@@ -254,6 +254,7 @@ fn the_status_cursor_reads_from_the_board_origin_with_y_up() {
                 x_mm: 15.0,
                 y_mm: 10.0,
                 px_per_mm: 30.0,
+                offset_px: [0.0, 0.0],
             }),
         }),
     );
