@@ -4,17 +4,21 @@
 //! and the Courtyard & Silkscreen section, whose generated silkscreen and
 //! assembly rows are in `generated_sections`.
 
-use iced::widget::Column;
+use iced::widget::{Column, container};
 use iced::{Element, Length, Widget as _};
 use signex_i18n::{ids, t};
 use signex_types::coord::Unit;
-use signex_widgets::Label;
 use signex_widgets::enable_section::EnableSection;
+use signex_widgets::{Label, text};
 
 use super::header::{is_open, section, segment};
 use super::{Ctx, fields};
 use crate::panels::PanelMsg;
 use crate::panels::enable_section::enable_section_style;
+use crate::styles::TypeScale;
+use crate::styles::tokens::resolve;
+
+const TS: TypeScale = TypeScale::DEFAULT;
 
 const FOOTPRINT_KEY: &str = "fp_footprint";
 const COURTYARD_KEY: &str = "fp_courtyard";
@@ -206,15 +210,16 @@ fn courtyard_section<'a>(
     )
     .on_toggle(|_| PanelMsg::FpEditorToggleAutoFitCourtyard);
     if let Some(extent) = fp.courtyard_extent_mm {
-        courtyard = courtyard.header_note(courtyard_size(extent, cx));
+        courtyard = courtyard.trailing(courtyard_size(extent, cx));
     }
-    let courtyard = courtyard.view(enable_section_style(tokens), body.boxed());
+    let header = courtyard.view(enable_section_style(tokens), body.boxed());
     // The line width strokes a hand-drawn courtyard too, so it stays live
     // under the switch (maintainer decision 2026-11-24).
-    col.push(courtyard).push(courtyard_line_width_row(cx))
+    col.push(header).push(courtyard_line_width_row(cx))
 }
 
-/// The courtyard's size, for the right end of its header line.
+/// The courtyard size for the header line, right-aligned in the room the
+/// header label leaves.
 fn courtyard_size<'a>([x0, y0, x1, y1]: [f64; 4], cx: Ctx<'a, '_>) -> Element<'a, PanelMsg> {
     use super::super::illustration::linked_field;
     let Ctx {
@@ -227,6 +232,10 @@ fn courtyard_size<'a>([x0, y0, x1, y1]: [f64; 4], cx: Ctx<'a, '_>) -> Element<'a
         "width" => format!("{:.2}", x1 - x0),
         "height" => format!("{:.2}", y1 - y0)
     );
-    let size = super::generated_sections::header_note(size, cx);
-    linked_field(size, fields::COURTYARD, hover, tokens)
+    let size = text(size).size(TS.caption).color(resolve(tokens).ink4);
+    let size = linked_field(size.boxed(), fields::COURTYARD, hover, tokens);
+    container(size)
+        .width(Length::Fill)
+        .align_x(iced::alignment::Horizontal::Right)
+        .boxed()
 }

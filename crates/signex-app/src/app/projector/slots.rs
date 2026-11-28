@@ -52,8 +52,8 @@ impl Signex {
         let (base, revision) = (engine.base_revision(), engine.revision());
         let windows = &self.ui_state.windows;
         let main = include_main.then_some(&mut self.interaction_state.canvas);
-        // An unfocused tile pane on that sheet draws it too (#2249).
-        let pane = self.interaction_state.tile_panes.schematic.get_mut(path);
+        // Every unfocused tile pane on that sheet draws it too (#2249, #3251).
+        let pane = self.interaction_state.tile_panes.schematic.all_mut(path);
         let slots = self
             .interaction_state
             .canvases

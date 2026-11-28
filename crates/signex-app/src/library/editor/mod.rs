@@ -338,6 +338,9 @@ fn view_active_tab<'a>(
 }
 
 #[cfg(test)]
+mod tab_count_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::styles::tokens::{self, Overlay};

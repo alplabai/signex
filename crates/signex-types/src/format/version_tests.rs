@@ -328,8 +328,9 @@ fn a_sheet_and_a_board_keep_their_uuid_across_write_and_parse() {
 }
 
 /// Schematic Refinement content writes `snxsch/1.3`: this build reads and
-/// edits a 1.3 file, a 1.5 file opens read-only and every save of it is
-/// refused, and a build that knew only 1.2 sees 1.3 as a newer minor.
+/// edits a 1.3 file, a 1.6 file opens read-only and every save of it is
+/// refused, and a build that knew only 1.2 sees 1.3 as a newer minor. 1.5 is
+/// this build's own curve-drawing token (#1267).
 #[test]
 fn snxsch_1_3_is_read_and_a_newer_minor_opens_read_only() {
     assert_eq!(SNXSCH_VERSION.current, SNXSCH_FORMAT_EXPLICIT_NO_FILL);

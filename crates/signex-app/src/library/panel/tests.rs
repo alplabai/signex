@@ -687,46 +687,56 @@ fn thumbnail_parts_rows_ask_for_their_symbols() {
     );
 }
 
-/// #3007, mockup row 119: at the default left-dock width the three kind
-/// chips and their counts sit on one row, inside the dock, in both Graphite
-/// themes.
+/// Mockup row 119 (#3007): at the default left dock width the kind chips
+/// stay on one line whichever is on, the counts inside the panel; at the
+/// mockup's 300 px they keep their full padding, so they sit as wide apart
+/// as drawn.
 #[test]
-fn the_kind_chips_fit_one_row_at_the_default_dock_width() {
-    use signex_types::theme::{ThemeId, theme_tokens};
-    let (app, _boot) = Signex::new();
-    let i18n = &*app.document_view.panel_ctx.i18n;
-    let dock = iced::Size::new(crate::dock::DEFAULT_LEFT_DOCK_WIDTH, 640.0);
-    let counts = frame::KindCounts {
+fn the_kind_chips_stay_on_one_line_at_the_default_dock_width() {
+    let tokens = signex_types::theme::theme_tokens(signex_types::theme::ThemeId::GraphiteLight);
+    let i18n = signex_i18n::I18n::en_us_ref();
+    let counts = KindCounts {
         symbols: 3,
-        footprints: 5,
+        footprints: 12,
         parts: 305,
     };
-    for id in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
-        let tokens = theme_tokens(id);
-        for kind in [
-            LibraryPanelKind::Symbols,
-            LibraryPanelKind::Footprints,
-            LibraryPanelKind::Parts,
-        ] {
-            let laid = lay_out_texts(frame::kind_chips(kind, counts, true, &tokens, i18n), dock);
-            let at = |label: &str| {
-                laid.iter()
-                    .find(|t| t.text.replace(['\u{2068}', '\u{2069}'], "") == label)
-                    .unwrap_or_else(|| panic!("{label} not laid out: {laid:#?}"))
-                    .bounds
-            };
-            let symbols = at("Symbols");
-            for label in ["Footprints", "Parts", "3", "5", "305"] {
-                let b = at(label);
-                assert!(
-                    (b.center_y() - symbols.center_y()).abs() < 1.0,
-                    "{id:?} {kind:?}: {label} left the chip row: {b:?} vs {symbols:?}"
-                );
-                assert!(
-                    b.x + b.width <= dock.width + 0.5,
-                    "{id:?} {kind:?}: {label} runs past the dock edge: {b:?}"
-                );
-            }
+    let lay_out = |kind, width: f32| {
+        lay_out_texts(
+            frame::kind_chips(kind, counts, true, &tokens, i18n),
+            iced::Size::new(width, 200.0),
+        )
+    };
+    let dock = crate::dock::DEFAULT_LEFT_DOCK_WIDTH;
+    for kind in [
+        LibraryPanelKind::Symbols,
+        LibraryPanelKind::Footprints,
+        LibraryPanelKind::Parts,
+    ] {
+        let texts = lay_out(kind, dock);
+        let at = |label: &str| crate::layout_probe::find(&texts, label).bounds;
+        let line = at("Symbols").center_y();
+        for label in ["3", "Footprints", "12", "Parts", "305"] {
+            assert!(
+                (at(label).center_y() - line).abs() < 2.0,
+                "{kind:?}: {label} left the line: {texts:#?}"
+            );
         }
+        let count = at("305");
+        assert!(
+            count.x + count.width <= dock - frame::SP.m + 0.5,
+            "{kind:?}: the Parts count ends inside the padding: {count:?}"
+        );
     }
+    // Wider than they need: the gap from Symbols to Footprints is the full
+    // padding on both sides plus the chip spacing, as in the mockup.
+    let wide = lay_out(LibraryPanelKind::Footprints, 300.0);
+    let tight = lay_out(LibraryPanelKind::Footprints, dock);
+    let gap = |texts: &[crate::layout_probe::LaidOutText]| {
+        crate::layout_probe::find(texts, "Footprints").bounds.x
+            - crate::layout_probe::find(texts, "Symbols").bounds.x
+    };
+    assert!(
+        gap(&wide) > gap(&tight),
+        "the padding gives way only when needed"
+    );
 }

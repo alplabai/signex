@@ -100,7 +100,7 @@ fn silk_section<'a>(cx: Ctx<'a, '_>) -> Element<'a, PanelMsg> {
         settings.silk_outline,
     )
     .on_toggle(|_| msg(Edit::SilkOutlineToggled))
-    .header_note(header_note(note, cx))
+    .trailing(header_note(note, cx))
     .view(enable_section_style(tokens), body.boxed())
 }
 
@@ -155,16 +155,14 @@ fn assembly_section<'a>(cx: Ctx<'a, '_>) -> Element<'a, PanelMsg> {
         fp.generated.assembly_outline,
     )
     .on_toggle(|_| msg(Edit::AssemblyOutlineToggled))
-    .header_note(header_note(note, cx))
+    .trailing(header_note(note, cx))
     .view(enable_section_style(tokens), body.boxed())
 }
 
-/// The caption on a generated feature's header line (its size, or what it
-/// needs); the header gives it the room the label leaves (#3008).
-pub(super) fn header_note<'a>(
-    note: impl Into<Label<'a>>,
-    cx: Ctx<'a, '_>,
-) -> Element<'a, PanelMsg> {
+/// `note` for a section's header line: right-aligned in the room the
+/// header label leaves, wrapping there rather than running into the label
+/// (#3008).
+fn header_note<'a>(note: impl Into<Label<'a>>, cx: Ctx<'a, '_>) -> Element<'a, PanelMsg> {
     text(note)
         .size(TS.caption)
         .color(resolve(cx.tokens).ink4)

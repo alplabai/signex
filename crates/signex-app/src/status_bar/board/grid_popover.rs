@@ -1,5 +1,5 @@
-//! The board's Grid popover (mockup row 164): the pitch presets with the
-//! current one checked, a Custom… row whose field takes any pitch in mm on
+//! The board's Grid popover (mockup row 164): the cycle key, the pitch
+//! presets and the current pitch with it checked, a Custom… row whose field takes any pitch in mm on
 //! Enter, and the footer's Snap to grid switch and Grids…. There is no
 //! drawing: editable drawings stay in document tabs, dialogs and the Rules
 //! tab.
@@ -39,6 +39,38 @@ pub(crate) fn custom_pitch(entry: &str) -> Option<f32> {
         .filter(|mm| mm.is_finite() && *mm > 0.0)
 }
 
+/// The pitches the popover lists, smallest first: the presets, and the
+/// current pitch in its place when it is none of them, so the current grid
+/// is always a checked row (#3062).
+pub(super) fn listed_pitches(current_mm: f32) -> Vec<f32> {
+    let mut pitches = BOARD_GRID_PRESETS_MM.to_vec();
+    let listed = pitches
+        .iter()
+        .any(|mm| (current_mm - mm).abs() < SAME_PITCH_MM);
+    if !listed && current_mm.is_finite() && current_mm > 0.0 {
+        pitches.push(current_mm);
+        pitches.sort_by(f32::total_cmp);
+    }
+    pitches
+}
+
+/// The preset `G` (or Shift+G, `forward` false) steps to from `current_mm`,
+/// wrapping. A pitch between presets steps to its neighbour, as the list
+/// shows it in its place.
+pub(crate) fn stepped_pitch(current_mm: f32, forward: bool) -> f32 {
+    let presets = BOARD_GRID_PRESETS_MM;
+    if forward {
+        let next = presets.iter().find(|mm| **mm > current_mm + SAME_PITCH_MM);
+        next.copied().unwrap_or(presets[0])
+    } else {
+        let previous = presets
+            .iter()
+            .rev()
+            .find(|mm| **mm < current_mm - SAME_PITCH_MM);
+        previous.copied().unwrap_or(presets[presets.len() - 1])
+    }
+}
+
 pub(super) fn view<'a>(
     grid: &GridChoice,
     tokens: &ThemeTokens,
@@ -47,7 +79,7 @@ pub(super) fn view<'a>(
     let ink = ti(tokens.text);
     let keys = cycles(&grid.cycle_key, "", i18n).map(|keys| caption(keys, tokens));
     let mut parts = vec![header(t!(i18n, ids::BOARD_STATUS_GRID_TITLE), keys, tokens)];
-    for mm in BOARD_GRID_PRESETS_MM {
+    for mm in listed_pitches(grid.current_mm) {
         let value = t!(i18n, ids::BOARD_STATUS_GRID_PRESET, "value" => format!("{mm:.3}"));
         let mut body = row![
             text(value)

@@ -172,6 +172,9 @@ fn the_same_holds_in_an_undocked_windows_own_bar() {
 /// dead. The list may only shrink.
 const KNOWN_INERT: &[(&str, &[&str])] = &[];
 
+/// [`window_state`]'s reading.
+type WindowState = (Vec<(usize, f64)>, usize, u64, usize, bool, String, usize);
+
 /// What a row can move besides [`probe`]: the selection and zoom of each
 /// window canvas, the symbols of every sheet, the revisions of every sheet
 /// and board, which a rotate or a mirror moves while it keeps the counts
@@ -180,7 +183,7 @@ const KNOWN_INERT: &[(&str, &[&str])] = &[];
 /// footprint editor has selected, which Select All moves there (#3233).
 /// Compared before and after within one app only: revisions are
 /// process-wide counters.
-fn window_state(app: &Signex) -> (Vec<(usize, f64)>, usize, u64, usize, bool, usize) {
+fn window_state(app: &Signex) -> WindowState {
     let canvases = app
         .interaction_state
         .canvases
@@ -202,6 +205,9 @@ fn window_state(app: &Signex) -> (Vec<(usize, f64)>, usize, u64, usize, bool, us
         .sum();
     let board_selected = app.interaction_state.pcb_selection.selection().len();
     let board_3d = app.interaction_state.board_3d.is_some();
+    // The main window's document panes, which Split and Open Second View
+    // make (#1307).
+    let panes = format!("{:?}", app.ui_state.workspace_layouts.panes.split);
     let footprint_pads_selected = app
         .document_state
         .footprint_editors
@@ -214,6 +220,7 @@ fn window_state(app: &Signex) -> (Vec<(usize, f64)>, usize, u64, usize, bool, us
         revisions,
         board_selected,
         board_3d,
+        panes,
         footprint_pads_selected,
     )
 }

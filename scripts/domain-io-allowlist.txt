@@ -62,7 +62,7 @@ crates/signex-library/src/writer/update_guard.rs 5  # library writer: stale-writ
 crates/signex-library/src/writer/update.rs 7  # library writer: in-place update and its default update time
 
 # signex-types: desktop helpers and id constructors that predate the host ports.
-crates/signex-types/src/atomic_io.rs 13  # the crash-safe document writer (temp + fsync + rename)
+crates/signex-types/src/atomic_io.rs 18  # the crash-safe document writer (temp + fsync + rename); 5 more for its no-replace landing, atomic_write_new (#3249: an image copy never replaces a file)
 crates/signex-types/src/block_diagram/file.rs 1  # reads a block diagram file
 crates/signex-types/src/document_id.rs 1  # mints a document id (#2429)
 crates/signex-types/src/material_library.rs 1  # reads the material library file

@@ -78,3 +78,51 @@ overlay-read-only-badge-tooltip = This sheet was saved by a newer { -brand-name 
 overlay-text-edit-hint = Enter apply · Esc cancel
 # The same hint on a part's field that has a next field to Tab to.
 overlay-text-edit-hint-next-field = Enter apply · Esc cancel · Tab next field
+# The rich text note editor over the sheet (#1114, mockup row 203). Its title
+# names the sheet file and the note's position in mm.
+overlay-rich-note-title = Typst · { $sheet } note at { $x }, { $y }
+# Above the live preview: the width the note draws at, in mm.
+overlay-rich-note-preview = As drawn on the sheet · { $width } mm wide
+overlay-rich-note-compile-ms = { $ms } ms
+overlay-rich-note-compiling = Compiling…
+# The first compile error, under the source: its line and the compiler's words.
+overlay-rich-note-error = Line { $line }: { $message }
+# The key hint under the editor; $apply and $click are this OS's key names.
+overlay-rich-note-hint = { $apply } apply · Esc cancel · links open on { $click }
+overlay-rich-note-apply = Apply
+overlay-rich-note-cancel = Cancel
+# The toolbar: each wraps the selection in Typst markup.
+overlay-rich-note-wrap-bold = Bold
+overlay-rich-note-wrap-italic = Italic
+overlay-rich-note-wrap-heading = Heading
+overlay-rich-note-wrap-list = List
+overlay-rich-note-wrap-math = Math
+overlay-rich-note-wrap-link = Link
+overlay-rich-note-wrap-table = Table
+# A Messages line: a rich note whose source does not compile. The sheet keeps
+# its last good drawing with a red corner mark.
+overlay-rich-note-compile-error = The rich text note at { $x }, { $y } does not compile: line { $line }: { $message }
+# A Messages line: a note's link did not open.
+overlay-rich-note-link-failed = The link { $target } did not open: { $why }
+# Why a note's link is not opened: a Messages line or a command's refusal.
+# $target is the link as the note writes it; $extensions lists the file name
+# extensions a link opens.
+overlay-rich-note-link-not-a-link = `{ $target }` is neither a web address nor a file of the project
+overlay-rich-note-link-leaves-project = `{ $target }` leaves the project folder
+overlay-rich-note-link-not-viewable = `{ $target }` is not a document or picture a note opens (it opens { $extensions })
+overlay-rich-note-link-missing = `{ $target }` is not in the project folder
+overlay-rich-note-link-symlink = `{ $target }` is a link to another file or folder, which a note does not open
+overlay-rich-note-link-outside-project = `{ $target }` leads outside the project folder
+overlay-rich-note-link-not-a-file = `{ $target }` is not a file
+overlay-rich-note-link-executable = `{ $target }` is marked as a program, which a note does not open
+overlay-rich-note-link-not-its-type = `{ $target }` does not hold the kind of file its name says, which a note does not open
+# The refusal of apply_rich_note_edit from a CLI or agent call without
+# `source`: such a call never takes the person's typing in the editor.
+overlay-rich-note-needs-source = `apply_rich_note_edit` needs the operand `source`, the note's full text; a command never applies the typing in the note editor
+# A Messages line after a PDF export: rich notes whose compile was stopped at
+# its time limit, or not started while earlier ones still ran, are printed as
+# their Typst source. $count is how many.
+overlay-rich-note-export-unfinished = { $count ->
+    [one] PDF export: a rich text note did not finish compiling and was printed as its source
+   *[other] PDF export: { $count } rich text notes did not finish compiling and were printed as their source
+}
