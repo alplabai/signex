@@ -897,6 +897,9 @@ mod close_ownership_tests;
 #[path = "nested_unmounted_tests.rs"]
 mod nested_unmounted_tests;
 
+#[path = "spice_model_save_tests.rs"]
+mod spice_model_save_tests;
+
 #[path = "row_draft_lifecycle_tests.rs"]
 mod row_draft_lifecycle_tests;
 

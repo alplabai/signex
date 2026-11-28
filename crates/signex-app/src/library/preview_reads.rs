@@ -108,7 +108,11 @@ impl PreviewReads {
                     sim.body.as_str(),
                 ));
             }
+            // The model just read is the stored one: nothing owed, and the
+            // base a later write of it is checked against (#3259).
+            state.sim_base.clone_from(&resolved);
             state.sim = resolved;
+            state.has_unsaved_sim = false;
         }
     }
 }

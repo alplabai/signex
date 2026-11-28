@@ -179,6 +179,16 @@ pub struct ComponentPreviewState {
     /// `Clone` nor `PartialEq` — we keep it alongside the typed
     /// primitive rather than dragging interior mutability into it.
     pub sim_body: Option<iced::widget::text_editor::Content>,
+    /// `sim` was edited and not yet written: the row's Save writes it with
+    /// the row (#3259). An unedited model is not rewritten.
+    pub has_unsaved_sim: bool,
+    /// `sim` as it was read from (or last saved to) the library; `None` for
+    /// a model made here. A model write is refused when the stored model
+    /// no longer matches it (#3259).
+    pub sim_base: Option<SimModel>,
+    /// The id of the library this row lives in, set by the dispatcher
+    /// before each edit: a new SPICE model is created there (#3259).
+    pub home_library_id: Option<uuid::Uuid>,
 
     /// Active preview tab — defaults to Preview.
     pub active_tab: PreviewTab,
@@ -297,6 +307,9 @@ impl ComponentPreviewState {
             footprint_preview: None,
             sim: None,
             sim_body: None,
+            has_unsaved_sim: false,
+            sim_base: None,
+            home_library_id: None,
             active_tab: PreviewTab::Preview,
             params_edit_buf: HashMap::new(),
             params_prefix: HashMap::new(),

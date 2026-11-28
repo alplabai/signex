@@ -136,6 +136,7 @@ impl Signex {
             start: RowStart::Full(Box::new(row)),
             patch: Some(patch),
             assets: Vec::new(),
+            sim: None,
             message: "edit cell",
         };
         row_edit_task(&mut self.library, &library_path, kind, edit)
