@@ -559,13 +559,16 @@ per pin, each ending in `\n`, no blank lines. Columns:
 **Decoration columns (14-17).** The symbol editor draws `inside_edge_symbol`
 as the glyph just inside the body edge (a clock triangle belongs there in the
 editor's drawing) and `outside_edge_symbol` as the glyph just outside it (the
-inversion bubble). **Placing a symbol on a schematic reads only
-`outside_edge_symbol`**: `Dot` and the two `ActiveLow*` values become a bubble,
-`ClockEdge` a clock triangle, `SchmittTrigger` a Schmitt mark, and every other
-value and the other three columns are not drawn on the sheet. A converter that
-needs a clock or an inversion to show on schematics therefore writes it in
-`outside_edge_symbol`; when a pin carries both (an inverted clock), only one
-survives placement and the converter reports the loss.
+inversion bubble). **Placing a symbol on a schematic reads
+`outside_edge_symbol` and a clock in `inside_edge_symbol`**: on the outside
+edge `Dot` and the two `ActiveLow*` values become a bubble and `ClockEdge` a
+clock wedge; a `ClockEdge` on the inside edge adds the clock wedge. A pin that
+carries both (an inverted clock: `ClockEdge` inside, `Dot` outside) draws both,
+as two glyphs, on the canvas and in SVG and PDF (#3130). The sheet draws the
+bubble and the clock wedge only; every other value, any other inside-edge
+value and the `inside_symbol` / `outside_symbol` columns are not drawn on the
+sheet, and a converter that needs them to show on schematics reports the
+loss.
 
 **The `body_style` column** is appended to a symbol's header only when at
 least one pin **of that symbol** has a body style other than 1; otherwise

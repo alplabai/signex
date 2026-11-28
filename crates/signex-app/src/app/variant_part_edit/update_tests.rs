@@ -149,6 +149,7 @@ pub(super) fn alternate(mpn: &str) -> Candidate {
         mpn: mpn.to_string(),
         manufacturer: "Yageo".to_string(),
         value: "31.6k".to_string(),
+        internal_pn: "RES-0603-31K6".to_string(),
         footprint: "RES_0603".to_string(),
         pins: None,
         stock: Some(1200),
