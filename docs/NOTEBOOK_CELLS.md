@@ -232,28 +232,24 @@ each hold on their own everywhere; what holds is per platform, below.
    project, the runtime and the system library folders; write the two cell
    folders, each resolved and required to be inside the resolved project,
    with no device, FIFO, socket or link made there; and, on a kernel with
-   Landlock ABI 6, no signal out of the sandbox) and a seccomp filter on
-   every thread (no `fork`, `vfork` or `clone` without `CLONE_THREAD`:
-   threads start, processes do not, and `clone3`, whose flags a filter
-   cannot read, answers "not there" so threads use `clone`; a thread
-   inherits Landlock and seccomp; no `execve`, socket, `connect`, io_uring; no `kill`,
-   `tkill`, `tgkill`, `rt_sigqueueinfo`, `rt_tgsigqueueinfo` or pidfd
-   signal; no `fcntl` `F_SETOWN`, `F_SETSIG` or `F_SETOWN_EX` and no
-   `ioctl` `FIOSETOWN` or `SIOCSPGRP`, which would hand a file's signals
-   to the app on a kernel whose Landlock cannot scope signals (the hook
-   refuses them too), nor `F_SETLEASE` or `F_NOTIFY`; `prlimit64` and the
-   scheduling calls only with pid 0, `setpriority` only with `which`
-   `PRIO_PROCESS` and `who` 0 and `ioprio_set` only with
-   `IOPRIO_WHO_PROCESS` and 0 (a group or `PRIO_USER` would reach every
-   process of the person); no `uselib`; no `chmod`, `fchmod`,
-   `fchmodat(2)`, `chown`, `fchown`, `lchown`, `fchownat`, `*setxattr`,
-   `*removexattr`, `utimensat`, `utimes`, `futimesat` or `utime`, which
-   Landlock does not hold, on any file; no System V IPC or POSIX message
-   queue, `migrate_pages` or `move_pages`; no
-   `mmap`, `mprotect` or `pkey_mprotect` with `PROT_EXEC` (W^X); no
-   `memfd_create`, `mknod`, `ptrace`, `process_vm_*`, `personality`,
-   `shmat`, keyrings, `perf_event_open`, namespaces, `userfaultfd`, `bpf`,
-   mounts or module loading; and on x86_64 no x32-ABI call at all). The
+   Landlock ABI 6, no signal out of the sandbox) and a seccomp
+   **allow-list** on every thread: a cell may make only the system calls
+   the real runtime makes after confinement (traced with strace: reading,
+   writing and listing files, memory, threads and locks, its own signals,
+   time, random bytes) and a few more any Python program needs on other
+   paths, each named with its reason in `crates/signex-cell-worker/src/seccomp.rs`;
+   every other call fails with `EPERM` (the cell sees an `OSError`; the
+   worker still answers). Within the list: `clone` only with
+   `CLONE_THREAD` (threads start, processes do not; `clone3`, whose flags
+   a filter cannot read, answers "not there" so glibc uses `clone`);
+   `mmap` and `mprotect` never with `PROT_EXEC` (W^X); `fcntl` only to
+   duplicate a descriptor, read and set its flags and lock its own file
+   (never `F_SETOWN`, `F_SETSIG`, `F_SETOWN_EX`, `F_SETLEASE` or
+   `F_NOTIFY`); `ioctl` only `TCGETS`, `FIONREAD`, `FIOCLEX` and `FIONCLEX`;
+   `prlimit64` and `setpriority` only on the worker itself. So no program,
+   socket, signal to another process, mode/owner/attribute/time change,
+   IPC, namespace, keyring, BPF, io_uring, memfd or device node, among the
+   rest; and on x86_64 no x32-ABI call at all. The
    worker runs no cell as root or holding any effective capability, with a
    second thread left when it closes
    the sandbox (Landlock holds the closing thread and those it starts
@@ -270,8 +266,7 @@ What holds, per platform:
   hook off, and the app's sweep of the cell folders catches what native
   code could still make there; cells run. Not held: memory outside the
   address-space cap is bounded by the file and open-file caps (a cgroup
-  `memory.max` is not set), and the seccomp filter is a list of refused
-  calls, not an allow-list.
+  `memory.max` is not set).
 - **Windows and macOS:** the process, the limits and the hook only. Neither
   confines the worker's files and network at the OS level, so a cell that
   turns the hook off through raw memory reaches any file and the network,
@@ -433,7 +428,6 @@ planted under `notebook/` never puts a file from outside into the PDF.
   cell's run only.
 - The quarantine holds at most 1 GiB in all; past it a new Signex document
   stays where it is and is named.
-- A seccomp allow-list in place of the list of refused calls.
 - The published runtime: this build's pin table is empty until the release
   that publishes the download fills it, so Install Python runtime… says no
   runtime is published yet, and the download-and-install path has no test

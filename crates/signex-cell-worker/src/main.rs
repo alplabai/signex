@@ -12,6 +12,8 @@ mod hook;
 mod linux;
 mod paths;
 mod python;
+#[cfg(target_os = "linux")]
+mod seccomp;
 
 use std::io::{Read as _, Write as _};
 use std::process::ExitCode;
