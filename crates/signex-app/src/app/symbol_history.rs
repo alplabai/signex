@@ -16,7 +16,7 @@ use signex_library::{Symbol, SymbolFile};
 use super::SavePoint;
 use super::SymbolDraft;
 use super::documents::{FieldEditKey, SymbolDocument};
-use crate::library::editor::symbol::state::SymbolSelectionRecord;
+use crate::library::editor::symbol::SymbolSelectionRecord;
 
 /// One undo / redo step: the container and which symbol was active.
 #[derive(Debug, Clone)]

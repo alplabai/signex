@@ -9,8 +9,7 @@ use signex_library::{Symbol, SymbolFile, SymbolGraphic, SymbolGraphicKind, Symbo
 
 use super::SymbolDocument;
 use crate::library::editor::symbol::SymbolSelection;
-use crate::library::editor::symbol::state::FieldKey;
-use crate::library::editor::symbol::updates::apply_symbol_primitive_edit;
+use crate::library::editor::symbol::{FieldKey, apply_symbol_primitive_edit};
 use crate::library::messages::SymbolEditorMsg;
 
 fn pin(number: &str, x: f64) -> SymbolPin {

@@ -23,8 +23,7 @@ use crate::app::{FootprintDocument, Signex, TabInfo, TabKind};
 use crate::layout_probe::{lay_out_texts, messages_on_click, probe_points};
 use crate::library::editor::footprint::sketch_dispatch::apply_sketch_edit;
 use crate::library::editor::footprint::sketch_mode::{SketchCanvasMsg, SketchEdit};
-use crate::library::editor::footprint::state::sketch_overlay::ValueTarget;
-use crate::library::editor::footprint::updates::apply_footprint_primitive_edit;
+use crate::library::editor::footprint::{ValueTarget, apply_footprint_primitive_edit};
 use crate::library::messages::FootprintEditorMsg;
 use crate::panels::{FootprintEditorPanelContext, PanelPalette, SketchFixMsg};
 

@@ -34,3 +34,6 @@ pub use state::{
     PasteDraft, PasteField, PasteMode, PinTableMsg, PinTableUi, add_table_pin, apply_bulk,
     apply_paste, parse_mm, paste_preview, remove_pins,
 };
+/// The selection the undo history keeps beside each symbol snapshot, and the
+/// field key it names: Undo and Redo restore the selection.
+pub use state::{FieldKey, SymbolSelectionHistory, SymbolSelectionRecord};

@@ -329,7 +329,7 @@ pub struct SymbolEditorView {
     pub selected: Option<crate::library::editor::symbol::state::SymbolSelection>,
     /// The selection current when each draft undo / redo step was recorded,
     /// which Undo and Redo bring back (#3207).
-    pub selection_history: crate::library::editor::symbol::state::SymbolSelectionHistory,
+    pub selection_history: crate::library::editor::symbol::SymbolSelectionHistory,
     pub canvas_cache: iced::widget::canvas::Cache,
     /// Pan/zoom camera state — mirrors the schematic canvas so the
     /// user's viewport survives across tool / selection changes
