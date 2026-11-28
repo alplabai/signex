@@ -149,5 +149,8 @@ pub(super) fn selection_message(
             FootprintEditorMsg::ActiveBarSetSketchTool(SketchTool::RectPattern)
         }
         Pick::EditSketch => FootprintEditorMsg::SetMode(EditorMode::Sketch),
+        Pick::EditPadInSketch(pad_idx) => FootprintEditorMsg::PadLink(
+            crate::library::editor::footprint::state::PadLinkMsg::EditInSketchPressed { pad_idx },
+        ),
     }
 }

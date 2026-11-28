@@ -195,9 +195,10 @@ mod tests {
     }
 
     /// DECISIONS 2026-11-22, mockup row 190: a closed profile can take the
-    /// Pad role, as a custom pad, in one undo step.
+    /// Pad role in one undo step. Mockup row 219: a plain rectangle bakes
+    /// as a standard Rect pad, not a custom one.
     #[test]
-    fn a_closed_profile_takes_the_pad_role_as_a_custom_pad() {
+    fn a_closed_profile_takes_the_pad_role_and_a_plain_rectangle_bakes_as_rect() {
         let (mut editor, edges) = square();
         let before = editor.primitive().sketch.clone();
 
@@ -205,7 +206,7 @@ mod tests {
 
         let pads = &editor.primitive().pads;
         assert_eq!(pads.len(), 1);
-        assert!(matches!(pads[0].shape, LibPadShape::Custom(_)));
+        assert!(matches!(pads[0].shape, LibPadShape::Rect));
         assert_eq!(pads[0].position, [1.0, 1.0]);
         assert!(editor.undo(), "one undo step");
         assert_eq!(editor.primitive().sketch, before);

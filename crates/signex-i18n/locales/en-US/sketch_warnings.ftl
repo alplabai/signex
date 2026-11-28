@@ -26,6 +26,7 @@ sketch-warning-profile-pour = Pour
 sketch-warning-profile-mask-opening = Mask opening
 sketch-warning-profile-mask-exclude = Mask exclude
 sketch-warning-profile-paste-aperture = Paste aperture
+sketch-warning-profile-pad = Pad
 sketch-warning-courtyard-extra = entity { $entity }: CourtyardAttr ignored — only one courtyard polygon per footprint (first closed profile wins)
 sketch-warning-courtyard-circle = entity { $entity }: CourtyardAttr profile is a Circle — Circle profiles are not supported
 # $detail is the expression evaluator's own message.

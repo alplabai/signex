@@ -18,6 +18,7 @@ use signex_sketch::solver::FullSolveOutput;
 use super::links::{Basis, Expansion, Instance};
 use super::numbering::{derive_pad_number, derive_swept_pad_number};
 use crate::pad::bake_one_pad;
+use crate::pad_profile::refuses_profile;
 
 /// The pad an instance bakes from: `source` with the instance's override,
 /// if it has one, written over it.
@@ -99,6 +100,10 @@ pub(crate) fn bake_instances(
                 source.id,
             ),
         };
+        // An open or self-crossing profile bakes no instance (mockup row 219).
+        if refuses_profile(&attr, &number, sketch, solve, warnings) {
+            continue;
+        }
         ctx.array_index = Some(instance.index);
         let (dx, dy) = instance.place.offset_from(source.at);
         let mut baked = bake_one_pad(

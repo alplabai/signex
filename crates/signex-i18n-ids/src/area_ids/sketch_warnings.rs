@@ -18,6 +18,7 @@ define_ids! {
     SKETCH_WARNING_PROFILE_MASK_OPENING = "sketch-warning-profile-mask-opening";
     SKETCH_WARNING_PROFILE_MASK_EXCLUDE = "sketch-warning-profile-mask-exclude";
     SKETCH_WARNING_PROFILE_PASTE_APERTURE = "sketch-warning-profile-paste-aperture";
+    SKETCH_WARNING_PROFILE_PAD = "sketch-warning-profile-pad";
     SKETCH_WARNING_COURTYARD_EXTRA = "sketch-warning-courtyard-extra";
     SKETCH_WARNING_COURTYARD_CIRCLE = "sketch-warning-courtyard-circle";
     SKETCH_WARNING_CUTOUT_RADIUS_FAILED = "sketch-warning-cutout-radius-failed";

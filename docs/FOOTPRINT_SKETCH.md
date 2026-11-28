@@ -391,6 +391,26 @@ carries the pad, and its custom shape is traced from the loop. Picking Pad on
 any edge of the loop does the same, and an edge of that loop reads Pad. Another
 role on the loop removes the pad. A Point stays a simple pad.
 
+### Custom pads from profiles {#custom-pads-from-profiles}
+
+A custom pad shape is authored in sketch mode only (mockup row 219): the
+Pads view shows it as "Custom (from sketch)" and links to the profile, and no
+outline editor exists. What a profile pad bakes as:
+
+- A plain axis-aligned rectangle (four lines) bakes as a Rect pad at the
+  profile's centre, an axis-aligned slot (two lines, two arcs, the board's
+  slot rule) as an Oval pad. Any other outline, and a turned one, bakes as a
+  custom pad whose points are relative to the pad's own point.
+- A pattern of a profile pad bakes every instance with the source's outline,
+  moved by the pattern, as its own pad; "This pad" overrides apply as for any
+  patterned pad.
+- A profile that does not close, branches or crosses itself bakes no pad.
+  An open one gives one warning per gap naming its place, as the other
+  profiles do (`ProfileAttr::Pad`); a crossing one gives the custom-outline
+  fault.
+- Pad Actions ▸ Custom Pad selects the pad's source profile in sketch mode;
+  the profile and its pad are linked as in "Pads and the sketch".
+
 ## Parameters {#parameters}
 
 A sketch's parameters are named values its expressions read: dimensions,
