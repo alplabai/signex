@@ -70,6 +70,8 @@ pub enum RefusalKind {
     OtherProcess,
     /// A thread past [`MAX_CELL_THREADS`].
     TooManyThreads,
+    /// `os.rename` or `shutil.move` of a folder.
+    MoveFolder,
 }
 
 /// A refused access: what the cell called and why it was refused.
@@ -100,6 +102,7 @@ impl Refusal {
             }
             RefusalKind::OtherProcess => "cells cannot signal or limit a process",
             RefusalKind::TooManyThreads => "a cell cannot start more than 64 threads",
+            RefusalKind::MoveFolder => "cells cannot move or rename a folder",
         };
         format!("PermissionError: {why}.")
     }
@@ -242,7 +245,10 @@ impl SandboxPolicy {
                     return refuse(RefusalKind::OutsideProject, call);
                 }
                 let in_cell_folder = self.writable.iter().any(|root| inside(&path, root));
-                if in_cell_folder && !is_signex_document(&path, SIGNEX_EXTENSION_PREFIX) {
+                // Any part inside the project: a file in a `*.snxlib/` folder
+                // is a Signex document's too.
+                let parts = &path[self.project.len()..];
+                if in_cell_folder && !is_signex_document(parts, SIGNEX_EXTENSION_PREFIX) {
                     Ok(())
                 } else {
                     refuse(RefusalKind::WriteNotAllowed, call)
@@ -319,6 +325,18 @@ impl SandboxPolicy {
         {
             return Err(Refusal {
                 kind: RefusalKind::FolderHandle,
+                call: event.to_string(),
+            });
+        }
+        // Moving a folder moves every file in it, the person's chapters
+        // included, to paths the app does not know (review 4, major 5).
+        let moved_folder = (event == "os.rename" || event == "shutil.move")
+            && resolved
+                .first()
+                .is_some_and(|path| path != UNREADABLE && probe.is_folder(path));
+        if moved_folder {
+            return Err(Refusal {
+                kind: RefusalKind::MoveFolder,
                 call: event.to_string(),
             });
         }

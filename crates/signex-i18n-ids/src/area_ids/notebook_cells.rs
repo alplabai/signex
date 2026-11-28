@@ -59,7 +59,7 @@ define_ids! {
     NOTEBOOK_CELLS_WORKER_FIGURE_TOO_LARGE = "notebook-cells-worker-figure-too-large";
     NOTEBOOK_CELLS_WORKER_TOO_MANY_FIGURES = "notebook-cells-worker-too-many-figures";
     NOTEBOOK_CELLS_WORKER_MEMORY_CAP = "notebook-cells-worker-memory-cap";
-    NOTEBOOK_CELLS_WORKER_DOCUMENT_CHANGED = "notebook-cells-worker-document-changed";
+    NOTEBOOK_CELLS_WORKER_TOO_MANY_ENTRIES = "notebook-cells-worker-too-many-entries";
     NOTEBOOK_CELLS_WORKER_OVER_QUOTA = "notebook-cells-worker-over-quota";
     NOTEBOOK_CELLS_NO_CELL_HERE = "notebook-cells-no-cell-here";
     NOTEBOOK_CELLS_LABELLED = "notebook-cells-labelled";

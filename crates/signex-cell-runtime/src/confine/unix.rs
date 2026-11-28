@@ -12,12 +12,22 @@ type Resource = libc::__rlimit_resource_t;
 #[cfg(not(all(target_os = "linux", target_env = "gnu")))]
 type Resource = libc::c_int;
 
+/// The CPU seconds the start-up may use on top of the cell's.
+const START_UP_CPU_SECONDS: u32 = 60;
+
 pub(super) fn prepare(command: &mut Command, limits: &CellLimits, seconds: u32) {
     command.process_group(0);
     // `rlim_t` is a 64-bit count on every platform the runtime ships for.
     let memory = limits.memory_bytes as libc::rlim_t;
-    // CPU time backs the wall-clock limit the app keeps: one second more.
-    let cpu = libc::rlim_t::from(seconds.saturating_add(1));
+    // CPU time backs the wall-clock limit the app keeps: one second more,
+    // and room for the start-up (a first font-cache build), which the
+    // worker takes back when the sandbox closes: from then the cell has its
+    // own seconds (review 4, minor 5).
+    let cpu = libc::rlim_t::from(
+        seconds
+            .saturating_add(1)
+            .saturating_add(START_UP_CPU_SECONDS),
+    );
     let file = CellLimits::FILE_BYTES as libc::rlim_t;
     let open_files = CellLimits::OPEN_FILES as libc::rlim_t;
     // SAFETY: the closure runs in the child between fork and exec and only
@@ -155,11 +165,20 @@ pub(super) fn kill_group(group: u32) {
 /// killed (`SIGKILL`: the out-of-memory kill; the worker cannot send itself
 /// one, seccomp refuses `kill`) went past its memory cap; one that died of
 /// a fault or an abort crashed, and says so (security review 2, minor 15).
-pub(crate) fn limit_error(status: ExitStatus, limits: &CellLimits) -> Option<CellError> {
+/// `seconds` is the time the cell had (its own, or what was left of the
+/// run's) and `ran` how long the worker ran: a `SIGKILL` once that time
+/// was up is the CPU cap's hard limit (a cell that ignored `SIGXCPU`), not
+/// the memory cap (review 4, minor 5).
+pub(crate) fn limit_error(
+    status: ExitStatus,
+    limits: &CellLimits,
+    seconds: u32,
+    ran: std::time::Duration,
+) -> Option<CellError> {
+    let timed_out = Some(CellError::TimedOut { seconds });
     match status.signal()? {
-        libc::SIGXCPU => Some(CellError::TimedOut {
-            seconds: limits.cell_seconds,
-        }),
+        libc::SIGXCPU => timed_out,
+        libc::SIGKILL if ran.as_secs() >= u64::from(seconds) => timed_out,
         libc::SIGKILL => Some(CellError::Worker {
             problem: WorkerProblem::MemoryCap {
                 mib: limits.memory_bytes >> 20,
@@ -184,7 +203,8 @@ mod tests {
     #[test]
     fn a_crash_is_named_a_crash_and_a_kill_the_memory_cap() {
         let limits = CellLimits::DEFAULT;
-        let by = |signal: i32| limit_error(ExitStatus::from_raw(signal), &limits);
+        let early = std::time::Duration::from_secs(1);
+        let by = |signal: i32| limit_error(ExitStatus::from_raw(signal), &limits, 10, early);
         assert!(matches!(
             by(libc::SIGSEGV),
             Some(CellError::Worker {
@@ -204,6 +224,25 @@ mod tests {
             Some(CellError::TimedOut { .. })
         ));
         assert_eq!(by(libc::SIGTERM), None);
+    }
+
+    /// Review 4, minor 5: the time-out names the time the cell had (here a
+    /// run's last 3 s), and a kill once that time was up is the CPU cap's,
+    /// not the memory cap.
+    #[test]
+    fn a_kill_after_the_time_is_up_is_a_time_out_of_the_time_the_cell_had() {
+        let limits = CellLimits::DEFAULT;
+        let late = std::time::Duration::from_secs(4);
+        let kill = ExitStatus::from_raw(libc::SIGKILL);
+        assert_eq!(
+            limit_error(kill, &limits, 3, late),
+            Some(CellError::TimedOut { seconds: 3 })
+        );
+        let xcpu = ExitStatus::from_raw(libc::SIGXCPU);
+        assert_eq!(
+            limit_error(xcpu, &limits, 3, late),
+            Some(CellError::TimedOut { seconds: 3 })
+        );
     }
 
     /// Minor 7: a descriptor the app holds open without close-on-exec does

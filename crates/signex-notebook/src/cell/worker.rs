@@ -63,25 +63,30 @@ pub enum WorkerProblem {
     /// FIFO, a device or a socket (never the person's data) was removed; a
     /// Signex document was moved, never deleted, into the run's quarantine
     /// folder, since the person may have made it there while the cell ran;
-    /// one that could not be moved was left where it is.
-    #[error("{}", planted_sentence(.removed, .moved, .kept))]
+    /// one that could not be moved was left where it is. A Signex document
+    /// changed in place or gone cannot be undone here and is named. All in
+    /// one answer, so no part hides another (review 4, minor 1).
+    #[error("{}", planted_sentence(.removed, .moved, .kept, .changed, .gone))]
     Planted {
         removed: Vec<String>,
         moved: Vec<MovedFile>,
         kept: Vec<String>,
-    },
-    /// The run changed or removed a Signex document in its folders; that
-    /// cannot be undone here, so the cell fails and names each.
-    #[error("{}", touched_sentence(.changed, .removed))]
-    DocumentChanged {
+        #[serde(default)]
         changed: Vec<String>,
-        removed: Vec<String>,
+        #[serde(default)]
+        gone: Vec<String>,
     },
     /// The run wrote more than its folders may grow by.
     #[error(
         "the cell wrote more than {mib} MiB under notebook/ and .signex/cells/ and was stopped"
     )]
     OverQuota { mib: u64 },
+    /// The cell folders hold more entries than one look counts; nothing
+    /// runs until `folder` is cleared (review 4, minor 7).
+    #[error(
+        "{folder} holds too many files (more than {limit} in the cell folders) for cells to run"
+    )]
+    TooManyEntries { folder: String, limit: u64 },
 }
 
 /// Which output limit a cell's answer went past.
@@ -105,6 +110,21 @@ impl WorkerProblem {
             _ => "WorkerError",
         }
     }
+
+    /// Whether the worker itself may report this. A cell can write a reply
+    /// of its own (`os.write(1, ...)` then `os._exit(0)`), so the app takes
+    /// from the worker only what the worker makes; the rest (the sweep's
+    /// findings, the limits) the app makes itself (review 4, minor 2).
+    pub fn worker_may_send(&self) -> bool {
+        matches!(
+            self,
+            WorkerProblem::InsideWorker { .. }
+                | WorkerProblem::Privileged
+                | WorkerProblem::ThreadsLeft { .. }
+                | WorkerProblem::WeakLandlock
+                | WorkerProblem::LinkedFolder { .. }
+        )
+    }
 }
 
 fn output_sentence(what: OutputLimitKind, limit: u64) -> String {
@@ -121,23 +141,6 @@ fn output_sentence(what: OutputLimitKind, limit: u64) -> String {
     }
 }
 
-fn touched_sentence(changed: &[String], removed: &[String]) -> String {
-    let mut parts = Vec::new();
-    if !changed.is_empty() {
-        parts.push(format!(
-            "the cell changed a Signex document: {}",
-            changed.join(", ")
-        ));
-    }
-    if !removed.is_empty() {
-        parts.push(format!(
-            "a Signex document is gone after the cell ran: {}",
-            removed.join(", ")
-        ));
-    }
-    parts.join("; ")
-}
-
 /// A file the sweep moved out of the way: where it was and where it is.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MovedFile {
@@ -145,8 +148,26 @@ pub struct MovedFile {
     pub to: String,
 }
 
-fn planted_sentence(removed: &[String], moved: &[MovedFile], kept: &[String]) -> String {
+fn planted_sentence(
+    removed: &[String],
+    moved: &[MovedFile],
+    kept: &[String],
+    changed: &[String],
+    gone: &[String],
+) -> String {
     let mut parts = Vec::new();
+    if !changed.is_empty() {
+        parts.push(format!(
+            "the cell changed a Signex document: {}",
+            changed.join(", ")
+        ));
+    }
+    if !gone.is_empty() {
+        parts.push(format!(
+            "a Signex document is gone after the cell ran: {}",
+            gone.join(", ")
+        ));
+    }
     if !removed.is_empty() {
         parts.push(format!(
             "the cell made a link, FIFO or device, removed: {}",
@@ -170,4 +191,47 @@ fn planted_sentence(removed: &[String], moved: &[MovedFile], kept: &[String]) ->
         ));
     }
     parts.join("; ")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Review 4, minor 2: a reply a cell forged names no sweep finding or
+    /// limit of its own making; only the worker's own reasons pass.
+    #[test]
+    fn the_worker_may_send_only_its_own_reasons() {
+        let own = [
+            WorkerProblem::InsideWorker { why: "x".into() },
+            WorkerProblem::Privileged,
+            WorkerProblem::ThreadsLeft { count: 2 },
+            WorkerProblem::WeakLandlock,
+            WorkerProblem::LinkedFolder { path: "n".into() },
+        ];
+        assert!(own.iter().all(WorkerProblem::worker_may_send));
+        let not_its = [
+            WorkerProblem::Planted {
+                removed: vec![],
+                moved: vec![MovedFile {
+                    from: "a".into(),
+                    to: "/etc/passwd".into(),
+                }],
+                kept: vec![],
+                changed: vec![],
+                gone: vec![],
+            },
+            WorkerProblem::OverQuota { mib: 1 },
+            WorkerProblem::MemoryCap { mib: 1 },
+            WorkerProblem::OutputLimit {
+                what: OutputLimitKind::Text,
+                limit: 1,
+            },
+            WorkerProblem::NoConfinement,
+            WorkerProblem::TooManyEntries {
+                folder: "n".into(),
+                limit: 1,
+            },
+        ];
+        assert!(!not_its.iter().any(WorkerProblem::worker_may_send));
+    }
 }

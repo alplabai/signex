@@ -60,9 +60,11 @@ const PROCESS_EVENTS: [&str; 6] = [
 ];
 
 /// The `fcntl` commands that hand a file's signals to another process
-/// (`F_SETOWN`, `F_SETSIG`, `F_SETOWN_EX`): with `O_ASYNC` a write then
-/// signals the app (security review 3, blocker 2).
-pub const SIGNAL_OWNER_FCNTL: [i64; 3] = [8, 10, 15];
+/// (`F_SETOWN`, `F_SETSIG`, `F_SETOWN_EX`: with `O_ASYNC` a write then
+/// signals the app; security review 3, blocker 2), or reach past the cell
+/// otherwise: `F_SETLEASE` stalls the app's own open of a project file,
+/// `F_NOTIFY` signals on a folder's changes (review 4, nit).
+pub const SIGNAL_OWNER_FCNTL: [i64; 5] = [8, 10, 15, 1024, 1026];
 
 /// The `ioctl` requests that do the same (`FIOSETOWN`, `SIOCSPGRP`).
 pub const SIGNAL_OWNER_IOCTL: [i64; 2] = [0x8901, 0x8902];

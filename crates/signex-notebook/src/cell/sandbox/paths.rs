@@ -156,14 +156,17 @@ pub(super) fn inside(path: &[String], root: &[String]) -> bool {
     !root.is_empty() && path.starts_with(root)
 }
 
-/// Whether the last component of `path` is a Signex document: its
-/// extension starts with `snx`, in any case. Trailing dots and spaces are
-/// dropped first, as Windows drops them when it opens the file, and an
-/// NTFS stream (`x.snxsch:s`) still names the file.
-pub(super) fn is_signex_document(path: &[String], prefix: &str) -> bool {
-    let Some(name) = path.last() else {
-        return false;
-    };
+/// Whether `parts` (a path's parts inside the project) name a Signex
+/// document or lie inside one: any part whose extension starts with `snx`,
+/// in any case, so a file inside a `*.snxlib/` folder is one too (review 4,
+/// major 3). Trailing dots and spaces are dropped first, as Windows drops
+/// them when it opens the file, and an NTFS stream (`x.snxsch:s`) still
+/// names the file.
+pub(super) fn is_signex_document(parts: &[String], prefix: &str) -> bool {
+    parts.iter().any(|name| names_document(name, prefix))
+}
+
+fn names_document(name: &str, prefix: &str) -> bool {
     let name = name.trim_end_matches(['.', ' ']);
     let name = name.split(':').next().unwrap_or(name);
     name.rsplit_once('.')

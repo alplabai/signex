@@ -451,6 +451,9 @@ fn handing_a_files_signals_to_a_process_is_refused() {
         ("fcntl.fcntl", "8"),
         ("fcntl.fcntl", "10"),
         ("fcntl.fcntl", "15"),
+        // F_SETLEASE and F_NOTIFY (review 4, nit).
+        ("fcntl.fcntl", "1024"),
+        ("fcntl.fcntl", "1026"),
         ("fcntl.ioctl", "35073"),
         ("fcntl.ioctl", "35074"),
         ("fcntl.fcntl", "<a command the hook cannot read>"),
@@ -482,5 +485,73 @@ fn a_cell_starts_at_most_64_threads() {
     assert!(
         crate::cell::rules_on(THREAD_EVENT),
         "the hook sees each one"
+    );
+}
+
+/// Review 4, major 3: a file inside a folder named `*.snx*` belongs to a
+/// Signex document: not written, in any case or Windows form.
+#[test]
+fn a_file_inside_a_signex_document_folder_is_not_written() {
+    let mut probe = TableProbe::project();
+    probe.folder("/work/buck-3v3/notebook/parts.snxlib");
+    probe.folder("/work/buck-3v3/notebook/c.SNXQ");
+    probe.folder("/work/buck-3v3/notebook/c.SNXQ.");
+    for path in [
+        "notebook/parts.snxlib/f0",
+        "notebook/c.SNXQ/f0",
+        "notebook/c.SNXQ./f1",
+    ] {
+        assert_eq!(
+            raw(&probe, "open", &[path, "wb", "577"]),
+            Some(RefusalKind::WriteNotAllowed),
+            "{path}"
+        );
+    }
+    // Reading it stays allowed, and a plain folder is still written.
+    assert_eq!(
+        raw(&probe, "open", &["notebook/parts.snxlib/f0", "rb", "0"]),
+        None
+    );
+    assert_eq!(
+        raw(&probe, "open", &["notebook/plots.csv", "w", "577"]),
+        None
+    );
+    // The project folder's own name does not count.
+    let named = SandboxPolicy::new("/work/board.snxprj-files");
+    assert!(
+        named
+            .check_event(
+                "open",
+                &args(&["/work/board.snxprj-files/notebook/a.csv", "w"])
+            )
+            .is_ok()
+    );
+}
+
+/// Review 4, major 5: renaming or moving a folder (a chapters folder) is
+/// refused; a file still moves.
+#[test]
+fn renaming_a_folder_is_refused() {
+    let mut probe = TableProbe::project();
+    probe.folder("/work/buck-3v3/notebook/chapters");
+    probe.file("/work/buck-3v3/notebook/a.csv");
+    for event in ["os.rename", "shutil.move"] {
+        assert_eq!(
+            raw(
+                &probe,
+                event,
+                &["notebook/chapters", "notebook/zz", "-1", "-1"]
+            ),
+            Some(RefusalKind::MoveFolder),
+            "{event}"
+        );
+    }
+    assert_eq!(
+        raw(
+            &probe,
+            "os.rename",
+            &["notebook/a.csv", "notebook/b.csv", "-1", "-1"]
+        ),
+        None
     );
 }

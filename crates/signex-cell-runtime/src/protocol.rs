@@ -24,6 +24,11 @@ pub struct WorkerRequest {
     /// (links resolved) and the runtime's own folder.
     pub roots: PolicyRoots,
     pub limits: CellLimits,
+    /// The CPU seconds the cell has, counted from when the sandbox closes
+    /// (the start-up's own CPU time is not the cell's; review 4, minor 5);
+    /// 0 leaves the limit the app set.
+    #[serde(default)]
+    pub cpu_seconds: u32,
 }
 
 /// What the cell gave.
@@ -54,6 +59,7 @@ mod tests {
             }],
             roots: policy.roots().clone(),
             limits: CellLimits::DEFAULT,
+            cpu_seconds: 10,
         };
         let json = serde_json::to_string(&request).unwrap();
         let back: WorkerRequest = serde_json::from_str(&json).unwrap();

@@ -45,6 +45,16 @@ const PROT_EXEC: u64 = libc::PROT_EXEC as u64;
 /// `CLONE_THREAD`, the bit that makes a `clone` a thread of this process.
 const CLONE_THREAD: u64 = libc::CLONE_THREAD as u64;
 
+/// `setpriority`'s `which` for one process, and `ioprio_set`'s.
+const PRIO_PROCESS: u64 = 0;
+const IOPRIO_WHO_PROCESS: u64 = 1;
+
+/// Syscalls `libc` does not name on every arch; the numbers are the same
+/// on every arch (the unified table, Linux 6.6 and 6.13).
+const SYS_FCHMODAT2: i64 = 452;
+const SYS_SETXATTRAT: i64 = 463;
+const SYS_REMOVEXATTRAT: i64 = 466;
+
 pub(crate) fn close(request: &WorkerRequest) -> Result<(), WorkerProblem> {
     if is_privileged() {
         return Err(WorkerProblem::Privileged);
@@ -54,8 +64,38 @@ pub(crate) fn close(request: &WorkerRequest) -> Result<(), WorkerProblem> {
         let count = threads.and_then(|n| u64::try_from(n).ok()).unwrap_or(0);
         return Err(WorkerProblem::ThreadsLeft { count });
     }
+    lower_cpu_limit(request.cpu_seconds);
     restrict_files(request)?;
     restrict_syscalls().map_err(|why| WorkerProblem::InsideWorker { why })
+}
+
+/// From now on the cell has `seconds` of CPU (and one more before the
+/// kernel's kill), counted from the CPU the start-up already used, never
+/// past the limit the app set. 0 leaves that limit.
+fn lower_cpu_limit(seconds: u32) {
+    if seconds == 0 {
+        return;
+    }
+    // SAFETY: getrusage and getrlimit fill the structs they are handed.
+    let (used, current) = unsafe {
+        let mut usage: libc::rusage = std::mem::zeroed();
+        libc::getrusage(libc::RUSAGE_SELF, &raw mut usage);
+        let mut current: libc::rlimit = std::mem::zeroed();
+        libc::getrlimit(libc::RLIMIT_CPU, &raw mut current);
+        let used = usage.ru_utime.tv_sec + usage.ru_stime.tv_sec + 1;
+        (u64::try_from(used).unwrap_or(0), current)
+    };
+    let soft = used.saturating_add(u64::from(seconds)).saturating_add(1);
+    let hard = soft.saturating_add(1).min(current.rlim_max);
+    let limit = libc::rlimit {
+        rlim_cur: soft.min(hard),
+        rlim_max: hard,
+    };
+    // SAFETY: setrlimit reads the struct; lowering a limit needs no right.
+    // If it fails the app's (higher) limit stands: never looser than set.
+    unsafe {
+        libc::setrlimit(libc::RLIMIT_CPU, &raw const limit);
+    }
 }
 
 /// Root, or a process holding any effective capability (an ambient
@@ -250,6 +290,56 @@ pub(crate) fn deny_rules() -> Result<BTreeMap<i64, Vec<SeccompRule>>, String> {
         libc::SYS_rt_tgsigqueueinfo,
         #[cfg(target_arch = "x86_64")]
         libc::SYS_uselib,
+        // The mode, owner, extended attributes and times of any file the
+        // person owns: Landlock does not hold them (review 4, major 4).
+        libc::SYS_fchmod,
+        libc::SYS_fchmodat,
+        SYS_FCHMODAT2,
+        #[cfg(target_arch = "x86_64")]
+        libc::SYS_chmod,
+        libc::SYS_fchown,
+        libc::SYS_fchownat,
+        #[cfg(target_arch = "x86_64")]
+        libc::SYS_chown,
+        #[cfg(target_arch = "x86_64")]
+        libc::SYS_lchown,
+        libc::SYS_setxattr,
+        libc::SYS_lsetxattr,
+        libc::SYS_fsetxattr,
+        libc::SYS_removexattr,
+        libc::SYS_lremovexattr,
+        libc::SYS_fremovexattr,
+        SYS_SETXATTRAT,
+        SYS_REMOVEXATTRAT,
+        libc::SYS_utimensat,
+        #[cfg(target_arch = "x86_64")]
+        libc::SYS_utimes,
+        #[cfg(target_arch = "x86_64")]
+        libc::SYS_futimesat,
+        #[cfg(target_arch = "x86_64")]
+        libc::SYS_utime,
+        // System V IPC and POSIX message queues reach the app's and the
+        // desktop's (X11 shared memory), and a queue outlives the worker;
+        // page migration of another process (review 4, minor 4).
+        libc::SYS_shmget,
+        libc::SYS_shmctl,
+        libc::SYS_shmdt,
+        libc::SYS_semget,
+        libc::SYS_semctl,
+        libc::SYS_semop,
+        libc::SYS_semtimedop,
+        libc::SYS_msgget,
+        libc::SYS_msgctl,
+        libc::SYS_msgsnd,
+        libc::SYS_msgrcv,
+        libc::SYS_mq_open,
+        libc::SYS_mq_unlink,
+        libc::SYS_mq_timedsend,
+        libc::SYS_mq_timedreceive,
+        libc::SYS_mq_notify,
+        libc::SYS_mq_getsetattr,
+        libc::SYS_migrate_pages,
+        libc::SYS_move_pages,
     ];
     let mut rules: BTreeMap<i64, Vec<SeccompRule>> =
         always.into_iter().map(|call| (call, Vec::new())).collect();
@@ -288,9 +378,24 @@ pub(crate) fn deny_rules() -> Result<BTreeMap<i64, Vec<SeccompRule>>, String> {
     ] {
         rules.insert(call, vec![when(0, SeccompCmpOp::Ne, 0)?]);
     }
-    for call in [libc::SYS_setpriority, libc::SYS_ioprio_set] {
-        rules.insert(call, vec![when(1, SeccompCmpOp::Ne, 0)?]);
-    }
+    // Priority and I/O priority: only of the worker itself, its `which`
+    // the process and its `who` 0; any other is a group or every process
+    // of the person (`PRIO_USER`), refused (two rules, either refuses;
+    // review 4, major 1).
+    rules.insert(
+        libc::SYS_setpriority,
+        vec![
+            when(0, SeccompCmpOp::Ne, PRIO_PROCESS)?,
+            when(1, SeccompCmpOp::Ne, 0)?,
+        ],
+    );
+    rules.insert(
+        libc::SYS_ioprio_set,
+        vec![
+            when(0, SeccompCmpOp::Ne, IOPRIO_WHO_PROCESS)?,
+            when(1, SeccompCmpOp::Ne, 0)?,
+        ],
+    );
     // W^X: no mapping made or turned executable (the protection is the
     // third argument of all three).
     for call in [libc::SYS_mmap, libc::SYS_mprotect, libc::SYS_pkey_mprotect] {
@@ -517,6 +622,17 @@ mod tests {
             "sched_setaffinity on the parent refused",
             "an x32 call refused",
             "ioctl(FIOSETOWN) refused",
+            "setpriority(PRIO_USER, 0) refused",
+            "setpriority(PRIO_PROCESS, 0) on itself allowed",
+            "ioprio_set(IOPRIO_WHO_USER, 0) refused",
+            "fchmod refused",
+            "fchmodat refused",
+            "utimensat refused",
+            "fsetxattr refused",
+            "shmget refused",
+            "mq_open refused",
+            "migrate_pages on the parent refused",
+            "fcntl(F_SETLEASE) refused",
         ];
         for (bit, name) in names.iter().enumerate() {
             assert!(passed & (1 << bit) != 0, "{name} (passed {passed:#x})");
@@ -648,6 +764,72 @@ mod tests {
                 15,
                 refused(i64::from(libc::ioctl(fds[0], 0x8901, &raw const parent))),
             );
+            // Review 4: priority of the person's every process, modes,
+            // times, attributes, IPC, page migration, leases.
+            let nice = libc::getpriority(libc::PRIO_PROCESS, 0);
+            mark(
+                16,
+                refused(libc::syscall(libc::SYS_setpriority, 2, 0, nice)),
+            );
+            mark(17, libc::syscall(libc::SYS_setpriority, 0, 0, nice) == 0);
+            mark(18, refused(libc::syscall(libc::SYS_ioprio_set, 3, 0, 0)));
+            mark(19, refused(libc::syscall(libc::SYS_fchmod, fds[0], 0o600)));
+            mark(
+                20,
+                refused(libc::syscall(
+                    libc::SYS_fchmodat,
+                    libc::AT_FDCWD,
+                    c"/".as_ptr(),
+                    0o755,
+                    0,
+                )),
+            );
+            mark(
+                21,
+                refused(libc::syscall(
+                    libc::SYS_utimensat,
+                    fds[0],
+                    std::ptr::null::<u8>(),
+                    std::ptr::null::<u8>(),
+                    0,
+                )),
+            );
+            mark(
+                22,
+                refused(libc::syscall(
+                    libc::SYS_fsetxattr,
+                    fds[0],
+                    c"user.x".as_ptr(),
+                    c"v".as_ptr(),
+                    1_usize,
+                    0,
+                )),
+            );
+            mark(
+                23,
+                refused(libc::syscall(libc::SYS_shmget, 0, 4096_usize, 0o600)),
+            );
+            mark(
+                24,
+                refused(libc::syscall(
+                    libc::SYS_mq_open,
+                    c"signex-test".as_ptr(),
+                    libc::O_RDONLY,
+                    0,
+                    std::ptr::null::<u8>(),
+                )),
+            );
+            mark(
+                25,
+                refused(libc::syscall(
+                    libc::SYS_migrate_pages,
+                    parent,
+                    0_usize,
+                    std::ptr::null::<u8>(),
+                    std::ptr::null::<u8>(),
+                )),
+            );
+            mark(26, refused(i64::from(libc::fcntl(fds[0], 1024, 0))));
             let bytes = passed.to_ne_bytes();
             libc::write(out, bytes.as_ptr().cast(), 4);
             libc::_exit(0);

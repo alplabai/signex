@@ -81,14 +81,14 @@ notebook-cells-worker-planted = { $moved ->
 }{ $removed ->
     [0] {""}
    *[other] {" "}The cell made { $removed } links, FIFOs or devices, which cells may not make; removed: { $removed_paths }.
-}
-notebook-cells-worker-document-changed = { $changed ->
+}{ $changed ->
     [0] {""}
-   *[other] A cell changed { $changed } Signex documents: { $changed_paths }.
-}{ $removed ->
+   *[other] {" "}A cell changed { $changed } Signex documents: { $changed_paths }.
+}{ $gone ->
     [0] {""}
-   *[other] {" "}{ $removed } Signex documents are gone after the cell ran: { $removed_paths }.
+   *[other] {" "}{ $gone } Signex documents are gone after the cell ran: { $gone_paths }.
 }
+notebook-cells-worker-too-many-entries = { $folder } holds more than { $limit } files for the cell folders to be checked, so cells do not run until it is cleared.
 notebook-cells-worker-privileged = Cells do not run as root or with raised privileges: the limits would not hold the worker.
 notebook-cells-worker-threads-left = The worker still had { $count } threads when it closed the sandbox, where it must have one; the cell did not run.
 notebook-cells-worker-weak-landlock = This computer's Landlock does not hold the cell's files in full (it needs Linux 6.2 or later), so the cell did not run.

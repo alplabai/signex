@@ -91,6 +91,8 @@ pub(crate) fn attach(_child: &Child, _limits: &CellLimits) -> std::io::Result<Gu
 pub(crate) fn limit_error(
     _status: std::process::ExitStatus,
     _limits: &CellLimits,
+    _seconds: u32,
+    _ran: std::time::Duration,
 ) -> Option<signex_notebook::cell::CellError> {
     None
 }

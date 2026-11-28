@@ -175,6 +175,7 @@ impl ProcessRunner {
             inputs: run.inputs.to_vec(),
             roots,
             limits: self.limits,
+            cpu_seconds: seconds,
         };
         let before = sweep::look(&project);
         let baseline = *self.baseline.get_or_init(|| before.bytes);
@@ -288,6 +289,16 @@ impl ProcessRunner {
         match serde_json::from_slice::<WorkerReply>(&bytes) {
             Ok(reply) if reply.protocol == WORKER_PROTOCOL => {
                 let mut output = reply.output;
+                // A cell can forge the reply; a reason only the app makes
+                // (a sweep finding, a limit) is not the worker's to send.
+                if let Some(CellError::Worker { problem }) = &output.error
+                    && !problem.worker_may_send()
+                {
+                    return Err(WorkerProblem::OtherProtocol {
+                        found: reply.protocol,
+                        expected: WORKER_PROTOCOL,
+                    });
+                }
                 enforce_caps(&mut output, &self.limits);
                 Ok(output)
             }
@@ -295,7 +306,14 @@ impl ProcessRunner {
                 found: reply.protocol,
                 expected: WORKER_PROTOCOL,
             }),
-            Err(_) => Ok(ended_without_reply(status, &stderr, &self.limits)),
+            Err(_) => {
+                let ending = Ending {
+                    status,
+                    seconds,
+                    ran: started.elapsed(),
+                };
+                Ok(ended_without_reply(&ending, &stderr, &self.limits))
+            }
         }
     }
 
@@ -430,14 +448,23 @@ fn worker_failed(problem: WorkerProblem) -> RunOutput {
     failed(CellError::Worker { problem })
 }
 
+/// How a worker that gave no answer ended: its status, the time the cell
+/// had and how long it ran.
+struct Ending {
+    status: std::process::ExitStatus,
+    seconds: u32,
+    ran: Duration,
+}
+
 /// A worker that ended with no answer: past its CPU or memory limit, or
 /// crashed.
 fn ended_without_reply(
-    status: std::process::ExitStatus,
+    ending: &Ending,
     stderr: &Arc<Mutex<Vec<u8>>>,
     limits: &CellLimits,
 ) -> RunOutput {
-    if let Some(error) = confine::limit_error(status, limits) {
+    let status = ending.status;
+    if let Some(error) = confine::limit_error(status, limits, ending.seconds, ending.ran) {
         return failed(error);
     }
     let kept = stderr.lock().unwrap_or_else(PoisonError::into_inner);

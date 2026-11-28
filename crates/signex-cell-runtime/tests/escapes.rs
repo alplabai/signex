@@ -804,3 +804,59 @@ fn threads_run_up_to_the_cap_and_start_no_process() {
         "a thread started a process: {from_thread:?}"
     );
 }
+
+/// Review 4, majors 1 and 4: the person's files' modes, times and
+/// attributes, and every process's priority, are not a cell's to change;
+/// `shutil.copyfile` works where `shutil.copy` (which copies the mode)
+/// does not.
+#[cfg(target_os = "linux")]
+#[test]
+fn modes_times_and_priorities_are_refused_by_the_os() {
+    let rt = needs_runtime!("modes_times_and_priorities_are_refused_by_the_os");
+    let project = Project::new();
+    std::fs::write(project.path("notebook/a.csv"), "t,v\n").unwrap();
+    for source in [
+        "import os\nos.chmod('notebook/a.csv', 0)",
+        "import os\nos.utime('notebook/a.csv', (0, 0))",
+        "import os\nos.setxattr('notebook/a.csv', 'user.x', b'1')",
+        "import os\nos.setpriority(os.PRIO_USER, 0, 19)",
+        "import shutil\nshutil.copy('notebook/a.csv', 'notebook/b.csv')",
+    ] {
+        assert_failed(&run(rt.clone(), &project, source));
+    }
+    let copied = run(
+        rt,
+        &project,
+        "import shutil\nshutil.copyfile('notebook/a.csv', 'notebook/c.csv')\nprint('ok')",
+    );
+    assert_eq!(copied.error, None, "{copied:?}");
+    use std::os::unix::fs::PermissionsExt as _;
+    let mode = std::fs::metadata(project.path("notebook/a.csv"))
+        .unwrap()
+        .permissions()
+        .mode();
+    assert_ne!(mode & 0o777, 0, "the mode was not changed");
+}
+
+/// Review 4, majors 3 and 5: nothing is written inside a folder named
+/// `*.snx*`, and no folder is renamed.
+#[test]
+fn a_signex_document_folder_and_a_folder_rename_are_refused() {
+    let rt = needs_runtime!("a_signex_document_folder_and_a_folder_rename_are_refused");
+    let project = Project::new();
+    std::fs::create_dir_all(project.path("notebook/c.snxq")).unwrap();
+    std::fs::create_dir_all(project.path("notebook/chapters")).unwrap();
+    let fill = run(
+        rt.clone(),
+        &project,
+        "open('notebook/c.snxq/f0', 'wb').write(b'x')",
+    );
+    assert_refused(&fill, RefusalKind::WriteNotAllowed);
+    let rename = run(
+        rt,
+        &project,
+        "import os\nos.rename('notebook/chapters', 'notebook/zz')",
+    );
+    assert_refused(&rename, RefusalKind::MoveFolder);
+    assert!(project.path("notebook/chapters").exists());
+}

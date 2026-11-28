@@ -52,62 +52,97 @@ struct Mark {
     identity: u64,
 }
 
+/// The most the quarantine may hold, all runs together; a document past it
+/// is left where it is and named (review 4, minor 3).
+pub const QUARANTINE_BYTES: u64 = 1 << 30;
+
 /// The cell folders as a run found them.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct Snapshot {
     marks: BTreeMap<PathBuf, Mark>,
-    /// The bytes of every regular file.
+    /// The bytes of every regular file under the write folders and the
+    /// quarantine: a document moved to the quarantine still counts.
     pub(crate) bytes: u64,
-    /// The walk stopped at [`MAX_ENTRIES`].
-    pub(crate) cut: bool,
+    /// The quarantine's share of [`Self::bytes`].
+    pub(crate) quarantine_bytes: u64,
+    /// The folder the walk was in when it stopped at [`MAX_ENTRIES`].
+    pub(crate) cut: Option<PathBuf>,
 }
 
-/// The cell folders of `project` now.
+/// The cell folders of `project` now, and the quarantine's bytes.
 pub(crate) fn look(project: &Path) -> Snapshot {
     let mut snapshot = Snapshot::default();
     let mut seen = 0usize;
     for folder in CELL_WRITE_FOLDERS {
-        walk(&project.join(folder), &mut snapshot, &mut seen);
+        let mut walk = Walk {
+            snapshot: &mut snapshot,
+            seen: &mut seen,
+            mark: true,
+        };
+        walk.folder(&project.join(folder), false);
     }
+    let before = snapshot.bytes;
+    let mut walk = Walk {
+        snapshot: &mut snapshot,
+        seen: &mut seen,
+        mark: false,
+    };
+    walk.folder(&project.join(QUARANTINE), false);
+    snapshot.quarantine_bytes = snapshot.bytes.saturating_sub(before);
     snapshot
 }
 
-/// Every entry under `dir`, none skipped: every byte under the write roots
-/// counts.
-fn walk(dir: &Path, snapshot: &mut Snapshot, seen: &mut usize) {
-    let Ok(entries) = std::fs::read_dir(dir) else {
-        return;
-    };
-    for entry in entries.flatten() {
-        *seen += 1;
-        if *seen > MAX_ENTRIES {
-            snapshot.cut = true;
+/// One walk: every entry under a folder, none skipped, inside a Signex
+/// document's folder too (review 4, major 3).
+struct Walk<'a> {
+    snapshot: &'a mut Snapshot,
+    seen: &'a mut usize,
+    /// Whether entries are marked (the write folders) or only counted
+    /// (the quarantine).
+    mark: bool,
+}
+
+impl Walk<'_> {
+    fn folder(&mut self, dir: &Path, in_document: bool) {
+        let Ok(entries) = std::fs::read_dir(dir) else {
             return;
-        }
-        let path = entry.path();
-        let Ok(meta) = std::fs::symlink_metadata(&path) else {
-            continue;
         };
-        let kind = kind_of(&path, &meta);
-        if meta.is_file() {
-            snapshot.bytes = snapshot.bytes.saturating_add(meta.len());
-        }
-        if let Some(kind) = kind {
-            let mark = Mark {
-                kind,
-                len: meta.len(),
-                modified: meta.modified().ok(),
-                identity: identity(&meta),
+        for entry in entries.flatten() {
+            *self.seen += 1;
+            if *self.seen > MAX_ENTRIES {
+                if self.snapshot.cut.is_none() {
+                    self.snapshot.cut = Some(dir.to_path_buf());
+                }
+                return;
+            }
+            let path = entry.path();
+            let Ok(meta) = std::fs::symlink_metadata(&path) else {
+                continue;
             };
-            snapshot.marks.insert(path.clone(), mark);
-        }
-        if meta.is_dir() && kind != Some(Kind::Document) {
-            walk(&path, snapshot, seen);
+            let kind = kind_of(&path, &meta, in_document);
+            if meta.is_file() {
+                self.snapshot.bytes = self.snapshot.bytes.saturating_add(meta.len());
+            }
+            if let Some(kind) = kind.filter(|_| self.mark) {
+                // A folder changes as files come and go in it; its files
+                // are marked each, so only its being there is.
+                let file = !meta.is_dir();
+                let mark = Mark {
+                    kind,
+                    len: if file { meta.len() } else { 0 },
+                    modified: meta.modified().ok().filter(|_| file),
+                    identity: identity(&meta),
+                };
+                self.snapshot.marks.insert(path.clone(), mark);
+            }
+            if meta.is_dir() {
+                self.folder(&path, kind == Some(Kind::Document));
+            }
         }
     }
 }
 
-fn kind_of(path: &Path, meta: &std::fs::Metadata) -> Option<Kind> {
+fn kind_of(path: &Path, meta: &std::fs::Metadata, in_document: bool) -> Option<Kind> {
     let file_type = meta.file_type();
     if file_type.is_symlink() {
         return Some(Kind::Link);
@@ -115,7 +150,34 @@ fn kind_of(path: &Path, meta: &std::fs::Metadata) -> Option<Kind> {
     if is_special(&file_type) {
         return Some(Kind::Special);
     }
-    names_document(path).then_some(Kind::Document)
+    (in_document || names_document(path)).then_some(Kind::Document)
+}
+
+/// Whether `size` more bytes fit a quarantine holding `quarantined`.
+fn fits_quarantine(quarantined: u64, size: u64) -> bool {
+    quarantined.saturating_add(size) <= QUARANTINE_BYTES
+}
+
+/// The bytes of the regular files under `path` (a file or a folder),
+/// through no link.
+fn tree_bytes(path: &Path) -> u64 {
+    let Ok(meta) = std::fs::symlink_metadata(path) else {
+        return 0;
+    };
+    if meta.is_file() {
+        return meta.len();
+    }
+    if !meta.is_dir() {
+        return 0;
+    }
+    std::fs::read_dir(path)
+        .map(|entries| {
+            entries
+                .flatten()
+                .map(|entry| tree_bytes(&entry.path()))
+                .fold(0_u64, u64::saturating_add)
+        })
+        .unwrap_or(0)
 }
 
 #[cfg(unix)]
@@ -198,7 +260,7 @@ pub(crate) fn sweep(
     };
     let (mut removed, mut moved, mut kept, mut changed) = (vec![], vec![], vec![], vec![]);
     // A document gone after the run (removed, or renamed by native code).
-    let gone: Vec<String> = before
+    let mut gone: Vec<String> = before
         .marks
         .iter()
         .filter(|(path, mark)| {
@@ -206,8 +268,24 @@ pub(crate) fn sweep(
         })
         .map(|(path, _)| path.display().to_string())
         .collect();
+    // Paths come parent first: what is inside a folder already moved went
+    // with it.
+    let mut moved_folders: Vec<PathBuf> = Vec::new();
+    let mut quarantined = after.quarantine_bytes;
     for (path, mark) in &after.marks {
+        if moved_folders.iter().any(|folder| path.starts_with(folder)) {
+            continue;
+        }
         match before.marks.get(path) {
+            // A document replaced by a link, a FIFO or a device at the same
+            // path: the stand-in goes, the document is gone (minor 8).
+            Some(was) if was.kind == Kind::Document && mark.kind != Kind::Document => {
+                let _removed = std::fs::remove_file(path);
+                removed.push(path.display().to_string());
+                if !is_protected(path) {
+                    gone.push(path.display().to_string());
+                }
+            }
             Some(was) if was != mark && mark.kind == Kind::Document => {
                 if !is_protected(path) {
                     changed.push(path.display().to_string());
@@ -218,12 +296,18 @@ pub(crate) fn sweep(
                 if is_protected(path) {
                     continue;
                 }
-                match quarantine(project, run, path) {
-                    Ok(to) => moved.push(MovedFile {
-                        from: path.display().to_string(),
-                        to: to.display().to_string(),
-                    }),
-                    Err(_) => kept.push(path.display().to_string()),
+                let size = tree_bytes(path);
+                let fits = fits_quarantine(quarantined, size);
+                match fits.then(|| quarantine(project, run, path)) {
+                    Some(Ok(to)) => {
+                        quarantined = quarantined.saturating_add(size);
+                        moved_folders.push(path.clone());
+                        moved.push(MovedFile {
+                            from: path.display().to_string(),
+                            to: to.display().to_string(),
+                        });
+                    }
+                    Some(Err(_)) | None => kept.push(path.display().to_string()),
                 }
             }
             None => {
@@ -233,17 +317,19 @@ pub(crate) fn sweep(
             }
         }
     }
-    if !(removed.is_empty() && moved.is_empty() && kept.is_empty()) {
+    // Every list in one answer, so a planted file does not hide a document
+    // changed or removed (minor 1).
+    let any = [&removed, &kept, &changed, &gone]
+        .iter()
+        .any(|list| !list.is_empty())
+        || !moved.is_empty();
+    if any {
         return Some(WorkerProblem::Planted {
             removed,
             moved,
             kept,
-        });
-    }
-    if !(changed.is_empty() && gone.is_empty()) {
-        return Some(WorkerProblem::DocumentChanged {
             changed,
-            removed: gone,
+            gone,
         });
     }
     over_quota(baseline, &after)
@@ -278,8 +364,14 @@ fn quarantine(project: &Path, run: &str, path: &Path) -> std::io::Result<PathBuf
 
 /// The run's folders grew past their quota (or could not be counted).
 pub(crate) fn over_quota(baseline: u64, now: &Snapshot) -> Option<WorkerProblem> {
+    if let Some(folder) = &now.cut {
+        return Some(WorkerProblem::TooManyEntries {
+            folder: folder.display().to_string(),
+            limit: MAX_ENTRIES as u64,
+        });
+    }
     let grown = now.bytes.saturating_sub(baseline);
-    (now.cut || grown > CellLimits::WRITE_GROWTH_BYTES).then_some(WorkerProblem::OverQuota {
+    (grown > CellLimits::WRITE_GROWTH_BYTES).then_some(WorkerProblem::OverQuota {
         mib: CellLimits::WRITE_GROWTH_BYTES >> 20,
     })
 }
@@ -326,6 +418,7 @@ mod tests {
             removed,
             moved,
             kept,
+            ..
         }) = &problem
         else {
             panic!("not named: {problem:?}");
@@ -369,10 +462,103 @@ mod tests {
         std::fs::remove_file(&chapter).unwrap();
         let problem = swept(&dir, &before);
         assert!(
-            matches!(&problem, Some(WorkerProblem::DocumentChanged { changed, removed })
-                if changed.is_empty() && removed == &[chapter.display().to_string()]),
+            matches!(&problem, Some(WorkerProblem::Planted { changed, gone, .. })
+                if changed.is_empty() && gone == &[chapter.display().to_string()]),
             "{problem:?}"
         );
+    }
+
+    /// Review 4, minor 1: a planted file does not hide a document changed
+    /// or gone in the same run: one answer names all.
+    #[cfg(unix)]
+    #[test]
+    fn every_finding_of_a_run_is_named_together() {
+        let dir = project();
+        let sheet = dir.path().join("notebook/board.snxsch");
+        let chapter = dir.path().join("notebook/power.snxnbk");
+        std::fs::write(&sheet, "sheet\n").unwrap();
+        std::fs::write(&chapter, "= Power\n").unwrap();
+        let before = look(dir.path());
+        std::fs::write(&sheet, "sheet, changed\n").unwrap();
+        std::fs::remove_file(&chapter).unwrap();
+        std::os::unix::fs::symlink("/etc/passwd", dir.path().join("notebook/k.png")).unwrap();
+        let problem = swept(&dir, &before);
+        assert!(
+            matches!(&problem, Some(WorkerProblem::Planted { removed, changed, gone, .. })
+                if removed.len() == 1 && changed.len() == 1 && gone.len() == 1),
+            "{problem:?}"
+        );
+    }
+
+    /// Review 4, minor 8: a document replaced by a link at its path: the
+    /// link goes and the document is named gone.
+    #[cfg(unix)]
+    #[test]
+    fn a_document_replaced_by_a_link_is_named_gone() {
+        let dir = project();
+        let sheet = dir.path().join("notebook/board.snxsch");
+        std::fs::write(&sheet, "sheet\n").unwrap();
+        let before = look(dir.path());
+        std::fs::remove_file(&sheet).unwrap();
+        std::os::unix::fs::symlink("/etc/passwd", &sheet).unwrap();
+        let problem = swept(&dir, &before);
+        assert!(
+            matches!(&problem, Some(WorkerProblem::Planted { removed, gone, .. })
+                if removed.len() == 1 && gone.len() == 1),
+            "{problem:?}"
+        );
+        assert!(std::fs::symlink_metadata(&sheet).is_err(), "the link went");
+    }
+
+    /// Review 4, major 3: a folder named `*.snx*` is walked: its bytes
+    /// count and a file made in it is the document's, moved to the
+    /// quarantine; a new such folder moves whole.
+    #[test]
+    fn inside_a_document_folder_is_walked_and_counted() {
+        let dir = project();
+        let library = dir.path().join("notebook/parts.snxlib");
+        std::fs::create_dir_all(&library).unwrap();
+        std::fs::write(library.join("r.sym"), "symbol\n").unwrap();
+        let before = look(dir.path());
+        std::fs::write(library.join("f0"), vec![0_u8; 4096]).unwrap();
+        let shipped = dir.path().join("notebook/c.snxq");
+        std::fs::create_dir_all(&shipped).unwrap();
+        std::fs::write(shipped.join("f1"), vec![0_u8; 1024]).unwrap();
+        let now = look(dir.path());
+        assert_eq!(now.bytes, before.bytes + 4096 + 1024, "inside counts");
+        let problem = swept(&dir, &before);
+        let Some(WorkerProblem::Planted { moved, kept, .. }) = &problem else {
+            panic!("not named: {problem:?}");
+        };
+        assert!(kept.is_empty(), "{problem:?}");
+        assert_eq!(
+            moved.len(),
+            2,
+            "the new file and the new folder, whole: {problem:?}"
+        );
+        assert!(!library.join("f0").exists() && library.join("r.sym").exists());
+        assert!(!shipped.exists());
+    }
+
+    /// Review 4, minor 3: what goes to the quarantine still counts, and the
+    /// quarantine holds at most its cap: past it a document stays and is
+    /// named.
+    #[test]
+    fn the_quarantine_counts_and_has_a_cap() {
+        let dir = project();
+        let before = look(dir.path());
+        std::fs::write(dir.path().join("notebook/x.snxsch"), vec![0_u8; 2048]).unwrap();
+        let grown = look(dir.path()).bytes;
+        assert!(swept(&dir, &before).is_some());
+        let after_move = look(dir.path());
+        assert_eq!(after_move.bytes, grown, "moving launders no byte");
+        assert_eq!(after_move.quarantine_bytes, 2048);
+        assert!(fits_quarantine(0, QUARANTINE_BYTES));
+        assert!(
+            !fits_quarantine(QUARANTINE_BYTES, 1),
+            "a full quarantine takes none"
+        );
+        assert!(!fits_quarantine(QUARANTINE_BYTES - 10, 11));
     }
 
     /// Review 3, M2: every byte under the write roots counts, and the
@@ -443,7 +629,7 @@ mod tests {
         std::fs::write(&sheet, "sheet changed by a cell\n").unwrap();
         assert!(matches!(
             swept(&dir, &before),
-            Some(WorkerProblem::DocumentChanged { changed, .. }) if changed.len() == 1
+            Some(WorkerProblem::Planted { changed, .. }) if changed.len() == 1
         ));
         assert!(sheet.exists(), "named, not moved");
     }
@@ -498,10 +684,15 @@ mod tests {
             ..Snapshot::default()
         };
         assert!(over_quota(10, &past).is_some());
+        // Review 4, minor 7: a folder too full to count is named.
         let cut = Snapshot {
-            cut: true,
+            cut: Some(PathBuf::from("/p/notebook/data")),
             ..Snapshot::default()
         };
-        assert!(over_quota(10, &cut).is_some(), "uncounted is over");
+        assert!(
+            matches!(over_quota(10, &cut), Some(WorkerProblem::TooManyEntries { folder, .. })
+                if folder == "/p/notebook/data"),
+            "uncounted is refused, and named"
+        );
     }
 }

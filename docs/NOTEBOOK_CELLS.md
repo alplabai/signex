@@ -116,7 +116,14 @@ the worker's parent) or map memory (`mmap`: its audit event does not carry
 the protection, and executable memory is native code). A refused attempt
 raises a `PermissionError` with one plain sentence; only that cell fails and
 the rest of the page compiles. A cell that needs `shutil.rmtree` finds it
-refused too: it walks folders by handle. Extension modules load only before
+refused too: it walks folders by handle. `shutil.copy` and `shutil.copy2`
+fail (they copy the mode, and no cell changes a file's mode, owner, times or
+attributes); `shutil.copyfile` copies the contents and works. Renaming or
+moving a folder is refused (a file still moves), and nothing is written
+inside a folder whose name is a Signex document's (`*.snx*`). A cell can
+still learn whether a file outside the project exists, and its size and
+times (`os.stat` raises no audit event, and Landlock does not hold it), and
+print that into a notebook someone shares. Extension modules load only before
 the cell (the libraries and a fixed list of standard ones, `PRELOADED` in
 the worker's bridge): once the cell runs no code is mapped executable, so
 an extension module not loaded by then cannot load.
@@ -234,8 +241,15 @@ each hold on their own everywhere; what holds is per platform, below.
    signal; no `fcntl` `F_SETOWN`, `F_SETSIG` or `F_SETOWN_EX` and no
    `ioctl` `FIOSETOWN` or `SIOCSPGRP`, which would hand a file's signals
    to the app on a kernel whose Landlock cannot scope signals (the hook
-   refuses them too); `prlimit64`, the scheduling calls, `setpriority` and
-   `ioprio_set` only on itself; no `uselib`; no
+   refuses them too), nor `F_SETLEASE` or `F_NOTIFY`; `prlimit64` and the
+   scheduling calls only with pid 0, `setpriority` only with `which`
+   `PRIO_PROCESS` and `who` 0 and `ioprio_set` only with
+   `IOPRIO_WHO_PROCESS` and 0 (a group or `PRIO_USER` would reach every
+   process of the person); no `uselib`; no `chmod`, `fchmod`,
+   `fchmodat(2)`, `chown`, `fchown`, `lchown`, `fchownat`, `*setxattr`,
+   `*removexattr`, `utimensat`, `utimes`, `futimesat` or `utime`, which
+   Landlock does not hold, on any file; no System V IPC or POSIX message
+   queue, `migrate_pages` or `move_pages`; no
    `mmap`, `mprotect` or `pkey_mprotect` with `PROT_EXEC` (W^X); no
    `memfd_create`, `mknod`, `ptrace`, `process_vm_*`, `personality`,
    `shmat`, keyrings, `perf_event_open`, namespaces, `userfaultfd`, `bpf`,
@@ -412,7 +426,13 @@ planted under `notebook/` never puts a file from outside into the PDF.
   a systemd user scope and the session bus the worker's clean environment
   does not have); with `memfd_create` refused, memory past the
   address-space cap is page cache of files under the caps above, which the
-  kernel can drop, and a cell's threads are capped at 64 by the hook.
+  kernel can drop, and a cell's threads are capped at 64 by the hook
+  (soft: native code past the hook starts more, within the 1 GiB address
+  space). Files a cell holds open after removing them (`tempfile.TemporaryFile`)
+  are not seen by the sweep: at most 64 open files of 256 MiB each, for the
+  cell's run only.
+- The quarantine holds at most 1 GiB in all; past it a new Signex document
+  stays where it is and is named.
 - A seccomp allow-list in place of the list of refused calls.
 - The published runtime: this build's pin table is empty until the release
   that publishes the download fills it, so Install Python runtime… says no

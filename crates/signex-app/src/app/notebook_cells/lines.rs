@@ -68,16 +68,20 @@ pub(crate) fn worker_problem_line(problem: &WorkerProblem) -> Translatable {
             removed,
             moved,
             kept,
-        } => planted_line(removed, moved, kept),
-        WorkerProblem::DocumentChanged { changed, removed } => {
-            Translatable::new(ids::NOTEBOOK_CELLS_WORKER_DOCUMENT_CHANGED)
-                .arg("changed", changed.len())
-                .arg("changed_paths", list(changed))
-                .arg("removed", removed.len())
-                .arg("removed_paths", list(removed))
-        }
+            changed,
+            gone,
+        } => planted_line(removed, moved, kept)
+            .arg("changed", changed.len())
+            .arg("changed_paths", list(changed))
+            .arg("gone", gone.len())
+            .arg("gone_paths", list(gone)),
         WorkerProblem::OverQuota { mib } => {
             Translatable::new(ids::NOTEBOOK_CELLS_WORKER_OVER_QUOTA).arg("mib", *mib)
+        }
+        WorkerProblem::TooManyEntries { folder, limit } => {
+            Translatable::new(ids::NOTEBOOK_CELLS_WORKER_TOO_MANY_ENTRIES)
+                .arg("folder", folder.clone())
+                .arg("limit", *limit)
         }
         WorkerProblem::Privileged => Translatable::new(ids::NOTEBOOK_CELLS_WORKER_PRIVILEGED),
         WorkerProblem::ThreadsLeft { count } => {
@@ -163,29 +167,30 @@ mod tests {
                 last: "x".into(),
             },
             WorkerProblem::Crashed { signal: 11 },
-            WorkerProblem::Planted {
-                removed: vec!["notebook/pipe".into()],
-                moved: Vec::new(),
-                kept: Vec::new(),
-            },
-            WorkerProblem::Planted {
-                removed: Vec::new(),
-                moved: vec![MovedFile {
-                    from: "notebook/power.snxnbk".into(),
-                    to: ".signex/quarantine/r/notebook/power.snxnbk".into(),
-                }],
-                kept: Vec::new(),
-            },
-            WorkerProblem::Planted {
-                removed: Vec::new(),
-                moved: Vec::new(),
-                kept: vec!["notebook/x.snxsch".into()],
-            },
-            WorkerProblem::DocumentChanged {
-                changed: vec!["notebook/power.snxnbk".into()],
-                removed: vec!["notebook/old.snxnbk".into()],
-            },
+            planted(&["notebook/pipe"], &[], &[], &[], &[]),
+            planted(
+                &[],
+                &[(
+                    "notebook/power.snxnbk",
+                    ".signex/quarantine/r/notebook/power.snxnbk",
+                )],
+                &[],
+                &[],
+                &[],
+            ),
+            planted(&[], &[], &["notebook/x.snxsch"], &[], &[]),
+            planted(
+                &[],
+                &[],
+                &[],
+                &["notebook/power.snxnbk"],
+                &["notebook/old.snxnbk"],
+            ),
             WorkerProblem::OverQuota { mib: 512 },
+            WorkerProblem::TooManyEntries {
+                folder: "notebook/data".into(),
+                limit: 200_000,
+            },
             WorkerProblem::Privileged,
             WorkerProblem::ThreadsLeft { count: 2 },
             WorkerProblem::WeakLandlock,
@@ -229,22 +234,51 @@ mod tests {
         assert!(moved.contains("not deleted"), "{moved}");
         // Review 3, minor 6: every part of a sweep shows, not only the
         // first.
-        let all = worker_problem_line(&WorkerProblem::Planted {
-            removed: vec!["notebook/pipe".into()],
-            moved: vec![MovedFile {
-                from: "notebook/a.snxnbk".into(),
-                to: ".signex/quarantine/r/notebook/a.snxnbk".into(),
-            }],
-            kept: vec!["notebook/b.snxsch".into()],
-        })
+        // Review 4, minor 1: changed and gone documents show with the rest.
+        let all = worker_problem_line(&planted(
+            &["notebook/pipe"],
+            &[(
+                "notebook/a.snxnbk",
+                ".signex/quarantine/r/notebook/a.snxnbk",
+            )],
+            &["notebook/b.snxsch"],
+            &["notebook/c.snxsch"],
+            &["notebook/d.snxnbk"],
+        ))
         .render_en_us();
-        for part in ["notebook/a.snxnbk", "notebook/b.snxsch", "notebook/pipe"] {
+        for part in [
+            "notebook/a.snxnbk",
+            "notebook/b.snxsch",
+            "notebook/pipe",
+            "notebook/c.snxsch",
+            "notebook/d.snxnbk",
+        ] {
             assert!(all.contains(part), "{part}: {all}");
         }
-        let touched = worker_problem_line(&worker[14]).render_en_us();
-        assert!(
-            touched.contains("notebook/power.snxnbk") && touched.contains("notebook/old.snxnbk"),
-            "{touched}"
-        );
+        let entries = worker_problem_line(&worker[16]).render_en_us();
+        assert!(entries.contains("notebook/data"), "{entries}");
+    }
+
+    fn planted(
+        removed: &[&str],
+        moved: &[(&str, &str)],
+        kept: &[&str],
+        changed: &[&str],
+        gone: &[&str],
+    ) -> WorkerProblem {
+        let owned = |list: &[&str]| list.iter().map(ToString::to_string).collect();
+        WorkerProblem::Planted {
+            removed: owned(removed),
+            moved: moved
+                .iter()
+                .map(|(from, to)| MovedFile {
+                    from: from.to_string(),
+                    to: to.to_string(),
+                })
+                .collect(),
+            kept: owned(kept),
+            changed: owned(changed),
+            gone: owned(gone),
+        }
     }
 }
