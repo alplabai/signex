@@ -42,6 +42,7 @@ use signex_types::image_asset_report::AssetReport;
 
 pub(crate) use assets::{ErcImages, missing_images_by_sheet};
 pub(crate) use cache::{ImageCache, ImageEntry, ImageKey};
+pub use copy::CopiesFor;
 pub use dialog::PlaceDialogMsg;
 pub use panel::ImagePanelMsg;
 pub use read::{CopyFailure, CopyLanded};
@@ -77,8 +78,12 @@ pub enum ImagesMsg {
         sheet: PathBuf,
         read: Result<(ImageFormat, Arc<[u8]>), ImageReadError>,
     },
-    /// The copies a save made into the project landed, each with its result.
-    CopiesWritten(Vec<(PendingImageCopy, Result<CopyLanded, CopyFailure>)>),
+    /// The copies the save `save` made into the project landed, each with
+    /// its result.
+    CopiesWritten {
+        save: CopiesFor,
+        results: Vec<(PendingImageCopy, Result<CopyLanded, CopyFailure>)>,
+    },
     /// Something happened in the Place Image dialog.
     Dialog(PlaceDialogMsg),
     /// A scan of the assets of `root` landed, for the key it was started
@@ -133,8 +138,8 @@ impl Signex {
                 self.picture_read(key, &sheet, read);
                 Task::none()
             }
-            ImagesMsg::CopiesWritten(results) => {
-                self.image_copies_written(results);
+            ImagesMsg::CopiesWritten { save, results } => {
+                self.image_copies_written(&save, results);
                 Task::none()
             }
             ImagesMsg::Dialog(msg) => self.dispatch_place_dialog(msg),

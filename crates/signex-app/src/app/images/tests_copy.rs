@@ -13,6 +13,7 @@ use signex_types::image_asset::{PendingImageCopy, content_hash};
 use signex_types::schematic::{Point, SchDrawing, SchImage, SchematicSheet};
 use uuid::Uuid;
 
+use super::CopiesFor;
 use super::ImagesMsg;
 use super::read::{CopyFailure, CopyLanded};
 use super::tests::{answered, app_in, empty_sheet, images, place, png, undo, write};
@@ -132,6 +133,92 @@ fn save_as_into_another_folder_writes_the_copy_beside_the_new_sheet() {
         !project.path().join(&file).exists(),
         "nothing under the old folder"
     );
+}
+
+/// #3249 review: the copies land before the Save As re-keys the tab, so the
+/// sheet being saved counts as one of the new folder's; a copy sent to a
+/// free name relinks it, and it stays unsaved until it names that name.
+#[test]
+fn save_as_into_a_folder_whose_path_is_taken_relinks_the_new_sheet() {
+    let project = tempfile::tempdir().unwrap();
+    let elsewhere = tempfile::tempdir().unwrap();
+    let Picked {
+        mut app,
+        sheet,
+        bytes,
+        file,
+        ..
+    } = picked_into(project.path());
+    let taken = write(&elsewhere.path().join(&file), &png(1, 1));
+    let target = elsewhere.path().join("main.snxsch");
+
+    save(&mut app, &target, Some(sheet));
+
+    assert!(app.document_state.engines.contains_key(&target), "re-keyed");
+    let [image]: [SchImage; 1] = images(&app).try_into().expect("one image");
+    assert!(
+        image.file.starts_with("assets/images/logo-"),
+        "{}",
+        image.file
+    );
+    assert_eq!(
+        std::fs::read(elsewhere.path().join(&image.file)).unwrap(),
+        bytes
+    );
+    assert_eq!(std::fs::read(&taken).unwrap(), png(1, 1), "not replaced");
+    assert!(
+        is_dirty(&app, &target),
+        "the file on disk still names the taken path"
+    );
+
+    save(&mut app, &target, None);
+
+    let on_disk = std::fs::read_to_string(&target).unwrap();
+    assert!(
+        on_disk.contains(&image.file),
+        "the new sheet names the copy"
+    );
+    assert!(!is_dirty(&app, &target));
+}
+
+/// A Save As whose sheet write fails after its copy took a free name: the
+/// sheet stays in its own folder naming that name, and the copy waits for
+/// it there, so its next save writes the picture beside it.
+#[test]
+fn a_failed_save_as_after_a_renamed_copy_keeps_the_picture_for_the_old_folder() {
+    let project = tempfile::tempdir().unwrap();
+    let elsewhere = tempfile::tempdir().unwrap();
+    let Picked {
+        mut app,
+        sheet,
+        bytes,
+        file,
+        ..
+    } = picked_into(project.path());
+    write(&elsewhere.path().join(&file), &png(1, 1));
+    // A folder where the new sheet goes: its write fails.
+    let target = elsewhere.path().join("main.snxsch");
+    std::fs::create_dir(&target).unwrap();
+
+    save(&mut app, &target, Some(sheet.clone()));
+
+    assert!(app.document_state.engines.contains_key(&sheet), "not moved");
+    let [image]: [SchImage; 1] = images(&app).try_into().expect("one image");
+    assert!(
+        image.file.starts_with("assets/images/logo-"),
+        "{}",
+        image.file
+    );
+    assert!(is_dirty(&app, &sheet));
+
+    save(&mut app, &sheet, None);
+
+    assert_eq!(
+        std::fs::read(project.path().join(&image.file)).unwrap(),
+        bytes,
+        "the picture the sheet names is in its own folder"
+    );
+    assert!(!is_dirty(&app, &sheet));
 }
 
 #[test]
@@ -276,7 +363,7 @@ fn the_print_preview_says_which_image_file_it_left_out() {
 fn is_copies_written(message: &Message) -> bool {
     matches!(
         message,
-        Message::Edit(EditMsg::Images(ImagesMsg::CopiesWritten(_)))
+        Message::Edit(EditMsg::Images(ImagesMsg::CopiesWritten { .. }))
     )
 }
 
@@ -425,12 +512,16 @@ fn a_free_name_that_already_holds_the_picture_counts_as_landed() {
 #[test]
 fn the_exists_line_names_the_path_another_file_took() {
     let project = tempfile::tempdir().unwrap();
-    let Picked { mut app, .. } = picked_into(project.path());
+    let Picked { mut app, sheet, .. } = picked_into(project.path());
     let copy = app.document_state.image_copies[0].clone();
     let taken = "assets/images/taken-3249-race.png";
     let before = crate::diagnostics::logged_count(taken);
+    let save = CopiesFor {
+        source: sheet.clone(),
+        target: sheet,
+    };
 
-    app.image_copies_written(vec![(copy, Err(CopyFailure::Exists(taken.into())))]);
+    app.image_copies_written(&save, vec![(copy, Err(CopyFailure::Exists(taken.into())))]);
 
     assert_eq!(crate::diagnostics::logged_count(taken), before + 1);
     assert_eq!(app.document_state.image_copies.len(), 1, "the bytes stay");

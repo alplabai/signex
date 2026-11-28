@@ -254,8 +254,10 @@ pub fn atomic_write_existing_dir(path: &Path, bytes: &[u8]) -> io::Result<()> {
 /// exists (a file, a link, a folder) the write fails with
 /// [`io::ErrorKind::AlreadyExists`] and nothing at `path` changes, even when
 /// it appeared while the bytes were written (#3249). The temp file is hard
-/// linked to `path`; where the file system has no hard links, an existing
-/// `path` is refused and the temp file is renamed, which leaves a short race.
+/// linked to `path`; where the file system has no hard links (FAT, some
+/// network mounts), `path` is created exclusively and the bytes written into
+/// it, so nothing is replaced there either; a crash mid-write can then leave
+/// a short file at `path`.
 pub fn atomic_write_new(path: &Path, bytes: &[u8]) -> io::Result<()> {
     write_resolved(path, bytes, true, Landing::NoReplace)
 }
@@ -269,26 +271,38 @@ enum Landing {
     NoReplace,
 }
 
-/// Give the temp file `tmp` the name `path` only when nothing is there.
-fn link_no_replace(tmp: &Path, path: &Path) -> io::Result<()> {
+/// Give the temp file `tmp` (holding `bytes`) the name `path` only when
+/// nothing is there.
+fn link_no_replace(tmp: &Path, path: &Path, bytes: &[u8]) -> io::Result<()> {
     match std::fs::hard_link(tmp, path) {
-        Ok(()) => {
-            if let Err(e) = std::fs::remove_file(tmp) {
-                // The file landed; only the temp name stays behind.
-                tracing::warn!(
-                    path = %tmp.display(),
-                    error = %e,
-                    "could not remove the temp file of a write that landed"
-                );
-            }
-            Ok(())
-        }
-        Err(e) if e.kind() == io::ErrorKind::AlreadyExists => Err(e),
-        Err(_) if std::fs::symlink_metadata(path).is_ok() => {
-            Err(io::ErrorKind::AlreadyExists.into())
-        }
-        Err(_) => std::fs::rename(tmp, path),
+        Ok(()) => {}
+        Err(e) if e.kind() == io::ErrorKind::AlreadyExists => return Err(e),
+        // No hard links here: a rename would replace a file that appeared
+        // after a check, so the name is created exclusively instead.
+        Err(_) => create_new_with(path, bytes)?,
     }
+    if let Err(e) = std::fs::remove_file(tmp) {
+        // The file landed; only the temp name stays behind.
+        tracing::warn!(
+            path = %tmp.display(),
+            error = %e,
+            "could not remove the temp file of a write that landed"
+        );
+    }
+    Ok(())
+}
+
+/// Create `path` exclusively (anything there, a dangling link included,
+/// fails with AlreadyExists) and write `bytes` into it durably. A failed
+/// write removes the file it created.
+fn create_new_with(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    let mut file = OpenOptions::new().write(true).create_new(true).open(path)?;
+    if let Err(e) = file.write_all(bytes).and_then(|()| file.sync_all()) {
+        drop(file);
+        let _ = std::fs::remove_file(path);
+        return Err(e);
+    }
+    Ok(())
 }
 
 fn write_resolved(
@@ -342,7 +356,7 @@ fn write_resolved(
     }
     let landed = match landing {
         Landing::Replace => std::fs::rename(&tmp, path),
-        Landing::NoReplace => link_no_replace(&tmp, path),
+        Landing::NoReplace => link_no_replace(&tmp, path, bytes),
     };
     if let Err(e) = landed {
         let _ = std::fs::remove_file(&tmp);
@@ -408,6 +422,30 @@ mod tests {
         let error = atomic_write_new(&folder, b"x").unwrap_err();
         assert_eq!(error.kind(), io::ErrorKind::AlreadyExists, "{error}");
         assert!(!has_stray_tmp(&dir.path().join("a")));
+    }
+
+    /// #3249 review: where hard links fail (FAT), the name is created
+    /// exclusively, so a file that appeared after any check is still not
+    /// replaced; a rename there would replace it.
+    #[test]
+    fn the_no_hard_link_landing_creates_the_name_and_never_replaces() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("new.bin");
+        create_new_with(&path, b"first").unwrap();
+        assert_eq!(std::fs::read(&path).unwrap(), b"first");
+
+        let error = create_new_with(&path, b"second").unwrap_err();
+
+        assert_eq!(error.kind(), io::ErrorKind::AlreadyExists, "{error}");
+        assert_eq!(std::fs::read(&path).unwrap(), b"first");
+        #[cfg(unix)]
+        {
+            let link = dir.path().join("dangling.bin");
+            std::os::unix::fs::symlink(dir.path().join("nowhere"), &link).unwrap();
+            let error = create_new_with(&link, b"x").unwrap_err();
+            assert_eq!(error.kind(), io::ErrorKind::AlreadyExists, "{error}");
+            assert!(!dir.path().join("nowhere").exists(), "not followed");
+        }
     }
 
     #[cfg(unix)]

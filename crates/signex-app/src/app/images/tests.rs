@@ -143,7 +143,11 @@ fn headless_place_references_the_file_and_the_save_copies_it_into_the_project() 
         "{results:?}"
     );
     assert_eq!(std::fs::read(&target).unwrap(), bytes);
-    app.image_copies_written(results);
+    let save = super::CopiesFor {
+        source: sheet.clone(),
+        target: sheet.clone(),
+    };
+    app.image_copies_written(&save, results);
     assert!(app.document_state.image_copies.is_empty());
 
     undo(&mut app);

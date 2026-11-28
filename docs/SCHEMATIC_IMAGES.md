@@ -84,13 +84,21 @@ copy reported.
   images that named the old path point at the new one as one undo step. The
   changed sheets are unsaved, so the next save writes the new path. A file
   that already holds the same content counts as the copy. On a file system
-  with no hard links (FAT) the name is checked just before a rename instead,
-  which leaves a short window.
+  with no hard links (FAT) the name is created exclusively and the bytes are
+  written into it, so nothing is replaced there either; a crash mid-write can
+  leave a short file at that name, which the next save treats as another
+  file's and avoids.
+- A Save As into another folder relinks the sheet being saved too: while the
+  copies land its tab still has the old path, and it counts as a sheet of the
+  folder it is saved into. If that Save As then fails, the sheet keeps the new
+  name and the copy waits for it under the old folder as well.
 - A copy that fails (a disk error, a refused path) is said in Messages and
   keeps its bytes. A sheet that shows a picture whose copy is still owed is
   never marked saved and its engine stays open after its tab closes, so the
   quit and close prompts still ask; the next save tries again. Exclude from
   Project's Save copies the pictures the same way before it writes the sheet.
+  That save blocks the UI thread, the copies included (up to 32 MiB a
+  picture); it moves off the UI thread with the rest of #859.
 
 For a sheet in no project, the sheet's own folder stands in for the project
 folder.

@@ -29,6 +29,15 @@ use crate::app::{Message, Signex, UndoGroupKind};
 /// What one copy came to.
 pub(crate) type CopyResult = Result<CopyLanded, CopyFailure>;
 
+/// The save a batch of copies ran for. The copies land before the write, so
+/// the sheet's engine is still keyed at `source`; a Save As then moves it to
+/// `target`, whose project the copies were written into.
+#[derive(Debug, Clone)]
+pub struct CopiesFor {
+    pub source: PathBuf,
+    pub target: PathBuf,
+}
+
 /// Write each copy, blocking: run it off the UI thread.
 pub(crate) fn write_image_copies(
     copies: Vec<PendingImageCopy>,
@@ -114,6 +123,10 @@ impl Signex {
             return Task::none();
         }
         let held = copies.clone();
+        let save = CopiesFor {
+            source: source.to_path_buf(),
+            target: target.to_path_buf(),
+        };
         Task::perform(
             async move {
                 tokio::task::spawn_blocking(move || write_image_copies(copies))
@@ -125,7 +138,13 @@ impl Signex {
                             .collect()
                     })
             },
-            |results| ImagesMsg::CopiesWritten(results).into(),
+            move |results| {
+                ImagesMsg::CopiesWritten {
+                    save: save.clone(),
+                    results,
+                }
+                .into()
+            },
         )
     }
 
@@ -135,7 +154,11 @@ impl Signex {
         let copies = self.image_copies_for_save(path, path);
         if !copies.is_empty() {
             let results = write_image_copies(copies);
-            self.image_copies_written(results);
+            let save = CopiesFor {
+                source: path.to_path_buf(),
+                target: path.to_path_buf(),
+            };
+            self.image_copies_written(&save, results);
         }
     }
 
@@ -168,7 +191,11 @@ impl Signex {
     /// The copies landed: say each in the Messages panel, take a landed one
     /// off the waiting list, point the images at a renamed one, and keep a
     /// failed one waiting with the sheets that name it dirty.
-    pub(super) fn image_copies_written(&mut self, results: Vec<(PendingImageCopy, CopyResult)>) {
+    pub(super) fn image_copies_written(
+        &mut self,
+        save: &CopiesFor,
+        results: Vec<(PendingImageCopy, CopyResult)>,
+    ) {
         let mut written = false;
         for (copy, result) in results {
             let i18n = &self.ui_state.i18n;
@@ -187,7 +214,7 @@ impl Signex {
                         t!(i18n, ids::IMAGES_COPY_RENAMED, "file" => file, "to" => to.as_str())
                             .into_string(),
                     );
-                    self.images_follow_copy(copy, &to);
+                    self.images_follow_copy(save, copy, &to);
                 }
                 Err(failure) => {
                     let line = match &failure {
@@ -203,7 +230,7 @@ impl Signex {
                         }
                     };
                     crate::diagnostics::log_warning(line.into_string());
-                    self.keep_image_copy_owed(copy);
+                    self.keep_image_copy_owed(save, copy);
                 }
             }
         }
@@ -219,26 +246,33 @@ impl Signex {
             .retain(|copy| !copy.writes(&landed.root, &landed.file, &landed.hash));
     }
 
-    /// The open sheets of `root` whose images name `(file, hash)`.
-    fn sheets_naming(&self, root: &Path, file: &str, hash: &str) -> Vec<PathBuf> {
+    /// The folder the open sheet at `path` reads its images from once
+    /// `save` lands: the sheet being saved belongs to its target's.
+    fn copy_root_of(&self, path: &Path, save: &CopiesFor) -> PathBuf {
+        if path == save.source {
+            self.image_root(&save.target)
+        } else {
+            self.image_root(path)
+        }
+    }
+
+    /// The open sheets of `root` whose images name `(file, hash)`, the
+    /// sheet `save` writes counted in its target's root.
+    fn sheets_naming(&self, save: &CopiesFor, root: &Path, file: &str, hash: &str) -> Vec<PathBuf> {
         let mut paths: Vec<PathBuf> = self
             .document_state
             .engines
             .iter()
             .filter(|(_, engine)| named_images(engine.document()).contains(&(file, hash)))
             .map(|(path, _)| path.clone())
-            .filter(|path| self.image_root(path) == root)
+            .filter(|path| self.copy_root_of(path, save) == root)
             .collect();
         paths.sort();
         paths
     }
 
-    /// A copy is still owed: keep its bytes waiting and the sheets that name
-    /// it dirty, so the quit and close prompts ask before they are lost.
-    fn keep_image_copy_owed(&mut self, copy: PendingImageCopy) {
-        for path in self.sheets_naming(&copy.root, &copy.file, &copy.hash) {
-            self.document_state.mark_document_dirty(&path);
-        }
+    /// Keep `copy` on the waiting list, once.
+    fn wait_for_copy(&mut self, copy: PendingImageCopy) {
         let docs = &mut self.document_state;
         if !docs
             .image_copies
@@ -249,15 +283,33 @@ impl Signex {
         }
     }
 
+    /// A copy is still owed: keep its bytes waiting and the sheets that name
+    /// it dirty, so the quit and close prompts ask before they are lost.
+    fn keep_image_copy_owed(&mut self, save: &CopiesFor, copy: PendingImageCopy) {
+        for path in self.sheets_naming(save, &copy.root, &copy.file, &copy.hash) {
+            self.document_state.mark_document_dirty(&path);
+        }
+        self.wait_for_copy(copy);
+    }
+
     /// The copy went to `to` because another file held its path: point the
     /// open sheets' images at it as one undo step. The changed sheets are
-    /// dirty, so the next save writes the new path.
-    fn images_follow_copy(&mut self, copy: PendingImageCopy, to: &str) {
-        let sheets = self.sheets_naming(&copy.root, &copy.file, &copy.hash);
+    /// dirty, so the next save writes the new path. The sheet a Save As into
+    /// another folder writes is among them; should that write fail, it stays
+    /// in its own folder naming `to`, so the copy waits there too (#3249).
+    fn images_follow_copy(&mut self, save: &CopiesFor, copy: PendingImageCopy, to: &str) {
+        let sheets = self.sheets_naming(save, &copy.root, &copy.file, &copy.hash);
         if sheets.is_empty() {
             self.forget_image_copy(&copy);
             return;
         }
+        let source_root = self.image_root(&save.source);
+        let stays_behind =
+            (sheets.contains(&save.source) && source_root != copy.root).then(|| PendingImageCopy {
+                root: source_root,
+                file: to.to_string(),
+                ..copy.clone()
+            });
         let edits: BTreeMap<PathBuf, ()> = sheets.into_iter().map(|path| (path, ())).collect();
         let loaded: HashMap<PathBuf, SchematicSheet> = HashMap::new();
         let write = SheetWrite {
@@ -272,7 +324,12 @@ impl Signex {
             follow_commands(sheet, &from, &hash, &to_file)
         });
         match followed {
-            Ok(_) => self.forget_image_copy(&copy),
+            Ok(_) => {
+                self.forget_image_copy(&copy);
+                if let Some(behind) = stays_behind {
+                    self.wait_for_copy(behind);
+                }
+            }
             Err(refusal) => {
                 let reason = super::relink::refusal_text(refusal);
                 crate::diagnostics::log_warning(
@@ -280,7 +337,7 @@ impl Signex {
                         .into_string(),
                 );
                 // The next save finds the renamed file and tries again.
-                self.keep_image_copy_owed(copy);
+                self.keep_image_copy_owed(save, copy);
             }
         }
     }
