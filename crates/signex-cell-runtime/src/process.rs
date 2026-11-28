@@ -722,6 +722,7 @@ mod tests {
         }
     }
 
+    #[cfg(target_os = "linux")]
     fn run_in(project: &Path) -> RunOutput {
         let runner = ProcessRunner::new(missing_runtime(), CellLimits::DEFAULT, StopFlag::new());
         run_with(&runner, project)

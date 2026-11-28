@@ -343,6 +343,10 @@ mod tests {
         let leaked = unsafe { libc::dup2(std::os::fd::AsRawFd::as_raw_fd(&file), 777) };
         assert_eq!(leaked, 777);
         // Shell built-ins only: the worker's limits allow no second process.
+        #[allow(
+            clippy::disallowed_methods,
+            reason = "the test runs a shell under the worker's limits to list its descriptors"
+        )]
         let mut command = Command::new("/bin/sh");
         command.args([
             "-c",
