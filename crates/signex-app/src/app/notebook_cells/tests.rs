@@ -10,8 +10,8 @@ use std::sync::Arc;
 
 use signex_i18n::{I18n, ids};
 use signex_notebook::cell::{
-    CellCache, CellState, CellStatus, CellSummary, RunReport, RuntimeStatus, Trigger, Trust,
-    TrustAnswers, TrustQuestion, cells_hash, cells_in,
+    CellCache, CellState, CellStatus, CellSummary, RunInputs, RunReport, RuntimeStatus, Trigger,
+    Trust, TrustAnswers, TrustQuestion, cells_in,
 };
 
 use super::export::{CellsRight, ExportCellsPlan};
@@ -64,10 +64,11 @@ fn project_root(app: &Signex) -> String {
         .into_owned()
 }
 
-/// The [`cells_hash`] a project folder's answer for `text`'s cells is kept
+/// The [`RunInputs`] a project folder's answer for `text`'s cells is kept
 /// with; a label is not part of it.
-fn hash_of(text: &str) -> String {
-    cells_hash(&cells_in("design.snxnbk", text).0)
+fn hash_of(text: &str) -> RunInputs {
+    // No helper file and no results in a test project.
+    RunInputs::of_cells(&cells_in("design.snxnbk", text).0)
 }
 
 /// The catalog line a run with no runtime leaves: the slim install, or
@@ -180,6 +181,62 @@ fn changed_cells_in_a_trusted_folder_ask_again() {
         Some((TrustQuestion::Project, Trigger::All)),
         "the question returns"
     );
+    assert!(tab.last_run.is_none(), "nothing ran");
+}
+
+/// Caner, 2026-11-28, trust scope (a): a helper `.py` under `notebook/`
+/// that changed since the folder's answer asks again before anything runs,
+/// even when it changed after the page last read the project.
+#[test]
+fn a_changed_helper_asks_again() {
+    let dir = tempfile::tempdir().expect("a folder");
+    let (mut app, id) = app_with(dir.path(), CELL);
+    let root = project_root(&app);
+    app.ui_state
+        .notebook_tabs
+        .cells
+        .prefs
+        .trust
+        .record_project(&root, &hash_of(CELL), true);
+    std::fs::write(dir.path().join("notebook/helpers.py"), "import os\n").expect("a helper");
+    send(&mut app, NotebookCellsMsg::RunAllPressed { project_id: id });
+    let tab = cells(&app, id);
+    assert_eq!(
+        tab.asking,
+        Some((TrustQuestion::Project, Trigger::All)),
+        "the question returns"
+    );
+    assert!(tab.last_run.is_none(), "nothing ran");
+}
+
+/// Caner, 2026-11-28: results the app did not write (edited on disk, or
+/// brought with the project) ask again, and are not printed.
+#[test]
+fn results_the_app_did_not_write_ask_again_and_are_not_printed() {
+    let dir = tempfile::tempdir().expect("a folder");
+    let (cells_of, _) = cells_in("design.snxnbk", CELL);
+    let forged = cached_cache(&cells_of[0].source);
+    std::fs::create_dir_all(dir.path().join(".signex")).expect("the folder");
+    std::fs::write(
+        dir.path().join(signex_notebook::cell::CELL_CACHE_PATH),
+        forged.to_bytes(),
+    )
+    .expect("a results file");
+    let (mut app, id) = app_with(dir.path(), CELL);
+    assert!(
+        super::read_cache(dir.path()).is_empty(),
+        "never printed nor reused"
+    );
+    let root = project_root(&app);
+    app.ui_state
+        .notebook_tabs
+        .cells
+        .prefs
+        .trust
+        .record_project(&root, &hash_of(CELL), true);
+    send(&mut app, NotebookCellsMsg::RunAllPressed { project_id: id });
+    let tab = cells(&app, id);
+    assert_eq!(tab.asking, Some((TrustQuestion::Project, Trigger::All)));
     assert!(tab.last_run.is_none(), "nothing ran");
 }
 

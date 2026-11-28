@@ -1,7 +1,7 @@
 //! The cells' router: one arm per message, no wildcard.
 
 use iced::Task;
-use signex_notebook::cell::{TrustQuestion, cells_hash, notebook_cells};
+use signex_notebook::cell::TrustQuestion;
 
 use super::{NotebookCellsMsg, RuntimeState, TrustAnswer, prefs, run::Ask};
 use crate::app::state::ProjectId;
@@ -50,10 +50,12 @@ impl Signex {
             return Task::none();
         };
         let project_root = project.dir().to_string_lossy().into_owned();
-        let Some((notebook, cells)) = self.document_state.notebooks.get(&id).map(|doc| {
-            let (cells, _) = notebook_cells(&doc.compile_sources());
-            (doc.path.to_string_lossy().into_owned(), cells_hash(&cells))
-        }) else {
+        let Some(notebook) = self
+            .document_state
+            .notebooks
+            .get(&id)
+            .map(|doc| doc.path.to_string_lossy().into_owned())
+        else {
             return Task::none();
         };
         let Some(tab) = self.ui_state.notebook_tabs.get_mut(&id) else {
@@ -62,18 +64,25 @@ impl Signex {
         let Some((question, trigger)) = tab.cells.asking.take() else {
             return Task::none();
         };
+        // What the question was asked for: the cells, helpers and results
+        // the answer is kept with (Caner, 2026-11-28).
+        let asked = tab.cells.asked.take();
         let shared_prefs = &mut self.ui_state.notebook_tabs.cells.prefs;
         let kept = match answer {
             TrustAnswer::AlwaysForNotebook => {
                 shared_prefs.trust.record(&notebook, true);
                 true
             }
-            TrustAnswer::AllowProject => {
-                shared_prefs
-                    .trust
-                    .record_project(&project_root, &cells, true);
-                true
-            }
+            TrustAnswer::AllowProject => match &asked {
+                Some(inputs) => {
+                    shared_prefs
+                        .trust
+                        .record_project(&project_root, inputs, true);
+                    true
+                }
+                // Not asked about any inputs: nothing to keep.
+                None => false,
+            },
             TrustAnswer::AllowOnce | TrustAnswer::DontRun => false,
         };
         let write = if kept {

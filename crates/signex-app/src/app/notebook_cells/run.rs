@@ -13,7 +13,7 @@ use signex_cell_runtime::RuntimeProblem;
 use signex_i18n::{Translatable, ids};
 use signex_notebook::NotebookLoad;
 use signex_notebook::cell::{
-    PythonCell, Trigger, Trust, cells_hash, label_unlabelled, notebook_cells,
+    PythonCell, RunInputs, Trigger, Trust, cells_hash, label_unlabelled, notebook_cells,
 };
 
 use super::jobs::{RunJob, runtime_data_dir};
@@ -99,11 +99,27 @@ impl Signex {
             return Task::none();
         }
         let project_root = project_dir.to_string_lossy();
-        // A project folder's answer holds for these cells only (Q67 as
-        // refined 2026-11-27): changed or new cells ask once more.
-        let hash = cells_hash(&cells);
-        let (trust, question) = answers.to_run(&notebook, &project_root, &hash, tab.cells.session);
+        // A project folder's answer holds for these cells, helpers and
+        // results only (Q67 as refined 2026-11-27 and 2026-11-28): what
+        // changed asks once more. The helpers and results as the run job
+        // last found them, else as the last compile read them; the job
+        // checks them again on disk before anything runs.
+        let mut inputs = tab
+            .cells
+            .found
+            .take()
+            .or_else(|| {
+                tab.compile
+                    .last
+                    .as_ref()
+                    .and_then(|last| last.cells.inputs.clone())
+            })
+            .unwrap_or_else(|| RunInputs::of_cells(&cells));
+        inputs.cells = cells_hash(&cells);
+        let (trust, question) =
+            answers.to_run(&notebook, &project_root, &inputs, tab.cells.session);
         tab.cells.asking = question.map(|question| (question, trigger.clone()));
+        tab.cells.asked = question.map(|_| inputs.clone());
         tab.cells.refused = trust == Trust::Refused;
         if trust != Trust::Trusted {
             // The banner asks, or the page shows the cells not allowed.
@@ -127,6 +143,7 @@ impl Signex {
             stop,
             data_dir: runtime_data_dir(),
             protected,
+            checked: Some(inputs),
         };
         Task::perform(
             async move {
@@ -249,7 +266,14 @@ impl Signex {
         if tab.cells.running.as_ref().map(|running| running.generation) != Some(generation) {
             return Task::none();
         }
-        tab.cells.running = None;
+        let running = tab.cells.running.take();
+        // The project changed between the question and the run (a helper
+        // edited, results written by someone else): nothing ran; check
+        // again with what the job found, which may ask again.
+        if let (Some(found), Some(running)) = (&ran.changed, running) {
+            tab.cells.found = Some(found.clone());
+            return self.start_cells_run(id, running.trigger);
+        }
         tab.cells.last_run = Some(Arc::new(ran.report.clone()));
         tab.cells.notice = match (&ran.saved, &ran.runtime) {
             (Err(why), _) => Some(

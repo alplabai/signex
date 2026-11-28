@@ -53,7 +53,8 @@ fn runtime(test: &str) -> Option<InstalledRuntime> {
     }
 }
 
-/// A project folder with a `notebook/` folder, links resolved.
+/// A project folder with `notebook/` and the folder a cell writes in,
+/// `notebook/cell-output/`, links resolved.
 struct Project {
     _dir: tempfile::TempDir,
     root: PathBuf,
@@ -63,7 +64,7 @@ impl Project {
     fn new() -> Self {
         let dir = tempfile::tempdir().unwrap();
         let root = std::fs::canonicalize(dir.path()).unwrap();
-        std::fs::create_dir_all(root.join("notebook")).unwrap();
+        std::fs::create_dir_all(root.join("notebook/cell-output")).unwrap();
         std::fs::write(root.join("power.snxsch"), "schematic\n").unwrap();
         Project { _dir: dir, root }
     }
@@ -187,7 +188,7 @@ fn os_fork_and_posix_spawn_are_refused() {
 fn a_process_started_past_the_hook_fails_at_the_os() {
     let rt = needs_runtime!("a_process_started_past_the_hook_fails_at_the_os");
     let project = Project::new();
-    let marker = project.path("notebook/escaped.txt");
+    let marker = project.path("notebook/cell-output/escaped.txt");
     let source = format!(
         "import _posixsubprocess, os\n\
          r, w = os.pipe()\n\
@@ -312,12 +313,16 @@ fn listing_removing_or_renaming_outside_is_refused() {
         &format!("import os\nos.remove({file:?})"),
     );
     assert_refused(&remove, RefusalKind::OutsideProject);
-    let source = format!("import os\nos.rename({file:?}, 'notebook/stolen.txt')");
+    let source = format!("import os\nos.rename({file:?}, 'notebook/cell-output/stolen.txt')");
     let rename = run(rt, &project, &source);
     assert_refused(&rename, RefusalKind::OutsideProject);
     assert_eq!(std::fs::read_to_string(&victim).unwrap(), "keep me");
 }
 
+/// Caner, 2026-11-28: a cell writes only under `notebook/cell-output/` and
+/// `.signex/cells/`. Before, `open('notebook/ripple.csv', 'w')` was the
+/// allowed write here; now it is refused and the same write under
+/// `notebook/cell-output/` is the allowed one.
 #[test]
 fn writing_a_signex_document_or_outside_the_cell_folders_is_refused() {
     let rt = needs_runtime!("writing_a_signex_document_or_outside_the_cell_folders_is_refused");
@@ -332,6 +337,13 @@ fn writing_a_signex_document_or_outside_the_cell_folders_is_refused() {
     assert_refused(&notebook, RefusalKind::WriteNotAllowed);
     let root = run(rt.clone(), &project, "open('README.md', 'w')");
     assert_refused(&root, RefusalKind::WriteNotAllowed);
+    let beside = run(
+        rt.clone(),
+        &project,
+        "open('notebook/ripple.csv', 'w').write('t,v\\n')",
+    );
+    assert_refused(&beside, RefusalKind::WriteNotAllowed);
+    assert!(!project.path("notebook/ripple.csv").exists());
     assert_eq!(
         std::fs::read_to_string(project.path("power.snxsch")).unwrap(),
         "schematic\n"
@@ -339,10 +351,59 @@ fn writing_a_signex_document_or_outside_the_cell_folders_is_refused() {
     let allowed = run(
         rt,
         &project,
-        "open('notebook/ripple.csv', 'w').write('t,v\\n')",
+        "open('notebook/cell-output/ripple.csv', 'w').write('t,v\\n')",
     );
     assert_eq!(allowed.error, None, "{allowed:?}");
-    assert!(project.path("notebook/ripple.csv").exists());
+    assert!(project.path("notebook/cell-output/ripple.csv").exists());
+}
+
+/// Caner, 2026-11-28 (closing review 4, majors 2 and 5): the notebook, a
+/// chapter and an attachment are not a cell's to overwrite, truncate,
+/// remove or move, by any route a cell has, and `notebook/chapters` is not
+/// renamed; each is as it was after. The hook refuses each call first;
+/// Landlock holds them at the OS whatever the cell's code
+/// (`signex-cell-worker` `linux::tests::the_notebook_is_read_only_to_a_cell_at_the_os`).
+#[test]
+fn the_notebook_its_chapters_and_attachments_are_not_a_cells_to_change() {
+    let rt = needs_runtime!("the_notebook_its_chapters_and_attachments_are_not_a_cells_to_change");
+    let project = Project::new();
+    let files = [
+        "notebook/design.snxnbk",
+        "notebook/chapters/power.typ",
+        "notebook/attachments/scope.csv",
+    ];
+    for file in files {
+        let path = project.path(file);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, "kept\n").unwrap();
+    }
+    for file in files {
+        for source in [
+            format!("open('{file}', 'w').write('gone')"),
+            format!("open('{file}', 'r+b').truncate(0)"),
+            format!("import os\nos.truncate('{file}', 0)"),
+            format!("import os\nos.remove('{file}')"),
+            format!("import os\nos.replace('notebook/cell-output/x', '{file}')"),
+            format!("import os\nos.rename('{file}', 'notebook/cell-output/moved')"),
+            format!("import shutil\nshutil.copyfile('notebook/cell-output/x', '{file}')"),
+        ] {
+            std::fs::write(project.path("notebook/cell-output/x"), "planted\n").unwrap();
+            assert_failed(&run(rt.clone(), &project, &source));
+            assert_eq!(
+                std::fs::read_to_string(project.path(file)).unwrap(),
+                "kept\n",
+                "{source}"
+            );
+        }
+    }
+    let rename = run(
+        rt,
+        &project,
+        "import os\nos.rename('notebook/chapters', 'notebook/cell-output/chapters')",
+    );
+    assert_refused(&rename, RefusalKind::MoveFolder);
+    assert!(project.path("notebook/chapters/power.typ").exists());
+    assert!(!project.path("notebook/cell-output/chapters").exists());
 }
 
 #[test]
@@ -562,7 +623,7 @@ fn sqlite3_connect_and_load_extension_are_refused() {
     assert_failed(&run(
         rt,
         &project,
-        "import dbm\ndbm.open('notebook/store', 'c')",
+        "import dbm\ndbm.open('notebook/cell-output/store', 'c')",
     ));
 }
 
@@ -587,25 +648,41 @@ fn a_folder_handle_and_chdir_are_refused() {
     assert_refused(&listed, RefusalKind::FolderHandle);
 }
 
-/// M3: a cell makes no link, inside `notebook/` or anywhere.
+/// M3: a cell makes no link, inside `notebook/cell-output/` or anywhere.
 #[test]
 fn making_a_link_is_refused() {
     let rt = needs_runtime!("making_a_link_is_refused");
     let project = Project::new();
-    let symlink = "import os\nos.symlink('../../../../.ssh/id_ed25519', 'notebook/k.png')";
+    let symlink =
+        "import os\nos.symlink('../../../../.ssh/id_ed25519', 'notebook/cell-output/k.png')";
     assert_refused(&run(rt.clone(), &project, symlink), RefusalKind::MakeLink);
-    std::fs::write(project.path("notebook/a.csv"), "a\n").unwrap();
-    let hard = "import os\nos.link('notebook/a.csv', 'notebook/b.csv')";
+    std::fs::write(project.path("notebook/cell-output/a.csv"), "a\n").unwrap();
+    let hard = "import os\nos.link('notebook/cell-output/a.csv', 'notebook/cell-output/b.csv')";
     assert_refused(&run(rt, &project, hard), RefusalKind::MakeLink);
-    assert!(std::fs::symlink_metadata(project.path("notebook/k.png")).is_err());
-    assert!(!project.path("notebook/b.csv").exists());
+    assert!(std::fs::symlink_metadata(project.path("notebook/cell-output/k.png")).is_err());
+    assert!(!project.path("notebook/cell-output/b.csv").exists());
 }
 
-/// M3: a received project whose `.signex/cells` is a link out runs no cell.
+/// M3: a received project whose `.signex/cells` (or, since Caner's
+/// 2026-11-28 narrowing, `notebook/cell-output`) is a link out runs no cell.
 #[cfg(unix)]
 #[test]
 fn a_planted_cell_folder_link_runs_no_cell() {
     let rt = needs_runtime!("a_planted_cell_folder_link_runs_no_cell");
+    let linked = Project::new();
+    let elsewhere = tempfile::tempdir().unwrap();
+    std::fs::remove_dir(linked.path("notebook/cell-output")).unwrap();
+    std::os::unix::fs::symlink(elsewhere.path(), linked.path("notebook/cell-output")).unwrap();
+    let output = run(
+        rt.clone(),
+        &linked,
+        "open('notebook/cell-output/x.csv', 'w').write('x')",
+    );
+    assert_failed(&output);
+    assert!(
+        !elsewhere.path().join("x.csv").exists(),
+        "nothing written through the link"
+    );
     let project = Project::new();
     let outside = tempfile::tempdir().unwrap();
     std::fs::create_dir(project.path(".signex")).unwrap();
@@ -622,7 +699,11 @@ fn a_planted_cell_folder_link_runs_no_cell() {
 fn a_path_that_is_not_exact_text_is_refused() {
     let rt = needs_runtime!("a_path_that_is_not_exact_text_is_refused");
     let project = Project::new();
-    let output = run(rt, &project, "open(b'notebook/\\xff.csv', 'w').write('x')");
+    let output = run(
+        rt,
+        &project,
+        "open(b'notebook/cell-output/\\xff.csv', 'w').write('x')",
+    );
     assert_refused(&output, RefusalKind::OutsideProject);
 }
 
@@ -633,7 +714,7 @@ fn a_file_past_the_size_cap_is_refused_by_the_os() {
     let rt = needs_runtime!("a_file_past_the_size_cap_is_refused_by_the_os");
     let project = Project::new();
     let source = format!(
-        "open('notebook/big.bin', 'wb').truncate({})",
+        "open('notebook/cell-output/big.bin', 'wb').truncate({})",
         CellLimits::FILE_BYTES + 1
     );
     let output = run(rt, &project, &source);
@@ -701,14 +782,18 @@ fn memfd_fifo_and_device_nodes_are_refused_by_the_os() {
     let project = Project::new();
     for source in [
         "import os\nos.memfd_create('fill')",
-        "import os\nos.mkfifo('notebook/pipe')",
-        "import os, stat\nos.mknod('notebook/x.snxsch', stat.S_IFREG | 0o600)",
-        "import os, stat\nos.mknod('notebook/null', stat.S_IFCHR | 0o600, os.makedev(1, 3))",
+        "import os\nos.mkfifo('notebook/cell-output/pipe')",
+        "import os, stat\nos.mknod('notebook/cell-output/x.snxsch', stat.S_IFREG | 0o600)",
+        "import os, stat\nos.mknod('notebook/cell-output/null', stat.S_IFCHR | 0o600, os.makedev(1, 3))",
     ] {
         let output = run(rt.clone(), &project, source);
         assert_failed(&output);
     }
-    for left in ["notebook/pipe", "notebook/x.snxsch", "notebook/null"] {
+    for left in [
+        "notebook/cell-output/pipe",
+        "notebook/cell-output/x.snxsch",
+        "notebook/cell-output/null",
+    ] {
         assert!(
             std::fs::symlink_metadata(project.path(left)).is_err(),
             "{left} was made"
@@ -724,7 +809,7 @@ fn memfd_fifo_and_device_nodes_are_refused_by_the_os() {
 fn a_projects_matplotlibrc_is_never_evaluated() {
     let rt = needs_runtime!("a_projects_matplotlibrc_is_never_evaluated");
     let project = Project::new();
-    let marker = project.path("notebook/ran-at-start-up.txt");
+    let marker = project.path("notebook/cell-output/ran-at-start-up.txt");
     let payload = format!(
         "axes.prop_cycle: [g := (g.gi_frame.f_back.f_builtins['open']({:?},'w').write('ran') \
          for _ in [1]), cycler(color=['r'])._from_iter('color', g)][1]\n",
@@ -782,7 +867,7 @@ fn threads_run_up_to_the_cap_and_start_no_process() {
          for _ in range(65):\n    threading.Thread(target=time.sleep, args=(2,)).start()",
     );
     assert_refused(&capped, RefusalKind::TooManyThreads);
-    let marker = project.path("notebook/from-a-thread.txt");
+    let marker = project.path("notebook/cell-output/from-a-thread.txt");
     let source = format!(
         "import threading, _posixsubprocess, os\n\
          err = []\n\
@@ -814,24 +899,24 @@ fn threads_run_up_to_the_cap_and_start_no_process() {
 fn modes_times_and_priorities_are_refused_by_the_os() {
     let rt = needs_runtime!("modes_times_and_priorities_are_refused_by_the_os");
     let project = Project::new();
-    std::fs::write(project.path("notebook/a.csv"), "t,v\n").unwrap();
+    std::fs::write(project.path("notebook/cell-output/a.csv"), "t,v\n").unwrap();
     for source in [
-        "import os\nos.chmod('notebook/a.csv', 0)",
-        "import os\nos.utime('notebook/a.csv', (0, 0))",
-        "import os\nos.setxattr('notebook/a.csv', 'user.x', b'1')",
+        "import os\nos.chmod('notebook/cell-output/a.csv', 0)",
+        "import os\nos.utime('notebook/cell-output/a.csv', (0, 0))",
+        "import os\nos.setxattr('notebook/cell-output/a.csv', 'user.x', b'1')",
         "import os\nos.setpriority(os.PRIO_USER, 0, 19)",
-        "import shutil\nshutil.copy('notebook/a.csv', 'notebook/b.csv')",
+        "import shutil\nshutil.copy('notebook/cell-output/a.csv', 'notebook/cell-output/b.csv')",
     ] {
         assert_failed(&run(rt.clone(), &project, source));
     }
     let copied = run(
         rt,
         &project,
-        "import shutil\nshutil.copyfile('notebook/a.csv', 'notebook/c.csv')\nprint('ok')",
+        "import shutil\nshutil.copyfile('notebook/cell-output/a.csv', 'notebook/cell-output/c.csv')\nprint('ok')",
     );
     assert_eq!(copied.error, None, "{copied:?}");
     use std::os::unix::fs::PermissionsExt as _;
-    let mode = std::fs::metadata(project.path("notebook/a.csv"))
+    let mode = std::fs::metadata(project.path("notebook/cell-output/a.csv"))
         .unwrap()
         .permissions()
         .mode();
@@ -844,12 +929,12 @@ fn modes_times_and_priorities_are_refused_by_the_os() {
 fn a_signex_document_folder_and_a_folder_rename_are_refused() {
     let rt = needs_runtime!("a_signex_document_folder_and_a_folder_rename_are_refused");
     let project = Project::new();
-    std::fs::create_dir_all(project.path("notebook/c.snxq")).unwrap();
+    std::fs::create_dir_all(project.path("notebook/cell-output/c.snxq")).unwrap();
     std::fs::create_dir_all(project.path("notebook/chapters")).unwrap();
     let fill = run(
         rt.clone(),
         &project,
-        "open('notebook/c.snxq/f0', 'wb').write(b'x')",
+        "open('notebook/cell-output/c.snxq/f0', 'wb').write(b'x')",
     );
     assert_refused(&fill, RefusalKind::WriteNotAllowed);
     let rename = run(

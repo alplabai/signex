@@ -35,12 +35,12 @@ impl CellLimits {
 
     /// The largest file a worker may write (`RLIMIT_FSIZE`, Unix): 256 MiB,
     /// far past the 1 MB of text and 20 × 5 MB of figures a cell returns,
-    /// so a data file a cell writes under `notebook/` fits and a runaway
+    /// so a data file a cell writes under `notebook/cell-output/` fits and a runaway
     /// loop does not fill the disk with one file (security review
     /// 2026-11-27, minor 5). It caps each file, not their total.
     pub const FILE_BYTES: u64 = 256 << 20;
 
-    /// The most `notebook/` and `.signex/cells/` may grow by in one cell
+    /// The most `notebook/cell-output/` and `.signex/cells/` may grow by in one cell
     /// run, all files together: 512 MiB, checked while it runs and after
     /// (security review 2, minor 9).
     pub const WRITE_GROWTH_BYTES: u64 = 512 << 20;

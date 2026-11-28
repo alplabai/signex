@@ -1,12 +1,13 @@
-//! What a run left in the folders a cell may write (`notebook/` and
-//! `.signex/cells/`), looked at without following a link: before the run,
+//! What a run left in the folders a cell may write (`notebook/cell-output/`
+//! and `.signex/cells/`; the rest of `notebook/` is read only to cells,
+//! Caner, 2026-11-28), looked at without following a link: before the run,
 //! while it runs and after it (security review 2, major 2 and minors 4
 //! and 9). The hook refuses a Signex document, a link, a FIFO or a device
 //! there, but native code inside a cell passes the hook; this is the check
 //! that does not depend on it. A new link, FIFO, device or socket (never
 //! the person's data) is removed; a new Signex document is never deleted,
-//! since the person may have made it while the cell ran (a chapter, an
-//! attachment, a copy from the file manager): it is moved into the run's
+//! since the person may have made it while the cell ran (a copy from the
+//! file manager): it is moved into the run's
 //! quarantine folder and named with its new place. Either fails the cell.
 //! The main notebook and every file the app has open are never touched; a
 //! Signex document changed in place or gone is named, not moved. All the
@@ -382,7 +383,7 @@ mod tests {
 
     fn project() -> tempfile::TempDir {
         let dir = tempfile::tempdir().unwrap();
-        std::fs::create_dir_all(dir.path().join("notebook/attachments")).unwrap();
+        std::fs::create_dir_all(dir.path().join("notebook/cell-output/attachments")).unwrap();
         std::fs::create_dir_all(dir.path().join(".signex/cells")).unwrap();
         std::fs::write(dir.path().join("notebook/design.snxnbk"), "= Notes\n").unwrap();
         dir
@@ -396,7 +397,7 @@ mod tests {
     fn a_run_that_left_nothing_new_passes() {
         let dir = project();
         let before = look(dir.path());
-        std::fs::write(dir.path().join("notebook/ripple.csv"), "t,v\n").unwrap();
+        std::fs::write(dir.path().join("notebook/cell-output/ripple.csv"), "t,v\n").unwrap();
         assert_eq!(swept(&dir, &before), None);
         assert!(dir.path().join("notebook/design.snxnbk").exists(), "kept");
     }
@@ -408,10 +409,14 @@ mod tests {
     fn a_new_signex_document_is_moved_to_the_quarantine_not_deleted() {
         let dir = project();
         let before = look(dir.path());
-        let chapter = dir.path().join("notebook/chapters/power.snxnbk");
+        let chapter = dir
+            .path()
+            .join("notebook/cell-output/chapters/power.snxnbk");
         std::fs::create_dir_all(chapter.parent().unwrap()).unwrap();
         std::fs::write(&chapter, "= Power stage\n").unwrap();
-        let odd = dir.path().join("notebook/attachments/board.SNXSCH.");
+        let odd = dir
+            .path()
+            .join("notebook/cell-output/attachments/board.SNXSCH.");
         std::fs::write(&odd, "x").unwrap();
         let problem = swept(&dir, &before);
         let Some(WorkerProblem::Planted {
@@ -427,20 +432,18 @@ mod tests {
         assert_eq!(moved.len(), 2, "{problem:?}");
         let quarantined = dir
             .path()
-            .join(".signex/quarantine/run-7/notebook/chapters/power.snxnbk");
+            .join(".signex/quarantine/run-7/notebook/cell-output/chapters/power.snxnbk");
         assert!(!chapter.exists(), "moved out of the way");
         assert_eq!(
             std::fs::read_to_string(&quarantined).unwrap(),
             "= Power stage\n",
             "still readable at its new place"
         );
-        assert!(
-            moved
-                .iter()
-                .any(|file| file.from == chapter.display().to_string()
-                    && Path::new(&file.to)
-                        .ends_with("quarantine/run-7/notebook/chapters/power.snxnbk"))
-        );
+        assert!(moved.iter().any(|file| {
+            file.from == chapter.display().to_string()
+                && Path::new(&file.to)
+                    .ends_with("quarantine/run-7/notebook/cell-output/chapters/power.snxnbk")
+        }));
         assert!(dir.path().join("notebook/design.snxnbk").exists());
         // Review 3, M1/M2: the quarantine is outside every folder a cell
         // may write, so no later cell changes it.
@@ -456,7 +459,7 @@ mod tests {
     #[test]
     fn a_signex_document_gone_after_the_run_is_named() {
         let dir = project();
-        let chapter = dir.path().join("notebook/power.snxnbk");
+        let chapter = dir.path().join("notebook/cell-output/power.snxnbk");
         std::fs::write(&chapter, "= Power\n").unwrap();
         let before = look(dir.path());
         std::fs::remove_file(&chapter).unwrap();
@@ -474,14 +477,15 @@ mod tests {
     #[test]
     fn every_finding_of_a_run_is_named_together() {
         let dir = project();
-        let sheet = dir.path().join("notebook/board.snxsch");
-        let chapter = dir.path().join("notebook/power.snxnbk");
+        let sheet = dir.path().join("notebook/cell-output/board.snxsch");
+        let chapter = dir.path().join("notebook/cell-output/power.snxnbk");
         std::fs::write(&sheet, "sheet\n").unwrap();
         std::fs::write(&chapter, "= Power\n").unwrap();
         let before = look(dir.path());
         std::fs::write(&sheet, "sheet, changed\n").unwrap();
         std::fs::remove_file(&chapter).unwrap();
-        std::os::unix::fs::symlink("/etc/passwd", dir.path().join("notebook/k.png")).unwrap();
+        std::os::unix::fs::symlink("/etc/passwd", dir.path().join("notebook/cell-output/k.png"))
+            .unwrap();
         let problem = swept(&dir, &before);
         assert!(
             matches!(&problem, Some(WorkerProblem::Planted { removed, changed, gone, .. })
@@ -496,7 +500,7 @@ mod tests {
     #[test]
     fn a_document_replaced_by_a_link_is_named_gone() {
         let dir = project();
-        let sheet = dir.path().join("notebook/board.snxsch");
+        let sheet = dir.path().join("notebook/cell-output/board.snxsch");
         std::fs::write(&sheet, "sheet\n").unwrap();
         let before = look(dir.path());
         std::fs::remove_file(&sheet).unwrap();
@@ -516,12 +520,12 @@ mod tests {
     #[test]
     fn inside_a_document_folder_is_walked_and_counted() {
         let dir = project();
-        let library = dir.path().join("notebook/parts.snxlib");
+        let library = dir.path().join("notebook/cell-output/parts.snxlib");
         std::fs::create_dir_all(&library).unwrap();
         std::fs::write(library.join("r.sym"), "symbol\n").unwrap();
         let before = look(dir.path());
         std::fs::write(library.join("f0"), vec![0_u8; 4096]).unwrap();
-        let shipped = dir.path().join("notebook/c.snxq");
+        let shipped = dir.path().join("notebook/cell-output/c.snxq");
         std::fs::create_dir_all(&shipped).unwrap();
         std::fs::write(shipped.join("f1"), vec![0_u8; 1024]).unwrap();
         let now = look(dir.path());
@@ -547,7 +551,11 @@ mod tests {
     fn the_quarantine_counts_and_has_a_cap() {
         let dir = project();
         let before = look(dir.path());
-        std::fs::write(dir.path().join("notebook/x.snxsch"), vec![0_u8; 2048]).unwrap();
+        std::fs::write(
+            dir.path().join("notebook/cell-output/x.snxsch"),
+            vec![0_u8; 2048],
+        )
+        .unwrap();
         let grown = look(dir.path()).bytes;
         assert!(swept(&dir, &before).is_some());
         let after_move = look(dir.path());
@@ -607,10 +615,10 @@ mod tests {
     #[test]
     fn the_main_notebook_and_the_apps_open_files_are_never_moved() {
         let dir = tempfile::tempdir().unwrap();
-        std::fs::create_dir_all(dir.path().join("notebook")).unwrap();
+        std::fs::create_dir_all(dir.path().join("notebook/cell-output")).unwrap();
         let before = look(dir.path());
         let main = dir.path().join("notebook/design.snxnbk");
-        let open = dir.path().join("notebook/chapter.snxnbk");
+        let open = dir.path().join("notebook/cell-output/chapter.snxnbk");
         std::fs::write(&main, "= New\n").unwrap();
         std::fs::write(&open, "= Open in a tab\n").unwrap();
         assert_eq!(
@@ -623,7 +631,9 @@ mod tests {
     #[test]
     fn a_signex_document_changed_in_place_is_named() {
         let dir = project();
-        let sheet = dir.path().join("notebook/attachments/board.snxsch");
+        let sheet = dir
+            .path()
+            .join("notebook/cell-output/attachments/board.snxsch");
         std::fs::write(&sheet, "sheet\n").unwrap();
         let before = look(dir.path());
         std::fs::write(&sheet, "sheet changed by a cell\n").unwrap();
@@ -639,7 +649,7 @@ mod tests {
     #[test]
     fn the_apps_own_save_during_the_run_is_not_named() {
         let dir = project();
-        let open = dir.path().join("notebook/chapter.snxnbk");
+        let open = dir.path().join("notebook/cell-output/chapter.snxnbk");
         std::fs::write(&open, "= Chapter\n").unwrap();
         let before = look(dir.path());
         std::fs::write(dir.path().join("notebook/design.snxnbk"), "= Saved\n").unwrap();
@@ -655,7 +665,7 @@ mod tests {
     fn a_new_link_or_fifo_is_removed_and_fails_the_cell() {
         let dir = project();
         let before = look(dir.path());
-        let link = dir.path().join("notebook/k.png");
+        let link = dir.path().join("notebook/cell-output/k.png");
         std::os::unix::fs::symlink("/etc/passwd", &link).unwrap();
         let fifo = dir.path().join(".signex/cells/pipe");
         let name = std::ffi::CString::new(fifo.to_string_lossy().as_bytes()).unwrap();
@@ -686,12 +696,12 @@ mod tests {
         assert!(over_quota(10, &past).is_some());
         // Review 4, minor 7: a folder too full to count is named.
         let cut = Snapshot {
-            cut: Some(PathBuf::from("/p/notebook/data")),
+            cut: Some(PathBuf::from("/p/notebook/cell-output/data")),
             ..Snapshot::default()
         };
         assert!(
             matches!(over_quota(10, &cut), Some(WorkerProblem::TooManyEntries { folder, .. })
-                if folder == "/p/notebook/data"),
+                if folder == "/p/notebook/cell-output/data"),
             "uncounted is refused, and named"
         );
     }

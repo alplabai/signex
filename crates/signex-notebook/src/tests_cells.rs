@@ -233,10 +233,13 @@ fn the_sandbox_refuses_files_outside_the_project() {
     }
     // A write inside the project but outside the cell folders is refused
     // since Q64 (DECISIONS 2026-11-27): see
-    // `a_cell_writes_only_under_notebook_and_signex_cells`.
+    // `a_cell_writes_only_under_cell_output_and_signex_cells`.
     let inside = [
         ("open", vec!["notebook/attachments/ripple.csv", "r"]),
-        ("open", vec!["/work/buck-3v3/notebook/out/ripple.csv", "w"]),
+        (
+            "open",
+            vec!["/work/buck-3v3/notebook/cell-output/ripple.csv", "w"],
+        ),
         ("open", vec!["/opt/signex/python/lib/x.py", "r"]),
         ("open", vec!["3", "r"]),
         ("import", vec!["numpy"]),

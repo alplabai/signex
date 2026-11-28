@@ -220,6 +220,7 @@ fn build(request: &BuildRequest, design: Option<&DesignInputs>) -> Result<BuiltP
         crate::diagnostics::log_warning(format!("[notebook] {}", line.render_en_us()));
     }
     let keeps_results = export_runner.keeps_results;
+    let helpers = export_runner.helpers.clone();
     let cells = ExportCells {
         design: values,
         runner: export_runner.runner.as_ref(),
@@ -234,7 +235,8 @@ fn build(request: &BuildRequest, design: Option<&DesignInputs>) -> Result<BuiltP
     // The results the export ran are the project's newest; a failed write
     // of the cache is logged and the PDF still goes out.
     if keeps_results
-        && let Err(why) = crate::app::notebook_cells::write_cache(&request.project_dir, &cache)
+        && let Err(why) =
+            crate::app::notebook_cells::write_cache(&request.project_dir, &cache, &helpers)
     {
         crate::diagnostics::log_warning(format!(
             "[notebook] the cell results were not saved: {why}"

@@ -17,6 +17,7 @@
 
 mod confine;
 mod folders;
+mod helpers;
 mod install;
 mod limits;
 mod process;
@@ -25,6 +26,7 @@ mod sweep;
 
 pub use confine::{cells_run_here, cells_run_on};
 pub use folders::{CELL_FOLDERS, is_link, linked_cell_folder, make_real_folder};
+pub use helpers::notebook_helpers;
 pub use install::{
     InstallError, InstalledRuntime, RUNTIME_FOLDER, RUNTIME_MANIFEST, RuntimeManifest, RuntimePin,
     RuntimeProblem, install_from_archive, open_runtime, published_pin, verify_files,

@@ -12,7 +12,7 @@ use std::path::Path;
 use signex_cell_runtime::{CellLimits, ProcessRunner, RuntimeProblem, StopFlag};
 use signex_i18n::{Translatable, ids};
 use signex_notebook::cell::{
-    CellRunner, NoRuntime, PythonCell, Trust, TrustAnswers, TrustSession, cells_hash,
+    CellRunner, NoRuntime, PythonCell, RunInputs, Trust, TrustAnswers, TrustSession,
 };
 
 use super::jobs::{check_runtime, runtime_data_dir};
@@ -72,17 +72,17 @@ impl ExportCellsPlan {
         }
     }
 
-    /// Whether the cells whose [`cells_hash`] is `cells`, of `notebook` in
-    /// `project_dir`, may run. Nothing asks off the window, so an answer
-    /// not kept is no.
-    pub(super) fn trust(&self, notebook: &Path, project_dir: &Path, cells: &str) -> Trust {
+    /// Whether a run with `inputs` (its cells, helpers and results) of
+    /// `notebook` in `project_dir` may run. Nothing asks off the window,
+    /// so an answer not kept is no.
+    pub(super) fn trust(&self, notebook: &Path, project_dir: &Path, inputs: &RunInputs) -> Trust {
         let (notebook, project) = (notebook.to_string_lossy(), project_dir.to_string_lossy());
         match self.right {
             CellsRight::Agent => Trust::Unasked,
             CellsRight::Headless if !self.headless_may_run => Trust::Unasked,
             CellsRight::Headless | CellsRight::Person | CellsRight::AllowedAgent => {
                 self.answers
-                    .to_run(&notebook, &project, cells, TrustSession::default())
+                    .to_run(&notebook, &project, inputs, TrustSession::default())
                     .0
             }
         }
@@ -120,6 +120,8 @@ pub(crate) struct ExportRunner {
     pub keeps_results: bool,
     /// Why the cells print their cached results, for a run off the window.
     pub not_run: Option<Translatable>,
+    /// The helper files' hash the run started with, kept with the results.
+    pub helpers: String,
 }
 
 /// Blocking: the runner an export of `notebook` with `cells` uses, the
@@ -133,7 +135,9 @@ pub(crate) fn export_runner(
     // A run that may not start still names the runtime, so its cells read
     // "waiting for permission", not "no Python runtime"; `run_cells` runs
     // nothing without trust.
-    let trust = plan.trust(notebook, project_dir, &cells_hash(cells));
+    let on_disk = super::read_cells_on_disk(project_dir, cells);
+    let trust = plan.trust(notebook, project_dir, &on_disk.inputs);
+    let helpers = on_disk.inputs.helpers;
     let runtime = check_runtime(runtime_data_dir().as_deref());
     let not_run = if cells.is_empty() {
         None
@@ -150,6 +154,7 @@ pub(crate) fn export_runner(
                 trust,
                 keeps_results: trust == Trust::Trusted,
                 not_run,
+                helpers,
             }
         }
         RuntimeState::Unknown | RuntimeState::Checking | RuntimeState::Missing(_) => ExportRunner {
@@ -157,6 +162,7 @@ pub(crate) fn export_runner(
             trust,
             keeps_results: false,
             not_run,
+            helpers,
         },
     }
 }

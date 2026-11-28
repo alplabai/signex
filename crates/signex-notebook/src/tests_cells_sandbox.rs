@@ -7,13 +7,18 @@
 use std::collections::BTreeSet;
 
 use crate::cell::{
-    Access, RefusalKind, SANDBOX_RULE, SandboxPolicy, Trust, TrustAnswers, TrustQuestion,
-    TrustSession, cells_in, classify, is_native_file, label_unlabelled,
+    Access, RefusalKind, RunInputs, SANDBOX_RULE, SandboxPolicy, Trust, TrustAnswers,
+    TrustQuestion, TrustSession, cells_in, classify, is_native_file, label_unlabelled,
 };
 
-/// The [`crate::cell::cells_hash`] a project folder's answer is kept with,
-/// in the tests that are not about it.
-const CELLS: &str = "the cells' hash";
+/// The inputs a project folder's answer is kept with
+/// ([`crate::cell::RunInputs`]), in the tests that are not about them.
+fn cells_inputs() -> RunInputs {
+    RunInputs {
+        cells: "the cells' hash".into(),
+        ..RunInputs::default()
+    }
+}
 
 fn policy() -> SandboxPolicy {
     SandboxPolicy::new("/work/buck-3v3").with_read_only("/opt/signex/python")
@@ -30,16 +35,24 @@ fn kind(event: &str, values: &[&str]) -> Option<RefusalKind> {
         .map(|refusal| refusal.kind)
 }
 
+/// Caner, 2026-11-28: a cell writes only under `notebook/cell-output/` and
+/// `.signex/cells/`. Before, all of `notebook/` was a cell's to write; the
+/// cases that wrote `notebook/out/`, `notebook/plots` and
+/// `notebook/old.csv` are refused now, and the same writes under
+/// `notebook/cell-output/` are the allowed ones.
 #[test]
-fn a_cell_writes_only_under_notebook_and_signex_cells() {
+fn a_cell_writes_only_under_cell_output_and_signex_cells() {
     let allowed = [
-        ("open", vec!["notebook/out/ripple.csv", "w"]),
+        ("open", vec!["notebook/cell-output/out/ripple.csv", "w"]),
         (
             "open",
             vec!["/work/buck-3v3/.signex/cells/ripple.svg", "wb"],
         ),
-        ("os.mkdir", vec!["notebook/plots"]),
-        ("os.remove", vec!["/work/buck-3v3/notebook/old.csv"]),
+        ("os.mkdir", vec!["notebook/cell-output/plots"]),
+        (
+            "os.remove",
+            vec!["/work/buck-3v3/notebook/cell-output/old.csv"],
+        ),
     ];
     for (event, values) in allowed {
         assert_eq!(kind(event, &values), None, "{event} {values:?}");
@@ -52,6 +65,15 @@ fn a_cell_writes_only_under_notebook_and_signex_cells() {
             vec!["/work/buck-3v3/.signex/notebook-cells.json"],
         ),
         ("os.mkdir", vec!["/work/buck-3v3/.signex/other"]),
+        // The rest of notebook/: the notebook, its chapters and
+        // attachments, a helper a cell imports, a folder next to them.
+        ("open", vec!["notebook/out/ripple.csv", "w"]),
+        ("os.mkdir", vec!["notebook/plots"]),
+        ("os.remove", vec!["/work/buck-3v3/notebook/old.csv"]),
+        ("open", vec!["notebook/chapters/power.typ", "w"]),
+        ("open", vec!["notebook/attachments/scope.csv", "a"]),
+        ("open", vec!["notebook/helpers.py", "w"]),
+        ("open", vec!["notebook/cell-output-not/x.csv", "w"]),
     ];
     for (event, values) in refused {
         let got = kind(event, &values);
@@ -63,6 +85,7 @@ fn a_cell_writes_only_under_notebook_and_signex_cells() {
     }
     // Reading anywhere in the project stays allowed.
     assert_eq!(kind("open", &["/work/buck-3v3/power.snxsch", "r"]), None);
+    assert_eq!(kind("open", &["notebook/attachments/scope.csv", "r"]), None);
 }
 
 #[test]
@@ -70,15 +93,16 @@ fn a_cell_never_writes_a_signex_document() {
     let documents = [
         "notebook/design.snxnbk",
         "notebook/chapters/power.SNXNBK",
-        "notebook/x.snxsch",
-        "notebook/x.snxprj",
-        "notebook/x.snxpcb",
+        // Inside the folder a cell writes in, a document is still refused.
+        "notebook/cell-output/x.snxsch",
+        "notebook/cell-output/x.snxprj",
+        "notebook/cell-output/x.snxpcb",
         // Windows drops trailing dots and spaces, and a stream names the file.
-        "notebook/x.snxsch.",
-        "notebook/x.snxsch .",
-        "notebook/x.snxsch:stream",
+        "notebook/cell-output/x.snxsch.",
+        "notebook/cell-output/x.snxsch .",
+        "notebook/cell-output/x.snxsch:stream",
         // An 8.3 short name keeps the extension's first letters.
-        "notebook/DESIGN~1.SNX",
+        "notebook/cell-output/DESIGN~1.SNX",
     ];
     for path in documents {
         let got = kind("open", &[path, "w"]);
@@ -106,12 +130,35 @@ fn os_open_flags_that_write_are_writes() {
 #[test]
 fn both_paths_of_a_rename_link_or_copy_are_checked() {
     let cases = [
-        ("os.rename", ["notebook/a.csv", "../elsewhere/a.csv"]),
-        ("os.rename", ["notebook/a.csv", "notebook/design.snxnbk"]),
-        ("os.link", ["power.snxsch", "notebook/power.txt"]),
-        ("os.symlink", ["/etc/passwd", "notebook/passwd"]),
-        ("shutil.copyfile", ["notebook/a.csv", "power.snxsch"]),
-        ("shutil.copyfile", ["/etc/passwd", "notebook/passwd"]),
+        (
+            "os.rename",
+            ["notebook/cell-output/a.csv", "../elsewhere/a.csv"],
+        ),
+        (
+            "os.rename",
+            ["notebook/cell-output/a.csv", "notebook/design.snxnbk"],
+        ),
+        (
+            "os.rename",
+            ["notebook/cell-output/a.csv", "notebook/a.csv"],
+        ),
+        (
+            "os.link",
+            ["power.snxsch", "notebook/cell-output/power.txt"],
+        ),
+        ("os.symlink", ["/etc/passwd", "notebook/cell-output/passwd"]),
+        (
+            "shutil.copyfile",
+            ["notebook/cell-output/a.csv", "power.snxsch"],
+        ),
+        (
+            "shutil.copyfile",
+            ["/etc/passwd", "notebook/cell-output/passwd"],
+        ),
+        (
+            "shutil.copyfile",
+            ["power.snxsch", "notebook/power-copy.txt"],
+        ),
     ];
     for (event, [first, second]) in cases {
         assert!(
@@ -120,13 +167,16 @@ fn both_paths_of_a_rename_link_or_copy_are_checked() {
         );
     }
     assert_eq!(
-        kind("os.rename", &["notebook/a.csv", "notebook/b.csv"]),
+        kind(
+            "os.rename",
+            &["notebook/cell-output/a.csv", "notebook/cell-output/b.csv"]
+        ),
         None
     );
     assert_eq!(
         kind(
             "shutil.copyfile",
-            &["power.snxsch", "notebook/power-copy.txt"]
+            &["power.snxsch", "notebook/cell-output/power-copy.txt"]
         ),
         None,
         "reading a document to copy it is a read"
@@ -230,7 +280,7 @@ fn every_project_folder_asks_once_on_its_first_run() {
     let own = "/work/buck-3v3/notebook/design.snxnbk";
     let shared = "/downloads/review/design.snxnbk";
     let none = TrustSession::default();
-    let cells = CELLS;
+    let cells = &cells_inputs();
     assert_eq!(
         answers.to_run(own, project, cells, none),
         (Trust::Unasked, Some(TrustQuestion::Project))
@@ -278,16 +328,16 @@ fn an_answer_for_this_session_stands_before_a_kept_one() {
         project: Some(true),
     };
     assert_eq!(
-        answers.to_run(shared, project, CELLS, once),
+        answers.to_run(shared, project, &cells_inputs(), once),
         (Trust::Trusted, None)
     );
     let dont = TrustSession {
         notebook: None,
         project: Some(false),
     };
-    answers.record_project(project, CELLS, true);
+    answers.record_project(project, &cells_inputs(), true);
     assert_eq!(
-        answers.to_run(own, project, CELLS, dont),
+        answers.to_run(own, project, &cells_inputs(), dont),
         (Trust::Refused, None)
     );
     let refused_notebook = TrustSession {
@@ -296,14 +346,14 @@ fn an_answer_for_this_session_stands_before_a_kept_one() {
     };
     answers.record(shared, true);
     assert_eq!(
-        answers.to_run(shared, project, CELLS, refused_notebook),
+        answers.to_run(shared, project, &cells_inputs(), refused_notebook),
         (Trust::Refused, None)
     );
     assert_eq!(
         answers,
         {
             let mut kept = TrustAnswers::default();
-            kept.record_project(project, CELLS, true);
+            kept.record_project(project, &cells_inputs(), true);
             kept.record(shared, true);
             kept
         },

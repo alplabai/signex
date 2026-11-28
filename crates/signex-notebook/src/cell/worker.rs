@@ -13,7 +13,8 @@ pub enum WorkerProblem {
     /// The OS cannot confine a worker on this platform (#3215).
     #[error("OS confinement for cells is not available on this platform yet")]
     NoConfinement,
-    /// `notebook/`, `.signex/` or `.signex/cells/` is a link or not a
+    /// `notebook/`, `notebook/cell-output/`, `.signex/` or `.signex/cells/`
+    /// is a link or not a
     /// folder.
     #[error("{path} is a link or not a folder; cells do not run through it")]
     LinkedFolder { path: String },
@@ -91,7 +92,7 @@ pub enum WorkerProblem {
     },
     /// The run wrote more than its folders may grow by.
     #[error(
-        "the cell wrote more than {mib} MiB under notebook/ and .signex/cells/ and was stopped"
+        "the cell wrote more than {mib} MiB under notebook/cell-output/ and .signex/cells/ and was stopped"
     )]
     OverQuota { mib: u64 },
     /// The cell folders hold more entries than one look counts; nothing

@@ -98,7 +98,10 @@ all of them, or stops the run.
 ## Sandbox
 
 Cells read files inside their project and the runtime's own library, and
-write only under `notebook/` and `.signex/cells/`, never a Signex document
+write only under `notebook/cell-output/` and `.signex/cells/` (Caner,
+2026-11-28: the rest of `notebook/`, the notebook, its chapters, its
+attachments and the helper `.py` files a cell imports, is read only to
+cells, at the OS too), never a Signex document
 (a file whose extension starts with `snx`, in any case, with trailing dots
 and spaces and an NTFS stream name taken off as Windows does) (Q64). They
 cannot start programs (`subprocess`, `os.system`, `os.exec*`, `os.fork`,
@@ -179,7 +182,7 @@ each hold on their own everywhere; what holds is per platform, below.
    in the app's settings folder below. A crash, a hang or a cell
    that reads memory reaches only the worker. On timeout or Esc the worker
    is killed, native code included. Before each run the app refuses to run
-   when `notebook/`, `.signex/` or `.signex/cells/` is a link or a
+   when `notebook/`, `notebook/cell-output/`, `.signex/` or `.signex/cells/` is a link or a
    junction, and makes its own folders under `.signex/` one real folder at a
    time, so nothing is written through a link a received project planted;
    the results file is neither read nor written through a link. Matplotlib's
@@ -189,10 +192,10 @@ each hold on their own everywhere; what holds is per platform, below.
    kept between runs so the font cache is built once, and only the start-up
    writes it (a cell's writes stay in the project's cell folders). While
    the cell runs and after it, the app looks
-   at `notebook/` and `.signex/cells/` without following links. A new link,
+   at `notebook/cell-output/` and `.signex/cells/` without following links. A new link,
    FIFO, device or socket there is removed (never the person's data). A
    new Signex document is never deleted, since the person may have made it
-   while the cell ran (a chapter, an attachment, a copy from the file
+   while the cell ran (a copy from the file
    manager): it is moved to `.signex/quarantine/<run>/<its path>` (made
    one real folder at a time, outside every folder a cell may write, so no
    later cell changes it) and named with its new place, and one that cannot
@@ -204,10 +207,15 @@ each hold on their own everywhere; what holds is per platform, below.
    under the two folders counts, and a run (all its cells) may grow them
    by 512 MiB at most; past it the cell is stopped (a large file the person
    copies in while it runs counts too, and only stops the cell). This
-   check does not depend on the hook. Not covered: a cell with native code
-   can still overwrite or remove the person's own files under `notebook/`
-   that are not Signex documents (an attachment), as plain Python can by
-   design (Q64); see "Open for Caner".
+   check does not depend on the hook. The notebook, its chapters and
+   attachments are outside both folders (Caner, 2026-11-28): Landlock
+   holds them read only, so no cell, native code included, overwrites,
+   removes or moves one, and none renames `notebook/chapters`. Before a
+   run the app makes `notebook/cell-output/` one real folder at a time and
+   runs no cell when it, `notebook/` or `.signex/cells/` is a link; the
+   worker opens it for writing only if it resolves to that very folder.
+   Inside the two folders a cell can still change or remove what an
+   earlier cell wrote there.
 2. **The audit hook.** A C-level hook (`PySys_AddAuditHook`), put in before
    the interpreter starts, so it covers every interpreter and Python code
    cannot take it out; it allows the trusted start-up (NumPy, Matplotlib,
@@ -293,7 +301,7 @@ What holds, per platform:
 Inside the boundary a cell can change what it reports about itself (its
 printed text, figures and the values it read, even the whole worker reply:
 accepted, as it says nothing a cell could not print) and the files it may
-write under `notebook/` and `.signex/cells/` (an attachment there included),
+write under `notebook/cell-output/` and `.signex/cells/`,
 never a Signex document or what the app holds. Each escape route is a test:
 "Testing the sandbox".
 
@@ -301,7 +309,7 @@ never a Signex document or what the app holds. Each escape route is a test:
 
 10 s per cell and 120 s per Run all or export, 1 GiB of memory, 1 MB of
 printed text, 20 figures of at most 5 MB of SVG each (Q63), no file past
-256 MiB, `notebook/` and `.signex/cells/` grown by at most 512 MiB in one
+256 MiB, `notebook/cell-output/` and `.signex/cells/` grown by at most 512 MiB in one
 cell run, and 64 open files (security reviews 2026-11-27; Windows has no
 file caps). The two time limits are the person's to
 change in Preferences ▸ Notebook ▸ Python cells; a cell's never passes its
@@ -317,15 +325,20 @@ when the run holds the `run-cells` capability as well as `export`, and then
 only cells the person allowed for that project folder in Signex: the CLI
 reads the person's kept answers from their own preferences (read-only, the
 second carve-out from the throwaway config root, `docs/CLI.md`). Otherwise,
-and wherever cells do not run, the export prints the cached results and the
-run's Messages say why (no `run-cells`, no kept answer, or no OS
-confinement). An agent runs them only when Preferences ▸ Notebook ▸ Agents
-may run cells is on, which it is not by default: without it the agent's
-export prints the cached results and `run_notebook_cells` is refused. A CLI
-run of `run_notebook_cells` needs `run-cells`, which no run holds unless it
-names it. Open (for Caner, security review 2, finding 11): `--allow
-run-cells` is the caller's to pass, so an agent with a shell can pass it,
-and the CLI path does not read Agents may run cells.
+and wherever cells do not run, the export prints the results the app
+itself cached (see below) and the run's Messages say why (no `run-cells`,
+no kept answer, or no OS confinement). An agent runs them only when
+Preferences ▸ Notebook ▸ Agents may run cells is on, which it is not by
+default: without it the agent's export prints the cached results and
+`run_notebook_cells` is refused. A CLI run of `run_notebook_cells` needs
+`run-cells`, which no run holds unless it names it. Whoever passes
+`--allow run-cells` to the CLI is the person (Caner, 2026-11-28, (b)): the
+CLI is run by the person or by something the person set up to act for
+them with a shell (a script, an agent), and passing the flag is the
+person's own say-so, as running any program is; so a CLI run that holds
+`run-cells` is not held to Agents may run cells, which is the window's
+switch for agents that drive Signex without a shell of their own. It still
+runs only cells the person allowed for that project folder in Signex.
 
 ## Asking before cells run
 
@@ -333,19 +346,27 @@ A notebook that is not inside the project folder asks in a banner on the
 tab: "This notebook is outside the project. Run its cells?" with Allow once,
 Always for this notebook and Don't run. Every project folder also asks on
 its first run, since a project someone sent is inside its own folder (Q67).
-A project folder's answer is kept with a hash of the cells it was given for
-(`cells_hash`: each cell's file and Python source, not its label), so cells
-that changed or were added since (a pull of someone's branch, an unzip into
-the same folder, an edit) ask once more before anything runs (Caner,
-2026-11-27). Allow once and Don't run last for the session; Always for this
-notebook and Run cells in this project are kept with the person's
-preferences, never in a project (`TrustAnswers`), and Preferences ▸
-Notebook ▸ Ask again before cells run forgets them. Nothing runs before the
-answer; the page shows the cells waiting for permission, or not allowed.
-Open (for Caner, security review 2, finding 10): the hash covers the cells
-only, not a `.py` file a cell imports or runs from `notebook/`, nor the
-cached results in `.signex/notebook-cells.json` that print without a run,
-so a pull can change those without a new question.
+A project folder's answer is kept with what it was given for
+(`RunInputs`): a hash of the cells (`cells_hash`: each cell's file and
+Python source, not its label; Caner, 2026-11-27), a hash of every `.py`
+file under `notebook/` a cell may import (`helpers_hash`, read without
+following a link), and the state of the cached results (Caner,
+2026-11-28, trust scope (a)). Cells or helpers that changed or were added
+since (a pull of someone's branch, an unzip into the same folder, an
+edit) ask once more before anything runs. The app keeps, in its own data
+folder and never in the project (`cell-results/`), a record of the results
+file it last wrote for each project folder and of the helpers that run
+started with; a results file that does not match it (edited on disk,
+brought by a pull, written by another copy of Signex) asks once more too,
+and is never printed or reused: its cells run again, and until they do the
+page shows them never run. Results written with helpers that changed since
+are dropped the same way. The run checks all of this on disk again just
+before it starts, so a change after the page last looked asks too. Allow
+once and Don't run last for the session; Always for this notebook and Run
+cells in this project are kept with the person's preferences, never in a
+project (`TrustAnswers`), and Preferences ▸ Notebook ▸ Ask again before
+cells run forgets them. Nothing runs before the answer; the page shows the
+cells waiting for permission, or not allowed.
 
 ## The slim install
 
@@ -465,21 +486,19 @@ planted under `notebook/` never puts a file from outside into the PDF.
   runtime installs only the hash-pinned wheels of
   `scripts/test_python_runtime.lock` and fails without it.
 
-## Open for Caner
+## Decided by Caner (2026-11-28)
 
-Two calls from the third security review, not decided; as built until then:
+The four calls the security reviews left open:
 
-- **(a) The cell write root.** Cells write anywhere under `notebook/` (Q64),
-  so a cell (plain Python) can change or remove the person's files there
-  that are not Signex documents, and native code can change a Signex
-  document (named afterwards, not undone). The alternative is a dedicated
-  output folder (for example `notebook/cell-output/`). Kept: all of
-  `notebook/`, as Q64 decided.
-- **(b) Landlock ABI 6.** Signals out of the sandbox are scoped by Landlock
-  only from ABI 6 (Linux 6.12); below it seccomp and the hook refuse the
-  calls that signal another process, `fcntl`/`ioctl` signal ownership
-  included. The alternative is to require ABI 6 and run no cell on older
-  kernels (Ubuntu 24.04's 6.8 among them). Kept: ABI 3 with the filters.
-- The two left open by the second review: the trust hash covers the
-  cells' source only (now also the reason a project's `matplotlibrc` mattered),
-  and `--allow run-cells` is the caller's to pass.
+- **The cell write root.** Cells write only under `notebook/cell-output/`
+  and `.signex/cells/`, held there by the hook, by Landlock and by the
+  sweep; the notebook, its chapters, attachments and helper files are read
+  only to cells ("Sandbox", "Security boundary"). Was: all of `notebook/`
+  (Q64).
+- **Landlock ABI.** ABI 3 (Linux 6.2) with the seccomp filters, as built:
+  no Linux 6.12 (ABI 6) requirement. On ABI 6 Landlock also scopes signals;
+  below it seccomp and the hook refuse every call that signals another
+  process.
+- **What a project folder's answer covers.** The cells, every `.py` file
+  under `notebook/` and the cached results ("Asking before cells run").
+- **`--allow run-cells`.** Its caller is the person ("Who can run cells").

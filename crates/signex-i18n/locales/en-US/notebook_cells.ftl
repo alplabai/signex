@@ -68,7 +68,7 @@ notebook-cells-worker-other-protocol = The Python worker speaks protocol { $foun
 notebook-cells-worker-ended = The Python worker stopped ({ $status }) { $last }
 notebook-cells-worker-crashed = The Python worker crashed (signal { $signal }).
 # What the sweep after a run did, every part in one line. A Signex document
-# that appeared in notebook/ or .signex/cells/ while a cell ran is moved to
+# that appeared in notebook/cell-output/ or .signex/cells/ while a cell ran is moved to
 # .signex/quarantine/, never deleted: the person may have made it.
 notebook-cells-worker-moved-place = { $from } to { $to }
 notebook-cells-worker-planted = { $moved ->
@@ -98,7 +98,7 @@ notebook-cells-worker-text-cut = The cell printed more than { $limit } bytes; th
 notebook-cells-worker-figure-too-large = A figure was larger than { $limit } bytes and was left out.
 notebook-cells-worker-too-many-figures = The cell drew more than { $limit } figures; the rest were left out.
 notebook-cells-worker-memory-cap = The cell went past its memory limit of { $mib } MiB.
-notebook-cells-worker-over-quota = A cell wrote more than { $mib } MiB under notebook/ and .signex/cells/ and was stopped.
+notebook-cells-worker-over-quota = A cell wrote more than { $mib } MiB under notebook/cell-output/ and .signex/cells/ and was stopped.
 
 ## What a run says
 notebook-cells-no-cell-here = Put the cursor in a Python cell to run it.

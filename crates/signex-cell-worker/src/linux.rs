@@ -63,7 +63,8 @@ pub(crate) fn close(request: &WorkerRequest) -> Result<(), WorkerProblem> {
         return Err(WorkerProblem::HiddenTasks);
     }
     limit_tasks(person_tasks()?)?;
-    restrict_files(request)?;
+    let read_only: Vec<PathBuf> = request.roots.read_only.iter().map(PathBuf::from).collect();
+    restrict_files(Path::new(&request.roots.project), &read_only)?;
     crate::seccomp::restrict_syscalls().map_err(|why| WorkerProblem::InsideWorker { why })
 }
 
@@ -293,12 +294,16 @@ fn kernel_landlock_abi() -> libc::c_long {
     version.max(0)
 }
 
-fn restrict_files(request: &WorkerRequest) -> Result<(), WorkerProblem> {
+/// Landlock for the rest of the process: read `project`, `read_only` and
+/// the system libraries; write only the cell folders that are there
+/// ([`write_roots`]: `notebook/cell-output/` and `.signex/cells/`, so
+/// never the notebook, a chapter or an attachment).
+fn restrict_files(project: &Path, read_only: &[PathBuf]) -> Result<(), WorkerProblem> {
     let abi = ABI::V3;
-    let project = PathBuf::from(&request.roots.project);
+    let project = project.to_path_buf();
     let write = write_roots(&project)?;
     let mut read: Vec<PathBuf> = vec![project];
-    read.extend(request.roots.read_only.iter().map(PathBuf::from));
+    read.extend(read_only.iter().cloned());
     read.extend(
         SYSTEM_LIBRARIES
             .iter()
@@ -543,5 +548,167 @@ mod tests {
             "a thread start past the limit fails with EAGAIN (started {started} of {BOUND})"
         );
         assert_eq!(stays, 1, "the cell cannot raise the hard limit again");
+    }
+
+    /// A folder of this test's own under the system's temporary folder,
+    /// removed when dropped (the worker has no `tempfile`).
+    struct Scratch(PathBuf);
+
+    impl Scratch {
+        fn new(name: &str) -> Self {
+            let path = std::env::temp_dir()
+                .join(format!("signex-cell-worker-{name}-{}", std::process::id()));
+            let _gone = std::fs::remove_dir_all(&path);
+            std::fs::create_dir_all(&path).unwrap();
+            Scratch(path)
+        }
+    }
+
+    impl Drop for Scratch {
+        fn drop(&mut self) {
+            let _gone = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    /// Caner, 2026-11-28 (closing review 4, majors 2 and 5): under the
+    /// worker's Landlock, in a real process (a forked child of this test),
+    /// the notebook, a chapter and an attachment cannot be overwritten,
+    /// truncated or removed, no file is made in `notebook/` and
+    /// `notebook/chapters` cannot be renamed, whatever the cell's code (the
+    /// hook is not in this process at all); `notebook/cell-output/` takes a
+    /// new file, and the notebook still reads.
+    #[test]
+    fn the_notebook_is_read_only_to_a_cell_at_the_os() {
+        if kernel_landlock_abi() < 3 {
+            // The worker runs no cell here (`WeakLandlock`).
+            eprintln!("skipped: this kernel has no Landlock ABI 3");
+            return;
+        }
+        let dir = Scratch::new("read-only");
+        let project = std::fs::canonicalize(&dir.0).unwrap();
+        for folder in [
+            "notebook/chapters",
+            "notebook/attachments",
+            "notebook/cell-output",
+        ] {
+            std::fs::create_dir_all(project.join(folder)).unwrap();
+        }
+        std::fs::create_dir_all(project.join(".signex/cells")).unwrap();
+        let files = [
+            "notebook/design.snxnbk",
+            "notebook/chapters/power.typ",
+            "notebook/attachments/scope.csv",
+        ];
+        for file in files {
+            std::fs::write(project.join(file), "kept\n").unwrap();
+        }
+        let path = |relative: &str| {
+            std::ffi::CString::new(project.join(relative).to_string_lossy().into_owned()).unwrap()
+        };
+        let [notebook, chapter, attachment] = files.map(&path);
+        let new_in_notebook = path("notebook/new.csv");
+        let chapters = path("notebook/chapters");
+        let renamed = path("notebook/zz");
+        let output = path("notebook/cell-output/ripple.csv");
+        let moved_out = path("notebook/ripple.csv");
+        let mut report = [0_i32; 2];
+        // SAFETY: a pipe of two descriptors into a two-slot array.
+        assert_eq!(unsafe { libc::pipe(report.as_mut_ptr()) }, 0);
+        // SAFETY: the child sets Landlock, makes system calls, writes its
+        // answer and `_exit`s.
+        let child = unsafe { libc::fork() };
+        assert!(child >= 0, "fork");
+        if child == 0 {
+            // SAFETY: as above, in the child; every path is a C string.
+            unsafe {
+                if restrict_files(&project, &[]).is_err() {
+                    libc::_exit(100);
+                }
+                let errno = || *libc::__errno_location();
+                let refused = |result: libc::c_int| {
+                    result == -1 && matches!(errno(), libc::EACCES | libc::EXDEV)
+                };
+                let write = libc::O_WRONLY | libc::O_TRUNC;
+                let mut passed = 0_u32;
+                let mut bit = 0_u32;
+                let mut mark = |ok: bool| {
+                    if ok {
+                        passed |= 1 << bit;
+                    }
+                    bit += 1;
+                };
+                for file in [&notebook, &chapter, &attachment] {
+                    mark(refused(libc::open(file.as_ptr(), write)));
+                    mark(refused(libc::unlink(file.as_ptr())));
+                }
+                let create = libc::O_WRONLY | libc::O_CREAT | libc::O_EXCL;
+                mark(refused(libc::open(new_in_notebook.as_ptr(), create, 0o600)));
+                mark(refused(libc::rename(chapters.as_ptr(), renamed.as_ptr())));
+                let made = libc::open(output.as_ptr(), create, 0o600);
+                mark(made >= 0 && libc::write(made, b"t,v\n".as_ptr().cast(), 4) == 4);
+                mark(refused(libc::rename(output.as_ptr(), moved_out.as_ptr())));
+                let read = libc::open(notebook.as_ptr(), libc::O_RDONLY);
+                mark(read >= 0);
+                libc::write(report[1], (&raw const passed).cast(), 4);
+                libc::_exit(0);
+            }
+        }
+        // SAFETY: the parent's ends: read four bytes, reap the child.
+        let passed = unsafe {
+            libc::close(report[1]);
+            let mut passed = 0_u32;
+            let read = libc::read(report[0], (&raw mut passed).cast(), 4);
+            let mut status = 0;
+            libc::waitpid(child, &raw mut status, 0);
+            assert_eq!(read, 4, "the child answered (status {status})");
+            passed
+        };
+        let names = [
+            "the notebook not overwritten",
+            "the notebook not removed",
+            "a chapter not overwritten",
+            "a chapter not removed",
+            "an attachment not overwritten",
+            "an attachment not removed",
+            "no new file in notebook/",
+            "notebook/chapters not renamed",
+            "a new file in notebook/cell-output/",
+            "no file moved out of notebook/cell-output/",
+            "the notebook still reads",
+        ];
+        for (bit, name) in names.iter().enumerate() {
+            assert!(passed & (1 << bit) != 0, "{name} (passed {passed:#x})");
+        }
+        for file in files {
+            assert_eq!(
+                std::fs::read_to_string(project.join(file)).unwrap(),
+                "kept\n"
+            );
+        }
+        assert!(project.join("notebook/chapters").is_dir());
+        assert!(project.join("notebook/cell-output/ripple.csv").exists());
+    }
+
+    /// A cell folder that is a link, at `notebook/cell-output` or at
+    /// `notebook`, is not opened for writing: the worker runs no cell.
+    #[test]
+    fn a_linked_cell_output_folder_is_refused() {
+        let dir = Scratch::new("linked");
+        let outside = Scratch::new("outside");
+        let project = std::fs::canonicalize(&dir.0).unwrap();
+        std::fs::create_dir_all(project.join("notebook")).unwrap();
+        std::os::unix::fs::symlink(&outside.0, project.join("notebook/cell-output")).unwrap();
+        assert!(matches!(
+            write_roots(&project),
+            Err(WorkerProblem::LinkedFolder { .. })
+        ));
+        let other = Scratch::new("other");
+        let other_root = std::fs::canonicalize(&other.0).unwrap();
+        std::fs::create_dir_all(outside.0.join("cell-output")).unwrap();
+        std::os::unix::fs::symlink(&outside.0, other_root.join("notebook")).unwrap();
+        assert!(matches!(
+            write_roots(&other_root),
+            Err(WorkerProblem::LinkedFolder { .. })
+        ));
     }
 }

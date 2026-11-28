@@ -10,7 +10,7 @@ use std::sync::Arc;
 use serde::{Deserialize, Serialize};
 use signex_cell_runtime::{CellLimits, InstalledRuntime, RuntimeProblem, StopFlag};
 use signex_notebook::cell::{
-    RunReport, RuntimeStatus, Trigger, TrustAnswers, TrustQuestion, TrustSession,
+    RunInputs, RunReport, RuntimeStatus, Trigger, TrustAnswers, TrustQuestion, TrustSession,
 };
 
 /// The installed runtime, as last checked.
@@ -155,6 +155,12 @@ pub struct CellsTab {
     pub session: TrustSession,
     /// The question asked before the run `.1` can start.
     pub asking: Option<(TrustQuestion, Trigger)>,
+    /// The inputs the open question is about: what Allow for this project
+    /// keeps the answer for (Caner, 2026-11-28, trust scope (a)).
+    pub asked: Option<RunInputs>,
+    /// The inputs the last run found on disk when they had changed since
+    /// the question: the next check uses them.
+    pub found: Option<RunInputs>,
     /// The person said Don't run: cells show as not allowed.
     pub refused: bool,
     /// The last line a run left for the status bar, as a catalog message.

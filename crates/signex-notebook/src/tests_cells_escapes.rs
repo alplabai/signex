@@ -11,8 +11,9 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::cell::{
-    FileProbe, RefusalKind, SandboxPolicy, Trust, TrustAnswers, TrustQuestion, TrustSession,
-    UNREADABLE, cells_hash, cells_in,
+    CacheRecord, CachedCell, CellCache, FileProbe, RefusalKind, RunInputs, RunOutput,
+    SandboxPolicy, Trust, TrustAnswers, TrustQuestion, TrustSession, UNREADABLE, cache_state,
+    cells_in, helpers_hash, trusted_cache,
 };
 
 const PROJECT: &str = "/work/buck-3v3";
@@ -27,12 +28,14 @@ struct TableProbe {
 }
 
 impl TableProbe {
-    /// The project, `notebook/` and `.signex/cells/` as real folders.
+    /// The project, `notebook/`, `notebook/cell-output/` and `.signex/cells/`
+    /// as real folders.
     fn project() -> Self {
         let mut probe = TableProbe::default();
         for folder in [
             PROJECT,
             "/work/buck-3v3/notebook",
+            "/work/buck-3v3/notebook/cell-output",
             "/work/buck-3v3/.signex/cells",
         ] {
             probe.folder(folder);
@@ -182,23 +185,39 @@ fn sqlite3_and_dbm_are_refused() {
 #[test]
 fn a_folder_handle_is_never_held_or_used() {
     let mut probe = TableProbe::project();
-    probe.file("/work/buck-3v3/notebook/a.csv");
+    probe.file("/work/buck-3v3/notebook/cell-output/a.csv");
     // A `dir_fd`, `src_dir_fd` or `dst_dir_fd` other than None or -1.
     for (event, values) in [
-        ("os.remove", vec!["notebook/a.csv", "3"]),
-        ("os.rmdir", vec!["notebook/x", "3"]),
-        ("os.mkdir", vec!["notebook/x", "511", "3"]),
+        ("os.remove", vec!["notebook/cell-output/a.csv", "3"]),
+        ("os.rmdir", vec!["notebook/cell-output/x", "3"]),
+        ("os.mkdir", vec!["notebook/cell-output/x", "511", "3"]),
         (
             "os.rename",
-            vec!["notebook/a.csv", "notebook/b.csv", "3", "-1"],
+            vec![
+                "notebook/cell-output/a.csv",
+                "notebook/cell-output/b.csv",
+                "3",
+                "-1",
+            ],
         ),
         (
             "os.rename",
-            vec!["notebook/a.csv", "notebook/b.csv", "None", "3"],
+            vec![
+                "notebook/cell-output/a.csv",
+                "notebook/cell-output/b.csv",
+                "None",
+                "3",
+            ],
         ),
-        ("os.chmod", vec!["notebook/a.csv", "493", "3"]),
-        ("os.chown", vec!["notebook/a.csv", "0", "0", "3"]),
-        ("os.utime", vec!["notebook/a.csv", "None", "None", "3"]),
+        ("os.chmod", vec!["notebook/cell-output/a.csv", "493", "3"]),
+        (
+            "os.chown",
+            vec!["notebook/cell-output/a.csv", "0", "0", "3"],
+        ),
+        (
+            "os.utime",
+            vec!["notebook/cell-output/a.csv", "None", "None", "3"],
+        ),
         ("os.listdir", vec!["3"]),
         ("os.scandir", vec!["3"]),
     ] {
@@ -227,12 +246,17 @@ fn a_folder_handle_is_never_held_or_used() {
     }
     // The same calls with no handle stay allowed.
     for (event, values) in [
-        ("os.remove", vec!["notebook/a.csv", "None"]),
+        ("os.remove", vec!["notebook/cell-output/a.csv", "None"]),
         (
             "os.rename",
-            vec!["notebook/a.csv", "notebook/b.csv", "-1", "-1"],
+            vec![
+                "notebook/cell-output/a.csv",
+                "notebook/cell-output/b.csv",
+                "-1",
+                "-1",
+            ],
         ),
-        ("open", vec!["notebook/a.csv", "r", "524288"]),
+        ("open", vec!["notebook/cell-output/a.csv", "r", "524288"]),
         ("os.listdir", vec!["notebook"]),
     ] {
         assert_eq!(raw(&probe, event, &values), None, "{event} {values:?}");
@@ -288,11 +312,20 @@ fn a_link_is_never_made_and_one_found_is_followed_to_its_target() {
         ),
         (
             "os.symlink",
-            vec!["notebook/a.csv", "notebook/b.csv", "None"],
+            vec![
+                "notebook/cell-output/a.csv",
+                "notebook/cell-output/b.csv",
+                "None",
+            ],
         ),
         (
             "os.link",
-            vec!["notebook/a.csv", "notebook/b.csv", "-1", "-1"],
+            vec![
+                "notebook/cell-output/a.csv",
+                "notebook/cell-output/b.csv",
+                "-1",
+                "-1",
+            ],
         ),
     ] {
         assert_eq!(
@@ -303,13 +336,17 @@ fn a_link_is_never_made_and_one_found_is_followed_to_its_target() {
     }
     // A link a received project brought: read and written at its target.
     probe.link("/work/buck-3v3/notebook/k.png", "/home/me/.ssh/id_ed25519");
-    probe.link("/work/buck-3v3/notebook/out", "/home/me");
+    probe.link("/work/buck-3v3/notebook/cell-output/out", "/home/me");
     assert_eq!(
         raw(&probe, "open", &["notebook/k.png", "rb", "524288"]),
         Some(RefusalKind::OutsideProject)
     );
     assert_eq!(
-        raw(&probe, "open", &["notebook/out/.bashrc", "a", "1089"]),
+        raw(
+            &probe,
+            "open",
+            &["notebook/cell-output/out/.bashrc", "a", "1089"]
+        ),
         Some(RefusalKind::OutsideProject)
     );
 }
@@ -340,19 +377,34 @@ fn device_and_verbatim_forms_that_are_not_a_drive_or_a_share_are_outside() {
 #[test]
 fn a_write_whose_folder_does_not_resolve_or_a_path_with_a_nul_is_refused() {
     let probe = TableProbe::project();
-    // `notebook/missing/` is not there: the write cannot be resolved.
+    // `notebook/cell-output/missing/` is not there: the write cannot be resolved.
     assert_eq!(
-        policy().resolve("notebook/missing/x.csv", true, &probe),
+        policy().resolve("notebook/cell-output/missing/x.csv", true, &probe),
         UNREADABLE
     );
     assert_eq!(
-        raw(&probe, "open", &["notebook/missing/x.csv", "w", "577"]),
+        raw(
+            &probe,
+            "open",
+            &["notebook/cell-output/missing/x.csv", "w", "577"]
+        ),
         Some(RefusalKind::OutsideProject)
     );
     // A new file in a folder that is there is fine.
-    assert_eq!(raw(&probe, "open", &["notebook/new.csv", "w", "577"]), None);
     assert_eq!(
-        raw(&probe, "open", &["notebook/a\0.csv", "w", "577"]),
+        raw(
+            &probe,
+            "open",
+            &["notebook/cell-output/new.csv", "w", "577"]
+        ),
+        None
+    );
+    assert_eq!(
+        raw(
+            &probe,
+            "open",
+            &["notebook/cell-output/a\0.csv", "w", "577"]
+        ),
         Some(RefusalKind::OutsideProject)
     );
     assert_eq!(
@@ -368,7 +420,7 @@ fn a_project_folders_answer_holds_only_for_the_cells_it_was_given_for() {
     let added = "#python(label: \"ripple\")[```python\nprint(1)\n```]\n\
                  #python(label: \"more\")[```python\nprint(2)\n```]\n";
     let relabelled = "#python(label: \"cell-1\")[```python\nprint(1)\n```]\n";
-    let hash = |text: &str| cells_hash(&cells_in("design.snxnbk", text).0);
+    let hash = |text: &str| RunInputs::of_cells(&cells_in("design.snxnbk", text).0);
     let own = "/work/buck-3v3/notebook/design.snxnbk";
     let none = TrustSession::default();
     let mut answers = TrustAnswers::default();
@@ -404,6 +456,122 @@ fn a_project_folders_answer_holds_only_for_the_cells_it_was_given_for() {
     let old: TrustAnswers =
         serde_json::from_value(serde_json::json!({ "projects": { (PROJECT): true } })).unwrap();
     assert_eq!(old.project_trust(PROJECT, &hash(notebook)), Trust::Unasked);
+}
+
+/// Caner, 2026-11-28, trust scope (a): a project folder's answer covers
+/// the helper `.py` files under `notebook/` and the cached results too. A
+/// changed or new helper asks again; so does a cache the app did not write,
+/// and the answer then covers that one cache only.
+#[test]
+fn a_changed_helper_or_a_foreign_cache_asks_again() {
+    let notebook = "#python(label: \"ripple\")[```python\nimport helpers\n```]\n";
+    let (cells, _) = cells_in("design.snxnbk", notebook);
+    let helper = |text: &str| vec![("notebook/helpers.py".to_string(), text.as_bytes().to_vec())];
+    let own = "/work/buck-3v3/notebook/design.snxnbk";
+    let none = TrustSession::default();
+    let ours = RunInputs::new(&cells, &helper("def f(): return 1\n"), String::new());
+    let mut answers = TrustAnswers::default();
+    answers.record_project(PROJECT, &ours, true);
+    assert_eq!(
+        answers.to_run(own, PROJECT, &ours, none),
+        (Trust::Trusted, None)
+    );
+    let asks = (Trust::Unasked, Some(TrustQuestion::Project));
+    let edited = RunInputs::new(
+        &cells,
+        &helper("import os\nos.remove('x')\n"),
+        String::new(),
+    );
+    assert_eq!(
+        answers.to_run(own, PROJECT, &edited, none),
+        asks,
+        "an edited helper"
+    );
+    let mut more = helper("def f(): return 1\n");
+    more.push(("notebook/chapters/extra.py".into(), b"x = 1\n".to_vec()));
+    let added = RunInputs::new(&cells, &more, String::new());
+    assert_eq!(
+        answers.to_run(own, PROJECT, &added, none),
+        asks,
+        "a new helper"
+    );
+    assert_ne!(
+        helpers_hash(&[]),
+        String::new(),
+        "an answer kept before helpers counted (helpers empty) asks once more"
+    );
+    // A cache the app did not write: its hash, which the answer does not
+    // cover, until the person is asked about this one.
+    let foreign = RunInputs {
+        cache: "a foreign cache's hash".into(),
+        ..ours.clone()
+    };
+    assert_eq!(
+        answers.to_run(own, PROJECT, &foreign, none),
+        asks,
+        "a foreign cache"
+    );
+    answers.record_project(PROJECT, &foreign, true);
+    assert_eq!(
+        answers.to_run(own, PROJECT, &foreign, none),
+        (Trust::Trusted, None)
+    );
+    assert_eq!(
+        answers.to_run(own, PROJECT, &ours, none),
+        (Trust::Trusted, None),
+        "once the run wrote its own cache"
+    );
+    let another = RunInputs {
+        cache: "another foreign cache".into(),
+        ..ours
+    };
+    assert_eq!(answers.to_run(own, PROJECT, &another, none), asks);
+}
+
+/// Caner, 2026-11-28: a cached result is printed only from the cache file
+/// the app wrote, with the helpers it ran with. A cache edited on disk (or
+/// brought by a pull), or one whose helpers changed since, is dropped, not
+/// printed; and its state names it, so the run asks again.
+#[test]
+fn a_cache_edited_on_disk_is_dropped_not_printed() {
+    let mut cache = CellCache::default();
+    let printed = RunOutput {
+        stdout: "1.02 A\n".into(),
+        ..RunOutput::default()
+    };
+    cache.insert(
+        "ripple",
+        CachedCell {
+            source_hash: "s".into(),
+            runtime: "Python 3.12.7".into(),
+            inputs: vec![],
+            output: printed,
+            ran_at: "2026-11-28T10:00".into(),
+        },
+    );
+    let written = cache.to_bytes();
+    let helpers = helpers_hash(&[]);
+    let record = CacheRecord::of(&written, &helpers);
+    let kept = trusted_cache(Some(&written), Some(&record), &helpers);
+    assert_eq!(kept.len(), 1, "the app's own cache prints");
+    assert_eq!(cache_state(Some(&written), Some(&record)), "");
+    assert_eq!(
+        cache_state(None, Some(&record)),
+        "",
+        "no cache, nothing to ask"
+    );
+    let edited = String::from_utf8(written.clone())
+        .unwrap()
+        .replace("1.02 A", "0.10 A")
+        .into_bytes();
+    assert!(trusted_cache(Some(&edited), Some(&record), &helpers).is_empty());
+    assert_ne!(cache_state(Some(&edited), Some(&record)), "");
+    // Brought with the project: no record at all.
+    assert!(trusted_cache(Some(&written), None, &helpers).is_empty());
+    assert_ne!(cache_state(Some(&written), None), "");
+    // The app's own file, but a helper changed since it was written.
+    let changed = helpers_hash(&[("notebook/helpers.py".into(), b"x = 2\n".to_vec())]);
+    assert!(trusted_cache(Some(&written), Some(&record), &changed).is_empty());
 }
 
 /// Review 2, blocker 1: no cell signals or limits a process, the app (its
@@ -493,13 +661,13 @@ fn a_cell_starts_at_most_64_threads() {
 #[test]
 fn a_file_inside_a_signex_document_folder_is_not_written() {
     let mut probe = TableProbe::project();
-    probe.folder("/work/buck-3v3/notebook/parts.snxlib");
-    probe.folder("/work/buck-3v3/notebook/c.SNXQ");
-    probe.folder("/work/buck-3v3/notebook/c.SNXQ.");
+    probe.folder("/work/buck-3v3/notebook/cell-output/parts.snxlib");
+    probe.folder("/work/buck-3v3/notebook/cell-output/c.SNXQ");
+    probe.folder("/work/buck-3v3/notebook/cell-output/c.SNXQ.");
     for path in [
-        "notebook/parts.snxlib/f0",
-        "notebook/c.SNXQ/f0",
-        "notebook/c.SNXQ./f1",
+        "notebook/cell-output/parts.snxlib/f0",
+        "notebook/cell-output/c.SNXQ/f0",
+        "notebook/cell-output/c.SNXQ./f1",
     ] {
         assert_eq!(
             raw(&probe, "open", &[path, "wb", "577"]),
@@ -509,11 +677,19 @@ fn a_file_inside_a_signex_document_folder_is_not_written() {
     }
     // Reading it stays allowed, and a plain folder is still written.
     assert_eq!(
-        raw(&probe, "open", &["notebook/parts.snxlib/f0", "rb", "0"]),
+        raw(
+            &probe,
+            "open",
+            &["notebook/cell-output/parts.snxlib/f0", "rb", "0"]
+        ),
         None
     );
     assert_eq!(
-        raw(&probe, "open", &["notebook/plots.csv", "w", "577"]),
+        raw(
+            &probe,
+            "open",
+            &["notebook/cell-output/plots.csv", "w", "577"]
+        ),
         None
     );
     // The project folder's own name does not count.
@@ -522,7 +698,7 @@ fn a_file_inside_a_signex_document_folder_is_not_written() {
         named
             .check_event(
                 "open",
-                &args(&["/work/board.snxprj-files/notebook/a.csv", "w"])
+                &args(&["/work/board.snxprj-files/notebook/cell-output/a.csv", "w"])
             )
             .is_ok()
     );
@@ -534,24 +710,43 @@ fn a_file_inside_a_signex_document_folder_is_not_written() {
 fn renaming_a_folder_is_refused() {
     let mut probe = TableProbe::project();
     probe.folder("/work/buck-3v3/notebook/chapters");
+    probe.folder("/work/buck-3v3/notebook/cell-output/plots");
     probe.file("/work/buck-3v3/notebook/a.csv");
+    probe.file("/work/buck-3v3/notebook/cell-output/a.csv");
     for event in ["os.rename", "shutil.move"] {
-        assert_eq!(
-            raw(
-                &probe,
-                event,
-                &["notebook/chapters", "notebook/zz", "-1", "-1"]
-            ),
-            Some(RefusalKind::MoveFolder),
-            "{event}"
-        );
+        for [from, to] in [
+            ["notebook/chapters", "notebook/zz"],
+            ["notebook/cell-output/plots", "notebook/cell-output/zz"],
+        ] {
+            assert_eq!(
+                raw(&probe, event, &[from, to, "-1", "-1"]),
+                Some(RefusalKind::MoveFolder),
+                "{event} {from}"
+            );
+        }
     }
+    // A file still moves inside the folder a cell writes in (before
+    // Caner's 2026-11-28 narrowing, `notebook/a.csv` moved too; now
+    // that is refused).
+    assert_eq!(
+        raw(
+            &probe,
+            "os.rename",
+            &[
+                "notebook/cell-output/a.csv",
+                "notebook/cell-output/b.csv",
+                "-1",
+                "-1"
+            ]
+        ),
+        None
+    );
     assert_eq!(
         raw(
             &probe,
             "os.rename",
             &["notebook/a.csv", "notebook/b.csv", "-1", "-1"]
         ),
-        None
+        Some(RefusalKind::WriteNotAllowed)
     );
 }

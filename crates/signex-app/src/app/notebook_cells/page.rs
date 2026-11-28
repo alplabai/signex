@@ -9,11 +9,11 @@ use std::sync::Arc;
 
 use signex_notebook::NotebookSources;
 use signex_notebook::cell::{
-    CellCache, CellState, CellStatus, CellSummary, DesignValues, PageCells, PythonCell, RunReport,
-    RuntimeStatus, cell_states, notebook_cells,
+    CellCache, CellState, CellStatus, CellSummary, DesignValues, PageCells, PythonCell, RunInputs,
+    RunReport, RuntimeStatus, cell_states, notebook_cells,
 };
 
-use super::jobs::read_cache;
+use super::results::read_cells_on_disk;
 
 /// What the compile needs of the tab's cells, captured in `update`.
 #[derive(Debug, Clone)]
@@ -35,6 +35,9 @@ pub struct CellsOutcome {
     /// The first and last file line of each cell of the main file: the
     /// toolbar offers Run cell while the cursor is on one.
     pub spans: Vec<(u32, u32)>,
+    /// The inputs a run's answer covers, as this compile read them; the
+    /// run checks them again before it starts.
+    pub inputs: Option<RunInputs>,
 }
 
 impl CellsOutcome {
@@ -52,8 +55,9 @@ pub(crate) fn page_cells(
     sources: &NotebookSources,
     values: &dyn DesignValues,
 ) -> (PageCells, CellsOutcome) {
-    let cache = read_cache(&input.project_dir);
     let (cells, _) = notebook_cells(sources);
+    let on_disk = read_cells_on_disk(&input.project_dir, &cells);
+    let cache = on_disk.cache;
     let statuses = shown_states(&cells, &cache, values, input);
     let outcome = CellsOutcome {
         summary: CellSummary::of(&statuses),
@@ -62,6 +66,7 @@ pub(crate) fn page_cells(
             .filter(|cell| cell.file == signex_notebook::DEFAULT_NOTEBOOK_FILE)
             .map(|cell| (cell.line, super::run::last_line(cell)))
             .collect(),
+        inputs: Some(on_disk.inputs),
     };
     (PageCells::build(&cells, &statuses, &cache, false), outcome)
 }

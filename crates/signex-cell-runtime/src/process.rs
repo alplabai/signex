@@ -13,8 +13,8 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use signex_notebook::cell::{
-    CellError, CellRun, CellRunner, Figure, OutputLimitKind, PolicyRoots, RunOutput, RuntimeStatus,
-    WorkerProblem,
+    CELL_OUTPUT_DIR, CellError, CellRun, CellRunner, Figure, OutputLimitKind, PolicyRoots,
+    RunOutput, RuntimeStatus, WorkerProblem,
 };
 
 use crate::confine;
@@ -154,7 +154,12 @@ impl ProcessRunner {
                 path: linked.display().to_string(),
             });
         }
-        if let Err(error) = make_real_folder(&project, SCRATCH) {
+        // The folders a cell writes in, each one real folder at a time: the
+        // worker's Landlock opens only folders that are there (Caner,
+        // 2026-11-28: notebook/cell-output/, not all of notebook/).
+        let made = make_real_folder(&project, SCRATCH)
+            .and_then(|_| make_real_folder(&project, CELL_OUTPUT_DIR));
+        if let Err(error) = made {
             return worker_failed(WorkerProblem::ScratchFolder {
                 why: error.to_string(),
             });
@@ -814,17 +819,18 @@ mod tests {
     }
 
     /// Review 2, major 2: a run whose worker never started still has its
-    /// folders swept: a Signex document that appeared in `notebook/` is
+    /// folders swept: a Signex document that appeared in
+    /// `notebook/cell-output/` is
     /// moved to the quarantine (never deleted) and fails the cell; a file
     /// the runner protects stays where it is.
     #[cfg(target_os = "linux")]
     #[test]
     fn what_a_run_leaves_in_the_cell_folders_is_swept() {
         let project = tempfile::tempdir().unwrap();
-        std::fs::create_dir_all(project.path().join("notebook")).unwrap();
+        std::fs::create_dir_all(project.path().join("notebook/cell-output")).unwrap();
         // The worker of a missing runtime does not start; a planted file
         // made "during" the run stands in for a cell's.
-        let open = project.path().join("notebook/power.snxnbk");
+        let open = project.path().join("notebook/cell-output/power.snxnbk");
         // A data folder the settings folder can be made in.
         let data = tempfile::tempdir().unwrap();
         let runtime = InstalledRuntime {
@@ -834,7 +840,7 @@ mod tests {
         let runner = ProcessRunner::new(runtime, CellLimits::DEFAULT, StopFlag::new())
             .protecting([open.clone()]);
         let before = sweep::look(project.path());
-        std::fs::write(project.path().join("notebook/x.snxsch"), "x").unwrap();
+        std::fs::write(project.path().join("notebook/cell-output/x.snxsch"), "x").unwrap();
         std::fs::write(&open, "= Power\n").unwrap();
         let protected = runner.protected_now(project.path());
         let swept = sweep::sweep(project.path(), &before, before.bytes, "run-1", &protected);
@@ -842,10 +848,15 @@ mod tests {
             matches!(&swept, Some(WorkerProblem::Planted { moved, .. }) if moved.len() == 1),
             "{swept:?}"
         );
-        assert!(!project.path().join("notebook/x.snxsch").exists());
+        assert!(
+            !project
+                .path()
+                .join("notebook/cell-output/x.snxsch")
+                .exists()
+        );
         let kept = project
             .path()
-            .join(".signex/quarantine/run-1/notebook/x.snxsch");
+            .join(".signex/quarantine/run-1/notebook/cell-output/x.snxsch");
         assert_eq!(
             std::fs::read_to_string(kept).unwrap(),
             "x",
@@ -857,5 +868,27 @@ mod tests {
             matches!(worker_problem(&output), WorkerProblem::DidNotStart { .. }),
             "{output:?}"
         );
+    }
+
+    /// Caner, 2026-11-28: a run makes `notebook/cell-output/` (Landlock
+    /// opens only a folder that is there), one real folder at a time.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_run_makes_the_folder_a_cell_writes_in() {
+        let project = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(project.path().join("notebook")).unwrap();
+        let data = tempfile::tempdir().unwrap();
+        let runtime = InstalledRuntime {
+            root: data.path().join("python-runtime"),
+            ..missing_runtime()
+        };
+        let runner = ProcessRunner::new(runtime, CellLimits::DEFAULT, StopFlag::new());
+        let output = run_with(&runner, project.path());
+        assert!(
+            matches!(worker_problem(&output), WorkerProblem::DidNotStart { .. }),
+            "{output:?}"
+        );
+        assert!(project.path().join(CELL_OUTPUT_DIR).is_dir());
+        assert!(project.path().join(SCRATCH).is_dir());
     }
 }

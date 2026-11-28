@@ -90,7 +90,7 @@ impl Refusal {
             RefusalKind::Network => "cells cannot open network connections",
             RefusalKind::OutsideProject => "cells cannot open files outside this project",
             RefusalKind::WriteNotAllowed => {
-                "cells can write only under notebook/ and .signex/cells/, never a Signex document"
+                "cells can write only under notebook/cell-output/ and .signex/cells/, never a Signex document"
             }
             RefusalKind::NativeCode => "cells cannot load native code",
             RefusalKind::MakeLink => "cells cannot make links",
@@ -116,12 +116,19 @@ impl Refusal {
 
 /// The sentence every refusal is explained with.
 pub const SANDBOX_RULE: &str = "Notebook cells can read files inside this project and write \
-     only under notebook/ and .signex/cells/, never a Signex document. They cannot start \
-     programs (subprocess, os.system), open network connections, load native code (ctypes, \
-     cffi), make links, or open files outside the project folder.";
+     only under notebook/cell-output/ and .signex/cells/, never a Signex document. They \
+     cannot start \
+     programs (subprocess, os.system), open network connections, load native code \
+     (ctypes, cffi), make links, or open files outside the project folder.";
 
-/// The folders inside the project a cell may write in (Q64).
-pub const CELL_WRITE_FOLDERS: [&str; 2] = ["notebook", ".signex/cells"];
+/// The folder in `notebook/` a cell writes its output files in: the rest of
+/// `notebook/` (the notebook, its chapters and attachments, helper `.py`
+/// files) is read only to cells (Caner, 2026-11-28).
+pub const CELL_OUTPUT_DIR: &str = "notebook/cell-output";
+
+/// The folders inside the project a cell may write in (Q64, narrowed by
+/// Caner, 2026-11-28).
+pub const CELL_WRITE_FOLDERS: [&str; 2] = [CELL_OUTPUT_DIR, ".signex/cells"];
 
 /// Every Signex document's extension starts with this (`.snxsch`,
 /// `.snxprj`, `.snxnbk`, ...); a cell never writes one.

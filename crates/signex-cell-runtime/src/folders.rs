@@ -1,6 +1,7 @@
 //! The project folders cells use, made and read without following a link
 //! a received project may have planted (security review 2026-11-27, M3):
-//! `notebook/`, `.signex/` and `.signex/cells/` must each be a real
+//! `notebook/`, `notebook/cell-output/`, `.signex/` and `.signex/cells/`
+//! must each be a real
 //! folder, not a link or a junction, before a cell runs, and the app makes
 //! its own folders under `.signex/` one real folder at a time.
 
@@ -8,7 +9,12 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 /// The folders a cell reads and writes through, checked before each run.
-pub const CELL_FOLDERS: [&str; 3] = ["notebook", ".signex", ".signex/cells"];
+pub const CELL_FOLDERS: [&str; 4] = [
+    "notebook",
+    "notebook/cell-output",
+    ".signex",
+    ".signex/cells",
+];
 
 /// The first of [`CELL_FOLDERS`] under `project` that is a link (a
 /// junction on Windows) or not a folder; `None` when each is a real folder
@@ -106,5 +112,31 @@ mod tests {
         let file = other.path().join("f");
         std::os::unix::fs::symlink(outside.path(), &file).unwrap();
         assert!(is_link(&file));
+    }
+
+    /// Caner, 2026-11-28: `notebook/cell-output/`, the folder a cell writes
+    /// in, is made one real folder at a time, and a link planted there (or
+    /// at `notebook/`) is found: no run, and nothing made at its target.
+    #[cfg(unix)]
+    #[test]
+    fn the_cell_output_folder_is_real_or_no_cell_runs() {
+        let project = tempfile::tempdir().unwrap();
+        let made = make_real_folder(project.path(), "notebook/cell-output").unwrap();
+        assert_eq!(made, project.path().join("notebook/cell-output"));
+        assert_eq!(linked_cell_folder(project.path()), None);
+        let planted = tempfile::tempdir().unwrap();
+        let outside = tempfile::tempdir().unwrap();
+        std::fs::create_dir(planted.path().join("notebook")).unwrap();
+        let output = planted.path().join("notebook/cell-output");
+        std::os::unix::fs::symlink(outside.path(), &output).unwrap();
+        assert_eq!(linked_cell_folder(planted.path()), Some(output));
+        assert!(make_real_folder(planted.path(), "notebook/cell-output/x").is_err());
+        assert!(!outside.path().join("x").exists(), "nothing made outside");
+        // A file where the folder belongs is not a folder either.
+        let file = tempfile::tempdir().unwrap();
+        std::fs::create_dir(file.path().join("notebook")).unwrap();
+        std::fs::write(file.path().join("notebook/cell-output"), "x").unwrap();
+        assert!(linked_cell_folder(file.path()).is_some());
+        assert!(make_real_folder(file.path(), "notebook/cell-output").is_err());
     }
 }

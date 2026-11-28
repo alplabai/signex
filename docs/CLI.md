@@ -3165,8 +3165,15 @@ is enforced before the app sees a command.
   the Design Notebook's Python cells (#2977): no run holds it unless it names
   it. `notebook export-pdf` runs no cell unless the run also holds
   `run-cells` (`--allow run-cells`), and then only cells the person allowed
-  for that project folder in Signex; otherwise it prints the cached results
-  and says why (`docs/NOTEBOOK_CELLS.md`, "Who can run cells").
+  for that project folder in Signex (for those cells, the helper `.py`
+  files under `notebook/` and the results Signex itself cached); otherwise
+  it prints the results Signex cached and says why
+  (`docs/NOTEBOOK_CELLS.md`, "Who can run cells"). Whoever passes `--allow
+  run-cells` is the person (Caner, 2026-11-28): the CLI is the person's own
+  program or one they set up to act for them with a shell, and passing the
+  flag is their say-so, as running any program is. Preferences ▸ Notebook ▸
+  Agents may run cells is the window's switch for agents without a shell
+  of their own, and the CLI does not read it.
 - **Honest results.** A command whose only effect was a window the headless
   driver dropped is `refused` ("needs a window"; the catalog already refuses
   the known ones, see `gui_only` below), and so is a dialog that could not be answered. Closing a

@@ -21,7 +21,8 @@ mod trust;
 mod worker;
 
 pub use cache::{
-    CELL_CACHE_FORMAT, CELL_CACHE_PATH, CacheNote, CachedCell, CellCache, source_hash,
+    CELL_CACHE_FORMAT, CELL_CACHE_PATH, CacheNote, CacheRecord, CachedCell, CellCache,
+    cache_file_hash, cache_state, source_hash, trusted_cache,
 };
 pub use inputs::{DesignValues, Field, InputValue, ValueRead, current_inputs, value_reads};
 pub use model::{
@@ -35,13 +36,15 @@ pub use runner::{
     ScriptedRunner,
 };
 pub use sandbox::{
-    Access, CELL_WRITE_FOLDERS, FileProbe, MAX_CELL_THREADS, PolicyRoots, Refusal, RefusalKind,
-    SANDBOX_RULE, SIGNAL_OWNER_FCNTL, SIGNAL_OWNER_IOCTL, SandboxPolicy, THREAD_EVENT, UNREADABLE,
-    classify, is_inside, is_native_file, may_start_thread, path_positions, rules_on,
+    Access, CELL_OUTPUT_DIR, CELL_WRITE_FOLDERS, FileProbe, MAX_CELL_THREADS, PolicyRoots, Refusal,
+    RefusalKind, SANDBOX_RULE, SIGNAL_OWNER_FCNTL, SIGNAL_OWNER_IOCTL, SandboxPolicy, THREAD_EVENT,
+    UNREADABLE, classify, is_inside, is_native_file, may_start_thread, path_positions, rules_on,
 };
 pub use schedule::{
     CellState, CellStatus, CellSummary, InputChange, RunContext, RunReport, Trigger, cell_states,
     run_cells, state_of,
 };
-pub use trust::{Trust, TrustAnswers, TrustQuestion, TrustSession, cells_hash};
+pub use trust::{
+    RunInputs, Trust, TrustAnswers, TrustQuestion, TrustSession, cells_hash, helpers_hash,
+};
 pub use worker::{MovedFile, OutputLimitKind, WorkerProblem};

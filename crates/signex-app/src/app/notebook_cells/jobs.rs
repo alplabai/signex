@@ -7,15 +7,15 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use signex_cell_runtime::{
-    CellLimits, ProcessRunner, RuntimeProblem, StopFlag, cells_run_here, is_link,
-    linked_cell_folder, make_real_folder, open_runtime,
+    CellLimits, ProcessRunner, RuntimeProblem, StopFlag, cells_run_here, open_runtime,
 };
 use signex_notebook::attachment::DesignValues;
 use signex_notebook::cell::{
-    CELL_CACHE_PATH, CellCache, CellError, CellRunner, CellState, NoRuntime, PythonCell,
-    RunContext, RunReport, SandboxPolicy, Trigger, Trust, WorkerProblem, run_cells,
+    CellCache, CellError, CellRunner, CellState, CellSummary, NoRuntime, PythonCell, RunContext,
+    RunInputs, RunReport, SandboxPolicy, Trigger, Trust, WorkerProblem, run_cells,
 };
 
+use super::results::{read_cells_on_disk, write_cache};
 use super::state::RuntimeState;
 use crate::app::notebook_measurements::DesignInputs;
 
@@ -44,37 +44,6 @@ pub(super) fn check_runtime(data_dir: Option<&Path>) -> RuntimeState {
     }
 }
 
-/// Blocking: the project's cell results; none when the file is missing,
-/// is a link, or this build cannot read it (it is a cache).
-pub(crate) fn read_cache(project_dir: &Path) -> CellCache {
-    let path = project_dir.join(CELL_CACHE_PATH);
-    if linked_cell_folder(project_dir).is_some() || is_link(&path) {
-        return CellCache::default();
-    }
-    std::fs::read(path)
-        .map(|bytes| CellCache::read(&bytes).0)
-        .unwrap_or_default()
-}
-
-/// Blocking: write the project's cell results, atomically, never through
-/// a link a received project planted (`.signex/` or the file itself).
-pub(crate) fn write_cache(project_dir: &Path, cache: &CellCache) -> Result<(), String> {
-    let path = project_dir.join(CELL_CACHE_PATH);
-    let folder = Path::new(CELL_CACHE_PATH)
-        .parent()
-        .map(|folder| folder.to_string_lossy().replace('\\', "/"))
-        .unwrap_or_default();
-    make_real_folder(project_dir, &folder).map_err(|error| error.to_string())?;
-    if is_link(&path) {
-        return Err(format!(
-            "{} is a link; the results are not written through it",
-            path.display()
-        ));
-    }
-    signex_types::atomic_io::atomic_write(&path, &cache.to_bytes())
-        .map_err(|error| format!("{}: {error}", path.display()))
-}
-
 /// What a run of the tab works with, gathered in `update`.
 pub(super) struct RunJob {
     pub project_dir: PathBuf,
@@ -86,6 +55,9 @@ pub(super) struct RunJob {
     pub data_dir: Option<PathBuf>,
     /// The notebook's files the app has open: the sweep never moves them.
     pub protected: Vec<PathBuf>,
+    /// The inputs the questions were answered for; the run starts only if
+    /// the project on disk still has them (`None`: not read yet).
+    pub checked: Option<RunInputs>,
 }
 
 /// What a run gave.
@@ -98,6 +70,9 @@ pub struct RanCells {
     pub saved: Result<(), String>,
     /// Why a cell's worker failed, the first of the run's.
     pub worker_problem: Option<WorkerProblem>,
+    /// The cells, helpers or results changed since the questions were
+    /// answered: nothing ran, and the run is checked again with these.
+    pub changed: Option<RunInputs>,
 }
 
 impl RunJob {
@@ -110,7 +85,25 @@ impl RunJob {
             .as_ref()
             .map(DesignInputs::values)
             .unwrap_or_else(DesignValues::new);
-        let mut cache = read_cache(&self.project_dir);
+        let on_disk = read_cells_on_disk(&self.project_dir, &self.cells);
+        if self.checked.as_ref() != Some(&on_disk.inputs) {
+            return RanCells {
+                report: RunReport {
+                    trigger: self.trigger,
+                    runtime: runtime.status(),
+                    needs_trust: true,
+                    unknown_cell: None,
+                    cells: Vec::new(),
+                    summary: CellSummary::of(&[]),
+                },
+                runtime,
+                saved: Ok(()),
+                worker_problem: None,
+                changed: Some(on_disk.inputs),
+            };
+        }
+        // Only results the app wrote, with these helpers (Caner, 2026-11-28).
+        let mut cache = on_disk.cache;
         let policy = SandboxPolicy::new(&self.project_dir.to_string_lossy());
         let now = chrono::Local::now().format("%Y-%m-%dT%H:%M").to_string();
         let process;
@@ -132,7 +125,9 @@ impl RunJob {
         };
         let report = run_cells(&context, &mut cache, self.trigger);
         let saved = match runtime {
-            RuntimeState::Ready(_) => write_cache(&self.project_dir, &cache),
+            RuntimeState::Ready(_) => {
+                write_cache(&self.project_dir, &cache, &on_disk.inputs.helpers)
+            }
             RuntimeState::Unknown | RuntimeState::Checking | RuntimeState::Missing(_) => Ok(()),
         };
         let worker_problem = first_worker_problem(&report, &cache);
@@ -141,6 +136,7 @@ impl RunJob {
             runtime,
             saved,
             worker_problem,
+            changed: None,
         }
     }
 }
