@@ -154,3 +154,42 @@ fn a_control_character_in_a_second_symbol_names_that_symbol() {
         .collect();
     assert_eq!(named, vec![("SECOND", "9", "name", '\u{7f}')]);
 }
+
+/// `text` with `<CR>` put before the LF that ends pin `number`'s row.
+fn cr_at_row_end(text: &str, number: &str) -> String {
+    let row = text
+        .lines()
+        .find(|line| line.starts_with(&format!("{number}\t")))
+        .expect("the pin's row");
+    let broken = text.replacen(&format!("{row}\n"), &format!("{row}\r\n"), 1);
+    assert_ne!(broken, text, "the fixture edit applied");
+    broken
+}
+
+#[test]
+fn a_cr_at_the_end_of_a_rows_last_cell_is_removed_too() {
+    let text = file_with_pin("IN", "").to_toml_string().expect("serialise");
+    let broken = cr_at_row_end(&text, "7");
+    let (repaired, repairs) =
+        SymbolFile::from_bytes_repairing(broken.as_bytes()).expect("opens repaired");
+    let clean = SymbolFile::from_bytes(text.as_bytes()).expect("strict read");
+    assert_eq!(repaired, clean, "no pin holds the CR");
+    let named: Vec<_> = repairs
+        .iter()
+        .map(|r| (r.pin.as_str(), r.column, r.character))
+        .collect();
+    assert_eq!(named, vec![("7", "part_number", '\r')]);
+    let saved = repaired.to_toml_string().expect("the repaired file saves");
+    assert_eq!(saved, text);
+}
+
+#[test]
+fn a_cell_that_closes_the_table_once_stripped_is_a_parse_error_not_a_repair() {
+    let text = file_with_pin("AB", "").to_toml_string().expect("serialise");
+    let broken = text.replacen("\tAB\t", "\tA''\0'B\t", 1);
+    assert_ne!(broken, text, "the fixture edit applied");
+    assert!(matches!(
+        SymbolFile::from_bytes_repairing(broken.as_bytes()),
+        Err(SymbolFileError::TomlDeserialize(_))
+    ));
+}

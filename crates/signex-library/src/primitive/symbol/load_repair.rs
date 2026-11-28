@@ -89,7 +89,9 @@ pub(super) fn explain_failure(text: &str) -> Option<SymbolFileError> {
 }
 
 /// `text` without the control characters of its pin tables, and where they
-/// were; `None` when there are none. Tab, LF and a CR of a CRLF are kept.
+/// were; `None` when there are none. Tab and LF are kept, and a CR before
+/// the LF that ends the opener line, which TOML reads as part of the line
+/// break.
 fn strip_pin_tables(text: &str) -> Option<(String, Vec<Removed>)> {
     let mut out = String::with_capacity(text.len());
     let mut removed = Vec::new();
@@ -99,8 +101,7 @@ fn strip_pin_tables(text: &str) -> Option<(String, Vec<Removed>)> {
         let body_start = at + OPENER.len();
         out.push_str(&rest[..body_start]);
         let tail = &rest[body_start..];
-        let end = tail.find(CLOSER).unwrap_or(tail.len());
-        strip_table(&tail[..end], table, &mut out, &mut removed);
+        let end = strip_table(tail, table, &mut out, &mut removed);
         rest = &tail[end..];
         table += 1;
     }
@@ -111,30 +112,39 @@ fn strip_pin_tables(text: &str) -> Option<(String, Vec<Removed>)> {
     Some((out, removed))
 }
 
-fn strip_table(body: &str, table: usize, out: &mut String, removed: &mut Vec<Removed>) {
-    let (mut line, mut cell) = (0, 0);
-    let mut chars = body.chars().peekable();
-    while let Some(c) = chars.next() {
+/// Strip one table body from `tail` into `out`, up to and including its
+/// closer, and return how many bytes of `tail` that took. The closer is the
+/// first `'''` of the stripped text, which is where TOML ends the string:
+/// a cell such as `''<NUL>'` closes it once the NUL is gone.
+fn strip_table(tail: &str, table: usize, out: &mut String, removed: &mut Vec<Removed>) -> usize {
+    let (mut line, mut cell, mut quotes) = (0, 0, 0);
+    let mut chars = tail.char_indices().peekable();
+    while let Some((at, c)) = chars.next() {
         match c {
             '\n' => {
                 line += 1;
                 cell = 0;
-                out.push(c);
             }
-            '\t' => {
-                cell += 1;
-                out.push(c);
+            '\t' => cell += 1,
+            '\r' if line == 0 && chars.peek().map(|&(_, next)| next) == Some('\n') => {}
+            c if c.is_ascii_control() => {
+                removed.push(Removed {
+                    table,
+                    line,
+                    cell,
+                    character: c,
+                });
+                continue;
             }
-            '\r' if chars.peek() == Some(&'\n') => out.push(c),
-            c if c.is_ascii_control() => removed.push(Removed {
-                table,
-                line,
-                cell,
-                character: c,
-            }),
-            c => out.push(c),
+            _ => {}
+        }
+        out.push(c);
+        quotes = if c == '\'' { quotes + 1 } else { 0 };
+        if quotes == CLOSER.len() {
+            return at + c.len_utf8();
         }
     }
+    tail.len()
 }
 
 /// Name the symbol, pin and column of each removed character. Pin tables
@@ -160,4 +170,39 @@ fn describe(file: &SymbolFile, removed: Vec<Removed>) -> Vec<SymbolLoadRepair> {
             }
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn removed(text: &str) -> (String, Vec<(usize, usize, char)>) {
+        let (out, removed) = strip_pin_tables(text).expect("something removed");
+        let at = removed.iter().map(|r| (r.line, r.cell, r.character));
+        (out, at.collect())
+    }
+
+    #[test]
+    fn the_table_ends_at_the_first_closer_of_the_stripped_text() {
+        let text = "a = 1\npins_tsv = '''\nh\nA''\0'B\u{1}\n'''\n";
+        let (out, at) = removed(text);
+        assert_eq!(at, vec![(2, 0, '\0')], "past the closer is not the table");
+        assert_eq!(out, "a = 1\npins_tsv = '''\nh\nA'''B\u{1}\n'''\n");
+    }
+
+    #[test]
+    fn a_cr_ending_a_row_is_removed_but_not_the_one_ending_the_opener_line() {
+        let text = "a = 1\npins_tsv = '''\r\nh\r\n1\t2\r\n'''\n";
+        let (out, at) = removed(text);
+        assert_eq!(at, vec![(1, 0, '\r'), (2, 1, '\r')]);
+        assert_eq!(out, "a = 1\npins_tsv = '''\r\nh\n1\t2\n'''\n");
+    }
+
+    #[test]
+    fn a_second_table_is_still_found_after_the_first_closes() {
+        let text = "\npins_tsv = '''\nh\n'''\n\npins_tsv = '''\nh\nx\0\n'''\n";
+        let (_, removed) = strip_pin_tables(text).expect("something removed");
+        let tables: Vec<_> = removed.iter().map(|r| r.table).collect();
+        assert_eq!(tables, vec![1]);
+    }
 }

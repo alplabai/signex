@@ -1005,7 +1005,11 @@ Things the code does not pin, or where it surprises:
    Symbol Editor uses, removes the characters from the pin tables, says in
    Messages which symbol, pin and character, and opens the file read-only
    until the user saves it: only that Save writes the file (Save All,
-   autosave, commands and agents are refused for it). Pads refuse every control character. Converters
+   autosave, commands and agents are refused for it). A CR before an LF is
+   removed too, so a table written with CRLF row ends opens with LF ones;
+   only the CR ending the `pins_tsv = '''` line, part of TOML's line break,
+   stays. A table ends at its first `'''` once the characters are removed,
+   where TOML ends it (#3208). Pads refuse every control character. Converters
    must not write them.
 4. **`[users]` default.** A `.snxlib` without a `[users]` table reads
    `default_role` as `""`; one with `[users]` but no `default_role` reads
