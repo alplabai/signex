@@ -376,7 +376,7 @@ impl Signex {
                     })
                 ) {
                     height += GAP;
-                    for (_, effect) in crate::app::state::disk_changed_choices(n.offers_save_as()) {
+                    for (_, effect) in n.disk_changed_choices() {
                         let lines = wrapped_lines(&i18n.message_plain(effect, &[]), 50) as f32;
                         height += lines * MESSAGE_LINE + CHOICE_ROW_GAP;
                     }
