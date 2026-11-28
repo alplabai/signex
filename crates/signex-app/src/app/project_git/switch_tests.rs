@@ -564,6 +564,11 @@ fn a_failed_save_all_does_not_switch() {
 
     assert!(app.document_state.branch_switch.is_none());
     assert!(app.ui_state.project_git.parked.is_none());
+    assert!(app.ui_state.project_git.saving.is_empty());
+    assert!(
+        app.document_view.error_notice.is_some(),
+        "the Save All failure notice names what did not save"
+    );
     assert!(
         app.ui_state
             .project_git
@@ -652,7 +657,49 @@ fn cancel_at_the_unsaved_prompt_saves_and_switches_nothing() {
     send(&mut app, ProjectGitMsg::SaveAndSwitchPressed);
 
     assert!(!app.ui_state.project_git.offers_save_and_switch(id));
+    assert!(
+        app.ui_state.project_git.saving.is_empty(),
+        "no Save and switch Save All started"
+    );
+    assert!(!app.document_state.document_saves.is_saving(&sheet));
     assert!(app.document_state.branch_switch.is_none());
     assert!(app.ui_state.project_git.parked.is_none());
     assert!(app.document_state.is_document_dirty(&sheet));
+}
+
+/// Today's behaviour, pinned: a branch picked while a Save and switch Save
+/// All writes does not replace the switch that Save All waits for. When it
+/// settles, the first pick's target is checked out, not the later one.
+#[test]
+fn a_pick_during_save_and_switch_still_switches_to_the_first_target_today() {
+    let (mut app, id, root) = app();
+    let sheet = root.join("a.snxsch");
+    app.document_state.mark_document_dirty(&sheet);
+    let first = SwitchRequest {
+        target: BranchTarget::Local("b".into()),
+        ..request(id, &root)
+    };
+    let _ = app.request_branch_switch(first.clone());
+    let pick = app.ui_state.project_git.pick;
+    send(
+        &mut app,
+        ProjectGitMsg::SwitchChecked {
+            request: Box::new(first),
+            pick,
+            result: Ok(true),
+        },
+    );
+    send(&mut app, ProjectGitMsg::SaveAndSwitchPressed);
+    let ticket = app.ui_state.project_git.saving_ticket;
+
+    let _ = app.request_branch_switch(SwitchRequest {
+        target: BranchTarget::Local("c".into()),
+        ..request(id, &root)
+    });
+    app.document_state.clear_document_dirty(&sheet);
+    settle(&mut app, settle_of(ticket, Vec::new()));
+
+    assert_eq!(app.document_state.branch_switch, Some(root));
+    let repo = app.ui_state.project_git.repo(id).unwrap();
+    assert_eq!(repo.switching.as_deref(), Some("b"));
 }
