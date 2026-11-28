@@ -51,6 +51,8 @@ mod preview;
 #[cfg(test)]
 mod silk_pattern_tests;
 mod slots;
+#[cfg(test)]
+mod suppressed_numbers_tests;
 mod walk;
 
 pub use instance_at::instance_at;
