@@ -98,6 +98,10 @@ fn escape_closes_a_filter_bound_menu_before_the_popover() {
     let (mut app, _task) = Signex::new();
     // A fresh app shows the first-run tour, which takes Esc first.
     app.ui_state.first_run_tour_open = false;
+    // The popover's Esc answers only while the panel is in front.
+    app.document_view
+        .dock
+        .show_panel(crate::panels::PanelKind::Components);
     let table = &mut app.library.components_panel.table;
     let _ = table.apply(ComponentsTableMsg::RangeFilter(picked()));
     let _ = table.apply(ComponentsTableMsg::RangeFilter(opened()));

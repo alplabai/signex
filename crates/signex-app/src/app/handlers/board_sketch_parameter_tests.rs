@@ -534,6 +534,15 @@ fn a_board_dimension_reads_name_and_value_once_bound() {
     assert_eq!(board_label(&app, sketch.angle), value, "unbound: the value");
 
     make_parameter(&mut app, &path, sketch.angle);
+    // The canvas words (the degree sign among them) are rendered on the
+    // first editor message, so the value is read again once one has run;
+    // the number itself is unchanged by the binding.
+    let unbound = value;
+    let (_, value) = reads(&app, sketch.angle);
+    assert!(
+        value.starts_with(unbound.trim_end_matches('°')),
+        "binding keeps the number: {unbound} -> {value}"
+    );
     assert_eq!(
         board_label(&app, sketch.angle),
         format!("angle_1 · {value}"),
@@ -542,7 +551,16 @@ fn a_board_dimension_reads_name_and_value_once_bound() {
 
     let table =
         |app: &mut Signex, msg| sketch_edit(app, &path, FootprintEditorMsg::SketchParameters(msg));
-    table(&mut app, SketchParametersMsg::TableToggled);
+    // Making the parameter opened the table on its row; a toggle would close
+    // it, so it is toggled only if closed.
+    let table_open = |app: &Signex| {
+        let session = app.interaction_state.board_sketch.as_ref().expect("on");
+        session.editor.state.parameters_table.is_some()
+    };
+    if !table_open(&app) {
+        table(&mut app, SketchParametersMsg::TableToggled);
+    }
+    assert!(table_open(&app), "the Parameters table is open for the rename");
     table(
         &mut app,
         SketchParametersMsg::RenameStarted {
