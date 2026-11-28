@@ -288,6 +288,7 @@ fn patterned() -> (SketchData, ArrayId, ArrayId, ArrayId) {
                     depopulation: None,
                 },
                 numbering: NumberingScheme::default(),
+                suppressed_pads: Default::default(),
             },
             Array {
                 id: polar,
@@ -299,6 +300,7 @@ fn patterned() -> (SketchData, ArrayId, ArrayId, ArrayId) {
                     depopulation: None,
                 },
                 numbering: NumberingScheme::default(),
+                suppressed_pads: Default::default(),
             },
         ],
         pattern_sources: vec![PatternSource {
@@ -378,6 +380,7 @@ fn linear_row() -> (SketchData, ArrayId, FootprintEditorState) {
                 depopulation: None,
             },
             numbering: NumberingScheme::default(),
+            suppressed_pads: Default::default(),
         }],
         ..SketchData::default()
     };

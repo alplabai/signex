@@ -30,6 +30,31 @@ pub struct Array {
     pub kind: ArrayKind,
     #[serde(default)]
     pub numbering: NumberingScheme,
+    /// What the numbering does with suppressed instances (#3257). Written
+    /// only for Close up, which needs `snxfpt/1.9`; a board pattern never
+    /// holds it (see docs/FORMAT_VERSIONS.md).
+    #[serde(default, skip_serializing_if = "SuppressedPads::is_skip")]
+    pub suppressed_pads: SuppressedPads,
+}
+
+/// What a pattern's numbering does with its suppressed instances (mockup row
+/// 221). Skip is what the bake has always done, so it is the default and
+/// no footprint renumbers on open.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum SuppressedPads {
+    /// A suppressed instance keeps its number free: the others keep theirs.
+    #[default]
+    Skip,
+    /// The kept instances are renumbered without the suppressed ones.
+    CloseUp,
+}
+
+impl SuppressedPads {
+    pub const ALL: [Self; 2] = [Self::Skip, Self::CloseUp];
+
+    pub fn is_skip(&self) -> bool {
+        *self == Self::Skip
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

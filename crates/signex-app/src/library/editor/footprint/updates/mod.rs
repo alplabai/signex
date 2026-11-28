@@ -22,12 +22,14 @@ mod layer_graphics;
 mod layer_graphics_tests;
 #[cfg(test)]
 mod no_edit_tests;
+mod pad_reset;
 mod pad_scope;
 mod selection;
 mod sketch;
 mod view;
 
 pub(crate) use active_bar::{apply_filter_preset, capture_filter_preset};
+pub(crate) use pad_reset::reset_overrides;
 pub(crate) use pad_scope::hold_patterned_pad_edit;
 pub(crate) use sketch::pattern_kind::kind_picked as pattern_kind_picked;
 pub(crate) use sketch::solved::settle_pending_inline;

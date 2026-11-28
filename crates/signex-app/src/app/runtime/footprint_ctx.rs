@@ -115,6 +115,7 @@ pub(super) fn build_footprint_editor_panel_ctx(
                     scope_values: editor
                         .state
                         .pad_scope_values(editor.primitive().sketch.as_ref(), idx),
+                    scope_switch: editor.state.pad_scope_switch,
                 }
             })
         })
@@ -598,6 +599,7 @@ pub(super) fn build_footprint_editor_panel_ctx(
                 _ => None,
             },
             preview,
+            suppressed_pads: array.suppressed_pads,
             source_number: source
                 .and_then(|e| e.pad.as_ref())
                 .map(|p| p.number.clone())

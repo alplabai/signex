@@ -492,6 +492,20 @@ pub enum PanelMsg {
         array_id: signex_sketch::array::ArrayId,
         sweep: signex_sketch::array::GridSweep,
     },
+    /// Skip their numbers or Close up was picked for a pattern's suppressed
+    /// pads (mockup row 221, #3257).
+    FpEditorSetArraySuppressedPads {
+        array_id: signex_sketch::array::ArrayId,
+        mode: signex_sketch::array::SuppressedPads,
+    },
+    /// The ↺ of an overridden attribute of the selected pattern instance, or
+    /// Reset all (`None`): the instance follows its pattern again (mockup row
+    /// 221, #3257).
+    FpEditorResetPadOverride(Option<crate::library::editor::footprint::PadAttribute>),
+    /// The scope switch of a patterned pad was set: `This pad` or `All pads`
+    /// is remembered and answers each edit; `None` asks each time (mockup row
+    /// 221, #3257).
+    FpEditorSetPadScopeSwitch(Option<crate::library::editor::footprint::PadScope>),
     /// A Template row was picked for the next pad (mockup row 125): the name
     /// and its library together; both empty is "(custom)".
     FpEditorPickNextPadTemplate {

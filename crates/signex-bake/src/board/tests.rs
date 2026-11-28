@@ -116,11 +116,7 @@ fn hole_at(s: &mut Sketch, x: f64, y: f64) -> SketchEntityId {
 
 fn add_pattern(s: &mut Sketch, kind: ArrayKind) -> ArrayId {
     let id = ArrayId::new();
-    s.data.arrays.push(Array {
-        id,
-        kind,
-        numbering: NumberingScheme::default(),
-    });
+    s.data.arrays.push(Array { id, kind, numbering: NumberingScheme::default(), suppressed_pads: Default::default() });
     id
 }
 

@@ -8,7 +8,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use crate::sketch::array::{ArrayKind, NumberingScheme};
+use crate::sketch::array::{ArrayKind, NumberingScheme, SuppressedPads};
 use crate::sketch::data::SketchData;
 use crate::sketch::entity::{Entity, EntityKind};
 use crate::sketch::id::SketchEntityId;
@@ -22,6 +22,39 @@ impl SketchData {
             || !self.pattern_sources.is_empty()
             || !self.pattern_mirrors.is_empty()
             || !self.pad_overrides.is_empty()
+    }
+
+    /// Whether the sketch holds anything only `snxfpt/1.9` carries: the one
+    /// predicate behind `FootprintFile::needs_1_9`. Every 1.9 field adds
+    /// one term here and nowhere else.
+    pub fn has_1_9_content(&self) -> bool {
+        self.has_close_up_pattern()
+        // 1.9 TERMS: #3255's `PadAttr.name` (non-empty on any sketch pad)
+        // joins with `||` at integration.
+    }
+
+    /// Whether any pattern closes up the numbers of its suppressed
+    /// instances (`Array::suppressed_pads`, #3257): the `snxfpt/1.9` trigger
+    /// of that field. An older build would drop the key and keep the gap.
+    pub fn has_close_up_pattern(&self) -> bool {
+        self.arrays
+            .iter()
+            .any(|array| array.suppressed_pads == SuppressedPads::CloseUp)
+    }
+
+    /// Put every Close up pattern back to Skip. Returns how many there were.
+    /// The board file calls it: only a footprint pattern closes up (#3257).
+    pub fn clear_close_up(&mut self) -> usize {
+        let mut cleared = 0;
+        for array in self
+            .arrays
+            .iter_mut()
+            .filter(|a| a.suppressed_pads == SuppressedPads::CloseUp)
+        {
+            array.suppressed_pads = SuppressedPads::Skip;
+            cleared += 1;
+        }
+        cleared
     }
 
     /// Whether an array numbers its cells in other than row-by-row order.

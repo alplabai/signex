@@ -77,31 +77,23 @@ fn fixture() -> Fixture {
 }
 
 fn linear(source: SketchEntityId, count: u32, dx_mm: f64) -> Array {
-    Array {
-        id: ArrayId::new(),
-        kind: ArrayKind::Linear {
-            source,
-            count_expr: count.to_string(),
-            dx_expr: format!("{dx_mm}mm"),
-            dy_expr: "0mm".into(),
-            depopulation: None,
-        },
-        numbering: NumberingScheme::default(),
-    }
+    Array { id: ArrayId::new(), kind: ArrayKind::Linear {
+        source,
+        count_expr: count.to_string(),
+        dx_expr: format!("{dx_mm}mm"),
+        dy_expr: "0mm".into(),
+        depopulation: None,
+    }, numbering: NumberingScheme::default(), suppressed_pads: Default::default() }
 }
 
 fn polar(source: SketchEntityId, centre: SketchEntityId) -> Array {
-    Array {
-        id: ArrayId::new(),
-        kind: ArrayKind::Polar {
-            source,
-            center: centre,
-            count_expr: "4".into(),
-            sweep_angle_expr: "360deg".into(),
-            depopulation: None,
-        },
-        numbering: NumberingScheme::default(),
-    }
+    Array { id: ArrayId::new(), kind: ArrayKind::Polar {
+        source,
+        center: centre,
+        count_expr: "4".into(),
+        sweep_angle_expr: "360deg".into(),
+        depopulation: None,
+    }, numbering: NumberingScheme::default(), suppressed_pads: Default::default() }
 }
 
 /// `sketch` open in a footprint tab in sketch mode with `tool` armed,

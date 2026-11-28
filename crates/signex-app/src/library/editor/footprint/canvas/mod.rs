@@ -441,6 +441,7 @@ impl<'a> canvas::Program<LibraryMessage> for FootprintCanvas<'a> {
             self.draw_courtyard(frame, cstate);
             self.draw_pads_layer(frame, cstate);
             self.draw_array_badges(frame, cstate);
+            self.draw_override_dots(frame, cstate);
             self.draw_place_pad_ghost(frame, cstate);
             self.draw_place_via_ghost(frame, cstate);
             // v0.18.16 — Pads-mode multi-click gesture previews

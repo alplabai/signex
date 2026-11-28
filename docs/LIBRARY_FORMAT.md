@@ -865,7 +865,8 @@ footprint is saved; it never deletes the `step/` file.
 
 | Token | When |
 |---|---|
-| `snxfpt/1.8` | any footprint sketch has a suppressed constraint (`suppressed = true` on the constraint, written only while set; #2687) |
+| `snxfpt/1.9` | any footprint sketch has a pattern with `suppressed_pads = "CloseUp"` (the numbers of its suppressed instances are closed up, written only then; #3257) or a sketch pad with a name (#3255) |
+| `snxfpt/1.8` | else, any footprint sketch has a suppressed constraint (`suppressed = true` on the constraint, written only while set; #2687) |
 | `snxfpt/1.7` | else, any footprint has graphics in `layer_graphics` (#3133) |
 | `snxfpt/1.5` | else, any 1.5 content: a sketch linear pattern with a suppression list (#2688), or a sketch pour with corners other than Sharp (#2598) |
 | `snxfpt/1.4` | else, the file embeds a STEP model (section 8) |

@@ -11,7 +11,7 @@ use std::collections::BTreeMap;
 use signex_expr::ExprNode;
 use signex_library::primitive::footprint::Pad as LibPad;
 use signex_sketch::SketchError;
-use signex_sketch::array::{Array, ArrayId, ArrayKind, NumberingScheme};
+use signex_sketch::array::{Array, ArrayId, ArrayKind, NumberingScheme, SuppressedPads};
 use signex_sketch::id::SketchEntityId;
 use signex_sketch::sketch::SketchData;
 use signex_sketch::solver::FullSolveOutput;
@@ -30,6 +30,9 @@ pub(crate) struct Basis<'a> {
     /// The rows of a plain grid, for its sweep; `None` for a pattern of a
     /// pattern, which numbers row by row.
     pub ny: Option<usize>,
+    /// What the numbering does with suppressed instances. Only a plain
+    /// array closes up; a pattern of a pattern and a mirror keep the gap.
+    pub suppressed_pads: SuppressedPads,
 }
 
 /// One instance of a pattern.
@@ -188,7 +191,10 @@ impl<'a, 'w> Walk<'a, 'w> {
             .collect();
         Ok(Some(Expansion {
             slots: inner.slots.saturating_mul(2),
-            basis: inner.basis,
+            basis: Basis {
+                suppressed_pads: SuppressedPads::Skip,
+                ..inner.basis
+            },
             instances,
         }))
     }
@@ -223,6 +229,7 @@ impl<'a, 'w> Walk<'a, 'w> {
                     ny: walked
                         .nx
                         .and_then(|nx| usize::try_from(walked.count).ok()?.checked_div(nx)),
+                    suppressed_pads: array.suppressed_pads,
                 },
                 instances,
             }));
@@ -260,6 +267,7 @@ impl<'a, 'w> Walk<'a, 'w> {
                 numbering: &array.numbering,
                 nx,
                 ny: None,
+                suppressed_pads: SuppressedPads::Skip,
             },
             instances,
         }))

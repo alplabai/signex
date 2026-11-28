@@ -50,11 +50,7 @@ fn solved(data: &SketchData) -> signex_sketch::solver::FullSolveOutput {
 }
 
 fn bake_array(kind: ArrayKind, data: &mut SketchData) -> (usize, Vec<BakeWarning>) {
-    data.arrays.push(Array {
-        id: ArrayId::new(),
-        kind,
-        numbering: NumberingScheme::default(),
-    });
+    data.arrays.push(Array { id: ArrayId::new(), kind, numbering: NumberingScheme::default(), suppressed_pads: Default::default() });
     let solve = solved(data);
     let mut out = Vec::new();
     let mut warnings = Vec::new();
@@ -227,21 +223,17 @@ fn array_at_the_cap_still_bakes() {
 #[test]
 fn an_array_source_pad_is_baked_once_with_the_arrays_numbering() {
     let (mut data, source, _) = sketch_with_pad("1mm", "1mm");
-    data.arrays.push(Array {
-        id: ArrayId::new(),
-        kind: ArrayKind::Linear {
-            source,
-            count_expr: "3".into(),
-            dx_expr: "2mm".into(),
-            dy_expr: "0mm".into(),
-            depopulation: None,
-        },
-        numbering: NumberingScheme::LinearIncrement {
-            start_expr: "1".into(),
-            step_expr: "1".into(),
-            sweep: Default::default(),
-        },
-    });
+    data.arrays.push(Array { id: ArrayId::new(), kind: ArrayKind::Linear {
+        source,
+        count_expr: "3".into(),
+        dx_expr: "2mm".into(),
+        dy_expr: "0mm".into(),
+        depopulation: None,
+    }, numbering: NumberingScheme::LinearIncrement {
+        start_expr: "1".into(),
+        step_expr: "1".into(),
+        sweep: Default::default(),
+    }, suppressed_pads: Default::default() });
     let solve = solved(&data);
     let mut out = Vec::new();
     let mut warnings = Vec::new();
@@ -263,17 +255,13 @@ fn an_array_source_pad_is_baked_once_with_the_arrays_numbering() {
 #[test]
 fn a_skipped_array_leaves_its_source_pad_baked() {
     let (mut data, source, _) = sketch_with_pad("1mm", "1mm");
-    data.arrays.push(Array {
-        id: ArrayId::new(),
-        kind: ArrayKind::Linear {
-            source,
-            count_expr: "0".into(),
-            dx_expr: "2mm".into(),
-            dy_expr: "0mm".into(),
-            depopulation: None,
-        },
-        numbering: NumberingScheme::default(),
-    });
+    data.arrays.push(Array { id: ArrayId::new(), kind: ArrayKind::Linear {
+        source,
+        count_expr: "0".into(),
+        dx_expr: "2mm".into(),
+        dy_expr: "0mm".into(),
+        depopulation: None,
+    }, numbering: NumberingScheme::default(), suppressed_pads: Default::default() });
     let solve = solved(&data);
     let mut out = Vec::new();
     let mut warnings = Vec::new();

@@ -44,17 +44,13 @@ fn polar_of_four(sweep: &str) -> SketchData {
         plane,
         EntityKind::Point { x: 0.0, y: 0.0 },
     ));
-    sketch.arrays.push(Array {
-        id: ArrayId::new(),
-        kind: ArrayKind::Polar {
-            source,
-            center,
-            count_expr: "4".into(),
-            sweep_angle_expr: sweep.into(),
-            depopulation: None,
-        },
-        numbering: NumberingScheme::default(),
-    });
+    sketch.arrays.push(Array { id: ArrayId::new(), kind: ArrayKind::Polar {
+        source,
+        center,
+        count_expr: "4".into(),
+        sweep_angle_expr: sweep.into(),
+        depopulation: None,
+    }, numbering: NumberingScheme::default(), suppressed_pads: Default::default() });
     sketch
 }
 

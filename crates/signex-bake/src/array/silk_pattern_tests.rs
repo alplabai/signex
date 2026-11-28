@@ -70,31 +70,23 @@ fn fixture(silk: bool) -> Fixture {
 }
 
 fn polar(source: SketchEntityId, center: SketchEntityId, count: u32) -> Array {
-    Array {
-        id: ArrayId::new(),
-        kind: ArrayKind::Polar {
-            source,
-            center,
-            count_expr: count.to_string(),
-            sweep_angle_expr: "360deg".into(),
-            depopulation: None,
-        },
-        numbering: NumberingScheme::default(),
-    }
+    Array { id: ArrayId::new(), kind: ArrayKind::Polar {
+        source,
+        center,
+        count_expr: count.to_string(),
+        sweep_angle_expr: "360deg".into(),
+        depopulation: None,
+    }, numbering: NumberingScheme::default(), suppressed_pads: Default::default() }
 }
 
 fn linear(source: SketchEntityId, count: u32, dx_mm: f64) -> Array {
-    Array {
-        id: ArrayId::new(),
-        kind: ArrayKind::Linear {
-            source,
-            count_expr: count.to_string(),
-            dx_expr: format!("{dx_mm}mm"),
-            dy_expr: "0mm".into(),
-            depopulation: None,
-        },
-        numbering: NumberingScheme::default(),
-    }
+    Array { id: ArrayId::new(), kind: ArrayKind::Linear {
+        source,
+        count_expr: count.to_string(),
+        dx_expr: format!("{dx_mm}mm"),
+        dy_expr: "0mm".into(),
+        depopulation: None,
+    }, numbering: NumberingScheme::default(), suppressed_pads: Default::default() }
 }
 
 fn solve(sketch: &SketchData) -> FullSolveOutput {
