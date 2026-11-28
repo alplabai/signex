@@ -73,6 +73,11 @@ pub(crate) fn hold_patterned_pad_edit<'f>(
         before,
         after,
     }));
+    // A remembered answer (the scope switch, mockup row 221) answers it now.
+    if let Some(scope @ (PadScope::ThisPad | PadScope::AllPads)) = editor.state.pad_scope_switch {
+        apply(editor, scope);
+        return None;
+    }
     editor.canvas_cache.clear();
     None
 }

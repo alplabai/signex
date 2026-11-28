@@ -15,8 +15,8 @@ use signex_widgets::{Label, button, text};
 use super::super::super::{FootprintEditorPanelContext, PanelMsg, PanelPalette, form_look};
 use super::form::PadEditTarget;
 use crate::library::editor::footprint::{
-    PadAttribute, PadInstance, PadPatternKind, PadSketchSource, ScopeMargin, ScopeNumber,
-    ScopeValue, ScopeValues,
+    PadAttribute, PadInstance, PadPatternKind, PadScope, PadSketchSource, ScopeMargin,
+    ScopeNumber, ScopeValue, ScopeValues,
 };
 use crate::styles::tokens::resolve;
 use crate::styles::{Spacing, TypeScale};
@@ -141,6 +141,7 @@ pub(in crate::panels::footprint_editor_properties) fn view_driven_by<'a>(
         ScopeTable {
             number: &pad.number,
             values: &pad.scope_values,
+            switch: pad.scope_switch,
         },
         inks,
         i18n,
@@ -153,6 +154,8 @@ struct ScopeTable<'v> {
     /// The pad's designator, for the "Pad N" column.
     number: &'v str,
     values: &'v [ScopeValues],
+    /// The scope switch's remembered answer; `None` asks each time.
+    switch: Option<PadScope>,
 }
 
 /// One side's value as the table shows it.
@@ -228,7 +231,8 @@ fn scope_section<'a>(
     let mut section: Column<Element<'a, PanelMsg>> = Column::new()
         .width(Length::Fill)
         .push(caption(title.into(), inks.label))
-        .push(caption(from.into(), inks.value));
+        .push(caption(from.into(), inks.value))
+        .push(scope_switch_row(table.switch, i18n));
     let held = scope_rows(instance)
         .into_iter()
         .filter(|(_, scope)| *scope == Scope::ThisPad)
@@ -280,6 +284,42 @@ fn scope_section<'a>(
         });
     }
     Some(section.boxed())
+}
+
+/// The scope switch (mockup row 221): "This pad" and "All pads in pattern".
+/// A lit one is remembered and answers each edit of the pad without asking;
+/// nothing lit asks each time (decision 9); a click on the lit one unlights
+/// it. Editor state only, nothing is stored.
+fn scope_switch_row<'a>(switch: Option<PadScope>, i18n: &I18n) -> Element<'a, PanelMsg> {
+    let cell = |scope: PadScope, label: signex_i18n::Localized| {
+        let is_lit = switch == Some(scope);
+        button(text(label).size(TS.caption))
+            .padding([SP.xs, SP.s])
+            .width(Length::FillPortion(1))
+            .on_press(PanelMsg::FpEditorSetPadScopeSwitch(
+                (!is_lit).then_some(scope),
+            ))
+            .style(move |theme: &iced::Theme, status: button::Status| {
+                let hovered = matches!(status, button::Status::Hovered);
+                form_look::segment_cell(theme, is_lit, hovered && !is_lit)
+            })
+            .boxed()
+    };
+    container(
+        Row::<Element<'a, PanelMsg>>::new()
+            .spacing(SP.xs)
+            .push(cell(
+                PadScope::ThisPad,
+                t!(i18n, ids::EDITORS_PAD_SCOPE_THIS_PAD),
+            ))
+            .push(cell(
+                PadScope::AllPads,
+                t!(i18n, ids::PROPERTIES_FP_PAD_SCOPE_ALL_PADS),
+            )),
+    )
+    .padding([SP.xs, SP.m])
+    .width(Length::Fill)
+    .boxed()
 }
 
 /// A ↺ button that gives `attr` back to the pattern, or every attribute when
@@ -478,6 +518,7 @@ mod tests {
         let table = ScopeTable {
             number: "3",
             values,
+            switch: None,
         };
         let Some(section) = scope_section(source, table, inks, &i18n) else {
             return Vec::new();

@@ -879,7 +879,11 @@ circle).
 Decision 9 (Caner, 2026-11-20, mockup row 192, item D1). Editing a Pads-mode
 attribute of a pad that is an instance of a pattern (not the pattern's
 source pad) asks, each time, **This pad / All pads / Cancel**; no answer is
-remembered. The edit shows in the Properties panel while the card waits; a
+remembered unless the scope switch above the attribute table is lit (mockup
+row 221, Caner 2026-11-28): a lit **This pad** or **All pads in pattern**
+answers every such edit without asking, and nothing lit asks as before. The
+switch is editor state (`FootprintEditorState::pad_scope_switch`); moving it
+stores nothing and records no undo step. The edit shows in the Properties panel while the card waits; a
 change of size or position, which an override does not hold, does not ask.
 The held value lives only in the card (`PadScopePrompt`), never in the
 editor's pad list, so a Save, Save All or autosave while the card waits

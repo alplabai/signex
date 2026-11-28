@@ -702,6 +702,9 @@ pub struct FootprintPadSummary {
     /// scope table's value columns (Caner 2026-11-28, #3244); empty unless
     /// a pattern places the pad.
     pub scope_values: Vec<crate::library::editor::footprint::ScopeValues>,
+    /// The scope switch's remembered answer (mockup row 221); `None` asks
+    /// each time.
+    pub scope_switch: Option<crate::library::editor::footprint::PadScope>,
 }
 
 /// v0.18.24 — Read-only summary of the currently-selected silk-front

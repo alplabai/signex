@@ -852,6 +852,8 @@ properties-fp-pad-scope-differ =
     }
 properties-fp-pad-scope-reset-all = ↺ Reset all
 properties-fp-pad-scope-reset = ↺
+# The scope switch's second choice; the first is "This pad" (mockup row 221).
+properties-fp-pad-scope-all-pads = All pads in pattern
 # The Linked pad section of a sketch entity that drives a pad (mockup row
 # 192, item D6; Caner 2026-11-28, #3244). $number is the pad's designator,
 # $instance where the pattern puts it.

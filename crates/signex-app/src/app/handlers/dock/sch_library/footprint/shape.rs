@@ -495,6 +495,22 @@ impl Signex {
         true
     }
 
+    /// Remember the scope switch's answer (mockup row 221): `This pad` or
+    /// `All pads` answers each patterned pad edit; `None` asks each time.
+    /// Editor state only: nothing is stored, no undo step.
+    pub(crate) fn fp_editor_set_pad_scope_switch(
+        &mut self,
+        scope: Option<crate::library::editor::footprint::PadScope>,
+    ) -> bool {
+        use crate::library::editor::footprint::PadScope;
+        if let Some(editor) = self.active_footprint_editor_mut() {
+            editor.state.pad_scope_switch =
+                scope.filter(|s| matches!(s, PadScope::ThisPad | PadScope::AllPads));
+        }
+        self.refresh_panel_ctx();
+        true
+    }
+
     /// Give the selected pattern instance back one attribute, or all of them
     /// (`None`), as one undo step (mockup row 221, #3257).
     pub(crate) fn fp_editor_reset_pad_overrides(

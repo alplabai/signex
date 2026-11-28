@@ -547,6 +547,7 @@ define_ids! {
     PROPERTIES_FP_PAD_SCOPE_DIFFER = "properties-fp-pad-scope-differ";
     PROPERTIES_FP_PAD_SCOPE_RESET_ALL = "properties-fp-pad-scope-reset-all";
     PROPERTIES_FP_PAD_SCOPE_RESET = "properties-fp-pad-scope-reset";
+    PROPERTIES_FP_PAD_SCOPE_ALL_PADS = "properties-fp-pad-scope-all-pads";
     PROPERTIES_FP_LINKED_PAD_TITLE = "properties-fp-linked-pad-title";
     PROPERTIES_FP_LINKED_PAD_ROW = "properties-fp-linked-pad-row";
     PROPERTIES_FP_LINKED_PAD_CAPTION = "properties-fp-linked-pad-caption";

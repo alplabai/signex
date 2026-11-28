@@ -502,6 +502,10 @@ pub enum PanelMsg {
     /// Reset all (`None`): the instance follows its pattern again (mockup row
     /// 221, #3257).
     FpEditorResetPadOverride(Option<crate::library::editor::footprint::PadAttribute>),
+    /// The scope switch of a patterned pad was set: `This pad` or `All pads`
+    /// is remembered and answers each edit; `None` asks each time (mockup row
+    /// 221, #3257).
+    FpEditorSetPadScopeSwitch(Option<crate::library::editor::footprint::PadScope>),
     /// A Template row was picked for the next pad (mockup row 125): the name
     /// and its library together; both empty is "(custom)".
     FpEditorPickNextPadTemplate {

@@ -338,6 +338,10 @@ pub struct FootprintEditorState {
     /// A patterned pad edit waiting for "This pad / All pads" (mockup row 192,
     /// item D1); the held value is read through `shown_pad`, never `pads`.
     pub pad_scope: Option<Box<pad_scope::PadScopePrompt>>,
+    /// The remembered answer of the scope switch (mockup row 221): `This pad`
+    /// or `All pads` apply a patterned pad edit without asking; `None` asks
+    /// each time (decision 9). Never stored in the file.
+    pub pad_scope_switch: Option<pad_scope::PadScope>,
     /// The mode the 3D toggle returns to (mockup row 187); set when 3D is entered.
     pub mode_before_3d: EditorMode,
     /// The selection each undo step of the document gives back (#2326).
@@ -496,6 +500,7 @@ impl FootprintEditorState {
             sketch_overlay: SketchOverlay::default(),
             pad_link: None,
             pad_scope: None,
+            pad_scope_switch: None,
             mode_before_3d: EditorMode::Normal,
             selection_memo: Default::default(),
         }
