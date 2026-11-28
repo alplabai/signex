@@ -1,8 +1,8 @@
 use super::footprint_summaries::{
-    build_conflict_suggestion, build_free_motion_summaries, build_over_constraint_summaries,
-    build_rejected_conflict_summaries, build_sketch_entity_summary, footprint_pad_kind_label,
-    footprint_pad_shape_label,
+    build_conflict_suggestion, build_over_constraint_summaries, build_rejected_conflict_summaries,
+    build_sketch_entity_summary, footprint_pad_kind_label, footprint_pad_shape_label,
 };
+use super::free_motion_summaries::build_free_motion_summaries;
 use crate::library::editor::footprint::sketch_mode::exit::shown_outcome;
 use crate::library::editor::standalone::sketch_exit::FootprintBakeCard;
 
@@ -35,11 +35,12 @@ pub(super) fn build_footprint_editor_panel_ctx(
     };
 
     let canvas_text = &editor.state.canvas_text;
+    let sketch = editor.primitive().sketch.as_ref();
     let last_solve = editor.state.last_solve.as_ref().map(|out| FootprintSolveSummary {
         elapsed_ms: out.result.elapsed_ms,
         over_constraints: build_over_constraint_summaries(editor.primitive(), out, canvas_text),
         dof: out.free_motions.dof,
-        free_motions: build_free_motion_summaries(&out.free_motions),
+        free_motions: build_free_motion_summaries(&out.free_motions, sketch),
     });
     let rejected_conflicts = {
         use crate::library::editor::footprint::sketch_mode::value_edit::resolved_params;

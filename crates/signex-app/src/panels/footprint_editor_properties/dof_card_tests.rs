@@ -4,10 +4,9 @@
 
 use signex_i18n::I18n;
 use signex_sketch::id::SketchEntityId;
-use signex_sketch::solver::free_motion::MotionKind;
 
-use super::{dof_card, motion_label};
-use crate::panels::{FootprintSolveSummary, FreeMotionSummary, SketchDof};
+use super::dof_card;
+use crate::panels::{FootprintSolveSummary, SketchDof};
 use crate::styles::PillTone;
 
 fn plain(text: impl Into<String>) -> String {
@@ -161,31 +160,4 @@ fn the_chip_and_the_card_read_full_where_the_qr_colours_read_over() {
     );
     assert_eq!(plain(card.state.into_string()), "Fully constrained");
     assert_eq!(out.colours.get(&point), Some(&DofColor::Over));
-}
-
-fn label(kind: MotionKind, entity_count: usize) -> String {
-    let motion = FreeMotionSummary {
-        focus_entity_id: SketchEntityId::new(),
-        entity_count,
-        kind,
-    };
-    plain(motion_label(&motion, &I18n::en_us()).into_string())
-}
-
-#[test]
-fn each_free_motion_says_what_moves_and_which_way() {
-    let slide = |dx, dy| MotionKind::Slide { dx, dy };
-    assert_eq!(label(slide(1.0, 0.0), 4), "4 points slide along X");
-    assert_eq!(label(slide(-1.0, 0.0), 1), "One point slides along X");
-    assert_eq!(label(slide(0.0, 1.0), 2), "2 points slide along Y");
-    let diagonal = std::f64::consts::FRAC_1_SQRT_2;
-    assert_eq!(
-        label(slide(diagonal, diagonal), 1),
-        "One point slides at 45.0°"
-    );
-    assert_eq!(
-        label(MotionKind::AnyDirection, 1),
-        "One point moves in any direction"
-    );
-    assert_eq!(label(MotionKind::Reshape, 3), "3 entities can change shape");
 }

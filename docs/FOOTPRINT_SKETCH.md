@@ -146,7 +146,8 @@ sections hold the solve state and the sketch parameters:
   fully constrained, Under-constrained in blue, Over-constrained in red, or
   No sketch / Sketch not solved), then the DOF card (the free degrees of
   freedom, or minus the conflict count, the constraint count and the solve
-  time), one row per free motion, the solve time under an over-constrained
+  time), one row per free motion ("Slot: slides along X", "Line 3: rotates
+  about Point 1"; see "Free motions" below), the solve time under an over-constrained
   card (whose second line says "last good solve kept" instead), and the
   conflicting constraints with the suggestion's Remove and Convert to
   reference. Before a first solve it shows the constraint count and "Not
@@ -161,6 +162,17 @@ sections hold the solve state and the sketch parameters:
     (`panels::conflict_ids`), so a rejected edit reads "1 conflict" above
     the constraint it changed and the ones it fights, as mockup row 187
     does.
+  - **Free motions** (Caner 2026-11-28). Each free degree of freedom is
+    one motion; `FreeMotion` keeps how each point moves (`PointMove`) and
+    `free_motion::classify` reads it as slides along X, slides along Y,
+    slides along its line (a line the point lies on), rotates about a point
+    the motion leaves still, or changes size (a radius change or a
+    stretch); any other common direction reads "slides at N°". The line
+    names what moves with one function (`dof_card::object_name`): the
+    closed shape holding everything that moves, by its role ("Slot") or as
+    the Roles rows name it ("Profile 2 · 4 edges"), else the line that
+    turns or slides whole, else the first entity, by kind and creation
+    order ("Line 3", "Point 2"). A turn names its pivot the same way.
   - **Plain names.** A conflict row and a Suppressed constraints row name
     their constraint as the constraint menu does (`constraint_menu::kind_name`,
     "Distance", "Horizontal"), then a dimension's value as the drawing shows

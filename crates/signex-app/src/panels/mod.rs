@@ -35,7 +35,7 @@ pub use board_bake_preview::{
 mod board_sketch_props;
 pub use board_sketch_props::{BoardSketchProps, MountingHoleProps};
 mod free_motion_summary;
-pub use free_motion_summary::FreeMotionSummary;
+pub use free_motion_summary::{EntityNameKind, EntityOrdinal, FreeMotionSummary, MotionObject};
 mod sketch_dof;
 pub use sketch_dof::{ConflictSuggestion, SketchDof, conflict_count, conflict_ids};
 mod sketch_fix;

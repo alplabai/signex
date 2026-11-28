@@ -429,8 +429,12 @@ fn the_sketch_solve_section_leads_with_the_dof_card_and_the_free_motions() {
         dof: 2,
         free_motions: vec![crate::panels::FreeMotionSummary {
             focus_entity_id: signex_sketch::id::SketchEntityId::new(),
-            entity_count: 4,
-            kind: signex_sketch::solver::free_motion::MotionKind::Slide { dx: 1.0, dy: 0.0 },
+            object: crate::panels::MotionObject::Entity(crate::panels::EntityOrdinal {
+                kind: crate::panels::EntityNameKind::Point,
+                ordinal: 4,
+            }),
+            kind: signex_sketch::solver::free_motion::MotionKind::SlideX,
+            pivot: None,
         }],
     });
     let texts = texts(&app, &fp);
@@ -438,7 +442,7 @@ fn the_sketch_solve_section_leads_with_the_dof_card_and_the_free_motions() {
         "2",
         "Under-constrained · 2 DOF",
         "46 constraints · solved in 3 ms",
-        "4 points slide along X",
+        "Point 4: slides along X",
         "Show",
     ] {
         assert!(has(&texts, label), "{label:?} missing: {texts:#?}");

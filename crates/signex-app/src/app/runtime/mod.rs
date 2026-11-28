@@ -9,6 +9,7 @@ pub(crate) mod designators_tests;
 mod footprint_card;
 mod footprint_ctx;
 mod footprint_summaries;
+mod free_motion_summaries;
 mod history;
 mod history_repo;
 mod label_class_pick;
