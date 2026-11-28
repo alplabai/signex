@@ -118,13 +118,16 @@ impl Signex {
             pdf: preview.pdf_options.clone(),
             dpi: initial_quality.preview_dpi(),
         };
+        // The placed images are read on the job's thread, as the PDF does (#3249).
+        let images = self.export_image_reads(&ctx);
         let ctx = std::sync::Arc::new(ctx);
         preview.raster_source = Some(RasterSource::new(
             generation,
             std::sync::Arc::clone(&ctx),
             options.clone(),
         ));
-        let job = PreviewRasterJob::layout(generation, latest, ctx, options, preview.selected);
+        let job = PreviewRasterJob::layout(generation, latest, ctx, options, preview.selected)
+            .reading_images(images);
         self.document_view.preview = Some(preview);
         // Open Export PDF as its own OS window so the user can drag it off
         // the app's client area — matches the Annotate / ERC modals.
@@ -444,6 +447,8 @@ impl Signex {
                 .err()
                 .map(|error| unprinted_range_note(&error))
         };
+        // The placed images are read on the job's thread, as the PDF does (#3249).
+        let images = self.export_image_reads(&ctx);
         let preview = self.document_view.preview.as_mut()?;
         preview.begin_raster(generation);
         let nothing_to_render = ctx.sheets.is_empty() || range_note.is_some();
@@ -471,13 +476,10 @@ impl Signex {
             std::sync::Arc::clone(&ctx),
             options.clone(),
         ));
-        Some(PreviewRasterJob::layout(
-            generation,
-            latest,
-            ctx,
-            options,
-            preview.selected,
-        ))
+        Some(
+            PreviewRasterJob::layout(generation, latest, ctx, options, preview.selected)
+                .reading_images(images),
+        )
     }
 
     /// Scroll-wheel zoom on the preview image. `delta_y` follows the

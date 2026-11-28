@@ -26,6 +26,8 @@ mod tests;
 #[cfg(test)]
 mod tests_assets;
 #[cfg(test)]
+mod tests_copy;
+#[cfg(test)]
 mod tests_edit;
 #[cfg(test)]
 mod tests_relink;
@@ -38,11 +40,12 @@ use signex_i18n::{I18n, ids, t};
 use signex_types::image_asset::{ImageFormat, ImageReadError, ImageRefusal, PendingImageCopy};
 use signex_types::image_asset_report::AssetReport;
 
-pub(crate) use assets::{pending_image_keys, with_missing_images};
+pub(crate) use assets::{ErcImages, missing_images_by_sheet};
 pub(crate) use cache::{ImageCache, ImageEntry, ImageKey};
+pub use copy::CopiesFor;
 pub use dialog::PlaceDialogMsg;
 pub use panel::ImagePanelMsg;
-pub use read::CopyFailure;
+pub use read::{CopyFailure, CopyLanded};
 pub use relink::{RelinkRead, RelinkScope};
 
 use crate::app::agent::WaitingCommand;
@@ -75,8 +78,12 @@ pub enum ImagesMsg {
         sheet: PathBuf,
         read: Result<(ImageFormat, Arc<[u8]>), ImageReadError>,
     },
-    /// The copies a save made into the project landed, each with its result.
-    CopiesWritten(Vec<(PendingImageCopy, Result<(), CopyFailure>)>),
+    /// The copies the save `save` made into the project landed, each with
+    /// its result.
+    CopiesWritten {
+        save: CopiesFor,
+        results: Vec<(PendingImageCopy, Result<CopyLanded, CopyFailure>)>,
+    },
     /// Something happened in the Place Image dialog.
     Dialog(PlaceDialogMsg),
     /// A scan of the assets of `root` landed, for the key it was started
@@ -131,8 +138,8 @@ impl Signex {
                 self.picture_read(key, &sheet, read);
                 Task::none()
             }
-            ImagesMsg::CopiesWritten(results) => {
-                self.image_copies_written(results);
+            ImagesMsg::CopiesWritten { save, results } => {
+                self.image_copies_written(&save, results);
                 Task::none()
             }
             ImagesMsg::Dialog(msg) => self.dispatch_place_dialog(msg),
@@ -194,6 +201,8 @@ pub(crate) fn refusal_text(i18n: &I18n, refusal: &ImageRefusal) -> String {
         ImageRefusal::ExternalReference(reference) => {
             t!(i18n, ids::IMAGES_REFUSAL_EXTERNAL, "reference" => reference.as_str())
         }
+        ImageRefusal::NotARegularFile => t!(i18n, ids::IMAGES_REFUSAL_NOT_A_FILE),
+        ImageRefusal::UnsupportedJpegColour => t!(i18n, ids::IMAGES_REFUSAL_JPEG_COLOUR),
     };
     text.into_string()
 }

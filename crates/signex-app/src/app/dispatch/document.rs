@@ -527,8 +527,16 @@ impl Signex {
                 generation,
                 outline,
                 pages,
+                images,
+                image_warnings,
             } => {
-                let task = self.handle_print_preview_rasterized(generation, &outline, pages);
+                let task = self.handle_print_preview_rasterized(
+                    generation,
+                    &outline,
+                    pages,
+                    images,
+                    &image_warnings,
+                );
                 Task::batch([task, self.finish_update()])
             }
             PrintPreviewMsg::PagesRasterized { generation, pages } => {

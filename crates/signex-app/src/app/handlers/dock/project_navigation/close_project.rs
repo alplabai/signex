@@ -581,6 +581,9 @@ impl Signex {
         self.document_state.document_saves.barrier().wait();
         if self.document_state.engines.contains_key(path) {
             self.refuse_if_disk_drifted(path)?;
+            // The pictures it shows that wait for their copy land first, as
+            // in the async save; this save blocks already (#3249).
+            self.write_image_copies_blocking(path);
         }
         if let Some(engine) = self.document_state.engines.get_mut(path) {
             let written = engine
@@ -592,6 +595,7 @@ impl Signex {
             // callers chain `autosave_sweep` to remove the copy on disk.
             self.document_state.autosave.supersede_in_flight(path);
             self.document_state.mark_document_clean(path);
+            self.keep_unsaved_while_copy_owed(path);
             // Parity with the Ctrl+S schematic path (`save_active_document`):
             // auto-commit the saved sheet into the owning project's git
             // repo. Best-effort, no-op when `enable_git` is off — the

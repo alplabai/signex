@@ -113,11 +113,13 @@ impl Signex {
             job = job.writing_a_missing_file();
         }
         let hold = self.document_state.autosave.hold_for_save();
-        // Picked images the sheet places are copied into the project beside
-        // the write (#1116).
-        let image_copies = self.begin_image_copies(&source);
+        // Picked images the sheet places are copied into the target's
+        // project before the write (#1116): the write's slot holds the quit
+        // until both landed, and its completion keeps the sheet unsaved
+        // while a copy is still owed (#3249).
+        let image_copies = self.begin_image_copies(&source, &target);
         let write = Self::spawn_document_write(job, target, revision, save_as_from, hold);
-        Ok(Task::batch([image_copies, write]))
+        Ok(image_copies.chain(write))
     }
 
     /// Snapshot the board of the PCB at `path` (its tab's, or the one parked
@@ -299,6 +301,8 @@ impl Signex {
                 }
             }
         }
+        // A picture the sheet shows whose copy failed (a Save As included).
+        self.keep_unsaved_while_copy_owed(&path);
         self.warn_unwritten_spellings(&outcome_path);
         self.refresh_panel_ctx();
         let mut tasks: Vec<Task<Message>> = recovery_keys
@@ -482,11 +486,16 @@ impl Signex {
     /// markers, release a parked engine nothing holds open, and queue the
     /// project git commit.
     fn finish_clean_save(&mut self, path: &std::path::Path, saved: crate::app::state::CommitBytes) {
-        self.document_state.mark_document_clean(path);
+        // A picture the sheet shows still owes its copy: the sheet stays
+        // unsaved and its engine stays, so a later save can write it (#3249).
+        let owes_copy = self.sheet_owes_image_copy(path);
+        if !owes_copy {
+            self.document_state.mark_document_clean(path);
+        }
         // The tab closed mid-save and parked the engine because it was
         // dirty; now it is clean nothing needs it. A group undo that needed
         // it is then refused whole (#2760).
-        if !self.document_is_held_open(path) {
+        if !owes_copy && !self.document_is_held_open(path) {
             self.document_state.remove_engine(path);
             self.document_state.document_saves.forget_disk_records(path);
         }

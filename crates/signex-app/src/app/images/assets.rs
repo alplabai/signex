@@ -5,7 +5,7 @@
 //! bar count, the Properties facts and `list_image_assets` read its report.
 //! The rules are `signex_types::image_asset_report`'s.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -114,45 +114,80 @@ impl AssetScan {
     }
 }
 
-/// `(file, hash)` of every pick a save will copy.
-pub(crate) fn pending_image_keys(docs: &crate::app::DocumentState) -> Vec<(String, String)> {
+/// `(root, file, hash)` of every pick a save will copy.
+pub(crate) fn pending_image_keys(
+    docs: &crate::app::DocumentState,
+) -> Vec<(PathBuf, String, String)> {
     docs.image_copies
         .iter()
+        .map(|copy| (copy.root.clone(), copy.file.clone(), copy.hash.clone()))
+        .collect()
+}
+
+/// `(file, hash)` of the picks a save will copy into `root`.
+fn pending_in(docs: &crate::app::DocumentState, root: &Path) -> Vec<(String, String)> {
+    docs.image_copies
+        .iter()
+        .filter(|copy| copy.root == root)
         .map(|copy| (copy.file.clone(), copy.hash.clone()))
         .collect()
 }
 
-/// `config` with the image files the sheets of a run name and cannot show
-/// (`image_file_missing`). `project_dir` is the run's project folder; a
-/// loose sheet's images are relative to its own folder. Blocking: it reads
-/// every named file.
-pub(crate) fn with_missing_images(
-    config: &signex_erc::ErcConfig,
+/// What an ERC run needs to read its sheets' images (#3249), taken in
+/// `update`: the folder each open sheet's images are read from
+/// (`Signex::image_root`) and the picks waiting for a save.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct ErcImages {
+    pub(crate) roots: HashMap<PathBuf, PathBuf>,
+    /// `(root, file, hash)`: not missing in that root, only there.
+    pub(crate) pending: Vec<(PathBuf, String, String)>,
+}
+
+/// Per sheet of a run, the `(file, hash)` its images name and cannot show
+/// (`image_file_missing`), keyed by the folder the file is read from, its
+/// path and its hash (#3249): an image with the content its file holds is
+/// never reported for another image of the same path. An open sheet reads
+/// against its root in `images`; a closed sheet of the run's project
+/// (`project_sheets`) against `project_dir`; any other against its own
+/// folder. A pick waits only in its own root. A sheet with nothing missing
+/// has no entry. Blocking: it reads every named file once.
+pub(crate) fn missing_images_by_sheet(
     project_dir: Option<&Path>,
+    project_sheets: &HashSet<PathBuf>,
     sheets: &HashMap<PathBuf, SchematicSheet>,
-    pending: &[(String, String)],
-) -> signex_erc::ErcConfig {
-    let mut missing = BTreeSet::new();
+    images: &ErcImages,
+) -> HashMap<PathBuf, BTreeSet<(String, String)>> {
+    let mut read: HashMap<(PathBuf, String, String), bool> = HashMap::new();
+    let mut missing: HashMap<PathBuf, BTreeSet<(String, String)>> = HashMap::new();
     for used in image_uses(sheets.iter()) {
-        let waiting = pending
-            .iter()
-            .any(|(file, hash)| *file == used.file && *hash == used.hash);
-        if waiting || missing.contains(&used.file) {
-            continue;
-        }
-        let root = match project_dir {
-            Some(dir) => dir.to_path_buf(),
-            None => used
+        let root = match (images.roots.get(&used.sheet), project_dir) {
+            (Some(root), _) => root.clone(),
+            (None, Some(dir)) if project_sheets.contains(&used.sheet) => dir.to_path_buf(),
+            (None, _) => used
                 .sheet
                 .parent()
                 .map(Path::to_path_buf)
                 .unwrap_or_default(),
         };
-        if super::read::read_placed_image(&root, &used.file, &used.hash).is_err() {
-            missing.insert(used.file.clone());
+        let waiting = images
+            .pending
+            .iter()
+            .any(|(at, file, hash)| *at == root && *file == used.file && *hash == used.hash);
+        if waiting {
+            continue;
+        }
+        let key = (root, used.file.clone(), used.hash.clone());
+        let gone = *read.entry(key).or_insert_with_key(|(root, file, hash)| {
+            super::read::read_placed_image(root, file, hash).is_err()
+        });
+        if gone {
+            missing
+                .entry(used.sheet)
+                .or_default()
+                .insert((used.file, used.hash));
         }
     }
-    config.clone().with_missing_images(missing)
+    missing
 }
 
 impl Signex {
@@ -185,7 +220,21 @@ impl Signex {
             root,
             project,
             loose,
-            pending: pending_image_keys(&self.document_state),
+            pending: pending_in(&self.document_state, &self.image_root(sheet)),
+        }
+    }
+
+    /// The image inputs of an ERC run: every open sheet's root and the
+    /// picks waiting for a save.
+    pub(crate) fn erc_images(&self) -> ErcImages {
+        let docs = &self.document_state;
+        ErcImages {
+            roots: docs
+                .engines
+                .keys()
+                .map(|path| (path.clone(), self.image_root(path)))
+                .collect(),
+            pending: pending_image_keys(docs),
         }
     }
 

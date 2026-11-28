@@ -135,7 +135,7 @@ fn headless_place_references_the_file_and_the_save_copies_it_into_the_project() 
     let target = project.path().join("assets/images/Logo-Mark.png");
     assert!(!target.exists(), "nothing is written before the save");
 
-    let copies = app.take_image_copies(&sheet);
+    let copies = app.image_copies_for_save(&sheet, &sheet);
     assert_eq!(copies.len(), 1);
     let results = super::copy::write_image_copies(copies);
     assert!(
@@ -143,7 +143,11 @@ fn headless_place_references_the_file_and_the_save_copies_it_into_the_project() 
         "{results:?}"
     );
     assert_eq!(std::fs::read(&target).unwrap(), bytes);
-    app.image_copies_written(results);
+    let save = super::CopiesFor {
+        source: sheet.clone(),
+        target: sheet.clone(),
+    };
+    app.image_copies_written(&save, results);
     assert!(app.document_state.image_copies.is_empty());
 
     undo(&mut app);
@@ -367,7 +371,7 @@ fn gui_pick_puts_the_image_on_the_cursor_and_one_click_places_it() {
     assert_eq!(image.file, "assets/images/scope.png");
     // The first size fills the empty page's free area, keeping the aspect.
     assert!((image.width / image.height - 2.0).abs() < 1e-9);
-    assert_eq!(app.take_image_copies(&sheet).len(), 1);
+    assert_eq!(app.image_copies_for_save(&sheet, &sheet).len(), 1);
 
     undo(&mut app);
     assert!(images(&app).is_empty());

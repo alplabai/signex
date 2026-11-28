@@ -14,6 +14,9 @@ use signex_types::project::{
     FontFileInfo, MAX_PROJECT_FONT_BYTES, project_font_asset_path, project_font_extension,
 };
 
+use crate::app::handlers::canvas::escapes_through_symlink;
+use crate::app::state::untrusted_file::{UntrustedRead, read_regular_file};
+
 /// A font file copied into the project, and what it said about itself.
 #[derive(Debug, Clone, PartialEq)]
 pub struct StoredFont {
@@ -46,11 +49,15 @@ pub(super) fn store_font_file(
             Translatable::new(ids::PROJECT_FONTS_NOT_A_FONT_FILE).arg("file", file_name.clone())
         );
     };
-    let size = std::fs::metadata(source).map_err(io)?.len();
-    if size > MAX_PROJECT_FONT_BYTES {
-        return Err(too_large(&file_name));
-    }
-    let bytes = std::fs::read(source).map_err(io)?;
+    // One open, the kind read from the handle, never more than the cap: a
+    // FIFO hangs no worker and a growing file reads no further (#3249).
+    let bytes = read_regular_file(source, MAX_PROJECT_FONT_BYTES).map_err(|error| match error {
+        UntrustedRead::TooLarge { .. } => too_large(&file_name),
+        UntrustedRead::NotARegularFile => {
+            Translatable::new(ids::PROJECT_FONTS_NOT_A_REGULAR_FILE).arg("file", file_name.clone())
+        }
+        UntrustedRead::Io(error) => io(error),
+    })?;
     let info = inspect_font_file(&bytes).map_err(|problem| match problem {
         FontFileProblem::TooLarge { .. } => too_large(&file_name),
         FontFileProblem::NotAFont => {
@@ -68,8 +75,14 @@ pub(super) fn store_font_file(
     }
     let path = project_font_asset_path(&format!("{:x}", Sha256::digest(&bytes)), extension);
     let target = project_dir.join(&path);
+    // A cloned project's `assets/fonts` may link anywhere, the person's own
+    // font folder included: never write through a link out of the project.
+    if escapes_through_symlink(project_dir, &target) {
+        return Err(Translatable::new(ids::PROJECT_FONTS_OUTSIDE_PROJECT).arg("path", path));
+    }
     // Content-addressed: the same bytes under this name are this font.
-    let present = std::fs::read(&target).is_ok_and(|on_disk| on_disk == bytes);
+    let present =
+        read_regular_file(&target, MAX_PROJECT_FONT_BYTES).is_ok_and(|on_disk| on_disk == bytes);
     if !present {
         atomic_write(&target, &bytes).map_err(io)?;
     }

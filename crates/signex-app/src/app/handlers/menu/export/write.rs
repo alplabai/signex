@@ -99,9 +99,12 @@ fn export_pdf_task(
     Task::perform(
         async move {
             tokio::task::spawn_blocking(move || {
-                // The placed images' files are read here, off the UI thread (#1116).
-                let options = images.into_options(options);
-                build_and_write_pdf(&ctx, &options, &path, &source)
+                // The placed images' files are read here, off the UI thread
+                // (#1116); a file left out is said, not hidden (#3249).
+                let (options, image_warnings) = images.into_options(options);
+                let mut outcome = build_and_write_pdf(&ctx, &options, &path, &source);
+                outcome.warnings.extend(image_warnings);
+                outcome
             })
             .await
             .unwrap_or_else(|e| ExportWriteOutcome {
@@ -152,6 +155,9 @@ fn build_and_write_pdf(
         warnings: super::uncovered_chars_warning(&output.uncovered_chars)
             .into_iter()
             .chain(super::unfinished_notes_warning(output.unfinished_notes))
+            .chain(crate::app::images::export::blank_images_warning(
+                &output.blank_images,
+            ))
             .collect(),
         preview_source: Some(source.to_path_buf()),
     }

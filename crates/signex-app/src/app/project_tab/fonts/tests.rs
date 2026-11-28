@@ -321,3 +321,64 @@ fn the_fonts_section_renders_with_and_without_fonts() {
     pick(&mut app, id, &source(outside.path(), "House.ttf", ROBOTO));
     let _ = app.view_project_tab(id);
 }
+
+/// #3249: a cloned project whose `assets/fonts` links to the person's own
+/// font folder must not install the font there.
+#[cfg(unix)]
+#[test]
+fn a_font_folder_that_links_out_of_the_project_is_refused_and_nothing_is_written() {
+    let (mut app, id, _dir) = app();
+    let outside = tempfile::tempdir().expect("a folder");
+    let user_fonts = tempfile::tempdir().expect("the person's font folder");
+    std::fs::create_dir_all(project_dir(&app).join("assets")).expect("assets");
+    std::os::unix::fs::symlink(user_fonts.path(), project_dir(&app).join("assets/fonts"))
+        .expect("a linked font folder");
+
+    pick(&mut app, id, &source(outside.path(), "House.ttf", ROBOTO));
+
+    assert!(
+        problem(&app, id).is_some_and(|why| why.contains("leaves the project folder")),
+        "{:?}",
+        problem(&app, id)
+    );
+    let written: Vec<_> = std::fs::read_dir(user_fonts.path())
+        .expect("the folder")
+        .collect();
+    assert!(written.is_empty(), "nothing in the person's font folder");
+    assert_eq!(
+        app.document_state.projects[0].data.project_fonts_raw(),
+        None
+    );
+}
+
+/// #3249: a FIFO picked as a font is refused at once; a plain read of it
+/// would hang the worker until a writer appears.
+#[allow(
+    clippy::disallowed_methods,
+    reason = "the test makes a FIFO with mkfifo"
+)]
+#[cfg(unix)]
+#[test]
+fn a_fifo_picked_as_a_font_is_refused_without_hanging() {
+    let outside = tempfile::tempdir().expect("a folder");
+    let project = tempfile::tempdir().expect("a project");
+    let fifo = outside.path().join("Pipe.ttf");
+    let made = std::process::Command::new("mkfifo")
+        .arg(&fifo)
+        .status()
+        .expect("mkfifo runs");
+    assert!(made.success());
+
+    let (sent, landed) = std::sync::mpsc::channel();
+    let project_path = project.path().to_path_buf();
+    std::thread::spawn(move || {
+        let stored = super::store::store_font_file(&fifo, &project_path);
+        let _ = sent.send(stored.map_err(|why| why.render_en_us()));
+    });
+    let stored = landed
+        .recv_timeout(std::time::Duration::from_secs(10))
+        .expect("the read did not hang");
+
+    let why = stored.expect_err("refused");
+    assert!(why.contains("is not a regular file"), "{why}");
+}

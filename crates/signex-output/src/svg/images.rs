@@ -10,7 +10,7 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use signex_types::image_asset::{ImageFormat, sniff_format};
+use signex_types::image_asset::{ImageFormat, MAX_IMAGE_PIXELS, sniff_format};
 use signex_types::schematic::SchImage;
 
 use super::{SvgElement, SvgPathCommand, SvgPoint, SvgStyle};
@@ -52,6 +52,9 @@ impl ExportImages {
 pub struct SvgPicture {
     pub format: ImageFormat,
     pub bytes: Arc<[u8]>,
+    /// The project-relative file the image names, for a writer's report of
+    /// a picture it could not draw (#3249).
+    pub file: String,
 }
 
 impl std::fmt::Debug for SvgPicture {
@@ -94,6 +97,7 @@ pub(super) fn push_image_picture(
         picture: Arc::new(SvgPicture {
             format,
             bytes: Arc::clone(bytes),
+            file: image.file.clone(),
         }),
     });
 }
@@ -284,6 +288,11 @@ pub(crate) fn decode_rgba(picture: &SvgPicture) -> Option<(u32, u32, Vec<u8>)> {
 fn decode_gif(bytes: &[u8]) -> Option<(u32, u32, Vec<u8>)> {
     let mut options = gif::DecodeOptions::new();
     options.set_color_output(gif::ColorOutput::RGBA);
+    // The checks take up to MAX_IMAGE_PIXELS on the logical screen; the
+    // decoder's own 50 MB frame limit would blank a picture they took (#3249).
+    if let Some(limit) = std::num::NonZeroU64::new(MAX_IMAGE_PIXELS * 4) {
+        options.set_memory_limit(gif::MemoryLimit::Bytes(limit));
+    }
     let mut decoder = options.read_info(bytes).ok()?;
     let (w, h) = (usize::from(decoder.width()), usize::from(decoder.height()));
     let mut screen = vec![0_u8; w * h * 4];

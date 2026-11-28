@@ -56,16 +56,49 @@ command that takes a file path.
 - A file inside the project folder (its root, with links resolved) is placed
   where it is; nothing is copied.
 - A file from anywhere else gets a name under `assets/images/` and is copied
-  there when the sheet that places it is saved. Nothing is written before the
+  there when a sheet that places it is saved. Nothing is written before the
   save. The name is the picked file's own name with only letters, digits,
   `.`, `-` and `_` kept, and the extension of its kind.
 - A file already in `assets/images/` with the same content (the same hash) is
   reused under its name, so one picture placed on several sheets is one file.
 - A name already taken by other content gets the first 8 digits of the hash
-  added (`logo-1a2b3c4d.png`). A file already at the target path with other
-  content is never replaced: the copy says so in Messages and is not retried.
-- A copy that fails for any other reason is said in Messages and runs again on
-  the next save of the sheet.
+  added (`logo-1a2b3c4d.png`).
+
+### Copy on save
+
+The picked bytes wait in memory, keyed by what they write (the project
+folder, the path and the hash), never by the sheet they were picked on
+(#3249). Any save of a sheet whose image names that path and hash writes them
+under the project (or folder) the sheet is saved into, so a cut and paste to
+another sheet, a renamed sheet or folder, and a Save As into another folder
+all still get the file. The copy runs before the sheet's write, inside the
+same save: quit waits for both, and the sheet is marked saved only after the
+copy reported.
+
+- The bytes leave memory only once the file is written. Until then the canvas,
+  the PDF and the asset scan take them from memory.
+- A file of other content at the path (a pull before the save, or one that
+  appears while the copy is written) is never replaced: the copy is written
+  to a temporary file and linked to its name only when that name is free. It
+  then takes a free name beside it, as a pick does, and the open sheets'
+  images that named the old path point at the new one as one undo step. The
+  changed sheets are unsaved, so the next save writes the new path. A file
+  that already holds the same content counts as the copy. On a file system
+  with no hard links (FAT) the name is created exclusively and the bytes are
+  written into it, so nothing is replaced there either; a crash mid-write can
+  leave a short file at that name, which the next save treats as another
+  file's and avoids.
+- A Save As into another folder relinks the sheet being saved too: while the
+  copies land its tab still has the old path, and it counts as a sheet of the
+  folder it is saved into. If that Save As then fails, the sheet keeps the new
+  name and the copy waits for it under the old folder as well.
+- A copy that fails (a disk error, a refused path) is said in Messages and
+  keeps its bytes. A sheet that shows a picture whose copy is still owed is
+  never marked saved and its engine stays open after its tab closes, so the
+  quit and close prompts still ask; the next save tries again. Exclude from
+  Project's Save copies the pictures the same way before it writes the sheet.
+  That save blocks the UI thread, the copies included (up to 32 MiB a
+  picture); it moves off the UI thread with the rest of #859.
 
 For a sheet in no project, the sheet's own folder stands in for the project
 folder.
@@ -88,8 +121,17 @@ placed or drawn:
 - A sheet names only a relative path inside its project: an absolute path, a
   drive or share, a `~` path or a `..` step is refused, and a path that leaves
   the project through a link is refused.
-- A file over 32 MiB is refused before it is read.
+- A file over 32 MiB is refused before it is read. The file is opened once,
+  without waiting on a FIFO; anything but a regular file (a FIFO, a device, a
+  folder) is refused on the opened handle, and no more than 32 MiB is ever
+  read, so a file that grows while it is read is refused too (#3249). A font
+  added to the project is read the same way, and its copy is refused when
+  `assets/fonts` leads out of the project through a link.
 - The kind is read from the file's first bytes, not its name.
+- A JPEG in CMYK (any component count but 1 or 3) is refused: the PDF writer
+  cannot print it faithfully, and the checks and the writer read JPEG headers
+  with one reader (#3249). This applies to pictures already placed too: a CMYK
+  JPEG that drew before draws a placeholder and raises `image_file_missing`.
 - The size is read from the header (PNG, GIF, JPEG) or from the SVG's
   `width` / `height` or `viewBox`. A raster image over 16 384 pixels on a side
   or over 64 Mpx is refused before anything decodes it.
@@ -226,7 +268,13 @@ change; a project with no image is scanned when Place ▸ Graphic… opens or
   project misses image files.
 - **ERC:** `image_file_missing` (Warning, group Parts) is one finding per
   image whose file is missing, at its centre; Run ERC and `check_erc` read the
-  files on their run's thread.
+  files on their run's thread. A file is checked by its folder, path and hash
+  (#3249): an image whose file holds its content is never reported because
+  another image of the same path names a stale hash. An open sheet reads
+  against the folder the canvas uses for it (its project's folder, or its own
+  for a loose sheet); a closed sheet of the run's project against the project
+  folder. A pick waiting for its copy is not missing in the folder it is copied
+  into, and only there.
 - `list_image_assets document=<sheet>` answers `{"root", "folder", "assets":
   [{"file", "format", "bytes", "width_px", "height_px", "uses", "missing",
   "pending", "sheets"}], "missing"}` once the scan lands.
@@ -248,5 +296,12 @@ under its border line:
   an SVG one as paths.
 
 A missing, refused or changed file prints as an empty box with its border
-line when it has one. The PDF colour modes leave an embedded picture in
-colour.
+line when it has one, and the export names it in Messages. A picture the
+writer cannot embed prints as an empty box too and is named in one Messages
+line beside the characters no font covers (#3249). The GIF and PNG decoders
+take a picture as large as the checks allow. The PDF colour modes leave an
+embedded picture in colour.
+
+The Export PDF window's print preview reads the same files on its layout
+job's thread and draws the pictures the PDF embeds (#3249). A file it could
+not read is named in Messages once per layout.

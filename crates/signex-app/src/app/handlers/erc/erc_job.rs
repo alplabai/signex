@@ -37,8 +37,9 @@ pub(super) struct ErcRunInputs {
     pub channel_naming: crate::app::saved_channel_naming::SavedChannelNaming,
     /// The owning project's key rules, chosen once by whoever picked the project.
     pub fold: crate::app::state::scope::CaseFold,
-    /// `(file, hash)` of the image picks a save will copy (#1116): not missing.
-    pub pending_images: Vec<(String, String)>,
+    /// Each open sheet's image root and the picks a save will copy (#1116,
+    /// #3249): a waiting pick is not missing in its own root.
+    pub images: crate::app::images::ErcImages,
 }
 
 /// What the job found. Messages are replayed to the Messages panel by the
@@ -202,18 +203,27 @@ fn run_job(
         snapshots.entry(path).or_insert(sheet);
     }
 
-    // The image files the sheets name and cannot show (#1116), read here.
-    let config = crate::app::images::with_missing_images(
-        &inputs.config,
+    // The image files each sheet names and cannot show (#1116), read here,
+    // each against its own sheet's folder or project (#3249).
+    let missing_images = crate::app::images::missing_images_by_sheet(
         inputs.project_dir.as_deref(),
+        &project_paths,
         &snapshots,
-        &inputs.pending_images,
+        &inputs.images,
     );
     let mut by_path: ViolationsByPath = HashMap::new();
     // One memo for the whole run: a sheet reached from several parents (or
     // from several sheets' runs) is projected once (#998).
     let mut hierarchy_memo = signex_erc::HierarchyMemo::new();
     for (path, snapshot) in &snapshots {
+        let sheet_config;
+        let config = match missing_images.get(path) {
+            Some(missing) => {
+                sheet_config = inputs.config.clone().with_missing_images(missing.clone());
+                &sheet_config
+            }
+            None => &inputs.config,
+        };
         let key = project_sheets::sheet_key_with(path, base_dir.as_deref(), fold);
         let raw = signex_erc::run_with_project_memoised(
             snapshot,
@@ -221,7 +231,7 @@ fn run_job(
             &graph.resolved,
             &graph.sheets,
             dsl_eval_fns.as_deref().unwrap_or(&[]),
-            &config,
+            config,
             &mut hierarchy_memo,
         );
         by_path.insert(

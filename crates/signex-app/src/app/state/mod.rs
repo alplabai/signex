@@ -60,6 +60,7 @@ mod sheet_read;
 pub(crate) mod sheet_refs;
 mod tab_placements;
 mod ui;
+pub(crate) mod untrusted_file;
 pub(crate) mod volume_case;
 pub(crate) mod window_hierarchies;
 mod window_scales;

@@ -2,13 +2,14 @@
 //! as it is (`DCTDecode`), a PNG or a GIF's first frame as deflated RGB with
 //! a deflated soft mask when it has transparency, each at the file's own
 //! resolution. A picture that does not decode is written as one transparent
-//! pixel, so the page's `Do` always names an object.
+//! pixel, so the page's `Do` always names an object, and its file is listed
+//! in [`ImageObjects::blanks`] for the caller to report (#3249).
 
 use std::collections::HashMap;
 use std::sync::Arc;
 
 use pdf_writer::{Filter, Pdf, Ref};
-use signex_types::image_asset::ImageFormat;
+use signex_types::image_asset::{ImageFormat, jpeg_frame};
 
 use crate::svg::SvgPicture;
 
@@ -24,26 +25,6 @@ struct Encoded {
     alpha: Option<Vec<u8>>,
 }
 
-/// Width, height and component count from a JPEG's start-of-frame marker.
-fn jpeg_frame(bytes: &[u8]) -> Option<(u32, u32, u8)> {
-    let mut i = 2;
-    while i + 9 < bytes.len() {
-        if bytes[i] != 0xFF {
-            return None;
-        }
-        let marker = bytes[i + 1];
-        let length = usize::from(u16::from_be_bytes([bytes[i + 2], bytes[i + 3]]));
-        // SOF0..SOF15 but DHT (C4), JPG (C8) and DAC (CC).
-        if (0xC0..=0xCF).contains(&marker) && !matches!(marker, 0xC4 | 0xC8 | 0xCC) {
-            let height = u32::from(u16::from_be_bytes([bytes[i + 5], bytes[i + 6]]));
-            let width = u32::from(u16::from_be_bytes([bytes[i + 7], bytes[i + 8]]));
-            return Some((width, height, bytes[i + 9]));
-        }
-        i += 2 + length;
-    }
-    None
-}
-
 fn deflate(bytes: &[u8]) -> Vec<u8> {
     miniz_oxide::deflate::compress_to_vec_zlib(bytes, 6)
 }
@@ -51,15 +32,17 @@ fn deflate(bytes: &[u8]) -> Vec<u8> {
 /// `picture` as an image ready to write; `None` when it does not decode.
 fn encode(picture: &SvgPicture) -> Option<Encoded> {
     if picture.format == ImageFormat::Jpeg {
-        let (width, height, components) = jpeg_frame(&picture.bytes)?;
-        // A CMYK JPEG's inversion is the writer's guess: refused.
-        if !matches!(components, 1 | 3) {
+        // The header reader the checks use, so a file they take is read the
+        // same here (fill bytes included).
+        let frame = jpeg_frame(&picture.bytes)?;
+        // A CMYK JPEG's inversion is the writer's guess: the checks refuse it.
+        if !matches!(frame.components, 1 | 3) {
             return None;
         }
         return Some(Encoded {
-            width,
-            height,
-            components,
+            width: frame.width,
+            height: frame.height,
+            components: frame.components,
             filter: Filter::DctDecode,
             samples: picture.bytes.to_vec(),
             alpha: None,
@@ -99,6 +82,8 @@ fn blank() -> Encoded {
 pub(super) struct ImageObjects {
     written: HashMap<usize, Ref>,
     next: i32,
+    /// The files whose picture did not decode and printed blank.
+    blanks: Vec<String>,
 }
 
 impl ImageObjects {
@@ -107,7 +92,16 @@ impl ImageObjects {
         Self {
             written: HashMap::new(),
             next: first_ref,
+            blanks: Vec::new(),
         }
+    }
+
+    /// The files whose picture printed blank, sorted, each once.
+    pub(super) fn blanks(&self) -> Vec<String> {
+        let mut files = self.blanks.clone();
+        files.sort();
+        files.dedup();
+        files
     }
 
     fn take_ref(&mut self) -> Ref {
@@ -122,7 +116,10 @@ impl ImageObjects {
         if let Some(found) = self.written.get(&key) {
             return *found;
         }
-        let encoded = encode(picture).unwrap_or_else(blank);
+        let encoded = encode(picture).unwrap_or_else(|| {
+            self.blanks.push(picture.file.clone());
+            blank()
+        });
         let id = self.take_ref();
         let mask = encoded.alpha.as_ref().map(|_| self.take_ref());
         let (w, h) = (
@@ -161,25 +158,54 @@ impl ImageObjects {
 mod tests {
     use super::*;
 
+    fn picture(format: ImageFormat, bytes: &[u8]) -> SvgPicture {
+        SvgPicture {
+            format,
+            bytes: Arc::from(bytes),
+            file: "assets/images/a".into(),
+        }
+    }
+
     #[test]
     fn a_jpeg_frame_gives_its_size_and_components() {
         // SOI, then a SOF0 segment: length 17, precision 8, 20 high, 40 wide, 3 components.
         let bytes = [
             0xFF, 0xD8, 0xFF, 0xC0, 0x00, 0x11, 0x08, 0x00, 0x14, 0x00, 0x28, 0x03, 0, 0, 0, 0,
         ];
-        assert_eq!(jpeg_frame(&bytes), Some((40, 20, 3)));
+        let frame = jpeg_frame(&bytes).map(|f| (f.width, f.height, f.components));
+        assert_eq!(frame, Some((40, 20, 3)));
         assert_eq!(jpeg_frame(&[0xFF, 0xD8, 0x00]), None);
+    }
+
+    /// #3249: the checks read past fill bytes before a marker, so the writer
+    /// must too, or a picture they took prints blank.
+    #[test]
+    fn a_jpeg_with_fill_bytes_before_its_frame_is_embedded() {
+        let bytes = [
+            0xFF, 0xD8, 0xFF, 0xFF, 0xFF, 0xC0, 0x00, 0x11, 0x08, 0x00, 0x14, 0x00, 0x28, 0x03, 0,
+            0, 0, 0,
+        ];
+        let encoded = encode(&picture(ImageFormat::Jpeg, &bytes)).expect("embedded, not blank");
+        assert_eq!((encoded.width, encoded.height), (40, 20));
     }
 
     #[test]
     fn a_picture_that_does_not_decode_is_one_transparent_pixel() {
-        let picture = SvgPicture {
-            format: ImageFormat::Png,
-            bytes: Arc::from(&b"not a png"[..]),
-        };
-        assert!(encode(&picture).is_none());
+        let broken = Arc::new(picture(ImageFormat::Png, b"not a png"));
+        assert!(encode(&broken).is_none());
         let blank = blank();
         assert_eq!((blank.width, blank.height), (1, 1));
         assert!(blank.alpha.is_some());
+    }
+
+    /// #3249: a blank is reported, once per file, not left silent.
+    #[test]
+    fn a_picture_printed_blank_is_listed_once() {
+        let broken = Arc::new(picture(ImageFormat::Png, b"not a png"));
+        let mut objects = ImageObjects::new(10);
+        let mut pdf = Pdf::new();
+        objects.object(&mut pdf, &broken);
+        objects.object(&mut pdf, &broken);
+        assert_eq!(objects.blanks(), vec!["assets/images/a".to_string()]);
     }
 }

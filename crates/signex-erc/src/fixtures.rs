@@ -312,6 +312,7 @@ pub(crate) fn context_for(kind: RuleKind) -> ErcContext {
         RuleKind::ImageFileMissing => c.images.push(crate::images::ErcImage {
             uuid: Uuid::now_v7(),
             file: "assets/images/gone.png".into(),
+            hash: "ab".into(),
             centre: pt(10.0, 10.0),
             missing: true,
         }),

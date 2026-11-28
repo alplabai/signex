@@ -11,19 +11,20 @@ use signex_types::image_asset::{
 };
 
 use crate::app::handlers::canvas::escapes_through_symlink;
+use crate::app::state::untrusted_file::{UntrustedRead, read_regular_file};
 
-/// The bytes of `path`, refused over [`MAX_IMAGE_BYTES`] before they are
-/// read.
+/// The bytes of the regular file `path`, never more than
+/// [`MAX_IMAGE_BYTES`]: a FIFO or device is refused without blocking, and a
+/// file that grows past the cap while it is read is refused (#3249).
 fn read_bounded(path: &Path) -> Result<Vec<u8>, ImageReadError> {
-    let unreadable = |error: std::io::Error| ImageReadError::Unreadable(error.to_string());
-    let size = std::fs::metadata(path).map_err(unreadable)?.len();
-    if size > MAX_IMAGE_BYTES {
-        return Err(ImageReadError::Refused(ImageRefusal::TooLarge {
-            bytes: size,
+    read_regular_file(path, MAX_IMAGE_BYTES).map_err(|error| match error {
+        UntrustedRead::TooLarge { bytes } => ImageReadError::Refused(ImageRefusal::TooLarge {
+            bytes,
             limit: MAX_IMAGE_BYTES,
-        }));
-    }
-    std::fs::read(path).map_err(unreadable)
+        }),
+        UntrustedRead::NotARegularFile => ImageReadError::Refused(ImageRefusal::NotARegularFile),
+        UntrustedRead::Io(error) => ImageReadError::Unreadable(error.to_string()),
+    })
 }
 
 /// The files already in `root`'s images folder as `(name, hash)`. Only a
@@ -42,7 +43,7 @@ fn assets_on_disk(root: &Path, size: u64) -> Vec<(String, String)> {
                 .metadata()
                 .is_ok_and(|meta| meta.is_file() && meta.len() == size);
             let hash = if same_size {
-                std::fs::read(entry.path())
+                read_bounded(&entry.path())
                     .map(|bytes| image_asset::content_hash(&bytes))
                     .unwrap_or_default()
             } else {
@@ -163,29 +164,96 @@ pub(crate) fn read_asset_facts(root: &Path, file: &str) -> Option<image_asset::I
 /// Why one copy into the project was not written.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CopyFailure {
-    /// Another file is already at the path: it is never replaced.
-    Exists,
+    /// Another file took this project path (the free name the copy chose)
+    /// between the choice and the write: it is never replaced.
+    Exists(String),
     Refused(ImageRefusal),
     Io(String),
 }
 
-/// Write `copy` into its project: a file already there with the same
-/// content counts as written, one with other content is left alone.
-pub(crate) fn write_image_copy(copy: &PendingImageCopy) -> Result<(), CopyFailure> {
-    let relative = image_asset::checked_asset_path(&copy.file).map_err(CopyFailure::Refused)?;
-    let target = copy.root.join(relative);
-    if escapes_through_symlink(&copy.root, &target) {
+/// Where one copy into the project landed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CopyLanded {
+    /// At the copy's own path (or that file already held the content).
+    Written,
+    /// Another file held the copy's path, so it went to this free path
+    /// (#3249); the images naming the old path follow it.
+    Renamed(String),
+}
+
+/// The project path `file` of `root`, refused when it steps out of the
+/// project, through a link included.
+fn confined_target(root: &Path, file: &str) -> Result<std::path::PathBuf, CopyFailure> {
+    let relative = image_asset::checked_asset_path(file).map_err(CopyFailure::Refused)?;
+    let target = root.join(relative);
+    if escapes_through_symlink(root, &target) {
         return Err(CopyFailure::Refused(ImageRefusal::LeavesProject(
-            copy.file.clone(),
+            file.to_string(),
         )));
     }
-    match std::fs::read(&target) {
-        Ok(existing) if image_asset::content_hash(&existing) == copy.hash => Ok(()),
-        Ok(_) => Err(CopyFailure::Exists),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-            signex_types::atomic_io::atomic_write(&target, &copy.bytes)
-                .map_err(|error| CopyFailure::Io(error.to_string()))
+    Ok(target)
+}
+
+/// What the file at `target` holds, for a copy: `Ok(None)` when there is no
+/// file, `Ok(Some(hash))` when something else is there (a file of other
+/// content, an oversized file, a FIFO: anything the copy must not replace).
+fn hash_at(target: &Path) -> Result<Option<String>, CopyFailure> {
+    match read_regular_file(target, MAX_IMAGE_BYTES) {
+        Ok(bytes) => Ok(Some(image_asset::content_hash(&bytes))),
+        Err(UntrustedRead::Io(error)) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(UntrustedRead::Io(error)) => Err(CopyFailure::Io(error.to_string())),
+        Err(UntrustedRead::TooLarge { .. } | UntrustedRead::NotARegularFile) => {
+            Ok(Some(String::new()))
         }
+    }
+}
+
+/// Put `copy`'s bytes at the project path `file` (`target` on disk) when
+/// nothing is there; a file already holding the same content counts as
+/// landed. Anything else there is never replaced, even when it appears
+/// during the write: that is [`CopyFailure::Exists`].
+pub(super) fn land_copy(
+    copy: &PendingImageCopy,
+    target: &Path,
+    file: &str,
+    landed: CopyLanded,
+) -> Result<CopyLanded, CopyFailure> {
+    let taken = || CopyFailure::Exists(file.to_string());
+    match hash_at(target)? {
+        Some(hash) if hash == copy.hash => return Ok(landed),
+        Some(_) => return Err(taken()),
+        None => {}
+    }
+    match signex_types::atomic_io::atomic_write_new(target, &copy.bytes) {
+        Ok(()) => Ok(landed),
+        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => match hash_at(target)? {
+            Some(hash) if hash == copy.hash => Ok(landed),
+            _ => Err(taken()),
+        },
         Err(error) => Err(CopyFailure::Io(error.to_string())),
     }
+}
+
+/// Write `copy` into its project: a file already there with the same
+/// content counts as written. A file with other content is never replaced:
+/// the copy takes a free name beside it, as a pick does (#3249).
+pub(crate) fn write_image_copy(copy: &PendingImageCopy) -> Result<CopyLanded, CopyFailure> {
+    let target = confined_target(&copy.root, &copy.file)?;
+    match land_copy(copy, &target, &copy.file, CopyLanded::Written) {
+        Err(CopyFailure::Exists(_)) => {}
+        landed => return landed,
+    }
+    let wanted = copy.file.rsplit('/').next().unwrap_or(&copy.file);
+    let mut taken = assets_on_disk(&copy.root, copy.bytes.len() as u64);
+    if !taken.iter().any(|(name, _)| name == wanted) {
+        // Held by something the listing skips (a FIFO, a folder).
+        taken.push((wanted.to_string(), String::new()));
+    }
+    let choice = image_asset::pick_asset_name(wanted, &copy.hash, &taken);
+    let target = confined_target(&copy.root, &choice.file)?;
+    if choice.reuses_existing {
+        return Ok(CopyLanded::Renamed(choice.file));
+    }
+    let landed = CopyLanded::Renamed(choice.file.clone());
+    land_copy(copy, &target, &choice.file, landed)
 }

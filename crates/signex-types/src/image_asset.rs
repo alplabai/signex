@@ -99,6 +99,13 @@ pub enum ImageRefusal {
     TooManyPixels { width: u32, height: u32 },
     #[error("the SVG refers to something outside itself (`{0}`)")]
     ExternalReference(String),
+    /// A FIFO, device or folder where a file belongs: never read (#3249).
+    #[error("the path is not a regular file")]
+    NotARegularFile,
+    /// A JPEG in CMYK (or with a component count other than 1 or 3): the
+    /// PDF writer cannot embed it faithfully, so no path takes it (#3249).
+    #[error("the JPEG is not in greyscale or RGB colour")]
+    UnsupportedJpegColour,
 }
 
 /// What a checked image file is.
@@ -195,6 +202,11 @@ pub fn check_image(bytes: &[u8]) -> Result<ImageFacts, ImageRefusal> {
         }
     }
     let (width_px, height_px) = pixel_size(format, bytes).ok_or(ImageRefusal::NoSize)?;
+    if format == ImageFormat::Jpeg
+        && jpeg_frame(bytes).is_some_and(|frame| !matches!(frame.components, 1 | 3))
+    {
+        return Err(ImageRefusal::UnsupportedJpegColour);
+    }
     let pixels = u64::from(width_px) * u64::from(height_px);
     if width_px == 0
         || height_px == 0
@@ -243,8 +255,18 @@ fn be_u32(b: &[u8]) -> u32 {
     u32::from_be_bytes([b[0], b[1], b[2], b[3]])
 }
 
-/// The size in a JPEG's start-of-frame segment.
-fn jpeg_size(bytes: &[u8]) -> Option<(u32, u32)> {
+/// What a JPEG's start-of-frame segment says.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct JpegFrame {
+    pub width: u32,
+    pub height: u32,
+    /// 1 (grey), 3 (YCbCr / RGB) or 4 (CMYK / YCCK).
+    pub components: u8,
+}
+
+/// A JPEG's start-of-frame segment. The one reader of JPEG headers: the
+/// checks and the PDF writer agree on what a file is (#3249).
+pub fn jpeg_frame(bytes: &[u8]) -> Option<JpegFrame> {
     let mut i = 2;
     while i + 1 < bytes.len() {
         if bytes[i] != 0xFF {
@@ -263,7 +285,11 @@ fn jpeg_size(bytes: &[u8]) -> Option<(u32, u32)> {
                 if is_frame {
                     let h = u16::from_be_bytes([*bytes.get(i + 3)?, *bytes.get(i + 4)?]);
                     let w = u16::from_be_bytes([*bytes.get(i + 5)?, *bytes.get(i + 6)?]);
-                    return Some((u32::from(w), u32::from(h)));
+                    return Some(JpegFrame {
+                        width: u32::from(w),
+                        height: u32::from(h),
+                        components: *bytes.get(i + 7)?,
+                    });
                 }
                 if len < 2 {
                     return None;
@@ -273,6 +299,11 @@ fn jpeg_size(bytes: &[u8]) -> Option<(u32, u32)> {
         }
     }
     None
+}
+
+/// The size in a JPEG's start-of-frame segment.
+fn jpeg_size(bytes: &[u8]) -> Option<(u32, u32)> {
+    jpeg_frame(bytes).map(|frame| (frame.width, frame.height))
 }
 
 /// The text of the root `<svg …>` start tag.
@@ -539,12 +570,12 @@ impl std::fmt::Debug for PickedImage {
     }
 }
 
-/// A picked file waiting to be copied into the project when the sheet that
+/// A picked file waiting to be copied into the project when a sheet that
 /// places it is saved (mockup row 204: nothing is written before the save).
+/// It is keyed by what it writes, `(root, file, hash)`, never by a sheet: a
+/// cut and paste, a rename or a Save As still finds it (#3249).
 #[derive(Clone, PartialEq, Eq)]
 pub struct PendingImageCopy {
-    /// The sheet whose save writes it.
-    pub sheet: std::path::PathBuf,
     /// The project root `file` is relative to.
     pub root: std::path::PathBuf,
     /// The project-relative path it is written to.
@@ -555,10 +586,17 @@ pub struct PendingImageCopy {
     pub bytes: std::sync::Arc<[u8]>,
 }
 
+impl PendingImageCopy {
+    /// Whether this copy writes content `hash` to `file` of `root`.
+    pub fn writes(&self, root: &std::path::Path, file: &str, hash: &str) -> bool {
+        self.root == root && self.file == file && self.hash == hash
+    }
+}
+
 impl std::fmt::Debug for PendingImageCopy {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("PendingImageCopy")
-            .field("sheet", &self.sheet)
+            .field("root", &self.root)
             .field("file", &self.file)
             .field("hash", &self.hash)
             .field("bytes", &self.bytes.len())

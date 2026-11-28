@@ -225,6 +225,9 @@ pub struct PdfOutput {
     /// Characters none of the bundled fonts cover. They are drawn as the
     /// font's `.notdef` box; the caller should warn the user. Sorted, unique.
     pub uncovered_chars: Vec<char>,
+    /// The image files whose picture could not be embedded and printed as an
+    /// empty box (#3249); the caller should warn the user. Sorted, unique.
+    pub blank_images: Vec<String>,
     /// The table rows written as links to their sheet's page (#2663).
     pub table_links: Vec<PdfTableLink>,
     /// Rich notes printed as their source because their compile was stopped
@@ -555,6 +558,7 @@ impl Exporter for PdfExporter {
             bytes,
             page_count: page_refs.len(),
             uncovered_chars: fonts.uncovered_chars(),
+            blank_images: image_objects.blanks(),
             table_links: row_links,
             unfinished_notes: contents.iter().map(|page| page.unfinished_notes).sum(),
         })
