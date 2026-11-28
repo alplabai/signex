@@ -304,6 +304,8 @@ fn a_fifo_in_the_images_folder_is_refused_without_hanging() {
 
     let (sent, landed) = std::sync::mpsc::channel();
     let root = project.path().to_path_buf();
+    // The read runs on its own thread so a FIFO that blocks it can time out.
+    // ast-grep-ignore: no-raw-spawn
     std::thread::spawn(move || {
         let read = super::read::read_placed_image(&root, "assets/images/pipe.png", "x");
         let _ = sent.send(read.map(|_| ()));
@@ -416,6 +418,8 @@ fn the_quit_waits_for_a_copy_still_being_written() {
     let barrier = app.document_state.document_saves.barrier();
     let target = project.path().join(&file);
     let (sent, waited) = std::sync::mpsc::channel();
+    // A second thread waits on the save barrier while this one saves.
+    // ast-grep-ignore: no-raw-spawn
     std::thread::spawn(move || {
         barrier.wait();
         let _ = sent.send(target.exists());
