@@ -51,6 +51,12 @@ notice-disk-changed = { $name } changed on disk since it was opened or last save
 notice-disk-changed-save-as = writes this document to a new file and leaves the changed file as it is.
 notice-disk-changed-overwrite = replaces the file with this document.
 notice-disk-changed-reload = loads the file and discards the unsaved edits in this document.
+# A symbol or footprint save found that another program changed the same
+# primitive. $primitives is the primitive names, comma-separated; $name is
+# the file name.
+notice-disk-changed-primitive = { $primitives } in { $name } changed on disk since it was opened or last saved. Saving now would discard that change.
+# Overwrite on that card: the other primitives of the file keep what is on disk.
+notice-disk-changed-overwrite-primitive = replaces what this editor changed with its version and keeps the other changes in the file.
 # $name is the file name; $path is the full path the save writes to.
 notice-disk-missing = { $name } is missing on disk (deleted or moved). Re-create writes this document to { $path }.
 # $name is the file name; $folder is the folder that is gone.

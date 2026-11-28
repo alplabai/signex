@@ -4,7 +4,8 @@
 //! last saved as (`persist::disk_baseline`) and writes nothing when they differ.
 //! This module is what happens next: the failure reaches Messages, the sheet
 //! stays modified, and the notice card asks Save As / Overwrite / Reload /
-//! Cancel.
+//! Cancel. A symbol or footprint save that finds the same primitive changed
+//! on disk shows the same card (#3197).
 //! See `docs/architecture/external-change.md`.
 
 use std::path::{Path, PathBuf};
@@ -12,24 +13,52 @@ use std::path::{Path, PathBuf};
 use iced::Task;
 
 use super::save::file_label;
-use crate::app::restore_job::{EditStamp, RestoreJobDocument};
+use crate::app::restore_job::{EditStamp, RestoreJobDocument, RestoreKind};
 use crate::app::state::{ErrorNotice, NoticeAction};
 use crate::app::{FileMsg, Message, Signex, TabKind};
 use crate::persist::{ContentHash, DiskDrift};
 
-/// A sheet or board read back from disk for a Reload, with the fingerprint of
-/// the bytes it was parsed from.
+/// A sheet, board, symbol or footprint file read back from disk for a
+/// Reload, with the fingerprint of the bytes it was parsed from.
 #[derive(Debug, Clone)]
 pub struct ReloadedFile {
     pub document: RestoreJobDocument,
     pub hash: ContentHash,
 }
 
+/// What a Reload of `path` reads it as, by extension.
+fn reload_kind(path: &Path) -> RestoreKind {
+    use crate::app::file_extension::has_extension;
+    if super::save_async::is_pcb_path(path) {
+        RestoreKind::Pcb
+    } else if has_extension(path, "snxsym") {
+        RestoreKind::Symbol
+    } else if has_extension(path, "snxfpt") {
+        RestoreKind::Footprint
+    } else {
+        RestoreKind::Schematic
+    }
+}
+
+/// A symbol or footprint container, whose save merges with disk.
+fn is_primitive(kind: RestoreKind) -> bool {
+    matches!(kind, RestoreKind::Symbol | RestoreKind::Footprint)
+}
+
 /// Blocking half of a Reload; run it on a worker.
-fn read_for_reload(path: &Path, is_pcb: bool) -> Result<Box<ReloadedFile>, String> {
+fn read_for_reload(path: &Path, kind: RestoreKind) -> Result<Box<ReloadedFile>, String> {
+    if is_primitive(kind) {
+        let bytes = std::fs::read(path).map_err(|e| format!("could not be read: {e}"))?;
+        let document = crate::app::restore_job::parse_primitive(kind, &bytes)
+            .map_err(|failure| failure.reason())?;
+        return Ok(Box::new(ReloadedFile {
+            document,
+            hash: ContentHash::of(&bytes),
+        }));
+    }
     let text = std::fs::read_to_string(path).map_err(|e| format!("could not be read: {e}"))?;
     let parse_failed = |e: &dyn std::fmt::Display| format!("could not be parsed: {e}");
-    let document = if is_pcb {
+    let document = if kind == RestoreKind::Pcb {
         let parsed = signex_types::format::SnxPcb::parse(&text).map_err(|e| parse_failed(&e))?;
         RestoreJobDocument::Pcb(Box::new(parsed.board))
     } else {
@@ -339,6 +368,17 @@ impl Signex {
         };
         let name = file_label(&path);
         crate::diagnostics::log_info(format!("[save] Overwriting {name} as the user chose"));
+        // A symbol or footprint keeps merging the primitives it did not
+        // change (#3197).
+        if self.holds_primitive_editor(&path) {
+            return match self.save_primitive_overwriting_their_changes(&path) {
+                Ok(task) => task,
+                Err(error) => {
+                    self.report_save_failure("Save failed", &error);
+                    Task::none()
+                }
+            };
+        }
         let begun = if super::save_async::is_pcb_path(&path) {
             self.begin_pcb_save_unchecked(path).map(|task| {
                 task.unwrap_or_else(|| {
@@ -393,13 +433,13 @@ impl Signex {
     /// document's edits are dropped only when the read succeeds.
     pub(crate) fn start_disk_reload(&mut self, path: PathBuf) -> Task<Message> {
         let read_path = path.clone();
-        let is_pcb = super::save_async::is_pcb_path(&path);
+        let kind = reload_kind(&path);
         // Edits made while the read runs are not in the file being read.
         let edit_stamp = self.edit_stamp(&path);
         self.document_state.disk_poll.begin_reload(path.clone());
         Task::perform(
             async move {
-                tokio::task::spawn_blocking(move || read_for_reload(&read_path, is_pcb))
+                tokio::task::spawn_blocking(move || read_for_reload(&read_path, kind))
                     .await
                     .unwrap_or_else(|e| Err(format!("the reload worker failed: {e}")))
             },
@@ -434,7 +474,11 @@ impl Signex {
             self.document_state.mark_document_dirty(path);
         }
         self.document_state.document_saves.clear_failure(path);
-        self.record_disk_baseline(path, hash);
+        // A symbol or footprint save merges with disk instead of comparing
+        // with a baseline, and the disk poll reads only files that have one.
+        if !is_primitive(reload_kind(path)) {
+            self.record_disk_baseline(path, hash);
+        }
         true
     }
 
@@ -456,7 +500,14 @@ impl Signex {
             }
         };
         let Some(idx) = self.document_state.tabs.iter().position(|tab| {
-            tab.path == path && matches!(tab.kind, TabKind::Schematic | TabKind::Pcb)
+            tab.path == path
+                && matches!(
+                    tab.kind,
+                    TabKind::Schematic
+                        | TabKind::Pcb
+                        | TabKind::SymbolEditor(_)
+                        | TabKind::FootprintEditor(_)
+                )
         }) else {
             crate::diagnostics::log_warning(format!(
                 "[reload] {name} is no longer open; nothing was reloaded"

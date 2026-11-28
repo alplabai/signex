@@ -16,6 +16,9 @@ mod container_save;
 mod footprint_preset_tests;
 #[cfg(test)]
 mod nested_owner_tests;
+mod primitive_conflict;
+#[cfg(test)]
+mod primitive_conflict_tests;
 mod primitive_save;
 #[cfg(test)]
 mod primitive_save_fold_tests;

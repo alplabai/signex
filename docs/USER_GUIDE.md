@@ -1346,6 +1346,22 @@ greyed out when no schematic is open.
 Edits are held in memory until you save. Undo is `Ctrl+Z` and redo is
 `Ctrl+Y` or `Ctrl+Shift+Z`.
 
+**A file another program changed.** When a save finds that the sheet's file
+changed on disk since it was opened or last saved, nothing is written and the
+**File Changed on Disk** card asks: **Save As…** writes your document to a new
+file, **Overwrite** replaces the file with your document, **Reload from disk**
+loads the file and drops your unsaved edits, and **Cancel** keeps everything as
+it is (the next save asks again). A symbol (`.snxsym`) or footprint (`.snxfpt`)
+file holds several primitives, so its save, with `Ctrl+S` or with **Save As…**
+onto its own file, merges your edits into the file on disk: a primitive another
+program changed that you did not edit keeps their version, with no card. Only
+when the other program changed a primitive you changed too does the card ask,
+naming that primitive. There **Overwrite** writes your version of what you
+changed and still keeps their other changes (Messages names what was replaced),
+**Reload from disk** loads the whole file into the editor with an empty undo
+history, and **Save As…** writes the editor to a new file. The file on disk is
+not touched while the card is open; saving other documents works as usual.
+
 **Closing a project with unsaved edits.** **Close Project** lists every
 unsaved document of the project with what it is (Schematic, PCB, Project
 settings, Library, Component). **Save All** (or `Enter`) saves them and closes

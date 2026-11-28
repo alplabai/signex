@@ -63,8 +63,9 @@ that resolution, with no old baked entry consuming the output, is claimed as
 baked and a later re-bake replaces it. The markers are written in memory only: the
 document is not dirtied and a save treats the footprint as unchanged until
 the user edits it; the save's merge compares footprints without the
-markers (`Footprint::same_ignoring_silk_markers`), so they are never
-reported as replacing another window's change. If the sketch does not
+markers (`Footprint::same_ignoring_silk_markers`), so they never count as
+another window's change to the same footprint (which would stop the save at
+the disk-conflict card, #3197). If the sketch does not
 solve, nothing is marked or removed. Either that, or an entry and a bake
 output both left unmatched in one layer, puts a Messages warning that the
 next sketch edit may duplicate that silk. An older build that saves the

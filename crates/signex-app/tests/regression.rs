@@ -523,6 +523,8 @@ mod newer_minor_read_only;
 mod number_schematic_sheets;
 #[path = "regression/primitive_container_merge.rs"]
 mod primitive_container_merge;
+#[path = "regression/primitive_disk_conflict.rs"]
+mod primitive_disk_conflict;
 #[path = "regression/primitive_save_cascade.rs"]
 mod primitive_save_cascade;
 #[path = "regression/reload_and_switch_state.rs"]

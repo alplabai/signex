@@ -54,6 +54,49 @@ describe the same stored row.
   blocking primitive save is refused the same way, instead of waiting on a
   worker from the UI thread.
 
+## Symbol and footprint saves: merge, then the conflict card (#902, #3197)
+
+A `.snxsym` / `.snxfpt` holds several primitives and its editor holds the
+whole container, so a save (Ctrl+S, or File ▸ Save As onto the editor's own
+file) never writes that copy back whole. The worker re-reads the file under
+the library's write lock and merges at primitive granularity
+(`signex_library::primitive::container_merge`, fed the bytes the app read):
+what the editor changed since it loaded or last saved the file is applied,
+every other primitive keeps its version on disk. A sibling another program
+changed is therefore kept, with no question.
+
+When the other program changed or removed a primitive the editor changed too
+(`ContainerMerge::overwritten` is not empty), the save writes nothing
+(`container_save::stops_for_conflict`) and returns
+`PrimitiveSaveOutcome::SamePrimitiveChanged`. The completion keeps the draft
+modified (its save point is forgotten), records the failure in the save
+ledger, drops a queued follow-up save, logs the primitives to Messages and
+raises the sheets' File Changed on Disk card
+(`ErrorNotice::primitive_changed`, `app/dispatch/library/editor/primitive_conflict.rs`).
+The bytes on disk stay as the other program left them while the card is
+open: a repeated Ctrl+S stops at the same conflict, and saves of other
+documents are not affected. The card's choices run the sheet card's handlers
+(`handlers/document_files/external_change.rs`):
+
+- **Overwrite** saves again with `overwrite_their_changes`: still a merge, so
+  siblings changed on disk survive, and the editor's version of the
+  conflicting primitives replaces theirs; Messages names each one replaced or
+  deleted.
+- **Reload from disk** reads and parses the file on a worker
+  (`restore_job::parse_primitive`) and installs a new editor, as a History
+  restore does, so the undo history starts empty, like a sheet's Reload
+  installing a new engine. The edits are dropped only when the read succeeded
+  and the editor was not edited meanwhile. No disk baseline is recorded:
+  primitive saves merge instead of comparing, and the disk poll reads only
+  files that have one.
+- **Save As…** writes the editor to a new file through the regular Save As; a
+  pick of the changed file itself brings the card back.
+- **Cancel** changes nothing; the next save asks again.
+
+A Save As to another file replaces that file whole and never stops for a
+conflict. The blocking save (the Exclude prompt's Save) fails with the same
+reason instead of writing.
+
 ## Closing a library (#1728)
 
 Close Library asks about dirty Component Preview editors first. With none,

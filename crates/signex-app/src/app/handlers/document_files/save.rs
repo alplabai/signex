@@ -412,7 +412,8 @@ impl Signex {
     /// the user-chosen `to_path`, then write the file via
     /// `save_primitive_tab_at`. Same machinery the in-memory editor
     /// already uses for atomic writes; just runs it under the new
-    /// path the user picked.
+    /// path the user picked. A target that is the editor's own file runs
+    /// Ctrl+S instead.
     pub(crate) fn handle_save_primitive_as(
         &mut self,
         from_path: &std::path::Path,
@@ -446,6 +447,13 @@ impl Signex {
                 "[save-as] No file extension given; saving as {}",
                 to_path.display()
             ));
+        }
+        // Onto its own file it is Ctrl+S, with no re-key: merged into what is
+        // on disk, so another writer's change to a sibling primitive
+        // survives, and a change to the same primitive raises the
+        // disk-conflict card instead of being replaced (#3197).
+        if to_path == from_path {
+            return self.save_primitive_tab_explicitly(from_path);
         }
 
         // Re-key first so the save (keyed by the editor's path) writes the
