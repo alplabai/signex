@@ -25,6 +25,8 @@ mod header;
 mod popovers;
 mod state;
 mod templates;
+mod text_chips;
+pub(crate) mod text_values;
 mod update;
 mod view;
 
@@ -37,6 +39,8 @@ mod templates_tests;
 #[cfg(test)]
 mod test_fixture;
 #[cfg(test)]
+mod text_filter_tests;
+#[cfg(test)]
 mod update_tests;
 #[cfg(test)]
 mod view_tests;
@@ -47,7 +51,7 @@ pub(crate) use cache::{TableSource, sync};
 pub use category::CategoryEntry;
 pub(crate) use details::{DetailLine, detail_lines, details_extras};
 pub(crate) use header::HEADER_SCROLL;
-pub use state::{CategoryKey, ComponentsTable, TableFilters, TablePopover};
+pub use state::{CategoryKey, ComponentsTable, FootprintView, TableFilters, TablePopover};
 pub use update::TableEffects;
 pub(crate) use update::ends_column_resize;
 pub(crate) use view::{table_block, toolbar};

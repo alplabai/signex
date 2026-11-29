@@ -174,6 +174,12 @@ impl ComponentsTable {
             ComponentsTableMsg::ShowAllParametersToggled => {
                 self.show_all_parameters = !self.show_all_parameters;
             }
+            ComponentsTableMsg::TextFilterToggled { column, value } => {
+                self.filters_mut().toggle_text(&column, &value);
+            }
+            ComponentsTableMsg::FootprintViewPicked(view) => self.footprint_view = view,
+            // Opening is IO: the dispatcher handles these before `apply`.
+            ComponentsTableMsg::DocumentOpened(_) | ComponentsTableMsg::DistributorOpened => {}
         }
         fx
     }
