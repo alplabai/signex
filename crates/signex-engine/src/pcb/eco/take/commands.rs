@@ -6,6 +6,7 @@
 use std::collections::{HashMap, HashSet};
 
 use signex_types::format::{UnknownColumns, UnknownFields};
+use signex_types::object_id::IdSource;
 use signex_types::schematic::{
     BodyStyle, HAlign, Label, Point, SchematicSheet, SelectedItem, SelectedKind, Symbol,
 };
@@ -21,8 +22,13 @@ const GRID: f64 = 2.54;
 
 /// The commands that make `rows` (open rows only; a blocked one is skipped)
 /// on `sheet`, the file they all write to. Items `sheet` no longer holds are
-/// skipped, as [`super::super::sheet_commands`] skips a unit.
-pub fn take_commands(sheet: &SchematicSheet, rows: &[TakeRow]) -> Vec<Command> {
+/// skipped, as [`super::super::sheet_commands`] skips a unit. New labels and
+/// parts take their ids from `ids` (ADR-0006).
+pub fn take_commands(
+    sheet: &SchematicSheet,
+    rows: &[TakeRow],
+    ids: &mut dyn IdSource,
+) -> Vec<Command> {
     let open: Vec<&TakeRow> = rows.iter().filter(|r| r.blocked.is_none()).collect();
     let mut deleted: Vec<SelectedItem> = Vec::new();
     let mut seen: HashSet<Uuid> = HashSet::new();
@@ -75,7 +81,7 @@ pub fn take_commands(sheet: &SchematicSheet, rows: &[TakeRow]) -> Vec<Command> {
     for row in &open {
         if let TakeChange::PadNet(pin) = &row.change
             && sheet.symbols.iter().any(|s| s.uuid == pin.unit)
-            && let Some(label) = pin_label(pin)
+            && let Some(label) = pin_label(pin, ids.next_id())
         {
             commands.push(Command::PlaceLabel { label });
         }
@@ -95,7 +101,7 @@ pub fn take_commands(sheet: &SchematicSheet, rows: &[TakeRow]) -> Vec<Command> {
             // new uuid rather than a clash.
             let id = unit
                 .filter(|u| !sheet.symbols.iter().any(|s| s.uuid == *u))
-                .unwrap_or_else(Uuid::now_v7);
+                .unwrap_or_else(|| ids.next_id());
             let (x, _) = sheet.paper_mm();
             let at = Point::new(snap(x + 2.0 * OFF_PAGE_GAP), snap(y + GRID));
             y = at.y + body_height(pads.len()) + OFF_PAGE_GAP;
@@ -132,9 +138,9 @@ fn off_page_top(sheet: &SchematicSheet) -> f64 {
         .fold(OFF_PAGE_GAP, |top, bottom| top.max(bottom + OFF_PAGE_GAP))
 }
 
-/// The label that puts the pin on the board's net, reading outward from
-/// its tip; `None` when the board has the pad on no net.
-fn pin_label(pin: &PinMove) -> Option<Label> {
+/// The label `id` that puts the pin on the board's net, reading outward
+/// from its tip; `None` when the board has the pad on no net.
+fn pin_label(pin: &PinMove, id: Uuid) -> Option<Label> {
     let (kind, text) = pin.label.clone()?;
     let (ox, oy) = pin.outward;
     let (rotation, justify) = if ox.abs() >= oy.abs() {
@@ -158,6 +164,7 @@ fn pin_label(pin: &PinMove) -> Option<Label> {
         )
     };
     Some(Label {
+        uuid: id,
         rotation,
         justify,
         ..Label::new(text, pin.tip, kind)

@@ -2,12 +2,16 @@
 //! on a Missing on board, Extra on board or pin row, read with Back
 //! Annotate's design read. The stitched netlist says which net each label
 //! and pin is on; `signex_engine::pcb::eco::diff_takes` decides the rest.
-//! Each take is written to one sheet file, kept beside it for Apply.
+//! Each take is kept with the sheet files it writes, for Apply: one file,
+//! except a Remove from schematic, which writes every file that holds one
+//! of the part's units (root pages share the empty path).
 
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 
-use signex_engine::pcb::eco::{BackPart, TakeInput, TakeKey, TakeList, TakeSheet, diff_takes};
+use signex_engine::pcb::eco::{
+    BackPart, TakeChange, TakeInput, TakeKey, TakeList, TakeSheet, diff_takes,
+};
 use signex_types::pcb::PcbBoard;
 use signex_types::project::ChannelNaming;
 use signex_types::schematic::InstancePath;
@@ -15,14 +19,14 @@ use uuid::Uuid;
 
 use crate::app::design_read::DesignGraph;
 
-/// The takes of the design against `board`, and the sheet file each one
+/// The takes of the design against `board`, and the sheet files each one
 /// writes.
 pub(crate) fn read_takes(
     design: &DesignGraph,
     naming: &ChannelNaming,
     parts: &[BackPart],
     board: &PcbBoard,
-) -> (TakeList, HashMap<TakeKey, PathBuf>) {
+) -> (TakeList, HashMap<TakeKey, Vec<PathBuf>>) {
     let project = design.project();
     let (stitched, index) = signex_net::build_project_netlist_indexed_named(&project, naming);
     let netlist = stitched.netlist;
@@ -73,19 +77,33 @@ pub(crate) fn read_takes(
         net_names: &net_names,
         pin_nets: &pin_nets,
     });
-    // The file of the first placement at the row's path that holds its
-    // unit: root pages share the empty path.
     let take_files = list
         .rows
         .iter()
         .filter(|row| row.blocked.is_none())
         .filter_map(|row| {
-            let unit = row.unit();
-            let (_, file) = sheets.iter().zip(&files).find(|(s, _)| {
-                &s.placement == row.placement()
-                    && unit.is_none_or(|u| s.sheet.symbols.iter().any(|sym| sym.uuid == u))
-            })?;
-            Some((row.key.clone(), (*file).clone()))
+            let mut at_path = sheets
+                .iter()
+                .zip(&files)
+                .filter(|(s, _)| &s.placement == row.placement());
+            let holds =
+                |s: &TakeSheet<'_>, u: Uuid| s.sheet.symbols.iter().any(|sym| sym.uuid == u);
+            let mut written: Vec<PathBuf> = Vec::new();
+            if let TakeChange::RemovePart { units, .. } = &row.change {
+                // Every file at the path that holds one of the part's
+                // units: a part split across root pages loses them all.
+                for (s, file) in at_path {
+                    if units.iter().any(|u| holds(s, *u)) && !written.contains(*file) {
+                        written.push((*file).clone());
+                    }
+                }
+            } else {
+                // The first placement at the row's path that holds its unit.
+                let unit = row.unit();
+                let (_, file) = at_path.find(|(s, _)| unit.is_none_or(|u| holds(s, u)))?;
+                written.push((*file).clone());
+            }
+            (!written.is_empty()).then(|| (row.key.clone(), written))
         })
         .collect();
     (list, take_files)

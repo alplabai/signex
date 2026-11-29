@@ -23,13 +23,13 @@ pub(crate) struct CompareRequest {
 }
 
 /// What one read produced: Update PCB's design and change list, Back
-/// Annotate's read and change list, and the takes with the sheet file each
+/// Annotate's read and change list, and the takes with the sheet files each
 /// one writes.
 pub struct CompareRead {
     pub(crate) pcb: Arc<Computed>,
     pub(crate) back: Arc<BackRead>,
     pub(crate) takes: TakeList,
-    pub(crate) take_files: HashMap<TakeKey, PathBuf>,
+    pub(crate) take_files: HashMap<TakeKey, Vec<PathBuf>>,
 }
 
 /// Terse: every message is formatted for the frame probe.

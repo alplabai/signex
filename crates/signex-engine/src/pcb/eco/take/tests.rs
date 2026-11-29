@@ -4,6 +4,7 @@
 
 use std::collections::{HashMap, HashSet};
 
+use signex_types::object_id::UuidV7Ids;
 use signex_types::pcb::{PadNet, PcbBoard};
 use signex_types::schematic::{Label, LabelType, Point, SchematicSheet, Symbol, Wire};
 
@@ -89,7 +90,9 @@ fn takes(board: &PcbBoard, sheet: &SchematicSheet, parts: &[BackPart]) -> TakeLi
 
 fn run(sheet: &SchematicSheet, rows: &[TakeRow]) -> SchematicSheet {
     let mut engine = Engine::new(sheet.clone()).unwrap();
-    engine.execute_batch(take_commands(sheet, rows)).unwrap();
+    engine
+        .execute_batch(take_commands(sheet, rows, &mut UuidV7Ids))
+        .unwrap();
     engine.document().clone()
 }
 
@@ -302,7 +305,7 @@ fn a_blocked_take_writes_nothing() {
     let mut list = takes(&the_board(Some("SCL")), &sheet, &parts());
     list.block_shared(|_| true);
     assert!(list.rows.iter().all(|r| r.blocked.is_some()));
-    assert!(take_commands(&sheet, &list.rows).is_empty());
+    assert!(take_commands(&sheet, &list.rows, &mut UuidV7Ids).is_empty());
 }
 
 #[test]
@@ -310,7 +313,7 @@ fn two_pins_sharing_one_run_delete_it_once() {
     let sheet = sheet();
     let list = takes(&the_board(Some("SCL")), &sheet, &parts());
     let take = pad_take(&list).clone();
-    let commands = take_commands(&sheet, &[take.clone(), take]);
+    let commands = take_commands(&sheet, &[take.clone(), take], &mut UuidV7Ids);
     let deletes: Vec<usize> = commands
         .iter()
         .filter_map(|c| match c {

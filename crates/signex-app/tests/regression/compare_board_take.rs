@@ -367,3 +367,111 @@ fn a_board_net_change_and_a_board_only_part_go_to_the_schematic_in_one_undo_grou
     assert!(sheet.symbols.iter().all(|s| s.reference != "TP3"));
     assert!(sheet.labels.iter().all(|l| l.position.um_key() != tip));
 }
+
+/// U1's unit A, on the root page.
+const U1_A: Uuid = Uuid::from_u128(0x201);
+/// U1's unit B, on the second root page.
+const U1_B: Uuid = Uuid::from_u128(0x202);
+
+/// U1, a two-unit part the board lacks, as unit `unit` with uuid `uuid`.
+fn u1(sheet: &mut SchematicSheet, uuid: Uuid, unit: u32) {
+    let lib = two_pin();
+    let body_ref = sheet.embed_body(lib.clone()).unwrap();
+    sheet.symbols.push(Symbol {
+        uuid,
+        lib_id: lib.id,
+        body_ref,
+        reference: "U1".to_string(),
+        value: "Dual".to_string(),
+        position: Point::new(101.6, 101.6),
+        unit,
+        ..Default::default()
+    });
+}
+
+/// The rig with U1 split across two root pages: unit A on `root.snxsch`
+/// (open), unit B on `page2.snxsch` (closed).
+fn split_rig() -> (Rig, PathBuf) {
+    let rig = rig();
+    let dir = rig.root.parent().unwrap().to_path_buf();
+    let mut root = root_sheet(&rig).clone();
+    u1(&mut root, U1_A, 1);
+    let mut page2 = SchematicSheet {
+        uuid: Uuid::now_v7(),
+        paper_size: "A4".to_string(),
+        ..Default::default()
+    };
+    u1(&mut page2, U1_B, 2);
+    let page2_path = dir.join("page2.snxsch");
+    let write = |path: &PathBuf, sheet: &SchematicSheet| {
+        let text = SnxSchematic::new(sheet.clone()).write_string().unwrap();
+        std::fs::write(path, text).unwrap();
+    };
+    write(&rig.root, &root);
+    write(&page2_path, &page2);
+    let mut rig = rig;
+    let engine = signex_engine::Engine::new_with_path(root, Some(rig.root.clone())).unwrap();
+    rig.app
+        .document_state
+        .engines
+        .insert(rig.root.clone(), engine);
+    let project = &mut rig.app.document_state.projects[0];
+    let mut page = project.data.sheets[0].clone();
+    page.name = "page2.snxsch".to_string();
+    page.filename = "page2.snxsch".to_string();
+    project.data.sheets.push(page);
+    signex_types::project::write_project(&project.path, &project.data).unwrap();
+    (rig, page2_path)
+}
+
+/// The sheet at `path`: its engine's document when open, else the file.
+fn sheet_at(rig: &Rig, path: &PathBuf) -> SchematicSheet {
+    match rig.app.document_state.engines.get(path) {
+        Some(engine) => engine.document().clone(),
+        None => {
+            let text = std::fs::read_to_string(path).unwrap();
+            SnxSchematic::parse(&text).unwrap().sheet
+        }
+    }
+}
+
+/// #2691 review M3: Remove from schematic deletes every unit of a part
+/// split across root pages, in the one Apply. Before, the take wrote only
+/// the first page holding a unit, and unit B stayed.
+#[test]
+fn remove_from_schematic_deletes_every_unit_of_a_part_split_across_root_pages() {
+    let (mut rig, page2) = split_rig();
+    settle(&mut rig.app, menu_row("compare_board_with_schematic"));
+    let rows = report(&rig).rows.clone();
+    let remove = rows
+        .iter()
+        .find(|r| r.action(Direction::UpdateSchematic) == Some(CompareAction::RemoveFromSchematic))
+        .unwrap_or_else(|| panic!("U1 is missing on the board: {rows:#?}"));
+    assert!(remove.allows(Direction::UpdateSchematic), "{remove:?}");
+    let remove_id = remove.id();
+    for row in rows.iter().map(|r| r.id()) {
+        let direction = if row == remove_id {
+            Direction::UpdateSchematic
+        } else {
+            Direction::Skip
+        };
+        settle(
+            &mut rig.app,
+            Message::from(CompareBoardMsg::RowDirectionPicked { row, direction }),
+        );
+    }
+    settle(&mut rig.app, Message::from(CompareBoardMsg::ApplyRequested));
+    settle(&mut rig.app, Message::from(CompareBoardMsg::ApplyConfirmed));
+    assert!(rig.app.ui_state.compare_board.is_none(), "Apply closes it");
+    let root = sheet_at(&rig, &rig.root.clone());
+    assert!(
+        root.symbols.iter().all(|s| s.uuid != U1_A),
+        "unit A is gone"
+    );
+    let page2 = sheet_at(&rig, &page2);
+    assert!(
+        page2.symbols.iter().all(|s| s.uuid != U1_B),
+        "unit B is gone too"
+    );
+    assert!(root.symbols.iter().any(|s| s.uuid == R1), "R1 is kept");
+}

@@ -12,6 +12,7 @@ use std::path::{Path, PathBuf};
 use iced::Task;
 use signex_engine::pcb::eco::{CompareReport, TakeRow, sheet_commands, take_commands};
 use signex_i18n::{ids, t};
+use signex_types::object_id::UuidV7Ids;
 
 use super::CompareBoardMsg;
 use super::read::CompareRead;
@@ -104,10 +105,14 @@ impl Signex {
         let edits = self.back_annotate_edits(project, &back, &read.back)?;
         let mut takes: BTreeMap<PathBuf, Vec<TakeRow>> = BTreeMap::new();
         for take in report.chosen_takes() {
-            let Some(file) = read.take_files.get(&take.key) else {
+            let Some(files) = read.take_files.get(&take.key).filter(|f| !f.is_empty()) else {
                 return Err(t!(self.ui_state.i18n, ids::BACK_ANNOTATE_NO_FILE).into_string());
             };
-            takes.entry(file.clone()).or_default().push(take);
+            // A Remove from schematic goes to every file holding one of the
+            // part's units, all in the one group write below.
+            for file in files {
+                takes.entry(file.clone()).or_default().push(take.clone());
+            }
         }
         let files: BTreeSet<&PathBuf> = edits.keys().chain(takes.keys()).collect();
         let to_check: Vec<(PathBuf, Option<FileStamp>)> = files
@@ -301,7 +306,7 @@ impl Signex {
                 .as_ref()
                 .map(|(single, edits)| sheet_commands(document, edits, *single))
                 .unwrap_or_default();
-            commands.extend(take_commands(document, &side.takes));
+            commands.extend(take_commands(document, &side.takes, &mut UuidV7Ids));
             commands
         });
         result.map_err(|refusal| self.sheet_write_refusal_text(refusal))

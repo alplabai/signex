@@ -76,9 +76,11 @@ impl Signex {
         self.block_values_shared_elsewhere(owner, &read.back, &mut back);
         let mut takes = read.takes.clone();
         takes.block_shared(|row| {
-            read.take_files
-                .get(&row.key)
-                .is_some_and(|file| self.shared_with_project_other_than(owner, file))
+            read.take_files.get(&row.key).is_some_and(|files| {
+                files
+                    .iter()
+                    .any(|file| self.shared_with_project_other_than(owner, file))
+            })
         });
         let mut report = compare(&read.pcb.list, &back);
         report.attach_takes(takes);
