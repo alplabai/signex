@@ -2,6 +2,7 @@
 
 - **Status:** Accepted 2026-11-16 (#2327, merged by Hakan; Caner's review decisions of 2026-11-15 applied). Amended 2026-11-17 (#2443, Hakan): the contract grows with the slices, slice C is the safety net, slice 1b moves the catalog.
 - **Amended 2026-11-27** ([maintainer decision](https://github.com/alplabai/signex/issues/2326#issuecomment-7219395928), Hakan): the section "Core and adapter state" (H1–H9, S1–S4 and the classification test), the core closure guard under "Enforcement", the reading of "private to the core" in slice 4, and four Stage C items under "Safety net before the high-risk slices". Each changed place carries an "Amended 2026-11-27" note.
+- **Amended 2026-11-29** (Hakan): a "Views" section under "Decision" with the hexagon (`app-core-hexagon.svg`) and the C4 context and container views. No decision changes.
 - **Decides on merge:** epic #2326 decisions D0 (this record and the ADR-0001 notes), D1, D2, D3, D5, D7 and D11. Already decided: D10 (web, [maintainer decision 2026-11-15](https://github.com/alplabai/signex/issues/2326#issuecomment-6884693348)) and D12 (no event bus, 2026-11-13). The i18n placement below is Caner's decision of 2026-11-15 (`docs/DECISIONS.md`).
 - **Amended (proposed):** [ADR-0007](adr-0007-cloud-boundary.md), not yet accepted, would amend the `wasm32` gate and domain-crate lint bullets under "Enforcement", slice S-IO and "A web front end (epic D10)". Each place carries a "proposed" pointer; they are removed if ADR-0007 is not accepted.
 - **Scope:** an iced-free application core shared by the GUI, `signex-cli` and later front ends; the crates `signex-commands`, `signex-i18n-ids` and `signex-workspace` (`signex-workspace` planned)
@@ -86,6 +87,71 @@ Not every access changes when its state moves, but each one is a site a slice ha
 ## Decision
 
 One iced-free application core, `AppCore`, is the application layer over the engines. Every front end calls it through the same ports.
+
+### Views
+
+*Added 2026-11-29 (Hakan): the hexagon and the C4 context and container views. They show the target; the detailed flowcharts below keep the current ownership and the planned names.*
+
+The core knows no shell. Every front end, script, agent, service and test drives it through the driving port; a host plugs storage, version control, network, the clock and the id source in on the driven side. Which shells ship is a product decision, not an architecture one.
+
+![The application core in a hexagon: driving adapters call execute, query and complete; the core hands effects to the host](app-core-hexagon.svg)
+
+**C4 level 1, system context.** Who uses Signex and which outside systems it talks to.
+
+```mermaid
+C4Context
+  title System context: Signex
+  Person(eng, "Hardware engineer", "Draws schematics and boards, manages libraries")
+  System_Ext(agents, "Agents and scripts", "AI agents, CI jobs, other services")
+  System(signex, "Signex", "EDA suite: schematic, PCB, library, checks, output")
+  SystemDb_Ext(files, "Project storage", "Project, sheet, board and library files")
+  System_Ext(git, "Git remote", "Design history and collaboration")
+  System_Ext(parts, "Library server and distributors", "Parts, stock, datasheets")
+  Rel(eng, signex, "Designs with")
+  Rel(agents, signex, "Runs commands through")
+  Rel(signex, files, "Reads and writes")
+  Rel(signex, git, "Commits, pulls")
+  Rel(signex, parts, "Fetches parts from")
+  UpdateLayoutConfig($c4ShapeInRow="3", $c4BoundaryInRow="1")
+```
+
+**C4 level 2, containers (target).** One application core; every shell is its own container. In a running window the agent socket enters through the GUI loop (see "Events are a return value, not a bus"); only a process without a GUI owns the core itself. The service API is planned, not built.
+
+```mermaid
+C4Container
+  title Containers: one core, many shells
+  Person(eng, "Hardware engineer")
+  System_Ext(agents, "Agents and scripts")
+  System_Boundary(sx, "Signex") {
+    Container(gui, "Desktop GUI", "Rust, iced", "Translator and projector: windows, dialogs, canvas, selection")
+    Container(sock, "Agent socket", "Rust", "Attach transport; enters through the GUI loop")
+    Container(cli, "CLI", "Rust, signex-cli", "Runs catalog commands without a window")
+    Container(api, "Service API", "REST, planned", "The core offered to other services")
+    Container(core, "Application core", "Rust, signex-workspace", "Documents, undo history, dirty and saved state, check results; execute, query, complete; no IO")
+    Container(domain, "Domain crates", "Rust", "engine, erc, drc, net, library, output, types")
+    Container(host, "Host", "Rust", "Performs effects: files, git, network, clock, ids")
+  }
+  SystemDb_Ext(files, "Project storage")
+  System_Ext(git, "Git remote")
+  System_Ext(parts, "Library server and distributors")
+  Rel(eng, gui, "Uses")
+  Rel(agents, sock, "Attaches to")
+  Rel(agents, cli, "Runs")
+  Rel(agents, api, "Calls")
+  Rel(sock, gui, "Requests")
+  Rel(gui, core, "execute / query")
+  Rel(cli, core, "execute / query")
+  Rel(api, core, "execute / query")
+  Rel(core, domain, "Uses")
+  Rel(core, host, "Effects")
+  Rel(host, files, "Reads, writes")
+  Rel(host, git, "Commits, pulls")
+  Rel(host, parts, "Fetches")
+  UpdateElementStyle(api, $bgColor="#8a939f", $borderColor="#5a6475")
+  UpdateLayoutConfig($c4ShapeInRow="4", $c4BoundaryInRow="1")
+```
+
+### Current ownership and planned names
 
 ```mermaid
 flowchart TB
