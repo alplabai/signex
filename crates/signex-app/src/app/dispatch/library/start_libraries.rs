@@ -185,25 +185,54 @@ impl Signex {
         let prefs = global_prefs::prefs_path();
         Task::perform(
             async move {
+                let paths = global.clone();
                 crate::app::path_op_jobs::run_blocking(move || remove_global_paths(prefs, &global))
                     .await
-                    .and_then(|saved| saved)
+                    .unwrap_or_else(|e| (None, all_failed(&paths, &e)))
             },
-            |result| message(StartScreenMsg::GlobalLibraryUnregistered(result)),
+            |(saved, failed)| message(StartScreenMsg::GlobalLibraryUnregistered { saved, failed }),
         )
     }
 
-    /// The Global entry's removal was written, or failed: a failure keeps the
-    /// entry (the library mounts again at the next start) and says so.
+    /// The Global entries' removals were written, some or all of them: the
+    /// list the last landed write saved replaces the in-memory one, so a
+    /// library that did leave the file leaves the list too. Each failed one
+    /// keeps its entry (the library mounts again at the next start), and the
+    /// notice names it.
     pub(crate) fn finish_global_library_unregister(
         &mut self,
-        result: Result<Vec<GlobalLibraryEntry>, String>,
+        saved: Option<Vec<GlobalLibraryEntry>>,
+        failed: &[(PathBuf, String)],
     ) {
-        match result {
-            Ok(saved) => self.library.global_libraries = saved,
-            Err(e) => self.report_global_libraries_save_failure("remove library", &e),
+        if let Some(saved) = saved {
+            self.library.global_libraries = saved;
         }
+        if failed.is_empty() {
+            return;
+        }
+        let system: Vec<String> = failed
+            .iter()
+            .map(|(path, e)| format!("{}: {e}", path.display()))
+            .collect();
+        tracing::warn!(
+            target: "signex::library",
+            failed = %system.join("; "),
+            "global_libraries.toml save failed (remove library)"
+        );
+        let detail =
+            signex_i18n::Translatable::new(signex_i18n::ids::NOTICE_GLOBAL_LIBRARIES_STILL_LISTED)
+                .arg("count", failed.len());
+        self.document_view.error_notice =
+            Some(ErrorNotice::save_with_no_open_edits(detail).with_system(system.join("\n")));
     }
+}
+
+/// Every one of `paths` failed for the same `reason`.
+fn all_failed(paths: &[PathBuf], reason: &str) -> Vec<(PathBuf, String)> {
+    paths
+        .iter()
+        .map(|path| (path.clone(), reason.to_string()))
+        .collect()
 }
 
 /// Whether the folder `dir` has a `.git` entry (a directory, or the file
@@ -217,27 +246,26 @@ fn has_git_dir(dir: &Path) -> bool {
 }
 
 /// Remove every one of `paths` from the `global_libraries.toml` at `prefs`,
-/// one locked write each, so a failed one does not keep the others. The
-/// saved list after the last write, or the first failure. Blocking.
+/// one locked write each, so a failed one does not keep the others. The list
+/// saved by the last write that landed (`None` when none did; it still lists
+/// any path whose write failed, as the file does), and each failed path with
+/// why. Blocking.
 fn remove_global_paths(
     prefs: Option<PathBuf>,
     paths: &[PathBuf],
-) -> Result<Vec<GlobalLibraryEntry>, String> {
-    let prefs = prefs.ok_or_else(|| "no user config dir available".to_string())?;
-    let mut saved = Err(String::new());
-    let mut failure = None;
+) -> (Option<Vec<GlobalLibraryEntry>>, Vec<(PathBuf, String)>) {
+    let Some(prefs) = prefs else {
+        return (None, all_failed(paths, "no user config dir available"));
+    };
+    let mut saved = None;
+    let mut failed = Vec::new();
     for path in paths {
         match global_prefs::remove_path_at(&prefs, path) {
-            Ok(list) => saved = Ok(list),
-            Err(e) => {
-                failure.get_or_insert(e);
-            }
+            Ok(list) => saved = Some(list),
+            Err(e) => failed.push((path.clone(), e)),
         }
     }
-    match failure {
-        Some(e) => Err(e),
-        None => saved,
-    }
+    (saved, failed)
 }
 
 #[cfg(test)]
