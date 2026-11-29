@@ -1,0 +1,151 @@
+//! Start screen project row actions (#2696, mockup row 3): Show in Folder,
+//! Copy Path, Remove from Recent and Locate…. The row menu and the catalog
+//! commands (`show_project_in_folder`, `copy_project_path`,
+//! `remove_recent_project`, `locate_project`) run the same methods here.
+
+use std::path::{Path, PathBuf};
+
+use signex_i18n::{ids, t};
+
+use super::super::super::*;
+use crate::start_screen::{StartScreenMsg, message};
+
+impl Signex {
+    /// Whether `path` is a recent or pinned project, as the lists spell it.
+    pub(crate) fn is_listed_project(&self, path: &Path) -> bool {
+        self.ui_state
+            .recent_projects
+            .entries()
+            .iter()
+            .any(|entry| entry == path)
+            || self.ui_state.pinned_projects.contains(path)
+    }
+
+    /// Show the project file `path` in the file manager. The launch blocks,
+    /// so it runs off the UI thread; a failure is said in Messages.
+    pub(crate) fn show_project_in_folder(&mut self, path: PathBuf) -> iced::Task<Message> {
+        self.interaction_state.start_row_menu = None;
+        let opener = self.ui_state.io.opener;
+        iced::Task::perform(
+            async move {
+                let shown = path.clone();
+                let result = tokio::task::spawn_blocking(move || {
+                    opener.reveal(&shown).map_err(|error| error.to_string())
+                })
+                .await
+                .unwrap_or_else(|error| Err(error.to_string()));
+                (path, result)
+            },
+            |(path, result)| message(StartScreenMsg::FolderShown { path, result }),
+        )
+    }
+
+    /// The file manager launch for `path` finished.
+    pub(crate) fn finish_folder_shown(&self, path: &Path, result: Result<(), String>) {
+        if let Err(reason) = result {
+            crate::diagnostics::log_warning(
+                t!(
+                    self.ui_state.i18n,
+                    ids::START_FOLDER_FAILED,
+                    "path" => path.display().to_string(),
+                    "reason" => reason
+                )
+                .into_string(),
+            );
+        }
+    }
+
+    /// Put the project file `path`'s path on the clipboard.
+    pub(crate) fn copy_project_path(&mut self, path: &Path) -> iced::Task<Message> {
+        self.interaction_state.start_row_menu = None;
+        iced::clipboard::write(path.display().to_string()).discard()
+    }
+
+    /// Take `path` off the recent list and save the list; a pin stays.
+    pub(crate) fn remove_recent_project(&mut self, path: &Path) -> iced::Task<Message> {
+        self.interaction_state.start_row_menu = None;
+        if self.ui_state.recent_projects.remove(path) {
+            self.persist_recent_projects()
+        } else {
+            iced::Task::none()
+        }
+    }
+
+    /// Locate… on the listed project `old`: the file it moved to is
+    /// `located`, or picked in a dialog when `None`, and is checked off the
+    /// UI thread; the answer comes back as [`StartScreenMsg::ProjectLocated`].
+    pub(crate) fn locate_project(
+        &mut self,
+        old: PathBuf,
+        located: Option<PathBuf>,
+    ) -> iced::Task<Message> {
+        self.interaction_state.start_row_menu = None;
+        let i18n = &self.ui_state.i18n;
+        let dialog = self
+            .ui_state
+            .io
+            .picker
+            .dialog()
+            .title_in(i18n, ids::FILE_DIALOG_LOCATE_PROJECT)
+            .filter_in(i18n, ids::FILE_FILTER_PROJECT, &["snxprj"]);
+        iced::Task::perform(
+            async move {
+                let picked = match located {
+                    Some(path) => path,
+                    None => dialog.pick_file().await?,
+                };
+                tokio::task::spawn_blocking(move || located_project(picked))
+                    .await
+                    .ok()
+            },
+            move |located| message(StartScreenMsg::ProjectLocated { old, located }),
+        )
+    }
+
+    /// Locate…'s answer: the listed project `old` follows the file, in
+    /// place, in the pinned and recent lists, as a renamed project does; its
+    /// preview kept this session follows too. A pick that is not a project
+    /// file is said in Messages; a cancelled dialog does nothing.
+    pub(crate) fn finish_project_located(
+        &mut self,
+        old: PathBuf,
+        located: Option<Result<PathBuf, PathBuf>>,
+    ) -> iced::Task<Message> {
+        match located {
+            None => iced::Task::none(),
+            Some(Err(picked)) => {
+                crate::diagnostics::log_warning(
+                    t!(
+                        self.ui_state.i18n,
+                        ids::START_LOCATE_NOT_PROJECT,
+                        "path" => picked.display().to_string()
+                    )
+                    .into_string(),
+                );
+                iced::Task::none()
+            }
+            // A list changed while the dialog was up and no longer holds it.
+            Some(Ok(_)) if !self.is_listed_project(&old) => iced::Task::none(),
+            Some(Ok(new)) => {
+                self.ui_state.project_thumbnails.rekey(&old, new.clone());
+                let lists = self.replace_recent_project(&old, &new);
+                let counts = self.refresh_project_counts();
+                iced::Task::batch([lists, counts])
+            }
+        }
+    }
+}
+
+/// The project file Locate… picked, as the recent and pinned lists spell it,
+/// or the pick itself when it is not a `.snxprj` file on disk. Blocking.
+fn located_project(picked: PathBuf) -> Result<PathBuf, PathBuf> {
+    let is_project = picked
+        .extension()
+        .and_then(|ext| ext.to_str())
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("snxprj"));
+    if is_project && picked.is_file() {
+        Ok(crate::recent_projects::RecentProjects::spelling_of(&picked))
+    } else {
+        Err(picked)
+    }
+}

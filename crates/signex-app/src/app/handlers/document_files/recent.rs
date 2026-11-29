@@ -28,13 +28,15 @@ impl Signex {
     }
 
     /// The `Task` that writes the list, with its last-opened times, to
-    /// `prefs.json` off the UI thread (#1351).
-    fn persist_recent_projects(&self) -> iced::Task<Message> {
+    /// `prefs.json` off the UI thread (#1351), and prunes the previews of
+    /// the projects no longer listed (#2694).
+    pub(super) fn persist_recent_projects(&self) -> iced::Task<Message> {
         let entries: Vec<_> = self.ui_state.recent_projects.entries().to_vec();
         let opened = self.ui_state.recent_projects.opened_times().clone();
-        crate::fonts::background_pref_write("recent_projects", move || {
+        let write = crate::fonts::background_pref_write("recent_projects", move || {
             crate::fonts::write_recent_projects_and_times(&entries, &opened)
-        })
+        });
+        iced::Task::batch([write, self.prune_project_thumbnails()])
     }
 
     /// File ▸ Open Recent ▸ `<project>`. Reuses the File ▸ Open path for a

@@ -171,6 +171,9 @@ mod sheet_variable_operand_tests;
 mod smart_paste_operand_tests;
 mod smart_paste_operands;
 #[cfg(test)]
+mod start_project_operand_tests;
+mod start_project_operands;
+#[cfg(test)]
 mod symbol_pin_operand_tests;
 mod symbol_pin_operands;
 #[cfg(test)]

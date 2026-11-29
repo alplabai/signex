@@ -519,6 +519,7 @@ fn view_sized<'a>(
         recent: data.recent,
         thumbnails: data.thumbnails,
         now: data.now,
+        counts: None,
     };
     let listed = projects_page::scope_counts(data.recent.entries(), data.pinned).all;
     let (content, spacing) = match data.state.page {

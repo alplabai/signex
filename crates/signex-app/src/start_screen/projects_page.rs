@@ -60,6 +60,15 @@ fn everything(recent: &[PathBuf], pinned: &PinnedProjects) -> Vec<ProjectListing
     pins.chain(rest).collect()
 }
 
+/// Every project the page can list, in page order: the projects whose
+/// sheet and board counts it reads (#2696).
+pub fn listed_projects(recent: &[PathBuf], pinned: &PinnedProjects) -> Vec<PathBuf> {
+    everything(recent, pinned)
+        .into_iter()
+        .map(|listing| listing.path)
+        .collect()
+}
+
 /// How many projects the page lists in each switch position.
 pub(super) fn scope_counts(recent: &[PathBuf], pinned: &PinnedProjects) -> ScopeCounts {
     let all = everything(recent, pinned);
@@ -107,6 +116,11 @@ pub(super) fn view<'a>(
     main_w: f32,
 ) -> Vec<Element<'a, Message>> {
     let (tokens, i18n) = (rows.tokens, rows.i18n);
+    // Every row of this page shows its sheet and board counts (#2696).
+    let rows = Rows {
+        counts: Some(&state.project_counts),
+        ..rows
+    };
     let recent = rows.recent.entries();
     let counts = scope_counts(recent, pinned);
     let scope = segmented(

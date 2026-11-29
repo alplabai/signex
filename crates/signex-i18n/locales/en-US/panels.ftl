@@ -301,6 +301,28 @@ start-unpin = Unpin
 start-remove = Remove
 # Right-click menu row that opens the project.
 start-open-project = Open
+# Right-click menu rows of a project (#2696): open the file manager on the
+# project file, copy its path, take it off the recent list, and for a
+# project missing on disk pick the file it moved to.
+start-show-in-folder = Show in Folder
+start-copy-path = Copy Path
+start-remove-from-recent = Remove from Recent
+start-locate = Locate…
+# Messages panel warning when the file manager could not be opened. $path
+# is the project file's path, $reason the system's reason.
+start-folder-failed = Could not show { $path } in its folder: { $reason }
+# Locate… was given a file that is not a project on disk. $path is the
+# file picked.
+start-locate-not-project = { $path } is not a { -brand-name } project file on disk
+# A project row command named a project that is neither recent nor pinned.
+# $path is the path given.
+start-project-not-listed = { $path } is not a recent or pinned project
+# Messages panel warning when the Projects page could not read the sheet
+# and board counts. $reason is the error text.
+start-project-counts-failed = Could not read the projects' sheet and board counts: { $reason }
+# Messages panel warning when old project previews could not be removed.
+# $reason is the error text.
+start-thumbnail-prune-failed = Could not remove old project previews: { $reason }
 # Shown on a pinned project whose file is no longer on disk.
 start-project-missing = Missing on disk
 # Messages panel warning when a pinned project is clicked but its file is
@@ -403,6 +425,17 @@ start-hint-empty-body = Start with a schematic sheet; add the PCB once the schem
 start-hint-new-sheet = New sheet
 start-hint-new-pcb = New PCB
 start-hint-project-options = Project Options…
+# Heading over the project's most recently edited documents (#2696).
+# $project is the project's name.
+start-hint-recent = { $project } · recent in this project
+# When a recent document was last edited. $time is the local clock time,
+# hours and minutes; $date an earlier day in the user's locale.
+start-hint-edited-today = edited today { $time }
+start-hint-edited-yesterday = edited yesterday
+start-hint-edited-date = { $date }
+# Messages panel warning when the recent documents could not be read.
+# $reason is the error text.
+start-hint-recent-failed = Could not read the project's recent documents: { $reason }
 
 ## Projects panel
 

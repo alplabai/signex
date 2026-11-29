@@ -9,9 +9,12 @@
 //! format: `docs/PROJECT_THUMBNAILS.md`.
 
 pub mod cache;
+pub mod prune;
 pub mod snapshot;
 mod tile;
 
+#[cfg(test)]
+mod prune_tests;
 #[cfg(test)]
 pub(crate) mod tests;
 
@@ -207,6 +210,9 @@ pub enum ProjectThumbnailMsg {
     Loaded(Result<LoadedThumbnails, String>),
     /// A cache write finished.
     Written(Result<WrittenThumbnail, ThumbnailWriteFailure>),
+    /// A prune of the cache finished (#2694); `Err` is a folder that could
+    /// not be listed or a worker that died.
+    Pruned(Result<prune::PrunedThumbnails, String>),
 }
 
 fn message(msg: ProjectThumbnailMsg) -> Message {
@@ -252,6 +258,7 @@ impl Signex {
                     .into_string(),
                 )
             }
+            ProjectThumbnailMsg::Pruned(result) => self.finish_thumbnail_prune(result),
         }
         Task::none()
     }

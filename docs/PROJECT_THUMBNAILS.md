@@ -116,6 +116,23 @@ reported in Messages.
 Deleting the `thumbnails` folder only removes the previews. Each project
 gets its preview back on its next save.
 
+## Pruning
+
+A cache file whose project is neither recent nor pinned is deleted (#2694),
+so the folder does not grow forever. A prune runs off the UI thread at
+start-up and after every change to the recent or pinned list: a project
+opened (one may fall off the end of the recent list), Remove from Recent,
+Clear Recent, Pin, Unpin, Remove, Locate… and a rename or move. A renamed
+project's old file is pruned; its new file is written on its next save. The
+bundled sample project's file is kept too, since the Home reference card
+shows it.
+
+Only names of the form `<16 hex digits>.json` are touched; a write's
+temporary file and anything else in the folder stay. Prunes run in the
+order the lists changed: a prune that starts after a later one already ran
+is skipped, so an older list never removes a newer list's file. A file that
+cannot be removed is reported in Messages.
+
 ## Code
 
 - `crates/signex-app/src/project_thumbnail/snapshot.rs`: the art, built from
@@ -123,5 +140,6 @@ gets its preview back on its next save.
 - `crates/signex-app/src/project_thumbnail/cache.rs`: the file, its name and
   version.
 - `crates/signex-app/src/project_thumbnail/tile.rs`: the tile.
+- `crates/signex-app/src/project_thumbnail/prune.rs`: the prune.
 - `crates/signex-app/src/app/handlers/document_files/save_async.rs`
   (`refresh_project_thumbnail`): the rebuild after a save.

@@ -662,10 +662,11 @@ impl Signex {
             let tokens = &self.document_view.panel_ctx.tokens;
             let i18n = &self.ui_state.i18n;
             match Surface::select(self.document_state.active_project.is_some()) {
-                Surface::ProjectHint => start_screen::hint_view(
+                Surface::ProjectHint => start_screen::hint_view_with_recent(
                     tokens,
                     i18n,
                     HintFacts::of(self.document_state.active_loaded_project()),
+                    self.hint_recent(),
                 ),
                 Surface::Start => start_screen::view(
                     tokens,
