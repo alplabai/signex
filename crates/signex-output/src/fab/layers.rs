@@ -242,6 +242,35 @@ mod tests {
         );
     }
 
+    /// #2569: a 4- and a 6-layer board's images carry the stack numbers the
+    /// app names the layers by, L1 the top and Ln the bottom, in the file
+    /// function and the file name.
+    #[test]
+    fn the_images_carry_the_stack_numbers_for_four_and_six_layers() {
+        let board = super::super::tests::fixture::empty_board();
+        for count in [4u8, 6] {
+            let stack = CopperStack::of(&board, (1..count - 1).map(inner));
+            assert_eq!(
+                file_function(FabLayer::Copper(CopperLayer::Bottom), &stack),
+                format!("Copper,L{count},Bot")
+            );
+            assert_eq!(
+                file_suffix(FabLayer::Copper(CopperLayer::Bottom), &stack),
+                format!("copper-l{count}-bottom")
+            );
+            assert_eq!(
+                file_function(FabLayer::Copper(CopperLayer::Top), &stack),
+                "Copper,L1,Top"
+            );
+            for n in 1..count - 1 {
+                assert_eq!(
+                    file_function(FabLayer::Copper(inner(n)), &stack),
+                    format!("Copper,L{},Inr", n + 1)
+                );
+            }
+        }
+    }
+
     #[test]
     fn only_fabrication_layers_have_an_image() {
         use TechnicalLayer as T;

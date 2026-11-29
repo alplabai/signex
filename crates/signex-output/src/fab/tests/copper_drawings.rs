@@ -129,6 +129,7 @@ fn skipped(item: DrawnCopperItem, field: &'static str) -> FabNote {
     FabNote::DrawnCopperSkipped {
         item,
         layer: CopperLayer::Top,
+        number: 1,
         fault: DrawnCopperFault::Geometry(pcb_geom::GeomError::Unrepresentable(field)),
     }
 }
@@ -281,6 +282,7 @@ fn a_copper_polygon_missing_or_with_bad_points_is_left_out_and_named() {
             kind: None,
         },
         layer: CopperLayer::Top,
+        number: 1,
         fault,
     };
     for kind in ["poly", "polygon"] {

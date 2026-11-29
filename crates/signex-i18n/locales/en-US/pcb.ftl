@@ -65,9 +65,8 @@ pcb-layer-tab-flip = Flip board view
 # $name its name.
 pcb-layer-tab-numbered = { $number } { $name }
 # Short layer tab names. $layer is the layer's name in the board file.
+# Copper has its stack name, pcb-layer-copper-short.
 pcb-layer-short = { $layer ->
-    [TopCopper] TL
-    [BottomCopper] BL
     [EdgeCuts] OL
     [Margin] MG
     [TopSilkscreen] TO
@@ -99,13 +98,12 @@ pcb-layer-short = { $layer ->
     [Eco2] E2
    *[other] { $layer }
 }
-pcb-layer-short-inner = M{ $index }
 pcb-layer-short-mechanical = Mech{ $index }
-# Medium layer tab names of copper and mechanical layers; every other layer
-# keeps its long name.
-pcb-layer-medium-top = Top
-pcb-layer-medium-bottom = Bottom
-pcb-layer-medium-inner = Mid { $index }
+# Short and medium tab names of a board's copper layer (#2569): its place
+# in the stack, $number, 1 for the top copper.
+pcb-layer-copper-short = L{ $number }
+# Medium layer tab names of mechanical layers; every other layer keeps its
+# long name, or its short stack name for copper.
 pcb-layer-medium-mechanical = Mech { $index }
 # The layer set button at the left end of the layer tabs, and its menu.
 pcb-layer-set-tooltip = Layer set: show a set of layers
@@ -340,8 +338,14 @@ pcb-tune-done = { $what }: { $count } net(s) brought to { $length } mm
 # A net a multi-net tuning left as it was; $net its name, $why the reason.
 pcb-tune-skipped = { $what }: { $net } left as it is: { $why }
 
-# Layer names in the Layers panel, the layer strip and the status bar, as
-# Altium names them. A mechanical layer the user named shows that name instead.
+# A board's copper layer by its place in the stack (#2569), on every board
+# surface: $number counts from the top copper, 1, to the bottom copper.
+pcb-layer-copper-top = L{ $number } (Top)
+pcb-layer-copper-inner = L{ $number }
+pcb-layer-copper-bottom = L{ $number } (Bottom)
+# Layer names. A footprint, which has no stack, names its copper by role
+# with the first three. A mechanical layer the user named shows that name
+# instead.
 pcb-layer-top-copper = Top Layer
 pcb-layer-bottom-copper = Bottom Layer
 # An inner copper layer; $index counts from the top, starting at 1.

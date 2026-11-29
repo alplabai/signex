@@ -580,7 +580,7 @@ fn board_graphics(images: &mut Images, board: &PcbBoard, frame: FabFrame, tally:
                 id: graphic.uuid,
                 kind: graphic.kind(),
             };
-            tally.skip_drawn_copper(item, copper, fault);
+            tally.skip_drawn_copper(item, (copper, &board.copper_order()), fault);
             continue;
         }
         let pen = Pen {

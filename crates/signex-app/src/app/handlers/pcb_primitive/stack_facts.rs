@@ -9,6 +9,7 @@ use signex_engine::pcb::via_types::{
 };
 use signex_i18n::{I18n, ids, t};
 use signex_types::pcb::{Pad, PcbBoard, Point, Via, ViaType};
+use signex_types::pcb_copper_order::CopperOrder;
 use signex_types::pcb_layer::{CopperLayer, InnerCopper};
 use signex_types::pcb_stack::StackMode;
 use signex_types::pcb_via_protection::ViaProtection;
@@ -119,10 +120,11 @@ fn min_drill(board: &PcbBoard, vias: &[&Via], rules: Option<&DrcRules>) -> Optio
         .reduce(f64::max)
 }
 
-pub(super) fn layer_choice(i18n: &I18n, layer: CopperLayer) -> LayerChoice {
+/// `layer` as a choice, named by its place in `order` (#2569).
+pub(super) fn layer_choice(i18n: &I18n, order: &CopperOrder, layer: CopperLayer) -> LayerChoice {
     LayerChoice {
         layer,
-        label: layer_style::copper_name(i18n, layer).into_string(),
+        label: layer_style::copper_name(i18n, order, layer).into_string(),
     }
 }
 
@@ -147,10 +149,13 @@ fn row_layers(i18n: &I18n, mode: StackMode, copper: &[CopperLayer]) -> Vec<(Copp
             ));
             rows
         }
-        StackMode::Full => copper
-            .iter()
-            .map(|&l| (l, layer_style::copper_name(i18n, l).into_string()))
-            .collect(),
+        StackMode::Full => {
+            let order = CopperOrder::from_layers(copper.iter().copied());
+            copper
+                .iter()
+                .map(|&l| (l, layer_style::copper_name(i18n, &order, l).into_string()))
+                .collect()
+        }
     }
 }
 

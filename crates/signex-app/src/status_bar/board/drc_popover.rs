@@ -5,6 +5,7 @@
 use iced::Element;
 use iced::widget::{Widget, row};
 use signex_i18n::{I18n, Localized, ids, t};
+use signex_types::pcb_copper_order::CopperOrder;
 use signex_types::theme::ThemeTokens;
 use signex_types::violation::Severity;
 use signex_widgets::text;
@@ -32,17 +33,21 @@ pub(super) fn last_run_text(list: &DrcList, i18n: &I18n) -> Localized {
     }
 }
 
-/// A violation's second line: its objects, where it is and its layer.
-fn place_text(i18n: &I18n, row: &DrcRow, place: Localized) -> Localized {
+/// A violation's second line: its objects, where it is and its layer, named
+/// by its place in `copper` (#2569).
+fn place_text(i18n: &I18n, copper: &CopperOrder, row: &DrcRow, place: Localized) -> Localized {
     let objects = t!(i18n, ids::DRC_PANEL_OBJECTS, "count" => row.objects).to_string();
     match row.layer {
-        Some(layer) => t!(
-            i18n,
-            ids::BOARD_STATUS_DRC_DETAIL_LAYER,
-            "objects" => objects,
-            "place" => place.to_string(),
-            "layer" => crate::pcb_canvas::layer_style::copper_name(i18n, layer).to_string()
-        ),
+        Some(layer) => {
+            let layer = crate::pcb_canvas::layer_style::copper_name(i18n, copper, layer);
+            t!(
+                i18n,
+                ids::BOARD_STATUS_DRC_DETAIL_LAYER,
+                "objects" => objects,
+                "place" => place.to_string(),
+                "layer" => layer.to_string()
+            )
+        }
         None => t!(
             i18n,
             ids::BOARD_STATUS_DRC_DETAIL,
@@ -66,7 +71,7 @@ fn severity_glyph<'a>(
 }
 
 fn violation_row<'a>(
-    row_data: &DrcRow,
+    (copper, row_data): (&CopperOrder, &DrcRow),
     tokens: &ThemeTokens,
     i18n: &I18n,
 ) -> Element<'a, BoardPopoverEvent> {
@@ -83,7 +88,7 @@ fn violation_row<'a>(
     two_line_row(
         severity_glyph(row_data.severity, tokens),
         first.boxed(),
-        detail(place_text(i18n, row_data, place), tokens),
+        detail(place_text(i18n, copper, row_data, place), tokens),
         zoom_link(
             BoardPopoverEvent::ViolationZoomed(row_data.key.clone()),
             tokens,
@@ -115,7 +120,7 @@ pub(super) fn view<'a>(
     let rows = list
         .rows
         .iter()
-        .map(|row_data| violation_row(row_data, tokens, i18n))
+        .map(|row_data| violation_row((&list.copper, row_data), tokens, i18n))
         .collect();
     parts.push(scrolling(rows));
     if list.more > 0 {

@@ -1376,10 +1376,11 @@ whether or not a row has an icon:
   Drill symbols... and Layer drawing order... are greyed with the reason as
   their hover text: neither editor exists yet.
 - A TAB NAMES header over one switch, Short | Medium | Long, lined up with
-  the labels; a click on a cell sets the style and closes the menu. Short
-  names are `TL`, `BL`, `M1` (Mid-Layer 1), `TO` (Top Silkscreen), `TS` (Top
-  Solder) and so on; Medium names are `Top`, `Bottom`, `Mid 1`, and a
-  technical layer keeps its long name.
+  the labels; a click on a cell sets the style and closes the menu. Copper
+  is named by its place in the stack (#2569): Long `L1 (Top)`, `L2`, ...,
+  `Ln (Bottom)`, Short and Medium `L1` ... `Ln`. Other Short names are
+  `TO` (Top Silkscreen), `TS` (Top Solder) and so on; a Medium mechanical
+  layer is `Mech n`, and a technical layer keeps its long name.
 - Show layer numbers, a checkbox in the icon column; a click anywhere on the
   row turns the numbers on or off and closes the menu. A number goes in
   front: a copper layer's place in the stack (1 is the top), a mechanical
