@@ -12,7 +12,7 @@
 //!   library manifest) is a path in
 //!   [`DirtyDocuments`](crate::app::core::dirty_documents::DirtyDocuments), whether or not a
 //!   tab shows it, so a parked engine stays marked after its tab closed;
-//! - a Component editor keeps its flag in `LibraryState.editors`, keyed by
+//! - a Component editor keeps its flag in `LibraryState.row_drafts`, keyed by
 //!   row, and reaches the tab bar through `tab_bar::dirty_tab_paths`. The flag
 //!   follows a row undo history with a saved position (`RowHistory`, #1854),
 //!   so Undo back to the saved row reads clean. The close, quit, reopen and Save

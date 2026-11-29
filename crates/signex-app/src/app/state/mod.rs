@@ -147,8 +147,9 @@ pub enum WindowKind {
     /// reattaches the panel to its last dock region.
     DetachedPanel(crate::panels::PanelKind),
     /// v0.9-refactor-2 Component Preview — one window per open row.
-    /// The preview's full state lives in `Signex::library.editors`
-    /// keyed by `EditorAddress(library_path, table, row_id)`.
+    /// The preview's state lives in `Signex::library.row_drafts` (the
+    /// draft) and `Signex::library.editors` (its view), both keyed by
+    /// `EditorAddress(library_path, table, row_id)`.
     ComponentEditor {
         library_path: std::path::PathBuf,
         table: String,
