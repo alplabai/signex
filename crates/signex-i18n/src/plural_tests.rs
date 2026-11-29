@@ -8,12 +8,15 @@ fn shown(i18n: &I18n, id: MessageId, args: &[(&str, Arg)]) -> String {
     i18n.message_plain(id, args)
 }
 
+/// One case: the message, its arguments and the expected text.
+type Case<'a> = (MessageId, Vec<(&'a str, Arg)>, &'a str);
+
 #[test]
 fn the_block_diagram_counts_take_plural_forms() {
     let i18n = I18n::new(&LanguagePref::Locale(EN_US.into()));
     let path = || ("path", Arg::from("a.snxblk"));
     let file = || ("file", Arg::from("a.snxblk"));
-    let cases: Vec<(MessageId, Vec<(&str, Arg)>, &str)> = vec![
+    let cases: Vec<Case> = vec![
         (
             ids::BLOCK_DIAGRAM_POWER_FOOTER,
             vec![("rails", 1_usize.into()), ("converters", 1_usize.into())],

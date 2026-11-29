@@ -18,7 +18,7 @@ use signex_widgets::{button, text};
 use super::editor::editor_id;
 use super::preview::NotePreview;
 use super::{RichNoteEditor, RichNoteMsg, Wrap};
-use crate::app::notebook_tab::highlighter::NotebookHighlighter;
+use crate::app::notebook_tab::highlighter::{NotebookHighlighter, Paints};
 use crate::app::{Message, Signex};
 use crate::styles::tokens::resolve;
 use crate::styles::{Spacing, TypeScale, ti};
@@ -242,7 +242,8 @@ fn source<'a>(editor: &'a RichNoteEditor, tokens: &ThemeTokens) -> Element<'a, M
             selection,
         })
         .highlight_with::<NotebookHighlighter>(
-            editor.highlights.clone(),
+            // A rich note has no find bar, so nothing is painted over the spans.
+            Paints::new(editor.highlights.clone(), None),
             move |token: Token, _: &Theme| colours.style(token),
         );
     let field = r.field;

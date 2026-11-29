@@ -14,7 +14,7 @@ use super::find::{Find, FindMatch};
 
 /// What the highlighter reads: the Typst spans and the find matches.
 #[derive(Debug, Clone, PartialEq)]
-pub(super) struct Paints {
+pub(crate) struct Paints {
     pub highlights: Arc<Highlights>,
     pub found: Arc<[FindMatch]>,
     /// The index in `found` of the match selected in the editor.

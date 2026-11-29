@@ -148,8 +148,7 @@ impl Signex {
                 tab.cells.is_running(),
                 in_cell,
             )
-            && (found != CellKey::Stop
-                || (!closable && self.escape_overlay_message().is_none()))
+            && (found != CellKey::Stop || (!closable && self.escape_overlay_message().is_none()))
         {
             use crate::app::notebook_cells::NotebookCellsMsg as C;
             let project_id = id;
