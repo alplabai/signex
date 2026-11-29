@@ -909,6 +909,9 @@ mod library_rename_recovery_tests;
 #[path = "spice_model_save_tests.rs"]
 mod spice_model_save_tests;
 
+#[path = "spice_model_cascade_tests.rs"]
+mod spice_model_cascade_tests;
+
 #[path = "row_draft_lifecycle_tests.rs"]
 mod row_draft_lifecycle_tests;
 
