@@ -66,7 +66,10 @@ impl Signex {
 
     /// The unpaused dimension, Bezier or curve under way (its held points,
     /// `held_points_window`) ends when its sheet was read again; the tool
-    /// stays armed and what was typed for the next one stays.
+    /// stays armed and what was typed for the next one stays. A curve's
+    /// preview goes with its points (Caner, 2026-11-29): a curve tool shows
+    /// none until its first click, so the refreshed form must not put an
+    /// empty one back.
     fn end_points_on_sheet(&mut self, is_changed: impl Fn(&Path) -> bool) -> Task<Message> {
         let Some(window) = self.interaction_state.held_points_window() else {
             return Task::none();
@@ -80,6 +83,17 @@ impl Signex {
         tool.points.clear();
         tool.paused_with = None;
         tool.dimension.end_dimension();
+        self.clear_annotation_draft_of(window);
+        let refreshed = self.refresh_tool_form_of(window);
+        if super::curve_tool_of(self.interaction_state.current_tool).is_some() {
+            self.clear_annotation_draft_of(window);
+        }
+        refreshed
+    }
+
+    /// Drop the annotation preview of `window`'s canvas (`None` is main).
+    fn clear_annotation_draft_of(&mut self, window: Option<iced::window::Id>) {
+        let state = &mut self.interaction_state;
         let slot = if window == state.acting_window {
             Some(&mut state.canvas)
         } else {
@@ -89,7 +103,6 @@ impl Signex {
             slot.annotation_draft = None;
             slot.clear_overlay_cache();
         }
-        self.refresh_tool_form_of(window)
     }
 
     /// The tool's form after its points went: main's here, and that of
