@@ -37,6 +37,34 @@ fn row_tail(pixels: &[u8], row: iced::Rectangle) -> Vec<u8> {
         .collect()
 }
 
+/// The colour most pixels of `tail` have: the row's own background.
+fn background(tail: &[u8]) -> [u8; 4] {
+    let mut counts = std::collections::HashMap::<[u8; 4], usize>::new();
+    for px in tail.chunks_exact(4) {
+        *counts.entry([px[0], px[1], px[2], px[3]]).or_default() += 1;
+    }
+    counts
+        .into_iter()
+        .max_by_key(|(_, n)| *n)
+        .map(|(px, _)| px)
+        .unwrap_or_default()
+}
+
+/// Pixels of `tail` other than its background.
+fn drawn(tail: &[u8]) -> usize {
+    let bg = background(tail);
+    tail.chunks_exact(4).filter(|px| **px != bg).count()
+}
+
+/// Pixels of `tail` nearer to `ink` than its background is: the check
+/// mark's strokes, anti-aliased edges included.
+fn inked(tail: &[u8], ink: iced::Color) -> usize {
+    let ink = ink.into_rgba8();
+    let far = |px: &[u8]| -> u32 { (0..3).map(|c| u32::from(px[c].abs_diff(ink[c]))).sum() };
+    let bg = far(&background(tail)[..]);
+    tail.chunks_exact(4).filter(|&px| far(px) < bg).count()
+}
+
 #[test]
 fn the_grid_popover_lists_the_current_grid_checked_and_names_its_key() {
     let (mut app, _path, main) = app_with_board();
@@ -107,16 +135,20 @@ fn a_preset_grid_checks_its_own_row() {
 
     let card = app.board_popover_card(main).expect("the Grid popover");
     let pixels = draw_pixels(card, WINDOW);
-    assert_ne!(
-        row_tail(&pixels, current),
-        row_tail(&pixels, below),
+    let check = crate::status_bar::check_ink(&app.document_view.panel_ctx.tokens);
+    assert!(
+        inked(&row_tail(&pixels, current), check) > 0,
         "the current preset carries the check"
     );
-    assert_eq!(
-        row_tail(&pixels, below),
-        row_tail(&pixels, above),
-        "the other presets carry none"
-    );
+    // Each other row's tail is its background alone, so no check, whatever
+    // sub-pixel offset or shading the two rows' bands have.
+    for (label, other) in [("0.100 mm", below), ("0.500 mm", above)] {
+        assert_eq!(
+            drawn(&row_tail(&pixels, other)),
+            0,
+            "{label} carries no check"
+        );
+    }
 }
 
 /// #3241: from a grid off the presets, G steps to the row listed under the
