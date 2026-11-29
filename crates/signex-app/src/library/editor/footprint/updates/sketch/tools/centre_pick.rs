@@ -2,7 +2,10 @@
 //! centre, or its Polar kind segment (#2596). It runs before any tool's own
 //! click handling (#3232): a click naming a Point picks that Point, any
 //! other click mints the centre at the click. A pick that can no longer
-//! apply (the pattern is gone, or is already Polar) mints nothing.
+//! apply (the pattern is gone, is already Polar, or for a Re-pick is no
+//! longer Polar) mints nothing and says so in the Messages panel. Such a
+//! pick is normally dropped before the click, after the edit that made it
+//! stale (`pattern_kind::drop_stale_centre_pick`, #3246).
 
 use signex_bake::array::{KindTarget, PatternKind, kind_switch_refusal};
 use signex_sketch::array::ArrayKind;
@@ -40,11 +43,8 @@ pub(super) fn try_answer(
             pattern_kind::report_refused(PatternKind::Polar, refused);
             return true;
         }
-    } else if !sketch
-        .arrays
-        .iter()
-        .any(|a| a.id == array_id && matches!(a.kind, ArrayKind::Polar { .. }))
-    {
+    } else if !pattern_kind::is_polar(sketch, array_id) {
+        pattern_kind::report_repick_dropped();
         return true;
     }
     let picked = snap_id.filter(|id| {
