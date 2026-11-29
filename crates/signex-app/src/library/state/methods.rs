@@ -691,8 +691,6 @@ impl LibraryState {
     }
 
     /// Editor addresses currently pointing at `root` that have unsaved work,
-    /// a half-typed parameter value included (#2132).
-    /// Editor addresses currently pointing at `root` that have unsaved work,
     /// a half-typed parameter value included (#2132). `drafts` is the core
     /// map of open rows (`DocumentState::row_drafts`).
     pub fn dirty_editors_for_library(&self, drafts: &RowDrafts, root: &Path) -> Vec<EditorAddress> {

@@ -552,6 +552,38 @@ fn an_editor_dirtied_while_the_delete_ran_is_reported_not_dropped_silently() {
     );
 }
 
+/// #2326 slice 4a (R2c): a deleted library's rows leave the core map, the
+/// clean one open before the delete and the one dirtied while it ran, so
+/// neither Save All nor the quit prompt can list a row of a library that
+/// is gone.
+#[test]
+fn a_delete_drops_the_library_rows_from_the_core_map() {
+    let mut f = fixture();
+    let clean = parked_row(&mut f);
+    let delete = start_delete(&mut f);
+    let row = crate::library::component_preview::test_row();
+    let dirtied = crate::library::state::EditorAddress::new(
+        f.manifest.clone(),
+        "components".into(),
+        signex_library::RowId::from_uuid(row.row_id),
+    );
+    let mut preview = crate::library::state::ComponentPreviewState::from_row(row);
+    preview.draft.dirty = true;
+    f.app.open_row_editor(dirtied.clone(), preview);
+    crate::app::path_ops::settle_task(&mut f.app, delete);
+
+    assert!(f.app.library.library_at(&f.manifest).is_none());
+    assert!(!f.app.document_state.row_drafts.contains_key(&clean));
+    assert!(!f.app.document_state.row_drafts.contains_key(&dirtied));
+    assert!(
+        f.app
+            .library
+            .dirty_editors(&f.app.document_state.row_drafts)
+            .is_empty(),
+        "nothing left for Save All or the quit prompt"
+    );
+}
+
 #[test]
 fn a_delete_that_found_nothing_on_disk_still_says_the_editor_was_dropped() {
     let _ = crate::diagnostics::init_logging();
