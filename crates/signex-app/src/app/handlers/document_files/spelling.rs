@@ -61,11 +61,18 @@ impl Signex {
     }
 
     /// Whether File ▸ Save As of the document at `from` onto `to` is a save
-    /// onto its own file (#2676 / #2677). Another spelling counts only once a
-    /// probe decided the rule: on an undecided volume it may be a separate
-    /// file the user picked, which is then written as typed.
+    /// onto its own file (#2676 / #2677): every spelling of `from` counts,
+    /// `.` / `..` segments, NFC / NFD and letter case alike, on any volume,
+    /// decided or not (Caner, 2026-11-29). Such a save is the compared save
+    /// or the #3197 merge, never the replacing write, so another spelling of
+    /// the file can never replace another program's change to it.
     pub(crate) fn is_save_as_onto_own_file(&self, from: &Path, to: &Path) -> bool {
-        from == to || (self.identity_decision(from).decided && self.is_same_document_file(from, to))
+        let every_spelling = crate::app::state::scope::CaseFold {
+            fold_case: true,
+            normalize_unicode: true,
+            ..crate::app::state::scope::CaseFold::host_default()
+        };
+        from == to || path_key_with(from, every_spelling) == path_key_with(to, every_spelling)
     }
 
     /// Settle an open request against the documents already held. A path that

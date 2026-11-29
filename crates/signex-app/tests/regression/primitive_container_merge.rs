@@ -390,27 +390,3 @@ fn save_as_onto_its_own_unchanged_file_writes_the_edit() {
     assert_eq!(file.symbols[1].description, "edited here");
     assert!(!window.document_state.is_document_dirty(&path));
 }
-
-/// While the folder's rule is undecided, a case variant may be a separate
-/// file the user picked: Save As writes it and leaves the editor's own file
-/// alone. A host whose temp folder folds case cannot hold both, so it skips.
-#[test]
-fn save_as_onto_a_separate_case_variant_on_an_undecided_volume_writes_the_pick() {
-    let tmp = TempDir::new().unwrap();
-    let path = tmp.path().join("Pair2676.snxsym");
-    let variant = tmp.path().join("pair2676.snxsym");
-    two_symbol_file(&path);
-    let own_bytes = std::fs::read(&path).unwrap();
-    let other = SymbolFile::from_symbol(Symbol::empty("Other2676"));
-    std::fs::write(&variant, other.to_toml_string().unwrap()).unwrap();
-    if std::fs::read(&path).unwrap() != own_bytes {
-        return;
-    }
-    let mut window = window_editing(&path);
-
-    edit_symbol(&mut window, &path, 0, "edited here");
-    save_as_onto(&mut window, &path, &variant);
-
-    assert_eq!(on_disk(&variant).symbols[0].description, "edited here");
-    assert_eq!(std::fs::read(&path).unwrap(), own_bytes);
-}

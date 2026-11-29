@@ -411,8 +411,8 @@ impl Signex {
                 file_label(&path)
             );
         }
-        // Onto its own file, in any spelling a decided probe folds (#2677),
-        // it is a plain save: no new document, so the id stays (#2172). It is
+        // Onto its own file, in any spelling (#2677; Caner, 2026-11-29), it
+        // is a plain save: no new document, so the id stays (#2172). It is
         // compared with disk like Ctrl+S, so a file another program changed
         // raises the card instead of being replaced; a file deleted or moved
         // away is written, as before; a gone folder raises Folder Missing on
@@ -486,7 +486,7 @@ impl Signex {
                 to_path.display()
             ));
         }
-        // Onto its own file, in any spelling a decided probe folds (#2676), it
+        // Onto its own file, in any spelling (#2676; Caner, 2026-11-29), it
         // is the person's Ctrl+S, with no re-key: merged into what is on disk,
         // so another writer's change to a sibling primitive survives, and a
         // change to the same primitive raises the disk-conflict card instead

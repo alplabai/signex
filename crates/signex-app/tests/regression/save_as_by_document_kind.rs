@@ -401,37 +401,3 @@ fn save_as_onto_the_exact_path_of_a_changed_sheet_writes_nothing_and_asks() {
     assert!(disk_conflict_card_names(&app, "Exact2677.snxsch"));
     assert!(app.document_state.is_document_dirty(&own));
 }
-
-/// While the folder's probe could not decide, a case variant may be a
-/// separate file the user picked: it is written as typed, the sheet's own
-/// file is left alone and no conflict card claims the sheet changed. A host
-/// whose temp folder folds case cannot hold the two files, so it skips.
-#[test]
-fn save_as_onto_a_separate_case_variant_on_an_undecided_volume_writes_the_pick() {
-    let tmp = TempDir::new().unwrap();
-    let (mut app, _t) = Signex::new();
-    let own = open_edited_sheet(
-        &mut app,
-        tmp.path(),
-        "Apart2677.snxsch",
-        CaseProbeOutcome::Undecided,
-    );
-    let variant = tmp.path().join("apart2677.snxsch");
-    let own_bytes = std::fs::read_to_string(&own).unwrap();
-    std::fs::write(&variant, sheet_text("A0")).unwrap();
-    if std::fs::read_to_string(&own).unwrap() != own_bytes {
-        return;
-    }
-
-    crate::settle_support::settle(&mut app, schematic_save_as(&own, &variant));
-
-    assert!(
-        std::fs::read_to_string(&variant).unwrap().contains("A3"),
-        "the file the user picked holds the edit"
-    );
-    assert_eq!(std::fs::read_to_string(&own).unwrap(), own_bytes);
-    assert!(
-        !disk_conflict_card_names(&app, "Apart2677.snxsch"),
-        "no card says the sheet changed on disk"
-    );
-}
