@@ -6,7 +6,7 @@ use signex_library::components_view::GroupPath;
 use signex_library::templates::ColumnKey;
 
 use super::RangeFilterMsg;
-use crate::panels::components_panel::table::CategoryKey;
+use crate::panels::components_panel::table::{CategoryKey, NavKey};
 
 /// A header menu entry (right-click on a column header).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -34,6 +34,30 @@ pub enum ComponentsTableMsg {
     HeaderRightClicked(ColumnKey),
     /// An entry of the open header menu was picked.
     HeaderMenuPicked(HeaderAction),
+    /// The pointer went down on a header: a drag that ends on another
+    /// header moves the column, one that ends in place sorts by it.
+    HeaderDragStarted(ColumnKey),
+    /// The dragged header's pointer entered a header.
+    HeaderDragEntered(ColumnKey),
+    /// The dragged header's pointer left a header.
+    HeaderDragLeft,
+    /// The pointer went down on a group chip (level, outermost first).
+    GroupDragStarted(usize),
+    /// The dragged chip's pointer entered a chip.
+    GroupDragEntered(usize),
+    /// The dragged chip's pointer left a chip.
+    GroupDragLeft,
+    /// The pointer was released while a header or chip was pressed.
+    DragEnded,
+    /// The pointer entered or left the table.
+    PointerEntered,
+    PointerLeft,
+    /// An arrow key was pressed over the table. Needs the panel's
+    /// selection, so the dispatcher handles it.
+    NavKeyPressed(NavKey),
+    /// The key bound to `placement_accept` was pressed over the table: the
+    /// highlighted part places, a highlighted group opens or closes.
+    AcceptKeyPressed,
     /// The pointer went down on a column's resize handle.
     ResizeStarted(ColumnKey),
     /// The pointer moved over the header strip, `x` from its left edge.
@@ -103,4 +127,26 @@ pub enum ComponentsTableMsg {
     PinToggled(String),
     /// Show all / Show less under the pinned Details parameters.
     ShowAllParametersToggled,
+    /// A text-value chip of the Filter popover was pressed: `value` (a
+    /// `CellValue::text_chip_key`) of the column `column` (a
+    /// `ColumnKey::as_str`) is picked or dropped.
+    TextFilterToggled {
+        column: String,
+        value: String,
+    },
+    /// The footprint preview's 2D / 3D switch was set.
+    FootprintViewPicked(crate::panels::components_panel::table::FootprintView),
+    /// A document of the selected part was pressed: the Datasheet button
+    /// (index 0, the primary) or a link under References; the index is
+    /// into `ComponentRow::documents`. Opened off the update thread.
+    DocumentOpened(usize),
+    /// The Distributor button was pressed: the selected part's first
+    /// listed distributor page opens.
+    DistributorOpened,
+    /// A placed reference under Details' Placed was pressed: the sheet
+    /// opens (or comes forward) and the symbol is selected there.
+    PlacedPartOpened {
+        sheet: std::path::PathBuf,
+        symbol_id: uuid::Uuid,
+    },
 }

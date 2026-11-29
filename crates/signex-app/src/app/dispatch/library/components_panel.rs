@@ -21,11 +21,13 @@ impl Signex {
 
     /// Select `key` and start reading its details off-thread. Selecting the
     /// row already shown keeps what is there.
-    fn select_components_panel_row(
+    pub(super) fn select_components_panel_row(
         &mut self,
         key: crate::library::state::ComponentsPanelRowKey,
     ) -> Task<Message> {
         let panel = &mut self.library.components_panel;
+        // The part takes the highlight back from a group line.
+        panel.table.cursor = None;
         if panel
             .footprint_pick
             .as_ref()

@@ -327,6 +327,7 @@ mod tests {
             jacobian: Vec::new(),
             free_motions: Default::default(),
             params,
+            param_units: Default::default(),
         };
 
         let mut fp = Footprint::empty("test");

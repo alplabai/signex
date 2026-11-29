@@ -135,6 +135,10 @@ impl Signex {
             }
             UiMsg::DragEnd(released_in) => {
                 let dropped = self.finish_components_row_drag(released_in);
+                if self.ui_state.pcb_board_panel.grid_drag.is_some() {
+                    self.end_pcb_grid_drag();
+                    self.sync_pcb_board_summary();
+                }
                 self.end_fp_grid_drags();
                 // Mockup row 207: a document tab let go on an edge splits.
                 let pane_drop = self.pane_drop_on_release(released_in);

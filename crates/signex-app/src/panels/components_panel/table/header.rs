@@ -1,7 +1,8 @@
 //! The header strip: one cell per visible column. A click sorts, Shift
-//! adds a nested key (its order number shows once there are two), a
-//! right-click opens the column's menu and the handle at a cell's right
-//! edge resizes it. The strip scrolls sideways with the body.
+//! adds a nested key (its order number shows once there are two), dragging
+//! a header onto another moves the column, a right-click opens the
+//! column's menu and the handle at a cell's right edge resizes it. The
+//! strip scrolls sideways with the body.
 
 use iced::widget::{Row, container, mouse_area, row, scrollable};
 use iced::{Alignment, Background, Element, Length, Theme, Widget};
@@ -12,7 +13,7 @@ use signex_widgets::text;
 
 use super::super::HINT_TEXT_SIZE;
 use super::columns::{caption, is_right_aligned};
-use super::state::ComponentsTable;
+use super::state::{ComponentsTable, TableDrag};
 use super::view::user_text;
 use crate::library::messages::{ComponentsTableMsg, LibraryMessage};
 use crate::styles::ti;
@@ -76,6 +77,9 @@ pub(super) fn view<'a>(
     let ink = ti(tokens.text);
     let r = resolve(tokens);
     let (muted, line, chrome) = (r.ink3, ti(tokens.border), ti(tokens.toolbar_bg));
+    // A drag's drop target takes the `selected` fill, as the body rows do
+    // (#3245: a drop target keeps the `selected` fill).
+    let selected = r.selected;
     let mut cells: Row<Element<'a, LibraryMessage>> = row![].spacing(0);
     // The Previews thumbnail column has no title.
     if previews {
@@ -114,9 +118,28 @@ pub(super) fn view<'a>(
             } else {
                 Alignment::Start
             });
-        let press = mouse_area(label.clip(true))
-            .on_press(msg(ComponentsTableMsg::HeaderPressed(column.clone())))
+        // The cell the dragged header would land beside takes the neutral
+        // selected fill.
+        let is_target = matches!(&table.drag, Some(TableDrag::Column { column: from, over: Some(o), .. })
+            if o == &column && from != &column);
+        let label = label.style(move |_: &Theme| container::Style {
+            background: is_target.then_some(Background::Color(selected)),
+            ..container::Style::default()
+        });
+        // A press starts a drag; the click's sort runs when it is released
+        // in place (`ComponentsTableMsg::DragEnded`). The release is also
+        // read here: a press and release in one batch (a touchpad tap) ends
+        // before the window subscription exists. A second `DragEnded` from
+        // that subscription finds no drag and does nothing.
+        let mut press = mouse_area(label.clip(true))
+            .on_press(msg(ComponentsTableMsg::HeaderDragStarted(column.clone())))
+            .on_release(msg(ComponentsTableMsg::DragEnded))
+            .on_enter(msg(ComponentsTableMsg::HeaderDragEntered(column.clone())))
+            .on_exit(msg(ComponentsTableMsg::HeaderDragLeft))
             .on_right_press(msg(ComponentsTableMsg::HeaderRightClicked(column.clone())));
+        if matches!(table.drag, Some(TableDrag::Column { over: Some(_), .. })) {
+            press = press.interaction(iced::mouse::Interaction::Grabbing);
+        }
         let handle = mouse_area(
             iced::widget::Space::new()
                 .width(HANDLE_WIDTH)

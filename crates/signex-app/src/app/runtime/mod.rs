@@ -22,6 +22,9 @@ mod not_fitted_tests;
 mod panel_ctx;
 mod pin_focus;
 mod placed_ctx;
+mod placed_references;
+#[cfg(test)]
+mod placed_references_tests;
 mod run_style;
 mod selection_filter_ctx;
 mod sheet_frame;
@@ -121,6 +124,7 @@ impl Signex {
         };
         self.library.note_shown_browser(shown_browser.as_deref());
         self.library.sync_view_caches_in(&self.ui_state.i18n);
+        self.sync_placed_references();
         let library_tabs = self.close_tabs_of_unmounted_libraries();
         self.sync_component_tab_titles();
         let class_styles = self.refresh_net_class_styles();

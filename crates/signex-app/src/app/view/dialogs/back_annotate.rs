@@ -432,11 +432,13 @@ pub(super) fn row_status(
     i18n: &I18n,
     tokens: &ThemeTokens,
 ) -> (RowStatus, Option<(Localized, iced::Color)>) {
-    let info = matches!(row.blocked, Some(BackBlock::FootprintFromBoard));
     match (&row.blocked, flag) {
-        (Some(why), _) if info => (
+        (None, _) if row.is_assign_footprints() => (
             RowStatus::Info,
-            Some((block_text(i18n, why), tokens::muted_text(tokens))),
+            Some((
+                t!(i18n, ids::BACK_ANNOTATE_FOOTPRINT_ASSIGN),
+                tokens::muted_text(tokens),
+            )),
         ),
         (Some(why), _) => (
             RowStatus::Blocked,
@@ -524,7 +526,6 @@ pub(super) fn block_text(i18n: &I18n, why: &BackBlock) -> Localized {
         BackBlock::BoardNotAnnotated => t!(i18n, ids::BACK_ANNOTATE_BLOCK_BOARD_NOT_ANNOTATED),
         BackBlock::SharedSheet => t!(i18n, ids::BACK_ANNOTATE_BLOCK_SHARED_SHEET),
         BackBlock::ChannelDesignator => t!(i18n, ids::BACK_ANNOTATE_BLOCK_CHANNEL),
-        BackBlock::FootprintFromBoard => t!(i18n, ids::BACK_ANNOTATE_BLOCK_FOOTPRINT),
     }
 }
 

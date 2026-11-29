@@ -611,6 +611,10 @@ define_ids! {
     LIBRARY_UPDATE_PROJECT_CHECK_FAILED = "library-update-project-check-failed";
     PROJECT_BODIES_COLLISION = "project-bodies-collision";
     PROJECT_BODIES_NOT_HELD = "project-bodies-not-held";
+    LIBRARY_DISTRIBUTOR_LINK_FIX = "library-distributor-link-fix";
+    LIBRARY_DISTRIBUTOR_NOT_OPENED = "library-distributor-not-opened";
+    LIBRARY_DISTRIBUTOR_BROWSER_FAILED = "library-distributor-browser-failed";
+    LIBRARY_DATASHEET_LINK_FIX = "library-datasheet-link-fix";
     LIBRARY_STEP_TITLE = "library-step-title";
     LIBRARY_STEP_ATTACH = "library-step-attach";
     LIBRARY_STEP_REMOVE = "library-step-remove";

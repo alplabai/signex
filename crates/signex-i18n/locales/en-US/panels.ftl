@@ -1662,6 +1662,16 @@ panels-components-show-all = Show all ({ $count })
 panels-components-show-less = Show less
 # Section labels of the selected component's details, in capitals.
 panels-components-details-references = REFERENCES
+panels-components-details-placed = PLACED
+# Under PLACED: a sheet of the open project and how many of the part it holds
+# ($sheet is the sheet's name, $count the number placed).
+panels-components-placed-sheet = { $sheet } ({ $count })
+# Under PLACED when no project is open, or the open project holds none.
+panels-components-placed-no-project = Open a project to see where this part is placed.
+panels-components-placed-none = Not placed in the open project.
+# The details buttons beside Place: open the part's datasheet, or its distributor page.
+panels-components-details-datasheet = Datasheet
+panels-components-details-distributor = Distributor
 panels-components-details-choices = PART CHOICES
 # A part choice's stock: $count parts, or none.
 panels-components-in-stock = { $count } in stock

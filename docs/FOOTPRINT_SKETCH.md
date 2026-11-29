@@ -469,13 +469,16 @@ While an expression does not read, it keeps the last good bake, marked,
 and hides the pads, since their angles cannot be read, saying so. When a
 solve fails (the canvas then shows the sketch unsolved), the preview keeps
 the last solve that succeeded, dimmed, under "The sketch does not solve:
-this is the last good bake.", with its pads hidden until the sketch solves
-(Caner, 2026-11-27, #2856). The next successful solve replaces it; the
-copy lives in the editor tab and goes with it. Between an edit and the solve
-that lands for it (a drag solves off the UI thread), the preview hides
-the pads, saying "Pads are hidden until the sketch solves.": the last
-solve's numbers would be read with the table's new units (Caner,
-2026-11-27, #2859). Live checks sits beside it,
+this is the last good bake." (Caner, 2026-11-27, #2856). The next
+successful solve replaces it; the copy lives in the editor tab and goes with
+it. A solve records the unit family of each value it ran with (length,
+angle, count; runtime only, not saved), and the preview draws the pads of a
+solve that is not the sketch's now whenever those units match the table's.
+Between an edit and the solve that lands for it (a drag solves off the UI
+thread), the pads and values of the last solve are drawn greyed under
+"Older solve: the sketch is solving again."; when the units differ they stay
+hidden, saying "Pads are hidden until the sketch solves." (#3200, Caner,
+2026-11-29). Live checks sits beside it,
 parameter errors first.
 
 **The table** docks at the bottom of the canvas area (Caner, 2026-11-28,

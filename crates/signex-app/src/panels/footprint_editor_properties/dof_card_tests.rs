@@ -130,6 +130,7 @@ fn the_chip_and_the_card_read_full_where_the_qr_colours_read_over() {
         jacobian: Vec::new(),
         free_motions: Default::default(),
         params: Default::default(),
+        param_units: Default::default(),
     };
     let mut fp = signex_library::Footprint::empty("near-dependent");
     fp.sketch = Some(sketch);
