@@ -19,7 +19,7 @@ use super::helpers::{
     ghost_action, header, illustration, is_open, note, pair, section_header, segmented, value_box,
 };
 use super::pattern_drawing::drawing;
-use signex_bake::array::{ArrayPreview, NumberMaskRefusal, instances_numbered, suppressed_numbers};
+use signex_bake::array::{ArrayPreview, MaskPlaces, NumberMask, NumberMaskRefusal};
 use signex_sketch::array::GridSweep;
 
 const LAYOUT_SECTION: &str = "fp_role_pattern_layout";
@@ -546,18 +546,39 @@ pub(super) fn suppressed_cells(pattern: &ArraySummary) -> Vec<(u32, u32)> {
     }
 }
 
+/// The pattern's Numbering Mask over its instances and its suppressed list
+/// `suppressed` (#3280): numbers as drawn, a suppressed pad by place under
+/// Close up.
+pub(super) fn number_mask<'a>(
+    pattern: &'a ArraySummary,
+    suppressed: &'a [(u32, u32)],
+) -> NumberMask<'a> {
+    NumberMask {
+        preview: &pattern.preview,
+        suppressed,
+        mode: pattern.suppressed_pads,
+        sweep: pattern.sweep.unwrap_or_default(),
+        places: MaskPlaces::of(
+            kind_of(pattern) == PatternKind::Grid,
+            pattern.is_pattern_of_pattern,
+        ),
+    }
+}
+
 /// What the Numbering Mask shows: the typed text while it is refused or
-/// skips what the pattern skips, else the skipped pads' numbers.
+/// skips what the pattern skips, else the suppressed pads as the mask writes
+/// them.
 pub(super) fn shown_number_mask(
     pattern: &ArraySummary,
     typed: Option<&String>,
 ) -> (String, Option<NumberMaskRefusal>) {
     let mut suppressed = suppressed_cells(pattern);
-    let stored = suppressed_numbers(&pattern.preview, &suppressed).join(", ");
+    let stored = number_mask(pattern, &suppressed).shown().join(", ");
     let Some(text) = typed else {
         return (stored, None);
     };
-    match instances_numbered(&pattern.preview, text) {
+    let typed_cells = number_mask(pattern, &suppressed).instances(text);
+    match typed_cells {
         Err(refusal) => (text.clone(), Some(refusal)),
         Ok(mut cells) => {
             cells.sort_unstable();
@@ -595,6 +616,10 @@ fn number_mask_row<'a>(
             t!(i18n, ids::EDITORS_PATTERN_MASK),
             field,
             tokens,
+        ))
+        .push(note(
+            t!(i18n, ids::EDITORS_ROLE_PATTERN_NUMBER_MASK_PLACES),
+            tokens,
         ));
     if let Some(refusal) = refusal {
         let reason = match &refusal {
@@ -607,6 +632,16 @@ fn number_mask_row<'a>(
                 i18n,
                 ids::EDITORS_ROLE_PATTERN_NUMBER_MASK_SOURCE,
                 "number" => number.as_str()
+            ),
+            NumberMaskRefusal::PlaceNotInPattern(place) => t!(
+                i18n,
+                ids::EDITORS_ROLE_PATTERN_NUMBER_MASK_NO_PLACE,
+                "place" => place.as_str()
+            ),
+            NumberMaskRefusal::PlaceIsSource(place) => t!(
+                i18n,
+                ids::EDITORS_ROLE_PATTERN_NUMBER_MASK_SOURCE_PLACE,
+                "place" => place.as_str()
             ),
             NumberMaskRefusal::Unresolved => {
                 t!(i18n, ids::EDITORS_ROLE_PATTERN_NUMBER_MASK_UNRESOLVED)

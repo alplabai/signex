@@ -494,6 +494,124 @@ fn a_refused_number_mask_says_why_under_the_field() {
     );
 }
 
+/// A line of 12 pads numbered 1 to 12 whose 6th and 7th instances are
+/// suppressed, under `mode` (#3280); returns the context and the source.
+fn line_ctx(
+    mode: signex_sketch::array::SuppressedPads,
+) -> (FootprintEditorPanelContext, SketchEntityId) {
+    let mut source = None;
+    let sketch = sketch(|plane, s| {
+        let id = pad_point(plane, s, None);
+        s.arrays.push(Array {
+            id: ArrayId::new(),
+            kind: ArrayKind::Linear {
+                source: id,
+                count_expr: "12".into(),
+                dx_expr: "1mm".into(),
+                dy_expr: "0mm".into(),
+                depopulation: Some(GridDepopulation {
+                    mask_expr: String::new(),
+                    suppressed_instances: vec![(5, 0), (6, 0)],
+                }),
+            },
+            numbering: NumberingScheme::default(),
+            suppressed_pads: mode,
+        });
+        source = Some(id);
+    });
+    let source = source.unwrap();
+    (ctx_with(sketch, source), source)
+}
+
+/// #3280: under Skip the drawn number is the slot number, so the mask
+/// shows and reads numbers, as before.
+#[test]
+fn under_skip_the_number_mask_shows_and_reads_slot_numbers() {
+    use signex_sketch::array::SuppressedPads;
+    let (ctx, _) = line_ctx(SuppressedPads::Skip);
+    let pattern = ctx.selected_array.as_ref().expect("a pattern");
+    assert_eq!(
+        pattern::shown_number_mask(pattern, None),
+        ("6, 7".into(), None)
+    );
+    let typed = |text: &str| pattern::shown_number_mask(pattern, Some(&text.to_owned()));
+    assert_eq!(typed("6, 7"), ("6, 7".into(), None), "the text holds");
+}
+
+/// #3280: under Close up the suppressed pads have no drawn number, so the
+/// mask shows them by place; the places typed back hold, a number is the
+/// drawn one (1 to 10 here), and a place outside the line or at the source
+/// is refused.
+#[test]
+fn under_close_up_the_number_mask_shows_suppressed_pads_by_place() {
+    use signex_bake::array::NumberMaskRefusal;
+    use signex_sketch::array::SuppressedPads;
+    let (ctx, _) = line_ctx(SuppressedPads::CloseUp);
+    let pattern = ctx.selected_array.as_ref().expect("a pattern");
+    assert_eq!(
+        pattern::shown_number_mask(pattern, None),
+        ("c6, c7".into(), None)
+    );
+    let typed = |text: &str| pattern::shown_number_mask(pattern, Some(&text.to_owned()));
+    assert_eq!(typed("C6 c7"), ("C6 c7".into(), None), "the places hold");
+    assert_eq!(
+        typed("c6, c7, 8"),
+        ("c6, c7".into(), None),
+        "8 is another pad, not yet suppressed"
+    );
+    assert_eq!(
+        typed("c6, c7, 11"),
+        (
+            "c6, c7, 11".into(),
+            Some(NumberMaskRefusal::NotInPattern("11".into()))
+        )
+    );
+    assert_eq!(
+        typed("c13"),
+        (
+            "c13".into(),
+            Some(NumberMaskRefusal::PlaceNotInPattern("c13".into()))
+        )
+    );
+    assert_eq!(
+        typed("c1"),
+        (
+            "c1".into(),
+            Some(NumberMaskRefusal::PlaceIsSource("c1".into()))
+        )
+    );
+}
+
+/// #3280: the line under the Numbering Mask says what a number and a place
+/// mean, and a refused place says why.
+#[test]
+fn the_number_mask_explains_numbers_and_places_under_the_field() {
+    use signex_sketch::array::SuppressedPads;
+    let (mut ctx, source) = line_ctx(SuppressedPads::CloseUp);
+    let array_id = ctx.selected_array.as_ref().expect("a pattern").array_id;
+    ctx.numeric_buffers.insert(
+        crate::panels::number_mask_buffer_key(array_id),
+        "c13".into(),
+    );
+    let tokens = theme_tokens(ThemeId::GraphiteLight);
+    let palette = PanelPalette::from_tokens(&tokens);
+    let collapsed = CollapsedSections::default();
+    let i18n = signex_i18n::I18n::en_us();
+    let form = view_role_subform(&ctx, source, palette, &tokens, &collapsed, &i18n)
+        .expect("a pattern form");
+    let texts: Vec<String> =
+        crate::layout_probe::lay_out_texts(form, iced::Size::new(260.0, 4000.0))
+            .into_iter()
+            .map(|t| t.text.replace(['\u{2068}', '\u{2069}'], ""))
+            .collect();
+    let joined = texts.join(" ");
+    assert!(joined.contains("c8 or r2c3"), "{texts:#?}");
+    assert!(
+        texts.iter().any(|t| t == "No pad at c13 in this pattern"),
+        "{texts:#?}"
+    );
+}
+
 #[test]
 fn a_count_that_does_not_evaluate_draws_the_source_only() {
     let ctx = grid_ctx_with(NumberingScheme::default(), "missing_parameter", None);

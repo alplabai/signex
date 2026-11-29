@@ -626,7 +626,9 @@ sketch with one as `snxpcb/1.13` (`docs/FORMAT_VERSIONS.md`). The pattern form's
 Numbering Mask (mockup row 126, #2845) edits the same list by pad number
 (`4,5`, `A2,B4`; commas or spaces): it shows the numbers of the suppressed
 instances, and a typed list replaces the list in one undo step
-(`signex_bake::array::instances_numbered`, `ArrayKind::set_suppressed_instances`).
+(`signex_bake::array::NumberMask`, `ArrayKind::set_suppressed_instances`).
+A number is the drawn one; under Close up a suppressed instance is written by
+its place (see "Suppressed pads in a pattern's numbering", #3280).
 A number the pattern does not have is refused and the text stays in the field.
 The source's own slot is
 not offered: it is the source pad. The canvas draws no ring on it, and the
@@ -1008,6 +1010,21 @@ follow." A per-instance number override still wins. The suppressed
 instances are listed as chips by row and column (a line or a ring by pad
 number); a click on a chip restores one, and so does a right-click on its
 ring on the sketch canvas (a left click toggles it too).
+
+The Numbering Mask reads and writes the numbers as drawn (#3280,
+`signex_bake::array::NumberMask`). Under Skip that is the slot number, as
+before. Under Close up a bare number is the closed-up number, and a
+suppressed instance, which has no drawn number there, is written by its
+place: `c8` on a line or a ring (the 1-based instance along it), `r2c3` on a
+grid or a pattern of a pattern (1-based row and column); the field shows the
+suppressed instances that way and takes the places typed back, in either
+case and mixed with numbers. The numbers of a text are read in the numbering
+its own places leave (exactly those instances suppressed, the depopulation
+mask's dropped ones kept dropped), so the text means the same after it is
+applied and typing a number of more than one digit is not cut short. An
+entry that is a pad number of the pattern is read as a number first. A place
+outside the pattern or at the source is refused like an unknown number. A
+line under the field says what a number and a place are.
 
 ## Reference dimensions in the file
 

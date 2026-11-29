@@ -604,6 +604,9 @@ pub(super) fn build_footprint_editor_panel_ctx(
             },
             preview,
             suppressed_pads: array.suppressed_pads,
+            is_pattern_of_pattern: sketch
+                .pattern_source_of(array.id)
+                .is_some_and(|inner| sketch.is_pattern(inner)),
             source_number: source
                 .and_then(|e| e.pad.as_ref())
                 .map(|p| p.number.clone())

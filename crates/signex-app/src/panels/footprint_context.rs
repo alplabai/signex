@@ -368,6 +368,9 @@ pub struct ArraySummary {
     pub preview: signex_bake::array::ArrayPreview,
     /// What the numbering does with suppressed instances (#3257).
     pub suppressed_pads: signex_sketch::array::SuppressedPads,
+    /// The pattern repeats another pattern, so the Numbering Mask writes a
+    /// suppressed instance by row and column (#3280).
+    pub is_pattern_of_pattern: bool,
     /// Number of the source pad (`PadAttr::number`); empty when the source
     /// carries no pad.
     pub source_number: String,

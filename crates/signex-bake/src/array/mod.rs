@@ -39,6 +39,7 @@ mod links;
 mod links_tests;
 #[cfg(test)]
 mod literal_context_tests;
+mod number_mask;
 mod numbering;
 #[cfg(test)]
 mod one_walk_tests;
@@ -61,9 +62,7 @@ pub use kind_switch::{
     KindSwitchRefused, KindSwitched, KindTarget, PatternKind, kind_switch_refusal,
     remove_unused_point, switch_pattern_kind,
 };
-pub use numbering::{
-    NumberMaskRefusal, instances_numbered, number_mask_entries, suppressed_numbers,
-};
+pub use number_mask::{MaskPlaces, NumberMask, NumberMaskRefusal, number_mask_entries};
 pub(crate) use placements::{
     InstanceBudget, PlacesRefused, SourcePlace, is_patterned, source_places,
 };

@@ -495,6 +495,9 @@ define_ids! {
     EDITORS_ROLE_PATTERN_NUMBER_MASK_UNKNOWN = "editors-role-pattern-number-mask-unknown";
     EDITORS_ROLE_PATTERN_NUMBER_MASK_UNRESOLVED = "editors-role-pattern-number-mask-unresolved";
     EDITORS_ROLE_PATTERN_NUMBER_MASK_SOURCE = "editors-role-pattern-number-mask-source";
+    EDITORS_ROLE_PATTERN_NUMBER_MASK_PLACES = "editors-role-pattern-number-mask-places";
+    EDITORS_ROLE_PATTERN_NUMBER_MASK_NO_PLACE = "editors-role-pattern-number-mask-no-place";
+    EDITORS_ROLE_PATTERN_NUMBER_MASK_SOURCE_PLACE = "editors-role-pattern-number-mask-source-place";
     EDITORS_ROLE_PATTERN_SUPPRESSED = "editors-role-pattern-suppressed";
     EDITORS_ROLE_PATTERN_SUPPRESSED_CHIP_CELL = "editors-role-pattern-suppressed-chip-cell";
     EDITORS_ROLE_PATTERN_SUPPRESSED_CHIP_NUMBER = "editors-role-pattern-suppressed-chip-number";
