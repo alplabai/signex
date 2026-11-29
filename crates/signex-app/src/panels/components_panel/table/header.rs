@@ -77,8 +77,9 @@ pub(super) fn view<'a>(
     let ink = ti(tokens.text);
     let r = resolve(tokens);
     let (muted, line, chrome) = (r.ink3, ti(tokens.border), ti(tokens.toolbar_bg));
-    // Neutral selected token, not the accent wash (#3245).
-    let selected = ti(tokens.selection);
+    // A drag's drop target takes the `selected` fill, as the body rows do
+    // (#3245: a drop target keeps the `selected` fill).
+    let selected = r.selected;
     let mut cells: Row<Element<'a, LibraryMessage>> = row![].spacing(0);
     // The Previews thumbnail column has no title.
     if previews {
