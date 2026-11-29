@@ -109,10 +109,10 @@ pub(super) fn toolbar<'a>(
 fn mode_switch<'a>(i18n: &I18n, look: &Look) -> Element<'a, Message> {
     let style = SegmentedStyle::new(
         Color::TRANSPARENT,
-        look.r.accent_soft,
+        look.r.selected,
         Color::TRANSPARENT,
         look.r.ink3,
-        look.r.accent_soft_ink,
+        look.r.selected_ink,
         TS.body,
     );
     let options: [(bool, Label<'a>); 2] = [
@@ -205,11 +205,7 @@ fn lighting_button<'a>(
     look: &Look,
 ) -> Element<'a, Message> {
     let on = session.lighting_toast.is_some();
-    let ink = if on {
-        look.r.accent_soft_ink
-    } else {
-        look.ink2
-    };
+    let ink = if on { look.r.selected_ink } else { look.ink2 };
     let content = row![
         swatch(session.lighting, M.swatch, 1.0, look),
         label(t!(i18n, lighting_name(session.lighting)), on, look),
@@ -239,11 +235,7 @@ fn screenshot_buttons<'a>(
         look,
     );
     let open = session.shot_menu_open;
-    let ink = if open {
-        look.r.accent_soft_ink
-    } else {
-        look.ink2
-    };
+    let ink = if open { look.r.selected_ink } else { look.ink2 };
     let menu = tool_button(
         signex_widgets::chevron::chevron(true, chevron_font(), ink).boxed(),
         open,
@@ -290,11 +282,7 @@ pub(super) fn swatch<'a>(
 
 /// A button label: the button's ink, medium weight while it is on.
 fn label<'a>(text_: Localized, on: bool, look: &Look) -> Element<'a, Message> {
-    let ink = if on {
-        look.r.accent_soft_ink
-    } else {
-        look.ink2
-    };
+    let ink = if on { look.r.selected_ink } else { look.ink2 };
     let mut label = text(text_)
         .size(TS.body)
         .color(ink)
@@ -310,11 +298,7 @@ fn label<'a>(text_: Localized, on: bool, look: &Look) -> Element<'a, Message> {
 
 /// An icon and a label, in the button's ink.
 fn icon_label<'a>(glyph: Icon, name: Localized, on: bool, look: &Look) -> Element<'a, Message> {
-    let ink = if on {
-        look.r.accent_soft_ink
-    } else {
-        look.ink2
-    };
+    let ink = if on { look.r.selected_ink } else { look.ink2 };
     row![icon(glyph, M.icon, ink), label(name, on, look)]
         .spacing(M.button_gap)
         .align_y(Alignment::Center)
@@ -322,14 +306,14 @@ fn icon_label<'a>(glyph: Icon, name: Localized, on: bool, look: &Look) -> Elemen
 }
 
 /// One toolbar button around `content`: no fill at rest, the hover wash,
-/// the soft accent while `on`.
+/// the `selected` fill while `on`.
 fn tool_button<'a>(
     content: Element<'a, Message>,
     on: bool,
     press: Board3dMsg,
     look: &Look,
 ) -> Element<'a, Message> {
-    let (soft, hover, ink) = (look.r.accent_soft, look.hover, look.ink2);
+    let (fill, hover, ink) = (look.r.selected, look.hover, look.ink2);
     let content = container(content)
         .height(Length::Fill)
         .align_y(Vertical::Center);
@@ -339,7 +323,7 @@ fn tool_button<'a>(
         .on_press(event(press))
         .style(move |_: &Theme, status| ButtonStyle {
             background: if on {
-                Some(Background::Color(soft))
+                Some(Background::Color(fill))
             } else {
                 matches!(status, Status::Hovered | Status::Pressed)
                     .then_some(Background::Color(hover))

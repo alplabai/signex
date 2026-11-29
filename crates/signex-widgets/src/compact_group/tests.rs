@@ -88,7 +88,16 @@ fn metrics_follow_the_spec_at_twelve_px_and_scale() {
 fn selection_hover_and_pills_are_distinct_on_both_themes() {
     for id in ThemeId::BUILTINS {
         let s = CompactGroupStyle::from_tokens(&theme_tokens(*id), 12.0);
-        assert_ne!(s.accent_soft, s.hover, "{id:?}: selected reads as hovered");
+        assert_ne!(s.selected, s.hover, "{id:?}: selected reads as hovered");
+        assert_eq!(
+            s.selected,
+            crate::theme_ext::selected(&theme_tokens(*id)),
+            "{id:?}"
+        );
+        assert_ne!(
+            s.selected,
+            crate::theme_ext::accent_soft(&theme_tokens(*id))
+        );
         assert_ne!(s.ok_pill.ink, s.err_pill.ink, "{id:?}");
         assert_ne!(s.sunken, s.line_soft, "{id:?}");
     }

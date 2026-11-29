@@ -1,6 +1,6 @@
 //! The 28 px tab strip under a repeated sheet: Editor, then one tab per
 //! channel with its part count. Sizes come from the chip metrics of the
-//! count chips; the chosen tab has the accent-soft fill and a 2 px
+//! count chips; the chosen tab has the `selected` fill and a 2 px
 //! accent underline.
 
 use iced::widget::{Row, Space, column, container, row, svg};
@@ -134,7 +134,7 @@ fn tab<'a>(
     iced::widget::stack![button, underline].boxed()
 }
 
-/// A tab's fill and ink: the chosen tab is accent-soft with its ink, an off
+/// A tab's fill and ink: the chosen tab is `selected` with its ink, an off
 /// tab is unfilled (hover fill under the pointer) in the secondary text
 /// token, so its label reads on the strip in either theme (mockup row 151).
 fn tab_look(
@@ -144,10 +144,7 @@ fn tab_look(
 ) -> iced::widget::button::Style {
     let res = resolve(tokens);
     let (background, text_color) = match (is_on, hovered) {
-        (true, _) => (
-            Some(Background::Color(res.accent_soft)),
-            res.accent_soft_ink,
-        ),
+        (true, _) => (Some(Background::Color(res.selected)), res.selected_ink),
         (false, true) => (
             Some(Background::Color(ti(tokens.hover))),
             ti(tokens.text_secondary),
@@ -168,11 +165,21 @@ mod tests {
     use super::*;
 
     /// mockup row 151: off tabs use the secondary text token, at rest and
-    /// under the pointer; the chosen tab uses the accent-soft ink.
+    /// under the pointer; the chosen tab uses the `selected` fill and ink of
+    /// either Selected-option look (#3245).
     #[test]
     fn tab_labels_take_their_ink_from_the_theme() {
-        for theme in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
-            let tokens = theme_tokens(theme);
+        use signex_types::theme::SelectedSegmentLook;
+        for (theme, look) in [ThemeId::GraphiteLight, ThemeId::GraphiteDark]
+            .into_iter()
+            .flat_map(|t| {
+                [
+                    (t, SelectedSegmentLook::Neutral),
+                    (t, SelectedSegmentLook::Accent),
+                ]
+            })
+        {
+            let tokens = look.apply(theme, theme_tokens(theme));
             let secondary = ti(tokens.text_secondary);
             assert_eq!(
                 tab_look(&tokens, false, false).text_color,
@@ -185,12 +192,14 @@ mod tests {
                 "{theme:?}"
             );
             let on = tab_look(&tokens, true, false);
-            assert_eq!(on.text_color, resolve(&tokens).accent_soft_ink, "{theme:?}");
+            let r = resolve(&tokens);
+            assert_eq!(on.text_color, r.selected_ink, "{theme:?} {look:?}");
             assert_eq!(
                 on.background,
-                Some(Background::Color(resolve(&tokens).accent_soft)),
-                "{theme:?}"
+                Some(Background::Color(r.selected)),
+                "{theme:?} {look:?}"
             );
+            assert_ne!(on.background, Some(Background::Color(r.accent_soft)));
         }
     }
 }

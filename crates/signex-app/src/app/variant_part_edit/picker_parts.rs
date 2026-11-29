@@ -231,8 +231,21 @@ pub(super) fn candidate_row<'a>(
     i18n: &I18n,
     tokens: &ThemeTokens,
 ) -> Element<'a, Message> {
-    let ink = ti(tokens.text);
-    let warn = ti(tokens.warning);
+    // The picked candidate is on the `selected` fill: its text takes the
+    // ink, and the footprint warning stays a warning where it reads at 4.5:1.
+    let r = crate::styles::tokens::resolve(tokens);
+    let (ink, warn) = if is_picked {
+        (
+            r.selected_ink,
+            crate::styles::tokens::status_on_selected(
+                ti(tokens.warning),
+                tokens,
+                crate::styles::tokens::MIN_TEXT_CONTRAST,
+            ),
+        )
+    } else {
+        (ti(tokens.text), ti(tokens.warning))
+    };
     let mut mpn: Row<Element<'a, Message>> = row![data(&candidate.mpn, ink)]
         .spacing(SP.xs)
         .align_y(Alignment::Center);

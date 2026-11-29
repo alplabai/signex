@@ -324,10 +324,10 @@ fn layer_pill_view<'a>(
 ) -> Option<Element<'a, StatusBarRequest>> {
     let layer = r.surface.active_layer.clone()?;
     let r_tokens = resolve(tokens);
-    // The filled pill names the layer in its accent ink; the plain label in
+    // The filled pill names the layer in its `selected` ink; the plain label in
     // the text ink (mockup row 6).
     let name_ink = if layer.opens_list {
-        r_tokens.accent_soft_ink
+        r_tokens.selected_ink
     } else {
         ti(tokens.text)
     };
@@ -670,14 +670,15 @@ mod tests {
     }
 
     /// Mockup rows 6 and 164: under Strip the active layer is a plain label
-    /// with no fill; the Dropdown pill keeps its accent-soft fill.
+    /// with no fill; the Dropdown pill keeps its `selected` fill (#3245),
+    /// never the copper wash.
     #[test]
     fn under_strip_the_active_layer_is_a_label_with_no_fill() {
         let i18n = I18n::en_us();
         let tokens = signex_types::theme::theme_tokens(ThemeId::GraphiteDark);
-        let accent_soft = resolve(&tokens).accent_soft.into_rgba8();
         let window = iced::Size::new(600.0, 40.0);
-        let has_fill = |opens_list: bool| {
+        let has_fill = |opens_list: bool, colour: iced::Color| {
+            let want = colour.into_rgba8();
             let mut surface = board_surface(&i18n);
             if let Some(layer) = surface.active_layer.as_mut() {
                 layer.opens_list = opens_list;
@@ -686,9 +687,20 @@ mod tests {
             let pill = layer_pill_view(&r, &tokens).expect("a board has a layer pill");
             crate::layout_probe::draw_pixels(pill, window)
                 .chunks_exact(4)
-                .any(|p| (0..3).all(|i| p[i].abs_diff(accent_soft[i]) <= 1))
+                .any(|p| (0..3).all(|i| p[i].abs_diff(want[i]) <= 1))
         };
-        assert!(!has_fill(false), "the Strip label paints the accent fill");
-        assert!(has_fill(true), "the Dropdown pill lost its accent fill");
+        let r = resolve(&tokens);
+        assert!(
+            !has_fill(false, r.selected),
+            "the Strip label paints a fill"
+        );
+        assert!(
+            has_fill(true, r.selected),
+            "the Dropdown pill lost its fill"
+        );
+        assert!(
+            !has_fill(true, r.accent_soft),
+            "the Dropdown pill is copper"
+        );
     }
 }

@@ -115,7 +115,9 @@ fn page_item<'a>(v: PrefsView<'a>, item: PageItem) -> Element<'a, PrefMsg> {
     let (t, i18n) = (v.panel_tokens, v.i18n);
     match item {
         PageItem::Heading(section) => section_header(t!(i18n, section.label()), None, t),
-        PageItem::ThemeCards => super::theme_cards::theme_cards(v.draft_theme, t, i18n),
+        PageItem::ThemeCards => {
+            super::theme_cards::theme_cards(v.draft_theme, v.draft_selected_segment, t, i18n)
+        }
         PageItem::Font => font_row(v),
         PageItem::UiScale => ui_scale_row(v),
         PageItem::SelectedSegment => selected_segment_row(v),
@@ -535,16 +537,20 @@ fn remember_geometry_row<'a>(v: PrefsView<'a>) -> Element<'a, PrefMsg> {
 mod tests {
     use super::*;
 
-    /// Mockup row 144: the Selected option help states both looks and that
-    /// Graphite Light is unchanged (decided 2026-11-21).
+    /// Mockup row 144: the Selected option help states both looks
+    /// (2026-11-21) and that it drives every selected chip, row, tab and
+    /// cell in both themes, the segmented control in Graphite Dark only
+    /// (#3245, 2026-11-28).
     #[test]
     fn the_selected_option_help_states_both_looks() {
         let help = I18n::en_us().message_plain(ids::PREFERENCES_SELECTED_SEGMENT_HELP, &[]);
         for needle in [
-            "Graphite Dark",
-            "Neutral: fill #3D4047, text #FFFFFF, with the chip shadow",
-            "Accent: fill #C2552D, text #FFFFFF, no shadow",
-            "Graphite Light is unchanged",
+            "every selected chip, row, tab and cell",
+            "#E9E6DF with dark text in Graphite Light",
+            "#3D4047 with text #FFFFFF in Graphite Dark",
+            "Accent: fill #C2552D, text #FFFFFF",
+            "segmented control follows in Graphite Dark only",
+            "Graphite Light keeps its own segmented chip",
         ] {
             assert!(help.contains(needle), "{needle:?} not in {help:?}");
         }

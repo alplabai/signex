@@ -108,7 +108,7 @@ pub(super) fn rail_tab(
 ) -> impl Fn(&Theme, button::Status) -> button::Style + 'static {
     let hover = hover_overlay(tokens);
     let accent = ti(tokens.accent);
-    let soft = resolve(tokens).accent_soft;
+    let soft = resolve(tokens).selected;
     move |_, status| {
         let hovered = matches!(status, button::Status::Hovered | button::Status::Pressed);
         let background = if is_active {
