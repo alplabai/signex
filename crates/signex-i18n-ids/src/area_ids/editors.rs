@@ -629,4 +629,7 @@ define_ids! {
     EDITORS_RENUMBER_ONE_UNDO_STEP = "editors-renumber-one-undo-step";
     EDITORS_RENUMBER_CANCEL = "editors-renumber-cancel";
     EDITORS_RENUMBER_APPLY = "editors-renumber-apply";
+    EDITORS_RENUMBER_PINS_AMBIGUOUS = "editors-renumber-pins-ambiguous";
+    EDITORS_RENUMBER_PINS_NO_PART = "editors-renumber-pins-no-part";
+    EDITORS_RENUMBER_PINS_UNLOADED = "editors-renumber-pins-unloaded";
 }

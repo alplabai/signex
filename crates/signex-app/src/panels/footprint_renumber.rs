@@ -3,7 +3,7 @@
 //! Apply would do. The panel's presses are `RenumberMsg`s.
 
 use crate::library::editor::footprint::{
-    EnumerateOrder, RenumberMode, RenumberPreview, StartCorner,
+    EnumerateOrder, PinsNote, RenumberMode, RenumberPreview, StartCorner,
 };
 
 #[derive(Debug, Clone, PartialEq)]
@@ -29,6 +29,8 @@ pub struct RenumberPanel {
     pub bga_rows: bool,
     pub skip_letters: bool,
     pub preview: RenumberPreview,
+    /// Why the Mapped pin column has no pins.
+    pub pins_note: Option<PinsNote>,
     /// The numbers of the selected pads outside the order (the exposed pad).
     pub left_out_numbers: Vec<String>,
 }
