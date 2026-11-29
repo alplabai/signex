@@ -56,19 +56,21 @@ impl DocumentState {
     /// view. A failed engine drops the stale one, so a save cannot undo the
     /// restore. The documents epoch moves as on an active install, so a
     /// project read that landed before (Number Schematic Sheets, Annotate)
-    /// reads stale and cannot act on the replaced engine (#2668).
+    /// reads stale and cannot act on the replaced engine (#2668). The map is
+    /// still written directly (#2326 D5); the id header stays as it was.
     pub(crate) fn replace_engine_at(
         &mut self,
         path: &Path,
         result: Result<Engine, EngineError>,
     ) -> SheetInstall {
+        self.note_documents_changed();
         match result {
             Ok(engine) => {
-                self.insert_engine(path.to_path_buf(), engine);
+                self.engines.insert(path.to_path_buf(), engine);
                 SheetInstall::installed()
             }
             Err(error) => {
-                self.remove_engine(path);
+                self.engines.remove(path);
                 SheetInstall::failed(Some(failed_install(
                     ids::NOTICE_LOAD_RESTORE_ENGINE_FAILED,
                     path,
