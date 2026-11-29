@@ -251,11 +251,8 @@ fn library_row<'a>(tokens: &ThemeTokens, i18n: &I18n, lib: &LoadedLibrary) -> El
     ]
     .spacing(SP.xs / 2.0)
     .width(Length::Fill);
-    let tone = if lib.scope == ComponentsMountSource::Global {
-        PillTone::Accent
-    } else {
-        PillTone::Neutral
-    };
+    // A count chip: neutral for global and project libraries alike (#3245).
+    let tone = PillTone::Neutral;
     let components = i64::try_from(lib.components).unwrap_or(i64::MAX);
     let count = text(t!(i18n, ids::START_COUNT, "count" => i18n.count(components)))
         .size(TS.body)

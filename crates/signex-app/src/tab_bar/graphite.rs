@@ -71,7 +71,7 @@ pub(super) fn mono() -> iced::Font {
 }
 
 /// Pill colours: the active tab is the `panel` fill, the others are clear
-/// so the strip shows through. A dragged tab is tinted with the accent.
+/// so the strip shows through. A dragged tab takes the `selected` fill.
 pub fn pill_style(
     tokens: &ThemeTokens,
     is_active: bool,
@@ -80,7 +80,7 @@ pub fn pill_style(
 ) -> TabPillStyle {
     let accent = ti(tokens.accent);
     let fill = if is_dragging {
-        Color { a: 0.22, ..accent }
+        resolve(tokens).selected
     } else if is_active {
         ti(tokens.panel_bg)
     } else {
@@ -183,6 +183,8 @@ pub struct TabFace<'t> {
     pub kind: &'t TabKind,
     pub title: String,
     pub is_active: bool,
+    /// The tab in flight: its text takes the `selected` inks.
+    pub is_dragging: bool,
     pub is_dirty: bool,
     pub read_only: bool,
     /// A pinned Project tab: a pin stands where the close button would.
@@ -227,7 +229,12 @@ pub fn tab_inner(
     tokens: &ThemeTokens,
     i18n: &signex_i18n::I18n,
 ) -> Element<'static, TabMessage> {
-    let (title_ink, quiet_ink) = tab_inks(tokens, face.is_active);
+    let (title_ink, quiet_ink) = if face.is_dragging {
+        let r = resolve(tokens);
+        (r.selected_ink, r.selected_ink_muted)
+    } else {
+        tab_inks(tokens, face.is_active)
+    };
     let mut content = row![
         text(signex_i18n::t!(i18n, kind_glyph(face.kind)))
             .size(TS.caption)

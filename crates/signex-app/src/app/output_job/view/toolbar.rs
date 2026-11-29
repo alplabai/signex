@@ -33,7 +33,7 @@ pub(super) fn view<'a>(frame: &Frame<'a>) -> Toolbar<'a, Message> {
     if frame.profile.is_some_and(|p| p.triggers.is_auto()) {
         bar = bar.push(kit::chip(
             tokens,
-            PillTone::Accent,
+            PillTone::Neutral,
             look.t(ids::OUTPUT_JOB_AUTO),
         ));
     }
@@ -120,7 +120,7 @@ fn outputs_chip<'a>(frame: &Frame<'a>) -> Element<'a, Message> {
         Some(run) if run.is_running() => {
             let (done, total) = run.progress();
             (
-                PillTone::Accent,
+                PillTone::Neutral,
                 t!(look.i18n, ids::OUTPUT_JOB_CHIP_GENERATING, "done" => done, "total" => total),
             )
         }

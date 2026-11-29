@@ -14,7 +14,7 @@ use signex_widgets::{button, checkbox, text, text_input};
 
 use super::widgets::{action, area_text, dash, net_label, row_ink, state_chip, value_in};
 use super::{PolygonFacts, PolygonMsg, PourField, PourRow, PourState, SP, TS, msg};
-use crate::panels::graphite::{hint_tooltip, selection_fill};
+use crate::panels::graphite::{hint_tooltip, selected_row_fill};
 use crate::panels::pcb_primitive_properties::format_number;
 use crate::panels::{PanelContext, PanelMsg, form_look};
 use crate::styles::{ti, tokens::resolve};
@@ -194,10 +194,11 @@ fn pour_row<'a>(
     let mut line: Row<Element<'a, PanelMsg>> = row![container(tick).width(tick_width())]
         .spacing(SP.xs)
         .align_y(Alignment::Center);
-    for (content, column) in cells(ctx, facts, pour).into_iter().zip(&COLUMNS) {
+    let lit = ticked || current;
+    for (content, column) in cells(ctx, facts, pour, lit).into_iter().zip(&COLUMNS) {
         line = line.push(cell(content, column.portion));
     }
-    let fill = (ticked || current).then(|| selection_fill(&ctx.tokens));
+    let fill = (ticked || current).then(|| selected_row_fill(&ctx.tokens));
     container(line)
         .width(Length::Fill)
         .style(move |_: &Theme| container::Style {
@@ -216,20 +217,22 @@ fn cells<'a>(
     ctx: &'a PanelContext,
     facts: &'a PolygonFacts,
     pour: &'a PourRow,
+    lit: bool,
 ) -> [Element<'a, PanelMsg>; 12] {
-    let ink = row_ink(ctx, pour.state);
+    let ink = row_ink(ctx, pour.state, lit);
     let order = pour
         .order
-        .map_or_else(|| dash(ctx), |order| value_in(order.to_string(), ink));
+        .map_or_else(|| dash(ctx, lit), |order| value_in(order.to_string(), ink));
     let area = pour
         .area_mm2
-        .map_or_else(|| dash(ctx), |area| value_in(area_text(area), ink));
-    let pieces = pour
-        .pieces
-        .map_or_else(|| dash(ctx), |pieces| value_in(pieces.to_string(), ink));
+        .map_or_else(|| dash(ctx, lit), |area| value_in(area_text(area), ink));
+    let pieces = pour.pieces.map_or_else(
+        || dash(ctx, lit),
+        |pieces| value_in(pieces.to_string(), ink),
+    );
     [
         order,
-        name_cell(ctx, facts, pour),
+        name_cell(facts, pour, ink),
         value_in(net_label(&ctx.i18n, pour), ink),
         value_in(pour.layer.clone(), ink),
         state_chip(&ctx.i18n, &ctx.tokens, pour.state),
@@ -245,16 +248,16 @@ fn cells<'a>(
 
 /// The pour's name; a click shows its detail and ticks it alone.
 fn name_cell<'a>(
-    ctx: &'a PanelContext,
     facts: &PolygonFacts,
     pour: &'a PourRow,
+    ink: iced::Color,
 ) -> Element<'a, PanelMsg> {
     let mono = crate::fonts::iced_font_for_family(crate::fonts::CHROME_MONO_FONT);
     button(
         text(UserText::new(pour.name.as_str()))
             .size(TS.dense)
             .font(mono)
-            .color(row_ink(ctx, pour.state)),
+            .color(ink),
     )
     .padding([SP.xs, 0.0])
     .style(form_look::ghost_button)

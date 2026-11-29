@@ -3,7 +3,7 @@
 Signex's own licence is in [LICENSE](LICENSE) and [NOTICE](NOTICE). This file
 carries the NOTICE text of third-party components whose licence requires it to
 travel with Signex (Apache License, Version 2.0, section 4(d)). The full text
-of the Apache License, Version 2.0 is in [LICENSE-APACHE](LICENSE-APACHE).
+of the Apache License, Version 2.0 is in [LICENSES/Apache-2.0.txt](LICENSES/Apache-2.0.txt).
 
 ## solidcore 1.0.1
 

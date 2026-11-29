@@ -139,12 +139,13 @@ pub fn snap_pill(
     }
 }
 
-/// Active-layer pill: `accent_soft` fill, a `hover` fill under the pointer.
+/// Active-layer pill: the `selected` fill and ink, a `hover` fill under the
+/// pointer.
 pub fn layer_pill(
     tokens: &ThemeTokens,
 ) -> impl Fn(&Theme, button::Status) -> button::Style + 'static {
     let r = resolve(tokens);
-    let (fill, ink, hover) = (r.accent_soft, r.accent_soft_ink, ti(tokens.hover));
+    let (fill, ink, hover) = (r.selected, r.selected_ink, ti(tokens.hover));
     move |_, status| button::Style {
         background: Some(Background::Color(match status {
             button::Status::Hovered | button::Status::Pressed => hover,
@@ -253,13 +254,13 @@ pub fn popup_row(
     }
 }
 
-/// The picked row of a popover list: `accent_soft` fill and ink, hovered or
+/// The picked row of a popover list: the `selected` fill and ink, hovered or
 /// not (mockup row 6).
 pub fn popup_row_active(
     tokens: &ThemeTokens,
 ) -> impl Fn(&Theme, button::Status) -> button::Style + 'static {
     let r = resolve(tokens);
-    let (fill, ink) = (r.accent_soft, r.accent_soft_ink);
+    let (fill, ink) = (r.selected, r.selected_ink);
     move |_, _| button::Style {
         background: Some(Background::Color(fill)),
         text_color: ink,

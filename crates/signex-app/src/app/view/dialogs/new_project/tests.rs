@@ -46,26 +46,33 @@ fn the_new_pcb_intro_follows_whether_the_project_saved_a_setup() {
 }
 
 #[test]
-fn the_selected_card_has_the_accent_border_and_the_soft_fill() {
-    for id in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
-        let t = theme_tokens(id);
+fn the_selected_card_has_the_accent_border_and_the_selected_fill() {
+    use signex_types::theme::SelectedSegmentLook::{Accent, Neutral};
+    for (id, look) in [
+        (ThemeId::GraphiteLight, Neutral),
+        (ThemeId::GraphiteLight, Accent),
+        (ThemeId::GraphiteDark, Neutral),
+        (ThemeId::GraphiteDark, Accent),
+    ] {
+        let t = look.apply(id, theme_tokens(id));
         let r = tokens::resolve(&t);
         let on = card_style(&t, true, Status::Active);
         let off = card_style(&t, false, Status::Active);
         assert_eq!(on.border.width, SELECTED_BORDER, "{id:?}");
         assert_eq!(on.border.color, ti(t.accent), "{id:?}");
-        // Picked: the soft accent at 40 % over the panel (#2537 mockup).
-        let soft = iced::Color {
-            a: r.accent_soft.a * 0.4,
-            ..r.accent_soft
+        // Picked: the `selected` fill at 40 % over the panel (#2537 mockup,
+        // #3245 for the token).
+        let picked = iced::Color {
+            a: r.selected.a * 0.4,
+            ..r.selected
         };
         assert_eq!(
             on.background,
             Some(Background::Color(tokens::composite_over(
-                soft,
+                picked,
                 ti(t.panel_bg)
             ))),
-            "{id:?}"
+            "{id:?} {look:?}"
         );
         assert_eq!(off.border.width, 1.0, "{id:?}");
         assert_eq!(off.border.color, ti(t.border), "{id:?}");

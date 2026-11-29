@@ -223,6 +223,7 @@ pub fn view<'a>(
                 kind: &tab.kind,
                 title: label,
                 is_active,
+                is_dragging,
                 is_dirty: tab_is_dirty(tab, dirty_paths),
                 read_only: is_read_only,
                 pinned: marks.pinned_tabs.contains(&i),
