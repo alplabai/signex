@@ -149,6 +149,33 @@ fn a_menu_row_ends_its_root_menu_and_runs_its_command_through_dispatch_command()
     );
 }
 
+/// #2692: an extension's command is logged under a source of its own, the
+/// Extension source naming the extension, not as the person's GUI command.
+#[test]
+fn an_extension_command_is_logged_under_the_extension_source() {
+    use crate::panels::command_log::{LogSource, SourceKind};
+
+    let (mut app, _seen) = app_with_sample();
+    let command = crate::keymap::AppCommandId::new(SAY_HELLO).expect("an extension id");
+    let _ = app.update(Message::Menu(MenuMessage::Command(command)));
+    let row = app
+        .ui_state
+        .command_log
+        .log
+        .rows()
+        .find(|logged| logged.command == SAY_HELLO)
+        .cloned()
+        .expect("the run is logged");
+    assert_eq!(
+        row.source,
+        LogSource::Extension {
+            name: "sample".to_string()
+        }
+    );
+    assert_eq!(app.ui_state.command_log.log.counts().extension, 1);
+    assert_eq!(row.source.kind(), SourceKind::Extension);
+}
+
 #[test]
 fn preferences_load_from_their_namespace_with_defaults() {
     let (mut host, seen) = sample_host();

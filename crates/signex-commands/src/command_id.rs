@@ -53,6 +53,15 @@ impl AppCommandId {
             .and_then(|rest| rest.split_once('.'))
             .map(|(_, local)| local)
     }
+
+    /// The `<name>` part of an extension's id, the extension it belongs to;
+    /// `None` for a built-in id.
+    pub fn extension_name(&self) -> Option<&str> {
+        self.0
+            .strip_prefix(EXTENSION_ID_PREFIX)
+            .and_then(|rest| rest.split_once('.'))
+            .map(|(name, _)| name)
+    }
 }
 
 /// Can `name` name an extension? A lowercase ASCII letter, then lowercase
@@ -112,6 +121,7 @@ mod tests {
             let command = AppCommandId::new(id).expect("a built-in id");
             assert!(!command.is_extension(), "{id}");
             assert_eq!(command.extension_local(), None, "{id}");
+            assert_eq!(command.extension_name(), None, "{id}");
         }
         for id in [
             "",
@@ -140,6 +150,12 @@ mod tests {
                 .expect("valid")
                 .extension_local(),
             Some("say_hello")
+        );
+        assert_eq!(
+            AppCommandId::new("ext.sample.say_hello")
+                .expect("valid")
+                .extension_name(),
+            Some("sample")
         );
         for id in [
             "ext.",
