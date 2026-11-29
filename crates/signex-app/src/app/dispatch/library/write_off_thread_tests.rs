@@ -915,6 +915,9 @@ mod row_draft_rekey_tests;
 #[path = "row_draft_save_entry_tests.rs"]
 mod row_draft_save_entry_tests;
 
+#[path = "datasheet_pin_guard_tests.rs"]
+mod datasheet_pin_guard_tests;
+
 // Unix only: the test makes its unreadable file with `chmod 000`.
 #[cfg(unix)]
 #[path = "held_back_tests.rs"]

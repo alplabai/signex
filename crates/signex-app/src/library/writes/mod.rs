@@ -4,6 +4,7 @@
 //! [`LibraryMessage::WriteFinished`]. Design, ordering and the rebase rule:
 //! `docs/architecture/library-writes.md`.
 
+mod datasheet_pin;
 pub mod gate;
 mod part_version;
 #[cfg(test)]
@@ -237,6 +238,11 @@ pub fn row_edit_task(
             sim,
             message,
         } = edit;
+        // A row pinning a PDF the library lacks writes nothing, not even its
+        // model (#3262); the row as finally written is checked again below.
+        if let RowStart::Full(row) | RowStart::FullOverCascade(row) = &start {
+            datasheet_pin::refuse_missing_datasheet(adapter, row)?;
+        }
         // The model goes first, so the row never points at a model not stored.
         let model = match sim {
             Some(model) => {
@@ -337,6 +343,7 @@ pub fn row_edit_task(
             hash(&mut to_write)?;
         }
         sim_model::refuse_missing_model(adapter, before.as_ref(), &to_write)?;
+        datasheet_pin::refuse_missing_datasheet(adapter, &to_write)?;
         let revision = adapter
             .update_row_with_assets(&table, to_write.clone(), message, &assets)
             .inspect_err(|e| {

@@ -232,7 +232,10 @@ fn save_refuses_an_invalid_uncommitted_parameter_and_keeps_the_modal_open() {
 }
 
 #[test]
-fn a_hash_pinned_datasheet_survives_editing_another_field_and_saving() {
+fn a_modal_save_of_a_row_pinning_a_pdf_the_library_lacks_is_refused_and_keeps_the_pin() {
+    // #3262: the stub library keeps no files beside it, so it holds no
+    // pinned PDF. The modal's Save is refused like every row save, and the
+    // modal keeps the edit and the pin, saying what to do.
     let (mut app, root, row_id) = app_with_browser();
     let pinned = DatasheetRef::hash_pinned("ab".repeat(32), "r1500.pdf");
     {
@@ -251,11 +254,23 @@ fn a_hash_pinned_datasheet_survives_editing_another_field_and_saving() {
     let task = app.update(edit(&root, BrowserEditMsg::Save));
     run_write(&mut app, task);
 
-    assert!(app.library.library_browsers[&root].edit_modal.is_none());
+    let modal = app.library.library_browsers[&root]
+        .edit_modal
+        .as_ref()
+        .expect("the modal stays open");
+    assert!(modal.saving.is_none());
+    assert!(
+        modal
+            .error
+            .as_deref()
+            .is_some_and(|e| e.contains("r1500.pdf again or clear its pin")),
+        "{:?}",
+        modal.error
+    );
+    assert_eq!(modal.draft.datasheet, pinned);
+    assert_eq!(modal.draft.primary_mpn.mpn, "R-1500-B");
     drop(app.land_pending_refresh(&root));
-    let row = stored(&app, &root, row_id);
-    assert_eq!(row.primary_mpn.mpn, "R-1500-B");
-    assert_eq!(row.datasheet, pinned);
+    assert_eq!(stored(&app, &root, row_id).primary_mpn.mpn, "R-1500");
 }
 
 #[test]

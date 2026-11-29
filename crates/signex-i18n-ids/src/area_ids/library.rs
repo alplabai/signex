@@ -614,4 +614,5 @@ define_ids! {
     LIBRARY_STEP_TOO_LARGE = "library-step-too-large";
     LIBRARY_STEP_UNREADABLE = "library-step-unreadable";
     LIBRARY_STEP_FOOTPRINT_GONE = "library-step-footprint-gone";
+    LIBRARY_DATASHEET_PIN_MISSING = "library-datasheet-pin-missing";
 }
