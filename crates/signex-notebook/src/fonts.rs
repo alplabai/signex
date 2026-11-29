@@ -6,8 +6,10 @@
 /// One embedded font file.
 pub(crate) struct BundledFont {
     /// The file name in `crates/signex-notebook/fonts/`.
+    #[cfg_attr(not(test), expect(dead_code, reason = "read by the licence test"))]
     pub(crate) file: &'static str,
     /// The licence text shipped with it, in the same folder.
+    #[cfg_attr(not(test), expect(dead_code, reason = "read by the licence test"))]
     pub(crate) licence: &'static str,
     /// The font data.
     pub(crate) data: &'static [u8],
@@ -45,3 +47,21 @@ pub(crate) const BUNDLED_FONTS: [BundledFont; 13] = [
     font!("DejaVuSansMono-Oblique.ttf", BITSTREAM_VERA),
     font!("DejaVuSansMono.ttf", BITSTREAM_VERA),
 ];
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    /// Every embedded font ships with its licence text, both in `fonts/`,
+    /// and no font comes from outside that folder (#3081).
+    #[test]
+    fn every_bundled_font_has_its_licence_beside_it() {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("fonts");
+        for font in &super::BUNDLED_FONTS {
+            assert!(dir.join(font.file).is_file(), "{} is missing", font.file);
+            let licence = dir.join(font.licence);
+            assert!(licence.is_file(), "{}: no {}", font.file, font.licence);
+            assert!(!font.data.is_empty(), "{} is empty", font.file);
+        }
+    }
+}
