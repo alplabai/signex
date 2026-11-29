@@ -122,7 +122,7 @@ fn block_name(block: &BackBlock) -> &'static str {
 
 /// One row of the answer: what it changes, on which sheet file, and whether
 /// it applies (ticked and not blocked).
-fn row_answer(row: &BackRow, read: &BackRead) -> Value {
+pub(super) fn row_answer(row: &BackRow, read: &BackRead) -> Value {
     let file = |sheet: &signex_types::schematic::InstancePath, units: &[uuid::Uuid]| {
         read.files
             .get(&(sheet.clone(), units.to_vec()))
@@ -184,8 +184,20 @@ fn row_answer(row: &BackRow, read: &BackRead) -> Value {
         "placement": sheet.map(ToString::to_string),
         "sheet": path,
         "applies": row.applies(),
-        "blocked": row.blocked.as_ref().map(block_name),
+        "blocked": blocked_id(row),
     })
+}
+
+/// The id of why a row does not apply. A footprint row is never ticked here
+/// (Assign Footprints, or the `assign_footprint` command, takes it), and it
+/// keeps answering with the id it always had so agents and scripts see no
+/// change.
+fn blocked_id(row: &BackRow) -> Option<&'static str> {
+    match (&row.blocked, &row.change) {
+        (Some(block), _) => Some(block_name(block)),
+        (None, BackChange::Footprint { .. }) => Some("footprint_from_board"),
+        (None, _) => None,
+    }
 }
 
 fn list_answer(board: &std::path::Path, list: &BackChangeList, read: &BackRead) -> Value {

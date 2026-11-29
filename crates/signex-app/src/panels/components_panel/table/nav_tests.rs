@@ -164,16 +164,19 @@ fn left_and_right_do_nothing_without_a_highlight_and_right_on_a_part() {
     assert_eq!(press(&mut state, NavKey::Right), NavOutcome::Stay);
 }
 
-/// A click on a group line puts the highlight on it.
+/// A click on a group line toggles it and leaves the keyboard highlight
+/// alone, so a selected part keeps its tint; only the arrows move it.
 #[test]
-fn clicking_a_group_line_highlights_it() {
+fn clicking_a_group_line_leaves_the_highlight_alone() {
     let mut state = open_capacitors();
     let Some(TableLine::Group { path, .. }) = state.components_panel.table.cache.lines.first().cloned()
     else {
         panic!("a group line first");
     };
-    let _ = state.components_panel.table.apply(M::GroupToggled(path.clone()));
-    assert_eq!(state.components_panel.table.cursor, Some(path));
+    let before = state.components_panel.table.open_generation;
+    let _ = state.components_panel.table.apply(M::GroupToggled(path));
+    assert_eq!(state.components_panel.table.cursor, None);
+    assert_ne!(state.components_panel.table.open_generation, before, "toggled");
 }
 
 /// The body scrolls only as far as the highlighted line needs.

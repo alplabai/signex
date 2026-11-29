@@ -2028,7 +2028,9 @@ back_annotate_schematics document=<project, its board or a sheet> [dry_run=true]
   `{kind, footprint, designator, old, new, placement, sheet, applies,
   blocked}`: `kind` is `designator`, `value` or `footprint`, `placement` the
   part's place in the hierarchy, `sheet` its sheet file, `blocked` why a row
-  cannot apply, or `null`), `applied` and `sheets_changed`. `dry_run=true`
+  cannot apply, or `null`; a `footprint` row is always
+  `footprint_from_board`: take it with `assign_footprint`), `applied` and
+  `sheets_changed`. `dry_run=true`
   lists the rows and changes nothing. A sheet that changed on disk since the
   read, or a board or sheet edited meanwhile, refuses the whole write.
 - `reannotate_board` and `back_annotate_schematics` are on the agent channel

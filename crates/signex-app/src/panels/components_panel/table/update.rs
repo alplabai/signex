@@ -120,9 +120,10 @@ impl ComponentsTable {
             ComponentsTableMsg::GroupToggled(path) => {
                 let open = self.open_groups.entry(self.category.clone()).or_default();
                 if !open.remove(&path) {
-                    open.insert(path.clone());
+                    open.insert(path);
                 }
-                self.cursor = Some(path);
+                // The keyboard highlight stays where it is: only the arrow
+                // keys move it, so a clicked part keeps its selection tint.
                 self.open_generation += 1;
             }
             ComponentsTableMsg::ExpandAllPressed => {

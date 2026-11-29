@@ -229,6 +229,37 @@ fn a_dry_run_lists_the_rows_and_changes_nothing() {
     assert!(!f.app.document_state.is_document_dirty(&f.root));
 }
 
+/// A footprint row never applies here and keeps the id it answered with
+/// before footprints went to Assign Footprints (decision of 2026-11-29).
+#[test]
+fn a_footprint_row_answers_blocked_footprint_from_board() {
+    use signex_engine::pcb::eco::{BackChange, BackGroup, BackKey, BackRow};
+    let row = BackRow {
+        key: BackKey::Footprint(FP_R1),
+        group: BackGroup::Footprints,
+        change: BackChange::Footprint {
+            footprint: FP_R1,
+            reference: "R1".into(),
+            board: "lib:0603".into(),
+            schematic: "lib:0805".into(),
+        },
+        on: false,
+        blocked: None,
+    };
+    let read = super::BackRead {
+        list: Default::default(),
+        files: Default::default(),
+        sheet_revisions: Vec::new(),
+        loaded: Default::default(),
+        stamps: Default::default(),
+        library_errors: Vec::new(),
+    };
+    let answer = super::command::row_answer(&row, &read);
+    assert_eq!(answer["kind"], "footprint");
+    assert_eq!(answer["applies"], false);
+    assert_eq!(answer["blocked"], "footprint_from_board");
+}
+
 #[test]
 fn a_project_whose_board_is_closed_is_refused() {
     let mut f = rig();
