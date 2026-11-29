@@ -6,7 +6,8 @@ use signex_notebook::newest_first;
 
 use crate::panels::annotations::{
     Annotation, AnnotationKind, AnnotationRow, AnnotationsState, AnnotationsView, FileGroup,
-    IsoDate, KindChip, NotebookFile, PartIndex, RefChip, Reference, RowKey, record_fields,
+    IsoDate, KindChip, NotebookFile, PartIndex, PlacedGroup, PlacedKey, PlacedRow, RefChip,
+    Reference, RowKey, record_fields,
 };
 
 /// The rows the panel draws: the scan under the filters, each file's rows
@@ -21,6 +22,7 @@ pub(crate) fn build_view(state: &AnnotationsState, today: IsoDate) -> Annotation
         date: filter.date,
         ..AnnotationsView::default()
     };
+    add_placed(&mut view, state);
     let Some(scan) = state.scan.as_deref() else {
         return view;
     };
@@ -85,6 +87,37 @@ pub(crate) fn build_view(state: &AnnotationsState, today: IsoDate) -> Annotation
         });
     }
     view
+}
+
+/// The notes placed on sheets and boards the filters keep, one group per
+/// sheet or board that has any, in the read's order (sheets, then boards).
+fn add_placed(view: &mut AnnotationsView, state: &AnnotationsState) {
+    for document in state.placed.iter() {
+        view.placed_total += document.notes.len();
+        let rows: Vec<PlacedRow> = document
+            .notes
+            .iter()
+            .filter(|note| state.filter.shows_design_note(note))
+            .map(|note| PlacedRow {
+                key: PlacedKey {
+                    document: document.path.clone(),
+                    kind: note.kind,
+                    object: note.object,
+                },
+                title: note.title.clone(),
+                snippet: note.snippet.clone(),
+            })
+            .collect();
+        if rows.is_empty() {
+            continue;
+        }
+        view.placed_shown += rows.len();
+        view.placed.push(PlacedGroup {
+            label: document.label.clone(),
+            kind: document.kind,
+            rows,
+        });
+    }
 }
 
 fn kind_index(kind: AnnotationKind) -> usize {

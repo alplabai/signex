@@ -1,10 +1,13 @@
 //! The Annotations panel (mockup row 165): reading the project's notebook files off
 //! the UI thread, reporting what could not be read in Messages, the filters,
-//! and a reference click going to its part or net. The rows the panel draws
-//! are built here, in `update`, into `PanelContext::annotations`; see
-//! `docs/NOTEBOOK_ANNOTATIONS.md`, "What the panel reads".
+//! and a reference click going to its part or net. With them it lists the
+//! notes placed on the design's sheets and boards and goes to each (#2679).
+//! The rows the panel draws are built here, in `update`, into
+//! `PanelContext::annotations`; see `docs/NOTEBOOK_ANNOTATIONS.md`, "What
+//! the panel reads" and "Notes on sheets and boards".
 
 mod jump;
+mod placed;
 mod read;
 mod report;
 mod view;
@@ -23,7 +26,7 @@ use crate::app::project_sheets::{self, OpenSheets};
 use crate::app::{CaseFold, Message, ProjectId, Signex};
 use crate::dock::DockMessage;
 use crate::panels::annotations::{
-    AnnotationsState, IsoDate, ListStatus, NotebookScan, RowKey, notebook_badges,
+    AnnotationsState, IsoDate, ListStatus, NotebookScan, PlacedRead, RowKey, notebook_badges,
 };
 use crate::panels::{AnnotationsMsg, PanelKind, PanelMsg};
 use crate::schematic_runtime::notebook_badges::{
@@ -39,6 +42,8 @@ pub(crate) struct ScanInputs {
     project_dir: PathBuf,
     /// The design to find the referenced parts in; `None` without a sheet.
     design: Option<DesignInputs>,
+    /// The project's board, for its notes.
+    boards: Vec<placed::BoardInput>,
 }
 
 struct DesignInputs {
@@ -69,6 +74,9 @@ impl Signex {
             let target = self.annotations_target();
             return self.start_annotations_scan(target);
         }
+        if self.sync_placed_notes() {
+            self.refresh_annotations_view();
+        }
         Task::none()
     }
 
@@ -79,8 +87,9 @@ impl Signex {
             .map(|project| (project.id, project.dir().to_path_buf()))
     }
 
-    /// Read the notebook files of `target` on a worker. The last list stays
-    /// shown meanwhile unless the project changed.
+    /// Read the notebook files of `target` and the notes on its sheets and
+    /// board on a worker. The last list stays shown meanwhile unless the
+    /// project changed.
     pub(crate) fn start_annotations_scan(
         &mut self,
         target: Option<(ProjectId, PathBuf)>,
@@ -98,6 +107,7 @@ impl Signex {
             state.expanded = None;
             state.status = ListStatus::NoProject;
             clear_badges(state);
+            clear_placed(state);
             self.refresh_annotations_view();
             self.repaint_notebook_badges();
             return Task::none();
@@ -108,25 +118,33 @@ impl Signex {
             state.status = ListStatus::Reading;
             // Another project's badges never show on this one's sheets.
             clear_badges(state);
+            clear_placed(state);
             self.repaint_notebook_badges();
         }
         self.refresh_annotations_view();
-        Task::perform(
-            async move {
-                match tokio::task::spawn_blocking(move || scan_notebooks(&inputs)).await {
-                    Ok(result) => result,
-                    Err(e) => Err(format!("the notebook read stopped: {e}")),
-                }
-            },
-            move |result| {
-                Message::Dock(DockMessage::Panel(PanelMsg::Annotations(
-                    AnnotationsMsg::Scanned {
-                        generation,
-                        result: Arc::new(result),
-                    },
-                )))
-            },
-        )
+        let read = async move {
+            match tokio::task::spawn_blocking(move || read::scan_with_placed(&inputs)).await {
+                Ok(read) => read,
+                Err(e) => (
+                    Err(format!("the notebook read stopped: {e}")),
+                    PlacedRead::default(),
+                ),
+            }
+        };
+        // One read, two answers: the notebook scan and the placed notes.
+        Task::perform(read, std::convert::identity).then(move |(result, placed)| {
+            let panel = |msg| Message::Dock(DockMessage::Panel(PanelMsg::Annotations(msg)));
+            Task::batch([
+                Task::done(panel(AnnotationsMsg::Scanned {
+                    generation,
+                    result: Arc::new(result),
+                })),
+                Task::done(panel(AnnotationsMsg::PlacedRead {
+                    generation,
+                    read: Arc::new(placed),
+                })),
+            ])
+        })
     }
 
     pub(crate) fn capture_annotation_inputs(&self, id: ProjectId, dir: &Path) -> ScanInputs {
@@ -142,9 +160,15 @@ impl Signex {
             root,
             fold: crate::app::state::project_case::fold_of(project),
         });
+        let board = project
+            .and_then(|p| p.data.pcb_file.as_deref())
+            .map(str::trim)
+            .filter(|file| !file.is_empty())
+            .map(|file| dir.join(file));
         ScanInputs {
             project_dir: dir.to_path_buf(),
             design,
+            boards: self.capture_board_input(board),
         }
     }
 
@@ -181,6 +205,13 @@ impl Signex {
                 let target = self.annotations_target();
                 return self.start_annotations_scan(target);
             }
+            AnnotationsMsg::PlacedRead { generation, read } => {
+                if generation != state.generation {
+                    return Task::none();
+                }
+                self.apply_placed_read(read);
+            }
+            AnnotationsMsg::PlacedNoteClicked(key) => return self.go_to_placed_note(key),
         }
         self.refresh_annotations_view();
         Task::none()
@@ -268,6 +299,12 @@ fn clear_badges(state: &mut AnnotationsState) {
     state.hovered_badge = None;
 }
 
+/// Drop the placed notes of the last read, so no other project's are listed.
+fn clear_placed(state: &mut AnnotationsState) {
+    state.placed = Arc::default();
+    state.placed_revisions.clear();
+}
+
 /// Today in UTC, the day the date windows count back from (1970-01-01 on a
 /// clock set before it).
 pub(crate) fn today() -> IsoDate {
@@ -282,3 +319,5 @@ pub(crate) fn today() -> IsoDate {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_placed;

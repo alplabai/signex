@@ -7,10 +7,10 @@ use signex_notebook::BadgeTone;
 use signex_types::project::{ProjectData, SheetEntry};
 use signex_types::schematic::{Point, SchematicSheet, SelectedItem, SelectedKind, Symbol};
 
-const DIR: &str = "/w/flags";
+pub(super) const DIR: &str = "/w/flags";
 const U3: u128 = 0x0001_6503;
 
-fn project(id: ProjectId) -> LoadedProject {
+pub(super) fn project(id: ProjectId) -> LoadedProject {
     LoadedProject {
         id,
         path: PathBuf::from(DIR).join("p.snxprj"),
@@ -80,7 +80,7 @@ fn app_with_u3() -> (Signex, PathBuf, ProjectId) {
     (app, path, id)
 }
 
-fn settle(app: &mut Signex, msg: AnnotationsMsg) {
+pub(super) fn settle(app: &mut Signex, msg: AnnotationsMsg) {
     let task = app.handle_annotations_message(msg);
     let mut driver = crate::task_driver::TaskDriver::new();
     let mut queue = std::collections::VecDeque::from([task]);
@@ -96,7 +96,7 @@ fn settle(app: &mut Signex, msg: AnnotationsMsg) {
     }
 }
 
-fn notebook(text: &str, parts: Option<PartIndex>) -> NotebookScan {
+pub(super) fn notebook(text: &str, parts: Option<PartIndex>) -> NotebookScan {
     let (annotations, problems) = signex_notebook::scan(text);
     NotebookScan {
         folder_found: true,

@@ -6,27 +6,48 @@ use std::sync::Arc;
 
 use signex_notebook::{NOTEBOOK_DIR, NOTEBOOK_EXTENSION};
 
+use super::placed::read_placed;
 use super::{DesignInputs, ScanInputs};
 use crate::app::notebook_references;
 use crate::app::project_sheets::{self, ProjectSheetSet};
 use crate::app::sheet_hierarchy::build_sheet_hierarchy;
-use crate::panels::annotations::{FileReadError, NotebookFile, NotebookScan, PartIndex, PartPlace};
+use crate::panels::annotations::{
+    FileReadError, NotebookFile, NotebookScan, PartIndex, PartPlace, PlacedRead,
+};
 
 /// Read every notebook file of the project and find the design's parts.
 /// Blocking: runs on a worker.
 pub(crate) fn scan_notebooks(inputs: &ScanInputs) -> Result<NotebookScan, String> {
-    let (scan, texts) = read_notebook_texts(&inputs.project_dir)?;
     let set = inputs.design.as_ref().map(assemble_design);
+    scan_against(inputs, set.as_ref())
+}
+
+/// [`scan_notebooks`] and the notes placed on the design's sheets and
+/// boards (#2679), the sheets read once for both. Blocking: runs on a
+/// worker, for the panel.
+pub(super) fn scan_with_placed(inputs: &ScanInputs) -> (Result<NotebookScan, String>, PlacedRead) {
+    let set = inputs.design.as_ref().map(assemble_design);
+    let placed = read_placed(set.as_ref(), &inputs.boards);
+    (scan_against(inputs, set.as_ref()), placed)
+}
+
+/// The notebook files, the parts of the design `set` and the references
+/// resolved against it.
+fn scan_against(
+    inputs: &ScanInputs,
+    set: Option<&ProjectSheetSet>,
+) -> Result<NotebookScan, String> {
+    let (scan, texts) = read_notebook_texts(&inputs.project_dir)?;
     let parts = inputs
         .design
         .as_ref()
-        .zip(set.as_ref())
+        .zip(set)
         .and_then(|(design, set)| part_index(design, set));
     // Only a design read whole resolves references: a part on a sheet that
     // could not be read would wrongly read as deleted.
     let design = parts
         .as_ref()
-        .and(set.as_ref())
+        .and(set)
         .and_then(|set| notebook_references::read_design(set, &inputs.project_dir))
         .map(Arc::new);
     let references = design
