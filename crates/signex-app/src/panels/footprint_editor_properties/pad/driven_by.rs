@@ -15,8 +15,8 @@ use signex_widgets::{Label, button, text};
 use super::super::super::{FootprintEditorPanelContext, PanelMsg, PanelPalette, form_look};
 use super::form::PadEditTarget;
 use crate::library::editor::footprint::{
-    PadAttribute, PadInstance, PadPatternKind, PadScope, PadSketchSource, ScopeMargin,
-    ScopeNumber, ScopeValue, ScopeValues,
+    PadAttribute, PadInstance, PadPatternKind, PadScope, PadSketchSource, ScopeMargin, ScopeNumber,
+    ScopeValue, ScopeValues,
 };
 use crate::styles::tokens::resolve;
 use crate::styles::{Spacing, TypeScale};
@@ -241,14 +241,14 @@ fn scope_section<'a>(
         section = section.push(reset_all_row(held, inks, i18n));
     }
     section = section.push(cells(
-            [
-                t!(i18n, ids::PROPERTIES_FP_PAD_SCOPE_ATTRIBUTE).into(),
-                pad_title.into(),
-                t!(i18n, ids::PROPERTIES_FP_PAD_SCOPE_SKETCH).into(),
-                t!(i18n, ids::PROPERTIES_FP_PAD_SCOPE_SCOPE).into(),
-            ],
-            [inks.label; 4],
-        ));
+        [
+            t!(i18n, ids::PROPERTIES_FP_PAD_SCOPE_ATTRIBUTE).into(),
+            pad_title.into(),
+            t!(i18n, ids::PROPERTIES_FP_PAD_SCOPE_SKETCH).into(),
+            t!(i18n, ids::PROPERTIES_FP_PAD_SCOPE_SCOPE).into(),
+        ],
+        [inks.label; 4],
+    ));
     for (attr, scope) in scope_rows(instance) {
         let ink = if scope == Scope::ThisPad {
             inks.this_pad
@@ -277,7 +277,11 @@ fn scope_section<'a>(
             Row::<Element<'a, PanelMsg>>::new()
                 .align_y(iced::Alignment::Center)
                 .push(container(table_row).width(Length::Fill).boxed())
-                .push(reset_button(Some(attr), t!(i18n, ids::PROPERTIES_FP_PAD_SCOPE_RESET), ink))
+                .push(reset_button(
+                    Some(attr),
+                    t!(i18n, ids::PROPERTIES_FP_PAD_SCOPE_RESET),
+                    ink,
+                ))
                 .boxed()
         } else {
             table_row
@@ -383,7 +387,8 @@ fn cells<'a>(content: [Label<'a>; 4], inks: [Color; 4]) -> Element<'a, PanelMsg>
             text(content)
                 .size(TS.caption)
                 .color(ink)
-                .width(Length::FillPortion(portion)),
+                .width(Length::FillPortion(portion))
+                .boxed(),
         );
     }
     container(row)

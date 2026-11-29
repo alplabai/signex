@@ -68,7 +68,7 @@ impl Signex {
                 }),
             SketchFixMsg::JumpToPadClicked { entity } => {
                 self.send_to_footprint_editor(FootprintEditorMsg::PadLink(
-                    crate::library::editor::footprint::state::PadLinkMsg::PadLinkPressed { entity },
+                    crate::library::editor::footprint::PadLinkMsg::PadLinkPressed { entity },
                 ))
             }
         })

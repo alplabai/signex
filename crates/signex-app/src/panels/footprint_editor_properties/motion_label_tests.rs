@@ -88,8 +88,14 @@ fn each_class_names_the_object_and_how_it_moves() {
     let line = entity(EntityNameKind::Line, 3);
     let diagonal = std::f64::consts::FRAC_1_SQRT_2;
     let cases = [
-        (motion(point, MotionKind::SlideX, None), "Point 2: slides along X"),
-        (motion(point, MotionKind::SlideY, None), "Point 2: slides along Y"),
+        (
+            motion(point, MotionKind::SlideX, None),
+            "Point 2: slides along X",
+        ),
+        (
+            motion(point, MotionKind::SlideY, None),
+            "Point 2: slides along Y",
+        ),
         (
             motion(
                 point,

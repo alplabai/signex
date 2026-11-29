@@ -15,7 +15,7 @@ use super::super::body::Ctx;
 use super::view_linked_pad;
 use crate::app::{FootprintDocument, Signex, TabInfo, TabKind};
 use crate::layout_probe::{lay_out_texts, messages_on_click};
-use crate::library::editor::footprint::state::LinkedPad;
+use crate::library::editor::footprint::LinkedPad;
 use crate::panels::{
     FootprintEditorPanelContext, FootprintModeKind, PanelMsg, PanelPalette, SketchFixMsg,
 };

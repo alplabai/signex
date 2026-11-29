@@ -112,7 +112,10 @@ fn patterned_count(
     solve: &FullSolveOutput,
     row: &ProfileRoleRow,
 ) -> Option<usize> {
-    if matches!(row.role, SketchRole::BoardOutline | SketchRole::ComponentAnchor) {
+    if matches!(
+        row.role,
+        SketchRole::BoardOutline | SketchRole::ComponentAnchor
+    ) {
         return None;
     }
     profile_place_count(sketch, solve, row.seed, row.role.target()?)

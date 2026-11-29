@@ -269,13 +269,18 @@ fn failed_split_leaves_sketch_byte_identical() {
         kind: ConstraintKind::Horizontal { line },
         suppressed: false,
     });
-    sketch.arrays.push(Array { id: ArrayId::new(), kind: ArrayKind::Linear {
-        source: line,
-        count_expr: "2".into(),
-        dx_expr: "1".into(),
-        dy_expr: "0".into(),
-        depopulation: None,
-    }, numbering: NumberingScheme::default(), suppressed_pads: Default::default() });
+    sketch.arrays.push(Array {
+        id: ArrayId::new(),
+        kind: ArrayKind::Linear {
+            source: line,
+            count_expr: "2".into(),
+            dx_expr: "1".into(),
+            dy_expr: "0".into(),
+            depopulation: None,
+        },
+        numbering: NumberingScheme::default(),
+        suppressed_pads: Default::default(),
+    });
     let plane = sketch.entities[0].plane;
     let pad_point = SketchEntityId::new();
     let mut pad_entity = Entity::new(pad_point, plane, EntityKind::Point { x: 20.0, y: 20.0 });

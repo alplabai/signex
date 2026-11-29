@@ -3,8 +3,8 @@
 //! the kept instances one after another. This is the one place that decides
 //! it; the Properties previews and the Renumber Pads tool (#3256) read it.
 
-pub use signex_sketch::array::SuppressedPads;
 use signex_sketch::array::GridSweep;
+pub use signex_sketch::array::SuppressedPads;
 
 use super::preview::ArrayPreview;
 
@@ -147,7 +147,11 @@ mod tests {
         for c in &mut all {
             c.number = (c.i * 3 + c.j + 1).to_string();
         }
-        let closed = numbered_by(SuppressedPads::CloseUp, &ArrayPreview::Instances(all), sweep);
+        let closed = numbered_by(
+            SuppressedPads::CloseUp,
+            &ArrayPreview::Instances(all),
+            sweep,
+        );
         let ArrayPreview::Instances(closed) = closed else {
             unreachable!()
         };

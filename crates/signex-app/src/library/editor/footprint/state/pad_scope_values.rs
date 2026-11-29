@@ -233,13 +233,18 @@ mod tests {
             ..PadAttr::default()
         });
         sketch.entities.push(point);
-        sketch.arrays.push(Array { id: ArrayId::new(), kind: ArrayKind::Linear {
-            source,
-            count_expr: "3".into(),
-            dx_expr: "2mm".into(),
-            dy_expr: "0mm".into(),
-            depopulation: None,
-        }, numbering: NumberingScheme::default(), suppressed_pads: Default::default() });
+        sketch.arrays.push(Array {
+            id: ArrayId::new(),
+            kind: ArrayKind::Linear {
+                source,
+                count_expr: "3".into(),
+                dx_expr: "2mm".into(),
+                dy_expr: "0mm".into(),
+                depopulation: None,
+            },
+            numbering: NumberingScheme::default(),
+            suppressed_pads: Default::default(),
+        });
         let mut fp = Footprint::empty("t");
         fp.sketch = Some(sketch);
         let mut state = FootprintEditorState::empty();

@@ -50,8 +50,5 @@ pub enum SketchFixMsg {
     JumpToPadClicked { entity: SketchEntityId },
     /// The Name field of a row of the Bake as list was typed in (mockup row
     /// 219): the pad of the profile through `seed` takes `value`.
-    ProfilePadNameEdited {
-        seed: SketchEntityId,
-        value: String,
-    },
+    ProfilePadNameEdited { seed: SketchEntityId, value: String },
 }

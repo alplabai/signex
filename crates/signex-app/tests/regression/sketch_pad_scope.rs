@@ -282,7 +282,9 @@ fn a_lit_this_pad_applies_without_asking() {
     assert_eq!(doc.history.undo_len(), undo_before + 1);
     let sketch = doc.primitive().sketch.as_ref().unwrap();
     assert_eq!(
-        sketch.override_for(array, 2, 0).and_then(|o| o.net.as_deref()),
+        sketch
+            .override_for(array, 2, 0)
+            .and_then(|o| o.net.as_deref()),
         Some("GND")
     );
     assert_eq!(nets(doc.primitive()), expected(&["3"]));
@@ -298,7 +300,14 @@ fn a_lit_all_pads_applies_to_every_instance_without_asking() {
 
     let doc = editor(&app, &path);
     assert!(doc.state.pad_scope.is_none(), "no question");
-    assert!(doc.primitive().sketch.as_ref().unwrap().pad_overrides.is_empty());
+    assert!(
+        doc.primitive()
+            .sketch
+            .as_ref()
+            .unwrap()
+            .pad_overrides
+            .is_empty()
+    );
     assert_eq!(nets(doc.primitive()), expected(&["1", "2", "3", "4"]));
 }
 
@@ -327,7 +336,10 @@ fn nothing_lit_asks_and_the_switch_changes_no_stored_data() {
 /// instance back its pattern's value, one undo step each.
 #[test]
 fn reset_gives_an_instance_back_its_pattern_value() {
-    for reset in [None, Some(signex_app::library::editor::footprint::PadAttribute::Designator)] {
+    for reset in [
+        None,
+        Some(signex_app::library::editor::footprint::PadAttribute::Designator),
+    ] {
         let (mut app, path, array) = open("scope-reset");
         set_net(&mut app, &path, "3", "GND");
         answer(&mut app, &path, PadScope::ThisPad);

@@ -91,7 +91,8 @@ fn bake_as_list<'a>(
             .spacing(SP.s),
         )
         .padding([SP.xs, SP.m])
-        .width(Length::Fill),
+        .width(Length::Fill)
+        .boxed(),
     );
     let ink = theme_ext::text_primary(tokens);
     for (index, profile) in fp.profile_roles.iter().enumerate() {
@@ -124,10 +125,7 @@ fn bake_as_list<'a>(
         col = col.push(
             container(
                 row![
-                    cell(
-                        profile_name_plain(cx, index + 1, profile),
-                        5
-                    ),
+                    cell(profile_name_plain(cx, index + 1, profile), 5),
                     cell(number.clone(), 2),
                     name_input,
                     cell(bakes_as, 3),
@@ -136,10 +134,14 @@ fn bake_as_list<'a>(
                 .align_y(iced::Alignment::Center),
             )
             .padding([SP.xs, SP.m])
-            .width(Length::Fill),
+            .width(Length::Fill)
+            .boxed(),
         );
     }
-    col.push(caption(t!(i18n, ids::EDITORS_SKETCH_BAKE_LIST_CAPTION), tokens))
+    col.push(caption(
+        t!(i18n, ids::EDITORS_SKETCH_BAKE_LIST_CAPTION),
+        tokens,
+    ))
 }
 
 /// The profile's own name for the list: "Pad 1 profile · 4 edges".

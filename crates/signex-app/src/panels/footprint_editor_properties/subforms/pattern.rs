@@ -685,7 +685,9 @@ fn numbering_rows<'a>(
     rows.extend(super::pattern_suppressed::suppressed_pads_rows(
         pattern, tokens, i18n,
     ));
-    rows.extend(super::pattern_suppressed::suppressed_row(pattern, tokens, i18n));
+    rows.extend(super::pattern_suppressed::suppressed_row(
+        pattern, tokens, i18n,
+    ));
     let skip_row = field_row(
         UserText::new(String::new()),
         check(

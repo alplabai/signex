@@ -61,22 +61,32 @@ fn fixture() -> Fixture {
     });
     let polar = ArrayId::new();
     let linear = ArrayId::new();
-    sketch.arrays.push(Array { id: polar, kind: ArrayKind::Polar {
-        source,
-        center: centre,
-        count_expr: "4".into(),
-        sweep_angle_expr: "360deg".into(),
-        depopulation: None,
-    }, numbering: NumberingScheme::default(), suppressed_pads: Default::default() });
+    sketch.arrays.push(Array {
+        id: polar,
+        kind: ArrayKind::Polar {
+            source,
+            center: centre,
+            count_expr: "4".into(),
+            sweep_angle_expr: "360deg".into(),
+            depopulation: None,
+        },
+        numbering: NumberingScheme::default(),
+        suppressed_pads: Default::default(),
+    });
     // The linear array's own source starts at the centre; linking it to the
     // polar array points it at the innermost source.
-    sketch.arrays.push(Array { id: linear, kind: ArrayKind::Linear {
-        source: centre,
-        count_expr: "3".into(),
-        dx_expr: "5mm".into(),
-        dy_expr: "0mm".into(),
-        depopulation: None,
-    }, numbering: NumberingScheme::default(), suppressed_pads: Default::default() });
+    sketch.arrays.push(Array {
+        id: linear,
+        kind: ArrayKind::Linear {
+            source: centre,
+            count_expr: "3".into(),
+            dx_expr: "5mm".into(),
+            dy_expr: "0mm".into(),
+            depopulation: None,
+        },
+        numbering: NumberingScheme::default(),
+        suppressed_pads: Default::default(),
+    });
     Fixture {
         sketch,
         source,
@@ -184,13 +194,18 @@ fn a_mirror_of_a_pattern_of_a_pattern_is_allowed() {
     assert_eq!(f.sketch.innermost_source(mirror), Some(f.source));
     // A further array may repeat the mirror.
     let outer = ArrayId::new();
-    f.sketch.arrays.push(Array { id: outer, kind: ArrayKind::Linear {
-        source: f.source,
-        count_expr: "2".into(),
-        dx_expr: "0mm".into(),
-        dy_expr: "20mm".into(),
-        depopulation: None,
-    }, numbering: NumberingScheme::default(), suppressed_pads: Default::default() });
+    f.sketch.arrays.push(Array {
+        id: outer,
+        kind: ArrayKind::Linear {
+            source: f.source,
+            count_expr: "2".into(),
+            dx_expr: "0mm".into(),
+            dy_expr: "20mm".into(),
+            depopulation: None,
+        },
+        numbering: NumberingScheme::default(),
+        suppressed_pads: Default::default(),
+    });
     f.sketch.set_pattern_source(outer, mirror).unwrap();
     assert!(f.sketch.remove_pattern_mirror(mirror));
     assert!(!f.sketch.remove_pattern_mirror(mirror));

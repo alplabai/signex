@@ -46,7 +46,10 @@ pub(super) fn constraint_label(naming: &ConstraintNaming, i18n: &I18n) -> String
     match &naming.value {
         Some(value) => i18n.message_plain(
             ids::EDITORS_FP_PROPS_CONSTRAINT_VALUE,
-            &[("kind", Arg::from(kind)), ("value", Arg::from(value.clone()))],
+            &[
+                ("kind", Arg::from(kind)),
+                ("value", Arg::from(value.clone())),
+            ],
         ),
         None => kind,
     }
@@ -77,7 +80,9 @@ pub fn conflict_rows(
             if let Some(oc) = over_constraints.iter().find(|oc| oc.constraint_id == id) {
                 return Some(row(&oc.naming, oc.focus_entity_id));
             }
-            let rc = rejected_conflicts.iter().find(|rc| rc.constraint_id == id)?;
+            let rc = rejected_conflicts
+                .iter()
+                .find(|rc| rc.constraint_id == id)?;
             Some(row(&rc.naming, rc.focus_entity_id))
         })
         .collect()

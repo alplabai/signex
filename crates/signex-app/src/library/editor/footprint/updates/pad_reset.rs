@@ -158,7 +158,10 @@ mod tests {
             ..PadAttrOverride::default()
         };
         reset_attribute(&mut held, PadAttribute::Paste, &base());
-        let kept = held.stack.as_ref().expect("the thermal relief still differs");
+        let kept = held
+            .stack
+            .as_ref()
+            .expect("the thermal relief still differs");
         assert_eq!(kept.paste_top_enabled, base().paste_top_enabled);
         assert_ne!(kept.thermal_relief, base().thermal_relief);
         reset_attribute(&mut held, PadAttribute::ThermalRelief, &base());

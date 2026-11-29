@@ -80,7 +80,12 @@ impl Sketch {
 
     fn pattern(&mut self, kind: ArrayKind) -> ArrayId {
         let id = ArrayId::new();
-        self.data.arrays.push(Array { id, kind, numbering: NumberingScheme::default(), suppressed_pads: Default::default() });
+        self.data.arrays.push(Array {
+            id,
+            kind,
+            numbering: NumberingScheme::default(),
+            suppressed_pads: Default::default(),
+        });
         id
     }
 
@@ -700,7 +705,11 @@ fn a_two_by_three_hole_pattern_bakes_six_holes_where_the_grid_puts_them() {
         .unwrap();
     let count = |seed, kind| profile_place_count(&s.data, &solve, seed, kind);
     assert_eq!(count(hole, BakedKind::MountingHoles), Some(6));
-    assert_eq!(count(alone, BakedKind::MountingHoles), None, "no pattern repeats it");
+    assert_eq!(
+        count(alone, BakedKind::MountingHoles),
+        None,
+        "no pattern repeats it"
+    );
 }
 
 fn polar(source: SketchEntityId, center: SketchEntityId, count: &str) -> ArrayKind {

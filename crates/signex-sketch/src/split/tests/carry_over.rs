@@ -467,28 +467,43 @@ fn references_line(c: &Constraint, line: SketchEntityId) -> bool {
 #[test]
 fn array_source_and_polar_center_retarget_to_line_a() {
     let (mut sketch, line, ..) = line_sketch((0.0, 0.0), (10.0, 0.0));
-    sketch.arrays.push(Array { id: ArrayId::new(), kind: ArrayKind::Linear {
-        source: line,
-        count_expr: "2".into(),
-        dx_expr: "1".into(),
-        dy_expr: "0".into(),
-        depopulation: None,
-    }, numbering: NumberingScheme::default(), suppressed_pads: Default::default() });
-    sketch.arrays.push(Array { id: ArrayId::new(), kind: ArrayKind::Grid {
-        source: line,
-        nx_expr: "2".into(),
-        ny_expr: "2".into(),
-        dx_expr: "1".into(),
-        dy_expr: "1".into(),
-        depopulation: None,
-    }, numbering: NumberingScheme::default(), suppressed_pads: Default::default() });
-    sketch.arrays.push(Array { id: ArrayId::new(), kind: ArrayKind::Polar {
-        source: line,
-        center: line,
-        count_expr: "4".into(),
-        sweep_angle_expr: "360".into(),
-        depopulation: None,
-    }, numbering: NumberingScheme::default(), suppressed_pads: Default::default() });
+    sketch.arrays.push(Array {
+        id: ArrayId::new(),
+        kind: ArrayKind::Linear {
+            source: line,
+            count_expr: "2".into(),
+            dx_expr: "1".into(),
+            dy_expr: "0".into(),
+            depopulation: None,
+        },
+        numbering: NumberingScheme::default(),
+        suppressed_pads: Default::default(),
+    });
+    sketch.arrays.push(Array {
+        id: ArrayId::new(),
+        kind: ArrayKind::Grid {
+            source: line,
+            nx_expr: "2".into(),
+            ny_expr: "2".into(),
+            dx_expr: "1".into(),
+            dy_expr: "1".into(),
+            depopulation: None,
+        },
+        numbering: NumberingScheme::default(),
+        suppressed_pads: Default::default(),
+    });
+    sketch.arrays.push(Array {
+        id: ArrayId::new(),
+        kind: ArrayKind::Polar {
+            source: line,
+            center: line,
+            count_expr: "4".into(),
+            sweep_angle_expr: "360".into(),
+            depopulation: None,
+        },
+        numbering: NumberingScheme::default(),
+        suppressed_pads: Default::default(),
+    });
 
     let result = split_line(&mut sketch, line, 0.5).unwrap();
 

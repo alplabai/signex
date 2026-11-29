@@ -68,15 +68,16 @@ pub(in crate::panels::footprint_editor_properties) fn view_pad_form<'a>(
 /// a placed pad's form.
 fn pin_hint<'a>(tokens: &ThemeTokens, i18n: &signex_i18n::I18n) -> Element<'a, PanelMsg> {
     use crate::styles::{Spacing, TypeScale};
+    use iced::Widget as _;
     let line = signex_widgets::text(signex_i18n::t!(
         i18n,
         signex_i18n::ids::EDITORS_ROLE_PATTERN_PIN_HINT
     ))
     .size(TypeScale::DEFAULT.caption)
-    .color(crate::styles::tokens::resolve(tokens).ink4);
-    Element::from(
-        iced::widget::container(line)
-            .padding([Spacing::DEFAULT.s, Spacing::DEFAULT.m])
-            .width(iced::Length::Fill),
-    )
+    .color(crate::styles::tokens::resolve(tokens).ink4)
+    .boxed();
+    iced::widget::container(line)
+        .padding([Spacing::DEFAULT.s, Spacing::DEFAULT.m])
+        .width(iced::Length::Fill)
+        .boxed()
 }

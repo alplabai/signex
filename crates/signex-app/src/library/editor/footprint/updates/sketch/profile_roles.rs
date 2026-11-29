@@ -81,15 +81,10 @@ pub(in crate::library::editor::footprint::updates) fn set_pad_name(
     seed: SketchEntityId,
     name: String,
 ) {
-    let Some(centre) = editor
-        .primitive()
-        .sketch
-        .as_ref()
-        .and_then(|sketch| {
-            let profile = profile_of(sketch, seed)?;
-            profile_pad(sketch, &profile).map(|entity| entity.id)
-        })
-    else {
+    let Some(centre) = editor.primitive().sketch.as_ref().and_then(|sketch| {
+        let profile = profile_of(sketch, seed)?;
+        profile_pad(sketch, &profile).map(|entity| entity.id)
+    }) else {
         return;
     };
     editor.record_edit(Some(("pad_name", seed.0.as_u128())), |editor| {

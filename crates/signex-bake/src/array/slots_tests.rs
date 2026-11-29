@@ -31,7 +31,12 @@ fn sketch_with(
             .push(Entity::new(id, plane, EntityKind::Point { x, y }));
     }
     let id = ArrayId::new();
-    sketch.arrays.push(Array { id, kind: kind(source, center), numbering: NumberingScheme::default(), suppressed_pads: Default::default() });
+    sketch.arrays.push(Array {
+        id,
+        kind: kind(source, center),
+        numbering: NumberingScheme::default(),
+        suppressed_pads: Default::default(),
+    });
     (sketch, id)
 }
 

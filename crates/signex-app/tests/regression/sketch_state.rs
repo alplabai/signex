@@ -29,17 +29,22 @@ fn grid_depopulation_round_trips_suppressed_instances_through_app_layer() {
     use signex_sketch::array::{Array, ArrayId, ArrayKind, GridDepopulation, NumberingScheme};
     use signex_sketch::id::SketchEntityId;
 
-    let a = Array { id: ArrayId::new(), kind: ArrayKind::Grid {
-        source: SketchEntityId::new(),
-        nx_expr: "3".into(),
-        ny_expr: "3".into(),
-        dx_expr: "1mm".into(),
-        dy_expr: "1mm".into(),
-        depopulation: Some(GridDepopulation {
-            mask_expr: String::new(),
-            suppressed_instances: vec![(0, 0), (1, 1)],
-        }),
-    }, numbering: NumberingScheme::default(), suppressed_pads: Default::default() };
+    let a = Array {
+        id: ArrayId::new(),
+        kind: ArrayKind::Grid {
+            source: SketchEntityId::new(),
+            nx_expr: "3".into(),
+            ny_expr: "3".into(),
+            dx_expr: "1mm".into(),
+            dy_expr: "1mm".into(),
+            depopulation: Some(GridDepopulation {
+                mask_expr: String::new(),
+                suppressed_instances: vec![(0, 0), (1, 1)],
+            }),
+        },
+        numbering: NumberingScheme::default(),
+        suppressed_pads: Default::default(),
+    };
     let s = toml::to_string(&a).unwrap();
     let back: Array = toml::from_str(&s).unwrap();
     assert_eq!(a, back);

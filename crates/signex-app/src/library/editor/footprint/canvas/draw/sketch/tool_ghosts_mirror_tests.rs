@@ -154,14 +154,19 @@ fn a_picked_pattern_draws_its_mirrored_instances() {
             radius: 0.5,
         },
     ));
-    let mut array = Array { id: ArrayId::new(), kind: ArrayKind::Grid {
-        source: hole,
-        nx_expr: "3".into(),
-        ny_expr: "1".into(),
-        dx_expr: "1mm".into(),
-        dy_expr: "1mm".into(),
-        depopulation: None,
-    }, numbering: NumberingScheme::default(), suppressed_pads: Default::default() };
+    let mut array = Array {
+        id: ArrayId::new(),
+        kind: ArrayKind::Grid {
+            source: hole,
+            nx_expr: "3".into(),
+            ny_expr: "1".into(),
+            dx_expr: "1mm".into(),
+            dy_expr: "1mm".into(),
+            depopulation: None,
+        },
+        numbering: NumberingScheme::default(),
+        suppressed_pads: Default::default(),
+    };
     assert!(array.kind.set_instance_suppressed(2, 0, true));
     let pattern = array.id;
     d.sketch.arrays.push(array);
@@ -188,7 +193,12 @@ fn a_picked_pattern_draws_its_mirrored_instances() {
 
 /// `d` with `kind` added as a pattern, solved into `state`; the pattern's id.
 fn with_pattern(d: &mut Drawing, kind: ArrayKind) -> (ArrayId, FootprintEditorState) {
-    let array = Array { id: ArrayId::new(), kind, numbering: NumberingScheme::default(), suppressed_pads: Default::default() };
+    let array = Array {
+        id: ArrayId::new(),
+        kind,
+        numbering: NumberingScheme::default(),
+        suppressed_pads: Default::default(),
+    };
     let id = array.id;
     d.sketch.arrays.push(array);
     let params = signex_sketch::parameter::resolve(&d.sketch.parameters).expect("resolves");

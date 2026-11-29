@@ -131,7 +131,9 @@ fn a_1_8_build_refuses_close_up_by_name() {
         "this build reads it"
     );
     assert_eq!(
-        FOOTPRINT_FILE_VERSION.read(Some(SNXFPT_FORMAT_V1_8)).as_deref(),
+        FOOTPRINT_FILE_VERSION
+            .read(Some(SNXFPT_FORMAT_V1_8))
+            .as_deref(),
         Ok(SNXFPT_FORMAT_V1_8),
         "and still reads 1.8"
     );

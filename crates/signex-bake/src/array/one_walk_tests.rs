@@ -64,7 +64,12 @@ fn fixture(kind: impl Fn(SketchEntityId, SketchEntityId) -> ArrayKind) -> Fixtur
         },
     ));
     let array = ArrayId::new();
-    sketch.arrays.push(Array { id: array, kind: kind(source, centre), numbering: NumberingScheme::default(), suppressed_pads: Default::default() });
+    sketch.arrays.push(Array {
+        id: array,
+        kind: kind(source, centre),
+        numbering: NumberingScheme::default(),
+        suppressed_pads: Default::default(),
+    });
     Fixture { sketch, array }
 }
 

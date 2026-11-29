@@ -48,11 +48,7 @@ pub(super) fn classify(
 
 /// Where point `id` is at the solve: its state, else the sketch (a fixed
 /// or frozen point keeps its coordinates).
-fn position(
-    id: SketchEntityId,
-    result: &SolveResult,
-    sketch: &SketchData,
-) -> Option<(f64, f64)> {
+fn position(id: SketchEntityId, result: &SolveResult, sketch: &SketchData) -> Option<(f64, f64)> {
     if let Some(&(x, y)) = result.index.points.get(&id) {
         return Some((*result.state.get(x)?, *result.state.get(y)?));
     }
@@ -164,12 +160,10 @@ fn rigid_pivot(
     at: &impl Fn(SketchEntityId) -> Option<(f64, f64)>,
 ) -> Option<SketchEntityId> {
     let moved = |id: SketchEntityId| moves.iter().any(|m| m.entity == id);
-    let partners = lines(sketch).filter_map(|(_, start, end)| {
-        match (moved(start), moved(end)) {
-            (true, false) => Some(end),
-            (false, true) => Some(start),
-            _ => None,
-        }
+    let partners = lines(sketch).filter_map(|(_, start, end)| match (moved(start), moved(end)) {
+        (true, false) => Some(end),
+        (false, true) => Some(start),
+        _ => None,
     });
     let points = sketch.entities.iter().filter_map(|e| match e.kind {
         EntityKind::Point { .. } if !moved(e.id) => Some(e.id),

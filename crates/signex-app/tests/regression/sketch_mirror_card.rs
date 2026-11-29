@@ -290,13 +290,18 @@ fn pad_row(d: &mut Drawing) -> ArrayId {
         size_y_expr: "0.5mm".into(),
         ..PadAttr::default()
     });
-    let row = Array { id: ArrayId::new(), kind: ArrayKind::Linear {
-        source: pad,
-        count_expr: "2".into(),
-        dx_expr: "0mm".into(),
-        dy_expr: "2mm".into(),
-        depopulation: None,
-    }, numbering: NumberingScheme::default(), suppressed_pads: Default::default() };
+    let row = Array {
+        id: ArrayId::new(),
+        kind: ArrayKind::Linear {
+            source: pad,
+            count_expr: "2".into(),
+            dx_expr: "0mm".into(),
+            dy_expr: "2mm".into(),
+            depopulation: None,
+        },
+        numbering: NumberingScheme::default(),
+        suppressed_pads: Default::default(),
+    };
     let row_id = row.id;
     d.sketch.arrays.push(row);
     row_id

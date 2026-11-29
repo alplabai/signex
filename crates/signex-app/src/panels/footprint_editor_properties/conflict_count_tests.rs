@@ -23,10 +23,9 @@ use super::conflicts::conflict_rows;
 use crate::app::{FootprintDocument, Signex, TabInfo, TabKind};
 use crate::layout_probe::{LaidOutText, lay_out_texts};
 use crate::library::editor::footprint::sketch_dispatch::apply_sketch_edit;
-use crate::library::editor::footprint::sketch_mode::{SketchCanvasMsg, SketchEdit};
 use crate::library::editor::footprint::sketch_mode::value_edit::conflicting_constraints;
-use crate::library::editor::footprint::state::sketch_overlay::ValueTarget;
-use crate::library::editor::footprint::updates::apply_footprint_primitive_edit;
+use crate::library::editor::footprint::sketch_mode::{SketchCanvasMsg, SketchEdit};
+use crate::library::editor::footprint::{ValueTarget, apply_footprint_primitive_edit};
 use crate::library::messages::FootprintEditorMsg;
 use crate::panels::{
     BoardSketchProps, FootprintEditorPanelContext, FootprintModeKind, PanelPalette, SketchDof,
@@ -86,7 +85,9 @@ fn conflicted_editor(solve_too: bool) -> FootprintDocument {
     let mut canvas = |msg| {
         apply_footprint_primitive_edit(&mut editor, FootprintEditorMsg::SketchCanvas(msg));
     };
-    canvas(SketchCanvasMsg::ValueEditOpened(ValueTarget::Constraint(second)));
+    canvas(SketchCanvasMsg::ValueEditOpened(ValueTarget::Constraint(
+        second,
+    )));
     canvas(SketchCanvasMsg::ValueTyped('9'));
     canvas(SketchCanvasMsg::ValueCommitted);
     assert!(!editor.state.conflict.is_empty(), "the 9 mm clashed");

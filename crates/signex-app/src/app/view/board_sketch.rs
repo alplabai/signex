@@ -52,7 +52,7 @@ impl Signex {
             tokens,
             &self.ui_state.i18n,
         )
-        .map(|table| table.map(Message::Library));
+        .map(|table| table.map(Message::Library).boxed());
         let above = stack![canvas, menu, self.board_sketch_bar(session)].boxed();
         let docked =
             crate::library::editor::footprint::parameters_table::view::dock_under(above, table);

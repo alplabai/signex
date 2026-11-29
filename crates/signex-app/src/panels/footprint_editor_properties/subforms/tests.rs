@@ -280,14 +280,19 @@ fn grid_ctx_with(
     let mut id = None;
     let sketch = sketch(|plane, s| {
         let source = pad_point(plane, s, None);
-        s.arrays.push(Array { id: ArrayId::new(), kind: ArrayKind::Grid {
-            source,
-            nx_expr: nx_expr.into(),
-            ny_expr: "2".into(),
-            dx_expr: "1.27mm".into(),
-            dy_expr: "2mm".into(),
-            depopulation,
-        }, numbering, suppressed_pads: Default::default() });
+        s.arrays.push(Array {
+            id: ArrayId::new(),
+            kind: ArrayKind::Grid {
+                source,
+                nx_expr: nx_expr.into(),
+                ny_expr: "2".into(),
+                dx_expr: "1.27mm".into(),
+                dy_expr: "2mm".into(),
+                depopulation,
+            },
+            numbering,
+            suppressed_pads: Default::default(),
+        });
         id = Some(source);
     });
     ctx_with(sketch, id.unwrap())
@@ -450,14 +455,19 @@ fn a_refused_number_mask_says_why_under_the_field() {
     let mut source = None;
     let sketch = sketch(|plane, s| {
         let id = pad_point(plane, s, None);
-        s.arrays.push(Array { id: ArrayId::new(), kind: ArrayKind::Grid {
-            source: id,
-            nx_expr: "2".into(),
-            ny_expr: "2".into(),
-            dx_expr: "1.27mm".into(),
-            dy_expr: "2mm".into(),
-            depopulation: None,
-        }, numbering: NumberingScheme::default(), suppressed_pads: Default::default() });
+        s.arrays.push(Array {
+            id: ArrayId::new(),
+            kind: ArrayKind::Grid {
+                source: id,
+                nx_expr: "2".into(),
+                ny_expr: "2".into(),
+                dx_expr: "1.27mm".into(),
+                dy_expr: "2mm".into(),
+                depopulation: None,
+            },
+            numbering: NumberingScheme::default(),
+            suppressed_pads: Default::default(),
+        });
         source = Some(id);
     });
     let source = source.unwrap();
@@ -538,14 +548,19 @@ fn spaced_grid_ctx(dx: &str, dy: &str) -> FootprintEditorPanelContext {
         s.parameters.insert("board_h", "40mm");
         s.parameters.insert("hole_inset", "3.5mm");
         let source = pad_point(plane, s, None);
-        s.arrays.push(Array { id: ArrayId::new(), kind: ArrayKind::Grid {
-            source,
-            nx_expr: "2".into(),
-            ny_expr: "2".into(),
-            dx_expr: dx.into(),
-            dy_expr: dy.into(),
-            depopulation: None,
-        }, numbering: NumberingScheme::default(), suppressed_pads: Default::default() });
+        s.arrays.push(Array {
+            id: ArrayId::new(),
+            kind: ArrayKind::Grid {
+                source,
+                nx_expr: "2".into(),
+                ny_expr: "2".into(),
+                dx_expr: dx.into(),
+                dy_expr: dy.into(),
+                depopulation: None,
+            },
+            numbering: NumberingScheme::default(),
+            suppressed_pads: Default::default(),
+        });
         id = Some(source);
     });
     ctx_with(sketch, id.unwrap())
@@ -608,14 +623,19 @@ fn board_hole_grid_ctx(dx: &str, dy: &str) -> FootprintEditorPanelContext {
         );
         hole.mounting_hole = Some(MountingHoleAttr::default());
         s.entities.push(hole);
-        s.arrays.push(Array { id: ArrayId::new(), kind: ArrayKind::Grid {
-            source: circle,
-            nx_expr: "2".into(),
-            ny_expr: "2".into(),
-            dx_expr: dx.into(),
-            dy_expr: dy.into(),
-            depopulation: None,
-        }, numbering: NumberingScheme::default(), suppressed_pads: Default::default() });
+        s.arrays.push(Array {
+            id: ArrayId::new(),
+            kind: ArrayKind::Grid {
+                source: circle,
+                nx_expr: "2".into(),
+                ny_expr: "2".into(),
+                dx_expr: dx.into(),
+                dy_expr: dy.into(),
+                depopulation: None,
+            },
+            numbering: NumberingScheme::default(),
+            suppressed_pads: Default::default(),
+        });
         id = Some(circle);
     });
     let id = id.unwrap();

@@ -250,10 +250,14 @@ fn push_custom_shape<'a>(
                 Some(PanelMsg::FpEditorEditPadInSketch { pad_idx }),
                 tokens,
             ))
-            .padding([SP.xs, SP.m]),
+            .padding([SP.xs, SP.m])
+            .boxed(),
         );
     }
-    col.push(caption(t!(i18n, ids::EDITORS_PAD_SHAPE_CUSTOM_CAPTION), tokens))
+    col.push(caption(
+        t!(i18n, ids::EDITORS_PAD_SHAPE_CUSTOM_CAPTION),
+        tokens,
+    ))
 }
 
 /// The per-layer copper table: Top, the inner layers and Bottom. Only the

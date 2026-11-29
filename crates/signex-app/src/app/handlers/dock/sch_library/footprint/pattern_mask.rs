@@ -109,14 +109,19 @@ mod tests {
             ..PadAttr::default()
         });
         sketch.entities.push(point);
-        let array = Array { id: ArrayId::new(), kind: ArrayKind::Grid {
-            source,
-            nx_expr: "2".into(),
-            ny_expr: "4".into(),
-            dx_expr: "1mm".into(),
-            dy_expr: "1mm".into(),
-            depopulation: None,
-        }, numbering: NumberingScheme::default(), suppressed_pads: Default::default() };
+        let array = Array {
+            id: ArrayId::new(),
+            kind: ArrayKind::Grid {
+                source,
+                nx_expr: "2".into(),
+                ny_expr: "4".into(),
+                dx_expr: "1mm".into(),
+                dy_expr: "1mm".into(),
+                depopulation: None,
+            },
+            numbering: NumberingScheme::default(),
+            suppressed_pads: Default::default(),
+        };
         let array_id = array.id;
         sketch.arrays.push(array);
         let mut footprint = Footprint::empty("grid");
@@ -236,7 +241,9 @@ mod tests {
         let (mut app, array_id) = app_on_a_grid(&path);
         app.fp_editor_set_array_number_mask(array_id, "4,5".into());
         assert_eq!(suppressed(&app, &path, array_id), vec![(1, 1), (0, 2)]);
-        let undo_before = app.document_state.footprint_editors[&path].history.undo_len();
+        let undo_before = app.document_state.footprint_editors[&path]
+            .history
+            .undo_len();
         let chip = PanelMsg::FpEditorToggleArrayInstance {
             array_id,
             i: 1,

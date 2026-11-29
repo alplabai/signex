@@ -95,7 +95,10 @@ pub(super) fn motion_label(motion: &FreeMotionSummary, cx: Ctx<'_, '_>) -> Local
             )
         }
         MotionKind::Rotate { .. } => {
-            let pivot = motion.pivot.map(|p| object_name(&p, cx)).unwrap_or_default();
+            let pivot = motion
+                .pivot
+                .map(|p| object_name(&p, cx))
+                .unwrap_or_default();
             t!(
                 i18n, ids::SKETCH_DOF_MOTION_ROTATE,
                 "object" => object, "pivot" => pivot
@@ -124,7 +127,9 @@ pub(super) fn object_name(object: &MotionObject, cx: Ctx<'_, '_>) -> String {
                 {
                     return role_label(profile.role, cx.fp.sketch_host, cx.i18n);
                 }
-                Some((index, profile)) => return super::roles::profile_name(cx, index + 1, profile),
+                Some((index, profile)) => {
+                    return super::roles::profile_name(cx, index + 1, profile);
+                }
                 None => entity,
             }
         }

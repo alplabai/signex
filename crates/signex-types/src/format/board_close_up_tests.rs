@@ -55,7 +55,10 @@ fn a_board_pattern_never_writes_suppressed_pads_nor_changes_its_token() {
     let skip = write(&board_with(SuppressedPads::Skip));
     let close_up = write(&board_with(SuppressedPads::CloseUp));
     assert!(!close_up.contains("suppressed_pads"), "{close_up}");
-    assert_eq!(close_up, skip, "the board file is the Skip file, byte for byte");
+    assert_eq!(
+        close_up, skip,
+        "the board file is the Skip file, byte for byte"
+    );
 }
 
 #[test]

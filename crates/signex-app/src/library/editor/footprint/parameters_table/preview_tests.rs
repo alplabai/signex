@@ -261,7 +261,8 @@ fn table_under_a_probe<'a>(
     )
     .on_press(Probe::Canvas)
     .on_scroll(|_| Probe::Canvas);
-    let table = super::view::panel(editor, tokens, i18n).map(|t| t.map(|_| Probe::Table));
+    let table =
+        super::view::panel(editor, tokens, i18n).map(|t| t.map(|_| Probe::Table).boxed());
     super::view::dock_under(canvas.boxed(), table)
 }
 
@@ -329,9 +330,10 @@ fn the_table_docks_under_the_canvas_with_the_mode_bar_above_it() {
                 .push(
                     Space::new()
                         .width(iced::Length::Fill)
-                        .height(iced::Length::Fill),
+                        .height(iced::Length::Fill)
+                        .boxed(),
                 )
-                .push(marker)
+                .push(marker.boxed())
                 .push(footprint_overlay(&editor, &tokens, &i18n))
                 .boxed();
             super::view::dock_under(above, super::view::panel(&editor, &tokens, &i18n))
@@ -419,13 +421,18 @@ fn pad_sketch() -> SketchData {
     });
     sketch.entities.push(point);
     sketch.parameters.insert("pad_w", "0.6mm");
-    sketch.arrays.push(Array { id: ArrayId::new(), kind: ArrayKind::Linear {
-        source: id,
-        count_expr: "3".into(),
-        dx_expr: "2mm".into(),
-        dy_expr: "0mm".into(),
-        depopulation: None,
-    }, numbering: NumberingScheme::default(), suppressed_pads: Default::default() });
+    sketch.arrays.push(Array {
+        id: ArrayId::new(),
+        kind: ArrayKind::Linear {
+            source: id,
+            count_expr: "3".into(),
+            dx_expr: "2mm".into(),
+            dy_expr: "0mm".into(),
+            depopulation: None,
+        },
+        numbering: NumberingScheme::default(),
+        suppressed_pads: Default::default(),
+    });
     sketch
 }
 

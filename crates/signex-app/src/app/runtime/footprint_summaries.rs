@@ -1,4 +1,4 @@
-use crate::library::editor::footprint::state::SketchCanvasText;
+use crate::library::editor::footprint::SketchCanvasText;
 
 pub(super) fn footprint_pad_kind_label(
     pad: &crate::library::editor::footprint::state::EditorPad,

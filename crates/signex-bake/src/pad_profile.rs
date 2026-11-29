@@ -166,7 +166,10 @@ pub(crate) fn refuses_profile(
     };
     match trace_closed_profile(sketch, solve, seed) {
         Ok(vertices) => {
-            let outline: Vec<Point> = vertices.iter().map(|v| Point { x: v[0], y: v[1] }).collect();
+            let outline: Vec<Point> = vertices
+                .iter()
+                .map(|v| Point { x: v[0], y: v[1] })
+                .collect();
             let Some(fault) = outline_fault(&outline) else {
                 return false;
             };

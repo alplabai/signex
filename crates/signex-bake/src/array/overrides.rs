@@ -18,9 +18,9 @@ use signex_sketch::solver::FullSolveOutput;
 use super::links::{Basis, Expansion, Instance};
 use super::numbering::{derive_pad_number, derive_pad_number_2d, derive_swept_pad_number};
 use super::suppressed_pads::closed_up_ranks;
-use signex_sketch::array::{NumberingScheme, SuppressedPads};
 use crate::pad::bake_one_pad;
 use crate::pad_profile::refuses_profile;
+use signex_sketch::array::{NumberingScheme, SuppressedPads};
 
 /// The pad an instance bakes from: `source` with the instance's override,
 /// if it has one, written over it.
@@ -141,9 +141,7 @@ pub(crate) fn bake_instances(
         {
             Some(number) => number,
             None => match &ranks {
-                Some(ranks) => {
-                    number_at_place(basis, ranks[k], &mut ctx, warnings, source.id)
-                }
+                Some(ranks) => number_at_place(basis, ranks[k], &mut ctx, warnings, source.id),
                 None => number_at(basis, instance.flat, &mut ctx, warnings, source.id),
             },
         };

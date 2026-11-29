@@ -48,7 +48,8 @@ pub(super) fn view_linked_pad<'a>(
             text(name)
                 .size(TS.caption)
                 .color(ti(tokens.text))
-                .width(Length::Fill),
+                .width(Length::Fill)
+                .boxed(),
         )
         .push(link(
             t!(i18n, ids::SKETCH_TOOLS_JUMP_TO_PAD),

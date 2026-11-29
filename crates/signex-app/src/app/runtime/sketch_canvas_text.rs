@@ -89,7 +89,10 @@ thread_local! {
 fn count_conflicts(state: &crate::library::editor::footprint::FootprintEditorState) -> usize {
     #[cfg(test)]
     CONFLICT_COUNTS.with(|n| n.set(n.get() + 1));
-    let over = state.last_solve.as_ref().map_or(0, |s| s.over_constraints.len());
+    let over = state
+        .last_solve
+        .as_ref()
+        .map_or(0, |s| s.over_constraints.len());
     crate::panels::conflict_count(over, !state.conflict.is_empty())
 }
 

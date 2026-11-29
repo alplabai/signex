@@ -139,7 +139,10 @@ fn the_place_link_frames_the_gap_until_the_canvas_takes_the_fit() {
     sketch_edit(
         &mut app,
         &path,
-        FootprintEditorMsg::FitConsumed { px_per_mm: 20.0 },
+        FootprintEditorMsg::FitConsumed {
+            px_per_mm: 20.0,
+            offset_px: [0.0, 0.0],
+        },
     );
     assert_eq!(state(&app), (false, None), "a later Fit frames the content");
 }

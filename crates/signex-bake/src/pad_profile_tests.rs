@@ -29,9 +29,7 @@ impl Fixture {
 
     fn add(&mut self, kind: EntityKind) -> SketchEntityId {
         let id = SketchEntityId::new();
-        self.sketch
-            .entities
-            .push(Entity::new(id, self.plane, kind));
+        self.sketch.entities.push(Entity::new(id, self.plane, kind));
         id
     }
 
@@ -195,6 +193,7 @@ fn each_instance_of_a_profile_pattern_bakes_its_own_outline() {
             depopulation: None,
         },
         numbering: NumberingScheme::default(),
+        suppressed_pads: Default::default(),
     });
     let solve = f.solve();
     let (mut out, mut warnings) = (Vec::new(), Vec::new());
@@ -204,8 +203,14 @@ fn each_instance_of_a_profile_pattern_bakes_its_own_outline() {
 
     assert_eq!(out.len(), 3, "{warnings:?}");
     for (i, pad) in out.iter().enumerate() {
-        assert!((pad.position[0] - (0.5 + 5.0 * i as f64)).abs() < 1e-9, "{i}");
-        assert_eq!(pad.shape, out[0].shape, "instance {i} has the source outline");
+        assert!(
+            (pad.position[0] - (0.5 + 5.0 * i as f64)).abs() < 1e-9,
+            "{i}"
+        );
+        assert_eq!(
+            pad.shape, out[0].shape,
+            "instance {i} has the source outline"
+        );
     }
 }
 

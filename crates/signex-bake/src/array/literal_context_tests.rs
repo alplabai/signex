@@ -52,7 +52,12 @@ fn sketch_with(
         EntityKind::Point { x: -1.0, y: 0.0 },
     ));
     let id = ArrayId::new();
-    sketch.arrays.push(Array { id, kind: kind(source, center), numbering: NumberingScheme::default(), suppressed_pads: Default::default() });
+    sketch.arrays.push(Array {
+        id,
+        kind: kind(source, center),
+        numbering: NumberingScheme::default(),
+        suppressed_pads: Default::default(),
+    });
     (sketch, id)
 }
 

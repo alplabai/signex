@@ -60,13 +60,18 @@ fn fixture() -> Fixture {
         suppressed: false,
     });
     let array = ArrayId::new();
-    data.arrays.push(Array { id: array, kind: ArrayKind::Linear {
-        source: a,
-        count_expr: "rows".into(),
-        dx_expr: "pitch".into(),
-        dy_expr: "0mm".into(),
-        depopulation: None,
-    }, numbering: NumberingScheme::default(), suppressed_pads: Default::default() });
+    data.arrays.push(Array {
+        id: array,
+        kind: ArrayKind::Linear {
+            source: a,
+            count_expr: "rows".into(),
+            dx_expr: "pitch".into(),
+            dy_expr: "0mm".into(),
+            depopulation: None,
+        },
+        numbering: NumberingScheme::default(),
+        suppressed_pads: Default::default(),
+    });
     let pad_entity = data.entities[0].id;
     data.entities[0].pad = Some(PadAttr {
         number: "1".into(),

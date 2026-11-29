@@ -467,17 +467,22 @@ fn v_score_hint_with_overrides_round_trip() {
 
 #[test]
 fn linear_array_round_trip() {
-    let a = Array { id: ArrayId::new(), kind: ArrayKind::Linear {
-        source: SketchEntityId::new(),
-        count_expr: "= pin_count / 4".into(),
-        dx_expr: "= pad_pitch".into(),
-        dy_expr: "0mm".into(),
-        depopulation: None,
-    }, numbering: NumberingScheme::LinearIncrement {
-        start_expr: "1".into(),
-        step_expr: "1".into(),
-        sweep: Default::default(),
-    }, suppressed_pads: Default::default() };
+    let a = Array {
+        id: ArrayId::new(),
+        kind: ArrayKind::Linear {
+            source: SketchEntityId::new(),
+            count_expr: "= pin_count / 4".into(),
+            dx_expr: "= pad_pitch".into(),
+            dy_expr: "0mm".into(),
+            depopulation: None,
+        },
+        numbering: NumberingScheme::LinearIncrement {
+            start_expr: "1".into(),
+            step_expr: "1".into(),
+            sweep: Default::default(),
+        },
+        suppressed_pads: Default::default(),
+    };
     let s = toml::to_string(&a).unwrap();
     let back: Array = toml::from_str(&s).unwrap();
     assert_eq!(a, back);
@@ -485,18 +490,23 @@ fn linear_array_round_trip() {
 
 #[test]
 fn grid_array_with_bga_numbering_round_trip() {
-    let a = Array { id: ArrayId::new(), kind: ArrayKind::Grid {
-        source: SketchEntityId::new(),
-        nx_expr: "16".into(),
-        ny_expr: "16".into(),
-        dx_expr: "= ball_pitch".into(),
-        dy_expr: "= ball_pitch".into(),
-        depopulation: None,
-    }, numbering: NumberingScheme::BgaRowCol {
-        skip_letters: true,
-        start_row: 'A',
-        start_col: 1,
-    }, suppressed_pads: Default::default() };
+    let a = Array {
+        id: ArrayId::new(),
+        kind: ArrayKind::Grid {
+            source: SketchEntityId::new(),
+            nx_expr: "16".into(),
+            ny_expr: "16".into(),
+            dx_expr: "= ball_pitch".into(),
+            dy_expr: "= ball_pitch".into(),
+            depopulation: None,
+        },
+        numbering: NumberingScheme::BgaRowCol {
+            skip_letters: true,
+            start_row: 'A',
+            start_col: 1,
+        },
+        suppressed_pads: Default::default(),
+    };
     let s = toml::to_string(&a).unwrap();
     let back: Array = toml::from_str(&s).unwrap();
     assert_eq!(a, back);
@@ -504,17 +514,22 @@ fn grid_array_with_bga_numbering_round_trip() {
 
 #[test]
 fn polar_array_round_trip() {
-    let a = Array { id: ArrayId::new(), kind: ArrayKind::Polar {
-        source: SketchEntityId::new(),
-        center: SketchEntityId::new(),
-        count_expr: "8".into(),
-        sweep_angle_expr: "360deg".into(),
-        depopulation: None,
-    }, numbering: NumberingScheme::LinearIncrement {
-        start_expr: "1".into(),
-        step_expr: "1".into(),
-        sweep: Default::default(),
-    }, suppressed_pads: Default::default() };
+    let a = Array {
+        id: ArrayId::new(),
+        kind: ArrayKind::Polar {
+            source: SketchEntityId::new(),
+            center: SketchEntityId::new(),
+            count_expr: "8".into(),
+            sweep_angle_expr: "360deg".into(),
+            depopulation: None,
+        },
+        numbering: NumberingScheme::LinearIncrement {
+            start_expr: "1".into(),
+            step_expr: "1".into(),
+            sweep: Default::default(),
+        },
+        suppressed_pads: Default::default(),
+    };
     let s = toml::to_string(&a).unwrap();
     let back: Array = toml::from_str(&s).unwrap();
     assert_eq!(a, back);
@@ -523,20 +538,25 @@ fn polar_array_round_trip() {
 #[test]
 fn polar_array_with_depopulation_round_trip() {
     // v0.22 Phase B5 — Polar gains depopulation parity with Grid.
-    let a = Array { id: ArrayId::new(), kind: ArrayKind::Polar {
-        source: SketchEntityId::new(),
-        center: SketchEntityId::new(),
-        count_expr: "8".into(),
-        sweep_angle_expr: "360deg".into(),
-        depopulation: Some(GridDepopulation {
-            mask_expr: "i != 3".into(),
-            suppressed_instances: Vec::new(),
-        }),
-    }, numbering: NumberingScheme::LinearIncrement {
-        start_expr: "1".into(),
-        step_expr: "1".into(),
-        sweep: Default::default(),
-    }, suppressed_pads: Default::default() };
+    let a = Array {
+        id: ArrayId::new(),
+        kind: ArrayKind::Polar {
+            source: SketchEntityId::new(),
+            center: SketchEntityId::new(),
+            count_expr: "8".into(),
+            sweep_angle_expr: "360deg".into(),
+            depopulation: Some(GridDepopulation {
+                mask_expr: "i != 3".into(),
+                suppressed_instances: Vec::new(),
+            }),
+        },
+        numbering: NumberingScheme::LinearIncrement {
+            start_expr: "1".into(),
+            step_expr: "1".into(),
+            sweep: Default::default(),
+        },
+        suppressed_pads: Default::default(),
+    };
     let s = toml::to_string(&a).unwrap();
     let back: Array = toml::from_str(&s).unwrap();
     assert_eq!(a, back);
@@ -544,23 +564,28 @@ fn polar_array_with_depopulation_round_trip() {
 
 #[test]
 fn grid_array_with_corner_depopulation_round_trip() {
-    let a = Array { id: ArrayId::new(), kind: ArrayKind::Grid {
-        source: SketchEntityId::new(),
-        nx_expr: "16".into(),
-        ny_expr: "16".into(),
-        dx_expr: "= ball_pitch".into(),
-        dy_expr: "= ball_pitch".into(),
-        depopulation: Some(GridDepopulation {
-            mask_expr: "!(i == 0 && j == 0) && !(i == nx-1 && j == 0) \
+    let a = Array {
+        id: ArrayId::new(),
+        kind: ArrayKind::Grid {
+            source: SketchEntityId::new(),
+            nx_expr: "16".into(),
+            ny_expr: "16".into(),
+            dx_expr: "= ball_pitch".into(),
+            dy_expr: "= ball_pitch".into(),
+            depopulation: Some(GridDepopulation {
+                mask_expr: "!(i == 0 && j == 0) && !(i == nx-1 && j == 0) \
                         && !(i == 0 && j == ny-1) && !(i == nx-1 && j == ny-1)"
-                .into(),
-            suppressed_instances: Vec::new(),
-        }),
-    }, numbering: NumberingScheme::BgaRowCol {
-        skip_letters: true,
-        start_row: 'A',
-        start_col: 1,
-    }, suppressed_pads: Default::default() };
+                    .into(),
+                suppressed_instances: Vec::new(),
+            }),
+        },
+        numbering: NumberingScheme::BgaRowCol {
+            skip_letters: true,
+            start_row: 'A',
+            start_col: 1,
+        },
+        suppressed_pads: Default::default(),
+    };
     let s = toml::to_string(&a).unwrap();
     let back: Array = toml::from_str(&s).unwrap();
     assert_eq!(a, back);
@@ -572,17 +597,22 @@ fn grid_array_with_suppressed_instances_round_trip() {
     // round trip alongside any mask expression. Empty mask + non-empty
     // suppression list is a valid combination (Properties-panel
     // checkbox-only authoring path).
-    let a = Array { id: ArrayId::new(), kind: ArrayKind::Grid {
-        source: SketchEntityId::new(),
-        nx_expr: "4".into(),
-        ny_expr: "4".into(),
-        dx_expr: "5mm".into(),
-        dy_expr: "5mm".into(),
-        depopulation: Some(GridDepopulation {
-            mask_expr: String::new(),
-            suppressed_instances: vec![(0, 0), (3, 3), (1, 2)],
-        }),
-    }, numbering: NumberingScheme::default(), suppressed_pads: Default::default() };
+    let a = Array {
+        id: ArrayId::new(),
+        kind: ArrayKind::Grid {
+            source: SketchEntityId::new(),
+            nx_expr: "4".into(),
+            ny_expr: "4".into(),
+            dx_expr: "5mm".into(),
+            dy_expr: "5mm".into(),
+            depopulation: Some(GridDepopulation {
+                mask_expr: String::new(),
+                suppressed_instances: vec![(0, 0), (3, 3), (1, 2)],
+            }),
+        },
+        numbering: NumberingScheme::default(),
+        suppressed_pads: Default::default(),
+    };
     let s = toml::to_string(&a).unwrap();
     let back: Array = toml::from_str(&s).unwrap();
     assert_eq!(a, back);
@@ -592,16 +622,21 @@ fn grid_array_with_suppressed_instances_round_trip() {
 fn polar_array_with_suppressed_instances_round_trip() {
     // v0.23 — Polar mirrors Grid's suppression list; entries use
     // `j = 0` since Polar is a 1-D array.
-    let a = Array { id: ArrayId::new(), kind: ArrayKind::Polar {
-        source: SketchEntityId::new(),
-        center: SketchEntityId::new(),
-        count_expr: "8".into(),
-        sweep_angle_expr: "360deg".into(),
-        depopulation: Some(GridDepopulation {
-            mask_expr: String::new(),
-            suppressed_instances: vec![(2, 0), (5, 0)],
-        }),
-    }, numbering: NumberingScheme::default(), suppressed_pads: Default::default() };
+    let a = Array {
+        id: ArrayId::new(),
+        kind: ArrayKind::Polar {
+            source: SketchEntityId::new(),
+            center: SketchEntityId::new(),
+            count_expr: "8".into(),
+            sweep_angle_expr: "360deg".into(),
+            depopulation: Some(GridDepopulation {
+                mask_expr: String::new(),
+                suppressed_instances: vec![(2, 0), (5, 0)],
+            }),
+        },
+        numbering: NumberingScheme::default(),
+        suppressed_pads: Default::default(),
+    };
     let s = toml::to_string(&a).unwrap();
     let back: Array = toml::from_str(&s).unwrap();
     assert_eq!(a, back);
@@ -640,21 +675,26 @@ fn grid_depopulation_default_suppressed_instances_back_compat() {
 
 #[test]
 fn explicit_numbering_round_trip() {
-    let a = Array { id: ArrayId::new(), kind: ArrayKind::Linear {
-        source: SketchEntityId::new(),
-        count_expr: "5".into(),
-        dx_expr: "= pad_pitch".into(),
-        dy_expr: "0mm".into(),
-        depopulation: None,
-    }, numbering: NumberingScheme::Explicit {
-        names: vec![
-            "GND".into(),
-            "VBUS".into(),
-            "D-".into(),
-            "D+".into(),
-            "ID".into(),
-        ],
-    }, suppressed_pads: Default::default() };
+    let a = Array {
+        id: ArrayId::new(),
+        kind: ArrayKind::Linear {
+            source: SketchEntityId::new(),
+            count_expr: "5".into(),
+            dx_expr: "= pad_pitch".into(),
+            dy_expr: "0mm".into(),
+            depopulation: None,
+        },
+        numbering: NumberingScheme::Explicit {
+            names: vec![
+                "GND".into(),
+                "VBUS".into(),
+                "D-".into(),
+                "D+".into(),
+                "ID".into(),
+            ],
+        },
+        suppressed_pads: Default::default(),
+    };
     let s = toml::to_string(&a).unwrap();
     let back: Array = toml::from_str(&s).unwrap();
     assert_eq!(a, back);

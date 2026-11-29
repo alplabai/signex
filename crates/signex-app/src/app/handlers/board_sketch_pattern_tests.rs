@@ -56,14 +56,19 @@ fn hole_pattern_spaced(dx: &str, dy: &str) -> (SketchData, ArrayId) {
     hole.mounting_hole = Some(MountingHoleAttr::default());
     data.entities.push(hole);
     let pattern = ArrayId::new();
-    data.arrays.push(Array { id: pattern, kind: ArrayKind::Grid {
-        source: circle,
-        nx_expr: "2".into(),
-        ny_expr: "2".into(),
-        dx_expr: dx.into(),
-        dy_expr: dy.into(),
-        depopulation: None,
-    }, numbering: NumberingScheme::default(), suppressed_pads: Default::default() });
+    data.arrays.push(Array {
+        id: pattern,
+        kind: ArrayKind::Grid {
+            source: circle,
+            nx_expr: "2".into(),
+            ny_expr: "2".into(),
+            dx_expr: dx.into(),
+            dy_expr: dy.into(),
+            depopulation: None,
+        },
+        numbering: NumberingScheme::default(),
+        suppressed_pads: Default::default(),
+    });
     (data, pattern)
 }
 
@@ -186,7 +191,10 @@ fn the_pattern_section_and_bake_as_count_the_holes_in_both_themes() {
             "Bake as",
             "Profile 1 · 1 edge · pattern of 4",
         ] {
-            assert!(texts.iter().any(|t| t == shown), "{theme:?} {shown:?}: {texts:#?}");
+            assert!(
+                texts.iter().any(|t| t == shown),
+                "{theme:?} {shown:?}: {texts:#?}"
+            );
         }
         assert!(
             !texts.iter().any(|t| t == "Profile 1 · 1 edge"),
@@ -266,7 +274,12 @@ fn a_spacing_bound_to_a_parameter_moves_the_baked_holes_and_each_edit_undoes() {
     let x0 = columns_and_rows(&app).0[0];
     assert_eq!(columns_and_rows(&app).0, [x0, x0 + 5_000]);
 
-    edit_pattern(&mut app, pattern, ArrayParamField::GridDxExpr, "board_w - 2*hole_inset");
+    edit_pattern(
+        &mut app,
+        pattern,
+        ArrayParamField::GridDxExpr,
+        "board_w - 2*hole_inset",
+    );
     assert_eq!(grid_exprs(&app)[2], "board_w - 2*hole_inset");
     assert_eq!(columns_and_rows(&app).0, [x0, x0 + 53_000]);
     assert!(
@@ -282,11 +295,18 @@ fn a_spacing_bound_to_a_parameter_moves_the_baked_holes_and_each_edit_undoes() {
             expr: "70mm".into(),
         }),
     );
-    assert_eq!(columns_and_rows(&app).0, [x0, x0 + 63_000], "board_w moved them");
+    assert_eq!(
+        columns_and_rows(&app).0,
+        [x0, x0 + 63_000],
+        "board_w moved them"
+    );
     assert!(properties_texts(&app).iter().any(|t| t == "63.00 mm"));
 
     send(&mut app, Message::Edit(EditMsg::Undo));
-    assert_eq!(board_sketch_data(&app).parameters.get_raw("board_w"), Some("60mm"));
+    assert_eq!(
+        board_sketch_data(&app).parameters.get_raw("board_w"),
+        Some("60mm")
+    );
     assert_eq!(columns_and_rows(&app).0, [x0, x0 + 53_000]);
 
     send(&mut app, Message::Edit(EditMsg::Undo));
@@ -319,5 +339,9 @@ fn a_two_by_three_count_bakes_six_holes_and_undoes_to_four() {
     send(&mut app, Message::Edit(EditMsg::Undo));
     assert_eq!(grid_exprs(&app)[1], "2");
     assert_eq!(baked_centres(&app).len(), 4);
-    assert!(properties_texts(&app).iter().any(|t| t == "Profile 1 · 1 edge · pattern of 4"));
+    assert!(
+        properties_texts(&app)
+            .iter()
+            .any(|t| t == "Profile 1 · 1 edge · pattern of 4")
+    );
 }

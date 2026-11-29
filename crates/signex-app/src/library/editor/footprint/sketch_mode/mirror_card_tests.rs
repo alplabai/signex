@@ -95,13 +95,18 @@ fn arming_mirror_shows_the_card_with_the_selection_and_the_centerline() {
 fn add_row(editor: &mut FootprintDocument, source: SketchEntityId) -> ArrayId {
     let id = ArrayId::new();
     let sketch = editor.primitive_mut().sketch.as_mut().expect("sketch");
-    sketch.arrays.push(Array { id, kind: ArrayKind::Linear {
-        source,
-        count_expr: "2".into(),
-        dx_expr: "0mm".into(),
-        dy_expr: "2mm".into(),
-        depopulation: None,
-    }, numbering: NumberingScheme::default(), suppressed_pads: Default::default() });
+    sketch.arrays.push(Array {
+        id,
+        kind: ArrayKind::Linear {
+            source,
+            count_expr: "2".into(),
+            dx_expr: "0mm".into(),
+            dy_expr: "2mm".into(),
+            depopulation: None,
+        },
+        numbering: NumberingScheme::default(),
+        suppressed_pads: Default::default(),
+    });
     id
 }
 

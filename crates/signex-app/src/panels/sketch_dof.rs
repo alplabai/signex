@@ -117,7 +117,11 @@ mod tests {
     /// listed once.
     #[test]
     fn the_listed_constraints_are_each_named_once_solve_first() {
-        let (a, b, c) = (ConstraintId::new(), ConstraintId::new(), ConstraintId::new());
+        let (a, b, c) = (
+            ConstraintId::new(),
+            ConstraintId::new(),
+            ConstraintId::new(),
+        );
         assert_eq!(conflict_ids([a, b], [b, c, c]), vec![a, b, c]);
         assert_eq!(conflict_ids([], [c, a]), vec![c, a]);
         assert!(conflict_ids([], []).is_empty());

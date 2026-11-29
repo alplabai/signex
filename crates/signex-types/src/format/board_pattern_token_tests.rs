@@ -81,13 +81,18 @@ impl Fixture {
 }
 
 fn linear(source: SketchEntityId) -> Array {
-    Array { id: ArrayId::new(), kind: ArrayKind::Linear {
-        source,
-        count_expr: "4".into(),
-        dx_expr: "5mm".into(),
-        dy_expr: "0mm".into(),
-        depopulation: None,
-    }, numbering: NumberingScheme::default(), suppressed_pads: Default::default() }
+    Array {
+        id: ArrayId::new(),
+        kind: ArrayKind::Linear {
+            source,
+            count_expr: "4".into(),
+            dx_expr: "5mm".into(),
+            dy_expr: "0mm".into(),
+            depopulation: None,
+        },
+        numbering: NumberingScheme::default(),
+        suppressed_pads: Default::default(),
+    }
 }
 
 fn swept(source: SketchEntityId, sweep: GridSweep) -> Array {

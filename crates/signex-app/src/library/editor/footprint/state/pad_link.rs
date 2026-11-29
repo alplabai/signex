@@ -248,7 +248,12 @@ pub fn driving_profile(
 /// pad (mockup row 219).
 fn profile_pad_edges(sketch: &SketchData, centre: SketchEntityId) -> Option<Vec<SketchEntityId>> {
     use signex_sketch::attr::{CustomPadShape, PadShape};
-    let attr = sketch.entities.iter().find(|e| e.id == centre)?.pad.as_ref()?;
+    let attr = sketch
+        .entities
+        .iter()
+        .find(|e| e.id == centre)?
+        .pad
+        .as_ref()?;
     let PadShape::Custom(CustomPadShape::SketchProfile { source }) = &attr.shape else {
         return None;
     };

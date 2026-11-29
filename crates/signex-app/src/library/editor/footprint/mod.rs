@@ -14,12 +14,12 @@ pub mod body3d;
 pub mod body3d_mint;
 pub mod canvas;
 pub mod context_menu;
+pub(crate) mod custom_shape_prompt;
 pub mod filter_presets;
 pub mod layers;
 pub mod layers_panel;
 pub(crate) mod legacy_silk;
 pub mod move_by_modal;
-pub(crate) mod custom_shape_prompt;
 pub(crate) mod pad_scope_prompt;
 pub(crate) mod pad_shape_warnings;
 pub mod pad_stack_check;
@@ -99,8 +99,8 @@ pub use state::{
     pad_field, pad_field_buffer_key, sketch_pad_field_buffer_key,
 };
 pub use state::{
-    InstanceOverrides, MoveByModal, PadAttribute, PadThermalField, ScopeMargin, ScopeNumber,
-    ScopeValue, ScopeValues,
+    InstanceOverrides, LinkedPad, MoveByModal, PadAttribute, PadThermalField, ScopeMargin,
+    ScopeNumber, ScopeValue, ScopeValues,
 };
 pub(crate) use updates::hold_custom_shape_change;
 pub(crate) use updates::hold_patterned_pad_edit;

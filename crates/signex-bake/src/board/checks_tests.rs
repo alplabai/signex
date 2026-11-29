@@ -268,13 +268,18 @@ fn a_hole_whose_pattern_instance_leaves_the_board_is_named() {
     s.outline(&BOARD);
     let hole = s.circle(40.0, 10.0, 1.5);
     s.get(hole).mounting_hole = Some(MountingHoleAttr::default());
-    s.data.arrays.push(Array { id: ArrayId::new(), kind: ArrayKind::Linear {
-        source: hole,
-        count_expr: "3".into(),
-        dx_expr: "5mm".into(),
-        dy_expr: "0mm".into(),
-        depopulation: None,
-    }, numbering: NumberingScheme::default(), suppressed_pads: Default::default() });
+    s.data.arrays.push(Array {
+        id: ArrayId::new(),
+        kind: ArrayKind::Linear {
+            source: hole,
+            count_expr: "3".into(),
+            dx_expr: "5mm".into(),
+            dy_expr: "0mm".into(),
+            depopulation: None,
+        },
+        numbering: NumberingScheme::default(),
+        suppressed_pads: Default::default(),
+    });
 
     let checks = s.checks();
 
