@@ -89,4 +89,7 @@ define_ids! {
     UPDATE_PCB_ROW_REMOVE_POUR = "update-pcb-row-remove-pour";
     UPDATE_PCB_BLOCKED_POUR_NET = "update-pcb-blocked-pour-net";
     UPDATE_PCB_BLOCKED_NO_OUTLINE = "update-pcb-blocked-no-outline";
+    // #2582 x #2664: a locked pour keeps its Change / Remove row blocked
+    UPDATE_PCB_PROBLEM_POUR_LOCKED = "update-pcb-problem-pour-locked";
+    UPDATE_PCB_BLOCKED_POUR_LOCKED = "update-pcb-blocked-pour-locked";
 }

@@ -12,6 +12,7 @@ use signex_types::zone_pour::POUR_FILL;
 use super::fixture::*;
 use super::net_tests::{execute, parts, placed, synced, wired};
 use super::*;
+use crate::pcb::BoardEngine;
 
 const BLANKET: u128 = 0xb1a;
 
@@ -119,6 +120,67 @@ fn a_pour_the_blanket_no_longer_asks_for_is_removed() {
     execute(&mut design, &list);
     assert!(blanket_pours(&design.board).is_empty());
     assert!(design.diff().rows.is_empty());
+}
+
+/// `poured()` with its blanket pour locked (#2582).
+fn locked_pour() -> (Design, uuid::Uuid) {
+    let mut design = poured();
+    let id = blanket_pours(&design.board)[0].uuid;
+    for zone in design.board.zones.iter_mut().filter(|z| z.uuid == id) {
+        zone.locked = true;
+    }
+    (design, id)
+}
+
+#[test]
+fn a_locked_blanket_pour_survives_update_pcb_with_its_remove_row_blocked() {
+    let (mut design, id) = locked_pour();
+    design.pours = Vec::new();
+    let list = design.diff();
+    let rows = pour_rows(&list);
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].key, EcoKey::RemovePour(id));
+    assert_eq!(rows[0].blocked, Some(EcoBlock::PourLocked));
+    assert!(!rows[0].on, "a blocked row is never ticked");
+    assert!(!list.applies(rows[0]));
+
+    execute(&mut design, &list);
+    let pours = blanket_pours(&design.board);
+    assert_eq!(pours.len(), 1, "the locked pour is kept");
+    assert_eq!(pours[0].uuid, id);
+    assert!(pours[0].locked);
+}
+
+#[test]
+fn a_change_on_a_locked_pour_is_blocked_and_the_other_rows_still_apply() {
+    let (mut design, id) = locked_pour();
+    design.pours = vec![want("VCC", "BottomCopper", 5)];
+    design.parts[0].value = "22k".into();
+    let list = design.diff();
+    let change = pour_rows(&list)[0];
+    assert_eq!(change.key, EcoKey::ChangePour(id));
+    assert_eq!(change.blocked, Some(EcoBlock::PourLocked));
+    assert!(!list.applies(change));
+    let value = list
+        .rows
+        .iter()
+        .find(|r| matches!(&r.change, EcoChange::SetValue { to, .. } if to == "22k"))
+        .expect("the value row");
+    assert!(list.applies(value), "{:?}", list.rows);
+    let engine = BoardEngine::new(design.board.clone(), design.revision);
+    assert_eq!(
+        check(&list, &engine),
+        Ok(()),
+        "one locked pour refuses nothing else"
+    );
+
+    execute(&mut design, &list);
+    let pour = blanket_pours(&design.board)[0];
+    assert_eq!(pour.uuid, id);
+    assert_eq!(pour.net_name, "GND", "the locked pour keeps its net");
+    assert_eq!(pour.priority, 2);
+    let r1 = design.board.footprints.iter().find(|f| f.reference == "R1");
+    assert_eq!(r1.map(|f| f.value.as_str()), Some("22k"));
 }
 
 #[test]

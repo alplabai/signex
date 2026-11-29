@@ -217,3 +217,6 @@ update-pcb-row-change-pour = Pour on { $layer }: { $from } to { $to }
 update-pcb-row-remove-pour = Remove the pour of net { $net } on { $layer }
 update-pcb-blocked-pour-net = Net { $net } is not on the board, and this update does not add it.
 update-pcb-blocked-no-outline = The board has no outline for the pour to cover.
+# #2582: a locked pour's Change / Remove row stays blocked.
+update-pcb-problem-pour-locked = Pour locked
+update-pcb-blocked-pour-locked = The pour is locked. Unlock it to change or remove it.

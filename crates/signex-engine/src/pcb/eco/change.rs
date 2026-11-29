@@ -192,6 +192,9 @@ pub enum EcoBlock {
     PourNetMissing(String),
     /// A Net Blanket pour has no board outline to cover (#2664).
     NoBoardOutline,
+    /// The pour a Change or Remove pour row acts on is locked (#2582): the
+    /// row is never ticked or applied until the pour is unlocked.
+    PourLocked,
 }
 
 /// Something the user should know that is not a row.

@@ -104,7 +104,7 @@ fn pour_rows(list: &EcoChangeList, input: &EcoInput) -> Vec<EcoRow> {
                 to_priority: want.priority,
             };
             let row = EcoRow::new(EcoKey::ChangePour(zone.uuid), EcoGroup::Pours, change, true);
-            rows.push(with_needs(row, needs.clone()));
+            rows.push(unless_locked(zone, with_needs(row, needs.clone())));
         }
     }
     for zone in &board.zones {
@@ -122,14 +122,21 @@ fn pour_rows(list: &EcoChangeList, input: &EcoInput) -> Vec<EcoRow> {
             net: zone.net_name.clone(),
             layer: zone.layer.clone(),
         };
-        rows.push(EcoRow::new(
-            EcoKey::RemovePour(zone.uuid),
-            EcoGroup::Pours,
-            change,
-            true,
-        ));
+        let row = EcoRow::new(EcoKey::RemovePour(zone.uuid), EcoGroup::Pours, change, true);
+        rows.push(unless_locked(zone, row));
     }
     rows
+}
+
+/// `row` blocked when it acts on a locked pour (#2582): a lock guards the
+/// pour from Update PCB too, and a blocked row is never ticked or applied,
+/// so the rest of the list still runs.
+fn unless_locked(zone: &Zone, row: EcoRow) -> EcoRow {
+    if zone.locked {
+        row.blocked(EcoBlock::PourLocked)
+    } else {
+        row
+    }
 }
 
 /// The rows a pour of `net` needs: none for a net the board has and keeps,

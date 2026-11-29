@@ -136,6 +136,7 @@ pub fn blocked_text(why: &EcoBlock) -> String {
             format!("net {net} is not on the board and this update does not add it")
         }
         EcoBlock::NoBoardOutline => "the board has no outline for the pour to cover".into(),
+        EcoBlock::PourLocked => "the pour is locked; unlock it to change or remove it".into(),
     }
 }
 
