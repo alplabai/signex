@@ -156,7 +156,7 @@ pub(super) fn preview_rail<'a>(
             },
             ..Style::default()
         });
-    let body = column![grid::with_tooltip(toggle.boxed(), t!(i18n, tip), tokens)]
+    let body = iced::widget::column![grid::with_tooltip(toggle.boxed(), t!(i18n, tip), tokens)]
         .align_x(iced::Alignment::Center)
         .width(Length::Fill)
         .padding(iced::Padding {
