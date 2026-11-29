@@ -1789,6 +1789,20 @@ Properties **Suppressed constraints** section, switches it on again. Each is one
 the setting is saved with the footprint. A board sketch cannot suppress a
 constraint yet.
 
+**Suppressed pads in a pattern.** A footprint pattern's **Numbering** section
+lists the instances you suppressed as chips (row and column), and a click on a
+chip brings the instance back; right-clicking an instance on the sketch canvas
+suppresses it or brings it back too. **Suppressed pads** chooses what happens
+to the numbers: **Skip their numbers** leaves a gap (1 to 5, then 8 to 12), and
+**Close up** numbers the pads that remain one after another. The two previews
+under the choice show both results, and under Close up a line tells how many
+pads change number; pins mapped to them follow, because pad numbers map to
+symbol pins by number. A footprint that closes up a pattern is saved as
+`snxfpt/1.9`; older Signex versions refuse it by name. On a pad that belongs to
+a pattern, the **Pad attributes ↔ sketch** table marks each field that differs
+from the pattern as **This pad**, with a ↺ to give that field back and **↺ Reset
+all** above the table; the canvas puts a small dot on such a pad.
+
 Two other ways to get an outline:
 
 - **File ▸ Import ▸ DXF as Board Outline…** reads the outline from a DXF

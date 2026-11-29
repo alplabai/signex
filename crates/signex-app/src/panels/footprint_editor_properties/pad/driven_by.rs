@@ -1,28 +1,32 @@
 //! What drives a baked pad, in its Properties. A patterned pad shows the
 //! "Pad attributes ↔ sketch" section (mockup row 192, item D1): where it comes from in
-//! the sketch, then each attribute with its scope, shared by the pattern's
-//! source or overridden on this one instance. A pad no pattern places shows
+//! the sketch, then each attribute with the baked pad's value, the sketch's
+//! (its source with the instance's override applied; they differ while a
+//! bake is owed, Caner 2026-11-28, #3244) and its scope, shared by the
+//! pattern's source or overridden on this one instance. A pad no pattern places shows
 //! nothing here; its header carries "Edit in Sketch ▸" (mockup row 125).
 
 use iced::widget::{Column, Row, container};
 use iced::{Color, Element, Length, Widget as _};
-use signex_i18n::{I18n, ids, t};
+use signex_i18n::{I18n, UserText, ids, t};
 use signex_types::theme::ThemeTokens;
-use signex_widgets::{Label, text};
+use signex_widgets::{Label, button, text};
 
-use super::super::super::{FootprintEditorPanelContext, PanelMsg, PanelPalette};
+use super::super::super::{FootprintEditorPanelContext, PanelMsg, PanelPalette, form_look};
 use super::form::PadEditTarget;
 use crate::library::editor::footprint::{
-    PadAttribute, PadInstance, PadPatternKind, PadSketchSource,
+    PadAttribute, PadInstance, PadPatternKind, PadScope, PadSketchSource, ScopeMargin,
+    ScopeNumber, ScopeValue, ScopeValues,
 };
 use crate::styles::tokens::resolve;
 use crate::styles::{Spacing, TypeScale};
 
 const TS: TypeScale = TypeScale::DEFAULT;
 const SP: Spacing = Spacing::DEFAULT;
-/// Width shares of the attribute and scope columns.
+/// Width shares of the attribute, the two value and the scope columns.
 const ATTRIBUTE_PORTION: u16 = 4;
-const SCOPE_PORTION: u16 = 5;
+const VALUE_PORTION: u16 = 3;
+const SCOPE_PORTION: u16 = 4;
 
 /// The source row's value.
 pub(in crate::panels::footprint_editor_properties) fn source_text(
@@ -132,7 +136,71 @@ pub(in crate::panels::footprint_editor_properties) fn view_driven_by<'a>(
         // Edit in Sketch link does (mockup row 192).
         this_pad: resolve(tokens).accent_text,
     };
-    scope_section(pad.sketch_source?, inks, i18n)
+    scope_section(
+        pad.sketch_source?,
+        ScopeTable {
+            number: &pad.number,
+            values: &pad.scope_values,
+            switch: pad.scope_switch,
+        },
+        inks,
+        i18n,
+    )
+}
+
+/// What the table reads of the selected pad besides its source.
+#[derive(Clone, Copy)]
+struct ScopeTable<'v> {
+    /// The pad's designator, for the "Pad N" column.
+    number: &'v str,
+    values: &'v [ScopeValues],
+    /// The scope switch's remembered answer; `None` asks each time.
+    switch: Option<PadScope>,
+}
+
+/// One side's value as the table shows it.
+fn value_text(value: &ScopeValue, i18n: &I18n) -> String {
+    match value {
+        ScopeValue::Text(text) if text.is_empty() => {
+            t!(i18n, ids::PROPERTIES_FP_PAD_SCOPE_UNSET).into_string()
+        }
+        ScopeValue::Text(text) => text.clone(),
+        ScopeValue::Flag(true) => t!(i18n, ids::PROPERTIES_FP_PAD_SCOPE_YES).into_string(),
+        ScopeValue::Flag(false) => t!(i18n, ids::PROPERTIES_FP_PAD_SCOPE_NO).into_string(),
+        ScopeValue::Margins([top, bottom]) if top == bottom => margin_text(top, i18n),
+        ScopeValue::Margins([top, bottom]) => t!(
+            i18n,
+            ids::PROPERTIES_FP_PAD_SCOPE_SIDES,
+            "top" => margin_text(top, i18n),
+            "bottom" => margin_text(bottom, i18n)
+        )
+        .into_string(),
+        ScopeValue::Numbers(numbers) => numbers
+            .iter()
+            .map(|n| number_text(n, i18n))
+            .collect::<Vec<_>>()
+            .join(", "),
+        ScopeValue::FromSketch => t!(i18n, ids::PROPERTIES_FP_PAD_SCOPE_FROM_SKETCH).into_string(),
+    }
+}
+
+fn margin_text(margin: &ScopeMargin, i18n: &I18n) -> String {
+    match margin {
+        ScopeMargin::Off => t!(i18n, ids::PROPERTIES_FP_PAD_SCOPE_OFF).into_string(),
+        ScopeMargin::Rule => t!(i18n, ids::PROPERTIES_FP_PAD_SCOPE_RULE).into_string(),
+        ScopeMargin::Set(number) => number_text(number, i18n),
+    }
+}
+
+fn number_text(number: &ScopeNumber, i18n: &I18n) -> String {
+    match number {
+        ScopeNumber::Unset => t!(i18n, ids::PROPERTIES_FP_PAD_SCOPE_UNSET).into_string(),
+        ScopeNumber::Mm(mm) => {
+            let value = format!("{}", (mm * 1e4).round() / 1e4);
+            t!(i18n, ids::PROPERTIES_FP_PAD_SCOPE_MM, "value" => value).into_string()
+        }
+        ScopeNumber::Expr(expr) => expr.clone(),
+    }
 }
 
 /// The text colours of the scope section.
@@ -143,10 +211,11 @@ struct ScopeInks {
     this_pad: Color,
 }
 
-/// The "Pad attributes ↔ sketch" section of a pad `source` drives; `None`
-/// unless a pattern places it.
+/// The "Pad attributes ↔ sketch" section of a pad `source` drives;
+/// `None` unless a pattern places it.
 fn scope_section<'a>(
     source: PadSketchSource,
+    table: ScopeTable<'_>,
     inks: ScopeInks,
     i18n: &I18n,
 ) -> Option<Element<'a, PanelMsg>> {
@@ -158,15 +227,27 @@ fn scope_section<'a>(
         "instance" => instance_text(Some(instance), i18n)
     );
     let title = t!(i18n, ids::PROPERTIES_FP_PAD_SCOPE_TITLE);
+    let pad_title = t!(i18n, ids::PROPERTIES_FP_PAD_SCOPE_PAD, "number" => table.number);
     let mut section: Column<Element<'a, PanelMsg>> = Column::new()
         .width(Length::Fill)
         .push(caption(title.into(), inks.label))
         .push(caption(from.into(), inks.value))
-        .push(cells(
-            t!(i18n, ids::PROPERTIES_FP_PAD_SCOPE_ATTRIBUTE).into(),
-            t!(i18n, ids::PROPERTIES_FP_PAD_SCOPE_SCOPE).into(),
-            inks.label,
-            inks.label,
+        .push(scope_switch_row(table.switch, i18n));
+    let held = scope_rows(instance)
+        .into_iter()
+        .filter(|(_, scope)| *scope == Scope::ThisPad)
+        .count();
+    if held > 0 {
+        section = section.push(reset_all_row(held, inks, i18n));
+    }
+    section = section.push(cells(
+            [
+                t!(i18n, ids::PROPERTIES_FP_PAD_SCOPE_ATTRIBUTE).into(),
+                pad_title.into(),
+                t!(i18n, ids::PROPERTIES_FP_PAD_SCOPE_SKETCH).into(),
+                t!(i18n, ids::PROPERTIES_FP_PAD_SCOPE_SCOPE).into(),
+            ],
+            [inks.label; 4],
         ));
     for (attr, scope) in scope_rows(instance) {
         let ink = if scope == Scope::ThisPad {
@@ -174,14 +255,109 @@ fn scope_section<'a>(
         } else {
             inks.value
         };
-        section = section.push(cells(
-            t!(i18n, attribute_label(attr)).into(),
-            t!(i18n, scope_label(scope)).into(),
-            inks.label,
-            ink,
-        ));
+        let sides = table.values.iter().find(|v| v.attribute == attr);
+        let side = |value: Option<&ScopeValue>| -> Label<'a> {
+            let text = value.map_or_else(
+                || t!(i18n, ids::PROPERTIES_FP_PAD_SCOPE_UNSET).into_string(),
+                |value| value_text(value, i18n),
+            );
+            UserText::new(text).into()
+        };
+        let table_row = cells(
+            [
+                t!(i18n, attribute_label(attr)).into(),
+                side(sides.map(|v| &v.pad)),
+                side(sides.map(|v| &v.sketch)),
+                t!(i18n, scope_label(scope)).into(),
+            ],
+            [inks.label, inks.value, inks.value, ink],
+        );
+        section = section.push(if scope == Scope::ThisPad {
+            // An override is marked and gives itself back with its own ↺.
+            Row::<Element<'a, PanelMsg>>::new()
+                .align_y(iced::Alignment::Center)
+                .push(container(table_row).width(Length::Fill).boxed())
+                .push(reset_button(Some(attr), t!(i18n, ids::PROPERTIES_FP_PAD_SCOPE_RESET), ink))
+                .boxed()
+        } else {
+            table_row
+        });
     }
     Some(section.boxed())
+}
+
+/// The scope switch (mockup row 221): "This pad" and "All pads in pattern".
+/// A lit one is remembered and answers each edit of the pad without asking;
+/// nothing lit asks each time (decision 9); a click on the lit one unlights
+/// it. Editor state only, nothing is stored.
+fn scope_switch_row<'a>(switch: Option<PadScope>, i18n: &I18n) -> Element<'a, PanelMsg> {
+    let cell = |scope: PadScope, label: signex_i18n::Localized| {
+        let is_lit = switch == Some(scope);
+        button(text(label).size(TS.caption))
+            .padding([SP.xs, SP.s])
+            .width(Length::FillPortion(1))
+            .on_press(PanelMsg::FpEditorSetPadScopeSwitch(
+                (!is_lit).then_some(scope),
+            ))
+            .style(move |theme: &iced::Theme, status: button::Status| {
+                let hovered = matches!(status, button::Status::Hovered);
+                form_look::segment_cell(theme, is_lit, hovered && !is_lit)
+            })
+            .boxed()
+    };
+    container(
+        Row::<Element<'a, PanelMsg>>::new()
+            .spacing(SP.xs)
+            .push(cell(
+                PadScope::ThisPad,
+                t!(i18n, ids::EDITORS_PAD_SCOPE_THIS_PAD),
+            ))
+            .push(cell(
+                PadScope::AllPads,
+                t!(i18n, ids::PROPERTIES_FP_PAD_SCOPE_ALL_PADS),
+            )),
+    )
+    .padding([SP.xs, SP.m])
+    .width(Length::Fill)
+    .boxed()
+}
+
+/// A ↺ button that gives `attr` back to the pattern, or every attribute when
+/// `attr` is `None`.
+fn reset_button<'a>(
+    attr: Option<PadAttribute>,
+    label: signex_i18n::Localized,
+    ink: Color,
+) -> Element<'a, PanelMsg> {
+    button(text(label).size(TS.caption).color(ink))
+        .padding([SP.xs / 2.0, SP.s])
+        .on_press(PanelMsg::FpEditorResetPadOverride(attr))
+        .style(form_look::ghost_button)
+        .boxed()
+}
+
+/// "N fields differ from the pattern" with Reset all (mockup row 221).
+fn reset_all_row<'a>(held: usize, inks: ScopeInks, i18n: &I18n) -> Element<'a, PanelMsg> {
+    let differ = t!(i18n, ids::PROPERTIES_FP_PAD_SCOPE_DIFFER, "count" => held);
+    container(
+        Row::<Element<'a, PanelMsg>>::new()
+            .align_y(iced::Alignment::Center)
+            .push(
+                text(differ)
+                    .size(TS.caption)
+                    .color(inks.label)
+                    .width(Length::Fill)
+                    .boxed(),
+            )
+            .push(reset_button(
+                None,
+                t!(i18n, ids::PROPERTIES_FP_PAD_SCOPE_RESET_ALL),
+                inks.this_pad,
+            )),
+    )
+    .padding([SP.xs, SP.m])
+    .width(Length::Fill)
+    .boxed()
 }
 
 /// One caption line of the section.
@@ -192,24 +368,24 @@ fn caption<'a>(content: Label<'a>, ink: Color) -> Element<'a, PanelMsg> {
         .boxed()
 }
 
-/// One table row: the attribute in `label_ink`, its scope in `scope_ink`.
-fn cells<'a>(
-    attribute: Label<'a>,
-    scope: Label<'a>,
-    label_ink: Color,
-    scope_ink: Color,
-) -> Element<'a, PanelMsg> {
-    let cell = |content: Label<'a>, ink: Color, portion: u16| {
-        text(content)
-            .size(TS.caption)
-            .color(ink)
-            .width(Length::FillPortion(portion))
-            .boxed()
-    };
-    let row: Row<Element<'a, PanelMsg>> = Row::new()
-        .spacing(SP.s)
-        .push(cell(attribute, label_ink, ATTRIBUTE_PORTION))
-        .push(cell(scope, scope_ink, SCOPE_PORTION));
+/// One table row: the attribute, the pad's value, the sketch's value and
+/// the scope, each in its ink.
+fn cells<'a>(content: [Label<'a>; 4], inks: [Color; 4]) -> Element<'a, PanelMsg> {
+    const PORTIONS: [u16; 4] = [
+        ATTRIBUTE_PORTION,
+        VALUE_PORTION,
+        VALUE_PORTION,
+        SCOPE_PORTION,
+    ];
+    let mut row: Row<Element<'a, PanelMsg>> = Row::new().spacing(SP.s);
+    for ((content, ink), portion) in content.into_iter().zip(inks).zip(PORTIONS) {
+        row = row.push(
+            text(content)
+                .size(TS.caption)
+                .color(ink)
+                .width(Length::FillPortion(portion)),
+        );
+    }
     container(row)
         .padding([SP.xs / 2.0, SP.m])
         .width(Length::Fill)
@@ -323,7 +499,15 @@ mod tests {
     }
 
     fn laid_out(source: PadSketchSource) -> Vec<String> {
-        let tokens = theme_tokens(ThemeId::GraphiteDark);
+        laid_out_with(source, &[], ThemeId::GraphiteDark)
+    }
+
+    fn laid_out_with(
+        source: PadSketchSource,
+        values: &[ScopeValues],
+        theme: ThemeId,
+    ) -> Vec<String> {
+        let tokens = theme_tokens(theme);
         let palette = PanelPalette::from_tokens(&tokens);
         let inks = ScopeInks {
             label: palette.muted,
@@ -331,7 +515,12 @@ mod tests {
             this_pad: resolve(&tokens).accent_text,
         };
         let i18n = I18n::en_us();
-        let Some(section) = scope_section(source, inks, &i18n) else {
+        let table = ScopeTable {
+            number: "3",
+            values,
+            switch: None,
+        };
+        let Some(section) = scope_section(source, table, inks, &i18n) else {
             return Vec::new();
         };
         crate::layout_probe::lay_out_texts(section, iced::Size::new(260.0, 600.0))
@@ -378,5 +567,49 @@ mod tests {
             assert!(texts.iter().any(|t| t == shown), "{shown:?}: {texts:?}");
         }
         assert!(!texts.iter().any(|t| t == "Size"), "{texts:?}");
+    }
+
+    /// Caner 2026-11-28, #3244: the table reads Attribute, Pad N, Sketch and
+    /// Scope, and a row whose sides differ (a bake is owed) shows both
+    /// values, in both Graphite themes.
+    #[test]
+    fn the_table_shows_the_pad_and_the_sketch_value_of_each_attribute() {
+        let values: Vec<ScopeValues> = PadAttribute::ALL
+            .into_iter()
+            .map(|attribute| {
+                let (pad, sketch) = if attribute == PadAttribute::Locked {
+                    (ScopeValue::Flag(false), ScopeValue::Flag(true))
+                } else {
+                    (ScopeValue::FromSketch, ScopeValue::FromSketch)
+                };
+                ScopeValues {
+                    attribute,
+                    pad,
+                    sketch,
+                }
+            })
+            .collect();
+        let source = PadSketchSource {
+            edges: 4,
+            instance: Some(linear(3, InstanceOverrides::default())),
+        };
+        for theme in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
+            let texts = laid_out_with(source, &values, theme);
+            for shown in [
+                "Attribute",
+                "Pad 3",
+                "Sketch",
+                "Scope",
+                "Locked",
+                "no",
+                "yes",
+            ] {
+                assert!(
+                    texts.iter().any(|t| t == shown),
+                    "{theme:?}: {shown:?}: {texts:?}"
+                );
+            }
+            assert!(texts.iter().any(|t| t == "from sketch"), "{texts:?}");
+        }
     }
 }

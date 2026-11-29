@@ -57,5 +57,26 @@ pub(in crate::panels::footprint_editor_properties) fn view_pad_form<'a>(
     col = super::stack::push(col, &form, shape_params);
     col = super::hole::push(col, &form);
     col = super::paste_mask::push(col, &form);
-    super::features::push(col, &form)
+    col = super::features::push(col, &form);
+    if matches!(target, PadEditTarget::Selected(_)) {
+        col = col.push(pin_hint(tokens, i18n));
+    }
+    col
+}
+
+/// "Pad numbers map to symbol pins by number." (mockup row 221), at the end of
+/// a placed pad's form.
+fn pin_hint<'a>(tokens: &ThemeTokens, i18n: &signex_i18n::I18n) -> Element<'a, PanelMsg> {
+    use crate::styles::{Spacing, TypeScale};
+    let line = signex_widgets::text(signex_i18n::t!(
+        i18n,
+        signex_i18n::ids::EDITORS_ROLE_PATTERN_PIN_HINT
+    ))
+    .size(TypeScale::DEFAULT.caption)
+    .color(crate::styles::tokens::resolve(tokens).ink4);
+    Element::from(
+        iced::widget::container(line)
+            .padding([Spacing::DEFAULT.s, Spacing::DEFAULT.m])
+            .width(iced::Length::Fill),
+    )
 }

@@ -174,7 +174,12 @@ fn the_section_lists_a_suppressed_constraint_and_unticking_clears_it() {
             "{theme:?}: {shown:?}"
         );
         assert!(
-            shown.iter().any(|t| t.starts_with("DistancePtPt — 5.00")),
+            shown.iter().any(|t| t.starts_with("Distance — 5.00")),
+            "{theme:?}: {shown:?}"
+        );
+        // #3242: the catalog name, never the solver's.
+        assert!(
+            !shown.iter().any(|t| t.contains("DistancePtPt")),
             "{theme:?}: {shown:?}"
         );
         let pressed = messages_on_click(section_of(&app, &fp, &tokens, &i18n), DOCK, "Suppressed");
@@ -250,7 +255,7 @@ fn a_conflict_row_offers_show_conflicts_and_greys_it_without_one() {
     let constraint = ConstraintId::new();
     let row = ConflictRowView {
         constraint,
-        label: "DistancePtPt — rejected edit".into(),
+        label: "Distance".into(),
         focus: None,
         dimension: false,
     };

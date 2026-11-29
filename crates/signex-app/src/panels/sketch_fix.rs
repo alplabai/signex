@@ -45,4 +45,13 @@ pub enum SketchFixMsg {
     BakeClicked,
     /// Edit in Sketch on the Bake outcome (mockup row 190).
     EditInSketchClicked,
+    /// Jump to pad on the Linked pad row (mockup row 192, item D6): show the
+    /// pad `entity` drives, in Footprint mode.
+    JumpToPadClicked { entity: SketchEntityId },
+    /// The Name field of a row of the Bake as list was typed in (mockup row
+    /// 219): the pad of the profile through `seed` takes `value`.
+    ProfilePadNameEdited {
+        seed: SketchEntityId,
+        value: String,
+    },
 }

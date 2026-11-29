@@ -80,11 +80,7 @@ impl Sketch {
 
     fn pattern(&mut self, kind: ArrayKind) -> ArrayId {
         let id = ArrayId::new();
-        self.data.arrays.push(Array {
-            id,
-            kind,
-            numbering: NumberingScheme::default(),
-        });
+        self.data.arrays.push(Array { id, kind, numbering: NumberingScheme::default(), suppressed_pads: Default::default() });
         id
     }
 
@@ -663,6 +659,48 @@ fn a_rectangular_hole_pattern_bound_to_parameters_bakes_one_hole_per_instance() 
     s.data.parameters.insert("board_w", "70mm");
     let wider = s.bake().unwrap();
     assert_eq!(centres(&wider), grid([3.5, 66.5], [3.5, 36.5]));
+}
+
+/// #3243: a 2 x 3 hole pattern bakes six holes, one per column and row
+/// step from the source, and the Bake as row counts the same six.
+#[test]
+fn a_two_by_three_hole_pattern_bakes_six_holes_where_the_grid_puts_them() {
+    let mut s = Sketch::new();
+    let hole = s.circle(5.0, 4.0, 1.0);
+    s.get(hole).mounting_hole = Some(MountingHoleAttr::default());
+    s.pattern(ArrayKind::Grid {
+        source: hole,
+        nx_expr: "2".into(),
+        ny_expr: "3".into(),
+        dx_expr: "20mm".into(),
+        dy_expr: "7.5mm".into(),
+        depopulation: None,
+    });
+    let alone = s.circle(50.0, 50.0, 1.0);
+
+    let holes = s.bake().unwrap().holes;
+
+    let mut at: Vec<(i64, i64)> = holes
+        .iter()
+        .map(|h| (um(&[h.position.x])[0], um(&[h.position.y])[0]))
+        .collect();
+    at.sort_unstable();
+    let mut expected: Vec<(i64, i64)> = [5.0, 25.0]
+        .iter()
+        .flat_map(|&x| [4.0, 11.5, 19.0].map(|y| (um(&[x])[0], um(&[y])[0])))
+        .collect();
+    expected.sort_unstable();
+    assert_eq!(at, expected);
+    assert_eq!(distinct(holes.iter().map(|h| h.uuid)), 6);
+    assert!(holes.iter().all(|h| (h.drill - 2.0).abs() < 1e-9));
+
+    let params = signex_sketch::parameter::resolve(&s.data.parameters).unwrap();
+    let solve = signex_sketch::Solver::default()
+        .solve(&s.data, &params)
+        .unwrap();
+    let count = |seed, kind| profile_place_count(&s.data, &solve, seed, kind);
+    assert_eq!(count(hole, BakedKind::MountingHoles), Some(6));
+    assert_eq!(count(alone, BakedKind::MountingHoles), None, "no pattern repeats it");
 }
 
 fn polar(source: SketchEntityId, center: SketchEntityId, count: &str) -> ArrayKind {

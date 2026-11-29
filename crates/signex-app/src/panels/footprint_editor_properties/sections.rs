@@ -1,13 +1,12 @@
 //! The sketch sections: Sketch solve (a DOF pill in the header; the DOF card
-//! with the free motions, entity and constraint counts, the last solve's
-//! iterations, residual and time, the redundant and conflicting
-//! constraints; a board drops the constraint count and time rows the card
-//! shows), Suppressed constraints (while any), Parameters and Solve
-//! warnings.
+//! with the free motions, the solve time under an over-constrained card,
+//! then the conflicting constraints, mockup rows 179 and 187; no solver
+//! diagnostics, #3242), Suppressed constraints (while any), Parameters and
+//! Solve warnings.
 //! The nothing-selected body shows them, and so does Sketch mode under a
-//! selection. A board sketch leads with the solve section, titled Sketch DOF,
-//! right under its object header, and shows Parameters and Bake as under it
-//! or under the selection's section (mockup row 179).
+//! selection. In Sketch mode both hosts lead with the solve section, right
+//! under the object header, and show Parameters (and on a board Bake as)
+//! under it or under the selection's section (mockup rows 179 and 187).
 
 use iced::widget::{Column, container, row};
 use iced::{Element, Length, Widget as _};
@@ -41,24 +40,28 @@ pub(super) fn view_sketch_sections<'a>(
     warnings_section(col, cx)
 }
 
-/// A board sketch in Sketch mode puts the Sketch DOF section right under
-/// its object header (mockup row 179, m179-slot); a footprint keeps it with
+/// Sketch mode puts the solve section right under the object header, on a
+/// board (mockup row 179, m179-slot) and on a footprint (mockup row 187,
+/// #3242), so the conflict list and its Remove and Convert to reference
+/// show without scrolling. Outside Sketch mode the footprint keeps it with
 /// the other sketch sections.
 pub(super) fn leads_with_solve(cx: Ctx<'_, '_>) -> bool {
-    cx.fp.board.is_some() && cx.fp.mode_kind == FootprintModeKind::Sketch
+    cx.fp.mode_kind == FootprintModeKind::Sketch
 }
 
-/// The Sketch solve section alone, for a body that leads with it.
+/// The Sketch solve section and the Suppressed constraints section under
+/// it, for a body that leads with them.
 pub(super) fn view_sketch_solve_section<'a>(
     col: Column<Element<'a, PanelMsg>>,
     cx: Ctx<'a, '_>,
 ) -> Column<Element<'a, PanelMsg>> {
-    solve_section(col, cx)
+    let col = solve_section(col, cx);
+    super::suppressed_section::view(col, cx)
 }
 
-/// A board sketch's Parameters and Bake as, right under its Sketch DOF
-/// section or under the selection's section (mockup row 179).
-pub(super) fn view_board_parameters_and_bake_as<'a>(
+/// Parameters, and on a board Bake as, right under the solve section or
+/// under the selection's section (mockup rows 179 and 187).
+pub(super) fn view_parameters_and_bake_as<'a>(
     col: Column<Element<'a, PanelMsg>>,
     cx: Ctx<'a, '_>,
 ) -> Column<Element<'a, PanelMsg>> {
@@ -135,55 +138,39 @@ fn solve_section<'a>(
     if !is_open(SOLVE_KEY, cx.collapsed) {
         return col;
     }
-    // The DOF card and the free motions lead (mockup row 179).
-    if let Some(solve) = fp.last_solve.as_ref() {
-        col = super::dof_card::push_dof_card(col, cx, solve);
+    // The DOF card and the free motions lead (mockup row 179); the card
+    // carries the constraint count and the solve time, and no solver
+    // diagnostic follows it (#3242).
+    match fp.last_solve.as_ref() {
+        Some(solve) => {
+            col = super::dof_card::push_dof_card(col, cx, solve);
+            // An over-constrained card says "last good solve kept" with no
+            // time, so the time shows under it (Caner 2026-11-25).
+            if matches!(super::dof_card::card_dof(cx, solve), SketchDof::Over { .. }) {
+                let ms = t!(i18n, ids::EDITORS_FP_PROPS_ELAPSED_VALUE, "ms" => solve.elapsed_ms);
+                col = col.push(kv_row(
+                    &t!(i18n, ids::EDITORS_FP_PROPS_ELAPSED),
+                    ms.into_string(),
+                    tokens,
+                    i18n,
+                ));
+            }
+        }
+        None => {
+            col = col.push(kv_row(
+                &t!(i18n, ids::EDITORS_FP_PROPS_CONSTRAINTS),
+                i18n.count(fp.sketch_constraint_count as i64),
+                tokens,
+                i18n,
+            ));
+            col = col.push(caption(t!(i18n, ids::EDITORS_FP_PROPS_NOT_SOLVED), tokens));
+        }
     }
-    // On a board the card already shows the constraint count, and the solve
-    // time when it reports no conflicts, so those rows go (mockup row 179).
-    let card_counts = fp.board.is_some() && fp.last_solve.is_some();
-    let kv = |id: signex_i18n::MessageId, value: String| kv_row(&t!(i18n, id), value, tokens, i18n);
-    col = col.push(kv(
-        ids::EDITORS_FP_PROPS_ENTITIES,
-        i18n.count(fp.sketch_entity_count as i64),
-    ));
-    if !card_counts {
-        col = col.push(kv(
-            ids::EDITORS_FP_PROPS_CONSTRAINTS,
-            i18n.count(fp.sketch_constraint_count as i64),
-        ));
-    }
-    let Some(solve) = fp.last_solve.as_ref() else {
-        col = col.push(caption(t!(i18n, ids::EDITORS_FP_PROPS_NOT_SOLVED), tokens));
-        return conflict_rows(col, cx);
-    };
-    col = col.push(kv(
-        ids::EDITORS_FP_PROPS_ITERATIONS,
-        i18n.count(solve.iterations as i64),
-    ));
-    col = col.push(kv(
-        ids::EDITORS_FP_PROPS_RESIDUAL,
-        format!("{:.3e}", solve.final_residual_norm),
-    ));
-    // A card with conflicts says "last good solve kept", with no time.
-    let conflicted = matches!(super::dof_card::card_dof(cx, solve), SketchDof::Over { .. });
-    let card_shows_time = card_counts && !conflicted;
-    if !card_shows_time {
-        col = col.push(kv(
-            ids::EDITORS_FP_PROPS_ELAPSED,
-            t!(i18n, ids::EDITORS_FP_PROPS_ELAPSED_VALUE, "ms" => solve.elapsed_ms).into_string(),
-        ));
-    }
-    col = col.push(kv(
-        ids::EDITORS_FP_PROPS_OVER_CONSTRAINED,
-        i18n.count(solve.over_constraint_count as i64),
-    ));
-    col = super::redundant::push_redundant_rows(col, solve, cx);
     conflict_rows(col, cx)
 }
 
 /// Conflicting constraints, worst first: the last solve's, then the last
-/// rejected edit's. A click selects the row's entity.
+/// rejected edit's, each once. A click selects the row's entity.
 fn conflict_rows<'a>(
     mut col: Column<Element<'a, PanelMsg>>,
     cx: Ctx<'a, '_>,
@@ -194,6 +181,7 @@ fn conflict_rows<'a>(
             .as_ref()
             .map_or(&[], |s| s.over_constraints.as_slice()),
         &fp.rejected_conflicts,
+        cx.i18n,
     );
     if rows.is_empty() {
         return col;

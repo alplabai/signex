@@ -398,18 +398,14 @@ mod tests {
 
     fn circle_grid() -> (SketchData, Array) {
         let (mut sketch, hole) = hole_sketch();
-        let array = Array {
-            id: ArrayId::new(),
-            kind: ArrayKind::Grid {
-                source: hole,
-                nx_expr: "2".into(),
-                ny_expr: "2".into(),
-                dx_expr: "10mm".into(),
-                dy_expr: "5mm".into(),
-                depopulation: None,
-            },
-            numbering: NumberingScheme::default(),
-        };
+        let array = Array { id: ArrayId::new(), kind: ArrayKind::Grid {
+            source: hole,
+            nx_expr: "2".into(),
+            ny_expr: "2".into(),
+            dx_expr: "10mm".into(),
+            dy_expr: "5mm".into(),
+            depopulation: None,
+        }, numbering: NumberingScheme::default(), suppressed_pads: Default::default() };
         sketch.arrays.push(array.clone());
         (sketch, array)
     }
@@ -479,17 +475,13 @@ mod tests {
 
     fn linear(sketch: &mut SketchData, source: SketchEntityId, exprs: [&str; 3]) -> Array {
         let [count, dx, dy] = exprs;
-        let array = Array {
-            id: ArrayId::new(),
-            kind: ArrayKind::Linear {
-                source,
-                count_expr: count.into(),
-                dx_expr: dx.into(),
-                dy_expr: dy.into(),
-                depopulation: None,
-            },
-            numbering: NumberingScheme::default(),
-        };
+        let array = Array { id: ArrayId::new(), kind: ArrayKind::Linear {
+            source,
+            count_expr: count.into(),
+            dx_expr: dx.into(),
+            dy_expr: dy.into(),
+            depopulation: None,
+        }, numbering: NumberingScheme::default(), suppressed_pads: Default::default() };
         sketch.arrays.push(array.clone());
         array
     }

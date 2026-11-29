@@ -526,21 +526,17 @@ fn bake_linear_array_3_pads_along_x() {
     let p = s.add_point(0.0, 0.0);
     s.attach_pad(p, smd_rect_pad("0", "1.0mm", "0.5mm"));
 
-    s.data.arrays.push(Array {
-        id: ArrayId::new(),
-        kind: ArrayKind::Linear {
-            source: p,
-            count_expr: "3".into(),
-            dx_expr: "1mm".into(),
-            dy_expr: "0mm".into(),
-            depopulation: None,
-        },
-        numbering: NumberingScheme::LinearIncrement {
-            start_expr: "1".into(),
-            step_expr: "1".into(),
-            sweep: Default::default(),
-        },
-    });
+    s.data.arrays.push(Array { id: ArrayId::new(), kind: ArrayKind::Linear {
+        source: p,
+        count_expr: "3".into(),
+        dx_expr: "1mm".into(),
+        dy_expr: "0mm".into(),
+        depopulation: None,
+    }, numbering: NumberingScheme::LinearIncrement {
+        start_expr: "1".into(),
+        step_expr: "1".into(),
+        sweep: Default::default(),
+    }, suppressed_pads: Default::default() });
 
     let solve = solve(&s.data);
     let mut out = Vec::new();
@@ -565,22 +561,18 @@ fn a_numbered_grid_pad_size_follows_its_own_row_and_column() {
     let mut s = Sketch::new();
     let p = s.add_point(0.0, 0.0);
     s.attach_pad(p, smd_rect_pad("0", "1mm + i * 1mm", "1mm + j * 1mm"));
-    s.data.arrays.push(Array {
-        id: ArrayId::new(),
-        kind: ArrayKind::Grid {
-            source: p,
-            nx_expr: "2".into(),
-            ny_expr: "2".into(),
-            dx_expr: "5mm".into(),
-            dy_expr: "5mm".into(),
-            depopulation: None,
-        },
-        numbering: NumberingScheme::LinearIncrement {
-            start_expr: "1".into(),
-            step_expr: "1".into(),
-            sweep: Default::default(),
-        },
-    });
+    s.data.arrays.push(Array { id: ArrayId::new(), kind: ArrayKind::Grid {
+        source: p,
+        nx_expr: "2".into(),
+        ny_expr: "2".into(),
+        dx_expr: "5mm".into(),
+        dy_expr: "5mm".into(),
+        depopulation: None,
+    }, numbering: NumberingScheme::LinearIncrement {
+        start_expr: "1".into(),
+        step_expr: "1".into(),
+        sweep: Default::default(),
+    }, suppressed_pads: Default::default() });
 
     let solve = solve(&s.data);
     let mut out = Vec::new();
@@ -612,21 +604,17 @@ fn bake_grid_array_with_suppressed_instances_skips_selected_cells() {
     s.attach_pad(p, smd_rect_pad("0", "1.0mm", "0.5mm"));
 
     // 3x3 grid (9 cells), suppress (0,0), (1,1), (2,2) → 6 pads remain.
-    s.data.arrays.push(Array {
-        id: ArrayId::new(),
-        kind: ArrayKind::Grid {
-            source: p,
-            nx_expr: "3".into(),
-            ny_expr: "3".into(),
-            dx_expr: "1mm".into(),
-            dy_expr: "1mm".into(),
-            depopulation: Some(GridDepopulation {
-                mask_expr: String::new(),
-                suppressed_instances: vec![(0, 0), (1, 1), (2, 2)],
-            }),
-        },
-        numbering: NumberingScheme::default(),
-    });
+    s.data.arrays.push(Array { id: ArrayId::new(), kind: ArrayKind::Grid {
+        source: p,
+        nx_expr: "3".into(),
+        ny_expr: "3".into(),
+        dx_expr: "1mm".into(),
+        dy_expr: "1mm".into(),
+        depopulation: Some(GridDepopulation {
+            mask_expr: String::new(),
+            suppressed_instances: vec![(0, 0), (1, 1), (2, 2)],
+        }),
+    }, numbering: NumberingScheme::default(), suppressed_pads: Default::default() });
 
     let solve = solve(&s.data);
     let mut out = Vec::new();
@@ -656,20 +644,16 @@ fn bake_polar_array_with_suppressed_instances_skips_selected_indices() {
     s.attach_pad(src, smd_rect_pad("0", "0.5mm", "0.5mm"));
 
     // 4-instance polar, suppress index 2 → 3 pads remain.
-    s.data.arrays.push(Array {
-        id: ArrayId::new(),
-        kind: ArrayKind::Polar {
-            source: src,
-            center: centre,
-            count_expr: "4".into(),
-            sweep_angle_expr: "360deg".into(),
-            depopulation: Some(GridDepopulation {
-                mask_expr: String::new(),
-                suppressed_instances: vec![(2, 0)],
-            }),
-        },
-        numbering: NumberingScheme::default(),
-    });
+    s.data.arrays.push(Array { id: ArrayId::new(), kind: ArrayKind::Polar {
+        source: src,
+        center: centre,
+        count_expr: "4".into(),
+        sweep_angle_expr: "360deg".into(),
+        depopulation: Some(GridDepopulation {
+            mask_expr: String::new(),
+            suppressed_instances: vec![(2, 0)],
+        }),
+    }, numbering: NumberingScheme::default(), suppressed_pads: Default::default() });
 
     let solve = solve(&s.data);
     let mut out = Vec::new();
@@ -684,7 +668,7 @@ fn bake_polar_array_with_suppressed_instances_skips_selected_indices() {
 // ─────────────────────────────────────────────────────────────────────
 
 #[test]
-fn bake_custom_sketch_profile_native_v0141() {
+fn bake_a_plain_rect_sketch_profile_as_a_standard_rect() {
     use signex_sketch::attr::{CustomPadShape, PadShape};
     use signex_sketch::entity::{Entity, EntityKind};
     use signex_sketch::id::SketchEntityId;
@@ -758,19 +742,14 @@ fn bake_custom_sketch_profile_native_v0141() {
     let mut warnings = Vec::new();
     bake_pads(&s.data, &solve, &HashMap::new(), &mut out, &mut warnings).expect("bake ok");
 
+    // Mockup row 219: a plain axis-aligned rectangle profile bakes as a
+    // standard Rect pad at the profile's centre; only another outline bakes
+    // custom (`pad_profile` tests).
     assert_eq!(out.len(), 1);
-    match &out[0].shape {
-        LibPadShape::Custom(poly) => {
-            // 4 vertices, in pad-local mm.
-            assert_eq!(poly.points.len(), 4);
-            // All vertices in the unit square (relative to pad position).
-            for [x, y] in &poly.points {
-                assert!(*x >= -1e-6 && *x <= 1.0 + 1e-6, "x out of range: {x}");
-                assert!(*y >= -1e-6 && *y <= 1.0 + 1e-6, "y out of range: {y}");
-            }
-        }
-        other => panic!("expected Custom polygon, got {other:?}"),
-    }
+    assert_eq!(out[0].shape, LibPadShape::Rect);
+    assert!(approx_eq(out[0].size[0], 1.0, 1e-9) && approx_eq(out[0].size[1], 1.0, 1e-9));
+    assert!(approx_eq(out[0].position[0], 5.5, 1e-9));
+    assert!(approx_eq(out[0].position[1], 5.5, 1e-9));
     assert!(
         !warnings.iter().any(|w| matches!(
             w,

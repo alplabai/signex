@@ -256,6 +256,12 @@ impl PadStackOverrides {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct PadAttr {
     pub number: String,
+    /// The pad's name beside its number (mockup row 219: "2 GND"), set where
+    /// the pad is authored: the sketch. The baked library pad keeps none.
+    /// Written only when set, which needs `snxfpt/1.9`
+    /// ([`SketchData::has_pad_name`](crate::sketch::data::SketchData::has_pad_name)).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub name: String,
     #[serde(default)]
     pub kind: PadKind,
     #[serde(default)]
@@ -757,5 +763,33 @@ mod pad_stack_default_tests {
         assert!(from_serde.is_default());
         assert!(PadStackOverrides::default().paste_top_enabled);
         assert!(PadStackOverrides::default().thermal_relief);
+    }
+}
+
+#[cfg(test)]
+mod pad_name_tests {
+    use super::*;
+
+    /// Mockup row 219: a pad without a name writes no `name` key, so an
+    /// older file keeps its bytes; one with a name round-trips it.
+    #[test]
+    fn a_pad_name_is_written_only_when_set_and_round_trips() {
+        let plain = PadAttr {
+            number: "1".into(),
+            ..PadAttr::default()
+        };
+        let text = serde_json::to_string(&plain).unwrap();
+        assert!(!text.contains("\"name\""), "{text}");
+        let back: PadAttr = serde_json::from_str(&text).unwrap();
+        assert_eq!(back.name, "");
+
+        let named = PadAttr {
+            name: "GND".into(),
+            ..plain
+        };
+        let text = serde_json::to_string(&named).unwrap();
+        assert!(text.contains("\"name\":\"GND\""), "{text}");
+        let back: PadAttr = serde_json::from_str(&text).unwrap();
+        assert_eq!(back.name, "GND");
     }
 }

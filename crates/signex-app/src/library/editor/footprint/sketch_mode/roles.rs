@@ -1,7 +1,7 @@
 //! The role picker's wording (#2518): one catalog entry per role. The
 //! list itself is the host's (`SketchHost::roles`).
 
-use signex_bake::board::slot_size;
+use signex_bake::board::{profile_place_count, slot_size};
 use signex_bake::closed_profiles::{ClosedProfile, closed_profiles, profile_of, profile_pad};
 use signex_i18n::{I18n, MessageId, ids, t};
 use signex_sketch::entity::{Entity, EntityKind};
@@ -21,8 +21,16 @@ pub struct ProfileRoleRow {
     pub role: SketchRole,
     /// The designator, when the profile is a pad.
     pub pad_number: Option<String>,
+    /// The pad's name, when the profile is a pad (empty while unset).
+    pub pad_name: Option<String>,
+    /// What the pad bakes as (mockup row 219), when the profile is a pad and
+    /// the sketch is solved.
+    pub bakes_as: Option<signex_bake::BakesAs>,
     /// The roles this profile can take.
     pub options: Vec<SketchRole>,
+    /// How many items it bakes into when a pattern repeats it (a board's
+    /// "pattern of 4", mockup row 179e); `None` when no pattern does.
+    pub instances: Option<usize>,
 }
 
 /// One row per closed profile of `sketch`, in entity order.
@@ -57,13 +65,30 @@ fn profile_row(
         edges: profile.edges.len(),
         role,
         pad_number: pad.and_then(|e| e.pad.as_ref()).map(|a| a.number.clone()),
+        pad_name: pad.and_then(|e| e.pad.as_ref()).map(|a| a.name.clone()),
+        bakes_as: None,
         options,
+        instances: None,
     })
+}
+
+/// The rows of a footprint sketch with what each pad profile bakes as at
+/// `solve` (mockup row 219, the Bake as list).
+pub fn footprint_profile_rows(
+    sketch: &SketchData,
+    solve: Option<&FullSolveOutput>,
+) -> Vec<ProfileRoleRow> {
+    let mut rows = profile_role_rows(sketch, SketchHost::Footprint);
+    for row in rows.iter_mut().filter(|row| row.pad_number.is_some()) {
+        row.bakes_as = solve.map(|solve| signex_bake::bakes_as(sketch, solve, row.seed));
+    }
+    rows
 }
 
 /// The Bake as rows of a board sketch (mockup row 179): the rows of
 /// [`profile_role_rows`] on the board, and Slot offered only on a profile
-/// that is a slot at `solve`, since the bake refuses any other.
+/// that is a slot at `solve`, since the bake refuses any other. A profile a
+/// pattern repeats counts the items it bakes into (mockup row 179e).
 pub fn board_profile_rows(
     sketch: &SketchData,
     solve: Option<&FullSolveOutput>,
@@ -74,8 +99,23 @@ pub fn board_profile_rows(
         if !is_slot {
             row.options.retain(|&role| role != SketchRole::Slot);
         }
+        let instances = solve.and_then(|solve| patterned_count(sketch, solve, row));
+        row.instances = instances;
     }
     rows
+}
+
+/// The items a patterned profile bakes into; `None` for one with no target
+/// or a target the bake refuses to repeat (the outline, an anchor).
+fn patterned_count(
+    sketch: &SketchData,
+    solve: &FullSolveOutput,
+    row: &ProfileRoleRow,
+) -> Option<usize> {
+    if matches!(row.role, SketchRole::BoardOutline | SketchRole::ComponentAnchor) {
+        return None;
+    }
+    profile_place_count(sketch, solve, row.seed, row.role.target()?)
 }
 
 /// The size (length, width) in mm of the slot that edge `id` belongs to at

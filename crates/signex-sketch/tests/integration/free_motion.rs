@@ -7,7 +7,7 @@ use signex_sketch::constraint::{Constraint, ConstraintKind, DimTarget};
 use signex_sketch::id::{ConstraintId, SketchEntityId};
 use signex_sketch::solver::FullSolveOutput;
 use signex_sketch::solver::dof::{DofColor, RANK_TOL, entity_colours};
-use signex_sketch::solver::free_motion::{self, MotionKind};
+use signex_sketch::solver::free_motion::{self, MotionKind, PointMove};
 use signex_sketch::solver::linalg::QrDecomposition;
 use signex_sketch::solver::residual::ResolvedParams;
 
@@ -23,6 +23,11 @@ fn solve(s: &Sketch) -> FullSolveOutput {
     common::solver()
         .solve(&s.data, &ResolvedParams::new())
         .expect("solves")
+}
+
+/// How each free motion of `out` moves, in order.
+fn kinds(out: &FullSolveOutput) -> Vec<MotionKind> {
+    out.free_motions.motions.iter().map(|m| m.kind).collect()
 }
 
 /// A line from `(0, 0)` to `(5, 0)` held horizontal, at 5 mm.
@@ -56,22 +61,28 @@ fn an_anchored_dimensioned_line_has_no_free_motion() {
     );
 }
 
+/// #3242: two free translations, one along X and one along Y, each moving
+/// both ends.
 #[test]
-fn a_dimensioned_line_without_an_anchor_moves_in_any_direction_as_one() {
+fn a_dimensioned_line_without_an_anchor_slides_along_x_and_along_y() {
     let mut s = Sketch::new();
     let (p1, p2) = horizontal_line(&mut s);
     let out = solve(&s);
     assert_eq!(out.free_motions.dof, 2);
-    let [motion] = out.free_motions.motions.as_slice() else {
-        panic!("one motion: {:?}", out.free_motions);
-    };
-    assert_eq!(motion.kind, MotionKind::AnyDirection);
-    assert_eq!(motion.dof, 2);
-    let mut moved = motion.entities.clone();
-    moved.sort_by_key(|id| id.0);
+    assert_eq!(
+        kinds(&out),
+        [MotionKind::SlideX, MotionKind::SlideY],
+        "{:?}",
+        out.free_motions
+    );
     let mut both = vec![p1, p2];
     both.sort_by_key(|id| id.0);
-    assert_eq!(moved, both);
+    for motion in &out.free_motions.motions {
+        let mut moved = motion.entities.clone();
+        moved.sort_by_key(|id| id.0);
+        assert_eq!(moved, both);
+        assert_eq!(motion.moves.len(), 2, "{motion:?}");
+    }
 }
 
 #[test]
@@ -88,28 +99,98 @@ fn an_anchored_horizontal_line_without_a_length_slides_its_end_along_x() {
         panic!("one motion: {:?}", out.free_motions);
     };
     assert_eq!(motion.entities, vec![p2]);
-    let MotionKind::Slide { dx, dy } = motion.kind else {
-        panic!("a slide: {motion:?}");
+    assert_eq!(motion.kind, MotionKind::SlideX, "{motion:?}");
+    let [PointMove { entity, dx, dy }] = motion.moves.as_slice() else {
+        panic!("one point moves: {motion:?}");
     };
+    assert_eq!(*entity, p2);
     assert!(
         (dx.abs() - 1.0).abs() < 1e-9 && dy.abs() < 1e-9,
         "{dx}, {dy}"
     );
 }
 
+/// #3242: a free point slides along X and along Y, one motion each.
 #[test]
-fn a_point_nothing_constrains_is_free_in_any_direction() {
+fn a_point_nothing_constrains_slides_along_x_and_along_y() {
     let mut s = Sketch::new();
     let p1 = s.add_point(0.0, 0.0);
     let (q1, _) = horizontal_line(&mut s);
     constrain(&mut s, ConstraintKind::Fixed { point: q1 });
     let out = solve(&s);
     assert_eq!(out.free_motions.dof, 2);
+    assert_eq!(
+        kinds(&out),
+        [MotionKind::SlideX, MotionKind::SlideY],
+        "{:?}",
+        out.free_motions
+    );
+    for motion in &out.free_motions.motions {
+        assert_eq!(motion.entities, vec![p1]);
+    }
+}
+
+/// #3242: a point held on a slanted line that does not move slides along
+/// that line.
+#[test]
+fn a_point_on_a_line_slides_along_its_line() {
+    let mut s = Sketch::new();
+    let a = s.add_point(0.0, 0.0);
+    let b = s.add_point(4.0, 3.0);
+    let line = s.add_line(a, b);
+    constrain(&mut s, ConstraintKind::Fixed { point: a });
+    constrain(&mut s, ConstraintKind::Fixed { point: b });
+    let p = s.add_point(2.0, 1.5);
+    constrain(&mut s, ConstraintKind::PointOnLine { point: p, line });
+    let out = solve(&s);
+    assert_eq!(out.free_motions.dof, 1, "{:?}", out.free_motions);
     let [motion] = out.free_motions.motions.as_slice() else {
         panic!("one motion: {:?}", out.free_motions);
     };
-    assert_eq!(motion.entities, vec![p1]);
-    assert_eq!(motion.kind, MotionKind::AnyDirection);
+    assert_eq!(motion.entities, vec![p]);
+    assert_eq!(motion.kind, MotionKind::SlideAlongLine { line });
+}
+
+/// #3242: a line pinned at its start with a length turns about its start.
+#[test]
+fn a_line_pinned_at_one_end_rotates_about_its_start() {
+    let mut s = Sketch::new();
+    let start = s.add_point(0.0, 0.0);
+    let end = s.add_point(5.0, 0.0);
+    s.add_line(start, end);
+    constrain(&mut s, ConstraintKind::Fixed { point: start });
+    constrain(
+        &mut s,
+        ConstraintKind::DistancePtPt {
+            p1: start,
+            p2: end,
+            target: DimTarget::Literal(5.0),
+        },
+    );
+    let out = solve(&s);
+    assert_eq!(out.free_motions.dof, 1, "{:?}", out.free_motions);
+    let [motion] = out.free_motions.motions.as_slice() else {
+        panic!("one motion: {:?}", out.free_motions);
+    };
+    assert_eq!(motion.entities, vec![end]);
+    assert_eq!(motion.kind, MotionKind::Rotate { about: start });
+}
+
+/// #3242: a circle about a fixed centre with no radius changes size.
+#[test]
+fn a_circle_with_a_free_radius_changes_size() {
+    let mut s = Sketch::new();
+    let centre = s.add_point(0.0, 0.0);
+    let circle = s.add_circle(centre, 2.0);
+    constrain(&mut s, ConstraintKind::Fixed { point: centre });
+    let out = solve(&s);
+    assert_eq!(out.free_motions.dof, 1, "{:?}", out.free_motions);
+    let [motion] = out.free_motions.motions.as_slice() else {
+        panic!("one motion: {:?}", out.free_motions);
+    };
+    assert_eq!(motion.entities, vec![circle]);
+    assert!(motion.moves.is_empty(), "no point moves: {motion:?}");
+    assert_eq!(motion.kind, MotionKind::ChangeSize);
 }
 
 /// The rank keeps the DOF analysis's absolute threshold: a pivot above it
@@ -174,7 +255,7 @@ fn a_near_dependent_set_keeps_the_qr_colour_and_lists_its_motion() {
     );
     assert_eq!(colours.get(&p2), Some(&DofColor::Full), "{colours:?}");
 
-    let motions = free_motion::free_motions(&out.result, &jacobian);
+    let motions = free_motion::free_motions(&out.result, &jacobian, &s.data);
     assert_eq!(motions.dof, 1, "{motions:?}");
     let [motion] = motions.motions.as_slice() else {
         panic!("one motion: {motions:?}");

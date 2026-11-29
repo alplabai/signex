@@ -26,6 +26,7 @@ sketch-warning-profile-pour = Pour
 sketch-warning-profile-mask-opening = Mask opening
 sketch-warning-profile-mask-exclude = Mask exclude
 sketch-warning-profile-paste-aperture = Paste aperture
+sketch-warning-profile-pad = Pad
 sketch-warning-courtyard-extra = entity { $entity }: CourtyardAttr ignored — only one courtyard polygon per footprint (first closed profile wins)
 sketch-warning-courtyard-circle = entity { $entity }: CourtyardAttr profile is a Circle — Circle profiles are not supported
 # $detail is the expression evaluator's own message.
@@ -78,6 +79,8 @@ sketch-warning-fault-outline-crosses-itself = a custom pad outline must not cros
 sketch-warning-fault-outline-has-no-area = a custom pad outline must enclose an area
 sketch-warning-custom-profile-empty = pad { $pad }: Custom::SketchProfile.source is empty; falling back to Rect
 sketch-warning-custom-profile-trace-failed = pad { $pad }: Custom::SketchProfile trace failed ({ $error }); falling back to Rect
+# $pad is the pad's number, and its name when set.
+sketch-warning-custom-profile-open = pad { $pad }: its profile is not closed, so the pad bakes nothing
 
 ## Patterns. $kind is one of the array kinds below, $source an entity id,
 ## $pattern and $mirror pattern ids.
@@ -98,10 +101,11 @@ sketch-warning-polar-center-unplaced = polar array center { $center }: position 
 sketch-warning-polar-source-unplaced = polar array source { $source }: position unknown — array skipped
 sketch-warning-pattern-source-unplaced = pattern source { $source }: position unknown — pattern skipped
 sketch-warning-array-source-missing = { $kind } array source { $source }: entity not found — array skipped
-# A pattern of something that is not a pad (mockup row 179e). $name is one
-# of the source names below.
-sketch-warning-array-not-a-pad = { $kind } array of { $name }: the source is not a pad — array skipped
-sketch-warning-pattern-not-a-pad = pattern of { $name }: the source is not a pad — pattern skipped
+# A pattern of something that is neither a pad nor silk (mockup rows 179e,
+# 191; #3244): a silk source repeats as silk. $name is one of the source
+# names below.
+sketch-warning-array-not-pad-or-silk = { $kind } array of { $name }: the source is neither a pad nor silk — array skipped
+sketch-warning-pattern-not-pad-or-silk = pattern of { $name }: the source is neither a pad nor silk — pattern skipped
 sketch-warning-source-missing = entity { $id }
 # $shape is one of the shapes below; $x and $y are millimetres.
 sketch-warning-source-at = the { $shape } at ({ $x }, { $y }) mm

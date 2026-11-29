@@ -588,6 +588,13 @@ impl Signex {
             PanelMsg::FpEditorSetArraySweep { array_id, sweep } => {
                 self.fp_editor_set_array_sweep(*array_id, *sweep)
             }
+            PanelMsg::FpEditorResetPadOverride(attr) => self.fp_editor_reset_pad_overrides(*attr),
+            PanelMsg::FpEditorSetPadScopeSwitch(scope) => {
+                self.fp_editor_set_pad_scope_switch(*scope)
+            }
+            PanelMsg::FpEditorSetArraySuppressedPads { array_id, mode } => {
+                self.fp_editor_set_array_suppressed_pads(*array_id, *mode)
+            }
             PanelMsg::FpEditorSetNextPadTemplateLibrary(v) => {
                 self.fp_editor_set_next_pad_template_library(v.clone())
             }

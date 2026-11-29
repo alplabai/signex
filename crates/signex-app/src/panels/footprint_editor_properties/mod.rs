@@ -29,10 +29,10 @@ mod conflict_suggestion;
 mod conflicts;
 mod dof_card;
 mod illustration;
+mod linked_pad;
 mod managers;
 mod pad;
 mod pad_stack_check;
-mod redundant;
 mod roles;
 mod rows;
 mod sections;
@@ -42,6 +42,8 @@ mod snap_options;
 mod subforms;
 mod suppressed_section;
 
+#[cfg(test)]
+mod conflict_count_tests;
 #[cfg(test)]
 mod header_tests;
 

@@ -202,7 +202,7 @@ fn a_dimension_label_pill_holds_its_text_and_arrows_point_out() {
     assert!((p.y + q.y).abs() < 1e-4, "symmetric about it");
 }
 
-/// Mockup row 189: the table is a panel across the canvas, not a card at
+/// Mockup row 189: the table spans the canvas area's width, not a card at
 /// its top right; the live preview sits under the rows, wider than the
 /// Live checks beside it.
 #[test]
@@ -212,8 +212,8 @@ fn the_table_is_a_panel_across_the_canvas_with_the_preview_beside_live_checks() 
     let tokens = theme_tokens(ThemeId::GraphiteDark);
     let i18n = signex_i18n::I18n::en_us();
     let window = iced::Size::new(1600.0, 1000.0);
-    let texts =
-        crate::layout_probe::lay_out_texts(super::view::overlay(&editor, &tokens, &i18n), window);
+    let panel = super::view::panel(&editor, &tokens, &i18n).expect("the table is open");
+    let texts = crate::layout_probe::lay_out_texts(panel, window);
     let find = |label: &str| {
         texts
             .iter()
@@ -236,48 +236,40 @@ fn the_table_is_a_panel_across_the_canvas_with_the_preview_beside_live_checks() 
     );
 }
 
-/// What reaches the layer under the table in [`table_over_a_probe`].
+/// What a press or a wheel reaches in [`table_under_a_probe`].
 #[derive(Debug, Clone, PartialEq)]
 enum Probe {
-    /// The canvas under the table saw the press or the wheel.
-    Below,
+    /// The canvas above the table.
+    Canvas,
     /// The table itself published something.
     Table,
 }
 
-/// The open table over a layer that reports every press and wheel, as
-/// the sketch canvas under it would act on them.
-fn table_over_a_probe<'a>(
+/// The open table docked under a layer that reports every press and
+/// wheel, as the sketch canvas above it would act on them.
+fn table_under_a_probe<'a>(
     editor: &'a FootprintDocument,
     tokens: &'a signex_types::theme::ThemeTokens,
     i18n: &signex_i18n::I18n,
 ) -> iced::Element<'a, Probe> {
     use iced::Widget as _;
-    use iced::widget::{Space, Stack, mouse_area};
-    let below = mouse_area(
+    use iced::widget::{Space, mouse_area};
+    let canvas = mouse_area(
         Space::new()
             .width(iced::Length::Fill)
             .height(iced::Length::Fill),
     )
-    .on_press(Probe::Below)
-    .on_scroll(|_| Probe::Below);
-    Stack::new()
-        .width(iced::Length::Fill)
-        .height(iced::Length::Fill)
-        .push(below.boxed())
-        .push(
-            super::view::overlay(editor, tokens, i18n)
-                .map(|_| Probe::Table)
-                .boxed(),
-        )
-        .boxed()
+    .on_press(Probe::Canvas)
+    .on_scroll(|_| Probe::Canvas);
+    let table = super::view::panel(editor, tokens, i18n).map(|t| t.map(|_| Probe::Table));
+    super::view::dock_under(canvas.boxed(), table)
 }
 
-/// Mockup row 189: the table panel is opaque. A press or a wheel on the
-/// live preview never reaches the sketch canvas under it (an invisible
-/// click would draw there), while the strip above the panel still does.
+/// Caner 2026-11-28, #3244: the table docks at the bottom of the canvas
+/// area, so a press or a wheel on its live preview never reaches the
+/// canvas, while the canvas above it still hears its own, on both hosts.
 #[test]
-fn a_press_or_wheel_on_the_table_never_reaches_the_canvas_under_it() {
+fn a_press_or_wheel_on_the_docked_table_never_reaches_the_canvas() {
     use crate::layout_probe::{lay_out_texts, messages_on_click_at, messages_on_scroll_at};
     use signex_types::theme::{ThemeId, theme_tokens};
     let tokens = theme_tokens(ThemeId::GraphiteDark);
@@ -287,54 +279,94 @@ fn a_press_or_wheel_on_the_table_never_reaches_the_canvas_under_it() {
     for host in HOSTS {
         let editor = editor_on(host, line_sketch());
         let (e, t, i) = (&editor, &tokens, &i18n);
-        let probe = move || table_over_a_probe(e, t, i);
+        let probe = move || table_under_a_probe(e, t, i);
         let texts = lay_out_texts(probe(), window);
         let title = crate::layout_probe::find(&texts, "Live bake preview").bounds;
-        // Inside the drawing, under the preview card's title.
         let on_preview = iced::Point::new(title.center_x(), title.y + body * 4.0);
         let pressed = messages_on_click_at(probe(), window, None, on_preview);
-        assert!(!pressed.contains(&Probe::Below), "{host:?}: {pressed:?}");
+        assert!(!pressed.contains(&Probe::Canvas), "{host:?}: {pressed:?}");
         let wheel = iced::mouse::ScrollDelta::Lines { x: 0.0, y: 1.0 };
         let wheeled = messages_on_scroll_at(probe(), window, on_preview, wheel);
-        assert!(!wheeled.contains(&Probe::Below), "{host:?}: {wheeled:?}");
+        assert!(!wheeled.contains(&Probe::Canvas), "{host:?}: {wheeled:?}");
         let above = iced::Point::new(window.width / 2.0, body);
         let through = messages_on_click_at(probe(), window, None, above);
         assert!(
-            through.contains(&Probe::Below),
-            "{host:?}: above the panel the canvas still hears the press: {through:?}"
+            through.contains(&Probe::Canvas),
+            "{host:?}: the canvas above the table hears the press: {through:?}"
         );
     }
 }
 
-/// The panel ends above the sketch mode bar: even laid over it, Bake
-/// still takes a click.
+/// Caner 2026-11-28, #3244: with the table open the canvas shrinks above
+/// it. The table starts below the canvas's whole height, and the sketch
+/// mode bar stays above the table and takes a click, in both Graphite
+/// themes.
 #[test]
-fn the_sketch_mode_bar_stays_in_reach_under_the_open_table() {
+fn the_table_docks_under_the_canvas_with_the_mode_bar_above_it() {
+    use crate::layout_probe::{find, lay_out_texts, messages_on_click};
     use crate::library::editor::standalone::sketch_exit::footprint_overlay;
     use crate::library::messages::{LibraryMessage, PrimitiveEdit};
     use iced::Widget as _;
+    use iced::widget::{Space, Stack, container};
     use signex_types::theme::{ThemeId, theme_tokens};
+
     let editor = editor_on(SketchHost::Footprint, line_sketch());
-    let tokens = theme_tokens(ThemeId::GraphiteDark);
     let i18n = signex_i18n::I18n::en_us();
     let window = iced::Size::new(1600.0, 1000.0);
-    let both = iced::widget::Stack::new()
-        .width(iced::Length::Fill)
-        .height(iced::Length::Fill)
-        .push(footprint_overlay(&editor, &tokens, &i18n))
-        .push(super::view::overlay(&editor, &tokens, &i18n))
-        .boxed();
-    let clicked = crate::layout_probe::messages_on_click(both, window, "Bake");
-    assert!(
-        clicked.iter().any(|m| matches!(
-            m,
-            LibraryMessage::PrimitiveEditorEvent {
-                msg: PrimitiveEdit::Footprint(M::SketchBakeRequested),
-                ..
-            }
-        )),
-        "the table covers Bake"
-    );
+    for theme in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
+        let tokens = theme_tokens(theme);
+        let docked = || {
+            // The canvas area: a marker filling it, then the mode bar.
+            let marker = container(signex_widgets::text(signex_i18n::UserText::new(
+                "canvas-area",
+            )))
+            .width(iced::Length::Fill)
+            .height(iced::Length::Fill)
+            .align_y(iced::alignment::Vertical::Bottom);
+            let above = Stack::new()
+                .width(iced::Length::Fill)
+                .height(iced::Length::Fill)
+                .push(
+                    Space::new()
+                        .width(iced::Length::Fill)
+                        .height(iced::Length::Fill),
+                )
+                .push(marker)
+                .push(footprint_overlay(&editor, &tokens, &i18n))
+                .boxed();
+            super::view::dock_under(above, super::view::panel(&editor, &tokens, &i18n))
+        };
+        let texts = lay_out_texts(docked(), window);
+        let canvas_bottom = {
+            let marker = find(&texts, "canvas-area").bounds;
+            marker.y + marker.height
+        };
+        let title = texts
+            .iter()
+            .find(|t| t.text == "Parameters")
+            .unwrap_or_else(|| panic!("{theme:?}: no table title in {texts:#?}"))
+            .bounds;
+        assert!(
+            title.y >= canvas_bottom,
+            "{theme:?}: the table {title:?} overlaps the canvas ending at {canvas_bottom}"
+        );
+        let bake = find(&texts, "Bake").bounds;
+        assert!(
+            bake.y + bake.height <= title.y,
+            "{theme:?}: the mode bar {bake:?} is not above the table {title:?}"
+        );
+        let clicked = messages_on_click(docked(), window, "Bake");
+        assert!(
+            clicked.iter().any(|m| matches!(
+                m,
+                LibraryMessage::PrimitiveEditorEvent {
+                    msg: PrimitiveEdit::Footprint(M::SketchBakeRequested),
+                    ..
+                }
+            )),
+            "{theme:?}: the table covers Bake"
+        );
+    }
 }
 
 /// A preview label is plain text: Fluent's bidi isolation marks would
@@ -387,17 +419,13 @@ fn pad_sketch() -> SketchData {
     });
     sketch.entities.push(point);
     sketch.parameters.insert("pad_w", "0.6mm");
-    sketch.arrays.push(Array {
-        id: ArrayId::new(),
-        kind: ArrayKind::Linear {
-            source: id,
-            count_expr: "3".into(),
-            dx_expr: "2mm".into(),
-            dy_expr: "0mm".into(),
-            depopulation: None,
-        },
-        numbering: NumberingScheme::default(),
-    });
+    sketch.arrays.push(Array { id: ArrayId::new(), kind: ArrayKind::Linear {
+        source: id,
+        count_expr: "3".into(),
+        dx_expr: "2mm".into(),
+        dy_expr: "0mm".into(),
+        depopulation: None,
+    }, numbering: NumberingScheme::default(), suppressed_pads: Default::default() });
     sketch
 }
 
@@ -582,7 +610,7 @@ fn card_texts(editor: &FootprintDocument) -> Vec<String> {
     let tokens = theme_tokens(ThemeId::GraphiteDark);
     let i18n = signex_i18n::I18n::en_us();
     crate::layout_probe::lay_out_texts(
-        super::view::overlay(editor, &tokens, &i18n),
+        super::view::panel(editor, &tokens, &i18n).expect("the table is open"),
         iced::Size::new(1600.0, 1000.0),
     )
     .into_iter()

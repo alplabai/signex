@@ -21,6 +21,7 @@ mod helpers;
 mod keepout;
 mod pattern;
 mod pattern_drawing;
+mod pattern_suppressed;
 mod pour;
 mod sketch_pad;
 mod sketch_pad_drawing;

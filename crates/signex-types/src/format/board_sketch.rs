@@ -59,6 +59,7 @@ pub(in crate::format) fn read(
         .collect();
     let mut sketch = raw.sketch;
     sketch.clear_suppressed();
+    sketch.clear_close_up();
     let stored = BoardSketch {
         sketch,
         keepouts: raw.keepouts,
@@ -116,15 +117,16 @@ pub(in crate::format) fn write(out: &mut String, board: &PcbBoard) -> Result<(),
     Ok(())
 }
 
-/// The sketch as a board file stores it: without suppressed constraints,
-/// which only a footprint sketch keeps (#2687). Borrowed when there is
-/// nothing to strip.
+/// The sketch as a board file stores it: without suppressed constraints
+/// (#2687) and Close up patterns (#3257), which only a footprint sketch
+/// keeps. Borrowed when there is nothing to strip.
 fn board_sketch_data(sketch: &SketchData) -> std::borrow::Cow<'_, SketchData> {
-    if !sketch.has_suppressed_constraint() {
+    if !sketch.has_suppressed_constraint() && !sketch.has_close_up_pattern() {
         return std::borrow::Cow::Borrowed(sketch);
     }
     let mut stripped = sketch.clone();
     stripped.clear_suppressed();
+    stripped.clear_close_up();
     std::borrow::Cow::Owned(stripped)
 }
 

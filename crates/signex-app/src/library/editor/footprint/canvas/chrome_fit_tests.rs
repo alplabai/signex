@@ -72,7 +72,7 @@ fn redraw(fpc: &FootprintCanvas<'_>, cstate: &mut FootprintCanvasState) -> Optio
 fn published_scale(message: Option<LibraryMessage>) -> f32 {
     match message {
         Some(LibraryMessage::EditorEvent {
-            msg: EditorMsg::Footprint(FootprintEditorMsg::ViewScaleChanged { px_per_mm }),
+            msg: EditorMsg::Footprint(FootprintEditorMsg::ViewScaleChanged { px_per_mm, .. }),
             ..
         }) => px_per_mm,
         other => panic!("expected a ViewScaleChanged, got {other:?}"),

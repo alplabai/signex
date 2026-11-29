@@ -35,9 +35,9 @@ pub use board_bake_preview::{
 mod board_sketch_props;
 pub use board_sketch_props::{BoardSketchProps, MountingHoleProps};
 mod free_motion_summary;
-pub use free_motion_summary::FreeMotionSummary;
+pub use free_motion_summary::{EntityNameKind, EntityOrdinal, FreeMotionSummary, MotionObject};
 mod sketch_dof;
-pub use sketch_dof::{ConflictSuggestion, SketchDof};
+pub use sketch_dof::{ConflictSuggestion, SketchDof, conflict_count, conflict_ids};
 mod sketch_fix;
 pub use sketch_fix::SketchFixMsg;
 mod board_net_classes;
@@ -198,12 +198,13 @@ pub use color_field::{ColorFieldProps, color_field};
 pub use context::{FootprintChoiceItem, PINS_SECTION_KEY, PanelContext, SymbolChoiceItem};
 pub use erc_waivers::{ErcViolationWaiverEntry, ErcWaiveDraft, ErcWaiverMsg, ErcWaiverStatus};
 pub use footprint_context::{
-    ArrayKindSummary, ArrayParamField, ArraySummary, BgaConfigSummary, CutoutSummary,
-    FootprintEditorPanelContext, FootprintLibInternalRow, FootprintLibSibling, FootprintModeKind,
-    FootprintPadSummary, FootprintSelectedSilkSummary, FootprintSketchEntitySummary,
-    FootprintSolveSummary, KeepoutKindFlag, KeepoutSummary, NumberingSchemeKindUi,
-    OverConstraintSummary, PadShapeParamSummary, PourSummary, RejectedConflictSummary,
-    SilkKindGeometry, SketchPadAttrSummary, SnapOptionFlag, SuppressedConstraintSummary,
+    ArrayKindSummary, ArrayParamField, ArraySummary, BgaConfigSummary, ConstraintNaming,
+    CutoutSummary, FootprintEditorPanelContext, FootprintLibInternalRow, FootprintLibSibling,
+    FootprintModeKind, FootprintPadSummary, FootprintSelectedSilkSummary,
+    FootprintSketchEntitySummary, FootprintSolveSummary, KeepoutKindFlag, KeepoutSummary,
+    NumberingSchemeKindUi, OverConstraintSummary, PadShapeParamSummary, PourSummary,
+    RejectedConflictSummary, SilkKindGeometry, SketchPadAttrSummary, SnapOptionFlag,
+    SuppressedConstraintSummary,
 };
 pub use footprint_context::{
     PATTERN_PREVIEW_MAX_INSTANCES, SketchStateSummary, number_mask_buffer_key,

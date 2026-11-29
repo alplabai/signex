@@ -2,9 +2,11 @@
 //! mode and pad placement (mockup row 124): its own object header, then the body.
 //!
 //! - Nothing selected: the pad stack check, then the Footprint, Snap & Grid
-//!   and sketch sections in one scroll.
-//! - A sketch entity: its role sub-form or header, the Entity section, then
-//!   Snap Options and the sketch sections as before.
+//!   and sketch sections in one scroll; in Sketch mode the Sketch solve and
+//!   Parameters sections lead, under the header (mockup row 187).
+//! - A sketch entity: its role sub-form or header, in Sketch mode the
+//!   Sketch solve section, the Entity section, Parameters, then Snap Options
+//!   and the Solve warnings.
 //! - A silk graphic: the silk form, then Snap Options.
 //! - A board sketch with nothing selected: the Sketch DOF, Parameters and
 //!   Bake as sections, the board summary and the sections the board showed
@@ -186,7 +188,7 @@ fn selection_tail<'a>(
     solve_shown: bool,
 ) -> Column<Element<'a, PanelMsg>> {
     if solve_shown {
-        col = super::sections::view_board_parameters_and_bake_as(col, cx);
+        col = super::sections::view_parameters_and_bake_as(col, cx);
     }
     col = super::board::view_board_section(col, cx.fp, cx.palette, cx.i18n);
     col = super::pad_stack_check::view_pad_stack_check(col, cx.fp, cx.i18n);
@@ -229,7 +231,7 @@ fn view_board<'a>(
     let leads = super::sections::leads_with_solve(cx);
     if leads {
         col = super::sections::view_sketch_solve_section(col, cx);
-        col = super::sections::view_board_parameters_and_bake_as(col, cx);
+        col = super::sections::view_parameters_and_bake_as(col, cx);
     }
     col = super::board::view_board_summary(
         col,
@@ -251,6 +253,8 @@ fn view_board<'a>(
 /// Nothing selected: the Footprint header, the pad stack check, then every
 /// section in one scroll (Footprint, 3D model, Snap & Grid, Sketch), each
 /// collapsible: one scroll, not pages (Caner, 2026-11-20, mockup row 124).
+/// In Sketch mode the Sketch solve and Parameters sections come right under
+/// the header (mockup row 187, #3242), above Snap Options.
 fn view_nothing_selected<'a>(
     mut col: Column<Element<'a, PanelMsg>>,
     cx: Ctx<'a, '_>,
@@ -261,12 +265,21 @@ fn view_nothing_selected<'a>(
         Some(footprint_status(cx.fp, i18n)),
         cx.tokens,
     ));
+    let leads = super::sections::leads_with_solve(cx);
+    if leads {
+        col = super::sections::view_sketch_solve_section(col, cx);
+        col = super::sections::view_parameters_and_bake_as(col, cx);
+    }
     col = super::roles::view_roles(col, cx);
     col = super::pad_stack_check::view_pad_stack_check(col, cx.fp, i18n);
     col = footprint_sections::view(col, cx);
     col = model_section::view(col, cx);
     col = snap_sections::view(col, cx);
-    col = sketch_sections::view(col, cx);
+    col = if leads {
+        super::sections::view_sketch_warnings(col, cx)
+    } else {
+        sketch_sections::view(col, cx)
+    };
     col.push(hint(cx))
 }
 

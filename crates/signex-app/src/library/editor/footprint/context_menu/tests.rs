@@ -200,6 +200,23 @@ fn the_selection_menu_lists_the_transforms_and_ends_with_delete() {
     assert!(matches!(msg, Some(FootprintEditorMsg::DeleteSelected)));
 }
 
+/// Mockup row 219: Pad Actions ▸ Custom Pad jumps to the sketch, to the
+/// right-clicked pad's source profile; no outline editor opens.
+#[test]
+fn custom_pad_in_pad_actions_jumps_to_the_sketch() {
+    let editor = editor_with_menu(
+        FootprintContextTarget::Pad(0),
+        Some(FootprintContextSubmenu::PadActions),
+    );
+    let keymap = keymap_with(vec![]);
+    let rows = rows(&editor, &keymap);
+
+    assert_eq!(
+        pick_of(&rows[position(&rows, "  Custom Pad")]),
+        Some(SelectionAction::EditPadInSketch(0))
+    );
+}
+
 /// Align ▸ opens in place with the Align dialog first and the grid snap
 /// last; a click on the open launcher closes it.
 #[test]

@@ -79,28 +79,20 @@ fn fixture() -> Fixture {
     });
     let polar = ArrayId::new();
     let linear = ArrayId::new();
-    sketch.arrays.push(Array {
-        id: polar,
-        kind: ArrayKind::Polar {
-            source,
-            center: centre,
-            count_expr: "4".into(),
-            sweep_angle_expr: "360deg".into(),
-            depopulation: None,
-        },
-        numbering: NumberingScheme::default(),
-    });
-    sketch.arrays.push(Array {
-        id: linear,
-        kind: ArrayKind::Linear {
-            source,
-            count_expr: "2".into(),
-            dx_expr: "20mm".into(),
-            dy_expr: "0mm".into(),
-            depopulation: None,
-        },
-        numbering: NumberingScheme::default(),
-    });
+    sketch.arrays.push(Array { id: polar, kind: ArrayKind::Polar {
+        source,
+        center: centre,
+        count_expr: "4".into(),
+        sweep_angle_expr: "360deg".into(),
+        depopulation: None,
+    }, numbering: NumberingScheme::default(), suppressed_pads: Default::default() });
+    sketch.arrays.push(Array { id: linear, kind: ArrayKind::Linear {
+        source,
+        count_expr: "2".into(),
+        dx_expr: "20mm".into(),
+        dy_expr: "0mm".into(),
+        depopulation: None,
+    }, numbering: NumberingScheme::default(), suppressed_pads: Default::default() });
     Fixture {
         sketch,
         polar,

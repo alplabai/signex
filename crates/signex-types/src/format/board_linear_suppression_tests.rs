@@ -42,17 +42,13 @@ fn board() -> PcbBoard {
         plane,
         EntityKind::Point { x: 1.0, y: 1.0 },
     ));
-    sketch.arrays.push(Array {
-        id: ArrayId::new(),
-        kind: ArrayKind::Linear {
-            source: point,
-            count_expr: "4".into(),
-            dx_expr: "5mm".into(),
-            dy_expr: "0mm".into(),
-            depopulation: None,
-        },
-        numbering: NumberingScheme::default(),
-    });
+    sketch.arrays.push(Array { id: ArrayId::new(), kind: ArrayKind::Linear {
+        source: point,
+        count_expr: "4".into(),
+        dx_expr: "5mm".into(),
+        dy_expr: "0mm".into(),
+        depopulation: None,
+    }, numbering: NumberingScheme::default(), suppressed_pads: Default::default() });
     let mut board = empty_board();
     board.sketch = Some(BoardSketch {
         sketch,

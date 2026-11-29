@@ -12,11 +12,7 @@ const SOURCE: SketchEntityId = SketchEntityId(uuid::Uuid::from_u128(0x5a));
 const CENTRE: SketchEntityId = SketchEntityId(uuid::Uuid::from_u128(0xce));
 
 fn sketch_with(kind: ArrayKind) -> (SketchData, ArrayId) {
-    let array = Array {
-        id: ArrayId::new(),
-        kind,
-        numbering: NumberingScheme::default(),
-    };
+    let array = Array { id: ArrayId::new(), kind, numbering: NumberingScheme::default(), suppressed_pads: Default::default() };
     let id = array.id;
     let sketch = SketchData {
         arrays: vec![array],
@@ -381,16 +377,8 @@ mod linked {
             size_y_expr: "0.5mm".into(),
             ..PadAttr::default()
         });
-        let a = Array {
-            id: ArrayId::new(),
-            kind: super::linear("3", "1mm", "0mm", vec![]),
-            numbering: NumberingScheme::default(),
-        };
-        let b = Array {
-            id: ArrayId::new(),
-            kind: outer,
-            numbering: NumberingScheme::default(),
-        };
+        let a = Array { id: ArrayId::new(), kind: super::linear("3", "1mm", "0mm", vec![]), numbering: NumberingScheme::default(), suppressed_pads: Default::default() };
+        let b = Array { id: ArrayId::new(), kind: outer, numbering: NumberingScheme::default(), suppressed_pads: Default::default() };
         let (a_id, b_id) = (a.id, b.id);
         let mut sketch = SketchData {
             planes: vec![Plane {

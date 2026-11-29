@@ -146,6 +146,10 @@ pub struct FootprintCanvasState {
     /// on iced 0.14, so we track them out-of-band and read on press
     /// for Ctrl/Cmd-click toggle + Shift-click extend semantics.
     current_modifiers: keyboard::Modifiers,
+    /// A resize shifted the camera to keep its centre and nothing has
+    /// published the new offset yet; the next redraw does, so the floating
+    /// Back to pad link follows its pad (#3244).
+    offset_owed: bool,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -207,6 +211,7 @@ impl Default for FootprintCanvasState {
             last_snap: None,
             round_resize_drag: None,
             current_modifiers: keyboard::Modifiers::empty(),
+            offset_owed: false,
         }
     }
 }
@@ -368,6 +373,9 @@ impl<'a> canvas::Program<LibraryMessage> for FootprintCanvas<'a> {
         if let Some(action) = self.apply_pending_zoom(cstate, bounds) {
             return Some(action);
         }
+        if let Some(action) = self.publish_owed_offset(cstate, event) {
+            return Some(action);
+        }
 
         cstate.last_known_selected = self.state.selected_pad;
 
@@ -433,6 +441,7 @@ impl<'a> canvas::Program<LibraryMessage> for FootprintCanvas<'a> {
             self.draw_courtyard(frame, cstate);
             self.draw_pads_layer(frame, cstate);
             self.draw_array_badges(frame, cstate);
+            self.draw_override_dots(frame, cstate);
             self.draw_place_pad_ghost(frame, cstate);
             self.draw_place_via_ghost(frame, cstate);
             // v0.18.16 — Pads-mode multi-click gesture previews

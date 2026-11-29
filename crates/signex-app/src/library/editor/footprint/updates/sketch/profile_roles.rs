@@ -73,6 +73,41 @@ pub(in crate::library::editor::footprint::updates) fn apply(
     editor.canvas_cache.clear();
 }
 
+/// The Name field of a profile's Bake as: Pad row (mockup row 219): the pad
+/// of the profile through `seed` takes `name`. Typing coalesces into one
+/// undo step; the name is not baked, so nothing re-solves.
+pub(in crate::library::editor::footprint::updates) fn set_pad_name(
+    editor: &mut FootprintDocument,
+    seed: SketchEntityId,
+    name: String,
+) {
+    let Some(centre) = editor
+        .primitive()
+        .sketch
+        .as_ref()
+        .and_then(|sketch| {
+            let profile = profile_of(sketch, seed)?;
+            profile_pad(sketch, &profile).map(|entity| entity.id)
+        })
+    else {
+        return;
+    };
+    editor.record_edit(Some(("pad_name", seed.0.as_u128())), |editor| {
+        let attr = editor
+            .primitive_mut()
+            .sketch
+            .as_mut()
+            .and_then(|sketch| sketch.entities.iter_mut().find(|e| e.id == centre))
+            .and_then(|entity| entity.pad.as_mut());
+        let Some(attr) = attr.filter(|attr| attr.name != name) else {
+            return false;
+        };
+        attr.name = name;
+        editor.mark_dirty();
+        true
+    });
+}
+
 fn set_profile_role(editor: &mut FootprintDocument, seed: SketchEntityId, role: RoleTag) {
     let Some(sketch) = editor.primitive().sketch.as_ref() else {
         return;
@@ -195,9 +230,10 @@ mod tests {
     }
 
     /// DECISIONS 2026-11-22, mockup row 190: a closed profile can take the
-    /// Pad role, as a custom pad, in one undo step.
+    /// Pad role in one undo step. Mockup row 219: a plain rectangle bakes
+    /// as a standard Rect pad, not a custom one.
     #[test]
-    fn a_closed_profile_takes_the_pad_role_as_a_custom_pad() {
+    fn a_closed_profile_takes_the_pad_role_and_a_plain_rectangle_bakes_as_rect() {
         let (mut editor, edges) = square();
         let before = editor.primitive().sketch.clone();
 
@@ -205,7 +241,7 @@ mod tests {
 
         let pads = &editor.primitive().pads;
         assert_eq!(pads.len(), 1);
-        assert!(matches!(pads[0].shape, LibPadShape::Custom(_)));
+        assert!(matches!(pads[0].shape, LibPadShape::Rect));
         assert_eq!(pads[0].position, [1.0, 1.0]);
         assert!(editor.undo(), "one undo step");
         assert_eq!(editor.primitive().sketch, before);
@@ -394,5 +430,35 @@ mod tests {
         let pads = &editor.primitive().pads;
         assert_eq!(pads.len(), 1);
         assert!(matches!(pads[0].shape, LibPadShape::Rect));
+    }
+
+    /// Mockup row 219: a profile pad takes a name beside its number; typing
+    /// it is one undo step and the baked pad is untouched.
+    #[test]
+    fn a_profile_pad_takes_a_name_in_one_undo_step() {
+        let (mut editor, edges) = square();
+        pick(&mut editor, edges[0], RoleTag::Pad);
+        let pads = editor.primitive().pads.clone();
+        let steps = editor.history.undo_len();
+
+        for name in ["G", "GN", "GND"] {
+            apply_footprint_primitive_edit(
+                &mut editor,
+                FootprintEditorMsg::SketchProfilePadNameEdited {
+                    seed: edges[1],
+                    name: name.into(),
+                },
+            );
+        }
+
+        let sketch = editor.primitive().sketch.as_ref().unwrap();
+        let named = sketch.entities.iter().find_map(|e| e.pad.as_ref()).unwrap();
+        assert_eq!(named.name, "GND");
+        assert!(sketch.has_pad_name());
+        assert_eq!(editor.primitive().pads, pads, "the name is not baked");
+        assert_eq!(editor.history.undo_len(), steps + 1, "typing is one step");
+        assert!(editor.undo());
+        let sketch = editor.primitive().sketch.as_ref().unwrap();
+        assert!(!sketch.has_pad_name());
     }
 }

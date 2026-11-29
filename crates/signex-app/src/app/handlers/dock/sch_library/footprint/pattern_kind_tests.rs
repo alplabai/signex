@@ -39,20 +39,16 @@ pub(super) fn app_on_a_linear(path: &Path) -> (Signex, ArrayId) {
         ..PadAttr::default()
     });
     sketch.entities.push(point);
-    let array = Array {
-        id: ArrayId::new(),
-        kind: ArrayKind::Linear {
-            source,
-            count_expr: "4".into(),
-            dx_expr: "1mm".into(),
-            dy_expr: "0mm".into(),
-            depopulation: Some(GridDepopulation {
-                mask_expr: String::new(),
-                suppressed_instances: vec![(2, 0)],
-            }),
-        },
-        numbering: NumberingScheme::default(),
-    };
+    let array = Array { id: ArrayId::new(), kind: ArrayKind::Linear {
+        source,
+        count_expr: "4".into(),
+        dx_expr: "1mm".into(),
+        dy_expr: "0mm".into(),
+        depopulation: Some(GridDepopulation {
+            mask_expr: String::new(),
+            suppressed_instances: vec![(2, 0)],
+        }),
+    }, numbering: NumberingScheme::default(), suppressed_pads: Default::default() };
     let array_id = array.id;
     sketch.arrays.push(array);
     let mut footprint = Footprint::empty("linear");

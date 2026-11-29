@@ -204,7 +204,7 @@ impl FootprintEditorState {
     }
 
     /// The pattern instance that lands at `position_mm` in the last solve.
-    fn pattern_key_at(
+    pub(super) fn pattern_key_at(
         &self,
         sketch: &SketchData,
         position_mm: (f64, f64),
@@ -342,17 +342,13 @@ mod tests {
             ..PadAttr::default()
         });
         sketch.entities.push(point);
-        sketch.arrays.push(Array {
-            id: ArrayId::new(),
-            kind: ArrayKind::Linear {
-                source: id,
-                count_expr: "3".into(),
-                dx_expr: "2mm".into(),
-                dy_expr: "0mm".into(),
-                depopulation: None,
-            },
-            numbering: NumberingScheme::default(),
-        });
+        sketch.arrays.push(Array { id: ArrayId::new(), kind: ArrayKind::Linear {
+            source: id,
+            count_expr: "3".into(),
+            dx_expr: "2mm".into(),
+            dy_expr: "0mm".into(),
+            depopulation: None,
+        }, numbering: NumberingScheme::default(), suppressed_pads: Default::default() });
         let mut fp = Footprint::empty("t");
         fp.pads.push(Pad {
             number: "1".into(),

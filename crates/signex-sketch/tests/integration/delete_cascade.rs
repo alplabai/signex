@@ -96,11 +96,7 @@ fn a_sketch_with_a_dangling_ref_returns_a_typed_error_then_heals() {
 }
 
 fn array(kind: ArrayKind) -> Array {
-    Array {
-        id: ArrayId::new(),
-        kind,
-        numbering: NumberingScheme::default(),
-    }
+    Array { id: ArrayId::new(), kind, numbering: NumberingScheme::default(), suppressed_pads: Default::default() }
 }
 
 fn linear(source: signex_sketch::id::SketchEntityId) -> Array {

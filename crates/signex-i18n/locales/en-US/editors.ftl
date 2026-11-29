@@ -467,19 +467,17 @@ editors-fp-props-grid-none = No grids
 editors-fp-props-section-solve = Sketch solve
 # Pill of a fully constrained sketch: no degree of freedom left.
 editors-fp-props-dof-zero = DOF 0
-editors-fp-props-entities = Entities
 editors-fp-props-constraints = Constraints
-editors-fp-props-iterations = Iterations
-editors-fp-props-residual = Residual
 editors-fp-props-elapsed = Elapsed
 # A solve time. $ms is a whole number of milliseconds.
 editors-fp-props-elapsed-value = { $ms } ms
-editors-fp-props-over-constrained = Over-constrained
 editors-fp-props-not-solved = Not solved yet
-editors-fp-props-redundant = Redundant
-# A constraint that restates earlier ones. $kind names the constraint.
-editors-fp-props-redundant-row = { $kind } — already implied by earlier constraints
 editors-fp-props-conflicts = Conflicts (worst first)
+# A constraint row in the conflict list or the Suppressed constraints section
+# (#3242): $kind is the constraint's name as the constraint menu says it
+# ("Distance"), $value a dimension's value as the drawing shows it
+# ("0.70 mm", "pitch · 0.65 mm").
+editors-fp-props-constraint-value = { $kind } — { $value }
 # More rows than the list shows. $count is a whole number.
 editors-fp-props-more = … +{ $count } more
 # A count in a section header pill. $count is a whole number.
@@ -1098,6 +1096,22 @@ editors-sketch-make-pad-board = A board has no pads: Make Pad from Profile works
 # The sketch mode bar: the one way out of sketch mode on both hosts.
 editors-sketch-mode-title = Sketch
 editors-sketch-bake-preview = Bake preview
+editors-sketch-open-profile-chip = Open profile · nothing bakes
+editors-sketch-bake-list-title = Bake as list
+editors-sketch-bake-list-profile = Profile
+editors-sketch-bake-list-number = No.
+editors-sketch-bake-list-name = Name
+editors-sketch-bake-list-bakes-as = Bakes as
+editors-sketch-bake-list-rect = Rect
+editors-sketch-bake-list-oval = Oval
+editors-sketch-bake-list-custom = Custom
+editors-sketch-bake-list-caption = A plain rectangle or slot bakes as a standard shape; any other outline bakes as a custom pad.
+editors-pad-shape-custom-from-sketch = Custom (from sketch)
+editors-pad-shape-custom-caption = The outline and its size are edited in sketch mode only.
+editors-pad-edit-in-sketch = Edit in sketch ▸
+editors-pad-shape-change-question = Pad { $designator }: changing the shape replaces the outline drawn in the sketch.
+editors-pad-shape-change-replace = Replace outline
+editors-pad-shape-change-keep = Keep outline
 editors-sketch-back-to-sketch = Back to sketch
 editors-sketch-discard-changes = Discard changes
 editors-sketch-bake = Bake
@@ -1155,6 +1169,22 @@ editors-role-pattern-number-mask-hint = skip, e.g. 4,5 or B2,C4
 editors-role-pattern-number-mask-unknown = No pad { $number } in this pattern
 editors-role-pattern-number-mask-unresolved = The pattern's pads are not known yet
 editors-role-pattern-number-mask-source = Pad { $number } is the source pad and is not skipped
+# The suppressed instances of a pattern as chips (mockup row 221); a click restores one.
+editors-role-pattern-suppressed = Suppressed
+editors-role-pattern-suppressed-chip-cell = R{ $row } C{ $col } ✕
+editors-role-pattern-suppressed-chip-number = No. { $number } ✕
+editors-role-pattern-pin-hint = Pad numbers map to symbol pins by number.
+# What the numbering does with suppressed instances, and the two previews of it (mockup row 221).
+editors-role-pattern-suppressed-pads = Suppressed pads
+editors-role-pattern-suppressed-skip = Skip their numbers
+editors-role-pattern-suppressed-close = Close up
+editors-role-pattern-suppressed-preview-skip = Skip (gap)
+editors-role-pattern-suppressed-preview-close = Close up
+editors-role-pattern-suppressed-changes =
+    { $count ->
+        [one] { $count } pad changes number; pins mapped to it follow.
+       *[other] { $count } pads change number; pins mapped to them follow.
+    }
 # pin-table-tab
 ## The Pin table document tab of a symbol (mockup row 122b), opened by the
 ## Pins tab's Edit pins in table….

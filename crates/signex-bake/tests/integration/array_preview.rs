@@ -35,11 +35,7 @@ fn sketch_with(
         ..PadAttr::default()
     });
     data.entities.push(point);
-    data.arrays.push(Array {
-        id: ArrayId::new(),
-        kind: kind(source),
-        numbering,
-    });
+    data.arrays.push(Array { id: ArrayId::new(), kind: kind(source), numbering, suppressed_pads: Default::default() });
     data
 }
 
