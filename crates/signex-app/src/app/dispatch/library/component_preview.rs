@@ -9,7 +9,7 @@ use super::*;
 use crate::library::messages::DatasheetMsg;
 use crate::library::refresh::RefreshFollowUp;
 use crate::library::writes::{
-    PreviewRowSave, RowEdit, RowStart, WriteFailure, WriteKind, row_edit_task,
+    ModelSave, PreviewRowSave, RowEdit, RowStart, WriteFailure, WriteKind, row_edit_task,
 };
 
 /// One Component Preview row save, ready to run.
@@ -23,7 +23,7 @@ struct RowWrite {
     /// Hashes of the staged PDFs the row pins.
     saved_hashes: Vec<String>,
     /// The edited SPICE model the row points at, written before it.
-    sim: Option<crate::library::writes::ModelWrite>,
+    sim: Option<ModelSave>,
 }
 
 impl Signex {
@@ -285,8 +285,8 @@ impl Signex {
             saved: Box::new(PreviewRowSave {
                 row: row.clone(),
                 saved_hashes,
-                sim: sim.as_ref().map(|model| model.sim.clone()),
-                cascaded_elsewhere: Vec::new(),
+                sim: sim.as_ref().and_then(ModelSave::edited).cloned(),
+                cascaded_elsewhere: Default::default(),
             }),
         };
         let edit = RowEdit {
@@ -322,11 +322,14 @@ impl Signex {
         let mut model_refresh = Task::none();
         match outcome {
             Ok(revision) => {
-                if saved.sim.is_some() {
-                    let sim_ref = saved.row.sim_ref;
-                    model_refresh =
-                        self.refresh_model_editors(&address, sim_ref, &saved.cascaded_elsewhere);
-                }
+                let sim_ref = saved.row.sim_ref;
+                self.settle_model_debt(sim_ref, &saved.cascaded_elsewhere);
+                let moved = &saved.cascaded_elsewhere.moved;
+                model_refresh = if saved.sim.is_some() {
+                    self.refresh_model_editors(&address, sim_ref, moved)
+                } else {
+                    self.refresh_moved_elsewhere(&address, moved)
+                };
                 if current {
                     let row = written.map_or(saved.row, |row| *row);
                     let sim = saved.sim.as_ref();
@@ -386,8 +389,14 @@ impl Signex {
                         let base = self
                             .row_editor(address)
                             .and_then(|state| state.draft.sim_base.clone());
-                        Some(self.model_write_of(&library_path, sim, base, sim_ref)?)
+                        let model = self.model_write_of(&library_path, sim, base, sim_ref)?;
+                        Some(ModelSave::Edited(model))
                     }
+                    // A model not edited again may still owe rows of another
+                    // library their update (#3271).
+                    (None, Some(sim_ref)) => self
+                        .model_debt_of(&library_path, sim_ref)
+                        .map(ModelSave::Owed),
                     _ => None,
                 };
                 Ok(write)

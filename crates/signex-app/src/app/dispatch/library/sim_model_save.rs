@@ -13,7 +13,9 @@ use signex_library::{ComponentRow, PrimitiveRef, SimModel};
 use super::editor::{OtherLibrary, cascade_saved_model};
 use super::*;
 use crate::library::refresh::RefreshFollowUp;
-use crate::library::writes::{ModelWrite, MovedRows, OtherLibrariesCascade, OwnRevisions, Turn};
+use crate::library::writes::{
+    CascadedElsewhere, ModelDebt, ModelWrite, MovedRows, OtherLibrariesCascade, OwnRevisions, Turn,
+};
 use uuid::Uuid;
 
 /// The edited model `row` points at, owed to the library. `None` when there
@@ -45,6 +47,14 @@ pub(super) fn settle_saved_sim(draft: &mut RowDraft, saved: Option<&SimModel>, r
     {
         sim.version.clone_from(&row.sim_version);
     }
+}
+
+/// The file the model `sim_ref` is stored in, in the library at `root`:
+/// the key its owed cascade is kept under.
+fn model_file(root: &Path, sim_ref: PrimitiveRef) -> PathBuf {
+    let dir = root.parent().unwrap_or(root);
+    dir.join(signex_library::writer::SIMS_DIR)
+        .join(format!("{}.snxsim", sim_ref.uuid))
 }
 
 /// The rows `elsewhere` lists for the library at `root`.
@@ -211,6 +221,18 @@ impl Signex {
         if let Some(root) = model_root.filter(|root| *root != saved_by.library_path) {
             tasks.push(self.refresh_library_task(&root, RefreshFollowUp::Nothing));
         }
+        tasks.push(self.refresh_moved_elsewhere(saved_by, elsewhere));
+        Task::batch(tasks)
+    }
+
+    /// Each library the cascade of `saved_by`'s model moved rows of in
+    /// `elsewhere` reloads its caches and editors, as after a symbol save.
+    pub(super) fn refresh_moved_elsewhere(
+        &mut self,
+        saved_by: &EditorAddress,
+        elsewhere: &MovedRows,
+    ) -> Task<Message> {
+        let mut tasks = Vec::new();
         for (root, rows) in elsewhere {
             // The saver settles its own row.
             let rows: Vec<RowId> = rows
@@ -221,6 +243,58 @@ impl Signex {
             tasks.push(self.refresh_cascaded_library(root, &rows));
         }
         Task::batch(tasks)
+    }
+
+    /// The cascade into the other open libraries the model `sim_ref` still
+    /// owes from an earlier save (#3271), for a save of a row of the library
+    /// at `row_library` that does not edit it. `None` when nothing is owed
+    /// or the model's library is not mounted.
+    pub(super) fn model_debt_of(
+        &mut self,
+        row_library: &Path,
+        sim_ref: PrimitiveRef,
+    ) -> Option<ModelDebt> {
+        let root = self.model_root(sim_ref)?;
+        let file = model_file(&root, sim_ref);
+        if !self.library.owed_cascades.of(&file).contains(&sim_ref.uuid) {
+            return None;
+        }
+        let library = if root == row_library {
+            None
+        } else {
+            let adapter = self.library.set.get_shared(sim_ref.library_id)?;
+            Some((adapter, self.library.writes.turn(&root)))
+        };
+        Some(ModelDebt {
+            model: sim_ref,
+            library,
+            cascade: self.cascade_elsewhere(&root, row_library),
+        })
+    }
+
+    /// Keep what a landed save's cascade left owed in the record a symbol or
+    /// footprint save keeps (#2004), under the model's file, so the next save
+    /// of a row bound to the model retries it; a cascade that moved every row
+    /// clears it. A save that ran no cascade leaves the record as it was.
+    pub(super) fn settle_model_debt(
+        &mut self,
+        sim_ref: Option<PrimitiveRef>,
+        cascade: &CascadedElsewhere,
+    ) {
+        let Some(sim_ref) = sim_ref.filter(|_| cascade.ran) else {
+            return;
+        };
+        let Some(root) = self.model_root(sim_ref) else {
+            return;
+        };
+        let owed = if cascade.owed {
+            vec![sim_ref.uuid]
+        } else {
+            Vec::new()
+        };
+        self.library
+            .owed_cascades
+            .set(&model_file(&root, sim_ref), &owed);
     }
 
     /// The model a dirty editor in `bound` shows is read again unless it

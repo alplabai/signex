@@ -21,13 +21,46 @@ use super::{OwnRevisions, Turn};
 /// Rows a cascade moved, per library (its `.snxlib`).
 pub type MovedRows = Vec<(PathBuf, Vec<RowId>)>;
 
+/// What a model save's cascade into the other open libraries did (#3271).
+#[derive(Debug, Clone, Default)]
+pub struct CascadedElsewhere {
+    /// Whether it ran: a save that stored nothing new runs none, and leaves
+    /// what the model owes as it was.
+    pub ran: bool,
+    /// The rows it moved, per library.
+    pub moved: MovedRows,
+    /// A library it skipped (busy, or unreadable for now) still owes the
+    /// update of its rows: the next save of a row bound to the model
+    /// retries it.
+    pub owed: bool,
+}
+
 /// The cascade of a saved model into the rows of the other open libraries
 /// (#3271), run on the worker once the model is stored. It is given the
 /// library the model lives in, the model as saved, and the write ledger of
-/// the row's library, whose turn the save holds; it returns the rows it
-/// moved.
+/// the row's library, whose turn the save holds.
 pub type OtherLibrariesCascade =
-    Box<dyn FnOnce(Uuid, &SimModel, &OwnRevisions) -> MovedRows + Send>;
+    Box<dyn FnOnce(Uuid, &SimModel, &OwnRevisions) -> CascadedElsewhere + Send>;
+
+/// The SPICE model a row save writes, or the cascade an earlier save of it
+/// still owes.
+pub enum ModelSave {
+    /// An edited model, stored before the row.
+    Edited(ModelWrite),
+    /// A model not edited again whose earlier save left rows of another
+    /// library behind: the save retries their cascade.
+    Owed(ModelDebt),
+}
+
+impl ModelSave {
+    /// The edited model, if this save writes one.
+    pub fn edited(&self) -> Option<&SimModel> {
+        match self {
+            Self::Edited(write) => Some(&write.sim),
+            Self::Owed(_) => None,
+        }
+    }
+}
 
 /// An edited model to save before its row.
 pub struct ModelWrite {
@@ -41,12 +74,60 @@ pub struct ModelWrite {
     pub cascade_elsewhere: Option<OtherLibrariesCascade>,
 }
 
+/// The cascade into the other open libraries a model's earlier save still
+/// owes.
+pub struct ModelDebt {
+    pub model: PrimitiveRef,
+    /// The library the model lives in, with its write turn, when that is
+    /// not the row's library. `None` reads it through the row's adapter.
+    pub library: Option<(Arc<dyn LibraryAdapter>, Turn)>,
+    pub cascade: OtherLibrariesCascade,
+}
+
 /// A model [`store_before_row`] stored.
 pub(super) struct StoredModel {
     /// The version it was saved at.
     pub version: String,
-    /// The rows of the other open libraries its cascade moved.
-    pub moved_elsewhere: MovedRows,
+    /// What its cascade into the other open libraries did.
+    pub moved_elsewhere: CascadedElsewhere,
+}
+
+/// Retry the cascade `debt` owes, with the model as its library stores it,
+/// before the row `saver` (as in [`store_before_row`]) is written. A model
+/// that cannot be read runs no cascade, so the debt stays.
+pub(super) fn pay_debt(
+    row_adapter: &dyn LibraryAdapter,
+    own: &OwnRevisions,
+    debt: ModelDebt,
+    saver: (&str, RowId, Option<u64>),
+) -> CascadedElsewhere {
+    let ModelDebt {
+        model,
+        library,
+        cascade,
+    } = debt;
+    let target: &dyn LibraryAdapter = match &library {
+        Some((adapter, turn)) => {
+            turn.wait();
+            adapter.as_ref()
+        }
+        None => row_adapter,
+    };
+    let stored = match target.get_sim(model.uuid) {
+        Ok(stored) => stored,
+        Err(e) => {
+            crate::diagnostics::log_warning(format!(
+                "The SPICE model {} could not be read ({e}); rows of other libraries that use \
+                 it still await their update, save again to retry.",
+                model.uuid
+            ));
+            return CascadedElsewhere::default();
+        }
+    };
+    if library.is_some() {
+        start_saver_step_at_its_copy(row_adapter, own, saver);
+    }
+    cascade(model.library_id, &stored, own)
 }
 
 /// Save `model` before the row (written through `row_adapter`, whose write
@@ -83,7 +164,7 @@ pub(super) fn store_before_row(
         Stored::AlreadySaved(version) => {
             return Ok(StoredModel {
                 version,
-                moved_elsewhere: Vec::new(),
+                moved_elsewhere: CascadedElsewhere::default(),
             });
         }
         Stored::New => None,
@@ -120,7 +201,7 @@ pub(super) fn store_before_row(
             }
             cascade(model_ref.library_id, &saved, own)
         }
-        _ => Vec::new(),
+        _ => CascadedElsewhere::default(),
     };
     Ok(StoredModel {
         version,

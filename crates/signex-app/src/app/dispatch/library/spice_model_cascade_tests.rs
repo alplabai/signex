@@ -268,3 +268,70 @@ fn a_model_saved_from_another_library_moves_the_other_rows_of_that_library() {
         "the saver's write was not refused"
     );
 }
+
+/// A library that cannot be read for now (a share lock, a pull in progress)
+/// is skipped and owed, as in a symbol save: the next save of the row, with
+/// no new model edit, moves its rows.
+#[cfg(unix)]
+#[test]
+fn rows_a_save_skipped_are_moved_by_the_next_save_without_a_new_edit() {
+    use std::os::unix::fs::PermissionsExt;
+    let _ = crate::diagnostics::init_logging();
+    let mut f = fixture();
+    let model = seed_model(&f);
+    let (far, far_rows) = library_using(&f, "Far", model, 1);
+    f.app.library.open_library(far.clone()).expect("mount Far");
+    let before = stored_in(&far, far_rows[0]);
+    let mode = std::fs::metadata(&far).unwrap().permissions().mode();
+    std::fs::set_permissions(&far, std::fs::Permissions::from_mode(0o000)).unwrap();
+    // A sandbox that ignores the mode (root) cannot make the error.
+    if std::fs::read(&far).is_ok() {
+        std::fs::set_permissions(&far, std::fs::Permissions::from_mode(mode)).unwrap();
+        return;
+    }
+
+    let saved = save_model_from_home(&mut f, model);
+    std::fs::set_permissions(&far, std::fs::Permissions::from_mode(mode)).unwrap();
+
+    assert!(
+        crate::diagnostics::recent_entries()
+            .iter()
+            .any(|e| e.message.contains("Library Far could not be opened")),
+        "the skip is reported"
+    );
+    assert_eq!(
+        stored_in(&far, far_rows[0]),
+        before,
+        "Far's row was skipped"
+    );
+    assert_eq!(
+        f.app.library.owed_cascades.files().count(),
+        1,
+        "and is owed"
+    );
+
+    let address = f.address(0);
+    assert!(
+        !f.app.document_state.row_drafts[&address].has_unsaved_sim,
+        "no new model edit"
+    );
+    edit(&mut f.app, &address, EditorMsg::SaveDraft);
+
+    let notice = &f.app.document_view.error_notice;
+    assert!(notice.is_none(), "saved: {notice:?}");
+    assert_eq!(
+        model_in(&f.file, model).version,
+        saved.version,
+        "the model is not saved again"
+    );
+    assert_eq!(
+        stored_in(&far, far_rows[0]).sim_version,
+        saved.version,
+        "the next save moved Far's row"
+    );
+    assert_eq!(
+        f.app.library.owed_cascades.files().count(),
+        0,
+        "nothing is owed any more"
+    );
+}

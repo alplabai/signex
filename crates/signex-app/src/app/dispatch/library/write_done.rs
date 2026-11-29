@@ -31,7 +31,7 @@ impl Signex {
         kind: WriteKind,
         outcome: crate::library::writes::WriteOutcome,
         row: Option<Box<signex_library::ComponentRow>>,
-        cascaded_elsewhere: crate::library::writes::MovedRows,
+        cascaded_elsewhere: crate::library::writes::CascadedElsewhere,
     ) -> Task<Message> {
         match kind {
             WriteKind::RowDeleted { table, row_id } => {

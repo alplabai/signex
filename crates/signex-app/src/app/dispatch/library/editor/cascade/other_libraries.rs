@@ -10,10 +10,10 @@ use super::{
     AdapterCascade, CascadeOutcome, Level, SavedKind, SavedPrimitive, cascade_in_adapter, cut,
     log_lines, saves_in,
 };
-use crate::library::writes::OwnRevisions;
+use crate::library::writes::{CascadedElsewhere, OwnRevisions};
 use signex_library::adapters::local_git::LocalGitAdapter;
-use signex_library::{LibraryAdapter, RowId, SimModel};
-use std::path::{Path, PathBuf};
+use signex_library::{LibraryAdapter, SimModel};
+use std::path::Path;
 use uuid::Uuid;
 
 /// An open library other than the one the primitive was saved in.
@@ -33,12 +33,14 @@ pub(in crate::app::dispatch::library) struct OtherLibrary<'a> {
 /// library `model_library` (#3271): the rows of `others` bound to `model`
 /// move to its saved version, as after a symbol or footprint save. The
 /// model's own library has moved its rows in `save_sim`. Returns the rows
-/// moved, per library, for the refresh of their caches and editors.
+/// moved, per library, for the refresh of their caches and editors, and
+/// whether a library it skipped still owes its rows, as a symbol save's
+/// cascade reports it (#2004).
 pub(in crate::app::dispatch::library) fn cascade_saved_model(
     model_library: Uuid,
     model: &SimModel,
     others: &[OtherLibrary<'_>],
-) -> Vec<(PathBuf, Vec<RowId>)> {
+) -> CascadedElsewhere {
     let saved = [SavedPrimitive {
         uuid: model.uuid,
         name: model.name.clone(),
@@ -54,7 +56,11 @@ pub(in crate::app::dispatch::library) fn cascade_saved_model(
         &mut outcome,
     );
     log_lines(lines);
-    outcome.bumped_elsewhere
+    CascadedElsewhere {
+        ran: true,
+        moved: outcome.bumped_elsewhere,
+        owed: !outcome.owed.is_empty(),
+    }
 }
 
 fn library_name(root: &Path) -> String {
