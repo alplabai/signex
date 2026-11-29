@@ -267,7 +267,8 @@ pub(super) fn set_footprint_position(app: &mut Signex, args: &CommandArgs) -> Ra
 
 /// `set_footprint_rotation document=<board> id=<uuid> rotation=<deg>`: the
 /// rotation the Component view's Rotation row sets, each footprint turning
-/// about its own origin.
+/// about its own origin. Any angle within ±360 is taken and stored in
+/// 0..360, as the row stores it (#3027).
 pub(super) fn set_footprint_rotation(app: &mut Signex, args: &CommandArgs) -> Ran {
     let Some(OperandValue::Angle(degrees)) = args.operand("rotation").cloned() else {
         return refused("`set_footprint_rotation` needs the operand `rotation`");

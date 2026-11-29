@@ -19,13 +19,13 @@ pub const FOOTPRINT_POSITION: &[Operand] = &[
     optional("corner", OperandKind::Text),
 ];
 /// `set_footprint_rotation`: each named footprint turned to `rotation`
-/// about its own origin.
+/// about its own origin, any angle in degrees within ±360 (#3027).
 pub const FOOTPRINT_ROTATION: &[Operand] = &[
     required("document", OperandKind::Document),
     optional("id", OperandKind::Text),
     optional("designator", OperandKind::Text),
     optional("ids", OperandKind::Targets),
-    required("rotation", OperandKind::Angle),
+    required("rotation", OperandKind::Turn),
 ];
 /// `set_footprint_side`: each named footprint on `side`, `top` or `bottom`.
 pub const FOOTPRINT_SIDE: &[Operand] = &[

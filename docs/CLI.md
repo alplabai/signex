@@ -2556,7 +2556,7 @@ locked`) and nothing changes.
 ```text
 set_footprint_position document=<board> id=<uuid> at=x,y
 set_footprint_position document=<board> ids=<uuid>,<uuid> points=x,y;x,y
-set_footprint_rotation document=<board> id=<uuid> rotation=0|90|180|270
+set_footprint_rotation document=<board> id=<uuid> rotation=<degrees>
 set_footprint_side document=<board> id=<uuid> side=top|bottom
 ```
 
@@ -2568,7 +2568,10 @@ set_footprint_side document=<board> id=<uuid> side=top|bottom
   follows both.
 - `set_footprint_rotation` turns each footprint about its own origin to the
   rotation the Component view's Rotation row sets; the tracks on its pads
-  stay, as they do for a rotation in the window.
+  stay, as they do for a rotation in the window. `rotation` is any angle in
+  degrees within ±360 (`45`, `-30`), read as the Rotation row reads it and
+  stored in 0..360 (`-90` reads back as `270`, #3027); its pads, courtyard and
+  silkscreen turn with it, and DRC checks the part turned.
 - `set_footprint_side` flips each footprint onto that side about its origin,
   as the Component view's Layer row does.
 
