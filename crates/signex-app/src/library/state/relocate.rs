@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 
 use signex_library::LibraryError;
 
-use super::{ComponentsPanelRowKey, EditorAddress, LibraryState, PrimitivePickerTarget};
+use super::{ComponentsPanelRowKey, EditorAddress, LibraryState, PrimitivePickerTarget, RowDrafts};
 
 /// `path` moved from under `old` to under `new`, or `None` when it does
 /// not live at or below `old`. A library's own key equals `old`; the
@@ -71,8 +71,15 @@ impl LibraryState {
     /// browser state all carry over.
     ///
     /// A path that is not mounted has nothing to move and succeeds. A
-    /// failure leaves every key on `old`.
-    pub fn relocate_library(&mut self, old: &Path, new: &Path) -> Result<(), LibraryError> {
+    /// failure leaves every key on `old`. `drafts` is the core map of open
+    /// rows (`DocumentState::row_drafts`): each row's draft and view move
+    /// together.
+    pub fn relocate_library_with_drafts(
+        &mut self,
+        old: &Path,
+        new: &Path,
+        drafts: &mut RowDrafts,
+    ) -> Result<(), LibraryError> {
         if self.pending_mounts.contains_key(old) {
             return Err(LibraryError::Conflict(format!(
                 "{} is still opening",
@@ -101,7 +108,7 @@ impl LibraryState {
         self.touch_data();
 
         // A row's draft and its view move together.
-        self.row_drafts = rebase_keys(std::mem::take(&mut self.row_drafts), old, new);
+        *drafts = rebase_keys(std::mem::take(drafts), old, new);
         self.editors = rebase_keys(std::mem::take(&mut self.editors), old, new);
 
         let browsers = std::mem::take(&mut self.library_browsers);
@@ -157,6 +164,13 @@ impl LibraryState {
         }
         self.rekey_panel_state(old, new);
         Ok(())
+    }
+
+    /// [`Self::relocate_library_with_drafts`] for a test with no open rows
+    /// in a core map: production always hands the map over.
+    #[cfg(any(test, feature = "test-prefs-redirect"))]
+    pub fn relocate_library(&mut self, old: &Path, new: &Path) -> Result<(), LibraryError> {
+        self.relocate_library_with_drafts(old, new, &mut RowDrafts::new())
     }
 
     /// Move what the Components and Library panels hold for the library at

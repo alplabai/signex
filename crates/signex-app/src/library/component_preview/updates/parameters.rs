@@ -905,7 +905,7 @@ mod tests {
             );
             assert!(state.draft.dirty, "{stored:?}");
             assert!(state.gui.params_edit_buf.is_empty());
-            assert!(state.has_unsaved_edits());
+            assert!(state.editor().has_unsaved_edits());
         }
     }
 

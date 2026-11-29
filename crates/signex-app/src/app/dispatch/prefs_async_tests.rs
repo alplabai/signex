@@ -331,6 +331,7 @@ fn a_library_opened_right_after_save_takes_the_saved_defaults() {
             false,
             false,
             fold,
+            &mut Default::default(),
         )
         .expect("fixture library");
     }
@@ -383,6 +384,7 @@ fn a_library_opened_right_after_save_takes_the_saved_defaults() {
         false,
         false,
         fold,
+        &mut Default::default(),
     )
     .expect("create");
     let adapter = app.library.set.get(id).expect("created library is mounted");

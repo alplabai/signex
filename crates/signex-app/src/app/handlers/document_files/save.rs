@@ -611,8 +611,11 @@ impl Signex {
         // mounted library is a no-op). Bail on failure: an invalid
         // library directory shouldn't poison the project's library list.
         if self.library.library_at(lib_dir).is_none()
-            && let Err(e) =
-                crate::library::commands::open_library(&mut self.library, lib_dir.to_path_buf())
+            && let Err(e) = crate::library::commands::open_library_with_drafts(
+                &mut self.library,
+                lib_dir.to_path_buf(),
+                &mut self.document_state.row_drafts,
+            )
         {
             crate::diagnostics::log_warning(format!(
                 "[save-as] could not open library {} ({e}) — project left untouched",

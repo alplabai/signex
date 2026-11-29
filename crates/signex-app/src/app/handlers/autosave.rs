@@ -62,7 +62,7 @@ impl Signex {
         let project = (self.document_state.projects.iter())
             .find(|project| project.path == path)
             .map(|project| DocumentKey::Project(project.id));
-        let row = (self.library.row_drafts.keys())
+        let row = (self.document_state.row_drafts.keys())
             .find(|address| address.synthetic_tab_path() == path)
             .map(|address| DocumentKey::Row(address.clone()));
         kinds
@@ -115,7 +115,7 @@ impl Signex {
             .filter(|project| !project.data.is_from_newer_minor())
             .map(|project| DocumentKey::Project(project.id));
         let rows = self
-            .library
+            .document_state
             .row_drafts
             .iter()
             .filter(|(_, draft)| draft.dirty || draft.saving_row.is_some())
@@ -198,7 +198,7 @@ impl Signex {
             .chain(self.open_pcb_paths())
             .chain(self.document_state.projects.iter().map(|p| p.path.clone()))
             .chain(
-                self.library
+                self.document_state
                     .row_drafts
                     .keys()
                     .map(|a| a.synthetic_tab_path()),

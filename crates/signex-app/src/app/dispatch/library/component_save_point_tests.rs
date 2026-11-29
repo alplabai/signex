@@ -49,7 +49,7 @@ fn app_with_clean_editor() -> (Signex, EditorAddress) {
         provenance: Default::default(),
     });
     let preview = ComponentPreviewState::from_row(row);
-    app.library.open_row_editor(address.clone(), preview);
+    app.open_row_editor(address.clone(), preview);
     (app, address)
 }
 
@@ -58,7 +58,7 @@ fn set_lifecycle(app: &mut Signex, address: &EditorAddress, state: LifecycleStat
 }
 
 fn editor<'a>(app: &'a mut Signex, address: &EditorAddress) -> RowEditorMut<'a> {
-    app.library.row_editor_mut(address).expect("editor open")
+    app.row_editor_mut(address).expect("editor open")
 }
 
 #[test]
@@ -114,7 +114,8 @@ fn an_outside_write_to_a_dirty_row_makes_undo_stay_dirty() {
 fn a_reload_starts_clean_with_no_history() {
     let (mut app, address) = app_with_clean_editor();
     set_lifecycle(&mut app, &address, LifecycleState::Released);
-    app.library.reload_editor_blocking(&address, false);
+    app.library
+        .reload_editor_blocking(&mut app.document_state.row_drafts, &address, false);
     let mut preview = editor(&mut app, &address);
     assert!(!preview.draft.dirty);
     assert!(!preview.step_history(true), "the reload dropped the steps");

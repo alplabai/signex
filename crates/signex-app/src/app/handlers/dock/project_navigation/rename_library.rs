@@ -509,7 +509,7 @@ impl Signex {
         };
 
         self.library
-            .relocate_library(old_path, new_path)
+            .relocate_library_with_drafts(old_path, new_path, &mut self.document_state.row_drafts)
             .map_err(|e| format!("the mounted library could not follow the rename: {e}"))?;
 
         for idx in entry_idxs {
