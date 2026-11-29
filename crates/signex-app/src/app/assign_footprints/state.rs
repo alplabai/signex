@@ -190,6 +190,21 @@ impl AssignFootprintsState {
         self.error = None;
     }
 
+    /// The preselected designators `show` left unticked: not editable here,
+    /// or not listed at all.
+    pub(crate) fn unticked_preselect(&self) -> Vec<String> {
+        let ticked = |d: &String| {
+            self.selected
+                .iter()
+                .any(|&i| self.parts().get(i).is_some_and(|p| &p.designator == d))
+        };
+        self.preselect
+            .iter()
+            .filter(|d| !ticked(d))
+            .cloned()
+            .collect()
+    }
+
     pub fn parts(&self) -> &[FootprintPart] {
         self.parts.as_deref().unwrap_or(&[])
     }

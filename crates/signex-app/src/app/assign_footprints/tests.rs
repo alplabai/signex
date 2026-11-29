@@ -134,4 +134,9 @@ fn a_preselected_designator_is_ticked_when_the_read_lands() {
     assert_eq!(state.selected.iter().copied().collect::<Vec<_>>(), [1]);
     assert_eq!(state.preview_row, Some(1), "the ticked part is previewed");
     assert!(state.changes().is_empty(), "ticking changes nothing");
+    assert_eq!(
+        state.unticked_preselect(),
+        ["R3", "X9"],
+        "the closed sheet's part and the unlisted one are reported"
+    );
 }

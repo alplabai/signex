@@ -183,7 +183,19 @@ impl Signex {
             return Task::none();
         };
         match parts {
-            Ok(parts) => state.show(parts),
+            Ok(parts) => {
+                state.show(parts);
+                for part in state.unticked_preselect() {
+                    crate::diagnostics::log_warning(
+                        signex_i18n::t!(
+                            self.ui_state.i18n,
+                            signex_i18n::ids::COMPARE_BOARD_ASSIGN_FOOTPRINTS_NOT_TICKED,
+                            "part" => part
+                        )
+                        .to_string(),
+                    );
+                }
+            }
             Err(why) => {
                 let problem = AssignProblem::ReadFailed(why);
                 crate::diagnostics::log_warning(format!(

@@ -70,7 +70,10 @@ compare-board-action-waits = Skipped: a row it needs is skipped
 compare-board-unavailable-no-board-change = Update PCB has nothing to change for this row.
 compare-board-unavailable-schematic-later = Taking this difference into the schematic is not available yet.
 # Tooltip of Update schematic on a footprint mismatch: it opens a dialog.
-compare-board-assign-footprints-tip = Opens Assign Footprints with the mismatched parts ticked. Pick the footprints there and apply.
+compare-board-assign-footprints-tip = Opens Assign Footprints with this part ticked. Pick the footprint there and apply.
+# Messages line when Assign Footprints opened from a footprint mismatch could
+# not tick the row's part; $part is its designator.
+compare-board-assign-footprints-not-ticked = Assign Footprints did not tick { $part }: it cannot be edited here (its sheet is closed or read-only, its library is not open, or its row offers one footprint only).
 
 compare-board-export = Export report…
 # Title of the save dialog.

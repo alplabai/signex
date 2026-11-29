@@ -55,6 +55,7 @@ define_ids! {
     COMPARE_BOARD_UNAVAILABLE_NO_BOARD_CHANGE = "compare-board-unavailable-no-board-change";
     COMPARE_BOARD_UNAVAILABLE_SCHEMATIC_LATER = "compare-board-unavailable-schematic-later";
     COMPARE_BOARD_ASSIGN_FOOTPRINTS_TIP = "compare-board-assign-footprints-tip";
+    COMPARE_BOARD_ASSIGN_FOOTPRINTS_NOT_TICKED = "compare-board-assign-footprints-not-ticked";
     COMPARE_BOARD_EXPORT = "compare-board-export";
     COMPARE_BOARD_EXPORT_TITLE = "compare-board-export-title";
     COMPARE_BOARD_FOOTER = "compare-board-footer";
