@@ -107,6 +107,9 @@ fn origin_and_properties_show_their_fields_under_the_row() {
     grid(&mut app, FpGridMsg::OriginToggled(0));
     grid(&mut app, FpGridMsg::PropertiesToggled(0));
     let properties = shown(&app);
-    assert_eq!(count(&properties, "Origin X"), count(&closed, "Origin X") + 1);
+    assert_eq!(
+        count(&properties, "Origin X"),
+        count(&closed, "Origin X") + 1
+    );
     assert_eq!(count(&properties, "Display and multiplier…"), 1);
 }

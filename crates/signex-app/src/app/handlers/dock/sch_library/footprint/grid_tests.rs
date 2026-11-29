@@ -121,7 +121,12 @@ fn a_changed_list_is_stored_as_snxfpt_1_10_and_undo_takes_it_back() {
     let text = file.to_toml_string().expect("serialise");
     let back = FootprintFile::from_toml_str(&text).expect("1.10 reads");
     let reopened = FootprintDocument::new(path.clone(), back);
-    let list: Vec<_> = reopened.state.grids.iter().map(|g| g.name.as_str()).collect();
+    let list: Vec<_> = reopened
+        .state
+        .grids
+        .iter()
+        .map(|g| g.name.as_str())
+        .collect();
     assert_eq!(list, ["Grid 2", "Global Snap Grid"], "the order is kept");
 
     let editor = app
@@ -160,16 +165,26 @@ fn color_origin_and_properties_edit_or_show_the_row() {
 
     send(&mut app, FpGridMsg::OriginXTyped(0, "abc".into()));
     let e = editor(&app, &path);
-    assert_eq!(e.state.grids[0].origin, [1.25, -2.0], "text that is no number");
+    assert_eq!(
+        e.state.grids[0].origin,
+        [1.25, -2.0],
+        "text that is no number"
+    );
     assert_eq!(e.history.undo_len(), steps + 3, "is no step");
     assert_eq!(
-        e.state.numeric_buffers.get("grid.origin_x.0").map(String::as_str),
+        e.state
+            .numeric_buffers
+            .get("grid.origin_x.0")
+            .map(String::as_str),
         Some("abc"),
         "the field keeps the text"
     );
 
     send(&mut app, FpGridMsg::PropertiesToggled(1));
-    assert_eq!(editor(&app, &path).state.grid_view.properties_editing, Some(1));
+    assert_eq!(
+        editor(&app, &path).state.grid_view.properties_editing,
+        Some(1)
+    );
     send(&mut app, FpGridMsg::NameTyped(1, "Pads".into()));
     assert_eq!(names(&app, &path)[1], "Pads");
 }

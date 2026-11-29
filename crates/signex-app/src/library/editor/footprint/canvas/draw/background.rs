@@ -264,16 +264,16 @@ impl FootprintCanvas<'_> {
 mod tests {
     use super::*;
 
-    /// The lattice's line 0 is laid at this pixel: a board's origin, or the
-    /// camera offset (model zero) for a footprint.
+    /// The lattice's line 0 is laid at this pixel: the grid's own origin (a
+    /// board's origin added), or the camera offset (model zero) at (0, 0).
     #[test]
-    fn the_grid_is_laid_from_the_board_origin_on_a_board() {
+    fn the_grid_is_laid_from_its_origin() {
         let cam = FootprintCanvasState::with_view(12.0, Point::new(40.0, 25.0));
         let origin = (5.3, 30.7);
         assert_eq!(
-            grid_screen_origin(&cam, Some(origin)),
+            grid_screen_origin(&cam, origin),
             cam.world_to_screen(origin)
         );
-        assert_eq!(grid_screen_origin(&cam, None), cam.offset);
+        assert_eq!(grid_screen_origin(&cam, (0.0, 0.0)), cam.offset);
     }
 }

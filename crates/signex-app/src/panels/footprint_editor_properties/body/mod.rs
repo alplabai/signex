@@ -31,9 +31,9 @@ mod snap_illustration;
 mod snap_sections;
 
 #[cfg(test)]
-mod tests;
-#[cfg(test)]
 mod grid_manager_tests;
+#[cfg(test)]
+mod tests;
 // The header notes and the snap label clear their neighbours (#3008).
 #[cfg(test)]
 mod clearance_tests;

@@ -109,7 +109,8 @@ impl FootprintEditorState {
     /// rows by index, so they are dropped.
     fn grid_list_changed(&mut self) {
         self.grid_view.close_all();
-        self.numeric_buffers.retain(|key, _| !key.starts_with("grid."));
+        self.numeric_buffers
+            .retain(|key, _| !key.starts_with("grid."));
     }
 
     /// The list as the file stores it.

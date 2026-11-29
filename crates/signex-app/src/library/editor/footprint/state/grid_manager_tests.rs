@@ -89,7 +89,11 @@ fn a_move_and_a_drop_reorder_and_the_active_row_stays_the_same_grid() {
         names(&state),
         ["Grid 2", "Grid 3", "Grid 4", "Global Snap Grid"]
     );
-    assert_eq!(active_name(&state), "Grid 3", "a row it passed stays active");
+    assert_eq!(
+        active_name(&state),
+        "Grid 3",
+        "a row it passed stays active"
+    );
 
     assert!(state.drop_grid(0, 2));
     assert_eq!(

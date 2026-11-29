@@ -22,7 +22,10 @@ pub enum FpGridMsg {
     /// The menu's Properties: show or hide the row's Name and Origin.
     PropertiesToggled(usize),
     /// The menu's Move Up or Move Down (`true`: up), one place in priority.
-    Moved { idx: usize, up: bool },
+    Moved {
+        idx: usize,
+        up: bool,
+    },
     /// The menu's Delete.
     Deleted(usize),
     NameTyped(usize, String),
@@ -39,5 +42,8 @@ pub enum FpGridMsg {
     DragEnded,
     /// The drag was released over row `to`: row `from` takes its place in
     /// the priority, one undo step.
-    Dropped { from: usize, to: usize },
+    Dropped {
+        from: usize,
+        to: usize,
+    },
 }

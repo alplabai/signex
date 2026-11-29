@@ -207,7 +207,7 @@ fn field<'a>(
     ]
     .spacing(SP.xs)
     .width(Length::FillPortion(1))
-    .into()
+    .boxed()
 }
 
 /// Origin X and Y of row `idx`.
@@ -250,12 +250,12 @@ fn properties<'a>(cx: Ctx<'a, '_>, idx: usize, grid: &'a GridDef) -> Element<'a,
         Some(msg(FpGridMsg::DisplayDialogOpened(idx))),
         cx.tokens,
     );
-    Column::new()
+    Column::<Element<'a, PanelMsg>>::new()
         .spacing(SP.xs)
-        .push(container(name).padding([SP.xs, SP.m]))
+        .push(container(name).padding([SP.xs, SP.m]).boxed())
         .push(origin_fields(cx, idx, grid))
-        .push(container(dialog).padding([SP.xs, SP.m]))
-        .into()
+        .push(container(dialog).padding([SP.xs, SP.m]).boxed())
+        .boxed()
 }
 
 fn grid_row<'a>(cx: Ctx<'a, '_>, idx: usize, grid: &'a GridDef) -> Element<'a, PanelMsg> {
@@ -322,9 +322,8 @@ fn grid_row<'a>(cx: Ctx<'a, '_>, idx: usize, grid: &'a GridDef) -> Element<'a, P
     }
     // The row the dragged one would take the place of takes the selected
     // fill (#3245).
-    let is_target = !is_base
-        && view.drag.is_some_and(|from| from != idx)
-        && view.hover == Some(idx);
+    let is_target =
+        !is_base && view.drag.is_some_and(|from| from != idx) && view.hover == Some(idx);
     let fill = is_target.then(|| ti(tokens.selection));
     let framed = container(body)
         .width(Length::Fill)

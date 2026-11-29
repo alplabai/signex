@@ -27,9 +27,8 @@ pub use copy_for_library::unique_copy_name;
 pub use footprint::{
     Body3D, BodyShape, Drill, EmbeddedModel, EmbeddedModels, Footprint, FootprintFile,
     FootprintFileError, FpGraphic, FpGraphicKind, FpGrid, FpGridDisplay, FpLayerGraphic, LayerId,
-    LoadRepair,
-    MAX_MODEL_BYTES, MODEL_DEFLATE_LEVEL, MODEL_ENCODING, ModelError, ModelFault, MountStyle, Pad,
-    PadKind, PadShape, Polygon, StepAttachment, StepFileRefusal, check_step_bytes,
+    LoadRepair, MAX_MODEL_BYTES, MODEL_DEFLATE_LEVEL, MODEL_ENCODING, ModelError, ModelFault,
+    MountStyle, Pad, PadKind, PadShape, Polygon, StepAttachment, StepFileRefusal, check_step_bytes,
     has_step_extension, refuse_size, step_model_hash, textconv_footprint_text,
 };
 pub use ref_::PrimitiveRef;
