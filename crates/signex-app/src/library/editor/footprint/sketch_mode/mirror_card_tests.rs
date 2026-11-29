@@ -151,11 +151,11 @@ fn the_component_preview_reducer_drops_footprint_messages() {
     let mut preview = ComponentPreviewState::from_row(test_row());
 
     for msg in mirror_messages() {
-        apply_inline_edit(&mut preview, EditorMsg::Footprint(msg));
+        apply_inline_edit(&mut preview.editor_mut(), EditorMsg::Footprint(msg));
     }
 
     assert!(!preview.draft.dirty, "nothing was edited");
-    assert!(!preview.can_undo_step(), "no undo step");
+    assert!(!preview.editor().can_undo_step(), "no undo step");
 }
 
 #[test]

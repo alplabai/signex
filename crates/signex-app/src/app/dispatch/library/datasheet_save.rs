@@ -128,7 +128,7 @@ impl Signex {
             return Task::none();
         };
         let part = part_name(&state.draft.row);
-        if crate::library::editor::datasheet_picker::is_staged_only(state, &doc.source) {
+        if crate::library::editor::datasheet_picker::is_staged_only(state.editor(), &doc.source) {
             crate::diagnostics::log_warning(format!(
                 "Save {part} first: its datasheet PDF is not stored in the library yet."
             ));
@@ -233,7 +233,7 @@ impl Signex {
         };
         // A typed number still in its edit buffer is part of this save;
         // the copy saved is the row as it is now.
-        crate::library::component_preview::updates::flush_edit_buffers(state)
+        crate::library::component_preview::updates::flush_edit_buffers(&mut state.editor_mut())
             .map_err(anyhow::Error::msg)?;
         state.draft.begin_save();
         state.draft.saving_generation = generation;
@@ -262,7 +262,7 @@ impl Signex {
         let Some(state) = self.library.editors.get_mut(address) else {
             return Ok(Task::none());
         };
-        crate::library::component_preview::updates::flush_edit_buffers(state)
+        crate::library::component_preview::updates::flush_edit_buffers(&mut state.editor_mut())
             .map_err(anyhow::Error::msg)?;
         state.draft.begin_save();
         state.draft.saving_batch = batch;

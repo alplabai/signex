@@ -4,14 +4,14 @@
 //! row; the remaining actions edit the model's kind, name, body text, and
 //! per-pin node map while it exists.
 
-use crate::library::ComponentPreviewState;
+use crate::library::state::RowEditorMut;
 
 /// Enable or disable the row's simulation model.
 ///
 /// Enabling mints a fresh SPICE3 `SimModel` (and an editor buffer) when
 /// the row has none; disabling clears the model, its binding, and the
 /// buffer.
-pub(super) fn set_enabled(state: &mut ComponentPreviewState, enabled: bool) {
+pub(super) fn set_enabled(state: &mut RowEditorMut<'_>, enabled: bool) {
     if enabled {
         if state.draft.row.sim_ref.is_none() {
             let sim = signex_library::SimModel {
@@ -51,13 +51,13 @@ pub(super) fn set_enabled(state: &mut ComponentPreviewState, enabled: bool) {
 }
 
 /// The model changed: the row is dirty and its Save writes the model too.
-fn mark_sim_edited(state: &mut ComponentPreviewState) {
+fn mark_sim_edited(state: &mut RowEditorMut<'_>) {
     state.draft.has_unsaved_sim = true;
     state.draft.mark_dirty();
 }
 
 /// Set the simulation model's kind, touching its `updated` timestamp.
-pub(super) fn set_kind(state: &mut ComponentPreviewState, kind: signex_library::SimKind) {
+pub(super) fn set_kind(state: &mut RowEditorMut<'_>, kind: signex_library::SimKind) {
     if let Some(sim) = state.draft.sim.as_mut() {
         sim.kind = kind;
         sim.updated = chrono::Utc::now();
@@ -66,7 +66,7 @@ pub(super) fn set_kind(state: &mut ComponentPreviewState, kind: signex_library::
 }
 
 /// Set the simulation model's name, touching its `updated` timestamp.
-pub(super) fn set_name(state: &mut ComponentPreviewState, name: String) {
+pub(super) fn set_name(state: &mut RowEditorMut<'_>, name: String) {
     if let Some(sim) = state.draft.sim.as_mut() {
         sim.name = name;
         sim.updated = chrono::Utc::now();
@@ -77,7 +77,7 @@ pub(super) fn set_name(state: &mut ComponentPreviewState, name: String) {
 /// Apply a text-editor action to the simulation body, mirroring the new
 /// text back onto the model.
 pub(super) fn apply_body_action(
-    state: &mut ComponentPreviewState,
+    state: &mut RowEditorMut<'_>,
     action: iced::widget::text_editor::Action,
 ) {
     let is_edit = action.is_edit();
@@ -97,7 +97,7 @@ pub(super) fn apply_body_action(
 }
 
 /// Set (or clear, when blank) the default node mapping for one pin.
-pub(super) fn set_pin_node(state: &mut ComponentPreviewState, pin_number: String, value: String) {
+pub(super) fn set_pin_node(state: &mut RowEditorMut<'_>, pin_number: String, value: String) {
     if let Some(sim) = state.draft.sim.as_mut() {
         let trimmed = value.trim();
         if trimmed.is_empty() {
