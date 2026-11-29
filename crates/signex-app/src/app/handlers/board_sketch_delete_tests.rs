@@ -1,0 +1,134 @@
+//! #3246 item 3b: Ctrl+A then Delete on a board in sketch mode, through the
+//! real key path (`route_key`, then `update`). The board under the sketch is
+//! hidden, so no key may delete its items unseen: the sketch selection is
+//! what goes.
+
+use iced::keyboard::{self, Key, key};
+use signex_sketch::SketchData;
+use signex_sketch::entity::{Entity, EntityKind};
+use signex_sketch::id::SketchEntityId;
+use signex_sketch::plane::{Plane, PlaneId, PlaneKind};
+use signex_types::pcb::{Point, Segment};
+use uuid::Uuid;
+
+use super::tests::{send, sketching_with};
+use crate::app::Signex;
+use crate::library::editor::footprint::sketch_dispatch::apply_sketch_edit_with_warnings;
+use crate::library::editor::footprint::sketch_mode::SketchEdit;
+
+const TRACK: Uuid = Uuid::from_u128(0x3246_0001);
+
+fn press(key: Key, physical: key::Physical, modifiers: keyboard::Modifiers) -> keyboard::Event {
+    keyboard::Event::KeyPressed {
+        modified_key: key.clone(),
+        key,
+        physical_key: physical,
+        location: keyboard::Location::Standard,
+        modifiers,
+        text: None,
+        repeat: false,
+    }
+}
+
+fn ctrl_a() -> keyboard::Event {
+    press(
+        Key::Character("a".into()),
+        key::Physical::Code(key::Code::KeyA),
+        keyboard::Modifiers::COMMAND,
+    )
+}
+
+fn delete() -> keyboard::Event {
+    press(
+        Key::Named(key::Named::Delete),
+        key::Physical::Code(key::Code::Delete),
+        keyboard::Modifiers::empty(),
+    )
+}
+
+/// Send `event` from the main window the way the keyboard subscription does.
+fn stroke(app: &mut Signex, event: &keyboard::Event) {
+    let main = app.ui_state.main_window_id.expect("the main window");
+    let message = app
+        .route_key_for_test(main, event)
+        .expect("the key reaches the keymap");
+    send(app, message);
+}
+
+/// The board with one track across it, open and in sketch mode, the main
+/// window known.
+fn board_with_track() -> (Signex, tempfile::TempDir) {
+    let (mut app, tmp) = sketching_with(|board| {
+        board.segments.push(Segment {
+            uuid: TRACK,
+            start: Point::new(5.0, 5.0),
+            end: Point::new(30.0, 5.0),
+            width: 0.25,
+            layer: "TopCopper".into(),
+            net: 0,
+            locked: false,
+            attributes: Default::default(),
+            unknown_columns: Default::default(),
+        });
+    });
+    app.ui_state.main_window_id = Some(iced::window::Id::unique());
+    (app, tmp)
+}
+
+fn has_track(app: &Signex) -> bool {
+    let board = app.active_pcb().expect("the board");
+    board.segments.iter().any(|segment| segment.uuid == TRACK)
+}
+
+/// Put one sketch point on the sketch and select it.
+fn select_a_sketch_point(app: &mut Signex) -> SketchEntityId {
+    let plane = PlaneId::new();
+    let point = SketchEntityId::new();
+    let mut data = SketchData::default();
+    data.planes.push(Plane {
+        id: plane,
+        kind: PlaneKind::BoardTop,
+    });
+    data.entities.push(Entity::new(
+        point,
+        plane,
+        EntityKind::Point { x: 12.0, y: 12.0 },
+    ));
+    let session = app.interaction_state.board_sketch.as_mut().expect("on");
+    let editor = &mut session.editor;
+    editor.primitive_mut().sketch = Some(data);
+    editor.with_parts(|state, primitive| {
+        apply_sketch_edit_with_warnings(state, primitive, SketchEdit::ForceRebuild);
+    });
+    editor.state.selected_sketch = Some(point);
+    point
+}
+
+fn sketch_has(app: &Signex, id: SketchEntityId) -> bool {
+    let session = app.interaction_state.board_sketch.as_ref().expect("on");
+    let sketch = session.editor.primitive().sketch.as_ref();
+    sketch.is_some_and(|sketch| sketch.entities.iter().any(|e| e.id == id))
+}
+
+/// Ctrl+A then Delete in sketch mode deletes the sketch selection and leaves
+/// the track hidden under the sketch, and the board selection, alone.
+#[test]
+fn ctrl_a_then_delete_in_board_sketch_deletes_the_sketch_selection_not_the_board() {
+    let (mut app, _tmp) = board_with_track();
+    let point = select_a_sketch_point(&mut app);
+    assert!(has_track(&app) && sketch_has(&app, point));
+
+    stroke(&mut app, &ctrl_a());
+    assert!(
+        app.interaction_state.pcb_selection.selection().is_empty(),
+        "Select All in sketch mode leaves the hidden board selection empty"
+    );
+    stroke(&mut app, &delete());
+
+    assert!(has_track(&app), "the track under the sketch is untouched");
+    assert!(
+        !sketch_has(&app, point),
+        "Delete took the selected sketch point"
+    );
+    assert!(app.interaction_state.board_sketch.is_some(), "still on");
+}

@@ -587,6 +587,9 @@ mod parameter_tests;
 mod pattern_tests;
 
 #[cfg(test)]
+#[path = "board_sketch_delete_tests.rs"]
+mod delete_tests;
+#[cfg(test)]
 #[path = "board_sketch_menu_tests.rs"]
 mod menu_tests;
 #[cfg(test)]
