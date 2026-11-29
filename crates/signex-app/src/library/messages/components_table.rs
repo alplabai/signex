@@ -39,10 +39,14 @@ pub enum ComponentsTableMsg {
     HeaderDragStarted(ColumnKey),
     /// The dragged header's pointer entered a header.
     HeaderDragEntered(ColumnKey),
+    /// The dragged header's pointer left a header.
+    HeaderDragLeft,
     /// The pointer went down on a group chip (level, outermost first).
     GroupDragStarted(usize),
     /// The dragged chip's pointer entered a chip.
     GroupDragEntered(usize),
+    /// The dragged chip's pointer left a chip.
+    GroupDragLeft,
     /// The pointer was released while a header or chip was pressed.
     DragEnded,
     /// The pointer entered or left the table.

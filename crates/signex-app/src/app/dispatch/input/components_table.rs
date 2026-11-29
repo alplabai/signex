@@ -43,7 +43,15 @@ impl Signex {
     ) -> Claim {
         let table = &self.library.components_panel.table;
         let own_surface = matches!(target, InputTarget::Main | InputTarget::DetachedPanel);
+        // A table that left the tree while hovered never sent its exit: a
+        // docked panel that is closed or behind another tab gets no keys.
+        let hidden = matches!(target, InputTarget::Main)
+            && !self
+                .document_view
+                .dock
+                .is_frontmost(crate::panels::PanelKind::Components);
         if !own_surface
+            || hidden
             || !table.pointer_inside
             || table.popover.is_some()
             || table.drag.is_some()

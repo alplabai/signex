@@ -115,14 +115,16 @@ pub struct ColumnResize {
 }
 
 /// A header or a group chip being dragged to a new place (mockup row 52).
-/// `over` is the header or chip the pointer last entered; it stays `None`
-/// until the pointer leaves the one pressed, so a press and release in
-/// place is still a click.
+/// `over` is the header or chip the pointer is on now, `None` between two
+/// or outside them. For a header, `left` turns true once the pointer
+/// leaves the pressed one: a release before that is a click, a release
+/// after it only moves when `over` is another header.
 #[derive(Debug, Clone, PartialEq)]
 pub enum TableDrag {
     Column {
         column: ColumnKey,
         over: Option<ColumnKey>,
+        left: bool,
     },
     Group {
         level: usize,

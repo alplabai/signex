@@ -60,11 +60,26 @@ impl ComponentsTable {
                 if self.resize.is_some() {
                     return self.apply(ComponentsTableMsg::ResizeEnded);
                 }
-                self.drag = Some(TableDrag::Column { column, over: None });
+                self.drag = Some(TableDrag::Column {
+                    column,
+                    over: None,
+                    left: false,
+                });
             }
             ComponentsTableMsg::HeaderDragEntered(target) => {
                 if let Some(TableDrag::Column { over, .. }) = self.drag.as_mut() {
                     *over = Some(target);
+                }
+            }
+            ComponentsTableMsg::HeaderDragLeft => {
+                if let Some(TableDrag::Column { over, left, .. }) = self.drag.as_mut() {
+                    *over = None;
+                    *left = true;
+                }
+            }
+            ComponentsTableMsg::GroupDragLeft => {
+                if let Some(TableDrag::Group { over, .. }) = self.drag.as_mut() {
+                    *over = None;
                 }
             }
             ComponentsTableMsg::GroupDragStarted(level) => {
@@ -244,12 +259,17 @@ impl ComponentsTable {
     fn end_drag(&mut self) -> TableEffects {
         let mut fx = TableEffects::default();
         match self.drag.take() {
-            Some(TableDrag::Column { column, over: None }) => {
+            Some(TableDrag::Column {
+                column,
+                left: false,
+                ..
+            }) => {
                 return self.apply(ComponentsTableMsg::HeaderPressed(column));
             }
             Some(TableDrag::Column {
                 column,
                 over: Some(target),
+                ..
             }) if target != column => {
                 let order = self.cache.setup.visible_columns();
                 let place = |c: &ColumnKey| order.iter().position(|o| o == c);

@@ -119,6 +119,40 @@ fn a_header_dragged_back_onto_itself_does_nothing() {
     assert_eq!(state.components_panel.table.cache.setup.sort, sort);
 }
 
+/// Passing over another header and releasing in the body moves nothing.
+#[test]
+fn a_header_released_in_the_body_after_passing_another_header_does_nothing() {
+    let mut state = capacitors();
+    let (before, sort) = (
+        columns(&state),
+        state.components_panel.table.cache.setup.sort.clone(),
+    );
+    apply(&mut state, M::HeaderDragStarted(p("value")));
+    apply(&mut state, M::HeaderDragLeft);
+    apply(&mut state, M::HeaderDragEntered(p("package")));
+    apply(&mut state, M::HeaderDragLeft);
+    let fx = apply(&mut state, M::DragEnded);
+    assert_eq!(fx, TableEffects::default());
+    assert_eq!(columns(&state), before);
+    assert_eq!(state.components_panel.table.cache.setup.sort, sort);
+}
+
+/// A press dragged off the strip and released elsewhere does not sort.
+#[test]
+fn a_header_pressed_and_released_outside_the_strip_does_not_sort() {
+    let mut state = capacitors();
+    let (before, sort) = (
+        columns(&state),
+        state.components_panel.table.cache.setup.sort.clone(),
+    );
+    apply(&mut state, M::HeaderDragStarted(p("value")));
+    apply(&mut state, M::HeaderDragLeft);
+    let fx = apply(&mut state, M::DragEnded);
+    assert_eq!(fx, TableEffects::default());
+    assert_eq!(columns(&state), before);
+    assert_eq!(state.components_panel.table.cache.setup.sort, sort);
+}
+
 /// Part number stays first.
 #[test]
 fn part_number_cannot_be_dragged_away() {

@@ -1,7 +1,8 @@
 //! The group bar over the table: one chip per group level, outermost
 //! first, joined by `›`. A chip's arrow flips its direction and its ✕
-//! removes it and dragging a chip onto another reorders the levels; "+ Group" adds an innermost level; Expand all and Collapse
-//! all open or close every group.
+//! removes it and dragging a chip onto another reorders the levels; "+
+//! Group" adds an innermost level; Expand all and Collapse all open or
+//! close every group.
 
 use iced::widget::{Row, container, row};
 use iced::{Alignment, Background, Border, Element, Length, Theme, Widget};
@@ -94,7 +95,8 @@ pub(super) fn view<'a>(
         // drag; releasing over another chip moves the level there.
         let mut chip = iced::widget::mouse_area(chip)
             .on_press(msg(ComponentsTableMsg::GroupDragStarted(level)))
-            .on_enter(msg(ComponentsTableMsg::GroupDragEntered(level)));
+            .on_enter(msg(ComponentsTableMsg::GroupDragEntered(level)))
+            .on_exit(msg(ComponentsTableMsg::GroupDragLeft));
         if matches!(table.drag, Some(TableDrag::Group { over: Some(_), .. })) {
             chip = chip.interaction(iced::mouse::Interaction::Grabbing);
         }

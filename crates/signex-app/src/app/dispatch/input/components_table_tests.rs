@@ -13,7 +13,23 @@ fn app_with_pointer_inside(inside: bool) -> Signex {
     let (mut app, _boot) = Signex::new();
     app.ui_state.first_run_tour_open = false;
     app.library.components_panel.table.pointer_inside = inside;
+    app.document_view
+        .dock
+        .show_panel(crate::panels::PanelKind::Components);
     app
+}
+
+/// A closed panel never sent the table's pointer exit: its stale hover must
+/// not keep the arrows from the canvas.
+#[test]
+fn arrows_stay_the_keymaps_once_the_panel_is_closed_while_hovered() {
+    let mut app = app_with_pointer_inside(true);
+    let _ = app
+        .document_view
+        .dock
+        .close_panel(crate::panels::PanelKind::Components);
+    assert!(app.library.components_panel.table.pointer_inside);
+    assert_eq!(table_message(&app, Named::ArrowDown), None);
 }
 
 fn use_built_in(app: &mut Signex, id: &str) {

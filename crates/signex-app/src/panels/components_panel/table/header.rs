@@ -1,7 +1,8 @@
 //! The header strip: one cell per visible column. A click sorts, Shift
 //! adds a nested key (its order number shows once there are two), dragging
-//! a header onto another moves the column, a right-click opens the column's menu and the handle at a cell's right
-//! edge resizes it. The strip scrolls sideways with the body.
+//! a header onto another moves the column, a right-click opens the
+//! column's menu and the handle at a cell's right edge resizes it. The
+//! strip scrolls sideways with the body.
 
 use iced::widget::{Row, container, mouse_area, row, scrollable};
 use iced::{Alignment, Background, Element, Length, Theme, Widget};
@@ -129,6 +130,7 @@ pub(super) fn view<'a>(
         let mut press = mouse_area(label.clip(true))
             .on_press(msg(ComponentsTableMsg::HeaderDragStarted(column.clone())))
             .on_enter(msg(ComponentsTableMsg::HeaderDragEntered(column.clone())))
+            .on_exit(msg(ComponentsTableMsg::HeaderDragLeft))
             .on_right_press(msg(ComponentsTableMsg::HeaderRightClicked(column.clone())));
         if matches!(table.drag, Some(TableDrag::Column { over: Some(_), .. })) {
             press = press.interaction(iced::mouse::Interaction::Grabbing);
