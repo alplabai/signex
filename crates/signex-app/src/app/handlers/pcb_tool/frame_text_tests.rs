@@ -21,8 +21,9 @@ use crate::panels::pcb_primitive_properties::{
 /// tool ended, and the frame selected by a click inside its box.
 fn selected_frame(app: &mut Signex) -> PrimitiveTarget {
     grid_only(app);
+    let layer = PcbLayer::Technical(TechnicalLayer::SilkscreenTop);
     let _ = app.update(Message::Pcb(PcbMsg::View(PcbViewMsg::ActiveLayerPicked(
-        PcbLayer::Technical(TechnicalLayer::SilkscreenTop),
+        layer,
     ))));
     run(app, "place_board_text_frame");
     click(app, 10.0, 10.0);
@@ -52,7 +53,8 @@ fn act(app: &mut Signex, target: &PrimitiveTarget, action: Action) {
 }
 
 fn paste(app: &mut Signex, target: &PrimitiveTarget, text: &str) {
-    act(app, target, Action::Edit(Edit::Paste(Arc::new(text.into()))));
+    let pasted = Edit::Paste(Arc::new(text.into()));
+    act(app, target, Action::Edit(pasted));
 }
 
 fn frame_text(app: &Signex, path: &Path) -> String {

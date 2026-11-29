@@ -93,7 +93,8 @@ pub(super) fn text_box<'a>(look: Look<'a>, f: &'a GraphicFacts) -> Element<'a, P
     // A press outside applies what was typed into a selected frame; while
     // placing, the typed text waits for Ctrl+Enter or the tool going on.
     let typed = common.drafts.contains_key(&PrimitiveField::Text);
-    let applied = (typed && !common.target.is_placement()).then(|| submitted(&common.target));
+    let placing = common.target.is_placement();
+    let applied = (typed && !placing).then(|| submitted(&common.target));
     signex_widgets::press_outside::PressOutside::new(editor.boxed(), applied).into()
 }
 

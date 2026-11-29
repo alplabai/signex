@@ -212,10 +212,8 @@ fn a_finished_hole_gives_the_drill_that_leaves_it_after_plating() {
         0.0,
         "left to be refused"
     );
-    assert_eq!(
-        ViaTypeDef::drill_for_finished(-0.01, VIA_PLATING_MM),
-        -0.01
-    );
+    let negative = ViaTypeDef::drill_for_finished(-0.01, VIA_PLATING_MM);
+    assert_eq!(negative, -0.01);
     // #2587: a thinner plating needs a smaller drill for the same hole.
     assert_eq!(ViaTypeDef::drill_for_finished(0.25, 0.018), 0.286);
 }

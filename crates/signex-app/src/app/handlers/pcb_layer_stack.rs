@@ -354,6 +354,7 @@ impl Signex {
         let panel = &self.interaction_state.pcb_layer_stack;
         let ours = panel.board.as_deref() == Some(path.as_path());
         let fab = self.board_fab_tier(&path);
+        let fallback = fab.map_or(VIA_PLATING_MM, |tier| tier.capabilities().via_plating);
         Some(LayerStackFacts {
             stored: board.stackup.is_some(),
             read_only: board.unknown.newer_minor_source.is_some(),
@@ -383,9 +384,7 @@ impl Signex {
                 stored: stack.finish.is_some(),
                 draft: panel.finish_draft.clone().filter(|_| ours),
                 plating_draft: panel.plating_draft.clone().filter(|_| ours),
-                plating_fallback_mm: fab.map_or(VIA_PLATING_MM, |tier| {
-                    tier.capabilities().via_plating
-                }),
+                plating_fallback_mm: fallback,
                 plating_from_profile: fab.is_some(),
             },
             names,

@@ -390,13 +390,8 @@ fn plating<'a>(ctx: &'a PanelContext, facts: &'a LayerStackFacts) -> Element<'a,
     let unit = facts.unit;
     let finish = &facts.finish;
     let unit_name = unit.label(&ctx.i18n).into_string();
-    let shown = finish.plating_draft.clone().unwrap_or_else(|| {
-        finish
-            .finish
-            .plating_mm
-            .map(|mm| unit.show(mm))
-            .unwrap_or_default()
-    });
+    let stored = finish.finish.plating_mm.map(|mm| unit.show(mm));
+    let shown = finish.plating_draft.clone().or(stored).unwrap_or_default();
     let fallback = if finish.plating_from_profile {
         ids::PCB_STACK_FINISH_PLATING_PROFILE
     } else {

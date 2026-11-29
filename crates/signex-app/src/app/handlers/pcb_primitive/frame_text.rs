@@ -35,7 +35,8 @@ impl Signex {
         };
         let target = frames.common.target.clone();
         let typed = frames.common.drafts.contains_key(&PrimitiveField::Text);
-        let text = frames.text.as_deref().map(text_from_field).unwrap_or_default();
+        let shown_text = frames.text.as_deref().map(text_from_field);
+        let text = shown_text.unwrap_or_default();
         let current = ctx.pcb_frame_text.as_ref();
         let keep = current.is_some_and(|b| b.target == target && (typed || b.text() == text));
         if !keep {
