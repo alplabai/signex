@@ -184,13 +184,12 @@ fn takes_document(id: &str) -> bool {
         .is_some_and(|meta| meta.operands.iter().any(|op| op.name == "document"))
 }
 
-/// Each `document` and `path` operand that is an absolute path in `folder`,
-/// written from it instead.
+/// Each `document` and `path` operand that lies in `folder`, written from it
+/// instead. The folder test alone decides: `Path::is_absolute` would refuse a
+/// rooted path without a drive letter on Windows.
 fn relative_paths(args: &mut Map<String, Value>, folder: Option<&Path>) {
     for name in ["document", "path"] {
-        if let Some(Value::String(text)) = args.get_mut(name)
-            && Path::new(text.as_str()).is_absolute()
-        {
+        if let Some(Value::String(text)) = args.get_mut(name) {
             let relative = path_text(Path::new(text.as_str()), folder);
             *text = relative;
         }
