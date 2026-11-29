@@ -56,22 +56,27 @@ impl Signex {
     }
 
     /// Delete the board selection when the active tab is a PCB: its
-    /// footprints (a selected pad's included), tracks, vias and drawn areas,
-    /// through the command's operand handler (`command::translator`). An
-    /// empty selection runs too, so its refusal is said as before. `None`
-    /// when the tab is no PCB.
+    /// footprints (a selected pad's included), tracks, vias, drawn areas and
+    /// rooms (#2693; a room's parts stay), through the command's operand
+    /// handler (`command::translator`). An empty selection runs too, so its
+    /// refusal is said as before. `None` when the tab is no PCB.
     pub(crate) fn delete_pcb_selection(&mut self) -> Option<Task<Message>> {
         if !self.has_active_pcb() {
             return None;
         }
-        let items = self
-            .with_pcb_selection(|state, _| deletable_items(state.selection()))
+        let (items, rooms) = self
+            .with_pcb_selection(|state, _| {
+                let rooms = crate::app::rooms::selected_rooms(state);
+                (deletable_items(state.selection()), rooms)
+            })
             .unwrap_or_default();
         self.active_pcb()?;
         let Some(path) = self.active_tab_path() else {
             return Some(Task::none());
         };
-        let ids = items.into_iter().map(BoardItemId::uuid).collect();
+        let ids = (items.into_iter().map(BoardItemId::uuid))
+            .chain(rooms)
+            .collect();
         let operands = vec![("ids", OperandValue::Targets(ids))];
         let (outcome, task) = translator::run(self, "delete_selection", &path, operands);
         match outcome {
@@ -175,7 +180,8 @@ impl Signex {
     /// A drag pressed at `from` reached `to`: preview it. A press on the
     /// selection carries it; a press on an unselected footprint selects and
     /// carries that one (#2358). Once `leaves_tracks` (Ctrl down) arrives,
-    /// the tracks on them stay where they are until the carry ends.
+    /// the tracks on them stay where they are until the carry ends. A press
+    /// on a selected polygon room's handle reshapes the room instead (#2693).
     pub(crate) fn pcb_footprints_dragged(
         &mut self,
         from: Point,
@@ -183,6 +189,9 @@ impl Signex {
         tolerance_mm: f64,
         leaves_tracks: bool,
     ) {
+        if self.room_corner_dragged(from, to, tolerance_mm) {
+            return;
+        }
         self.follow_pcb_drag(from, to, Some(tolerance_mm));
         let latched = leaves_tracks
             && self
@@ -280,6 +289,9 @@ impl Signex {
 
     /// The drag was released at `to`: move as one step.
     pub(crate) fn pcb_footprints_dropped(&mut self, from: Point, to: Point) {
+        if self.room_corner_dropped(from, to) {
+            return;
+        }
         self.follow_pcb_drag(from, to, None);
         self.drop_pcb_carry(from, to);
     }
@@ -288,8 +300,12 @@ impl Signex {
     /// pointer gone, a right-click). Another window's carry is left alone.
     pub(crate) fn end_pcb_carry(&mut self) {
         self.interaction_state.pcb_canvas.cancel_marquee();
+        // A room handle drag goes too (#2693).
+        let reshaping = self.interaction_state.pcb_room_corner_drag.take().is_some();
         if self.has_own_pcb_carry() {
             self.interaction_state.pcb_carry = None;
+            self.refresh_pcb_highlight();
+        } else if reshaping {
             self.refresh_pcb_highlight();
         }
     }
@@ -722,11 +738,24 @@ impl Signex {
             .map(|id| signex_engine::pcb::lock::is_locked(board, id))
             .collect();
         let any_locked = locks.contains(&true);
+        // Delete takes the selected rooms too (#2693); a locked one refuses.
+        let room_locks: Vec<bool> = (selection.items())
+            .filter_map(|item| match item {
+                ItemRef::Room(id) => board.rooms.iter().find(|r| r.uuid == id),
+                _ => None,
+            })
+            .map(|room| room.locked)
+            .collect();
+        let deletes = copyable || !room_locks.is_empty();
+        let delete_locked = any_locked || room_locks.contains(&true);
         PcbTargets {
             shown: true,
             any: true,
             placeable: unlocked,
-            deletable: !read_only && (footprints.is_empty() || unlocked) && copyable && !any_locked,
+            deletable: !read_only
+                && (footprints.is_empty() || unlocked)
+                && deletes
+                && !delete_locked,
             copyable,
             pasteable,
             part_in_hand,

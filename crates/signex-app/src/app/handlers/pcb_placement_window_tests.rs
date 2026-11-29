@@ -309,3 +309,46 @@ fn a_new_drag_never_reuses_a_carry_left_by_another_press() {
     in_main(&mut rig.app, dropped(from, to));
     assert_eq!(live(&rig.app, &rig.a), before, "U1 is not carried along");
 }
+
+/// #2693: a polygon room selected in an undocked board window has its
+/// corner handles there: a drag of a corner in that window moves the
+/// corner of the window's board as one undo step, and the main board is
+/// untouched.
+#[test]
+fn a_room_corner_drags_in_an_undocked_board_window() {
+    use signex_types::pcb::{Room, RoomOutline};
+    let mut rig = rig();
+    rig.app.ui_state.snap_enabled = false;
+    let corners = vec![
+        Point::new(40.0, 0.0),
+        Point::new(60.0, 0.0),
+        Point::new(50.0, 20.0),
+    ];
+    let room = Room::drawn(
+        Uuid::from_u128(0x90),
+        "R1".into(),
+        "#336699",
+        RoomOutline::Polygon(corners),
+    );
+    let add = signex_engine::pcb::BoardCommand::AddRoom {
+        room: Box::new(room),
+    };
+    let a = rig.a.clone();
+    rig.app
+        .execute_board_commands(&a, vec![add], None)
+        .expect("adds");
+    let main_before = live(&rig.app, &rig.b);
+    in_window(&mut rig.app, rig.window, click(50.0, 8.0));
+    let (from, to) = (Point::new(50.0, 20.0), Point::new(52.0, 23.0));
+    in_window(&mut rig.app, rig.window, dragged(from, to));
+    assert!(
+        rig.app.interaction_state.pcb_room_corner_drag.is_some(),
+        "the press holds the corner handle"
+    );
+    in_window(&mut rig.app, rig.window, dropped(from, to));
+    let board = rig.app.document_state.pcb_board(&a).expect("board a");
+    assert_eq!(board.rooms[0].outline.corners()[2], to);
+    let engine = rig.app.document_state.board_engine(&a).expect("engine");
+    assert_eq!(engine.undo_len(), 2, "the add and the corner move");
+    assert_eq!(live(&rig.app, &rig.b), main_before);
+}

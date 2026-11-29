@@ -888,6 +888,7 @@ impl Signex {
                 pcb_origin_place: None,
                 pcb_query: Default::default(),
                 pcb_arrange_box: None,
+                pcb_room_corner_drag: None,
                 pcb_ratsnest: Default::default(),
                 pcb_drc: Default::default(),
                 board_net_classes: Default::default(),

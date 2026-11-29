@@ -68,8 +68,9 @@ const VIEW_OPTIONS: &[Expected] = &[
     row("Tracks", true, true),
     row("Texts", true, true),
     row("Keepouts", true, true),
+    // #2693: the eye hides rooms; Draft and slider are greyed.
+    row("Rooms", true, true),
     // Neither hidden nor faded yet: eye, Draft and slider are greyed.
-    row("Rooms", false, true),
     row("Coordinates", false, true),
     row("3D Body", false, true),
     row("Dimmed Objects", false, true),

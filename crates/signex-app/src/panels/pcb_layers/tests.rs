@@ -556,8 +556,16 @@ fn an_object_row_hides_and_fades_its_kind() {
         )),
         "{right:?}"
     );
-    // Rooms cannot be hidden yet: greyed, nothing sent.
-    assert!(left_of(&ctx, "Rooms").is_empty());
+    // #2693: the Rooms eye hides the rooms.
+    assert_eq!(
+        shown(&left_of(&ctx, "Rooms")),
+        shown(&[PanelMsg::PcbLayers(PcbViewMsg::ObjectVisibilitySet {
+            kind: Some(BoardObject::Rooms),
+            visible: false,
+        })])
+    );
+    // Coordinates cannot be hidden yet: greyed, nothing sent.
+    assert!(left_of(&ctx, "Coordinates").is_empty());
 }
 
 /// mockup row 103: Configuration is one labelled field above the sections, greyed
