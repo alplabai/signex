@@ -636,6 +636,10 @@ fn hidden_items(board: &PcbBoard, view: &PcbLayerView) -> HashSet<ItemRef> {
             });
         }
     }
+    // #2693: rooms the View Options hide are not picked.
+    if !view.shows_object(BoardObject::Rooms) {
+        hidden.extend(board.rooms.iter().map(|room| ItemRef::Room(room.uuid)));
+    }
     hidden
 }
 

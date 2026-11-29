@@ -5,20 +5,25 @@
 //! `signex_drc::rooms`. See `docs/PCB_ROOMS.md`. Every rooms command also
 //! runs from its operands (`operands`, `auto_place`, #2935), and Arrange in
 //! Room and Auto Place in Rooms reach those handlers from the GUI (`tool`).
+//! A polygon room's corners are edited on the canvas (`corners`, #2693).
 
 mod answer;
 mod auto_place;
+mod corners;
 mod operands;
 mod state;
 mod tool;
 mod update;
 
 #[cfg(test)]
+mod corner_tests;
+#[cfg(test)]
 mod operand_tests;
 #[cfg(test)]
 mod tests;
 
 pub(crate) use auto_place::auto_place_by_operands;
+pub(crate) use corners::CornerDrag;
 pub(crate) use operands::{
     RoomsRequest, arrange_in_room_by_operands, create_rooms_by_operands, place_room_by_operands,
 };
