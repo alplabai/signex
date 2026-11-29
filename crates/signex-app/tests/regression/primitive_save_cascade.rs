@@ -630,6 +630,7 @@ fn closing_a_tab_that_still_owes_rows_keeps_the_editor() {
 }
 
 /// Edit the footprint and make its tab the active one.
+#[cfg(unix)]
 fn edit_footprint(f: &mut Fixture) {
     let path = f.footprint_path.clone();
     let editor = f
