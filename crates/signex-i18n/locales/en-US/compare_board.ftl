@@ -70,6 +70,7 @@ compare-board-action-skip = No change
 compare-board-action-waits = Skipped: a row it needs is skipped
 # Tooltips of a direction that cannot be chosen.
 compare-board-unavailable-no-board-change = Update PCB has nothing to change for this row.
+compare-board-unavailable-no-schematic-change = Back Annotate has nothing to change for this row; the notes below say why.
 compare-board-unavailable-schematic-later = Taking this difference into the schematic is not available yet.
 compare-board-unavailable-footprint-later = Taking the board's footprint into the schematic is not available yet.
 
