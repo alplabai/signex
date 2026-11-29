@@ -70,6 +70,8 @@ impl Signex {
             } => {
                 self.pick_channel_part_fit(project_id, variant, &part, fitted);
             }
+            VariantManagerMsg::SettingsOpened => self.open_variant_settings(project_id),
+            VariantManagerMsg::SettingsClosed => self.close_variant_settings(project_id),
             VariantManagerMsg::CompareOpened => self.open_variant_compare(project_id),
             VariantManagerMsg::CompareSidePicked { from, name } => {
                 self.pick_compare_side(project_id, from, name);

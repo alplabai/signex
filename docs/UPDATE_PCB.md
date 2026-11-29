@@ -190,6 +190,16 @@ the same footprint are one row with two possible directions. A side that is
 blocked keeps its reason, shown as the tooltip of its greyed choice, and is
 never chosen. The notes of both lists are listed under the rows.
 
+A row of a kind marked "not available yet" above has no Update schematic
+choice at all, only Update PCB and Skip, so the dialog shows no choice that
+can never be taken (#3240). Blank room of the missing segment's width keeps
+every row's Action caption at one x. The command-line answer still lists
+Update schematic under `blocked` for those rows, with its reason, and Export
+report keeps the "Update schematic blocked" line of a footprint row, so an
+agent or a reader sees why the direction is refused. A value row keeps the choice; when
+Back Annotate has no row for it (the footprint is not linked, or its part
+is gone or unread), its greyed choice says so and the notes say which.
+
 A Links row is a footprint on the board with the part's designator but no
 link to the part (or a link to another one). Its Board cell reads "not
 linked" in italic, as an absent side does, rather than the designator again,
