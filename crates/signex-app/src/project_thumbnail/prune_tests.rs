@@ -4,7 +4,9 @@
 
 use std::path::{Path, PathBuf};
 
-use super::prune::{PrunedThumbnails, is_cache_file_name, prune, stale_files};
+use super::prune::{
+    PruneTicket, PrunedThumbnails, is_cache_file_name, prune, prune_in_order, stale_files,
+};
 use super::{Thumbnail, ThumbnailKind, cache};
 
 fn thumbnail() -> Thumbnail {
@@ -92,6 +94,21 @@ fn a_renamed_project_loses_the_old_paths_file() {
     assert_eq!(pruned.removed, [cache::file_name(&old)]);
     assert!(!old_file.exists());
     assert!(new_file.is_file());
+}
+
+/// A prune taken before a later list change removes nothing, so the file of
+/// a project the later list holds again is never lost; the later prune does
+/// the removing.
+#[test]
+fn a_prune_overtaken_by_a_later_list_change_removes_nothing() {
+    let root = tempfile::tempdir().expect("tempdir");
+    let readded = PathBuf::from("/work/readded.snxprj");
+    let file = cached(root.path(), &readded);
+    let older = PruneTicket::take();
+    let _later = PruneTicket::take();
+    let pruned = prune_in_order(root.path(), &[], &older).expect("pruned");
+    assert_eq!(pruned, PrunedThumbnails::default());
+    assert!(file.is_file());
 }
 
 #[test]

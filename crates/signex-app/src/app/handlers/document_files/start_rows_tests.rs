@@ -125,3 +125,65 @@ fn a_located_project_keeps_its_preview_this_session() {
     assert_eq!(app.ui_state.project_thumbnails.get(&moved), Some(&render));
     assert!(app.ui_state.project_thumbnails.get(&gone).is_none());
 }
+
+/// #2696: the start-up check marks a recent project whose file is gone, as
+/// the pins are marked; one on disk is not marked. Locate… on it clears the
+/// mark with the entry it replaces.
+#[test]
+fn a_recent_project_gone_at_start_up_is_marked_until_it_is_located() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let here = dir.path().join("here.snxprj");
+    std::fs::write(&here, b"{}").expect("file");
+    let mut app = app_with(&[here, dir.path().join("gone.snxprj")], &[]);
+    let listed = app.ui_state.recent_projects.entries().to_vec();
+    let (here, gone) = (listed[0].clone(), listed[1].clone());
+    let check = app.check_recent_projects();
+    TaskDriver::new().settle(&mut app, check).expect("settles");
+    let missing = &app.ui_state.start_screen.missing_recent;
+    assert!(missing.contains(&gone), "{missing:?}");
+    assert!(!missing.contains(&here), "{missing:?}");
+
+    let moved = dir.path().join("moved.snxprj");
+    std::fs::write(&moved, b"{}").expect("file");
+    let moved = RecentProjects::spelling_of(&moved);
+    let _task = app.update(message(StartScreenMsg::ProjectLocated {
+        old: gone.clone(),
+        located: Some(Ok(moved.clone())),
+    }));
+    assert_eq!(app.ui_state.recent_projects.entries(), [here, moved]);
+    assert!(app.ui_state.start_screen.missing_recent.is_empty());
+}
+
+/// A check answer naming a project no longer on the recent list marks
+/// nothing.
+#[test]
+fn a_late_recent_check_marks_only_what_is_still_listed() {
+    let listed = PathBuf::from("/work/listed.snxprj");
+    let mut app = app_with(std::slice::from_ref(&listed), &[]);
+    let answer = vec![listed.clone(), PathBuf::from("/work/removed.snxprj")];
+    let _task = app.update(message(StartScreenMsg::RecentChecked(Ok(answer))));
+    let missing: Vec<_> = app
+        .ui_state
+        .start_screen
+        .missing_recent
+        .iter()
+        .cloned()
+        .collect();
+    assert_eq!(missing, [listed]);
+}
+
+/// A Locate… check whose worker died is said in Messages with the file
+/// picked, and changes nothing.
+#[test]
+fn a_failed_locate_check_is_said_in_messages() {
+    let gone = PathBuf::from("/work/zq2696-locate/gone.snxprj");
+    let mut app = app_with(&[], std::slice::from_ref(&gone));
+    let needle = "zq2696-locate";
+    let before = crate::diagnostics::logged_count(needle);
+    let _task = app.update(message(StartScreenMsg::LocateCheckFailed {
+        picked: gone.clone(),
+        reason: "the worker panicked".to_string(),
+    }));
+    assert_eq!(crate::diagnostics::logged_count(needle), before + 1);
+    assert_eq!(app.ui_state.pinned_projects.entries(), [gone]);
+}

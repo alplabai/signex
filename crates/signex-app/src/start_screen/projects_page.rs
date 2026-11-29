@@ -4,6 +4,7 @@
 //! All / Pinned / Missing switch picks which projects show. A filter that
 //! matches nothing says so and offers Clear filter.
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use iced::widget::{Space, column, container, row};
@@ -15,7 +16,7 @@ use super::kit::{
     GLYPH_THEME, Look, Size, action_button, empty_state, filter_field, filter_width, page_heading,
 };
 use super::projects::{RowKind, Rows, list_or_empty, no_match, project_row};
-use super::{Action, ProjectScope, StartScreenMsg, StartScreenState, message};
+use super::{Action, ProjectScope, StartScreenMsg, StartScreenState, is_project_missing, message};
 use crate::app::Message;
 use crate::pinned_projects::PinnedProjects;
 use crate::styles::{Spacing, TypeScale, tokens::resolve};
@@ -42,8 +43,13 @@ pub(super) struct ScopeCounts {
 }
 
 /// Every pinned and recent project, pinned first: what the page lists
-/// with no filter and the switch on All.
-fn everything(recent: &[PathBuf], pinned: &PinnedProjects) -> Vec<ProjectListing> {
+/// with no filter and the switch on All. `missing_recent` holds the recent
+/// projects found missing on disk.
+fn everything(
+    recent: &[PathBuf],
+    pinned: &PinnedProjects,
+    missing_recent: &BTreeSet<PathBuf>,
+) -> Vec<ProjectListing> {
     let pins = pinned.entries().iter().map(|path| ProjectListing {
         path: path.clone(),
         pinned: true,
@@ -55,7 +61,7 @@ fn everything(recent: &[PathBuf], pinned: &PinnedProjects) -> Vec<ProjectListing
         .map(|path| ProjectListing {
             path: path.clone(),
             pinned: false,
-            missing: false,
+            missing: is_project_missing(path, pinned, missing_recent),
         });
     pins.chain(rest).collect()
 }
@@ -63,15 +69,19 @@ fn everything(recent: &[PathBuf], pinned: &PinnedProjects) -> Vec<ProjectListing
 /// Every project the page can list, in page order: the projects whose
 /// sheet and board counts it reads (#2696).
 pub fn listed_projects(recent: &[PathBuf], pinned: &PinnedProjects) -> Vec<PathBuf> {
-    everything(recent, pinned)
+    everything(recent, pinned, &BTreeSet::new())
         .into_iter()
         .map(|listing| listing.path)
         .collect()
 }
 
 /// How many projects the page lists in each switch position.
-pub(super) fn scope_counts(recent: &[PathBuf], pinned: &PinnedProjects) -> ScopeCounts {
-    let all = everything(recent, pinned);
+pub(super) fn scope_counts(
+    recent: &[PathBuf],
+    pinned: &PinnedProjects,
+    missing_recent: &BTreeSet<PathBuf>,
+) -> ScopeCounts {
+    let all = everything(recent, pinned, missing_recent);
     ScopeCounts {
         all: all.len(),
         pinned: all.iter().filter(|p| p.pinned).count(),
@@ -90,14 +100,16 @@ fn matches(i18n: &I18n, path: &Path, query: &str) -> bool {
 }
 
 /// The projects the page lists for `filter` and `scope`, in page order.
+/// `missing_recent` holds the recent projects found missing on disk.
 pub fn project_listing(
     i18n: &I18n,
     recent: &[PathBuf],
     pinned: &PinnedProjects,
+    missing_recent: &BTreeSet<PathBuf>,
     filter: &str,
     scope: ProjectScope,
 ) -> Vec<ProjectListing> {
-    everything(recent, pinned)
+    everything(recent, pinned, missing_recent)
         .into_iter()
         .filter(|p| match scope {
             ProjectScope::All => true,
@@ -122,7 +134,7 @@ pub(super) fn view<'a>(
         ..rows
     };
     let recent = rows.recent.entries();
-    let counts = scope_counts(recent, pinned);
+    let counts = scope_counts(recent, pinned, rows.missing_recent);
     let scope = segmented(
         [
             (
@@ -166,11 +178,19 @@ pub(super) fn view<'a>(
         i18n,
         recent,
         pinned,
+        rows.missing_recent,
         &state.project_filter,
         state.project_scope,
     )
     .iter()
-    .map(|p| project_row(rows, &p.path, RowKind::of(&p.path, pinned), false))
+    .map(|p| {
+        project_row(
+            rows,
+            &p.path,
+            RowKind::of(&p.path, pinned, rows.missing_recent),
+            false,
+        )
+    })
     .collect();
     let query = state.project_filter.trim();
     let list = list_or_empty(tokens, listed, || {

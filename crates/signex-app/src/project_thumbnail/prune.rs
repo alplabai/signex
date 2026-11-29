@@ -1,18 +1,56 @@
 //! Pruning the thumbnail cache (#2694): a cache file whose project is no
 //! longer recent or pinned is deleted, so the folder does not only grow.
 //! Every change to the recent or pinned list, and boot, starts one prune
-//! off the UI thread; a prune started earlier than one that already ran is
-//! skipped, so an older list never deletes a newer list's file. Rules:
-//! `docs/PROJECT_THUMBNAILS.md`, "Pruning".
+//! off the UI thread; a prune removes a file only while no later list
+//! change has started another, so a file a newer list keeps is never
+//! removed. Rules: `docs/PROJECT_THUMBNAILS.md`, "Pruning".
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use iced::Task;
 use signex_i18n::{ids, t};
 
 use super::{ProjectThumbnailMsg, cache, message};
 use crate::app::{Message, Signex};
+
+/// The newest prune ticket taken. The prunes' own lock, not the prefs
+/// writes' one: a prune holds it only around a single file's removal.
+static NEWEST_PRUNE: Mutex<u64> = Mutex::new(0);
+
+fn newest_prune() -> MutexGuard<'static, u64> {
+    NEWEST_PRUNE.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// A prune's place in the order the lists changed, taken on the UI thread
+/// with the list change. A prune removes a file only while its ticket is
+/// still the newest, checked under the lock around that one removal, so a
+/// list change taken after the check waits for at most one removal and the
+/// prune stops before the next.
+#[derive(Debug)]
+pub(crate) struct PruneTicket(u64);
+
+impl PruneTicket {
+    /// Take the next ticket. Call on the UI thread, with the list change.
+    pub(crate) fn take() -> Self {
+        let mut newest = newest_prune();
+        *newest += 1;
+        Self(*newest)
+    }
+
+    /// Whether no later ticket was taken.
+    pub(crate) fn is_newest(&self) -> bool {
+        *newest_prune() == self.0
+    }
+
+    /// Remove `file` while this is still the newest ticket; `None`, with
+    /// nothing removed, once a later one was taken.
+    fn remove(&self, file: &Path) -> Option<std::io::Result<()>> {
+        let newest = newest_prune();
+        (*newest == self.0).then(|| std::fs::remove_file(file))
+    }
+}
 
 /// What one prune removed, and the files it could not remove with why.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -53,6 +91,29 @@ pub fn stale_files<'a>(names: impl IntoIterator<Item = &'a str>, keep: &[PathBuf
 /// owns. Blocking: run it on a worker. No cache folder is nothing to prune;
 /// a file another prune removed first is not a failure.
 pub fn prune(root: &Path, keep: &[PathBuf]) -> Result<PrunedThumbnails, String> {
+    prune_with(root, keep, |file| Some(std::fs::remove_file(file)))
+}
+
+/// [`prune`] for the list change `ticket` was taken with: nothing is removed
+/// once a later list change took its own ticket. Blocking.
+pub(crate) fn prune_in_order(
+    root: &Path,
+    keep: &[PathBuf],
+    ticket: &PruneTicket,
+) -> Result<PrunedThumbnails, String> {
+    if !ticket.is_newest() {
+        return Ok(PrunedThumbnails::default());
+    }
+    prune_with(root, keep, |file| ticket.remove(file))
+}
+
+/// [`prune`] with each removal made by `remove`, which answers `None` to
+/// stop the prune with nothing more removed.
+fn prune_with(
+    root: &Path,
+    keep: &[PathBuf],
+    remove: impl Fn(&Path) -> Option<std::io::Result<()>>,
+) -> Result<PrunedThumbnails, String> {
     let dir = root.join(cache::CACHE_DIR);
     let unlisted = |error: std::io::Error| format!("{}: {error}", dir.display());
     let entries = match std::fs::read_dir(&dir) {
@@ -74,10 +135,11 @@ pub fn prune(root: &Path, keep: &[PathBuf]) -> Result<PrunedThumbnails, String> 
     }
     let mut pruned = PrunedThumbnails::default();
     for name in stale_files(names.iter().map(String::as_str), keep) {
-        match std::fs::remove_file(dir.join(&name)) {
-            Ok(()) => pruned.removed.push(name),
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-            Err(error) => pruned.failed.push((name, error.to_string())),
+        match remove(&dir.join(&name)) {
+            None => break,
+            Some(Ok(())) => pruned.removed.push(name),
+            Some(Err(error)) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Some(Err(error)) => pruned.failed.push((name, error.to_string())),
         }
     }
     Ok(pruned)
@@ -104,7 +166,7 @@ impl Signex {
         let mut keep = self.thumbnail_keep_list();
         let sample = self.ui_state.start_screen.sample_project.clone();
         // Taken here, on the UI thread, in the order the lists changed.
-        let ticket = crate::fonts::OrderedPrefWrite::new("thumbnail_prune");
+        let ticket = PruneTicket::take();
         Task::perform(
             crate::app::path_op_jobs::run_blocking(move || {
                 let Some(root) = crate::config_root::config_root() else {
@@ -115,9 +177,7 @@ impl Signex {
                     keep.push(crate::recent_projects::RecentProjects::spelling_of(&sample));
                     keep.push(sample);
                 }
-                let mut result = Ok(PrunedThumbnails::default());
-                ticket.run(|| result = prune(&root, &keep));
-                result
+                prune_in_order(&root, &keep, &ticket)
             }),
             |result| message(ProjectThumbnailMsg::Pruned(result.and_then(|p| p))),
         )

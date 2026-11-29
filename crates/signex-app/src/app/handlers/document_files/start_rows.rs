@@ -73,7 +73,8 @@ impl Signex {
 
     /// Locate… on the listed project `old`: the file it moved to is
     /// `located`, or picked in a dialog when `None`, and is checked off the
-    /// UI thread; the answer comes back as [`StartScreenMsg::ProjectLocated`].
+    /// UI thread; the answer comes back as [`StartScreenMsg::ProjectLocated`],
+    /// or [`StartScreenMsg::LocateCheckFailed`] when the check's worker died.
     pub(crate) fn locate_project(
         &mut self,
         old: PathBuf,
@@ -91,15 +92,40 @@ impl Signex {
         iced::Task::perform(
             async move {
                 let picked = match located {
-                    Some(path) => path,
-                    None => dialog.pick_file().await?,
+                    Some(path) => Some(path),
+                    None => dialog.pick_file().await,
                 };
-                tokio::task::spawn_blocking(move || located_project(picked))
-                    .await
-                    .ok()
+                let Some(picked) = picked else {
+                    return StartScreenMsg::ProjectLocated { old, located: None };
+                };
+                let checked = picked.clone();
+                match tokio::task::spawn_blocking(move || located_project(checked)).await {
+                    Ok(located) => StartScreenMsg::ProjectLocated {
+                        old,
+                        located: Some(located),
+                    },
+                    Err(error) => StartScreenMsg::LocateCheckFailed {
+                        picked,
+                        reason: error.to_string(),
+                    },
+                }
             },
-            move |located| message(StartScreenMsg::ProjectLocated { old, located }),
+            message,
         )
+    }
+
+    /// Locate…'s check of `picked` could not run: said in Messages, nothing
+    /// changes.
+    pub(crate) fn finish_locate_check_failed(&self, picked: &Path, reason: String) {
+        crate::diagnostics::log_warning(
+            t!(
+                self.ui_state.i18n,
+                ids::START_LOCATE_FAILED,
+                "path" => picked.display().to_string(),
+                "reason" => reason
+            )
+            .into_string(),
+        );
     }
 
     /// Locate…'s answer: the listed project `old` follows the file, in
@@ -127,7 +153,6 @@ impl Signex {
             // A list changed while the dialog was up and no longer holds it.
             Some(Ok(_)) if !self.is_listed_project(&old) => iced::Task::none(),
             Some(Ok(new)) => {
-                self.ui_state.project_thumbnails.rekey(&old, new.clone());
                 let lists = self.replace_recent_project(&old, &new);
                 let counts = self.refresh_project_counts();
                 iced::Task::batch([lists, counts])

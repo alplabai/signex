@@ -14,6 +14,8 @@ pub mod snapshot;
 mod tile;
 
 #[cfg(test)]
+mod prune_app_tests;
+#[cfg(test)]
 mod prune_tests;
 #[cfg(test)]
 pub(crate) mod tests;
@@ -313,6 +315,37 @@ impl Signex {
             move |result| {
                 // A worker that died never learnt the listed spelling: the
                 // render stays under the open path.
+                let result = result
+                    .map_err(|reason| ThumbnailWriteFailure {
+                        listed_as: failed.clone(),
+                        project: failed,
+                        reason,
+                    })
+                    .and_then(|written| written);
+                message(ProjectThumbnailMsg::Written(result))
+            },
+        )
+    }
+
+    /// The listed project `old` now lists as `listed` (a rename, a move or
+    /// Locate…): the render kept this session follows it and is written to
+    /// the new path's cache file, so the prune that drops the old path's file
+    /// leaves the project its preview (#2694). No render kept, nothing
+    /// written.
+    pub(crate) fn move_project_thumbnail(&mut self, old: &Path, listed: PathBuf) -> Task<Message> {
+        if old == listed || self.ui_state.project_thumbnails.get(old).is_none() {
+            return Task::none();
+        }
+        self.ui_state.project_thumbnails.rekey(old, listed.clone());
+        let Some(thumbnail) = self.ui_state.project_thumbnails.get(&listed).cloned() else {
+            return Task::none();
+        };
+        let failed = listed.clone();
+        Task::perform(
+            crate::app::path_op_jobs::run_blocking(move || {
+                cache::write_as(&listed, listed.clone(), &thumbnail)
+            }),
+            move |result| {
                 let result = result
                     .map_err(|reason| ThumbnailWriteFailure {
                         listed_as: failed.clone(),

@@ -119,7 +119,7 @@ pub enum ProjectScope {
     #[default]
     All,
     Pinned,
-    /// Pinned projects whose file is not on disk.
+    /// Listed projects whose file is not on disk (#2696: recent ones too).
     Missing,
 }
 
@@ -160,6 +160,24 @@ pub struct StartScreenState {
     /// The project hint's recent documents (#2696): read off the UI thread
     /// each time the hint shows, dropped while it does not.
     pub recent_documents: Option<RecentDocuments>,
+    /// The recent projects found missing on disk by the start-up check
+    /// (#2696). A pin's own mark is in [`PinnedProjects`]; read both through
+    /// [`is_project_missing`].
+    pub missing_recent: BTreeSet<PathBuf>,
+}
+
+/// Whether the listed project `path` was last found missing on disk: a pin by
+/// its own mark, a project only on the recent list by `missing_recent`.
+pub fn is_project_missing(
+    path: &Path,
+    pinned: &PinnedProjects,
+    missing_recent: &BTreeSet<PathBuf>,
+) -> bool {
+    if pinned.contains(path) {
+        pinned.is_missing(path)
+    } else {
+        missing_recent.contains(path)
+    }
 }
 
 impl StartScreenState {
@@ -267,6 +285,10 @@ pub enum StartScreenMsg {
     /// The start-up check of the pins finished off the UI thread: the pins
     /// whose file is not on disk, or why the check could not run.
     PinsChecked(Result<Vec<PathBuf>, String>),
+    /// The start-up check of the recent projects finished off the UI thread
+    /// (#2696): the recent projects whose file is not on disk, or why the
+    /// check could not run.
+    RecentChecked(Result<Vec<PathBuf>, String>),
     /// A navigation row, the Libraries card or "Show all" picked a page.
     PageSelected(StartPage),
     /// The Projects page filter text changed.
@@ -322,6 +344,8 @@ pub enum StartScreenMsg {
         old: PathBuf,
         located: Option<Result<PathBuf, PathBuf>>,
     },
+    /// Locate…'s check of the file `picked` could not run: its worker died.
+    LocateCheckFailed { picked: PathBuf, reason: String },
     /// The Projects page's read of the sheet and board counts finished.
     ProjectCountsRead {
         generation: u64,

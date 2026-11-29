@@ -69,6 +69,23 @@ impl Signex {
                 );
                 iced::Task::none()
             }
+            StartScreenMsg::RecentChecked(Ok(missing)) => {
+                // Only what is still listed: the list may have changed while
+                // the check ran.
+                let recent = self.ui_state.recent_projects.entries();
+                self.ui_state.start_screen.missing_recent = missing
+                    .into_iter()
+                    .filter(|path| recent.contains(path))
+                    .collect();
+                iced::Task::none()
+            }
+            StartScreenMsg::RecentChecked(Err(reason)) => {
+                crate::diagnostics::log_warning(
+                    t!(self.ui_state.i18n, ids::START_RECENT_CHECK_FAILED, "reason" => reason)
+                        .into_string(),
+                );
+                iced::Task::none()
+            }
             StartScreenMsg::PageSelected(page) => {
                 self.interaction_state.start_row_menu = None;
                 self.ui_state.start_screen.page = page;
@@ -125,6 +142,10 @@ impl Signex {
             StartScreenMsg::ProjectLocated { old, located } => {
                 self.finish_project_located(old, located)
             }
+            StartScreenMsg::LocateCheckFailed { picked, reason } => {
+                self.finish_locate_check_failed(&picked, reason);
+                iced::Task::none()
+            }
             StartScreenMsg::ProjectCountsRead { generation, result } => {
                 self.finish_project_counts_read(generation, result);
                 iced::Task::none()
@@ -158,6 +179,22 @@ impl Signex {
                 crate::pinned_projects::missing_files(paths)
             }),
             |result| crate::start_screen::message(StartScreenMsg::PinsChecked(result)),
+        )
+    }
+
+    /// Check which recent projects are missing on disk on a blocking worker,
+    /// as the pins are checked (#2696); the answer comes back as
+    /// [`StartScreenMsg::RecentChecked`]. Boot runs it once.
+    pub fn check_recent_projects(&self) -> iced::Task<Message> {
+        let paths = self.ui_state.recent_projects.entries().to_vec();
+        if paths.is_empty() {
+            return iced::Task::none();
+        }
+        iced::Task::perform(
+            crate::app::path_op_jobs::run_blocking(move || {
+                crate::pinned_projects::missing_files(paths)
+            }),
+            |result| crate::start_screen::message(StartScreenMsg::RecentChecked(result)),
         )
     }
 

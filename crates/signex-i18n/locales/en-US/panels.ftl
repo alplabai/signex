@@ -314,6 +314,12 @@ start-folder-failed = Could not show { $path } in its folder: { $reason }
 # Locate… was given a file that is not a project on disk. $path is the
 # file picked.
 start-locate-not-project = { $path } is not a { -brand-name } project file on disk
+# Messages panel warning when Locate… could not check the file picked.
+# $path is the file picked, $reason the error text.
+start-locate-failed = Could not check { $path }: { $reason }
+# Messages panel warning when the start-up check of the recent projects
+# could not run. $reason is the error text.
+start-recent-check-failed = Could not check the recent projects on disk: { $reason }
 # A project row command named a project that is neither recent nor pinned.
 # $path is the path given.
 start-project-not-listed = { $path } is not a recent or pinned project
@@ -323,7 +329,7 @@ start-project-counts-failed = Could not read the projects' sheet and board count
 # Messages panel warning when old project previews could not be removed.
 # $reason is the error text.
 start-thumbnail-prune-failed = Could not remove old project previews: { $reason }
-# Shown on a pinned project whose file is no longer on disk.
+# Shown on a pinned or recent project whose file is no longer on disk.
 start-project-missing = Missing on disk
 # Messages panel warning when a pinned project is clicked but its file is
 # gone. $path is the project file's path.
@@ -371,7 +377,7 @@ start-clear-filter = Clear filter
 start-projects-none-pinned = No pinned projects
 start-projects-none-pinned-body = Pin a project from its row on Home or from its right-click menu.
 start-projects-none-missing = No missing projects
-start-projects-none-missing-body = Every pinned project is on disk.
+start-projects-none-missing-body = Every pinned and recent project is on disk.
 # Libraries page: the line under the title, the toolbar and the table.
 start-libraries-body = Libraries loaded for every project. A project can add its own in Project Options.
 start-libraries-filter = Filter libraries

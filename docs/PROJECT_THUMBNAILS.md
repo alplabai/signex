@@ -122,16 +122,22 @@ A cache file whose project is neither recent nor pinned is deleted (#2694),
 so the folder does not grow forever. A prune runs off the UI thread at
 start-up and after every change to the recent or pinned list: a project
 opened (one may fall off the end of the recent list), Remove from Recent,
-Clear Recent, Pin, Unpin, Remove, Locate… and a rename or move. A renamed
-project's old file is pruned; its new file is written on its next save. The
-bundled sample project's file is kept too, since the Home reference card
-shows it.
+Clear Recent, Pin, Unpin, Remove, Locate… and a rename or move. A renamed,
+moved or located project's preview kept this session is written to the new
+path's file when the lists change, so the project keeps its preview once
+the old path's file is pruned (a project with no preview this session gets
+its file on its next save). The bundled sample project's file is kept too,
+since the Home reference card shows it.
 
 Only names of the form `<16 hex digits>.json` are touched; a write's
-temporary file and anything else in the folder stay. Prunes run in the
-order the lists changed: a prune that starts after a later one already ran
-is skipped, so an older list never removes a newer list's file. A file that
-cannot be removed is reported in Messages.
+temporary file and anything else in the folder stay. Each list change takes
+a ticket on the UI thread, and a prune removes a file only while its ticket
+is still the newest, checked under the prunes' own lock around that one
+removal. A list change made while a prune runs therefore stops it before
+its next removal (the change waits for at most one file's removal), and the
+prune that change started decides with the new lists, so a file a recent or
+pinned project owns is never removed. A file that cannot be removed is
+reported in Messages.
 
 ## Code
 

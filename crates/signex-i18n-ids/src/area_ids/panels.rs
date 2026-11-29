@@ -282,6 +282,8 @@ define_ids! {
     START_LOCATE = "start-locate";
     START_FOLDER_FAILED = "start-folder-failed";
     START_LOCATE_NOT_PROJECT = "start-locate-not-project";
+    START_LOCATE_FAILED = "start-locate-failed";
+    START_RECENT_CHECK_FAILED = "start-recent-check-failed";
     START_PROJECT_NOT_LISTED = "start-project-not-listed";
     START_PROJECT_COUNTS_FAILED = "start-project-counts-failed";
     START_THUMBNAIL_PRUNE_FAILED = "start-thumbnail-prune-failed";

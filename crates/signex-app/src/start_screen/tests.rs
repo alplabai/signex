@@ -242,6 +242,41 @@ fn the_pinned_section_shows_above_recent_only_when_something_is_pinned() {
     );
 }
 
+/// #2696: a recent project found missing on disk says so beside its name, as
+/// a missing pin does, and keeps Remove from Recent in view; a recent project
+/// on disk does not.
+#[test]
+fn a_recent_project_found_missing_says_so_and_offers_remove_from_recent() {
+    let recent = paths(2);
+    let mut fx = Fixture::new(&recent);
+    fx.state.missing_recent.insert(recent[1].clone());
+    let texts = fx.texts(MOCK_WINDOW);
+    let marks: Vec<_> = texts
+        .iter()
+        .filter(|t| t.text == "Missing on disk")
+        .collect();
+    assert_eq!(marks.len(), 1, "{marks:#?}");
+    let name = texts
+        .iter()
+        .find(|t| t.text == "proj1.snxprj")
+        .expect("the missing row's name");
+    let mid = |b: iced::Rectangle| b.y + b.height / 2.0;
+    assert!(
+        (mid(marks[0].bounds) - mid(name.bounds)).abs() < BASE,
+        "the mark {:?} is not on the name line {:?}",
+        marks[0].bounds,
+        name.bounds
+    );
+    let remove = fx.click(MOCK_WINDOW, "Remove from Recent");
+    assert!(
+        sent(
+            &remove,
+            &StartScreenMsg::RemoveFromRecentClicked(recent[1].clone())
+        ),
+        "{remove:?}"
+    );
+}
+
 #[test]
 fn recent_section_is_absent_without_entries_and_present_with_them() {
     let empty = Fixture::new(&[]).texts(SMALL_WINDOW);

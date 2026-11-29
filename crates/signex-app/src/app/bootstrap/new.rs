@@ -1048,6 +1048,7 @@ impl Signex {
             mount_task,
             tour_boot,
             app.check_pinned_projects(),
+            app.check_recent_projects(),
             app.load_project_thumbnails(),
             app.prune_project_thumbnails(),
         ]);

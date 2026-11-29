@@ -3,31 +3,35 @@
 //! file actions, then the removing row last after a separator (#2696). A
 //! recent row offers Open, Pin, Show in Folder, Copy Path and Remove from
 //! Recent; a pinned row Open, Unpin, Show in Folder, Copy Path and, while it
-//! is on the recent list, Remove from Recent; a pinned project missing on
-//! disk Locate… and Remove. Every row has its glyph in the icon column;
+//! is on the recent list, Remove from Recent. A project missing on disk
+//! offers Locate… and its removing row only: Remove for a pin, Remove from
+//! Recent for a recent project. Every row has its glyph in the icon column;
 //! Remove and Remove from Recent keep the neutral ink. A Libraries page
 //! row's ⋯ menu (#2592) holds Remove from Signex.
 
 use super::*;
 
-use std::path::Path;
+use std::collections::BTreeSet;
+use std::path::{Path, PathBuf};
 
 use super::items::dd_msg;
 use crate::pinned_projects::PinnedProjects;
 use crate::recent_projects::RecentProjects;
-use crate::start_screen::{StartRowKind, StartScreenMsg, message};
+use crate::start_screen::{StartRowKind, StartScreenMsg, is_project_missing, message};
 use signex_i18n::{I18n, MessageId, ids};
 use signex_types::theme::ThemeId;
 use signex_widgets::active_bar_dropdown::DropdownEntry;
 
 /// Menu rows for `path`: pure data, so the labels, glyphs and messages are
-/// tested without a renderer.
+/// tested without a renderer. `missing_recent` holds the recent projects
+/// found missing on disk.
 pub(super) fn start_row_menu_entries(
     i18n: &I18n,
     tid: ThemeId,
     path: &Path,
     pinned: &PinnedProjects,
     recent: &RecentProjects,
+    missing_recent: &BTreeSet<PathBuf>,
 ) -> Vec<DropdownEntry<Message>> {
     let row = |icon: iced::widget::svg::Handle, id: MessageId, event| {
         dd_msg(
@@ -40,19 +44,26 @@ pub(super) fn start_row_menu_entries(
     let owned = path.to_path_buf();
     let pin = crate::icons::icon_start_pin(tid);
     let remove = crate::icons::icon_start_remove(tid);
-    if pinned.is_missing(path) {
+    if is_project_missing(path, pinned, missing_recent) {
+        let (label, event) = if pinned.contains(path) {
+            (
+                ids::START_REMOVE,
+                StartScreenMsg::ProjectUnpinned(owned.clone()),
+            )
+        } else {
+            (
+                ids::START_REMOVE_FROM_RECENT,
+                StartScreenMsg::RemoveFromRecentClicked(owned.clone()),
+            )
+        };
         return vec![
             row(
                 crate::icons::icon_start_folder(tid),
                 ids::START_LOCATE,
-                StartScreenMsg::LocateClicked(owned.clone()),
+                StartScreenMsg::LocateClicked(owned),
             ),
             DropdownEntry::Separator,
-            row(
-                remove,
-                ids::START_REMOVE,
-                StartScreenMsg::ProjectUnpinned(owned),
-            ),
+            row(remove, label, event),
         ];
     }
     let mut rows = if pinned.contains(path) {
@@ -145,6 +156,7 @@ impl Signex {
                 &menu_ctx.path,
                 &self.ui_state.pinned_projects,
                 &self.ui_state.recent_projects,
+                &self.ui_state.start_screen.missing_recent,
             ),
             StartRowKind::Library => library_row_menu_entries(i18n, tid, &menu_ctx.path),
         };
@@ -176,7 +188,16 @@ mod tests {
         pinned: &PinnedProjects,
         recent: &RecentProjects,
     ) -> Vec<DropdownItemFacts> {
-        start_row_menu_entries(&I18n::en_us(), TID, path, pinned, recent)
+        items_missing(path, pinned, recent, &BTreeSet::new())
+    }
+
+    fn items_missing(
+        path: &Path,
+        pinned: &PinnedProjects,
+        recent: &RecentProjects,
+        missing_recent: &BTreeSet<PathBuf>,
+    ) -> Vec<DropdownItemFacts> {
+        start_row_menu_entries(&I18n::en_us(), TID, path, pinned, recent, missing_recent)
             .into_iter()
             .filter_map(|e| match e {
                 DropdownEntry::Item(item) => Some(DropdownItemFacts {
@@ -281,6 +302,7 @@ mod tests {
             &path,
             &PinnedProjects::default(),
             &RecentProjects::from_paths([path.clone()]),
+            &BTreeSet::new(),
         );
         let before_last = &entries[entries.len() - 2];
         assert!(matches!(before_last, DropdownEntry::Separator));
@@ -324,6 +346,63 @@ mod tests {
             &missing[1].message,
             Message::Project(crate::app::ProjectMsg::StartScreen(StartScreenMsg::ProjectUnpinned(p))) if *p == path
         ));
+    }
+
+    /// #2696: "a project missing on disk also offers Locate...". A project
+    /// only on the recent list, found missing, offers Locate… and Remove from
+    /// Recent, and no Open, Pin or file action for a file that is not there;
+    /// one on disk keeps the full menu.
+    #[test]
+    fn a_missing_recent_row_offers_locate_and_remove_from_recent() {
+        let path = PathBuf::from("a.snxprj");
+        let other = PathBuf::from("b.snxprj");
+        let recent = RecentProjects::from_paths([path.clone(), other.clone()]);
+        let missing = BTreeSet::from([path.clone()]);
+        let rows = items_missing(&path, &PinnedProjects::default(), &recent, &missing);
+        assert_eq!(labels(&rows), ["Locate\u{2026}", "Remove from Recent"]);
+        assert_eq!(
+            start(&rows[0].message),
+            Some(&StartScreenMsg::LocateClicked(path.clone()))
+        );
+        assert_eq!(
+            start(&rows[1].message),
+            Some(&StartScreenMsg::RemoveFromRecentClicked(path.clone()))
+        );
+        assert_eq!(
+            icons(&rows),
+            [
+                Some(crate::icons::icon_start_folder(TID)),
+                Some(crate::icons::icon_start_remove(TID)),
+            ]
+        );
+        let entries = start_row_menu_entries(
+            &I18n::en_us(),
+            TID,
+            &path,
+            &PinnedProjects::default(),
+            &recent,
+            &missing,
+        );
+        assert!(matches!(entries[1], DropdownEntry::Separator));
+
+        let present = items_missing(&other, &PinnedProjects::default(), &recent, &missing);
+        assert_eq!(
+            labels(&present),
+            [
+                "Open",
+                "Pin",
+                "Show in Folder",
+                "Copy Path",
+                "Remove from Recent",
+            ],
+            "a project on disk keeps the full menu"
+        );
+
+        // A pin's own mark decides for a pinned project, not the recent check.
+        let mut pinned = PinnedProjects::default();
+        pinned.pin(&path);
+        let pinned_rows = items_missing(&path, &pinned, &recent, &missing);
+        assert_eq!(labels(&pinned_rows)[0], "Open");
     }
 
     /// Mockup row 3: every row has its glyph in the icon column, so the labels line
