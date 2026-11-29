@@ -523,7 +523,10 @@ fn a_long_command_name_ends_in_an_ellipsis_with_the_full_name_on_hover() {
     let long = "Add teardrops where tracks of the selected net meet their pads";
     let draw = |label: &str| {
         let ink = crate::styles::ti(tokens.text);
-        crate::layout_probe::draw_pixels(table::command_label(label.to_string(), ink, &tokens), window)
+        crate::layout_probe::draw_pixels(
+            table::command_label(label.to_string(), ink, &tokens),
+            window,
+        )
     };
     let clipped = |label: &str| {
         use iced::Widget as _;

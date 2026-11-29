@@ -219,7 +219,10 @@ fn table_row<'a>(
         .boxed();
     let [command_w, category_w, context_w, shortcut_w, state_w] = COLUMN_SHARES;
     let cells = row![
-        cell(command_label(row_model.label.clone(), ink, tokens), command_w),
+        cell(
+            command_label(row_model.label.clone(), ink, tokens),
+            command_w
+        ),
         cell(category, category_w),
         cell(
             text(context_label(i18n, row_model.context))

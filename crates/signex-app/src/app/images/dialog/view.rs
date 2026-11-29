@@ -116,7 +116,9 @@ fn thumb<'a>(
             .color(ink)
             .wrapping(iced::widget::text::Wrapping::None)
             .ellipsis(iced::widget::text::Ellipsis::End),
-        text(thumb_meta(file, i18n)).size(TS.caption).color(meta_ink),
+        text(thumb_meta(file, i18n))
+            .size(TS.caption)
+            .color(meta_ink),
     ]
     .spacing(SP.xs)
     .width(Length::Fill);

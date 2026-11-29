@@ -470,7 +470,11 @@ fn item_row<'a>(ctx: &Ctx, item: &ChecklistItem) -> Element<'a, Message> {
     let (ink, secondary, muted) = if is_selected {
         (r.selected_ink, r.selected_ink_muted, r.selected_ink_muted)
     } else {
-        (ti(tokens.text), ti(tokens.text_secondary), muted_text(tokens))
+        (
+            ti(tokens.text),
+            ti(tokens.text_secondary),
+            muted_text(tokens),
+        )
     };
     let mut title: Column<Element<'a, Message>> = Column::new().spacing(SP.xs).push(
         text(UserText::new(item.title.clone()))
