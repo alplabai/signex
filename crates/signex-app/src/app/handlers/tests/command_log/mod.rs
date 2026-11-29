@@ -774,10 +774,11 @@ fn a_command_with_no_target_is_refused() {
     assert_eq!(again.source, LogSource::Gui { window: None });
 }
 
-/// #2692: a query run from the window prints what its answer says that
-/// matters under its command; `document_info` answers with the path.
+/// #2172, #2692: a query run from the window is refused, never answered, so
+/// its row is a refusal with no result line under it.
 #[test]
-fn a_query_run_from_the_window_prints_its_result_line() {
+fn a_query_run_from_the_window_is_refused_with_no_result_line() {
+    use crate::app::command::CommandOutcome;
     use crate::app::command::queries::tests::{app_with, path};
     let mut app = app_with(&[("a.snxsch", 100)]);
     let sheet = path("a.snxsch");
@@ -785,13 +786,17 @@ fn a_query_run_from_the_window_prints_its_result_line() {
     let operand = format!("document={}", sheet.display());
     let args = crate::app::command::CommandArgs::parse_operands(&command, &[operand.as_str()])
         .expect("operands parse");
-    let _ = app.dispatch_command_reporting(&command, args, None);
+    let (outcome, _task) = app.dispatch_command_reporting(&command, args, None);
+    assert!(
+        matches!(outcome, CommandOutcome::Disabled { .. }),
+        "{outcome:?}"
+    );
     let row = newest(&app);
     assert_eq!(row.command, "document_info");
     assert_eq!(row.source, LogSource::Gui { window: None });
-    let line = row.result_line.expect("a result line");
-    assert!(
-        line.contains(&format!("path={}", sheet.display())),
-        "{line}"
+    assert_eq!(
+        failure(&row),
+        "`document_info` is for agents and the CLI: it answers with data"
     );
+    assert_eq!(row.result_line, None);
 }
