@@ -262,7 +262,7 @@ impl Signex {
         if !self.settle_board_sketch_of(None) {
             return Task::none();
         }
-        let rows = self.library.dirty_editors();
+        let rows = self.library.dirty_editors(&self.document_state.row_drafts);
         let mut paths: Vec<std::path::PathBuf> = self
             .document_state
             .dirty_document_paths()

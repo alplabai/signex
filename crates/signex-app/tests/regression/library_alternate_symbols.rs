@@ -276,7 +276,7 @@ fn open_preview(app: &mut Signex, f: &Fixture) -> EditorAddress {
         .set
         .resolve_symbol(&PrimitiveRef::new(f.library_id, f.symbol_id))
         .unwrap();
-    app.library.open_row_editor(address.clone(), preview);
+    app.open_row_editor(address.clone(), preview);
     address
 }
 
@@ -321,7 +321,7 @@ fn the_editor_adds_relabels_reorders_and_removes_alternates() {
     let address = open_preview(&mut app, &f);
 
     pick_alternate(&mut app, &address, f.library_id, first.uuid);
-    let state = app.library.row_editor(&address).unwrap();
+    let state = app.row_editor(&address).unwrap();
     assert_eq!(state.draft.row.alternate_symbols.len(), 1);
     assert_eq!(state.draft.row.alternate_symbols[0].label, "IEC");
     assert!(state.draft.dirty);
@@ -343,7 +343,10 @@ fn the_editor_adds_relabels_reorders_and_removes_alternates() {
     .unwrap();
     pick_alternate(&mut app, &address, f.library_id, second.uuid);
     assert_eq!(
-        app.library.row_drafts[&address].row.alternate_symbols.len(),
+        app.document_state.row_drafts[&address]
+            .row
+            .alternate_symbols
+            .len(),
         2
     );
 
@@ -360,7 +363,7 @@ fn the_editor_adds_relabels_reorders_and_removes_alternates() {
         &address,
         EditorMsg::AlternateSymbolMoved { from: 1, to: 0 },
     );
-    let labels: Vec<String> = app.library.row_drafts[&address]
+    let labels: Vec<String> = app.document_state.row_drafts[&address]
         .row
         .alternate_symbols
         .iter()
@@ -373,7 +376,7 @@ fn the_editor_adds_relabels_reorders_and_removes_alternates() {
         &address,
         EditorMsg::AlternateSymbolRemoved { idx: 0 },
     );
-    let state = app.library.row_editor(&address).unwrap();
+    let state = app.row_editor(&address).unwrap();
     assert_eq!(state.draft.row.alternate_symbols.len(), 1);
     assert_eq!(state.draft.row.alternate_symbols[0].label, "IEC");
 }
@@ -391,7 +394,7 @@ fn an_alternate_with_different_pins_is_refused_loudly() {
     let address = open_preview(&mut app, &f);
 
     pick_alternate(&mut app, &address, f.library_id, mismatched.uuid);
-    let state = app.library.row_editor(&address).unwrap();
+    let state = app.row_editor(&address).unwrap();
     assert!(state.draft.row.alternate_symbols.is_empty(), "not accepted");
     assert!(!state.draft.dirty);
     let shown = state.gui.alternate_error.as_deref().unwrap();

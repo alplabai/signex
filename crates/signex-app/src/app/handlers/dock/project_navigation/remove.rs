@@ -624,7 +624,8 @@ impl Signex {
         }
         // The files are gone: another project listing it cannot keep it served.
         if deleted {
-            self.library.close_library(target);
+            self.library
+                .close_library_with_drafts(target, &mut self.document_state.row_drafts);
             return iced::Task::none();
         }
         let Some(state) = self.repointed_dialog(dialog) else {

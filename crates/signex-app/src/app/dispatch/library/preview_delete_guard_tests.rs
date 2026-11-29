@@ -21,7 +21,7 @@ fn preview_event(address: &EditorAddress, msg: EditorMsg) -> Message {
 
 fn app_with_clean_preview() -> (Signex, EditorAddress) {
     let (mut app, address) = app_with_row(1, 1);
-    app.library.row_editor_mut(&address).unwrap().draft.dirty = false;
+    app.row_editor_mut(&address).unwrap().draft.dirty = false;
     (app, address)
 }
 

@@ -653,6 +653,7 @@ impl Signex {
                 times: crate::app::state::DocumentTimes::at(crate::io_ports::Clock::System.now()),
                 symbol_editors: std::collections::HashMap::new(),
                 footprint_editors: std::collections::HashMap::new(),
+                row_drafts: std::collections::HashMap::new(),
                 active_path: None,
                 projects: Vec::new(),
                 active_project: None,

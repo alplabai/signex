@@ -245,7 +245,7 @@ impl Signex {
                 false,
             ));
         }
-        for address in self.library.row_drafts.keys() {
+        for address in self.document_state.row_drafts.keys() {
             let name = docs
                 .tabs
                 .iter()

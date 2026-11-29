@@ -140,7 +140,7 @@ fn fixture(dir: &Path, kind: Kind, dirty: bool) -> (Signex, TabInfo) {
                 _ => {}
             }
             let address = EditorAddress::new(lib.clone(), "parts".into(), row_id);
-            app.library.open_row_editor(address, editor);
+            app.open_row_editor(address, editor);
             tab(
                 &lib.join("parts.tsv#row"),
                 TabKind::ComponentEditor(ComponentEditorTab {
@@ -173,7 +173,13 @@ fn quit_prompts(app: &mut Signex) -> bool {
 fn close_scan_lists_something(app: &Signex) -> bool {
     let docs = &app.document_state;
     let refs = docs.sheet_ref_inputs().resolve(|_| true);
-    let scan = docs.close_scan(&refs, 0, &app.library.dirty_editors(), &[], &HashMap::new());
+    let scan = docs.close_scan(
+        &refs,
+        0,
+        &app.library.dirty_editors(&app.document_state.row_drafts),
+        &[],
+        &HashMap::new(),
+    );
     !(scan.mine.is_empty()
         && scan.kept.is_empty()
         && scan.mine_rows.is_empty()
@@ -300,9 +306,13 @@ fn a_parked_board_is_kept_by_the_close_scan_and_prompts_at_quit() {
         ),
     );
     let refs = app.document_state.sheet_ref_inputs().resolve(|_| true);
-    let scan =
-        app.document_state
-            .close_scan(&refs, 0, &app.library.dirty_editors(), &[], &HashMap::new());
+    let scan = app.document_state.close_scan(
+        &refs,
+        0,
+        &app.library.dirty_editors(&app.document_state.row_drafts),
+        &[],
+        &HashMap::new(),
+    );
     assert_eq!(scan.kept, vec![t.path.clone()]);
     assert!(scan.mine.is_empty());
     assert!(quit_prompts(&mut app));

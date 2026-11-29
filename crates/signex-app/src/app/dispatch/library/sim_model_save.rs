@@ -108,7 +108,7 @@ impl Signex {
             return Task::none();
         };
         let bound: Vec<EditorAddress> = self
-            .library
+            .document_state
             .row_drafts
             .iter()
             .filter(|(a, draft)| *a != saved_by && draft.row.sim_ref == Some(sim_ref))
@@ -151,8 +151,8 @@ impl Signex {
     fn reread_model_of(&mut self, bound: &[EditorAddress]) -> Vec<Task<Message>> {
         let mut tasks = Vec::new();
         for address in bound {
-            let unsaved = self.library.row_has_unsaved_edits(address);
-            let Some(state) = self.library.row_editor_mut(address) else {
+            let unsaved = self.row_has_unsaved_edits(address);
+            let Some(state) = self.row_editor_mut(address) else {
                 continue;
             };
             if unsaved && !state.draft.has_unsaved_sim {
@@ -161,6 +161,7 @@ impl Signex {
                 state.draft.sim_base = None;
                 tasks.push(crate::library::preview_reads::tab_resolve_task(
                     &mut self.library,
+                    &self.document_state.row_drafts,
                     address,
                     PreviewTab::Simulation,
                 ));

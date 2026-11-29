@@ -84,7 +84,10 @@ impl LibraryState {
     /// the pending path's own fold. As a backstop, a pending delete this
     /// library holds under either fold is dropped here too: dropping a
     /// warning only means Delete must be pressed again.
-    pub fn close_library(&mut self, root: &Path) {
+    ///
+    /// `drafts` is the core map of open rows (`DocumentState::row_drafts`):
+    /// the library's rows close with it, draft and view together.
+    pub fn close_library_with_drafts(&mut self, root: &Path, drafts: &mut RowDrafts) {
         // A pricing walk of this library must not write after it is closed.
         self.cancel_pricing_refresh_of(&[root.to_path_buf()]);
         // Never unmount under a running write (ADR-0003 D2): the close
@@ -123,8 +126,7 @@ impl LibraryState {
             // A preview readout planned under this mount must not apply to a
             // later mount of the same library id.
             self.preview_generations.remove(&entry.library_id);
-            self.row_drafts.retain(|key, _| key.library_path != root);
-            self.editors.retain(|key, _| key.library_path != root);
+            close_rows_of_library(drafts, &mut self.editors, root);
             self.editor_reload_generations
                 .retain(|key, _| key.library_path != root);
             self.alternate_generations
@@ -136,6 +138,13 @@ impl LibraryState {
             // Its tabs show nothing once it is gone (#1844).
             self.unmounted.push(root.to_path_buf());
         }
+    }
+
+    /// [`Self::close_library_with_drafts`] for a test with no open rows in
+    /// a core map: production always hands the map over.
+    #[cfg(any(test, feature = "test-prefs-redirect"))]
+    pub fn close_library(&mut self, root: &Path) {
+        self.close_library_with_drafts(root, &mut RowDrafts::new());
     }
 
     /// Drop what the Components and Library panels hold for the closed
