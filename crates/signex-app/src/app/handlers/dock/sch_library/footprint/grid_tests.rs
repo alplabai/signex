@@ -64,7 +64,8 @@ fn the_defaults_write_no_grid_key_and_the_old_token() {
     assert!(editor.file.grids.is_empty());
     assert_eq!(editor.file.format_token(), "snxfpt/1.1");
     let text = editor.file.to_toml_string().expect("serialise");
-    assert!(!text.contains("grids"), "{text}");
+    // The fixture's footprint is named "grids": look for the table only.
+    assert!(!text.contains("[[grids]]"), "{text}");
 }
 
 #[test]
