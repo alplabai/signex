@@ -253,11 +253,12 @@ to the non-plated file.
 
 ### Via protection {#via-protection}
 
-A via whose fill, plug side, cap and tenting make a numbered IPC-4761 type
-(#2576, `ViaProtection::class`; I-a to VII, not II, which the board cannot
-make) carries it in each output that has a place for it. Open vias and
-Custom settings carry nothing, and a board with only those writes what it
-wrote before, byte for byte.
+A via with a fill, plug side or cap whose settings make a numbered
+IPC-4761 type (#2576, `ViaProtection::class`; I-a to VII, not II, which the
+board cannot make) carries it in each output that has a place for it. Open
+vias, vias that are only tented (I-a, I-b from tenting alone) and Custom
+settings carry nothing, and a board with only those writes what it wrote
+before, byte for byte (Caner, 2026-11-29).
 
 - **Drill file.** Vias of one drill but different types take different
   tools. A protected tool is preceded by `; #@! TA.AperFunction,ViaDrill,<type>`

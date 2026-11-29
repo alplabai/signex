@@ -96,3 +96,49 @@ fn odb_marks_protected_holes_with_the_declared_option() {
     let job = super::odb::job(&open, &FabExtras::of_board(&open), "fab");
     assert!(!job.contains_key("misc/userattr"));
 }
+
+/// The fixture board with its via tented on both sides and a second via
+/// of the same drill tented on the top: tenting only, the data boards had
+/// before #2576 (stored since #2378).
+fn board_with_tented_vias() -> PcbBoard {
+    let mut board = fixture_board();
+    let mut top_only = board.vias[0].clone();
+    top_only.uuid = uuid::Uuid::from_u128(42);
+    top_only.position = p(17.0, 5.0);
+    top_only.attributes.top.tented = true;
+    board.vias[0].attributes.top.tented = true;
+    board.vias[0].attributes.bottom.tented = true;
+    board.vias.push(top_only);
+    board
+}
+
+/// Review M2 (Caner, 2026-11-29): tenting alone (I-a / I-b) writes nothing
+/// new. The drill file and drill table equal those of the same vias left
+/// open, and no IPC-4761 word, column, IPC-2581 set or ODB++ attribute is
+/// written: a board without fill, plug or cap data keeps its fab outputs.
+#[test]
+fn a_tented_only_board_writes_its_fab_outputs_as_before() {
+    let tented = board_with_tented_vias();
+    let mut open = tented.clone();
+    for via in &mut open.vias {
+        via.attributes.top.tented = false;
+        via.attributes.bottom.tented = false;
+    }
+    let tented_set = generated(&tented);
+    let open_set = generated(&open);
+    for name in ["fab-pth.drl", "fab-drill-table.csv"] {
+        let with = file(&tented_set, name).expect("the tented board's file");
+        let without = file(&open_set, name).expect("the open board's file");
+        assert_eq!(with, without, "{name}");
+    }
+    let pth = file(&tented_set, "fab-pth.drl").expect("plated through file");
+    assert!(!pth.contains("ViaDrill"), "{pth}");
+    let table = file(&tented_set, "fab-drill-table.csv").expect("drill table");
+    assert!(!table.contains("IPC-4761"), "{table}");
+    let xml = file(&tented_set, "fab-ipc2581.xml").expect("the IPC-2581 file");
+    assert!(!xml.contains("IPC-4761"), "{xml}");
+    let job = super::odb::job(&tented, &FabExtras::of_board(&tented), "fab");
+    assert!(!job.contains_key("misc/userattr"));
+    let drill = &job["steps/pcb/layers/drill_pth/features"];
+    assert!(!drill.contains("ipc_4761"), "{drill}");
+}

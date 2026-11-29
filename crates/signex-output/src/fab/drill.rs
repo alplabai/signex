@@ -52,9 +52,16 @@ pub(crate) fn x2_ipc4761(class: Ipc4761) -> Option<&'static str> {
 }
 
 /// The IPC-4761 type a via's hole is written with: its class when the
-/// drill files can name it.
+/// drill files can name it, and only for a via with a fill, plug side or
+/// cap (#2576). Tenting alone (I-a, I-b) writes nothing new, so a board
+/// without that data gets the fab outputs it got before #2576, byte for
+/// byte.
 fn via_protection(via: &Via) -> Option<Ipc4761> {
-    let class = ViaProtection::of_via(via).class();
+    let protection = ViaProtection::of_via(via);
+    if !protection.has_hole_protection() {
+        return None;
+    }
+    let class = protection.class();
     x2_ipc4761(class).map(|_| class)
 }
 
