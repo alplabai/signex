@@ -1,7 +1,7 @@
 //! #3246 item 3b: Ctrl+A then Delete on a board in sketch mode, through the
 //! real key path (`route_key`, then `update`). The board under the sketch is
 //! hidden, so no key may delete its items unseen: the sketch selection is
-//! what goes.
+//! what goes, and Cut is grey.
 
 use iced::keyboard::{self, Key, key};
 use signex_sketch::SketchData;
@@ -12,7 +12,9 @@ use signex_types::pcb::{Point, Segment};
 use uuid::Uuid;
 
 use super::tests::{send, sketching_with};
+use crate::app::command::enablement::is_enabled;
 use crate::app::{BoardSketchMsg, Message, PcbMsg, Signex};
+use crate::keymap::AppCommandId;
 use crate::library::editor::footprint::sketch_dispatch::apply_sketch_edit_with_warnings;
 use crate::library::editor::footprint::sketch_mode::SketchEdit;
 
@@ -34,6 +36,14 @@ fn ctrl_a() -> keyboard::Event {
     press(
         Key::Character("a".into()),
         key::Physical::Code(key::Code::KeyA),
+        keyboard::Modifiers::COMMAND,
+    )
+}
+
+fn ctrl_x() -> keyboard::Event {
+    press(
+        Key::Character("x".into()),
+        key::Physical::Code(key::Code::KeyX),
         keyboard::Modifiers::COMMAND,
     )
 }
@@ -131,6 +141,34 @@ fn ctrl_a_then_delete_in_board_sketch_deletes_the_sketch_selection_not_the_board
         "Delete took the selected sketch point"
     );
     assert!(app.interaction_state.board_sketch.is_some(), "still on");
+}
+
+/// Cut is grey in sketch mode, as the footprint sketch's Cut takes only
+/// pads: Ctrl+X changes neither the sketch nor the board and says nothing,
+/// while Delete stays live for the same selection.
+#[test]
+fn cut_is_grey_in_board_sketch_mode() {
+    let (mut app, _tmp) = board_with_track();
+    let point = select_a_sketch_point(&mut app);
+    let main = app.ui_state.main_window_id;
+    let enabled = |app: &Signex, id: &str| {
+        let command = AppCommandId::new(id).expect("a catalog id");
+        is_enabled(&command, &app.command_context(main))
+    };
+    assert!(!enabled(&app, "cut"), "Cut is grey in sketch mode");
+    assert!(
+        enabled(&app, "delete_selection"),
+        "Delete takes the sketch's"
+    );
+
+    let said = crate::diagnostics::said_on_this_thread();
+    stroke(&mut app, &ctrl_x());
+    assert_eq!(
+        crate::diagnostics::said_on_this_thread(),
+        said,
+        "a grey Cut runs nothing and says nothing"
+    );
+    assert!(has_track(&app) && sketch_has(&app, point));
 }
 
 /// With sketch mode off, the same keys select and delete the board's items.

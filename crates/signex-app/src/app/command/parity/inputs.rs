@@ -182,6 +182,8 @@ pub(super) const FACTS: &[(&str, &[Input], Set)] = {
         ("pcb.net", &[Selection, Cursor], |c, v| c.pcb.net = v),
         // Listed after the golden's facts: see `FACTS_OF_THE_GOLDEN`.
         ("board_3d_shown", &[Window], |c, v| c.board_3d_shown = v),
+        // Which selection the window's commands act on: the sketch's.
+        ("pcb.sketching", &[Selection], |c, v| c.pcb.sketching = v),
     ]
 };
 

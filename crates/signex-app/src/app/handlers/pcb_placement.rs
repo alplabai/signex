@@ -731,6 +731,7 @@ impl Signex {
                 hovered,
                 net: hover.is_some_and(has_net),
                 deletable: sketching && self.board_sketch_has_selection(),
+                sketching,
                 ..PcbTargets::default()
             };
         };
@@ -775,6 +776,7 @@ impl Signex {
                 .any(|item| matches!(item, ItemRef::Track(_) | ItemRef::Via(_))),
             hovered,
             net: selection.items().chain(hover).any(has_net),
+            sketching: false,
         }
     }
 }
