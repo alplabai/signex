@@ -393,7 +393,7 @@ impl Signex {
                             .row_editor(address)
                             .and_then(|state| state.draft.sim_base.clone());
                         let model = self.model_write_of(&library_path, sim, base, sim_ref)?;
-                        Some(ModelSave::Edited(model))
+                        Some(ModelSave::Edited(Box::new(model)))
                     }
                     // A model not edited again may still owe rows of another
                     // library their update (#3271).

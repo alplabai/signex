@@ -268,7 +268,7 @@ pub fn row_edit_task(
         let model = match sim {
             Some(ModelSave::Edited(model)) => {
                 let (uuid, name) = (model.sim.uuid, model.sim.name.clone());
-                let stored = sim_model::store_before_row(adapter, own, model, saver, message)?;
+                let stored = sim_model::store_before_row(adapter, own, *model, saver, message)?;
                 cascaded_elsewhere = stored.moved_elsewhere;
                 Some((uuid, name, stored.version))
             }

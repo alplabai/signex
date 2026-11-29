@@ -46,7 +46,7 @@ pub type OtherLibrariesCascade =
 /// still owes.
 pub enum ModelSave {
     /// An edited model, stored before the row.
-    Edited(ModelWrite),
+    Edited(Box<ModelWrite>),
     /// A model not edited again whose earlier save left rows of another
     /// library behind: the save retries their cascade.
     Owed(ModelDebt),
