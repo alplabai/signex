@@ -382,19 +382,30 @@ fn a_restore_clicked_mid_save_is_refused_and_the_save_commit_holds_the_saved_byt
         app.document_view.error_notice.take().is_some(),
         "the refusal is shown"
     );
-    // The save is done, so the restore now goes ahead and lands; a
-    // schematic restore leaves the tab dirty and commits nothing.
+    // The save is done, so the restore now goes ahead and lands. Like the
+    // PCB, footprint and symbol restores, the sheet reads clean at its save
+    // point and gets its own "Restore" commit (#2668, Caner 2026-11-29).
     let task = app.click_restore_on_listed_history(&sha);
     finish_restore(&mut app, collect_messages(task));
     assert!(app.document_view.error_notice.is_none());
     assert_eq!(engine_uuid(&app, &path), restored, "restore applied");
-    assert_eq!(head_subject(dir.path()), format!("Save {rel}"));
+    assert!(app.document_state.engines[&path].is_at_save_point());
+    assert!(!app.document_state.is_document_dirty(&path), "reads clean");
+    assert_eq!(
+        head_subject(dir.path()),
+        format!("Save {rel}"),
+        "the restore commit is only queued"
+    );
+    let on_disk = std::fs::read_to_string(&path).expect("read");
+    assert_ne!(on_disk, saved);
+    let commits = app.drain_pending_git_commits();
+    run_task(&mut app, commits);
+    assert_eq!(head_subject(dir.path()), format!("Restore {rel}"));
     assert_eq!(
         head_blob(dir.path(), &rel),
-        saved,
-        "HEAD keeps the saved bytes"
+        on_disk,
+        "HEAD holds the restored bytes"
     );
-    assert_ne!(std::fs::read_to_string(&path).expect("read"), saved);
 }
 
 #[test]
@@ -472,6 +483,32 @@ fn a_restore_finishing_on_a_background_schematic_leaves_the_users_tab_state_alon
             .as_ref()
             .map(|e| e.text.as_str()),
         Some("half typed")
+    );
+}
+
+/// #2668 (Caner 2026-11-29): a restore of a sheet behind another tab leaves
+/// it at its save point, reading clean, with its own "Restore" commit.
+#[test]
+fn a_background_schematic_restore_reads_clean_and_commits_the_restore() {
+    let _ = crate::diagnostics::init_logging();
+    let (dir, path, sha, restored, mut app) = schematic_fixture("background-clean");
+    let mine = dir.path().join("mine-background-clean.snxsch");
+    schematic_in(&mut app, &mine);
+    let task = app.click_restore_on_listed_history(&sha);
+    app.document_state.active_tab = 1;
+    app.document_state.active_path = Some(mine.clone());
+    finish_restore(&mut app, collect_messages(task));
+
+    assert_eq!(engine_uuid(&app, &path), restored, "restore applied");
+    assert!(app.document_state.engines[&path].is_at_save_point());
+    assert!(!app.document_state.is_document_dirty(&path), "reads clean");
+    let commits = app.drain_pending_git_commits();
+    run_task(&mut app, commits);
+    let rel = file_name(&path);
+    assert_eq!(head_subject(dir.path()), format!("Restore {rel}"));
+    assert_eq!(
+        head_blob(dir.path(), &rel),
+        std::fs::read_to_string(&path).expect("read")
     );
 }
 
