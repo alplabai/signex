@@ -110,13 +110,12 @@ pub(super) fn listed_pins<'p>(
         .collect()
 }
 
-/// The tone of a pin's type pill: inputs info, outputs ok, bidirectional
-/// accent, power inputs err, the rest neutral.
+/// The tone of a pin's type pill: inputs info, outputs ok, power inputs
+/// err, the rest (bidirectional too, #3245) neutral.
 pub(super) fn type_tone(direction: Option<PinDirection>) -> PillTone {
     match direction {
         Some(PinDirection::Input) => PillTone::Info,
         Some(PinDirection::Output) => PillTone::Ok,
-        Some(PinDirection::Bidirectional) => PillTone::Accent,
         Some(PinDirection::PowerInput) => PillTone::Err,
         _ => PillTone::Neutral,
     }
@@ -189,8 +188,8 @@ fn chips<'a>(sym: &SymbolEditorPanelContext, form: &Form<'_>) -> Element<'a, Pan
         edge: ti(t_.border),
         hover: ti(t_.hover),
         ink: r.ink3,
-        on_fill: r.accent_soft,
-        on_ink: r.accent_soft_ink,
+        on_fill: r.selected,
+        on_ink: r.selected_ink,
     };
     let metrics = ChipMetrics::from_text_size(TS.body);
     let active = effective_chip(&sym.pins, sym.props.part_chip);

@@ -427,8 +427,16 @@ pub fn picker_list<'a>(
         );
     }
     let mono = crate::fonts::iced_font_for_family(crate::fonts::CHROME_MONO_FONT);
-    let (selection, ink) = (ti(tokens.selection), ti(tokens.text));
+    let selection = r.selected;
     for (index, entry) in entries.iter().enumerate() {
+        let chosen = index == selected;
+        // The chosen entry is on the `selected` fill: its text takes the
+        // `selected` inks (#3245).
+        let (ink, detail_ink) = if chosen {
+            (r.selected_ink, r.selected_ink_muted)
+        } else {
+            (ti(tokens.text), r.ink3)
+        };
         let row: Row<Element<'a, PickerEntry>> = Row::new()
             .spacing(SP.m)
             .push(
@@ -441,10 +449,9 @@ pub fn picker_list<'a>(
             .push(
                 text(UserText::new(entry.detail.as_str()))
                     .size(TS.caption)
-                    .color(r.ink3)
+                    .color(detail_ink)
                     .boxed(),
             );
-        let chosen = index == selected;
         column = column.push(
             button(row)
                 .padding([SP.xs, SP.s])

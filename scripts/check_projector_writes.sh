@@ -13,15 +13,18 @@
 #            GUI state moved out of it in slice 4a) or any field reached
 #            through it but `panel_ctx` (the GUI's own projection), a `&mut`,
 #            an assignment or a method other than the reads above and copied,
-#            cloned, first, last.
+#            cloned, first, last; a `&mut self` std trait method (clone_from,
+#            extend, as_mut, the `*_assign` ops, ..) on either whole field;
+#            and a destructure of `Signex` that binds either field (#3104).
 #   names    any use of a dirty or saved mark, an engine-map method, a load
 #            wrapper, a delegating edit form, a load_gateway function that
 #            writes core state, or an edit-tail wrapper listed in
 #            scripts/sheet-change-wrappers.txt: a call, a path call, a method
 #            or function named as a value, an import.
 #   state    a `&mut self` method of DocumentState, called on
-#            `<..>.document_state` or named as `DocumentState::<m>`. The names
-#            are collected from every `impl DocumentState` block under
+#            `<..>.document_state` or named as `DocumentState::<m>`, and the
+#            same for DocumentViewState on `<..>.document_view` (#3104). The
+#            names are collected from every `impl` block of either type under
 #            crates/signex-app/src, so a new one is caught without an edit
 #            here; `&self` methods are reads and stay allowed.
 #
@@ -31,8 +34,15 @@
 # inside a macro's token tree (`dbg!(..)`, `vec![..]`) is not parsed for the
 # writes, though a listed name inside it is still caught; a `Signex` method
 # or free function defined outside the projector that writes core state: only
-# the listed and derived names are caught. The structural fix is #2713 (the
-# projector takes `&DocumentState` at 4a).
+# the listed and derived names are caught; a `&mut self` method on the whole
+# document_state or document_view that is neither on the std trait list in
+# scripts/projector-writes.yml nor declared in an `impl` of the type here (an
+# outside trait's default method, a blanket `impl<T: X> Y for T`); a non-test
+# `struct DocumentViewState` anywhere under crates/signex-app/src satisfies
+# the existence check even if it is not the type of `Signex::document_view`. A
+# destructure of `Signex` refuses every binding of either field but `_` and a
+# plain `ref` one, so a split-borrow read goes through `self.document_view.x`.
+# The structural fix is #2713 (the projector takes `&DocumentState` at 4a).
 #
 # Usage: scripts/check_projector_writes.sh   (PROJECTOR_WRITES_ROOT overrides
 # the tree, for scripts/test_check_projector_writes.sh)
@@ -95,10 +105,13 @@ NOT_IN_TEST="
               - kind: block_comment
         pattern: '#[cfg(test)]'"
 
-# Every `&mut self` method of an `impl DocumentState` block in the crate,
-# whichever file declares it; the `&self` ones are reads and stay allowed.
-if ! decls="$(ast-grep scan --json=compact --inline-rules "
-id: document-state-mut-fn
+# mut_methods <Type>: every `&mut self` method of an `impl <Type>` block in
+# the crate, whichever file declares it, as `a|b|..`; the `&self` ones are
+# reads and stay allowed.
+mut_methods() {
+  local decls
+  decls="$(ast-grep scan --json=compact --inline-rules "
+id: mut-fn
 language: rust
 rule:
   kind: function_item
@@ -112,14 +125,50 @@ rule:
     stopBy: end
     has:
       field: type
-      regex: '(^|::)DocumentState\$'" crates/signex-app/src)"; then
-  echo "Projector write guard: FAIL — ast-grep could not list DocumentState's methods."
+      regex: '(^|::)$1(<.*>)?\$'" crates/signex-app/src)" || return 1
+  jq -r '.[] | .text | capture("fn\\s+(?<n>[A-Za-z_][A-Za-z0-9_]*)").n' <<<"$decls" | sort -u | paste -sd '|' -
+}
+if ! state_names="$(mut_methods DocumentState)" || ! view_names="$(mut_methods DocumentViewState)"; then
+  echo "Projector write guard: FAIL — ast-grep could not list DocumentState's or DocumentViewState's methods."
   exit 2
 fi
-state_names="$(jq -r '.[] | .text | capture("fn\\s+(?<n>[A-Za-z_][A-Za-z0-9_]*)").n' <<<"$decls" | sort -u | paste -sd '|' -)"
 if [[ -z "$state_names" ]]; then
   echo "Projector write guard: FAIL — no \`&mut self\` method of DocumentState under crates/signex-app/src."
   exit 2
+fi
+# DocumentViewState may have no `&mut self` method, so an empty set adds no
+# rule; but only while the struct itself exists, or a rename would turn the
+# view check off silently. A test stub of that name does not count.
+if ! view_structs="$(ast-grep scan --json=compact --inline-rules "
+id: view-struct
+language: rust
+rule:
+  kind: struct_item
+  has: {field: name, regex: '^DocumentViewState\$'}
+$NOT_IN_TEST" crates/signex-app/src)"; then
+  echo "Projector write guard: FAIL — ast-grep could not look for DocumentViewState."
+  exit 2
+fi
+if [[ "$(jq '[.[] | select(.file | test("(^|/|_)tests/|(^|/|_)tests\\.rs$") | not)] | length' <<<"$view_structs")" -eq 0 ]]; then
+  echo "Projector write guard: FAIL — no \`struct DocumentViewState\` under crates/signex-app/src; update the guard to its new name."
+  exit 2
+fi
+view_rule=""
+if [[ -n "$view_names" ]]; then
+  view_rule="
+    # \`<..>.document_view.<m>(..)\`
+    - kind: field_expression
+      all:
+        - has: {field: field, regex: '^($view_names)\$'}
+        - has:
+            field: value
+            kind: field_expression
+            has: {field: field, regex: '^document_view\$'}
+    # \`DocumentViewState::<m>\`, called or named as a value
+    - kind: scoped_identifier
+      all:
+        - has: {field: path, regex: '(^|::)DocumentViewState(<.*>)?\$'}
+        - has: {field: name, regex: '^($view_names)\$'}"
 fi
 
 if ! writes="$(ast-grep scan --rule "$RULE" --json=compact "$SRC")" \
@@ -148,7 +197,7 @@ rule:
     - kind: scoped_identifier
       all:
         - has: {field: path, regex: '(^|::)DocumentState\$'}
-        - has: {field: name, regex: '^($state_names)\$'}
+        - has: {field: name, regex: '^($state_names)\$'}$view_rule
 $NOT_IN_TEST" "$SRC")"; then
   echo "Projector write guard: FAIL — ast-grep could not scan $SRC."
   exit 2
