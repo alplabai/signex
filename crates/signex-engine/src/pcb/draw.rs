@@ -206,6 +206,7 @@ pub fn new_copper_area(
         fill_mode: Default::default(),
         hatch_width: 0.0,
         hatch_gap: 0.0,
+        blanket: None,
         unknown: Default::default(),
     })
 }
@@ -260,6 +261,7 @@ pub fn new_keepout(id: Uuid, outline: Vec<Point>, layer: PcbLayer) -> Option<Zon
         fill_mode: Default::default(),
         hatch_width: 0.0,
         hatch_gap: 0.0,
+        blanket: None,
         unknown: Default::default(),
     })
 }

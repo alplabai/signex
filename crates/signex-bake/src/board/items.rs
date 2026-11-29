@@ -125,6 +125,7 @@ fn pours(ctx: &Context<'_>, nets: &[NetDef]) -> Result<Vec<Zone>, BoardBakeError
             fill_mode: Default::default(),
             hatch_width: 0.0,
             hatch_gap: 0.0,
+            blanket: None,
             unknown: UnknownFields::default(),
         };
         let kind = BakedKind::BoardPours;

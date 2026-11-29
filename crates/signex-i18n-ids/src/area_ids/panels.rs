@@ -451,6 +451,12 @@ define_ids! {
     PANELS_BLANKET_INCLUDE_EDGE = "panels-blanket-include-edge";
     PANELS_BLANKET_HOVER_HINT = "panels-blanket-hover-hint";
     PANELS_BLANKET_CAUGHT_NOTE = "panels-blanket-caught-note";
+    // #2664: a Net Blanket's board pour.
+    PANELS_BLANKET_BOARD_POUR = "panels-blanket-board-pour";
+    PANELS_BLANKET_BOARD_POUR_NET = "panels-blanket-board-pour-net";
+    PANELS_BLANKET_BOARD_POUR_NONE = "panels-blanket-board-pour-none";
+    PANELS_BLANKET_BOARD_POUR_PRIORITY = "panels-blanket-board-pour-priority";
+    PANELS_BLANKET_BOARD_POUR_NOTE = "panels-blanket-board-pour-note";
     PANELS_NP_OFF_WIRE = "panels-np-off-wire";
     // the Unions panel and popover (mockup row 158).
     PANELS_KIND_UNIONS = "panels-kind-unions";

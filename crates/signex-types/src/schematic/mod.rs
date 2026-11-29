@@ -853,7 +853,7 @@ pub use directive::{
     parse_erc_exclusions,
 };
 pub use directive::{
-    BlanketPour, DIFF_PAIR_SUFFIX_PAIRS, DiffPairHalves, NetRules, diff_pair_halves,
+    BlanketBoardPour, BlanketPour, DIFF_PAIR_SUFFIX_PAIRS, DiffPairHalves, NetRules, diff_pair_halves,
 };
 mod directive_flag;
 pub use directive_flag::{

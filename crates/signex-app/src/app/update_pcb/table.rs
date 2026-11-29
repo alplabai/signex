@@ -24,10 +24,12 @@ pub enum TableGroup {
     Nets,
     /// Which net each pad is on.
     PadNets,
+    /// The pours the Net Blankets ask for (#2664).
+    Pours,
 }
 
 impl TableGroup {
-    pub const ALL: [Self; 3] = [Self::Components, Self::Nets, Self::PadNets];
+    pub const ALL: [Self; 4] = [Self::Components, Self::Nets, Self::PadNets, Self::Pours];
 
     /// The table group of an engine row group.
     pub fn of(group: EcoGroup) -> Self {
@@ -40,6 +42,7 @@ impl TableGroup {
             | EcoGroup::Links => Self::Components,
             EcoGroup::Nets => Self::Nets,
             EcoGroup::PadNets => Self::PadNets,
+            EcoGroup::Pours => Self::Pours,
         }
     }
 
@@ -56,6 +59,7 @@ impl TableGroup {
             ],
             Self::Nets => &[EcoGroup::Nets],
             Self::PadNets => &[EcoGroup::PadNets],
+            Self::Pours => &[EcoGroup::Pours],
         }
     }
 }
@@ -73,8 +77,12 @@ impl RowAction {
     /// one that loses its net a removal, so a new board lists only adds.
     pub fn of(change: &EcoChange) -> Self {
         match change {
-            EcoChange::AddFootprint { .. } | EcoChange::AddNet { .. } => Self::Add,
-            EcoChange::RemoveFootprint { .. } | EcoChange::RemoveNet { .. } => Self::Remove,
+            EcoChange::AddFootprint { .. }
+            | EcoChange::AddNet { .. }
+            | EcoChange::AddPour { .. } => Self::Add,
+            EcoChange::RemoveFootprint { .. }
+            | EcoChange::RemoveNet { .. }
+            | EcoChange::RemovePour { .. } => Self::Remove,
             EcoChange::PadNet { from: None, .. } => Self::Add,
             EcoChange::PadNet { to: None, .. } => Self::Remove,
             EcoChange::ChangeFootprint { .. }
@@ -82,7 +90,8 @@ impl RowAction {
             | EcoChange::SetValue { .. }
             | EcoChange::Link { .. }
             | EcoChange::RenameNet { .. }
-            | EcoChange::PadNet { .. } => Self::Change,
+            | EcoChange::PadNet { .. }
+            | EcoChange::ChangePour { .. } => Self::Change,
         }
     }
 }
@@ -141,9 +150,11 @@ impl ProblemFix {
         match why {
             EcoBlock::MissingFootprint(_) => Self::ChooseFootprint,
             EcoBlock::NeedsAnnotation | EcoBlock::DuplicateDesignator(_) => Self::Annotate,
-            EcoBlock::PadsCannotCarry { .. } | EcoBlock::Unplaceable(_) | EcoBlock::PartNotRead => {
-                Self::None
-            }
+            EcoBlock::PadsCannotCarry { .. }
+            | EcoBlock::Unplaceable(_)
+            | EcoBlock::PartNotRead
+            | EcoBlock::PourNetMissing(_)
+            | EcoBlock::NoBoardOutline => Self::None,
         }
     }
 }
@@ -233,6 +244,9 @@ pub fn object(change: &EcoChange) -> String {
             pad_number,
             ..
         } => format!("{reference}.{pad_number}"),
+        EcoChange::AddPour { zone } => zone.net_name.clone(),
+        EcoChange::ChangePour { from_net, .. } => from_net.clone(),
+        EcoChange::RemovePour { net, .. } => net.clone(),
     }
 }
 
@@ -250,6 +264,7 @@ pub fn matches_query(change: &EcoChange, query: &str) -> bool {
     }
     match change {
         EcoChange::SetDesignator { to, .. } | EcoChange::RenameNet { to, .. } => hit(to),
+        EcoChange::ChangePour { to_net, .. } => hit(to_net),
         EcoChange::PadNet { from, to, .. } => {
             [from, to].into_iter().flatten().any(|net| hit(&net.name))
         }

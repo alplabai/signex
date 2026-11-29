@@ -2368,8 +2368,11 @@ The answer:
   `change_footprint` (a footprint swap, with `reason` `footprint` or
   `other_version`; another library version starts unticked),
   `set_designator`, `set_value`, `link`, `add_net`, `remove_net`,
-  `rename_net` (with the board `net` number) and `pad_net` (a pad's net,
-  with `locked`). `action` is `add`, `change` or `remove`: a pad that gets
+  `rename_net` (with the board `net` number), `pad_net` (a pad's net,
+  with `locked`), and `add_pour`, `change_pour` and `remove_pour` (a Net
+  Blanket's board pour, #2664, with the pour's `zone` uuid and its copper
+  `layer` token; `object` is the net, and a change's `from` / `to` the old
+  and new net). `action` is `add`, `change` or `remove`: a pad that gets
   its first net is an add and one that loses it a remove. `object` is a
   designator, a net name, or a pad as `R1.2`. `footprint` is the board
   footprint's uuid (for an add, the uuid the new footprint gets), `pad` the

@@ -23,7 +23,7 @@ pub fn compare(eco: &EcoChangeList, back: &BackChangeList) -> CompareReport {
         .rows
         .iter()
         .filter(|row| !only_locks_pad(row, &needed) && !reads_same(row, &needed))
-        .map(eco_row)
+        .filter_map(eco_row)
         .collect();
     for back_row in &back.rows {
         let paired = rows
@@ -173,7 +173,9 @@ fn designator(s: &str) -> CompareObject {
 }
 
 /// A row from one Update PCB row, and whether that row starts ticked.
-fn eco_row(eco: &EcoRow) -> (CompareRow, bool) {
+/// `None` for a Net Blanket pour row (#2664): a pour is not a part or a net
+/// the two documents disagree on, so the report leaves it to Update PCB.
+fn eco_row(eco: &EcoRow) -> Option<(CompareRow, bool)> {
     let mut row = CompareRow {
         kind: CompareKind::ValueChange,
         object: CompareObject::Designator(String::new()),
@@ -309,10 +311,13 @@ fn eco_row(eco: &EcoRow) -> (CompareRow, bool) {
             };
             (CompareKind::NetDifference, action)
         }
+        EcoChange::AddPour { .. }
+        | EcoChange::ChangePour { .. }
+        | EcoChange::RemovePour { .. } => return None,
     };
     row.kind = kind;
     row.pcb_action = Some(action);
-    (row, eco.default_on)
+    Some((row, eco.default_on))
 }
 
 /// Add the Back Annotate row `key` to `row`, its pair.

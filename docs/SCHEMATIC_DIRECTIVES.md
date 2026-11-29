@@ -78,6 +78,19 @@ A Net Parameters directive, a Blanket using `track_width`, `pour` or
 its older token, and an older build opens a 1.3 sheet read-only instead of
 dropping them (`docs/FORMAT_VERSIONS.md`).
 
+A Blanket asking for a board pour (#2664) carries `board_pour`, left out
+when it asks for none:
+
+```toml
+[extras.sheet.directives.board_pour]
+net = "GND"
+layers = ["TopCopper", "BottomCopper"]
+priority = 0
+```
+
+It needs `snxsch/1.8` (`SchDirective::needs_board_pour_format`), embedded or
+refs-only; see [Board pours](#board-pours).
+
 ## Meaning
 
 All of it is derived once, in `signex-net` (`directives.rs`,
@@ -221,8 +234,11 @@ accent and the size called out; Outline (X / Y of the start corner, Width /
 Height from it); Directive (Net class, Track width, Pour on nets Normal /
 Keep short); Nets under the blanket, with how many it catches, each net with
 its pins or an "edge only" / "edge · included" tag, hovering a row lighting
-the net on the sheet; Include nets that only cross the edge; then ERC
-Exclusions (one checkbox per rule, plus All Rules) as before.
+the net on the sheet; Include nets that only cross the edge; Board pour
+(#2664: Net, a pick of None, the caught nets, then the sheet's other named
+nets, power nets included; with a net, Top copper and Bottom copper
+checkboxes and a typed Priority; a caption saying what Update PCB does);
+then ERC Exclusions (one checkbox per rule, plus All Rules) as before.
 
 A class pick lists None, the project's net classes, and the stored name when
 the table no longer has it. A typed value keeps its text while it is typed,
@@ -275,6 +291,35 @@ The dialog shows them as one line below the rules, "N net classes from the
 schematic", and they count toward Execute, so a schematic that only adds or
 changes classes can apply them. A later Update PCB with nothing new changes
 nothing.
+
+## Board pours {#board-pours}
+
+A Net Blanket whose Board pour names a net (#2664) asks for one pour of that
+net over the board outline on each of its copper layers, at its priority.
+Update PCB lists these in its own group, "Net Blanket pours", after the pad
+nets (built in `signex_engine::pcb::eco::pours`), and Execute applies the
+ticked rows in the update's one board step, after the net edit, so a pour
+on a net the same update adds gets that net's number:
+
+- **Add**: a blanket's net and layer with no pour of it on the board. The
+  pour takes the board outline and the settings a drawn pour gets
+  (`draw::new_pour`), and names its blanket in the zone's `blanket` key
+  (`<sheet path>#<directive uuid>`), which is what makes it the blanket's.
+  It needs the net row that adds or renames a net to its name; with neither
+  and no such net on the board it is blocked ("Net not on the board"), and a
+  board with no outline blocks it ("No board outline").
+- **Change**: a blanket's pour whose net or priority differs from what the
+  blanket asks for now. Only the net and the priority change; the outline,
+  fill settings and anything the user changed on the board stay.
+- **Remove**: a pour that names a blanket which no longer asks for it (the
+  blanket is gone, its net is set to None, or the layer was unticked). A pour
+  from a blanket on a sheet that could not be read is kept.
+
+The layers are board layer tokens; a token that is not copper asks for
+nothing. When two blankets ask for the same net on the same layer, the
+first in sheet order gets the pour. All rows start ticked. Compare Board
+with Schematic does not list them: a pour is not a part or a net the two
+documents disagree on.
 
 ## Drawing
 
@@ -348,6 +393,9 @@ Copy, cut and paste carry No-ERC directives with their lists.
 - Compile Masks and Differential Pairs are not printed (open for the
   maintainer, #2656).
 - The board does not read a Blanket's `track_width` or `pour` (Keep short).
+- A Blanket's Board pour is set in Properties only: `place_blanket` and
+  `edit_blanket` take no pour operands yet, and Properties offers the two
+  outer copper layers (a stored inner layer token is kept and poured).
 - A class a directive gives reaches the board's rules by name only: a
   `Width_<CLASS>` rule applies to the board nets the project's net-class
   table puts in that class.

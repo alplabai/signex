@@ -144,6 +144,7 @@ impl Engine {
                 track_width,
                 pour,
                 include_edge_nets,
+                board_pour,
                 ..
             } => {
                 info.push(("Type".into(), "Net Blanket".into()));
@@ -159,6 +160,11 @@ impl Engine {
                 };
                 info.push(("Pour".into(), pour.into()));
                 info.push(("Include Edge Nets".into(), include_edge_nets.to_string()));
+                // #2664: the board pour, as `GND on TopCopper, BottomCopper (priority 0)`.
+                let board = board_pour.as_ref().map(|p| {
+                    format!("{} on {} (priority {})", p.net, p.layers.join(", "), p.priority)
+                });
+                info.push(("Board Pour".into(), board.unwrap_or_default()));
             }
             SchDirective::CompileMask { start, end, .. } => {
                 info.push(("Type".into(), "Compile Mask".into()));

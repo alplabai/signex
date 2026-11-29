@@ -939,6 +939,7 @@ fn a_blankets_sections_keep_their_titles() {
             track_width: None,
             pour: signex_types::schematic::BlanketPour::Normal,
             include_edge_nets: false,
+            board_pour: None,
         });
     ctx.directive_panel = crate::panels::DirectivePanel::build(
         &sheet,

@@ -1369,6 +1369,13 @@ panels-blanket-include-edge = Include nets that only cross the edge
 panels-blanket-hover-hint = Hover a net row to highlight it on the sheet. Power nets (GND) are never caught.
 # Note under the illustration.
 panels-blanket-caught-note = accent = caught by the blanket
+# The Board pour section (#2664): the net, layers and priority of the pour
+# Update PCB keeps on the board for this blanket.
+panels-blanket-board-pour = Board pour
+panels-blanket-board-pour-net = Net
+panels-blanket-board-pour-none = None (no board pour)
+panels-blanket-board-pour-priority = Priority
+panels-blanket-board-pour-note = Update PCB keeps one pour of this net over the board outline on each ticked layer, follows later changes here, and removes the pour when the net is set to None.
 # Messages line: the Net Parameters tool was clicked away from a wire.
 panels-np-off-wire = Net Parameters sit on a wire: click on a wire. Nothing was placed.
 

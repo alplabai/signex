@@ -62,6 +62,13 @@ pub(crate) struct Change {
     pub(crate) footprint: Option<Uuid>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) pad: Option<Uuid>,
+    /// The pour of a Net Blanket pour row (#2664): the zone it changes or
+    /// removes, or the one it adds.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) zone: Option<Uuid>,
+    /// The copper layer token of a Net Blanket pour row.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) layer: Option<String>,
     /// The board net number of a net row.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) net: Option<u32>,
@@ -138,6 +145,8 @@ fn change(list: &EcoChangeList, row: &EcoRow) -> Change {
         object: String::new(),
         footprint: None,
         pad: None,
+        zone: None,
+        layer: None,
         net: None,
         value: None,
         from: None,
@@ -257,6 +266,33 @@ fn describe(change: &EcoChange, out: &mut Change) {
             out.from = Some(net_name(from));
             out.to = Some(net_name(to));
             out.locked = Some(*locked);
+        }
+        EcoChange::AddPour { zone } => {
+            out.kind = "add_pour";
+            out.object = zone.net_name.clone();
+            out.zone = Some(zone.uuid);
+            out.layer = Some(zone.layer.clone());
+            out.to = Some(Some(zone.net_name.clone()));
+        }
+        EcoChange::ChangePour {
+            zone,
+            layer,
+            from_net,
+            to_net,
+            ..
+        } => {
+            out.kind = "change_pour";
+            out.object = from_net.clone();
+            out.zone = Some(*zone);
+            out.layer = Some(layer.clone());
+            out.from = Some(Some(from_net.clone()));
+            out.to = Some(Some(to_net.clone()));
+        }
+        EcoChange::RemovePour { zone, net, layer } => {
+            out.kind = "remove_pour";
+            out.object = net.clone();
+            out.zone = Some(*zone);
+            out.layer = Some(layer.clone());
         }
     }
 }
