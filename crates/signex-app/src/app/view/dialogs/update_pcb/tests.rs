@@ -201,9 +201,7 @@ fn back_annotate_and_reannotate_build_in_both_themes() {
     use signex_engine::pcb::designators::{
         Kept, KeptReason, ReannotateOptions, ReannotatePlan, Rename,
     };
-    use signex_engine::pcb::eco::{
-        BackBlock, BackChange, BackChangeList, BackGroup, BackKey, BackRow,
-    };
+    use signex_engine::pcb::eco::{BackChange, BackChangeList, BackGroup, BackKey, BackRow};
     use signex_types::schematic::InstancePath;
     use uuid::Uuid;
 
@@ -235,7 +233,7 @@ fn back_annotate_and_reannotate_build_in_both_themes() {
             schematic: "IND_5050".into(),
         },
         on: false,
-        blocked: Some(BackBlock::FootprintFromBoard),
+        blocked: None,
     };
     let list = BackChangeList {
         revision: 1,

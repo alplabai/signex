@@ -6,7 +6,9 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use iced::Task;
-use signex_engine::pcb::eco::{CompareJump, CompareReport, Direction};
+use signex_engine::pcb::eco::{
+    CompareJump, CompareObject, CompareReport, CompareRowId, Direction, Unavailable,
+};
 use signex_i18n::{MessageId, ids, t};
 use signex_net::cross_probe::PartOccurrence;
 
@@ -34,6 +36,7 @@ impl Signex {
             && matches!(
                 msg,
                 M::RowDirectionPicked { .. }
+                    | M::AssignFootprintsRequested(_)
                     | M::ShownRowsDirectionPicked(_)
                     | M::CompareAgainRequested
                     | M::ApplyRequested
@@ -52,7 +55,9 @@ impl Signex {
         if !directions_live
             && matches!(
                 msg,
-                M::RowDirectionPicked { .. } | M::ShownRowsDirectionPicked(_)
+                M::RowDirectionPicked { .. }
+                    | M::AssignFootprintsRequested(_)
+                    | M::ShownRowsDirectionPicked(_)
             )
         {
             return Task::none();
@@ -79,6 +84,7 @@ impl Signex {
             M::RowDirectionPicked { row, direction } => {
                 self.pick_compare_direction(None, |report| report.set_direction(&row, direction))
             }
+            M::AssignFootprintsRequested(row) => self.hand_footprint_row_to_assign(&row),
             M::ShownRowsDirectionPicked(direction) => {
                 let filter = self.ui_state.compare_board.as_ref().and_then(|s| s.filter);
                 self.pick_compare_direction(Some(direction), |report| {
@@ -300,6 +306,31 @@ impl Signex {
             return Task::none();
         };
         refresh_on_worker(state, read, report)
+    }
+
+    /// Update schematic on a footprint mismatch (#2653): the schematic takes
+    /// the board's footprint in Assign Footprints, where the person confirms
+    /// it. The dialog closes (Assign Footprints sits below it); Compare again
+    /// afterwards shows what is left.
+    fn hand_footprint_row_to_assign(&mut self, id: &CompareRowId) -> Task<Message> {
+        let designator = self
+            .ui_state
+            .compare_board
+            .as_ref()
+            .and_then(|s| s.report.as_ref())
+            .and_then(|report| report.row(id))
+            .filter(|row| {
+                row.unavailable(Direction::UpdateSchematic) == Some(Unavailable::AssignFootprints)
+            })
+            .and_then(|row| match &row.object {
+                CompareObject::Designator(designator) => Some(designator.clone()),
+                _ => None,
+            });
+        let Some(designator) = designator else {
+            return Task::none();
+        };
+        self.ui_state.compare_board = None;
+        self.open_assign_footprints(vec![designator])
     }
 
     /// Export report…: ask where to save the report as text.

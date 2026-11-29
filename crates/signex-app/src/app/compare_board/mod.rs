@@ -79,6 +79,9 @@ pub enum CompareBoardMsg {
         row: CompareRowId,
         direction: Direction,
     },
+    /// Update schematic on a footprint mismatch: close the dialog and open
+    /// Assign Footprints with the row's part ticked (#2653).
+    AssignFootprintsRequested(CompareRowId),
     /// "Set shown rows": every shown row that allows it takes `direction`.
     ShownRowsDirectionPicked(Direction),
     CompareAgainRequested,

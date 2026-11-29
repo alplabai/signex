@@ -11,7 +11,7 @@ use iced::widget::text::{Ellipsis, Wrapping};
 use iced::widget::{Column, Row, Space, container, row, scrollable, tooltip as tip};
 use iced::{Alignment, Background, Border, Color, Element, Font, Length, Shadow, Theme, Vector};
 use signex_engine::pcb::eco::{
-    BackBlock, CompareAction, CompareKind, CompareObject, CompareReport, CompareRow, CompareValue,
+    CompareAction, CompareKind, CompareObject, CompareReport, CompareRow, CompareValue,
     Direction, Unavailable,
 };
 use signex_i18n::{I18n, Localized, MessageId, UserText, ids, t};
@@ -89,10 +89,7 @@ fn unavailable_text(i18n: &I18n, why: &Unavailable) -> Localized {
         Unavailable::NoBoardChange => t!(i18n, ids::COMPARE_BOARD_UNAVAILABLE_NO_BOARD_CHANGE),
         Unavailable::Board(block) => super::super::update_pcb::texts::blocked(i18n, block),
         Unavailable::SchematicLater => t!(i18n, ids::COMPARE_BOARD_UNAVAILABLE_SCHEMATIC_LATER),
-        // Taking a board footprint into the schematic is follow-up #2653.
-        Unavailable::Schematic(BackBlock::FootprintFromBoard) => {
-            t!(i18n, ids::COMPARE_BOARD_UNAVAILABLE_FOOTPRINT_LATER)
-        }
+        Unavailable::AssignFootprints => t!(i18n, ids::COMPARE_BOARD_ASSIGN_FOOTPRINTS_TIP),
         Unavailable::Schematic(block) => super::super::back_annotate::block_text(i18n, block),
     }
 }
@@ -502,8 +499,13 @@ fn direction_control<'a>(
     for direction in Direction::ALL {
         let is_on = row.direction == direction;
         let why = row.unavailable(direction);
+        // Update schematic on a footprint mismatch opens Assign Footprints
+        // (#2653): live, though never a chosen direction.
+        let opens_assign = direction == Direction::UpdateSchematic
+            && matches!(why, Some(Unavailable::AssignFootprints));
         let can_pick = live && why.is_none();
-        let ink = match (is_on && live, can_pick) {
+        let can_press = can_pick || (live && opens_assign);
+        let ink = match (is_on && live, can_press) {
             (true, _) => ti(tokens.text),
             (false, true) => r.ink3,
             (false, false) => Color {
@@ -534,11 +536,15 @@ fn direction_control<'a>(
         let segment = button(face)
             .padding([0.0, m.segment_pad_h])
             .height(Length::Fixed(m.segment_height))
-            .on_press_maybe(can_pick.then(|| {
-                cb(CompareBoardMsg::RowDirectionPicked {
-                    row: row.id(),
-                    direction,
-                })
+            .on_press_maybe(can_press.then(|| {
+                if opens_assign {
+                    cb(CompareBoardMsg::AssignFootprintsRequested(row.id()))
+                } else {
+                    cb(CompareBoardMsg::RowDirectionPicked {
+                        row: row.id(),
+                        direction,
+                    })
+                }
             }))
             .style(move |_: &Theme, _| signex_widgets::button::Style {
                 background: is_on.then_some(Background::Color(fill)),
@@ -599,7 +605,7 @@ fn hint<'a>(label: Localized, tokens: &ThemeTokens) -> Element<'a, Message> {
 mod tests {
     use iced::widget::{Space, container, row};
     use iced::{Color, Element, Length, Size, Widget as _};
-    use signex_engine::pcb::eco::{BackBlock, Unavailable};
+    use signex_engine::pcb::eco::Unavailable;
     use signex_i18n::{I18n, UserText};
     use signex_widgets::text;
 
@@ -659,12 +665,10 @@ mod tests {
     }
 
     #[test]
-    fn a_footprint_mismatch_has_compare_boards_own_reason() {
-        let why = Unavailable::Schematic(BackBlock::FootprintFromBoard);
-        let text = unavailable_text(I18n::en_us_ref(), &why).into_string();
-        assert!(text.contains("not available yet"), "{text}");
-        // Compare Board's own reason, not Back Annotate's, and no issue
-        // number in the text the user reads.
+    fn a_footprint_mismatch_tooltip_names_assign_footprints() {
+        let text = unavailable_text(I18n::en_us_ref(), &Unavailable::AssignFootprints).into_string();
+        assert!(text.contains("Assign Footprints"), "{text}");
+        // No issue number in the text the user reads.
         assert!(!text.contains('#'), "{text}");
     }
 }

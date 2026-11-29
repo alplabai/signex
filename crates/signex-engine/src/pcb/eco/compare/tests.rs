@@ -230,7 +230,6 @@ fn back_footprint_l1() -> BackRow {
         },
     );
     row.on = false;
-    row.blocked = Some(BackBlock::FootprintFromBoard);
     row
 }
 
@@ -469,13 +468,32 @@ fn a_blocked_side_keeps_its_reason_and_is_never_chosen() {
     assert_eq!(report.rows[0].direction, Direction::Skip);
     assert!(!report.eco().rows[0].on);
 
-    // The footprint mismatch's board side is not wired yet (#2653).
+    // A footprint mismatch's Update schematic is Assign Footprints (#2653):
+    // never a staged direction, and a command is refused naming it.
     let report = sample();
     let footprint = by_pcb(&report, &EcoKey::ChangeFootprint(u(0xa2)));
     assert_eq!(
         footprint.unavailable(Direction::UpdateSchematic),
-        Some(Unavailable::Schematic(BackBlock::FootprintFromBoard))
+        Some(Unavailable::AssignFootprints)
     );
+    assert!(!footprint.allows(Direction::UpdateSchematic));
+}
+
+/// #2653: the schematic takes a board footprint in Assign Footprints, so the
+/// row's Update schematic is never staged, and a command's refusal names it.
+#[test]
+fn update_schematic_on_a_footprint_mismatch_is_never_staged_and_names_assign_footprints() {
+    let mut report = sample();
+    let footprint = by_pcb(&report, &EcoKey::ChangeFootprint(u(0xa2))).clone();
+    let before = footprint.direction;
+    assert!(!report.set_direction(&footprint.id(), Direction::UpdateSchematic));
+    assert_eq!(report.row(&footprint.id()).unwrap().direction, before);
+    report.set_shown(Some(CompareKind::FootprintMismatch), Direction::UpdateSchematic);
+    assert_eq!(report.row(&footprint.id()).unwrap().direction, before);
+    let (_, back) = report.ticks();
+    assert!(back.rows.iter().all(|r| !r.applies() || !r.is_assign_footprints()));
+    let why = unavailable_text(&Unavailable::AssignFootprints);
+    assert!(why.contains("Assign Footprints"), "{why}");
 }
 
 #[test]
