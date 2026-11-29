@@ -124,6 +124,7 @@ pub(crate) fn facts() -> ProjectFacts {
             CheckReport::new("drc", Vec::new(), Vec::new(), Vec::new(), Vec::new()),
             "check_drc run 2",
         ),
+        has_board: true,
         bom: Fact::read(
             BomFacts {
                 lines: 21,
@@ -428,6 +429,58 @@ fn fail_on_checks_fails_when_only_one_check_was_not_read() {
         assert!(summary.apply_fail_on(&[FailOn::Checks]));
         assert_eq!(summary.exit_code(), 1);
     }
+}
+
+/// #3082: a schematic-only project (no board) with zero ERC errors passes
+/// `--fail-on checks`: DRC does not apply and is left out of the condition,
+/// and the answer says so. An ERC error there still fails it.
+#[test]
+fn fail_on_checks_passes_a_project_with_no_board_and_a_clean_erc() {
+    let mut facts = facts();
+    facts.has_board = false;
+    facts.drc = Fact::not_read("the project has no board");
+    let mut summary = crate::generate::generate(&facts, &GenerateOptions::default()).summary;
+    assert!(summary.checks.erc.is_some() && summary.checks.drc.is_none());
+    assert!(summary.checks.drc_does_not_apply);
+    assert!(!summary.apply_fail_on(&[FailOn::Checks]));
+    assert_eq!(summary.status, GenerateStatus::Ok);
+    assert_eq!(summary.exit_code(), 0);
+    let value = serde_json::to_value(&summary).unwrap();
+    assert_eq!(value["checks"]["drc_does_not_apply"], json!(true));
+
+    let error = finding("builtin::short", Severity::Error, "VIN shorted to GND");
+    facts.erc = Fact::read(
+        CheckReport::new("erc", vec![error], Vec::new(), Vec::new(), Vec::new()),
+        "check_erc run 5",
+    );
+    let mut summary = crate::generate::generate(&facts, &GenerateOptions::default()).summary;
+    assert!(summary.apply_fail_on(&[FailOn::Checks]));
+    assert_eq!(summary.exit_code(), 1);
+
+    facts.erc = Fact::not_read("no ERC run is kept for the project");
+    let mut summary = crate::generate::generate(&facts, &GenerateOptions::default()).summary;
+    assert!(
+        summary.apply_fail_on(&[FailOn::Checks]),
+        "an unread ERC fails"
+    );
+}
+
+/// #3082: a project with a board whose DRC never ran still fails
+/// `--fail-on checks` closed, with ERC clean, and its answer does not call
+/// DRC inapplicable.
+#[test]
+fn fail_on_checks_fails_a_board_whose_drc_never_ran() {
+    let mut facts = facts();
+    assert!(facts.has_board);
+    facts.drc = Fact::not_read("no drc run of this project is kept");
+    let mut summary = crate::generate::generate(&facts, &GenerateOptions::default()).summary;
+    assert!(summary.checks.erc.is_some() && summary.checks.drc.is_none());
+    assert!(!summary.checks.drc_does_not_apply);
+    assert!(summary.apply_fail_on(&[FailOn::Checks]));
+    assert_eq!(summary.failed_on, ["checks"]);
+    assert_eq!(summary.exit_code(), 1);
+    let value = serde_json::to_value(&summary).unwrap();
+    assert!(value["checks"].get("drc_does_not_apply").is_none());
 }
 
 #[test]

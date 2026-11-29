@@ -64,7 +64,7 @@ impl Signex {
         };
         let variant = request.variant.clone();
         GenerateJob {
-            facts: base_facts(project, variant.clone()),
+            facts: base_facts(project, variant.clone(), board_file.is_some()),
             dir: project.dir().to_path_buf(),
             confine: confined.then(|| project.dir().to_path_buf()),
             erc,
@@ -135,8 +135,12 @@ impl Signex {
 }
 
 /// The facts read straight from the project file; the rest are filled by
-/// [`run`].
-pub(super) fn base_facts(project: &LoadedProject, variant: Option<String>) -> ProjectFacts {
+/// [`run`]. `has_board`: the project names a board, so DRC applies (#3082).
+pub(super) fn base_facts(
+    project: &LoadedProject,
+    variant: Option<String>,
+    has_board: bool,
+) -> ProjectFacts {
     let data = &project.data;
     let project_file = project
         .path
@@ -157,6 +161,7 @@ pub(super) fn base_facts(project: &LoadedProject, variant: Option<String>) -> Pr
         requirement_check: not_yet(),
         erc: not_yet(),
         drc: not_yet(),
+        has_board,
         bom: not_yet(),
         simulation: Fact::not_read("no simulation run is recorded for the project"),
         outputs: Fact::not_read("no output run is recorded for the project"),

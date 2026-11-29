@@ -1974,7 +1974,10 @@ The result line's `data` is the summary:
 
 - Exit code 0 when the report was made, a failing requirement included.
   `--fail-on requirements` exits 1 when a requirement fails, `--fail-on
-  checks` when ERC or DRC has an error; the summary then says
+  checks` when ERC or DRC has an error or was never run or read. A project
+  with no board leaves DRC out (`"drc": null` with `"drc_does_not_apply":
+  true`), so a schematic-only design with no ERC error passes; a board
+  whose DRC never ran still fails. The summary then says
   `"status": "fail"` and names them in `failed_on`. A report that does not
   compile is `"status": "error"`, exit 1.
 - A report that is already there is never replaced without `--force`: the
