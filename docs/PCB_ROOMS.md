@@ -46,8 +46,38 @@ undo is exact.
   the members already inside. Parts that do not fit go on in rows below the
   room. A polygon room is packed into the box round it.
 - **Shape**: Rectangle ↔ Polygon. A rectangle becomes the polygon of its four
-  corners; a polygon becomes the rectangle round it. Moving or adding polygon
-  corners on the canvas is not built yet (#2693).
+  corners; a polygon becomes the rectangle round it. A polygon's corners are
+  edited on the canvas (below).
+- **Delete** (#2693): Delete on the board removes the selected rooms with the
+  rest of the selection, as one undo step (`RemoveRoom`, through
+  `delete_selection`). The room's parts stay where they are. A locked room
+  refuses it, and greys Delete while it is selected.
+
+## Corners
+
+A selected polygon room shows its handles on the canvas when it is the only
+thing selected and is not locked (#2693): a square on each corner and a round
+one on the middle of each edge, drawn above the copper as the sheet's Bezier
+handles are. Each edit is one undo step (`EditRoom` holding the new outline,
+built by `signex_engine::pcb::rooms::corner_edit`), and the parts stay where
+they are.
+
+- **Move a corner**: drag its square handle. The corner drops on the
+  Non-Components grid under the pointer.
+- **Add a corner**: drag the round handle of an edge. The new corner goes
+  where it drops, between that edge's two corners.
+- **Remove a corner**: double-click its square handle. A room keeps at least
+  three corners: removing one of a triangle is refused in Messages.
+
+While a handle is held the room is drawn as the drop would leave it, the held
+corner filled; Esc drops the drag with nothing changed. A handle wins a press
+and a plain click over whatever lies under it, so the room stays selected. A
+corner that would land on the corner next to it is refused. A rectangle room
+has no handles: switch its Shape to Polygon first. Handles do not show while a
+tool, Measure or a Move is armed, on a read-only board, while the selection
+filter's Rooms chip is off, or while the View Options hide rooms. An undocked
+board window shows the handles of the room selected in it, and a drag there
+edits that window's board.
 
 ## Place ▸ Room
 
@@ -233,13 +263,17 @@ board without rooms keeps `snxpcb/1.4`, or `snxpcb/1.5` with layer colours,
 byte for byte, and removing the last room writes the lower token again
 (maintainer decision 2026-11-20, `docs/FORMAT_VERSIONS.md`).
 
+## Hiding rooms
+
+The Rooms eye in the Layers panel's View Options, or `set_object_visible
+kind=rooms`, hides every room of the board view (#2693): they are not drawn,
+picked, boxed or grabbed (a press inside one starts a box), a selected one
+shows no handles, and All Objects counts them. It is a view setting
+like the other kinds, kept per board in the preferences (`hidden_objects`),
+never in the `.snxpcb`. The selection filter's Rooms chip still turns only
+their picking on and off.
+
 ## Not built yet
 
-- Dragging, adding or removing a polygon room's corners on the canvas
-  (#2693).
-- Delete on a selected room (Properties edits it; Undo removes a room just
-  placed) (#2693).
 - From sheet names placements by the room made for them or a short id, not by
   their sheet file.
-- The Layers panel cannot hide rooms yet; the selection filter's Rooms chip
-  turns their picking on and off.
