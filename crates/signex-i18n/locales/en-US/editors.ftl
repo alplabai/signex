@@ -833,8 +833,6 @@ editors-fp-pad-driven-pattern = { $kind ->
         [circular] Circular
        *[mirror] Mirror
     } pattern, instance { $place }
-editors-fp-pad-driven-size = Size
-editors-fp-pad-driven-size-value = { $x } × { $y } mm · from sketch
 # Kind pill of a non-plated hole.
 editors-fp-pad-pill-npth = NPTH
 editors-fp-pad-section-properties = Properties

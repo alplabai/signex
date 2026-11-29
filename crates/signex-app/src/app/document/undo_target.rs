@@ -78,6 +78,9 @@ impl Signex {
                         (e.draft.history.can_undo(), e.draft.history.can_redo())
                     })
                 }
+                // Neither while the Import DXF card holds the sketch, as on
+                // a board (#2818).
+                DocumentKey::Footprint(path) if self.footprint_dxf_holds(path) => (false, false),
                 DocumentKey::Footprint(path) => docs
                     .footprint_editors
                     .get(path)
@@ -163,7 +166,9 @@ impl Signex {
                 moved
             }
             DocumentKey::Footprint(path) => {
-                let moved = self.editor_edit_allowed(path)
+                // The Import DXF card holds the sketch, as on a board (#2818).
+                let moved = !self.footprint_dxf_holds(path)
+                    && self.editor_edit_allowed(path)
                     && self
                         .document_state
                         .footprint_editors

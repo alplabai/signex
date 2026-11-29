@@ -89,6 +89,7 @@ define_ids! {
     BOARD_SKETCH_DXF_HEAL = "board-sketch-dxf-heal";
     BOARD_SKETCH_DXF_AS_IS = "board-sketch-dxf-as-is";
     BOARD_SKETCH_DXF_RESULT_TITLE = "board-sketch-dxf-result-title";
+    BOARD_SKETCH_DXF_RESULT_PROFILES = "board-sketch-dxf-result-profiles";
     BOARD_SKETCH_DXF_RESULT_OTHERS = "board-sketch-dxf-result-others";
     BOARD_SKETCH_DXF_RESULT_HEALED = "board-sketch-dxf-result-healed";
     BOARD_SKETCH_DXF_RESULT_AS_IS = "board-sketch-dxf-result-as-is";

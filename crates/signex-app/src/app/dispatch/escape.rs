@@ -353,6 +353,10 @@ impl Signex {
         if let Some(msg) = self.board_sketch_escape() {
             return self.update(msg);
         }
+        // A footprint's Import DXF card answers Esc first (mockup row 219).
+        if self.footprint_dxf_in_view().is_some() {
+            return self.update(crate::app::handlers::pcb_dxf_sketch::dialog_cancelled());
+        }
         let footprint_path = self
             .document_state
             .tabs
