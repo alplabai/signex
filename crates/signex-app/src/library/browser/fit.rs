@@ -81,6 +81,10 @@ mod tests {
     /// preview folds before the sidebar, and the smallest supported width
     /// still leaves the grid its room between the two rails.
     #[test]
+    #[expect(
+        clippy::assertions_on_constants,
+        reason = "the breakpoints are derived constants; this pins their order if a pane width changes"
+    )]
     fn the_preview_folds_before_the_sidebar_and_the_smallest_width_keeps_the_grid() {
         assert!(PREVIEW_FOLD_W > SIDEBAR_FOLD_W);
         assert!(SIDEBAR_FOLD_W > super::super::MIN_BROWSER_W);
