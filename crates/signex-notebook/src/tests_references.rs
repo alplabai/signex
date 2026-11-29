@@ -240,6 +240,64 @@ fn a_rename_in_a_reused_sheet_stays_in_its_channel() {
     assert_eq!(gone, ReferenceState::Deleted);
 }
 
+/// #3082: under the default `${Channel}_${Designator}` naming the channel
+/// is the prefix: `CH2_R1` renamed in channel 2 reads as `CH2_R2`, never as
+/// channel 1's `CH1_R1`, and a deleted channel 2 reads as deleted.
+#[test]
+fn a_rename_under_prefix_channel_naming_stays_in_its_channel() {
+    const U: u128 = 41;
+    let format = signex_types::project::DEFAULT_CHANNEL_DESIGNATOR_FORMAT;
+    let renamed = DesignIndex::new(
+        vec![
+            part("CH1_R1", U, "10k", vec![]),
+            part("CH2_R2", U, "10k", vec![]),
+        ],
+        vec![],
+    )
+    .with_channel_format(format);
+    let (state, _) = resolve_one(&component("CH2_R1"), Some(id(U)), &renamed);
+    assert_eq!(
+        state,
+        ReferenceState::Renamed {
+            now: component("CH2_R2")
+        }
+    );
+    let two_left = DesignIndex::new(
+        vec![
+            part("CH1_R1", U, "10k", vec![]),
+            part("CH3_R1", U, "10k", vec![]),
+        ],
+        vec![],
+    )
+    .with_channel_format(format);
+    let (gone, _) = resolve_one(&component("CH2_R1"), Some(id(U)), &two_left);
+    assert_eq!(gone, ReferenceState::Deleted);
+    let one_left = DesignIndex::new(vec![part("CH1_R1", U, "10k", vec![])], vec![])
+        .with_channel_format(format);
+    let (gone, _) = resolve_one(&component("CH2_R1"), Some(id(U)), &one_left);
+    assert_eq!(gone, ReferenceState::Deleted, "not renamed into channel 1");
+}
+
+/// #3082: a part one placement carries, renamed from a letter-suffixed
+/// designator, reads as renamed, with or without the channel format.
+#[test]
+fn a_single_placement_rename_from_a_suffixed_designator_reads_as_renamed() {
+    const U: u128 = 42;
+    let plain = DesignIndex::new(vec![part("U2", U, "LM358", vec![])], vec![]);
+    let named = plain
+        .clone()
+        .with_channel_format(signex_types::project::DEFAULT_CHANNEL_DESIGNATOR_FORMAT);
+    for design in [plain, named] {
+        let (state, _) = resolve_one(&component("U1A"), Some(id(U)), &design);
+        assert_eq!(
+            state,
+            ReferenceState::Renamed {
+                now: component("U2")
+            }
+        );
+    }
+}
+
 #[test]
 fn a_stored_id_no_part_carries_falls_back_to_the_name() {
     let (state, found) = resolve_one(&component("L1"), Some(id(999)), &design());

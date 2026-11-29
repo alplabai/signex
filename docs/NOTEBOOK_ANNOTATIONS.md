@@ -284,6 +284,13 @@ design reads; with a sheet missing no reference is checked.
 - A part reference is found by the id the file's header stored for it, then
   by its name. A pin needs its part and the pin (by number, then by name).
   A net is found by name; it has no stored id.
+- Every placement of a reused sheet carries the same id, so a rename is
+  found only in the reference's own channel, read by the project's channel
+  designator format (`CH2` of `CH2_R1` under `${Channel}_${Designator}`),
+  else as the designator's suffix (`_B` of `R1_B`). A channel that is gone
+  reads as not in the design. A part that only one placement carries reads
+  as renamed (`U1A` to `U2`) unless both names have a channel and the two
+  differ (#3021, #3082).
 - A reference that no longer reads as the design does is **stale**, for one
   of three reasons, each with its fixes: **renamed** (the stored id finds
   the part under another designator: Update to the new name), **not in the

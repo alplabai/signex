@@ -49,6 +49,9 @@ struct DesignInputs {
     pages: Vec<PathBuf>,
     root: PathBuf,
     fold: CaseFold,
+    /// The project's channel designator format, which tells the channel of
+    /// a renamed part (#3082).
+    channel_format: Option<String>,
 }
 
 impl Signex {
@@ -144,6 +147,10 @@ impl Signex {
             pages,
             root,
             fold: crate::app::state::project_case::fold_of(project),
+            channel_format: project.map(|project| {
+                let naming = &project.data.schematic_design.channel_naming;
+                naming.designator_format.clone()
+            }),
         });
         let confined = self.headless_answers().is_some() || self.agent.serving;
         ScanInputs {
@@ -382,10 +389,15 @@ pub(crate) fn scan_notebooks(inputs: &ScanInputs) -> Result<NotebookScan, String
         .and_then(|(design, set)| part_index(design, set));
     // Only a design read whole resolves references: a part on a sheet that
     // could not be read would wrongly read as deleted.
+    let channel_format = (inputs.design.as_ref()).and_then(|design| design.channel_format.clone());
     let design = parts
         .as_ref()
         .and(set.as_ref())
         .and_then(|set| notebook_references::read_design(set, &inputs.project_dir))
+        .map(|design| match channel_format {
+            Some(format) => design.with_channel_format(format),
+            None => design,
+        })
         .map(Arc::new);
     let references = design
         .as_deref()
