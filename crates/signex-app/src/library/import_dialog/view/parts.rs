@@ -6,12 +6,12 @@
 
 use iced::widget::text::{Ellipsis, Wrapping};
 use iced::widget::{Column, Row, column, container, row, scrollable};
-use iced::{Alignment, Background, Border, Element, Length, Theme, Widget};
+use iced::{Alignment, Background, Border, Color, Element, Length, Theme, Widget};
 use signex_i18n::{I18n, Localized, RenderTranslatable, UserText, ids, t};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::{button, segmented, text, text_input};
 
-use super::{ImportDialogContext, SP, TS, caption, chip, mono};
+use super::{ImportDialogContext, SP, TS, caption, chip, mono, mono_in};
 use crate::library::editor::footprint::canvas::PreviewFootprint;
 use crate::library::editor::kit;
 use crate::library::import_dialog::parts::{
@@ -113,11 +113,15 @@ fn cells_row<'a>(cells: Vec<Element<'a, LibraryMessage>>) -> Row<Element<'a, Lib
     line
 }
 
-/// A cell's value in the mono face, or a muted dash when there is none.
-fn cell<'a>(value: Option<&str>, tokens: &ThemeTokens, i18n: &I18n) -> Element<'a, LibraryMessage> {
+/// A cell's value in the mono face, or a muted dash when there is none, in
+/// `inks` (the text, the dash).
+fn cell<'a>(value: Option<&str>, inks: (Color, Color), i18n: &I18n) -> Element<'a, LibraryMessage> {
     match value {
-        Some(v) => mono(v.to_string(), tokens),
-        None => caption(t!(i18n, ids::LIBRARY_IMPORT_DIALOG_NONE_MARK), tokens),
+        Some(v) => mono_in(v.to_string(), inks.0),
+        None => text(t!(i18n, ids::LIBRARY_IMPORT_DIALOG_NONE_MARK))
+            .size(TS.caption)
+            .color(inks.1)
+            .boxed(),
     }
 }
 
@@ -198,24 +202,22 @@ fn part_row<'a>(
     tokens: &ThemeTokens,
     i18n: &I18n,
 ) -> Element<'a, LibraryMessage> {
+    // The selected row takes the `selected` fill and inks (#3245).
+    let r = tokens::resolve(tokens);
+    let inks = if selected {
+        (r.selected_ink, r.selected_ink_muted)
+    } else {
+        (ti(tokens.text), tokens::muted_text(tokens))
+    };
     let mut cells = vec![
-        mono(part.part_number.clone(), tokens),
-        cell(part.symbol.as_deref(), tokens, i18n),
-        cell(part.footprint.as_deref(), tokens, i18n),
+        mono_in(part.part_number.clone(), inks.0),
+        cell(part.symbol.as_deref(), inks, i18n),
+        cell(part.footprint.as_deref(), inks, i18n),
     ];
     for n in 0..alternates {
-        cells.push(cell(
-            part.alternates.get(n).map(String::as_str),
-            tokens,
-            i18n,
-        ));
+        cells.push(cell(part.alternates.get(n).map(String::as_str), inks, i18n));
     }
-    let r = tokens::resolve(tokens);
-    let (ink, hover, picked) = (
-        ti(tokens.text),
-        tokens::hover_overlay(tokens),
-        r.accent_soft,
-    );
+    let (ink, hover, picked) = (inks.0, tokens::hover_overlay(tokens), r.selected);
     button(cells_row(cells))
         .height(Length::Fixed(ROW_H))
         .width(Length::Fill)
@@ -286,11 +288,14 @@ fn drawn_part<'a>(
             .shown_footprint(view.footprint.as_ref(), i18n)
             .map(|c| c.reference);
         let mut line = row![].spacing(SP.s).align_y(Alignment::Center);
+        // The shown footprint's chip is a picked option: the `selected` pair.
+        let r = tokens::resolve(tokens);
+        let selected = (r.selected, r.selected_ink);
         for choice in choices {
             line = line.push(chip(
                 UserText::new(choice.label),
                 shown == Some(choice.reference),
-                PillTone::Accent,
+                selected,
                 msg(ImportDialogMsg::PartFootprintPicked(choice.reference)),
                 tokens,
             ));

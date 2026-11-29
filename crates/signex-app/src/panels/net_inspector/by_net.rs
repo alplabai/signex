@@ -99,13 +99,15 @@ fn more_members_label(i18n: &signex_i18n::I18n, count: usize) -> Localized {
     t!(i18n, ids::PANELS_NET_INSPECTOR_MORE_MEMBERS, "count" => count)
 }
 
-/// `content` on the selection fill when `expanded`, then a soft rule.
+/// `content` on the theme's `selection` wash when `expanded`, then a soft
+/// rule. An expanded net is a disclosure, not a selection: it keeps the
+/// quiet `selection` wash under its member rows (#3245).
 pub(super) fn expanded_fill<'a>(
     ctx: &'a PanelContext,
     content: Element<'a, PanelMsg>,
     expanded: bool,
 ) -> Element<'a, PanelMsg> {
-    let fill = crate::panels::graphite::selection_fill(&ctx.tokens);
+    let fill = ti(ctx.tokens.selection);
     column![
         container(content)
             .width(Length::Fill)
@@ -158,6 +160,38 @@ fn name_cell<'a>(ctx: &'a PanelContext, net: &'a NetRow, hovered: bool) -> Eleme
     container(cell).width(Length::Fill).clip(true).boxed()
 }
 
+/// The "No class" chip: the kind chip's shape with no fill, a hairline in
+/// the strong line colour and the faintest ink.
+fn no_class_chip<'a>(
+    label: Localized,
+    metrics: ChipMetrics,
+    tokens: &signex_types::theme::ThemeTokens,
+) -> Element<'a, PanelMsg> {
+    let r = resolve(tokens);
+    let (edge, ink) = (r.line_strong, r.ink4);
+    let radius = ChipMetrics::pill_radius(metrics.kind_height);
+    container(
+        text(label)
+            .size(metrics.caption_size)
+            .color(ink)
+            .wrapping(iced::widget::text::Wrapping::None),
+    )
+    .height(metrics.kind_height)
+    .padding(iced::Padding::from([0.0, metrics.pad_h]))
+    .align_y(iced::alignment::Vertical::Center)
+    .style(move |_: &Theme| container::Style {
+        background: None,
+        border: iced::Border {
+            width: crate::styles::HAIRLINE,
+            color: edge,
+            radius: radius.into(),
+            ..iced::Border::default()
+        },
+        ..container::Style::default()
+    })
+    .boxed()
+}
+
 /// A net: chevron and name, its class as a pill, pin count. Clicking folds
 /// or unfolds it; the pointer over it shows its Highlight.
 fn net_row<'a>(ctx: &'a PanelContext, net: &'a NetRow, hovered: bool) -> Element<'a, PanelMsg> {
@@ -166,27 +200,27 @@ fn net_row<'a>(ctx: &'a PanelContext, net: &'a NetRow, hovered: bool) -> Element
     let r = resolve(tokens);
     let ink = ti(tokens.text);
     let mono = crate::fonts::iced_font_for_family(crate::fonts::CHROME_MONO_FONT);
-    let (class, tone): (signex_widgets::Label<'a>, ChipTone) = match &net.class {
-        Some(class) => (
-            UserText::new(class.as_str()).into(),
+    let metrics = ChipMetrics::from_text_size(TS.body);
+    // A class is the neutral chip; "No class" is outlined, faint and
+    // unfilled, so a classed and an unclassed net read apart (#3245).
+    let class: Element<'a, PanelMsg> = match &net.class {
+        Some(class) => kind_chip(
+            UserText::new(class.as_str()),
             ChipTone {
-                fill: r.accent_soft,
-                ink: r.accent_soft_ink,
+                fill: r.chip_neutral,
+                ink: r.chip_neutral_ink,
             },
+            metrics,
         ),
-        None => (
-            t!(i18n, ids::PANELS_NET_INSPECTOR_NO_CLASS).into(),
-            ChipTone {
-                fill: r.sunken,
-                ink: r.ink3,
-            },
+        None => no_class_chip(
+            t!(i18n, ids::PANELS_NET_INSPECTOR_NO_CLASS),
+            metrics,
+            tokens,
         ),
     };
     let line = row![
         name_cell(ctx, net, hovered),
-        container(kind_chip(class, tone, ChipMetrics::from_text_size(TS.body)))
-            .width(CLASS_W)
-            .clip(true),
+        container(class).width(CLASS_W).clip(true),
         container(
             text(t!(i18n, ids::PANELS_NET_INSPECTOR_PINS, "count" => net.pins))
                 .size(TS.body)

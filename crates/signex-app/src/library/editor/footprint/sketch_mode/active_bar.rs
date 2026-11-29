@@ -530,6 +530,8 @@ fn build_dimension_input<'a>(
     let text_c = theme_ext::text_primary(tokens);
     let border = theme_ext::border_color(tokens);
     let input_bg = crate::styles::tokens::input_bg(tokens);
+    // Text selection keeps its copper highlight (#3245 ruling 1).
+    // ast-grep-ignore: no-copper-wash
     let selection = crate::styles::tokens::selection_tint(tokens);
     let value: String = editor.state.dimension_input.clone();
 

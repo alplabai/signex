@@ -1,0 +1,92 @@
+id: no-copper-wash
+language: rust
+severity: error
+message: "Selection states take `selected` / `selected_ink` and count, status and kind chips take `chip_neutral` / `chip_neutral_ink`, never the copper wash (#3245)."
+note: |
+  The copper wash (`accent_soft` / `accent_soft_ink`) is kept only where
+  docs/DECISIONS.md (2026-11-28, #3245) keeps it: text-selection highlights,
+  the focus ring, dock drop zones, text-action hovers, the schematic canvas
+  halo and the Sheet Sync legend's Renamed swatch. The token definitions and
+  the token listing are ignored by file; any other kept site takes
+  `// ast-grep-ignore: no-copper-wash` on the line above with the reason.
+  `PillTone::Accent` is retired: a pill is never copper. The dock drop-zone
+  style is the copper wash too, so only the dock overlay may call it.
+  `selection_tint` (the accent at 0.4) is a text-input selection highlight
+  only; a selected row takes `selected`.
+files:
+  - crates/signex-app/src/**/*.rs
+  - crates/signex-widgets/src/**/*.rs
+  - crates/chrome-catalog/src/**/*.rs
+ignores:
+  - "**/*_tests.rs"
+  - "**/tests.rs"
+  - "**/tests/**"
+  # The token definitions and resolution, and the token listing.
+  - crates/signex-widgets/src/theme_ext.rs
+  - crates/signex-app/src/styles/tokens.rs
+  - crates/chrome-catalog/src/graphite_tokens.rs
+  # The schematic canvas selection halo is out of #3245 (ruling 2).
+  - crates/signex-app/src/canvas/graphite.rs
+  - crates/signex-app/src/schematic_runtime/selection.rs
+  # The canvas previews and highlights are drawn copper on the canvas, not a
+  # selected row or chip.
+  - crates/signex-app/src/canvas/draw/previews.rs
+  - crates/signex-app/src/canvas/draw/annotation_preview.rs
+  - crates/signex-app/src/pcb_canvas/highlight.rs
+  # The dock overlay draws the drop zones (ruling 3).
+  - crates/signex-app/src/app/view/overlays/dock_zones.rs
+rule:
+  all:
+    - any:
+        - pattern: $X.accent_soft
+        - pattern: $X.accent_soft_ink
+        - all:
+            - kind: call_expression
+            - has:
+                field: function
+                regex: '(^|::)(accent_soft|accent_soft_ink|dock_zone_highlight|selection_tint)$'
+        - pattern: PillTone::Accent
+        # A destructured copper field: `let ResolvedTokens { accent_soft, .. }`
+        # or `{ accent_soft: wash, .. }`.
+        - all:
+            - kind: shorthand_field_identifier
+            - regex: '^accent_soft(_ink)?$'
+            - inside:
+                kind: struct_pattern
+        - all:
+            - kind: field_pattern
+            - has:
+                field: name
+                regex: '^accent_soft(_ink)?$'
+        # A hand-rolled wash: `Color { a: 0.22, ..accent }`, `..tokens.accent`,
+        # `..ti(tokens.accent)`, `..accent(tokens)`, `..theme_ext::accent(t)`
+        # or `..to_color(&tokens.accent)`. A text-input `selection:`
+        # highlight is the kept copper and passes.
+        - all:
+            - kind: base_field_initializer
+            - regex: '^\.\.\s*(accent|[\w.]*\.accent|(\w+::)*(ti|to_color)\(&?[\w.]*\.accent\)|(\w+::)*accent\([^()]*\))$'
+            - inside:
+                kind: field_initializer_list
+                has:
+                  kind: field_initializer
+                  has:
+                    field: field
+                    regex: '^a$'
+            - not:
+                inside:
+                  stopBy: end
+                  any:
+                    - kind: field_initializer
+                      has:
+                        field: field
+                        regex: '^selection$'
+                    - kind: let_declaration
+                      has:
+                        field: pattern
+                        regex: '^selection$'
+    - not:
+        inside:
+          stopBy: end
+          follows:
+            kind: attribute_item
+            regex: 'cfg\(test\)'

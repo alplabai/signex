@@ -187,18 +187,18 @@ fn parts_section<'a>(
     if collapsed {
         return Some(section_frame(col));
     }
-    let primary = ti(tokens.text);
     let muted = ti(tokens.text_secondary);
-    let fill = ti(tokens.selection);
+    let fill = crate::panels::graphite::selected_row_fill(tokens);
+    let on_fill = crate::panels::graphite::selected_row_inks(tokens);
     if sym.active_has_part_zero {
         col = col.push(
             crate::panels::part_tree_row(
                 t!(i18n, ids::PANELS_SCH_LIBRARY_PART_SHARED),
                 0,
                 sym.active_part == 0,
-                primary,
                 muted,
                 fill,
+                on_fill,
             )
             .map(DockMessage::Panel)
             .boxed(),
@@ -210,9 +210,9 @@ fn parts_section<'a>(
                 t!(i18n, ids::PANELS_SCH_LIBRARY_PART, "part" => u32::from(part)),
                 part,
                 sym.active_part == part,
-                primary,
                 muted,
                 fill,
+                on_fill,
             )
             .map(DockMessage::Panel)
             .boxed(),

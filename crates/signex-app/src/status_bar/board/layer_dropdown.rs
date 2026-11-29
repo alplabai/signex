@@ -181,7 +181,7 @@ fn layer_row<'a>(row: &LayerChoice, tokens: &ThemeTokens) -> Element<'a, BoardPo
     if row.active {
         let name = name
             .font(ui_font(Weight::Medium))
-            .color(resolve(tokens).accent_soft_ink);
+            .color(resolve(tokens).selected_ink);
         active_list_row(swatch, name.boxed(), picked, tokens)
     } else {
         let name = name.color(ti(tokens.text));
@@ -262,9 +262,15 @@ mod tests {
     }
 
     fn dropdown<'a>(rows: Vec<LayerChoice>) -> Element<'a, BoardPopoverEvent> {
-        let tokens = tokens();
-        let column = layer_column(&group_layers(rows), &tokens, &I18n::en_us());
-        two_column_card(column, Space::new().boxed(), &tokens)
+        dropdown_in(rows, &tokens())
+    }
+
+    fn dropdown_in<'a>(
+        rows: Vec<LayerChoice>,
+        tokens: &ThemeTokens,
+    ) -> Element<'a, BoardPopoverEvent> {
+        let column = layer_column(&group_layers(rows), tokens, &I18n::en_us());
+        two_column_card(column, Space::new().boxed(), tokens)
     }
 
     fn all_rows() -> Vec<LayerChoice> {
@@ -326,21 +332,37 @@ mod tests {
             .any(|p| (0..3).all(|i| p[i].abs_diff(want[i]) <= 1))
     }
 
-    /// Mockup row 6: the active row has the accent-soft fill and no check.
+    /// Mockup row 6: the active row has the `selected` fill of either
+    /// Selected-option look (#3245), never the copper wash, and no check.
     #[test]
     fn the_active_layer_is_filled_and_has_no_check() {
+        use signex_types::theme::SelectedSegmentLook;
         let window = Size::new(600.0, 200.0);
-        let tokens = tokens();
-        let r = resolve(&tokens);
         let row = |active| LayerChoice {
             active,
             ..choice(layers()[0])
         };
-        let active = crate::layout_probe::draw_pixels(dropdown(vec![row(true)]), window);
-        let plain = crate::layout_probe::draw_pixels(dropdown(vec![row(false)]), window);
-        assert!(has_pixel(&active, r.accent_soft), "the active fill");
-        assert!(!has_pixel(&plain, r.accent_soft), "no fill on another row");
-        assert!(!has_pixel(&active, r.accent_text), "no check mark");
+        for look in [SelectedSegmentLook::Neutral, SelectedSegmentLook::Accent] {
+            let tokens = look.apply(ThemeId::GraphiteDark, tokens());
+            let r = resolve(&tokens);
+            let draw = |active| {
+                crate::layout_probe::draw_pixels(dropdown_in(vec![row(active)], &tokens), window)
+            };
+            let (active, plain) = (draw(true), draw(false));
+            assert!(has_pixel(&active, r.selected), "{look:?}: the active fill");
+            assert!(
+                !has_pixel(&plain, r.selected),
+                "{look:?}: no fill on another row"
+            );
+            assert!(
+                !has_pixel(&active, r.accent_soft),
+                "{look:?}: no copper wash"
+            );
+            assert!(
+                !has_pixel(&active, r.accent_text),
+                "{look:?}: no check mark"
+            );
+        }
     }
 
     /// Mockup row 6: a heading is the catalog text in capitals at the

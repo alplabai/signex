@@ -199,7 +199,8 @@ fn menu_icon(row: PcbBarRow, tid: ThemeId) -> svg::Handle {
         T::Component => ic::icon_component(tid),
         T::Pad => ic::icon_pcb_pad(tid),
         T::Via => ic::icon_pcb_via(tid),
-        T::InteractiveRouting => ic::icon_dd_wire(tid),
+        // #3264: the bar's route glyph, so the row and its button match.
+        T::InteractiveRouting => ic::icon_pcb_route(tid),
         T::DiffPairRouting => ic::icon_pcb_diff_pair_route(tid),
         T::QuickRoute => ic::icon_pcb_quick_route(tid),
         T::MultiRoute => ic::icon_pcb_multi_route(tid),

@@ -460,10 +460,26 @@ fn item_row<'a>(ctx: &Ctx, item: &ChecklistItem) -> Element<'a, Message> {
         None,
         tokens,
     );
+    let is_selected = ctx
+        .state
+        .and_then(|state| state.selected.as_deref())
+        .is_some_and(|id| id == item.id);
+    // The selected row is a selected row (#3245): the `selected` fill, its
+    // ink on the title and its muted ink on the secondary text.
+    let r = resolve(tokens);
+    let (ink, secondary, muted) = if is_selected {
+        (r.selected_ink, r.selected_ink_muted, r.selected_ink_muted)
+    } else {
+        (
+            ti(tokens.text),
+            ti(tokens.text_secondary),
+            muted_text(tokens),
+        )
+    };
     let mut title: Column<Element<'a, Message>> = Column::new().spacing(SP.xs).push(
         text(UserText::new(item.title.clone()))
             .size(TS.body)
-            .color(ti(tokens.text))
+            .color(ink)
             .boxed(),
     );
     if let Some(reason) = item
@@ -476,18 +492,14 @@ fn item_row<'a>(ctx: &Ctx, item: &ChecklistItem) -> Element<'a, Message> {
     }
     let owner = text(UserText::new(item.owner.clone().unwrap_or_default()))
         .size(TS.body)
-        .color(ti(tokens.text_secondary))
+        .color(secondary)
         .boxed();
     let updated = text(UserText::new(item.updated.clone().unwrap_or_default()))
         .size(TS.caption)
-        .color(muted_text(tokens))
+        .color(muted)
         .boxed();
     let line = cells(state, title.boxed(), owner, link_cell(ctx, item), updated);
-    let is_selected = ctx
-        .state
-        .and_then(|state| state.selected.as_deref())
-        .is_some_and(|id| id == item.id);
-    let (fill, rule) = (resolve(tokens).accent_soft, resolve(tokens).line_soft);
+    let (fill, rule) = (r.selected, r.line_soft);
     let framed = container(line)
         .width(Length::Fill)
         .style(move |_: &Theme| container::Style {

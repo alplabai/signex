@@ -218,7 +218,7 @@ fn filter_chip<'a, M: Clone + 'a>(
     wrap: &Rc<dyn Fn(RangeFilterMsg) -> M + 'a>,
 ) -> Element<'a, M> {
     let r = crate::styles::tokens::resolve(tokens);
-    let (fill, ink) = (r.accent_soft, r.accent_soft_ink);
+    let (fill, ink) = (r.selected, r.selected_ink);
     let metrics = ChipMetrics::from_text_size(TS.body);
     let flat = move |_: &iced::Theme, _: button::Status| button::Style {
         background: None,

@@ -199,7 +199,7 @@ fn pin_row<'a>(
         .push(cell(length, COLUMNS[5].1))
         .push(cell(orientation, COLUMNS[6].1))
         .push(cell(check(pin, issue, form), COLUMNS[7].1));
-    let fill = lit.then_some(look.accent_soft);
+    let fill = lit.then_some(look.selected);
     container(cells)
         .padding([SP.xs, SP.l])
         .width(Length::Fill)
