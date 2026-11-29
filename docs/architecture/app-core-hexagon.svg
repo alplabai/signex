@@ -34,6 +34,7 @@
     <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="arrowhead"/></marker>
   </defs>
   <rect width="1000" height="640" class="bg"/>
+  <text x="500" y="40" class="colsub">The target (ADR-0006). Today AppCore grows inside signex-app; effects and the host arrive with slice 5.</text>
 
   <text x="115" y="84" class="colhead">DRIVING ADAPTERS</text>
   <text x="115" y="100" class="colsub">who uses the core</text>
@@ -45,8 +46,8 @@
 
   <text x="500" y="152" class="core-title">AppCore</text>
   <text x="500" y="174" class="core-line">documents · projects · undo history</text>
-  <text x="500" y="192" class="core-line">dirty and saved state · row drafts</text>
-  <text x="500" y="448" class="core-line">ERC / DRC results · rule profiles · journals</text>
+  <text x="500" y="192" class="core-line">dirty and saved state · owed work</text>
+  <text x="500" y="448" class="core-line">ERC / DRC results · journals</text>
   <text x="500" y="488" class="core-note">knows no shell · no window · no disk</text>
 
   <text x="500" y="298" class="inner-title">Domain crates</text>
@@ -70,22 +71,22 @@
 
   <line x1="212" y1="148" x2="367" y2="148" class="link" marker-start="url(#ah)" marker-end="url(#ah)"/>
   <line x1="212" y1="234" x2="318" y2="234" class="link" marker-start="url(#ah)" marker-end="url(#ah)"/>
-  <line x1="212" y1="320" x2="274" y2="320" class="link" marker-start="url(#ah)" marker-end="url(#ah)"/>
+  <line x1="212" y1="320" x2="271" y2="320" class="link" marker-start="url(#ah)" marker-end="url(#ah)"/>
+  <text x="115" y="546" class="colsub">The caller passes the time and new ids</text>
+  <text x="115" y="561" class="colsub">(IdSource) as command arguments</text>
   <line x1="212" y1="406" x2="318" y2="406" class="link planned-link" marker-start="url(#ah)" marker-end="url(#ah)"/>
   <line x1="212" y1="492" x2="367" y2="492" class="link planned-link" marker-start="url(#ah)" marker-end="url(#ah)"/>
 
-  <g class="adapter"><rect x="790" y="163" width="190" height="56" rx="6"/><text x="885" y="187" class="a-title">Storage</text><text x="885" y="205" class="a-sub">files · server store · in memory</text></g>
-  <g class="adapter"><rect x="790" y="249" width="190" height="56" rx="6"/><text x="885" y="273" class="a-title">Version control</text><text x="885" y="291" class="a-sub">git</text></g>
-  <g class="adapter"><rect x="790" y="335" width="190" height="56" rx="6"/><text x="885" y="359" class="a-title">Network</text><text x="885" y="377" class="a-sub">library server · distributors</text></g>
-  <g class="adapter"><rect x="790" y="421" width="190" height="56" rx="6"/><text x="885" y="445" class="a-title">Clock · IdSource</text><text x="885" y="463" class="a-sub">time and new ids as arguments</text></g>
+  <g class="adapter"><rect x="790" y="192" width="190" height="56" rx="6"/><text x="885" y="216" class="a-title">Storage</text><text x="885" y="234" class="a-sub">files · in memory for tests</text></g>
+  <g class="adapter"><rect x="790" y="292" width="190" height="56" rx="6"/><text x="885" y="316" class="a-title">Version control</text><text x="885" y="334" class="a-sub">git</text></g>
+  <g class="adapter"><rect x="790" y="392" width="190" height="56" rx="6"/><text x="885" y="416" class="a-title">Network</text><text x="885" y="434" class="a-sub">library server · distributors</text></g>
 
-  <line x1="657" y1="191" x2="788" y2="191" class="link" marker-end="url(#ah)"/>
-  <line x1="707" y1="277" x2="788" y2="277" class="link" marker-end="url(#ah)"/>
-  <line x1="707" y1="363" x2="788" y2="363" class="link" marker-end="url(#ah)"/>
-  <line x1="657" y1="449" x2="788" y2="449" class="link" marker-end="url(#ah)"/>
+  <line x1="673" y1="220" x2="788" y2="220" class="link planned-link" marker-end="url(#ah)"/>
+  <line x1="729" y1="320" x2="788" y2="320" class="link planned-link" marker-end="url(#ah)"/>
+  <line x1="673" y1="420" x2="788" y2="420" class="link planned-link" marker-end="url(#ah)"/>
 
   <text x="500" y="566" class="vocab">Port vocabulary: signex-commands · signex-i18n-ids</text>
   <text x="500" y="584" class="colsub">command ids · operands · outcomes · message ids, shared by every adapter</text>
-  <line x1="290" y1="616" x2="330" y2="616" class="link"/><text x="338" y="620" class="legend">built today</text>
-  <line x1="460" y1="616" x2="500" y2="616" class="link planned-link"/><text x="508" y="620" class="legend">no adapter yet; which shells ship is a product decision</text>
+  <line x1="250" y1="616" x2="290" y2="616" class="link"/><text x="298" y="620" class="legend">adapter exists today</text>
+  <line x1="460" y1="616" x2="500" y2="616" class="link planned-link"/><text x="508" y="620" class="legend">not built yet; which shells ship is a product decision</text>
 </svg>

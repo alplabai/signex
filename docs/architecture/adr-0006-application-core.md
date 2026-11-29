@@ -92,7 +92,7 @@ One iced-free application core, `AppCore`, is the application layer over the eng
 
 *Added 2026-11-29 (Hakan): the hexagon and the C4 context and container views. They show the target; the detailed flowcharts below keep the current ownership and the planned names.*
 
-The core knows no shell. Every front end, script, agent, service and test drives it through the driving port; a host plugs storage, version control, network, the clock and the id source in on the driven side. Which shells ship is a product decision, not an architecture one.
+The core knows no shell. Every front end, script, agent, service and test drives it through the driving port. The core returns effects as data, and the caller's host performs them: storage, version control, network. The caller passes the time and new ids (`IdSource`) as command arguments. Which shells ship is a product decision, not an architecture one. The image follows the reader's operating-system light or dark setting.
 
 ![The application core in a hexagon: driving adapters call execute, query and complete; the core hands effects to the host](app-core-hexagon.svg)
 
@@ -127,9 +127,9 @@ C4Container
     Container(sock, "Agent socket", "Rust", "Attach transport; enters through the GUI loop")
     Container(cli, "CLI", "Rust, signex-cli", "Runs catalog commands without a window")
     Container(api, "Service API", "REST, planned", "The core offered to other services")
-    Container(core, "Application core", "Rust, signex-workspace", "Documents, undo history, dirty and saved state, check results; execute, query, complete; no IO")
+    Container(core, "Application core", "Rust, signex-workspace (planned)", "Documents, undo history, dirty and saved state, check results; execute, complete, query; no IO")
     Container(domain, "Domain crates", "Rust", "engine, erc, drc, net, library, output, types")
-    Container(host, "Host", "Rust", "Performs effects: files, git, network, clock, ids")
+    Container(host, "Host", "Rust", "Performs the effects the core returns: files, git, network")
   }
   SystemDb_Ext(files, "Project storage")
   System_Ext(git, "Git remote")
@@ -139,11 +139,11 @@ C4Container
   Rel(agents, cli, "Runs")
   Rel(agents, api, "Calls")
   Rel(sock, gui, "Requests")
-  Rel(gui, core, "execute / query")
-  Rel(cli, core, "execute / query")
-  Rel(api, core, "execute / query")
+  Rel(gui, core, "execute / complete / query")
+  Rel(cli, core, "execute / complete / query")
+  Rel(api, core, "execute / complete / query")
   Rel(core, domain, "Uses")
-  Rel(core, host, "Effects")
+  Rel(core, host, "Returns effects, run by the caller's host")
   Rel(host, files, "Reads, writes")
   Rel(host, git, "Commits, pulls")
   Rel(host, parts, "Fetches")
@@ -151,7 +151,7 @@ C4Container
   UpdateLayoutConfig($c4ShapeInRow="4", $c4BoundaryInRow="1")
 ```
 
-### Current ownership and planned names
+### Current ownership and the target in detail
 
 ```mermaid
 flowchart TB
