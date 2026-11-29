@@ -254,6 +254,7 @@ fn resistor_lib() -> LibSymbol {
                 width: 0.25,
                 fill: FillType::Background,
             },
+            authored_fill: None,
         }],
         pins: vec![pin("1", -5.08), pin("2", 5.08)],
         show_pin_numbers: true,

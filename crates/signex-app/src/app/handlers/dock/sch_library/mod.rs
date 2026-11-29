@@ -32,6 +32,8 @@ use crate::panels::PanelMsg;
 
 mod curve_fields;
 mod footprint;
+#[cfg(test)]
+mod no_fill_tests;
 mod numeric_input;
 mod sketch_fixes;
 mod symbol;
@@ -66,6 +68,9 @@ impl Signex {
     ) -> Option<Task<Message>> {
         if let Some(task) = self.handle_sketch_fix_message(panel_msg) {
             return Some(task);
+        }
+        if let PanelMsg::FpModel(press) = panel_msg {
+            return Some(self.handle_fp_model_press(*press));
         }
         let mut follow = Task::none();
         let handled = match panel_msg {
@@ -790,6 +795,9 @@ impl Signex {
             PanelMsg::SymEditorClearGraphicFill { idx } => {
                 self.sym_editor_set_graphic_fill(*idx, None)
             }
+            PanelMsg::SymEditorSetGraphicNoFill { idx, no_fill } => {
+                self.sym_editor_set_graphic_no_fill(*idx, *no_fill)
+            }
             PanelMsg::SymEditorSetSymbolDesignator(value) => {
                 self.sym_editor_mutate_symbol(Some("designator"), |s| s.designator = value.clone())
             }
@@ -960,6 +968,7 @@ mod arc_field_edit_tests {
             fill: None,
             part_number: 1,
             body_style: 1,
+            unfilled: false,
         }
     }
 
@@ -1018,6 +1027,7 @@ mod arc_field_edit_tests {
             stroke_width: 0.0,
             fill: None,
             part_number: 0,
+            unfilled: false,
         };
         apply_graphic_field(&mut g, GraphicFieldId::StartDeg, 30.0);
         apply_graphic_field(&mut g, GraphicFieldId::EndDeg, -60.0);
@@ -1049,6 +1059,7 @@ mod arc_field_edit_tests {
             stroke_width: 0.0,
             fill: None,
             part_number: 0,
+            unfilled: false,
         };
         apply_graphic_field(&mut g, GraphicFieldId::Width, 10.0);
         apply_graphic_field(&mut g, GraphicFieldId::Height, 6.0);
@@ -1070,6 +1081,7 @@ mod arc_field_edit_tests {
             stroke_width: 0.0,
             fill: None,
             part_number: 0,
+            unfilled: false,
         };
         apply_graphic_field(&mut g, GraphicFieldId::Width, 10.0);
         let SymbolGraphicKind::Line { to, .. } = g.kind else {

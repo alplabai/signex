@@ -82,12 +82,14 @@ mod tests {
                 Constraint {
                     id: ConstraintId::new(),
                     kind: ConstraintKind::Fixed { point: p1 },
+                    suppressed: false,
                 },
                 Constraint {
                     id: ConstraintId::new(),
                     kind: ConstraintKind::Horizontal {
                         line: SketchEntityId::new(), // dummy — Horizontal needs a real Line
                     },
+                    suppressed: false,
                 },
             ],
             ..SketchData::default()
@@ -107,6 +109,7 @@ mod tests {
                     p2,
                     target: DimTarget::Literal(5.0),
                 },
+                suppressed: false,
             }),
         )
         .unwrap();
@@ -146,6 +149,7 @@ mod tests {
             constraints: vec![Constraint {
                 id: ConstraintId::new(),
                 kind: ConstraintKind::Fixed { point: p1 },
+                suppressed: false,
             }],
             ..SketchData::default()
         });
@@ -160,6 +164,7 @@ mod tests {
                     p2,
                     target: DimTarget::Literal(5.0),
                 },
+                suppressed: false,
             }),
         )
         .expect("the first solve is satisfiable");
@@ -179,6 +184,7 @@ mod tests {
                     p2,
                     target: DimTarget::Literal(9.0),
                 },
+                suppressed: false,
             }),
         );
 
@@ -221,6 +227,7 @@ mod tests {
             constraints: vec![Constraint {
                 id: ConstraintId::new(),
                 kind: ConstraintKind::Fixed { point: p1 },
+                suppressed: false,
             }],
             ..SketchData::default()
         });
@@ -242,6 +249,7 @@ mod tests {
                     p2,
                     target: DimTarget::Literal(5.0),
                 },
+                suppressed: false,
             }),
         )
         .expect_err("a solver with no iterations cannot converge");
@@ -385,10 +393,10 @@ mod tests {
             !state.solve_warnings.is_empty(),
             "wrapper should have captured a parse error into solve_warnings"
         );
-        // Message contains either "parse" or "expression" depending on
-        // the ExprError::Display impl — accept any non-empty warning
-        // for forward compat with the error-message wording.
-        assert!(state.solve_warnings.iter().any(|w| !w.is_empty()));
+        // The failure in the solver's own words, whatever they are.
+        assert!(state.solve_warnings.iter().any(
+            |w| matches!(w, crate::library::editor::footprint::sketch_warning::SketchWarning::EditFailed(e) if !e.is_empty())
+        ));
     }
 
     #[test]
@@ -928,11 +936,9 @@ mod tests {
         assert_eq!(ls.len(), 1, "a miss splits nothing");
         assert_eq!(ls[0], (lid, sid, eid), "the original Line is untouched");
         assert!(
-            editor
-                .state
-                .solve_warnings
-                .iter()
-                .any(|w| w.contains("Break Track")),
+            editor.state.solve_warnings.iter().any(|w| *w
+                == crate::library::editor::footprint::sketch_warning::ToolRefusal::BreakMissed
+                    .into()),
             "a miss pushes a user-visible Break Track warning"
         );
         assert_eq!(
@@ -970,11 +976,14 @@ mod tests {
         assert_eq!(ls.len(), 1, "a near-endpoint click splits nothing");
         assert_eq!(ls[0], (lid, sid, eid), "the original Line is untouched");
         assert!(
-            editor
-                .state
-                .solve_warnings
-                .iter()
-                .any(|w| w.contains("Break Track")),
+            editor.state.solve_warnings.iter().any(|w| matches!(
+                w,
+                crate::library::editor::footprint::sketch_warning::SketchWarning::Tool(
+                    crate::library::editor::footprint::sketch_warning::ToolRefusal::BreakFailed(
+                        signex_sketch::SplitError::TooCloseToEndpoint
+                    )
+                )
+            )),
             "a near-endpoint click pushes a user-visible Break Track warning"
         );
         assert_eq!(
@@ -1196,7 +1205,7 @@ mod tests {
                 .state
                 .solve_warnings
                 .iter()
-                .any(|w| w.contains("Edge Arc")),
+                .any(|w| *w == crate::library::editor::footprint::sketch_warning::ToolRefusal::EdgeArcCollinear.into()),
             "a collinear pick pushes a user-visible Edge Arc warning, got {:?}",
             editor.state.solve_warnings
         );
@@ -1249,6 +1258,7 @@ mod tests {
             constraints: vec![Constraint {
                 id: ConstraintId::new(),
                 kind: ConstraintKind::Horizontal { line },
+                suppressed: false,
             }],
             ..SketchData::default()
         });

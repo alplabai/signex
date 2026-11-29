@@ -201,6 +201,8 @@ fn a_1_4_only_build_refuses_a_pocket_file_by_name() {
         "snxfpt/1.4",
         "snxfpt/1.5",
         "snxfpt/1.6",
+        "snxfpt/1.7",
+        "snxfpt/1.8",
     ] {
         assert_eq!(
             FOOTPRINT_FILE_VERSION.read(Some(token)).as_deref(),

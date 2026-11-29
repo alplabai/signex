@@ -611,4 +611,14 @@ define_ids! {
     LIBRARY_UPDATE_PROJECT_CHECK_FAILED = "library-update-project-check-failed";
     PROJECT_BODIES_COLLISION = "project-bodies-collision";
     PROJECT_BODIES_NOT_HELD = "project-bodies-not-held";
+    LIBRARY_STEP_TITLE = "library-step-title";
+    LIBRARY_STEP_ATTACH = "library-step-attach";
+    LIBRARY_STEP_REMOVE = "library-step-remove";
+    LIBRARY_STEP_FILE = "library-step-file";
+    LIBRARY_STEP_HASH = "library-step-hash";
+    LIBRARY_STEP_HELP = "library-step-help";
+    LIBRARY_STEP_NOT_STEP = "library-step-not-step";
+    LIBRARY_STEP_TOO_LARGE = "library-step-too-large";
+    LIBRARY_STEP_UNREADABLE = "library-step-unreadable";
+    LIBRARY_STEP_FOOTPRINT_GONE = "library-step-footprint-gone";
 }

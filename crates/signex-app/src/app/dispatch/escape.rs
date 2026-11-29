@@ -39,6 +39,9 @@ impl Signex {
         if self.close_unit_menu_in(window) {
             return Task::none();
         }
+        if self.close_measurement_menu_in(window) {
+            return Task::none();
+        }
         // Esc in a drawing's number box puts the old value back (#2768).
         if self.restore_drawing_field() {
             return self.finish_update();
@@ -273,10 +276,19 @@ impl Signex {
                 }
             }
         }
+        // A bound's prefix menu closes before the popover holding it.
+        use crate::library::messages::{ComponentsTableMsg, RangeFilterMsg};
+        let table = &self.library.components_panel.table;
+        let dismiss = if table
+            .filters()
+            .is_some_and(|f| f.range.has_open_prefix_menu())
+        {
+            ComponentsTableMsg::RangeFilter(RangeFilterMsg::PrefixMenuDismissed)
+        } else {
+            ComponentsTableMsg::PopoverDismissed
+        };
         Some(Message::Library(
-            crate::library::LibraryMessage::ComponentsTable(
-                crate::library::messages::ComponentsTableMsg::PopoverDismissed,
-            ),
+            crate::library::LibraryMessage::ComponentsTable(dismiss),
         ))
     }
 
@@ -383,14 +395,19 @@ impl Signex {
             .and_then(|t| t.kind.as_symbol_editor())
             .cloned();
         if let Some(path) = symbol_path {
-            // Symbol editor tab: Esc closes an open right-click context
-            // menu first, otherwise leaves the active placement tool
+            // Symbol editor tab: Esc closes an open dialog or right-click
+            // context menu first, otherwise leaves the active placement tool
             // (an in-flight gesture was already cancelled by the canvas,
             // which only claims the key while one exists).
             let Some(editor) = self.document_state.symbol_editors.get(&path) else {
                 return Task::none();
             };
-            let msg = if editor.gui.context_menu.is_some() {
+            // The Move Selection By dialog closes first (#2602).
+            let msg = if editor.gui.move_by.is_some() {
+                crate::library::messages::SymbolEditorMsg::MoveBy(
+                    crate::library::editor::move_by::MoveByEvent::Cancelled,
+                )
+            } else if editor.gui.context_menu.is_some() {
                 crate::library::messages::SymbolEditorMsg::CloseContextMenu
             } else if editor.gui.tool != crate::library::editor::symbol::canvas::SymbolTool::Select
             {

@@ -20,6 +20,13 @@ pub struct Constraint {
     pub id: ConstraintId,
     #[serde(flatten)]
     pub kind: ConstraintKind,
+    /// Switched off for now (mockup row 188, #2687): the solver and the
+    /// bake skip it and the canvas draws it dimmed and struck through.
+    /// Written as `suppressed = true` only while set, so a sketch without
+    /// one re-saves byte-identical; a footprint file holding one writes
+    /// `snxfpt/1.8`. See [`crate::sketch::suppressed`].
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub suppressed: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

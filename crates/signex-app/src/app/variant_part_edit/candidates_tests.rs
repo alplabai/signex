@@ -192,6 +192,7 @@ fn the_variant_gets_what_differs() {
         mpn: " NFM31PC276B0J3L ".to_string(),
         manufacturer: "Murata".to_string(),
         value: value.to_string(),
+        internal_pn: String::new(),
         footprint: footprint.to_string(),
         pins: None,
         stock: None,

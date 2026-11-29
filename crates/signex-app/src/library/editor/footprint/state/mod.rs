@@ -92,41 +92,9 @@ use super::layers::LayerVisibility;
 pub(crate) const COURTYARD_SLACK_MM: f64 = 0.25;
 
 /// v0.14 — typed-delta "Move Selection By X, Y" modal. `None` on
-/// `FootprintEditorState::move_by_modal` means the modal is closed.
-/// Two erasable string buffers (same pattern as `dimension_input`) so
-/// typing "-" / "." mid-entry doesn't fight an f64 binding.
-#[derive(Debug, Clone, Default, PartialEq)]
-pub struct MoveByModal {
-    pub dx_buf: String,
-    pub dy_buf: String,
-}
-
-/// What Confirm on the [`MoveByModal`] should do with its buffers.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub enum MoveByInput {
-    /// Both buffers are finite numbers, in mm.
-    Offset(f64, f64),
-    /// A buffer is not a number at all: nothing moves and the dialog closes.
-    NotANumber,
-    /// A buffer holds `nan` / `inf` / an overflow (#828), already reported
-    /// to the Messages panel: nothing moves and the dialog stays open.
-    Refused,
-}
-
-impl MoveByModal {
-    /// Classify both buffers as mm. Both are read, so a refusal on either
-    /// axis is reported, before anything moves.
-    pub fn parsed(&self) -> MoveByInput {
-        use crate::numeric_field::{FieldNumber, parse_named_field_number};
-        let dx = parse_named_field_number("Move Selection By X", &self.dx_buf);
-        let dy = parse_named_field_number("Move Selection By Y", &self.dy_buf);
-        match (dx, dy) {
-            (FieldNumber::Number(dx), FieldNumber::Number(dy)) => MoveByInput::Offset(dx, dy),
-            (FieldNumber::Refused, _) | (_, FieldNumber::Refused) => MoveByInput::Refused,
-            _ => MoveByInput::NotANumber,
-        }
-    }
-}
+/// `FootprintEditorState::move_by_modal` means the modal is closed. The
+/// dialog is the one both library editors open (`library::editor::move_by`).
+pub use crate::library::editor::move_by::{MoveByInput, MoveByModal};
 
 /// #370 — "Align…" dialog state. `None` on
 /// [`FootprintEditorState::align_modal`] means the modal is closed.
@@ -224,11 +192,12 @@ pub struct FootprintEditorState {
     pub last_good_solve: Option<signex_sketch::solver::FullSolveOutput>,
     /// Bookkeeping for the off-thread drag solve (#1047).
     pub sketch_solve: super::sketch_solve_task::SketchSolveSlot,
-    /// Last solve's audit / over-constraint warnings.
-    pub solve_warnings: Vec<String>,
-    /// Bake warnings already sent to the Messages panel, so a re-solve
-    /// during a drag does not repeat the same line on every frame.
-    pub logged_solve_warnings: Vec<String>,
+    /// The last solve's and bake's warnings and the refused tool clicks
+    /// since, worded at view time (#2571).
+    pub solve_warnings: Vec<super::sketch_warning::SketchWarning>,
+    /// Warnings already sent to the Messages panel, so a re-solve during a
+    /// drag does not repeat the same line on every frame.
+    pub logged_solve_warnings: Vec<super::sketch_warning::LoggedWarning>,
     /// Centre Points a switch to Polar minted (#2596), removed again when
     /// the pattern leaves Polar and nothing uses them. Each undo step keeps
     /// the set as it was (`selection_memo`), so undo and redo give it back
@@ -290,6 +259,10 @@ pub struct FootprintEditorState {
     pub place_polygon_vertices: Vec<(f64, f64)>,
     /// v0.18.18 — currently-selected silk-front graphic index.
     pub selected_silk_f: Option<usize>,
+    /// The selected `layer_graphics` entries, by index (#3133).
+    pub selected_layer_graphics: Vec<usize>,
+    /// The board layer ids whose `layer_graphics` the canvas hides (#3133).
+    pub hidden_layer_ids: Vec<String>,
     /// v0.18.20 — Altium-style guide lines.
     pub guides: Vec<Guide>,
     /// v0.18.21 — Altium-style grid table.
@@ -332,9 +305,6 @@ pub struct FootprintEditorState {
     pub context_menu: Option<FootprintContextMenuState>,
     /// v0.26-C — one-shot "fit canvas to content" request.
     pub fit_pending: bool,
-    /// What that fit frames, `(min_x, min_y, max_x, max_y)` mm; `None`
-    /// frames the content. A board sketch refusal's gap link sets it.
-    pub fit_target_mm: Option<(f64, f64, f64, f64)>,
     /// The zoom pill's last `-` / `+` click, applied once by the canvas.
     pub zoom_request: ZoomRequest,
     /// The pointer as the edge pan reads it, and the pan the widget-held
@@ -492,6 +462,8 @@ impl FootprintEditorState {
             place_arc_pending: PlaceArcPending::default(),
             place_polygon_vertices: Vec::new(),
             selected_silk_f: None,
+            selected_layer_graphics: Vec::new(),
+            hidden_layer_ids: Vec::new(),
             guides: Vec::new(),
             grids: vec![GridDef::from_snap_options(&SnapOptions::default())],
             active_grid_idx: 0,
@@ -507,7 +479,6 @@ impl FootprintEditorState {
             numeric_buffers: std::collections::HashMap::new(),
             context_menu: None,
             fit_pending: false,
-            fit_target_mm: None,
             zoom_request: ZoomRequest::default(),
             edge_pan: Default::default(),
             board_backdrop: None,

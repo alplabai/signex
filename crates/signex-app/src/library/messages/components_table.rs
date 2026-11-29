@@ -74,7 +74,7 @@ pub enum ComponentsTableMsg {
     InStockToggled(bool),
     /// An edit of one of the category's range filters.
     RangeFilter(RangeFilterMsg),
-    /// A bound's prefix picker of the range filter on `key` was set: a
+    /// A bound's prefix menu of the range filter on `key` was picked: a
     /// prefix, or `None` for Any prefix (mockup row 52).
     BoundPrefixPicked {
         key: String,

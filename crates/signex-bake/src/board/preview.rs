@@ -171,6 +171,7 @@ mod tests {
             s.data.constraints.push(Constraint {
                 id: ConstraintId::new(),
                 kind,
+                suppressed: false,
             });
         }
         let solve = s.solve();

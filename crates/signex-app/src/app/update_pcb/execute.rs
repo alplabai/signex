@@ -4,7 +4,7 @@
 use std::path::PathBuf;
 
 use iced::Task;
-use signex_engine::pcb::eco::{EcoKey, check, lower, report_text};
+use signex_engine::pcb::eco::{EcoChange, EcoKey, check, lower, report_text};
 use signex_i18n::{ids, t};
 use signex_net::cross_probe::PartOccurrence;
 
@@ -251,8 +251,20 @@ impl Signex {
             expected_revision: list.revision,
         };
         self.execute_board_commands(board, commands, Some(step))
-            .map(|_| ())
-            .map_err(|error| error.to_string())
+            .map_err(|error| error.to_string())?;
+        // #3133: each footprint the list placed or replaced.
+        for row in list.rows.iter().filter(|row| list.applies(row)) {
+            match &row.change {
+                EcoChange::AddFootprint { footprint } => {
+                    self.report_unlisted_layers(board, &footprint.reference, footprint);
+                }
+                EcoChange::ChangeFootprint {
+                    reference, with, ..
+                } => self.report_unlisted_layers(board, reference, with),
+                _ => {}
+            }
+        }
+        Ok(())
     }
 
     /// Execute did not run: Validate's line says why (a headless run ends).

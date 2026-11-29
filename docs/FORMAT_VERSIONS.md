@@ -12,7 +12,7 @@ format declares only its own table row below.
   `.snxfpt`, `.snxsch`, `.snxpcb`, `.snxprj`, `.snxnbk` and `.snxlib`: each writes the lowest token the content needs. A
   library stays `snxlib/2`, byte for byte, and writes `snxlib/2.1` while a
   manufacturer part carries a hand-entered stock or lifecycle (#3046). A
-  symbol file without polygons, De Morgan bodies or the `v4` shapes (table below) stays `snxsym/v1`; a
+  symbol file without polygons, De Morgan bodies, the `v4` shapes or a No fill shape (table below) stays `snxsym/v1`; a
   schematic stays `snxsch/1.1`, byte for byte, unless a No-ERC directive
   names the rules it silences, which writes `snxsch/1.2` (#1699), or it holds
   any Schematic Refinement content (a harness object, a union, a Bezier,
@@ -21,7 +21,9 @@ format declares only its own table row below.
   `snxsch/1.3` (`docs/architecture/snxsch-refinement-objects.md`), or a bus
   with its own width or colour, which writes `snxsch/1.4`
   (`docs/architecture/snxsch-wire-color.md`), or an ellipse, elliptical arc
-  or round rectangle drawing (#1267), which writes `snxsch/1.5`. A board
+  or round rectangle drawing (#1267), which writes `snxsch/1.5`, or an
+  embedded library body with a shape marked No fill, which writes
+  `snxsch/1.7` (#2511). A board
   stays `snxpcb/1.4`, byte for byte, writes `snxpcb/1.5` when a layer has a
   colour of its own, `snxpcb/1.6` when it has rooms (#2457) and `snxpcb/1.8`
   when its stackup has a name (#2833), a board sketch pattern repeats a baked
@@ -40,16 +42,21 @@ format declares only its own table row below.
   with corners other than Sharp (#2598), and `snxpcb/1.14` when a board
   sketch cutout is a pocket with a depth or a bottom side (#2595). A
   footprint file writes `snxfpt/1.5` for any of the 1.5 content listed in
-  its row below and `snxfpt/1.6` for such a pocket. A sheet saved as part
-  of its project writes `snxsch/1.6` with its library symbol bodies left in
-  the project's table (#2212). A project stays `snxprj/1`, byte for
+  its row below, `snxfpt/1.6` for such a pocket, `snxfpt/1.7` when a
+  footprint has graphics on other board layers (#3133), and `snxfpt/1.8`
+  when a footprint sketch has a suppressed constraint (#2687). A sheet saved
+  as part of its project writes `snxsch/1.6` with its library symbol bodies
+  left in the project's table (#2212). A project stays `snxprj/1`, byte for
   byte, writes `snxprj/1.1` when it has variant settings and `snxprj/1.3`
   when it holds library symbol bodies. A build that
-  reads only the lower token opens such a sheet or board read-only, with one
-  exception: a build that reads up to `snxsch/1.4` has no curve drawing
+  reads only the lower token opens such a sheet or board read-only, with two
+  exceptions. A build that reads up to `snxsch/1.4` has no curve drawing
   type, so it refuses a sheet that holds a curve drawing outright, a 1.5
   sheet or a 1.6 project sheet with curves alike (see `snxsch/1.5` below);
-  nothing is read or overwritten either way. A project
+  nothing is read or overwritten either way. And `snxsch/1.7` and
+  `snxfpt/1.7` / `1.8` shipped before the 1.6 they are numbered after: a
+  build that reads them but not 1.6 refuses a 1.6 file by name (see
+  "Numbers this build skips"). A project
   is different: a released build refuses a `snxprj/1.1` project on load; see
   the `.snxprj` variant settings row below.
 - **Load** reads every token in the format's readable list. `snxsch/1` and
@@ -83,7 +90,8 @@ format declares only its own table row below.
 | File | Writes | Reads | Newer minor | No token |
 |---|---|---|---|---|
 | `.snxsch` | `snxsch/1.1`, `1.2` with a No-ERC rule list, `1.3` with Schematic Refinement content, `1.4` with a bus's own width or colour, `1.5` with a curve drawing (an ellipse, elliptical arc or round rectangle, #1267), whatever else it holds | `snxsch/1`, `1.1`, `1.2`, `1.3`, `1.4`, `1.5` | opens read-only | refused |
-| `.snxsch`, sheet of a project | `snxsch/1.6` when the sheet is saved as part of its project, holds at least one library symbol body and the project file on disk holds every one of them (#2212; DECISIONS 2026-11-27): the bodies are left out, each symbol names its body by `body_ref` and the manifest's `body_table` names the `.snxprj`, relative to the sheet's folder (`format::BodyStorage::Project`). Otherwise, and for a standalone sheet, the tokens above with the bodies embedded, byte for byte. A 1.6 sheet with a part, read without its project, stays read-only, its parts drawn as missing bodies; one with no part needs nothing from it and opens for editing. A build that reads up to 1.5 would draw every part without pins | adds `snxsch/1.6` | opens read-only | refused |
+| `.snxsch`, sheet of a project | `snxsch/1.6` when the sheet is saved as part of its project, holds at least one library symbol body and the project file on disk holds every one of them (#2212; DECISIONS 2026-11-27): the bodies are left out, each symbol names its body by `body_ref` and the manifest's `body_table` names the `.snxprj`, relative to the sheet's folder (`format::BodyStorage::Project`). Otherwise, and for a standalone sheet, the tokens above with the bodies embedded, byte for byte. A 1.6 sheet with a part, read without its project, stays read-only, its parts drawn as missing bodies; one with no part needs nothing from it and opens for editing. A build that reads up to 1.5 would draw every part without pins, and a build that reads 1.7 but not 1.6 refuses the sheet by name | adds `snxsch/1.6` | opens read-only | refused |
+| `.snxsch`, explicit No fill | `snxsch/1.7` while an embedded library body has a shape marked No fill (`authored_fill = "no_fill"` on a `lib_symbols` graphic, #2511; `format::sch_token`; DECISIONS 2026-11-27), whatever else the sheet holds; else the tokens above, byte for byte. A build before it would give the shape the default body fill. A shape's own fill colour (`authored_fill = { color = [r, g, b, a] }`, #2512) takes no token: an older build reads the shape as filled, draws the theme fill and drops the colour on save. Numbered after the `1.5` (curves) and `1.6` (project bodies, #2212); 1.6 landed after 1.7 shipped, so a build that reads 1.7 but not 1.6 refuses a 1.6 sheet by name rather than opening it read-only | adds `snxsch/1.7` | opens read-only | refused |
 | `.snxpcb` | `snxpcb/1.4`; `1.5` with layer colours; `1.6` with rooms | `snxpcb/1` to `snxpcb/1.6` | opens read-only | refused |
 | `.snxpcb`, board sketch targets | `snxpcb/1.7` while the board sketch carries a slot, pour, mechanical drawing or component anchor (decision 2, 2026-11-20), or a reference dimension, pattern link, pattern mirror or pad override (decisions 5, 9, 10), rooms or not; else the token above, byte for byte | adds `snxpcb/1.7` | opens read-only | refused |
 | `.snxpcb`, stackup name, patterned targets, numbering sweep | `snxpcb/1.8` while `[stackup]` carries `stack_name` (mockup row 105, #2833), an array or mirror repeats a baked target (a source on or connected to one; #2517), or an array's numbering sweep is not row by row (mockup row 126), whatever else the board holds; else the tokens above, byte for byte | adds `snxpcb/1.8` | opens read-only | refused |
@@ -110,8 +118,10 @@ format declares only its own table row below.
 | `.snxfpt`, embedded 3D models | `snxfpt/1.4` while the file embeds a STEP model a footprint attaches (`[[models]]`, #3107/#3108; DECISIONS 2026-11-26), whatever else it holds; else the tokens above, byte for byte, and removing the last model writes the lower token again. A 1.3 build would ignore the section and drop the models on save | `snxfpt/1.4`, as above | refused | refused |
 | `.snxfpt`, 1.5 content | `snxfpt/1.5` while the file holds any 1.5 content, whatever else it holds (models included): a sketch linear pattern with a suppression list (`depopulation`, `SketchData::has_linear_suppression`, #2688; DECISIONS 2026-11-27), or a sketch pour with corners other than Sharp (`corners`, `SketchData::has_pour_corners`, #2598; DECISIONS 2026-11-27; a `corner_size` alone, with Sharp corners, shapes nothing and raises nothing). One rule lists every 1.5 trigger (`FootprintFile::needs_1_5`), so later 1.5 content joins it rather than taking a new token. Else the tokens above, byte for byte, and restoring the last suppressed instance or setting the last pour back to Sharp writes the lower token again. A 1.4 build would bake the suppressed pads and drop the list, or bake the pour sharp and drop its corners, on save, so it refuses the file by name | adds `snxfpt/1.5` | refused | refused |
 | `.snxfpt`, pocket depth | `snxfpt/1.6` while a cutout is a pocket with a depth or a bottom side: the baked `[[footprints.cutouts]]` entry's `depth_mm` / `side` or the sketch attribute's `depth_expr` / `side` (#2595; DECISIONS 2026-11-27), whatever else the file holds; else the tokens above, byte for byte, and removing the last depth writes the lower token again. A 1.5 build would drop them on save and cut the pocket through | adds `snxfpt/1.6` | refused | refused |
+| `.snxfpt`, other-layer graphics | `snxfpt/1.7` while any footprint has a graphic in `layer_graphics`, the list for graphics on board layers other than the silkscreen and fabrication lists (mechanical, assembly, courtyard, documentation; each keyed by the board's own layer id, #3133; DECISIONS 2026-11-27), whatever else the file holds (1.5 content and models included). One rule lists every 1.7 trigger (`FootprintFile::needs_1_7`). Else the tokens above, byte for byte: no migration, the four silkscreen and fabrication lists stay as they are, and removing the last such graphic writes the lower token again. A 1.5 build would ignore the list and drop the graphics on save, so it refuses the file by name. `snxfpt/1.6` is the pocket-depth token (#2595), which landed after 1.7 shipped: a build that reads 1.7 but not 1.6 refuses a 1.6 file by name | adds `snxfpt/1.7` | refused | refused |
+| `.snxfpt`, suppressed constraint | `snxfpt/1.8` while any footprint sketch has a suppressed constraint (`suppressed = true` on the constraint, written only while set; `SketchData::has_suppressed_constraint`, #2687; DECISIONS 2026-11-28), whatever else the file holds (1.7 and 1.5 content and models included). One rule lists every 1.8 trigger (`FootprintFile::needs_1_8`), checked before `needs_1_7`. Else the tokens above, byte for byte: no migration, and switching the last suppressed constraint on again writes the lower token again. A 1.7 build would solve and bake the constraint and drop the flag on save, so it refuses the file by name. A board sketch does not store the flag: the `[board_sketch]` section strips it on read and never writes it, so `.snxpcb` keeps its token | adds `snxfpt/1.8` | refused | refused |
 | `.snxblk`, block diagram | `snxblk/1` (mockup row 171, #2796; `docs/architecture/snxblk-format.md`) | `snxblk/1` | opens read-only | refused |
-| `.snxsym` | `snxsym/v1`, `v2` or `v3` by content; `v4` while any graphic is a Bezier, Pie Chart, Elliptical Arc or Round Rectangle (#2838), whatever else it holds | `snxsym/v1`, `v2`, `v3`, `v4` | refused | refused |
+| `.snxsym` | `snxsym/v1`, `v2` or `v3` by content; `v4` while any graphic is a Bezier, Pie Chart, Elliptical Arc or Round Rectangle (#2838); `v5` while any graphic is marked No fill (`unfilled = true`, #2511; DECISIONS 2026-11-27), whatever else it holds; else the tokens before, byte for byte. A v4 build refuses a v5 file by name; it would otherwise give the shape the default body fill and drop the key on save | `snxsym/v1` to `v5` | refused | refused |
 | `.snxsim` | `snxsim/v1` | `snxsim/v1` | refused | refused |
 | `.snxnbk`, Design Notebook | `snxnbk/1`, the lowest its content needs: the `format` key of the TOML header between the file's two `+++` lines (`signex_notebook::NOTEBOOK_FORMAT`; mockup rows 195-202, #2795). The header also stores each reference's id; there is no sidecar file. A file saved with no change is written back byte for byte, header text included; a file with no header keeps none until it stores a reference id. Chapter files a notebook `#include`s are `.snxnbk` files with their own header | `snxnbk/1` | opens read-only | read as `snxnbk/1` |
 | `.snxnbk`, Python cells | `snxnbk/1`, unchanged: a `#python(label: "...")[```python ... ```]` cell is plain Typst over the bundled package (mockup row 200, `docs/NOTEBOOK_CELLS.md`) | `snxnbk/1` | as above | as above |
@@ -164,7 +174,12 @@ waivers (#3066), a change that lands on its own. It is not in this build's
 readable list, so a project that carries it is refused by name, never read
 as something it is not. `snxsch/1.5` (curve drawings, #1267), `snxpcb/1.13`
 and `snxfpt/1.5` (linear suppression and sketch pour corners, #2688, #2598)
-are this build's own tokens, each in its row above. Each of the project
+are this build's own tokens, each in its row above. `snxsch/1.7` and
+`snxfpt/1.7` / `1.8` shipped before the `1.6` below them landed, so a build
+that reads them but not 1.6 refuses a 1.6 file by name. Open point: a
+footprint file with a pocket and 1.7 or 1.8 content is written as 1.7 or
+1.8, which such a build reads as its own and would save without the pocket
+depth. Each of the project
 bodies and pocket tokens is set by one constant
 (`SNXSCH_FORMAT_PROJECT_BODIES`, `SNXPRJ_FORMAT_LIB_SYMBOLS`,
 `SNXPCB_FORMAT_POCKETS`, `SNXFPT_FORMAT_POCKETS`).

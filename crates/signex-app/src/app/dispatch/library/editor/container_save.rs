@@ -31,6 +31,10 @@ pub(super) struct SaveOptions {
     /// Read a `.snxsym` on disk leniently and write the repair: only the
     /// person's Save of a draft that opened repaired (#3129).
     pub write_repair: bool,
+    /// Write over another writer's change to a primitive this editor changed
+    /// too: the conflict card's Overwrite (#3197). Otherwise such a merge
+    /// writes nothing and reports the conflict.
+    pub overwrite_their_changes: bool,
 }
 
 /// Outcome of a container save.
@@ -41,6 +45,18 @@ pub(super) struct ContainerSave {
     /// The embedded models of the written footprint file (#3107); empty for
     /// a symbol file.
     pub models: signex_library::EmbeddedModels,
+    /// Another writer changed a primitive this editor changed too
+    /// (`merge.overwritten`), and nothing was written (#3197).
+    pub conflicted: bool,
+}
+
+/// Whether a merge must stop for the conflict card instead of writing: it
+/// would replace another writer's change to a primitive this editor changed
+/// too (#3197). Siblings changed only on disk merge and are no conflict.
+fn stops_for_conflict(options: SaveOptions, merge: &ContainerMerge) -> bool {
+    options.mode == ContainerWrite::Merge
+        && !options.overwrite_their_changes
+        && !merge.overwritten.is_empty()
 }
 
 fn rewrite_primitive_file(
@@ -73,6 +89,7 @@ pub(super) fn save_symbol_container(
 ) -> Result<ContainerSave, LibraryError> {
     let mut merge = ContainerMerge::default();
     let mut versions = std::collections::HashMap::new();
+    let mut conflicted = false;
     rewrite_primitive_file(library, path, commit_message, &mut |current| {
         let whole = || {
             (
@@ -112,6 +129,10 @@ pub(super) fn save_symbol_container(
         if merge.is_empty() {
             return Ok(None);
         }
+        conflicted = stops_for_conflict(options, &merge);
+        if conflicted {
+            return Ok(None);
+        }
         // Bump the primitives this save changed in the same write, so
         // the file never holds an edit at its old version (#832).
         if options.bump_versions {
@@ -125,6 +146,7 @@ pub(super) fn save_symbol_container(
         merge,
         versions,
         models: Default::default(),
+        conflicted,
     })
 }
 
@@ -140,6 +162,7 @@ pub(super) fn save_footprint_container(
     let mut merge = ContainerMerge::default();
     let mut versions = std::collections::HashMap::new();
     let mut models = signex_library::EmbeddedModels::default();
+    let mut conflicted = false;
     rewrite_primitive_file(library, path, commit_message, &mut |current| {
         let whole = || {
             (
@@ -163,6 +186,10 @@ pub(super) fn save_footprint_container(
         if merge.is_empty() {
             return Ok(None);
         }
+        conflicted = stops_for_conflict(options, &merge);
+        if conflicted {
+            return Ok(None);
+        }
         // Bump the primitives this save changed in the same write, so
         // the file never holds an edit at its old version (#832).
         if options.bump_versions {
@@ -183,6 +210,7 @@ pub(super) fn save_footprint_container(
         merge,
         versions,
         models,
+        conflicted,
     })
 }
 
@@ -265,8 +293,8 @@ fn would_be_empty(kind: &str) -> LibraryError {
 }
 
 /// Tell the user which primitives this save replaced or deleted after
-/// another window had changed them. The editor's version wins: it is what
-/// the user just saved.
+/// another window had changed them: the save the conflict card's Overwrite
+/// ran, where the editor's version wins (#3197).
 pub(super) fn report_overwritten(path: &std::path::Path, replaced: &[String], deleted: &[String]) {
     for (names, done) in [(replaced, "replaced"), (deleted, "deleted")] {
         if names.is_empty() {

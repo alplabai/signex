@@ -35,6 +35,7 @@ define_ids! {
     FILE_DIALOG_PLACE_DESIGN_BLOCK = "file-dialog-place-design-block";
     FILE_DIALOG_IMPORT_GRAPHICS = "file-dialog-import-graphics";
     FILE_DIALOG_PLACE_SNIPPET = "file-dialog-place-snippet";
+    FILE_DIALOG_ATTACH_STEP = "file-dialog-attach-step";
     FILE_FILTER_PROJECT = "file-filter-project";
     FILE_FILTER_SCHEMATIC = "file-filter-schematic";
     FILE_FILTER_PCB = "file-filter-pcb";

@@ -406,6 +406,12 @@ display text. Existing examples:
 
 - menu labels use `shortcut_for` in `menu_bar/mod.rs`
 - context menus use `keymap_shortcut_label` (`app/view/context_menu/items.rs`)
+- the symbol editor canvas menu shows, for each keyed row, the one-stroke
+  binding of its command (`rotate_counterclockwise`, `mirror_x`,
+  `move_selection_xy`, `select_all`, `delete_selection`), and while the main
+  window shows a symbol editor that stroke runs the row
+  (`dispatch/input/symbol_editor_keys.rs`, #2602); a held key runs it once.
+  The canvas's own `Space`, `Ctrl+A` and `Delete` keys still act first.
 
 A command the active profile does not bind, or has unbound, shows no
 shortcut hint. The hardcoded fallback text in the menu bar applies only when

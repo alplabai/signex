@@ -24,6 +24,7 @@ pub(crate) fn graphic(kind: SymbolGraphicKind, part_number: u8, body_style: u8) 
         fill: None,
         part_number,
         body_style,
+        unfilled: false,
     }
 }
 

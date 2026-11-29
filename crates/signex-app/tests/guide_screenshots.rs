@@ -174,6 +174,7 @@ fn sheet() -> SchematicSheet {
             width: 0.254,
             fill: signex_types::schematic::FillType::None,
         },
+        authored_fill: None,
     });
     lib.pins.push(pin(5.08, 90.0, "1"));
     lib.pins.push(pin(-5.08, 270.0, "2"));

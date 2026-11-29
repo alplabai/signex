@@ -1,4 +1,5 @@
-//! The unit picker of a typed measurement editor.
+//! The units a measurement can pick, for the Unit section of the unit
+//! menu ([`super::unit_menu`], mockup row 139).
 //!
 //! Users never type a unit: it comes from the class template where one
 //! is set, otherwise from this list ([`Unit::STANDARD`], labelled with the
@@ -6,10 +7,7 @@
 //! not know ([`Unit::Other`]) is not in the list; the editors show it as a
 //! read-only label and keep it as written.
 
-use iced::Element;
-use iced::widget::{Widget, pick_list};
 use signex_types::quantity::Unit;
-use signex_widgets::dropdown_style::GraphiteDropdown as _;
 
 /// One entry: a standard unit, or `None` for "no unit" (a plain value).
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -24,7 +22,7 @@ impl std::fmt::Display for UnitChoice {
     }
 }
 
-/// The picker's entries: every standard unit, preceded by "no unit" when
+/// The menu's unit entries: every standard unit, preceded by "no unit" when
 /// `allow_none`.
 pub(crate) fn unit_choices(allow_none: bool) -> Vec<UnitChoice> {
     let none = allow_none.then_some(UnitChoice(None));
@@ -34,7 +32,7 @@ pub(crate) fn unit_choices(allow_none: bool) -> Vec<UnitChoice> {
 }
 
 /// Read a stored unit token for an editor. `Ok(None)` is no unit,
-/// `Ok(Some(_))` a standard unit the picker can show, `Err(raw)` an
+/// `Ok(Some(_))` a standard unit the menu can show, `Err(raw)` an
 /// unknown unit string to show read-only and keep untouched.
 pub(crate) fn unit_of_token(token: &str) -> Result<Option<Unit>, &str> {
     let token = token.trim();
@@ -42,24 +40,6 @@ pub(crate) fn unit_of_token(token: &str) -> Result<Option<Unit>, &str> {
         return Ok(None);
     }
     Unit::from_alias(token).map(Some).ok_or(token)
-}
-
-/// The picker, with `selected` shown. `on_pick` gets the unit's canonical
-/// token (`"ohm"`), or an empty string for "no unit".
-pub(crate) fn unit_picker<'a, M: Clone + 'a>(
-    selected: Option<Unit>,
-    allow_none: bool,
-    on_pick: impl Fn(String) -> M + 'a,
-) -> Element<'a, M> {
-    pick_list(
-        Some(UnitChoice(selected)),
-        unit_choices(allow_none),
-        UnitChoice::to_string,
-    )
-    .graphite()
-    .on_select(move |c: UnitChoice| on_pick(c.0.map(|u| u.token().to_string()).unwrap_or_default()))
-    .padding([3, 6])
-    .boxed()
 }
 
 /// A one-line notice when a free parameter's unit changed: the number is
@@ -88,7 +68,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_picker_offers_every_standard_unit_with_its_glyph() {
+    fn the_menu_offers_every_standard_unit_with_its_glyph() {
         let labels: Vec<String> = unit_choices(true).iter().map(|c| c.to_string()).collect();
         assert_eq!(labels[0], "\u{2014}");
         assert!(labels.contains(&"Ω".to_string()));
@@ -124,7 +104,7 @@ mod tests {
     }
 
     #[test]
-    fn an_unknown_token_is_not_a_picker_unit() {
+    fn an_unknown_token_is_not_a_menu_unit() {
         assert_eq!(unit_of_token(""), Ok(None));
         assert_eq!(unit_of_token("kΩ"), Err("kΩ"));
         assert_eq!(unit_of_token("furlong"), Err("furlong"));

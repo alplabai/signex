@@ -178,6 +178,7 @@ fn legacy_recovery_on_an_unsolvable_sketch_marks_and_removes_nothing() {
             p2,
             target: DimTarget::Literal(mm),
         },
+        suppressed: false,
     };
     let sketch = fp.sketch.as_mut().unwrap();
     sketch.constraints = vec![conflict(1.0), conflict(2.0)];

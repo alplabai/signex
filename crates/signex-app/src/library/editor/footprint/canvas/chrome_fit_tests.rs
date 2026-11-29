@@ -36,6 +36,7 @@ fn canvas_for<'a>(
         silk_f: &[],
         silk_b: &[],
         generated_silk: &[],
+        layer_graphics: &[],
         zoom_step: 1.1,
         trackpad_pan: false,
         wheel_mode: Default::default(),
@@ -127,7 +128,7 @@ fn a_pending_fit_keeps_content_clear_of_the_chrome_too() {
 fn a_pending_fit_with_a_target_frames_the_target() {
     let mut state = tall_footprint();
     state.fit_pending = true;
-    state.fit_target_mm = Some((20.0, 30.0, 40.0, 50.0));
+    state.sketch_overlay.frame_mm = Some((20.0, 30.0, 40.0, 50.0));
     let cache = canvas::Cache::new();
     let fpc = canvas_for(&state, &cache);
     let mut cstate = FootprintCanvasState::with_view(5.0, Point::ORIGIN);
@@ -267,4 +268,47 @@ fn a_fit_clears_a_pending_zoom() {
     redraw(&fpc, &mut cstate);
     assert!(fpc.apply_pending_zoom(&mut cstate, BOUNDS).is_none());
     assert_eq!(cstate.scale, fitted);
+}
+
+/// #3133: Fit to Window frames the graphics on other board layers too, both
+/// the first fit and a pending one.
+#[test]
+fn a_fit_frames_the_graphics_on_other_layers() {
+    use signex_library::primitive::footprint::{FpGraphic, FpGraphicKind, FpLayerGraphic};
+    use signex_types::pcb_layer::{MechanicalLayer, PcbLayer};
+
+    let mut state = tall_footprint();
+    let far = FpLayerGraphic::new(
+        PcbLayer::Mechanical(MechanicalLayer::new(1).unwrap()),
+        FpGraphic::drawn(
+            FpGraphicKind::Line {
+                from: [-20.0, 0.0],
+                to: [20.0, 0.0],
+            },
+            0.1,
+            false,
+        ),
+    );
+    let graphics = [far];
+    let cache = canvas::Cache::new();
+    let inside = |cstate: &FootprintCanvasState| {
+        let (left, right) = (
+            cstate.world_to_screen((-20.0, 0.0)),
+            cstate.world_to_screen((20.0, 0.0)),
+        );
+        left.x >= -0.5 && right.x <= BOUNDS.width + 0.5
+    };
+    let mut fpc = canvas_for(&state, &cache);
+    fpc.layer_graphics = &graphics;
+    let mut cstate = FootprintCanvasState::default();
+    redraw(&fpc, &mut cstate);
+    assert!(inside(&cstate), "the first fit frames the line");
+
+    state.fit_pending = true;
+    let mut fpc = canvas_for(&state, &cache);
+    fpc.layer_graphics = &graphics;
+    let mut cstate = FootprintCanvasState::with_view(50.0, Point::ORIGIN);
+    assert!(!inside(&cstate), "the line starts out of view");
+    fpc.apply_pending_fit(&mut cstate, BOUNDS);
+    assert!(inside(&cstate), "a pending fit frames it");
 }

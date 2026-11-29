@@ -14,11 +14,11 @@ fn snxsch_accepts_current_and_newer_minor_rejects_other_major() {
     let cur = SnxSchematic::parse(&format!("format = \"snxsch/1\"\n{SCH_ID}")).unwrap();
     assert!(!cur.is_from_newer_minor());
 
-    let newer = SnxSchematic::parse(&format!("format = \"snxsch/1.7\"\n{SCH_ID}")).unwrap();
+    let newer = SnxSchematic::parse(&format!("format = \"snxsch/1.9\"\n{SCH_ID}")).unwrap();
     assert!(newer.is_from_newer_minor());
     // Saving would drop content this build cannot represent: refused.
     let err = newer.write_string().unwrap_err();
-    assert!(err.to_string().contains("snxsch/1.7"), "{err}");
+    assert!(err.to_string().contains("snxsch/1.9"), "{err}");
     // Even re-wrapped (as the engine does), the source is remembered.
     assert!(
         SnxSchematic::new(newer.sheet.clone())
@@ -249,7 +249,7 @@ fn snxpcb_non_contiguous_layer_ids_round_trip() {
 fn newer_minor_sheet_is_read_only() {
     let cur = SnxSchematic::parse(&format!("format = \"snxsch/1\"\n{SCH_ID}")).unwrap();
     assert!(!cur.sheet.is_read_only());
-    let newer = SnxSchematic::parse(&format!("format = \"snxsch/1.7\"\n{SCH_ID}")).unwrap();
+    let newer = SnxSchematic::parse(&format!("format = \"snxsch/1.9\"\n{SCH_ID}")).unwrap();
     assert!(newer.sheet.is_read_only());
     // Re-wrapped (as the engine does), the sheet still says read-only.
     assert!(SnxSchematic::new(newer.sheet).is_from_newer_minor());
@@ -343,14 +343,21 @@ fn a_sheet_and_a_board_keep_their_uuid_across_write_and_parse() {
 }
 
 /// Schematic Refinement content writes `snxsch/1.3`: this build reads and
-/// edits a 1.3 file, a 1.7 file opens read-only and every save of it is
-/// refused, and a build that knew only 1.2 sees 1.3 as a newer minor. 1.5 is
-/// this build's own curve-drawing token (#1267) and 1.6 its project-bodies
-/// token (#2212).
+/// edits a 1.3 file, a newer minor (1.9, above every token this build
+/// writes) opens read-only and every save of it is refused, and a build that
+/// knew only 1.2 sees 1.3 as a newer minor. 1.5 (curves, #1267), 1.6
+/// (project bodies, #2212) and 1.7 (explicit No fill, #2511) are this
+/// build's own tokens.
 #[test]
-fn snxsch_1_3_is_read_and_1_7_opens_read_only() {
-    assert_eq!(SNXSCH_VERSION.current, SNXSCH_FORMAT_PROJECT_BODIES);
-    assert!(SNXSCH_VERSION.readable.contains(&SNXSCH_FORMAT_CURVES));
+fn snxsch_1_3_is_read_and_a_newer_minor_opens_read_only() {
+    assert_eq!(SNXSCH_VERSION.current, SNXSCH_FORMAT_EXPLICIT_NO_FILL);
+    for own in [
+        SNXSCH_FORMAT_CURVES,
+        SNXSCH_FORMAT_PROJECT_BODIES,
+        SNXSCH_FORMAT_EXPLICIT_NO_FILL,
+    ] {
+        assert!(SNXSCH_VERSION.readable.contains(&own), "{own}");
+    }
     assert!(SNXSCH_VERSION.readable.contains(&"snxsch/1.3"));
     let file = SnxSchematic::parse(&format!("format = \"snxsch/1.3\"\n{SCH_ID}")).unwrap();
     assert!(!file.is_from_newer_minor());
@@ -359,11 +366,11 @@ fn snxsch_1_3_is_read_and_1_7_opens_read_only() {
     let out = file.write_string().unwrap();
     assert!(out.starts_with("format = \"snxsch/1.1\""), "{out}");
 
-    let newer = SnxSchematic::parse(&format!("format = \"snxsch/1.7\"\n{SCH_ID}")).unwrap();
+    let newer = SnxSchematic::parse(&format!("format = \"snxsch/1.9\"\n{SCH_ID}")).unwrap();
     assert!(newer.is_from_newer_minor());
     assert!(newer.sheet.is_read_only());
     let err = newer.write_string().unwrap_err();
-    assert!(err.to_string().contains("snxsch/1.7"), "{err}");
+    assert!(err.to_string().contains("snxsch/1.9"), "{err}");
     assert!(
         SnxSchematic::new(newer.sheet.clone())
             .write_string()
@@ -382,4 +389,36 @@ fn snxsch_1_3_is_read_and_1_7_opens_read_only() {
     );
     assert!(one_two.is_newer_minor(SNXSCH_FORMAT_REFINEMENT));
     assert!(one_two.refuse_save(SNXSCH_FORMAT_REFINEMENT).is_err());
+}
+
+/// `snxsch/1.6` (project bodies, #2212) landed after the 1.7 of explicit No
+/// fill shipped. This build reads it as its own token. A build that reads
+/// 1.7 but not 1.6 (the policy before #2212 merged) refuses a 1.6 sheet by
+/// name rather than opening it read-only, so it never writes over a sheet
+/// whose bodies are in its project.
+#[test]
+fn snxsch_1_6_is_read_here_and_refused_by_a_build_without_it() {
+    assert!(SNXSCH_VERSION.readable.contains(&"snxsch/1.6"));
+    assert!(!SNXSCH_VERSION.is_newer_minor("snxsch/1.6"));
+    let file = SnxSchematic::parse(&format!("format = \"snxsch/1.6\"\n{SCH_ID}"))
+        .expect("1.6 is this build's own");
+    assert!(!file.is_from_newer_minor());
+    let without_1_6 = FormatVersion {
+        current: SNXSCH_FORMAT_EXPLICIT_NO_FILL,
+        readable: &[
+            "snxsch/1",
+            SNXSCH_FORMAT_V1,
+            SNXSCH_FORMAT_NO_ERC_RULES,
+            SNXSCH_FORMAT_REFINEMENT,
+            SNXSCH_FORMAT_BUS_STYLE,
+            SNXSCH_FORMAT_CURVES,
+            SNXSCH_FORMAT_EXPLICIT_NO_FILL,
+        ],
+        ..SNXSCH_VERSION
+    };
+    let err = without_1_6
+        .read(Some("snxsch/1.6"))
+        .expect_err("1.6 is refused there");
+    assert!(err.to_string().contains("snxsch/1.6"), "{err}");
+    assert!(!without_1_6.is_newer_minor("snxsch/1.6"));
 }

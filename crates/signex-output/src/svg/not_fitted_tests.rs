@@ -22,6 +22,7 @@ fn page(dnp: bool) -> SheetSnapshot {
             width: 0.25,
             fill: FillType::None,
         },
+        authored_fill: None,
     });
     let mut schematic = SchematicSheet {
         paper_size: "A4".to_string(),

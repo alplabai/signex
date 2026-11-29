@@ -1,13 +1,14 @@
 //! Which body shapes take the default body fill.
 
 use super::*;
-use crate::schematic::{HAlign, LibGraphic, VAlign};
+use crate::schematic::{AuthoredFill, HAlign, LibGraphic, VAlign};
 
 fn graphic(graphic: Graphic) -> LibGraphic {
     LibGraphic {
         unit: 0,
         body_style: 1,
         graphic,
+        authored_fill: None,
     }
 }
 
@@ -119,4 +120,14 @@ fn a_power_port_or_a_missing_library_takes_no_fill() {
     };
     assert!(default_body_fill_shapes(Some(&lib), &port).is_empty());
     assert!(default_body_fill_shapes(None, &placed()).is_empty());
+}
+
+/// #2511: a shape the Symbol Editor marked No fill stays unfilled; an unset
+/// one beside it still takes the default fill.
+#[test]
+fn an_explicit_no_fill_stays_unfilled() {
+    let mut lib = lib_of(vec![rect(FillType::None), rect(FillType::None)]);
+    lib.graphics[0].authored_fill = Some(AuthoredFill::NoFill);
+    let shapes = default_body_fill_shapes(Some(&lib), &placed());
+    assert_eq!(shapes.len(), 1, "only the unset rectangle: {shapes:?}");
 }

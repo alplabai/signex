@@ -60,6 +60,15 @@ pub enum RestoreFailure {
     NotReloaded { why: String, unreadable: bool },
 }
 
+impl RestoreFailure {
+    /// The reason in a sentence, after the file name.
+    pub fn reason(&self) -> String {
+        match self {
+            Self::NotRestored(why) | Self::NotReloaded { why, .. } => why.clone(),
+        }
+    }
+}
+
 /// Everything the worker needs, as owned data.
 pub struct RestoreJob {
     pub project_root: PathBuf,
@@ -141,22 +150,37 @@ pub(crate) fn read_back(
             let parsed = signex_types::format::SnxPcb::parse(&text).map_err(unparsable)?;
             Ok(RestoreJobDocument::Pcb(Box::new(parsed.board)))
         }
+        RestoreKind::Footprint | RestoreKind::Symbol => {
+            let bytes = std::fs::read(path).map_err(unreadable)?;
+            parse_primitive(kind, &bytes)
+        }
+        RestoreKind::Library => Ok(RestoreJobDocument::Library),
+    }
+}
+
+/// A symbol or footprint file's `bytes`, parsed as a restore or a
+/// disk-conflict Reload (#3197) installs them. `kind` is `Symbol` or
+/// `Footprint`; any other kind is refused.
+pub(crate) fn parse_primitive(
+    kind: RestoreKind,
+    bytes: &[u8],
+) -> Result<RestoreJobDocument, RestoreFailure> {
+    match kind {
         RestoreKind::Footprint => {
-            let text = std::fs::read_to_string(path).map_err(unreadable)?;
-            let file = signex_library::FootprintFile::from_toml_str(&text).map_err(unparsable)?;
+            let text = std::str::from_utf8(bytes).map_err(unreadable)?;
+            let file = signex_library::FootprintFile::from_toml_str(text).map_err(unparsable)?;
             if file.footprints.is_empty() {
                 return Err(empty("footprints"));
             }
             Ok(RestoreJobDocument::Footprint(Box::new(file)))
         }
         RestoreKind::Symbol => {
-            let bytes = std::fs::read(path).map_err(unreadable)?;
-            let file = signex_library::SymbolFile::from_bytes(&bytes).map_err(unparsable)?;
+            let file = signex_library::SymbolFile::from_bytes(bytes).map_err(unparsable)?;
             if file.symbols.is_empty() {
                 return Err(empty("symbols"));
             }
             Ok(RestoreJobDocument::Symbol(Box::new(file)))
         }
-        RestoreKind::Library => Ok(RestoreJobDocument::Library),
+        _ => Err(unparsable(format!("{kind:?} is not a symbol or footprint"))),
     }
 }

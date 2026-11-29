@@ -38,6 +38,8 @@ define_ids! {
     NOTICE_DISK_CHANGED_SAVE_AS = "notice-disk-changed-save-as";
     NOTICE_DISK_CHANGED_OVERWRITE = "notice-disk-changed-overwrite";
     NOTICE_DISK_CHANGED_RELOAD = "notice-disk-changed-reload";
+    NOTICE_DISK_CHANGED_PRIMITIVE = "notice-disk-changed-primitive";
+    NOTICE_DISK_CHANGED_OVERWRITE_PRIMITIVE = "notice-disk-changed-overwrite-primitive";
     NOTICE_DISK_MISSING = "notice-disk-missing";
     NOTICE_DISK_FOLDER_MISSING = "notice-disk-folder-missing";
     NOTICE_ROW_NOT_SAVED = "notice-row-not-saved";

@@ -180,6 +180,9 @@ impl FootprintCanvas<'_> {
         if let Some(a) = self.try_silk_select(cstate, world) {
             return Some(a);
         }
+        if let Some(a) = self.try_layer_graphic_select(cstate, world) {
+            return Some(a);
+        }
         self.primary_press_empty(cstate, cursor_pos, world)
     }
 

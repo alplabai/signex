@@ -5,9 +5,9 @@
 
 use iced::widget::{Space, container, row, text_input as text_input_mod};
 use iced::{Background, Border, Element, Length, Theme, Widget as _};
-use signex_i18n::Localized;
+use signex_i18n::{Localized, UserText};
 use signex_types::theme::ThemeTokens;
-use signex_widgets::{text_input, theme_ext};
+use signex_widgets::{text, text_input, theme_ext};
 
 use crate::panels::form_look::text_input_style;
 use crate::styles::{HAIRLINE, Radii};
@@ -23,17 +23,36 @@ const RADIUS: f32 = Radii::GRAPHITE.control;
 pub(crate) const NUMBER_SHARE: u16 = 3;
 pub(crate) const PICKER_SHARE: u16 = 2;
 
-/// The slot: `value` in a mono input, with `picker` (a measurement menu or
-/// a read-only label) as its right segment. `on_submit` is sent on Enter.
+/// What the number half of a slot shows and sends.
+pub(crate) struct SlotNumber<'a, M> {
+    pub value: String,
+    pub placeholder: Localized,
+    pub on_input: Box<dyn Fn(String) -> M + 'a>,
+    /// Sent on Enter.
+    pub on_submit: Option<M>,
+    /// The field's widget id, for a surface that focuses it.
+    pub id: Option<iced::widget::Id>,
+    /// A pending edit that does not parse: the slot gets the error outline.
+    pub is_refused: bool,
+}
+
+/// The slot: the number in a mono input, with `picker` (a unit menu or a
+/// read-only label) as its right segment.
 pub(crate) fn measurement_slot<'a, M: Clone + 'a>(
-    value: &str,
-    placeholder: Localized,
-    on_input: impl Fn(String) -> M + 'a,
-    on_submit: Option<M>,
+    number: SlotNumber<'a, M>,
     picker: Option<Element<'a, M>>,
     tokens: &ThemeTokens,
 ) -> Element<'a, M> {
-    let input = text_input(placeholder, value.to_string())
+    let SlotNumber {
+        value,
+        placeholder,
+        on_input,
+        on_submit,
+        id,
+        is_refused,
+    } = number;
+    let error = theme_ext::error_color(tokens);
+    let mut input = text_input(placeholder, value)
         .on_input(on_input)
         .on_submit_maybe(on_submit)
         .font(crate::fonts::iced_font_for_family(
@@ -42,11 +61,18 @@ pub(crate) fn measurement_slot<'a, M: Clone + 'a>(
         .padding([SP.xs + SP.xs, SP.s + SP.xs])
         .size(TS.body)
         .width(Length::Fill);
+    if let Some(id) = id {
+        input = input.id(id);
+    }
     let Some(picker) = picker else {
         return input
-            .style(|theme: &Theme, status| {
+            .style(move |theme: &Theme, status| {
                 let mut style = text_input_style(theme, status);
                 style.border.radius = RADIUS.into();
+                if is_refused {
+                    style.border.color = error;
+                    style.border.width = 1.0;
+                }
                 style
             })
             .boxed();
@@ -61,7 +87,11 @@ pub(crate) fn measurement_slot<'a, M: Clone + 'a>(
         }
         style
     });
-    let line = theme_ext::border_color(tokens);
+    let line = if is_refused {
+        error
+    } else {
+        theme_ext::border_color(tokens)
+    };
     let field = crate::styles::tokens::resolve(tokens).field;
     let input = input.width(Length::FillPortion(NUMBER_SHARE));
     let picker = container(picker).width(Length::FillPortion(PICKER_SHARE));
@@ -81,6 +111,22 @@ pub(crate) fn measurement_slot<'a, M: Clone + 'a>(
             ..container::Style::default()
         })
         .boxed()
+}
+
+/// A read-only right segment: a unit that takes no prefix, or one kept as
+/// written, in the muted mono of the menu face.
+pub(crate) fn unit_label<'a, M: 'a>(glyph: &str, tokens: &ThemeTokens) -> Element<'a, M> {
+    let ink4 = crate::styles::tokens::resolve(tokens).ink4;
+    container(
+        text(UserText::new(glyph.to_string()))
+            .size(TS.body)
+            .font(crate::fonts::iced_font_for_family(
+                crate::fonts::CHROME_MONO_FONT,
+            ))
+            .color(ink4),
+    )
+    .padding([SP.xs + SP.xs, SP.s + SP.xs])
+    .boxed()
 }
 
 /// The hairline between two segments of a slot.

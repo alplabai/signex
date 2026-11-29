@@ -33,6 +33,8 @@ mod chrome_fit_tests;
 #[cfg(test)]
 mod held_flip_tests;
 #[cfg(test)]
+mod layer_graphics_tests;
+#[cfg(test)]
 mod layout_keys_tests;
 #[cfg(test)]
 mod middle_zoom_tests;
@@ -51,8 +53,8 @@ mod tests;
 use draw::draw_pads_tool_preview;
 pub(crate) use draw::{
     BACKDROP_BG, BACKDROP_GRID, BackdropLook, SketchInk, draw_back_layers, draw_backdrop,
-    draw_courtyard, draw_fab, draw_origin, draw_pad_bodies, draw_pad_numbers, draw_silk,
-    footprint_bake_layers, graphite_look_for,
+    draw_courtyard, draw_fab, draw_layer_graphics, draw_origin, draw_pad_bodies, draw_pad_numbers,
+    draw_silk, footprint_bake_layers, graphite_look_for,
 };
 #[cfg(test)]
 pub(crate) use draw::{LayerInput, PadLabels, draw_pads};
@@ -306,6 +308,9 @@ pub struct FootprintCanvas<'a> {
     pub silk_b: &'a [signex_library::primitive::footprint::FpGraphic],
     /// The generated front silkscreen: drawn, never hit-tested or edited.
     pub generated_silk: &'a [signex_library::primitive::footprint::FpGraphic],
+    /// The graphics on other board layers (#3133): drawn in their board
+    /// layer's colours, never hit-tested.
+    pub layer_graphics: &'a [signex_library::primitive::footprint::FpLayerGraphic],
     /// Per-wheel-notch zoom factor — the Preferences "Zoom speed", shared
     /// with the schematic, PCB and symbol canvases.
     pub zoom_step: f32,

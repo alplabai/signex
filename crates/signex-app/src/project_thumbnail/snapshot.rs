@@ -15,7 +15,8 @@ use signex_renderer::pcb::BOARD_OUTLINE;
 use signex_types::pcb::{Footprint, Pad, PcbBoard};
 use signex_types::pcb_layer::{CopperLayer, PcbLayer, TechnicalLayer};
 use signex_types::schematic::{
-    Point, SchematicDefaults, SchematicSheet, SymbolPrimitive, arc_polyline, lower_placed_symbol,
+    PinMark, Point, SchematicDefaults, SchematicSheet, SymbolPrimitive, arc_polyline,
+    lower_placed_symbol,
 };
 
 use super::{Geometry, Ink, Primitive, Thumbnail, ThumbnailKind, VIEW_BOX_SIDE};
@@ -382,6 +383,12 @@ fn symbol_art(ink: Ink, primitive: &SymbolPrimitive) -> Option<WorldPrimitive> {
             false,
         ),
         SymbolPrimitive::Pin { tip, body, .. } => WorldPrimitive::line(ink, xy(*tip), xy(*body)),
+        SymbolPrimitive::PinMark { mark, .. } => match mark {
+            PinMark::Bubble { center, radius } => WorldPrimitive::circle(ink, xy(*center), *radius),
+            PinMark::ClockWedge { points } => {
+                WorldPrimitive::polyline(ink, points.iter().copied().map(xy).collect(), false)
+            }
+        },
         SymbolPrimitive::Text { .. } => return None,
     })
 }

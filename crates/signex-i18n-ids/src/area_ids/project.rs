@@ -405,6 +405,10 @@ define_ids! {
     VARIANT_EDIT_FOOT_DIFFERS = "variant-edit-foot-differs";
     VARIANT_EDIT_APPLY = "variant-edit-apply";
     VARIANT_EDIT_ALTERNATE_DONE = "variant-edit-alternate-done";
+    VARIANT_EDIT_ALTERNATE_DONE_ROW = "variant-edit-alternate-done-row";
+    VARIANT_EDIT_ALTERNATE_DONE_ROW_ONLY = "variant-edit-alternate-done-row-only";
+    VARIANT_EDIT_ALTERNATE_DONE_VALUE = "variant-edit-alternate-done-value";
+    VARIANT_EDIT_ALTERNATE_DONE_UNNAMED = "variant-edit-alternate-done-unnamed";
     VARIANT_EDIT_VALUE_TITLE = "variant-edit-value-title";
     VARIANT_EDIT_VALUE_WHERE = "variant-edit-value-where";
     VARIANT_EDIT_VALUE_WHERE_CHANNEL = "variant-edit-value-where-channel";

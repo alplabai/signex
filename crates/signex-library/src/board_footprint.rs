@@ -1,5 +1,6 @@
 //! A library footprint as a board footprint (#663, #1312): the stored pads,
-//! silkscreen, fab and courtyard, read as they are. The sketch solver never
+//! silkscreen, fab, courtyard and the graphics on other board layers (#3133),
+//! read as they are. The sketch solver never
 //! runs here; the footprint is what its last bake stored.
 //!
 //! Nothing is guessed. A layer token, pad shape, drill or pad setting the
@@ -17,14 +18,17 @@
 
 use signex_types::format::{parse_pcb_layer, pcb_layer_token};
 use signex_types::part::FootprintResolveError;
-use signex_types::pcb::{self, DrillDef, PadType, Point};
-use signex_types::pcb_layer::{CopperLayer, InnerCopper, PcbLayer, TechnicalLayer};
+use signex_types::pcb::{self, DrillDef, LayerDef, PadType, Point};
+use signex_types::pcb_layer::{
+    CopperLayer, InnerCopper, MechanicalLayer, PcbLayer, TechnicalLayer,
+};
 use signex_types::pcb_pad_shape::pad_shape_fault;
 use signex_types::property::PcbProperty;
 use uuid::Uuid;
 
 use crate::primitive::footprint::{
-    ComponentType, Drill, Footprint, FpGraphic, FpGraphicKind, LayerId, Pad, PadKind, PadShape,
+    ComponentType, Drill, Footprint, FpGraphic, FpGraphicKind, FpLayerGraphic, LayerId, Pad,
+    PadKind, PadShape,
 };
 
 /// The board form of `footprint`: top side, origin at (0, 0), rotation 0,
@@ -52,8 +56,11 @@ pub(crate) fn board_footprint(
         (&footprint.generated.assembly, TechnicalLayer::FabTop),
     ] {
         for graphic in list {
-            graphics.push(board_graphic(graphic, layer)?);
+            graphics.push(board_graphic(graphic, PcbLayer::Technical(layer))?);
         }
+    }
+    for graphic in &footprint.layer_graphics {
+        graphics.push(board_graphic(&graphic.graphic, other_layer(graphic)?)?);
     }
     if !footprint.courtyard.points.is_empty() {
         graphics.push(courtyard(
@@ -145,6 +152,48 @@ fn component_attributes(footprint: &Footprint) -> pcb::ComponentAttributes {
         description: footprint.description.clone(),
         ..pcb::ComponentAttributes::default()
     }
+}
+
+/// The board layer of a graphic on another layer (#3133): the layer its id
+/// names. A name the board does not know, and a copper layer (copper is
+/// pads, not drawings, on a footprint), refuse the footprint.
+fn other_layer(graphic: &FpLayerGraphic) -> Result<PcbLayer, FootprintResolveError> {
+    match graphic.board_layer() {
+        Some(layer) if layer.is_copper() => Err(unconvertible(
+            "footprint graphic on a copper layer",
+            graphic.layer.as_str(),
+        )),
+        Some(layer) => Ok(layer),
+        None => Err(unconvertible(
+            "footprint graphic layer",
+            graphic.layer.as_str(),
+        )),
+    }
+}
+
+/// The mechanical layers the graphics of `footprint` are on that the
+/// board's layer table `board_layers` does not list, each once, lowest
+/// first (#3133). Every board has the technical layers; a mechanical layer
+/// is the board's only once its table lists it, so placement names these.
+pub fn unlisted_mechanical_layers(
+    footprint: &pcb::Footprint,
+    board_layers: &[LayerDef],
+) -> Vec<MechanicalLayer> {
+    let listed: Vec<PcbLayer> = board_layers
+        .iter()
+        .filter_map(LayerDef::pcb_layer)
+        .collect();
+    let mut missing: Vec<MechanicalLayer> = footprint
+        .graphics
+        .iter()
+        .filter_map(|g| match parse_pcb_layer(&g.layer) {
+            Some(PcbLayer::Mechanical(m)) if !listed.contains(&PcbLayer::Mechanical(m)) => Some(m),
+            _ => None,
+        })
+        .collect();
+    missing.sort();
+    missing.dedup();
+    missing
 }
 
 fn unconvertible(what: &'static str, value: impl Into<String>) -> FootprintResolveError {
@@ -332,6 +381,7 @@ fn pad_shape(shape: &PadShape) -> Result<BoardShape, FootprintResolveError> {
 }
 
 fn drill(drill: &Drill) -> Result<DrillDef, FootprintResolveError> {
+    // The board has no slotted drill yet (#3128).
     if let Some(length) = drill.slot_length {
         return Err(unconvertible("slotted drill of length", length.to_string()));
     }
@@ -413,10 +463,10 @@ fn inner_copper(token: &str) -> Option<InnerCopper> {
     InnerCopper::new(digits.parse().ok()?)
 }
 
-fn graphic(kind: &str, layer: TechnicalLayer, width: f64) -> pcb::FpGraphic {
+fn graphic(kind: &str, layer: PcbLayer, width: f64) -> pcb::FpGraphic {
     pcb::FpGraphic {
         graphic_type: kind.to_string(),
-        layer: pcb_layer_token(PcbLayer::Technical(layer)),
+        layer: pcb_layer_token(layer),
         width,
         start: None,
         end: None,
@@ -434,7 +484,7 @@ fn graphic(kind: &str, layer: TechnicalLayer, width: f64) -> pcb::FpGraphic {
 
 fn board_graphic(
     source: &FpGraphic,
-    layer: TechnicalLayer,
+    layer: PcbLayer,
 ) -> Result<pcb::FpGraphic, FootprintResolveError> {
     let width = source.stroke_width;
     let mut out = match &source.kind {
@@ -493,7 +543,7 @@ fn arc(
     radius: f64,
     start_deg: f64,
     end_deg: f64,
-    layer: TechnicalLayer,
+    layer: PcbLayer,
     width: f64,
 ) -> pcb::FpGraphic {
     let at = |deg: f64| {
@@ -518,7 +568,11 @@ fn arc(
 fn courtyard(points: &[[f64; 2]], width: f64) -> pcb::FpGraphic {
     pcb::FpGraphic {
         points: points.iter().copied().map(point).collect(),
-        ..graphic("poly", TechnicalLayer::CourtyardTop, width)
+        ..graphic(
+            "poly",
+            PcbLayer::Technical(TechnicalLayer::CourtyardTop),
+            width,
+        )
     }
 }
 

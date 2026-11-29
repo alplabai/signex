@@ -6,8 +6,6 @@ sketch-bake-errors = Why it does not bake
 # Heading of a footprint sketch's warnings: what the last bake left out,
 # tool clicks that were refused and solver notes.
 sketch-bake-warnings = Sketch warnings
-# One sketch warning; $warning is the warning's own text.
-sketch-bake-warning = { $warning }
 # Heading of the failed outline checks of a board sketch (mockup row 179d).
 sketch-bake-checks = Outline checks
 # Under the failed checks: they do not stop Bake.

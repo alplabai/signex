@@ -176,6 +176,7 @@ flip_selected_x
 flip_selected_y
 flip_selection
 footprint_align_pads
+footprint_attach_step
 footprint_mode_pads
 footprint_mode_sketch
 footprint_mode_view_3d

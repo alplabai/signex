@@ -15,6 +15,7 @@ fn sheet_with_body(w: f64, h: f64, x: f64, y: f64, rotation: f64) -> (SchematicS
             width: 0.0,
             fill: FillType::Background,
         },
+        authored_fill: None,
     });
     let symbol = Symbol {
         uuid: uuid::Uuid::now_v7(),
@@ -483,4 +484,37 @@ fn a_body_with_its_own_fill_keeps_it_over_the_preference() {
     let polygons = drawn_polygons(&sheet_with_filled_body(FillType::Background), &colors);
     assert_eq!(polygons.len(), 1, "no second fill under the symbol's own");
     assert_eq!(polygons[0].fill_color, to_rgba(to_iced(&colors.body_fill)));
+}
+
+/// #2512: a body filled with a colour in the Symbol Editor draws that colour
+/// on the canvas, not the theme's body fill.
+#[test]
+fn a_body_with_an_authored_colour_draws_that_colour() {
+    use signex_types::schematic::AuthoredFill;
+    let (mut sheet, sym) = sheet_with_body(4.0, 4.0, 0.0, 0.0, 0.0);
+    let lib = sheet.lib_symbols.get_mut("L:Body").unwrap();
+    lib.graphics[0].authored_fill = Some(AuthoredFill::Color([255, 0, 0, 255]));
+    let primitives = lower_placed_symbol(sheet.body_of(&sym), &sym, &SchematicDefaults::BUILT_IN);
+    let theme = Color::from_rgb(0.5, 0.5, 0.5);
+    let style = SymbolStyle {
+        id: 0,
+        stroke: theme,
+        fill: theme,
+        pin: theme,
+        missing: theme,
+        scale: 1.0,
+        family: None,
+        defaults: SchematicDefaults::BUILT_IN,
+    };
+    let (mut wires, mut arcs, mut polygons, mut texts) =
+        (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+    let mut sink = SymbolSink {
+        wires: &mut wires,
+        arcs: &mut arcs,
+        polygons: &mut polygons,
+        texts: &mut texts,
+    };
+    push_primitives(&primitives, &style, &mut sink);
+    let fills: Vec<[f32; 4]> = polygons.iter().map(|p| p.fill_color).collect();
+    assert_eq!(fills, vec![[1.0, 0.0, 0.0, 1.0]]);
 }

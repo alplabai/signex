@@ -32,6 +32,7 @@ fn lm_solves_anchored_horizontal_distance() {
     s.data.constraints.push(Constraint {
         id: ConstraintId::new(),
         kind: ConstraintKind::Fixed { point: p1 },
+        suppressed: false,
     });
     s.data.constraints.push(Constraint {
         id: ConstraintId::new(),
@@ -40,10 +41,12 @@ fn lm_solves_anchored_horizontal_distance() {
             p2,
             target: DimTarget::Literal(5.0),
         },
+        suppressed: false,
     });
     s.data.constraints.push(Constraint {
         id: ConstraintId::new(),
         kind: ConstraintKind::Horizontal { line },
+        suppressed: false,
     });
 
     let result = solve_lm(&s.data, &empty_params(), u64::MAX, 1e-12, 100)
@@ -82,6 +85,7 @@ fn lm_solves_anchored_distance_in_either_direction() {
     s.data.constraints.push(Constraint {
         id: ConstraintId::new(),
         kind: ConstraintKind::Fixed { point: p1 },
+        suppressed: false,
     });
     s.data.constraints.push(Constraint {
         id: ConstraintId::new(),
@@ -90,10 +94,12 @@ fn lm_solves_anchored_distance_in_either_direction() {
             p2,
             target: DimTarget::Literal(5.0),
         },
+        suppressed: false,
     });
     s.data.constraints.push(Constraint {
         id: ConstraintId::new(),
         kind: ConstraintKind::Horizontal { line },
+        suppressed: false,
     });
 
     let result = solve_lm(&s.data, &empty_params(), u64::MAX, 1e-12, 100)
@@ -136,6 +142,7 @@ fn lm_already_converged_returns_quickly() {
     s.data.constraints.push(Constraint {
         id: ConstraintId::new(),
         kind: ConstraintKind::Fixed { point: p1 },
+        suppressed: false,
     });
     s.data.constraints.push(Constraint {
         id: ConstraintId::new(),
@@ -144,10 +151,12 @@ fn lm_already_converged_returns_quickly() {
             p2,
             target: DimTarget::Literal(5.0),
         },
+        suppressed: false,
     });
     s.data.constraints.push(Constraint {
         id: ConstraintId::new(),
         kind: ConstraintKind::Horizontal { line },
+        suppressed: false,
     });
 
     let result = solve_lm(&s.data, &empty_params(), u64::MAX, 1e-12, 100).unwrap();
@@ -175,6 +184,7 @@ fn lm_solves_offset_circle_via_distance_pt_circle() {
     s.data.constraints.push(Constraint {
         id: ConstraintId::new(),
         kind: ConstraintKind::Fixed { point: centre },
+        suppressed: false,
     });
     let source = s.add_circle(centre, 5.0);
     // Pin the source's radius via a Fixed point on its boundary so
@@ -185,6 +195,7 @@ fn lm_solves_offset_circle_via_distance_pt_circle() {
     s.data.constraints.push(Constraint {
         id: ConstraintId::new(),
         kind: ConstraintKind::Fixed { point: src_anchor },
+        suppressed: false,
     });
     s.data.constraints.push(Constraint {
         id: ConstraintId::new(),
@@ -193,6 +204,7 @@ fn lm_solves_offset_circle_via_distance_pt_circle() {
             circle: source,
             target: DimTarget::Literal(0.0),
         },
+        suppressed: false,
     });
 
     // Mint the new circle ENTITY with a deliberately wrong seed
@@ -215,6 +227,7 @@ fn lm_solves_offset_circle_via_distance_pt_circle() {
             circle: new_circle,
             target: DimTarget::Literal(0.0),
         },
+        suppressed: false,
     });
     s.data.constraints.push(Constraint {
         id: ConstraintId::new(),
@@ -223,6 +236,7 @@ fn lm_solves_offset_circle_via_distance_pt_circle() {
             circle: source,
             target: DimTarget::Literal(2.0),
         },
+        suppressed: false,
     });
 
     let result = solve_lm(&s.data, &empty_params(), u64::MAX, 1e-12, 100)

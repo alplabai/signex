@@ -1,15 +1,16 @@
 //! Footprint Layers panel: the layers grouped by board side, an eye toggle
 //! and a colour swatch per layer, and the "Show all" / "Top side only"
-//! shortcuts. A pure view over the panel context; every press is a
+//! shortcuts. Each board layer the footprint's graphics on other layers use
+//! gets a row of its own in its side's group, shown only while used (#3133). A pure view over the panel context; every press is a
 //! `PanelMsg` that the dock handler forwards to the editor.
 
 use iced::widget::{Column, container, row};
 use iced::{Background, Border, Color, Element, Length, Theme, Widget as _};
 use signex_i18n::{I18n, Localized, UserText, ids, t};
 use signex_types::theme::ThemeTokens;
-use signex_widgets::{button, text};
+use signex_widgets::{Label, button, text};
 
-use super::layers::{FpLayer, FpSide};
+use super::layers::{FpLayer, FpSide, OtherLayerRow};
 use crate::panels::{PanelContext, PanelMsg};
 use crate::styles::{Radii, Spacing, TypeScale, ti, tokens::resolve};
 
@@ -70,23 +71,65 @@ pub fn view<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
                 .boxed(),
         );
         for layer in FpLayer::ORDER.iter().filter(|l| l.side() == *side) {
-            let visible = fp.layer_visibility.get(*layer);
-            col = col.push(layer_row(*layer, visible, tokens, i18n));
+            let face = RowFace {
+                eye: layer.standard_name().to_string(),
+                colour: layer.color(),
+                name: t!(i18n, layer.message()).into(),
+                id: layer.standard_name().to_string(),
+            };
+            col = col.push(layer_row(
+                face,
+                fp.layer_visibility.get(*layer),
+                tokens,
+                i18n,
+            ));
+        }
+        for other in fp.other_layers.iter().filter(|r| r.side == *side) {
+            col = col.push(layer_row(
+                other_face(other, i18n),
+                other.visible,
+                tokens,
+                i18n,
+            ));
         }
     }
     col.boxed()
 }
 
-/// One layer: eye, swatch, display name and the standard name.
+/// What a layer row shows: the eye's message payload, the swatch colour,
+/// the display name and the layer's id in the file.
+struct RowFace {
+    eye: String,
+    colour: Color,
+    name: Label<'static>,
+    id: String,
+}
+
+/// The row of a board layer the graphics on other layers use: the board's
+/// name for a layer this build knows, else the id as written.
+fn other_face(row: &OtherLayerRow, i18n: &I18n) -> RowFace {
+    let name: Label<'static> = match row.layer {
+        Some(layer) => crate::pcb_canvas::layer_style::layer_name(i18n, layer).into(),
+        None => UserText::new(row.id.clone()).into(),
+    };
+    RowFace {
+        eye: row.id.clone(),
+        colour: row.colour,
+        name,
+        id: row.id.clone(),
+    }
+}
+
+/// One layer: eye, swatch, display name and the id in the file.
 fn layer_row<'a>(
-    layer: FpLayer,
+    face: RowFace,
     visible: bool,
     tokens: &ThemeTokens,
     i18n: &I18n,
 ) -> Element<'a, PanelMsg> {
     let ink = ti(tokens.text);
     let muted = resolve(tokens).ink3;
-    let swatch_colour = layer.color();
+    let swatch_colour = face.colour;
     let label_ink = if visible { ink } else { muted };
     let radius = Radii::GRAPHITE.control;
 
@@ -105,9 +148,7 @@ fn layer_row<'a>(
     )
     .width(Length::Fixed(EYE_WIDTH))
     .padding([SP.xs, 0.0])
-    .on_press(PanelMsg::FpEditorLayerEyeClicked(
-        layer.standard_name().to_string(),
-    ))
+    .on_press(PanelMsg::FpEditorLayerEyeClicked(face.eye))
     .style(move |_: &Theme, status| button::Style {
         background: match status {
             button::Status::Hovered => Some(Background::Color(Color { a: 0.08, ..ink })),
@@ -149,11 +190,8 @@ fn layer_row<'a>(
         row![
             eye.boxed(),
             swatch.boxed(),
-            text(t!(i18n, layer.message()))
-                .size(TS.body)
-                .color(label_ink)
-                .boxed(),
-            text(UserText::new(layer.standard_name()))
+            text(face.name).size(TS.body).color(label_ink).boxed(),
+            text(UserText::new(face.id))
                 .size(TS.caption)
                 .font(crate::fonts::iced_font_for_family(
                     crate::fonts::CHROME_MONO_FONT,

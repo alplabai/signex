@@ -17,6 +17,7 @@ use super::MAX_ARRAY_INSTANCES;
 use super::instance_at::SAME_PLACE_MM;
 use super::links::Walk;
 use super::place::Place;
+use crate::warning::BakeWarning;
 
 /// The pattern instances one whole bake may still write.
 #[derive(Debug)]
@@ -44,8 +45,15 @@ impl InstanceBudget {
 /// Why a source's patterns gave no places.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum PlacesRefused {
-    /// A pattern does not expand, and this says why.
-    DoesNotExpand(String),
+    /// A pattern does not expand: the walk failed with this error.
+    Failed(String),
+    /// Pattern `pattern` does not expand; `warning` is the walk's last
+    /// warning, which says why (boxed: a warning is large and errors stay
+    /// small).
+    DoesNotExpand {
+        pattern: ArrayId,
+        warning: Option<Box<BakeWarning>>,
+    },
     /// The bake's [`InstanceBudget`] ran out, or one pattern alone goes
     /// over [`MAX_ARRAY_INSTANCES`].
     OverCap,
@@ -123,18 +131,17 @@ pub(crate) fn source_places(
         let mut walk = Walk::new(sketch, solve, params_ast, &mut warnings);
         let expansion = walk
             .expand(id)
-            .map_err(|error| PlacesRefused::DoesNotExpand(error.to_string()))?;
+            .map_err(|error| PlacesRefused::Failed(error.to_string()))?;
         // One pattern over the cap is refused as the cap, as several are.
         let over_cap = walk.went_over_cap();
         let Some(expansion) = expansion else {
             if over_cap {
                 return Err(PlacesRefused::OverCap);
             }
-            return Err(PlacesRefused::DoesNotExpand(
-                warnings
-                    .pop()
-                    .unwrap_or_else(|| format!("pattern {} does not expand", id.0)),
-            ));
+            return Err(PlacesRefused::DoesNotExpand {
+                pattern: id,
+                warning: warnings.pop().map(Box::new),
+            });
         };
         let own = expansion.instances.iter().filter(|x| x.own);
         if !budget.take(own.clone().count()) {

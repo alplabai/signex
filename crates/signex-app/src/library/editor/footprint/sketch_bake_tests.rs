@@ -12,6 +12,7 @@ use signex_types::pcb_layer::{CopperLayer, PcbLayer, TechnicalLayer};
 
 use super::sketch_dispatch::apply_sketch_edit;
 use super::sketch_mode::SketchEdit;
+use super::sketch_warning::SketchWarning;
 use super::state::FootprintEditorState;
 
 /// A closed 5 mm square. Returns the footprint, the four edges and the
@@ -84,8 +85,7 @@ fn breaking_a_pour_profile_clears_the_baked_pour() {
     assert!(
         state
             .solve_warnings
-            .iter()
-            .any(|w| w.contains("cleared the footprint's pours")),
+            .contains(&SketchWarning::Cleared(BakedKind::Pours)),
         "{:?}",
         state.solve_warnings
     );
@@ -240,8 +240,7 @@ fn deleting_the_courtyard_entity_clears_and_reports_it() {
     assert!(
         state
             .solve_warnings
-            .iter()
-            .any(|w| w.contains("cleared the footprint's courtyard")),
+            .contains(&SketchWarning::Cleared(BakedKind::Courtyard)),
         "{:?}",
         state.solve_warnings
     );

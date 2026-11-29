@@ -486,11 +486,13 @@ impl Signex {
                 to_path.display()
             ));
         }
-        // Onto its own file, in any spelling a decided probe folds, it is
-        // Ctrl+S: merged into what is on disk, so another writer's change to
-        // a sibling primitive survives, and no re-key (#2676).
+        // Onto its own file, in any spelling a decided probe folds (#2676), it
+        // is the person's Ctrl+S, with no re-key: merged into what is on disk,
+        // so another writer's change to a sibling primitive survives, and a
+        // change to the same primitive raises the disk-conflict card instead
+        // of being replaced (#3197).
         if self.is_save_as_onto_own_file(from_path, to_path) {
-            return self.save_primitive_tab_at(from_path);
+            return self.save_primitive_tab_explicitly(from_path);
         }
 
         // Re-key first so the save (keyed by the editor's path) writes the

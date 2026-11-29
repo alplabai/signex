@@ -1,108 +1,142 @@
 //! The readable text of a footprint file for diffs (#3109): each embedded
-//! model's `data` block becomes one summary line, so a changed model shows
-//! as its `hash` line and this line instead of thousands of base64 lines.
-//! `signex-cli library textconv` prints it for git's `textconv` driver.
+//! model's `data` value becomes one summary, so a changed model shows as its
+//! `hash` line and this line instead of thousands of base64 lines.
+//! `signex-cli library textconv` prints it for git's `textconv` driver, and
+//! the History panel diffs it (`repo_diff`).
+//!
+//! The summary must not hide a change: only a value the TOML parser reads as
+//! the `data` string of a `[[models]]` entry is summarised, its hash and size
+//! are those of the bytes the data inflates to (the rule `library check`
+//! uses), and a declared `hash` or `size` the data does not match is named.
+//! Data that does not decode shows the SHA-256 of its text instead.
 
-/// Hex digits of the hash the summary line shows.
+use std::ops::Range;
+
+use serde::Deserialize;
+use toml::Spanned;
+
+use super::models::{MODEL_ENCODING, inflate_data, step_model_hash};
+
+/// Hex digits of a hash the summary shows.
 const SUMMARY_HASH_DIGITS: usize = 12;
 
-/// The fields of the `[[models]]` entry being read.
-#[derive(Default)]
-struct Entry {
-    hash: Option<String>,
-    encoding: Option<String>,
-    size: Option<String>,
+/// The part of a footprint file the summary reads.
+#[derive(Deserialize)]
+struct ModelsOnly {
+    #[serde(default)]
+    models: Vec<ModelEntry>,
 }
 
-impl Entry {
-    fn summary(&self) -> String {
-        let hash = self.hash.as_deref().unwrap_or("?");
-        let short: String = hash.chars().take(SUMMARY_HASH_DIGITS).collect();
-        let ellipsis = if short.len() < hash.len() { "…" } else { "" };
-        format!(
-            "data = <{}, {} bytes, sha256 {short}{ellipsis}>",
-            self.encoding.as_deref().unwrap_or("?"),
-            self.size.as_deref().unwrap_or("?"),
-        )
-    }
+/// One `[[models]]` entry as written, whatever its values' types.
+#[derive(Deserialize)]
+struct ModelEntry {
+    hash: Option<toml::Value>,
+    encoding: Option<toml::Value>,
+    size: Option<toml::Value>,
+    data: Option<Spanned<toml::Value>>,
 }
 
-/// The value of `line` when it reads `key = <value>`, quotes removed.
-fn value_of<'a>(line: &'a str, key: &str) -> Option<&'a str> {
-    let rest = line
-        .trim()
-        .strip_prefix(key)?
-        .trim_start()
-        .strip_prefix('=')?;
-    Some(rest.trim().trim_matches('"'))
-}
-
-/// True when `trimmed` is a TOML table header (`[name]`, `[[name]]`), the
-/// only line that ends a `[[models]]` entry.
-fn is_table_header(trimmed: &str) -> bool {
-    let inner = trimmed
-        .strip_prefix("[[")
-        .and_then(|t| t.strip_suffix("]]"))
-        .or_else(|| trimmed.strip_prefix('[').and_then(|t| t.strip_suffix(']')));
-    inner.is_some_and(|name| {
-        !name.trim().is_empty()
-            && name.chars().all(|c| {
-                c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.' | ' ' | '"' | '\'')
-            })
+/// A value as text: a string without its quotes, anything else as TOML.
+fn shown(value: Option<&toml::Value>) -> Option<String> {
+    value.map(|v| match v {
+        toml::Value::String(s) => s.clone(),
+        other => other.to_string(),
     })
 }
 
-/// `text` with every `[[models]]` `data` value replaced by a line like
-/// `data = <deflate+base64, 482113 bytes, sha256 ab12cd34ef56…>`. Every
-/// other line is kept byte for byte; text that is not a footprint file
-/// comes back unchanged, and so does a `'''` block that is never closed.
-pub fn textconv_footprint_text(text: &str) -> String {
-    let mut out = String::with_capacity(text.len().min(1 << 20));
-    let mut entry: Option<Entry> = None;
-    let mut at = 0;
-    let mut lines = text.split_inclusive('\n');
-    while let Some(line) = lines.next() {
-        let start = at;
-        at += line.len();
-        let trimmed = line.trim();
-        if is_table_header(trimmed) {
-            entry = (trimmed == "[[models]]").then(Entry::default);
-            out.push_str(line);
-            continue;
+/// The first [`SUMMARY_HASH_DIGITS`] of `hash`, `…` when cut.
+fn short(hash: &str) -> String {
+    let short: String = hash.chars().take(SUMMARY_HASH_DIGITS).collect();
+    let ellipsis = if short.len() < hash.len() { "…" } else { "" };
+    format!("{short}{ellipsis}")
+}
+
+impl ModelEntry {
+    /// What stands in for `data` (the whole quoted value).
+    fn summary(&self, data: &str) -> String {
+        let encoding = shown(self.encoding.as_ref()).unwrap_or_else(|| "?".to_owned());
+        let text_hash = || short(&step_model_hash(data.as_bytes()));
+        if encoding != MODEL_ENCODING {
+            return format!(
+                "<{encoding}, {} text bytes, text sha256 {}>",
+                data.len(),
+                text_hash()
+            );
         }
-        let Some(fields) = entry.as_mut() else {
-            out.push_str(line);
-            continue;
+        let raw = match inflate_data(data) {
+            Ok(raw) => raw,
+            Err(fault) => {
+                return format!(
+                    "<{encoding}, does not decode: {fault}, text sha256 {}>",
+                    text_hash()
+                );
+            }
         };
-        if let Some(rest) = value_of(line, "data") {
-            // A `'''` block runs to the line that closes it.
-            let mut closed = !rest.starts_with("'''") || (rest.len() >= 6 && rest.ends_with("'''"));
-            let mut last = line;
-            while !closed {
-                let Some(next) = lines.next() else { break };
-                at += next.len();
-                closed = next.trim_end().ends_with("'''");
-                last = next;
-            }
-            if !closed {
-                // Never closed: not a block this reads; print it as it is.
-                out.push_str(&text[start..]);
-                break;
-            }
-            out.push_str(&fields.summary());
-            if last.ends_with('\n') {
-                out.push('\n');
-            }
-            continue;
+        let actual = step_model_hash(&raw);
+        let mut line = format!(
+            "<{encoding}, {} bytes, sha256 {}",
+            raw.len(),
+            short(&actual)
+        );
+        let size = raw.len().to_string();
+        match shown(self.size.as_ref()) {
+            Some(declared) if declared == size => {}
+            declared => line.push_str(&format!(
+                ", declared size {} does not match the data",
+                declared.as_deref().unwrap_or("(none)")
+            )),
         }
-        if let Some(hash) = value_of(line, "hash") {
-            fields.hash = Some(hash.to_string());
-        } else if let Some(encoding) = value_of(line, "encoding") {
-            fields.encoding = Some(encoding.to_string());
-        } else if let Some(size) = value_of(line, "size") {
-            fields.size = Some(size.to_string());
+        match shown(self.hash.as_ref()) {
+            Some(declared) if declared == actual => {}
+            declared => line.push_str(&format!(
+                ", declared hash {} does not match the data",
+                declared
+                    .as_deref()
+                    .map(short)
+                    .unwrap_or_else(|| "(none)".into())
+            )),
         }
-        out.push_str(line);
+        line.push('>');
+        line
     }
-    out
+}
+
+/// `text` with every `[[models]]` `data` value replaced by a summary like
+/// `<deflate+base64, 482113 bytes, sha256 ab12cd34ef56…>`; every other byte
+/// is kept. `None` when `text` is not TOML a footprint file could be (it
+/// does not parse, or `models` is not a list of tables).
+pub fn summarise_footprint_text(text: &str) -> Option<String> {
+    let doc: ModelsOnly = toml::from_str(text).ok()?;
+    let mut spans: Vec<(Range<usize>, String)> = doc
+        .models
+        .iter()
+        .filter_map(|entry| {
+            let data = entry.data.as_ref()?;
+            let value = data.get_ref().as_str()?;
+            Some((data.span(), entry.summary(value)))
+        })
+        .collect();
+    spans.sort_by_key(|(span, _)| span.start);
+    let mut out = String::with_capacity(text.len().min(1 << 20));
+    let mut at = 0;
+    for (span, summary) in spans {
+        // The span is the quoted value; anything else is not trusted.
+        let quoted = text
+            .get(span.clone())
+            .is_some_and(|v| v.starts_with(['\'', '"']));
+        if span.start < at || !quoted {
+            return None;
+        }
+        out.push_str(&text[at..span.start]);
+        out.push_str(&summary);
+        at = span.end;
+    }
+    out.push_str(&text[at..]);
+    Some(out)
+}
+
+/// [`summarise_footprint_text`], or `text` unchanged when it is not a
+/// footprint file's TOML: git's `textconv` driver needs text either way.
+pub fn textconv_footprint_text(text: &str) -> String {
+    summarise_footprint_text(text).unwrap_or_else(|| text.to_owned())
 }

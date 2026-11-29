@@ -5,7 +5,6 @@ define_ids! {
     SKETCH_BAKE;
     SKETCH_BAKE_ERRORS = "sketch-bake-errors";
     SKETCH_BAKE_WARNINGS = "sketch-bake-warnings";
-    SKETCH_BAKE_WARNING = "sketch-bake-warning";
     SKETCH_BAKE_CHECKS = "sketch-bake-checks";
     SKETCH_BAKE_CHECKS_WARN = "sketch-bake-checks-warn";
     SKETCH_BAKE_SELECT_HINT = "sketch-bake-select-hint";

@@ -7,6 +7,7 @@ use signex_sketch::id::SketchEntityId;
 use signex_sketch::plane::{Plane, PlaneId, PlaneKind};
 
 use super::sketch_solve_task::{SolveOutcome, dispatch_pending, run_solve_with, snapshot_request};
+use super::sketch_warning::SketchWarning;
 use super::updates::apply_footprint_primitive_edit;
 use crate::library::messages::FootprintEditorMsg;
 use signex_sketch::SolveError;
@@ -119,11 +120,11 @@ fn a_panicking_solve_becomes_a_reported_failure_and_frees_the_slot() {
         "the slot must be free for the next solve"
     );
     assert!(
-        editor
-            .state
-            .solve_warnings
-            .iter()
-            .any(|w| w.contains("solver panicked") && w.contains("injected solver fault")),
+        editor.state.solve_warnings.iter().any(|w| matches!(
+            w,
+            SketchWarning::EditFailed(e)
+                if e.contains("solver panicked") && e.contains("injected solver fault")
+        )),
         "the failure reaches the Properties strip: {:?}",
         editor.state.solve_warnings
     );

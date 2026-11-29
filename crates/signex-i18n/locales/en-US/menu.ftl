@@ -365,7 +365,9 @@ ctx-fp-align-vcenter = Align Vertical Centers
 ctx-fp-distribute-v = Distribute Vertically
 ctx-fp-align-to-grid = Align To Grid
 # Symbol editor menu: rows acting on the selection.
+ctx-symbol-move-selection = Move Selection
 ctx-symbol-rotate-selection = Rotate Selection
+ctx-symbol-flip-selection = Flip Selection
 ctx-symbol-align-to-grid = Align To Grid
 # in-variant-context-row
 # Sheet menu row after Part Actions (mockup row 62); { $variant } is the

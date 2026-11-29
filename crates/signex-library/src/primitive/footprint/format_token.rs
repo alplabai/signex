@@ -5,7 +5,10 @@
 //! `snxfpt/1.4` (#3108), as does one whose pad sets its own thermal relief
 //! (#2593); one with any of the 1.5 content (`FootprintFile::needs_1_5`)
 //! writes [`SNXFPT_FORMAT_V1_5`]; one with a pocket depth writes
-//! `snxfpt/1.6` (#2595).
+//! [`SNXFPT_FORMAT_POCKETS`], `snxfpt/1.6` (#2595). One with graphics on
+//! other board layers (`FootprintFile::needs_1_7`, #3133) writes
+//! [`SNXFPT_FORMAT_V1_7`]; one with a suppressed sketch constraint
+//! (`FootprintFile::needs_1_8`, #2687) writes [`SNXFPT_FORMAT_V1_8`].
 
 use signex_types::format_version::{FormatVersion, MissingToken, NewerMinor};
 
@@ -35,7 +38,7 @@ pub(super) const SNXFPT_FORMAT_V1_4: &str = "snxfpt/1.4";
 
 /// Written while the file holds any 1.5 content (`FootprintFile::needs_1_5`):
 /// a 1.4 build would ignore it and lose it on save, so it refuses the file
-/// by name. Wins over every lower token but [`SNXFPT_FORMAT_POCKETS`].
+/// by name. Wins over every lower token.
 pub(super) const SNXFPT_FORMAT_V1_5: &str = "snxfpt/1.5";
 
 /// Written while a cutout is a pocket with a depth or a bottom side
@@ -45,10 +48,21 @@ pub(super) const SNXFPT_FORMAT_V1_5: &str = "snxfpt/1.5";
 /// number is set.
 pub(super) const SNXFPT_FORMAT_POCKETS: &str = "snxfpt/1.6";
 
+/// Written while the file holds any 1.7 content (`FootprintFile::needs_1_7`):
+/// a lower build would ignore the graphics on other board layers and lose
+/// them on save, so it refuses the file by name. Wins over every lower token.
+pub(super) const SNXFPT_FORMAT_V1_7: &str = "snxfpt/1.7";
+
+/// Written while the file holds any 1.8 content (`FootprintFile::needs_1_8`):
+/// a lower build would solve and bake a suppressed constraint and drop the
+/// flag on save, so it refuses the file by name. Wins over every lower
+/// token.
+pub(super) const SNXFPT_FORMAT_V1_8: &str = "snxfpt/1.8";
+
 /// `.snxfpt` version policy. A newer token, minor included, is refused by
 /// name: an older build cannot tell which of its shapes it would misread.
 pub(super) const FOOTPRINT_FILE_VERSION: FormatVersion = FormatVersion {
-    current: SNXFPT_FORMAT_POCKETS,
+    current: SNXFPT_FORMAT_V1_8,
     readable: &[
         "snxfpt/1",
         SNXFPT_FORMAT_V1_1,
@@ -57,6 +71,8 @@ pub(super) const FOOTPRINT_FILE_VERSION: FormatVersion = FormatVersion {
         SNXFPT_FORMAT_V1_4,
         SNXFPT_FORMAT_V1_5,
         SNXFPT_FORMAT_POCKETS,
+        SNXFPT_FORMAT_V1_7,
+        SNXFPT_FORMAT_V1_8,
     ],
     newer_minor: NewerMinor::Refused,
     missing: MissingToken::Refused,
@@ -80,6 +96,12 @@ impl FootprintFile {
     /// file whose last pocket, model, link, sweep or generated feature goes
     /// drops back down.
     pub fn format_token(&self) -> &'static str {
+        if self.needs_1_8() {
+            return SNXFPT_FORMAT_V1_8;
+        }
+        if self.needs_1_7() {
+            return SNXFPT_FORMAT_V1_7;
+        }
         if self.footprints.iter().any(has_pocket_data) {
             return SNXFPT_FORMAT_POCKETS;
         }
@@ -106,6 +128,27 @@ impl FootprintFile {
         } else {
             SNXFPT_FORMAT_V1_1
         }
+    }
+
+    /// Whether the file holds content only [`SNXFPT_FORMAT_V1_8`] carries.
+    /// One rule for every 1.8 trigger: a footprint sketch with a suppressed
+    /// constraint (#2687). A file without one keeps its lower token, byte
+    /// for byte.
+    fn needs_1_8(&self) -> bool {
+        self.footprints
+            .iter()
+            .filter_map(|fp| fp.sketch.as_ref())
+            .any(|sketch| sketch.has_suppressed_constraint())
+    }
+
+    /// Whether the file holds content only [`SNXFPT_FORMAT_V1_7`] carries.
+    /// One rule for every 1.7 trigger: a footprint with graphics on other
+    /// board layers (`layer_graphics`, #3133). A file without any keeps its
+    /// lower token, byte for byte.
+    fn needs_1_7(&self) -> bool {
+        self.footprints
+            .iter()
+            .any(|fp| !fp.layer_graphics.is_empty())
     }
 
     /// Whether the file holds content only [`SNXFPT_FORMAT_V1_5`] carries. One rule

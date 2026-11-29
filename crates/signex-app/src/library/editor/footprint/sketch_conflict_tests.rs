@@ -11,6 +11,7 @@ use signex_sketch::plane::{Plane, PlaneId, PlaneKind};
 
 use super::sketch_dispatch::apply_sketch_edit;
 use super::sketch_mode::SketchEdit;
+use super::sketch_warning::SketchWarning;
 use super::state::FootprintEditorState;
 
 fn distance(p1: SketchEntityId, p2: SketchEntityId, mm: f64) -> Constraint {
@@ -21,6 +22,7 @@ fn distance(p1: SketchEntityId, p2: SketchEntityId, mm: f64) -> Constraint {
             p2,
             target: DimTarget::Literal(mm),
         },
+        suppressed: false,
     }
 }
 
@@ -47,6 +49,7 @@ fn solved_footprint() -> (
             Constraint {
                 id: ConstraintId::new(),
                 kind: ConstraintKind::Fixed { point: id1 },
+                suppressed: false,
             },
             distance(id1, id2, 5.0),
         ],
@@ -147,6 +150,7 @@ fn a_constraint_on_a_zero_length_line_is_reported_to_the_user() {
     let on_line = Constraint {
         id: ConstraintId::new(),
         kind: ConstraintKind::PointOnLine { point: p1, line },
+        suppressed: false,
     };
 
     apply_sketch_edit_with_warnings(&mut state, &mut fp, SketchEdit::AddConstraint(on_line));
@@ -155,12 +159,15 @@ fn a_constraint_on_a_zero_length_line_is_reported_to_the_user() {
         state
             .solve_warnings
             .iter()
-            .any(|w| w.contains("zero length")),
+            .any(|w| matches!(w, SketchWarning::EditFailed(e) if e.contains("zero length"))),
         "{:?}",
         state.solve_warnings
     );
     assert!(
-        !state.solve_warnings.iter().any(|w| w.contains("internal")),
+        !state
+            .solve_warnings
+            .iter()
+            .any(|w| matches!(w, SketchWarning::EditFailed(e) if e.contains("internal"))),
         "{:?}",
         state.solve_warnings
     );
@@ -209,6 +216,7 @@ fn repeated_failing_solves_reach_the_messages_panel_once() {
     let on_line = Constraint {
         id: ConstraintId::new(),
         kind: ConstraintKind::PointOnLine { point: p1, line },
+        suppressed: false,
     };
     apply_sketch_edit_with_warnings(&mut state, &mut fp, SketchEdit::AddConstraint(on_line));
 
@@ -237,7 +245,7 @@ fn repeated_failing_solves_reach_the_messages_panel_once() {
         state
             .solve_warnings
             .iter()
-            .any(|w| w.contains("zero length")),
+            .any(|w| matches!(w, SketchWarning::EditFailed(e) if e.contains("zero length"))),
         "the strip still shows it: {:?}",
         state.solve_warnings
     );
@@ -301,6 +309,7 @@ fn a_different_rejected_conflict_is_logged() {
     let coincident = Constraint {
         id: ConstraintId::new(),
         kind: ConstraintKind::Coincident { p1, p2 },
+        suppressed: false,
     };
     let before = crate::diagnostics::logged_count(&needle);
     let error = apply_sketch_edit(&mut state, &mut fp, SketchEdit::AddConstraint(coincident))

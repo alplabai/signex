@@ -269,6 +269,7 @@ fn splice(
         .extend(held.into_iter().map(|kind| Constraint {
             id: ConstraintId::new(),
             kind,
+            suppressed: false,
         }));
 }
 
@@ -473,6 +474,7 @@ mod tests {
         sketch.constraints.push(Constraint {
             id: ConstraintId::new(),
             kind,
+            suppressed: false,
         });
     }
 

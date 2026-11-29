@@ -22,13 +22,14 @@ use crate::layer_label::layer_id;
 use crate::open_ends::warn_open_profiles;
 use crate::profile::TraceError;
 use crate::traced_loops::TracedLoops;
+use crate::warning::{BakeWarning, ProfileAttr};
 
 /// Bake every MaskOpeningAttr-tagged closed profile.
 pub fn bake_mask_openings(
     sketch: &SketchData,
     solve: &FullSolveOutput,
     out: &mut Vec<FpMaskOpening>,
-    warnings: &mut Vec<String>,
+    warnings: &mut Vec<BakeWarning>,
 ) -> Result<(), SketchError> {
     bake_layered::<_, _>(
         sketch,
@@ -37,7 +38,7 @@ pub fn bake_mask_openings(
         warnings,
         |e| e.mask_opening.as_ref().map(|a| a.layer),
         |boundary, layer| FpMaskOpening { boundary, layer },
-        "MaskOpeningAttr",
+        ProfileAttr::MaskOpening,
     )
 }
 
@@ -46,7 +47,7 @@ pub fn bake_mask_excludes(
     sketch: &SketchData,
     solve: &FullSolveOutput,
     out: &mut Vec<FpMaskExclude>,
-    warnings: &mut Vec<String>,
+    warnings: &mut Vec<BakeWarning>,
 ) -> Result<(), SketchError> {
     bake_layered::<_, _>(
         sketch,
@@ -55,7 +56,7 @@ pub fn bake_mask_excludes(
         warnings,
         |e| e.mask_exclude.as_ref().map(|a| a.layer),
         |boundary, layer| FpMaskExclude { boundary, layer },
-        "MaskExcludeAttr",
+        ProfileAttr::MaskExclude,
     )
 }
 
@@ -64,7 +65,7 @@ pub fn bake_paste_apertures(
     sketch: &SketchData,
     solve: &FullSolveOutput,
     out: &mut Vec<FpPasteAperture>,
-    warnings: &mut Vec<String>,
+    warnings: &mut Vec<BakeWarning>,
 ) -> Result<(), SketchError> {
     bake_layered::<_, _>(
         sketch,
@@ -73,22 +74,22 @@ pub fn bake_paste_apertures(
         warnings,
         |e| e.paste_aperture.as_ref().map(|a| a.layer),
         |boundary, layer| FpPasteAperture { boundary, layer },
-        "PasteApertureAttr",
+        ProfileAttr::PasteAperture,
     )
 }
 
 /// Generic helper: for every non-construction Line entity where
 /// `attr_extract` returns Some(layer), trace the closed profile and
 /// push `make(boundary, layer_id)` onto `out`. Skipped entities
-/// produce a warning that names the attr (`attr_name`).
+/// produce a warning that names the attr.
 fn bake_layered<O, F>(
     sketch: &SketchData,
     solve: &FullSolveOutput,
     out: &mut Vec<O>,
-    warnings: &mut Vec<String>,
+    warnings: &mut Vec<BakeWarning>,
     attr_extract: impl Fn(&signex_sketch::entity::Entity) -> Option<PcbLayer>,
     make: F,
-    attr_name: &'static str,
+    attr: ProfileAttr,
 ) -> Result<(), SketchError>
 where
     F: Fn(Polygon, LayerId) -> O,
@@ -107,10 +108,10 @@ where
             entity.kind,
             EntityKind::Line { .. } | EntityKind::Arc { .. }
         ) {
-            warnings.push(format!(
-                "entity {}: {attr_name} requires a Line or Arc seed (Circle seeds are not supported); skipping",
-                entity.id
-            ));
+            warnings.push(BakeWarning::SeedNotAnEdge {
+                entity: entity.id,
+                attr,
+            });
             continue;
         }
         let attribute = format!("{layer:?}");
@@ -124,31 +125,21 @@ where
                 out.push(make(Polygon::new(vertices), layer_id));
             }
             Err(TraceError::OpenChain) => open = true,
-            Err(TraceError::Branching) => warnings.push(format!(
-                "entity {}: {attr_name} profile branches at a vertex; skipping",
-                entity.id
-            )),
-            Err(other) => warnings.push(format!(
-                "entity {}: {attr_name} trace failed ({other:?}); skipping",
-                entity.id
-            )),
+            Err(TraceError::Branching) => warnings.push(BakeWarning::ProfileBranches {
+                entity: entity.id,
+                attr,
+            }),
+            Err(error) => warnings.push(BakeWarning::TraceFailed {
+                entity: entity.id,
+                attr,
+                error,
+            }),
         }
     }
     if open {
-        let name = object_name(attr_name);
-        warn_open_profiles(sketch, solve, name, |e| attr_extract(e).is_some(), warnings);
+        warn_open_profiles(sketch, solve, attr, |e| attr_extract(e).is_some(), warnings);
     }
     Ok(())
-}
-
-/// The object a warning names for the attribute `attr_name`.
-fn object_name(attr_name: &str) -> &str {
-    match attr_name {
-        "MaskOpeningAttr" => "Mask opening",
-        "MaskExcludeAttr" => "Mask exclude",
-        "PasteApertureAttr" => "Paste aperture",
-        other => other,
-    }
 }
 
 #[cfg(test)]

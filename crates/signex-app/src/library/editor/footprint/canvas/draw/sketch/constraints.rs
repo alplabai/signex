@@ -1,13 +1,15 @@
 //! Constraint-mark overlay: each relation's mark (H, V, ∥, ⊥, =, ◡, ⇔, ⌖
 //! …) in a small upright pill by the entities it touches, the coincident
 //! mark as a dot (mockup row 187, mockup row 188). A conflicting or over-constrained mark
-//! fills in the conflict colour. Dimensions draw their value instead
+//! fills in the conflict colour; a suppressed mark (#2687) draws in the
+//! reference ink, struck through. Dimensions draw their value instead
 //! (`dimension_labels`); both read their place from
 //! [`crate::library::editor::footprint::canvas::glyph_layout`].
 
 use iced::widget::canvas::{self, Path, Stroke};
 use iced::{Color, Point, Size};
 
+use super::dimension_labels::strike_through;
 use super::sketch_ink::SketchInk;
 use crate::library::editor::footprint::canvas::glyph_layout::{
     COINCIDENT_MARK, Glyph, GlyphFace, MARK_TEXT,
@@ -84,7 +86,8 @@ pub(super) fn draw_constraint_icons(
         .unwrap_or_default();
 
     for glyph in glyphs {
-        let (GlyphFace::Mark { text }, Some(id)) = (&glyph.face, glyph.constraint()) else {
+        let (GlyphFace::Mark { text, suppressed }, Some(id)) = (&glyph.face, glyph.constraint())
+        else {
             continue;
         };
         // A hovered Conflicts row isolates its constraint: it alone shows
@@ -95,12 +98,19 @@ pub(super) fn draw_constraint_icons(
         let rejected = state.conflict.contains_constraint(id);
         let conflicting = rejected || hover.map_or(over_set.contains(&id), |h| h == id);
         let dimmed = !rejected && hover.is_some_and(|h| h != id);
-        let paint = mark_paint(ink, conflict_colour, conflicting, dimmed);
+        let paint = if *suppressed && !conflicting {
+            suppressed_paint(mark_paint(ink, conflict_colour, false, dimmed), ink)
+        } else {
+            mark_paint(ink, conflict_colour, conflicting, dimmed)
+        };
         let rect = glyph.rect;
         let centre = Point::new(rect.x + rect.width / 2.0, rect.y + rect.height / 2.0);
         if *text == COINCIDENT_MARK {
             let colour = if conflicting { paint.fill } else { paint.text };
             frame.fill(&Path::circle(centre, MARK_TEXT * DOT_RADIUS_EM), colour);
+            if *suppressed {
+                strike_through(frame, rect, paint.text);
+            }
             continue;
         }
         let pill = Path::rounded_rectangle(
@@ -126,6 +136,24 @@ pub(super) fn draw_constraint_icons(
             align_y: iced::alignment::Vertical::Center,
             ..canvas::Text::default()
         });
+        if *suppressed {
+            strike_through(frame, rect, paint.text);
+        }
+    }
+}
+
+/// A suppressed mark (Caner 2026-11-28): the reference constraint's dim
+/// style, its border and text in the reference ink, at the alpha `paint`
+/// already has (a hovered conflict row dims it further).
+fn suppressed_paint(paint: MarkPaint, ink: &SketchInk) -> MarkPaint {
+    let reference = |c: Color| Color {
+        a: c.a * ink.reference.a,
+        ..ink.reference
+    };
+    MarkPaint {
+        fill: paint.fill,
+        border: reference(paint.border),
+        text: reference(paint.text),
     }
 }
 
@@ -148,5 +176,19 @@ mod tests {
 
         let dimmed = mark_paint(&ink, red, false, true);
         assert!(dimmed.text.a < rest.text.a, "the other marks dim");
+    }
+
+    /// #2687: a suppressed mark keeps its pill and takes the reference ink.
+    #[test]
+    fn a_suppressed_mark_draws_in_the_reference_ink() {
+        let red = Color::from_rgb(1.0, 0.0, 0.0);
+        let ink = SketchInk::board();
+        let rest = mark_paint(&ink, red, false, false);
+        let suppressed = suppressed_paint(rest, &ink);
+        assert_eq!(suppressed.fill, rest.fill);
+        assert_eq!(suppressed.text, ink.reference);
+        assert_eq!(suppressed.border, ink.reference);
+        let dimmed = suppressed_paint(mark_paint(&ink, red, false, true), &ink);
+        assert!(dimmed.text.a < suppressed.text.a, "it still dims");
     }
 }

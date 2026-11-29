@@ -806,6 +806,7 @@ fn distance_pt_circle_constraint_round_trip() {
             circle: circle_id,
             target: DimTarget::Literal(2.0),
         },
+        suppressed: false,
     });
     // Expr-target constraint (parametric)
     data.constraints.push(Constraint {
@@ -815,6 +816,7 @@ fn distance_pt_circle_constraint_round_trip() {
             circle: circle_id,
             target: DimTarget::Expr("offset_dist".into()),
         },
+        suppressed: false,
     });
     data.parameters
         .0

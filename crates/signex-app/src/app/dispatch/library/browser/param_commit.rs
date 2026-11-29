@@ -28,8 +28,8 @@ use signex_library::{
 use signex_types::numeric::parse_finite_f64;
 use signex_types::quantity::{MantissaError, SiPrefix, Unit, parse_mantissa};
 
-use crate::library::prefix_picker::effective_prefix;
-use crate::library::unit_picker::unit_change_note;
+use crate::library::prefix_choice::effective_prefix;
+use crate::library::unit_choice::unit_change_note;
 
 /// Why a measurement cell refuses an inline commit, for the report.
 const MEASUREMENT_IN_MODAL: &str =
@@ -62,8 +62,8 @@ pub(super) fn param_value_for_commit(
     }
     match existing {
         // A measurement is not edited in a grid cell: its cell opens the
-        // Edit Component Details modal, which has the SI-prefix picker and
-        // the unit. A raw buffer cannot say which prefix it is in, so an
+        // Edit Component Details modal, whose unit menu picks the prefix
+        // and the unit. A raw buffer cannot say which prefix it is in, so an
         // inline commit of one is refused and the stored value is kept
         // (reading it in the shown prefix stored 1000x off, #1572).
         Some(ParamValue::Measurement { .. }) => Err(refusal(MEASUREMENT_IN_MODAL, existing)),

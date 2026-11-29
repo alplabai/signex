@@ -65,6 +65,22 @@ impl Default for SelectionFilter {
     }
 }
 
+impl SelectionFilter {
+    /// Whether a click or a box may take `g`: each graphic kind follows its
+    /// pill (Tracks, Arcs, Texts, Regions, Fills).
+    pub fn allows_graphic(&self, g: &signex_library::primitive::footprint::FpGraphic) -> bool {
+        use signex_library::primitive::footprint::FpGraphicKind;
+        match &g.kind {
+            FpGraphicKind::Line { .. } => self.tracks,
+            FpGraphicKind::Arc { .. } | FpGraphicKind::Circle { .. } => self.arcs,
+            FpGraphicKind::Rectangle { .. } if g.filled => self.fills,
+            FpGraphicKind::Polygon { .. } if g.filled => self.regions,
+            FpGraphicKind::Rectangle { .. } | FpGraphicKind::Polygon { .. } => self.tracks,
+            FpGraphicKind::Text { .. } => self.texts,
+        }
+    }
+}
+
 /// Selection-filter pill identifier — drives the panel pill row +
 /// the dispatcher's mutation. Order matches Altium's PCB Library
 /// editor.

@@ -8,7 +8,7 @@ use signex_app::app::{
 };
 use signex_app::diagnostics;
 use signex_app::dock::DockMessage;
-use signex_app::library::editor::footprint::state::{EditorPad, MoveByModal};
+use signex_app::library::editor::footprint::{EditorPad, MoveByModal};
 use signex_app::library::messages::{
     FootprintEditorMsg, LibraryMessage, PrimitiveEdit, SymbolEditorMsg,
 };

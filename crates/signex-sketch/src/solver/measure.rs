@@ -172,6 +172,7 @@ mod tests {
             let c = Constraint {
                 id: ConstraintId::new(),
                 kind,
+                suppressed: false,
             };
             measured_value(&self.sketch, None, &c)
         }
@@ -253,6 +254,7 @@ mod tests {
         let fixed = Constraint {
             id: ConstraintId::new(),
             kind: ConstraintKind::Fixed { point: p1 },
+            suppressed: false,
         };
         let driving = Constraint {
             id: ConstraintId::new(),
@@ -261,6 +263,7 @@ mod tests {
                 p2,
                 target: DimTarget::Literal(3.0),
             },
+            suppressed: false,
         };
         let reference = Constraint {
             id: ConstraintId::new(),
@@ -269,6 +272,7 @@ mod tests {
                 p2,
                 target: DimTarget::Literal(1.0),
             },
+            suppressed: false,
         };
         rig.sketch
             .constraints

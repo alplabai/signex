@@ -7,6 +7,7 @@
 pub mod active_bar;
 pub mod canvas;
 pub mod context_menu;
+pub mod move_by_modal;
 #[cfg(test)]
 mod resize_tests;
 pub mod state;
@@ -35,6 +36,9 @@ pub use state::{
     BodyScope, BodyScopeRow, PartChip, PartStep, SymActiveBarMenu, SymbolPropsMsg, SymbolPropsTab,
     SymbolPropsUi, SymbolSelection, rect_end_for_extent, rect_extent,
 };
+/// The selection the undo history keeps beside each symbol snapshot, and the
+/// field key it names: Undo and Redo restore the selection.
+pub use state::{FieldKey, SymbolSelectionHistory, SymbolSelectionRecord};
 /// The rows `edit_symbol_pins` sets and pastes (#2817), read and applied
 /// by the same rules as the Pin table tab.
 pub use state::{

@@ -20,10 +20,7 @@ fn footprint_editor_push_history_then_undo_restores_pads() {
     editor.push_history();
     // Mutate: append a pad.
     editor.state.pads.push(
-        signex_app::library::editor::footprint::state::EditorPad::new_default(
-            "1".into(),
-            (0.0, 0.0),
-        ),
+        signex_app::library::editor::footprint::EditorPad::new_default("1".into(), (0.0, 0.0)),
     );
     assert_eq!(editor.state.pads.len(), snapshot_before.len() + 1);
 
@@ -78,10 +75,7 @@ fn footprint_editor_new_mutation_clears_redo_stack() {
 
     editor.push_history();
     editor.state.pads.push(
-        signex_app::library::editor::footprint::state::EditorPad::new_default(
-            "1".into(),
-            (0.0, 0.0),
-        ),
+        signex_app::library::editor::footprint::EditorPad::new_default("1".into(), (0.0, 0.0)),
     );
     editor.undo(); // moves snapshot to redo
     assert_eq!(editor.history.redo_len(), 1);

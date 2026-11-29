@@ -30,6 +30,7 @@ fn parallel_residual_zero_on_two_horizontal_lines() {
     let c = Constraint {
         id: ConstraintId::new(),
         kind: ConstraintKind::Parallel { l1, l2 },
+        suppressed: false,
     };
     let r = residual(&c, &packed.vector, &packed.index, &s.data, &empty_params()).unwrap();
     assert_eq!(r.len(), 1);
@@ -56,6 +57,7 @@ fn parallel_residual_zero_on_two_lines_at_30_degrees() {
     let c = Constraint {
         id: ConstraintId::new(),
         kind: ConstraintKind::Parallel { l1, l2 },
+        suppressed: false,
     };
     let r = residual(&c, &packed.vector, &packed.index, &s.data, &empty_params()).unwrap();
     assert!(r[0].abs() < 1e-10, "expected ~0, got {}", r[0]);
@@ -76,6 +78,7 @@ fn parallel_residual_zero_on_antiparallel_lines() {
     let c = Constraint {
         id: ConstraintId::new(),
         kind: ConstraintKind::Parallel { l1, l2 },
+        suppressed: false,
     };
     let r = residual(&c, &packed.vector, &packed.index, &s.data, &empty_params()).unwrap();
     assert!(r[0].abs() < 1e-12, "expected ~0, got {}", r[0]);
@@ -97,6 +100,7 @@ fn parallel_residual_nonzero_on_perpendicular_lines() {
     let c = Constraint {
         id: ConstraintId::new(),
         kind: ConstraintKind::Parallel { l1, l2 },
+        suppressed: false,
     };
     let r = residual(&c, &packed.vector, &packed.index, &s.data, &empty_params()).unwrap();
     // cross = 3·4 − 0·0 = 12
@@ -119,6 +123,7 @@ fn perpendicular_residual_zero_on_horizontal_and_vertical() {
     let c = Constraint {
         id: ConstraintId::new(),
         kind: ConstraintKind::Perpendicular { l1, l2 },
+        suppressed: false,
     };
     let r = residual(&c, &packed.vector, &packed.index, &s.data, &empty_params()).unwrap();
     assert_eq!(r.len(), 1);
@@ -141,6 +146,7 @@ fn perpendicular_residual_zero_on_45_and_135_degree_lines() {
     let c = Constraint {
         id: ConstraintId::new(),
         kind: ConstraintKind::Perpendicular { l1, l2 },
+        suppressed: false,
     };
     let r = residual(&c, &packed.vector, &packed.index, &s.data, &empty_params()).unwrap();
     assert!(r[0].abs() < 1e-12, "expected ~0, got {}", r[0]);
@@ -160,6 +166,7 @@ fn perpendicular_residual_nonzero_on_parallel_lines() {
     let c = Constraint {
         id: ConstraintId::new(),
         kind: ConstraintKind::Perpendicular { l1, l2 },
+        suppressed: false,
     };
     let r = residual(&c, &packed.vector, &packed.index, &s.data, &empty_params()).unwrap();
     // dot = 3·4 + 0·0 = 12
@@ -188,6 +195,7 @@ fn angle_residual_zero_when_target_matches_geometry() {
             l2,
             target: DimTarget::Literal(theta),
         },
+        suppressed: false,
     };
     let r = residual(&c, &packed.vector, &packed.index, &s.data, &empty_params()).unwrap();
     assert_eq!(r.len(), 1);
@@ -214,6 +222,7 @@ fn angle_residual_handles_target_pi_over_2() {
             l2,
             target: DimTarget::Literal(PI / 2.0),
         },
+        suppressed: false,
     };
     let r = residual(&c, &packed.vector, &packed.index, &s.data, &empty_params()).unwrap();
     assert!(r[0].abs() < 1e-12, "expected ~0, got {}", r[0]);
@@ -240,6 +249,7 @@ fn angle_residual_zero_with_target_zero_matches_parallel_case() {
             l2,
             target: DimTarget::Literal(0.0),
         },
+        suppressed: false,
     };
     let r = residual(&c, &packed.vector, &packed.index, &s.data, &empty_params()).unwrap();
     assert!(r[0].abs() < 1e-12, "expected ~0, got {}", r[0]);
@@ -265,6 +275,7 @@ fn angle_residual_signed_negative_for_clockwise_rotation() {
             l2,
             target: DimTarget::Literal(0.0),
         },
+        suppressed: false,
     };
     let r = residual(&c, &packed.vector, &packed.index, &s.data, &empty_params()).unwrap();
     assert!(
@@ -299,6 +310,7 @@ fn angle_residual_wraps_across_pi_branch_cut() {
             l2,
             target: DimTarget::Literal(target),
         },
+        suppressed: false,
     };
     let r = residual(&c, &packed.vector, &packed.index, &s.data, &empty_params()).unwrap();
 
@@ -344,6 +356,7 @@ fn residual_count_matches_returned_vector_length() {
         let c = Constraint {
             id: ConstraintId::new(),
             kind: kind.clone(),
+            suppressed: false,
         };
         let r = residual(&c, &packed.vector, &packed.index, &s.data, &empty_params()).unwrap();
         assert_eq!(

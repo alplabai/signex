@@ -52,19 +52,23 @@ fn doc_path(app: &Signex, t: &TabInfo) -> PathBuf {
     }
 }
 
-/// What the document's file holds before the save: a primitive must parse.
-fn seed_bytes(kind: Kind) -> Vec<u8> {
+/// What the document's file holds before the save. A primitive's file is
+/// the one its editor opened (same uuids), so the save merges into it; a
+/// different primitive on disk would be another program's change, which the
+/// save stops for (#3197).
+fn seed_bytes(app: &Signex, tab_path: &Path, kind: Kind) -> Vec<u8> {
     match kind {
-        Kind::Symbol => signex_library::SymbolFile::from_symbol(signex_library::Symbol::empty("s"))
+        Kind::Symbol => app.document_state.symbol_editors[tab_path]
+            .draft
+            .file
             .to_toml_string()
             .unwrap()
             .into_bytes(),
-        Kind::Footprint => {
-            signex_library::FootprintFile::from_footprint(signex_library::Footprint::empty("f"))
-                .to_toml_string()
-                .unwrap()
-                .into_bytes()
-        }
+        Kind::Footprint => app.document_state.footprint_editors[tab_path]
+            .file
+            .to_toml_string()
+            .unwrap()
+            .into_bytes(),
         _ => OLD.to_vec(),
     }
 }
@@ -87,7 +91,7 @@ fn setup(kind: Kind, project_dirty: bool, missing: bool) -> Fx {
     std::fs::write(&project, OLD).unwrap();
     let file = doc_path(&app, &t);
     if !missing && !matches!(kind, Kind::Row) {
-        std::fs::write(&file, seed_bytes(kind)).unwrap();
+        std::fs::write(&file, seed_bytes(&app, &t.path, kind)).unwrap();
     }
     // The editors' dirty drafts differ from the seeded file.
     if let Some(editor) = app.document_state.symbol_editors.get_mut(&t.path) {

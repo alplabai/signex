@@ -538,7 +538,11 @@ fn editors() -> Editors {
         target: DimTarget::Literal(1.0),
     };
     sketch.primitive_mut().sketch = Some(signex_sketch::SketchData {
-        constraints: vec![Constraint { id, kind }],
+        constraints: vec![Constraint {
+            id,
+            kind,
+            suppressed: false,
+        }],
         ..signex_sketch::SketchData::default()
     });
     sketch.state.sketch_overlay.menu = Some(CanvasMenu {

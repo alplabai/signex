@@ -1,8 +1,8 @@
 # Signex library format
 
-Status: normative for `snxlib/2` and `2.1`, `snxsym/v1` to `v4` and
-`snxfpt/1.1` to `1.5` (#3105, #2688, #2598). Section 8 describes the embedded 3D models of `snxfpt/1.4`
-(#3107, #3108).
+Status: normative for `snxlib/2` and `2.1`, `snxsym/v1` to `v5` and
+`snxfpt/1.1` to `1.5` and `1.7` (#3105, #2688, #2598, #3133). Section 8
+describes the embedded 3D models of `snxfpt/1.4` (#3107, #3108).
 
 This is the byte-level specification of a Signex component library, written
 so that an external converter can produce a library Signex opens and that
@@ -111,9 +111,15 @@ The fixture data is synthetic: it exercises the format, not real parts.
 
 A library works with or without version control. Without `.git/`, Signex
 reads and writes plain files. When the user enables version control, Signex
-runs `git init` in the root, writes a managed block into `.gitignore` and,
-when Git LFS is asked for, `.gitattributes` rules for `*.step`, `*.stp`,
-`*.wrl` and `*.iges`. A converter should not create `.git/` itself unless
+runs `git init` in the root, writes a managed block into `.gitignore` and
+two lines into `.gitattributes`: `* -text`, so git never converts line
+endings and every file is committed as written, and `*.snxfpt diff=snxfpt`,
+the footprint diff driver (`docs/CLI.md`, "library textconv"). When Git LFS
+is asked for, `.gitattributes` also gets rules for `*.step`, `*.stp`, `*.wrl`
+and `*.iges`. The repository's own config gets `core.autocrlf = false` and,
+when a `signex-cli` is installed, `diff.snxfpt.textconv`. Lines and settings
+that are already there are kept (`docs/architecture/library-writes.md`, "Line
+endings and footprint diffs"). A converter should not create `.git/` itself unless
 asked to; if it does, the library is still valid. Signex keeps a write-lock
 file (inside `.git/signex/`, or a hidden sidecar next to the `.snxlib`
 without git); a converter must not create or commit one.
@@ -473,7 +479,7 @@ reported and the lifecycle the newest record's.
 
 Each sidecar section is preceded by one blank line.
 
-## 3. `.snxsym` symbol envelope (`snxsym/v1` to `v4`)
+## 3. `.snxsym` symbol envelope (`snxsym/v1` to `v5`)
 
 A TOML document. Coordinates are millimetres in the symbol's frame, +y up;
 angles are degrees counter-clockwise from +x.
@@ -553,13 +559,16 @@ per pin, each ending in `\n`, no blank lines. Columns:
 **Decoration columns (14-17).** The symbol editor draws `inside_edge_symbol`
 as the glyph just inside the body edge (a clock triangle belongs there in the
 editor's drawing) and `outside_edge_symbol` as the glyph just outside it (the
-inversion bubble). **Placing a symbol on a schematic reads only
-`outside_edge_symbol`**: `Dot` and the two `ActiveLow*` values become a bubble,
-`ClockEdge` a clock triangle, `SchmittTrigger` a Schmitt mark, and every other
-value and the other three columns are not drawn on the sheet. A converter that
-needs a clock or an inversion to show on schematics therefore writes it in
-`outside_edge_symbol`; when a pin carries both (an inverted clock), only one
-survives placement and the converter reports the loss.
+inversion bubble). **Placing a symbol on a schematic reads
+`outside_edge_symbol` and a clock in `inside_edge_symbol`**: on the outside
+edge `Dot` and the two `ActiveLow*` values become a bubble and `ClockEdge` a
+clock wedge; a `ClockEdge` on the inside edge adds the clock wedge. A pin that
+carries both (an inverted clock: `ClockEdge` inside, `Dot` outside) draws both,
+as two glyphs, on the canvas and in SVG and PDF (#3130). The sheet draws the
+bubble and the clock wedge only; every other value, any other inside-edge
+value and the `inside_symbol` / `outside_symbol` columns are not drawn on the
+sheet, and a converter that needs them to show on schematics reports the
+loss.
 
 **The `body_style` column** is appended to a symbol's header only when at
 least one pin **of that symbol** has a body style other than 1; otherwise
@@ -589,6 +598,7 @@ stroke_width = 0.254        # mm; 0 = renderer default
 fill = [r, g, b, a]         # omitted when unfilled; closed shapes only
 part_number = 0             # unit, 0 = every unit
 body_style = 2              # omitted when 1
+unfilled = true             # No fill on purpose; omitted when not set
 
 [symbols.graphics.kind]
 kind = "rectangle"
@@ -608,6 +618,11 @@ kind = "rectangle"
 | `elliptical_arc` | `center`, `radius_x`, `radius_y`, `start_deg`, `end_deg` |
 | `round_rectangle` | `from`, `to`, `corner_radius` |
 
+A closed shape without `fill` is unset: a placed symbol gives it the
+default body fill when Preferences fills symbol bodies. `unfilled = true`
+(the Symbol Editor's No fill, #2511) keeps it unfilled there; `fill` is then
+absent. A placed symbol draws `fill` in its own colour (#2512).
+
 Points are `[x, y]` arrays. An arc sweeps counter-clockwise from
 `start_deg` to `end_deg`, wrapping through 360 when `end_deg < start_deg`.
 Write both angles in `[0, 360)`: on load an arc with a negative angle is
@@ -620,15 +635,16 @@ The writer chooses the lowest token the whole file needs:
 
 | Token | When |
 |---|---|
-| `snxsym/v4` | any graphic is `bezier`, `pie`, `elliptical_arc` or `round_rectangle` |
+| `snxsym/v5` | any graphic has `unfilled = true` |
+| `snxsym/v4` | else, any graphic is `bezier`, `pie`, `elliptical_arc` or `round_rectangle` |
 | `snxsym/v3` | else, any pin or graphic has `body_style` 0 or 2 |
 | `snxsym/v2` | else, any graphic is a `polygon` |
 | `snxsym/v1` | otherwise |
 
-A reader accepts all four; the token in the file is ignored on save and
-recomputed.
+A reader accepts all five; the token in the file is ignored on save and
+recomputed. A build that reads only up to `v4` refuses a `v5` file by name.
 
-## 4. `.snxfpt` footprint envelope (`snxfpt/1`, `1.1` to `1.4`)
+## 4. `.snxfpt` footprint envelope (`snxfpt/1`, `1.1` to `1.5`, `1.7`)
 
 A TOML document. Coordinates are millimetres, rotations and angles in
 degrees.
@@ -684,6 +700,11 @@ points = [[x, y], ...]
 [[footprints.silk_f]]               # silk_f, silk_b, fab_f, fab_b when non-empty
 ...
 
+[[footprints.layer_graphics]]       # omitted while empty; snxfpt/1.7
+layer = "Mechanical1"
+[footprints.layer_graphics.graphic]
+...
+
 [footprints.body_3d]
 ...
 
@@ -700,6 +721,21 @@ points = [[x, y], ...]
   (`center`, `radius`), `arc` (`center`, `radius`, `start_deg`, `end_deg`,
   increasing-angle sweep), `text` (`position`, `content`, `size`, optional
   `frame = [w, h]`) or `polygon` (`vertices`).
+- `layer_graphics` (#3133) holds the graphics on every other board layer:
+  mechanical, assembly, courtyard, documentation and the rest. Each element
+  is `layer`, the board's own layer id (`Mechanical1` to `Mechanical32`,
+  `TopAssembly`, `BottomAssembly`, `TopCourtyard`, `Notes`, `Dimensions`,
+  ...: the names `.snxpcb` writes, not the `F.Fab`-style pad tokens), then
+  `[footprints.layer_graphics.graphic]` with the fields of one element of
+  the four lists above and its `kind` table. Silkscreen and fabrication
+  graphics stay in their own lists. The list is written only while it is
+  not empty and then makes the file `snxfpt/1.7` (section 4.4). A layer id
+  Signex does not know is kept as written; placing such a footprint on a
+  board, or one with a graphic on a copper layer, is refused, naming the
+  layer. Placement copies each graphic to the board layer of the same id
+  and names the mechanical layers the board's layer table does not list.
+  A converter writes a mechanical or assembly graphic here instead of
+  dropping it.
 - `courtyard` is one polygon on the top courtyard. **It is always written**,
   even when empty: an empty courtyard is `[footprints.courtyard]` followed by
   `points = []` and a blank line, in the same place as a non-empty one.
@@ -829,18 +865,22 @@ footprint is saved; it never deletes the `step/` file.
 
 | Token | When |
 |---|---|
-| `snxfpt/1.5` | any 1.5 content: a sketch linear pattern with a suppression list (#2688), or a sketch pour with corners other than Sharp (#2598) |
+| `snxfpt/1.8` | any footprint sketch has a suppressed constraint (`suppressed = true` on the constraint, written only while set; #2687) |
+| `snxfpt/1.7` | else, any footprint has graphics in `layer_graphics` (#3133) |
+| `snxfpt/1.5` | else, any 1.5 content: a sketch linear pattern with a suppression list (#2688), or a sketch pour with corners other than Sharp (#2598) |
 | `snxfpt/1.4` | else, the file embeds a STEP model (section 8) |
 | `snxfpt/1.3` | else, any footprint has generated features or a sketch pattern numbered other than row by row |
 | `snxfpt/1.2` | else, any sketch holds reference dimensions, pattern links or per-instance pad overrides |
 | `snxfpt/1.1` | otherwise |
 
-`snxfpt/1` is read but never written. A file whose footprints have no
-sketch, no generated features and no model always writes `snxfpt/1.1`. A
+`snxfpt/1` is read but never written; `snxfpt/1.6` is another change's
+token. A file whose footprints have no sketch, no generated features, no
+model and no `layer_graphics` always writes `snxfpt/1.1`. A
 build that does not know a token refuses the file by name. The 1.5 content
 lives in the sketch, which this document does not specify (section 9, item
 9), so a converter that leaves the sketch out never writes 1.5 and the
-conformance fixtures are unchanged.
+conformance fixtures are unchanged. The same holds for 1.8: a suppressed
+constraint is sketch content.
 
 ## 5. Canonical output
 
@@ -1058,7 +1098,12 @@ Things the code does not pin, or where it surprises:
    Symbol Editor uses, removes the characters from the pin tables, says in
    Messages which symbol, pin and character, and opens the file read-only
    until the user saves it: only that Save writes the file (Save All,
-   autosave, commands and agents are refused for it). Pads refuse every control character. Converters
+   autosave, commands and agents are refused for it). A CR right before an
+   LF in a pin table is a line ending, not a control character: every read,
+   strict or repairing, takes it as an LF without a repair, the file opens
+   editable, and the next save writes LF (#3208). A lone CR, mid-cell
+   included, is repaired like any other control character. A table ends at
+   its first `'''` once the characters are removed, where TOML ends it. Pads refuse every control character. Converters
    must not write them.
 4. **`[users]` default.** A `.snxlib` without a `[users]` table reads
    `default_role` as `""`; one with `[users]` but no `default_role` reads

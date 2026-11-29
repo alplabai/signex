@@ -267,6 +267,7 @@ fn failed_split_leaves_sketch_byte_identical() {
     sketch.constraints.push(Constraint {
         id: ConstraintId::new(),
         kind: ConstraintKind::Horizontal { line },
+        suppressed: false,
     });
     sketch.arrays.push(Array {
         id: ArrayId::new(),

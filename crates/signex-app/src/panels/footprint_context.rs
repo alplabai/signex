@@ -32,6 +32,10 @@ pub struct FootprintEditorPanelContext {
     /// is back at its last good solve; these rows say why the edit did not
     /// stick. Empty after any edit or solve that succeeds.
     pub rejected_conflicts: Vec<RejectedConflictSummary>,
+    /// The sketch's suppressed constraints, in sketch order: the Suppressed
+    /// constraints section lists them and a conflict row's Suppressed check
+    /// box reads them (#2687).
+    pub suppressed_constraints: Vec<SuppressedConstraintSummary>,
     /// The conflict the DOF card suggests removing (mockup row 179).
     pub conflict_suggestion: Option<super::ConflictSuggestion>,
     /// Read-only summary of the selected pad — populated when in
@@ -52,6 +56,9 @@ pub struct FootprintEditorPanelContext {
     pub auto_fit_courtyard: bool,
     /// Mirrors `editor.state.layer_visibility` — drives the Layers panel eyes.
     pub layer_visibility: crate::library::editor::footprint::layers::LayerVisibility,
+    /// One Layers panel row per board layer the footprint's graphics on
+    /// other layers use (#3133), with whether it is shown.
+    pub other_layers: Vec<crate::library::editor::footprint::layers::OtherLayerRow>,
     /// v0.14.2 — every `.snxfpt` sibling inside the containing
     /// `.snxlib`'s `footprints/` directory. Drives the new Footprint
     /// Library panel (mirror of SCH Library). Empty when the active
@@ -73,9 +80,10 @@ pub struct FootprintEditorPanelContext {
     /// the Properties panel's Parameters section in Sketch mode.
     /// Empty when the footprint has no `SketchData` yet.
     pub sketch_parameters: Vec<(String, String)>,
-    /// v0.16.2 — solver warnings from the most recent solve + bake.
-    /// Drives the Properties panel's "Solve warnings" section.
-    pub solve_warnings: Vec<String>,
+    /// v0.16.2 — the sketch warnings of the most recent solve + bake and
+    /// the refused tool clicks since. Drives the Properties panel's
+    /// "Solve warnings" section, worded at view time (#2571).
+    pub solve_warnings: Vec<crate::library::editor::footprint::sketch_warning::SketchWarning>,
     /// #1073 — `Some(n)` while the open-time offer to restore paste and
     /// thermal relief on `n` pre-#1052 sketch pads is still pending.
     pub legacy_pad_stack_offer: Option<usize>,
@@ -176,6 +184,8 @@ pub struct FootprintEditorPanelContext {
     pub footprint_default_designator: String,
     pub footprint_component_type: signex_library::primitive::footprint::ComponentType,
     pub footprint_height_mm: Option<f64>,
+    /// The footprint's STEP model, for the 3D model section (#3132).
+    pub step_model: Option<super::FootprintModelSummary>,
     /// v0.21 — Pad Hole detail fields surfaced for the Multi-Layer
     /// pad placement form.
     pub next_pad_hole_tolerance_plus_mm: Option<f64>,
@@ -589,6 +599,17 @@ pub struct FootprintSolveSummary {
     pub dof: usize,
     /// What still moves, one row each under the DOF card.
     pub free_motions: Vec<super::FreeMotionSummary>,
+}
+
+/// One suppressed constraint as the Suppressed constraints section lists
+/// it (#2687): named as a conflict row names a constraint.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SuppressedConstraintSummary {
+    pub constraint_id: signex_sketch::id::ConstraintId,
+    pub kind_label: &'static str,
+    /// A dimension's value as the drawing shows it (`0.70 mm`,
+    /// `pitch · 0.65 mm`); `None` for a relation.
+    pub value: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq)]

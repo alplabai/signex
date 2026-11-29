@@ -19,6 +19,7 @@ use signex_sketch::solver::state::point_xy;
 
 use super::overrides::SourcePad;
 use super::place::Place;
+use crate::warning::{ArrayLabel, BakeWarning, PatternLabel};
 
 /// How a pattern numbers its instances: its scheme, and the row width when
 /// it numbers row-major like a grid.
@@ -62,7 +63,7 @@ pub(crate) struct Walk<'a, 'w> {
     pub sketch: &'a SketchData,
     pub solve: &'a FullSolveOutput,
     pub params_ast: &'a BTreeMap<String, ExprNode>,
-    pub warnings: &'w mut Vec<String>,
+    pub warnings: &'w mut Vec<BakeWarning>,
     /// The patterns being expanded, outermost first: a pattern met again is
     /// a loop (only a damaged file has one).
     stack: Vec<ArrayId>,
@@ -78,7 +79,7 @@ impl<'a, 'w> Walk<'a, 'w> {
         sketch: &'a SketchData,
         solve: &'a FullSolveOutput,
         params_ast: &'a BTreeMap<String, ExprNode>,
-        warnings: &'w mut Vec<String>,
+        warnings: &'w mut Vec<BakeWarning>,
     ) -> Self {
         Self {
             sketch,
@@ -106,7 +107,7 @@ impl<'a, 'w> Walk<'a, 'w> {
     /// [`super::within_instance_cap`], remembering a refusal.
     pub(super) fn within_cap(
         &mut self,
-        label: &str,
+        label: ArrayLabel,
         source: SketchEntityId,
         n: Option<usize>,
     ) -> bool {
@@ -129,10 +130,8 @@ impl<'a, 'w> Walk<'a, 'w> {
     /// pattern, a count that does not evaluate or is over the cap.
     pub(crate) fn expand(&mut self, id: ArrayId) -> Result<Option<Expansion<'a>>, SketchError> {
         if self.stack.contains(&id) {
-            self.warnings.push(format!(
-                "pattern {}: its source chain loops back to itself — pattern skipped",
-                id.0
-            ));
+            self.warnings
+                .push(BakeWarning::PatternLoops { pattern: id });
             return Ok(None);
         }
         self.stack.push(id);
@@ -141,10 +140,8 @@ impl<'a, 'w> Walk<'a, 'w> {
         } else if let Some(array) = self.sketch.arrays.iter().find(|a| a.id == id) {
             self.expand_array(array)
         } else {
-            self.warnings.push(format!(
-                "pattern {}: not in the sketch — link skipped",
-                id.0
-            ));
+            self.warnings
+                .push(BakeWarning::PatternMissing { pattern: id });
             Ok(None)
         };
         self.stack.pop();
@@ -169,10 +166,8 @@ impl<'a, 'w> Walk<'a, 'w> {
                 _ => None,
             });
         let Some(reflect) = ends.and_then(|(a, b)| Place::reflection(a, b)) else {
-            self.warnings.push(format!(
-                "pattern mirror {}: its line is missing or has no length — mirror skipped",
-                id.0
-            ));
+            self.warnings
+                .push(BakeWarning::MirrorLineMissing { mirror: id });
             return Ok(None);
         };
         let Some(inner) = self.expand(pattern)? else {
@@ -236,7 +231,7 @@ impl<'a, 'w> Walk<'a, 'w> {
             return Ok(None);
         };
         let total = walked.slots.len().checked_mul(inner.instances.len());
-        if !self.within_cap("linked", source, total) {
+        if !self.within_cap(ArrayLabel::Linked, source, total) {
             return Ok(None);
         }
         let mut instances = Vec::with_capacity(total.unwrap_or(0));
@@ -272,11 +267,11 @@ impl<'a, 'w> Walk<'a, 'w> {
 }
 
 /// How a bake warning names a plain array: by its kind.
-fn kind_label(kind: &ArrayKind) -> &'static str {
+fn kind_label(kind: &ArrayKind) -> ArrayLabel {
     match kind {
-        ArrayKind::Linear { .. } => "linear array",
-        ArrayKind::Grid { .. } => "grid array",
-        ArrayKind::Polar { .. } => "polar array",
+        ArrayKind::Linear { .. } => ArrayLabel::Linear,
+        ArrayKind::Grid { .. } => ArrayLabel::Grid,
+        ArrayKind::Polar { .. } => ArrayLabel::Polar,
     }
 }
 
@@ -290,13 +285,10 @@ pub(crate) fn bake_pattern(
     solve: &FullSolveOutput,
     params_ast: &BTreeMap<String, ExprNode>,
     out: &mut Vec<LibPad>,
-    warnings: &mut Vec<String>,
+    warnings: &mut Vec<BakeWarning>,
 ) -> Result<(), SketchError> {
     let Some(source) = sketch.innermost_source(id) else {
-        warnings.push(format!(
-            "pattern {}: its source chain loops or ends at a missing pattern — pattern skipped",
-            id.0
-        ));
+        warnings.push(BakeWarning::PatternChainBroken { pattern: id });
         return Ok(());
     };
     let plain = sketch
@@ -304,10 +296,15 @@ pub(crate) fn bake_pattern(
         .is_none()
         .then(|| sketch.arrays.iter().find(|a| a.id == id))
         .flatten();
-    let label = plain.map_or("pattern", |a| kind_label(&a.kind));
+    let label = plain.map_or(PatternLabel::Pattern, |a| {
+        PatternLabel::Array(kind_label(&a.kind))
+    });
     let Some(entity) = sketch.entities.iter().find(|e| e.id == source) else {
         warnings.push(match plain {
-            Some(_) => format!("{label} source {source}: entity not found — array skipped"),
+            Some(array) => BakeWarning::ArraySourceMissing {
+                label: kind_label(&array.kind),
+                source,
+            },
             None => super::not_a_pad(label, sketch, solve, source),
         });
         return Ok(());
@@ -322,9 +319,7 @@ pub(crate) fn bake_pattern(
     // source (a circle, a line) has no point of its own and is not checked
     // in the walk.
     if at.is_none() && plain.is_some_and(|a| matches!(a.kind, ArrayKind::Polar { .. })) {
-        warnings.push(format!(
-            "polar array source {source}: position unknown — array skipped"
-        ));
+        warnings.push(BakeWarning::PolarSourceUnplaced { source });
         return Ok(());
     }
     let Some(expansion) = Walk::new(sketch, solve, params_ast, warnings).expand(id)? else {
@@ -332,9 +327,7 @@ pub(crate) fn bake_pattern(
     };
     let Some(at) = at else {
         if plain.is_none() {
-            warnings.push(format!(
-                "pattern source {source}: position unknown — pattern skipped"
-            ));
+            warnings.push(BakeWarning::PatternSourceUnplaced { source });
             return Ok(());
         }
         if expansion.instances.iter().any(|x| x.own) {
@@ -358,7 +351,7 @@ pub(crate) fn bake_mirrors(
     solve: &FullSolveOutput,
     params_ast: &BTreeMap<String, ExprNode>,
     out: &mut Vec<LibPad>,
-    warnings: &mut Vec<String>,
+    warnings: &mut Vec<BakeWarning>,
 ) -> Result<(), SketchError> {
     for mirror in &sketch.pattern_mirrors {
         bake_pattern(mirror.id, sketch, solve, params_ast, out, warnings)?;

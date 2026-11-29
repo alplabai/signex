@@ -37,6 +37,10 @@ pub struct Candidate {
     pub mpn: String,
     pub manufacturer: String,
     pub value: String,
+    /// The internal part number of the library row it comes from (the
+    /// part's own row for a library alternate), trimmed; empty when the row
+    /// has none.
+    pub internal_pn: String,
     /// The footprint's name; empty when the row binds none or it is
     /// unreadable.
     pub footprint: String,
@@ -165,6 +169,7 @@ pub fn collect(
                             mpn: alternate.mpn.clone(),
                             manufacturer: alternate.manufacturer.clone(),
                             value: facts.value.clone(),
+                            internal_pn: row.internal_pn.as_str().trim().to_string(),
                             footprint: facts.footprint.clone(),
                             pins: facts.pins.clone(),
                             stock: supply.stock().map(u64::from),
@@ -185,6 +190,7 @@ pub fn collect(
                     mpn: row.primary_mpn.mpn.clone(),
                     manufacturer: row.primary_mpn.manufacturer.clone(),
                     value: facts.value,
+                    internal_pn: row.internal_pn.as_str().trim().to_string(),
                     footprint: facts.footprint,
                     pins: facts.pins,
                     stock: pricing.get(&row.row_id).and_then(stock_of),

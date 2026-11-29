@@ -22,6 +22,7 @@ fn distance(
             p2,
             target: DimTarget::Literal(mm),
         },
+        suppressed: false,
     }
 }
 
@@ -33,6 +34,7 @@ fn conflicting_distances_are_reported_as_over_constrained() {
     s.data.constraints.push(Constraint {
         id: ConstraintId::new(),
         kind: ConstraintKind::Fixed { point: p1 },
+        suppressed: false,
     });
     let (five, ten) = (distance(p1, p2, 5.0), distance(p1, p2, 10.0));
     let (five_id, ten_id) = (five.id, ten.id);
@@ -57,6 +59,7 @@ fn a_satisfiable_sketch_is_not_reported_as_over_constrained() {
     s.data.constraints.push(Constraint {
         id: ConstraintId::new(),
         kind: ConstraintKind::Fixed { point: p1 },
+        suppressed: false,
     });
     s.data.constraints.push(distance(p1, p2, 5.0));
 
@@ -79,6 +82,7 @@ fn a_saddle_start_still_converges_to_the_solution() {
         s.data.constraints.push(Constraint {
             id: ConstraintId::new(),
             kind: ConstraintKind::Fixed { point },
+            suppressed: false,
         });
     }
     s.data.constraints.push(distance(a, p, 5.0));
@@ -109,6 +113,7 @@ fn the_reported_conflict_excludes_strained_bystanders() {
         s.data.constraints.push(Constraint {
             id: ConstraintId::new(),
             kind: ConstraintKind::Fixed { point },
+            suppressed: false,
         });
     }
     let five = distance(a, b, 5.0);
@@ -137,6 +142,7 @@ fn a_conflict_no_single_removal_resolves_names_the_whole_set() {
     s.data.constraints.push(Constraint {
         id: ConstraintId::new(),
         kind: ConstraintKind::Fixed { point: p1 },
+        suppressed: false,
     });
     let trio = [
         distance(p1, p2, 5.0),
@@ -171,6 +177,7 @@ fn the_saddle_retry_does_not_drift_an_unrelated_free_point() {
         s.data.constraints.push(Constraint {
             id: ConstraintId::new(),
             kind: ConstraintKind::Fixed { point },
+            suppressed: false,
         });
     }
     s.data.constraints.push(distance(a, p, 5.0));
@@ -208,6 +215,7 @@ fn the_saddle_retry_does_not_slide_a_partly_constrained_point() {
         s.data.constraints.push(Constraint {
             id: ConstraintId::new(),
             kind: ConstraintKind::Fixed { point },
+            suppressed: false,
         });
     }
     s.data.constraints.push(distance(a, p, 5.0));
@@ -262,6 +270,7 @@ fn saddle() -> (
         s.data.constraints.push(Constraint {
             id: ConstraintId::new(),
             kind: ConstraintKind::Fixed { point },
+            suppressed: false,
         });
     }
     s.data.constraints.push(distance(a, p, 5.0));

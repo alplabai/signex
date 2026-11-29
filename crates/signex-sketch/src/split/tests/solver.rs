@@ -79,6 +79,7 @@ fn perturbed_rectangle() -> (
         sketch.constraints.push(Constraint {
             id: ConstraintId::new(),
             kind,
+            suppressed: false,
         });
     }
 

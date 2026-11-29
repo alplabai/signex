@@ -6,7 +6,7 @@
 //! first window's symbol and dropped that edit.
 
 use signex_app::app::{
-    FileMsg, FootprintDocument, Message, Signex, SymbolDocument, TabInfo, TabKind,
+    FileMsg, FootprintDocument, Message, OverlayMsg, Signex, SymbolDocument, TabInfo, TabKind,
 };
 use signex_library::{Footprint, FootprintFile, Symbol, SymbolFile};
 use std::path::Path;
@@ -107,10 +107,20 @@ fn a_second_save_from_the_same_window_still_keeps_the_other_windows_edit() {
     assert_eq!(file.symbols[1].description, "second");
 }
 
-/// Both windows changed the same symbol: the later save wins, and the user
-/// is told whose change it replaced.
+/// The disk-conflict card's Overwrite on the window that holds it.
+fn overwrite(app: &mut Signex) {
+    crate::settle_support::settle(
+        app,
+        Message::Overlay(OverlayMsg::DiskConflictOverwriteChosen),
+    );
+}
+
+/// Both windows changed the same symbol. #3197 (was: the later save wins and
+/// Messages names it): the later save writes nothing and shows the
+/// disk-conflict card; its Overwrite writes the editor's version and the
+/// user is told whose change it replaced.
 #[test]
-fn saving_a_symbol_another_window_also_changed_wins_and_says_so() {
+fn saving_a_symbol_another_window_also_changed_asks_and_overwrite_says_so() {
     let _ = signex_app::diagnostics::init_logging();
     let tmp = TempDir::new().unwrap();
     let path = tmp.path().join("pair.snxsym");
@@ -123,6 +133,11 @@ fn saving_a_symbol_another_window_also_changed_wins_and_says_so() {
     edit_symbol(&mut second, &path, 0, "second");
     save(&mut second);
 
+    assert_eq!(on_disk(&path).symbols[0].description, "first");
+    assert!(second.document_view.error_notice.is_some(), "the card asks");
+    assert!(second.document_state.is_document_dirty(&path));
+
+    overwrite(&mut second);
     assert_eq!(on_disk(&path).symbols[0].description, "second");
     assert!(
         logged(&["this save replaced another window's change to A:"]),
@@ -215,8 +230,10 @@ fn deletes_from_two_windows_never_leave_the_container_empty() {
 }
 
 /// #902 review: deleting a symbol another window has changed since says so.
+/// #3197: the delete first stops at the disk-conflict card; its Overwrite
+/// deletes the symbol.
 #[test]
-fn deleting_a_symbol_another_window_changed_says_so() {
+fn deleting_a_symbol_another_window_changed_asks_and_overwrite_says_so() {
     let _ = signex_app::diagnostics::init_logging();
     let tmp = TempDir::new().unwrap();
     let path = tmp.path().join("pair.snxsym");
@@ -229,6 +246,9 @@ fn deleting_a_symbol_another_window_changed_says_so() {
     delete_symbol(&mut second, &path, 0);
     save(&mut second);
 
+    assert_eq!(on_disk(&path).symbols.len(), 2, "nothing was written");
+    assert!(second.document_view.error_notice.is_some(), "the card asks");
+    overwrite(&mut second);
     assert_eq!(on_disk(&path).symbols.len(), 1);
     assert!(
         logged(&["this save deleted another window's change to A:"]),

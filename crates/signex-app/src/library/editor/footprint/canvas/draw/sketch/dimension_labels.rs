@@ -3,6 +3,8 @@
 //! text with a caret, and a selected pattern shows its count and spacing
 //! the same way. A reference (driven) dimension shows the value it measures
 //! and draws its label and line dashed in the reference ink (mockup row 188).
+//! A suppressed dimension (#2687) draws the same way, its value struck
+//! through.
 //! Pattern glyphs, instance slots and the conflict badge draw from here
 //! too, on top of the geometry, all from one layout (`canvas::glyph_layout`).
 
@@ -27,6 +29,8 @@ const BORDER_ACTIVE_PX: f32 = 1.6;
 /// Dash of a reference dimension's label border and line, in px (the
 /// mockups' `3 2`).
 const REFERENCE_DASH: [f32; 2] = [3.0, 2.0];
+/// Width of the line a suppressed glyph is struck through with, in px.
+const STRIKE_PX: f32 = 1.2;
 /// Width of a dimension line, and the length of its arrowheads, in px.
 const DIMENSION_LINE_PX: f32 = 1.0;
 const ARROW_HEAD_PX: f32 = 5.0;
@@ -226,16 +230,36 @@ pub(super) fn draw_value(
         editing,
         invalid,
         reference,
+        suppressed,
         span,
     } = &glyph.face
     else {
         return;
     };
+    // A suppressed dimension takes the reference look (Caner 2026-11-28).
+    let dim_style = *reference || *suppressed;
     if let Some(span) = span {
-        draw_dimension_line(frame, *span, dimension_stroke(ink, conflicting, *reference));
+        draw_dimension_line(frame, *span, dimension_stroke(ink, conflicting, dim_style));
     }
-    let look = value_look(ink, *editing, *invalid, conflicting, *reference);
+    let look = value_look(ink, *editing, *invalid, conflicting, dim_style);
     draw_label_with(frame, glyph.rect, text, look.paint, look.dashed);
+    if *suppressed {
+        strike_through(frame, glyph.rect, look.paint.text);
+    }
+}
+
+/// The line a suppressed glyph is struck through with (#2687): across the
+/// middle of `rect`, inset from its rounded ends, in `colour`.
+pub(super) fn strike_through(frame: &mut canvas::Frame, rect: Rectangle, colour: Color) {
+    let y = rect.y + rect.height / 2.0;
+    let inset = (rect.height * RADIUS_EM).min(rect.width / 4.0);
+    frame.stroke(
+        &Path::line(
+            Point::new(rect.x + inset, y),
+            Point::new(rect.x + rect.width - inset, y),
+        ),
+        Stroke::default().with_width(STRIKE_PX).with_color(colour),
+    );
 }
 
 /// Draw the sketch's values, pattern glyphs, instance slots and conflict
