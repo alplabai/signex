@@ -23,6 +23,7 @@ fn eco_list(rows: Vec<EcoRow>) -> EcoChangeList {
         revision: REVISION,
         rows,
         notes: Vec::new(),
+        pad_locks: Vec::new(),
     }
 }
 
@@ -229,7 +230,6 @@ fn back_footprint_l1() -> BackRow {
         },
     );
     row.on = false;
-    row.blocked = Some(BackBlock::FootprintFromBoard);
     row
 }
 
@@ -468,13 +468,67 @@ fn a_blocked_side_keeps_its_reason_and_is_never_chosen() {
     assert_eq!(report.rows[0].direction, Direction::Skip);
     assert!(!report.eco().rows[0].on);
 
-    // The footprint mismatch's board side is not wired yet (#2653).
+    // A footprint mismatch's Update schematic is Assign Footprints (#2653):
+    // never a staged direction, and a command is refused naming it.
     let report = sample();
     let footprint = by_pcb(&report, &EcoKey::ChangeFootprint(u(0xa2)));
     assert_eq!(
         footprint.unavailable(Direction::UpdateSchematic),
-        Some(Unavailable::Schematic(BackBlock::FootprintFromBoard))
+        Some(Unavailable::AssignFootprints)
     );
+    assert!(!footprint.allows(Direction::UpdateSchematic));
+}
+
+/// #2653: the schematic takes a board footprint in Assign Footprints, so the
+/// row's Update schematic is never staged, and a command's refusal names it.
+#[test]
+fn update_schematic_on_a_footprint_mismatch_is_never_staged_and_names_assign_footprints() {
+    let mut report = sample();
+    let footprint = by_pcb(&report, &EcoKey::ChangeFootprint(u(0xa2))).clone();
+    let before = footprint.direction;
+    assert!(!report.set_direction(&footprint.id(), Direction::UpdateSchematic));
+    assert_eq!(report.row(&footprint.id()).unwrap().direction, before);
+    report.set_shown(
+        Some(CompareKind::FootprintMismatch),
+        Direction::UpdateSchematic,
+    );
+    assert_eq!(report.row(&footprint.id()).unwrap().direction, before);
+    let (_, back) = report.ticks();
+    assert!(
+        back.rows
+            .iter()
+            .all(|r| !r.applies() || !r.is_assign_footprints())
+    );
+    let why = unavailable_text(&Unavailable::AssignFootprints);
+    assert!(why.contains("Assign Footprints"), "{why}");
+}
+
+/// #3240 (mockup row 162): only value and designator rows offer Update
+/// schematic; the kinds that cannot be taken into the schematic yet offer
+/// no dead choice. A value row Back Annotate has nothing for says so,
+/// rather than "not built".
+#[test]
+fn only_value_rows_offer_update_schematic() {
+    let report = sample();
+    for row in &report.rows {
+        assert_eq!(
+            row.offers(Direction::UpdateSchematic),
+            row.kind == CompareKind::ValueChange,
+            "{:?} {:?}",
+            row.kind,
+            row.object
+        );
+        assert!(row.offers(Direction::UpdatePcb) && row.offers(Direction::Skip));
+    }
+    let value = by_pcb(&report, &value_r4().key);
+    assert!(value.allows(Direction::UpdateSchematic), "wired");
+
+    let unpaired = compare(&eco_list(vec![value_r4()]), &back_list(Vec::new()));
+    assert_eq!(
+        unpaired.rows[0].unavailable(Direction::UpdateSchematic),
+        Some(Unavailable::NoSchematicChange)
+    );
+    assert!(unpaired.rows[0].offers(Direction::UpdateSchematic));
 }
 
 #[test]
@@ -695,8 +749,18 @@ fn the_report_text_lists_each_kind_and_choice() {
     );
     assert!(
         text.contains(
-            "Update schematic blocked: taking a footprint from the board is not built yet"
-        )
+            "Update schematic blocked: the schematic takes the board's footprint in Assign \
+             Footprints (the assign_footprint command sets it headless)"
+        ),
+        "{text}"
+    );
+    // A value row whose Back Annotate side is blocked names its reason too.
+    let mut shared = back_value_r4();
+    shared.blocked = Some(BackBlock::SharedSheet);
+    let blocked = compare(&eco_list(vec![value_r4()]), &back_list(vec![shared])).report_text();
+    assert!(
+        blocked.contains("    Update schematic blocked: the sheet is placed more than once\n"),
+        "{blocked}"
     );
     assert_eq!(text, report.report_text(), "the same bytes every time");
 }

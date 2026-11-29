@@ -131,7 +131,7 @@ fn own_field_target(field: &str, listed: &[DatasheetTarget]) -> OwnField {
 
 /// `link` trimmed, when it is an `http` or `https` address: the one kind of
 /// link handed to the browser.
-fn web_link(link: &str) -> Option<String> {
+pub fn web_link(link: &str) -> Option<String> {
     let link = link.trim();
     let lower = link.to_ascii_lowercase();
     (lower.starts_with("https://") || lower.starts_with("http://")).then(|| link.to_string())

@@ -195,8 +195,14 @@ Bake**.
   mode. A commit runs `bake_board` on the copy and, if it bakes, executes
   `BoardCommand::set_board_sketch` as one board step: undo, dirty and save
   are those of any board edit. If the bake (or the board command) refuses,
-  the error text is shown on the notice card, in Messages and in the mode
-  bar; the board is unchanged and the mode stays on.
+  the board is unchanged and the mode stays on, and the reason is told in
+  Messages and in an error toast just above the mode bar (mockup row 110,
+  `handlers/board_sketch_refusal.rs`), until its close button or the next
+  commit. A profile that is not closed is named by where it is open, the
+  same place Outline checks gives, never by an edge id; the toast's "Gap at
+  (x, y) mm" is a link that frames the gap on the canvas
+  (`SketchOverlay::frame_mm`, the field Show conflicts also sets, taken by
+  the canvas's pending fit). A refusal for a board not in view goes on the notice card instead.
 - **Discard changes** ends the mode without committing. When the copy
   differs from what the board last took it asks first ("Keep editing" or
   "Discard changes"). It never writes.
@@ -433,7 +439,9 @@ sketch holding any of them, or a reference dimension, is saved as
 `snxpcb/1.7`, so an older build opens it read-only instead of dropping them.
 A pattern that repeats a baked target, or a numbering sweep other than row by
 row, writes `snxpcb/1.8`: a build before the expansion would lose the
-instances on its next bake (`docs/FORMAT_VERSIONS.md`).
+instances on its next bake. A linear pattern with a suppression list writes
+`snxpcb/1.13` (#2688): a 1.12 build would bake the suppressed instances and
+drop the list on save (`docs/FORMAT_VERSIONS.md`).
 
 ## Patterned board items {#patterned-board-items}
 
@@ -467,7 +475,8 @@ arc's centre connects nothing, and a circle is a shape of its own (Caner,
   which also removes the instances of a pattern that shrank or went.
 - **The cap covers the whole bake.** One bake writes at most
   `MAX_ARRAY_INSTANCES` pattern instances over all its patterns and targets;
-  past it the bake refuses with `TooManyInstances`.
+  past it the bake refuses with `TooManyInstances`, whether one pattern or
+  several go over.
 - **A target that cannot repeat refuses the bake** with `NotPatternable`: the
   board outline (a board has one) and a component anchor (a component is in one
   place).
@@ -482,6 +491,12 @@ arc's centre connects nothing, and a circle is a shape of its own (Caner,
   A spacing that names parameters (`board_w - 2*hole_inset`) shows the value
   it resolves to beside it. A board item has no pad number, so the footprint
   form's Numbering section is not offered on a board.
+- **Bake as counts the instances** (#3243). The row of a profile a pattern
+  repeats reads "Profile 1 · 1 edge · pattern of 4": the items the bake
+  writes for it, one per instance, counted from the same places the bake
+  walks (`signex_bake::board::profile_place_count`). Its one picker sets the
+  role of every instance. A profile whose target refuses a pattern (the
+  outline, an anchor) shows no count.
 
 ## Targets {#targets}
 
@@ -508,7 +523,12 @@ plain Cutout on the same loop is not checked.
 The board pour is its own `BakedKind::BoardPours` (token `board_pours`), not
 the footprint's `Pours`: a board bake answers for exactly
 `SketchHost::Board.bake_targets()`, and `Pours` is a footprint field. A
-pour's net is a name the board's net table must hold (`UnknownNet`), an
+pour's Corners and Corner size (#2598, the footprint Pour form's rows) bake
+into the zone's `corners` and `corner_size` as they are (a size that is no
+number from 0 bakes as 0), so the board fill shapes the corners by its own
+rule (`docs/PCB_TOOLS.md`, "Corners and hatched fill"); a re-bake takes them
+from the sketch, never from the old zone. A pour's net is a name the board's
+net table must hold (`UnknownNet`), an
 anchor's component a footprint the board holds (`UnknownComponent`; no
 component picked is `AnchorWithoutComponent`).
 
@@ -520,7 +540,11 @@ its seed edge and a drawing that of its edge. The board command
 `SetBoardSketch` does and, in the same step, replaces every zone and drawing
 whose uuid is an entity of the board sketch before or after, or a pattern
 instance of one ([Patterned board items](#patterned-board-items)), and moves each
-anchored footprint that is not locked (Messages names a locked one). Its
+anchored footprint that is not locked (Messages names a locked one). A
+pour the sketch re-bakes under the same uuid keeps its board edits: a
+shelved pour stays shelved and an unfilled pour, shelved or not, stays
+unfilled. A new pour takes what the bake writes (live and filled), and a
+pour whose entity is gone is removed as before (#2706). Its
 inverse `RestoreBoardSketchBake` puts back the zone and drawing lists and the
 old positions bit for bit. The app uses it only when the sketch owns one of
 the three kinds now or did before (`SketchData::owns_board_items`), so a
@@ -530,5 +554,6 @@ The `.snxpcb` token is `snxpcb/1.7` while the board sketch carries any of
 `board_slot`, `pour`, `mechanical` or `component_anchor`
 (`SketchData::carries_board_targets`), `snxpcb/1.8` when a pattern repeats a
 target (`SketchData::repeats_baked_target`), else what it was (1.4, or 1.5
-with layer colours), byte for byte. Still to do: the drill and route output emits a
+with layer colours), byte for byte; `snxpcb/1.13` while a board sketch pour
+has corners other than Sharp (`docs/FORMAT_VERSIONS.md`). Still to do: the drill and route output emits a
 Slot cutout as a stadium cutout, not a routed slot.

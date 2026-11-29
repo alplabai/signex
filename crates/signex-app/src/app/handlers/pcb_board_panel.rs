@@ -91,6 +91,24 @@ impl Signex {
                 view.grid_menu = None;
                 view.grid_editing = (view.grid_editing != Some(*card)).then_some(*card);
             }
+            PcbBoardMsg::GridOriginToggled(id) => {
+                view.grid_menu = None;
+                view.grid_origin_editing = (view.grid_origin_editing != Some(*id)).then_some(*id);
+            }
+            PcbBoardMsg::GridDragStarted(id) => {
+                view.grid_menu = None;
+                view.grid_drag = Some(*id);
+            }
+            PcbBoardMsg::GridRowEntered(id) => view.grid_hover = Some(*id),
+            PcbBoardMsg::GridRowLeft(id) => {
+                if view.grid_hover == Some(*id) {
+                    view.grid_hover = None;
+                }
+            }
+            PcbBoardMsg::GridDropped { from, to } => {
+                self.end_pcb_grid_drag();
+                self.drop_pcb_grid(*from, *to);
+            }
             PcbBoardMsg::GridMoved(id, up) => self.move_pcb_grid(*id, *up),
             PcbBoardMsg::GridDeleted(id) => self.delete_pcb_grid(*id),
             PcbBoardMsg::GridComponentsToggled(id) => self.toggle_pcb_grid_use(*id, true),
@@ -135,7 +153,7 @@ impl Signex {
             PcbBoardMsg::IllustrationHovered(hover) => {
                 view.illustration_hover.update(hover.clone());
                 let hover = view.illustration_hover.clone();
-                if let Some(board) = self.document_state.panel_ctx.pcb_board.as_mut() {
+                if let Some(board) = self.document_view.panel_ctx.pcb_board.as_mut() {
                     board.view.illustration_hover = hover;
                 }
                 return task;

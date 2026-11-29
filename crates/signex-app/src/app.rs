@@ -14,6 +14,12 @@ mod actions;
 pub(crate) mod agent;
 pub(crate) mod assign_footprints;
 pub(crate) mod back_annotate;
+// Mockup row 171: the block diagram document tab.
+pub mod block_diagram;
+pub use block_diagram::{BlockDiagramMsg, BlockDiagrams};
+pub(crate) mod block_diagram_export;
+pub(crate) mod block_diagram_sync;
+pub use block_diagram_sync::BlockDiagramSyncMsg;
 pub(crate) mod board_output;
 pub(crate) mod board_panel;
 pub(crate) mod board_reannotate;
@@ -49,12 +55,33 @@ pub use gerber_viewer::{GerberViewerMsg, GerberViewerState};
 mod handlers;
 #[cfg(test)]
 pub(crate) mod hierarchy_fixture;
+// #1116: images placed on a sheet as project assets.
+pub(crate) mod images;
+pub use images::ImagesMsg;
 mod layer_stack_tab;
+pub(crate) mod layout_plan;
+mod length_matching_tab;
 mod library_delete;
 mod load_gateway;
 mod mutation_gateway;
 pub(crate) mod new_project;
+pub(crate) mod output_job;
+// #2945, mockup row 201: Generate design notebook.
+pub(crate) mod notebook_generate;
+pub use notebook_generate::{NotebookGenerateMsg, NotebookGenerateUi};
+// #2977, mockup row 200: the notebook tab's Python cells.
+pub mod notebook_cells;
+pub(crate) mod notebook_measurements;
+// Mockup row 202: Export Design Notebook PDF and `export_notebook_pdf`.
+pub(crate) mod notebook_pdf;
+pub use notebook_pdf::{NotebookPdfMsg, NotebookPdfState};
+pub(crate) mod notebook_project;
+pub mod notebook_references;
+// Mockup row 195: the Design Notebook tab.
+pub mod notebook_tab;
+pub use notebook_tab::NotebookMsg;
 pub(crate) mod page_tab;
+pub(crate) mod parameter_io;
 pub mod parent_reference_disk;
 mod parked_sheets;
 pub mod path_op_jobs;
@@ -62,25 +89,35 @@ pub mod path_ops;
 pub(crate) mod pin_junction_repair;
 mod pin_table_tab;
 mod polygon_manager_tab;
+// #1313: the power tree run behind `query_power_tree`.
+mod power_tree;
 pub mod project_entry_disk;
 pub(crate) mod project_git;
+pub(crate) mod project_save_as;
 mod project_tab;
 pub(crate) mod projector;
 pub(crate) mod rail_rename;
 pub use rail_rename::RailRenameMsg;
+// Mockup row 203 (#1114): rich text notes, their compiles and the editor.
+pub mod rich_note;
 pub(crate) mod rooms;
+mod row_editors;
 mod rules_tab;
 pub(crate) mod sch_tables;
 pub(crate) mod sheet_numbering;
 pub(crate) mod sheet_repairs;
+pub(crate) mod sheet_swap;
 pub(crate) mod sheet_sync;
 pub(crate) mod sheet_write;
+pub(crate) mod symbol_repairs;
 pub mod unions;
 pub use project_git::ProjectGitMsg;
+pub use project_save_as::{SaveProjectAsMsg, SaveProjectAsState};
 pub use project_tab::{ProjectGeneralFacts, ProjectSection, ProjectTabMsg, ProjectTabState};
 pub use rules_tab::{RulesTabMsg, RulesTabState};
 pub use sch_tables::TablesMsg;
 pub(crate) mod design_read;
+pub(crate) mod design_reuse;
 pub(crate) mod designator_scan;
 #[cfg(test)]
 mod designator_scan_tests;
@@ -112,15 +149,26 @@ pub(crate) use state::volume_case::probe_directory_case;
 // The Library dialogs' window-size tests name the modal they open.
 #[cfg(test)]
 pub(crate) use state::ModalId;
+pub(crate) mod cross_refs;
 #[cfg(test)]
 mod draft_save_point_tests;
+#[cfg(test)]
+mod footprint_selection_undo_tests;
 pub(crate) mod stitched_netlist;
+mod symbol_draft;
 mod symbol_history;
+#[cfg(test)]
+mod symbol_selection_undo_tests;
+#[cfg(test)]
+mod symbol_split_tests;
 mod undo_depth;
 mod undo_groups;
 pub(crate) mod unread_sheets;
 pub(crate) mod update_pcb;
 pub use undo_groups::{UndoGroupKind, UndoGroupSheets};
+// Mockup rows 208 and 209: a part changed in one variant from the canvas.
+pub(crate) mod variant_part_edit;
+pub use variant_part_edit::VariantPartEditMsg;
 pub(crate) mod view;
 
 pub use assign_footprints::{
@@ -128,6 +176,7 @@ pub use assign_footprints::{
     FootprintPart, PartAccess, TickedBar,
 };
 pub use back_annotate::{BackAnnotateMsg, BackAnnotateState};
+pub use block_diagram_export::BlockDiagramExportMsg;
 pub use board_output::{
     BoardOutputDialog, BoardOutputMsg, BoardOutputState, BoardPrintFlag, BoardPrintState,
     BoardReportsState,
@@ -139,6 +188,7 @@ pub use compare_board::{CompareBoardMsg, CompareBoardState, CompareRead, JumpSid
 pub use compiled_design::CompiledDesignMsg;
 pub use contracts::Board3dShot;
 pub use contracts::ErcProfileAction;
+pub use contracts::PaneMsg;
 pub use contracts::{
     AnnotateMsg, AppQuitConfirmState, Board3dGesture, Board3dModelsRead, Board3dMsg, BoardNetMsg,
     BoardSketchMsg, BoardToolsMsg, BomPreviewMsg, CommandPaletteMsg, ContextAction, ContextMenuMsg,
@@ -160,16 +210,28 @@ pub(crate) use document::{Document, DocumentKey};
 pub use document_setup::{DocumentSetupMsg, DocumentSetupState, SetupKind, SheetChoice};
 pub use documents::{
     ComponentEditorTab, FootprintDocument, FootprintHistorySnapshot, GraphicFillPicker,
-    LocalColorPicker, LocalColorSlot, SymbolDocument, SymbolViewRequest, TabDocument, TabInfo,
+    LocalColorPicker, LocalColorSlot, SymbolDocument, SymbolEditorView, SymbolViewRequest, TabInfo,
     TabKind, Tool,
 };
 pub use fab_outputs::{BoardNote, FabOutput, FabOutputsMsg, FabOutputsState, FabProblem};
+// The Annotations panel's view model, for the panel's own layout tests.
+#[cfg(test)]
+pub(crate) use handlers::annotations::build_view as build_annotations_view;
+// A workspace with one project, for the Import Library dialog's tests.
 pub(crate) use handlers::document_files::is_pcb_path;
+#[cfg(test)]
+pub(crate) use handlers::menu::export::tests::app_workspace;
 pub(crate) use handlers::selection_workflow::passes_filter;
 pub use handlers::window_geometry_events::GeometryReadout;
-pub use handlers::window_tiling::{Tile, TileLayout, TilePlan, tiles};
+pub use handlers::window_tiling::{Tile, TileLayout, TilePlan, grid_tiles, linear_tiles, tiles};
 pub use new_project::{NewProjectMsg, NewProjectState, ProfileUndo};
+pub use output_job::{
+    AutoMsg, Built, CheckCounts, JobDocMsg, JobRead, JobReport, JobTabMsg, JobWritten, ListPurpose,
+    NamingMode, OutputJobMsg, Packaged, PackagingSwitch, RunAsk, RunMsg, TabPage, TriggerEdit,
+    ValidateOutcome, WrittenOutput,
+};
 pub use sheet_numbering::{NumberingProblem, SheetNumberingMsg, SheetNumberingState};
+pub use sheet_swap::SheetSwapMsg;
 pub use sheet_sync::{SheetSyncMsg, SheetSyncProblem, SheetSyncState};
 pub use signex_history::History;
 pub(crate) use signex_history::SavePoint;
@@ -181,9 +243,10 @@ pub use state::net_class_styles::{ResolveFailed, ResolvedStyles};
 pub use state::pcb_edit::{BoardEditError, CheckedStep};
 pub use state::project_case::CaseProbeOutcome;
 pub use state::{
-    CaseFold, DocumentState, InteractionState, KeymapRecorderState, LoadedProject, PageSetupInputs,
-    PreviewState, ProjectId, Signex, UiState,
+    CaseFold, DocumentState, DocumentViewState, InteractionState, KeymapRecorderState,
+    KeymapStatus, LoadedProject, PageSetupInputs, PreviewState, ProjectId, Signex, UiState,
 };
+pub use symbol_draft::SymbolDraft;
 pub use symbol_history::SymbolHistorySnapshot;
 pub use update_pcb::{RowAction, RowFilter, TableGroup, UpdatePcbMsg, UpdatePcbState};
 
@@ -208,6 +271,8 @@ impl Signex {
         if self.ui_state.command_replay.leave_update() {
             self.expire_replay_pending();
         }
+        // A row view exists exactly when its draft does (#2326 slice 4a).
+        self.reconcile_row_views();
         // Text typed into a note that is no longer selected (another pick, a
         // tab switch) goes to its own sheet as one edit.
         self.settle_owed_note_drafts();
@@ -227,7 +292,19 @@ impl Signex {
         // The Annotations panel reads the notebook when shown or when the
         // project in view changes (mockup row 165).
         tasks.push(self.sync_annotations_panel());
+        // The Parameter Manager's closed-sheet copies follow the tabs and
+        // the active project.
+        tasks.push(self.sync_closed_parameter_sheets());
         tasks.push(self.sync_compare_board());
+        // Rich text notes show their cached compile; a missing one compiles
+        // in a task (#1114, mockup row 203).
+        tasks.push(self.sync_rich_notes());
+        // A board that opened takes its kept view; a changed view is saved
+        // soon (#2480).
+        tasks.push(self.sync_pcb_layer_views());
+        // A sheet edit starts live ERC's wait (#1288); its timer is a
+        // subscription, so this update returns no task for it.
+        self.sync_live_erc();
         // A Properties draft of a board no window shows any more goes (#1312).
         self.prune_pcb_footprint_draft();
         self.prune_pcb_component_draft();
@@ -238,6 +315,8 @@ impl Signex {
         self.sync_undo_depth();
         // The Start screen's time column reads its clock from the Model.
         self.sync_start_screen_clock();
+        // The project hint reads its recent documents each time it shows.
+        tasks.push(self.sync_hint_recent_documents());
         // A resize, a dock collapsed or expanded, or a panel docked into an
         // empty side all change the room beside the canvas (#2347).
         self.fit_side_docks_to_window();

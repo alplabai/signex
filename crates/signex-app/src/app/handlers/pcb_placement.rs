@@ -56,22 +56,27 @@ impl Signex {
     }
 
     /// Delete the board selection when the active tab is a PCB: its
-    /// footprints (a selected pad's included), tracks, vias and drawn areas,
-    /// through the command's operand handler (`command::translator`). An
-    /// empty selection runs too, so its refusal is said as before. `None`
-    /// when the tab is no PCB.
+    /// footprints (a selected pad's included), tracks, vias, drawn areas and
+    /// rooms (#2693; a room's parts stay), through the command's operand
+    /// handler (`command::translator`). An empty selection runs too, so its
+    /// refusal is said as before. `None` when the tab is no PCB.
     pub(crate) fn delete_pcb_selection(&mut self) -> Option<Task<Message>> {
         if !self.has_active_pcb() {
             return None;
         }
-        let items = self
-            .with_pcb_selection(|state, _| deletable_items(state.selection()))
+        let (items, rooms) = self
+            .with_pcb_selection(|state, _| {
+                let rooms = crate::app::rooms::selected_rooms(state);
+                (deletable_items(state.selection()), rooms)
+            })
             .unwrap_or_default();
         self.active_pcb()?;
         let Some(path) = self.active_tab_path() else {
             return Some(Task::none());
         };
-        let ids = items.into_iter().map(BoardItemId::uuid).collect();
+        let ids = (items.into_iter().map(BoardItemId::uuid))
+            .chain(rooms)
+            .collect();
         let operands = vec![("ids", OperandValue::Targets(ids))];
         let (outcome, task) = translator::run(self, "delete_selection", &path, operands);
         match outcome {
@@ -114,7 +119,8 @@ impl Signex {
             "Move: click a reference point, then click where it should go (Esc to cancel)"
         });
         let window = self.interaction_state.acting_window;
-        let carry = PcbCarry::new(CarryKind::Move, path, window, footprints);
+        let mut carry = PcbCarry::new(CarryKind::Move, path, window, footprints);
+        carry.stretch_corner = pcb_geom::stretch_rule(self.interaction_state.corner_rule);
         self.release_board_tool();
         // Measure would take the Move's clicks (#2403).
         self.interaction_state.pcb_query.measure = None;
@@ -174,7 +180,8 @@ impl Signex {
     /// A drag pressed at `from` reached `to`: preview it. A press on the
     /// selection carries it; a press on an unselected footprint selects and
     /// carries that one (#2358). Once `leaves_tracks` (Ctrl down) arrives,
-    /// the tracks on them stay where they are until the carry ends.
+    /// the tracks on them stay where they are until the carry ends. A press
+    /// on a selected polygon room's handle reshapes the room instead (#2693).
     pub(crate) fn pcb_footprints_dragged(
         &mut self,
         from: Point,
@@ -182,6 +189,9 @@ impl Signex {
         tolerance_mm: f64,
         leaves_tracks: bool,
     ) {
+        if self.room_corner_dragged(from, to, tolerance_mm) {
+            return;
+        }
         self.follow_pcb_drag(from, to, Some(tolerance_mm));
         let latched = leaves_tracks
             && self
@@ -250,6 +260,7 @@ impl Signex {
             let window = self.interaction_state.acting_window;
             let mut carry = PcbCarry::new(CarryKind::Drag, path, window, footprints);
             carry.anchor = Some(from);
+            carry.stretch_corner = pcb_geom::stretch_rule(self.interaction_state.corner_rule);
             self.interaction_state.pcb_carry = Some(carry);
             if pick.is_some() {
                 self.widen_drag_to_selection();
@@ -278,6 +289,9 @@ impl Signex {
 
     /// The drag was released at `to`: move as one step.
     pub(crate) fn pcb_footprints_dropped(&mut self, from: Point, to: Point) {
+        if self.room_corner_dropped(from, to) {
+            return;
+        }
         self.follow_pcb_drag(from, to, None);
         self.drop_pcb_carry(from, to);
     }
@@ -286,8 +300,12 @@ impl Signex {
     /// pointer gone, a right-click). Another window's carry is left alone.
     pub(crate) fn end_pcb_carry(&mut self) {
         self.interaction_state.pcb_canvas.cancel_marquee();
+        // A room handle drag goes too (#2693).
+        let reshaping = self.interaction_state.pcb_room_corner_drag.take().is_some();
         if self.has_own_pcb_carry() {
             self.interaction_state.pcb_carry = None;
+            self.refresh_pcb_highlight();
+        } else if reshaping {
             self.refresh_pcb_highlight();
         }
     }
@@ -439,13 +457,12 @@ impl Signex {
     /// status bar's Snap, the zoom and the layers shown.
     pub(crate) fn pcb_snap_view(&self) -> SnapView<'_> {
         let state = &self.interaction_state;
-        let tile = || {
-            let path = self.active_tab_path()?;
-            state.tile_panes.board.get(&path)
-        };
+        // The focused pane draws on main's board canvas. A second view of
+        // the board in an unfocused pane has its own zoom, which is not the
+        // one in view (#3251).
         let canvas = match state.acting_window {
             Some(window) => state.pcb_canvas_for_window(window),
-            None => tile().unwrap_or(&state.pcb_canvas),
+            None => &state.pcb_canvas,
         };
         let active = self
             .active_tab_path()
@@ -576,17 +593,25 @@ impl Signex {
             let commands = if carry.leaves_tracks {
                 placement::move_footprints_only(board, &carry.footprints, delta)
             } else {
-                placement::move_commands(board, &carry.footprints, delta)
+                placement::move_commands(
+                    board,
+                    &carry.footprints,
+                    delta,
+                    carry.stretch_corner,
+                    &mut signex_types::object_id::UuidV7Ids,
+                )
             };
             (delta, commands)
         });
         self.end_pcb_carry();
         if let Some((delta, built)) = built {
-            // The Command Log keeps the offset, not the absolute positions.
+            // The Command Log keeps the offset and the corner rule, not the
+            // absolute positions, so a replay bends the tracks the same way.
             self.ui_state.command_replay.note_board_drop(
                 carry.footprints.clone(),
                 delta,
                 carry.leaves_tracks,
+                carry.stretch_corner,
             );
             self.run_placement("Move", built);
             self.ui_state.command_replay.forget_board_marks();
@@ -713,11 +738,24 @@ impl Signex {
             .map(|id| signex_engine::pcb::lock::is_locked(board, id))
             .collect();
         let any_locked = locks.contains(&true);
+        // Delete takes the selected rooms too (#2693); a locked one refuses.
+        let room_locks: Vec<bool> = (selection.items())
+            .filter_map(|item| match item {
+                ItemRef::Room(id) => board.rooms.iter().find(|r| r.uuid == id),
+                _ => None,
+            })
+            .map(|room| room.locked)
+            .collect();
+        let deletes = copyable || !room_locks.is_empty();
+        let delete_locked = any_locked || room_locks.contains(&true);
         PcbTargets {
             shown: true,
             any: true,
             placeable: unlocked,
-            deletable: !read_only && (footprints.is_empty() || unlocked) && copyable && !any_locked,
+            deletable: !read_only
+                && (footprints.is_empty() || unlocked)
+                && deletes
+                && !delete_locked,
             copyable,
             pasteable,
             part_in_hand,

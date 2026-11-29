@@ -30,6 +30,7 @@ mod linked;
 mod mask;
 mod net_info;
 mod pad;
+mod pour_shape;
 mod rows;
 mod stack_rows;
 mod track;
@@ -47,10 +48,14 @@ use signex_i18n::{Localized, MessageId, ids, t};
 use signex_types::pcb::PadShape;
 use signex_types::pcb_layer::{CopperLayer, PcbLayer};
 use signex_types::pcb_stack::StackMode;
+use signex_types::zone_pour_shape::{PourCorners, PourFillMode};
 use signex_widgets::property_illustration::IllustrationMsg;
 use signex_widgets::{button, text, text_input, tooltip};
 
 pub(crate) use dimension::{is_dimension_length, typed_length_mm};
+#[cfg(test)]
+pub(crate) use drawing::graphic::corner_notes;
+pub use facts::PairFacts;
 pub use facts::ViaTypeChoice;
 pub use facts::{
     ArcFacts, AreaLayerChoice, DimensionFacts, DimensionStyleFacts, Editability, GraphicFacts,
@@ -117,6 +122,21 @@ pub enum PcbPrimitiveMsg {
     },
     /// A pour's Remove Dead Copper box was ticked or cleared (#2216).
     DeadIslandsToggled {
+        target: PrimitiveTarget,
+        on: bool,
+    },
+    /// A pour's Corners segment was picked (#2578): one undo step.
+    PourCornersPicked {
+        target: PrimitiveTarget,
+        corners: PourCorners,
+    },
+    /// A pour's Fill Mode segment was picked (#2579): one undo step.
+    PourFillPicked {
+        target: PrimitiveTarget,
+        fill: PourFillMode,
+    },
+    /// A pour's Thermal Relief switch was turned on or off (#2580).
+    ThermalReliefToggled {
         target: PrimitiveTarget,
         on: bool,
     },
@@ -250,7 +270,7 @@ fn header<'a>(ctx: &'a PanelContext, facts: &'a PcbPrimitiveFacts) -> Element<'a
             .size(TS.label)
             .font(semibold)
             .color(look.ink),
-        pill(look, count_pill(look, facts), PillTone::Accent),
+        pill(look, count_pill(look, facts), PillTone::Neutral),
     ]
     .spacing(SP.s + SP.xs)
     .align_y(iced::Alignment::Center);
@@ -290,7 +310,7 @@ fn header<'a>(ctx: &'a PanelContext, facts: &'a PcbPrimitiveFacts) -> Element<'a
         } else {
             ids::PCB_PRIM_PLACING_HINT
         };
-        col = col.push(callout(look, PillTone::Accent, false, look.t(line), None));
+        col = col.push(callout(look, PillTone::Neutral, false, look.t(line), None));
     } else {
         col = col.push(search(look, common));
     }
@@ -419,7 +439,7 @@ fn lock_icon<'a>(look: rows::Look<'a>, facts: &'a PcbPrimitiveFacts) -> Element<
     };
     let is_locked = locked == Some(true);
     let ink = match facts {
-        _ if is_locked => r.accent_soft_ink,
+        _ if is_locked => r.selected_ink,
         PcbPrimitiveFacts::Track(_) | PcbPrimitiveFacts::Via(_) | PcbPrimitiveFacts::Pad(_) => {
             r.ink3
         }
@@ -438,7 +458,11 @@ fn lock_icon<'a>(look: rows::Look<'a>, facts: &'a PcbPrimitiveFacts) -> Element<
             color: Some(ink),
             ..Default::default()
         });
-    let fill = r.accent_soft;
+    // Locked is the toggle's on state; a hover over it unlocked is neutral.
+    let (on_fill, hover) = (
+        r.selected,
+        crate::styles::tokens::hover_overlay(look.tokens()),
+    );
     let press = (live && common.can_toggle_lock()).then(|| {
         PanelMsg::PcbPrimitive(PcbPrimitiveMsg::LockToggled {
             target: common.target.clone(),
@@ -450,8 +474,12 @@ fn lock_icon<'a>(look: rows::Look<'a>, facts: &'a PcbPrimitiveFacts) -> Element<
             .padding(SP.xs)
             .on_press_maybe(press)
             .style(move |_: &Theme, status| iced::widget::button::Style {
-                background: (is_locked || matches!(status, iced::widget::button::Status::Hovered))
-                    .then_some(iced::Background::Color(fill)),
+                background: if is_locked {
+                    Some(iced::Background::Color(on_fill))
+                } else {
+                    matches!(status, iced::widget::button::Status::Hovered)
+                        .then_some(iced::Background::Color(hover))
+                },
                 border: iced::Border {
                     radius: Radii::GRAPHITE.control.into(),
                     ..iced::Border::default()

@@ -28,38 +28,39 @@ impl Signex {
         };
         match msg {
             PlacedEditMsg::Typed { item, field, text } => {
-                self.document_state.panel_ctx.placed.draft = Some(PlacedDraft {
+                self.document_view.panel_ctx.placed.draft = Some(PlacedDraft {
                     item: *item,
                     field: field.clone(),
                     text: text.clone(),
                 });
             }
             PlacedEditMsg::Submitted { item, field } => {
-                let draft = (self.document_state.panel_ctx.placed.draft.clone())
+                let draft = (self.document_view.panel_ctx.placed.draft.clone())
                     .filter(|d| d.item == *item && d.field == *field);
                 let Some(draft) = draft else {
                     return true;
                 };
                 match self.commit_placed_field(*item, field, &draft.text) {
-                    Ok(()) => self.document_state.panel_ctx.placed.draft = None,
+                    Ok(()) => self.document_view.panel_ctx.placed.draft = None,
                     // The draft stays, so the user can fix the text.
                     Err(refusal) => say_refusal(&refusal),
                 }
             }
             PlacedEditMsg::RotationPicked { item, degrees } => {
-                if let Err(refusal) = self.set_placed_rotation(*item, *degrees) {
+                let keeps = self.ui_state.move_keeps_wires;
+                if let Err(refusal) = self.set_placed_rotation(*item, *degrees, keeps) {
                     say_refusal(&refusal);
                 }
             }
             PlacedEditMsg::NoteActed { item, action } => {
-                let note = self.document_state.panel_ctx.placed.note.as_mut();
+                let note = self.document_view.panel_ctx.placed.note.as_mut();
                 if let Some(draft) = note.filter(|d| d.item == *item) {
                     draft.edited |= action.is_edit();
                     draft.content.perform(action.clone());
                 }
             }
             PlacedEditMsg::NoteSubmitted { item } => {
-                let note = self.document_state.panel_ctx.placed.note.as_mut();
+                let note = self.document_view.panel_ctx.placed.note.as_mut();
                 if let Some(draft) = note.filter(|d| d.item == *item && d.edited) {
                     // Marked applied first: the selection refresh the edit
                     // runs must keep this box, not owe it again.
@@ -75,7 +76,7 @@ impl Signex {
             }
             PlacedEditMsg::PortNameTyped { item, text } => {
                 if let Some(sheet) = self.document_state.active_path.clone() {
-                    self.document_state.panel_ctx.placed.port_name = Some(PortNameDraft {
+                    self.document_view.panel_ctx.placed.port_name = Some(PortNameDraft {
                         sheet,
                         item: *item,
                         text: text.clone(),
@@ -83,13 +84,15 @@ impl Signex {
                 }
             }
             PlacedEditMsg::PortNameSubmitted { item } => {
-                let placed = &mut self.document_state.panel_ctx.placed;
+                let placed = &mut self.document_view.panel_ctx.placed;
                 if placed.port_name.as_ref().is_some_and(|d| d.item == *item)
                     && let Some(draft) = placed.port_name.take()
                 {
                     self.apply_port_name_draft(draft);
                 }
             }
+            // Opened with its focus task by the dock router.
+            PlacedEditMsg::RichNoteEditRequested { .. } => {}
         }
         true
     }
@@ -144,7 +147,7 @@ impl Signex {
     /// undocked window's: a scope (a project, an export) adds them to the
     /// sheets it commits.
     pub(crate) fn typed_note_sheets(&self) -> Vec<std::path::PathBuf> {
-        let docs = &self.document_state;
+        let docs = &self.document_view;
         std::iter::once(&docs.panel_ctx.placed)
             .chain(docs.window_panel_ctx.values().map(|ctx| &ctx.placed))
             .flat_map(|placed| {
@@ -165,7 +168,7 @@ impl Signex {
         matches: &dyn Fn(&Path) -> bool,
         selected: bool,
     ) -> Vec<PortNameDraft> {
-        let docs = &mut self.document_state;
+        let docs = &mut self.document_view;
         std::iter::once(&mut docs.panel_ctx.placed)
             .chain(docs.window_panel_ctx.values_mut().map(|c| &mut c.placed))
             .flat_map(|placed| placed.take_typed_port_names(matches, selected))
@@ -218,7 +221,7 @@ impl Signex {
         matches: &dyn Fn(&Path) -> bool,
         selected: bool,
     ) -> Vec<NoteDraft> {
-        let docs = &mut self.document_state;
+        let docs = &mut self.document_view;
         let panels = std::iter::once(&mut docs.panel_ctx.placed).chain(
             docs.window_panel_ctx
                 .values_mut()
@@ -285,6 +288,9 @@ impl Signex {
         if let PlacedField::Parameter(name) = field {
             return self.set_symbol_parameter(item, name, text).map(|_| ());
         }
+        if let PlacedField::NoteLength(length) = field {
+            return self.commit_note_length(item, *length, text);
+        }
         let unit = self.ui_state.unit;
         let typed = signex_types::measure::parse_length_field_mm(text, unit)
             .ok_or_else(|| PlacedRefusal::new(format!("`{}` is not a number", text.trim())))?;
@@ -301,11 +307,12 @@ impl Signex {
         // The page origin's mapping is its own inverse.
         let stored_y = sheet.page_y(typed);
         let is_run = matches!(item.kind, SelectedKind::Wire | SelectedKind::Bus);
+        let keeps = self.ui_state.move_keeps_wires;
         let placed = match field {
             PlacedField::X if is_run => self.set_run_end(item, true, Point::new(typed, at.y)),
             PlacedField::Y if is_run => self.set_run_end(item, true, Point::new(at.x, stored_y)),
-            PlacedField::X => self.set_placed_position(item, Point::new(typed, at.y)),
-            PlacedField::Y => self.set_placed_position(item, Point::new(at.x, stored_y)),
+            PlacedField::X => self.set_placed_position(item, Point::new(typed, at.y), keeps),
+            PlacedField::Y => self.set_placed_position(item, Point::new(at.x, stored_y), keeps),
             PlacedField::EndX | PlacedField::EndY => {
                 let (_, end) = ends
                     .ok_or_else(|| PlacedRefusal::new("only a wire or a bus has an end to set"))?;
@@ -328,9 +335,36 @@ impl Signex {
             }
             PlacedField::Width => self.set_sheet_symbol_size(item, (typed, size.1)),
             PlacedField::Height => self.set_sheet_symbol_size(item, (size.0, typed)),
-            PlacedField::Parameter(_) => return Ok(()),
+            PlacedField::Parameter(_) | PlacedField::NoteLength(_) => return Ok(()),
         };
         placed.map(|_| ())
+    }
+
+    /// A rich note's Border, Padding, Width or Height box, read in the
+    /// panel's unit; an empty or `auto` Border is Auto. One undo step.
+    fn commit_note_length(
+        &mut self,
+        item: SelectedItem,
+        length: crate::panels::NoteLength,
+        text: &str,
+    ) -> Result<(), PlacedRefusal> {
+        use crate::panels::NoteLength;
+        let unit = self.ui_state.unit;
+        let auto = text.trim().is_empty() || text.trim().eq_ignore_ascii_case("auto");
+        let typed = || {
+            signex_types::measure::parse_length_field_mm(text, unit)
+                .filter(|mm| mm.is_finite() && *mm >= 0.0)
+                .ok_or_else(|| PlacedRefusal::new(format!("`{}` is not a length", text.trim())))
+        };
+        let mut layout = self.text_note_layout(item).map_err(PlacedRefusal::new)?;
+        match length {
+            NoteLength::Border if auto => layout.border_mm = None,
+            NoteLength::Border => layout.border_mm = Some(typed()?),
+            NoteLength::Padding => layout.padding_mm = typed()?,
+            NoteLength::Width => layout.width_mm = typed()?,
+            NoteLength::Height => layout.height_mm = typed()?,
+        }
+        self.set_text_note_layout(item, layout).map(|_| ())
     }
 }
 

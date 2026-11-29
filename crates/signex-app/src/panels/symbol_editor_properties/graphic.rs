@@ -304,6 +304,20 @@ fn style_rows<'a>(
             Some(field::G_FILL),
             [0.0, 0.0],
         ));
+        // #2511: an explicit No fill, kept where an unset fill takes the
+        // default body fill.
+        rows.push(form.field(
+            t!(i18n, ids::EDITORS_SYMPROPS_NO_FILL),
+            form.check(
+                t!(i18n, ids::EDITORS_SYMPROPS_NO_FILL_DETAIL),
+                g.unfilled,
+                PanelMsg::SymEditorSetGraphicNoFill {
+                    idx: g.idx,
+                    no_fill: !g.unfilled,
+                },
+            ),
+            Some(field::G_FILL),
+        ));
     }
     rows
 }
@@ -327,7 +341,11 @@ fn fill_field<'a>(
         ColorFieldProps {
             label: t!(i18n, ids::EDITORS_SYMPROPS_FILL).into(),
             current: g.fill,
-            none_label: t!(i18n, ids::EDITORS_SYMPROPS_FILL_NONE).into(),
+            none_label: if g.unfilled {
+                t!(i18n, ids::EDITORS_SYMPROPS_NO_FILL).into()
+            } else {
+                t!(i18n, ids::EDITORS_SYMPROPS_FILL_NONE).into()
+            },
             show_palette: this.is_some(),
             show_advanced: this.is_some_and(|p| p.advanced),
             muted: form.look.ink3,

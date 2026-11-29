@@ -2,9 +2,9 @@
 //! keepouts and pour cutouts. Under the illustration: Net Information and the
 //! net of a copper area, the layer, a keepout's kinds, a pour cutout's
 //! vertices and area (#2871); a pour's Pour section with its
-//! fill rules, the thermal relief and corners it cannot use yet (greyed:
-//! the fill draws no spokes and stores no corners), and the Copper card with
-//! what the fill holds, Repour, Shelve or Unshelve and the board-wide menu.
+//! fill rules, its fill mode and corners (`pour_shape`, #2578, #2579), its
+//! thermal relief (#2580), and the Copper card with what the fill holds,
+//! Repour, Unfill (#2506), Shelve or Unshelve and the board-wide menu.
 
 use std::path::PathBuf;
 
@@ -18,12 +18,12 @@ use signex_widgets::{Label, button, text};
 
 use super::drawing::zone as dz;
 use super::linked::{
-    Segment, illustration, linked, linked_row, prefixed, read_only, segments, two_fields, unit,
-    with_unit,
+    illustration, linked, linked_row, prefixed, read_only, two_fields, unit, with_unit,
 };
+use super::pour_shape;
 use super::rows::{
     Look, PAD_X, Section, chip, dropdown, field, labelled, live_checkbox, mm_field, net_row, stack,
-    sunken_value, with_tip,
+    with_tip,
 };
 use super::stack_rows::caption;
 use super::{
@@ -40,9 +40,14 @@ use crate::styles::{Radii, ti};
 #[derive(Debug, Clone, PartialEq)]
 pub enum PourMsg {
     /// Repour: the board of `target`, which need not be the tab in view, is
-    /// filled again and the target's pours reported. Nothing in the
-    /// document changes.
+    /// filled again and the target's pours reported. Only an unfilled pour
+    /// changes the document: its flag is cleared as one undo step (#2506).
     RepourPressed {
+        target: PrimitiveTarget,
+    },
+    /// Unfill (#2506): the target's pours hold no copper until the next
+    /// Repour; one board undo step.
+    UnfillPressed {
         target: PrimitiveTarget,
     },
     /// Shelve or Unshelve: one board undo step.
@@ -200,17 +205,9 @@ fn pour<'a>(look: Look<'a>, f: &'a ZoneFacts) -> Option<Element<'a, PanelMsg>> {
             caption(look, look.t(ids::PCB_PRIM_POUR_SHELVE_NOTE)),
         );
     }
-    s.push(
-        common,
-        ids::PCB_PRIM_POUR_FILL_MODE,
-        linked_row(
-            look,
-            common,
-            dz::FILL_MODE,
-            ids::PCB_PRIM_POUR_FILL_MODE,
-            fill_mode(look),
-        ),
-    );
+    for (label, row) in pour_shape::fill_rows(look, f) {
+        s.push(common, label, row);
+    }
     s.push(
         common,
         ids::PCB_PRIM_CLEARANCE,
@@ -239,7 +236,7 @@ fn pour<'a>(look: Look<'a>, f: &'a ZoneFacts) -> Option<Element<'a, PanelMsg>> {
         ids::PCB_PRIM_POUR_THERMAL,
         linked(look, common, dz::THERMAL, thermal(look, f)),
     );
-    for (label, row) in corners(look, common) {
+    for (label, row) in pour_shape::corner_rows(look, f) {
         s.push(common, label, row);
     }
     let priority = f.priority.map(|p| p.to_string());
@@ -292,110 +289,46 @@ fn pour<'a>(look: Look<'a>, f: &'a ZoneFacts) -> Option<Element<'a, PanelMsg>> {
     s.finish()
 }
 
-/// Fill Mode: Solid, the only fill there is; Hatched greyed. No None
-/// (mockup row 99): the outline-only state is Shelve.
-fn fill_mode<'a>(look: Look<'a>) -> Element<'a, PanelMsg> {
-    let modes = segments(vec![
-        Segment {
-            label: look.t(ids::PCB_PRIM_POUR_FILL_SOLID),
-            is_on: true,
-            msg: None,
-        },
-        Segment {
-            label: look.t(ids::PCB_PRIM_POUR_FILL_HATCHED),
-            is_on: false,
-            msg: None,
-        },
-    ]);
-    with_tip(look, modes, ids::PCB_PRIM_POUR_HATCHED_TIP)
-}
-
-/// The Thermal Relief subsection: the stored switch and Spoke / Gap, read
-/// only and greyed, since the fill joins pads solidly.
+/// The Thermal Relief subsection (#2580): the switch over Spoke / Gap in mm,
+/// all live; while on, the fill joins the pads of the pour's net through
+/// spokes. The section veils Spoke / Gap while off.
 fn thermal<'a>(look: Look<'a>, f: &'a ZoneFacts) -> Element<'a, PanelMsg> {
+    let common = &f.common;
     let (on, spoke, gap) = match f.thermal {
         Some((on, spoke, gap)) => (on, Some(spoke), Some(gap)),
         None => (false, None, None),
     };
-    let value = |v: Option<f64>| {
-        read_only(
-            look,
-            UserText::new(v.map(format_number).unwrap_or_default()),
-        )
-    };
     let spoke_gap = labelled(
-        greyed(look),
-        ids::PCB_PRIM_POUR_SPOKE_GAP,
-        two_fields(value(spoke), value(gap), unit(look, ids::PCB_PRIM_UNIT_MM)),
-    );
-    // The section veils its fields while off; while on they are veiled here.
-    let spoke_gap = if on {
-        veiled(look.tokens(), spoke_gap)
-    } else {
-        spoke_gap
-    };
-    let spoke_gap = with_tip(look, spoke_gap, ids::PCB_PRIM_POUR_THERMAL_TIP);
-    EnableSection::new(look.t(ids::PCB_PRIM_POUR_THERMAL), on)
-        .tip(look.t(ids::PCB_PRIM_POUR_THERMAL_TIP))
-        .view(enable_section_style(look.tokens()), spoke_gap)
-}
-
-/// Corners and Corner Size: Sharp, the only corner the fill makes; the
-/// others and the size are greyed until the board stores them.
-fn corners<'a>(
-    look: Look<'a>,
-    common: &'a PrimitiveCommon,
-) -> [(MessageId, Element<'a, PanelMsg>); 2] {
-    let shapes = segments(
-        [
-            (ids::PCB_PRIM_POUR_CORNER_SHARP, true),
-            (ids::PCB_PRIM_POUR_CORNER_ROUNDED, false),
-            (ids::PCB_PRIM_POUR_CORNER_CHAMFER, false),
-        ]
-        .into_iter()
-        .map(|(id, is_on)| Segment {
-            label: look.t(id),
-            is_on,
-            msg: None,
-        })
-        .collect(),
-    );
-    let shapes = linked_row(
         look,
-        common,
-        dz::CORNERS,
-        ids::PCB_PRIM_POUR_CORNERS,
-        with_tip(look, shapes, ids::PCB_PRIM_POUR_CORNERS_TIP),
-    );
-    let size = labelled(
-        greyed(look),
-        ids::PCB_PRIM_POUR_CORNER_SIZE,
-        with_unit(
-            with_tip(
-                look,
-                corner_size_value(look),
-                ids::PCB_PRIM_POUR_CORNERS_TIP,
-            ),
+        ids::PCB_PRIM_POUR_SPOKE_GAP,
+        two_fields(
+            mm_field(common, F::ThermalSpokeWidth, spoke, look),
+            mm_field(common, F::ThermalAirGap, gap, look),
             unit(look, ids::PCB_PRIM_UNIT_MM),
         ),
     );
-    [
-        (ids::PCB_PRIM_POUR_CORNERS, shapes),
-        (ids::PCB_PRIM_POUR_CORNER_SIZE, size),
-    ]
+    let mut section = EnableSection::new(look.t(ids::PCB_PRIM_POUR_THERMAL), on)
+        .tip(look.t(ids::PCB_PRIM_POUR_THERMAL_TIP));
+    if let Some(msg) = thermal_message(common) {
+        section = section.on_toggle(msg);
+    }
+    section.view(enable_section_style(look.tokens()), spoke_gap)
 }
 
-/// Corner Size, greyed while Corners is Sharp, the only corner the fill
-/// makes (mockup row 99). It shows the size a sharp corner has: 0.
-fn corner_size_value<'a>(look: Look<'a>) -> Element<'a, PanelMsg> {
-    veiled(
-        look.tokens(),
-        sunken_value(look, UserText::new(format_number(0.0))),
-    )
+/// What the Thermal Relief switch sends; `None` on a board that cannot be
+/// edited, where the switch is read only.
+fn thermal_message(common: &PrimitiveCommon) -> Option<impl Fn(bool) -> PanelMsg + use<>> {
+    let target = common.target.clone();
+    common.is_editable().then_some(move |on| {
+        PanelMsg::PcbPrimitive(PcbPrimitiveMsg::ThermalReliefToggled {
+            target: target.clone(),
+            on,
+        })
+    })
 }
 
 /// `look` with the label ink of a greyed row.
-fn greyed(look: Look<'_>) -> Look<'_> {
+pub(super) fn greyed(look: Look<'_>) -> Look<'_> {
     Look {
         muted: resolve(look.tokens()).ink4,
         ..look
@@ -403,7 +336,10 @@ fn greyed(look: Look<'_>) -> Look<'_> {
 }
 
 /// `content` greyed under the panel veil and deaf to input.
-fn veiled<'a>(tokens: &ThemeTokens, content: Element<'a, PanelMsg>) -> Element<'a, PanelMsg> {
+pub(super) fn veiled<'a>(
+    tokens: &ThemeTokens,
+    content: Element<'a, PanelMsg>,
+) -> Element<'a, PanelMsg> {
     match dependents_veil(ti(tokens.panel_bg), false) {
         Some(veil) => Inert::new(content, veil).boxed(),
         None => content,
@@ -470,7 +406,8 @@ fn copper_card<'a>(look: Look<'a>, f: &'a ZoneFacts) -> Element<'a, PanelMsg> {
     .boxed()
 }
 
-/// Repour (greyed while shelved), Shelve or Unshelve, and the ⋯ button.
+/// Repour (greyed while shelved), Unfill (#2506), Shelve or Unshelve, and
+/// the ⋯ button.
 fn card_actions<'a>(look: Look<'a>, f: &'a ZoneFacts) -> Element<'a, PanelMsg> {
     let shelved = f.shelved == Some(true);
     let repour = small_button(look, look.t(ids::PCB_PRIM_POUR_REPOUR), repour_message(f));
@@ -479,6 +416,11 @@ fn card_actions<'a>(look: Look<'a>, f: &'a ZoneFacts) -> Element<'a, PanelMsg> {
     } else {
         repour
     };
+    let unfill = with_tip(
+        look,
+        small_button(look, look.t(ids::PCB_PRIM_POUR_UNFILL), unfill_message(f)),
+        ids::PCB_PRIM_POUR_UNFILL_TIP,
+    );
     let shelve = if shelved {
         small_button(look, look.t(ids::PCB_PRIM_POUR_UNSHELVE), shelve_message(f))
     } else {
@@ -494,6 +436,7 @@ fn card_actions<'a>(look: Look<'a>, f: &'a ZoneFacts) -> Element<'a, PanelMsg> {
         .style(menu_button_style(look.tokens(), f.menu_open));
     row![
         repour,
+        unfill,
         shelve,
         Space::new().width(Length::Fill),
         with_tip(look, menu_button.boxed(), ids::PCB_PRIM_POUR_MENU_TIP),
@@ -508,6 +451,17 @@ fn card_actions<'a>(look: Look<'a>, f: &'a ZoneFacts) -> Element<'a, PanelMsg> {
 fn repour_message(f: &ZoneFacts) -> Option<PourMsg> {
     (f.shelved != Some(true)).then(|| PourMsg::RepourPressed {
         target: f.common.target.clone(),
+    })
+}
+
+/// What Unfill sends: nothing on a board that cannot be edited, while the
+/// pour is shelved, or once it is unfilled (Repour fills it again).
+fn unfill_message(f: &ZoneFacts) -> Option<PourMsg> {
+    let common = &f.common;
+    let unfilled = f.unfilled == Some(pcb_geom::Unfilled::UntilRepour);
+    let live = common.is_editable() && f.shelved != Some(true) && !unfilled;
+    live.then(|| PourMsg::UnfillPressed {
+        target: common.target.clone(),
     })
 }
 
@@ -600,13 +554,13 @@ fn small_button<'a>(
 }
 
 /// The ⋯ icon button: no frame at rest, the hover fill, and the
-/// accent-soft fill while its menu is open.
+/// `selected` fill while its menu is open.
 fn menu_button_style(
     tokens: &ThemeTokens,
     is_open: bool,
 ) -> impl Fn(&Theme, button::Status) -> button::Style + 'static {
     let r = resolve(tokens);
-    let (soft, soft_ink, ink3) = (r.accent_soft, r.accent_soft_ink, r.ink3);
+    let (soft, soft_ink, ink3) = (r.selected, r.selected_ink, r.ink3);
     let hover = overlay(tokens, Overlay::Hover);
     move |_: &Theme, status| {
         let hovered = matches!(status, button::Status::Hovered | button::Status::Pressed);
@@ -672,6 +626,8 @@ pub(crate) fn unfilled_reason(why: pcb_geom::Unfilled) -> MessageId {
         pcb_geom::Unfilled::NoCopperLayer => ids::PCB_POUR_UNFILLED_NO_LAYER,
         pcb_geom::Unfilled::Outline => ids::PCB_POUR_UNFILLED_OUTLINE,
         pcb_geom::Unfilled::Clearance => ids::PCB_POUR_UNFILLED_CLEARANCE,
+        pcb_geom::Unfilled::UntilRepour => ids::PCB_POUR_UNFILLED_UNTIL_REPOUR,
+        pcb_geom::Unfilled::Hatch => ids::PCB_POUR_UNFILLED_HATCH,
     }
 }
 
@@ -680,6 +636,8 @@ mod tests {
     use pcb_geom::{ItemRef, PickKind};
     use uuid::Uuid;
 
+    use super::super::pour_shape::{corner_size_value, fill_mode};
+    use super::super::rows::sunken_value;
     use super::*;
     use crate::panels::pcb_primitive_properties::Editability;
     use crate::panels::pcb_primitive_properties::drawing::fixture;
@@ -702,6 +660,11 @@ mod tests {
             remove_dead_islands: Some(false),
             copper: None,
             shelved,
+            corners: Some(signex_types::zone_pour_shape::PourCorners::Sharp),
+            corner_size: Some(0.0),
+            fill_mode: Some(signex_types::zone_pour_shape::PourFillMode::Solid),
+            hatch_width: Some(0.25),
+            hatch_gap: Some(0.5),
             thermal: Some((false, 0.0, 0.0)),
             menu_open: false,
             unfilled: None,
@@ -738,13 +701,53 @@ mod tests {
         assert_eq!(shelve_message(&read_only), None);
     }
 
+    /// #2506: Unfill sends the target's pours; it is greyed while shelved,
+    /// once unfilled and on a read-only board.
+    #[test]
+    fn unfill_sends_the_pours_and_is_greyed_when_there_is_nothing_to_unfill() {
+        let open = pour(Some(false));
+        assert_eq!(
+            unfill_message(&open),
+            Some(PourMsg::UnfillPressed {
+                target: open.common.target.clone()
+            })
+        );
+        assert_eq!(unfill_message(&pour(Some(true))), None, "shelved");
+        let mut unfilled = pour(Some(false));
+        unfilled.unfilled = Some(pcb_geom::Unfilled::UntilRepour);
+        assert_eq!(unfill_message(&unfilled), None, "already unfilled");
+        assert!(repour_message(&unfilled).is_some(), "Repour fills it again");
+        let mut read_only = pour(Some(false));
+        read_only.common.editability = Editability::ReadOnly;
+        assert_eq!(unfill_message(&read_only), None);
+    }
+
+    /// Caner, 2026-11-25: the Copper card's buttons read Repour, Unfill,
+    /// Shelve from left to right, on one line.
+    #[test]
+    fn the_copper_card_puts_unfill_between_repour_and_shelve() {
+        use crate::layout_probe::{find, lay_out_texts};
+        let (app, _boot) = crate::app::Signex::new();
+        let ctx = app.document_view.panel_ctx.clone();
+        let look = Look::of(&ctx);
+        let f = pour(Some(false));
+        let texts = lay_out_texts(card_actions(look, &f), iced::Size::new(400.0, 200.0));
+        let (repour, unfill, shelve) = (
+            find(&texts, "Repour").bounds,
+            find(&texts, "Unfill").bounds,
+            find(&texts, "Shelve").bounds,
+        );
+        assert!(repour.x < unfill.x && unfill.x < shelve.x);
+        assert!((repour.y - unfill.y).abs() < 0.5 && (unfill.y - shelve.y).abs() < 0.5);
+    }
+
     /// Caner, 2026-11-24: a placed pour's Copper card, with Repour and
     /// Shelve, is the first row of its Pour section, above Fill Mode.
     #[test]
     fn the_copper_card_leads_the_pour_section() {
         use crate::layout_probe::{find, lay_out_texts};
         let (app, _boot) = crate::app::Signex::new();
-        let ctx = app.document_state.panel_ctx.clone();
+        let ctx = app.document_view.panel_ctx.clone();
         let look = Look::of(&ctx);
         let f = pour(Some(false));
         let section = super::pour(look, &f).expect("a pour has a Pour section");
@@ -769,7 +772,7 @@ mod tests {
     fn corner_size_is_greyed_and_cannot_be_typed() {
         use crate::layout_probe::{draw_pixels, lay_out_inputs};
         let (app, _boot) = crate::app::Signex::new();
-        let ctx = app.document_state.panel_ctx.clone();
+        let ctx = app.document_view.panel_ctx.clone();
         let look = Look::of(&ctx);
         let window = iced::Size::new(120.0, 30.0);
         assert!(lay_out_inputs(corner_size_value(look), window).is_empty());
@@ -780,7 +783,7 @@ mod tests {
 
     fn context() -> PanelContext {
         let (app, _boot) = crate::app::Signex::new();
-        app.document_state.panel_ctx.clone()
+        app.document_view.panel_ctx.clone()
     }
 
     fn plain(text: &str) -> String {
@@ -797,7 +800,7 @@ mod tests {
     fn fill_mode_offers_solid_and_hatched_and_no_none() {
         let ctx = context();
         let shown: Vec<String> = crate::layout_probe::lay_out_texts(
-            fill_mode(Look::of(&ctx)),
+            fill_mode(Look::of(&ctx), &pour(Some(false))),
             iced::Size::new(300.0, 60.0),
         )
         .into_iter()
@@ -837,6 +840,38 @@ mod tests {
         assert!(!texts(&pour(Some(false))).contains(&keeps_out));
     }
 
+    /// #2580: the Thermal Relief switch sends a toggle for the panel's
+    /// pours; on a read-only board it sends nothing.
+    #[test]
+    fn the_thermal_switch_toggles_the_pours_and_is_read_only_on_a_read_only_board() {
+        let open = pour(Some(false));
+        let send = thermal_message(&open.common).expect("a live switch");
+        let PanelMsg::PcbPrimitive(sent) = send(true) else {
+            panic!("the switch speaks to the board panel");
+        };
+        assert_eq!(
+            sent,
+            PcbPrimitiveMsg::ThermalReliefToggled {
+                target: open.common.target.clone(),
+                on: true,
+            }
+        );
+        let mut read_only = pour(Some(false));
+        read_only.common.editability = Editability::ReadOnly;
+        assert!(thermal_message(&read_only.common).is_none());
+    }
+
+    /// #2580: with Thermal Relief on, Spoke and Gap are two live fields.
+    #[test]
+    fn spoke_and_gap_take_typing_while_thermal_relief_is_on() {
+        let ctx = context();
+        let mut on = pour(Some(false));
+        on.thermal = Some((true, 0.254, 0.508));
+        let window = iced::Size::new(300.0, 80.0);
+        let inputs = crate::layout_probe::lay_out_inputs(thermal(Look::of(&ctx), &on), window);
+        assert_eq!(inputs.len(), 2, "{inputs:?}");
+    }
+
     /// Mockup row 99: the greyed Corner Size still shows its value, the
     /// size a Sharp corner has, under the veil.
     #[test]
@@ -859,5 +894,74 @@ mod tests {
             window,
         );
         assert_ne!(shown, unveiled, "the value is greyed");
+    }
+
+    /// #2579: Fill Mode picks Solid or Hatched as one edit, and sends
+    /// nothing on a read-only board; Hatch Width and Hatch Gap show only
+    /// while the pours are hatched.
+    #[test]
+    fn fill_mode_is_live_and_a_hatched_pour_shows_its_hatch() {
+        use super::super::pour_shape::{fill_message, fill_rows};
+        use signex_types::zone_pour_shape::PourFillMode;
+        let ctx = context();
+        let solid = pour(Some(false));
+        assert_eq!(
+            fill_message(&solid, PourFillMode::Hatched),
+            Some(PcbPrimitiveMsg::PourFillPicked {
+                target: solid.common.target.clone(),
+                fill: PourFillMode::Hatched,
+            })
+        );
+        let mut read_only = pour(Some(false));
+        read_only.common.editability = Editability::ReadOnly;
+        assert_eq!(fill_message(&read_only, PourFillMode::Hatched), None);
+        let labels = |f: &ZoneFacts| -> Vec<MessageId> {
+            fill_rows(Look::of(&ctx), f)
+                .into_iter()
+                .map(|(id, _)| id)
+                .collect()
+        };
+        assert_eq!(labels(&solid), vec![ids::PCB_PRIM_POUR_FILL_MODE]);
+        let mut hatched = pour(Some(false));
+        hatched.fill_mode = Some(PourFillMode::Hatched);
+        assert_eq!(
+            labels(&hatched),
+            vec![
+                ids::PCB_PRIM_POUR_FILL_MODE,
+                ids::PCB_PRIM_POUR_HATCH_WIDTH,
+                ids::PCB_PRIM_POUR_HATCH_GAP,
+            ]
+        );
+    }
+
+    /// #2578: Corners picks Sharp, Rounded or Chamfer as one edit; Corner
+    /// Size takes typing while the corners are Rounded or Chamfer and is
+    /// greyed while Sharp (mockup row 99).
+    #[test]
+    fn corners_are_live_and_corner_size_takes_typing_unless_sharp() {
+        use super::super::pour_shape::{corner_rows, corners_message};
+        use crate::layout_probe::lay_out_inputs;
+        use signex_types::zone_pour_shape::PourCorners;
+        let ctx = context();
+        let look = Look::of(&ctx);
+        let mut rounded = pour(Some(false));
+        rounded.corners = Some(PourCorners::Rounded);
+        rounded.corner_size = Some(0.5);
+        assert_eq!(
+            corners_message(&rounded, PourCorners::Chamfer),
+            Some(PcbPrimitiveMsg::PourCornersPicked {
+                target: rounded.common.target.clone(),
+                corners: PourCorners::Chamfer,
+            })
+        );
+        let window = iced::Size::new(300.0, 40.0);
+        let [_, (_, size)] = corner_rows(look, &rounded);
+        assert_eq!(lay_out_inputs(size, window).len(), 1, "a typed size");
+        let sharp = pour(Some(false));
+        let [_, (_, size)] = corner_rows(look, &sharp);
+        assert!(
+            lay_out_inputs(size, window).is_empty(),
+            "greyed while Sharp"
+        );
     }
 }

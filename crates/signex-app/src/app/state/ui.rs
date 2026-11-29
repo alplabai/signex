@@ -15,10 +15,20 @@ use super::{
 pub const DEFAULT_BOTTOM_PANEL_HEIGHT: f32 = 220.0;
 
 pub struct UiState {
-    /// What each open board shows of its layers and ratsnest (#2223). Session
-    /// only: never written to the `.snxpcb`.
+    /// What each board shown this session shows of its layers and ratsnest
+    /// (#2223). Never written to the `.snxpcb`; kept per board in
+    /// `prefs.json` (#2480, `board_view_prefs`).
     pub pcb_layer_views:
         std::collections::HashMap<std::path::PathBuf, signex_renderer::pcb::PcbLayerView>,
+    /// The views kept by earlier launches (#2480), by board path, until
+    /// their board opens and `pcb_layer_views` takes the view over. Boxed: a
+    /// pointer of the size budget (#2412).
+    pub saved_pcb_layer_views:
+        Box<std::collections::HashMap<std::path::PathBuf, signex_renderer::pcb::PcbLayerView>>,
+    /// Writes the views of `pcb_layer_views` to `prefs.json` (#2480),
+    /// debounced and off the UI thread. Boxed: a pointer of the size budget
+    /// (#2412).
+    pub pcb_layer_view_sync: Box<crate::board_view_prefs::BoardViewSync>,
     /// The board layer strip's tab names and saved layer sets (#2394), per
     /// user in `prefs.json`.
     pub layer_strip: crate::layer_strip_prefs::LayerStripPrefs,
@@ -88,8 +98,9 @@ pub struct UiState {
     /// the machine has one, else Signex Default" (#1608). Persisted in
     /// `prefs.json`.
     pub default_rule_profile: Option<String>,
-    /// The open "Save as profile" dialog of the ERC dialog (#1608).
-    pub save_profile_dialog: Option<crate::app::state::rule_profile_ui::SaveProfileDialog>,
+    /// The open "Save as profile" dialog of the ERC dialog (#1608). Boxed:
+    /// a closed dialog is one pointer of `UiState`.
+    pub save_profile_dialog: Option<Box<crate::app::state::rule_profile_ui::SaveProfileDialog>>,
     /// Profile file writes waiting their turn (#1608).
     pub profile_writes: crate::app::state::rule_profile_ui::ProfileWriteQueue,
     /// Loaded keyboard-shortcut profiles (bundled Signex Standard / Classic
@@ -162,6 +173,10 @@ pub struct UiState {
     /// the view then computes the sections inline, so a stale cache is
     /// impossible by construction.
     pub shortcut_sections: Option<Vec<crate::keyboard_shortcuts_modal::ShortcutSection>>,
+    /// The installed extensions' commands as the keymap surfaces and the
+    /// palette name them (#2495); empty in the Community binary. Set once,
+    /// by `Signex::with_extensions`.
+    pub extension_commands: crate::keymap::ExtensionCommandNames,
     /// The shortcuts sheet's filter text and scope, set afresh each time
     /// the sheet opens (#2262).
     pub shortcut_sheet: crate::keyboard_shortcuts_modal::ShortcutSheet,
@@ -215,6 +230,13 @@ pub struct UiState {
     pub symbol_body_fill: crate::symbol_fill_prefs::SymbolBodyFill,
     /// Draft mirror of [`Self::symbol_body_fill`] for the Preferences dialog.
     pub preferences_draft_symbol_body_fill: crate::symbol_fill_prefs::SymbolBodyFill,
+    /// Saved "Cross out not-fitted parts" (#1294): a part that is DNP or not
+    /// fitted in the active variant draws greyed with a cross, on the canvas
+    /// and in PDF and SVG. On by default.
+    pub cross_out_not_fitted: bool,
+    /// Draft mirror of [`Self::cross_out_not_fitted`] for the Preferences
+    /// dialog.
+    pub preferences_draft_cross_out_not_fitted: bool,
     /// Saved PCB Defaults: what each new board dimension starts from (#2868).
     pub pcb_dimension_defaults: signex_types::pcb_dimension_style::DimensionDefaults,
     /// Draft of [`Self::pcb_dimension_defaults`] for the Preferences dialog,
@@ -243,6 +265,10 @@ pub struct UiState {
     pub selected_segment: signex_types::theme::SelectedSegmentLook,
     /// Draft mirror of [`Self::selected_segment`] for the Preferences dialog.
     pub preferences_draft_selected_segment: signex_types::theme::SelectedSegmentLook,
+    /// How large every editor's Active Bar and its flyouts draw (#2710).
+    pub active_bar_size: crate::active_bar::ActiveBarSize,
+    /// Draft mirror of [`Self::active_bar_size`] for the Preferences dialog.
+    pub preferences_draft_active_bar_size: crate::active_bar::ActiveBarSize,
     /// The locale in force: its catalog bundle and the Language list. Shared
     /// with the menus; replaced by `Signex::set_language` (#2055).
     pub i18n: std::sync::Arc<signex_i18n::I18n>,
@@ -374,6 +400,11 @@ pub struct UiState {
     /// Draft mirror of [`Self::ui_scale`], as a percent in 10 % steps.
     /// Applied on Save, like the other Appearance drafts.
     pub preferences_draft_ui_scale_percent: u16,
+    /// How much copper off a highlighted board net dims, percent (0..=100,
+    /// default 50; Preferences ▸ PCB ▸ Display, #2514).
+    pub pcb_dim_others_percent: u8,
+    /// Draft mirror of [`Self::pcb_dim_others_percent`]; applied on Save.
+    pub preferences_draft_pcb_dim_others_percent: u8,
     /// Draft mirror of [`Self::zoom_step_percent`]. Also the *effective*
     /// value the canvases zoom with (see [`Self::effective_zoom_step`]).
     pub preferences_draft_zoom_step_percent: u8,
@@ -389,8 +420,8 @@ pub struct UiState {
     /// Status / error line shown under the Keyboard Shortcuts pane —
     /// carries parse failures, save failures and profile actions so no
     /// error is swallowed silently. Empty renders the default conflict
-    /// summary instead.
-    pub preferences_keymap_status: String,
+    /// summary instead. Catalog text, rendered when drawn (#3050).
+    pub preferences_keymap_status: super::KeymapStatus,
     /// Boot-time keyboard-shortcut load failure, carried for the life of
     /// the session (#595). `Some` means a shortcuts file EXISTS on disk
     /// and could not be honoured — unreadable, unparseable, or naming an
@@ -408,6 +439,13 @@ pub struct UiState {
     /// transient feedback. Only a successful save clears it, because only
     /// then is the file on disk one this process wrote.
     pub keymap_load_error: Option<String>,
+    /// The user's own `keyboard_shortcuts.toml` that `keymap_assign` and
+    /// `keymap_clear` read and write in a headless `signex-cli` run, which
+    /// otherwise works under a throwaway config root (the one carve-out,
+    /// `docs/CLI.md`). `None` everywhere else: they edit the live set and its
+    /// file. Set by `Signex::edit_user_shortcuts_at`.
+    /// Boxed to keep `UiState` under its size ceiling (#2412).
+    pub keymap_command_file: Option<Box<std::path::PathBuf>>,
     /// Path of `keyboard_shortcuts.toml.bak` when that file is on disk
     /// (#603).
     ///
@@ -506,18 +544,12 @@ pub struct UiState {
     /// The New Project setup dialog, while open (#2232). Nothing is on disk
     /// until its Create. Boxed so a closed dialog costs one pointer (#2412).
     pub new_project: Option<Box<crate::app::NewProjectState>>,
+    /// File ▸ Save Project As…, while open (#2908). Nothing is on disk until
+    /// its Save. Boxed like `new_project`.
+    pub save_project_as: Option<Box<crate::app::SaveProjectAsState>>,
     /// The New PCB or New Schematic setup dialog, while open (#2232).
     /// Nothing is made until its Create. Boxed like `new_project`.
     pub document_setup: Option<Box<crate::app::DocumentSetupState>>,
-    /// The user's saved setup profiles (#2232), loaded from `prefs.json` at
-    /// boot and saved on every Save as profile and Remove.
-    pub setup_profiles: Vec<signex_types::project::UserProfile>,
-    /// Names of the profiles removed this session, by id, so a project that
-    /// still names one can say which.
-    pub removed_profile_names: std::collections::HashMap<String, String>,
-    /// Profile ids a project named and the user did not have, already said
-    /// in Messages this session.
-    pub missing_profiles_warned: std::collections::HashSet<String>,
     /// The Update PCB dialog, while open, or a headless `apply=true` run
     /// (#1312). Boxed like `new_project`.
     pub update_pcb: Option<Box<crate::app::UpdatePcbState>>,
@@ -547,12 +579,26 @@ pub struct UiState {
     /// Design ▸ Differential Pair Classes… (#1282), while open: a copy of
     /// the project's classes until OK.
     pub diff_pair_classes: Option<Box<crate::app::DiffPairClassesState>>,
+    /// Generate design notebook (#2945): its options dialog, and the newest
+    /// report made in the app, unsaved.
+    pub notebook_generate: Box<crate::app::NotebookGenerateUi>,
     /// Generation of the newest Fabrication Outputs write, outside the
     /// dialog so a reopened dialog never takes an older answer.
     pub fab_outputs_writes: u64,
+    /// The Export Job tabs' view state, the runs and the automation
+    /// (#1299). Boxed: a pointer of the size budget (#2412).
+    pub output_jobs: Box<crate::app::output_job::OutputJobUi>,
     /// Board Reports and Board Print / PDF (#2404, #2402): the open dialog
     /// and the print options it was last used with.
     pub board_output: crate::app::BoardOutputState,
+    /// Export Design Notebook PDF (mockup row 202): the open dialog and the
+    /// checksum of each file exported this session. Boxed like
+    /// `new_project`.
+    pub notebook_pdf: Box<crate::app::NotebookPdfState>,
+    /// Each project's Design Notebook tab (mockup row 195): the editor, the
+    /// preview, the panels and the margin lane. The document it shows is in
+    /// `DocumentState::notebooks`.
+    pub notebook_tabs: Box<crate::app::notebook_tab::NotebookTabs>,
     /// Back Annotate (#1312), while open. Execute writes the sheets in
     /// memory as one undo group; nothing is written to disk. Boxed like
     /// `new_project`.
@@ -586,6 +632,9 @@ pub struct UiState {
     pub unions: Box<crate::app::unions::UnionsState>,
     /// The open Smart Paste dialog (mockup row 155).
     pub smart_paste: Option<Box<crate::smart_paste::SmartPasteState>>,
+    /// The open Alternate part picker or Edit value popover of the canvas's
+    /// In variant flyout (mockup rows 208, 209). Boxed: one pointer closed.
+    pub variant_part_edit: Option<Box<crate::app::variant_part_edit::VariantPartEdit>>,
     /// The Annotations panel's filters, expanded row and last scan (mockup row 165).
     /// Boxed: a pointer of the size budget (#2412).
     pub annotations: Box<crate::panels::AnnotationsState>,
@@ -598,6 +647,10 @@ pub struct UiState {
     /// editor shows for the first few. Not persisted: no preference stores
     /// such counters.
     pub text_edit_opens: u32,
+    /// Rich text notes (#1114, mockup row 203): the compiles by key, the
+    /// drawings the canvas shows and the in-place editor. Boxed: the
+    /// `UiState` size ceiling.
+    pub rich_notes: Box<crate::app::rich_note::RichNotes>,
     /// v0.18.14.1 — Custom Selection Filter modal draft. `Some`
     /// while the dialog is visible; the eight-bool draft mirror
     /// commits on Apply, discards on Cancel. Boxed as `find_similar`.
@@ -636,6 +689,9 @@ pub struct UiState {
     pub erc_run_generation: u64,
     /// An ERC run is in flight; the ERC panel shows "Running…".
     pub erc_running: bool,
+    /// Live ERC (#1288): the preference, the wait after an edit and the
+    /// sheets the last live check read. Boxed: its maps stay off `UiState`.
+    pub(crate) live_erc: Box<crate::app::handlers::erc::LiveErc>,
     /// `DocumentState::sheet_edit_epoch` when the sheets behind the cached ERC
     /// results were read; the results are stale once the document is past it.
     pub erc_epoch: u64,
@@ -705,6 +761,9 @@ pub struct UiState {
     /// sheet of the last cell edit. Cell text itself is never held here.
     /// Boxed: a closed table costs one pointer (#2412).
     pub parameter_table: Box<crate::app::state::ParameterTableState>,
+    /// The Import Parameters preview (#1295): the file read and the sheet it
+    /// goes into; `None` while closed.
+    pub parameter_import: Option<Box<crate::app::parameter_io::ParameterImportState>>,
     /// Active "pick a reference item" mode for z-order operations
     /// (BringToFrontOf / SendToBackOf). When Some, the next canvas click
     /// resolves the reference uuid and submits the Reorder command.
@@ -719,7 +778,7 @@ pub struct UiState {
     /// severity map.
     pub pin_matrix_overrides: std::collections::HashMap<(u8, u8), signex_erc::Severity>,
     /// The ERC dialog rule editor's list filter (#1289).
-    pub erc_rule_list: Box<crate::app::core::rule_list_filter::RuleListFilter>,
+    pub erc_rule_list: Box<crate::preferences::RuleListFilter>,
     /// Symbols whose designator the user locked against reannotation.
     /// Exposed as per-row checkboxes in the Annotate dialog; the engine
     /// skips these uuids in `annotate_with_seed_and_locks`.
@@ -802,6 +861,9 @@ pub struct UiState {
     /// The tab strip's "+N" overflow menu is open (mockup row 5); it lists the tabs
     /// the main window's strip has no room for.
     pub tab_overflow_menu_open: bool,
+    /// The Find a tab field of the main window's strip (mockup row 5).
+    /// Boxed: a pointer of the size budget (#2412).
+    pub tab_find: Box<crate::tab_bar::find::TabFindState>,
     /// The Command Log (#2458): every command this session ran and what its
     /// panel shows. Session only; boxed, a pointer of the size budget (#2412).
     pub command_log: Box<crate::panels::CommandLogState>,
@@ -811,6 +873,9 @@ pub struct UiState {
     /// Workspace layouts (mockup row 166): the list, its store, and the Save Layout
     /// and Manage Layouts dialogs while open. Boxed: the size budget (#2412).
     pub workspace_layouts: Box<crate::workspace_layouts::WorkspaceLayoutsState>,
+    /// The pictures of placed images the canvas draws (#1116). Boxed: the
+    /// size budget (#2412).
+    pub(crate) image_cache: Box<crate::app::images::ImageCache>,
 }
 
 impl UiState {
@@ -836,7 +901,11 @@ impl UiState {
     /// dropped otherwise (the next open rebuilds it).
     pub fn refresh_shortcut_sections(&mut self) {
         self.shortcut_sections = self.keyboard_shortcuts_open.then(|| {
-            crate::keyboard_shortcuts_modal::build_sections(&self.i18n, &self.keymap_profiles)
+            crate::keyboard_shortcuts_modal::build_sections_with(
+                &self.i18n,
+                &self.keymap_profiles,
+                &self.extension_commands,
+            )
         });
     }
 
@@ -882,6 +951,7 @@ mod tests {
         let sizes = [
             ("document_setup", field_size(|ui| &ui.document_setup)),
             ("new_project", field_size(|ui| &ui.new_project)),
+            ("save_project_as", field_size(|ui| &ui.save_project_as)),
             (
                 "project_close_confirm",
                 field_size(|ui| &ui.project_close_confirm),
@@ -897,6 +967,7 @@ mod tests {
             ("fab_outputs", field_size(|ui| &ui.fab_outputs)),
             ("find_similar", field_size(|ui| &ui.find_similar)),
             ("paste_array", field_size(|ui| &ui.paste_array)),
+            ("variant_part_edit", field_size(|ui| &ui.variant_part_edit)),
             (
                 "selection_filter_custom",
                 field_size(|ui| &ui.selection_filter_custom),
@@ -908,13 +979,24 @@ mod tests {
             ("profile_manager", field_size(|ui| &ui.profile_manager)),
             ("erc_rule_list", field_size(|ui| &ui.erc_rule_list)),
             ("parameter_table", field_size(|ui| &ui.parameter_table)),
+            ("parameter_import", field_size(|ui| &ui.parameter_import)),
+            (
+                "save_profile_dialog",
+                field_size(|ui| &ui.save_profile_dialog),
+            ),
+            ("live_erc", field_size(|ui| &ui.live_erc)),
             (
                 "board_output.dialog",
                 field_size(|ui| &ui.board_output.dialog),
             ),
+            ("notebook_pdf", field_size(|ui| &ui.notebook_pdf)),
             (
                 "preferences_pcb_defaults",
                 field_size(|ui| &ui.preferences_pcb_defaults),
+            ),
+            (
+                "preferences_keymap_status",
+                field_size(|ui| &ui.preferences_keymap_status),
             ),
         ];
         for (name, size) in sizes {

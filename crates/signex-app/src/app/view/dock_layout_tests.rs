@@ -26,13 +26,12 @@ fn app_with_sheet() -> (Signex, iced::window::Id) {
     app.document_state.tabs.push(TabInfo {
         title: "dock_layout".to_string(),
         path: path.clone(),
-        cached_document: None,
         project_id: None,
         kind: TabKind::Schematic,
     });
     app.document_state.active_tab = 0;
     app.document_state.active_path = Some(path);
-    app.document_state.dock = crate::dock::graphite_first_run();
+    app.document_view.dock = crate::dock::graphite_first_run();
     app.ui_state.left_width = LEFT_W;
     app.ui_state.right_width = RIGHT_W;
     app.ui_state.bottom_height = crate::dock::GRAPHITE_BOTTOM_HEIGHT;
@@ -84,11 +83,11 @@ fn the_bottom_dock_sits_under_the_canvas_and_the_side_docks_run_full_height() {
 #[test]
 fn a_crowded_side_dock_shows_every_tab_inside_the_dock() {
     let (mut app, main) = app_with_sheet();
-    app.document_state
+    app.document_view
         .dock
         .add_panel(PanelPosition::Left, PanelKind::Library);
     let kinds = app
-        .document_state
+        .document_view
         .dock
         .panel_kinds(PanelPosition::Left)
         .to_vec();
@@ -115,10 +114,10 @@ fn a_crowded_side_dock_shows_every_tab_inside_the_dock() {
 #[test]
 fn the_library_panel_draws_its_chips_and_no_open_library_footer() {
     let (mut app, main) = app_with_sheet();
-    app.document_state
+    app.document_view
         .dock
         .show_panel_at(PanelPosition::Left, PanelKind::Library);
-    assert!(app.document_state.dock.is_frontmost(PanelKind::Library));
+    assert!(app.document_view.dock.is_frontmost(PanelKind::Library));
     let texts = crate::layout_probe::lay_out_texts(app.view(main), WINDOW);
     for chip in ["Symbols", "Footprints", "Parts"] {
         assert!(
@@ -131,6 +130,62 @@ fn the_library_panel_draws_its_chips_and_no_open_library_footer() {
     assert!(
         !texts.iter().any(|t| t.text == "+ Open Library…"),
         "the footer row is gone"
+    );
+}
+
+/// Mockup row 119 (#3007): in the default 240 px left dock the three kind
+/// chips sit on one line, a three-digit Parts count included, and end
+/// inside the dock.
+#[test]
+fn the_kind_chips_share_one_line_in_the_default_left_dock() {
+    let (mut app, main) = app_with_sheet();
+    let row = crate::library::component_preview::test_row();
+    app.library
+        .open_libraries
+        .push(crate::library::state::OpenLibrary {
+            root: std::path::PathBuf::from("/tmp/kind-chips/Lib.snxlib"),
+            display_name: "Lib".into(),
+            library_id: uuid::Uuid::now_v7(),
+            tables: std::collections::HashMap::from([("R".to_string(), vec![row; 305])]),
+            cached_components: Vec::new(),
+            cached_symbols: Vec::new(),
+            cached_footprints: Vec::new(),
+            cached_sims: Vec::new(),
+            cached_classes: Vec::new(),
+            observed_stamp: None,
+            dangling: Default::default(),
+            pricing: Default::default(),
+            alternate_supply: Default::default(),
+            own_edit_stamp: None,
+            display: crate::library::state::LibraryDisplaySettings::default(),
+            provenance: Default::default(),
+        });
+    app.library.touch_data();
+    app.library.sync_view_caches();
+    app.document_view
+        .dock
+        .show_panel_at(PanelPosition::Left, PanelKind::Library);
+    assert_eq!(LEFT_W, crate::dock::DEFAULT_LEFT_DOCK_WIDTH);
+    let texts = crate::layout_probe::lay_out_texts(app.view(main), WINDOW);
+    let chip = |label: &str| {
+        texts
+            .iter()
+            .find(|t| t.text == label && t.bounds.x < LEFT_W)
+            .unwrap_or_else(|| panic!("no {label} chip in the left dock: {texts:#?}"))
+            .bounds
+    };
+    let symbols = chip("Symbols");
+    for label in ["Footprints", "Parts", "305"] {
+        let b = chip(label);
+        assert!(
+            (b.center_y() - symbols.center_y()).abs() < 2.0,
+            "{label} wrapped off the chips' line: {b:?} vs {symbols:?}"
+        );
+    }
+    let count = chip("305");
+    assert!(
+        count.x + count.width <= LEFT_W + 0.5,
+        "the Parts count ends inside the dock: {count:?}"
     );
 }
 

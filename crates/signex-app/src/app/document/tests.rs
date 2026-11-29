@@ -63,6 +63,7 @@ fn project_at(app: &mut Signex, dir: &Path) {
             schematic_design: Default::default(),
             fab_outputs: None,
             router_tool_diameter: None,
+            bom_alternates: Vec::new(),
             requirements: Default::default(),
             parameters: Default::default(),
             unknown: Default::default(),
@@ -75,13 +76,7 @@ fn project_at(app: &mut Signex, dir: &Path) {
 }
 
 fn tab(path: &Path, kind: TabKind) -> TabInfo {
-    TabInfo {
-        title: "t".into(),
-        path: path.to_path_buf(),
-        cached_document: None,
-        project_id: None,
-        kind,
-    }
+    crate::test_adapter::boardless_tab("t", path, kind)
 }
 
 /// An app with one open project at `dir` and one document of `kind`, dirty
@@ -134,21 +129,18 @@ fn fixture(dir: &Path, kind: Kind, dirty: bool) -> (Signex, TabInfo) {
         }
         Kind::Row | Kind::HalfTypedRow => {
             let lib = dir.join("lib.snxlib");
-            let mut editor = ComponentPreviewState::from_row(
-                lib.clone(),
-                "parts".into(),
-                crate::library::component_preview::test_row(),
-            );
-            let row_id = signex_library::RowId(editor.row.row_id);
+            let mut editor =
+                ComponentPreviewState::from_row(crate::library::component_preview::test_row());
+            let row_id = signex_library::RowId(editor.draft.row.row_id);
             match (kind, dirty) {
                 (Kind::HalfTypedRow, true) => {
-                    editor.params_edit_buf.insert("v".into(), "1.".into());
+                    editor.gui.params_edit_buf.insert("v".into(), "1.".into());
                 }
-                (_, true) => editor.mark_dirty(),
+                (_, true) => editor.draft.mark_dirty(),
                 _ => {}
             }
             let address = EditorAddress::new(lib.clone(), "parts".into(), row_id);
-            app.library.editors.insert(address, editor);
+            app.open_row_editor(address, editor);
             tab(
                 &lib.join("parts.tsv#row"),
                 TabKind::ComponentEditor(ComponentEditorTab {
@@ -181,7 +173,13 @@ fn quit_prompts(app: &mut Signex) -> bool {
 fn close_scan_lists_something(app: &Signex) -> bool {
     let docs = &app.document_state;
     let refs = docs.sheet_ref_inputs().resolve(|_| true);
-    let scan = docs.close_scan(&refs, 0, &app.library.dirty_editors(), &[], &HashMap::new());
+    let scan = docs.close_scan(
+        &refs,
+        0,
+        &app.library.dirty_editors(&app.document_state.row_drafts),
+        &[],
+        &HashMap::new(),
+    );
     !(scan.mine.is_empty()
         && scan.kept.is_empty()
         && scan.mine_rows.is_empty()
@@ -308,9 +306,13 @@ fn a_parked_board_is_kept_by_the_close_scan_and_prompts_at_quit() {
         ),
     );
     let refs = app.document_state.sheet_ref_inputs().resolve(|_| true);
-    let scan =
-        app.document_state
-            .close_scan(&refs, 0, &app.library.dirty_editors(), &[], &HashMap::new());
+    let scan = app.document_state.close_scan(
+        &refs,
+        0,
+        &app.library.dirty_editors(&app.document_state.row_drafts),
+        &[],
+        &HashMap::new(),
+    );
     assert_eq!(scan.kept, vec![t.path.clone()]);
     assert!(scan.mine.is_empty());
     assert!(quit_prompts(&mut app));

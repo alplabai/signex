@@ -39,6 +39,7 @@ fn footprint_json_roundtrip_with_body3d() {
         silk_b: Vec::new(),
         fab_f: Vec::new(),
         fab_b: Vec::new(),
+        layer_graphics: Vec::new(),
         body_3d: Body3D {
             shape: BodyShape::Extrude,
             height_mm: 1.6,
@@ -629,6 +630,11 @@ fn every_field_pad() -> Pad {
         hole_rotation_deg: Some(90.0),
         copper_offset_x_mm: Some(0.15),
         copper_offset_y_mm: Some(-0.35),
+        thermal: signex_types::pad_thermal::PadThermal {
+            air_gap: Some(0.3),
+            spoke_width: Some(0.35),
+            spokes: Some(2),
+        },
     }
 }
 
@@ -816,6 +822,39 @@ fn some_zero_and_none_stay_distinct() {
     let b = fixture_pad("2");
     let back = pads_from_tsv(&pads_to_tsv(&[a.clone(), b.clone()]).unwrap()).unwrap();
     assert_eq!(back, vec![a, b]);
+}
+
+/// #2858: a negative zero is written `0`, never `-0`, and a file that
+/// already holds a `-0` cell still reads and saves back as `0`.
+#[test]
+fn a_negative_zero_is_written_as_zero_and_a_minus_zero_cell_still_reads() {
+    let mut pad = fixture_pad("1");
+    pad.rotation = 0.0;
+    pad.hole_rotation_deg = Some(0.0);
+    let written = pads_to_tsv(std::slice::from_ref(&pad)).unwrap();
+    let mut negative = pad.clone();
+    negative.rotation = -0.0;
+    negative.hole_rotation_deg = Some(-0.0);
+    assert_eq!(pads_to_tsv(&[negative]).unwrap(), written);
+
+    let mut lines = written.lines();
+    let header: Vec<&str> = lines.next().unwrap().split('\t').collect();
+    let mut cells: Vec<String> = lines
+        .next()
+        .unwrap()
+        .split('\t')
+        .map(String::from)
+        .collect();
+    for column in ["rotation", "hole_rotation_deg"] {
+        let at = header.iter().position(|h| *h == column).unwrap();
+        assert_eq!(cells[at], "0", "{column}");
+        cells[at] = "-0".into();
+    }
+    let old_file = format!("{}\n{}\n", header.join("\t"), cells.join("\t"));
+    let back = pads_from_tsv(&old_file).unwrap();
+    assert_eq!(back[0].rotation, 0.0);
+    assert_eq!(back[0].hole_rotation_deg, Some(0.0));
+    assert_eq!(pads_to_tsv(&back).unwrap(), written);
 }
 
 type ExtSetter = (&'static str, fn(&mut Pad, f64));

@@ -75,6 +75,30 @@ pub fn default_config_root() -> Option<PathBuf> {
     unoverridden_root()
 }
 
+/// The user's own config root, whatever [`set_config_root_override`] says:
+/// for the two documented carve-outs from a headless run's throwaway root,
+/// the keyboard-shortcut commands of `signex-cli` (`docs/CLI.md`, #2495)
+/// and, read-only, the Python-cell answers a run holding `run-cells` runs
+/// cells by (`crate::headless::user_cell_trust_answers`, #2977). Does not
+/// count as a config read. Nothing else may use it.
+///
+/// Under the test redirect it is the folder [`TEST_USER_CONFIG_ROOT_ENV`]
+/// names, else the redirect root: a `signex-cli` binary built with the
+/// redirect feature (any workspace test build) still never reaches the real
+/// config, and its end-to-end test can stand a folder in for the user's.
+pub fn user_config_root() -> Option<PathBuf> {
+    if is_test_redirect_active() {
+        return std::env::var_os(TEST_USER_CONFIG_ROOT_ENV)
+            .map(PathBuf::from)
+            .or_else(unoverridden_root);
+    }
+    unoverridden_root()
+}
+
+/// The variable a test build reads for [`user_config_root`]; ignored
+/// outside the test redirect.
+pub const TEST_USER_CONFIG_ROOT_ENV: &str = "SIGNEX_TEST_USER_CONFIG_ROOT";
+
 /// The test redirect in a test build, the OS config directory otherwise.
 fn unoverridden_root() -> Option<PathBuf> {
     if is_test_redirect_active() {
@@ -207,7 +231,8 @@ pub fn config_root_for_dir(base: &std::path::Path) -> PathBuf {
 /// directory shared by every test thread, so two tests that write the same
 /// config file race on it. A test that needs a file of its own takes an
 /// [`isolated::IsolatedConfigRoot`]: while it lives, the resolvers that
-/// consult it (today only `crate::keymap::config_path`) answer with a
+/// consult it (`crate::keymap::config_path` and
+/// `components_panel::global_prefs::prefs_path`) answer with a
 /// private directory on that thread. [`config_root`] itself is deliberately
 /// not redirected: `fonts::prefs_path` caches its answer for the whole
 /// process, and a per-thread root must never leak into that cache. Only the

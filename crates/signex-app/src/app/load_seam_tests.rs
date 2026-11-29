@@ -108,7 +108,7 @@ fn a_panel_refresh_on_open_runs_before_the_repair_dirty_mark_today() {
     let (app, path) = opened("t3.snxsch", repaired);
 
     assert!(app.document_state.is_document_dirty(&path));
-    let project = &app.document_state.panel_ctx.projects[0];
+    let project = &app.document_view.panel_ctx.projects[0];
     assert!(
         project.project_file_open,
         "fixture: the tree row is the sheet"
@@ -195,11 +195,11 @@ fn a_non_active_restore_leaves_the_documents_epoch_alone_and_an_active_one_moves
 fn opening_a_read_only_sheet_lists_its_notice() {
     let name = unique("t8ro");
     let mut ro = sheet("A4");
-    ro.unknown.newer_minor_source = Some("snxsch/1.7".into());
+    ro.unknown.newer_minor_source = Some("snxsch/1.9".into());
     let before = crate::diagnostics::logged_count(&name);
     let (_app, path) = opened(&name, ro);
     let full = format!(
-        "{} was written by a newer Signex (snxsch/1.7); it is read-only in this build -- saving is refused",
+        "{} was written by a newer Signex (snxsch/1.9); it is read-only in this build -- saving is refused",
         path.display()
     );
     assert_listed_once(&name, before, &full);

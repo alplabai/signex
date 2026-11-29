@@ -117,13 +117,23 @@ impl Signex {
             BoardPopoverKind::Layer | BoardPopoverKind::ActiveLayer => {
                 BoardPopoverModel::Layer(self.layer_list(&path, board))
             }
-            BoardPopoverKind::Grid => BoardPopoverModel::Grid(GridChoice {
-                current_mm: self.status_grid(window).size_mm,
-                custom: popover.custom_grid.clone(),
-                refused: popover.custom_refused,
-                snap: self.ui_state.snap_enabled,
-                cycle_key: keymap.shortcut_label_for_id(NEXT_GRID),
-            }),
+            BoardPopoverKind::Grid => {
+                let grid = self.status_grid(window);
+                let view = self.pcb_layer_view(&path);
+                BoardPopoverModel::Grid(GridChoice {
+                    current_mm: grid.size_mm,
+                    custom: popover.custom_grid.clone(),
+                    refused: popover.custom_refused,
+                    snap: self.ui_state.snap_enabled,
+                    cycle_key: keymap.shortcut_label_for_id(NEXT_GRID),
+                    visible: grid.visible,
+                    // The board's own layer colour, as the layer strip shows.
+                    track: crate::pcb_canvas::layer_style::painted_layer_colour(
+                        &view.paint_of(board),
+                        view.active(),
+                    ),
+                })
+            }
             BoardPopoverKind::Unrouted => {
                 BoardPopoverModel::Unrouted(self.unrouted_list(&path, board))
             }
@@ -281,7 +291,7 @@ impl Signex {
         let model = self.board_popover_model(window)?;
         let board = self.status_board(window)?;
         let ui = &self.ui_state;
-        let tokens = &self.document_state.panel_ctx.tokens;
+        let tokens = &self.document_view.panel_ctx.tokens;
         let left = self.status_popover_left(window, model.kind(), model.card_width(), &board);
         let card = crate::status_bar::board_popover_view(&model, tokens, &ui.i18n)
             .map(|event| Message::Ui(UiMsg::StatusBar(StatusBarRequest::BoardPopover(event))))
@@ -324,7 +334,7 @@ impl Signex {
                 &board,
             )
         });
-        let status_h = crate::status_bar::status_bar_height(&self.document_state.panel_ctx.tokens);
+        let status_h = crate::status_bar::status_bar_height(&self.document_view.panel_ctx.tokens);
         let (_, height) = self.ui_state.size_of_window(window);
         (left, height - status_h - crate::status_bar::POPUP_GAP)
     }

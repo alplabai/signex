@@ -51,6 +51,13 @@ primitive counts sit in a fold under the tiles, closed by default. Reports
 sits in the section header.
 
 The Grid Manager starts with the Visible Grid switch, then one card per grid.
+An extra grid's card has a drag handle, a swatch, the name, the step and a ⋯
+menu with Color (the next color), Origin (Origin X and Y), Properties (Name,
+Origin X and Y), Move Up, Move Down and Delete; the board's own grid has
+Properties only. Dragging a card by its handle onto another puts it in that
+place of the order (#2600). The order is the priority, top is highest, and the
+caption under the cards says so. A drop is one undo step on the board, and the
+canvas draws the grids by that priority.
 Other ends with 'Board materials & finish → Open Layer Stack': solder mask,
 silkscreen, surface finish, copper weights and materials live in the Layer
 Stack, so Board Options holds none of them.
@@ -169,6 +176,11 @@ this build cannot read refuses the file. Layer colour... and the reset rows
 of a layer tab, the Layers panel's colour chips and `set_layer_color` /
 `reset_layer_colors` set them, each as one `SetBoardOptions` undo step.
 
+Length-matching groups (#2797) are `[[board_options.length_groups]]`, written
+only when the board has one, and then the board writes `snxpcb/1.12`. The
+Length Matching tab and `set_length_group` / `remove_length_group` set them,
+each as one `SetBoardOptions` undo step ([PCB_LENGTH_MATCHING.md](PCB_LENGTH_MATCHING.md)).
+
 Waived design-rule findings (#2399) are `[[board_options.drc_waivers]]`, one
 table per waiver with `key` (`signex_drc::waiver_key`), `rule`, `note` and
 `fingerprint`, written only when the board waives one. The DRC results panel
@@ -185,6 +197,13 @@ board saved before it re-saves byte-identical.
 See `docs/architecture/pcb-drc.md`, "Waivers".
 
 The panel (#2410) is `[board_options.panel]`, written only when the board has one; the panel edits run its own `SetBoardPanel` command, and the options edits here carry it unchanged. See [PANELISATION.md](PANELISATION.md).
+
+The teardrop rule is `[board_options.teardrops]`, written only when it is not the default (`snxpcb/1.12`); `set_teardrop_rule` and `set_pad_teardrop` change it, each as one `SetBoardOptions` undo step. See [PCB_TOOLS.md](PCB_TOOLS.md), "Teardrop rule".
+
+The layout plan (#2942) is `[board_options.layout_plan]`, written only when it
+sets anything (the board then writes `snxpcb/1.12`); `layout_plan_set` changes
+it as one `SetBoardOptions` undo step, and the options edits here carry it
+unchanged. See [CLI.md](CLI.md), "Layout plan".
 
 A colour that is not `#rrggbb` or `#rrggbbaa` refuses the load; a length that
 is not finite refuses the save.

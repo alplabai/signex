@@ -274,7 +274,7 @@ impl Signex {
             }
             RestoredDocument::Pcb(_) => self.is_open_pcb(&path),
             RestoredDocument::Project(_) => self.is_loaded_project(&path),
-            RestoredDocument::Row(_) => self.row_editor_at(&path).is_some(),
+            RestoredDocument::Row(_) => self.row_draft_at(&path).is_some(),
         };
         if !is_open {
             // Closed while the copy was read; the copy stays for the next open.
@@ -352,7 +352,7 @@ impl Signex {
             || docs.symbol_editors.contains_key(path)
             || docs.footprint_editors.contains_key(path)
             || self.is_loaded_project(path)
-            || self.row_editor_at(path).is_some()
+            || self.row_draft_at(path).is_some()
     }
 
     fn report_restore_target_closed(&mut self, path: &Path) {
@@ -366,7 +366,7 @@ impl Signex {
     fn report_recovery_failure(&mut self, text: Translatable) {
         let line = text.render_en_us().replace('\n', " ");
         crate::diagnostics::log_warning(format!("Recovery: {line}"));
-        self.document_state.error_notice = Some(ErrorNotice::recovery(text));
+        self.document_view.error_notice = Some(ErrorNotice::recovery(text));
     }
 }
 
@@ -472,7 +472,7 @@ mod tests {
             ))),
         });
 
-        assert!(app.document_state.error_notice.is_some());
+        assert!(app.document_view.error_notice.is_some());
         assert_eq!(crate::diagnostics::logged_count(needle), before + 1);
     }
 
@@ -547,12 +547,9 @@ mod tests {
             result: Ok(RestoredDocument::Pcb(Box::new(board))),
         });
         assert_eq!(crate::diagnostics::logged_count(needle), before + 1);
-        let Some(crate::app::TabDocument::Pcb(restored)) = app
-            .document_state
-            .tabs
-            .last()
-            .and_then(|tab| tab.cached_document.as_ref())
-        else {
+        let docs = &app.document_state;
+        let last = docs.tabs.len().checked_sub(1);
+        let Some(restored) = last.and_then(|idx| docs.tab_board_engine(idx)) else {
             panic!("pcb tab holds the restored board");
         };
         assert!(restored.board().unknown.load_repairs.is_empty());

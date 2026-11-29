@@ -81,6 +81,14 @@ Two optional request fields name the client for the agent journals (#2253,
 `allow-path:<dir>`). The app records them, never trusts them: its own checks
 apply on top. The client name is also the `client` of the origin.
 
+One optional field is a precondition (#2495): `"if_revision"`, a whole number.
+The request runs only while the document its `document` argument names is
+still at that revision, the one `read_document` reports. Otherwise it is
+refused (`refused`, with the revision it is at) and nothing runs. A request
+with `if_revision` and no `document` is refused too. The request goes through
+the same path as every other surface's (`docs/EXTENSION_API.md`, "One request
+path").
+
 ## Journals
 
 The app writes the access journal of every open project: a connection
@@ -105,8 +113,18 @@ Derived from the command catalog (`allow.rs`), not listed by hand:
   `rules_conflicts`, `rules_matrix_get` and `rules_preset_diff` (#2398), and
   the board queries `measure_board`,
   `query_board_nets` and `find_similar_items` (#2403), and the board's panel
-  `board_panel` (#2410), and the Project tab's `project_settings`
-  (#1689-#1693);
+  `board_panel` (#2410), the board's layout plan `layout_plan_get` and
+  `layout_plan_status` (#2942), and the Project tab's `project_settings`
+  (#1689-#1693), and the board against the schematic
+  `check_board_against_schematic` (#2462) and the board's counters
+  `board_status` (#2460), each answered once its reads land
+  ([CLI.md](CLI.md), "Board against schematic" and "Board status"),
+  `query_rail_budget` (#2943), answered once its parts are read
+  ([CLI.md](CLI.md), "Rail budgets"), the BOM's `bom_lines` (#1988;
+  [CLI.md](CLI.md), "BOM lines"), `query_power_tree` (#1313), answered
+  once its run lands ([CLI.md](CLI.md), "Power tree"), and the project's
+  image assets `list_image_assets` (#1116), answered once its scan lands
+  ([CLI.md](CLI.md), "Images");
 - a command that names its document with a required `document` operand and
   takes no file path (the placements' optional `document` does not count; they
   stay reachable through `apply_edits`): today `apply_edits`, `revert`, `color_net`,
@@ -116,7 +134,8 @@ Derived from the command catalog (`allow.rs`), not listed by hand:
   `board_assembly_drawing` (#2486; answers one assembly drawing as SVG text
   and writes nothing),
   `repour_all` (#2216; fills the named board's pours again and answers with
-  each pour's pieces, copper area and removed islands; no undo step),
+  each pour's pieces, copper area and removed islands; one undo step when
+  it fills unfilled pours (#2506), so it needs `edit` and is journaled),
   `assign_net_class`, `autoplace_fields` (#1667; one undo step on the named
   sheet), `save_document`, `close_active_document`, the board
   view's layer commands `hide_layer`, `highlight_layer`, `hide_layer_group`,
@@ -131,35 +150,84 @@ Derived from the command catalog (`allow.rs`), not listed by hand:
   `document` is the project or any document of it), the board's DRC
   results and net classes
   (#2399, #2400): `show_drc_violation`, `filter_drc_results`,
-  `waive_drc_violation`, `unwaive_drc_violation`, `add_net_class`,
+  `waive_drc_violation`, `unwaive_drc_violation`, the DRC fixes `fix_drc`
+  and `fix_drc_violation` (#2940, one undo step on the board),
+  `add_net_class`,
   `rename_net_class`, `delete_net_class`, `set_net_class_rules` and
-  `assign_board_net_class`, each answering with what it did, the board
+  `assign_board_net_class`, each answering with what it did, the
+  Interactive Routing options `route_options` (#2719; tool state, no undo
+  step, [CLI.md](CLI.md), "Routing options"), the board
   edits `set_layer_stack`, `lock_board_items`, `unlock_board_items`,
   `set_via_span` and `set_layer_sizes` (#2401, #2407: each one undo step on
   the board it names, [PCB_LAYER_STACK.md](PCB_LAYER_STACK.md)), the pad edit
   `set_pad_shape` (#2242: a trapezoid with its `delta` or a custom pad with
-  its `corners`, pad-local mm; one undo step), and the board
+  its `corners`, pad-local mm; one undo step), the pour edits
+  `set_pour_corners` and `set_pour_fill` (#2578, #2579: corners and size,
+  solid or hatched fill with its width and gap; one undo step each,
+  answered with the pours and their fill, [PCB_TOOLS.md](PCB_TOOLS.md),
+  "Corners and hatched fill"), and the board
   Tools edits (#2408, #2409) `stitch_vias`, `add_teardrops`,
   `remove_teardrops`, `gloss_selected_routes`, `board_shape_from_selection`,
   `keepout_from_selection` and `arrange_in_box`, each one board undo step
   answered with the uuids it added, removed and changed
-  ([PCB_TOOLS.md](PCB_TOOLS.md), "Board Tools"), and the board drawing edits
+  ([PCB_TOOLS.md](PCB_TOOLS.md), "Board Tools"), the board rule edits
+  `set_teardrop_rule`, `set_pad_teardrop` and `set_pour_properties` (one
+  board undo step each, answered with the rule, the pads or the pours as
+  JSON; [PCB_TOOLS.md](PCB_TOOLS.md), "Teardrop rule" and "Pour
+  properties"), and the board drawing edits
   `add_board_graphic` and `set_board_graphic` (#2424; one board undo step
-  each, answered with the drawing as JSON), and `set_footprint_text` (#2368;
+  each, answered with the drawing as JSON), the area tools
+  `place_board_fill`, `place_board_region`, `place_board_polygon_pour`,
+  `place_board_keepout` and `place_board_pour_cutout` with their board,
+  layer, corners and net (#2470; one board undo step each, answered with
+  the area as JSON, [CLI.md](CLI.md), "Board areas"), and `set_footprint_text` (#2368;
   a component's designator or comment placed, turned, sized or justified on
   its own, one board undo step, answered with the text as JSON), and the
+  symbol editor's curve shapes `symbol_draw_elliptical_arc`,
+  `symbol_draw_bezier`, `symbol_draw_round_rectangle` and `symbol_draw_pie`
+  (#2838; one undo step of the named symbol's editor, answered with the
+  graphic as JSON, [CLI.md](CLI.md) "Symbol shapes"), and
+  `edit_symbol_pins` (#2817; the Pin table's bulk edit and Paste rows on a
+  symbol file, one undo step on it, answered with the pins as JSON; an
+  agent names only an open project's documents, so a loose symbol file is
+  for the CLI; [CLI.md](CLI.md), "Symbol pins"), and the
   length tuning commands
   `tune_net_length` and `tune_diff_pair` (#2389; one undo step on the named
-  board, answered with the tuned nets and their lengths as JSON), and the
+  board, answered with the tuned nets and their lengths as JSON), the pair
+  width `set_diff_pair_width` (#2585; one undo step, answered with the pair,
+  its nets, the tracks changed and the gap), the length-matching commands
+  `length_matching` (the groups as JSON), `set_length_group` and
+  `remove_length_group` (#2797; one undo step each,
+  [PCB_LENGTH_MATCHING.md](PCB_LENGTH_MATCHING.md)), and
+  `update_pcb_from_schematic` (#2470; for the project of the named sheet or
+  board, `dry_run=true` or `apply=true`, answered with the change list once
+  it is read; an apply is one undo step on the board, [CLI.md](CLI.md),
+  "Update PCB from schematic"; its `document` is optional in the catalog,
+  for a script's call on the active project, but the channel keeps it required, by
+  hand in `DOCUMENT_NAMED_ON_CHANNEL`, since its gate acts only on a named
+  document), and `annotate_schematic_quietly` (#2470; numbers the project of
+  the named sheet as Annotate Schematics Quietly does, answered with each
+  designator it changed once the project's sheets are read; also kept
+  required by hand in `DOCUMENT_NAMED_ON_CHANNEL`; the Annotate dialog
+  `annotate_schematic` is refused with a reason that names this form), and the
+  routing tools `place_board_route`, `place_board_track`,
+  `place_board_quick_route`, `place_board_diff_pair`,
+  `place_board_multi_route` and `place_board_via` (#2470; one undo step on
+  the named board, answered with the tracks and vias made;
+  [CLI.md](CLI.md), "Routing a board"), and the
   panel edits `panelize_board`, `remove_board_panel` and `set_board_panel`
   (#2410; one undo step on the named board each, answered with the panel as
-  JSON), and the board's `swap_pins`, `swap_gates`,
+  JSON), and `layout_plan_set` (#2942; one undo step on the named board,
+  answered with the plan as JSON), and the board's `swap_pins`, `swap_gates`,
   `save_board_reuse_block` and `place_board_reuse_block` (#2410; a swap is
   one undo step across the board and its sheet, a save writes the block's
   file in the project's `reuse-blocks` folder, and a place may wait for the
   project's blocks to be read like an edit waiting for its reads; a swap or
   a place names its component by `ids`, its uuid, or by `designator`,
-  exactly one), and the drawing order `bring_drawings_forward`,
+  exactly one), and the same swaps on a sheet, `swap_schematic_pins` and
+  `swap_schematic_gates` (#1261; one undo step on the named sheet, the
+  board left for Update PCB, the part named by `ids`, one placed unit's
+  uuid, or by `designator`), and the drawing order `bring_drawings_forward`,
   `bring_drawings_to_front`, `send_drawings_backward` and
   `send_drawings_to_back` and `delete_selection` (#2326; one undo step on
   the items `ids` names by uuid on the named sheet, or for a delete the named
@@ -172,21 +240,90 @@ Derived from the command catalog (`allow.rs`), not listed by hand:
   (#1689-#1693; `document` is the project or any document of it), and the
   Requirements section's `project_add_requirement`,
   `project_set_requirement`, `project_remove_requirement`,
-  `project_enable_requirement` and `project_run_requirements` (#2339). A test
+  `project_enable_requirement` and `project_run_requirements` (#2339), and
+  `apply_board_schematic_differences` (#2462; the Compare Board with
+  Schematic Apply for the rows named by id, one board undo step and one
+  schematic undo group, answered once its reads land), and
+  `project_set_rail` (#2943; one undo step of the project's history,
+  [CLI.md](CLI.md), "Rail budgets"), and
+  the footprint editor's `footprint_move_pads` and `footprint_align_pads`
+  (#3013; one undo step of the named footprint, answered with its named
+  pads as JSON; [CLI.md](CLI.md), "Footprint pads"), and
+  `apply_library_updates` (#3013; the Library Updates dialog's Update
+  Selected Components for the named sheet; [CLI.md](CLI.md), "Library
+  dialogs"). The other library dialog commands take a file path or name no
+  document, so they stay off the channel. The Design Checklist's commands
+  (#1291; [DESIGN_CHECKLIST.md](DESIGN_CHECKLIST.md), "Commands")
+  `project_checklist`, `project_checklist_link_choices`,
+  `project_checklist_templates`, `project_start_checklist`,
+  `project_add_checklist_item`, `project_set_checklist_item`,
+  `project_set_checklist_state`, `project_remove_checklist_item`,
+  `project_reset_checklist`, `project_run_checklist` and
+  `project_open_checklist_link` are on it: each edit is one step of the
+  project's history, and a start or reset from a saved template only reads
+  the person's template library. `project_save_checklist_template` is not:
+  it writes that library, shared by all the person's projects, so an agent
+  could replace a template of theirs whatever its grant (#3250, in
+  `WRITES_USER_CONFIG`). The Fonts section's `project_remove_font` and
+  `project_set_font_license` (#1178; `project_add_font` takes a file path)
+  and the sheet query `query_cross_references` (#1273) are on it too. A test
   pins this set, so a catalog row that joins or leaves it is a visible
   decision.
   The window-layout commands `tile_windows_horizontally`,
-  `tile_windows_vertically` and `untile_documents` (#2249) name no document:
+  `tile_windows_vertically` and `untile_documents` (#2249), and the pane
+  commands `tile_windows_grid`, `split_pane_right`, `split_pane_down`,
+  `open_second_view`, `move_tab_to_other_pane`, `close_pane`,
+  `sync_pane_zoom` and `equalize_panes` (mockup row 207), name no document:
   they are open to agents by the maintainer's rule that everything is
-  AI-controllable, run the View ▸ Window menu row's handler (refused with its reason
-  when the row is greyed) and answer with the layout they left:
-  `{"tiled", "layout": "stacked" | "side_by_side" | null, "panes"}`, each
-  pane `{"focused", "document", "name"}` in pane order (`document` and
-  `name` are null for a pane outside an open project). They never change the
-  active tab.
-  The CSV, PDF, SVG and STEP writers `export_board_report`,
-  `export_board_pdf`, `export_assembly_svg` and `export_board_step` take a
-  `path`, so they are CLI only.
+  AI-controllable, run the View ▸ Window menu row's or the pane menu row's
+  handler (refused with its reason when the row is greyed, and a pane
+  command with the pane's reason when it cannot act) and answer with the
+  layout they left:
+  `{"tiled", "layout": "stacked" | "side_by_side" | "grid" | null, "shares", "panes"}`,
+  `shares` the pane sizes after a splitter drag (null when equal; left out
+  when not tiled), each pane `{"focused", "document", "name", "tabs",
+  "zoom"}` in pane order (`document` and `name` are null for a pane outside
+  an open project; a second view names its document in two panes, one of
+  them focused; `tabs` names the pane's tabs; `zoom` is its zoom in percent,
+  null for a pane that shows no sheet or board). Split, Tile and Untile
+  never change the active tab; Move Tab and Close Pane keep it, in another
+  pane. Headless, they are refused like every window command. Two more
+  name no document and act on the main window
+  (#2470): `zoom_to_fit` runs View ▸ Fit on the active tab's view and
+  answers `{"fitted": {"document", "name"}}`, and `set_dock_panel
+  panel=<key> state=open|close|collapse|expand` opens or closes a dock
+  panel by its layout key (`messages`, `properties`, `projects`, ...) or
+  collapses or expands the region it is docked in, answering
+  `{"panel", "open", "place", "collapsed"}` (`place` is `left`, `right`,
+  `bottom`, `floating`, `window` or null). Both change what the person sees;
+  neither changes the active tab. `signex-cli run --attach` lets these
+  window-layout commands through though they only work in a window.
+  The board writers `export_board_report`, `export_board_pdf` and
+  `fabrication_outputs` (#2470) take a `path`, which on this channel must
+  lie inside the folder of the named board's project. The gate refuses a
+  path that is not absolute or holds `..` by its text (`write_target.rs`);
+  whether it lies in the project is decided when the file is written, with
+  the folder and the target both resolved and links followed
+  (`confined_write`, the rule an agent's notebook export follows), so a
+  folder in the project that links out of it writes nothing, and a project
+  reached through a link (macOS `/var`, a linked home) is not refused for
+  its spelling. The CSV and the PDF follow the one export rule
+  (`export_target`, as the notebook exports do): the right extension, never
+  a Signex document (`.snx*`), never inside a `.git` folder, on Windows no
+  name ending in a dot or a space or holding `:`, and an existing file only
+  with `overwrite=true`; the fabrication folder may not be inside `.git`
+  either. All three are answered once their files are written, so a write
+  that is refused is refused on the socket too. They need the `export`
+  capability in `signex-cli`. `export_assembly_svg`, `export_board_step`,
+  `export_block_diagram` and `export_schematic_pdf` still take a path the
+  channel does not check, so they are CLI only, as are the PNG pages
+  `export_sheet_png`, an Export Job run `run_output_job` and the Export Job
+  tab's commands (`new_output_job`, `open_output_job`, `read_output_job`,
+  `add_job_output`, `set_job_output`, `set_job_profile`, `set_job_triggers`,
+  `set_job_gerber_units`, `set_job_gerber_format`, `set_job_gerber_zeros`,
+  `set_job_gerber_layers`, `set_job_gerber_apertures`, `stop_output_job`,
+  `view_output_job_run`), which name the job by `path` (#1299,
+  `docs/OUTPUT_JOBS.md`).
 
 The last three are open to agents by the maintainer's decision (#1924):
 
@@ -239,14 +376,29 @@ declared exceptions: the off-grid check uses their grid size and snap setting
 (the refusal names the grid), and `add_board_graphic` takes their PCB tool
 form for what its operands leave out.
 
+A move or turn an agent makes takes its wire handling as an operand, never
+the person's "keep wires" preference: `set_object_position` and
+`set_object_rotation` take an optional `keep_wires` (default `true`, a part's
+wires follow it; `false`, a plain move or turn), and `set_object_position`
+also takes `wiring` ([CLI.md](CLI.md), "Editing placed objects";
+[DECISIONS.md](DECISIONS.md) 2026-11-19 and 2026-11-25). A `keep_wires` that
+is not `true` or `false` is refused. The person's own Position and Rotation
+rows in Properties still follow their preference.
+
 Refused with a reason: `undo` and `redo` (`PERSON_ONLY`, the one hand-kept
 constant, checked against the catalog by a test; the agent takes back its own
 step with `revert`), a command with a file path operand (`save_document_as`,
-`open_document`, `new_document`), a window-only command (`headless_refusal`,
-#2170), and every tool, selection or view command, which names no document.
+`open_document`, `new_document`) other than the board writers above, a
+window-only command (`headless_refusal`, #2170) other than the window-layout
+commands, `annotate_schematic` (the dialog; its reason names
+`annotate_schematic_quietly`), and every tool, selection or view command,
+which names no document.
 
 `open_document` and `new_document` are refused on this channel: they take a
-path, and opening a tab changes what the person sees. A document that is not
+path, and opening a tab changes what the person sees. `new_pcb_document`
+stays off it too: its board tab is brought to the front, which moves the
+person's tab. All three are left for a later form that opens behind the
+person's tab (#2470). A document that is not
 part of a project open in this app (a loose sheet) is refused too, and while
 an agent's request runs `document_entries` lists only project-owned documents,
 so `list_documents`, `find_items` and `resolve` never show a loose sheet

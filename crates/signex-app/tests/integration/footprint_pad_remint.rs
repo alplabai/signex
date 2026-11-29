@@ -84,7 +84,6 @@ fn editor_with_minted_pad(stem: &str, mut pad: EditorPad) -> (Signex, PathBuf) {
     app.document_state.tabs.push(TabInfo {
         title: stem.into(),
         path: path.clone(),
-        cached_document: None,
         project_id: None,
         kind: TabKind::FootprintEditor(path.clone()),
     });
@@ -462,6 +461,7 @@ fn translating_a_chamfered_pad_carries_its_chamfer_anchor_with_it() {
             idx: 0,
             x_mm: 5.0,
             y_mm: 3.0,
+            with_selection: true,
         },
     );
 

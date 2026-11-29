@@ -32,6 +32,7 @@ pub(crate) fn library_with_a_measurement_row(dir: &std::path::Path) -> (PathBuf,
         library: LibrarySection {
             name: "cells".into(),
             description: None,
+            ..Default::default()
         },
         mode: LibraryMode::default(),
         workflow: WorkflowConfig::default(),
@@ -120,7 +121,10 @@ pub(crate) fn open_app_with_preview(
     }));
     crate::drive::drive(&mut app, task);
     let address = EditorAddress::new(snxlib.to_path_buf(), TABLE.to_string(), row_id);
-    assert!(app.library.editors.contains_key(&address), "preview open");
+    assert!(
+        app.document_state.row_drafts.contains_key(&address),
+        "preview open"
+    );
     (app, address)
 }
 
@@ -157,10 +161,9 @@ pub(crate) fn save_preview(app: &mut Signex, address: &EditorAddress) {
 /// The preview's base must be set and equal what a fresh read carries.
 fn assert_base_is_current(snxlib: &std::path::Path, app: &Signex, address: &EditorAddress) {
     let held = app
-        .library
-        .editors
-        .get(address)
+        .row_editor(address)
         .expect("preview")
+        .draft
         .row
         .server_revision;
     let fresh = LocalGitAdapter::open(snxlib)
@@ -173,9 +176,9 @@ fn assert_base_is_current(snxlib: &std::path::Path, app: &Signex, address: &Edit
 }
 
 fn make_dirty(app: &mut Signex, address: &EditorAddress, pn: &str) {
-    let state = app.library.editors.get_mut(address).expect("preview");
-    state.row.internal_pn = InternalPn::new(pn);
-    state.dirty = true;
+    let state = app.row_editor_mut(address).expect("preview");
+    state.draft.row.internal_pn = InternalPn::new(pn);
+    state.draft.dirty = true;
 }
 
 #[test]
@@ -196,9 +199,9 @@ fn a_dirty_preview_save_after_a_browser_commit_is_refused_and_the_commit_survive
         "SNX-BROWSER",
         "browser value survives"
     );
-    let state = app.library.editors.get(&address).expect("preview");
-    assert!(state.dirty, "the draft is kept");
-    assert!(state.stale_base, "the Reload offer is raised");
+    let state = app.row_editor(&address).expect("preview");
+    assert!(state.draft.dirty, "the draft is kept");
+    assert!(state.draft.stale_base, "the Reload offer is raised");
 }
 
 #[test]
@@ -211,8 +214,8 @@ fn a_clean_preview_follows_a_browser_commit_and_its_next_save_is_accepted() {
     let (mut app, address) = open_app_with_preview(&snxlib, row_id);
 
     browser_commits_pn(&mut app, &snxlib, row_id, "SNX-BROWSER");
-    let state = app.library.editors.get(&address).expect("preview");
-    assert_eq!(state.row.internal_pn.as_str(), "SNX-BROWSER");
+    let state = app.row_editor(&address).expect("preview");
+    assert_eq!(state.draft.row.internal_pn.as_str(), "SNX-BROWSER");
 
     make_dirty(&mut app, &address, "SNX-OWN-1");
     save_preview(&mut app, &address);
@@ -228,8 +231,8 @@ fn a_clean_preview_follows_a_browser_commit_and_its_next_save_is_accepted() {
         "own sequential saves pass"
     );
     assert!(
-        !app.library
-            .editors
+        !app.document_state
+            .row_drafts
             .get(&address)
             .expect("preview")
             .stale_base

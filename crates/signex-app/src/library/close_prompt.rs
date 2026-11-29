@@ -27,7 +27,7 @@ use super::modal_chrome::{
     UnsavedActions, UnsavedBody, footer_strip, header_with_note_closing, unsaved_body,
     unsaved_footer_parts,
 };
-use super::state::{CloseLibraryConfirmState, LibraryState};
+use super::state::{CloseLibraryConfirmState, RowDrafts};
 
 const TS: TypeScale = TypeScale::DEFAULT;
 const SP: Spacing = Spacing::DEFAULT;
@@ -86,7 +86,7 @@ pub(crate) fn list_height(rows: usize) -> f32 {
 }
 
 pub fn view<'a>(
-    state: &'a LibraryState,
+    drafts: &'a RowDrafts,
     confirm: &'a CloseLibraryConfirmState,
     tokens: &'a ThemeTokens,
     i18n: &I18n,
@@ -102,18 +102,17 @@ pub fn view<'a>(
         tokens,
     );
 
-    let drafts = confirm.dirty_editors.len() + confirm.dirty_paths.len();
-    let (intro_title, intro_text) = intro_texts(i18n, &confirm.library_name, drafts);
+    let count = confirm.dirty_editors.len() + confirm.dirty_paths.len();
+    let (intro_title, intro_text) = intro_texts(i18n, &confirm.library_name, count);
 
-    // The drafts by internal part number, looked up in `state.editors` (keyed
-    // by `EditorAddress`) so the modal stays accurate while other editors
-    // open or close.
+    // The drafts by internal part number, looked up in the core map of row
+    // drafts (keyed by `EditorAddress`) so the modal stays accurate while
+    // other editors open or close.
     let mut rows: Vec<Element<'_, LibraryMessage>> = Vec::new();
     for address in &confirm.dirty_editors {
-        let label = state
-            .editors
+        let label = drafts
             .get(address)
-            .map(|st| st.row.internal_pn.as_str().to_string())
+            .map(|draft| draft.row.internal_pn.as_str().to_string())
             .unwrap_or_else(|| format!("({} / {})", address.table, address.row_id));
         let kind = t!(i18n, ids::LIBRARY_CLOSE_KIND_ROW, "table" => address.table.clone());
         rows.push(draft_row(label, kind, tokens));
@@ -126,7 +125,7 @@ pub fn view<'a>(
             tokens,
         ));
     }
-    let list = container(dialog_list(rows, tokens)).height(Length::Fixed(list_height(drafts)));
+    let list = container(dialog_list(rows, tokens)).height(Length::Fixed(list_height(count)));
 
     let body = unsaved_body(
         UnsavedBody {
@@ -146,6 +145,7 @@ pub fn view<'a>(
                 CloseLibraryChoice::DiscardAll,
             )),
             discard_label: None,
+            save_as: None,
             cancel,
             save_all: Some(LibraryMessage::CloseLibraryConfirm(
                 CloseLibraryChoice::SaveAll,
@@ -251,7 +251,7 @@ mod tests {
     #[test]
     fn the_footer_order_and_outcomes_hold() {
         use crate::layout_probe::{find, lay_out_texts, messages_on_click};
-        let state = LibraryState::default();
+        let state = RowDrafts::new();
         let confirm = one_file_confirm();
         let tokens = signex_types::theme::theme_tokens(signex_types::theme::ThemeId::BUILTINS[0]);
         let i18n = I18n::en_us();
@@ -275,7 +275,7 @@ mod tests {
     /// The prompt draws from tokens alone in every built-in theme.
     #[test]
     fn the_prompt_draws_in_every_theme() {
-        let state = LibraryState::default();
+        let state = RowDrafts::new();
         let confirm = one_file_confirm();
         let i18n = I18n::en_us();
         for id in signex_types::theme::ThemeId::BUILTINS {

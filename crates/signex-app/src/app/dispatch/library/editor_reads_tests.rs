@@ -18,6 +18,7 @@ use crate::library::component_preview::test_row;
 use crate::library::messages::EditorMsg;
 use crate::library::state::{
     ComponentPreviewState, EditorAddress, LibraryDisplaySettings, OpenLibrary, PreviewTab,
+    RowEditor,
 };
 use crate::library::test_adapters::ScriptedSymbolsAdapter;
 use crate::persist::run_task::outputs;
@@ -91,13 +92,12 @@ fn fixture() -> Fixture {
         observed_stamp: None,
         dangling: Default::default(),
         pricing: Default::default(),
+        alternate_supply: Default::default(),
         own_edit_stamp: None,
         display: LibraryDisplaySettings::default(),
+        provenance: Default::default(),
     });
-    app.library.editors.insert(
-        address.clone(),
-        ComponentPreviewState::from_row(root.clone(), "R".into(), copy),
-    );
+    app.open_row_editor(address.clone(), ComponentPreviewState::from_row(copy));
     Fixture {
         app,
         root,
@@ -111,8 +111,8 @@ impl Fixture {
         self.app.handle_editor_event(self.address.clone(), msg)
     }
 
-    fn preview(&self) -> &ComponentPreviewState {
-        &self.app.library.editors[&self.address]
+    fn preview(&self) -> RowEditor<'_> {
+        self.app.row_editor(&self.address).unwrap()
     }
 }
 
@@ -123,10 +123,10 @@ fn the_first_visit_of_a_tab_reads_nothing_in_update() {
     let task = f.event(EditorMsg::SelectTab(PreviewTab::Preview));
 
     assert_eq!(f.reads.load(Ordering::SeqCst), 0, "update only plans");
-    assert!(f.preview().symbol.is_none());
+    assert!(f.preview().gui.symbol.is_none());
     settle_task(&mut f.app, task);
     assert_eq!(
-        f.preview().symbol.as_ref().map(|s| s.name.as_str()),
+        f.preview().gui.symbol.as_ref().map(|s| s.name.as_str()),
         Some("Disk")
     );
 }
@@ -138,9 +138,9 @@ fn reloading_a_row_reads_nothing_in_update() {
     let task = f.event(EditorMsg::ReloadRequested);
 
     assert_eq!(f.reads.load(Ordering::SeqCst), 0, "update only plans");
-    assert_eq!(f.preview().row.description, "Old");
+    assert_eq!(f.preview().draft.row.description, "Old");
     settle_task(&mut f.app, task);
-    assert_eq!(f.preview().row.description, "Stored");
+    assert_eq!(f.preview().draft.row.description, "Stored");
 }
 
 /// A real edit of the row, as the Lifecycle pills send it.
@@ -158,8 +158,8 @@ fn a_reload_asked_of_a_clean_copy_keeps_what_is_typed_before_it_lands() {
     edit(&mut f, LifecycleState::Obsolete);
     settle_task(&mut f.app, task);
 
-    assert_eq!(f.preview().row.state, LifecycleState::Obsolete);
-    assert!(f.preview().dirty);
+    assert_eq!(f.preview().draft.row.state, LifecycleState::Obsolete);
+    assert!(f.preview().draft.dirty);
 }
 
 #[test]
@@ -171,19 +171,19 @@ fn a_confirmed_reload_keeps_what_is_typed_after_the_confirm() {
     edit(&mut f, LifecycleState::Obsolete);
     settle_task(&mut f.app, task);
 
-    assert_eq!(f.preview().row.state, LifecycleState::Obsolete);
+    assert_eq!(f.preview().draft.row.state, LifecycleState::Obsolete);
 }
 
 #[test]
 fn a_confirmed_reload_keeps_a_simulation_edit_typed_after_the_confirm() {
     let mut f = fixture();
     edit(&mut f, LifecycleState::Deprecated);
-    let preview = f.app.library.editors.get_mut(&f.address).expect("preview");
-    preview.sim = Some(signex_library::SimModel::empty(
+    let preview = f.app.row_editor_mut(&f.address).expect("preview");
+    preview.draft.sim = Some(signex_library::SimModel::empty(
         "Deck",
         signex_library::SimKind::Spice3,
     ));
-    preview.sim_body = Some(iced::widget::text_editor::Content::with_text("*"));
+    preview.gui.sim_body = Some(iced::widget::text_editor::Content::with_text("*"));
 
     let task = f.event(EditorMsg::ReloadConfirmed);
     let typed =
@@ -192,9 +192,14 @@ fn a_confirmed_reload_keeps_a_simulation_edit_typed_after_the_confirm() {
     settle_task(&mut f.app, task_edit);
     settle_task(&mut f.app, task);
 
-    let sim = f.preview().sim.as_ref().expect("the edited model is kept");
+    let sim = f
+        .preview()
+        .draft
+        .sim
+        .as_ref()
+        .expect("the edited model is kept");
     assert!(sim.body.contains('x'), "{:?}", sim.body);
-    assert_eq!(f.preview().row.state, LifecycleState::Deprecated);
+    assert_eq!(f.preview().draft.row.state, LifecycleState::Deprecated);
 }
 
 #[test]
@@ -205,7 +210,7 @@ fn a_confirmed_reload_replaces_the_edits_that_existed_at_the_confirm() {
     let task = f.event(EditorMsg::ReloadConfirmed);
     settle_task(&mut f.app, task);
 
-    assert_eq!(f.preview().row.state, LifecycleState::Draft);
+    assert_eq!(f.preview().draft.row.state, LifecycleState::Draft);
 }
 
 /// A reload is requested of a clean copy, then something else changes the
@@ -215,7 +220,7 @@ fn a_confirmed_reload_replaces_the_edits_that_existed_at_the_confirm() {
 fn an_alternate_symbol_picked_after_a_confirmed_reload_is_kept() {
     let mut f = fixture();
     edit(&mut f, LifecycleState::Deprecated);
-    let library_id = f.preview().row.symbol_ref.library_id;
+    let library_id = f.preview().draft.row.symbol_ref.library_id;
 
     let pick = f.app.add_alternate_symbol_from_pick(
         f.address.clone(),
@@ -228,11 +233,11 @@ fn an_alternate_symbol_picked_after_a_confirmed_reload_is_kept() {
     settle_task(&mut f.app, task);
 
     assert_eq!(
-        f.preview().row.alternate_symbols.len(),
+        f.preview().draft.row.alternate_symbols.len(),
         1,
         "the alternate is kept"
     );
-    assert!(f.preview().dirty);
+    assert!(f.preview().draft.dirty);
 }
 
 /// The alternate is one undo step: undoing the edit after it must not land
@@ -240,47 +245,46 @@ fn an_alternate_symbol_picked_after_a_confirmed_reload_is_kept() {
 #[test]
 fn undoing_an_edit_made_after_an_alternate_add_stays_dirty() {
     let mut f = fixture();
-    let library_id = f.preview().row.symbol_ref.library_id;
+    let library_id = f.preview().draft.row.symbol_ref.library_id;
     let pick = f.app.add_alternate_symbol_from_pick(
         f.address.clone(),
         PrimitiveRef::new(library_id, Uuid::now_v7()),
     );
     settle_task(&mut f.app, pick);
-    assert_eq!(f.preview().row.alternate_symbols.len(), 1);
+    assert_eq!(f.preview().draft.row.alternate_symbols.len(), 1);
     edit(&mut f, LifecycleState::Deprecated);
 
-    let preview = f.app.library.editors.get_mut(&f.address).unwrap();
+    let mut preview = f.app.row_editor_mut(&f.address).unwrap();
     assert!(preview.step_history(true));
-    assert_eq!(preview.row.alternate_symbols.len(), 1);
-    assert!(preview.dirty, "the alternate is not on disk");
+    assert_eq!(preview.draft.row.alternate_symbols.len(), 1);
+    assert!(preview.draft.dirty, "the alternate is not on disk");
     assert!(preview.step_history(true), "the add itself is undoable");
-    assert!(preview.row.alternate_symbols.is_empty());
-    assert!(!preview.dirty, "back at the opened row");
+    assert!(preview.draft.row.alternate_symbols.is_empty());
+    assert!(!preview.draft.dirty, "back at the opened row");
 }
 
 #[test]
 fn a_failed_bind_write_leaves_the_row_dirty() {
     let mut f = fixture();
     f.app
-        .library
-        .editors
-        .get_mut(&f.address)
+        .row_editor_mut(&f.address)
         .unwrap()
+        .draft
         .restart_history();
-    assert!(!f.preview().dirty);
+    assert!(!f.preview().draft.dirty);
     let failure = crate::library::writes::WriteFailure {
         reason: "read-only".into(),
         row_changed: false,
     };
     let _ = f.app.preview_row_bound(f.address.clone(), Err(failure));
-    assert!(f.preview().dirty);
-    assert!(f.preview().history.is_dirty());
+    assert!(f.preview().draft.dirty);
+    assert!(f.preview().draft.history.is_dirty());
 }
 
 #[test]
 fn picking_an_alternate_symbol_reads_nothing_in_update() {
     let mut f = fixture();
-    let library_id = f.preview().row.symbol_ref.library_id;
+    let library_id = f.preview().draft.row.symbol_ref.library_id;
 
     let task = f.app.add_alternate_symbol_from_pick(
         f.address.clone(),
@@ -288,9 +292,9 @@ fn picking_an_alternate_symbol_reads_nothing_in_update() {
     );
 
     assert_eq!(f.reads.load(Ordering::SeqCst), 0, "update only plans");
-    assert!(f.preview().row.alternate_symbols.is_empty());
+    assert!(f.preview().draft.row.alternate_symbols.is_empty());
     settle_task(&mut f.app, task);
-    assert_eq!(f.preview().row.alternate_symbols.len(), 1);
+    assert_eq!(f.preview().draft.row.alternate_symbols.len(), 1);
     assert!(f.reads.load(Ordering::SeqCst) >= 2, "both symbols read");
 }
 
@@ -300,7 +304,7 @@ fn picking_an_alternate_symbol_reads_nothing_in_update() {
 #[test]
 fn an_alternate_pick_is_refused_when_the_row_was_edited_while_it_was_read() {
     let mut f = fixture();
-    let library_id = f.preview().row.symbol_ref.library_id;
+    let library_id = f.preview().draft.row.symbol_ref.library_id;
 
     let pick = f.app.add_alternate_symbol_from_pick(
         f.address.clone(),
@@ -309,16 +313,19 @@ fn an_alternate_pick_is_refused_when_the_row_was_edited_while_it_was_read() {
     edit(&mut f, LifecycleState::Obsolete);
     settle_task(&mut f.app, pick);
 
-    assert!(f.preview().row.alternate_symbols.is_empty(), "not applied");
-    let why = f.preview().alternate_error.as_deref().expect("said so");
+    assert!(
+        f.preview().draft.row.alternate_symbols.is_empty(),
+        "not applied"
+    );
+    let why = f.preview().gui.alternate_error.as_deref().expect("said so");
     assert!(why.contains("edited while"), "{why}");
-    assert_eq!(f.preview().row.state, LifecycleState::Obsolete);
+    assert_eq!(f.preview().draft.row.state, LifecycleState::Obsolete);
 }
 
 #[test]
 fn an_alternate_pick_does_not_land_on_a_preview_closed_while_it_was_read() {
     let mut f = fixture();
-    let library_id = f.preview().row.symbol_ref.library_id;
+    let library_id = f.preview().draft.row.symbol_ref.library_id;
 
     let pick = f.app.add_alternate_symbol_from_pick(
         f.address.clone(),
@@ -326,13 +333,13 @@ fn an_alternate_pick_does_not_land_on_a_preview_closed_while_it_was_read() {
     );
     // The preview is closed and reopened, as the same address, before the
     // answer arrives: the answer belongs to the preview that was closed.
-    f.app.library.editors.remove(&f.address);
+    f.app.close_row_editor(&f.address);
     f.app.library.alternate_generations.clear();
-    let fresh = ComponentPreviewState::from_row(f.root.clone(), "R".into(), test_row());
-    f.app.library.editors.insert(f.address.clone(), fresh);
+    let fresh = ComponentPreviewState::from_row(test_row());
+    f.app.open_row_editor(f.address.clone(), fresh);
     settle_task(&mut f.app, pick);
 
-    assert!(f.preview().row.alternate_symbols.is_empty());
+    assert!(f.preview().draft.row.alternate_symbols.is_empty());
 }
 
 #[test]
@@ -340,7 +347,7 @@ fn an_alternate_pick_for_a_preview_closed_while_it_was_read_says_so() {
     let needle = "Alternate symbol not added: the component preview was closed";
     let before = crate::diagnostics::logged_count(needle);
     let mut f = fixture();
-    let library_id = f.preview().row.symbol_ref.library_id;
+    let library_id = f.preview().draft.row.symbol_ref.library_id;
 
     let pick = f.app.add_alternate_symbol_from_pick(
         f.address.clone(),
@@ -362,7 +369,7 @@ fn an_alternate_pick_for_a_preview_closed_while_it_was_read_says_so() {
 #[test]
 fn a_second_alternate_pick_supersedes_the_first_still_in_flight() {
     let mut f = fixture();
-    let library_id = f.preview().row.symbol_ref.library_id;
+    let library_id = f.preview().draft.row.symbol_ref.library_id;
     let first = f.app.add_alternate_symbol_from_pick(
         f.address.clone(),
         PrimitiveRef::new(library_id, Uuid::now_v7()),
@@ -373,15 +380,18 @@ fn a_second_alternate_pick_supersedes_the_first_still_in_flight() {
     );
 
     settle_task(&mut f.app, first);
-    assert!(f.preview().row.alternate_symbols.is_empty(), "stale pick");
+    assert!(
+        f.preview().draft.row.alternate_symbols.is_empty(),
+        "stale pick"
+    );
     settle_task(&mut f.app, second);
-    assert_eq!(f.preview().row.alternate_symbols.len(), 1);
+    assert_eq!(f.preview().draft.row.alternate_symbols.len(), 1);
 }
 
 #[test]
 fn a_bind_started_after_a_reload_was_asked_is_not_undone_by_it() {
     let mut f = fixture();
-    let library_id = f.preview().row.symbol_ref.library_id;
+    let library_id = f.preview().draft.row.symbol_ref.library_id;
     let picked = PrimitiveRef::new(library_id, Uuid::now_v7());
 
     let reload = f.event(EditorMsg::ReloadRequested);
@@ -391,17 +401,17 @@ fn a_bind_started_after_a_reload_was_asked_is_not_undone_by_it() {
         picked,
     );
     // The bind finishes before the read lands.
-    let preview = f.app.library.editors.get_mut(&f.address).expect("preview");
-    preview.binding_primitive = false;
+    let preview = f.app.row_editor_mut(&f.address).expect("preview");
+    preview.draft.binding_primitive = false;
     settle_task(&mut f.app, reload);
 
     assert_eq!(
-        f.preview().row.symbol_ref,
+        f.preview().draft.row.symbol_ref,
         picked,
         "the bound symbol stands"
     );
     assert_eq!(
-        f.preview().row.description,
+        f.preview().draft.row.description,
         "Old",
         "the stale read was not applied"
     );
@@ -418,12 +428,17 @@ fn a_footprint_canvas_event_after_a_requested_reload_does_not_stop_it() {
             x_mm: 1.0,
             y_mm: 2.0,
             px_per_mm: 30.0,
+            offset_px: [0.0, 0.0],
         },
     ));
     settle_task(&mut f.app, moved);
     settle_task(&mut f.app, task);
 
-    assert_eq!(f.preview().row.description, "Stored", "the reload applied");
+    assert_eq!(
+        f.preview().draft.row.description,
+        "Stored",
+        "the reload applied"
+    );
 }
 
 /// A close asked while the read runs waits behind it; the message that
@@ -468,7 +483,7 @@ fn a_close_waiting_behind_a_tab_lookup_finishes_when_it_lands() {
 fn an_alternate_symbol_picked_after_the_confirm_survives_the_reload() {
     let mut f = fixture();
     edit(&mut f, LifecycleState::Deprecated);
-    let library_id = f.preview().row.symbol_ref.library_id;
+    let library_id = f.preview().draft.row.symbol_ref.library_id;
     let task = f.event(EditorMsg::ReloadConfirmed);
     let pick = f.app.add_alternate_symbol_from_pick(
         f.address.clone(),
@@ -476,26 +491,25 @@ fn an_alternate_symbol_picked_after_the_confirm_survives_the_reload() {
     );
     settle_task(&mut f.app, task);
     settle_task(&mut f.app, pick);
-    assert_eq!(f.preview().row.alternate_symbols.len(), 1);
+    assert_eq!(f.preview().draft.row.alternate_symbols.len(), 1);
 }
 
 #[test]
 fn an_alternate_pick_planned_against_another_default_symbol_is_refused() {
     let mut f = fixture();
-    let library_id = f.preview().row.symbol_ref.library_id;
+    let library_id = f.preview().draft.row.symbol_ref.library_id;
     let pick = f.app.add_alternate_symbol_from_pick(
         f.address.clone(),
         PrimitiveRef::new(library_id, Uuid::now_v7()),
     );
     // The row's default symbol changes under the read (a reload or a rebase).
     f.app
-        .library
-        .editors
-        .get_mut(&f.address)
+        .row_editor_mut(&f.address)
         .expect("preview")
+        .draft
         .row
         .symbol_ref = PrimitiveRef::new(library_id, Uuid::now_v7());
     settle_task(&mut f.app, pick);
-    assert!(f.preview().row.alternate_symbols.is_empty());
-    assert!(f.preview().alternate_error.is_some());
+    assert!(f.preview().draft.row.alternate_symbols.is_empty());
+    assert!(f.preview().gui.alternate_error.is_some());
 }

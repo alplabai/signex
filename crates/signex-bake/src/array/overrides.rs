@@ -1,6 +1,7 @@
-//! Baking the instances of a linked pattern or mirror, each with its own
-//! per-instance pad override (mockup row 192, item D1) applied to the source pad before the
-//! pad bake, so only that instance changes.
+//! Baking the instances of a pattern or mirror, each with its own
+//! per-instance pad override (mockup row 192, item D1), if it has one,
+//! applied to the source pad before the pad bake, so only that instance
+//! changes.
 
 use std::borrow::Cow;
 use std::collections::BTreeMap;
@@ -13,11 +14,13 @@ use signex_sketch::expr::eval::EvalContext;
 use signex_sketch::id::SketchEntityId;
 use signex_sketch::sketch::SketchData;
 use signex_sketch::solver::FullSolveOutput;
-use signex_sketch::solver::state::point_xy;
 
 use super::links::{Basis, Expansion, Instance};
-use super::numbering::{derive_pad_number, derive_swept_pad_number};
+use super::numbering::{derive_pad_number, derive_pad_number_2d, derive_swept_pad_number};
+use super::suppressed_pads::closed_up_ranks;
 use crate::pad::bake_one_pad;
+use crate::pad_profile::refuses_profile;
+use signex_sketch::array::{NumberingScheme, SuppressedPads};
 
 /// The pad an instance bakes from: `source` with the instance's override,
 /// if it has one, written over it.
@@ -42,7 +45,7 @@ fn number_at(
     basis: &Basis<'_>,
     flat: u64,
     ctx: &mut EvalContext,
-    warnings: &mut Vec<String>,
+    warnings: &mut Vec<crate::warning::BakeWarning>,
     source: SketchEntityId,
 ) -> String {
     let flat = usize::try_from(flat).unwrap_or(usize::MAX);
@@ -61,53 +64,99 @@ fn number_at(
     }
 }
 
-/// Bake every instance `expansion` places itself (its `own` ones) from the
-/// pad on `source`, into `out`.
-pub(crate) fn bake_instances(
+/// The place of the instance at `flat` in the order `basis` counts in: the
+/// grid's sweep applied under Increment, else `flat` itself.
+fn place_of(basis: &Basis<'_>, flat: u64) -> usize {
+    let flat = usize::try_from(flat).unwrap_or(usize::MAX);
+    match (basis.numbering, basis.nx, basis.ny) {
+        (NumberingScheme::LinearIncrement { sweep, .. }, Some(nx), Some(ny)) if nx > 0 => {
+            sweep.sequence(flat % nx, flat / nx, nx, ny)
+        }
+        _ => flat,
+    }
+}
+
+/// The scheme's number at `place` of the numbering's order.
+fn number_at_place(
+    basis: &Basis<'_>,
+    place: usize,
+    ctx: &mut EvalContext,
+    warnings: &mut Vec<crate::warning::BakeWarning>,
     source: SketchEntityId,
+) -> String {
+    match basis.nx {
+        Some(nx) if nx > 0 => derive_pad_number_2d(
+            basis.numbering,
+            place % nx,
+            place / nx,
+            nx,
+            ctx,
+            warnings,
+            source,
+        ),
+        _ => derive_pad_number(basis.numbering, place, ctx, warnings, source),
+    }
+}
+
+/// The pad a pattern repeats: its entity, its attributes and where the
+/// solve puts it.
+pub(crate) struct SourcePad<'p> {
+    pub id: SketchEntityId,
+    pub pad: &'p PadAttr,
+    pub at: (f64, f64),
+}
+
+/// Bake every instance `expansion` places itself (its `own` ones) from the
+/// pad `source`, into `out`.
+pub(crate) fn bake_instances(
+    source: &SourcePad<'_>,
     expansion: &Expansion<'_>,
     sketch: &SketchData,
     solve: &FullSolveOutput,
     params_ast: &BTreeMap<String, ExprNode>,
     out: &mut Vec<LibPad>,
-    warnings: &mut Vec<String>,
+    warnings: &mut Vec<crate::warning::BakeWarning>,
 ) -> Result<(), SketchError> {
-    let Some(pad) = sketch
-        .entities
-        .iter()
-        .find(|e| e.id == source)
-        .and_then(|e| e.pad.as_ref())
-    else {
-        warnings.push(super::not_a_pad("pattern", sketch, solve, source));
-        return Ok(());
-    };
-    let Some(at) = point_xy(source, &solve.result.state, &solve.result.index, sketch) else {
-        warnings.push(format!(
-            "pattern source {source}: position unknown — pattern skipped"
-        ));
-        return Ok(());
-    };
     let mut ctx = EvalContext {
         params: params_ast.clone(),
         array_index: Some((0, 0)),
     };
-    for instance in expansion.instances.iter().filter(|x| x.own) {
-        let attr = attr_for(sketch, instance, pad);
+    // Close up: each kept instance takes the number of its rank in the
+    // numbering's order, so the suppressed ones leave no gap (#3257).
+    let basis = &expansion.basis;
+    let ranks = (basis.suppressed_pads == SuppressedPads::CloseUp).then(|| {
+        let places: Vec<usize> = expansion
+            .instances
+            .iter()
+            .filter(|x| x.own)
+            .map(|x| place_of(basis, x.flat))
+            .collect();
+        closed_up_ranks(&places)
+    });
+    for (k, instance) in expansion.instances.iter().filter(|x| x.own).enumerate() {
+        let attr = attr_for(sketch, instance, source.pad);
         let number = match sketch
             .override_for(instance.key.0, instance.key.1, instance.key.2)
             .and_then(|o| o.number.clone())
         {
             Some(number) => number,
-            None => number_at(&expansion.basis, instance.flat, &mut ctx, warnings, source),
+            None => match &ranks {
+                Some(ranks) => number_at_place(basis, ranks[k], &mut ctx, warnings, source.id),
+                None => number_at(basis, instance.flat, &mut ctx, warnings, source.id),
+            },
         };
+        // An open or self-crossing profile bakes no instance (mockup row 219).
+        if refuses_profile(&attr, &number, sketch, solve, warnings) {
+            continue;
+        }
         ctx.array_index = Some(instance.index);
-        let (x, y) = instance.place.apply(at);
+        let (dx, dy) = instance.place.offset_from(source.at);
         let mut baked = bake_one_pad(
-            source,
+            source.id,
             &attr,
             &ctx,
-            x - at.0,
-            y - at.1,
+            dx,
+            dy,
             Some(number),
             sketch,
             solve,

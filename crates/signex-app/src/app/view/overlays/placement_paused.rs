@@ -41,11 +41,11 @@ impl Signex {
         if !(canvas_paused || footprint_paused || board_paused) {
             return None;
         }
-        let tokens = &self.document_state.panel_ctx.tokens;
+        let tokens = &self.document_view.panel_ctx.tokens;
         let banner = placement_paused_banner(tokens, &self.ui_state.i18n);
         Some(
             column![
-                Space::new().height(banner_top(tokens)),
+                Space::new().height(banner_top(tokens, self.ui_state.active_bar_size)),
                 container(scroll_guard(banner))
                     .width(Length::Fill)
                     .align_x(iced::alignment::Horizontal::Center),
@@ -55,10 +55,10 @@ impl Signex {
     }
 }
 
-/// Window y of the banner's top edge: under the Active Bar, which the
-/// overlay layer centres on the window the same way.
-fn banner_top(tokens: &ThemeTokens) -> f32 {
-    let metrics = signex_widgets::active_bar::Metrics::GRAPHITE;
+/// Window y of the banner's top edge: under the Active Bar drawn at
+/// `bar_size`, which the overlay layer centres on the window the same way.
+fn banner_top(tokens: &ThemeTokens, bar_size: crate::active_bar::ActiveBarSize) -> f32 {
+    let metrics = bar_size.metrics();
     canvas_region::chrome_top(tokens)
         + crate::active_bar::bar_top_margin()
         + crate::active_bar::bar_height_for(&metrics)
@@ -149,7 +149,20 @@ mod tests {
         let bar_bottom = canvas_region::chrome_top(&tokens)
             + crate::active_bar::bar_top_margin()
             + crate::active_bar::bar_height_for(&metrics);
-        assert!(banner_top(&tokens) > bar_bottom);
+        let small = crate::active_bar::ActiveBarSize::Small;
+        assert!(banner_top(&tokens, small) > bar_bottom);
+    }
+
+    /// #2710: the banner moves down with a larger Active Bar.
+    #[test]
+    fn the_banner_sits_below_the_active_bar_of_every_size() {
+        let tokens = signex_types::theme::theme_tokens(signex_types::theme::ThemeId::GraphiteDark);
+        for size in crate::active_bar::ActiveBarSize::ALL {
+            let bar_bottom = canvas_region::chrome_top(&tokens)
+                + crate::active_bar::bar_top_margin()
+                + crate::active_bar::bar_height_for(&size.metrics());
+            assert!(banner_top(&tokens, size) > bar_bottom, "{size:?}");
+        }
     }
 
     #[test]

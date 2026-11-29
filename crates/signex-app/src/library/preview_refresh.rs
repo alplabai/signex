@@ -23,7 +23,7 @@ use uuid::Uuid;
 use crate::app::CaseFold;
 
 use super::resolve::{ResolvedKind, report_read_failure};
-use super::state::{EditorAddress, LibraryState};
+use super::state::{EditorAddress, LibraryState, RowDrafts, row_editor, row_editor_mut};
 
 /// One preview primitive to re-resolve.
 struct PreviewItem {
@@ -129,6 +129,7 @@ impl LibraryState {
     /// re-resolving. Each plan supersedes the earlier one for its library.
     pub fn plan_preview_refresh(
         &mut self,
+        drafts: &RowDrafts,
         saved: &Path,
         fold: CaseFold,
     ) -> Option<PreviewRefreshPlan> {
@@ -136,16 +137,20 @@ impl LibraryState {
             .write_target_library(saved, fold)
             .map(|lib| (lib.library_id, lib.root.clone()))?;
         let mut items = Vec::new();
-        for (address, state) in &self.editors {
-            if state.symbol.is_some() && state.row.symbol_ref.library_id == saved_library {
+        for address in drafts.keys() {
+            let Some(state) = row_editor(drafts, &self.editors, address) else {
+                continue;
+            };
+            if state.gui.symbol.is_some() && state.draft.row.symbol_ref.library_id == saved_library
+            {
                 items.push(PreviewItem {
                     address: address.clone(),
-                    reference: state.row.symbol_ref,
+                    reference: state.draft.row.symbol_ref,
                     kind: ResolvedKind::Symbol,
                 });
             }
-            if state.footprint.is_some()
-                && let Some(reference) = state.row.footprint_ref
+            if state.gui.footprint.is_some()
+                && let Some(reference) = state.draft.row.footprint_ref
                 && reference.library_id == saved_library
             {
                 items.push(PreviewItem {
@@ -182,7 +187,7 @@ impl LibraryState {
     /// re-bound while the read ran keeps what it has. A lookup that failed
     /// keeps the previous copy and reports the failure, rather than
     /// blanking a preview over a transient read error.
-    pub fn apply_preview_readout(&mut self, readout: PreviewReadout) {
+    pub fn apply_preview_readout(&mut self, drafts: &mut RowDrafts, readout: PreviewReadout) {
         let still_open = self
             .open_libraries
             .iter()
@@ -193,23 +198,24 @@ impl LibraryState {
             return;
         }
         for (item, answer) in readout.resolved {
-            let Some(state) = self.editors.get_mut(&item.address) else {
+            let Some(state) = row_editor_mut(drafts, &mut self.editors, &item.address) else {
                 continue;
             };
             match answer {
                 Resolved::Symbol(result)
-                    if state.symbol.is_some() && state.row.symbol_ref == item.reference =>
+                    if state.gui.symbol.is_some()
+                        && state.draft.row.symbol_ref == item.reference =>
                 {
                     if let Some(fresh) = reresolve(*result, item.kind, &item.reference) {
-                        state.symbol = fresh;
+                        state.gui.symbol = fresh;
                     }
                 }
                 Resolved::Footprint(result)
-                    if state.footprint.is_some()
-                        && state.row.footprint_ref == Some(item.reference) =>
+                    if state.gui.footprint.is_some()
+                        && state.draft.row.footprint_ref == Some(item.reference) =>
                 {
                     if let Some(fresh) = reresolve(*result, item.kind, &item.reference) {
-                        state.set_footprint(fresh);
+                        state.gui.set_footprint(fresh);
                     }
                 }
                 _ => {}
@@ -220,12 +226,25 @@ impl LibraryState {
     /// Plan, read and apply on the calling thread. For the one save path
     /// that is blocking by design (`save_primitive_tab_blocking`); an
     /// `update` handler uses [`preview_refresh_task`].
-    pub fn refresh_loaded_previews(&mut self, saved: &Path, fold: CaseFold) {
+    pub fn refresh_loaded_previews(
+        &mut self,
+        drafts: &mut RowDrafts,
+        saved: &Path,
+        fold: CaseFold,
+    ) {
         // The caller has just reloaded the primitive listings; caches built
         // from them (the browser's name search and sort) are now stale.
         self.touch_data();
-        if let Some(plan) = self.plan_preview_refresh(saved, fold) {
-            self.apply_preview_readout(plan.read());
+        // This path reloads listings without a snapshot, so the thumbnails
+        // are marked here (the async path marks them in `apply_snapshot`).
+        if let Some(id) = self
+            .write_target_library(saved, fold)
+            .map(|lib| lib.library_id)
+        {
+            self.components_panel.thumbs.mark_library_stale(id);
+        }
+        if let Some(plan) = self.plan_preview_refresh(drafts, saved, fold) {
+            self.apply_preview_readout(drafts, plan.read());
         }
     }
 }
@@ -234,10 +253,11 @@ impl LibraryState {
 /// no task when there is nothing to re-resolve.
 pub fn preview_refresh_task(
     state: &mut LibraryState,
+    drafts: &RowDrafts,
     saved: &Path,
     fold: CaseFold,
 ) -> iced::Task<crate::app::Message> {
-    let Some(plan) = state.plan_preview_refresh(saved, fold) else {
+    let Some(plan) = state.plan_preview_refresh(drafts, saved, fold) else {
         return iced::Task::none();
     };
     // Behind every write of this library started so far, so the read never

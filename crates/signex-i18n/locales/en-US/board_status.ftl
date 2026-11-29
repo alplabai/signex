@@ -49,6 +49,8 @@ board-status-grid-custom = Custom…
 board-status-grid-unit = mm
 board-status-grid-custom-placeholder = 0.150
 board-status-snap-to-grid = Snap to grid
+# The Grid popover's switch that shows or hides the board's grid.
+board-status-visible-grid = Visible grid
 board-status-grids = Grids…
 
 ## Unrouted connections popover
@@ -118,3 +120,5 @@ board-status-kind-other = Other object
 ## A footprint drag (Caner, 2026-11-21); { $key } is Ctrl, or Cmd on macOS.
 board-status-drag-with-tracks = Dragging with tracks ({ $key }: leave the tracks)
 board-status-drag-without-tracks = Moving without tracks ({ $key } pressed: they stay until the drop)
+# A `board_status` run that answered nothing; $why is the reason in words.
+board-status-command-refused = Board status not read: { $why }

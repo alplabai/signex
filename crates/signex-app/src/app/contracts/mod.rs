@@ -168,6 +168,12 @@ pub enum Message {
     /// The Gerber Viewer tab and window file drops (mockup rows 193 and
     /// 193f). Routed to `dispatch_gerber_viewer_message`.
     GerberViewer(crate::app::GerberViewerMsg),
+    /// The block diagram tabs and their reads and writes (mockup row 171).
+    /// Routed to `dispatch_block_diagram_message`.
+    BlockDiagram(crate::app::BlockDiagramMsg),
+    /// A message for one installed extension (#2495), routed to it alone by
+    /// `ExtensionHost::route`. Never sent in the Community binary.
+    Extension(crate::extension::ExtensionMsg),
 }
 
 impl Message {
@@ -184,6 +190,7 @@ pub(crate) mod grid_properties;
 mod layer_strip;
 mod messages;
 mod net_nav;
+mod panes;
 mod pcb;
 mod pdf_option;
 mod placement_extras;
@@ -198,6 +205,7 @@ pub use layer_strip::{
 };
 pub use messages::*;
 pub use net_nav::NetNavMsg;
+pub use panes::PaneMsg;
 pub use pcb::Board3dShot;
 pub use pcb::{
     Board3dGesture, Board3dModelsRead, Board3dMsg, BoardNetMsg, BoardOriginMsg, BoardSketchMsg,

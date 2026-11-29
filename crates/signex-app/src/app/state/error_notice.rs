@@ -8,7 +8,7 @@ use signex_i18n::{I18n, MessageId, Translatable, UserText, ids};
 /// One card serves every operation that has to stop and tell the user
 /// something failed. The heading is data rather than a literal in the
 /// view because the card was already shared by operations that are not
-/// exports — see [`super::DocumentState::error_notice`]. Both texts are kept
+/// exports — see [`super::DocumentViewState::error_notice`]. Both texts are kept
 /// as catalog messages and rendered at view time (#2058), so a language
 /// switch re-renders an open card.
 #[derive(Debug, Clone, PartialEq)]
@@ -41,7 +41,8 @@ pub enum NoticeSeverity {
 }
 
 /// The headings whose card is a warning; every other heading is an error.
-const WARNING_TITLES: [MessageId; 5] = [
+const WARNING_TITLES: [MessageId; 6] = [
+    ids::NOTICE_LIBRARY_REMOVE_TITLE,
     ids::NOTICE_DISK_CHANGED_TITLE,
     ids::NOTICE_DISK_MISSING_TITLE,
     ids::NOTICE_DISK_FOLDER_MISSING_TITLE,
@@ -77,6 +78,12 @@ pub enum NoticeAction {
         path: std::path::PathBuf,
         drift: crate::persist::DiskDrift,
     },
+    /// A save of a project read from a newer minor was refused (#2904): the
+    /// card offers Save Project As… for it (#2908).
+    SaveProjectAs { project: super::ProjectId },
+    /// Remove from Signex on the Start screen's Libraries page (#2592):
+    /// the card asks first, and says the library's files stay on disk.
+    RemoveLibraryFromSignex { path: std::path::PathBuf },
 }
 
 impl ErrorNotice {
@@ -131,13 +138,15 @@ impl ErrorNotice {
 
     /// The sentence and, after a colon, the system part, as one en-US line:
     /// the text that leaves the screen (a CLI reason), as the card read
-    /// before the system part had its own block.
+    /// before the system part had its own block. A sentence's closing period
+    /// gives way to the colon.
     pub fn detail_line_en_us(&self) -> String {
         let detail = self.detail.render(&I18n::en_us());
         match &self.system {
             Some(system) => {
                 let system: Vec<&str> = system.as_str().lines().collect();
-                format!("{detail}: {}", system.join(": "))
+                let sentence = detail.strip_suffix('.').unwrap_or(detail.as_str());
+                format!("{sentence}: {}", system.join(": "))
             }
             None => detail,
         }
@@ -179,6 +188,55 @@ impl ErrorNotice {
                 .iter()
                 .any(|ext| has_extension(path, ext))
         )
+    }
+
+    /// The choices of this File Changed on Disk card with what each does
+    /// ([`disk_changed_choices`]). On a symbol or footprint, Overwrite still
+    /// merges what the editor did not change (#3197).
+    pub fn disk_changed_choices(&self) -> Vec<(MessageId, MessageId)> {
+        let mut choices = disk_changed_choices(self.offers_save_as());
+        if self.is_primitive_conflict() {
+            for (label, effect) in &mut choices {
+                if *label == ids::DIALOG_OVERWRITE {
+                    *effect = ids::NOTICE_DISK_CHANGED_OVERWRITE_PRIMITIVE;
+                }
+            }
+        }
+        choices
+    }
+
+    /// Whether this is the card of a symbol or footprint save that found
+    /// the same primitive changed on disk (#3197).
+    fn is_primitive_conflict(&self) -> bool {
+        use crate::app::file_extension::has_extension;
+        matches!(
+            &self.action,
+            Some(NoticeAction::DiskChanged { path, .. })
+                if has_extension(path, "snxsym") || has_extension(path, "snxfpt")
+        )
+    }
+
+    /// A symbol or footprint save found that another writer changed
+    /// `primitives`, which the editor changed too, so nothing was written
+    /// (#3197). The card and its choices are the sheet's.
+    pub fn primitive_changed(path: std::path::PathBuf, primitives: &[String]) -> Self {
+        let name = path.file_name().map_or_else(
+            || path.display().to_string(),
+            |n| n.to_string_lossy().into_owned(),
+        );
+        let detail = Translatable::new(ids::NOTICE_DISK_CHANGED_PRIMITIVE)
+            .arg("primitives", primitives.join(", "))
+            .arg("name", name);
+        Self {
+            title: ids::NOTICE_DISK_CHANGED_TITLE.into(),
+            detail,
+            system: None,
+            action: Some(NoticeAction::DiskChanged {
+                path,
+                drift: crate::persist::DiskDrift::Changed,
+            }),
+            note: None,
+        }
     }
 
     /// A save would overwrite a change made outside Signex (or re-create a
@@ -359,6 +417,19 @@ impl ErrorNotice {
     /// The requested action has no backing flow yet.
     pub fn unavailable(detail: impl Into<Translatable>) -> Self {
         Self::new(ids::NOTICE_NOT_AVAILABLE, detail)
+    }
+
+    /// The Remove from Signex confirm for the library `name` at `path`
+    /// (#2592): the path in the system block, Remove from Signex beside
+    /// Cancel.
+    pub fn remove_library_from_signex(name: &str, path: &std::path::Path) -> Self {
+        let detail = Translatable::new(ids::NOTICE_LIBRARY_REMOVE_DETAIL).arg("library", name);
+        let mut notice = Self::new(ids::NOTICE_LIBRARY_REMOVE_TITLE, detail)
+            .with_system(path.display().to_string());
+        notice.action = Some(NoticeAction::RemoveLibraryFromSignex {
+            path: path.to_path_buf(),
+        });
+        notice
     }
 }
 

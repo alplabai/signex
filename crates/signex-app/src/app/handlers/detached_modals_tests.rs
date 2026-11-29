@@ -102,7 +102,7 @@ fn open(app: &mut Signex, modal: ModalId) {
         ModalId::PassiveCalculator => ui.passive_calculator_open = true,
         ModalId::FirstRunTour => ui.first_run_tour_open = true,
         ModalId::ErrorNotice => {
-            app.document_state.error_notice = Some(crate::app::state::ErrorNotice::create(
+            app.document_view.error_notice = Some(crate::app::state::ErrorNotice::create(
                 crate::app::state::verbatim("it failed"),
             ))
         }
@@ -206,6 +206,7 @@ fn open(app: &mut Signex, modal: ModalId) {
                     Vec::new(),
                 ))
         }
+        ModalId::LibraryImport => app.library.import_dialog = Some(Box::default()),
         ModalId::NetlistIncompletePrompt => panic!("needs an export context"),
         ModalId::LibraryEditRow | ModalId::LibraryDeleteConfirm => {
             panic!("per-browser: see the browser tests")
@@ -589,7 +590,7 @@ fn copy_to_library_ends_with_cancel_then_new_library_and_no_empty_band() {
     for &theme_id in ThemeId::BUILTINS {
         let (mut app, _main) = test_app();
         app.ui_state.theme_id = theme_id;
-        app.document_state.panel_ctx.tokens = app.tokens_for(theme_id);
+        app.document_view.panel_ctx.tokens = app.tokens_for(theme_id);
         open(&mut app, ModalId::LibraryStockCopy);
         let _ = app.sync_detached_modals();
         let id = window_of(&app, ModalId::LibraryStockCopy).expect("window");
@@ -667,8 +668,8 @@ fn copy_to_library_notes_each_add_a_banner_and_stay_above_the_footer() {
     let (none, scale) = height_with(false, false);
     let (one, _) = height_with(false, true);
     let (two, _) = height_with(true, true);
-    // Each note is a banner (mockup row 134): one banner block, and more
-    // when its text wraps (the previous-library note names a path).
+    // Each note is a banner (mockup row 134): one banner block, and a line
+    // more for each line its text wraps onto.
     let banner = |text: &str| {
         crate::app::handlers::modal_sizing::banner_height(
             crate::app::handlers::erc::modal_size(ModalId::LibraryStockCopy).width,
@@ -676,11 +677,6 @@ fn copy_to_library_notes_each_add_a_banner_and_stay_above_the_footer() {
             text,
         ) * scale
     };
-    let previous = crate::library::stock_copy::previous_note(
-        &signex_i18n::I18n::en_us(),
-        std::path::Path::new("/gone/Gone.snxlib"),
-    )
-    .into_string();
     let block = crate::app::handlers::modal_sizing::BANNER_BLOCK * scale;
     // The one-line error, written out: 7 px padding above and below, one
     // 16.5 px body line (12 px x 1.375) and the 8.7 px gap above the banner.
@@ -693,9 +689,15 @@ fn copy_to_library_notes_each_add_a_banner_and_stay_above_the_footer() {
         (banner("The copy could not be written") - one_line_banner).abs() <= 1.0,
         "the sizing helper agrees for the one-line error"
     );
+    // The previous-library note, written out: its 76 characters (the path
+    // and its two isolation marks included) wrap onto two lines in the
+    // 452 px text column of the 520 px dialog, so it adds a second 16.5 px
+    // line to the banner. Counted here, not by the sizing helper, so a
+    // wrapping bug in the helper cannot move both sides together (#2648).
+    let two_line_banner = (7.0 + 2.0 * 16.5 + 7.0 + 8.7) * scale;
     assert!(
-        (two - one - banner(&previous)).abs() <= 2.0,
-        "two notes: {one} -> {two}"
+        (two - one - two_line_banner).abs() <= 2.0,
+        "two notes: {one} -> {two}, a two-line banner is {two_line_banner} px"
     );
     assert!(two - one >= block - 2.0, "a note adds at least one banner");
 }
@@ -823,7 +825,7 @@ fn every_dialog_window_is_filled_by_its_body_on_the_theme_surface() {
         for modal in testable() {
             let (mut app, _main) = test_app();
             app.ui_state.theme_id = theme_id;
-            app.document_state.panel_ctx.tokens = app.tokens_for(theme_id);
+            app.document_view.panel_ctx.tokens = app.tokens_for(theme_id);
             open(&mut app, modal);
             let _ = app.sync_detached_modals();
             let id = window_of(&app, modal).expect("window");
@@ -834,7 +836,7 @@ fn every_dialog_window_is_filled_by_its_body_on_the_theme_surface() {
                 (size.width, size.height),
                 "{modal:?} in {theme_id:?}: the body does not cover the window"
             );
-            let paper = crate::styles::ti(app.document_state.panel_ctx.tokens.paper);
+            let paper = crate::styles::ti(app.document_view.panel_ctx.tokens.paper);
             let theme = app.theme(id).expect("theme");
             assert!(crate::styles::is_dialog_window(&theme));
             assert_eq!(
@@ -852,6 +854,7 @@ fn every_dialog_window_is_filled_by_its_body_on_the_theme_surface() {
                     | ModalId::LibraryRecovery
                     | ModalId::LibraryStockCopy
                     | ModalId::LibraryUpdates
+                    | ModalId::LibraryImport
                     | ModalId::LibraryPicker
                     | ModalId::LibraryPrimitivePicker
                     | ModalId::AppQuitConfirm

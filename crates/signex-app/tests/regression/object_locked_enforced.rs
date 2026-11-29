@@ -46,6 +46,8 @@ fn app_with_locked_objects(y: f64) -> (Signex, Vec<SelectedItem>) {
             justify_h: HAlign::Left,
             justify_v: VAlign::Bottom,
             locked: true,
+            format: Default::default(),
+            rich: Default::default(),
         }],
         drawings: vec![SchDrawing::Line {
             uuid: drawing,
@@ -66,7 +68,6 @@ fn app_with_locked_objects(y: f64) -> (Signex, Vec<SelectedItem>) {
     app.document_state.tabs.push(signex_app::app::TabInfo {
         title: "object-locked".to_string(),
         path: path.clone(),
-        cached_document: None,
         project_id: None,
         kind: signex_app::app::TabKind::Schematic,
     });

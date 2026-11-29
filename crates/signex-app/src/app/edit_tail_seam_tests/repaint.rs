@@ -15,7 +15,7 @@ use crate::app::Signex;
 use crate::canvas::CanvasSlot;
 
 /// The undocked windows and tile pane on `path`.
-fn slots_on<'a>(app: &'a Signex, path: &Path) -> Vec<&'a CanvasSlot> {
+fn slots_on<'a>(app: &'a Signex, path: &'a Path) -> Vec<&'a CanvasSlot> {
     let windows = &app.ui_state.windows;
     app.interaction_state
         .canvases
@@ -28,7 +28,7 @@ fn slots_on<'a>(app: &'a Signex, path: &Path) -> Vec<&'a CanvasSlot> {
             )
         })
         .map(|(_, slot)| slot)
-        .chain(app.interaction_state.tile_panes.schematic.get(path))
+        .chain(app.interaction_state.tile_panes.schematic.all(path))
         .collect()
 }
 
@@ -145,7 +145,6 @@ fn root_and_open_child(dir: &tempfile::TempDir) -> (Signex, std::path::PathBuf) 
     app.document_state.tabs.push(crate::app::TabInfo {
         title: "a_root.snxsch".into(),
         path: root.clone(),
-        cached_document: None,
         project_id: None,
         kind: crate::app::TabKind::Schematic,
     });

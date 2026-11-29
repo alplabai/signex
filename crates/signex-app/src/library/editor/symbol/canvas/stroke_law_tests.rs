@@ -19,6 +19,7 @@ fn library_symbol() -> Symbol {
         stroke_width: LIBRARY_WIDTH_MM,
         part_number: 0,
         fill: None,
+        unfilled: false,
     });
     let mut pin = SymbolPin::new("1", "IN");
     pin.length = 2.54;

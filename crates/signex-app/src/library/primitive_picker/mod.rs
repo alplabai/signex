@@ -228,7 +228,7 @@ fn rows_view<'a>(
                     Choice::Loose(symbol) => symbol
                         .library
                         .is_some()
-                        .then(|| t!(i18n, ids::LIBRARY_PRIMITIVE_PICKER_OPEN_LIBRARY)),
+                        .then(|| t!(i18n, ids::LIBRARY_PRIMITIVE_PICKER_LIBRARY_NOT_OPEN)),
                 };
                 let on_press = msg(PrimitivePickerMsg::RowHighlighted(choice.clone()));
                 let is_highlighted = highlighted == Some(choice);
@@ -336,7 +336,13 @@ fn primitive_row<'a>(
     tokens: &ThemeTokens,
 ) -> Element<'a, LibraryMessage> {
     let r = crate::styles::tokens::resolve(tokens);
-    let ink = theme_ext::text_primary(tokens);
+    // The highlighted row is on the `selected` fill (#3245): its text takes
+    // the `selected` inks.
+    let (ink, faint) = if is_highlighted {
+        (r.selected_ink, r.selected_ink_muted)
+    } else {
+        (theme_ext::text_primary(tokens), r.ink4)
+    };
     let mut line = row![
         text(label)
             .size(TS.body)
@@ -354,13 +360,13 @@ fn primitive_row<'a>(
         line = line.push(
             text(meta)
                 .size(TS.caption)
-                .color(r.ink4)
+                .color(faint)
                 .wrapping(Wrapping::None)
                 .boxed(),
         );
     }
     let hover = crate::styles::tokens::hover_overlay(tokens);
-    let tint = crate::styles::tokens::selection_tint(tokens);
+    let tint = r.selected;
     button(line)
         .padding(0)
         .width(Length::Fill)
@@ -574,7 +580,7 @@ mod tests {
             }
             for meta in [
                 None,
-                Some(t!(i18n, ids::LIBRARY_PRIMITIVE_PICKER_OPEN_LIBRARY)),
+                Some(t!(i18n, ids::LIBRARY_PRIMITIVE_PICKER_LIBRARY_NOT_OPEN)),
             ] {
                 let _ = primitive_row(
                     row_label(i18n, "resistor.snxsym", Some("R")),

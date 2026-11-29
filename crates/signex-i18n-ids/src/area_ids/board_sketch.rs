@@ -115,11 +115,16 @@ define_ids! {
     SKETCH_DOF_OVER = "sketch-dof-over";
     SKETCH_DOF_SOLVED = "sketch-dof-solved";
     SKETCH_DOF_KEPT = "sketch-dof-kept";
-    SKETCH_DOF_SLIDE_X = "sketch-dof-slide-x";
-    SKETCH_DOF_SLIDE_Y = "sketch-dof-slide-y";
-    SKETCH_DOF_SLIDE_ANGLE = "sketch-dof-slide-angle";
-    SKETCH_DOF_ANY = "sketch-dof-any";
-    SKETCH_DOF_RESHAPE = "sketch-dof-reshape";
+    SKETCH_DOF_MOTION_SLIDE_X = "sketch-dof-motion-slide-x";
+    SKETCH_DOF_MOTION_SLIDE_Y = "sketch-dof-motion-slide-y";
+    SKETCH_DOF_MOTION_SLIDE_LINE = "sketch-dof-motion-slide-line";
+    SKETCH_DOF_MOTION_SLIDE_ANGLE = "sketch-dof-motion-slide-angle";
+    SKETCH_DOF_MOTION_ROTATE = "sketch-dof-motion-rotate";
+    SKETCH_DOF_MOTION_SIZE = "sketch-dof-motion-size";
+    SKETCH_DOF_OBJECT_POINT = "sketch-dof-object-point";
+    SKETCH_DOF_OBJECT_LINE = "sketch-dof-object-line";
+    SKETCH_DOF_OBJECT_ARC = "sketch-dof-object-arc";
+    SKETCH_DOF_OBJECT_CIRCLE = "sketch-dof-object-circle";
     SKETCH_DOF_SHOW = "sketch-dof-show";
     BOARD_SKETCH_BAKE_HOLES_PLATED = "board-sketch-bake-holes-plated";
     BOARD_SKETCH_BAKE_HOLES_UNPLATED = "board-sketch-bake-holes-unplated";
@@ -160,4 +165,13 @@ define_ids! {
     BOARD_SKETCH_CHECK_CORNER_TIGHT_PROFILE = "board-sketch-check-corner-tight-profile";
     BOARD_SKETCH_CHECK_SLOT_NARROW_PROFILE = "board-sketch-check-slot-narrow-profile";
     BOARD_SKETCH_BAKE_DOF = "board-sketch-bake-dof";
+    // open-outline refusal toast (mockup row 110)
+    BOARD_SKETCH_REFUSED_OUTLINE_OPEN = "board-sketch-refused-outline-open";
+    BOARD_SKETCH_REFUSED_PROFILE_OPEN = "board-sketch-refused-profile-open";
+    BOARD_SKETCH_REFUSED_OUTLINE_NOT_CLOSED = "board-sketch-refused-outline-not-closed";
+    BOARD_SKETCH_REFUSED_PROFILE_NOT_CLOSED = "board-sketch-refused-profile-not-closed";
+    BOARD_SKETCH_REFUSED_PLACE = "board-sketch-refused-place";
+    BOARD_SKETCH_REFUSED_PLACE_END = "board-sketch-refused-place-end";
+    BOARD_SKETCH_REFUSED_PLACE_TOOLTIP = "board-sketch-refused-place-tooltip";
+    BOARD_SKETCH_REFUSED_DISMISS = "board-sketch-refused-dismiss";
 }

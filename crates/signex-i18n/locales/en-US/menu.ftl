@@ -72,6 +72,8 @@ menu-design-rooms = Rooms
 ## Project menu (#2057)
 # Rows of the Project menu that are not commands.
 menu-project-close = Close Project
+# The Design Notebook submenu (mockup rows 195 and 201).
+menu-project-design-notebook = Design Notebook
 
 ## Tools ▸ Reports (#2057)
 # Output rows of the Tools ▸ Reports submenu: the bill of materials, the netlist and the ERC report.
@@ -143,6 +145,9 @@ ctx-tab-open-in-new-window = Open In New Window
 ctx-tab-close-right = Close Tabs to the Right
 ctx-tab-copy-path = Copy Path
 ctx-tab-reveal-in-projects = Reveal in Projects
+# Project tab only: keep the tab first on the strip, or let it move again.
+ctx-tab-pin = Pin Tab
+ctx-tab-unpin = Unpin Tab
 # Tab strip overflow: the button at the strip's end ({ $count } is how many tabs
 # do not fit) and the caption of the menu that lists them.
 ctx-tab-overflow-button = +{ $count }
@@ -248,7 +253,7 @@ ctx-fp-pad-header = Pad { $number }
 ctx-fp-pad-actions = Pad Actions
 ctx-fp-rotate-90 = Rotate 90°
 ctx-fp-flip-layer = Flip Layer
-ctx-fp-custom-pad = Custom Pad from Outline...
+ctx-fp-custom-pad = Custom Pad
 ctx-fp-thermal-points = Thermal Connection Points...
 # Header of the menu on a silkscreen graphic. { $kind } is one of the kinds below.
 ctx-fp-silk-header = { $kind } (silk)
@@ -256,7 +261,8 @@ ctx-fp-silk-unknown = Silk graphic { $index }
 ctx-fp-silk-string = String
 ctx-fp-silk-region = Region
 
-# Place > Graphics > Dimension, and the Drawing Tools group header of the same name.
+# Place > Graphics > Dimension, and the Drawing Tools group header of the same name;
+# on a board, Place > Dimension and its heading in the Place flyout (#2507).
 menu-place-dimension = Dimension
 
 ## Active Bar Power menu and the Place flyout's power rows (Graphite
@@ -325,6 +331,17 @@ zoom-pill-presets = Zoom Presets
 # Rows of the menu the pill's percentage opens. { $percent } as above.
 zoom-presets-percent = { $percent }%
 zoom-presets-fit-selection = Fit Selection
+# The orientation tile above the zoom pill (mockup row 194): its axis labels,
+# then the caption row of a turned or flipped view. { $angle } is the view
+# rotation in degrees, '.' as the decimal mark.
+orientation-tile-x = +X
+orientation-tile-y = +Y
+orientation-tile-angle = { $angle }°
+orientation-tile-bottom = Bottom
+orientation-tile-bottom-angle = Bottom · { $angle }°
+# Hover hint of the Home button left of the zoom pill, on a board and on a sheet.
+home-view-hint-board = Home View · rotation 0°, Flip off, fit
+home-view-hint-sheet = Home View · rotation 0°, fit
 # Footprint editor menu on a pad: rows acting on the selection.
 ctx-fp-move-by = Move Selection By…
 ctx-fp-rotate-selection = Rotate Selection
@@ -343,7 +360,9 @@ ctx-fp-align-vcenter = Align Vertical Centers
 ctx-fp-distribute-v = Distribute Vertically
 ctx-fp-align-to-grid = Align To Grid
 # Symbol editor menu: rows acting on the selection.
+ctx-symbol-move-selection = Move Selection
 ctx-symbol-rotate-selection = Rotate Selection
+ctx-symbol-flip-selection = Flip Selection
 ctx-symbol-align-to-grid = Align To Grid
 # in-variant-context-row
 # Sheet menu row after Part Actions (mockup row 62); { $variant } is the
@@ -351,12 +370,28 @@ ctx-symbol-align-to-grid = Align To Grid
 ctx-in-variant = In variant: { $variant }
 # Header of the In variant flyout; { $part } is the selected part's designator.
 ctx-in-variant-part = { $part } in { $variant }
-ctx-in-variant-alternate-part = Alternate part…
+# The picker and the popover of mockup rows 208 and 209.
+ctx-in-variant-alternate-part = Alternate…
 ctx-in-variant-edit-value = Edit value for this variant…
-# Tooltip of the In variant rows that are not built yet.
-ctx-in-variant-planned = Planned: change a part's fit, part or value in one variant. The Variant Manager lists each part's fit today.
+# Tooltip of the In variant rows that are not built yet: the fit on a sheet
+# that is not repeated.
+ctx-in-variant-planned = Planned: change a part's fit in one variant on a sheet that is not repeated. The Variant Manager sets it today.
 ctx-in-variant-show-manager = Show in Variant Manager
 ctx-in-variant-new = New variant…
+# The In variant fit rows on a repeated sheet (#2662, mockup row 32). $fit
+# is Fitted or Not fitted, $channel the channel shown (CH2).
+ctx-in-variant-this-channel = { $fit } · This channel only ({ $channel })
+ctx-in-variant-all-channels = { $fit } · All channels
+# Tooltip of those rows before the project is compiled.
+ctx-in-variant-compile-first = Compile the project to set this part's fit per channel. The Variant Manager sets it today.
+# Tooltip of those rows while Base is the active variant.
+ctx-in-variant-in-base = Base fits every part as the sheets say. Switch to a variant first.
+# Tooltips of Alternate… and Edit value for this variant… when they cannot
+# open: in Base, without one part selected, before a compile on a repeated
+# sheet.
+ctx-in-variant-edit-in-base = Base keeps each part as placed. Switch to a variant first.
+ctx-in-variant-one-part = Select one part to change it in this variant.
+ctx-in-variant-edit-compile-first = Compile the project to change this part per channel. The Variant Manager changes it today.
 # project-tree-history-rows
 # A document leaf's row that opens the History panel filtered to the file.
 ctx-tree-show-history = Show History

@@ -37,7 +37,6 @@ fn other_library_tab(f: &mut Fixture) -> PathBuf {
     f.app.document_state.tabs.push(TabInfo {
         title: "Other".into(),
         path: other.clone(),
-        cached_document: None,
         project_id: None,
         kind: TabKind::LibraryBrowser(other.clone()),
     });
@@ -122,7 +121,7 @@ fn a_dirty_preview_tab_stays_until_the_close_prompt_is_answered() {
     open_browser_tab(&mut f);
     open_preview_tab(&mut f, 0);
     let address = f.address(0);
-    f.app.library.editors.get_mut(&address).unwrap().dirty = true;
+    f.app.row_editor_mut(&address).unwrap().draft.dirty = true;
 
     request_close(&mut f);
     assert!(

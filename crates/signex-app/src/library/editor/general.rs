@@ -13,7 +13,7 @@ use signex_widgets::{button, text, theme_ext};
 use crate::panels::components_panel::details::symbol_canvas::SheetGrid;
 
 use super::super::messages::{EditorMsg, LibraryMessage};
-use super::super::state::{ComponentPreviewState, EditorAddress, LibraryState};
+use super::super::state::{EditorAddress, LibraryState, RowEditor};
 use super::kit::{self, SP, TS};
 use super::preview::{PinLine, editor_event, pin_lines, pin_map_counts};
 use crate::styles::PillTone;
@@ -53,7 +53,7 @@ fn file_name(path: Option<std::path::PathBuf>) -> String {
     reason = "the editor views take the language handle beside their existing seven inputs (#2225)"
 )]
 pub(crate) fn view<'a>(
-    state: &'a ComponentPreviewState,
+    state: RowEditor<'a>,
     library_state: &'a LibraryState,
     tokens: &'a ThemeTokens,
     canvas_colors: &CanvasColors,
@@ -62,7 +62,7 @@ pub(crate) fn view<'a>(
     address: EditorAddress,
     i18n: &I18n,
 ) -> Element<'a, LibraryMessage> {
-    let read_only = library_state.is_read_only(&state.library_path);
+    let read_only = library_state.is_read_only(&address.library_path);
     let symbol = symbol_column(
         state,
         library_state,
@@ -127,7 +127,7 @@ fn mono_caption<'a>(caption: Localized, tokens: &ThemeTokens) -> Element<'a, Lib
 }
 
 fn symbol_column<'a>(
-    state: &'a ComponentPreviewState,
+    state: RowEditor<'a>,
     library_state: &LibraryState,
     tokens: &'a ThemeTokens,
     i18n: &I18n,
@@ -135,7 +135,7 @@ fn symbol_column<'a>(
     address: &EditorAddress,
     read_only: bool,
 ) -> Element<'a, LibraryMessage> {
-    let unbound = state.row.is_symbol_unbound();
+    let unbound = state.draft.row.is_symbol_unbound();
     let path = (!unbound)
         .then(|| super::preview::symbol_path(state, library_state))
         .flatten();
@@ -158,7 +158,7 @@ fn symbol_column<'a>(
         change,
         tokens,
     ));
-    let loaded = (!unbound).then_some(state.symbol.as_ref()).flatten();
+    let loaded = (!unbound).then_some(state.gui.symbol.as_ref()).flatten();
     let drawing: Element<'a, LibraryMessage> = match loaded {
         Some(sym) => crate::panels::components_panel::details::symbol_canvas::symbol_preview(
             sym.to_lib_symbol(sym.name.clone()),
@@ -209,14 +209,14 @@ fn symbol_column<'a>(
 }
 
 fn footprint_column<'a>(
-    state: &'a ComponentPreviewState,
+    state: RowEditor<'a>,
     library_state: &LibraryState,
     tokens: &'a ThemeTokens,
     i18n: &I18n,
     address: &EditorAddress,
     read_only: bool,
 ) -> Element<'a, LibraryMessage> {
-    let unbound = state.row.is_footprint_unbound();
+    let unbound = state.draft.row.is_footprint_unbound();
     let path = (!unbound)
         .then(|| super::preview::footprint_path(state, library_state))
         .flatten();
@@ -228,7 +228,10 @@ fn footprint_column<'a>(
     if let Some(path) = path.clone() {
         buttons.push(kit::small_action(
             t!(i18n, ids::EDITORS_COMPONENT_OPEN_PRIMITIVE),
-            Some(LibraryMessage::OpenPrimitiveEditor { path }),
+            Some(LibraryMessage::OpenFootprintEditorFromRow {
+                path,
+                row: address.clone(),
+            }),
             tokens,
         ));
     }
@@ -239,7 +242,9 @@ fn footprint_column<'a>(
     ));
     // The board palette and ground, as the PCB canvas paints them.
     let ground = crate::library::editor::footprint::graphite_look_for(tokens).bg;
-    let model = (!unbound).then_some(state.footprint_preview()).flatten();
+    let model = (!unbound)
+        .then_some(state.gui.footprint_preview())
+        .flatten();
     let drawing: Element<'a, LibraryMessage> = match model {
         Some(model) => {
             let program =
@@ -267,7 +272,7 @@ fn footprint_column<'a>(
         kit::preview_tile(drawing, TILE_HEIGHT, Some(ground), None, tokens),
     ]
     .spacing(SP.s);
-    if let Some(fp) = state.footprint.as_ref().filter(|_| !unbound) {
+    if let Some(fp) = state.gui.footprint.as_ref().filter(|_| !unbound) {
         col = col.push(mono_caption(
             t!(
                 i18n,
@@ -299,12 +304,12 @@ fn empty_tile_text<'a>(
 }
 
 fn where_used_line<'a>(
-    state: &'a ComponentPreviewState,
+    state: RowEditor<'a>,
     library_state: &'a LibraryState,
     tokens: &ThemeTokens,
     i18n: &I18n,
 ) -> Element<'a, LibraryMessage> {
-    let row_id = signex_library::RowId::from_uuid(state.row.row_id);
+    let row_id = signex_library::RowId::from_uuid(state.draft.row.row_id);
     let uses = library_state.where_used_for(row_id);
     let projects = uses
         .iter()
@@ -320,7 +325,7 @@ fn where_used_line<'a>(
 /// The PIN TO PAD column: caption with the matched pill, the boxed table
 /// (scrolling inside the column) and the override hint.
 fn pin_to_pad_column<'a>(
-    state: &'a ComponentPreviewState,
+    state: RowEditor<'a>,
     tokens: &'a ThemeTokens,
     i18n: &I18n,
     address: &EditorAddress,
@@ -348,7 +353,7 @@ fn pin_to_pad_column<'a>(
         summary.into_iter().collect(),
         tokens,
     );
-    let Some(sym) = state.symbol.as_ref() else {
+    let Some(sym) = state.gui.symbol.as_ref() else {
         return column![
             head,
             kit::empty_state(
@@ -376,9 +381,10 @@ fn pin_to_pad_column<'a>(
         sym.pins
             .iter()
             .map(|p| (p.number.as_str(), p.name.as_str())),
-        &state.row.pin_map_overrides,
+        &state.draft.row.pin_map_overrides,
     );
     let hint_pin = state
+        .gui
         .pin_map_state
         .expanded_row
         .clone()
@@ -406,10 +412,10 @@ fn pin_to_pad_column<'a>(
         table = table.push(pin_row(
             state, line, direction, index, tokens, i18n, address, read_only,
         ));
-        if state.pin_map_state.expanded_row.as_deref() == Some(line.number.as_str()) {
+        if state.gui.pin_map_state.expanded_row.as_deref() == Some(line.number.as_str()) {
             table = table.push(super::preview::override_editor_row(
                 &line.number,
-                &state.pin_map_state.override_buf,
+                &state.gui.pin_map_state.override_buf,
                 tokens,
                 i18n,
                 address,
@@ -465,7 +471,7 @@ fn pin_widths() -> [Length; 5] {
     reason = "one table row over the editor, the pin line and the theme"
 )]
 fn pin_row<'a>(
-    state: &'a ComponentPreviewState,
+    state: RowEditor<'a>,
     line: &PinLine,
     direction: Option<signex_i18n::MessageId>,
     index: usize,
@@ -523,7 +529,7 @@ fn pin_row<'a>(
 
 /// How the pin found its pad: ok (a pad of its number), override, or no pad.
 fn match_pill<'a>(
-    state: &ComponentPreviewState,
+    state: RowEditor<'_>,
     line: &PinLine,
     tokens: &ThemeTokens,
     i18n: &I18n,
@@ -531,6 +537,7 @@ fn match_pill<'a>(
     let (id, tone) = if line.is_override {
         (ids::EDITORS_COMPONENT_MATCH_OVERRIDE, PillTone::Info)
     } else if state
+        .gui
         .footprint
         .as_ref()
         .is_some_and(|f| f.pads.iter().any(|p| p.number == line.pad))
@@ -545,6 +552,7 @@ fn match_pill<'a>(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::library::state::ComponentPreviewState;
 
     #[test]
     fn pane_message_is_plain_language() {
@@ -581,7 +589,7 @@ mod tests {
     #[test]
     fn pin_to_pad_stays_visible_at_the_narrowest_width() {
         let row = crate::library::component_preview::test_row();
-        let state = ComponentPreviewState::from_row("/tmp/test.snxlib".into(), "t".into(), row);
+        let state = ComponentPreviewState::from_row(row);
         let width = super::super::MIN_EDITOR_W;
         let texts = laid_out(&state, width);
         let heading = crate::layout_probe::find(&texts, "PIN TO PAD");
@@ -599,14 +607,14 @@ mod tests {
         let tokens = signex_types::theme::theme_tokens(signex_types::theme::ThemeId::GraphiteDark);
         let library = LibraryState::default();
         let address = EditorAddress::new(
-            state.library_path.clone(),
-            state.table.clone(),
-            signex_library::RowId::from(state.row.row_id),
+            std::path::PathBuf::from("/tmp/test.snxlib"),
+            "t".into(),
+            signex_library::RowId::from(state.draft.row.row_id),
         );
         let canvas = signex_types::theme::canvas_colors(signex_types::theme::ThemeId::GraphiteDark);
         crate::layout_probe::lay_out_texts(
             view(
-                state,
+                state.editor(),
                 &library,
                 &tokens,
                 &canvas,
@@ -628,7 +636,7 @@ mod tests {
     #[test]
     fn general_shows_symbol_footprint_and_pin_to_pad() {
         let row = crate::library::component_preview::test_row();
-        let state = ComponentPreviewState::from_row("/tmp/test.snxlib".into(), "t".into(), row);
+        let state = ComponentPreviewState::from_row(row);
         let texts = texts(&state);
         for want in ["SYMBOL", "FOOTPRINT", "PIN TO PAD"] {
             assert!(texts.iter().any(|t| t == want), "{want:?} in {texts:?}");

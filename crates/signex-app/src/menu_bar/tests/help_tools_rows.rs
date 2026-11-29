@@ -90,7 +90,7 @@ fn new_part_and_remove_part_edit_the_symbols_parts() {
     let _ = click(&mut app, "Tools/New Part");
     assert_eq!(parts(&app), before + 1);
     assert_eq!(
-        app.document_state.symbol_editors[&path].active_part,
+        app.document_state.symbol_editors[&path].draft.active_part,
         before + 1
     );
 
@@ -142,7 +142,6 @@ fn document_options_opens_the_modal_for_an_editor_in_a_mounted_library() {
         app.document_state.tabs.push(TabInfo {
             title: "part".into(),
             path: file,
-            cached_document: None,
             project_id: None,
             kind: tab_kind,
         });
@@ -169,7 +168,7 @@ fn up_hierarchy_reports_when_the_sheet_is_not_in_a_loaded_project() {
     let _ = crate::diagnostics::init_logging();
     let needle = "Up Hierarchy: the focused sheet is not part of a loaded project";
     let mut app = one_symbol_selected();
-    app.document_state
+    app.document_view
         .panel_ctx
         .navigator
         .replace_hierarchy(placed_child_hierarchy(), None, &[]);
@@ -264,4 +263,18 @@ fn repair_pin_junctions_is_a_live_tools_row() {
     assert!(doc(&app).junctions.is_empty());
     let _ = click(&mut app, ROW);
     assert_eq!(doc(&app).junctions.len(), 1, "the bare touch got its dot");
+}
+
+/// Tools ▸ Attach STEP Model… (#3132): greyed off a footprint editor; on one
+/// it opens the STEP file dialog of the footprint being edited.
+#[test]
+fn attach_step_model_is_a_live_row_in_the_footprint_editor() {
+    const ROW: &str = "Tools/Attach STEP Model…";
+    let (bare, _) = crate::app::Signex::new();
+    assert!(!row_is_live(&bare, ROW));
+    assert!(!row_is_live(&symbol_editor_app(), ROW));
+    let mut app = footprint_editor_app();
+    assert!(row_is_live(&app, ROW));
+    let task = click(&mut app, ROW);
+    assert!(has_work(&task), "the file dialog opens");
 }

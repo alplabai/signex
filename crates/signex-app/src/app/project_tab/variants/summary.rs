@@ -69,7 +69,7 @@ pub(super) fn card<'a>(
     if is_active {
         head = head.push(pill(
             t!(m.i18n, ids::PROJECT_VARIANTS_ACTIVE),
-            PillTone::Accent,
+            PillTone::Neutral,
             m.tokens,
         ));
     }
@@ -117,7 +117,7 @@ pub(super) fn card<'a>(
     .spacing(SP.xs / 2.0);
     let (fill, edge, edge_width) = if is_active {
         (
-            tint_over_panel(r.accent_soft, ACTIVE_FILL, m.tokens),
+            tint_over_panel(r.selected, ACTIVE_FILL, m.tokens),
             r.accent_text,
             1.5,
         )
@@ -200,6 +200,7 @@ mod tests {
             overridden: vec![false; fitted.len()],
             fitted,
             parameters: Vec::new(),
+            channel: None,
         };
         VariantMatrix {
             variants: variants.to_vec(),

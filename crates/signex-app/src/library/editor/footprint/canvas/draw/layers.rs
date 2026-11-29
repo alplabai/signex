@@ -5,14 +5,16 @@
 
 use iced::widget::canvas::{self, Path, Stroke};
 use iced::{Point, Size};
-use signex_library::primitive::footprint::FpGraphic;
+use signex_library::primitive::footprint::{FpGraphic, FpGraphicKind, FpLayerGraphic};
 
-use crate::library::editor::footprint::layers::{FpLayer, LayerPalette, LayerVisibility};
+use crate::library::editor::footprint::layers::{
+    FpLayer, LayerPalette, LayerVisibility, layer_graphic_colour,
+};
 use crate::library::editor::footprint::state::{CourtyardRect, EditorPad};
 
 use super::super::FootprintCanvasState;
 use super::pad::{PadLabels, draw_pad, draw_pad_number};
-use super::silk::draw_silk_graphics;
+use super::silk::{draw_graphics_in, draw_silk_graphics};
 
 /// Everything the content layers read. Selection fields are empty/None
 /// for a read-only view.
@@ -50,6 +52,39 @@ pub(crate) fn draw_silk(frame: &mut canvas::Frame, cam: &FootprintCanvasState, i
     }
 }
 
+/// What [`draw_layer_graphics`] reads besides the graphics: the layer ids
+/// the Layers panel hides and the selected entries (both empty in a
+/// preview).
+#[derive(Clone, Copy, Default)]
+pub(crate) struct LayerGraphicsView<'a> {
+    pub hidden: &'a [String],
+    pub selected: &'a [usize],
+}
+
+/// The graphics on other board layers (#3133), each in its board layer's
+/// colour, shapes first and text last as the silk draws. Drawn under the
+/// silkscreen, in the editor and the previews alike; a hidden layer's are
+/// left out and a selected one is drawn in the selection ink.
+pub(crate) fn draw_layer_graphics(
+    frame: &mut canvas::Frame,
+    cam: &FootprintCanvasState,
+    graphics: &[FpLayerGraphic],
+    view: LayerGraphicsView<'_>,
+    palette: LayerPalette,
+) {
+    for text_pass in [false, true] {
+        for (idx, g) in graphics.iter().enumerate() {
+            let is_text = matches!(g.graphic.kind, FpGraphicKind::Text { .. });
+            if is_text != text_pass || view.hidden.iter().any(|h| h == g.layer.as_str()) {
+                continue;
+            }
+            let one = std::slice::from_ref(&g.graphic);
+            let selected = view.selected.contains(&idx).then_some(0);
+            draw_graphics_in(frame, cam, one, layer_graphic_colour(g), selected, palette);
+        }
+    }
+}
+
 /// Front fabrication graphics (previews only; the editor does not show
 /// the fab layer), in `palette`.
 pub(crate) fn draw_fab(
@@ -74,6 +109,8 @@ pub(crate) fn draw_back_layers(
     draw_silk_graphics(frame, cam, silk_b, FpLayer::BSilks, None, palette);
 }
 
+/// Kept in step with `PreviewFootprint::scene` (canvas/preview_scene.rs).
+///
 /// Courtyard: the outline polygon when present, else the bbox rectangle.
 pub(crate) fn draw_courtyard(
     frame: &mut canvas::Frame,

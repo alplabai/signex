@@ -1,15 +1,15 @@
-//! Change Component (#1260) as one dialog (mockup row 155): the part list
-//! on the left, and beside it the comparison of the placed part with the
-//! picked one, the Keep now boxes and Apply to. The read of a picked row is
-//! a `Task`; nothing touches the sheet until Change, which is one engine
-//! batch and so one undo step.
+//! Change Component (#1260) in two steps (mockup row 129, #3018): the part
+//! list with the picked row's preview tiles, then Next to the comparison of
+//! the placed part with the picked one, the Keep now boxes and Apply to.
+//! The read of a picked row is a `Task`; nothing touches the sheet until
+//! Change, which is one engine batch and so one undo step.
 
 use iced::Task;
 use signex_engine::{
-    Command, ComponentChangePreview, ComponentReplacement, change_component_preview,
-    placed_unit_ids,
+    Command, ComponentChangePreview, ComponentReplacement, change_component_preview, pin_choices,
+    pin_table, placed_unit_ids,
 };
-use signex_types::schematic::{Symbol, normalized_lib_id};
+use signex_types::schematic::{PinMapping, Symbol, normalized_lib_id};
 use uuid::Uuid;
 
 use super::change_session::compare_rows;
@@ -23,7 +23,7 @@ use crate::library::messages::{
     LibraryMessage, PlacedPartMsg, PlacedPartTarget, ResolvedPlacement,
 };
 use crate::library::place::resolve_placement;
-use crate::library::state::{ChangePreview, ChangeScope, ChangeSession, PickerMode};
+use crate::library::state::{ChangePreview, ChangeScope, ChangeSession, ChangeStep, PickerMode};
 
 impl Signex {
     pub(super) fn start_change_component(&mut self, part: PlacedPart) -> Task<Message> {
@@ -169,6 +169,8 @@ impl Signex {
             preview,
             Vec::new(),
             ChangeScope::default(),
+            None,
+            ChangeStep::Pick,
         );
         Task::none()
     }
@@ -182,11 +184,30 @@ impl Signex {
         Task::none()
     }
 
+    /// Next or Back (mockup row 129). Next shows the comparison only once
+    /// the row the list shows picked is read; Back keeps the pick and its
+    /// read, so Next is enabled again at once.
+    pub(super) fn step_change(&mut self, step: ChangeStep) -> Task<Message> {
+        let Some(picker) = self.library.picker.as_mut() else {
+            return Task::none();
+        };
+        let shown = picker.shown_selection().map(|(_, summary)| summary.row_id);
+        if let PickerMode::ChangePreview(change) = &mut picker.mode
+            && (step == ChangeStep::Pick || change.compares_shown(shown))
+        {
+            change.step = step;
+        }
+        Task::none()
+    }
+
     /// Apply the reviewed change to every part of the Apply to choice as one
     /// engine batch (one undo step), if the sheet still gives the preview
     /// the user saw; otherwise show the fresh preview instead of committing
     /// something unreviewed. A user parameter whose Keep now box is cleared
-    /// is cleared by the swap.
+    /// is cleared by the swap; a pin mapping given by hand is followed, and
+    /// one the sheet cannot follow is refused with the dialog left open. The
+    /// dialog draws Change on the compare step only; the message itself
+    /// applies a read preview on either step.
     pub(super) fn confirm_change_component(&mut self) -> Task<Message> {
         let Some(PickerState {
             mode: PickerMode::ChangePreview(change),
@@ -204,10 +225,12 @@ impl Signex {
             preview: shown,
             dropped,
             scope,
+            pin_map,
             ..
         } = *change;
         let (target, reference) = (session.target.clone(), session.reference.clone());
-        let replacement = replacement_of(&resolved);
+        let mut replacement = replacement_of(&resolved);
+        replacement.pin_map.clone_from(&pin_map);
         let Some(doc) = self.target_document(&target) else {
             self.drop_change(&reference, "the sheet or part changed meanwhile");
             return Task::none();
@@ -227,7 +250,21 @@ impl Signex {
             crate::diagnostics::log_warning(format!(
                 "Review the changed pins and confirm again: the sheet changed since the preview of {reference}."
             ));
-            self.show_preview(session, resolved, fresh, dropped, scope);
+            self.show_preview(
+                session,
+                resolved,
+                fresh,
+                dropped,
+                scope,
+                pin_map,
+                ChangeStep::Compare,
+            );
+            return Task::none();
+        }
+        if let Some(why) = &shown.refused {
+            crate::diagnostics::log_warning(format!(
+                "Change the pin mapping of {reference}: {why}"
+            ));
             return Task::none();
         }
         let parts = match scope {
@@ -311,15 +348,19 @@ impl Signex {
     }
 
     /// Show the comparison of the placed part with `resolved`: the Now /
-    /// After table, the user parameters' Keep now boxes (`dropped` cleared)
-    /// and the Apply to choice.
-    fn show_preview(
+    /// After table, the user parameters' Keep now boxes (`dropped` cleared),
+    /// the Apply to choice and the pin mapping (`pin_map` when given by hand),
+    /// on `step`.
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn show_preview(
         &mut self,
         session: ChangeSession,
         resolved: ResolvedPlacement,
         preview: ComponentChangePreview,
         dropped: Vec<String>,
         scope: ChangeScope,
+        pin_map: Option<PinMapping>,
+        step: ChangeStep,
     ) {
         let symbol_id = session.target.symbol_id;
         let Some(doc) = self.target_document(&session.target) else {
@@ -328,10 +369,13 @@ impl Signex {
         let Some(symbol) = doc.symbols.iter().find(|s| s.uuid == symbol_id) else {
             return;
         };
-        let replacement = replacement_of(&resolved);
+        let mut replacement = replacement_of(&resolved);
+        replacement.pin_map.clone_from(&pin_map);
         let user = replacement.user_parameters(doc, symbol_id);
         let rows = compare_rows(symbol, &replacement, &user);
         let dropped = dropped.into_iter().filter(|d| user.contains(d)).collect();
+        let pins = pin_table(doc, symbol_id, &replacement);
+        let pin_choices = pin_choices(doc, symbol_id, &replacement);
         if let Some(picker) = self.library.picker.as_mut() {
             picker.mode = PickerMode::ChangePreview(Box::new(ChangePreview {
                 session,
@@ -340,6 +384,10 @@ impl Signex {
                 rows,
                 dropped,
                 scope,
+                pin_map,
+                pins,
+                pin_choices,
+                step,
             }));
         }
     }
@@ -355,15 +403,28 @@ impl Signex {
     /// they reference. A single-unit part cannot have siblings (a duplicate
     /// designator is another part, as in `group_into_parts`), and an
     /// unannotated one is a part of its own.
-    pub(super) fn change_blocker(
+    pub(crate) fn change_blocker(
         &self,
         target: &PlacedPartTarget,
         symbol: &Symbol,
     ) -> Option<String> {
+        let doc = self.held_document(target)?;
+        self.change_blocker_on(&target.sheet, doc, target.symbol_id, symbol)
+    }
+
+    /// [`Self::change_blocker`] for the part `symbol_id` of `doc`, the sheet
+    /// at `sheet`, whether or not it is the active one (`change_component`
+    /// from operands, #1297).
+    pub(crate) fn change_blocker_on(
+        &self,
+        sheet: &std::path::Path,
+        doc: &signex_types::schematic::SchematicSheet,
+        symbol_id: Uuid,
+        symbol: &Symbol,
+    ) -> Option<String> {
         let name = part_name(symbol);
         let docs = &self.document_state;
-        let doc = self.target_document(target)?;
-        let units = placed_unit_ids(doc, target.symbol_id);
+        let units = placed_unit_ids(doc, symbol_id);
         if units
             .iter()
             .any(|id| doc.symbols.iter().any(|s| s.uuid == *id && s.locked))
@@ -386,7 +447,7 @@ impl Signex {
             .filter(|s| units.contains(&s.uuid))
             .map(|s| s.unit)
             .collect();
-        let project = docs.document_project(&target.sheet);
+        let project = docs.document_project(sheet);
         let fold = crate::app::state::project_case::fold_of(project);
         let key = |p: &std::path::Path| path_key_with(p, fold);
         let engines: std::collections::HashMap<
@@ -394,7 +455,7 @@ impl Signex {
             (&std::path::PathBuf, &signex_engine::Engine),
         > = docs.engines.iter().map(|(p, e)| (key(p), (p, e))).collect();
         let owner = project.map(|p| p.path.clone());
-        let mut reached = vec![target.sheet.clone()];
+        let mut reached = vec![sheet.to_path_buf()];
         reached.extend(project_pages(project));
         reached.extend(
             docs.engines
@@ -434,7 +495,7 @@ impl Signex {
                 .map_or_else(String::new, |n| n.to_string_lossy().into_owned())
         };
         let (mut also_on, mut not_open) = (Vec::new(), Vec::new());
-        for path in reached.iter().filter(|p| key(p) != key(&target.sheet)) {
+        for path in reached.iter().filter(|p| key(p) != key(sheet)) {
             match engines.get(&key(path)) {
                 Some((_, engine)) => {
                     let holds_a_unit = engine.document().symbols.iter().any(|s| {
@@ -466,7 +527,10 @@ impl Signex {
     /// The undocked window showing the sheet a Change Component started on,
     /// when the main window's active sheet is another one: the dialog paints
     /// in the main window, so its follow-ups come back untagged (#1910).
-    fn undocked_window_of_change(&self, target: &PlacedPartTarget) -> Option<iced::window::Id> {
+    pub(super) fn undocked_window_of_change(
+        &self,
+        target: &PlacedPartTarget,
+    ) -> Option<iced::window::Id> {
         if self.document_state.active_path.as_deref() == Some(target.sheet.as_path()) {
             return None;
         }
@@ -475,14 +539,23 @@ impl Signex {
 
     /// The sheet of `target`, if it is still the active one on the engine
     /// the change started on and still holds the symbol.
-    fn target_document(
+    pub(super) fn target_document(
         &self,
         target: &PlacedPartTarget,
     ) -> Option<&signex_types::schematic::SchematicSheet> {
         if self.document_state.active_path.as_deref() != Some(target.sheet.as_path()) {
             return None;
         }
-        let engine = self.document_state.active_engine()?;
+        self.held_document(target)
+    }
+
+    /// The sheet of `target` while the engine the change started on holds
+    /// it and the symbol, active or not (a CLI edit names its sheet).
+    fn held_document(
+        &self,
+        target: &PlacedPartTarget,
+    ) -> Option<&signex_types::schematic::SchematicSheet> {
+        let engine = self.document_state.engines.get(&target.sheet)?;
         let doc = engine.document();
         (engine.instance_id() == target.engine_instance
             && doc.symbols.iter().any(|s| s.uuid == target.symbol_id))
@@ -502,7 +575,7 @@ impl Signex {
             .map_or_else(|| "the part".to_string(), part_name)
     }
 
-    fn drop_change(&mut self, name: &str, why: &str) {
+    pub(super) fn drop_change(&mut self, name: &str, why: &str) {
         self.library.picker = None;
         crate::diagnostics::log_warning(format!(
             "Start Change Component again: {why}, so {name} was not changed."
@@ -511,7 +584,7 @@ impl Signex {
 }
 
 /// The replacement the engine applies for a read part.
-fn replacement_of(resolved: &ResolvedPlacement) -> ComponentReplacement {
+pub(crate) fn replacement_of(resolved: &ResolvedPlacement) -> ComponentReplacement {
     ComponentReplacement {
         lib_symbol: resolved.lib_symbol.clone(),
         library_id: Some(resolved.library_id),
@@ -522,6 +595,7 @@ fn replacement_of(resolved: &ResolvedPlacement) -> ComponentReplacement {
         footprint: resolved.footprint.clone(),
         datasheet: resolved.datasheet.clone(),
         fields: resolved.fields.clone(),
+        pin_map: None,
     }
 }
 

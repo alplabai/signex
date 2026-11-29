@@ -61,6 +61,7 @@ fn resistor_lib() -> LibSymbol {
                 width: 0.25,
                 fill: FillType::Background,
             },
+            authored_fill: None,
         }],
         pins: vec![pin("1", -5.0), pin("2", 5.0)],
         show_pin_numbers: true,
@@ -120,7 +121,6 @@ fn rig() -> (Signex, Vec<SelectedItem>) {
     app.document_state.tabs.push(TabInfo {
         title: "entry-points".to_string(),
         path: path.clone(),
-        cached_document: None,
         project_id: None,
         kind: TabKind::Schematic,
     });

@@ -23,19 +23,28 @@ mod dock_zones;
 mod filter_menu_tests;
 mod modals;
 mod net_hover;
+mod orientation;
 mod palette;
 #[cfg(test)]
 mod palette_scrim_tests;
+mod pane_drop;
 mod panel_list;
 mod placement_paused;
 pub(super) mod read_only_badge;
+#[cfg(test)]
+mod save_failed_file_tests;
+#[cfg(test)]
+mod save_project_as_offer_tests;
 mod symbol_hover;
 mod text_edit;
+mod variant_part_edit;
 #[cfg(test)]
 mod window_gate_tests;
 mod zoom_pill;
 #[cfg(test)]
 pub(super) use zoom_pill::pill_origin as zoom_pill_origin;
+#[cfg(test)]
+mod zoom_pill_bounds_tests;
 #[cfg(test)]
 mod zoom_pill_window_tests;
 mod zoom_presets;
@@ -53,12 +62,26 @@ impl Signex {
         &self,
         window: Option<iced::window::Id>,
     ) -> iced::Rectangle {
-        let area = self.document_area_in(window);
-        match (window, self.tiled_panes()) {
-            (None, Some((layout, panes))) => {
-                let active = self.document_state.active_tab;
-                let index = panes.iter().position(|tab| *tab == active).unwrap_or(0);
-                canvas_region::pane_bounds(area, panes.len(), index, layout)
+        self.canvas_bounds_sized(window, self.window_size_of(window))
+    }
+
+    /// [`Self::canvas_bounds_in`] for `window` laid out at `size`. A layer
+    /// that learns its own size at layout passes it here, so it follows the
+    /// drawn window even when `window_size` has not heard of a resize (#2911).
+    pub(in crate::app) fn canvas_bounds_sized(
+        &self,
+        window: Option<iced::window::Id>,
+        size: (f32, f32),
+    ) -> iced::Rectangle {
+        let area = self.document_area_sized(size);
+        match (window, self.tiled_pane_view()) {
+            // Mockup row 207: the focused pane under its own tab strip, at
+            // the size a splitter drag left it.
+            (None, Some(panes)) => {
+                let cells = self.pane_cells(&panes, (area.width, area.height));
+                cells
+                    .get(panes.focused)
+                    .map_or(area, |tile| canvas_region::pane_canvas(area, tile))
             }
             _ => area,
         }
@@ -70,8 +93,19 @@ impl Signex {
         &self,
         window: Option<iced::window::Id>,
     ) -> iced::Rectangle {
+        self.document_area_sized(self.window_size_of(window))
+    }
+
+    /// The size the model holds for `window` (`None`: the main window).
+    fn window_size_of(&self, window: Option<iced::window::Id>) -> (f32, f32) {
+        let ui = &self.ui_state;
+        window.map_or(ui.window_size, |w| ui.size_of_window(w))
+    }
+
+    /// [`Self::document_area_in`] in a window of `size`.
+    fn document_area_sized(&self, size: (f32, f32)) -> iced::Rectangle {
         use crate::dock::PanelPosition::{Bottom, Left, Right};
-        let dock = &self.document_state.dock;
+        let dock = &self.document_view.dock;
         let extent = |pos, size| canvas_region::DockExtent {
             present: dock.has_panels(pos),
             collapsed: dock.is_collapsed(pos),
@@ -79,11 +113,11 @@ impl Signex {
         };
         let ui = &self.ui_state;
         canvas_region::canvas_bounds(
-            window.map_or(ui.window_size, |w| ui.size_of_window(w)),
+            size,
             extent(Left, ui.left_width),
             extent(Right, ui.right_width),
             extent(Bottom, ui.bottom_height),
-            &self.document_state.panel_ctx.tokens,
+            &self.document_view.panel_ctx.tokens,
         )
     }
 
@@ -163,7 +197,7 @@ impl Signex {
         window_id: iced::window::Id,
     ) -> Vec<Element<'_, Message>> {
         let ui = &self.ui_state;
-        let document = &self.document_state;
+        let document = &self.document_view;
         let interaction = &self.interaction_state;
         let Some(ab_menu) = interaction.active_bar_menu else {
             return Vec::new();
@@ -188,17 +222,19 @@ impl Signex {
             has_selection,
             has_net_colors,
             &|id| self.keymap_shortcut_label(id),
+            ui.active_bar_size,
         )
         .map(Message::ActiveBar)
         .boxed();
-        let metrics = signex_widgets::active_bar::Metrics::GRAPHITE;
+        let metrics = ui.active_bar_size.metrics();
         let x_off = crate::active_bar::dropdown_x_offset(ab_menu, &metrics);
         // Bar bottom: MENU_BAR_HEIGHT + tabs + top margin + bar height,
         // plus a small gap so the dropdown visually touches.
         let ab_y: f32 = canvas_region::chrome_top(&document.panel_ctx.tokens)
             + crate::active_bar::bar_top_margin()
             + crate::active_bar::bar_height_for(&metrics)
-            + crate::active_bar::BAR_DROPDOWN_GAP_PX;
+            + ui.active_bar_size
+                .px(crate::active_bar::BAR_DROPDOWN_GAP_PX);
         let (ww, _) = ui.size_of_window(window_id);
         let adjusted_x =
             x_off + crate::active_bar::bar_left_in_window(interaction.current_tool, ww, &metrics);
@@ -273,7 +309,7 @@ impl Signex {
 
     /// Dock panel tab right-click menu: dismiss layer, then the placed menu.
     fn dock_tab_context_menu_overlay(&self) -> Vec<Element<'_, Message>> {
-        let Some(menu_ctx) = self.document_state.dock.tab_menu else {
+        let Some(menu_ctx) = self.document_view.dock.tab_menu else {
             return Vec::new();
         };
         Self::menu_overlay(
@@ -355,13 +391,14 @@ impl Signex {
         &self,
         window_id: iced::window::Id,
     ) -> Vec<Element<'_, Message>> {
-        let document = &self.document_state;
+        let document = &self.document_view;
         let mut out: Vec<Element<'_, Message>> = Vec::new();
         for i in 0..document.dock.floating.len() {
             if let Some(panel_widget) = document.dock.view_floating_panel(
                 i,
                 self.panel_ctx_for(window_id),
                 &self.library,
+                &self.extensions,
                 self.sheet_grid(),
             ) {
                 let fp = &document.dock.floating[i];

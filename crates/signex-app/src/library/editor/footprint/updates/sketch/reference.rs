@@ -145,6 +145,7 @@ mod tests {
                 Constraint {
                     id: ConstraintId::new(),
                     kind: ConstraintKind::Fixed { point: p1 },
+                    suppressed: false,
                 },
                 Constraint {
                     id: first,
@@ -153,10 +154,12 @@ mod tests {
                         p2,
                         target: DimTarget::Literal(5.0),
                     },
+                    suppressed: false,
                 },
                 Constraint {
                     id: second,
                     kind: ConstraintKind::Horizontal { line },
+                    suppressed: false,
                 },
             ],
             ..SketchData::default()

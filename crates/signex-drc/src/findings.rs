@@ -85,15 +85,22 @@ fn finding(
 ) -> Option<Finding> {
     let severity = report.severity_of(v)?;
     let (a, b) = (net_name(net_names, v.nets.0), net_name(net_names, v.nets.1));
-    // A part outside its room is named with its room, not by nets (#2457).
-    let message =
-        crate::rooms::describe_on(pcb, v).unwrap_or_else(|| format!("{}, {a} / {b}", describe(v)));
+    let message = worded(Some(pcb), v, net_names, "");
+    let mut evidence = evidence(&report.rules, v, &a, &b);
+    if matches!(
+        v.kind,
+        ViolationKind::ComponentHeight | ViolationKind::BodyClearance
+    ) && let Value::Object(map) = &mut evidence
+    {
+        let names = crate::bodies::designators(pcb, v);
+        map.insert("designators".into(), json!(names));
+    }
     Some(Finding {
         rule: rule_of(v).to_string(),
         severity,
         key: key(v, board, &message),
         message,
-        evidence: evidence(&report.rules, v, &a, &b),
+        evidence,
         items: v.items.iter().map(item_id).collect(),
         sheet: board.to_string(),
     })
@@ -147,6 +154,10 @@ pub fn describe(v: &Violation) -> String {
         ViolationKind::PartOutsideRoom => {
             format!("part {} mm outside its room", mm(v.measured_nm))
         }
+        // With the board at hand, `bodies::describe_on` names the parts.
+        ViolationKind::ComponentHeight => size_text("component height", v),
+        ViolationKind::BodyClearance if v.measured_nm == 0 => "3D bodies touch".to_string(),
+        ViolationKind::BodyClearance => gap_text("3D body clearance", v),
     }
 }
 
@@ -159,18 +170,45 @@ fn gap_text(what: &str, v: &Violation) -> String {
     )
 }
 
-/// Run DRC's Messages line for `v`: what broke, the written rule, the nets
-/// and where, as `DRC: <describe> (<rule>), <a> / <b> at (x, y) mm`.
-pub fn messages_line(v: &Violation, net_names: &BTreeMap<u32, String>) -> String {
+/// What broke and what it involves, followed by `rule`: a part outside its
+/// room names the part and the room (#2457, #3058), a height or 3D
+/// clearance finding its parts (#2939), any other finding its two nets.
+/// Without `pcb` every finding is named by its nets.
+fn worded(
+    pcb: Option<&PcbBoard>,
+    v: &Violation,
+    net_names: &BTreeMap<u32, String>,
+    rule: &str,
+) -> String {
+    pcb.and_then(|pcb| {
+        crate::rooms::describe_on(pcb, v).or_else(|| crate::bodies::describe_on(pcb, v))
+    })
+    .map(|named| format!("{named}{rule}"))
+    .unwrap_or_else(|| {
+        format!(
+            "{}{rule}, {} / {}",
+            describe(v),
+            net_name(net_names, v.nets.0),
+            net_name(net_names, v.nets.1)
+        )
+    })
+}
+
+/// Run DRC's Messages line for `v`, a finding on `pcb`: what broke, the
+/// written rule, the nets (or the part and its room) and where, as
+/// `DRC: <describe> (<rule>), <a> / <b> at (x, y) mm`.
+pub fn messages_line(
+    v: &Violation,
+    pcb: Option<&PcbBoard>,
+    net_names: &BTreeMap<u32, String>,
+) -> String {
     let rule = v
         .rule
         .as_ref()
         .map_or_else(String::new, |id| format!(" ({id})"));
     format!(
-        "DRC: {}{rule}, {} / {} at ({}, {}) mm",
-        describe(v),
-        net_name(net_names, v.nets.0),
-        net_name(net_names, v.nets.1),
+        "DRC: {} at ({}, {}) mm",
+        worded(pcb, v, net_names, &rule),
         mm(v.at.x),
         mm(v.at.y)
     )
@@ -309,7 +347,7 @@ fn key(v: &Violation, board: &str, message: &str) -> String {
 /// What Run DRC says in Messages about the rules, in its words (numbers in
 /// [`mm`]), in its order: unrecognised entries, the rule text's notes and
 /// remarks, what was not applied, and a clearance taken from the default.
-fn rule_warnings(rules: &DrcRules) -> Vec<String> {
+pub fn rule_warnings(rules: &DrcRules) -> Vec<String> {
     let mut out: Vec<String> = rules
         .severities
         .unrecognised

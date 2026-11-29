@@ -1,17 +1,17 @@
 //! `Signex::subscription` — keyboard / window / tick event wiring.
-//! Split from `app/bootstrap.rs` as pure code motion.
 
 use super::super::*;
 
 use super::window_subscriptions;
 use crate::app::view::overlay_id::OverlayId;
 use iced::Subscription;
+mod edit_escape;
+mod notebook_escape;
+mod open_overlays;
+
+mod menu_rungs;
 
 /// Which overlays are open, as the Esc ladder sees them.
-///
-/// A named struct rather than the positional tuple this used to be: with
-/// twelve same-typed `bool`s, swapping two of them silently routed Esc to
-/// the wrong modal, with nothing to catch it.
 ///
 /// **Built in `update`, not in the subscription** (#535). Until then this
 /// was baked into `Subscription::with`, which forced `Hash` and — by
@@ -29,10 +29,14 @@ struct OpenOverlays {
     find_replace_open: bool,
     find_similar_open: bool,
     paste_array_open: bool,
+    place_image_open: bool,
     /// The Create Union popover (mockup row 158).
     union_popover_open: bool,
     /// The Smart Paste dialog (mockup row 155).
     smart_paste_open: bool,
+    variant_part_edit_open: bool,
+    /// The rich note editor, painted in the `TextEdit` slot (#3248).
+    rich_note_editor_open: bool,
     kbd_shortcuts_open: bool,
     about_open: bool,
     first_run_tour_open: bool,
@@ -60,6 +64,8 @@ struct OpenOverlays {
     grid_properties_open: bool,
     selection_filter_custom_open: bool,
     new_project_open: bool,
+    /// File ▸ Save Project As… (#2908).
+    save_project_as_open: bool,
     assign_footprints_open: bool,
     update_pcb_open: bool,
     document_setup_open: bool,
@@ -70,7 +76,9 @@ struct OpenOverlays {
     create_rooms_open: bool,
     fab_outputs_open: bool,
     diff_pair_classes_open: bool,
+    notebook_generate_open: bool,
     board_output_open: bool,
+    notebook_pdf_open: bool,
     back_annotate_open: bool,
     compare_board_open: bool,
     compare_board_confirm_open: bool,
@@ -80,8 +88,11 @@ struct OpenOverlays {
     manage_layouts_open: bool,
     manage_layouts_renaming: bool,
     library_picker_open: bool,
+    /// Change Component's compare step: Esc goes Back (mockup row 129).
+    library_picker_comparing: bool,
     library_document_options_open: bool,
     library_updates_open: bool,
+    library_import_open: bool,
     library_primitive_picker_open: bool,
     close_library_confirm_open: bool,
     /// "Delete Symbol?" (mockup row 137): the active symbol editor's warning.
@@ -126,6 +137,11 @@ struct OpenOverlays {
     grid_snap_popover_open: bool,
     /// A board counter's popover (#2460): Esc closes it, not the tool.
     board_status_popover_open: bool,
+    /// The Properties part ⋯ menu's close message, for the window whose
+    /// panel holds it (#3063).
+    part_menu: Option<Message>,
+    /// A document pane's ⋯ menu is painted (mockup row 207, #3251).
+    pane_menu_open: bool,
 }
 
 // `KeyContext` used to live here — the slice of modal state the
@@ -209,6 +225,7 @@ impl OpenOverlays {
             || self.project_close_confirm_open
             || self.create_child_sheet_confirm_open
             || self.new_project_open
+            || self.save_project_as_open
             || self.document_setup_open
             || self.rename_open
             || self.remove_open
@@ -258,33 +275,23 @@ impl OpenOverlays {
                 .net_color_custom_open
                 .then(|| Message::NetColor(NetColorMsg::CustomShow(false))),
 
-            // ── Right-click menus ───────────────────────────────────
-            // Esc closes the menu, nothing behind it (#2349). The dock-tab,
-            // Components-row, Start-row and board layer tab menus answer in
-            // `dispatch/escape.rs` before this ladder runs.
-            OverlayId::ContextMenu => self
-                .canvas_context_menu_open
-                .then(|| Message::ContextMenu(ContextMenuMsg::Close)),
-            OverlayId::TabContextMenu => self
-                .tab_context_menu_open
-                .then(|| Message::ContextMenu(ContextMenuMsg::CloseTab)),
-            OverlayId::ProjectTreeContextMenu => self
-                .project_tree_context_menu_open
-                .then(|| Message::ContextMenu(ContextMenuMsg::CloseProjectTree)),
-            OverlayId::GridPicker => self
-                .grid_picker_open
-                .then_some(Message::Ui(UiMsg::GridPickerClose)),
-            OverlayId::ZoomPresets => self
-                .zoom_presets_open
-                .then_some(Message::Ui(UiMsg::ZoomPresetsDismissed)),
-            OverlayId::GridSnapPopover => self
-                .grid_snap_popover_open
-                .then_some(Message::Overlay(OverlayMsg::GridSnapPopoverDismissed)),
-            OverlayId::BoardStatusPopover => self.board_status_popover_open.then(|| {
-                Message::Ui(UiMsg::StatusBar(StatusBarRequest::BoardPopover(
-                    crate::status_bar::BoardPopoverEvent::Dismissed,
-                )))
-            }),
+            // ── Right-click menus and popovers: `menu_rungs.rs` ─────
+            OverlayId::ContextMenu
+            | OverlayId::TabContextMenu
+            | OverlayId::ProjectTreeContextMenu
+            | OverlayId::PartMenu
+            | OverlayId::GridPicker
+            | OverlayId::ZoomPresets
+            | OverlayId::GridSnapPopover
+            | OverlayId::BoardStatusPopover
+            | OverlayId::PaneMenu => self.menu_rung(id),
+
+            // The rich note editor shares the in-place text slot; Esc cancels
+            // it even when a toolbar button, not the source, has the focus
+            // (#3248). The one-line text edit has its own Esc.
+            OverlayId::TextEdit => self
+                .rich_note_editor_open
+                .then(|| Message::from(crate::app::rich_note::RichNoteMsg::CancelPressed)),
 
             // ── Editor chrome, menus, pickers, panels: no rung ───────
             // None of these is a modal. The symbol editor's menu closes from
@@ -300,13 +307,14 @@ impl OpenOverlays {
             OverlayId::PlacementPaused
             | OverlayId::SchematicActiveBar
             | OverlayId::CanvasZoomPill
+            | OverlayId::CanvasOrientation
             | OverlayId::FootprintActiveBar
             | OverlayId::FootprintContextMenu
             | OverlayId::FootprintMoveBy
             | OverlayId::FootprintAlign
             | OverlayId::SymbolEditorActiveBar
+            | OverlayId::SymbolMoveBy
             | OverlayId::SymbolContextMenu
-            | OverlayId::TextEdit
             | OverlayId::ActiveBarMenu
             | OverlayId::ComponentsRowContextMenu
             | OverlayId::StartRowContextMenu
@@ -331,23 +339,11 @@ impl OpenOverlays {
                     ),
                 )
             }),
-            OverlayId::PasteArray => self.paste_array_open.then(|| {
-                Message::Edit(crate::app::EditMsg::PasteArray(
-                    crate::paste_array::PasteArrayMsg::EscapePressed,
-                ))
-            }),
-            OverlayId::UnionPopover => self.union_popover_open.then(|| {
-                Message::Edit(crate::app::EditMsg::Unions(
-                    crate::app::unions::UnionsMsg::Popover(
-                        crate::app::unions::UnionPopoverMsg::Cancelled,
-                    ),
-                ))
-            }),
-            OverlayId::SmartPaste => self.smart_paste_open.then(|| {
-                Message::Edit(crate::app::EditMsg::SmartPasteDialog(
-                    crate::smart_paste::SmartPasteMsg::Cancelled,
-                ))
-            }),
+            OverlayId::PasteArray
+            | OverlayId::UnionPopover
+            | OverlayId::SmartPaste
+            | OverlayId::PlaceImage
+            | OverlayId::VariantPartEdit => self.edit_escape(id),
             OverlayId::KeyboardShortcuts => self
                 .kbd_shortcuts_open
                 .then(|| Message::Overlay(OverlayMsg::CloseKeyboardShortcuts)),
@@ -389,6 +385,10 @@ impl OpenOverlays {
             OverlayId::NewProject => self
                 .new_project_open
                 .then(|| Message::from(crate::app::NewProjectMsg::CancelRequested)),
+            // Waits, like Cancel, while the copy is written.
+            OverlayId::SaveProjectAs => self
+                .save_project_as_open
+                .then(|| Message::from(crate::app::SaveProjectAsMsg::CancelRequested)),
             OverlayId::AssignFootprints => self
                 .assign_footprints_open
                 .then(|| Message::from(crate::app::AssignFootprintsMsg::CancelRequested)),
@@ -410,6 +410,7 @@ impl OpenOverlays {
             OverlayId::DiffPairClasses => self
                 .diff_pair_classes_open
                 .then(|| Message::from(crate::app::DiffPairClassesMsg::CancelRequested)),
+            OverlayId::NotebookGenerate | OverlayId::NotebookPdf => self.notebook_escape(id),
             OverlayId::BoardOutput => self
                 .board_output_open
                 .then(|| Message::from(crate::app::BoardOutputMsg::Closed)),
@@ -470,9 +471,14 @@ impl OpenOverlays {
                 .then(|| Message::from(crate::workspace_layouts::SaveLayoutMsg::Cancelled)),
 
             // ── Library modals ──────────────────────────────────────
-            OverlayId::LibraryPicker => self
-                .library_picker_open
-                .then(|| Message::Library(crate::library::messages::LibraryMessage::ClosePicker)),
+            OverlayId::LibraryPicker => self.library_picker_open.then(|| {
+                use crate::library::messages::{LibraryMessage, PlacedPartMsg};
+                Message::Library(if self.library_picker_comparing {
+                    LibraryMessage::PlacedPart(PlacedPartMsg::ChangeBackPressed)
+                } else {
+                    LibraryMessage::ClosePicker
+                })
+            }),
             // Addressed to ONE library, like `DeleteConfirm`.
             OverlayId::EditRowModal => self.edit_row_modal.clone().map(|library_path| {
                 Message::Library(crate::library::messages::LibraryMessage::BrowserEdit {
@@ -550,6 +556,11 @@ impl OpenOverlays {
             OverlayId::LibraryUpdates => self.library_updates_open.then(|| {
                 Message::Library(crate::library::messages::LibraryMessage::LibraryUpdatesCancel)
             }),
+            OverlayId::LibraryImport => self.library_import_open.then(|| {
+                Message::Library(crate::library::import_dialog::msg(
+                    crate::library::import_dialog::ImportDialogMsg::Closed,
+                ))
+            }),
         }
     }
 }
@@ -567,8 +578,8 @@ impl OpenOverlays {
 /// `None` is not an omission: `MoveSelection` and `NetColorPalette` have no
 /// `OverlayId` and no `OpenOverlays` field — they are part of the
 /// `every_modal_claims_escape` gap, and Esc does nothing over their
-/// in-window cards either. `ParameterManager` has no `OverlayId` because it
-/// has no in-window card; its Esc is answered by
+/// in-window cards either. `ParameterManager` and `ParameterImport` have no
+/// `OverlayId` because they have no in-window card; their Esc is answered by
 /// `detached_modal_escape_message` directly.
 pub(crate) fn modal_overlay_id(modal: crate::app::state::ModalId) -> Option<OverlayId> {
     use crate::app::state::ModalId;
@@ -604,11 +615,15 @@ pub(crate) fn modal_overlay_id(modal: crate::app::state::ModalId) -> Option<Over
         ModalId::LibraryCreateOptions => Some(OverlayId::CreateOptions),
         ModalId::LibraryStockCopy => Some(OverlayId::StockCopy),
         ModalId::LibraryUpdates => Some(OverlayId::LibraryUpdates),
+        ModalId::LibraryImport => Some(OverlayId::LibraryImport),
         ModalId::LibraryCloseConfirm => Some(OverlayId::CloseLibraryConfirm),
         ModalId::LibraryDeleteConfirm => Some(OverlayId::DeleteConfirm),
         ModalId::LibraryRecovery => Some(OverlayId::LibraryRecovery),
         ModalId::NetColorCustom => Some(OverlayId::NetColorCustom),
-        ModalId::MoveSelection | ModalId::NetColorPalette | ModalId::ParameterManager => None,
+        ModalId::MoveSelection
+        | ModalId::NetColorPalette
+        | ModalId::ParameterManager
+        | ModalId::ParameterImport => None,
     }
 }
 
@@ -623,31 +638,19 @@ impl Signex {
         self.open_overlays(None).escape_message()
     }
 
+    /// The ladder for an Esc typed in an undocked tab window. A document
+    /// pane's ⋯ menu paints only in main, so it is not that window's to
+    /// close (#3251).
+    pub(crate) fn undocked_tab_escape_overlay_message(&self) -> Option<Message> {
+        let mut overlays = self.open_overlays(None);
+        overlays.pane_menu_open = false;
+        overlays.escape_message()
+    }
+
     /// What Esc does inside `modal`'s own detached window: exactly what
     /// Esc over that modal's in-window card would do, and nothing else
-    /// (#547).
-    ///
-    /// The ladder is deliberately NOT walked here. It ranks overlays by
-    /// where they paint **in the main window**, and none of that stack
-    /// covers a separate OS window — running it would let a dialog in
-    /// another window outrank the one the user is actually typing into.
-    /// So the answer is a single rung, looked up by id.
-    ///
-    /// `modal`'s own detachment is passed to `open_overlays` so its flag
-    /// reads open: the flag is normally forced false *because* the
-    /// in-window card is not painted, which is the right answer for an
-    /// Esc in the main window and the wrong one here.
-    ///
-    /// The Parameter Manager has no `OverlayId`: it has no in-window card,
-    /// it only ever opens as a detached window, so there is no painted
-    /// stack for it to rank in. It answers here directly, with its Close;
-    /// typed cells are already in the document, so nothing is lost.
-    ///
-    /// `None` means that modal has no Esc at all — either no `OverlayId`
-    /// (Move Selection, the net-colour palette) or an `OverlayId` whose
-    /// rung is `None` by design. Its in-window card ignores Esc too, so
-    /// this stays consistent with it rather than inventing a dismissal
-    /// only the detached form has.
+    /// (#547). Why the ladder is not walked, and what `None` means: see
+    /// docs/DETACHED_MODALS.md, "Esc in a dialog's own window".
     pub(crate) fn detached_modal_escape_message(
         &self,
         modal: crate::app::state::ModalId,
@@ -657,6 +660,14 @@ impl Signex {
                 .ui_state
                 .parameter_manager_open
                 .then_some(Message::ParameterManager(ParameterManagerMsg::Close));
+        }
+        // The import preview has no in-window card either; Esc is its Cancel.
+        if modal == crate::app::state::ModalId::ParameterImport {
+            return self
+                .ui_state
+                .parameter_import
+                .is_some()
+                .then(|| crate::app::parameter_io::ParameterIoMsg::PreviewCancelled.into());
         }
         let id = modal_overlay_id(modal)?;
         self.open_overlays(Some(modal)).rung(id)
@@ -727,172 +738,6 @@ impl Signex {
             + usize::from(self.ui_state.command_palette.open)
     }
 
-    /// The snapshot, with `modal_detached` saying which modals show in a
-    /// window of their own (their in-window flag then reads closed).
-    fn open_overlays_where(
-        &self,
-        modal_detached: impl Fn(crate::app::state::ModalId) -> bool,
-    ) -> OpenOverlays {
-        OpenOverlays {
-            find_replace_open: self.ui_state.find_replace.open
-                && !modal_detached(crate::app::state::ModalId::FindReplace),
-            find_similar_open: self.ui_state.find_similar.is_some(),
-            paste_array_open: self.ui_state.paste_array.is_some(),
-            union_popover_open: self.ui_state.unions.popover.is_some(),
-            smart_paste_open: self.ui_state.smart_paste.is_some(),
-            kbd_shortcuts_open: self.ui_state.keyboard_shortcuts_open
-                && !modal_detached(crate::app::state::ModalId::KeyboardShortcuts),
-            about_open: self.ui_state.about_open
-                && !modal_detached(crate::app::state::ModalId::About),
-            first_run_tour_open: self.ui_state.first_run_tour_open
-                && !modal_detached(crate::app::state::ModalId::FirstRunTour),
-            autosave_recovery_open: self.document_state.autosave.current_offer().is_some(),
-            prefs_open: self.ui_state.preferences_open
-                && !modal_detached(crate::app::state::ModalId::Preferences),
-            annotate_open: self.ui_state.annotate_dialog_open
-                && !modal_detached(crate::app::state::ModalId::AnnotateDialog),
-            erc_open: self.ui_state.erc_dialog_open
-                && !modal_detached(crate::app::state::ModalId::ErcDialog),
-            erc_save_profile_open: self.ui_state.save_profile_dialog.is_some(),
-            rename_open: self.ui_state.rename_dialog.is_some(),
-            remove_open: self.ui_state.remove_dialog.is_some(),
-            enable_vc_open: self.ui_state.enable_version_control.is_some()
-                && !modal_detached(crate::app::state::ModalId::EnableVersionControl),
-            library_create_options_open: self.library.create_options.is_some()
-                && !modal_detached(crate::app::state::ModalId::LibraryCreateOptions),
-            passive_calculator_open: self.ui_state.passive_calculator_open
-                && !modal_detached(crate::app::state::ModalId::PassiveCalculator),
-            annotate_reset_confirm_open: self.ui_state.annotate_reset_confirm
-                && !modal_detached(crate::app::state::ModalId::AnnotateResetConfirm),
-            reprefix_confirm_open: self.ui_state.reprefix_confirm.is_some()
-                && !modal_detached(crate::app::state::ModalId::ReprefixConfirm),
-            app_quit_confirm_open: self.ui_state.app_quit_confirm.is_some(),
-            project_close_confirm_open: self.ui_state.project_close_confirm.is_some(),
-            create_child_sheet_confirm_open: self.ui_state.create_child_sheet_confirm.is_some(),
-            grid_properties_open: self.ui_state.grid_properties.is_some()
-                && !modal_detached(crate::app::state::ModalId::GridProperties),
-            selection_filter_custom_open: self.ui_state.selection_filter_custom.is_some()
-                && !modal_detached(crate::app::state::ModalId::SelectionFilterCustom),
-            new_project_open: self.ui_state.new_project.is_some(),
-            assign_footprints_open: self.ui_state.assign_footprints.is_some(),
-            // A headless apply run has no dialog to close.
-            update_pcb_open: self.ui_state.update_pcb.as_ref().is_some_and(|s| !s.apply),
-            document_setup_open: self.ui_state.document_setup.is_some(),
-            sheet_numbering_open: self.ui_state.sheet_numbering.is_some(),
-            sheet_sync_open: self.ui_state.sheet_sync.is_some(),
-            board_reannotate_open: self.ui_state.board_reannotate.is_some(),
-            create_rooms_open: self.ui_state.rooms.create.is_some(),
-            fab_outputs_open: self.ui_state.fab_outputs.is_some(),
-            diff_pair_classes_open: self.ui_state.diff_pair_classes.is_some(),
-            board_output_open: self.ui_state.board_output.dialog.is_some(),
-            back_annotate_open: self.ui_state.back_annotate.is_some(),
-            compare_board_open: self.ui_state.compare_board.is_some(),
-            compare_board_confirm_open: self
-                .ui_state
-                .compare_board
-                .as_ref()
-                .is_some_and(|s| s.confirming),
-            save_layout_open: self.ui_state.workspace_layouts.save.is_some(),
-            manage_layouts_open: self.ui_state.workspace_layouts.manage.is_some(),
-            manage_layouts_renaming: self
-                .ui_state
-                .workspace_layouts
-                .manage
-                .as_ref()
-                .is_some_and(|dialog| dialog.rename.is_some()),
-            library_picker_open: self.library.picker.is_some()
-                && !modal_detached(crate::app::state::ModalId::LibraryPicker),
-            library_document_options_open: self.library.document_options.is_some()
-                && !modal_detached(crate::app::state::ModalId::LibraryDocumentOptions),
-            library_stock_copy_open: self.library.stock_copy.is_some()
-                && !modal_detached(crate::app::state::ModalId::LibraryStockCopy),
-            library_updates_open: self.library.library_updates.is_some()
-                && !modal_detached(crate::app::state::ModalId::LibraryUpdates),
-            library_primitive_picker_open: self.library.primitive_picker.is_some()
-                && !modal_detached(crate::app::state::ModalId::LibraryPrimitivePicker),
-            close_library_confirm_open: self.library.close_library_confirm.is_some(),
-            // The same read `symbol_delete_confirm_overlay` paints from.
-            symbol_delete_open: self
-                .document_state
-                .panel_ctx
-                .symbol_editor
-                .as_ref()
-                .is_some_and(|ctx| ctx.delete_warning.is_some()),
-            recovery_kind: self
-                .library
-                .recovery
-                .as_ref()
-                .map(|recovery| match recovery {
-                    crate::library::recovery::RecoveryDialog::LibraryMissing { .. } => {
-                        RecoveryKind::LibraryMissing
-                    }
-                    crate::library::recovery::RecoveryDialog::GitMissing { .. } => {
-                        RecoveryKind::GitMissing
-                    }
-                    crate::library::recovery::RecoveryDialog::BrokenPrimitiveBinding { .. } => {
-                        RecoveryKind::BrokenBinding
-                    }
-                }),
-            error_notice_open: self.document_state.error_notice.is_some(),
-            error_notice_detached: modal_detached(crate::app::state::ModalId::ErrorNotice),
-            netlist_incomplete_prompt_open: self.document_state.netlist_incomplete_prompt.is_some(),
-            netlist_prompt_detached: modal_detached(
-                crate::app::state::ModalId::NetlistIncompletePrompt,
-            ),
-            print_preview_open: self.document_state.preview.is_some()
-                && !modal_detached(crate::app::state::ModalId::PrintPreview),
-            bom_preview_open: self.document_state.bom_preview.is_some()
-                && !modal_detached(crate::app::state::ModalId::BomPreview),
-            net_color_custom_open: self.ui_state.net_color_custom.show
-                && !modal_detached(crate::app::state::ModalId::NetColorCustom),
-            // MUST mirror `delete_confirm_overlay`'s pick
-            // (`view/overlays/modals.rs:291-316`): it iterates
-            // `library_browsers` and returns on the FIRST entry with a
-            // confirm open, so Esc has to cancel that same one or it
-            // dismisses a card the user is not looking at.
-            //
-            // Two browser tabs can hold a confirm at once, and which of
-            // them paints is then decided by `HashMap` iteration order.
-            // That ambiguity predates this change and is not fixed here —
-            // mirroring the builder keeps Esc and paint agreeing on
-            // whichever one wins.
-            delete_confirm: self
-                .library
-                .library_browsers
-                .iter()
-                .find(|(_, browser)| browser.delete_confirm.is_some())
-                .map(|(path, _)| path.clone()),
-            // MUST mirror `edit_row_modal_overlay`'s pick: first browser
-            // with an open edit modal.
-            edit_row_modal: self
-                .library
-                .library_browsers
-                .iter()
-                .find(|(_, browser)| browser.edit_modal.is_some())
-                .map(|(path, _)| path.clone()),
-            canvas_context_menu_open: self.interaction_state.context_menu.is_some(),
-            // The tab strip's "+N" menu paints in the same slot (mockup row 5).
-            tab_context_menu_open: self.interaction_state.tab_context_menu.is_some()
-                || self.ui_state.tab_overflow_menu_open,
-            project_tree_context_menu_open: self
-                .interaction_state
-                .project_tree_context_menu
-                .is_some(),
-            grid_picker_open: self.interaction_state.grid_picker.is_some(),
-            zoom_presets_open: self.zoom_presets_shown(),
-            // Open is not enough: it must paint, or Esc is swallowed for it.
-            grid_snap_popover_open: self.grid_snap_popover_shown(),
-            // Painted only while its window shows a board: no rung for a
-            // popover left behind by a tab switch.
-            board_status_popover_open: self
-                .ui_state
-                .board_status
-                .popover
-                .as_ref()
-                .is_some_and(|p| self.status_board_target(p.window).is_some()),
-        }
-    }
-
     /// True while any drag that a global mouse-move / button-release must
     /// drive is in flight. The subscription listens for `DragEnd` only
     /// while this holds, so every drag that a release has to end has to be
@@ -901,11 +746,20 @@ impl Signex {
     pub fn is_pointer_drag_active(&self) -> bool {
         self.interaction_state.dragging.is_some()
             || self.library.components_panel.drag.is_some()
-            || self.document_state.dock.tab_drag.is_some()
-            || self.ui_state.modal_dragging.is_some()
-            || self.ui_state.tab_dragging.is_some()
+            // A footprint Grid Manager row dragged by its handle: the
+            // release may land off the rows.
             || self
                 .document_state
+                .footprint_editors
+                .values()
+                .any(|editor| editor.state.grid_view.drag.is_some())
+            || self.document_view.dock.tab_drag.is_some()
+            || self.ui_state.modal_dragging.is_some()
+            || self.ui_state.tab_dragging.is_some()
+            // A Grid Manager card dragged by its handle: the release may
+            // land outside the card.
+            || self.ui_state.pcb_board_panel.grid_drag.is_some()
+            || self.document_view
                 .dock
                 .floating
                 .iter()
@@ -913,11 +767,12 @@ impl Signex {
             // A BOM column resize, docked or detached: its handle is 4 px
             // wide, so the release usually lands elsewhere and only the
             // global `DragEnd` can end it.
-            || self
-                .document_state
+            || self.document_view
                 .bom_preview
                 .as_ref()
                 .is_some_and(|preview| preview.column_resize.is_some())
+            // Mockup row 207: a splitter between document panes.
+            || self.ui_state.workspace_layouts.panes.splitter_drag.is_some()
     }
 
     pub fn subscription(&self) -> Subscription<Message> {
@@ -941,11 +796,8 @@ impl Signex {
         // / recorder / shortcuts open-close tore down and respawned the
         // keyboard stream. This subscription's identity is now constant
         // for the process lifetime.
-        let kbd = iced::event::listen_with(|event, status, window| match (event, status) {
-            (iced::Event::Keyboard(event), iced::event::Status::Ignored) => {
-                Some(Message::Input(InputMsg::KeyInput { window, event }))
-            }
-            _ => None,
+        let kbd = iced::event::listen_with(|event, status, window| {
+            crate::app::dispatch::input::forwarded_key(event, status, window)
         });
 
         // Mouse events for drag-to-resize/floating-drag.
@@ -971,32 +823,12 @@ impl Signex {
                 // modal's resize would clobber the main window's size.
                 _ => Message::noop(),
             })
+        } else if self.ui_state.tab_dragging.is_some() {
+            // A document tab over the canvas, which takes the moves and the
+            // release (mockup row 207): `drag_events::tab_drag_events`.
+            iced::event::listen_with(super::drag_events::tab_drag_events)
         } else if drag_active {
-            // Like `listen()`: only events no widget captured. `listen_with`
-            // is used for the window the button was released in.
-            iced::event::listen_with(|event, status, window| {
-                if status == iced::event::Status::Captured {
-                    return None;
-                }
-                match event {
-                    iced::Event::Mouse(iced::mouse::Event::CursorMoved { position }) => {
-                        Some(Message::Ui(UiMsg::DragMovedIn {
-                            window,
-                            x: position.x,
-                            y: position.y,
-                        }))
-                    }
-                    iced::Event::Mouse(iced::mouse::Event::ButtonReleased(
-                        iced::mouse::Button::Left,
-                    )) => Some(Message::Ui(UiMsg::DragEnd(window))),
-                    iced::Event::Mouse(iced::mouse::Event::ButtonPressed(
-                        iced::mouse::Button::Left,
-                    )) => Some(Message::ContextMenu(ContextMenuMsg::Close)),
-                    // Window::Resized is carried, with its id, by the
-                    // `window::resize_events()` subscription below.
-                    _ => None,
-                }
-            })
+            iced::event::listen_with(super::drag_events::drag_events)
         } else {
             // Always track the cursor so `last_mouse_pos` is fresh when the
             // user starts a modal drag — otherwise the first delta is huge
@@ -1088,7 +920,7 @@ impl Signex {
 
         // Net hover dwell (#1270): ticks only while a candidate waits for its
         // dwell to pass, so an idle or hover-off session costs nothing.
-        let net_hover_tick = if self.document_state.net_nav.hover.needs_ticks() {
+        let net_hover_tick = if self.document_view.net_nav.hover.needs_ticks() {
             iced::time::every(std::time::Duration::from_millis(100))
                 .map(|_| Message::Ui(UiMsg::NetNav(NetNavMsg::HoverDwellTicked)))
         } else {
@@ -1145,6 +977,12 @@ impl Signex {
             window_subscriptions::held_escape_end(
                 self.interaction_state.annotation_tool.is_resume_esc_held,
             ),
+            window_subscriptions::column_resize_end(
+                self.library.components_panel.table.resize.is_some(),
+            ),
+            window_subscriptions::table_drag_end(
+                self.library.components_panel.table.drag.is_some(),
+            ),
             chord_cancel,
             chord_timeout,
             // The Start screen's minute clock; none while it is off screen.
@@ -1161,6 +999,8 @@ impl Signex {
             hover_tick,
             hover_tooltip_tick,
             net_hover_tick,
+            // Live ERC's wait after an edit (#1288); none while nothing is owed.
+            self.live_erc_subscription(),
             library_poll,
             autosave_tick,
             self.edge_pan_subscription(),
@@ -1181,6 +1021,13 @@ mod tests {
         let mut overlays = OpenOverlays::default();
         set(&mut overlays);
         overlays.escape_message()
+    }
+
+    /// The close message of a main-window part ⋯ menu.
+    fn part_menu_dismissed() -> Message {
+        Message::Dock(crate::dock::DockMessage::Panel(
+            crate::panels::PanelMsg::Part(crate::panels::PartPanelMsg::MenuDismissed),
+        ))
     }
 
     #[test]
@@ -1328,10 +1175,30 @@ mod tests {
     /// `every_ladder_field_claims_escape` and the ranking tests instead.
     #[test]
     fn every_modal_claims_escape() {
+        // #3063: the Properties part ⋯ menu.
+        assert!(matches!(
+            only(|o| o.part_menu = Some(part_menu_dismissed())),
+            Some(Message::Dock(crate::dock::DockMessage::Panel(
+                crate::panels::PanelMsg::Part(crate::panels::PartPanelMsg::MenuDismissed)
+            )))
+        ));
+        // #3251: a document pane's ⋯ menu.
+        assert!(matches!(
+            only(|o| o.pane_menu_open = true),
+            Some(Message::Window(crate::app::WindowMsg::Pane(
+                crate::app::PaneMsg::MenuDismissed
+            )))
+        ));
         assert!(matches!(
             only(|o| o.document_setup_open = true),
             Some(Message::Project(crate::app::ProjectMsg::DocumentSetup(
                 crate::app::DocumentSetupMsg::CancelRequested
+            )))
+        ));
+        assert!(matches!(
+            only(|o| o.save_project_as_open = true),
+            Some(Message::Project(crate::app::ProjectMsg::SaveAs(
+                crate::app::SaveProjectAsMsg::CancelRequested
             )))
         ));
         assert!(matches!(
@@ -1355,6 +1222,12 @@ mod tests {
             )))
         ));
         assert!(matches!(
+            only(|o| o.place_image_open = true),
+            Some(Message::Edit(crate::app::EditMsg::Images(
+                crate::app::ImagesMsg::Dialog(crate::app::images::PlaceDialogMsg::Closed)
+            )))
+        ));
+        assert!(matches!(
             only(|o| o.union_popover_open = true),
             Some(Message::Edit(crate::app::EditMsg::Unions(
                 crate::app::unions::UnionsMsg::Popover(
@@ -1366,6 +1239,19 @@ mod tests {
             only(|o| o.smart_paste_open = true),
             Some(Message::Edit(crate::app::EditMsg::SmartPasteDialog(
                 crate::smart_paste::SmartPasteMsg::Cancelled
+            )))
+        ));
+        assert!(matches!(
+            only(|o| o.variant_part_edit_open = true),
+            Some(Message::Project(crate::app::ProjectMsg::VariantPartEdit(
+                crate::app::VariantPartEditMsg::CancelPressed
+            )))
+        ));
+        // #3248: the rich note editor, whatever has the focus.
+        assert!(matches!(
+            only(|o| o.rich_note_editor_open = true),
+            Some(Message::TextEdit(crate::app::TextEditMsg::RichNote(
+                crate::app::rich_note::RichNoteMsg::CancelPressed
             )))
         ));
         assert!(matches!(
@@ -1478,6 +1364,16 @@ mod tests {
             ))
         ));
         assert!(matches!(
+            only(|o| o.library_import_open = true),
+            Some(Message::Library(
+                crate::library::messages::LibraryMessage::Import(
+                    crate::library::messages::LibraryImportMsg::Dialog(
+                        crate::library::import_dialog::ImportDialogMsg::Closed
+                    )
+                )
+            ))
+        ));
+        assert!(matches!(
             only(|o| o.close_library_confirm_open = true),
             Some(Message::Library(
                 crate::library::messages::LibraryMessage::CloseLibraryConfirm(
@@ -1495,6 +1391,18 @@ mod tests {
             only(|o| o.library_picker_open = true),
             Some(Message::Library(
                 crate::library::messages::LibraryMessage::ClosePicker
+            ))
+        ));
+        // Change Component's compare step (mockup row 129): Esc goes Back.
+        assert!(matches!(
+            only(|o| {
+                o.library_picker_open = true;
+                o.library_picker_comparing = true
+            }),
+            Some(Message::Library(
+                crate::library::messages::LibraryMessage::PlacedPart(
+                    crate::library::messages::PlacedPartMsg::ChangeBackPressed
+                )
             ))
         ));
         assert!(matches!(
@@ -1966,8 +1874,11 @@ mod tests {
             find_replace_open,
             find_similar_open,
             paste_array_open,
+            place_image_open,
             union_popover_open,
             smart_paste_open,
+            variant_part_edit_open,
+            rich_note_editor_open,
             kbd_shortcuts_open,
             about_open,
             first_run_tour_open,
@@ -1990,6 +1901,7 @@ mod tests {
             grid_properties_open,
             selection_filter_custom_open,
             new_project_open,
+            save_project_as_open,
             assign_footprints_open,
             update_pcb_open,
             document_setup_open,
@@ -1999,7 +1911,9 @@ mod tests {
             create_rooms_open,
             fab_outputs_open,
             diff_pair_classes_open,
+            notebook_generate_open,
             board_output_open,
+            notebook_pdf_open,
             back_annotate_open,
             compare_board_open,
             compare_board_confirm_open,
@@ -2007,8 +1921,10 @@ mod tests {
             manage_layouts_open,
             manage_layouts_renaming,
             library_picker_open,
+            library_picker_comparing,
             library_document_options_open,
             library_updates_open,
+            library_import_open,
             library_primitive_picker_open,
             close_library_confirm_open,
             symbol_delete_open,
@@ -2029,6 +1945,8 @@ mod tests {
             zoom_presets_open,
             grid_snap_popover_open,
             board_status_popover_open,
+            part_menu,
+            pane_menu_open,
         ];
 
         type EscapeSetter = fn(&mut OpenOverlays);
@@ -2040,8 +1958,13 @@ mod tests {
             ("find_replace_open", |o| o.find_replace_open = true),
             ("find_similar_open", |o| o.find_similar_open = true),
             ("paste_array_open", |o| o.paste_array_open = true),
+            ("place_image_open", |o| o.place_image_open = true),
             ("union_popover_open", |o| o.union_popover_open = true),
             ("smart_paste_open", |o| o.smart_paste_open = true),
+            ("variant_part_edit_open", |o| {
+                o.variant_part_edit_open = true
+            }),
+            ("rich_note_editor_open", |o| o.rich_note_editor_open = true),
             ("kbd_shortcuts_open", |o| o.kbd_shortcuts_open = true),
             ("about_open", |o| o.about_open = true),
             ("first_run_tour_open", |o| o.first_run_tour_open = true),
@@ -2077,6 +2000,7 @@ mod tests {
             }),
             ("grid_properties_open", |o| o.grid_properties_open = true),
             ("new_project_open", |o| o.new_project_open = true),
+            ("save_project_as_open", |o| o.save_project_as_open = true),
             ("assign_footprints_open", |o| {
                 o.assign_footprints_open = true
             }),
@@ -2090,7 +2014,11 @@ mod tests {
             ("diff_pair_classes_open", |o| {
                 o.diff_pair_classes_open = true
             }),
+            ("notebook_generate_open", |o| {
+                o.notebook_generate_open = true
+            }),
             ("board_output_open", |o| o.board_output_open = true),
+            ("notebook_pdf_open", |o| o.notebook_pdf_open = true),
             ("back_annotate_open", |o| o.back_annotate_open = true),
             ("compare_board_open", |o| o.compare_board_open = true),
             ("compare_board_confirm_open", |o| {
@@ -2115,11 +2043,16 @@ mod tests {
                 o.library_stock_copy_open = true
             }),
             ("library_updates_open", |o| o.library_updates_open = true),
+            ("library_import_open", |o| o.library_import_open = true),
             ("close_library_confirm_open", |o| {
                 o.close_library_confirm_open = true
             }),
             ("symbol_delete_open", |o| o.symbol_delete_open = true),
             ("library_picker_open", |o| o.library_picker_open = true),
+            ("library_picker_comparing", |o| {
+                o.library_picker_open = true;
+                o.library_picker_comparing = true
+            }),
             ("recovery_kind", |o| {
                 o.recovery_kind = Some(RecoveryKind::LibraryMissing)
             }),
@@ -2161,6 +2094,8 @@ mod tests {
             ("board_status_popover_open", |o| {
                 o.board_status_popover_open = true
             }),
+            ("part_menu", |o| o.part_menu = Some(part_menu_dismissed())),
+            ("pane_menu_open", |o| o.pane_menu_open = true),
         ];
 
         // Where a notice lives, not a modal of its own: no rung.

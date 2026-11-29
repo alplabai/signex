@@ -28,6 +28,18 @@ Each violation carries its items (sorted), the two nets, the shared layer
 mask (`copper_layers` lists them), a location and the two distances. The
 report is sorted, so a run is the same on every machine.
 
+Copper of no net (`pcb_geom::no_net_copper`, #2515: pads, tracks, arcs and
+vias of net 0, drawings and strings on copper) is measured against every
+net's copper for `Clearance` and `Short` (net 0 on its side) and against the
+board edge; two items of no net are never a pair. `Unconnected` reads the
+netted copper only, so copper of no net never closes a link.
+
+Two pads of one net-tie footprint (component type Net Tie or Net Tie (in
+BOM)) are never a pair either (#1277; Caner, 2026-11-25): they are the copper
+bridge the tie is, an intended short, so they may overlap or sit closer than
+the clearance. A tie's pad against any other copper, a pad of another tie
+included, is checked as every pad is. See `docs/NET_TIES.md`.
+
 A gap equal to the rule passes; one nm under fails. The comparison is exact
 (`Separation::is_under` compares squared nm) for every pad shape:
 
@@ -161,7 +173,7 @@ severity := "error" | "warning" | "info"
 | `track` | `width >=`, `width <=` | none | checked |
 | `via` | `diameter >=`, `drill >=`, `pad_gap >=` | none | checked |
 | `hole` | `diameter >=`, `diameter <=`, `annular >=`, `spacing >=` | none | checked (#2435): every via and pad hole |
-| `edge` | `clearance >=` | none | checked: netted copper against the saved outline |
+| `edge` | `clearance >=` | none | checked: copper against the saved outline, copper of no net included (#2515) |
 | `silk`, `mask`, `paste`, `courtyard` | see `DRC_RULES.md`, "The base rules" | none | checked; board-wide only (no `when`) |
 
 | Condition | Scope | Net-scope rank |
@@ -324,8 +336,16 @@ selection. The summary and the first 20 violations are also logged, which is
 what a headless run reports. A logged violation is worded by
 `signex_drc::findings` (`messages_line`, `describe`), the same words as a
 `check_drc` finding, with lengths divided into mm so a round value reads
-round (`0.2`, #2334). A report is marked stale when the board's revision
-moved after it.
+round (`0.2`, #2334). A part outside its room is named by the part and the
+room, and a height or 3D body finding by its parts, in both (#3058). A
+report is marked stale when the board's revision moved after it.
+
+The DRC panel's four count tiles are clearance, short, unconnected and
+keepout. Any other kind found (a part outside its room, a component height,
+a 3D body clearance, a size rule) is counted in an "other" tile under the
+four, one tile wide, which filters the list like the others (#3058). It is
+drawn only when there is such a finding, so a board without one shows the
+four of mockup row 88.
 
 ## Waivers
 
@@ -429,8 +449,7 @@ many keepouts make it slow.
 
 ## Not checked yet
 
-Zone clearance (#2216), copper with no net (net 0 is skipped, like in the
-ratsnest, also against the board edge), clearance between copper and holes
+Zone clearance (#2216), clearance between copper and holes
 (the rule language parses it), region-scoped rules (v2) and the board
 setup's minimum width and via sizes. The base rules of #2435 measure
 approximately where `DRC_RULES.md` says so (a part's silkscreen texts, a

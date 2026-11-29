@@ -158,8 +158,14 @@ pcb-board-grid-origin-y = Origin Y
 pcb-board-grid-new-name = Grid { $number }
 # The undo step of a guide, grid, sheet or naming edit (#2374).
 pcb-board-options-undo = Board options
+# The undo step of a layout plan change (#2942).
+pcb-board-layout-plan-undo = Layout plan
 # $why says why a board option was not changed.
 pcb-board-options-refused = Board option not changed: { $why }
+# The undo step of the board's teardrop rule (`set_teardrop_rule`).
+pcb-board-teardrop-rule-undo = Teardrop rule
+# The undo step of a pad's own teardrop setting (`set_pad_teardrop`).
+pcb-board-pad-teardrop-undo = Pad teardrop
 
 # Guide Manager: lines on the board that snapping can follow.
 pcb-board-section-guides = Guide Manager
@@ -197,7 +203,13 @@ pcb-board-materials-tip = Solder mask, silkscreen, surface finish, copper weight
 # Grid and Guide Manager cards (#2386).
 pcb-board-more = ⋯
 pcb-board-more-tip = More actions
-pcb-board-edit = Edit
+# A grid card's ⋯ menu: Color steps to the next color, Origin shows Origin X
+# and Y, Properties shows the name and the origin (#2600).
+pcb-board-grid-properties = Properties
+pcb-board-grid-color = Color
+# The caption under the grid cards: the order is the priority.
+pcb-board-grid-priority = Priority follows the order: the top grid wins where grids overlap, the board's own grid is last. Drag a card by its handle to reorder; color, origin and Properties are in its ⋯ menu.
+pcb-board-grid-drag-tip = Drag to change the priority
 pcb-board-move-up = Move Up
 pcb-board-move-down = Move Down
 pcb-board-grid-parts = Parts
@@ -227,3 +239,6 @@ pcb-board-health-findings = { $count ->
     [one] 1 finding
    *[other] { $count } findings
 }
+# A `layout_plan_get`, `layout_plan_set` or `layout_plan_status` run that
+# answered nothing; $why is the reason in words.
+pcb-board-layout-plan-refused = Layout plan not read or changed: { $why }

@@ -11,14 +11,18 @@ use signex_types::schematic::SchematicSheet;
 use thiserror::Error;
 
 pub mod assembly;
+pub mod block_diagram;
 pub mod board_report;
 pub mod bom;
+pub mod cross_ref;
 pub mod erc;
 mod expression;
 pub mod fab;
 pub mod field_value;
+pub mod font_file;
 mod markup_escape;
 pub mod netlist;
+pub mod parameter_csv;
 pub mod pdf;
 pub mod preview;
 mod reference_display;
@@ -28,20 +32,28 @@ pub mod template;
 pub mod variant_fit;
 
 pub use assembly::{AssemblyDrawing, AssemblyInk, AssemblyMark, assembly_drawing, assembly_ink};
+pub use block_diagram::{
+    BlockDiagramDrawing, BlockDiagramFormat, BlockDiagramLook, BlockMark, block_diagram_drawing,
+};
 pub use board_report::{
     BoardReport, BoardReportKind, ReportCell, ReportColumn, ReportSide, board_report,
 };
 pub use bom::{
     BomColumn, BomError, BomExporter, BomFormat, BomGrouping, BomIssueSeverity, BomMetadata,
     BomOptions, BomOutput, BomRow, BomRule, BomRuleOptions, BomTable, BomValidationIssue,
-    BomValidationReport, rollup,
+    BomValidationReport, ComputedCell, ComputedColumn, ComputedIssue, rollup,
 };
+pub use cross_ref::{CrossRefTarget, PortCrossRefs, cross_ref_text};
 pub use erc::{
     ErcReportError, ErcReportExporter, ErcReportFormat, ErcReportOptions, ErcReportOutput,
     ErcReportRow, ErcReportRuleSet, ErcReportSeverity, report as erc_report,
 };
 pub use field_value::{ShownValue, ValueScope, sheet_context, shown_value};
 pub use netlist::{NetlistExporter, NetlistFormat, NetlistOptions, NetlistOutput};
+pub use pdf::block_diagram::{
+    BlockDiagramPage, BlockDiagramPdfOptions, BlockDiagramPdfOutput, BlockDiagramPdfText,
+    BlockDiagramTable, BlockDiagramTableRow, block_diagram_pdf, block_diagram_pdf_pages,
+};
 pub use pdf::board::{
     BoardLayerSet, BoardPdfError, BoardPdfOutput, BoardPdfPage, BoardPrintOptions, BoardPrintPages,
     BoardPrintScale, BoardPrintText, board_pdf,
@@ -50,19 +62,24 @@ pub use pdf::{
     ColourMode, MAX_PAGE_EDGE_MM, MAX_SCALE_PERCENT, MIN_CUSTOM_EDGE_MM, MIN_PRINTABLE_MM,
     MarginEdge, MarginUpdate, Margins, PageRange, PageSetupError, PageSize, PageSizeKind,
     PartBookmarkOrder, PdfExporter, PdfLayer, PdfLayerVisibility, PdfOptions, PdfOutput, PdfScale,
-    PdfScaleMode, SchematicPalette, Watermark, WatermarkPages, WatermarkPlacement, WatermarkText,
-    check_page_range, parse_custom_edge_mm, parse_mm, parse_percent,
+    PdfScaleMode, PdfTableLink, SchematicPalette, Watermark, WatermarkPages, WatermarkPlacement,
+    WatermarkText, check_page_range, parse_custom_edge_mm, parse_mm, parse_percent,
+    pdf_table_links, printed_sheet_numbers, printed_sheet_paths,
 };
 pub use preview::{
-    MAX_PREVIEW_EDGE_PX, PreviewOptions, PreviewPage, PreviewPageInfo, PreviewRasterizer,
-    preview_raster_size,
+    MAX_PREVIEW_EDGE_PX, PreviewOptions, PreviewPage, PreviewPageInfo, PreviewRasterizer, SheetPng,
+    encode_png, png_resolution_capped, preview_raster_size,
 };
 pub use reference_display::show_board_references;
 pub use substitution::{SubstitutionContext, resolve, resolve_text};
+pub use svg::block_diagram::block_diagram_svg;
 pub use svg::board::{AssemblySvgOptions, assembly_svg};
 pub use template::{Template, TemplateError, TemplateId, TitleBlockField};
 pub use variant_fit::{
-    VariantMatrix, VariantRow, is_fitted, part_is_fitted, project_fit, variant_matrix,
+    ChannelFit, CompareProblem, ComparedPart, DrawnValueMap, DrawnValues, MatrixChannels,
+    PartChange, PartInVariant, PlacedFits, RowChannel, VariantComparison, VariantMatrix,
+    VariantRow, drawn_symbol, is_fitted, not_fitted_symbols, part_is_fitted, placed_part_fitted,
+    project_fit, variant_matrix, variant_matrix_in_channels, variant_value,
 };
 
 /// The universal exporter trait — one impl per output format.

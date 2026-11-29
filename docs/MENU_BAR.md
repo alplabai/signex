@@ -20,7 +20,10 @@ shortcut typed there does. Only some ids act on that window's own document:
 Save, Save As, Print, Close Document and the tab steppers, Undo and Redo, and
 the commands that send a canvas event (Fit All). Cut, Copy, Paste, Delete,
 Select All, Find, the Place rows, Zoom In / Out and AutoFocus still act on the
-main window's active tab, as their shortcuts do.
+main window's active tab, as their shortcuts do. Every board Tools row (Via
+Stitching, Add and Remove Teardrops, Gloss, Board Shape, Keepout, Arrange),
+Repour Selected, Repour All and the two Tune rows edit the board an undocked
+board window shows, never the main window's (#2629).
 
 A menu click that cannot run is not silent: `run_menu_command` logs a command
 the window cannot act on to the Messages panel ("Menu: <id> did nothing:
@@ -93,7 +96,12 @@ greyed.
   Check. See `SCHEMATIC_TABLES.md`.
 - Compare Board with Schematic… (`compare_board_with_schematic`, see
   [below](#project-compare-board))
+- Design Notebook ▸ Open Design Notebook, Generate from Project… (see
+  [below](#project-design-notebook))
 - Project Options... (greyed with no project, like Close Project)
+- Design Checklist (`open_design_checklist`, #1291, mockup row 206): the
+  project's checklist as a document tab, greyed with no project open. See
+  [DESIGN_CHECKLIST.md](DESIGN_CHECKLIST.md).
 - Close Project
 
 **Tools ▸ Annotation** (top of Tools, then Tools ▸ Reports, then a
@@ -121,8 +129,10 @@ PDF pages are Board Print / PDF's Assembly Drawing sets. Rules:
 `BOARD_OUTPUT.md`.
 
 **View ▸ Window** (the last entry of View, after the panel rows and a
-separator): Tile Horizontally, Tile Vertically, Untile (see
-[below](#window-tile)), a separator, the Layouts submenu (mockup row 166, see
+separator): Tile Horizontally, Tile Vertically, Tile Grid, Untile (see
+[below](#window-tile) and [Panes](#panes)), Split Right, Split Down, Open
+Second View (mockup row 207, see [below](#window-split)), a separator, the
+Layouts submenu (mockup row 166, see
 [below](#window-layouts)), and Close All Documents (see
 [below](#tools-library-editor)). Their built-in keys are unchanged.
 
@@ -142,17 +152,35 @@ greyed with no project open; see [DRC_RULES.md](DRC_RULES.md#rules-manager), #23
 then, after a separator, Create Sheet Symbol From Sheet... and Synchronize
 Sheet Entries and Ports..., greyed with no sheet in view (see
 [Bottom-up hierarchy](#bottom-up-hierarchy), #1276). **File ▸ New** has Schematic (`new_schematic_sheet`) and PCB
-(`new_pcb_document`), each opening its setup dialog (#2232). **File ▸
+(`new_pcb_document`), each opening its setup dialog (#2232), and Block
+Diagram (`new_block_diagram`, mockup row 171, #2796): an empty `.snxblk`
+named after the project, in its folder, opened unsaved; greyed with no
+project open. **File ▸
 Import** adds DXF to Current Layer... (`import_dxf`) and DXF as Board
 Outline... (`import_dxf_outline`), greyed without a board in view; each asks
 for the file and imports it as one undo step (#2410, see
-[BOARD_IMPORT_AND_REUSE.md](BOARD_IMPORT_AND_REUSE.md)). **File ▸
+[BOARD_IMPORT_AND_REUSE.md](BOARD_IMPORT_AND_REUSE.md)). Library…
+(`import_library`, also in the command palette as "import library") sits
+after the project import row and is always enabled: it opens the Import
+Library dialog, which turns a library made in another tool into a native
+library through an installed library converter (mockup row 211, #3117; see
+[LIBRARY_CONVERTER_CONTRACT.md](LIBRARY_CONVERTER_CONTRACT.md)). **File ▸
 Export** has PDF…, Export BOM… (the BOM export dialog, named by its result,
-greyed without a schematic; mockup row 112, Caner 2026-11-20) and STEP 3D
-Model….
+greyed without a schematic; mockup row 112, Caner 2026-11-20), STEP 3D
+Model… and Design Notebook PDF… (see
+[Project ▸ Design Notebook](#project-design-notebook)).
 Project tree actions with no menu message or command id (add or remove a
 document, Enable Version Control, History, Validate Project) stay in the tree's
 context menu; the menu gets no stub for them.
+
+## Extension rows {#extension-rows}
+
+A binary built on `signex-app` can install extensions that add rows (#2495,
+`docs/EXTENSION_API.md`, "Menu bar and Active Bar rows"). Each one goes at the
+end of its root menu, after every built-in row and below one separator, and
+runs the extension's own `ext.<name>.` command through `dispatch_command` like
+any command row. The Community binary installs none, so its bar and
+`menu_bar.golden.tsv` are the built-in rows alone.
 
 ## Rows that name a different command {#own-action}
 
@@ -244,7 +272,7 @@ because the command picks the direction (`DECISIONS.md`, 2026-11-10). Use
 fields. Properties has no standing note: it warns through the designator
 mismatch callout, with its Update PCB button (`DECISIONS.md`, 2026-11-23).
 
-## Tools ▸ Repour Selected, Repour All {#tools-repour}
+## Tools ▸ Repour Selected, Repour All, Unfill Selected {#tools-repour}
 
 Right after Re-Annotate Board, Tools ▸ Repour Selected and Repour All run
 `repour_selected` and `repour_all` (#2216) on the board in view, greyed while
@@ -252,6 +280,12 @@ no PCB is open. Both fill the board's polygon pours again and say in Messages
 how many pours, pieces of copper and removed islands they came to; Repour
 Selected reports the selected pours and says so when none is selected.
 Rules in `docs/PCB_TOOLS.md`, "Repour".
+
+Tools ▸ Unfill Selected, right after Repour All (#2506, DECISIONS
+2026-11-25), runs `unfill_selected` on the board in view, greyed while no
+PCB is open: the selected pours keep their outline and hold no copper until
+the next Repour, as one undo step, and with no pour selected Messages says
+to select one. Rules in `docs/PCB_TOOLS.md`, "Polygon Pour".
 
 Tools ▸ Polygon Manager..., after them, runs `polygon_manager` (mockup row
 178): it opens the board's Polygon Manager tab, or focuses the one that is
@@ -331,6 +365,33 @@ Footprint mismatches start skipped. Apply asks first when a chosen
 row deletes from the board, then runs the PCB side as one board undo step
 and the schematic side as one undo group. Rows, defaults and Apply:
 [UPDATE_PCB.md](UPDATE_PCB.md#compare-board-with-schematic).
+
+## Project ▸ Design Notebook {#project-design-notebook}
+
+A project has one Design Notebook, `notebook/design.snxnbk` (mockup row 195).
+These rows and commands reach it; all are in the palette. Only the badges
+toggle has a default key, `B` in Signex Standard (Classic keeps `B` for
+Place Bus):
+
+| Row | Command | Greyed |
+|---|---|---|
+| Project ▸ Design Notebook ▸ Open Design Notebook | `open_design_notebook` | with no project open |
+| Project ▸ Design Notebook ▸ Generate from Project… | `generate_design_notebook` | with no project open |
+| File ▸ Export ▸ Design Notebook PDF… | `export_notebook_pdf` | with no project open |
+| View ▸ Notebook Badges, after AutoFocus, checked while the badges show | `toggle_notebook_badges` | with no sheet in view |
+
+Each acts on the project of the active document, else the active project,
+by the same rule as Design ▸ Rules. The Projects tree reaches the same
+notebook for the project it is on: Add New ▸ Design Notebook (live since
+the notebook landed; before, a planned row) and a double-click on the
+notebook's row. The row shows under a Notebook group, after PCB, once the
+project probe finds the file; a notebook that was never saved has no row.
+A palette search for "notebook" or "wiki" finds `open_design_notebook`:
+"Wiki" is the old dock panel's name (mockup row 60b). Open Design Notebook
+and Notebook Badges are window-only, so a headless run is refused with a
+reason; `generate_design_notebook` and `export_notebook_pdf` also run
+headless with operands (`docs/DESIGN_NOTEBOOK_GENERATE.md`,
+`docs/NOTEBOOK_PDF.md`). Each request is also said in Messages.
 
 ## Board Properties: designator and value {#board-properties}
 
@@ -457,8 +518,10 @@ Watermark, PDF Layers and Bookmarks (#1298) carry a NEW pill on their
 headings (mockup row 168). "Print a watermark" and "Write PDF layers" are
 toggle switches heading their sections. "Print a watermark" is off by
 default; on, it prints DRAFT, CONFIDENTIAL or a custom text at the chosen
-opacity and angle (0, 45, 90 or typed), in a fixed red (#C0392B, shown as a
-swatch; the dialog has no colour picker), on every page or the first only,
+opacity and angle (0, 45, 90 or typed), in the chosen colour (#2609: four
+quick swatches, the default red #C0392B, a neutral grey, black and white,
+then a field for any `#RRGGBB` code; the colour is remembered for the
+document with its page setup, for the session), on every page or the first only,
 optionally with a "Rev · date" line in English (the revision from the title
 block, the date of the export). The page preview draws it where the PDF
 prints it; switched off, its settings are kept for when it is on again.
@@ -470,7 +533,12 @@ watermark prints. Bookmarks: one per sheet, one per part (grouped by sheet or
 A–Z) and one per net (the nets information the PDF has always carried; it is
 no longer also under Bookmarks and Nets). Part bookmarks follow "One bookmark
 per part" only; Bookmarks and Nets has no Include Component Parameters box
-any more, because the exporter writes no parameter rows yet.
+any more, because the exporter writes no parameter rows yet. The PDF carries
+links (#1298): ports, sheet symbols, global labels, web datasheets and text
+links, as set out in `PDF_EXPORT.md`, "Links"; the dialog has no switch for
+them. The palette names the sheet export `export_schematic_pdf`; headless it
+writes the named sheet's pages with the watermark and links its operands ask
+for.
 
 On a board (#2402) both rows are live and open Board Print / PDF instead: the
 layer sets, one page per set or one composite page, the bottom side mirrored,
@@ -510,6 +578,20 @@ AltGr+S types a character, that key types it and Save All is reached from the
 File menu. The row and the key are off when nothing is unsaved
 (`CommandContext::has_dirty_documents`). It reports "Save All: saved N
 item(s)" or the failures in the Messages panel.
+
+## File ▸ Save Project As… {#file-save-project-as}
+
+Save Project As… (`save_project_as`, #2908) sits right after Save All, before
+the separator above Library; the File menu had no Save Project row to follow,
+so it goes after the last Save row. It is greyed with no project open
+(`Needs::OpenProject`) and no keymap preset binds it. It opens the Save Project
+As dialog on the active document's project (else the first open one): the New
+Project name and location fields, the `.snxprj` the copy lands on, and Save
+copy. The copy always goes in its own folder, `<location>/<name>/`; a folder
+that exists and is not empty, or a place inside a project, is refused as New
+Project refuses it. The same dialog opens from the Save Failed card of a
+project written by a newer build and from the Close Project and Exit prompts
+that list one. What the copy holds: [PROJECT_SETUP.md](PROJECT_SETUP.md#save-project-as).
 
 ## Place ▸ Sheet Entry, Tools ▸ Library Editor, View ▸ Window ▸ Close All Documents {#tools-library-editor}
 
@@ -558,7 +640,12 @@ buttons (`menu_bar/model/sheet_place.rs`):
   Round Rectangle, Polygon, Bezier, Table, then the **Dimension** submenu
   (Linear, Aligned); Graphic. Bezier (`draw_bezier`) went live and Table
   (`place_table`), Linear (`place_linear_dimension`) and Aligned
-  (`place_aligned_dimension`) were added with #1267 / #1300.
+  (`place_aligned_dimension`) were added with #1267 / #1300. Graphic...
+  (`place_graphic`) went live with #1116: it asks for an image file and puts
+  the image on the cursor (`docs/SCHEMATIC_IMAGES.md`); the label is
+  unchanged. Elliptical Arc (`draw_elliptical_arc`), Ellipse
+  (`draw_ellipse`) and Round Rectangle (`draw_round_rectangle`) went live
+  with #1267.
 
 A live row runs its catalog command, the one the Active Bar's row names, and
 is gated by it (`Needs::Schematic`: greyed without a sheet). Its shortcut is
@@ -590,7 +677,7 @@ Rows added by #2416, each a catalog command greyed without a sheet:
 ## Place on a board {#place-board}
 
 Place follows the document in view (#2360). While the window shows a board
-(`CommandContext::pcb.shown`), it lists the board's tools: Component, Pad,
+(`CommandContext::pcb.shown`), it lists the board's tools: Component..., Pad,
 Via, Interactive Routing, Track, Arc, Fill, Solid Region, Polygon Pour,
 String, Dimension, Keepout and Room (`place_board_room`, #2457), the
 Graphics submenu (Line, Arc, Full Circle,
@@ -599,13 +686,14 @@ Graphics group), then Board Sketch (`board_sketch`, the same command as
 Design ▸ Board Sketch and the PCB Active Bar's button). Every other tab keeps
 the sheet's Place rows.
 
-The rows come from one table, `app/pcb_tools.rs` (`BoardPlaceTool::state`),
+The rows come from one table, `app/pcb_tools.rs` (`BoardPlaceTool::command`),
 which the PCB Active Bar builds its buttons from (#2352), so the two surfaces
-run and grey the same set. A live tool (#2373) is a command row that runs the
-same command as its Active Bar button and arms the tool on the board in view;
-see "Board placement tools" in `docs/PCB_TOOLS.md`. A tool the board editor
-cannot run yet is an `ItemState::Placeholder` whose `reason` is its tooltip
-("Place Component: not available on boards yet").
+run the same set. Each tool (#2373) is a command row that runs the same
+command as its Active Bar button and arms the tool on the board in view;
+Component... (`place_board_component`, #2505) opens the part picker instead
+and the pick goes on the cursor; its row carries the ellipsis as on a sheet,
+while the Active Bar row reads "Component" (Caner, 2026-11-25). See "Board placement tools" in
+`docs/PCB_TOOLS.md`. No board tool is a greyed placeholder any more.
 
 The golden fixture marks the sheet's Place rows `-` in the `pcb` column: that
 variant's bar does not have them. `menu_bar/testdata/menu_bar_place_board.golden.tsv`
@@ -675,6 +763,17 @@ says so. It has no command id and no default key. The panel lists the
 annotation blocks of the project's `notebook/*.snxnbk` files; see
 [NOTEBOOK_ANNOTATIONS.md](NOTEBOOK_ANNOTATIONS.md).
 
+## View ▸ Notebook Badges {#view-notebook-badges}
+
+A toggle row (`toggle_notebook_badges`, mockup row 197) after AutoFocus: it
+shows or hides the Notebook badges on every sheet and is checked while they
+show, which they do by default. It is greyed with no sheet in view, as the
+Design Notebook rows table above says; the catalog gives the command the
+same rule (`RequiresDocument(Schematic)`), so the command palette greys it
+too. B in the Signex Standard
+profile, on a schematic; Classic keeps B for Place Bus. See
+[NOTEBOOK_ANNOTATIONS.md](NOTEBOOK_ANNOTATIONS.md), "Notebook badges".
+
 ## Tools ▸ Repair Pin Junctions {#tools-repair-pin-junctions}
 
 Right after Assign Footprints, Tools ▸ Repair Pin Junctions runs
@@ -689,6 +788,20 @@ a junction", and that row has a Repair Pin Junctions link. The link carries the
 sheet the row names (`diagnostics::MessageLink`): it brings that sheet's tab to
 the front and repairs it, whatever sheet is in view; a sheet closed since is
 refused with a notice (`panels::messages_row::row_action`).
+
+## Tools ▸ Attach STEP Model… {#tools-attach-step-model}
+
+Above Document Options, Tools ▸ Attach STEP Model… runs `footprint_attach_step`
+(#3132; maintainer decision 2026-11-27, `DECISIONS.md`): greyed without a
+footprint editor in front (`Needs::FootprintEditor`), it opens the STEP file
+dialog of the footprint being edited. The file is read on a worker
+(`app/dispatch/library/step_model.rs`); a file that is not `.step` / `.stp`
+with a STEP header, or is over the model limit (`MAX_MODEL_BYTES`), is not
+attached and Messages names it and says why. The rest is embedded in the
+footprint file's `[[models]]` section as one undo step and the tab turns
+dirty. Attach STEP… in the footprint Properties panel's 3D model section
+(`PanelMsg::FpModel`) sends the same message
+(`step_attach::StepModelMsg::AttachRequested`).
 
 ## View ▸ Net Inspector {#view-net-inspector}
 
@@ -778,6 +891,18 @@ and is never greyed. The panel lists every catalog command the session ran,
 from the GUI, the CLI and the agent socket; see
 [COMMAND_LOG.md](COMMAND_LOG.md).
 
+## View ▸ Extensions {#view-extensions}
+
+A submenu after the built-in panel rows, before the separator that ends them
+and the Window submenu (#2495). It shows only when an installed extension
+added a dock panel: one row per extension panel, titled by the extension's own
+message, which opens (or reveals) that panel and carries a check mark while it
+is open, like the other panel rows (`MenuMessage::OpenExtensionPanel`, not a
+catalog command, so no key). With no extension panel installed, View is the
+built-in menu row for row; the Community build installs none. The panels are
+also in the status bar's Panels list. See
+[EXTENSION_API.md](EXTENSION_API.md), "Dock panels".
+
 ## Tools: board edits {#tools-board-edits}
 
 Seven rows under Net Inspector (#2408, #2409) edit the board in view, each
@@ -865,6 +990,128 @@ monitor's full size, not its work area, so the tiles cover the whole monitor.
 Tile is greyed when it has neither to do. The Messages panel names how many
 documents or windows were arranged.
 
+## View ▸ Window ▸ Split {#window-split}
+
+Mockup row 207 (#1307). The main window's document area splits into panes
+that hold tabs, beside Tile's one pane per document.
+
+- **Dragging a tab onto the document area.** Past the tab strip's drag
+  threshold, a tab held over the outer quarter of the document area (left,
+  right, top or bottom) fills the half that would receive it with
+  `accent-soft` and a 2 px accent border, named "Split right · <tab>" (or
+  "Second view · <tab>" while Ctrl is held). Letting go there splits; the
+  middle draws nothing and keeps the tab where it is.
+- **What a drop does** (decided as drawn): the document moves into a new
+  pane on that edge, which takes the focus; every other tab stays in the
+  pane it was in. With Ctrl held (Cmd on macOS) it opens a second view
+  instead: the document stays where it was and shows in the new pane too.
+  Moving the only tab of the main window is refused (its pane would be
+  empty); a second view of it is not.
+- **Panes.** A tab no pane lists sits in the first pane, so a document
+  opened while split joins it. A pane that is not focused draws the tab it
+  showed last, and a press on it moves the focus there (a second view of the
+  active document only takes the focus). Clicking a tab in the strip moves
+  the focus to the pane holding it. Up to four panes, all in one direction:
+  a drop across them (top or bottom while side by side) is not offered.
+  Closing a pane's last tab removes the pane; one pane left ends the split.
+- **Menu rows and commands.** Split Right (`split_pane_right`) and Split Down
+  (`split_pane_down`) move the active document into a new pane on the right
+  or below; Open Second View (`open_second_view`) opens it on the right as
+  well. Split Right and Split Down share Tile's gate (greyed with fewer than
+  two documents and no undocked window); Open Second View needs a document.
+  A split that cannot be made (across the panes, past four, the only tab) is
+  said in Messages. Untile merges every pane back into one; Tile Vertically
+  or Tile Horizontally replaces the split with one pane per document. The
+  three commands are on the agent channel with Tile and Untile, answer with
+  the same layout JSON, and are refused with the split's reason.
+- **Kept per project** (decided as drawn). A drop or a pane command keeps
+  the split for the active tab's project, per user, in `prefs.json` under
+  `document_panes`, keyed by the project file:
+  `{"direction": "side_by_side", "panes": [{"id": 0, "tabs": [{"path": "power.snxsch", "page": "schematic"}], "shown": {…}}, …], "rest": 0, "focused": 1, "next_id": 2}`,
+  documents relative to the project folder. Each pane has an id that stays
+  with it while the split lasts (an entry without ids reads them as the
+  panes' places; two panes with one id are refused), so an earlier pane
+  closing never moves the view kept for a later one to another pane. The
+  split comes back, once a
+  session, when two of its panes have a document open again. Untile, or
+  Tile's one pane per document, forgets it; closing the documents does not.
+  An entry this build cannot read is left as it is, and a key it does not
+  know survives a rewrite of its entry. A loose file keeps nothing. The
+  write runs off the UI thread through the ordered preference writer; a
+  failure is said in Messages. Pane sizes after a splitter drag ride in the
+  entry as `"shares"`, whole thousandths per pane (a grid: its first
+  column and first row); equal panes write none.
+- **A tab let go over the canvas.** The canvas takes the pointer's moves and
+  the release while a tab is dragged over it. The drag subscription still
+  hears both (`app/bootstrap/drag_events.rs`): a move updates the drop
+  target, and a release over the document area ends the drag there,
+  splitting when it is over an edge. A release over the tab strip is the
+  strip's own (a reorder).
+- **Not built**: Merge All Panes as its own row and Ctrl+Alt+M (Untile does
+  the merge, DECISIONS 2026-11-26), and Tile Vertically's grouping by
+  document kind (Tile keeps one pane per document, DECISIONS 2026-11-16).
+
+## Panes {#panes}
+
+Mockup row 207 (#1307): how the panes look and what they do, whether made
+by Tile, Tile Grid or a split.
+
+- **Tile Grid** (`tile_windows_grid`, View ▸ Window after Tile Vertically,
+  no default key, Tile's gate). Up to four panes in a grid, two to a row;
+  with three, the third spans the bottom row. Up to four documents get one
+  pane each. With more, one document kind each where it can: the tabs are
+  grouped by kind (sheet, board, library, and so on) in the order the kinds
+  first appear, the largest group is halved while there are fewer than four
+  panes, and the last groups share a pane while there are more. The active
+  tab's pane has the focus, and documents opened later join it. A grid is a
+  split: it is kept for the project as `"direction": "tile_grid"`, a drop on
+  an edge is not offered, and Untile merges it. With undocked windows, Tile
+  Grid also arranges the main window and those windows in a grid on the
+  main window's monitor.
+- **Tab strip.** Each pane has its own strip on top, 26 px: the pane's tabs
+  in strip order and, at the right end, the ⋯ button of the pane menu. The
+  tab the pane draws carries a 2 px line on top, the accent on the focused
+  pane and grey on the others. A press on a tab focuses the pane and shows
+  that tab there. The window's own tab strip stays above the document area.
+- **Pane menu** (⋯): Split Right, Split Down, Move Tab to Other Pane,
+  Untile (Merge All Panes), Close Pane, Sync Zoom with Other Pane and Equal
+  Pane Sizes, greyed as their commands are. A row first focuses its pane,
+  then runs its command, as the palette does. A press outside closes it.
+  - Move Tab to Other Pane (`move_tab_to_other_pane`): the active tab moves
+    to the next pane (the first after the last), which takes the focus. A
+    pane left with no tab closes; refused when one pane would be left.
+  - Close Pane (`close_pane`): the focused pane closes and its tabs join the
+    next pane (the one before, for the last). No document closes. Down to
+    one pane the split ends and the project forgets it, as Untile does.
+  - Sync Zoom with Other Pane (`sync_pane_zoom`): every other pane that
+    shows a sheet or a board takes the focused pane's zoom, about its own
+    centre. Refused when the focused pane shows neither.
+  - Equal Pane Sizes (`equalize_panes`): the panes share the area equally.
+- **Splitters.** The line between two panes drags (a 6 px grip; a grid has
+  a column line and a row line); each pane keeps at least 80 px. A double
+  click makes the panes equal. The sizes are kept with the project's split.
+- **Each pane keeps its own view.** The focused pane draws on the main
+  canvases and every other pane on a canvas of its own. When the focus moves
+  to another pane, the main canvas takes that pane's pan and zoom, and the
+  pane left behind keeps the view it had. Two views of one sheet also keep
+  their own selection.
+- **Docks follow the focused pane.** Properties, Messages and the other
+  panels show the focused pane's document and, for two views of one sheet,
+  that view's selection.
+- **Cross probe across panes.** While Cross Select Mode is on, what the
+  focused pane has selected is outlined in every other pane on the other
+  side: a part on the sheet outlines its footprint on a board pane, a
+  footprint or a net on the board outlines its symbol or members on a sheet
+  pane. The outline is drawn again only when the selection, the panes or the
+  board change.
+- **Hover preview.** Hovering Tile Horizontally, Tile Vertically or Tile
+  Grid shows a card beside the row: "Tile Vertically · 4 open documents",
+  the panes in their arrangement with the names of the documents each would
+  receive, and what the arrangement does. The native macOS menu shows none.
+- **Commands.** All five are GUI only, in the palette and on the agent
+  channel; they answer with the layout JSON (see `docs/AGENT_SOCKET.md`) and
+  are refused with the pane's reason.
+
 ## View ▸ Window ▸ Layouts {#window-layouts}
 
 Workspace layouts (mockup row 166), between the tiling rows' separator and Close All
@@ -915,7 +1162,11 @@ tools…" row whose tooltip names them.
 Part Actions holds Open Datasheet, Edit Symbol and Change Component, then
 Autoplace Fields and Copy Attributes (#1667), live with one placed part
 selected. Copy Attributes copies the object at the point the menu was opened
-over, else the selected part. Sheet Actions holds Open Child Sheet, Create Sheet
+over, else the selected part. Swap Pins and Swap Gates (#1261) follow: Swap
+Pins is live when the clicked pin of the selected part has one other pin in
+its swap group, Swap Gates with two units of one part selected, or one unit
+whose gate swap group has one other gate placed on the sheet (see
+`docs/PCB_TOOLS.md`, "Pin and gate swap"). Sheet Actions holds Open Child Sheet, Create Sheet
 From Sheet Symbol, Sync Sheet Pins and Synchronize Sheet Entries and Ports...,
 live with a sheet symbol selected, then Create Sheet Symbol From Sheet... and
 Number Schematic Sheets (#1276). When the symbol's file is missing, Open Child
@@ -925,9 +1176,13 @@ the file (#2847).
 
 In variant: <name> (mockup row 62) names the project's active variant, Base
 when none is, and shows only when the project defines a variant. Its flyout is
-headed "<part> in <variant>" for one selected part. Fitted, Not fitted,
-Alternate part… and Edit value for this variant… are greyed with a "Planned"
-tooltip: changing a part's fit, part or value in one variant is not built.
+headed "<part> in <variant>" for one selected part. On a repeated sheet Fitted
+and Not fitted set this channel's copy or every channel's (#2662); on a sheet
+that is not repeated they are greyed with a "Planned" tooltip. Alternate…
+opens the Alternate part picker and Edit value for this variant… a popover on
+the part (mockup rows 208, 209; `docs/PROJECT_TAB.md`, "Alternate part and
+variant value on the canvas"); both are greyed in Base, without one part
+selected, and on a repeated sheet before a compile, each saying why.
 Show in Variant Manager opens the project's tab on its Variants section; New
 variant… opens it and adds the first free "Variant N" from Base with its name
 open for typing, as the section's `+` does.
@@ -950,7 +1205,10 @@ missing declared page no symbol places does not stop it, and keeping the net
 names rewrites nothing and is not stopped. Its Paste puts every copy on the cursor and one click places them as one undo
 step; Esc cancels. A headless run of `smart_paste` places the copy at once
 beside the sheet's content, as before; it keeps the copied net names, so an
-unread sheet does not stop it. Duplicate keeps its fixed offset.
+unread sheet does not stop it. With operands (`at`, `delta`, `copies`,
+`designators`, `nets`, `net_pattern`, `net_start`, #2665) it places the
+dialog's choices at once instead, with the dialog's checks; see
+[CLI.md](CLI.md#smart-paste). Duplicate keeps its fixed offset.
 
 ## Bottom-up hierarchy {#bottom-up-hierarchy}
 
@@ -1004,8 +1262,9 @@ what each will do:
 Every other menu row runs a command (#2247). The only greyed tool rows are the
 planned tools of Place on a sheet and on a board, each with its reason.
 
-Place on a sheet has six planned commands (#2415; Bezier left the list with
-#1267 and Parameter Set with #1489), greyed with the planned
+Place on a sheet has two planned commands (#2415; Bezier, Elliptical Arc,
+Ellipse and Round Rectangle left the list with #1267, Parameter Set with
+#1489 and Graphic... with #1116), greyed with the planned
 tooltip in every state until their tools are built
 (`menu_bar/model/sheet_place.rs`, `active_bar::PLANNED_TOOLS`). The three
 harness rows went live with the harness tools (#1280, see
@@ -1015,10 +1274,6 @@ harness rows went live with the harness tools (#1280, see
 |---|---|---|
 | Ports & Connectors | Device Sheet Symbol | `place_device_sheet_symbol` |
 | Ports & Connectors | Reuse Block... | `place_reuse_block` |
-| Graphics | Elliptical Arc | `draw_elliptical_arc` |
-| Graphics | Ellipse | `draw_ellipse` |
-| Graphics | Round Rectangle | `draw_round_rectangle` |
-| Graphics | Graphic... | `place_graphic` |
 
 Each one is the row of a planned Active Bar tool. It is not a
 `stub()` row: it names its catalog command and goes live when that tool is
@@ -1109,6 +1364,11 @@ selected; Cut also needs no selected footprint to be locked. Paste and Paste
 Special are live once board objects were copied. Select All is live on any
 board and selects every footprint, track and via on a shown layer.
 
+On a footprint editor tab (#3233) Select All and Deselect All, from the Edit
+menu or their keys, run the footprint canvas menu's Selection ▸ rows: Select
+All selects every pad, Deselect All clears the editor's selection. The keys
+are the ones the active keymap binds and the canvas menu shows.
+
 Paste puts the copy on the pointer, on the board grid, and a click places it;
 Esc or a right-click drops it. Paste Special and Duplicate place the copy at
 once, shifted from where it was copied. Each edit is one undo step, and the
@@ -1154,6 +1414,12 @@ no undo step and does not mark the board dirty; a board opened into a tab
 starts at 0°. In an undocked PCB window the rows, the palette, the keys and
 its own status bar act on that window's board and leave the main window's as
 it is. See `docs/DECISIONS.md` (2026-11-12).
+
+View ▸ Home View (`home_view`, mockup row 194) sits after Fit All. It does
+what the Home button left of the canvas zoom pill does: on a board, rotation
+0°, Flip off, then Fit; on a sheet, Fit. It is live with a sheet or a board in
+view, acts on the main window, and has no default key. See
+`docs/PCB_TOOLS.md`, "Orientation tile and Home View".
 
 Two View rows come from the layer tab menu (#2394): Show Layer Numbers
 (`toggle_layer_numbers`) under Show All Layers, a per-user setting of the

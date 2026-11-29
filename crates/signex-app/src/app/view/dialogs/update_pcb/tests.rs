@@ -1,6 +1,6 @@
 //! The Update PCB dialog builds in every phase, its marks are drawn glyphs
 //! and its ticks the solid-accent tri-state box (mockup rows 81, 82); the
-//! panels' mixed checkbox keeps the Graphite soft accent (#1312).
+//! panels' mixed checkbox is drawn on the `selected` fill (#1312, #3245).
 
 use iced::Background;
 use signex_types::theme::{ThemeId, theme_tokens};
@@ -72,6 +72,7 @@ fn the_table_builds_with_problems_under_every_filter() {
             ),
         ],
         notes: Vec::new(),
+        pad_locks: Vec::new(),
     };
     let filters = [
         None,
@@ -95,23 +96,31 @@ fn the_table_builds_with_problems_under_every_filter() {
     }
 }
 
-/// The panels' form_look mixed checkbox keeps the Graphite soft accent
-/// (#1312). This dialog's group box is `tick_box`, pinned below.
+/// The panels' form_look mixed checkbox (#1312) is drawn on the `selected`
+/// fill and ink of the theme's Selected-option look, with the accent
+/// hairline (#3245). This dialog's group box is `tick_box`, pinned below.
 #[test]
-fn a_mixed_group_box_is_drawn_on_the_soft_accent() {
+fn a_mixed_group_box_is_drawn_on_the_selected_fill() {
+    use crate::styles::selected_look::with_selected_look;
+    use signex_types::theme::SelectedSegmentLook;
     for id in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
-        let t = theme_tokens(id);
-        let theme = crate::app::Signex::id_to_iced_theme(id);
-        let mixed = crate::panels::form_look::mixed_checkbox_style(
-            &theme,
-            Status::Active { is_checked: true },
-        );
-        assert_eq!(
-            mixed.background,
-            Background::Color(tokens::resolve(&t).accent_soft),
-            "{id:?}"
-        );
-        assert_eq!(mixed.border.color, ti(t.accent), "{id:?}");
+        for look in [SelectedSegmentLook::Neutral, SelectedSegmentLook::Accent] {
+            let t = look.apply(id, theme_tokens(id));
+            let theme = with_selected_look(crate::app::Signex::id_to_iced_theme(id), look);
+            let mixed = crate::panels::form_look::mixed_checkbox_style(
+                &theme,
+                Status::Active { is_checked: true },
+            );
+            let r = tokens::resolve(&t);
+            assert_eq!(
+                mixed.background,
+                Background::Color(r.selected),
+                "{id:?} {look:?}"
+            );
+            assert_eq!(mixed.icon_color, r.selected_ink, "{id:?} {look:?}");
+            assert_ne!(mixed.background, Background::Color(r.accent_soft), "{id:?}");
+            assert_eq!(mixed.border.color, ti(t.accent), "{id:?}");
+        }
     }
 }
 
@@ -163,6 +172,7 @@ fn the_redesign_builds_with_every_problem_and_filter() {
             reference: "J4".into(),
             footprint: uuid::Uuid::nil(),
         }],
+        pad_locks: Vec::new(),
     };
     let filters = [
         None,
@@ -171,7 +181,7 @@ fn the_redesign_builds_with_every_problem_and_filter() {
         Some(RowFilter::Action(RowAction::Change)),
     ];
     for theme in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
-        app.document_state.panel_ctx.tokens = theme_tokens(theme);
+        app.document_view.panel_ctx.tokens = theme_tokens(theme);
         for (n, filter) in filters.into_iter().enumerate() {
             let mut state = UpdatePcbState::new(
                 project,
@@ -199,9 +209,7 @@ fn back_annotate_and_reannotate_build_in_both_themes() {
     use signex_engine::pcb::designators::{
         Kept, KeptReason, ReannotateOptions, ReannotatePlan, Rename,
     };
-    use signex_engine::pcb::eco::{
-        BackBlock, BackChange, BackChangeList, BackGroup, BackKey, BackRow,
-    };
+    use signex_engine::pcb::eco::{BackChange, BackChangeList, BackGroup, BackKey, BackRow};
     use signex_types::schematic::InstancePath;
     use uuid::Uuid;
 
@@ -233,7 +241,7 @@ fn back_annotate_and_reannotate_build_in_both_themes() {
             schematic: "IND_5050".into(),
         },
         on: false,
-        blocked: Some(BackBlock::FootprintFromBoard),
+        blocked: None,
     };
     let list = BackChangeList {
         revision: 1,
@@ -259,7 +267,7 @@ fn back_annotate_and_reannotate_build_in_both_themes() {
     };
     let (mut app, _t) = crate::app::Signex::new();
     for theme in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
-        app.document_state.panel_ctx.tokens = theme_tokens(theme);
+        app.document_view.panel_ctx.tokens = theme_tokens(theme);
         for ticked in [false, true] {
             let mut state = BackAnnotateState::new(
                 ProjectId::test_id(1),
@@ -453,4 +461,28 @@ fn back_annotate_ticks_a_validated_row_and_says_so_beside_the_pill() {
 fn the_stacked_header_is_taller_than_the_one_line_header() {
     use super::super::header::{DIALOG_HEADER_H, STACKED_HEADER_H};
     const { assert!(STACKED_HEADER_H > DIALOG_HEADER_H) };
+}
+
+/// Exit criterion 3: the net classes from the schematic are one summary
+/// line (no mockup row), worded by count, and nothing when there are none.
+#[test]
+fn the_classes_from_the_schematic_are_one_summary_line() {
+    let i18n = signex_i18n::I18n::en_us();
+    let tokens = theme_tokens(ThemeId::GraphiteLight);
+    assert!(super::schematic_rules::classes_line(0, &i18n, &tokens).is_none());
+    assert!(super::schematic_rules::classes_line(2, &i18n, &tokens).is_some());
+    let line = |count: usize| {
+        signex_i18n::t!(i18n, signex_i18n::ids::UPDATE_PCB_SCHEMATIC_CLASSES, "count" => count)
+            .into_string()
+    };
+    assert!(
+        line(1).starts_with("1 net class from the schematic"),
+        "{}",
+        line(1)
+    );
+    assert!(
+        line(2).contains("2") && line(2).ends_with("net classes from the schematic"),
+        "{}",
+        line(2)
+    );
 }

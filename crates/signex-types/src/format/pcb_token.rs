@@ -54,17 +54,48 @@ pub const SNXPCB_FORMAT_V1_9: &str = "snxpcb/1.9";
 pub const SNXPCB_FORMAT_V1_10: &str = "snxpcb/1.10";
 
 /// Written when the board has a pour cutout (`[[pour_cutouts]]`, #2871), a
-/// dimension with a non-default look ([`super::board_uses_dimension_style`],
-/// #2868), DECISIONS 2026-11-24, or drawn copper: a board drawing or string
+/// dimension with a non-default look or a kind other than aligned
+/// ([`super::board_uses_dimension_style`], #2868, #2507), DECISIONS
+/// 2026-11-24, or drawn copper: a board drawing or string
 /// on a copper layer ([`super::board_has_drawn_copper`], #2883), DECISIONS
+/// 2026-11-25, or an unfilled pour (`Zone::unfilled`, #2506), DECISIONS
 /// 2026-11-25. A build that knows only 1.10 would drop the look keys on
-/// save, has never seen a cutout and does not count drawn copper as copper,
-/// so it opens 1.11 read-only. A board with none keeps its token, byte for
-/// byte.
+/// save, has never seen a cutout, does not count drawn copper as copper and
+/// would flood an unfilled pour, so it opens 1.11 read-only. A board with
+/// none keeps its token, byte for byte.
 pub const SNXPCB_FORMAT_V1_11: &str = "snxpcb/1.11";
 
+/// Written when the board has a layout plan (`[board_options.layout_plan]`,
+/// #2942), a length-matching group (`[[board_options.length_groups]]`,
+/// #2797), a teardrop rule other than the default
+/// (`[board_options.teardrops]`), or a pour with corners other than Sharp
+/// (#2578) or a hatched fill (#2579) (`Zone::has_pour_shape`). A build that
+/// knows only 1.11 would drop the plan, the groups and the teardrop rule on
+/// save, and would fill a shaped pour solid with sharp corners, so it opens
+/// 1.12 read-only. A board with none keeps its token, byte for byte.
+pub const SNXPCB_FORMAT_V1_12: &str = "snxpcb/1.12";
+
+/// Written while the board holds any 1.13 content ([`needs_1_13`]): a build
+/// that knows only 1.12 would lose it on save, so it opens 1.13 read-only.
+/// A board without any keeps its token, byte for byte.
+pub const SNXPCB_FORMAT_V1_13: &str = "snxpcb/1.13";
+
+/// Whether `board` holds content only [`SNXPCB_FORMAT_V1_13`] carries. One rule for
+/// every 1.13 trigger: a board sketch whose linear pattern has a
+/// suppression list (#2688), or whose pour has corners other than Sharp
+/// (#2598).
+fn needs_1_13(board: &PcbBoard) -> bool {
+    board.sketch.as_ref().is_some_and(|stored| {
+        stored.sketch.has_linear_suppression() || stored.sketch.has_pour_corners()
+    })
+}
+
 /// The token a save of `board` writes, from its content, highest need
-/// first: a pour cutout, a dimension look or drawn copper need
+/// first: a board sketch's linear suppression list or pour corners need
+/// [`SNXPCB_FORMAT_V1_13`]; a layout plan, a length-matching group, a
+/// teardrop rule or a shaped pour (corners or hatch)
+/// [`SNXPCB_FORMAT_V1_12`]; a pour cutout, a
+/// dimension look, drawn copper or an unfilled pour
 /// [`SNXPCB_FORMAT_V1_11`],
 /// stack materials [`SNXPCB_FORMAT_V1_10`], a shelved pour
 /// [`SNXPCB_FORMAT_V1_9`], a stackup name, a
@@ -82,8 +113,19 @@ pub fn snxpcb_token(board: &PcbBoard) -> &'static str {
         .as_ref()
         .is_some_and(|s| s.has_materials_data());
     let cutout = board.zones.iter().any(|zone| zone.is_pour_cutout());
+    let unfilled = board.zones.iter().any(|zone| zone.is_unfilled_pour());
     let look = super::board_uses_dimension_style(board);
-    if cutout || look || super::board_has_drawn_copper(board) {
+    let shaped = board.zones.iter().any(|zone| zone.has_pour_shape());
+    let options = &board.options;
+    if needs_1_13(board) {
+        SNXPCB_FORMAT_V1_13
+    } else if shaped
+        || !options.layout_plan.is_empty()
+        || !options.length_groups.is_empty()
+        || !options.teardrops.is_default()
+    {
+        SNXPCB_FORMAT_V1_12
+    } else if cutout || look || unfilled || super::board_has_drawn_copper(board) {
         SNXPCB_FORMAT_V1_11
     } else if materials {
         SNXPCB_FORMAT_V1_10
@@ -105,7 +147,7 @@ pub fn snxpcb_token(board: &PcbBoard) -> &'static str {
 /// `.snxpcb` version policy: a newer minor opens read-only. A save writes
 /// the lowest token its content needs ([`snxpcb_token`]).
 pub const SNXPCB_VERSION: FormatVersion = FormatVersion {
-    current: SNXPCB_FORMAT_V1_11,
+    current: SNXPCB_FORMAT_V1_13,
     readable: &[
         "snxpcb/1",
         "snxpcb/1.1",
@@ -119,6 +161,8 @@ pub const SNXPCB_VERSION: FormatVersion = FormatVersion {
         SNXPCB_FORMAT_V1_9,
         SNXPCB_FORMAT_V1_10,
         SNXPCB_FORMAT_V1_11,
+        SNXPCB_FORMAT_V1_12,
+        SNXPCB_FORMAT_V1_13,
     ],
     newer_minor: NewerMinor::ReadOnly,
     missing: MissingToken::Refused,

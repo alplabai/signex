@@ -79,6 +79,14 @@ on a dirty sheet) checks through `DocumentSaves::drift_of`, which accepts the sa
 fingerprints as the job and refuses with an error naming the reason. Close and
 quit go through the async Save All, which uses the job.
 
+## Symbols and footprints (#3197)
+
+A symbol or footprint container has no baseline: its save merges with the
+file on disk, and only a primitive changed both in the editor and on disk
+stops the save. That stop shows this same card; Overwrite keeps merging the
+siblings and Reload reads the container into a new editor. See
+`library-writes.md`, "Symbol and footprint saves".
+
 ## Boards, bookkeeping and symlinks (#1863, #1865)
 
 PCB saves are compared exactly like sheet saves: opening a board records its

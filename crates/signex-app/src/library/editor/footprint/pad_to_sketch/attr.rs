@@ -109,6 +109,7 @@ pub fn seed_pads_from_sketch_attrs(pads: &mut [EditorPad], sketch: &SketchData) 
         pad.stack.mask_tented_bottom = st.mask_bottom_tented;
         pad.stack.thermal_relief = st.thermal_relief;
         pad.stack.corner_radius_pct = st.corner_radius_pct;
+        pad.stack.thermal = st.thermal;
     }
 }
 
@@ -127,7 +128,9 @@ fn seed_margin(slot: &mut Option<f64>, expr: &Option<String>) {
     }
 }
 
-fn literal_mm(expr: &str) -> Option<f64> {
+/// The millimetres of `expr` when it is a bare number with an optional
+/// unit suffix; `None` for anything that reads a parameter.
+pub fn literal_mm(expr: &str) -> Option<f64> {
     use signex_expr::parse;
     use signex_sketch::expr::eval::{EvalContext, eval};
     if !is_numeric_literal(expr) {
@@ -168,6 +171,7 @@ fn mirror_stack(stack: &mut PadStackOverrides, pad: &EditorPad) {
     stack.mask_bottom_tented = ui.mask_tented_bottom;
     stack.thermal_relief = ui.thermal_relief;
     stack.corner_radius_pct = ui.corner_radius_pct;
+    stack.thermal = ui.thermal;
 }
 
 /// `signex_bake::pad` reads `PadAttr::shape`, so the sketch copy of

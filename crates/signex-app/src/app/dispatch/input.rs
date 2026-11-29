@@ -66,7 +66,9 @@
 //! and [`Claim`] are the shape it would migrate to, so please extend
 //! this module rather than inventing a parallel one.
 
+mod components_table;
 mod key_repeat;
+mod symbol_editor_keys;
 mod text_edit_tab;
 
 use super::*;
@@ -176,9 +178,14 @@ enum InputConsumer {
     ShortcutsSheet,
     /// Tab moves the in-place editor along a part's fields (mockup row 65).
     TextEditTab,
+    /// ↑ ↓ ← → and the place key over the Components table (mockup row 52).
+    ComponentsTable,
     /// Ctrl/Alt+1-8 — the digit is data the keymap profile cannot
     /// express, which is why these stay hardcoded.
     SelectionSlots,
+    /// The key a symbol editor menu row shows runs that row over the
+    /// symbol editor (#2602).
+    SymbolEditorKeys,
     /// The fallback: resolve against the active keymap profile.
     Keymap,
 }
@@ -189,7 +196,7 @@ enum InputConsumer {
 /// Order is behaviour. It is ported verbatim from the `if` chain this
 /// module replaced, and it is NOT derived from `PAINT_ORDER` — see the
 /// module docs for the counterexample that rules that out.
-const CLAIM_ORDER: [InputConsumer; 15] = [
+const CLAIM_ORDER: [InputConsumer; 17] = [
     InputConsumer::KeymapRecorder,
     InputConsumer::CommandPalette,
     InputConsumer::RulePreview,
@@ -203,9 +210,27 @@ const CLAIM_ORDER: [InputConsumer; 15] = [
     InputConsumer::FindStep,
     InputConsumer::ShortcutsSheet,
     InputConsumer::TextEditTab,
+    InputConsumer::ComponentsTable,
     InputConsumer::SelectionSlots,
+    InputConsumer::SymbolEditorKeys,
     InputConsumer::Keymap,
 ];
+
+/// The keyboard subscription's filter: a key event no widget captured. A
+/// focused text input captures its arrows, so they never reach the claims
+/// below, the Components table's included (#3199).
+pub(crate) fn forwarded_key(
+    event: iced::Event,
+    status: iced::event::Status,
+    window: iced::window::Id,
+) -> Option<Message> {
+    match (event, status) {
+        (iced::Event::Keyboard(event), iced::event::Status::Ignored) => {
+            Some(Message::Input(InputMsg::KeyInput { window, event }))
+        }
+        _ => None,
+    }
+}
 
 /// A key the app claims before the keymap profile is consulted, whatever
 /// modifiers are held. The claim fns and the Keyboard Shortcuts pane's
@@ -290,6 +315,11 @@ impl Signex {
     ) -> Task<Message> {
         if self.is_repeat_of_resuming_esc(&event) {
             return Task::none();
+        }
+        // A Components panel header click reads Shift to add a nested sort
+        // key (mockup row 52); mouse events carry no modifiers.
+        if let keyboard::Event::ModifiersChanged(modifiers) = &event {
+            self.library.components_panel.table.shift_held = modifiers.shift();
         }
         let (message, swallowed_by) = self.route_key_by(window, &event);
         // #1378 - a key press that is not a keymap stroke (Esc, F1, a
@@ -387,10 +417,13 @@ impl Signex {
                     Some(SetupPreviewKey::Swallow) => return Claim::Swallow,
                     None => {}
                 }
+                // The Differential Pair Classes dialog sits above the tabs.
                 let key = self
-                    .rules_drawing_key(window, event)
+                    .diff_pair_preview_key(event)
+                    .or_else(|| self.rules_drawing_key(window, event))
                     .or_else(|| self.project_preview_key(window, event))
-                    .or_else(|| self.gerber_viewer_key(window, event));
+                    .or_else(|| self.gerber_viewer_key(window, event))
+                    .or_else(|| self.notebook_key(window, event));
                 match (target, key) {
                     (InputTarget::Main | InputTarget::UndockedTab, Some(message)) => {
                         Claim::consume(message)
@@ -412,7 +445,9 @@ impl Signex {
             InputConsumer::FindStep => self.claim_find_step(target, window, event),
             InputConsumer::ShortcutsSheet => self.claim_shortcuts_sheet(target, event),
             InputConsumer::TextEditTab => self.claim_text_edit_tab(target, window, event),
+            InputConsumer::ComponentsTable => self.claim_components_table(target, event),
             InputConsumer::SelectionSlots => Self::claim_selection_slots(event),
+            InputConsumer::SymbolEditorKeys => self.claim_symbol_editor_key(target, event),
             InputConsumer::Keymap => self.claim_keymap(target, window, event),
         }
     }
@@ -613,8 +648,10 @@ impl Signex {
         }
     }
 
-    /// Enter picks Place, the menu's first row, while a Components row menu
-    /// is open in this window (#2535).
+    /// The key the row menu shows beside Place picks Place, the menu's first
+    /// row, while a Components row menu is open in this window (#2535). That
+    /// is the one-stroke binding of `placement_accept` the menu hint names;
+    /// a profile that binds none places from the menu by click only (#2631).
     fn claim_components_row_menu(
         &self,
         target: InputTarget,
@@ -628,14 +665,16 @@ impl Signex {
             None => target == InputTarget::Main,
             Some(owner) => owner == window,
         };
-        let keyboard::Event::KeyPressed { key, modifiers, .. } = event else {
+        let keyboard::Event::KeyPressed {
+            key,
+            physical_key,
+            modifiers,
+            ..
+        } = event
+        else {
             return Claim::Pass;
         };
-        let enter = matches!(
-            key.as_ref(),
-            keyboard::Key::Named(keyboard::key::Named::Enter)
-        );
-        if !here || !enter || !modifiers.is_empty() {
+        if !here || !self.is_place_key(key, *physical_key, *modifiers) {
             return Claim::Pass;
         }
         let place = Message::Library(
@@ -950,10 +989,19 @@ fn selection_slot_from_key(key: &str) -> Option<usize> {
 }
 
 #[cfg(test)]
+mod components_row_menu_tests;
+
+#[cfg(test)]
+mod components_table_tests;
+
+#[cfg(test)]
 mod key_repeat_tests;
 
 #[cfg(test)]
 mod physical_key_tests;
+
+#[cfg(test)]
+mod symbol_editor_keys_tests;
 
 #[cfg(test)]
 mod tests {
@@ -1046,7 +1094,9 @@ mod tests {
             InputConsumer::FindStep,
             InputConsumer::ShortcutsSheet,
             InputConsumer::TextEditTab,
+            InputConsumer::ComponentsTable,
             InputConsumer::SelectionSlots,
+            InputConsumer::SymbolEditorKeys,
             InputConsumer::Keymap,
         ] {
             assert_eq!(
@@ -1057,8 +1107,9 @@ mod tests {
         }
     }
 
-    /// Enter places the row while its menu is open, and is the keymap's
-    /// again once the menu has closed (#2535).
+    /// Enter (the default profile's place key) places the row while its
+    /// menu is open, and is the keymap's again once the menu has closed
+    /// (#2535). Other profiles: `components_row_menu_tests`.
     #[test]
     fn enter_places_the_row_whose_menu_is_open() {
         let mut app = quiet_app();

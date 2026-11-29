@@ -62,7 +62,7 @@ impl Signex {
         let project = (self.document_state.projects.iter())
             .find(|project| project.path == path)
             .map(|project| DocumentKey::Project(project.id));
-        let row = (self.library.editors.keys())
+        let row = (self.document_state.row_drafts.keys())
             .find(|address| address.synthetic_tab_path() == path)
             .map(|address| DocumentKey::Row(address.clone()));
         kinds
@@ -115,10 +115,10 @@ impl Signex {
             .filter(|project| !project.data.is_from_newer_minor())
             .map(|project| DocumentKey::Project(project.id));
         let rows = self
-            .library
-            .editors
+            .document_state
+            .row_drafts
             .iter()
-            .filter(|(_, editor)| editor.dirty || editor.saving_row.is_some())
+            .filter(|(_, draft)| draft.dirty || draft.saving_row.is_some())
             .map(|(address, _)| DocumentKey::Row(address.clone()));
         sheets
             .chain(pcbs)
@@ -197,7 +197,12 @@ impl Signex {
             .cloned()
             .chain(self.open_pcb_paths())
             .chain(self.document_state.projects.iter().map(|p| p.path.clone()))
-            .chain(self.library.editors.keys().map(|a| a.synthetic_tab_path()))
+            .chain(
+                self.document_state
+                    .row_drafts
+                    .keys()
+                    .map(|a| a.synthetic_tab_path()),
+            )
             .collect();
         self.document_state
             .autosave

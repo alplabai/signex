@@ -49,6 +49,7 @@ fn new_library(path: &Path, name: &str) {
         library: LibrarySection {
             name: name.into(),
             description: None,
+            ..Default::default()
         },
         mode: LibraryMode::default(),
         workflow: WorkflowConfig::default(),
@@ -150,6 +151,28 @@ fn settle_message(app: &mut Signex, message: Message) {
     }
 }
 
+/// The `prefs.json` lock a restart test holds from the start: a test that
+/// snapshots and restores the whole file must not run between the copy's
+/// write and the restart's read. Taken after the world's lock.
+fn prefs_file_lock() -> std::sync::MutexGuard<'static, ()> {
+    crate::preferences_prefs_recovery::serial()
+}
+
+/// What a restart reads back: the library `prefs.json` remembers and the
+/// paths `global_libraries.toml` lists, both read from disk now. A restart
+/// test checks them before restarting, so it waits on the writes having
+/// landed rather than on how fast they ran.
+fn remembered_on_disk() -> (Option<PathBuf>, Vec<PathBuf>) {
+    let target = signex_app::fonts::read_stock_copy_target_pref_from(
+        signex_app::fonts::load_prefs_json().as_ref(),
+    );
+    let global = signex_app::panels::components_panel::global_prefs::load()
+        .into_iter()
+        .map(|entry| entry.path)
+        .collect();
+    (target, global)
+}
+
 /// A new app as a restart builds it: prefs and the global library table are
 /// read, and the boot task mounts what it lists. The stock library is the
 /// world's copy, mounted the way the app mounts it.
@@ -243,7 +266,7 @@ fn picking_a_library_copies_the_symbol_there_and_opens_the_copy() {
         Some(target.as_path())
     );
     assert_eq!(w.stock_bytes(), before, "the stock library is untouched");
-    assert!(w.app.document_state.error_notice.is_none());
+    assert!(w.app.document_view.error_notice.is_none());
 }
 
 #[test]
@@ -372,6 +395,7 @@ fn copy_again_makes_a_fresh_suffixed_copy() {
 #[test]
 fn an_open_after_a_restart_reuses_the_copy() {
     let mut w = world();
+    let _prefs = prefs_file_lock();
     let stock_r = w.stock_r();
     w.open(&stock_r);
     let target = w.target.clone();
@@ -379,6 +403,13 @@ fn an_open_after_a_restart_reuses_the_copy() {
     // `Mine` is a library the user made earlier and keeps in the global table.
     signex_app::panels::components_panel::global_prefs::add_path(target.clone()).unwrap();
     let before = bytes_of(&w.target_dir());
+    let (remembered, global) = remembered_on_disk();
+    assert_eq!(
+        remembered.as_deref(),
+        Some(target.as_path()),
+        "pref written"
+    );
+    assert!(global.contains(&target), "listed as global");
 
     let mut app = restarted(&w);
     assert_eq!(
@@ -407,6 +438,7 @@ fn an_open_after_a_restart_reuses_the_copy() {
 #[test]
 fn a_library_made_in_the_dialog_survives_a_restart() {
     let mut w = world();
+    let _prefs = prefs_file_lock();
     let stock_r = w.stock_r();
     let fresh = w.tmp.path().join("fresh/Fresh.snxlib");
     w.open(&stock_r);
@@ -421,6 +453,10 @@ fn a_library_made_in_the_dialog_survives_a_restart() {
             .any(|entry| entry.path == fresh),
         "the new library is recorded as global"
     );
+    // The restart reads both files: they must hold the new library now.
+    let (remembered, global) = remembered_on_disk();
+    assert_eq!(remembered.as_deref(), Some(fresh.as_path()), "pref written");
+    assert!(global.contains(&fresh), "listed in global_libraries.toml");
 
     let mut app = restarted(&w);
 
@@ -661,6 +697,55 @@ fn a_footprint_copy_keeps_its_3d_model() {
     );
 }
 
+/// #3107: a stock model kept in `step/` is embedded in the copy, so the
+/// target library gets no `step/` file; the stock file stays.
+#[test]
+fn a_footprint_copy_embeds_a_step_folder_model() {
+    let mut w = world();
+    let step = b"ISO-10303-21;\nDATA;\nENDSEC;\nEND-ISO-10303-21;\n".to_vec();
+    let hash = signex_library::step_model_hash(&step);
+    let mut footprint = Footprint::empty("Embedded");
+    footprint.step_attachment = Some(StepAttachment {
+        content_hash: hash.clone(),
+        filename: "m.step".into(),
+        offset_xyz: [0.0; 3],
+        rotation_xyz: [0.0; 3],
+    });
+    let stock_fpt = w.stock_file("footprints", "embedded.snxfpt");
+    std::fs::write(
+        &stock_fpt,
+        FootprintFile::from_footprint(footprint)
+            .to_toml_string()
+            .unwrap(),
+    )
+    .unwrap();
+    let stock_step = w.stock.parent().unwrap().join(format!("step/{hash}.step"));
+    std::fs::create_dir_all(stock_step.parent().unwrap()).unwrap();
+    std::fs::write(&stock_step, &step).unwrap();
+
+    w.open(&stock_fpt);
+    let target = w.target.clone();
+    w.pick(&target);
+
+    let copy = std::fs::read_dir(w.target_dir().join("footprints"))
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap()
+        .path();
+    let copied = FootprintFile::from_bytes(&std::fs::read(&copy).unwrap()).unwrap();
+    assert_eq!(copied.format_token(), "snxfpt/1.4");
+    assert_eq!(
+        copied.step_model(&copied.footprints[0]).unwrap(),
+        Some(step)
+    );
+    assert!(
+        !w.target_dir().join("step").exists(),
+        "no step/ file in the target"
+    );
+    assert!(stock_step.exists(), "the stock file stays");
+}
+
 #[test]
 fn a_primitive_outside_the_stock_library_opens_directly() {
     let mut w = world();
@@ -786,7 +871,7 @@ fn the_preview_open_editor_button_opens_a_writable_symbol() {
 
     assert_eq!(w.editor_paths(), vec![mine]);
     assert!(w.app.library.stock_copy.is_none());
-    assert!(w.app.document_state.error_notice.is_none());
+    assert!(w.app.document_view.error_notice.is_none());
 }
 
 /// Mockup row 134: one click copies. With two writable libraries listed, a click on

@@ -9,6 +9,7 @@
 
 use crate::library::editor::footprint::sketch_dispatch::apply_sketch_edit_with_warnings;
 use crate::library::editor::footprint::sketch_mode::SketchEdit;
+use crate::library::editor::footprint::sketch_warning::{DimensionTool, ToolRefusal};
 use crate::library::editor::footprint::state::{SketchTool, ToolPending};
 use signex_sketch::SketchData;
 use signex_sketch::constraint::{Constraint, ConstraintKind, DimTarget};
@@ -31,7 +32,7 @@ pub(super) fn apply(
 }
 
 /// Report why a click changed nothing and drop any half-made gesture.
-fn refuse(editor: &mut crate::app::FootprintDocument, why: &str) -> bool {
+fn refuse(editor: &mut crate::app::FootprintDocument, why: ToolRefusal) -> bool {
     editor.state.solve_warnings.push(why.into());
     editor.state.tool_pending = ToolPending::Idle;
     false
@@ -78,7 +79,7 @@ fn chamfer(editor: &mut crate::app::FootprintDocument, click: (f64, f64)) -> boo
         None => super::DEFAULT_TOOL_DIMENSION_MM,
         Some(super::ToolDimension::Accepted { mm, .. }) => mm,
         Some(super::ToolDimension::Rejected { buffer }) => {
-            super::reject_tool_dimension(editor, "Chamfer", "chamfer distance", &buffer);
+            super::reject_tool_dimension(editor, DimensionTool::Chamfer, &buffer);
             return false;
         }
     };
@@ -93,18 +94,12 @@ fn chamfer(editor: &mut crate::app::FootprintDocument, click: (f64, f64)) -> boo
             editor.state.tool_pending = ToolPending::Idle;
             changed
         }
-        (ToolPending::ChamferFirst { .. }, _) => refuse(
-            editor,
-            "Chamfer: second click missed a different Line — pick the adjacent line",
-        ),
+        (ToolPending::ChamferFirst { .. }, _) => refuse(editor, ToolRefusal::ChamferSecondMissed),
         (_, Some(line)) => {
             editor.state.tool_pending = ToolPending::ChamferFirst { line };
             false
         }
-        (_, None) => refuse(
-            editor,
-            "Chamfer: click missed any Line — try clicking closer to a line stroke",
-        ),
+        (_, None) => refuse(editor, ToolRefusal::ChamferMissed),
     }
 }
 
@@ -123,20 +118,18 @@ fn corner_of(
     sketch: &SketchData,
     first: SketchEntityId,
     second: SketchEntityId,
-) -> Result<Corner, &'static str> {
+) -> Result<Corner, ToolRefusal> {
     let (Some((a_s, a_e)), Some((b_s, b_e))) =
         (line_ends(sketch, first), line_ends(sketch, second))
     else {
-        return Err("Chamfer: a picked Line is gone");
+        return Err(ToolRefusal::ChamferLineGone);
     };
     let corner = if a_s == b_s || a_s == b_e {
         a_s
     } else if a_e == b_s || a_e == b_e {
         a_e
     } else {
-        return Err(
-            "Chamfer: the two Lines do not share an endpoint — bridge them with a Coincident constraint first",
-        );
+        return Err(ToolRefusal::ChamferNoSharedEndpoint);
     };
     let first_far = if a_s == corner { a_e } else { a_s };
     let second_far = if b_s == corner { b_e } else { b_s };
@@ -145,10 +138,10 @@ fn corner_of(
         point_at(sketch, first_far),
         point_at(sketch, second_far),
     ) else {
-        return Err("Chamfer: a Line endpoint is missing");
+        return Err(ToolRefusal::ChamferEndpointMissing);
     };
     let Some(first) = sketch.entities.iter().find(|e| e.id == first).cloned() else {
-        return Err("Chamfer: a picked Line is gone");
+        return Err(ToolRefusal::ChamferLineGone);
     };
     Ok(Corner {
         corner,
@@ -177,26 +170,16 @@ fn chamfer_corner(
         Ok(corner) => corner,
         Err(why) => return refuse(editor, why),
     };
-    let (cut_first, cut_second) = match chamfer_cut(
-        corner.at,
-        corner.first_far,
-        corner.second_far,
-        distance,
-    ) {
-        Ok(cut) => cut,
-        Err(ChamferRefusal::Colinear) => {
-            return refuse(
-                editor,
-                "Chamfer: the Lines are colinear — there is no corner to cut",
-            );
-        }
-        Err(ChamferRefusal::TooLong) => {
-            return refuse(
-                editor,
-                "Chamfer: the distance reaches past the end of a Line — enter a smaller distance",
-            );
-        }
-    };
+    let (cut_first, cut_second) =
+        match chamfer_cut(corner.at, corner.first_far, corner.second_far, distance) {
+            Ok(cut) => cut,
+            Err(ChamferRefusal::Colinear) => {
+                return refuse(editor, ToolRefusal::ChamferColinear);
+            }
+            Err(ChamferRefusal::TooLong) => {
+                return refuse(editor, ToolRefusal::ChamferTooLong);
+            }
+        };
     let first_cut_id = SketchEntityId::new();
     let second_cut_id = SketchEntityId::new();
     let chamfer_id = SketchEntityId::new();
@@ -260,7 +243,7 @@ struct Extension {
 fn extend(editor: &mut crate::app::FootprintDocument, click: (f64, f64)) -> bool {
     let plan = match editor.primitive().sketch.as_ref() {
         Some(sketch) => plan_extension(sketch, click),
-        None => Err("Extend: click missed any Line — click near the end to extend"),
+        None => Err(ToolRefusal::ExtendMissed),
     };
     let ext = match plan {
         Ok(ext) => ext,
@@ -269,6 +252,7 @@ fn extend(editor: &mut crate::app::FootprintDocument, click: (f64, f64)) -> bool
     let constraint = Constraint {
         id: ConstraintId::new(),
         kind: ext.on_target,
+        suppressed: false,
     };
     editor.with_parts(|state, primitive| {
         apply_sketch_edit_with_warnings(
@@ -286,12 +270,11 @@ fn extend(editor: &mut crate::app::FootprintDocument, click: (f64, f64)) -> bool
     true
 }
 
-fn plan_extension(sketch: &SketchData, click: (f64, f64)) -> Result<Extension, &'static str> {
-    let line = super::pick_line_at(sketch, click.0, click.1)
-        .ok_or("Extend: click missed any Line — click near the end to extend")?;
-    let (start, end) = line_ends(sketch, line).ok_or("Extend: the Line is gone")?;
+fn plan_extension(sketch: &SketchData, click: (f64, f64)) -> Result<Extension, ToolRefusal> {
+    let line = super::pick_line_at(sketch, click.0, click.1).ok_or(ToolRefusal::ExtendMissed)?;
+    let (start, end) = line_ends(sketch, line).ok_or(ToolRefusal::ExtendLineGone)?;
     let (Some(a), Some(b)) = (point_at(sketch, start), point_at(sketch, end)) else {
-        return Err("Extend: a Line endpoint is missing");
+        return Err(ToolRefusal::ExtendEndpointMissing);
     };
     let click = Point2::new(click.0, click.1);
     let (moving_id, fixed, moving) = if click.distance(a) < click.distance(b) {
@@ -300,12 +283,10 @@ fn plan_extension(sketch: &SketchData, click: (f64, f64)) -> Result<Extension, &
         (end, a, b)
     };
     if !is_free_end(sketch, moving_id, line) {
-        return Err(
-            "Extend: that end is joined to other geometry or constrained — only a free end extends",
-        );
+        return Err(ToolRefusal::ExtendEndNotFree);
     }
     let hit = extension_hit(sketch, line, fixed, moving, |id| point_at(sketch, id))
-        .ok_or("Extend: nothing lies ahead of that end — the Line was left as it is")?;
+        .ok_or(ToolRefusal::ExtendNothingAhead)?;
     let on_target = match sketch
         .entities
         .iter()
@@ -325,7 +306,7 @@ fn plan_extension(sketch: &SketchData, click: (f64, f64)) -> Result<Extension, &
             circle: hit.target,
             target: DimTarget::Literal(0.0),
         },
-        _ => return Err("Extend: nothing lies ahead of that end — the Line was left as it is"),
+        _ => return Err(ToolRefusal::ExtendNothingAhead),
     };
     Ok(Extension {
         end: moving_id,

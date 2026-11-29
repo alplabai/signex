@@ -49,7 +49,7 @@ pub(crate) enum Needs {
     /// Paste and Paste Special: board objects on the clipboard on a board,
     /// a sheet otherwise.
     PasteTarget,
-    /// Select All: a sheet or a board.
+    /// Select All: a sheet, a board or a footprint editor (#3233).
     SelectAllTarget,
     DrawingSelection,
     SelectedObject,
@@ -64,6 +64,9 @@ pub(crate) enum Needs {
     Canvas,
     FitTarget,
     FootprintEditor,
+    /// The symbol editor's shapes drawn from operands (#2838): a `.snxsym`
+    /// editor tab.
+    SymbolEditor,
     Pcb,
     /// A board edit tool (Place, Board Sketch): a board in view that is not
     /// read-only (#2405).
@@ -161,7 +164,7 @@ impl Needs {
             Self::Document => ctx.has_document,
             Self::Undo => ctx.can_undo,
             Self::Redo => ctx.can_redo,
-            Self::SelectAllTarget => ctx.has_schematic || ctx.pcb.shown,
+            Self::SelectAllTarget => ctx.has_schematic || ctx.pcb.shown || ctx.has_footprint_editor,
             Self::Schematic => ctx.has_schematic,
             // These assemble the project's sheets, not only the active tab's.
             Self::Sheets => ctx.has_schematic || ctx.has_sheets,
@@ -173,6 +176,7 @@ impl Needs {
             // The keystroke opens the footprint editor's grid picker and does
             // nothing elsewhere.
             Self::FootprintEditor => ctx.has_footprint_editor,
+            Self::SymbolEditor => ctx.has_symbol_editor,
             Self::Pcb => ctx.has_pcb,
             Self::NetClassTable => ctx.has_schematic || ctx.has_pcb,
             Self::EditablePcb => ctx.has_pcb && !ctx.pcb.read_only,
@@ -297,6 +301,7 @@ impl Needs {
             | Self::ActiveSheet
             | Self::Canvas
             | Self::FootprintEditor
+            | Self::SymbolEditor
             | Self::Pcb
             | Self::NetClassTable
             | Self::EditablePcb
@@ -340,6 +345,7 @@ impl Needs {
             Self::Sheets => ids::COMMAND_NEEDS_SHEETS,
             Self::ActiveSheet => ids::COMMAND_NEEDS_ACTIVE_SHEET,
             Self::FootprintEditor => ids::COMMAND_NEEDS_FOOTPRINT_EDITOR,
+            Self::SymbolEditor => ids::COMMAND_NEEDS_SYMBOL_EDITOR,
             Self::Pcb => ids::COMMAND_NEEDS_PCB,
             Self::EditablePcb => ids::COMMAND_NEEDS_EDITABLE_PCB,
             Self::MeasureTarget => ids::COMMAND_NEEDS_MEASURE_TARGET,
@@ -413,6 +419,12 @@ pub(crate) fn needs(command: &AppCommandId) -> Option<Needs> {
         // The Export menu row is gated on `has_schematic`; without an
         // engine the handler does nothing.
         "report_manager_bom" => Needs::Schematic,
+        // #1298, #2663: Export PDF of the sheet in view.
+        "export_schematic_pdf" => Needs::Schematic,
+        // #1299: the pages of the schematic in view as PNG; an Export Job
+        // belongs to an open project.
+        "export_sheet_png" => Needs::Schematic,
+        "run_output_job" | "open_output_job" | "new_output_job" => Needs::OpenProject,
         "leave_sheet" | "navigate_up_hierarchy" => Needs::ParentSheet,
         "delete_selection" => Needs::DeleteTarget,
         "rotate_clockwise"
@@ -491,18 +503,29 @@ pub(crate) fn needs(command: &AppCommandId) -> Option<Needs> {
         // #1667: the file rows place onto the sheet in view.
         | "place_design_block"
         | "import_graphics"
+        // #1116: an image lands on the sheet in view.
+        | "place_graphic"
+        // #1283: a snippet is saved from, or placed onto, the sheet in view.
+        | "save_snippet"
+        | "place_snippet"
         // #1276: a sheet symbol lands on, or is synced from, the sheet in
         // view; with no sheet symbol selected the sync says what to select.
         | "create_sheet_symbol_from_sheet"
         | "sync_sheet_entries"
         // The table lists the active sheet's symbols.
         | "open_parameter_manager"
+        // #1295: the table's CSV, of and into the active sheet.
+        | "export_parameters"
+        | "import_parameters"
         // Lists the parts of the active schematic's project.
         | "assign_footprints"
         // Dots the bare pin touches of the sheet in view.
         | "repair_pin_junctions"
-        // #1267, #1300: the Bezier, dimension and table tools.
+        // #1267, #1300: the Bezier, curve, dimension and table tools.
         | "draw_bezier"
+        | "draw_ellipse"
+        | "draw_elliptical_arc"
+        | "draw_round_rectangle"
         | "place_table"
         | "place_linear_dimension"
         | "place_aligned_dimension"
@@ -520,8 +543,8 @@ pub(crate) fn needs(command: &AppCommandId) -> Option<Needs> {
         | "fabrication_outputs"
         | "open_drc_panel" => Needs::Pcb,
         "open_net_classes" | "open_net_classes_panel" => Needs::NetClassTable,
-        // #2216, mockup row 178: the pours of the board in view.
-        "repour_selected" | "repour_all" | "polygon_manager" => Needs::Pcb,
+        // #2216, #2506, mockup row 178: the pours of the board in view.
+        "repour_selected" | "repour_all" | "unfill_selected" | "polygon_manager" => Needs::Pcb,
         // #2404, #2402, #2488: the board reports, Board Print / PDF and STEP.
         "board_report_bom"
         | "board_report_netlist"
@@ -552,11 +575,17 @@ pub(crate) fn needs(command: &AppCommandId) -> Option<Needs> {
         | "place_board_route"
         // #2457: a room by two corners.
         | "place_board_room"
+        // #2505: a library part's footprint, from the part picker.
+        | "place_board_component"
         // #2373: free pads, arcs, strings and dimensions.
         | "place_board_pad"
         | "place_board_arc"
         | "place_board_string"
         | "place_board_dimension"
+        // #2507: the other dimension kinds.
+        | "place_board_dimension_horizontal"
+        | "place_board_dimension_vertical"
+        | "place_board_dimension_radial"
         // #2424: the Graphics tools.
         | "place_board_line"
         | "place_board_graphic_arc"
@@ -578,8 +607,16 @@ pub(crate) fn needs(command: &AppCommandId) -> Option<Needs> {
         "add_board_graphic" | "set_board_graphic" => Needs::Pcb,
         // #2368: a footprint text on the board `document` names.
         "set_footprint_text" => Needs::Pcb,
+        // #2936: a footprint placed by id on the board `document` names.
+        "set_footprint_position" | "set_footprint_rotation" | "set_footprint_side" => Needs::Pcb,
+        // #2937: a part's footprint on the sheet `document` names.
+        "assign_footprint" => Needs::Schematic,
         // #2389: length tuning of the selected tracks' nets.
         "tune_net_length" | "tune_diff_pair" => Needs::Pcb,
+        // #2585, #2797: a pair's width and the board's length-matching groups.
+        "set_diff_pair_width" | "length_matching" | "set_length_group" | "remove_length_group" => {
+            Needs::Pcb
+        }
         // #2401, #2407: the layer stack and the track and via edits.
         "board_layer_stack"
         | "set_layer_stack"
@@ -587,9 +624,14 @@ pub(crate) fn needs(command: &AppCommandId) -> Option<Needs> {
         | "unlock_board_items"
         | "set_via_span"
         | "set_layer_sizes"
-        | "set_pad_shape" => Needs::Pcb,
+        | "set_pad_shape"
+        | "set_pour_corners"
+        | "set_pour_fill"
+        | "set_pour_thermal_relief"
+        | "set_pad_thermal_relief" => Needs::Pcb,
         // #2408: with nothing selected these act on every pour or net.
         "stitch_vias" | "add_teardrops" | "remove_teardrops" => Needs::Pcb,
+        "set_teardrop_rule" | "set_pad_teardrop" | "set_pour_properties" => Needs::Pcb,
         // #2408, #2409: these act on the selection only.
         "gloss_selected_routes" | "board_shape_from_selection" | "keepout_from_selection" => {
             Needs::PcbSelection
@@ -602,17 +644,39 @@ pub(crate) fn needs(command: &AppCommandId) -> Option<Needs> {
         // #2462: gated like Update PCB.
         "compare_board_with_schematic" => Needs::PcbSync,
         "new_pcb_document" | "new_schematic_sheet" | "open_rules" => Needs::OpenProject,
+        // #1291: the checklist is a page of the project.
+        "open_design_checklist" => Needs::OpenProject,
+        // #2796: the diagram goes in the project's folder.
+        "new_block_diagram" => Needs::OpenProject,
         // #1282: the class dialog edits the project.
         "open_diff_pair_classes" => Needs::OpenProject,
+        // #2908: a copy of the project in a new folder.
+        "save_project_as" => Needs::OpenProject,
+        // The project's Design Notebook (mockup rows 195, 201, 202), and its
+        // badges on a sheet (row 197).
+        "open_design_notebook" | "generate_design_notebook" | "export_notebook_pdf" => {
+            Needs::OpenProject
+        }
+        "toggle_notebook_badges" => Needs::Schematic,
         // #2457: the dialog reads the sheets of the board's project.
         "create_rooms_from_sheets" => Needs::PcbInProject,
+        // #2457, #2941: they move parts of the board in view.
+        "arrange_in_room" | "auto_place" => Needs::EditablePcb,
         "annotate_schematic_quietly" | "force_annotate_all_schematics" => Needs::ActiveSheet,
-        "zoom_in_at_cursor" | "zoom_out_at_cursor" => Needs::Canvas,
+        // Home View acts on the main window's sheet or board (mockup row 194).
+        "zoom_in_at_cursor" | "zoom_out_at_cursor" | "home_view" => Needs::Canvas,
         // Redraw, like a fit, acts on a main or undocked sheet or board canvas.
         "zoom_to_fit" | "zoom_to_all_objects" | "show_all_design_objects" | "refresh_view" => {
             Needs::FitTarget
         }
         "cycle_snap_grid_forward" | "open_grid_picker" => Needs::FootprintEditor,
+        // #3132: the STEP file dialog of the footprint being edited.
+        "footprint_attach_step" => Needs::FootprintEditor,
+        // #2838: the symbol editor's shapes, on the open symbol named.
+        "symbol_draw_elliptical_arc"
+        | "symbol_draw_bezier"
+        | "symbol_draw_round_rectangle"
+        | "symbol_draw_pie" => Needs::SymbolEditor,
         "toggle_ratsnest"
         // #2879: Shift+E on a board.
         | "cycle_board_snapping"
@@ -657,8 +721,17 @@ pub(crate) fn needs(command: &AppCommandId) -> Option<Needs> {
         "open_library_browser" => Needs::Library,
         "number_schematic_sheets" => Needs::ProjectSheet,
         "compile_project" => Needs::ProjectSheet,
-        "tile_windows_horizontally" | "tile_windows_vertically" => Needs::TileableWindows,
-        "untile_documents" => Needs::Tiled,
+        "tile_windows_horizontally" | "tile_windows_vertically" | "tile_windows_grid" => {
+            Needs::TileableWindows
+        }
+        "untile_documents" | "move_tab_to_other_pane" | "close_pane" | "sync_pane_zoom"
+        | "equalize_panes" => Needs::Tiled,
+        // Mockup row 207: moving a tab out needs another to stay behind; a
+        // second view needs only a document. The handler refuses what the
+        // gate lets through (a lone tab beside undocked windows).
+        "split_pane_right" | "split_pane_down" => Needs::TileableWindows,
+        "open_second_view" => Needs::Document,
+        "generate_block_diagram" | "regenerate_block_diagram" => Needs::ProjectSheet,
         _ => return None,
     })
 }

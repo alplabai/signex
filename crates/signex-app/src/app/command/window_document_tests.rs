@@ -16,13 +16,8 @@ fn command(id: &str) -> AppCommandId {
 }
 
 fn tab(path: &Path) -> TabInfo {
-    TabInfo {
-        title: path.file_stem().unwrap().to_string_lossy().into_owned(),
-        path: path.to_path_buf(),
-        cached_document: None,
-        project_id: None,
-        kind: TabKind::Schematic,
-    }
+    let title = path.file_stem().unwrap().to_string_lossy().into_owned();
+    crate::test_adapter::boardless_tab(title, path, TabKind::Schematic)
 }
 
 /// A dirty engine for `path`, whose file already holds [`OLD`].
@@ -32,7 +27,9 @@ fn add_dirty_sheet(app: &mut Signex, path: &Path) {
         signex_engine::Engine::new(signex_types::schematic::SchematicSheet::default()).unwrap();
     let document = engine.document().clone();
     engine
-        .execute(signex_engine::Command::ReplaceDocument { document })
+        .execute(signex_engine::Command::ReplaceDocument {
+            document: Box::new(document),
+        })
         .unwrap();
     app.document_state
         .engines
@@ -194,7 +191,7 @@ fn tab_stepping_and_print_in_a_detached_panel_act_on_the_main_window() {
     );
     press(&mut f, "print", Some(panel));
     assert_eq!(
-        f.app.document_state.preview.as_ref().unwrap().source,
+        f.app.document_view.preview.as_ref().unwrap().source,
         f.main_path
     );
     press(&mut f, "next_document_tab", Some(panel));
@@ -256,7 +253,7 @@ fn print_in_an_undocked_window_previews_that_document() {
     press(&mut f, "print", Some(window));
     let preview = f
         .app
-        .document_state
+        .document_view
         .preview
         .as_ref()
         .expect("preview opened");
@@ -309,7 +306,7 @@ fn export_pdf_in_an_undocked_window_previews_that_document() {
     settle_task(&mut f.app, task);
     let preview = f
         .app
-        .document_state
+        .document_view
         .preview
         .as_ref()
         .expect("preview opened");
@@ -441,7 +438,6 @@ fn component_preview(app: &mut Signex) -> iced::window::Id {
     app.document_state.tabs.push(TabInfo {
         title: "R1".to_string(),
         path: PathBuf::from("parts.snxlib/Resistors.tsv#1"),
-        cached_document: None,
         project_id: None,
         kind: TabKind::ComponentEditor(crate::app::ComponentEditorTab {
             library_path: library_path.clone(),

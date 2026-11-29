@@ -56,6 +56,7 @@ impl DistributorAdapter for Lcsc {
             currency: "USD".into(),
             stock: Some(1200),
             part_number: None,
+            lifecycle: None,
             by_distributor: BTreeMap::from([(
                 "LCSC".to_string(),
                 vec![PriceBreak {
@@ -76,6 +77,7 @@ fn init_library(dir: &std::path::Path) -> (PathBuf, Uuid) {
         library: LibrarySection {
             name: "priced".into(),
             description: None,
+            ..Default::default()
         },
         mode: LibraryMode::default(),
         workflow: WorkflowConfig::default(),

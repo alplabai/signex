@@ -11,10 +11,13 @@
 //! so the tests under `tests/` reach it; the slice that lands `AppCore`
 //! removes it (ADR-0006, "Consequences").
 
+mod board;
 mod disk;
 mod gestures;
 #[cfg(test)]
 mod hostile_tests;
+#[cfg(test)]
+mod render_snapshot_at_rest_tests;
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -23,6 +26,7 @@ use std::time::Duration;
 
 use iced::Task;
 
+pub use board::{BoardEngines, boardless_tab};
 pub use disk::{DiskWrite, TestDisk};
 
 use crate::app::command::{CommandArgs, CommandOutcome};

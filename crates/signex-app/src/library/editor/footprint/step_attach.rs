@@ -1,202 +1,107 @@
-//! STEP file attachment helper.
-//!
-//! Handles the file-pick → SHA-256 → copy-into-`step/<hash>.step` flow
-//! for [`signex_library::StepAttachment`]. Also exposes the small
-//! `view()` widget for the Footprint tab's Body 3D pane.
-//!
-//! Per `v0.9-refactor-2-plan.md` §11 step F5: the attachment is
-//! content-hashed so two MPNs sharing identical STEP geometry
-//! de-duplicate to one file in `mylib.snxlib/step/`.
+//! The STEP model of the footprint being edited (#3132). Tools ▸ Attach STEP
+//! Model… and Attach STEP… in the Properties panel's 3D model section
+//! (`panels/footprint_editor_properties/body/model_section.rs`) send
+//! [`StepModelMsg::AttachRequested`]; the tab's host
+//! (`app/dispatch/library/step_model.rs`) picks and reads the file off the UI
+//! thread, refuses a file that is not STEP or is over the model limit, and
+//! [`attach_to_editor`] embeds the rest in the file's `[[models]]` section
+//! (#3107), keyed by its SHA-256, as one undo step. Nothing is written under
+//! `step/`. Flow and messages: docs/USER_GUIDE.md, "The footprint's STEP model".
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
-use iced::widget::{Space, Widget, column, container, row};
-use iced::{Element, Length};
-use sha2::{Digest, Sha256};
-use signex_library::{Footprint, StepAttachment};
-use signex_types::theme::ThemeTokens;
-use signex_widgets::{button, raw, text};
+use signex_library::{FootprintFile, StepAttachment, StepFileRefusal};
+use uuid::Uuid;
 
-use crate::styles::{Spacing, TypeScale};
-use signex_widgets::theme_ext;
+use crate::app::FootprintDocument;
+use crate::library::messages::{FootprintEditorMsg, LibraryMessage, PrimitiveEdit};
 
-use crate::library::messages::{EditorMsg, LibraryMessage};
-use crate::library::state::EditorAddress;
-
-/// Render the STEP attachment row in the Body 3D pane.
-pub fn view<'a>(
-    fp: &'a Footprint,
-    tokens: &'a ThemeTokens,
-    address: EditorAddress,
-) -> Element<'a, LibraryMessage> {
-    let ts = TypeScale::default();
-    let sp = Spacing::default();
-    let muted = theme_ext::text_secondary(tokens);
-    let text_c = theme_ext::text_primary(tokens);
-
-    let attach_addr = address.clone();
-    let attach_btn = button(
-        container(
-            text(raw("Attach STEP…"))
-                .size(ts.body)
-                .color(crate::styles::tokens::on_accent(tokens)),
-        )
-        .padding([sp.s, sp.l]),
-    )
-    .on_press(LibraryMessage::EditorEvent {
-        library_path: attach_addr.library_path,
-        table: attach_addr.table.clone(),
-        row_id: attach_addr.row_id,
-        msg: EditorMsg::StepAttachDialog,
-    })
-    .style(crate::styles::accent_button(tokens));
-
-    let body: Element<'a, LibraryMessage> = match fp.step_attachment.as_ref() {
-        Some(att) => {
-            let remove_addr = address.clone();
-            let remove_btn = button(
-                container(text(raw("Remove")).size(ts.caption).color(text_c))
-                    .padding([sp.xs, sp.m]),
-            )
-            .on_press(LibraryMessage::EditorEvent {
-                library_path: remove_addr.library_path,
-                table: remove_addr.table.clone(),
-                row_id: remove_addr.row_id,
-                msg: EditorMsg::StepAttachRemove,
-            })
-            .style(crate::styles::outline_button(tokens));
-            column![
-                row![
-                    text(raw("STEP attachment")).size(ts.title).color(text_c),
-                    Space::new().width(Length::Fill),
-                    remove_btn,
-                ]
-                .align_y(iced::Alignment::Center),
-                Space::new().height(sp.s),
-                text(raw(format!("File: {}", att.filename)))
-                    .size(ts.body)
-                    .color(text_c),
-                text(raw(format!(
-                    "SHA-256: {}",
-                    &att.content_hash[..16.min(att.content_hash.len())]
-                )))
-                .size(ts.caption)
-                .color(muted),
-            ]
-            .spacing(0)
-            .boxed()
-        }
-        None => column![
-            row![
-                text(raw("STEP attachment")).size(ts.title).color(text_c),
-                Space::new().width(Length::Fill),
-                attach_btn,
-            ]
-            .align_y(iced::Alignment::Center),
-            Space::new().height(sp.s),
-            text(raw(
-                "Attach a .step / .stp mech-CAD file. Stored content-hashed in step/."
-            ))
-            .size(ts.caption)
-            .color(muted),
-        ]
-        .spacing(0)
-        .boxed(),
-    };
-
-    container(body)
-        .padding(sp.l)
-        .style(crate::styles::modal_card(tokens))
-        .width(Length::Fill)
-        .boxed()
+/// The STEP model flow of one footprint tab.
+#[derive(Debug, Clone)]
+pub enum StepModelMsg {
+    /// Attach STEP… or the Tools row was pressed: open the file dialog.
+    AttachRequested,
+    /// The dialog answered for `footprint`, the one being edited when it
+    /// opened; `None` when it was cancelled.
+    FilePicked {
+        footprint: Uuid,
+        file: Option<PathBuf>,
+    },
+    /// The picked `file` was read off the UI thread, or refused.
+    FileRead {
+        footprint: Uuid,
+        file: PathBuf,
+        read: Result<StepModelBytes, StepFileRefusal>,
+    },
+    /// Remove was pressed: drop the attachment of the footprint being edited.
+    RemoveRequested,
 }
 
-/// SHA-256 hex of `bytes` — same routine the 3D upload flow uses, but
-/// kept private here so this module is self-contained.
-fn hash_hex(bytes: &[u8]) -> String {
-    let mut hasher = Sha256::new();
-    hasher.update(bytes);
-    let result = hasher.finalize();
-    let mut out = String::with_capacity(64);
-    // `write!` here would hand back a `fmt::Result` that cannot be `Err`
-    // — `String`'s `write_str` is infallible — leaving a discarded
-    // `Result` to explain at every read. Indexing a digit table has no
-    // `Result` to discard in the first place, and is what the output
-    // actually is: two lowercase hex chars per byte. The encoding is
-    // load-bearing (it names `step/<hash>.step` on disk), so it must
-    // stay byte-identical; `hash_hex_is_lowercase` pins it.
-    const HEX: &[u8; 16] = b"0123456789abcdef";
-    for byte in result.iter() {
-        out.push(HEX[(byte >> 4) as usize] as char);
-        out.push(HEX[(byte & 0x0f) as usize] as char);
+/// A picked STEP file's bytes, shared so the message stays cheap to clone.
+#[derive(Clone)]
+pub struct StepModelBytes(pub Arc<[u8]>);
+
+impl std::fmt::Debug for StepModelBytes {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "StepModelBytes({} bytes)", self.0.len())
     }
-    out
 }
 
-/// Stash a freshly-uploaded STEP file under `<lib_root>/step/<hash>.step`
-/// and return the [`StepAttachment`] record to drop on the
-/// `Footprint::step_attachment` field. Returns `None` when the IO
-/// path fails (existing file collisions are NOT errors — content-hash
-/// makes them no-ops by design).
-pub fn stash_step(lib_root: &Path, bytes: &[u8], filename: &str) -> Option<StepAttachment> {
-    let hash = hash_hex(bytes);
-    let step_dir = lib_root.join("step");
-    if let Err(e) = std::fs::create_dir_all(&step_dir) {
-        tracing::warn!(
-            target: "signex::library",
-            error = %e,
-            path = %step_dir.display(),
-            "failed to create step dir; STEP attach will be in-memory only"
-        );
+/// The message `msg` sends to the footprint tab at `path`.
+pub(crate) fn step_model_msg(path: &Path, msg: StepModelMsg) -> LibraryMessage {
+    LibraryMessage::PrimitiveEditorEvent {
+        path: path.to_path_buf(),
+        msg: PrimitiveEdit::Footprint(FootprintEditorMsg::StepModel(msg)),
+    }
+}
+
+/// Embed a freshly picked STEP file in `file` and attach it to the
+/// footprint `footprint`, at no offset or turn. `None`, with nothing
+/// embedded, when the file holds no such footprint. Pure: the caller saves
+/// the file as for any other edit.
+pub fn attach_step(
+    file: &mut FootprintFile,
+    footprint: Uuid,
+    bytes: &[u8],
+    filename: &str,
+) -> Option<StepAttachment> {
+    file.attach_step_model(footprint, filename, bytes)
+}
+
+/// [`attach_step`] on the tab's file as one undo step; the tab is dirty and
+/// a Save writes the model. `None`, with no step, when the footprint is no
+/// longer in the file.
+pub(crate) fn attach_to_editor(
+    editor: &mut FootprintDocument,
+    footprint: Uuid,
+    bytes: &[u8],
+    filename: &str,
+) -> Option<StepAttachment> {
+    if !editor.file.footprints.iter().any(|f| f.uuid == footprint) {
         return None;
     }
-    let target = step_dir.join(format!("{hash}.step"));
-    if !target.exists()
-        && let Err(e) = signex_types::atomic_io::atomic_write(&target, bytes)
-    {
-        tracing::warn!(
-            target: "signex::library",
-            error = %e,
-            path = %target.display(),
-            "failed to write STEP file"
-        );
-        return None;
+    editor.push_history();
+    let attached = attach_step(&mut editor.file, footprint, bytes, filename);
+    editor.canvas_cache.clear();
+    editor.mark_dirty();
+    attached
+}
+
+/// Drop the attachment of the footprint being edited as one undo step;
+/// `false`, with no step, when it has none. The model leaves the file on the
+/// next Save unless another footprint of the file attaches it.
+pub(crate) fn remove_from_editor(editor: &mut FootprintDocument) -> bool {
+    if editor.primitive().step_attachment.is_none() {
+        return false;
     }
-    Some(StepAttachment {
-        content_hash: hash,
-        filename: filename.to_string(),
-        offset_xyz: [0.0; 3],
-        rotation_xyz: [0.0; 3],
-    })
+    editor.push_history();
+    editor.primitive_mut().step_attachment = None;
+    editor.canvas_cache.clear();
+    editor.mark_dirty();
+    true
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn hash_hex_is_lowercase() {
-        let h = hash_hex(b"abc");
-        assert_eq!(
-            h,
-            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
-        );
-    }
-
-    #[test]
-    fn stash_step_writes_file_then_skips_on_dup() {
-        let tmp = tempfile::tempdir().expect("tempdir");
-        let lib_root = tmp.path();
-        let att = stash_step(lib_root, b"hello", "X.step").expect("first stash");
-        let target = lib_root
-            .join("step")
-            .join(format!("{}.step", att.content_hash));
-        assert!(target.exists());
-        // Second call with same bytes should be a no-op (file
-        // already exists; we don't overwrite).
-        let _ = stash_step(lib_root, b"hello", "Y.step").expect("dup stash");
-        // File still has the original content.
-        let bytes = std::fs::read(&target).expect("read");
-        assert_eq!(bytes, b"hello");
-    }
-}
+#[path = "step_attach_tests.rs"]
+mod tests;

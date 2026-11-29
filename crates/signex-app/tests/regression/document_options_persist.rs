@@ -47,7 +47,6 @@ fn clean_app() -> (Signex, PathBuf, Arc<Recorder>) {
     app.document_state.tabs.push(TabInfo {
         title: "doc-options".to_string(),
         path: path.clone(),
-        cached_document: None,
         project_id: None,
         kind: TabKind::Schematic,
     });
@@ -208,9 +207,9 @@ fn sheet_color_and_page_origin_each_undo_in_one_step() {
     let gray = SchematicSheetColor::Preset(SheetColor::LightGray);
     panel(&mut app, PanelMsg::SetSheetColor(gray));
     panel(&mut app, PanelMsg::SetPageOrigin(PageOrigin::UpperLeft));
-    assert_eq!(app.document_state.panel_ctx.sheet_color, gray);
+    assert_eq!(app.document_view.panel_ctx.sheet_color, gray);
     assert_eq!(
-        app.document_state.panel_ctx.page_origin,
+        app.document_view.panel_ctx.page_origin,
         PageOrigin::UpperLeft
     );
     let _ = app.update(Message::Edit(EditMsg::Undo));
@@ -221,7 +220,7 @@ fn sheet_color_and_page_origin_each_undo_in_one_step() {
     let doc = app.document_state.engines[&path].document();
     assert!(doc.page.is_default());
     assert_eq!(
-        app.document_state.panel_ctx.sheet_color,
+        app.document_view.panel_ctx.sheet_color,
         SchematicSheetColor::Default
     );
 }

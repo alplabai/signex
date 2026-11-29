@@ -29,9 +29,15 @@ pub(super) mod parameters;
 pub(super) mod canvas_values;
 // Reference (driven) dimensions and pattern mirrors (mockup row 187, mockup row 188).
 pub(super) mod reference;
+// Suppress and Unsuppress a constraint (mockup row 188, #2687).
+pub(super) mod suppress;
 // Close gap on an open profile (mockup row 190).
 pub(super) mod close_gap;
 // Add fillets on failing inside corners (mockup row 179d).
 pub(super) mod add_fillets;
 // The role of a whole closed profile (mockup row 190).
 pub(super) mod profile_roles;
+// Switching a pattern's kind from Properties (#2596).
+pub(super) mod pattern_kind;
+#[cfg(test)]
+mod pattern_kind_tests;

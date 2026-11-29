@@ -22,19 +22,18 @@ fn open_preview(dirty: bool) -> (Signex, EditorAddress) {
         "R".into(),
         RowId::from_uuid(row.row_id),
     );
-    let mut preview = ComponentPreviewState::from_row(library_path.clone(), "R".into(), row);
+    let mut preview = ComponentPreviewState::from_row(row);
     if dirty {
         apply_inline_edit(
-            &mut preview,
+            &mut preview.editor_mut(),
             EditorMsg::SetLifecycle(LifecycleState::Obsolete),
         );
-        assert!(preview.dirty, "the edit marks the copy dirty");
+        assert!(preview.draft.dirty, "the edit marks the copy dirty");
     }
-    app.library.editors.insert(address.clone(), preview);
+    app.open_row_editor(address.clone(), preview);
     app.document_state.tabs.push(TabInfo {
         title: "R1".into(),
         path: address.synthetic_tab_path(),
-        cached_document: None,
         project_id: None,
         kind: TabKind::ComponentEditor(ComponentEditorTab {
             library_path,
@@ -71,12 +70,10 @@ fn the_header_close_parks_a_dirty_row_draft() {
 
     assert!(!has_preview_tab(&app), "the tab closed");
     let parked = app
-        .library
-        .editors
-        .get(&address)
+        .row_editor(&address)
         .expect("the dirty draft is parked, not discarded");
-    assert!(parked.dirty, "the parked draft keeps its edit");
-    assert_eq!(parked.row.state, LifecycleState::Obsolete);
+    assert!(parked.draft.dirty, "the parked draft keeps its edit");
+    assert_eq!(parked.draft.row.state, LifecycleState::Obsolete);
 }
 
 #[test]
@@ -87,7 +84,7 @@ fn the_header_close_drops_a_clean_preview() {
 
     assert!(!has_preview_tab(&app), "the tab closed");
     assert!(
-        !app.library.editors.contains_key(&address),
+        !app.document_state.row_drafts.contains_key(&address),
         "nothing to keep"
     );
 }
@@ -102,7 +99,7 @@ fn an_explicit_discard_still_drops_a_dirty_row_draft() {
 
     assert!(!has_preview_tab(&app), "the tab closed");
     assert!(
-        !app.library.editors.contains_key(&address),
+        !app.document_state.row_drafts.contains_key(&address),
         "the discard dropped the draft"
     );
 }

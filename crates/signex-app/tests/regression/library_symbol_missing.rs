@@ -8,7 +8,7 @@ use signex_app::app::{
 };
 use signex_app::dock::DockMessage;
 use signex_app::library::messages::{LibraryMessage, PrimitiveEdit, SymbolEditorMsg};
-use signex_app::panels::PanelMsg;
+use signex_app::panels::{PanelMsg, SymbolUsageKey};
 use signex_library::{Symbol, SymbolFile};
 use std::path::PathBuf;
 
@@ -36,7 +36,6 @@ pub(crate) fn open_container_editor(
     app.document_state.tabs.push(TabInfo {
         title: "two-unit".into(),
         path: path.clone(),
-        cached_document: None,
         project_id: None,
         kind: TabKind::SymbolEditor(path.clone()),
     });
@@ -49,7 +48,11 @@ pub(crate) fn panel(app: &mut Signex, msg: PanelMsg) {
 }
 
 pub(crate) fn symbol_count(app: &Signex, path: &PathBuf) -> usize {
-    app.document_state.symbol_editors[path].file.symbols.len()
+    app.document_state.symbol_editors[path]
+        .draft
+        .file
+        .symbols
+        .len()
 }
 
 #[test]
@@ -67,17 +70,22 @@ fn deleting_a_used_symbol_asks_first_and_names_the_row_and_sheet() {
         2,
         "nothing deleted before the answer"
     );
-    let ctx = app.document_state.panel_ctx.symbol_editor.as_ref().unwrap();
+    let ctx = app.document_view.panel_ctx.symbol_editor.as_ref().unwrap();
     let warning = ctx.delete_warning.as_ref().expect("a warning is shown");
-    let text = warning.lines.join("\n");
-    assert!(text.contains("Component rows"), "{text}");
-    assert!(text.contains("place-364.snxsch"), "{text}");
-    assert!(text.contains(&reference), "{text}");
+    assert_eq!(warning.rows, 1);
+    let rows = warning.items(SymbolUsageKey::ComponentRows);
+    assert!(
+        rows.len() == 1 && rows[0].starts_with("SNX-TWO (") && rows[0].ends_with(" / ICs)"),
+        "{rows:?}"
+    );
+    let sheets = warning.items(SymbolUsageKey::OpenSheets).join("\n");
+    assert!(sheets.contains("place-364.snxsch"), "{sheets}");
+    assert!(sheets.contains(&reference), "{sheets}");
 
     panel(&mut app, PanelMsg::SchLibraryDeleteConfirmed(0));
     assert_eq!(symbol_count(&app, &path), 1, "the user can still delete");
     assert!(
-        app.document_state
+        app.document_view
             .panel_ctx
             .symbol_editor
             .as_ref()
@@ -99,7 +107,7 @@ fn cancelling_the_warning_keeps_the_symbol() {
 
     assert_eq!(symbol_count(&app, &path), 2);
     assert!(
-        app.document_state
+        app.document_view
             .panel_ctx
             .symbol_editor
             .as_ref()
@@ -270,7 +278,7 @@ fn an_unreadable_lookup_keeps_the_symbol_missing() {
 }
 
 fn warning_shown(app: &Signex) -> bool {
-    app.document_state
+    app.document_view
         .panel_ctx
         .symbol_editor
         .as_ref()
@@ -322,7 +330,12 @@ fn an_edit_at_full_history_depth_makes_the_warning_stale() {
     for _ in 0..SymbolDocument::HISTORY_DEPTH + 5 {
         add_pin(&mut app, &path);
     }
-    let depth = |app: &Signex| app.document_state.symbol_editors[&path].history.undo_len();
+    let depth = |app: &Signex| {
+        app.document_state.symbol_editors[&path]
+            .draft
+            .history
+            .undo_len()
+    };
     assert_eq!(depth(&app), SymbolDocument::HISTORY_DEPTH);
     panel(&mut app, PanelMsg::SchLibraryDeleteSymbol(0));
     assert!(warning_shown(&app));
@@ -474,12 +487,12 @@ fn a_symbol_whose_table_could_not_be_read_is_not_deleted_silently() {
         2,
         "a table that could not be read is not proof the symbol is unused"
     );
-    let ctx = app.document_state.panel_ctx.symbol_editor.as_ref().unwrap();
+    let ctx = app.document_view.panel_ctx.symbol_editor.as_ref().unwrap();
     let lines = ctx
         .delete_warning
         .as_ref()
         .expect("a warning")
-        .lines
+        .items(SymbolUsageKey::NotChecked)
         .join("\n");
     assert!(
         lines.contains("Table ICs")
@@ -516,7 +529,7 @@ fn restoring_the_header_and_refreshing_names_the_row_again() {
 
     panel(&mut app, PanelMsg::SchLibraryDeleteSymbol(0));
     let warning = app
-        .document_state
+        .document_view
         .panel_ctx
         .symbol_editor
         .as_ref()
@@ -534,7 +547,7 @@ fn restoring_the_header_and_refreshing_names_the_row_again() {
     panel(&mut app, PanelMsg::SchLibraryDeleteSymbol(0));
 
     let warning = app
-        .document_state
+        .document_view
         .panel_ctx
         .symbol_editor
         .as_ref()
@@ -542,9 +555,12 @@ fn restoring_the_header_and_refreshing_names_the_row_again() {
         .delete_warning
         .clone()
         .expect("the row still uses it");
-    let lines = warning.lines.join("\n");
-    assert!(!lines.contains("could not be read"), "{lines}");
-    assert!(lines.contains("Component rows"), "{lines}");
+    assert!(
+        warning.items(SymbolUsageKey::NotChecked).is_empty(),
+        "{:?}",
+        warning.entries
+    );
+    assert_eq!(warning.items(SymbolUsageKey::ComponentRows).len(), 1);
     assert!(!warning.only_unknown);
     assert_eq!(symbol_count(&app, &path), 2);
 }
@@ -564,13 +580,18 @@ fn a_symbol_outside_any_mounted_library_is_not_deleted_silently() {
         2,
         "no mounted library: its rows and the placed part were not checked, so usage is unknown"
     );
-    let ctx = app.document_state.panel_ctx.symbol_editor.as_ref().unwrap();
+    let ctx = app.document_view.panel_ctx.symbol_editor.as_ref().unwrap();
     let warning = ctx.delete_warning.as_ref().expect("a warning");
-    let lines = warning.lines.join("\n");
-    assert!(lines.contains("is not inside a mounted library"), "{lines}");
+    let unchecked = warning.items(SymbolUsageKey::NotChecked).join("\n");
     assert!(
-        lines.contains("Open sheets with placed parts"),
-        "the open sheet is still found by symbol uuid: {lines}"
+        unchecked.contains("is not inside a mounted library"),
+        "{unchecked}"
+    );
+    assert_eq!(
+        warning.items(SymbolUsageKey::OpenSheets).len(),
+        1,
+        "the open sheet is still found by symbol uuid: {:?}",
+        warning.entries
     );
 }
 

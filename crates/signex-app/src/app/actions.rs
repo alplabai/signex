@@ -140,7 +140,7 @@ impl Signex {
         self.drop_placement_session();
         // Drop any configured pre-placement defaults so the next tool
         // session starts fresh instead of inheriting the previous one.
-        self.document_state.panel_ctx.pre_placement = None;
+        self.document_view.panel_ctx.pre_placement = None;
         self.interaction_state.editing_text = None;
         // Escape / right-click also cancels the net-colour pen, the
         // z-order reference picker, and any in-flight lasso —
@@ -194,19 +194,17 @@ impl Signex {
     }
 
     /// Main's tab changed: its buffers and its Tab pause go. A wire or
-    /// dimension begun, or a tool paused, in an undocked window belongs to
+    /// dimension or curve begun, or a tool paused, in an undocked window belongs to
     /// that window's sheet and stays.
     pub(crate) fn clear_drawing_buffers_of_main(&mut self) {
         let wire_in_a_window =
             self.interaction_state.wire_drawing && self.interaction_state.wire_window.is_some();
         let paused_elsewhere = self.interaction_state.is_sheet_pause_elsewhere();
-        let dimension_in_a_window = matches!(
-            self.interaction_state.dimension_points_window(),
-            Some(Some(_))
-        );
+        let points_in_a_window =
+            matches!(self.interaction_state.held_points_window(), Some(Some(_)));
         self.clear_drawing_buffers_keeping(
             wire_in_a_window,
-            paused_elsewhere || dimension_in_a_window,
+            paused_elsewhere || points_in_a_window,
         );
         if !paused_elsewhere {
             self.interaction_state.end_sheet_placement_pause();

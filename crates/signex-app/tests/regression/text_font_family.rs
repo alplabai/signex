@@ -30,6 +30,8 @@ fn note(id: uuid::Uuid) -> TextNote {
         justify_h: HAlign::Left,
         justify_v: VAlign::Bottom,
         locked: false,
+        format: Default::default(),
+        rich: Default::default(),
     }
 }
 
@@ -48,7 +50,6 @@ fn app_with(sheet: SchematicSheet, path: &Path) -> Signex {
     app.document_state.tabs.push(TabInfo {
         title: "fonts".to_string(),
         path: path.to_path_buf(),
-        cached_document: None,
         project_id: None,
         kind: TabKind::Schematic,
     });
@@ -67,7 +68,7 @@ fn set_family(app: &mut Signex, target: signex_engine::TextTarget, family: Optio
 /// notices other tests in this binary raised for their own documents are
 /// filtered out by file name.
 fn missing_notices(app: &Signex, document: &str) -> Vec<String> {
-    app.document_state
+    app.document_view
         .panel_ctx
         .diagnostics
         .iter()

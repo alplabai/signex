@@ -1,8 +1,8 @@
 use super::footprint_summaries::{
-    build_conflict_suggestion, build_free_motion_summaries, build_over_constraint_summaries,
-    build_redundant_constraint_summaries, build_rejected_conflict_summaries,
+    build_conflict_suggestion, build_over_constraint_summaries, build_rejected_conflict_summaries,
     build_sketch_entity_summary, footprint_pad_kind_label, footprint_pad_shape_label,
 };
+use super::free_motion_summaries::build_free_motion_summaries;
 use crate::library::editor::footprint::sketch_mode::exit::shown_outcome;
 use crate::library::editor::standalone::sketch_exit::FootprintBakeCard;
 
@@ -34,19 +34,33 @@ pub(super) fn build_footprint_editor_panel_ctx(
         None => (0, 0),
     };
 
-    let last_solve = editor.state.last_solve.as_ref().map(|out| {
-        let over_constraints = build_over_constraint_summaries(editor.primitive(), out);
-        FootprintSolveSummary {
-            iterations: out.result.iterations,
+    let canvas_text = &editor.state.canvas_text;
+    let sketch = editor.primitive().sketch.as_ref();
+    let last_solve = editor
+        .state
+        .last_solve
+        .as_ref()
+        .map(|out| FootprintSolveSummary {
             elapsed_ms: out.result.elapsed_ms,
-            final_residual_norm: out.result.final_residual_norm,
-            over_constraint_count: out.over_constraints.len(),
-            over_constraints,
-            redundant_constraints: build_redundant_constraint_summaries(editor.primitive(), out),
+            over_constraints: build_over_constraint_summaries(editor.primitive(), out, canvas_text),
             dof: out.free_motions.dof,
-            free_motions: build_free_motion_summaries(&out.free_motions),
-        }
-    });
+            free_motions: build_free_motion_summaries(&out.free_motions, sketch),
+        });
+    let rejected_conflicts = {
+        use crate::library::editor::footprint::sketch_mode::value_edit::resolved_params;
+        let params = editor
+            .primitive()
+            .sketch
+            .as_ref()
+            .map(|sketch| resolved_params(sketch, &editor.state).into_owned())
+            .unwrap_or_default();
+        build_rejected_conflict_summaries(
+            editor.primitive(),
+            &editor.state.conflict,
+            &params,
+            canvas_text,
+        )
+    };
 
     // Pad summary — populated only when in Pads mode AND a pad is
     // selected. Avoids confusing the user with a stale pad selection
@@ -102,6 +116,10 @@ pub(super) fn build_footprint_editor_panel_ctx(
                     sketch_source: editor
                         .state
                         .pad_sketch_source(editor.primitive().sketch.as_ref(), idx),
+                    scope_values: editor
+                        .state
+                        .pad_scope_values(editor.primitive().sketch.as_ref(), idx),
+                    scope_switch: editor.state.pad_scope_switch,
                 }
             })
         })
@@ -363,6 +381,8 @@ pub(super) fn build_footprint_editor_panel_ctx(
                         fill_type: p.fill_type,
                         priority: p.priority,
                         layer: p.layer,
+                        corners: p.corners,
+                        corner_size: p.corner_size,
                     });
                     let keepout = e.keepout.as_ref().map(|k| crate::panels::KeepoutSummary {
                         no_routing: k.kinds.no_routing,
@@ -465,12 +485,19 @@ pub(super) fn build_footprint_editor_panel_ctx(
                 count_expr,
                 dx_expr,
                 dy_expr,
+                depopulation,
                 ..
-            } => crate::panels::ArrayKindSummary::Linear {
-                count_expr: count_expr.clone(),
-                dx_expr: dx_expr.clone(),
-                dy_expr: dy_expr.clone(),
-            },
+            } => {
+                let (mask_expr, suppressed_instances) = suppressed_indices(depopulation.as_ref());
+                crate::panels::ArrayKindSummary::Linear {
+                    count_expr: count_expr.clone(),
+                    dx_expr: dx_expr.clone(),
+                    dy_expr: dy_expr.clone(),
+                    mask_expr,
+                    suppressed_instances,
+                    count_value: count_expr.trim().parse::<u32>().ok(),
+                }
+            }
             ArrayKind::Grid {
                 nx_expr,
                 ny_expr,
@@ -510,19 +537,7 @@ pub(super) fn build_footprint_editor_panel_ctx(
                             signex_sketch::entity::EntityKind::Point { x, y } => Some([x, y]),
                             _ => None,
                         });
-                let (mask_expr, suppressed_instances): (String, Vec<u32>) = depopulation
-                    .as_ref()
-                    .map(|d| {
-                        // Polar entries are (i, 0); flatten to a single
-                        // index per row.
-                        let suppressed = d
-                            .suppressed_instances
-                            .iter()
-                            .filter_map(|(si, sj)| if *sj == 0 { Some(*si) } else { None })
-                            .collect();
-                        (d.mask_expr.clone(), suppressed)
-                    })
-                    .unwrap_or_default();
+                let (mask_expr, suppressed_instances) = suppressed_indices(depopulation.as_ref());
                 crate::panels::ArrayKindSummary::Polar {
                     count_expr: count_expr.clone(),
                     sweep_angle_expr: sweep_angle_expr.clone(),
@@ -557,7 +572,7 @@ pub(super) fn build_footprint_editor_panel_ctx(
         };
         let repicking_polar_center = matches!(
             editor.state.tool_pending,
-            ToolPending::RepickPolarCenter { array_id } if array_id == array.id
+            ToolPending::RepickPolarCenter { array_id, .. } if array_id == array.id
         );
         let source = sketch.entities.iter().find(|e| e.id == sel_id);
         let source_position_mm = source.and_then(|e| match e.kind {
@@ -588,6 +603,7 @@ pub(super) fn build_footprint_editor_panel_ctx(
                 _ => None,
             },
             preview,
+            suppressed_pads: array.suppressed_pads,
             source_number: source
                 .and_then(|e| e.pad.as_ref())
                 .map(|p| p.number.clone())
@@ -648,11 +664,9 @@ pub(super) fn build_footprint_editor_panel_ctx(
         sketch_entity_count,
         sketch_constraint_count,
         last_solve,
-        rejected_conflicts: build_rejected_conflict_summaries(
-            editor.primitive(),
-            &editor.state.conflict,
-        ),
+        rejected_conflicts,
         conflict_suggestion: build_conflict_suggestion(editor),
+        suppressed_constraints: super::footprint_summaries::suppressed_constraint_summaries(editor),
         selected_pad,
         selected_pad_count: editor
             .state
@@ -662,6 +676,10 @@ pub(super) fn build_footprint_editor_panel_ctx(
         selected_sketch_entity,
         auto_fit_courtyard: editor.state.auto_fit_courtyard,
         layer_visibility: editor.state.layer_visibility,
+        other_layers: crate::library::editor::footprint::layers::other_layer_rows(
+            editor.primitive(),
+            &editor.state.hidden_layer_ids,
+        ),
         library_siblings,
         library_stem,
         internal_footprints,
@@ -676,6 +694,8 @@ pub(super) fn build_footprint_editor_panel_ctx(
         selected_sketch_is_point,
         bake_outcome: shown_outcome(editor).cloned(),
         footprint_bake: FootprintBakeCard::of(editor),
+        linked_pad: editor.state.linked_pad(editor.primitive().sketch.as_ref()),
+        renumber: super::footprint_renumber::renumber_panel(editor),
         profile_roles,
         centerline_count,
         placement_active,
@@ -703,6 +723,11 @@ pub(super) fn build_footprint_editor_panel_ctx(
         footprint_default_designator: editor.primitive().default_designator.clone(),
         footprint_component_type: editor.primitive().component_type,
         footprint_height_mm: editor.primitive().height_mm,
+        step_model: editor
+            .primitive()
+            .step_attachment
+            .as_ref()
+            .map(crate::panels::FootprintModelSummary::of),
         next_pad_hole_tolerance_plus_mm: editor.state.next_pad_defaults.hole_tolerance_plus_mm,
         next_pad_hole_tolerance_minus_mm: editor.state.next_pad_defaults.hole_tolerance_minus_mm,
         next_pad_hole_rotation_deg: editor.state.next_pad_defaults.hole_rotation_deg,
@@ -729,6 +754,7 @@ pub(super) fn build_footprint_editor_panel_ctx(
             .collect(),
         grids: editor.state.grids.clone(),
         active_grid_idx: editor.state.active_grid_idx,
+        grid_view: editor.state.grid_view.clone(),
         selected_silk_summary,
         selected_array,
         selected_pad_shape_params,
@@ -806,4 +832,21 @@ fn editor_pad_size_mm(
         .iter()
         .find(|pad| pad.sketch_entity_id == Some(id))
         .map(|pad| [pad.size_mm.0, pad.size_mm.1])
+}
+
+/// A linear or polar pattern's mask and suppressed instances, each entry
+/// `(i, 0)` flattened to its index `i`.
+fn suppressed_indices(
+    depopulation: Option<&signex_sketch::array::GridDepopulation>,
+) -> (String, Vec<u32>) {
+    depopulation
+        .map(|d| {
+            let suppressed = d
+                .suppressed_instances
+                .iter()
+                .filter_map(|&(i, j)| (j == 0).then_some(i))
+                .collect();
+            (d.mask_expr.clone(), suppressed)
+        })
+        .unwrap_or_default()
 }

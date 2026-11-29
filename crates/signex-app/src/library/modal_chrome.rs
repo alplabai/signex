@@ -245,19 +245,22 @@ pub(crate) fn unsaved_body<'a, M: 'a>(
     dialog_body(body)
 }
 
-/// What the three buttons of an unsaved-changes prompt publish. A `None`
-/// discard or Save All is withheld (the button is left out).
+/// What the buttons of an unsaved-changes prompt publish. A `None` discard,
+/// Save Project As or Save All is withheld (the button is left out).
 pub(crate) struct UnsavedActions<M> {
     pub discard: Option<M>,
     /// The discard's label; `None` is Discard All.
     pub discard_label: Option<Localized>,
+    /// Save Project As… for a read-only project in the prompt (#2908).
+    pub save_as: Option<M>,
     pub cancel: M,
     pub save_all: Option<M>,
 }
 
 /// The footer buttons of an unsaved-changes prompt as `(left, right)`: the
-/// red discard alone at the left, away from Save All; Cancel, then the
-/// primary Save All, at the right. The caller lays them on its footer.
+/// red discard alone at the left, away from Save All; Save Project As…,
+/// Cancel, then the primary Save All, at the right. Save Project As… is the
+/// primary while Save All is withheld. The caller lays them on its footer.
 pub(crate) fn unsaved_footer_parts<'a, M: Clone + 'a>(
     i18n: &I18n,
     actions: UnsavedActions<M>,
@@ -266,6 +269,7 @@ pub(crate) fn unsaved_footer_parts<'a, M: Clone + 'a>(
     let UnsavedActions {
         discard,
         discard_label,
+        save_as,
         cancel,
         save_all,
     } = actions;
@@ -280,12 +284,26 @@ pub(crate) fn unsaved_footer_parts<'a, M: Clone + 'a>(
         })
         .into_iter()
         .collect();
-    let mut right = vec![dialog_button(
+    let mut right = Vec::new();
+    if let Some(message) = save_as {
+        let kind = if save_all.is_some() {
+            DialogButtonKind::Secondary
+        } else {
+            DialogButtonKind::Primary
+        };
+        right.push(dialog_button(
+            t!(i18n, signex_i18n::command_ids::CMD_MENU_SAVE_PROJECT_AS),
+            kind,
+            Some(message),
+            tokens,
+        ));
+    }
+    right.push(dialog_button(
         t!(i18n, ids::DIALOG_BUTTON_CANCEL),
         DialogButtonKind::Cancel,
         Some(cancel),
         tokens,
-    )];
+    ));
     if let Some(message) = save_all {
         right.push(dialog_button(
             t!(i18n, ids::DIALOG_BUTTON_SAVE_ALL),
@@ -348,14 +366,13 @@ pub(crate) fn notice_banner<'a>(
 
 /// The facts of a dialog as key / value rows in a bordered box: each key
 /// muted in a fixed column, its value beside it.
-pub(crate) fn key_value_box<'a>(
-    rows: Vec<(signex_i18n::Localized, Element<'a, LibraryMessage>)>,
+pub(crate) fn key_value_box<'a, M: 'a>(
+    rows: Vec<(signex_i18n::Localized, Element<'a, M>)>,
     tokens: &ThemeTokens,
-) -> Element<'a, LibraryMessage> {
+) -> Element<'a, M> {
     let key_ink = tokens::resolve(tokens).ink4;
     let line = ti(tokens.border);
-    let mut grid: Column<Element<'a, LibraryMessage>> =
-        Column::new().spacing(KV_ROW_GAP).width(Length::Fill);
+    let mut grid: Column<Element<'a, M>> = Column::new().spacing(KV_ROW_GAP).width(Length::Fill);
     for (key, value) in rows {
         let key = container(
             text(key)
@@ -419,6 +436,7 @@ mod tests {
         let actions = UnsavedActions {
             discard: discard.then_some(LibraryMessage::ClosePicker),
             discard_label: None,
+            save_as: None,
             cancel: LibraryMessage::ClosePicker,
             save_all: Some(LibraryMessage::ClosePicker),
         };
@@ -513,8 +531,8 @@ mod tests {
                     &tokens,
                 );
             }
-            let _ = key_value_box(Vec::new(), &tokens);
-            let _ = key_value_box(
+            let _ = key_value_box::<LibraryMessage>(Vec::new(), &tokens);
+            let _ = key_value_box::<LibraryMessage>(
                 vec![(
                     t!(i18n, ids::DIALOG_BUTTON_OK),
                     text(t!(i18n, ids::DIALOG_BUTTON_CANCEL)).boxed(),

@@ -18,7 +18,7 @@ use signex_widgets::theme_ext;
 use signex_widgets::{raw, text, text_input};
 
 use super::super::messages::{DatasheetMsg, EditorMsg, LibraryMessage};
-use super::super::state::{ComponentPreviewState, EditorAddress};
+use super::super::state::{EditorAddress, RowEditor};
 use super::kit::{self, SP, TS};
 use crate::panels::{PROPERTY_CONTROL_PORTION, PROPERTY_LABEL_COLUMN};
 use signex_widgets::inert::unless_read_only_veiled as veiled;
@@ -65,14 +65,14 @@ impl std::fmt::Display for DatasheetMode {
 /// On a read-only library the editing controls take `veil` and ignore
 /// input; each row's Open button stays live.
 pub fn view<'a>(
-    state: &'a ComponentPreviewState,
+    state: RowEditor<'a>,
     tokens: &'a ThemeTokens,
     i18n: &signex_i18n::I18n,
     address: EditorAddress,
     read_only: bool,
     veil: Color,
 ) -> Element<'a, LibraryMessage> {
-    let docs = state.row.documents();
+    let docs = state.draft.row.documents();
     let count = docs.len();
 
     let add = veiled(
@@ -103,7 +103,7 @@ pub fn view<'a>(
         ));
     }
     for (index, doc) in docs.into_iter().enumerate() {
-        let error = state.datasheet_errors.get(&index).map(String::as_str);
+        let error = state.gui.datasheet_errors.get(&index).map(String::as_str);
         let stored = !is_staged_only(state, &doc.source);
         list = list.push(view_document(
             index,
@@ -167,8 +167,8 @@ fn field_row<'a>(
 
 /// Whether `source` pins a PDF that is only staged on this editor: picked,
 /// but not written to the library until the row is saved.
-pub(crate) fn is_staged_only(state: &ComponentPreviewState, source: &DatasheetRef) -> bool {
-    matches!(source, DatasheetRef::HashPinned { hash, .. } if state.staged_datasheets.contains_key(hash))
+pub(crate) fn is_staged_only(state: RowEditor<'_>, source: &DatasheetRef) -> bool {
+    matches!(source, DatasheetRef::HashPinned { hash, .. } if state.draft.staged_datasheets.contains_key(hash))
 }
 
 /// What the read-only library and the save state allow on a document card.

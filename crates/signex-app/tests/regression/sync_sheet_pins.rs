@@ -139,7 +139,6 @@ fn fixture_with(child: Option<SchematicSheet>, symbols: Vec<ChildSheet>) -> Fixt
     app.document_state.tabs.push(signex_app::app::TabInfo {
         title: "parent".to_string(),
         path: parent_path.clone(),
-        cached_document: None,
         project_id: None,
         kind: signex_app::app::TabKind::Schematic,
     });
@@ -199,7 +198,7 @@ fn sorted_names(pins: &[SheetPin]) -> Vec<String> {
 }
 
 fn panel_has(app: &Signex, needle: &str) -> bool {
-    app.document_state
+    app.document_view
         .panel_ctx
         .diagnostics
         .iter()

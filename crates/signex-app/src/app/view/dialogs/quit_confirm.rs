@@ -242,9 +242,9 @@ impl Signex {
         QuitEntry {
             group: QuitGroupKey::Libraries,
             kind: Some(ids::PANELS_TAB_KIND_COMPONENT),
-            name: self.library.editors.get(address).map_or_else(
+            name: self.row_editor(address).map_or_else(
                 || address.row_id.to_string(),
-                |editor| editor.row.internal_pn.as_str().to_string(),
+                |editor| editor.draft.row.internal_pn.as_str().to_string(),
             ),
             meta: self.library.library_label(&address.library_path),
             library: Some(address.library_path.clone()),
@@ -336,7 +336,7 @@ impl Signex {
             return container(Space::new()).boxed();
         };
 
-        let tokens = &self.document_state.panel_ctx.tokens;
+        let tokens = &self.document_view.panel_ctx.tokens;
         let i18n = self.ui_state.i18n.as_ref();
 
         // macOS says "Quit", other systems "Exit".

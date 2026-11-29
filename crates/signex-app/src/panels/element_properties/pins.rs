@@ -334,8 +334,8 @@ fn row_look(pin: &PinRow, ctx: &PanelContext, primary: Color) -> RowLook {
     let r = resolve(&ctx.tokens);
     if pin.focused {
         return RowLook {
-            ink: r.accent_soft_ink,
-            fill: Some(r.accent_soft),
+            ink: r.selected_ink,
+            fill: Some(r.selected),
             edge: Some(crate::styles::ti(ctx.tokens.accent)),
             size: TS.body,
         };
@@ -541,17 +541,18 @@ mod tests {
     }
 
     /// Mockup row 42: a hidden pin's row is dimmed to the faint ink; a shown
-    /// pin keeps the row ink and the focused pin its accent look.
+    /// pin keeps the row ink and the focused pin its `selected` look (#3245).
     #[test]
     fn a_hidden_pin_row_is_dimmed() {
         let (app, _task) = crate::app::Signex::new();
-        let ctx = &app.document_state.panel_ctx;
+        let ctx = &app.document_view.panel_ctx;
         let r = resolve(&ctx.tokens);
         let primary = Color::from_rgb(0.9, 0.9, 0.9);
         let mut rows = pin_rows(&info());
         assert!(rows[1].hidden && rows[1].focused, "fixture");
         assert_eq!(row_look(&rows[0], ctx, primary).ink, primary);
-        assert_eq!(row_look(&rows[1], ctx, primary).ink, r.accent_soft_ink);
+        assert_eq!(row_look(&rows[1], ctx, primary).ink, r.selected_ink);
+        assert_eq!(row_look(&rows[1], ctx, primary).fill, Some(r.selected));
         rows[1].focused = false;
         let hidden = row_look(&rows[1], ctx, primary);
         assert_eq!(hidden.ink, r.ink4);

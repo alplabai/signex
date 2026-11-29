@@ -204,7 +204,7 @@ impl FootprintEditorState {
     }
 
     /// The pattern instance that lands at `position_mm` in the last solve.
-    fn pattern_key_at(
+    pub(super) fn pattern_key_at(
         &self,
         sketch: &SketchData,
         position_mm: (f64, f64),
@@ -278,7 +278,7 @@ fn overrides_between(held: &PadAttrOverride, base: &PadAttr) -> InstanceOverride
         .with(PadAttribute::Rotation, held.rotation_expr.is_some())
         .with(
             PadAttribute::ThermalRelief,
-            stack_differs(|a, b| a.thermal_relief != b.thermal_relief),
+            stack_differs(|a, b| a.thermal_relief != b.thermal_relief || a.thermal != b.thermal),
         )
 }
 
@@ -349,8 +349,10 @@ mod tests {
                 count_expr: "3".into(),
                 dx_expr: "2mm".into(),
                 dy_expr: "0mm".into(),
+                depopulation: None,
             },
             numbering: NumberingScheme::default(),
+            suppressed_pads: Default::default(),
         });
         let mut fp = Footprint::empty("t");
         fp.pads.push(Pad {

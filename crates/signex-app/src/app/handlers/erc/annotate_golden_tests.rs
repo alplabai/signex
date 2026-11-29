@@ -321,7 +321,9 @@ fn a_part_added_later_to_a_child_placed_twice_is_numbered_per_placement() {
     document.symbols.push(symbol("Q?", 1, 100.0));
     (app.document_state.engines.get_mut(&child_path))
         .expect("parked child")
-        .execute(signex_engine::Command::ReplaceDocument { document })
+        .execute(signex_engine::Command::ReplaceDocument {
+            document: Box::new(document),
+        })
         .expect("add the part");
 
     let task = app.handle_annotate(signex_engine::AnnotateMode::Incremental);
@@ -382,7 +384,7 @@ fn reset_and_renumber_refuses_the_run_when_a_sheet_would_be_skipped() {
     settle_task(&mut app, task);
     let refs = all_refs(&app, &dir);
     let notice = app
-        .document_state
+        .document_view
         .error_notice
         .as_ref()
         .map(|n| n.detail.render_en_us())
@@ -464,7 +466,7 @@ fn reset_and_renumber_refuses_the_run_when_a_sheet_cannot_be_read() {
     settle_task(&mut app, task);
     let root = refs_of(app.document_state.engines[&dir.join("b_root.snxsch")].document());
     let notice = app
-        .document_state
+        .document_view
         .error_notice
         .as_ref()
         .map(|n| n.detail.render_en_us())

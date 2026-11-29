@@ -44,11 +44,15 @@ mod pause_end;
 mod pause_end_tests;
 pub(crate) use dimension_tool::ends_held_resume_esc;
 mod place_bezier;
+mod place_curve;
+#[cfg(test)]
+mod place_curve_tests;
+pub(crate) use place_curve::curve_tool_of;
 mod place_dimension;
 pub(crate) use place_directive::{net_parameters_directive, parse_value};
 mod directive_panel;
 mod place_drawing;
-pub(crate) use place_dimension::AnnotationTool;
+pub(crate) use place_dimension::{AnnotationTool, DimensionToolStyle, dimension_from_clicks};
 mod place_label;
 mod place_table;
 pub(crate) use place_label::{GLOBAL_PORT_SHAPE, label_command};
@@ -104,9 +108,10 @@ mod wire_undo_tests;
 /// user's Width/Fill edits when committing the next click.
 pub(crate) fn pre_placement_shape(
     doc: &super::super::state::DocumentState,
+    view: &super::super::state::DocumentViewState,
 ) -> (f64, signex_types::schematic::FillType) {
     let (default_mm, default_fill) = default_shape(doc);
-    doc.panel_ctx
+    view.panel_ctx
         .pre_placement
         .as_ref()
         .map(|pp| {
@@ -149,6 +154,8 @@ impl Signex {
                 // index only once the dwell is up.
                 let hit = self.item_hit_at(x as f64, y as f64);
                 self.observe_net_hover(hit, (x as f64, y as f64));
+                // Mockup row 197: a Notebook badge under the pointer shows its card.
+                self.observe_notebook_badge_hover(x as f64, y as f64);
                 let hover_uuid: Option<uuid::Uuid> = hit.and_then(|hit| {
                     matches!(hit.kind, signex_types::schematic::SelectedKind::Symbol)
                         .then_some(hit.uuid)
@@ -364,6 +371,11 @@ impl Signex {
                 }
             }
             CanvasEvent::CtrlClicked { world_x, world_y } => {
+                // A link of a rich text note opens; elsewhere Ctrl+click
+                // adds to the selection (#1114, mockup row 203).
+                if let Some(open) = self.rich_note_link_at(world_x, world_y) {
+                    return open;
+                }
                 if let Some(snapshot) = self.active_render_snapshot()
                     && let Some(hit) = crate::schematic_runtime::hit_test::hit_test_styled(
                         snapshot,
@@ -394,6 +406,10 @@ impl Signex {
                             .active_canvas_mut()
                             .selected
                             .push(hit);
+                        // An added member brings its whole union along; taking
+                        // one off narrows the selection for Remove Selection
+                        // from Union (#2745, docs/SCHEMATIC_UNIONS.md).
+                        self.expand_selection_to_unions();
                     }
                     self.interaction_state
                         .active_canvas_mut()
@@ -551,6 +567,24 @@ impl Signex {
         let known = self.ui_state.cursor_document.as_deref()?;
         (Some(known) == self.cursor_document_now())
             .then_some((self.ui_state.cursor_x, self.ui_state.cursor_y))
+    }
+
+    /// Whether `world` lies on an object of the sheet in view, with that
+    /// sheet's net-class and special-string widths. Run when a canvas menu
+    /// opens, inside an undocked window's swap for its menu (#2629).
+    pub(crate) fn sheet_object_at(&self, world: Option<(f64, f64)>) -> bool {
+        let Some((x, y)) = world else {
+            return false;
+        };
+        self.interaction_state
+            .active_canvas()
+            .hit_item_at(
+                x,
+                y,
+                self.active_wire_widths(),
+                self.active_class_revision(),
+            )
+            .is_some()
     }
 
     /// Redraw the active schematic or PCB canvas after its camera moved.

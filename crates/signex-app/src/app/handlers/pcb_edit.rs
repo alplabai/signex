@@ -8,6 +8,7 @@
 use std::path::Path;
 
 use signex_engine::pcb::{BoardCommand, BoardPatch};
+use signex_renderer::pcb::PcbSnapshot;
 
 use crate::app::Signex;
 use crate::app::state::pcb_edit::{BoardEditError, CheckedStep};
@@ -105,7 +106,7 @@ impl Signex {
     /// repaints its own selection. This repaints only: it does not touch the
     /// tool or the placement in progress.
     fn after_board_change(&mut self, path: &Path) {
-        let polygons = &mut self.document_state.panel_ctx.pcb_panel.polygons;
+        let polygons = &mut self.document_view.panel_ctx.pcb_panel.polygons;
         polygons.drop_drafts_of(path);
         let active = self.active_tab_path().as_deref() == Some(path);
         if active {
@@ -116,15 +117,16 @@ impl Signex {
             canvas.clear_content_cache();
             self.sync_panel_ctx_from_visible_document();
             self.refresh_pcb_layers_panel();
-            self.document_state.panel_ctx.pcb_nets = self.pcb_nets_summary();
-            self.document_state.panel_ctx.layer_stack = self.layer_stack_facts();
+            self.document_view.panel_ctx.pcb_nets = self.pcb_nets_summary();
+            self.document_view.panel_ctx.layer_stack = self.layer_stack_facts();
             self.refresh_polygon_facts();
+            self.document_view.panel_ctx.length_matching = self.length_matching_facts();
         } else {
             self.repaint_undocked_boards(path);
         }
         // The DRC panel says its results are stale as soon as the board
         // changes (#2399).
-        self.document_state.panel_ctx.pcb_drc = self.pcb_drc_panel();
+        self.document_view.panel_ctx.pcb_drc = self.pcb_drc_panel();
         // The undocked windows' selections follow the new geometry too (#2240).
         self.refresh_undocked_pcb_highlights(path);
         // So do the panels of a window showing this board (net table, Layer
@@ -143,9 +145,24 @@ impl Signex {
         let board_grid = Some(signex_engine::pcb::placement::grid_step_mm(board));
         let view = self.pcb_layer_view(path);
         let (origin_marker, flipped) = (view.origin_marker_visible(), view.flipped());
-        let marks = crate::pcb_canvas::BoardMarks::of(board);
+        let marks = crate::pcb_canvas::BoardMarks::of(board).shown_in(&view);
+        // Each window dims for its own tool or carry (#2514); the tile pane
+        // sits in the main window.
+        let ids = self
+            .interaction_state
+            .pcb_canvases
+            .keys()
+            .map(|id| Some(*id));
+        let focused: std::collections::HashMap<Option<iced::window::Id>, PcbSnapshot> = ids
+            .chain([None])
+            .map(|window| {
+                let nets = self.board_focus_nets(path, window);
+                (window, self.with_focus_on(snapshot.clone(), &nets))
+            })
+            .collect();
         let windows = &self.ui_state.windows;
-        let pane = self.interaction_state.tile_panes.board.get_mut(path);
+        // Every unfocused pane on the board (#3251).
+        let panes = self.interaction_state.tile_panes.board.all_mut(path);
         let canvases = self
             .interaction_state
             .pcb_canvases
@@ -157,10 +174,10 @@ impl Signex {
                         if shown == path
                 )
             })
-            .map(|(_, canvas)| canvas)
-            .chain(pane);
-        for canvas in canvases {
-            canvas.set_renderer_snapshot(Some(snapshot.clone()));
+            .map(|(id, canvas)| (Some(*id), canvas))
+            .chain(panes.map(|canvas| (None, canvas)));
+        for (window, canvas) in canvases {
+            canvas.set_renderer_snapshot(focused.get(&window).cloned());
             canvas.set_board_grid(board_grid);
             canvas.set_board_marks(marks.clone());
             canvas.set_origin_marker_visible(origin_marker);

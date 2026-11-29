@@ -31,16 +31,22 @@ pub mod context_menu;
 mod courtyard;
 #[cfg(test)]
 mod courtyard_tests;
+mod grid_manager;
+#[cfg(test)]
+mod grid_manager_tests;
 pub mod mode;
 pub mod pad;
 pub mod pad_link;
 pub mod pad_scope;
+mod pad_scope_values;
 mod pad_source;
+pub mod pad_thermal;
 pub mod placement;
 pub mod properties_view;
 pub mod selection;
 pub mod selection_filter;
 mod selection_filter_draft;
+pub mod selection_memo;
 pub mod silk_selection;
 pub mod sketch_overlay;
 pub mod snap_options;
@@ -54,15 +60,18 @@ pub use context_menu::{
     FootprintContextAction, FootprintContextMenuState, FootprintContextSubmenu,
     FootprintContextTarget,
 };
+pub use grid_manager::GridManagerView;
 pub use mode::{EditorMode, FpActiveBarMenu, PadStackTab};
 pub use pad::{
     AlignOp, CourtyardRect, DEFAULT_THROUGH_HOLE_DRILL_MM, EditorPad, NextPadDefaults,
     PadPassthrough, PadSide, PadStackUi, ShapeParamMap,
 };
-pub use pad_link::{PadLinkFocus, PadLinkMsg, PadLinkOffer};
+pub use pad_link::{LinkedPad, PadLinkFocus, PadLinkMsg, PadLinkOffer};
+pub use pad_scope_values::{ScopeMargin, ScopeNumber, ScopeValue, ScopeValues};
 pub use pad_source::{
     InstanceOverrides, PadAttribute, PadInstance, PadPatternKind, PadSketchSource,
 };
+pub use pad_thermal::PadThermalField;
 pub use placement::{PlaceArcPending, PlacementInput, PlacementInputKind};
 pub use properties_view::{
     COURTYARD_LINE_WIDTH_BUFFER, FOOTPRINT_HEIGHT_BUFFER, PAD_CLEARANCE_BUFFER,
@@ -89,41 +98,9 @@ use super::layers::LayerVisibility;
 pub(crate) const COURTYARD_SLACK_MM: f64 = 0.25;
 
 /// v0.14 — typed-delta "Move Selection By X, Y" modal. `None` on
-/// `FootprintEditorState::move_by_modal` means the modal is closed.
-/// Two erasable string buffers (same pattern as `dimension_input`) so
-/// typing "-" / "." mid-entry doesn't fight an f64 binding.
-#[derive(Debug, Clone, Default, PartialEq)]
-pub struct MoveByModal {
-    pub dx_buf: String,
-    pub dy_buf: String,
-}
-
-/// What Confirm on the [`MoveByModal`] should do with its buffers.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub enum MoveByInput {
-    /// Both buffers are finite numbers, in mm.
-    Offset(f64, f64),
-    /// A buffer is not a number at all: nothing moves and the dialog closes.
-    NotANumber,
-    /// A buffer holds `nan` / `inf` / an overflow (#828), already reported
-    /// to the Messages panel: nothing moves and the dialog stays open.
-    Refused,
-}
-
-impl MoveByModal {
-    /// Classify both buffers as mm. Both are read, so a refusal on either
-    /// axis is reported, before anything moves.
-    pub fn parsed(&self) -> MoveByInput {
-        use crate::numeric_field::{FieldNumber, parse_named_field_number};
-        let dx = parse_named_field_number("Move Selection By X", &self.dx_buf);
-        let dy = parse_named_field_number("Move Selection By Y", &self.dy_buf);
-        match (dx, dy) {
-            (FieldNumber::Number(dx), FieldNumber::Number(dy)) => MoveByInput::Offset(dx, dy),
-            (FieldNumber::Refused, _) | (_, FieldNumber::Refused) => MoveByInput::Refused,
-            _ => MoveByInput::NotANumber,
-        }
-    }
-}
+/// `FootprintEditorState::move_by_modal` means the modal is closed. The
+/// dialog is the one both library editors open (`library::editor::move_by`).
+pub use crate::library::editor::move_by::{MoveByInput, MoveByModal};
 
 /// #370 — "Align…" dialog state. `None` on
 /// [`FootprintEditorState::align_modal`] means the modal is closed.
@@ -209,19 +186,34 @@ pub struct FootprintEditorState {
     /// reported it. The camera itself lives in the canvas widget; this copy
     /// feeds the status bar's zoom readout (#1789).
     pub view_px_per_mm: f32,
+    /// The camera's offset as the same events reported it, `screen = world
+    /// · view_px_per_mm + view_offset_px`: the floating Back to pad link
+    /// sits beside its pad by it (Caner 2026-11-28, #3244).
+    pub view_offset_px: [f32; 2],
     /// Phase 5.3: which editor mode the user has switched to.
     pub mode: EditorMode,
     /// Phase 5.3: shared LM solver config.
     pub sketch_solver: signex_sketch::solver::Solver,
     /// Output of the most recent solve.
     pub last_solve: Option<signex_sketch::solver::FullSolveOutput>,
+    /// The solve a failed one cleared from `last_solve`, kept for the
+    /// parameters preview to draw dimmed as the last good bake (#2856).
+    /// Nothing else reads it; a successful bake drops it.
+    pub last_good_solve: Option<signex_sketch::solver::FullSolveOutput>,
     /// Bookkeeping for the off-thread drag solve (#1047).
     pub sketch_solve: super::sketch_solve_task::SketchSolveSlot,
-    /// Last solve's audit / over-constraint warnings.
-    pub solve_warnings: Vec<String>,
-    /// Bake warnings already sent to the Messages panel, so a re-solve
-    /// during a drag does not repeat the same line on every frame.
-    pub logged_solve_warnings: Vec<String>,
+    /// The last solve's and bake's warnings and the refused tool clicks
+    /// since, worded at view time (#2571).
+    pub solve_warnings: Vec<super::sketch_warning::SketchWarning>,
+    /// Warnings already sent to the Messages panel, so a re-solve during a
+    /// drag does not repeat the same line on every frame.
+    pub logged_solve_warnings: Vec<super::sketch_warning::LoggedWarning>,
+    /// Centre Points a switch to Polar minted (#2596), removed again when
+    /// the pattern leaves Polar and nothing uses them. Each undo step keeps
+    /// the set as it was (`selection_memo`), so undo and redo give it back
+    /// (#3232). Session only: after a reload such a centre counts as drawn
+    /// and stays.
+    pub switch_minted_centres: std::collections::HashSet<signex_sketch::id::SketchEntityId>,
     /// #1073 — set on open when every sketch pad carries the pre-#1052
     /// all-false pad stack, so the Properties panel offers to restore it.
     /// Cleared when the user dismisses the offer; whether the offer still
@@ -277,12 +269,18 @@ pub struct FootprintEditorState {
     pub place_polygon_vertices: Vec<(f64, f64)>,
     /// v0.18.18 — currently-selected silk-front graphic index.
     pub selected_silk_f: Option<usize>,
+    /// The selected `layer_graphics` entries, by index (#3133).
+    pub selected_layer_graphics: Vec<usize>,
+    /// The board layer ids whose `layer_graphics` the canvas hides (#3133).
+    pub hidden_layer_ids: Vec<String>,
     /// v0.18.20 — Altium-style guide lines.
     pub guides: Vec<Guide>,
     /// v0.18.21 — Altium-style grid table.
     pub grids: Vec<GridDef>,
     /// v0.18.21 — index into `grids` of the active row.
     pub active_grid_idx: usize,
+    /// The Grid Manager's open menus, fields and drag (#3284).
+    pub grid_view: GridManagerView,
     /// v0.18.25.1 — mirror of the global `ui_state.snap_enabled`
     /// status-bar toggle.
     pub global_snap_disabled: bool,
@@ -346,8 +344,19 @@ pub struct FootprintEditorState {
     /// A patterned pad edit waiting for "This pad / All pads" (mockup row 192,
     /// item D1); the held value is read through `shown_pad`, never `pads`.
     pub pad_scope: Option<Box<pad_scope::PadScopePrompt>>,
+    /// The remembered answer of the scope switch (mockup row 221): `This pad`
+    /// or `All pads` apply a patterned pad edit without asking; `None` asks
+    /// each time (decision 9). Never stored in the file.
+    pub pad_scope_switch: Option<pad_scope::PadScope>,
+    /// A shape pick on a custom pad waiting for "Replace outline / Keep
+    /// outline" (mockup row 219); the pad list never holds the new shape.
+    pub custom_shape_change: Option<Box<pad_scope::CustomShapeChange>>,
+    /// The Renumber Pads tool while it runs (mockup row 220); never stored.
+    pub renumber: Option<Box<super::renumber::RenumberSession>>,
     /// The mode the 3D toggle returns to (mockup row 187); set when 3D is entered.
     pub mode_before_3d: EditorMode,
+    /// The selection each undo step of the document gives back (#2326).
+    pub selection_memo: selection_memo::SelectionMemo,
 }
 
 /// Pixels per mm at the canvas's "100%" zoom, picked so a 5x5 mm SOT-23
@@ -370,12 +379,26 @@ impl FootprintEditorState {
         pads_tool || sketch_tool || self.edge_pan.is_dragging()
     }
 
+    /// Keep the current pad and sketch picks, and the centres the kind
+    /// switch minted, as what the undo step `step` gives back.
+    pub fn remember_selection(&mut self, step: &std::sync::Arc<u64>) {
+        let selection = selection_memo::StepSelection {
+            pad: self.selected_pad,
+            sketch: self.selected_sketch,
+            sketch_secondary: self.selected_sketch_secondary,
+        };
+        self.selection_memo
+            .remember(step, selection, self.switch_minted_centres.clone());
+    }
+
     /// [`Self::from_footprint`] for a switch to another footprint of the
     /// same document. The zoom pill's request carries over, so the canvas
-    /// never sees its number go back and swallow a click.
+    /// never sees its number go back and swallow a click, and so does the
+    /// selection memo, which serves the document's whole history.
     pub fn switched_to(fp: &Footprint, previous: &Self) -> Self {
         Self {
             zoom_request: previous.zoom_request,
+            selection_memo: previous.selection_memo.clone(),
             ..Self::from_footprint(fp)
         }
     }
@@ -428,12 +451,18 @@ impl FootprintEditorState {
             courtyard_outline_pads: Vec::new(),
             cursor_mm: None,
             view_px_per_mm: DEFAULT_PX_PER_MM,
+            view_offset_px: [0.0, 0.0],
             mode: EditorMode::Normal,
-            sketch_solver: signex_sketch::solver::Solver::default(),
+            sketch_solver: signex_sketch::solver::Solver {
+                clock: super::sketch_solve_task::host_clock,
+                ..Default::default()
+            },
             last_solve: None,
+            last_good_solve: None,
             sketch_solve: super::sketch_solve_task::SketchSolveSlot::default(),
             solve_warnings: Vec::new(),
             logged_solve_warnings: Vec::new(),
+            switch_minted_centres: std::collections::HashSet::new(),
             legacy_pad_stack_offered: false,
             conflict: conflict::ConflictHighlight::default(),
             conflicts_row_hovered: None,
@@ -455,9 +484,12 @@ impl FootprintEditorState {
             place_arc_pending: PlaceArcPending::default(),
             place_polygon_vertices: Vec::new(),
             selected_silk_f: None,
+            selected_layer_graphics: Vec::new(),
+            hidden_layer_ids: Vec::new(),
             guides: Vec::new(),
             grids: vec![GridDef::from_snap_options(&SnapOptions::default())],
             active_grid_idx: 0,
+            grid_view: GridManagerView::default(),
             global_snap_disabled: false,
             selection_filter: SelectionFilter::default(),
             selection_mode_2d: FpSelectionMode::default(),
@@ -480,7 +512,11 @@ impl FootprintEditorState {
             sketch_overlay: SketchOverlay::default(),
             pad_link: None,
             pad_scope: None,
+            pad_scope_switch: None,
+            custom_shape_change: None,
+            renumber: None,
             mode_before_3d: EditorMode::Normal,
+            selection_memo: Default::default(),
         }
     }
 

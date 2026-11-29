@@ -1,10 +1,12 @@
 //! Object List panel (#1259): every object of the sheet in view or of its
 //! project, filtered by text and kind. A click selects the object on the
 //! canvas, a double click zooms to it; rows selected on the canvas carry an
-//! accent edge. A pure view over the rows the panel context holds; the rows
-//! are built in `app/handlers/object_list.rs` only when the documents, the
-//! scope or the picks change.
+//! accent edge. A double click on an editable Name or Value cell edits it in
+//! place instead (#2953, `cell_edit`). A pure view over the rows the panel
+//! context holds; the rows are built in `app/handlers/object_list.rs` only
+//! when the documents, the scope or the picks change.
 
+pub mod cell_edit;
 mod chips;
 pub mod model;
 
@@ -18,6 +20,7 @@ use iced::{Alignment, Background, Border, Element, Length, Theme, Widget as _};
 use signex_i18n::{I18n, Localized, MessageId, UserText, ids, t};
 use signex_widgets::text;
 
+use cell_edit::{CellEditMsg, ObjectColumn, editable_text};
 pub use model::{
     KindChip, ObjectKind, ObjectListMsg, ObjectListState, ObjectListStatus, ObjectListView,
     ObjectRef, ObjectRow, ObjectScope,
@@ -165,7 +168,7 @@ fn table<'a>(ctx: &'a PanelContext, view: &'a ObjectListView) -> Element<'a, Pan
 }
 
 /// One object: kind letter, name, value, sheet. Selected on the canvas, it
-/// has the accent-soft fill and an accent edge.
+/// has the `selected` fill and an accent edge.
 fn object_row<'a>(
     ctx: &'a PanelContext,
     view: &ObjectListView,
@@ -174,14 +177,20 @@ fn object_row<'a>(
     let i18n = &*ctx.i18n;
     let tokens = &ctx.tokens;
     let resolved = resolve(tokens);
-    let (ink, muted) = (ti(tokens.text), resolved.ink3);
     let mono = crate::fonts::iced_font_for_family(crate::fonts::CHROME_MONO_FONT);
     let selected = view.is_selected(r);
+    // Text on the `selected` fill takes its inks; the kind letter sits on its
+    // own sunken tile and keeps ink3.
+    let (ink, muted) = if selected {
+        (resolved.selected_ink, resolved.selected_ink_muted)
+    } else {
+        (ti(tokens.text), resolved.ink3)
+    };
     let mark = container(
         text(t!(i18n, kind_letter(r.kind)))
             .size(TS.caption)
             .font(mono)
-            .color(muted),
+            .color(resolved.ink3),
     )
     .width(Length::Fixed(KIND_W))
     .align_x(iced::alignment::Horizontal::Center)
@@ -208,16 +217,18 @@ fn object_row<'a>(
     let value = text(value_label(i18n, &r.value, ctx.unit))
         .size(TS.body)
         .color(ink)
-        .wrapping(iced::widget::text::Wrapping::None);
-    let sheet = text(UserText::new(r.sheet.as_str()))
-        .size(TS.caption)
-        .color(muted)
-        .wrapping(iced::widget::text::Wrapping::None);
+        .wrapping(iced::widget::text::Wrapping::None)
+        .boxed();
+    let sheet = sheet_cell(ctx, r.sheet.as_str(), muted);
     let cells = row![
         mark,
-        container(name).width(Length::FillPortion(2)).clip(true),
-        container(value).width(Length::FillPortion(3)).clip(true),
-        container(sheet).width(Length::Fixed(SHEET_W)).clip(true),
+        container(cell(view, r, ObjectColumn::Name, name))
+            .width(Length::FillPortion(2))
+            .clip(true),
+        container(cell(view, r, ObjectColumn::Value, value))
+            .width(Length::FillPortion(3))
+            .clip(true),
+        sheet,
     ]
     .spacing(SP.s)
     .height(ROW_H)
@@ -227,7 +238,7 @@ fn object_row<'a>(
     } else {
         iced::Color::TRANSPARENT
     };
-    let fill = selected.then_some(resolved.accent_soft);
+    let fill = selected.then_some(resolved.selected);
     let line = row![
         container(Space::new())
             .width(Length::Fixed(EDGE_W))
@@ -253,6 +264,64 @@ fn object_row<'a>(
         .on_press(msg(ObjectListMsg::RowClicked(r.target.clone())))
         .on_double_click(msg(ObjectListMsg::RowDoubleClicked(r.target.clone())))
         .interaction(iced::mouse::Interaction::Pointer)
+        .boxed()
+}
+
+/// The Sheet cell (#3039): one line cut with an ellipsis at the column's
+/// edge, the full name in a tooltip.
+fn sheet_cell<'a>(ctx: &PanelContext, sheet: &'a str, muted: iced::Color) -> Element<'a, PanelMsg> {
+    let shown = text(UserText::new(sheet))
+        .size(TS.caption)
+        .color(muted)
+        .width(Length::Fill)
+        .wrapping(iced::widget::text::Wrapping::None)
+        .ellipsis(iced::widget::text::Ellipsis::End);
+    let tip = container(text(UserText::new(sheet)).size(TS.caption))
+        .padding([SP.xs, SP.s])
+        .style(crate::styles::context_menu(&ctx.tokens));
+    signex_widgets::tooltip(
+        container(shown).width(Length::Fixed(SHEET_W)).clip(true),
+        tip,
+        iced::widget::tooltip::Position::Top,
+    )
+    .gap(SP.xs)
+    .boxed()
+}
+
+/// A Name or Value cell: its editor while it is open, else `content`, which
+/// a double click opens when the cell is editable (#2953). A cell of another
+/// sheet than the one in view is not opened here: its double click zooms
+/// there, as the row's does. The cell answers a single click as the row does,
+/// since it takes the press from the row.
+fn cell<'a>(
+    view: &ObjectListView,
+    r: &'a ObjectRow,
+    column: ObjectColumn,
+    content: Element<'a, PanelMsg>,
+) -> Element<'a, PanelMsg> {
+    if let Some(editing) = view.editing.as_ref().filter(|e| e.is_cell(r, column)) {
+        return signex_widgets::text_input(UserText::new(String::new()), editing.draft.clone())
+            .id(iced::widget::Id::new(cell_edit::CELL_INPUT_ID))
+            .on_input(|t| msg(ObjectListMsg::CellEdit(CellEditMsg::DraftChanged(t))))
+            .on_submit(msg(ObjectListMsg::CellEdit(CellEditMsg::Committed)))
+            .size(TS.body)
+            .padding([0.0, SP.xs])
+            .style(crate::panels::form_look::text_input_style)
+            .width(Length::Fill)
+            .boxed();
+    }
+    let on_sheet = view.active_sheet.as_deref() == Some(r.target.sheet.as_path());
+    if !on_sheet || editable_text(r, column).is_none() {
+        return content;
+    }
+    let open = CellEditMsg::Opened {
+        target: r.target.clone(),
+        column,
+    };
+    mouse_area(container(content).width(Length::Fill))
+        .on_press(msg(ObjectListMsg::RowClicked(r.target.clone())))
+        .on_double_click(msg(ObjectListMsg::CellEdit(open)))
+        .interaction(iced::mouse::Interaction::Text)
         .boxed()
 }
 

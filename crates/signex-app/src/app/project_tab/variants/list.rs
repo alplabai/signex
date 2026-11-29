@@ -23,8 +23,8 @@ use crate::styles::{PillTone, Radii, ti};
 
 /// Width of the list, in `body`-size characters.
 const LIST_EMS: f32 = 222.0 / 12.0;
-/// Width of the selected row's accent bar, in px.
-const ACCENT_BAR: f32 = 2.0;
+/// Width of the selected row's edge bar, in px.
+const EDGE_BAR: f32 = 2.0;
 
 pub(super) fn view<'a>(m: &Manager<'_>) -> Element<'a, Message> {
     let mut rows: Column<Element<'a, Message>> = Column::new().spacing(SP.xs);
@@ -101,7 +101,8 @@ fn header<'a>(m: &Manager<'_>) -> Element<'a, Message> {
 }
 
 /// One variant: its name (or the name box while it is renamed), what it fits
-/// and the active pill; the selected row has the accent fill and bar.
+/// and the active pill; the selected row has the `selected` fill and a bar
+/// in its ink.
 fn variant_row<'a>(m: &Manager<'_>, variant: Option<&str>) -> Element<'a, Message> {
     let r = resolve(m.tokens);
     let project_id = m.project_id;
@@ -132,7 +133,7 @@ fn variant_row<'a>(m: &Manager<'_>, variant: Option<&str>) -> Element<'a, Messag
         }
         None => {
             let (ink, font) = if is_selected {
-                (r.accent_soft_ink, semibold())
+                (r.selected_ink, semibold())
             } else {
                 (ti(m.tokens.text), medium())
             };
@@ -143,40 +144,45 @@ fn variant_row<'a>(m: &Manager<'_>, variant: Option<&str>) -> Element<'a, Messag
                 .boxed()
         }
     };
-    let mut lines: Column<Element<'a, Message>> = column![name].width(Length::Fill);
-    if let Some(words) = fit_line(m, variant) {
-        lines = lines.push(
-            text(words)
-                .size(TS.caption)
-                .color(r.ink4)
-                .wrapping(iced::widget::text::Wrapping::None)
-                .boxed(),
-        );
-    }
-    let mut line = row![default_star(m, variant), lines]
-        .spacing(SP.m)
+    // The pills sit on the name's line and the fit line has the row's
+    // width under them, so no pill covers it (#3037, mockup row 32).
+    let mut name_line = row![container(name).width(Length::Fill).clip(true)]
+        .spacing(SP.s)
         .align_y(Alignment::Center);
     if m.is_default(variant) {
-        line = line.push(pill(
+        name_line = name_line.push(pill(
             t!(m.i18n, ids::VARIANT_MANAGER_DEFAULT),
             PillTone::Neutral,
             m.tokens,
         ));
     }
     if m.is_active(variant) {
-        line = line.push(pill(
+        name_line = name_line.push(pill(
             t!(m.i18n, ids::PROJECT_VARIANTS_ACTIVE),
-            PillTone::Accent,
+            PillTone::Neutral,
             m.tokens,
         ));
     }
-    let fill = is_selected.then_some(r.accent_soft);
+    let mut lines: Column<Element<'a, Message>> = column![name_line].width(Length::Fill);
+    if let Some(words) = fit_line(m, variant) {
+        let ink = if is_selected {
+            r.selected_ink_muted
+        } else {
+            r.ink4
+        };
+        lines = lines.push(text(words).size(TS.caption).color(ink).boxed());
+    }
+    let line = row![default_star(m, variant, is_selected), lines]
+        .spacing(SP.m)
+        .align_y(Alignment::Center);
+    let fill = is_selected.then_some(r.selected);
+    // The copper edge bar stays under Neutral and takes the ink under Accent.
     let bar = if is_selected {
-        r.accent_text
+        crate::styles::tokens::mark_on_selected(m.tokens, r.accent_text)
     } else {
         iced::Color::TRANSPARENT
     };
-    let side = iced::border::Side::default().width(ACCENT_BAR).color(bar);
+    let side = iced::border::Side::default().width(EDGE_BAR).color(bar);
     let body = container(line)
         .width(Length::Fill)
         .padding([SP.s, SP.m])
@@ -201,12 +207,24 @@ fn variant_row<'a>(m: &Manager<'_>, variant: Option<&str>) -> Element<'a, Messag
 }
 
 /// The star of the default variant; the same room, empty, on every other
-/// row so the names line up.
-fn default_star<'a>(m: &Manager<'_>, variant: Option<&str>) -> Element<'a, Message> {
+/// row so the names line up. A star marker stays copper on the selected row,
+/// except on the accent fill of the Accent look, where it takes
+/// `selected_ink` (#3245).
+fn default_star<'a>(
+    m: &Manager<'_>,
+    variant: Option<&str>,
+    selected: bool,
+) -> Element<'a, Message> {
     if !m.is_default(variant) {
         return Space::new().width(TS.body).height(TS.body).boxed();
     }
-    let star = glyph(GLYPH_STAR, TS.body, resolve(m.tokens).accent_text);
+    let r = resolve(m.tokens);
+    let ink = if selected {
+        crate::styles::tokens::mark_on_selected(m.tokens, r.accent_text)
+    } else {
+        r.accent_text
+    };
+    let star = glyph(GLYPH_STAR, TS.body, ink);
     with_tip(
         star,
         t!(m.i18n, ids::VARIANT_MANAGER_DEFAULT_STAR),

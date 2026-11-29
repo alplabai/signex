@@ -52,7 +52,6 @@ fn open_active(app: &mut Signex, path: &Path, symbol_uuid: uuid::Uuid) -> uuid::
     app.document_state.tabs.push(TabInfo {
         title: "A".to_string(),
         path: path.to_path_buf(),
-        cached_document: None,
         project_id: None,
         kind: TabKind::Schematic,
     });
@@ -70,7 +69,7 @@ fn tab_count(app: &Signex, path: &Path) -> usize {
 }
 
 fn panel_has(app: &Signex, needle: &str) -> bool {
-    app.document_state
+    app.document_view
         .panel_ctx
         .diagnostics
         .iter()
@@ -429,7 +428,7 @@ fn long_dir(root: &Path) -> std::path::PathBuf {
 /// The Messages entry naming `file` (unique per test: the log is global) and
 /// containing `needle`.
 fn panel_message_with(app: &Signex, file: &str, needle: &str) -> Option<String> {
-    app.document_state
+    app.document_view
         .panel_ctx
         .diagnostics
         .iter()
@@ -441,7 +440,6 @@ fn second_tab(app: &mut Signex, path: &Path) {
     app.document_state.tabs.push(TabInfo {
         title: "B".to_string(),
         path: path.to_path_buf(),
-        cached_document: None,
         project_id: None,
         kind: TabKind::Schematic,
     });
@@ -654,6 +652,7 @@ fn push_waiver_project(app: &mut Signex, dir: &Path, old: uuid::Uuid, other: uui
                 schematic_design: Default::default(),
                 fab_outputs: None,
                 router_tool_diameter: None,
+                bom_alternates: Vec::new(),
                 requirements: Default::default(),
                 parameters: Default::default(),
                 unknown: Default::default(),

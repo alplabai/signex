@@ -15,6 +15,13 @@ use super::forms::Form::{self, ActiveBar, Bridge, BridgeContextMenu, HeadlessWit
 use super::forms::Form::{AgentWindowLayout, Check, CloseInWindow, HeadlessNewDocument};
 use super::forms::Form::{Operand, Query, SplitCore, StillRunsRefusal, StillRunsUnavailable};
 use super::inputs::Input::{self, *};
+use super::plain_operands::{LIBRARY_DIALOGS, NAMED_DOCUMENT_ONLY, PLACEMENTS};
+
+mod checklist;
+mod gerber_viewer;
+mod output_job;
+mod rich_note;
+mod symbol_shape;
 
 /// `(ids, form, inputs)`: each id's row of `form` reads `inputs` too.
 pub(super) const ANNOTATIONS: &[(&[&str], Form, &[Input])] = &[
@@ -28,6 +35,19 @@ pub(super) const ANNOTATIONS: &[(&[&str], Form, &[Input])] = &[
         Bridge,
         &[ActiveDocument],
     ),
+    // #2968: the project in view becomes the `document` operand.
+    (
+        &["generate_block_diagram", "regenerate_block_diagram"],
+        Translator,
+        &[ActiveDocument],
+    ),
+    // #2968: the named document's project and its sheets, read off the UI
+    // thread; a diagram open in a tab refuses a run that writes.
+    (
+        &["generate_block_diagram", "regenerate_block_diagram"],
+        Operand,
+        &[],
+    ),
     // The canvas selection and the union picked in the Unions panel (mockup row 158).
     (
         &["add_to_union", "remove_from_union", "break_union"],
@@ -40,6 +60,8 @@ pub(super) const ANNOTATIONS: &[(&[&str], Form, &[Input])] = &[
             "zoom_to_fit",
             "zoom_to_all_objects",
             "show_all_design_objects",
+            // Mockup row 194: Home ends in the same Fit.
+            "home_view",
         ],
         Bridge,
         &[RenderCache],
@@ -84,8 +106,34 @@ pub(super) const ANNOTATIONS: &[(&[&str], Form, &[Input])] = &[
         Operand,
         &[Settings],
     ),
-    // The PDF's printed text is in the UI locale (`print_text`).
-    (&["export_board_pdf"], Operand, &[Settings]),
+    // The PDF's printed text is in the UI locale (`print_text`); the sheet
+    // PDF draws in the theme's palette (`sheet_pdf_options`).
+    (
+        &["export_board_pdf", "export_schematic_pdf"],
+        Operand,
+        &[Settings],
+    ),
+    // The routing tools from their operands (#2470): the rules the route
+    // keeps come from `board_design_rules` -> `drc_inputs`; none reads the
+    // person's tool form, corner rule or route mode (handlers/pcb_tool/
+    // route_order.rs). A via reads nothing past its operands and the board.
+    (
+        &[
+            "place_board_track",
+            "place_board_quick_route",
+            "place_board_route",
+            "place_board_diff_pair",
+            "place_board_multi_route",
+        ],
+        Operand,
+        &[Settings],
+    ),
+    (&["place_board_via"], Operand, &[]),
+    // Mockup row 202: the stale check reads the named project's design on
+    // the worker (`notebook_design_inputs`), its open sheets as edited; the
+    // dialog opens on the project in view.
+    (&["export_notebook_pdf"], Operand, &[]),
+    (&["export_notebook_pdf"], Bridge, &[ActiveDocument]),
     // Save As of a background sheet is refused (`active_path`).
     (&["save_document_as"], Operand, &[ActiveDocument]),
     // The rfd picker (`save_as_dialog_for_active_tab`).
@@ -117,10 +165,16 @@ pub(super) const ANNOTATIONS: &[(&[&str], Form, &[Input])] = &[
             "save_layer_set",
             "delete_layer_set",
             "set_layer_tab_names",
+            "project_checklist_templates",
+            "project_save_checklist_template",
         ],
         Operand,
         &[Settings],
     ),
+    // The live ERC preference (#1288): a flip reads the value it flips.
+    (&["toggle_live_erc"], Bridge, &[Settings]),
+    (&["toggle_live_erc"], Operand, &[Settings]),
+    (&["toggle_live_erc"], HeadlessWithoutOperands, &[Settings]),
     // A project without rules of its own edits from the machine rules
     // (`rules_text_of` falls back on `ui_state.machine_drc_rules`); a preset
     // comes from the machine's profile library.
@@ -142,71 +196,31 @@ pub(super) const ANNOTATIONS: &[(&[&str], Form, &[Input])] = &[
     // Read: they act on the named document and their operands only. A board
     // edit repaints the board's canvas when that board is in view; the
     // repaint is a projection and reads nothing into the result.
+    (NAMED_DOCUMENT_ONLY, Operand, &[]),
+    // #3013: the library dialogs' actions read the dialog they fill, the
+    // library state and their operands; nothing implicit.
+    (LIBRARY_DIALOGS, Operand, &[]),
+    // #2457: from the palette, Arrange in Room acts on the room Properties
+    // shows on the board in view.
+    (
+        &["arrange_in_room"],
+        Translator,
+        &[ActiveDocument, Selection],
+    ),
+    // #2470: a headless New PCB with no `document` joins the project in view.
+    (
+        &["new_pcb_document"],
+        HeadlessNewDocument,
+        &[ActiveDocument],
+    ),
+    // #2470: Annotate with no `document` runs on the active sheet's project.
     (
         &[
-            "clear_all_net_colors",
-            "color_net",
-            "export_board_report",
-            "export_board_step",
-            "export_assembly_svg",
-            "board_assembly_drawing",
-            "board_report_bom",
-            "board_report_components",
-            "board_report_net_length",
-            "board_report_netlist",
-            "add_net_class",
-            "rename_net_class",
-            "delete_net_class",
-            "set_net_class_rules",
-            "assign_board_net_class",
-            "set_layer_stack",
-            "lock_board_items",
-            "unlock_board_items",
-            "set_via_span",
-            "set_layer_sizes",
-            "set_pad_shape",
-            "hide_layer",
-            "highlight_layer",
-            "hide_layer_group",
-            "show_layer_group",
-            "set_layer_visible",
-            "set_active_layer",
-            "set_layer_color",
-            "show_used_layers_only",
-            "set_object_visible",
-            "set_object_transparency",
-            "set_board_graphic",
-            "set_footprint_text",
-            "repour_all",
-            "panelize_board",
-            "remove_board_panel",
-            "set_board_panel",
-            "swap_pins",
-            "swap_gates",
-            "save_board_reuse_block",
-            "place_board_reuse_block",
-            "autoplace_fields",
-            "sync_sheet_pins",
-            "set_sheet_symbol_size",
-            "set_symbol_parameter",
-            "project_move_sheet",
-            "project_add_variant",
-            "project_rename_variant",
-            "project_remove_variant",
-            "project_set_active_variant",
-            "project_move_library",
-            "project_set_annotate_undo",
-            "project_set_version_control",
-            "project_set_requirement",
-            "project_enable_requirement",
-            "bring_drawings_forward",
-            "bring_drawings_to_front",
-            "send_drawings_backward",
-            "send_drawings_to_back",
-            "delete_selection",
+            "annotate_schematic_quietly",
+            "force_annotate_all_schematics",
         ],
         Operand,
-        &[],
+        &[ActiveDocument],
     ),
     // The DRC results act on the board in view only (`drc_results_board`,
     // handlers/pcb_drc_results.rs); Show also centres that window's camera
@@ -216,6 +230,14 @@ pub(super) const ANNOTATIONS: &[(&[&str], Form, &[Input])] = &[
     // category listed in scripts/uifree-state.txt, so it is no implicit input.
     (&["show_drc_violation"], Operand, &[ActiveDocument, Window]),
     (&["filter_drc_results"], Operand, &[ActiveDocument]),
+    // The routing options (#2719) are the router's tool state (conflict and
+    // corner mode, the route being drawn) and the tool form's width and via
+    // size (`pcb_tool_defaults`).
+    (&["route_options"], Operand, &[PrePlacementForm, ToolState]),
+    // The DRC fixes check the named board with Run DRC's rules: a project
+    // without rules is checked with the machine rules (`fix_drc` ->
+    // `board_design_rules` -> `drc_inputs`), configuration.
+    (&["fix_drc", "fix_drc_violation"], Operand, &[Settings]),
     // A waiver is refused on a stale last run (`set_drc_waiver`): the core
     // session state above, so nothing implicit.
     (
@@ -241,17 +263,50 @@ pub(super) const ANNOTATIONS: &[(&[&str], Form, &[Input])] = &[
         Operand,
         &[InProgressEdit],
     ),
-    // A run already going in the Project tab skips this one.
-    (&["project_run_requirements"], Operand, &[Window]),
-    // The board update targets the window acting, else the active document.
+    // A run already going in the Project tab (or the Design Checklist tab)
+    // skips this one.
+    (
+        &["project_run_requirements", "project_run_checklist"],
+        Operand,
+        &[Window],
+    ),
+    // #2795: a compile reads the project's notebook as its tab holds it (or
+    // its file) and the view writes that tab's session, nothing implicit; an
+    // insert lands at the tab's cursor unless `line` names one.
+    (&["notebook_compile", "notebook_view"], Operand, &[]),
+    (&["notebook_insert"], Operand, &[Cursor]),
+    // #2977: who calls (an agent only when the preferences allow it), and
+    // the run answers and time limits kept with the preferences.
+    (&["run_notebook_cells"], Operand, &[Origin, Settings]),
+    // Mockup rows 196 and 197: each reads the project it names first and
+    // answers from that read; a fix edits the notebook tab's text.
+    (
+        &[
+            "notebook_references",
+            "notebook_reference_card",
+            "notebook_reference_picker",
+            "notebook_badges",
+            "notebook_fix_reference",
+        ],
+        Operand,
+        &[],
+    ),
+    // The board update acts on the project its `document` names (#2470),
+    // else on the active project (the workspace pointer, not the tab in
+    // view); an open Update PCB dialog only refuses it.
+    (&["update_pcb_from_schematic"], Operand, &[ActiveDocument]),
     (
         &["update_pcb_from_schematic"],
-        Operand,
-        &[ActiveDocument, Window],
+        HeadlessWithoutOperands,
+        &[ActiveDocument],
     ),
     // The new document joins the active document's project.
     (
-        &["new_pcb_document", "new_schematic_sheet"],
+        &[
+            "new_pcb_document",
+            "new_schematic_sheet",
+            "new_block_diagram",
+        ],
         Operand,
         &[ActiveDocument],
     ),
@@ -376,6 +431,8 @@ pub(super) const ANNOTATIONS: &[(&[&str], Form, &[Input])] = &[
         Check,
         &[Settings],
     ),
+    // The design report runs the same checks (#2945).
+    (&["generate_design_notebook"], Operand, &[Settings]),
     // The answer names the view angle of the board's canvas.
     (&["document_info"], Query, &[Window]),
     // `rules_explain` and `rules_get` read the board's last DRC run
@@ -399,20 +456,68 @@ pub(super) const ANNOTATIONS: &[(&[&str], Form, &[Input])] = &[
         Query,
         &[Settings],
     ),
-    // Read: operands only.
+    // Read: operands only. `bom_lines` (#1988) reads the named sheet's
+    // project, its open board and the library's cached prices, as documents.
+    // `layout_plan_status` reads the board's last DRC run, core-bound session
+    // state as for `rules_get` above.
     (
         &[
             "board_panel",
+            "bom_lines",
+            // #2949: the named project's variants and sheets.
+            "compare_variants",
             "find_items",
             "find_similar_items",
+            // #1116: the named sheet's project, scanned off the UI thread.
+            "list_image_assets",
+            // #2952: the named project's open sheets and classes.
+            "list_diff_pairs",
+            "layout_plan_get",
+            "layout_plan_status",
             "measure_board",
+            // #2796: the named diagram, open or saved.
+            "query_block_diagram",
             "query_board_nets",
+            "query_cross_references",
+            "query_net_ties",
             "query_pins",
+            // #1313: the project's sheets, read off the UI thread.
+            "query_power_tree",
+            // #2943: the project's rails and its parts, read off the UI thread.
+            "query_rail_budget",
+            // #2937, #2462, #2460, #2938, #1297: the footprint list, the board
+            // against the schematic, the board's counters, the priced BOM
+            // and the part search.
+            "query_footprint_assignments",
+            "check_board_against_schematic",
+            "board_status",
+            "query_bom",
+            "search_parts",
             "read_document",
+            "variant_bom",
+            // Mockup row 199: the named project's notebook and sheets.
+            "notebook_measurements",
+            "notebook_timeline",
+            "notebook_attachments",
+            // Mockup row 198: the review records of the named project's
+            // notebook files, read from disk.
+            "list_annotations",
         ],
         Query,
         &[],
     ),
+    // #1283: the snippet and template folders of the project in view
+    // (`reuse_roots_in_view`) and of the user's library.
+    (
+        &["list_snippets", "list_templates"],
+        Query,
+        &[ActiveDocument],
+    ),
+    // #2944: a relative library path is read from the edited sheet's
+    // project folder (`open_library_named`), as `place_component` reads it.
+    (&["query_library"], Query, &[ActiveDocument]),
+    // #2939: the named board and the open libraries' models.
+    (&["query_part_heights"], Operand, &[]),
     // What the open or the new project dialog answers.
     (
         &["new_document", "open_document", "new_project_with_profile"],
@@ -425,10 +530,28 @@ pub(super) const ANNOTATIONS: &[(&[&str], Form, &[Input])] = &[
             "tile_windows_horizontally",
             "tile_windows_vertically",
             "untile_documents",
+            "split_pane_right",
+            "split_pane_down",
+            "open_second_view",
+            "tile_windows_grid",
+            "move_tab_to_other_pane",
+            "close_pane",
+            "sync_pane_zoom",
+            "equalize_panes",
+            // #2470: Fit frames the main window's active document.
+            "zoom_to_fit",
         ],
         AgentWindowLayout,
         &[Window, ActiveDocument],
     ),
+    // #2470: the main window's dock; opening Net Classes on a board opens
+    // the PCB panel (`show_panel`), so the active tab is read too.
+    (
+        &["set_dock_panel"],
+        AgentWindowLayout,
+        &[Window, ActiveDocument],
+    ),
+    (&["set_dock_panel"], Operand, &[Window, ActiveDocument]),
     // The listings narrow to an agent's documents (`document_entries`).
     (&["list_documents", "resolve"], Query, &[Origin]),
     // The grid the copy is stored on (`copy_selection`).
@@ -464,14 +587,65 @@ pub(super) const ANNOTATIONS: &[(&[&str], Form, &[Input])] = &[
     // The named board only (#2522): nothing implicit.
     (&["reset_board_origin", "reset_layer_colors"], Operand, &[]),
     (
-        &["new_pcb_document", "new_schematic_sheet"],
+        &[
+            "new_pcb_document",
+            "new_schematic_sheet",
+            "new_block_diagram",
+        ],
         HeadlessWithoutOperands,
         &[ActiveDocument],
     ),
+    // #2796: File ▸ New ▸ Block Diagram makes the diagram in the active
+    // document's project.
+    (&["new_block_diagram"], Bridge, &[ActiveDocument]),
+    // #2796: a block diagram edit acts on the named diagram and its
+    // operands only.
+    (
+        &[
+            "block_add",
+            "block_set",
+            "block_remove",
+            "block_port_add",
+            "block_port_remove",
+            "block_link",
+            "block_link_set",
+            "block_unlink",
+            "block_group",
+            "block_group_set",
+            "block_ungroup",
+        ],
+        Operand,
+        &[],
+    ),
+    // #2796: the diagram in view or the one the open dialog picks, then the
+    // file the save dialog answers.
+    (
+        &["export_block_diagram"],
+        Bridge,
+        &[ActiveDocument, DialogAnswer],
+    ),
+    // The PDF title block's labels follow the locale.
+    (&["export_block_diagram"], Operand, &[Settings]),
     // The preset is looked up among the saved filter presets
     // (`interaction_state.custom_filter_presets`, prefs-backed through
     // fonts/presets.rs): configuration.
     (&["apply_selection_filter_preset"], Operand, &[Settings]),
+    // The live keyboard profiles (`ui_state.keymap_profiles`, the saved
+    // `keyboard_shortcuts.toml`) and the installed extensions' commands (#2495).
+    (&["keymap_assign", "keymap_clear"], Operand, &[Settings]),
+    // #2696: the project must be on the recent or pinned list
+    // (`ui_state.recent_projects`, `ui_state.pinned_projects`, saved in the
+    // prefs).
+    (
+        &[
+            "show_project_in_folder",
+            "copy_project_path",
+            "remove_recent_project",
+            "locate_project",
+        ],
+        Operand,
+        &[Settings],
+    ),
     (&["set_selection_filters"], Operand, &[]),
     (
         &[
@@ -491,48 +665,29 @@ pub(super) const ANNOTATIONS: &[(&[&str], Form, &[Input])] = &[
         ActiveBar,
         &[ActiveDocument, Selection],
     ),
-    (&["unselect_all"], Bridge, &[Selection]),
+    // A footprint editor tab clears its own selection (#3233).
+    (&["unselect_all"], Bridge, &[ActiveDocument, Selection]),
     // The placement handlers: a point must be where a click lands (grid,
     // and for a wire the electrical grid of the edited sheet's engine, #2542);
     // what the operands leave out comes from the project defaults, never the
     // pre-placement form (#2326).
     (&["place_wire", "draw_wire"], Operand, &[ToolState]),
     (&["place_bus", "draw_bus"], Operand, &[ToolState]),
-    (
-        &[
-            "draw_line",
-            "draw_graphic_line",
-            "draw_rectangle",
-            "place_net_label",
-            "place_local_net_label",
-            "place_global_label",
-            "place_hierarchical_label",
-            "place_power_symbol",
-            "place_no_connect",
-            "place_junction",
-            "place_no_erc",
-            "place_text",
-            "place_text_string",
-            "place_blanket",
-            "edit_blanket",
-            "place_compile_mask",
-            "place_diff_pair",
-            "place_parameter_set",
-            "place_component",
-            "place_sheet_symbol",
-            "place_sheet_entry",
-            "place_design_block",
-            "import_graphics",
-        ],
-        Operand,
-        &[ToolState],
-    ),
-    // Move Keeps Wires.
+    (PLACEMENTS, Operand, &[ToolState]),
+    // #1283: without `ids`, the selection on the sheet in view is saved.
+    (&["save_snippet"], Operand, &[Selection]),
+    // #2665: the in-app copy, and the grid its default offset is measured on.
+    (&["smart_paste"], Operand, &[ToolState, Clipboard]),
+    // Move Keeps Wires is not read: both take `keep_wires` as an operand
+    // (#2552; rotation, Hakan 2026-11-25, #2326 comment 7167743982).
     (
         &["set_object_position", "set_object_rotation"],
         Operand,
-        &[ToolState],
+        &[],
     ),
+    // #2953: a designator is written for the placement the sheet in view
+    // shows, and only on that sheet (`designator_edit_commands`).
+    (&["set_object_text"], Operand, &[ActiveDocument]),
     // The tool defaults, and the active layer when `layer` is not given.
     // Declared 6.P3 exception: still the person's form until #2876 (docs/DECISIONS.md, 2026-11-24).
     (
@@ -572,6 +727,8 @@ pub(super) const ANNOTATIONS: &[(&[&str], Form, &[Input])] = &[
     (&["autoplace_fields"], Bridge, &[ActiveDocument, Selection]),
     (&["clear_all_net_colors"], ActiveBar, &[ActiveDocument]),
     (&["clear_net_color", "color_net"], ActiveBar, &[Selection]),
+    // #2585: without `net` it widens the selected pair tracks.
+    (&["set_diff_pair_width"], Operand, &[Selection]),
     (
         &[
             "bring_to_front_of",
@@ -669,6 +826,8 @@ pub(super) const ANNOTATIONS: &[(&[&str], Form, &[Input])] = &[
             "footprint_mode_sketch",
             "footprint_mode_view_3d",
             "footprint_recompute_courtyard_outline",
+            "footprint_attach_step",
+            "footprint_renumber_pads",
             "next_sheet",
             "previous_sheet",
             "open_project_options",
@@ -734,10 +893,13 @@ pub(super) const ANNOTATIONS: &[(&[&str], Form, &[Input])] = &[
             "open_net_inspector",
             "open_preferences",
             "open_schematic_preferences",
+            // #3117: the Import Library dialog.
+            "import_library",
             "show_current_command_hotkeys",
             "show_current_command_shortcuts",
             "new_project_with_profile",
             "toggle_cross_select_mode",
+            "toggle_notebook_badges",
             "place_wire_to_bus_entry",
         ],
         Bridge,
@@ -763,6 +925,7 @@ pub(super) const ANNOTATIONS: &[(&[&str], Form, &[Input])] = &[
             "lock_board_items",
             "unlock_board_items",
             "repour_selected",
+            "unfill_selected",
             "remove_teardrops",
         ],
         Bridge,
@@ -792,6 +955,8 @@ pub(super) const ANNOTATIONS: &[(&[&str], Form, &[Input])] = &[
             "save_board_reuse_block",
             "swap_gates",
             "swap_pins",
+            "swap_schematic_gates",
+            "swap_schematic_pins",
         ],
         Translator,
         &[Selection],
@@ -853,19 +1018,24 @@ pub(super) const ANNOTATIONS: &[(&[&str], Form, &[Input])] = &[
     (PLANNED, StillRunsUnavailable, &[]),
 ];
 
-const PLANNED: &[&str] = &[
-    "draw_ellipse",
-    "draw_elliptical_arc",
-    "draw_round_rectangle",
-    "place_device_sheet_symbol",
-    "place_graphic",
-    "place_reuse_block",
-];
+const PLANNED: &[&str] = &["place_device_sheet_symbol", "place_reuse_block"];
+
+pub(super) type Annotation = (&'static [&'static str], Form, &'static [Input]);
+
+/// Every annotation: [`ANNOTATIONS`], then the tables split out by area.
+pub(super) fn all() -> impl Iterator<Item = &'static Annotation> {
+    ANNOTATIONS
+        .iter()
+        .chain(checklist::CHECKLIST)
+        .chain(gerber_viewer::GERBER_VIEWER)
+        .chain(output_job::OUTPUT_JOB)
+        .chain(rich_note::RICH_NOTE)
+        .chain(symbol_shape::SYMBOL_SHAPE)
+}
 
 /// The hand annotation of `(id, form)`, if any.
 pub(super) fn of(id: &str, form: Form) -> Option<&'static [Input]> {
-    ANNOTATIONS
-        .iter()
+    all()
         .find(|(ids, annotated, _)| *annotated == form && ids.contains(&id))
         .map(|(_, _, inputs)| *inputs)
 }

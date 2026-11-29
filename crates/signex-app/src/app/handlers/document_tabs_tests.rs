@@ -1,6 +1,6 @@
 //! The document tab menu's new rows (mockup row 5) and the "+N" overflow menu, driven
 //! through `Signex::update`: Close Tabs to the Right, Copy Path, Reveal in
-//! Projects and a pick from the hidden-tabs menu.
+//! Projects, a pick from the hidden-tabs menu and the Find a tab field.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -18,7 +18,6 @@ fn push_tab(app: &mut Signex, path: &Path) {
     app.document_state.tabs.push(TabInfo {
         title: path.display().to_string(),
         path: path.to_path_buf(),
-        cached_document: None,
         project_id: None,
         kind: TabKind::FootprintEditor(path.to_path_buf()),
     });
@@ -225,6 +224,7 @@ fn project_at(dir: &str, case_fold: CaseFold) -> LoadedProject {
             schematic_design: Default::default(),
             fab_outputs: None,
             router_tool_diameter: None,
+            bom_alternates: Vec::new(),
             requirements: Default::default(),
             parameters: Default::default(),
             unknown: Default::default(),
@@ -255,7 +255,7 @@ fn app_with_project_tree(tab: &str, case_fold: CaseFold) -> Signex {
     )];
     tree[0].expanded = false;
     tree[0].children[0].expanded = false;
-    app.document_state.panel_ctx.project_tree = tree;
+    app.document_view.panel_ctx.project_tree = tree;
     push_tab(&mut app, Path::new(tab));
     app
 }
@@ -297,7 +297,7 @@ fn reveal_in_projects_opens_the_folders_above_the_row_and_selects_it() {
     let key = app
         .project_tree_key_of_file(&file)
         .expect("the project lists b");
-    let tree = app.document_state.panel_ctx.project_tree.as_slice();
+    let tree = app.document_view.panel_ctx.project_tree.as_slice();
     let row = resolve_path(tree, &key).expect("key resolves");
     assert_eq!(
         get_node(tree, &row).map(|n| n.label.as_str()),
@@ -305,7 +305,7 @@ fn reveal_in_projects_opens_the_folders_above_the_row_and_selects_it() {
     );
 
     let task = app.handle_tab_context_action(TabContextAction::RevealInProjects(0));
-    let tree = &app.document_state.panel_ctx.project_tree;
+    let tree = &app.document_view.panel_ctx.project_tree;
     assert!(tree[0].expanded && tree[0].children[0].expanded);
     assert_eq!(
         revealed_key(task),
@@ -319,7 +319,7 @@ fn reveal_in_projects_does_nothing_for_a_file_no_project_lists() {
     let mut app = app_with_project_tree("/w/elsewhere/b.snxsch", CaseFold::PRESERVE);
     let task = app.handle_tab_context_action(TabContextAction::RevealInProjects(0));
     assert!(crate::persist::run_task::outputs(task).is_empty());
-    assert!(!app.document_state.panel_ctx.project_tree[0].expanded);
+    assert!(!app.document_view.panel_ctx.project_tree[0].expanded);
 }
 
 /// The tab and the tree name one file under the project volume's case rule,
@@ -355,4 +355,50 @@ fn a_pick_past_the_last_tab_only_closes_the_menu() {
     main_tab_message(&mut app, TabMessage::OverflowTabPicked(7));
     assert_eq!(app.document_state.active_tab, 1);
     assert!(!app.ui_state.tab_overflow_menu_open);
+}
+
+// ─── Find a tab (#2697) ───────────────────────────────────────────
+
+#[test]
+fn typing_in_find_a_tab_keeps_the_text_and_the_cross_empties_it() {
+    let mut app = app_with_tabs(&["power.snxfpt", "usb.snxfpt"], 0);
+    main_tab_message(&mut app, TabMessage::FindQueryChanged("usb".into()));
+    assert_eq!(app.ui_state.tab_find.query, "usb");
+    main_tab_message(&mut app, TabMessage::FindCleared);
+    assert!(app.ui_state.tab_find.query.is_empty());
+}
+
+/// Enter makes the first match active and empties the field, so the whole
+/// strip shows again; a blank field or no match changes nothing.
+#[test]
+fn enter_in_find_a_tab_activates_the_first_match_and_empties_the_field() {
+    let mut app = app_with_tabs(&["power.snxfpt", "usb-a.snxfpt", "usb-c.snxfpt"], 0);
+    main_tab_message(&mut app, TabMessage::FindQueryChanged("USB".into()));
+    main_tab_message(&mut app, TabMessage::FindSubmitted);
+    assert_eq!(app.document_state.active_tab, 1);
+    assert!(app.ui_state.tab_find.query.is_empty());
+
+    main_tab_message(&mut app, TabMessage::FindQueryChanged("nothing".into()));
+    main_tab_message(&mut app, TabMessage::FindSubmitted);
+    assert_eq!(app.document_state.active_tab, 1);
+    assert_eq!(app.ui_state.tab_find.query, "nothing");
+
+    main_tab_message(&mut app, TabMessage::FindQueryChanged("  ".into()));
+    main_tab_message(&mut app, TabMessage::FindSubmitted);
+    assert_eq!(app.document_state.active_tab, 1);
+}
+
+/// The field is the main window's: another window's strip cannot type in it,
+/// submit it or clear it.
+#[test]
+fn find_a_tab_ignores_other_windows() {
+    let mut app = app_with_tabs(&["power.snxfpt", "usb.snxfpt"], 0);
+    let other = iced::window::Id::unique();
+    let _ = app.handle_document_tab_message(other, TabMessage::FindQueryChanged("usb".into()));
+    assert!(app.ui_state.tab_find.query.is_empty());
+    app.ui_state.tab_find.query = "usb".into();
+    let _ = app.handle_document_tab_message(other, TabMessage::FindSubmitted);
+    assert_eq!(app.document_state.active_tab, 0);
+    let _ = app.handle_document_tab_message(other, TabMessage::FindCleared);
+    assert_eq!(app.ui_state.tab_find.query, "usb");
 }

@@ -35,11 +35,12 @@ mod tests;
 
 // ─── View: Dropdown menus ────────────────────────────────────
 
-/// Render the dropdown menu for the given Active Bar button. `hint`
-/// resolves a command id to the active keymap profile's shortcut text.
+/// Render the dropdown menu for the given Active Bar button at the bar's
+/// `size`. `hint` resolves a command id to the active keymap profile's
+/// shortcut text.
 #[expect(
     clippy::too_many_arguments,
-    reason = "the language, the menu, the bar's state and the keymap are separate inputs of one dropdown"
+    reason = "the language, the menu, the bar's state, its size and the keymap are separate inputs of one dropdown"
 )]
 pub fn view_dropdown<'a>(
     i18n: &signex_i18n::I18n,
@@ -50,6 +51,7 @@ pub fn view_dropdown<'a>(
     has_selection: bool,
     has_net_colors: bool,
     hint: &dyn Fn(&str) -> String,
+    size: super::ActiveBarSize,
 ) -> Element<'a, ActiveBarMsg> {
     let state = MenuState {
         tokens,
@@ -59,7 +61,12 @@ pub fn view_dropdown<'a>(
         nc: has_net_colors,
     };
     let entries = dropdown_entries_with(i18n, menu, &state, hint);
-    signex_widgets::active_bar_dropdown::view(entries, tokens, dropdown_min_width(menu))
+    signex_widgets::active_bar_dropdown::view_sized(
+        entries,
+        tokens,
+        dropdown_min_width(menu).map(|w| size.px(w)),
+        &size.menu_metrics(),
+    )
 }
 
 /// The bar state one dropdown is built from.

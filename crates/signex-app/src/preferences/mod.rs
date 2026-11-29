@@ -20,6 +20,11 @@ mod appearance;
 mod component_classes;
 mod distributors;
 mod editing;
+mod extension_page;
+#[cfg(test)]
+pub(crate) use extension_page::{
+    row_texts as extension_row_texts, value_kind as extension_value_kind,
+};
 mod fast_grids;
 mod graphite_fields;
 #[cfg(test)]
@@ -27,10 +32,12 @@ pub(crate) use graphite_fields::setting_labels;
 mod keycaps;
 mod keymap;
 mod language;
+mod notebook;
 mod pages_state;
 mod pages_view;
 pub(crate) use pages_view::controls::{GLYPH_EXPAND, GLYPH_SHRINK};
 mod pcb_defaults;
+mod pcb_display;
 mod profiles;
 mod schematic_display;
 mod setting_row;
@@ -39,7 +46,6 @@ mod system_general;
 mod theme_cards;
 mod widgets;
 
-pub use crate::app::core::rule_profile_page::{ProfileEditorTab, ProfileNameAction};
 use annotation::content_annotation;
 use appearance::content_appearance;
 use component_classes::content_component_classes;
@@ -56,6 +62,7 @@ pub use pcb_defaults::PcbDefaultsMsg;
 use pcb_defaults::content_pcb_defaults;
 use profiles::content_profiles;
 pub use profiles::{ProfileAction, ProfilePageMsg, ProfilesMsg};
+pub use profiles::{ProfileEditorTab, ProfileNameAction, RuleListFilter};
 pub use schematic_display::BodyFillMsg;
 use schematic_display::{DisplayPage, content_schematic_display};
 
@@ -85,6 +92,9 @@ pub enum PrefNav {
     SchematicDisplay,
     /// What a new board dimension starts from (#2868).
     PcbDefaults,
+    /// How the board is drawn (how much other copper dims while a net is
+    /// highlighted, #2514).
+    PcbDisplay,
     /// Keyboard-shortcut profile editor — pick / create / delete /
     /// import / export a profile and rebind individual commands via the
     /// chord recorder. Backed by `UiState::preferences_keymap_editor`.
@@ -99,6 +109,14 @@ pub enum PrefNav {
     /// by `prefs.json::component_classes`; defaults seed from
     /// `fonts::default_component_classes` on a fresh install.
     ComponentClasses,
+    /// Notebook ▸ Python cells (#2977): the runtime, the time limits,
+    /// whether agents may run cells, and the run answers.
+    Notebook,
+    /// The page of an installed extension that added preferences (#2495):
+    /// the extension's install index. It lists each preference with its
+    /// kind and its value; it holds no draft. Not in [`Self::ALL`]: the nav
+    /// lists these after the built-in pages, only when one is installed.
+    Extension(usize),
 }
 
 impl PrefNav {
@@ -113,9 +131,11 @@ impl PrefNav {
         PrefNav::Editing,
         PrefNav::SchematicDisplay,
         PrefNav::PcbDefaults,
+        PrefNav::PcbDisplay,
         PrefNav::RuleProfiles,
         PrefNav::LibraryDistributors,
         PrefNav::ComponentClasses,
+        PrefNav::Notebook,
     ];
 
     /// The English page name, which nav search also matches.
@@ -127,11 +147,14 @@ impl PrefNav {
             PrefNav::Editing => "Editing",
             PrefNav::SchematicDisplay => "Display",
             PrefNav::PcbDefaults => "PCB Defaults",
+            PrefNav::PcbDisplay => "PCB Display",
             PrefNav::Keyboard => "Keyboard Shortcuts",
             PrefNav::General => "General",
             PrefNav::RuleProfiles => "Rule Profiles",
             PrefNav::LibraryDistributors => "Distributor APIs",
             PrefNav::ComponentClasses => "Component Classes",
+            PrefNav::Notebook => "Python cells",
+            PrefNav::Extension(_) => "Extension",
         }
     }
 
@@ -143,11 +166,14 @@ impl PrefNav {
             PrefNav::Editing => "Schematic",
             PrefNav::SchematicDisplay => "Schematic",
             PrefNav::PcbDefaults => "PCB",
+            PrefNav::PcbDisplay => "PCB",
             PrefNav::Keyboard => "System",
             PrefNav::General => "System",
             PrefNav::RuleProfiles => "Validation",
             PrefNav::LibraryDistributors => "Library",
             PrefNav::ComponentClasses => "Library",
+            PrefNav::Notebook => "Notebook",
+            PrefNav::Extension(_) => "Extensions",
         }
     }
 }
@@ -199,6 +225,8 @@ pub enum PrefMsg {
     DraftEdgePanSpeed(crate::app::edge_pan::EdgePanSpeed),
     /// The "Fill symbol bodies" rows changed. Persisted on Save.
     SymbolBodyFill(BodyFillMsg),
+    /// Toggle "Cross out not-fitted parts" (#1294). Persisted on Save.
+    DraftCrossOutNotFitted(bool),
     /// A PCB Defaults row changed (#2868). Persisted on Save.
     PcbDefaults(PcbDefaultsMsg),
     /// Toggle "Two-finger scroll pans". Persisted on Save.
@@ -209,6 +237,8 @@ pub enum PrefMsg {
     DraftLayerSwitcher(crate::layer_strip_prefs::LayerSwitcher),
     /// Choose "Selected option": Neutral or Accent. Persisted on Save.
     DraftSelectedSegment(signex_types::theme::SelectedSegmentLook),
+    /// Choose "Active bar size": Small, Medium or Large. Persisted on Save.
+    DraftActiveBarSize(crate::active_bar::ActiveBarSize),
     /// Toggle "Remember window size and position". Persisted on Save.
     DraftRememberWindowGeometry(bool),
     /// Move the "Increment step" (-100..=100, never 0). Persisted on Save.
@@ -233,6 +263,9 @@ pub enum PrefMsg {
     /// Update the wheel-zoom speed (percent per notch, 5..=50) shared by
     /// every canvas. Persisted on Save.
     DraftZoomStepPercent(u8),
+    /// Update how much copper off a highlighted board net dims (percent,
+    /// 0..=100). Persisted on Save (#2514).
+    DraftPcbDimOthersPercent(u8),
     /// Update the interface scale (percent, 80..=200 in 10 % steps).
     /// Applied to every window on Save.
     DraftUiScalePercent(u16),
@@ -264,6 +297,9 @@ pub enum PrefMsg {
     /// existing `Message::Preferences(PreferencesMsg::Inner(_))` plumbing. The handler
     /// re-dispatches via `Message::Library(LibraryMessage::Settings)`.
     LibrarySettings(crate::library::messages::SettingsMsg),
+    /// Notebook ▸ Python cells (#2977): its draft and Install Python
+    /// runtime…, handled by the `notebook_cells` slice.
+    NotebookCells(crate::app::notebook_cells::NotebookPrefsMsg),
     /// Component-class editor messages — all edits land on the
     /// `preferences_draft_component_classes` mirror so Cancel /
     /// Discard reverts cleanly. Save copies the draft into the live
@@ -320,13 +356,15 @@ pub enum PrefMsg {
     /// `preferences_keymap_status`, where the serialization failure at
     /// the same call site already reported.
     KeymapExportFinished(Result<std::path::PathBuf, String>),
-    /// Open the chord recorder for a specific binding.
+    /// Open the chord recorder for a specific binding, or for a command
+    /// with no key yet (`unassigned`), whose OK adds a binding.
     KeymapRecorderOpen {
         slot: crate::keymap::BindingSlot,
         command: crate::keymap::AppCommandId,
         label: String,
         context: crate::keymap::ShortcutContext,
         trigger: String,
+        unassigned: bool,
     },
     /// Dismiss the recorder without applying.
     KeymapRecorderCancel,
@@ -340,7 +378,8 @@ pub enum PrefMsg {
     KeymapRecorderModifiersChanged(crate::keymap::Modifiers),
     /// A captured keystroke, routed from the keyboard subscription.
     KeymapRecorderKeyPressed(crate::keymap::KeyStroke),
-    /// Apply the recorded chord to the binding under edit.
+    /// Apply the recorded chord to the binding under edit. With nothing
+    /// recorded (after Clear), the binding's key is taken away.
     KeymapRecorderApply,
 }
 
@@ -375,12 +414,16 @@ pub struct PrefsView<'a> {
     /// The fill colour field's preset palette and custom picker are open.
     pub body_fill_palette_open: bool,
     pub body_fill_picker_open: bool,
+    pub draft_cross_out_not_fitted: bool,
     /// The PCB Defaults draft (#2868).
     pub draft_pcb_defaults: &'a crate::pcb_defaults_prefs::PcbDefaultsDraft,
+    /// How much other copper dims while a board net is highlighted (#2514).
+    pub draft_pcb_dim_others_percent: u8,
     pub draft_trackpad_pan: bool,
     pub draft_wheel_mode: crate::canvas::WheelMode,
     pub draft_layer_switcher: crate::layer_strip_prefs::LayerSwitcher,
     pub draft_selected_segment: signex_types::theme::SelectedSegmentLook,
+    pub draft_active_bar_size: crate::active_bar::ActiveBarSize,
     pub draft_remember_window_geometry: bool,
     pub draft_drag_direction_select: bool,
     pub draft_increment_step: i32,
@@ -426,10 +469,12 @@ pub struct PrefsView<'a> {
     /// The profile new projects start from; `None` is automatic.
     pub default_profile: Option<&'a str>,
     pub distributor_settings: &'a crate::library::state::DistributorSettings,
+    /// The Python runtime and Notebook ▸ Python cells' draft (#2977).
+    pub notebook_cells: &'a crate::app::notebook_cells::CellsShared,
     pub panel_tokens: &'a signex_types::theme::ThemeTokens,
     pub draft_component_classes: &'a [crate::fonts::ComponentClassEntry],
     pub keymap_editor: &'a crate::keymap::KeymapEditorModel,
-    pub keymap_status: &'a str,
+    pub keymap_status: &'a crate::app::KeymapStatus,
     /// Boot-time shortcut-file load failure (#595). `Some` renders a
     /// persistent banner under the pane header naming the file and the
     /// error; `None` renders nothing. Distinct from `keymap_status`,
@@ -456,6 +501,10 @@ pub struct PrefsView<'a> {
     /// Graphite nav search text (filters the nav rows only).
     pub nav_search: &'a str,
     pub keymap_recorder: Option<&'a crate::app::KeymapRecorderState>,
+    /// The installed extensions, for their pages (#2495).
+    pub extensions: &'a crate::extension::ExtensionHost,
+    /// Their commands as the Keyboard shortcuts page names them.
+    pub extension_commands: &'a crate::keymap::ExtensionCommandNames,
 }
 
 // ─── Dialog entry points ──────────────────────────────────────
@@ -533,10 +582,14 @@ fn build_content<'a>(v: PrefsView<'a>) -> Element<'a, PrefMsg> {
             theme_tint: signex_types::theme::canvas_colors(v.draft_theme).body_tint,
             palette_open: v.body_fill_palette_open,
             picker_open: v.body_fill_picker_open,
+            cross_out_not_fitted: v.draft_cross_out_not_fitted,
             tokens: panel_tokens,
             i18n,
         }),
         PrefNav::PcbDefaults => content_pcb_defaults(v.draft_pcb_defaults, panel_tokens, i18n),
+        PrefNav::PcbDisplay => {
+            pcb_display::content_pcb_display(v.draft_pcb_dim_others_percent, panel_tokens, i18n)
+        }
         PrefNav::RuleProfiles => content_profiles(
             profiles,
             profiles_saving,
@@ -551,7 +604,11 @@ fn build_content<'a>(v: PrefsView<'a>) -> Element<'a, PrefMsg> {
         // through `Message::Library` so the settings stay on
         // `LibraryState.settings`.
         PrefNav::LibraryDistributors => content_library_distributors(v),
+        PrefNav::Notebook => notebook::content_notebook(v),
         PrefNav::ComponentClasses => content_component_classes(v),
+        PrefNav::Extension(index) => {
+            extension_page::content_extension(v.extensions, index, panel_tokens, i18n)
+        }
     };
 
     container(
@@ -610,14 +667,25 @@ fn build_prefs_file_banner<'a>(
                 .color(ink)
                 .boxed(),
         );
-        // $error is the loader's English reason (#2061).
+        // The path alone in mono (mockup row 143, #3040). A path wider than
+        // the banner breaks inside it rather than running past its edge.
         lines = lines.push(
-            text(t!(i18n, ids::PREFERENCES_FILE_WHERE, "path" => path, "error" => error))
+            text(signex_i18n::UserText::new(path))
                 .size(chrome_px(11.5 * 11.0 / 12.0))
                 .font(crate::fonts::iced_font_for_family(
                     crate::fonts::CHROME_MONO_FONT,
                 ))
                 .color(ink)
+                .width(Length::Fill)
+                .wrapping(iced::widget::text::Wrapping::WordOrGlyph)
+                .boxed(),
+        );
+        // $error is the loader's English reason (#2061), as plain text.
+        lines = lines.push(
+            text(t!(i18n, ids::PREFERENCES_FILE_REASON, "error" => error))
+                .size(TS.caption)
+                .color(ink)
+                .width(Length::Fill)
                 .boxed(),
         );
         // Scoped to what `prefs.json` actually backs: Keyboard Shortcuts

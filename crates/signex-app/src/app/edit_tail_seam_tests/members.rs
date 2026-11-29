@@ -92,7 +92,6 @@ pub(super) fn renumbered() -> crate::app::sheet_numbering::apply_tests::Rig {
     app.document_state.tabs.push(crate::app::TabInfo {
         title: "a.snxsch".into(),
         path: open.clone(),
-        cached_document: None,
         project_id: None,
         kind: crate::app::TabKind::Schematic,
     });
@@ -170,7 +169,7 @@ fn red_dot(app: &Signex, file: &str) -> bool {
                 .or_else(|| find(&row.children, file))
         })
     }
-    let rows = &app.document_state.panel_ctx.projects[0].sheets;
+    let rows = &app.document_view.panel_ctx.projects[0].sheets;
     find(rows, file).expect("the sheet's tree row").is_dirty
 }
 
@@ -270,7 +269,6 @@ fn an_annotate_leaves_its_open_non_active_child_dirty_after_the_undo_today() {
     app.document_state.tabs.push(crate::app::TabInfo {
         title: "a_root.snxsch".into(),
         path: root.clone(),
-        cached_document: None,
         project_id: None,
         kind: crate::app::TabKind::Schematic,
     });

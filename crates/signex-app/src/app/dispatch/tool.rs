@@ -211,7 +211,7 @@ impl Signex {
                     let label_text = on_cursor_part
                         .map(|f| f.value.clone())
                         .or_else(|| {
-                            self.document_state
+                            self.document_view
                                 .panel_ctx
                                 .pre_placement
                                 .as_ref()
@@ -222,7 +222,7 @@ impl Signex {
                     let designator = on_cursor_part
                         .map(|f| f.designator.clone())
                         .or_else(|| {
-                            self.document_state
+                            self.document_view
                                 .panel_ctx
                                 .pre_placement
                                 .as_ref()
@@ -236,7 +236,7 @@ impl Signex {
                         String::new(),
                         (0.0, 0.0),
                     );
-                    let prev = self.document_state.panel_ctx.pre_placement.as_ref();
+                    let prev = self.document_view.panel_ctx.pre_placement.as_ref();
                     let prev_rotation = on_cursor_part
                         .map(|f| f.rotation)
                         .or_else(|| prev.map(|pp| pp.rotation))
@@ -265,8 +265,8 @@ impl Signex {
                         };
                     // The form as it stood before this Tab: what Esc while
                     // paused restores (the typed position included).
-                    let before = self.document_state.panel_ctx.pre_placement.clone();
-                    self.document_state.panel_ctx.pre_placement =
+                    let before = self.document_view.panel_ctx.pre_placement.clone();
+                    self.document_view.panel_ctx.pre_placement =
                         Some(crate::panels::PrePlacementData {
                             tool_name,
                             kind,
@@ -304,7 +304,7 @@ impl Signex {
                         Some(crate::app::state::SheetPlacementPause::Sheet {
                             before: before.map(Box::new),
                             at_pause: self
-                                .document_state
+                                .document_view
                                 .panel_ctx
                                 .pre_placement
                                 .clone()
@@ -455,6 +455,10 @@ impl Signex {
                     Tool::CompileMask => Some("Compile Mask".to_string()),
                     Tool::DiffPair => Some("Differential Pair".to_string()),
                     Tool::Bezier => Some("Bezier".to_string()),
+                    // #1267: the curve tools' tags are their menu labels.
+                    Tool::Ellipse | Tool::EllipticalArc | Tool::RoundRectangle => {
+                        curve_tool_tag(&self.ui_state.i18n, tool)
+                    }
                     Tool::LinearDimension => Some("Linear Dimension".to_string()),
                     Tool::AlignedDimension => Some("Aligned Dimension".to_string()),
                     Tool::Table => Some("Table".to_string()),
@@ -490,6 +494,8 @@ impl Signex {
                             justify_v: signex_types::schematic::VAlign::default(),
                             font_family: None,
                             locked: false,
+                            format: Default::default(),
+                            rich: Default::default(),
                         });
                 }
                 if tool == Tool::BusEntry {
@@ -527,6 +533,19 @@ impl Signex {
         }
         false
     }
+}
+
+/// The cursor tag of a curve tool (#1267): its Place menu label, from the
+/// catalog. `None` for every other tool.
+fn curve_tool_tag(i18n: &signex_i18n::I18n, tool: Tool) -> Option<String> {
+    use signex_i18n::command_ids as cmd;
+    let id = match tool {
+        Tool::Ellipse => cmd::CMD_MENU_DRAW_ELLIPSE,
+        Tool::EllipticalArc => cmd::CMD_MENU_DRAW_ELLIPTICAL_ARC,
+        Tool::RoundRectangle => cmd::CMD_MENU_DRAW_ROUND_RECTANGLE,
+        _ => return None,
+    };
+    Some(signex_i18n::t!(i18n, id).into_string())
 }
 
 #[cfg(test)]
@@ -569,7 +588,6 @@ mod tests {
         app.document_state.tabs.push(crate::app::TabInfo {
             title: "tool-pick".to_string(),
             path: path.clone(),
-            cached_document: None,
             project_id: None,
             kind: crate::app::TabKind::Schematic,
         });
@@ -632,5 +650,29 @@ mod tests {
         assert!(app.interaction_state.pending_port.is_some(), "port armed");
         let _ = app.update(Message::Tool(ToolMessage::SelectTool(Tool::Wire)));
         assert!(app.interaction_state.pending_port.is_none());
+    }
+
+    /// #1267: an armed curve tool tags the cursor with its Place menu label,
+    /// as the other drawing tools do; Select drops the tag.
+    #[test]
+    fn the_curve_tools_tag_the_cursor_with_their_menu_label() {
+        for (tool, tag) in [
+            (Tool::Ellipse, "Ellipse"),
+            (Tool::EllipticalArc, "Elliptical Arc"),
+            (Tool::RoundRectangle, "Round Rectangle"),
+        ] {
+            let mut app = app_with_empty_sheet();
+            let _ = app.update(Message::Tool(ToolMessage::SelectTool(tool)));
+            assert_eq!(
+                app.interaction_state
+                    .active_canvas()
+                    .tool_preview
+                    .as_deref(),
+                Some(tag),
+                "{tag}"
+            );
+            let _ = app.update(Message::Tool(ToolMessage::SelectTool(Tool::Select)));
+            assert_eq!(app.interaction_state.active_canvas().tool_preview, None);
+        }
     }
 }

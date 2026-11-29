@@ -240,6 +240,7 @@ fn two_pad_part(
             rotation: 0.0,
             layer_sizes: None,
             net_locked: false,
+            thermal: Default::default(),
             unknown: Default::default(),
             unknown_columns: Default::default(),
         })
@@ -289,6 +290,12 @@ fn ground_pour(index: u128, layer: &str) -> Zone {
         min_island_area: 0.0,
         remove_dead_islands: false,
         shelved: false,
+        unfilled: false,
+        corners: Default::default(),
+        corner_size: 0.0,
+        fill_mode: Default::default(),
+        hatch_width: 0.0,
+        hatch_gap: 0.0,
         unknown: Default::default(),
     }
 }

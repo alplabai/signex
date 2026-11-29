@@ -9,7 +9,7 @@ mod translatable;
 mod types;
 
 pub use translatable::{MessageRenderer, Translatable};
-pub use types::{Arg, ArgValue, LocalNumber, MessageId, UserText};
+pub use types::{Arg, ArgValue, EXTENSION_MESSAGE_PREFIX, LocalNumber, MessageId, UserText};
 
 /// Every message id, defined together with a list of them so a new id cannot
 /// be left out of the consistency tests. This is the only non-test place
@@ -232,6 +232,15 @@ define_ids! {
     DIALOG_SCHEMATIC_DESIGN_UNREADABLE = "dialog-schematic-design-unreadable";
     DIALOG_NEW_PROJECT_NAME_PLACEHOLDER = "dialog-new-project-name-placeholder";
     DIALOG_NEW_PROJECT_LOCATION_PLACEHOLDER = "dialog-new-project-location-placeholder";
+    DIALOG_SAVE_PROJECT_AS_TITLE = "dialog-save-project-as-title";
+    DIALOG_SAVE_PROJECT_AS_SUBTITLE = "dialog-save-project-as-subtitle";
+    DIALOG_SAVE_PROJECT_AS_DEFAULT_NAME = "dialog-save-project-as-default-name";
+    DIALOG_SAVE_PROJECT_AS_SAVE = "dialog-save-project-as-save";
+    DIALOG_SAVE_PROJECT_AS_SAVING = "dialog-save-project-as-saving";
+    DIALOG_SAVE_PROJECT_AS_NOTE = "dialog-save-project-as-note";
+    DIALOG_SAVE_PROJECT_AS_READ_ONLY = "dialog-save-project-as-read-only";
+    DIALOG_SAVE_PROJECT_AS_UNSAVED = "dialog-save-project-as-unsaved";
+    DIALOG_SAVE_PROJECT_AS_FAILED = "dialog-save-project-as-failed";
     LANGUAGE_SYSTEM_DEFAULT = "language-system-default";
     MENU_FILE = "menu-file";
     OVERLAY_PLACEMENT_PAUSED_ESC_HINT = "overlay-placement-paused-esc-hint";
@@ -348,7 +357,7 @@ define_ids! {
     BACK_ANNOTATE_BLOCK_BOARD_NOT_ANNOTATED = "back-annotate-block-board-not-annotated";
     BACK_ANNOTATE_BLOCK_SHARED_SHEET = "back-annotate-block-shared-sheet";
     BACK_ANNOTATE_BLOCK_CHANNEL = "back-annotate-block-channel";
-    BACK_ANNOTATE_BLOCK_FOOTPRINT = "back-annotate-block-footprint";
+    BACK_ANNOTATE_FOOTPRINT_ASSIGN = "back-annotate-footprint-assign";
     BACK_ANNOTATE_NOTES_HEADING = "back-annotate-notes-heading";
     BACK_ANNOTATE_NOTE_UNREADABLE = "back-annotate-note-unreadable";
     BACK_ANNOTATE_NOTE_UNLINKED = "back-annotate-note-unlinked";
@@ -360,6 +369,7 @@ define_ids! {
     BACK_ANNOTATE_FAILED_LINE = "back-annotate-failed-line";
     BACK_ANNOTATE_SHARED_WARNING = "back-annotate-shared-warning";
     BACK_ANNOTATE_STALE = "back-annotate-stale";
+    BACK_ANNOTATE_COMMAND_REFUSED = "back-annotate-command-refused";
     BACK_ANNOTATE_REFRESH = "back-annotate-refresh";
     BACK_ANNOTATE_VALID = "back-annotate-valid";
     BACK_ANNOTATE_CHECKING = "back-annotate-checking";
@@ -385,9 +395,13 @@ define_ids! {
     PCB_PLACE_PART_HINT = "pcb-place-part-hint";
     PCB_PLACE_PART_REFUSED = "pcb-place-part-refused";
     PCB_PLACE_PART_BOARD_GONE = "pcb-place-part-board-gone";
+    PCB_PLACE_PART_LAYERS_MISSING = "pcb-place-part-layers-missing";
     LIBRARY_BROWSER_SEARCH = "library-browser-search";
     LIBRARY_BROWSER_ADD_COMPONENT = "library-browser-add-component";
     LIBRARY_BROWSER_SUMMARY = "library-browser-summary";
+    LIBRARY_BROWSER_LICENSE = "library-browser-license";
+    LIBRARY_BROWSER_SOURCE = "library-browser-source";
+    LIBRARY_REQUIRES_MISSING = "library-requires-missing";
     LIBRARY_BROWSER_SHOW = "library-browser-show";
     LIBRARY_BROWSER_SHOWN = "library-browser-shown";
     LIBRARY_BROWSER_SHOWN_SORTED = "library-browser-shown-sorted";
@@ -428,6 +442,7 @@ define_ids! {
     PANELS_MESSAGES_SOURCE_PREFERENCES = "panels-messages-source-preferences";
     PANELS_MESSAGES_SOURCE_SKETCH = "panels-messages-source-sketch";
     PANELS_MESSAGES_SOURCE_PROJECT = "panels-messages-source-project";
+    PANELS_MESSAGES_SOURCE_GERBER_VIEWER = "panels-messages-source-gerber-viewer";
     PANELS_MESSAGES_SOURCE_GRAPHICS = "panels-messages-source-graphics";
     PANELS_MESSAGES_SOURCE_INTERFACE = "panels-messages-source-interface";
     PANELS_MESSAGES_SOURCE_SYSTEM = "panels-messages-source-system";
@@ -670,6 +685,8 @@ define_ids! {
     EDITORS_COMPONENT_COLUMN_MANUFACTURER = "editors-component-column-manufacturer";
     EDITORS_COMPONENT_COLUMN_MPN = "editors-component-column-mpn";
     EDITORS_COMPONENT_COLUMN_NOTES = "editors-component-column-notes";
+    EDITORS_COMPONENT_COLUMN_STOCK = "editors-component-column-stock";
+    EDITORS_COMPONENT_COLUMN_LIFECYCLE = "editors-component-column-lifecycle";
     EDITORS_COMPONENT_COLUMN_DISTRIBUTOR = "editors-component-column-distributor";
     EDITORS_COMPONENT_COLUMN_SKU = "editors-component-column-sku";
     EDITORS_COMPONENT_COLUMN_LINK = "editors-component-column-link";
@@ -999,7 +1016,11 @@ define_ids! {
     UPDATE_PCB_VALIDATE = "update-pcb-validate";
     UPDATE_PCB_EXECUTE = "update-pcb-execute";
     UPDATE_PCB_DONE = "update-pcb-done";
+    UPDATE_PCB_PADS_LOCKED = "update-pcb-pads-locked";
     UPDATE_PCB_REFUSED = "update-pcb-refused";
+    UPDATE_PCB_COMMAND_MODE = "update-pcb-command-mode";
+    UPDATE_PCB_BUSY = "update-pcb-busy";
+    UPDATE_PCB_WHICH_BOARD = "update-pcb-which-board";
     UPDATE_PCB_LIBRARY_NOT_OPENED = "update-pcb-library-not-opened";
     UPDATE_PCB_REPORT_SAVED = "update-pcb-report-saved";
     UPDATE_PCB_REPORT_FAILED = "update-pcb-report-failed";
@@ -1063,6 +1084,8 @@ define_ids! {
     OVERLAY_PALETTE_GROUP_NETS = "overlay-palette-group-nets";
     OVERLAY_PALETTE_GROUP_SHEETS = "overlay-palette-group-sheets";
     OVERLAY_PALETTE_GROUP_FILES = "overlay-palette-group-files";
+    OVERLAY_PALETTE_GROUP_RULES = "overlay-palette-group-rules";
+    OVERLAY_PALETTE_RULE_LIMIT = "overlay-palette-rule-limit";
     OVERLAY_PALETTE_NO_RESULTS = "overlay-palette-no-results";
     OVERLAY_PALETTE_WINDOW_SEARCH = "overlay-palette-window-search";
     OVERLAY_PALETTE_MORE_RESULTS = "overlay-palette-more-results";
@@ -1162,4 +1185,30 @@ pub fn all_ids() -> Vec<MessageId> {
         .copied()
         .chain(area_ids::area_lists())
         .collect()
+}
+
+#[cfg(test)]
+mod extension_id_tests {
+    use super::*;
+
+    /// #2495: the `ext-` namespace is the extensions' own, so an extension's
+    /// `.ftl` file can never shadow a built-in message.
+    #[test]
+    fn no_built_in_message_id_is_in_the_extension_namespace() {
+        for id in all_ids() {
+            assert!(!id.is_extension(), "{}", id.as_str());
+        }
+    }
+
+    #[test]
+    fn an_extension_message_id_is_ext_then_an_identifier() {
+        for id in ["ext-example-notes-title", "ext-a1-b_c"] {
+            let made = MessageId::extension(id).expect("an extension id");
+            assert_eq!(made.as_str(), id);
+            assert!(made.is_extension());
+        }
+        for id in ["", "ext-", "menu-file", "ext-Example", "ext-a.b", "ext a"] {
+            assert!(MessageId::extension(id).is_none(), "{id:?}");
+        }
+    }
 }

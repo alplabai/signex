@@ -115,6 +115,8 @@ fn mixed_sheet(r1_mirror: (bool, bool)) -> (SchematicSheet, Ids) {
         justify_v: VAlign::Bottom,
         font_family: None,
         locked: false,
+        format: Default::default(),
+        rich: Default::default(),
     };
     let ids = Ids {
         symbol: SelectedItem::new(r1.uuid, SelectedKind::Symbol),
@@ -150,7 +152,6 @@ fn app_with(sheet: SchematicSheet, selected: Vec<SelectedItem>) -> Signex {
     app.document_state.tabs.push(TabInfo {
         title: "rotate-mirror-selection".to_string(),
         path: path.clone(),
-        cached_document: None,
         project_id: None,
         kind: TabKind::Schematic,
     });

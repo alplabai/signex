@@ -6,7 +6,7 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use pcb_geom::ConnectionCounts;
-use signex_engine::pcb::route::diff_pair_of;
+use signex_engine::pcb::route::{diff_pair_of, pair_name};
 use signex_i18n::{I18n, MessageId, ids};
 use signex_types::format::parse_pcb_layer;
 use signex_types::net_class::{NetClass, first_matching_class};
@@ -20,6 +20,10 @@ pub struct PcbNetPad {
     /// The designator of its part.
     pub part: String,
     pub pad: String,
+    /// The value of its part (`10k`, `7805`), the pad's descriptor in the
+    /// net detail (#3001); empty when the part has none. The board stores
+    /// no pin names to describe a pad by.
+    pub part_value: String,
     /// Its layers as the board names them.
     pub layers: Vec<String>,
     /// A drilled pad reaches every copper layer.
@@ -103,23 +107,6 @@ pub struct PcbNetsSummary {
     pub pours: Vec<PcbPourRow>,
 }
 
-/// What two pair nets share, without a trailing `_`: `USB_D` for `USB_DP`
-/// and `USB_DM`; both names when they share nothing.
-fn pair_name(positive: &str, negative: &str) -> String {
-    let shared: String = positive
-        .chars()
-        .zip(negative.chars())
-        .take_while(|(a, b)| a == b)
-        .map(|(a, _)| a)
-        .collect();
-    let stem = shared.trim_end_matches(['_', '-', '+', '.']);
-    if stem.is_empty() {
-        format!("{positive} / {negative}")
-    } else {
-        stem.to_owned()
-    }
-}
-
 /// The polygon pours of `board`, in board order.
 fn pours_of(board: &PcbBoard) -> Vec<PcbPourRow> {
     board
@@ -161,6 +148,7 @@ fn pads_by_net(board: &PcbBoard) -> (HashMap<u32, Vec<PcbNetPad>>, usize) {
                 by_net.entry(net.number).or_default().push(PcbNetPad {
                     part: fp.reference.clone(),
                     pad: pad.number.clone(),
+                    part_value: fp.value.trim().to_owned(),
                     layers: pad.layers.clone(),
                     is_through: pad.drill.is_some(),
                 });

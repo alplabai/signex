@@ -5,7 +5,7 @@
 //! undo step; Lock Primitives stops a pad edit.
 
 use pcb_geom::{ClickMode, ItemRef};
-use signex_app::app::{EditMsg, FileMsg, Message, Signex, TabDocument};
+use signex_app::app::{EditMsg, FileMsg, Message, Signex};
 use signex_app::diagnostics;
 use signex_app::dock::DockMessage;
 use signex_app::panels::pcb_primitive_properties::{PrimitiveField, PrimitiveTarget};
@@ -13,6 +13,7 @@ use signex_app::panels::{
     ComponentField, PanelMsg, PcbComponentFacts, PcbComponentMsg, PcbPrimitiveMsg, Shared,
 };
 use signex_app::pcb_canvas::PcbCanvasMsg;
+use signex_app::test_adapter::BoardEngines;
 use signex_engine::pcb::component_edit::{ComponentSetting, TypedSetting};
 use signex_types::format::SnxPcb;
 use signex_types::pcb::{ComponentType, Footprint, Pad, PadShape, PadType, PcbBoard, Point};
@@ -40,6 +41,7 @@ fn pad(n: u128, x: f64) -> Pad {
         rotation: 0.0,
         layer_sizes: None,
         net_locked: false,
+        thermal: Default::default(),
         unknown: Default::default(),
         unknown_columns: Default::default(),
     }
@@ -137,10 +139,8 @@ fn send(app: &mut Signex, message: Message) {
 
 fn live(app: &Signex) -> PcbBoard {
     let docs = &app.document_state;
-    docs.tabs[docs.active_tab]
-        .cached_document
-        .as_ref()
-        .and_then(TabDocument::as_pcb)
+    docs.tab_board_engine(docs.active_tab)
+        .map(|engine| engine.board())
         .expect("a board is open")
         .clone()
 }
@@ -179,7 +179,7 @@ fn select_both(app: &mut Signex) {
 }
 
 fn facts(app: &Signex) -> PcbComponentFacts {
-    app.document_state
+    app.document_view
         .panel_ctx
         .pcb_board
         .as_ref()
@@ -427,7 +427,7 @@ fn locked_primitives_stop_a_pad_edit() {
 fn adding_then_removing_a_parameter_is_one_step_each() {
     let mut f = open_board();
     select_both(&mut f.app);
-    f.app.document_state.panel_ctx.properties_tab = 1;
+    f.app.document_view.panel_ctx.properties_tab = 1;
     let edited = assert_one_step(&mut f, |f| {
         type_in(f, ComponentField::NewParameterName, "Tolerance");
         type_in(f, ComponentField::NewParameterValue, "1%");

@@ -13,6 +13,10 @@ file-dialog-export-pdf = Export PDF
 file-dialog-export-bom = Export Bill of Materials
 file-dialog-export-erc-report = Export ERC Report
 file-dialog-export-netlist = Export Netlist
+# Picks the .snxout file to run (#1299).
+file-dialog-run-output-job = Run Export Job
+# Picks the folder the PNG pages go to (#1299).
+file-dialog-export-sheet-png = Export Pages as PNG
 file-dialog-import-shortcuts = Import { -brand-name } Keyboard Shortcuts
 file-dialog-export-shortcuts = Export { -brand-name } Keyboard Shortcuts
 # Picks a library folder ending in .snxlib.
@@ -30,6 +34,8 @@ file-dialog-save-footprint-as = Save Footprint As
 file-dialog-save-symbol-as = Save Symbol As
 file-dialog-new-library = New Library
 file-dialog-locate-library = Locate Library (*.snxlib)
+# Locate… on a Start screen project missing on disk (#2696).
+file-dialog-locate-project = Locate Project (*.snxprj)
 file-dialog-pin-datasheet = Pin datasheet PDF
 file-dialog-add-library = Add Library (*.snxlib)
 file-dialog-new-component-library = New Component Library
@@ -37,6 +43,10 @@ file-dialog-new-component-library = New Component Library
 file-dialog-place-design-block = Place Design Block
 # Import Graphics (#1667): lines, circles, arcs and polylines from a DXF file.
 file-dialog-import-graphics = Import Graphics
+# Place Snippet (#1283): a saved snippet, opened on the snippets folder.
+file-dialog-place-snippet = Place Snippet
+# Attach STEP (#3132): the 3D model embedded in the footprint being edited.
+file-dialog-attach-step = Attach STEP Model
 
 ## File type filters
 
@@ -68,3 +78,5 @@ file-filter-xlsx-ext = Excel (.xlsx)
 file-filter-netlist-listing = { -brand-name } Netlist Listing
 # The `.NET` text netlist format (component blocks and net blocks).
 file-filter-netlist-net-text = Netlist (.NET)
+# The .snxout file an Export Job is kept in (#1299).
+file-filter-output-job = Export Job (.snxout)

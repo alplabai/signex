@@ -173,7 +173,10 @@ pref-keymap-overridden = Overridden by { $action }
 pref-keymap-edit = Edit
 # Chord recorder card.
 pref-keymap-recorder-title = Edit Shortcut
+# The empty recording box once recording has stopped; it names the Record button.
 pref-keymap-recorder-hint = Press Record, then type a shortcut
+# The empty recording box while it records (after Clear, for one).
+pref-keymap-recorder-waiting = Press a keystroke to record it
 pref-keymap-recorder-help = Press the exact keystroke to record it. ESC is recorded as a key; use Cancel to close.
 pref-keymap-recording = Recording
 pref-keymap-recorded = Recorded
@@ -185,6 +188,39 @@ pref-keymap-clear = Clear
 pref-keymap-ok = OK
 # { $display } is the recorded stroke, { $action } the action of the fixed key that takes it.
 pref-keymap-claimed = { $display } is claimed by { $action } and will never reach this binding.
+# The status line under the profile row (#3050). { $error } is the reason
+# the action failed, { $path } a file path.
+pref-keymap-status-switch-failed = Could not switch profile: { $error }
+pref-keymap-status-created = Created a custom profile draft.
+pref-keymap-status-create-failed = Could not create profile: { $error }
+pref-keymap-status-deleted = Deleted the custom profile draft.
+pref-keymap-status-delete-failed = Could not delete profile: { $error }
+pref-keymap-status-imported = Imported a custom keyboard shortcut profile.
+pref-keymap-status-import-failed = Could not import keyboard shortcuts: { $error }
+pref-keymap-status-exported = Exported keyboard shortcuts to { $path }.
+pref-keymap-status-export-failed = Could not export keyboard shortcuts: { $error }
+pref-keymap-status-restore-unreadable = Could not restore from the backup: { $error }. Both files were left as they are.
+pref-keymap-status-restore-no-config = Could not restore from the backup: there is no config directory to write to.
+pref-keymap-status-restore-write-failed = Could not restore from the backup: the profiles were read but could not be written ({ $error }).
+# { $kept } is pref-keymap-status-restored-kept or nothing; { $reset } is
+# pref-keymap-status-restored-reset or nothing.
+pref-keymap-status-restored = Keyboard shortcuts restored from the backup.{ $kept }{ $reset }
+pref-keymap-status-restored-kept = { " " }The shortcuts file it replaced was kept as { $path }.
+# { $profile } is the id of the profile the backup named as active.
+pref-keymap-status-restored-reset = { " " }The backup's active profile "{ $profile }" no longer exists, so a built-in one is active.
+pref-keymap-status-backup-deleted = Deleted the keyboard-shortcuts backup at { $path }.
+pref-keymap-status-backup-delete-failed = Could not delete the backup at { $path }: { $error }.
+pref-keymap-status-backup-gone = The backup at { $path } is no longer there, so nothing was changed.
+pref-keymap-status-no-backup-restore = There is no keyboard-shortcuts backup to restore from.
+pref-keymap-status-no-backup-discard = There is no keyboard-shortcuts backup to discard.
+pref-keymap-status-record-first = Record at least one keystroke before applying.
+pref-keymap-status-invalid-shortcut = Invalid shortcut: { $error }
+pref-keymap-status-fix-invalid = Fix invalid keyboard shortcuts before saving.
+# { $kept } is pref-keymap-status-saved-kept or nothing.
+pref-keymap-status-saved = Keyboard shortcuts saved.{ $kept }
+pref-keymap-status-saved-kept = { " " }The previous file was kept as { $path }.
+pref-keymap-status-backup-failed = Could not save keyboard shortcuts: the existing file could not be backed up first, so it was left untouched rather than overwritten ({ $error }).
+pref-keymap-status-save-failed = Could not save keyboard shortcuts: { $error }
 # Value beside the zoom speed slider. $percent is a whole number.
 preferences-appearance-zoom-step-value = { $percent }% per notch
 
@@ -227,6 +263,9 @@ preferences-symbol-body-fill-help = When on, the closed rectangles, polygons and
 # Label of the swatch: the colour symbol bodies are filled with.
 preferences-symbol-body-fill-colour = Fill color
 preferences-symbol-body-fill-colour-help = A soft tint of the theme unless you pick a color. Reset to Default goes back to the theme's tint.
+# A part marked DNP, or not fitted in the active variant.
+preferences-cross-out-not-fitted = Cross out not-fitted parts
+preferences-cross-out-not-fitted-help = When on, a part marked DNP or not fitted in the active variant is drawn greyed with a cross over its body: on the canvas and in PDF, SVG and print, where the printed variant decides. Its designator and value stay as they are.
 
 # prefs-rules-library
 # Beside the On / Off control of the rule whose severity the pin connection
@@ -239,6 +278,33 @@ preferences-group-pcb = PCB
 preferences-group-pcb-heading = PCB
 preferences-section-pcb-dimensions = PCB — New Dimensions
 preferences-pcb-dimensions-help = Each new project starts with these as its dimension defaults, and the dimensions you place in it start from them. Projects already made keep their own; a dimension's Properties change it afterwards.
+## PCB ▸ Display (#2514)
+# The page of how the board is drawn.
+preferences-page-pcb-display = Display
+preferences-section-pcb-display = PCB — Display
+preferences-pcb-dim-others = Dim other nets
+preferences-pcb-dim-others-help = While a net is highlighted, or while you route, drag, move or place copper, the copper of every other net is drawn this much fainter; the nets you are working on stay at full brightness. 0% leaves the board as it is, 100% hides the other copper.
+# Beside the slider: the dim amount, 0 to 100.
+preferences-pcb-dim-others-value = { $percent }%
+
+## An installed extension's page (#2495). { $extension } is the extension's
+## name.
+preferences-group-extensions = Extensions
+preferences-group-extensions-heading = EXTENSIONS
+preferences-extension-page = { $extension }
+preferences-extension-intro = The preferences { $extension } added. Their values are kept in prefs.json, under the extension's own keys.
+preferences-extension-section = PREFERENCES
+# A preference's key, as the extension named it.
+preferences-extension-key = { $key }
+# A preference's stored value, as JSON.
+preferences-extension-value = { $value }
+# The kind of value a preference holds.
+preferences-extension-type-text = Text
+preferences-extension-type-number = Number
+preferences-extension-type-switch = On or off
+preferences-extension-type-list = List
+preferences-extension-type-group = Group
+preferences-extension-type-empty = Empty
 
 ## Default Component Classes
 preferences-classes-title = Default Component Classes
@@ -331,9 +397,10 @@ preferences-language-footer-note = The language changes when you press Apply or 
 # Footer note on the Rule Profiles page (mockup row 148).
 preferences-rule-profiles-footer-note = Rule profiles save to their files at once.
 
-# Second line of the preferences-file banner. $path is the file; $error says
-# what is wrong with it, in English.
-preferences-file-where = { $path }: { $error }
+# Third line of the preferences-file banner, under the file's path (mockup
+# row 143). $error says what is wrong with the file, in English, starting
+# with a verb: "is not valid JSON: …", "could not be read: …".
+preferences-file-reason = The file { $error }.
 # Banner button: shows the folder that holds the preferences file.
 preferences-file-open-folder = Open folder
 # Messages line when Open folder fails. $path is the folder; $why is the
@@ -435,11 +502,17 @@ preferences-layer-switcher-label = Layer switcher
 preferences-layer-switcher-strip = Strip
 preferences-layer-switcher-dropdown = Dropdown
 preferences-layer-switcher-help = Strip: layer tabs under the board. Dropdown: the status bar's Layer pill opens a list of the visible layers.
-# How the selected option of a segmented control looks.
+# How a selected option looks: every selected chip, row, tab and cell, and the segmented control.
 preferences-selected-segment-label = Selected option
 preferences-selected-segment-neutral = Neutral
 preferences-selected-segment-accent = Accent
-preferences-selected-segment-help = How the selected option of a segmented control looks in Graphite Dark. Neutral: fill #3D4047, text #FFFFFF, with the chip shadow. Accent: fill #C2552D, text #FFFFFF, no shadow. Graphite Light is unchanged under both.
+preferences-selected-segment-help = How every selected chip, row, tab and cell looks, and the selected option of a segmented control. Neutral: a neutral fill, #E9E6DF with dark text in Graphite Light and #3D4047 with text #FFFFFF in Graphite Dark. Accent: fill #C2552D, text #FFFFFF. The segmented control follows in Graphite Dark only, with the chip shadow under Neutral and none under Accent; Graphite Light keeps its own segmented chip.
+# How large the floating Active Bar over the canvas draws.
+preferences-active-bar-size-label = Active bar size
+preferences-active-bar-size-small = Small
+preferences-active-bar-size-medium = Medium
+preferences-active-bar-size-large = Large
+preferences-active-bar-size-help = The size of the Active Bar's buttons, icons and menus in every editor. Small is the standard size.
 preferences-appearance-trackpad-pan-short-help = A two-finger trackpad scroll pans instead of zooming. Pinch and Ctrl/Cmd + scroll still zoom. Only used when Mouse wheel is Zoom.
 preferences-appearance-remember-geometry-short-help = Reopen the main window at the size and position it had when you last closed it.
 
@@ -521,6 +594,24 @@ preferences-keymap-no-shortcut = —
 preferences-keymap-no-rows-in-filter = No shortcuts in this context.
 # Recorder popover, while keys are being captured.
 preferences-keymap-recording-live = ● Recording
+## keymap_assign / keymap_clear refusals (#2495). Each ends "nothing was changed".
+# $command is the command id given, $operand the operand it lacks.
+preferences-keymap-cmd-needs = { $command } needs the operand { $operand }; nothing was changed.
+# $command is the id given.
+preferences-keymap-cmd-unknown-command = { $command } is not a command of the catalog or of an installed extension; nothing was changed.
+# $keys is the key sequence given, $error why it does not read.
+preferences-keymap-cmd-bad-keys = { $keys } is not a key sequence ({ $error }); nothing was changed.
+# $context is the context given, $contexts the comma-separated list of the
+# context names a profile file uses (global, pcb, board_3d, …).
+preferences-keymap-cmd-bad-context = { $context } is not a shortcut context ({ $contexts }); nothing was changed.
+# $profile is the profile id given.
+preferences-keymap-cmd-no-profile = No keyboard profile is called { $profile }; nothing was changed.
+preferences-keymap-cmd-built-in = { $profile } is a built-in keyboard profile and stays read-only; copy it to a custom profile first (Create). Nothing was changed.
+# $error is why the file could not be read.
+preferences-keymap-cmd-file-not-loaded = The keyboard shortcuts file could not be loaded ({ $error }), so it is not written over; repair it, or save it from Preferences ▸ Keyboard shortcuts, first. Nothing was changed.
+# $error is the write error.
+preferences-keymap-cmd-not-saved = The keyboard shortcuts file could not be written ({ $error }); nothing was changed.
+preferences-keymap-cmd-page-unsaved = Preferences ▸ Keyboard shortcuts has unsaved changes; save or discard the keyboard changes in Preferences first. Nothing was changed.
 
 ## Component Classes page (Library ▸ Component Classes)
 # Placeholder of the filter field above the table.
@@ -562,3 +653,20 @@ preferences-general-intro = Settings that cover every editor: recovery copies of
 preferences-net-hover-help-summary = Resting the pointer on a wire, pin or label shows a card with the net's name, net class and pins.
 ## Rule Profiles page (mockup row 148): the action that asks before it deletes.
 preferences-profiles-delete-action = Delete…
+## Notebook ▸ Python cells (mockup row 200, #2977): the runtime, the time limits, agents, and the run answers.
+preferences-group-notebook = Notebook
+preferences-group-notebook-heading = NOTEBOOK
+preferences-page-notebook = Python cells
+preferences-section-notebook-runtime = Python runtime
+preferences-notebook-runtime = Runtime
+preferences-notebook-runtime-help = Each cell runs in a process of its own, under the sandbox: it reads the project, writes only under notebook/cell-output/ and .signex/cells/, never a Signex document, and cannot start programs, open network connections or load native code.
+preferences-section-notebook-limits = Limits
+preferences-notebook-cell-seconds = Time limit per cell
+preferences-notebook-cell-seconds-help = A cell that runs longer is stopped. Memory is capped at 1 GiB, printed text at 1 MB, and figures at 20 of at most 5 MB each.
+preferences-notebook-run-seconds = Time limit per Run all or export
+preferences-notebook-seconds-value = { $seconds } s
+preferences-notebook-agents = Agents may run cells
+preferences-notebook-agents-help = Off: an agent's notebook export prints the cells' last results without running them, and an agent cannot run cells.
+preferences-notebook-forget-answers = Ask again before cells run
+preferences-notebook-forget-answers-help = Forget the answers given for project folders and for notebooks from outside their project.
+preferences-notebook-forget-answers-action = Forget answers

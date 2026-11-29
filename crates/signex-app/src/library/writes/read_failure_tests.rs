@@ -101,8 +101,10 @@ fn fixture(read: Read) -> Fixture {
         observed_stamp: None,
         dangling: Default::default(),
         pricing: Default::default(),
+        alternate_supply: Default::default(),
         own_edit_stamp: None,
         display: LibraryDisplaySettings::default(),
+        provenance: Default::default(),
     });
     Fixture {
         state,
@@ -129,6 +131,7 @@ fn edit_manufacturer(
             row.primary_mpn.manufacturer = "Other Corp".into()
         })),
         assets: Vec::new(),
+        sim: None,
         message: "edit",
     };
     let task = row_edit_task(

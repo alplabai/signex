@@ -35,6 +35,7 @@ impl UiState {
                     || self.preferences_draft_wheel_mode != self.wheel_mode
                     || self.preferences_draft_layer_switcher != self.layer_switcher
                     || self.preferences_draft_selected_segment != self.selected_segment
+                    || self.preferences_draft_active_bar_size != self.active_bar_size
                     || self.preferences_draft_trackpad_pan != self.trackpad_pan
                     || self.preferences_draft_zoom_step_percent != self.zoom_step_percent
                     || self.preferences_draft_window_controls_placement
@@ -63,15 +64,24 @@ impl UiState {
             }
             PrefNav::SchematicDisplay => {
                 self.preferences_draft_symbol_body_fill != self.symbol_body_fill
+                    || self.preferences_draft_cross_out_not_fitted != self.cross_out_not_fitted
+            }
+            PrefNav::PcbDisplay => {
+                self.preferences_draft_pcb_dim_others_percent != self.pcb_dim_others_percent
             }
             PrefNav::PcbDefaults => self
                 .preferences_pcb_defaults
                 .differs_from(&self.pcb_dimension_defaults),
             // Rule profiles save to their files at once, and distributor
             // settings live in the library state: neither has drafts.
-            PrefNav::RuleProfiles | PrefNav::LibraryDistributors => false,
+            // An extension's page shows its values and holds no draft.
+            PrefNav::RuleProfiles | PrefNav::LibraryDistributors | PrefNav::Extension(_) => false,
             PrefNav::ComponentClasses => {
                 self.preferences_draft_component_classes != self.component_classes
+            }
+            PrefNav::Notebook => {
+                let cells = &self.notebook_tabs.cells;
+                cells.draft.differs_from(&cells.prefs)
             }
         }
     }
@@ -161,6 +171,9 @@ impl Signex {
                 self.ui_state.preferences_draft_edge_pan.speed = speed;
             }
             PrefMsg::SymbolBodyFill(msg) => self.ui_state.apply_body_fill_message(msg),
+            PrefMsg::DraftCrossOutNotFitted(enabled) => {
+                self.ui_state.preferences_draft_cross_out_not_fitted = enabled;
+            }
             PrefMsg::DraftTrackpadPan(enabled) => {
                 self.ui_state.preferences_draft_trackpad_pan = enabled;
             }
@@ -170,6 +183,9 @@ impl Signex {
             }
             PrefMsg::DraftSelectedSegment(look) => {
                 self.ui_state.preferences_draft_selected_segment = look;
+            }
+            PrefMsg::DraftActiveBarSize(size) => {
+                self.ui_state.preferences_draft_active_bar_size = size;
             }
             PrefMsg::DraftRememberWindowGeometry(enabled) => {
                 self.ui_state.preferences_draft_remember_window_geometry = enabled;
@@ -222,12 +238,16 @@ impl Signex {
                 self.ui_state.preferences_draft_symbol_grid_style = style;
                 // Live preview only — `revert_preferences_drafts` pushes
                 // the committed style back if the user discards.
-                self.document_state.panel_ctx.symbol_grid_style = style;
+                self.document_view.panel_ctx.symbol_grid_style = style;
             }
             PrefMsg::DraftZoomStepPercent(percent) => {
                 // Out-of-range input is clamped, never stored raw.
                 self.ui_state.preferences_draft_zoom_step_percent =
                     crate::canvas::Camera::clamp_zoom_step_percent(percent as i64);
+            }
+            PrefMsg::DraftPcbDimOthersPercent(percent) => {
+                // No live preview: the board redraws with it on Save.
+                self.ui_state.preferences_draft_pcb_dim_others_percent = percent.min(100);
             }
             PrefMsg::DraftUiScalePercent(percent) => {
                 // Snapped to the 10 % steps and clamped, never stored raw.
@@ -328,5 +348,28 @@ mod tests {
             [PrefNav::General]
         );
         assert!(app.ui_state.preferences_dirty);
+    }
+
+    /// #2514: the dim amount is a draft of PCB ▸ Display, clamped to
+    /// 100 %; Discard restores the saved amount.
+    #[test]
+    fn the_dim_amount_dots_pcb_display_and_discard_restores_it() {
+        let (mut app, _boot) = Signex::new();
+        let _ = app.update(Message::Preferences(PreferencesMsg::Open));
+        let saved = app.ui_state.pcb_dim_others_percent;
+        let other = if saved == 100 { 0 } else { 100 };
+
+        send(&mut app, PrefMsg::DraftPcbDimOthersPercent(other));
+        assert_eq!(
+            app.ui_state.preferences_pages.dirty_pages,
+            [PrefNav::PcbDisplay]
+        );
+        send(&mut app, PrefMsg::DraftPcbDimOthersPercent(250));
+        assert_eq!(app.ui_state.preferences_draft_pcb_dim_others_percent, 100);
+
+        send(&mut app, PrefMsg::DiscardAndClose);
+        assert_eq!(app.ui_state.preferences_draft_pcb_dim_others_percent, saved);
+        assert_eq!(app.ui_state.pcb_dim_others_percent, saved);
+        assert!(!app.ui_state.preferences_dirty);
     }
 }

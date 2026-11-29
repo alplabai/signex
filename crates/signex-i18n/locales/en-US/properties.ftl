@@ -444,6 +444,20 @@ properties-channel-title = Channel { $channel }
 properties-channel-caption = { $file } · { $index } of { $count } · read-only view
 properties-channel-designator-map = Designator map
 properties-channel-logical = Logical
+# The Variant section of a channel tab (mockup row 151, #2662).
+properties-channel-variant = Variant
+properties-channel-variant-active = Active
+properties-channel-variant-this = This channel
+properties-channel-variant-base = Base fits every channel as the sheets say. Pick a variant to see which channels it leaves out.
+# $variant is the active variant.
+properties-channel-variant-not-compiled = Compile the project to see how each channel fits in { $variant }.
+properties-channel-variant-all-fitted = In { $variant }, every channel is fitted. Edit in the Variant Manager tab.
+# $channels lists the channels left out ("CH3 and CH4"), $count how many.
+properties-channel-variant-left-out =
+    { $count ->
+        [one] In { $variant }, { $channels } is Not fitted. Edit in the Variant Manager tab.
+       *[other] In { $variant }, { $channels } are Not fitted. Edit in the Variant Manager tab.
+    }
 
 ## Shared Properties rows (#2523)
 
@@ -816,3 +830,86 @@ properties-fp-pad-scope-scope = Scope
 properties-fp-pad-scope-source = Pattern source
 properties-fp-pad-scope-numbering = Numbering
 properties-fp-pad-scope-paste = Paste
+# A text note's Format row (mockup row 203): plain text, or rich text whose
+# body is Typst markup. Switching keeps the text as it is.
+properties-note-format = Format
+properties-note-format-plain = Plain
+properties-note-format-rich = Rich text
+# A rich note's Typst source: Edit… opens the in-place editor over the sheet.
+properties-note-source = Source
+properties-note-edit = Edit…
+# A rich note's Frame section (mockup row 203): what is drawn around it.
+properties-note-frame-section = Frame
+properties-note-frame = Frame
+properties-note-frame-none = None
+properties-note-frame-border = Border
+properties-note-frame-filled = Filled
+# The outline width; Auto draws at the sheet's line width.
+properties-note-border = Border
+properties-note-border-auto = Auto
+properties-note-padding = Padding
+# A rich note's Size section: sized to the text, a set width (the height
+# grows with the text) or a set box (text that does not fit is clipped).
+properties-note-size-section = Size
+properties-note-size = Auto-size
+properties-note-size-fit = Fit text
+properties-note-size-width = Fixed width
+properties-note-size-box = Fixed box
+properties-note-width = Width
+properties-note-height = Height
+
+# Ellipse, elliptical arc and round rectangle tools (#1267): the hint bar at
+# the canvas's bottom-left, after the tool's name.
+properties-curve-hint-ellipse-center = click the center
+properties-curve-hint-ellipse-corner = click a corner of its box · Esc cancels
+properties-curve-hint-arc-center = click the center
+properties-curve-hint-arc-radius-x = click to set the X radius
+properties-curve-hint-arc-radius-y = click to set the Y radius
+properties-curve-hint-arc-start = click the start point
+properties-curve-hint-arc-end = click the end point · Esc cancels
+properties-curve-hint-round-rect-first = click the first corner
+properties-curve-hint-round-rect-second = click the opposite corner · Esc cancels
+# The Properties of a curve drawing.
+properties-ellipse-title = Ellipse
+properties-elliptical-arc-title = Elliptical Arc
+properties-round-rect-title = Round Rectangle
+properties-pie-title = Pie Chart
+properties-curve-caption = drawing · not part of any net
+properties-curve-section-shape = Shape
+properties-curve-radius-x = Radius X
+properties-curve-radius-y = Radius Y
+properties-curve-first-corner = Corner
+properties-curve-opposite-corner = Opposite corner
+properties-curve-corner-radius = Corner radius
+properties-curve-angles-note = Angles are degrees, counter-clockwise from the start to the end.
+
+# The scope table's value columns (Caner 2026-11-28, #3244): the baked pad
+# ($number is its designator) and the sketch. The words below are the
+# values; $value is a number, $top and $bottom a copper side's value each.
+properties-fp-pad-scope-pad = Pad { $number }
+properties-fp-pad-scope-sketch = Sketch
+properties-fp-pad-scope-yes = yes
+properties-fp-pad-scope-no = no
+properties-fp-pad-scope-off = off
+properties-fp-pad-scope-rule = rule
+properties-fp-pad-scope-unset = —
+properties-fp-pad-scope-mm = { $value } mm
+properties-fp-pad-scope-from-sketch = from sketch
+properties-fp-pad-scope-sides = { $top } / { $bottom }
+# The overrides of a pattern instance (mockup row 221): how many fields differ
+# from the pattern, and the buttons that give them back.
+properties-fp-pad-scope-differ =
+    { $count ->
+        [one] { $count } field differs from the pattern
+       *[other] { $count } fields differ from the pattern
+    }
+properties-fp-pad-scope-reset-all = ↺ Reset all
+properties-fp-pad-scope-reset = ↺
+# The scope switch's second choice; the first is "This pad" (mockup row 221).
+properties-fp-pad-scope-all-pads = All pads in pattern
+# The Linked pad section of a sketch entity that drives a pad (mockup row
+# 192, item D6; Caner 2026-11-28, #3244). $number is the pad's designator,
+# $instance where the pattern puts it.
+properties-fp-linked-pad-title = Linked pad
+properties-fp-linked-pad-row = Pad { $number } · { $instance }
+properties-fp-linked-pad-caption = Jump to pad shows this pad in Footprint mode.

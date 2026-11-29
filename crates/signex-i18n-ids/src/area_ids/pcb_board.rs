@@ -148,7 +148,10 @@ define_ids! {
     PCB_BOARD_GRID_ORIGIN_Y = "pcb-board-grid-origin-y";
     PCB_BOARD_GRID_NEW_NAME = "pcb-board-grid-new-name";
     PCB_BOARD_OPTIONS_UNDO = "pcb-board-options-undo";
+    PCB_BOARD_LAYOUT_PLAN_UNDO = "pcb-board-layout-plan-undo";
     PCB_BOARD_OPTIONS_REFUSED = "pcb-board-options-refused";
+    PCB_BOARD_TEARDROP_RULE_UNDO = "pcb-board-teardrop-rule-undo";
+    PCB_BOARD_PAD_TEARDROP_UNDO = "pcb-board-pad-teardrop-undo";
     PCB_BOARD_GUIDE_VERTICAL = "pcb-board-guide-vertical";
     PCB_BOARD_GUIDE_HORIZONTAL = "pcb-board-guide-horizontal";
     PCB_BOARD_GUIDE_PLUS45 = "pcb-board-guide-plus45";
@@ -157,7 +160,10 @@ define_ids! {
     PCB_BOARD_DESIGNATOR_LOGICAL = "pcb-board-designator-logical";
     PCB_BOARD_MORE = "pcb-board-more";
     PCB_BOARD_MORE_TIP = "pcb-board-more-tip";
-    PCB_BOARD_EDIT = "pcb-board-edit";
+    PCB_BOARD_GRID_PROPERTIES = "pcb-board-grid-properties";
+    PCB_BOARD_GRID_COLOR = "pcb-board-grid-color";
+    PCB_BOARD_GRID_PRIORITY = "pcb-board-grid-priority";
+    PCB_BOARD_GRID_DRAG_TIP = "pcb-board-grid-drag-tip";
     PCB_BOARD_MOVE_UP = "pcb-board-move-up";
     PCB_BOARD_MOVE_DOWN = "pcb-board-move-down";
     PCB_BOARD_GRID_PARTS = "pcb-board-grid-parts";
@@ -172,4 +178,5 @@ define_ids! {
     PCB_BOARD_GUIDE_GLYPH_HORIZONTAL = "pcb-board-guide-glyph-horizontal";
     PCB_BOARD_GUIDE_GLYPH_PLUS45 = "pcb-board-guide-glyph-plus45";
     PCB_BOARD_GUIDE_GLYPH_MINUS45 = "pcb-board-guide-glyph-minus45";
+    PCB_BOARD_LAYOUT_PLAN_REFUSED = "pcb-board-layout-plan-refused";
 }

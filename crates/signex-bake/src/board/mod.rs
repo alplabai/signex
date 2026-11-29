@@ -34,6 +34,7 @@ pub use checks::{
 pub use error::BoardBakeError;
 pub use fillets::{FilletReport, add_fillets, fillet_targets};
 pub use items::{bake_board_items, bake_board_with_items, baked_item_count};
+pub use patterned::profile_place_count;
 pub use preview::{BoardPreviewBake, bake_board_preview};
 pub use slot::{Slot, slot_size};
 
@@ -149,7 +150,8 @@ impl BoardBakeError {
             | Self::VScoreNotALine { entity }
             | Self::NotPatternable { entity, .. }
             | Self::TooManyInstances { entity, .. }
-            | Self::Expression { entity, .. } => Some(entity),
+            | Self::Expression { entity, .. }
+            | Self::PatternDoesNotExpand { entity, .. } => Some(entity),
             Self::MissingPoint { point, .. } => Some(point),
             Self::Parameters(_) | Self::Solve(_) | Self::OutlineCount { .. } => None,
         }

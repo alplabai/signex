@@ -292,6 +292,8 @@ const COMMAND_ROW_NAMES: &[(&str, &str)] = &[
     // #1312: fixture names only, like #2247's.
     ("new_pcb_document", "NewPcb"),
     ("new_schematic_sheet", "NewSchematic"),
+    // #2796: File ▸ New ▸ Block Diagram, fixture name only.
+    ("new_block_diagram", "NewBlockDiagram"),
     ("update_pcb_from_schematic", "UpdatePcb"),
     // #2462: Project ▸ Compare Board with Schematic…, fixture name only.
     ("compare_board_with_schematic", "CompareBoardWithSchematic"),
@@ -317,10 +319,22 @@ const COMMAND_ROW_NAMES: &[(&str, &str)] = &[
     // #2410: File ▸ Import, fixture names only.
     ("import_dxf", "ImportDxf"),
     ("import_dxf_outline", "ImportDxfOutline"),
+    // #2505: Place ▸ Component on a board, fixture name only.
+    ("place_board_component", "PlaceBoardComponent"),
     ("place_board_pad", "PlaceBoardPad"),
     ("place_board_arc", "PlaceBoardArc"),
     ("place_board_string", "PlaceBoardString"),
     ("place_board_dimension", "PlaceBoardDimension"),
+    // #2507: Place ▸ Dimension on a board, fixture names only.
+    (
+        "place_board_dimension_horizontal",
+        "PlaceBoardDimensionHorizontal",
+    ),
+    (
+        "place_board_dimension_vertical",
+        "PlaceBoardDimensionVertical",
+    ),
+    ("place_board_dimension_radial", "PlaceBoardDimensionRadial"),
     // #2424: Place ▸ Graphics on a board, fixture names only.
     ("place_board_line", "PlaceBoardLine"),
     ("place_board_graphic_arc", "PlaceBoardGraphicArc"),
@@ -336,6 +350,10 @@ const COMMAND_ROW_NAMES: &[(&str, &str)] = &[
     ("save_document", "Save"),
     ("save_document_as", "SaveAs"),
     ("save_all", "SaveAll"),
+    // #2908: File ▸ Save Project As…, fixture name only.
+    ("save_project_as", "SaveProjectAs"),
+    // #3117: File ▸ Import ▸ Library…, fixture name only.
+    ("import_library", "ImportLibrary"),
     ("print", "Print"),
     ("undo", "Undo"),
     ("redo", "Redo"),
@@ -358,6 +376,8 @@ const COMMAND_ROW_NAMES: &[(&str, &str)] = &[
     ("zoom_in_at_cursor", "ZoomIn"),
     ("zoom_out_at_cursor", "ZoomOut"),
     ("zoom_to_fit", "ZoomFit"),
+    // Mockup row 194: fixture name only.
+    ("home_view", "HomeView"),
     ("toggle_visible_grid", "ToggleGrid"),
     ("toggle_auto_focus", "ToggleAutoFocus"),
     ("toggle_ratsnest", "ToggleRatsnest"),
@@ -393,8 +413,14 @@ const COMMAND_ROW_NAMES: &[(&str, &str)] = &[
     ("number_schematic_sheets", "NumberSchematicSheets"),
     ("tile_windows_horizontally", "TileHorizontally"),
     ("tile_windows_vertically", "TileVertically"),
+    // Mockup row 207: fixture name only.
+    ("tile_windows_grid", "TileGrid"),
     // #2249: fixture name only.
     ("untile_documents", "UntileDocuments"),
+    // Mockup row 207: fixture names only.
+    ("split_pane_right", "SplitPaneRight"),
+    ("split_pane_down", "SplitPaneDown"),
+    ("open_second_view", "OpenSecondView"),
     // Mockup row 166: View ▸ Window ▸ Layouts, fixture names only.
     ("apply_layout_schematic", "ApplyLayoutSchematic"),
     ("apply_layout_board", "ApplyLayoutBoard"),
@@ -410,6 +436,8 @@ const COMMAND_ROW_NAMES: &[(&str, &str)] = &[
     ("open_net_classes_panel", "OpenNetClassesPanel"),
     ("repour_selected", "RepourSelected"),
     ("repour_all", "RepourAll"),
+    // #2506: fixture name only.
+    ("unfill_selected", "UnfillSelected"),
     // Mockup row 178: Tools ▸ Polygon Manager..., fixture name only.
     ("polygon_manager", "PolygonManager"),
     ("reannotate_board", "ReannotateBoard"),
@@ -430,9 +458,18 @@ const COMMAND_ROW_NAMES: &[(&str, &str)] = &[
     ("toggle_cross_select_mode", "ToggleCrossSelectMode"),
     ("open_parameter_manager", "OpenParameterManager"),
     ("open_rules", "OpenRules"),
+    // #1291: Project ▸ Design Checklist, fixture name only.
+    ("open_design_checklist", "OpenDesignChecklist"),
+    // The Design Notebook (mockup rows 195, 197, 201, 202): fixture names only.
+    ("open_design_notebook", "OpenDesignNotebook"),
+    ("generate_design_notebook", "GenerateDesignNotebook"),
+    ("export_notebook_pdf", "ExportNotebookPdf"),
+    ("toggle_notebook_badges", "ToggleNotebookBadges"),
     // #2248 / #1269: fixture names only.
     ("assign_footprints", "AssignFootprints"),
     ("repair_pin_junctions", "RepairPinJunctions"),
+    // #3132: fixture name only.
+    ("footprint_attach_step", "FootprintAttachStep"),
     ("open_net_inspector", "OpenNetInspector"),
     // #1308: fixture name only.
     ("open_compiled_design", "OpenCompiledDesign"),
@@ -483,6 +520,9 @@ const COMMAND_ROW_NAMES: &[(&str, &str)] = &[
     // #1267, #1300: the Bezier, table and dimension tools, and the contents
     // sheet, fixture names only.
     ("draw_bezier", "DrawBezier"),
+    ("draw_elliptical_arc", "DrawEllipticalArc"),
+    ("draw_ellipse", "DrawEllipse"),
+    ("draw_round_rectangle", "DrawRoundRectangle"),
     ("place_table", "PlaceTable"),
     ("place_linear_dimension", "PlaceLinearDimension"),
     ("place_aligned_dimension", "PlaceAlignedDimension"),
@@ -494,6 +534,8 @@ const COMMAND_ROW_NAMES: &[(&str, &str)] = &[
     // #1489, #1282: Net Parameters goes live; the diff-pair class dialog.
     ("place_parameter_set", "PlaceParameterSet"),
     ("open_diff_pair_classes", "OpenDiffPairClasses"),
+    // #1116: Graphic... goes live, fixture name only.
+    ("place_graphic", "PlaceGraphic"),
 ];
 
 fn action_name(action: &MenuMessage) -> String {
@@ -557,8 +599,8 @@ fn row_path(cols: &str) -> &str {
 
 const PLACE_BOARD_GOLDEN: &str = include_str!("testdata/menu_bar_place_board.golden.tsv");
 
-/// #2360: Place on a board lists the board's tools, greyed with the PCB
-/// Active Bar's reason, then Board Sketch, live.
+/// #2360, #2505: Place on a board lists the board's tools, each live, then
+/// Board Sketch.
 #[test]
 fn model_reproduces_golden_board_place_menu() {
     let ctxs = variants();
@@ -697,8 +739,10 @@ fn model_shortcuts_follow_the_active_keymap() {
     // Board Sketch, Tools ▸ Design Rule Check, Edit ▸ Flip Selection, View ▸
     // Toggle Ratsnest and 3D Board (#2390, #2403, #2405) and Place ▸ Compile
     // Mask (#2420) add nine. Edit ▸ Origin ▸ Set adds `E O S` (2026-11-18).
-    // File ▸ Save All adds `Mod+Alt+S` (#2844).
-    assert_eq!(checked, 60, "the default profile labels 60 menu rows");
+    // File ▸ Save All adds `Mod+Alt+S` (#2844). View ▸ Notebook Badges
+    // adds `B` (mockup row 197). View ▸ Next Grid adds `G`, bound on
+    // boards in Signex Standard (#3062).
+    assert_eq!(checked, 62, "the default profile labels 62 menu rows");
 }
 
 fn check_shortcuts(menu: &Menu, ctx: &MenuContext, checked: &mut usize) {
@@ -805,7 +849,13 @@ fn reports_and_window_are_submenus_of_tools_and_view() {
         [
             "Tile Horizontally",
             "Tile Vertically",
+            // Mockup row 207: Tile Grid beside the other tile rows.
+            "Tile Grid",
             "Untile",
+            // Mockup row 207: the pane rows after the tiling rows.
+            "Split Right",
+            "Split Down",
+            "Open Second View",
             "---",
             // Mockup row 166: the Layouts submenu joins the old Window rows.
             "Layouts>",

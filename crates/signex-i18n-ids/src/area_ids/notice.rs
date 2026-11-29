@@ -30,12 +30,16 @@ define_ids! {
     NOTICE_DISK_CHANGED_TITLE = "notice-disk-changed-title";
     NOTICE_DISK_MISSING_TITLE = "notice-disk-missing-title";
     NOTICE_DISK_FOLDER_MISSING_TITLE = "notice-disk-folder-missing-title";
+    NOTICE_LIBRARY_REMOVE_TITLE = "notice-library-remove-title";
+    NOTICE_LIBRARY_REMOVE_DETAIL = "notice-library-remove-detail";
     NOTICE_LIBRARY_READ_ONLY_DETAIL = "notice-library-read-only-detail";
     NOTICE_LIBRARY_HISTORY_MISSING_DETAIL = "notice-library-history-missing-detail";
     NOTICE_DISK_CHANGED = "notice-disk-changed";
     NOTICE_DISK_CHANGED_SAVE_AS = "notice-disk-changed-save-as";
     NOTICE_DISK_CHANGED_OVERWRITE = "notice-disk-changed-overwrite";
     NOTICE_DISK_CHANGED_RELOAD = "notice-disk-changed-reload";
+    NOTICE_DISK_CHANGED_PRIMITIVE = "notice-disk-changed-primitive";
+    NOTICE_DISK_CHANGED_OVERWRITE_PRIMITIVE = "notice-disk-changed-overwrite-primitive";
     NOTICE_DISK_MISSING = "notice-disk-missing";
     NOTICE_DISK_FOLDER_MISSING = "notice-disk-folder-missing";
     NOTICE_ROW_NOT_SAVED = "notice-row-not-saved";
@@ -113,6 +117,9 @@ define_ids! {
     NOTICE_PDF_SOURCE_CLOSED = "notice-pdf-source-closed";
     NOTICE_PDF_NO_FILES = "notice-pdf-no-files";
     NOTICE_NETLIST_EXPORT_FAILED = "notice-netlist-export-failed";
+    NOTICE_OUTPUT_JOB_FAILED = "notice-output-job-failed";
+    NOTICE_OUTPUT_JOB_OUT_OF_DATE = "notice-output-job-out-of-date";
+    NOTICE_SHEET_PNG_FAILED = "notice-sheet-png-failed";
     NOTICE_PREVIEW_NO_PAGES = "notice-preview-no-pages";
     NOTICE_PREVIEW_RENDER_FAILED = "notice-preview-render-failed";
     NOTICE_LINK_NOT_OPENED = "notice-link-not-opened";
@@ -136,6 +143,7 @@ define_ids! {
     NOTICE_LOAD_RESTORE_ENGINE_FAILED = "notice-load-restore-engine-failed";
     // chrome-copy-help
     NOTICE_SAVE_FAILED_EDITS_KEPT = "notice-save-failed-edits-kept";
+    NOTICE_SAVE_FAILED_FILE = "notice-save-failed-file";
     NOTICE_PROJECT_READ_ONLY_SAVE = "notice-project-read-only-save";
     NOTICE_PROJECT_READ_ONLY_RENAME = "notice-project-read-only-rename";
     NOTICE_PROJECT_READ_ONLY_ADD = "notice-project-read-only-add";

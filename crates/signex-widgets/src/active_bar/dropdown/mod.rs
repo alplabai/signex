@@ -138,7 +138,7 @@ where
     /// Right-aligned caption (a grid step's mm value), drawn like a
     /// shortcut hint but not one.
     pub caption: Option<String>,
-    /// The row is the current choice: accent-soft fill and ink, plus the
+    /// The row is the current choice: the `selected` fill and ink, plus the
     /// check when `checked`.
     pub selected: bool,
     /// The row is the menu's default action (the row a double-click runs):
@@ -199,7 +199,7 @@ impl<M: 'static + Clone> DropdownItem<M> {
         self
     }
 
-    /// Builder: mark the row as the current choice (accent-soft fill).
+    /// Builder: mark the row as the current choice (the `selected` fill).
     pub fn selected(mut self, on: bool) -> Self {
         self.selected = on;
         self
@@ -346,12 +346,11 @@ struct Look {
     /// Fill and ink of the current-choice row.
     selected_fill: Color,
     selected_ink: Color,
+    /// Hints and chevrons on the current-choice row.
+    selected_ink_muted: Color,
     /// Hairline around a colour swatch.
     swatch_edge: Color,
 }
-
-/// Alpha of the accent wash a theme without an accent-soft token gets.
-const SELECTED_FALLBACK_ALPHA: f32 = 0.15;
 
 impl Look {
     fn of(tokens: &ThemeTokens) -> Self {
@@ -371,17 +370,9 @@ impl Look {
             line: skin.line_soft,
             panel_bg: theme_ext::to_color(&tokens.panel_bg),
             border,
-            selected_fill: e.accent_soft.as_ref().map_or(
-                Color {
-                    a: SELECTED_FALLBACK_ALPHA,
-                    ..accent
-                },
-                theme_ext::to_color,
-            ),
-            selected_ink: e
-                .accent_soft_ink
-                .as_ref()
-                .map_or(primary, theme_ext::to_color),
+            selected_fill: theme_ext::selected(tokens),
+            selected_ink: theme_ext::selected_ink(tokens),
+            selected_ink_muted: theme_ext::selected_ink_muted(tokens),
             swatch_edge: e.line_strong.as_ref().map_or(border, theme_ext::to_color),
         }
     }
@@ -426,12 +417,26 @@ pub fn view<'a, M>(
 where
     M: 'static + Clone,
 {
-    let metrics = MenuMetrics::GRAPHITE;
+    view_sized(entries, tokens, width_hint, &MenuMetrics::GRAPHITE)
+}
+
+/// [`view`] with its rows sized by `metrics`: an Active Bar flyout drawn at
+/// the bar's size (`MenuMetrics::scaled`).
+pub fn view_sized<'a, M>(
+    entries: Vec<DropdownEntry<M>>,
+    tokens: &'a ThemeTokens,
+    width_hint: Option<f32>,
+    metrics: &MenuMetrics,
+) -> Element<'a, M>
+where
+    M: 'static + Clone,
+{
     let look = Look::of(tokens);
     // The card matches the bar (raised fill, 10 px radius, themed shadow,
     // soft separators).
     let skin = super::skin::Skin::of(tokens);
-    let col = rows::entry_column(entries, look, skin.line_soft, width_hint.is_some());
+    let fixed = width_hint.is_some();
+    let col = rows::entry_column(entries, look, skin.line_soft, fixed, metrics);
 
     let mut panel = container(col).padding(metrics.panel_pad);
     if let Some(w) = width_hint {
@@ -499,12 +504,18 @@ where
         badge,
         lead_check,
     } = item;
-    // The current choice reads in the accent-soft ink unless it is greyed
+    // The current choice reads in the `selected` ink unless it is greyed
     // or destructive.
     let text_c = if selected && !disabled && !danger {
         look.selected_ink
     } else {
         look.label_ink(disabled, danger)
+    };
+    // Hints, chevrons and check marks on the selected fill take its inks.
+    let (muted, mark) = if selected {
+        (look.selected_ink_muted, look.selected_ink)
+    } else {
+        (look.muted, look.accent)
     };
     let mut cells: Row<Element<'a, M>> = Row::new()
         .spacing(m.row_spacing)
@@ -514,7 +525,7 @@ where
     match lead_check {
         Some(true) => {
             cells = cells.push(
-                container(check_mark(m, look.accent))
+                container(check_mark(m, mark))
                     .width(Length::Fixed(m.icon_size))
                     .align_x(iced::alignment::Horizontal::Center)
                     .boxed(),
@@ -554,7 +565,7 @@ where
     for s in [caption, shortcut].into_iter().flatten() {
         let mut hint = text(raw(s))
             .size(m.shortcut_size)
-            .color(look.muted)
+            .color(muted)
             .wrapping(text::Wrapping::None);
         if m.mono_shortcut {
             hint = hint.font(iced::Font::with_family(iced::font::Family::name(
@@ -564,13 +575,13 @@ where
         cells = cells.push(hint.boxed());
     }
     if checked && lead_check.is_none() {
-        cells = cells.push(check_mark(m, look.accent));
+        cells = cells.push(check_mark(m, mark));
     }
     if shape.has_chevrons {
         cells = cells.push(
             text(raw(if submenu { CHEVRON } else { "" }))
                 .size(m.chevron_size)
-                .color(look.muted)
+                .color(muted)
                 .width(Length::Fixed(m.chevron_width))
                 .align_x(iced::alignment::Horizontal::Right)
                 .boxed(),

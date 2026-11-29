@@ -160,6 +160,14 @@ impl Signex {
             self.commit_text_edit(state);
             return Task::none();
         }
+        // Mockup row 197: a click on a Notebook badge opens the notebook at
+        // its first block instead of selecting.
+        if self.interaction_state.current_tool == Tool::Select
+            && self.interaction_state.placement.is_none()
+            && let Some(task) = self.click_notebook_badge(world_x, world_y)
+        {
+            return task;
+        }
         let (wx, wy) = if self.interaction_state.current_tool == Tool::Wire {
             self.snap_wire_point(self.active_render_snapshot(), world_x, world_y)
         } else {
@@ -255,10 +263,15 @@ impl Signex {
                 let p = signex_types::schematic::Point::new(wx, wy);
                 self.shape_tool_point(tool, p, ClickKind::Click);
             }
-            // #1267 / #1300: the Bezier and dimension tools take one point
-            // per click; the Table tool places on its first.
-            tool
-            @ (Tool::Bezier | Tool::LinearDimension | Tool::AlignedDimension | Tool::Table) => {
+            // #1267 / #1300: the Bezier, curve and dimension tools take one
+            // point per click; the Table tool places on its first.
+            tool @ (Tool::Bezier
+            | Tool::Ellipse
+            | Tool::EllipticalArc
+            | Tool::RoundRectangle
+            | Tool::LinearDimension
+            | Tool::AlignedDimension
+            | Tool::Table) => {
                 self.annotation_tool_point(tool, signex_types::schematic::Point::new(wx, wy));
             }
             Tool::Sheet => return self.place_sheet_click(wx, wy),
@@ -275,7 +288,7 @@ impl Signex {
             }
             Tool::Text => {
                 let note_text = self
-                    .document_state
+                    .document_view
                     .panel_ctx
                     .pre_placement
                     .as_ref()

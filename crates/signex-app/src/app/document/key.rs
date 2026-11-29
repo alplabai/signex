@@ -40,9 +40,10 @@ impl DocumentKey {
         match &tab.kind {
             TabKind::Schematic => Some(Self::Schematic(tab.path.clone())),
             // A board page tab edits, saves and undoes its board.
-            TabKind::Pcb | TabKind::LayerStack | TabKind::PolygonManager => {
-                Some(Self::Pcb(tab.path.clone()))
-            }
+            TabKind::Pcb
+            | TabKind::LayerStack
+            | TabKind::PolygonManager
+            | TabKind::LengthMatching => Some(Self::Pcb(tab.path.clone())),
             TabKind::SymbolEditor(path) => Some(Self::Symbol(path.clone())),
             // A Pin table tab edits, saves and undoes its symbol.
             TabKind::PinTable => Some(Self::Symbol(tab.path.clone())),
@@ -52,12 +53,20 @@ impl DocumentKey {
                 ce.table.clone(),
                 ce.row_id,
             ))),
-            TabKind::Project(id) | TabKind::Rules(id) | TabKind::VariantManager(id) => {
-                Some(Self::Project(*id))
-            }
+            TabKind::Project(id)
+            | TabKind::Rules(id)
+            | TabKind::VariantManager(id)
+            | TabKind::DesignChecklist(id) => Some(Self::Project(*id)),
             TabKind::LibraryBrowser(_) => None,
             // Read-only fabrication files: nothing to save or undo.
             TabKind::GerberViewer => None,
+            // Saved by its own path (`app/output_job/document`); no undo.
+            TabKind::OutputJob => None,
+            // Saved and undone by its own slice (`app::block_diagram`).
+            TabKind::BlockDiagram(_) => None,
+            // The notebook's text saves from its tab (Ctrl+S on the tab, Save
+            // All) and its editor keeps its own undo; no project step.
+            TabKind::Notebook(_) => None,
         }
     }
 }

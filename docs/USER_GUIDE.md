@@ -76,9 +76,19 @@ Hover a row for **Pin** or **Unpin**; right-click it for the same actions.
 **Projects** lists every pinned and recent project. Type in **Filter by name
 or folder** to narrow the list, and use **All**, **Pinned** or **Missing** to
 pick which projects show. **Libraries** lists the libraries loaded for every
-project, with their scope and number of components; **Open** opens a library
-in the Library Browser (the Stock library opens read-only), **Add library…**
-adds a global library, and **Open Library Browser** opens the browser.
+project, with their scope, number of components and version control;
+**Open** opens a library in the Library Browser (the Stock library opens
+read-only), **Add library…** adds a global library, and **Open Library
+Browser** opens the browser.
+
+The **Version control** column says `git` for a library under git and `off`
+for one that is not; press **off** to turn version control on for it. A
+library whose repository has uncommitted changes, or that needs `git` or
+`git-lfs` and cannot find it on your `PATH`, says **needs attention** and why.
+The row's **⋯** menu has **Remove from Signex**, for global and installed
+libraries: after you confirm, Signex closes the library (asking about unsaved
+edits first) and stops loading it. Its files stay on disk, and **Add
+library…** adds it back.
 
 When a project is open but no document is shown, the centre says so and
 offers **New sheet**, **New PCB** and **Project Options…**. A project with no
@@ -294,8 +304,13 @@ Esc cancels), or drag its handle; the field follows, and the other way round.
 
 **How the canvas looks.** **Tools ▸ Preferences… ▸ Appearance** holds the
 theme (Graphite Light or Graphite Dark), the UI font, the interface scale,
-**Selected option** (how the picked option of an Off / On / Mono style switch
-looks in the dark theme: Neutral, the default, or Accent), the grid style of the schematic and of the symbol editor (dots, lines or
+**Selected option** (how every selected chip, row, tab and cell looks, in
+both themes: Neutral, the default, a neutral fill a step stronger than the
+selection, or Accent, the solid accent with white text; in the dark theme it
+also sets the picked option of an Off / On / Mono style switch), **Active bar
+size** (Small, the default, Medium or Large: the floating Active Bar's
+buttons, icons and menus in every editor grow with the interface type scale),
+the grid style of the schematic and of the symbol editor (dots, lines or
 small crosses, shown side by side in the grid preview), the symbol editor's
 default grid, pin selection, the GPU render and anti-aliasing, the mouse
 wheel (Zoom or Scroll), two-finger scroll panning and zoom speed. A setting
@@ -311,6 +326,16 @@ marked **Restart** applies the next time Signex starts.
   longer fit, the strip ends in a
   **+N** button; it lists the hidden tabs, and picking one brings it to the
   front.
+- **Find a tab:** with two tabs or more, the field at the right of the tab
+  strip filters the strip to the tabs whose name or kind code (SCH, PCB, …)
+  holds what you type. Enter brings the first match to the front and empties
+  the field; the cross in the field empties it.
+- **Pinning the Project tab:** right-click a Project tab and pick **Pin Tab**.
+  A pinned tab stays first on the strip, shows a pin where its close button
+  was, and comes back first when you open it again. **Unpin Tab** lets it
+  move again; Close in the same menu still closes it.
+- **Unsaved pill:** while any document has unsaved changes, the title bar
+  shows **● N unsaved** left of the theme switch. Click it to save all.
 - **Panel tabs:** right-click a panel's tab to float it (**Undock / Float**),
   move it to another dock, or close it. While you drag a floating panel, the
   docks it can go into are outlined and the one it would land in is filled.
@@ -346,6 +371,17 @@ is tinted red; an undone one is struck through.
   leaves your selection as it was. If one of those items is gone or its
   document is closed, Replay says what is missing and changes nothing;
   **Jump to** shows the part, net or point it named.
+- Once a command acted on a document, the **Document** list narrows the log
+  to one document. An extension's own commands are listed under an
+  **Extension** source of their own.
+- A command whose answer says something that matters (where a part was
+  placed, how many edits ran) prints it under the command.
+- Ctrl+click (Cmd on macOS) picks several rows. **Copy as script** copies
+  them, oldest first, as a script for `signex-cli run <project> <
+  script.jsonl`, which makes the same edits on a copy of the project; rows a
+  script cannot repeat (failed, undone, or acting on your selection) are
+  listed as left out. Undo, redo and revert are left out too: the script
+  holds only the commands still in effect.
 - Zoom, pan and selection commands are hidden until you press **More** and turn
   on the **Show view commands** switch.
 - **Pause logging**, **Save log as…** (a `.jsonl` file), **Clear** and
@@ -398,15 +434,65 @@ Selection By…** (type an X and a Y offset in mm, then **Move**), **Align ▸**
 single align and distribute operations, and **Align To Grid**), **Rotate
 Selection** (`Space`), **Flip Selection** (`X`), **Rectangular Pattern…**,
 **Edit Sketch**, Properties, Pad Actions, Cut, Copy, Paste (while a pad is
-on the clipboard), Find Similar, and **Delete** last. In the symbol editor the menu starts with **Place ▸**, then
-**Rotate Selection** and **Align ▸ Align To Grid**, then Join into Polygon,
-Select All, Deselect All, Fit to Window and **Delete**.
+on the clipboard), Find Similar, and **Delete** last. **Pad Actions ▸ Renumber
+Pads…** (`Shift+R` in Signex Standard; Classic has no key for it, as `Shift+R` is
+Rotate Clockwise there) starts the Renumber Pads tool, and Properties shows its
+panel. **Click to renumber** takes a Start (a number, or a row letter and number
+for a BGA such as `A1`), a Step, a Prefix and a Suffix: each click gives the pad
+the next number, a tag at the cursor reads "next: N", pads done are ticked and
+the rest are dimmed, `Backspace` undoes the last click and `Esc` finishes; a row
+warns when the next number is still on a pad you have not clicked. **Re-enumerate**
+numbers the selected pads in one go: row by row, column by column,
+counter-clockwise from pin 1 (the exposed pad of a QFN is left out and keeps its
+number) or down then up (DIP), from the start corner you pick, with Start and
+Step and, for a BGA, row letters that skip I, O, Q, S, X and Z. The canvas
+previews each pad as "old → new" along a dashed path, the Before → After list
+names the symbol pin mapped to each pad that changes, read from the part you
+opened the footprint from (the Open button of its Footprint pane), else from the
+one part that uses the footprint (its pin map applies; a symbol that is not open
+is read in the background and the column fills when it arrives); with several
+parts and no origin, or a symbol that cannot be read, the column stays empty
+and a line under the list says so. A
+number that would sit on two pads is flagged (Apply still works), and Apply is
+one undo step. A pad of a pattern takes its number as a per-pad override of the
+pattern. On an empty spot the
+menu's **Selection ▸** rows run from their keys too: **Select All** (`Ctrl+A`)
+selects every pad and **Deselect All** (`Ctrl+Shift+A` in the Classic profile)
+clears the selection. In the symbol editor the menu starts with **Place ▸**, then
+**Move Selection** (the same Move Selection By dialog), **Rotate Selection**,
+**Flip Selection** (left to right, about the middle of the selection) and
+**Align ▸ Align To Grid**, then Join into Polygon, Select All, Deselect All,
+Fit to Window and **Delete**. Each key the symbol menu shows is the one your
+keyboard profile binds to that command (`Space` or `R` for Rotate, `X` for
+Flip, `Ctrl+A` for Select All), and that key runs the row over the symbol;
+change the binding in Preferences ▸ Keyboard Shortcuts and the menu changes
+with it. Move Selection has no key until you bind one to Move Selection by
+X, Y.
+
+A footprint can carry graphics on board layers other than the silkscreen and
+the assembly outline: mechanical layers, the board's assembly layers, the
+courtyard and the documentation layers, for example from a converted library.
+The footprint editor and the footprint previews draw them in their board
+layer's colour, under the silkscreen, and Fit to Window frames them. The
+Layers panel lists each such layer the footprint uses under its side, with an
+eye that hides or shows its graphics; Show all and Top side only include
+them. Click one with the Select tool, or drag a box over several, to select
+them, and press `Delete` to remove them with the rest of the selection (one
+undo step). The drawing tools still draw on the silkscreen only; drawing on
+another layer is planned (#3205). Placing the part, Update PCB and Change
+Footprint copy each graphic to the same board layer; when the board does not
+list one of those mechanical layers, the Messages panel names it and the
+graphics are placed on it anyway.
+
+In both editors, **Undo** and **Redo** bring back the selection you had when
+the step was made: undoing a move selects the moved pins and graphics again.
+An item that no longer exists after the step is left out of the selection.
 
 `Ctrl+G` in the footprint editor opens **Grid Properties**. Set the **Step**
 (both axes, in mm), the **Multiplier** (1, 2, 5 or 10; the coarse spacing shows
 beside it), and how the fine and the coarse grid draw (**Lines**, **Dots** or
 **Hidden**). The preview at the top draws the grids as you set them, with a pad
-for scale; click the step or the coarse label on it to type a new value and
+for scale, on the board colours in the light theme as in the dark one; click the step or the coarse label on it to type a new value and
 press `Enter` or click elsewhere, or `Esc` to leave it. Text that is not a
 length is outlined red and the preview says why; `Enter` and **OK** wait until
 it is fixed or `Esc` closes the label. Typing in the **Step** field or picking
@@ -415,32 +501,107 @@ its corner draws it taller. **OK** applies; a step that is not a number above
 zero is refused and the dialog stays open. **Cancel** closes the dialog and
 discards the changes.
 
+The **Grid Manager** in the footprint Properties panel (Snap & Grid) lists
+the editor's grids. The order is the priority, top highest, as the caption
+under the rows says: drag a row by its handle onto another to change it (one
+undo step). Each row's **⋯** menu has **Color** (the next colour), **Origin**
+(X and Y in mm), **Properties** (the name, the origin and a button for the
+Step, Display and Multiplier dialog above), **Move Up**, **Move Down** and
+**Delete**; the last row is the footprint's own grid and has **Properties**
+only. **+ Add** puts a new grid at the top. The grids are saved in the
+footprint file; a footprint that keeps the one default grid saves as before,
+and one with changed grids needs a Signex that knows `snxfpt/1.10` (older
+versions refuse it by name).
+
+### The footprint's STEP model
+
+Two places attach a `.step` or `.stp` file to the footprint you are editing:
+**Attach STEP…** in the **3D model** section of the Properties panel (shown
+with nothing selected, in the Pads, Sketch and 3D modes alike), and **Tools ▸
+Attach STEP Model…** (greyed when no footprint editor is in front). Pick the
+file; it is
+read without holding up the window and stored inside the footprint file, so
+the footprint carries its model to any computer. The attach is one undo step
+and makes the tab unsaved; **Save** writes the model. A file that is not a
+STEP file, or is over the 268,435,456-byte model limit, is not attached, and
+the Messages panel says which file and why. With a model attached the 3D
+model section shows its file name and the start of its SHA-256; **Attach
+STEP…** then replaces it, and **Remove** takes it off the footprint, again one
+undo step.
+
 ## 5. Place a symbol
 
 A symbol is a part on the sheet: a resistor, a connector, a chip. Symbols come
 from libraries.
 
-**Libraries.** The Components panel (**View ▸ Components**) lists every
-mounted library in one list. Each row has an expand chevron, the library name,
-a badge for where it comes from (**STOCK**, **PROJECT**, **INSTALLED** or
-**GLOBAL**) and its component count; expanding it lists its components. The
-list runs Stock first, then Project, Installed and Global. Chips under the
-search box (**All** and each source that has a library, with its library
-count) narrow the list to one source. The **Stock** library ships with
-Signex. It is mounted on every launch; you do not add it, and its parts can be
-placed (34 component rows: resistors, capacitors, inductors, diodes, LEDs,
-transistors, connectors, 74HC logic and more). If the installer's copy cannot
-be found, the list says "Stock library not found. Reinstall Signex to restore
-the bundled parts." when you pick the Stock chip. The **+ Add** button in the
-panel header asks where to add a library (**Project**, **Installed** or
-**Global**), and **File ▸ Library ▸ Open Library…** mounts a `.snxlib`
-library. Type in the search field to narrow the components; every word must
-match. The search reads values: `100n`, `0.1u` and `0.1 µF` all find a
-100 nF part, `4k7` a 4.7 kΩ one, and a unit limits the match (`16V`).
-Prefixes are case-sensitive, so `1m` is milli and `1M` mega. A bare number
-such as `100` finds every value that shows 100 (100 pF, 100 nF, 100 µF), and a
-line under the header counts what it matched. Clicking a part row opens its
-Component Preview tab.
+**Libraries.** The Components panel (**View ▸ Components**) shows every
+mounted part in one table, one category at a time. The **Stock** library ships
+with Signex and is mounted on every launch (34 component rows: resistors,
+capacitors, inductors, diodes, LEDs, transistors, connectors, 74HC logic and
+more); **File ▸ Library ▸ Open Library…** mounts a `.snxlib` library. If the
+installer's copy of the Stock library cannot be found or does not open, the
+panel says "Stock library not found. Reinstall Signex to restore the bundled
+parts." over the table, or in the empty card. With no library mounted the
+panel offers **Add Library…** (Project, Installed or Global) and **Open
+Project…**.
+
+The tool line picks the category: **All parts**, **Recently placed** (the
+parts you placed from the panel this session, most recent first, up to five),
+or a component class such as Capacitor, each with its part count. The panel
+opens on the category you showed last. A category opens with the columns, sort
+and grouping its class template sets (the bundled capacitor view groups by
+package, then value, and sorts by voltage). A library can carry its own
+template for a class; its parts then read that one, and a column only it
+adds is marked with the library's name in the Columns picker. Each class has its own parameter
+columns:
+
+- **Sort**: click a header to sort by it (again for descending, a third time
+  for no sort). **Shift**+click adds the column as a nested sort key; the
+  header shows its arrow and, with two or more keys, its order number.
+- **Group**: right-click a header for **Group by this**, or use **+ Group** in
+  the group bar. Each level is a chip, outermost first; its arrow flips the
+  order and its ✕ removes it. Click a group line to open or close it;
+  **Expand all** and **Collapse all** do every group.
+- **Columns**: right-click a header to hide it, reset its width or open
+  **Columns…**; the **Columns** button opens the same picker. It lists the
+  category's parameters and the shared fields, each with how many parts hold
+  it; tick to show, ↑ ↓ to move. Drag the handle at a header's right edge to
+  resize a column.
+- Your changes are saved for you, per category, and come back next time. The
+  Columns picker says whether the category uses its default or your saved
+  setup; **Reset to category default** returns to the default.
+
+**Filter** holds **In stock only** and range filters on measurement columns.
+**Add range filter…** picks a column; pick an operator (≥, ≤, =, between) and
+type a number. A new filter is on **Any prefix**: `100` keeps 100 pF, 100 nF
+and 100 µF. Pick a prefix from the menu right of the number to compare the
+true value. A min-to-max column such
+as supply voltage filters on **Covers** (`3.3` keeps the parts that run at
+3.3 V), **Min** or **Max**. A part without a value in the column is left out,
+and the filter says how many. **Clear filters** removes them all; the status
+line under the table counts the results.
+
+A value a part does not set shows as — in the table and **Not set** in a group
+line and in Details, and sorts last. A min-to-max value with one end set shows
+that end, as "≥ 2.7 V" or "≤ 5.5 V".
+
+**Previews** in the tool line adds a symbol preview column and taller rows;
+the choice is remembered. With a popover open (Columns, Filter, a header
+menu, + Group), `Esc` closes it first.
+
+Type in the search field to narrow the table; every word must match. The
+search reads values: `100n`, `0.1u` and `0.1 µF` all find a 100 nF part, `4k7`
+a 4.7 kΩ one, and a unit limits the match (`16V`). Prefixes are
+case-sensitive, so `1m` is milli and `1M` mega. A bare number such as `100`
+finds every value that shows 100 (100 pF, 100 nF, 100 µF), and a line under the
+header counts what it matched.
+
+Click a part to select it. **List** hides the details; **Details** shows them
+under the splitter: the part's symbol and footprint, the footprint the next
+placement uses, every parameter with its value, references and part choices
+(distributor, stock, price, SKU). Pinned parameters come first; the star
+beside a parameter pins it to the top for that category, and **Show all**
+lists the rest.
 
 **The Library panel.** One panel browses what the open libraries hold. Its
 chips switch between **Symbols** (the symbols of the `.snxsym` open in the
@@ -452,8 +613,9 @@ you click holds while that tab stays in front. Under the chips sit the
 breadcrumb (library, file and count), one filter and the toolbar: **Place**,
 **Add**, **Edit** and, at the right end, **Delete**. In Parts the filter
 matches part numbers, MPNs and manufacturers and opens each library with a
-match, and the toolbar acts on the highlighted row (a greyed tool has nothing
-it can do there). The folder button in the panel's title bar is **Open
+match. In Parts and Footprints the toolbar acts on the highlighted row, and
+only while the filter shows it (a greyed tool has nothing it can do there); in
+Footprints the row the editor shows is not a target until you highlight it. The folder button in the panel's title bar is **Open
 Library…**. The **SCH Library** and **Footprint Library** rows of the panel
 list open this panel in Symbols or Footprints.
 
@@ -468,28 +630,47 @@ writable library is open, the dialog says so and offers **New Library…**.
 component row. The list is grouped: each open library, then each library that
 holds one of the project's symbol files but is not open ("In library …
 (not open)"), then "Not in a library". A click on a row picks it. A symbol of
-a library that is not open asks **Link without copying** (the library opens
+a library that is not open is tagged **Library not open** and asks **Link without copying** (the library opens
 and the row points at its symbol, so the link breaks if that library is not
 open) or **Copy into** the row's library. A symbol in no library can only be
 copied; the original file stays as it is. **Cancel** goes back to the list.
 
+**Deleting a symbol that is still in use.** The SCH Library panel's Delete
+asks first when component rows bind the symbol or sheets place it. The
+**Delete Symbol?** dialog says how many component rows will show a broken
+symbol binding, and lists the rows, open sheets, closed sheets and anything it
+could not read as key / value rows; the first six rows are listed, **Show
+all** lists the rest. **Re-bind all to…** opens the symbol picker once and
+binds the picked symbol to every listed row; a row's own **Re-bind…** does it
+for that row. A re-bound row takes the new symbol wherever it used the old one,
+as its default symbol or as an alternate, and keeps everything else. The
+dialog then comes back with the new count; once nothing uses the symbol its
+button reads **Delete**. Cancelling the picker writes nothing. A picked symbol
+is pinned at its current version, here and for a Pick Symbol in the Library
+Browser. When the listed rows are in several libraries, pick a symbol from a
+library: one from outside every library cannot be copied into them.
+
 **Typed values and the range filter.** A measurement such as a resistance or a
-capacitance is a number, an SI prefix and a unit, each chosen separately: you
-type the number, pick the prefix (`k`, `µ`, ...) from a list, and the unit is
-fixed by the part's template or picked from a list. You do not type the unit,
-and `4k7` or `4.7uF` in the number field is refused with a message. The
-Library Browser opens the **Edit Component Details** modal for a measurement
-cell, and the component editor's **Parameters** tab edits the same way. In the
-modal the number and its prefix list form one field; a unit this version does
-not know is shown as written and kept. Parameters that come from the class
-template are marked **template** and cannot be removed there; your own
-parameters keep their **✕**. If the **Internal PN** you type is already used by
+capacitance is a number, an SI prefix and a unit: you type the number and pick
+the prefix (`k`, `µ`, ...) and the unit from the menu at the right of the same
+field, which reads them joined (`kΩ`). The menu lists the prefixes, then the
+units with their names, and marks the current ones with a check; the empty
+choice reads **no unit**. A unit fixed by the part's template leaves only the
+prefixes in the menu. You do not type the unit, and `4k7` or `4.7uF` in the
+number field is refused with a message. The Library Browser opens the **Edit
+Component Details** modal for a measurement cell, and the component editor's
+**Parameters** tab uses the same field, laid across its Value and Unit
+columns. A unit this version does not know is shown as written and kept. Esc
+closes an open menu and nothing else. Parameters that come from the class
+template are marked **template** and cannot be removed there, except one you
+added in this edit with its **+ name** offer and have not edited yet, which
+keeps its **✕** until you change its value, unit or prefix; your own parameters keep their **✕**. If the **Internal PN** you type is already used by
 another component in the library, the field turns red, says which table has
 it, and the footer counts the problem; **Save** waits until the PN is unique.
 A save the library refuses shows its reason in the same footer spot. In the
 Library Browser and in the **Place Component** picker, **Add range filter…**
-filters a measurement column with an operator (`≥`, `≤`, `=` or `between`), a
-number and a prefix, compared in base units, so 4.7 kΩ and 4700 Ω match. Rows
+filters a measurement column with an operator (`≥`, `≤`, `=` or `between`) and
+the same number-and-prefix field, compared in base units, so 4.7 kΩ and 4700 Ω match. Rows
 whose cell is not a measurement in that unit are left out, and the filter says
 how many ("N excluded: not a measurement in Ω."). **✕** removes the filter.
 
@@ -523,11 +704,23 @@ To place a part, open a schematic sheet, then either:
   `P` then `P` in the default profile (`A` in Classic), or the Active Bar's
   **Part** button, which all open the same picker), select a part and press
   **Place**, or press `Enter` in the search field; or
-- press **Place** at the end of a part's row in the Components panel.
+- point at a part's row in the Components panel and press **Place** in its
+  first cell, double-click the row, press **Place** in its details, or
+  right-click the row and pick **Place**. The menu shows the key that places
+  from it, the one your shortcut profile binds to accepting a placement
+  (`Enter` in the default profile; Classic binds none).
 
 The picker's header counts the open libraries and their parts. Its search
 field and **Add range filter…** share the top row, and the list shows each
 part's internal PN, lifecycle state, MPN and description.
+
+The placed part's value is the row's **Value** parameter (any letter case,
+so a class template's `value` counts). A row without one gives its MPN, and a
+row with neither gives the symbol's comment. Rows that share one symbol, such
+as the resistor values of a database library, each place with their own
+value. Change Component, a part placed on a board and the `place_component`
+and `change_component` commands take the value the same way. **Update from
+library** leaves a placed part's value alone.
 
 The part attaches to the cursor and follows it on the grid. While it is
 attached:
@@ -565,6 +758,103 @@ never places into it. A sheet written by a newer Signex is read-only in this
 build: Signex says so in the Messages panel and does not attach the part. With
 no schematic open, Signex shows a **Place Failed** notice instead.
 
+### Importing a library
+
+A component library made in another EDA tool can be turned into a Signex
+library with a library converter. Signex ships no converter: each one is a
+separate program you install, and Signex finds it on `PATH` (a program named
+`signex-<format>-import`) or in the `SIGNEX_LIBRARY_CONVERTERS` variable, a
+list of converter programs in `PATH` syntax. Open the dialog with
+**File ▸ Import ▸ Library…**, with **Import…** at the top of the Library
+Browser's library list, or with **Import library…** in the **Libraries**
+section of a project's Project tab.
+
+**Supported sources.** The dialog asks every installed converter what it
+reads, so the kinds offered are the ones your converters name: library
+files (one or several picked together), or a database link file, whose
+database is read once during the import and never linked to afterwards. When
+no converter reads the file you picked, the dialog says so, lists any
+converter it set aside and why (for example one written for a newer Signex),
+and offers **Look again** once you have installed one. **Next** stays off
+until a converter reads every picked file.
+
+**Where the library goes.** The new library is a folder, by default
+`~/Signex/Libraries/<name>`, following the name until you change the
+location. The folder must be new or empty, or hold a library you imported
+before (see updating below); the dialog refuses any other folder, or a link,
+and changes nothing in it. The library is mounted for all
+projects, or only for the project when **Mount for all projects** is off
+(off by default when you open the dialog from a project). Signex keeps the
+library under version control from the start: the import is its first
+commit, so a later update is one change you can compare or revert.
+
+**Preview, import and the loss report.** **Next** runs the converter once
+and writes the library into a hidden folder beside the one you chose
+(`.<name>.signex-preview-…`), so step 2 shows what you will get: the parts
+with their symbol, footprint and up to two alternate footprints, and for the
+part you select its symbol and footprint drawn, its manufacturer and part
+number, its suppliers and its parameters. **Report items** lists what the
+converter approximated, dropped or skipped. Nothing goes into the folder you
+chose until **Import**, which moves the previewed library there without
+converting again. When that folder was created or changed after the preview,
+Import refuses, says why and keeps the preview: empty or remove the folder
+and press Import again, or go back. **Back**, **Cancel**, closing the dialog
+and quitting Signex remove the hidden folder, and one a crash left is
+removed the next time the dialog opens. If the move into your folder fails
+half way and cannot be undone, the dialog says the library is split
+between your folder and a `.<name>.signex-split-…` folder beside it and
+removes neither: move the files together by hand, or remove both and import
+again. Going back and changing the
+name, folder, models or database means the next **Next** previews again.
+The preview of an update only reads the source and lists the report items.
+During the conversion **Cancel** stops after the current item and removes
+what was written (an empty folder you chose is kept, emptied). When
+it finishes, the result card says how many parts were imported, where the
+library went, where it is mounted and which commit holds it. **View loss report** lists every item that did not come
+across unchanged, grouped by how much was lost and by the converter's code
+for the problem:
+
+- **Info**: nothing was lost; the converter notes something, such as a
+  default it applied.
+- **Approximated**: the item was imported, drawn as close as Signex can.
+- **Dropped**: the item was imported without part of it, such as a third
+  body style.
+- **Skipped** (an error in the report file): the item was not imported, for
+  example a part whose footprint the source does not hold.
+
+An import that skipped or dropped items says so on the result card. The
+report is stored in the library folder as `import-report.json` and
+`import-report.md`; **Save report…** saves a copy where you choose and
+**Open report** opens it. Later, right-click the library in the Library
+Browser's list and choose **View import report** to see it again. When the
+converter fails, the dialog says why and shows the end of its error output.
+
+**Updating an import.** Import the same source into the folder of a library
+you imported earlier, and the dialog offers **Update this library**. An
+update is one new commit: the converter deletes or overwrites only the items
+it wrote itself, so rows and files you added to the library stay. It is
+refused, before anything is written, when the folder has no version history,
+when it has uncommitted changes (commit or discard them first), when the
+library has unsaved changes open in Signex, and when a row you added has the
+same part number as one the update would write. When the library has commits
+of its own since the last import, the dialog warns that the update replaces
+their content; the commits stay in the history. A failed or cancelled update
+puts the library back to its last import. To change an imported part for
+good, copy it into a library of your own.
+
+**Quitting during an import.** Quitting Signex stops a running import at
+once. Signex waits up to 10 s for the converter to stop, then for the
+clean-up to finish: an update is put back to its last import, and a new
+import removes what it wrote, before Signex exits. Whatever the converter
+started is stopped with it, on Windows too.
+
+**Licences of imported libraries.** An imported library keeps the licence of
+its source. A converter records it in the library's manifest (the `license`
+and `source` keys), and the Library Browser shows both under the library's
+name. Converters may also write `LICENSE` and `NOTICE` files into the
+library folder; Signex commits them with the library. Keep them with the
+library when you share it.
+
 ### Normal and alternate (De Morgan) bodies
 
 Some library symbols, mostly logic gates, have a second body that draws the
@@ -593,7 +883,9 @@ parts (the part stepper and the **Body** choice), Mirrored, the local colours
 and the Reference field. **Pins** lists every pin with its number, name, type
 and part: type in the filter to find a pin by number or name, pick a part
 chip to list one part, and **+ Pin** arms the Add Pin tool. A row whose number
-is empty or used twice shows the number in red; a pin with no name reads
+is empty or used twice on one body shows the number in red (the normal and the
+De Morgan body may reuse the same numbers; a pin common to both bodies counts
+on each); a pin with no name reads
 *no name*. Click a row to select that pin: Properties shows its fields, under
 a drawing of the pin whose labels light up as you point at the fields.
 **‹ Pins** clears the selection and goes back to the list. Pin names and the
@@ -1123,6 +1415,22 @@ greyed out when no schematic is open.
 Edits are held in memory until you save. Undo is `Ctrl+Z` and redo is
 `Ctrl+Y` or `Ctrl+Shift+Z`.
 
+**A file another program changed.** When a save finds that the sheet's file
+changed on disk since it was opened or last saved, nothing is written and the
+**File Changed on Disk** card asks: **Save As…** writes your document to a new
+file, **Overwrite** replaces the file with your document, **Reload from disk**
+loads the file and drops your unsaved edits, and **Cancel** keeps everything as
+it is (the next save asks again). A symbol (`.snxsym`) or footprint (`.snxfpt`)
+file holds several primitives, so its save, with `Ctrl+S` or with **Save As…**
+onto its own file, merges your edits into the file on disk: a primitive another
+program changed that you did not edit keeps their version, with no card. Only
+when the other program changed a primitive you changed too does the card ask,
+naming that primitive. There **Overwrite** writes your version of what you
+changed and still keeps their other changes (Messages names what was replaced),
+**Reload from disk** loads the whole file into the editor with an empty undo
+history, and **Save As…** writes the editor to a new file. The file on disk is
+not touched while the card is open; saving other documents works as usual.
+
 **Closing a project with unsaved edits.** **Close Project** lists every
 unsaved document of the project with what it is (Schematic, PCB, Project
 settings, Library, Component). **Save All** (or `Enter`) saves them and closes
@@ -1147,6 +1455,17 @@ Messages panel says "Saved, not committed" once per cause, and the Library
 Browser shows a banner, "Uncommitted changes: N saved file(s) not in version
 control" with the cause and a **Commit now** button that retries the commit.
 The next successful commit records the pending files too.
+
+**Footprint changes in History.** **Show differences…** in the History panel
+shows a footprint file (`.snxfpt`) with each embedded 3D model as one line, its
+encoding, size and the start of its SHA-256, the same line `git diff` shows in
+the library's repository, so a changed model reads as that line before and
+after instead of thousands of lines of model data. The size and SHA-256 are
+those of the model the data holds; if the file's own `hash` or `size` line
+says otherwise, the line says it does not match. Line numbers count the
+lines as shown. A footprint file without a model, or one that is not valid
+TOML, shows every changed line as stored, and so does a change inside a
+model's data that leaves the model the same, under a note saying so.
 
 **Where a new library goes.** **New Library…** suggests
 `<project folder>/<project>-lib/<project>-lib.snxlib`: a folder of its own, made
@@ -1518,6 +1837,31 @@ to rename or delete a parameter. **Make parameter** on a dimension names its
 value. The footprint sketch has the same table
 ([FOOTPRINT_SKETCH.md](FOOTPRINT_SKETCH.md#parameters)).
 
+Right-click a constraint's mark or value for its menu. **Show conflicts**
+selects what the conflicting constraints hold and zooms to it; it is greyed
+("No conflicts") while the sketch has none. Each row of the Properties
+conflict list has the same button. In the footprint sketch,
+**Suppress** switches a constraint off for now, to see what the sketch does
+without it: the solver and the bake ignore it, and it draws dimmed and
+struck through. **Unsuppress**, or clearing its **Suppressed** box in the
+Properties **Suppressed constraints** section, switches it on again. Each is one undo step, and
+the setting is saved with the footprint. A board sketch cannot suppress a
+constraint yet.
+
+**Suppressed pads in a pattern.** A footprint pattern's **Numbering** section
+lists the instances you suppressed as chips (row and column), and a click on a
+chip brings the instance back; right-clicking an instance on the sketch canvas
+suppresses it or brings it back too. **Suppressed pads** chooses what happens
+to the numbers: **Skip their numbers** leaves a gap (1 to 5, then 8 to 12), and
+**Close up** numbers the pads that remain one after another. The two previews
+under the choice show both results, and under Close up a line tells how many
+pads change number; pins mapped to them follow, because pad numbers map to
+symbol pins by number. A footprint that closes up a pattern is saved as
+`snxfpt/1.9`; older Signex versions refuse it by name. On a pad that belongs to
+a pattern, the **Pad attributes ↔ sketch** table marks each field that differs
+from the pattern as **This pad**, with a ↺ to give that field back and **↺ Reset
+all** above the table; the canvas puts a small dot on such a pad.
+
 Two other ways to get an outline:
 
 - **File ▸ Import ▸ DXF as Board Outline…** reads the outline from a DXF
@@ -1607,8 +1951,11 @@ still need a connection.
 
 <!-- screenshot: a board after Update PCB, footprints beside the outline with the ratsnest -->
 
-Parts come from the schematic through Update PCB. **Place ▸ Component** on a
-board is greyed with the reason "not available on boards yet".
+Parts come from the schematic through Update PCB. To put a part on the board
+without one, choose **Place ▸ Component…** on the board and pick it: its
+footprint follows the cursor, `Space` turns it, `L` flips it to the other
+side, and each click places a copy. Such a footprint is not linked to a
+schematic part; Update PCB lists it as unlinked and keeps it.
 
 - **Move:** drag a footprint, or select it and choose **Edit ▸ Move ▸
   Move**. Tracks joined to its pads come along. Hold `Ctrl` (`Cmd` on macOS)
@@ -1629,6 +1976,11 @@ board is greyed with the reason "not available on boards yet".
 - **Find a part:** select it on the schematic. With **Tools ▸ Cross Select
   Mode** on (the default) it is selected on the board too. **Tools ▸ Cross
   Probe** brings the other side forward and frames it.
+- **Find a net:** select a wire, net label or sheet entry on the schematic;
+  the net's pads, tracks, vias and copper areas (pours, fills, solid
+  regions) are selected on the board. Selecting any of those on the board
+  selects the net's wires, labels and sheet entries on the schematic. A
+  keepout or pour cutout has no net and selects nothing.
 - **Move a designator:** drag the text; the part stays where it is.
 
 **Tools ▸ Re-Annotate Board…** renumbers designators by position on the

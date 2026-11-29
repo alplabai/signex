@@ -21,14 +21,13 @@ use signex_types::schematic::{
 use signex_types::theme::{CanvasColors, Color as ThemeColor};
 use std::collections::{HashMap, HashSet};
 
-pub mod annotation_flags;
 mod bezier;
 mod cache_copy;
 mod dimension;
 mod directives;
 mod drawings;
 pub(crate) use drawings::annotation_aabb;
-mod drawn_value;
+pub(crate) mod drawn_value;
 mod harness;
 pub mod hit_index;
 pub mod hit_test;
@@ -38,8 +37,10 @@ mod sch_table;
 pub use invalidation::RenderInvalidation;
 pub mod label;
 pub mod lock_indicator;
+pub mod notebook_badges;
 pub mod overlay;
 mod repeat_stack;
+pub mod rich_note;
 mod scene_cache;
 pub mod selection;
 mod snapshot;
@@ -324,6 +325,12 @@ pub struct SceneOverrides<'a> {
     /// The project's designator standard: a reference draws as
     /// `signex_types::designator::display_reference` shows it (#1416).
     pub designator_standard: Option<signex_types::designator::DesignatorStandard>,
+    /// The compiled rich text notes (#1114); `None` draws them as text.
+    pub rich_notes: Option<&'a rich_note::RichNoteRenders>,
+    /// Symbols drawn greyed and crossed out, not fitted (#1294).
+    pub not_fitted: Option<&'a HashSet<uuid::Uuid>>,
+    /// The active variant's own values (#2948), by symbol uuid.
+    pub variant_values: Option<&'a signex_output::DrawnValueMap>,
 }
 
 pub fn render_schematic(
@@ -594,7 +601,10 @@ fn collect_item_bounds_with(
             // Boxed on the drawn text too (#1986): `20kΩ`, not `= 2 * R1.Value`.
             let special = widths.special_strings;
             let standard = widths.designator_standard;
-            let drawn = drawn_value::drawn_value(&snapshot.symbols, symbol, special, standard);
+            // And on the active variant's own value (#2948).
+            let variant = widths.variant_values;
+            let drawn =
+                drawn_value::drawn_value(&snapshot.symbols, symbol, special, standard, variant);
             out.push(ItemBound {
                 item: SelectedItem::new(symbol.uuid, SelectedKind::SymbolValField),
                 bbox: text_prop_aabb_with(
@@ -699,7 +709,10 @@ fn collect_item_bounds_with(
     for note in &snapshot.text_notes {
         out.push(ItemBound {
             item: SelectedItem::new(note.uuid, SelectedKind::TextNote),
-            bbox: note_aabb_with(Some(WidthSources::of(snapshot)), note, document_family),
+            // A compiled rich note is boxed as it draws (#1114).
+            bbox: rich_note::rich_note_aabb(note, widths.rich_notes).unwrap_or_else(|| {
+                note_aabb_with(Some(WidthSources::of(snapshot)), note, document_family)
+            }),
             anchor: note.position,
         });
     }
@@ -1002,9 +1015,11 @@ fn drawing_aabb(drawing: &SchDrawing) -> Aabb {
                 Aabb::new(0.0, 0.0, 0.0, 0.0)
             }
         }
-        SchDrawing::Bezier(_) | SchDrawing::Dimension(_) | SchDrawing::Table(_) => {
-            annotation_aabb(drawing)
-        }
+        SchDrawing::Bezier(_)
+        | SchDrawing::Dimension(_)
+        | SchDrawing::Table(_)
+        | SchDrawing::Image(_)
+        | SchDrawing::Curve(_) => annotation_aabb(drawing),
     }
 }
 
@@ -1118,6 +1133,8 @@ mod font_geometry_tests;
 #[cfg(test)]
 mod multiline_note_tests;
 #[cfg(test)]
+mod not_fitted_tests;
+#[cfg(test)]
 mod reference_sign_tests;
 #[cfg(test)]
 mod sample_layout_tests;
@@ -1129,5 +1146,7 @@ mod selection_bounds_tests;
 mod tests;
 #[cfg(test)]
 mod text_extents_tests;
+#[cfg(test)]
+mod variant_value_tests;
 #[cfg(test)]
 mod wire_style_render_tests;

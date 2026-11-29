@@ -10,7 +10,7 @@ use super::{Kind, fixture, tab};
 use crate::app::command::{CommandArgs, is_enabled};
 use crate::app::path_ops::settle_task;
 use crate::app::state::WindowKind;
-use crate::app::{FileMsg, Message, Signex, TabDocument, TabInfo, TabKind};
+use crate::app::{FileMsg, Message, Signex, TabInfo, TabKind};
 use crate::keymap::AppCommandId;
 
 const OLD: &[u8] = b"OLD";
@@ -52,19 +52,23 @@ fn doc_path(app: &Signex, t: &TabInfo) -> PathBuf {
     }
 }
 
-/// What the document's file holds before the save: a primitive must parse.
-fn seed_bytes(kind: Kind) -> Vec<u8> {
+/// What the document's file holds before the save. A primitive's file is
+/// the one its editor opened (same uuids), so the save merges into it; a
+/// different primitive on disk would be another program's change, which the
+/// save stops for (#3197).
+fn seed_bytes(app: &Signex, tab_path: &Path, kind: Kind) -> Vec<u8> {
     match kind {
-        Kind::Symbol => signex_library::SymbolFile::from_symbol(signex_library::Symbol::empty("s"))
+        Kind::Symbol => app.document_state.symbol_editors[tab_path]
+            .draft
+            .file
             .to_toml_string()
             .unwrap()
             .into_bytes(),
-        Kind::Footprint => {
-            signex_library::FootprintFile::from_footprint(signex_library::Footprint::empty("f"))
-                .to_toml_string()
-                .unwrap()
-                .into_bytes()
-        }
+        Kind::Footprint => app.document_state.footprint_editors[tab_path]
+            .file
+            .to_toml_string()
+            .unwrap()
+            .into_bytes(),
         _ => OLD.to_vec(),
     }
 }
@@ -82,18 +86,12 @@ struct Fx {
 fn setup(kind: Kind, project_dirty: bool, missing: bool) -> Fx {
     let dir = tempfile::tempdir().unwrap();
     std::fs::create_dir(dir.path().join("lib.snxlib")).unwrap();
-    let (mut app, mut t) = fixture(dir.path(), kind, true);
-    if matches!(kind, Kind::Pcb) {
-        t.cached_document = Some(TabDocument::Pcb(signex_engine::pcb::BoardEngine::new(
-            board(),
-            1,
-        )));
-    }
+    let (mut app, t) = fixture(dir.path(), kind, true);
     let project = app.document_state.projects[0].path.clone();
     std::fs::write(&project, OLD).unwrap();
     let file = doc_path(&app, &t);
     if !missing && !matches!(kind, Kind::Row) {
-        std::fs::write(&file, seed_bytes(kind)).unwrap();
+        std::fs::write(&file, seed_bytes(&app, &t.path, kind)).unwrap();
     }
     // The editors' dirty drafts differ from the seeded file.
     if let Some(editor) = app.document_state.symbol_editors.get_mut(&t.path) {
@@ -109,7 +107,13 @@ fn setup(kind: Kind, project_dirty: bool, missing: bool) -> Fx {
     app.document_state.active_project = Some(id);
     app.document_state.active_path = matches!(kind, Kind::Schematic).then(|| t.path.clone());
     let tab_path = t.path.clone();
-    app.document_state.tabs.push(t);
+    if matches!(kind, Kind::Pcb) {
+        let engine = signex_engine::pcb::BoardEngine::new(board(), 1);
+        app.document_state
+            .push_pcb_tab(t.title, t.path, t.project_id, engine);
+    } else {
+        app.document_state.tabs.push(t);
+    }
     app.document_state.active_tab = 0;
     Fx {
         app,
@@ -160,7 +164,7 @@ fn ctrl_s_in_the_main_window_writes_the_active_documents_file() {
     ] {
         let mut f = setup(kind, false, false);
         assert_eq!(ctrl_s(&mut f), want, "{kind:?}");
-        assert!(f.app.document_state.error_notice.is_none(), "{kind:?}");
+        assert!(f.app.document_view.error_notice.is_none(), "{kind:?}");
     }
 }
 
@@ -215,7 +219,7 @@ fn ctrl_s_on_an_unwritten_primitive_opens_a_dialog_and_writes_nothing() {
         assert_eq!(wrote, Vec::<String>::new(), "{kind:?}");
         assert!(dialog, "{kind:?}: the save-as dialog task");
         // Saving the missing file instead would start a write job for it.
-        assert!(f.app.document_state.error_notice.is_none(), "{kind:?}");
+        assert!(f.app.document_view.error_notice.is_none(), "{kind:?}");
         let saving = f.app.document_state.document_saves.is_saving(&f.tab_path);
         assert!(!saving, "{kind:?}: no write was started");
         assert!(

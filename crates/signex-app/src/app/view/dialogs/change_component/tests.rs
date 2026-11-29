@@ -1,4 +1,5 @@
-//! Layout probes of Change Component's one dialog (mockup row 155).
+//! Layout probes of Change Component's two steps (mockup row 129, #3018):
+//! the pick and the comparison Next leads to.
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -11,13 +12,18 @@ use uuid::Uuid;
 
 use super::view;
 use crate::layout_probe::{lay_out_texts, messages_on_click};
+use crate::library::browser::PreviewLook;
 use crate::library::messages::{
     LibraryMessage, PlacedPartMsg, PlacedPartTarget, ResolvedPlacement,
 };
 use crate::library::state::{
-    ChangePreview, ChangeScope, ChangeSession, CompareField, CompareKind, CompareRow, LibraryState,
-    OpenLibrary, PickerMode, PickerState,
+    ChangePreview, ChangeScope, ChangeSession, ChangeStep, CompareField, CompareKind, CompareRow,
+    LibraryState, OpenLibrary, PickerMode, PickerState,
 };
+
+fn look() -> PreviewLook {
+    PreviewLook::for_tests()
+}
 
 const LIB: Uuid = Uuid::from_u128(0x11);
 const SAME: Uuid = Uuid::from_u128(0x21);
@@ -61,6 +67,8 @@ fn state() -> LibraryState {
         own_edit_stamp: None,
         display: Default::default(),
         pricing: Default::default(),
+        alternate_supply: Default::default(),
+        provenance: Default::default(),
     });
     state.touch_data();
     let target = PlacedPartTarget {
@@ -93,6 +101,7 @@ fn resolved() -> ResolvedPlacement {
         internal_pn: "R-0603-31K6".into(),
         value: "31.6k".into(),
         is_power: false,
+        net_tie: false,
         prefix: "R".into(),
         class: "resistor".into(),
         prefix_override: None,
@@ -102,7 +111,7 @@ fn resolved() -> ResolvedPlacement {
     }
 }
 
-/// The state with SAME picked and compared.
+/// The state with SAME picked, read and shown on the compare step.
 fn compared() -> LibraryState {
     let mut state = state();
     let picker = state.picker.as_mut().unwrap();
@@ -141,8 +150,47 @@ fn compared() -> LibraryState {
         ],
         dropped: Vec::new(),
         scope: ChangeScope::ThisPart,
+        pin_map: None,
+        pins: Vec::new(),
+        pin_choices: Vec::new(),
+        step: ChangeStep::Compare,
     }));
     state
+}
+
+/// [`compared`] with `edit` applied to its comparison.
+fn compared_with(edit: impl FnOnce(&mut ChangePreview)) -> LibraryState {
+    let mut state = compared();
+    if let Some(picker) = state.picker.as_mut()
+        && let PickerMode::ChangePreview(change) = &mut picker.mode
+    {
+        edit(change);
+    }
+    state
+}
+
+/// The state with SAME picked and read, still on the pick step.
+fn picked() -> LibraryState {
+    compared_with(|change| change.step = ChangeStep::Pick)
+}
+
+/// R5's two pins mapped by number, on VOUT_3V3 and FB (mockup row 155).
+fn on_two_nets(change: &mut ChangePreview) {
+    use signex_types::schematic::{PinMatchedBy, PinPair};
+    let row = |pin: &str, net: &str| signex_engine::PinMapRow {
+        old: pin.into(),
+        old_name: String::new(),
+        new: Some((pin.into(), String::new())),
+        net: Some(net.into()),
+    };
+    change.pins = vec![row("1", "VOUT_3V3"), row("2", "FB")];
+    change.preview.mapping.pairs = ["1", "2"]
+        .map(|pin| PinPair {
+            old: pin.into(),
+            new: pin.into(),
+            by: PinMatchedBy::Number,
+        })
+        .to_vec();
 }
 
 /// The laid-out texts, without the bidi isolates the catalog puts around
@@ -150,7 +198,7 @@ fn compared() -> LibraryState {
 fn texts(state: &LibraryState) -> Vec<String> {
     let i18n = I18n::en_us_ref();
     let tokens = theme_tokens(ThemeId::GraphiteLight);
-    let card = view(state.picker.as_ref().unwrap(), &tokens, i18n, false).expect("a card");
+    let card = view(state.picker.as_ref().unwrap(), &tokens, i18n, false, look()).expect("a card");
     lay_out_texts(card, WINDOW)
         .into_iter()
         .map(|t| t.text.replace(['\u{2068}', '\u{2069}'], ""))
@@ -160,7 +208,7 @@ fn texts(state: &LibraryState) -> Vec<String> {
 fn clicks(state: &LibraryState, label: &str) -> Vec<LibraryMessage> {
     let i18n = I18n::en_us_ref();
     let tokens = theme_tokens(ThemeId::GraphiteLight);
-    let card = view(state.picker.as_ref().unwrap(), &tokens, i18n, false).expect("a card");
+    let card = view(state.picker.as_ref().unwrap(), &tokens, i18n, false, look()).expect("a card");
     messages_on_click(card, WINDOW, label)
 }
 
@@ -230,7 +278,7 @@ fn the_comparison_shows_both_parts_the_table_kept_and_apply_to() {
     assert_eq!(only, "Only R5 on this sheet");
     let tokens = theme_tokens(ThemeId::GraphiteLight);
     let state = compared();
-    let card = || view(state.picker.as_ref().unwrap(), &tokens, i18n, false).unwrap();
+    let card = || view(state.picker.as_ref().unwrap(), &tokens, i18n, false, look()).unwrap();
     let laid = lay_out_texts(card(), WINDOW);
     let apply_to = upper(ids::LIBRARY_CHANGE_COMPONENT_APPLY_TO);
     let heading = crate::layout_probe::find(&laid, &apply_to).bounds;
@@ -299,13 +347,13 @@ fn a_user_parameter_box_toggles_its_keep() {
     }
     let i18n = I18n::en_us_ref();
     let tokens = theme_tokens(ThemeId::GraphiteLight);
-    let card = view(state.picker.as_ref().unwrap(), &tokens, i18n, false).unwrap();
+    let card = view(state.picker.as_ref().unwrap(), &tokens, i18n, false, look()).unwrap();
     let laid = lay_out_texts(card, WINDOW);
     let note = crate::layout_probe::find(&laid, "Note").bounds;
     let keep = crate::layout_probe::find(&laid, "Keep now").bounds;
     // The box sits in the Keep now column, on the Note row.
     let at = iced::Point::new(keep.x + keep.height / 2.0, note.center_y());
-    let card = view(state.picker.as_ref().unwrap(), &tokens, i18n, false).unwrap();
+    let card = view(state.picker.as_ref().unwrap(), &tokens, i18n, false, look()).unwrap();
     let toggled = crate::layout_probe::messages_on_click_at(card, WINDOW, None, at);
     assert!(
         toggled.iter().any(|m| matches!(
@@ -317,12 +365,186 @@ fn a_user_parameter_box_toggles_its_keep() {
 }
 
 #[test]
+fn kept_names_the_net_each_pin_keeps() {
+    let shown = texts(&compared_with(on_two_nets));
+    let line = "Designator R5 · position and rotation · pin 1 on VOUT_3V3, pin 2 on FB \
+                (pins matched by number, 2 of 2)";
+    assert!(shown.iter().any(|t| t == line), "{line:?} in {shown:#?}");
+}
+
+#[test]
+fn kept_says_the_pins_are_mapped_by_hand() {
+    let shown = texts(&compared_with(|change| {
+        on_two_nets(change);
+        change.pin_map = Some(change.preview.mapping.clone());
+    }));
+    let line = "Designator R5 · position and rotation · pin 1 on VOUT_3V3, pin 2 on FB \
+                (pins as mapped, 2 of 2)";
+    assert!(shown.iter().any(|t| t == line), "{line:?} in {shown:#?}");
+}
+
+#[test]
+fn a_mapping_that_cannot_be_followed_says_why_and_change_does_nothing() {
+    let i18n = I18n::en_us_ref();
+    let label = i18n
+        .message(
+            ids::LIBRARY_CHANGE_COMPONENT_APPLY,
+            &[("count", Arg::from(1_usize))],
+        )
+        .into_string();
+    let why = "the carried wires of R5 would join another net; rewire them by hand";
+    let state = compared_with(|change| {
+        change.pin_map = Some(Default::default());
+        change.preview.carried = vec!["2".into()];
+        change.preview.refused = Some(why.into());
+    });
+    let shown = texts(&state);
+    for line in [
+        format!("The pin mapping cannot be followed: {why}"),
+        "Connected pins whose wires move with them to the new pin: 2".to_string(),
+    ] {
+        assert!(shown.contains(&line), "{line:?} in {shown:#?}");
+    }
+    let confirmed = clicks(&state, &label).into_iter().any(|m| {
+        matches!(
+            m,
+            LibraryMessage::PlacedPart(PlacedPartMsg::ChangeConfirmed)
+        )
+    });
+    assert!(!confirmed, "Change is inert while the mapping is refused");
+}
+
+#[test]
 fn the_dialog_builds_on_every_theme() {
     let i18n = I18n::en_us_ref();
-    for state in [state(), compared()] {
+    for state in [state(), picked(), compared()] {
         for id in ThemeId::BUILTINS {
             let tokens = theme_tokens(*id);
-            assert!(view(state.picker.as_ref().unwrap(), &tokens, i18n, false).is_some());
+            assert!(view(state.picker.as_ref().unwrap(), &tokens, i18n, false, look()).is_some());
         }
     }
+}
+
+fn next_pressed(messages: &[LibraryMessage]) -> bool {
+    messages.iter().any(|m| {
+        matches!(
+            m,
+            LibraryMessage::PlacedPart(PlacedPartMsg::ChangeNextPressed)
+        )
+    })
+}
+
+/// Mockup row 129, step 1: the list with the picked row, the Symbol and
+/// Footprint tiles and Next as primary; no comparison and no Change yet.
+#[test]
+fn the_pick_step_shows_the_tiles_and_next_and_no_comparison() {
+    let shown = texts(&picked());
+    for label in [
+        "Same symbol",
+        "RC0603FR-0731K6L",
+        "SYMBOL",
+        "FOOTPRINT",
+        "Next",
+        "Cancel",
+        "Pick a part in the list to compare it with R5.",
+    ] {
+        assert!(shown.iter().any(|t| t == label), "{label:?} in {shown:#?}");
+    }
+    for label in ["Placed now", "Replace with", "Change 1 part", "Back"] {
+        assert!(!shown.iter().any(|t| t == label), "{label:?} in {shown:#?}");
+    }
+    assert!(next_pressed(&clicks(&picked(), "Next")));
+}
+
+/// Next waits for the read of the row the list shows picked: nothing read
+/// yet, or the read row hidden by a chip, leaves it inert.
+#[test]
+fn next_acts_only_on_the_read_row_the_list_shows() {
+    assert!(!next_pressed(&clicks(&state(), "Next")), "nothing read");
+    let mut hidden = picked();
+    if let Some(picker) = hidden.picker.as_mut()
+        && let PickerMode::ChangePreview(change) = &mut picker.mode
+    {
+        change.session.hidden.insert(SAME);
+    }
+    assert!(!next_pressed(&clicks(&hidden, "Next")), "a hidden part");
+}
+
+/// Caner (2026-11-27), DECISIONS: a default pin mapping the sheet cannot
+/// follow leaves Next enabled, since the pins are remapped on the compare
+/// step, while Change there stays inert until the mapping can be followed.
+#[test]
+fn next_leads_on_from_a_refused_default_mapping_and_change_waits() {
+    let refuse = |change: &mut ChangePreview| {
+        change.pin_map = None;
+        change.preview.refused = Some("old pin 1 has no new pin".into());
+    };
+    let pick = compared_with(|change| {
+        refuse(change);
+        change.step = ChangeStep::Pick;
+    });
+    assert!(next_pressed(&clicks(&pick, "Next")), "Next leads on");
+    let compare = compared_with(refuse);
+    let shown = texts(&compare);
+    assert!(shown.iter().any(|t| t == "Change 1 part"), "{shown:#?}");
+    // The laid-out label keeps the catalog's isolation marks round the count.
+    let confirmed = clicks(&compare, "Change \u{2068}1\u{2069} part")
+        .into_iter()
+        .any(|m| {
+            matches!(
+                m,
+                LibraryMessage::PlacedPart(PlacedPartMsg::ChangeConfirmed)
+            )
+        });
+    assert!(!confirmed, "Change waits for a mapping it can follow");
+}
+
+/// Mockup row 129, step 2: the comparison with Back, Cancel and Change;
+/// the list, its chips and the tiles are gone, and Back says so.
+#[test]
+fn the_compare_step_has_back_and_no_list() {
+    let shown = texts(&compared());
+    for label in ["Placed now", "Replace with", "Back", "Change 1 part"] {
+        assert!(shown.iter().any(|t| t == label), "{label:?} in {shown:#?}");
+    }
+    for label in ["Same symbol", "SYMBOL", "FOOTPRINT", "Next"] {
+        assert!(!shown.iter().any(|t| t == label), "{label:?} in {shown:#?}");
+    }
+    let back = clicks(&compared(), "Back");
+    assert!(
+        back.iter().any(|m| matches!(
+            m,
+            LibraryMessage::PlacedPart(PlacedPartMsg::ChangeBackPressed)
+        )),
+        "{back:?}"
+    );
+}
+
+/// Both steps lay out on the same 880 × 600 card; on the pick step the
+/// tiles sit in the right-hand 250 px column, the symbol over the
+/// footprint, as on Place Component.
+#[test]
+fn both_steps_share_the_card_and_the_pick_step_has_the_preview_column() {
+    let i18n = I18n::en_us_ref();
+    let tokens = theme_tokens(ThemeId::GraphiteLight);
+    for state in [picked(), compared()] {
+        let card = view(state.picker.as_ref().unwrap(), &tokens, i18n, false, look()).unwrap();
+        let size = crate::layout_probe::root_size(card, WINDOW);
+        assert!(
+            (size.width - super::CARD_W).abs() < 0.5 && (size.height - super::CARD_H).abs() < 0.5,
+            "{size:?}"
+        );
+    }
+    let state = picked();
+    let card = view(state.picker.as_ref().unwrap(), &tokens, i18n, false, look()).unwrap();
+    let laid = lay_out_texts(card, WINDOW);
+    let sp = crate::styles::Spacing::DEFAULT;
+    let tag_x = super::CARD_W - 250.0 + sp.m + crate::styles::HAIRLINE + sp.m;
+    for tag in ["SYMBOL", "FOOTPRINT"] {
+        let bounds = crate::layout_probe::find(&laid, tag).bounds;
+        assert!((bounds.x - tag_x).abs() < 0.5, "{tag} at {bounds:?}");
+    }
+    let symbol = crate::layout_probe::find(&laid, "SYMBOL").bounds;
+    let footprint = crate::layout_probe::find(&laid, "FOOTPRINT").bounds;
+    assert!(symbol.y < footprint.y);
 }

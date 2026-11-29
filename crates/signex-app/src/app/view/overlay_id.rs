@@ -51,10 +51,15 @@ pub(crate) enum OverlayId {
     SchematicActiveBar,
     /// The Graphite zoom pill over the schematic canvas.
     CanvasZoomPill,
+    /// The orientation tile and the Home button by the zoom pill, and the
+    /// board's zoom pill (mockup row 194).
+    CanvasOrientation,
     FootprintActiveBar,
     FootprintMoveBy,
     FootprintAlign,
     SymbolEditorActiveBar,
+    /// The symbol editor's Move Selection By dialog (#2602).
+    SymbolMoveBy,
     TextEdit,
 
     // The Active Bar dropdown, dock drag zones, floating panels.
@@ -73,6 +78,8 @@ pub(crate) enum OverlayId {
     TabContextMenu,
     ProjectTreeContextMenu,
     ComponentsRowContextMenu,
+    /// The placed part's ⋯ menu in Properties (#3063).
+    PartMenu,
     /// Right-click menu of a Start screen project row (#2305).
     StartRowContextMenu,
     /// Right-click menu of a board layer tab (#2379).
@@ -85,16 +92,23 @@ pub(crate) enum OverlayId {
     GridSnapPopover,
     /// The popover a board counter of the status bar opened (#2460).
     BoardStatusPopover,
+    /// The ⋯ menu of a document pane (mockup row 207), main window only.
+    PaneMenu,
 
     // Dialogs.
     Preferences,
     FindReplace,
     FindSimilar,
     PasteArray,
+    /// Place ▸ Graphic…'s Place Image dialog (mockup row 204).
+    PlaceImage,
     /// The Create Union popover (mockup row 158).
     UnionPopover,
     /// Edit ▸ Paste Special (mockup row 155).
     SmartPaste,
+    /// In variant ▸ Alternate… / Edit value for this variant… (mockup rows
+    /// 208, 209): the picker, or the popover at the part.
+    VariantPartEdit,
     KeyboardShortcuts,
     About,
     PassiveCalculator,
@@ -110,6 +124,8 @@ pub(crate) enum OverlayId {
     SelectionFilterCustom,
     /// File > New Project (#2232): the setup dialog.
     NewProject,
+    /// File ▸ Save Project As… (#2908).
+    SaveProjectAs,
     /// Tools ▸ Assign Footprints (#2248).
     AssignFootprints,
     /// Tools ▸ Annotation ▸ Number Schematic Sheets (#2247).
@@ -124,8 +140,12 @@ pub(crate) enum OverlayId {
     FabOutputs,
     /// Design ▸ Differential Pair Classes… (#1282).
     DiffPairClasses,
+    /// Generate design notebook (#2945, mockup row 201).
+    NotebookGenerate,
     /// Board Reports and Board Print / PDF (#2404, #2402).
     BoardOutput,
+    /// Export Design Notebook PDF (mockup row 202).
+    NotebookPdf,
     /// Tools ▸ Annotation ▸ Back Annotate Schematics (#1312).
     BackAnnotate,
     /// Project ▸ Compare Board with Schematic… (#2462).
@@ -162,6 +182,7 @@ pub(crate) enum OverlayId {
     CommandPalette,
     HoverTooltip,
     LibraryUpdates,
+    LibraryImport,
 }
 
 /// How many leading [`PAINT_ORDER`] entries paint BEFORE the
@@ -179,7 +200,7 @@ const PRE_BLOCKING: usize = 5;
 /// behaviour change to both the paint stack and the Esc precedence, and
 /// `paint_order_is_exhaustive_and_unique` keeps it honest about covering
 /// every [`OverlayId`] exactly once.
-pub(crate) const PAINT_ORDER: [OverlayId; 83] = [
+pub(crate) const PAINT_ORDER: [OverlayId; 93] = [
     OverlayId::ErrorNotice,
     OverlayId::NetlistIncompletePrompt,
     OverlayId::PrintPreview,
@@ -188,10 +209,12 @@ pub(crate) const PAINT_ORDER: [OverlayId; 83] = [
     OverlayId::PlacementPaused,
     OverlayId::SchematicActiveBar,
     OverlayId::CanvasZoomPill,
+    OverlayId::CanvasOrientation,
     OverlayId::FootprintActiveBar,
     OverlayId::FootprintMoveBy,
     OverlayId::FootprintAlign,
     OverlayId::SymbolEditorActiveBar,
+    OverlayId::SymbolMoveBy,
     OverlayId::TextEdit,
     OverlayId::ActiveBarMenu,
     OverlayId::DockDragZone,
@@ -206,6 +229,7 @@ pub(crate) const PAINT_ORDER: [OverlayId; 83] = [
     OverlayId::TabContextMenu,
     OverlayId::ProjectTreeContextMenu,
     OverlayId::ComponentsRowContextMenu,
+    OverlayId::PartMenu,
     OverlayId::StartRowContextMenu,
     OverlayId::LayerTabContextMenu,
     OverlayId::GridPicker,
@@ -213,12 +237,15 @@ pub(crate) const PAINT_ORDER: [OverlayId; 83] = [
     OverlayId::ZoomPresets,
     OverlayId::GridSnapPopover,
     OverlayId::BoardStatusPopover,
+    OverlayId::PaneMenu,
     OverlayId::Preferences,
     OverlayId::FindReplace,
     OverlayId::FindSimilar,
     OverlayId::PasteArray,
+    OverlayId::PlaceImage,
     OverlayId::UnionPopover,
     OverlayId::SmartPaste,
+    OverlayId::VariantPartEdit,
     OverlayId::KeyboardShortcuts,
     OverlayId::About,
     OverlayId::PassiveCalculator,
@@ -228,6 +255,7 @@ pub(crate) const PAINT_ORDER: [OverlayId; 83] = [
     OverlayId::RemoveDialog,
     // Below the close and quit confirms: they must outrank it for Esc and the lock.
     OverlayId::NewProject,
+    OverlayId::SaveProjectAs,
     OverlayId::ProjectCloseConfirm,
     OverlayId::CreateChildSheetConfirm,
     OverlayId::AppQuitConfirm,
@@ -241,7 +269,9 @@ pub(crate) const PAINT_ORDER: [OverlayId; 83] = [
     OverlayId::CreateRooms,
     OverlayId::FabOutputs,
     OverlayId::DiffPairClasses,
+    OverlayId::NotebookGenerate,
     OverlayId::BoardOutput,
+    OverlayId::NotebookPdf,
     OverlayId::BackAnnotate,
     OverlayId::CompareBoard,
     // Above its dialog: Esc closes the confirmation first.
@@ -268,6 +298,7 @@ pub(crate) const PAINT_ORDER: [OverlayId; 83] = [
     OverlayId::CommandPalette,
     OverlayId::HoverTooltip,
     OverlayId::LibraryUpdates,
+    OverlayId::LibraryImport,
 ];
 
 /// The overlays that can actually reach the screen right now.
@@ -319,7 +350,7 @@ pub(crate) fn swallows_scroll(id: OverlayId) -> bool {
         // Its layer is window-sized (the pill is placed by `Translate`), so a
         // guard around the layer would swallow every wheel in the window:
         // no panel would scroll. The pill guards its own bounds instead.
-        OverlayId::CanvasZoomPill => false,
+        OverlayId::CanvasZoomPill | OverlayId::CanvasOrientation => false,
 
         // Their layers are window-sized positioners (a `Fill` column, the zoom
         // pill's `Translate`): a guard there took the wheel over the whole
@@ -341,6 +372,7 @@ pub(crate) fn swallows_scroll(id: OverlayId) -> bool {
         | OverlayId::FootprintContextMenu
         | OverlayId::FootprintMoveBy
         | OverlayId::FootprintAlign
+        | OverlayId::SymbolMoveBy
         | OverlayId::SymbolContextMenu
         | OverlayId::TextEdit
         | OverlayId::ActiveBarMenu
@@ -348,6 +380,7 @@ pub(crate) fn swallows_scroll(id: OverlayId) -> bool {
         | OverlayId::TabContextMenu
         | OverlayId::ProjectTreeContextMenu
         | OverlayId::ComponentsRowContextMenu
+        | OverlayId::PartMenu
         | OverlayId::StartRowContextMenu
         | OverlayId::LayerTabContextMenu
         | OverlayId::GridPicker
@@ -355,14 +388,17 @@ pub(crate) fn swallows_scroll(id: OverlayId) -> bool {
         | OverlayId::ZoomPresets
         | OverlayId::GridSnapPopover
         | OverlayId::BoardStatusPopover
+        | OverlayId::PaneMenu
         | OverlayId::DockDragZone
         | OverlayId::FloatingPanels
         | OverlayId::Preferences
         | OverlayId::FindReplace
         | OverlayId::FindSimilar
         | OverlayId::PasteArray
+        | OverlayId::PlaceImage
         | OverlayId::UnionPopover
         | OverlayId::SmartPaste
+        | OverlayId::VariantPartEdit
         | OverlayId::KeyboardShortcuts
         | OverlayId::About
         | OverlayId::PassiveCalculator
@@ -377,6 +413,7 @@ pub(crate) fn swallows_scroll(id: OverlayId) -> bool {
         | OverlayId::GridProperties
         | OverlayId::SelectionFilterCustom
         | OverlayId::NewProject
+        | OverlayId::SaveProjectAs
         | OverlayId::AssignFootprints
         | OverlayId::SheetNumbering
         | OverlayId::SheetSync
@@ -384,7 +421,9 @@ pub(crate) fn swallows_scroll(id: OverlayId) -> bool {
         | OverlayId::CreateRooms
         | OverlayId::FabOutputs
         | OverlayId::DiffPairClasses
+        | OverlayId::NotebookGenerate
         | OverlayId::BoardOutput
+        | OverlayId::NotebookPdf
         | OverlayId::BackAnnotate
         | OverlayId::CompareBoard
         | OverlayId::CompareBoardConfirm
@@ -407,7 +446,8 @@ pub(crate) fn swallows_scroll(id: OverlayId) -> bool {
         | OverlayId::LibraryRecovery
         | OverlayId::SymbolDeleteConfirm
         | OverlayId::CommandPalette
-        | OverlayId::LibraryUpdates => true,
+        | OverlayId::LibraryUpdates
+        | OverlayId::LibraryImport => true,
     }
 }
 
@@ -425,11 +465,15 @@ pub(crate) fn has_menu_backdrop(id: OverlayId) -> bool {
             | OverlayId::TabContextMenu
             | OverlayId::ProjectTreeContextMenu
             | OverlayId::ComponentsRowContextMenu
+            | OverlayId::PartMenu
             | OverlayId::StartRowContextMenu
             | OverlayId::LayerTabContextMenu
             | OverlayId::GridPicker
             | OverlayId::UnionPopover
             | OverlayId::ZoomPresets
+            // The Edit value popover is laid like a menu; the picker's
+            // click-outside layer stops the wheel itself.
+            | OverlayId::VariantPartEdit
     )
 }
 
@@ -544,6 +588,9 @@ impl Signex {
                 self.canvas_zoom_pill_overlay(window_id),
                 self.overlay_owner(window_id),
             )),
+            OverlayId::CanvasOrientation => {
+                layers.extend(self.canvas_orientation_overlay(window_id))
+            }
             OverlayId::FootprintActiveBar => {
                 layers.extend(self.footprint_active_bar_overlay(window_id))
             }
@@ -555,10 +602,15 @@ impl Signex {
             OverlayId::SymbolEditorActiveBar => {
                 layers.extend(self.symbol_editor_active_bar_overlay(window_id))
             }
+            OverlayId::SymbolMoveBy => layers.extend(self.symbol_move_by_overlay(window_id)),
             OverlayId::SymbolContextMenu => {
                 layers.extend(self.symbol_context_menu_overlay(window_id))
             }
-            OverlayId::TextEdit => layers.extend(self.text_edit_overlay(window_id)),
+            OverlayId::TextEdit => {
+                layers.extend(self.text_edit_overlay(window_id));
+                // The rich note editor is the in-place editor of a rich note.
+                layers.extend(self.rich_note_editor_overlay(window_id));
+            }
             OverlayId::ActiveBarMenu => layers.extend(scoped_to_window(
                 self.active_bar_menu_overlay(window_id),
                 self.overlay_owner(window_id),
@@ -575,6 +627,7 @@ impl Signex {
             OverlayId::ComponentsRowContextMenu => {
                 layers.extend(self.components_row_context_menu_overlay(window_id))
             }
+            OverlayId::PartMenu => layers.extend(self.part_menu_overlay(window_id)),
             OverlayId::StartRowContextMenu => {
                 layers.extend(self.start_row_context_menu_overlay(window_id))
             }
@@ -586,6 +639,11 @@ impl Signex {
             OverlayId::BoardStatusPopover => {
                 layers.extend(self.board_status_popover_overlay(window_id))
             }
+            OverlayId::PaneMenu => {
+                if self.ui_state.main_window_id == Some(window_id) {
+                    layers.extend(self.pane_menu_overlay());
+                }
+            }
             OverlayId::DockDragZone => layers.extend(self.dock_drag_zone_overlay()),
             OverlayId::ComponentsRowDragLabel => {
                 layers.extend(self.components_row_drag_label_overlay(window_id))
@@ -596,8 +654,10 @@ impl Signex {
             OverlayId::FindReplace => layers.extend(self.find_replace_overlay(window_id)),
             OverlayId::FindSimilar => layers.extend(self.find_similar_overlay()),
             OverlayId::PasteArray => layers.extend(self.paste_array_overlay()),
+            OverlayId::PlaceImage => layers.extend(self.place_image_overlay()),
             OverlayId::UnionPopover => layers.extend(self.union_popover_overlay()),
             OverlayId::SmartPaste => layers.extend(self.smart_paste_overlay()),
+            OverlayId::VariantPartEdit => layers.extend(self.variant_part_edit_overlay(window_id)),
             OverlayId::KeyboardShortcuts => layers.extend(self.keyboard_shortcuts_overlay()),
             OverlayId::About => layers.extend(self.about_overlay()),
             OverlayId::PassiveCalculator => layers.extend(self.passive_calculator_overlay()),
@@ -616,6 +676,7 @@ impl Signex {
                 layers.extend(self.selection_filter_custom_overlay())
             }
             OverlayId::NewProject => layers.extend(self.new_project_overlay()),
+            OverlayId::SaveProjectAs => layers.extend(self.save_project_as_overlay()),
             OverlayId::AssignFootprints => layers.extend(self.assign_footprints_overlay()),
             OverlayId::SheetNumbering => layers.extend(self.sheet_numbering_overlay()),
             OverlayId::SheetSync => layers.extend(self.sheet_sync_overlay()),
@@ -623,7 +684,9 @@ impl Signex {
             OverlayId::CreateRooms => layers.extend(self.create_rooms_overlay()),
             OverlayId::FabOutputs => layers.extend(self.fab_outputs_overlay()),
             OverlayId::DiffPairClasses => layers.extend(self.diff_pair_classes_overlay()),
+            OverlayId::NotebookGenerate => layers.extend(self.notebook_generate_overlay()),
             OverlayId::BoardOutput => layers.extend(self.board_output_overlay()),
+            OverlayId::NotebookPdf => layers.extend(self.notebook_pdf_overlay()),
             OverlayId::BackAnnotate => layers.extend(self.back_annotate_overlay()),
             OverlayId::CompareBoard => layers.extend(self.compare_board_overlay()),
             OverlayId::CompareBoardConfirm => {
@@ -650,6 +713,7 @@ impl Signex {
             OverlayId::CommandPalette => layers.extend(self.command_palette_overlay(window_id)),
             OverlayId::HoverTooltip => layers.extend(self.view_hover_tooltip(window_id)),
             OverlayId::LibraryUpdates => layers.extend(self.library_updates_overlay()),
+            OverlayId::LibraryImport => layers.extend(self.library_import_overlay()),
         }
     }
 
@@ -750,6 +814,7 @@ mod tests {
             OverlayId::TabContextMenu,
             OverlayId::ProjectTreeContextMenu,
             OverlayId::ComponentsRowContextMenu,
+            OverlayId::PartMenu,
             OverlayId::StartRowContextMenu,
             OverlayId::LayerTabContextMenu,
             OverlayId::GridPicker,
@@ -862,7 +927,7 @@ mod tests {
             iced::Point::new(panel.x, panel.y),
             iced::Size::new(panel.width, panel.height),
         );
-        app.document_state.dock.floating.push(panel);
+        app.document_view.dock.floating.push(panel);
         app.interaction_state.last_mouse_pos = (panel_rect.x + 40.0, panel_rect.y + 60.0);
         let _ = app.update(Message::ContextMenu(ContextMenuMsg::ShowProjectTree(None)));
         assert!(app.interaction_state.project_tree_context_menu.is_some());

@@ -165,18 +165,18 @@ fn a_tab_switch_after_the_board_is_dropped_says_why() {
     run(&mut app, "board_report_bom");
     assert_eq!(shown_kind(&app), Some(BoardReportKind::Bom));
     // A failed History restore leaves the tab without its board.
-    for tab in app.document_state.tabs.iter_mut() {
-        if tab.path == board {
-            tab.cached_document = None;
+    for idx in 0..app.document_state.tabs.len() {
+        if app.document_state.tabs[idx].path == board {
+            app.document_state.take_tab_board_engine(idx);
         }
     }
-    app.document_state.error_notice = None;
+    app.document_view.error_notice = None;
     let _ = output(
         &mut app,
         BoardOutputMsg::ReportPicked(BoardReportKind::Netlist),
     );
     assert!(
-        app.document_state.error_notice.is_some(),
+        app.document_view.error_notice.is_some(),
         "the click is answered with a notice"
     );
     assert_eq!(shown_kind(&app), Some(BoardReportKind::Bom), "table kept");

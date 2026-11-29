@@ -24,7 +24,11 @@ use crate::library::messages::{
     LibraryMessage, PrimitiveEdit, SymbolContextSubmenuMsg, SymbolEditorMsg,
 };
 
-pub use rows::{PLACE_TOOLS, RowIcon, RowKeys, SymbolMenuRow, build_symbol_context_menu_rows};
+pub use rows::{
+    DELETE_COMMAND, FLIP_SELECTION_COMMAND, MOVE_SELECTION_COMMAND, PLACE_TOOLS,
+    ROTATE_SELECTION_COMMAND, RowIcon, SELECT_ALL_COMMAND, SymbolMenuRow,
+    build_symbol_context_menu_rows,
+};
 
 /// Fixed panel width in px, as the mockup's menu: a fixed width keeps
 /// every row's shortcut and chevron column aligned.
@@ -44,8 +48,9 @@ pub fn view_context_menu<'a>(
     keymap: &CompiledKeymap,
     i18n: &I18n,
 ) -> Option<iced::Element<'a, LibraryMessage>> {
-    let menu_state = editor.context_menu.as_ref()?;
-    let rows = build_symbol_context_menu_rows(editor.primitive(), editor.view(), &editor.selected);
+    let menu_state = editor.gui.context_menu.as_ref()?;
+    let rows =
+        build_symbol_context_menu_rows(editor.primitive(), editor.view(), &editor.gui.selected);
     let text = RowText { keymap, i18n };
     let entries = flatten(rows, menu_state.open_submenu, path, false, &text);
     Some(signex_widgets::active_bar_dropdown::view(
@@ -93,11 +98,14 @@ struct RowText<'a> {
 }
 
 impl RowText<'_> {
-    /// The key shown for `keys`; empty when the keymap binds no key.
-    fn keys(&self, keys: RowKeys) -> String {
-        match keys {
-            RowKeys::Canvas(id) => self.i18n.message_plain(id, &[]),
-            RowKeys::Command(command) => self.keymap.shortcut_label_for_id(command),
+    /// The key the active keymap binds to `command`, shown only when it is
+    /// one stroke: the symbol editor runs a row's command on that stroke
+    /// (`dispatch/input/symbol_editor_keys.rs`), not on a chord. Empty
+    /// when the keymap binds no such key.
+    fn keys(&self, command: &str) -> String {
+        match self.keymap.shown_sequence_for_id(command) {
+            Some([_]) => self.keymap.shortcut_label_for_id(command),
+            _ => String::new(),
         }
     }
 }
@@ -114,6 +122,7 @@ fn submenu_for_id(id: &str) -> Option<(SymbolContextSubmenu, SymbolContextSubmen
 fn icon_handle(icon: RowIcon) -> Handle {
     match icon {
         RowIcon::Place => ic::icon_dd_place_menu(ICON_THEME),
+        RowIcon::Move => ic::icon_dd_move_xy(ICON_THEME),
         RowIcon::Rotate => ic::icon_dd_rotate(ICON_THEME),
         RowIcon::Align => ic::icon_dd_align_menu(ICON_THEME),
         RowIcon::SelectAll => ic::icon_dd_select_all(ICON_THEME),
@@ -172,10 +181,12 @@ fn leaf_entry(
     if let Some(icon) = row.icon {
         item = item.icon(icon_handle(icon));
     }
-    if let Some(keys) = row.keys.map(|keys| text.keys(keys))
-        && !keys.is_empty()
-    {
-        item = item.shortcut(keys);
+    if let Some(command) = row.keys {
+        item = item.command(command);
+        let keys = text.keys(command);
+        if !keys.is_empty() {
+            item = item.shortcut(keys);
+        }
     }
     DropdownEntry::Item(item)
 }
@@ -184,13 +195,13 @@ fn leaf_entry(
 mod tests {
     use super::*;
     use crate::keymap::{
-        AppCommandId, ShortcutBinding, ShortcutBindingAction, ShortcutContext, ShortcutProfile,
-        ShortcutProfileKind, ShortcutTrigger,
+        AppCommandId, Platform, ShortcutBinding, ShortcutBindingAction, ShortcutContext,
+        ShortcutProfile, ShortcutProfileKind, ShortcutProfileSet, ShortcutTrigger,
     };
+    use crate::library::editor::symbol::state::{PartView, SymbolSelection};
 
-    /// A keymap that binds `delete_selection` to `trigger`, or nothing.
-    fn keymap(trigger: Option<&str>) -> CompiledKeymap {
-        let action = ShortcutBindingAction::Command(AppCommandId::new("delete_selection").unwrap());
+    /// A keymap that binds each `(command, trigger)` and nothing else.
+    fn keymap_with(bindings: &[(&str, &str)]) -> CompiledKeymap {
         CompiledKeymap::compile(&ShortcutProfile {
             id: "t".to_string(),
             name: "T".to_string(),
@@ -198,42 +209,111 @@ mod tests {
             schema_version: 1,
             description: None,
             base_profile: None,
-            bindings: trigger
-                .map(|trigger| ShortcutBinding {
-                    action,
+            bindings: bindings
+                .iter()
+                .map(|(command, trigger)| ShortcutBinding {
+                    action: ShortcutBindingAction::Command(AppCommandId::new(*command).unwrap()),
                     context: ShortcutContext::Global,
                     triggers: vec![ShortcutTrigger::parse(trigger).unwrap()],
                     platform: None,
                 })
-                .into_iter()
                 .collect(),
         })
     }
 
-    /// The Delete row shows the key the active keymap binds to Delete
-    /// Selection, and no key when the keymap binds none.
-    #[test]
-    fn the_delete_row_key_comes_from_the_keymap() {
-        let sym = signex_library::Symbol::empty("T");
-        let rows = build_symbol_context_menu_rows(
-            &sym,
-            crate::library::editor::symbol::state::PartView::normal(1),
-            &None,
-        );
-        let delete = rows.iter().find(|r| r.id == "symbol.delete").unwrap();
-        let keys = delete.keys.expect("the Delete row shows a key");
+    /// Each top-level row as (label, command, key), with a graphic selected.
+    fn shown_rows(keymap: &CompiledKeymap) -> Vec<(String, Option<&'static str>, String)> {
         let i18n = I18n::en_us();
-        let bound = keymap(Some("F4"));
+        let rows = build_symbol_context_menu_rows(
+            &signex_library::Symbol::empty("T"),
+            PartView::normal(1),
+            &Some(SymbolSelection::Graphic(0)),
+        );
         let text = RowText {
-            keymap: &bound,
+            keymap,
             i18n: &i18n,
         };
-        assert_eq!(text.keys(keys), "F4");
-        let unbound = keymap(None);
-        let text = RowText {
-            keymap: &unbound,
-            i18n: &i18n,
-        };
-        assert_eq!(text.keys(keys), "", "an unbound command shows no key");
+        flatten(rows, None, Path::new("t.snxsym"), false, &text)
+            .into_iter()
+            .filter_map(|entry| match entry {
+                DropdownEntry::Item(item) => Some((
+                    item.label,
+                    item.command_id,
+                    item.shortcut.unwrap_or_default(),
+                )),
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn key_of(rows: &[(String, Option<&'static str>, String)], label: &str) -> String {
+        rows.iter()
+            .find(|(l, ..)| l == label)
+            .unwrap_or_else(|| panic!("no {label:?} row in {rows:?}"))
+            .2
+            .clone()
+    }
+
+    /// #2602: a row shows the key the active keymap binds to its command,
+    /// so rebinding the key changes the menu, and an unbound command shows
+    /// no key.
+    #[test]
+    fn rebinding_a_key_changes_the_menu_text() {
+        let before = shown_rows(&keymap_with(&[
+            (ROTATE_SELECTION_COMMAND, "Space"),
+            (FLIP_SELECTION_COMMAND, "X"),
+            (DELETE_COMMAND, "Delete"),
+        ]));
+        assert_eq!(key_of(&before, "Flip Selection"), "X");
+        assert_eq!(key_of(&before, "Move Selection"), "", "nothing binds it");
+        let after = shown_rows(&keymap_with(&[
+            (ROTATE_SELECTION_COMMAND, "F6"),
+            (FLIP_SELECTION_COMMAND, "F7"),
+            (MOVE_SELECTION_COMMAND, "F8"),
+            (DELETE_COMMAND, "F4"),
+        ]));
+        assert_eq!(key_of(&after, "Rotate Selection"), "F6");
+        assert_eq!(key_of(&after, "Flip Selection"), "F7");
+        assert_eq!(key_of(&after, "Move Selection"), "F8");
+        assert_eq!(key_of(&after, "Delete"), "F4");
+        assert_ne!(
+            key_of(&before, "Rotate Selection"),
+            key_of(&after, "Rotate Selection")
+        );
+        let unbound = shown_rows(&keymap_with(&[]));
+        for label in ["Rotate Selection", "Flip Selection", "Select All", "Delete"] {
+            assert_eq!(key_of(&unbound, label), "", "{label}");
+        }
+    }
+
+    /// A row the keymap reaches only through a chord shows no key: the
+    /// symbol editor runs its rows on one stroke.
+    #[test]
+    fn a_chord_binding_shows_no_key() {
+        let rows = shown_rows(&keymap_with(&[(FLIP_SELECTION_COMMAND, "F X")]));
+        assert_eq!(key_of(&rows, "Flip Selection"), "");
+    }
+
+    /// #2602: Select All shows the key the keymap binds, Ctrl+A in both
+    /// built-in profiles; every keyed row names its command.
+    #[test]
+    fn select_all_shows_ctrl_a_in_the_built_in_profiles() {
+        let set = ShortcutProfileSet::built_ins().expect("the built-in profiles load");
+        for profile in set.profiles() {
+            let keymap = CompiledKeymap::compile_for(profile, Platform::Windows);
+            let rows = shown_rows(&keymap);
+            assert_eq!(key_of(&rows, "Select All"), "Ctrl+A", "{}", profile.id);
+            assert_eq!(key_of(&rows, "Flip Selection"), "X", "{}", profile.id);
+            for (label, command, keys) in &rows {
+                if let Some(id) = command {
+                    assert_eq!(
+                        *keys,
+                        keymap.shortcut_label_for_id(id),
+                        "{}: {label:?} runs {id}",
+                        profile.id
+                    );
+                }
+            }
+        }
     }
 }

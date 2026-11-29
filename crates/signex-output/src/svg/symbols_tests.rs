@@ -21,6 +21,7 @@ fn lib_text() -> LibSymbol {
         unit: 0,
         body_style: 1,
         graphic: text_graphic("+", 0.0),
+        authored_fill: None,
     });
     lib
 }
@@ -128,6 +129,7 @@ fn other_units_are_left_out_like_on_the_canvas() {
         unit: 2,
         body_style: 1,
         graphic: text_graphic("u2", 0.0),
+        authored_fill: None,
     });
     let sym = Symbol {
         unit: 1,
@@ -146,6 +148,7 @@ fn the_alternate_body_draws_the_alternate_graphics() {
         unit: 0,
         body_style: 2,
         graphic: text_graphic("&", 0.0),
+        authored_fill: None,
     });
     let texts = |sym: &Symbol| -> Vec<String> {
         emit(&lib, sym)
@@ -334,6 +337,7 @@ fn pins_stroke_at_the_symbols_library_width() {
             width: 0.254,
             fill: FillType::None,
         },
+        authored_fill: None,
     });
     lib.pins.push(signex_types::schematic::LibPin {
         unit: 0,
@@ -384,6 +388,7 @@ fn body_sheet(fill: FillType) -> SchematicSheet {
             width: 0.25,
             fill,
         },
+        authored_fill: None,
     });
     let mut sheet = SchematicSheet::default();
     sheet.lib_symbols.insert(lib.id.clone(), lib);
@@ -406,14 +411,23 @@ fn body_fills(sheet: &SchematicSheet, tint: Option<(f32, f32, f32)>) -> Vec<(f32
         ..SchematicPalette::classic()
     };
     let mut out = Vec::new();
-    push_symbol_body_fills(&mut out, sheet, &xform, &palette);
+    push_symbol_body_fills(
+        &mut out,
+        sheet,
+        &xform,
+        &palette,
+        &NotFitted::default(),
+        &mut LayerSpans::default(),
+    );
     out.iter()
         .map(|e| match e {
             SvgElement::Path { style, .. } => {
                 assert_eq!(style.stroke_rgb, None, "the fill pass draws no outline");
                 style.fill_rgb.expect("a body fill")
             }
-            SvgElement::Text { .. } => panic!("the fill pass draws no text"),
+            SvgElement::Text { .. } | SvgElement::Image { .. } => {
+                panic!("the fill pass draws no text or image")
+            }
         })
         .collect()
 }
@@ -436,8 +450,37 @@ fn a_body_with_its_own_fill_keeps_it_over_the_tint() {
         .iter()
         .filter_map(|e| match e {
             SvgElement::Path { style, .. } => Some(style.fill_rgb),
-            SvgElement::Text { .. } => None,
+            SvgElement::Text { .. } | SvgElement::Image { .. } => None,
         })
         .collect();
     assert_eq!(own, vec![Some(SchematicPalette::classic().symbol_fill)]);
+}
+
+/// #2512: a body the Symbol Editor filled with a colour prints that colour,
+/// not the theme's body fill; the SVG and the PDF share this pass.
+#[test]
+fn a_body_filled_with_a_colour_prints_that_colour() {
+    use signex_types::schematic::AuthoredFill;
+    let mut sheet = body_sheet(FillType::Background);
+    let lib = sheet.lib_symbols.get_mut("L:BODY").unwrap();
+    lib.graphics[0].authored_fill = Some(AuthoredFill::Color([255, 0, 51, 255]));
+    let lib = &sheet.lib_symbols["L:BODY"];
+    let fills: Vec<Option<(f32, f32, f32)>> = emit(lib, &sheet.symbols[0])
+        .iter()
+        .filter_map(|e| match e {
+            SvgElement::Path { style, .. } => Some(style.fill_rgb),
+            SvgElement::Text { .. } | SvgElement::Image { .. } => None,
+        })
+        .collect();
+    assert_eq!(fills, vec![Some((1.0, 0.0, 0.2))]);
+}
+
+/// #2511: a body marked No fill takes no default body fill.
+#[test]
+fn a_body_marked_no_fill_takes_no_tint() {
+    use signex_types::schematic::AuthoredFill;
+    let mut sheet = body_sheet(FillType::None);
+    let lib = sheet.lib_symbols.get_mut("L:BODY").unwrap();
+    lib.graphics[0].authored_fill = Some(AuthoredFill::NoFill);
+    assert!(body_fills(&sheet, Some((0.9, 0.9, 0.9))).is_empty());
 }

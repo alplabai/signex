@@ -8,6 +8,7 @@
 use super::ToolClickCtx;
 use crate::library::editor::footprint::sketch_dispatch::apply_sketch_edit_with_warnings;
 use crate::library::editor::footprint::sketch_mode::SketchEdit;
+use crate::library::editor::footprint::sketch_warning::ToolRefusal;
 use crate::library::editor::footprint::state::{PlacementInputKind, SketchTool, ToolPending};
 use signex_sketch::entity::{Entity, EntityKind};
 use signex_sketch::id::SketchEntityId;
@@ -505,10 +506,10 @@ fn edge_arc(editor: &mut crate::app::FootprintDocument, ctx: &ToolClickCtx) {
                     });
                 }
                 None => {
-                    editor.state.solve_warnings.push(
-                        "Edge Arc: the three picks are collinear — no arc passes through them"
-                            .into(),
-                    );
+                    editor
+                        .state
+                        .solve_warnings
+                        .push(ToolRefusal::EdgeArcCollinear.into());
                 }
             }
             editor.state.tool_pending = ToolPending::Idle;
@@ -673,7 +674,7 @@ fn tangent_arc(editor: &mut crate::app::FootprintDocument, ctx: &ToolClickCtx) {
                     editor
                         .state
                         .solve_warnings
-                        .push("Tangent Arc: no incident line found, placeholder centre".into());
+                        .push(ToolRefusal::TangentArcPlaceholder.into());
                     let mx = (first_pos.0 + end_pos.0) * 0.5;
                     let my = (first_pos.1 + end_pos.1) * 0.5;
                     let dx = end_pos.0 - first_pos.0;
@@ -738,6 +739,7 @@ fn tangent_arc(editor: &mut crate::app::FootprintDocument, ctx: &ToolClickCtx) {
                         line: line_id,
                         arc: arc_id,
                     },
+                    suppressed: false,
                 };
                 editor.with_parts(|state, primitive| {
                     apply_sketch_edit_with_warnings(

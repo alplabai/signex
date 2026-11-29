@@ -162,11 +162,12 @@ impl Signex {
     /// Drop the symbol card and the net card: the pointer is no longer on
     /// the canvas.
     pub(crate) fn clear_canvas_hover(&mut self) {
-        self.document_state.net_nav.hover.card = None;
-        self.document_state.net_nav.hover.candidate = None;
+        self.document_view.net_nav.hover.card = None;
+        self.document_view.net_nav.hover.candidate = None;
         self.interaction_state.hover_symbol_uuid = None;
         self.interaction_state.hover_started_at = None;
         self.interaction_state.hover_screen_pos = None;
+        self.ui_state.annotations.hovered_badge = None;
     }
 
     /// The part the selection is, when it is one part (its body, its
@@ -216,6 +217,12 @@ impl Signex {
         if let Some(open) = self.interaction_state.editing_text.take() {
             self.commit_text_edit(open);
         }
+        // A rich text note opens its own editor (#1114, mockup row 203).
+        if let Some(item) = self.text_edit_item(target)
+            && let Some(task) = self.open_rich_note_editor_on(item)
+        {
+            return task;
+        }
         let opened = self
             .text_edit_item(target)
             .is_some_and(|item| self.begin_text_edit(item));
@@ -260,6 +267,10 @@ impl Signex {
         &mut self,
         item: SelectedItem,
     ) -> Option<Task<Message>> {
+        // A rich text note opens its own editor (#1114, mockup row 203).
+        if let Some(task) = self.open_rich_note_editor_on(item) {
+            return Some(task);
+        }
         let item = if item.kind == SelectedKind::Symbol && self.is_active_power_port(item) {
             SelectedItem::new(item.uuid, SelectedKind::SymbolValField)
         } else {

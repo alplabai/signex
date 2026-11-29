@@ -107,6 +107,25 @@ fn project_options_opens_the_project_tab_and_is_greyed_without_a_project() {
     assert_eq!(app.document_state.tabs.len(), tabs + 1, "no Project tab");
 }
 
+/// #1291 (mockup row 206): the project's checklist opens as a document tab.
+#[test]
+fn design_checklist_opens_its_tab_and_is_greyed_without_a_project() {
+    assert!(!row_is_live(&bare_app(), "Project/Design Checklist"));
+    let mut app = one_symbol_selected();
+    open_project(&mut app, "P.snxprj");
+    app.document_state.active_path = None;
+    let tabs = app.document_state.tabs.len();
+    let _ = click(&mut app, "Project/Design Checklist");
+    let docs = &app.document_state;
+    assert_eq!(docs.tabs.len(), tabs + 1, "no Design Checklist tab");
+    assert!(
+        docs.tabs[docs.active_tab]
+            .kind
+            .as_design_checklist()
+            .is_some()
+    );
+}
+
 #[test]
 fn save_writes_the_active_schematic() {
     let dir = tempfile::tempdir().expect("tempdir");
@@ -349,4 +368,23 @@ fn fabrication_outputs_opens_its_dialog_on_a_board() {
         .as_ref()
         .expect("the dialog is open");
     assert!(state.writing.is_none() && state.outcome.is_none());
+}
+
+/// #2908: File ▸ Save Project As… is greyed with no project and opens its
+/// dialog on the open project, writing nothing.
+#[test]
+fn save_project_as_opens_its_dialog_on_the_project() {
+    let row = "File/Save Project As…";
+    assert!(!row_is_live(&bare_app(), row), "greyed with no project");
+    let mut app = bare_app();
+    open_project(&mut app, "P.snxprj");
+    assert!(row_is_live(&app, row));
+    let _ = click(&mut app, row);
+    let state = app
+        .ui_state
+        .save_project_as
+        .as_deref()
+        .expect("the dialog is open");
+    assert_eq!(state.project, app.document_state.projects[0].id);
+    assert!(state.saving.is_none());
 }

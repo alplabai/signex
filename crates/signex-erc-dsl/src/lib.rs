@@ -111,6 +111,9 @@ mod tests {
             children: HashMap::new(),
             key: None,
             harness: Default::default(),
+            images: Vec::new(),
+            class_conflicts: vec![],
+            lone_pairs: vec![],
         }
     }
 

@@ -97,7 +97,6 @@ fn rig(symbol_pins: Vec<SheetPin>, child_labels: Vec<Label>) -> Rig {
     app.document_state.tabs.push(TabInfo {
         title: "parent".to_string(),
         path: parent_path.clone(),
-        cached_document: None,
         project_id: None,
         kind: TabKind::Schematic,
     });
@@ -167,7 +166,7 @@ fn parent_pins(app: &Signex) -> Vec<String> {
 /// The entries of the sheet symbol the Properties panel shows as selected.
 fn properties_pins(app: &Signex) -> Vec<String> {
     let symbol = app
-        .document_state
+        .document_view
         .panel_ctx
         .selected_child_sheet
         .as_ref()
@@ -594,7 +593,7 @@ fn a_grandparent_sheet_is_refused_as_a_loop() {
         "mid.snxsch",
         vec![node(&dir, "parent.snxsch", Vec::new())],
     );
-    rig.app.document_state.panel_ctx.navigator.hierarchy = Some(SheetHierarchy {
+    rig.app.document_view.panel_ctx.navigator.hierarchy = Some(SheetHierarchy {
         root: Some(node(&dir, "top.snxsch", vec![mid])),
         ..Default::default()
     });

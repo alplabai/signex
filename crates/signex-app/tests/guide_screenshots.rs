@@ -174,6 +174,7 @@ fn sheet() -> SchematicSheet {
             width: 0.254,
             fill: signex_types::schematic::FillType::None,
         },
+        authored_fill: None,
     });
     lib.pins.push(pin(5.08, 90.0, "1"));
     lib.pins.push(pin(-5.08, 270.0, "2"));
@@ -255,7 +256,6 @@ fn placed_parts() -> SchematicSheet {
     app.document_state.tabs.push(TabInfo {
         title: "scratch".into(),
         path: path.clone(),
-        cached_document: None,
         project_id: None,
         kind: TabKind::Schematic,
     });
@@ -466,6 +466,7 @@ fn open_readme_project(app: &mut Signex, dir: &std::path::Path) -> PathBuf {
         schematic_design: Default::default(),
         fab_outputs: None,
         router_tool_diameter: None,
+        bom_alternates: Vec::new(),
         requirements: Default::default(),
         parameters: Default::default(),
         unknown: Default::default(),
@@ -495,6 +496,8 @@ fn render_readme_screenshots() {
     let tmp = tempfile::TempDir::new().expect("tempdir");
     let (mut app, _task) = Signex::new();
     app.ui_state.first_run_tour_open = false;
+    // The model's size is the one overlays place against (#2911).
+    app.ui_state.window_size = (WIDTH as f32, HEIGHT as f32);
     let sheet_path = open_readme_project(&mut app, tmp.path());
     let _ = app.update(Message::File(FileMsg::SchematicOpenFinished {
         path: sheet_path,
@@ -544,6 +547,8 @@ fn render_guide_screenshots() {
         return;
     };
     let (mut app, _task) = Signex::new();
+    // The model's size is the one overlays place against (#2911).
+    app.ui_state.window_size = (WIDTH as f32, HEIGHT as f32);
     shoot(&mut renderer, &app, "guide-first-run.png");
 
     app.ui_state.first_run_tour_open = false;
@@ -564,7 +569,7 @@ fn render_guide_screenshots() {
     // point at the unused-pin row (its actions show on hover), and fit the
     // canvas again after the run.
     let unused = app
-        .document_state
+        .document_view
         .panel_ctx
         .erc_diagnostics
         .iter()

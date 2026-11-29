@@ -162,7 +162,15 @@ Ratsnest, `P K` Keepout and `T D` Run DRC, Classic `C` Toggle Ratsnest, `K`
 Keepout, `F7` Run DRC and `Ctrl+M` Measure Distance (the chord profile's
 global `Ctrl+M` already measures on a board). Edit ▸ Origin ▸ Set is `E O S`
 in the chord profile and `Shift+O` in Classic, whose `E` alone is taken
-(2026-11-18). A board binding outranks a global one with the same keys, so
+(2026-11-18). In the footprint editor (the `footprint` context) both profiles
+bind `1`, `2` and `3` to the Sketch, Pads and 3D modes; Signex Standard also
+binds `Shift+R` to Renumber Pads…, which Classic leaves unbound because
+`Shift+R` is its global Rotate Clockwise (2026-11-28). The board Place tools (#2509) are `P T` Track, `P V` Via,
+`P G` Polygon Pour, `P F` Fill and `P R` Solid Region in the chord profile;
+Classic, whose `P` alone is taken, gives them the same letter with `Shift`
+(`Shift+T`, `Shift+V`, `Shift+G`) and with `Shift+Alt` where `Shift` alone
+is a global key (`Shift+Alt+F`, `Shift+Alt+R`), so none of them equals or
+prefixes another Classic binding on a board. A board binding outranks a global one with the same keys, so
 Classic's `L` and `Q` keep their sheet meaning on a sheet. `Q` sits in a
 `pcb` section of its own before the global sections, so `cycle_unit` keeps
 `Ctrl+Q` as its menu hint. A test checks that every `pcb` binding of both
@@ -263,7 +271,59 @@ The page (`preferences/keymap/`) reads top to bottom:
   current keys, a help line, a warning when a fixed app key would swallow
   the recorded keys, and Clear, Stop (Record once stopped), Cancel and OK.
   OK puts the new keys in the working copy; like every Preferences change
-  they are saved by the dialog's Apply or OK.
+  they are saved by the dialog's Apply or OK. Every keystroke while
+  recording is recorded, Esc included; only Cancel closes the recorder.
+  OK with nothing recorded (after Clear) takes the row's key away.
+- **Commands with no key** (#2495, Caner 2026-11-25): the table also lists
+  every command the active profile gives no key, built-in or from an
+  installed extension, as an Unbound row in the command's own context (the
+  one editor it acts in, else Global). A built-in command is listed when a
+  key can run it, the rule the command palette uses. In a custom profile
+  its Edit opens the same recorder, and OK adds a binding at the end of the
+  profile (`KeymapEditorModel::assign_active_trigger`), saved with the
+  profile in `keyboard_shortcuts.toml`; an extension command is saved under
+  its `ext.` id. On a built-in profile these rows have no Edit: Create
+  copies the profile first.
+
+### Key bindings from the CLI (#2495)
+
+Two catalog commands edit a custom profile without the window, for
+`signex-cli` (which needs `--save` or `--allow save` for them) or a script:
+
+- `keymap_assign command=<id> keys=<keys> profile=<id> [context=<context>]`
+  gives the command the key sequence `keys` (profile spelling, `Ctrl+Alt+Q`,
+  `P W`). `context` is a section name of the file (`global`, `schematic`,
+  `pcb`, `board_3d`, …); without it, the one editor the command acts in, else
+  `global`. The command is a catalog id or an installed extension's.
+- `keymap_clear command=<id> profile=<id> [keys=<keys>]` takes that key, or
+  every key, from the command; an extension id that is not installed is
+  accepted, so a kept binding can be cleared.
+
+Both edit the named profile with `KeymapEditorModel` (the active profile is
+not switched), write `keyboard_shortcuts.toml` through `atomic_write`, make
+the change the running keymap, and answer with JSON: `profile`, `command`,
+`keys`, `unchanged`, `file`, and `context` and `conflicts` (assign) or
+`removed` (clear). `conflicts` lists each clash the new key takes part in,
+as the page's State column marks it: its `keys`, `context`, the two
+`commands` and `reserved_by_os`. A key the command already has in that
+context is not added again and is answered `"unchanged": true`, and a clear
+that finds no key writes nothing. They are refused, with nothing written:
+
+- for a built-in profile, which stays read-only (Create copies it first);
+- while the file failed to load (#595);
+- while Preferences ▸ Keyboard shortcuts holds changes of its own or a
+  typed trigger, since Apply would then write the page's copy over the
+  command's edit ("save or discard the keyboard changes in Preferences
+  first").
+
+On a page with no changes of its own the command's edit shows at once, and
+an open recorder closes, since the rows it pointed at may have moved.
+
+In a headless `signex-cli` run, which otherwise works under a throwaway
+config root, these two commands read and write the user's own
+`keyboard_shortcuts.toml` (the one carve-out, `docs/CLI.md`), read fresh for
+each command. Import… and Export… of a profile file stay Preferences actions
+(`read_profile_file`, `write_profile_file`).
 
 The editor is backed by `KeymapEditorModel`, which exposes rows with:
 
@@ -305,11 +365,20 @@ symbol or a directive region has its first point placed (#1669).
 
 `cycle_wiring_mode` (Signex Standard profile: `Ctrl+Space`) steps how the wires that
 follow a moved part bend in a drag and in click-click move: Auto (the corner
-the rubber band picks), horizontal first, vertical first, and straight (no
-corner, any slope). Press it during the move and the ghost changes at once; the
+the rubber band picks), horizontal first, vertical first, straight (no
+corner, any slope), 45° first (a 45° leg from the wire's fixed end, then a
+straight leg to the pin) and 45° last (the 45° leg reaches the pin), then Auto
+again. Each mode bends as the wire tool's corner mode of the same shape does;
+when its route is blocked it takes the other L, or the 45° leg at the other
+end (#2516). Press it during the move and the ghost changes at once; the
 drop commits what the ghost shows. The mode holds for later moves, and the
 status bar names it while it is not Auto. Move By, align and distribute,
 position edits, rotate and mirror always use Auto (#1669).
+
+In every mode, a pin that sits on a junction of two or more wires leaves those
+wires where they are: a stub grows or shrinks from the junction to the moved
+pin, as for a pin on a wire that passes through. Only when no stub fits do the
+wires follow the pin (#2540).
 
 A key bound in the keymap runs some commands once, however long it is held:
 `cycle_wiring_mode`, the corner mode and posture keys, the grid steps
@@ -339,6 +408,12 @@ display text. Existing examples:
 
 - menu labels use `shortcut_for` in `menu_bar/mod.rs`
 - context menus use `keymap_shortcut_label` (`app/view/context_menu/items.rs`)
+- the symbol editor canvas menu shows, for each keyed row, the one-stroke
+  binding of its command (`rotate_counterclockwise`, `mirror_x`,
+  `move_selection_xy`, `select_all`, `delete_selection`), and while the main
+  window shows a symbol editor that stroke runs the row
+  (`dispatch/input/symbol_editor_keys.rs`, #2602); a held key runs it once.
+  The canvas's own `Space`, `Ctrl+A` and `Delete` keys still act first.
 
 A command the active profile does not bind, or has unbound, shows no
 shortcut hint. The hardcoded fallback text in the menu bar applies only when

@@ -111,6 +111,19 @@ impl PinPadOverride {
             footprint_pad_number: pad.into(),
         }
     }
+
+    /// The pad a symbol pin lands on: its override's pad, else the pad of its
+    /// own number; and whether an override named it. The one rule behind the
+    /// Pin Map table and the Renumber Pads preview.
+    pub fn pad_for_pin<'a>(
+        overrides: &'a [PinPadOverride],
+        pin_number: &'a str,
+    ) -> (&'a str, bool) {
+        match overrides.iter().find(|o| o.symbol_pin_number == pin_number) {
+            Some(o) => (o.footprint_pad_number.as_str(), true),
+            None => (pin_number, false),
+        }
+    }
 }
 
 /// PLM-reserved fields. Inert until Signex 365.

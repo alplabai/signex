@@ -42,7 +42,7 @@ impl Signex {
         query: &str,
     ) -> Task<Message> {
         let armed = self
-            .document_state
+            .document_view
             .search_prefs
             .set_library_search(library, query);
         search_prefs_timer(armed)
@@ -51,14 +51,14 @@ impl Signex {
     pub(crate) fn dispatch_search_prefs_message(&mut self, msg: SearchPrefsMsg) -> Task<Message> {
         match msg {
             SearchPrefsMsg::SaveDebounceElapsed(generation) => {
-                match self.document_state.search_prefs.take_if_current(generation) {
+                match self.document_view.search_prefs.take_if_current(generation) {
                     Some(write) => write_search_prefs_task(write),
                     None => Task::none(),
                 }
             }
             SearchPrefsMsg::Saved(Ok(())) => Task::none(),
             msg @ (SearchPrefsMsg::Saved(Err(_)) | SearchPrefsMsg::SaveFailedLogged) => {
-                self.document_state.search_prefs.write_failed();
+                self.document_view.search_prefs.write_failed();
                 if let SearchPrefsMsg::Saved(Err(reason)) = msg {
                     crate::diagnostics::log_error(
                         "Search box contents were not saved; retrying on the next edit or at quit",
@@ -81,7 +81,7 @@ impl Signex {
         if !self.prepare_quit() {
             return Task::none();
         }
-        for row in self.library.dirty_editors() {
+        for row in self.library.dirty_editors(&self.document_state.row_drafts) {
             crate::diagnostics::log_warning(format!(
                 "Headless session ended with unsaved changes in library row {} of {} in {}",
                 row.row_id,
@@ -109,6 +109,8 @@ impl Signex {
     /// writes), wait for the ones in flight, then run `next`.
     pub(crate) fn flush_quit_writes_then(&mut self, next: Task<Message>) -> Task<Message> {
         self.warn_owed_cascades_at_quit();
+        // A library converter must not outlive the app.
+        self.stop_library_import_at_quit();
         // The agent socket, token and registry entries go just before `next`.
         let next = self.agent_cleanup_then(next);
         // Agent journal lines queued or being written are on disk before the
@@ -119,6 +121,11 @@ impl Signex {
         let next = self.wait_for_pricing_then(next);
         // As must a library edit a worker is still writing (#893).
         let next = self.wait_for_library_writes_then(next);
+        // The Import Library dialog's staged preview or dry-run folder
+        // (#3171), once the import's worker below has finished with it.
+        let next = self.discard_import_preview_then(next);
+        // A stopped import's worker, an update's restore included (#3123).
+        let next = self.wait_for_library_import_then(next);
         // Every `background_pref_write` started so far (Save Preferences,
         // recent projects, filter presets, toggles) must land before exit
         // (#1351).
@@ -126,6 +133,8 @@ impl Signex {
         // Profile edits still queued (the machine's rules, a profile edited in
         // Preferences) are written before the process goes.
         let next = self.wait_for_profile_writes_then(next);
+        // The board views changed in the last quiet period (#2480).
+        let next = self.flush_pcb_layer_views_then(next);
         let search = self.flush_search_prefs_then(next);
         // After the document saves: a save supersedes its recovery copy, and
         // the removal that follows must finish before the process exits.
@@ -137,7 +146,7 @@ impl Signex {
     /// Write any pending search prefs now and wait for a write that is
     /// already running, then run `next` (the quit path).
     fn flush_search_prefs_then(&mut self, next: Task<Message>) -> Task<Message> {
-        let prefs = &mut self.document_state.search_prefs;
+        let prefs = &mut self.document_view.search_prefs;
         let barrier = prefs.barrier();
         let pending = prefs.flush().map(write_search_prefs_task);
         let drained = Task::perform(

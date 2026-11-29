@@ -9,6 +9,7 @@
 use crate::app::contracts::BoardOriginMsg;
 use crate::app::pcb_tools::BoardPlaceTool;
 use crate::keymap::{AppCommandId, CatalogTextExt};
+use signex_types::pcb_dimension_kind::DimensionKind;
 
 use super::CommandArgs;
 #[cfg(test)]
@@ -212,6 +213,8 @@ pub(super) fn resolve(command: &AppCommandId, args: &CommandArgs) -> Option<Mess
         "footprint_recompute_courtyard_outline" => {
             Message::Input(InputMsg::FootprintCourtyardOutlineRequested)
         }
+        "footprint_attach_step" => Message::Input(InputMsg::FootprintStepAttachRequested),
+        "footprint_renumber_pads" => Message::Input(InputMsg::FootprintRenumberRequested),
         "footprint_mode_view_3d" => {
             Message::Input(InputMsg::FootprintModeShortcut(EditorMode::View3d))
         }
@@ -226,10 +229,12 @@ pub(super) fn resolve(command: &AppCommandId, args: &CommandArgs) -> Option<Mess
         "mirror_x" => Message::Edit(EditMsg::MirrorSelectedY),
         "mirror_y" => Message::Edit(EditMsg::MirrorSelectedX),
         "flip_selection" => Message::Edit(EditMsg::FlipSelection),
-        // No part in hand: choose one in the picker (#1767).
+        // No part in hand: choose one in the picker (#1767). The board's
+        // Component tool opens the same picker under its own gate (#2505).
         "open_components_panel" | "place_symbol" => {
             Message::Library(crate::library::LibraryMessage::OpenPicker)
         }
+        "place_board_component" => board_tool(BoardPlaceTool::Component),
         "new_document" | "new_project_with_profile" => Message::Menu(MenuMessage::NewProject),
         "open_command_palette" => Message::CommandPalette(CommandPaletteMsg::Open),
         "open_document" => Message::Menu(MenuMessage::OpenProject),
@@ -296,6 +301,19 @@ pub(super) fn resolve(command: &AppCommandId, args: &CommandArgs) -> Option<Mess
         }
         // View ▸ Window ▸ Untile (#2249).
         "untile_documents" => Message::Window(WindowMsg::UntileRequested),
+        // View ▸ Window ▸ Tile Grid and the pane commands (mockup row 207).
+        "tile_windows_grid" => {
+            Message::Window(WindowMsg::TileRequested(crate::app::TileLayout::Grid))
+        }
+        "split_pane_right"
+        | "split_pane_down"
+        | "open_second_view"
+        | "move_tab_to_other_pane"
+        | "close_pane"
+        | "sync_pane_zoom"
+        | "equalize_panes" => Message::Window(WindowMsg::Pane(crate::app::PaneMsg::for_command(
+            command.as_str(),
+        )?)),
         // View ▸ Window ▸ Layouts (mockup row 166).
         "apply_layout_schematic"
         | "apply_layout_board"
@@ -314,7 +332,20 @@ pub(super) fn resolve(command: &AppCommandId, args: &CommandArgs) -> Option<Mess
         }
         "open_parameter_manager" => Message::ParameterManager(ParameterManagerMsg::Open),
         "print" => Message::PrintPreview(PrintPreviewMsg::Requested),
+        // #1295: the Parameter Manager footer's Export… and Import….
+        "export_parameters" => crate::app::parameter_io::ParameterIoMsg::ExportRequested.into(),
+        "import_parameters" => crate::app::parameter_io::ParameterIoMsg::ImportRequested.into(),
         "redo" => Message::Edit(EditMsg::Redo),
+        // #2896: the Gerber Viewer tab, as it holds; a path is the operand
+        // handler's.
+        "open_gerber_viewer" => Message::from(crate::app::GerberViewerMsg::ViewerRequested),
+        // Mockup row 193: the viewer's toolbar and Esc, as the tab sends
+        // them; operands are the operand handlers'.
+        "select_gerber_object" => Message::from(crate::app::GerberViewerMsg::SelectionCleared),
+        "flip_gerber_view" => Message::from(crate::app::GerberViewerMsg::FlipToggled),
+        "show_gerber_drills_on_top" => Message::from(crate::app::GerberViewerMsg::DrillsToggled),
+        "highlight_gerber_net" => Message::from(crate::app::GerberViewerMsg::NetHighlightToggled),
+        "show_gerber_open_menu" => Message::from(crate::app::GerberViewerMsg::OpenMenuToggled),
         // Tools ▸ Assign Footprints (#2248) and View ▸ Net Inspector (#1269).
         "assign_footprints" => Message::from(crate::app::AssignFootprintsMsg::Requested),
         "open_net_inspector" => Message::Overlay(OverlayMsg::OpenPanel(
@@ -322,6 +353,20 @@ pub(super) fn resolve(command: &AppCommandId, args: &CommandArgs) -> Option<Mess
         )),
         // Design ▸ Compile Project and View ▸ Compiled Design (#1279, #1308).
         "compile_project" => Message::from(crate::app::CompiledDesignMsg::CompileRequested),
+        // #2968: the project in view, through the operand handler; a
+        // person's regenerate lists its changes without applying them.
+        "generate_block_diagram" => Message::Project(ProjectMsg::BlockDiagramSync(
+            crate::app::BlockDiagramSyncMsg::Requested {
+                regenerate: false,
+                apply: false,
+            },
+        )),
+        "regenerate_block_diagram" => Message::Project(ProjectMsg::BlockDiagramSync(
+            crate::app::BlockDiagramSyncMsg::Requested {
+                regenerate: true,
+                apply: false,
+            },
+        )),
         "open_compiled_design" => Message::Overlay(OverlayMsg::OpenPanel(
             crate::panels::PanelKind::CompiledDesign,
         )),
@@ -345,6 +390,11 @@ pub(super) fn resolve(command: &AppCommandId, args: &CommandArgs) -> Option<Mess
         "rotate_clockwise" => Message::Edit(EditMsg::RotateSelectedClockwise),
         "rotate_counterclockwise" => Message::Edit(EditMsg::RotateSelectedCounterclockwise),
         "open_erc_dialog" => Message::Erc(ErcMsg::OpenDialog),
+        // #1288: the live ERC preference flips; with `enabled`, the operand
+        // handler sets it.
+        "toggle_live_erc" => {
+            Message::Erc(ErcMsg::Live(crate::app::handlers::erc::LiveErcMsg::Toggled))
+        }
         "repair_pin_junctions" => Message::Erc(ErcMsg::PinJunctionRepairRequested),
         // #1300: the contents sheet of the active document's project.
         "add_table_of_contents" => Message::from(crate::app::TablesMsg::TableOfContentsRequested),
@@ -355,6 +405,22 @@ pub(super) fn resolve(command: &AppCommandId, args: &CommandArgs) -> Option<Mess
                 project: None,
             }))
         }
+        // Project ▸ Design Checklist (#1291): the active document's project;
+        // from a Projects panel row, that row's project.
+        "open_design_checklist" => match &args.context.project {
+            Some(id) => Message::ContextMenu(ContextMenuMsg::ProjectTreeAction(
+                crate::app::ProjectTreeAction::OpenDesignChecklist(vec![id.clone()]),
+            )),
+            None => Message::Project(ProjectMsg::Tab(
+                crate::app::ProjectTabMsg::ChecklistOpenRequested { project: None },
+            )),
+        },
+        // The Design Notebook of the active document's project (mockup rows
+        // 195, 201, 202) and the schematic's Notebook badges (row 197).
+        "open_design_notebook" => NotebookMsg::OpenRequested { project: None }.into(),
+        "generate_design_notebook" => NotebookMsg::GenerateRequested { project: None }.into(),
+        "export_notebook_pdf" => NotebookMsg::ExportPdfRequested { project: None }.into(),
+        "toggle_notebook_badges" => NotebookMsg::BadgesToggled.into(),
         // #2399: the board's DRC results panel.
         "open_drc_panel" => Message::Overlay(OverlayMsg::OpenPanel(crate::panels::PanelKind::Drc)),
         "reannotate_board" => Message::from(crate::app::BoardReannotateMsg::Requested),
@@ -369,6 +435,8 @@ pub(super) fn resolve(command: &AppCommandId, args: &CommandArgs) -> Option<Mess
         "board_report_components" => board_report(signex_output::BoardReportKind::Components),
         "export_board_report" => Message::from(crate::app::BoardOutputMsg::CsvExportRequested),
         "export_board_pdf" => Message::from(crate::app::BoardOutputMsg::PrintRequested),
+        // #1298, #2609: Export PDF on the sheet in view, as File > Export > PDF.
+        "export_schematic_pdf" => Message::Export(crate::app::ExportMsg::PdfOpenDialog),
         // #2486: the assembly drawings as SVG; one drawing opens Board Print /
         // PDF on the assembly set of its `side`.
         "export_assembly_svg" => Message::from(crate::app::BoardOutputMsg::SvgExportRequested),
@@ -378,6 +446,14 @@ pub(super) fn resolve(command: &AppCommandId, args: &CommandArgs) -> Option<Mess
             ))
         }
         "export_board_step" => Message::from(crate::app::BoardOutputMsg::StepExportRequested),
+        // #1299: the PNG pages and an Export Job, each through its picker.
+        "export_sheet_png" => Message::from(crate::app::OutputJobMsg::PngRequested),
+        "run_output_job" => Message::from(crate::app::OutputJobMsg::RunRequested),
+        // Mockup row 114: View ▸ Panels ▸ Export Jobs and New Export Job.
+        "open_output_job" => Message::from(crate::app::OutputJobMsg::OpenRequested),
+        "new_output_job" => Message::from(crate::app::OutputJobMsg::NewRequested),
+        // #2796: the diagram in view (or one picked), then the SVG or PDF file.
+        "export_block_diagram" => Message::from(crate::app::BlockDiagramExportMsg::Requested),
         // #2410: Tools ▸ Panelize Board and Remove Panel, on the board in view.
         "panelize_board" => Message::from(crate::app::BoardPanelMsg::PanelizeRequested),
         "remove_board_panel" => Message::from(crate::app::BoardPanelMsg::RemoveRequested),
@@ -385,6 +461,12 @@ pub(super) fn resolve(command: &AppCommandId, args: &CommandArgs) -> Option<Mess
         "save_document" => Message::File(FileMsg::Save),
         "save_document_as" => Message::Menu(MenuMessage::SaveAs),
         "save_all" => Message::Menu(MenuMessage::SaveAll),
+        // #2908: the dialog on the active document's project.
+        "save_project_as" => {
+            Message::from(crate::app::SaveProjectAsMsg::Requested { project: None })
+        }
+        // #3117: the Import Library dialog.
+        "import_library" => crate::library::import_dialog::requested_message(),
         "select_all" => Message::Selection(selection_request::SelectionRequest::SelectAll),
         // An alias of `select_connection`, the Active Bar's Select > Connection (#1668).
         "select_expand_connection" => {
@@ -421,11 +503,20 @@ pub(super) fn resolve(command: &AppCommandId, args: &CommandArgs) -> Option<Mess
         // their copper came to.
         "repour_selected" => Message::Pcb(PcbMsg::RepourRequested { selected: true }),
         "repour_all" => Message::Pcb(PcbMsg::RepourRequested { selected: false }),
+        // #2506: clear the copper of the selected pours until Repour.
+        "unfill_selected" => Message::Pcb(PcbMsg::UnfillRequested),
         "place_board_keepout" => board_tool(BoardPlaceTool::Keepout),
         // #2457: Place ▸ Room and Design ▸ Rooms ▸ Create Rooms from Sheets.
         "place_board_room" => board_tool(BoardPlaceTool::Room),
         "create_rooms_from_sheets" => Message::Pcb(PcbMsg::CreateRooms(
             crate::app::rooms::CreateRoomsMsg::Requested,
+        )),
+        // #2457, #2941: translated to their operand handlers.
+        "arrange_in_room" => Message::Pcb(PcbMsg::RoomTool(
+            crate::app::rooms::RoomToolMsg::ArrangeRequested,
+        )),
+        "auto_place" => Message::Pcb(PcbMsg::RoomTool(
+            crate::app::rooms::RoomToolMsg::AutoPlaceRequested,
         )),
         "place_board_route" => board_tool(BoardPlaceTool::InteractiveRouting),
         // #2424: the Graphics tools.
@@ -445,7 +536,17 @@ pub(super) fn resolve(command: &AppCommandId, args: &CommandArgs) -> Option<Mess
         "place_board_pad" => board_tool(BoardPlaceTool::Pad),
         "place_board_arc" => board_tool(BoardPlaceTool::Arc),
         "place_board_string" => board_tool(BoardPlaceTool::TextString),
-        "place_board_dimension" => board_tool(BoardPlaceTool::Dimension),
+        // #2507: one tool per dimension kind.
+        "place_board_dimension" => board_tool(BoardPlaceTool::Dimension(DimensionKind::Aligned)),
+        "place_board_dimension_horizontal" => {
+            board_tool(BoardPlaceTool::Dimension(DimensionKind::Horizontal))
+        }
+        "place_board_dimension_vertical" => {
+            board_tool(BoardPlaceTool::Dimension(DimensionKind::Vertical))
+        }
+        "place_board_dimension_radial" => {
+            board_tool(BoardPlaceTool::Dimension(DimensionKind::Radial))
+        }
         "cycle_arc_mode" => Message::Pcb(PcbMsg::ArcModeStepped),
         "change_footprint" => Message::Pcb(PcbMsg::FootprintSwap(
             crate::app::FootprintSwapMsg::Requested,
@@ -460,6 +561,11 @@ pub(super) fn resolve(command: &AppCommandId, args: &CommandArgs) -> Option<Mess
             crate::panels::PanelMsg::PcbPanel(crate::panels::PcbPanelMsg::Polygons(
                 crate::panels::PolygonMsg::ManagerOpened,
             )),
+        )),
+        // #2797, mockup row 107: the Length Matching tab, the message its
+        // dock panel's Open as tab sends too.
+        "length_matching" => Message::Dock(crate::dock::DockMessage::Panel(
+            crate::panels::PanelMsg::LengthMatching(crate::panels::LengthMatchingMsg::TabOpened),
         )),
         "lock_board_items" => Message::Pcb(PcbMsg::LockRequested { locked: true }),
         "unlock_board_items" => Message::Pcb(PcbMsg::LockRequested { locked: false }),
@@ -484,6 +590,8 @@ pub(super) fn resolve(command: &AppCommandId, args: &CommandArgs) -> Option<Mess
         // #2410: the two pads selected on the board name the pins or gates.
         "swap_pins" => part_swap(signex_engine::pcb::pad_swap::SwapKind::Pins),
         "swap_gates" => part_swap(signex_engine::pcb::pad_swap::SwapKind::Gates),
+        "swap_schematic_pins" => Message::from(crate::app::SheetSwapMsg::PinsRequested),
+        "swap_schematic_gates" => Message::from(crate::app::SheetSwapMsg::GatesRequested),
         "save_board_reuse_block" => {
             Message::Pcb(PcbMsg::ReuseBlock(crate::app::ReuseBlockMsg::SaveRequested))
         }
@@ -514,6 +622,8 @@ pub(super) fn resolve(command: &AppCommandId, args: &CommandArgs) -> Option<Mess
         "view_rotate_ccw" => view_turn(ViewRotationMsg::TurnedBy(-90.0)),
         "view_rotate_180" => view_turn(ViewRotationMsg::TurnedBy(180.0)),
         "view_rotate_reset" => view_turn(ViewRotationMsg::AngleSet(0.0)),
+        // Mockup row 194: rotation 0°, Flip off, Fit.
+        "home_view" => Message::Ui(UiMsg::HomeViewRequested),
         "toggle_layers_panel" => {
             Message::Overlay(OverlayMsg::PanelToggled(crate::panels::PanelKind::Layers))
         }
@@ -532,6 +642,8 @@ pub(super) fn resolve(command: &AppCommandId, args: &CommandArgs) -> Option<Mess
         "compare_board_with_schematic" => Message::from(crate::app::CompareBoardMsg::Requested),
         "back_annotate_schematics" => Message::from(crate::app::BackAnnotateMsg::Requested),
         "new_pcb_document" => Message::UpdatePcb(UpdatePcbMsg::NewPcbRequested(None)),
+        // #2796: an empty block diagram named after the project, unsaved.
+        "new_block_diagram" => Message::from(crate::app::BlockDiagramMsg::NewRequested),
         // #2232: the setup dialogs; a headless run with `profile` makes the
         // document through `run_operands` instead.
         "new_schematic_sheet" => Message::from(crate::app::DocumentSetupMsg::OpenRequested {
@@ -576,6 +688,9 @@ pub(super) fn resolve(command: &AppCommandId, args: &CommandArgs) -> Option<Mess
         }),
         "place_design_block" => extras(PlacementExtrasMsg::DesignBlockRequested),
         "import_graphics" => extras(PlacementExtrasMsg::ImportGraphicsRequested),
+        // #1283: the snippets dialog, and the selection saved as a snippet.
+        "place_snippet" => extras(PlacementExtrasMsg::SnippetRequested),
+        "save_snippet" => extras(PlacementExtrasMsg::SnippetSaveRequested),
         // BRIDGE_ARMS_END — `tests::match_block` scans for command-id
         // literals up to this marker and no further. Everything below is
         // fallthrough machinery whose own string literals must not be
@@ -1037,6 +1152,18 @@ mod tests {
         ));
     }
 
+    /// #3132: Tools ▸ Attach STEP Model… reaches the footprint editor's STEP
+    /// file dialog.
+    #[test]
+    fn attach_step_command_resolves_to_the_footprint_message() {
+        let command = AppCommandId::new("footprint_attach_step").expect("a catalog id is valid");
+        assert!(is_dispatchable(&command));
+        assert!(matches!(
+            core_to_message(&command, &CommandArgs::none()),
+            Some(Message::Input(InputMsg::FootprintStepAttachRequested))
+        ));
+    }
+
     /// Mockup row 175: the 3D view toolbar's Flip, lighting and screenshot
     /// buttons as commands reach the 3D view's own requests.
     #[test]
@@ -1230,7 +1357,6 @@ mod tests {
         app.document_state.tabs.push(crate::app::TabInfo {
             title: "vertex".to_string(),
             path: path.clone(),
-            cached_document: None,
             project_id: None,
             kind: crate::app::TabKind::Schematic,
         });
@@ -1370,6 +1496,28 @@ mod tests {
         ));
     }
 
+    /// #1295 - the palette's Export… and Import… of the Parameter Manager
+    /// reach the same messages as its footer buttons.
+    #[test]
+    fn export_and_import_parameters_resolve_to_the_footer_messages() {
+        use crate::app::parameter_io::ParameterIoMsg;
+        let export = AppCommandId::new("export_parameters").unwrap();
+        let import = AppCommandId::new("import_parameters").unwrap();
+        assert!(is_dispatchable(&export) && is_dispatchable(&import));
+        assert!(matches!(
+            resolve(&export, &CommandArgs::none()),
+            Some(Message::ParameterManager(ParameterManagerMsg::Io(
+                ParameterIoMsg::ExportRequested
+            )))
+        ));
+        assert!(matches!(
+            resolve(&import, &CommandArgs::none()),
+            Some(Message::ParameterManager(ParameterManagerMsg::Io(
+                ParameterIoMsg::ImportRequested
+            )))
+        ));
+    }
+
     /// #103 - ids that gained an existing handler resolve; the rest of the
     /// pinned set stays unresolved.
     #[test]
@@ -1432,7 +1580,8 @@ mod tests {
     }
 
     /// #1669 - `cycle_wiring_mode` resolves to its tool message and steps the
-    /// drag wiring mode through all four and back to auto.
+    /// drag wiring mode through all six (the 45° two since #2516) and back
+    /// to auto.
     #[test]
     fn cycle_wiring_mode_resolves_and_cycles_the_drag_wiring_mode() {
         use signex_types::corner::DragWiringMode;
@@ -1444,7 +1593,7 @@ mod tests {
         let (mut app, _task) = Signex::new();
         assert_eq!(app.interaction_state.drag_wiring, DragWiringMode::Auto);
         let mut seen = Vec::new();
-        for _ in 0..4 {
+        for _ in 0..6 {
             let _ = app.dispatch_command(&cmd, CommandArgs::none(), None);
             seen.push(app.interaction_state.drag_wiring);
         }
@@ -1454,6 +1603,8 @@ mod tests {
                 DragWiringMode::HorizontalFirst,
                 DragWiringMode::VerticalFirst,
                 DragWiringMode::Straight,
+                DragWiringMode::Angle45Start,
+                DragWiringMode::Angle45End,
                 DragWiringMode::Auto
             ]
         );

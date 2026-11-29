@@ -194,6 +194,9 @@ mod pcb_drag_follow;
 // #2364: a component placed from the Components panel onto a board.
 #[path = "regression/board_part_place.rs"]
 mod board_part_place;
+// #2505: Place ▸ Component on a board opens the part picker.
+#[path = "regression/board_place_component.rs"]
+mod board_place_component;
 // #1312 PR 1: board designators in Properties and Re-Annotate Board.
 #[path = "regression/board_designators.rs"]
 mod board_designators;
@@ -234,6 +237,10 @@ mod board_pour_text_dimension_panel;
 // Properties, each one undo step and saved with the board.
 #[path = "regression/board_dimension_settings.rs"]
 mod board_dimension_settings;
+// #2507: aligned, linear and radial dimensions; a radial one follows its
+// arc in the same undo step.
+#[path = "regression/board_dimension_kinds.rs"]
+mod board_dimension_kinds;
 // #1312 PR 2: Back Annotate.
 #[path = "regression/back_annotate.rs"]
 mod back_annotate;
@@ -342,6 +349,9 @@ mod footprint_pad_fields_persist;
 // Mockup row 126: the keepout layer and the sketch pad expansions of the role sub-forms.
 #[path = "regression/footprint_role_subforms.rs"]
 mod footprint_role_subforms;
+// #2598 — a footprint sketch pour's Corners and Corner size.
+#[path = "regression/footprint_pour_corners.rs"]
+mod footprint_pour_corners;
 // #2242 — a trapezoid delta without copper is named when the file opens.
 #[path = "regression/footprint_trapezoid_warning.rs"]
 mod footprint_trapezoid_warning;
@@ -453,6 +463,11 @@ mod cross_sheet_multiple_names;
 #[path = "regression/cross_probe.rs"]
 mod cross_probe;
 
+// #2907 — nets (wires, labels, sheet entries, pads, tracks, vias, copper
+// zones) cross probe both ways, undocked windows included.
+#[path = "regression/cross_probe_nets.rs"]
+mod cross_probe_nets;
+
 // #2232 — New PCB / New Schematic setup dialogs and saved profiles.
 #[path = "regression/document_setup.rs"]
 mod document_setup;
@@ -508,6 +523,8 @@ mod newer_minor_read_only;
 mod number_schematic_sheets;
 #[path = "regression/primitive_container_merge.rs"]
 mod primitive_container_merge;
+#[path = "regression/primitive_disk_conflict.rs"]
+mod primitive_disk_conflict;
 #[path = "regression/primitive_save_cascade.rs"]
 mod primitive_save_cascade;
 #[path = "regression/reload_and_switch_state.rs"]
@@ -558,6 +575,8 @@ mod library_place_footprint;
 mod library_place_symbol;
 #[path = "regression/library_place_ui.rs"]
 mod library_place_ui;
+#[path = "regression/library_place_value.rs"]
+mod library_place_value;
 #[path = "regression/library_stock_copy.rs"]
 mod library_stock_copy;
 #[path = "regression/library_stock_editable.rs"]
@@ -566,6 +585,9 @@ mod library_stock_editable;
 mod library_stock_place;
 #[path = "regression/library_symbol_delete_closed.rs"]
 mod library_symbol_delete_closed;
+// #2572 — an in-use symbol Delete counts the rows and re-binds them.
+#[path = "regression/library_symbol_delete_rebind.rs"]
+mod library_symbol_delete_rebind;
 #[path = "regression/library_symbol_drift.rs"]
 mod library_symbol_drift;
 #[path = "regression/library_symbol_missing.rs"]
@@ -897,6 +919,9 @@ mod sketch_parameters;
 // mockup row 187 / mockup row 191: the sketch canvas's pattern values and instance suppression.
 #[path = "regression/sketch_canvas_values.rs"]
 mod sketch_canvas_values;
+// #2688: a linear pattern's Mask field, as a polar pattern's.
+#[path = "regression/sketch_linear_mask.rs"]
+mod sketch_linear_mask;
 // #2518 / Graphite mockup row 179: a board sketch snaps to the board under it; Snap ▾
 // board rows turn that off without an undo step.
 #[path = "regression/sketch_snap_board.rs"]
@@ -937,3 +962,7 @@ mod board_sketch_router;
 // the 3D toggle that returns to the mode it came from.
 #[path = "regression/editor_mode_switch.rs"]
 mod editor_mode_switch;
+// #2596: a footprint pattern switches kind with its count, and the
+// instances that keep a place keep their skips and overrides.
+#[path = "regression/pattern_kind_switch.rs"]
+mod pattern_kind_switch;

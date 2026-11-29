@@ -42,7 +42,6 @@ fn fixture(stem: &str, count: usize) -> (Signex, PathBuf, TempDir) {
     app.document_state.tabs.push(TabInfo {
         title: stem.into(),
         path: path.clone(),
-        cached_document: None,
         project_id: None,
         kind: TabKind::FootprintEditor(path.clone()),
     });
@@ -326,6 +325,72 @@ fn flip_mirrors_every_mirror_sensitive_field_of_every_selected_pad() {
     }
 }
 
+/// #2858: negating 0° gave `-0.0`, which the panel showed as `-0`, so
+/// pressing Flip on a through-hole pad at 0° toggled `0` / `-0` and
+/// nothing else. Every mirrored zero stays a positive zero; 90° still
+/// becomes 270°.
+#[test]
+fn flipping_a_pad_at_zero_keeps_every_zero_positive() {
+    use signex_library::PadShape;
+
+    let (mut app, path, _tmp) = fixture("flip-zero", 2);
+    {
+        let editor = app.document_state.footprint_editors.get_mut(&path).unwrap();
+        editor.state.selected_pad = Some(0);
+        editor.state.selected_pads_extra = vec![1];
+        let [zero, ninety] = &mut editor.state.pads[..] else {
+            panic!("two pads");
+        };
+        zero.rotation_deg = 0.0;
+        zero.hole_rotation_deg = Some(0.0);
+        zero.copper_offset_x_mm = Some(0.0);
+        zero.shape = PadShape::Trapezoid { delta: [0.0, 0.0] };
+        ninety.rotation_deg = 90.0;
+        ninety.hole_rotation_deg = Some(360.0);
+    }
+
+    for press in 1..=2 {
+        dispatch(&mut app, &path, FootprintEditorMsg::ActiveBarFlipSelection);
+        let pads = &app.document_state.footprint_editors[&path].state.pads;
+        let zero = &pads[0];
+        assert_eq!(zero.rotation_deg, 0.0, "press {press}");
+        assert!(
+            zero.rotation_deg.is_sign_positive(),
+            "press {press}: rotation is -0"
+        );
+        let hole = zero.hole_rotation_deg.expect("hole rotation kept");
+        assert!(
+            hole == 0.0 && hole.is_sign_positive(),
+            "press {press}: hole rotation {hole:?}"
+        );
+        let offset = zero.copper_offset_x_mm.expect("offset kept");
+        assert!(
+            offset == 0.0 && offset.is_sign_positive(),
+            "press {press}: offset {offset:?}"
+        );
+        match zero.shape {
+            PadShape::Trapezoid { delta } => {
+                assert!(
+                    delta[1].is_sign_positive(),
+                    "press {press}: delta {delta:?}"
+                )
+            }
+            ref other => panic!("press {press}: shape changed to {other:?}"),
+        }
+        let ninety = &pads[1];
+        let want = if press == 1 { 270.0 } else { 90.0 };
+        assert_eq!(
+            ninety.rotation_deg, want,
+            "press {press}: a non-zero angle still mirrors"
+        );
+        let hole = ninety.hole_rotation_deg.expect("hole rotation kept");
+        assert!(
+            hole == 0.0 && hole.is_sign_positive(),
+            "press {press}: 360° hole {hole:?}"
+        );
+    }
+}
+
 /// The rotate arm mutated `rotation_deg` and called only
 /// `sync_pads_to_primitive`, which writes `fp.pads` + the attribute
 /// mirror and never repositions `corner_entity_ids`. The corner
@@ -429,7 +494,6 @@ fn sketched_pad_fixture(stem: &str, size_mm: (f64, f64)) -> (Signex, PathBuf) {
     app.document_state.tabs.push(TabInfo {
         title: stem.into(),
         path: path.clone(),
-        cached_document: None,
         project_id: None,
         kind: TabKind::FootprintEditor(path.clone()),
     });
@@ -543,7 +607,6 @@ fn sketch_edge_drag_resizes_a_rotated_pad() {
     app.document_state.tabs.push(TabInfo {
         title: "rotated-line-drag".into(),
         path: path.clone(),
-        cached_document: None,
         project_id: None,
         kind: TabKind::FootprintEditor(path.clone()),
     });

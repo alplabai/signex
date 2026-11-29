@@ -27,15 +27,20 @@ impl Signex {
                 // A page tab: "<project> — Project" (docs/PROJECT_TAB.md,
                 // "Page tabs").
                 let title = self.page_tab_title(&kind).unwrap_or_default();
-                self.document_state.project_tabs.entry(id).or_default();
+                self.document_view.project_tabs.entry(id).or_default();
                 self.document_state.tabs.push(TabInfo {
                     title,
                     path,
-                    cached_document: None,
                     project_id: Some(id),
                     kind,
                 });
-                self.document_state.tabs.len() - 1
+                // A tab pinned before it was closed reopens first.
+                self.keep_pinned_tabs_first();
+                self.document_state
+                    .tabs
+                    .iter()
+                    .position(|tab| tab.kind.as_project() == Some(id))
+                    .unwrap_or(self.document_state.tabs.len() - 1)
             }
         };
         if idx != self.document_state.active_tab || existing.is_none() {

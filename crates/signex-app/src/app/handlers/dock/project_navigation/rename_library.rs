@@ -353,7 +353,7 @@ impl Signex {
                     "Library rename rollback failed",
                     &anyhow::anyhow!("{}", detail.render_en_us()),
                 );
-                self.document_state.error_notice = Some(ErrorNotice::rename_failed(detail));
+                self.document_view.error_notice = Some(ErrorNotice::rename_failed(detail));
             }
         }
     }
@@ -434,7 +434,7 @@ impl Signex {
             "Library rename failed",
             &anyhow::anyhow!("{reason} ({name})"),
         );
-        self.document_state.error_notice = Some(ErrorNotice::rename_failed(detail));
+        self.document_view.error_notice = Some(ErrorNotice::rename_failed(detail));
     }
 
     /// Re-point the mounted library, the project entry and every open
@@ -478,7 +478,7 @@ impl Signex {
         };
 
         self.library
-            .relocate_library(old_path, new_path)
+            .relocate_library_with_drafts(old_path, new_path, &mut self.document_state.row_drafts)
             .map_err(|e| format!("the mounted library could not follow the rename: {e}"))?;
 
         for idx in entry_idxs {
@@ -539,9 +539,13 @@ impl Signex {
             .file_stem()
             .and_then(|s| s.to_str())
             .map(str::to_string);
+        let mut moved_boards = Vec::new();
         for tab in self.document_state.tabs.iter_mut() {
             if let Some(moved) = rebase_path(&tab.path, old_path, new_path) {
                 let is_library_tab = tab.path == old_path;
+                if matches!(tab.kind, crate::app::TabKind::Pcb) {
+                    moved_boards.push((tab.path.clone(), moved.clone()));
+                }
                 tab.path = moved;
                 if let (true, Some(title)) = (is_library_tab, &new_title) {
                     tab.title = title.clone();
@@ -560,6 +564,10 @@ impl Signex {
                 }
                 _ => {}
             }
+        }
+        // A PCB tab under the library moved above; its board follows it.
+        for (from, to) in moved_boards {
+            self.document_state.rekey_open_pcb_board(&from, &to);
         }
         let moved_dirty: Vec<(PathBuf, PathBuf)> = self
             .document_state

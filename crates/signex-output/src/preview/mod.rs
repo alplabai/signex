@@ -15,8 +15,10 @@ use crate::expression::build_expression_tables;
 use crate::pdf::PdfOptions;
 use crate::pdf::page_range::preview_page_indices;
 
+mod png;
 mod rasterize;
 
+pub use png::{SheetPng, encode_png, png_resolution_capped};
 pub use rasterize::{MAX_PREVIEW_EDGE_PX, preview_raster_size};
 
 pub struct PreviewRasterizer;
@@ -110,7 +112,9 @@ impl PreviewRasterizer {
         if wanted.is_empty() {
             return Vec::new();
         }
-        let expr_tables = build_expression_tables(&ctx.sheets, ctx.netlist.as_ref());
+        let expr_tables = build_expression_tables(&ctx.sheets, ctx.netlist.as_ref())
+            .with_placed_fits(ctx, opts.pdf.variant.as_deref(), opts.pdf.draw_not_fitted)
+            .with_drawn_values(ctx, opts.pdf.variant.as_deref());
         wanted
             .into_iter()
             .filter_map(|(pos, sheet)| {

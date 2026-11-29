@@ -49,6 +49,8 @@ define_ids! {
     FAB_OUTPUTS_NOTHING_SELECTED = "fab-outputs-nothing-selected";
     FAB_OUTPUTS_BAD_NAME = "fab-outputs-bad-name";
     FAB_OUTPUTS_NO_OUTLINE = "fab-outputs-no-outline";
+    FAB_OUTPUTS_GERBER_UNKNOWN_LAYERS = "fab-outputs-gerber-unknown-layers";
+    FAB_OUTPUTS_GERBER_FORMAT_NARROW = "fab-outputs-gerber-format-narrow";
     FAB_OUTPUTS_WRITE_FAILED = "fab-outputs-write-failed";
     FAB_OUTPUTS_PANEL = "fab-outputs-panel";
     FAB_OUTPUTS_PANEL_REFUSED = "fab-outputs-panel-refused";
@@ -62,4 +64,7 @@ define_ids! {
     FAB_OUTPUTS_NOTE_MODEL_UNREAD = "fab-outputs-note-model-unread";
     FAB_OUTPUTS_NOTE_CHARS = "fab-outputs-note-chars";
     FAB_OUTPUTS_STALE = "fab-outputs-stale";
+    FAB_OUTPUTS_COMMAND_NO_PATH = "fab-outputs-command-no-path";
+    FAB_OUTPUTS_COMMAND_BAD_KIND = "fab-outputs-command-bad-kind";
+    FAB_OUTPUTS_COMMAND_NO_KIND = "fab-outputs-command-no-kind";
 }

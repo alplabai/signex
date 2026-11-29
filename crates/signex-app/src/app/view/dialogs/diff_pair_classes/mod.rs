@@ -1,9 +1,9 @@
 //! The Differential Pair Classes dialog (#1282): the class list on the
 //! left (each row with Rename, Duplicate and Delete), the selected class on
 //! the right (name, impedance, width and gap, the read-only skew and
-//! uncoupled limits that live in the Rules tab, a board-style preview, the
-//! pairs that use it and the suffix pairing), Cancel / OK below. State and
-//! rules: `app/diff_pair_classes/`.
+//! uncoupled limits that live in the Rules tab, a board-style preview whose
+//! values are edited on it too, the pairs that use it and the suffix
+//! pairing), Cancel / OK below. State and rules: `app/diff_pair_classes/`.
 
 mod preview;
 
@@ -65,7 +65,7 @@ impl Signex {
         let Some(state) = self.ui_state.diff_pair_classes.as_deref() else {
             return container(Space::new()).boxed();
         };
-        let tokens = &self.document_state.panel_ctx.tokens;
+        let tokens = &self.document_view.panel_ctx.tokens;
         let i18n = self.ui_state.i18n.as_ref();
         let cancel = Some(dpc(DiffPairClassesMsg::CancelRequested));
         let pairs = state.members.len() as u32;
@@ -172,6 +172,12 @@ fn class_list<'a>(
     let mut list = Column::new().spacing(SP.xs);
     for (index, class) in state.classes.iter().enumerate() {
         let selected = index == state.selected;
+        // The selected class is on the `selected` fill: its text takes its inks.
+        let (ink, muted) = if selected {
+            (r.selected_ink, r.selected_ink_muted)
+        } else {
+            (ink, muted)
+        };
         let count = state.pair_count(index) as u32;
         let name = column![
             text(signex_i18n::UserText::new(class.name.clone()))
@@ -201,7 +207,7 @@ fn class_list<'a>(
             .style(crate::panels::form_look::ghost_button),
         ]
         .align_y(iced::Alignment::Center);
-        let tint = r.accent_soft;
+        let tint = r.selected;
         list = list.push(
             container(row_line)
                 .width(Length::Fill)
@@ -371,7 +377,7 @@ fn group<'a>(label: signex_i18n::Localized, tokens: &ThemeTokens) -> Element<'a,
 /// the suffix pairing.
 fn class_form<'a>(
     state: &'a DiffPairClassesState,
-    i18n: &I18n,
+    i18n: &'a I18n,
     tokens: &ThemeTokens,
 ) -> Element<'a, Message> {
     let muted = ti(tokens.text_secondary);
@@ -517,7 +523,7 @@ fn class_form<'a>(
             muted,
         ))
         .push(row![Space::new().width(Length::Fixed(LABEL_W + SP.m)), link].boxed())
-        .push(preview::preview(class, i18n))
+        .push(preview::preview(state, class, i18n, tokens))
         .push(group(t!(i18n, ids::DIALOG_DPC_MEMBERS), tokens))
         .push(members.boxed())
         .push(group(t!(i18n, ids::DIALOG_DPC_PAIRING), tokens))

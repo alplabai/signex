@@ -29,6 +29,7 @@ fn equal_length_residual_zero_on_equal_lines() {
     let cstr = Constraint {
         id: ConstraintId::new(),
         kind: ConstraintKind::EqualLength { l1, l2 },
+        suppressed: false,
     };
     let r = residual(
         &cstr,
@@ -56,6 +57,7 @@ fn equal_length_residual_nonzero_when_mismatched() {
     let cstr = Constraint {
         id: ConstraintId::new(),
         kind: ConstraintKind::EqualLength { l1, l2 },
+        suppressed: false,
     };
     let r = residual(
         &cstr,
@@ -83,6 +85,7 @@ fn equal_radius_zero_on_two_equal_circles() {
     let cstr = Constraint {
         id: ConstraintId::new(),
         kind: ConstraintKind::EqualRadius { e1, e2 },
+        suppressed: false,
     };
     let r = residual(
         &cstr,
@@ -115,6 +118,7 @@ fn equal_radius_zero_on_two_equal_arcs() {
     let cstr = Constraint {
         id: ConstraintId::new(),
         kind: ConstraintKind::EqualRadius { e1, e2 },
+        suppressed: false,
     };
     let r = residual(
         &cstr,
@@ -147,6 +151,7 @@ fn equal_radius_zero_on_circle_and_arc_combo() {
             e1: circle,
             e2: arc,
         },
+        suppressed: false,
     };
     let r = residual(
         &cstr,
@@ -172,6 +177,7 @@ fn equal_radius_nonzero_on_mismatched_radii() {
     let cstr = Constraint {
         id: ConstraintId::new(),
         kind: ConstraintKind::EqualRadius { e1, e2 },
+        suppressed: false,
     };
     let r = residual(
         &cstr,
@@ -204,6 +210,7 @@ fn tangent_line_arc_zero_on_horizontal_line_above_centre() {
     let cstr = Constraint {
         id: ConstraintId::new(),
         kind: ConstraintKind::TangentLineArc { line, arc },
+        suppressed: false,
     };
     let r = residual(
         &cstr,
@@ -234,6 +241,7 @@ fn tangent_line_arc_zero_on_horizontal_line_below_centre() {
     let cstr = Constraint {
         id: ConstraintId::new(),
         kind: ConstraintKind::TangentLineArc { line, arc },
+        suppressed: false,
     };
     let r = residual(
         &cstr,
@@ -263,6 +271,7 @@ fn tangent_line_arc_nonzero_on_non_tangent_line() {
     let cstr = Constraint {
         id: ConstraintId::new(),
         kind: ConstraintKind::TangentLineArc { line, arc },
+        suppressed: false,
     };
     let r = residual(
         &cstr,
@@ -300,6 +309,7 @@ fn tangent_arc_arc_external_zero_when_distance_equals_sum() {
             a2,
             internal: false,
         },
+        suppressed: false,
     };
     let r = residual(
         &cstr,
@@ -335,6 +345,7 @@ fn tangent_arc_arc_internal_zero_when_distance_equals_diff() {
             a2,
             internal: true,
         },
+        suppressed: false,
     };
     let r = residual(
         &cstr,
@@ -369,6 +380,7 @@ fn tangent_arc_arc_external_nonzero_on_mismatched_setup() {
             a2,
             internal: false,
         },
+        suppressed: false,
     };
     let r = residual(
         &cstr,
@@ -404,6 +416,7 @@ fn tangent_arc_arc_internal_nonzero_on_mismatched_setup() {
             a2,
             internal: true,
         },
+        suppressed: false,
     };
     let r = residual(
         &cstr,
@@ -453,6 +466,7 @@ fn residual_count_is_one_for_all_task_2_6_kinds() {
         let c = Constraint {
             id: ConstraintId::new(),
             kind: kind.clone(),
+            suppressed: false,
         };
         let r = residual(&c, &packed.vector, &packed.index, &s.data, &empty_params()).unwrap();
         assert_eq!(

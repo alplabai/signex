@@ -179,6 +179,9 @@ editors-component-column-manufacturer = MANUFACTURER
 # Manufacturer part number.
 editors-component-column-mpn = MPN
 editors-component-column-notes = NOTES
+# An alternate's units in stock and its maker's lifecycle (#3046).
+editors-component-column-stock = STOCK
+editors-component-column-lifecycle = LIFECYCLE
 editors-component-column-distributor = DISTRIBUTOR
 # The distributor's stock-keeping unit number.
 editors-component-column-sku = SKU
@@ -457,31 +460,39 @@ editors-fp-props-grid-display = Display
 editors-fp-props-grid-lines = Lines
 editors-fp-props-grid-dots = Dots
 editors-fp-props-grid-hidden = Hidden
-# Opens the Grid Properties dialog of the active grid.
-editors-fp-props-grid-properties = Properties…
+# A grid row's ⋯ menu: Properties shows the name and the origin; Color steps
+# to the next color (#3284).
+editors-fp-props-grid-properties = Properties
+editors-fp-props-grid-color = Color
+# The caption under the Grid Manager rows: the order is the priority.
+editors-fp-props-grid-priority = Priority follows the order: the top grid is the highest, the footprint's own grid is last. Drag a row by its handle to reorder; color, origin and Properties are in its ⋯ menu.
+editors-fp-props-grid-drag-tip = Drag to change the priority
+# In a row's Properties: opens the Grid Properties dialog (step, display,
+# multiplier) of that grid.
+editors-fp-props-grid-display-dialog = Display and multiplier…
 editors-fp-props-delete = Delete
 editors-fp-props-grid-none = No grids
 editors-fp-props-section-solve = Sketch solve
 # Pill of a fully constrained sketch: no degree of freedom left.
 editors-fp-props-dof-zero = DOF 0
-editors-fp-props-entities = Entities
 editors-fp-props-constraints = Constraints
-editors-fp-props-iterations = Iterations
-editors-fp-props-residual = Residual
 editors-fp-props-elapsed = Elapsed
 # A solve time. $ms is a whole number of milliseconds.
 editors-fp-props-elapsed-value = { $ms } ms
-editors-fp-props-over-constrained = Over-constrained
 editors-fp-props-not-solved = Not solved yet
-editors-fp-props-redundant = Redundant
-# A constraint that restates earlier ones. $kind names the constraint.
-editors-fp-props-redundant-row = { $kind } — already implied by earlier constraints
 editors-fp-props-conflicts = Conflicts (worst first)
+# A constraint row in the conflict list or the Suppressed constraints section
+# (#3242): $kind is the constraint's name as the constraint menu says it
+# ("Distance"), $value a dimension's value as the drawing shows it
+# ("0.70 mm", "pitch · 0.65 mm").
+editors-fp-props-constraint-value = { $kind } — { $value }
 # More rows than the list shows. $count is a whole number.
 editors-fp-props-more = … +{ $count } more
 # A count in a section header pill. $count is a whole number.
 editors-fp-props-count = { $count }
 editors-fp-props-section-parameters = Parameters
+# The footprint sketch's suppressed constraints, each with its Suppressed check box (#2687).
+editors-fp-props-section-suppressed = Suppressed constraints
 editors-fp-props-parameters-none = None yet: add one through an expression.
 editors-fp-props-parameter-placeholder = expression…
 editors-fp-props-section-warnings = Solve warnings
@@ -879,6 +890,7 @@ editors-fp-pad-invalid-positive = Must be greater than 0
 editors-fp-pad-invalid-negative = Must be 0 or more
 editors-fp-pad-invalid-no-copper = Leaves no copper with this trapezoid
 editors-fp-pad-invalid-corner-radius = Must be 0 to 50
+editors-fp-pad-invalid-spokes = Must be a whole number from 1 to 4
 # Illustration labels. $value is a length in mm, already formatted.
 editors-fp-pad-callout-title = Pad { $number } · { $layer }
 editors-fp-pad-callout-size-x = Size X { $value }
@@ -917,6 +929,12 @@ editors-role-pour-fill-outline = Outline
 # Drawing label; $fill is one of the fill names above.
 editors-role-pour-fill-callout = Fill: { $fill }
 editors-role-pour-priority-callout = Priority { $priority }
+# Corners and Corner size of a footprint pour, the board pour's model (#2598).
+editors-role-pour-corners = Corners
+editors-role-pour-corner-sharp = Sharp
+editors-role-pour-corner-rounded = Rounded
+editors-role-pour-corner-chamfer = Chamfer
+editors-role-pour-corner-size = Corner size (mm)
 editors-role-keepout-title = Keepout
 editors-role-keepout-kinds = Keepout kinds
 editors-role-keepout-no-copper = No copper
@@ -1086,6 +1104,22 @@ editors-sketch-make-pad-board = A board has no pads: Make Pad from Profile works
 # The sketch mode bar: the one way out of sketch mode on both hosts.
 editors-sketch-mode-title = Sketch
 editors-sketch-bake-preview = Bake preview
+editors-sketch-open-profile-chip = Open profile · nothing bakes
+editors-sketch-bake-list-title = Bake as list
+editors-sketch-bake-list-profile = Profile
+editors-sketch-bake-list-number = No.
+editors-sketch-bake-list-name = Name
+editors-sketch-bake-list-bakes-as = Bakes as
+editors-sketch-bake-list-rect = Rect
+editors-sketch-bake-list-oval = Oval
+editors-sketch-bake-list-custom = Custom
+editors-sketch-bake-list-caption = A plain rectangle or slot bakes as a standard shape; any other outline bakes as a custom pad.
+editors-pad-shape-custom-from-sketch = Custom (from sketch)
+editors-pad-shape-custom-caption = The outline and its size are edited in sketch mode only.
+editors-pad-edit-in-sketch = Edit in sketch ▸
+editors-pad-shape-change-question = Pad { $designator }: changing the shape replaces the outline drawn in the sketch.
+editors-pad-shape-change-replace = Replace outline
+editors-pad-shape-change-keep = Keep outline
 editors-sketch-back-to-sketch = Back to sketch
 editors-sketch-discard-changes = Discard changes
 editors-sketch-bake = Bake
@@ -1143,6 +1177,22 @@ editors-role-pattern-number-mask-hint = skip, e.g. 4,5 or B2,C4
 editors-role-pattern-number-mask-unknown = No pad { $number } in this pattern
 editors-role-pattern-number-mask-unresolved = The pattern's pads are not known yet
 editors-role-pattern-number-mask-source = Pad { $number } is the source pad and is not skipped
+# The suppressed instances of a pattern as chips (mockup row 221); a click restores one.
+editors-role-pattern-suppressed = Suppressed
+editors-role-pattern-suppressed-chip-cell = R{ $row } C{ $col } ✕
+editors-role-pattern-suppressed-chip-number = No. { $number } ✕
+editors-role-pattern-pin-hint = Pad numbers map to symbol pins by number.
+# What the numbering does with suppressed instances, and the two previews of it (mockup row 221).
+editors-role-pattern-suppressed-pads = Suppressed pads
+editors-role-pattern-suppressed-skip = Skip their numbers
+editors-role-pattern-suppressed-close = Close up
+editors-role-pattern-suppressed-preview-skip = Skip (gap)
+editors-role-pattern-suppressed-preview-close = Close up
+editors-role-pattern-suppressed-changes =
+    { $count ->
+        [one] { $count } pad changes number; pins mapped to it follow.
+       *[other] { $count } pads change number; pins mapped to them follow.
+    }
 # pin-table-tab
 ## The Pin table document tab of a symbol (mockup row 122b), opened by the
 ## Pins tab's Edit pins in table….
@@ -1243,3 +1293,111 @@ editors-pin-table-length-refused = Pin length { $value } was not applied: a pin 
 # The header of the symbol editor's Place Pin dropdown (mockup row 141): the
 # type picked under it stays for every following pin.
 editors-symbol-bar-pin-type = Pin type
+# Why edit_symbol_pins (#2817) and the symbol_draw_* commands (#2838) did
+# nothing: the symbol file they name has no open editor.
+editors-symbol-file-not-open = the symbol file is not open
+editors-symbol-not-open = the symbol is not open
+# #2596 Messages panel: a pattern switched kind and some of its skipped
+# instances have no place in the new kind. $kind is Linear, Grid or Polar;
+# $instances lists the dropped instances as (column, row).
+editors-role-pattern-kind-dropped-skips = Pattern switched to { $kind }: the skip on instances { $instances } was dropped; the new pattern has no such instance.
+# Same, for the per-pad overrides of those instances.
+editors-role-pattern-kind-dropped-overrides = Pattern switched to { $kind }: the pad overrides of instances { $instances } were dropped; the new pattern has no such instance.
+# #3232 Messages panel: a centre pick or kind segment asked to switch a
+# pattern to $kind (Linear, Grid or Polar) and nothing switched, because the
+# pattern is no longer in the sketch (an undo removed it).
+editors-role-pattern-kind-refused-missing = Pattern not switched to { $kind }: the pattern is no longer in the sketch.
+# Same, because the pattern already is that kind.
+editors-role-pattern-kind-refused-same = Pattern not switched to { $kind }: it already is one.
+# Messages panel (#3129): opening a symbol file removed a control character
+# that an older build had written into its pin table. $file is the file name,
+# $symbol the symbol's name, $pin the pin number, $column the pin table column
+# as the file names it (name, number, description, function), $character the
+# character as a code point such as U+000D.
+editors-symbol-repaired-on-open = { $file }: removed the control character { $character } from the { $column } of pin { $pin } in symbol { $symbol }. The file is read-only until you save it.
+# Messages panel: the repairs past the ones listed one by one. $count is a whole number.
+editors-symbol-repaired-more = { $file }: { $count } more control characters removed.
+# Symbol editor status line: an edit refused while a repaired file waits to be saved.
+editors-symbol-read-only-repaired = This file was repaired when it opened. Save it to keep the repair, then edit.
+# Under a pin's fields and in the symbol editor status line: pin text holding a
+# control character is not taken (#3129). $column is the field, one of the
+# editors-symbol-pin-column-* labels below, $pin the pin number,
+# $character the character as a code point such as U+000D.
+editors-symbol-pin-text-refused = The { $column } of pin { $pin } cannot hold the control character { $character }; the edit was not applied.
+# Messages panel (#3129): a write of a symbol file that opened repaired, other
+# than the person's own Save of it (Save All, a close, a command or an agent),
+# is refused so the file is never rewritten unasked. $file is the file name.
+editors-symbol-repaired-write-refused = { $file } was repaired when it opened and is written only when you save it yourself (Save on its tab); this write was refused.
+# Symbol editor Properties, a closed shape's Style section (#2511): the shape
+# is kept unfilled on purpose, also when Preferences fills symbol bodies.
+editors-symprops-no-fill = No fill
+# The check box beside "No fill".
+editors-symprops-no-fill-detail = Keep unfilled, even when symbol bodies are filled
+# The pin field named in editors-symbol-pin-text-refused, as a word inside a
+# sentence ("The name of pin 7 ..."), so written in lower case.
+editors-symbol-pin-column-number = number
+editors-symbol-pin-column-name = name
+editors-symbol-pin-column-description = description
+editors-symbol-pin-column-function = function
+# Renumber Pads tool, Properties panel (mockup row 220, #3256).
+editors-renumber-title = Renumber Pads
+editors-renumber-status-click = { $name } · { $done } of { $total } pads done
+editors-renumber-status-reenumerate =
+    { $count ->
+        [one] { $name } · { $count } pad selected
+       *[other] { $name } · { $count } pads selected
+    }
+editors-renumber-mode-click = Click to renumber
+editors-renumber-mode-reenumerate = Re-enumerate
+editors-renumber-numbers = Numbers
+editors-renumber-start-step = Start / Step
+editors-renumber-start-hint = A number, or a row letter and number for BGA, e.g. A1
+editors-renumber-start-invalid = Start must be a number, or a row letter and number such as A1.
+editors-renumber-step-invalid = Step must be a whole number other than 0.
+editors-renumber-prefix-suffix = Prefix / Suffix
+# The empty Start and Step fields show an example number; the empty Prefix
+# and Suffix fields say there is none.
+editors-renumber-number-placeholder = 1
+editors-renumber-affix-placeholder = none
+editors-renumber-progress = Progress
+editors-renumber-next = next
+editors-renumber-ticked = { $done } of { $total } ticked
+editors-renumber-next-taken = { $number } is also on a pad you have not clicked yet. Click that pad too, or it keeps a duplicate.
+editors-renumber-click-hint = Click gives the pad the next number
+editors-renumber-undo-hint = Backspace undoes the last one
+editors-renumber-esc-hint = Esc finishes
+editors-renumber-undo-last = Undo last
+editors-renumber-finish = Finish
+editors-renumber-order = Order
+editors-renumber-direction = Direction
+editors-renumber-order-row = Row by row
+editors-renumber-order-column = Column by column
+editors-renumber-order-ccw = Counter-clockwise from pin 1 (QFP, QFN)
+editors-renumber-order-dip = Down then up (DIP)
+editors-renumber-corner = Start corner
+editors-renumber-corner-top-left = Top left
+editors-renumber-corner-top-right = Top right
+editors-renumber-corner-bottom-left = Bottom left
+editors-renumber-corner-bottom-right = Bottom right
+editors-renumber-bga-rows = Row letters (BGA)
+editors-renumber-skip-letters = Skip I, O, Q, S, X, Z
+editors-renumber-before-after = Before → after
+editors-renumber-column-before = Before
+editors-renumber-column-after = After
+editors-renumber-column-pin = Mapped pin
+editors-renumber-more = … { $count } more
+editors-renumber-keep-note =
+    { $count ->
+        [one] { $count } pad keeps its number
+       *[other] { $count } pads keep their number
+    }
+editors-renumber-left-out = pad { $number } is not in the order
+editors-renumber-duplicates = { $numbers } would be used twice. Pads outside the selection keep them. Change Start, or select those pads too.
+editors-renumber-list-and = { $head } and { $last }
+editors-renumber-select-pads = Select the pads to re-enumerate on the canvas.
+editors-renumber-one-undo-step = One undo step
+editors-renumber-cancel = Cancel
+editors-renumber-apply = Apply
+editors-renumber-pins-ambiguous = { $count } parts use this footprint; pins not shown.
+editors-renumber-pins-no-part = No library part uses this footprint; pins not shown.
+editors-renumber-pins-read-failed = The part's symbol could not be read; pins not shown.

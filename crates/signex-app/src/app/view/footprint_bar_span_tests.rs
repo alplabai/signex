@@ -31,14 +31,13 @@ fn app_in_sketch() -> (Signex, iced::window::Id) {
     app.ui_state.preferences_draft_theme = ThemeId::GraphiteLight;
     app.sync_panel_theme();
     app.ui_state.window_size = (WINDOW.width, WINDOW.height);
-    app.document_state.dock = crate::dock::graphite_first_run();
+    app.document_view.dock = crate::dock::graphite_first_run();
     app.ui_state.left_width = LEFT;
     app.ui_state.right_width = RIGHT;
     let path = PathBuf::from(PATH);
     app.document_state.tabs.push(TabInfo {
         title: "f".into(),
         path: path.clone(),
-        cached_document: None,
         project_id: None,
         kind: TabKind::FootprintEditor(path.clone()),
     });
@@ -65,7 +64,6 @@ fn tile(app: &mut Signex, count: usize) {
             TabInfo {
                 title: "t".into(),
                 path: path.clone(),
-                cached_document: None,
                 project_id: None,
                 kind: TabKind::FootprintEditor(path),
             },
@@ -115,10 +113,11 @@ fn placed_on(app: &Signex, span: BarSpan, menu: FpActiveBarMenu) -> PlacedBar {
     let items = bar_items(
         editor,
         app.ui_state.effective_theme_id(),
-        &app.document_state.panel_ctx.tokens,
+        &app.document_view.panel_ctx.tokens,
         &app.ui_state.i18n,
     );
-    place_bar(&items, menu, scrolling_slots(editor), span)
+    let metrics = app.ui_state.active_bar_size.metrics();
+    place_bar(&items, menu, scrolling_slots(editor), span, &metrics)
 }
 
 fn assert_inside(bar: PlacedBar, span: BarSpan) {
@@ -185,7 +184,7 @@ fn with_collapsed_docks_the_whole_bar_centres_between_the_rails() {
         crate::dock::PanelPosition::Left,
         crate::dock::PanelPosition::Right,
     ] {
-        app.document_state
+        app.document_view
             .dock
             .update(crate::dock::DockMessage::ToggleCollapse(side));
     }
@@ -267,4 +266,19 @@ fn an_undocked_window_fits_the_bar_to_its_own_canvas() {
     assert_eq!(span.x, LEFT + DOCK_HANDLE);
     assert_eq!(span.width, OWN_WIDTH - 2.0 * DOCK_HANDLE - LEFT - RIGHT);
     assert_inside(placed(&app, span), span);
+}
+
+/// In a tiled main window the focused pane's canvas starts under its tab
+/// strip, and the bar sits there with it: its trigger takes a press at the
+/// canvas's top, below the chrome.
+#[test]
+fn in_a_tiled_window_the_bar_sits_under_the_pane_strip() {
+    let (mut app, main) = app_in_sketch();
+    let untiled = app.canvas_bounds().y;
+    tile(&mut app, 2);
+    assert!(
+        app.canvas_bounds().y > untiled,
+        "the pane's tab strip is above the canvas"
+    );
+    assert!(press_trigger(&app, main, WINDOW, FpActiveBarMenu::Snap));
 }

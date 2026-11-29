@@ -41,12 +41,12 @@ fn a_net_click_selects_and_highlights_and_a_second_click_clears_both() {
     let mut app = app_on_board(dir.path());
     click(&mut app, "GND");
     let selected = || Some("GND".to_owned());
-    assert_eq!(app.document_state.panel_ctx.pcb_panel.selected, selected());
+    assert_eq!(app.document_view.panel_ctx.pcb_panel.selected, selected());
     assert_eq!(bright(&app), selected());
     click(&mut app, "VCC");
     assert_eq!(bright(&app).as_deref(), Some("VCC"), "the highlight moves");
     click(&mut app, "VCC");
-    assert_eq!(app.document_state.panel_ctx.pcb_panel.selected, None);
+    assert_eq!(app.document_view.panel_ctx.pcb_panel.selected, None);
     assert_eq!(bright(&app), None);
 }
 
@@ -58,7 +58,7 @@ fn the_mode_survives_a_context_rebuild() {
     let _ = app.update(Message::Dock(DockMessage::Panel(PanelMsg::PcbPanel(msg))));
     app.refresh_panel_ctx();
     assert_eq!(
-        app.document_state.panel_ctx.pcb_panel.mode,
+        app.document_view.panel_ctx.pcb_panel.mode,
         PcbPanelMode::NetClasses
     );
 }
@@ -67,19 +67,19 @@ fn the_mode_survives_a_context_rebuild() {
 fn net_classes_on_a_board_opens_the_pcb_panel_in_that_mode() {
     let dir = tempfile::tempdir().unwrap();
     let mut app = app_on_board(dir.path());
-    app.document_state.dock.close_panel(PanelKind::PcbNets);
+    app.document_view.dock.close_panel(PanelKind::PcbNets);
     let _ = app.update(Message::Overlay(OverlayMsg::OpenPanel(
         PanelKind::NetClasses,
     )));
-    assert!(app.document_state.dock.locate(PanelKind::PcbNets).is_some());
+    assert!(app.document_view.dock.locate(PanelKind::PcbNets).is_some());
     assert!(
-        app.document_state
+        app.document_view
             .dock
             .locate(PanelKind::NetClasses)
             .is_none()
     );
     assert_eq!(
-        app.document_state.panel_ctx.pcb_panel.mode,
+        app.document_view.panel_ctx.pcb_panel.mode,
         PcbPanelMode::NetClasses
     );
 }
@@ -114,4 +114,55 @@ fn a_detached_pcb_panel_follows_the_docked_panels_mode() {
         let shown = texts(&app);
         assert!(shown.iter().any(|t| t == want), "{want}: {shown:?}");
     }
+}
+
+/// #3001, mockup row 106: a net clicked in the panel shows its pads with
+/// their part's value as the descriptor, and a class clicked in Net
+/// Classes mode is the one whose detail shows, across a context rebuild.
+#[test]
+fn the_clicked_net_lists_its_pads_with_descriptors_and_a_clicked_class_stays_picked() {
+    use crate::app::state::WindowKind;
+    const WINDOW: iced::Size = iced::Size::new(640.0, 800.0);
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = app_workspace(&dir.path().to_string_lossy(), &[]);
+    let board: PcbBoard = serde_json::from_value(serde_json::json!({
+        "uuid": Uuid::from_u128(1),
+        "nets": [{"number": 1, "name": "GND"}],
+        "footprints": [{
+            "uuid": Uuid::from_u128(2), "reference": "U1", "value": "7805",
+            "position": {"x": 0.0, "y": 0.0}, "layer": "TopCopper",
+            "pads": [{"uuid": Uuid::from_u128(3), "number": "2", "pad_type": "smd",
+                      "shape": "rect", "position": {"x": 0.0, "y": 0.0},
+                      "size": {"x": 1.0, "y": 1.0}, "layers": ["TopCopper"],
+                      "net": {"number": 1, "name": "GND"}}]
+        }],
+    }))
+    .expect("a board");
+    app.open_pcb_tab(dir.path().join("board.snxpcb"), "board".into(), board);
+    app.refresh_panel_ctx();
+    let id = iced::window::Id::unique();
+    app.ui_state
+        .windows
+        .insert(id, WindowKind::DetachedPanel(PanelKind::PcbNets));
+    click(&mut app, "GND");
+    let shown: Vec<String> = crate::layout_probe::lay_out_texts(app.view(id), WINDOW)
+        .into_iter()
+        .map(|t| t.text.replace(['\u{2068}', '\u{2069}'], ""))
+        .collect();
+    for want in ["U1-2", "7805", "Tracks and vias"] {
+        assert!(shown.iter().any(|t| t == want), "{want}: {shown:?}");
+    }
+
+    for msg in [
+        PcbPanelMsg::ModePicked(PcbPanelMode::NetClasses),
+        PcbPanelMsg::ClassClicked("Power".to_owned()),
+    ] {
+        let _ = app.update(Message::Dock(DockMessage::Panel(PanelMsg::PcbPanel(msg))));
+    }
+    app.refresh_panel_ctx();
+    let ui = &app.document_view.panel_ctx.pcb_panel;
+    assert_eq!(
+        (ui.mode, ui.class.as_deref()),
+        (PcbPanelMode::NetClasses, Some("Power"))
+    );
 }

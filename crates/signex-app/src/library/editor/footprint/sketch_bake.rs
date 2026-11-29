@@ -17,6 +17,7 @@ use signex_sketch::baked_kinds::BakedKind;
 
 use super::sketch_bake_fields::BakedFields;
 use super::sketch_dispatch::take_unlogged_bake_warnings;
+use super::sketch_warning::{BakeWarning, SketchWarning};
 use super::state::FootprintEditorState;
 
 /// Bake a successful solve into `footprint` and record it as the editor's
@@ -42,7 +43,7 @@ pub(super) fn bake_solution_with(
         &signex_sketch::SketchData,
         &FullSolveOutput,
         &HashMap<String, f64>,
-        &mut Vec<String>,
+        &mut Vec<BakeWarning>,
     ) -> Result<BakedFields, SketchError>,
 ) -> Result<(), SketchError> {
     let Some(sketch) = footprint.sketch.as_ref() else {
@@ -50,8 +51,9 @@ pub(super) fn bake_solution_with(
     };
     state.conflict.clear();
     for warning in &out.warnings {
-        if !state.solve_warnings.contains(warning) {
-            state.solve_warnings.push(warning.clone());
+        let warning = SketchWarning::Solve(*warning);
+        if !state.solve_warnings.contains(&warning) {
+            state.solve_warnings.push(warning);
         }
     }
     // Phase 7.3 — bake pads + arrays into the footprint, but
@@ -68,20 +70,13 @@ pub(super) fn bake_solution_with(
     if footprint_bake && !sketch.entities.is_empty() {
         // Pads + array expansions.
         let mut baked: Vec<signex_library::primitive::footprint::Pad> = Vec::new();
-        signex_bake::bake_pads(
-            sketch,
-            &out,
-            resolved,
-            &mut baked,
-            &mut state.solve_warnings,
-        )?;
-        signex_bake::bake_arrays(
-            sketch,
-            &out,
-            resolved,
-            &mut baked,
-            &mut state.solve_warnings,
-        )?;
+        let mut warnings = BakeWarnings::new(&mut state.solve_warnings);
+        let pads = signex_bake::bake_pads(sketch, &out, resolved, &mut baked, warnings.bake());
+        warnings.settle();
+        pads?;
+        let arrays = signex_bake::bake_arrays(sketch, &out, resolved, &mut baked, warnings.bake());
+        warnings.settle();
+        arrays?;
         let pads_baked = !baked.is_empty();
         footprint.pads = baked;
         // Recorded before the fallible field bake: the pads above are the
@@ -94,8 +89,10 @@ pub(super) fn bake_solution_with(
         let sketch = &*sketch;
 
         // Every other baked field: see `sketch_bake_fields`.
-        let fields = bake_fields(sketch, &out, resolved, &mut state.solve_warnings)?;
-        let remaps = fields.apply(footprint, &mut state.solve_warnings);
+        let mut warnings = BakeWarnings::new(&mut state.solve_warnings);
+        let fields = bake_fields(sketch, &out, resolved, warnings.bake());
+        warnings.settle();
+        let remaps = fields?.apply(footprint, &mut state.solve_warnings);
         state.remap_silk_selection(&remaps);
         let Some(sketch) = footprint.sketch.as_ref() else {
             return Ok(());
@@ -103,13 +100,16 @@ pub(super) fn bake_solution_with(
 
         // v0.14.1 — 3D extrude profile from a BodyTop plane
         // enriches the existing body_3d.outline + offset_z_mm.
-        signex_bake::bake_body3d(
+        let mut warnings = BakeWarnings::new(&mut state.solve_warnings);
+        let body = signex_bake::bake_body3d(
             sketch,
             &out,
             resolved,
             &mut footprint.body_3d,
-            &mut state.solve_warnings,
-        )?;
+            warnings.bake(),
+        );
+        warnings.settle();
+        body?;
         signex_bake::bake_generated(footprint);
 
         // Bake warnings (a skipped over-cap array, a dropped
@@ -118,7 +118,7 @@ pub(super) fn bake_solution_with(
         for warning in
             take_unlogged_bake_warnings(&state.solve_warnings, &mut state.logged_solve_warnings)
         {
-            crate::diagnostics::log_warning(format!("Sketch bake: {warning}"));
+            crate::diagnostics::log_warning(warning.log_line());
         }
 
         // v0.22 Phase D2 — refresh editor-side pads cache so
@@ -174,7 +174,7 @@ pub(super) fn bake_solution_with(
         for warning in
             take_unlogged_bake_warnings(&state.solve_warnings, &mut state.logged_solve_warnings)
         {
-            crate::diagnostics::log_warning(format!("Sketch bake: {warning}"));
+            crate::diagnostics::log_warning(warning.log_line());
         }
         state.refresh_pads_from_primitive(footprint);
     }
@@ -183,6 +183,7 @@ pub(super) fn bake_solution_with(
         .sketch_solve
         .set_redundancy_owed(out.redundancy_pending);
     state.last_solve = Some(out);
+    state.last_good_solve = None;
     Ok(())
 }
 
@@ -203,7 +204,11 @@ pub(super) fn discard_failed_solve(
     // A conflict makes the solver return `OverConstrained`
     // (no output), so `entity_colours` never runs; without
     // this the stale DoF colours stayed on screen.
-    state.last_solve = None;
+    // The parameters preview still draws it, dimmed, as the last good
+    // bake (#2856); a run of failures keeps the first one's predecessor.
+    if let Some(previous) = state.last_solve.take() {
+        state.last_good_solve = Some(previous);
+    }
     state.sketch_solve.clear_redundancy_owed();
     // `debug!`, not `warn!`: a drag fails on every pointer tick and a
     // warning here would flush the 200-entry Messages ring. The user hears
@@ -215,4 +220,41 @@ pub(super) fn discard_failed_solve(
          dimensions were cleared rather than left on screen"
     );
     SketchError::SolveFailed(error)
+}
+
+/// The bake's warnings on their way into the sketch's list. Each bake step
+/// fills [`Self::bake`]; [`Self::settle`] appends what it said, in order,
+/// before the step's error is returned, so a failed step's warnings are
+/// kept as when the bake wrote into the list itself.
+struct BakeWarnings<'a> {
+    list: &'a mut Vec<SketchWarning>,
+    fresh: Vec<BakeWarning>,
+}
+
+impl<'a> BakeWarnings<'a> {
+    fn new(list: &'a mut Vec<SketchWarning>) -> Self {
+        Self {
+            list,
+            fresh: Vec::new(),
+        }
+    }
+
+    /// Where the next bake step writes.
+    fn bake(&mut self) -> &mut Vec<BakeWarning> {
+        &mut self.fresh
+    }
+
+    /// Move the step's warnings into the list. An open profile the list
+    /// already names is said once.
+    fn settle(&mut self) {
+        for warning in self.fresh.drain(..).map(SketchWarning::Bake) {
+            let open = matches!(
+                warning,
+                SketchWarning::Bake(BakeWarning::ProfileOpen { .. })
+            );
+            if !(open && self.list.contains(&warning)) {
+                self.list.push(warning);
+            }
+        }
+    }
 }

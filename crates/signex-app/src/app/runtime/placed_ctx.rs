@@ -23,14 +23,20 @@ impl Signex {
                     // The lock's own words, as a move would be refused with.
                     let locked = geometry
                         .and_then(|g| {
-                            signex_engine::move_to_command(sheet, &item, g.position, false)
+                            signex_engine::move_to_command(
+                                sheet,
+                                &item,
+                                g.position,
+                                false,
+                                Default::default(),
+                            )
                         })
                         .and_then(|command| engine.lock_refusal(&command));
                     let end = Self::run_end(sheet, &item);
                     let is_note = item.kind == signex_types::schematic::SelectedKind::TextNote;
                     let note = (sheet.text_notes.iter())
                         .find(|n| is_note && n.uuid == item.uuid)
-                        .map(|n| (item, n.text.clone(), n.font_size));
+                        .map(|n| (item, n.text.clone(), n.font_size, n.rich));
                     (geometry.map(|_| item), geometry, locked, end, note)
                 }
                 _ => (None, None, None, None, None),
@@ -48,7 +54,7 @@ impl Signex {
             }
             _ => None,
         };
-        let placed = &mut self.document_state.panel_ctx.placed;
+        let placed = &mut self.document_view.panel_ctx.placed;
         placed.run_net = run_net;
         if placed.draft.as_ref().is_some_and(|d| Some(d.item) != item) {
             placed.draft = None;
@@ -57,9 +63,10 @@ impl Signex {
         placed.geometry = geometry;
         placed.end = end;
         placed.locked = locked;
-        placed.note_size_mm = note.as_ref().map(|(_, _, size)| *size);
+        placed.note_size_mm = note.as_ref().map(|(_, _, size, _)| *size);
+        placed.note_rich = note.as_ref().map(|(_, _, _, rich)| *rich);
         let selected_note = match (&note, sheet_path.as_deref()) {
-            (Some((item, text, _)), Some(sheet)) => Some((sheet, *item, text.as_str())),
+            (Some((item, text, _, _)), Some(sheet)) => Some((sheet, *item, text.as_str())),
             _ => None,
         };
         placed.sync_note(selected_note);

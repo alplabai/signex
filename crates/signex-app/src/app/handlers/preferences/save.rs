@@ -24,15 +24,26 @@ impl Signex {
         self.ui_state.edge_pan = self.ui_state.preferences_draft_edge_pan;
         // Repainted by `sync_theme` below: the canvas colours carry it.
         self.ui_state.symbol_body_fill = self.ui_state.preferences_draft_symbol_body_fill;
+        // #1294: the canvases redraw their parts with or without the cross.
+        self.ui_state.cross_out_not_fitted = self.ui_state.preferences_draft_cross_out_not_fitted;
+        self.refresh_all_not_fitted();
         // #2868: the next dimension placed starts from these.
         self.ui_state.pcb_dimension_defaults =
             self.ui_state.preferences_pcb_defaults.defaults.clone();
         self.ui_state.preferences_pcb_defaults.texts.clear();
+        // #2514: nets in focus redraw the board with the new amount; the
+        // sync does nothing when no copper dims.
+        self.ui_state.pcb_dim_others_percent =
+            self.ui_state.preferences_draft_pcb_dim_others_percent;
+        self.sync_board_net_focus();
         self.ui_state.trackpad_pan = self.ui_state.preferences_draft_trackpad_pan;
         self.ui_state.wheel_mode = self.ui_state.preferences_draft_wheel_mode;
         self.ui_state.layer_switcher = self.ui_state.preferences_draft_layer_switcher;
         // Reaches the chrome through `sync_theme` below: the tokens carry it.
         self.ui_state.selected_segment = self.ui_state.preferences_draft_selected_segment;
+        // #2710: every Active Bar, its flyouts and the canvas hit-test read
+        // this on the next frame, so no restart is needed.
+        self.ui_state.active_bar_size = self.ui_state.preferences_draft_active_bar_size;
         self.ui_state.remember_window_geometry =
             self.ui_state.preferences_draft_remember_window_geometry;
         self.ui_state.drag_direction_select = self.ui_state.preferences_draft_drag_direction_select;
@@ -63,7 +74,7 @@ impl Signex {
         // re-assert it so the saved and effective flags can't diverge.
         self.set_pcb_gpu_render(self.ui_state.pcb_gpu_render);
         self.sync_theme();
-        self.document_state.panel_ctx.ui_font_name = self.ui_state.ui_font_name.clone();
+        self.document_view.panel_ctx.ui_font_name = self.ui_state.ui_font_name.clone();
         // #1351 — every write is a background task, collected in `writes`
         // and never run inline in `update`. Each keeps its per-key ticket,
         // so a later toggle of the same key still wins over this Save.
@@ -71,12 +82,14 @@ impl Signex {
         // #629 — re-assert the symbol grid style from the committed value so
         // the saved and effective styles cannot diverge (same rule as the
         // PCB GPU flag above).
-        self.document_state.panel_ctx.symbol_grid_style = self.ui_state.symbol_grid_style;
+        self.document_view.panel_ctx.symbol_grid_style = self.ui_state.symbol_grid_style;
         self.commit_component_class_drafts();
         // Everything committed above is in `ui_state` now: queue its writes,
         // and hand new libraries the same values so none of them reads
         // `prefs.json` while those writes are in flight.
         writes.extend(self.committed_pref_writes());
+        // #2977: Notebook ▸ Python cells, written when it changed.
+        writes.push(self.commit_notebook_cells_prefs());
         self.library.new_library_defaults = crate::library::NewLibraryDefaults {
             grid_size_mm: self.ui_state.symbol_grid_size_mm,
             pin_selection: self.ui_state.symbol_pin_selection,
@@ -116,7 +129,7 @@ impl Signex {
         self.ui_state.component_classes =
             crate::preferences::saved_classes(&self.ui_state.preferences_draft_component_classes);
         self.ui_state.preferences_draft_component_classes = self.ui_state.component_classes.clone();
-        self.document_state.panel_ctx.component_classes = self.ui_state.component_classes.clone();
+        self.document_view.panel_ctx.component_classes = self.ui_state.component_classes.clone();
         // A saved row is no longer the added one: its key stops following
         // its label, and the dedupe above may have moved it (mockup row 150).
         self.ui_state.preferences_pages.classes_view.new_row = None;
@@ -139,12 +152,17 @@ impl Signex {
         // document over profiles the user still has on disk. Copy the file
         // aside first, and refuse to save at all if that copy cannot be
         // made: overwriting after a failed backup is the bug (#595).
-        let mut backup_note = String::new();
+        use signex_i18n::{Translatable, shortcut_ids as sids};
+        let mut backup_note: signex_i18n::Arg = String::new().into();
         if self.ui_state.keymap_load_error.is_some() {
             match crate::keymap::back_up_profile_file() {
                 Ok(Some(bak)) => {
                     self.ui_state.keymap_backup = Some(bak.display().to_string());
-                    backup_note = format!(" The previous file was kept as {}.", bak.display());
+                    backup_note = super::keymap::keymap_path_status(
+                        sids::PREF_KEYMAP_STATUS_SAVED_KEPT,
+                        &bak,
+                    )
+                    .into();
                 }
                 Ok(None) => {}
                 Err(error) => {
@@ -153,11 +171,12 @@ impl Signex {
                         target: "signex::keymap",
                         "keymap backup failed, file left untouched: {error}"
                     );
-                    self.ui_state.preferences_keymap_status = format!(
-                        "Could not save keyboard shortcuts: the existing file could \
-                         not be backed up first, so it was left untouched rather than \
-                         overwritten ({error})."
-                    );
+                    self.ui_state
+                        .preferences_keymap_status
+                        .set(super::keymap::keymap_failure(
+                            sids::PREF_KEYMAP_STATUS_BACKUP_FAILED,
+                            error,
+                        ));
                     return false;
                 }
             }
@@ -171,8 +190,9 @@ impl Signex {
                         .compile_active_in(&self.ui_state.i18n),
                 );
                 self.ui_state.preferences_keymap_recorder = None;
-                self.ui_state.preferences_keymap_status =
-                    format!("Keyboard shortcuts saved.{backup_note}");
+                self.ui_state.preferences_keymap_status.set(
+                    Translatable::new(sids::PREF_KEYMAP_STATUS_SAVED).arg("kept", backup_note),
+                );
                 // The file on disk is now valid and written by this process,
                 // so the boot-time failure no longer holds: drop the banner
                 // and let the next Apply be an ordinary save.
@@ -180,8 +200,12 @@ impl Signex {
                 true
             }
             Err(error) => {
-                self.ui_state.preferences_keymap_status =
-                    format!("Could not save keyboard shortcuts: {error}");
+                self.ui_state
+                    .preferences_keymap_status
+                    .set(super::keymap::keymap_failure(
+                        sids::PREF_KEYMAP_STATUS_SAVE_FAILED,
+                        error,
+                    ));
                 false
             }
         }

@@ -20,7 +20,12 @@ impl Signex {
         address: EditorAddress,
         picked: PrimitiveRef,
     ) -> Task<Message> {
-        alternate_symbol_task(&mut self.library, &address, picked)
+        alternate_symbol_task(
+            &mut self.library,
+            &self.document_state.row_drafts,
+            &address,
+            picked,
+        )
     }
 
     /// Apply the symbols a worker looked up for an alternate pick.
@@ -29,7 +34,9 @@ impl Signex {
         readout: OneShotCell<AlternateOutcome>,
     ) {
         match readout.take() {
-            Some(Some(outcome)) => self.library.apply_alternate_symbol(outcome),
+            Some(Some(outcome)) => self
+                .library
+                .apply_alternate_symbol(&mut self.document_state.row_drafts, outcome),
             Some(None) => crate::diagnostics::log_warning(
                 "[library] looking up the alternate symbol did not finish; pick it again",
             ),

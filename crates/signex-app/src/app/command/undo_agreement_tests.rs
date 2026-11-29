@@ -54,7 +54,7 @@ fn fingerprint(app: &Signex) -> String {
     let mut symbols: Vec<_> = ds.symbol_editors.iter().collect();
     symbols.sort_by_key(|(p, _)| (*p).clone());
     for (path, e) in symbols {
-        let h = &e.history;
+        let h = &e.draft.history;
         parts.push(format!(
             "S {} {} {}",
             path.display(),
@@ -73,26 +73,23 @@ fn fingerprint(app: &Signex) -> String {
             h.redo_len()
         ));
     }
-    for (address, e) in &app.library.editors {
-        let h = &e.history;
+    for address in app.document_state.row_drafts.keys() {
+        let e = app.row_editor(address).expect("a view per draft");
+        let h = &e.draft.history;
         parts.push(format!(
             "R {:?} {} {} buf={} dirty={}",
             address,
             h.can_undo(),
             h.can_redo(),
-            e.params_edit_buf.len(),
-            e.dirty
+            e.gui.params_edit_buf.len(),
+            e.draft.dirty
         ));
     }
     for (project, h) in &ds.rules_history {
         parts.push(format!("P {project:?} {} {}", h.can_undo(), h.can_redo()));
     }
-    for (project, tab) in &ds.project_tabs {
-        parts.push(format!(
-            "T {project:?} {} {}",
-            tab.general_history.can_undo(),
-            tab.general_history.can_redo()
-        ));
+    for (project, h) in &ds.general_history {
+        parts.push(format!("T {project:?} {} {}", h.can_undo(), h.can_redo()));
     }
     parts.join("\n")
 }
@@ -107,13 +104,9 @@ fn ran(app: &mut Signex, window: Window, command: &str) -> (bool, CommandOutcome
 }
 
 fn push_tab(app: &mut Signex, path: &std::path::Path, kind: TabKind) {
-    app.document_state.tabs.push(TabInfo {
-        title: "doc".into(),
-        path: path.to_path_buf(),
-        cached_document: None,
-        project_id: None,
-        kind,
-    });
+    app.document_state
+        .tabs
+        .push(crate::test_adapter::boardless_tab("doc", path, kind));
     app.document_state.active_tab = app.document_state.tabs.len() - 1;
 }
 
@@ -122,7 +115,9 @@ fn engine_with_a_step() -> signex_engine::Engine {
         signex_engine::Engine::new(signex_types::schematic::SchematicSheet::default()).unwrap();
     let document = engine.document().clone();
     engine
-        .execute(signex_engine::Command::ReplaceDocument { document })
+        .execute(signex_engine::Command::ReplaceDocument {
+            document: Box::new(document),
+        })
         .unwrap();
     engine
 }
@@ -204,10 +199,7 @@ fn open_row(app: &mut Signex) -> (EditorAddress, crate::app::ComponentEditorTab)
     let library_path = PathBuf::from("/tmp/agree.snxlib");
     let row_id = signex_library::RowId::from_uuid(row.row_id);
     let address = EditorAddress::new(library_path.clone(), "R".into(), row_id);
-    app.library.editors.insert(
-        address.clone(),
-        ComponentPreviewState::from_row(library_path.clone(), "R".into(), row),
-    );
+    app.open_row_editor(address.clone(), ComponentPreviewState::from_row(row));
     let tab = crate::app::ComponentEditorTab {
         library_path,
         table: "R".into(),
@@ -217,9 +209,9 @@ fn open_row(app: &mut Signex) -> (EditorAddress, crate::app::ComponentEditorTab)
 }
 
 fn give_row_a_step(app: &mut Signex, address: &EditorAddress) {
-    let row = app.library.editors.get_mut(address).unwrap();
+    let mut row = app.row_editor_mut(address).unwrap();
     crate::library::component_preview::apply_inline_edit(
-        row,
+        &mut row,
         crate::library::messages::EditorMsg::SetLifecycle(signex_library::LifecycleState::Released),
     );
 }
@@ -265,7 +257,6 @@ fn undocked(stage: Stage) -> (Signex, Window) {
         TabInfo {
             title: "undocked".into(),
             path: path.clone(),
-            cached_document: None,
             project_id: None,
             kind: TabKind::Schematic,
         },
@@ -384,7 +375,6 @@ fn undocked_editor(stage: Stage, symbol_editor: bool) -> (Signex, Window) {
         TabInfo {
             title: "undocked".into(),
             path: path.clone(),
-            cached_document: None,
             project_id: None,
             kind,
         },

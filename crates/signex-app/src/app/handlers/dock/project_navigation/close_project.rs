@@ -11,16 +11,13 @@ use signex_i18n::RenderTranslatable;
 
 impl Signex {
     /// Commit the pending drafts (title-block fields, sheet variables, typed
-    /// note text) of the sheets that belong to `project_id`, before a gate
-    /// reads which of them are unsaved (#2027).
+    /// note text, a drawing value being typed) of the sheets that belong to
+    /// `project_id`, before a gate reads which of them are unsaved (#2027,
+    /// #3194).
     pub(crate) fn commit_drafts_of_project(&mut self, project_id: ProjectId) {
         let owned: Vec<std::path::PathBuf> = self
-            .document_state
-            .drafts
-            .title_block_sheets()
+            .sheets_with_pending_drafts()
             .into_iter()
-            .chain(self.document_state.drafts.sheet_variable_sheets())
-            .chain(self.typed_note_sheets())
             .filter(|sheet| {
                 self.document_state
                     .document_project(sheet)
@@ -73,7 +70,7 @@ impl Signex {
         };
         if let Err(refusal) = self.refuse_project_while_delete_pending(project_id, "closed") {
             crate::diagnostics::log_warning(refusal.to_string());
-            self.document_state.error_notice = Some(crate::app::state::ErrorNotice::delete(
+            self.document_view.error_notice = Some(crate::app::state::ErrorNotice::delete(
                 crate::app::state::untranslated(refusal.to_string()),
             ));
             return Task::none();
@@ -88,7 +85,9 @@ impl Signex {
         if sketched && !self.settle_board_sketch_of(None) {
             return Task::none();
         }
-        self.spawn_close_refs_resolve(project_id)
+        // Export Job profiles that run before close (mockup row 114).
+        let before = self.auto_runs_before_close(project_id);
+        Task::batch([before, self.spawn_close_refs_resolve(project_id)])
     }
 
     /// Start the off-thread child-sheet read for closing `project_id`. Used by
@@ -216,7 +215,7 @@ impl Signex {
         self.document_state.close_scan(
             sheet_refs,
             project_idx,
-            &self.library.dirty_editors(),
+            &self.library.dirty_editors(&self.document_state.row_drafts),
             &self.draft_library_roots(),
             &self.dirty_draft_folds(),
         )
@@ -251,7 +250,7 @@ impl Signex {
         let target_id = project_id;
         if let Err(refusal) = self.refuse_project_while_delete_pending(project_id, "closed") {
             crate::diagnostics::log_warning(refusal.to_string());
-            self.document_state.error_notice = Some(crate::app::state::ErrorNotice::delete(
+            self.document_view.error_notice = Some(crate::app::state::ErrorNotice::delete(
                 crate::app::state::untranslated(refusal.to_string()),
             ));
             self.refresh_panel_ctx();
@@ -351,10 +350,15 @@ impl Signex {
                 .into_iter()
                 .map(|(path, _)| path)
                 .collect();
+            let closed_dir = closed.dir().to_path_buf();
             self.document_state.forget_project_saved_state(&closed_path);
             self.document_state
                 .document_ids
                 .forget_headers_of(own.iter().map(|p| p.as_path()));
+            // The design report's last check results (#2945) go with it.
+            self.document_state
+                .check_runs
+                .forget_reports_of(&closed_path, &closed_dir);
         }
 
         // A pricing walk keeps running: closing a project does not unmount its
@@ -380,8 +384,10 @@ impl Signex {
                 .map(|p| p.id)
         });
         self.document_state.net_class_history.remove(&target_id);
-        self.document_state.project_tabs.remove(&target_id);
+        self.document_view.project_tabs.remove(&target_id);
+        self.forget_notebook(target_id);
         self.document_state.rules_history.remove(&target_id);
+        self.document_state.general_history.remove(&target_id);
         self.document_state.profile_drift_noted.remove(&target_id);
         self.document_state.active_project = self
             .document_state
@@ -575,6 +581,9 @@ impl Signex {
         self.document_state.document_saves.barrier().wait();
         if self.document_state.engines.contains_key(path) {
             self.refuse_if_disk_drifted(path)?;
+            // The pictures it shows that wait for their copy land first, as
+            // in the async save; this save blocks already (#3249).
+            self.write_image_copies_blocking(path);
         }
         if let Some(engine) = self.document_state.engines.get_mut(path) {
             let written = engine
@@ -586,6 +595,7 @@ impl Signex {
             // callers chain `autosave_sweep` to remove the copy on disk.
             self.document_state.autosave.supersede_in_flight(path);
             self.document_state.mark_document_clean(path);
+            self.keep_unsaved_while_copy_owed(path);
             // Parity with the Ctrl+S schematic path (`save_active_document`):
             // auto-commit the saved sheet into the owning project's git
             // repo. Best-effort, no-op when `enable_git` is off — the
@@ -603,6 +613,12 @@ impl Signex {
         {
             return self.save_primitive_tab_blocking(path);
         }
+        if self.notebook_at_path(path).is_some() {
+            return self.save_notebook_blocking(path);
+        }
+        if self.generated_report_at(path).is_some() {
+            return self.save_generated_report_blocking(path);
+        }
         anyhow::bail!("no open editor or engine backs this file — it can't be saved automatically")
     }
 
@@ -617,7 +633,12 @@ impl Signex {
         let Some(state) = self.ui_state.project_close_confirm.take() else {
             return Task::none();
         };
-        if choice == ProjectCloseChoice::Cancel {
+        // Save Project As is answered by `handle_project_close_choice`; here
+        // it closes the prompt like Cancel.
+        if matches!(
+            choice,
+            ProjectCloseChoice::Cancel | ProjectCloseChoice::SaveProjectAs
+        ) {
             return Task::none();
         }
         // Look the project up again by id: the list may have shifted while
@@ -691,7 +712,7 @@ impl Signex {
             return Task::none();
         }
         match choice {
-            ProjectCloseChoice::Cancel => Task::none(),
+            ProjectCloseChoice::Cancel | ProjectCloseChoice::SaveProjectAs => Task::none(),
             ProjectCloseChoice::SaveAll => {
                 // Start every dirty file's write off the UI thread; the
                 // project closes once all of them completed, or stays open
@@ -749,7 +770,9 @@ impl Signex {
         self.document_state.document_saves.forget_disk_records(path);
         self.document_state.remove_engine(path);
         self.document_state.clear_document_dirty(path);
-        self.discard_primitive_editor(path)
+        self.discard_generated_report_at(path);
+        let notebook = self.discard_notebook_at(path);
+        Task::batch([notebook, self.discard_primitive_editor(path)])
     }
 
     /// Drop the symbol/footprint editor behind `path`, and its tab, so a
@@ -880,7 +903,7 @@ impl Signex {
             let detail =
                 signex_i18n::Translatable::new(signex_i18n::ids::DIALOG_NEW_PROJECT_QUIT_HELD);
             crate::diagnostics::log_warning(detail.render_en_us());
-            self.document_state.error_notice =
+            self.document_view.error_notice =
                 Some(crate::app::state::ErrorNotice::quit_held(detail));
             return true;
         }
@@ -895,7 +918,7 @@ impl Signex {
             },
         );
         crate::diagnostics::log_warning(detail.render_en_us());
-        self.document_state.error_notice = Some(crate::app::state::ErrorNotice::quit_held(detail));
+        self.document_view.error_notice = Some(crate::app::state::ErrorNotice::quit_held(detail));
         true
     }
 
@@ -908,14 +931,20 @@ impl Signex {
         use crate::app::ProjectCloseChoice;
         // A move may have started behind a prompt that was already open; the
         // prompt stays up so the choice can be made again.
-        if !matches!(choice, ProjectCloseChoice::Cancel) && self.hold_quit_while_path_op() {
+        let declines = matches!(
+            choice,
+            ProjectCloseChoice::Cancel | ProjectCloseChoice::SaveProjectAs
+        );
+        if !declines && self.hold_quit_while_path_op() {
             return Task::none();
         }
         let Some(state) = self.ui_state.app_quit_confirm.take() else {
             return Task::none();
         };
         match choice {
-            ProjectCloseChoice::Cancel => Self::decline_quit(),
+            // Save Project As is answered by `handle_app_quit_choice`; here it
+            // declines the quit like Cancel.
+            ProjectCloseChoice::Cancel | ProjectCloseChoice::SaveProjectAs => Self::decline_quit(),
             ProjectCloseChoice::DiscardAll => {
                 // Discard only what the user was shown. An edit made since
                 // (a window that was not locked, a route nobody thought of)
@@ -1162,6 +1191,7 @@ mod tests {
                 schematic_design: Default::default(),
                 fab_outputs: None,
                 router_tool_diameter: None,
+                bom_alternates: Vec::new(),
                 requirements: Default::default(),
                 parameters: Default::default(),
                 unknown: Default::default(),

@@ -3,6 +3,7 @@
 //! is read off-thread by [`load::load_details`] and held in
 //! `ComponentsPanelState::details`, keyed by the row it was read for.
 
+mod actions;
 pub(crate) mod footprint_canvas;
 mod graphite;
 pub mod load;
@@ -25,6 +26,7 @@ use signex_types::theme::ThemeTokens;
 use signex_widgets::theme_ext;
 
 use self::preview_view::PreviewPane;
+use super::table::FootprintView;
 use super::{HINT_TEXT_SIZE, ROW_TEXT_SIZE, SP};
 use crate::library::messages::LibraryMessage;
 use crate::library::state::{ComponentsPanelRowKey, ComponentsPanelState};
@@ -284,6 +286,7 @@ pub(crate) fn view<'a>(
         |key| place_button(key, tokens, i18n),
     );
     col = col.push(graphite::header_card(d, maker, subtitle, place, tokens));
+    col = col.push(actions::buttons(panel, tokens, i18n));
     let title = |label| graphite::section_label(t!(i18n, label), tokens);
 
     // Symbol and Footprint side by side, each under its label.
@@ -316,7 +319,15 @@ pub(crate) fn view<'a>(
     let shown = d.shown_footprint(pick, i18n);
     let choices = d.footprint_choices(i18n);
     let preview = d.footprint_preview(shown.as_ref().map(|c| &c.reference));
+    let isometric = panel.table.footprint_view == FootprintView::Isometric;
     let footprint_preview = match preview {
+        Some(fp) if isometric => preview_box(
+            container(fp.isometric())
+                .width(Length::Fill)
+                .height(PREVIEW_HEIGHT)
+                .boxed(),
+            tokens,
+        ),
         Some(fp) => preview_box(
             footprint_canvas::viewed_footprint(
                 fp,
@@ -337,18 +348,25 @@ pub(crate) fn view<'a>(
         ),
         None => empty(note(ids::PANELS_COMPONENTS_DETAILS_NO_FOOTPRINT), muted),
     };
-    let half = |label: signex_i18n::MessageId,
+    let half = |head: Element<'a, LibraryMessage>,
                 preview: Element<'a, LibraryMessage>|
      -> Element<'a, LibraryMessage> {
-        column![title(label), preview]
+        column![head, preview]
             .spacing(SP.xs)
             .width(Length::FillPortion(1))
             .boxed()
     };
+    // The Footprint label carries the 2D / 3D switch at its right end.
+    let footprint_head = row![
+        title(ids::PANELS_COMPONENTS_DETAILS_FOOTPRINT),
+        actions::footprint_switch(panel.table.footprint_view, tokens, i18n),
+    ]
+    .align_y(iced::Alignment::Center)
+    .boxed();
     col = col.push(
         row![
-            half(ids::PANELS_COMPONENTS_DETAILS_SYMBOL, symbol_preview),
-            half(ids::PANELS_COMPONENTS_DETAILS_FOOTPRINT, footprint_preview),
+            half(title(ids::PANELS_COMPONENTS_DETAILS_SYMBOL), symbol_preview),
+            half(footprint_head, footprint_preview),
         ]
         .spacing(SP.m)
         .width(Length::Fill)
@@ -386,8 +404,7 @@ pub(crate) fn view<'a>(
         );
     }
 
-    col = col.push(title(ids::PANELS_COMPONENTS_DETAILS_PARAMETERS));
-    col = col.push(graphite::parameter_table(&d.parameters, tokens, i18n));
+    col = col.push(parameters_section(&panel.table, tokens, i18n));
     col = col.push(Space::new().height(SP.m).boxed());
 
     scrollable(container(col).padding([SP.s, 10.0]).width(Length::Fill))
@@ -395,6 +412,32 @@ pub(crate) fn view<'a>(
         .height(Length::Fill)
         .style(crate::panels::form_look::scrollbar_style)
         .boxed()
+}
+
+/// The Parameters section (mockup row 52): its label, the pinned
+/// parameters (all of them under Show all), then Show all and the
+/// References and Part Choices. When the part has parameters but none is
+/// pinned, the table is left out and the Show all line stands alone: "No
+/// parameters." is only for a part that has none (#3236).
+pub(crate) fn parameters_section<'a>(
+    table: &'a crate::panels::components_panel::table::ComponentsTable,
+    tokens: &'a ThemeTokens,
+    i18n: &signex_i18n::I18n,
+) -> Element<'a, LibraryMessage> {
+    use signex_i18n::{ids, t};
+    let title = |label| graphite::section_label(t!(i18n, label), tokens);
+    let (lines, more) = crate::panels::components_panel::table::detail_lines(table, i18n);
+    let mut col: Column<Element<'a, LibraryMessage>> =
+        column![title(ids::PANELS_COMPONENTS_DETAILS_PARAMETERS)]
+            .spacing(SP.s)
+            .width(Length::Fill);
+    if !lines.is_empty() || more.is_none() {
+        col = col.push(graphite::parameter_table(lines, tokens, i18n));
+    }
+    col.push(crate::panels::components_panel::table::details_extras(
+        table, more, title, tokens, i18n,
+    ))
+    .boxed()
 }
 
 /// Border width of the preview box, px.

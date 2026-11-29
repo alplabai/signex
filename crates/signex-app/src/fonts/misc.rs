@@ -228,6 +228,42 @@ pub fn write_zoom_step_percent_pref_at(path: &Path, percent: u8) {
 }
 
 // ──────────────────────────────────────────────────────────────────────────
+// PCB ▸ Display: how much other copper dims while a net is highlighted
+// ──────────────────────────────────────────────────────────────────────────
+
+/// The `prefs.json` key of the dim amount, percent.
+pub const PCB_DIM_OTHERS_KEY: &str = "pcb_dim_others_percent";
+/// The dim amount of a fresh install: other copper at half brightness.
+pub const PCB_DIM_OTHERS_DEFAULT_PERCENT: u8 = 50;
+
+/// Read how much copper off a highlighted net dims, percent (0..=100).
+/// Defaults to 50 when the key is missing or not a number; a number
+/// outside 0..=100 is clamped into range.
+pub fn read_pcb_dim_others_pref_at(path: &Path) -> u8 {
+    read_pcb_dim_others_pref_from(read_prefs_json(path).as_ref())
+}
+
+pub fn read_pcb_dim_others_pref_from(json: Option<&serde_json::Value>) -> u8 {
+    json.and_then(|json| json[PCB_DIM_OTHERS_KEY].as_f64())
+        .filter(|v| v.is_finite())
+        .map(|v| v.round().clamp(0.0, 100.0) as u8)
+        .unwrap_or(PCB_DIM_OTHERS_DEFAULT_PERCENT)
+}
+
+pub fn write_pcb_dim_others_pref(percent: u8) {
+    write_pcb_dim_others_pref_at(&prefs_path(), percent)
+}
+
+pub fn write_pcb_dim_others_pref_at(path: &Path, percent: u8) {
+    update_prefs_json(path, PCB_DIM_OTHERS_KEY, |prefs| {
+        prefs.insert(
+            PCB_DIM_OTHERS_KEY.to_string(),
+            serde_json::json!(percent.min(100)),
+        );
+    })
+}
+
+// ──────────────────────────────────────────────────────────────────────────
 // Annotate undo scope
 // ──────────────────────────────────────────────────────────────────────────
 
@@ -369,6 +405,33 @@ pub fn write_symbol_body_fill_pref_at(path: &Path, fill: crate::symbol_fill_pref
 }
 
 // ──────────────────────────────────────────────────────────────────────────
+// Cross out not-fitted parts (#1294)
+// ──────────────────────────────────────────────────────────────────────────
+
+/// The `prefs.json` key of "Cross out not-fitted parts".
+pub const CROSS_OUT_NOT_FITTED_KEY: &str = "cross_out_not_fitted";
+
+/// Read "Cross out not-fitted parts". Defaults to on when the key is missing
+/// or not a boolean.
+pub fn read_cross_out_not_fitted_pref_from(json: Option<&serde_json::Value>) -> bool {
+    json.and_then(|json| json[CROSS_OUT_NOT_FITTED_KEY].as_bool())
+        .unwrap_or(true)
+}
+
+pub fn write_cross_out_not_fitted_pref(enabled: bool) {
+    write_cross_out_not_fitted_pref_at(&prefs_path(), enabled)
+}
+
+pub fn write_cross_out_not_fitted_pref_at(path: &Path, enabled: bool) {
+    update_prefs_json(path, CROSS_OUT_NOT_FITTED_KEY, |prefs| {
+        prefs.insert(
+            CROSS_OUT_NOT_FITTED_KEY.to_string(),
+            serde_json::json!(enabled),
+        );
+    })
+}
+
+// ──────────────────────────────────────────────────────────────────────────
 // PCB Defaults: what a new board dimension starts from (#2868)
 // ──────────────────────────────────────────────────────────────────────────
 
@@ -471,6 +534,29 @@ pub fn write_selected_segment_pref_at(path: &Path, look: signex_types::theme::Se
         prefs.insert(
             "selected_segment".to_string(),
             serde_json::json!(look.as_pref()),
+        );
+    })
+}
+
+/// Read "Active bar size" (#2710). Defaults to Small when the key is missing
+/// or not a known value.
+pub fn read_active_bar_size_pref_from(
+    json: Option<&serde_json::Value>,
+) -> crate::active_bar::ActiveBarSize {
+    json.and_then(|json| json["active_bar_size"].as_str())
+        .map(crate::active_bar::ActiveBarSize::from_pref)
+        .unwrap_or_default()
+}
+
+pub fn write_active_bar_size_pref(size: crate::active_bar::ActiveBarSize) {
+    write_active_bar_size_pref_at(&prefs_path(), size)
+}
+
+pub fn write_active_bar_size_pref_at(path: &Path, size: crate::active_bar::ActiveBarSize) {
+    update_prefs_json(path, "active_bar_size", |prefs| {
+        prefs.insert(
+            "active_bar_size".to_string(),
+            serde_json::json!(size.as_pref()),
         );
     })
 }
@@ -749,5 +835,19 @@ pub fn write_ui_scale_pref_at(path: &Path, scale: f32) {
             "ui_scale".to_string(),
             serde_json::json!(crate::ui_scale::scale_for_file(scale)),
         );
+    })
+}
+
+// ──────────────────────────────────────────────────────────────────────────
+// Notebook ▸ Python cells (#2977): the limits, agents and run answers
+// ──────────────────────────────────────────────────────────────────────────
+
+/// The `prefs.json` key of the Notebook ▸ Python cells preferences.
+pub const NOTEBOOK_CELLS_KEY: &str = "notebook_cells";
+
+/// Write the Notebook ▸ Python cells preferences, a JSON object.
+pub fn write_notebook_cells_pref(value: serde_json::Value) {
+    update_prefs_json(&prefs_path(), NOTEBOOK_CELLS_KEY, |prefs| {
+        prefs.insert(NOTEBOOK_CELLS_KEY.to_string(), value);
     })
 }

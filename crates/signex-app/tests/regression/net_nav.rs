@@ -25,13 +25,13 @@ fn the_net_hover_preference_defaults_on_and_round_trips_through_prefs_json() {
 fn a_new_session_has_the_hover_on_and_no_highlight_and_clearing_changes_nothing() {
     let (mut app, _boot) = Signex::new();
     assert!(app.ui_state.net_hover_enabled);
-    assert!(app.document_state.net_nav.highlight.is_none());
+    assert!(app.document_view.net_nav.highlight.is_none());
 
     let _ = app.update(Message::Ui(UiMsg::NetNav(
         NetNavMsg::HighlightClearRequested,
     )));
 
-    assert!(app.document_state.net_nav.highlight.is_none());
+    assert!(app.document_view.net_nav.highlight.is_none());
 }
 
 // ── update-level flows over real sheets ──────────────────────────────
@@ -125,6 +125,7 @@ pub(crate) mod flows {
                 schematic_design: Default::default(),
                 fab_outputs: None,
                 router_tool_diameter: None,
+                bom_alternates: Vec::new(),
                 requirements: Default::default(),
                 parameters: Default::default(),
                 unknown: Default::default(),
@@ -142,15 +143,35 @@ pub(crate) mod flows {
             let sheet = signex_types::format::SnxSchematic::parse(&text)
                 .expect("parse")
                 .sheet;
-            let _ = app.update(Message::File(FileMsg::SchematicOpenFinished {
+            let task = app.update(Message::File(FileMsg::SchematicOpenFinished {
                 path: path.clone(),
                 title: "t".into(),
                 result: Ok(Box::new(sheet)),
                 disk: None,
             }));
+            land_index_builds(&mut app, task);
         }
         assert_eq!(app.document_state.active_path.as_deref(), Some(a.as_path()));
         (app, a, b)
+    }
+
+    /// Land the net index builds `task` started, and only those: opening a
+    /// sheet with a Global label starts the build its cross references read
+    /// (#1273). A build left in flight holds the project's one worker slot,
+    /// so every later build would wait on it forever.
+    fn land_index_builds(app: &mut Signex, task: iced::Task<Message>) {
+        let mut driver = signex_app::task_driver::TaskDriver::new();
+        let mut queue = std::collections::VecDeque::from([task]);
+        while let Some(task) = queue.pop_front() {
+            for message in driver.outputs(task).expect("the task chain settled") {
+                if matches!(
+                    message,
+                    Message::Ui(UiMsg::NetNav(NetNavMsg::IndexResolved(_)))
+                ) {
+                    queue.push_back(app.update(message));
+                }
+            }
+        }
     }
 
     fn nav(app: &mut Signex, msg: NetNavMsg) {
@@ -265,6 +286,8 @@ pub(crate) mod flows {
             justify_h: HAlign::default(),
             justify_v: VAlign::default(),
             locked: false,
+            format: Default::default(),
+            rich: Default::default(),
         });
         let (mut app, _boot) = Signex::new();
         app.ui_state.main_window_id = Some(iced::window::Id::unique());
@@ -391,7 +414,7 @@ pub(crate) mod flows {
         let (mut app, _a, _b) = open_project(tmp.path());
         app.observe_net_hover(Some(item(LABEL_A)), (0.0, 0.0));
         let candidate = app
-            .document_state
+            .document_view
             .net_nav
             .hover
             .candidate
@@ -402,7 +425,7 @@ pub(crate) mod flows {
         nav(&mut app, NetNavMsg::HoverDwellTicked);
 
         let card = app
-            .document_state
+            .document_view
             .net_nav
             .hover
             .card

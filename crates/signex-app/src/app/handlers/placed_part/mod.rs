@@ -12,6 +12,9 @@ mod change_component;
 mod change_session;
 mod datasheet;
 mod edit_symbol;
+mod pin_mapping;
+
+pub(crate) use change_component::replacement_of;
 
 use iced::Task;
 use signex_types::schematic::{SelectedKind, Symbol};
@@ -19,6 +22,7 @@ use signex_types::schematic::{SelectedKind, Symbol};
 use super::super::contracts::Message;
 use super::super::state::Signex;
 use crate::library::messages::{PlacedPartAction, PlacedPartMsg, PlacedPartTarget};
+use crate::library::state::ChangeStep;
 
 /// The selected placed part, copied off the active sheet.
 pub(crate) struct PlacedPart {
@@ -28,7 +32,7 @@ pub(crate) struct PlacedPart {
 
 /// How messages name the part: its designator, or "the part" for one that
 /// has none yet.
-pub(super) fn part_name(symbol: &Symbol) -> String {
+pub(crate) fn part_name(symbol: &Symbol) -> String {
     match symbol.reference.trim() {
         "" => "the part".to_string(),
         reference => reference.to_string(),
@@ -99,11 +103,14 @@ impl Signex {
                 result,
             } => self.show_change_preview(target, row_id, result),
             PlacedPartMsg::ChangePreviewBackedOut => self.back_out_of_change_preview(),
+            PlacedPartMsg::ChangeNextPressed => self.step_change(ChangeStep::Compare),
+            PlacedPartMsg::ChangeBackPressed => self.step_change(ChangeStep::Pick),
             PlacedPartMsg::ChangeConfirmed => self.confirm_change_component(),
             PlacedPartMsg::ChangeRowClicked(row_id) => self.click_change_row(row_id),
             PlacedPartMsg::ChangeFilterToggled(filter) => self.toggle_change_filter(filter),
             PlacedPartMsg::ChangeKeepToggled(name) => self.toggle_change_keep(name),
             PlacedPartMsg::ChangeScopePicked(scope) => self.pick_change_scope(scope),
+            PlacedPartMsg::ChangePinRemapped { old, new } => self.remap_change_pin(old, new),
             PlacedPartMsg::ChangePinCountsRead { target, counts } => {
                 self.store_row_pins(target, counts)
             }

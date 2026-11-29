@@ -34,6 +34,7 @@ mod obstacle;
 pub mod panel;
 mod pick_filter;
 mod pour_edit;
+mod progress;
 mod ratsnest;
 mod rect;
 mod region;
@@ -61,12 +62,12 @@ mod units;
 mod zone_fill;
 
 pub use arrange::{arrange_in_box, pack_in_box, placed_extent};
-pub use body::{checked_body, courtyard_outline, footprint_body, is_courtyard};
+pub use body::{checked_body, courtyard_outline, footprint_body, is_courtyard, placed_box};
 pub use closed_path::{PathRefusal, closed_path};
 pub use connections::{ConnectionCounts, NetUnrouted, PadName, connection_counts};
 pub use copper::{
-    CopperItem, collect_copper, copper_layers, layer_bit, layer_mask, net_at, pad_layers,
-    pad_pieces, pieces_on, via_layers, via_pieces,
+    CopperItem, collect_copper, copper_layers, layer_bit, layer_mask, net_at, no_net_copper,
+    pad_layers, pad_pieces, pieces_on, via_layers, via_pieces,
 };
 pub use drawn_copper::{DrawnCopperFault, board_graphic_copper, board_text_copper, drawn_copper};
 pub use flip::flip_footprint;
@@ -87,12 +88,13 @@ pub use index::{
 pub use measure::{Span, edge_gap};
 pub use mst::{Edge, euclidean_mst, spanning_forest};
 pub use net_length::{
-    item_net, net_copper, net_items, net_members, net_routed_length_mm, track_length_mm,
+    item_net, net_copper, net_items, net_members, net_routed_length_mm, nets_of, track_length_mm,
     tracks_length_mm, via_span,
 };
 pub use net_report::{NetReport, net_named, net_reports};
 pub use pick_filter::{PickFilter, PickKind};
 pub use pour_edit::{AreaShape, cut_area, slice_area};
+pub use progress::{off_board_footprints, total_routed_length_mm};
 pub use ratsnest::{RatLine, ratsnest, ratsnest_with_fills};
 pub use rect::RectNm;
 pub use region::{
@@ -105,6 +107,7 @@ pub use selection::{
 };
 pub use shape::Shape;
 pub use shape_gap::Separation;
+pub use shape_polygon::ccw_ring;
 pub use staging::{Staging, footprint_extent, stage, stage_up};
 pub use stats::BoardStats;
 pub use stitch::{StitchSpec, stitch_points, stitch_spec_mm};
@@ -124,11 +127,13 @@ pub use text_frame::{
     text_frame_lines, text_frame_size_mm, wrap as wrap_text_frame,
 };
 pub use track_follow::{
-    ARC_FOLLOW_MAX_GROWTH, ArcEnds, ArcFollowFault, TrackEnds, arcs_on_vias, tracks_on_pads,
-    tracks_on_vias,
+    ARC_FOLLOW_MAX_GROWTH, ArcEnds, ArcFollowFault, TrackEnds, arcs_on_vias, stretch_rule,
+    tracks_on_pads, tracks_on_tracks, tracks_on_vias,
 };
 pub use transform::{Placement, Side, pad_shape, pad_world_center, pad_world_rotation_deg};
 pub use turned_marquee::{turned_marquee_corners, turned_marquee_mode, turned_marquee_select};
 pub use union_find::UnionFind;
 pub use units::{GeomError, MAX_ABS_NM, NM_PER_MM, PointNm, mm_to_nm, nm_to_mm};
-pub use zone_fill::{Unfilled, ZoneFill, ZoneFills, pour_fill_order, zone_area, zone_fills};
+pub use zone_fill::{
+    Unfilled, ZoneFill, ZoneFills, pour_fill_order, shaped_outline_mm, zone_area, zone_fills,
+};

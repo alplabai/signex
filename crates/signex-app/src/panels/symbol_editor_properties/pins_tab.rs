@@ -1,7 +1,8 @@
 //! The Pins tab (mockup row 122): the open symbol's pins as a compact
 //! list, with a filter by number or name, part chips and `+ Pin`. A row
 //! press selects the pin, so Properties shows the Pin properties and the
-//! canvas the pin. A duplicate number marks both rows, an empty name is
+//! canvas the pin. A number twice on one body style marks both rows (the
+//! normal and the De Morgan body may share numbers), an empty name is
 //! flagged.
 
 use iced::widget::{Column, Row, Space, column, container, row};
@@ -31,7 +32,7 @@ const HIDDEN_ALPHA: f32 = 0.55;
 /// What is wrong with one pin's row.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(super) struct PinIssue {
-    /// The number is empty or another pin has it too.
+    /// The number is empty or another pin on the same body has it too.
     pub bad_number: bool,
     /// The name is empty.
     pub no_name: bool,
@@ -43,22 +44,18 @@ impl PinIssue {
     }
 }
 
-/// The issues of every pin, by index into `pins`.
+/// The issues of every pin, by index into `pins`. A duplicate is per body
+/// style (`signex_library::duplicate_pin_numbers`).
 pub(super) fn pin_issues(pins: &[SymbolPinSummary]) -> Vec<PinIssue> {
-    let mut seen: std::collections::HashMap<&str, usize> = std::collections::HashMap::new();
-    for p in pins {
-        let number = p.number.trim();
-        if !number.is_empty() {
-            *seen.entry(number).or_default() += 1;
-        }
-    }
+    let duplicates = signex_library::duplicate_pin_numbers(
+        pins.iter()
+            .map(|p| (p.number.as_str(), p.details.body_style)),
+    );
     pins.iter()
-        .map(|p| {
-            let number = p.number.trim();
-            PinIssue {
-                bad_number: number.is_empty() || seen.get(number).is_some_and(|n| *n > 1),
-                no_name: p.name.trim().is_empty(),
-            }
+        .zip(duplicates)
+        .map(|(p, duplicate)| PinIssue {
+            bad_number: p.number.trim().is_empty() || duplicate,
+            no_name: p.name.trim().is_empty(),
         })
         .collect()
 }
@@ -110,13 +107,12 @@ pub(super) fn listed_pins<'p>(
         .collect()
 }
 
-/// The tone of a pin's type pill: inputs info, outputs ok, bidirectional
-/// accent, power inputs err, the rest neutral.
+/// The tone of a pin's type pill: inputs info, outputs ok, power inputs
+/// err, the rest (bidirectional too, #3245) neutral.
 pub(super) fn type_tone(direction: Option<PinDirection>) -> PillTone {
     match direction {
         Some(PinDirection::Input) => PillTone::Info,
         Some(PinDirection::Output) => PillTone::Ok,
-        Some(PinDirection::Bidirectional) => PillTone::Accent,
         Some(PinDirection::PowerInput) => PillTone::Err,
         _ => PillTone::Neutral,
     }
@@ -189,8 +185,8 @@ fn chips<'a>(sym: &SymbolEditorPanelContext, form: &Form<'_>) -> Element<'a, Pan
         edge: ti(t_.border),
         hover: ti(t_.hover),
         ink: r.ink3,
-        on_fill: r.accent_soft,
-        on_ink: r.accent_soft_ink,
+        on_fill: r.selected,
+        on_ink: r.selected_ink,
     };
     let metrics = ChipMetrics::from_text_size(TS.body);
     let active = effective_chip(&sym.pins, sym.props.part_chip);

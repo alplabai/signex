@@ -16,6 +16,10 @@
 //! - `EntityKind::Point` carrying a SilkAttr emits no graphic and
 //!   triggers a warning (a Point is not a renderable silk primitive).
 //! - Construction entities are skipped silently.
+//! - A pattern whose source is a silk entity (a circle, a line, an arc)
+//!   repeats it: one graphic per instance, each marked with the source
+//!   entity, as the source bakes alone (mockup row 191, #3244). Rules:
+//!   `docs/FOOTPRINT_SKETCH.md`, "What a pattern repeats".
 //!
 //! Layer routing: SilkAttr.layer is used directly. `TopSilk` →
 //! `silk_f`, `BottomSilk` → `silk_b`. Other layers (e.g. someone tags
@@ -31,8 +35,10 @@ use signex_sketch::entity::{Entity, EntityKind};
 use signex_sketch::sketch::SketchData;
 use signex_sketch::solver::FullSolveOutput;
 use signex_sketch::solver::state::point_xy;
-use signex_types::format::pcb_layer_token;
 use signex_types::pcb_layer::{PcbLayer, TechnicalLayer};
+
+use crate::array::{InstanceBudget, SourcePlace, source_places};
+use crate::warning::BakeWarning;
 
 /// Bake every SilkAttr-tagged non-construction entity into an
 /// `FpGraphic` on `silk_f` or `silk_b`, marked with the entity it came
@@ -46,8 +52,10 @@ pub fn bake_silk(
     solve: &FullSolveOutput,
     silk_f: &mut Vec<FpGraphic>,
     silk_b: &mut Vec<FpGraphic>,
-    warnings: &mut Vec<String>,
+    warnings: &mut Vec<BakeWarning>,
 ) -> Result<(), SketchError> {
+    let params_ast = crate::params::params_ast(sketch, &solve.params);
+    let budget = InstanceBudget::default();
     for entity in &sketch.entities {
         if entity.bake_skipped() {
             continue;
@@ -61,40 +69,155 @@ pub fn bake_silk(
             PcbLayer::Technical(TechnicalLayer::SilkscreenTop) => &mut *silk_f,
             PcbLayer::Technical(TechnicalLayer::SilkscreenBottom) => &mut *silk_b,
             other => {
-                warnings.push(format!(
-                    "entity {}: SilkAttr.layer = {} is not a silk layer; skipping bake (use TopSilkscreen or BottomSilkscreen)",
-                    entity.id,
-                    pcb_layer_token(other)
-                ));
+                warnings.push(BakeWarning::SilkNotASilkLayer {
+                    entity: entity.id,
+                    layer: other,
+                });
                 continue;
             }
         };
 
         if !entity.bakes_silk_on(attr.layer) {
-            warnings.push(format!(
-                "entity {}: SilkAttr on a Point is meaningless (no renderable primitive); skipping",
-                entity.id
-            ));
+            warnings.push(BakeWarning::SilkOnAPoint { entity: entity.id });
             continue;
         }
 
         match entity_to_graphic(entity, sketch, solve) {
-            Ok(Some(g)) => target.push(g),
+            Ok(Some(g)) => {
+                let copies = Repeat {
+                    sketch,
+                    solve,
+                    params_ast: &params_ast,
+                    budget: &budget,
+                };
+                target.extend(copies.of(entity, g));
+            }
             Ok(None) => {}
-            Err(msg) => warnings.push(format!("entity {}: silk bake skipped — {}", entity.id, msg)),
+            Err(point) => warnings.push(BakeWarning::SilkEndpointMissing {
+                entity: entity.id,
+                point,
+            }),
         }
     }
     Ok(())
 }
 
+/// What the instances of a patterned silk entity are read from.
+struct Repeat<'a> {
+    sketch: &'a SketchData,
+    solve: &'a FullSolveOutput,
+    params_ast: &'a std::collections::BTreeMap<String, signex_expr::ExprNode>,
+    budget: &'a InstanceBudget,
+}
+
+impl Repeat<'_> {
+    /// `graphic`, baked from `entity`, at every place the patterns whose
+    /// source is `entity` put it; `graphic` alone when no pattern repeats it
+    /// or its pattern does not expand (the pattern bake warns why, and a
+    /// pad source bakes alone then too).
+    fn of(&self, entity: &Entity, graphic: FpGraphic) -> Vec<FpGraphic> {
+        let shape = defining_points(&graphic.kind);
+        match source_places(
+            self.sketch,
+            self.solve,
+            self.params_ast,
+            &[entity.id],
+            &shape,
+            self.budget,
+        ) {
+            Ok(Some(places)) => places.iter().map(|at| placed(&graphic, at)).collect(),
+            Ok(None) | Err(_) => vec![graphic],
+        }
+    }
+}
+
+/// The points that place a silk graphic: a circle's centre, a line's ends,
+/// an arc's centre and ends.
+fn defining_points(kind: &FpGraphicKind) -> Vec<(f64, f64)> {
+    match kind {
+        FpGraphicKind::Line { from, to } => vec![(from[0], from[1]), (to[0], to[1])],
+        FpGraphicKind::Circle { center, .. } => vec![(center[0], center[1])],
+        FpGraphicKind::Arc {
+            center,
+            radius,
+            start_deg,
+            end_deg,
+        } => {
+            let [s, e] = arc_ends(*center, *radius, *start_deg, *end_deg);
+            vec![(center[0], center[1]), (s[0], s[1]), (e[0], e[1])]
+        }
+        FpGraphicKind::Rectangle { .. }
+        | FpGraphicKind::Text { .. }
+        | FpGraphicKind::Polygon { .. } => Vec::new(),
+    }
+}
+
+/// The start and end points of an arc.
+fn arc_ends(center: [f64; 2], radius: f64, start_deg: f64, end_deg: f64) -> [[f64; 2]; 2] {
+    let at = |deg: f64| {
+        let (sin, cos) = deg.to_radians().sin_cos();
+        [center[0] + radius * cos, center[1] + radius * sin]
+    };
+    [at(start_deg), at(end_deg)]
+}
+
+/// `graphic` at `place`. A reflected arc runs the other way round, so its
+/// ends swap to keep the increasing-angle sweep.
+fn placed(graphic: &FpGraphic, place: &SourcePlace) -> FpGraphic {
+    let at = |p: [f64; 2]| {
+        let (x, y) = place.apply((p[0], p[1]));
+        [x, y]
+    };
+    let kind = match &graphic.kind {
+        FpGraphicKind::Line { from, to } => FpGraphicKind::Line {
+            from: at(*from),
+            to: at(*to),
+        },
+        FpGraphicKind::Circle { center, radius } => FpGraphicKind::Circle {
+            center: at(*center),
+            radius: *radius,
+        },
+        FpGraphicKind::Arc {
+            center,
+            radius,
+            start_deg,
+            end_deg,
+        } => {
+            let [s, e] = arc_ends(*center, *radius, *start_deg, *end_deg);
+            let c = at(*center);
+            let (mut s, mut e) = (at(s), at(e));
+            if place.mirrors() {
+                std::mem::swap(&mut s, &mut e);
+            }
+            let deg = |p: [f64; 2]| {
+                (p[1] - c[1])
+                    .atan2(p[0] - c[0])
+                    .to_degrees()
+                    .rem_euclid(360.0)
+            };
+            FpGraphicKind::Arc {
+                center: c,
+                radius: *radius,
+                start_deg: deg(s),
+                end_deg: deg(e),
+            }
+        }
+        other => other.clone(),
+    };
+    FpGraphic {
+        kind,
+        ..graphic.clone()
+    }
+}
+
 /// Translate a single edge entity to an `FpGraphic`. Returns
-/// `Ok(None)` for non-edge entities (Points), `Err(...)` if a
-/// referenced endpoint position can't be resolved.
+/// `Ok(None)` for non-edge entities (Points), `Err(point)` with the
+/// endpoint whose position can't be resolved.
 fn entity_to_graphic(
     entity: &Entity,
     sketch: &SketchData,
     solve: &FullSolveOutput,
-) -> Result<Option<FpGraphic>, String> {
+) -> Result<Option<FpGraphic>, signex_sketch::id::SketchEntityId> {
     match entity.kind {
         EntityKind::Point { .. } => Ok(None),
         EntityKind::Line { start, end } => {
@@ -165,9 +288,8 @@ fn pos(
     sketch: &SketchData,
     solve: &FullSolveOutput,
     id: signex_sketch::id::SketchEntityId,
-) -> Result<[f64; 2], String> {
-    let (x, y) = point_xy(id, &solve.result.state, &solve.result.index, sketch)
-        .ok_or_else(|| format!("missing endpoint Point {id}"))?;
+) -> Result<[f64; 2], signex_sketch::id::SketchEntityId> {
+    let (x, y) = point_xy(id, &solve.result.state, &solve.result.index, sketch).ok_or(id)?;
     Ok([x, y])
 }
 
@@ -324,7 +446,13 @@ mod tests {
         assert!(silk_f.is_empty());
         assert!(silk_b.is_empty());
         assert!(
-            warnings.iter().any(|w| w.contains("not a silk layer")),
+            warnings.iter().any(|w| matches!(
+                w,
+                BakeWarning::SilkNotASilkLayer {
+                    layer: PcbLayer::Copper(CopperLayer::Top),
+                    ..
+                }
+            )),
             "expected wrong-layer warning, got {warnings:?}"
         );
     }

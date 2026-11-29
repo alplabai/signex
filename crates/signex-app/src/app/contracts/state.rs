@@ -37,6 +37,15 @@ pub enum ContextAction {
     /// In variant ▸ New variant… (mockup row 62): the Variant Manager opens
     /// and a variant from Base is added with its name open for typing.
     NewVariant(crate::app::ProjectId),
+    /// In variant ▸ Fitted / Not fitted on a repeated sheet (#2662): `parts`
+    /// fitted or not in the active variant, one General undo step.
+    VariantFit {
+        parts: Vec<signex_types::project::PartRef>,
+        fitted: bool,
+    },
+    /// In variant ▸ Alternate… / Edit value for this variant… (mockup rows
+    /// 208, 209): the picker or the popover opens for the selected part.
+    VariantPartEdit(crate::app::variant_part_edit::VariantEditKind),
 }
 
 /// Which click-to-open submenu is currently expanded inside the right-
@@ -117,6 +126,9 @@ pub struct ContextMenuState {
     /// Where on the sheet the menu was opened, in world mm; `None` when the
     /// cursor position was not known to belong to this document.
     pub world: Option<(f64, f64)>,
+    /// `world` lay on an object of the menu's sheet, worked out when the
+    /// menu opened on that sheet (#2629); the view reads it as it is.
+    pub hit_object: bool,
     /// The undocked window the menu was opened in; `None` for the main
     /// window. Only that window paints it and its actions act on that
     /// window's sheet (#1910).
@@ -300,8 +312,9 @@ pub enum SaveAllNext {
     CloseLibrary { library_path: std::path::PathBuf },
     /// File ▸ Save All: report the outcome and do nothing else.
     Nothing,
-    /// Run the branch switch Save and switch asked for.
-    SwitchBranch(Box<crate::app::core::branch_switch::SwitchRequest>),
+    /// Run the branch switch Save and switch asked for: the GUI holds the
+    /// request under this ticket (`ProjectGitState::take_saving`).
+    SwitchBranch(u64),
 }
 
 /// A Save All whose loose documents' volumes have been probed off-thread;
@@ -391,6 +404,10 @@ pub enum ProjectCloseChoice {
     /// Drop only the unsaved settings of the read-only projects in the prompt
     /// (#2904); anything else still unsaved is prompted for again.
     DiscardReadOnly,
+    /// Save Project As… for the read-only project in the prompt (#2908):
+    /// the prompt closes as on Cancel and the dialog opens; nothing is
+    /// discarded or closed.
+    SaveProjectAs,
     /// Dismiss the modal; the project stays open.
     Cancel,
 }
@@ -425,6 +442,8 @@ pub enum TabContextAction {
     /// Show the Projects panel with the file of the tab at this index
     /// selected in its tree.
     RevealInProjects(usize),
+    /// Pin or unpin the Project tab at this index (mockup row 5).
+    TogglePin(usize),
 }
 
 /// Concrete actions dispatched when the user picks a menu item in the
@@ -486,6 +505,9 @@ pub enum ProjectTreeAction {
     /// Project root: Variant Manager opens the Project tab on its Variants
     /// section (mockup row 20).
     OpenVariantManager(signex_widgets::tree_view::TreeKey),
+    /// Project root: Design Checklist opens (or focuses) the project's
+    /// Design Checklist tab (mockup row 206).
+    OpenDesignChecklist(signex_widgets::tree_view::TreeKey),
     /// Project root: open a file dialog and add the picked file
     /// to the project. Files outside the project directory are copied
     /// in; files already inside just trigger a tree refresh.
@@ -498,6 +520,8 @@ pub enum ProjectTreeAction {
     /// Project root → Add New ▸ PCB: the project's one board, from its
     /// defaults, opened unsaved (#1312).
     AddNewPcb(signex_widgets::tree_view::TreeKey),
+    /// Project root → Add New ▸ Design Notebook: its notebook, unsaved.
+    AddNewDesignNotebook(signex_widgets::tree_view::TreeKey),
     /// Project root → Update PCB Document: the Update PCB dialog for that
     /// project (#1312).
     UpdatePcb(signex_widgets::tree_view::TreeKey),
@@ -553,9 +577,11 @@ impl ProjectTreeAction {
             | OpenProjectRenameDialog(k)
             | OpenProjectOptions(k)
             | OpenVariantManager(k)
+            | OpenDesignChecklist(k)
             | AddExistingToProject(k)
             | AddNewSchematic(k)
             | AddNewPcb(k)
+            | AddNewDesignNotebook(k)
             | UpdatePcb(k)
             | AddProjectSymbolLibrary(k)
             | AddProjectFootprintLibrary(k)

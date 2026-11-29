@@ -355,7 +355,7 @@ fn set_replacement(app: &mut Signex, text: &str) {
 
 fn make_newer_minor(path: &Path) {
     let text = std::fs::read_to_string(path).unwrap();
-    let newer = text.replacen("format = \"snxsch/1.1\"", "format = \"snxsch/1.7\"", 1);
+    let newer = text.replacen("format = \"snxsch/1.1\"", "format = \"snxsch/1.9\"", 1);
     assert_ne!(text, newer, "the header was rewritten");
     std::fs::write(path, newer).unwrap();
 }
@@ -1115,9 +1115,9 @@ fn a_rename_of_another_projects_open_sheet_does_not_refuse_the_replace() {
     ));
 
     assert!(
-        app.document_state.error_notice.is_none(),
+        app.document_view.error_notice.is_none(),
         "refused: {:?}",
-        app.document_state.error_notice
+        app.document_view.error_notice
     );
     assert!(
         app.ui_state.find_replace.is_busy(),

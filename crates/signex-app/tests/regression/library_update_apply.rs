@@ -394,7 +394,7 @@ fn opening_a_read_only_sheet_applies_no_library_update() {
     edit_library_symbol(&f, add_pin);
     let engine = app.document_state.active_engine_mut().unwrap();
     let mut read_only = engine.document().clone();
-    read_only.unknown.newer_minor_source = Some("snxsch/1.7".into());
+    read_only.unknown.newer_minor_source = Some("snxsch/1.9".into());
     engine.set_document(read_only);
     // Placing the symbol dirtied the fixture; only the scan's effect counts.
     app.document_state.mark_documents_clean_where(|_| true);
@@ -586,7 +586,6 @@ fn team_apply_on_a_parked_sheet_updates_it_and_clears_net_color_redo() {
     app.document_state.tabs.push(signex_app::app::TabInfo {
         title: "other-sheet".to_string(),
         path: b.clone(),
-        cached_document: None,
         project_id: None,
         kind: signex_app::app::TabKind::Schematic,
     });

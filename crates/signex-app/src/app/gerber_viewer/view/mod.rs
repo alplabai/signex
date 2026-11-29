@@ -6,6 +6,7 @@
 mod empty;
 mod layers;
 mod properties;
+mod run_banner;
 mod toolbar;
 
 use iced::widget::{Space, column, container, mouse_area, row, stack};
@@ -51,10 +52,10 @@ impl Signex {
     /// The Gerber Viewer tab's content.
     pub(crate) fn view_gerber_viewer_tab(&self) -> Element<'_, Message> {
         let look = Look {
-            tokens: &self.document_state.panel_ctx.tokens,
+            tokens: &self.document_view.panel_ctx.tokens,
             i18n: &self.ui_state.i18n,
         };
-        tab(look, &self.document_state.gerber_viewer)
+        tab(look, &self.document_view.gerber_viewer)
             .map(Message::GerberViewer)
             .boxed()
     }
@@ -68,6 +69,13 @@ pub(super) fn tab<'a>(
     let body = match &viewer.open {
         Some(open) => package_body(look, viewer, open),
         None => empty::view(look, viewer),
+    };
+    // Opened from an Export Job run (mockup row 193b): its banner on top.
+    let body = match &viewer.from_run {
+        Some(origin) => column![run_banner::view(look, origin, viewer.run_missing), body]
+            .height(Length::Fill)
+            .boxed(),
+        None => body,
     };
     let body = drop_frame(look, viewer, with_open_menu(look, viewer, body));
     let shell = DocTabShell::new(body, DocTabShellStyle::from_tokens(look.tokens, TS.body))
@@ -192,6 +200,8 @@ fn drop_frame<'a>(
                     radius: SP.xs.into(),
                     ..Border::default()
                 },
+                // A drop target keeps the copper, like the dock drop zones.
+                // ast-grep-ignore: no-copper-wash
                 background: Some(Background::Color(iced::Color { a: 0.06, ..accent })),
                 ..Default::default()
             });

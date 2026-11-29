@@ -7,7 +7,7 @@ use crate::app::Message;
 use crate::app::state::{ModalId, Signex, WindowKind};
 
 /// Dialogs whose window follows their open state, whatever code flips it.
-const FOLLOWED: [ModalId; 25] = [
+const FOLLOWED: [ModalId; 26] = [
     ModalId::NewProject,
     ModalId::FindReplace,
     ModalId::RenameDialog,
@@ -30,6 +30,7 @@ const FOLLOWED: [ModalId; 25] = [
     ModalId::LibraryCreateOptions,
     ModalId::LibraryStockCopy,
     ModalId::LibraryUpdates,
+    ModalId::LibraryImport,
     ModalId::LibraryCloseConfirm,
     ModalId::LibraryRecovery,
     ModalId::NetColorCustom,
@@ -79,9 +80,9 @@ impl Signex {
             ModalId::PassiveCalculator => ui.passive_calculator_open,
             ModalId::FirstRunTour => ui.first_run_tour_open,
             ModalId::CreateChildSheet => ui.create_child_sheet_confirm.is_some(),
-            ModalId::ErrorNotice => self.document_state.error_notice.is_some(),
+            ModalId::ErrorNotice => self.document_view.error_notice.is_some(),
             ModalId::NetlistIncompletePrompt => {
-                self.document_state.netlist_incomplete_prompt.is_some()
+                self.document_view.netlist_incomplete_prompt.is_some()
             }
             ModalId::AutosaveRecovery => self.document_state.autosave.current_offer().is_some(),
             ModalId::ProjectCloseConfirm => ui.project_close_confirm.is_some(),
@@ -92,6 +93,7 @@ impl Signex {
             ModalId::LibraryCreateOptions => self.library.create_options.is_some(),
             ModalId::LibraryStockCopy => self.library.stock_copy.is_some(),
             ModalId::LibraryUpdates => self.library.library_updates.is_some(),
+            ModalId::LibraryImport => self.library.import_dialog.is_some(),
             ModalId::LibraryCloseConfirm => self.library.close_library_confirm.is_some(),
             ModalId::LibraryRecovery => self.library.recovery.is_some(),
             ModalId::NetColorCustom => ui.net_color_custom.show,
@@ -104,6 +106,7 @@ impl Signex {
             | ModalId::MoveSelection
             | ModalId::NetColorPalette
             | ModalId::ParameterManager
+            | ModalId::ParameterImport
             | ModalId::Preferences
             | ModalId::PrintPreview
             | ModalId::BomPreview => return None,

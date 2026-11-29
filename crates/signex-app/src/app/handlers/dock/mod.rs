@@ -20,6 +20,8 @@ mod harness_panel;
 pub(crate) use harness_panel::HARNESS_FACT_BUILDS;
 mod layout_persist;
 mod library_browser;
+#[cfg(test)]
+mod live_edit_persist_tests;
 mod multi_edit;
 mod navigator;
 mod net_classes;
@@ -27,6 +29,7 @@ mod net_classes;
 mod note_draft_persist_tests;
 #[cfg(test)]
 mod note_draft_window_close_tests;
+pub(crate) mod panel_command;
 mod panel_controls;
 mod panel_open;
 mod part_actions;
@@ -53,6 +56,10 @@ impl Signex {
         }
         if let DockMessage::Library(lib_msg) = msg.clone() {
             return self.dispatch_library_message(lib_msg);
+        }
+        // An extension panel's message goes to its extension alone (#2495).
+        if let DockMessage::Extension(extension_msg) = msg {
+            return self.extensions.route(extension_msg);
         }
 
         if let DockMessage::Panel(panel_msg) = &msg {
@@ -112,6 +119,10 @@ impl Signex {
             }
             if let crate::panels::PanelMsg::Annotations(annotations_msg) = panel_msg {
                 let task = self.handle_annotations_message(annotations_msg.clone());
+                return Task::batch([task, self.finish_update()]);
+            }
+            if let crate::panels::PanelMsg::NotebookReferences(reference_msg) = panel_msg {
+                let task = self.handle_notebook_reference_message(reference_msg.clone());
                 return Task::batch([task, self.finish_update()]);
             }
             if let crate::panels::PanelMsg::History(history_msg) = panel_msg {
@@ -176,7 +187,23 @@ impl Signex {
                 let task = self.handle_layer_stack(msg);
                 return Task::batch([task, self.finish_update()]);
             }
+            // #2797: the Length Matching tab and its dock panel.
+            if let crate::panels::PanelMsg::LengthMatching(msg) = panel_msg {
+                let task = self.handle_length_matching(msg.clone());
+                return Task::batch([task, self.finish_update()]);
+            }
             if let Some(task) = self.handle_dock_harness_message(panel_msg) {
+                return Task::batch([task, self.finish_update()]);
+            }
+            // Edit… of a rich note: its editor, with the focus (#1114).
+            if let crate::panels::PanelMsg::PlacedEdit(
+                crate::panels::PlacedEditMsg::RichNoteEditRequested { item },
+            ) = panel_msg
+            {
+                let task = (self.request_rich_note_editor(item.uuid, 0)).unwrap_or_else(|why| {
+                    crate::diagnostics::log_warning(why);
+                    Task::none()
+                });
                 return Task::batch([task, self.finish_update()]);
             }
             if self.handle_dock_library_browser_message(panel_msg)
@@ -198,7 +225,7 @@ impl Signex {
             return self.finish_update();
         }
 
-        self.document_state.dock.update(msg);
+        self.document_view.dock.update(msg);
         // Persist the layout so it survives restart — only when it really
         // changed, debounced, and off the UI thread (#692).
         let persist = self.persist_dock_layout_soon();

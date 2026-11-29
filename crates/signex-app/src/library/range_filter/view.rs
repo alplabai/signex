@@ -10,21 +10,25 @@ use std::rc::Rc;
 
 use iced::widget::{Row, Widget, column, container, pick_list, row};
 use iced::{Background, Border, Element, Length};
-use signex_i18n::{I18n, UserText, ids, t};
+use signex_i18n::{I18n, ids, t};
 use signex_library::RangeOp;
-use signex_types::quantity::{SiPrefix, Unit};
+use signex_types::quantity::Unit;
 use signex_types::theme::ThemeTokens;
 use signex_widgets::chips::ChipMetrics;
 use signex_widgets::theme_ext;
-use signex_widgets::{Label, PickListPlaceholder, button, raw, text, text_input};
+use signex_widgets::{Label, PickListPlaceholder, button, raw, text};
 
 use super::draft::{BoundDraft, RangeFilterDraft, RangeFilters};
+use crate::library::measurement_slot::{SlotNumber, measurement_slot, unit_label};
 use crate::library::messages::{RangeBound, RangeFilterMsg};
-use crate::library::prefix_picker::{effective_prefix, prefix_picker};
+use crate::library::prefix_choice::effective_prefix;
+use crate::library::unit_menu::{UnitMenu, prefix_menu};
 
 const TS: crate::styles::TypeScale = crate::styles::TypeScale::DEFAULT;
 const SP: crate::styles::Spacing = crate::styles::Spacing::DEFAULT;
-const NUMBER_W: f32 = 84.0;
+/// Width of one bound's slot (the number and its prefix segment), in em of
+/// the body size, as the unit menu's list width is.
+const BOUND_WIDTH_EM: f32 = 11.5;
 
 /// A column a range filter can be put on.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -103,7 +107,10 @@ pub(crate) fn range_filter_bar<'a, M: Clone + 'a>(
                 has_chips = true;
             }
             None => {
-                editors.push(filter_row(key, &label, draft, dropped, tokens, i18n, &wrap));
+                let open_menu = filters.open_prefix_menu(key);
+                editors.push(filter_row(
+                    key, &label, draft, open_menu, dropped, tokens, i18n, &wrap,
+                ));
             }
         }
     }
@@ -218,7 +225,7 @@ fn filter_chip<'a, M: Clone + 'a>(
     wrap: &Rc<dyn Fn(RangeFilterMsg) -> M + 'a>,
 ) -> Element<'a, M> {
     let r = crate::styles::tokens::resolve(tokens);
-    let (fill, ink) = (r.accent_soft, r.accent_soft_ink);
+    let (fill, ink) = (r.selected, r.selected_ink);
     let metrics = ChipMetrics::from_text_size(TS.body);
     let flat = move |_: &iced::Theme, _: button::Status| button::Style {
         background: None,
@@ -308,10 +315,12 @@ fn chip_tooltip<'a, M: 'a>(
     .boxed()
 }
 
+#[allow(clippy::too_many_arguments)]
 fn filter_row<'a, M: Clone + 'a>(
     key: &str,
     label: &str,
     draft: &'a RangeFilterDraft,
+    open_menu: Option<RangeBound>,
     dropped: usize,
     tokens: &'a ThemeTokens,
     i18n: &I18n,
@@ -342,8 +351,8 @@ fn filter_row<'a, M: Clone + 'a>(
         bound(
             key,
             RangeBound::Low,
-            &draft.low,
-            &draft.unit,
+            draft,
+            open_menu == Some(RangeBound::Low),
             tokens,
             i18n,
             wrap
@@ -362,8 +371,8 @@ fn filter_row<'a, M: Clone + 'a>(
             .push(bound(
                 key,
                 RangeBound::High,
-                &draft.high,
-                &draft.unit,
+                draft,
+                open_menu == Some(RangeBound::High),
                 tokens,
                 i18n,
                 wrap,
@@ -417,52 +426,60 @@ fn filter_row<'a, M: Clone + 'a>(
     container(out).width(Length::Shrink).boxed()
 }
 
-/// A number field with its prefix picker, or the plain unit for a unit
-/// that takes no prefix.
+/// One bound: the joined measurement slot of the editors (mockup row
+/// 139), the number with the unit's Prefix menu, or the plain unit for a
+/// unit that takes no prefix (#2573).
 fn bound<'a, M: Clone + 'a>(
     key: &str,
     which: RangeBound,
-    b: &'a BoundDraft,
-    unit: &Unit,
+    draft: &'a RangeFilterDraft,
+    is_menu_open: bool,
     tokens: &'a ThemeTokens,
     i18n: &I18n,
     wrap: &Rc<dyn Fn(RangeFilterMsg) -> M + 'a>,
 ) -> Element<'a, M> {
-    let number = {
-        let (w, key) = (Rc::clone(wrap), key.to_string());
-        let finished = wrap(RangeFilterMsg::EditingFinished { key: key.clone() });
-        text_input(
-            t!(i18n, ids::LIBRARY_RANGE_FILTER_NUMBER_PLACEHOLDER),
-            &b.text,
-        )
-        .on_submit(finished)
-        .on_input(move |text| {
+    let b = match which {
+        RangeBound::Low => &draft.low,
+        RangeBound::High => &draft.high,
+    };
+    let unit = &draft.unit;
+    let (w, edit_key) = (Rc::clone(wrap), key.to_string());
+    let number = SlotNumber {
+        value: b.text.clone(),
+        placeholder: t!(i18n, ids::LIBRARY_RANGE_FILTER_NUMBER_PLACEHOLDER),
+        on_input: Box::new(move |text| {
             w(RangeFilterMsg::NumberEdited {
-                key: key.clone(),
+                key: edit_key.clone(),
                 bound: which,
                 text,
             })
-        })
-        .padding(SP.s)
-        .size(TS.body)
-        .width(Length::Fixed(NUMBER_W))
+        }),
+        on_submit: Some(wrap(RangeFilterMsg::EditingFinished {
+            key: key.to_string(),
+        })),
+        id: None,
+        is_refused: false,
     };
-    let (w, pick_key) = (Rc::clone(wrap), key.to_string());
-    let unit_part: Element<'a, M> = prefix_picker(unit, b.prefix, move |prefix: SiPrefix| {
-        w(RangeFilterMsg::PrefixPicked {
-            key: pick_key.clone(),
+    let menu = UnitMenu {
+        selected: Some(unit.clone()),
+        offers_no_unit: false,
+        is_open: is_menu_open,
+        on_open: wrap(RangeFilterMsg::PrefixMenuOpened {
+            key: key.to_string(),
+            bound: which,
+        }),
+        on_dismiss: wrap(RangeFilterMsg::PrefixMenuDismissed),
+    };
+    let on_prefix = |prefix| {
+        wrap(RangeFilterMsg::PrefixPicked {
+            key: key.to_string(),
             bound: which,
             prefix,
         })
-    })
-    .unwrap_or_else(|| {
-        text(UserText::new(unit.glyph()))
-            .size(TS.body)
-            .color(theme_ext::text_secondary(tokens))
-            .boxed()
-    });
-    row![number, unit_part]
-        .spacing(SP.s)
-        .align_y(iced::Alignment::Center)
+    };
+    let picker = prefix_menu(menu, b.prefix, on_prefix, tokens, i18n)
+        .unwrap_or_else(|| unit_label(unit.glyph(), tokens));
+    container(measurement_slot(number, Some(picker), tokens))
+        .width(TS.body * BOUND_WIDTH_EM)
         .boxed()
 }

@@ -158,6 +158,25 @@ const PROJECT_WIDE: &[(&str, &str)] = &[
         "update_pcb_from_schematic",
         "it edits the project's board, which no sheet's undo step covers; run it as its own command",
     ),
+    // #2470: numbering runs over the whole project or its board.
+    (
+        "annotate_schematic_quietly",
+        "it numbers the whole project, which no sheet's undo step covers; run it as its own command",
+    ),
+    (
+        "force_annotate_all_schematics",
+        "it numbers the whole project, which no sheet's undo step covers; run it as its own command",
+    ),
+    (
+        "back_annotate_schematics",
+        "it edits the project's sheets from its board, which no sheet's undo step covers; run it as its own command",
+    ),
+    ("reannotate_board", BOARD_EDIT),
+    // #2462: one board step and one schematic undo group of its own.
+    (
+        "apply_board_schematic_differences",
+        "it edits the project's board and sheets, which no sheet's undo step covers; run it as its own command",
+    ),
     (
         "rules_add",
         "it writes the project's rule set, which no sheet's undo step covers",
@@ -204,17 +223,31 @@ const PROJECT_WIDE: &[(&str, &str)] = &[
         "unwaive_drc_violation",
         "it edits the board, which no sheet's undo step covers; run it as its own command",
     ),
+    // #2940: the DRC fixes are one step of their own on the board.
+    ("fix_drc_violation", BOARD_EDIT),
+    ("fix_drc", BOARD_EDIT),
     // #2401, #2407: board edits, each its own step on the board it names.
     ("set_layer_stack", BOARD_EDIT),
     ("lock_board_items", BOARD_EDIT),
     ("unlock_board_items", BOARD_EDIT),
     ("set_via_span", BOARD_EDIT),
+    // #2585, #2797: a pair's width and the length-matching groups.
+    ("set_diff_pair_width", BOARD_EDIT),
+    ("set_length_group", BOARD_EDIT),
+    ("remove_length_group", BOARD_EDIT),
     ("set_layer_sizes", BOARD_EDIT),
     ("set_pad_shape", BOARD_EDIT),
+    ("set_pour_corners", BOARD_EDIT),
+    ("set_pour_fill", BOARD_EDIT),
+    ("set_pour_thermal_relief", BOARD_EDIT),
+    ("set_pad_thermal_relief", BOARD_EDIT),
     // #2408, #2409: the board Tools edits are board steps of their own.
     ("stitch_vias", BOARD_EDIT),
     ("add_teardrops", BOARD_EDIT),
     ("remove_teardrops", BOARD_EDIT),
+    ("set_teardrop_rule", BOARD_EDIT),
+    ("set_pad_teardrop", BOARD_EDIT),
+    ("set_pour_properties", BOARD_EDIT),
     ("gloss_selected_routes", BOARD_EDIT),
     // Layer colours are saved with the board (2026-11-18): a board step.
     ("set_layer_color", BOARD_EDIT),
@@ -223,6 +256,21 @@ const PROJECT_WIDE: &[(&str, &str)] = &[
     ("board_shape_from_selection", BOARD_EDIT),
     ("keepout_from_selection", BOARD_EDIT),
     ("arrange_in_box", BOARD_EDIT),
+    // #2506: it refills the board's unfilled pours as one board step.
+    ("repour_all", BOARD_EDIT),
+    // #2470: each route or via from operands is one step on the board.
+    ("place_board_via", BOARD_EDIT),
+    ("place_board_track", BOARD_EDIT),
+    ("place_board_route", BOARD_EDIT),
+    ("place_board_diff_pair", BOARD_EDIT),
+    ("place_board_quick_route", BOARD_EDIT),
+    ("place_board_multi_route", BOARD_EDIT),
+    // #2470: each area tool adds one zone as a board step of its own.
+    ("place_board_fill", BOARD_EDIT),
+    ("place_board_region", BOARD_EDIT),
+    ("place_board_polygon_pour", BOARD_EDIT),
+    ("place_board_keepout", BOARD_EDIT),
+    ("place_board_pour_cutout", BOARD_EDIT),
     (
         "rules_matrix_set",
         "it writes the project's rule set, which no sheet's undo step covers",
@@ -255,6 +303,53 @@ const PROJECT_WIDE: &[(&str, &str)] = &[
         "set_footprint_text",
         "it edits a board, which no sheet's undo step covers; run it as its own command",
     ),
+    // #2838: a symbol has its own editor's undo stack.
+    ("symbol_draw_elliptical_arc", SYMBOL_EDIT),
+    ("symbol_draw_bezier", SYMBOL_EDIT),
+    ("symbol_draw_round_rectangle", SYMBOL_EDIT),
+    ("symbol_draw_pie", SYMBOL_EDIT),
+    // #2817: one undo step on the symbol file it names.
+    (
+        "edit_symbol_pins",
+        "it edits a library symbol, which no sheet's undo step covers; run it as its own command",
+    ),
+    // #2936: a footprint placed by id; a list form (`ids`) is one board step.
+    (
+        "set_footprint_position",
+        "it edits a board, which no sheet's undo step covers; run it as its own command",
+    ),
+    (
+        "set_footprint_rotation",
+        "it edits a board, which no sheet's undo step covers; run it as its own command",
+    ),
+    (
+        "set_footprint_side",
+        "it edits a board, which no sheet's undo step covers; run it as its own command",
+    ),
+    // #2937: the swap edits the board and its linked sheets together; an
+    // assignment reads the footprint's pads from its library first.
+    (
+        "change_footprint",
+        "it edits the board and its sheet together; run it as its own command",
+    ),
+    (
+        "assign_footprint",
+        "it reads the footprint from its library first; run it as its own command",
+    ),
+    // #2457, #2941: each rooms command is one step on the board.
+    ("place_board_room", BOARD_EDIT),
+    ("create_rooms_from_sheets", BOARD_EDIT),
+    ("arrange_in_room", BOARD_EDIT),
+    ("auto_place", BOARD_EDIT),
+    // #3013: a footprint's pads, on the footprint's own undo stack.
+    ("footprint_move_pads", FOOTPRINT_EDIT),
+    ("footprint_align_pads", FOOTPRINT_EDIT),
+    // #3013: the update lands when the library symbols are read, one step
+    // per updated symbol.
+    (
+        "apply_library_updates",
+        "it reads the libraries off the UI thread and lands later, one step per symbol; run it as its own command",
+    ),
     // #2389: length tuning lands on the named board's own undo stack.
     (
         "tune_net_length",
@@ -276,6 +371,8 @@ const PROJECT_WIDE: &[(&str, &str)] = &[
         "set_board_panel",
         "it edits a board, which no sheet's undo step covers; run it as its own command",
     ),
+    // #2942: the layout plan is board data, a board step of its own.
+    ("layout_plan_set", BOARD_EDIT),
     (
         "swap_pins",
         "it edits the board and its sheet together; run it as its own command",
@@ -309,11 +406,35 @@ const PROJECT_WIDE: &[(&str, &str)] = &[
         "it writes the project's settings, which no sheet's undo step covers",
     ),
     (
+        "project_set_default_variant",
+        "it writes the project's settings, which no sheet's undo step covers",
+    ),
+    (
+        "project_set_variant_fit",
+        "it writes the project's settings, which no sheet's undo step covers",
+    ),
+    (
+        "project_set_variant_alternate",
+        "it writes the project's settings, which no sheet's undo step covers",
+    ),
+    (
+        "project_set_variant_override",
+        "it writes the project's settings, which no sheet's undo step covers",
+    ),
+    (
+        "project_duplicate_variant",
+        "it writes the project's settings, which no sheet's undo step covers",
+    ),
+    (
         "project_move_library",
         "it writes the project's settings, which no sheet's undo step covers",
     ),
     (
         "project_set_annotate_undo",
+        "it writes the project's settings, which no sheet's undo step covers",
+    ),
+    (
+        "project_set_annotate_numbering",
         "it writes the project's settings, which no sheet's undo step covers",
     ),
     (
@@ -336,10 +457,81 @@ const PROJECT_WIDE: &[(&str, &str)] = &[
         "project_enable_requirement",
         "it writes the project's settings, which no sheet's undo step covers",
     ),
+    (
+        "project_start_checklist",
+        "it writes the project's settings, which no sheet's undo step covers",
+    ),
+    (
+        "project_add_checklist_item",
+        "it writes the project's settings, which no sheet's undo step covers",
+    ),
+    (
+        "project_set_checklist_item",
+        "it writes the project's settings, which no sheet's undo step covers",
+    ),
+    (
+        "project_set_checklist_state",
+        "it writes the project's settings, which no sheet's undo step covers",
+    ),
+    (
+        "project_remove_checklist_item",
+        "it writes the project's settings, which no sheet's undo step covers",
+    ),
+    (
+        "project_reset_checklist",
+        "it writes the project's settings, which no sheet's undo step covers",
+    ),
+    // #2665: the copy it pastes is the person's in this window, not the
+    // agent's.
+    (
+        "smart_paste",
+        "it pastes the person's copy in this window, which an agent did not make",
+    ),
+    // #2795: the insert lands in the notebook tab's text, not on a sheet.
+    (
+        "notebook_insert",
+        "it edits the project's Design Notebook, which no sheet's undo step covers; run it as its own command",
+    ),
+    // Mockup row 196: a reference fix edits the notebook tab's text too.
+    (
+        "notebook_fix_reference",
+        "it edits the project's Design Notebook, which no sheet's undo step covers; run it as its own command",
+    ),
+    (
+        "project_remove_font",
+        "it writes the project's settings, which no sheet's undo step covers",
+    ),
+    (
+        "project_set_font_license",
+        "it writes the project's settings, which no sheet's undo step covers",
+    ),
+    (
+        "project_set_rail",
+        "it writes the project's settings, which no sheet's undo step covers",
+    ),
+    // #2938: a BOM line's alternates are project settings.
+    (
+        "bom_add_alternate",
+        "it writes the project's settings, which no sheet's undo step covers",
+    ),
+    (
+        "bom_remove_alternate",
+        "it writes the project's settings, which no sheet's undo step covers",
+    ),
+    (
+        "bom_set_alternate_order",
+        "it writes the project's settings, which no sheet's undo step covers",
+    ),
 ];
 
 const BOARD_EDIT: &str =
     "it edits a board, which no sheet's undo step covers; run it as its own command";
+
+const SYMBOL_EDIT: &str =
+    "it edits a symbol, which no sheet's undo step covers; run it as its own command";
+
+const FOOTPRINT_EDIT: &str =
+    "it edits a footprint, which no sheet's undo step covers; run it as its own command";
 
 /// Commands an agent runs as their own labelled step but an edit list does
 /// not carry yet: whether a list may carry them is not decided (#2326 slice
@@ -350,6 +542,12 @@ const NOT_YET_IN_LISTS: &[&str] = &[
     "send_drawings_backward",
     "send_drawings_to_back",
     "delete_selection",
+    // #1261: a schematic swap is its own step until a list is decided.
+    "swap_schematic_pins",
+    "swap_schematic_gates",
+    // #1114: a rich note's Apply runs as its own step until a list carrying
+    // it is decided (Caner, 2026-11-27).
+    "apply_rich_note_edit",
 ];
 
 /// Why `command` may not be one of the edits, or `None` when it may: it must
@@ -524,15 +722,37 @@ mod tests {
     fn the_editable_commands_are_the_sheet_placements_and_net_colours() {
         let expected = [
             "autoplace_fields",
+            // #2796: the block diagram edits (DECISIONS, "Block diagram
+            // tab", point 8).
+            "block_add",
+            "block_group",
+            "block_group_set",
+            "block_link",
+            "block_link_set",
+            "block_port_add",
+            "block_port_remove",
+            "block_remove",
+            "block_set",
+            "block_ungroup",
+            "block_unlink",
+            // #1297: its library row is read with the list, as for
+            // `place_component`.
+            "change_component",
             "clear_all_net_colors",
             "color_net",
             "draw_bus",
+            // #1267: the curve drawings, placements like the rectangle.
+            "draw_ellipse",
+            "draw_elliptical_arc",
             "draw_graphic_line",
             "draw_line",
             "draw_rectangle",
+            "draw_round_rectangle",
             "draw_wire",
             "edit_blanket",
             "edit_no_erc_rules",
+            // #2836: the dimension tools from their operands.
+            "place_aligned_dimension",
             "place_blanket",
             "place_bus",
             "place_compile_mask",
@@ -541,6 +761,9 @@ mod tests {
             "place_global_label",
             "place_hierarchical_label",
             "place_junction",
+            // #2836: the dimension tools from their operands, as the other
+            // sheet placements.
+            "place_linear_dimension",
             "place_local_net_label",
             "place_net_label",
             "place_no_connect",
@@ -549,17 +772,30 @@ mod tests {
             "place_power_symbol",
             "place_sheet_entry",
             "place_sheet_symbol",
+            // #1283: a saved snippet by name, its file read with the list's.
+            "place_snippet",
             "place_text",
             "place_text_string",
             "place_wire",
             // The sheet's bare pin touches get their dots.
             "repair_pin_junctions",
+            // #1116: one field of a placed image.
+            "set_image",
+            // #1277: a part made a net tie or an ordinary part.
+            "set_net_tie",
             "set_object_position",
             "set_object_rotation",
+            // #2953: a designator only on the sheet in view.
+            "set_object_text",
             "set_sheet_symbol_size",
             "set_sheet_variable",
             "set_symbol_parameter",
-            // #1276: `to_sheet` is refused inside a list (it edits the child).
+            // #1114: a text note's Format row.
+            "set_text_note_format",
+            // #1114: a rich note's Frame and Size sections.
+            "set_text_note_frame",
+            "set_text_note_size",
+            // #1276; `to_sheet` brings the child into the list's step (#2501).
             "sync_sheet_entries",
             "sync_sheet_pins",
         ];
@@ -600,6 +836,9 @@ mod tests {
             ("set_layer_color", "edits a board"),
             ("reset_layer_colors", "edits a board"),
             ("reset_board_origin", "edits a board"),
+            ("repour_all", "edits a board"),
+            ("place_board_route", "edits a board"),
+            ("place_board_via", "edits a board"),
             ("set_board_origin", "not runnable headless"),
             // #2326 slice 6.P2b: run by uuid on their own, not in a list yet.
             ("bring_drawings_forward", "does not carry it yet"),
@@ -607,6 +846,13 @@ mod tests {
             ("send_drawings_backward", "does not carry it yet"),
             ("send_drawings_to_back", "does not carry it yet"),
             ("delete_selection", "does not carry it yet"),
+            // #2817: a symbol file's pins, on its own undo stack.
+            ("edit_symbol_pins", "edits a library symbol"),
+            // #1261: a schematic swap runs on its own.
+            ("swap_schematic_pins", "does not carry it yet"),
+            ("swap_schematic_gates", "does not carry it yet"),
+            // #2665: the copy is the person's.
+            ("smart_paste", "the person's copy"),
         ] {
             let reason = edit_refusal(&id(command)).unwrap_or_else(|| panic!("{command}"));
             assert!(reason.contains(needle), "{command}: {reason}");

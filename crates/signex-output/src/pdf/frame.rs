@@ -376,6 +376,8 @@ mod special_string_tests {
                 justify_h: Default::default(),
                 justify_v: Default::default(),
                 locked: false,
+                format: Default::default(),
+                rich: Default::default(),
             });
         let sheet = SheetSnapshot {
             path: std::path::PathBuf::from("/p/power.snxsch"),
@@ -410,6 +412,9 @@ mod special_string_tests {
             global_refdes: &refdes,
             net_name_by_symbol_pin: &nets,
             cell: "",
+            variant_settings: None,
+            placed_fits: None,
+            drawn_values: None,
         };
         let page = SvgRenderContext::from_sheet(&sheet, &opts, 297.0, 210.0, 1.0, Some(&inputs));
         assert!(

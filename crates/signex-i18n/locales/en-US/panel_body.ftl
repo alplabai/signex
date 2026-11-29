@@ -111,6 +111,7 @@ panels-projects-open-hint = File > Open to begin
 # Branches of a project in the Projects tree.
 panels-projects-group-schematics = Schematics
 panels-projects-group-pcb = PCB
+panels-projects-group-notebook = Notebook
 panels-projects-group-bom = Bill of Materials
 panels-projects-group-outputs = Export Jobs
 panels-projects-group-libraries = Libraries
@@ -157,7 +158,6 @@ panels-components-details-no-parameters = No parameters.
 
 ## Planned panels: what each will do, under its name and the planned note
 panels-stub-variants = Design variant management
-panels-stub-output-jobs = Manufacturing output config
 panels-stub-bom-studio = Bill of Materials management
 panels-stub-favorites = Favorite components
 panels-stub-snippets = Reusable schematic snippets
@@ -174,6 +174,8 @@ panels-history-diff-failed = Differences could not be read: { $reason }
 # Lines added and removed; each count is a whole number.
 panels-history-diff-counts = +{ $added } −{ $removed }
 panels-history-diff-binary = Not a text file, so there are no lines to compare.
+# A footprint file whose change is inside a 3D model's data only (#3109).
+panels-history-diff-inside-model-data = The change is inside 3D model data; the lines are shown as stored.
 panels-history-diff-no-lines = This commit changed no lines of this file.
 # $count is how many lines of the differences are listed.
 panels-history-diff-truncated = Only the first { $count } lines are shown.

@@ -85,6 +85,7 @@ impl DockArea {
         position: PanelPosition,
         ctx: &'a panels::PanelContext,
         library: &'a crate::library::LibraryState,
+        extensions: &'a crate::extension::ExtensionHost,
         grid: SheetGrid,
     ) -> Element<'a, DockMessage> {
         let region = match position {
@@ -130,16 +131,18 @@ impl DockArea {
                 let is_active = i == region.active;
                 let is_last = i == last_panel_idx;
 
-                let text_c = if is_active {
+                // Visual feedback while dragging: the source tab takes the
+                // `selected` fill and ink so the user sees which tab they
+                // grabbed.
+                let is_dragging_this =
+                    matches!(self.tab_drag, Some((p, src)) if p == position && src == i);
+                let text_c = if is_dragging_this {
+                    styles::tokens::resolve(&ctx.tokens).selected_ink
+                } else if is_active {
                     styles::ti(ctx.tokens.text)
                 } else {
                     styles::ti(ctx.tokens.text_secondary)
                 };
-                // Visual feedback while dragging: give the source tab a
-                // brighter border + tinted background so the user sees
-                // which tab they grabbed.
-                let is_dragging_this =
-                    matches!(self.tab_drag, Some((p, src)) if p == position && src == i);
                 let is_hovered =
                     matches!(self.hovered_tab, Some((p, idx)) if p == position && idx == i);
                 // No manual width — Iced's layout engine measures the text.
@@ -153,7 +156,7 @@ impl DockArea {
                 // `TabPill` itself from `accent` + `is_active` below.
                 let accent = styles::ti(ctx.tokens.accent);
                 let fill = if is_dragging_this {
-                    iced::Color { a: 0.22, ..accent }
+                    styles::tokens::resolve(&ctx.tokens).selected
                 } else {
                     // The active tab merges into the panel fill.
                     let panel = styles::ti(ctx.tokens.panel_bg);
@@ -312,6 +315,7 @@ impl DockArea {
                             .map(DockMessage::Library)
                             .boxed()
                     }
+                    PanelKind::Extension(panel) => extension_panel(extensions, panel, ctx),
                     _ => panels::view_panel(*panel, ctx)
                         .map(DockMessage::Panel)
                         .boxed(),
@@ -393,7 +397,8 @@ impl DockArea {
                 let label = rail_label(*panel, &ctx.i18n);
                 let is_active = i == region.active;
                 let text_c = if is_active {
-                    styles::ti(ctx.tokens.text)
+                    // The active tab is on the `selected` fill.
+                    signex_widgets::theme_ext::selected_ink(&ctx.tokens)
                 } else {
                     styles::ti(ctx.tokens.text_secondary)
                 };
@@ -436,7 +441,8 @@ impl DockArea {
                 let label = t!(ctx.i18n, panel.message());
                 let is_active = i == region.active;
                 let text_c = if is_active {
-                    styles::ti(ctx.tokens.text)
+                    // The active tab is on the `selected` fill.
+                    signex_widgets::theme_ext::selected_ink(&ctx.tokens)
                 } else {
                     styles::ti(ctx.tokens.text_secondary)
                 };
@@ -468,6 +474,7 @@ impl DockArea {
         idx: usize,
         ctx: &'a panels::PanelContext,
         library: &'a crate::library::LibraryState,
+        extensions: &'a crate::extension::ExtensionHost,
         grid: SheetGrid,
     ) -> Option<Element<'a, DockMessage>> {
         let fp = self.floating.get(idx)?;
@@ -483,6 +490,7 @@ impl DockArea {
                     .map(DockMessage::Library)
                     .boxed()
             }
+            PanelKind::Extension(panel) => extension_panel(extensions, panel, ctx),
             _ => panels::view_panel(kind, ctx)
                 .map(DockMessage::Panel)
                 .boxed(),
@@ -560,6 +568,20 @@ fn open_library_button<'a>(
         &ctx.tokens,
         iced::widget::tooltip::Position::Bottom,
     ))
+}
+
+/// The body of an extension panel (#2495), drawn by its extension's view
+/// hook in the window's theme and language.
+pub(crate) fn extension_panel<'a>(
+    extensions: &'a crate::extension::ExtensionHost,
+    panel: crate::extension::points::ExtensionPanelKind,
+    ctx: &'a panels::PanelContext,
+) -> Element<'a, DockMessage> {
+    let cx = crate::extension::ViewContext::new(&ctx.tokens, &ctx.i18n);
+    extensions
+        .view_panel(panel, cx)
+        .map(DockMessage::Extension)
+        .boxed()
 }
 
 /// The name of a collapsed panel on the side rail, in `i18n`'s language.

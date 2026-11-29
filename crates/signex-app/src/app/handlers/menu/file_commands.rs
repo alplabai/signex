@@ -214,7 +214,7 @@ impl Signex {
             .and_then(|m| m.key.as_deref())
             .and_then(|key| {
                 signex_widgets::tree_view::resolve_path(
-                    self.document_state.panel_ctx.project_tree.as_slice(),
+                    self.document_view.panel_ctx.project_tree.as_slice(),
                     key,
                 )
             }) {
@@ -262,7 +262,7 @@ impl Signex {
         if !self.settle_board_sketch_of(None) {
             return Task::none();
         }
-        let rows = self.library.dirty_editors();
+        let rows = self.library.dirty_editors(&self.document_state.row_drafts);
         let mut paths: Vec<std::path::PathBuf> = self
             .document_state
             .dirty_document_paths()

@@ -7,10 +7,14 @@ use iced::widget::{Column, column, container, row};
 use iced::{Alignment, Background, Border, Element, Length, Widget as _};
 use signex_i18n::{I18n, Localized, ids, t};
 use signex_sketch::solver::free_motion::MotionKind;
+use signex_types::sketch::SketchRole;
 use signex_widgets::text;
 
 use super::body::{Ctx, ghost};
-use crate::panels::{FootprintSolveSummary, FreeMotionSummary, PanelMsg, SketchDof};
+use crate::library::editor::footprint::sketch_mode::roles::role_label;
+use crate::panels::{
+    EntityNameKind, FootprintSolveSummary, FreeMotionSummary, MotionObject, PanelMsg, SketchDof,
+};
 use crate::styles::{PillTone, Radii, Spacing, TypeScale, pill_colors};
 
 const TS: TypeScale = TypeScale::DEFAULT;
@@ -71,42 +75,73 @@ pub(super) fn dof_card(
     }
 }
 
-/// What one free motion does, in words.
-pub(super) fn motion_label(motion: &FreeMotionSummary, i18n: &I18n) -> Localized {
-    let count = motion.entity_count;
+/// What one free motion does, in words (Caner 2026-11-28): what moves,
+/// named by [`object_name`], then how, "Slot: slides along X", "Line 3:
+/// rotates about Point 1".
+pub(super) fn motion_label(motion: &FreeMotionSummary, cx: Ctx<'_, '_>) -> Localized {
+    let i18n = cx.i18n;
+    let object = object_name(&motion.object, cx);
     match motion.kind {
-        MotionKind::Slide { dx, dy } => match slide_axis(dx, dy) {
-            SlideAxis::X => t!(i18n, ids::SKETCH_DOF_SLIDE_X, "count" => count),
-            SlideAxis::Y => t!(i18n, ids::SKETCH_DOF_SLIDE_Y, "count" => count),
-            SlideAxis::Angle(angle) => t!(
-                i18n, ids::SKETCH_DOF_SLIDE_ANGLE,
-                "count" => count, "angle" => format!("{angle:.1}")
-            ),
-        },
-        MotionKind::AnyDirection => t!(i18n, ids::SKETCH_DOF_ANY, "count" => count),
-        MotionKind::Reshape => t!(i18n, ids::SKETCH_DOF_RESHAPE, "count" => count),
+        MotionKind::SlideX => t!(i18n, ids::SKETCH_DOF_MOTION_SLIDE_X, "object" => object),
+        MotionKind::SlideY => t!(i18n, ids::SKETCH_DOF_MOTION_SLIDE_Y, "object" => object),
+        MotionKind::SlideAlongLine { .. } => {
+            t!(i18n, ids::SKETCH_DOF_MOTION_SLIDE_LINE, "object" => object)
+        }
+        MotionKind::Slide { dx, dy } => {
+            let angle = dy.atan2(dx).to_degrees().rem_euclid(180.0);
+            t!(
+                i18n, ids::SKETCH_DOF_MOTION_SLIDE_ANGLE,
+                "object" => object, "angle" => format!("{angle:.1}")
+            )
+        }
+        MotionKind::Rotate { .. } => {
+            let pivot = motion
+                .pivot
+                .map(|p| object_name(&p, cx))
+                .unwrap_or_default();
+            t!(
+                i18n, ids::SKETCH_DOF_MOTION_ROTATE,
+                "object" => object, "pivot" => pivot
+            )
+        }
+        MotionKind::ChangeSize => t!(i18n, ids::SKETCH_DOF_MOTION_SIZE, "object" => object),
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
-enum SlideAxis {
-    X,
-    Y,
-    /// The direction in degrees from +X, in `[0, 180)`.
-    Angle(f64),
-}
-
-/// A component this small (of a unit direction) is no component.
-const AXIS_EPS: f64 = 1e-6;
-
-fn slide_axis(dx: f64, dy: f64) -> SlideAxis {
-    if dy.abs() < AXIS_EPS {
-        return SlideAxis::X;
-    }
-    if dx.abs() < AXIS_EPS {
-        return SlideAxis::Y;
-    }
-    SlideAxis::Angle(dy.atan2(dx).to_degrees().rem_euclid(180.0))
+/// The one name every free-motion line gives an object (Caner 2026-11-28):
+/// a closed shape by its role ("Slot", "Keepout"), or as the Roles rows
+/// name it while it has none or is a pad ("Profile 2 · 4 edges"); any other
+/// entity by its kind and creation order ("Line 3", "Point 2").
+pub(super) fn object_name(object: &MotionObject, cx: Ctx<'_, '_>) -> String {
+    let entity = match object {
+        MotionObject::Profile { seed, entity } => {
+            let listed = cx
+                .fp
+                .profile_roles
+                .iter()
+                .enumerate()
+                .find(|(_, profile)| profile.seed == *seed);
+            match listed {
+                Some((_, profile))
+                    if profile.role != SketchRole::Unassigned && profile.pad_number.is_none() =>
+                {
+                    return role_label(profile.role, cx.fp.sketch_host, cx.i18n);
+                }
+                Some((index, profile)) => {
+                    return super::roles::profile_name(cx, index + 1, profile);
+                }
+                None => entity,
+            }
+        }
+        MotionObject::Entity(entity) => entity,
+    };
+    let id = match entity.kind {
+        EntityNameKind::Point => ids::SKETCH_DOF_OBJECT_POINT,
+        EntityNameKind::Line => ids::SKETCH_DOF_OBJECT_LINE,
+        EntityNameKind::Arc => ids::SKETCH_DOF_OBJECT_ARC,
+        EntityNameKind::Circle => ids::SKETCH_DOF_OBJECT_CIRCLE,
+    };
+    t!(cx.i18n, id, "n" => entity.ordinal).into_string()
 }
 
 /// The card and the free-motion rows, under the section header.
@@ -170,14 +205,14 @@ pub(super) fn dof_tile<'a>(
 pub(super) fn card_dof(cx: Ctx<'_, '_>, solve: &FootprintSolveSummary) -> SketchDof {
     cx.fp.sketch_state.dof.unwrap_or_else(|| {
         SketchDof::of(
-            solve.over_constraint_count,
+            solve.over_constraints.len(),
             !cx.fp.rejected_conflicts.is_empty(),
             solve.dof,
         )
     })
 }
 
-/// "One point slides along X" and Show.
+/// "Slot: slides along X" and Show.
 fn motion_row<'a>(
     motion: &FreeMotionSummary,
     cx: Ctx<'a, '_>,
@@ -187,7 +222,7 @@ fn motion_row<'a>(
         id: motion.focus_entity_id,
     };
     let line = row![
-        text(motion_label(motion, cx.i18n))
+        text(motion_label(motion, cx))
             .size(TS.caption)
             .color(ink)
             .width(Length::Fill),
@@ -204,3 +239,7 @@ fn motion_row<'a>(
 #[cfg(test)]
 #[path = "dof_card_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "motion_label_tests.rs"]
+mod motion_label_tests;

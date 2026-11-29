@@ -51,6 +51,7 @@ fn fixture() -> Fixture {
         library: LibrarySection {
             name: "Lib".into(),
             description: None,
+            ..Default::default()
         },
         mode: LibraryMode::default(),
         workflow: WorkflowConfig::default(),
@@ -95,6 +96,8 @@ fn fixture() -> Fixture {
         own_edit_stamp: None,
         display: LibraryDisplaySettings::default(),
         pricing: Default::default(),
+        alternate_supply: Default::default(),
+        provenance: Default::default(),
     });
     let mut browser = LibraryBrowserState::new(file.clone());
     browser.active_table = Some(TABLE.to_string());
@@ -166,9 +169,8 @@ impl Fixture {
 
     fn open_preview(&mut self, row: usize) -> EditorAddress {
         let address = self.address(row);
-        let preview =
-            ComponentPreviewState::from_row(self.file.clone(), TABLE.into(), self.cached_row(row));
-        self.app.library.editors.insert(address.clone(), preview);
+        let preview = ComponentPreviewState::from_row(self.cached_row(row));
+        self.app.open_row_editor(address.clone(), preview);
         address
     }
 
@@ -265,7 +267,7 @@ fn start_browser_bind(f: &mut Fixture) -> Task<Message> {
     let primitive = PrimitiveRef::new(f.library_id, Uuid::now_v7());
     let address = f.address(0);
     f.app
-        .apply_primitive_pick_to_browser_row(address, PrimitiveKind::Footprint, primitive)
+        .apply_primitive_pick_to_browser_row(address, PrimitiveKind::Footprint, primitive, None)
 }
 
 fn start_preview_bind(f: &mut Fixture) -> Task<Message> {
@@ -277,9 +279,9 @@ fn start_preview_bind(f: &mut Fixture) -> Task<Message> {
 
 fn start_preview_save(f: &mut Fixture) -> Task<Message> {
     let address = f.open_preview(0);
-    let state = f.app.library.editors.get_mut(&address).unwrap();
-    state.row.description = "edited in the preview".into();
-    state.dirty = true;
+    let state = f.app.row_editor_mut(&address).unwrap();
+    state.draft.row.description = "edited in the preview".into();
+    state.draft.dirty = true;
     f.app.handle_save_row(&address)
 }
 
@@ -708,6 +710,7 @@ fn the_git_reinit_of_a_library_runs_off_the_ui_thread() {
         library: LibrarySection {
             name: "Lib".into(),
             description: None,
+            ..Default::default()
         },
         mode: LibraryMode::default(),
         workflow: WorkflowConfig::default(),
@@ -764,7 +767,7 @@ fn the_git_reinit_of_a_library_runs_off_the_ui_thread() {
 fn bind_footprint(f: &mut Fixture, row: usize, primitive: PrimitiveRef) -> Task<Message> {
     let address = f.address(row);
     f.app
-        .apply_primitive_pick_to_browser_row(address, PrimitiveKind::Footprint, primitive)
+        .apply_primitive_pick_to_browser_row(address, PrimitiveKind::Footprint, primitive, None)
 }
 
 #[test]
@@ -788,9 +791,9 @@ fn a_rebased_cell_write_caches_the_row_it_wrote_so_a_later_write_keeps_the_bind(
 
 fn description_dirty_preview(f: &mut Fixture, row: usize, text: &str) -> EditorAddress {
     let address = f.open_preview(row);
-    let state = f.app.library.editors.get_mut(&address).unwrap();
-    state.row.description = text.into();
-    state.dirty = true;
+    let state = f.app.row_editor_mut(&address).unwrap();
+    state.draft.row.description = text.into();
+    state.draft.dirty = true;
     address
 }
 
@@ -828,8 +831,8 @@ fn a_save_all_behind_a_cell_edit_is_refused_visibly_and_keeps_the_draft() {
     let stored = stored_row(&f, 0);
     assert_eq!(stored.primary_mpn.mpn, "CELL-MPN", "the cell edit landed");
     assert_ne!(stored.description, "from the preview");
-    let editor = f.app.library.editors.get(&address).unwrap();
-    assert!(editor.dirty, "the draft stays for the user");
+    let editor = f.app.row_editor(&address).unwrap();
+    assert!(editor.draft.dirty, "the draft stays for the user");
     assert_eq!(
         f.app.library.batch_row_failures.len(),
         1,
@@ -857,8 +860,15 @@ fn a_bind_and_a_save_all_of_one_preview_end_up_consistent() {
     let stored = stored_row(&f, 0);
     assert_eq!(stored.footprint_ref, Some(primitive));
     assert_eq!(stored.description, "from the preview");
-    assert!(!f.app.library.editors.get(&address).unwrap().dirty);
-    assert!(!f.app.library.editors.get(&address).unwrap().stale_base);
+    assert!(!f.app.document_state.row_drafts.get(&address).unwrap().dirty);
+    assert!(
+        !f.app
+            .document_state
+            .row_drafts
+            .get(&address)
+            .unwrap()
+            .stale_base
+    );
 }
 
 #[test]
@@ -892,6 +902,18 @@ mod close_ownership_tests;
 
 #[path = "nested_unmounted_tests.rs"]
 mod nested_unmounted_tests;
+
+#[path = "spice_model_save_tests.rs"]
+mod spice_model_save_tests;
+
+#[path = "row_draft_lifecycle_tests.rs"]
+mod row_draft_lifecycle_tests;
+
+#[path = "row_draft_rekey_tests.rs"]
+mod row_draft_rekey_tests;
+
+#[path = "row_draft_save_entry_tests.rs"]
+mod row_draft_save_entry_tests;
 
 // Unix only: the test makes its unreadable file with `chmod 000`.
 #[cfg(unix)]

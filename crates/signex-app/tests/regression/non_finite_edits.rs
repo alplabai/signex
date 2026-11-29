@@ -8,7 +8,7 @@ use signex_app::app::{
 };
 use signex_app::diagnostics;
 use signex_app::dock::DockMessage;
-use signex_app::library::editor::footprint::state::{EditorPad, MoveByModal};
+use signex_app::library::editor::footprint::{EditorPad, MoveByModal};
 use signex_app::library::messages::{
     FootprintEditorMsg, LibraryMessage, PrimitiveEdit, SymbolEditorMsg,
 };
@@ -41,7 +41,6 @@ fn move_app() -> Signex {
     app.document_state.tabs.push(TabInfo {
         title: "non-finite-move".to_string(),
         path: path.clone(),
-        cached_document: None,
         project_id: None,
         kind: TabKind::Schematic,
     });
@@ -216,7 +215,6 @@ fn symbol_app() -> (Signex, PathBuf) {
     app.document_state.tabs.push(TabInfo {
         title: "nf".into(),
         path: path.clone(),
-        cached_document: None,
         project_id: None,
         kind: TabKind::SymbolEditor(path.clone()),
     });

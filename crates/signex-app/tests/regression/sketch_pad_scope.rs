@@ -50,8 +50,10 @@ fn row() -> (Footprint, ArrayId) {
                 count_expr: "4".into(),
                 dx_expr: "1mm".into(),
                 dy_expr: "0mm".into(),
+                depopulation: None,
             },
             numbering: NumberingScheme::default(),
+            suppressed_pads: Default::default(),
         }],
         ..SketchData::default()
     };
@@ -84,7 +86,6 @@ fn open_at(path: &Path, file: FootprintFile) -> Signex {
     app.document_state.tabs.push(TabInfo {
         title: "row".into(),
         path: path.to_path_buf(),
-        cached_document: None,
         project_id: None,
         kind: TabKind::FootprintEditor(path.to_path_buf()),
     });
@@ -257,6 +258,125 @@ fn all_pads_changes_every_instance() {
     let sketch = doc.primitive().sketch.as_ref().unwrap();
     assert!(sketch.pad_overrides.is_empty());
     assert_eq!(nets(doc.primitive()), expected(&["1", "2", "3", "4"]));
+}
+
+fn switch(app: &mut Signex, scope: Option<PadScope>) {
+    drop(app.update(Message::Dock(DockMessage::Panel(
+        PanelMsg::FpEditorSetPadScopeSwitch(scope),
+    ))));
+}
+
+/// Mockup row 221 (Caner 2026-11-28): a lit "This pad" is a remembered
+/// answer, so a patterned pad edit lands as one override, one undo step,
+/// without the question.
+#[test]
+fn a_lit_this_pad_applies_without_asking() {
+    let (mut app, path, array) = open("scope-switch-this");
+    switch(&mut app, Some(PadScope::ThisPad));
+    let undo_before = editor(&app, &path).history.undo_len();
+
+    set_net(&mut app, &path, "3", "GND");
+
+    let doc = editor(&app, &path);
+    assert!(doc.state.pad_scope.is_none(), "no question");
+    assert_eq!(doc.history.undo_len(), undo_before + 1);
+    let sketch = doc.primitive().sketch.as_ref().unwrap();
+    assert_eq!(
+        sketch
+            .override_for(array, 2, 0)
+            .and_then(|o| o.net.as_deref()),
+        Some("GND")
+    );
+    assert_eq!(nets(doc.primitive()), expected(&["3"]));
+}
+
+/// A lit "All pads in pattern" writes onto the pattern's source pad.
+#[test]
+fn a_lit_all_pads_applies_to_every_instance_without_asking() {
+    let (mut app, path, _) = open("scope-switch-all");
+    switch(&mut app, Some(PadScope::AllPads));
+
+    set_net(&mut app, &path, "3", "GND");
+
+    let doc = editor(&app, &path);
+    assert!(doc.state.pad_scope.is_none(), "no question");
+    assert!(
+        doc.primitive()
+            .sketch
+            .as_ref()
+            .unwrap()
+            .pad_overrides
+            .is_empty()
+    );
+    assert_eq!(nets(doc.primitive()), expected(&["1", "2", "3", "4"]));
+}
+
+/// Nothing lit asks, as decision 9 says, also after the switch is put out
+/// again; moving the switch itself changes no stored data.
+#[test]
+fn nothing_lit_asks_and_the_switch_changes_no_stored_data() {
+    let (mut app, path, _) = open("scope-switch-none");
+    let file_before = editor(&app, &path).file.clone();
+    let undo_before = editor(&app, &path).history.undo_len();
+    switch(&mut app, Some(PadScope::ThisPad));
+    switch(&mut app, None);
+    let doc = editor(&app, &path);
+    assert_eq!(doc.file, file_before, "nothing stored");
+    assert_eq!(doc.history.undo_len(), undo_before, "no undo step");
+    assert!(!doc.is_dirty());
+    assert!(doc.state.pad_scope_switch.is_none());
+
+    set_net(&mut app, &path, "3", "GND");
+
+    assert!(editor(&app, &path).state.pad_scope.is_some(), "asks");
+    assert_eq!(nets(editor(&app, &path).primitive()), expected(&[]));
+}
+
+/// Mockup row 221: the ↺ of an overridden attribute, and Reset all, give an
+/// instance back its pattern's value, one undo step each.
+#[test]
+fn reset_gives_an_instance_back_its_pattern_value() {
+    for reset in [
+        None,
+        Some(signex_app::library::editor::footprint::PadAttribute::Designator),
+    ] {
+        let (mut app, path, array) = open("scope-reset");
+        set_net(&mut app, &path, "3", "GND");
+        answer(&mut app, &path, PadScope::ThisPad);
+        let idx = idx_of(&app, &path, "3");
+        drop(
+            app.update(Message::Library(LibraryMessage::PrimitiveEditorEvent {
+                path: path.clone(),
+                msg: PrimitiveEdit::Footprint(FootprintEditorMsg::SelectPad(Some(idx))),
+            })),
+        );
+        assert!(
+            editor(&app, &path)
+                .primitive()
+                .sketch
+                .as_ref()
+                .unwrap()
+                .override_for(array, 2, 0)
+                .is_some()
+        );
+        let undo_before = editor(&app, &path).history.undo_len();
+
+        drop(app.update(Message::Dock(DockMessage::Panel(
+            PanelMsg::FpEditorResetPadOverride(reset),
+        ))));
+
+        let doc = editor(&app, &path);
+        let sketch = doc.primitive().sketch.as_ref().unwrap();
+        if reset.is_none() {
+            assert!(sketch.pad_overrides.is_empty(), "Reset all clears it");
+            assert_eq!(nets(doc.primitive()), expected(&[]));
+            assert_eq!(doc.history.undo_len(), undo_before + 1);
+        } else {
+            // The net is not a table attribute: resetting the designator
+            // leaves the net override alone and records nothing.
+            assert_eq!(nets(doc.primitive()), expected(&["3"]));
+        }
+    }
 }
 
 #[test]

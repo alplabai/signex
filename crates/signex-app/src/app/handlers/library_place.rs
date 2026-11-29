@@ -73,6 +73,19 @@ impl Signex {
         row_id: RowId,
         footprint: Option<signex_library::primitive::PrimitiveRef>,
     ) -> Task<Message> {
+        self.try_place_library_component_with(library_path, table, row_id, footprint)
+            .unwrap_or_else(Task::none)
+    }
+
+    /// [`Self::handle_place_library_component_with`], `None` when the place
+    /// was refused (no sheet or board, library closed) and nothing started.
+    pub(crate) fn try_place_library_component_with(
+        &mut self,
+        library_path: PathBuf,
+        table: String,
+        row_id: RowId,
+        footprint: Option<signex_library::primitive::PrimitiveRef>,
+    ) -> Option<Task<Message>> {
         self.library.picker = None;
         // A newer pick supersedes any read still in flight, even one that
         // fails the checks below.
@@ -83,14 +96,14 @@ impl Signex {
         }
         let Some(target_sheet) = self.document_state.active_path.clone() else {
             self.report_place_failure(signex_i18n::ids::NOTICE_PLACE_NO_SHEET.into());
-            return Task::none();
+            return None;
         };
         if self.library.library_at(&library_path).is_none() {
             self.report_place_failure(
                 signex_i18n::Translatable::new(signex_i18n::ids::NOTICE_PLACE_LIBRARY_CLOSED)
                     .arg("path", library_path.display().to_string()),
             );
-            return Task::none();
+            return None;
         }
         let arm_epoch = self.interaction_state.placement_epoch;
         let path = library_path.clone();
@@ -100,7 +113,7 @@ impl Signex {
             .iter()
             .map(|l| (l.library_id, l.root.clone()))
             .collect();
-        Task::perform(
+        Some(Task::perform(
             async move {
                 tokio::task::spawn_blocking(move || {
                     resolve_placement_with_footprint(
@@ -122,7 +135,7 @@ impl Signex {
                     result: result.map(Box::new),
                 })
             },
-        )
+        ))
     }
 
     /// Completion of [`resolve_placement_with_footprint`]: attach the part to the cursor.
@@ -283,7 +296,7 @@ impl Signex {
             "Place from library failed: {}",
             detail.render_en_us()
         ));
-        self.document_state.error_notice = Some(crate::app::state::ErrorNotice::new(
+        self.document_view.error_notice = Some(crate::app::state::ErrorNotice::new(
             signex_i18n::ids::NOTICE_PLACE_FAILED,
             detail,
         ));
@@ -333,6 +346,7 @@ fn placed_symbol(
         reference,
         value: resolved.value.clone(),
         is_power: resolved.is_power,
+        net_tie: resolved.net_tie && !resolved.is_power,
         position: at,
         unit: 1,
         ref_text: Some(text_at(-2.54)),
@@ -345,5 +359,46 @@ fn placed_symbol(
         footprint: resolved.footprint.clone(),
         fields: crate::library::part_sync::identity_fields(&resolved.fields),
         ..Default::default()
+    }
+}
+
+#[cfg(test)]
+mod net_tie_tests {
+    use super::*;
+
+    fn resolved(net_tie: bool, is_power: bool) -> ResolvedPlacement {
+        let row = uuid::Uuid::from_u128(0x1277_00b0);
+        ResolvedPlacement {
+            lib_id: "L:NT".into(),
+            lib_symbol: signex_types::schematic::power_port_lib_symbol("L:NT"),
+            library_id: uuid::Uuid::from_u128(0x1277_00a0),
+            row_id: row,
+            library_version: "1.0.0".into(),
+            stamp: signex_types::schematic::RowStamp::new(row),
+            internal_pn: "NT-0402".into(),
+            value: "NetTie".into(),
+            is_power,
+            net_tie,
+            prefix: "NT".into(),
+            class: "generic".into(),
+            prefix_override: None,
+            footprint: "NetTie_0402".into(),
+            datasheet: String::new(),
+            fields: Vec::new(),
+        }
+    }
+
+    fn placed(net_tie: bool, is_power: bool) -> bool {
+        let payload = part_payload(resolved(net_tie, is_power), "NT1".into());
+        payload.lone_symbol().expect("one part").net_tie
+    }
+
+    /// #1277: a part placed from a library symbol of type Net Tie is a net
+    /// tie; any other is not, and a power port never is.
+    #[test]
+    fn a_placement_carries_the_library_symbols_net_tie_type() {
+        assert!(placed(true, false));
+        assert!(!placed(false, false));
+        assert!(!placed(true, true));
     }
 }

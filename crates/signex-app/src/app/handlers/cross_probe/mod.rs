@@ -15,6 +15,9 @@ use crate::app::state::ErrorNotice;
 use crate::app::{CrossProbeMsg, Message, Signex};
 
 mod apply;
+mod panes;
+#[cfg(test)]
+mod panes_tests;
 mod probe;
 mod surfaces;
 
@@ -55,6 +58,8 @@ impl Signex {
                 self.mirror_selection_from(source, source_empty);
             }
         }
+        // Mockup row 207: and into the other panes of the document area.
+        self.outline_counterparts_in_panes();
         let task = self.run_pending_probe();
         let now = self.selection_stamps();
         self.interaction_state.cross_select.record(now);
@@ -71,6 +76,6 @@ impl Signex {
     fn refuse_probe(&mut self, id: MessageId) {
         // Messages stays en-US whatever the UI language.
         crate::diagnostics::log_info(signex_i18n::I18n::en_us().message_plain(id, &[]));
-        self.document_state.error_notice = Some(ErrorNotice::new(ids::CROSS_PROBE_TITLE, id));
+        self.document_view.error_notice = Some(ErrorNotice::new(ids::CROSS_PROBE_TITLE, id));
     }
 }

@@ -211,7 +211,8 @@ fn a_section_command_round_trips_as_json() {
 #[test]
 fn an_unreadable_schematic_design_section_refuses_every_edit() {
     let text = br#"{"name":"P","dir":"","schematic_root":null,"pcb_file":null,"schematic_design":"garbled"}"#;
-    let mut data = signex_types::project::parse_project_bytes(Path::new("P.snxprj"), text).unwrap();
+    let mut data =
+        signex_types::project::parse_project_bytes(Path::new("P.snxprj"), text, |_| false).unwrap();
     assert!(data.has_unreadable_schematic_design());
     let mut history = ProjectGeneralHistory::default();
     let naming = signex_types::project::ChannelNaming {
@@ -239,7 +240,8 @@ fn an_unreadable_schematic_design_section_refuses_every_edit() {
 #[test]
 fn clearing_the_annotate_choice_over_an_unreadable_section_records_nothing() {
     let text = br#"{"name":"P","dir":"","schematic_root":null,"pcb_file":null,"annotation":{"designator_standard":"iso9999"}}"#;
-    let mut data = signex_types::project::parse_project_bytes(Path::new("P.snxprj"), text).unwrap();
+    let mut data =
+        signex_types::project::parse_project_bytes(Path::new("P.snxprj"), text, |_| false).unwrap();
     assert!(data.has_unreadable_annotation());
     let mut history = ProjectGeneralHistory::default();
     let clear = ProjectSectionCommand::SetAnnotateUndo { choice: None };
@@ -325,4 +327,137 @@ fn a_harness_definitions_edit_is_one_undo_step() {
     assert_eq!(data.schematic_design.harness_definitions, [spi]);
     assert!(history.undo(&mut data));
     assert!(data.schematic_design.harness_definitions.is_empty());
+}
+
+#[test]
+fn a_checklist_edit_is_one_undo_step_and_a_refused_one_records_nothing() {
+    use signex_types::project::{ChecklistProblem, EditStamp, ItemState};
+    let mut data = project();
+    let mut history = ProjectGeneralHistory::default();
+    let add = ProjectChecklistCommand::AddItem {
+        stage: "schematic".into(),
+        title: "ERC clean".into(),
+        stamp: EditStamp::on("2026-11-26"),
+    };
+    assert_eq!(history.apply_checklist(&mut data, &add), Ok(true));
+    let done = ProjectChecklistCommand::SetState {
+        item: "1".into(),
+        state: ItemState::Done,
+        reason: None,
+        stamp: EditStamp::default(),
+    };
+    assert_eq!(history.apply_checklist(&mut data, &done), Ok(true));
+    let after_done = data.design_checklist_value().cloned();
+    let refused = ProjectChecklistCommand::SetState {
+        item: "1".into(),
+        state: ItemState::Waived,
+        reason: None,
+        stamp: EditStamp::default(),
+    };
+    assert_eq!(
+        history.apply_checklist(&mut data, &refused),
+        Err(ChecklistProblem::NeedsReason)
+    );
+    assert_eq!(data.design_checklist_value().cloned(), after_done);
+    assert_eq!(history.apply_checklist(&mut data, &done), Ok(false));
+    assert!(history.undo(&mut data), "the refused edit recorded no step");
+    let checklist = data.design_checklist().unwrap().unwrap();
+    assert_eq!(checklist.items[0].state, ItemState::Open);
+    assert!(history.undo(&mut data));
+    assert_eq!(data.design_checklist_value(), None);
+    assert!(history.redo(&mut data));
+    assert!(history.redo(&mut data));
+    assert_eq!(data.design_checklist_value().cloned(), after_done);
+}
+
+#[test]
+fn a_checklist_import_and_a_reset_are_one_undo_step_each() {
+    use signex_types::project::{ChecklistStage, EditStamp, NewChecklistItem};
+    let mut data = project();
+    let mut history = ProjectGeneralHistory::default();
+    let item = |title: &str| NewChecklistItem {
+        stage: ChecklistStage::Layout,
+        title: title.into(),
+        link: None,
+    };
+    let import = ProjectChecklistCommand::Import {
+        from: "buck-3v3".into(),
+        template: Some("release_review".into()),
+        items: vec![item("Hot loop"), item("Clearance")],
+        stamp: EditStamp::default(),
+    };
+    assert_eq!(history.apply_checklist(&mut data, &import), Ok(true));
+    let imported = data.design_checklist_value().cloned();
+    let reset = ProjectChecklistCommand::Reset {
+        template: "blank".into(),
+        items: Vec::new(),
+        stamp: EditStamp::default(),
+    };
+    assert_eq!(history.apply_checklist(&mut data, &reset), Ok(true));
+    let checklist = data.design_checklist().unwrap().unwrap();
+    assert!(checklist.items.is_empty());
+    assert!(history.undo(&mut data));
+    assert_eq!(data.design_checklist_value().cloned(), imported);
+    assert!(history.undo(&mut data));
+    assert_eq!(data.design_checklist_value(), None);
+}
+
+/// #1292: the numbering scheme is one General step; Continuous over an
+/// unreadable section records nothing and keeps it.
+#[test]
+fn the_numbering_scheme_is_one_step_and_keeps_an_unreadable_section() {
+    use signex_types::designator::NumberingScheme;
+    let mut data = project();
+    let mut history = ProjectGeneralHistory::default();
+    let pick = ProjectSectionCommand::SetAnnotateNumbering {
+        scheme: NumberingScheme::PageHundreds,
+    };
+    assert_eq!(apply(&mut history, &mut data, pick.clone()), Ok(true));
+    assert_eq!(data.annotate_numbering(), NumberingScheme::PageHundreds);
+    assert_eq!(apply(&mut history, &mut data, pick), Ok(false), "no change");
+    assert!(history.undo(&mut data));
+    assert_eq!(data.annotate_numbering(), NumberingScheme::Continuous);
+    assert!(data.annotation.is_none());
+
+    let text = br#"{"name":"P","dir":"","schematic_root":null,"pcb_file":null,"annotation":{"numbering":"per_sheet_start"}}"#;
+    let mut data =
+        signex_types::project::parse_project_bytes(Path::new("P.snxprj"), text, |_| false).unwrap();
+    let mut history = ProjectGeneralHistory::default();
+    let continuous = ProjectSectionCommand::SetAnnotateNumbering {
+        scheme: NumberingScheme::Continuous,
+    };
+    assert_eq!(apply(&mut history, &mut data, continuous), Ok(false));
+    assert!(data.has_unreadable_annotation());
+    assert!(!history.can_undo());
+}
+
+/// #2943: a rails edit is one undo step, a refused one records nothing, and
+/// the undo puts the stored rails back.
+#[test]
+fn a_rail_edit_is_one_undo_step_and_a_refused_one_records_nothing() {
+    use signex_types::project::{RailEdit, RailProblem};
+    let mut data = project();
+    let mut history = ProjectGeneralHistory::default();
+    let set = |voltage: &str| ProjectRailCommand {
+        net: "+3V3".into(),
+        edit: RailEdit {
+            voltage: Some(voltage.into()),
+            ..RailEdit::default()
+        },
+    };
+    assert_eq!(history.apply_rail(&mut data, &set("3.3")), Ok(true));
+    assert_eq!(history.apply_rail(&mut data, &set("3.3")), Ok(false));
+    assert_eq!(
+        history.apply_rail(&mut data, &set("0")),
+        Err(RailProblem::NotAVoltage("0".into()))
+    );
+    assert_eq!(data.rails().unwrap()["+3V3"].voltage, 3.3);
+    assert!(history.undo(&mut data), "one step for the one change");
+    assert_eq!(data.rails_value(), None);
+    assert!(
+        !history.undo(&mut data),
+        "the no-op and the refusal recorded none"
+    );
+    assert!(history.redo(&mut data));
+    assert_eq!(data.rails().unwrap()["+3V3"].voltage, 3.3);
 }

@@ -67,6 +67,7 @@ fn lib(name: &str, half: (f64, f64), pins: &[(f64, f64, f64)], text: bool) -> Li
             width: 0.254,
             fill: FillType::Background,
         },
+        authored_fill: None,
     });
     for (n, (x, y, rotation)) in pins.iter().enumerate() {
         lib.pins.push(LibPin {
@@ -252,6 +253,8 @@ pub(super) fn generate(cols: usize, rows: usize, v: Variant) -> Generated {
                     justify_h: HAlign::Left,
                     justify_v: VAlign::Top,
                     locked: false,
+                    format: Default::default(),
+                    rich: Default::default(),
                 });
                 cell.push(SelectedItem::new(uuid, SelectedKind::TextNote));
             }

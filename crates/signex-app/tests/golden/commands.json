@@ -5,6 +5,11 @@
     "category": "place"
   },
   {
+    "id": "add_job_output",
+    "group": "General",
+    "category": "design"
+  },
+  {
     "id": "add_net_class",
     "group": "Pcb",
     "category": "design"
@@ -70,6 +75,11 @@
     "category": "design"
   },
   {
+    "id": "apply_board_schematic_differences",
+    "group": "General",
+    "category": "pcb_sync"
+  },
+  {
     "id": "apply_edits",
     "group": "General",
     "category": "edit"
@@ -95,6 +105,16 @@
     "category": "window"
   },
   {
+    "id": "apply_library_updates",
+    "group": "General",
+    "category": "modify"
+  },
+  {
+    "id": "apply_rich_note_edit",
+    "group": "Schematic",
+    "category": "edit"
+  },
+  {
     "id": "apply_selection_filter_preset",
     "group": "Schematic",
     "category": "select"
@@ -105,8 +125,18 @@
     "category": "modify"
   },
   {
+    "id": "arrange_in_room",
+    "group": "Pcb",
+    "category": "design"
+  },
+  {
     "id": "assign_board_net_class",
     "group": "Pcb",
+    "category": "design"
+  },
+  {
+    "id": "assign_footprint",
+    "group": "Schematic",
     "category": "design"
   },
   {
@@ -120,6 +150,16 @@
     "category": "design"
   },
   {
+    "id": "attach_notebook_file",
+    "group": "General",
+    "category": "design"
+  },
+  {
+    "id": "auto_place",
+    "group": "Pcb",
+    "category": "design"
+  },
+  {
     "id": "autoplace_fields",
     "group": "General",
     "category": "edit"
@@ -128,6 +168,61 @@
     "id": "back_annotate_schematics",
     "group": "Schematic",
     "category": "pcb_sync"
+  },
+  {
+    "id": "block_add",
+    "group": "General",
+    "category": "edit"
+  },
+  {
+    "id": "block_group",
+    "group": "General",
+    "category": "edit"
+  },
+  {
+    "id": "block_group_set",
+    "group": "General",
+    "category": "edit"
+  },
+  {
+    "id": "block_link",
+    "group": "General",
+    "category": "edit"
+  },
+  {
+    "id": "block_link_set",
+    "group": "General",
+    "category": "edit"
+  },
+  {
+    "id": "block_port_add",
+    "group": "General",
+    "category": "edit"
+  },
+  {
+    "id": "block_port_remove",
+    "group": "General",
+    "category": "edit"
+  },
+  {
+    "id": "block_remove",
+    "group": "General",
+    "category": "edit"
+  },
+  {
+    "id": "block_set",
+    "group": "General",
+    "category": "edit"
+  },
+  {
+    "id": "block_ungroup",
+    "group": "General",
+    "category": "edit"
+  },
+  {
+    "id": "block_unlink",
+    "group": "General",
+    "category": "edit"
   },
   {
     "id": "board_assembly_drawing",
@@ -175,6 +270,31 @@
     "category": "design"
   },
   {
+    "id": "board_status",
+    "group": "General",
+    "category": "validation"
+  },
+  {
+    "id": "bom_add_alternate",
+    "group": "General",
+    "category": "design"
+  },
+  {
+    "id": "bom_lines",
+    "group": "General",
+    "category": "file"
+  },
+  {
+    "id": "bom_remove_alternate",
+    "group": "General",
+    "category": "design"
+  },
+  {
+    "id": "bom_set_alternate_order",
+    "group": "General",
+    "category": "design"
+  },
+  {
     "id": "break_union",
     "group": "Schematic",
     "category": "edit"
@@ -210,6 +330,11 @@
     "category": "interactive"
   },
   {
+    "id": "cancel_rich_note_edit",
+    "group": "Schematic",
+    "category": "edit"
+  },
+  {
     "id": "center_on_cursor",
     "group": "General",
     "category": "view"
@@ -228,6 +353,11 @@
     "id": "change_footprint",
     "group": "Pcb",
     "category": "modify"
+  },
+  {
+    "id": "check_board_against_schematic",
+    "group": "General",
+    "category": "pcb_sync"
   },
   {
     "id": "check_drc",
@@ -270,6 +400,11 @@
     "category": "window"
   },
   {
+    "id": "close_pane",
+    "group": "General",
+    "category": "window"
+  },
+  {
     "id": "color_net",
     "group": "Schematic",
     "category": "view"
@@ -280,9 +415,19 @@
     "category": "pcb_sync"
   },
   {
+    "id": "compare_variants",
+    "group": "General",
+    "category": "design"
+  },
+  {
     "id": "compile_project",
     "group": "Schematic",
     "category": "design"
+  },
+  {
+    "id": "compile_rich_note",
+    "group": "Schematic",
+    "category": "edit"
   },
   {
     "id": "copy",
@@ -298,6 +443,16 @@
     "id": "copy_board_3d_screenshot",
     "group": "Pcb",
     "category": "view"
+  },
+  {
+    "id": "copy_project_path",
+    "group": "General",
+    "category": "file"
+  },
+  {
+    "id": "copy_stock_to_library",
+    "group": "General",
+    "category": "file"
   },
   {
     "id": "create_rooms_from_sheets",
@@ -535,6 +690,11 @@
     "category": "edit"
   },
   {
+    "id": "edit_rich_note",
+    "group": "Schematic",
+    "category": "edit"
+  },
+  {
     "id": "edit_selected_object_properties",
     "group": "General",
     "category": "edit"
@@ -543,6 +703,11 @@
     "id": "edit_selected_symbol_in_symbol_editor",
     "group": "General",
     "category": "library"
+  },
+  {
+    "id": "edit_symbol_pins",
+    "group": "General",
+    "category": "edit"
   },
   {
     "id": "edit_text_in_place",
@@ -555,8 +720,18 @@
     "category": "edit"
   },
   {
+    "id": "equalize_panes",
+    "group": "General",
+    "category": "window"
+  },
+  {
     "id": "export_assembly_svg",
     "group": "Pcb",
+    "category": "reports"
+  },
+  {
+    "id": "export_block_diagram",
+    "group": "General",
     "category": "reports"
   },
   {
@@ -572,6 +747,31 @@
   {
     "id": "export_board_step",
     "group": "Pcb",
+    "category": "reports"
+  },
+  {
+    "id": "export_notebook_pdf",
+    "group": "General",
+    "category": "file"
+  },
+  {
+    "id": "export_notebook_timeline",
+    "group": "General",
+    "category": "reports"
+  },
+  {
+    "id": "export_parameters",
+    "group": "Schematic",
+    "category": "design"
+  },
+  {
+    "id": "export_schematic_pdf",
+    "group": "Schematic",
+    "category": "reports"
+  },
+  {
+    "id": "export_sheet_png",
+    "group": "Schematic",
     "category": "reports"
   },
   {
@@ -635,6 +835,16 @@
     "category": "search"
   },
   {
+    "id": "fix_drc",
+    "group": "Pcb",
+    "category": "pcb"
+  },
+  {
+    "id": "fix_drc_violation",
+    "group": "Pcb",
+    "category": "pcb"
+  },
+  {
     "id": "flip_board_3d",
     "group": "Pcb",
     "category": "view"
@@ -642,6 +852,11 @@
   {
     "id": "flip_board_view",
     "group": "Pcb",
+    "category": "view"
+  },
+  {
+    "id": "flip_gerber_view",
+    "group": "General",
     "category": "view"
   },
   {
@@ -660,6 +875,16 @@
     "category": "modify"
   },
   {
+    "id": "footprint_align_pads",
+    "group": "ThreeD",
+    "category": "modify"
+  },
+  {
+    "id": "footprint_attach_step",
+    "group": "ThreeD",
+    "category": "library"
+  },
+  {
     "id": "footprint_mode_pads",
     "group": "ThreeD",
     "category": "library"
@@ -675,13 +900,33 @@
     "category": "library"
   },
   {
+    "id": "footprint_move_pads",
+    "group": "ThreeD",
+    "category": "modify"
+  },
+  {
     "id": "footprint_recompute_courtyard_outline",
+    "group": "ThreeD",
+    "category": "library"
+  },
+  {
+    "id": "footprint_renumber_pads",
     "group": "ThreeD",
     "category": "library"
   },
   {
     "id": "force_annotate_all_schematics",
     "group": "Schematic",
+    "category": "design"
+  },
+  {
+    "id": "generate_block_diagram",
+    "group": "Schematic",
+    "category": "design"
+  },
+  {
+    "id": "generate_design_notebook",
+    "group": "General",
     "category": "design"
   },
   {
@@ -710,6 +955,11 @@
     "category": "select"
   },
   {
+    "id": "highlight_gerber_net",
+    "group": "General",
+    "category": "view"
+  },
+  {
     "id": "highlight_layer",
     "group": "Pcb",
     "category": "view"
@@ -723,6 +973,11 @@
     "id": "highlight_related_net_objects",
     "group": "Schematic",
     "category": "select"
+  },
+  {
+    "id": "home_view",
+    "group": "General",
+    "category": "view"
   },
   {
     "id": "import_dxf",
@@ -740,9 +995,29 @@
     "category": "place"
   },
   {
+    "id": "import_library",
+    "group": "General",
+    "category": "file"
+  },
+  {
+    "id": "import_parameters",
+    "group": "Schematic",
+    "category": "design"
+  },
+  {
     "id": "keepout_from_selection",
     "group": "Pcb",
     "category": "design"
+  },
+  {
+    "id": "keymap_assign",
+    "group": "General",
+    "category": "preferences"
+  },
+  {
+    "id": "keymap_clear",
+    "group": "General",
+    "category": "preferences"
   },
   {
     "id": "lasso_select",
@@ -750,12 +1025,62 @@
     "category": "select"
   },
   {
+    "id": "layout_plan_get",
+    "group": "Pcb",
+    "category": "pcb"
+  },
+  {
+    "id": "layout_plan_set",
+    "group": "Pcb",
+    "category": "pcb"
+  },
+  {
+    "id": "layout_plan_status",
+    "group": "Pcb",
+    "category": "pcb"
+  },
+  {
     "id": "leave_sheet",
     "group": "Schematic",
     "category": "navigation"
   },
   {
+    "id": "length_matching",
+    "group": "Pcb",
+    "category": "pcb"
+  },
+  {
+    "id": "list_annotations",
+    "group": "General",
+    "category": "design"
+  },
+  {
+    "id": "list_diff_pairs",
+    "group": "Schematic",
+    "category": "design"
+  },
+  {
     "id": "list_documents",
+    "group": "General",
+    "category": "file"
+  },
+  {
+    "id": "list_image_assets",
+    "group": "General",
+    "category": "file"
+  },
+  {
+    "id": "list_snippets",
+    "group": "General",
+    "category": "file"
+  },
+  {
+    "id": "list_templates",
+    "group": "General",
+    "category": "file"
+  },
+  {
+    "id": "locate_project",
     "group": "General",
     "category": "file"
   },
@@ -768,6 +1093,11 @@
     "id": "manage_workspace_layouts",
     "group": "General",
     "category": "window"
+  },
+  {
+    "id": "mark_notebook_attachment_valid",
+    "group": "General",
+    "category": "design"
   },
   {
     "id": "measure_board",
@@ -805,6 +1135,11 @@
     "category": "modify"
   },
   {
+    "id": "move_tab_to_other_pane",
+    "group": "General",
+    "category": "window"
+  },
+  {
     "id": "move_to_front",
     "group": "Schematic",
     "category": "modify"
@@ -815,7 +1150,22 @@
     "category": "navigation"
   },
   {
+    "id": "new_block_diagram",
+    "group": "General",
+    "category": "file"
+  },
+  {
     "id": "new_document",
+    "group": "General",
+    "category": "file"
+  },
+  {
+    "id": "new_library",
+    "group": "General",
+    "category": "file"
+  },
+  {
+    "id": "new_output_job",
     "group": "General",
     "category": "file"
   },
@@ -865,6 +1215,61 @@
     "category": "view"
   },
   {
+    "id": "notebook_attachments",
+    "group": "General",
+    "category": "design"
+  },
+  {
+    "id": "notebook_badges",
+    "group": "General",
+    "category": "design"
+  },
+  {
+    "id": "notebook_compile",
+    "group": "General",
+    "category": "reports"
+  },
+  {
+    "id": "notebook_fix_reference",
+    "group": "General",
+    "category": "design"
+  },
+  {
+    "id": "notebook_insert",
+    "group": "General",
+    "category": "edit"
+  },
+  {
+    "id": "notebook_measurements",
+    "group": "General",
+    "category": "design"
+  },
+  {
+    "id": "notebook_reference_card",
+    "group": "General",
+    "category": "design"
+  },
+  {
+    "id": "notebook_reference_picker",
+    "group": "General",
+    "category": "design"
+  },
+  {
+    "id": "notebook_references",
+    "group": "General",
+    "category": "design"
+  },
+  {
+    "id": "notebook_timeline",
+    "group": "General",
+    "category": "design"
+  },
+  {
+    "id": "notebook_view",
+    "group": "General",
+    "category": "view"
+  },
+  {
     "id": "number_schematic_sheets",
     "group": "Schematic",
     "category": "design"
@@ -895,6 +1300,16 @@
     "category": "edit"
   },
   {
+    "id": "open_design_checklist",
+    "group": "General",
+    "category": "design"
+  },
+  {
+    "id": "open_design_notebook",
+    "group": "General",
+    "category": "design"
+  },
+  {
     "id": "open_diff_pair_classes",
     "group": "General",
     "category": "design"
@@ -913,6 +1328,11 @@
     "id": "open_erc_dialog",
     "group": "Schematic",
     "category": "validation"
+  },
+  {
+    "id": "open_gerber_viewer",
+    "group": "General",
+    "category": "file"
   },
   {
     "id": "open_grid_picker",
@@ -955,6 +1375,11 @@
     "category": "panels"
   },
   {
+    "id": "open_output_job",
+    "group": "General",
+    "category": "panels"
+  },
+  {
     "id": "open_parameter_manager",
     "group": "Schematic",
     "category": "design"
@@ -970,6 +1395,11 @@
     "category": "file"
   },
   {
+    "id": "open_rich_note_link",
+    "group": "Schematic",
+    "category": "edit"
+  },
+  {
     "id": "open_rules",
     "group": "Pcb",
     "category": "design"
@@ -978,6 +1408,11 @@
     "id": "open_schematic_preferences",
     "group": "General",
     "category": "preferences"
+  },
+  {
+    "id": "open_second_view",
+    "group": "General",
+    "category": "window"
   },
   {
     "id": "open_selection_filter",
@@ -1025,12 +1460,32 @@
     "category": "place"
   },
   {
+    "id": "place_board_component",
+    "group": "Pcb",
+    "category": "place"
+  },
+  {
     "id": "place_board_diff_pair",
     "group": "Pcb",
     "category": "place"
   },
   {
     "id": "place_board_dimension",
+    "group": "Pcb",
+    "category": "place"
+  },
+  {
+    "id": "place_board_dimension_horizontal",
+    "group": "Pcb",
+    "category": "place"
+  },
+  {
+    "id": "place_board_dimension_radial",
+    "group": "Pcb",
+    "category": "place"
+  },
+  {
+    "id": "place_board_dimension_vertical",
     "group": "Pcb",
     "category": "place"
   },
@@ -1265,6 +1720,11 @@
     "category": "place"
   },
   {
+    "id": "place_snippet",
+    "group": "Schematic",
+    "category": "place"
+  },
+  {
     "id": "place_symbol",
     "group": "Schematic",
     "category": "place"
@@ -1345,6 +1805,16 @@
     "category": "file"
   },
   {
+    "id": "project_add_checklist_item",
+    "group": "General",
+    "category": "design"
+  },
+  {
+    "id": "project_add_font",
+    "group": "General",
+    "category": "design"
+  },
+  {
     "id": "project_add_requirement",
     "group": "General",
     "category": "design"
@@ -1355,7 +1825,37 @@
     "category": "design"
   },
   {
+    "id": "project_checklist",
+    "group": "General",
+    "category": "design"
+  },
+  {
+    "id": "project_checklist_link_choices",
+    "group": "General",
+    "category": "design"
+  },
+  {
+    "id": "project_checklist_templates",
+    "group": "General",
+    "category": "design"
+  },
+  {
+    "id": "project_duplicate_variant",
+    "group": "General",
+    "category": "design"
+  },
+  {
     "id": "project_enable_requirement",
+    "group": "General",
+    "category": "design"
+  },
+  {
+    "id": "project_export_checklist_csv",
+    "group": "General",
+    "category": "reports"
+  },
+  {
+    "id": "project_import_checklist",
     "group": "General",
     "category": "design"
   },
@@ -1366,6 +1866,21 @@
   },
   {
     "id": "project_move_sheet",
+    "group": "General",
+    "category": "design"
+  },
+  {
+    "id": "project_open_checklist_link",
+    "group": "General",
+    "category": "design"
+  },
+  {
+    "id": "project_remove_checklist_item",
+    "group": "General",
+    "category": "design"
+  },
+  {
+    "id": "project_remove_font",
     "group": "General",
     "category": "design"
   },
@@ -1385,12 +1900,32 @@
     "category": "design"
   },
   {
+    "id": "project_reset_checklist",
+    "group": "General",
+    "category": "design"
+  },
+  {
+    "id": "project_run_checklist",
+    "group": "General",
+    "category": "validation"
+  },
+  {
     "id": "project_run_requirements",
     "group": "General",
     "category": "validation"
   },
   {
+    "id": "project_save_checklist_template",
+    "group": "General",
+    "category": "design"
+  },
+  {
     "id": "project_set_active_variant",
+    "group": "General",
+    "category": "design"
+  },
+  {
+    "id": "project_set_annotate_numbering",
     "group": "General",
     "category": "design"
   },
@@ -1400,7 +1935,47 @@
     "category": "design"
   },
   {
+    "id": "project_set_checklist_item",
+    "group": "General",
+    "category": "design"
+  },
+  {
+    "id": "project_set_checklist_state",
+    "group": "General",
+    "category": "design"
+  },
+  {
+    "id": "project_set_default_variant",
+    "group": "General",
+    "category": "design"
+  },
+  {
+    "id": "project_set_font_license",
+    "group": "General",
+    "category": "design"
+  },
+  {
+    "id": "project_set_rail",
+    "group": "General",
+    "category": "design"
+  },
+  {
     "id": "project_set_requirement",
+    "group": "General",
+    "category": "design"
+  },
+  {
+    "id": "project_set_variant_alternate",
+    "group": "General",
+    "category": "design"
+  },
+  {
+    "id": "project_set_variant_fit",
+    "group": "General",
+    "category": "design"
+  },
+  {
+    "id": "project_set_variant_override",
     "group": "General",
     "category": "design"
   },
@@ -1415,9 +1990,49 @@
     "category": "design"
   },
   {
+    "id": "project_start_checklist",
+    "group": "General",
+    "category": "design"
+  },
+  {
+    "id": "query_block_diagram",
+    "group": "General",
+    "category": "search"
+  },
+  {
     "id": "query_board_nets",
     "group": "Pcb",
     "category": "search"
+  },
+  {
+    "id": "query_bom",
+    "group": "General",
+    "category": "design"
+  },
+  {
+    "id": "query_cross_references",
+    "group": "General",
+    "category": "file"
+  },
+  {
+    "id": "query_footprint_assignments",
+    "group": "Schematic",
+    "category": "design"
+  },
+  {
+    "id": "query_library",
+    "group": "General",
+    "category": "library"
+  },
+  {
+    "id": "query_net_ties",
+    "group": "General",
+    "category": "file"
+  },
+  {
+    "id": "query_part_heights",
+    "group": "Pcb",
+    "category": "validation"
   },
   {
     "id": "query_pins",
@@ -1425,14 +2040,34 @@
     "category": "file"
   },
   {
+    "id": "query_power_tree",
+    "group": "General",
+    "category": "design"
+  },
+  {
+    "id": "query_rail_budget",
+    "group": "General",
+    "category": "validation"
+  },
+  {
     "id": "read_document",
     "group": "General",
     "category": "file"
   },
   {
+    "id": "read_output_job",
+    "group": "General",
+    "category": "design"
+  },
+  {
     "id": "reannotate_board",
     "group": "Pcb",
     "category": "design"
+  },
+  {
+    "id": "recover_library",
+    "group": "General",
+    "category": "file"
   },
   {
     "id": "redo",
@@ -1443,6 +2078,16 @@
     "id": "refresh_view",
     "group": "General",
     "category": "view"
+  },
+  {
+    "id": "regenerate_block_diagram",
+    "group": "Schematic",
+    "category": "design"
+  },
+  {
+    "id": "relink_image",
+    "group": "Schematic",
+    "category": "edit"
   },
   {
     "id": "remove_board_panel",
@@ -1458,6 +2103,16 @@
     "id": "remove_last_vertex",
     "group": "General",
     "category": "interactive"
+  },
+  {
+    "id": "remove_length_group",
+    "group": "Pcb",
+    "category": "pcb"
+  },
+  {
+    "id": "remove_recent_project",
+    "group": "General",
+    "category": "file"
   },
   {
     "id": "remove_teardrops",
@@ -1548,6 +2203,11 @@
     "id": "rotate_selection_cw",
     "group": "Schematic",
     "category": "modify"
+  },
+  {
+    "id": "route_options",
+    "group": "Pcb",
+    "category": "pcb"
   },
   {
     "id": "rubber_stamp_copy",
@@ -1645,6 +2305,16 @@
     "category": "validation"
   },
   {
+    "id": "run_notebook_cells",
+    "group": "General",
+    "category": "design"
+  },
+  {
+    "id": "run_output_job",
+    "group": "General",
+    "category": "reports"
+  },
+  {
     "id": "save_all",
     "group": "General",
     "category": "file"
@@ -1670,9 +2340,24 @@
     "category": "view"
   },
   {
+    "id": "save_project_as",
+    "group": "General",
+    "category": "file"
+  },
+  {
+    "id": "save_snippet",
+    "group": "Schematic",
+    "category": "design"
+  },
+  {
     "id": "save_workspace_layout",
     "group": "General",
     "category": "window"
+  },
+  {
+    "id": "search_parts",
+    "group": "General",
+    "category": "library"
   },
   {
     "id": "select_all",
@@ -1692,6 +2377,11 @@
   {
     "id": "select_expand_connection",
     "group": "Schematic",
+    "category": "select"
+  },
+  {
+    "id": "select_gerber_object",
+    "group": "General",
     "category": "select"
   },
   {
@@ -1740,9 +2430,79 @@
     "category": "pcb"
   },
   {
+    "id": "set_diff_pair_width",
+    "group": "Pcb",
+    "category": "modify"
+  },
+  {
+    "id": "set_dock_panel",
+    "group": "General",
+    "category": "panels"
+  },
+  {
+    "id": "set_footprint_position",
+    "group": "Pcb",
+    "category": "edit"
+  },
+  {
+    "id": "set_footprint_rotation",
+    "group": "Pcb",
+    "category": "edit"
+  },
+  {
+    "id": "set_footprint_side",
+    "group": "Pcb",
+    "category": "edit"
+  },
+  {
     "id": "set_footprint_text",
     "group": "Pcb",
     "category": "edit"
+  },
+  {
+    "id": "set_image",
+    "group": "Schematic",
+    "category": "edit"
+  },
+  {
+    "id": "set_job_gerber_apertures",
+    "group": "General",
+    "category": "design"
+  },
+  {
+    "id": "set_job_gerber_format",
+    "group": "General",
+    "category": "design"
+  },
+  {
+    "id": "set_job_gerber_layers",
+    "group": "General",
+    "category": "design"
+  },
+  {
+    "id": "set_job_gerber_units",
+    "group": "General",
+    "category": "design"
+  },
+  {
+    "id": "set_job_gerber_zeros",
+    "group": "General",
+    "category": "design"
+  },
+  {
+    "id": "set_job_output",
+    "group": "General",
+    "category": "design"
+  },
+  {
+    "id": "set_job_profile",
+    "group": "General",
+    "category": "design"
+  },
+  {
+    "id": "set_job_triggers",
+    "group": "General",
+    "category": "design"
   },
   {
     "id": "set_layer_color",
@@ -1770,9 +2530,24 @@
     "category": "view"
   },
   {
+    "id": "set_length_group",
+    "group": "Pcb",
+    "category": "pcb"
+  },
+  {
+    "id": "set_library_document_options",
+    "group": "General",
+    "category": "view"
+  },
+  {
     "id": "set_net_class_rules",
     "group": "Pcb",
     "category": "design"
+  },
+  {
+    "id": "set_net_tie",
+    "group": "Schematic",
+    "category": "edit"
   },
   {
     "id": "set_object_position",
@@ -1781,6 +2556,11 @@
   },
   {
     "id": "set_object_rotation",
+    "group": "Schematic",
+    "category": "edit"
+  },
+  {
+    "id": "set_object_text",
     "group": "Schematic",
     "category": "edit"
   },
@@ -1796,6 +2576,36 @@
   },
   {
     "id": "set_pad_shape",
+    "group": "Pcb",
+    "category": "modify"
+  },
+  {
+    "id": "set_pad_teardrop",
+    "group": "Pcb",
+    "category": "pcb"
+  },
+  {
+    "id": "set_pad_thermal_relief",
+    "group": "Pcb",
+    "category": "modify"
+  },
+  {
+    "id": "set_pour_corners",
+    "group": "Pcb",
+    "category": "modify"
+  },
+  {
+    "id": "set_pour_fill",
+    "group": "Pcb",
+    "category": "modify"
+  },
+  {
+    "id": "set_pour_properties",
+    "group": "Pcb",
+    "category": "modify"
+  },
+  {
+    "id": "set_pour_thermal_relief",
     "group": "Pcb",
     "category": "modify"
   },
@@ -1816,6 +2626,26 @@
   },
   {
     "id": "set_symbol_parameter",
+    "group": "Schematic",
+    "category": "edit"
+  },
+  {
+    "id": "set_teardrop_rule",
+    "group": "Pcb",
+    "category": "pcb"
+  },
+  {
+    "id": "set_text_note_format",
+    "group": "Schematic",
+    "category": "edit"
+  },
+  {
+    "id": "set_text_note_frame",
+    "group": "Schematic",
+    "category": "edit"
+  },
+  {
+    "id": "set_text_note_size",
     "group": "Schematic",
     "category": "edit"
   },
@@ -1860,6 +2690,21 @@
     "category": "pcb"
   },
   {
+    "id": "show_gerber_drills_on_top",
+    "group": "General",
+    "category": "view"
+  },
+  {
+    "id": "show_gerber_open_menu",
+    "group": "General",
+    "category": "file"
+  },
+  {
+    "id": "show_image_in_folder",
+    "group": "Schematic",
+    "category": "edit"
+  },
+  {
     "id": "show_layer_group",
     "group": "Pcb",
     "category": "view"
@@ -1868,6 +2713,11 @@
     "id": "show_layer_set",
     "group": "Pcb",
     "category": "view"
+  },
+  {
+    "id": "show_project_in_folder",
+    "group": "General",
+    "category": "file"
   },
   {
     "id": "show_used_layers_only",
@@ -1885,9 +2735,24 @@
     "category": "edit"
   },
   {
+    "id": "split_pane_down",
+    "group": "General",
+    "category": "window"
+  },
+  {
+    "id": "split_pane_right",
+    "group": "General",
+    "category": "window"
+  },
+  {
     "id": "stitch_vias",
     "group": "Pcb",
     "category": "pcb"
+  },
+  {
+    "id": "stop_output_job",
+    "group": "General",
+    "category": "design"
   },
   {
     "id": "swap_gates",
@@ -1900,9 +2765,44 @@
     "category": "modify"
   },
   {
+    "id": "swap_schematic_gates",
+    "group": "Schematic",
+    "category": "modify"
+  },
+  {
+    "id": "swap_schematic_pins",
+    "group": "Schematic",
+    "category": "modify"
+  },
+  {
     "id": "switch_segment_posture",
     "group": "General",
     "category": "interactive"
+  },
+  {
+    "id": "symbol_draw_bezier",
+    "group": "General",
+    "category": "place"
+  },
+  {
+    "id": "symbol_draw_elliptical_arc",
+    "group": "General",
+    "category": "place"
+  },
+  {
+    "id": "symbol_draw_pie",
+    "group": "General",
+    "category": "place"
+  },
+  {
+    "id": "symbol_draw_round_rectangle",
+    "group": "General",
+    "category": "place"
+  },
+  {
+    "id": "sync_pane_zoom",
+    "group": "General",
+    "category": "window"
   },
   {
     "id": "sync_sheet_entries",
@@ -1913,6 +2813,11 @@
     "id": "sync_sheet_pins",
     "group": "Schematic",
     "category": "design"
+  },
+  {
+    "id": "tile_windows_grid",
+    "group": "General",
+    "category": "window"
   },
   {
     "id": "tile_windows_horizontally",
@@ -1957,6 +2862,16 @@
   {
     "id": "toggle_layers_panel",
     "group": "Pcb",
+    "category": "view"
+  },
+  {
+    "id": "toggle_live_erc",
+    "group": "General",
+    "category": "validation"
+  },
+  {
+    "id": "toggle_notebook_badges",
+    "group": "Schematic",
     "category": "view"
   },
   {
@@ -2030,6 +2945,11 @@
     "category": "interactive"
   },
   {
+    "id": "unfill_selected",
+    "group": "Pcb",
+    "category": "pcb"
+  },
+  {
     "id": "unlock_board_items",
     "group": "Pcb",
     "category": "modify"
@@ -2055,8 +2975,18 @@
     "category": "pcb_sync"
   },
   {
+    "id": "variant_bom",
+    "group": "General",
+    "category": "design"
+  },
+  {
     "id": "view_board_3d",
     "group": "Pcb",
+    "category": "view"
+  },
+  {
+    "id": "view_output_job_run",
+    "group": "General",
     "category": "view"
   },
   {
@@ -2083,6 +3013,11 @@
     "id": "waive_drc_violation",
     "group": "Pcb",
     "category": "pcb"
+  },
+  {
+    "id": "wrap_rich_note_selection",
+    "group": "Schematic",
+    "category": "edit"
   },
   {
     "id": "zoom_in_at_cursor",

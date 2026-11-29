@@ -7,11 +7,12 @@ use std::path::{Path, PathBuf};
 
 use signex_app::app::{
     CommandPaletteMsg, ContextMenuMsg, FileMsg, LoadedProject, Message, ProjectTreeAction, Signex,
-    TabDocument, UiMsg, UpdatePcbMsg, UpdatePcbState, WindowMsg,
+    UiMsg, UpdatePcbMsg, UpdatePcbState, WindowMsg,
 };
 use signex_app::keymap::{
     AppCommandId, ShortcutBinding, ShortcutBindingAction, ShortcutContext, ShortcutTrigger,
 };
+use signex_app::test_adapter::BoardEngines;
 use signex_engine::pcb::BoardEngine;
 use signex_engine::pcb::eco::{EcoBlock, EcoChange, EcoChangeList, EcoKey, EcoRow};
 use signex_library::adapter::LibraryAdapter;
@@ -198,6 +199,7 @@ fn add_project(
             schematic_design: Default::default(),
             fab_outputs: None,
             router_tool_diameter: None,
+            bom_alternates: Vec::new(),
             requirements: Default::default(),
             parameters: Default::default(),
             unknown: Default::default(),
@@ -260,7 +262,7 @@ fn fixture_preparing(
     if let Some((board, newer)) = board {
         let mut text = SnxPcb::new(board).write_string().unwrap();
         if newer {
-            text = text.replacen(signex_types::format::SNXPCB_FORMAT_V1, "snxpcb/1.12", 1);
+            text = text.replacen(signex_types::format::SNXPCB_FORMAT_V1, "snxpcb/1.15", 1);
         }
         std::fs::write(&board_path, text).unwrap();
     }
@@ -319,11 +321,7 @@ fn add_row(f: &Fixture, part: Uuid) -> &EcoRow {
 fn engine(f: &Fixture) -> &BoardEngine {
     f.app
         .document_state
-        .tabs
-        .iter()
-        .find(|t| t.path == f.board)
-        .and_then(|t| t.cached_document.as_ref())
-        .and_then(TabDocument::as_pcb_engine)
+        .first_tab_board_engine(&f.board)
         .expect("the board is open")
 }
 
@@ -423,6 +421,7 @@ fn board_footprint(
         rotation: 0.0,
         layer_sizes: None,
         net_locked: locked,
+        thermal: Default::default(),
         unknown: Default::default(),
         unknown_columns: Default::default(),
     };
@@ -606,7 +605,7 @@ fn a_parked_board_disables_execute_and_reopen_brings_it_back() {
     );
     assert!(f.app.document_state.tabs.is_empty(), "every tab closed");
     send(&mut f.app, Message::Ui(UiMsg::GridPickerSelect(1.0)));
-    let key = signex_widgets::tree_view::key_of(&f.app.document_state.panel_ctx.project_tree, &[0])
+    let key = signex_widgets::tree_view::key_of(&f.app.document_view.panel_ctx.project_tree, &[0])
         .expect("the project row");
     send(
         &mut f.app,
@@ -791,7 +790,7 @@ fn a_second_new_pcb_is_refused() {
     send(&mut f.app, menu_row("new_pcb_document"));
     crate::document_setup::create_if_asked(&mut f.app);
     assert_eq!(f.app.document_state.tabs.len(), tabs);
-    assert!(f.app.document_state.error_notice.is_some(), "it says why");
+    assert!(f.app.document_view.error_notice.is_some(), "it says why");
 }
 
 // ─── Entry points ────────────────────────────────────────────────────────
@@ -801,7 +800,7 @@ fn a_second_new_pcb_is_refused() {
 fn projects_add_new_pcb_makes_the_board() {
     let mut f = fixture();
     send(&mut f.app, Message::Ui(UiMsg::GridPickerSelect(1.0)));
-    let key = signex_widgets::tree_view::key_of(&f.app.document_state.panel_ctx.project_tree, &[0])
+    let key = signex_widgets::tree_view::key_of(&f.app.document_view.panel_ctx.project_tree, &[0])
         .expect("the project row");
     send(
         &mut f.app,
@@ -930,3 +929,6 @@ mod swap;
 
 #[path = "update_pcb_e2e.rs"]
 mod e2e;
+
+#[path = "update_pcb_placed_component.rs"]
+mod placed_component;

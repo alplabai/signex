@@ -262,7 +262,7 @@ fn net_row<'a>(
         muted
     };
     let lit = panel.hovered_net.as_deref() == Some(net.name.as_str());
-    let tint = r.accent_soft;
+    let tint = r.selected_hover;
     let row = iced::widget::row![
         text(signex_i18n::UserText::new(net.name.clone()))
             .size(TS.body)

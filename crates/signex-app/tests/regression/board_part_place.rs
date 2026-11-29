@@ -11,12 +11,13 @@
 use std::path::PathBuf;
 
 use pcb_geom::ClickMode;
-use signex_app::app::{ContextMenuMsg, EditMsg, FileMsg, InputMsg, Message, Signex, TabDocument};
+use signex_app::app::{ContextMenuMsg, EditMsg, FileMsg, InputMsg, Message, Signex};
 use signex_app::diagnostics;
 use signex_app::library::LibraryMessage;
 use signex_app::library::messages::BoardPartError;
 use signex_app::library::state::{ComponentsPanelRowKey, ComponentsRowAction};
 use signex_app::pcb_canvas::{CarryKind, PcbCanvasMsg};
+use signex_app::test_adapter::BoardEngines;
 use signex_types::format::SnxPcb;
 use signex_types::pcb::{Footprint, PCB_GRID_MM, PcbBoard, Point};
 use uuid::Uuid;
@@ -41,13 +42,13 @@ fn board() -> PcbBoard {
     .unwrap()
 }
 
-struct Fixture {
-    app: Signex,
-    _tmp: tempfile::TempDir,
+pub(crate) struct Fixture {
+    pub(crate) app: Signex,
+    pub(crate) _tmp: tempfile::TempDir,
 }
 
 /// The board open in the active tab, with Stock mounted.
-fn open() -> Fixture {
+pub(crate) fn open() -> Fixture {
     let _ = diagnostics::init_logging();
     let tmp = tempfile::tempdir().unwrap();
     let path = tmp.path().join("board.snxpcb");
@@ -66,20 +67,18 @@ fn open() -> Fixture {
 
 fn live(app: &Signex) -> PcbBoard {
     let docs = &app.document_state;
-    docs.tabs[docs.active_tab]
-        .cached_document
-        .as_ref()
-        .and_then(TabDocument::as_pcb)
+    docs.tab_board_engine(docs.active_tab)
+        .map(|engine| engine.board())
         .expect("a board is open")
         .clone()
 }
 
-fn text(app: &Signex) -> String {
+pub(crate) fn text(app: &Signex) -> String {
     serde_json::to_string(&live(app)).unwrap()
 }
 
 /// What the board holds besides D3.
-fn placed(app: &Signex) -> Vec<Footprint> {
+pub(crate) fn placed(app: &Signex) -> Vec<Footprint> {
     live(app)
         .footprints
         .into_iter()
@@ -101,11 +100,11 @@ fn place(app: &mut Signex, key: &ComponentsPanelRowKey) {
     );
 }
 
-fn carry(app: &Signex) -> Option<CarryKind> {
+pub(crate) fn carry(app: &Signex) -> Option<CarryKind> {
     app.interaction_state.pcb_carry.as_ref().map(|c| c.kind)
 }
 
-fn point_at(app: &mut Signex, x: f64, y: f64) {
+pub(crate) fn point_at(app: &mut Signex, x: f64, y: f64) {
     settle(
         app,
         Message::PcbCanvas(PcbCanvasMsg::PointerMoved {
@@ -116,7 +115,7 @@ fn point_at(app: &mut Signex, x: f64, y: f64) {
     );
 }
 
-fn click(app: &mut Signex, x: f64, y: f64) {
+pub(crate) fn click(app: &mut Signex, x: f64, y: f64) {
     settle(
         app,
         Message::PcbCanvas(PcbCanvasMsg::Clicked {
@@ -127,7 +126,7 @@ fn click(app: &mut Signex, x: f64, y: f64) {
     );
 }
 
-fn on_grid(v: f64) -> f64 {
+pub(crate) fn on_grid(v: f64) -> f64 {
     (v / PCB_GRID_MM).round() * PCB_GRID_MM
 }
 
@@ -280,4 +279,58 @@ fn a_part_the_board_cannot_hold_is_refused_with_its_reason() {
     assert!(said, "Messages says why");
     click(&mut app, 0.0, 0.0);
     assert_eq!(text(&app), before, "no bare tag or footprint was placed");
+}
+
+/// #3133: a footprint with graphics on a mechanical layer the board's layer
+/// table does not list is placed with them on that layer, and Messages names
+/// the layer.
+#[test]
+fn graphics_on_an_unlisted_mechanical_layer_are_placed_and_named() {
+    let Fixture { mut app, _tmp } = open();
+    let key = key_of(&app, "STOCK-D");
+    let mut resolved = signex_app::library::place::resolve_board_part(
+        &key.library_path,
+        &key.table,
+        key.row_id,
+        None,
+        &[],
+    )
+    .expect("STOCK-D resolves");
+    let mut mechanical = resolved
+        .footprint
+        .graphics
+        .first()
+        .cloned()
+        .expect("the stock footprint has graphics");
+    mechanical.layer = "Mechanical5".into();
+    resolved.footprint.graphics.push(mechanical);
+    let board = app.document_state.tabs[app.document_state.active_tab]
+        .path
+        .clone();
+    let since = diagnostics::newest_entry_id().unwrap_or(0);
+    let arm_epoch = app.interaction_state.placement_epoch;
+    settle(
+        &mut app,
+        Message::Library(LibraryMessage::BoardPartResolved {
+            board,
+            window: None,
+            arm_epoch,
+            result: Ok(Box::new(resolved)),
+        }),
+    );
+    assert_eq!(carry(&app), Some(CarryKind::Place), "the part is armed");
+    let said = diagnostics::recent_entries().iter().any(|e| {
+        e.id > since
+            && e.message.replace(['\u{2068}', '\u{2069}'], "").contains(
+                "STOCK-D has footprint graphics on Mechanical 5, which this board does not list",
+            )
+    });
+    assert!(said, "Messages names the layer");
+    click(&mut app, 0.0, 10.0);
+    let fp = placed(&app).pop().expect("placed");
+    assert!(
+        fp.graphics.iter().any(|g| g.layer == "Mechanical5"),
+        "{:?}",
+        fp.graphics.iter().map(|g| &g.layer).collect::<Vec<_>>()
+    );
 }

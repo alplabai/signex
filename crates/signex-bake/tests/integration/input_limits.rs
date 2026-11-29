@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 
 use signex_bake::array::MAX_ARRAY_INSTANCES;
-use signex_bake::{bake_arrays, bake_pads};
+use signex_bake::{BakeWarning, bake_arrays, bake_pads};
 use signex_sketch::array::{Array, ArrayId, ArrayKind, NumberingScheme};
 use signex_sketch::attr::{PadAttr, PadKind, PadShape, PadSide, PasteAperturePattern};
 use signex_sketch::entity::{Entity, EntityKind};
@@ -49,11 +49,12 @@ fn solved(data: &SketchData) -> signex_sketch::solver::FullSolveOutput {
         .expect("fixture solves")
 }
 
-fn bake_array(kind: ArrayKind, data: &mut SketchData) -> (usize, Vec<String>) {
+fn bake_array(kind: ArrayKind, data: &mut SketchData) -> (usize, Vec<BakeWarning>) {
     data.arrays.push(Array {
         id: ArrayId::new(),
         kind,
         numbering: NumberingScheme::default(),
+        suppressed_pads: Default::default(),
     });
     let solve = solved(data);
     let mut out = Vec::new();
@@ -62,10 +63,19 @@ fn bake_array(kind: ArrayKind, data: &mut SketchData) -> (usize, Vec<String>) {
     (out.len(), warnings)
 }
 
-fn assert_capped(baked: usize, warnings: &[String]) {
+fn assert_capped(baked: usize, warnings: &[BakeWarning]) {
     assert_eq!(baked, 0, "an over-cap array must bake nothing");
     assert!(
-        warnings.iter().any(|w| w.contains("instances")),
+        warnings.iter().any(|w| matches!(
+            w,
+            BakeWarning::ArrayOverCap {
+                limit: MAX_ARRAY_INSTANCES,
+                ..
+            } | BakeWarning::ArrayCountOverflows {
+                limit: MAX_ARRAY_INSTANCES,
+                ..
+            }
+        )),
         "the cap must be reported, got {warnings:?}"
     );
 }
@@ -125,6 +135,7 @@ fn linear_array_over_the_cap_is_skipped_with_a_warning() {
             count_expr: "1000000".into(),
             dx_expr: "1mm".into(),
             dy_expr: "0mm".into(),
+            depopulation: None,
         },
         &mut data,
     );
@@ -169,6 +180,7 @@ fn array_count_typed_as_a_length_or_angle_is_skipped_with_a_warning() {
                 count_expr: "5mm".into(),
                 dx_expr: "1mm".into(),
                 dy_expr: "0mm".into(),
+                depopulation: None,
             },
             1 => ArrayKind::Polar {
                 source: src,
@@ -191,7 +203,7 @@ fn array_count_typed_as_a_length_or_angle_is_skipped_with_a_warning() {
         assert!(
             warnings
                 .iter()
-                .any(|w| w.contains("plain number") && w.contains("array skipped")),
+                .any(|w| matches!(w, BakeWarning::ArrayCountNotANumber { .. })),
             "case {which}: {warnings:?}"
         );
     }
@@ -206,6 +218,7 @@ fn array_at_the_cap_still_bakes() {
             count_expr: "8".into(),
             dx_expr: "1mm".into(),
             dy_expr: "0mm".into(),
+            depopulation: None,
         },
         &mut data,
     );
@@ -222,12 +235,14 @@ fn an_array_source_pad_is_baked_once_with_the_arrays_numbering() {
             count_expr: "3".into(),
             dx_expr: "2mm".into(),
             dy_expr: "0mm".into(),
+            depopulation: None,
         },
         numbering: NumberingScheme::LinearIncrement {
             start_expr: "1".into(),
             step_expr: "1".into(),
             sweep: Default::default(),
         },
+        suppressed_pads: Default::default(),
     });
     let solve = solved(&data);
     let mut out = Vec::new();
@@ -257,8 +272,10 @@ fn a_skipped_array_leaves_its_source_pad_baked() {
             count_expr: "0".into(),
             dx_expr: "2mm".into(),
             dy_expr: "0mm".into(),
+            depopulation: None,
         },
         numbering: NumberingScheme::default(),
+        suppressed_pads: Default::default(),
     });
     let solve = solved(&data);
     let mut out = Vec::new();
@@ -268,7 +285,7 @@ fn a_skipped_array_leaves_its_source_pad_baked() {
 
     assert_eq!(out.len(), 1, "the source pad must survive a skipped array");
     assert!(
-        warnings.iter().any(|w| w.contains("array skipped")),
+        warnings.contains(&BakeWarning::LinearCountRefused { source, count: 0 }),
         "{warnings:?}"
     );
 }

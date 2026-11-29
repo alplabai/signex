@@ -158,6 +158,16 @@ jobs:
           rustup target add wasm32-unknown-unknown
           cargo build -p signex-mcad --target wasm32-unknown-unknown
 
+      # The core a browser viewer needs must compile for wasm32 (#2431, draft
+      # ADR-0007 D7). uuid takes its `js` feature on wasm32 only, through
+      # signex-types; `--locked` keeps Cargo.lock as it is.
+      - name: Check the viewer core for wasm32
+        if: runner.os == 'Linux'
+        run: >-
+          cargo check --locked --target wasm32-unknown-unknown
+          -p signex-types -p signex-net -p pcb-geom -p signex-sketch
+          -p signex-bom -p signex-output -p signex-gfx -p signex-renderer
+
       # No `-W clippy::all`. `clippy::all` is already the default lint set, so
       # the flag bought nothing — but a *group-level* `-W` sets every lint in
       # the group to warn, and that group contains the 67 deny-by-default
@@ -188,6 +198,14 @@ jobs:
       # with a real reason is the escape hatch, and it has to survive review.
       - name: Clippy
         run: cargo clippy --workspace --all-targets --all-features -- -D warnings
+
+      # DOMAIN crates do no IO and read no clock or randomness (#2431, #2326
+      # S3): clippy with scripts/domain-clippy/clippy.toml over their
+      # production code; the sites not moved yet are in
+      # scripts/domain-io-allowlist.txt, which may only shrink. Hard gate.
+      - name: Domain IO gate
+        if: runner.os == 'Linux'
+        run: bash scripts/check_domain_io.sh
 
       # vendor/iced_aw is excluded from the workspace, so the step above never
       # lints it, and cargo applies `-- -D warnings` to workspace members only.
@@ -371,6 +389,113 @@ jobs:
       - name: Test (postgres)
         run: cargo test -p signex-library-server --test integration_db -- --ignored
 
+  # The notebook cell worker (#2977) is outside the workspace: it links the
+  # CPython it ships with, so a workspace build on every OS and every
+  # developer's machine would need a CPython to link against. This job is
+  # where it is compiled, formatted, clippy-checked and license-checked,
+  # against its own lockfile. Linux: the one platform cells run on (#3215).
+  cell-worker:
+    name: check · cell worker
+    needs: changes
+    if: needs.changes.outputs.build == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: false
+
+      - uses: dtolnay/rust-toolchain@1.97.0 # keep in lockstep with rust-toolchain.toml
+        with:
+          components: clippy, rustfmt
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: crates/signex-cell-worker -> target
+
+      # pyo3's build script reads the interpreter it builds against: CPython
+      # 3.12, the runtime's (pyo3 0.24 reads up to 3.13), never whatever the
+      # runner's system Python is.
+      - uses: actions/setup-python@v5
+        id: python
+        with:
+          python-version: "3.12"
+
+      - name: Point pyo3 at CPython 3.12
+        run: |
+          echo "PYO3_PYTHON=${{ steps.python.outputs.python-path }}" >> "$GITHUB_ENV"
+          echo "LD_LIBRARY_PATH=${{ env.pythonLocation }}/lib" >> "$GITHUB_ENV"
+
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-deny
+
+      # The lockfile is committed and every build below uses it as it is
+      # (--locked): the sandbox's own binary never builds against floating
+      # dependencies. A run without it fails.
+      - name: Lockfile
+        run: |
+          if [ ! -f crates/signex-cell-worker/Cargo.lock ]; then
+            echo "::error title=No cell-worker lockfile::crates/signex-cell-worker/Cargo.lock is missing; commit it."
+            exit 1
+          fi
+
+      - name: Format
+        if: ${{ !cancelled() }}
+        run: cargo fmt --manifest-path crates/signex-cell-worker/Cargo.toml -- --check
+
+      - name: Check
+        if: ${{ !cancelled() }}
+        run: cargo check --locked --manifest-path crates/signex-cell-worker/Cargo.toml --all-targets
+
+      - name: Clippy
+        if: ${{ !cancelled() }}
+        run: cargo clippy --locked --manifest-path crates/signex-cell-worker/Cargo.toml --all-targets -- -D warnings
+
+      # The worker's own unit tests: the seccomp filter it builds, the
+      # Landlock rights, the loader guard. They link libpython, found
+      # through LD_LIBRARY_PATH above.
+      - name: Test
+        if: ${{ !cancelled() }}
+        run: cargo test --locked --manifest-path crates/signex-cell-worker/Cargo.toml
+
+      - name: Check licenses and bans
+        if: ${{ !cancelled() }}
+        # `--config` is a top-level option, before `check` (cargo-deny 0.19+).
+        run: cargo deny --manifest-path crates/signex-cell-worker/Cargo.toml --all-features --config deny.toml check licenses bans
+
+  # The sandbox escape tests (crates/signex-cell-runtime/tests/escapes.rs)
+  # against a real runtime: a pinned python-build-standalone CPython with
+  # the cell worker built against it (scripts/build_test_python_runtime.sh).
+  # SIGNEX_REQUIRE_PYTHON_RUNTIME=1 makes every escape test fail, not skip,
+  # when the runtime did not come up. The same routes are pinned without a
+  # runtime in signex-notebook's policy tests, which the `test` job runs.
+  cell-escapes:
+    name: test · cell sandbox escapes
+    needs: changes
+    if: needs.changes.outputs.build == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: false
+
+      - uses: dtolnay/rust-toolchain@1.97.0 # keep in lockstep with rust-toolchain.toml
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            . -> target
+            crates/signex-cell-worker -> target
+
+      - name: Build the test runtime
+        run: bash scripts/build_test_python_runtime.sh "$RUNNER_TEMP/signex-data"
+
+      - name: Escape tests
+        env:
+          SIGNEX_TEST_PYTHON_RUNTIME: ${{ runner.temp }}/signex-data
+          SIGNEX_REQUIRE_PYTHON_RUNTIME: "1"
+        run: cargo test -p signex-cell-runtime --test escapes -- --test-threads=1
+
   # Every repo-level gate that needs no compile, as steps of ONE job. Each
   # was a separate job, and on the org's 20-concurrent-job plan every one
   # queued for its own runner slot to do a few seconds of work.
@@ -531,6 +656,12 @@ jobs:
         if: ${{ !cancelled() }}
         run: bash scripts/test_check_engine_ids.sh
 
+      # The Domain IO gate itself needs a build and runs in `check` (Linux);
+      # its ratchet rules are checked here on canned clippy output.
+      - name: Domain IO gate controls
+        if: ${{ !cancelled() }}
+        run: bash scripts/test_check_domain_io.sh
+
       # Structural lint rules (sgconfig.yml, ast-grep/rules): shapes a text
       # grep cannot see, e.g. a discarded Task wrapped over several lines.
       # Hard gate. Run it locally with
@@ -575,6 +706,31 @@ jobs:
       - name: UI-free state ratchet controls
         if: ${{ !cancelled() && steps.install-ast-grep.outcome == 'success' }}
         run: bash scripts/test_check_uifree_state.sh
+
+      # Every app/core/ type is reachable from DocumentState or a port type in
+      # scripts/core-closure-roots.txt (#2326, ADR-0006 H7); the baseline of
+      # unreachable types may only shrink, also against the base: a baseline
+      # line the base lacks fails. Needs ast-grep, so it runs after the
+      # install. Rules and blind spots live in the script. Hard gate.
+      - name: Core closure guard
+        if: ${{ !cancelled() && steps.install-ast-grep.outcome == 'success' }}
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          # A pull_request run checks out the PR merged into its base and a
+          # merge_group run the queued merge: either way HEAD^1 is the branch
+          # it lands on, as of this merge. A push compares with the tip before
+          # it. fetch-depth: 0 above keeps both in the clone.
+          base=HEAD^1
+          if [ "$EVENT" = push ] && [ -n "$BEFORE" ] && [ "$BEFORE" != 0000000000000000000000000000000000000000 ]; then
+            base="$BEFORE"
+          fi
+          bash scripts/check_core_closure.sh --no-growth "$base"
+
+      - name: Core closure guard controls
+        if: ${{ !cancelled() && steps.install-ast-grep.outcome == 'success' }}
+        run: bash scripts/test_check_core_closure.sh
 
       # App-authored English with no catalog id (#2326 M2, #2644): calls of
       # `CommandOutcome::disabled` and `Translatable::legacy_english` may only
@@ -735,7 +891,7 @@ jobs:
     if: always()
     # test-os and library-server-pg stay out on purpose: neither has ever
     # been a required check.
-    needs: [changes, check, test, lint]
+    needs: [changes, check, test, lint, cell-worker, cell-escapes]
     runs-on: ubuntu-latest
     steps:
       - name: All required jobs passed or were skipped by the path filter

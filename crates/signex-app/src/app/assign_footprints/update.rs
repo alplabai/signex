@@ -13,7 +13,14 @@ use super::state::{
     AssignFootprintsState, AssignProblem, FootprintOffer, FootprintPart, PartAccess,
 };
 use crate::app::project_sheets;
-use crate::app::{Message, Signex};
+use crate::app::{Message, ProjectId, Signex};
+
+/// Why the dialog did not open.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum AssignRefusal {
+    AlreadyOpen,
+    NoSchematic,
+}
 
 /// How the sheet a part sits on can be edited here.
 #[derive(Clone, Copy)]
@@ -38,7 +45,10 @@ impl Signex {
     ) -> Task<Message> {
         use AssignFootprintsMsg as M;
         if let M::Requested = msg {
-            return self.open_assign_footprints();
+            return self.open_assign_footprints(Vec::new());
+        }
+        if let M::RequestedFor(designators) = msg {
+            return self.open_assign_footprints(designators);
         }
         if let M::Read { generation, result } = msg {
             return self.assign_footprints_read(generation, &result);
@@ -84,27 +94,56 @@ impl Signex {
                 self.ui_state.assign_footprints = None;
                 return Task::none();
             }
-            M::Requested | M::Read { .. } | M::ApplyRequested | M::PreviewLoaded { .. } => {}
+            M::Requested
+            | M::RequestedFor(_)
+            | M::Read { .. }
+            | M::ApplyRequested
+            | M::PreviewLoaded { .. } => {}
         }
         // A pick or a click can ask the preview for a footprint not read yet.
         self.assign_footprints_preview_reads()
     }
 
-    /// Open the dialog and start reading the project's sheets.
-    fn open_assign_footprints(&mut self) -> Task<Message> {
+    /// Open the dialog and start reading the project's sheets; the parts of
+    /// `preselect` (designators) are ticked once the read lands.
+    pub(crate) fn open_assign_footprints(&mut self, preselect: Vec<String>) -> Task<Message> {
+        let project = self.document_state.active_document_project().map(|p| p.id);
+        match self.open_assign_footprints_in(preselect, project) {
+            Ok(task) => task,
+            Err(AssignRefusal::AlreadyOpen) => Task::none(),
+            Err(AssignRefusal::NoSchematic) => {
+                crate::diagnostics::log_warning(
+                    "Assign Footprints: open a schematic first; there are no parts to list.",
+                );
+                Task::none()
+            }
+        }
+    }
+
+    /// Open the dialog for `project` (`None`: a loose sheet), or say why it
+    /// cannot, touching nothing. The root is that project's, with the active
+    /// sheet as the fallback only when it belongs to the same project.
+    pub(crate) fn open_assign_footprints_in(
+        &mut self,
+        preselect: Vec<String>,
+        project: Option<ProjectId>,
+    ) -> Result<Task<Message>, AssignRefusal> {
         if self.ui_state.assign_footprints.is_some() {
-            return Task::none();
+            return Err(AssignRefusal::AlreadyOpen);
         }
         let ds = &self.document_state;
-        let Some(root) = project_sheets::resolve_netlist_root(ds) else {
-            crate::diagnostics::log_warning(
-                "Assign Footprints: open a schematic first; there are no parts to list.",
-            );
-            return Task::none();
-        };
+        let owner = project.and_then(|id| ds.project_by_id(id));
+        let active_project = ds.active_document_project().map(|p| p.id);
+        let root = owner
+            .and_then(project_sheets::project_root_sheet_path)
+            .or_else(|| {
+                (active_project == project)
+                    .then(|| ds.active_path.clone())
+                    .flatten()
+            })
+            .ok_or(AssignRefusal::NoSchematic)?;
         // Only this project's open sheets are copied for the worker (another
         // project's are never read), and a loose sheet's own.
-        let project = ds.active_document_project().map(|p| p.id);
         let open_paths: Vec<PathBuf> = ds
             .engines
             .keys()
@@ -119,17 +158,17 @@ impl Signex {
             pages: project_sheets::declared_pages(ds),
             root,
             active: ds.active_path.clone(),
-            fold: crate::app::state::project_case::fold_of(ds.active_document_project()),
+            fold: crate::app::state::project_case::fold_of(owner),
         };
         self.interaction_state.editing_text = None;
         self.interaction_state.context_menu = None;
         self.ui_state.assign_footprints_reads += 1;
         let generation = self.ui_state.assign_footprints_reads;
-        self.ui_state.assign_footprints = Some(Box::new(AssignFootprintsState::reading(
-            generation,
-            self.document_state.documents_epoch,
-        )));
-        Task::perform(
+        let mut state =
+            AssignFootprintsState::reading(generation, self.document_state.documents_epoch);
+        state.preselect = preselect;
+        self.ui_state.assign_footprints = Some(Box::new(state));
+        Ok(Task::perform(
             crate::app::path_op_jobs::run_blocking(move || read_parts(&inputs)),
             move |result| {
                 Message::from(AssignFootprintsMsg::Read {
@@ -137,7 +176,7 @@ impl Signex {
                     result: result.map(Arc::new),
                 })
             },
-        )
+        ))
     }
 
     /// The read finished. A read that an opened or closed sheet made stale
@@ -155,8 +194,9 @@ impl Signex {
             return Task::none();
         }
         if state.epoch != epoch {
+            let preselect = state.preselect.clone();
             self.ui_state.assign_footprints = None;
-            return self.open_assign_footprints();
+            return self.open_assign_footprints(preselect);
         }
         let parts = match result {
             Ok(read) => {
@@ -174,7 +214,19 @@ impl Signex {
             return Task::none();
         };
         match parts {
-            Ok(parts) => state.show(parts),
+            Ok(parts) => {
+                state.show(parts);
+                for part in state.unticked_preselect() {
+                    crate::diagnostics::log_warning(
+                        signex_i18n::t!(
+                            self.ui_state.i18n,
+                            signex_i18n::ids::COMPARE_BOARD_ASSIGN_FOOTPRINTS_NOT_TICKED,
+                            "part" => part
+                        )
+                        .to_string(),
+                    );
+                }
+            }
             Err(why) => {
                 let problem = AssignProblem::ReadFailed(why);
                 crate::diagnostics::log_warning(format!(
@@ -232,8 +284,9 @@ impl Signex {
     /// The footprints `symbol`'s library row offers (the Properties list) and
     /// the one it is built with now; `None` when its footprint text was typed
     /// over or its binding is no longer offered. Apply asks again to tell a
-    /// part changed since the read.
-    pub(super) fn footprint_offers(
+    /// part changed since the read; `query_footprint_assignments` (#2937)
+    /// answers with it.
+    pub(crate) fn footprint_offers(
         &self,
         symbol: &Symbol,
     ) -> (Vec<FootprintOffer>, Option<String>) {

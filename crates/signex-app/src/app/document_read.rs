@@ -34,6 +34,9 @@ struct Claim {
     /// Set by the `cancel_*_retaining` methods: the work is abandoned but
     /// its worker still runs, so the claim stays until the worker reports.
     cancelled: bool,
+    /// Opened behind the person's tab (#2984): its tab is added without
+    /// taking the view.
+    behind: bool,
 }
 
 /// How a finished worker relates to the claim it started under.
@@ -82,6 +85,7 @@ impl InFlightReads {
                 generation,
                 tracked,
                 cancelled: false,
+                behind: false,
             },
         );
         Some(generation)
@@ -113,6 +117,18 @@ impl InFlightReads {
     /// [`Self::remove_untracked`].
     pub fn insert(&mut self, path: PathBuf) -> bool {
         self.claim(path, false).is_some()
+    }
+
+    /// Mark the claim on `path` as an open behind the person's tab (#2984).
+    pub fn mark_behind(&mut self, path: &Path) {
+        if let Some(claim) = self.claims.get_mut(path) {
+            claim.behind = true;
+        }
+    }
+
+    /// Is the claim on `path` an open behind the person's tab?
+    pub fn is_behind(&self, path: &Path) -> bool {
+        self.claims.get(path).is_some_and(|c| c.behind)
     }
 
     /// Clear an untracked claim. A tracked claim for the same path belongs to
@@ -213,7 +229,12 @@ pub enum LoadedDocument {
         board: Box<PcbBoard>,
         disk: crate::persist::DiskRead,
     },
-    Symbol(Box<signex_library::SymbolFile>),
+    Symbol {
+        file: Box<signex_library::SymbolFile>,
+        /// What the read removed from a file an older build wrote broken
+        /// (#3129); the editor reports it and opens read-only until saved.
+        repairs: Vec<signex_library::SymbolLoadRepair>,
+    },
     Footprint(Box<signex_library::FootprintFile>),
 }
 
@@ -338,14 +359,17 @@ fn read_symbol(path: &Path) -> Result<LoadedDocument, OpenFailure> {
     let bytes =
         std::fs::read(path).map_err(|e| card(format!("could not read {}: {e}", path.display())))?;
     // v0.18.4 — auto-detect TOML vs legacy JSON.
-    let file = signex_library::SymbolFile::from_bytes(&bytes)
+    let (file, repairs) = signex_library::SymbolFile::from_bytes_repairing(&bytes)
         .map_err(|e| card(format!("could not parse {}: {e}", path.display())))?;
     // Reported, not ignored: a container that decodes but holds nothing is a
     // different problem from a corrupt one (#532).
     if file.symbols.is_empty() {
         return Err(card(format!("{} contains no symbols", path.display())));
     }
-    Ok(LoadedDocument::Symbol(Box::new(file)))
+    Ok(LoadedDocument::Symbol {
+        file: Box::new(file),
+        repairs,
+    })
 }
 
 fn read_footprint(path: &Path) -> Result<LoadedDocument, OpenFailure> {

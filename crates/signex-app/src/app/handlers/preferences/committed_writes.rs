@@ -17,11 +17,14 @@ impl Signex {
         let net_hover = ui.net_hover_enabled;
         let edge_pan = ui.edge_pan;
         let body_fill = ui.symbol_body_fill;
+        let cross_out_not_fitted = ui.cross_out_not_fitted;
         let pcb_defaults = ui.pcb_dimension_defaults.clone();
+        let pcb_dim_others = ui.pcb_dim_others_percent;
         let (trackpad_pan, remember_geometry) = (ui.trackpad_pan, ui.remember_window_geometry);
         let wheel_mode = ui.wheel_mode;
         let layer_switcher = ui.layer_switcher;
         let selected_segment = ui.selected_segment;
+        let active_bar_size = ui.active_bar_size;
         let (increment_step, paste_designators) = (ui.increment_step, ui.paste_designators);
         let antialiasing = ui.antialiasing;
         let fast_grids = ui.fast_grids_mm;
@@ -65,8 +68,14 @@ impl Signex {
             write(crate::symbol_fill_prefs::ENABLED_KEY, move || {
                 crate::fonts::write_symbol_body_fill_pref(body_fill)
             }),
+            write(crate::fonts::CROSS_OUT_NOT_FITTED_KEY, move || {
+                crate::fonts::write_cross_out_not_fitted_pref(cross_out_not_fitted)
+            }),
             write(crate::pcb_defaults_prefs::KEY, move || {
                 crate::fonts::write_pcb_dimension_defaults_pref(&pcb_defaults)
+            }),
+            write(crate::fonts::PCB_DIM_OTHERS_KEY, move || {
+                crate::fonts::write_pcb_dim_others_pref(pcb_dim_others)
             }),
             write("trackpad_pan", move || {
                 crate::fonts::write_trackpad_pan_pref(trackpad_pan)
@@ -79,6 +88,9 @@ impl Signex {
             }),
             write("selected_segment", move || {
                 crate::fonts::write_selected_segment_pref(selected_segment)
+            }),
+            write("active_bar_size", move || {
+                crate::fonts::write_active_bar_size_pref(active_bar_size)
             }),
             write("remember_window_geometry", move || {
                 crate::fonts::write_remember_window_geometry_pref(remember_geometry)

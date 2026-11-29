@@ -29,9 +29,11 @@ static LOCK_GLYPH: std::sync::LazyLock<svg::Handle> = std::sync::LazyLock::new(|
 /// saying why and what to do. Nothing in it takes a click (a tooltip only
 /// watches the pointer), so every press falls through to the canvas below.
 /// Its text is `overlay-read-only-badge`; the tab says the same word.
+/// It sits under an Active Bar drawn at `bar_size`.
 pub(in crate::app::view) fn read_only_badge<'a>(
     tokens: &ThemeTokens,
     i18n: &signex_i18n::I18n,
+    bar_size: crate::active_bar::ActiveBarSize,
 ) -> Element<'a, Message> {
     let (fill, ink) = styles::pill_colors(tokens, styles::PillTone::Warn);
     let outline = iced::Color {
@@ -82,15 +84,16 @@ pub(in crate::app::view) fn read_only_badge<'a>(
         .height(Length::Fill)
         .align_x(iced::alignment::Horizontal::Right)
         .align_y(iced::alignment::Vertical::Top)
-        .padding(iced::Padding::ZERO.top(badge_top()).right(SP.m))
+        .padding(iced::Padding::ZERO.top(badge_top(bar_size)).right(SP.m))
         .boxed()
 }
 
-/// Canvas-local y of the badge's top edge: under the Active Bar, which the
-/// overlay layer centres on the whole window and so can reach the canvas's
-/// right corner when a dock narrows the canvas (mockup row 74).
-fn badge_top() -> f32 {
-    let metrics = signex_widgets::active_bar::Metrics::GRAPHITE;
+/// Canvas-local y of the badge's top edge: under the Active Bar drawn at
+/// `bar_size`, which the overlay layer centres on the whole window and so
+/// can reach the canvas's right corner when a dock narrows the canvas
+/// (mockup row 74).
+fn badge_top(bar_size: crate::active_bar::ActiveBarSize) -> f32 {
+    let metrics = bar_size.metrics();
     crate::active_bar::bar_top_margin() + crate::active_bar::bar_height_for(&metrics) + SP.m
 }
 
@@ -132,7 +135,11 @@ mod tests {
         let (app, _boot) = crate::app::Signex::new();
         let i18n = signex_i18n::I18n::en_us();
         let label = i18n.message_plain(signex_i18n::ids::OVERLAY_READ_ONLY_BADGE, &[]);
-        let badge = read_only_badge(&app.document_state.panel_ctx.tokens, &i18n);
+        let badge = read_only_badge(
+            &app.document_view.panel_ctx.tokens,
+            &i18n,
+            crate::active_bar::ActiveBarSize::Small,
+        );
         let texts = crate::layout_probe::lay_out_texts(badge, iced::Size::new(900.0, 500.0));
         let text = crate::layout_probe::find(&texts, &label);
         let metrics = signex_widgets::active_bar::Metrics::GRAPHITE;
@@ -148,6 +155,22 @@ mod tests {
             "the badge stays on the canvas: {:?}",
             text.bounds
         );
+    }
+
+    /// #2710: the badge stays below a larger Active Bar.
+    #[test]
+    fn the_badge_sits_below_the_active_bar_of_every_size() {
+        let (app, _boot) = crate::app::Signex::new();
+        let i18n = signex_i18n::I18n::en_us();
+        let label = i18n.message_plain(signex_i18n::ids::OVERLAY_READ_ONLY_BADGE, &[]);
+        for size in crate::active_bar::ActiveBarSize::ALL {
+            let badge = read_only_badge(&app.document_view.panel_ctx.tokens, &i18n, size);
+            let texts = crate::layout_probe::lay_out_texts(badge, iced::Size::new(900.0, 500.0));
+            let text = crate::layout_probe::find(&texts, &label);
+            let bar_bottom = crate::active_bar::bar_top_margin()
+                + crate::active_bar::bar_height_for(&size.metrics());
+            assert!(text.bounds.y >= bar_bottom, "{size:?}: {:?}", text.bounds);
+        }
     }
 
     #[test]

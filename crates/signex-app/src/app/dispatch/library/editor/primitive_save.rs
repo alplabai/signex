@@ -16,7 +16,9 @@ use super::cascade;
 use super::container_save::ContainerWrite;
 use super::primitive_write::{PrimitiveWrite, Snapshot};
 use super::*;
-use crate::persist::{PrimitiveSaveDone, PrimitiveWritten, SaveAsOrigin, WrittenContainer};
+use crate::persist::{
+    PrimitiveSaveDone, PrimitiveSaveOutcome, PrimitiveWritten, SaveAsOrigin, WrittenContainer,
+};
 
 /// How a finished primitive write brings the library caches and open
 /// previews up to date.
@@ -26,6 +28,17 @@ enum PostSaveRefresh<'a> {
     /// On this thread, for the save that is blocking by design and has no
     /// task to return.
     Inline,
+}
+
+/// Who asked for a primitive save. Only an explicit Save of the document
+/// writes a file that opened repaired (#3129); Save All, closes, follow-ups
+/// and command or agent saves are refused for it until then.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum SaveCause {
+    /// The person's Save (Ctrl+S, the editor's Save button) or Save As.
+    Explicit,
+    /// Any other write: Save All, a close prompt, a follow-up, a command.
+    Other,
 }
 
 /// How long the blocking save waits for the reads queued ahead of it.
@@ -43,6 +56,23 @@ impl Signex {
     pub(crate) fn save_primitive_tab_at(
         &mut self,
         path: &std::path::Path,
+    ) -> anyhow::Result<Task<Message>> {
+        self.save_primitive_tab_for(path, SaveCause::Other)
+    }
+
+    /// [`Self::save_primitive_tab_at`] for the person's own Save of this
+    /// document, the one save that writes a load repair (#3129).
+    pub(crate) fn save_primitive_tab_explicitly(
+        &mut self,
+        path: &std::path::Path,
+    ) -> anyhow::Result<Task<Message>> {
+        self.save_primitive_tab_for(path, SaveCause::Explicit)
+    }
+
+    fn save_primitive_tab_for(
+        &mut self,
+        path: &std::path::Path,
+        cause: SaveCause,
     ) -> anyhow::Result<Task<Message>> {
         self.refuse_save_while_restoring(path)?;
         if self.document_state.document_saves.is_saving(path) {
@@ -64,7 +94,7 @@ impl Signex {
             }
             return Ok(Task::none());
         }
-        self.begin_primitive_save(path, ContainerWrite::Merge, None)
+        self.begin_primitive_save(path, ContainerWrite::Merge, None, cause, false)
     }
 
     /// Save As: write the editor's container to `path` whole, replacing
@@ -82,16 +112,27 @@ impl Signex {
                 path.display()
             );
         }
-        self.begin_primitive_save(path, ContainerWrite::Replace, Some(origin))
+        self.begin_primitive_save(
+            path,
+            ContainerWrite::Replace,
+            Some(origin),
+            SaveCause::Explicit,
+            false,
+        )
     }
 
-    fn begin_primitive_save(
+    /// `overwrite_their_changes`: the conflict card's Overwrite (#3197).
+    pub(super) fn begin_primitive_save(
         &mut self,
         path: &std::path::Path,
         mode: ContainerWrite,
         save_as: Option<SaveAsOrigin>,
+        cause: SaveCause,
+        overwrite_their_changes: bool,
     ) -> anyhow::Result<Task<Message>> {
-        let (write, generation, guard) = self.prepare_primitive_save(path, mode)?;
+        let (mut write, generation, guard) = self.prepare_primitive_save(path, mode, cause)?;
+        write.origin = save_as.as_ref().map(|origin| origin.from.clone());
+        write.overwrite_their_changes = overwrite_their_changes;
         let target = path.to_path_buf();
         Ok(Task::perform(
             async move {
@@ -132,6 +173,24 @@ impl Signex {
         path: &std::path::Path,
         limit: std::time::Duration,
     ) -> anyhow::Result<()> {
+        self.save_primitive_tab_blocking_for(path, limit, SaveCause::Other)
+    }
+
+    /// The person's own Save, on this thread, for tests of the repair write.
+    #[cfg(test)]
+    pub(crate) fn save_primitive_tab_blocking_explicitly(
+        &mut self,
+        path: &std::path::Path,
+    ) -> anyhow::Result<()> {
+        self.save_primitive_tab_blocking_for(path, BLOCKING_SAVE_WAIT, SaveCause::Explicit)
+    }
+
+    fn save_primitive_tab_blocking_for(
+        &mut self,
+        path: &std::path::Path,
+        limit: std::time::Duration,
+        cause: SaveCause,
+    ) -> anyhow::Result<()> {
         // This write runs on the UI thread, so it cannot wait for a library
         // write a worker still has: refuse instead of freezing the window.
         if let Some(library) = self
@@ -145,12 +204,18 @@ impl Signex {
             );
         }
         let (write, generation, guard) =
-            self.prepare_primitive_save(path, ContainerWrite::Merge)?;
+            self.prepare_primitive_save(path, ContainerWrite::Merge, cause)?;
         let result = {
             let _in_flight = guard;
             write.run_within(limit)
         };
-        let failure = result.as_ref().err().cloned();
+        let failure = match &result {
+            Err(reason) => Some(reason.clone()),
+            Ok(PrimitiveSaveOutcome::SamePrimitiveChanged(conflict)) => {
+                Some(super::primitive_conflict::refusal(path, conflict))
+            }
+            Ok(PrimitiveSaveOutcome::Written(_)) => None,
+        };
         // This save covers whatever a follow-up would have written, and an
         // unrun follow-up task would leave the path marked as saving.
         self.document_state.document_saves.discard_follow_up(path);
@@ -180,6 +245,7 @@ impl Signex {
         &mut self,
         path: &std::path::Path,
         mode: ContainerWrite,
+        cause: SaveCause,
     ) -> anyhow::Result<(PrimitiveWrite, u64, crate::persist::InFlight)> {
         // A rename or delete still moving this file would recreate it (#859).
         self.refuse_while_path_op(path, "saved")?;
@@ -192,6 +258,12 @@ impl Signex {
         // adapter, so the read-only mount is enforced here (#329).
         if let Some(error) = self.read_only_write_error(path) {
             return Err(error);
+        }
+        // A file that opened repaired is written only by the person's Save.
+        if cause != SaveCause::Explicit
+            && let Some(refusal) = self.repaired_symbol_write_refusal(path)
+        {
+            anyhow::bail!(refusal);
         }
         let now = chrono::Utc::now();
         let generation = self.document_state.document_saves.mint_generation();
@@ -224,6 +296,8 @@ impl Signex {
             snapshot,
             turn,
             others,
+            origin: None,
+            overwrite_their_changes: false,
         };
         let guard = self
             .document_state
@@ -245,23 +319,28 @@ impl Signex {
         if let Some(editor) = self.document_state.symbol_editors.get_mut(path) {
             // Stamp the changed symbols so downstream consumers can
             // detect the rewrite.
-            let changed = editor.file.changed_since(&editor.baseline);
-            for symbol in &mut editor.file.symbols {
+            let changed = editor.draft.file.changed_since(&editor.draft.baseline);
+            for symbol in &mut editor.draft.file.symbols {
                 if changed.contains(&symbol.uuid) {
                     symbol.updated = now;
                 }
             }
             // A retry with no edit writes nothing, so it is not a change.
             if !changed.is_empty() {
-                editor.file.updated = now;
+                editor.draft.file.updated = now;
             }
             editor.mark_saved();
-            editor.save_generation = generation;
+            editor.draft.save_generation = generation;
             let snapshot = Snapshot::Symbol {
-                file: editor.file.clone(),
-                baseline: editor.baseline.clone(),
+                // Only an explicit Save reaches here for a repaired draft.
+                write_repair: editor.draft.is_read_only(),
+                file: editor.draft.file.clone(),
+                baseline: editor.draft.baseline.clone(),
                 name: editor.primitive().name.clone(),
-                owed: with_kept(&editor.cascade_owed, self.library.owed_cascades.of(path)),
+                owed: with_kept(
+                    &editor.draft.cascade_owed,
+                    self.library.owed_cascades.of(path),
+                ),
             };
             self.document_state.keep_document_dirty_until_saved(path);
             return Ok(snapshot);
@@ -314,7 +393,7 @@ impl Signex {
         document
             .symbol_editors
             .get(path)
-            .map(|editor| editor.save_generation)
+            .map(|editor| editor.draft.save_generation)
             .or_else(|| {
                 document
                     .footprint_editors
@@ -329,7 +408,7 @@ impl Signex {
     /// Failed card. Either way a queued follow-up save then starts.
     pub(crate) fn handle_primitive_saved(&mut self, done: PrimitiveSaveDone) -> Task<Message> {
         let path = done.path.clone();
-        let written = done.result.is_ok();
+        let written = matches!(done.result, Ok(PrimitiveSaveOutcome::Written(_)));
         let mut tasks = Vec::new();
         self.settle_primitive_save_state(done, PostSaveRefresh::Background(&mut tasks));
         tasks.push(self.start_follow_up_save(&path));
@@ -365,9 +444,18 @@ impl Signex {
             result,
         } = done;
         match result {
-            Ok(written) => {
+            Ok(PrimitiveSaveOutcome::SamePrimitiveChanged(conflict)) => {
+                self.stop_primitive_save_for_conflict(&path, generation, save_as, conflict);
+            }
+            Ok(PrimitiveSaveOutcome::Written(written)) => {
                 let docs = &mut self.document_state;
                 docs.document_saves.clear_failure(&path);
+                // The repair is on disk now: the draft takes edits again.
+                if let Some(editor) = docs.symbol_editors.get_mut(&path)
+                    && editor.draft.save_generation == generation
+                {
+                    editor.draft.repair_written();
+                }
                 // A Save As moved the draft off `from`: a failure recorded
                 // there (a save refused over a changed file) is not its own.
                 if let Some(from) = save_as.as_ref().map(|origin| &origin.from)
@@ -376,7 +464,7 @@ impl Signex {
                 {
                     docs.document_saves.clear_failure(from);
                 }
-                self.finish_primitive_save(&path, generation, written, save_as.is_some(), refresh);
+                self.finish_primitive_save(&path, generation, *written, save_as.is_some(), refresh);
             }
             Err(reason) => self.fail_primitive_save(&path, generation, save_as, reason),
         }
@@ -529,13 +617,13 @@ impl Signex {
                 .symbol_editors
                 .get_mut(path)
                 .map(|editor| {
-                    cascade::apply_symbol_versions(&mut editor.file, versions);
-                    editor.baseline = saved;
-                    editor.cascade_owed = owed.to_vec();
+                    cascade::apply_symbol_versions(&mut editor.draft.file, versions);
+                    editor.draft.baseline = saved;
+                    editor.draft.cascade_owed = owed.to_vec();
                     // Older undo steps still hold the pre-bump version, so
                     // the saved depth no longer reproduces the file.
                     if editor.is_dirty() && !versions.is_empty() {
-                        editor.history.forget();
+                        editor.draft.history.forget();
                     }
                     editor.is_dirty()
                 }),
@@ -545,6 +633,9 @@ impl Signex {
                 .get_mut(path)
                 .map(|editor| {
                     cascade::apply_footprint_versions(&mut editor.file, versions);
+                    // #3107: models the save embedded from `step/` stay with
+                    // the editor, so a later Save As elsewhere keeps them.
+                    editor.file.models.absorb(&saved.models);
                     editor.baseline = saved;
                     editor.cascade_owed = owed.to_vec();
                     if editor.is_dirty() && !versions.is_empty() {
@@ -571,10 +662,17 @@ impl Signex {
     fn pay_debt_of_replacement(&mut self, path: &std::path::Path, still_owed: &[uuid::Uuid]) {
         let document = &mut self.document_state;
         let settled = if let Some(editor) = document.symbol_editors.get_mut(path) {
-            let owed = !editor.cascade_owed.is_empty();
-            editor.cascade_owed.retain(|id| still_owed.contains(id));
-            owed && editor.cascade_owed.is_empty()
-                && editor.file.changed_since(&editor.baseline).is_empty()
+            let owed = !editor.draft.cascade_owed.is_empty();
+            editor
+                .draft
+                .cascade_owed
+                .retain(|id| still_owed.contains(id));
+            owed && editor.draft.cascade_owed.is_empty()
+                && editor
+                    .draft
+                    .file
+                    .changed_since(&editor.draft.baseline)
+                    .is_empty()
         } else if let Some(editor) = document.footprint_editors.get_mut(path) {
             let owed = !editor.cascade_owed.is_empty();
             editor.cascade_owed.retain(|id| still_owed.contains(id));
@@ -595,7 +693,7 @@ impl Signex {
         let owed = document
             .symbol_editors
             .get(path)
-            .map(|e| e.cascade_owed.clone())
+            .map(|e| e.draft.cascade_owed.clone())
             .or_else(|| {
                 document
                     .footprint_editors
@@ -627,7 +725,7 @@ impl Signex {
             document
                 .symbol_editors
                 .iter()
-                .filter(|(_, e)| !e.cascade_owed.is_empty())
+                .filter(|(_, e)| !e.draft.cascade_owed.is_empty())
                 .map(|(path, _)| path.as_path()),
         );
         files.extend(
@@ -667,7 +765,7 @@ impl Signex {
         }
         let document = &mut self.document_state;
         if let Some(editor) = document.symbol_editors.get_mut(path) {
-            editor.cascade_owed = owed;
+            editor.draft.cascade_owed = owed;
         } else if let Some(editor) = document.footprint_editors.get_mut(path) {
             editor.cascade_owed = owed;
         } else {
@@ -686,7 +784,7 @@ impl Signex {
         let owes = document
             .symbol_editors
             .get(path)
-            .map(|e| !e.cascade_owed.is_empty())
+            .map(|e| !e.draft.cascade_owed.is_empty())
             .or_else(|| {
                 document
                     .footprint_editors
@@ -729,10 +827,10 @@ impl Signex {
     }
 
     /// The draft at `path` has no state known to match disk.
-    fn forget_draft_save_point(&mut self, path: &std::path::Path) {
+    pub(super) fn forget_draft_save_point(&mut self, path: &std::path::Path) {
         let document = &mut self.document_state;
         if let Some(editor) = document.symbol_editors.get_mut(path) {
-            editor.history.forget();
+            editor.draft.history.forget();
         } else if let Some(editor) = document.footprint_editors.get_mut(path) {
             editor.history.forget();
         }
@@ -772,7 +870,7 @@ impl Signex {
     /// where the unsaved draft now is and the reason to report. When `from`
     /// was reopened while the write ran, the draft stays at `to`: moving it
     /// back would overwrite that editor and leave two tabs on one file.
-    fn roll_back_save_as(
+    pub(super) fn roll_back_save_as(
         &mut self,
         to: &std::path::Path,
         origin: SaveAsOrigin,

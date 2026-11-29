@@ -69,6 +69,16 @@ impl ProjectData {
             .position(|defined| defined.eq_ignore_ascii_case(name))
     }
 
+    /// The variant `name` names, as the project spells it: Base, or one of
+    /// its definitions. `None` when the project has no such variant.
+    pub fn named_variant(&self, name: &str) -> Option<&str> {
+        if is_base_variant(name) {
+            return Some(BASE_VARIANT);
+        }
+        self.variant_index(name)
+            .map(|index| self.variant_definitions[index].as_str())
+    }
+
     /// `name` trimmed, when it may name a new variant (or `renaming`'s new
     /// name: a case-only rename of the same variant is allowed).
     pub fn check_variant_name(
@@ -105,9 +115,10 @@ impl ProjectData {
         Ok(())
     }
 
-    /// Rename a variant; the active variant follows its new name. Refused
-    /// while the variant settings are unreadable: the kept section would
-    /// still name the old variant.
+    /// Rename a variant; the active variant and every Part lifecycle
+    /// requirement checking it follow its new name. Refused while the
+    /// variant settings are unreadable: the kept section would still name
+    /// the old variant.
     pub fn rename_variant(&mut self, from: &str, to: &str) -> Result<(), VariantProblem> {
         self.check_settings_readable()?;
         let index = self
@@ -115,6 +126,7 @@ impl ProjectData {
             .ok_or_else(|| VariantProblem::Unknown(from.trim().to_string()))?;
         let to = self.check_variant_name(to, Some(from))?;
         let old = std::mem::replace(&mut self.variant_definitions[index], to.clone());
+        self.rename_requirement_variant(&old, &to);
         self.rename_variant_settings(&old, &to);
         if self
             .active_variant

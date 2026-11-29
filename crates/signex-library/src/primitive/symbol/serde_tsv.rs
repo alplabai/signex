@@ -125,7 +125,17 @@ fn pin_to_tsv_row(pin: &SymbolPin, with_body: bool) -> Result<String, SymbolFile
         .iter()
         .chain(with_body.then_some(&PIN_TSV_BODY_COLUMN));
     for (col, cell) in columns.zip(cells.iter()) {
-        if cell.contains('\t') || cell.contains('\n') || cell.contains("'''") {
+        // #3129: the table sits in a TOML literal string (see
+        // `crate::toml_literal`); a CR there saves and then never opens.
+        if let Some(character) = crate::toml_literal::first_unstorable_in_cell(cell) {
+            return Err(SymbolFileError::ControlCharInPinCell {
+                symbol: String::new(),
+                pin: pin.number.clone(),
+                column: col,
+                character,
+            });
+        }
+        if cell.contains("'''") {
             return Err(SymbolFileError::InvalidTsvCell {
                 column: col,
                 value: cell.clone(),
@@ -159,8 +169,10 @@ pub(crate) fn pins_to_tsv(pins: &[SymbolPin]) -> Result<String, SymbolFileError>
 
 /// Parse a `pins_tsv` payload back into `Vec<SymbolPin>`. The first
 /// non-empty line is the header and must equal [`PIN_TSV_COLUMNS`];
-/// each subsequent line is a pin row.
+/// each subsequent line is a pin row. A CRLF is a line ending like an LF
+/// (#3208): TOML keeps it as it is in a literal string.
 pub(crate) fn pins_from_tsv(tsv: &str) -> Result<Vec<SymbolPin>, SymbolFileError> {
+    let tsv = tsv.replace("\r\n", "\n");
     let trimmed = tsv.trim_matches('\n');
     if trimmed.is_empty() {
         return Err(SymbolFileError::EmptyPinsTsv);

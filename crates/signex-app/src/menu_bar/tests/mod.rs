@@ -17,6 +17,7 @@ mod help_tools_rows;
 mod key_names;
 mod language_switch;
 mod library_window_rows;
+mod notebook_rows;
 mod place_design_rows;
 mod placement_extras_rows;
 mod sheet_place_rows;
@@ -79,7 +80,6 @@ pub(super) fn app_with_at(sheet: SchematicSheet, path: std::path::PathBuf) -> Si
     app.document_state.tabs.push(TabInfo {
         title: "menu-rows".to_string(),
         path: path.clone(),
-        cached_document: None,
         project_id: None,
         kind: TabKind::Schematic,
     });
@@ -153,7 +153,6 @@ fn push_tab(app: &mut Signex, path: &std::path::Path, kind: TabKind) {
     app.document_state.tabs.push(TabInfo {
         title: "doc".into(),
         path: path.to_path_buf(),
-        cached_document: None,
         project_id: None,
         kind,
     });
@@ -171,8 +170,12 @@ pub(super) fn menu_context_in(app: &Signex, window: Option<iced::window::Id>) ->
         open_panels: app.open_panels(),
         i18n: std::sync::Arc::clone(&app.ui_state.i18n),
         cross_select: app.interaction_state.cross_select.enabled,
+        notebook_badges: !app.ui_state.annotations.badges_hidden,
         pcb_sync: app.pcb_sync_label(window),
         layouts: app.layouts_menu(),
+        tile_previews: app.tile_previews(),
+        extension_rows: app.extensions().menu_rows(),
+        extension_panels: app.extensions().panels(),
     }
 }
 
@@ -302,6 +305,8 @@ pub(super) struct Probe {
     pub active_bar_menu: bool,
     /// Design ▸ Differential Pair Classes... opens its dialog.
     pub diff_pair_classes: bool,
+    /// File ▸ Save Project As… opens its dialog (#2908).
+    pub save_project_as: bool,
     /// View ▸ Window ▸ Layouts (mockup row 166): the two dialogs and the layout on
     /// screen.
     pub save_layout: bool,
@@ -345,8 +350,8 @@ pub(super) fn probe(app: &Signex) -> Probe {
         erc: app.ui_state.erc_dialog_open,
         parameter_manager: app.ui_state.parameter_manager_open,
         passive_calculator: app.ui_state.passive_calculator_open,
-        print_preview: app.document_state.preview.is_some(),
-        bom_preview: app.document_state.bom_preview.is_some(),
+        print_preview: app.document_view.preview.is_some(),
+        bom_preview: app.document_view.bom_preview.is_some(),
         quit_confirm: app.ui_state.app_quit_confirm.is_some(),
         projects: app.document_state.projects.len(),
         recent: app.ui_state.recent_projects.entries().len(),
@@ -365,7 +370,7 @@ pub(super) fn probe(app: &Signex) -> Probe {
             .canvases
             .values()
             .any(|c| c.pending_fit.get().is_some()),
-        error_notice: app.document_state.error_notice.is_some(),
+        error_notice: app.document_view.error_notice.is_some(),
         refs: app
             .document_state
             .active_engine()
@@ -390,6 +395,7 @@ pub(super) fn probe(app: &Signex) -> Probe {
         find_similar: app.ui_state.find_similar.is_some(),
         active_bar_menu: app.interaction_state.active_bar_menu.is_some(),
         diff_pair_classes: app.ui_state.diff_pair_classes.is_some(),
+        save_project_as: app.ui_state.save_project_as.is_some(),
         save_layout: app.ui_state.workspace_layouts.save.is_some(),
         manage_layouts: app.ui_state.workspace_layouts.manage.is_some(),
         layout_active: app
@@ -491,6 +497,7 @@ pub(super) fn open_project(app: &mut Signex, file: &str) -> usize {
             schematic_design: Default::default(),
             fab_outputs: None,
             router_tool_diameter: None,
+            bom_alternates: Vec::new(),
             requirements: Default::default(),
             parameters: Default::default(),
             unknown: Default::default(),

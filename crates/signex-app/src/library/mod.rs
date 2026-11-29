@@ -22,6 +22,7 @@
 //!   (`settings/distributor_apis.rs`).
 
 pub mod alternate_reads;
+pub mod alternate_supply_words;
 pub mod bom_prices;
 pub mod browser;
 pub mod close_prompt;
@@ -37,6 +38,7 @@ mod edit_row_params;
 pub mod editor;
 pub mod external_poll;
 pub mod held_back;
+pub mod import_dialog;
 pub mod loose_symbols;
 pub(crate) mod measurement_slot;
 pub mod messages;
@@ -44,11 +46,12 @@ pub(crate) mod modal_chrome;
 pub mod mount;
 pub mod panel;
 pub mod part_label;
+pub(crate) mod part_search;
 pub mod part_sync;
 pub mod picker;
 pub mod place;
 pub mod placed_part;
-pub(crate) mod prefix_picker;
+pub(crate) mod prefix_choice;
 pub mod preview_reads;
 #[cfg(test)]
 mod preview_reads_tests;
@@ -59,10 +62,13 @@ mod preview_refresh_tests;
 pub mod pricing;
 pub(crate) mod primitive_label;
 pub mod primitive_picker;
+pub mod primitive_scene;
 pub mod range_filter;
 pub mod recovery;
 pub mod refresh;
+pub(crate) mod renumber_pins;
 pub mod reprefix_lookup;
+pub mod requires;
 pub mod resolve;
 pub mod row_documents;
 pub mod row_summaries;
@@ -73,8 +79,8 @@ pub mod stock_copy;
 pub mod symbol_delete;
 #[cfg(test)]
 pub(crate) mod test_adapters;
+pub(crate) mod unit_choice;
 pub(crate) mod unit_menu;
-pub(crate) mod unit_picker;
 pub mod updates_dialog;
 #[cfg(test)]
 mod view_purity_tests;

@@ -106,6 +106,9 @@ impl Signex {
             E::SnapToggled => {
                 self.update(Message::Ui(UiMsg::StatusBar(StatusBarRequest::ToggleSnap)))
             }
+            E::GridVisibilityToggled => {
+                self.update(Message::Ui(UiMsg::StatusBar(StatusBarRequest::ToggleGrid)))
+            }
             E::GridSettingsOpened => {
                 self.close_board_popover();
                 self.open_board_grid_settings()
@@ -321,3 +324,7 @@ impl Signex {
 #[cfg(test)]
 #[path = "board_status_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "board_status_grid_tests.rs"]
+mod grid_tests;

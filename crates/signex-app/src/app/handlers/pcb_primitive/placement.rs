@@ -40,7 +40,8 @@ impl Signex {
                 let mut common =
                     self.primitive_common_on(board, target, Editability::Editable, Some(via.net));
                 common.placement_paused = paused;
-                PcbPrimitiveFacts::Via(via_facts(board, common, &[&via], i18n))
+                let rules = self.via_panel_rules(path, board);
+                PcbPrimitiveFacts::Via(via_facts(board, common, &[&via], rules.as_ref(), i18n))
             }
             BoardPlaceTool::Track
             | BoardPlaceTool::InteractiveRouting
@@ -85,7 +86,7 @@ impl Signex {
                 common.placement_paused = paused;
                 PcbPrimitiveFacts::Text(text_facts(board, common, &[&text], i18n))
             }
-            BoardPlaceTool::Dimension => {
+            BoardPlaceTool::Dimension(_) => {
                 let dimension = self.next_board_dimension()?;
                 let mut common =
                     self.primitive_common_on(board, target, Editability::Editable, None);

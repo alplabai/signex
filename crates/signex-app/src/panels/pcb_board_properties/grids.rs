@@ -1,21 +1,24 @@
 //! Grid Manager (#2353, #2374, #2386, #2523): Visible Grid as a switch,
 //! then one card per grid. The board's own grid (the setup's step, counted
 //! from the board origin) comes first, then the extra grids, highest
-//! priority first: the order is the priority. A card shows its swatch, name,
-//! step (typed in place) and a ⋯ menu (Edit, Move Up, Move Down, Delete; the
-//! board's own grid has Edit only), and under them its origin and the Parts
+//! priority first: the order is the priority, and a caption says so (#2600).
+//! A card shows its drag handle (drag it to reorder), swatch, name, step
+//! (typed in place) and a ⋯ menu (Color, Origin, Properties, Move Up, Move
+//! Down, Delete; the board's own grid has Properties only), and under them
+//! its origin and the Parts
 //! and Other pills (the board's own grid: a lock and "applies to all"). Fast
 //! Grids set the board's step to one of the fast grid preferences (#1672).
 //! Each card, and Visible Grid, lights up with its part of the illustration.
 
 use iced::widget::text::Wrapping;
-use iced::widget::{Column, container, svg};
+use iced::widget::{Column, container, mouse_area, svg};
 use iced::{Element, Length, Theme, Widget as _};
 use iced_aw::Wrap;
 use signex_i18n::{Localized, ids, t};
 use signex_types::measure::length_field_text;
 use signex_types::pcb_options::BoardGrid;
 use signex_widgets::{ToggleSwitchStyle, button, text, toggle_switch};
+use uuid::Uuid;
 
 use super::super::form_look;
 use super::chrome::{Form, Head, Shown};
@@ -43,6 +46,8 @@ pub(super) fn section<'a>(
     for (index, grid) in board.options.grids.iter().enumerate() {
         rows.push(grid_card(form, board, index, count, grid));
     }
+    let priority = form.t(ids::PCB_BOARD_GRID_PRIORITY);
+    rows.push(form.row(&[&priority], form.caption(priority.clone())));
 
     let fast = form.t(ids::PCB_BOARD_GRID_FAST);
     rows.push(form.row(&[&fast], form.field(&fast, fast_grids(form, board))));
@@ -173,6 +178,7 @@ fn global_card<'a>(form: &Form<'a>, board: &PcbBoardSummary) -> Shown<'a> {
         .and_then(msg);
     let header = cards::line(vec![
         cards::no_swatch(),
+        cards::no_swatch(),
         name(form, label.clone()),
         step(form, step_field(form, board)),
         cards::more(form, menu_msg),
@@ -198,7 +204,7 @@ fn global_card<'a>(form: &Form<'a>, board: &PcbBoardSummary) -> Shown<'a> {
         .push(cards::line(second));
     if board.view.grid_menu == Some(card) {
         let edit = (
-            form.t(ids::PCB_BOARD_EDIT),
+            form.t(ids::PCB_BOARD_GRID_PROPERTIES),
             msg(PcbBoardMsg::GridEditToggled(card)),
         );
         body = body.push(cards::menu(form, vec![edit]));
@@ -237,6 +243,7 @@ fn grid_card<'a>(
         form.value(fields::measure(form, grid.step_mm))
     };
     let header = cards::line(vec![
+        grip(form, id, editable),
         swatch,
         name(form, signex_i18n::UserText::new(grid.name.clone())),
         step(form, step_value),
@@ -268,7 +275,15 @@ fn grid_card<'a>(
     if board.view.grid_menu == Some(card) {
         let actions = vec![
             (
-                form.t(ids::PCB_BOARD_EDIT),
+                form.t(ids::PCB_BOARD_GRID_COLOR),
+                msg(PcbBoardMsg::GridColorStepped(id)),
+            ),
+            (
+                form.t(ids::PCB_BOARD_GRID_ORIGIN),
+                msg(PcbBoardMsg::GridOriginToggled(id)),
+            ),
+            (
+                form.t(ids::PCB_BOARD_GRID_PROPERTIES),
                 msg(PcbBoardMsg::GridEditToggled(card)),
             ),
             (
@@ -293,14 +308,43 @@ fn grid_card<'a>(
     if editable && board.view.grid_editing == Some(card) {
         body = body.push(editor(form, board, grid));
     }
+    if editable && board.view.grid_origin_editing == Some(id) {
+        body = body.push(origin_fields(form, board, grid));
+    }
     let title = form.t(ids::PCB_BOARD_SECTION_GRIDS);
     let key = t!(form.i18n, ids::PCB_BOARD_MEASURE, "value" => grid.name.clone());
     let field = grid_field(id);
-    let shown = form.card_lit(body.boxed(), form.is_hot(&field));
-    form.row(&[&title, &key], form.hover_zone(field, shown))
+    // The card the dragged one would take the place of lights up.
+    let dragging = board.view.grid_drag;
+    let is_target = dragging.is_some_and(|from| from != id) && board.view.grid_hover == Some(id);
+    let shown = form.card_lit(body.boxed(), form.is_hot(&field) || is_target);
+    let mut zone = mouse_area(form.hover_zone(field, shown))
+        .on_enter(PanelMsg::PcbBoard(PcbBoardMsg::GridRowEntered(id)))
+        .on_exit(PanelMsg::PcbBoard(PcbBoardMsg::GridRowLeft(id)));
+    if let Some(from) = dragging {
+        zone = zone.on_release(PanelMsg::PcbBoard(PcbBoardMsg::GridDropped {
+            from,
+            to: id,
+        }));
+    }
+    form.row(&[&title, &key], zone.boxed())
 }
 
-/// Edit: the grid's Name, then Origin X and Y as a pair.
+/// A card's drag handle: pressing it starts a drag that reorders the
+/// priority (#2600). Nothing on a board that cannot take the change.
+fn grip<'a>(form: &Form<'a>, id: Uuid, editable: bool) -> Element<'a, PanelMsg> {
+    if !editable {
+        return cards::no_swatch();
+    }
+    let handle = mouse_area(crate::library::settings::distributor_apis::grip_handle(
+        form.tokens(),
+    ))
+    .on_press(PanelMsg::PcbBoard(PcbBoardMsg::GridDragStarted(id)))
+    .interaction(iced::mouse::Interaction::Grab);
+    form.tip(handle.boxed(), form.t(ids::PCB_BOARD_GRID_DRAG_TIP))
+}
+
+/// Properties: the grid's Name, then its Origin X and Y.
 fn editor<'a>(form: &Form<'a>, board: &PcbBoardSummary, grid: &BoardGrid) -> Element<'a, PanelMsg> {
     let id = grid.uuid;
     let name_label = form.t(ids::PCB_BOARD_GRID_NAME);
@@ -311,6 +355,20 @@ fn editor<'a>(form: &Form<'a>, board: &PcbBoardSummary, grid: &BoardGrid) -> Ele
         name_label.clone(),
         grid.name.clone(),
     );
+    Column::new()
+        .spacing(SP.s)
+        .push(cards::labelled(form, name_label, name))
+        .push(origin_fields(form, board, grid))
+        .boxed()
+}
+
+/// Origin X and Y as a pair, in the panel's unit from the board origin.
+fn origin_fields<'a>(
+    form: &Form<'a>,
+    board: &PcbBoardSummary,
+    grid: &BoardGrid,
+) -> Element<'a, PanelMsg> {
+    let id = grid.uuid;
     let origin = board.options.origin;
     let pair = |label, field, mm| {
         let label = form.t(label);
@@ -327,11 +385,7 @@ fn editor<'a>(form: &Form<'a>, board: &PcbBoardSummary, grid: &BoardGrid) -> Ele
         BoardField::GridOriginY(id),
         origin.user_y(grid.origin.y),
     );
-    Column::new()
-        .spacing(SP.s)
-        .push(cards::labelled(form, name_label, name))
-        .push(cards::line(vec![x, y]))
-        .boxed()
+    cards::line(vec![x, y])
 }
 
 /// The snap grid step: a field in the panel's unit that Enter applies as

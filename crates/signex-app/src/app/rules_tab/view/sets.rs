@@ -123,10 +123,10 @@ fn card<'a>(frame: &Frame<'a>, name: &str, set: &NamedRuleSet) -> Element<'a, Me
 /// A scope a set is applied to, as a small chip.
 fn scope_chip<'a>(frame: &Frame<'a>, scope: String) -> Element<'a, Message> {
     let r = resolve(frame.tokens);
-    container(text(user(scope)).size(TS.caption).color(r.accent_text))
+    container(text(user(scope)).size(TS.caption).color(r.chip_neutral_ink))
         .padding(Padding::from([0.0, SP.xs]))
         .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(r.accent_soft)),
+            background: Some(Background::Color(r.chip_neutral)),
             border: Border {
                 radius: Radii::GRAPHITE.small.into(),
                 ..Border::default()

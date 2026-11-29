@@ -1,9 +1,7 @@
 use std::path::PathBuf;
 
 use iced::Point;
-use signex_engine::pcb::BoardEngine;
 use signex_library::{Footprint, Symbol};
-use signex_types::pcb::PcbBoard;
 
 // v0.9-refactor-2: DBLib model. Identity payload for a Component
 // Preview tab — `(library_path, table, row_id)` triple from
@@ -20,7 +18,7 @@ pub struct ComponentEditorTab {
 // for the existing `engines` HashMap and dirty-paths machinery;
 // `ComponentEditor` carries its own `(library_path, table, row_id)`
 // payload that the dispatcher uses to look the editor state up out
-// of `LibraryState.editors`. The synthetic `TabInfo.path` for
+// of `DocumentState.row_drafts` and `LibraryState.editors`. The synthetic `TabInfo.path` for
 // ComponentEditor tabs is `<library_path>/<table>.tsv#<row_id>`
 // (table-fragment notation, see
 // `LibraryState::component_tab_path`) so undock / "is this tab
@@ -35,7 +33,7 @@ pub enum TabKind {
     Pcb,
     /// The Gerber Viewer (mockup rows 193 and 193f), one tab at a time, on
     /// the main window only. State lives in
-    /// [`crate::app::DocumentState::gerber_viewer`]; `TabInfo.path` is the
+    /// [`crate::app::DocumentViewState::gerber_viewer`]; `TabInfo.path` is the
     /// package's first path, read only, never saved.
     GerberViewer,
     ComponentEditor(ComponentEditorTab),
@@ -55,7 +53,7 @@ pub enum TabKind {
     /// keyed by the same path that lives on `TabInfo.path`.
     LibraryBrowser(PathBuf),
     /// The project's `.snxprj` opened as a Project tab (#1202). Tab state
-    /// lives in [`crate::app::DocumentState::project_tabs`] keyed by this
+    /// lives in [`crate::app::DocumentViewState::project_tabs`] keyed by this
     /// id; `TabInfo.path` is the `.snxprj` path.
     Project(super::state::ProjectId),
     /// The project's design rules as a Rules tab (#2398). Tab state lives
@@ -65,6 +63,9 @@ pub enum TabKind {
     /// A board's Polygon Manager as a page tab (mockup row 178), kept like
     /// the Layer Stack tab: the board's path, after the board's tab.
     PolygonManager,
+    /// A board's Length Matching as a page tab (#2797, mockup row 107),
+    /// kept like the Polygon Manager: the board's path, after its tab.
+    LengthMatching,
     /// A board's Layer Stack as a page tab (mockup row 105). `TabInfo.path`
     /// is the board's path, which Save writes; the board stays in its own
     /// PCB tab, and this tab always sits after it (`app/layer_stack_tab`).
@@ -77,13 +78,39 @@ pub enum TabKind {
     /// is the `.snxsym` path, which Save writes; it sits after the symbol's
     /// own tab (`app/pin_table_tab`).
     PinTable,
+    /// An Export Job (`.snxout`, mockup row 114), main window only. Its
+    /// draft lives in [`crate::app::DocumentState::output_jobs`] keyed by
+    /// `TabInfo.path`, which Save writes (`app/output_job`).
+    OutputJob,
+    /// The project's Design Checklist as a page tab (mockup row 206);
+    /// `TabInfo.path` is the `.snxprj` path, which Save writes.
+    DesignChecklist(super::state::ProjectId),
+    /// A `.snxblk` block diagram (mockup row 171). State lives in
+    /// [`crate::app::DocumentState::block_diagrams`] keyed by this path,
+    /// which `TabInfo.path` also holds; drawn in the main window only.
+    BlockDiagram(PathBuf),
+    /// The project's Design Notebook (mockup row 195), one tab per project.
+    /// Tab state lives in [`crate::app::DocumentState::notebooks`] keyed by
+    /// this id; `TabInfo.path` is the notebook file, which its Save writes
+    /// (`app/notebook_tab`).
+    Notebook(super::state::ProjectId),
 }
 
 impl TabKind {
+    /// A block diagram tab.
+    pub fn is_block_diagram(&self) -> bool {
+        matches!(self, TabKind::BlockDiagram(_))
+    }
+
     /// The Gerber Viewer tab: no document, never undocked, nothing to
     /// save or restore from History.
     pub fn is_gerber_viewer(&self) -> bool {
         matches!(self, TabKind::GerberViewer)
+    }
+
+    /// An Export Job tab: never undocked, not restored from History.
+    pub fn is_output_job(&self) -> bool {
+        matches!(self, TabKind::OutputJob)
     }
 
     pub fn is_component_editor(&self) -> bool {
@@ -143,10 +170,18 @@ impl TabKind {
         matches!(self, TabKind::PolygonManager)
     }
 
+    /// A board's Length Matching tab (#2797).
+    pub fn is_length_matching(&self) -> bool {
+        matches!(self, TabKind::LengthMatching)
+    }
+
     /// A page of a board, which shares the board's path and holds no
-    /// document: the Layer Stack and Polygon Manager tabs.
+    /// document: the Layer Stack, Polygon Manager and Length Matching tabs.
     pub fn is_board_page(&self) -> bool {
-        matches!(self, TabKind::LayerStack | TabKind::PolygonManager)
+        matches!(
+            self,
+            TabKind::LayerStack | TabKind::PolygonManager | TabKind::LengthMatching
+        )
     }
 
     /// A board's Layer Stack tab.
@@ -162,9 +197,25 @@ impl TabKind {
         }
     }
 
+    /// `Some(id)` if this tab is a project's Design Checklist tab.
+    pub fn as_design_checklist(&self) -> Option<super::state::ProjectId> {
+        match self {
+            TabKind::DesignChecklist(id) => Some(*id),
+            _ => None,
+        }
+    }
+
     /// A symbol's Pin table tab.
     pub fn is_pin_table(&self) -> bool {
         matches!(self, TabKind::PinTable)
+    }
+
+    /// `Some(id)` if this tab is a project's Design Notebook tab.
+    pub fn as_notebook(&self) -> Option<super::state::ProjectId> {
+        match self {
+            TabKind::Notebook(id) => Some(*id),
+            _ => None,
+        }
     }
 
     /// A page of an open document that holds no document of its own and
@@ -176,11 +227,12 @@ impl TabKind {
     }
 
     /// A page tab, not a drawing: the Project, Rules, Layer Stack, Pin
-    /// table and Variant Manager tabs. None is undocked or restored from
-    /// History.
+    /// table, Variant Manager, Design Checklist and Design Notebook tabs.
+    /// None is undocked or restored from History.
     pub fn is_project_page(&self) -> bool {
-        // Mockup row 178: the Polygon Manager is a page of its board.
-        if self.is_polygon_manager() {
+        // Mockup rows 178 and 107: the Polygon Manager and Length Matching
+        // are pages of their board.
+        if self.is_polygon_manager() || self.is_length_matching() {
             return true;
         }
         matches!(
@@ -190,45 +242,19 @@ impl TabKind {
                 | TabKind::LayerStack
                 | TabKind::PinTable
                 | TabKind::VariantManager(_)
+                | TabKind::DesignChecklist(_)
+                | TabKind::Notebook(_)
         )
     }
 }
 
-/// Per-tab auxiliary document payload. Schematic tabs keep their
-/// engine in `DocumentState::engines` (keyed by path) rather than in
-/// this enum; currently only PCB tabs carry a document here. Kept as
-/// an enum so future tab kinds (symbol editor, footprint editor, 3D
-/// viewer) can slot in without reshaping callers.
-#[derive(Debug)]
-pub enum TabDocument {
-    Pcb(BoardEngine),
-}
-
-impl TabDocument {
-    pub fn as_pcb(&self) -> Option<&PcbBoard> {
-        match self {
-            Self::Pcb(engine) => Some(engine.board()),
-        }
-    }
-
-    pub fn as_pcb_engine(&self) -> Option<&BoardEngine> {
-        match self {
-            Self::Pcb(engine) => Some(engine),
-        }
-    }
-
-    pub fn as_pcb_engine_mut(&mut self) -> Option<&mut BoardEngine> {
-        match self {
-            Self::Pcb(engine) => Some(engine),
-        }
-    }
-}
-
+/// An open document's tab. It holds no document: a schematic's engine and a
+/// PCB's board engine live in `DocumentState` (`engines`, `boards`), keyed
+/// by `path`.
 #[derive(Debug)]
 pub struct TabInfo {
     pub title: String,
     pub path: PathBuf,
-    pub cached_document: Option<TabDocument>,
     /// Which loaded project this tab belongs to, if any. Resolved at
     /// open time via `DocumentState::project_for_path`; a tab opened
     /// without a matching project (lone file open, project closed
@@ -238,7 +264,7 @@ pub struct TabInfo {
     /// What kind of document this tab is hosting. Schematic / PCB
     /// tabs continue to use `path` for engine + dirty-paths bookkeeping;
     /// ComponentEditor tabs carry the `(library_path, table, row_id)`
-    /// triple that resolves into `LibraryState.editors`.
+    /// triple that resolves into `DocumentState.row_drafts` and `LibraryState.editors`.
     pub kind: TabKind,
 }
 
@@ -303,43 +329,29 @@ pub enum SymbolViewRequest {
     CenterOrigin,
 }
 
+/// An open `.snxsym` editor, split as ADR-0006 asks before slice 4a: the
+/// core-bound [`SymbolDraft`] and the GUI [`SymbolEditorView`]. Undo and
+/// redo run here, not on the draft, because a step also restores the
+/// selection from the view's own record and, on a symbol switch, resets
+/// the camera.
 #[derive(Debug)]
 pub struct SymbolDocument {
     pub path: PathBuf,
-    /// Multi-symbol container backing this `.snxsym` tab. The editor
-    /// works against `file.symbols[active_idx]`; access via
-    /// [`primitive`](Self::primitive) / [`primitive_mut`](Self::primitive_mut).
-    pub file: signex_library::SymbolFile,
-    /// The container as this editor last loaded or saved it. A save
-    /// writes only the symbols that differ from it, so another window's
-    /// saves to the other symbols of the file survive (#902).
-    pub baseline: signex_library::SymbolFile,
-    /// Which symbol within the file is currently being edited. The
-    /// SCH-Library left-dock panel will eventually drive this index;
-    /// for now it always lands on the first symbol.
-    pub active_idx: usize,
-    /// Active sub-part for multi-part components (Altium "Part X / N"
-    /// arrows). `1` is the single-part default; higher values let the
-    /// user step through parts. Pins with `part_number == 0` (Part
-    /// Zero) render on every part; pins with `part_number == active_part`
-    /// render on the active part only.
-    pub active_part: u8,
-    /// Which body of a De Morgan symbol the canvas shows and new items are
-    /// stamped with. Items tagged body 0 show on both.
-    pub active_body: signex_types::schematic::BodyStyle,
+    pub draft: super::SymbolDraft,
+    pub gui: SymbolEditorView,
+}
+
+/// The GUI half of a symbol editor: canvas, camera, tool, selection and
+/// the transient pickers and menus. Never serialized, never in the draft's
+/// undo steps.
+#[derive(Debug)]
+pub struct SymbolEditorView {
     pub tool: crate::library::editor::symbol::canvas::SymbolTool,
     pub selected: Option<crate::library::editor::symbol::state::SymbolSelection>,
+    /// The selection current when each draft undo / redo step was recorded,
+    /// which Undo and Redo bring back (#3207).
+    pub selection_history: crate::library::editor::symbol::SymbolSelectionHistory,
     pub canvas_cache: iced::widget::canvas::Cache,
-    /// Unsaved edits in this draft. Private: edits call [`Self::mark_dirty`];
-    /// the workspace reads and clears it through `DocumentState`.
-    dirty: bool,
-    /// The stamp of the last container save started from this editor
-    /// (`DocumentSaves::mint_generation`); `0` until one starts.
-    pub save_generation: u64,
-    /// Primitives of this container whose component rows a failed cascade
-    /// left behind and a retry can still move; the next Save cascades them
-    /// even with no new edit.
-    pub cascade_owed: Vec<uuid::Uuid>,
     /// Pan/zoom camera state — mirrors the schematic canvas so the
     /// user's viewport survives across tool / selection changes
     /// within the same `.snxsym` tab. New tabs and active-symbol
@@ -379,26 +391,6 @@ pub struct SymbolDocument {
     /// The pin type picked in the Place Pin dropdown, stamped on every
     /// following placed pin; `None` places unclassified pins (mockup row 141).
     pub pin_type: Option<signex_types::schematic::PinDirection>,
-    /// Undo / redo snapshots (each the whole `.snxsym` container, symbols
-    /// shared structurally between steps) and the depth at which this draft
-    /// last equalled its file, so Undo back to it reads clean (#1854).
-    /// Capped at [`Self::HISTORY_DEPTH`]; unknown stays dirty.
-    pub history: crate::app::History<crate::app::SymbolHistorySnapshot>,
-    /// Bumped by every history change: commit, undo, redo and a coalesced
-    /// field edit. Unlike the stack depths it moves at `HISTORY_DEPTH` and
-    /// while typing in one field, so it tells "the document changed". Starts
-    /// at a per-editor base from `DocumentState::next_symbol_history_base`.
-    pub history_generation: u64,
-    /// The field the last `record_edit` changed, tagged with the symbol
-    /// it belonged to, so a run of keystrokes in one text input shares
-    /// one undo step. Cleared by every other history push, undo and redo.
-    pub(in crate::app) last_edit_key: Option<(FieldEditKey, usize)>,
-    /// Set to `true` on the first `Move`/`MoveAll`/`MoveGraphicHandle`
-    /// in a drag sequence so subsequent move events in the same drag do
-    /// NOT push additional snapshots (the pre-drag snapshot is already
-    /// on the undo stack). Cleared by `SymbolDragCommit` (emitted on
-    /// `ButtonReleased`).
-    pub mid_drag: bool,
     /// `(graphic, radius at drag start, radius last written)` while a grip
     /// drags a Round Rectangle, so its clamp depends only on the current
     /// size. A stored radius other than the last written one is a new start.
@@ -443,37 +435,45 @@ pub struct SymbolDocument {
     /// `FootprintEditorState`'s `context_menu` field 1:1 in structure —
     /// see `crate::library::editor::symbol::state::SymbolContextMenuState`.
     pub context_menu: Option<crate::library::editor::symbol::state::SymbolContextMenuState>,
+    /// The open Move Selection By dialog (#2602), if any; the footprint
+    /// editor's `move_by_modal`.
+    pub move_by: Option<crate::library::editor::move_by::MoveByModal>,
+    /// Pin text the last edit was refused for (#3129); the Properties panel
+    /// shows why under the pin's fields until the next edit.
+    pub pin_text_refusal: Option<signex_library::UnstorablePinText>,
+    /// The last edit was refused because the file opened repaired and is
+    /// read-only until saved (#3129); the status line says so, in the
+    /// language the app shows, until the next edit.
+    pub read_only_refused: bool,
 }
 
 impl SymbolDocument {
-    /// Does this draft hold edits that are not on disk?
+    /// See [`SymbolDraft::is_dirty`](super::SymbolDraft::is_dirty).
     pub fn is_dirty(&self) -> bool {
-        self.dirty
+        self.draft.is_dirty()
     }
 
-    /// An edit changed the draft. A change at the saved depth that no
-    /// undo step records leaves no step that reproduces the file, so the
-    /// save point is forgotten; a recorded edit has already moved the depth.
+    /// See [`SymbolDraft::mark_dirty`](super::SymbolDraft::mark_dirty).
     pub fn mark_dirty(&mut self) {
-        self.dirty = true;
-        self.history.forget_if_current();
+        self.draft.mark_dirty();
     }
 
-    /// Set the flag outright: a save or discard clears it.
+    /// See [`SymbolDraft::set_dirty`](super::SymbolDraft::set_dirty).
     pub fn set_dirty(&mut self, dirty: bool) {
-        self.dirty = dirty;
+        self.draft.set_dirty(dirty);
     }
 
-    /// A save is writing the current content: it is the state Undo and Redo
-    /// return to as clean, and the flag clears until the next edit.
+    /// See [`SymbolDraft::mark_saved`](super::SymbolDraft::mark_saved).
     pub fn mark_saved(&mut self) {
-        self.history.mark_saved();
-        self.dirty = false;
+        self.draft.mark_saved();
     }
 
     /// The unit and body the editor currently shows.
     pub fn view(&self) -> crate::library::editor::symbol::state::PartView {
-        crate::library::editor::symbol::state::PartView::new(self.active_part, self.active_body)
+        crate::library::editor::symbol::state::PartView::new(
+            self.draft.active_part,
+            self.draft.active_body,
+        )
     }
 
     pub(crate) const DEFAULT_SYMBOL_VIEWPORT_WIDTH: f32 = 800.0;
@@ -485,17 +485,52 @@ impl SymbolDocument {
     pub fn new(path: PathBuf, file: signex_library::SymbolFile) -> Self {
         let mut state = Self {
             path,
-            baseline: file.clone(),
-            file,
-            active_idx: 0,
-            active_part: 1,
-            active_body: signex_types::schematic::BodyStyle::Normal,
+            draft: super::SymbolDraft::new(file, Self::HISTORY_DEPTH),
+            gui: SymbolEditorView::new(),
+        };
+        state.reset_camera_origin_center();
+        state
+    }
+
+    /// Reset pan/zoom and place world origin in the center of the
+    /// default symbol-canvas viewport.
+    pub(crate) fn reset_camera_origin_center(&mut self) {
+        self.gui.camera = crate::canvas::Camera::default();
+        self.gui.fitted = None;
+        self.gui.camera.offset = Point::new(
+            Self::DEFAULT_SYMBOL_VIEWPORT_WIDTH * 0.5,
+            Self::DEFAULT_SYMBOL_VIEWPORT_HEIGHT * 0.5,
+        );
+        // The default size above is only a placeholder until the
+        // canvas reports its real one.
+        self.gui.pending_view = Some(SymbolViewRequest::CenterOrigin);
+        // Fit against the placeholder too, so the first frame is not a
+        // speck at 100% while the real size is still unknown.
+        crate::library::editor::symbol::fit_to_viewport(
+            self,
+            Self::DEFAULT_SYMBOL_VIEWPORT_WIDTH,
+            Self::DEFAULT_SYMBOL_VIEWPORT_HEIGHT,
+        );
+    }
+
+    /// See [`SymbolDraft::primitive`](super::SymbolDraft::primitive).
+    pub fn primitive(&self) -> &Symbol {
+        self.draft.primitive()
+    }
+
+    /// See [`SymbolDraft::primitive_mut`](super::SymbolDraft::primitive_mut).
+    pub fn primitive_mut(&mut self) -> &mut Symbol {
+        self.draft.primitive_mut()
+    }
+}
+
+impl SymbolEditorView {
+    fn new() -> Self {
+        Self {
             tool: crate::library::editor::symbol::canvas::SymbolTool::Select,
             selected: None,
+            selection_history: Default::default(),
             canvas_cache: iced::widget::canvas::Cache::default(),
-            dirty: false,
-            save_generation: 0,
-            cascade_owed: Vec::new(),
             camera: crate::canvas::Camera::default(),
             zoom_step: default_zoom_step(),
             trackpad_pan: false,
@@ -508,10 +543,6 @@ impl SymbolDocument {
             active_bar_menu: None,
             placement_paused: false,
             pin_type: None,
-            history: crate::app::History::at_start(Self::HISTORY_DEPTH),
-            history_generation: 0,
-            last_edit_key: None,
-            mid_drag: false,
             drag_corner_radius: None,
             graphic_fill_picker: None,
             local_color_picker: None,
@@ -519,51 +550,10 @@ impl SymbolDocument {
             tool_epoch: 0,
             status_message: None,
             context_menu: None,
-        };
-        state.reset_camera_origin_center();
-        state
-    }
-
-    /// Reset pan/zoom and place world origin in the center of the
-    /// default symbol-canvas viewport.
-    pub(crate) fn reset_camera_origin_center(&mut self) {
-        self.camera = crate::canvas::Camera::default();
-        self.fitted = None;
-        self.camera.offset = Point::new(
-            Self::DEFAULT_SYMBOL_VIEWPORT_WIDTH * 0.5,
-            Self::DEFAULT_SYMBOL_VIEWPORT_HEIGHT * 0.5,
-        );
-        // The default size above is only a placeholder until the
-        // canvas reports its real one.
-        self.pending_view = Some(SymbolViewRequest::CenterOrigin);
-        // Fit against the placeholder too, so the first frame is not a
-        // speck at 100% while the real size is still unknown.
-        crate::library::editor::symbol::fit_to_viewport(
-            self,
-            Self::DEFAULT_SYMBOL_VIEWPORT_WIDTH,
-            Self::DEFAULT_SYMBOL_VIEWPORT_HEIGHT,
-        );
-    }
-
-    /// Borrow the symbol currently being edited. Falls back to the
-    /// first symbol in the file when `active_idx` is out of range
-    /// (defensive — should never happen in practice). Panics only
-    /// when the file has zero symbols, which the loader rejects.
-    pub fn primitive(&self) -> &Symbol {
-        let idx = self
-            .active_idx
-            .min(self.file.symbols.len().saturating_sub(1));
-        &self.file.symbols[idx]
-    }
-
-    /// Mutable borrow of the active symbol — used by canvas mutations
-    /// (add/move/delete pin etc.). Same out-of-range fallback as
-    /// [`primitive`](Self::primitive).
-    pub fn primitive_mut(&mut self) -> &mut Symbol {
-        let idx = self
-            .active_idx
-            .min(self.file.symbols.len().saturating_sub(1));
-        &mut self.file.symbols[idx]
+            move_by: None,
+            pin_text_refusal: None,
+            read_only_refused: false,
+        }
     }
 }
 
@@ -588,7 +578,7 @@ pub struct FootprintDocument {
     /// [`primitive_mut`](Self::primitive_mut).
     pub file: signex_library::FootprintFile,
     /// The container as this editor last loaded or saved it; see
-    /// [`SymbolDocument::baseline`] (#902). Taken before the load
+    /// [`SymbolDraft::baseline`](super::SymbolDraft::baseline) (#902). Taken before the load
     /// repairs are cleared, so a repaired footprint counts as changed.
     pub baseline: signex_library::FootprintFile,
     /// Which footprint within the file is currently being edited.
@@ -604,7 +594,7 @@ pub struct FootprintDocument {
     pub state: crate::library::editor::footprint::state::FootprintEditorState,
     pub canvas_cache: iced::widget::canvas::Cache,
     /// Per-wheel-notch zoom factor (Preferences "Zoom speed"); see
-    /// [`SymbolDocument::zoom_step`].
+    /// [`SymbolEditorView::zoom_step`].
     pub zoom_step: f32,
     /// "Two-finger scroll pans" preference, synced with `zoom_step`.
     pub trackpad_pan: bool,
@@ -636,6 +626,9 @@ pub struct FootprintDocument {
     /// Cleared by every other history push, undo and redo, and by a
     /// sibling switch, add or delete (anything that rewrites `active_idx`).
     last_edit_key: Option<(FieldEditKey, usize)>,
+    /// The id the last history step was given; see
+    /// [`FootprintHistorySnapshot::step_id`].
+    last_step_id: u64,
 }
 
 /// Identifies one field of one target (a pad index, a sketch entity or
@@ -648,8 +641,10 @@ pub type FieldEditKey = (&'static str, u128);
 /// - the full multi-footprint `FootprintFile` (typically <50 KB of
 ///   in-memory representation),
 /// - the active footprint index,
-/// - the canvas-side `EditorPad` cache and its selection state,
-/// - sketch selection state.
+/// - the canvas-side `EditorPad` cache,
+/// - the step's id, under which the editor's view state keeps the
+///   selection the step gives back and the centres a kind switch had
+///   minted (`state::selection_memo`).
 ///
 /// Stored by-value (not by-Arc) so undo/redo never aliases the live
 /// state. Memory cost: ~5 KB × `HISTORY_DEPTH` = ~500 KB per editor.
@@ -660,9 +655,9 @@ pub struct FootprintHistorySnapshot {
     pub file: signex_library::FootprintFile,
     pub active_idx: usize,
     pub pads: Vec<crate::library::editor::footprint::state::EditorPad>,
-    pub selected_pad: Option<usize>,
-    pub selected_sketch: Option<signex_sketch::id::SketchEntityId>,
-    pub selected_sketch_secondary: Option<signex_sketch::id::SketchEntityId>,
+    /// This step's identity, shared by its clones; the selection memo keeps
+    /// its entry while any of them is held.
+    pub(in crate::app) step_id: std::sync::Arc<u64>,
     /// The save point when the step was captured, i.e. before the edit it
     /// precedes: [`FootprintDocument::commit_history`] gives it back, so an
     /// edit's own `mark_dirty` cannot cost the point.
@@ -746,6 +741,7 @@ impl FootprintDocument {
             crate::library::editor::footprint::state::FootprintEditorState::from_footprint(
                 &file.footprints[active_idx],
             );
+        state.use_stored_grids(&file.grids);
         // The sketch is solved for display off the UI thread (#2468):
         // `finish_update` starts it.
         if file.footprints[active_idx].sketch.is_some() {
@@ -779,6 +775,7 @@ impl FootprintDocument {
                 super::History::at_start(Self::HISTORY_DEPTH)
             },
             last_edit_key: None,
+            last_step_id: 0,
         }
     }
 
@@ -853,7 +850,7 @@ impl FootprintDocument {
 
     /// [`Self::begin_edit`] for a sketch drag tick, which owes its own
     /// solve and so must not settle the previous tick's.
-    pub(crate) fn begin_tick_edit(&self) -> FootprintHistorySnapshot {
+    pub(crate) fn begin_tick_edit(&mut self) -> FootprintHistorySnapshot {
         self.snapshot()
     }
 
@@ -957,14 +954,15 @@ impl FootprintDocument {
     /// v0.24 Phase 1 — capture the current state into a snapshot
     /// without altering the history stack. Used by `push_history`
     /// + `undo`/`redo` to read the canonical state by-value.
-    fn snapshot(&self) -> FootprintHistorySnapshot {
+    fn snapshot(&mut self) -> FootprintHistorySnapshot {
+        self.last_step_id += 1;
+        let step_id = std::sync::Arc::new(self.last_step_id);
+        self.state.remember_selection(&step_id);
         FootprintHistorySnapshot {
             file: self.file.clone(),
             active_idx: self.active_idx,
             pads: self.state.pads.clone(),
-            selected_pad: self.state.selected_pad,
-            selected_sketch: self.state.selected_sketch,
-            selected_sketch_secondary: self.state.selected_sketch_secondary,
+            step_id,
             point: self.history.point(),
         }
     }
@@ -973,18 +971,35 @@ impl FootprintDocument {
     fn restore(&mut self, snap: FootprintHistorySnapshot) {
         // Refused field text belongs to the state that is gone.
         self.state.numeric_buffers.clear();
+        // The snapshot does not keep it, and its indices may point elsewhere.
+        self.state.selected_layer_graphics.clear();
         // The file's id is the live one, not the snapshot's (#2172).
         let live_id = self.file.file_uuid;
+        let live_models = std::mem::take(&mut self.file.models);
         self.file = snap.file;
         self.file.file_uuid = live_id;
+        // Embedded models are content-addressed: keep the ones a save merged
+        // in after the snapshot (#3107); unused ones drop on save.
+        self.file.models.absorb(&live_models);
         self.active_idx = snap.active_idx;
         self.state.pads = snap.pads;
-        self.state.selected_pad = snap.selected_pad;
-        self.state.selected_sketch = snap.selected_sketch;
-        self.state.selected_sketch_secondary = snap.selected_sketch_secondary;
+        let selection = self.state.selection_memo.recall(&snap.step_id);
+        self.state.selected_pad = selection.pad;
+        self.state.selected_sketch = selection.sketch;
+        self.state.selected_sketch_secondary = selection.sketch_secondary;
+        self.state.switch_minted_centres = self.state.selection_memo.minted_centres(&snap.step_id);
+        // An armed centre pick names a pattern of the state that is gone
+        // (#3232).
+        if matches!(
+            self.state.tool_pending,
+            crate::library::editor::footprint::ToolPending::RepickPolarCenter { .. }
+        ) {
+            self.state.tool_pending = crate::library::editor::footprint::ToolPending::Idle;
+        }
         // Bakes shift hand-entry indices and the snapshot keeps no silk
         // selection, so a stale index would point at another entry.
         self.state.clear_silk_selection();
+        self.state.use_stored_grids(&self.file.grids);
         self.canvas_cache.clear();
         // The sketch was just replaced: a drag solve still in flight ran on
         // the one that is gone. History holds only solved states: a drag's
@@ -1120,6 +1135,12 @@ pub enum Tool {
     HarnessEntry,
     /// One click on a wire places a Net Parameters flag there (#1489).
     NetParameters,
+    /// The centre, then a corner of its box (#1267).
+    Ellipse,
+    /// Five clicks: centre, X radius, Y radius, start, end (#1267).
+    EllipticalArc,
+    /// Two opposite corners, as the Rectangle (#1267).
+    RoundRectangle,
 }
 
 impl std::fmt::Display for Tool {
@@ -1155,6 +1176,9 @@ impl std::fmt::Display for Tool {
             Tool::HarnessConnector => write!(f, "Place Harness Connector"),
             Tool::HarnessEntry => write!(f, "Place Harness Entry"),
             Tool::NetParameters => write!(f, "Place Net Parameters"),
+            Tool::Ellipse => write!(f, "Draw Ellipse"),
+            Tool::EllipticalArc => write!(f, "Draw Elliptical Arc"),
+            Tool::RoundRectangle => write!(f, "Draw Round Rectangle"),
         }
     }
 }

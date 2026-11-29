@@ -15,7 +15,7 @@
 //! ├── footprints/<uuid>.snxfpt
 //! ├── sims/<uuid>.snxsim
 //! ├── assets/datasheets/<hash>.pdf (pinned datasheets)
-//! ├── .gitattributes               (written when [`LibraryInitOptions::use_lfs`])
+//! ├── .gitattributes               (line endings, footprint diffs, LFS rules)
 //! ├── .gitignore                   (the managed block, with version control)
 //! └── .git/
 //! ```
@@ -200,7 +200,7 @@ impl LocalGitAdapter {
 
             let repo = git2::Repository::init(&root_dir)
                 .map_err(|e| LibraryError::Backend(format!("git init: {e}")))?;
-            commit_initial(&repo, &file_path, opts.use_lfs, None)?;
+            commit_initial(&repo, &file_path, None)?;
         }
 
         let manifest_synth = synthesize_manifest(&library_file.manifest);
@@ -248,10 +248,8 @@ impl LocalGitAdapter {
         let head = reinit_tree::refuse_foreign_history(&repo, &file_path, &root_dir)?;
         let wrote_attributes = opts.use_lfs && ensure_lfs_attributes(&root_dir)?;
         match &head {
-            None => commit_initial(&repo, &file_path, opts.use_lfs, None),
-            Some(head) if wrote_attributes => {
-                commit_initial(&repo, &file_path, opts.use_lfs, Some(head))
-            }
+            None => commit_initial(&repo, &file_path, None),
+            Some(head) if wrote_attributes => commit_initial(&repo, &file_path, Some(head)),
             Some(_) => Ok(()),
         }
     }
@@ -271,6 +269,16 @@ impl LocalGitAdapter {
         if adapter.root_dir.join(".git").exists() {
             git2::Repository::open(&adapter.root_dir)
                 .map_err(|e| LibraryError::Backend(format!("git open: {e}")))?;
+            // A repository an older build made gets the settings a new one
+            // has (#2343, #3109). They only help, so a failure never stops
+            // the open.
+            if let Err(e) = repo_settings::prepare_existing_repo(&adapter.root_dir) {
+                tracing::warn!(
+                    target: "signex::library",
+                    "could not add the line-ending and diff settings to {}: {e}",
+                    adapter.root_dir.display()
+                );
+            }
         }
         adapter.seed_uncommitted_from_working_tree();
         Ok(adapter)
@@ -517,9 +525,11 @@ impl LocalGitAdapter {
 }
 
 mod adapter;
+mod alternate_supply;
 pub(crate) mod branch_switch;
 mod commit_lock;
 mod disk_sync;
+mod footprint_file;
 /// `add_all` callback: stage everything except a write-lock file (#832).
 pub(crate) fn skip_write_lock_files(path: &Path, _spec: &[u8]) -> i32 {
     i32::from(is_write_lock_file(path))
@@ -527,8 +537,8 @@ pub(crate) fn skip_write_lock_files(path: &Path, _spec: &[u8]) -> i32 {
 
 pub use disk_sync::DiskStamp;
 pub use write_lock::{
-    WRITE_LOCK_WAIT, enclosing_library_file, is_write_lock_file, rewrite_file_under_library_lock,
-    write_lock_path,
+    HeldWriteLock, WRITE_LOCK_WAIT, enclosing_library_file, hold_library_write_lock,
+    is_write_lock_file, rewrite_file_under_library_lock, write_lock_path,
 };
 mod helpers;
 mod ignore_rules;
@@ -536,12 +546,21 @@ mod index_lock;
 #[cfg(test)]
 mod index_lock_tests;
 mod reinit_tree;
+mod repo_settings;
+#[cfg(test)]
+mod repo_settings_tests;
+pub(crate) use adapter::check_table_name;
 pub use helpers::component_to_library_row;
+pub(crate) use helpers::library_row_to_component;
+pub use helpers::slugify;
+pub(crate) use repo_settings::prepare_existing_repo as prepare_library_repo_settings;
+pub(crate) use write_lock::lock_library_file;
 #[cfg(test)]
 mod ledger_hygiene_tests;
 pub(crate) mod lfs;
 mod pinned_assets;
 mod primitives;
+mod provenance;
 mod read_cache;
 mod row_edit;
 mod tree_path;
@@ -580,6 +599,7 @@ mod tests {
             library: LibrarySection {
                 name: name.into(),
                 description: None,
+                ..Default::default()
             },
             mode: LibraryMode::default(),
             workflow: WorkflowConfig::default(),

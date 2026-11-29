@@ -514,7 +514,7 @@ pub(super) fn check_row_base(stored: &LibraryRow, base: Option<u64>) -> Result<(
     }
 }
 
-pub(super) fn library_row_to_component(row: &LibraryRow) -> Result<ComponentRow, LibraryError> {
+pub(crate) fn library_row_to_component(row: &LibraryRow) -> Result<ComponentRow, LibraryError> {
     let mut record = csv::StringRecord::new();
     for col in TABLE_HEADER.iter() {
         let val = row.cells.get(*col).map(String::as_str).unwrap_or("");
@@ -601,6 +601,8 @@ pub(super) fn prune_stale_pricing(lf: &mut LibraryFile) -> bool {
         table.pricing.retain(|_, cached| !cached.is_empty());
         changed |= table.pricing.len() != before;
     }
+    // The fetched alternate supply is the same kind of cache (#3046).
+    changed |= super::alternate_supply::prune_stale_alternate_supply(lf);
     changed
 }
 
@@ -686,14 +688,17 @@ pub(super) fn ensure_lfs_attributes(root_dir: &Path) -> Result<bool, LibraryErro
 
 /// Record the library's own commit: `parent`'s tree (empty without one) plus
 /// the `.snxlib`, the managed `.gitignore` block (written here, keeping any
-/// user lines, #1729) and, for LFS, `.gitattributes`, built in memory so nothing
-/// else staged in the repo can be swept in. `init` passes no parent, as it
-/// always has; only the LFS top-up of a library's own first commit passes one.
-/// The repo's index gains just those entries, after the commit succeeded.
+/// user lines, #1729) and a regular `.gitattributes` with the line-ending
+/// guard and footprint diff lines (#2343, #3109; LFS rules too when on),
+/// built in memory so nothing else staged in the repo can be swept in.
+/// `init` passes no parent, as it always has; only the LFS top-up of a
+/// library's own first commit passes one. Each file is committed as the
+/// clean-filtered blob and mode its index entry records, so the staged and
+/// committed files never differ. The repo's index gains just those entries,
+/// after the commit succeeded.
 pub(super) fn commit_initial(
     repo: &git2::Repository,
     file_path: &Path,
-    use_lfs: bool,
     parent: Option<&git2::Commit>,
 ) -> Result<(), LibraryError> {
     let backend =
@@ -702,13 +707,17 @@ pub(super) fn commit_initial(
     let sig = git2::Signature::now(&sig_name, &sig_email).map_err(backend("git signature"))?;
     let root_dir = parent_dir(file_path)?;
     super::ignore_rules::write_ignore_rules(&root_dir)?;
+    super::repo_settings::prepare_new_repo(repo, &root_dir)?;
     let mut names = vec![
         file_name_str(file_path)?,
         super::ignore_rules::GITIGNORE_FILE.to_string(),
     ];
-    if use_lfs {
+    // A linked `.gitattributes` is left alone and out of the commit.
+    if fs::symlink_metadata(root_dir.join(GITATTRIBUTES_FILE)).is_ok_and(|m| m.is_file()) {
         names.push(GITATTRIBUTES_FILE.to_string());
     }
+    let paths: Vec<&Path> = names.iter().map(Path::new).collect();
+    let entries = staged_entries(repo, &paths).map_err(backend("git add"))?;
     let base = parent
         .map(git2::Commit::tree)
         .transpose()
@@ -716,12 +725,9 @@ pub(super) fn commit_initial(
     let mut builder = repo
         .treebuilder(base.as_ref())
         .map_err(backend("git tree builder"))?;
-    for name in &names {
-        let blob = repo
-            .blob(&fs::read(root_dir.join(name))?)
-            .map_err(backend("git blob"))?;
+    for (name, entry) in names.iter().zip(&entries) {
         builder
-            .insert(name, blob, 0o100644)
+            .insert(name, entry.id, entry.mode as i32)
             .map_err(backend("git tree insert"))?;
     }
     let tree_oid = builder.write().map_err(backend("git write tree"))?;
@@ -736,8 +742,6 @@ pub(super) fn commit_initial(
         &parents,
     )
     .map_err(backend("git initial commit"))?;
-    let paths: Vec<&Path> = names.iter().map(Path::new).collect();
-    let entries = staged_entries(repo, &paths).map_err(backend("git add"))?;
     retry_on_git_lock(repo.path(), || {
         super::index_lock::update_index_locked(repo, |index| {
             for (path, entry) in paths.iter().zip(&entries) {
@@ -754,7 +758,7 @@ pub(super) fn commit_initial(
 /// Slugify a human-facing name into a safe filename component.
 /// Lowercased, ASCII-only, runs of non-alphanumeric chars collapsed to
 /// `-`. Empty result falls back to `"untitled"`.
-pub(super) fn slugify(name: &str) -> String {
+pub fn slugify(name: &str) -> String {
     let mut out = String::with_capacity(name.len());
     let mut prev_dash = true;
     for ch in name.chars() {
@@ -847,6 +851,7 @@ mod tests {
                 library: crate::library_file::LibrarySection {
                     name: "poison-probe".into(),
                     description: None,
+                    ..Default::default()
                 },
                 mode: crate::manifest::LibraryMode::default(),
                 workflow: crate::manifest::WorkflowConfig::default(),

@@ -1,33 +1,66 @@
 //! The Variant Manager (#1690, #1293, mockup row 32), a document tab of its
 //! project (`tab`): a top bar (active variant, parts filter, Only rows that
-//! differ, the actions not built yet), the variant list with the selected
-//! variant's actions, a summary card per variant, the parts by variants
-//! matrix, read off the UI thread from the project's sheets, and the
-//! selected cell's part on the right. The project's variant settings are
-//! laid over the read as it is shown, so an edit shows at once. Every edit
-//! is one step of the General history; a refused one shows its reason and
-//! changes nothing. See `docs/PROJECT_TAB.md`, "Variants".
+//! differ, Settings, Compare variants and Open in BOM Studio), the variant
+//! list with the selected variant's actions, a summary card per variant, the
+//! parts by variants matrix, read off the UI thread from the project's sheets
+//! (or the not-fitted style picker or the comparison of two variants in
+//! their place), and the selected cell's part on the right. The project's
+//! variant settings are laid over the read as it is shown, so an edit shows
+//! at once. Every edit is one step of the General history; a refused one
+//! shows its reason and changes nothing. See `docs/PROJECT_TAB.md`,
+//! "Variants".
 
+mod actions;
+mod alternate;
+#[cfg(test)]
+mod alternate_tests;
 mod bar;
+#[cfg(test)]
+mod cell_tests;
 mod cells;
+mod channel_edits;
+mod channel_rows;
+#[cfg(test)]
+mod channel_tests;
+mod columns;
+mod commands;
+#[cfg(test)]
+mod commands_tests;
+mod compare;
+#[cfg(test)]
+mod compare_tests;
 mod detail;
 mod edits;
 mod empty;
+#[cfg(test)]
+mod layout_tests;
 mod list;
 mod manager;
 #[cfg(test)]
 mod manager_tests;
 mod matrix;
+mod part_commands;
+#[cfg(test)]
+mod part_commands_tests;
+mod parts_read_error;
 mod read;
+mod settings;
+#[cfg(test)]
+mod settings_tests;
 mod summary;
 mod tab;
 #[cfg(test)]
 mod tests;
+mod view_state;
 
 use manager::VariantCell;
 pub use manager::VariantManagerMsg;
-
-use crate::app::core::parts_read_error::PartsReadError;
+pub(crate) use part_commands::{
+    alternate_parameters, project_duplicate_variant, project_set_variant_alternate,
+    project_set_variant_fit, project_set_variant_override, variant_parameters_command,
+};
+pub(super) use parts_read_error::PartsReadError;
+pub use view_state::VariantManagerUi;
 
 use iced::font::Weight;
 use iced::widget::{Column, column, container, row, svg};
@@ -206,6 +239,13 @@ impl<'v> Manager<'v> {
     fn is_active(&self, variant: Option<&str>) -> bool {
         variant == self.active
     }
+
+    /// Whether the row of a part on a repeated sheet is open into its
+    /// channels' copies.
+    fn is_channel_part_open(&self, part: &signex_types::pcb::SymbolLink) -> bool {
+        self.tab
+            .is_some_and(|tab| tab.variant_manager.open_channel_parts.contains(part))
+    }
 }
 
 /// Whether `matrix` has a column for `cell`'s variant and a row for its part.
@@ -322,8 +362,16 @@ fn frame<'a>(
         .boxed()
 }
 
-/// The centre: the summary cards over the matrix, or where the read stands.
+/// The centre: the summary cards over the matrix, or where the read stands;
+/// the not-fitted style picker or the comparison of two variants in their
+/// place while it is open.
 fn main<'a>(m: &Manager<'_>) -> Element<'a, Message> {
+    if m.tab.is_some_and(|tab| tab.variant_manager.settings) {
+        return settings::view(m);
+    }
+    if let Some(sides) = m.tab.and_then(|tab| tab.variant_manager.compare.as_ref()) {
+        return compare::view(m, sides);
+    }
     let mut col: Column<Element<'a, Message>> = column![summary::view(m)]
         .spacing(SP.l)
         .padding(SP.l)

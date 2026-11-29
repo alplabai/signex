@@ -17,10 +17,10 @@ use super::rebase;
 use super::scope::{EditFamily, ReplayScope, replay_scope};
 use super::sheet_guard::SheetTargetGuard;
 use crate::app::Signex;
-use crate::app::core::command_log::{RECORDED_INPUT, RecordedTargets};
 use crate::keymap::AppCommandId;
 use crate::library::state::PickerMode;
 use crate::panels::command_log::{LogOutcome, LogSource};
+use crate::panels::command_log::{RECORDED_INPUT, RecordedTargets};
 
 /// Keystrokes of one field this close together are one row.
 const TYPING_RUN: Duration = Duration::from_secs(2);
@@ -278,9 +278,19 @@ impl Signex {
             return None;
         }
         let board = self.document_state.pcb_board(path)?;
+        // A noted board move guards the corner legs it adds too (#2513).
+        let is_move = matches!(
+            self.ui_state.command_replay.board_input,
+            Some(ReplayInput::BoardMove { .. })
+        );
+        let guard = if is_move {
+            BoardReplayGuard::before_move(board, commands)
+        } else {
+            BoardReplayGuard::before(board, commands)
+        };
         Some(BoardEditRecord {
             commands: commands.to_vec(),
-            guard: BoardReplayGuard::before(board, commands),
+            guard,
         })
     }
 
@@ -301,20 +311,13 @@ impl Signex {
             .and_then(ReplayInput::row_command)
             .or(by_family);
         let input = match dropped {
-            Some(ReplayInput::BoardMove {
-                footprints,
-                delta,
-                leaves_tracks,
-                ..
-            }) => {
+            Some(ReplayInput::BoardMove { drop, .. }) => {
                 let mut guard = guard;
                 if let Some(board) = self.document_state.pcb_board(path) {
                     guard.record_after(board);
                 }
                 ReplayInput::BoardMove {
-                    footprints,
-                    delta,
-                    leaves_tracks,
+                    drop,
                     guard: Some(guard),
                 }
             }

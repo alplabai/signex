@@ -301,7 +301,35 @@ start-unpin = Unpin
 start-remove = Remove
 # Right-click menu row that opens the project.
 start-open-project = Open
-# Shown on a pinned project whose file is no longer on disk.
+# Right-click menu rows of a project (#2696): open the file manager on the
+# project file, copy its path, take it off the recent list, and for a
+# project missing on disk pick the file it moved to.
+start-show-in-folder = Show in Folder
+start-copy-path = Copy Path
+start-remove-from-recent = Remove from Recent
+start-locate = Locate…
+# Messages panel warning when the file manager could not be opened. $path
+# is the project file's path, $reason the system's reason.
+start-folder-failed = Could not show { $path } in its folder: { $reason }
+# Locate… was given a file that is not a project on disk. $path is the
+# file picked.
+start-locate-not-project = { $path } is not a { -brand-name } project file on disk
+# Messages panel warning when Locate… could not check the file picked.
+# $path is the file picked, $reason the error text.
+start-locate-failed = Could not check { $path }: { $reason }
+# Messages panel warning when the start-up check of the recent projects
+# could not run. $reason is the error text.
+start-recent-check-failed = Could not check the recent projects on disk: { $reason }
+# A project row command named a project that is neither recent nor pinned.
+# $path is the path given.
+start-project-not-listed = { $path } is not a recent or pinned project
+# Messages panel warning when the Projects page could not read the sheet
+# and board counts. $reason is the error text.
+start-project-counts-failed = Could not read the projects' sheet and board counts: { $reason }
+# Messages panel warning when old project previews could not be removed.
+# $reason is the error text.
+start-thumbnail-prune-failed = Could not remove old project previews: { $reason }
+# Shown on a pinned or recent project whose file is no longer on disk.
 start-project-missing = Missing on disk
 # Messages panel warning when a pinned project is clicked but its file is
 # gone. $path is the project file's path.
@@ -349,7 +377,7 @@ start-clear-filter = Clear filter
 start-projects-none-pinned = No pinned projects
 start-projects-none-pinned-body = Pin a project from its row on Home or from its right-click menu.
 start-projects-none-missing = No missing projects
-start-projects-none-missing-body = Every pinned project is on disk.
+start-projects-none-missing-body = Every pinned and recent project is on disk.
 # Libraries page: the line under the title, the toolbar and the table.
 start-libraries-body = Libraries loaded for every project. A project can add its own in Project Options.
 start-libraries-filter = Filter libraries
@@ -364,6 +392,36 @@ start-libraries-stock-caption = ships with Signex · read-only
 start-libraries-no-match = No libraries match “{ $query }”
 start-libraries-none = No libraries loaded
 start-libraries-none-body = Add a library to use its parts in every project.
+# Version control column (#2591). The heading is shown in capitals; git and
+# git-lfs are the tools' names.
+start-libraries-column-version-control = VERSION CONTROL
+# The library that comes with the install has no version control to show.
+start-libraries-vcs-none = —
+# Shown while the library's version control is still being read.
+start-libraries-vcs-pending = …
+start-libraries-vcs-git = git
+# A link: pressing it opens Enable Version Control for the library.
+start-libraries-vcs-off = off
+start-libraries-vcs-attention = needs attention
+# Reasons shown under "needs attention".
+start-libraries-vcs-git-missing = git is not installed or not on PATH
+start-libraries-vcs-lfs-missing = uses Git LFS, but git-lfs is not on PATH
+# $count is a whole number.
+start-libraries-vcs-uncommitted =
+    { $count ->
+        [one] { $count } uncommitted change
+       *[other] { $count } uncommitted changes
+    }
+# $reason is git's own message, in English.
+start-libraries-vcs-unreadable = cannot read the repository: { $reason }
+# Messages line when the version control of the libraries could not be read.
+# $reason is the system's reason, in English.
+start-libraries-vcs-read-failed = Could not read the version control of the libraries: { $reason }
+# The button that opens a library row's menu (#2592).
+start-library-row-menu = ⋯
+# Row menu entry and the confirm's button: Signex stops loading the library;
+# its files stay on disk.
+start-library-remove = Remove from { -brand-name }
 # A project is open but no document is shown.
 start-hint-title = No document selected
 start-hint-body = Choose a schematic or PCB from the project tree, or open one here.
@@ -373,6 +431,17 @@ start-hint-empty-body = Start with a schematic sheet; add the PCB once the schem
 start-hint-new-sheet = New sheet
 start-hint-new-pcb = New PCB
 start-hint-project-options = Project Options…
+# Heading over the project's most recently edited documents (#2696).
+# $project is the project's name.
+start-hint-recent = { $project } · recent in this project
+# When a recent document was last edited. $time is the local clock time,
+# hours and minutes; $date an earlier day in the user's locale.
+start-hint-edited-today = edited today { $time }
+start-hint-edited-yesterday = edited yesterday
+start-hint-edited-date = { $date }
+# Messages panel warning when the recent documents could not be read.
+# $reason is the error text.
+start-hint-recent-failed = Could not read the project's recent documents: { $reason }
 
 ## Projects panel
 
@@ -536,6 +605,7 @@ panels-messages-source-library = Library
 panels-messages-source-preferences = Preferences
 panels-messages-source-sketch = Sketch
 panels-messages-source-project = Project
+panels-messages-source-gerber-viewer = Gerber Viewer
 panels-messages-source-graphics = Graphics
 panels-messages-source-interface = Interface
 panels-messages-source-system = System
@@ -566,6 +636,9 @@ panels-status-bar-selection-one-kind = Sel: { $kind }
 # The canvas selection when it holds several kinds; $count is the total and
 # $kinds the panels-status-bar-selected-* texts, separated by commas.
 panels-status-bar-selection-kinds = Sel: { $count } ({ $kinds })
+# The selection while a click has picked a pin of the selected part (mockup
+# row 50); $selection is one of the two texts above and $pin the pin number.
+panels-status-bar-selection-pin = { $selection } · pin { $pin }
 panels-status-bar-selected-components = { $count ->
         [one] { $count } component
        *[other] { $count } components
@@ -592,6 +665,9 @@ panels-status-bar-drag-with-wires = Dragging with wires ({ $key }: plain move)
 panels-status-bar-drag-wires-horizontal-first = Dragging with wires, horizontal first ({ $key }: plain move)
 panels-status-bar-drag-wires-vertical-first = Dragging with wires, vertical first ({ $key }: plain move)
 panels-status-bar-drag-wires-straight = Dragging with wires, straight ({ $key }: plain move)
+# The 45° modes: a 45° leg leaves the fixed end first, or reaches the pin last.
+panels-status-bar-drag-wires-45-start = Dragging with wires, 45° first ({ $key }: plain move)
+panels-status-bar-drag-wires-45-end = Dragging with wires, 45° last ({ $key }: plain move)
 # A drag in progress that leaves the wires. $key is the modifier key.
 panels-status-bar-move-without-wires = Moving without wires ({ $key }: drag with wires)
 # Measure tool prompts.
@@ -610,6 +686,9 @@ panels-list-group-inspect = Inspect
 panels-list-group-verify = Verify
 panels-list-group-library = Library
 panels-list-group-pcb = PCB
+# The installed extensions' panels, in the panel list and under View; not
+# shown when no extension is installed.
+panels-list-group-extensions = Extensions
 # Where an open panel is, at the right of its row in the panel list.
 panels-list-region-left = left
 panels-list-region-right = right
@@ -621,6 +700,9 @@ panels-list-region-window = window
 panels-list-row-nets = Nets
 # Foot of the panel list: where the tool documents went.
 panels-list-foot = Layer Stack, Rules and other tool documents open as tabs, from menus or the command palette.
+# Why a greyed row of the panel list cannot be opened: the panel needs a
+# board, and none is open.
+panels-list-pcb-only = PCB only
 panels-erc-running = Running…
 panels-erc-no-findings-left = No findings left since the last run
 panels-erc-empty-hint = Run ERC to populate project-wide diagnostics
@@ -869,7 +951,7 @@ panels-components-clear-filter = Clear
 panels-components-place = Place
 # Switch next to Add: rows with a symbol thumbnail and a description.
 panels-components-previews = Previews
-panels-components-previews-tooltip = Rows with symbol preview (remembered as a preference)
+panels-components-previews-tooltip = A symbol preview column and taller rows (remembered as a preference)
 # Section title above the parts placed from this panel, in capitals.
 panels-components-recent-title = RECENTLY PLACED
 # How often a recent part was placed this session. $count is a whole number.
@@ -1141,6 +1223,13 @@ panels-channel-strip-count = { $count }
 panels-channel-card-caption = { $parts } parts · { $nets } nets
 # Shown in the compiled view before the project is compiled.
 panels-channel-view-not-compiled = Compile the project to fill the channels with their parts and nets.
+# A channel card's fit in the active variant (#2662). $variant is its name.
+# A click on it leaves every part of the channel out of the variant, or lets
+# the sheets decide again.
+panels-channel-card-fitted = { $variant }: Fitted
+panels-channel-card-not-fitted = { $variant }: Not fitted
+# Some of the channel's parts are not fitted; $count is how many.
+panels-channel-card-partly-fitted = { $variant }: { $count } not fitted
 # The Messages line when an edit is tried in a channel tab. $channel is CH1.
 panels-channel-read-only = Channel { $channel } is a compiled view; switch to Editor to edit
 # The compile result in Messages.
@@ -1173,6 +1262,8 @@ panels-harness-entries = Entries
 panels-harness-entry = Entry
 panels-harness-net = Net on this sheet
 panels-harness-expects-pill = { $far } expects { $expects }
+# By a mismatched harness entry, in the Properties drawing and on the sheet: the entry name the far side expects in its place.
+panels-harness-expects = expects { $expects }
 # $example is a compiled net name such as SPI_BUS.SCK.
 panels-harness-compiled = Compiled net names: { $example } … unless a net label names them.
 panels-harness-start = Start
@@ -1190,6 +1281,11 @@ panels-harness-defs-uses = { $entries } entries · { $uses ->
     [one] 1 use
    *[other] { $uses } uses
 }
+# A type placed objects use that the project does not define (#3043); $entries as above, taken from its first connector.
+panels-harness-defs-undefined-uses = { $entries } entries · { $uses ->
+    [one] 1 use
+   *[other] { $uses } uses
+} · not defined
 panels-harness-defs-name = Name
 panels-harness-defs-description = Description
 panels-harness-defs-kind = Kind
@@ -1332,6 +1428,11 @@ panels-harness-msg-entry-off-connector = Harness entry not placed: click on a ha
 panels-compiled-design-msg-no-project = Compile project: open a sheet of a project first; a sheet outside a project has no compiled design.
 # $why says why the project refused the edit.
 panels-compiled-design-naming-refused = Channel naming not changed: { $why }
+# A channel card's variant fit click was refused; $why says why.
+panels-compiled-design-fit-refused = Channel fit not changed: { $why }
+# The grey tag of a channel row the active variant leaves out entirely
+# (mockup row 154); $variant is the variant's name.
+panels-compiled-design-not-fitted = Not fitted ({ $variant })
 
 # sch-panels-tidy
 # The Canvas Font field (mockup row 40): $family is the font, $size its size in points.
@@ -1455,3 +1556,117 @@ panels-pcb-classes-diff-pair = Diff pair
 # Kind code of an Export Job (.snxout) document, as on its tab and in the
 # unsaved list of the Exit confirm.
 panels-tab-kind-output-job = OUT
+# The refusals of `set_dock_panel` (#2470), a command for agents and scripts.
+panels-dock-command-unknown-panel = `panel` is one of { $panels }.
+panels-dock-command-unknown-state = `state` is one of open, close, collapse, expand.
+panels-dock-command-in-window = The { $panel } panel is in a window of its own; close that window.
+panels-dock-command-not-docked = The { $panel } panel is not docked, so it has no region to { $state }.
+# components-panel-table
+# Column captions of the Components panel table (mockup row 52).
+panels-components-column-part-number = Part Number
+panels-components-column-description = Description
+panels-components-column-manufacturer = Manufacturer
+panels-components-column-library-ref = Library Ref
+panels-components-column-footprint = Footprint
+panels-components-column-stock = Stock
+panels-components-column-price = Price
+# A min-to-max value in one cell: $low and $high are formatted values.
+panels-components-range = { $low } to { $high }
+# A min-to-max value with only its low end set ($value is that end).
+panels-components-at-least = ≥ { $value }
+# A min-to-max value with only its high end set ($value is that end).
+panels-components-at-most = ≤ { $value }
+# A category picker entry: $name is the category, $count its parts.
+panels-components-category = { $name } ({ $count })
+# The category picker entry for every part.
+panels-components-all-parts = All parts
+# The tool line's Filter button, and with $count active filters.
+panels-components-filter-button = Filter
+panels-components-filter-active = Filter { $count }
+# The tool line's Columns button.
+panels-components-columns-button = Columns
+# The view switch: the list alone, or the list with details.
+panels-components-view-list = List
+panels-components-view-details = Details
+# Status line under the table: how many parts show, of $total.
+panels-components-results = Results { $count }
+panels-components-results-of = Results { $count } of { $total }
+# Status line: the sort keys, "Voltage ↑, Value ↓", or none.
+panels-components-unsorted = Unsorted
+panels-components-sorted-by = Sort: { $keys }
+# The empty table, and its actions.
+panels-components-no-parts-match = No parts match. The active filters exclude every part.
+panels-components-clear-filters = Clear filters
+panels-components-search-all = Search all parts
+# A value a part does not set: in a group line and in Details.
+panels-components-not-set = Not set
+# The part count of a group line.
+panels-components-group-count = { $count }
+# The group bar with no level, its buttons and the count of a group.
+panels-components-group-hint = No grouping
+panels-components-group-add = + Group
+panels-components-expand-all = Expand all
+panels-components-collapse-all = Collapse all
+# The close button of a table popover.
+panels-components-popover-close = ✕
+# A column header's menu.
+panels-components-sort-ascending = Sort ascending
+panels-components-sort-descending = Sort descending
+panels-components-sort-add = Add to sort (Shift+click)
+panels-components-sort-remove = Remove from sort
+panels-components-group-by = Group by this
+panels-components-group-remove = Remove from groups
+panels-components-hide-column = Hide column
+panels-components-reset-width = Reset width
+panels-components-columns-menu = Columns…
+# The "+ Group" menu's title.
+panels-components-group-by-title = Group by
+# The Columns picker: its title ($category is the category entry), search, sections and footer.
+panels-components-columns-title = Columns · { $category }
+panels-components-columns-search = Search parameters
+panels-components-columns-parameters = Category parameters
+panels-components-columns-shared = Shared
+panels-components-columns-no-match = No parameter matches.
+panels-components-using-default = Using category default
+panels-components-saved-setup = Your saved setup
+panels-components-reset-default = Reset to category default
+# The category default as the Columns picker sums it up: $grouped, $sorted and $columns (a count).
+panels-components-default-ungrouped = No grouping
+panels-components-default-grouped = Grouped by { $keys }
+panels-components-default-summary = Default: { $grouped } · sorted by { $sorted } · { $columns } columns
+# The Filter popover: its title, In stock only, the Range section and the part count.
+panels-components-filter-title = Filter
+panels-components-in-stock-only = In stock only
+panels-components-filter-range = Range
+panels-components-filter-count = { $count } parts
+# What a min-to-max range filter tests: a number inside the range, or its low or high end.
+panels-components-range-covers = Covers
+panels-components-range-min = Min
+panels-components-range-max = Max
+# A range filter bound on Any prefix compares the number as displayed (mockup row 52).
+panels-components-any-prefix = Any prefix
+panels-components-any-prefix-note = Any prefix: compares the displayed number.
+# Details: show every parameter, or only the pinned ones; $count is how many there are.
+panels-components-show-all = Show all ({ $count })
+panels-components-show-less = Show less
+# Section labels of the selected component's details, in capitals.
+panels-components-details-references = REFERENCES
+panels-components-details-placed = PLACED
+# Under PLACED: a sheet of the open project and how many of the part it holds
+# ($sheet is the sheet's name, $count the number placed).
+panels-components-placed-sheet = { $sheet } ({ $count })
+# Under PLACED when no project is open, or the open project holds none.
+panels-components-placed-no-project = Open a project to see where this part is placed.
+panels-components-placed-none = Not placed in the open project.
+# The details buttons beside Place: open the part's datasheet, or its distributor page.
+panels-components-details-datasheet = Datasheet
+panels-components-details-distributor = Distributor
+panels-components-details-choices = PART CHOICES
+# A part choice's stock: $count parts, or none.
+panels-components-in-stock = { $count } in stock
+panels-components-out-of-stock = Out of stock
+# The category of the parts placed from the panel this session.
+panels-components-recent-category = Recently placed
+# A Columns picker entry for a column only a library's own class template
+# offers: $column is its caption, $library the library.
+panels-components-column-from = { $column } ({ $library } template)

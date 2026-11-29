@@ -10,6 +10,6 @@ pub type OpenDatasheet =
     fn(&DatasheetLocation, &str, crate::io_ports::Opener) -> Result<(), String>;
 
 pub use datasheet::{
-    DatasheetLocation, DatasheetTarget, PartSource, datasheet_targets, location_of,
+    DatasheetLocation, DatasheetTarget, PartSource, datasheet_targets, location_of, web_link,
 };
 pub use view::{change_preview_view, datasheet_choice_view};

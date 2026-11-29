@@ -37,6 +37,7 @@ fn fixture() -> Fixture {
         library: LibrarySection {
             name: "Lib".into(),
             description: None,
+            ..Default::default()
         },
         mode: LibraryMode::default(),
         workflow: WorkflowConfig::default(),
@@ -68,8 +69,10 @@ fn fixture() -> Fixture {
         observed_stamp: None,
         dangling: Default::default(),
         pricing: Default::default(),
+        alternate_supply: Default::default(),
         own_edit_stamp: None,
         display: LibraryDisplaySettings::default(),
+        provenance: Default::default(),
     });
 
     // A symbol editor on a symbol that is renamed and saved.
@@ -93,7 +96,6 @@ fn fixture() -> Fixture {
     app.document_state.tabs.push(TabInfo {
         title: "Sym".into(),
         path: path.clone(),
-        cached_document: None,
         project_id: None,
         kind: TabKind::SymbolEditor(path.clone()),
     });
@@ -102,9 +104,9 @@ fn fixture() -> Fixture {
     let mut row = test_row();
     row.symbol_ref = PrimitiveRef::new(library_id, symbol_uuid);
     let address = EditorAddress::new(file.clone(), "R".into(), RowId::from_uuid(row.row_id));
-    let mut preview = ComponentPreviewState::from_row(file.clone(), "R".into(), row);
-    preview.symbol = Some(Symbol::empty("Before"));
-    app.library.editors.insert(address.clone(), preview);
+    let mut preview = ComponentPreviewState::from_row(row);
+    preview.gui.symbol = Some(Symbol::empty("Before"));
+    app.open_row_editor(address.clone(), preview);
 
     Fixture {
         app,
@@ -323,8 +325,10 @@ fn a_nested_library_owns_the_paths_under_it() {
         observed_stamp: None,
         dangling: Default::default(),
         pricing: Default::default(),
+        alternate_supply: Default::default(),
         own_edit_stamp: None,
         display: LibraryDisplaySettings::default(),
+        provenance: Default::default(),
     });
     let inside = dir.join("Inner").join("symbols").join("S.snxsym");
     let beside = dir.join("symbols").join("S.snxsym");

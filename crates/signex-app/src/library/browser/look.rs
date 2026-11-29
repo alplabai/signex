@@ -40,15 +40,14 @@ pub(super) fn hover_fill(tokens: &ThemeTokens) -> Color {
     tokens::overlay(tokens, Overlay::Hover)
 }
 
-/// Fill of the active sidebar row: the theme's neutral selection, not an
-/// accent tint.
+/// Fill of the active sidebar row: the `selected` fill (#3245).
 pub(super) fn active_fill(tokens: &ThemeTokens) -> Color {
-    crate::panels::graphite::selection_fill(tokens)
+    crate::panels::graphite::selected_row_fill(tokens)
 }
 
-/// Fill of the selected grid row: the theme's neutral selection.
+/// Fill of the selected grid row: the `selected` fill (#3245).
 pub(super) fn selected_fill(tokens: &ThemeTokens) -> Color {
-    crate::panels::graphite::selection_fill(tokens)
+    crate::panels::graphite::selected_row_fill(tokens)
 }
 
 /// Wash of a deprecated row.
@@ -94,8 +93,11 @@ pub(super) fn confirm_style(
 
 /// Style of an editable grid cell: plain text until hovered or
 /// focused, then the field frame. Typing, focus and commit are unchanged.
+/// At rest on a selected row (`on_selected`) its text takes the `selected`
+/// inks (#3245).
 pub(super) fn plain_cell_input(
     tokens: &ThemeTokens,
+    on_selected: bool,
 ) -> impl Fn(&iced::Theme, iced::widget::text_input::Status) -> iced::widget::text_input::Style + 'static
 {
     use iced::widget::text_input::{Status, Style};
@@ -109,6 +111,12 @@ pub(super) fn plain_cell_input(
             Status::Hovered => (r.field, r.line_soft, 1.0),
             _ => (Color::TRANSPARENT, Color::TRANSPARENT, 0.0),
         };
+        let at_rest = matches!(status, Status::Active | Status::Disabled);
+        let (ink, hint) = if on_selected && at_rest {
+            (r.selected_ink, r.selected_ink_muted)
+        } else {
+            (ink, r.ink4)
+        };
         Style {
             background: iced::Background::Color(fill),
             border: Border {
@@ -117,7 +125,7 @@ pub(super) fn plain_cell_input(
                 radius: radius.into(),
                 ..Border::default()
             },
-            placeholder: r.ink4,
+            placeholder: hint,
             value: ink,
             selection: Color { a: 0.4, ..accent },
         }
@@ -153,14 +161,29 @@ mod tests {
     use super::*;
     use signex_types::theme::{ThemeId, theme_tokens};
 
+    /// #3245: the selected grid row and the active sidebar row take the
+    /// `selected` fill: a neutral under the Neutral look, the solid accent
+    /// under Accent, never the copper wash. A selected row's resting cell
+    /// text takes the `selected` inks.
     #[test]
     fn selected_and_active_rows_use_the_neutral_selection_not_the_accent() {
+        use iced::widget::text_input::Status;
+        use signex_types::theme::SelectedSegmentLook;
         for id in ThemeId::BUILTINS {
-            let t = theme_tokens(*id);
-            let neutral = crate::styles::ti(t.selection);
-            assert_eq!(selected_fill(&t), neutral, "{id:?} grid row");
-            assert_eq!(active_fill(&t), neutral, "{id:?} sidebar row");
-            assert_ne!(selected_fill(&t), resolve(&t).accent_soft, "{id:?}");
+            for look in [SelectedSegmentLook::Neutral, SelectedSegmentLook::Accent] {
+                let t = look.apply(*id, theme_tokens(*id));
+                let r = resolve(&t);
+                assert_eq!(selected_fill(&t), r.selected, "{id:?} {look:?} grid row");
+                assert_eq!(active_fill(&t), r.selected, "{id:?} {look:?} sidebar row");
+                assert_ne!(selected_fill(&t), r.accent_soft, "{id:?}");
+                let neutral = look == SelectedSegmentLook::Neutral;
+                assert_eq!(selected_fill(&t) == crate::styles::ti(t.accent), !neutral);
+                let theme = iced::Theme::Dark;
+                let cell = plain_cell_input(&t, true)(&theme, Status::Active);
+                assert_eq!(cell.value, r.selected_ink, "{id:?} {look:?}");
+                let plain = plain_cell_input(&t, false)(&theme, Status::Active);
+                assert_eq!(plain.value, crate::styles::ti(t.text), "{id:?} {look:?}");
+            }
         }
     }
 }

@@ -14,11 +14,11 @@ fn snxsch_accepts_current_and_newer_minor_rejects_other_major() {
     let cur = SnxSchematic::parse(&format!("format = \"snxsch/1\"\n{SCH_ID}")).unwrap();
     assert!(!cur.is_from_newer_minor());
 
-    let newer = SnxSchematic::parse(&format!("format = \"snxsch/1.7\"\n{SCH_ID}")).unwrap();
+    let newer = SnxSchematic::parse(&format!("format = \"snxsch/1.9\"\n{SCH_ID}")).unwrap();
     assert!(newer.is_from_newer_minor());
     // Saving would drop content this build cannot represent: refused.
     let err = newer.write_string().unwrap_err();
-    assert!(err.to_string().contains("snxsch/1.7"), "{err}");
+    assert!(err.to_string().contains("snxsch/1.9"), "{err}");
     // Even re-wrapped (as the engine does), the source is remembered.
     assert!(
         SnxSchematic::new(newer.sheet.clone())
@@ -43,10 +43,10 @@ fn snxpcb_older_minor_saves_as_current_newer_minor_is_read_only() {
         "{out}"
     );
 
-    let newer = SnxPcb::parse(&format!("format = \"snxpcb/1.12\"\n{PCB_ID}")).unwrap();
+    let newer = SnxPcb::parse(&format!("format = \"snxpcb/1.15\"\n{PCB_ID}")).unwrap();
     assert!(newer.is_from_newer_minor());
     let err = newer.write_string().unwrap_err();
-    assert!(err.to_string().contains("snxpcb/1.12"), "{err}");
+    assert!(err.to_string().contains("snxpcb/1.15"), "{err}");
     assert!(SnxPcb::new(newer.board.clone()).write_string().is_err());
 
     assert!(SnxPcb::parse(&format!("format = \"snxpcb/2.0\"\n{PCB_ID}")).is_err());
@@ -60,23 +60,52 @@ fn snxpcb_1_10_is_readable_and_opens_for_editing() {
     assert!(SNXPCB_VERSION.readable.contains(&SNXPCB_FORMAT_V1_9));
     let file = SnxPcb::parse(&format!("format = \"{SNXPCB_FORMAT_V1_10}\"\n{PCB_ID}")).unwrap();
     assert!(!file.is_from_newer_minor());
-    assert!(snxpcb_opens_read_only("snxpcb/1.12"));
+    assert!(snxpcb_opens_read_only("snxpcb/1.15"));
     assert!(!snxpcb_opens_read_only(SNXPCB_FORMAT_V1_9));
 }
 
 /// #2871 / #2868 (DECISIONS 2026-11-24): `snxpcb/1.11` (pour cutouts, a
-/// dimension look) is this build's own token: it opens for editing, and it
-/// ranks above 1.10.
+/// dimension look) is one of this build's own tokens: it opens for editing,
+/// and it ranks above 1.10. #2942, #2797 and #2578 / #2579 made 1.12 the
+/// current token.
 #[test]
-fn snxpcb_1_11_is_current_and_opens_for_editing() {
-    assert_eq!(SNXPCB_VERSION.current, SNXPCB_FORMAT_V1_11);
+fn snxpcb_1_11_is_readable_and_opens_for_editing() {
     assert!(SNXPCB_VERSION.readable.contains(&SNXPCB_FORMAT_V1_11));
     let file = SnxPcb::parse(&format!("format = \"{SNXPCB_FORMAT_V1_11}\"\n{PCB_ID}")).unwrap();
     assert!(!file.is_from_newer_minor());
     assert!(file.write_string().is_ok(), "this build saves 1.11");
     assert!(!snxpcb_opens_read_only(SNXPCB_FORMAT_V1_11));
     assert!(!snxpcb_opens_read_only(SNXPCB_FORMAT_V1_10));
-    assert!(snxpcb_opens_read_only("snxpcb/1.12"));
+    assert!(snxpcb_opens_read_only("snxpcb/1.15"));
+}
+
+/// #2942, #2797, #2578 / #2579 and the teardrop rule: `snxpcb/1.12` (a
+/// layout plan, length-matching groups, pour corners, hatched fill, a
+/// teardrop rule) is one of this build's own tokens: it opens for editing,
+/// and it ranks above 1.11.
+#[test]
+fn snxpcb_1_12_is_readable_and_opens_for_editing() {
+    assert!(SNXPCB_VERSION.readable.contains(&SNXPCB_FORMAT_V1_12));
+    let file = SnxPcb::parse(&format!("format = \"{SNXPCB_FORMAT_V1_12}\"\n{PCB_ID}")).unwrap();
+    assert!(!file.is_from_newer_minor());
+    assert!(file.write_string().is_ok(), "this build saves 1.12");
+    assert!(!snxpcb_opens_read_only(SNXPCB_FORMAT_V1_12));
+    assert!(!snxpcb_opens_read_only(SNXPCB_FORMAT_V1_11));
+    assert!(snxpcb_opens_read_only("snxpcb/1.15"));
+}
+
+/// #2688: `SNXPCB_FORMAT_V1_13` (a linear pattern's suppression list) is this
+/// build's current token: it opens for editing, and it ranks above 1.12.
+#[test]
+fn snxpcb_1_13_is_current_and_opens_for_editing() {
+    assert_eq!(SNXPCB_VERSION.current, SNXPCB_FORMAT_V1_13);
+    assert!(SNXPCB_VERSION.readable.contains(&SNXPCB_FORMAT_V1_13));
+    let file = SnxPcb::parse(&format!("format = \"{SNXPCB_FORMAT_V1_13}\"\n{PCB_ID}")).unwrap();
+    assert!(!file.is_from_newer_minor());
+    assert!(file.write_string().is_ok(), "this build saves 1.13");
+    assert!(!snxpcb_opens_read_only(SNXPCB_FORMAT_V1_13));
+    assert!(!snxpcb_opens_read_only(SNXPCB_FORMAT_V1_12));
+    assert!(snxpcb_opens_read_only("snxpcb/1.15"));
 }
 
 fn pad(uuid: &str, number: &str) -> Pad {
@@ -98,6 +127,7 @@ fn pad(uuid: &str, number: &str) -> Pad {
         rotation: 0.0,
         layer_sizes: None,
         net_locked: false,
+        thermal: Default::default(),
     }
 }
 
@@ -204,7 +234,7 @@ fn snxpcb_non_contiguous_layer_ids_round_trip() {
 fn newer_minor_sheet_is_read_only() {
     let cur = SnxSchematic::parse(&format!("format = \"snxsch/1\"\n{SCH_ID}")).unwrap();
     assert!(!cur.sheet.is_read_only());
-    let newer = SnxSchematic::parse(&format!("format = \"snxsch/1.7\"\n{SCH_ID}")).unwrap();
+    let newer = SnxSchematic::parse(&format!("format = \"snxsch/1.9\"\n{SCH_ID}")).unwrap();
     assert!(newer.sheet.is_read_only());
     // Re-wrapped (as the engine does), the sheet still says read-only.
     assert!(SnxSchematic::new(newer.sheet).is_from_newer_minor());
@@ -298,11 +328,14 @@ fn a_sheet_and_a_board_keep_their_uuid_across_write_and_parse() {
 }
 
 /// Schematic Refinement content writes `snxsch/1.3`: this build reads and
-/// edits a 1.3 file, a 1.5 file opens read-only and every save of it is
-/// refused, and a build that knew only 1.2 sees 1.3 as a newer minor.
+/// edits a 1.3 file, a newer minor (1.9, above every token this build
+/// writes) opens read-only and every save of it is refused, and a build that
+/// knew only 1.2 sees 1.3 as a newer minor. 1.5 (curves, #1267) and 1.7
+/// (explicit No fill, #2511) are this build's own tokens; 1.6 is refused
+/// until its batch lands (`snxsch_1_6_is_refused_until_its_batch_lands`).
 #[test]
-fn snxsch_1_3_is_read_and_1_5_opens_read_only() {
-    assert_eq!(SNXSCH_VERSION.current, SNXSCH_FORMAT_BUS_STYLE);
+fn snxsch_1_3_is_read_and_a_newer_minor_opens_read_only() {
+    assert_eq!(SNXSCH_VERSION.current, SNXSCH_FORMAT_EXPLICIT_NO_FILL);
     assert!(SNXSCH_VERSION.readable.contains(&"snxsch/1.3"));
     let file = SnxSchematic::parse(&format!("format = \"snxsch/1.3\"\n{SCH_ID}")).unwrap();
     assert!(!file.is_from_newer_minor());
@@ -311,11 +344,11 @@ fn snxsch_1_3_is_read_and_1_5_opens_read_only() {
     let out = file.write_string().unwrap();
     assert!(out.starts_with("format = \"snxsch/1.1\""), "{out}");
 
-    let newer = SnxSchematic::parse(&format!("format = \"snxsch/1.5\"\n{SCH_ID}")).unwrap();
+    let newer = SnxSchematic::parse(&format!("format = \"snxsch/1.9\"\n{SCH_ID}")).unwrap();
     assert!(newer.is_from_newer_minor());
     assert!(newer.sheet.is_read_only());
     let err = newer.write_string().unwrap_err();
-    assert!(err.to_string().contains("snxsch/1.5"), "{err}");
+    assert!(err.to_string().contains("snxsch/1.9"), "{err}");
     assert!(
         SnxSchematic::new(newer.sheet.clone())
             .write_string()
@@ -334,4 +367,16 @@ fn snxsch_1_3_is_read_and_1_5_opens_read_only() {
     );
     assert!(one_two.is_newer_minor(SNXSCH_FORMAT_REFINEMENT));
     assert!(one_two.refuse_save(SNXSCH_FORMAT_REFINEMENT).is_err());
+}
+
+/// `snxsch/1.6` belongs to a batch not merged yet: it is below this build's
+/// current 1.7 but not among the tokens it reads, so a sheet carrying it is
+/// refused by name, not opened read-only, until that batch lands.
+#[test]
+fn snxsch_1_6_is_refused_until_its_batch_lands() {
+    assert!(!SNXSCH_VERSION.readable.contains(&"snxsch/1.6"));
+    assert!(!SNXSCH_VERSION.is_newer_minor("snxsch/1.6"));
+    let err = SnxSchematic::parse(&format!("format = \"snxsch/1.6\"\n{SCH_ID}"))
+        .expect_err("1.6 is refused");
+    assert!(err.to_string().contains("snxsch/1.6"), "{err}");
 }

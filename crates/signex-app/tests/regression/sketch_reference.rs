@@ -46,6 +46,7 @@ fn rig() -> Rig {
             p2: b,
             target: DimTarget::Literal(5.0),
         },
+        suppressed: false,
     };
     let sketch = SketchData {
         planes: vec![Plane {
@@ -60,6 +61,7 @@ fn rig() -> Rig {
             Constraint {
                 id: ConstraintId::new(),
                 kind: ConstraintKind::Fixed { point: a },
+                suppressed: false,
             },
             distance(first),
             distance(second),
@@ -77,7 +79,6 @@ fn rig() -> Rig {
     app.document_state.tabs.push(TabInfo {
         title: "reference".into(),
         path: path.clone(),
-        cached_document: None,
         project_id: None,
         kind: TabKind::FootprintEditor(path.clone()),
     });

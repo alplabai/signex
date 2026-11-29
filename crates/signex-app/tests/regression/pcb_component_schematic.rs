@@ -83,6 +83,7 @@ fn footprint(uuid: Uuid, symbol: Uuid, reference: &str, x: f64) -> Footprint {
         rotation: 0.0,
         layer_sizes: None,
         net_locked: false,
+        thermal: Default::default(),
         unknown: Default::default(),
         unknown_columns: Default::default(),
     };
@@ -183,6 +184,8 @@ fn open_library(app: &mut Signex) {
         display: LibraryDisplaySettings::default(),
         dangling: Default::default(),
         pricing: Default::default(),
+        alternate_supply: Default::default(),
+        provenance: Default::default(),
     });
 }
 
@@ -220,6 +223,7 @@ fn add_project(app: &mut Signex, dir: &Path) {
             schematic_design: Default::default(),
             fab_outputs: None,
             router_tool_diameter: None,
+            bom_alternates: Vec::new(),
             requirements: Default::default(),
             parameters: Default::default(),
             unknown: Default::default(),
@@ -300,7 +304,7 @@ fn select(app: &mut Signex, x: f64) {
 }
 
 fn facts(app: &Signex) -> PcbComponentFacts {
-    app.document_state
+    app.document_view
         .panel_ctx
         .pcb_board
         .as_ref()
@@ -445,7 +449,7 @@ fn a_mechanical_type_on_the_board_leaves_the_part_out_of_the_bom() {
     send(&mut f.app, Message::Menu(MenuMessage::ExportBom));
     let preview = f
         .app
-        .document_state
+        .document_view
         .bom_preview
         .as_ref()
         .expect("the BOM preview");

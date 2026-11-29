@@ -39,6 +39,7 @@ define_ids! {
         MENU_PLACE_GRAPHICS = "menu-place-graphics";
         MENU_DESIGN_ROOMS = "menu-design-rooms";
         MENU_PROJECT_CLOSE = "menu-project-close";
+        MENU_PROJECT_DESIGN_NOTEBOOK = "menu-project-design-notebook";
         MENU_REPORTS_BOM = "menu-reports-bom";
         MENU_REPORTS_NETLIST = "menu-reports-netlist";
         MENU_REPORTS_ERC = "menu-reports-erc";
@@ -80,6 +81,8 @@ define_ids! {
         CTX_TAB_CLOSE_RIGHT = "ctx-tab-close-right";
         CTX_TAB_COPY_PATH = "ctx-tab-copy-path";
         CTX_TAB_REVEAL_IN_PROJECTS = "ctx-tab-reveal-in-projects";
+        CTX_TAB_PIN = "ctx-tab-pin";
+        CTX_TAB_UNPIN = "ctx-tab-unpin";
         CTX_TAB_OVERFLOW_BUTTON = "ctx-tab-overflow-button";
         CTX_TAB_OVERFLOW_CAPTION = "ctx-tab-overflow-caption";
         CTX_DOCK_CLOSE = "ctx-dock-close";
@@ -215,6 +218,13 @@ define_ids! {
         ZOOM_PILL_PRESETS = "zoom-pill-presets";
         ZOOM_PRESETS_PERCENT = "zoom-presets-percent";
         ZOOM_PRESETS_FIT_SELECTION = "zoom-presets-fit-selection";
+        ORIENTATION_TILE_X = "orientation-tile-x";
+        ORIENTATION_TILE_Y = "orientation-tile-y";
+        ORIENTATION_TILE_ANGLE = "orientation-tile-angle";
+        ORIENTATION_TILE_BOTTOM = "orientation-tile-bottom";
+        ORIENTATION_TILE_BOTTOM_ANGLE = "orientation-tile-bottom-angle";
+        HOME_VIEW_HINT_BOARD = "home-view-hint-board";
+        HOME_VIEW_HINT_SHEET = "home-view-hint-sheet";
         CTX_FP_MOVE_BY = "ctx-fp-move-by";
         CTX_FP_ROTATE_SELECTION = "ctx-fp-rotate-selection";
         CTX_FP_FLIP_SELECTION = "ctx-fp-flip-selection";
@@ -230,7 +240,9 @@ define_ids! {
         CTX_FP_ALIGN_VCENTER = "ctx-fp-align-vcenter";
         CTX_FP_DISTRIBUTE_V = "ctx-fp-distribute-v";
         CTX_FP_ALIGN_TO_GRID = "ctx-fp-align-to-grid";
+        CTX_SYMBOL_MOVE_SELECTION = "ctx-symbol-move-selection";
         CTX_SYMBOL_ROTATE_SELECTION = "ctx-symbol-rotate-selection";
+        CTX_SYMBOL_FLIP_SELECTION = "ctx-symbol-flip-selection";
         CTX_SYMBOL_ALIGN_TO_GRID = "ctx-symbol-align-to-grid";
         // in-variant-context-row
         CTX_IN_VARIANT = "ctx-in-variant";
@@ -240,6 +252,13 @@ define_ids! {
         CTX_IN_VARIANT_PLANNED = "ctx-in-variant-planned";
         CTX_IN_VARIANT_SHOW_MANAGER = "ctx-in-variant-show-manager";
         CTX_IN_VARIANT_NEW = "ctx-in-variant-new";
+        CTX_IN_VARIANT_THIS_CHANNEL = "ctx-in-variant-this-channel";
+        CTX_IN_VARIANT_ALL_CHANNELS = "ctx-in-variant-all-channels";
+        CTX_IN_VARIANT_COMPILE_FIRST = "ctx-in-variant-compile-first";
+        CTX_IN_VARIANT_IN_BASE = "ctx-in-variant-in-base";
+        CTX_IN_VARIANT_EDIT_IN_BASE = "ctx-in-variant-edit-in-base";
+        CTX_IN_VARIANT_ONE_PART = "ctx-in-variant-one-part";
+        CTX_IN_VARIANT_EDIT_COMPILE_FIRST = "ctx-in-variant-edit-compile-first";
         // project-tree-history-rows
         CTX_TREE_SHOW_HISTORY = "ctx-tree-show-history";
     }

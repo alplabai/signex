@@ -163,10 +163,8 @@ pub fn resolve_placement_of(
         String::new()
     } else if is_power {
         power_port_net_name(&symbol)
-    } else if row.primary_mpn.mpn.is_empty() {
-        symbol.comment.clone()
     } else {
-        row.primary_mpn.mpn.clone()
+        row.placed_value(&symbol.comment)
     };
     if let Some(footprint) = chosen_footprint
         .as_ref()
@@ -192,6 +190,7 @@ pub fn resolve_placement_of(
         internal_pn: row.internal_pn.to_string(),
         value,
         is_power,
+        net_tie: symbol.component_type == signex_library::ComponentType::NetTie,
         prefix: signex_types::designator::placement_prefix(&symbol.designator),
         class: row.class.as_str().to_owned(),
         prefix_override: row.designator_prefix_override().map(str::to_owned),

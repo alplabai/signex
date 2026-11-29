@@ -55,10 +55,18 @@ fn layer_row<'a>(
 ) -> Element<'a, GerberViewerMsg> {
     let entry = &open.package.layers[layer];
     let shown = open.looks.get(layer).is_some_and(|l| l.visible);
+    let current = open.current == Some(layer) || open.grip.is_some_and(|g| g.over == place);
+    let r = resolve(look.tokens);
+    // The current row is on the `selected` fill: its text takes its inks.
+    let (ink, quiet) = if current {
+        (r.selected_ink, r.selected_ink_muted)
+    } else {
+        (ti(look.tokens.text), r.ink3)
+    };
     let grip = mouse_area(
         text(look.t(ids::GERBER_VIEWER_GRIP))
             .size(TS.body)
-            .color(resolve(look.tokens).ink3),
+            .color(quiet),
     )
     .on_press(GerberViewerMsg::GripPressed(place));
     let grip = hint_tooltip(
@@ -77,11 +85,11 @@ fn layer_row<'a>(
     let names = column![
         text(layer_name(look, entry))
             .size(TS.dense)
-            .color(ti(look.tokens.text))
+            .color(ink)
             .boxed(),
         text(UserText::new(entry.image.file.clone()))
             .size(TS.caption)
-            .color(resolve(look.tokens).ink3)
+            .color(quiet)
             .boxed(),
     ];
     let name = button(names)
@@ -98,8 +106,7 @@ fn layer_row<'a>(
     ]
     .spacing(SP.xs)
     .align_y(Alignment::Center);
-    let current = open.current == Some(layer) || open.grip.is_some_and(|g| g.over == place);
-    let fill = current.then(|| resolve(look.tokens).accent_soft);
+    let fill = current.then_some(r.selected);
     let row = container(line)
         .padding([SP.xs, SP.xs])
         .width(Length::Fill)

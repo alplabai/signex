@@ -46,26 +46,33 @@ fn the_new_pcb_intro_follows_whether_the_project_saved_a_setup() {
 }
 
 #[test]
-fn the_selected_card_has_the_accent_border_and_the_soft_fill() {
-    for id in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
-        let t = theme_tokens(id);
+fn the_selected_card_has_the_accent_border_and_the_selected_fill() {
+    use signex_types::theme::SelectedSegmentLook::{Accent, Neutral};
+    for (id, look) in [
+        (ThemeId::GraphiteLight, Neutral),
+        (ThemeId::GraphiteLight, Accent),
+        (ThemeId::GraphiteDark, Neutral),
+        (ThemeId::GraphiteDark, Accent),
+    ] {
+        let t = look.apply(id, theme_tokens(id));
         let r = tokens::resolve(&t);
         let on = card_style(&t, true, Status::Active);
         let off = card_style(&t, false, Status::Active);
         assert_eq!(on.border.width, SELECTED_BORDER, "{id:?}");
         assert_eq!(on.border.color, ti(t.accent), "{id:?}");
-        // Picked: the soft accent at 40 % over the panel (#2537 mockup).
-        let soft = iced::Color {
-            a: r.accent_soft.a * 0.4,
-            ..r.accent_soft
+        // Picked: the `selected` fill at 40 % over the panel (#2537 mockup,
+        // #3245 for the token).
+        let picked = iced::Color {
+            a: r.selected.a * 0.4,
+            ..r.selected
         };
         assert_eq!(
             on.background,
             Some(Background::Color(tokens::composite_over(
-                soft,
+                picked,
                 ti(t.panel_bg)
             ))),
-            "{id:?}"
+            "{id:?} {look:?}"
         );
         assert_eq!(off.border.width, 1.0, "{id:?}");
         assert_eq!(off.border.color, ti(t.border), "{id:?}");
@@ -229,9 +236,9 @@ fn the_preview_column_holds_the_drawing_and_its_caption() {
     let pane = super::preview::pane(
         state,
         signex_i18n::ids::DIALOG_NEW_PROJECT_PREVIEW_NOTE,
-        Some(&app.document_state.panel_ctx.canvas_colors),
+        Some(&app.document_view.panel_ctx.canvas_colors),
         app.ui_state.i18n.as_ref(),
-        &app.document_state.panel_ctx.tokens,
+        &app.document_view.panel_ctx.tokens,
     );
     let texts = crate::layout_probe::lay_out_texts(pane, iced::Size::new(PREVIEW_W, 3000.0));
     let hint = crate::layout_probe::find(&texts, "click a value to edit").bounds;
@@ -256,7 +263,7 @@ fn at_the_dialog_widths_each_card_blurb_stays_on_one_line() {
     ));
     let state = app.ui_state.new_project.as_ref().expect("dialog open");
     let i18n = app.ui_state.i18n.as_ref();
-    let tokens = &app.document_state.panel_ctx.tokens;
+    let tokens = &app.document_view.panel_ctx.tokens;
     let body = crate::styles::TypeScale::DEFAULT.body;
     let widths = [
         super::super::sizes::NEW_PROJECT.0,
@@ -314,9 +321,9 @@ fn a_new_project_previews_an_a3_landscape_sheet() {
     let pane = super::preview::pane(
         state,
         signex_i18n::ids::DIALOG_NEW_PROJECT_PREVIEW_NOTE,
-        Some(&app.document_state.panel_ctx.canvas_colors),
+        Some(&app.document_view.panel_ctx.canvas_colors),
         app.ui_state.i18n.as_ref(),
-        &app.document_state.panel_ctx.tokens,
+        &app.document_view.panel_ctx.tokens,
     );
     let texts: Vec<String> =
         crate::layout_probe::lay_out_texts(pane, iced::Size::new(super::PREVIEW_W, 3000.0))
@@ -404,7 +411,7 @@ fn the_folder_label_follows_the_typed_name_and_is_neutral_when_empty() {
 /// The texts of the name, location and folder block, as laid out.
 fn field_texts(app: &crate::app::Signex) -> Vec<String> {
     let state = app.ui_state.new_project.as_ref().unwrap();
-    let tokens = &app.document_state.panel_ctx.tokens;
+    let tokens = &app.document_view.panel_ctx.tokens;
     crate::layout_probe::lay_out_texts(
         super::fields(state, &app.ui_state.i18n, tokens),
         iced::Size::new(900.0, 400.0),

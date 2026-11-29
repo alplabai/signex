@@ -37,14 +37,17 @@ impl Signex {
         if as_project {
             project_paths.push(path.clone());
         }
-        if let Err(e) =
-            commands::open_library_among(&mut self.library, path.clone(), &project_paths)
-        {
+        if let Err(e) = commands::open_library_among_with_drafts(
+            &mut self.library,
+            path.clone(),
+            &project_paths,
+            &mut self.document_state.row_drafts,
+        ) {
             tracing::warn!(target: "signex::library", error = %e, path = %path.display(), "open_library failed");
             // Recoverable failures open their recovery dialog; anything
             // else must still reach the user, so raise the error card.
             if !route_open_error(&mut self.library, &path, &e) {
-                self.document_state.error_notice = Some(open_error_notice(
+                self.document_view.error_notice = Some(open_error_notice(
                     &self.library,
                     &path,
                     signex_i18n::ids::NOTICE_LIBRARY_CANNOT_OPEN,
@@ -71,7 +74,7 @@ impl Signex {
     }
 
     /// The open project that lists `path` as a library, if any.
-    pub(super) fn owning_project_of_library(
+    pub(crate) fn owning_project_of_library(
         &self,
         path: &std::path::Path,
     ) -> Option<crate::app::state::ProjectId> {
@@ -113,6 +116,18 @@ impl Signex {
     /// card for the rest. The synchronous `rfd` directory-pick path
     /// (`handle_open_library_at`) always routes and otherwise raises a card.
     pub(super) fn handle_mount_finished(
+        &mut self,
+        path: std::path::PathBuf,
+        prepared: crate::library::mount::PreparedMountCell,
+    ) -> Task<Message> {
+        let task = self.finish_one_mount(path, prepared);
+        self.report_required_libraries_once_settled();
+        task
+    }
+
+    /// [`Self::handle_mount_finished`] for one mount, before the
+    /// required-library check.
+    fn finish_one_mount(
         &mut self,
         path: std::path::PathBuf,
         prepared: crate::library::mount::PreparedMountCell,
@@ -176,7 +191,7 @@ impl Signex {
                     return;
                 }
                 if matches!(intent, crate::library::mount::MountIntent::OpenBrowserTab) {
-                    this.document_state.error_notice = Some(crate::app::state::ErrorNotice::open(
+                    this.document_view.error_notice = Some(crate::app::state::ErrorNotice::open(
                         crate::app::state::verbatim(format!("{error:#}")),
                     ));
                 }
@@ -186,11 +201,16 @@ impl Signex {
                 let library_id = prepared.entry.library_id;
                 let newly_mounted = self.library.library_at(&prepared.entry.root).is_none();
                 let project_paths = self.open_project_library_paths();
-                if let Err(e) = self.library.mount_prepared_among(prepared, &project_paths) {
+                if let Err(e) = self.library.mount_prepared_among_with_drafts(
+                    prepared,
+                    &project_paths,
+                    &mut self.document_state.row_drafts,
+                ) {
                     report(self, &path, &e);
                     return self.readmit_stock_copies(&path);
                 }
                 self.library.drift.check_pending = true;
+                self.library.requires_unchecked.push(path.clone());
                 // The primitive picker's "Link without copying" binds now.
                 let link = self.picker_link_after_mount(&path);
                 self.picker_mount_settled(&path, None);
@@ -215,6 +235,19 @@ impl Signex {
         Task::batch([link, open])
     }
 
+    /// Once no mount is pending, say in Messages which libraries the ones
+    /// mounted since the last check require and no open library is (#3112).
+    /// Waiting for the batch keeps a library mounted later in the same batch
+    /// from being reported. Not fatal: parts that use them stay unresolved.
+    fn report_required_libraries_once_settled(&mut self) {
+        if !self.library.pending_mounts.is_empty() {
+            return;
+        }
+        for line in self.library.missing_required_messages(&self.ui_state.i18n) {
+            crate::diagnostics::log_warning(line);
+        }
+    }
+
     /// When `path` is the bundled stock and its mount failed, mount the
     /// stock copies refused while it was mounting (#1894).
     fn readmit_stock_copies(&mut self, path: &std::path::Path) -> Task<Message> {
@@ -229,7 +262,9 @@ impl Signex {
     /// Component Preview editor against it is dirty, so the user can Save
     /// All / Discard All / Cancel rather than lose the edits silently.
     pub(crate) fn handle_close_library(&mut self, path: std::path::PathBuf) -> Task<Message> {
-        let dirty = self.library.dirty_editors_for_library(&path);
+        let dirty = self
+            .library
+            .dirty_editors_for_library(&self.document_state.row_drafts, &path);
         if dirty.is_empty() && self.dirty_primitive_paths_of_library(&path).is_empty() {
             self.close_library_or_defer(&path);
         } else {
@@ -355,14 +390,16 @@ impl Signex {
                 // writes must not unmount it later.
                 self.library
                     .cancel_pending_close(&confirm.library_path, "the close prompt was cancelled");
+                self.drop_library_removal(&confirm.library_path);
             }
             CloseLibraryChoice::DiscardAll => {
                 // Discard only what the user was shown: an edit made since
                 // is not in the list, so the prompt is raised again with
                 // the live list and nothing is discarded.
-                let live_rows = self
-                    .library
-                    .dirty_editors_for_library(&confirm.library_path);
+                let live_rows = self.library.dirty_editors_for_library(
+                    &self.document_state.row_drafts,
+                    &confirm.library_path,
+                );
                 let live_paths = self.dirty_primitive_paths_of_library(&confirm.library_path);
                 if live_rows.iter().any(|r| !confirm.dirty_editors.contains(r))
                     || live_paths.iter().any(|p| !confirm.dirty_paths.contains(p))
@@ -379,6 +416,9 @@ impl Signex {
                 // writes must not find the discarded drafts dirty and ask
                 // again when it comes due.
                 let root = &confirm.library_path;
+                self.document_state
+                    .row_drafts
+                    .retain(|key, _| key.library_path != *root);
                 self.library
                     .editors
                     .retain(|key, _| key.library_path != *root);

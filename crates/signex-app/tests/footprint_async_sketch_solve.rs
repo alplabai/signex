@@ -15,6 +15,7 @@ use signex_app::app::{FootprintDocument, Message, Signex, TabInfo, TabKind};
 use signex_app::library::editor::footprint::sketch_dispatch::apply_sketch_edit_with_warnings;
 use signex_app::library::editor::footprint::sketch_mode::SketchEdit;
 use signex_app::library::editor::footprint::sketch_solve_task::{run_solve, snapshot_request};
+use signex_app::library::editor::footprint::sketch_warning::SketchWarning;
 use signex_app::library::messages::{FootprintEditorMsg, LibraryMessage, PrimitiveEdit};
 use signex_library::{Footprint, FootprintFile};
 use signex_sketch::SketchData;
@@ -81,6 +82,7 @@ fn distance(p1: SketchEntityId, p2: SketchEntityId, mm: f64) -> Constraint {
             p2,
             target: DimTarget::Literal(mm),
         },
+        suppressed: false,
     }
 }
 
@@ -88,6 +90,7 @@ fn fixed(point: SketchEntityId) -> Constraint {
     Constraint {
         id: ConstraintId::new(),
         kind: ConstraintKind::Fixed { point },
+        suppressed: false,
     }
 }
 
@@ -139,7 +142,6 @@ fn fixture(stem: &str) -> Fixture {
     app.document_state.tabs.push(TabInfo {
         title: stem.into(),
         path: path.clone(),
-        cached_document: None,
         project_id: None,
         kind: TabKind::FootprintEditor(path.clone()),
     });
@@ -435,7 +437,7 @@ fn a_conflicting_drag_is_rejected_like_the_inline_path_rejects_it() {
         e.state
             .solve_warnings
             .iter()
-            .any(|w| w.contains("over-constrained")),
+            .any(|w| matches!(w, SketchWarning::EditFailed(e) if e.contains("over-constrained"))),
         "the Properties strip says why: {:?}",
         e.state.solve_warnings
     );
@@ -461,7 +463,7 @@ fn a_conflicting_drag_is_rejected_like_the_inline_path_rejects_it() {
         e.state
             .solve_warnings
             .iter()
-            .any(|w| w.contains("over-constrained")),
+            .any(|w| matches!(w, SketchWarning::EditFailed(e) if e.contains("over-constrained"))),
         "the re-solve keeps the rejection's warning"
     );
 }
@@ -792,7 +794,6 @@ fn install(
     app.document_state.tabs.push(TabInfo {
         title: stem.into(),
         path: path.clone(),
-        cached_document: None,
         project_id: None,
         kind: TabKind::FootprintEditor(path.clone()),
     });
@@ -1509,6 +1510,7 @@ fn cursor_tracking_during_a_drag_neither_solves_nor_settles() {
             x_mm: 1.0,
             y_mm: 2.0,
             px_per_mm: 30.0,
+            offset_px: [0.0, 0.0],
         },
     );
 
@@ -1563,4 +1565,120 @@ fn an_exhausted_work_budget_in_the_async_solve_is_reported_and_keeps_the_edit() 
         (8.5, 0.0),
         "a budget failure is not a conflict: the edit is kept, as inline"
     );
+}
+
+// ---- the selection a step gives back, through drag batches (#2326) ----
+
+type Picks = (
+    Option<usize>,
+    Option<SketchEntityId>,
+    Option<SketchEntityId>,
+);
+
+fn pick(app: &mut Signex, path: &Path, picks: Picks) {
+    let state = &mut app
+        .document_state
+        .footprint_editors
+        .get_mut(path)
+        .unwrap()
+        .state;
+    state.selected_pad = picks.0;
+    state.selected_sketch = picks.1;
+    state.selected_sketch_secondary = picks.2;
+}
+
+fn picks(app: &Signex, path: &Path) -> Picks {
+    let state = &editor(app, path).state;
+    (
+        state.selected_pad,
+        state.selected_sketch,
+        state.selected_sketch_secondary,
+    )
+}
+
+#[test]
+fn undo_after_a_collapsed_drag_gives_back_the_pre_drag_selection() {
+    let Fixture {
+        mut app,
+        path,
+        p2,
+        _dir,
+    } = fixture("collapse-picks");
+    let p1 = editor(&app, &path)
+        .primitive()
+        .sketch
+        .as_ref()
+        .unwrap()
+        .entities[0]
+        .id;
+    let pre_drag = (Some(0), Some(p2), Some(p1));
+    pick(&mut app, &path, pre_drag);
+    dispatch(&mut app, &path, drag(p2, 0.1));
+    pick(&mut app, &path, (Some(1), Some(p1), None));
+    dispatch(&mut app, &path, drag(p2, 0.1));
+    pick(&mut app, &path, (Some(2), None, Some(p2)));
+    let answer = solve_now(&app, &path);
+    dispatch(&mut app, &path, answer);
+    assert_eq!(editor(&app, &path).history.undo_len(), 1, "one drag step");
+    let at_undo = picks(&app, &path);
+
+    let e = app.document_state.footprint_editors.get_mut(&path).unwrap();
+    assert!(e.undo());
+    assert_eq!(picks(&app, &path), pre_drag);
+
+    let e = app.document_state.footprint_editors.get_mut(&path).unwrap();
+    assert!(e.redo());
+    assert_eq!(picks(&app, &path), at_undo, "the pick held when undo ran");
+}
+
+#[test]
+fn a_rejected_drag_gives_back_the_selection_of_every_step_it_put_back() {
+    let Fixture {
+        mut app,
+        path,
+        p2,
+        _dir,
+    } = fixture("reject-picks");
+    let depth = FootprintDocument::HISTORY_DEPTH;
+    {
+        let e = app.document_state.footprint_editors.get_mut(&path).unwrap();
+        for i in 0..depth {
+            e.state.selected_pad = Some(i);
+            e.file.footprints[0].name = format!("n{i}");
+            e.push_history();
+        }
+        // One undone step waits to be redone, with the pick held at undo.
+        e.state.selected_pad = Some(500);
+        assert!(e.undo());
+        e.set_dirty(false);
+    }
+    let before_drag = (Some(depth - 1), Some(p2), None);
+    pick(&mut app, &path, before_drag);
+
+    // Two ticks: the second pushes step 0 off the full history.
+    dispatch(&mut app, &path, drag(p2, 6.0));
+    dispatch(&mut app, &path, drag(p2, 6.0));
+    let answer = solve_now(&app, &path);
+    dispatch(&mut app, &path, answer);
+    assert_eq!(
+        picks(&app, &path),
+        before_drag,
+        "the rejection keeps the selection"
+    );
+    // Land the re-solve of the restored sketch, so redo has nothing to settle.
+    let again = solve_now(&app, &path);
+    dispatch(&mut app, &path, again);
+    let at_redo = picks(&app, &path);
+
+    let e = app.document_state.footprint_editors.get_mut(&path).unwrap();
+    assert!(e.redo(), "the redo step is back");
+    assert_eq!(e.state.selected_pad, Some(500));
+    assert!(e.undo());
+    assert_eq!(picks(&app, &path), at_redo, "the pick held when redo ran");
+    let e = app.document_state.footprint_editors.get_mut(&path).unwrap();
+    for i in (0..depth - 1).rev() {
+        assert!(e.undo());
+        assert_eq!(e.state.selected_pad, Some(i), "step {i} kept its pick");
+    }
+    assert!(!e.undo());
 }

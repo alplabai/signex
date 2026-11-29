@@ -1,3 +1,4 @@
+use crate::pad_thermal::PadThermal;
 use crate::pcb_layer::PcbLayer;
 use serde::{Deserialize, Serialize};
 
@@ -198,6 +199,10 @@ pub struct PadStackOverrides {
     /// "Round Rectangle" UI even when the shape is changed and back.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub corner_radius_pct: Option<f64>,
+    /// The pad's own thermal relief air gap, spoke width and spokes
+    /// (#2593), each `None` following the pour; written only when set.
+    #[serde(default, skip_serializing_if = "PadThermal::is_rule")]
+    pub thermal: PadThermal,
 }
 
 /// Hand-written so the paste-enable and thermal-relief flags default to
@@ -217,6 +222,7 @@ impl Default for PadStackOverrides {
             mask_bottom_tented: false,
             thermal_relief: true,
             corner_radius_pct: None,
+            thermal: PadThermal::RULE,
         }
     }
 }
@@ -235,6 +241,7 @@ impl PadStackOverrides {
             && !self.mask_bottom_tented
             && self.thermal_relief
             && self.corner_radius_pct.is_none()
+            && self.thermal.is_rule()
     }
 }
 
@@ -249,6 +256,12 @@ impl PadStackOverrides {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct PadAttr {
     pub number: String,
+    /// The pad's name beside its number (mockup row 219: "2 GND"), set where
+    /// the pad is authored: the sketch. The baked library pad keeps none.
+    /// Written only when set, which needs `snxfpt/1.9`
+    /// ([`SketchData::has_pad_name`](crate::sketch::data::SketchData::has_pad_name)).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub name: String,
     #[serde(default)]
     pub kind: PadKind,
     #[serde(default)]
@@ -483,6 +496,40 @@ pub struct PourAttr {
     pub min_thickness_expr: Option<String>,
     #[serde(default)]
     pub priority: u32,
+    /// How the bake shapes the convex corners of the outline: the board
+    /// pour's model (#2578, `Zone::corners`), used as is (#2598). Not
+    /// written when Sharp.
+    #[serde(
+        default,
+        skip_serializing_if = "crate::zone_pour_shape::PourCorners::is_sharp"
+    )]
+    pub corners: crate::zone_pour_shape::PourCorners,
+    /// The radius of a Rounded corner or the cut of a Chamfer, in mm, as
+    /// `Zone::corner_size`. Not written when 0.
+    #[serde(default, skip_serializing_if = "is_zero_mm")]
+    pub corner_size: f64,
+}
+
+impl PourAttr {
+    /// Whether the pour stores corners other than Sharp: what a footprint
+    /// file needs `snxfpt/1.5` for (`FootprintFile::needs_1_5`, #2598). A
+    /// size alone, with Sharp corners, shapes nothing and raises nothing.
+    pub fn has_corner_shape(&self) -> bool {
+        !self.corners.is_sharp()
+    }
+
+    /// The corner shape and size, in mm, the bake gives the outline; `None`
+    /// for Sharp corners or a size that is not a positive number, which
+    /// bake the outline as drawn, as on the board (`Zone::pour_corner_shape`).
+    pub fn corner_shape(&self) -> Option<(crate::zone_pour_shape::PourCorners, f64)> {
+        let size = self.corner_size;
+        (self.has_corner_shape() && size.is_finite() && size > 0.0).then_some((self.corners, size))
+    }
+}
+
+/// Whether a stored length is 0, so its key is left out.
+fn is_zero_mm(value: &f64) -> bool {
+    *value == 0.0
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -716,5 +763,33 @@ mod pad_stack_default_tests {
         assert!(from_serde.is_default());
         assert!(PadStackOverrides::default().paste_top_enabled);
         assert!(PadStackOverrides::default().thermal_relief);
+    }
+}
+
+#[cfg(test)]
+mod pad_name_tests {
+    use super::*;
+
+    /// Mockup row 219: a pad without a name writes no `name` key, so an
+    /// older file keeps its bytes; one with a name round-trips it.
+    #[test]
+    fn a_pad_name_is_written_only_when_set_and_round_trips() {
+        let plain = PadAttr {
+            number: "1".into(),
+            ..PadAttr::default()
+        };
+        let text = serde_json::to_string(&plain).unwrap();
+        assert!(!text.contains("\"name\""), "{text}");
+        let back: PadAttr = serde_json::from_str(&text).unwrap();
+        assert_eq!(back.name, "");
+
+        let named = PadAttr {
+            name: "GND".into(),
+            ..plain
+        };
+        let text = serde_json::to_string(&named).unwrap();
+        assert!(text.contains("\"name\":\"GND\""), "{text}");
+        let back: PadAttr = serde_json::from_str(&text).unwrap();
+        assert_eq!(back.name, "GND");
     }
 }

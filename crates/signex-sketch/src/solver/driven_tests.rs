@@ -44,10 +44,12 @@ fn rig() -> Rig {
             Constraint {
                 id: ConstraintId::new(),
                 kind: ConstraintKind::Fixed { point: p1 },
+                suppressed: false,
             },
             Constraint {
                 id: ConstraintId::new(),
                 kind: ConstraintKind::Horizontal { line },
+                suppressed: false,
             },
         ],
         ..SketchData::default()
@@ -65,6 +67,7 @@ impl Rig {
                 p2: self.p2,
                 target: DimTarget::Literal(mm),
             },
+            suppressed: false,
         });
         id
     }

@@ -36,6 +36,7 @@ fn empty_snx_manifest(name: &str, review_required: bool) -> SnxlibManifest {
         library: LibrarySection {
             name: name.into(),
             description: None,
+            ..Default::default()
         },
         mode: LibraryMode::default(),
         workflow: WorkflowConfig {
@@ -161,6 +162,7 @@ fn fixture_footprint(name: &str) -> Footprint {
         silk_b: Vec::new(),
         fab_f: Vec::new(),
         fab_b: Vec::new(),
+        layer_graphics: Vec::new(),
         body_3d: Body3D {
             shape: BodyShape::Extrude,
             height_mm: 1.6,
@@ -597,8 +599,10 @@ fn list_primitives_rejects_zero_primitive_envelope() {
         display_name: "empty".into(),
         copied_from: None,
         footprints: Vec::new(),
+        grids: Vec::new(),
         created: now,
         updated: now,
+        models: Default::default(),
     };
     let fpt_dir = root.join("footprints");
     std::fs::create_dir_all(&fpt_dir).unwrap();
@@ -1143,6 +1147,7 @@ fn snx_manifest_with_mode(name: &str, mode: WorkflowMode) -> SnxlibManifest {
         library: LibrarySection {
             name: name.into(),
             description: None,
+            ..Default::default()
         },
         mode: LibraryMode::default(),
         workflow: WorkflowConfig {

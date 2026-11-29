@@ -9,6 +9,9 @@ use signex_library::primitive::footprint::FpGraphicKind;
 use super::super::super::layers::{FpLayer, LayerPalette};
 use super::super::FootprintCanvasState;
 
+/// Kept in step with `PreviewFootprint::scene` (canvas/preview_scene.rs),
+/// the headless export of the same geometry (#3116).
+///
 /// v0.18.16 — render the silk-layer graphics list. Each `FpGraphic`
 /// becomes a single Path stroke / fill in the layer's colour.
 pub(super) fn draw_silk_graphics(
@@ -19,7 +22,26 @@ pub(super) fn draw_silk_graphics(
     selected_idx: Option<usize>,
     palette: LayerPalette,
 ) {
-    let base_colour = layer.color();
+    draw_graphics_in(
+        frame,
+        cstate,
+        graphics,
+        layer.color(),
+        selected_idx,
+        palette,
+    );
+}
+
+/// [`draw_silk_graphics`] in `base_colour`: the graphics on other board
+/// layers (#3133) take their board layer's colour.
+pub(super) fn draw_graphics_in(
+    frame: &mut canvas::Frame,
+    cstate: &FootprintCanvasState,
+    graphics: &[signex_library::primitive::footprint::FpGraphic],
+    base_colour: Color,
+    selected_idx: Option<usize>,
+    palette: LayerPalette,
+) {
     let highlight = palette.selection_ink();
     let stroke_default_px: f32 = 1.0;
     // Shapes first, text last: a Frame draws in call order (fork #18), so

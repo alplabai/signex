@@ -8,6 +8,7 @@ signex-3d-model-importer -> signex-sketch
 signex-3d-model-importer -> signex-types
 signex-app -> pcb-geom
 signex-app -> signex-bake
+signex-app -> signex-cell-runtime
 signex-app -> signex-commands
 signex-app -> signex-drc
 signex-app -> signex-drc-dsl
@@ -29,13 +30,17 @@ signex-app -> signex-req
 signex-app -> signex-sketch
 signex-app -> signex-types
 signex-app -> signex-widgets
+signex-bake -> pcb-geom
 signex-bake -> signex-expr
 signex-bake -> signex-library
 signex-bake -> signex-sketch
 signex-bake -> signex-types
 signex-bom -> signex-types
+signex-cell-runtime -> signex-notebook
 signex-cli -> signex-app
 signex-cli -> signex-i18n
+signex-cli -> signex-library
+signex-cli -> signex-renderer
 signex-cli -> signex-types
 signex-commands -> signex-i18n-ids
 signex-commands -> signex-types
@@ -46,6 +51,7 @@ signex-drc-dsl -> signex-drc
 signex-drc-dsl -> signex-net
 signex-drc-dsl -> signex-types
 signex-engine -> pcb-geom
+signex-engine -> signex-drc
 signex-engine -> signex-history
 signex-engine -> signex-net
 signex-engine -> signex-types
@@ -63,8 +69,10 @@ signex-library -> signex-sketch
 signex-library -> signex-types
 signex-library-server -> signex-library
 signex-net -> signex-types
+signex-notebook -> signex-types
 signex-output -> pcb-geom
 signex-output -> signex-bom
+signex-output -> signex-notebook  # rich text notes drawn in the SVG / PDF export (#1114)
 signex-output -> signex-types
 signex-renderer -> pcb-geom
 signex-renderer -> signex-3d-model-importer

@@ -54,6 +54,7 @@ fn pack_excludes_fixed_points() {
     sketch.constraints.push(Constraint {
         id: ConstraintId::new(),
         kind: ConstraintKind::Fixed { point: p_fixed },
+        suppressed: false,
     });
     sketch.constraints.push(coincident(p_fixed, p_free));
 
@@ -130,6 +131,7 @@ fn coincident(p1: SketchEntityId, p2: SketchEntityId) -> signex_sketch::constrai
     signex_sketch::constraint::Constraint {
         id: signex_sketch::id::ConstraintId::new(),
         kind: signex_sketch::constraint::ConstraintKind::Coincident { p1, p2 },
+        suppressed: false,
     }
 }
 
@@ -187,6 +189,7 @@ fn jacobian_distance_pt_pt_matches_analytical() {
             p2,
             target: DimTarget::Literal(5.0),
         },
+        suppressed: false,
     });
     let packed = pack(&s.data);
 
@@ -213,6 +216,7 @@ fn jacobian_coincident_matches_analytical() {
     s.data.constraints.push(Constraint {
         id: ConstraintId::new(),
         kind: ConstraintKind::Coincident { p1, p2 },
+        suppressed: false,
     });
     let packed = pack(&s.data);
 
@@ -239,6 +243,7 @@ fn jacobian_horizontal_matches_analytical() {
     s.data.constraints.push(Constraint {
         id: ConstraintId::new(),
         kind: ConstraintKind::Horizontal { line },
+        suppressed: false,
     });
     let packed = pack(&s.data);
 

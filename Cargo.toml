@@ -2,7 +2,9 @@
 resolver = "2"
 # cargo-fuzz crate: standalone (own [workspace]), needs nightly to run.
 # vendor/iced_aw: patched third-party crate, a path dependency only; not linted.
-exclude = ["fuzz", "vendor/iced_aw"]
+# crates/signex-cell-worker: the notebook cell worker, linked against the
+# CPython it ships with; built into the Python runtime download only.
+exclude = ["fuzz", "vendor/iced_aw", "crates/signex-cell-worker"]
 members = [
     "crates/signex-app",
     "crates/signex-cli",
@@ -34,6 +36,7 @@ members = [
     "crates/signex-mcad",
     "crates/signex-gerber",
     "crates/signex-notebook",
+    "crates/signex-cell-runtime",
 ]
 # A bare `cargo build` / `cargo test` at the root only builds the daily-
 # driver crates. The library server and the chrome-catalog dev sandbox are
@@ -66,10 +69,11 @@ default-members = [
     "crates/signex-mcad",
     "crates/signex-gerber",
     "crates/signex-notebook",
+    "crates/signex-cell-runtime",
 ]
 
 [workspace.package]
-version = "26.11.0"
+version = "26.11.1"
 edition = "2024"
 # MSRV tracks the pinned toolchain (`rust-toolchain.toml` channel). We build,
 # test, and support exactly one toolchain — the pinned stable — so the declared
@@ -140,10 +144,24 @@ signex-3d-model-importer = { path = "crates/signex-3d-model-importer" }
 signex-mcad = { path = "crates/signex-mcad" }
 signex-gerber = { path = "crates/signex-gerber" }
 signex-notebook = { path = "crates/signex-notebook" }
+signex-cell-runtime = { path = "crates/signex-cell-runtime" }
+
+# Design Notebook: the Typst compiler, its paged layout, PDF and raster
+# exporters (Apache-2.0; DECISIONS, Typst row) and typst-assets' fonts, which
+# carry their own licences (OFL-1.1, GUST, Bitstream Vera), shipped from
+# crates/signex-notebook/fonts and listed in THIRD_PARTY_NOTICES.md (#3023).
+typst = "0.15.1"
+typst-layout = "0.15.1"
+typst-pdf = "0.15.1"
+typst-render = "0.15.1"
+typst-assets = { version = "0.15.1", features = ["fonts"] }
 
 # Library subsystem (v0.9 plan, restored at v0.11)
 chrono = { version = "0.4", features = ["serde"] }
 sha2 = "0.10"
+# Embedded STEP models in footprint files (#3107). Both already in Cargo.lock.
+flate2 = "1.1"
+base64 = "0.22"
 
 # Library subsystem — Phase 1 (adapters: local-git, database server, distributor APIs, search, AI-stub)
 git2 = { version = "0.21", default-features = false, features = ["vendored-libgit2"] }

@@ -130,9 +130,13 @@ pub enum WindowMsg {
     TileRequested(crate::app::TileLayout),
     /// View ▸ Window ▸ Untile (#2249): back to one document in the main window.
     UntileRequested,
-    /// A press on an unfocused tile pane, carrying the index of the tab it
-    /// shows: that document becomes the active one (#2249).
+    /// A press on an unfocused tile pane, carrying its place among the
+    /// panes: it takes the focus and its document becomes the active one
+    /// (#2249, #1307).
     TilePanePressed(usize),
+    /// The document area's panes (mockup row 207): split, pane strips and
+    /// menus, splitters.
+    Pane(super::PaneMsg),
     /// Dock back was pressed in the title strip of the detached panel
     /// window: the window closes, which re-docks the panel (mockup row 8).
     DetachedPanelDockBackPressed(iced::window::Id),
@@ -200,6 +204,9 @@ pub enum TextEditMsg {
     /// Tab in the editor on a part's field: keep the text and go on to the
     /// part's next field (mockup row 65).
     NextFieldRequested,
+    /// A rich text note, its compiles and its in-place editor (#1114,
+    /// mockup row 203).
+    RichNote(crate::app::rich_note::RichNoteMsg),
 }
 
 /// Which text a field-edit command asks for (#1670).
@@ -257,7 +264,7 @@ pub enum OverlayMsg {
     /// never reappears. Fired by the card's ✕ button, by Esc, and by
     /// the first canvas interaction after launch.
     DismissFirstRunTour,
-    /// Dismiss the shared error card (`DocumentState::error_notice`).
+    /// Dismiss the shared error card (`DocumentViewState::error_notice`).
     /// Fired by its OK button, its click-outside backdrop, and Esc.
     ///
     /// Lived on `ExportMsg` as `DismissError` until #532. The card was
@@ -361,7 +368,7 @@ pub enum UiMsg {
     },
     /// Async result of a per-file Git history load issued by the
     /// right-dock History panel. `generation` is the value of
-    /// `DocumentState.history.generation` when the load was kicked off;
+    /// `DocumentViewState.history.generation` when the load was kicked off;
     /// the handler discards stale results whose generation no longer
     /// matches (the user has switched tabs since). `path` is the file
     /// the load targeted, for diagnostic logging only. `window` is the
@@ -484,6 +491,10 @@ pub enum UiMsg {
     /// Fit All or Fit Selection was picked from the preset menu: the menu
     /// closes and the command runs as from the menu bar.
     ZoomPresetCommandPicked(crate::keymap::AppCommandId),
+    /// Home View was asked for (the Home button by the zoom pill, View ▸
+    /// Home View, `home_view`; mockup row 194): the main window's view goes
+    /// back to rotation 0°, Flip off, and fits.
+    HomeViewRequested,
 }
 
 /// Move Selection dialog message family (ADR-0001 D3). Namespaced under
@@ -585,6 +596,12 @@ pub enum PrintPreviewMsg {
         outline: std::sync::Arc<Vec<signex_output::PreviewPageInfo>>,
         /// `(position in outline, page)`.
         pages: std::sync::Arc<Vec<(usize, signex_output::PreviewPage)>>,
+        /// The placed images' bytes the layout read, for the pages drawn
+        /// later; `None` when it read none (#3249).
+        images: Option<std::sync::Arc<signex_output::svg::ExportImages>>,
+        /// One line per image file the layout could not read, whose picture
+        /// the preview leaves out (#3249).
+        image_warnings: Vec<String>,
     },
     /// Pages the user navigated to finished rasterising, for the layout of
     /// `generation`. Dropped when a newer request has begun.
@@ -663,6 +680,8 @@ pub enum PrintPreviewMsg {
     SetIncludeParameterSets(bool),
     SetIncludeProbes(bool),
     SetIncludeBlankets(bool),
+    SetIncludeCompileMasks(bool),
+    SetIncludeDiffPairs(bool),
     SetIncludeNotes(bool),
     SetIncludeCollapsedNotes(bool),
     SetQuality(crate::app::state::PdfQuality),
@@ -728,6 +747,8 @@ impl PrintPreviewMsg {
             | Self::SetIncludeParameterSets(..)
             | Self::SetIncludeProbes(..)
             | Self::SetIncludeBlankets(..)
+            | Self::SetIncludeCompileMasks(..)
+            | Self::SetIncludeDiffPairs(..)
             | Self::SetIncludeNotes(..)
             | Self::SetIncludeCollapsedNotes(..)
             | Self::SetQuality(..)
@@ -825,4 +846,11 @@ pub enum InputMsg {
     /// The "recompute courtyard outline" command (palette, #1473). Acts on
     /// the active footprint editor tab; a no-op on any other tab.
     FootprintCourtyardOutlineRequested,
+    /// Tools ▸ Attach STEP Model… (#3132): the STEP file dialog of the
+    /// active footprint editor tab; a no-op on any other tab.
+    FootprintStepAttachRequested,
+    /// Pad Actions ▸ Renumber Pads… (mockup row 220, `Shift+R`): starts the
+    /// Renumber Pads tool of the active footprint editor tab; a no-op on any
+    /// other tab.
+    FootprintRenumberRequested,
 }

@@ -182,7 +182,9 @@ fn an_edit_to_an_open_sheet_while_the_sheets_are_read_is_numbered_not_lost() {
     let mut document = engine.document().clone();
     document.symbols.push(unit("R1", 1, 20.0));
     engine
-        .execute(signex_engine::Command::ReplaceDocument { document })
+        .execute(signex_engine::Command::ReplaceDocument {
+            document: Box::new(document),
+        })
         .expect("edit");
 
     let task = app.update(message);
@@ -244,7 +246,6 @@ fn saving_the_open_root_while_the_sheets_are_read_is_allowed_and_cancels_the_run
     app.document_state.tabs.push(crate::app::TabInfo {
         title: "a_root".into(),
         path: root.clone(),
-        cached_document: None,
         project_id: None,
         kind: crate::app::TabKind::Schematic,
     });
@@ -284,7 +285,7 @@ fn run_requests_from_the_dialog_are_refused_in_messages_while_a_run_is_going() {
     let (mut app, dir) = project(vec![unit("R?", 1, 0.0)], vec![unit("R?", 1, 0.0)]);
     let read = app.handle_annotate(ResetAndRenumber);
     assert!(app.ui_state.annotate_runs.is_running());
-    app.document_state.error_notice = None;
+    app.document_view.error_notice = None;
 
     let _ = crate::diagnostics::init_logging();
     let since = crate::diagnostics::newest_entry_id();
@@ -313,7 +314,9 @@ fn a_sheet_symbol_placed_while_the_sheets_are_read_cancels_the_run() {
         engine.document().symbols.clone(),
     );
     engine
-        .execute(signex_engine::Command::ReplaceDocument { document })
+        .execute(signex_engine::Command::ReplaceDocument {
+            document: Box::new(document),
+        })
         .expect("edit");
     let on_disk = std::fs::read(child_path(&dir)).expect("child");
 
@@ -366,7 +369,7 @@ fn a_second_run_while_one_is_going_is_refused_and_the_first_completes() {
     let refused = notice_detail(&app);
     settle_task(&mut app, second);
     settle_task(&mut app, reset);
-    app.document_state.error_notice = None;
+    app.document_view.error_notice = None;
     settle_task(&mut app, first);
 
     let (root, child) = (root_refs(&app, &dir), held_child_refs(&app, &dir));

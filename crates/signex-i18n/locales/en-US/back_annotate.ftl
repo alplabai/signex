@@ -33,7 +33,7 @@ back-annotate-block-duplicate = Another schematic part is also { $designator }.
 back-annotate-block-board-not-annotated = The board designator is not annotated.
 back-annotate-block-shared-sheet = This sheet is placed more than once, so a value would change every placement; it is not carried back.
 back-annotate-block-channel = This part is in a channel of a repeated sheet; its designator comes from the sheet and the channel naming, so it is not carried back.
-back-annotate-block-footprint =Changing a part's footprint from the board is not supported yet (#2248).
+back-annotate-footprint-assign = Not ticked here: take the board's footprint in Assign Footprints (Compare Board with Schematic opens it) or with the assign_footprint command.
 back-annotate-notes-heading = Notes
 back-annotate-note-unreadable = A sheet could not be read; the parts on it are left alone.
 back-annotate-note-unlinked = { $reference } is not linked to a schematic part.
@@ -91,3 +91,5 @@ back-annotate-duplicate-on-sheet = { $designator } already exists on { $sheet }
 back-annotate-duplicate-exists = { $designator } already exists on another part
 # The caption of an unticked rename when another unticked rename wants the same designator.
 back-annotate-duplicate-contested = Another rename also changes a part to { $designator }; tick one of them
+# A `back_annotate_schematics` run that changed nothing; $why is the reason in words.
+back-annotate-command-refused = Back Annotate did not run: { $why }

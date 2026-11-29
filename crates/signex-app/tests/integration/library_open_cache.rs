@@ -263,6 +263,7 @@ fn project_referencing(dir: &Path, libs: &[PathBuf]) -> ProjectData {
         schematic_design: Default::default(),
         fab_outputs: None,
         router_tool_diameter: None,
+        bom_alternates: Vec::new(),
         requirements: Default::default(),
         parameters: Default::default(),
         unknown: Default::default(),
@@ -347,6 +348,7 @@ fn create_library_at_mounts_with_primed_empty_caches() {
         false,
         false,
         signex_app::app::CaseFold::default(),
+        &mut Default::default(),
     )
     .expect("create_library_at");
 

@@ -51,6 +51,17 @@ impl CompareReport {
                     "    Update schematic blocked: {}",
                     back_block_text(why)
                 );
+            } else if let Some(why @ super::Unavailable::AssignFootprints) =
+                row.unavailable(Direction::UpdateSchematic)
+            {
+                // #2653: a footprint row keeps its blocked line (the CLI
+                // keeps the reason, #3240); the reason now names Assign
+                // Footprints and the assign_footprint command.
+                let _ = writeln!(
+                    out,
+                    "    Update schematic blocked: {}",
+                    super::answer::unavailable_text(&why)
+                );
             }
         }
         if !self.eco_notes().is_empty() || !self.back_notes().is_empty() {
@@ -78,7 +89,7 @@ impl CompareReport {
     }
 }
 
-fn object_text(object: &CompareObject) -> String {
+pub(super) fn object_text(object: &CompareObject) -> String {
     match object {
         CompareObject::Designator(s) | CompareObject::Net(s) => s.clone(),
         CompareObject::Pin { reference, pad } => format!("{reference} pin {pad}"),
@@ -91,21 +102,21 @@ fn side_text(side: &Option<CompareValue>, absent: &str) -> String {
         Some(CompareValue::Text(s)) => s.clone(),
         Some(CompareValue::Part { value, footprint }) => format!("{value} {footprint}"),
         Some(CompareValue::NoNet) => "(no net)".to_string(),
+        Some(CompareValue::Unlinked) => "(not linked)".to_string(),
     }
 }
 
-fn back_block_text(why: &BackBlock) -> &'static str {
+pub(super) fn back_block_text(why: &BackBlock) -> &'static str {
     match why {
         BackBlock::NeedsAnnotation => "the part is not annotated; run Annotate",
         BackBlock::DuplicateDesignator(_) => "the designator is used twice; run Annotate",
         BackBlock::BoardNotAnnotated => "the board designator is empty or holds ?",
         BackBlock::SharedSheet => "the sheet is placed more than once",
         BackBlock::ChannelDesignator => "a channel's designator comes from its sheet and naming",
-        BackBlock::FootprintFromBoard => "taking a footprint from the board is not built yet",
     }
 }
 
-fn back_note_text(note: &BackNote) -> String {
+pub(super) fn back_note_text(note: &BackNote) -> String {
     match note {
         BackNote::UnreadableSheet(path) => format!(
             "a sheet could not be read ({})",

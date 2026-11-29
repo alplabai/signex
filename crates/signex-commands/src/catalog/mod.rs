@@ -10,29 +10,42 @@ pub use operands::{MAX_TARGETS, Operand, OperandKind};
 
 mod annotate;
 mod arrange;
+mod block_diagram;
 mod board;
+mod board_rule_operands;
+mod bom;
 mod categories;
+mod checklist;
 mod clipboard;
 mod closest;
 mod documents;
 mod drawing;
 mod drc;
 mod erc;
+mod footprint_operands;
+mod gerber_viewer;
 mod grid;
 mod hierarchy;
 mod history;
+mod images;
+mod job_operands;
 mod layers;
 mod library;
 mod nets;
+mod notebook;
 mod operands;
 mod pcb_sync;
 mod placement;
 mod properties;
 mod query;
+mod reuse;
+mod route_operands;
 mod search;
 mod selection;
+mod start_screen;
 mod tool;
 mod transform;
+mod variant_operands;
 mod view;
 mod wiring;
 mod workspace;
@@ -237,6 +250,16 @@ pub struct CommandMetadata {
     /// pre-placement form and project defaults as for a click. Empty: the
     /// command has no operand form (#1934).
     pub operands: &'static [Operand],
+    /// It may reach the network or launch a program: a library server, a
+    /// distributor, a web page. A headless caller may only run one behind a
+    /// capability check for that (`signex-cli`'s
+    /// `no_network_command_is_runnable_headless`). Defaults to `false`.
+    pub needs_network: bool,
+    /// Run from operands without `document`, it picks its project itself
+    /// (the active project, or the one project open) and refuses with the
+    /// documents to name otherwise, instead of acting on the active tab
+    /// behind its enablement gate (#2470, #2987). Defaults to `false`.
+    pub picks_own_project: bool,
 }
 
 impl CommandMetadata {
@@ -262,6 +285,8 @@ impl CommandMetadata {
             hidden: false,
         },
         operands: &[],
+        needs_network: false,
+        picks_own_project: false,
     };
 
     /// How a headless caller may use this command, or `None` while nobody
@@ -307,6 +332,7 @@ pub fn command_menu_message(command_id: &str) -> MessageId {
 /// `docs/audit/command-registry-action-surface-2026-07-25.md` §4.
 const TABLES: &[&[CommandMetadata]] = &[
     documents::DOCUMENTS,
+    checklist::CHECKLIST,
     query::QUERY,
     history::HISTORY,
     clipboard::CLIPBOARD,
@@ -314,8 +340,10 @@ const TABLES: &[&[CommandMetadata]] = &[
     arrange::ARRANGE,
     transform::TRANSFORM,
     placement::PLACEMENT,
+    reuse::REUSE,
     wiring::WIRING,
     drawing::DRAWING,
+    images::IMAGES,
     tool::TOOL,
     hierarchy::HIERARCHY,
     annotate::ANNOTATE,
@@ -331,6 +359,11 @@ const TABLES: &[&[CommandMetadata]] = &[
     grid::GRID,
     library::LIBRARY,
     workspace::WORKSPACE,
+    gerber_viewer::GERBER_VIEWER,
+    block_diagram::BLOCK_DIAGRAM,
+    notebook::NOTEBOOK,
+    bom::BOM,
+    start_screen::START_SCREEN,
 ];
 
 /// Flattened iterator over every command's metadata, across all groups, in
@@ -399,15 +432,36 @@ const GLOBAL_COMMANDS: &[&str] = &[
     "new_document",
     "new_project_with_profile",
     "open_document",
+    // #2896: the Gerber Viewer needs no editor; it opens from the start
+    // screen too.
+    "open_gerber_viewer",
+    // Mockup row 193: the viewer's states, set on the viewer tab, which is
+    // no editor.
+    "select_gerber_object",
+    "flip_gerber_view",
+    "show_gerber_drills_on_top",
+    "highlight_gerber_net",
+    "show_gerber_open_menu",
     "save_document",
     "save_document_as",
     "save_all",
+    "save_project_as",
+    "import_library",
     "print",
     "close_active_document",
     "close_all_documents",
     "tile_windows_horizontally",
     "tile_windows_vertically",
+    "tile_windows_grid",
     "untile_documents",
+    "split_pane_right",
+    "split_pane_down",
+    "open_second_view",
+    "move_tab_to_other_pane",
+    "close_pane",
+    "sync_pane_zoom",
+    "equalize_panes",
+    "set_dock_panel",
     "apply_layout_schematic",
     "apply_layout_board",
     "apply_layout_review",
@@ -445,12 +499,19 @@ const GLOBAL_COMMANDS: &[&str] = &[
     "open_erc_dialog",
     "number_schematic_sheets",
     "compile_project",
+    "generate_block_diagram",
+    "regenerate_block_diagram",
     "update_pcb_from_schematic",
     "compare_board_with_schematic",
     "back_annotate_schematics",
     "new_pcb_document",
     "new_schematic_sheet",
     "open_rules",
+    "open_design_checklist",
+    // The project's Design Notebook, from any tab (mockup rows 195, 201, 202).
+    "open_design_notebook",
+    "generate_design_notebook",
+    "export_notebook_pdf",
 ];
 
 /// The editor contexts in which `command` can act, or `None` when it is
@@ -666,6 +727,7 @@ mod tests {
     fn every_catalog_entry_sets_enable_and_flags() {
         const TABLE_SRC: &[(&str, &str)] = &[
             ("documents.rs", include_str!("documents.rs")),
+            ("checklist.rs", include_str!("checklist.rs")),
             ("query.rs", include_str!("query.rs")),
             ("history.rs", include_str!("history.rs")),
             ("clipboard.rs", include_str!("clipboard.rs")),
@@ -675,6 +737,7 @@ mod tests {
             ("placement.rs", include_str!("placement.rs")),
             ("wiring.rs", include_str!("wiring.rs")),
             ("drawing.rs", include_str!("drawing.rs")),
+            ("images.rs", include_str!("images.rs")),
             ("tool.rs", include_str!("tool.rs")),
             ("hierarchy.rs", include_str!("hierarchy.rs")),
             ("annotate.rs", include_str!("annotate.rs")),
@@ -690,6 +753,12 @@ mod tests {
             ("grid.rs", include_str!("grid.rs")),
             ("library.rs", include_str!("library.rs")),
             ("workspace.rs", include_str!("workspace.rs")),
+            ("gerber_viewer.rs", include_str!("gerber_viewer.rs")),
+            ("block_diagram.rs", include_str!("block_diagram.rs")),
+            ("reuse.rs", include_str!("reuse.rs")),
+            ("notebook.rs", include_str!("notebook.rs")),
+            ("bom.rs", include_str!("bom.rs")),
+            ("start_screen.rs", include_str!("start_screen.rs")),
         ];
 
         let mut missing: Vec<String> = Vec::new();

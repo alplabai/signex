@@ -75,7 +75,7 @@ define_ids! {
     PREFERENCES_PAGE_LANGUAGE = "preferences-page-language";
     PREFERENCES_LANGUAGE_FOOTER_NOTE = "preferences-language-footer-note";
     PREFERENCES_RULE_PROFILES_FOOTER_NOTE = "preferences-rule-profiles-footer-note";
-    PREFERENCES_FILE_WHERE = "preferences-file-where";
+    PREFERENCES_FILE_REASON = "preferences-file-reason";
     PREFERENCES_FILE_OPEN_FOLDER = "preferences-file-open-folder";
     PREFERENCES_FILE_OPEN_FOLDER_FAILED = "preferences-file-open-folder-failed";
     PREFERENCES_FILE_OPEN_FOLDER_UNFINISHED = "preferences-file-open-folder-unfinished";
@@ -140,6 +140,11 @@ define_ids! {
     PREFERENCES_SELECTED_SEGMENT_NEUTRAL = "preferences-selected-segment-neutral";
     PREFERENCES_SELECTED_SEGMENT_ACCENT = "preferences-selected-segment-accent";
     PREFERENCES_SELECTED_SEGMENT_HELP = "preferences-selected-segment-help";
+    PREFERENCES_ACTIVE_BAR_SIZE_LABEL = "preferences-active-bar-size-label";
+    PREFERENCES_ACTIVE_BAR_SIZE_SMALL = "preferences-active-bar-size-small";
+    PREFERENCES_ACTIVE_BAR_SIZE_MEDIUM = "preferences-active-bar-size-medium";
+    PREFERENCES_ACTIVE_BAR_SIZE_LARGE = "preferences-active-bar-size-large";
+    PREFERENCES_ACTIVE_BAR_SIZE_HELP = "preferences-active-bar-size-help";
     PREFERENCES_APPEARANCE_TRACKPAD_PAN_SHORT_HELP = "preferences-appearance-trackpad-pan-short-help";
     PREFERENCES_APPEARANCE_REMEMBER_GEOMETRY_SHORT_HELP = "preferences-appearance-remember-geometry-short-help";
     PREFERENCES_EDITING_HEADING = "preferences-editing-heading";
@@ -185,6 +190,16 @@ define_ids! {
     PREFERENCES_KEYMAP_NO_SHORTCUT = "preferences-keymap-no-shortcut";
     PREFERENCES_KEYMAP_NO_ROWS_IN_FILTER = "preferences-keymap-no-rows-in-filter";
     PREFERENCES_KEYMAP_RECORDING_LIVE = "preferences-keymap-recording-live";
+    // keymap_assign / keymap_clear refusals (#2495)
+    PREFERENCES_KEYMAP_CMD_NEEDS = "preferences-keymap-cmd-needs";
+    PREFERENCES_KEYMAP_CMD_UNKNOWN_COMMAND = "preferences-keymap-cmd-unknown-command";
+    PREFERENCES_KEYMAP_CMD_BAD_KEYS = "preferences-keymap-cmd-bad-keys";
+    PREFERENCES_KEYMAP_CMD_BAD_CONTEXT = "preferences-keymap-cmd-bad-context";
+    PREFERENCES_KEYMAP_CMD_NO_PROFILE = "preferences-keymap-cmd-no-profile";
+    PREFERENCES_KEYMAP_CMD_BUILT_IN = "preferences-keymap-cmd-built-in";
+    PREFERENCES_KEYMAP_CMD_FILE_NOT_LOADED = "preferences-keymap-cmd-file-not-loaded";
+    PREFERENCES_KEYMAP_CMD_NOT_SAVED = "preferences-keymap-cmd-not-saved";
+    PREFERENCES_KEYMAP_CMD_PAGE_UNSAVED = "preferences-keymap-cmd-page-unsaved";
     // Component Classes page.
     PREFERENCES_CLASSES_FILTER = "preferences-classes-filter";
     PREFERENCES_CLASSES_COUNT = "preferences-classes-count";
@@ -205,15 +220,52 @@ define_ids! {
     PREFERENCES_SYMBOL_BODY_FILL_HELP = "preferences-symbol-body-fill-help";
     PREFERENCES_SYMBOL_BODY_FILL_COLOUR = "preferences-symbol-body-fill-colour";
     PREFERENCES_SYMBOL_BODY_FILL_COLOUR_HELP = "preferences-symbol-body-fill-colour-help";
+    PREFERENCES_CROSS_OUT_NOT_FITTED = "preferences-cross-out-not-fitted";
+    PREFERENCES_CROSS_OUT_NOT_FITTED_HELP = "preferences-cross-out-not-fitted-help";
     PREFERENCES_PAGE_PCB_DEFAULTS = "preferences-page-pcb-defaults";
     PREFERENCES_GROUP_PCB = "preferences-group-pcb";
     PREFERENCES_GROUP_PCB_HEADING = "preferences-group-pcb-heading";
     PREFERENCES_SECTION_PCB_DIMENSIONS = "preferences-section-pcb-dimensions";
     PREFERENCES_PCB_DIMENSIONS_HELP = "preferences-pcb-dimensions-help";
+    PREFERENCES_PAGE_PCB_DISPLAY = "preferences-page-pcb-display";
+    PREFERENCES_SECTION_PCB_DISPLAY = "preferences-section-pcb-display";
+    PREFERENCES_PCB_DIM_OTHERS = "preferences-pcb-dim-others";
+    PREFERENCES_PCB_DIM_OTHERS_HELP = "preferences-pcb-dim-others-help";
+    PREFERENCES_PCB_DIM_OTHERS_VALUE = "preferences-pcb-dim-others-value";
+    // An extension's page (#2495).
+    PREFERENCES_GROUP_EXTENSIONS = "preferences-group-extensions";
+    PREFERENCES_GROUP_EXTENSIONS_HEADING = "preferences-group-extensions-heading";
+    PREFERENCES_EXTENSION_PAGE = "preferences-extension-page";
+    PREFERENCES_EXTENSION_INTRO = "preferences-extension-intro";
+    PREFERENCES_EXTENSION_SECTION = "preferences-extension-section";
+    PREFERENCES_EXTENSION_KEY = "preferences-extension-key";
+    PREFERENCES_EXTENSION_VALUE = "preferences-extension-value";
+    PREFERENCES_EXTENSION_TYPE_TEXT = "preferences-extension-type-text";
+    PREFERENCES_EXTENSION_TYPE_NUMBER = "preferences-extension-type-number";
+    PREFERENCES_EXTENSION_TYPE_SWITCH = "preferences-extension-type-switch";
+    PREFERENCES_EXTENSION_TYPE_LIST = "preferences-extension-type-list";
+    PREFERENCES_EXTENSION_TYPE_GROUP = "preferences-extension-type-group";
+    PREFERENCES_EXTENSION_TYPE_EMPTY = "preferences-extension-type-empty";
     // prefs-shell-pages
     PREFERENCES_PAGE_GENERAL = "preferences-page-general";
     PREFERENCES_GENERAL_HEADING = "preferences-general-heading";
     PREFERENCES_GENERAL_INTRO = "preferences-general-intro";
     PREFERENCES_NET_HOVER_HELP_SUMMARY = "preferences-net-hover-help-summary";
     PREFERENCES_PROFILES_DELETE_ACTION = "preferences-profiles-delete-action";
+    PREFERENCES_GROUP_NOTEBOOK = "preferences-group-notebook";
+    PREFERENCES_GROUP_NOTEBOOK_HEADING = "preferences-group-notebook-heading";
+    PREFERENCES_PAGE_NOTEBOOK = "preferences-page-notebook";
+    PREFERENCES_SECTION_NOTEBOOK_RUNTIME = "preferences-section-notebook-runtime";
+    PREFERENCES_NOTEBOOK_RUNTIME = "preferences-notebook-runtime";
+    PREFERENCES_NOTEBOOK_RUNTIME_HELP = "preferences-notebook-runtime-help";
+    PREFERENCES_SECTION_NOTEBOOK_LIMITS = "preferences-section-notebook-limits";
+    PREFERENCES_NOTEBOOK_CELL_SECONDS = "preferences-notebook-cell-seconds";
+    PREFERENCES_NOTEBOOK_CELL_SECONDS_HELP = "preferences-notebook-cell-seconds-help";
+    PREFERENCES_NOTEBOOK_RUN_SECONDS = "preferences-notebook-run-seconds";
+    PREFERENCES_NOTEBOOK_SECONDS_VALUE = "preferences-notebook-seconds-value";
+    PREFERENCES_NOTEBOOK_AGENTS = "preferences-notebook-agents";
+    PREFERENCES_NOTEBOOK_AGENTS_HELP = "preferences-notebook-agents-help";
+    PREFERENCES_NOTEBOOK_FORGET_ANSWERS = "preferences-notebook-forget-answers";
+    PREFERENCES_NOTEBOOK_FORGET_ANSWERS_HELP = "preferences-notebook-forget-answers-help";
+    PREFERENCES_NOTEBOOK_FORGET_ANSWERS_ACTION = "preferences-notebook-forget-answers-action";
 }

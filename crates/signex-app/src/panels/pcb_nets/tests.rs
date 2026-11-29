@@ -166,6 +166,7 @@ fn a_drilled_or_multi_layer_pad_reads_multi() {
     let pad = |layers: &[&str], is_through| PcbNetPad {
         part: "U1".to_owned(),
         pad: "1".to_owned(),
+        part_value: String::new(),
         layers: layers.iter().map(|l| (*l).to_owned()).collect(),
         is_through,
     };
@@ -332,7 +333,7 @@ const PANEL: iced::Size = iced::Size::new(640.0, 900.0);
 
 fn panel_ctx(mode: PcbPanelMode) -> PanelContext {
     let (app, _boot) = crate::app::Signex::new();
-    let mut ctx = app.document_state.panel_ctx.clone();
+    let mut ctx = app.document_view.panel_ctx.clone();
     ctx.pcb_nets = Some(modes_summary());
     ctx.pcb_layers.board = Some("board.snxpcb".into());
     ctx.pcb_panel.mode = mode;

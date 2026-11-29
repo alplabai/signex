@@ -135,6 +135,9 @@ pub struct PanelContext {
     /// The Annotations panel's rows (mockup row 165); built in `update` whenever its
     /// scan or filters change.
     pub annotations: std::sync::Arc<super::AnnotationsView>,
+    /// The Notebook badges of the project in view, for Properties ▸ Design
+    /// notes (mockup row 197); shared with the last notebook read.
+    pub notebook_badges: std::sync::Arc<Vec<signex_notebook::Badge>>,
     /// The active PCB tab's board facts, for the Properties panel.
     pub pcb_board: Option<Box<super::PcbBoardSummary>>,
     /// The active PCB tab's layer stack, for the Layer Stack manager (#2401).
@@ -142,6 +145,11 @@ pub struct PanelContext {
     /// The pours of the board in view, for the Polygon Manager tab and the
     /// PCB panel's Polygons mode (mockup row 178).
     pub polygons: Option<super::PolygonFacts>,
+    /// The length-matching groups of the board in view, for the Length
+    /// Matching tab and its dock panel (#2797, mockup row 107).
+    pub length_matching: Option<super::LengthMatchingFacts>,
+    /// Their view state; kept across context rebuilds.
+    pub length_matching_ui: super::LengthMatchingUi,
     // Selection info for Properties panel
     /// How many items are currently selected.
     pub selection_count: usize,
@@ -323,7 +331,7 @@ pub struct PanelContext {
     /// `None` for any other tab kind.
     pub footprint_editor: Option<Box<FootprintEditorPanelContext>>,
     /// Per-file Git history snapshot for the right-dock History
-    /// panel. Mirrored from [`crate::app::DocumentState::history`]
+    /// panel. Mirrored from [`crate::app::DocumentViewState::history`]
     /// each refresh; the panel reads it directly without holding a
     /// borrow into the document state.
     pub history: history::HistoryPanelState,

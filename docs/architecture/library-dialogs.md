@@ -57,8 +57,8 @@ A row click highlights the row and previews it, read off the UI thread; Pick
 confirms (decided 2026-11-22). Pick and the preview follow the highlighted row
 only while the filter shows it. A file named by a uuid lists as `<name>.<ext>`.
 Pick on a symbol outside the row's library opens the copy confirm (below) in
-place of the list. A row of a library that is not open has no button of its
-own: Link without copying and Copy into are on that confirm.
+place of the list. A row of a library that is not open carries a "Library not open" tag and has
+no button of its own: Link without copying and Copy into are on that confirm.
 
 ### Copy into library confirm
 
@@ -120,3 +120,209 @@ the Messages panel.
 It is painted by `library_updates_overlay` via `collect_overlays`, which runs
 every frame; the builder's `library_updates.is_some()` guard is the only open
 check. The card itself is in `updates_dialog::view`.
+
+## Import Library dialog
+
+`crates/signex-app/src/library/import_dialog/` (mockup row 211, #3117–#3125),
+opened by File ▸ Import ▸ Library… (`import_library`, also in the command
+palette), by Import… in the Library Browser's LIBRARIES header, and by Import
+library… in a project's Project tab ▸ Libraries section (#3122). Opened from a
+project, Mount for all projects starts off and "This project" means that
+project (`ImportDialogState::project`), whether or not it is the active one;
+an open dialog stays as it is. The user's view of it is USER_GUIDE.md,
+"Importing a library" (#3125). It runs an installed library converter
+([LIBRARY_CONVERTER_CONTRACT.md](../LIBRARY_CONVERTER_CONTRACT.md)) through the
+engine in `crate::library_import`, in three steps under a stepper; the header
+note repeats the step ("Step 2 of 3 · Preview"). Handlers:
+`app/dispatch/library/import_dialog/`. It is a tool window (resizable), and
+`ModalId::LibraryImport` follows `import_dialog` like the other library
+dialogs.
+
+**Step 1, source and options.** Opening the dialog searches for converters on
+a worker (`discovery::discover`, answered from the session's cache when PATH
+and the candidates are unchanged). With none, an info notice gives the install
+hint, lists why candidates were set aside, and offers Look again; Next stays
+off. Signex ships no converter (contract §1), so the mockup's "Install
+converter…" is Look again. The source is several library files, or one
+database link file when a converter reads that kind (a Files / Database
+choice shows only when both are offered); the picker's filters are built from
+every converter's `describe` inputs, so no foreign extension is compiled in.
+Detected shows a chip per input kind the converter matched and "Read by
+<converter> <version>"; when several converters read every picked file, a
+chip per converter chooses one. A file no converter reads, or files no single
+converter reads together, keep Next off. A database input adds the Database
+override (passed as `--db`; empty means the link file's own). Name follows the
+first file's stem until typed; Location is `~/Signex/Libraries/<name>` and
+follows the name until changed by hand. Mount for all projects is on by
+default; off adds the library to the active project only, and with no project
+open it is forced on and greyed. Include 3D models (embedded) passes
+`--models include|skip`. The mockup's "Track with version control" switch is
+not built: every import is a git snapshot (see the 2026-11-26 snapshot row in
+DECISIONS.md).
+
+**Next** checks the folder on a worker (`import_dialog/target.rs`): absent or
+empty is accepted; a link, a file, or a folder that holds anything is refused
+with a banner and nothing runs, except a folder that holds an imported
+library.
+
+**Updating an import (#3123).** A folder with a `.snxlib` in a git repository
+with no uncommitted changes is offered as an update: a banner says what an
+update does (one new commit; only what the converter wrote is deleted or
+overwritten; parts the user added stay), warns when the library has commits
+that are not imports (`UpdateCheck::local_commits`), and offers Update this
+library; Next stays off until it is taken. Taking it runs the check again and
+the preview; the preview's button reads Update with N parts and runs
+`--update` over the folder. A library with no repository, one with
+uncommitted changes, and one with unsaved editors or documents in the app are
+refused with their own reasons and nothing runs; a part-number clash is the
+converter's own refusal (contract §5) and shows as its failure, with the
+library put back to its last import. Any edit of the sources, name or folder
+drops the offer. On step 3 the silence and Cancel lines say a stopped or
+cancelled update puts the library back to its last import, and a failed one
+says whether it was put back (`FolderAfter`).
+
+**What went wrong (#3124).** A picked file no installed converter reads
+shows a warning under Detected with how to get one, why converters were set
+aside (one too new for this Signex says which contract it speaks, from
+`describe`), and Look again. A failed dry run (step 2) or import (step 3)
+names a converter that ended without a result as having crashed or been
+stopped from outside, with its exit status; one that exited 1 with its own
+error as unable to convert the library, with that error; anything else in the
+engine's words (`library_import::error`). Under each, the last 12 non-blank
+lines of the converter's error output, in a mono box
+(`import_dialog::notices`). An import that exited 2 ends on its result card
+with an amber line counting what was dropped or not imported, and the loss
+report lists each.
+
+**Step 2, preview.** A new import runs the converter for real (no
+`--dry-run`) into a staging folder beside the target, `.<name>.signex-preview-<id>`
+in the target's parent, so the same file system (`RunMode::Stage`,
+`library_import::staging`, #3171; decided by Caner, DECISIONS.md
+2026-11-27). The run creates that folder (an existing one is refused, never
+adopted) and records whether the target was absent or empty. The dialog
+holds the result (`ImportDialogState::staged`) and draws it: a Parts tab
+with the part table (part number, symbol, footprint, up to two alternate
+footprints, first 200 rows, a filter) read on a worker through
+`LocalGitAdapter::open_to_read`, and for the selected part its symbol and
+footprint (the Components panel's `load_details`, `symbol_preview` and
+`FootprintPreview`; a chip per footprint switches to an alternate), its
+manufacturer and part number, suppliers and parameters
+(`import_dialog::parts`, handlers in `import_dialog/staged.rs`). Under the
+counts, a Report items tab keeps the report list: severity chips, filter,
+the list and the selected item's details. An update's preview is still a `--dry-run`
+into a temp folder (`signex-library-preview-<uuid>` under the system temp
+folder), report only, with the caption that the drawings can be looked at
+after the update. The amber strip counts what will be skipped. Back cancels
+a running preview. A failed preview is shown in the step, not as a notice.
+
+The staging folder is removed on Cancel, Back, a failed or cancelled run,
+the dialog's close, its window vanishing, and at quit
+(`discard_import_preview_then`, after the import run's wait), through the
+identity recorded when it was made and without following a link
+(`ClaimedOutput::discard`, `empty_dir`). A staged run that ends after a stop
+was asked for is discarded instead of shown. Going back to step 1 removes
+it, so changed options always preview again; Import also compares the
+dialog's request with the previewed one and previews again when they
+differ. Staging folders a crash left are swept on a worker when the dialog
+opens (the default library folder) and on Next (the chosen folder's
+parent): only folders named with the staging mark, last changed before the
+session started and at least an hour ago, emptied through their identity
+and never through a link (`staging::sweep_stale`). A preview's owner holds
+a lock on a file beside it (`.<name>.signex-preview-<id>.lock`,
+`library_import::preview_lock`; `flock` on Unix, `LockFileEx` on Windows,
+through std) from right after the folder is made until the preview is
+discarded, moved into place or dropped, and the system lets go of it when
+the process ends, a crash included. A sweep leaves a folder whose lock it
+cannot take, whatever its age, so another running Signex's preview stays;
+it removes the lock file with a folder whose owner is gone, and a lock
+file left without its folder. A preview without a lock file (an older
+build's, or a file system that could not make one) goes by age alone. An
+Import whose staging folder has gone meanwhile does not offer another try
+(#3234).
+
+**Import** checks the folder again. For a staged preview the job adopts it
+(`ImportJob::adopt`) instead of running the converter: just before the move
+it checks the target is still absent or the same empty folder (not a link
+or other reparse point). An absent target is the staging folder renamed; an
+empty one is kept as it is, with its permissions, and each staged entry is
+renamed into it, then the emptied staging folder removed (either way a copy
+then a synced copy and a removal across file systems; a whole copy counts
+as moved even when its source cannot be removed). No rename replaces what
+is at its destination (`library_import::place`: `renameat2` with
+`RENAME_NOREPLACE` on Linux, `renameatx_np` with `RENAME_EXCL` on macOS,
+`MoveFileExW` without `MOVEFILE_REPLACE_EXISTING` on Windows; elsewhere a
+check right before the rename), and the entries move relative to the held
+target (opened without following a link on Unix, held without sharing
+delete on Windows), so a link swapped in at its path is never written
+through. Renamed and copied entries and their folders are synced before the
+staging folder goes. A move that fails half way moves what it moved back
+and keeps the preview; when the move back fails too, the library is split:
+the dialog does not offer another try, the error names both folders, and
+the staging folder is kept, renamed to `.<name>.signex-split-<id>` (or
+marked with `.signex-split`) so no sweep removes it. The library is then
+committed and mounted as an import is. A target that was created or
+changed meanwhile is refused at either check; the dialog stays on step 2
+with the reason (`move_problem`) and the preview, for another try. Step 3
+reads "Moving the previewed library into place…" while it runs. An update
+runs over its folder under the library's write lock. A run that writes a new
+folder takes it through `library_import::output::claim_output`: it creates
+it with its parents, a dry run adopts an empty one as it is (a staged run
+refuses anything already there), and one that holds anything is refused
+before the converter starts. A failed or cancelled run removes only what it
+created: a folder it made and the parents it made while they are empty, or
+what it wrote into an adopted folder, which is kept. On Windows the run
+holds an adopted folder open until it ends, so it cannot be renamed or
+deleted meanwhile; a folder the run created (a staged preview's) is not
+held, since a hold would block its own removal and its rename into place,
+but its volume and file index are recorded and checked before it is
+removed, and an empty target is held while the staged entries move into
+it. The import's own Windows calls (`CreateFileW` for that hold and
+identity, `MoveFileExW` for the move) take the absolute path in
+extended-length form (`\\?\C:\…`, `\\?\UNC\server\share\…`;
+`library_import::long_path`), so a target near or past 260 characters,
+whose staging folder is 49 characters longer, stages, moves, is removed
+and is swept as any other, with long paths off machine-wide (#3234).
+Next waits ("The previous run is stopping…") while a preview left by
+Back or Close has not ended; its folder (a dry run's temp folder or a
+staging folder) is removed when it does.
+
+**Step 3, import.** For an update (a new import only moves its staged
+preview), the phase name with "done of total" and the percent, the bar,
+"Now: <item>" from the progress stream, every phase so far, and the
+silence rule (no event for 120 s stops the run). Cancel stops after the
+current item: an item is in flight while the last event is a `progress`
+naming one, and the run is stopped on the next event that is not a repeat of
+it; with no item in flight it stops at once. While it waits the button reads
+Stop now: a second Cancel (or Esc, or Close) stops the run at once, so a
+converter stuck on one item, silent, or never exiting is always stopped.
+Quitting kills a running converter's process group (its Job object on
+Windows, #3134). Esc and the close button cancel
+too while the import runs; the dialog stays until it has stopped, then says
+whether the folder was removed, with Back and Close.
+
+**Done: result and loss report (#3121).** A finished import stays on step 3
+("Step 3 of 3 · Done") with two tabs. Result is the result card: the library
+name ("imported" or "updated"), tiles for imported parts, approximated,
+dropped and skipped items, the library folder, where it was mounted (for all
+projects, for the project, "Mounting…" until that is settled, or not mounted
+when an open library has the same id), its history (the import commit, or
+that an unchanged update added none), the libraries its manifest `requires`
+(by name when open, by id when not), for an update the local-commits warning,
+and View loss report with the counts. Loss report is the
+report the run wrote (`import-report.json`), with the same severity chips and
+filter as step 2, grouped by severity (most severe first, each with what it
+means for the item) and then by code (most items first), each row the item's
+name in the source and the converter's message; at most 200 rows, with a
+caption when the filter leaves more. The footer has Save report…, which copies
+the library's `import-report.md` to a file the user picks (an atomic write;
+nothing is written until a file is picked), Open report (the `.md` in the
+system viewer), Close, and Open in Library Browser, on once the library is
+mounted. Model: `library::import_dialog::result`; handlers:
+`app/dispatch/library/import_dialog/report.rs`.
+
+**The stored report.** A right-click on a library in the Library Browser's
+LIBRARIES list opens a menu under it with View import report, which reads the
+library's `import-report.json` on a worker and opens the dialog on that loss
+report alone (no stepper; the header note names the library), or on why there
+is none. An open dialog stays as it is, as File ▸ Import ▸ Library… leaves it.
+The menu's open state is `LibraryState::import_menu`.

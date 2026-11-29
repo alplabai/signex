@@ -36,10 +36,10 @@ fn board() -> PcbBoard {
 
 fn context_with(view: &PcbLayerView, ui: LayersPanelUi) -> PanelContext {
     let (mut app, _boot) = Signex::new();
-    app.document_state.panel_ctx.pcb_layers =
+    app.document_view.panel_ctx.pcb_layers =
         PcbLayersPanel::new(&board(), view, app.ui_state.i18n.clone());
-    app.document_state.panel_ctx.pcb_layers_ui = ui;
-    app.document_state.panel_ctx.clone()
+    app.document_view.panel_ctx.pcb_layers_ui = ui;
+    app.document_view.panel_ctx.clone()
 }
 
 fn context(view: &PcbLayerView) -> PanelContext {
@@ -429,6 +429,9 @@ fn menu_open(view: &PcbLayerView) -> PanelContext {
 #[path = "menu_tests.rs"]
 mod menu;
 
+#[path = "controls_tests.rs"]
+mod controls;
+
 /// View From Bottom Side, now in the more menu (mockup row 103), flips the
 /// view and closes the menu (`app::handlers::pcb_layers_panel::tests`).
 #[test]
@@ -553,8 +556,16 @@ fn an_object_row_hides_and_fades_its_kind() {
         )),
         "{right:?}"
     );
-    // Rooms cannot be hidden yet: greyed, nothing sent.
-    assert!(left_of(&ctx, "Rooms").is_empty());
+    // #2693: the Rooms eye hides the rooms.
+    assert_eq!(
+        shown(&left_of(&ctx, "Rooms")),
+        shown(&[PanelMsg::PcbLayers(PcbViewMsg::ObjectVisibilitySet {
+            kind: Some(BoardObject::Rooms),
+            visible: false,
+        })])
+    );
+    // Coordinates cannot be hidden yet: greyed, nothing sent.
+    assert!(left_of(&ctx, "Coordinates").is_empty());
 }
 
 /// mockup row 103: Configuration is one labelled field above the sections, greyed
@@ -590,6 +601,28 @@ fn a_click_on_the_show_grid_caption_toggles_the_grid() {
     let ctx = context_with(&PcbLayerView::default(), options());
     let sent = messages_on_click(panel(&ctx), WINDOW, "Show Grid");
     assert_eq!(shown(&sent), shown(&[PanelMsg::ToggleGrid]));
+}
+
+/// Mockup row 194: General Settings carries the Orientation eye; it
+/// hides the tile, and on a hidden tile it shows it again.
+#[test]
+fn the_orientation_tile_eye_toggles_the_tile() {
+    let toggled = shown(&[PanelMsg::PcbLayers(
+        PcbViewMsg::OrientationTileVisibilityToggled,
+    )]);
+    let mut hidden = PcbLayerView::default();
+    hidden.toggle_orientation_tile();
+    for view in [PcbLayerView::default(), hidden] {
+        let ctx = context_with(&view, options());
+        let label = find(&texts(&ctx), "Orientation").bounds;
+        let sent = messages_along(&ctx, "Orientation", label.x + label.width, WINDOW.width);
+        assert_eq!(
+            shown(&sent),
+            toggled,
+            "tile shown: {}",
+            view.orientation_tile_visible()
+        );
+    }
 }
 
 /// mockup row 103: All Objects reads Mixed in the Transparency column while the
@@ -708,7 +741,7 @@ fn additional_options_are_closed_with_a_count_and_list_greyed_checkboxes() {
 #[test]
 fn the_empty_panel_says_a_board_is_needed() {
     let (app, _boot) = Signex::new();
-    let ctx = app.document_state.panel_ctx.clone();
+    let ctx = app.document_view.panel_ctx.clone();
     let texts = texts(&ctx);
     find(&texts, "Layers");
     find(&texts, "Open a board or a footprint to see its layers.");

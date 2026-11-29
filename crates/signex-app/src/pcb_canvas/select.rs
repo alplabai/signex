@@ -636,6 +636,10 @@ fn hidden_items(board: &PcbBoard, view: &PcbLayerView) -> HashSet<ItemRef> {
             });
         }
     }
+    // #2693: rooms the View Options hide are not picked.
+    if !view.shows_object(BoardObject::Rooms) {
+        hidden.extend(board.rooms.iter().map(|room| ItemRef::Room(room.uuid)));
+    }
     hidden
 }
 
@@ -1058,6 +1062,12 @@ mod tests {
             min_island_area: 0.0,
             remove_dead_islands: false,
             shelved: false,
+            unfilled: false,
+            corners: Default::default(),
+            corner_size: 0.0,
+            fill_mode: Default::default(),
+            hatch_width: 0.0,
+            hatch_gap: 0.0,
             unknown: Default::default(),
         }];
         let mut state = PcbSelectionState::default();

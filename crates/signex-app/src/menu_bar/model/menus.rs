@@ -2,12 +2,13 @@
 //! menu contract pinned by `testdata/menu_bar.golden.tsv`.
 
 use super::items::{
-    cmd, cmd_item, cmd_item_gated, cmd_item_gated_as, cmd_toggle, header, item, item_if,
-    item_if_command, item_named, panel_item, placeholder, submenu, unavailable, with_icon,
+    cmd, cmd_item, cmd_item_gated, cmd_item_gated_as, cmd_toggle, cmd_toggle_gated, header, item,
+    item_if, item_if_command, item_named, panel_item, submenu, unavailable, with_icon,
+    with_preview,
 };
 use super::{MenuEntry, MenuIcon, MenuMessage};
 use crate::app::command::enablement::{new_part_menu_enabled, remove_part_menu_enabled};
-use crate::app::pcb_tools::{BoardPlaceTool, ToolState};
+use crate::app::pcb_tools::BoardPlaceTool;
 use crate::app::update_pcb::PcbSyncLabel;
 use crate::menu_bar::{MenuContext, enabled};
 use crate::panels::PanelKind;
@@ -19,13 +20,15 @@ pub(super) fn file(ctx: &MenuContext) -> Vec<MenuEntry> {
     vec![
         cmd_item(ctx, cmd("new_document", "Mod+N")),
         // A board (#1312) or a sheet (#2232) for the open project, each
-        // through its setup dialog; greyed with no project.
+        // through its setup dialog, or a block diagram (mockup row 171);
+        // greyed with no project.
         submenu(
             ctx,
             menu_ids::MENU_FILE_NEW,
             vec![
                 cmd_item_gated(ctx, cmd("new_schematic_sheet", "")),
                 cmd_item_gated(ctx, cmd("new_pcb_document", "")),
+                cmd_item_gated(ctx, cmd("new_block_diagram", "")),
             ],
         ),
         cmd_item(ctx, cmd("open_document", "Mod+O")),
@@ -38,6 +41,8 @@ pub(super) fn file(ctx: &MenuContext) -> Vec<MenuEntry> {
         cmd_item_gated(ctx, cmd("save_document_as", "Mod+Shift+S")),
         // Greyed when nothing is unsaved; runs the shared Save All flow.
         cmd_item_gated(ctx, cmd("save_all", "Mod+Alt+S")),
+        // #2908: a copy of the project in a new folder; greyed with no project.
+        cmd_item_gated(ctx, cmd("save_project_as", "")),
         SEP,
         // No New Component row here: docs/MENU_BAR.md#file-library
         submenu(ctx, menu_ids::MENU_FILE_LIBRARY, library(ctx)),
@@ -51,6 +56,9 @@ pub(super) fn file(ctx: &MenuContext) -> Vec<MenuEntry> {
                     menu_ids::MENU_FILE_IMPORT_ALTIUM,
                     MenuMessage::ImportAltium,
                 ),
+                // #3117: a library made in another tool, through the
+                // Import Library dialog.
+                cmd_item(ctx, cmd("import_library", "")),
                 // #2410: a DXF drawing onto the board in view; greyed
                 // without one.
                 cmd_item_gated(ctx, cmd("import_dxf", "")),
@@ -133,6 +141,8 @@ fn export(ctx: &MenuContext) -> Vec<MenuEntry> {
         // The board and its parts as a STEP model (#2488); greyed without
         // a board in view.
         cmd_item_gated(ctx, cmd("export_board_step", "")),
+        // The project's Design Notebook as PDF (mockup row 202).
+        cmd_item_gated(ctx, cmd("export_notebook_pdf", "")),
     ]
 }
 
@@ -213,16 +223,51 @@ fn arrange(ctx: &MenuContext) -> Vec<MenuEntry> {
     ]
 }
 
+/// View with View ▸ Extensions, the installed extensions' panels, after the
+/// built-in panel rows (#2495). With no extension panel the menu is the
+/// built-in one, row for row.
 pub(super) fn view(ctx: &MenuContext) -> Vec<MenuEntry> {
+    let mut entries = view_built_in(ctx);
+    if ctx.extension_panels.is_empty() {
+        return entries;
+    }
+    let panels = ctx
+        .extension_panels
+        .iter()
+        .map(|&kind| {
+            panel_item(
+                ctx,
+                kind.title(),
+                PanelKind::Extension(kind),
+                MenuMessage::OpenExtensionPanel(kind),
+            )
+        })
+        .collect();
+    // Before the last separator, which ends the panel rows (the Window
+    // submenu follows it); found by value, not by its place from the end.
+    let at = entries
+        .iter()
+        .rposition(|entry| matches!(entry, MenuEntry::Separator))
+        .unwrap_or(entries.len());
+    entries.insert(at, submenu(ctx, ids::PANELS_LIST_GROUP_EXTENSIONS, panels));
+    entries
+}
+
+fn view_built_in(ctx: &MenuContext) -> Vec<MenuEntry> {
     vec![
         cmd_item_gated(ctx, cmd("zoom_in_at_cursor", "Ctrl+=")),
         cmd_item_gated(ctx, cmd("zoom_out_at_cursor", "Ctrl+-")),
         cmd_item_gated(ctx, cmd("zoom_to_fit", "Home")),
+        // Rotation 0°, Flip off, Fit (mockup row 194); no default key.
+        cmd_item_gated(ctx, cmd("home_view", "")),
         SEP,
         // Trunk spelling kept (not `Mod+`): the fallback is never shown while a keymap is active.
         cmd_item_gated(ctx, cmd("toggle_visible_grid", "Shift+Ctrl+G")),
         cmd_item_gated(ctx, cmd("next_grid", "")),
         cmd_item_gated(ctx, cmd("toggle_auto_focus", "F9")),
+        // Mockup row 197: the sheet's Notebook badges, on by default; greyed
+        // with no sheet in view.
+        cmd_toggle_gated(ctx, cmd("toggle_notebook_badges", "B"), ctx.notebook_badges),
         SEP,
         // The board view: greyed unless a PCB is open.
         cmd_item_gated(ctx, cmd("toggle_ratsnest", "")),
@@ -334,16 +379,23 @@ pub(super) fn place(ctx: &MenuContext) -> Vec<MenuEntry> {
 }
 
 /// Place on a board: the board placement tools, each running the command its
-/// PCB Active Bar button runs, or greyed with the reason the bar gives while
-/// the board editor cannot run it (one table, #2352, #2373), the Graphics
-/// submenu of drawings on non-copper layers (#2424), then Board Sketch,
-/// which draws the outline, cutouts and keepouts.
+/// PCB Active Bar button runs (one table, #2352, #2373, #2505), with the
+/// Dimension submenu of the dimension kinds after String (#2507), the
+/// Graphics submenu of drawings on non-copper layers (#2424), then Board
+/// Sketch, which draws the outline, cutouts and keepouts.
 fn board_place(ctx: &MenuContext) -> Vec<MenuEntry> {
-    let row = |tool: BoardPlaceTool| match tool.state() {
-        ToolState::Live(id) => cmd_item_gated(ctx, cmd(id, "")),
-        ToolState::Unavailable(reason) => placeholder(ctx, tool.name(), reason),
-    };
-    let mut rows: Vec<MenuEntry> = BoardPlaceTool::PLACE_MENU.into_iter().map(row).collect();
+    let row = |tool: BoardPlaceTool| cmd_item_gated(ctx, cmd(tool.command(), ""));
+    let mut rows: Vec<MenuEntry> = Vec::new();
+    for tool in BoardPlaceTool::PLACE_MENU {
+        rows.push(row(tool));
+        if tool == BoardPlaceTool::TextString {
+            let kinds = BoardPlaceTool::DIMENSION_MENU
+                .into_iter()
+                .map(row)
+                .collect();
+            rows.push(submenu(ctx, menu_ids::MENU_PLACE_DIMENSION, kinds));
+        }
+    }
     let graphics = BoardPlaceTool::GRAPHICS_MENU.into_iter().map(row).collect();
     rows.extend([
         submenu(ctx, menu_ids::MENU_PLACE_GRAPHICS, graphics),
@@ -475,6 +527,16 @@ pub(super) fn project(ctx: &MenuContext) -> Vec<MenuEntry> {
         // the board, gated like Update PCB.
         cmd_item_gated(ctx, cmd("compare_board_with_schematic", "")),
         SEP,
+        // Mockup rows 195 and 201: docs/MENU_BAR.md#project-design-notebook
+        submenu(
+            ctx,
+            menu_ids::MENU_PROJECT_DESIGN_NOTEBOOK,
+            vec![
+                cmd_item_gated(ctx, cmd("open_design_notebook", "")),
+                cmd_item_gated(ctx, cmd("generate_design_notebook", "")),
+            ],
+        ),
+        SEP,
         // Gated like Close Project: with no project there is no tab to open.
         item_if_command(
             ctx,
@@ -482,6 +544,9 @@ pub(super) fn project(ctx: &MenuContext) -> Vec<MenuEntry> {
             MenuMessage::OpenProjectOptions,
             ctx.commands.has_open_project,
         ),
+        // #1291 (mockup row 206): the project's checklist as a document tab;
+        // greyed with no project open.
+        cmd_item_gated(ctx, cmd("open_design_checklist", "")),
         SEP,
         item_if(
             ctx,
@@ -588,6 +653,8 @@ pub(super) fn tools(ctx: &MenuContext) -> Vec<MenuEntry> {
         // #2216: docs/MENU_BAR.md#tools-repour
         cmd_item_gated(ctx, cmd("repour_selected", "")),
         cmd_item_gated(ctx, cmd("repour_all", "")),
+        // #2506: docs/MENU_BAR.md#tools-repour
+        cmd_item_gated(ctx, cmd("unfill_selected", "")),
         // Mockup row 178: docs/MENU_BAR.md#tools-repour
         cmd_item_gated(ctx, cmd("polygon_manager", "")),
         SEP,
@@ -636,6 +703,9 @@ pub(super) fn tools(ctx: &MenuContext) -> Vec<MenuEntry> {
             remove_part_menu_enabled(&ctx.commands),
         ),
         SEP,
+        // The STEP model of the footprint being edited (#3132):
+        // docs/MENU_BAR.md#tools-attach-step-model
+        cmd_item_gated(ctx, cmd("footprint_attach_step", "")),
         // Opens the options of the library the active editor tab is in.
         item_if(
             ctx,
@@ -657,11 +727,19 @@ pub(super) fn tools(ctx: &MenuContext) -> Vec<MenuEntry> {
 /// View ▸ Window: the document panes of the main window (#2249) and the
 /// undocked document windows.
 fn window(ctx: &MenuContext) -> Vec<MenuEntry> {
+    let previews = &ctx.tile_previews;
+    let tile = |id, preview| with_preview(cmd_item_gated(ctx, cmd(id, "")), preview);
     vec![
-        // Untile is live while tiled: docs/MENU_BAR.md#window-tile
-        cmd_item_gated(ctx, cmd("tile_windows_horizontally", "")),
-        cmd_item_gated(ctx, cmd("tile_windows_vertically", "")),
+        // Untile is live while tiled: docs/MENU_BAR.md#window-tile. Each
+        // tile row previews its panes while hovered (mockup row 207).
+        tile("tile_windows_horizontally", previews.horizontal.as_ref()),
+        tile("tile_windows_vertically", previews.vertical.as_ref()),
+        tile("tile_windows_grid", previews.grid.as_ref()),
         cmd_item_gated(ctx, cmd("untile_documents", "")),
+        // Mockup row 207: docs/MENU_BAR.md#window-split
+        cmd_item_gated(ctx, cmd("split_pane_right", "")),
+        cmd_item_gated(ctx, cmd("split_pane_down", "")),
+        cmd_item_gated(ctx, cmd("open_second_view", "")),
         SEP,
         // Mockup row 166: docs/MENU_BAR.md#window-layouts
         submenu(ctx, menu_ids::MENU_WINDOW_LAYOUTS, layouts(ctx)),
@@ -697,6 +775,7 @@ fn layouts(ctx: &MenuContext) -> Vec<MenuEntry> {
                 },
                 checked: Some(layout.active),
                 icon: None,
+                preview: None,
             }));
         }
     }

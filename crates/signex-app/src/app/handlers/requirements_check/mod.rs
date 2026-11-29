@@ -8,7 +8,9 @@
 //! or for an agent. It changes nothing and says nothing in Messages. See
 //! `docs/CLI.md`, "Requirement checks".
 
-mod bom;
+pub(super) mod bom;
+mod bom_job;
+mod rails;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -49,7 +51,23 @@ impl Signex {
         project: &LoadedProject,
     ) -> impl FnOnce() -> (CheckReport, Option<(f64, f64)>) + Send + 'static {
         let data = &project.data;
-        let needs = Needs::of(&data.requirements);
+        let requirements = data.requirements.clone();
+        self.requirements_job_over(project, requirements, data.has_unreadable_requirements())
+    }
+
+    /// The check of `requirements` over `project`, as
+    /// `requirements_measured_check_job` runs the project's own list; the
+    /// design checklist (#1291) runs the requirements its items link to and
+    /// its own ERC and DRC checks this way. `unreadable_list` says the
+    /// project's stored list is not a list.
+    pub(crate) fn requirements_job_over(
+        &self,
+        project: &LoadedProject,
+        requirements: Vec<signex_types::project::RequirementEntry>,
+        unreadable_list: bool,
+    ) -> impl FnOnce() -> (CheckReport, Option<(f64, f64)>) + Send + 'static {
+        let data = &project.data;
+        let needs = Needs::of(&requirements);
         let confined = self.headless_answers().is_some() || self.agent.serving;
         let confine = confined.then(|| project.dir().to_path_buf());
         let board_path = board_path(project);
@@ -66,13 +84,14 @@ impl Signex {
         let boms = (needs.parts || needs.bom).then(|| self.requirements_bom_inputs(project));
         let base = Facts {
             project: project.path.display().to_string(),
-            requirements: data.requirements.clone(),
-            unreadable_list: data.has_unreadable_requirements(),
+            requirements,
+            unreadable_list,
             erc: None,
             drc: None,
             board: Board::NotListed,
             classes: data.net_classes.clone(),
             parts: None,
+            variant_parts: HashMap::new(),
             row_states: if needs.parts {
                 row_states(&self.library)
             } else {
@@ -84,6 +103,7 @@ impl Signex {
             } else {
                 Default::default()
             },
+            rails: data.rails(),
             warnings: Vec::new(),
         };
         move || {
@@ -99,9 +119,14 @@ impl Signex {
                     Ok(boms) => {
                         facts.warnings.extend(boms.warnings);
                         facts.parts = needs.parts.then_some(Ok(boms.parts));
+                        facts.variant_parts = boms.variant_parts;
                         facts.bom = needs.bom.then_some(Ok(boms.grouped));
                     }
                     Err(why) => {
+                        facts.variant_parts = signex_req::part_variants(&facts.requirements)
+                            .iter()
+                            .map(|name| (signex_req::variant_key(name), Err(why.clone())))
+                            .collect();
                         facts.parts = needs.parts.then(|| Err(why.clone()));
                         facts.bom = needs.bom.then_some(Err(why));
                     }
@@ -134,7 +159,7 @@ impl Signex {
 }
 
 /// The project's board file, when it lists one.
-fn board_path(project: &LoadedProject) -> Option<PathBuf> {
+pub(crate) fn board_path(project: &LoadedProject) -> Option<PathBuf> {
     let file = project.data.pcb_file.as_deref().map(str::trim)?;
     (!file.is_empty()).then(|| project.dir().join(file))
 }

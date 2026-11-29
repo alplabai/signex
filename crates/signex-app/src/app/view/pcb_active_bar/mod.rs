@@ -17,8 +17,8 @@ use iced::widget::{Space, column, container, row, stack, svg};
 use iced::{Element, Length, Widget as _};
 use signex_i18n::{I18n, ids, t};
 use signex_types::theme::{ThemeId, ThemeTokens};
-use signex_widgets::active_bar::{ActiveBarButton, ActiveBarIcon, ActiveBarItem, Metrics};
-use signex_widgets::active_bar_dropdown::{DropdownEntry, DropdownItem, MenuMetrics};
+use signex_widgets::active_bar::{ActiveBarButton, ActiveBarIcon, ActiveBarItem};
+use signex_widgets::active_bar_dropdown::{DropdownEntry, DropdownItem};
 
 use crate::active_bar::CustomFilterPreset;
 use crate::app::command::{CommandContext, is_enabled};
@@ -34,7 +34,11 @@ mod filter;
 mod groups;
 
 #[cfg(test)]
+mod extension_row_tests;
+#[cfg(test)]
 mod group_tests;
+#[cfg(test)]
+mod size_tests;
 #[cfg(test)]
 mod tests;
 
@@ -47,7 +51,7 @@ impl Signex {
             return Space::new().boxed();
         }
         let tid = self.ui_state.effective_theme_id();
-        let tokens = &self.document_state.panel_ctx.tokens;
+        let tokens = &self.document_view.panel_ctx.tokens;
         let open = self.interaction_state.pcb_bar_menu;
         let items = pcb_bar_items(
             tid,
@@ -56,8 +60,9 @@ impl Signex {
             &self.ui_state.pcb_bar_last_tools,
             self.main_window_board_tool(),
         );
-        let (offsets, bar_width) =
-            signex_widgets::active_bar::slot_offsets(&items, &Metrics::GRAPHITE);
+        let size = self.ui_state.active_bar_size;
+        let metrics = size.metrics();
+        let (offsets, bar_width) = signex_widgets::active_bar::slot_offsets(&items, &metrics);
         let anchor = open.and_then(|menu| {
             let slot = items.iter().position(|item| opens(item, menu))?;
             Some((menu, offsets[slot]))
@@ -67,12 +72,13 @@ impl Signex {
             .position(|item| opens(item, PcbBarMenu::Filter))
             .map(|slot| offsets[slot]);
         let bar = badge::with_filter_badge(
-            signex_widgets::active_bar::view(holding_right_release(items), tokens),
+            signex_widgets::active_bar::view(holding_right_release(items), tokens, &metrics),
             filter_x,
             badge::off_count(&self.ui_state.pcb_pick_filter),
             tokens,
             &self.ui_state.i18n,
-            &self.document_state.panel_ctx.ui_font_name,
+            &self.document_view.panel_ctx.ui_font_name,
+            size,
         );
         // Buttons take their own right press first. The rest of the bar
         // holds the release; with a dropdown open it counts as outside it.
@@ -101,20 +107,23 @@ impl Signex {
             presets: &self.ui_state.pcb_filter_presets,
             editing: self.ui_state.pcb_filter_preset_editing,
             last: &self.ui_state.pcb_bar_last_tools,
+            extensions: &self.extensions,
         };
         let entries = pcb_bar_menu_entries(menu, &self.ui_state.i18n, tokens, tid, &sources);
         // The Selection Filter's chip grid sizes itself, as on the schematic.
+        let menu_metrics = size.menu_metrics();
         let panel_width = (menu != PcbBarMenu::Filter).then(|| {
-            MenuMetrics::GRAPHITE.fitted_width(
+            menu_metrics.fitted_width(
                 &entries,
                 bar_width,
-                &self.document_state.panel_ctx.ui_font_name,
+                &self.document_view.panel_ctx.ui_font_name,
             )
         });
-        let panel = iced::widget::mouse_area(signex_widgets::active_bar_dropdown::view(
+        let panel = iced::widget::mouse_area(signex_widgets::active_bar_dropdown::view_sized(
             entries,
             tokens,
             panel_width,
+            &menu_metrics,
         ))
         .on_right_press(bar_message(PcbBarMsg::RightPressTaken));
         // The panel stays inside the bar's width, so the centred bar does not
@@ -124,7 +133,7 @@ impl Signex {
             .max(0.0);
         let bar_and_panel = column![
             bar,
-            Space::new().height(crate::active_bar::BAR_DROPDOWN_GAP_PX),
+            Space::new().height(size.px(crate::active_bar::BAR_DROPDOWN_GAP_PX)),
             row![Space::new().width(panel_x), panel],
         ]
         .width(bar_width);
@@ -331,7 +340,8 @@ const BAR_GROUPS: [&[PcbBarGroup]; 3] = [
 
 /// The bar icon of `tool`: the footprint editor's where one fits, the board
 /// tool glyphs for pad, via, dimension and keepout, the hatched area for the
-/// copper-area tools (mockup row 108).
+/// copper-area tools (mockup row 108), the mockup's route glyph for
+/// Interactive Routing (#3264).
 fn tool_icon(tool: BoardPlaceTool, tid: ThemeId) -> ActiveBarIcon {
     use BoardPlaceTool as T;
     let svg = ActiveBarIcon::Svg;
@@ -339,7 +349,7 @@ fn tool_icon(tool: BoardPlaceTool, tid: ThemeId) -> ActiveBarIcon {
         T::Component => svg(ic::icon_component(tid)),
         T::Pad => svg(ic::icon_pcb_pad(tid)),
         T::Via => svg(ic::icon_pcb_via(tid)),
-        T::InteractiveRouting => svg(ic::icon_wire(tid)),
+        T::InteractiveRouting => svg(ic::icon_pcb_route(tid)),
         T::DiffPairRouting => svg(ic::icon_pcb_diff_pair_route(tid)),
         T::QuickRoute => svg(ic::icon_pcb_quick_route(tid)),
         T::MultiRoute => svg(ic::icon_pcb_multi_route(tid)),
@@ -349,7 +359,7 @@ fn tool_icon(tool: BoardPlaceTool, tid: ThemeId) -> ActiveBarIcon {
             svg(ic::icon_pcb_copper_area(tid))
         }
         T::TextString => svg(ic::icon_text(tid)),
-        T::Dimension => svg(ic::icon_pcb_dimension(tid)),
+        T::Dimension(_) => svg(ic::icon_pcb_dimension(tid)),
         T::Keepout => svg(ic::icon_pcb_keepout(tid)),
         T::Room => ActiveBarIcon::Glyph("\u{2B1A}"),
         T::Line => svg(ic::icon_shape_line(tid)),
@@ -416,6 +426,8 @@ pub(in crate::app::view) struct MenuSources<'a> {
     pub editing: Option<usize>,
     /// The row each tool group used last, drawn current in its dropdown.
     pub last: &'a PcbBarLastTools,
+    /// The installed extensions, whose rows end a tool group's dropdown.
+    pub extensions: &'a crate::extension::ExtensionHost,
 }
 
 /// The rows of `menu`: each runs its command, labelled and greyed as its
@@ -432,7 +444,12 @@ pub(in crate::app::view) fn pcb_bar_menu_entries(
         PcbBarMenu::Filter => {
             return filter::entries(i18n, tokens, src.filter, src.presets, src.editing);
         }
-        PcbBarMenu::Group(group) => return groups::entries(group, i18n, tid, src.ctx, src.last),
+        PcbBarMenu::Group(group) => {
+            let mut entries = groups::entries(group, i18n, tid, src.ctx, src.last);
+            let extension_rows = src.extensions.active_bar_rows_of(group);
+            entries.extend(groups::extension_entries(extension_rows, i18n, src.ctx));
+            return entries;
+        }
         PcbBarMenu::Align | PcbBarMenu::Move | PcbBarMenu::View => {}
     }
     menu_commands(menu)

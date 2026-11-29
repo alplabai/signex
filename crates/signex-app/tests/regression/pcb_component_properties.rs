@@ -5,12 +5,13 @@
 //! drawn for one component, and its hover link lives in the panel state.
 
 use pcb_geom::{ClickMode, ItemRef};
-use signex_app::app::{EditMsg, FileMsg, Message, Signex, TabDocument};
+use signex_app::app::{EditMsg, FileMsg, Message, Signex};
 use signex_app::diagnostics;
 use signex_app::dock::DockMessage;
 use signex_app::panels::pcb_component::DESIGNATOR_FIELD;
 use signex_app::panels::{ComponentField, PanelMsg, PcbComponentFacts, PcbComponentMsg, Shared};
 use signex_app::pcb_canvas::PcbCanvasMsg;
+use signex_app::test_adapter::BoardEngines;
 use signex_engine::pcb::component::LocationField;
 use signex_engine::pcb::designators::FootprintTextField;
 use signex_types::format::SnxPcb;
@@ -41,6 +42,7 @@ fn pad(n: u128, x: f64) -> Pad {
         rotation: 0.0,
         layer_sizes: None,
         net_locked: false,
+        thermal: Default::default(),
         unknown: Default::default(),
         unknown_columns: Default::default(),
     }
@@ -137,10 +139,8 @@ fn send(app: &mut Signex, message: Message) {
 
 fn live(app: &Signex) -> PcbBoard {
     let docs = &app.document_state;
-    docs.tabs[docs.active_tab]
-        .cached_document
-        .as_ref()
-        .and_then(TabDocument::as_pcb)
+    docs.tab_board_engine(docs.active_tab)
+        .map(|engine| engine.board())
         .expect("a board is open")
         .clone()
 }
@@ -182,7 +182,7 @@ fn select_r2(app: &mut Signex) {
 }
 
 fn facts(app: &Signex) -> PcbComponentFacts {
-    app.document_state
+    app.document_view
         .panel_ctx
         .pcb_board
         .as_ref()
@@ -480,7 +480,7 @@ fn several_components_share_values_and_take_one_x_as_one_step() {
 fn a_parameter_edit_is_one_step() {
     let mut f = open_board();
     select_r2(&mut f.app);
-    f.app.document_state.panel_ctx.properties_tab = 1;
+    f.app.document_view.panel_ctx.properties_tab = 1;
     let edited = assert_one_step(&mut f, |f| {
         type_and_enter(f, ComponentField::Parameter("MPN".into()), "RC0805");
     });

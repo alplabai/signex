@@ -10,9 +10,9 @@ use crate::app::{Message, Signex};
 use crate::panels::{AnnotationPanelMsg, AnnotationPanelState};
 
 impl Signex {
-    /// The selected Bezier, dimension or table on the active sheet.
+    /// The selected Bezier, dimension, table or curve on the active sheet.
     fn selected_annotation(&self) -> Option<uuid::Uuid> {
-        let ctx = &self.document_state.panel_ctx;
+        let ctx = &self.document_view.panel_ctx;
         if ctx.selected_kind != Some(SelectedKind::Drawing) {
             return None;
         }
@@ -22,11 +22,15 @@ impl Signex {
             .document()
             .drawings
             .iter()
-            .any(|d| d.uuid() == id && d.needs_format_1_3())
+            .any(|d| d.uuid() == id && (d.needs_format_1_3() || d.needs_curve_format()))
             .then_some(id)
     }
 
     pub(crate) fn handle_annotation_panel(&mut self, msg: AnnotationPanelMsg) -> Task<Message> {
+        // Properties ▸ Image has its own handlers (#1116).
+        if let AnnotationPanelMsg::Image(msg) = msg {
+            return self.handle_image_panel(msg);
+        }
         if self.is_dimension_tool_form_shown() {
             return self.handle_dimension_tool_panel(msg);
         }
@@ -42,22 +46,22 @@ impl Signex {
                     }
                     None => None,
                 };
-                self.document_state.panel_ctx.annotation.draft = Some((id, field, text));
+                self.document_view.panel_ctx.annotation.draft = Some((id, field, text));
                 if let Some(edit) = edit {
                     self.apply_annotation_edit_to(id, &edit);
                 }
             }
             AnnotationPanelMsg::FieldSubmitted(field) => {
                 let ours = matches!(
-                    &self.document_state.panel_ctx.annotation.draft,
+                    &self.document_view.panel_ctx.annotation.draft,
                     Some((d, f, _)) if *d == id && *f == field
                 );
                 if ours {
-                    self.document_state.panel_ctx.annotation.draft = None;
+                    self.document_view.panel_ctx.annotation.draft = None;
                 }
             }
             AnnotationPanelMsg::Picked(edit) => {
-                self.document_state.panel_ctx.annotation.draft = None;
+                self.document_view.panel_ctx.annotation.draft = None;
                 self.apply_annotation_edit_to(id, &edit);
             }
             // Only the armed tool's form has this box.
@@ -68,6 +72,8 @@ impl Signex {
             AnnotationPanelMsg::CsvExportRequested => {
                 return self.dispatch_tables(TablesMsg::CsvExportRequested(id));
             }
+            // Routed above.
+            AnnotationPanelMsg::Image(_) => {}
         }
         Task::none()
     }
@@ -76,7 +82,7 @@ impl Signex {
     /// drawing stays selected, the active sheet's parts, and whether the
     /// selected table's part is gone.
     pub(crate) fn annotation_panel_state(&self) -> AnnotationPanelState {
-        let ctx = &self.document_state.panel_ctx;
+        let ctx = &self.document_view.panel_ctx;
         let dimension_tool = self.dimension_tool_form();
         // The armed tool's form types under the nil id.
         let draft = ctx.annotation.draft.clone().filter(|(id, _, _)| {
@@ -84,12 +90,14 @@ impl Signex {
         });
         let is_tool_paused_elsewhere = self.is_annotation_pause_of_another(None);
         let is_placement_form_idle = self.interaction_state.is_placement_form_idle();
+        let image = self.image_panel_state();
         let Some(engine) = self.document_state.active_engine() else {
             return AnnotationPanelState {
                 draft,
                 dimension_tool,
                 is_tool_paused_elsewhere,
                 is_placement_form_idle,
+                image,
                 ..AnnotationPanelState::default()
             };
         };
@@ -105,6 +113,7 @@ impl Signex {
             dimension_tool,
             is_tool_paused_elsewhere,
             is_placement_form_idle,
+            image,
         }
     }
 }

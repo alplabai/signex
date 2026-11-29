@@ -177,6 +177,9 @@ pub(super) const PLACEMENT: &[CommandMetadata] = &[
         flags: CommandFlags::GUI_MUTATES,
         ..CommandMetadata::DEFAULT
     },
+    // #1116: an image as a project asset. Without operands it asks for the
+    // file; the image lands on the cursor and one click places it as one
+    // undo step. No default key.
     CommandMetadata {
         id: "place_graphic",
         category: "place",
@@ -184,6 +187,20 @@ pub(super) const PLACEMENT: &[CommandMetadata] = &[
         menu_label: Some(command_ids::CMD_MENU_PLACE_GRAPHIC),
         group: CommandGroup::Schematic,
         enable: Enablement::RequiresDocument(DocumentKind::Schematic),
+        flags: CommandFlags::MUTATES,
+        operands: operands::PLACE_IMAGE,
+        ..CommandMetadata::DEFAULT
+    },
+    // #2505: Place ▸ Component on a board opens the part picker; the pick
+    // goes on the cursor and each click places it as one undo step. No
+    // default key.
+    CommandMetadata {
+        id: "place_board_component",
+        category: "place",
+        label: command_ids::CMD_PLACE_BOARD_COMPONENT,
+        menu_label: Some(command_ids::CMD_MENU_PLACE_BOARD_COMPONENT),
+        group: CommandGroup::Pcb,
+        enable: Enablement::RequiresDocument(DocumentKind::Pcb),
         flags: CommandFlags::GUI_MUTATES,
         ..CommandMetadata::DEFAULT
     },
@@ -220,6 +237,31 @@ pub(super) const PLACEMENT: &[CommandMetadata] = &[
         menu_label: Some(command_ids::CMD_MENU_SWAP_GATES),
         group: CommandGroup::Pcb,
         enable: Enablement::RequiresDocument(DocumentKind::Pcb),
+        flags: CommandFlags::MUTATES,
+        operands: super::operands::SWAP_GATES,
+        ..CommandMetadata::DEFAULT
+    },
+    // #1261: the same swaps started on the schematic. Only the sheet
+    // changes, one undo step; Update PCB carries the swap to the board. No
+    // default key.
+    CommandMetadata {
+        id: "swap_schematic_pins",
+        category: "modify",
+        label: command_ids::CMD_SWAP_SCHEMATIC_PINS,
+        menu_label: Some(command_ids::CMD_MENU_SWAP_SCHEMATIC_PINS),
+        group: CommandGroup::Schematic,
+        enable: Enablement::RequiresDocument(DocumentKind::Schematic),
+        flags: CommandFlags::MUTATES,
+        operands: super::operands::SWAP_PINS,
+        ..CommandMetadata::DEFAULT
+    },
+    CommandMetadata {
+        id: "swap_schematic_gates",
+        category: "modify",
+        label: command_ids::CMD_SWAP_SCHEMATIC_GATES,
+        menu_label: Some(command_ids::CMD_MENU_SWAP_SCHEMATIC_GATES),
+        group: CommandGroup::Schematic,
+        enable: Enablement::RequiresDocument(DocumentKind::Schematic),
         flags: CommandFlags::MUTATES,
         operands: super::operands::SWAP_GATES,
         ..CommandMetadata::DEFAULT

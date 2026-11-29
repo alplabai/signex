@@ -98,6 +98,8 @@ mod tests {
             own_edit_stamp: None,
             display: Default::default(),
             pricing: Default::default(),
+            alternate_supply: Default::default(),
+            provenance: Default::default(),
         });
         let mut browser = LibraryBrowserState::new(root.clone());
         browser.active_table = Some(TABLE.to_string());
@@ -105,7 +107,6 @@ mod tests {
         app.document_state.tabs.push(crate::app::TabInfo {
             title: "Status".into(),
             path: root.clone(),
-            cached_document: None,
             project_id: None,
             kind: crate::app::TabKind::LibraryBrowser(root.clone()),
         });

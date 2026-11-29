@@ -20,6 +20,9 @@ const RESULT_MIN: f32 = TS.body * 100.0 / 12.0;
 pub(super) const SEARCH_MIN: f32 = TS.body * 10.0;
 /// The search field's width in the mock, the most it takes.
 pub(super) const SEARCH_W: f32 = TS.body * 250.0 / 12.0;
+/// The document filter's width (#2692): room for a sheet's file name; a
+/// longer one ends in an ellipsis.
+pub(super) const DOCUMENT_W: f32 = TS.body * 12.0;
 
 /// Less than this over the width is float rounding, not overflow.
 const ROUNDING: f32 = 0.5;

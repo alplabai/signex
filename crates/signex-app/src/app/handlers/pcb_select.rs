@@ -13,6 +13,7 @@ use crate::canvas::CanvasEvent;
 use crate::pcb_canvas::{
     PcbCanvas, PcbCanvasMsg, PcbCarry, PcbSelectionState, board_after_move, board_without,
     board_without_text, carried_board, carried_text_board, followed_arcs, with_arcs_replaced,
+    with_stretched_tracks,
 };
 
 impl Signex {
@@ -51,13 +52,23 @@ impl Signex {
                 if let Some(arranged) = self.pcb_arrange_box_clicked(at) {
                     return Task::batch([arranged, self.close_context_menu_on_press()]);
                 }
-                if self.pcb_guide_place_clicked(at)
-                    || self.pcb_origin_place_clicked(at)
-                    || self.board_tool_clicked(at)
-                    || self.pcb_place_clicked(at)
+                if self.pcb_guide_place_clicked(at) || self.pcb_origin_place_clicked(at) {
+                    return self.close_context_menu_on_press();
+                }
+                if let Some(placed) = self.board_tool_click(at) {
+                    return Task::batch([placed, self.close_context_menu_on_press()]);
+                }
+                if self.pcb_place_clicked(at)
                     || self.pcb_paste_clicked(at)
                     || self.pcb_move_clicked(at, tolerance_mm)
                     || self.pcb_net_pick_clicked(at, tolerance_mm)
+                {
+                    return self.close_context_menu_on_press();
+                }
+                // A plain click on a room handle keeps the room selected:
+                // the handle is drawn over what lies under it (#2693).
+                if mode == pcb_geom::ClickMode::Replace
+                    && self.room_handle_at(at, tolerance_mm).is_some()
                 {
                     return self.close_context_menu_on_press();
                 }
@@ -69,6 +80,11 @@ impl Signex {
                 self.close_context_menu_on_press()
             }
             PcbCanvasMsg::DoubleClicked { at, tolerance_mm } => {
+                // A double-click on a room's corner handle removes the
+                // corner (#2693).
+                if self.room_corner_double_clicked(at, tolerance_mm) {
+                    return self.close_context_menu_on_press();
+                }
                 // The second click lands as a click; a shape with three
                 // corners then closes, as a right-click closes it.
                 let click = PcbCanvasMsg::Clicked {
@@ -142,12 +158,14 @@ impl Signex {
         self.interaction_state.pcb_origin_place = None;
         // And Arrange in Box waiting for its corners (#2409).
         self.interaction_state.pcb_arrange_box = None;
+        // And a room handle drag (#2693).
+        let reshaping = self.interaction_state.pcb_room_corner_drag.take().is_some();
         let carried = self.has_own_pcb_carry();
         if carried {
             self.interaction_state.pcb_carry = None;
             self.ui_state.command_replay.drop_pending_move();
         }
-        if self.interaction_state.pcb_selection.clear() || carried || unlit {
+        if self.interaction_state.pcb_selection.clear() || carried || unlit || reshaping {
             self.refresh_pcb_highlight();
         }
     }
@@ -212,6 +230,12 @@ impl Signex {
     /// Hand the canvas the copper to paint for the current selection, the
     /// preview of a drag or Move, and what a press grabs to drag (#2240).
     pub(crate) fn refresh_pcb_highlight(&mut self) {
+        // A highlight, route, drag or placement that starts or ends changes
+        // the nets the board keeps bright (#2514): the board is drawn again,
+        // and that comes back here with the scene in step.
+        if self.sync_board_net_focus() {
+            return;
+        }
         // The leg on the pointer is routed here, once per change, not per
         // repaint (#2389).
         self.update_router_preview();
@@ -372,23 +396,28 @@ fn sync_drag_preview(
             .arcs
             .retain(|arc| !arcs.iter().any(|ends| ends.arc == arc.uuid));
         let fills = pcb_geom::zone_fills(&rest);
-        let base = PcbSnapshot::from_board_with_view(&rest, view)
+        let mut base = PcbSnapshot::from_board_with_view(&rest, view)
             .with_designator_standard(standard)
             .with_zone_fills(&fills);
+        // The board under the carry keeps the nets in focus (#2514).
+        if let Some(shown) = canvas.active_renderer_snapshot() {
+            base.paint = base.paint.with_focus_of(&shown.paint);
+        }
         canvas.begin_drag_preview(carried.clone(), carry.leaves_tracks, following, base);
     }
     let following = canvas.drag_preview_following().to_vec();
     canvas.move_drag_preview(carry.delta, || {
         let arcs = followed_arcs(board, &carry.following_arcs(board), carry.delta);
-        let mut moved = carried_board(board, &carried, &following, carry.delta);
+        // A stretched track bends at its corner as the drop bends it (#2513).
+        let moved = carried_board(board, &carried, &following, carry.delta);
+        let mut moved = with_stretched_tracks(moved, board, carry, &following);
         moved.free.arcs = arcs.clone();
         let snapshot = carried_snapshot(&moved, view, standard);
         match ratsnest {
             Some((cache, path)) => {
-                let after = with_arcs_replaced(
-                    board_after_move(board, &carried, &following, carry.delta),
-                    &arcs,
-                );
+                let after = board_after_move(board, &carried, &following, carry.delta);
+                let after = with_stretched_tracks(after, board, carry, &following);
+                let after = with_arcs_replaced(after, &arcs);
                 let fills = pcb_geom::zone_fills(&after);
                 cache.apply_uncached(path, &after, &fills, snapshot)
             }

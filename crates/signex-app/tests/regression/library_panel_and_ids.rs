@@ -303,7 +303,11 @@ fn two_sources(
 fn land(app: &mut Signex, path: &Path, project_paths: &[PathBuf]) -> Result<(), String> {
     let prepared = signex_app::library::mount::prepare_mount(path).expect("prepare");
     app.library
-        .mount_prepared_among(prepared, project_paths)
+        .mount_prepared_among_with_drafts(
+            prepared,
+            project_paths,
+            &mut app.document_state.row_drafts,
+        )
         .map_err(|e| e.to_string())
 }
 
@@ -355,6 +359,74 @@ fn a_project_library_beats_a_global_copy_in_either_order() {
     assert_strong_wins(Source::Project, Source::Global, false);
 }
 
+/// The first row of `weak` opened as a Component row editor, clean.
+fn open_clean_row(
+    app: &Signex,
+    weak: &Path,
+) -> (
+    signex_app::library::state::EditorAddress,
+    signex_app::library::state::ComponentPreviewState,
+) {
+    let key = first_row(app, weak);
+    let address = signex_app::library::state::EditorAddress::new(
+        weak.to_path_buf(),
+        key.table.clone(),
+        key.row_id,
+    );
+    let row = app.library.library_at(weak).unwrap().tables[&key.table][0].clone();
+    let editor = signex_app::library::state::ComponentPreviewState::from_row(row);
+    (address, editor)
+}
+
+/// #2326 slice 4a (R2b characterization): a lower-ranked library whose only
+/// open row is clean is replaced, and its row editor goes with it.
+#[test]
+fn a_replacement_closes_a_library_whose_open_row_is_clean() {
+    let tmp = TempDir::new().unwrap();
+    let (mut app, strong, weak, project_paths) =
+        two_sources(&tmp, Source::Project, Source::Installed);
+    land(&mut app, &weak, &project_paths).expect("weak mounts first");
+    let (address, editor) = open_clean_row(&app, &weak);
+    app.open_row_editor(address.clone(), editor);
+
+    assert!(land(&mut app, &strong, &project_paths).is_ok());
+    assert!(app.library.library_at(&weak).is_none());
+    assert!(app.library.library_at(&strong).is_some());
+    assert!(
+        !app.document_state.row_drafts.contains_key(&address),
+        "the clean row closed with its library"
+    );
+}
+
+/// #2326 slice 4a (R2b characterization): text typed into a field that has
+/// not parsed yet is unsaved work (#2132) even with the draft clean, so the
+/// newcomer is refused and the typed text kept.
+#[test]
+fn a_replacement_never_drops_a_library_whose_row_holds_only_typed_text() {
+    let tmp = TempDir::new().unwrap();
+    let (mut app, strong, weak, project_paths) =
+        two_sources(&tmp, Source::Project, Source::Installed);
+    land(&mut app, &weak, &project_paths).expect("weak mounts first");
+    let (address, mut editor) = open_clean_row(&app, &weak);
+    editor
+        .gui
+        .params_edit_buf
+        .insert("tcr".into(), "1.2.3".into());
+    app.open_row_editor(address.clone(), editor);
+
+    assert!(land(&mut app, &strong, &project_paths).is_err());
+    assert!(app.library.library_at(&weak).is_some());
+    assert!(app.library.library_at(&strong).is_none());
+    assert!(!app.document_state.row_drafts[&address].dirty);
+    assert_eq!(
+        app.library.editors[&address]
+            .params_edit_buf
+            .get("tcr")
+            .map(String::as_str),
+        Some("1.2.3")
+    );
+}
+
 /// A lower-ranked library with unsaved editors is not closed under the
 /// user: the newcomer is refused instead.
 #[test]
@@ -367,17 +439,143 @@ fn a_replacement_never_drops_a_library_with_unsaved_edits() {
     let address =
         signex_app::library::state::EditorAddress::new(weak.clone(), key.table.clone(), key.row_id);
     let row = app.library.library_at(&weak).unwrap().tables[&key.table][0].clone();
-    let mut editor = signex_app::library::state::ComponentPreviewState::from_row(
-        weak.clone(),
-        key.table.clone(),
-        row,
-    );
-    editor.dirty = true;
-    app.library.editors.insert(address, editor);
+    let mut editor = signex_app::library::state::ComponentPreviewState::from_row(row);
+    editor.draft.dirty = true;
+    app.open_row_editor(address, editor);
 
     assert!(land(&mut app, &strong, &project_paths).is_err());
     assert!(app.library.library_at(&weak).is_some());
     assert!(app.library.library_at(&strong).is_none());
+}
+
+/// #2326 slice 4a (R2c characterization): the same id clash reached through
+/// the app's own Open Library, which is the path that has to hand the mount
+/// the open rows. An installed library outranks a global copy; a dirty row
+/// in the global copy refuses the newcomer.
+#[test]
+fn open_library_refuses_to_replace_a_library_with_a_dirty_row() {
+    let tmp = TempDir::new().unwrap();
+    let (mut app, strong, weak, project_paths) =
+        two_sources(&tmp, Source::Installed, Source::Global);
+    land(&mut app, &weak, &project_paths).expect("weak mounts first");
+    let (address, mut editor) = open_clean_row(&app, &weak);
+    editor.draft.dirty = true;
+    app.open_row_editor(address.clone(), editor);
+
+    settle(
+        &mut app,
+        Message::Library(LibraryMessage::OpenLibraryAt(Some(strong.clone()))),
+    );
+
+    assert!(app.library.library_at(&weak).is_some());
+    assert!(app.library.library_at(&strong).is_none());
+    assert!(
+        app.document_state.row_drafts[&address].dirty,
+        "the edit is kept"
+    );
+}
+
+/// #2326 slice 4a (R2c characterization): through Open Library, a global
+/// copy whose open row is clean is replaced and the row closes with it.
+#[test]
+fn open_library_replaces_a_library_whose_open_row_is_clean() {
+    let tmp = TempDir::new().unwrap();
+    let (mut app, strong, weak, project_paths) =
+        two_sources(&tmp, Source::Installed, Source::Global);
+    land(&mut app, &weak, &project_paths).expect("weak mounts first");
+    let (address, editor) = open_clean_row(&app, &weak);
+    app.open_row_editor(address.clone(), editor);
+
+    settle(
+        &mut app,
+        Message::Library(LibraryMessage::OpenLibraryAt(Some(strong.clone()))),
+    );
+
+    assert!(app.library.library_at(&weak).is_none());
+    assert!(app.library.library_at(&strong).is_some());
+    assert!(
+        !app.document_state.row_drafts.contains_key(&address),
+        "the clean row closed with its library"
+    );
+}
+
+/// #2326 slice 4a (R2c): the id clash reached through a mount prepared off
+/// the UI thread (opening the Library Browser), which lands in
+/// `handle_mount_finished`: a dirty row in the global copy refuses the
+/// installed newcomer.
+#[test]
+fn a_browser_mount_refuses_to_replace_a_library_with_a_dirty_row() {
+    let tmp = TempDir::new().unwrap();
+    let (mut app, strong, weak, project_paths) =
+        two_sources(&tmp, Source::Installed, Source::Global);
+    land(&mut app, &weak, &project_paths).expect("weak mounts first");
+    let (address, mut editor) = open_clean_row(&app, &weak);
+    editor.draft.dirty = true;
+    app.open_row_editor(address.clone(), editor);
+
+    settle(
+        &mut app,
+        Message::Library(LibraryMessage::OpenLibraryBrowser(strong.clone())),
+    );
+
+    assert!(app.library.library_at(&weak).is_some());
+    assert!(app.library.library_at(&strong).is_none());
+    assert!(
+        app.document_state.row_drafts[&address].dirty,
+        "the edit is kept"
+    );
+}
+
+/// #2326 slice 4a (R2c): through the off-thread mount, a global copy whose
+/// open row is clean is replaced and the row's draft leaves the core map.
+#[test]
+fn a_browser_mount_replaces_a_library_whose_open_row_is_clean() {
+    let tmp = TempDir::new().unwrap();
+    let (mut app, strong, weak, project_paths) =
+        two_sources(&tmp, Source::Installed, Source::Global);
+    land(&mut app, &weak, &project_paths).expect("weak mounts first");
+    let (address, editor) = open_clean_row(&app, &weak);
+    app.open_row_editor(address.clone(), editor);
+
+    settle(
+        &mut app,
+        Message::Library(LibraryMessage::OpenLibraryBrowser(strong.clone())),
+    );
+
+    assert!(app.library.library_at(&weak).is_none());
+    assert!(app.library.library_at(&strong).is_some());
+    assert!(
+        !app.document_state.row_drafts.contains_key(&address),
+        "the clean row closed with its library"
+    );
+}
+
+/// #2326 slice 4a (R2c): the id clash reached through the Components panel's
+/// Add Library: a dirty row in the global copy refuses the installed newcomer.
+#[test]
+fn a_components_panel_add_refuses_to_replace_a_library_with_a_dirty_row() {
+    let tmp = TempDir::new().unwrap();
+    let (mut app, strong, weak, project_paths) =
+        two_sources(&tmp, Source::Installed, Source::Global);
+    land(&mut app, &weak, &project_paths).expect("weak mounts first");
+    let (address, mut editor) = open_clean_row(&app, &weak);
+    editor.draft.dirty = true;
+    app.open_row_editor(address.clone(), editor);
+
+    settle(
+        &mut app,
+        Message::Library(LibraryMessage::ComponentsPanelAddLibraryAt {
+            source: signex_app::library::state::ComponentsMountSource::Installed,
+            path: Some(strong.clone()),
+        }),
+    );
+
+    assert!(app.library.library_at(&weak).is_some());
+    assert!(app.library.library_at(&strong).is_none());
+    assert!(
+        app.document_state.row_drafts[&address].dirty,
+        "the edit is kept"
+    );
 }
 
 /// A close under a running write only defers, so the stronger newcomer is

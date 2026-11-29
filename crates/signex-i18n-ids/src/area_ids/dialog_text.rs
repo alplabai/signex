@@ -158,6 +158,7 @@ define_ids! {
     DIALOG_SHORTCUTS_NO_MATCH_ALL = "dialog-shortcuts-no-match-all";
     DIALOG_SHORTCUTS_KEY_HINT = "dialog-shortcuts-key-hint";
     DIALOG_SHORTCUTS_EDIT_IN_PREFERENCES = "dialog-shortcuts-edit-in-preferences";
+    DIALOG_SHORTCUTS_KEY_SEPARATOR = "dialog-shortcuts-key-separator";
     DIALOG_TOUR_PAN = "dialog-tour-pan";
     DIALOG_TOUR_PAN_GESTURE = "dialog-tour-pan-gesture";
     DIALOG_TOUR_ZOOM = "dialog-tour-zoom";
@@ -179,6 +180,17 @@ define_ids! {
     DIALOG_PARAMETER_MANAGER_FOOTER_HINT = "dialog-parameter-manager-footer-hint";
     DIALOG_PARAMETER_MANAGER_CHANGED = "dialog-parameter-manager-changed";
     DIALOG_PARAMETER_MANAGER_REVERT_TIP = "dialog-parameter-manager-revert-tip";
+    DIALOG_PARAMETER_MANAGER_SUBTITLE_ALL = "dialog-parameter-manager-subtitle-all";
+    DIALOG_PARAMETER_MANAGER_NO_MATCH_BODY_ALL = "dialog-parameter-manager-no-match-body-all";
+    DIALOG_PARAMETER_MANAGER_CLOSED_SHEETS = "dialog-parameter-manager-closed-sheets";
+    DIALOG_PARAMETER_MANAGER_CLOSED_LISTED = "dialog-parameter-manager-closed-listed";
+    DIALOG_PARAMETER_MANAGER_CLOSED_READING = "dialog-parameter-manager-closed-reading";
+    DIALOG_PARAMETER_MANAGER_CLOSED_UNREAD = "dialog-parameter-manager-closed-unread";
+    DIALOG_PARAMETER_MANAGER_REFUSED_CLOSED = "dialog-parameter-manager-refused-closed";
+    DIALOG_PARAMETER_MANAGER_REFUSED_BUSY = "dialog-parameter-manager-refused-busy";
+    DIALOG_PARAMETER_MANAGER_REFUSED_READ_ONLY = "dialog-parameter-manager-refused-read-only";
+    DIALOG_PARAMETER_MANAGER_REFUSED_FAILED = "dialog-parameter-manager-refused-failed";
+    DIALOG_PARAMETER_MANAGER_CELL_REFUSED = "dialog-parameter-manager-cell-refused";
     DIALOG_MOVE_SELECTION_MOVE = "dialog-move-selection-move";
     DIALOG_MOVE_SELECTION_HELP = "dialog-move-selection-help";
     DIALOG_MOVE_SELECTION_HELP_OFF_GRID = "dialog-move-selection-help-off-grid";

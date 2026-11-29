@@ -1,7 +1,10 @@
-//! The operands a command takes besides its id (#1934): what a CLI or an agent
-//! can pass in place of a pointer click or a dialog answer. One naming
-//! convention, kept by a test over every catalog row (the app's
-//! `OPERAND_CONVENTION`).
+//! A command's operands besides its id (#1934), for a CLI or an agent, in one
+//! naming convention (`OPERAND_CONVENTION`); the notebook's are in `notebook`,
+//! a rich text note's in `rich_note`.
+mod notebook;
+pub use notebook::*;
+mod rich_note;
+pub use rich_note::*;
 
 /// The shape of one operand's value, as written in text.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -77,7 +80,7 @@ pub struct Operand {
     pub required: bool,
 }
 
-const fn required(name: &'static str, kind: OperandKind) -> Operand {
+pub(super) const fn required(name: &'static str, kind: OperandKind) -> Operand {
     Operand {
         name,
         kind,
@@ -85,7 +88,7 @@ const fn required(name: &'static str, kind: OperandKind) -> Operand {
     }
 }
 
-const fn optional(name: &'static str, kind: OperandKind) -> Operand {
+pub(super) const fn optional(name: &'static str, kind: OperandKind) -> Operand {
     Operand {
         name,
         kind,
@@ -261,15 +264,21 @@ pub const SYNC_SHEET_ENTRIES: &[Operand] = &[
 ];
 /// An absolute move of the placed object `id` (#2418): `at` is where its
 /// position goes (a part's origin, a wire's start, a sheet symbol's top-left).
+/// `keep_wires` (default true) and `wiring` (`auto`, `horizontal_first`,
+/// `vertical_first`, `straight`; default `auto`) say how wires follow (#2552).
 pub const OBJECT_POSITION: &[Operand] = &[
     required("id", OperandKind::Text),
     required("at", OperandKind::Point),
+    optional("keep_wires", OperandKind::Bool),
+    optional("wiring", OperandKind::Text),
     optional("document", OperandKind::Document),
 ];
-/// An absolute turn of the part or label `id`.
+/// An absolute turn of the part or label `id`. `keep_wires` (default true)
+/// says whether a part's wires follow, as for `OBJECT_POSITION`.
 pub const OBJECT_ROTATION: &[Operand] = &[
     required("id", OperandKind::Text),
     required("rotation", OperandKind::Angle),
+    optional("keep_wires", OperandKind::Bool),
     optional("document", OperandKind::Document),
 ];
 /// The width and height of the sheet symbol `id`, written `w,h` in mm.
@@ -286,12 +295,33 @@ pub const SYMBOL_PARAMETER: &[Operand] = &[
     optional("value", OperandKind::Text),
     optional("document", OperandKind::Document),
 ];
+/// `set_object_text` (#2953): `field` is `designator` or `value` of a placed
+/// part, or `text` of a label or a text note; a left-out `value` is empty.
+pub const OBJECT_TEXT: &[Operand] = &[
+    required("id", OperandKind::Text),
+    required("field", OperandKind::Text),
+    optional("value", OperandKind::Text),
+    optional("document", OperandKind::Document),
+];
 /// One sheet variable: its `name` and `value` (left out or empty: the
 /// variable stays, with no value), or `remove=true` to delete it.
 pub const SHEET_VARIABLE: &[Operand] = &[
     required("name", OperandKind::Text),
     optional("value", OperandKind::Text),
     optional("remove", OperandKind::Bool),
+    optional("document", OperandKind::Document),
+];
+/// The `format` (`plain` or `typst`) of the text note `id` (#1114).
+pub const TEXT_NOTE_FORMAT: &[Operand] = &[
+    required("id", OperandKind::Text),
+    required("format", OperandKind::Text),
+    optional("document", OperandKind::Document),
+];
+/// The placed part `id` made a net tie (`on=true`) or an ordinary part
+/// (`on=false`, #1277).
+pub const NET_TIE: &[Operand] = &[
+    required("id", OperandKind::Text),
+    required("on", OperandKind::Bool),
     optional("document", OperandKind::Document),
 ];
 /// The placed part `id` on the sheet `document` (#1667): named, since an
@@ -307,8 +337,19 @@ pub const PLACE_FILE: &[Operand] = &[
     required("at", OperandKind::Point),
     optional("document", OperandKind::Document),
 ];
+/// An image file `path` placed with its centre on `at` (#1116): the
+/// dialog's answer and the click. `width` is in mm (the height follows the
+/// aspect ratio); without it the image fills the sheet's free area.
+pub const PLACE_IMAGE: &[Operand] = &[
+    required("path", OperandKind::Path),
+    required("at", OperandKind::Point),
+    optional("width", OperandKind::Text),
+    optional("document", OperandKind::Document),
+];
 /// An open dialog's answer.
 pub const OPEN_PATH: &[Operand] = &[required("path", OperandKind::Path)];
+/// A folder, zip or file to read, or none (#2896: the Gerber Viewer).
+pub const OPTIONAL_PATH: &[Operand] = &[optional("path", OperandKind::Path)];
 /// A save dialog's answer; `overwrite` lets it replace an existing file.
 pub const SAVE_PATH: &[Operand] = &[
     required("path", OperandKind::Path),
@@ -316,28 +357,25 @@ pub const SAVE_PATH: &[Operand] = &[
 ];
 
 /// A new project from the dialog's choices (#2232): where, which profile
-/// and `key=value` overrides.
+/// and `key=value` overrides, and a project `template` of the library
+/// (#1283).
 pub const NEW_PROJECT: &[Operand] = &[
     required("name", OperandKind::Text),
     required("location", OperandKind::Path),
     optional("make_folder", OperandKind::Bool),
     optional("profile", OperandKind::Text),
     optional("overrides", OperandKind::Text),
+    optional("template", OperandKind::Text),
 ];
 
-/// Update PCB without the dialog (#1312): `apply=true` executes the rows
-/// ticked by default.
-pub const APPLY: &[Operand] = &[required("apply", OperandKind::Bool)];
-
-/// New PCB without the dialog (#2232): `profile` is `project` (the default,
-/// the project's own setup), a built-in token or a saved user profile.
-pub const NEW_PCB: &[Operand] = &[optional("profile", OperandKind::Text)];
-
 /// New Schematic without the dialog (#2232): `profile` as for `NEW_PCB`;
-/// `name` is the file stem in the project folder (default `Sheet<n>`).
+/// `name` is the file stem in the project folder (default `Sheet<n>`);
+/// `template` a sheet template kept in `scope` (#1283).
 pub const NEW_SCHEMATIC: &[Operand] = &[
     optional("profile", OperandKind::Text),
     optional("name", OperandKind::Text),
+    optional("template", OperandKind::Text),
+    optional("scope", OperandKind::Text),
 ];
 
 /// Turn the board view by `degrees` (90 when left out), clockwise positive
@@ -439,6 +477,35 @@ pub const TUNE_PAIR: &[Operand] = &[
     optional("net", OperandKind::Text),
 ];
 
+/// The width of a differential pair's tracks (#2585): `net` names either
+/// net of the pair (every track of both nets), else the selected tracks
+/// and the tracks coupled to them; `width` in mm.
+pub const SET_PAIR_WIDTH: &[Operand] = &[
+    required("document", OperandKind::Document),
+    optional("net", OperandKind::Text),
+    required("width", OperandKind::Text),
+];
+
+/// A length-matching group of the named board (#2797), made when the board
+/// has none of that `name`: `target` and `tolerance` in mm (both needed to
+/// make one), `topology` (`star`, `chain`, `fly_by`, `t`), `members` the
+/// net names, comma separated, and `rename` its new name.
+pub const LENGTH_GROUP: &[Operand] = &[
+    required("document", OperandKind::Document),
+    required("name", OperandKind::Text),
+    optional("rename", OperandKind::Text),
+    optional("target", OperandKind::Text),
+    optional("tolerance", OperandKind::Text),
+    optional("topology", OperandKind::Text),
+    optional("members", OperandKind::Text),
+];
+
+/// The length-matching group `name` of the named board (#2797).
+pub const REMOVE_LENGTH_GROUP: &[Operand] = &[
+    required("document", OperandKind::Document),
+    required("name", OperandKind::Text),
+];
+
 /// Colour the net under a point of the named document's sheet.
 pub const COLOR_NET: &[Operand] = &[
     required("at", OperandKind::Point),
@@ -451,20 +518,30 @@ pub const DOCUMENT: &[Operand] = &[required("document", OperandKind::Document)];
 /// A sheet edit that takes nothing but the sheet: the one in view, or the one
 /// `document` names (a CLI or an agent's edit list).
 pub const OPTIONAL_DOCUMENT: &[Operand] = &[optional("document", OperandKind::Document)];
+/// A dock panel by its layout key (`messages`, `properties`, ...) and what
+/// to do with it: `open`, `close`, `collapse` or `expand` (#2470).
+pub const DOCK_PANEL: &[Operand] = &[
+    required("panel", OperandKind::Text),
+    required("state", OperandKind::Text),
+];
 /// A board report written as CSV (#2404): which board, which report
-/// (`bom`, `netlist`, `net_length`, `components`) and the file.
+/// (`bom`, `netlist`, `net_length`, `components`) and the file, replaced
+/// only with `overwrite=true` (#2470).
 pub const BOARD_REPORT_EXPORT: &[Operand] = &[
     required("document", OperandKind::Document),
     required("kind", OperandKind::Text),
     required("path", OperandKind::Path),
+    optional("overwrite", OperandKind::Bool),
 ];
-/// A board printed to PDF (#2402): which board and the file; the rest
+/// A board printed to PDF (#2402): which board and the file (replaced only
+/// with `overwrite=true`, #2470); the rest
 /// defaults as the dialog opens. `layers` lists sets by id (`top`,
 /// `bottom`, `inner`, `mechanical`, `assembly_top`, `assembly_bottom`),
 /// `pages` is `per_set` or `composite`, `scale` is `fit` or `one_to_one`.
 pub const BOARD_PDF: &[Operand] = &[
     required("document", OperandKind::Document),
     required("path", OperandKind::Path),
+    optional("overwrite", OperandKind::Bool),
     optional("layers", OperandKind::Text),
     optional("pages", OperandKind::Text),
     optional("scale", OperandKind::Text),
@@ -497,6 +574,13 @@ pub const BOARD_STEP: &[Operand] = &[
     required("document", OperandKind::Document),
     required("path", OperandKind::Path),
     optional("schema", OperandKind::Text),
+];
+/// The pages of a schematic's project as PNG files (#1299): which sheet, the
+/// folder, and `dpi`, whole dots per inch from 36 to 1200 (300 if absent).
+pub const SHEET_PNG_EXPORT: &[Operand] = &[
+    required("document", OperandKind::Document),
+    required("path", OperandKind::Path),
+    optional("dpi", OperandKind::Text),
 ];
 /// `add_board_graphic` (#2424): a drawing of `kind` (`line`, `arc`,
 /// `circle`, `rectangle`, `text_frame`) on the board `document` names. A
@@ -537,7 +621,8 @@ pub const FOOTPRINT_TEXT_SET: &[Operand] = &[
 ];
 /// `swap_pins` (#2410): two pins of one component on the board `document`,
 /// as `pins` = `a,b` (pad numbers). The component is named by `ids` (its
-/// uuid) or by `designator`, exactly one of them (#2326).
+/// uuid) or by `designator`, exactly one of them (#2326). `swap_schematic_pins`
+/// (#1261) reads the same on a sheet: `ids` is a placed unit of the part.
 pub const SWAP_PINS: &[Operand] = &[
     required("document", OperandKind::Document),
     optional("ids", OperandKind::Targets),
@@ -613,12 +698,31 @@ pub const QUERY_PINS: &[Operand] = &[
     required("document", OperandKind::Document),
     required("designator", OperandKind::Text),
 ];
+/// `query_power_tree` (#1313): the power tree of the project the document
+/// belongs to, with the parts fitted in `variant` (a variant's name, or
+/// Base); without it, in the project's active variant.
+pub const QUERY_POWER_TREE: &[Operand] = &[
+    required("document", OperandKind::Document),
+    optional("variant", OperandKind::Text),
+];
+/// `bom_lines` (#1988): the BOM of the named sheet's project; `template` is
+/// a BOM template's text (`snxbomt/1`), `variant` a variant of the project
+/// or `Base`, `grouping` one of `grouped`, `ungrouped` and `flat`.
+pub const BOM_LINES: &[Operand] = &[
+    required("document", OperandKind::Document),
+    optional("template", OperandKind::Text),
+    optional("variant", OperandKind::Text),
+    optional("grouping", OperandKind::Text),
+];
 /// `check_erc` (#2199): ERC on the project of the named sheet, answered as a
 /// check report; `baseline` is an earlier answer's `run`.
 pub const CHECK_ERC: &[Operand] = &[
     required("document", OperandKind::Document),
     optional("baseline", OperandKind::Text),
 ];
+/// `toggle_live_erc` (#1288): the live ERC preference; without `enabled` it
+/// flips.
+pub const TOGGLE_LIVE_ERC: &[Operand] = &[optional("enabled", OperandKind::Bool)];
 /// `check_drc` (#2199): DRC on the named board, answered as a check report;
 /// `baseline` is an earlier answer's `run` on the same board.
 pub const CHECK_DRC: &[Operand] = &[
@@ -635,6 +739,18 @@ pub const CHECK_REQUIREMENTS: &[Operand] = &[
 /// Select Net and Highlight Net on a board (#2403): the net by name; without
 /// it, the net of the selection or of what is under the cursor.
 pub const BOARD_NET: &[Operand] = &[optional("net", OperandKind::Text)];
+/// `route_options` (#2719): the Interactive Routing options for the named
+/// board; each one given is set first. `conflict_mode` is `walkaround` or
+/// `push_and_shove`, `corner_mode` `90`, `45_start`, `45_end` or
+/// `any_angle`.
+pub const ROUTE_OPTIONS: &[Operand] = &[
+    required("document", OperandKind::Document),
+    optional("conflict_mode", OperandKind::Text),
+    optional("corner_mode", OperandKind::Text),
+    optional("width", OperandKind::Text),
+    optional("via_diameter", OperandKind::Text),
+    optional("via_hole", OperandKind::Text),
+];
 /// `measure_board` (#2403): point to point from `start` to `end`, or edge to
 /// edge between the two items `ids` names.
 pub const MEASURE_BOARD: &[Operand] = &[
@@ -667,6 +783,24 @@ pub const ASSIGN_NET_CLASS: &[Operand] = &[
 pub const SELECTION_FILTER_KINDS: &[Operand] = &[required("kinds", OperandKind::Text)];
 /// `apply_selection_filter_preset` (#2417): a saved preset, by its name.
 pub const SELECTION_FILTER_PRESET: &[Operand] = &[required("name", OperandKind::Text)];
+
+/// `keymap_assign` (#2495): give the command `command` (a catalog or an
+/// installed extension id) the key sequence `keys` in the custom keyboard
+/// profile `profile`; `context` is where it applies, by default the one
+/// editor the command acts in, else `global`.
+pub const KEYMAP_ASSIGN: &[Operand] = &[
+    required("command", OperandKind::Text),
+    required("keys", OperandKind::Text),
+    required("profile", OperandKind::Text),
+    optional("context", OperandKind::Text),
+];
+/// `keymap_clear` (#2495): take the key sequence `keys`, or every key, from
+/// `command` in the custom keyboard profile `profile`.
+pub const KEYMAP_CLEAR: &[Operand] = &[
+    required("command", OperandKind::Text),
+    required("profile", OperandKind::Text),
+    optional("keys", OperandKind::Text),
+];
 
 /// One finding of the named board's last DRC run, by its waiver key `id`
 /// (#2399).
@@ -765,7 +899,7 @@ pub const RULES_ONE: &[Operand] = &[
     required("id", OperandKind::Text),
 ];
 /// `rules_add`: a rule of `kind` (a rule target: clearance, track, via, hole,
-/// edge, silk, mask, paste, courtyard) with its limits.
+/// edge, silk, mask, paste, courtyard, component) with its limits.
 pub const RULES_ADD: &[Operand] = &[
     required("document", OperandKind::Document),
     required("kind", OperandKind::Text),
@@ -866,7 +1000,6 @@ pub const SET_BOARD_PANEL: &[Operand] = &[
     required("field", OperandKind::Text),
     required("value", OperandKind::Text),
 ];
-
 // The `project_*` commands (#1689-#1693): `document` is the project or any
 // of its documents.
 
@@ -892,6 +1025,25 @@ pub const PROJECT_ACTIVE_VARIANT: &[Operand] = &[
     required("document", OperandKind::Document),
     optional("name", OperandKind::Text),
 ];
+/// `project_set_default_variant` (#2949): a variant name; none, or `Base`,
+/// is Base.
+pub const PROJECT_DEFAULT_VARIANT: &[Operand] = &[
+    required("document", OperandKind::Document),
+    optional("name", OperandKind::Text),
+];
+/// `compare_variants` (#2949): the two sides, `from` (none is Base) and
+/// `to` (none is the active variant, or the first one while Base is).
+pub const COMPARE_VARIANTS: &[Operand] = &[
+    required("document", OperandKind::Document),
+    optional("from", OperandKind::Text),
+    optional("to", OperandKind::Text),
+];
+/// `variant_bom` (#2949): a variant name; none is the active variant,
+/// `Base` is Base.
+pub const VARIANT_BOM: &[Operand] = &[
+    required("document", OperandKind::Document),
+    optional("name", OperandKind::Text),
+];
 /// `project_move_library`: a library as the project stores its path, `up`
 /// or `down`.
 pub const PROJECT_MOVE_LIBRARY: &[Operand] = &[
@@ -902,6 +1054,12 @@ pub const PROJECT_MOVE_LIBRARY: &[Operand] = &[
 /// `project_set_annotate_undo`: `project` or `per_sheet`; none follows
 /// Preferences.
 pub const PROJECT_ANNOTATE_UNDO: &[Operand] = &[
+    required("document", OperandKind::Document),
+    optional("value", OperandKind::Text),
+];
+/// `project_set_annotate_numbering` (#1292): `continuous`, `page_hundreds`
+/// or `page_thousands`; none is continuous.
+pub const PROJECT_ANNOTATE_NUMBERING: &[Operand] = &[
     required("document", OperandKind::Document),
     optional("value", OperandKind::Text),
 ];
@@ -936,6 +1094,9 @@ pub const PROJECT_ENABLE_REQUIREMENT: &[Operand] = &[
     required("requirement", OperandKind::Text),
     required("on", OperandKind::Bool),
 ];
+// #1178: the Project tab's Fonts commands.
+mod fonts;
+pub use fonts::{PROJECT_ADD_FONT, PROJECT_FONT, PROJECT_FONT_LICENSE};
 
 /// `set_layer_stack` (#2401): the named board's whole stack, top to bottom,
 /// as JSON rows (`{"layers": [...]}` or the list); a copper row names the
@@ -986,3 +1147,51 @@ pub const SET_PAD_SHAPE: &[Operand] = &[
     optional("delta", OperandKind::Text),
     optional("corners", OperandKind::Text),
 ];
+/// `set_pour_thermal_relief` (#2580): polygon pours by uuid, the switch and
+/// the spoke width and air gap in mm; at least one of the three.
+pub const SET_POUR_THERMAL_RELIEF: &[Operand] = &[
+    required("document", OperandKind::Document),
+    required("ids", OperandKind::Targets),
+    optional("on", OperandKind::Bool),
+    optional("spoke_width", OperandKind::Text),
+    optional("air_gap", OperandKind::Text),
+];
+/// `set_pad_thermal_relief` (#2593): footprint pads by uuid; each of
+/// `air_gap` and `spoke_width` is `rule` or mm, `spokes` is `rule` or a count
+/// from 1 to 4; at least one of the three.
+pub const SET_PAD_THERMAL_RELIEF: &[Operand] = &[
+    required("document", OperandKind::Document),
+    required("ids", OperandKind::Targets),
+    optional("air_gap", OperandKind::Text),
+    optional("spoke_width", OperandKind::Text),
+    optional("spokes", OperandKind::Text),
+];
+/// `generate_block_diagram` (#2968): a block diagram of the project
+/// `document` names (the project, or one of its documents), written to
+/// `path`, the project's `<name>.snxblk` when left out; an existing file is
+/// replaced only with `overwrite=true`.
+pub const GENERATE_BLOCK_DIAGRAM: &[Operand] = &[
+    required("document", OperandKind::Document),
+    optional("path", OperandKind::Path),
+    optional("overwrite", OperandKind::Bool),
+];
+/// `regenerate_block_diagram` (#2968): the changes the project's hierarchy
+/// makes to the diagram at `path` (the project's `<name>.snxblk` when left
+/// out), listed; with `apply=true` also written. `unlink=skip` leaves a
+/// block whose sheet left the project as it is and lists it as skipped
+/// (mockup row 210); `unlink=apply` is the default.
+pub const REGENERATE_BLOCK_DIAGRAM: &[Operand] = &[
+    required("document", OperandKind::Document),
+    optional("path", OperandKind::Path),
+    optional("apply", OperandKind::Bool),
+    optional("unlink", OperandKind::Text),
+];
+
+mod board;
+mod pcb_sync;
+mod project;
+mod rooms;
+pub use board::*;
+pub use pcb_sync::*;
+pub use project::PROJECT_SET_RAIL;
+pub use rooms::{ARRANGE_ROOM, AUTO_PLACE, CREATE_ROOMS, PLACE_ROOM};

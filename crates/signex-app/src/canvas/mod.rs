@@ -30,11 +30,13 @@ mod graphite;
 pub mod grid;
 mod halo_cache;
 mod hit_cache;
+mod image_grip;
 mod input;
 pub(crate) mod middle_zoom;
 mod move_pick;
 mod net_highlight;
 pub(crate) mod pan_reuse;
+mod pane_camera;
 pub(crate) mod paper;
 pub(crate) mod pin_focus;
 pub mod placement_ghost;
@@ -121,6 +123,8 @@ pub struct CanvasState {
     wire_grip: Option<wire_grip::WireGrip>,
     /// Set while a drag holds one handle of a selected Bezier.
     bezier_drag: Option<bezier_grip::BezierDrag>,
+    /// Set while a drag holds one handle of a selected image (#1116).
+    image_drag: Option<image_grip::ImageDrag>,
     // ─── Double-click detection ───
     /// Timestamp of last left-click (for double-click detection).
     last_click_time: Option<std::time::Instant>,
@@ -138,6 +142,25 @@ pub type DesignatorsKey = (
     Option<(u64, u64)>,
     Option<signex_types::schematic::InstancePath>,
 );
+
+/// One sheet a part's fit is decided across: its path, its engine
+/// `(instance, revision)` and the placements the walk compiles it to.
+pub type FitSheetKey = (
+    std::path::PathBuf,
+    Option<(u64, u64)>,
+    Vec<signex_types::schematic::InstancePath>,
+);
+
+/// The inputs `CanvasSlot::not_fitted` is a function of: the designators'
+/// inputs, every sheet the fit is decided across, the active variant's name
+/// and the project's variant settings. `None` while "Cross out not-fitted
+/// parts" is off.
+pub type NotFittedKey = Option<(
+    DesignatorsKey,
+    Vec<FitSheetKey>,
+    String,
+    signex_types::project::VariantSettings,
+)>;
 
 /// Camera `(offset_x, offset_y, scale)` and paper colour (RGBA8) the
 /// background was built at.
@@ -266,6 +289,16 @@ pub struct CanvasSlot {
     /// instance and revision, shown placement); `refresh_canvas_designators`
     /// skips the recompute while it still matches (#1383).
     pub designators_key: Option<DesignatorsKey>,
+    /// The symbols drawn greyed and crossed out, not fitted (#1294). Set by
+    /// the app (`refresh_canvas_not_fitted`).
+    pub not_fitted: std::collections::HashSet<uuid::Uuid>,
+    /// What `not_fitted` was last computed from; `None` before the first
+    /// refresh.
+    pub not_fitted_key: Option<NotFittedKey>,
+    /// The values the project's active variant gives parts in place of their
+    /// own (#2948), by symbol uuid. Set by the app
+    /// (`refresh_all_variant_values`); drawn in place of `value`.
+    pub variant_values: signex_output::DrawnValueMap,
     /// ERC violations to highlight on the canvas — Altium-style marker
     /// dots + primary-item halos. Synced from `ui_state.erc_violations`
     /// after each ERC run so the overlay renders without the canvas
@@ -383,6 +416,9 @@ impl CanvasSlot {
             special_strings: None,
             designators: std::collections::HashMap::new(),
             designators_key: None,
+            not_fitted: std::collections::HashSet::new(),
+            not_fitted_key: None,
+            variant_values: std::collections::HashMap::new(),
             focused_pin: None,
             erc_markers: Vec::new(),
             pending_net_color: None,
@@ -639,6 +675,9 @@ pub struct CanvasViewPrefs<'a> {
     /// Full window width. The Active Bar is centred on the window, not on
     /// this canvas, so docked side panels do not move it.
     pub window_width: f32,
+    /// The Active bar size, which sizes the bar the right-click hit-test
+    /// measures.
+    pub active_bar_size: crate::active_bar::ActiveBarSize,
     /// The Active Bar took the last right press, so its release is not a
     /// canvas right-click.
     pub swallow_right_release: bool,
@@ -665,12 +704,17 @@ pub struct CanvasViewPrefs<'a> {
     pub power_port_pending: bool,
     /// The unions hidden on the sheet in view and their inks (mockup row 158).
     pub unions: crate::schematic_runtime::unions::UnionView<'a>,
-    /// The annotation flags of the sheet's design and their inks (mockup row 165).
-    pub annotation_flags: crate::schematic_runtime::annotation_flags::AnnotationFlagView<'a>,
+    /// The Notebook badges of the sheet's design and their inks (mockup row 197).
+    pub notebook_badges: crate::schematic_runtime::notebook_badges::NotebookBadgeView<'a>,
+    /// The compiled rich text notes (#1114, mockup row 203).
+    pub rich_notes: Option<&'a crate::schematic_runtime::rich_note::RichNoteRenders>,
     /// Device pixels per logical pixel in the window this canvas draws in
     /// (`UiState::device_px_per_logical_px`): the stroke floor and the
     /// hairline snap work on that grid (#1887).
     pub device_px_per_logical_px: f32,
+    /// The pictures of placed images read so far (#1116); `None` draws
+    /// every image as still loading.
+    pub image_cache: Option<&'a crate::app::images::ImageCache>,
 }
 
 impl CanvasViewPrefs<'_> {
@@ -682,6 +726,8 @@ impl CanvasViewPrefs<'_> {
             defaults: self.schematic_defaults,
             designator_standard: self.designator_standard,
             special_strings: None,
+            rich_notes: self.rich_notes,
+            variant_values: None,
         }
     }
 
@@ -739,6 +785,9 @@ impl<'a> SchematicCanvas<'a> {
             special_strings: self.slot.special_strings.as_ref(),
             defaults: self.prefs.schematic_defaults,
             designator_standard: self.prefs.designator_standard,
+            rich_notes: self.prefs.rich_notes,
+            not_fitted: Some(&self.slot.not_fitted),
+            variant_values: Some(&self.slot.variant_values),
         }
     }
 
@@ -1136,6 +1185,7 @@ mod tests {
             drag_wiring: Default::default(),
             current_tool: crate::app::Tool::Select,
             window_width: 1400.0,
+            active_bar_size: crate::active_bar::ActiveBarSize::Small,
             swallow_right_release: false,
             wire_color_overrides: overrides,
             wire_class_styles: class_styles,
@@ -1151,8 +1201,10 @@ mod tests {
                     &signex_types::theme::theme_tokens(signex_types::theme::ThemeId::GraphiteLight),
                 ),
             },
-            annotation_flags: Default::default(),
+            notebook_badges: Default::default(),
+            rich_notes: None,
             device_px_per_logical_px: 1.0,
+            image_cache: None,
         }
     }
 
@@ -1220,6 +1272,9 @@ mod tests {
             y: 10.0,
             severity: ErcMarkerSeverity::Error,
             net_level: false,
+            caption: None,
+            harness_entry: None,
+            sheet_entry: None,
         });
         let view = SchematicCanvas::new(&canvas, test_prefs(&overrides, &filters));
         assert!(view.selected.is_empty());

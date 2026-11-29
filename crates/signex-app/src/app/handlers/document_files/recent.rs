@@ -11,12 +11,17 @@ impl Signex {
     /// never enters the list.
     pub(super) fn record_recent_project(&mut self, path: &Path) -> iced::Task<Message> {
         self.ui_state.recent_projects.record(path);
+        // It just opened, so it is on disk: the newest entry is its spelling.
+        if let Some(opened) = self.ui_state.recent_projects.entries().first() {
+            self.ui_state.start_screen.missing_recent.remove(opened);
+        }
         self.persist_recent_projects()
     }
 
     /// A project was renamed or moved: its Open Recent entry (as the list
     /// spelled it, see `RecentProjects::spelling_of`) follows it, in place.
-    /// A pinned entry follows it too (#2305).
+    /// A pinned entry follows it too (#2305), and so do its "missing on disk"
+    /// mark, dropped, and its preview (#2696, #2694).
     pub(crate) fn replace_recent_project(&mut self, old: &Path, new: &Path) -> iced::Task<Message> {
         let pinned = self.replace_pinned_project(old, new);
         let recent = if self.ui_state.recent_projects.replace(old, new) {
@@ -24,17 +29,28 @@ impl Signex {
         } else {
             iced::Task::none()
         };
-        iced::Task::batch([recent, pinned])
+        let listed = crate::recent_projects::RecentProjects::spelling_of(new);
+        let missing = &mut self.ui_state.start_screen.missing_recent;
+        missing.remove(old);
+        missing.remove(&listed);
+        let preview = if self.is_listed_project(&listed) {
+            self.move_project_thumbnail(old, listed)
+        } else {
+            iced::Task::none()
+        };
+        iced::Task::batch([recent, pinned, preview])
     }
 
     /// The `Task` that writes the list, with its last-opened times, to
-    /// `prefs.json` off the UI thread (#1351).
-    fn persist_recent_projects(&self) -> iced::Task<Message> {
+    /// `prefs.json` off the UI thread (#1351), and prunes the previews of
+    /// the projects no longer listed (#2694).
+    pub(super) fn persist_recent_projects(&self) -> iced::Task<Message> {
         let entries: Vec<_> = self.ui_state.recent_projects.entries().to_vec();
         let opened = self.ui_state.recent_projects.opened_times().clone();
-        crate::fonts::background_pref_write("recent_projects", move || {
+        let write = crate::fonts::background_pref_write("recent_projects", move || {
             crate::fonts::write_recent_projects_and_times(&entries, &opened)
-        })
+        });
+        iced::Task::batch([write, self.prune_project_thumbnails()])
     }
 
     /// File ▸ Open Recent ▸ `<project>`. Reuses the File ▸ Open path for a
@@ -49,7 +65,7 @@ impl Signex {
         } else {
             iced::Task::none()
         };
-        self.document_state.error_notice = Some(crate::app::state::ErrorNotice::open(
+        self.document_view.error_notice = Some(crate::app::state::ErrorNotice::open(
             signex_i18n::Translatable::new(signex_i18n::ids::NOTICE_RECENT_GONE)
                 .arg("path", path.display().to_string()),
         ));

@@ -37,6 +37,7 @@ pub(in crate::app) fn main_window_title(i18n: &signex_i18n::I18n, dirty_count: u
 mod boot_tests;
 #[cfg(test)]
 mod chooser_subscription_tests;
+mod drag_events;
 #[cfg(test)]
 mod held_escape_subscription_tests;
 mod new;
@@ -63,7 +64,7 @@ impl Signex {
             // The dialog's own name, no application suffix: the notice
             // names itself, the rest read "Quit Signex", "Rename", ...
             if *modal == super::state::ModalId::ErrorNotice
-                && let Some(notice) = self.document_state.error_notice.as_ref()
+                && let Some(notice) = self.document_view.error_notice.as_ref()
             {
                 return notice.title_text(&self.ui_state.i18n);
             }
@@ -86,14 +87,19 @@ impl Signex {
             self.ui_state.windows.get(&id),
             Some(super::state::WindowKind::DetachedModal(_))
         ) {
-            let paper = crate::styles::ti(self.document_state.panel_ctx.tokens.paper);
+            let paper = crate::styles::ti(self.document_view.panel_ctx.tokens.paper);
             return Some(crate::styles::dialog_window_theme(&theme, paper));
         }
         Some(theme)
     }
 
+    /// The effective theme, carrying the saved Selected-option look for the
+    /// styles that see only the `Theme` (the same look as [`Self::tokens_for`]).
     fn resolve_theme(&self) -> Theme {
-        Self::id_to_iced_theme(self.ui_state.effective_theme_id())
+        crate::styles::selected_look::with_selected_look(
+            Self::id_to_iced_theme(self.ui_state.effective_theme_id()),
+            self.ui_state.selected_segment,
+        )
     }
 
     /// Map a ThemeId to an iced::Theme with a properly tuned palette.

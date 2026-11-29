@@ -3,7 +3,7 @@
 Signex's own licence is in [LICENSE](LICENSE) and [NOTICE](NOTICE). This file
 carries the NOTICE text of third-party components whose licence requires it to
 travel with Signex (Apache License, Version 2.0, section 4(d)). The full text
-of the Apache License, Version 2.0 is in [LICENSE-APACHE](LICENSE-APACHE).
+of the Apache License, Version 2.0 is in [LICENSES/Apache-2.0.txt](LICENSES/Apache-2.0.txt).
 
 ## solidcore 1.0.1
 
@@ -45,3 +45,39 @@ topology, typed ids, error values instead of status codes, explicit kernel
 state instead of a global context). Each ported Rust file names the upstream
 file(s) it derives from in its header.
 ```
+
+## typst-assets 0.15.1 fonts
+
+- Use: the fonts the Design Notebook compiles and exports its pages with,
+  embedded in `signex-notebook` (and so in the app and `signex-cli`).
+- Source: <https://crates.io/crates/typst-assets>
+- Licence: the crate is Apache-2.0; its fonts are licensed on their own terms,
+  each shipped in full in `licenses/fonts/` (from `crates/signex-notebook/fonts/`):
+  - Libertinus Serif: SIL Open Font License 1.1,
+    `OFL-LibertinusSerif.md`. Copyright © 2012-2024 The Libertinus Project
+    Authors, with Reserved Font Name "Linux Libertine", "Biolinum", "STIX Fonts".
+  - New Computer Modern (NewCM10, NewCMMath): GUST Font License 1.0,
+    `GUST-NewComputerModern.md`.
+  - DejaVu Sans Mono: the Bitstream Vera and Arev font licences,
+    `BitstreamVera-DejaVuSansMono.md`. Copyright (c) 2003 by Bitstream, Inc.;
+    Copyright (c) 2006 by Tavmjong Bah; DejaVu changes are in the public domain.
+
+## The Python runtime download (#2977)
+
+- Use: the Design Notebook's Python cells run in it. It is a separate
+  download (Install Python runtime…), never part of the Signex installer, and
+  carries the full licence text of each component below in its own
+  `licenses/` folder.
+- Components and licences:
+  - CPython 3.12: Python Software Foundation License Version 2.
+  - NumPy: BSD-3-Clause; the OpenBLAS and gfortran runtime libraries in its
+    wheel carry their own licences (BSD-3-Clause; GPL-3.0 with the GCC Runtime
+    Library Exception), shipped beside it.
+  - Matplotlib: the Matplotlib License (PSF-based); its bundled DejaVu fonts
+    carry the Bitstream Vera licence.
+  - pint: BSD-3-Clause.
+  - The cell worker (`crates/signex-cell-worker`), built with PyO3
+    (Apache-2.0 OR MIT), and on Linux landlock (MIT OR Apache-2.0) and
+    seccompiler (Apache-2.0).
+- Status: the licence review of the download is open (`license-review`); the
+  first published download is not in this build (its pin table is empty).

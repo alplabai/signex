@@ -41,7 +41,8 @@ pub(crate) fn keep_pages_after_boards(tabs: &mut Vec<TabInfo>, active: usize) ->
     // its kind per path.
     let is_board: fn(&TabKind) -> bool = |kind| matches!(kind, TabKind::Pcb);
     let active = keep_pages_after_owners(tabs, active, TabKind::is_layer_stack, is_board);
-    keep_pages_after_owners(tabs, active, TabKind::is_polygon_manager, is_board)
+    let active = keep_pages_after_owners(tabs, active, TabKind::is_polygon_manager, is_board);
+    keep_pages_after_owners(tabs, active, TabKind::is_length_matching, is_board)
 }
 
 /// Move any page tab (`is_page`) left of its owner's tab (`is_owner`, the
@@ -152,7 +153,6 @@ impl Signex {
             TabInfo {
                 title,
                 path: board,
-                cached_document: None,
                 project_id,
                 kind: page,
             },
@@ -227,7 +227,7 @@ impl Signex {
     }
 
     pub(crate) fn view_layer_stack_tab(&self) -> Element<'_, Message> {
-        crate::panels::layer_stack::view(&self.document_state.panel_ctx)
+        crate::panels::layer_stack::view(&self.document_view.panel_ctx)
             .map(|msg| Message::Dock(DockMessage::Panel(msg)))
             .boxed()
     }

@@ -88,8 +88,9 @@ impl Signex {
             );
             return Task::none();
         }
-        // The Gerber Viewer draws in the main window only (mockup row 193).
-        if tab.kind.is_gerber_viewer() {
+        // The Gerber Viewer (mockup row 193), an Export Job (mockup row 114)
+        // and a block diagram (mockup row 171) draw in the main window only.
+        if tab.kind.is_gerber_viewer() || tab.kind.is_output_job() || tab.kind.is_block_diagram() {
             self.ui_state.tab_dragging = None;
             return Task::none();
         }
@@ -187,15 +188,15 @@ impl Signex {
     /// panel in its home region — see `SecondaryWindowClosed` in
     /// dispatch/mod.rs.
     pub(crate) fn handle_detach_floating_panel(&mut self, idx: usize) -> Task<Message> {
-        let Some(fp) = self.document_state.dock.floating.get(idx) else {
+        let Some(fp) = self.document_view.dock.floating.get(idx) else {
             return Task::none();
         };
         let kind = fp.kind;
         let size = iced::Size::new(fp.width.max(420.0), fp.height.max(360.0));
-        self.document_state.dock.floating.remove(idx);
+        self.document_view.dock.floating.remove(idx);
         // The drag that detached it ends here and no DragEnd follows, so
         // its drop preview goes with it.
-        self.document_state.dock.drop_preview = None;
+        self.document_view.dock.drop_preview = None;
 
         let position = self.new_window_position(
             size,
@@ -235,6 +236,9 @@ impl Signex {
             ModalId::NetColorPalette => Some(Message::NetColor(NetColorMsg::Close)),
             ModalId::ParameterManager => {
                 Some(Message::ParameterManager(ParameterManagerMsg::Close))
+            }
+            ModalId::ParameterImport => {
+                Some(crate::app::parameter_io::ParameterIoMsg::PreviewCancelled.into())
             }
             ModalId::Preferences => Some(Message::Preferences(PreferencesMsg::Close)),
             ModalId::PrintPreview => Some(Message::PrintPreview(PrintPreviewMsg::Close)),
@@ -304,6 +308,9 @@ impl Signex {
                 crate::library::stock_copy::StockCopyMsg::Cancelled,
             ))),
             ModalId::LibraryUpdates => Some(Message::Library(LibraryMessage::LibraryUpdatesCancel)),
+            ModalId::LibraryImport => Some(Message::Library(crate::library::import_dialog::msg(
+                crate::library::import_dialog::ImportDialogMsg::Closed,
+            ))),
             ModalId::LibraryCloseConfirm => {
                 Some(Message::Library(LibraryMessage::CloseLibraryConfirm(
                     crate::library::messages::CloseLibraryChoice::Cancel,
@@ -480,6 +487,11 @@ pub(crate) fn modal_size(modal: ModalId) -> iced::Size {
             crate::app::handlers::editing_commands::net_color_palette::palette_window_height(0),
         ),
         ModalId::ParameterManager => iced::Size::new(900.0, 560.0),
+        // Authored at the 11 px base, so it follows the type scale.
+        ModalId::ParameterImport => iced::Size::new(
+            crate::styles::chrome_px(620.0),
+            crate::styles::chrome_px(460.0),
+        ),
         ModalId::Preferences => iced::Size::new(900.0, 620.0),
         // One size for the window and the fallback card (mockup row 21).
         ModalId::NewProject => {
@@ -515,6 +527,10 @@ pub(crate) fn modal_size(modal: ModalId) -> iced::Size {
         ModalId::LibraryCreateOptions => iced::Size::new(600.0, 310.0),
         ModalId::LibraryStockCopy => iced::Size::new(520.0, 301.0),
         ModalId::LibraryUpdates => iced::Size::new(800.0, 500.0),
+        ModalId::LibraryImport => iced::Size::new(
+            crate::library::import_dialog::CARD_W,
+            crate::library::import_dialog::CARD_H,
+        ),
         ModalId::LibraryCloseConfirm => iced::Size::new(500.0, 234.0),
         ModalId::LibraryDeleteConfirm => iced::Size::new(520.0, 100.0),
         ModalId::LibraryRecovery => iced::Size::new(560.0, 194.0),
@@ -559,6 +575,7 @@ pub(crate) fn modal_is_fixed(modal: ModalId) -> bool {
         | ModalId::MoveSelection
         | ModalId::NetColorPalette
         | ModalId::ParameterManager
+        | ModalId::ParameterImport
         | ModalId::Preferences
         | ModalId::FindReplace
         | ModalId::PrintPreview
@@ -568,7 +585,8 @@ pub(crate) fn modal_is_fixed(modal: ModalId) -> bool {
         | ModalId::PassiveCalculator
         | ModalId::FirstRunTour
         | ModalId::LibraryEditRow
-        | ModalId::LibraryUpdates => false,
+        | ModalId::LibraryUpdates
+        | ModalId::LibraryImport => false,
     }
 }
 

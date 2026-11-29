@@ -4,6 +4,7 @@
 use iced::widget::{Column, Space, column, container, row, scrollable, svg};
 use iced::{Alignment, Background, Border, Element, Length, Theme, Widget as _};
 use signex_i18n::{UserText, ids, t};
+use signex_widgets::command_press::CommandPress;
 use signex_widgets::text;
 
 use super::{
@@ -109,8 +110,21 @@ fn sheet_row<'a>(
     let tokens = &ctx.tokens;
     let res = resolve(tokens);
     let warn = ti(tokens.warning);
-    let ink = if r.is_stale { warn } else { ti(tokens.text) };
-    let muted = if r.is_stale { warn } else { res.ink3 };
+    // A selected row's text takes the `selected` inks. A stale row keeps its
+    // warning ink on the fill where it reads (4.5:1 as text, 3:1 for the
+    // dot), else takes `selected_ink` (#3245).
+    let on_fill = |min| crate::styles::tokens::status_on_selected(warn, tokens, min);
+    let stale_text = on_fill(crate::styles::tokens::MIN_TEXT_CONTRAST);
+    let (ink, muted, chevron_ink) = match (r.is_selected, r.is_stale) {
+        (true, true) => (stale_text, stale_text, res.selected_ink_muted),
+        (true, false) => (
+            res.selected_ink,
+            res.selected_ink_muted,
+            res.selected_ink_muted,
+        ),
+        (false, true) => (warn, warn, res.ink3),
+        (false, false) => (ti(tokens.text), res.ink3, res.ink3),
+    };
     let mono = crate::fonts::iced_font_for_family(crate::fonts::CHROME_MONO_FONT);
 
     let mut name = text(UserText::new(r.name.as_str()))
@@ -121,6 +135,9 @@ fn sheet_row<'a>(
         name = name.font(mono);
     }
     let mut label = row![name].spacing(SP.s).align_y(Alignment::Center);
+    if let Some(variant) = &r.not_fitted_in {
+        label = label.push(not_fitted_tag(ctx, variant));
+    }
     if let Some(caption) = &r.caption {
         label = label.push(
             container(
@@ -138,7 +155,7 @@ fn sheet_row<'a>(
 
     let lead: Element<'a, PanelMsg> = match r.kind {
         CompiledRowKind::Repeated { open } => {
-            signex_widgets::button(signex_widgets::chevron::chevron(open, TS.body, res.ink3))
+            signex_widgets::button(signex_widgets::chevron::chevron(open, TS.body, chevron_ink))
                 .padding(0)
                 .on_press(msg(CompiledDesignMsg::RowToggled(r.index)))
                 .style(crate::styles::menu_item(tokens))
@@ -147,7 +164,7 @@ fn sheet_row<'a>(
         _ if r.has_children => signex_widgets::button(signex_widgets::chevron::chevron(
             r.is_expanded,
             TS.body,
-            res.ink3,
+            chevron_ink,
         ))
         .padding(0)
         .on_press(msg(CompiledDesignMsg::RowExpanded(r.index)))
@@ -160,7 +177,9 @@ fn sheet_row<'a>(
         CompiledRowKind::Repeated { .. } => crate::icons::icon_dd_sheet_actions(ctx.theme_id),
         CompiledRowKind::Channel => crate::icons::icon_dd_device_sheet(ctx.theme_id),
     };
-    let dot: Element<'a, PanelMsg> = if r.is_stale {
+    let dot: Element<'a, PanelMsg> = if r.is_stale && r.is_selected {
+        stale_dot(on_fill(crate::styles::tokens::MIN_GLYPH_CONTRAST))
+    } else if r.is_stale {
         stale_dot(warn)
     } else {
         Space::new().width(DOT).height(Length::Shrink).boxed()
@@ -190,7 +209,7 @@ fn sheet_row<'a>(
     .align_y(Alignment::Center);
 
     let selected = r.is_selected;
-    let (soft, accent) = (res.accent_soft, ti(tokens.accent));
+    let (soft, accent) = (res.selected, ti(tokens.accent));
     let hover = ti(tokens.hover);
     let tip = (r.is_stale).then(|| {
         t!(
@@ -215,6 +234,12 @@ fn sheet_row<'a>(
                 ..iced::widget::button::Style::default()
             }
         });
+    // Ctrl+click (Cmd on macOS) opens the source sheet on Editor (#2658).
+    let button: Element<'a, PanelMsg> = CommandPress::new(
+        button.boxed(),
+        msg(CompiledDesignMsg::RowSourceClicked(r.index)),
+    )
+    .boxed();
     let body: Element<'a, PanelMsg> = match tip {
         Some(tip) => signex_widgets::tooltip(
             button,
@@ -224,7 +249,7 @@ fn sheet_row<'a>(
             signex_widgets::tooltip::Position::Bottom,
         )
         .boxed(),
-        None => button.boxed(),
+        None => Element::from(button),
     };
     if !selected {
         return body;
@@ -319,6 +344,27 @@ fn bar<'a>(accent: iced::Color) -> Element<'a, PanelMsg> {
             ..container::Style::default()
         })
         .boxed()
+}
+
+/// The neutral grey "Not fitted (Lite)" pill of a channel the active
+/// variant leaves out (#2662, mockup row 154): grey, so it never reads as
+/// the amber out-of-date state.
+fn not_fitted_tag<'a>(ctx: &PanelContext, variant: &str) -> Element<'a, PanelMsg> {
+    container(
+        text(t!(
+            ctx.i18n,
+            ids::PANELS_COMPILED_DESIGN_NOT_FITTED,
+            "variant" => variant
+        ))
+        .size(TS.caption)
+        .wrapping(iced::widget::text::Wrapping::None),
+    )
+    .padding([0.0, SP.s])
+    .style(crate::styles::pill(
+        &ctx.tokens,
+        crate::styles::PillTone::Neutral,
+    ))
+    .boxed()
 }
 
 /// The amber dot of a sheet changed since the compile.

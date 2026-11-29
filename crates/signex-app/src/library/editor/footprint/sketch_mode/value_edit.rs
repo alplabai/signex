@@ -49,8 +49,15 @@ pub enum SketchCanvasMsg {
     MenuClosed,
     /// Select constrained entities.
     ConstrainedEntitiesSelected(ConstraintId),
-    /// Show conflicts: select every entity of the conflict.
+    /// Show conflicts: select the entities of every constraint in the
+    /// conflict and frame them.
     ConflictsShown(ConstraintId),
+    /// Suppress (`suppressed`) or Unsuppress, from the menu or the
+    /// Properties constraint row (#2687).
+    SuppressionChanged {
+        constraint: ConstraintId,
+        suppressed: bool,
+    },
     /// Delete, from the menu or a Properties conflict row.
     ConstraintDeleted(ConstraintId),
     /// Make parameter, handed to the sketch parameters table.
@@ -64,8 +71,9 @@ pub enum SketchCanvasMsg {
 }
 
 /// Every constraint in conflict: the last solve's over-constrained set and
-/// the constraints the last rejected edit clashed with. The canvas badge,
-/// the menu's Show conflicts and its selection all read this one set.
+/// the constraints the last rejected edit clashed with. The canvas badge's
+/// place, the menu's Show conflicts and its selection all read this one
+/// set; the badge's number is [`crate::panels::conflict_count`] (#3242).
 pub fn conflicting_constraints(state: &FootprintEditorState) -> HashSet<ConstraintId> {
     state
         .last_solve
@@ -146,6 +154,23 @@ pub fn dimension_label(
         Err(_) => text.value_unresolved.clone(),
     };
     Some((name, value))
+}
+
+/// The label a dimension shows on the drawing, in the footprint and the
+/// board sketch alike (#3014): `name · value` when its target is exactly one
+/// parameter (`pitch · 0.65 mm`), else its value alone. `None` for a
+/// constraint that is not a dimension.
+pub fn dimension_label_text(
+    kind: &ConstraintKind,
+    sketch: &SketchData,
+    params: &HashMap<String, f64>,
+    text: &SketchCanvasText,
+) -> Option<String> {
+    let (name, value) = dimension_label(kind, sketch, params, text)?;
+    Some(match name {
+        Some(name) => format!("{name} · {value}"),
+        None => value,
+    })
 }
 
 /// A number as an edit starts from it: up to four decimals, trailing

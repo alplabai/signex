@@ -15,6 +15,7 @@ impl Signex {
         window_id: iced::window::Id,
     ) -> Element<'_, Message> {
         let document = &self.document_state;
+        let document_view = &self.document_view;
         let board_import_name = document.altium_import_running.as_ref().map(|run| {
             run.input
                 .file_name()
@@ -30,6 +31,11 @@ impl Signex {
             &self.interaction_state.canvas_for_window(window_id).selected
         };
         let activity = self.status_activity(window_id);
+        let focused_pin = if symbol.is_some() {
+            None
+        } else {
+            self.status_focused_pin(window_id)
+        };
         let bar = crate::status_bar::view(
             cursor_x,
             cursor_y,
@@ -40,7 +46,7 @@ impl Signex {
             self.status_tool(window_id),
             grid.size_mm,
             selected,
-            &document.panel_ctx.tokens,
+            &document_view.panel_ctx.tokens,
             document.inflight_git_commits.len(),
             board_import_name.as_deref(),
             activity.as_ref(),
@@ -52,11 +58,26 @@ impl Signex {
                 board: self.status_board(window_id),
                 no_document: self.status_shows_no_document(window_id),
                 missing_libraries: self.skipped_missing_libraries().len(),
+                missing_assets: if self.status_sheet_tab(window_id).is_some() {
+                    self.missing_asset_count()
+                } else {
+                    0
+                },
+                focused_pin,
             },
             &self.ui_state.i18n,
         );
         bar.map(move |req| Signex::status_bar_message(window_id, symbol.as_deref(), req))
             .boxed()
+    }
+
+    /// The pin a click picked on the part that is `window`'s whole selection
+    /// (#2998, mockup row 50): the pin the canvas highlights, by the same rule.
+    fn status_focused_pin(&self, window: iced::window::Id) -> Option<String> {
+        let canvas = self.interaction_state.canvas_for_window(window);
+        let (symbol, pin) = canvas.focused_pin.as_ref()?;
+        crate::canvas::pin_focus::is_sole_selected_symbol(&canvas.selected, *symbol)
+            .then(|| pin.clone())
     }
 
     /// Whether `window` shows no document: the Start screen (mockup row 1) or
@@ -138,7 +159,7 @@ impl Signex {
         let hotspot_key = ui
             .active_keymap
             .shortcut_label_for_id(crate::status_bar::HOTSPOTS_COMMAND);
-        let tokens = &self.document_state.panel_ctx.tokens;
+        let tokens = &self.document_view.panel_ctx.tokens;
         let card = crate::status_bar::grid_popover_view(
             &settings,
             &popover.hover,
@@ -239,7 +260,6 @@ mod tests {
         app.document_state.tabs.push(crate::app::TabInfo {
             title: "a.snxsch".into(),
             path: "a.snxsch".into(),
-            cached_document: None,
             project_id: None,
             kind: crate::app::TabKind::Schematic,
         });
@@ -269,7 +289,6 @@ mod tests {
         app.document_state.tabs.push(crate::app::TabInfo {
             title: "f".into(),
             path: path.clone(),
-            cached_document: None,
             project_id: None,
             kind: crate::app::TabKind::FootprintEditor(path.clone()),
         });
@@ -305,7 +324,6 @@ mod tests {
         app.document_state.tabs.push(crate::app::TabInfo {
             title: "a.snxsch".into(),
             path: "a.snxsch".into(),
-            cached_document: None,
             project_id: None,
             kind: crate::app::TabKind::Schematic,
         });
@@ -340,7 +358,7 @@ mod tests {
         let size = iced::Size::new(1400.0, 1400.0);
         app.ui_state.window_size = (size.width, size.height);
         open_footprint_tab(&mut app);
-        let tokens = &app.document_state.panel_ctx.tokens;
+        let tokens = &app.document_view.panel_ctx.tokens;
         let bar_h = crate::status_bar::status_bar_height(tokens);
         let card_bottom = size.height - bar_h - crate::status_bar::POPUP_GAP;
         // The click lands on the caret, inside the bar.
@@ -428,13 +446,13 @@ mod tests {
             PanelMsg::ToggleSnapHotspots,
         )));
         assert_eq!(app.ui_state.snap_hotspots, !hotspots);
-        assert_eq!(app.document_state.panel_ctx.snap_hotspots, !hotspots);
+        assert_eq!(app.document_view.panel_ctx.snap_hotspots, !hotspots);
 
         let _ = app.update(grid_popover_message(GridPopoverEvent::SettingChanged(
             PanelMsg::SetVisibleGridSize(5.08),
         )));
         assert!((app.ui_state.visible_grid_mm - 5.08).abs() < f32::EPSILON);
-        assert!((app.document_state.panel_ctx.visible_grid_mm - 5.08).abs() < f32::EPSILON);
+        assert!((app.document_view.panel_ctx.visible_grid_mm - 5.08).abs() < f32::EPSILON);
     }
 
     /// A hover on a Pitch row lights its callout through the popover state.
@@ -489,13 +507,9 @@ mod tests {
             ("a.snxsch", crate::app::TabKind::Schematic),
             ("b.snxpcb", crate::app::TabKind::Pcb),
         ] {
-            app.document_state.tabs.push(crate::app::TabInfo {
-                title: name.into(),
-                path: name.into(),
-                cached_document: None,
-                project_id: None,
-                kind,
-            });
+            app.document_state
+                .tabs
+                .push(crate::test_adapter::boardless_tab(name, name, kind));
         }
         app.document_state.active_tab = 0;
         let _ = app.update(right_click(window));
@@ -528,7 +542,6 @@ mod tests {
         app.document_state.tabs.push(crate::app::TabInfo {
             title: "a.snxsch".into(),
             path: path.clone(),
-            cached_document: None,
             project_id: None,
             kind: crate::app::TabKind::Schematic,
         });

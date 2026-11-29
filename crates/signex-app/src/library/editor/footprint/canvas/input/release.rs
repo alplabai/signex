@@ -19,6 +19,32 @@ use super::super::hit_test::{sketch_glyph_at, sketch_hit_other, sketch_snap};
 use super::super::{DragState, FootprintCanvas, FootprintCanvasState};
 
 impl FootprintCanvas<'_> {
+    /// A bare click (no drag) on a pad of a multi-pad selection: the press
+    /// kept the selection for a drag, so the click now selects that pad
+    /// alone (#2726). `None` when Ctrl/Cmd or Shift was held at the press,
+    /// which edited the selection then, even if the key is up by now.
+    pub(in crate::library::editor::footprint::canvas) fn released_on_group_pad(
+        &self,
+        drag: &DragState,
+    ) -> Option<canvas::Action<LibraryMessage>> {
+        let modifiers = drag.press_modifiers;
+        let pad_idx = drag.pad_idx;
+        let selected = self.state.selected_pad_indices();
+        if modifiers.command()
+            || modifiers.shift()
+            || selected.len() < 2
+            || !selected.contains(&pad_idx)
+        {
+            return None;
+        }
+        Some(canvas::Action::publish(LibraryMessage::EditorEvent {
+            library_path: self.address.library_path.clone(),
+            table: self.address.table.clone(),
+            row_id: self.address.row_id,
+            msg: EditorMsg::Footprint(FootprintEditorMsg::SelectPad(Some(pad_idx))),
+        }))
+    }
+
     /// A right-click that did not pan, in sketch mode with the Select tool
     /// (mockup row 188): on a constraint glyph or value it opens the constraint menu,
     /// on a pattern glyph or value the pattern menu, at the click. `None`
@@ -43,7 +69,12 @@ impl FootprintCanvas<'_> {
             GlyphTarget::Pattern(array) | GlyphTarget::PatternValue(array, _) => {
                 SketchCanvasMsg::PatternMenuOpened { array, x, y }
             }
-            GlyphTarget::Instance { .. } => return None,
+            // Right-click on an instance ring suppresses it, or restores it
+            // when it is suppressed (mockup row 221); the same toggle a left
+            // click makes, one undo step.
+            GlyphTarget::Instance { array, i, j } => {
+                SketchCanvasMsg::InstanceSuppressionToggled { array, i, j }
+            }
         };
         self.cache.clear();
         Some(canvas::Action::publish(self.sketch_canvas_event(msg)).and_capture())
@@ -260,34 +291,27 @@ impl FootprintCanvas<'_> {
         // each hit in/out; Shift unions; no modifier replaces.
         let cmd = cstate.current_modifiers.command();
         let shift = cstate.current_modifiers.shift();
-        let combined: Vec<usize> = if cmd || shift {
-            let mut acc: Vec<usize> = self.state.selected_pad.into_iter().collect();
-            acc.extend(self.state.selected_pads_extra.iter().copied());
-            if cmd {
-                for h in &hits {
-                    if let Some(p) = acc.iter().position(|i| i == h) {
-                        acc.remove(p);
-                    } else {
-                        acc.push(*h);
-                    }
-                }
-            } else {
-                for h in &hits {
-                    if !acc.contains(h) {
-                        acc.push(*h);
-                    }
-                }
-            }
-            acc
+        let mut pads: Vec<usize> = self.state.selected_pad.into_iter().collect();
+        pads.extend(self.state.selected_pads_extra.iter().copied());
+        let combined = combine_box_hits(pads, hits, cmd, shift);
+        // #3133: the graphics on other layers the box takes, combined the
+        // same way. A footprint with none keeps the plain pad selection.
+        let layer_hits = self.layer_graphics_in_box(mode, (x0, y0, x1, y1));
+        let msg = if layer_hits.is_empty() && self.state.selected_layer_graphics.is_empty() {
+            FootprintEditorMsg::SelectPads(combined)
         } else {
-            hits
+            let selected = self.state.selected_layer_graphics.clone();
+            FootprintEditorMsg::SelectBoxed {
+                pads: combined,
+                layer_graphics: combine_box_hits(selected, layer_hits, cmd, shift),
+            }
         };
         self.cache.clear();
         Some(canvas::Action::publish(LibraryMessage::EditorEvent {
             library_path: self.address.library_path.clone(),
             table: self.address.table.clone(),
             row_id: self.address.row_id,
-            msg: EditorMsg::Footprint(FootprintEditorMsg::SelectPads(combined)),
+            msg: EditorMsg::Footprint(msg),
         }))
     }
 
@@ -333,11 +357,15 @@ impl FootprintCanvas<'_> {
             Some(SketchInference::Off) | None if !snapped_off_point => snap_id,
             _ => None,
         };
+        // An armed centre pick never gets here: its press took the click
+        // (`try_centre_pick`).
         let msg = match self.state.active_tool {
-            SketchTool::Select => EditorMsg::Footprint(FootprintEditorMsg::SketchSelect {
-                id: select_id,
-                shift: false,
-            }),
+            SketchTool::Select => {
+                EditorMsg::Footprint(FootprintEditorMsg::SketchSelect {
+                    id: select_id,
+                    shift: false,
+                })
+            }
             // #361 — Drag Track End arms its endpoint grab on PRESS
             // (`try_drag_track_end_grab`); a release reaching here means
             // the press missed every line, so an un-moved empty click is
@@ -516,4 +544,27 @@ impl FootprintCanvas<'_> {
         }
         None
     }
+}
+
+/// A box selection's `hits` against the `selected` entries: Ctrl toggles
+/// each hit in or out, Shift adds them, no modifier replaces.
+fn combine_box_hits(
+    mut selected: Vec<usize>,
+    hits: Vec<usize>,
+    cmd: bool,
+    shift: bool,
+) -> Vec<usize> {
+    if !cmd && !shift {
+        return hits;
+    }
+    for h in hits {
+        match selected.iter().position(|i| *i == h) {
+            Some(p) if cmd => {
+                selected.remove(p);
+            }
+            Some(_) => {}
+            None => selected.push(h),
+        }
+    }
+    selected
 }

@@ -6,8 +6,6 @@ sketch-bake-errors = Why it does not bake
 # Heading of a footprint sketch's warnings: what the last bake left out,
 # tool clicks that were refused and solver notes.
 sketch-bake-warnings = Sketch warnings
-# One sketch warning; $warning is the warning's own text.
-sketch-bake-warning = { $warning }
 # Heading of the failed outline checks of a board sketch (mockup row 179d).
 sketch-bake-checks = Outline checks
 # Under the failed checks: they do not stop Bake.
@@ -41,6 +39,9 @@ sketch-bake-roles-pad-profile = Pad { $number } profile · { $edges ->
     [one] 1 edge
    *[other] { $edges } edges
 }
+# A board profile a pattern repeats (mockup row 179e): $profile is its row
+# name above, $count the items the bake writes, one per instance.
+sketch-bake-roles-pattern = { $profile } · pattern of { $count }
 sketch-bake-roles-empty = No closed profiles yet.
 sketch-bake-roles-mask = Solder mask: from the pad rule, no entity
 # $count is the number of centerlines.
@@ -70,10 +71,15 @@ sketch-bake-outcome-link-pad = Pad { $number } · { $source }
 sketch-bake-outcome-link-none = Pad { $number } · no sketch source
 # The layer colour legend over a footprint's bake preview (mockup row 190).
 sketch-bake-legend-top = Top
+sketch-bake-legend-bottom = Bottom
 sketch-bake-legend-paste = Paste
 sketch-bake-legend-mask = Mask
 sketch-bake-legend-silk = Silk
 sketch-bake-legend-courtyard = Courtyard
+sketch-bake-legend-bottom-paste = Bottom paste
+sketch-bake-legend-bottom-mask = Bottom mask
+sketch-bake-legend-bottom-silk = Bottom silk
+sketch-bake-legend-bottom-courtyard = Bottom courtyard
 # mockup row 190
 # The Pads ↔ Sketch section after Bake (mockup row 190): what the links are,
 # and the line shown until a pad is clicked.

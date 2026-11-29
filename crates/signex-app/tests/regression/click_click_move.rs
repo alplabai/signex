@@ -67,7 +67,6 @@ pub(super) fn app_with_wires(wires: Vec<Wire>) -> (Signex, PathBuf) {
     app.document_state.tabs.push(signex_app::app::TabInfo {
         title: "click-click-move".to_string(),
         path: path.clone(),
-        cached_document: None,
         project_id: None,
         kind: signex_app::app::TabKind::Schematic,
     });
@@ -287,7 +286,6 @@ fn switching_tabs_cancels_an_armed_or_floating_move() {
     app.document_state.tabs.push(signex_app::app::TabInfo {
         title: "b".to_string(),
         path: other,
-        cached_document: None,
         project_id: None,
         kind: signex_app::app::TabKind::Schematic,
     });
@@ -454,8 +452,11 @@ fn deliver(
                     &signex_types::theme::theme_tokens(signex_types::theme::ThemeId::GraphiteLight),
                 ),
             },
-            annotation_flags: Default::default(),
+            notebook_badges: Default::default(),
+            rich_notes: None,
             device_px_per_logical_px: signex_types::schematic::UNSCALED_DEVICE_PX_PER_LOGICAL_PX,
+            image_cache: None,
+            active_bar_size: Default::default(),
         };
         let view = SchematicCanvas::new(app.interaction_state.active_canvas(), prefs);
         view.update(state, &event, BOUNDS, mouse::Cursor::Available(at))

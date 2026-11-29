@@ -150,7 +150,7 @@ fn the_default_columns_fit_beside_the_sidebar() {
 
 /// Mockup row 112 and docs/DECISIONS.md (2026-11-19), on both Graphite
 /// themes: a flagged line takes the soft warning (or error) tint and its gutter the flag colour; a selected
-/// line takes the neutral selection fill, never the warning amber; a clean
+/// line takes the `selected` fill (#3245), never the warning amber; a clean
 /// line has no fill at rest and notes flag nothing.
 #[test]
 fn flagged_lines_are_tinted_and_selection_stays_neutral() {
@@ -176,10 +176,13 @@ fn flagged_lines_are_tinted_and_selection_stays_neutral() {
             Some(crate::styles::ti(t.error))
         );
 
-        let selection = crate::styles::ti(t.selection);
+        // #3245: the selected line takes the `selected` fill, never the
+        // amber and never the copper wash.
+        let selection = r.selected;
         assert_eq!(line_fill(&t, warn, true), Some(selection), "{id:?}");
         assert_eq!(line_fill(&t, None, true), Some(selection), "{id:?}");
         assert_ne!(Some(selection), line_fill(&t, warn, false), "{id:?}");
+        assert_ne!(selection, r.accent_soft, "{id:?}");
 
         assert_eq!(line_fill(&t, None, false), None);
         assert_eq!(line_fill(&t, Some(BomIssueSeverity::Info), false), None);

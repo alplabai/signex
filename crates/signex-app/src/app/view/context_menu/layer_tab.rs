@@ -107,7 +107,7 @@ fn live_row(
 }
 
 /// A flyout launcher: a click or the pointer opens `submenu`; while it is
-/// open the row is the selected row (accent-soft fill and ink), not
+/// open the row is the selected row (the `selected` fill and ink), not
 /// the active highlight.
 fn launcher(label: String, submenu: LayerTabSubmenu, open: bool) -> DropdownEntry<Message> {
     let opens = menu_msg(LayerTabMenuMsg::SubmenuOpened(submenu));
@@ -441,7 +441,7 @@ impl Signex {
             colours,
         };
         let i18n = &self.ui_state.i18n;
-        let panel_ctx = &self.document_state.panel_ctx;
+        let panel_ctx = &self.document_view.panel_ctx;
         let (tokens, font) = (&panel_ctx.tokens, &panel_ctx.ui_font_name);
         let look = TabMenuLook {
             theme: self.ui_state.effective_theme_id(),

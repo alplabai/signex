@@ -4,12 +4,19 @@ pub mod autosave;
 pub mod autosave_pcb;
 pub mod autosave_primitives;
 pub mod autosave_project;
+#[cfg(test)]
+mod autosave_project_tests;
 pub mod autosave_recovery;
+#[cfg(test)]
+mod autosave_repair_tests;
 pub mod autosave_row;
 pub(crate) mod board_3d;
+#[cfg(test)]
+mod board_3d_model_tests;
 mod board_3d_screenshot;
 pub(crate) mod board_net_classes;
 mod board_sketch;
+mod board_sketch_refusal;
 pub mod canvas;
 pub mod clipboard_workflows;
 pub(crate) mod command_log;
@@ -28,6 +35,12 @@ mod dialog_window;
 pub mod dock;
 pub mod document_files;
 mod document_identity;
+pub(crate) mod document_pane_actions;
+#[cfg(test)]
+mod document_pane_actions_tests;
+pub(crate) mod document_panes;
+#[cfg(test)]
+pub(crate) mod document_panes_tests;
 pub mod document_tabs;
 #[cfg(test)]
 mod document_tabs_tests;
@@ -37,9 +50,13 @@ pub mod editing_commands;
 pub mod erc;
 pub mod find_replace;
 pub mod find_similar;
+mod footprint_layer_notice;
+#[cfg(test)]
+mod footprint_select_all_tests;
 pub(crate) mod grid_snap_popover;
 mod intro_wrap;
 pub(in crate::app) mod keymap_mod_prompt;
+pub(crate) mod length_matching;
 pub mod library_drift;
 pub mod library_footprint_choice;
 pub mod library_place;
@@ -51,14 +68,23 @@ pub(crate) mod modal_sizing;
 pub mod native_menu;
 pub mod net_nav;
 mod object_list;
+mod object_list_edit;
 mod pan_zoom_bench;
+pub(crate) mod pane_views;
+#[cfg(test)]
+mod pane_views_tests;
+mod parameter_closed_sheets;
 pub mod parameter_manager;
 pub mod paste;
 pub mod pcb_drc;
+pub(crate) mod pcb_drc_bodies;
 mod pcb_drc_check;
+pub(crate) mod pcb_drc_fix;
 mod pcb_drc_results;
 #[cfg(test)]
 mod pcb_drc_results_tests;
+#[cfg(test)]
+mod pcb_drc_room_tests;
 pub(crate) mod pcb_dxf_import;
 pub(crate) mod pcb_dxf_sketch;
 pub(crate) use pcb_drc_check::DRC_CHECK;
@@ -66,6 +92,9 @@ pub(crate) use pcb_drc_check::LOOSE_BOARD_WARNING;
 pub(crate) use pcb_drc_results::DrcWaiverText;
 #[cfg(test)]
 mod held_rotate_window_tests;
+mod home_view;
+#[cfg(test)]
+mod home_view_tests;
 mod pcb_align;
 mod pcb_board_options;
 mod pcb_board_panel;
@@ -90,6 +119,11 @@ mod pcb_item_move_tests;
 pub(crate) mod pcb_layer_stack;
 pub(crate) mod pcb_layer_strip;
 mod pcb_layers_panel;
+mod pcb_net_focus;
+#[cfg(test)]
+mod pcb_net_focus_tests;
+#[cfg(test)]
+mod pcb_net_focus_window_tests;
 mod pcb_nets_panel;
 #[cfg(test)]
 mod pcb_nets_panel_tests;
@@ -120,10 +154,13 @@ pub(crate) mod pcb_tool;
 pub(crate) mod pcb_tune;
 #[cfg(test)]
 mod pcb_tune_tests;
+#[cfg(test)]
+mod pcb_unselected_drag_tests;
 mod pcb_via_move;
 #[cfg(test)]
 mod pcb_via_move_tests;
 pub mod pcb_view;
+mod pcb_view_persist;
 pub mod pcb_view_rotation;
 pub mod placed_part;
 pub(crate) mod placement_extras;
@@ -135,6 +172,8 @@ mod project_fs;
 mod repeat_placement;
 mod requirements_check;
 pub(crate) use requirements_check::REQUIREMENTS_CHECK;
+pub(crate) use requirements_check::board_path as project_board_path;
+pub(crate) use requirements_check::bom::{BomInputs, project_boms};
 pub mod selection_transform;
 pub mod selection_workflow;
 pub mod window_controls;
@@ -142,3 +181,5 @@ pub mod window_geometry_events;
 pub mod window_placement;
 pub mod window_tiling;
 pub(crate) mod workspace_layouts;
+#[cfg(test)]
+mod workspace_layouts_undo_tests;

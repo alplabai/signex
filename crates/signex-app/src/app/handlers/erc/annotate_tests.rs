@@ -144,14 +144,14 @@ fn a_locked_unannotated_unit_keeps_its_siblings_unannotated() {
 fn make_child_newer_minor(dir: &std::path::Path) -> String {
     let path = dir.join("z_child.snxsch");
     let text = std::fs::read_to_string(&path).expect("child on disk");
-    let newer = text.replacen("format = \"snxsch/1.1\"", "format = \"snxsch/1.7\"", 1);
+    let newer = text.replacen("format = \"snxsch/1.1\"", "format = \"snxsch/1.9\"", 1);
     assert_ne!(newer, text, "fixture must carry the newer token");
     std::fs::write(&path, &newer).expect("write newer child");
     newer
 }
 
 pub(super) fn notice_detail(app: &Signex) -> String {
-    app.document_state
+    app.document_view
         .error_notice
         .as_ref()
         .map(|n| n.detail.render_en_us())
@@ -272,7 +272,6 @@ fn undocked_slot_stale_after_annotate_heals_on_the_next_narrow_edit() {
     app.document_state.tabs.push(crate::app::TabInfo {
         title: "z_child".into(),
         path: child_path.clone(),
-        cached_document: None,
         project_id: None,
         kind: crate::app::TabKind::Schematic,
     });
@@ -385,7 +384,6 @@ fn open_and_check_recovery(app: &mut Signex, path: &std::path::Path) {
     app.document_state.tabs.push(crate::app::TabInfo {
         title: "z_child".into(),
         path: path.to_path_buf(),
-        cached_document: None,
         project_id: None,
         kind: crate::app::TabKind::Schematic,
     });

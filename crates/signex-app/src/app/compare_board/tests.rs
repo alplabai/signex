@@ -52,13 +52,39 @@ fn a_read_error_reaches_messages_and_the_dialog() {
     );
 }
 
+/// Update schematic on a footprint row: when Assign Footprints cannot open,
+/// Compare stays open and Messages names the part.
+#[test]
+fn compare_stays_open_when_assign_footprints_is_already_open() {
+    let needle = "ZZ-assign-open-1";
+    let before = crate::diagnostics::logged_count(needle);
+    let mut app = app_with_state(1);
+    app.ui_state.assign_footprints = Some(Box::new(
+        crate::app::assign_footprints::AssignFootprintsState::reading(1, 0),
+    ));
+    let _ = app.hand_designator_to_assign(needle.to_string());
+    assert!(app.ui_state.compare_board.is_some(), "Compare stays");
+    assert_eq!(crate::diagnostics::logged_count(needle), before + 1);
+}
+
+#[test]
+fn compare_stays_open_when_the_compared_project_has_no_schematic_to_open() {
+    let needle = "ZZ-assign-none-1";
+    let before = crate::diagnostics::logged_count(needle);
+    let mut app = app_with_state(1);
+    let _ = app.hand_designator_to_assign(needle.to_string());
+    assert!(app.ui_state.compare_board.is_some(), "Compare stays");
+    assert!(app.ui_state.assign_footprints.is_none(), "nothing opened");
+    assert_eq!(crate::diagnostics::logged_count(needle), before + 1);
+}
+
 #[test]
 fn a_command_with_no_project_in_view_refuses_with_a_notice() {
     let (mut app, _t) = Signex::new();
     let _ = app.update(Message::from(CompareBoardMsg::Requested));
     assert!(app.ui_state.compare_board.is_none(), "no dialog");
     assert!(
-        app.document_state.error_notice.is_some(),
+        app.document_view.error_notice.is_some(),
         "the notice card says why"
     );
 }

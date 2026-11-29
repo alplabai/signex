@@ -22,7 +22,7 @@ use signex_library::{
 use signex_types::project::{LibraryEntry, ProjectData};
 use uuid::Uuid;
 
-use super::state::LibraryState;
+use super::state::{LibraryState, RowDrafts};
 use crate::app::CaseFold;
 use crate::app::library_entry::library_entry_location;
 
@@ -48,45 +48,54 @@ use crate::app::library_entry::library_entry_location;
 /// which is why this is a guard and not a deletion. Reachable from every
 /// caller: `self.library` is app-global, so re-opening an
 /// already-mounted library lands here.
-pub fn open_library(state: &mut LibraryState, root: PathBuf) -> Result<(), LibraryError> {
-    open_library_among(state, root, &[])
+///
+/// `drafts` is the core map of open rows (`DocumentState::row_drafts`), for
+/// the library a shared id may replace.
+pub fn open_library_with_drafts(
+    state: &mut LibraryState,
+    root: PathBuf,
+    drafts: &mut RowDrafts,
+) -> Result<(), LibraryError> {
+    open_library_among_with_drafts(state, root, &[], drafts)
 }
 
-/// [`open_library`] knowing which paths the open projects list (#1908).
-pub fn open_library_among(
+/// [`open_library_with_drafts`] knowing which paths the open projects list
+/// (#1908).
+pub fn open_library_among_with_drafts(
     state: &mut LibraryState,
     root: PathBuf,
     project_paths: &[PathBuf],
+    drafts: &mut RowDrafts,
 ) -> Result<(), LibraryError> {
     let already_open = state.library_at(&root).is_some();
-    state.open_library_among(root.clone(), project_paths)?;
+    state.open_library_among_with_drafts(root.clone(), project_paths, drafts)?;
     if already_open && let Err(e) = state.refresh_components(&root) {
         tracing::warn!(target: "signex::library", path = %root.display(), error = %e, "refresh_components failed; UI starts with empty list");
     }
     Ok(())
 }
 
+/// [`open_library_with_drafts`] for a test with no open rows in a core map:
+/// production always hands the map over.
+#[cfg(any(test, feature = "test-prefs-redirect"))]
+pub fn open_library(state: &mut LibraryState, root: PathBuf) -> Result<(), LibraryError> {
+    open_library_with_drafts(state, root, &mut RowDrafts::new())
+}
+
+/// [`open_library_among_with_drafts`] for a test with no open rows in a
+/// core map.
+#[cfg(any(test, feature = "test-prefs-redirect"))]
+pub fn open_library_among(
+    state: &mut LibraryState,
+    root: PathBuf,
+    project_paths: &[PathBuf],
+) -> Result<(), LibraryError> {
+    open_library_among_with_drafts(state, root, project_paths, &mut RowDrafts::new())
+}
+
 // ── Library lifecycle helpers ────────────────────────────────────────
 
-/// Captured shape of a New Library request that hasn't been written
-/// to disk yet. Lives on `LoadedProject.pending_libraries` between
-/// the user clicking "Create Library" in the New Library dialog
-/// and the next successful project save (which materialises the
-/// `.snxlib` via `create_pending_library`). Closes
-/// `feedback_no_disk_writes_without_user_save.md`'s "wait for
-/// explicit user save" invariant — modal confirm flips the project
-/// dirty bit but leaves disk untouched; only `Ctrl+S` actually
-/// writes anything.
-#[derive(Debug, Clone)]
-pub struct PendingLibrarySpec {
-    pub lib_path: PathBuf,
-    pub enable_git: bool,
-    pub use_lfs: bool,
-    /// Tree-display name. Derived from the `.snxlib` stem at register
-    /// time so the project tree can show the entry without having to
-    /// touch disk.
-    pub display_name: String,
-}
+pub use crate::app::core::pending_library::PendingLibrarySpec;
 
 /// Names Windows refuses as a file stem regardless of extension.
 const RESERVED_STEMS: &[&str] = &[
@@ -312,6 +321,7 @@ pub(crate) fn seed_manifest(
         library: LibrarySection {
             name,
             description: None,
+            ..Default::default()
         },
         mode: Default::default(),
         workflow: WorkflowConfig::default(),
@@ -353,7 +363,8 @@ pub(crate) fn register_library_entry(
 /// time. The library-create UI surfaces this through the "Library
 /// Options" modal that pops up after the Save-As dialog; non-UI
 /// callers (tests, fixtures) pass `false` to stay independent of a
-/// local `git lfs` install.
+/// local `git lfs` install. `drafts` is the core map of open rows
+/// (`DocumentState::row_drafts`), handed to the mount.
 pub fn create_library_at(
     state: &mut LibraryState,
     project: &mut ProjectData,
@@ -361,6 +372,7 @@ pub fn create_library_at(
     enable_git: bool,
     use_lfs: bool,
     fold: CaseFold,
+    drafts: &mut RowDrafts,
 ) -> Result<Uuid, LibraryError> {
     validate_new_library_path(&lib_path)?;
     let stem = lib_path
@@ -411,7 +423,7 @@ pub fn create_library_at(
     // and the library is provably empty (zero rows, no primitive files).
     // A refresh could only recompute the empty caches `open_library` just
     // primed.
-    if let Err(e) = state.open_library(lib_path.clone()) {
+    if let Err(e) = state.open_library_with_drafts(lib_path.clone(), drafts) {
         tracing::warn!(
             target: "signex::library",
             path = %lib_path.display(),

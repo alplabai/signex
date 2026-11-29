@@ -161,12 +161,13 @@ impl RowLook<'_> {
         self.view.dragging.is_none() && self.view.hovered == Some(self.index)
     }
 
-    /// The row fill: the drop target, a wrong key, the new row, the hovered
-    /// row, in that order.
+    /// The row fill: the drop target, a wrong key, the hovered row, in that
+    /// order. A newly added row has no tint: its "New" pill marks it
+    /// (Caner, delegated 2026-11-28, #3245).
     fn fill(&self, tokens: &ThemeTokens) -> Option<Color> {
         let r = resolve(tokens);
-        if self.is_drop_target() || (self.is_new && self.issue.is_none()) {
-            Some(r.accent_soft)
+        if self.is_drop_target() {
+            Some(r.selected)
         } else if self.issue.is_some() {
             Some(Color {
                 a: r.err_soft.a * 0.7,
@@ -209,7 +210,11 @@ fn class_row<'a>(
     .size(TS.body)
     .padding([SP.xs, SP.s])
     .width(Length::Fill)
-    .style(cell_input_style(tokens, look.issue.is_some()));
+    .style(cell_input_style(
+        tokens,
+        look.issue.is_some(),
+        look.is_drop_target(),
+    ));
     if look.is_new {
         key = key.id(ClassesViewState::new_key_input_id());
     }
@@ -221,13 +226,13 @@ fn class_row<'a>(
     .size(TS.body)
     .padding([SP.xs, SP.s])
     .width(Length::Fill)
-    .style(cell_input_style(tokens, false));
+    .style(cell_input_style(tokens, false, look.is_drop_target()));
     let mut label_cell = row![label].spacing(SP.s).align_y(Alignment::Center);
     if look.is_new {
         label_cell = label_cell.push(
             container(text(t!(i18n, ids::PREFERENCES_CLASSES_NEW)).size(TS.caption))
                 .padding([SP.xs / 2.0, SP.s + SP.xs])
-                .style(crate::styles::pill(tokens, PillTone::Accent))
+                .style(crate::styles::pill(tokens, PillTone::Neutral))
                 .boxed(),
         );
     }
@@ -373,10 +378,12 @@ fn bottom_line(color: Color) -> Border {
 }
 
 /// An inline cell editor: plain text at rest, a field when focused, an
-/// error border while `invalid`.
+/// error border while `invalid`. At rest on the drop target's `selected`
+/// fill (`on_selected`) its text takes the `selected` inks.
 fn cell_input_style(
     tokens: &ThemeTokens,
     invalid: bool,
+    on_selected: bool,
 ) -> impl Fn(&Theme, text_input::Status) -> text_input::Style + 'static {
     let r = resolve(tokens);
     let (field, accent, error, ink, hint) = (
@@ -386,12 +393,21 @@ fn cell_input_style(
         ti(tokens.text),
         r.ink4,
     );
+    let (on_ink, on_hint) = (r.selected_ink, r.selected_ink_muted);
     move |_: &Theme, status: text_input::Status| {
         let focused = matches!(status, text_input::Status::Focused { .. });
-        let (background, line) = match (invalid, focused) {
-            (true, _) => (Background::Color(field), error),
-            (false, true) => (Background::Color(field), accent),
-            (false, false) => (Background::Color(Color::TRANSPARENT), Color::TRANSPARENT),
+        let (background, line, inks) = match (invalid, focused) {
+            (true, _) => (Background::Color(field), error, (ink, hint)),
+            (false, true) => (Background::Color(field), accent, (ink, hint)),
+            (false, false) => (
+                Background::Color(Color::TRANSPARENT),
+                Color::TRANSPARENT,
+                if on_selected {
+                    (on_ink, on_hint)
+                } else {
+                    (ink, hint)
+                },
+            ),
         };
         text_input::Style {
             background,
@@ -401,8 +417,8 @@ fn cell_input_style(
                 radius: Radii::GRAPHITE.control.into(),
                 ..Border::default()
             },
-            placeholder: hint,
-            value: ink,
+            placeholder: inks.1,
+            value: inks.0,
             selection: Color { a: 0.3, ..accent },
         }
     }
@@ -472,10 +488,11 @@ mod tests {
     }
 
     /// Mockup row 150: a clashing key tints its row in the error tint, even
-    /// on the added row; the added row without an issue keeps the accent
-    /// tint.
+    /// on the added row; the added row without an issue has no tint (its
+    /// "New" pill marks it), and the drop target of a drag takes the
+    /// `selected` fill, never the copper wash (#3245).
     #[test]
-    fn a_clashing_row_takes_the_error_tint_and_a_clean_added_row_the_accent() {
+    fn a_clashing_row_takes_the_error_tint_and_a_clean_added_row_no_tint() {
         let tokens = theme_tokens(ThemeId::GraphiteLight);
         let r = resolve(&tokens);
         let view = ClassesViewState::default();
@@ -489,7 +506,20 @@ mod tests {
         let tint = look(clash, true).fill(&tokens).expect("an error tint");
         let soft = r.err_soft;
         assert_eq!((tint.r, tint.g, tint.b), (soft.r, soft.g, soft.b));
-        assert_eq!(look(None, true).fill(&tokens), Some(r.accent_soft));
+        assert_eq!(look(None, true).fill(&tokens), None);
         assert_eq!(look(None, false).fill(&tokens), None);
+        let dragging = ClassesViewState {
+            dragging: Some(1),
+            hovered: Some(0),
+            ..ClassesViewState::default()
+        };
+        let target = RowLook {
+            index: 0,
+            issue: None,
+            is_new: true,
+            view: &dragging,
+        };
+        assert_eq!(target.fill(&tokens), Some(r.selected));
+        assert_ne!(target.fill(&tokens), Some(r.accent_soft));
     }
 }

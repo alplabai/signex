@@ -38,6 +38,8 @@ pub(super) struct Fixture {
     shortcuts_shortcut: String,
     tokens: ThemeTokens,
     i18n: Arc<I18n>,
+    /// None unless a test installs some (#2495).
+    pub extensions: crate::extension::ExtensionHost,
 }
 
 impl Fixture {
@@ -52,6 +54,7 @@ impl Fixture {
             shortcuts_shortcut: "F1".to_owned(),
             tokens: signex_types::theme::theme_tokens(signex_types::theme::ThemeId::GraphiteDark),
             i18n: I18n::en_us(),
+            extensions: crate::extension::ExtensionHost::default(),
         }
     }
 
@@ -78,6 +81,7 @@ impl Fixture {
                 thumbnails: &self.thumbnails,
                 state: &self.state,
                 now: Utc::now(),
+                extensions: &self.extensions,
             },
         )
     }
@@ -233,6 +237,41 @@ fn the_pinned_section_shows_above_recent_only_when_something_is_pinned() {
         sent(
             &remove,
             &StartScreenMsg::ProjectUnpinned(PathBuf::from("gone.snxprj"))
+        ),
+        "{remove:?}"
+    );
+}
+
+/// #2696: a recent project found missing on disk says so beside its name, as
+/// a missing pin does, and keeps Remove from Recent in view; a recent project
+/// on disk does not.
+#[test]
+fn a_recent_project_found_missing_says_so_and_offers_remove_from_recent() {
+    let recent = paths(2);
+    let mut fx = Fixture::new(&recent);
+    fx.state.missing_recent.insert(recent[1].clone());
+    let texts = fx.texts(MOCK_WINDOW);
+    let marks: Vec<_> = texts
+        .iter()
+        .filter(|t| t.text == "Missing on disk")
+        .collect();
+    assert_eq!(marks.len(), 1, "{marks:#?}");
+    let name = texts
+        .iter()
+        .find(|t| t.text == "proj1.snxprj")
+        .expect("the missing row's name");
+    let mid = |b: iced::Rectangle| b.y + b.height / 2.0;
+    assert!(
+        (mid(marks[0].bounds) - mid(name.bounds)).abs() < BASE,
+        "the mark {:?} is not on the name line {:?}",
+        marks[0].bounds,
+        name.bounds
+    );
+    let remove = fx.click(MOCK_WINDOW, "Remove from Recent");
+    assert!(
+        sent(
+            &remove,
+            &StartScreenMsg::RemoveFromRecentClicked(recent[1].clone())
         ),
         "{remove:?}"
     );

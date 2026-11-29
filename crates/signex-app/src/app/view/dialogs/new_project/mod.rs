@@ -71,7 +71,7 @@ impl Signex {
         let Some(state) = self.ui_state.new_project.as_ref() else {
             return container(Space::new()).boxed();
         };
-        let tokens = &self.document_state.panel_ctx.tokens;
+        let tokens = &self.document_view.panel_ctx.tokens;
         let i18n = self.ui_state.i18n.as_ref();
         let creating = state.creating.is_some();
         let cancel = (!creating).then(|| np(NewProjectMsg::CancelRequested));
@@ -91,7 +91,8 @@ impl Signex {
             container(
                 column![
                     fields(state, i18n, tokens),
-                    cards::profiles(state, &self.ui_state.setup_profiles, i18n, tokens).map(np),
+                    cards::profiles(state, &self.document_state.setup_profiles, i18n, tokens)
+                        .map(np),
                     customize::section(state, i18n, tokens).map(np),
                 ]
                 .spacing(SP.xl + SP.s),
@@ -99,7 +100,7 @@ impl Signex {
             .padding([SP.xl + SP.s, SP.xl + SP.m]),
         )
         .width(Length::Fill);
-        let canvas_colors = &self.document_state.panel_ctx.canvas_colors;
+        let canvas_colors = &self.document_view.panel_ctx.canvas_colors;
         let columns: Element<'_, Message> = row![
             left,
             preview::pane(
@@ -298,7 +299,13 @@ fn project_path_line(state: &NewProjectState, i18n: &I18n) -> Option<Label<'stat
 /// The inline reason Create is off. An empty name is asked for on the path
 /// line instead, so it is not said twice.
 fn blocker_text(state: &NewProjectState, i18n: &I18n) -> Option<Label<'static>> {
-    Some(match state.blocked_by()? {
+    blocker_line(state.blocked_by()?, i18n)
+}
+
+/// The inline line for `blocker`; `None` for an empty name. Shared with
+/// Save Project As (#2908), which checks its target the same way.
+pub(in crate::app::view) fn blocker_line(blocker: Blocker, i18n: &I18n) -> Option<Label<'static>> {
+    Some(match blocker {
         Blocker::Name(NameProblem::Empty) => return None,
         Blocker::Name(NameProblem::Invalid) => {
             t!(i18n, ids::DIALOG_NEW_PROJECT_ERR_NAME_INVALID).into()

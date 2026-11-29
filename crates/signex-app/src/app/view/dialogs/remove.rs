@@ -43,7 +43,7 @@ const WARNING_GAP: f32 = px(8.0);
 /// A selected card's border: the 1 px border plus the mockup's 1 px inset
 /// ring. A border never moves the content, so selecting shifts nothing.
 const SELECTED_BORDER: f32 = 2.0;
-/// How much of the soft accent / soft error fill a selected card mixes over
+/// How much of the `selected` / soft error fill a selected card mixes over
 /// the panel.
 const EXCLUDE_MIX: f32 = 0.45;
 const DELETE_MIX: f32 = 0.60;
@@ -59,7 +59,7 @@ impl Signex {
             return container(Space::new()).boxed();
         };
 
-        let tokens = &self.document_state.panel_ctx.tokens;
+        let tokens = &self.document_view.panel_ctx.tokens;
         let i18n = self.ui_state.i18n.as_ref();
         let title = if st.unsaved_prompt {
             ids::DIALOG_REMOVE_UNSAVED_TITLE
@@ -210,7 +210,7 @@ fn mixed(fill: Color, base: Color, amount: f32) -> Color {
 
 /// Look of a card: the panel fill and a hairline at rest, the hover fill
 /// under the pointer; selected, a 2 px accent (Delete: error) border and the
-/// soft accent (error) fill mixed over the panel.
+/// `selected` (Delete: error soft) fill mixed over the panel.
 fn card_style(tokens: &ThemeTokens, danger: bool, selected: bool, status: Status) -> button::Style {
     let r = tokens::resolve(tokens);
     let panel = ti(tokens.panel_bg);
@@ -222,7 +222,7 @@ fn card_style(tokens: &ThemeTokens, danger: bool, selected: bool, status: Status
         )
     } else if selected {
         (
-            mixed(r.accent_soft, panel, EXCLUDE_MIX),
+            mixed(r.selected, panel, EXCLUDE_MIX),
             ti(tokens.accent),
             SELECTED_BORDER,
         )

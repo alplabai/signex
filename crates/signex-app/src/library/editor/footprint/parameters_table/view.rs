@@ -2,12 +2,13 @@
 //! Used by, a row menu, the autocomplete under the row being typed, the
 //! in-use delete prompt, and Add parameter; under the rows, the live bake
 //! preview with its driving dimensions beside Live checks
-//! (`preview_canvas`), the preview taking the room left. A panel over the
-//! whole canvas, under the sketch info bar and above the sketch mode bar,
-//! not a card over the drawing; empty while closed.
+//! (`preview_canvas`). Docked at the bottom of the canvas area (Caner
+//! 2026-11-28, #3244): the canvas shrinks above it and keeps the sketch mode
+//! bar; nothing is drawn over the canvas. Absent while closed.
 
 use std::path::PathBuf;
 
+use iced::widget::text::{Ellipsis, Wrapping};
 use iced::widget::{Space, column, container, opaque, row, scrollable};
 use iced::{Alignment, Border, Color, Element, Length, Theme, Widget as _};
 use signex_i18n::{I18n, ListKind, Localized, UserText, ids, t};
@@ -20,6 +21,7 @@ use signex_widgets::{Label, button, text, text_input, theme_ext};
 
 use super::SketchParametersMsg;
 use super::state::{DisplayUnit, ParametersTableState, display_value, suggestions};
+use crate::active_bar::ActiveBarSize;
 use crate::app::FootprintDocument;
 use crate::library::messages::{FootprintEditorMsg, LibraryMessage, PrimitiveEdit};
 use crate::library::state::PrimitivePickerTarget;
@@ -37,15 +39,21 @@ const MENU_EM: f32 = 2.0;
 /// The tallest the row list grows, in body heights; the rows scroll
 /// sooner so the live preview keeps its room.
 const ROWS_MAX_EM: f32 = 18.0;
-/// The panel's distance from the canvas top: under the mode switcher and
-/// the sketch info bar.
+/// The chrome's height at the canvas top under the Small Active Bar: under
+/// the mode switcher and the sketch info bar; an overlay placed lower (the
+/// bake legend) leaves them in sight.
 pub const TOP_CLEARANCE_EM: f32 = 7.0;
-/// The panel's distance from the canvas bottom: the sketch mode bar
-/// (Bake preview · Discard changes · Bake) and a gap, so the bar stays in
-/// reach on both hosts.
-const fn bottom_clearance() -> f32 {
-    crate::library::editor::standalone::sketch_exit::mode_bar_reach() + SP.m
+
+/// The chrome's height at the canvas top under an Active Bar drawn at
+/// `bar_size` (#2710): [`TOP_CLEARANCE_EM`] body heights, plus how far the
+/// larger bar pushes the editor bar down.
+pub fn top_clearance(bar_size: ActiveBarSize) -> f32 {
+    let band = |size: ActiveBarSize| crate::active_bar::bar_band_bottom(&size.metrics());
+    TS.body * TOP_CLEARANCE_EM + band(bar_size) - band(ActiveBarSize::Small)
 }
+/// Height shares of the canvas and the docked table.
+const CANVAS_PORTION: u16 = 1;
+const TABLE_PORTION: u16 = 1;
 
 /// Builds the messages the card sends, for the editor at `path`.
 #[derive(Clone)]
@@ -77,33 +85,85 @@ pub(super) struct Look {
     pub(super) error: Color,
     pub(super) warn: Color,
     focus: Color,
+    /// Text on [`Self::focus`], the `selected` fill.
+    focus_ink: Color,
+    focus_muted: Color,
+    /// The error and warning captions on [`Self::focus`]: their status
+    /// colour where it reads at 4.5:1, else the `selected` ink (#3245).
+    focus_error: Color,
+    focus_warn: Color,
     pub(super) line: Color,
 }
 
 impl Look {
     pub(super) fn of(tokens: &ThemeTokens) -> Self {
         let r = crate::styles::tokens::resolve(tokens);
+        let (error, warn) = (
+            theme_ext::error_color(tokens),
+            theme_ext::warning_color(tokens),
+        );
+        let on_focus =
+            |status| theme_ext::status_on_selected(status, tokens, theme_ext::MIN_TEXT_CONTRAST);
         Self {
             ink: theme_ext::text_primary(tokens),
             muted: r.ink4,
             name: r.info,
-            error: theme_ext::error_color(tokens),
-            warn: theme_ext::warning_color(tokens),
-            focus: r.accent_soft,
+            error,
+            warn,
+            focus: r.selected,
+            focus_ink: r.selected_ink,
+            focus_muted: r.selected_ink_muted,
+            focus_error: on_focus(error),
+            focus_warn: on_focus(warn),
             line: theme_ext::border_color(tokens),
         }
     }
 }
 
-/// The table panel, or nothing while it is closed.
-pub fn overlay<'a>(
+impl Look {
+    /// This look with its inks for text on the focused row's fill.
+    fn on_focus(self) -> Self {
+        Self {
+            ink: self.focus_ink,
+            muted: self.focus_muted,
+            name: self.focus_ink,
+            error: self.focus_error,
+            warn: self.focus_warn,
+            ..self
+        }
+    }
+}
+
+/// The table panel docked under `above` (the canvas with its overlays and
+/// the sketch mode bar), each taking a share of the height, or `above`
+/// alone while the table is closed (Caner 2026-11-28, #3244).
+pub fn dock_under<'a, M: 'a>(
+    above: Element<'a, M>,
+    table: Option<Element<'a, M>>,
+) -> Element<'a, M> {
+    let Some(table) = table else {
+        return above;
+    };
+    column![
+        container(above)
+            .width(Length::Fill)
+            .height(Length::FillPortion(CANVAS_PORTION)),
+        container(table)
+            .width(Length::Fill)
+            .height(Length::FillPortion(TABLE_PORTION)),
+    ]
+    .width(Length::Fill)
+    .height(Length::Fill)
+    .boxed()
+}
+
+/// The table panel, or `None` while it is closed.
+pub fn panel<'a>(
     editor: &'a FootprintDocument,
     tokens: &'a ThemeTokens,
     i18n: &I18n,
-) -> Element<'a, LibraryMessage> {
-    let Some(table) = editor.state.parameters_table.as_deref() else {
-        return Space::new().boxed();
-    };
+) -> Option<Element<'a, LibraryMessage>> {
+    let table = editor.state.parameters_table.as_deref()?;
     let send = Sender(editor.path.clone());
     let look = Look::of(tokens);
     let rows = rows_of(editor);
@@ -133,26 +193,18 @@ pub fn overlay<'a>(
     card = card.push(super::preview_canvas::live_row(
         editor, problems, look, tokens, i18n,
     ));
-    // Opaque: a press or a wheel on the panel never reaches the sketch
-    // canvas under it (an invisible click would draw or select there).
-    let panel = opaque(
-        container(card)
-            .padding(SP.l)
-            .width(Length::Fill)
-            .height(Length::Fill)
-            .style(crate::styles::card(tokens)),
+    // Opaque: a press or a wheel on the panel stays in it.
+    Some(
+        opaque(
+            container(card)
+                .padding(SP.l)
+                .width(Length::Fill)
+                .height(Length::Fill)
+                .style(crate::styles::card(tokens)),
+        )
+        .capture_scroll(true)
+        .boxed(),
     )
-    .capture_scroll(true)
-    .boxed();
-    container(column![
-        Space::new().height(TS.body * TOP_CLEARANCE_EM),
-        panel,
-        Space::new().height(bottom_clearance()),
-    ])
-    .padding([0.0, SP.m])
-    .width(Length::Fill)
-    .height(Length::Fill)
-    .boxed()
 }
 
 /// The Live checks line of every row in error, in row order.
@@ -266,19 +318,22 @@ fn row_view<'a>(
     i18n: &I18n,
 ) -> Element<'a, LibraryMessage> {
     let focused = table.focus.as_deref() == Some(row.name.as_str());
+    // The focused row is on the `selected` fill: its own cells take its
+    // inks; the menus under it keep theirs.
+    let cells = if focused { look.on_focus() } else { look };
     let main = row![
-        name_cell(row, table, send, look, tokens, i18n),
-        expression_cell(row, send, look, tokens, i18n),
-        value_cell(row, table, look, i18n),
-        unit_cell(row, table, look, i18n),
+        name_cell(row, table, send, cells, tokens, i18n),
+        expression_cell(row, send, cells, tokens, i18n),
+        value_cell(row, table, cells, tokens, i18n),
+        unit_cell(row, table, cells, i18n),
         text(used_by_text(&row.uses, i18n))
             .size(TS.caption)
-            .color(look.muted)
+            .color(cells.muted)
             .width(Length::Fill),
         button(
             text(t!(i18n, ids::SKETCH_PARAMETERS_ROW_MENU))
                 .size(TS.body)
-                .color(look.ink)
+                .color(cells.ink)
                 .align_x(iced::alignment::Horizontal::Center)
                 .width(Length::Fill),
         )
@@ -437,30 +492,62 @@ fn problem_line(row: &Row, table: &ParametersTableState, i18n: &I18n) -> Option<
     ))
 }
 
+/// The Value cell, on one line: a value that does not fit (a row in error
+/// reads "4 last good") is cut with an ellipsis, and a row in error shows
+/// the whole text in a tooltip (mockup row 189).
 fn value_cell<'a>(
     row: &Row,
     table: &ParametersTableState,
     look: Look,
+    tokens: &ThemeTokens,
     i18n: &I18n,
 ) -> Element<'a, LibraryMessage> {
-    let (label, color) = match shown_value(row, table) {
+    let (label, color, is_last_good) = match shown_value(row, table) {
         Some((value, _, false)) => (
             t!(i18n, ids::SKETCH_PARAMETERS_VALUE, "value" => value),
             look.ink,
+            false,
         ),
         Some((value, _, true)) => (
             t!(i18n, ids::SKETCH_PARAMETERS_LAST_GOOD, "value" => value),
             look.error,
+            true,
         ),
-        None => (t!(i18n, ids::SKETCH_PARAMETERS_NO_VALUE), look.muted),
+        None => (t!(i18n, ids::SKETCH_PARAMETERS_NO_VALUE), look.muted, false),
     };
-    text(label)
+    let cell = text(label.clone())
         .size(TS.dense)
         .font(mono())
         .color(color)
         .align_x(iced::alignment::Horizontal::Right)
         .width(Length::Fixed(TS.body * VALUE_EM))
-        .boxed()
+        .wrapping(Wrapping::None)
+        .ellipsis(Ellipsis::End)
+        .boxed();
+    if !is_last_good {
+        return cell;
+    }
+    whole_text_tip(cell, label, tokens)
+}
+
+/// `content` with `tip` on hover, in the house tooltip look.
+fn whole_text_tip<'a>(
+    content: Element<'a, LibraryMessage>,
+    tip: Localized,
+    tokens: &ThemeTokens,
+) -> Element<'a, LibraryMessage> {
+    let r = crate::styles::tokens::resolve(tokens);
+    let tip = container(
+        text(tip)
+            .size(TS.caption)
+            .color(theme_ext::text_primary(tokens)),
+    )
+    .padding([SP.xs, SP.s])
+    .style(signex_widgets::active_bar_dropdown::tooltip_style(
+        r.raised,
+        r.line_strong,
+    ));
+    signex_widgets::tooltip(content, tip, signex_widgets::tooltip::Position::Top).boxed()
 }
 
 fn unit_cell<'a>(
@@ -784,5 +871,68 @@ pub(crate) fn field_style(
             value: if bad { error } else { ink },
             selection: Color { a: 0.4, ..accent },
         }
+    }
+}
+
+#[cfg(test)]
+mod value_cell_tests {
+    use signex_sketch::unit::Quantity;
+    use signex_types::theme::{ThemeId, theme_tokens};
+
+    use super::*;
+
+    /// A count row in error whose last good value is 4.
+    fn error_row() -> (Row, ParametersTableState) {
+        let row = Row {
+            name: "rows".into(),
+            source: "rowz".into(),
+            value: RowValue::Error(signex_expr::ExprError::Unknown("rowz".into())),
+            uses: Vec::new(),
+        };
+        let mut table = ParametersTableState::default();
+        table.last_good.insert("rows".into(), Quantity::count(4.0));
+        (row, table)
+    }
+
+    /// Mockup row 189: the error row's Value reads "4 last good" on one
+    /// line inside its column, in both Graphite themes; it never wraps.
+    #[test]
+    fn the_error_value_stays_on_one_line_in_its_column() {
+        let i18n = I18n::en_us();
+        let (row, table) = error_row();
+        let label = t!(i18n, ids::SKETCH_PARAMETERS_LAST_GOOD, "value" => "4").into_string();
+        for theme in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
+            let tokens = theme_tokens(theme);
+            let cell = value_cell(&row, &table, Look::of(&tokens), &tokens, &i18n);
+            let texts = crate::layout_probe::lay_out_texts(cell, iced::Size::new(600.0, 200.0));
+            let value = crate::layout_probe::find(&texts, &label).bounds;
+            assert!(
+                value.height < 2.0 * TS.dense,
+                "{theme:?}: {label:?} wraps: {value:?}"
+            );
+            assert!(
+                value.width <= TS.body * VALUE_EM + 0.5,
+                "{theme:?}: {label:?} passes its column: {value:?}"
+            );
+        }
+    }
+
+    /// A row with a value shows the value alone, in its column.
+    #[test]
+    fn a_good_value_shows_the_value_alone() {
+        let i18n = I18n::en_us();
+        let tokens = theme_tokens(ThemeId::GraphiteDark);
+        let row = Row {
+            name: "pitch".into(),
+            source: "0.65mm".into(),
+            value: RowValue::Value(Quantity::length(0.65)),
+            uses: Vec::new(),
+        };
+        let table = ParametersTableState::default();
+        let cell = value_cell(&row, &table, Look::of(&tokens), &tokens, &i18n);
+        let texts = crate::layout_probe::lay_out_texts(cell, iced::Size::new(600.0, 200.0));
+        let label = t!(i18n, ids::SKETCH_PARAMETERS_VALUE, "value" => "0.65").into_string();
+        let value = crate::layout_probe::find(&texts, &label).bounds;
+        assert!(value.width <= TS.body * VALUE_EM + 0.5, "{value:?}");
     }
 }

@@ -50,7 +50,7 @@ impl Signex {
         let Some(state) = self.ui_state.back_annotate.as_ref() else {
             return container(Space::new()).boxed();
         };
-        let tokens = &self.document_state.panel_ctx.tokens;
+        let tokens = &self.document_view.panel_ctx.tokens;
         let i18n = self.ui_state.i18n.as_ref();
         let subtitle = t!(
             i18n,
@@ -256,7 +256,7 @@ pub(super) fn footer_left<'a>(
 ) -> Vec<Element<'a, Message>> {
     let mut left = Vec::new();
     if let Some(list) = state.ready_list().filter(|l| !l.rows.is_empty()) {
-        let ink = pill_colors(tokens, PillTone::Accent).1;
+        let ink = pill_colors(tokens, PillTone::Neutral).1;
         left.push(
             container(
                 text(t!(
@@ -269,7 +269,7 @@ pub(super) fn footer_left<'a>(
                 .color(ink),
             )
             .padding([0.0, SP.s])
-            .style(pill(tokens, PillTone::Accent))
+            .style(pill(tokens, PillTone::Neutral))
             .boxed(),
         );
     }
@@ -407,6 +407,7 @@ fn row_view<'a>(
             detail: detail_text(
                 change_text(i18n, &row.change),
                 row.blocked.is_some(),
+                state.focused == Some(row.key),
                 tokens,
             ),
             caption,
@@ -431,11 +432,13 @@ pub(super) fn row_status(
     i18n: &I18n,
     tokens: &ThemeTokens,
 ) -> (RowStatus, Option<(Localized, iced::Color)>) {
-    let info = matches!(row.blocked, Some(BackBlock::FootprintFromBoard));
     match (&row.blocked, flag) {
-        (Some(why), _) if info => (
+        (None, _) if row.is_assign_footprints() => (
             RowStatus::Info,
-            Some((block_text(i18n, why), tokens::muted_text(tokens))),
+            Some((
+                t!(i18n, ids::BACK_ANNOTATE_FOOTPRINT_ASSIGN),
+                tokens::muted_text(tokens),
+            )),
         ),
         (Some(why), _) => (
             RowStatus::Blocked,
@@ -523,7 +526,6 @@ pub(super) fn block_text(i18n: &I18n, why: &BackBlock) -> Localized {
         BackBlock::BoardNotAnnotated => t!(i18n, ids::BACK_ANNOTATE_BLOCK_BOARD_NOT_ANNOTATED),
         BackBlock::SharedSheet => t!(i18n, ids::BACK_ANNOTATE_BLOCK_SHARED_SHEET),
         BackBlock::ChannelDesignator => t!(i18n, ids::BACK_ANNOTATE_BLOCK_CHANNEL),
-        BackBlock::FootprintFromBoard => t!(i18n, ids::BACK_ANNOTATE_BLOCK_FOOTPRINT),
     }
 }
 

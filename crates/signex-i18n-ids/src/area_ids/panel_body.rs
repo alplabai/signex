@@ -79,6 +79,7 @@ define_ids! {
     PANELS_PROJECTS_OPEN_HINT = "panels-projects-open-hint";
     PANELS_PROJECTS_GROUP_SCHEMATICS = "panels-projects-group-schematics";
     PANELS_PROJECTS_GROUP_PCB = "panels-projects-group-pcb";
+    PANELS_PROJECTS_GROUP_NOTEBOOK = "panels-projects-group-notebook";
     PANELS_PROJECTS_GROUP_BOM = "panels-projects-group-bom";
     PANELS_PROJECTS_GROUP_OUTPUTS = "panels-projects-group-outputs";
     PANELS_PROJECTS_GROUP_LIBRARIES = "panels-projects-group-libraries";
@@ -108,7 +109,6 @@ define_ids! {
     PANELS_COMPONENTS_DETAILS_FOOTPRINT_UNNAMED = "panels-components-details-footprint-unnamed";
     PANELS_COMPONENTS_DETAILS_NO_PARAMETERS = "panels-components-details-no-parameters";
     PANELS_STUB_VARIANTS = "panels-stub-variants";
-    PANELS_STUB_OUTPUT_JOBS = "panels-stub-output-jobs";
     PANELS_STUB_BOM_STUDIO = "panels-stub-bom-studio";
     PANELS_STUB_FAVORITES = "panels-stub-favorites";
     PANELS_STUB_SNIPPETS = "panels-stub-snippets";
@@ -121,6 +121,7 @@ define_ids! {
     PANELS_HISTORY_DIFF_FAILED = "panels-history-diff-failed";
     PANELS_HISTORY_DIFF_COUNTS = "panels-history-diff-counts";
     PANELS_HISTORY_DIFF_BINARY = "panels-history-diff-binary";
+    PANELS_HISTORY_DIFF_INSIDE_MODEL_DATA = "panels-history-diff-inside-model-data";
     PANELS_HISTORY_DIFF_NO_LINES = "panels-history-diff-no-lines";
     PANELS_HISTORY_DIFF_TRUNCATED = "panels-history-diff-truncated";
     PANELS_HISTORY_DIFF_HUNK = "panels-history-diff-hunk";

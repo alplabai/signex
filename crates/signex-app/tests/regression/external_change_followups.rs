@@ -11,9 +11,9 @@ use std::path::{Path, PathBuf};
 
 use signex_app::app::{
     CaseProbeOutcome, ContextMenuMsg, FileMsg, Message, OverlayMsg, Signex, TabContextAction,
-    TabDocument,
 };
 use signex_app::diagnostics;
+use signex_app::test_adapter::BoardEngines;
 use signex_engine::pcb::BoardEngine;
 use signex_types::pcb::PcbBoard;
 use tempfile::TempDir;
@@ -90,13 +90,8 @@ fn edit(app: &mut Signex, path: &Path, paper: &str) {
 }
 
 fn edit_board(app: &mut Signex, path: &Path, thickness: f64) {
-    let tab = app
-        .document_state
-        .tabs
-        .iter_mut()
-        .find(|tab| tab.path == path)
-        .expect("pcb tab");
-    tab.cached_document = Some(TabDocument::Pcb(BoardEngine::new(board(thickness), 1)));
+    *app.document_state.board_engine_mut(path).expect("pcb tab") =
+        BoardEngine::new(board(thickness), 1);
     app.document_state.mark_document_dirty(path);
 }
 
@@ -111,7 +106,7 @@ fn messages_mention(needle: &str) -> bool {
 }
 
 fn card_title(app: &Signex) -> Option<String> {
-    let notice = app.document_state.error_notice.as_ref()?;
+    let notice = app.document_view.error_notice.as_ref()?;
     notice.action.is_some().then(|| notice.title.render_en_us())
 }
 
@@ -145,6 +140,7 @@ fn add_git_project(app: &mut Signex, dir: &Path) {
                 schematic_design: Default::default(),
                 fab_outputs: None,
                 router_tool_diameter: None,
+                bom_alternates: Vec::new(),
                 requirements: Default::default(),
                 parameters: Default::default(),
                 unknown: Default::default(),
@@ -224,11 +220,8 @@ fn reloading_a_changed_board_loads_the_file_and_drops_the_edits() {
 
     let shown = app
         .document_state
-        .tabs
-        .iter()
-        .find(|tab| tab.path == path)
-        .and_then(|tab| tab.cached_document.as_ref())
-        .and_then(TabDocument::as_pcb)
+        .first_tab_board_engine(&path)
+        .map(|engine| engine.board())
         .map(|b| b.thickness);
     assert_eq!(shown, Some(3.2));
     assert!(!app.document_state.is_document_dirty(&path));

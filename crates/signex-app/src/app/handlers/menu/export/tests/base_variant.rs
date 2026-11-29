@@ -35,6 +35,8 @@ fn project(active: Option<&str>, note: &str) -> Signex {
         justify_h: HAlign::Left,
         justify_v: VAlign::Bottom,
         locked: false,
+        format: Default::default(),
+        rich: Default::default(),
     });
     open_with(&mut app.document_state, &top, sheet);
     app
@@ -47,7 +49,7 @@ fn send(app: &mut Signex, message: Message) {
 
 /// Open Export PDF, pick `variant` (`None` is the picker's Base row), turn
 /// on Use Physical Structure so `${VARIANT}` prints, and export.
-fn export(app: &mut Signex, variant: Option<&str>) -> Vec<u8> {
+pub(super) fn export(app: &mut Signex, variant: Option<&str>) -> Vec<u8> {
     send(app, Message::PrintPreview(PrintPreviewMsg::Requested));
     send(
         app,
@@ -57,7 +59,7 @@ fn export(app: &mut Signex, variant: Option<&str>) -> Vec<u8> {
         app,
         Message::PrintPreview(PrintPreviewMsg::SetUsePhysicalStructure(true)),
     );
-    let preview = app.document_state.preview.as_ref().expect("dialog open");
+    let preview = app.document_view.preview.as_ref().expect("dialog open");
     let request = Box::new(crate::app::state::PdfExportRequest {
         source: preview.source.clone(),
         options: preview.pdf_options.clone(),
@@ -82,7 +84,7 @@ fn base_picked_while_the_project_is_on_lite_prints_base() {
     let base = export(&mut on_lite, None);
     assert_eq!(
         on_lite
-            .document_state
+            .document_view
             .preview
             .as_ref()
             .and_then(|p| p.pdf_options.variant.as_deref()),
@@ -133,7 +135,7 @@ fn the_dialog_opens_on_the_projects_variant_named() {
         Message::PrintPreview(PrintPreviewMsg::Requested),
     );
     let chosen = |app: &Signex| {
-        app.document_state
+        app.document_view
             .preview
             .as_ref()
             .and_then(|p| p.pdf_options.variant.clone())
@@ -161,7 +163,7 @@ fn preview(app: &mut Signex, variant: Option<&str>) -> Vec<u8> {
         app,
         Message::PrintPreview(PrintPreviewMsg::SetVariant(variant.map(str::to_string))),
     );
-    let preview = app.document_state.preview.as_ref().expect("dialog open");
+    let preview = app.document_view.preview.as_ref().expect("dialog open");
     match preview.pages[preview.selected].handle() {
         Some(iced::widget::image::Handle::Rgba { pixels, .. }) => pixels.to_vec(),
         _ => panic!("the shown preview page is drawn"),

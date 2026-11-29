@@ -3,11 +3,11 @@
 //! info glyph, the Fixed options label is an uppercase section label with
 //! its read-only pill at the right, and Accept Changes carries its count.
 
-use super::{OPTIONS_COL_W, TS};
+use super::{OPTIONS_COL_W, SP, TS};
 use crate::app::Signex;
 use crate::app::handlers::erc::AnnotatePreviewEntry;
 use crate::layout_probe::{LaidOutText, lay_out_texts};
-use iced::Size;
+use iced::{Size, Widget as _};
 
 /// The mockup's size, and the 200 % scale of a 1920 x 1080 display.
 const WINDOWS: [Size; 2] = [Size::new(1100.0, 760.0), Size::new(960.0, 540.0)];
@@ -82,6 +82,57 @@ fn the_list_header_controls_pack_to_the_right_edge() {
             (button_end - column_end).abs() < 1.0,
             "at {window:?} Re-prefix ends at {button_end}, the column at {column_end} \
              ({reprefix:?} / {note:?})"
+        );
+    }
+}
+
+/// #3239: the filter field shows its whole placeholder, in the in-window
+/// modal and in the detached window at its default size.
+#[test]
+fn the_filter_field_shows_its_whole_placeholder() {
+    use crate::app::handlers::erc::modal_size;
+    use crate::app::state::ModalId;
+    use crate::layout_probe::{lay_out_inputs, natural};
+    let (app, _boot) = Signex::new();
+    let placeholder = signex_i18n::t!(
+        app.ui_state.i18n,
+        signex_i18n::ids::DIALOG_ANNOTATE_FILTER_PLACEHOLDER
+    )
+    .to_string()
+    .replace(['\u{2068}', '\u{2069}'], "");
+    let needed = natural::<()>(
+        signex_widgets::text(signex_i18n::UserText::new(placeholder.clone()))
+            .size(TS.body)
+            .boxed(),
+        &placeholder,
+    )
+    .width;
+    let detached = modal_size(ModalId::AnnotateDialog);
+    for (window, detach) in WINDOWS
+        .into_iter()
+        .map(|w| (w, false))
+        .chain([(detached, true)])
+    {
+        let (mut app, _boot) = Signex::new();
+        app.ui_state.window_size = (window.width, window.height);
+        app.ui_state.annotate_preview.entries =
+            vec![entry("C5", "C5"), entry("C?", "C9"), entry("R?", "R6")];
+        let view = if detach {
+            app.view_annotate_dialog_body()
+        } else {
+            app.view_annotate_dialog()
+        };
+        let inputs = lay_out_inputs(view, window);
+        let filter = inputs
+            .iter()
+            .find(|i| i.text == placeholder)
+            .unwrap_or_else(|| panic!("at {window:?} no filter field: {inputs:#?}"))
+            .bounds;
+        let shown = filter.width - 2.0 * SP.m;
+        assert!(
+            shown >= needed,
+            "at {window:?} (detached: {detach}) the filter shows {shown} px of its \
+             {needed} px placeholder ({filter:?})"
         );
     }
 }

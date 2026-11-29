@@ -52,6 +52,7 @@ pub(super) fn pin(
             hidden: false,
             locked: false,
             part_number: part,
+            body_style: signex_library::BODY_NORMAL,
         },
     }
 }
@@ -102,6 +103,7 @@ pub(super) fn ctx(
         part_drawing: PartDrawing::default(),
         props: Default::default(),
         display: SymbolDisplayOptions::default(),
+        pin_text_refusal: None,
     }
 }
 
@@ -251,6 +253,34 @@ fn a_duplicate_number_marks_both_rows_and_an_empty_name_is_flagged() {
     assert_eq!(issues.iter().filter(|i| i.any()).count(), 3);
 }
 
+/// Pins 1-3 on the normal body and 1-3 on the De Morgan body (#2748).
+fn de_morgan_pins() -> Vec<SymbolPinSummary> {
+    (0..6)
+        .map(|i| {
+            let mut p = pin(i, &(i % 3 + 1).to_string(), "A", "Passive", 1);
+            if i >= 3 {
+                p.details.body_style = signex_library::BODY_ALTERNATE;
+            }
+            p
+        })
+        .collect()
+}
+
+#[test]
+fn a_number_on_the_normal_and_the_de_morgan_body_is_no_duplicate() {
+    let issues = pin_issues(&de_morgan_pins());
+    assert!(issues.iter().all(|i| !i.any()), "{issues:?}");
+}
+
+#[test]
+fn a_number_twice_on_the_de_morgan_body_is_a_duplicate() {
+    let mut pins = de_morgan_pins();
+    pins[5].number = "1".to_string();
+    let issues = pin_issues(&pins);
+    assert!(issues[3].bad_number && issues[5].bad_number);
+    assert!(!issues[0].bad_number && !issues[4].bad_number);
+}
+
 #[test]
 fn an_empty_number_is_a_bad_number() {
     let pins = vec![pin(0, "", "A", "Passive", 1)];
@@ -346,6 +376,7 @@ fn a_rectangle_without_fill_drops_its_fill_from_the_illustration() {
         },
         stroke_width: 0.2,
         fill: Some([255, 255, 200, 255]),
+        unfilled: false,
     };
     let fill = FieldId::new(field::G_FILL);
     let has_fill = |g: &GraphicSummary| {
@@ -404,7 +435,6 @@ fn a_toggled_section_opens_without_a_context_rebuild() {
     app.document_state.tabs.push(TabInfo {
         title: "TOGGLE".into(),
         path: path.clone(),
-        cached_document: None,
         project_id: None,
         kind: TabKind::SymbolEditor(path),
     });
@@ -420,11 +450,11 @@ fn a_toggled_section_opens_without_a_context_rebuild() {
     let fields_open = |app: &Signex| {
         let view = crate::panels::view_panel(
             crate::panels::PanelKind::Properties,
-            &app.document_state.panel_ctx,
+            &app.document_view.panel_ctx,
         );
         lay_out_texts(view, DOCK).iter().any(|t| t.text == bound)
     };
-    assert!(app.document_state.panel_ctx.symbol_editor.is_some());
+    assert!(app.document_view.panel_ctx.symbol_editor.is_some());
     assert!(!fields_open(&app), "Fields starts folded");
     panel(&mut app, PanelMsg::ToggleSection("symprops.fields".into()));
     assert!(fields_open(&app), "the toggle opened Fields");

@@ -40,6 +40,7 @@ fn symbol(uuid: uuid::Uuid, reference: &str, x: f64) -> Symbol {
         on_board: true,
         exclude_from_sim: false,
         locked: false,
+        net_tie: false,
         fields: HashMap::new(),
         custom_properties: Vec::new(),
         pin_uuids: HashMap::new(),
@@ -100,7 +101,6 @@ fn app_with(symbols: Vec<Symbol>) -> (Signex, PathBuf) {
     app.document_state.tabs.push(signex_app::app::TabInfo {
         title: "dead-controls".to_string(),
         path: path.clone(),
-        cached_document: None,
         project_id: None,
         kind: signex_app::app::TabKind::Schematic,
     });
@@ -315,7 +315,6 @@ fn add_second_sheet(app: &mut Signex) -> PathBuf {
     app.document_state.tabs.push(signex_app::app::TabInfo {
         title: "dead-controls-other".to_string(),
         path: path.clone(),
-        cached_document: None,
         project_id: None,
         kind: signex_app::app::TabKind::Schematic,
     });

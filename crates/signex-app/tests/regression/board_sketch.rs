@@ -4,7 +4,7 @@
 
 use signex_app::app::{
     BoardSketchMsg, CommandPaletteMsg, ContextAction, ContextMenuMsg, EditMsg, FileMsg, InputMsg,
-    Message, PcbMsg, Signex, TabContextAction, TabDocument, UiMsg,
+    Message, PcbMsg, Signex, TabContextAction, UiMsg,
 };
 use signex_app::dock::DockMessage;
 use signex_app::keymap::{
@@ -13,6 +13,7 @@ use signex_app::keymap::{
 use signex_app::library::editor::footprint::SketchTool;
 use signex_app::library::messages::{FootprintEditorMsg, LibraryMessage, PrimitiveEdit, RoleTag};
 use signex_app::panels::{BoardSketchAttrMsg, PanelMsg};
+use signex_app::test_adapter::BoardEngines;
 use signex_i18n::RenderTranslatable;
 use signex_sketch::entity::EntityKind;
 use signex_sketch::id::SketchEntityId;
@@ -109,10 +110,8 @@ pub(crate) fn in_sketch(f: &Fixture) -> bool {
 
 pub(crate) fn live(f: &Fixture) -> PcbBoard {
     let docs = &f.app.document_state;
-    docs.tabs[docs.active_tab]
-        .cached_document
-        .as_ref()
-        .and_then(TabDocument::as_pcb)
+    docs.tab_board_engine(docs.active_tab)
+        .map(|engine| engine.board())
         .expect("a board is open")
         .clone()
 }
@@ -336,7 +335,7 @@ fn a_commit_is_one_undo_step_with_the_outline_hole_and_keepout() {
 
     send(&mut f, menu_row("board_sketch"));
     assert!(!in_sketch(&f), "leaving commits and ends the mode");
-    assert!(f.app.document_state.error_notice.is_none());
+    assert!(f.app.document_view.error_notice.is_none());
     let after = live(&f);
     assert_eq!(after.outline.len(), 4, "the rectangle is the outline");
     let stored = after.sketch.as_ref().expect("the board keeps its sketch");
@@ -451,31 +450,35 @@ fn a_refused_bake_keeps_the_board_and_the_mode_and_says_why() {
     );
     assert!(in_sketch(&f), "a refused commit keeps the mode on");
     assert_eq!(snapshot(&f), before, "the board is unchanged");
-    let notice = f
-        .app
-        .document_state
-        .error_notice
-        .as_ref()
-        .expect("the notice card says why");
+    // Mockup row 110 (#3002): an error toast says why, not a modal card,
+    // and names where the outline is open, not an edge id.
     assert!(
-        notice.detail.render_en_us().contains("closed profile"),
-        "{}",
-        notice.detail.render_en_us()
+        f.app.document_view.error_notice.is_none(),
+        "no notice card for a refusal on the board in view"
     );
     let session = f.app.interaction_state.board_sketch.as_ref().unwrap();
-    assert_eq!(
-        session
-            .refusal
-            .as_ref()
-            .map(RenderTranslatable::render_en_us),
-        Some(notice.detail.render_en_us())
+    let toast = session.toast.as_ref().expect("the error toast says why");
+    assert!(
+        toast
+            .sentence
+            .render_en_us()
+            .contains("the outline is not closed"),
+        "{}",
+        toast.sentence.render_en_us()
     );
-    // The bar holds the message itself, so a language switch re-renders it.
-    assert_eq!(session.refusal.as_ref(), Some(&notice.detail));
+    assert!(toast.gap.is_some(), "the toast places the gap");
+    // The session holds the message itself, so a language switch re-renders it.
+    let why = session
+        .refusal
+        .as_ref()
+        .map(RenderTranslatable::render_en_us)
+        .expect("the refusal");
+    assert!(why.contains("is not closed at ("), "{why}");
+    assert!(!why.contains(&line.to_string()), "no edge id: {why}");
     assert!(
         signex_app::diagnostics::recent_entries()
             .iter()
-            .any(|e| e.message.contains(&notice.detail.render_en_us())),
+            .any(|e| e.message.contains(&why)),
         "Messages says why too"
     );
 

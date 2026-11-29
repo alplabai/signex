@@ -42,7 +42,7 @@ fn ctrl_s_on_a_primitive_that_cannot_be_written_shows_the_save_failed_card() {
     crate::settle_support::settle(&mut app, Message::File(FileMsg::Save));
 
     let notice = app
-        .document_state
+        .document_view
         .error_notice
         .as_ref()
         .expect("a failed save must raise the error card");
@@ -54,7 +54,13 @@ fn ctrl_s_on_a_primitive_that_cannot_be_written_shows_the_save_failed_card() {
 fn saving_a_component_row_that_cannot_be_written_shows_the_save_failed_card() {
     // The row's library is not mounted, so `update_row` cannot run.
     let mut app = app_with_preview_edit();
-    let address = app.library.editors.keys().next().cloned().unwrap();
+    let address = app
+        .document_state
+        .row_drafts
+        .keys()
+        .next()
+        .cloned()
+        .unwrap();
 
     let task = app.update(Message::Library(LibraryMessage::EditorEvent {
         library_path: address.library_path.clone(),
@@ -64,9 +70,12 @@ fn saving_a_component_row_that_cannot_be_written_shows_the_save_failed_card() {
     }));
     crate::drive::drive(&mut app, task);
 
-    let notice = app.document_state.error_notice.as_ref().expect("a card");
+    let notice = app.document_view.error_notice.as_ref().expect("a card");
     assert_eq!(notice.title.render_en_us(), "Save Failed");
-    assert!(app.library.editors[&address].dirty, "the draft stays dirty");
+    assert!(
+        app.document_state.row_drafts[&address].dirty,
+        "the draft stays dirty"
+    );
 }
 
 #[test]
@@ -98,11 +107,16 @@ fn closing_a_dirty_footprint_tab_parks_the_draft_and_a_clean_one_drops_it() {
 #[test]
 fn closing_a_dirty_component_preview_tab_keeps_the_draft() {
     let mut app = app_with_preview_edit();
-    let address = app.library.editors.keys().next().cloned().unwrap();
+    let address = app
+        .document_state
+        .row_drafts
+        .keys()
+        .next()
+        .cloned()
+        .unwrap();
     app.document_state.tabs.push(TabInfo {
         title: "row".into(),
         path: address.synthetic_tab_path(),
-        cached_document: None,
         project_id: None,
         kind: TabKind::ComponentEditor(ComponentEditorTab {
             library_path: address.library_path.clone(),
@@ -116,7 +130,7 @@ fn closing_a_dirty_component_preview_tab_keeps_the_draft() {
     close_tab(&mut app, last);
 
     assert!(
-        app.library.editors[&address].dirty,
+        app.document_state.row_drafts[&address].dirty,
         "draft parked, not lost"
     );
 }
@@ -141,26 +155,26 @@ fn history_restore_over_unsaved_edits_asks_before_it_acts() {
 
     restore_clicked(&mut app);
     assert_eq!(
-        app.document_state.history.pending_restore.as_deref(),
+        app.document_view.history.pending_restore.as_deref(),
         Some("abc123"),
         "the first click only arms the confirmation"
     );
-    assert!(app.document_state.error_notice.is_none(), "nothing ran yet");
+    assert!(app.document_view.error_notice.is_none(), "nothing ran yet");
 
     // Cancel disarms it.
     let task = app.update(Message::Dock(DockMessage::Panel(
         PanelMsg::HistoryRestoreCancelled,
     )));
     crate::drive::drive(&mut app, task);
-    assert!(app.document_state.history.pending_restore.is_none());
+    assert!(app.document_view.history.pending_restore.is_none());
 
     // Confirming runs the restore; the file has no owning project, so the
     // failure is shown rather than only logged.
     restore_clicked(&mut app);
     restore_clicked(&mut app);
-    assert!(app.document_state.history.pending_restore.is_none());
+    assert!(app.document_view.history.pending_restore.is_none());
     assert!(
-        app.document_state.error_notice.is_some(),
+        app.document_view.error_notice.is_some(),
         "a failed restore must raise the error card"
     );
 }
@@ -179,7 +193,7 @@ fn panel_refresh_keeps_the_live_theme_tokens() {
     open_footprint_editor(&mut app, &tmp.path().join("t.snxfpt"));
     edit_description_via_panel(&mut app);
 
-    assert_eq!(app.document_state.panel_ctx.tokens, custom);
+    assert_eq!(app.document_view.panel_ctx.tokens, custom);
 }
 
 // ---- parked-draft integrity ------------------------------------------------
@@ -196,9 +210,12 @@ fn write_symbol(path: &Path, name: &str) {
     std::fs::write(path, text).unwrap();
 }
 
-/// A symbol tab for `path` with an editor holding the on-disk content.
+/// A symbol tab for `path` with an editor holding the on-disk content: the
+/// file is read back, so the editor's symbol is the one on disk (same uuid)
+/// and a save merges into it instead of meeting another program's change.
 fn open_symbol_tab(app: &mut Signex, path: &Path) {
-    let file = SymbolFile::from_symbol(Symbol::empty("disk"));
+    let text = std::fs::read_to_string(path).expect("the symbol file is written first");
+    let file = SymbolFile::from_toml_str(&text).expect("parse the symbol file");
     app.document_state.symbol_editors.insert(
         path.to_path_buf(),
         SymbolDocument::new(path.to_path_buf(), file),
@@ -206,7 +223,6 @@ fn open_symbol_tab(app: &mut Signex, path: &Path) {
     app.document_state.tabs.push(TabInfo {
         title: "sym".into(),
         path: path.to_path_buf(),
-        cached_document: None,
         project_id: None,
         kind: TabKind::SymbolEditor(path.to_path_buf()),
     });
@@ -263,7 +279,7 @@ fn a_parked_draft_is_reachable_even_when_its_file_is_gone() {
     reopen(&mut app, &path);
 
     assert_eq!(app.document_state.tabs.len(), 1, "the draft reopens");
-    assert!(app.document_state.error_notice.is_none());
+    assert!(app.document_view.error_notice.is_none());
 }
 
 #[test]
@@ -301,7 +317,7 @@ fn closing_a_symbol_tab_dirtied_by_undo_after_a_save_parks_the_draft() {
     open_symbol_tab(&mut app, &path);
     let editor = app.document_state.symbol_editors.get_mut(&path).unwrap();
     let snapshot = editor.snapshot();
-    editor.history.undo_steps_mut().push(snapshot);
+    editor.draft.history.undo_steps_mut().push(snapshot);
     editor.primitive_mut().name = "edited".into();
     editor.mark_dirty();
     app.document_state.mark_document_dirty(&path);
@@ -322,7 +338,13 @@ fn closing_a_symbol_tab_dirtied_by_undo_after_a_save_parks_the_draft() {
 #[test]
 fn close_library_save_all_with_a_failing_row_keeps_the_library_and_drafts() {
     let mut app = app_with_preview_edit();
-    let address = app.library.editors.keys().next().cloned().unwrap();
+    let address = app
+        .document_state
+        .row_drafts
+        .keys()
+        .next()
+        .cloned()
+        .unwrap();
 
     let task = app.update(Message::Library(LibraryMessage::ConfirmCloseLibrary {
         library_path: address.library_path.clone(),
@@ -336,8 +358,11 @@ fn close_library_save_all_with_a_failing_row_keeps_the_library_and_drafts() {
         )),
     );
 
-    assert!(app.library.editors[&address].dirty, "the draft survives");
-    let notice = app.document_state.error_notice.as_ref().expect("a card");
+    assert!(
+        app.document_state.row_drafts[&address].dirty,
+        "the draft survives"
+    );
+    let notice = app.document_view.error_notice.as_ref().expect("a card");
     assert_eq!(notice.title.render_en_us(), "Save Failed");
 }
 
@@ -370,12 +395,12 @@ fn switching_tabs_disarms_a_pending_history_restore() {
     open_footprint_editor(&mut app, &b);
     edit_description_via_panel(&mut app);
     restore_clicked(&mut app);
-    assert!(app.document_state.history.pending_restore.is_some());
+    assert!(app.document_view.history.pending_restore.is_some());
 
     app.document_state.active_tab = 0;
     edit_description_via_panel(&mut app);
 
-    assert!(app.document_state.history.pending_restore.is_none());
+    assert!(app.document_view.history.pending_restore.is_none());
 }
 
 #[test]

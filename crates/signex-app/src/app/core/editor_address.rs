@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use signex_library::RowId;
 
 /// Identity for an open Component Preview tab — the lookup key for
-/// `LibraryState::editors` and the address that preview view closures
+/// `DocumentState::row_drafts` and `LibraryState::editors` and the address that preview view closures
 /// clone into messages. Rows live in `tables/<name>.tsv` and are
 /// addressed by `(library_path, table, row_id)`.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]

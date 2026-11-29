@@ -31,6 +31,7 @@ define_ids! {
     COMPARE_BOARD_NOT_IN_SCHEMATIC = "compare-board-not-in-schematic";
     COMPARE_BOARD_NOT_ON_BOARD = "compare-board-not-on-board";
     COMPARE_BOARD_NO_NET = "compare-board-no-net";
+    COMPARE_BOARD_NOT_LINKED = "compare-board-not-linked";
     COMPARE_BOARD_PART = "compare-board-part";
     COMPARE_BOARD_PIN = "compare-board-pin";
     COMPARE_BOARD_JUMP_SCHEMATIC = "compare-board-jump-schematic";
@@ -53,8 +54,9 @@ define_ids! {
     COMPARE_BOARD_ACTION_SKIP = "compare-board-action-skip";
     COMPARE_BOARD_ACTION_WAITS = "compare-board-action-waits";
     COMPARE_BOARD_UNAVAILABLE_NO_BOARD_CHANGE = "compare-board-unavailable-no-board-change";
-    COMPARE_BOARD_UNAVAILABLE_SCHEMATIC_LATER = "compare-board-unavailable-schematic-later";
-    COMPARE_BOARD_UNAVAILABLE_FOOTPRINT_LATER = "compare-board-unavailable-footprint-later";
+    COMPARE_BOARD_ASSIGN_FOOTPRINTS_TIP = "compare-board-assign-footprints-tip";
+    COMPARE_BOARD_ASSIGN_FOOTPRINTS_NOT_TICKED = "compare-board-assign-footprints-not-ticked";
+    COMPARE_BOARD_UNAVAILABLE_NO_SCHEMATIC_CHANGE = "compare-board-unavailable-no-schematic-change";
     COMPARE_BOARD_EXPORT = "compare-board-export";
     COMPARE_BOARD_EXPORT_TITLE = "compare-board-export-title";
     COMPARE_BOARD_FOOTER = "compare-board-footer";
@@ -85,4 +87,7 @@ define_ids! {
     COMPARE_BOARD_LIBRARY_NOT_OPENED = "compare-board-library-not-opened";
     COMPARE_BOARD_REPORT_SAVED = "compare-board-report-saved";
     COMPARE_BOARD_REPORT_FAILED = "compare-board-report-failed";
+    COMPARE_BOARD_ASSIGN_OPEN = "compare-board-assign-open";
+    COMPARE_BOARD_ASSIGN_NO_SCHEMATIC = "compare-board-assign-no-schematic";
+    COMPARE_BOARD_COMMAND_REFUSED = "compare-board-command-refused";
 }

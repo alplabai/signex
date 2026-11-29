@@ -28,13 +28,12 @@ fn tab_of(path: &Path, kind: TabKind) -> TabInfo {
     TabInfo {
         title: "doc".into(),
         path: path.to_path_buf(),
-        cached_document: None,
         project_id: None,
         kind,
     }
 }
 
-fn app_with_main() -> Signex {
+pub(super) fn app_with_main() -> Signex {
     let (mut app, _boot) = Signex::new();
     app.ui_state.first_run_tour_open = false;
     app.ui_state.main_window_id = Some(iced::window::Id::unique());
@@ -101,9 +100,13 @@ fn a_symbol_panel_edit_changes_only_the_windows_symbol() {
     );
 
     let editors = &app.document_state.symbol_editors;
-    assert_eq!(editors[&b].file.symbols[0].description, "edited");
-    assert_eq!(editors[&a].file.symbols[0].description, "");
-    assert_eq!(editors[&a].history.undo_len(), 0, "A has no undo step");
+    assert_eq!(editors[&b].draft.file.symbols[0].description, "edited");
+    assert_eq!(editors[&a].draft.file.symbols[0].description, "");
+    assert_eq!(
+        editors[&a].draft.history.undo_len(),
+        0,
+        "A has no undo step"
+    );
     assert!(!app.document_state.is_document_dirty(&a), "A stays clean");
     assert!(app.document_state.is_document_dirty(&b));
 }
@@ -150,7 +153,7 @@ fn three_sheets() -> (Signex, [PathBuf; 3]) {
     (app, paths)
 }
 
-fn undock(app: &mut Signex, path: &Path) -> iced::window::Id {
+pub(super) fn undock(app: &mut Signex, path: &Path) -> iced::window::Id {
     let index = app
         .document_state
         .tabs
@@ -374,7 +377,11 @@ fn grid_properties_opened_in_a_window_applies_to_its_footprint() {
     use crate::app::GridPropertiesMsg as G;
     let (mut app, a, b, window) = two_footprints();
     let before = grid_step(&app, &a);
-    send_from(&mut app, window, PanelMsg::FpEditorGridManagerProperties);
+    send_from(
+        &mut app,
+        window,
+        PanelMsg::FpEditorGrid(crate::panels::FpGridMsg::DisplayDialogOpened(0)),
+    );
     let _ = app.update(Message::GridProperties(G::SetStep("2.5".into())));
     let _ = app.update(Message::GridProperties(G::Apply));
     assert_eq!(grid_step(&app, &b), 2.5);
@@ -412,7 +419,7 @@ fn footprint_window_over_a_sheet() -> (Signex, PathBuf, PathBuf, iced::window::I
     (app, a, b, window)
 }
 
-fn run_in(app: &mut Signex, id: &str, window: iced::window::Id) {
+pub(super) fn run_in(app: &mut Signex, id: &str, window: iced::window::Id) {
     let command = crate::keymap::AppCommandId::new(id).expect("a catalog id");
     let args = crate::app::command::CommandArgs::none();
     let _ = app.dispatch_command(&command, args, Some(window));
@@ -531,7 +538,11 @@ fn grid_properties_apply_does_nothing_once_its_footprint_is_closed() {
     use crate::app::GridPropertiesMsg as G;
     let (mut app, a, b, window) = two_footprints();
     let before = grid_step(&app, &a);
-    send_from(&mut app, window, PanelMsg::FpEditorGridManagerProperties);
+    send_from(
+        &mut app,
+        window,
+        PanelMsg::FpEditorGrid(crate::panels::FpGridMsg::DisplayDialogOpened(0)),
+    );
     app.document_state.footprint_editors.remove(&b);
     let _ = app.update(Message::GridProperties(G::SetStep("2.5".into())));
     let _ = app.update(Message::GridProperties(G::Apply));

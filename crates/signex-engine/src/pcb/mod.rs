@@ -10,6 +10,7 @@
 //! board bit for bit.
 
 pub mod align;
+pub mod area;
 mod batch;
 mod board_sketch;
 pub mod board_tools;
@@ -18,10 +19,14 @@ mod command;
 pub mod component;
 pub mod component_edit;
 pub mod designators;
+pub mod dimension_refit;
+#[cfg(test)]
+mod dimension_refit_tests;
 pub mod draw;
 mod draw_free;
 #[cfg(test)]
 mod draw_free_tests;
+pub mod drc_fix;
 pub mod drill_pairs;
 pub mod dxf;
 pub mod eco;
@@ -30,12 +35,14 @@ mod error;
 pub mod find;
 mod footprint;
 mod footprint_content;
+pub mod footprint_place;
 pub mod footprint_swap;
 pub mod footprint_text_edit;
 pub mod graphic;
 mod graphics;
 pub mod item_move;
 mod items;
+pub mod length_match;
 pub mod lock;
 mod options;
 pub mod pad_swap;

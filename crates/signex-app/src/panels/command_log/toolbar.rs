@@ -2,11 +2,14 @@
 //! panel's title-bar actions (Pause, Save log as…, Clear, More), and the
 //! More strip.
 
-use iced::widget::{Row, Space, column, container, row};
+use std::path::PathBuf;
+
+use iced::widget::{Row, Space, column, container, pick_list, row};
 use iced::{Alignment, Background, Border, Color, Element, Length, Padding, Widget as _};
 use signex_i18n::{I18n, ids, t};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::chips::{ChipMetrics, ChipStyle, icon_chip};
+use signex_widgets::dropdown_style::GraphiteDropdown as _;
 use signex_widgets::{
     FitBar, Label, ToggleSwitchStyle, segmented, text, text_input, toggle_switch,
 };
@@ -16,7 +19,7 @@ use super::{
     ResultFilter, SP, SourceKind, TS, icon, layout, message,
 };
 use crate::panels::TitleAction;
-use crate::styles::{self, HAIRLINE, ti, tokens::resolve};
+use crate::styles::{self, HAIRLINE, LINE_HEIGHT, ti, tokens::resolve};
 
 /// The filter row (mockup row 161): the filters, then Follow newest at the
 /// right end. The choice is made at layout time from the measured widths:
@@ -141,7 +144,15 @@ fn filter_parts<'a>(
             ids::COMMAND_LOG_SOURCE_AGENT,
             crate::icons::icon_log_plug(GLYPH_THEME),
         ),
+        (
+            SourceKind::Extension,
+            ids::COMMAND_LOG_SOURCE_EXTENSION,
+            crate::icons::icon_log_extension(GLYPH_THEME),
+        ),
     ] {
+        if !shows_source_chip(state, counts, kind) {
+            continue;
+        }
         let count = u32::try_from(counts.of_source(kind)).unwrap_or(u32::MAX);
         filters.push(icon_chip(
             glyph,
@@ -161,7 +172,60 @@ fn filter_parts<'a>(
         state.log.filters.result,
         counts,
     ));
+    let documents = state.log.documents();
+    if !documents.is_empty() {
+        filters.push(vsep(tokens));
+        filters.push(
+            text(t!(i18n, ids::COMMAND_LOG_DOCUMENT))
+                .size(TS.caption)
+                .color(resolve(tokens).ink4)
+                .boxed(),
+        );
+        filters.push(document_filter(
+            ctx,
+            documents,
+            state.log.filters.document.clone(),
+        ));
+    }
     filters
+}
+
+/// Whether the Source chip of `kind` shows. The Extension chip shows once an
+/// extension's command is logged, or while it is switched off, so a session
+/// with no extension keeps the filter row it had (#2692).
+fn shows_source_chip(state: &CommandLogState, counts: &LogCounts, kind: SourceKind) -> bool {
+    kind != SourceKind::Extension
+        || counts.extension > 0
+        || !state.log.filters.sources.contains(&kind)
+}
+
+/// The document filter (#2692): All documents, then every document a row
+/// acted on, by file name.
+fn document_filter<'a>(
+    ctx: &'a PanelContext,
+    documents: Vec<PathBuf>,
+    picked: Option<PathBuf>,
+) -> Element<'a, PanelMsg> {
+    let i18n: &'a I18n = &ctx.i18n;
+    let mut options: Vec<Option<PathBuf>> = vec![None];
+    options.extend(documents.into_iter().map(Some));
+    let label = move |choice: &Option<PathBuf>| match choice {
+        None => t!(i18n, ids::COMMAND_LOG_DOCUMENT_ALL).into_string(),
+        Some(path) => path.file_name().map_or_else(
+            || path.display().to_string(),
+            |name| name.to_string_lossy().into_owned(),
+        ),
+    };
+    // The padding makes the closed field as tall as the search field.
+    let pad_y = ((CM.field - TS.body * LINE_HEIGHT) / 2.0).max(0.0);
+    pick_list(Some(picked), options, label)
+        .graphite()
+        .on_select(|choice| message(CommandLogMsg::DocumentFilterPicked(choice)))
+        .text_size(TS.body)
+        .padding([pad_y, SP.m])
+        .width(layout::DOCUMENT_W)
+        .ellipsis(iced::widget::text::Ellipsis::End)
+        .boxed()
 }
 
 /// The Follow newest switch and its label.
@@ -334,7 +398,7 @@ fn result_switch<'a>(
     )
 }
 
-/// The source chips' look: off is a field pill, on the soft accent.
+/// The source chips' look: off is a field pill, on the `selected` fill.
 fn chip_look(tokens: &ThemeTokens) -> (ChipStyle, ChipMetrics) {
     let r = resolve(tokens);
     let style = ChipStyle {
@@ -342,8 +406,8 @@ fn chip_look(tokens: &ThemeTokens) -> (ChipStyle, ChipMetrics) {
         edge: ti(tokens.border),
         hover: styles::tokens::composite_over(styles::tokens::hover_overlay(tokens), r.field),
         ink: r.ink3,
-        on_fill: r.accent_soft,
-        on_ink: r.accent_soft_ink,
+        on_fill: r.selected,
+        on_ink: r.selected_ink,
     };
     (style, ChipMetrics::from_text_size(TS.body))
 }

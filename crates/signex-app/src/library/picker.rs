@@ -103,13 +103,13 @@ pub(crate) fn view<'a>(
     windowed: bool,
     look: PreviewLook,
 ) -> Element<'a, LibraryMessage> {
-    // Change Component (one dialog, mockup row 155) and Open Datasheet reuse
+    // Change Component (two steps, mockup row 129) and Open Datasheet reuse
     // this modal with their own card.
     match &picker.mode {
         PickerMode::ChangeComponent(_) | PickerMode::ChangePreview(_) => {
-            if let Some(card) =
-                crate::app::view::dialogs::change_component::view(picker, tokens, i18n, windowed)
-            {
+            if let Some(card) = crate::app::view::dialogs::change_component::view(
+                picker, tokens, i18n, windowed, look,
+            ) {
                 return card;
             }
         }
@@ -287,8 +287,9 @@ fn tile_source(picker: &PickerState) -> Option<TileSource<'_>> {
 }
 
 /// The preview column: the symbol tile over the footprint tile, drawn as
-/// the Library Browser's preview pane draws them.
-fn preview_column<'a>(
+/// the Library Browser's preview pane draws them. Change Component's pick
+/// step shows the same column.
+pub(crate) fn preview_column<'a>(
     picker: &'a PickerState,
     look: PreviewLook,
     tokens: &'a ThemeTokens,
@@ -438,7 +439,13 @@ fn part_row<'a>(
 ) -> Element<'a, LibraryMessage> {
     let summary = &entry.summary;
     let r = crate::styles::tokens::resolve(tokens);
-    let (ink, muted) = (theme_ext::text_primary(tokens), r.ink4);
+    // The selected component is on the `selected` fill (#3245): its text
+    // takes the `selected` inks.
+    let (ink, muted) = if is_selected {
+        (r.selected_ink, r.selected_ink_muted)
+    } else {
+        (theme_ext::text_primary(tokens), r.ink4)
+    };
     let cell = |content: Element<'a, LibraryMessage>, column: usize| {
         container(content)
             .padding([0.0, SP.m])
@@ -458,10 +465,11 @@ fn part_row<'a>(
     .height(Length::Fill)
     .align_y(iced::Alignment::Center);
     let (tint, hover, rule, bar) = (
-        crate::styles::tokens::selection_tint(tokens),
+        r.selected,
         crate::styles::tokens::hover_overlay(tokens),
         r.line_soft,
-        crate::styles::ti(tokens.accent),
+        // The copper bar under Neutral, the ink on the accent fill.
+        crate::styles::tokens::mark_on_selected(tokens, crate::styles::ti(tokens.accent)),
     );
     button(line)
         .padding(0)
@@ -719,6 +727,8 @@ mod tests {
             own_edit_stamp: None,
             display: Default::default(),
             pricing: Default::default(),
+            alternate_supply: Default::default(),
+            provenance: Default::default(),
         });
         state.touch_data();
         state.picker = Some(PickerState::default());

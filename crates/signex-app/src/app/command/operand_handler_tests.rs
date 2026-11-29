@@ -216,7 +216,7 @@ fn color_net_on_a_read_only_sheet_is_refused() {
     let (mut app, _task) = Signex::new();
     app.ui_state.snap_enabled = false;
     let mut read_only = sheet();
-    read_only.unknown.newer_minor_source = Some("snxsch/1.7".into());
+    read_only.unknown.newer_minor_source = Some("snxsch/1.9".into());
     colours::add_sheet_with(&mut app, &path(), read_only);
 
     let (outcome, _) = app.run_operands(
@@ -456,10 +456,7 @@ fn view_rotate_by_operands_is_the_view_row() {
     assert_eq!(outcome, CommandOutcome::Ran);
     assert_eq!(angle(&by_operands), 323.0);
     let docs = &by_operands.document_state;
-    let board = docs.tabs[docs.active_tab]
-        .cached_document
-        .as_ref()
-        .and_then(crate::app::TabDocument::as_pcb_engine);
+    let board = docs.tab_board_engine(docs.active_tab);
     assert!(!board.expect("a board").can_undo());
 }
 

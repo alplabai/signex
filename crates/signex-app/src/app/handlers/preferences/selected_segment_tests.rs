@@ -14,9 +14,9 @@ fn send(app: &mut Signex, msg: PrefMsg) {
 fn dark_app_with_undocked() -> (Signex, iced::window::Id) {
     let (mut app, _boot) = Signex::new();
     let undocked = iced::window::Id::unique();
-    app.document_state
+    app.document_view
         .window_panel_ctx
-        .insert(undocked, app.document_state.panel_ctx.clone());
+        .insert(undocked, app.document_view.panel_ctx.clone());
     send(&mut app, PrefMsg::DraftTheme(ThemeId::GraphiteDark));
     send(&mut app, PrefMsg::Save);
     (app, undocked)
@@ -24,7 +24,7 @@ fn dark_app_with_undocked() -> (Signex, iced::window::Id) {
 
 /// The selected-segment fill of the main and the undocked window.
 fn fills(app: &Signex, undocked: iced::window::Id) -> [Option<Color>; 2] {
-    let document = &app.document_state;
+    let document = &app.document_view;
     [
         document.panel_ctx.tokens.extended.selected_segment,
         document.window_panel_ctx[&undocked]
@@ -85,6 +85,14 @@ fn apply_changes_the_chip_in_the_main_and_undocked_windows() {
     send(&mut app, PrefMsg::Save);
     assert_eq!(app.ui_state.selected_segment, SelectedSegmentLook::Accent);
     assert_eq!(fills(&app, undocked), [accent, accent]);
+    // #3245: every selected state follows, in the panel tokens and in the
+    // theme the form controls read.
+    assert_eq!(app.document_view.panel_ctx.tokens.extended.selected, accent);
+    let theme = app.theme(iced::window::Id::unique()).expect("a theme");
+    assert_eq!(
+        crate::styles::selected_look::selected_look_of(&theme),
+        SelectedSegmentLook::Accent
+    );
 }
 
 #[test]
@@ -101,6 +109,9 @@ fn a_theme_switch_updates_the_chip_at_once_in_every_window() {
         .extended
         .selected_segment;
     assert_eq!(fills(&app, undocked), [light, light]);
+    // #3245: a light theme's selected states take the Accent look too.
+    let selected = app.document_view.panel_ctx.tokens.extended.selected;
+    assert_eq!(selected, Some(Color::from_hex("#C2552D")));
 
     let _ = app.update(Message::Ui(UiMsg::ThemeChanged(ThemeId::GraphiteDark)));
     let accent = Some(Color::from_hex("#C2552D"));

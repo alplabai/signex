@@ -19,6 +19,17 @@ library-browser-summary =
        *[other] { $tables } tables
     }
 
+# Caption under the summary of a converted library: the content's licence,
+# an SPDX identifier such as CC-BY-SA-4.0, verbatim from the library file.
+library-browser-license = License: { $license }
+# Next to it: where the content came from, a URL or a description, verbatim.
+library-browser-source = Source: { $source }
+
+# Messages line after mounting a library whose manifest requires another
+# library that is not open. $library is the library's name, $required the
+# required library's id (a UUID).
+library-requires-missing = Library { $library } needs library { $required }, which is not open; its parts that use it do not resolve
+
 # Caption in front of the lifecycle filter pills.
 library-browser-show = Show
 
@@ -260,6 +271,7 @@ library-row-footprint-reading = Reading footprint…
 library-symbol-delete-checking = Checking whether symbol "{ $name }" is in use
 library-symbol-delete-may-be-in-use = Symbol "{ $name }" may still be in use
 library-symbol-delete-in-use = Symbol "{ $name }" is still in use
+library-symbol-delete-not-in-use = Symbol "{ $name }" is no longer in use
 
 ## Library dialog buttons (#2225)
 library-create-options-create = Create Library
@@ -270,7 +282,7 @@ library-edit-row-reload-saved = Reload saved version
 # Change Component: go on to the pin preview.
 library-picker-next = Next
 library-primitive-picker-browse = Browse filesystem…
-library-primitive-picker-open-library = Open library
+library-primitive-picker-library-not-open = Library not open
 library-recovery-remove-from-project = Remove from project
 library-recovery-locate = Locate…
 library-recovery-restore-remote = Restore from remote
@@ -586,6 +598,8 @@ library-primitive-picker-no-libraries = No libraries open. Use Browse filesystem
 library-primitive-picker-no-match = No primitives match. Only primitives saved inside an open `.snxlib` are listed: save the symbol into `<lib>.snxlib/symbols/`, or use Browse filesystem…
 # The library the row belongs to, when its name is not known.
 library-primitive-picker-this-library = this library
+# The rows a Re-bind is for are in several libraries, so a symbol from outside every library has no one library to be copied into (#2572).
+library-primitive-picker-several-libraries = These rows are in several libraries, so a symbol from outside every library cannot be copied into them. Pick a symbol from a library.
 # Title of the confirm shown before a symbol is copied or linked.
 library-primitive-picker-copy-title = Copy into library?
 # The symbol is in no library. $name is the symbol, $library the row's library.
@@ -786,6 +800,24 @@ library-range-filter-done = Done
 # symbol-delete-modal
 # Title of the confirm a Delete of a symbol still in use opens (mockup row 137).
 library-symbol-delete-title = Delete Symbol?
+# What Delete anyway does to the rows that bind the symbol (#2572). $count is a whole number.
+library-symbol-delete-consequence = { $count ->
+        [one] { $count } component row will show a broken symbol binding.
+       *[other] { $count } component rows will show a broken symbol binding.
+    }
+# Keys of the in-use box: the rows, open sheets and closed sheets that use the symbol, and what could not be read.
+library-symbol-delete-key-rows = Component rows
+library-symbol-delete-key-open-sheets = Open sheets
+library-symbol-delete-key-closed-sheets = Closed sheets
+library-symbol-delete-key-not-checked = Not checked
+# Closed sheets value while they are still being read from disk.
+library-symbol-delete-checking-closed = Checking closed sheets of the open projects…
+# Opens the symbol picker for one affected row, then returns to the confirm.
+library-symbol-delete-rebind-row = Re-bind…
+# Opens the symbol picker once and binds the picked symbol to every affected row.
+library-symbol-delete-rebind-all = Re-bind all to…
+# Lists every affected row. $count is how many rows are listed then.
+library-symbol-delete-show-all = Show all { $count }
 # picker-and-change-component
 # Change Component header note: $reference is the part's designator, $sheet the sheet's file name.
 library-change-component-note = { $reference } · { $sheet }
@@ -836,6 +868,16 @@ library-change-component-datasheet = Datasheet
 library-change-component-kept = Kept
 # What the change keeps; $matched and $total are whole numbers of pins.
 library-change-component-kept-summary = Designator { $reference } · position and rotation · pins matched by number, { $matched } of { $total }
+# The same with the pins that keep a net (mockup row 155); $pins is a comma-separated list of kept-pin lines.
+library-change-component-kept-summary-pins = Designator { $reference } · position and rotation · { $pins } (pins matched by number, { $matched } of { $total })
+# The same when the pins were mapped by hand.
+library-change-component-kept-summary-mapped = Designator { $reference } · position and rotation · { $pins } (pins as mapped, { $matched } of { $total })
+# One pin of the new part and the net it keeps; $pin is a pin number, $net a net name.
+library-change-component-kept-pin = pin { $pin } on { $net }
+# One pin of the new part on a net no label names.
+library-change-component-kept-pin-unnamed = pin { $pin } on an unnamed net
+# The pin list of a hand mapping that keeps no pin on a net.
+library-change-component-kept-no-nets = no pin on a net
 # Section heading of the scope choice.
 library-change-component-apply-to = Apply to
 # Scope choice: only the part the change started on.
@@ -857,6 +899,372 @@ library-change-component-warn-unit = The new part has no drawing for unit { $uni
 library-change-component-warn-dangling = Connected pins with no match, their wires will dangle: { $pins }
 library-change-component-warn-moved = Connected pins that sit elsewhere on the new part, their wires will no longer reach them: { $pins }
 library-change-component-warn-gained = New pins landing on a wire they were not mapped to: { $pins }
+# A hand pin mapping carries these connected pins' wires to their new pins.
+library-change-component-warn-carried = Connected pins whose wires move with them to the new pin: { $pins }
+# A hand pin mapping the sheet cannot follow; $reason says why. Change is refused.
+library-change-component-warn-refused = The pin mapping cannot be followed: { $reason }
 # range-filter-chip glyph
 # The × that removes an applied range filter chip.
 library-range-filter-remove = ✕
+
+## Library dialog commands (#3013): why a command did nothing.
+
+library-command-needs = `{ $command }` needs the operand `{ $operand }`
+library-command-library-unknown = No open library is { $library }; name an open library by its id or its .snxlib path
+library-command-options-open = The Document Options dialog is open on { $name }; close it first
+library-command-sheet-color = `sheet_color` is one of black, white, dark_gray, light_gray, cream
+library-command-unit = `unit` is one of mm, mil, inch, um
+library-command-updates-none = No library updates wait for { $sheet }
+library-command-updates-designator = No library update waits for { $designator } on { $sheet }
+library-command-updates-field = `use_library` takes designator:field, the field one of footprint, manufacturer, mpn; { $item } is not one
+library-command-updates-no-conflict = { $designator } has no { $field } conflict with its library row
+library-command-stock-not-open = The stock library is not open
+library-command-stock-kind = `kind` is symbol or footprint
+library-command-stock-unknown = The stock library has no { $kind } named { $name }
+library-command-stock-many = { $count } stock primitives of that kind are named { $name }; nothing was copied
+library-command-stock-busy = The Copy to Library dialog is open for { $name }; finish it first
+library-command-stock-running = A copy of { $name } is already running
+library-command-recovery-action = `action` is one of locate, remove, skip, reinit, read_only
+library-command-recovery-located = `locate` needs the operand `located`, the .snxlib at its new place
+library-command-recovery-not-missing = { $path } is not a missing library of an open project
+library-command-recovery-other = The recovery of { $path } is open; answer it first
+library-command-recovery-no-git = No Git Repository Missing recovery is open for { $path }; open the library to raise it
+library-command-recovery-busy = { $path } is still being written; run the re-init again once that has finished
+library-command-new-open = The New Library dialog is open for { $path }; finish it first
+library-command-new-lfs = `lfs=true` needs `git=true`: Git LFS works only in a Git repository
+library-command-new-not-registered = { $path } cannot be a library path; nothing was registered
+
+# Library import (#3113, #3114). $env is an environment variable.
+library-import-not-installed = No library converter was found. Install one as a program named signex-<format>-import on PATH, or list converter programs in { $env }.
+# $env is an environment variable, $path a file path.
+library-import-override-not-a-file = { $env } is set to { $path }, which is not a file. Point it at the converter, or unset it to search PATH.
+# $converter is a program name, $error the reason.
+library-import-describe-failed = Could not ask { $converter } what it imports: { $error }
+# $contract is a version such as 2.0.
+library-import-unsupported-contract = { $converter } speaks converter contract { $contract }, which this Signex does not support. Update Signex, or install an older converter.
+library-import-path-not-absolute = { $path } is not an absolute path.
+library-import-start-failed = Could not start { $path }: { $error }
+library-import-cancelled = The import was cancelled.
+# $seconds is a whole number.
+library-import-silent = The converter reported nothing for { $seconds } s and was stopped.
+# $error is the converter's own message.
+library-import-converter-failed = The converter failed: { $error }
+# $status is the process exit status, $stderr the end of its error output.
+library-import-no-summary = The converter ended without a result ({ $status }). { $stderr }
+# $code is the exit code, $exit the result the converter printed.
+library-import-exit-mismatch = The converter exited with { $code } but reported { $exit }; the import is treated as failed.
+# $output is the folder the library was written to.
+library-import-path-outside = The converter reported { $path }, which is not inside { $output }.
+library-import-path-unreadable = The converter reported { $path }, which cannot be read: { $error }
+library-import-wait-failed = Could not wait for the converter: { $error }
+# $count is a whole number, $paths a comma-separated list of files.
+library-import-uncommitted = { $count ->
+        [one] The library has an uncommitted change ({ $paths }). An update would overwrite it: commit or discard it first.
+       *[other] The library has { $count } uncommitted changes ({ $paths }). An update would overwrite them: commit or discard them first.
+    } While an update runs, files added to the library folder from outside Signex are removed if it fails, and replaced by the imported snapshot if it succeeds.
+library-import-git-failed = The library was written, but its version history could not be recorded: { $error }
+library-import-no-library-file = { $path } holds no .snxlib library file.
+library-import-failed-title = Library Import Failed
+library-import-done-title = Library Imported
+# $name is the library name, $parts and $skipped whole numbers.
+library-import-done = Imported { $name } to { $path }: { $parts } parts, { $skipped } skipped. See import-report.md there for what was approximated or left out.
+# $count is a whole number.
+library-import-local-commits = { $count ->
+        [one] The library has { $count } commit that is not an import. Updating replaces its content with the source; the commit stays in the history.
+       *[other] The library has { $count } commits that are not imports. Updating replaces their content with the source; the commits stay in the history.
+    } Files added to the library folder from outside Signex during the update are removed if it fails, and replaced by the imported snapshot if it succeeds.
+# $path is the library being imported.
+library-import-running = An import of { $path } is still running; wait for it to finish or cancel it.
+library-import-no-project = No project is open to add the library to; it was added for all projects instead.
+# $path is the folder the converter reported, $output the one it was given.
+library-import-library-not-output = The converter reported the library at { $path }, not in { $output } where it was asked to write it.
+library-import-not-a-repository = { $path } has no version history, so it is not an imported library that can be updated. Import into a new folder instead.
+library-import-no-import-history = { $path } holds a library with version history, but Signex did not import it, so it is not updated over. Import into a new folder instead.
+# $what names an unsaved document or editor.
+library-import-unsaved = The library has unsaved changes in Signex ({ $what }). Save or close them before updating it.
+# $error is why the update failed.
+library-import-update-restored = The update failed, and the library was restored to its last import: { $error } Files added to the library folder from outside Signex while the update ran were removed too.
+# $error is why the update failed, $reason why the restore did not happen.
+library-import-update-not-restored = The update failed: { $error } The library could not be restored to its last import ({ $reason }); check its folder before using it.
+# $path is the imported library, $other the mounted library with the same id.
+library-import-id-clash = The imported library { $path } has the same library id as { $other }, which is already open, so it was not added. Close the other library first.
+# $path is the staging folder a preview would create.
+library-import-staging-exists = Something is already at { $path }, where the preview would be written. Remove it or choose another folder.
+# $path is the library folder.
+library-import-target-changed = { $path } was created or changed after the preview, so the library was not moved there. The preview is kept: empty or remove that folder and press Import again, or go back and choose another folder.
+# $path is the library folder, $error the system's reason.
+library-import-move-failed = The previewed library could not be moved to { $path }: { $error }
+# $target is the library folder, $staging the folder the rest was kept in, $error the system's reason.
+library-import-library-split = Moving the library into { $target } failed ({ $error }) and what had moved could not all be moved back, so the library is split between { $target } and { $staging }. Neither folder is complete; both are kept and nothing will be removed. Move the files of { $staging } into { $target } by hand, or remove both and import again.
+# Import Library dialog (mockup row 211, #3117–#3120).
+# $step is 1, 2 or 3, $name the step's name.
+library-import-dialog-step-note = Step { $step } of 3 · { $name }
+library-import-dialog-step-source = Source and options
+library-import-dialog-step-preview = Preview
+library-import-dialog-step-import = Import
+library-import-dialog-pick-title = Choose the library files to import
+library-import-dialog-database-pick-title = Choose the database
+library-import-dialog-location-pick-title = Choose where to save the library
+library-import-dialog-source = Source
+library-import-dialog-kind-files = Library files
+library-import-dialog-kind-database = Database link
+library-import-dialog-browse = Browse…
+library-import-dialog-no-source = No files chosen
+# $first is a file name, $count how many more files were chosen.
+library-import-dialog-sources-many = { $count ->
+        [one] { $first } and 1 other file
+       *[other] { $first } and { $count } other files
+    }
+library-import-dialog-detected = Detected
+# $converter and $version come from the converter's own description.
+library-import-dialog-read-by = Read by { $converter } { $version }
+library-import-dialog-choose-converter = Several converters read these files; choose one.
+# $file is the file name.
+library-import-dialog-unreadable = No installed converter reads { $file }.
+library-import-dialog-no-common = No one converter reads all of these files; import them separately.
+library-import-dialog-looking = Looking for library converters…
+library-import-dialog-not-installed-title = Library converter not installed.
+library-import-dialog-not-installed-next = Next is available once a converter is installed.
+library-import-dialog-rescan = Look again
+library-import-dialog-database = Database
+library-import-dialog-database-placeholder = The database the link file names
+library-import-dialog-database-change = Change…
+library-import-dialog-database-help = Leave it empty to use the database the link file names. It is read once, during the import; the new library keeps no link to it.
+library-import-dialog-name = Name
+library-import-dialog-name-placeholder = Library name
+library-import-dialog-name-invalid = This name cannot be used as a folder name.
+library-import-dialog-location = Location
+library-import-dialog-location-caption = Default ~/Signex/Libraries/<name> · follows the name until the location is changed by hand
+library-import-dialog-location-empty = Choose where to save the library.
+library-import-dialog-location-not-absolute = The location must be a full path.
+library-import-dialog-mount-all = Mount for all projects
+library-import-dialog-mount-all-help = The library shows in the Library panel of every project. Off: it is added to this project's libraries only.
+library-import-dialog-mount-no-project = No project is open, so it is mounted for all projects.
+library-import-dialog-models = Include 3D models (embedded)
+library-import-dialog-models-help = Each footprint carries its 3D model inside the new library, so it works on any computer.
+library-import-dialog-snapshot = Imported once, as a snapshot. A re-import overwrites it.
+library-import-dialog-next = Next
+library-import-dialog-checking = Checking the folder…
+# $path is the chosen folder.
+library-import-dialog-target-not-empty = { $path } already holds files. Choose an empty or a new folder.
+library-import-dialog-target-not-folder = { $path } is a file, not a folder.
+library-import-dialog-target-unreadable = { $path } cannot be read: { $error }
+library-import-dialog-preview-running = Reading the source; nothing is written yet…
+# $error is why the dry run failed.
+library-import-dialog-preview-failed = The preview failed: { $error }
+library-import-dialog-count-parts = Parts
+library-import-dialog-count-symbols = Symbols
+library-import-dialog-count-footprints = Footprints
+library-import-dialog-count-models = 3D models
+library-import-dialog-count-skipped = Skipped
+library-import-dialog-severity-error = Skipped
+library-import-dialog-severity-dropped = Dropped
+library-import-dialog-severity-approximated = Approximated
+library-import-dialog-severity-info = Info
+library-import-dialog-severity-other = Other
+library-import-dialog-filter-placeholder = Filter by name, message or code
+library-import-dialog-list-empty = Nothing is approximated, dropped or skipped.
+library-import-dialog-list-none-match = No item matches the filter.
+# $shown and $count are whole numbers.
+library-import-dialog-list-more = First { $shown } of { $count } items · narrow the filter to see the rest
+library-import-dialog-detail-kind = Kind
+library-import-dialog-detail-source = Source
+library-import-dialog-detail-code = Code
+library-import-dialog-detail-written = Written as
+library-import-dialog-detail-not-written = Not written
+library-import-dialog-detail-hint = Select an item to see what happens to it.
+library-import-dialog-no-drawing = An update's preview writes only the report, so the symbols and footprints can be looked at once the library is updated.
+# Drawn preview of a new import (#3171).
+library-import-dialog-tab-parts = Parts
+library-import-dialog-tab-items = Report items
+library-import-dialog-stage-running = Converting the library for the preview; nothing goes into the library folder until Import…
+library-import-dialog-staged-note = The preview waits in a hidden folder beside the library folder. Import moves it there without converting again.
+library-import-dialog-parts-reading = Reading the previewed library…
+# $error is why the previewed library could not be read.
+library-import-dialog-parts-failed = The previewed library could not be read: { $error }
+library-import-dialog-parts-filter = Filter by part number, symbol, footprint or manufacturer part number
+library-import-dialog-parts-empty = The converter wrote no parts.
+library-import-dialog-parts-none-match = No part matches the filter.
+# $shown and $count are whole numbers.
+library-import-dialog-parts-caption = { $shown } of { $count } parts · alternates are the extra footprints a part may use
+library-import-dialog-col-part = Part number
+library-import-dialog-col-symbol = Symbol
+library-import-dialog-col-footprint = Footprint
+# $n is 1 or 2.
+library-import-dialog-col-alternate = Alternate { $n }
+library-import-dialog-none-mark = —
+library-import-dialog-part-hint = Select a part to see its symbol, footprint and parameters.
+library-import-dialog-part-reading = Reading the part…
+# $error is why the part could not be read.
+library-import-dialog-part-failed = The part could not be read: { $error }
+library-import-dialog-part-no-symbol = No symbol
+library-import-dialog-part-no-footprint = No footprint
+library-import-dialog-part-manufacturer = Manufacturer
+library-import-dialog-part-suppliers = Suppliers
+library-import-dialog-part-parameters = Parameters
+# $first and $second are a name and its part number.
+library-import-dialog-part-pair = { $first } · { $second }
+library-import-dialog-part-none-listed = None listed
+library-import-dialog-moving = Moving the previewed library into place…
+# $count is a whole number.
+library-import-dialog-skipped-banner = { $count ->
+        [one] 1 item will be skipped. It is listed in the loss report after the import.
+       *[other] { $count } items will be skipped. They are listed in the loss report after the import.
+    }
+# $why says what was wrong with the report.
+library-import-dialog-report-missing = The converter left no readable report ({ $why }); only the counts are shown.
+library-import-dialog-nothing-written = Nothing is written until Import.
+# $count is a whole number.
+library-import-dialog-import-parts = { $count ->
+        [one] Import 1 part
+       *[other] Import { $count } parts
+    }
+library-import-dialog-phase-read = Reading the source
+library-import-dialog-phase-convert = Converting
+library-import-dialog-phase-write = Writing the library
+library-import-dialog-phase-models = Embedding 3D models
+library-import-dialog-phase-starting = Starting the converter…
+# $done and $total are whole numbers.
+library-import-dialog-done-of = { $done } of { $total }
+# $percent is a whole number.
+library-import-dialog-percent = { $percent } %
+library-import-dialog-now = Now:
+# $seconds is a whole number, $path the library folder.
+library-import-dialog-silence = No progress for { $seconds } s stops the import. A stopped or cancelled import leaves nothing behind in { $path }.
+library-import-dialog-cancel-rule = Cancel stops after the current item and removes what was written.
+library-import-dialog-cancelling = Cancelling…
+library-import-dialog-cancelled = The import was cancelled.
+# $error is why the import failed.
+library-import-dialog-failed = The import failed: { $error }
+# $path is the library folder.
+library-import-dialog-removed = Nothing was kept in { $path }.
+library-import-dialog-kept = Files it wrote may remain in { $path }; check the folder.
+library-import-dialog-route-arrow = →
+# $label is a severity name, $count a whole number.
+library-import-dialog-severity-chip = { $label } { $count }
+# $key and $value come from the converter's report.
+library-import-dialog-detail-line = { $key }: { $value }
+library-import-dialog-stop-now = Stop now
+library-import-dialog-run-stopping = The previous run is stopping…
+# $path is the library folder.
+library-import-dialog-unchanged = The import was refused before it started, so nothing was changed in { $path }.
+library-import-dialog-other-run = Another library import is running.
+# $path is the chosen folder.
+library-import-dialog-target-link = { $path } is a link to another place. Choose the folder itself, or a new folder.
+# Import Library dialog, the result and loss report (#3121).
+library-import-dialog-step-done = Done
+# $name is the library's name.
+library-import-dialog-stored-note = Loss report · { $name }
+library-import-dialog-tab-result = Result
+library-import-dialog-tab-report = Loss report
+# $name is the library's name.
+library-import-dialog-result-imported = { $name } imported
+library-import-dialog-result-updated = { $name } updated
+library-import-dialog-count-imported = Imported
+# $approximated, $dropped and $skipped are whole numbers.
+library-import-dialog-report-summary = { $approximated } approximated · { $dropped } dropped · { $skipped } skipped
+library-import-dialog-view-report = View loss report
+library-import-dialog-meaning-error = not imported
+library-import-dialog-meaning-dropped = imported without this item
+library-import-dialog-meaning-approximated = imported, drawn as close as Signex can
+library-import-dialog-meaning-info = imported, nothing lost
+library-import-dialog-meaning-other = a kind of loss this Signex does not know
+# $path is the library folder, $why what was wrong with its report.
+library-import-dialog-report-unreadable = { $path } has no readable import report ({ $why }). Only a library made by Import Library has one.
+# $converter and $version come from the report.
+library-import-dialog-report-header = { $name } · converted by { $converter } { $version }
+# $code is the converter's item code, $count a whole number.
+library-import-dialog-code-count = { $code } · { $count }
+# $path is the file the report was saved to.
+library-import-dialog-report-saved = Saved the report to { $path }.
+library-import-dialog-report-save-failed = Could not save the report to { $path }: { $error }
+library-import-dialog-report-open-failed = Could not open { $path }: { $error }
+library-import-dialog-save-report = Save report…
+library-import-dialog-open-report = Open report
+library-import-dialog-open-in-browser = Open in Library Browser
+library-import-dialog-save-report-title = Save the loss report
+library-import-dialog-menu-view-report = View import report
+# Import Library dialog, mounting and updating an import (#3123).
+# $path is the library folder.
+library-import-dialog-restored = { $path } was put back to its last import.
+# $reason is why it could not be put back.
+library-import-dialog-not-restored = { $path } could not be put back to its last import ({ $reason }); check the folder before using it.
+# $path is the chosen folder.
+library-import-dialog-update-offer = { $path } holds an imported library. Update it from the source: the update is one new commit, it deletes and overwrites only what the converter wrote, and parts you added stay.
+library-import-dialog-update-accept = Update this library
+library-import-dialog-update-taken = Next previews the update.
+# $count is a whole number.
+library-import-dialog-update-parts = { $count ->
+        [one] Update with 1 part
+       *[other] Update with { $count } parts
+    }
+# $seconds is a whole number, $path the library folder.
+library-import-dialog-silence-update = No progress for { $seconds } s stops the update. A stopped or cancelled update puts { $path } back to its last import.
+library-import-dialog-cancel-rule-update = Cancel stops after the current item and puts the library back to its last import.
+library-import-dialog-mounted = Mounted
+library-import-dialog-mounted-all = For all projects
+# $project is the project's name.
+library-import-dialog-mounted-project = For { $project }
+library-import-dialog-mounted-unrecorded = For this session only: the project it was meant for closed before the import ended.
+# $other is the open library with the same id.
+library-import-dialog-mounted-clash = Not mounted: { $other } has the same library id. Close it, then open this library.
+library-import-dialog-mounting = Mounting…
+library-import-dialog-history = History
+# $commit is the start of a commit id.
+library-import-dialog-history-commit = Commit { $commit }
+library-import-dialog-history-unchanged = Unchanged since the last import; no commit was added.
+library-import-dialog-requires = Requires
+# $name is an open library.
+library-import-dialog-requires-open = { $name } (open)
+# $id is a library id.
+library-import-dialog-requires-missing = Library { $id } (not open; open it so the parts that use it resolve)
+# Import Library dialog, what went wrong (#3124).
+# $status is the process exit status.
+library-import-dialog-crashed = The converter ended without finishing ({ $status }): it crashed or was stopped from outside Signex.
+# $error is the converter's own message.
+library-import-dialog-fatal = The converter could not convert the library (exit 1): { $error }
+library-import-dialog-stderr = The converter's last error output:
+# $count is a whole number.
+library-import-dialog-partial = { $count ->
+        [one] Imported with losses: 1 item was dropped or not imported. The loss report lists it.
+       *[other] Imported with losses: { $count } items were dropped or not imported. The loss report lists each one.
+    }
+library-import-dialog-unreadable-hint = Install a library converter that reads this kind of file, then press Look again.
+# The Library Browser's LIBRARIES header (#3122).
+library-browser-import = Import…
+# A manufacturer part's lifecycle as its maker states it (#3046); not the
+# library row's own Draft / Released state.
+library-mfr-lifecycle-active = Active
+library-mfr-lifecycle-nrnd = NRND
+library-mfr-lifecycle-eol = EOL
+library-mfr-lifecycle-unknown = Unknown
+# Where an alternate's stock or lifecycle comes from. $distributor is the
+# distributor that reported it, $when the time it was fetched.
+library-supply-manual = Entered by hand in the library
+library-supply-fetched = From { $distributor }, { $when }
+# A hand-entered value hides a fetched one: $value is what the distributor reported.
+library-supply-manual-over-fetched = Entered by hand in the library; { $distributor } reported { $value } on { $when }
+library-supply-none = No value yet: Refresh All Pricing asks the distributors the row lists
+# The Supply tab's lifecycle picker: no hand-entered value, the fetched one is used.
+library-supply-lifecycle-fetched = From distributor
+# Messages lines of the Components panel's Distributor and Datasheet buttons
+# (#3199); $part is the part number, $why what the launcher reported.
+library-distributor-link-fix = Fix the distributor link of { $part }: it must start with https:// or http://.
+library-distributor-not-opened = The distributor page of { $part } was not opened: { $why }.
+library-distributor-browser-failed = Set a default browser to open the distributor page of { $part }: it did not launch ({ $why }).
+library-datasheet-link-fix = Fix the datasheet link of { $part }: it must start with https:// or http://.
+# The footprint Properties panel's 3D model section (#3132).
+library-step-title = 3D model
+library-step-attach = Attach STEP…
+library-step-remove = Remove
+# The row keys: the model's original file name, the start of its SHA-256.
+library-step-file = File
+library-step-hash = SHA-256
+library-step-help = Attach a .step or .stp file. It is stored in the footprint file.
+# A picked file that is not attached. $file is its name.
+library-step-not-step = { $file } was not attached: it is not a STEP file (.step or .stp).
+# $size and $limit are byte counts.
+library-step-too-large = { $file } was not attached: it is { $size } bytes, over the { $limit }-byte limit for a model.
+# $why is the system's reason.
+library-step-unreadable = { $file } was not attached: { $why }
+library-step-footprint-gone = { $file } was not attached: its footprint is no longer open.

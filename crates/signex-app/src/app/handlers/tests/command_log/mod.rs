@@ -506,14 +506,17 @@ fn a_board_move_replays_its_offset_while_another_part_is_selected() {
     app.open_pcb_tab(path.clone(), "board".into(), board_with_two_parts());
     let moved = std::collections::BTreeSet::from([uuid::Uuid::from_u128(1)]);
     let delta = signex_types::pcb::Point::new(2.0, 0.0);
+    let corner = pcb_geom::stretch_rule(Default::default());
     let built = signex_engine::pcb::placement::move_commands(
         app.document_state.pcb_board(&path).expect("the board"),
         &moved,
         delta,
+        corner,
+        &mut signex_types::object_id::UuidV7Ids,
     );
     app.ui_state
         .command_replay
-        .note_board_drop(moved, delta, false);
+        .note_board_drop(moved, delta, false, corner);
     assert!(app.run_placement("Move", built));
     let row = newest(&app);
     assert_eq!(row.command, "move_selection");
@@ -571,7 +574,12 @@ fn a_pad_drag_is_one_row_and_its_replay_is_refused() {
     let start = pads(&app, &path);
     pick_pad(&mut app, &path, 0);
     let (x, y) = start[0].1;
-    let tick = |x_mm, y_mm| FootprintEditorMsg::MovePad { idx: 0, x_mm, y_mm };
+    let tick = |x_mm, y_mm| FootprintEditorMsg::MovePad {
+        idx: 0,
+        x_mm,
+        y_mm,
+        with_selection: true,
+    };
     footprint_edit(&mut app, &path, tick(x + 1.27, y));
     let row = newest(&app);
     assert_eq!(row.command, "move_selection");
@@ -599,7 +607,6 @@ fn a_symbol_properties_replay_is_refused() {
     app.document_state.tabs.push(TabInfo {
         title: "S".into(),
         path: path.clone(),
-        cached_document: None,
         project_id: None,
         kind: TabKind::SymbolEditor(path.clone()),
     });
@@ -765,4 +772,31 @@ fn a_command_with_no_target_is_refused() {
     let again = log.rows().next_back().expect("the new row");
     assert_eq!(again.command, "cycle_selection_mode");
     assert_eq!(again.source, LogSource::Gui { window: None });
+}
+
+/// #2172, #2692: a query run from the window is refused, never answered, so
+/// its row is a refusal with no result line under it.
+#[test]
+fn a_query_run_from_the_window_is_refused_with_no_result_line() {
+    use crate::app::command::CommandOutcome;
+    use crate::app::command::queries::tests::{app_with, path};
+    let mut app = app_with(&[("a.snxsch", 100)]);
+    let sheet = path("a.snxsch");
+    let command = crate::keymap::AppCommandId::new("document_info").expect("a catalog id");
+    let operand = format!("document={}", sheet.display());
+    let args = crate::app::command::CommandArgs::parse_operands(&command, &[operand.as_str()])
+        .expect("operands parse");
+    let (outcome, _task) = app.dispatch_command_reporting(&command, args, None);
+    assert!(
+        matches!(outcome, CommandOutcome::Disabled { .. }),
+        "{outcome:?}"
+    );
+    let row = newest(&app);
+    assert_eq!(row.command, "document_info");
+    assert_eq!(row.source, LogSource::Gui { window: None });
+    assert_eq!(
+        failure(&row),
+        "`document_info` is for agents and the CLI: it answers with data"
+    );
+    assert_eq!(row.result_line, None);
 }

@@ -50,10 +50,12 @@ impl Rig {
             silk_f: &[],
             silk_b: &[],
             generated_silk: &[],
+            layer_graphics: &[],
             zoom_step: 1.1,
             trackpad_pan: false,
             wheel_mode: Default::default(),
             mirror_card: None,
+            body_3d: None,
         };
         let cursor = mouse::Cursor::Available(at);
         let action = canvas::Program::update(&fpc, &mut self.cstate, &event, BOUNDS, cursor);

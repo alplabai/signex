@@ -97,7 +97,6 @@ pub(super) fn fixture(root: &Path, stem: &str, git: bool) -> Fixture {
     app.document_state.tabs.push(TabInfo {
         title: "main".into(),
         path: sheet.clone(),
-        cached_document: None,
         project_id: None,
         kind: TabKind::Schematic,
     });
@@ -590,8 +589,10 @@ fn a_library_under_the_folder_refuses_the_folder_move_whatever_holds_it() {
                     observed_stamp: None,
                     dangling: Default::default(),
                     pricing: Default::default(),
+                    alternate_supply: Default::default(),
                     own_edit_stamp: None,
                     display: Default::default(),
+                    provenance: Default::default(),
                 });
         }),
         ("stock library", |fx, p| {
@@ -625,7 +626,6 @@ fn a_library_under_the_folder_refuses_the_folder_move_whatever_holds_it() {
             fx.app.document_state.tabs.push(TabInfo {
                 title: "p".into(),
                 path: p.clone(),
-                cached_document: None,
                 project_id: None,
                 kind: TabKind::LibraryBrowser(p),
             });
@@ -681,7 +681,7 @@ fn an_export_into_a_moving_project_is_refused_and_creates_nothing() {
         Vec::new(),
     );
     assert!(iced_runtime::task::into_stream(task).is_none(), "no write");
-    let notice = fx.app.document_state.error_notice.take().expect("notice");
+    let notice = fx.app.document_view.error_notice.take().expect("notice");
     assert!(
         notice.detail.render_en_us().contains("being renamed"),
         "{}",
@@ -691,7 +691,7 @@ fn an_export_into_a_moving_project_is_refused_and_creates_nothing() {
     let report = fx.folder.join("outputs").join("erc.txt");
     let task = fx.app.handle_erc_report_path_chosen(Ok(report));
     assert!(iced_runtime::task::into_stream(task).is_none(), "no write");
-    let notice = fx.app.document_state.error_notice.take().expect("notice");
+    let notice = fx.app.document_view.error_notice.take().expect("notice");
     assert!(
         notice.detail.render_en_us().contains("being renamed"),
         "{}",

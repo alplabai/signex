@@ -53,6 +53,9 @@ pub fn rasterize_page(
         global_refdes: &expr_tables.global_refdes,
         net_name_by_symbol_pin: &expr_tables.net_name_by_symbol_pin,
         cell: &cell,
+        variant_settings: Some(&ctx.metadata.variant_settings),
+        placed_fits: expr_tables.placed_fits.as_ref(),
+        drawn_values: expr_tables.drawn_values.as_ref(),
     };
 
     let mut svg_ctx = SvgRenderContext::from_sheet(
@@ -67,6 +70,11 @@ pub fn rasterize_page(
         .elements
         .extend(crate::pdf::frame::sheet_frame_elements(
             sheet, &opts.pdf, ctx, page_w_mm, page_h_mm, px_per_mm,
+        ));
+    svg_ctx
+        .elements
+        .extend(crate::pdf::cross_ref::cross_ref_elements(
+            sheet, &opts.pdf, page_w_mm, page_h_mm, px_per_mm,
         ));
     let rgba =
         svg_ctx.rasterize_rgba_with_colour_mode(page_w_px, page_h_px, opts.pdf.colour_mode)?;

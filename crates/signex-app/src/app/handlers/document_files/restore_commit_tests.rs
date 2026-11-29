@@ -27,7 +27,6 @@ pub(super) fn open_tab(dir: &Path, path: &Path, kind: TabKind) -> Signex {
     app.document_state.tabs.push(TabInfo {
         title: "part".into(),
         path: path.to_path_buf(),
-        cached_document: None,
         project_id: None,
         kind,
     });
@@ -296,7 +295,7 @@ fn assert_failed_reload_blocks_save(
     log_before: usize,
 ) {
     let card = app
-        .document_state
+        .document_view
         .error_notice
         .as_ref()
         .expect("restore card");
@@ -390,7 +389,7 @@ fn a_schematic_restore_that_cannot_be_read_says_to_reopen_and_saves_nothing() {
     app.reload_active_tab_from_disk();
     let card = format!(
         "{:?}",
-        app.document_state.error_notice.as_ref().expect("card")
+        app.document_view.error_notice.as_ref().expect("card")
     );
     assert!(
         card.contains("Close and reopen the tab once the file can be read"),
@@ -589,7 +588,6 @@ fn a_restore_finishing_after_a_tab_switch_restores_its_tab_without_taking_focus(
     app.document_state.tabs.push(TabInfo {
         title: "other".into(),
         path: other.clone(),
-        cached_document: None,
         project_id: None,
         kind: TabKind::SymbolEditor(other),
     });
@@ -614,7 +612,7 @@ fn a_restore_that_fails_in_git_reports_the_card_and_keeps_the_tab() {
     finish_restore(&mut app, messages);
     let card = format!(
         "{:?}",
-        app.document_state.error_notice.as_ref().expect("card")
+        app.document_view.error_notice.as_ref().expect("card")
     );
     assert!(
         card.contains(&format!("Could not restore {} to 0000", file_name(&path))),
@@ -731,7 +729,7 @@ fn description(app: &Signex, path: &Path) -> String {
 fn restore_card(app: &Signex) -> String {
     format!(
         "{:?}",
-        app.document_state.error_notice.as_ref().expect("card")
+        app.document_view.error_notice.as_ref().expect("card")
     )
 }
 
@@ -835,7 +833,6 @@ fn a_restore_does_not_land_in_a_tab_reopened_while_it_ran() {
     app.document_state.tabs.push(TabInfo {
         title: "part".into(),
         path: path.clone(),
-        cached_document: None,
         project_id: None,
         kind: TabKind::FootprintEditor(path.clone()),
     });
@@ -891,7 +888,7 @@ fn save_all_reports_the_restoring_file_and_still_saves_the_others() {
     assert!(other.exists());
 }
 
-/// A restored `snxsch/1.7` blob is read-only: it matches disk and can never
+/// A restored `snxsch/1.9` blob is read-only: it matches disk and can never
 /// be saved, so the tab must not stay dirty and quit must not ask (#1402).
 #[test]
 fn restoring_a_newer_minor_schematic_leaves_it_clean_and_quit_does_not_prompt() {
@@ -900,8 +897,8 @@ fn restoring_a_newer_minor_schematic_leaves_it_clean_and_quit_does_not_prompt() 
     let current = signex_types::format::SnxSchematic::new(Default::default())
         .write_string()
         .expect("encode");
-    let newer = current.replacen("snxsch/1.1", "snxsch/1.7", 1);
-    assert!(newer.contains("snxsch/1.7"), "{newer}");
+    let newer = current.replacen("snxsch/1.1", "snxsch/1.9", 1);
+    assert!(newer.contains("snxsch/1.9"), "{newer}");
     let sha = commit_revision(dir.path(), &path, &newer);
     commit_revision(dir.path(), &path, &current);
     let mut app = open_tab(dir.path(), &path, TabKind::Schematic);

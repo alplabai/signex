@@ -3,6 +3,7 @@
 
 use signex_library::{LayerId, Pad, PadKind, PadShape};
 use signex_sketch::attr::{ElectricalType, PadFeature, TestpointFlags};
+use signex_types::pad_thermal::PadThermal;
 
 use super::super::layers::FpLayer;
 
@@ -105,6 +106,9 @@ pub struct PadStackUi {
     pub mask_tented_bottom: bool,
     pub thermal_relief: bool,
     pub corner_radius_pct: Option<f64>,
+    /// The pad's own thermal relief air gap, spoke width and spokes
+    /// (#2593); each `None` is Rule.
+    pub thermal: PadThermal,
 }
 
 impl Default for PadStackUi {
@@ -120,6 +124,7 @@ impl Default for PadStackUi {
             mask_tented_bottom: false,
             thermal_relief: true,
             corner_radius_pct: None,
+            thermal: PadThermal::RULE,
         }
     }
 }
@@ -322,10 +327,16 @@ impl EditorPad {
     /// Pad POSITION is deliberately untouched: this mirrors each pad
     /// in place. Mirroring the layout about the footprint origin is a
     /// different operation and does not exist yet.
+    ///
+    /// Negating a zero gives `-0.0` (and `rem_euclid` keeps that sign),
+    /// which the panel shows as `-0`; every negation adds `0.0`, which
+    /// turns only a negative zero positive (#2858).
     pub fn mirror_about_own_vertical_axis(&mut self) {
-        self.rotation_deg = (-self.rotation_deg).rem_euclid(360.0);
-        self.hole_rotation_deg = self.hole_rotation_deg.map(|d| (-d).rem_euclid(360.0));
-        self.copper_offset_x_mm = self.copper_offset_x_mm.map(|v| -v);
+        let mirrored_angle = |deg: f64| (-deg).rem_euclid(360.0) + 0.0;
+        let negated = |v: f64| -v + 0.0;
+        self.rotation_deg = mirrored_angle(self.rotation_deg);
+        self.hole_rotation_deg = self.hole_rotation_deg.map(mirrored_angle);
+        self.copper_offset_x_mm = self.copper_offset_x_mm.map(negated);
         match &mut self.shape {
             PadShape::Chamfered { corners, .. } => {
                 std::mem::swap(&mut corners.top_left, &mut corners.top_right);
@@ -333,11 +344,11 @@ impl EditorPad {
             }
             PadShape::Custom(poly) => {
                 for p in poly.points.iter_mut() {
-                    p[0] = -p[0];
+                    p[0] = negated(p[0]);
                 }
             }
             // The +x and −x edges swap; the +y and −y edges stay.
-            PadShape::Trapezoid { delta } => delta[1] = -delta[1],
+            PadShape::Trapezoid { delta } => delta[1] = negated(delta[1]),
             // Round / Rect / RoundRect / Oval are symmetric about
             // their own vertical axis — nothing to mirror.
             PadShape::Round | PadShape::Rect | PadShape::RoundRect { .. } | PadShape::Oval => {}
@@ -378,6 +389,7 @@ impl EditorPad {
                 mask_tented_bottom: p.mask_tented_bottom,
                 thermal_relief: p.thermal_relief,
                 corner_radius_pct: p.corner_radius_pct,
+                thermal: p.thermal,
             },
             feature_top: p.feature_top,
             feature_bottom: p.feature_bottom,
@@ -440,6 +452,7 @@ impl EditorPad {
             hole_rotation_deg: self.hole_rotation_deg,
             copper_offset_x_mm: self.copper_offset_x_mm,
             copper_offset_y_mm: self.copper_offset_y_mm,
+            thermal: self.stack.thermal,
         }
     }
 }

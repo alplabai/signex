@@ -32,6 +32,8 @@ use crate::panels::PanelMsg;
 
 mod curve_fields;
 mod footprint;
+#[cfg(test)]
+mod no_fill_tests;
 mod numeric_input;
 mod sketch_fixes;
 mod symbol;
@@ -66,6 +68,12 @@ impl Signex {
     ) -> Option<Task<Message>> {
         if let Some(task) = self.handle_sketch_fix_message(panel_msg) {
             return Some(task);
+        }
+        if let PanelMsg::FpModel(press) = panel_msg {
+            return Some(self.handle_fp_model_press(*press));
+        }
+        if let PanelMsg::FpSubform(crate::panels::FpSubformMsg::Renumber(press)) = panel_msg {
+            return Some(self.handle_fp_renumber_press(press.clone()));
         }
         let mut follow = Task::none();
         let handled = match panel_msg {
@@ -266,6 +274,9 @@ impl Signex {
             }
             PanelMsg::FpEditorToggleSelectedPadThermalRelief { idx, value } => {
                 self.fp_editor_toggle_selected_pad_thermal_relief(*idx, *value)
+            }
+            PanelMsg::FpEditorPadThermalTyped { idx, field, value } => {
+                self.fp_pad_thermal_typed(*idx, *field, value)
             }
             PanelMsg::FpEditorSetSelectedPadFeatureTop { idx, value } => {
                 self.fp_editor_set_selected_pad_feature_top(*idx, *value)
@@ -537,8 +548,8 @@ impl Signex {
                 true
             }
             PanelMsg::HistoryRestoreCancelled => {
-                self.document_state.history.pending_restore = None;
-                self.document_state.panel_ctx.history = self.document_state.history.clone();
+                self.document_view.history.pending_restore = None;
+                self.document_view.panel_ctx.history = self.document_view.history.clone();
                 true
             }
             PanelMsg::FpEditorRestorePadStackDefaults => {
@@ -580,6 +591,13 @@ impl Signex {
             PanelMsg::FpEditorSetArraySweep { array_id, sweep } => {
                 self.fp_editor_set_array_sweep(*array_id, *sweep)
             }
+            PanelMsg::FpEditorResetPadOverride(attr) => self.fp_editor_reset_pad_overrides(*attr),
+            PanelMsg::FpEditorSetPadScopeSwitch(scope) => {
+                self.fp_editor_set_pad_scope_switch(*scope)
+            }
+            PanelMsg::FpEditorSetArraySuppressedPads { array_id, mode } => {
+                self.fp_editor_set_array_suppressed_pads(*array_id, *mode)
+            }
             PanelMsg::FpEditorSetNextPadTemplateLibrary(v) => {
                 self.fp_editor_set_next_pad_template_library(v.clone())
             }
@@ -606,6 +624,9 @@ impl Signex {
             PanelMsg::FpEditorDeleteArray { array_id } => self.fp_editor_delete_array(*array_id),
             PanelMsg::FpEditorBeginRepickPolarCenter { array_id } => {
                 self.fp_editor_begin_repick_polar_center(*array_id)
+            }
+            PanelMsg::FpEditorPatternKindPicked(array_id, kind) => {
+                self.fp_editor_pattern_kind_picked(*array_id, *kind)
             }
             PanelMsg::FpEditorToggleArrayInstance {
                 array_id,
@@ -635,13 +656,10 @@ impl Signex {
             PanelMsg::FpEditorSetSnappingMode(mode) => {
                 self.handle_fp_editor_set_snapping_mode(mode)
             }
-            PanelMsg::FpEditorGridManagerAdd => self.handle_fp_editor_grid_manager_add(),
-            PanelMsg::FpEditorGridManagerProperties => {
-                follow = self.handle_fp_editor_grid_manager_properties();
+            PanelMsg::FpEditorGrid(grid) => {
+                follow = self.handle_fp_editor_grid_msg(grid);
                 true
             }
-            PanelMsg::FpEditorGridManagerDelete => self.handle_fp_editor_grid_manager_delete(),
-            PanelMsg::FpEditorGridSetActive(idx) => self.handle_fp_editor_grid_set_active(idx),
             PanelMsg::FpEditorGuideManagerAdd => self.handle_fp_editor_guide_manager_add(),
             PanelMsg::FpEditorGuideAddVertical => self.handle_fp_editor_guide_add_vertical(),
             PanelMsg::FpEditorGuideAddHorizontal => self.handle_fp_editor_guide_add_horizontal(),
@@ -666,6 +684,11 @@ impl Signex {
                 self.sch_library_confirm_delete_symbol(*idx)
             }
             PanelMsg::SchLibraryDeleteCancelled => self.sch_library_cancel_delete_symbol(),
+            PanelMsg::SchLibraryDeleteRebind(scope) => {
+                follow = self.sch_library_rebind_delete_rows(*scope);
+                true
+            }
+            PanelMsg::SchLibraryDeleteShowAllRows => self.sch_library_show_all_delete_rows(),
             PanelMsg::SymEditorSetPinNumber { pin_idx, value } => {
                 self.sym_editor_set_pin_number(*pin_idx, value.clone())
             }
@@ -771,6 +794,9 @@ impl Signex {
             }
             PanelMsg::SymEditorClearGraphicFill { idx } => {
                 self.sym_editor_set_graphic_fill(*idx, None)
+            }
+            PanelMsg::SymEditorSetGraphicNoFill { idx, no_fill } => {
+                self.sym_editor_set_graphic_no_fill(*idx, *no_fill)
             }
             PanelMsg::SymEditorSetSymbolDesignator(value) => {
                 self.sym_editor_mutate_symbol(Some("designator"), |s| s.designator = value.clone())
@@ -942,6 +968,7 @@ mod arc_field_edit_tests {
             fill: None,
             part_number: 1,
             body_style: 1,
+            unfilled: false,
         }
     }
 
@@ -1000,6 +1027,7 @@ mod arc_field_edit_tests {
             stroke_width: 0.0,
             fill: None,
             part_number: 0,
+            unfilled: false,
         };
         apply_graphic_field(&mut g, GraphicFieldId::StartDeg, 30.0);
         apply_graphic_field(&mut g, GraphicFieldId::EndDeg, -60.0);
@@ -1031,6 +1059,7 @@ mod arc_field_edit_tests {
             stroke_width: 0.0,
             fill: None,
             part_number: 0,
+            unfilled: false,
         };
         apply_graphic_field(&mut g, GraphicFieldId::Width, 10.0);
         apply_graphic_field(&mut g, GraphicFieldId::Height, 6.0);
@@ -1052,6 +1081,7 @@ mod arc_field_edit_tests {
             stroke_width: 0.0,
             fill: None,
             part_number: 0,
+            unfilled: false,
         };
         apply_graphic_field(&mut g, GraphicFieldId::Width, 10.0);
         let SymbolGraphicKind::Line { to, .. } = g.kind else {

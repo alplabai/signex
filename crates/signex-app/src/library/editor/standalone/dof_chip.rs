@@ -20,9 +20,10 @@ const SP: crate::styles::Spacing = crate::styles::Spacing::DEFAULT;
 
 /// The last solve's DOF state, which the chip, the Sketch DOF section and
 /// its card all read (mockup row 179): its conflicts, a rejected edit, then
-/// the free motions' count. These are the row-reduction reading of the
-/// solve; the QR entity colours stay with the canvas (#2855). `None` with
-/// no sketch or no solve yet.
+/// the free motions' count. The canvas badge counts the conflicts the same
+/// way ([`crate::panels::conflict_count`], #3242). These are the
+/// row-reduction reading of the solve; the QR entity colours stay with the
+/// canvas (#2855). `None` with no sketch or no solve yet.
 pub(crate) fn sketch_dof(editor: &FootprintDocument) -> Option<SketchDof> {
     editor.primitive().sketch.as_ref()?;
     let solve = editor.state.last_solve.as_ref()?;
@@ -91,12 +92,14 @@ fn pill<'a>(
 /// a board's sketch info bar) at the right of one row under the Active
 /// Bar's band (mockup rows 179 and 187, #2882). The Active Bar can be as
 /// wide as the canvas, so nothing of this row starts inside its band, and
-/// one row cannot lay the chips and the bar over each other.
+/// one row cannot lay the chips and the bar over each other. The band is
+/// that of an Active Bar drawn at `bar_size`.
 pub fn chrome_row<'a>(
     editor: &'a FootprintDocument,
     tokens: &'a ThemeTokens,
     i18n: &I18n,
     bar: Element<'a, LibraryMessage>,
+    bar_size: crate::active_bar::ActiveBarSize,
 ) -> Element<'a, LibraryMessage> {
     let line = row![
         chips(editor, tokens, i18n),
@@ -105,7 +108,7 @@ pub fn chrome_row<'a>(
     ]
     .spacing(SP.m);
     container(column![
-        Space::new().height(crate::active_bar::bar_band_bottom()),
+        Space::new().height(crate::active_bar::bar_band_bottom(&bar_size.metrics())),
         line
     ])
     .padding([0.0, SP.m])

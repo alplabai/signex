@@ -56,7 +56,6 @@ pub(crate) fn app_with(symbols: Vec<Symbol>) -> (Signex, PathBuf) {
     app.document_state.tabs.push(signex_app::app::TabInfo {
         title: "dirty-gateway".to_string(),
         path: path.clone(),
-        cached_document: None,
         project_id: None,
         kind: signex_app::app::TabKind::Schematic,
     });
@@ -137,6 +136,7 @@ fn a_parameter_manager_edit_marks_the_document_dirty() {
     let (mut app, path) = app_with(vec![symbol(target, "R1", 0.0)]);
 
     let _ = app.update(Message::ParameterManager(ParameterManagerMsg::Edit {
+        sheet: path.clone(),
         symbol_uuid: target,
         key: "Tolerance".to_string(),
         value: "1%".to_string(),
@@ -271,7 +271,6 @@ fn app_with_parked_sheet(
     app.document_state.tabs.push(signex_app::app::TabInfo {
         title: "root".to_string(),
         path: root_path.clone(),
-        cached_document: None,
         project_id: None,
         kind: signex_app::app::TabKind::Schematic,
     });

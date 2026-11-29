@@ -67,6 +67,7 @@ fn solve_with_one_distance(
             p2: centres[1],
             target: DimTarget::Literal(1.5),
         },
+        suppressed: false,
     });
     let mut meter = WorkMeter::new(DEFAULT_WORK_BUDGET);
     let out = Solver::default()
@@ -116,6 +117,7 @@ fn slightly_open_untouched_arc_does_not_stall_the_solve() {
             p2: b,
             target: DimTarget::Literal(2.0),
         },
+        suppressed: false,
     });
     // Radius 2 start, end 1e-10 mm off the circle.
     let center = s.add_point(10.0, 0.0);

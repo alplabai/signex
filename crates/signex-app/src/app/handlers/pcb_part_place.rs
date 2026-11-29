@@ -8,7 +8,9 @@
 //! and each click places a copy as one undo step with the next designator.
 //! Esc, a right-click, a tab switch or a newer pick ends it. A row with no
 //! footprint, or one the board cannot hold, is refused with why in the
-//! Messages panel and nothing is armed. The domain half is
+//! Messages panel and nothing is armed. Graphics on a mechanical layer the
+//! board's layer table does not list are placed, and the Messages panel
+//! names those layers (#3133). The domain half is
 //! `signex_engine::pcb::part_place`.
 
 use std::path::{Path, PathBuf};
@@ -29,23 +31,22 @@ use crate::pcb_canvas::{CarryKind, PcbCarry, snap_point_on};
 
 impl Signex {
     /// Start placing the row on the board in view: read it off the update
-    /// thread, then put its footprint on the cursor.
+    /// thread, then put its footprint on the cursor. `None` when nothing
+    /// started: no board in view, or the library closed.
     pub(crate) fn start_board_part_placement(
         &mut self,
         library_path: PathBuf,
         table: String,
         row_id: RowId,
         footprint: Option<PrimitiveRef>,
-    ) -> Task<Message> {
-        let Some(board) = self.active_tab_path() else {
-            return Task::none();
-        };
+    ) -> Option<Task<Message>> {
+        let board = self.active_tab_path()?;
         if self.library.library_at(&library_path).is_none() {
             self.report_place_failure(crate::app::state::untranslated(format!(
                 "Library {} is no longer open.",
                 library_path.display()
             )));
-            return Task::none();
+            return None;
         }
         let arm_epoch = self.interaction_state.placement_epoch;
         let window = self.interaction_state.acting_window;
@@ -55,7 +56,7 @@ impl Signex {
             .iter()
             .map(|l| (l.library_id, l.root.clone()))
             .collect();
-        Task::perform(
+        Some(Task::perform(
             async move {
                 tokio::task::spawn_blocking(move || {
                     resolve_board_part(&library_path, &table, row_id, footprint, &open_libraries)
@@ -71,7 +72,7 @@ impl Signex {
                     result: result.map(Box::new),
                 })
             },
-        )
+        ))
     }
 
     /// Completion of [`Self::start_board_part_placement`]: put the part on
@@ -124,6 +125,7 @@ impl Signex {
             )
             .into_string());
         }
+        self.report_unlisted_layers(board, &pn, &resolved.footprint);
         let prefix = self.placement_prefix_for(board, &resolved.placement);
         let part = PartToPlace::new(resolved.footprint, prefix, resolved.placement.value)
             .map_err(|why| refused(&pn, &why.to_string()))?;

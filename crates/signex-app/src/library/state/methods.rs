@@ -1,7 +1,7 @@
 //! `LibraryState` / `OpenLibrary` methods (open/close/refresh/reload).
 
 use super::*;
-use crate::app::{CaseFold, Document};
+use crate::app::CaseFold;
 
 /// Move one primitive listing onto its cache, keeping the previous
 /// contents when the adapter failed.
@@ -89,12 +89,14 @@ impl Default for LibraryState {
             global_libraries: Vec::new(),
             stock_library: None,
             stock_library_root: None,
+            stock_expected: false,
             stock_editable: false,
             stock_copies_refused: Vec::new(),
             id_clash_notices: Vec::new(),
             components_panel: ComponentsPanelState::default(),
             properties_footprints: Default::default(),
             pending_mounts: HashMap::new(),
+            requires_unchecked: Vec::new(),
             external_poll_in_flight: false,
             external_poll_stat_running: Default::default(),
             external_poll_stall_reported: false,
@@ -105,6 +107,7 @@ impl Default for LibraryState {
             closing: Default::default(),
             history_missing: Default::default(),
             unmounted: Vec::new(),
+            reopened: Vec::new(),
             clock: chrono::Utc::now(),
             refresh_generations: HashMap::new(),
             refresh_generation_counter: 0,
@@ -120,20 +123,34 @@ impl Default for LibraryState {
             stock_copy: None,
             stock_copy_target: None,
             stock_copies_in_flight: Default::default(),
+            import: Default::default(),
+            import_dialog: None,
+            import_menu: None,
             symbol_props: HashMap::new(),
             mirror_cards: HashMap::new(),
+            footprint_origins: HashMap::new(),
         }
+    }
+}
+
+/// Human label for an editor row in a confirm modal: its part number and
+/// table, falling back to the raw address when the row is already closed.
+/// `drafts` is the core map of open rows (`DocumentState::row_drafts`).
+pub fn editor_label(drafts: &RowDrafts, address: &EditorAddress) -> String {
+    match drafts.get(address) {
+        Some(draft) => format!("{} ({})", draft.row.internal_pn.as_str(), address.table),
+        None => format!("{} ({})", address.row_id, address.table),
     }
 }
 
 impl LibraryState {
     /// Labels of the rows of Save All `batch` still writing, comma separated.
-    pub fn batch_rows_in_flight_labels(&self, batch: u64) -> String {
+    pub fn batch_rows_in_flight_labels(&self, drafts: &RowDrafts, batch: u64) -> String {
         let mut labels: Vec<String> = self
             .batch_rows_in_flight
             .values()
             .filter(|(b, _)| *b == batch)
-            .map(|(_, address)| self.editor_label(address))
+            .map(|(_, address)| editor_label(drafts, address))
             .collect();
         labels.sort();
         labels.join(", ")
@@ -374,26 +391,55 @@ impl LibraryState {
     /// exposes. Read errors warn through `tracing` and the affected
     /// entries are left empty — one bad table doesn't sink the open
     /// flow.
-    pub fn open_library(&mut self, root: PathBuf) -> Result<(), LibraryError> {
-        self.open_library_marked(root, false, &[])
+    ///
+    /// `drafts` is the core map of open rows (`DocumentState::row_drafts`):
+    /// a library this one replaces on a shared id is closed only when none
+    /// of its rows holds unsaved work, and its rows close with it.
+    pub fn open_library_with_drafts(
+        &mut self,
+        root: PathBuf,
+        drafts: &mut RowDrafts,
+    ) -> Result<(), LibraryError> {
+        self.open_library_marked(root, false, &[], drafts)
     }
 
-    /// [`Self::open_library`] knowing which paths the open projects list,
-    /// so a shared `library_id` is settled by source (#1908).
+    /// [`Self::open_library_with_drafts`] knowing which paths the open
+    /// projects list, so a shared `library_id` is settled by source (#1908).
+    pub fn open_library_among_with_drafts(
+        &mut self,
+        root: PathBuf,
+        project_paths: &[PathBuf],
+        drafts: &mut RowDrafts,
+    ) -> Result<(), LibraryError> {
+        self.open_library_marked(root, false, project_paths, drafts)
+    }
+
+    /// [`Self::open_library_with_drafts`] for a test with no open rows in a
+    /// core map: production always hands the map over.
+    #[cfg(any(test, feature = "test-prefs-redirect"))]
+    pub fn open_library(&mut self, root: PathBuf) -> Result<(), LibraryError> {
+        self.open_library_with_drafts(root, &mut RowDrafts::new())
+    }
+
+    /// [`Self::open_library_among_with_drafts`] for a test with no open
+    /// rows in a core map.
+    #[cfg(any(test, feature = "test-prefs-redirect"))]
     pub fn open_library_among(
         &mut self,
         root: PathBuf,
         project_paths: &[PathBuf],
     ) -> Result<(), LibraryError> {
-        self.open_library_marked(root, false, project_paths)
+        self.open_library_among_with_drafts(root, project_paths, &mut RowDrafts::new())
     }
 
     /// Mount the library at `root` read-only — the stock library that
     /// ships with Signex. Every write through the mounted adapter fails
     /// with `LibraryError::ReadOnly` whatever the install directory's
-    /// permissions are. Idempotent like [`Self::open_library`].
+    /// permissions are. Idempotent like [`Self::open_library_with_drafts`].
+    /// For a test with no open rows in a core map.
+    #[cfg(any(test, feature = "test-prefs-redirect"))]
     pub fn open_library_read_only(&mut self, root: PathBuf) -> Result<(), LibraryError> {
-        self.open_library_marked(root, true, &[])
+        self.open_library_marked(root, true, &[], &mut RowDrafts::new())
     }
 
     /// True when the library mounted at `root` is read-only.
@@ -497,9 +543,10 @@ impl LibraryState {
         root: PathBuf,
         read_only: bool,
         project_paths: &[PathBuf],
+        drafts: &mut RowDrafts,
     ) -> Result<(), LibraryError> {
         if self.library_at(&root).is_some() {
-            self.cancel_pending_close(&root, "it was opened again");
+            self.note_reopened(&root);
             return Ok(());
         }
         let adapter = LocalGitAdapter::open(&root)?;
@@ -509,8 +556,9 @@ impl LibraryState {
         let manifest = adapter.manifest();
         let display_name = manifest.library.name.clone();
         let library_id = manifest.library.library_id;
+        let provenance = adapter.provenance();
         self.refuse_stock_copy(&root, library_id)?;
-        self.resolve_id_clash(&root, library_id, project_paths)?;
+        self.resolve_id_clash(&root, library_id, project_paths, drafts)?;
         // `LibrarySet::mount` refuses this path if it is already mounted.
         let read_only = read_only || self.is_locked_stock_root(&root);
         if read_only {
@@ -533,8 +581,10 @@ impl LibraryState {
             observed_stamp: None,
             dangling: Default::default(),
             pricing: Default::default(),
+            alternate_supply: Default::default(),
             own_edit_stamp: None,
             display: LibraryDisplaySettings::seeded(&self.new_library_defaults),
+            provenance,
         };
         if let Some(adapter) = self.set.get(library_id)
             && let Err(e) = entry.reload_tables(adapter)
@@ -642,50 +692,26 @@ impl LibraryState {
     }
 
     /// Editor addresses currently pointing at `root` that have unsaved work,
-    /// a half-typed parameter value included (#2132).
-    pub fn dirty_editors_for_library(&self, root: &Path) -> Vec<EditorAddress> {
-        self.collect_dirty_editors(|key| key.library_path == root)
+    /// a half-typed parameter value included (#2132). `drafts` is the core
+    /// map of open rows (`DocumentState::row_drafts`).
+    pub fn dirty_editors_for_library(&self, drafts: &RowDrafts, root: &Path) -> Vec<EditorAddress> {
+        dirty_rows(drafts, &self.editors, |key| key.library_path == root)
     }
 
     /// Dirty editors whose library path `in_library` accepts; for a caller
     /// that compares paths by its own case policy.
-    pub fn dirty_editors_matching(&self, in_library: impl Fn(&Path) -> bool) -> Vec<EditorAddress> {
-        self.collect_dirty_editors(|key| in_library(&key.library_path))
+    pub fn dirty_editors_matching(
+        &self,
+        drafts: &RowDrafts,
+        in_library: impl Fn(&Path) -> bool,
+    ) -> Vec<EditorAddress> {
+        dirty_rows(drafts, &self.editors, |key| in_library(&key.library_path))
     }
 
     /// Every dirty editor address across all open libraries — the rows
     /// an app-quit prompt has to account for.
-    pub fn dirty_editors(&self) -> Vec<EditorAddress> {
-        self.collect_dirty_editors(|_| true)
-    }
-
-    fn collect_dirty_editors(
-        &self,
-        include: impl Fn(&EditorAddress) -> bool,
-    ) -> Vec<EditorAddress> {
-        let mut keys: Vec<EditorAddress> = self
-            .editors
-            .iter()
-            .filter(|(key, st)| Document::has_unsaved_input(*st) && include(key))
-            .map(|(key, _)| key.clone())
-            .collect();
-        keys.sort_by(|a, b| {
-            a.library_path
-                .cmp(&b.library_path)
-                .then_with(|| a.table.cmp(&b.table))
-                .then_with(|| a.row_id.cmp(&b.row_id))
-        });
-        keys
-    }
-
-    /// Human label for an editor row in a confirm modal: its part
-    /// number and table, falling back to the raw address when the
-    /// editor is already gone.
-    pub fn editor_label(&self, address: &EditorAddress) -> String {
-        match self.editors.get(address) {
-            Some(st) => format!("{} ({})", st.row.internal_pn.as_str(), address.table),
-            None => format!("{} ({})", address.row_id, address.table),
-        }
+    pub fn dirty_editors(&self, drafts: &RowDrafts) -> Vec<EditorAddress> {
+        dirty_rows(drafts, &self.editors, |_| true)
     }
 
     /// Classify how a mounted library got there — drives the
@@ -787,6 +813,12 @@ pub struct OpenLibrary {
     /// [`LibraryState::refresh_components`] read them. `view` reads this;
     /// it never asks the adapter.
     pub pricing: HashMap<Uuid, signex_library::RowPricing>,
+    /// What a distributor refresh fetched for each row's alternates, by
+    /// `row_id`, read with `pricing` (#3046). `view` reads this.
+    pub alternate_supply: HashMap<Uuid, signex_library::RowAlternateSupply>,
+    /// The manifest's licence, source, converter and required libraries
+    /// (#3112), read on mount.
+    pub provenance: signex_library::LibraryProvenance,
 }
 
 /// Per-library canvas + UI defaults shared across every primitive
@@ -874,6 +906,7 @@ impl OpenLibrary {
             tables,
             summaries,
             pricing,
+            alternate_supply,
             unreadable,
         } = super::table_scan::scan_tables(
             adapter,
@@ -899,6 +932,7 @@ impl OpenLibrary {
         self.tables = tables;
         self.dangling.unreadable_tables = unreadable;
         self.pricing = pricing;
+        self.alternate_supply = alternate_supply;
         self.cached_components = summaries;
         self.cached_classes = adapter.library_classes();
         self.observed_stamp = stamp;

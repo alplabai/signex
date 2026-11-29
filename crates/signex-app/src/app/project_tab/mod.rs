@@ -13,14 +13,19 @@
 //! is the catalog surface of the sections (#1689-#1693).
 
 mod agent_journals;
+mod bom_alternates;
+mod checklist;
 mod commands;
 mod erc_annotation;
+mod fonts;
 mod general;
 mod libraries;
 mod look;
 mod open;
 mod parameters;
+pub(crate) mod pin;
 mod preview_ui;
+mod rails;
 mod requirements;
 mod row_drag;
 mod schematic_defaults;
@@ -36,9 +41,13 @@ mod view;
 #[cfg(test)]
 mod agent_journals_tests;
 #[cfg(test)]
+mod bom_alternates_tests;
+#[cfg(test)]
 mod commands_tests;
 #[cfg(test)]
 mod open_command_tests;
+#[cfg(test)]
+mod pin_tests;
 #[cfg(test)]
 mod save_point_tests;
 #[cfg(test)]
@@ -52,16 +61,27 @@ mod setup_tests;
 #[cfg(test)]
 mod undo_routing_tests;
 
+pub(crate) use bom_alternates::{bom_add_alternate, bom_remove_alternate, bom_set_alternate_order};
+pub use checklist::{ChecklistMsg, ChecklistTabState};
+pub(crate) use checklist::{
+    project_add_checklist_item, project_checklist_templates, project_export_checklist_csv,
+    project_import_checklist, project_open_checklist_link, project_remove_checklist_item,
+    project_reset_checklist, project_run_checklist, project_save_checklist_template,
+    project_set_checklist_item, project_set_checklist_state, project_start_checklist,
+};
 pub(crate) use commands::{
     project_add_variant, project_move_library, project_move_sheet, project_remove_variant,
-    project_rename_variant, project_set_active_variant, project_set_annotate_undo,
-    project_set_version_control,
+    project_rename_variant, project_set_active_variant, project_set_annotate_numbering,
+    project_set_annotate_undo, project_set_default_variant, project_set_version_control,
 };
+pub use fonts::{FontsTabState, ProjectFontsMsg};
+pub(crate) use fonts::{project_add_font, project_remove_font, project_set_font_license};
 pub use general::ProjectGeneralFacts;
 pub use parameters::ParameterGroup;
 #[cfg(test)]
 pub(crate) use preview_ui::PreviewPopup;
 pub use preview_ui::{ProjectPreviewMsg, ProjectPreviewUi};
+pub(crate) use rails::project_set_rail;
 pub use requirements::{RequirementsMsg, RequirementsTabState};
 pub(crate) use requirements::{
     project_add_requirement, project_enable_requirement, project_remove_requirement,
@@ -70,9 +90,13 @@ pub(crate) use requirements::{
 pub use row_drag::RowDragMsg;
 pub(crate) use sheets::sheet_thumbnail;
 pub use variants::VariantManagerMsg;
+pub(crate) use variants::{
+    alternate_parameters, project_duplicate_variant, project_set_variant_alternate,
+    project_set_variant_fit, project_set_variant_override, variant_parameters_command,
+};
 
-pub use crate::app::core::row_drag::RowDrag;
 use crate::app::state::ProjectId;
+pub use row_drag::RowDrag;
 
 /// A section of the Project tab, in list order (#1084).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -91,6 +115,8 @@ pub enum ProjectSection {
     ErcAnnotation,
     /// Widths and sizes of unset schematic items (#2026).
     SchematicDefaults,
+    /// Font files carried in `assets/fonts/` (#1178).
+    Fonts,
     /// What new PCBs and sheets start from (#2232).
     Setup,
     /// The project's repository and commit on save (#1693).
@@ -101,7 +127,7 @@ pub enum ProjectSection {
 
 impl ProjectSection {
     /// Every section, in list order.
-    pub const ALL: [ProjectSection; 10] = [
+    pub const ALL: [ProjectSection; 11] = [
         ProjectSection::General,
         ProjectSection::Parameters,
         ProjectSection::Sheets,
@@ -109,6 +135,7 @@ impl ProjectSection {
         ProjectSection::Libraries,
         ProjectSection::ErcAnnotation,
         ProjectSection::SchematicDefaults,
+        ProjectSection::Fonts,
         ProjectSection::Setup,
         ProjectSection::VersionControl,
         ProjectSection::Requirements,
@@ -126,6 +153,7 @@ impl ProjectSection {
             ProjectSection::ErcAnnotation => ids::PROJECT_SECTION_ERC_ANNOTATION,
             ProjectSection::VersionControl => ids::PROJECT_SECTION_VERSION_CONTROL,
             ProjectSection::SchematicDefaults => ids::PROJECT_SECTION_SCHEMATIC_DEFAULTS,
+            ProjectSection::Fonts => ids::PROJECT_SECTION_FONTS,
             ProjectSection::Setup => ids::PROJECT_SECTION_SETUP,
             ProjectSection::Requirements => ids::PROJECT_SECTION_REQUIREMENTS,
         }
@@ -146,8 +174,6 @@ pub struct VariantRenameDraft {
 #[derive(Debug, Clone, Default)]
 pub struct ProjectTabState {
     pub section: ProjectSection,
-    /// Undo/redo of the General section's fields (engine-owned).
-    pub general_history: signex_engine::ProjectGeneralHistory,
     /// The name typed for a new custom parameter, not yet added.
     pub new_parameter_name: String,
     /// Schematic default fields as typed, until the next undo, redo or
@@ -176,14 +202,8 @@ pub struct ProjectTabState {
     /// Base does.
     pub variants_only_differ: bool,
     /// The parts by variants matrix last read, or why it could not be read.
-    pub variant_parts: Option<
-        std::sync::Arc<
-            Result<
-                signex_output::VariantMatrix,
-                crate::app::core::parts_read_error::PartsReadError,
-            >,
-        >,
-    >,
+    pub variant_parts:
+        Option<std::sync::Arc<Result<signex_output::VariantMatrix, variants::PartsReadError>>>,
     /// `DocumentState::sheet_edit_epoch` when `variant_parts` was read.
     pub variant_parts_epoch: u64,
     /// The project parameters the newest parts read evaluates values with
@@ -195,9 +215,15 @@ pub struct ProjectTabState {
     pub variant_parts_reading: bool,
     /// The Variant Manager tab's selected cell and typed value (mockup row
     /// 32).
-    pub variant_manager: crate::app::core::variant_cell::VariantManagerUi,
+    pub variant_manager: variants::VariantManagerUi,
     /// The Requirements section's drafts, refusal and last run (#2339).
     pub requirements: RequirementsTabState,
+    /// The Design Checklist tab's filter, selection, drafts and last run
+    /// (#1291).
+    pub checklist: ChecklistTabState,
+    /// The Fonts section's license drafts, refusal and add in progress
+    /// (#1178).
+    pub fonts: FontsTabState,
     /// The Parameters filter as typed (mockup row 30).
     pub parameter_filter: String,
     /// The Parameters Title block group is folded shut.
@@ -212,6 +238,10 @@ pub struct ProjectTabState {
     pub parameter_rename_refused: bool,
     /// A Sheets or Libraries row held by its grip (mockup rows 31 and 33).
     pub row_drag: Option<RowDrag>,
+    /// The tab is pinned (mockup row 5): it stays first on the strip, before
+    /// every unpinned tab, and shows a pin in place of its close cross.
+    /// Session only; kept while the tab is closed, so it reopens pinned.
+    pub pinned: bool,
 }
 
 /// Messages of a Project tab, namespaced under `ProjectMsg::Tab`. Each
@@ -395,12 +425,7 @@ pub enum ProjectTabMsg {
         project_id: ProjectId,
         generation: u64,
         epoch: u64,
-        parts: std::sync::Arc<
-            Result<
-                signex_output::VariantMatrix,
-                crate::app::core::parts_read_error::PartsReadError,
-            >,
-        >,
+        parts: std::sync::Arc<Result<signex_output::VariantMatrix, variants::PartsReadError>>,
     },
     /// A Move up / Move down button of the Libraries table (#1691), with the
     /// library's path as the project stores it.
@@ -453,6 +478,21 @@ pub enum ProjectTabMsg {
     Requirements {
         project_id: ProjectId,
         msg: RequirementsMsg,
+    },
+    /// The Design Checklist tab (#1291, mockup row 206).
+    Checklist {
+        project_id: ProjectId,
+        msg: ChecklistMsg,
+    },
+    /// Project ▸ Design Checklist: the tab of `project`, else of the active
+    /// document's project, as Design ▸ Rules picks it.
+    ChecklistOpenRequested {
+        project: Option<ProjectId>,
+    },
+    /// The Fonts section (#1178).
+    Fonts {
+        project_id: ProjectId,
+        msg: ProjectFontsMsg,
     },
     /// A preview's value label, drag handle or larger window (mockup rows
     /// 31 and 36).

@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 
 use signex_library::LibraryError;
 
-use super::{ComponentsPanelRowKey, EditorAddress, LibraryState, PrimitivePickerTarget};
+use super::{ComponentsPanelRowKey, EditorAddress, LibraryState, PrimitivePickerTarget, RowDrafts};
 
 /// `path` moved from under `old` to under `new`, or `None` when it does
 /// not live at or below `old`. A library's own key equals `old`; the
@@ -29,6 +29,20 @@ fn rebase_address(address: &mut EditorAddress, old: &Path, new: &Path) {
     address.library_path = rebased_or_same(&address.library_path, old, new);
 }
 
+/// `map` with every row address under `old` moved under `new`.
+fn rebase_keys<V>(
+    map: HashMap<EditorAddress, V>,
+    old: &Path,
+    new: &Path,
+) -> HashMap<EditorAddress, V> {
+    map.into_iter()
+        .map(|(mut key, value)| {
+            rebase_address(&mut key, old, new);
+            (key, value)
+        })
+        .collect()
+}
+
 fn rebase_key(key: &mut ComponentsPanelRowKey, old: &Path, new: &Path) {
     key.library_path = rebased_or_same(&key.library_path, old, new);
 }
@@ -39,6 +53,11 @@ fn rebase_picker_target(target: &mut PrimitivePickerTarget, old: &Path, new: &Pa
         | PrimitivePickerTarget::EditRowModal(address)
         | PrimitivePickerTarget::BrowserRow(address)
         | PrimitivePickerTarget::PreviewAlternate(address) => rebase_address(address, old, new),
+        PrimitivePickerTarget::BrowserRows { rows, .. } => {
+            for address in rows {
+                rebase_address(address, old, new);
+            }
+        }
         PrimitivePickerTarget::DesignPart { .. }
         | PrimitivePickerTarget::BoardFootprint { .. }
         | PrimitivePickerTarget::SketchParameters { .. } => {}
@@ -52,8 +71,15 @@ impl LibraryState {
     /// browser state all carry over.
     ///
     /// A path that is not mounted has nothing to move and succeeds. A
-    /// failure leaves every key on `old`.
-    pub fn relocate_library(&mut self, old: &Path, new: &Path) -> Result<(), LibraryError> {
+    /// failure leaves every key on `old`. `drafts` is the core map of open
+    /// rows (`DocumentState::row_drafts`): each row's draft and view move
+    /// together.
+    pub fn relocate_library_with_drafts(
+        &mut self,
+        old: &Path,
+        new: &Path,
+        drafts: &mut RowDrafts,
+    ) -> Result<(), LibraryError> {
         if self.pending_mounts.contains_key(old) {
             return Err(LibraryError::Conflict(format!(
                 "{} is still opening",
@@ -81,15 +107,9 @@ impl LibraryState {
         self.preview_generations.remove(&library_id);
         self.touch_data();
 
-        let editors = std::mem::take(&mut self.editors);
-        self.editors = editors
-            .into_iter()
-            .map(|(mut key, mut state)| {
-                rebase_address(&mut key, old, new);
-                state.library_path = rebased_or_same(&state.library_path, old, new);
-                (key, state)
-            })
-            .collect::<HashMap<_, _>>();
+        // A row's draft and its view move together.
+        *drafts = rebase_keys(std::mem::take(drafts), old, new);
+        self.editors = rebase_keys(std::mem::take(&mut self.editors), old, new);
 
         let browsers = std::mem::take(&mut self.library_browsers);
         self.library_browsers = browsers
@@ -144,6 +164,13 @@ impl LibraryState {
         }
         self.rekey_panel_state(old, new);
         Ok(())
+    }
+
+    /// [`Self::relocate_library_with_drafts`] for a test with no open rows
+    /// in a core map: production always hands the map over.
+    #[cfg(any(test, feature = "test-prefs-redirect"))]
+    pub fn relocate_library(&mut self, old: &Path, new: &Path) -> Result<(), LibraryError> {
+        self.relocate_library_with_drafts(old, new, &mut RowDrafts::new())
     }
 
     /// Move what the Components and Library panels hold for the library at

@@ -26,8 +26,8 @@ const LOCK_COL_W: f32 = TS.body * 56.0 / 12.0;
 const CURRENT_COL_W: f32 = TS.body * 110.0 / 12.0;
 const PROPOSED_COL_W: f32 = TS.body * 130.0 / 12.0;
 const LOCATION_COL_W: f32 = TS.body * 130.0 / 12.0;
-/// Widest the filter field grows: 170 px.
-const FILTER_MAX_W: f32 = TS.body * 170.0 / 12.0;
+/// Width of the filter field: the mock's 170 px at the 12 px body.
+const FILTER_W: f32 = TS.body * 170.0 / 12.0;
 /// Height of one list row.
 const ROW_H: f32 = TS.body + 2.0 * SP.m;
 
@@ -62,7 +62,7 @@ impl Signex {
     /// The change list column: banner, list header, table and the
     /// Re-prefix note.
     pub(super) fn annotate_change_list_column(&self) -> Element<'_, Message> {
-        let tokens = &self.document_state.panel_ctx.tokens;
+        let tokens = &self.document_view.panel_ctx.tokens;
         let i18n = self.ui_state.i18n.as_ref();
         let faint = crate::styles::tokens::resolve(tokens).ink4;
         let standard = self
@@ -90,7 +90,7 @@ impl Signex {
 
     /// The summary on top: how many designators change, in bold, and where.
     fn annotate_banner(&self) -> Element<'_, Message> {
-        let tokens = &self.document_state.panel_ctx.tokens;
+        let tokens = &self.document_view.panel_ctx.tokens;
         let i18n = self.ui_state.i18n.as_ref();
         let ink = crate::styles::ti(tokens.text);
         let preview = &self.ui_state.annotate_preview;
@@ -131,7 +131,7 @@ impl Signex {
     /// "7 of 42 designators will change" in bold, then the sheets the
     /// changes land on and how it undoes.
     fn annotate_banner_changes(&self, changes: usize) -> Element<'_, Message> {
-        let tokens = &self.document_state.panel_ctx.tokens;
+        let tokens = &self.document_view.panel_ctx.tokens;
         let i18n = self.ui_state.i18n.as_ref();
         let ink = crate::styles::ti(tokens.text);
         let preview = &self.ui_state.annotate_preview;
@@ -165,18 +165,19 @@ impl Signex {
         .boxed()
     }
 
-    /// The list header: its heading, then (packed to the right, as mockup
-    /// row 75 draws them) the Changes / All switch, the filter and Re-prefix
-    /// to standard.
+    /// The list header: its heading, then on the line under it (packed to
+    /// the right, as mockup row 75 draws them) the Changes / All switch, the
+    /// filter and Re-prefix to standard. On one line the filter was too
+    /// narrow for its placeholder at the default dialog width (#3239).
     fn annotate_list_header(&self, has_standard: bool) -> Element<'_, Message> {
-        let tokens = &self.document_state.panel_ctx.tokens;
+        let tokens = &self.document_view.panel_ctx.tokens;
         let i18n = self.ui_state.i18n.as_ref();
         let r = crate::styles::tokens::resolve(tokens);
         let session = &self.ui_state.annotate_session;
         let entries = &self.ui_state.annotate_preview.entries;
         // Hugging its labels, the switch takes its whole width before the
-        // spacer and the capped filter share out the rest, so its two
-        // segments never fold.
+        // filter and the spacer share out the rest, so its two segments
+        // never fold.
         let switch_style = r.segmented(TS.body);
         let switch = segmented(
             [
@@ -211,11 +212,12 @@ impl Signex {
         let busy = self.ui_state.annotate_runs.is_running();
         let reprefix = (has_standard && !self.ui_state.annotate_preview.loading && !busy)
             .then_some(Message::Annotate(AnnotateMsg::ReprefixPressed));
-        row![
-            section_heading(i18n, ids::DIALOG_ANNOTATE_CHANGES_HEADING, tokens),
+        // The filter takes its full width before the spacer gets any, and
+        // gives some back only on a line shorter than the controls.
+        let controls = row![
             iced::widget::Space::new().width(Length::Fill),
             switch,
-            container(filter).width(Length::Fill.max(FILTER_MAX_W)),
+            container(filter).width(Length::Fill.min(FILTER_W).max(FILTER_W)),
             dialog_button(
                 t!(i18n, ids::DIALOG_ANNOTATE_REPREFIX),
                 DialogButtonKind::Secondary,
@@ -224,14 +226,19 @@ impl Signex {
             ),
         ]
         .spacing(SP.s + SP.xs)
-        .align_y(Alignment::Center)
+        .align_y(Alignment::Center);
+        column![
+            section_heading(i18n, ids::DIALOG_ANNOTATE_CHANGES_HEADING, tokens),
+            controls,
+        ]
+        .spacing(SP.s)
         .boxed()
     }
 
     /// The table: a sunken header with the lock-all box, then the listed
     /// rows (and the locked rows kept, under their subhead), scrolling.
     fn annotate_table(&self) -> Element<'_, Message> {
-        let tokens = &self.document_state.panel_ctx.tokens;
+        let tokens = &self.document_view.panel_ctx.tokens;
         let i18n = self.ui_state.i18n.as_ref();
         let r = crate::styles::tokens::resolve(tokens);
         let preview = &self.ui_state.annotate_preview;
@@ -321,7 +328,7 @@ impl Signex {
     /// One list row. A changing row shows "→ new" in accent ink; the rest
     /// are muted. The lock box toggles the row's lock.
     fn annotate_list_row<'a>(&'a self, entry: &AnnotatePreviewEntry) -> Element<'a, Message> {
-        let tokens = &self.document_state.panel_ctx.tokens;
+        let tokens = &self.document_view.panel_ctx.tokens;
         let r = crate::styles::tokens::resolve(tokens);
         let ink = crate::styles::ti(tokens.text);
         let changing = is_changing(entry);

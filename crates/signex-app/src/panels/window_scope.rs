@@ -25,6 +25,12 @@ impl PanelMsg {
             Self::PcbBoard(board) => board.acts_on_board(),
             // The list and its highlight belong to the board the window shows.
             Self::PcbPanel(_) => true,
+            // The groups are the window's board's; opening the tab or
+            // docking the panel is the main window's.
+            Self::LengthMatching(msg) => !matches!(
+                msg,
+                super::LengthMatchingMsg::TabOpened | super::LengthMatchingMsg::PanelShown
+            ),
 
             // Project-wide views, and what opens or steps to a document.
             Self::NavigatorPanel { .. }
@@ -34,6 +40,9 @@ impl PanelMsg {
             | Self::NetInspector { .. }
             | Self::CompiledDesign { .. }
             | Self::Annotations { .. }
+            // The project's Design Notebook references and badges (mockup
+            // rows 196 and 197).
+            | Self::NotebookReferences { .. }
             | Self::CommandLog { .. }
             | Self::MessagesView { .. }
             | Self::MessageLinkPressed { .. }
@@ -133,6 +142,7 @@ impl PanelMsg {
             | Self::FpEditorToggleSelectedPadMaskTentedTop { .. }
             | Self::FpEditorToggleSelectedPadMaskTentedBottom { .. }
             | Self::FpEditorToggleSelectedPadThermalRelief { .. }
+            | Self::FpEditorPadThermalTyped { .. }
             | Self::FpEditorSetSelectedPadFeatureTop { .. }
             | Self::FpEditorSetSelectedPadFeatureBottom { .. }
             | Self::FpEditorToggleSelectedPadTestpointTopAssembly { .. }
@@ -214,6 +224,9 @@ impl PanelMsg {
             | Self::FpEditorEditArrayParam { .. }
             | Self::FpEditorSetArrayNumberingScheme { .. }
             | Self::FpEditorSetArraySweep { .. }
+            | Self::FpEditorSetArraySuppressedPads { .. }
+            | Self::FpEditorResetPadOverride(_)
+            | Self::FpEditorSetPadScopeSwitch(_)
             | Self::FpEditorPickNextPadTemplate { .. }
             | Self::FpEditorPickSelectedPadTemplate { .. }
             | Self::FpEditorSetBgaSkipLetters { .. }
@@ -221,6 +234,7 @@ impl PanelMsg {
             | Self::FpEditorSetBgaStartCol { .. }
             | Self::FpEditorDeleteArray { .. }
             | Self::FpEditorBeginRepickPolarCenter { .. }
+            | Self::FpEditorPatternKindPicked(..)
             | Self::FpEditorToggleArrayInstance { .. }
             | Self::FpEditorToggleSnapOption { .. }
             | Self::FpEditorSetSnapGridStep { .. }
@@ -231,10 +245,7 @@ impl PanelMsg {
             | Self::FpEditorOpenSelectionFilterCustom { .. }
             | Self::FpEditorSetSnapSubTab { .. }
             | Self::FpEditorSetSnappingMode { .. }
-            | Self::FpEditorGridManagerAdd { .. }
-            | Self::FpEditorGridManagerProperties { .. }
-            | Self::FpEditorGridManagerDelete { .. }
-            | Self::FpEditorGridSetActive { .. }
+            | Self::FpEditorGrid { .. }
             | Self::FpEditorSetSilkText { .. }
             | Self::FpEditorDeleteSelectedSilk { .. }
             | Self::FpEditorGuideManagerAdd { .. }
@@ -336,6 +347,7 @@ impl PanelMsg {
             | Self::SymEditorCancelGraphicFillPicker { .. }
             | Self::SymEditorSetGraphicFill { .. }
             | Self::SymEditorClearGraphicFill { .. }
+            | Self::SymEditorSetGraphicNoFill { .. }
             | Self::SymEditorSetSymbolName { .. }
             | Self::SymEditorSetSymbolDesignator { .. }
             | Self::SymEditorSetSymbolComment { .. }
@@ -356,6 +368,8 @@ impl PanelMsg {
             | Self::SchLibraryDeleteSymbol { .. }
             | Self::SchLibraryDeleteConfirmed { .. }
             | Self::SchLibraryDeleteCancelled { .. }
+            | Self::SchLibraryDeleteRebind { .. }
+            | Self::SchLibraryDeleteShowAllRows { .. }
             | Self::UpdateDrawingEdit { .. }
             | Self::DrawingFieldTyping { .. }
             | Self::DrawingFieldLeft { .. }
@@ -397,7 +411,8 @@ impl PanelMsg {
             | Self::SymbolProps { .. }
             | Self::FpProperties { .. }
             | Self::FpSubform { .. }
-            | Self::SketchFix { .. } => true,
+            | Self::SketchFix { .. }
+            | Self::FpModel { .. } => true,
         }
     }
 }

@@ -86,7 +86,6 @@ fn open_tab(
     app.document_state.tabs.push(TabInfo {
         title: path.file_stem().unwrap().to_string_lossy().into_owned(),
         path: path.to_path_buf(),
-        cached_document: None,
         project_id: Some(project),
         kind: TabKind::Schematic,
     });
@@ -129,6 +128,7 @@ pub(crate) fn rig() -> Rig {
         schematic_design: Default::default(),
         fab_outputs: None,
         router_tool_diameter: None,
+        bom_alternates: Vec::new(),
         requirements: Default::default(),
         unknown: Default::default(),
     };
@@ -266,6 +266,32 @@ fn the_menu_row_sets_ticked_parts_on_two_sheets_as_one_undo_step_in_memory() {
         footprint_on(&rig.app, &rig.b),
         rig.alt.1,
         "one redo brings both back"
+    );
+}
+
+/// #2653: Compare Board's Update schematic on a footprint mismatch asks for
+/// the dialog with that part ticked; confirming a footprint changes only it.
+#[test]
+fn a_preselected_part_is_the_one_a_ticked_pick_changes() {
+    let mut rig = rig();
+    let before = footprint_on(&rig.app, &rig.a);
+    send(
+        &mut rig.app,
+        AssignFootprintsMsg::RequestedFor(vec!["R2".to_string()]),
+    );
+    assert_dialog_read(&rig.app);
+
+    send(
+        &mut rig.app,
+        AssignFootprintsMsg::TickedPicked(binding_key(&rig.alt.0)),
+    );
+    send(&mut rig.app, AssignFootprintsMsg::ApplyRequested);
+
+    assert_eq!(footprint_on(&rig.app, &rig.b), rig.alt.1, "R2 was ticked");
+    assert_eq!(
+        footprint_on(&rig.app, &rig.a),
+        before,
+        "R1 was not ticked, so it keeps its footprint"
     );
 }
 

@@ -27,9 +27,20 @@ pub(in crate::panels::footprint_editor_properties) enum Refusal {
     NoCopper,
     /// A corner radius outside `pad_field::CORNER_RADIUS_PCT`.
     CornerRadiusRange,
+    /// A thermal relief spoke count that is no whole number from 1 to 4
+    /// (#2593).
+    SpokeCount,
 }
 
 impl Refusal {
+    /// Why `text` was not taken as a pad's spoke count.
+    pub(super) fn of_spokes(text: &str) -> Option<Self> {
+        match text.trim().parse::<u8>() {
+            Ok(n) if signex_types::pad_thermal::is_spoke_count(n) => None,
+            _ => Some(Refusal::SpokeCount),
+        }
+    }
+
     /// Why `text` was not taken by a field: a number at all, above zero
     /// when `positive`, and accepted by `fits`. `None` when it would be
     /// taken (a stale entry shows as plain text).
@@ -70,6 +81,7 @@ impl Refusal {
             Refusal::Negative => ids::EDITORS_FP_PAD_INVALID_NEGATIVE,
             Refusal::NoCopper => ids::EDITORS_FP_PAD_INVALID_NO_COPPER,
             Refusal::CornerRadiusRange => ids::EDITORS_FP_PAD_INVALID_CORNER_RADIUS,
+            Refusal::SpokeCount => ids::EDITORS_FP_PAD_INVALID_SPOKES,
         }
     }
 }
@@ -250,9 +262,36 @@ pub(super) fn caption_line<'a>(label: impl Into<Label<'a>>, ink: Color) -> Eleme
         .boxed()
 }
 
+/// `value` with `decimals` decimals, never with a sign on a shown zero: a
+/// negative zero, or a small negative value that rounds to zero, reads
+/// `0.0`, not `-0.0` (#2858).
+pub(super) fn fixed(value: f64, decimals: usize) -> String {
+    let text = format!("{value:.decimals$}");
+    match text.strip_prefix('-') {
+        Some(unsigned) if unsigned.chars().all(|c| c == '0' || c == '.') => unsigned.to_string(),
+        _ => text,
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::Refusal;
+    use super::{Refusal, fixed};
+
+    #[test]
+    fn a_shown_zero_carries_no_sign() {
+        assert_eq!(fixed(-0.0, 1), "0.0");
+        assert_eq!(fixed(-0.04, 1), "0.0");
+        assert_eq!(fixed(-0.0, 3), "0.000");
+        assert_eq!(fixed(0.0, 1), "0.0");
+        assert_eq!(
+            fixed(-0.05, 1),
+            "-0.1",
+            "a value that shows a digit keeps its sign"
+        );
+        assert_eq!(fixed(-90.0, 1), "-90.0");
+        assert_eq!(fixed(270.0, 1), "270.0");
+        assert_eq!(fixed(-1.25, 3), "-1.250");
+    }
 
     #[test]
     fn a_refusal_names_why_the_text_was_not_taken() {

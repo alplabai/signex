@@ -23,18 +23,18 @@ use crate::app::handlers::pcb_item_edits::track_or_via;
 use crate::app::{Message, Signex};
 use crate::panels::pcb_primitive_properties::parse_number;
 
-type Ran = (CommandOutcome, Task<Message>);
+pub(super) type Ran = (CommandOutcome, Task<Message>);
 
-fn refused(reason: impl Into<String>) -> Ran {
+pub(super) fn refused(reason: impl Into<String>) -> Ran {
     (CommandOutcome::disabled(reason), Task::none())
 }
 
-fn answered(value: serde_json::Value) -> Ran {
+pub(super) fn answered(value: serde_json::Value) -> Ran {
     (CommandOutcome::Answered(value), Task::none())
 }
 
 /// The path of the open board `args` names.
-fn named_board(app: &Signex, args: &CommandArgs, what: &str) -> Result<PathBuf, String> {
+pub(super) fn named_board(app: &Signex, args: &CommandArgs, what: &str) -> Result<PathBuf, String> {
     let Some(OperandValue::Document(target)) = args.operand("document") else {
         return Err(format!("{what} needs the operand `document`"));
     };
@@ -54,7 +54,7 @@ fn named_board(app: &Signex, args: &CommandArgs, what: &str) -> Result<PathBuf, 
     }
 }
 
-fn text<'a>(args: &'a CommandArgs, name: &str) -> Option<&'a str> {
+pub(super) fn text<'a>(args: &'a CommandArgs, name: &str) -> Option<&'a str> {
     match args.operand(name) {
         Some(OperandValue::Text(text)) => Some(text.as_str()),
         _ => None,
@@ -62,13 +62,13 @@ fn text<'a>(args: &'a CommandArgs, name: &str) -> Option<&'a str> {
 }
 
 /// `ids`: the items, as the operand parser read them.
-fn uuids(args: &CommandArgs) -> Result<Vec<Uuid>, &'static str> {
+pub(super) fn uuids(args: &CommandArgs) -> Result<Vec<Uuid>, &'static str> {
     args.targets("ids")
         .map(<[Uuid]>::to_vec)
         .ok_or("the operand `ids` is needed")
 }
 
-fn board<'a>(app: &'a Signex, path: &std::path::Path) -> Option<&'a PcbBoard> {
+pub(super) fn board<'a>(app: &'a Signex, path: &std::path::Path) -> Option<&'a PcbBoard> {
     app.document_state.pcb_board(path)
 }
 
@@ -314,17 +314,32 @@ fn pad_geometry(args: &CommandArgs) -> Result<PadEdit, String> {
     };
     let custom_outline = match text(args, "corners") {
         None => Vec::new(),
-        Some(raw) => raw
-            .split(';')
-            .map(mm_point)
-            .collect::<Option<Vec<_>>>()
-            .ok_or_else(|| format!("`corners` must be <x>,<y>;<x>,<y>;.. in mm, not `{raw}`"))?,
+        Some(raw) => mm_corners(raw)?,
     };
     Ok(PadEdit::Geometry {
         shape,
         trapezoid_delta,
         custom_outline,
     })
+}
+
+/// The `corners` operand, `<x>,<y>;<x>,<y>;..` in mm: a custom pad's outline
+/// (#2242), an area's (#2470).
+pub(super) fn mm_corners(raw: &str) -> Result<Vec<Point>, String> {
+    mm_points(raw).ok_or_else(|| format!("`corners` must be <x>,<y>;<x>,<y>;.. in mm, not `{raw}`"))
+}
+
+/// A list of points `<x>,<y>;<x>,<y>;..` in mm, as typed (blank entries,
+/// as after a closing `;`, skipped): the one reader of a point list the
+/// operand handlers share (`corners`, `through`, `points`). `None` when one
+/// entry is not two numbers, or there is none.
+pub(crate) fn mm_points(raw: &str) -> Option<Vec<Point>> {
+    let points: Vec<Point> = (raw.split(';'))
+        .map(str::trim)
+        .filter(|entry| !entry.is_empty())
+        .map(mm_point)
+        .collect::<Option<_>>()?;
+    (!points.is_empty()).then_some(points)
 }
 
 /// A point typed as `<x>,<y>` in mm.

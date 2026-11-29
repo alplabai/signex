@@ -130,6 +130,7 @@ fn make_symbol(index: usize) -> Symbol {
         stroke_width: 0.254,
         fill: Some([255, 255, 200, 255]),
         part_number: 0,
+        unfilled: false,
     });
     for k in 0..4 {
         let y = 6.35 - k as f64 * 1.27;
@@ -142,6 +143,7 @@ fn make_symbol(index: usize) -> Symbol {
             stroke_width: 0.127,
             fill: None,
             part_number: 0,
+            unfilled: false,
         });
     }
     s.graphics.push(SymbolGraphic {
@@ -154,6 +156,7 @@ fn make_symbol(index: usize) -> Symbol {
         stroke_width: 0.0,
         fill: None,
         part_number: 0,
+        unfilled: false,
     });
     s.graphics.push(SymbolGraphic {
         body_style: 1,
@@ -165,6 +168,7 @@ fn make_symbol(index: usize) -> Symbol {
         stroke_width: 0.0,
         fill: None,
         part_number: 0,
+        unfilled: false,
     });
     s
 }
@@ -248,6 +252,7 @@ fn make_footprint(index: usize) -> Footprint {
             sketch_entity: None,
         }],
         fab_b: Vec::new(),
+        layer_graphics: Vec::new(),
         body_3d: Body3D {
             shape: BodyShape::Extrude,
             height_mm: 1.75,
@@ -345,6 +350,7 @@ fn manifest(name: &str) -> SnxlibManifest {
         library: LibrarySection {
             name: name.into(),
             description: Some("synthetic library for issue #99 timing".into()),
+            ..Default::default()
         },
         mode: LibraryMode::default(),
         workflow: WorkflowConfig::default(),

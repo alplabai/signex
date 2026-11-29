@@ -411,6 +411,51 @@ fn grid_cards_add_move_and_edit_as_undo_steps() {
     assert_eq!(app.ui_state.pcb_board_panel.grid_menu, None);
 }
 
+/// #2600: dragging a grid card by its handle onto another puts it in that
+/// place of the priority order (top is highest) as one undo step; a release
+/// elsewhere changes nothing; the drag state is cleared either way.
+#[test]
+fn dragging_a_grid_card_reorders_the_priority_as_one_undo_step() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = app_with_board(dir.path());
+    let mut ids = Vec::new();
+    for _ in 0..3 {
+        panel(&mut app, PcbBoardMsg::GridAdded);
+        ids.push(options(&app, &path).grids[0].uuid);
+    }
+    let order =
+        |app: &Signex| -> Vec<Uuid> { options(app, &path).grids.iter().map(|g| g.uuid).collect() };
+    let (third, second, first) = (ids[2], ids[1], ids[0]);
+    assert_eq!(order(&app), vec![third, second, first]);
+
+    panel(&mut app, PcbBoardMsg::GridDragStarted(first));
+    assert_eq!(app.ui_state.pcb_board_panel.grid_drag, Some(first));
+    // The release arrives as the window's `UiMsg::DragEnd`, as no view
+    // sends a grid-specific one.
+    let _ = app.update(Message::Ui(crate::app::UiMsg::DragEnd(
+        iced::window::Id::unique(),
+    )));
+    assert_eq!(app.ui_state.pcb_board_panel.grid_drag, None);
+    assert_eq!(
+        order(&app),
+        vec![third, second, first],
+        "released elsewhere"
+    );
+
+    panel(&mut app, PcbBoardMsg::GridDragStarted(first));
+    panel(
+        &mut app,
+        PcbBoardMsg::GridDropped {
+            from: first,
+            to: third,
+        },
+    );
+    assert_eq!(order(&app), vec![first, third, second]);
+    assert_eq!(app.ui_state.pcb_board_panel.grid_drag, None);
+    undo(&mut app);
+    assert_eq!(order(&app), vec![third, second, first], "one undo step");
+}
+
 /// 2026-11-18: a layer colour is board data: set from the Layers panel's
 /// chip, it is one undo step that marks the board changed; Reset all layer
 /// colours is another; undo brings each back.
@@ -431,7 +476,7 @@ fn a_layer_colour_is_saved_with_the_board_as_an_undo_step() {
     assert_eq!(options(&app, &path).layer_color(silk), Some(yellow));
     assert_eq!(app.document_state.dirty_document_count(), 1);
     assert_eq!(
-        app.document_state.panel_ctx.pcb_layers.colour(silk),
+        app.document_view.panel_ctx.pcb_layers.colour(silk),
         iced::Color::from_rgb8(255, 255, 0),
         "the panel reads the board's colour"
     );

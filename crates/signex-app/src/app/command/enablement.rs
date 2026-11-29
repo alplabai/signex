@@ -83,8 +83,8 @@ pub(crate) struct CommandContext {
     /// against. False in a Component Preview and in an undocked window whose
     /// tab is gone, which refuse Save whatever the project holds.
     pub document_has_file: bool,
-    /// Some document or Component Preview row has unsaved edits, which
-    /// File ▸ Save All writes.
+    /// Some document or Component Preview row has unsaved edits, or a drawing
+    /// value is still being typed (#3194), which File ▸ Save All writes.
     pub has_dirty_documents: bool,
     /// A document tab is open, which Close Document closes.
     pub has_document: bool,
@@ -302,7 +302,8 @@ impl Signex {
             can_redo,
             project_dirty: self.active_project_is_dirty(),
             document_has_file: own.has_file,
-            has_dirty_documents: !self.unsaved_set().is_empty(),
+            has_dirty_documents: !self.unsaved_set().is_empty()
+                || (document.engines.values()).any(|e| e.live_edit_drawing().is_some()),
             has_document: !document.tabs.is_empty(),
             has_open_project: document.active_project.is_some(),
             has_parent_sheet: self.active_sheet_has_parent(),
@@ -367,8 +368,9 @@ impl Signex {
     /// draw.
     fn active_sheet_has_parent(&self) -> bool {
         let document = &self.document_state;
+        let document_view = &self.document_view;
         document.tabs.get(document.active_tab).is_some_and(|tab| {
-            document
+            document_view
                 .panel_ctx
                 .navigator
                 .is_placed_below_a_sheet(&tab.path)
@@ -386,7 +388,7 @@ impl Signex {
         };
         document.symbol_editors.get(path).is_some_and(|editor| {
             crate::library::editor::symbol::state::max_part_number(editor.primitive()) > 1
-                && editor.active_part > 1
+                && editor.draft.active_part > 1
         })
     }
 
@@ -444,13 +446,9 @@ mod tests {
     }
 
     fn push_tab(app: &mut Signex, path: &std::path::Path, kind: TabKind) {
-        app.document_state.tabs.push(TabInfo {
-            title: "doc".into(),
-            path: path.to_path_buf(),
-            cached_document: None,
-            project_id: None,
-            kind,
-        });
+        app.document_state
+            .tabs
+            .push(crate::test_adapter::boardless_tab("doc", path, kind));
         app.document_state.active_tab = app.document_state.tabs.len() - 1;
     }
 
@@ -469,6 +467,46 @@ mod tests {
         app.document_state.engines.insert(path.clone(), engine);
         app.document_state.active_path = Some(path.clone());
         push_tab(&mut app, &path, TabKind::Schematic);
+        app
+    }
+
+    /// A saved sheet with a rectangle selected and "45" typed into its Width
+    /// box without leaving it: a preview in the engine, nothing dirty.
+    fn with_typed_drawing_value() -> Signex {
+        use signex_types::schematic::{FillType, Point, SchDrawing, SelectedItem, SelectedKind};
+        let rect = SchDrawing::Rect {
+            uuid: uuid::Uuid::now_v7(),
+            start: Point::new(10.0, 10.0),
+            end: Point::new(30.0, 20.0),
+            width: 0.2,
+            fill: FillType::None,
+            stroke_color: None,
+            locked: false,
+        };
+        let id = rect.uuid();
+        let sheet = signex_types::schematic::SchematicSheet {
+            drawings: vec![rect],
+            ..Default::default()
+        };
+        let mut app = with_schematic();
+        let path = PathBuf::from("enablement.snxsch");
+        let mut engine = signex_engine::Engine::new(sheet).unwrap();
+        engine.mark_saved();
+        app.document_state.engines.insert(path.clone(), engine);
+        app.interaction_state.active_canvas_mut().selected =
+            vec![SelectedItem::new(id, SelectedKind::Drawing)];
+        app.update_selection_info();
+        let typed = crate::panels::PanelMsg::DrawingFieldTyping(
+            crate::panels::DrawingFieldId::RectWidth,
+            "45".into(),
+        );
+        let _ = app.update(Message::Dock(crate::dock::DockMessage::Panel(typed)));
+        assert!(
+            app.document_state.engines[&path]
+                .live_edit_drawing()
+                .is_some()
+        );
+        assert!(!app.document_state.is_document_dirty(&path));
         app
     }
 
@@ -528,7 +566,9 @@ mod tests {
         let engine = app.document_state.active_engine_mut().unwrap();
         let document = engine.document().clone();
         engine
-            .execute(signex_engine::Command::ReplaceDocument { document })
+            .execute(signex_engine::Command::ReplaceDocument {
+                document: Box::new(document),
+            })
             .unwrap();
         assert!(enabled(&app, "undo"));
 
@@ -601,6 +641,7 @@ mod tests {
                 schematic_design: Default::default(),
                 fab_outputs: None,
                 router_tool_diameter: None,
+                bom_alternates: Vec::new(),
                 requirements: Default::default(),
                 parameters: Default::default(),
                 unknown: Default::default(),
@@ -779,6 +820,10 @@ mod tests {
             "draw_full_circle",
             "draw_rectangle",
             "draw_polygon",
+            // #1267: the curve tools.
+            "draw_ellipse",
+            "draw_elliptical_arc",
+            "draw_round_rectangle",
             // #2416: the sheet's selection filter and the Net Classes panel.
             "open_selection_filter",
             "open_net_classes",
@@ -995,7 +1040,9 @@ mod tests {
             signex_engine::Engine::new(signex_types::schematic::SchematicSheet::default()).unwrap();
         let document = engine.document().clone();
         engine
-            .execute(signex_engine::Command::ReplaceDocument { document })
+            .execute(signex_engine::Command::ReplaceDocument {
+                document: Box::new(document),
+            })
             .unwrap();
         app.document_state.engines.insert(path.clone(), engine);
         app.document_state.tabs.insert(
@@ -1003,7 +1050,6 @@ mod tests {
             TabInfo {
                 title: "undocked".into(),
                 path: path.clone(),
-                cached_document: None,
                 project_id: None,
                 kind: TabKind::Schematic,
             },
@@ -1219,7 +1265,7 @@ mod tests {
             crate::app::state::scope::CaseFold::host_default(),
         );
         let (mut app, _task) = Signex::new();
-        app.document_state
+        app.document_view
             .panel_ctx
             .navigator
             .replace_hierarchy(hierarchy, None, &[]);
@@ -1256,29 +1302,34 @@ mod tests {
         }
     }
 
-    /// ADR-0006 slice 7: no `CoreContext` fact is read from a panel or from
-    /// the interaction state; resetting both leaves the core half as it was.
-    /// The one exception is the board sketch session (decision 8), pinned by
-    /// the next test.
+    /// ADR-0006 slice 7: no `CoreContext` fact is read from a panel, from the
+    /// rest of the document view or from the interaction state; resetting
+    /// them leaves the core half as it was. The one exception is the board
+    /// sketch session (decision 8), pinned by the next test.
     #[test]
     fn core_facts_ignore_panel_and_interaction_state() {
-        let fixtures: [fn() -> Signex; 4] = [
+        let fixtures: [fn() -> Signex; 5] = [
             || with_hierarchy(true),
             with_schematic,
             with_board,
             || with_footprint_editor().0,
+            with_typed_drawing_value,
         ];
         for build in fixtures {
             let mut app = Box::new(build());
             let before = app.command_context(None);
             let fresh = Box::new(Signex::new().0);
-            app.document_state.panel_ctx = fresh.document_state.panel_ctx;
+            app.document_view = fresh.document_view;
             app.interaction_state = fresh.interaction_state;
             assert_eq!(app.command_context(None).core(), before.core());
         }
         assert!(
             with_hierarchy(true).command_context(None).has_parent_sheet,
             "the hierarchy fixture reads a panel fact, so the check has teeth"
+        );
+        assert!(
+            (with_typed_drawing_value().command_context(None)).has_dirty_documents,
+            "a value being typed is unsaved work, so the reset has teeth"
         );
     }
 
@@ -1346,6 +1397,7 @@ mod tests {
             .symbol_editors
             .get_mut(&path)
             .unwrap()
+            .draft
             .active_part = 2;
         assert!(remove_part_menu_enabled(&app.command_context(None)));
     }

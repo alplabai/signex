@@ -101,6 +101,8 @@ fn a_board_pour_round_trips_and_writes_1_7() {
             clearance_expr: None,
             min_thickness_expr: None,
             priority: 2,
+            corners: Default::default(),
+            corner_size: 0.0,
         });
     });
     assert_round_trips_under_1_7(&board);
@@ -185,7 +187,7 @@ fn removing_the_last_target_lowers_the_token_again() {
 #[test]
 fn the_targets_token_is_read_and_current() {
     assert!(SNXPCB_VERSION.readable.contains(&"snxpcb/1.7"));
-    assert_eq!(SNXPCB_VERSION.current, SNXPCB_FORMAT_V1_11);
+    assert_eq!(SNXPCB_VERSION.current, SNXPCB_FORMAT_V1_13);
 }
 
 /// The rooms token (`snxpcb/1.6`) is this build's own: a board with rooms
@@ -251,6 +253,12 @@ fn sketch_pour_zones_and_mechanical_graphics_round_trip_as_board_rows() {
         min_island_area: 0.0,
         remove_dead_islands: false,
         shelved: false,
+        unfilled: false,
+        corners: Default::default(),
+        corner_size: 0.0,
+        fill_mode: Default::default(),
+        hatch_width: 0.0,
+        hatch_gap: 0.0,
         unknown: UnknownFields::default(),
     });
     board.graphics.push(BoardGraphic {

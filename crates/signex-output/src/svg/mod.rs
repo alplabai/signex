@@ -11,9 +11,11 @@ use tiny_skia::Color;
 
 use crate::pdf::ColourMode;
 
+pub mod block_diagram;
 pub mod board;
 #[cfg(test)]
 mod bus_entry_tests;
+mod directives;
 mod document;
 mod drawings;
 mod family;
@@ -21,16 +23,25 @@ mod geometry;
 #[cfg(test)]
 mod glyph_height_tests;
 mod harness;
+mod images;
+#[cfg(test)]
+mod images_tests;
 mod labels;
 mod markers;
+mod not_fitted;
 mod repeat_stack;
+mod rich_note;
 mod sch_table;
 mod symbols;
 mod text;
 mod wire_style;
 pub(crate) use drawings::annotation_extent;
+pub(crate) use images::decode_rgba;
+pub use images::{ExportImages, SvgPicture};
 #[cfg(test)]
 mod annotation_drawing_tests;
+#[cfg(test)]
+mod curve_drawing_tests;
 
 #[derive(Debug, Clone, Copy)]
 pub enum SvgTextAlign {
@@ -86,6 +97,17 @@ pub enum SvgElement {
         fill_rgb: (f32, f32, f32),
         text: String,
     },
+    /// A placed image's pixels (#1116): its top-left corner and size in
+    /// page units. An SVG picture is drawn as paths instead.
+    Image {
+        x: f32,
+        y: f32,
+        width: f32,
+        height: f32,
+        /// 0.0 to 1.0.
+        opacity: f32,
+        picture: std::sync::Arc<SvgPicture>,
+    },
 }
 
 #[derive(Debug, Clone)]
@@ -96,6 +118,9 @@ pub struct SvgRenderContext {
     /// The page's paper colour (the sheet's own, else the theme's), which
     /// Black & White maps against.
     pub paper: (f32, f32, f32),
+    /// Rich notes printed as their source because their compile did not run
+    /// to its end (#3248).
+    pub unfinished_notes: usize,
 }
 
 pub struct SvgEvaluatorInputs<'a> {
@@ -105,6 +130,16 @@ pub struct SvgEvaluatorInputs<'a> {
     /// Resolves `${TOKEN}` special strings in text notes, the same context
     /// the title block resolves with. `None` leaves the text as stored.
     pub special_strings: Option<&'a crate::SubstitutionContext<'a>>,
+    /// The project's variant settings, which decide over the sheets which
+    /// parts draw as not fitted (#1294). `None` reads the sheets alone.
+    pub variant_settings: Option<&'a signex_types::project::VariantSettings>,
+    /// The fit of every part of the export, decided across its sheets as
+    /// the BOM decides it (`ExpressionTables::placed_fits`). `None` decides
+    /// each page on its own.
+    pub placed_fits: Option<&'a crate::PlacedFits>,
+    /// The values the printed variant gives parts in place of their own
+    /// (#2948), found at the page's placement. `None` draws the sheets'.
+    pub drawn_values: Option<&'a crate::DrawnValues>,
 }
 
 fn fill_to_rgb(
@@ -259,6 +294,7 @@ mod tests {
             height: 40.0,
             elements,
             paper,
+            unfinished_notes: 0,
         }
     }
 
@@ -340,6 +376,8 @@ mod tests {
                 justify_h: Default::default(),
                 justify_v: Default::default(),
                 locked: false,
+                format: Default::default(),
+                rich: Default::default(),
             });
         let opts = PdfOptions::default();
         let (w_mm, h_mm) = opts.page_size.dimensions_mm(opts.orientation);

@@ -191,6 +191,12 @@ pub enum LibraryMessage {
     OpenPrimitiveEditor {
         path: PathBuf,
     },
+    /// [`Self::OpenPrimitiveEditor`] for a footprint, remembering the row
+    /// the button was on: Renumber Pads names that row's symbol pins (#3286).
+    OpenFootprintEditorFromRow {
+        path: PathBuf,
+        row: EditorAddress,
+    },
     /// Inner Component Preview message — keyed by
     /// `(library_path, table, row_id)`.
     EditorEvent {
@@ -333,6 +339,17 @@ pub enum LibraryMessage {
     PreviewTabResolved {
         readout: crate::library::shared_resolver::OneShotCell<
             crate::library::preview_reads::TabResolveOutcome,
+        >,
+    },
+    /// The symbol Renumber Pads read for its Mapped pin column landed
+    /// (#3286): the footprint editor at `path`, the row and the symbol the
+    /// read was asked for.
+    RenumberSymbolRead {
+        path: PathBuf,
+        address: EditorAddress,
+        symbol: signex_library::PrimitiveRef,
+        readout: crate::library::shared_resolver::OneShotCell<
+            crate::library::editor::footprint::PinNames,
         >,
     },
     /// The two symbols of an alternate-symbol pick were looked up off the UI
@@ -658,6 +675,8 @@ pub enum LibraryMessage {
     },
     /// The Copy to Library dialog, or the copy it started (#813).
     StockCopy(crate::library::stock_copy::StockCopyMsg),
+    /// A library import run through a converter (#3113, #3114).
+    Import(super::LibraryImportMsg),
     /// The Components panel's "Previews" switch was flipped (#2535): the
     /// row style picked, remembered as a preference.
     ComponentsPanelRowStylePicked(super::super::state::ComponentsRowStyle),
@@ -671,6 +690,9 @@ pub enum LibraryMessage {
     ),
     /// The empty Components panel's "Open Project…" was pressed (#2535).
     ComponentsPanelOpenProjectClicked,
+    /// The Components panel table: category, columns, sort, grouping,
+    /// range filters and pins (mockup row 52).
+    ComponentsTable(super::ComponentsTableMsg),
     /// The off-thread read behind a Library Browser preview pane finished
     /// (mockup row 118). A result for a row that is no longer selected, or
     /// from an older read, is dropped.

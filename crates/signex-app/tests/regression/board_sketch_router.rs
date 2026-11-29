@@ -112,7 +112,7 @@ fn sketch_in(f: &mut Fixture, sketch: SketchData, first: SketchEntityId) {
 
 fn props(f: &Fixture) -> BoardSketchProps {
     f.app
-        .document_state
+        .document_view
         .panel_ctx
         .footprint_editor
         .as_ref()
@@ -325,7 +325,6 @@ fn a_footprint_with_an_open_profile_offers_close_gap_and_closes_it() {
     docs.tabs.push(TabInfo {
         title: "open".into(),
         path: path.clone(),
-        cached_document: None,
         project_id: None,
         kind: TabKind::FootprintEditor(path.clone()),
     });

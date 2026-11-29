@@ -11,7 +11,7 @@ use iced::{Alignment, Background, Border, Color, Element, Length, Widget as _};
 use signex_i18n::{I18n, ids, shortcut_ids, t};
 use signex_widgets::{button, raw, text, text_input, tooltip};
 
-use super::{SP, TS, buttons};
+use super::{SP, TS, buttons, unsaved_pill};
 use crate::app::view::{
     CHROME_SEARCH_BAR_MIN_WIDTH, CHROME_SEARCH_LEFT_GAP, CHROME_SEARCH_RIGHT_GAP,
 };
@@ -125,7 +125,10 @@ impl Signex {
             })
         });
         let hint = self.palette_key_hint();
-        let slot = self.chrome_search_slot();
+        // Mockup row 4: the unsaved pill sits just left of the theme toggle.
+        // Measured once: the slot counts its room, so the field stays clear.
+        let pill = self.unsaved_pill_size();
+        let slot = self.search_slot_beside(pill);
         let search_btn = matches!(slot, SearchSlot::Button { .. })
             .then(|| search_button(tokens, &self.ui_state.i18n, theme_id, &hint, ink3));
 
@@ -152,6 +155,11 @@ impl Signex {
             cluster_row = cluster_row
                 .push(search_btn)
                 .push(Space::new().width(SEARCH_BUTTON_GAP).boxed());
+        }
+        if let Some(pill) = unsaved_pill::unsaved_pill(tokens, &self.ui_state.i18n, pill) {
+            cluster_row = cluster_row
+                .push(pill)
+                .push(Space::new().width(unsaved_pill::PILL_GAP).boxed());
         }
         let cluster = container(cluster_row.push(toggle)).padding(iced::Padding {
             right: CLUSTER_PAD,
@@ -333,7 +341,7 @@ fn search_button(
 }
 
 /// A title-bar button with its tooltip below it.
-fn chrome_tooltip(
+pub(super) fn chrome_tooltip(
     btn: Element<'static, Message>,
     label: signex_i18n::Localized,
     hover: Color,

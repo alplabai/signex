@@ -13,6 +13,7 @@ mod grid;
 mod json;
 mod matrix;
 mod open;
+mod palette;
 mod presets;
 mod search;
 mod sets;
@@ -28,6 +29,8 @@ mod domain_bar_tests;
 mod matrix_preview_tests;
 #[cfg(test)]
 mod matrix_tests;
+#[cfg(test)]
+mod palette_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]

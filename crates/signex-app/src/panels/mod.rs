@@ -35,9 +35,9 @@ pub use board_bake_preview::{
 mod board_sketch_props;
 pub use board_sketch_props::{BoardSketchProps, MountingHoleProps};
 mod free_motion_summary;
-pub use free_motion_summary::FreeMotionSummary;
+pub use free_motion_summary::{EntityNameKind, EntityOrdinal, FreeMotionSummary, MotionObject};
 mod sketch_dof;
-pub use sketch_dof::{ConflictSuggestion, SketchDof};
+pub use sketch_dof::{ConflictSuggestion, SketchDof, conflict_count, conflict_ids};
 mod sketch_fix;
 pub use sketch_fix::SketchFixMsg;
 mod board_net_classes;
@@ -48,6 +48,8 @@ pub mod command_log;
 pub use command_log::{CommandLogMsg, CommandLogState};
 mod context;
 mod drafts;
+mod drawing_field;
+pub(crate) use drawing_field::LiveDrawingEdit;
 mod drc;
 mod drc_results;
 pub use drafts::PanelDrafts;
@@ -87,16 +89,25 @@ pub use validation_state::ValidationPanels;
 mod waiver_form;
 pub use waiver_form::{UserIdentity, WaiverReason};
 mod footprint_context;
+mod fp_grid_msg;
+pub use fp_grid_msg::FpGridMsg;
+mod footprint_model;
+pub use footprint_model::{FootprintModelSummary, FpModelMsg};
+mod footprint_renumber;
+pub use footprint_renumber::RenumberPanel;
 mod footprint_outline;
 mod footprint_place_block;
 mod footprint_properties_msg;
 pub use footprint_properties_msg::FpPropertiesMsg;
 mod footprint_subform_msg;
-pub use footprint_subform_msg::{FpSubformMsg, expansion_buffer_key};
+pub use footprint_subform_msg::{FpSubformMsg, expansion_buffer_key, pour_corner_size_buffer_key};
+mod field_dropdown;
 mod field_edits;
 pub(crate) mod form_look;
 pub(crate) mod graphite;
 pub(crate) mod illustration;
+pub mod length_matching;
+pub use length_matching::{LengthMatchingFacts, LengthMatchingMsg, LengthMatchingUi};
 mod library_row;
 mod messages;
 pub(crate) mod messages_row;
@@ -139,10 +150,11 @@ mod planned_tests;
 
 pub use element_properties::{
     AnnotationField, AnnotationPanelMsg, AnnotationPanelState, DIMENSION_OVERRIDE_INPUT,
-    DIMENSION_TEXT_SECTION, DimensionToolForm,
+    DIMENSION_TEXT_SECTION, DimensionToolForm, ImagePanelField, ImagePanelState,
 };
 pub(crate) use element_properties::{
-    BODY_ALTERNATE, BODY_ALTERNATE_MISSING, BODY_NORMAL, BODY_NORMAL_CAN_SWITCH, sheet_file_missing,
+    BODY_ALTERNATE, BODY_ALTERNATE_MISSING, BODY_NORMAL, BODY_NORMAL_CAN_SWITCH, open_part_menu,
+    sheet_file_missing,
 };
 pub use element_properties::{
     BlanketEdit, FootprintCardFacts, FootprintCardKey, FootprintCardStatus, FootprintCardView,
@@ -190,12 +202,13 @@ pub use color_field::{ColorFieldProps, color_field};
 pub use context::{FootprintChoiceItem, PINS_SECTION_KEY, PanelContext, SymbolChoiceItem};
 pub use erc_waivers::{ErcViolationWaiverEntry, ErcWaiveDraft, ErcWaiverMsg, ErcWaiverStatus};
 pub use footprint_context::{
-    ArrayKindSummary, ArrayParamField, ArraySummary, BgaConfigSummary, CutoutSummary,
-    FootprintEditorPanelContext, FootprintLibInternalRow, FootprintLibSibling, FootprintModeKind,
-    FootprintPadSummary, FootprintSelectedSilkSummary, FootprintSketchEntitySummary,
-    FootprintSolveSummary, KeepoutKindFlag, KeepoutSummary, NumberingSchemeKindUi,
-    OverConstraintSummary, PadShapeParamSummary, PourSummary, RejectedConflictSummary,
-    SilkKindGeometry, SketchPadAttrSummary, SnapOptionFlag,
+    ArrayKindSummary, ArrayParamField, ArraySummary, BgaConfigSummary, ConstraintNaming,
+    CutoutSummary, FootprintEditorPanelContext, FootprintLibInternalRow, FootprintLibSibling,
+    FootprintModeKind, FootprintPadSummary, FootprintSelectedSilkSummary,
+    FootprintSketchEntitySummary, FootprintSolveSummary, KeepoutKindFlag, KeepoutSummary,
+    NumberingSchemeKindUi, OverConstraintSummary, PadShapeParamSummary, PourSummary,
+    RejectedConflictSummary, SilkKindGeometry, SketchPadAttrSummary, SnapOptionFlag,
+    SuppressedConstraintSummary,
 };
 pub use footprint_context::{
     PATTERN_PREVIEW_MAX_INSTANCES, SketchStateSummary, number_mask_buffer_key,
@@ -242,26 +255,28 @@ pub use pcb_layers::{LayersPanelMsg, LayersPanelUi, LayersTab, PcbLayersPanel};
 pub use pcb_nets::{PcbNetsSummary, PcbPanelMode, PcbPanelMsg, PcbPanelUi};
 pub use pcb_primitive_properties::{PcbPrimitiveFacts, PcbPrimitiveMsg};
 pub use placed_edit::{
-    NoteDraft, NoteLayout, PlacedDraft, PlacedEditMsg, PlacedField, PlacedPanel, PortNameDraft,
-    RunNet,
+    NoteDraft, NoteLayout, NoteLength, PlacedDraft, PlacedEditMsg, PlacedField, PlacedPanel,
+    PortNameDraft, RunNet,
 };
 pub use pre_placement::{
     PlacementPosition, PositionField, PrePlacementData, PrePlacementKind, PrePlacementPositionMsg,
     PrePlacementStyle,
 };
+#[cfg(test)]
+pub(crate) use projects::NOTEBOOK_ROW_KEY;
 pub(super) use projects::view_projects;
-pub use projects::{LibraryNodeInfo, ProjectPanelInfo, SheetInfo, build_project_tree};
+pub use projects::{DiagramRow, LibraryNodeInfo, ProjectPanelInfo, SheetInfo, build_project_tree};
 pub(crate) use projects::{MISSING_MARK, UNREADABLE_MARK};
-pub use projects_graphite::{ProjectsMsg, ProjectsView};
+pub use projects_graphite::{AssetRow, ProjectsMsg, ProjectsView};
 pub use properties::DrawingFieldId;
 pub(super) use properties::{
     PROPERTY_CONTROL_PORTION, PROPERTY_LABEL_COLUMN, PROPERTY_LABEL_WIDTH, PROPERTY_ROW_GAP,
     PROPERTY_ROW_PAD_X, view_properties,
 };
 pub use symbol_context::{
-    GraphicFieldId, GraphicKindSummary, GraphicSummary, SymbolDeleteWarning, SymbolDisplayOptions,
-    SymbolEditorPanelContext, SymbolEditorSelection, SymbolFileEntry, SymbolPinDetails,
-    SymbolPinSummary,
+    GraphicFieldId, GraphicKindSummary, GraphicSummary, SymbolDeleteRebind, SymbolDeleteWarning,
+    SymbolDisplayOptions, SymbolEditorPanelContext, SymbolEditorSelection, SymbolFileEntry,
+    SymbolPinDetails, SymbolPinSummary, SymbolUsageEntry, SymbolUsageKey,
 };
 pub(super) use widgets::{
     collapsible_section_header, form_edit_row_f64, is_section_collapsed, part_tree_row,
@@ -327,6 +342,9 @@ pub enum PanelKind {
     /// Every annotation block of the project's Design Notebook files,
     /// filterable; a reference chip goes to its part or net (mockup row 165).
     Annotations,
+    /// A panel an installed extension registered (#2495). Not in
+    /// [`ALL_PANELS`]; the dock draws it through the extension's view hook.
+    Extension(crate::extension::points::ExtensionPanelKind),
 }
 
 /// Every panel kind, in the panel list's order. The list leaves out the
@@ -443,6 +461,7 @@ impl PanelKind {
             PanelKind::CompiledDesign => ids::PANELS_KIND_COMPILED_DESIGN,
             PanelKind::Unions => ids::PANELS_KIND_UNIONS,
             PanelKind::Annotations => ids::PANELS_KIND_ANNOTATIONS,
+            PanelKind::Extension(panel) => panel.title(),
         }
     }
 
@@ -487,6 +506,8 @@ impl PanelKind {
             PanelKind::CompiledDesign => "Compiled Design",
             PanelKind::Unions => "Unions",
             PanelKind::Annotations => "Annotations",
+            // No English name of its own: the layout key names it.
+            PanelKind::Extension(panel) => panel.key(),
         }
     }
 }
@@ -601,11 +622,8 @@ pub fn view_panel<'a>(kind: PanelKind, ctx: &'a PanelContext) -> Element<'a, Pan
         PanelKind::NetClasses if ctx.net_classes.board.is_some() => board_net_classes::view(ctx),
         PanelKind::NetClasses => net_class_panel::view_panel(ctx),
         PanelKind::Variants => view_stub(ids::PANELS_KIND_VARIANTS, ids::PANELS_STUB_VARIANTS, ctx),
-        PanelKind::OutputJobs => view_stub(
-            ids::PANELS_KIND_OUTPUT_JOBS,
-            ids::PANELS_STUB_OUTPUT_JOBS,
-            ctx,
-        ),
+        // Opens as the Export Job document tab (mockup row 114); never docked.
+        PanelKind::OutputJobs => iced::widget::Space::new().boxed(),
         PanelKind::ObjectList => return object_list::view(ctx),
         PanelKind::BomStudio => view_stub(
             ids::PANELS_KIND_BOM_STUDIO,
@@ -632,6 +650,9 @@ pub fn view_panel<'a>(kind: PanelKind, ctx: &'a PanelContext) -> Element<'a, Pan
         PanelKind::CompiledDesign => return compiled_design::view(ctx),
         PanelKind::Unions => return unions::view(ctx),
         PanelKind::Annotations => return annotations::view(ctx),
+        // The dock and the detached window draw it with the extension's
+        // view hook; this arm is only reached by a surface that does not.
+        PanelKind::Extension(_) => return iced::widget::Space::new().boxed(),
     };
 
     let scroller = panel_scrollable(content);

@@ -243,6 +243,8 @@ fn footprint_msg_is_view_only(msg: &FootprintEditorMsg) -> bool {
             | F::SelectPad(_)
             | F::SelectPads(_)
             | F::SelectSilkF(_)
+            | F::SelectLayerGraphics(_)
+            | F::SelectBoxed { .. }
             | F::SetSelectionMode2d(_)
             | F::SelectAllOnLayer
             | F::LassoArm
@@ -323,7 +325,11 @@ fn writes_through_adapter(msg: &LibraryMessage) -> bool {
         | L::BrowserCellCommit { .. }
         | L::LibraryUpdatesApply
         | L::DocumentOptionsApply
-        | L::PrimitivePicker(PrimitivePickerMsg::Pick(_) | PrimitivePickerMsg::CopyConfirmed)
+        | L::PrimitivePicker(
+            PrimitivePickerMsg::Pick(_)
+            | PrimitivePickerMsg::CopyConfirmed
+            | PrimitivePickerMsg::SymbolVersionRead { .. },
+        )
         | L::CloseLibraryConfirm(_)
         | L::ComponentsPanelPromoteToGlobal(_)
         | L::BrowserCommitPending { .. }
@@ -384,7 +390,7 @@ mod tests {
         let mut app = app_with_library_rename();
         let since = crate::diagnostics::newest_entry_id();
         let _task = app.update(crate::app::Message::Library(LibraryMessage::NewComponent));
-        let notice = app.document_state.error_notice.clone().expect("a card");
+        let notice = app.document_view.error_notice.clone().expect("a card");
         assert_eq!(notice.title.render_en_us(), "Library Change Not Applied");
         assert!(
             notice
@@ -527,7 +533,6 @@ mod tests {
         app.document_state.tabs.push(crate::app::TabInfo {
             title: "r".into(),
             path: path.clone(),
-            cached_document: None,
             project_id: None,
             kind: crate::app::TabKind::SymbolEditor(path.clone()),
         });

@@ -1,7 +1,7 @@
 //! The `Document` trait: one question every open document answers.
 //!
 //! Kind state lives in different maps (engines, symbol and footprint
-//! editors, `library.editors`, the dirty path set), so there is no boxing:
+//! editors, `row_drafts`, the dirty path set), so there is no boxing:
 //! a [`DocumentKey`] names the owner and [`Signex::document`] borrows
 //! it as a [`DocumentRef`]. Only the dirty query lives here so far.
 
@@ -20,7 +20,7 @@ use std::path::Path;
 
 use crate::app::state::DocumentState;
 use crate::app::{FootprintDocument, Signex, SymbolDocument};
-use crate::library::state::{ComponentPreviewState, LibraryState};
+use crate::library::state::{EditorAddress, LibraryState, RowDraft};
 
 /// What every open document can say about its unsaved edits.
 pub(crate) trait Document {
@@ -46,16 +46,6 @@ impl Document for SymbolDocument {
 impl Document for FootprintDocument {
     fn is_dirty(&self) -> bool {
         FootprintDocument::is_dirty(self)
-    }
-}
-
-impl Document for ComponentPreviewState {
-    fn is_dirty(&self) -> bool {
-        self.dirty
-    }
-
-    fn has_unsaved_input(&self) -> bool {
-        self.has_unsaved_edits()
     }
 }
 
@@ -85,7 +75,14 @@ pub(crate) enum DocumentRef<'a> {
         path: &'a Path,
         draft: &'a FootprintDocument,
     },
-    Row(&'a ComponentPreviewState),
+    /// An open Component row: its draft, and the core map and library state
+    /// the unsaved-work gate reads it through (`row_editor.rs`).
+    Row {
+        docs: &'a DocumentState,
+        library: &'a LibraryState,
+        address: &'a EditorAddress,
+        draft: &'a RowDraft,
+    },
 }
 
 impl Document for DocumentRef<'_> {
@@ -100,13 +97,22 @@ impl Document for DocumentRef<'_> {
             Self::Footprint { docs, path, draft } => {
                 docs.is_document_stored_dirty(path) || Document::is_dirty(*draft)
             }
-            Self::Row(row) => Document::is_dirty(*row),
+            Self::Row { draft, .. } => draft.dirty,
         }
     }
 
     fn has_unsaved_input(&self) -> bool {
         match self {
-            Self::Row(row) => row.has_unsaved_input(),
+            Self::Row {
+                docs,
+                library,
+                address,
+                ..
+            } => crate::library::state::row_has_unsaved_edits(
+                &docs.row_drafts,
+                &library.editors,
+                address,
+            ),
             other => other.is_dirty(),
         }
     }
@@ -129,7 +135,12 @@ pub(crate) fn resolve_document<'a>(
     key: &'a DocumentKey,
 ) -> Option<DocumentRef<'a>> {
     match key {
-        DocumentKey::Row(address) => library.editors.get(address).map(DocumentRef::Row),
+        DocumentKey::Row(address) => docs.row_drafts.get(address).map(|draft| DocumentRef::Row {
+            docs,
+            library,
+            address,
+            draft,
+        }),
         DocumentKey::Schematic(path) => Some(DocumentRef::Schematic { docs, path }),
         DocumentKey::Pcb(path) => Some(DocumentRef::Pcb { docs, path }),
         DocumentKey::Project(id) => {

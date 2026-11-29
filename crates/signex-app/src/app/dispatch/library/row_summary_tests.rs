@@ -69,8 +69,10 @@ fn app_with_selected_row(
         observed_stamp: None,
         dangling: Default::default(),
         pricing: Default::default(),
+        alternate_supply: Default::default(),
         own_edit_stamp: None,
         display: LibraryDisplaySettings::default(),
+        provenance: Default::default(),
     });
     let mut browser = LibraryBrowserState::new(root.clone());
     browser.active_table = Some("R".into());
@@ -79,7 +81,6 @@ fn app_with_selected_row(
     app.document_state.tabs.push(TabInfo {
         title: "Lib".into(),
         path: root.clone(),
-        cached_document: None,
         project_id: None,
         kind: TabKind::LibraryBrowser(root),
     });
@@ -110,7 +111,7 @@ fn shelf(
 
 /// The symbol line as shown, without Fluent's isolation marks.
 fn symbol_summary(app: &Signex) -> String {
-    app.document_state
+    app.document_view
         .panel_ctx
         .library_row_detail
         .as_ref()

@@ -36,7 +36,7 @@ impl Signex {
         let Some(ref st) = self.ui_state.selection_filter_custom else {
             return container(Space::new()).boxed();
         };
-        let tokens = &self.document_state.panel_ctx.tokens;
+        let tokens = &self.document_view.panel_ctx.tokens;
         let i18n = self.ui_state.i18n.as_ref();
         let text_c = crate::styles::ti(tokens.text);
         let border_c = crate::styles::ti(tokens.border);
@@ -182,11 +182,16 @@ fn grid_segment<'a>(
     border_c: iced::Color,
     tokens: &signex_types::theme::ThemeTokens,
 ) -> Element<'a, Message> {
-    // The soft accent on the field fill, as the form segments.
+    // The `selected` fill while active, else the field fill.
     let bg = if active {
-        crate::styles::tokens::resolve(tokens).accent_soft
+        crate::styles::tokens::resolve(tokens).selected
     } else {
         crate::styles::tokens::resolve(tokens).field
+    };
+    let text_c = if active {
+        crate::styles::tokens::resolve(tokens).selected_ink
+    } else {
+        text_c
     };
     signex_widgets::button(text(label).size(TS.caption).color(text_c))
         .padding([3, 10])
@@ -231,7 +236,7 @@ fn is_kind_wired(kind: SelectionFilterKind) -> bool {
 }
 
 /// One toggle tile of the kind grid: checkbox, name and, for a kind the
-/// canvas does not filter by yet, a "not wired" pill. On = soft accent.
+/// canvas does not filter by yet, a "not wired" pill. On = the `selected` fill.
 fn kind_tile<'a>(
     kind: SelectionFilterKind,
     label: MessageId,
@@ -250,9 +255,11 @@ fn kind_tile<'a>(
         });
     let mut line = row![
         check,
-        text(t!(i18n, label))
-            .size(TS.label)
-            .color(crate::styles::ti(tokens.text)),
+        text(t!(i18n, label)).size(TS.label).color(if on {
+            r.selected_ink
+        } else {
+            crate::styles::ti(tokens.text)
+        }),
         Space::new().width(Length::Fill),
     ]
     .spacing(SP.s)
@@ -269,7 +276,7 @@ fn kind_tile<'a>(
         );
     }
     let (fill, line_c) = if on {
-        (r.accent_soft, crate::styles::ti(tokens.accent))
+        (r.selected, crate::styles::ti(tokens.accent))
     } else {
         (r.field, crate::styles::ti(tokens.border))
     };

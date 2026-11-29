@@ -1,7 +1,9 @@
 //! The unit menu of a measurement slot (mockup row 139): the slot's right
 //! segment, opening a list of unit glyphs with their names as muted
 //! captions, under the unit's prefixes when it takes them. A current entry
-//! is an accent row with a check mark.
+//! is an accent row with a check mark. Every prefix and unit choice of the
+//! library surfaces is this menu: the Edit Component dialog, the component
+//! editor's Parameters tab and both range filters (#2573).
 
 use iced::widget::{Column, Space, container, row, scrollable};
 use iced::{Alignment, Background, Border, Element, Length, Theme, Widget as _};
@@ -14,8 +16,8 @@ use signex_widgets::chevron::chevron;
 use signex_widgets::press_outside::PressOutside;
 use signex_widgets::{button, text, theme_ext};
 
-use super::prefix_picker::{effective_prefix, prefix_choices, prefixed_glyph};
-use super::unit_picker::{UnitChoice, unit_choices};
+use super::prefix_choice::{effective_prefix, prefix_choices, prefixed_glyph};
+use super::unit_choice::{UnitChoice, unit_choices};
 
 const TS: crate::styles::TypeScale = crate::styles::TypeScale::DEFAULT;
 const SP: crate::styles::Spacing = crate::styles::Spacing::DEFAULT;
@@ -44,6 +46,8 @@ pub(crate) fn unit_caption(choice: Option<&Unit>) -> Option<MessageId> {
 /// cancel the dialog behind it.
 pub(crate) struct UnitMenu<M> {
     pub selected: Option<Unit>,
+    /// Whether the Unit section offers "no unit".
+    pub offers_no_unit: bool,
     pub is_open: bool,
     pub on_open: M,
     pub on_dismiss: M,
@@ -59,7 +63,8 @@ pub(crate) fn unit_menu<'a, M: Clone + 'a>(
 ) -> Element<'a, M> {
     let current = UnitChoice(menu.selected.clone());
     let label = current.to_string();
-    let body = Column::new().extend(unit_rows(&current, &on_pick, tokens, i18n));
+    let rows = unit_rows(&current, menu.offers_no_unit, &on_pick, tokens, i18n);
+    let body = Column::new().extend(rows);
     dropdown(menu, label, body, tokens)
 }
 
@@ -78,7 +83,11 @@ pub(crate) fn measurement_menu<'a, M: Clone + 'a>(
         return unit_menu(menu, on_pick, tokens, i18n);
     };
     let prefix = effective_prefix(&unit, prefix);
-    let body = prefix_and_unit_rows(&unit, prefix, &on_prefix, &on_pick, tokens, i18n);
+    let rows = UnitRows {
+        offers_no_unit: menu.offers_no_unit,
+        on_pick: &on_pick,
+    };
+    let body = prefix_and_unit_rows(&unit, prefix, &on_prefix, rows, tokens, i18n);
     dropdown(menu, prefixed_glyph(prefix, &unit), body, tokens)
 }
 
@@ -93,8 +102,28 @@ pub(crate) fn prefix_menu<'a, M: Clone + 'a>(
 ) -> Option<Element<'a, M>> {
     let unit = menu.selected.clone().filter(Unit::takes_prefix)?;
     let prefix = effective_prefix(&unit, prefix);
-    let body = prefix_rows(&unit, prefix, &on_prefix, tokens, i18n);
+    let body = prefix_rows(&unit, Some(prefix), None, &on_prefix, tokens, i18n);
     Some(dropdown(menu, prefixed_glyph(prefix, &unit), body, tokens))
+}
+
+/// [`prefix_menu`] for a range filter bound of the Components panel: the
+/// Prefix section starts with "Any prefix" (`None`, mockup row 52), which
+/// compares the number a value displays in whatever prefix.
+pub(crate) fn filter_prefix_menu<'a, M: Clone + 'a>(
+    menu: UnitMenu<M>,
+    prefix: Option<SiPrefix>,
+    on_prefix: impl Fn(Option<SiPrefix>) -> M,
+    tokens: &ThemeTokens,
+    i18n: &I18n,
+) -> Option<Element<'a, M>> {
+    let unit = menu.selected.clone().filter(Unit::takes_prefix)?;
+    let prefix = prefix.map(|p| effective_prefix(&unit, p));
+    let body = filter_prefix_rows(&unit, prefix, &on_prefix, tokens, i18n);
+    let label = prefix.map_or_else(
+        || i18n.message_plain(ids::PANELS_COMPONENTS_ANY_PREFIX, &[]),
+        |p| prefixed_glyph(p, &unit),
+    );
+    Some(dropdown(menu, label, body, tokens))
 }
 
 /// The face labelled `label` over the open list of `body`.
@@ -174,11 +203,12 @@ fn heading<'a, M: 'a>(id: MessageId, tokens: &ThemeTokens, i18n: &I18n) -> Eleme
 /// The "Unit" heading and its entries, the current one marked.
 fn unit_rows<'a, M: Clone + 'a>(
     current: &UnitChoice,
+    offers_no_unit: bool,
     on_pick: &impl Fn(String) -> M,
     tokens: &ThemeTokens,
     i18n: &I18n,
 ) -> Vec<Element<'a, M>> {
-    let rows = unit_choices(true).into_iter().map(|choice| {
+    let rows = unit_choices(offers_no_unit).into_iter().map(|choice| {
         let token = choice.0.as_ref().map_or("", Unit::token).to_string();
         let caption = unit_caption(choice.0.as_ref());
         let is_current = choice == *current;
@@ -194,11 +224,13 @@ fn unit_rows<'a, M: Clone + 'a>(
         .collect()
 }
 
-/// The "Prefix" heading and its entries, the current one marked. A prefix
-/// reads joined to the unit, so "no prefix" is a plain `Ω`.
+/// The "Prefix" heading, `leading` (a filter's "Any prefix") and the
+/// prefix entries, the current one marked. A prefix reads joined to the
+/// unit, so "no prefix" is a plain `Ω`.
 fn prefix_rows<'a, M: Clone + 'a>(
     unit: &Unit,
-    prefix: SiPrefix,
+    prefix: Option<SiPrefix>,
+    leading: Option<Element<'a, M>>,
     on_prefix: &impl Fn(SiPrefix) -> M,
     tokens: &ThemeTokens,
     i18n: &I18n,
@@ -207,28 +239,54 @@ fn prefix_rows<'a, M: Clone + 'a>(
         let look = EntryLook {
             label: choice.to_string(),
             caption: None,
-            is_current: choice.prefix == prefix,
+            is_current: Some(choice.prefix) == prefix,
         };
         entry(look, on_prefix(choice.prefix), tokens, i18n)
     });
     Column::new()
         .push(heading(ids::LIBRARY_EDIT_ROW_PREFIX, tokens, i18n))
+        .extend(leading)
         .extend(prefixes)
+}
+
+/// The Prefix section of a filter bound: "Any prefix" (`None`), then the
+/// unit's prefixes.
+fn filter_prefix_rows<'a, M: Clone + 'a>(
+    unit: &Unit,
+    prefix: Option<SiPrefix>,
+    on_prefix: &impl Fn(Option<SiPrefix>) -> M,
+    tokens: &ThemeTokens,
+    i18n: &I18n,
+) -> Column<Element<'a, M>> {
+    let any = EntryLook {
+        label: i18n.message_plain(ids::PANELS_COMPONENTS_ANY_PREFIX, &[]),
+        caption: None,
+        is_current: prefix.is_none(),
+    };
+    let any = entry(any, on_prefix(None), tokens, i18n);
+    let on_one = |p: SiPrefix| on_prefix(Some(p));
+    prefix_rows(unit, prefix, Some(any), &on_one, tokens, i18n)
+}
+
+/// What the Unit section of a joined list offers and sends.
+struct UnitRows<'f, F> {
+    offers_no_unit: bool,
+    on_pick: &'f F,
 }
 
 /// The "Prefix" section, then the "Unit" section, each marking its current
 /// entry.
-fn prefix_and_unit_rows<'a, M: Clone + 'a>(
+fn prefix_and_unit_rows<'a, M: Clone + 'a, F: Fn(String) -> M>(
     unit: &Unit,
     prefix: SiPrefix,
     on_prefix: &impl Fn(SiPrefix) -> M,
-    on_pick: &impl Fn(String) -> M,
+    rows: UnitRows<'_, F>,
     tokens: &ThemeTokens,
     i18n: &I18n,
 ) -> Column<Element<'a, M>> {
     let current = UnitChoice(Some(unit.clone()));
-    prefix_rows(unit, prefix, on_prefix, tokens, i18n)
-        .extend(unit_rows(&current, on_pick, tokens, i18n))
+    let units = unit_rows(&current, rows.offers_no_unit, rows.on_pick, tokens, i18n);
+    prefix_rows(unit, Some(prefix), None, on_prefix, tokens, i18n).extend(units)
 }
 
 /// The open list around its sections.
@@ -266,7 +324,7 @@ fn entry<'a, M: Clone + 'a>(
     } = look;
     let r = crate::styles::tokens::resolve(tokens);
     let ink = if is_current {
-        r.accent_soft_ink
+        r.selected_ink
     } else {
         theme_ext::text_primary(tokens)
     };
@@ -280,7 +338,17 @@ fn entry<'a, M: Clone + 'a>(
     .spacing(SP.s)
     .align_y(Alignment::Center);
     if let Some(id) = caption {
-        line = line.push(text(t!(i18n, id)).size(TS.caption).color(r.ink3).boxed());
+        let caption_ink = if is_current {
+            r.selected_ink_muted
+        } else {
+            r.ink3
+        };
+        line = line.push(
+            text(t!(i18n, id))
+                .size(TS.caption)
+                .color(caption_ink)
+                .boxed(),
+        );
     }
     if is_current {
         // A mark, not language.
@@ -292,7 +360,7 @@ fn entry<'a, M: Clone + 'a>(
                 .boxed(),
         );
     }
-    let soft = r.accent_soft;
+    let soft = r.selected;
     let idle = crate::styles::menu_item(tokens);
     button(line)
         .width(Length::Fill)
@@ -343,6 +411,7 @@ mod tests {
         let segment = |unit: Unit, prefix: SiPrefix| {
             let menu = UnitMenu {
                 selected: Some(unit),
+                offers_no_unit: true,
                 is_open: false,
                 on_open: SiPrefix::One,
                 on_dismiss: SiPrefix::One,
@@ -369,6 +438,7 @@ mod tests {
         let i18n = I18n::en_us();
         let menu = UnitMenu {
             selected: Some(Unit::Ohm),
+            offers_no_unit: true,
             is_open: true,
             on_open: Hit::Opened,
             on_dismiss: Hit::Dismissed,
@@ -436,11 +506,15 @@ mod tests {
 
     fn kilo_ohm_list(i18n: &I18n) -> Element<'static, Pick> {
         let tokens = signex_types::theme::theme_tokens(signex_types::theme::ThemeId::GraphiteLight);
+        let rows = UnitRows {
+            offers_no_unit: true,
+            on_pick: &Pick::Unit,
+        };
         let body = prefix_and_unit_rows(
             &Unit::Ohm,
             SiPrefix::Kilo,
             &Pick::Prefix,
-            &Pick::Unit,
+            rows,
             &tokens,
             i18n,
         );
@@ -485,7 +559,7 @@ mod tests {
         let tokens = signex_types::theme::theme_tokens(signex_types::theme::ThemeId::GraphiteLight);
         let i18n = I18n::en_us();
         let current = UnitChoice(Some(Unit::Percent));
-        let rows = unit_rows(&current, &Pick::Unit, &tokens, &i18n);
+        let rows = unit_rows(&current, true, &Pick::Unit, &tokens, &i18n);
         let element = list(Column::new().extend(rows), &tokens);
         let texts = crate::layout_probe::lay_out_texts(element, TALL);
         assert!(texts.iter().all(|t| t.text != "Prefix"));
@@ -498,7 +572,14 @@ mod tests {
     fn a_fixed_unit_list_holds_only_the_prefixes_with_the_current_marked() {
         let tokens = signex_types::theme::theme_tokens(signex_types::theme::ThemeId::GraphiteLight);
         let i18n = I18n::en_us();
-        let body = prefix_rows(&Unit::Ohm, SiPrefix::Kilo, &Pick::Prefix, &tokens, &i18n);
+        let body = prefix_rows(
+            &Unit::Ohm,
+            Some(SiPrefix::Kilo),
+            None,
+            &Pick::Prefix,
+            &tokens,
+            &i18n,
+        );
         let texts: Vec<String> = crate::layout_probe::lay_out_texts(list(body, &tokens), TALL)
             .into_iter()
             .map(|t| t.text)
@@ -516,6 +597,7 @@ mod tests {
         let click = |y: f32| {
             let menu = UnitMenu {
                 selected: Some(Unit::Ohm),
+                offers_no_unit: true,
                 is_open: true,
                 on_open: Pick::Unit("opened".into()),
                 on_dismiss: Pick::Unit("dismissed".into()),
@@ -542,6 +624,7 @@ mod tests {
         let i18n = I18n::en_us();
         let menu = UnitMenu {
             selected: Some(Unit::Ohm),
+            offers_no_unit: true,
             is_open: true,
             on_open: Pick::Unit("opened".into()),
             on_dismiss: Pick::Unit("dismissed".into()),
@@ -561,6 +644,7 @@ mod tests {
         let i18n = I18n::en_us();
         let menu = UnitMenu {
             selected: Some(Unit::Ohm),
+            offers_no_unit: true,
             is_open: true,
             on_open: Pick::Unit("opened".into()),
             on_dismiss: Pick::Unit("dismissed".into()),
@@ -581,5 +665,87 @@ mod tests {
                 && hits != [Pick::Unit("dismissed".into())],
             "{hits:?}"
         );
+    }
+
+    /// #2573: the Components panel's filter bound lists "Any prefix"
+    /// first, marked while the bound compares displayed numbers, and a
+    /// picked prefix moves the mark.
+    #[test]
+    fn a_filter_bound_lists_any_prefix_first_with_the_current_marked() {
+        let tokens = signex_types::theme::theme_tokens(signex_types::theme::ThemeId::GraphiteLight);
+        let i18n = I18n::en_us();
+        let texts = |prefix: Option<SiPrefix>| -> Vec<String> {
+            let body = filter_prefix_rows(&Unit::Ohm, prefix, &|p| p, &tokens, &i18n);
+            crate::layout_probe::lay_out_texts(list(body, &tokens), TALL)
+                .into_iter()
+                .map(|t| t.text)
+                .collect()
+        };
+        let any = i18n.message_plain(ids::PANELS_COMPONENTS_ANY_PREFIX, &[]);
+        let marked = texts(None);
+        assert_eq!(
+            &marked[..3],
+            ["Prefix", any.as_str(), "\u{2713}"],
+            "{marked:?}"
+        );
+        let kilo = texts(Some(SiPrefix::Kilo));
+        let expected = [
+            "Prefix",
+            any.as_str(),
+            "mΩ",
+            "Ω",
+            "kΩ",
+            "\u{2713}",
+            "MΩ",
+            "GΩ",
+        ];
+        assert_eq!(kilo, expected);
+    }
+
+    #[test]
+    fn a_filter_bound_entry_sends_any_or_its_prefix() {
+        let tokens = signex_types::theme::theme_tokens(signex_types::theme::ThemeId::GraphiteLight);
+        let i18n = I18n::en_us();
+        let click = |label: &str| {
+            let body = filter_prefix_rows(&Unit::Ohm, None, &|p| p, &tokens, &i18n);
+            crate::layout_probe::messages_on_click(list(body, &tokens), TALL, label)
+        };
+        let any = i18n.message_plain(ids::PANELS_COMPONENTS_ANY_PREFIX, &[]);
+        assert_eq!(click(&any), vec![None]);
+        assert_eq!(click("kΩ"), vec![Some(SiPrefix::Kilo)]);
+    }
+
+    /// A unit that takes no prefix has no filter prefix menu: the bound
+    /// shows the plain unit.
+    #[test]
+    fn a_filter_bound_of_a_unit_without_prefixes_has_no_menu() {
+        let tokens = signex_types::theme::theme_tokens(signex_types::theme::ThemeId::GraphiteLight);
+        let i18n = I18n::en_us();
+        let menu = UnitMenu {
+            selected: Some(Unit::Percent),
+            offers_no_unit: false,
+            is_open: false,
+            on_open: None,
+            on_dismiss: None,
+        };
+        assert!(filter_prefix_menu(menu, None, |p| p, &tokens, &i18n).is_none());
+    }
+
+    /// The component editor's custom row keeps "no unit" out of the list
+    /// while the row has a unit.
+    #[test]
+    fn a_menu_without_no_unit_lists_only_the_units() {
+        let tokens = signex_types::theme::theme_tokens(signex_types::theme::ThemeId::GraphiteLight);
+        let i18n = I18n::en_us();
+        let current = UnitChoice(Some(Unit::Ohm));
+        let rows = unit_rows(&current, false, &Pick::Unit, &tokens, &i18n);
+        let texts: Vec<String> =
+            crate::layout_probe::lay_out_texts(list(Column::new().extend(rows), &tokens), TALL)
+                .into_iter()
+                .map(|t| t.text)
+                .collect();
+        assert!(!texts.iter().any(|t| t == "no unit"), "{texts:?}");
+        assert!(!texts.iter().any(|t| t == "\u{2014}"), "{texts:?}");
+        assert_eq!(texts[1], "Ω", "{texts:?}");
     }
 }

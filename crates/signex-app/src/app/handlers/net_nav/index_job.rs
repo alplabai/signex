@@ -33,6 +33,8 @@ pub(crate) struct NetIndexJob {
     project_dir: PathBuf,
     /// The project's saved channel naming; part of `key`'s stamp.
     naming: signex_types::project::ChannelNaming,
+    /// The project's name, for the manual page numbers.
+    project_name: String,
     /// Shared with the net-class style job of the same project and key.
     stitch: StitchSlot,
 }
@@ -46,6 +48,7 @@ impl NetIndexJob {
             key,
             project_dir,
             naming,
+            project_name,
             stitch,
         } = self;
         let stitched = stitch.get_or_init(|| {
@@ -56,6 +59,7 @@ impl NetIndexJob {
                 key.fold,
                 Some(project_dir.clone()),
                 &naming,
+                &project_name,
             )
         });
         let result = match &stitched.index {
@@ -65,6 +69,7 @@ impl NetIndexJob {
                 base_dir: Some(project_dir),
                 fold: key.fold,
                 classes: key.classes.clone(),
+                cross_refs: stitched.cross_refs.clone(),
             })),
             None => Err(format!(
                 "the project's root sheet '{}' did not assemble",
@@ -87,7 +92,7 @@ impl Signex {
         let planned = plan_projects(&self.document_state)
             .into_iter()
             .find(|p| p.project == project)?;
-        self.document_state
+        self.document_view
             .net_nav
             .index
             .fresh(project, &planned.key)
@@ -97,12 +102,17 @@ impl Signex {
     /// for the Pins rows of a clicked symbol. The task's landing refreshes the
     /// rows (`refresh_pin_rows`); nothing is parked.
     pub(crate) fn warm_net_index_for_pin_rows(&mut self) -> Task<Message> {
-        let Some(project) = self
-            .document_state
-            .active_path
-            .as_deref()
-            .and_then(|p| self.project_of_sheet(p))
-        else {
+        match self.document_state.active_path.clone() {
+            Some(active) => self.warm_net_index_of(&active),
+            None => Task::none(),
+        }
+    }
+
+    /// Start a build of the index of the project that owns `sheet` when it
+    /// has none current, for a reader that shows nets when one lands (the
+    /// Pins rows, the Object List's wire rows, #3039); nothing is parked.
+    pub(crate) fn warm_net_index_of(&mut self, sheet: &std::path::Path) -> Task<Message> {
+        let Some(project) = self.project_of_sheet(sheet) else {
             return Task::none();
         };
         if self.ready_net_data(project).is_some() {
@@ -134,7 +144,7 @@ impl Signex {
             .into_iter()
             .find(|p| p.project == project)
             .ok_or(IndexLookup::Unavailable)?;
-        let cache = &mut self.document_state.net_nav.index;
+        let cache = &mut self.document_view.net_nav.index;
         if let Some(data) = cache.fresh(project, &planned.key) {
             return Err(IndexLookup::Ready(data));
         }
@@ -153,7 +163,7 @@ impl Signex {
         let open =
             project_sheets::open_sheets_snapshot_of(&self.document_state, &planned.open_paths);
         let stitch = self
-            .document_state
+            .document_view
             .net_nav
             .stitch_share
             .claim(planned.project, &planned.key);
@@ -163,6 +173,7 @@ impl Signex {
             key: planned.key,
             project_dir: planned.project_dir,
             naming: planned.naming,
+            project_name: planned.project_name,
             stitch,
         }
     }
@@ -170,24 +181,32 @@ impl Signex {
     /// The index of `project` for its current content, starting a build when
     /// there is none.
     pub(super) fn net_index_lookup(&mut self, project: ProjectId) -> IndexLookup {
-        let job = match self.plan_net_index_job(project) {
-            Ok(job) => job,
-            Err(lookup) => return lookup,
+        match self.plan_net_index_job(project) {
+            Ok(job) => IndexLookup::Building(index_job_task(job)),
+            Err(lookup) => lookup,
+        }
+    }
+
+    /// [`Self::net_index_lookup`] for a caller that waits on the very task it
+    /// is handed (a query a headless run settles): while a build another
+    /// request started is in flight, a job of its own joins it, sharing its
+    /// stitch, so the task handed back always lands.
+    pub(super) fn net_index_lookup_owned(&mut self, project: ProjectId) -> IndexLookup {
+        let Some(planned) = plan_projects(&self.document_state)
+            .into_iter()
+            .find(|p| p.project == project)
+        else {
+            return IndexLookup::Unavailable;
         };
-        let (project, key) = (job.project, job.key.clone());
-        IndexLookup::Building(Task::perform(
-            async move {
-                tokio::task::spawn_blocking(move || job.run())
-                    .await
-                    .unwrap_or_else(|e| IndexOutcome {
-                        project,
-                        key,
-                        result: Err(format!("the net index task failed: {e}")),
-                        warnings: Vec::new(),
-                    })
-            },
-            |outcome| Message::Ui(UiMsg::NetNav(NetNavMsg::IndexResolved(Arc::new(outcome)))),
-        ))
+        if self
+            .document_view
+            .net_nav
+            .index
+            .is_building(project, &planned.key)
+        {
+            return IndexLookup::Building(index_job_task(self.job_for(planned)));
+        }
+        self.net_index_lookup(project)
     }
 
     /// Park `action` and hand back the build's task. A command the user gave
@@ -205,7 +224,7 @@ impl Signex {
             selected: self.interaction_state.active_canvas().selected.clone(),
             cursor: self.cursor_world_now(),
         };
-        let nav = &mut self.document_state.net_nav;
+        let nav = &mut self.document_view.net_nav;
         if action != PendingNetAction::HoverDwell || nav.pending.is_none() {
             nav.pending = Some(pending);
         }
@@ -215,19 +234,27 @@ impl Signex {
     /// Store a finished build and re-run what waited for it.
     pub(super) fn apply_net_index(&mut self, outcome: &IndexOutcome) -> Task<Message> {
         // The Net Inspector lists what the cache holds: look again.
-        self.document_state.net_nav.inspector_stamp = None;
-        match self.document_state.net_nav.index.apply(outcome) {
+        self.document_view.net_nav.inspector_stamp = None;
+        let stored = self.document_view.net_nav.index.apply(outcome);
+        // Cross-reference queries (#1273) that waited for this build.
+        let answered = self.answer_cross_ref_queries(outcome.project, &stored);
+        let follow_up = match stored {
             // A newer key arrived while this one ran: build it now, once.
             Stored::Stale => match self.net_index_lookup(outcome.project) {
                 IndexLookup::Building(build) => build,
-                IndexLookup::Ready(_) => self.run_pending_for(outcome.project),
+                IndexLookup::Ready(data) => {
+                    let ready = Stored::Fresh(data);
+                    let answered = self.answer_cross_ref_queries(outcome.project, &ready);
+                    Task::batch([self.run_pending_for(outcome.project), answered])
+                }
                 IndexLookup::Unavailable => {
                     self.drop_pending_of(outcome.project, messages::command_dropped_left());
-                    Task::none()
+                    let gone = Stored::Failed(messages::command_dropped_left());
+                    self.answer_cross_ref_queries(outcome.project, &gone)
                 }
             },
             Stored::Failed(reason) => {
-                let nav = &mut self.document_state.net_nav;
+                let nav = &mut self.document_view.net_nav;
                 if nav
                     .pending
                     .as_ref()
@@ -242,9 +269,12 @@ impl Signex {
                 self.report_index_warnings(outcome);
                 self.refresh_highlight_from(outcome.project, &data);
                 self.refresh_pin_rows();
+                // The cross references the canvas draws come with the index.
+                self.refresh_canvas_sheet_frame();
                 self.run_pending_for(outcome.project)
             }
-        }
+        };
+        Task::batch([follow_up, answered])
     }
 
     /// Run the parked command when its own project's index lands, and only
@@ -252,7 +282,7 @@ impl Signex {
     /// for another project waits for that one's build, or is dropped when it
     /// is gone; it never runs against a different project.
     fn run_pending_for(&mut self, landed: ProjectId) -> Task<Message> {
-        let Some(pending) = self.document_state.net_nav.pending.take() else {
+        let Some(pending) = self.document_view.net_nav.pending.take() else {
             return Task::none();
         };
         let Pending {
@@ -265,7 +295,7 @@ impl Signex {
         let user_command = action != PendingNetAction::HoverDwell;
         if project != landed {
             if self.project_is_planned(project) {
-                self.document_state.net_nav.pending = Some(pending);
+                self.document_view.net_nav.pending = Some(pending);
             } else if user_command {
                 crate::diagnostics::log_info(messages::command_dropped_left());
             }
@@ -309,7 +339,7 @@ impl Signex {
     /// Drop the parked command of `project` and say so, unless it was only
     /// the hover's.
     fn drop_pending_of(&mut self, project: ProjectId, line: String) {
-        let nav = &mut self.document_state.net_nav;
+        let nav = &mut self.document_view.net_nav;
         if nav.pending.as_ref().is_some_and(|p| p.project == project) {
             let dropped = nav.pending.take();
             if dropped.is_some_and(|p| p.action != PendingNetAction::HoverDwell) {
@@ -322,7 +352,7 @@ impl Signex {
     /// once until it clears, whichever of this and the net-class style refresh
     /// meets it first.
     fn report_index_warnings(&mut self, outcome: &IndexOutcome) {
-        let reported = &mut self.document_state.net_nav.reported;
+        let reported = &mut self.document_view.net_nav.reported;
         for warning in &outcome.warnings {
             if reported.claim(outcome.project, warning) {
                 crate::diagnostics::log_warning(messages::index_warning(warning));
@@ -337,27 +367,28 @@ impl Signex {
     /// list, root or sheet list.
     pub(crate) fn refresh_net_nav(&mut self) -> Task<Message> {
         let build = self.refresh_net_index();
+        let cross_refs = self.warm_net_index_for_cross_refs();
         self.sync_net_highlight_to_canvases();
         let inspector = self.sync_net_inspector();
-        Task::batch([build, inspector])
+        Task::batch([build, cross_refs, inspector])
     }
 
     fn refresh_net_index(&mut self) -> Task<Message> {
         let stamp = self.net_nav_stamp();
-        if self.document_state.net_nav.refresh_stamp == Some(stamp) {
+        if self.document_view.net_nav.refresh_stamp == Some(stamp) {
             return Task::none();
         }
-        self.document_state.net_nav.refresh_stamp = Some(stamp);
+        self.document_view.net_nav.refresh_stamp = Some(stamp);
         // A project that closed releases its index and its warning claims,
         // highlight or not.
         let open: Vec<ProjectId> = plan_projects(&self.document_state)
             .iter()
             .map(|p| p.project)
             .collect();
-        self.document_state.net_nav.index.retain_projects(&open);
-        self.document_state.net_nav.reported.retain_projects(&open);
+        self.document_view.net_nav.index.retain_projects(&open);
+        self.document_view.net_nav.reported.retain_projects(&open);
         let Some(project) = self
-            .document_state
+            .document_view
             .net_nav
             .highlight
             .as_ref()
@@ -366,7 +397,7 @@ impl Signex {
             return Task::none();
         };
         if self.document_state.project_by_id(project).is_none() {
-            self.document_state.net_nav.highlight = None;
+            self.document_view.net_nav.highlight = None;
             crate::diagnostics::log_info(messages::project_closed());
             return Task::none();
         }
@@ -413,7 +444,7 @@ impl Signex {
         else {
             return;
         };
-        let cache = &mut self.document_state.net_nav.index;
+        let cache = &mut self.document_view.net_nav.index;
         if cache.fresh(project, &planned.key).is_some() {
             return;
         }
@@ -422,6 +453,24 @@ impl Signex {
         let outcome = job.run();
         let _follow_up = self.apply_net_index(&outcome);
     }
+}
+
+/// Run `job` off the UI thread; its outcome lands as `IndexResolved`.
+fn index_job_task(job: NetIndexJob) -> Task<Message> {
+    let (project, key) = (job.project, job.key.clone());
+    Task::perform(
+        async move {
+            tokio::task::spawn_blocking(move || job.run())
+                .await
+                .unwrap_or_else(|e| IndexOutcome {
+                    project,
+                    key,
+                    result: Err(format!("the net index task failed: {e}")),
+                    warnings: Vec::new(),
+                })
+        },
+        |outcome| Message::Ui(UiMsg::NetNav(NetNavMsg::IndexResolved(Arc::new(outcome)))),
+    )
 }
 
 /// How far the pointer may drift before it is aiming at something else, in mm.

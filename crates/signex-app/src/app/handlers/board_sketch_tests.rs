@@ -39,7 +39,7 @@ pub(super) fn send(app: &mut Signex, message: Message) {
 }
 
 /// A two-layer board with a 40 x 25 mm outline, open and in sketch mode.
-fn sketching() -> (Signex, tempfile::TempDir) {
+pub(super) fn sketching() -> (Signex, tempfile::TempDir) {
     sketching_with(|_| {})
 }
 
@@ -93,9 +93,10 @@ fn the_canvas_cursor_follows_the_pointer() {
         let session = app.interaction_state.board_sketch.as_ref().expect("on");
         let view = crate::library::editor::standalone::view_board_sketch(
             &session.editor,
-            &app.document_state.panel_ctx.tokens,
+            &app.document_view.panel_ctx.tokens,
             &app.ui_state.i18n,
             None,
+            app.ui_state.active_bar_size,
         )
         .map(Message::Library)
         .boxed();
@@ -131,7 +132,7 @@ fn the_canvas_cursor_follows_the_pointer() {
 #[test]
 fn properties_show_the_board_not_footprint_fields() {
     let (app, _tmp) = sketching();
-    let ctx = &app.document_state.panel_ctx;
+    let ctx = &app.document_view.panel_ctx;
     assert!(
         ctx.footprint_editor.is_some(),
         "the sketch drives Properties"
@@ -254,6 +255,7 @@ fn the_status_cursor_reads_from_the_board_origin_with_y_up() {
                 x_mm: 15.0,
                 y_mm: 10.0,
                 px_per_mm: 30.0,
+                offset_px: [0.0, 0.0],
             }),
         }),
     );
@@ -314,7 +316,7 @@ fn properties_read_a_sketch_point_from_the_board_origin() {
         )),
     );
     let shown = app
-        .document_state
+        .document_view
         .panel_ctx
         .footprint_editor
         .as_ref()
@@ -453,7 +455,6 @@ pub(super) fn footprint_sketching() -> (Signex, std::path::PathBuf) {
     app.document_state.tabs.push(TabInfo {
         title: "f".into(),
         path: path.clone(),
-        cached_document: None,
         project_id: None,
         kind: TabKind::FootprintEditor(path.clone()),
     });
@@ -512,7 +513,7 @@ fn a_guide_shows_and_takes_its_position_from_the_board_origin() {
         session.editor.state.guides[i].position_mm
     };
     let shown = |app: &Signex, i: usize| {
-        let ctx = app.document_state.panel_ctx.footprint_editor.as_ref();
+        let ctx = app.document_view.panel_ctx.footprint_editor.as_ref();
         ctx.expect("the panel").guides[i].position_mm
     };
     send(&mut app, panel(PanelMsg::FpEditorGuideAddVertical));
@@ -678,7 +679,7 @@ fn the_held_save_card_renders_its_refusal_in_the_view() {
             BoardSketchAttrMsg::OutlineToggled { id: line, on: true },
         ))),
     );
-    app.document_state.error_notice = None;
+    app.document_view.error_notice = None;
     send(&mut app, Message::File(FileMsg::Save));
 
     const REFUSED: &str = "The sketch was not applied to the board";
@@ -704,7 +705,7 @@ fn the_held_save_card_renders_its_refusal_in_the_view() {
         .expect("the refusal")
         .render(&*app.ui_state.i18n);
     let card = app
-        .document_state
+        .document_view
         .error_notice
         .as_ref()
         .expect("the card")

@@ -6,6 +6,7 @@ use signex_output::{ExportContext, ProjectMetadata, SheetSnapshot};
 use signex_types::schematic::InstancePath;
 
 use crate::app::Signex;
+use crate::app::cross_refs;
 use crate::app::saved_channel_naming::SavedChannelNaming;
 use crate::app::state::UnreadableCause;
 
@@ -16,11 +17,14 @@ mod current_page_tests;
 mod erc_report;
 #[cfg(test)]
 mod filter_names_tests;
+pub(crate) mod job_outputs;
 mod loose_bom;
 mod omitted;
 pub(crate) mod page_list;
 mod page_setup;
+pub(crate) mod pdf_command;
 mod pdf_netlist;
+pub(crate) mod pdf_operands;
 pub(crate) mod placements;
 mod print_preview;
 mod raster_job;
@@ -41,14 +45,13 @@ pub(crate) mod tests;
 /// `rerasterize_print_preview` calls this on every settings toggle *and* on
 /// every keystroke in the specific-page input; the Messages panel keeps only
 /// `MAX_DIAGNOSTIC_ENTRIES` (200) with no dedupe, so those copies evicted the
-/// user's ERC results and eventually the earliest copies of the very stitch
-/// warnings this path exists to deliver. Surfacing belongs to the user
-/// actions — see [`log_stitch_issues`].
+/// user's ERC results and then the very stitch warnings this path delivers.
+/// Surfacing belongs to the user actions — see [`log_stitch_issues`].
 #[cfg(test)]
 fn build_export_context(
     document_state: &crate::app::state::DocumentState,
 ) -> Option<ExportContext> {
-    build_page_scope(document_state).map(|(ctx, _issues)| ctx)
+    build_export_scope(document_state).map(|(ctx, _issues)| ctx)
 }
 
 /// The BOM's context: like [`build_export_context`] but carrying the project
@@ -73,7 +76,7 @@ fn build_bom_export_scope(
 
 /// [`build_bom_export_scope`] for an explicit source document (#852): the BOM
 /// completion path, where the dialog may have outlived the originating tab.
-fn build_bom_export_scope_for_source(
+pub(crate) fn build_bom_export_scope_for_source(
     document_state: &crate::app::state::DocumentState,
     source: &std::path::Path,
 ) -> Option<(ExportContext, ExportIssues)> {
@@ -235,6 +238,18 @@ pub(crate) fn uncovered_chars_warning(chars: &[char]) -> Option<String> {
     ))
 }
 
+/// The warning that `count` rich notes print as their source because their
+/// compile was stopped or found no free slot (#3248); `None` for none. It
+/// travels with the write outcome like [`uncovered_chars_warning`].
+pub(crate) fn unfinished_notes_warning(count: usize) -> Option<String> {
+    use signex_i18n::RenderTranslatable as _;
+    (count > 0).then(|| {
+        signex_i18n::Translatable::new(signex_i18n::ids::OVERLAY_RICH_NOTE_EXPORT_UNFINISHED)
+            .arg("count", count)
+            .render_en_us()
+    })
+}
+
 /// Put the stitch issues in front of the user — called once per *user action*
 /// (print-preview open, PDF written, netlist written), never from the shared
 /// context builder.
@@ -262,6 +277,31 @@ fn log_stitch_issues(source: &std::path::Path, ctx: &ExportContext, issues: &Exp
              the missing sheet's ports stay split. Do not use this export as a wiring \
              reference.",
         );
+    }
+}
+
+impl Signex {
+    /// [`log_stitch_issues`] for a user action on `source`, with each stitch
+    /// problem also claimed in its project's reported warnings, so a net
+    /// index build the action sets off (the cross references) does not say
+    /// it a second time.
+    fn report_stitch_issues(
+        &mut self,
+        source: &std::path::Path,
+        ctx: &ExportContext,
+        issues: &ExportIssues,
+    ) {
+        log_stitch_issues(source, ctx, issues);
+        let Some(project) = self.document_state.document_project(source).map(|p| p.id) else {
+            return;
+        };
+        let reported = &mut self.document_view.net_nav.reported;
+        for issue in &issues.stitch {
+            reported.claim(
+                project,
+                &crate::app::project_sheets::stitch_issue_message(issue),
+            );
+        }
     }
 }
 
@@ -404,50 +444,30 @@ fn apply_printed_variant(metadata: &mut ProjectMetadata, variant: &mut Option<St
 /// is machine-consumed and refuses on a hole, the PDF is human-consumed and
 /// degrades loudly. See `handle_export_netlist_finished` /
 /// `handle_export_pdf_finished`.
-#[cfg(test)]
+///
+/// The PDF, print preview and print draw from it too, hierarchy included, so
+/// a page's not-fitted parts are decided across the project as the BOM
+/// decides them (#2962).
 fn build_export_scope(
     document_state: &crate::app::state::DocumentState,
 ) -> Option<(ExportContext, ExportIssues)> {
-    build_scope(document_state, document_state.active_path.as_deref()?, true)
+    build_scope(document_state, document_state.active_path.as_deref()?)
 }
 
-/// [`build_export_scope`] without `ExportContext::netlist_sheets`, for the
-/// paths that never read it (PDF, print preview). Skips the per-sheet
-/// copy that only the `.NET` netlist needs.
-fn build_page_scope(
-    document_state: &crate::app::state::DocumentState,
-) -> Option<(ExportContext, ExportIssues)> {
-    build_scope(
-        document_state,
-        document_state.active_path.as_deref()?,
-        false,
-    )
-}
-
-/// [`build_page_scope`] for an explicit source document rather than the active
-/// tab — the BOM / PDF completion path, where the OS dialog may have outlived
-/// the tab the export was started from (#833). `None` when `source` is no
-/// longer open.
-fn build_page_scope_for_source(
-    document_state: &crate::app::state::DocumentState,
-    source: &std::path::Path,
-) -> Option<(ExportContext, ExportIssues)> {
-    build_scope(document_state, source, false)
-}
-
-/// [`build_export_scope`] for an explicit source document (#852): the netlist
-/// completion path.
+/// [`build_export_scope`] for an explicit source document rather than the
+/// active tab (#852, #833): the netlist and PDF completion paths and the
+/// preview raster path, where the OS dialog may have outlived the tab the
+/// export was started from. `None` when `source` is no longer open.
 fn build_export_scope_for_source(
     document_state: &crate::app::state::DocumentState,
     source: &std::path::Path,
 ) -> Option<(ExportContext, ExportIssues)> {
-    build_scope(document_state, source, true)
+    build_scope(document_state, source)
 }
 
 fn build_scope(
     document_state: &crate::app::state::DocumentState,
     active_path: &std::path::Path,
-    with_netlist_sheets: bool,
 ) -> Option<(ExportContext, ExportIssues)> {
     let active_engine = document_state.engines.get(active_path)?;
 
@@ -579,7 +599,7 @@ fn build_scope(
         let naming = saved_naming.for_design(&project);
         issues.channel_naming_unreadable = naming.is_err();
         let naming = naming.unwrap_or(&default_naming);
-        let result = signex_net::build_project_netlist_named(&project, naming);
+        let (result, index) = signex_net::build_project_netlist_indexed_named(&project, naming);
         channels = signex_net::ChannelDesignators::of_project(&project, naming);
         let occurrences = signex_net::project_occurrences(&project);
         page_occurrences = occurrences.clone();
@@ -589,32 +609,31 @@ fn build_scope(
         if let Some(owner) = owning_project {
             let (numbering, numbering_issues) =
                 signex_net::sheet_numbering(&project, &owner.data.name);
-            issues.sheet_numbering = Some(sheet_numbers::ScopeNumbering::new(
-                numbering,
-                numbering_issues,
-                base_dir.clone(),
-                fold,
-            ));
+            // The off-sheet cross references the PDF prints (#1273).
+            let refs = cross_refs::project_cross_refs(&project, &graph.paths, &index, &numbering);
+            issues.sheet_numbering = Some(
+                sheet_numbers::ScopeNumbering::new(
+                    numbering,
+                    numbering_issues,
+                    base_dir.clone(),
+                    fold,
+                )
+                .with_cross_refs(refs),
+            );
         }
         // Hand the exporters the very sheets the netlist was derived from, in
         // key order so the output is deterministic: hierarchical children are
         // not printed pages, yet their parts sit in the netlist's terminals.
-        if with_netlist_sheets {
-            // Placements come from the same occurrence walk the netlist just
-            // used: the BOM multiplies a child by how often it is placed
-            // (#730) and the `.NET` file resolves designators per placement.
-            // A sheet the walk never reaches has none and counts zero.
-            let mut keyed: Vec<_> = graph.sheets.into_iter().collect();
-            keyed.sort_by(|a, b| a.0.cmp(&b.0));
-            let keys: Vec<_> = keyed.iter().map(|(key, _)| key.clone()).collect();
-            netlist_placements = placements::netlist_placements(&keys, occurrences);
-            netlist_sheets = keyed.into_iter().map(|(_, sheet)| sheet).collect();
-            placements::stamp_channel_designators(
-                &mut netlist_sheets,
-                &netlist_placements,
-                &channels,
-            );
-        }
+        // Placements come from the same occurrence walk the netlist just
+        // used: the BOM multiplies a child by how often it is placed (#730)
+        // and the `.NET` file resolves designators per placement. A sheet the
+        // walk never reaches has none and counts zero.
+        let mut keyed: Vec<_> = graph.sheets.into_iter().collect();
+        keyed.sort_by(|a, b| a.0.cmp(&b.0));
+        let keys: Vec<_> = keyed.iter().map(|(key, _)| key.clone()).collect();
+        netlist_placements = placements::netlist_placements(&keys, occurrences);
+        netlist_sheets = keyed.into_iter().map(|(_, sheet)| sheet).collect();
+        placements::stamp_channel_designators(&mut netlist_sheets, &netlist_placements, &channels);
         let mut stitch = result.issues;
         stitch.extend(graph.issues);
         issues.stitch = stitch;
@@ -670,7 +689,7 @@ impl Signex {
         if !matches!(range, signex_output::PageRange::Current) {
             return;
         }
-        let Some(placement) = self.document_state.tab_placements.get(source) else {
+        let Some(placement) = self.document_view.tab_placements.get(source) else {
             return;
         };
         if issues.live.contains(source, placement) {
@@ -681,7 +700,7 @@ impl Signex {
              exists; printing the first placement instead",
             source.display()
         ));
-        self.document_state.tab_placements.forget(source);
+        self.document_view.tab_placements.forget(source);
     }
 }
 

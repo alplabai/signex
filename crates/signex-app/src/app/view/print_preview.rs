@@ -32,9 +32,9 @@ impl Signex {
     pub(super) fn error_notice_card(&self) -> Option<Element<'_, Message>> {
         use iced::widget::{column, container};
         use signex_i18n::RenderTranslatable as _;
-        let notice = self.document_state.error_notice.as_ref()?;
+        let notice = self.document_view.error_notice.as_ref()?;
 
-        let tokens = &self.document_state.panel_ctx.tokens;
+        let tokens = &self.document_view.panel_ctx.tokens;
         let i18n = self.ui_state.i18n.as_ref();
         let detached = self.modal_detached(crate::app::state::ModalId::ErrorNotice);
         let choices = notice_choice_buttons(i18n, notice, tokens);
@@ -57,7 +57,7 @@ impl Signex {
         if let Some(system) = &notice.system {
             content = content.push(notice_system_block(system, tokens));
         }
-        if let Some(rows) = notice_choice_effects(i18n, notice, &self.document_state.panel_ctx) {
+        if let Some(rows) = notice_choice_effects(i18n, notice, &self.document_view.panel_ctx) {
             content = content.push(rows);
         }
         // In its own window the OS title bar carries the close.
@@ -90,7 +90,7 @@ impl Signex {
     /// The error card's footer: Cancel, then `choices` on a choice card;
     /// Copy and OK on a plain one.
     fn error_notice_footer<'a>(&self, choices: Vec<Element<'a, Message>>) -> Element<'a, Message> {
-        let tokens = &self.document_state.panel_ctx.tokens;
+        let tokens = &self.document_view.panel_ctx.tokens;
         let i18n = self.ui_state.i18n.as_ref();
         let dismiss = || Some(Message::Overlay(OverlayMsg::DismissErrorNotice));
         if !choices.is_empty() {
@@ -121,7 +121,7 @@ impl Signex {
     /// `card` centred in a dialog's own OS window, on the panel surface.
     fn fill_dialog_window<'a>(&self, card: Element<'a, Message>) -> Element<'a, Message> {
         use iced::widget::container;
-        let panel_bg = crate::styles::ti(self.document_state.panel_ctx.tokens.panel_bg);
+        let panel_bg = crate::styles::ti(self.document_view.panel_ctx.tokens.panel_bg);
         container(card)
             .width(Length::Fill)
             .height(Length::Fill)
@@ -180,13 +180,13 @@ impl Signex {
         use iced::widget::{column, container};
         use signex_widgets::text;
 
-        let preview = match &self.document_state.preview {
+        let preview = match &self.document_view.preview {
             Some(p) => p,
             None => return iced::widget::Space::new().boxed(),
         };
 
         let i18n = self.ui_state.i18n.as_ref();
-        let tokens = &self.document_state.panel_ctx.tokens;
+        let tokens = &self.document_view.panel_ctx.tokens;
         let text_muted = crate::styles::ti(tokens.text_secondary);
 
         // Header — the modal chrome, with the file and its sheet count.
@@ -431,11 +431,11 @@ fn notice_choice_effects<'a>(
         crate::styles::tokens::resolve(tokens).ink4,
         crate::styles::ti(tokens.text_secondary),
     );
-    let pairs: Vec<(Localized, Localized)> =
-        crate::app::state::disk_changed_choices(notice.offers_save_as())
-            .into_iter()
-            .map(|(label, effect)| (t!(i18n, label), t!(i18n, effect)))
-            .collect();
+    let pairs: Vec<(Localized, Localized)> = notice
+        .disk_changed_choices()
+        .into_iter()
+        .map(|(label, effect)| (t!(i18n, label), t!(i18n, effect)))
+        .collect();
     // The choice column is as wide as its longest label.
     let family = signex_types::font::nonblank_family(&ctx.ui_font_name);
     let key_w = pairs
@@ -467,7 +467,8 @@ fn notice_choice_effects<'a>(
 /// The choices a notice offers after its leading Cancel (#1826). On File
 /// Changed on Disk both data-losing choices take the same danger outline and
 /// Save As…, which loses nothing, is the primary (mockup row 11); a board has no
-/// Save As, so its card has no primary.
+/// Save As, so its card has no primary. A read-only project's refused save
+/// offers Save Project As… (#2908).
 fn notice_choice_buttons<'a>(
     i18n: &I18n,
     notice: &crate::app::state::ErrorNotice,
@@ -475,8 +476,30 @@ fn notice_choice_buttons<'a>(
 ) -> Vec<Element<'a, Message>> {
     use crate::app::state::NoticeAction;
     use crate::persist::DiskDrift;
-    let Some(NoticeAction::DiskChanged { drift, .. }) = &notice.action else {
-        return Vec::new();
+    let drift = match &notice.action {
+        Some(NoticeAction::DiskChanged { drift, .. }) => drift,
+        Some(NoticeAction::SaveProjectAs { project }) => {
+            let requested = crate::app::SaveProjectAsMsg::Requested {
+                project: Some(*project),
+            };
+            return vec![dialog_button(
+                t!(i18n, signex_i18n::command_ids::CMD_MENU_SAVE_PROJECT_AS),
+                DialogButtonKind::Primary,
+                Some(Message::from(requested)),
+                tokens,
+            )];
+        }
+        Some(NoticeAction::RemoveLibraryFromSignex { path }) => {
+            let confirmed =
+                crate::start_screen::StartScreenMsg::LibraryRemoveConfirmed(path.clone());
+            return vec![dialog_button(
+                t!(i18n, ids::START_LIBRARY_REMOVE),
+                DialogButtonKind::Danger,
+                Some(crate::start_screen::message(confirmed)),
+                tokens,
+            )];
+        }
+        None => return Vec::new(),
     };
     let choice =
         |label: Localized, kind: DialogButtonKind, message: OverlayMsg| -> Element<'a, Message> {

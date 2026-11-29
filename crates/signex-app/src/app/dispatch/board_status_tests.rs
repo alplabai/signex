@@ -43,6 +43,7 @@ fn pad(n: u128) -> Pad {
         rotation: 0.0,
         layer_sizes: None,
         net_locked: false,
+        thermal: Default::default(),
         unknown: Default::default(),
         unknown_columns: Default::default(),
     }
@@ -120,7 +121,7 @@ fn board() -> PcbBoard {
 }
 
 /// The board open in the main window, its ratsnest and counts computed.
-fn app_with_board() -> (Signex, PathBuf, iced::window::Id) {
+pub(super) fn app_with_board() -> (Signex, PathBuf, iced::window::Id) {
     let (mut app, _boot) = Signex::new();
     app.ui_state.first_run_tour_open = false;
     let main = iced::window::Id::unique();
@@ -137,7 +138,7 @@ fn app_with_board() -> (Signex, PathBuf, iced::window::Id) {
     (app, path, main)
 }
 
-fn click(app: &mut Signex, window: iced::window::Id, counter: BoardCounter) {
+pub(super) fn click(app: &mut Signex, window: iced::window::Id, counter: BoardCounter) {
     let request = StatusBarRequest::BoardCounterClicked {
         window: None,
         counter,
@@ -145,7 +146,7 @@ fn click(app: &mut Signex, window: iced::window::Id, counter: BoardCounter) {
     let _ = app.update(Signex::status_bar_message(window, None, request));
 }
 
-fn event(app: &mut Signex, event: BoardPopoverEvent) {
+pub(super) fn event(app: &mut Signex, event: BoardPopoverEvent) {
     let _ = app.update(Message::Ui(UiMsg::StatusBar(
         StatusBarRequest::BoardPopover(event),
     )));
@@ -749,7 +750,7 @@ fn save_from_the_layer_dropdown_opens_the_naming_card() {
         .as_ref()
         .expect("the layer set menu");
     assert!(matches!(&menu.card, crate::app::LayerSetCard::Naming(name) if name.is_empty()));
-    let tokens = &app.document_state.panel_ctx.tokens;
+    let tokens = &app.document_view.panel_ctx.tokens;
     let (_, height) = app.ui_state.size_of_window(main);
     assert!(menu.y < height - crate::status_bar::status_bar_height(tokens));
     assert_eq!(open_kind(&app), None);

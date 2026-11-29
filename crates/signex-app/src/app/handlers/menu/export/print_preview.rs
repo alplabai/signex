@@ -1,7 +1,7 @@
 //! Print-preview modal handlers. Split from `menu/export.rs`.
 
 use iced::Task;
-use signex_output::{PageRange, PageSize, PdfOptions, PreviewOptions};
+use signex_output::{PageRange, PdfOptions, PreviewOptions};
 
 use super::page_list::parse_page_list;
 use super::raster_job::PreviewRasterJob;
@@ -15,6 +15,8 @@ impl Signex {
         if self.has_active_pcb() {
             return self.dispatch_board_output_message(crate::app::BoardOutputMsg::PrintRequested);
         }
+        // The date the pages print is the time of this action (`read_clock`).
+        self.read_clock();
         let anchor = self.document_state.active_path.clone();
         self.commit_drafts_in_scope_of(anchor.as_deref());
         if !self.document_state.has_active_engine() {
@@ -22,7 +24,7 @@ impl Signex {
             return iced::Task::none();
         }
 
-        let (ctx, issues) = match super::build_page_scope(&self.document_state) {
+        let (ctx, issues) = match super::build_export_scope(&self.document_state) {
             Some(c) => c,
             None => {
                 log::warn!("Print preview: no active schematic");
@@ -42,45 +44,19 @@ impl Signex {
             crate::diagnostics::log_warning("Print preview: no active document");
             return iced::Task::none();
         };
-        super::log_stitch_issues(&source, &ctx, &issues);
+        self.report_stitch_issues(&source, &ctx, &issues);
         super::sheet_numbers::log_numbering_issues(issues.sheet_numbering.as_ref());
 
-        // Derive page size and orientation from the active schematic document
-        // so the preview matches the actual sheet dimensions rather than
-        // always defaulting to A4 landscape. Pull the palette from the
-        // active theme so PDF wires / symbols / labels match the canvas.
-        let pdf_opts = {
-            let (sheet_size, sheet_orientation) = ctx
-                .sheets
-                .first()
-                .map(|s| s.schematic.sheet_size())
-                .unwrap_or((
-                    signex_types::schematic::SheetSize::IsoA4,
-                    signex_types::schematic::SheetOrientation::Landscape,
-                ));
-            let (page_size, orientation) =
-                PageSize::from_sheet_size(&sheet_size, sheet_orientation);
-            let palette = signex_output::SchematicPalette::from(
-                &self.canvas_colors_for(self.ui_state.theme_id),
-            );
-            let mut options = PdfOptions {
-                page_size,
-                orientation,
-                palette,
-                ..PdfOptions::default()
-            };
-            // Reopening for the same document restores what the user set up
-            // last time (this session only); otherwise the sheet's own size.
-            if let Some(remembered) = self
-                .document_state
-                .active_path
-                .as_ref()
-                .and_then(|path| self.document_state.page_setup_memory.get(path))
-            {
-                remembered.restore_into(&mut options);
-            }
-            options
-        };
+        // The sheet's own paper, the theme's palette and the project's
+        // active variant, as the headless export starts from too.
+        let mut pdf_opts = self.sheet_pdf_options(&ctx, &source);
+        // Reopening for the same document restores what the user set up
+        // last time (this session only), the watermark colour included.
+        let remembered = self.document_view.page_setup_memory.get(&source);
+        if let Some(remembered) = remembered {
+            remembered.restore_into(&mut pdf_opts);
+        }
+        let remembered_colour = remembered.and_then(|r| r.watermark_colour());
 
         // Open-modal default quality is Medium — same value seeded
         // into `PreviewState.quality` below, so the very first
@@ -92,19 +68,6 @@ impl Signex {
             .active_document_project()
             .map(|p| p.data.variant_definitions.clone())
             .unwrap_or_default();
-        // Seed `pdf_options.variant` from the project's active variant
-        // so the picker reflects the project state on open. The user
-        // can override locally without mutating the project. The choice is
-        // always named, Base included (#2430).
-        let mut pdf_opts = pdf_opts;
-        pdf_opts.variant = Some(
-            self.document_state
-                .active_document_project()
-                .map_or(signex_types::project::BASE_VARIANT, |p| {
-                    p.data.active_variant_name()
-                })
-                .to_string(),
-        );
         // Seed the file picker off the export context's own sheet set —
         // open-modal default is "export everything", and user toggles
         // take the box from checked to unchecked. Reading `ctx` rather
@@ -120,7 +83,10 @@ impl Signex {
         let page_setup = crate::app::state::PageSetupInputs::from_options(&pdf_opts);
         let mut dialog = crate::app::state::PdfDialogState::default();
         dialog.watermark.revision = ctx.metadata.revision.clone();
-        dialog.watermark.date = export_date();
+        dialog.watermark.date = export_date(&self.ui_state.io.clock);
+        if let Some(rgb) = remembered_colour {
+            dialog.watermark.pick_colour(rgb);
+        }
         let mut preview = crate::app::state::PreviewState {
             source,
             pages: Vec::new(),
@@ -146,20 +112,23 @@ impl Signex {
         };
         // The first render runs in the background like every later one; the
         // modal opens at once with an empty page area.
-        let (generation, latest) = self.document_state.raster_queue.begin();
+        let (generation, latest) = self.document_view.raster_queue.begin();
         preview.begin_raster(generation);
         let options = PreviewOptions {
             pdf: preview.pdf_options.clone(),
             dpi: initial_quality.preview_dpi(),
         };
+        // The placed images are read on the job's thread, as the PDF does (#3249).
+        let images = self.export_image_reads(&ctx);
         let ctx = std::sync::Arc::new(ctx);
         preview.raster_source = Some(RasterSource::new(
             generation,
             std::sync::Arc::clone(&ctx),
             options.clone(),
         ));
-        let job = PreviewRasterJob::layout(generation, latest, ctx, options, preview.selected);
-        self.document_state.preview = Some(preview);
+        let job = PreviewRasterJob::layout(generation, latest, ctx, options, preview.selected)
+            .reading_images(images);
+        self.document_view.preview = Some(preview);
         // Open Export PDF as its own OS window so the user can drag it off
         // the app's client area — matches the Annotate / ERC modals.
         Task::batch([
@@ -170,7 +139,7 @@ impl Signex {
 
     /// Show page `idx`, rasterising it first if it has not been drawn yet.
     pub(crate) fn handle_print_preview_select_page(&mut self, idx: usize) -> Task<Message> {
-        if let Some(preview) = self.document_state.preview.as_mut()
+        if let Some(preview) = self.document_view.preview.as_mut()
             && idx < preview.pages.len()
         {
             preview.selected = idx;
@@ -182,28 +151,28 @@ impl Signex {
         &mut self,
         mode: signex_output::ColourMode,
     ) -> Task<Message> {
-        if let Some(preview) = self.document_state.preview.as_mut() {
+        if let Some(preview) = self.document_view.preview.as_mut() {
             preview.pdf_options.colour_mode = mode;
         }
         self.rerasterize_print_preview()
     }
 
     pub(crate) fn handle_print_preview_set_page_range_all(&mut self) -> Task<Message> {
-        if let Some(preview) = self.document_state.preview.as_mut() {
+        if let Some(preview) = self.document_view.preview.as_mut() {
             preview.pdf_options.page_range = PageRange::All;
         }
         self.rerasterize_print_preview()
     }
 
     pub(crate) fn handle_print_preview_set_page_range_current(&mut self) -> Task<Message> {
-        if let Some(preview) = self.document_state.preview.as_mut() {
+        if let Some(preview) = self.document_view.preview.as_mut() {
             preview.pdf_options.page_range = PageRange::Current;
         }
         self.rerasterize_print_preview()
     }
 
     pub(crate) fn handle_print_preview_set_page_range_specific(&mut self) -> Task<Message> {
-        if let Some(preview) = self.document_state.preview.as_mut() {
+        if let Some(preview) = self.document_view.preview.as_mut() {
             if preview.specific_page_input.trim().is_empty() {
                 preview.specific_page_input = "1".to_string();
             }
@@ -226,7 +195,7 @@ impl Signex {
     ) -> Task<Message> {
         let pages = parse_page_list(&value);
         let reads = pages.is_some();
-        if let Some(preview) = self.document_state.preview.as_mut() {
+        if let Some(preview) = self.document_view.preview.as_mut() {
             preview.specific_page_input = value;
             if let Some(pages) = pages {
                 preview.pdf_options.page_range = PageRange::Specific(pages);
@@ -243,7 +212,7 @@ impl Signex {
         &mut self,
         include: bool,
     ) -> Task<Message> {
-        if let Some(preview) = self.document_state.preview.as_mut() {
+        if let Some(preview) = self.document_view.preview.as_mut() {
             preview.pdf_options.include_title_block = include;
         }
         self.rerasterize_print_preview()
@@ -256,15 +225,15 @@ impl Signex {
         // The last outcome is stale the moment Export is clicked again, also
         // when validation refuses below.
         // The watermark's date line carries the day of the export.
-        if let Some(preview) = self.document_state.preview.as_mut() {
+        if let Some(preview) = self.document_view.preview.as_mut() {
             preview.export_status = None;
-            preview.dialog.watermark.date = export_date();
+            preview.dialog.watermark.date = export_date(&self.ui_state.io.clock);
         }
         // Pull the (possibly edited) options out of the live preview
         // and drive the OS save-file dialog directly. The intermediate
         // settings-only dialog was removed when PDF Export started
         // opening Print Preview as the unified modal.
-        let (source, pdf_options, files) = match self.document_state.preview.as_ref() {
+        let (source, pdf_options, files) = match self.document_view.preview.as_ref() {
             Some(preview) => {
                 // The watermark and the PDF layers only while switched on.
                 let mut options = preview.output_options();
@@ -299,7 +268,7 @@ impl Signex {
         // Print Preview. The options, sheet picks and source are captured
         // here and ride inside `PdfFinished`, so a second Export click while
         // this save dialog is open gets its own copy (#852).
-        let descended_placement = self.document_state.tab_placements.get(&source).cloned();
+        let descended_placement = self.document_view.tab_placements.get(&source).cloned();
         let request = Box::new(crate::app::state::PdfExportRequest {
             source,
             descended_placement,
@@ -342,15 +311,16 @@ impl Signex {
     /// under the document the preview was opened for, cancel any render still
     /// running, and drop the state.
     pub(crate) fn dismiss_print_preview(&mut self) {
-        if let Some(preview) = self.document_state.preview.take()
+        if let Some(preview) = self.document_view.preview.take()
             && let Some(path) = preview.source_path.clone()
         {
-            let remembered = crate::app::state::RememberedPageSetup::capture(&preview.pdf_options);
-            self.document_state
+            let remembered = crate::app::state::RememberedPageSetup::capture(&preview.pdf_options)
+                .with_watermark_colour(preview.dialog.watermark.settings.colour_rgb);
+            self.document_view
                 .page_setup_memory
                 .insert(path, remembered);
         }
-        self.document_state.raster_queue.supersede_all();
+        self.document_view.raster_queue.supersede_all();
         // Reset the modal's drag offset so the next open re-centres
         // — matches Annotate / ERC close behaviour.
         self.ui_state
@@ -379,8 +349,9 @@ impl Signex {
     /// invalidate every earlier one. `None` when no preview is open or the
     /// file picker leaves nothing to render.
     pub(super) fn preview_raster_job(&mut self) -> Option<PreviewRasterJob> {
+        self.read_clock();
         let (pdf_opts, preview_dpi, source) = {
-            let preview = self.document_state.preview.as_ref()?;
+            let preview = self.document_view.preview.as_ref()?;
             (
                 preview.pdf_options.clone(),
                 preview.quality.preview_dpi(),
@@ -391,7 +362,7 @@ impl Signex {
         // Rasterise the document the preview was opened for, not whichever tab
         // is active now: Export prints `preview.source`, so the two must agree.
         let (mut ctx, issues) =
-            match super::build_page_scope_for_source(&self.document_state, &source) {
+            match super::build_export_scope_for_source(&self.document_state, &source) {
                 Some(scope) => scope,
                 None => {
                     crate::diagnostics::log_warning(format!(
@@ -411,6 +382,12 @@ impl Signex {
         pdf_opts.net_class_styles =
             super::class_styles::export_class_styles(&self.document_state, &source, &ctx);
         pdf_opts.schematic_defaults = self.document_state.schematic_defaults_for(&source);
+        pdf_opts.port_cross_refs = issues
+            .sheet_numbering
+            .as_ref()
+            .map(|numbering| numbering.cross_refs().clone())
+            .unwrap_or_default();
+        pdf_opts.draw_not_fitted = self.ui_state.cross_out_not_fitted;
         // Re-seed the picker from the freshly built context. `sheet_files` was
         // captured once at modal open; if the active document changed while the
         // preview was up, the stale list names paths no longer in `ctx` and the
@@ -418,7 +395,7 @@ impl Signex {
         // each surviving path's checked state and default genuinely-new sheets
         // to checked, matching the open-modal "export everything" default.
         let file_filter = {
-            let preview = self.document_state.preview.as_mut()?;
+            let preview = self.document_view.preview.as_mut()?;
             let known: std::collections::HashSet<crate::app::state::PageKey> =
                 preview.sheet_files.iter().map(|(p, _)| p.clone()).collect();
             let current: std::collections::HashSet<crate::app::state::PageKey> = ctx
@@ -445,7 +422,7 @@ impl Signex {
         // means "no sheet ticked": the preview shows a still-valid empty
         // page area so the dialog stays usable.
         self.retire_dead_placement(&issues, &source, &pdf_opts.page_range);
-        let descended = self.document_state.tab_placements.get(&source);
+        let descended = self.document_view.tab_placements.get(&source);
         if !super::isolate_undeclared_current(
             &mut ctx,
             &issues,
@@ -460,7 +437,7 @@ impl Signex {
         }
         // Taken even when nothing is rendered below: a render still in flight
         // for the superseded sheet set must not land on the placeholder.
-        let (generation, latest) = self.document_state.raster_queue.begin();
+        let (generation, latest) = self.document_view.raster_queue.begin();
         // A sheet number no printed page carries selects nothing (#1081): the
         // placeholder names it rather than blaming the file picker.
         let range_note = if ctx.sheets.is_empty() {
@@ -470,7 +447,9 @@ impl Signex {
                 .err()
                 .map(|error| unprinted_range_note(&error))
         };
-        let preview = self.document_state.preview.as_mut()?;
+        // The placed images are read on the job's thread, as the PDF does (#3249).
+        let images = self.export_image_reads(&ctx);
+        let preview = self.document_view.preview.as_mut()?;
         preview.begin_raster(generation);
         let nothing_to_render = ctx.sheets.is_empty() || range_note.is_some();
         preview.range_note = range_note;
@@ -497,13 +476,10 @@ impl Signex {
             std::sync::Arc::clone(&ctx),
             options.clone(),
         ));
-        Some(PreviewRasterJob::layout(
-            generation,
-            latest,
-            ctx,
-            options,
-            preview.selected,
-        ))
+        Some(
+            PreviewRasterJob::layout(generation, latest, ctx, options, preview.selected)
+                .reading_images(images),
+        )
     }
 
     /// Scroll-wheel zoom on the preview image. `delta_y` follows the
@@ -513,7 +489,7 @@ impl Signex {
     /// since there's nothing to pan over once the image fits the
     /// viewport.
     pub(crate) fn handle_print_preview_zoom(&mut self, delta_y: f32) {
-        if let Some(preview) = self.document_state.preview.as_mut() {
+        if let Some(preview) = self.document_view.preview.as_mut() {
             let factor = if delta_y > 0.0 {
                 crate::app::state::PreviewState::ZOOM_STEP
             } else if delta_y < 0.0 {
@@ -533,7 +509,7 @@ impl Signex {
 
     /// The page toolbar's Fit button: back to the whole page, no pan.
     pub(crate) fn handle_print_preview_zoom_fit(&mut self) {
-        if let Some(preview) = self.document_state.preview.as_mut() {
+        if let Some(preview) = self.document_view.preview.as_mut() {
             preview.zoom = 1.0;
             preview.pan = (0.0, 0.0);
             preview.panning = None;
@@ -544,7 +520,7 @@ impl Signex {
         &mut self,
         section: crate::app::state::PdfSection,
     ) {
-        if let Some(preview) = self.document_state.preview.as_mut() {
+        if let Some(preview) = self.document_view.preview.as_mut() {
             preview.dialog.sections.toggle(section);
         }
     }
@@ -553,7 +529,7 @@ impl Signex {
     /// changes the rasterised page: the preview draws the watermark over it.
     /// The dispatcher routes every `PrintPreviewMsg::PdfOption` here.
     pub(crate) fn handle_print_preview_pdf_option(&mut self, msg: PdfOptionMsg) {
-        let Some(preview) = self.document_state.preview.as_mut() else {
+        let Some(preview) = self.document_view.preview.as_mut() else {
             return;
         };
         let dialog = &mut preview.dialog;
@@ -564,6 +540,8 @@ impl Signex {
             PdfOptionMsg::WatermarkTextChanged(text) => dialog.watermark.set_text(text),
             PdfOptionMsg::WatermarkOpacityChanged(text) => dialog.watermark.set_opacity(text),
             PdfOptionMsg::WatermarkAngleChanged(text) => dialog.watermark.set_angle(text),
+            PdfOptionMsg::WatermarkColourChanged(text) => dialog.watermark.set_colour(text),
+            PdfOptionMsg::WatermarkColourPicked(rgb) => dialog.watermark.pick_colour(rgb),
             PdfOptionMsg::WatermarkPagesPicked(pages) => dialog.watermark.settings.pages = pages,
             PdfOptionMsg::WatermarkRevisionToggled(on) => dialog.watermark.with_revision = on,
             PdfOptionMsg::PdfLayersToggled(on) => dialog.layers.is_on = on,
@@ -586,7 +564,7 @@ impl Signex {
     /// the message would be up to one frame stale).
     pub(crate) fn handle_print_preview_pan_start(&mut self) {
         let (x, y) = self.interaction_state.last_mouse_pos;
-        if let Some(preview) = self.document_state.preview.as_mut() {
+        if let Some(preview) = self.document_view.preview.as_mut() {
             // Pan is meaningless at zoom ≤ 1 — the image fits the
             // viewport. Skip arming so the press still falls through
             // as a no-op (the user can still scroll-wheel to zoom).
@@ -597,7 +575,7 @@ impl Signex {
     }
 
     pub(crate) fn handle_print_preview_pan_finished(&mut self) {
-        if let Some(preview) = self.document_state.preview.as_mut() {
+        if let Some(preview) = self.document_view.preview.as_mut() {
             preview.panning = None;
         }
     }
@@ -606,7 +584,7 @@ impl Signex {
         &mut self,
         page: crate::app::state::PageKey,
     ) -> Task<Message> {
-        if let Some(preview) = self.document_state.preview.as_mut()
+        if let Some(preview) = self.document_view.preview.as_mut()
             && !preview.selected_files.remove(&page)
         {
             preview.selected_files.insert(page);
@@ -615,14 +593,14 @@ impl Signex {
     }
 
     pub(crate) fn handle_print_preview_select_all_files(&mut self) -> Task<Message> {
-        if let Some(preview) = self.document_state.preview.as_mut() {
+        if let Some(preview) = self.document_view.preview.as_mut() {
             preview.selected_files = preview.sheet_files.iter().map(|(p, _)| p.clone()).collect();
         }
         self.rerasterize_print_preview()
     }
 
     pub(crate) fn handle_print_preview_clear_all_files(&mut self) -> Task<Message> {
-        if let Some(preview) = self.document_state.preview.as_mut() {
+        if let Some(preview) = self.document_view.preview.as_mut() {
             preview.selected_files.clear();
         }
         self.rerasterize_print_preview()
@@ -635,7 +613,7 @@ impl Signex {
         &mut self,
         variant: Option<String>,
     ) -> Task<Message> {
-        if let Some(preview) = self.document_state.preview.as_mut() {
+        if let Some(preview) = self.document_view.preview.as_mut() {
             preview.pdf_options.variant =
                 Some(variant.unwrap_or_else(|| signex_types::project::BASE_VARIANT.to_string()));
         }
@@ -643,9 +621,10 @@ impl Signex {
     }
 }
 
-/// Today as `YYYY-MM-DD`, the date the watermark's revision line prints.
-fn export_date() -> String {
-    chrono::Local::now().format("%Y-%m-%d").to_string()
+/// Today by `clock` as `YYYY-MM-DD`, the date the watermark's revision line
+/// prints.
+pub(super) fn export_date(clock: &crate::io_ports::Clock) -> String {
+    clock.now().format("%Y-%m-%d").to_string()
 }
 
 /// The preview placeholder for a page range that selects no printed page.

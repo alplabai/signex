@@ -5,7 +5,7 @@
 //! panel's messages.
 
 use pcb_geom::{ClickMode, ItemRef};
-use signex_app::app::{EditMsg, FileMsg, Message, Signex, TabDocument};
+use signex_app::app::{EditMsg, FileMsg, Message, Signex};
 use signex_app::diagnostics;
 use signex_app::dock::DockMessage;
 use signex_app::panels::pcb_primitive_properties::{
@@ -13,6 +13,7 @@ use signex_app::panels::pcb_primitive_properties::{
 };
 use signex_app::panels::{PanelMsg, PcbPrimitiveMsg};
 use signex_app::pcb_canvas::PcbCanvasMsg;
+use signex_app::test_adapter::BoardEngines;
 use signex_types::format::SnxPcb;
 use signex_types::pcb::{
     DrillDef, Footprint, LayerDef, NetDef, Pad, PadShape, PadType, PcbBoard, Point, Via, ViaType,
@@ -77,6 +78,7 @@ fn pad(uuid: Uuid, number: &str, x: f64, smd: bool) -> Pad {
         rotation: 0.0,
         layer_sizes: None,
         net_locked: false,
+        thermal: Default::default(),
         unknown: Default::default(),
         unknown_columns: Default::default(),
     }
@@ -184,10 +186,8 @@ fn send(app: &mut Signex, message: Message) {
 
 fn live(app: &Signex) -> PcbBoard {
     let docs = &app.document_state;
-    docs.tabs[docs.active_tab]
-        .cached_document
-        .as_ref()
-        .and_then(TabDocument::as_pcb)
+    docs.tab_board_engine(docs.active_tab)
+        .map(|engine| engine.board())
         .expect("a board is open")
         .clone()
 }
@@ -208,7 +208,7 @@ fn click(app: &mut Signex, x: f64, y: f64) {
 }
 
 fn facts(app: &Signex) -> PcbPrimitiveFacts {
-    app.document_state
+    app.document_view
         .panel_ctx
         .pcb_board
         .as_ref()

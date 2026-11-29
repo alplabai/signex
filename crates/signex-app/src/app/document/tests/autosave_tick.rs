@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 use super::{Kind, fixture, tab};
 use crate::app::path_ops::settle_task;
-use crate::app::{Message, Signex, TabDocument, TabKind};
+use crate::app::{Message, Signex, TabKind};
 use crate::autosave::{AutosaveMsg, sidecar};
 
 struct Fx {
@@ -34,12 +34,9 @@ fn engine(app: &mut Signex, path: &Path, dirty: bool, with_tab: bool) {
 }
 
 fn pcb(app: &mut Signex, path: &Path, dirty: bool) {
-    let mut t = tab(path, TabKind::Pcb);
-    t.cached_document = Some(TabDocument::Pcb(signex_engine::pcb::BoardEngine::new(
-        super::save_routing::board(),
-        1,
-    )));
-    app.document_state.tabs.push(t);
+    let engine = signex_engine::pcb::BoardEngine::new(super::save_routing::board(), 1);
+    app.document_state
+        .push_pcb_tab("t".into(), path.to_path_buf(), None, engine);
     if dirty {
         app.document_state.mark_document_dirty(path);
     }
@@ -96,10 +93,11 @@ fn setup() -> Fx {
     let project = app.document_state.projects[0].path.clone();
     app.document_state.mark_document_dirty(&project);
     let (row_app, row_tab) = fixture(dir.path(), Kind::Row, true);
+    app.document_state.row_drafts = row_app.document_state.row_drafts;
     app.library.editors = row_app.library.editors;
     let row_path = app
-        .library
-        .editors
+        .document_state
+        .row_drafts
         .keys()
         .next()
         .unwrap()
@@ -233,7 +231,7 @@ fn the_sweep_keeps_a_dirty_projects_and_rows_copy_and_removes_it_when_clean() {
     );
     let project = f.path_of("p.snxprj");
     f.app.document_state.clear_document_dirty(&project);
-    for editor in f.app.library.editors.values_mut() {
+    for editor in f.app.document_state.row_drafts.values_mut() {
         editor.dirty = false;
     }
     let after = copies_after_tick(&mut f);

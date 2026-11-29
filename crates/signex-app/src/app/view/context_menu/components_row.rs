@@ -10,16 +10,15 @@ use super::items::{dd_msg, text};
 use crate::dock::{PanelPosition, PanelSite};
 use crate::library::messages::LibraryMessage;
 use crate::library::state::ComponentsRowAction;
+use crate::panels::components_panel::ROW_PLACE_COMMAND;
 use signex_i18n::{I18n, menu_ids};
 use signex_types::theme::ThemeId;
 use signex_widgets::active_bar_dropdown::{DropdownEntry, MenuMetrics};
 
-/// The command whose key the Place row shows: Enter accepts a placement.
-const PLACE_HINT_COMMAND: &str = "placement_accept";
-
 /// Menu rows: pure data, so the labels and messages are tested without a
-/// renderer. `place_hint` is the key the active profile gives Enter's
-/// command ("" when it binds none); the icon column aligns the labels.
+/// renderer. `place_hint` is the key the active profile binds to
+/// [`ROW_PLACE_COMMAND`] ("" when it binds none), the key that places while
+/// the menu is open; the icon column aligns the labels.
 pub(super) fn components_row_menu_entries(
     i18n: &I18n,
     theme: ThemeId,
@@ -52,7 +51,7 @@ pub(super) fn components_row_menu_entries(
 /// Where the row menu opens: right-aligned inside the dock that holds the
 /// panel, level with the pointer. A floating or bottom-docked panel keeps
 /// the pointer anchor. `area` is the document area between the docks.
-fn dock_menu_anchor(
+pub(super) fn dock_menu_anchor(
     site: Option<PanelSite>,
     area: iced::Rectangle,
     window_width: f32,
@@ -81,16 +80,16 @@ impl Signex {
         if !self.overlay_belongs_to(menu_ctx.window, window_id) {
             return Vec::new();
         }
-        let panel_ctx = &self.document_state.panel_ctx;
+        let panel_ctx = &self.document_view.panel_ctx;
         let entries = components_row_menu_entries(
             &self.ui_state.i18n,
             self.ui_state.effective_theme_id(),
-            &self.keymap_shortcut_label(PLACE_HINT_COMMAND),
+            &self.keymap_shortcut_label(ROW_PLACE_COMMAND),
         );
         let pointer = (menu_ctx.x, menu_ctx.y);
         let anchor = match menu_ctx.window {
             None => dock_menu_anchor(
-                self.document_state
+                self.document_view
                     .dock
                     .locate(crate::panels::PanelKind::Components),
                 self.document_area_in(None),
@@ -162,7 +161,7 @@ impl Signex {
         else {
             return Vec::new();
         };
-        let panel_ctx = &self.document_state.panel_ctx;
+        let panel_ctx = &self.document_view.panel_ctx;
         let tokens = &panel_ctx.tokens;
         let look = crate::panels::components_panel::thumbs::ThumbLook {
             colors: panel_ctx.canvas_colors,
@@ -244,7 +243,7 @@ mod tests {
         );
     }
 
-    /// A profile that binds no key to Enter's command shows no hint.
+    /// A profile that binds no key to the place command shows no hint.
     #[test]
     fn an_unbound_place_key_shows_no_hint() {
         let entries = components_row_menu_entries(I18n::en_us_ref(), ThemeId::GraphiteLight, "");

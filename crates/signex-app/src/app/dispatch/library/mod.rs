@@ -32,7 +32,7 @@ use crate::library::messages::{
 use crate::library::state::{
     CloseLibraryConfirmState, ComponentPreviewState, DeleteConfirmState, DocumentOptionsModalState,
     EditRowModalState, EditorAddress, LibraryCreateOptionsState, PickerState, PreviewTab,
-    PrimitivePickerState, PrimitivePickerTarget,
+    PrimitivePickerState, PrimitivePickerTarget, RowDraft, RowEditorMut, row_editor_mut,
 };
 use signex_library::{PrimitiveKind, PrimitiveRef, RowId};
 
@@ -44,6 +44,7 @@ mod commit_pending;
 mod component_preview;
 mod components_panel;
 mod components_panel_rows;
+mod components_table;
 #[cfg(test)]
 mod datasheet_open_tests;
 mod datasheet_save;
@@ -57,7 +58,12 @@ mod editor_reads_tests;
 mod external_edits;
 #[cfg(test)]
 mod grid_window_tests;
+mod import_dialog;
+mod library_import;
 mod lifecycle;
+mod menu_escape;
+#[cfg(test)]
+mod menu_escape_tests;
 #[cfg(test)]
 mod missing_mount_tests;
 mod new_component;
@@ -87,6 +93,8 @@ mod row_flows_tests;
 mod row_summary;
 #[cfg(test)]
 mod row_summary_tests;
+#[cfg(test)]
+pub(crate) use import_dialog::check_target as import_dialog_check_target;
 pub(crate) use rename_guard::LIBRARY_BACKGROUND_WRITE_REFUSAL;
 #[cfg(test)]
 mod component_save_point_tests;
@@ -97,8 +105,14 @@ mod save_all_cascade_tests;
 mod settings;
 #[cfg(test)]
 mod settings_tests;
+mod sim_model_save;
 #[cfg(test)]
 mod stale_row_tests;
+mod start_libraries;
+mod step_file_read;
+mod step_model;
+#[cfg(test)]
+mod step_model_tests;
 mod stock_copy;
 mod updates;
 mod use_site;
@@ -121,7 +135,7 @@ impl Signex {
     pub(crate) fn dispatch_library_message(&mut self, msg: LibraryMessage) -> Task<Message> {
         if let Some(refusal) = self.library_write_refusal(&msg) {
             crate::diagnostics::log_warning(refusal.render_en_us());
-            self.document_state.error_notice =
+            self.document_view.error_notice =
                 Some(crate::app::state::ErrorNotice::library_change(refusal));
             return self.finish_update();
         }
@@ -259,6 +273,9 @@ impl Signex {
             // The Component Preview's Open Symbol / Footprint Editor buttons
             // share the one open path, stock copy diversion included (#1891).
             LibraryMessage::OpenPrimitiveEditor { path } => self.handle_open_primitive(path),
+            LibraryMessage::OpenFootprintEditorFromRow { path, row } => {
+                self.handle_open_footprint_from_row(path, row)
+            }
             LibraryMessage::EditorEvent {
                 library_path,
                 table,
@@ -420,6 +437,16 @@ impl Signex {
             }
             LibraryMessage::PreviewTabResolved { readout } => {
                 self.handle_preview_tab_resolved(readout);
+                self.close_libraries_whose_writes_are_done();
+                Task::none()
+            }
+            LibraryMessage::RenumberSymbolRead {
+                path,
+                address,
+                symbol,
+                readout,
+            } => {
+                self.handle_renumber_symbol_read(&path, &(address, symbol), readout);
                 self.close_libraries_whose_writes_are_done();
                 Task::none()
             }
@@ -660,7 +687,16 @@ impl Signex {
                 self.handle_components_panel_add_library(source)
             }
             LibraryMessage::ComponentsPanelAddLibraryAt { source, path } => {
-                self.handle_components_panel_add_library_at(source, path)
+                // A library added while the Libraries page shows gets its
+                // version control read like the rest (#2591).
+                let picked = path.is_some();
+                let added = self.handle_components_panel_add_library_at(source, path);
+                let read = if picked {
+                    self.refresh_start_library_vcs()
+                } else {
+                    Task::none()
+                };
+                Task::batch([added, read])
             }
             LibraryMessage::ComponentsPanelPromoteToGlobal(path) => {
                 self.handle_components_panel_promote_to_global(path)
@@ -683,6 +719,7 @@ impl Signex {
                 outcome,
             } => self.handle_pricing_refresh_finished(library_path, outcome),
             LibraryMessage::StockCopy(msg) => self.handle_stock_copy(msg),
+            LibraryMessage::Import(msg) => self.handle_library_import(msg),
             LibraryMessage::ComponentsPanelRowStylePicked(style) => {
                 self.handle_components_panel_row_style_picked(style)
             }
@@ -693,6 +730,7 @@ impl Signex {
             LibraryMessage::ComponentsPanelOpenProjectClicked => {
                 Task::done(Message::Menu(crate::menu_bar::MenuMessage::OpenProject))
             }
+            LibraryMessage::ComponentsTable(msg) => self.handle_components_table(msg),
             LibraryMessage::BrowserPreviewLoaded {
                 key,
                 generation,

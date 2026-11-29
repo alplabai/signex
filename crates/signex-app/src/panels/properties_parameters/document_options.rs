@@ -192,7 +192,7 @@ pub(super) fn hover_row<'a>(
     content: Element<'a, PanelMsg>,
 ) -> Element<'a, PanelMsg> {
     let lit = hover.is_field_highlighted(&field);
-    let wash = crate::styles::tokens::resolve(tokens).accent_soft;
+    let wash = crate::styles::tokens::resolve(tokens).selected_hover;
     let body = container(content)
         .width(Length::Fill)
         .style(move |_: &Theme| container::Style {

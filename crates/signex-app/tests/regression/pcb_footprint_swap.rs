@@ -15,7 +15,6 @@ use std::path::PathBuf;
 use pcb_geom::{ClickMode, ItemRef};
 use signex_app::app::{
     ContextAction, ContextMenuMsg, EditMsg, FileMsg, FootprintSwapMsg, Message, PcbMsg, Signex,
-    TabDocument,
 };
 use signex_app::diagnostics;
 use signex_app::dock::DockMessage;
@@ -25,6 +24,7 @@ use signex_app::library::messages::PrimitivePickerMsg;
 use signex_app::library::state::PrimitivePickerTarget;
 use signex_app::panels::{FootprintLibrary, PanelMsg, PcbComponentFacts, PcbComponentMsg, Shared};
 use signex_app::pcb_canvas::PcbCanvasMsg;
+use signex_app::test_adapter::BoardEngines;
 use signex_library::ComponentRow;
 use signex_library::primitive::PrimitiveRef;
 use signex_types::format::SnxPcb;
@@ -150,10 +150,8 @@ fn open() -> Fixture {
 
 fn live(app: &Signex) -> PcbBoard {
     let docs = &app.document_state;
-    docs.tabs[docs.active_tab]
-        .cached_document
-        .as_ref()
-        .and_then(TabDocument::as_pcb)
+    docs.tab_board_engine(docs.active_tab)
+        .map(|engine| engine.board())
         .expect("a board is open")
         .clone()
 }
@@ -171,7 +169,7 @@ fn r1(app: &Signex) -> Footprint {
 }
 
 fn facts(app: &Signex) -> PcbComponentFacts {
-    app.document_state
+    app.document_view
         .panel_ctx
         .pcb_board
         .as_ref()
@@ -399,5 +397,75 @@ fn a_footprint_the_board_cannot_hold_is_refused_with_the_reason() {
     assert!(noticed(
         since,
         "Change Footprint: the footprint has a pad shape the board cannot draw; nothing changed"
+    ));
+}
+
+/// STOCK-R's default footprint in its board form with one more graphic, on
+/// Mechanical 4, which the board does not list (#3133); without its library
+/// reference when `library_ref` is false.
+fn template_on_mechanical_4(f: &Fixture, library_ref: bool) -> Footprint {
+    let open_libraries: Vec<(Uuid, PathBuf)> = f
+        .app
+        .library
+        .open_libraries
+        .iter()
+        .map(|lib| (lib.library_id, lib.root.clone()))
+        .collect();
+    let source = f.row.footprint_ref.expect("STOCK-R has a footprint");
+    let mut template =
+        signex_app::library::place::resolve_library_footprint(&source, &open_libraries)
+            .expect("the stock footprint reads");
+    let mut mechanical = template
+        .graphics
+        .first()
+        .cloned()
+        .expect("the stock footprint has graphics");
+    mechanical.layer = "Mechanical4".into();
+    template.graphics.push(mechanical);
+    if !library_ref {
+        template.library_ref = None;
+    }
+    template
+}
+
+fn swap_in(f: &mut Fixture, template: Footprint) {
+    settle(
+        &mut f.app,
+        Message::Pcb(PcbMsg::FootprintSwap(FootprintSwapMsg::Resolved {
+            board: f.path.clone(),
+            footprints: vec![R1],
+            result: Ok(Box::new(template)),
+        })),
+    );
+}
+
+/// #3133, the picker's swap, which runs the `change_footprint` edit on the
+/// footprint read for it: the graphics land on Mechanical 4 and Messages
+/// names the layer the board does not list.
+#[test]
+fn a_swap_names_the_mechanical_layers_the_board_does_not_list() {
+    let mut f = open();
+    let since = diagnostics::newest_entry_id().unwrap_or(0);
+    let template = template_on_mechanical_4(&f, true);
+    swap_in(&mut f, template);
+    assert!(r1(&f.app).graphics.iter().any(|g| g.layer == "Mechanical4"));
+    assert!(noticed(
+        since,
+        "R1 has footprint graphics on Mechanical 4, which this board does not list"
+    ));
+}
+
+/// #3133, a swap whose footprint names no library (a replayed swap), which
+/// runs the swap core without the edit: the same line.
+#[test]
+fn a_swap_without_a_library_reference_names_them_too() {
+    let mut f = open();
+    let since = diagnostics::newest_entry_id().unwrap_or(0);
+    let template = template_on_mechanical_4(&f, false);
+    swap_in(&mut f, template);
+    assert!(r1(&f.app).graphics.iter().any(|g| g.layer == "Mechanical4"));
+    assert!(noticed(
+        since,
+        "R1 has footprint graphics on Mechanical 4, which this board does not list"
     ));
 }

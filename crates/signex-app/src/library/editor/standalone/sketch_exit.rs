@@ -19,11 +19,12 @@ use crate::app::FootprintDocument;
 use crate::library::editor::footprint::sketch_dispatch::current_role_of;
 use crate::library::editor::footprint::sketch_mode::roles::role_label;
 use crate::library::editor::footprint::sketch_mode::{BakePreview, SketchExit};
+use crate::library::editor::footprint::sketch_warning::SketchWarning;
 use crate::library::editor::footprint::state::board_checks::{GapOffer, mm, open_end_text};
 use crate::library::editor::footprint::state::{CheckStatus, EditorMode};
 use crate::library::messages::{FootprintEditorMsg, LibraryMessage, PrimitiveEdit};
 use crate::styles::{DialogButtonKind, dialog_button};
-use signex_bake::open_ends::{OpenEnd, warning_names_end};
+use signex_bake::open_ends::OpenEnd;
 use signex_sketch::id::SketchEntityId;
 
 const TS: crate::styles::TypeScale = crate::styles::TypeScale::DEFAULT;
@@ -35,13 +36,6 @@ const COUNT_LABEL_EM: f32 = 9.0;
 pub(crate) const PREVIEW_CARD_MAX_EM: f32 = 26.0;
 /// The mode bar's distance from the canvas edges, on both hosts.
 pub(crate) const MODE_BAR_INSET: f32 = SP.xl;
-
-/// How far the mode bar reaches up from the canvas bottom: its inset, its
-/// own padding and a row of dialog buttons. An overlay that ends this far
-/// up leaves the bar in reach.
-pub(crate) const fn mode_bar_reach() -> f32 {
-    MODE_BAR_INSET + 2.0 * SP.s + crate::styles::ChromeMetrics::DEFAULT.button
-}
 
 /// The messages the mode bar sends; the host decides what they mean.
 pub struct ModeBarMessages<M> {
@@ -430,9 +424,21 @@ pub fn footprint_overlay<'a>(
         msg: PrimitiveEdit::Footprint(msg),
     };
     let exit_state = &editor.state.sketch_exit;
+    // An open profile bakes nothing (mockup rows 190 and 219): the bar says
+    // so; the canvas rings its ends and the preview card names them.
+    let is_open = editor
+        .state
+        .first_open_end(editor.primitive().sketch.as_ref())
+        .is_some();
     let look = ModeBarLook {
         title: t!(i18n, ids::EDITORS_SKETCH_MODE_TITLE),
-        status: None,
+        status: is_open.then(|| {
+            status_line(
+                CheckStatus::Failed,
+                t!(i18n, ids::EDITORS_SKETCH_OPEN_PROFILE_CHIP),
+                None,
+            )
+        }),
         bake_tooltip: t!(i18n, ids::EDITORS_SKETCH_BAKE_TOOLTIP),
     };
     let msgs = ModeBarMessages {
@@ -442,13 +448,9 @@ pub fn footprint_overlay<'a>(
         keep_editing: fp(FootprintEditorMsg::SketchDiscardCancelled),
         bake: Some(fp(FootprintEditorMsg::SketchBakeRequested)),
     };
-    let mut stack = column![].spacing(SP.m);
-    // Jump to pad / Back to pad sit directly above the mode bar.
-    if let Some(link) = super::pad_link::link_button(editor, tokens, i18n) {
-        stack = stack.push(link);
-    }
-    stack = stack.push(mode_bar(look, exit_state, msgs, tokens, i18n));
-    container(stack)
+    // Back to pad sits beside its pad (`pad_link::back_to_pad_overlay`) and
+    // Jump to pad in Properties (Caner 2026-11-28, #3244).
+    container(mode_bar(look, exit_state, msgs, tokens, i18n))
         .padding(MODE_BAR_INSET)
         .width(Length::Fill)
         .height(Length::Fill)
@@ -469,7 +471,7 @@ pub struct FootprintBakeCard {
     /// Whether the sketch is solved: Close gap needs a solve.
     pub solved: bool,
     /// The sketch warnings, less the one the open end's line already says.
-    pub warnings: Vec<String>,
+    pub warnings: Vec<SketchWarning>,
 }
 
 impl FootprintBakeCard {
@@ -488,7 +490,7 @@ impl FootprintBakeCard {
             .filter(|warning| {
                 !open_end
                     .as_ref()
-                    .is_some_and(|end| warning_names_end(warning, end))
+                    .is_some_and(|end| warning.names_open_end(end))
             })
             .cloned()
             .collect();
@@ -528,10 +530,7 @@ impl FootprintBakeCard {
         let lines = self
             .warnings
             .iter()
-            .map(|warning| {
-                let line = t!(i18n, ids::SKETCH_BAKE_WARNING, "warning" => warning.as_str());
-                (CheckStatus::Failed, line, None)
-            })
+            .map(|warning| (CheckStatus::Failed, warning.localized(i18n), None))
             .collect();
         PreviewIssues {
             refusal_select: None,
@@ -590,7 +589,7 @@ mod tests {
             heading: ids::SKETCH_BAKE_CHECKS,
             lines: vec![(
                 CheckStatus::Failed,
-                t!(i18n, ids::SKETCH_BAKE_WARNING, "warning" => warning.as_str()),
+                t!(i18n, ids::SKETCH_WARNING_EDIT_FAILED, "error" => warning.as_str()),
                 None,
             )],
             caption: None,
@@ -615,7 +614,7 @@ mod tests {
     }
 
     /// A footprint in sketch mode whose selected Point drives pad "1", so
-    /// the canvas offers Jump to pad.
+    /// the link offers Jump to pad.
     fn editor_offering_jump_to_pad() -> FootprintDocument {
         use signex_sketch::SketchData;
         use signex_sketch::attr::PadAttr;
@@ -656,12 +655,12 @@ mod tests {
         editor
     }
 
-    /// Caner 2026-11-24, mockup row 190: with the Bake preview open, the
-    /// card is in Properties, not over the canvas; Jump to pad sits just
-    /// above the mode bar and covers none of its text.
+    /// Mockup row 190: with the Bake preview open the card is in Properties,
+    /// not over the canvas. Caner 2026-11-28 (#3244, superseding the
+    /// 2026-11-24 place above the mode bar): Jump to pad is the Linked pad
+    /// row in Properties, so the mode bar's overlay carries neither.
     #[test]
-    fn the_pad_link_sits_above_the_mode_bar_with_the_preview_open() {
-        let tokens = signex_types::theme::theme_tokens(signex_types::theme::ThemeId::GraphiteLight);
+    fn the_mode_bar_carries_no_card_and_no_jump_to_pad() {
         let i18n = I18n::en_us();
         let mut editor = editor_offering_jump_to_pad();
         editor.state.sketch_exit.preview = true;
@@ -669,29 +668,23 @@ mod tests {
             FootprintBakeCard::of(&editor).is_some(),
             "Properties shows the card"
         );
-
-        let overlay = footprint_overlay(&editor, &tokens, &i18n);
-        let texts = crate::layout_probe::lay_out_texts(overlay, iced::Size::new(1200.0, 800.0));
-
         let jump = i18n.message_plain(ids::SKETCH_TOOLS_JUMP_TO_PAD, &[]);
         let heading = i18n.message_plain(ids::EDITORS_SKETCH_BAKE_RESULT, &[]);
         let title = i18n.message_plain(ids::EDITORS_SKETCH_MODE_TITLE, &[]);
-        assert!(
-            texts.iter().all(|t| t.text != heading),
-            "the canvas still shows the card"
-        );
-        let link = crate::layout_probe::find(&texts, &jump).bounds;
-        let bar_top = crate::layout_probe::find(&texts, &title).bounds.y;
-        assert!(
-            link.y + link.height <= bar_top,
-            "the link {link:?} reaches below the mode bar title at {bar_top}"
-        );
-        for other in texts.iter().filter(|t| t.text != jump) {
+        for theme in [
+            signex_types::theme::ThemeId::GraphiteLight,
+            signex_types::theme::ThemeId::GraphiteDark,
+        ] {
+            let tokens = signex_types::theme::theme_tokens(theme);
+            let overlay = footprint_overlay(&editor, &tokens, &i18n);
+            let texts = crate::layout_probe::lay_out_texts(overlay, iced::Size::new(1200.0, 800.0));
             assert!(
-                other.bounds.intersection(&link).is_none(),
-                "the link {link:?} covers {:?} at {:?}",
-                other.text,
-                other.bounds
+                texts.iter().any(|t| t.text == title),
+                "{theme:?}: {texts:?}"
+            );
+            assert!(
+                texts.iter().all(|t| t.text != heading && t.text != jump),
+                "{theme:?}: {texts:?}"
             );
         }
     }
@@ -713,12 +706,11 @@ mod tests {
         app.document_state.tabs.push(TabInfo {
             title: "t".into(),
             path: path.clone(),
-            cached_document: None,
             project_id: None,
             kind: TabKind::FootprintEditor(path.clone()),
         });
         app.document_state.active_tab = app.document_state.tabs.len() - 1;
-        app.document_state.dock.close_panel(PanelKind::Properties);
+        app.document_view.dock.close_panel(PanelKind::Properties);
         assert!(!app.is_panel_open(PanelKind::Properties));
 
         let _ = app.update(Message::Library(LibraryMessage::PrimitiveEditorEvent {
@@ -727,7 +719,7 @@ mod tests {
         }));
 
         assert!(
-            app.document_state.dock.is_frontmost(PanelKind::Properties),
+            app.document_view.dock.is_frontmost(PanelKind::Properties),
             "the card opened where it cannot be seen"
         );
     }

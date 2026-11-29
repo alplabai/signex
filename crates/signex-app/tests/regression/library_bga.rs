@@ -38,12 +38,14 @@ fn fixture_footprint_with_bga_array(stem: &str) -> (Signex, signex_sketch::array
             count_expr: "4".into(),
             dx_expr: "1mm".into(),
             dy_expr: "0mm".into(),
+            depopulation: None,
         },
         numbering: NumberingScheme::BgaRowCol {
             skip_letters: true,
             start_row: 'A',
             start_col: 1,
         },
+        suppressed_pads: Default::default(),
     };
     let mut fp = Footprint::empty(stem);
     fp.sketch = Some(SketchData {
@@ -68,7 +70,6 @@ fn fixture_footprint_with_bga_array(stem: &str) -> (Signex, signex_sketch::array
     app.document_state.tabs.push(TabInfo {
         title: stem.to_string(),
         path: path.clone(),
-        cached_document: None,
         project_id: None,
         kind: TabKind::FootprintEditor(path.clone()),
     });

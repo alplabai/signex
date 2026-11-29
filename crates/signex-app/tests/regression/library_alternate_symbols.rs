@@ -199,7 +199,7 @@ fn move_pin(symbol: &mut signex_library::primitive::Symbol, number: &str) {
 }
 
 fn choices(app: &Signex) -> Vec<(String, bool)> {
-    app.document_state
+    app.document_view
         .panel_ctx
         .symbol_choices
         .iter()
@@ -270,13 +270,13 @@ fn open_preview(app: &mut Signex, f: &Fixture) -> EditorAddress {
         .read_row(TABLE, RowId::from_uuid(f.row_id))
         .expect("row");
     let address = EditorAddress::new(f.snxlib.clone(), TABLE.into(), RowId::from_uuid(f.row_id));
-    let mut preview = ComponentPreviewState::from_row(f.snxlib.clone(), TABLE.into(), row);
-    preview.symbol = app
+    let mut preview = ComponentPreviewState::from_row(row);
+    preview.gui.symbol = app
         .library
         .set
         .resolve_symbol(&PrimitiveRef::new(f.library_id, f.symbol_id))
         .unwrap();
-    app.library.editors.insert(address.clone(), preview);
+    app.open_row_editor(address.clone(), preview);
     address
 }
 
@@ -321,11 +321,11 @@ fn the_editor_adds_relabels_reorders_and_removes_alternates() {
     let address = open_preview(&mut app, &f);
 
     pick_alternate(&mut app, &address, f.library_id, first.uuid);
-    let state = &app.library.editors[&address];
-    assert_eq!(state.row.alternate_symbols.len(), 1);
-    assert_eq!(state.row.alternate_symbols[0].label, "IEC");
-    assert!(state.dirty);
-    assert!(state.alternate_error.is_none());
+    let state = app.row_editor(&address).unwrap();
+    assert_eq!(state.draft.row.alternate_symbols.len(), 1);
+    assert_eq!(state.draft.row.alternate_symbols[0].label, "IEC");
+    assert!(state.draft.dirty);
+    assert!(state.gui.alternate_error.is_none());
 
     let second = compatible_symbol("ANSI");
     let path = f
@@ -342,7 +342,13 @@ fn the_editor_adds_relabels_reorders_and_removes_alternates() {
     )
     .unwrap();
     pick_alternate(&mut app, &address, f.library_id, second.uuid);
-    assert_eq!(app.library.editors[&address].row.alternate_symbols.len(), 2);
+    assert_eq!(
+        app.document_state.row_drafts[&address]
+            .row
+            .alternate_symbols
+            .len(),
+        2
+    );
 
     edit(
         &mut app,
@@ -357,7 +363,7 @@ fn the_editor_adds_relabels_reorders_and_removes_alternates() {
         &address,
         EditorMsg::AlternateSymbolMoved { from: 1, to: 0 },
     );
-    let labels: Vec<String> = app.library.editors[&address]
+    let labels: Vec<String> = app.document_state.row_drafts[&address]
         .row
         .alternate_symbols
         .iter()
@@ -370,9 +376,9 @@ fn the_editor_adds_relabels_reorders_and_removes_alternates() {
         &address,
         EditorMsg::AlternateSymbolRemoved { idx: 0 },
     );
-    let state = &app.library.editors[&address];
-    assert_eq!(state.row.alternate_symbols.len(), 1);
-    assert_eq!(state.row.alternate_symbols[0].label, "IEC");
+    let state = app.row_editor(&address).unwrap();
+    assert_eq!(state.draft.row.alternate_symbols.len(), 1);
+    assert_eq!(state.draft.row.alternate_symbols[0].label, "IEC");
 }
 
 /// A symbol whose pin numbers differ from the default's is refused: the row
@@ -388,10 +394,10 @@ fn an_alternate_with_different_pins_is_refused_loudly() {
     let address = open_preview(&mut app, &f);
 
     pick_alternate(&mut app, &address, f.library_id, mismatched.uuid);
-    let state = &app.library.editors[&address];
-    assert!(state.row.alternate_symbols.is_empty(), "not accepted");
-    assert!(!state.dirty);
-    let shown = state.alternate_error.as_deref().unwrap();
+    let state = app.row_editor(&address).unwrap();
+    assert!(state.draft.row.alternate_symbols.is_empty(), "not accepted");
+    assert!(!state.draft.dirty);
+    let shown = state.gui.alternate_error.as_deref().unwrap();
     assert!(shown.contains("extra 4"), "{shown}");
     let logged = signex_app::diagnostics::recent_entries()
         .iter()

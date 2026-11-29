@@ -1,6 +1,6 @@
 //! Bake as on a board sketch (mockup row 179, DECISIONS 2026-11-24): each
-//! closed profile with its picker and no Bake buttons; the footprint's Roles
-//! section keeps its own.
+//! closed profile with its picker and no Bake buttons. The footprint's Roles
+//! section has none either (#3244): the mode bar carries them.
 
 use std::path::PathBuf;
 
@@ -32,7 +32,6 @@ fn app() -> Signex {
     app.document_state.tabs.push(TabInfo {
         title: "board".into(),
         path: path.clone(),
-        cached_document: None,
         project_id: None,
         kind: TabKind::FootprintEditor(path),
     });
@@ -45,7 +44,7 @@ fn app() -> Signex {
 /// profiles as that host lists them.
 fn sketch_ctx(app: &Signex, host: SketchHost) -> FootprintEditorPanelContext {
     let mut fp = app
-        .document_state
+        .document_view
         .panel_ctx
         .footprint_editor
         .as_deref()
@@ -62,7 +61,7 @@ fn sketch_ctx(app: &Signex, host: SketchHost) -> FootprintEditorPanelContext {
 }
 
 fn cx<'a, 'i>(app: &'a Signex, fp: &'a FootprintEditorPanelContext, i18n: &'i I18n) -> Ctx<'a, 'i> {
-    let ctx = &app.document_state.panel_ctx;
+    let ctx = &app.document_view.panel_ctx;
     Ctx {
         fp,
         palette: PanelPalette::from_tokens(&ctx.tokens),
@@ -117,13 +116,18 @@ fn a_board_lists_each_closed_profile_under_bake_as_without_bake_buttons() {
     );
 }
 
+/// #3244, mockup row 190: the Roles section lists the profiles and no
+/// second Bake preview · Bake pair under them; the mode bar has the pair.
 #[test]
-fn the_footprint_roles_section_keeps_its_bake_buttons_and_no_bake_as() {
+fn the_footprint_roles_section_has_no_bake_buttons_and_no_bake_as() {
     let app = app();
     let fp = sketch_ctx(&app, SketchHost::Footprint);
     let texts = roles_texts(&app, &fp);
-    for label in ["ROLES", "Profile 1 · 4 edges", "Bake", "Bake preview"] {
+    for label in ["ROLES", "Profile 1 · 4 edges"] {
         assert!(has(&texts, label), "{label:?} missing: {texts:#?}");
+    }
+    for label in ["Bake", "Bake preview"] {
+        assert!(!has(&texts, label), "{label:?} under Roles: {texts:#?}");
     }
     let board = bake_as_texts(&app, &fp);
     assert!(board.is_empty(), "no Bake as on a footprint: {board:#?}");
@@ -156,7 +160,7 @@ fn an_open_footprint_preview_shows_its_card_in_properties() {
         warnings: Vec::new(),
     });
     let i18n = I18n::en_us();
-    let ctx = &app.document_state.panel_ctx;
+    let ctx = &app.document_view.panel_ctx;
     let col = super::super::body::view_body(
         &fp,
         PanelPalette::from_tokens(&ctx.tokens),

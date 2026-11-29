@@ -12,7 +12,7 @@ use signex_widgets::theme_ext;
 use signex_widgets::{raw, text, text_input};
 
 use super::super::messages::{EditorMsg, LibraryMessage};
-use super::super::state::{ComponentPreviewState, EditorAddress, PrimitivePickerTarget};
+use super::super::state::{EditorAddress, PrimitivePickerTarget, RowEditor};
 use super::kit::{self, SP, TS};
 
 /// Shown when the row has no alternate drawings.
@@ -25,7 +25,7 @@ const COLUMNS: [Length; 3] = [
 ];
 
 pub fn view<'a>(
-    state: &'a ComponentPreviewState,
+    state: RowEditor<'a>,
     tokens: &'a ThemeTokens,
     i18n: &signex_i18n::I18n,
     address: &EditorAddress,
@@ -49,7 +49,7 @@ pub fn view<'a>(
     .spacing(SP.s)
     .width(Length::Fill);
 
-    let count = state.row.alternate_symbols.len();
+    let count = state.draft.row.alternate_symbols.len();
     if count == 0 {
         col = col.push(kit::empty_state(t!(i18n, EMPTY_MESSAGE), None, tokens));
     } else {
@@ -63,17 +63,17 @@ pub fn view<'a>(
             tokens,
         )]
         .width(Length::Fill);
-        for (idx, alt) in state.row.alternate_symbols.iter().enumerate() {
+        for (idx, alt) in state.draft.row.alternate_symbols.iter().enumerate() {
             table = table.push(alternate_row(idx, count, alt, tokens, address));
         }
         col = col.push(kit::card(table.boxed(), tokens));
     }
 
-    let issues: Vec<String> = signex_library::alternate_symbol_issues(&state.row)
+    let issues: Vec<String> = signex_library::alternate_symbol_issues(&state.draft.row)
         .iter()
         .map(ToString::to_string)
         .collect();
-    for problem in state.alternate_error.iter().chain(issues.iter()) {
+    for problem in state.gui.alternate_error.iter().chain(issues.iter()) {
         col = col.push(
             text(raw(problem.clone()))
                 .size(TS.body)

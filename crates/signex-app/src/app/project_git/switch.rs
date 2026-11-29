@@ -42,8 +42,12 @@ fn run_switch(job: SwitchJob) -> Result<SwitchDone, SwitchRefusal> {
             || SwitchRefusal::ProjectFileUnreadable(rel.to_string_lossy().replace('\\', "/"));
         let bytes =
             repo_branches::file_on_branch(&job.root, &job.target, rel)?.ok_or_else(unreadable)?;
-        signex_types::project::parse_project_bytes(&job.root.join(rel), &bytes)
-            .map_err(|_| unreadable())?;
+        signex_types::project::parse_project_bytes(
+            &job.root.join(rel),
+            &bytes,
+            signex_types::project::files_on_disk(&job.root.join(rel)),
+        )
+        .map_err(|_| unreadable())?;
     }
     let branch = repo_branches::switch_branch(&job.root, &job.target, &job.held)?;
     Ok(SwitchDone {
@@ -165,17 +169,17 @@ impl Signex {
 
     /// Keep the History switcher's open notice true as saves start and finish.
     pub(in crate::app) fn sync_switch_block(&mut self) {
-        if !self.document_state.history.ui.switcher_open {
+        if !self.document_view.history.ui.switcher_open {
             return;
         }
         let block = self
-            .document_state
+            .document_view
             .history
             .repo
             .as_ref()
             .map(|repo| repo.root.clone())
             .and_then(|root| self.branch_switch_block(&root));
-        let ui = &mut self.document_state.history.ui;
+        let ui = &mut self.document_view.history.ui;
         if !matches!(block, Some(SwitchBlock::UnsavedEdits(_))) {
             ui.save_offered = false;
         }
@@ -201,6 +205,7 @@ impl Signex {
                         | TabKind::Pcb
                         | TabKind::LayerStack
                         | TabKind::PolygonManager
+                        | TabKind::LengthMatching
                 )
             })
             .map(|tab| tab.path.as_path());
@@ -208,6 +213,7 @@ impl Signex {
             .footprint_editors
             .keys()
             .chain(d.symbol_editors.keys())
+            .chain(d.block_diagrams.editors.keys())
             .map(PathBuf::as_path);
         let libraries = self
             .library
@@ -260,7 +266,7 @@ impl Signex {
                 self.ui_state.project_git.repo_mut(id).block = Some(block);
             }
             SwitchSurface::History => {
-                self.document_state.history.ui.switch_block = Some(block);
+                self.document_view.history.ui.switch_block = Some(block);
             }
         }
     }
@@ -271,7 +277,7 @@ impl Signex {
         let git = &mut self.ui_state.project_git;
         git.save_offer = None;
         git.pick += 1;
-        self.document_state.history.ui.save_offered = false;
+        self.document_view.history.ui.save_offered = false;
     }
 
     /// A branch was picked on either surface: it replaces a switch still
@@ -337,7 +343,7 @@ impl Signex {
             return;
         }
         if request.surface == SwitchSurface::History {
-            self.document_state.history.ui.save_offered = true;
+            self.document_view.history.ui.save_offered = true;
             self.publish_history();
         }
         self.ui_state.project_git.save_offer = Some(request);
@@ -355,7 +361,7 @@ impl Signex {
         if paths.is_empty() {
             return self.request_branch_switch(request);
         }
-        let next = SaveAllNext::SwitchBranch(Box::new(request));
+        let next = SaveAllNext::SwitchBranch(self.ui_state.project_git.hold_while_saving(request));
         self.begin_save_all("Switch branch", &paths, &[], next)
     }
 
@@ -395,7 +401,7 @@ impl Signex {
         let mut held = self.branch_switch_held_paths(&root);
         held.retain(|path| !project_files.contains(path));
         self.document_state.branch_switch = Some(root.clone());
-        self.document_state.history.ui.switch_block = None;
+        self.document_view.history.ui.switch_block = None;
         match surface {
             SwitchSurface::ProjectTab(id) => {
                 let repo = self.ui_state.project_git.repo_mut(id);
@@ -403,7 +409,7 @@ impl Signex {
                 let (BranchTarget::Local(name) | BranchTarget::Remote(name)) = &target;
                 repo.switching = Some(name.clone());
             }
-            SwitchSurface::History => self.document_state.history.ui.switcher_open = false,
+            SwitchSurface::History => self.document_view.history.ui.switcher_open = false,
         }
         let job = SwitchJob {
             root,
@@ -459,7 +465,7 @@ impl Signex {
                 }
             }
             SwitchSurface::History => {
-                self.document_state.error_notice = Some(ErrorNotice::new(
+                self.document_view.error_notice = Some(ErrorNotice::new(
                     ids::PANELS_HISTORY_SWITCH_FAILED,
                     refusal_detail(&refusal),
                 ));
@@ -513,6 +519,11 @@ impl Signex {
             .collect();
         let mut reloads = Vec::new();
         for path in stale {
+            // A clean held Design Notebook is read again (#3019).
+            if let Some(reread) = self.reread_clean_notebook(&path) {
+                reloads.push(reread);
+                continue;
+            }
             let has_tab = self.document_state.tabs.iter().any(|tab| {
                 tab.path == path && matches!(tab.kind, TabKind::Schematic | TabKind::Pcb)
             });

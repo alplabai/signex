@@ -6,7 +6,7 @@ use super::super::*;
 use iced::widget::{Row, Space, column, container, mouse_area, row, scrollable};
 use iced::{Background, Color, Element, Length, Theme, Widget};
 use signex_i18n::UserText;
-use signex_output::{BomColumn, BomIssueSeverity, BomRow};
+use signex_output::{BomColumn, BomIssueSeverity, BomRow, ComputedCell};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::{button, raw, text};
 
@@ -17,8 +17,9 @@ use crate::styles::{ChromeMetrics, HAIRLINE, Spacing, TypeScale, ti};
 const TS: TypeScale = TypeScale::DEFAULT;
 const SP: Spacing = Spacing::DEFAULT;
 
-/// The catalog name of a standard column; `None` for a custom-field column,
-/// whose name is the field's own. Exported files keep `BomColumn::header`.
+/// The catalog name of a standard column; `None` for a custom-field or a
+/// computed column (#1988), whose name is its own. Exported files keep
+/// `BomColumn::header`.
 pub(super) fn column_name(c: &BomColumn) -> Option<signex_i18n::MessageId> {
     use signex_i18n::ids;
     Some(match c {
@@ -30,7 +31,7 @@ pub(super) fn column_name(c: &BomColumn) -> Option<signex_i18n::MessageId> {
         BomColumn::Value => ids::BOM_COLUMN_VALUE,
         BomColumn::Footprint => ids::BOM_COLUMN_FOOTPRINT,
         BomColumn::Description => ids::BOM_COLUMN_DESCRIPTION,
-        BomColumn::Custom(_) => return None,
+        BomColumn::Custom(_) | BomColumn::Computed(_) => return None,
         BomColumn::UnitPrice => ids::BOM_COLUMN_UNIT_PRICE,
         BomColumn::BuyQty => ids::BOM_COLUMN_BUY_QTY,
         BomColumn::ExtendedPrice => ids::BOM_COLUMN_EXT_PRICE,
@@ -38,6 +39,7 @@ pub(super) fn column_name(c: &BomColumn) -> Option<signex_i18n::MessageId> {
         BomColumn::Stock => ids::BOM_COLUMN_STOCK,
         BomColumn::Distributor => ids::BOM_COLUMN_DISTRIBUTOR,
         BomColumn::PriceAge => ids::BOM_COLUMN_PRICE_AGE,
+        BomColumn::Alternates => ids::BOM_COLUMN_ALTERNATES,
     })
 }
 
@@ -81,6 +83,14 @@ fn column_value(c: &BomColumn, r: &BomRow) -> String {
     signex_output::bom::cell_text(r, c)
 }
 
+/// Whether `c` is a computed column whose cell on `r`, a grouped line, has
+/// parts that give different results (#1988): the dialog says so in its own
+/// words, an exported file in `signex_output::bom::MEMBERS_DIFFER`.
+pub(super) fn parts_differ(c: &BomColumn, r: &BomRow) -> bool {
+    matches!(c, BomColumn::Computed(computed)
+        if matches!(r.computed.get(computed.name()), Some(ComputedCell::Differs)))
+}
+
 /// Columns of numbers: right-aligned, in the mono face.
 fn is_numeric(c: &BomColumn) -> bool {
     matches!(
@@ -110,11 +120,12 @@ pub(in crate::app) fn default_column_width(c: &BomColumn) -> f32 {
         BomColumn::Footprint => 118.0,
         BomColumn::LibRef => 110.0,
         BomColumn::Qty => 44.0,
-        BomColumn::Custom(_) => 120.0,
+        BomColumn::Custom(_) | BomColumn::Computed(_) => 120.0,
         BomColumn::UnitPrice | BomColumn::ExtendedPrice => 74.0,
         BomColumn::BuyQty | BomColumn::Stock => 66.0,
         BomColumn::Currency => 70.0,
         BomColumn::Distributor | BomColumn::PriceAge => 100.0,
+        BomColumn::Alternates => 160.0,
     }
 }
 
@@ -219,7 +230,7 @@ fn flag_ink(tokens: &ThemeTokens, flag: Option<BomIssueSeverity>) -> Option<Colo
     }
 }
 
-/// Fill of a line at rest: the neutral selection fill when selected, else
+/// Fill of a line at rest: the `selected` fill when selected (#3245), else
 /// the soft tint of its flag, else none. Selection never borrows the warning
 /// amber (docs/DECISIONS.md, 2026-11-19).
 fn line_fill(
@@ -228,7 +239,7 @@ fn line_fill(
     selected: bool,
 ) -> Option<Color> {
     if selected {
-        return Some(ti(tokens.selection));
+        return Some(resolve(tokens).selected);
     }
     let r = resolve(tokens);
     let soft = match flag? {
@@ -253,10 +264,10 @@ fn filled(color: Option<Color>) -> impl Fn(&Theme) -> container::Style + 'static
 impl Signex {
     /// The data grid: the sticky header over the scrolling lines.
     pub(super) fn bom_table(&self) -> Element<'_, Message> {
-        let Some(ref preview) = self.document_state.bom_preview else {
+        let Some(ref preview) = self.document_view.bom_preview else {
             return container(Space::new()).boxed();
         };
-        let tokens = &self.document_state.panel_ctx.tokens;
+        let tokens = &self.document_view.panel_ctx.tokens;
         // A resized column keeps its width; the rest take their default.
         let widths: Vec<f32> = preview
             .options
@@ -279,7 +290,7 @@ impl Signex {
         for &line in &preview.visible_lines {
             // `visible_lines` and `row_order` are rebuilt with `table` in
             // `update`; a stale index means that pairing broke.
-            let Some((row_idx, r)) = preview
+            let Some(row) = preview
                 .row_order
                 .get(line)
                 .and_then(|&row_idx| preview.table.rows.get(row_idx).map(|r| (row_idx, r)))
@@ -289,12 +300,12 @@ impl Signex {
             };
             lines.push(table_line(
                 preview,
-                r,
-                row_idx,
+                row,
                 line + 1,
                 &widths,
                 table_width,
                 tokens,
+                self.ui_state.i18n.as_ref(),
             ));
         }
         // Room under the last line for the floating horizontal scrollbar.
@@ -351,6 +362,13 @@ impl Signex {
                 Some((s, asc)) if s == idx => Some(asc),
                 _ => None,
             };
+            // The dragged head is on the `selected` fill: it takes its ink.
+            let dragged = active_drag == Some(idx);
+            let (head_ink, arrow_ink) = match (dragged, sorted.is_some()) {
+                (true, _) => (r.selected_ink, r.selected_ink),
+                (false, true) => (ink, r.accent_text),
+                (false, false) => (r.ink3, r.accent_text),
+            };
             let mut label: Row<Element<'a, Message>> = Row::new()
                 .spacing(SP.xs)
                 .align_y(iced::Alignment::Center)
@@ -358,22 +376,17 @@ impl Signex {
                     text(column_header(c, self.ui_state.i18n.as_ref()))
                         .size(TS.body)
                         .font(medium)
-                        .color(if sorted.is_some() { ink } else { r.ink3 })
+                        .color(head_ink)
                         .wrapping(iced::widget::text::Wrapping::None)
                         .boxed(),
                 );
             if let Some(asc) = sorted {
                 let arrow = if asc { "\u{25B2}" } else { "\u{25BC}" };
                 // raw: the sort arrow is a glyph.
-                label = label.push(
-                    text(raw(arrow))
-                        .size(TS.caption)
-                        .color(r.accent_text)
-                        .boxed(),
-                );
+                label = label.push(text(raw(arrow)).size(TS.caption).color(arrow_ink).boxed());
             }
             // A head lights up only while it is being dragged to a new place.
-            let fill = (active_drag == Some(idx)).then_some(r.accent_soft);
+            let fill = dragged.then_some(r.selected);
             let cell = container(label)
                 .width(Length::Fixed(widths[idx]))
                 .height(ROW_H)
@@ -441,19 +454,27 @@ impl Signex {
     }
 }
 
-/// One line: the gutter (line number, flag edge), the cells, then a soft
-/// rule. A click selects it.
+/// One line, `(row_idx, r)` of the table: the gutter (line number, flag
+/// edge), the cells, then a soft rule. A click selects it.
 fn table_line<'a>(
     preview: &BomPreviewState,
-    r: &BomRow,
-    row_idx: usize,
+    (row_idx, r): (usize, &BomRow),
     line_no: usize,
     widths: &[f32],
     table_width: f32,
     tokens: &ThemeTokens,
+    i18n: &signex_i18n::I18n,
 ) -> Element<'a, Message> {
+    use signex_i18n::ids;
     let res = resolve(tokens);
-    let ink = ti(tokens.text);
+    let selected = preview.selected_row == Some(row_idx);
+    // The selected line is on the `selected` fill: its text takes the
+    // `selected` inks.
+    let (ink, faint) = if selected {
+        (res.selected_ink, res.selected_ink_muted)
+    } else {
+        (ti(tokens.text), res.ink4)
+    };
     let mono = super::super::graphite::mono();
     let flag = preview.row_flags.get(row_idx).copied().flatten();
     let edge = flag_ink(tokens, flag);
@@ -464,7 +485,17 @@ fn table_line<'a>(
         text(raw(line_no.to_string()))
             .size(TS.caption)
             .font(mono)
-            .color(edge.unwrap_or(res.ink4)),
+            // A flagged line's number keeps its flag colour where it reads at
+            // 4.5:1 on the selected fill, else the `selected` ink.
+            .color(match (edge, selected) {
+                (Some(flag), true) => crate::styles::tokens::status_on_selected(
+                    flag,
+                    tokens,
+                    crate::styles::tokens::MIN_TEXT_CONTRAST,
+                ),
+                (Some(flag), false) => flag,
+                (None, _) => faint,
+            }),
     )
     .width(Length::Fill)
     .height(Length::Fill)
@@ -489,12 +520,14 @@ fn table_line<'a>(
     for (idx, c) in preview.options.columns.iter().enumerate() {
         let value = column_value(c, r);
         // An empty cell reads as a muted dash, as drawn.
-        let face = if value.is_empty() {
+        let face = if parts_differ(c, r) {
+            text(i18n.message(ids::BOM_COMPUTED_DIFFERS, &[])).color(faint)
+        } else if value.is_empty() {
             // raw: a dash glyph for "nothing here", not language.
-            text(raw("\u{2014}")).color(res.ink4)
+            text(raw("\u{2014}")).color(faint)
         } else {
             let colour = if matches!(c, BomColumn::Stock) {
-                res.ink4
+                faint
             } else {
                 ink
             };
@@ -532,7 +565,7 @@ fn table_line<'a>(
     ]
     .width(Length::Fixed(table_width));
 
-    let rest = line_fill(tokens, flag, preview.selected_row == Some(row_idx));
+    let rest = line_fill(tokens, flag, selected);
     let hover = ti(tokens.hover);
     button(content)
         .padding(0)

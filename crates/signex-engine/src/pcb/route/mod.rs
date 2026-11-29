@@ -8,8 +8,10 @@
 //! Differential pairs and buses route side by side (`bus`, `pair`).
 
 mod bus;
+mod cover;
 mod ends;
 mod pair;
+mod pair_tracks;
 mod tune;
 
 use pcb_geom::route::{
@@ -26,12 +28,15 @@ use super::command::BoardCommand;
 use super::draw::TrackStyle;
 use super::items::BoardItem;
 
-pub use bus::{BusMember, BusStyle, bus_start, bus_tracks, nearest_net_point, route_bus_leg};
+pub use bus::{
+    BusMember, BusStyle, bus_draft, bus_start, bus_tracks, nearest_net_point, route_bus_leg,
+};
 pub use ends::{
     PadAt, PadEnd, copper_under, end_via, join_pads, pad_end, start_on_copper, via_fits,
     via_pad_end,
 };
-pub use pair::{PairNets, PairTuned, diff_pair_of, pair_width_gap, tune_pair};
+pub use pair::{PairNets, PairTuned, diff_pair_of, pair_name, pair_width_gap, tune_pair};
+pub use pair_tracks::{coupled_partner, shared_gap_mm, with_partners};
 pub use tune::{Meander, NetsTuned, TuneRefusal, tune_length, tune_net, tune_nets};
 
 /// Lattice points one clicked leg's search may expand.
@@ -65,6 +70,25 @@ impl RouteMode {
             Self::Shove => Self::Walkaround,
         }
     }
+
+    /// Every mode, in [`Self::next`] order.
+    pub const ALL: [Self; 2] = [Self::Walkaround, Self::Shove];
+
+    /// The mode's name for an agent or the CLI (`route_options`, #2719).
+    pub const fn token(self) -> &'static str {
+        match self {
+            Self::Walkaround => "walkaround",
+            Self::Shove => "push_and_shove",
+        }
+    }
+
+    /// The mode named `token` ([`Self::token`]), any case.
+    pub fn from_token(token: &str) -> Option<Self> {
+        let token = token.trim();
+        Self::ALL
+            .into_iter()
+            .find(|m| m.token().eq_ignore_ascii_case(token))
+    }
 }
 
 /// What a leg is routed by.
@@ -93,7 +117,7 @@ pub enum RouteRefusal {
     ViaBlocked,
     #[error("a point or the width is not a length the board geometry can hold")]
     Unrepresentable,
-    #[error("a track the route pushed was changed or removed since")]
+    #[error("a track the route pushed or runs along was changed or removed since")]
     BoardChanged,
     #[error("a corner turns too sharply for the tracks to follow it side by side")]
     TooSharp,
@@ -108,6 +132,9 @@ pub struct RoutedLeg {
     pub shoved: Vec<Segment>,
     /// The pushed tracks as the board held them before the route.
     pub shoved_from: Vec<Segment>,
+    /// The board's same-net tracks the leg's tracks were trimmed against
+    /// (#2492), as the board held them.
+    pub covers: Vec<Segment>,
 }
 
 /// The legs of a route not yet on the board.
@@ -121,6 +148,9 @@ pub struct RouteDraft {
     /// them: a board that no longer holds one as it was has been edited
     /// under the route ([`draft_fits`]).
     pub shoved_from: Vec<Segment>,
+    /// Board tracks the route runs along and so leaves out (#2492), as the
+    /// board held them: one gone or changed leaves a gap ([`draft_fits`]).
+    pub covers: Vec<Segment>,
 }
 
 impl RouteDraft {
@@ -142,6 +172,11 @@ impl RouteDraft {
         for was in leg.shoved_from {
             if !self.shoved_from.iter().any(|held| held.uuid == was.uuid) {
                 self.shoved_from.push(was);
+            }
+        }
+        for cover in leg.covers {
+            if !self.covers.iter().any(|held| held.uuid == cover.uuid) {
+                self.covers.push(cover);
             }
         }
     }
@@ -212,7 +247,8 @@ pub fn route_leg(
         style,
         via,
     } = leg;
-    let working = draft.applied_to(board);
+    let leg_ends = [(from, style.net), (to, style.net)];
+    let working = ends::with_joined_ends(draft.applied_to(board), leg_ends);
     let world = RouteWorld::with_reach(&working, rules.clearance, rules.reach);
     let (a, b) = (nm(from)?, nm(to)?);
     let width =
@@ -259,7 +295,7 @@ pub fn route_leg(
         p if p == b => to,
         p => p.to_mm(),
     };
-    let tracks = path
+    let routed: Vec<Segment> = path
         .windows(2)
         .map(|leg| Segment {
             uuid: ids(),
@@ -273,6 +309,18 @@ pub fn route_leg(
             locked: false,
         })
         .collect();
+    // Same-net copper is no obstacle to the search, so a leg can run along
+    // a track of its net: lay only what that copper does not cover (#2492).
+    let mut tracks: Vec<Segment> = Vec::with_capacity(routed.len());
+    let mut covers: Vec<Segment> = Vec::new();
+    for track in routed {
+        let pieces = {
+            let left = cover::uncovered(track, working.segments.iter().chain(&tracks), &mut ids);
+            cover::hold_board_covers(&mut covers, board, &left.covers);
+            left.pieces
+        };
+        tracks.extend(pieces);
+    }
     let shoved: Vec<Segment> = pushed
         .into_iter()
         .filter_map(|p| moved_track(&working, p))
@@ -287,14 +335,16 @@ pub fn route_leg(
         via,
         shoved,
         shoved_from,
+        covers,
     })
 }
 
 /// Whether `draft` still lands legally on `board`, which may have changed
 /// since the draft was routed (an undo, an edit from another window or
 /// panel): every track it pushed is on the board as it was before the
-/// push, and its tracks, vias and pushed tracks keep the clearance from
-/// other nets' copper and stay out of keepouts that forbid them.
+/// push, every track it runs along is on the board as it was (#2492), and
+/// its tracks, vias and pushed tracks keep the clearance from other nets'
+/// copper and stay out of keepouts that forbid them.
 pub fn draft_fits(
     board: &PcbBoard,
     draft: &RouteDraft,
@@ -305,6 +355,7 @@ pub fn draft_fits(
     let unchanged = draft
         .shoved_from
         .iter()
+        .chain(&draft.covers)
         .all(|was| on_board(was.uuid) == Some(was));
     let present = draft
         .shoved
@@ -313,7 +364,11 @@ pub fn draft_fits(
     if !unchanged || !present {
         return Err(RouteRefusal::BoardChanged);
     }
-    let working = draft.applied_to(board);
+    let track_ends = draft
+        .tracks
+        .iter()
+        .flat_map(|t| [(t.start, t.net), (t.end, t.net)]);
+    let working = ends::with_joined_ends(draft.applied_to(board), track_ends);
     let world = RouteWorld::with_reach(&working, clearance, reach);
     let crowded = draft
         .tracks
@@ -390,11 +445,15 @@ fn lattice_step(grid_mm: f64, a: PointNm, b: PointNm) -> i64 {
 #[cfg(test)]
 mod bus_tests;
 #[cfg(test)]
+mod cover_tests;
+#[cfg(test)]
 mod ends_tests;
 #[cfg(test)]
 mod fit_tests;
 #[cfg(test)]
 mod pair_tests;
+#[cfg(test)]
+mod pair_track_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
