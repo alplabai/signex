@@ -612,6 +612,38 @@ fn the_number_mask_explains_numbers_and_places_under_the_field() {
     );
 }
 
+/// The texts the pattern form of `ctx` lays out, isolation marks dropped.
+fn pattern_form_texts(ctx: &FootprintEditorPanelContext, source: SketchEntityId) -> Vec<String> {
+    let tokens = theme_tokens(ThemeId::GraphiteLight);
+    let palette = PanelPalette::from_tokens(&tokens);
+    let collapsed = CollapsedSections::default();
+    let i18n = signex_i18n::I18n::en_us();
+    let form = view_role_subform(ctx, source, palette, &tokens, &collapsed, &i18n)
+        .expect("a pattern form");
+    crate::layout_probe::lay_out_texts(form, iced::Size::new(260.0, 4000.0))
+        .into_iter()
+        .map(|t| t.text.replace(['\u{2068}', '\u{2069}'], ""))
+        .collect()
+}
+
+/// #3280: under Close up a Suppressed chip names its pad by the place the
+/// Numbering Mask writes, so the two agree; under Skip it keeps "No. N".
+#[test]
+fn the_suppressed_chips_show_places_under_close_up_and_numbers_under_skip() {
+    use signex_sketch::array::SuppressedPads;
+    let (ctx, source) = line_ctx(SuppressedPads::CloseUp);
+    let texts = pattern_form_texts(&ctx, source);
+    for chip in ["c6 ✕", "c7 ✕"] {
+        assert!(texts.iter().any(|t| t == chip), "{chip} in {texts:#?}");
+    }
+    assert!(!texts.iter().any(|t| t.starts_with("No. ")), "{texts:#?}");
+    let (ctx, source) = line_ctx(SuppressedPads::Skip);
+    let texts = pattern_form_texts(&ctx, source);
+    for chip in ["No. 6 ✕", "No. 7 ✕"] {
+        assert!(texts.iter().any(|t| t == chip), "{chip} in {texts:#?}");
+    }
+}
+
 #[test]
 fn a_count_that_does_not_evaluate_draws_the_source_only() {
     let ctx = grid_ctx_with(NumberingScheme::default(), "missing_parameter", None);

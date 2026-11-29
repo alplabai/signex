@@ -501,6 +501,7 @@ define_ids! {
     EDITORS_ROLE_PATTERN_SUPPRESSED = "editors-role-pattern-suppressed";
     EDITORS_ROLE_PATTERN_SUPPRESSED_CHIP_CELL = "editors-role-pattern-suppressed-chip-cell";
     EDITORS_ROLE_PATTERN_SUPPRESSED_CHIP_NUMBER = "editors-role-pattern-suppressed-chip-number";
+    EDITORS_ROLE_PATTERN_SUPPRESSED_CHIP_PLACE = "editors-role-pattern-suppressed-chip-place";
     EDITORS_ROLE_PATTERN_PIN_HINT = "editors-role-pattern-pin-hint";
     EDITORS_ROLE_PATTERN_SUPPRESSED_PADS = "editors-role-pattern-suppressed-pads";
     EDITORS_ROLE_PATTERN_SUPPRESSED_SKIP = "editors-role-pattern-suppressed-skip";

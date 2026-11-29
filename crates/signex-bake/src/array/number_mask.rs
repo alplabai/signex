@@ -148,11 +148,26 @@ impl NumberMask<'_> {
         };
         all.iter()
             .filter(|c| self.suppressed.contains(&cell_of(c)))
-            .map(|c| match self.mode {
-                SuppressedPads::Skip => c.number.clone(),
-                SuppressedPads::CloseUp => self.place_text(all, c),
-            })
+            .map(|c| self.written_of(all, c))
             .collect()
+    }
+
+    /// What the mask writes for instance `cell`, as [`Self::shown`] does:
+    /// its number under Skip, its place under Close up. `None` when the
+    /// instances are not known or `cell` is not one of them.
+    pub fn written(&self, cell: (u32, u32)) -> Option<String> {
+        let ArrayPreview::Instances(all) = self.preview else {
+            return None;
+        };
+        let c = all.iter().find(|c| cell_of(c) == cell)?;
+        Some(self.written_of(all, c))
+    }
+
+    fn written_of(&self, all: &[InstancePreview], c: &InstancePreview) -> String {
+        match self.mode {
+            SuppressedPads::Skip => c.number.clone(),
+            SuppressedPads::CloseUp => self.place_text(all, c),
+        }
     }
 
     /// `c` written by its place. A `c8` that is also a pad number of the

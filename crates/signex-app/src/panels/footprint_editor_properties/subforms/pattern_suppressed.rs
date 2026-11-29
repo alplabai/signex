@@ -1,6 +1,7 @@
 //! The suppressed instances of a pattern as chips, and the pin hint (mockup
 //! row 221). A chip names the instance by row and column (a line or a ring
-//! by its pad number); clicking it restores the instance.
+//! by its pad number), or under Close up by the place the Numbering Mask
+//! writes (#3280); clicking it restores the instance.
 
 use iced::widget::{Column, Row};
 use iced::{Element, Length, Theme, Widget as _};
@@ -11,7 +12,7 @@ use signex_widgets::{button, text};
 
 use super::super::super::{ArraySummary, PanelMsg, form_look};
 use super::helpers::{SP, Segment, TS, field_row, ghost_action, note, segmented};
-use super::pattern::{PatternKind, kind_of, suppressed_cells};
+use super::pattern::{PatternKind, kind_of, number_mask, suppressed_cells};
 
 /// The most instances the two side-by-side previews write out.
 const MAX_PREVIEW_INSTANCES: usize = 64;
@@ -19,8 +20,20 @@ const MAX_PREVIEW_INSTANCES: usize = 64;
 /// Chips on one line of the Suppressed row.
 const CHIPS_PER_LINE: usize = 3;
 
-/// The chip's text: "R2 C3" on a grid, "No. 6" on a line or a ring.
+/// The chip's text: under Close up the place the Numbering Mask writes
+/// ("c8", "r2c3"; #3280), so the chip and the field never disagree; under
+/// Skip "R2 C3" on a grid, "No. 6" on a line or a ring.
 fn chip_label(pattern: &ArraySummary, (i, j): (u32, u32), i18n: &I18n) -> Localized {
+    if pattern.suppressed_pads == SuppressedPads::CloseUp {
+        let suppressed = suppressed_cells(pattern);
+        if let Some(place) = number_mask(pattern, &suppressed).written((i, j)) {
+            return t!(
+                i18n,
+                ids::EDITORS_ROLE_PATTERN_SUPPRESSED_CHIP_PLACE,
+                "place" => place.as_str()
+            );
+        }
+    }
     if kind_of(pattern) == PatternKind::Grid {
         return t!(
             i18n,

@@ -1186,6 +1186,8 @@ editors-role-pattern-number-mask-source-place = { $place } is the source pad and
 editors-role-pattern-suppressed = Suppressed
 editors-role-pattern-suppressed-chip-cell = R{ $row } C{ $col } ✕
 editors-role-pattern-suppressed-chip-number = No. { $number } ✕
+# Under Close up (#3280): the place the Numbering Mask writes, c8 or r2c3.
+editors-role-pattern-suppressed-chip-place = { $place } ✕
 editors-role-pattern-pin-hint = Pad numbers map to symbol pins by number.
 # What the numbering does with suppressed instances, and the two previews of it (mockup row 221).
 editors-role-pattern-suppressed-pads = Suppressed pads

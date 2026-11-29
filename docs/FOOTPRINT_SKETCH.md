@@ -1024,7 +1024,9 @@ mask's dropped ones kept dropped), so the text means the same after it is
 applied and typing a number of more than one digit is not cut short. An
 entry that is a pad number of the pattern is read as a number first. A place
 outside the pattern or at the source is refused like an unknown number. A
-line under the field says what a number and a place are.
+line under the field says what a number and a place are. Under Close up the
+Suppressed chips name their pads by the same place (`NumberMask::written`),
+so the chips and the field never disagree; under Skip they keep "No. N".
 
 ## Reference dimensions in the file
 
