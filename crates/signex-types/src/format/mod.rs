@@ -440,15 +440,10 @@ pub trait SnxTable: Sized {
 // .snxsch — schematic file
 // ---------------------------------------------------------------------------
 
-/// On-disk representation of a `.snxsch` file.
-///
-/// Internally constructed from a [`SchematicSheet`] via
-/// [`SnxSchematic::new`] (which decomposes the sheet into bulk TSV
-/// rows + an extras-TOML auxiliary table that captures every field
-/// the row schema doesn't cover) and rebuilt via [`SnxSchematic::parse`]
-/// (which round-trips back to a fully-populated [`SchematicSheet`]).
-///
-/// Callers that just want the in-memory sheet read `self.sheet`.
+/// On-disk representation of a `.snxsch` file: built from a
+/// [`SchematicSheet`] by [`SnxSchematic::new`] (bulk TSV rows plus an extras
+/// table for every field the rows lack) and read back whole by
+/// [`SnxSchematic::parse`]. Callers that want the sheet read `self.sheet`.
 #[derive(Debug, Clone)]
 pub struct SnxSchematic {
     pub format: String,
