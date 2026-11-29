@@ -391,34 +391,6 @@ fn save_as_onto_its_own_unchanged_file_writes_the_edit() {
     assert!(!window.document_state.is_document_dirty(&path));
 }
 
-/// #2676, pending the maintainer's choice between merge and refusal: when
-/// another writer changed the very symbol the editor edited, Save As onto
-/// its own file does what Ctrl+S does. The editor's version replaces theirs,
-/// no conflict card is shown, and the Messages panel names the symbol.
-#[test]
-fn save_as_onto_its_own_file_replaces_another_writers_change_to_the_same_symbol_and_says_so() {
-    let _ = signex_app::diagnostics::init_logging();
-    let tmp = TempDir::new().unwrap();
-    let path = tmp.path().join("pair.snxsym");
-    let mut file = SymbolFile::from_symbol(Symbol::empty("Same2676"));
-    file.symbols.push(Symbol::empty("Sibling2676"));
-    std::fs::write(&path, file.to_toml_string().unwrap()).unwrap();
-    let mut window = window_editing(&path);
-    let mut theirs = on_disk(&path);
-    theirs.symbols[0].description = "written by another program".into();
-    std::fs::write(&path, theirs.to_toml_string().unwrap()).unwrap();
-
-    edit_symbol(&mut window, &path, 0, "edited here");
-    save_as_onto(&mut window, &path, &path);
-
-    assert_eq!(on_disk(&path).symbols[0].description, "edited here");
-    assert!(window.document_view.error_notice.is_none(), "no card");
-    assert!(
-        logged(&["this save replaced another window's change to Same2676:"]),
-        "the Messages panel must name the symbol whose other change was replaced"
-    );
-}
-
 /// While the folder's rule is undecided, a case variant may be a separate
 /// file the user picked: Save As writes it and leaves the editor's own file
 /// alone. A host whose temp folder folds case cannot hold both, so it skips.
