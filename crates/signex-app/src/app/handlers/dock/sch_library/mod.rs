@@ -656,13 +656,18 @@ impl Signex {
             PanelMsg::FpEditorSetSnappingMode(mode) => {
                 self.handle_fp_editor_set_snapping_mode(mode)
             }
-            PanelMsg::FpEditorGridManagerAdd => self.handle_fp_editor_grid_manager_add(),
-            PanelMsg::FpEditorGridManagerProperties => {
-                follow = self.handle_fp_editor_grid_manager_properties();
-                true
+            PanelMsg::FpEditorGrid(grid) => {
+                use crate::panels::FpGridMsg;
+                match grid {
+                    FpGridMsg::Added => self.handle_fp_editor_grid_manager_add(),
+                    FpGridMsg::PropertiesOpened => {
+                        follow = self.handle_fp_editor_grid_manager_properties();
+                        true
+                    }
+                    FpGridMsg::Deleted => self.handle_fp_editor_grid_manager_delete(),
+                    FpGridMsg::ActiveSet(idx) => self.handle_fp_editor_grid_set_active(idx),
+                }
             }
-            PanelMsg::FpEditorGridManagerDelete => self.handle_fp_editor_grid_manager_delete(),
-            PanelMsg::FpEditorGridSetActive(idx) => self.handle_fp_editor_grid_set_active(idx),
             PanelMsg::FpEditorGuideManagerAdd => self.handle_fp_editor_guide_manager_add(),
             PanelMsg::FpEditorGuideAddVertical => self.handle_fp_editor_guide_add_vertical(),
             PanelMsg::FpEditorGuideAddHorizontal => self.handle_fp_editor_guide_add_horizontal(),

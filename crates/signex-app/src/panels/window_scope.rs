@@ -245,10 +245,7 @@ impl PanelMsg {
             | Self::FpEditorOpenSelectionFilterCustom { .. }
             | Self::FpEditorSetSnapSubTab { .. }
             | Self::FpEditorSetSnappingMode { .. }
-            | Self::FpEditorGridManagerAdd { .. }
-            | Self::FpEditorGridManagerProperties { .. }
-            | Self::FpEditorGridManagerDelete { .. }
-            | Self::FpEditorGridSetActive { .. }
+            | Self::FpEditorGrid { .. }
             | Self::FpEditorSetSilkText { .. }
             | Self::FpEditorDeleteSelectedSilk { .. }
             | Self::FpEditorGuideManagerAdd { .. }

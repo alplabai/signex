@@ -8,7 +8,7 @@ use iced::{Element, Length, Widget as _};
 use signex_i18n::{UserText, ids, t};
 use signex_widgets::{checkbox, raw, text, text_input};
 
-use super::super::PanelMsg;
+use super::super::{FpGridMsg, PanelMsg};
 use super::body::{Ctx, caption, fields, ghost, is_open, rule, section};
 use super::illustration::linked_field;
 use crate::library::editor::footprint::{GridDef, GridDisplay};
@@ -65,7 +65,7 @@ fn grid_row<'a>(cx: Ctx<'a, '_>, idx: usize, grid: &'a GridDef) -> Element<'a, P
         resolve(tokens).ink4
     };
     let check = checkbox(is_active)
-        .on_toggle(move |_| PanelMsg::FpEditorGridSetActive(idx))
+        .on_toggle(move |_| PanelMsg::FpEditorGrid(FpGridMsg::ActiveSet(idx)))
         .size(TS.body)
         .spacing(0)
         .style(form_look::checkbox_style)
@@ -104,7 +104,7 @@ pub(super) fn view_grid_manager<'a>(
     } = cx;
     let add = ghost(
         t!(i18n, ids::EDITORS_FP_PROPS_GRID_ADD),
-        Some(PanelMsg::FpEditorGridManagerAdd),
+        Some(PanelMsg::FpEditorGrid(FpGridMsg::Added)),
         tokens,
     );
     let title = t!(i18n, ids::EDITORS_FP_PROPS_SECTION_GRIDS);
@@ -132,13 +132,13 @@ pub(super) fn view_grid_manager<'a>(
         col = col.push(grid_row(cx, idx, grid));
     }
     // Delete keeps one grid: the editor always snaps to an active one.
-    let delete = (fp.grids.len() > 1).then_some(PanelMsg::FpEditorGridManagerDelete);
+    let delete = (fp.grids.len() > 1).then_some(PanelMsg::FpEditorGrid(FpGridMsg::Deleted));
     let actions = Row::new()
         .spacing(SP.s)
         .push(Space::new().width(Length::Fill).boxed())
         .push(ghost(
             t!(i18n, ids::EDITORS_FP_PROPS_GRID_PROPERTIES),
-            Some(PanelMsg::FpEditorGridManagerProperties),
+            Some(PanelMsg::FpEditorGrid(FpGridMsg::PropertiesOpened)),
             tokens,
         ))
         .push(ghost(

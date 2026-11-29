@@ -587,20 +587,8 @@ pub enum PanelMsg {
     FpEditorSetSnapSubTab(crate::library::editor::footprint::state::SnapSubTab),
     /// v0.18.13 — Snapping mode 3-state toggle.
     FpEditorSetSnappingMode(crate::library::editor::footprint::state::SnappingMode),
-    /// v0.18.13 — `Add` button on the Grid Manager table (placeholder
-    /// for multi-grid CRUD, not built yet). Dispatch logs a warn for
-    /// now.
-    FpEditorGridManagerAdd,
-    /// v0.18.13 — `Properties` button on the Grid Manager row;
-    /// reuses the Ctrl+G Cartesian Grid Editor modal.
-    FpEditorGridManagerProperties,
-    /// v0.18.13 — `Delete` button on the Grid Manager row
-    /// (placeholder until multi-grid CRUD lands).
-    FpEditorGridManagerDelete,
-    /// v0.18.21 — Activate the row at the given index. Mirrors the
-    /// row's step / display style / multiplier onto `snap_options` so
-    /// the canvas + snap logic switch to the new grid.
-    FpEditorGridSetActive(usize),
+    /// The footprint editor's Grid Manager table.
+    FpEditorGrid(super::FpGridMsg),
     /// v0.18.24 — Edit the `content` field of a selected silk-front
     /// `FpGraphicKind::Text { content, .. }` entry. The dispatcher
     /// finds `editor.state.selected_silk_f` and mutates the matching
