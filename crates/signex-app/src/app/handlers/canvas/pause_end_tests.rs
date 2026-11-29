@@ -361,3 +361,72 @@ fn a_reload_ends_an_unpaused_dimension_on_that_sheet_only() {
         assert_eq!(state.annotation_points_window(), None);
     }
 }
+
+/// Sheet A in main and B undocked, with `tool` (a curve tool) armed and its
+/// first point down, unpaused, in main or in B's window. Returns the sheet
+/// the point is on and another one.
+fn unpaused_curve(tool: Tool, in_window: bool) -> (Paused, PathBuf, PathBuf) {
+    let (mut app, paths) = app_on_sheet_a(&["b.snxsch", "c.snxsch"]);
+    app.interaction_state.current_tool = tool;
+    let window = undocked_over(&mut app, &paths[1]);
+    let _ = app.run_in_window(window, true, |_| iced::Task::none());
+    if in_window {
+        click_in(&mut app, window, FROM);
+    } else {
+        click(&mut app, FROM);
+    }
+    assert_eq!(held_points(&app), 1, "{tool:?}: the first point is held");
+    assert!(app.interaction_state.placement_pause.is_none());
+    let (own, other) = if in_window {
+        (paths[1].clone(), paths[0].clone())
+    } else {
+        (paths[0].clone(), paths[1].clone())
+    };
+    let paused = Paused {
+        app,
+        paths,
+        window,
+        in_window,
+    };
+    (paused, own, other)
+}
+
+/// Caner, DECISIONS 2026-11-29: a reload of the sheet an unpaused curve is
+/// drawn on ends it, as it ends a dimension or Bezier there (#2842); its
+/// preview goes and the tool stays armed. A reload of another sheet keeps it.
+fn a_reload_ends_an_unpaused_curve_on_that_sheet_only(tool: Tool) {
+    for in_window in [false, true] {
+        let (mut p, own, other) = unpaused_curve(tool, in_window);
+        p.reload(&other);
+        assert_eq!(held_points(&p.app), 1, "{tool:?}: another sheet, {in_window}");
+        p.reload(&own);
+        assert_eq!(held_points(&p.app), 0, "{tool:?}: its sheet, {in_window}");
+        let state = &p.app.interaction_state;
+        assert_eq!(state.current_tool, tool, "still armed");
+        assert_eq!(state.held_points_window(), None, "{tool:?}");
+        let canvas = if in_window {
+            &state.canvases[&p.window]
+        } else {
+            &state.canvas
+        };
+        assert!(
+            canvas.annotation_draft.is_none(),
+            "{tool:?}: its preview goes, in_window {in_window}"
+        );
+    }
+}
+
+#[test]
+fn a_reload_ends_an_unpaused_ellipse_on_that_sheet_only() {
+    a_reload_ends_an_unpaused_curve_on_that_sheet_only(Tool::Ellipse);
+}
+
+#[test]
+fn a_reload_ends_an_unpaused_elliptical_arc_on_that_sheet_only() {
+    a_reload_ends_an_unpaused_curve_on_that_sheet_only(Tool::EllipticalArc);
+}
+
+#[test]
+fn a_reload_ends_an_unpaused_round_rectangle_on_that_sheet_only() {
+    a_reload_ends_an_unpaused_curve_on_that_sheet_only(Tool::RoundRectangle);
+}

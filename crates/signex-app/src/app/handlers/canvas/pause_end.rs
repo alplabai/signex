@@ -1,7 +1,8 @@
 //! A paused placement ends when its sheet is read again (mockup row 157): the
 //! clicked points go, the canvas unfreezes and the tool stays armed. What was
-//! typed for the next placement stays. An unpaused dimension or Bezier on
-//! that sheet ends too: its points may no longer fit the content (#2842).
+//! typed for the next placement stays. An unpaused dimension, Bezier or curve
+//! on that sheet ends too: its points may no longer fit the content (#2842;
+//! curves: DECISIONS 2026-11-29).
 
 use std::path::{Path, PathBuf};
 
@@ -24,8 +25,8 @@ impl Signex {
         }
     }
 
-    /// End the sheet pause, or else the unpaused dimension or Bezier under
-    /// way, when `is_changed` says its sheet was read again.
+    /// End the sheet pause, or else the unpaused dimension, Bezier or curve
+    /// under way, when `is_changed` says its sheet was read again.
     pub(crate) fn end_pause_on_sheet(
         &mut self,
         is_changed: impl Fn(&Path) -> bool,
@@ -63,11 +64,11 @@ impl Signex {
         Task::batch([window_form, released])
     }
 
-    /// The unpaused dimension or Bezier under way ends when its sheet was
-    /// read again; the tool stays armed and what was typed for the next one
-    /// stays.
+    /// The unpaused dimension, Bezier or curve under way (its held points,
+    /// `held_points_window`) ends when its sheet was read again; the tool
+    /// stays armed and what was typed for the next one stays.
     fn end_points_on_sheet(&mut self, is_changed: impl Fn(&Path) -> bool) -> Task<Message> {
-        let Some(window) = self.interaction_state.annotation_points_window() else {
+        let Some(window) = self.interaction_state.held_points_window() else {
             return Task::none();
         };
         let path = self.sheet_of_window(window);
