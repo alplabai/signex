@@ -8,22 +8,44 @@
 //! the repair itself is not an edit and does not mark the document dirty.
 
 use std::collections::HashMap;
+use std::path::PathBuf;
 
 use signex_types::document_id::DocumentId;
 
-use super::entries::DocumentEntry;
-use crate::app::Signex;
+use super::entries::{DocumentEntry, DocumentKind};
 use crate::app::document::DocumentKey;
 use crate::app::state::scope::path_key_with;
+use crate::app::{Signex, TabKind};
+
+/// Where a repaired id is stored: the document a key names, or an open
+/// block diagram, which its own slice holds by path and has no key.
+enum Held {
+    Keyed(DocumentKey),
+    BlockDiagram(PathBuf),
+}
+
+impl Held {
+    /// What `entry` is held as; `None` for a document only referenced.
+    fn of(entry: &DocumentEntry) -> Option<Self> {
+        match (&entry.key, &entry.path) {
+            (Some(key), _) => Some(Self::Keyed(key.clone())),
+            (None, Some(path)) if entry.kind == DocumentKind::BlockDiagram => {
+                Some(Self::BlockDiagram(path.clone()))
+            }
+            (None, _) => None,
+        }
+    }
+}
 
 impl Signex {
     /// Make every loaded document's id present and unique. Returns the
-    /// documents that were given a new id.
+    /// keyed documents that were given a new id; a repaired block diagram
+    /// (#3053) is not listed, since it has no key.
     pub(crate) fn reconcile_document_ids(&mut self) -> Vec<DocumentKey> {
         let mut held: Vec<DocumentEntry> = self
             .all_document_entries()
             .into_iter()
-            .filter(|entry| entry.key.is_some() && entry.loaded)
+            .filter(|entry| entry.loaded && Held::of(entry).is_some())
             .collect();
         // Documents are first seen in tab order, then whatever is held with
         // no tab (a parked draft, a project), so the order a copy was opened
@@ -33,6 +55,14 @@ impl Signex {
             .tabs
             .iter()
             .filter_map(DocumentKey::of)
+            .collect();
+        // A block diagram has no key (#3053): diagrams come after every
+        // keyed document, in the order of their tabs, then the ones held
+        // with no tab.
+        let diagram_tabs: HashMap<PathBuf, usize> = (self.document_state.tabs.iter())
+            .filter(|tab| matches!(tab.kind, TabKind::BlockDiagram(_)))
+            .enumerate()
+            .map(|(order, tab)| (tab.path.clone(), order))
             .collect();
         let ids = &mut self.document_state.document_ids;
         ids.forget_unheld_orders(
@@ -46,17 +76,20 @@ impl Signex {
         {
             ids.seen_order(key);
         }
-        held.sort_by_key(|entry| {
-            entry
-                .key
-                .as_ref()
-                .map_or(u64::MAX, |key| ids.seen_order(key))
+        held.sort_by_key(|entry| match &entry.key {
+            Some(key) => (ids.seen_order(key), 0),
+            None => (
+                u64::MAX,
+                (entry.path.as_ref())
+                    .and_then(|path| diagram_tabs.get(path).copied())
+                    .unwrap_or(usize::MAX),
+            ),
         });
         let mut first: HashMap<DocumentId, (String, Option<std::path::PathBuf>)> = HashMap::new();
         let mut repaired = Vec::new();
         let mut minted: Vec<(std::path::PathBuf, DocumentId)> = Vec::new();
         for entry in held {
-            let Some(key) = entry.key.clone() else {
+            let Some(target) = Held::of(&entry) else {
                 continue;
             };
             let label = entry
@@ -87,8 +120,7 @@ impl Signex {
                         "{label} has the same document id as {owner}; it was given a new id, \
                          which its next save writes"
                     ));
-                    self.give_new_id(&key, DocumentId::new());
-                    repaired.push(key);
+                    self.give_held_new_id(target, DocumentId::new(), &mut repaired);
                 }
                 None => {
                     // Two spellings of one file are one document: they get
@@ -109,12 +141,26 @@ impl Signex {
                     if let Some(path) = &entry.path {
                         minted.push((path.clone(), id));
                     }
-                    self.give_new_id(&key, id);
-                    repaired.push(key);
+                    self.give_held_new_id(target, id, &mut repaired);
                 }
             }
         }
         repaired
+    }
+
+    /// Store `id` in `target`; a keyed document joins `repaired`.
+    fn give_held_new_id(&mut self, target: Held, id: DocumentId, repaired: &mut Vec<DocumentKey>) {
+        match target {
+            Held::Keyed(key) => {
+                self.give_new_id(&key, id);
+                repaired.push(key);
+            }
+            Held::BlockDiagram(path) => {
+                if let Some(editor) = self.document_state.block_diagrams.editors.get_mut(&path) {
+                    editor.reassign_id(id);
+                }
+            }
+        }
     }
 
     /// Store `id` in the document `key` holds.

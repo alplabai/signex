@@ -92,7 +92,9 @@ impl Signex {
 
     /// Hold the diagram read from `path` unless one is held there already
     /// (a New of the same name, an earlier read), whose edits are kept. A
-    /// diagram taken from the file starts the file's disk baseline.
+    /// diagram taken from the file starts the file's disk baseline. A copied
+    /// file that repeats an open diagram's id is given a new one at once
+    /// (#3053); the diagram that was open first keeps it.
     pub(super) fn hold_read_diagram(&mut self, path: &Path, file: DiagramFile) {
         let editors = &mut self.document_state.block_diagrams.editors;
         if editors.contains_key(path) {
@@ -103,6 +105,7 @@ impl Signex {
         self.document_state
             .document_saves
             .set_baseline_from_read(path.to_path_buf(), file.hash);
+        self.reconcile_document_ids();
     }
 
     /// A read landed: open the tab, or say why the file did not open.
