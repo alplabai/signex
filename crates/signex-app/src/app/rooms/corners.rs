@@ -8,6 +8,7 @@
 
 use std::path::{Path, PathBuf};
 
+use pcb_geom::ItemRef;
 use signex_engine::pcb::rooms::corner_edit;
 use signex_i18n::{MessageId, ids};
 use signex_renderer::pcb::BoardObject;
@@ -53,9 +54,9 @@ impl CornerDrag {
 
 impl Signex {
     /// The board in view and its one selected room while it shows handles:
-    /// a polygon, unlocked, on the board the selection is for, with rooms
-    /// shown in the board view. A tool, Measure or a carry takes the
-    /// pointer, so none shows then.
+    /// a polygon, unlocked, on an editable board the selection is for, with
+    /// rooms shown in the board view and pickable by the selection filter.
+    /// A tool, Measure or a carry takes the pointer, so none shows then.
     fn room_with_handles(&self) -> Option<(PathBuf, Room)> {
         let busy = self.own_board_tool().is_some()
             || self.own_board_measure().is_some()
@@ -76,12 +77,16 @@ impl Signex {
             return None;
         }
         let id = super::shown_room(selection)?;
-        let room = self
-            .document_state
-            .pcb_board(&path)?
-            .rooms
-            .iter()
-            .find(|r| r.uuid == id)?;
+        // The Rooms chip of the selection filter off: rooms take no press.
+        if !self.ui_state.pcb_pick_filter.allows(ItemRef::Room(id)) {
+            return None;
+        }
+        let board = self.document_state.pcb_board(&path)?;
+        // A read-only board takes no edit (#2405).
+        if board.unknown.newer_minor_source.is_some() {
+            return None;
+        }
+        let room = board.rooms.iter().find(|r| r.uuid == id)?;
         let polygon = matches!(room.outline, RoomOutline::Polygon(_));
         (polygon && !room.locked).then(|| (path, room.clone()))
     }

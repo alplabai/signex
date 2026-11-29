@@ -293,6 +293,24 @@ fn the_menu_delete_of_a_selected_room_removes_only_the_room() {
     assert_eq!(rooms(&app), 0, "redo takes it again");
 }
 
+/// #2693: Delete is enabled for a selection of one unlocked room, and
+/// greyed for a locked one.
+#[test]
+fn delete_is_enabled_for_an_unlocked_room_and_greyed_for_a_locked_one() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, _path) = app_with_board(dir.path());
+    app.select_pcb_items(&[ItemRef::Room(id(ROOM))]);
+    assert!(app.pcb_targets(None).deletable, "an unlocked room");
+
+    let other = tempfile::tempdir().unwrap();
+    let mut app = app_workspace(&other.path().to_string_lossy(), &[]);
+    let mut locked = board();
+    locked.rooms[0].locked = true;
+    app.open_pcb_tab(other.path().join("board.snxpcb"), "board".into(), locked);
+    app.select_pcb_items(&[ItemRef::Room(id(ROOM))]);
+    assert!(!app.pcb_targets(None).deletable, "a locked room");
+}
+
 /// #2693: a locked room refuses the delete and the board is unchanged.
 #[test]
 fn a_locked_room_refuses_the_delete() {

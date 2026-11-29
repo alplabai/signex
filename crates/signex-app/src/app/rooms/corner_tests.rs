@@ -70,6 +70,8 @@ fn rig_with(board: PcbBoard) -> Rig {
     app.ui_state.pcb_snap.objects.clear();
     app.ui_state.pcb_snap.to_guides = false;
     app.ui_state.pcb_snap.to_axes = false;
+    // The exact drop points below are grid points; snap on, not by prefs.
+    app.ui_state.snap_enabled = true;
     app.select_pcb_items(&[ItemRef::Room(ROOM)]);
     app.refresh_pcb_highlight();
     let mut state = PcbCanvasState::default();
@@ -106,6 +108,12 @@ impl Rig {
     }
 
     fn send(&mut self, event: Event, pixel: iced::Point) {
+        self.sent(event, pixel);
+    }
+
+    /// Send `event` at `pixel`; the canvas message it published, if any,
+    /// after the app has handled it.
+    fn sent(&mut self, event: Event, pixel: iced::Point) -> Option<PcbCanvasMsg> {
         let cursor = mouse::Cursor::Available(pixel);
         let action = canvas::Program::update(
             &self.app.interaction_state.pcb_canvas,
@@ -114,9 +122,13 @@ impl Rig {
             BOUNDS,
             cursor,
         );
-        if let Some(message) = action.and_then(|action| action.into_inner().0) {
-            let _ = self.app.update(message);
-        }
+        let message = action.and_then(|action| action.into_inner().0)?;
+        let canvas_msg = match &message {
+            Message::PcbCanvas(msg) => Some(*msg),
+            _ => None,
+        };
+        let _ = self.app.update(message);
+        canvas_msg
     }
 
     /// Press at `from`, move to `to` past the drag threshold, release.
@@ -305,5 +317,73 @@ fn a_corner_drag_previews_the_room_and_esc_drops_it() {
     let release = mouse::Event::ButtonReleased(mouse::Button::Left);
     r.send(Event::Mouse(release), b);
     assert_eq!(r.corners(), triangle(), "nothing changed");
+    assert_eq!(r.undo_len(), 0);
+}
+
+/// A read-only board takes no edit, so its selected polygon room shows no
+/// handles and a double-click on a corner removes nothing.
+#[test]
+fn a_room_on_a_read_only_board_has_no_handles() {
+    let mut square = triangle();
+    square.insert(2, Point::new(32.0, 18.0));
+    let mut read_only = board(RoomOutline::Polygon(square.clone()), false);
+    read_only.unknown.newer_minor_source = Some("snxpcb/1.99".into());
+    let mut r = rig_with(read_only);
+    assert!(r.app.rooms_overlay().handles.is_empty());
+    r.double_click(Point::new(32.0, 18.0));
+    assert_eq!(r.corners(), square);
+    assert_eq!(r.undo_len(), 0);
+}
+
+/// With the selection filter's Rooms chip off, rooms take no press: no
+/// handles show and a drag from a corner reshapes nothing.
+#[test]
+fn the_rooms_chip_off_shows_no_handles() {
+    let mut r = rig();
+    r.app
+        .ui_state
+        .pcb_pick_filter
+        .toggle(pcb_geom::PickKind::Rooms);
+    r.app.refresh_pcb_highlight();
+    assert!(r.app.rooms_overlay().handles.is_empty());
+    r.drag(Point::new(20.0, 25.0), Point::new(22.0, 28.0));
+    assert_eq!(r.corners(), triangle());
+    assert_eq!(r.undo_len(), 0);
+}
+
+/// Rooms hidden in the View Options are not grabbed: a press inside one
+/// and a drag draw a box, never a drag of the room, and no handle shows.
+#[test]
+fn a_press_inside_a_hidden_room_starts_a_box() {
+    let mut r = rig();
+    let hide = crate::app::PcbViewMsg::ObjectVisibilitySet {
+        kind: Some(signex_renderer::pcb::BoardObject::Rooms),
+        visible: false,
+    };
+    let path = r.path.clone();
+    assert!(r.app.apply_pcb_view_event_at(&path, hide));
+    r.app.refresh_pcb_highlight();
+    assert!(r.app.rooms_overlay().handles.is_empty());
+    let (a, b) = (
+        r.pixel(Point::new(20.0, 12.0)),
+        r.pixel(Point::new(24.0, 16.0)),
+    );
+    r.send(Event::Mouse(mouse::Event::CursorMoved { position: a }), a);
+    r.send(
+        Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)),
+        a,
+    );
+    let moved = r.sent(Event::Mouse(mouse::Event::CursorMoved { position: b }), b);
+    assert!(
+        !matches!(moved, Some(PcbCanvasMsg::FootprintDragged { .. })),
+        "{moved:?}"
+    );
+    let release = mouse::Event::ButtonReleased(mouse::Button::Left);
+    let released = r.sent(Event::Mouse(release), b);
+    assert!(
+        matches!(released, Some(PcbCanvasMsg::BoxSelected { .. })),
+        "{released:?}"
+    );
+    assert_eq!(r.corners(), triangle());
     assert_eq!(r.undo_len(), 0);
 }

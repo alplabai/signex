@@ -74,7 +74,10 @@ corner filled; Esc drops the drag with nothing changed. A handle wins a press
 and a plain click over whatever lies under it, so the room stays selected. A
 corner that would land on the corner next to it is refused. A rectangle room
 has no handles: switch its Shape to Polygon first. Handles do not show while a
-tool, Measure or a Move is armed.
+tool, Measure or a Move is armed, on a read-only board, while the selection
+filter's Rooms chip is off, or while the View Options hide rooms. An undocked
+board window shows the handles of the room selected in it, and a drag there
+edits that window's board.
 
 ## Place ▸ Room
 
@@ -264,7 +267,8 @@ byte for byte, and removing the last room writes the lower token again
 
 The Rooms eye in the Layers panel's View Options, or `set_object_visible
 kind=rooms`, hides every room of the board view (#2693): they are not drawn,
-picked, boxed or grabbed, and All Objects counts them. It is a view setting
+picked, boxed or grabbed (a press inside one starts a box), a selected one
+shows no handles, and All Objects counts them. It is a view setting
 like the other kinds, kept per board in the preferences (`hidden_objects`),
 never in the `.snxpcb`. The selection filter's Rooms chip still turns only
 their picking on and off.
