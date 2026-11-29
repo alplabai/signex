@@ -1388,4 +1388,4 @@ editors-renumber-cancel = Cancel
 editors-renumber-apply = Apply
 editors-renumber-pins-ambiguous = { $count } parts use this footprint; pins not shown.
 editors-renumber-pins-no-part = No library part uses this footprint; pins not shown.
-editors-renumber-pins-unloaded = The part's symbol is not loaded; open the part to show pins.
+editors-renumber-pins-read-failed = The part's symbol could not be read; pins not shown.

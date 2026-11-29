@@ -2,34 +2,127 @@
 //! (#3286). A `.snxfpt` carries no symbol, so they are read, when the tool
 //! starts, off library state that is already loaded: the row the footprint
 //! editor was opened from, else the one row that binds the footprint, else
-//! nothing and a note. Nothing is read from disk here.
+//! nothing and a note. A symbol that is not loaded is read off the UI
+//! thread by the Component Preview's own resolver ([`SharedResolver`], behind
+//! the library's write order); nothing is read from disk in `update`.
 
 use std::collections::BTreeMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
-use signex_library::{BODY_ALTERNATE, ComponentRow, PinPadOverride, RowId, Symbol};
+use signex_library::{
+    BODY_ALTERNATE, ComponentRow, PinPadOverride, PrimitiveRef, RowId, Symbol,
+};
 use uuid::Uuid;
 
 use super::editor::footprint::{PinNames, PinsNote};
+use super::resolve::{ResolvedKind, report_read_failure};
+use super::shared_resolver::{OneShotCell, SharedResolver};
 use super::state::{EditorAddress, LibraryState};
-use crate::app::FootprintDocument;
+use crate::app::{FootprintDocument, Message};
 
 /// A library row that binds the footprint, and the pin map of that binding.
 struct Binding<'a> {
     address: EditorAddress,
+    symbol: Option<PrimitiveRef>,
     overrides: &'a [PinPadOverride],
 }
 
-/// Fill the running Renumber Pads session of `editor` with the pin names.
-pub(crate) fn fill_session(editor: &mut FootprintDocument, library: &LibraryState) {
-    let pins = pin_names(library, &editor.path, editor.primitive().uuid);
-    if let Some(session) = editor.state.renumber.as_mut() {
-        session.set_pin_names(pins);
+/// What [`resolve`] found: the pins, or a symbol that has to be read first.
+pub(crate) enum Resolution {
+    Ready(PinNames),
+    Read(SymbolRead),
+}
+
+/// A symbol to read for the pins of `address`'s binding.
+pub(crate) struct SymbolRead {
+    address: EditorAddress,
+    symbol: PrimitiveRef,
+    overrides: Vec<PinPadOverride>,
+}
+
+/// Fill the running Renumber Pads session of `editor` with the pin names. A
+/// symbol that is not loaded is read by the returned task; the column stays
+/// empty until its `RenumberSymbolRead` message lands.
+pub(crate) fn fill_session(
+    editor: &mut FootprintDocument,
+    library: &mut LibraryState,
+) -> iced::Task<Message> {
+    let resolution = resolve(library, &editor.path, editor.primitive().uuid);
+    let Some(session) = editor.state.renumber.as_mut() else {
+        return iced::Task::none();
+    };
+    match resolution {
+        Resolution::Ready(pins) => {
+            session.set_pin_names(pins);
+            iced::Task::none()
+        }
+        Resolution::Read(read) => {
+            session.set_pin_names(PinNames::default());
+            session.pins_reading = Some((read.address.clone(), read.symbol));
+            read_task(library, editor.path.clone(), read)
+        }
     }
 }
 
-/// The pin of each pad of the footprint `footprint`, opened at `path`.
-pub(crate) fn pin_names(library: &LibraryState, path: &Path, footprint: Uuid) -> PinNames {
+/// Read the symbol off the UI thread, as a Component Preview tab does.
+fn read_task(
+    library: &mut LibraryState,
+    path: PathBuf,
+    read: SymbolRead,
+) -> iced::Task<Message> {
+    let resolver = library.shared_resolver();
+    let turn = library.writes.read_turn(&read.address.library_path);
+    let SymbolRead {
+        address,
+        symbol,
+        overrides,
+    } = read;
+    let asked = address.clone();
+    iced::Task::perform(
+        async move {
+            let pins = tokio::task::spawn_blocking(move || {
+                turn.wait();
+                read_pins(&resolver, &symbol, &overrides)
+            })
+            .await
+            .ok();
+            OneShotCell::new(pins)
+        },
+        move |readout| {
+            Message::Library(super::LibraryMessage::RenumberSymbolRead {
+                path: path.clone(),
+                address: asked.clone(),
+                symbol,
+                readout,
+            })
+        },
+    )
+}
+
+/// The pins of a symbol read through `resolver`; safe on any thread.
+fn read_pins(
+    resolver: &SharedResolver,
+    symbol: &PrimitiveRef,
+    overrides: &[PinPadOverride],
+) -> PinNames {
+    let read = report_read_failure(
+        resolver.resolve_symbol(symbol),
+        ResolvedKind::Symbol,
+        symbol,
+        "renumber pads pin names",
+    );
+    match read {
+        Some(symbol) => PinNames {
+            by_pad: pins_by_pad(&symbol, overrides),
+            note: None,
+        },
+        None => PinNames::failed(),
+    }
+}
+
+/// The pin of each pad of the footprint `footprint`, opened at `path`, or the
+/// symbol read that would give them.
+pub(crate) fn resolve(library: &LibraryState, path: &Path, footprint: Uuid) -> Resolution {
     let bindings = bindings_of(library, footprint);
     let from_row = library
         .footprint_origins
@@ -44,24 +137,28 @@ pub(crate) fn pin_names(library: &LibraryState, path: &Path, footprint: Uuid) ->
             0 => PinsNote::NoPart,
             n => PinsNote::Ambiguous(n),
         };
-        return PinNames {
+        return Resolution::Ready(PinNames {
             by_pad: BTreeMap::new(),
             note: Some(note),
-        };
+        });
     };
-    match library
+    let loaded = library
         .editors
         .get(&binding.address)
-        .and_then(|editor| editor.gui.symbol.as_ref())
-    {
-        Some(symbol) => PinNames {
+        .and_then(|editor| editor.gui.symbol.as_ref());
+    if let Some(symbol) = loaded {
+        return Resolution::Ready(PinNames {
             by_pad: pins_by_pad(symbol, binding.overrides),
             note: None,
-        },
-        None => PinNames {
-            by_pad: BTreeMap::new(),
-            note: Some(PinsNote::SymbolNotLoaded),
-        },
+        });
+    }
+    match binding.symbol {
+        Some(symbol) => Resolution::Read(SymbolRead {
+            address: binding.address.clone(),
+            symbol,
+            overrides: binding.overrides.to_vec(),
+        }),
+        None => Resolution::Ready(PinNames::failed()),
     }
 }
 
@@ -78,6 +175,7 @@ fn bindings_of(library: &LibraryState, footprint: Uuid) -> Vec<Binding<'_>> {
                             table.clone(),
                             RowId::from_uuid(row.row_id),
                         ),
+                        symbol: (!row.is_symbol_unbound()).then_some(row.symbol_ref),
                         overrides,
                     });
                 }
@@ -135,12 +233,22 @@ mod tests {
 
     const LIB: Uuid = Uuid::from_u128(0x11);
     const FOOTPRINT: Uuid = Uuid::from_u128(0x77);
+    const SYMBOL: Uuid = Uuid::from_u128(0x55);
     const ROW_A: Uuid = Uuid::from_u128(0xa);
     const ROW_B: Uuid = Uuid::from_u128(0xb);
+
+    /// A resolution that needs no read.
+    fn pin_names(state: &LibraryState, path: &Path, footprint: Uuid) -> PinNames {
+        match resolve(state, path, footprint) {
+            Resolution::Ready(pins) => pins,
+            Resolution::Read(_) => panic!("a read was asked for"),
+        }
+    }
 
     fn row(row_id: Uuid, overrides: Vec<PinPadOverride>) -> ComponentRow {
         let mut row = crate::library::component_preview::test_row();
         row.row_id = row_id;
+        row.symbol_ref = PrimitiveRef::new(LIB, SYMBOL);
         row.footprint_ref = Some(PrimitiveRef::new(LIB, FOOTPRINT));
         row.pin_map_overrides = overrides;
         row
@@ -257,13 +365,118 @@ mod tests {
     }
 
     #[test]
-    fn a_binding_whose_symbol_is_not_loaded_or_no_binding_says_so() {
-        let a = row(ROW_A, Vec::new());
-        let state = state_with(vec![a]);
-        let unloaded = pin_names(&state, Path::new("fp.snxfpt"), FOOTPRINT);
-        assert_eq!(unloaded.note, Some(PinsNote::SymbolNotLoaded));
+    fn a_binding_whose_symbol_is_not_loaded_asks_for_a_read() {
+        let state = state_with(vec![row(ROW_A, Vec::new())]);
+        match resolve(&state, Path::new("fp.snxfpt"), FOOTPRINT) {
+            Resolution::Read(read) => {
+                assert_eq!(read.address, address(ROW_A));
+                assert_eq!(read.symbol, PrimitiveRef::new(LIB, SYMBOL));
+            }
+            Resolution::Ready(_) => panic!("the symbol is not loaded"),
+        }
         let none = pin_names(&state, Path::new("fp.snxfpt"), Uuid::from_u128(0x99));
         assert_eq!(none.note, Some(PinsNote::NoPart));
+    }
+
+    #[test]
+    fn a_row_without_a_symbol_has_no_pins_to_read() {
+        let mut a = row(ROW_A, Vec::new());
+        a.symbol_ref = PrimitiveRef::new(Uuid::nil(), Uuid::nil());
+        let state = state_with(vec![a]);
+        let pins = pin_names(&state, Path::new("fp.snxfpt"), FOOTPRINT);
+        assert_eq!(pins.note, Some(PinsNote::ReadFailed));
+    }
+
+    /// Start the tool on `path` and keep the read's task.
+    fn start_tool(app: &mut crate::app::Signex, path: &Path) -> iced::Task<crate::app::Message> {
+        use crate::library::editor::footprint::{RenumberMsg, apply_footprint_primitive_edit};
+        use crate::library::messages::FootprintEditorMsg;
+        let editor = app.document_state.footprint_editors.get_mut(path).unwrap();
+        apply_footprint_primitive_edit(editor, FootprintEditorMsg::Renumber(RenumberMsg::Started));
+        fill_session(editor, &mut app.library)
+    }
+
+    fn session<'a>(app: &'a crate::app::Signex, path: &Path) -> &'a crate::library::editor::footprint::RenumberSession {
+        app.document_state.footprint_editors[path]
+            .state
+            .renumber
+            .as_deref()
+            .expect("the tool runs")
+    }
+
+    fn land(app: &mut crate::app::Signex, path: &Path, row_id: Uuid, pins: Option<PinNames>) {
+        let _ = app.update(crate::app::Message::Library(
+            crate::library::messages::LibraryMessage::RenumberSymbolRead {
+                path: path.to_path_buf(),
+                address: address(row_id),
+                symbol: PrimitiveRef::new(LIB, SYMBOL),
+                readout: OneShotCell::new(pins),
+            },
+        ));
+    }
+
+    fn vdd_pins() -> PinNames {
+        PinNames {
+            by_pad: BTreeMap::from([("3".to_string(), "VDD".to_string())]),
+            note: None,
+        }
+    }
+
+    #[test]
+    fn starting_with_an_unloaded_symbol_reads_it_and_leaves_the_column_empty() {
+        let path = PathBuf::from("fp.snxfpt");
+        let mut app = app_with(vec![row(ROW_A, Vec::new())], &[], &path);
+        let task = start_tool(&mut app, &path);
+        assert!(iced_runtime::task::into_stream(task).is_some(), "a read is started");
+        let session = session(&app, &path);
+        assert!(session.pin_names.is_empty());
+        assert_eq!(session.pins_note, None);
+        assert_eq!(
+            session.pins_reading,
+            Some((address(ROW_A), PrimitiveRef::new(LIB, SYMBOL)))
+        );
+    }
+
+    #[test]
+    fn the_landing_read_fills_the_column() {
+        let path = PathBuf::from("fp.snxfpt");
+        let mut app = app_with(vec![row(ROW_A, Vec::new())], &[], &path);
+        let _ = start_tool(&mut app, &path);
+        land(&mut app, &path, ROW_A, Some(vdd_pins()));
+        let session = session(&app, &path);
+        assert_eq!(session.pin_names.get("3").map(String::as_str), Some("VDD"));
+        assert_eq!(session.pins_reading, None);
+    }
+
+    #[test]
+    fn a_failed_or_dead_read_shows_the_failure_note() {
+        for answer in [Some(PinNames::failed()), None] {
+            let path = PathBuf::from("fp.snxfpt");
+            let mut app = app_with(vec![row(ROW_A, Vec::new())], &[], &path);
+            let _ = start_tool(&mut app, &path);
+            land(&mut app, &path, ROW_A, answer);
+            let session = session(&app, &path);
+            assert!(session.pin_names.is_empty());
+            assert_eq!(session.pins_note, Some(PinsNote::ReadFailed));
+        }
+    }
+
+    #[test]
+    fn a_read_for_a_finished_session_or_another_row_is_dropped() {
+        use crate::library::editor::footprint::{RenumberMsg, apply_footprint_primitive_edit};
+        use crate::library::messages::FootprintEditorMsg;
+        let path = PathBuf::from("fp.snxfpt");
+        let mut app = app_with(vec![row(ROW_A, Vec::new())], &[], &path);
+        let _ = start_tool(&mut app, &path);
+        // Another row's answer leaves the read pending.
+        land(&mut app, &path, ROW_B, Some(vdd_pins()));
+        assert!(session(&app, &path).pin_names.is_empty());
+        assert!(session(&app, &path).pins_reading.is_some());
+        // A finished tool takes nothing.
+        let editor = app.document_state.footprint_editors.get_mut(&path).unwrap();
+        apply_footprint_primitive_edit(editor, FootprintEditorMsg::Renumber(RenumberMsg::Finished));
+        land(&mut app, &path, ROW_A, Some(vdd_pins()));
+        assert!(app.document_state.footprint_editors[&path].state.renumber.is_none());
     }
 
     /// A DIP-like footprint of `FOOTPRINT`: pads 1, 2 down the left column,
