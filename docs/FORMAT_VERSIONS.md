@@ -239,6 +239,29 @@ model, but the editor's attach flow is not wired yet. Boards never embed models;
 their library reference. `signex-cli library textconv` prints a file with
 each `data` block summarised, for diffs (`docs/CLI.md`).
 
+## Wire format of `.snxsch` and `.snxpcb`
+
+Moved from the `signex_types::format` module comment. Both are a TOML
+envelope with TSV bulk blocks, the same pattern as `.snxlib` / `.snxsym` /
+`.snxfpt` from the v0.9 library refactor. The first lines of every file are a
+TOML manifest (`format`, IDs). For each bulk entity type, a single TOML table
+emits a `content` key whose value is a literal multi-line TSV string: the
+first row is the column header, later rows are data, and columns are
+whitespace-separated. Hierarchical or rare-field data (zone polygons, the
+stackup, custom properties) lives in regular TOML sub-tables beside the TSV
+blocks.
+
+When `SnxSchematic` writes its extras, the whole extras tree goes through one
+serializable struct, so `toml::to_string_pretty` emits the nested table
+headers (`[extras.symbols.<uuid>]`, `[extras.symbols.<uuid>.fields]`,
+`[extras.sheet]`, …). Writing each section by hand breaks: the inner maps
+render as `[fields]` sub-tables of their own and attach to the wrong parent
+path.
+
+`.snxprj` (project) is the one native format that is not TOML+TSV: it is
+pretty-printed JSON (`crate::project`). Why, and its history:
+`docs/architecture/snxprj-format.md`.
+
 ## Changing a format
 
 A change an older build would misread takes a new token: add it as the

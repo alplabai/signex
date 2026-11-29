@@ -1,22 +1,7 @@
-//! Signex native file formats — `.snxsch` (schematic) and `.snxpcb` (PCB).
-//!
-//! Wire format: TOML envelope + TSV bulk-block pattern (matches
-//! `.snxlib` / `.snxsym` / `.snxfpt` from the v0.9 library refactor).
-//! The first lines of every file are a TOML manifest (`format`, IDs).
-//! For each bulk entity type, a single TOML table emits a `content`
-//! key whose value is a literal multi-line TSV string — the first row
-//! is the column header, subsequent rows are data, columns are
-//! whitespace-separated. Hierarchical or rare-field data (zone
-//! polygons, the stackup, custom properties) lives in regular TOML
-//! sub-tables alongside the TSV blocks.
-//!
-//! `.snxprj` (project) is the one native format that is not TOML+TSV: it
-//! is pretty-printed JSON (`crate::project`). The v0.9 cutover scoped
-//! itself to document formats and left the project file alone; JSON
-//! persistence for it landed afterwards (0222a07c) with no recorded reason
-//! to prefer JSON. It is a small flat pointer record with no bulk rows, so
-//! the TSV blocks would add nothing. It carries a `snxprj/1` format token
-//! and preserves unknown keys (#788). See `docs/architecture/snxprj-format.md`.
+//! Signex native file formats — `.snxsch` (schematic) and `.snxpcb` (PCB):
+//! a TOML manifest with TSV bulk blocks. Wire format: `docs/FORMAT_VERSIONS.md`,
+//! "Wire format of `.snxsch` and `.snxpcb`". `.snxprj` is JSON
+//! (`docs/architecture/snxprj-format.md`).
 //!
 //! These types are the canonical Signex schema. Standard I/O — when it
 //! returns via the `signex-standard-import` companion repo (GPL-3.0) —
@@ -551,14 +536,8 @@ impl SnxSchematic {
             out.push_str(&toml::to_string_pretty(&wrapper)?);
         }
 
-        // Extras: auxiliary TOML tables for fields the bulk row
-        // doesn't carry. Wrap the whole extras tree in a single
-        // serializable struct so toml::to_string_pretty emits the
-        // correct nested-table headers (`[extras.symbols.<uuid>]`,
-        // `[extras.symbols.<uuid>.fields]`, `[extras.sheet]`, …).
-        // Hand-rolled per-section serialization breaks here because
-        // the inner HashMaps render as their own `[fields]` sub-
-        // tables which would attach to the wrong parent path.
+        // Extras: the fields the bulk rows do not carry, as one struct so the
+        // nested table headers come out right (`docs/FORMAT_VERSIONS.md`).
         let symbols_extras: BTreeMap<String, SymbolExtras> = self
             .sheet
             .symbols
