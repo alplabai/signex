@@ -311,9 +311,9 @@ fn eco_row(eco: &EcoRow) -> Option<(CompareRow, bool)> {
             };
             (CompareKind::NetDifference, action)
         }
-        EcoChange::AddPour { .. }
-        | EcoChange::ChangePour { .. }
-        | EcoChange::RemovePour { .. } => return None,
+        EcoChange::AddPour { .. } | EcoChange::ChangePour { .. } | EcoChange::RemovePour { .. } => {
+            return None;
+        }
     };
     row.kind = kind;
     row.pcb_action = Some(action);

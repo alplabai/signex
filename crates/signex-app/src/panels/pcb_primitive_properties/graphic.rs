@@ -166,10 +166,14 @@ fn text_section<'a>(look: Look<'a>, f: &'a GraphicFacts) -> Option<Element<'a, P
     );
     let hot = linked::is_hot(common, &keys::TEXT);
     // #2586: several lines, Enter between them.
-    let wide = container(linked::ring(look, hot, super::frame_text::text_box(look, f)))
-        .padding([SP.xs, PAD_X])
-        .width(Length::Fill)
-        .boxed();
+    let wide = container(linked::ring(
+        look,
+        hot,
+        super::frame_text::text_box(look, f),
+    ))
+    .padding([SP.xs, PAD_X])
+    .width(Length::Fill)
+    .boxed();
     s.push(
         common,
         ids::PCB_PRIM_GRAPHIC_TEXT,

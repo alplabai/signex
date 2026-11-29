@@ -88,7 +88,13 @@ impl Contacts<'_> {
             .iter()
             .filter(|j| pt_key(&j.position) == p)
             .count();
-        at.others = self.pins.iter().chain(&self.ports).filter(|q| **q == p).count() + junctions;
+        at.others = self
+            .pins
+            .iter()
+            .chain(&self.ports)
+            .filter(|q| **q == p)
+            .count()
+            + junctions;
         at
     }
 
@@ -193,8 +199,7 @@ fn wire_run(contacts: &Contacts<'_>, first: Uuid, from: Key) -> Option<PinDetach
             run.no_connects = at.no_connects;
             return Some(run);
         }
-        let corner =
-            bare && next.len() == 1 && at.labels.is_empty() && at.no_connects.is_empty();
+        let corner = bare && next.len() == 1 && at.labels.is_empty() && at.no_connects.is_empty();
         if !corner || seen.contains(&next[0]) {
             return Some(run);
         }

@@ -4,9 +4,9 @@
 
 use signex_types::format::pcb_layer_token;
 use signex_types::pcb::{LayerSizes, MaskExpansion, PcbBoard, Via, ViaType};
-use signex_types::pcb_via_protection::{PlugSide, ViaFill, ViaProtection};
 use signex_types::pcb_layer::{CopperLayer, PcbLayer};
 use signex_types::pcb_stack::{StackMode, board_copper_layers, sizes_in_mode};
+use signex_types::pcb_via_protection::{PlugSide, ViaFill, ViaProtection};
 use uuid::Uuid;
 
 use super::{PrimitiveEditRefusal, finite, finite_mask};

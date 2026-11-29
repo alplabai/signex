@@ -5,8 +5,8 @@ use std::fmt::Write as _;
 
 use super::{CompareAction, CompareObject, CompareReport, CompareRow, CompareValue, Direction};
 use crate::pcb::eco::back::{BackBlock, BackNote};
-use crate::pcb::eco::take::TakeBlock;
 use crate::pcb::eco::report::{blocked_text, note_text};
+use crate::pcb::eco::take::TakeBlock;
 
 impl CompareReport {
     /// The report as text: the counts, one section per kind with each row's

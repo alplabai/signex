@@ -13,12 +13,12 @@ mod toolbar;
 mod via_types;
 
 pub use finish::{FinishFacts, FinishMsg};
-pub use via_types::{ProtectionChoice, ViaTypesMsg};
 pub use materials::{
     MaterialDraft, MaterialField, MaterialPick, MaterialSource, MaterialsFacts, MaterialsMsg,
     UserLibrary,
 };
 pub use page::view;
+pub use via_types::{ProtectionChoice, ViaTypesMsg};
 
 use std::collections::BTreeMap;
 use std::fmt;

@@ -197,11 +197,18 @@ fn missing_extra_and_pin_rows_offer_update_schematic_with_what_it_does() {
     for (key, action) in cases {
         let row = row(&report, &key);
         assert!(row.offers(Direction::UpdateSchematic), "{key:?}");
-        assert_eq!(row.action(Direction::UpdateSchematic), Some(action), "{key:?}");
+        assert_eq!(
+            row.action(Direction::UpdateSchematic),
+            Some(action),
+            "{key:?}"
+        );
     }
     // A link row and a net-table row have no take: no Update schematic.
     for key in [link_r3().key, EcoKey::AddNet("VBUS".into())] {
-        assert!(!row(&report, &key).offers(Direction::UpdateSchematic), "{key:?}");
+        assert!(
+            !row(&report, &key).offers(Direction::UpdateSchematic),
+            "{key:?}"
+        );
     }
 }
 
@@ -263,12 +270,18 @@ fn chosen_takes_go_to_apply_and_a_removal_is_confirmed() {
     );
     let (eco, back) = report.ticks();
     for key in [remove_tp3().key, add_c6().key, pad_key(0xa7)] {
-        assert!(!eco.row(&key).expect("listed").on, "{key:?} is not sent to the board");
+        assert!(
+            !eco.row(&key).expect("listed").on,
+            "{key:?} is not sent to the board"
+        );
     }
     assert!(back.rows.is_empty());
     assert_eq!(report.counts().to_schematic, 3);
-    let deletions: Vec<CompareRowId> =
-        report.schematic_deletions().iter().map(|r| r.id()).collect();
+    let deletions: Vec<CompareRowId> = report
+        .schematic_deletions()
+        .iter()
+        .map(|r| r.id())
+        .collect();
     assert_eq!(deletions, vec![c6]);
     assert!(report.board_deletions().is_empty());
 
@@ -288,7 +301,9 @@ fn chosen_takes_go_to_apply_and_a_removal_is_confirmed() {
     );
     let text = report.report_text();
     assert!(
-        text.contains("TP3: schematic (not in schematic), board TP3 -> Update schematic: Add to schematic"),
+        text.contains(
+            "TP3: schematic (not in schematic), board TP3 -> Update schematic: Add to schematic"
+        ),
         "{text}"
     );
 }
@@ -317,7 +332,10 @@ fn a_take_choice_is_kept_while_its_change_is_the_same() {
     let mut same = compare(&eco(), &BackChangeList::default());
     same.attach_takes(takes("TP"));
     same.keep_choices_from(&previous);
-    assert_eq!(same.row(&tp3).unwrap().direction, Direction::UpdateSchematic);
+    assert_eq!(
+        same.row(&tp3).unwrap().direction,
+        Direction::UpdateSchematic
+    );
 
     let mut changed = compare(&eco(), &BackChangeList::default());
     changed.attach_takes(takes("TP-2"));

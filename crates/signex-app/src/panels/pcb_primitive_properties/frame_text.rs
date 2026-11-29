@@ -38,7 +38,10 @@ impl FrameTextBox {
     /// The text as the frame holds it: lines joined with `\n`, whatever
     /// line ending was pasted.
     pub fn text(&self) -> String {
-        self.content.text().replace("\r\n", "\n").replace('\r', "\n")
+        self.content
+            .text()
+            .replace("\r\n", "\n")
+            .replace('\r', "\n")
     }
 }
 

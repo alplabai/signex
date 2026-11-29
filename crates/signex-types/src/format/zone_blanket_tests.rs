@@ -72,7 +72,10 @@ fn a_blanket_pour_round_trips_with_its_link() {
     board.zones = vec![pour(1, Some(link())), pour(2, None)];
     let text = save(&board);
     assert_eq!(text.matches("blanket = ").count(), 1, "{text}");
-    assert!(text.contains(&format!("blanket = \"{}\"", link())), "{text}");
+    assert!(
+        text.contains(&format!("blanket = \"{}\"", link())),
+        "{text}"
+    );
     let loaded = SnxPcb::parse(&text).unwrap().board;
     assert_eq!(loaded.zones, board.zones);
     assert!(loaded.zones[0].is_blanket_pour());

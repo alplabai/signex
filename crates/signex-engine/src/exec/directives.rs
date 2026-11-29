@@ -162,7 +162,12 @@ impl Engine {
                 info.push(("Include Edge Nets".into(), include_edge_nets.to_string()));
                 // #2664: the board pour, as `GND on TopCopper, BottomCopper (priority 0)`.
                 let board = board_pour.as_ref().map(|p| {
-                    format!("{} on {} (priority {})", p.net, p.layers.join(", "), p.priority)
+                    format!(
+                        "{} on {} (priority {})",
+                        p.net,
+                        p.layers.join(", "),
+                        p.priority
+                    )
                 });
                 info.push(("Board Pour".into(), board.unwrap_or_default()));
             }

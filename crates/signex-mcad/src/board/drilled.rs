@@ -148,7 +148,8 @@ pub(super) fn profile_holes(ring: &[[f64; 2]], holes: &[Hole], rounds: &[Round])
         .iter()
         .filter_map(|hole| match hole {
             Hole::Round { .. } => None,
-            Hole::Polygon(points) | Hole::Pocket {
+            Hole::Polygon(points)
+            | Hole::Pocket {
                 outline: points, ..
             } => Some(bounds_of(points)),
         })
@@ -287,9 +288,6 @@ mod tests {
     fn a_hole_without_a_wall_fails_like_the_kernel() {
         let drilled = [round(2, 5.0, 5.0, 0.5), round(4, 9.0, 5.0, 0.5)];
         assert!(check_walls(&drilled, &[4, 2, 2]).is_ok());
-        assert!(
-            check_walls(&drilled, &[4])
-                .is_err_and(|e| e.is_kernel_failure())
-        );
+        assert!(check_walls(&drilled, &[4]).is_err_and(|e| e.is_kernel_failure()));
     }
 }

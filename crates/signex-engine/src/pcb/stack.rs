@@ -15,8 +15,8 @@ use signex_types::format::{parse_pcb_layer, pcb_layer_token};
 use signex_types::pcb::{LayerDef, PcbBoard, Point};
 use signex_types::pcb_layer::{CopperLayer, PcbLayer};
 use signex_types::pcb_stack::{
-    LayerSizes, LayerStack, MAX_COPPER_LAYERS, StackViaType, board_copper_layers,
-    clean_stack_name, copper_at,
+    LayerSizes, LayerStack, MAX_COPPER_LAYERS, StackViaType, board_copper_layers, clean_stack_name,
+    copper_at,
 };
 use uuid::Uuid;
 

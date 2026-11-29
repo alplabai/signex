@@ -23,7 +23,13 @@ fn round(x: f64, y: f64, diameter: f64) -> Hole {
 /// An 8 x 8 grid of 0.4 mm vias at a 2 mm pitch.
 fn via_grid() -> Vec<Hole> {
     (0..64)
-        .map(|i| round(3.0 + 2.0 * f64::from(i % 8), 3.0 + 2.0 * f64::from(i / 8), 0.4))
+        .map(|i| {
+            round(
+                3.0 + 2.0 * f64::from(i % 8),
+                3.0 + 2.0 * f64::from(i / 8),
+                0.4,
+            )
+        })
         .collect()
 }
 
@@ -191,7 +197,10 @@ fn the_step_writer_reports_its_faces_and_stops_when_asked() {
     let mut watch = Recorder::default();
     let bytes = write_step_watched(&model(&board), &mut watch).expect("STEP");
     assert!(!bytes.is_empty());
-    assert_eq!(watch.heard.first(), Some(&(BuildStage::StepFaces, 0, faces)));
+    assert_eq!(
+        watch.heard.first(),
+        Some(&(BuildStage::StepFaces, 0, faces))
+    );
     assert_eq!(
         watch.heard.last(),
         Some(&(BuildStage::StepFaces, faces, faces))

@@ -218,7 +218,11 @@ fn top_view(look: Look<'_>, f: &ViaFacts, shape: &Shape, surface: bool) -> Vec<P
             let order = signex_types::pcb_copper_order::CopperOrder::from_layers(
                 f.layers.iter().map(|choice| choice.layer),
             );
-            Label::from(crate::pcb_canvas::layer_style::copper_name(&look.ctx.i18n, &order, l))
+            Label::from(crate::pcb_canvas::layer_style::copper_name(
+                &look.ctx.i18n,
+                &order,
+                l,
+            ))
         }
         _ => word(look, ids::PCB_PRIM_TOP_VIEW),
     };

@@ -101,7 +101,11 @@ pub(super) fn layer_label(
     drc: &DrcPanel,
     layer: Option<CopperLayer>,
 ) -> Option<Localized> {
-    Some(crate::pcb_canvas::layer_style::copper_name(i18n, &drc.copper, layer?))
+    Some(crate::pcb_canvas::layer_style::copper_name(
+        i18n,
+        &drc.copper,
+        layer?,
+    ))
 }
 
 pub(crate) fn row_text(i18n: &I18n, row: &DrcRow) -> (Localized, Localized, Localized) {

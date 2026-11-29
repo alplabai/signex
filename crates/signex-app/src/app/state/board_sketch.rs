@@ -8,10 +8,10 @@ use std::sync::Arc;
 
 use signex_bake::BoardBakeError;
 use signex_bake::board::BoardPreviewBake;
+use signex_i18n::I18n;
 use signex_library::{Footprint, FootprintFile};
 use signex_sketch::SketchData;
 use signex_types::pcb::{PcbBoard, Point};
-use signex_i18n::I18n;
 use signex_types::pcb_layer::{MechanicalLayer, PcbLayer};
 use signex_types::pcb_origin::BoardOrigin;
 use signex_types::sketch::SketchHost;
@@ -350,8 +350,7 @@ fn copper_choices(board: &PcbBoard, i18n: &I18n) -> Vec<LayerChoice> {
         .iter()
         .map(|&copper| LayerChoice {
             layer: PcbLayer::Copper(copper),
-            name: crate::pcb_canvas::layer_style::copper_name(i18n, &order, copper)
-                .into_string(),
+            name: crate::pcb_canvas::layer_style::copper_name(i18n, &order, copper).into_string(),
         })
         .collect()
 }

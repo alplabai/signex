@@ -211,8 +211,17 @@ fn rig() -> Rig {
 }
 
 fn report(rig: &Rig) -> &CompareReport {
-    let state = rig.app.ui_state.compare_board.as_ref().expect("dialog open");
-    assert!(state.is_ready(), "the report is ready: {:?}", state.failure());
+    let state = rig
+        .app
+        .ui_state
+        .compare_board
+        .as_ref()
+        .expect("dialog open");
+    assert!(
+        state.is_ready(),
+        "the report is ready: {:?}",
+        state.failure()
+    );
     state.report().expect("a report")
 }
 
@@ -292,7 +301,10 @@ fn a_board_net_change_and_a_board_only_part_go_to_the_schematic_in_one_undo_grou
     settle(&mut rig.app, Message::from(CompareBoardMsg::ApplyRequested));
     assert!(rig.app.ui_state.compare_board.is_none(), "Apply closes it");
     let sheet = root_sheet(&rig);
-    assert!(sheet.wires.iter().all(|w| w.uuid != RUN), "pin 1's run is off");
+    assert!(
+        sheet.wires.iter().all(|w| w.uuid != RUN),
+        "pin 1's run is off"
+    );
     let tip = Point::new(43.18, 50.8).um_key();
     assert!(
         sheet
@@ -307,14 +319,20 @@ fn a_board_net_change_and_a_board_only_part_go_to_the_schematic_in_one_undo_grou
         .iter()
         .find(|s| s.reference == "TP3")
         .expect("TP3 added");
-    assert_eq!(tp3.uuid, GONE, "under its link's unit: the link holds again");
+    assert_eq!(
+        tp3.uuid, GONE,
+        "under its link's unit: the link holds again"
+    );
     assert!(tp3.position.x > sheet.paper_mm().0, "off the page");
     assert_eq!(board_undo(&rig), board_before, "the board is not touched");
 
     // Compare again: pin 1 matches now.
     settle(&mut rig.app, menu_row("compare_board_with_schematic"));
     assert!(
-        report(&rig).rows.iter().all(|r| r.pcb.as_ref() != Some(&pad_1())),
+        report(&rig)
+            .rows
+            .iter()
+            .all(|r| r.pcb.as_ref() != Some(&pad_1())),
         "{:#?}",
         report(&rig).rows
     );

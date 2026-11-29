@@ -201,7 +201,10 @@ fn the_nets_panel_names_copper_by_stack_place() {
         signex_types::pcb_layer::CopperLayer::Bottom,
     ]);
     assert_eq!(layer_text(i18n, &copper, "Inner2Copper").as_str(), "L3");
-    assert_eq!(layer_text(i18n, &copper, "BottomCopper").as_str(), "L4 (Bottom)");
+    assert_eq!(
+        layer_text(i18n, &copper, "BottomCopper").as_str(),
+        "L4 (Bottom)"
+    );
 }
 
 #[test]

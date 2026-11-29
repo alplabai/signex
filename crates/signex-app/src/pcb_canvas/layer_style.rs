@@ -278,7 +278,9 @@ mod tests {
 
     fn board_order(count: u8) -> CopperOrder {
         use signex_types::pcb_layer::InnerCopper;
-        let inner = (1..count - 1).filter_map(InnerCopper::new).map(CopperLayer::Inner);
+        let inner = (1..count - 1)
+            .filter_map(InnerCopper::new)
+            .map(CopperLayer::Inner);
         CopperOrder::from_layers(
             std::iter::once(CopperLayer::Top)
                 .chain(inner)

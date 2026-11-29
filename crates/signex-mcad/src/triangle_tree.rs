@@ -25,8 +25,14 @@ struct Node {
 
 enum NodeKind {
     /// `order[start..end]`.
-    Leaf { start: usize, end: usize },
-    Split { left: usize, right: usize },
+    Leaf {
+        start: usize,
+        end: usize,
+    },
+    Split {
+        left: usize,
+        right: usize,
+    },
 }
 
 impl<'a> TriangleTree<'a> {

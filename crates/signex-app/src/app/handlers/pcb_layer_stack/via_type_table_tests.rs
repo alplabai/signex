@@ -99,10 +99,18 @@ fn storing_protecting_and_removing_a_via_type_are_one_step_each() {
     let stack_type = &protected.stackup.as_ref().unwrap().via_types[0];
     assert_eq!(stack_type.protection.class(), Ipc4761::VIB);
     for via in &protected.vias {
-        assert_eq!(ViaProtection::of_via(via).class(), Ipc4761::VIB, "the vias follow");
+        assert_eq!(
+            ViaProtection::of_via(via).class(),
+            Ipc4761::VIB,
+            "the vias follow"
+        );
     }
     undo(&mut app);
-    assert_eq!(snapshot(&app, &path), stored, "one step: the type and its vias");
+    assert_eq!(
+        snapshot(&app, &path),
+        stored,
+        "one step: the type and its vias"
+    );
 
     let key =
         super::via_type_rows(&app.ui_state.i18n, board_of(&app, &path), VIA_PLATING_MM)[0].key;
@@ -113,7 +121,11 @@ fn storing_protecting_and_removing_a_via_type_are_one_step_each() {
             key,
         },
     );
-    assert_eq!(snapshot(&app, &path), before, "removed: the board as it was");
+    assert_eq!(
+        snapshot(&app, &path),
+        before,
+        "removed: the board as it was"
+    );
     undo(&mut app);
     assert_eq!(snapshot(&app, &path), stored);
     undo(&mut app);

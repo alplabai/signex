@@ -592,8 +592,7 @@ mod tests {
             !texts.iter().any(|t| t.contains("transparent backdrop")),
             "{texts:?}"
         );
-        let sent =
-            crate::layout_probe::messages_on_click(menu(), window, "Transparent background");
+        let sent = crate::layout_probe::messages_on_click(menu(), window, "Transparent background");
         assert!(
             sent.iter().any(|m| matches!(
                 m,

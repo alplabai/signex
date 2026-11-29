@@ -100,12 +100,10 @@ fn one_fourteen() -> FormatVersion {
 fn a_via_fill_plug_and_cap_write_1_15_and_round_trip() {
     let mut board = empty_board();
     board.vias.push(via(plugged()));
-    let mut capped = via(
-        Ipc4761::VII
-            .preset()
-            .expect("VII has settings")
-            .applied_to(ViaAttributes::default()),
-    );
+    let mut capped = via(Ipc4761::VII
+        .preset()
+        .expect("VII has settings")
+        .applied_to(ViaAttributes::default()));
     capped.uuid = Uuid::from_u128(0x32);
     board.vias.push(capped);
     let text = save(&board);
@@ -130,7 +128,10 @@ fn stored_via_types_write_1_15_and_round_trip() {
         tented_top: true,
         ..ViaProtection::default()
     };
-    let board = board_with_types(vec![stack_type(ViaProtection::default()), stack_type(filled)]);
+    let board = board_with_types(vec![
+        stack_type(ViaProtection::default()),
+        stack_type(filled),
+    ]);
     let text = save(&board);
     assert_eq!(token_of(&text), SNXPCB_FORMAT_V1_15, "{text}");
     assert!(text.contains("[[stackup.via_types]]"), "{text}");

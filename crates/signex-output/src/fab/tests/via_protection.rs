@@ -33,7 +33,9 @@ fn the_drill_file_gives_protected_vias_their_own_tool_with_the_type() {
         "{pth}"
     );
     assert!(pth.contains("; #@! TD\n"), "{pth}");
-    let tools = pth.lines().filter(|l| l.starts_with('T') && l.contains('C'));
+    let tools = pth
+        .lines()
+        .filter(|l| l.starts_with('T') && l.contains('C'));
     let sizes: Vec<&str> = tools.collect();
     assert!(
         sizes.iter().filter(|t| t.ends_with("C0.300")).count() == 2,
@@ -86,7 +88,10 @@ fn odb_marks_protected_holes_with_the_declared_option() {
     );
     let drill = &job["steps/pcb/layers/drill_pth/features"];
     assert!(drill.contains("@0 ipc_4761\n"), "{drill}");
-    assert!(drill.contains(";0=10\n"), "VII is the eleventh option: {drill}");
+    assert!(
+        drill.contains(";0=10\n"),
+        "VII is the eleventh option: {drill}"
+    );
     let open = fixture_board();
     let job = super::odb::job(&open, &FabExtras::of_board(&open), "fab");
     assert!(!job.contains_key("misc/userattr"));

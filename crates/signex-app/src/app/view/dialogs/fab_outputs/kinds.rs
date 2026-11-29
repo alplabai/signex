@@ -103,7 +103,11 @@ fn group_view<'a>(
                 t!(i18n, ids::FAB_OUTPUTS_STEP_NO_VIAS),
                 ticked.step.then(|| fo(FabOutputsMsg::StepViasToggled)),
             );
-            col = col.push(kit::under_tick(kit::dependent(ticked.step, no_vias, tokens)));
+            col = col.push(kit::under_tick(kit::dependent(
+                ticked.step,
+                no_vias,
+                tokens,
+            )));
         }
     }
     col.boxed()

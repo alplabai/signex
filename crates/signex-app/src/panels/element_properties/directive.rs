@@ -38,7 +38,10 @@ pub enum BlanketEdit {
     /// The board pour's net picked (#2664); `None` asks for no pour.
     PourNet(Option<String>),
     /// A copper layer (its board token) ticked on or off for the pour.
-    PourLayer { layer: String, on: bool },
+    PourLayer {
+        layer: String,
+        on: bool,
+    },
     /// The pour priority as typed: a whole number from 0.
     PourPriority(String),
 }

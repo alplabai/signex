@@ -129,10 +129,7 @@ fn definition<'a>(look: Look<'a>, f: &'a ViaFacts) -> Option<Element<'a, PanelMs
         .iter()
         .all(|t| t.kind == signex_types::pcb::ViaType::Through)
     {
-        links = links.push(via_types_link(
-            look,
-            look.t(ids::PCB_PRIM_DEFINE_VIA_TYPES),
-        ));
+        links = links.push(via_types_link(look, look.t(ids::PCB_PRIM_DEFINE_VIA_TYPES)));
     }
     s.push(
         common,

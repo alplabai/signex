@@ -38,10 +38,7 @@ impl Signex {
 
     /// The board an event names and the commands it makes; `None` when the
     /// board is not open. A protection edit a via refuses says why here.
-    fn via_type_commands(
-        &self,
-        msg: &ViaTypesMsg,
-    ) -> Option<(PathBuf, Vec<BoardCommand>)> {
+    fn via_type_commands(&self, msg: &ViaTypesMsg) -> Option<(PathBuf, Vec<BoardCommand>)> {
         let (board, key) = match msg {
             ViaTypesMsg::Stored { board, key }
             | ViaTypesMsg::Removed { board, key }

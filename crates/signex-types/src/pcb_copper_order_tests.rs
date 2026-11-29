@@ -71,7 +71,6 @@ fn a_board_without_copper_has_two_layers() {
 fn an_unlisted_layer_takes_its_place_among_the_listed() {
     let order = CopperOrder::of_layers(&[def("TopCopper"), def("Inner1Copper")]);
     assert_eq!(order.number(CopperLayer::Bottom), 3);
-    let order =
-        CopperOrder::from_layers([CopperLayer::Bottom, CopperLayer::Top, CopperLayer::Top]);
+    let order = CopperOrder::from_layers([CopperLayer::Bottom, CopperLayer::Top, CopperLayer::Top]);
     assert_eq!(order.layers(), &[CopperLayer::Top, CopperLayer::Bottom]);
 }

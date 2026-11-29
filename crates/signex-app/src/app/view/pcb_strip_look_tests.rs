@@ -201,7 +201,10 @@ fn the_tabs_name_copper_by_stack_place() {
         tokens_of_board.push("BottomCopper".to_owned());
         let refs: Vec<&str> = tokens_of_board.iter().map(String::as_str).collect();
         let board = board(&refs);
-        let shown = names(strip(&board, &PcbLayerView::default(), false, &tokens), window);
+        let shown = names(
+            strip(&board, &PcbLayerView::default(), false, &tokens),
+            window,
+        );
         let mut want = vec!["L1 (Top)".to_owned()];
         want.extend((2..count).map(|n| format!("L{n}")));
         want.push(format!("L{count} (Bottom)"));

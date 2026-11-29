@@ -169,7 +169,10 @@ fn a_pour_on_a_net_the_design_lacks_is_blocked() {
     design.pours = vec![want("NOPE", "TopCopper", 0)];
     let list = design.diff();
     let rows = pour_rows(&list);
-    assert_eq!(rows[0].blocked, Some(EcoBlock::PourNetMissing("NOPE".into())));
+    assert_eq!(
+        rows[0].blocked,
+        Some(EcoBlock::PourNetMissing("NOPE".into()))
+    );
     assert!(!rows[0].on);
 }
 
@@ -225,7 +228,14 @@ fn the_wants_are_one_per_net_and_copper_layer_first_blanket_first() {
     };
     let sheet = SchematicSheet {
         directives: vec![
-            blanket(1, Some(pour("GND", &["TopCopper", "TopSilkscreen", "BottomCopper"], 1))),
+            blanket(
+                1,
+                Some(pour(
+                    "GND",
+                    &["TopCopper", "TopSilkscreen", "BottomCopper"],
+                    1,
+                )),
+            ),
             blanket(2, Some(pour("GND", &["BottomCopper"], 9))),
             blanket(3, Some(pour("  ", &["TopCopper"], 0))),
             blanket(4, None),

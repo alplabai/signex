@@ -94,14 +94,17 @@ fn run(sheet: &SchematicSheet, rows: &[TakeRow]) -> SchematicSheet {
 }
 
 fn pad_take(list: &TakeList) -> &TakeRow {
-    list.row(&TakeKey::PadNet(u(0xa100))).expect("pad 1 has a take")
+    list.row(&TakeKey::PadNet(u(0xa100)))
+        .expect("pad 1 has a take")
 }
 
 #[test]
 fn a_board_only_part_is_added_off_the_root_page() {
     let sheet = sheet();
     let list = takes(&the_board(Some("SDA")), &sheet, &parts());
-    let add = list.row(&TakeKey::AddPart(u(0xa9))).expect("TP3 has a take");
+    let add = list
+        .row(&TakeKey::AddPart(u(0xa9)))
+        .expect("TP3 has a take");
     assert_eq!(add.blocked, None);
     assert!(
         matches!(&add.change, TakeChange::AddPart { reference, pads, .. }
@@ -128,16 +131,25 @@ fn a_board_part_returns_under_its_links_unit() {
     board.footprints[1].schematic_link =
         Some(signex_types::pcb::SymbolLink::new(root(), [u(0x999)]));
     let list = takes(&board, &sheet, &parts());
-    let add = list.row(&TakeKey::AddPart(u(0xa9))).expect("TP3 has a take");
+    let add = list
+        .row(&TakeKey::AddPart(u(0xa9)))
+        .expect("TP3 has a take");
     assert!(
         matches!(&add.change, TakeChange::AddPart { sheet, unit, .. }
             if sheet == &root() && *unit == Some(u(0x999))),
         "{add:?}"
     );
     let edited = run(&sheet, std::slice::from_ref(add));
-    let tp3 = edited.symbols.iter().find(|s| s.reference == "TP3").unwrap();
+    let tp3 = edited
+        .symbols
+        .iter()
+        .find(|s| s.reference == "TP3")
+        .unwrap();
     assert_eq!(tp3.uuid, u(0x999));
-    assert!(tp3.footprint.is_empty(), "Assign Footprints binds it (#2653)");
+    assert!(
+        tp3.footprint.is_empty(),
+        "Assign Footprints binds it (#2653)"
+    );
 }
 
 #[test]
@@ -172,7 +184,10 @@ fn a_pin_moves_to_the_board_net_with_its_own_wire_run() {
     assert_eq!(pin.tip.um_key(), Point::new(43.18, 50.8).um_key());
 
     let edited = run(&sheet, std::slice::from_ref(take));
-    assert!(edited.wires.iter().all(|w| w.uuid != u(WIRE)), "run taken off");
+    assert!(
+        edited.wires.iter().all(|w| w.uuid != u(WIRE)),
+        "run taken off"
+    );
     assert!(
         edited
             .labels
@@ -184,7 +199,10 @@ fn a_pin_moves_to_the_board_net_with_its_own_wire_run() {
         edited.labels.iter().all(|l| l.uuid != u(SDA)),
         "the label on the run's loose end goes with it"
     );
-    assert!(edited.labels.iter().any(|l| l.uuid == u(SCL)), "others stay");
+    assert!(
+        edited.labels.iter().any(|l| l.uuid == u(SCL)),
+        "others stay"
+    );
 }
 
 #[test]
@@ -196,7 +214,11 @@ fn a_pin_the_board_has_on_no_net_is_disconnected() {
     let edited = run(&sheet, std::slice::from_ref(take));
     assert!(edited.wires.is_empty());
     let texts: Vec<&str> = edited.labels.iter().map(|l| l.text.as_str()).collect();
-    assert_eq!(texts, vec!["SCL"], "the run's SDA label off, no label added");
+    assert_eq!(
+        texts,
+        vec!["SCL"],
+        "the run's SDA label off, no label added"
+    );
 }
 
 #[test]

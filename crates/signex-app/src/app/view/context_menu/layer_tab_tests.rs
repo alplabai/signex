@@ -303,7 +303,12 @@ fn the_menu_names_copper_by_stack_place() {
     ];
     let view = PcbLayerView::default();
     let i18n = I18n::en_us();
-    let hide = rows(layer_kind_entries(&i18n, LayerTabSubmenu::Hide, &layers, &view));
+    let hide = rows(layer_kind_entries(
+        &i18n,
+        LayerTabSubmenu::Hide,
+        &layers,
+        &view,
+    ));
     let signal: Vec<&str> = hide[2..6].iter().map(|(l, _, _)| l.as_str()).collect();
     assert_eq!(signal, ["L1 (Top)", "L2", "L3", "L4 (Bottom)"]);
 

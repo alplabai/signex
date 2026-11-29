@@ -7,8 +7,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use signex_engine::pcb::eco::{
-    BackChangeList, CompareCounts, CompareKind, CompareReport, CompareRow, Direction, EcoChangeList,
-    TakeRow,
+    BackChangeList, CompareCounts, CompareKind, CompareReport, CompareRow, Direction,
+    EcoChangeList, TakeRow,
 };
 
 use super::read::CompareRead;

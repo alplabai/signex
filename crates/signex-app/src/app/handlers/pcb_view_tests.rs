@@ -189,15 +189,21 @@ fn the_pill_names_copper_by_stack_place() {
     let main = iced::window::Id::unique();
     app.ui_state.main_window_id = Some(main);
     let pick = |app: &mut Signex, layer| {
-        let _ = app.update(Message::Pcb(PcbMsg::View(
-            PcbViewMsg::ActiveLayerPicked(PcbLayer::Copper(layer)),
-        )));
+        let _ = app.update(Message::Pcb(PcbMsg::View(PcbViewMsg::ActiveLayerPicked(
+            PcbLayer::Copper(layer),
+        ))));
         app.status_active_layer(main).map(|(_, n)| n.into_string())
     };
-    assert_eq!(pick(&mut app, CopperLayer::Bottom).as_deref(), Some("L4 (Bottom)"));
+    assert_eq!(
+        pick(&mut app, CopperLayer::Bottom).as_deref(),
+        Some("L4 (Bottom)")
+    );
     let inner2 = CopperLayer::Inner(signex_types::pcb_layer::InnerCopper::new(2).expect("2"));
     assert_eq!(pick(&mut app, inner2).as_deref(), Some("L3"));
-    assert_eq!(pick(&mut app, CopperLayer::Top).as_deref(), Some("L1 (Top)"));
+    assert_eq!(
+        pick(&mut app, CopperLayer::Top).as_deref(),
+        Some("L1 (Top)")
+    );
 }
 
 /// Round 9 of #2262: the status chip and the layer strip under the canvas

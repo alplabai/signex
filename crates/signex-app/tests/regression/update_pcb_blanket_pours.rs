@@ -70,7 +70,9 @@ fn a_net_blanket_board_pour_is_placed_followed_and_removed_by_update_pcb() {
     let mut f = fixture_editing(
         |_, sheet| {
             let on_wire = Point::new(15.0, 0.0);
-            sheet.labels.push(Label::new("SIG", on_wire, LabelType::Net));
+            sheet
+                .labels
+                .push(Label::new("SIG", on_wire, LabelType::Net));
             sheet.directives.push(blanket());
         },
         Some((board, false)),

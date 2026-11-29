@@ -290,8 +290,7 @@ mod tests {
                         capped,
                         ..ViaAttributes::default()
                     };
-                    let mut cells =
-                        with_via_cells(UnknownColumns::default(), &attributes).unwrap();
+                    let mut cells = with_via_cells(UnknownColumns::default(), &attributes).unwrap();
                     assert_eq!(cells.get(VIA_FILL_COLUMN), fill.token());
                     assert_eq!(cells.get(PLUG_FROM_COLUMN), plug_from.token());
                     assert_eq!(cells.get(CAPPED_COLUMN).is_some(), capped);

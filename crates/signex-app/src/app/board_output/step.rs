@@ -363,7 +363,10 @@ pub(super) fn overall_percent(stage: BuildStage, done: usize, total: usize) -> u
 
 /// Read the parts' models and make the STEP model. Blocking: IO and kernel
 /// work.
-fn make_board_step(job: StepJob, watch: &mut dyn BuildWatch) -> Result<Arc<BoardStepBuilt>, String> {
+fn make_board_step(
+    job: StepJob,
+    watch: &mut dyn BuildWatch,
+) -> Result<Arc<BoardStepBuilt>, String> {
     make_step_watched(&job.board, job.context, watch).map(Arc::new)
 }
 

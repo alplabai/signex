@@ -134,11 +134,7 @@ pub fn write_step_watched(
     let mut solids: Vec<Ref> = Vec::new();
     for item in &model.solids {
         solids.extend(brep::write_solid(
-            &mut data,
-            item.solid,
-            item.name,
-            &mut faces,
-            watch,
+            &mut data, item.solid, item.name, &mut faces, watch,
         )?);
     }
     if !solids.is_empty() {

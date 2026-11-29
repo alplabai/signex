@@ -200,7 +200,10 @@ fn select_row(app: &mut Signex, path: &Path, row: usize) {
 fn moving_a_copper_row_renames_the_layers_by_their_new_place() {
     let dir = tempfile::tempdir().unwrap();
     let (mut app, path) = app_with(dir.path(), true);
-    assert_eq!(copper_names(&facts(&app)), ["L1 (Top)", "L2", "L3 (Bottom)"]);
+    assert_eq!(
+        copper_names(&facts(&app)),
+        ["L1 (Top)", "L2", "L3 (Bottom)"]
+    );
     assert_eq!(track_layer_name(&app, &path), "L2");
     // A new signal layer under the track's layer: the board has four.
     let inner = row_of(&facts(&app), StackLayerKind::Signal, 1);

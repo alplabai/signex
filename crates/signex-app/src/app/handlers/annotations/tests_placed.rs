@@ -4,8 +4,8 @@
 
 use super::tests::{DIR, notebook, project, settle};
 use super::*;
-use crate::app::handlers::editing_commands::net_color_driver::add_sheet_with;
 use crate::app::FileMsg;
+use crate::app::handlers::editing_commands::net_color_driver::add_sheet_with;
 use crate::menu_bar::MenuMessage;
 use crate::panels::annotations::{
     AnnotationsView, DesignNoteKind, PlacedDocument, PlacedKey, PlacedRead,

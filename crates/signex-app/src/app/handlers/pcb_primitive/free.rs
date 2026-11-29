@@ -152,7 +152,11 @@ pub(super) fn dimension_facts(
         text_height: shared(dimensions.iter().map(|d| d.text_height)),
         precision: shared(dimensions.iter().map(|d| d.precision)),
         value: shared(dimensions.iter().map(|d| d.value_text())),
-        layer: layer_choice(board, shared(dimensions.iter().map(|d| d.layer.as_str())), i18n),
+        layer: layer_choice(
+            board,
+            shared(dimensions.iter().map(|d| d.layer.as_str())),
+            i18n,
+        ),
         // Any layer, copper included (Caner, 2026-11-21).
         layers: layer_choices(board, i18n, |_| true),
         style: super::dimension_style::style_facts(dimensions),

@@ -18,7 +18,13 @@ fn a_link_reads_back_its_text_on_a_root_and_a_child_sheet() {
 
 #[test]
 fn a_malformed_link_is_not_read() {
-    for text in ["", "#", "/", "no-slash#00000000-0000-0000-0000-000000000001", "/#x"] {
+    for text in [
+        "",
+        "#",
+        "/",
+        "no-slash#00000000-0000-0000-0000-000000000001",
+        "/#x",
+    ] {
         assert_eq!(BlanketPourLink::parse(text), None, "{text}");
     }
     assert!(BlanketPourLink::try_from("/#nope".to_string()).is_err());

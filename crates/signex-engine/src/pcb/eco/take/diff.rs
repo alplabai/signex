@@ -8,8 +8,8 @@ use signex_net::pin_detach;
 use signex_types::designator::compare_references;
 use signex_types::pcb::{Footprint, Pad};
 use signex_types::schematic::{
-    InstancePath, LabelType, LibPin, PIN_LENGTH_MM, Point, SchematicSheet, Symbol,
-    SymbolTransform, instance_pins, pin_direction,
+    InstancePath, LabelType, LibPin, PIN_LENGTH_MM, Point, SchematicSheet, Symbol, SymbolTransform,
+    instance_pins, pin_direction,
 };
 use uuid::Uuid;
 

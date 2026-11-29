@@ -463,7 +463,10 @@ fn a_board_only_part_named_to_schematic_is_added_to_the_root_sheet() {
         .expect("TP3 is on the root sheet");
     assert_eq!(added.value, "TestPoint");
     assert!(added.position.x > sheet.paper_mm().0, "off the page");
-    assert!(board_footprint(&rig, FP_TP3).is_some(), "the board keeps it");
+    assert!(
+        board_footprint(&rig, FP_TP3).is_some(),
+        "the board keeps it"
+    );
     assert_eq!(board_undo_len(&rig), 0, "the board is not touched");
 
     let index = rig

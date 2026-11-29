@@ -122,7 +122,12 @@ fn pour_rows(list: &EcoChangeList, input: &EcoInput) -> Vec<EcoRow> {
             net: zone.net_name.clone(),
             layer: zone.layer.clone(),
         };
-        rows.push(EcoRow::new(EcoKey::RemovePour(zone.uuid), EcoGroup::Pours, change, true));
+        rows.push(EcoRow::new(
+            EcoKey::RemovePour(zone.uuid),
+            EcoGroup::Pours,
+            change,
+            true,
+        ));
     }
     rows
 }
@@ -163,7 +168,11 @@ fn add_row(
     needs: Result<Vec<EcoKey>, EcoBlock>,
 ) -> EcoRow {
     let link = want.link.to_string();
-    let id = stable_uuid(&[b"blanket_pour".as_slice(), link.as_bytes(), want.layer.as_bytes()]);
+    let id = stable_uuid(&[
+        b"blanket_pour".as_slice(),
+        link.as_bytes(),
+        want.layer.as_bytes(),
+    ]);
     let key = EcoKey::AddPour {
         link: want.link.clone(),
         layer: want.layer.clone(),

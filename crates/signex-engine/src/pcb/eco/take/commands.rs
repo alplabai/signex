@@ -11,7 +11,7 @@ use signex_types::schematic::{
 };
 use uuid::Uuid;
 
-use super::part_symbol::{body_height, board_part_symbol};
+use super::part_symbol::{board_part_symbol, body_height};
 use super::{PinMove, TakeChange, TakeRow};
 use crate::Command;
 
@@ -34,17 +34,26 @@ pub fn take_commands(sheet: &SchematicSheet, rows: &[TakeRow]) -> Vec<Command> {
     for row in &open {
         match &row.change {
             TakeChange::RemovePart { units, .. } => {
-                for unit in units.iter().filter(|u| sheet.symbols.iter().any(|s| s.uuid == **u)) {
+                for unit in units
+                    .iter()
+                    .filter(|u| sheet.symbols.iter().any(|s| s.uuid == **u))
+                {
                     delete(SelectedItem::new(*unit, SelectedKind::Symbol));
                 }
             }
             TakeChange::PadNet(pin) => {
                 let d = &pin.detach;
-                let wires = d.wires.iter().filter(|id| sheet.wires.iter().any(|w| w.uuid == **id));
+                let wires = d
+                    .wires
+                    .iter()
+                    .filter(|id| sheet.wires.iter().any(|w| w.uuid == **id));
                 for id in wires {
                     delete(SelectedItem::new(*id, SelectedKind::Wire));
                 }
-                let labels = d.labels.iter().filter(|id| sheet.labels.iter().any(|l| l.uuid == **id));
+                let labels = d
+                    .labels
+                    .iter()
+                    .filter(|id| sheet.labels.iter().any(|l| l.uuid == **id));
                 for id in labels {
                     delete(SelectedItem::new(*id, SelectedKind::Label));
                 }
@@ -129,10 +138,24 @@ fn pin_label(pin: &PinMove) -> Option<Label> {
     let (kind, text) = pin.label.clone()?;
     let (ox, oy) = pin.outward;
     let (rotation, justify) = if ox.abs() >= oy.abs() {
-        (0.0, if ox >= 0.0 { HAlign::Left } else { HAlign::Right })
+        (
+            0.0,
+            if ox >= 0.0 {
+                HAlign::Left
+            } else {
+                HAlign::Right
+            },
+        )
     } else {
         // Sheet space is Y down: a pin pointing up reads bottom to top.
-        (90.0, if oy <= 0.0 { HAlign::Left } else { HAlign::Right })
+        (
+            90.0,
+            if oy <= 0.0 {
+                HAlign::Left
+            } else {
+                HAlign::Right
+            },
+        )
     };
     Some(Label {
         rotation,

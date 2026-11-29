@@ -75,7 +75,11 @@ pub fn type_protection_commands(
         .collect();
     let mut commands = vec![BoardCommand::SetViaTypes { types: stored }];
     if !vias.is_empty() {
-        commands.extend(via_edit_command(board, &vias, ViaEdit::Protection(protection))?);
+        commands.extend(via_edit_command(
+            board,
+            &vias,
+            ViaEdit::Protection(protection),
+        )?);
     }
     Ok(commands)
 }

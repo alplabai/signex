@@ -149,11 +149,20 @@ fn a_running_export_is_tracked_until_its_model_comes_back() {
             path: file.clone(),
         },
     );
-    let run = app.ui_state.board_output.step_export.clone().expect("running");
+    let run = app
+        .ui_state
+        .board_output
+        .step_export
+        .clone()
+        .expect("running");
     assert_eq!((run.path.as_path(), run.percent), (file.as_path(), 0));
     let _ = output(&mut app, BoardOutputMsg::StepProgressed(40));
     assert_eq!(
-        app.ui_state.board_output.step_export.as_ref().map(|r| r.percent),
+        app.ui_state
+            .board_output
+            .step_export
+            .as_ref()
+            .map(|r| r.percent),
         Some(40)
     );
     settle(&mut app, task);
@@ -211,7 +220,12 @@ fn a_cancelled_export_writes_nothing() {
     let _ = app.update(Message::Ui(crate::app::UiMsg::StatusBar(
         crate::app::StatusBarRequest::CancelStepExport,
     )));
-    let run = app.ui_state.board_output.step_export.clone().expect("running");
+    let run = app
+        .ui_state
+        .board_output
+        .step_export
+        .clone()
+        .expect("running");
     assert!(run.is_cancelled());
     settle(&mut app, task);
     assert!(app.ui_state.board_output.step_export.is_none());

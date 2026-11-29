@@ -76,7 +76,10 @@ pub(super) fn push_section<'a>(
                         muted,
                     ));
                 }
-                rows.push(caption_row(t!(i18n, ids::PANELS_BLANKET_BOARD_POUR_NOTE), ctx))
+                rows.push(caption_row(
+                    t!(i18n, ids::PANELS_BLANKET_BOARD_POUR_NOTE),
+                    ctx,
+                ))
             },
         )
         .boxed(),
