@@ -1268,3 +1268,9 @@ library-step-too-large = { $file } was not attached: it is { $size } bytes, over
 # $why is the system's reason.
 library-step-unreadable = { $file } was not attached: { $why }
 library-step-footprint-gone = { $file } was not attached: its footprint is no longer open.
+# A table rename refused while a row of its library is being saved (#3260).
+# $table is the table's current name.
+library-table-rename-while-saving = A row of this library is still being saved, so table { $table } was not renamed. Rename it once the save has finished.
+# A row save refused while its table is being renamed (#3260). $table is the
+# table's current name. The edit is kept.
+library-row-save-while-table-renaming = Table { $table } is being renamed, so this row was not saved. Your edit is kept; save again once the rename has finished.

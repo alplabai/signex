@@ -371,8 +371,11 @@ impl Signex {
         }
         let library_path = address.library_path.clone();
         // The mounted adapter still points at the old path while the library
-        // is being renamed (#859).
-        let refusal = self.refuse_while_path_op(&library_path, "saved");
+        // is being renamed (#859); a row write names its table, which a
+        // table rename running would take away (#3260).
+        let refusal = self
+            .refuse_while_path_op(&library_path, "saved")
+            .and_then(|()| self.refuse_while_table_renames(address));
         let Some(mut state) = self.row_editor_mut(address) else {
             return Ok(None);
         };
