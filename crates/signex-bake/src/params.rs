@@ -10,7 +10,7 @@ use std::collections::{BTreeMap, HashMap};
 use signex_expr::{ExprNode, Quantity, UnitFamily};
 use signex_sketch::SketchError;
 use signex_sketch::expr::eval::{EvalContext, eval};
-use signex_sketch::parameter::resolve_quantities;
+use signex_sketch::parameter::parameter_families;
 use signex_sketch::sketch::SketchData;
 
 /// One literal per canonical parameter, in the unit family the sketch's
@@ -20,14 +20,7 @@ pub(crate) fn params_ast(
     sketch: &SketchData,
     params_canonical: &HashMap<String, f64>,
 ) -> BTreeMap<String, ExprNode> {
-    let families: HashMap<String, UnitFamily> = resolve_quantities(&sketch.parameters)
-        .map(|resolved| {
-            resolved
-                .into_iter()
-                .map(|(name, q)| (name, q.unit.family()))
-                .collect()
-        })
-        .unwrap_or_default();
+    let families = parameter_families(&sketch.parameters).unwrap_or_default();
 
     params_canonical
         .iter()

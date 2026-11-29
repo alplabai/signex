@@ -81,6 +81,17 @@ pub fn resolve_quantities(table: &ParameterTable) -> Result<HashMap<String, Quan
     Ok(out)
 }
 
+/// The unit family each parameter resolves in, by name; the same
+/// resolution as [`resolve_quantities`], without the values.
+pub fn parameter_families(
+    table: &ParameterTable,
+) -> Result<HashMap<String, UnitFamily>, ExprError> {
+    Ok(resolve_quantities(table)?
+        .into_iter()
+        .map(|(name, q)| (name, q.unit.family()))
+        .collect())
+}
+
 /// Resolve every parameter to a canonical-unit `f64` (mm for
 /// `Length`, rad for `Angle`, raw for `Count`).
 ///
