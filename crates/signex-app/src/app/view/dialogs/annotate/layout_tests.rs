@@ -87,19 +87,27 @@ fn the_list_header_controls_pack_to_the_right_edge() {
 }
 
 /// #3239: the filter field shows its whole placeholder, in the in-window
-/// modal and in the detached window at its default size (1000 x 680).
+/// modal and in the detached window at its default size.
 #[test]
 fn the_filter_field_shows_its_whole_placeholder() {
+    use crate::app::handlers::erc::modal_size;
+    use crate::app::state::ModalId;
     use crate::layout_probe::{lay_out_inputs, natural};
-    let placeholder = "Filter designators";
+    let (app, _boot) = Signex::new();
+    let placeholder = signex_i18n::t!(
+        app.ui_state.i18n,
+        signex_i18n::ids::DIALOG_ANNOTATE_FILTER_PLACEHOLDER
+    )
+    .to_string()
+    .replace(['\u{2068}', '\u{2069}'], "");
     let needed = natural::<()>(
-        signex_widgets::text(signex_widgets::raw(placeholder))
+        signex_widgets::text(signex_widgets::raw(placeholder.as_str()))
             .size(TS.body)
             .into(),
-        placeholder,
+        &placeholder,
     )
     .width;
-    let detached = Size::new(1000.0, 680.0);
+    let detached = modal_size(ModalId::AnnotateDialog);
     for (window, detach) in WINDOWS
         .into_iter()
         .map(|w| (w, false))
