@@ -9,7 +9,7 @@ use iced::widget::{Space, Widget, row};
 use iced::{Background, Border, Color, Element, Length, Theme};
 use signex_i18n::{I18n, ids, t};
 use signex_types::theme::ThemeTokens;
-use signex_widgets::property_illustration::{IllustrationHover, property_illustration};
+use signex_widgets::property_illustration::inert_illustration;
 use signex_widgets::text;
 
 use super::super::graphite::{TS, mono_font};
@@ -165,15 +165,14 @@ fn drawing_of(grid: &GridChoice) -> GridDrawing {
 }
 
 /// The line-art drawing under the header. It is linked to no row, so it
-/// keeps no hover.
+/// keeps no hover and sends nothing.
 fn drawing<'a>(
     grid: &GridChoice,
     tokens: &ThemeTokens,
     i18n: &I18n,
 ) -> Element<'a, BoardPopoverEvent> {
     let ill = grid_drawing::illustration(&drawing_of(grid), i18n);
-    property_illustration(ill, &IllustrationHover::default(), tokens, TS.caption)
-        .map(|_| BoardPopoverEvent::GridDrawingHovered)
+    inert_illustration(ill, tokens, TS.caption)
 }
 
 /// The Custom… row: the label, then the field and its unit at the right. A

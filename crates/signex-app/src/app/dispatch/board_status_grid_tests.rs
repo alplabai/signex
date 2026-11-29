@@ -115,36 +115,67 @@ fn the_grid_popover_draws_the_board_grid_and_follows_its_switch() {
     assert!(app.ui_state.grid_visible);
 }
 
-/// The popover reads the grid's visibility and the active layer's colour,
-/// which the drawing's track is drawn in; the switch is labelled.
+/// The popover reads the grid's visibility and the colour the board saves
+/// for its active layer, which the drawing's track is drawn in; the switch
+/// is labelled.
 #[test]
 fn the_grid_popover_reads_visibility_and_the_layer_colour() {
     let (mut app, path, main) = app_with_board();
+    let active = app.pcb_layer_view(&path).active();
+    let palette = crate::pcb_canvas::layer_style::board_layer_colour(active);
+    let own = [200, 30, 170];
+    assert_ne!(
+        iced::Color::from_rgb8(own[0], own[1], own[2]),
+        iced::Color { a: 1.0, ..palette },
+        "the board's colour is not the palette's"
+    );
+    app.apply_pcb_view_event(
+        None,
+        crate::app::PcbViewMsg::LayerColourSet {
+            layer: active,
+            colour: Some(own),
+        },
+    );
     click(&mut app, main, BoardCounter::Grid);
     let Some(crate::status_bar::BoardPopoverModel::Grid(grid)) = app.board_popover_model(main)
     else {
         panic!("the Grid popover");
     };
     assert_eq!(grid.visible, app.ui_state.grid_visible);
-    let view = app.pcb_layer_view(&path);
-    let colour = crate::pcb_canvas::layer_style::painted_layer_colour(view.paint(), view.active());
-    assert_eq!(grid.track, colour);
+    assert_eq!(
+        grid.track,
+        iced::Color {
+            a: palette.a,
+            ..iced::Color::from_rgb8(own[0], own[1], own[2])
+        },
+        "the track takes the board's own colour for the active layer"
+    );
     let card = app.board_popover_card(main).expect("the Grid popover");
     let texts = plain(lay_out_texts(card, WINDOW));
     assert!(texts.iter().any(|t| t.text == "Visible grid"), "{texts:#?}");
 }
 
-/// A hover over the drawing changes nothing and keeps the popover open.
+/// A click on the drawing sends no popover event: it has no handle and no
+/// hover link.
 #[test]
-fn a_hover_over_the_drawing_changes_nothing() {
+fn a_click_on_the_drawing_sends_no_popover_event() {
     let (mut app, _path, main) = app_with_board();
     click(&mut app, main, BoardCounter::Grid);
-    let before = (app.ui_state.grid_visible, app.status_grid(main).size_mm);
-    event(&mut app, BoardPopoverEvent::GridDrawingHovered);
-    assert!(app.ui_state.board_status.popover.is_some());
-    assert_eq!(
-        (app.ui_state.grid_visible, app.status_grid(main).size_mm),
-        before
+    let card = app.board_popover_card(main).expect("the Grid popover");
+    let texts = plain(lay_out_texts(card, WINDOW));
+    let (title, first) = (at(&texts, "Grid").bounds, at(&texts, "0.100 mm").bounds);
+    let inside = iced::Point::new(
+        title.x + 2.0 * title.width,
+        (title.y + title.height + first.y) / 2.0,
+    );
+    let card = app.board_popover_card(main).expect("the Grid popover");
+    let sent = messages_on_click_at(card, WINDOW, None, inside);
+    assert!(
+        !sent.iter().any(|m| matches!(
+            m,
+            Message::Ui(UiMsg::StatusBar(crate::app::StatusBarRequest::BoardPopover(_)))
+        )),
+        "{sent:?}"
     );
 }
 

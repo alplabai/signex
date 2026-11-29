@@ -127,8 +127,9 @@ impl Signex {
                     snap: self.ui_state.snap_enabled,
                     cycle_key: keymap.shortcut_label_for_id(NEXT_GRID),
                     visible: grid.visible,
+                    // The board's own layer colour, as the layer strip shows.
                     track: crate::pcb_canvas::layer_style::painted_layer_colour(
-                        view.paint(),
+                        &view.paint_of(board),
                         view.active(),
                     ),
                 })

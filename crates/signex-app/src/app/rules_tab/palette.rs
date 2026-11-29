@@ -15,9 +15,15 @@ use crate::app::state::ProjectId;
 use crate::app::{Message, Signex};
 
 /// The row of `rule` of `project`: the name, the first limit as written with
-/// its bound ("0.50mm min"), and the domain it is listed under.
-pub(super) fn rule_entry(project: ProjectId, rule: &RuleRow, i18n: &I18n) -> CommandEntry {
-    let domain = domain_of(rule).unwrap_or(Domain::Clearance);
+/// its bound ("0.50mm min"), and the domain it is listed under. `None` for a
+/// rule this build files under no domain (an unknown target), which the
+/// Rules tab lists on none either.
+pub(super) fn rule_entry(
+    project: ProjectId,
+    rule: &RuleRow,
+    i18n: &I18n,
+) -> Option<CommandEntry> {
+    let domain = domain_of(rule)?;
     let value = rule
         .limits
         .first()
@@ -35,7 +41,7 @@ pub(super) fn rule_entry(project: ProjectId, rule: &RuleRow, i18n: &I18n) -> Com
             )
         })
         .unwrap_or_default();
-    CommandEntry {
+    Some(CommandEntry {
         source: CommandSource::Rule,
         label: rule.name.clone(),
         value,
@@ -45,12 +51,13 @@ pub(super) fn rule_entry(project: ProjectId, rule: &RuleRow, i18n: &I18n) -> Com
             domain,
             rule: rule.name.clone(),
         },
-    }
+    })
 }
 
 impl Signex {
     /// The RULES rows: every written rule of the project the Rules command
-    /// would open, in the order of the text. None while no project is open.
+    /// would open that the Rules tab files under a domain, in the order of
+    /// the text. None while no project is open.
     pub(crate) fn palette_rule_rows(&self) -> Vec<CommandEntry> {
         let Some(project) = self.rules_project_for(None) else {
             return Vec::new();
@@ -62,7 +69,7 @@ impl Signex {
         table::table(&text)
             .rows
             .iter()
-            .map(|rule| rule_entry(project, rule, i18n))
+            .filter_map(|rule| rule_entry(project, rule, i18n))
             .collect()
     }
 

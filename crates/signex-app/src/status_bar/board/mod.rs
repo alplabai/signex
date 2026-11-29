@@ -132,9 +132,6 @@ pub enum BoardPopoverEvent {
     /// The Visible grid switch: the grid shown or hidden, as a left click on
     /// the Grid read-out does.
     GridVisibilityToggled,
-    /// The pointer moved over the Grid popover's drawing. Nothing is linked
-    /// to it, so it changes nothing.
-    GridDrawingHovered,
     /// Grids…: the board's grid settings.
     GridSettingsOpened,
     /// A net's Zoom: frame its ratsnest lines.
