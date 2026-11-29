@@ -372,6 +372,25 @@ impl Signex {
         if on_board {
             return self.apply_board_sketch_edit(msg);
         }
+        // Import DXF… in the sketch bar needs the file dialog and a read, as
+        // on a board (mockup row 219, #2818).
+        if matches!(msg, FootprintEditorMsg::SketchImportDxfRequested) {
+            return self.request_footprint_sketch_dxf_file(path);
+        }
+        // The Import DXF card holds the sketch; only the answer of a solve
+        // already running still lands, or that solve would never finish.
+        let answer = matches!(
+            msg,
+            FootprintEditorMsg::SketchSolved { .. } | FootprintEditorMsg::RedundancyChecked { .. }
+        );
+        if !answer
+            && self
+                .interaction_state
+                .footprint_dxf_dialogs
+                .contains_key(&path)
+        {
+            return Task::none();
+        }
         // The STEP model flow needs the file dialog, a read and the catalog.
         let msg = match msg {
             FootprintEditorMsg::StepModel(step) => {

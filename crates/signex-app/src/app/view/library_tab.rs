@@ -2,7 +2,7 @@
 //! editors, Library Browser) for one tab, so the main window's active tab,
 //! an undocked window and an unfocused tile pane (#2249) draw them alike.
 
-use iced::widget::{column, container};
+use iced::widget::{column, container, stack};
 use iced::{Element, Length, Widget as _};
 
 use crate::app::{Message, Signex, TabInfo};
@@ -92,19 +92,24 @@ impl Signex {
         if let Some(path) = tab.kind.as_footprint_editor()
             && let Some(editor) = self.document_state.footprint_editors.get(path)
         {
-            return Some(
-                crate::library::editor::standalone::view_footprint(
-                    editor,
-                    tokens,
-                    self.ui_state.active_bar_size,
-                    &self.ui_state.i18n,
-                    self.shows_footprint_layer_strip(window_id),
-                    &self.document_view.panel_ctx.ui_font_name,
-                    self.library.mirror_cards.get(path),
-                )
-                .map(Message::Library)
-                .boxed(),
-            );
+            let surface = crate::library::editor::standalone::view_footprint(
+                editor,
+                tokens,
+                self.ui_state.active_bar_size,
+                &self.ui_state.i18n,
+                self.shows_footprint_layer_strip(window_id),
+                &self.document_view.panel_ctx.ui_font_name,
+                self.library.mirror_cards.get(path),
+            )
+            .map(Message::Library)
+            .boxed();
+            // Over everything: the sketch waits for Import or Cancel of its
+            // Import DXF card (mockup row 219, #2818).
+            let Some(dialog) = self.interaction_state.footprint_dxf_dialogs.get(path) else {
+                return Some(surface);
+            };
+            let card = super::board_sketch_dxf::overlay(dialog, tokens, &self.ui_state.i18n);
+            return Some(stack![surface, card].boxed());
         }
         let path = tab.kind.as_library_browser()?;
         Some(match self.library.library_browsers.get(path) {

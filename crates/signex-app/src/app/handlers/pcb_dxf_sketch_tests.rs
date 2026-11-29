@@ -9,7 +9,7 @@ use signex_engine::pcb::dxf::DxfSource;
 use signex_types::pcb::PcbBoard;
 use uuid::Uuid;
 
-use crate::app::state::{DxfImportMode, SketchDxfMsg, SketchDxfStep};
+use crate::app::state::{DxfImportMode, DxfSketchTarget, SketchDxfMsg, SketchDxfStep};
 use crate::app::{BoardSketchMsg, DxfImportMsg, Message, PcbMsg, Signex};
 use crate::library::editor::footprint::SketchTool;
 use crate::library::messages::{FootprintEditorMsg, LibraryMessage, PrimitiveEdit};
@@ -61,7 +61,7 @@ fn with_dialog() -> (Signex, PathBuf) {
 fn read_into_dialog(app: &mut Signex, path: &Path, file: &str) {
     let source = DxfSource::read(file).expect("the file reads");
     let _ = app.update(dxf(DxfImportMsg::SketchRead {
-        board: path.to_path_buf(),
+        target: DxfSketchTarget::Board(path.to_path_buf()),
         path: PathBuf::from("lid.dxf"),
         source: Ok(Arc::new(source)),
     }));

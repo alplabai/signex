@@ -572,8 +572,8 @@ fn route_primitive_edit(editor: &mut crate::app::FootprintDocument, msg: Footpri
         FootprintEditorMsg::SketchProfileRolePicked { seed, role } => {
             sketch::profile_roles::apply(editor, seed, role)
         }
-        // The board host answers it before this router; a footprint has no
-        // such button.
+        // Either host answers it before this router (`pcb_dxf_sketch.rs`):
+        // the file dialog and read are IO, the card is app state.
         FootprintEditorMsg::SketchImportDxfRequested => {}
         // The tab's host answers it (`dispatch/library/step_model.rs`): the
         // file dialog and read are IO, the refusals need the catalog.

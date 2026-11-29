@@ -25,7 +25,7 @@ const HEAL_FIELD_EM: f32 = 5.0;
 /// The lines of the check, each with whether it is a problem.
 pub(super) fn check_lines(dialog: &SketchDxfDialog, i18n: &I18n) -> Vec<(Localized, bool)> {
     let report = &dialog.report;
-    let profile = |tag| role_label(dialog.role_of(tag), SketchHost::Board, i18n);
+    let profile = |tag| role_label(dialog.role_of(tag), dialog.host, i18n);
     let user = |(x, y): (f64, f64)| {
         let p = dialog.origin.to_user(Point::new(x, y));
         (mm(p.x, 2), mm(p.y, 2))
@@ -153,6 +153,7 @@ fn heal_row<'a>(tokens: &ThemeTokens, i18n: &I18n) -> Element<'a, Message> {
 /// that the file is not linked, and Done.
 pub(super) fn result_card<'a>(
     result: SketchDxfResult,
+    host: SketchHost,
     tokens: &'a ThemeTokens,
     i18n: &I18n,
 ) -> Element<'a, Message> {
@@ -163,13 +164,19 @@ pub(super) fn result_card<'a>(
             .color(theme_ext::text_primary(tokens))
             .boxed()
     };
-    let mut card: Column<Element<'a, Message>> = Column::new().spacing(SP.s).push(heading(
+    // A footprint sketch has no outline or holes: its title counts profiles.
+    let on_board = host == SketchHost::Board;
+    let title = if on_board {
         t!(i18n, ids::BOARD_SKETCH_DXF_RESULT_TITLE,
             "outlines" => result.outlines,
-            "holes" => result.holes),
-        theme_ext::success_color(tokens),
-    ));
-    if result.others > 0 {
+            "holes" => result.holes)
+    } else {
+        t!(i18n, ids::BOARD_SKETCH_DXF_RESULT_PROFILES, "profiles" => result.others)
+    };
+    let mut card: Column<Element<'a, Message>> = Column::new()
+        .spacing(SP.s)
+        .push(heading(title, theme_ext::success_color(tokens)));
+    if on_board && result.others > 0 {
         card = card.push(body(t!(
             i18n,
             ids::BOARD_SKETCH_DXF_RESULT_OTHERS,

@@ -74,6 +74,11 @@ pub struct InteractionState {
     /// Whether Messages has had the board sketch mode hint this session:
     /// it is said once, not on every entry (mockup row 187).
     pub board_sketch_hint_said: bool,
+    /// The open Import DXF card of each footprint tab's sketch (mockup row
+    /// 219, #2818), by the `.snxfpt` path. Session only; an entry goes on
+    /// Cancel or Done, or when its tab closes.
+    pub footprint_dxf_dialogs:
+        std::collections::HashMap<std::path::PathBuf, Box<super::SketchDxfDialog>>,
     /// The board shown in 3D in the main window (#2390); `None` when the
     /// main window shows boards flat.
     pub board_3d: Option<super::Board3dSession>,

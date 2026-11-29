@@ -174,6 +174,12 @@ board-sketch-dxf-result-title = Imported: { $outlines ->
         [one] 1 hole
        *[other] { $holes } holes
     }
+# The result title of an import into a footprint sketch, which has no
+# outline or holes.
+board-sketch-dxf-result-profiles = Imported: { $profiles ->
+        [one] 1 profile
+       *[other] { $profiles } profiles
+    }
 board-sketch-dxf-result-others = and { $others ->
         [one] 1 other profile
        *[other] { $others } other profiles

@@ -1,7 +1,8 @@
-//! The Import DXF card of a board sketch (#2794, mockup row 179c), at the
-//! canvas's bottom right over a preview of the drawing: file, units, scale
-//! and a target per DXF layer, then the profile check, then what landed. It
-//! takes the canvas's presses, so the sketch cannot change under it.
+//! The Import DXF card of a sketch (#2794, mockup row 179c; a footprint
+//! sketch's too, mockup row 219), at the canvas's bottom right over a preview
+//! of the drawing: file, units, scale and a target per DXF layer, then the
+//! profile check, then what landed. It takes the canvas's presses, so the
+//! sketch cannot change under it.
 
 use iced::alignment::{Horizontal, Vertical};
 use iced::widget::{Column, column, container, opaque, pick_list, row, scrollable, stack};
@@ -14,8 +15,7 @@ use signex_widgets::dropdown_style::GraphiteDropdown as _;
 use signex_widgets::{text, text_input, theme_ext};
 
 use crate::app::state::{
-    DXF_LAYER_TARGETS, DxfLayerTarget, SketchDxfDialog, SketchDxfMsg, SketchDxfProblem,
-    SketchDxfStep,
+    DxfLayerTarget, SketchDxfDialog, SketchDxfMsg, SketchDxfProblem, SketchDxfStep,
 };
 use crate::app::{DxfImportMsg, Message, PcbMsg};
 use crate::library::editor::footprint::parameters_table::view::field_style;
@@ -52,7 +52,7 @@ pub(super) fn overlay<'a>(
     let card = match dialog.step {
         SketchDxfStep::Mapping => mapping_card(dialog, tokens, i18n),
         SketchDxfStep::Checking => check::check_card(dialog, tokens, i18n),
-        SketchDxfStep::Imported(result) => check::result_card(result, tokens, i18n),
+        SketchDxfStep::Imported(result) => check::result_card(result, dialog.host, tokens, i18n),
     };
     let card_width = TS.body * CARD_EM;
     let card = container(card)
@@ -183,11 +183,11 @@ fn scale_input<'a>(
     .boxed()
 }
 
-fn target_label(target: DxfLayerTarget, i18n: &I18n) -> String {
+fn target_label(target: DxfLayerTarget, host: SketchHost, i18n: &I18n) -> String {
     match target {
         None => t!(i18n, ids::BOARD_SKETCH_DXF_SKIP).into_string(),
         Some(SketchRole::Unassigned) => t!(i18n, ids::BOARD_SKETCH_DXF_SKETCH_ONLY).into_string(),
-        Some(role) => role_label(role, SketchHost::Board, i18n),
+        Some(role) => role_label(role, host, i18n),
     }
 }
 
@@ -198,9 +198,10 @@ fn layer_rows<'a>(
 ) -> Element<'a, Message> {
     let mut list: Column<Element<'a, Message>> = Column::new().spacing(SP.xs);
     for (index, layer) in dialog.rows.iter().enumerate() {
-        let labels: Vec<(DxfLayerTarget, String)> = DXF_LAYER_TARGETS
+        let choices = dialog.target_choices();
+        let labels: Vec<(DxfLayerTarget, String)> = choices
             .iter()
-            .map(|&target| (target, target_label(target, i18n)))
+            .map(|&target| (target, target_label(target, dialog.host, i18n)))
             .collect();
         let label_of = move |target: &DxfLayerTarget| {
             labels
@@ -210,7 +211,7 @@ fn layer_rows<'a>(
                 .unwrap_or_default()
         };
         let picked = dialog.targets.get(index).copied().flatten();
-        let picker = pick_list(Some(picked), DXF_LAYER_TARGETS.as_slice(), label_of)
+        let picker = pick_list(Some(picked), choices, label_of)
             .graphite()
             .on_select(move |target| send(SketchDxfMsg::TargetPicked { row: index, target }))
             .padding(SP.xs)
