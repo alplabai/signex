@@ -146,3 +146,78 @@ fn a_board_with_no_component_rule_reports_as_before() {
     let found = checked("", two_parts([3.0, 70.0]));
     assert!(rules_of(&found).is_empty(), "{found}");
 }
+
+/// #2986, #3045: a part whose 3D model cannot be read is judged on its
+/// stored height; `fix_drc` names that model in its warnings and gives no
+/// remaining count it could not vouch for.
+#[test]
+fn fix_drc_names_a_model_it_could_not_read_and_gives_no_count() {
+    use std::collections::HashMap;
+    use std::path::PathBuf;
+
+    use signex_types::part::FootprintSourceRef;
+    use uuid::Uuid;
+
+    use crate::app::command::{CommandArgs, CommandOutcome};
+    use crate::keymap::AppCommandId;
+    use crate::library::state::{LibraryDisplaySettings, OpenLibrary};
+
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = project_app(&dir);
+    let path = dir.path().join(BOARD);
+    app.document_state.projects[0].data.pcb_file = Some(BOARD.into());
+    let rules = "rule bodies on component require clearance >= 1.5mm then error";
+    set_rules(
+        &mut app,
+        ProjectRules {
+            drc: dsl(rules),
+            ..ProjectRules::default()
+        },
+    );
+    // U1 came from a library that is open but whose file is gone, so its
+    // model cannot be read.
+    let library = Uuid::from_u128(0x3045);
+    let source = FootprintSourceRef {
+        library,
+        footprint: Uuid::from_u128(0x3046),
+        version: "1".into(),
+    };
+    let mut board = two_parts([2.0, 2.0]);
+    board.footprints[0].library_ref = Some(source.clone());
+    app.library.open_libraries.push(OpenLibrary {
+        root: dir.path().join("gone").join("gone.snxlib"),
+        display_name: "gone".into(),
+        library_id: library,
+        tables: HashMap::new(),
+        cached_components: Vec::new(),
+        cached_symbols: Vec::new(),
+        cached_footprints: Vec::new(),
+        cached_sims: Vec::new(),
+        cached_classes: Vec::new(),
+        observed_stamp: None,
+        dangling: Default::default(),
+        pricing: HashMap::new(),
+        alternate_supply: Default::default(),
+        own_edit_stamp: None,
+        display: LibraryDisplaySettings::default(),
+        provenance: Default::default(),
+    });
+    app.open_pcb_tab(PathBuf::from(&path), BOARD.into(), board);
+
+    let id = AppCommandId::new("fix_drc").expect("a catalog id");
+    let doc = format!("document={}", path.display());
+    let args = CommandArgs::parse_operands(&id, &[doc.as_str(), "dry_run=true"]).expect("operands");
+    let CommandOutcome::Answered(fixed) = app.run_operands_settled(&id, &args).0 else {
+        panic!("fix_drc did not answer");
+    };
+    let warnings = fixed["warnings"].as_array().cloned().unwrap_or_default();
+    let named = source.to_string();
+    assert!(
+        warnings.iter().any(|w| w
+            .as_str()
+            .is_some_and(|w| w.contains(&named) && w.contains("could not be read"))),
+        "{fixed}"
+    );
+    assert_eq!(fixed["remaining"]["count"], Value::Null, "{fixed}");
+    assert_eq!(fixed["remaining"]["complete"], false, "{fixed}");
+}

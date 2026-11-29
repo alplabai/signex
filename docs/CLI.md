@@ -3140,7 +3140,11 @@ fabrication_outputs document=<board> path=<folder> [kinds=<list>] [name=<stem>] 
 
 - `path` is the output folder, made when missing; a relative one is read
   against the project folder. Files of the same name are replaced; older
-  files of the same stem are listed, never deleted.
+  files of the same stem are listed, never deleted. A symbolic link inside
+  the folder on a file's way (a `<name>-odb` folder link, or a link left
+  in place of one output file) refuses the whole run before anything is
+  written (#2983); a link swapped in between that check and the write is
+  not caught.
 - `kinds` lists what to write, comma separated: `gerber`, `drill` (Excellon,
   with its drill table), `centroid` (pick and place), `test_netlist`
   (IPC-D-356), `ipc2581`, `odb` (the ODB++ archive), `odb_folder` (the ODB++

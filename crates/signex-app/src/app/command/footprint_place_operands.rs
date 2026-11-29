@@ -5,11 +5,11 @@
 //!
 //! Each command builds its edit with the engine function its GUI surface
 //! uses, and runs it as one board undo step: a position moves as a drag
-//! moves the footprint (the track ends on its pads follow, bent at the
-//! session's corner rule); a rotation and a side are what the Component
-//! view's Rotation and Layer rows set. A locked footprint refuses the whole
-//! edit with the reason, and nothing changes. The answer is each footprint
-//! as it is after the edit.
+//! moves the footprint (the track ends on its pads follow, bent by the
+//! `corner` operand, 90 when left out); a rotation and a side are what the
+//! Component view's Rotation and Layer rows set. A locked footprint refuses
+//! the whole edit with the reason, and nothing changes. The answer is each
+//! footprint as it is after the edit.
 
 use std::collections::BTreeSet;
 use std::path::Path;

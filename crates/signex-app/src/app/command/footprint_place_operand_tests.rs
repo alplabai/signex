@@ -315,3 +315,67 @@ fn a_footprint_named_twice_or_not_at_all_is_refused() {
     ));
     assert!(side.contains("`top` or `bottom`"), "{side}");
 }
+
+/// R1 moved to (12, 15) by `set_footprint_position` with `extra` operands,
+/// on a fresh board whose window corner rule is `window`; the board after.
+fn moved_with(window: signex_types::corner::CornerMode, extra: &[&str]) -> PcbBoard {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = app_with_board(dir.path());
+    app.interaction_state.corner_rule = signex_types::corner::CornerRule {
+        mode: window,
+        is_flipped: false,
+    };
+    let origin = board(&app, &path).options.origin;
+    let to = origin.to_user(Point::new(12.0, 15.0));
+    let document = format!("document={}", path.display());
+    let at = format!("at={},{}", to.x, to.y);
+    let id = format!("id={R1}");
+    let mut operands = vec![document.as_str(), id.as_str(), at.as_str()];
+    operands.extend_from_slice(extra);
+    answered(headless(&mut app, "set_footprint_position", &operands));
+    board(&app, &path)
+}
+
+/// #2987: `corner` bends the stretched track as the route commands' rule
+/// does; left out it is 90, never the window's corner rule, and a value it
+/// does not know is refused with nothing moved.
+#[test]
+fn the_corner_operand_bends_the_track_and_its_default_is_not_the_windows_rule() {
+    use signex_types::corner::CornerMode;
+    let default = moved_with(CornerMode::Ortho90, &[]);
+    for named in ["corner=90", "corner=45_end", "corner=free"] {
+        let bent = moved_with(CornerMode::Ortho90, &[named]);
+        assert!(
+            same_tracks(&bent, &default),
+            "{named}: {:?} vs {:?}",
+            tracks(&bent),
+            tracks(&default)
+        );
+    }
+    let start = moved_with(CornerMode::Ortho90, &["corner=45_start"]);
+    assert!(
+        !same_tracks(&start, &default),
+        "45_start bends the other way: {:?}",
+        tracks(&start)
+    );
+    let window_45 = moved_with(CornerMode::Angle45Start, &[]);
+    assert!(
+        same_tracks(&window_45, &default),
+        "the window's 45 rule is not read: {:?} vs {:?}",
+        tracks(&window_45),
+        tracks(&default)
+    );
+
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = app_with_board(dir.path());
+    let before = board(&app, &path);
+    let document = format!("document={}", path.display());
+    let id = format!("id={R1}");
+    let why = refusal(headless(
+        &mut app,
+        "set_footprint_position",
+        &[&document, &id, "at=0,0", "corner=60"],
+    ));
+    assert!(why.contains("`corner` is one of"), "{why}");
+    assert_eq!(board(&app, &path).footprints, before.footprints);
+}
