@@ -86,6 +86,26 @@ fn text_columns_list_their_values_and_counts() {
     assert!(!offered.contains(&ColumnKey::PartNumber));
 }
 
+/// A measured column offers no chips even when some of its cells are
+/// unparsed text.
+#[test]
+fn a_measured_column_with_some_text_cells_offers_no_chips() {
+    let mut state = library_with(vec![
+        capacitor("C1", 100e-9, 16.0, "0402"),
+        super::test_fixture::part(
+            "C2",
+            "capacitor",
+            vec![(
+                "value".into(),
+                signex_library::ParamValue::Text("open".into()),
+            )],
+        ),
+    ]);
+    show(&mut state, "capacitor");
+    assert!(values_of(&state, &ColumnKey::param("value")).is_empty());
+    assert!(!values_of(&state, &ColumnKey::param("package")).is_empty());
+}
+
 /// Chips of one column are alternatives; the part passes when it holds any
 /// of them. Pressing a picked chip again drops it.
 #[test]

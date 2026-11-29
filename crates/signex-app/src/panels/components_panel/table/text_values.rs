@@ -33,11 +33,11 @@ pub struct TextColumn {
 /// Whether a chip can go on `column`: part number, description, symbol and
 /// footprint names (unique or near-unique per part, left out of the
 /// mockup's chips), stock and price are not offered; a min-to-max
-/// parameter is a range, not text.
+/// parameter is a range and a measurement is measured, neither is text.
 fn is_chip_candidate(column: &ColumnKey, templates: &RowTemplates) -> bool {
     match column {
         ColumnKey::Manufacturer => true,
-        ColumnKey::Param(name) => !templates.is_range(name),
+        ColumnKey::Param(name) => !templates.is_range(name) && !templates.is_measured(name),
         _ => false,
     }
 }
