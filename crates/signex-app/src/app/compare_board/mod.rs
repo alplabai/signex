@@ -2,12 +2,13 @@
 //! project's schematic and its board, both ways, in one modal report. Each
 //! row has its own direction (Update PCB, Update schematic or Skip);
 //! Apply runs the PCB side as one labelled board step through Update PCB's
-//! Execute path, then the schematic side as one Back Annotate undo group.
+//! Execute path, then the schematic side (Back Annotate's edits and the
+//! takes of #2691: parts added or removed, pins moved) as one undo group.
 //!
 //! The report is `signex_engine::pcb::eco::compare` over the two change
 //! lists Update PCB (`app/update_pcb/design.rs`) and Back Annotate
-//! (`app/back_annotate/read.rs`) read; one worker task runs both reads
-//! (`read.rs`). Entry points: Project ▸ Compare Board with Schematic…, the
+//! (`app/back_annotate/read.rs`) read, with the takes (`takes.rs`); one
+//! worker task runs the reads (`read.rs`). Entry points: Project ▸ Compare Board with Schematic…, the
 //! board right-click menu, the palette. Behaviour and decisions:
 //! `docs/UPDATE_PCB.md`, "Compare Board with Schematic".
 //!
@@ -23,6 +24,7 @@ mod job;
 mod read;
 mod request;
 mod state;
+mod takes;
 mod update;
 
 #[cfg(test)]

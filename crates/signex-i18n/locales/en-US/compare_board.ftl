@@ -65,11 +65,31 @@ compare-board-action-set-value = Set value
 compare-board-action-take-value = Take board value
 compare-board-action-set-designator = Set designator
 compare-board-action-take-designator = Take board designator
+# Update schematic on an Extra on board row: the part goes on the root sheet,
+# off the page, for the person to place.
+compare-board-action-add-to-schematic = Add to schematic
+# Update schematic on a Missing on board row: the part is deleted.
+compare-board-action-remove-from-schematic = Remove from schematic
 compare-board-action-skip = No change
 # An Update PCB row that needs another row the user skipped.
 compare-board-action-waits = Skipped: a row it needs is skipped
 # Tooltips of a direction that cannot be chosen.
 compare-board-unavailable-no-board-change = Update PCB has nothing to change for this row.
+# Tooltips of an Update schematic that cannot be made on a Missing on board,
+# Extra on board or pin row.
+compare-board-take-board-not-annotated = The board designator is empty or holds ?.
+# $designator: the board designator a schematic part already carries.
+compare-board-take-duplicate-designator = A part of the schematic is already { $designator }. Link the footprint to it instead.
+compare-board-take-no-root-sheet = The project's root sheet could not be read.
+compare-board-take-shared-sheet = The sheet is placed more than once or reached by another open project, so the change would reach every placement.
+compare-board-take-part-not-read = The part could not be read back from its sheet.
+compare-board-take-locked = A part, wire or label this would delete is locked.
+compare-board-take-pin-not-found = No pin of the part lands on this pad.
+compare-board-take-several-pins = Several pins of the part land on this pad.
+compare-board-take-pin-hidden = The pin is hidden, so no label can go on it.
+compare-board-take-pin-wired = The pin's wire or label also connects other pins. Rewire it on its sheet.
+# $net: the board's net, which the schematic has elsewhere.
+compare-board-take-net-not-on-sheet = Net { $net } has no label on the pin's sheet. Place one there, then compare again.
 # Tooltip of Update schematic on a footprint mismatch: it opens a dialog.
 compare-board-assign-footprints-tip = Opens Assign Footprints with this part ticked. Pick the footprint there and apply.
 # Messages line when Assign Footprints opened from a footprint mismatch could
@@ -97,13 +117,15 @@ compare-board-reading = Comparing the board with the schematic…
 compare-board-filtered-empty = No rows of this kind.
 compare-board-stale = The board or a sheet changed since this comparison. Compare again.
 
-# The confirmation before Apply when a chosen row deletes from the board.
+# The confirmation before Apply when a chosen row deletes from the board or
+# a part from the schematic.
 compare-board-confirm-title = Apply { $count ->
     [one] 1 change
    *[other] { $count } changes
 }?
 compare-board-confirm-removes = Removes { $object } from the board
 compare-board-confirm-removes-net = Removes net { $net } from the board
+compare-board-confirm-removes-from-schematic = Removes { $object } from the schematic
 compare-board-confirm-cancel = Cancel
 compare-board-confirm-apply = Apply
 

@@ -74,7 +74,7 @@ struct Rig {
     _tmp: TempDir,
 }
 
-fn project_data(dir: &Path) -> signex_types::project::ProjectData {
+pub(crate) fn project_data(dir: &Path) -> signex_types::project::ProjectData {
     signex_types::project::ProjectData {
         document_id: None,
         description: None,
@@ -421,10 +421,11 @@ fn set_shown_rows_leaves_rows_that_cannot_take_the_direction() {
         &mut rig,
         CompareBoardMsg::ShownRowsDirectionPicked(Direction::UpdateSchematic),
     );
+    // #2691: a board-only part can now be taken into the schematic.
     assert_eq!(
         row(&rig, &EcoKey::RemoveFootprint(FP_TP3)).direction,
-        Direction::Skip,
-        "Extra on board cannot update the schematic yet"
+        Direction::UpdateSchematic,
+        "Extra on board takes Update schematic: Add to schematic"
     );
 }
 

@@ -41,6 +41,7 @@ mod diff;
 mod lower;
 mod nets;
 mod report;
+mod take;
 
 pub use back::{
     BackBlock, BackChange, BackChangeList, BackGroup, BackInput, BackKey, BackNote, BackPart,
@@ -60,6 +61,10 @@ pub(crate) use diff::remint_pads;
 pub use lower::{EcoRefusal, check, lower};
 pub use nets::refresh_nets;
 pub use report::{blocked_text, note_text, report_text};
+pub use take::{
+    PinMove, TakeBlock, TakeChange, TakeInput, TakeKey, TakeList, TakeRow, TakeSheet, diff_takes,
+    take_commands,
+};
 
 #[cfg(test)]
 mod fixture;

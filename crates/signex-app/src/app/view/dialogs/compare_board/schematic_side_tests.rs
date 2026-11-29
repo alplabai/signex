@@ -1,9 +1,11 @@
 //! #3240 (mockup row 162): a row whose kind cannot be taken into the
 //! schematic yet has no Update schematic choice, rather than a dead greyed
 //! one; a value row keeps it. The Action captions still start at one x.
+//! #2691: a row a take is paired with offers it too.
 
 use signex_engine::pcb::eco::{
-    BackChange, BackGroup, BackKey, BackRow, EcoChange, EcoGroup, EcoKey, EcoRow,
+    BackChange, BackGroup, BackKey, BackRow, Direction, EcoChange, EcoGroup, EcoKey, EcoRow,
+    TakeChange, TakeKey, TakeList, TakeRow,
 };
 use signex_types::schematic::InstancePath;
 use uuid::Uuid;
@@ -86,4 +88,45 @@ fn the_action_captions_line_up_with_or_without_update_schematic() {
         (two.x - three.x).abs() < 1.0,
         "the link row's caption at {two:?}, the value row's at {three:?}"
     );
+}
+
+/// #2691: an Extra on board row with its take offers Update schematic, and
+/// choosing it names what it does.
+#[test]
+fn an_extra_on_board_row_with_a_take_offers_add_to_schematic() {
+    const TP3: Uuid = Uuid::from_u128(0xa4);
+    let remove = EcoRow {
+        key: EcoKey::RemoveFootprint(TP3),
+        group: EcoGroup::RemoveFootprints,
+        change: EcoChange::RemoveFootprint {
+            footprint: TP3,
+            reference: "TP3".into(),
+        },
+        default_on: true,
+        on: true,
+        blocked: None,
+        needs: Vec::new(),
+    };
+    let mut app = app_with(vec![remove], Vec::new());
+    let take = TakeRow {
+        key: TakeKey::AddPart(TP3),
+        change: TakeChange::AddPart {
+            footprint: TP3,
+            sheet: InstancePath::root(),
+            unit: None,
+            reference: "TP3".into(),
+            value: "TestPoint".into(),
+            footprint_name: "TP_1mm".into(),
+            pads: vec!["1".into()],
+        },
+        blocked: None,
+    };
+    let state = app.ui_state.compare_board.as_mut().unwrap();
+    let report = state.report.as_mut().unwrap();
+    report.attach_takes(TakeList { rows: vec![take] });
+    let id = report.rows[0].id();
+    report.set_direction(&id, Direction::UpdateSchematic);
+    let laid = laid_out(&app);
+    assert_eq!(row_labels(&laid, "Update schematic"), 1, "offered");
+    find(&laid, "Add to schematic");
 }
