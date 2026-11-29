@@ -188,8 +188,9 @@ pub(crate) fn explains_refusal_in(command: &AppCommandId, ctx: &CommandContext) 
         );
         return ctx.selection_all_locked && placement && !board_only;
     }
-    // A paste with no board objects on the clipboard says why (#2361).
-    (ctx.pcb.any && placement) || pastes
+    // A paste with no board objects on the clipboard says why (#2361); in
+    // sketch mode it is dropped, as nothing is pasted under the sketch.
+    (ctx.pcb.any && placement) || (pastes && !ctx.pcb.sketching)
 }
 
 /// An Active Bar command whose tool is a planned placeholder (#1249). It is

@@ -1,7 +1,7 @@
 //! #3246 item 3b: Ctrl+A then Delete on a board in sketch mode, through the
 //! real key path (`route_key`, then `update`). The board under the sketch is
 //! hidden, so no key may delete its items unseen: the sketch selection is
-//! what goes, and Cut is grey.
+//! what goes, and Cut and Paste are grey.
 
 use iced::keyboard::{self, Key, key};
 use signex_sketch::SketchData;
@@ -44,6 +44,14 @@ fn ctrl_x() -> keyboard::Event {
     press(
         Key::Character("x".into()),
         key::Physical::Code(key::Code::KeyX),
+        keyboard::Modifiers::COMMAND,
+    )
+}
+
+fn ctrl(letter: &str, code: key::Code) -> keyboard::Event {
+    press(
+        Key::Character(letter.into()),
+        key::Physical::Code(code),
         keyboard::Modifiers::COMMAND,
     )
 }
@@ -169,6 +177,56 @@ fn cut_is_grey_in_board_sketch_mode() {
         "a grey Cut runs nothing and says nothing"
     );
     assert!(has_track(&app) && sketch_has(&app, point));
+}
+
+fn toggle_sketch_mode(app: &mut Signex) {
+    send(
+        app,
+        Message::Pcb(PcbMsg::Sketch(BoardSketchMsg::ModeToggled)),
+    );
+}
+
+fn paste_enabled(app: &Signex) -> bool {
+    let command = AppCommandId::new("paste").expect("a catalog id");
+    is_enabled(&command, &app.command_context(app.ui_state.main_window_id))
+}
+
+/// Paste is grey in sketch mode with board objects on the clipboard, so
+/// nothing is pasted under the hidden board: Ctrl+V changes nothing and
+/// says nothing. Leaving the mode makes it live again.
+#[test]
+fn paste_is_grey_in_board_sketch_mode() {
+    let (mut app, _tmp) = board_with_track();
+    toggle_sketch_mode(&mut app);
+    stroke(&mut app, &ctrl_a());
+    stroke(&mut app, &ctrl("c", key::Code::KeyC));
+    assert!(
+        app.interaction_state.pcb_clipboard.is_some(),
+        "the track is on the clipboard"
+    );
+    assert!(paste_enabled(&app), "Paste is live on the board");
+
+    toggle_sketch_mode(&mut app);
+    assert!(app.interaction_state.board_sketch.is_some(), "on");
+    assert!(!paste_enabled(&app), "Paste is grey in sketch mode");
+    let tracks = app.active_pcb().expect("the board").segments.len();
+    let said = crate::diagnostics::said_on_this_thread();
+    stroke(&mut app, &ctrl("v", key::Code::KeyV));
+    assert_eq!(
+        crate::diagnostics::said_on_this_thread(),
+        said,
+        "a grey Paste runs nothing and says nothing"
+    );
+    assert!(
+        app.interaction_state.pcb_carry.is_none(),
+        "nothing is on the cursor to drop on the board"
+    );
+    let board = app.active_pcb().expect("the board");
+    assert_eq!(board.segments.len(), tracks, "the board is unchanged");
+
+    toggle_sketch_mode(&mut app);
+    assert!(app.interaction_state.board_sketch.is_none(), "left");
+    assert!(paste_enabled(&app), "Paste is live again");
 }
 
 /// With sketch mode off, the same keys select and delete the board's items.
