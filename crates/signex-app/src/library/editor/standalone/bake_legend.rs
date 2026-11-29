@@ -15,7 +15,8 @@ use signex_widgets::{text, theme_ext};
 
 use crate::app::FootprintDocument;
 use crate::library::editor::footprint::canvas::footprint_bake_layers;
-use crate::library::editor::footprint::parameters_table::view::TOP_CLEARANCE_EM;
+use crate::active_bar::ActiveBarSize;
+use crate::library::editor::footprint::parameters_table::view::top_clearance;
 use crate::library::messages::LibraryMessage;
 use crate::pcb_canvas::layer_style::board_layer_colour;
 use crate::styles::Radii;
@@ -99,11 +100,13 @@ fn entry<'a>(
         .boxed()
 }
 
-/// The legend at the canvas's top right, under the editor bar.
+/// The legend at the canvas's top right, under the editor bar, which sits
+/// under an Active Bar drawn at `bar_size`.
 pub fn overlay<'a>(
     editor: &'a FootprintDocument,
     tokens: &'a ThemeTokens,
     i18n: &I18n,
+    bar_size: ActiveBarSize,
 ) -> Element<'a, LibraryMessage> {
     if !editor.state.sketch_exit.preview {
         return Space::new().boxed();
@@ -133,7 +136,7 @@ pub fn overlay<'a>(
             ..container::Style::default()
         });
     container(column![
-        Space::new().height(TS.body * TOP_CLEARANCE_EM),
+        Space::new().height(top_clearance(bar_size)),
         card
     ])
     .padding([0.0, SP.m])
@@ -146,6 +149,7 @@ pub fn overlay<'a>(
 #[cfg(test)]
 mod tests {
     use super::{entries, overlay};
+    use crate::active_bar::ActiveBarSize;
     use crate::app::FootprintDocument;
     use crate::layout_probe::lay_out_texts;
     use crate::library::editor::footprint::EditorMode;
@@ -175,7 +179,7 @@ mod tests {
         let tokens = theme_tokens(ThemeId::GraphiteLight);
         let i18n = signex_i18n::I18n::en_us();
         lay_out_texts(
-            overlay(editor, &tokens, &i18n),
+            overlay(editor, &tokens, &i18n, ActiveBarSize::Small),
             iced::Size::new(1400.0, 900.0),
         )
         .into_iter()

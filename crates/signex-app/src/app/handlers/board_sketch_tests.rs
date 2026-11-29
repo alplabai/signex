@@ -96,6 +96,7 @@ fn the_canvas_cursor_follows_the_pointer() {
             &app.document_view.panel_ctx.tokens,
             &app.ui_state.i18n,
             None,
+            app.ui_state.active_bar_size,
         )
         .map(Message::Library)
         .boxed();

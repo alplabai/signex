@@ -15,12 +15,14 @@ use crate::library::messages::LibraryMessage;
 
 /// The sketch canvas and chrome row of `editor`, a board's sketch editor,
 /// on the dark board ground, with the Mirror card (mockup row 191) while
-/// Mirror is armed; `mirror_card` is the editor's open card.
+/// Mirror is armed; `mirror_card` is the editor's open card. The chrome row
+/// starts under an Active Bar drawn at `bar_size`.
 pub fn view_board_sketch<'a>(
     editor: &'a FootprintDocument,
     tokens: &'a ThemeTokens,
     i18n: &I18n,
     mirror_card: Option<&MirrorCard>,
+    bar_size: crate::active_bar::ActiveBarSize,
 ) -> Element<'a, LibraryMessage> {
     let look = crate::library::editor::footprint::graphite_look_for(tokens);
     Stack::new()
@@ -35,10 +37,11 @@ pub fn view_board_sketch<'a>(
             tokens,
             i18n,
             super::sketch_info_bar::board_bar(editor, tokens, i18n),
+            bar_size,
         ))
         .push(
             crate::library::editor::footprint::parameters_table::view::overlay(
-                editor, tokens, i18n,
+                editor, tokens, i18n, bar_size,
             ),
         )
         .push(mirror_overlay(editor, mirror_card, tokens, i18n))

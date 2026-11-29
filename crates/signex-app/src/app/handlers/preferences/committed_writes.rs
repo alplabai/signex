@@ -24,6 +24,7 @@ impl Signex {
         let wheel_mode = ui.wheel_mode;
         let layer_switcher = ui.layer_switcher;
         let selected_segment = ui.selected_segment;
+        let active_bar_size = ui.active_bar_size;
         let (increment_step, paste_designators) = (ui.increment_step, ui.paste_designators);
         let antialiasing = ui.antialiasing;
         let fast_grids = ui.fast_grids_mm;
@@ -87,6 +88,9 @@ impl Signex {
             }),
             write("selected_segment", move || {
                 crate::fonts::write_selected_segment_pref(selected_segment)
+            }),
+            write("active_bar_size", move || {
+                crate::fonts::write_active_bar_size_pref(active_bar_size)
             }),
             write("remember_window_geometry", move || {
                 crate::fonts::write_remember_window_geometry_pref(remember_geometry)

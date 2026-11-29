@@ -59,20 +59,20 @@ pub fn slot_offsets_within<M: 'static + Clone>(
     (offsets, total)
 }
 
-/// [`super::view`] inside `max_width`: when the bar does not fit, the
-/// slots of `run` scroll sideways at the width that makes it fit.
+/// [`super::view`] inside `max_width`, under `m`: when the bar does not
+/// fit, the slots of `run` scroll sideways at the width that makes it fit.
 pub fn view_within<'a, M>(
     mut items: Vec<ActiveBarItem<M>>,
     run: Range<usize>,
     max_width: f32,
     tokens: &'a ThemeTokens,
+    m: &Metrics,
 ) -> Element<'a, M>
 where
     M: 'static + Clone,
 {
-    let m = Metrics::GRAPHITE;
-    let Some(width) = run_width(&items, &run, max_width, &m) else {
-        return super::view(items, tokens);
+    let Some(width) = run_width(&items, &run, max_width, m) else {
+        return super::view(items, tokens, m);
     };
     let tail = items.split_off(run.end);
     let middle = items.split_off(run.start);
@@ -82,7 +82,7 @@ where
                 .spacing(m.spacing)
                 .height(Length::Fixed(m.btn))
                 .align_y(Alignment::Center),
-            |row, item| row.push(view_item(item, tokens, &m)),
+            |row, item| row.push(view_item(item, tokens, m)),
         )
     };
     // A visible thumb: a plain wheel does not move a horizontal scrollable.

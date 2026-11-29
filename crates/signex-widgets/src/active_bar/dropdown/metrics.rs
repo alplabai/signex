@@ -97,6 +97,39 @@ impl MenuMetrics {
         badge_height: 15.0,
     };
 
+    /// This look with every size times `factor`: text sizes as they come,
+    /// lengths rounded to whole pixels so rows and icons stay sharp. A factor
+    /// of 1 returns the look unchanged.
+    pub fn scaled(self, factor: f32) -> Self {
+        let size = |v: f32| v * factor;
+        let px = |v: f32| (v * factor).round();
+        Self {
+            label_size: size(self.label_size),
+            shortcut_size: size(self.shortcut_size),
+            mono_shortcut: self.mono_shortcut,
+            header_size: size(self.header_size),
+            check_size: size(self.check_size),
+            chevron_size: size(self.chevron_size),
+            chevron_width: px(self.chevron_width),
+            icon_size: px(self.icon_size),
+            row_spacing: px(self.row_spacing),
+            cluster_gap: px(self.cluster_gap),
+            row_pad_x: px(self.row_pad_x),
+            row_height: self.row_height.map(px),
+            row_pad_y: px(self.row_pad_y),
+            header_height: self.header_height.map(px),
+            header_pad_y: px(self.header_pad_y),
+            row_radius: px(self.row_radius),
+            panel_pad: px(self.panel_pad),
+            separator_margin: px(self.separator_margin),
+            min_width: px(self.min_width),
+            max_width: px(self.max_width),
+            badge_size: size(self.badge_size),
+            badge_pad_x: px(self.badge_pad_x),
+            badge_height: px(self.badge_height),
+        }
+    }
+
     /// Height of one item row; `has_icons` is whether the menu has an icon
     /// column (a content-sized row is then at least icon tall).
     pub fn item_height(&self, has_icons: bool) -> f32 {

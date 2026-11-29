@@ -180,6 +180,7 @@ impl Signex {
             bar_has_selection,
             bar_has_net_colors,
             &ui.i18n,
+            ui.active_bar_size,
         )
         .map(Message::ActiveBar)
         .boxed();
@@ -225,14 +226,17 @@ impl Signex {
             &self.ui_state.i18n,
         );
         use crate::library::editor::footprint::unified_active_bar as footprint_bar;
+        let size = self.ui_state.active_bar_size;
+        let metrics = size.metrics();
         let span = self.footprint_bar_span(window_id);
         let run = footprint_bar::scrolling_slots(editor);
-        let left = footprint_bar::bar_left_in(&bar_items, run.clone(), span);
+        let left = footprint_bar::bar_left_in(&bar_items, run.clone(), span, &metrics);
         let bar = signex_widgets::active_bar::view_within(
             bar_items,
             run,
-            footprint_bar::bar_max_width(span.width),
+            footprint_bar::bar_max_width(span.width, &metrics),
             tokens,
+            &metrics,
         )
         .map(Message::Library)
         .boxed();
@@ -242,9 +246,9 @@ impl Signex {
             signex_widgets::Translate::new(super::scroll_guard(bar), (left, y_offset + bar_margin))
                 .boxed(),
         );
-        // Position the dropdown panel directly below the bar's bottom
-        // edge (see the schematic mount for the 42 px derivation).
-        let dropdown_top: u16 = ((y_offset + bar_margin) as u16).saturating_add(38);
+        // Position the dropdown panel directly below the bar's bottom edge.
+        let dropdown_top: u16 =
+            ((y_offset + bar_margin) as u16).saturating_add(library_dropdown_drop(&metrics));
         if let Some(overlay) =
             crate::library::editor::footprint::unified_active_bar::dropdown_overlay(
                 editor,
@@ -254,6 +258,7 @@ impl Signex {
                 dropdown_top,
                 span,
                 &self.ui_state.i18n,
+                size,
             )
         {
             out.push(super::scroll_guard(overlay.map(Message::Library).boxed()));
@@ -399,9 +404,11 @@ impl Signex {
         let theme_id = self.ui_state.effective_theme_id();
         let tokens = &document.panel_ctx.tokens;
         let i18n = &self.ui_state.i18n;
+        let size = self.ui_state.active_bar_size;
+        let metrics = size.metrics();
         let bar_items =
             crate::library::editor::symbol::active_bar::bar_items(editor, theme_id, i18n);
-        let bar = signex_widgets::active_bar::view(bar_items, tokens)
+        let bar = signex_widgets::active_bar::view(bar_items, tokens, &metrics)
             .map(Message::Library)
             .boxed();
         out.push(
@@ -413,13 +420,15 @@ impl Signex {
             ]
             .boxed(),
         );
-        let dropdown_top: u16 = ((y_offset + bar_margin) as u16).saturating_add(38);
+        let dropdown_top: u16 =
+            ((y_offset + bar_margin) as u16).saturating_add(library_dropdown_drop(&metrics));
         if let Some(overlay) = crate::library::editor::symbol::active_bar::dropdown_overlay(
             editor,
             theme_id,
             tokens,
             dropdown_top,
             i18n,
+            size,
         ) {
             out.push(super::scroll_guard(overlay.map(Message::Library).boxed()));
         }
@@ -463,6 +472,17 @@ impl Signex {
         // flyout); the placement measures the card it really lays out.
         Self::menu_overlay(close_msg, card_msg, (menu_state.x, menu_state.y))
     }
+}
+
+/// Gap between a library editor's Active Bar and its open dropdown.
+const LIBRARY_DROPDOWN_GAP_PX: f32 = 2.0;
+
+/// How far below a library editor bar's top edge its dropdown opens: the
+/// height of a bar drawn under `m`, then the gap (38 px for the Small bar).
+pub(in crate::app::view) fn library_dropdown_drop(
+    m: &signex_widgets::active_bar::Metrics,
+) -> u16 {
+    (crate::active_bar::bar_height_for(m) + LIBRARY_DROPDOWN_GAP_PX) as u16
 }
 
 #[cfg(test)]

@@ -507,6 +507,12 @@ preferences-selected-segment-label = Selected option
 preferences-selected-segment-neutral = Neutral
 preferences-selected-segment-accent = Accent
 preferences-selected-segment-help = How the selected option of a segmented control looks in Graphite Dark. Neutral: fill #3D4047, text #FFFFFF, with the chip shadow. Accent: fill #C2552D, text #FFFFFF, no shadow. Graphite Light is unchanged under both.
+# How large the floating Active Bar over the canvas draws.
+preferences-active-bar-size-label = Active bar size
+preferences-active-bar-size-small = Small
+preferences-active-bar-size-medium = Medium
+preferences-active-bar-size-large = Large
+preferences-active-bar-size-help = The size of the Active Bar's buttons, icons and menus in every editor. Small is the standard size.
 preferences-appearance-trackpad-pan-short-help = A two-finger trackpad scroll pans instead of zooming. Pinch and Ctrl/Cmd + scroll still zoom. Only used when Mouse wheel is Zoom.
 preferences-appearance-remember-geometry-short-help = Reopen the main window at the size and position it had when you last closed it.
 

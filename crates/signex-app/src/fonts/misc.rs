@@ -538,6 +538,29 @@ pub fn write_selected_segment_pref_at(path: &Path, look: signex_types::theme::Se
     })
 }
 
+/// Read "Active bar size" (#2710). Defaults to Small when the key is missing
+/// or not a known value.
+pub fn read_active_bar_size_pref_from(
+    json: Option<&serde_json::Value>,
+) -> crate::active_bar::ActiveBarSize {
+    json.and_then(|json| json["active_bar_size"].as_str())
+        .map(crate::active_bar::ActiveBarSize::from_pref)
+        .unwrap_or_default()
+}
+
+pub fn write_active_bar_size_pref(size: crate::active_bar::ActiveBarSize) {
+    write_active_bar_size_pref_at(&prefs_path(), size)
+}
+
+pub fn write_active_bar_size_pref_at(path: &Path, size: crate::active_bar::ActiveBarSize) {
+    update_prefs_json(path, "active_bar_size", |prefs| {
+        prefs.insert(
+            "active_bar_size".to_string(),
+            serde_json::json!(size.as_pref()),
+        );
+    })
+}
+
 /// Read "Remember window size and position" (opt-in). Defaults to off when
 /// the key is missing or not a boolean.
 pub fn read_remember_window_geometry_pref_from(json: Option<&serde_json::Value>) -> bool {

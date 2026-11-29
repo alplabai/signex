@@ -17,8 +17,8 @@ use iced::widget::{Space, column, container, row, stack, svg};
 use iced::{Element, Length, Widget as _};
 use signex_i18n::{I18n, ids, t};
 use signex_types::theme::{ThemeId, ThemeTokens};
-use signex_widgets::active_bar::{ActiveBarButton, ActiveBarIcon, ActiveBarItem, Metrics};
-use signex_widgets::active_bar_dropdown::{DropdownEntry, DropdownItem, MenuMetrics};
+use signex_widgets::active_bar::{ActiveBarButton, ActiveBarIcon, ActiveBarItem};
+use signex_widgets::active_bar_dropdown::{DropdownEntry, DropdownItem};
 
 use crate::active_bar::CustomFilterPreset;
 use crate::app::command::{CommandContext, is_enabled};
@@ -58,8 +58,9 @@ impl Signex {
             &self.ui_state.pcb_bar_last_tools,
             self.main_window_board_tool(),
         );
-        let (offsets, bar_width) =
-            signex_widgets::active_bar::slot_offsets(&items, &Metrics::GRAPHITE);
+        let size = self.ui_state.active_bar_size;
+        let metrics = size.metrics();
+        let (offsets, bar_width) = signex_widgets::active_bar::slot_offsets(&items, &metrics);
         let anchor = open.and_then(|menu| {
             let slot = items.iter().position(|item| opens(item, menu))?;
             Some((menu, offsets[slot]))
@@ -69,12 +70,13 @@ impl Signex {
             .position(|item| opens(item, PcbBarMenu::Filter))
             .map(|slot| offsets[slot]);
         let bar = badge::with_filter_badge(
-            signex_widgets::active_bar::view(holding_right_release(items), tokens),
+            signex_widgets::active_bar::view(holding_right_release(items), tokens, &metrics),
             filter_x,
             badge::off_count(&self.ui_state.pcb_pick_filter),
             tokens,
             &self.ui_state.i18n,
             &self.document_view.panel_ctx.ui_font_name,
+            size,
         );
         // Buttons take their own right press first. The rest of the bar
         // holds the release; with a dropdown open it counts as outside it.
@@ -107,17 +109,19 @@ impl Signex {
         };
         let entries = pcb_bar_menu_entries(menu, &self.ui_state.i18n, tokens, tid, &sources);
         // The Selection Filter's chip grid sizes itself, as on the schematic.
+        let menu_metrics = size.menu_metrics();
         let panel_width = (menu != PcbBarMenu::Filter).then(|| {
-            MenuMetrics::GRAPHITE.fitted_width(
+            menu_metrics.fitted_width(
                 &entries,
                 bar_width,
                 &self.document_view.panel_ctx.ui_font_name,
             )
         });
-        let panel = iced::widget::mouse_area(signex_widgets::active_bar_dropdown::view(
+        let panel = iced::widget::mouse_area(signex_widgets::active_bar_dropdown::view_sized(
             entries,
             tokens,
             panel_width,
+            &menu_metrics,
         ))
         .on_right_press(bar_message(PcbBarMsg::RightPressTaken));
         // The panel stays inside the bar's width, so the centred bar does not
@@ -127,7 +131,7 @@ impl Signex {
             .max(0.0);
         let bar_and_panel = column![
             bar,
-            Space::new().height(crate::active_bar::BAR_DROPDOWN_GAP_PX),
+            Space::new().height(size.px(crate::active_bar::BAR_DROPDOWN_GAP_PX)),
             row![Space::new().width(panel_x), panel],
         ]
         .width(bar_width);

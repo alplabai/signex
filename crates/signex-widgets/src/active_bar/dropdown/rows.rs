@@ -14,21 +14,22 @@ where
     M: 'static + Clone,
 {
     let line = super::super::skin::Skin::of(tokens).line_soft;
-    entry_column(entries, Look::of(tokens), line, true).boxed()
+    let look = Look::of(tokens);
+    entry_column(entries, look, line, true, &MenuMetrics::GRAPHITE).boxed()
 }
 
-/// One line per entry. `fixed`: the parent has a fixed width, so the column
-/// fills it; otherwise it fits its content.
+/// One line per entry, sized by `metrics`. `fixed`: the parent has a fixed
+/// width, so the column fills it; otherwise it fits its content.
 pub(super) fn entry_column<'a, M>(
     entries: Vec<DropdownEntry<M>>,
     look: Look,
     line: Color,
     fixed: bool,
+    metrics: &MenuMetrics,
 ) -> Column<Element<'a, M>>
 where
     M: 'static + Clone,
 {
-    let metrics = MenuMetrics::GRAPHITE;
     // Fill children inside a Shrink column lay out at zero width in the
     // fork, so a fixed-width panel gets a Fill column (buttons stay clickable)
     // and an unsized panel fits its content.
@@ -39,10 +40,10 @@ where
         fixed,
     };
     let lines = entries.into_iter().map(|entry| match entry {
-        DropdownEntry::Header(label) => header(label, &metrics, look),
-        DropdownEntry::Separator => separator(&metrics, line),
+        DropdownEntry::Header(label) => header(label, metrics, look),
+        DropdownEntry::Separator => separator(metrics, line),
         DropdownEntry::Custom(element) => element,
-        DropdownEntry::Item(item) => item_row(item, &metrics, look, shape),
+        DropdownEntry::Item(item) => item_row(item, metrics, look, shape),
     });
     Column::with_children(lines).spacing(0).width(width)
 }

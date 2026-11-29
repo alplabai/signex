@@ -190,6 +190,7 @@ impl Signex {
         let wheel_mode = crate::fonts::read_wheel_mode_pref_from(prefs);
         let layer_switcher = crate::fonts::read_layer_switcher_pref_from(prefs);
         let selected_segment = crate::fonts::read_selected_segment_pref_from(prefs);
+        let active_bar_size = crate::fonts::read_active_bar_size_pref_from(prefs);
         let i18n = std::sync::Arc::new(signex_i18n::I18n::new(
             &crate::fonts::read_language_pref_from(prefs),
         ));
@@ -432,6 +433,8 @@ impl Signex {
                 preferences_draft_layer_switcher: layer_switcher,
                 selected_segment,
                 preferences_draft_selected_segment: selected_segment,
+                active_bar_size,
+                preferences_draft_active_bar_size: active_bar_size,
                 i18n: std::sync::Arc::clone(&i18n),
                 project_preview: Default::default(),
                 project_git: Default::default(),
