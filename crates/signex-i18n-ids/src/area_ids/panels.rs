@@ -65,6 +65,7 @@ define_ids! {
     PANELS_LIST_REGION_FLOATING = "panels-list-region-floating";
     PANELS_LIST_REGION_WINDOW = "panels-list-region-window";
     PANELS_LIST_FOOT = "panels-list-foot";
+    PANELS_LIST_PCB_ONLY = "panels-list-pcb-only";
     PANELS_LIST_ROW_NETS = "panels-list-row-nets";
     PANELS_PCB_MODE_NETS = "panels-pcb-mode-nets";
     PANELS_PCB_MODE_NET_CLASSES = "panels-pcb-mode-net-classes";

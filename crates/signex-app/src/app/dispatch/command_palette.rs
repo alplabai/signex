@@ -192,6 +192,11 @@ impl Signex {
                 placement,
                 select,
             } => self.reveal_in_project(path, placement, select),
+            CommandAction::OpenRule {
+                project,
+                domain,
+                rule,
+            } => self.open_palette_rule(project, domain, rule),
         }
     }
 

@@ -1,16 +1,19 @@
-//! The board's Grid popover (mockup row 164): the cycle key, the pitch
-//! presets and the current pitch with it checked, a Custom… row whose field takes any pitch in mm on
-//! Enter, and the footer's Snap to grid switch and Grids…. There is no
-//! drawing: editable drawings stay in document tabs, dialogs and the Rules
-//! tab.
+//! The board's Grid & Snap popover (mockup rows 164 and 6): the cycle key, a
+//! modest line-art drawing of the board's grid and snap (#2698), the pitch
+//! presets and the current pitch with it checked, a Custom… row whose field
+//! takes any pitch in mm on Enter, the Visible grid switch, and the footer's
+//! Snap to grid switch and Grids…. The drawing has no handle and no editing:
+//! editable drawings stay in document tabs, dialogs and the Rules tab.
 
 use iced::widget::{Space, Widget, row};
 use iced::{Background, Border, Color, Element, Length, Theme};
 use signex_i18n::{I18n, ids, t};
 use signex_types::theme::ThemeTokens;
+use signex_widgets::property_illustration::{IllustrationHover, property_illustration};
 use signex_widgets::text;
 
 use super::super::graphite::{TS, mono_font};
+use super::grid_drawing::{self, GridDrawing};
 use super::kit::{
     PX, caption, card, card_width, check, cycles, footer_row, header, list_row, small_button,
 };
@@ -78,7 +81,10 @@ pub(super) fn view<'a>(
 ) -> Element<'a, BoardPopoverEvent> {
     let ink = ti(tokens.text);
     let keys = cycles(&grid.cycle_key, "", i18n).map(|keys| caption(keys, tokens));
-    let mut parts = vec![header(t!(i18n, ids::BOARD_STATUS_GRID_TITLE), keys, tokens)];
+    let mut parts = vec![
+        header(t!(i18n, ids::BOARD_STATUS_GRID_TITLE), keys, tokens),
+        drawing(grid, tokens, i18n),
+    ];
     for mm in listed_pitches(grid.current_mm) {
         let value = t!(i18n, ids::BOARD_STATUS_GRID_PRESET, "value" => format!("{mm:.3}"));
         let mut body = row![
@@ -106,6 +112,19 @@ pub(super) fn view<'a>(
         ));
     }
     parts.push(custom_row(grid, tokens, i18n));
+    let visible = row![
+        signex_widgets::toggle_switch(
+            grid.visible,
+            switch_style(tokens),
+            Some(BoardPopoverEvent::GridVisibilityToggled)
+        ),
+        text(t!(i18n, ids::BOARD_STATUS_VISIBLE_GRID))
+            .size(TS.body)
+            .color(ink),
+    ]
+    .spacing(8.0 * PX)
+    .align_y(iced::Alignment::Center);
+    parts.push(list_row(None, visible.boxed(), None, None, tokens));
     let snap = row![
         signex_widgets::toggle_switch(
             grid.snap,
@@ -133,6 +152,28 @@ pub(super) fn view<'a>(
         tokens,
     ));
     card(card_width(BoardPopoverKind::Grid), parts, tokens)
+}
+
+/// What the drawing of `grid` shows.
+fn drawing_of(grid: &GridChoice) -> GridDrawing {
+    GridDrawing {
+        pitch_mm: grid.current_mm,
+        visible: grid.visible,
+        snap: grid.snap,
+        track: grid.track,
+    }
+}
+
+/// The line-art drawing under the header. It is linked to no row, so it
+/// keeps no hover.
+fn drawing<'a>(
+    grid: &GridChoice,
+    tokens: &ThemeTokens,
+    i18n: &I18n,
+) -> Element<'a, BoardPopoverEvent> {
+    let ill = grid_drawing::illustration(&drawing_of(grid), i18n);
+    property_illustration(ill, &IllustrationHover::default(), tokens, TS.caption)
+        .map(|_| BoardPopoverEvent::GridDrawingHovered)
 }
 
 /// The Custom… row: the label, then the field and its unit at the right. A
