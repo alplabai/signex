@@ -4,11 +4,13 @@
 //! `snxfpt/1.1` byte for byte; one that embeds a STEP model writes
 //! `snxfpt/1.4` (#3108), as does one whose pad sets its own thermal relief
 //! (#2593); one with any of the 1.5 content (`FootprintFile::needs_1_5`)
-//! writes [`SNXFPT_FORMAT_V1_5`]; one with a pocket depth writes
-//! [`SNXFPT_FORMAT_POCKETS`], `snxfpt/1.6` (#2595). One with graphics on
-//! other board layers (`FootprintFile::needs_1_7`, #3133) writes
-//! [`SNXFPT_FORMAT_V1_7`]; one with a suppressed sketch constraint
-//! (`FootprintFile::needs_1_8`, #2687) writes [`SNXFPT_FORMAT_V1_8`].
+//! writes [`SNXFPT_FORMAT_V1_5`]. One with graphics on other board layers
+//! (`FootprintFile::needs_1_7`, #3133) writes [`SNXFPT_FORMAT_V1_7`]; one
+//! with a suppressed sketch constraint (`FootprintFile::needs_1_8`, #2687)
+//! writes [`SNXFPT_FORMAT_V1_8`]; one with a pocket depth writes
+//! [`SNXFPT_FORMAT_POCKETS`], `snxfpt/1.11` (#2595), whatever else it holds.
+//! `snxfpt/1.6` is retired and 1.9 / 1.10 belong to another change: none
+//! of them is read here, so a file carrying one is refused by name.
 
 use signex_types::format_version::{FormatVersion, MissingToken, NewerMinor};
 
@@ -41,13 +43,6 @@ pub(super) const SNXFPT_FORMAT_V1_4: &str = "snxfpt/1.4";
 /// by name. Wins over every lower token.
 pub(super) const SNXFPT_FORMAT_V1_5: &str = "snxfpt/1.5";
 
-/// Written while a cutout is a pocket with a depth or a bottom side
-/// (#2595), on the baked cutout or its sketch attribute: a 1.5 build would
-/// drop both on save and cut the pocket through, so it refuses the file by
-/// name. Wins over every lower token. This constant is the only place the
-/// number is set.
-pub(super) const SNXFPT_FORMAT_POCKETS: &str = "snxfpt/1.6";
-
 /// Written while the file holds any 1.7 content (`FootprintFile::needs_1_7`):
 /// a lower build would ignore the graphics on other board layers and lose
 /// them on save, so it refuses the file by name. Wins over every lower token.
@@ -59,10 +54,20 @@ pub(super) const SNXFPT_FORMAT_V1_7: &str = "snxfpt/1.7";
 /// token.
 pub(super) const SNXFPT_FORMAT_V1_8: &str = "snxfpt/1.8";
 
+/// Written while a cutout is a pocket with a depth or a bottom side
+/// (#2595), on the baked cutout or its sketch attribute, whatever else the
+/// file holds. Every build released without pockets reads at most 1.8, so it
+/// refuses the file by name rather than drop both on save and cut the pocket
+/// through (Caner, 2026-11-29). Above 1.9 and 1.10, which belong to another
+/// change; this constant is the only place the number is set.
+pub(super) const SNXFPT_FORMAT_POCKETS: &str = "snxfpt/1.11";
+
 /// `.snxfpt` version policy. A newer token, minor included, is refused by
 /// name: an older build cannot tell which of its shapes it would misread.
+/// `snxfpt/1.6` (retired), 1.9 and 1.10 are not in the list, so a file
+/// carrying one is refused by name too.
 pub(super) const FOOTPRINT_FILE_VERSION: FormatVersion = FormatVersion {
-    current: SNXFPT_FORMAT_V1_8,
+    current: SNXFPT_FORMAT_POCKETS,
     readable: &[
         "snxfpt/1",
         SNXFPT_FORMAT_V1_1,
@@ -70,9 +75,9 @@ pub(super) const FOOTPRINT_FILE_VERSION: FormatVersion = FormatVersion {
         SNXFPT_FORMAT_V1_3,
         SNXFPT_FORMAT_V1_4,
         SNXFPT_FORMAT_V1_5,
-        SNXFPT_FORMAT_POCKETS,
         SNXFPT_FORMAT_V1_7,
         SNXFPT_FORMAT_V1_8,
+        SNXFPT_FORMAT_POCKETS,
     ],
     newer_minor: NewerMinor::Refused,
     missing: MissingToken::Refused,
@@ -96,14 +101,14 @@ impl FootprintFile {
     /// file whose last pocket, model, link, sweep or generated feature goes
     /// drops back down.
     pub fn format_token(&self) -> &'static str {
+        if self.footprints.iter().any(has_pocket_data) {
+            return SNXFPT_FORMAT_POCKETS;
+        }
         if self.needs_1_8() {
             return SNXFPT_FORMAT_V1_8;
         }
         if self.needs_1_7() {
             return SNXFPT_FORMAT_V1_7;
-        }
-        if self.footprints.iter().any(has_pocket_data) {
-            return SNXFPT_FORMAT_POCKETS;
         }
         if self.needs_1_5() {
             return SNXFPT_FORMAT_V1_5;

@@ -338,7 +338,7 @@ pub struct FpCutout {
     #[serde(default = "default_true")]
     pub through: bool,
     /// Pocket depth in mm from [`Self::side`] (#2595), read only while
-    /// `through` is false. A file with a depth writes `snxfpt/1.6`.
+    /// `through` is false. A file with a depth writes `snxfpt/1.11`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub depth_mm: Option<f64>,
     /// The side a pocket is cut from (#2595). Written only when Bottom.

@@ -54,10 +54,11 @@ fn a_snxfpt_1_file_reads_and_its_next_save_writes_1_1() {
 fn a_newer_snxfpt_format_is_refused_by_name() {
     // 1.4 is a pad's own thermal relief (#2593) and embedded STEP models
     // (#3107/#3108); 1.5 is linear suppression and sketch pour corners
-    // (#2688, #2598); 1.6 is the pocket-depth token (#2595); 1.7 is graphics
-    // on other board layers (#3133); 1.8 a suppressed sketch constraint
-    // (#2687), so the first newer minor is 1.9.
-    for newer in ["snxfpt/1.9", "snxfpt/2"] {
+    // (#2688, #2598); 1.7 is graphics on other board layers (#3133); 1.8 a
+    // suppressed sketch constraint (#2687); 1.11 the pocket-depth token
+    // (#2595; 1.6 is retired, 1.9 and 1.10 belong to another change), so the
+    // first newer minor is 1.12.
+    for newer in ["snxfpt/1.12", "snxfpt/2"] {
         match FootprintFile::from_toml_str(&file_text(newer)) {
             Err(error @ FootprintFileError::UnsupportedFormat { .. }) => {
                 let message = error.to_string();

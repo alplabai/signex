@@ -486,9 +486,9 @@ fn a_1_4_build_refuses_a_linear_suppression_by_name() {
 }
 
 /// A footprint with a linear suppression (1.5 content) and a pocket writes
-/// `snxfpt/1.6`: the pocket wins, and both round-trip, byte for byte.
+/// `snxfpt/1.11`: the pocket wins, and both round-trip, byte for byte.
 #[test]
-fn a_pocket_beside_a_linear_suppression_writes_1_6() {
+fn a_pocket_beside_a_linear_suppression_writes_1_11() {
     let f = fixture();
     let mut sketch = with_linear_suppressed(&f);
     let line = sketch
@@ -512,9 +512,9 @@ fn a_pocket_beside_a_linear_suppression_writes_1_6() {
         side: PocketSide::Bottom,
     };
     file.footprints[0].cutouts.push(cutout.clone());
-    assert_eq!(file.format_token(), "snxfpt/1.6");
+    assert_eq!(file.format_token(), "snxfpt/1.11");
     let text = file.to_toml_string().expect("serialise");
-    assert!(text.starts_with("format = \"snxfpt/1.6\"\n"), "{text}");
+    assert!(text.starts_with("format = \"snxfpt/1.11\"\n"), "{text}");
     let back = FootprintFile::from_toml_str(&text).expect("reads back");
     assert_eq!(back.footprints[0].cutouts, vec![cutout]);
     assert_eq!(back.footprints[0].sketch, file.footprints[0].sketch);

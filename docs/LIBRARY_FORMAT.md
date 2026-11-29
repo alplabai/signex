@@ -865,7 +865,8 @@ footprint is saved; it never deletes the `step/` file.
 
 | Token | When |
 |---|---|
-| `snxfpt/1.8` | any footprint sketch has a suppressed constraint (`suppressed = true` on the constraint, written only while set; #2687) |
+| `snxfpt/1.11` | any footprint cutout is a pocket with a depth or a bottom side (`depth_mm` / `side`, or the sketch attribute's `depth_expr` / `side`; #2595), whatever else the file holds |
+| `snxfpt/1.8` | else, any footprint sketch has a suppressed constraint (`suppressed = true` on the constraint, written only while set; #2687) |
 | `snxfpt/1.7` | else, any footprint has graphics in `layer_graphics` (#3133) |
 | `snxfpt/1.5` | else, any 1.5 content: a sketch linear pattern with a suppression list (#2688), or a sketch pour with corners other than Sharp (#2598) |
 | `snxfpt/1.4` | else, the file embeds a STEP model (section 8) |
@@ -873,8 +874,9 @@ footprint is saved; it never deletes the `step/` file.
 | `snxfpt/1.2` | else, any sketch holds reference dimensions, pattern links or per-instance pad overrides |
 | `snxfpt/1.1` | otherwise |
 
-`snxfpt/1` is read but never written; `snxfpt/1.6` is another change's
-token. A file whose footprints have no sketch, no generated features, no
+`snxfpt/1` is read but never written; `snxfpt/1.6` is retired (the first
+pockets number, Caner 2026-11-29) and `snxfpt/1.9` / `1.10` belong to
+another change: each is refused by name. A file whose footprints have no sketch, no generated features, no
 model and no `layer_graphics` always writes `snxfpt/1.1`. A
 build that does not know a token refuses the file by name. The 1.5 content
 lives in the sketch, which this document does not specify (section 9, item

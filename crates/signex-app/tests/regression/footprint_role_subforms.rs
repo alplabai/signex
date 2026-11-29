@@ -401,7 +401,7 @@ fn cutout<'a>(
 }
 
 /// #2595 — a pocket depth entered in Properties is saved and comes back on
-/// reopen, on the sketch attribute and the baked cutout, as `snxfpt/1.6`.
+/// reopen, on the sketch attribute and the baked cutout, as `snxfpt/1.11`.
 #[test]
 fn a_pocket_depth_survives_save_and_reopen() {
     use signex_sketch::attr::PocketSide;
@@ -430,7 +430,7 @@ fn a_pocket_depth_survives_save_and_reopen() {
     let saved = FootprintFile::from_footprint(editor(&app, &path).primitive().clone())
         .to_toml_string()
         .expect("serialise");
-    assert!(saved.starts_with("format = \"snxfpt/1.6\""), "{saved}");
+    assert!(saved.starts_with("format = \"snxfpt/1.11\""), "{saved}");
     let (app, path) = open_editor(
         "pocket-depth-reopened",
         FootprintFile::from_toml_str(&saved)
