@@ -66,6 +66,16 @@ run_case split_read 1 "$(baseline 0 1)" sheet_change/run.rs "$(in_fn 'let _ = se
 run_case through_document_state 1 "$(baseline 0 1)" sheet_change/run.rs "$(in_fn 'let _ = app.document_state.tabs.len();')" "above its baseline 0"
 run_case destructure 1 "$(baseline 0 1)" sheet_change/run.rs "$(in_fn 'let Self { tabs, .. } = self;')" "above its baseline 0"
 run_case destructure_renamed 1 "$(baseline 0 1)" sheet_change/run.rs "$(in_fn 'let Self { active_tab: i, .. } = self;')" "above its baseline 0"
+# A call of a tab reader, one level deep (review #9): `f` of the fixture reads
+# `self.tabs`, wherever its `impl DocumentState` lives.
+run_case reader_call 1 "$(baseline 0 1)" sheet_change/run.rs "$(in_fn 'let _ = self.f();')" "sheet_change uses tabs / active_tab 1 times, above its baseline 0"
+run_case reader_call_path 1 "$(baseline 0 1)" sheet_change/run.rs "$(in_fn 'let _ = DocumentState::f(self);')" "sheet_change uses tabs / active_tab 1 times, above its baseline 0"
+run_case non_reader_call 0 "$(baseline 0 1)" sheet_change/run.rs "$(in_fn 'let _ = self.peek(); let _ = self.document_saves.f2();')"
+run_case reader_in_tests 0 "$(baseline 0 1)" sheet_change/run.rs "$(in_fn 'let _ = self.helper();')
+#[cfg(test)]
+mod tests {
+    impl DocumentState { fn helper(&self) -> usize { self.tabs.len() } }
+}"
 # A removed use fails until the baseline is lowered.
 run_case below_baseline 1 "$(baseline 0 2)" sheet_change/mod.rs 'fn g() {}' "document_load uses tabs / active_tab 1 times, below its baseline 2"
 # The baseline file.
@@ -112,7 +122,21 @@ growth_case() {
     echo "ok    $name"
   fi
 }
-growth_case growth_raised 1 "$(baseline 0 1)" "$(baseline 1 1)" 1 HEAD "sheet_change's baseline grew from 0 in HEAD to 1"
+URL="https://github.com/alplabai/signex/issues/2326#issuecomment-1"
+approve() { printf '%s\n%s\n' "# what: a. evidence: b. principle: c." "approved raise $1 $URL"; }
+growth_case growth_raised 1 "$(baseline 0 1)" "$(baseline 1 1)" 1 HEAD "sheet_change baseline grew from 0 in HEAD to 1"
+growth_case growth_raised_approved 0 "$(baseline 0 1)" "$(baseline 1 1)
+$(approve sheet_change:1)" 1
+growth_case growth_raised_other_count 1 "$(baseline 0 1)" "$(baseline 2 1)
+$(approve sheet_change:1)" 2 HEAD "sheet_change baseline grew from 0 in HEAD to 2"
+growth_case growth_approved_stale 1 "$(baseline 1 1)" "$(baseline 1 1)
+$(approve sheet_change:1)" 1 HEAD "approved raise sheet_change:1 .*names no raise against HEAD"
+growth_case growth_approved_from_ref 1 "$(baseline 1 1)
+$(approve sheet_change:2)" "$(baseline 2 1)
+$(approve sheet_change:2)" 2 HEAD "sheet_change baseline grew from 1 in HEAD to 2"
+growth_case growth_approved_bad_url 1 "$(baseline 0 1)" "$(baseline 1 1)
+# what: a. evidence: b. principle: c.
+approved raise sheet_change:1 https://example.com/1" 1 HEAD "needs an issue or comment URL"
 growth_case growth_lowered 0 "$(baseline 2 1)" "$(baseline 1 1)" 1
 growth_case growth_unchanged 0 "$(baseline 1 1)" "$(baseline 1 1)" 1
 growth_case growth_bad_ref 1 "$(baseline 1 1)" "$(baseline 1 1)" 1 no-such-ref "is no commit here"

@@ -3,10 +3,11 @@
 # count needs Caner's or Hakan's approval. The counts are exact and reach 0 at the
 # end of slice 6; the PR that removes a write lowers its group here.
 #
-# Every `core`, `test`, `group` and `stays` line has a comment block right above
-# it with what:, evidence: and principle:. Each count was measured on trunk
-# e72fe7d47 with `bash scripts/check_core_outside_writes.sh --list`, which lists
-# every counted write by group.
+# Every line but `field` has a comment block right above it with what:,
+# evidence: and principle:. Each count was measured on trunk e72fe7d47 with
+# `bash scripts/check_core_outside_writes.sh --list`, which lists every counted
+# write by group. Under `--no-growth` a raised count or a wider scope fails
+# unless this change adds an `approved` line for it (the script header).
 
 # --- Inside the core: nothing under these paths is counted. -----------------
 
@@ -29,13 +30,8 @@ core crates/signex-app/src/app/state/sheet_change/
 # evidence: ADR-0006 "Stage C", as above; scripts/check_document_load_seam.sh.
 # principle: H1, as above.
 core crates/signex-app/src/app/state/document_load/
-# what: the row-editor accessors on Signex that own the core map row_drafts.
-# evidence: #3304 (R2c): row_editor_mut, open_row_editor, close_row_editor are
-#   the only owners of DocumentState.row_drafts on Signex; the file holds
-#   nothing else.
-# principle: D1, the core map is the single owner of a row draft; its
-#   accessors are its core ops until the row part of S-L moves them.
-core crates/signex-app/src/app/row_editors.rs
+# An `impl DocumentState` block under app/state/ is core too (the script); one
+# anywhere else counts unless a `core` line names its file.
 
 # --- Test-only modules: mounted under a test cfg in another file. ------------
 
@@ -78,10 +74,25 @@ stays active_tab
 #   counted once, where it starts.
 group whole_struct 37
 
+# what: a call on the whole document_state of an accessor that hands a `&mut`
+#   out: an `impl DocumentState` fn whose return type holds `&mut`
+#   (project_by_id_mut, active_engine_mut, prepare_edit_engine, editable_board,
+#   board_engine_mut, ..) or any `*_mut` name; the write is chained onto it.
+# evidence: 8 on e72fe7d47 (project_by_id_mut 4, edit_engine_mut 2,
+#   active_engine_mut 1, and one split over lines in project_save.rs); the other
+#   production calls go through a `&mut self.document_state` alias (`docs.`,
+#   `ds.`), counted once in whole_struct.
+# principle: one group, not the field each accessor returns: the script finds
+#   accessors by their return type, not by the field they borrow, and a
+#   hand-kept accessor-to-field map would drift as accessors change; the
+#   count stays exact either way.
+group accessors 8
+
 # what: the open documents, their engines, ids, epochs and caches.
-# evidence: 109 on e72fe7d47.
+# evidence: 110 on e72fe7d47, one of them in the `impl DocumentState` block of
+#   app/compiled_design/stale.rs, which is outside app/state/.
 # principle: ADR-0006 slice 4a moves the documents; writes go through the core.
-group documents 109
+group documents 110
 field documents document_ids
 field documents engines
 field documents boards
@@ -103,14 +114,30 @@ field documents ownership
 field documents reuse_blocks
 
 # what: the editor drafts: symbol, footprint and component row.
-# evidence: 87 on e72fe7d47; row_drafts reaches its writers through
-#   app/row_editors.rs (core) and the `&mut` handed to the library entry points
-#   of #3304.
+# evidence: 112 on e72fe7d47: 21 calls of the three counted-method row
+#   accessors below (row_editor_mut 18, close_row_editor 2, open_row_editor 1),
+#   the three `&mut self.document_state.row_drafts` inside them
+#   (app/row_editors.rs), and 88 field writes.
 # principle: ADR-0006 "Before 4a" splits and D1: a draft is core state.
-group drafts 87
+group drafts 112
 field drafts symbol_editors
 field drafts footprint_editors
 field drafts row_drafts
+# what: the Signex accessor that hands an open row's draft out for editing.
+# evidence: app/row_editors.rs (#3304): `row_editor_mut` takes `&mut
+#   self.document_state.row_drafts`; it is a `Signex` method, so no
+#   DocumentState rule sees its callers.
+# principle: D1, row_drafts is the single owner of a row draft; a write
+#   through its accessor is an outside write until S-L moves the row ops.
+counted-method drafts row_editor_mut
+# what: the Signex op that opens a row draft in the core map.
+# evidence: app/row_editors.rs (#3304), as above.
+# principle: D1, as above.
+counted-method drafts open_row_editor
+# what: the Signex op that closes a row draft in the core map.
+# evidence: app/row_editors.rs (#3304), as above.
+# principle: D1, as above.
+counted-method drafts close_row_editor
 
 # what: the dirty set no draft holds.
 # evidence: 0 on e72fe7d47: dirty_docs is pub(crate) and written only by
@@ -120,9 +147,10 @@ group dirty 0
 field dirty dirty_docs
 
 # what: the project histories and undo groups.
-# evidence: 12 on e72fe7d47.
+# evidence: 17 on e72fe7d47, five of them in the `impl DocumentState` blocks of
+#   app/parked_sheets.rs and app/undo_groups.rs, which are outside app/state/.
 # principle: histories are core state (ADR-0006 slice table, #2975).
-group histories 12
+group histories 17
 field histories rules_history
 field histories general_history
 field histories net_class_history

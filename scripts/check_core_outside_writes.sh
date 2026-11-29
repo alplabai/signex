@@ -6,67 +6,103 @@
 # core is counted per field group, and the count reaches 0 at the end of
 # slice 6. scripts/core-outside-writes.txt holds the scope and the baseline:
 #
-#   core <path>              inside the core: a file, or a folder ending in
-#                            `/`, under which nothing is counted
-#   group <name> <count>     a field group and its exact count
-#   field <group> <field>    a DocumentState field counted in that group
-#   stays <field>            a DocumentState field slice 4 does not move,
-#                            not counted (`tabs`, `active_tab`: slice 6, D11)
-#   test <path>              a file or folder (ending in `/`) whose module is
-#                            mounted only under a test cfg (`#[cfg(test)]` or
-#                            `#[cfg(any(test, ..))]` on its `mod` line in
-#                            another file), so it is test code
+#   core <path>                    inside the core: a file, or a folder ending
+#                                  in `/`, under which nothing is counted
+#   test <path>                    a file or folder (ending in `/`) whose
+#                                  module is mounted only under a test cfg: the
+#                                  `mod <name>;` line in its parent file has
+#                                  `#[cfg(test)]` or `#[cfg(any(test, ..))]`
+#                                  right above it (checked)
+#   stays <field>                  a DocumentState field slice 4 does not move,
+#                                  not counted (`tabs`, `active_tab`: D11)
+#   group <name> <count>           a field group and its exact count
+#   field <group> <field>          a DocumentState field counted in that group
+#   counted-method <group> <name>  a method outside `impl DocumentState` that
+#                                  hands a core map out for writing; each call
+#                                  of it outside the core counts in <group>
+#   approved <kind> <subject> <url>  a maintainer's approval of one change
+#                                  that `--no-growth` refuses otherwise (below)
 #
-# The comment block right above each `core`, `group`, `stays` and `test` line says
-# `what:`, `evidence:` and `principle:`. Every field of `struct DocumentState`
-# in crates/signex-app/src/app/state/mod.rs is a `field` or a `stays` line; a
+# The comment block right above each line but `field` says `what:`,
+# `evidence:` and `principle:`. Every field of `struct DocumentState` in
+# crates/signex-app/src/app/state/mod.rs is a `field` or a `stays` line; a
 # field the struct no longer has fails, and so does a new field no line
-# classifies. The group `whole_struct` has no fields: it counts a write to the
-# whole `document_state`, which can reach every field.
+# classifies. Two groups take no fields: `whole_struct` counts a write to the
+# whole `document_state`, which can reach every field, and `accessors` counts
+# a call of a DocumentState accessor that hands out a `&mut`.
 #
-# A write, in signex-app production code outside the core and outside an
-# `impl DocumentState` block (scripts/core-outside-writes.yml), is:
-#   - an assignment, plain or compound, to `<..>.document_state.<field>` or
-#     any field, index or parenthesis chain below it, or to the whole field;
+# Inside the core: the `core` paths, and an `impl DocumentState` block under
+# crates/signex-app/src/app/state/ (where the struct lives). An `impl
+# DocumentState` block anywhere else is outside: its writes to `self.<field>`
+# count like any other, unless a `core` line names its file.
+#
+# A write, in signex-app production code outside the core
+# (scripts/core-outside-writes.yml), is:
+#   - an assignment, plain or compound, to `<..>.document_state.<field>` (or
+#     `self.<field>` in an outside `impl DocumentState` block), any field,
+#     index or parenthesis chain below it, or the whole `document_state`;
 #   - a `&mut` of such a place: `let x = &mut ..`, a call argument (UFCS,
 #     `std::mem::take` / `replace` / `swap`), `for x in &mut ..`;
-#   - a method call on such a place whose method writes: a std one that takes
+#   - a method call on a field place whose method writes: a std one that takes
 #     `&mut self` or writes through `&self` (insert, push, remove, entry,
 #     take, replace, set, ..; STD_WRITES below), any name ending in `_mut`
 #     (get_mut, iter_mut, values_mut, borrow_mut, ..), or the name of a
-#     `&mut self` method of any impl in signex-app but `get` (see the blind
-#     spots). On the whole `document_state` only the std trait methods in
-#     WHOLE_WRITES count: a DocumentState method is a core op, not a write;
+#     `&mut self` method of any impl in signex-app but `get`;
+#   - a method call on the whole `document_state`: a std `&mut self` trait
+#     method (WHOLE_WRITES) counts in `whole_struct`; an accessor (an `impl
+#     DocumentState` fn whose return type holds a `&mut`, or any name ending
+#     in `_mut`) counts in `accessors`, whose field the script cannot name; any
+#     other DocumentState method is a core op, not a write;
+#   - a call of a `counted-method` name (`x.name(..)`, `Signex::name(..)` or
+#     `Self::name(..)`; a free fn of that name on another path is not one);
 #   - a destructure of `Signex` or `Self` that binds `document_state` (but a
 #     plain `ref` binding or `_`), counted in `whole_struct`.
 # Each group's count must equal its baseline: above it fails (a new outside
 # write: add a DocumentState method in the core instead), below it fails too,
-# so the PR that removes a write lowers the baseline in the same change. The
-# baselines only shrink (ADR-0006 slice 4): with `--no-growth <ref>`, a group
-# whose baseline is higher than in `<ref>`'s groups file fails, and a group
-# `<ref>` lacks counts as 0 there (a `<ref>` without the file passes only if
-# it has no guard script either).
+# so the PR that removes a write lowers the baseline in the same change.
+#
+# The baselines and the scope only shrink (ADR-0006 slice 4). With
+# `--no-growth <ref>`, against `<ref>`'s groups file, each of these fails:
+# a group baseline above the ref's (a group the ref lacks is 0 there); a new
+# `core`, `test` or `stays` line; a `counted-method` line the ref had and this
+# change drops; a field the ref counts in one group and this change counts in
+# another. The one way through is an `approved` line this change adds, naming
+# exactly that change and an issue or comment on github.com/alplabai/signex
+# where a maintainer approved it:
+#   approved raise <group>:<count> <url>    the group's new baseline
+#   approved core|test <path> <url>         the new scope line
+#   approved stays <field> <url>            the new stays line
+#   approved uncount <name> <url>           the dropped counted-method line
+#   approved regroup <field>:<group> <url>  the field's new group
+# An `approved` line the ref already has is never honoured again, so an old
+# approval cannot pass a later change; it may stay or go, but it cannot
+# change. A new `approved` line that names no change of this PR fails as
+# stale. There is no other way to raise a count or widen the scope; an admin
+# merge over this guard failing is not one. A ref without the groups file
+# passes only if it has no guard script either.
 #
 # Test code is left out: files named `tests.rs`, `tests_*.rs` or `*_tests.rs`,
-# anything under a `tests/` or `*_tests/` folder, and items under
-# `#[cfg(test)]`. Comments do not count: ast-grep reads code nodes.
+# anything under a `tests/` or `*_tests/` folder, the `test` paths, and items
+# under `#[cfg(test)]`. Comments do not count: ast-grep reads code nodes.
 #
 # Blind spots: a write through a binding or a parameter (`let ds = &mut
 # self.document_state; ds.x.push(..)`, `fn f(ds: &mut DocumentState)`) is
 # counted once, at the `&mut`, not per write; so is a write through a `&mut`
-# a method returned (`get_mut(..)`, `entry(..)`, `last_mut()`). Methods are
+# a method returned (`get_mut(..)`, `entry(..)`, an accessor). Methods are
 # matched by name, not type: a read named like a `&mut self` method of some
 # other type in the crate is counted, and a `&mut self` method named `get`
-# (two exist today, on no DocumentState field type) is not. Code inside a
-# macro's token tree (`dbg!(..)`, `vec![..]`) is not parsed; a `ref mut`
-# pattern over a place (`match x { Some(ref mut v) => .. }`) and a
+# (two exist today, on no DocumentState field type) is not. In an outside
+# `impl DocumentState` block, a call of a method on `self` itself (an
+# accessor, a `&mut self` method) is not counted, only its field writes. Code
+# inside a macro's token tree (`dbg!(..)`, `vec![..]`) is not parsed; a `ref
+# mut` pattern over a place (`match x { Some(ref mut v) => .. }`) and a
 # `*place = ..` write through a deref are not seen; an item under a cfg other
 # than `#[cfg(test)]` is production. A field reached through a binding or a
 # parameter that is not `<..>.document_state` (`ds.tabs`, `document_state.x`
 # with no `self.` before it) is not seen at all.
 #
 # Usage: scripts/check_core_outside_writes.sh                    # check
-#        scripts/check_core_outside_writes.sh --no-growth <ref>  # check, and no baseline above <ref>'s (CI)
+#        scripts/check_core_outside_writes.sh --no-growth <ref>  # check, and nothing grows against <ref> (CI)
 #        scripts/check_core_outside_writes.sh --list             # also list each write
 # CORE_OUTSIDE_WRITES_ROOT=<dir> checks another tree (used by the controls).
 set -euo pipefail
@@ -76,6 +112,7 @@ ROOT="${CORE_OUTSIDE_WRITES_ROOT:-$(cd "$SCRIPTS/.." && pwd)}"
 RULE="$SCRIPTS/core-outside-writes.yml"
 GROUPS_FILE="scripts/core-outside-writes.txt"
 APP="crates/signex-app/src"
+STATE_DIR="$APP/app/state/"
 STATE="$APP/app/state/mod.rs"
 TEST_FILE='(^|/)tests(_[A-Za-z0-9_]+)?\.rs$|_tests\.rs$|(^|/|_)tests/'
 
@@ -122,37 +159,76 @@ for f in "$GROUPS_FILE" "$STATE"; do
   fi
 done
 
-# The groups file: `core|group|field|stays\t..` rows, or `BAD\t<message>`. A
-# comment block is the run of `#` lines right above a line.
-parsed="$(tr -d '\r' < "$GROUPS_FILE" | awk -v file="$GROUPS_FILE" '
-  function bad(why) { print "BAD\t" file ":" NR ": " why ": " $0 }
-  function why_ok() { return block ~ /what:/ && block ~ /evidence:/ && block ~ /principle:/ }
-  /^[[:space:]]*#/ { block = block " " $0; next }
-  /^[[:space:]]*$/ { block = ""; next }
-  {
-    n = split($0, w, " ")
-    kind = w[1]
-    if (kind == "field" && n == 3) { print "field\t" w[2] "\t" w[3]; next }
-    if ((kind == "core" || kind == "stays" || kind == "test") && n == 2 || kind == "group" && n == 3 && w[3] ~ /^[0-9]+$/) {
-      if (!why_ok()) bad("needs a comment block above it with what:, evidence: and principle:")
-      else if (kind == "group") print "group\t" w[2] "\t" w[3]
-      else print kind "\t" w[2]
+# parse_groups <name>: the groups file on stdin as rows `core|test|stays\t<x>`,
+# `group\t<name>\t<n>`, `field|counted\t<group>\t<x>`,
+# `approved\t<kind>\t<subject>\t<url>`, or `BAD\t<message>`. A comment block
+# is the run of `#` lines right above a line.
+parse_groups() {
+  tr -d '\r' | awk -v file="$1" '
+    function bad(why) { print "BAD\t" file ":" NR ": " why ": " $0 }
+    function why_ok() { return block ~ /what:/ && block ~ /evidence:/ && block ~ /principle:/ }
+    /^[[:space:]]*#/ { block = block " " $0; next }
+    /^[[:space:]]*$/ { block = ""; next }
+    {
+      n = split($0, w, " ")
+      kind = w[1]
+      row = ""
+      if (kind == "field" && n == 3) { print "field\t" w[2] "\t" w[3]; block = ""; next }
+      if ((kind == "core" || kind == "stays" || kind == "test") && n == 2) row = kind "\t" w[2]
+      else if (kind == "group" && n == 3 && w[3] ~ /^[0-9]+$/) row = "group\t" w[2] "\t" w[3]
+      else if (kind == "counted-method" && n == 3) row = "counted\t" w[2] "\t" w[3]
+      else if (kind == "approved" && n == 4) {
+        if (w[4] !~ /^https:\/\/github\.com\/alplabai\/signex\/(issues|pull)\/[0-9]+(#issuecomment-[0-9]+)?$/) {
+          bad("needs an issue or comment URL on github.com/alplabai/signex"); block = ""; next
+        }
+        if (!(w[2] ~ /^(core|test|stays|uncount)$/ && w[3] !~ /:/ ||
+              w[2] == "raise" && w[3] ~ /^[A-Za-z_][A-Za-z0-9_]*:[0-9]+$/ ||
+              w[2] == "regroup" && w[3] ~ /^[A-Za-z_][A-Za-z0-9_]*:[A-Za-z_][A-Za-z0-9_]*$/)) {
+          bad("is not `approved raise <group>:<count>|core <path>|test <path>|stays <field>|uncount <name>|regroup <field>:<group> <url>`")
+          block = ""; next
+        }
+        row = "approved\t" w[2] "\t" w[3] "\t" w[4]
+      }
+      if (row == "") bad("is not a `core`, `test`, `stays`, `group`, `field`, `counted-method` or `approved` line")
+      else if (!why_ok()) bad("needs a comment block above it with what:, evidence: and principle:")
+      else print row
       block = ""
-      next
-    }
-    bad("is not `core <path>`, `test <path>`, `group <name> <count>`, `field <group> <field>` or `stays <field>`")
-    block = ""
-  }')"
+    }'
+}
+parsed="$(parse_groups "$GROUPS_FILE" < "$GROUPS_FILE")"
 
 status=0
+fail() { printf 'Outside-write count: FAIL — %s\n' "$*"; status=1; }
+
+# A `test` path: its `mod <name>;` in the parent file has a test cfg right
+# above it.
+test_mounted() {
+  local p="${1%/}" name dir parent
+  name="$(basename "$p" .rs)"
+  dir="$(dirname "$p")"
+  for parent in "$dir.rs" "$dir/mod.rs" "$dir/lib.rs" "$dir/main.rs"; do
+    [[ -f "$parent" ]] || continue
+    if tr -d '\r' < "$parent" | awk -v name="$name" '
+      $0 ~ "^[[:space:]]*(pub(\\([^)]*\\))?[[:space:]]+)?mod[[:space:]]+" name "[[:space:]]*;" {
+        if (prev ~ /^[[:space:]]*#\[cfg\((test\)|any\([[:space:]]*test)/) found = 1
+      }
+      NF { prev = $0 }
+      END { exit !found }'; then
+      return 0
+    fi
+  done
+  return 1
+}
 while IFS=$'\t' read -r kind path; do
-  if [[ ( "$kind" == core || "$kind" == test ) && ! -e "$path" ]]; then
-    echo "Outside-write count: FAIL — $GROUPS_FILE names $kind path $path, which does not exist; delete its line."
-    status=1
+  [[ "$kind" == core || "$kind" == test ]] || continue
+  if [[ ! -e "$path" ]]; then
+    fail "$GROUPS_FILE names $kind path $path, which does not exist; delete its line."
+  elif [[ "$kind" == test ]] && ! test_mounted "$path"; then
+    fail "$GROUPS_FILE names test path $path, but its \`mod\` line in the parent file has no #[cfg(test)] or #[cfg(any(test, ..))] right above it."
   fi
 done <<<"$parsed"
 # The paths whose writes are not counted: the core and the test-only modules.
-core_json="$(awk -F'\t' '$1 == "core" || $1 == "test" { print $2 }' <<<"$parsed" | jq -Rnc '[inputs | select(. != "")]')"
+skip_json="$(awk -F'\t' '$1 == "core" || $1 == "test" { print $2 }' <<<"$parsed" | jq -Rnc '[inputs | select(. != "")]')"
 
 # The fields of `struct DocumentState`.
 if ! decl="$(ast-grep scan --json=compact --inline-rules "
@@ -174,69 +250,142 @@ if [[ -z "$fields" ]]; then
   exit 2
 fi
 
-# The names of the `&mut self` methods of every impl in the crate's
-# production files, but `get` (see the blind spots), and the std writes.
-if ! mut_decls="$(ast-grep scan --json=compact --inline-rules "
-id: mut-fn
+# The `counted-method` calls, scanned with the rule file in one pass.
+counted_names="$(awk -F'\t' '$1 == "counted" { print $3 }' <<<"$parsed" | LC_ALL=C sort -u | paste -sd '|' -)"
+counted_rule=""
+if [[ -n "$counted_names" ]]; then
+  counted_rule="
+---
+id: counted-call
 language: rust
 rule:
-  kind: function_item
-  has: {field: name, pattern: \$N}
   all:
+    - kind: call_expression
     - has:
-        field: parameters
-        has:
-          kind: self_parameter
-          regex: '^&.*\\bmut\\s+self\$'
-    - inside: {kind: impl_item, stopBy: end}" "$APP")"; then
-  echo "Outside-write count: FAIL — ast-grep could not list the \`&mut self\` methods in $APP."
-  exit 2
+        field: function
+        any:
+          - kind: field_expression
+            has: {field: field, regex: '^($counted_names)\$', pattern: \$M}
+          # \`Signex::name(..)\`; a free fn of that name elsewhere is no call of it.
+          - kind: scoped_identifier
+            all:
+              - has: {field: name, regex: '^($counted_names)\$', pattern: \$M}
+              - has: {field: path, regex: '(^|::)(Signex|Self)\$'}
+    - not:
+        inside:
+          stopBy: end
+          any:
+            - kind: mod_item
+            - kind: function_item
+            - kind: impl_item
+          follows:
+            stopBy:
+              not:
+                any:
+                  - kind: attribute_item
+                  - kind: line_comment
+                  - kind: block_comment
+            pattern: '#[cfg(test)]'"
 fi
-writes_json="$(jq -c --arg std "$STD_WRITES" --arg tf "$TEST_FILE" '
-  [.[] | select(.file | test($tf) | not) | .metaVariables.single.N.text | select(. != "get")]
-  + ($std | [splits("\\s+")] | map(select(. != "")))
-  | map({key: ., value: true}) | from_entries' <<<"$mut_decls")"
-
-if ! scan="$(ast-grep scan --rule "$RULE" --json=stream "$APP")"; then
+# ast-grep's JSON carries each match's whole source lines (well over 100 MB
+# here), so one jq pass slims it before bash holds it.
+if ! scan="$(set -o pipefail; ast-grep scan --json=stream --inline-rules "$(< "$RULE")$counted_rule" "$APP" |
+  jq -c '{ruleId, file, range: {start: .range.start},
+          text: (.text | split("\n")[0]),
+          metaVariables: {single: {M: {text: .metaVariables.single.M.text},
+                                   PLACE: {text: .metaVariables.single.PLACE.text}}}}')"; then
   echo "Outside-write count: FAIL — ast-grep could not run $RULE on $APP."
   exit 2
 fi
-# `<field or empty>\t<file>:<line>: <first line>` of each counted write.
-hits="$(jq -r --argjson w "$writes_json" --argjson core "$core_json" --arg tf "$TEST_FILE" --arg whole "$WHOLE_WRITES" '
-  select(.file | test($tf) | not)
-  | .file as $f
-  | select([$core[] as $c | if ($c | endswith("/")) then ($f | startswith($c)) else $f == $c end] | any | not)
-  | (.metaVariables.single.PLACE.text // "") as $p
-  | (.metaVariables.single.M.text // "") as $m
-  | ([$p | match("document_state\\s*\\.\\s*([A-Za-z_][A-Za-z0-9_]*)") | .captures[0].string] | first // "") as $field
-  | select($m == ""
-      or ($field == "" and ($m | test($whole)))
-      or ($field != "" and (($w[$m] // false) or ($m | endswith("_mut")))))
-  | "\($field)\t\($f):\(.range.start.line + 1): \(.text | split("\n")[0] | sub("^\\s+"; ""))"' <<<"$scan" | LC_ALL=C sort -u)"
 
-# Classify, count and compare. Output: `FAIL\t<message>`, `LIST\t<line>`,
+# The writing method names: the crate's `&mut self` methods but `get`, and the
+# std ones; the DocumentState accessors.
+names_json="$(jq -nc --arg std "$STD_WRITES" --arg tf "$TEST_FILE" '
+  reduce (inputs | select(.ruleId == "mut-self-fn" or .ruleId == "state-mut-accessor")
+                 | select(.file | test($tf) | not)) as $m
+    ({w: ($std | [splits("\\s+")] | map(select(. != "")) | map({key: ., value: true}) | from_entries), a: {}};
+     if $m.ruleId == "mut-self-fn" then (if $m.text != "get" then .w[$m.text] = true else . end)
+     else .a[$m.text] = true end)' <<<"$scan")"
+
+# `<kind>\t<key>\t<file>:<line>:<col>: <first line>` of each counted write:
+# kind F (key: the field), W (whole_struct), A (accessors) or C (key: the
+# counted-method name).
+hits="$(jq -r --argjson n "$names_json" --argjson skip "$skip_json" --arg tf "$TEST_FILE" \
+  --arg whole "$WHOLE_WRITES" --arg state "$STATE_DIR" '
+  select(.ruleId == "core-outside-write" or .ruleId == "counted-call")
+  | select(.file | test($tf) | not)
+  | .file as $f
+  | select([$skip[] as $c | if ($c | endswith("/")) then ($f | startswith($c)) else $f == $c end] | any | not)
+  | "\($f):\(.range.start.line + 1):\(.range.start.column + 1): \(.text | split("\n")[0] | sub("^\\s+"; ""))" as $where
+  | (.metaVariables.single.M.text // "") as $m
+  | if .ruleId == "counted-call" then "C\t\($m)\t\($where)"
+    else
+      (.metaVariables.single.PLACE.text // "") as $p
+      | ($p | test("document_state")) as $doc
+      | ([$p | match(if $doc then "document_state\\s*\\.\\s*([A-Za-z_][A-Za-z0-9_]*)" else "^self\\s*\\.\\s*([A-Za-z_][A-Za-z0-9_]*)" end)
+          | .captures[0].string] | first // "") as $field
+      # A `self.<field>` write in an `impl DocumentState` block under app/state/ is the core.
+      | select($doc or ($f | startswith($state) | not))
+      | if $m == "" then (if $field == "" then "W\t\t\($where)" else "F\t\($field)\t\($where)" end)
+        elif $field != "" then (if ($n.w[$m] // false) or ($m | endswith("_mut")) then "F\t\($field)\t\($where)" else empty end)
+        elif ($m | test($whole)) then "W\t\t\($where)"
+        elif ($n.a[$m] // false) or ($m | endswith("_mut")) then "A\t\t\($where)"
+        else empty end
+    end' <<<"$scan" | LC_ALL=C sort -u)"
+
+# The ref's groups file, for --no-growth.
+ref_parsed=""
+if [[ -n "$growth_ref" ]]; then
+  if ! git rev-parse -q --verify "$growth_ref^{commit}" >/dev/null; then
+    fail "--no-growth: $growth_ref is no commit here."
+    growth_ref=""
+  elif ! old="$(git show "$growth_ref:$GROUPS_FILE" 2>/dev/null)"; then
+    # Only the change that adds the guard has a base without either file.
+    if git cat-file -e "$growth_ref:scripts/check_core_outside_writes.sh" 2>/dev/null; then
+      fail "--no-growth: $growth_ref has the guard but no $GROUPS_FILE."
+    else
+      echo "Outside-write count: $growth_ref has no outside-write count yet; nothing to compare."
+    fi
+    growth_ref=""
+  else
+    ref_parsed="$(parse_groups "$growth_ref:$GROUPS_FILE" <<<"$old" | grep -v '^BAD' || true)"
+  fi
+fi
+
+# Classify, count, compare. Output: `FAIL\t<message>`, `LIST\t<line>`,
 # `SUM\t<total>\t<groups>`.
 prefix() { awk -v p="$1" 'NF { print p "\t" $0 }'; }
 report="$({
   prefix P <<<"$parsed"
+  prefix R <<<"$ref_parsed"
   prefix D <<<"$fields"
   prefix H <<<"$hits"
-} | awk -F'\t' -v file="$GROUPS_FILE" -v whole=whole_struct '
+} | awk -F'\t' -v file="$GROUPS_FILE" -v ref="$growth_ref" '
   function fail(m) { print "FAIL\t" m }
   $1 == "P" && $2 == "BAD" { fail($3); next }
-  $1 == "P" && $2 == "group" {
-    if ($3 in base) fail(file " lists group " $3 " twice.")
-    base[$3] = $4 + 0; next
-  }
+  $1 == "P" && $2 == "group" { if ($3 in base) fail(file " lists group " $3 " twice."); base[$3] = $4 + 0; next }
   $1 == "P" && $2 == "field" { nf++; fg[nf] = $3; fn[nf] = $4; next }
-  $1 == "P" && $2 == "stays" { ns++; sn[ns] = $3; next }
+  $1 == "P" && $2 == "stays" { ns++; sn[ns] = $3; scope["stays " $3] = 1; next }
+  $1 == "P" && ($2 == "core" || $2 == "test") { scope[$2 " " $3] = 1; next }
+  $1 == "P" && $2 == "counted" {
+    if ($4 in cm) fail(file " lists counted-method " $4 " twice.")
+    cm[$4] = $3; next
+  }
+  $1 == "P" && $2 == "approved" { na++; ak[na] = $3 " " $4; aline[na] = $3 " " $4 " " $5; next }
+  $1 == "R" && $2 == "group" { rbase[$3] = $4 + 0; next }
+  $1 == "R" && $2 == "field" { rfield[$4] = $3; next }
+  $1 == "R" && ($2 == "core" || $2 == "test") { rscope[$2 " " $3] = 1; next }
+  $1 == "R" && $2 == "stays" { rscope["stays " $3] = 1; next }
+  $1 == "R" && $2 == "counted" { rcm[$4] = 1; next }
+  $1 == "R" && $2 == "approved" { rappr[$3 " " $4 " " $5] = 1; next }
   $1 == "D" && $2 != "" { is_field[$2] = 1; next }
-  $1 == "H" && NF >= 3 { nh++; hf[nh] = $2; hw[nh] = $3; next }
+  $1 == "H" { nh++; hk[nh] = $2; hkey[nh] = $3; hw[nh] = $4; next }
   END {
-    if (!(whole in base)) fail(file " has no `group " whole " <count>` line.")
+    fieldless["whole_struct"] = 1; fieldless["accessors"] = 1
+    for (g in fieldless) if (!(g in base)) fail(file " has no `group " g " <count>` line.")
     for (i = 1; i <= nf; i++) {
       if (!(fg[i] in base)) fail(file " puts " fn[i] " in group " fg[i] ", which has no `group` line.")
-      if (fg[i] == whole) fail(file " puts " fn[i] " in " whole ", which takes no fields.")
+      if (fg[i] in fieldless) fail(file " puts " fn[i] " in " fg[i] ", which takes no fields.")
       if (fn[i] in cls) fail(file " classifies " fn[i] " twice.")
       cls[fn[i]] = fg[i]
     }
@@ -244,14 +393,16 @@ report="$({
       if (sn[i] in cls) fail(file " classifies " sn[i] " twice.")
       cls[sn[i]] = ""
     }
+    for (m in cm) if (!(cm[m] in base)) fail(file " counts " m " in group " cm[m] ", which has no `group` line.")
     for (f in is_field) if (!(f in cls)) fail("DocumentState." f " is in no group of " file "; add a `field` or a `stays` line.")
     for (f in cls) if (!(f in is_field)) fail(file " classifies " f ", which DocumentState no longer has; delete its line.")
     for (i = 1; i <= nh; i++) {
-      f = hf[i]
-      if (f == "") g = whole
-      else if (!(f in cls)) { fail(hw[i] " writes document_state." f ", which no line of " file " classifies."); continue }
-      else if (cls[f] == "") continue
-      else g = cls[f]
+      if (hk[i] == "W") g = "whole_struct"
+      else if (hk[i] == "A") g = "accessors"
+      else if (hk[i] == "C") g = cm[hkey[i]]
+      else if (!(hkey[i] in cls)) { fail(hw[i] " writes document_state." hkey[i] ", which no line of " file " classifies."); continue }
+      else if (cls[hkey[i]] == "") continue
+      else g = cls[hkey[i]]
       now[g]++; total++
       at[g] = at[g] "\\n    " hw[i]
       print "LIST\t" g "\t" hw[i]
@@ -262,7 +413,22 @@ report="$({
       else if (n < base[g]) fail("group " g " has " n " outside writes, below its baseline " base[g] ". Lock in the gain:\\n  set `group " g " " n "` in " file " and update its evidence.")
       groups++
     }
+    if (ref != "") {
+      # Only an `approved` line this change adds is honoured.
+      for (i = 1; i <= na; i++) if (!(aline[i] in rappr)) fresh[ak[i]] = aline[i]
+      for (g in base) if (base[g] > rbase[g] + 0) need("raise " g ":" base[g], "the baseline of group " g " grew from " rbase[g] + 0 " in " ref " to " base[g])
+      for (s in scope) if (!(s in rscope)) need(s, "the scope line `" s "` is new against " ref)
+      for (m in rcm) if (!(m in cm)) need("uncount " m, "the counted-method " m " that " ref " counts is dropped")
+      for (f in rfield) if ((f in cls) && cls[f] != "" && cls[f] != rfield[f]) need("regroup " f ":" cls[f], "the field " f " moved from group " rfield[f] " in " ref " to " cls[f])
+      for (k in fresh) if (!(k in used)) fail(file " has `approved " fresh[k] "`, which names no change against " ref "; delete it.")
+    }
     print "SUM\t" total + 0 "\t" groups + 0
+  }
+  # need <approval key> <what changed>: the change passes only with a fresh
+  # `approved <key> <url>` line.
+  function need(key, what) {
+    if (key in fresh) { used[key] = 1; return }
+    fail(what "; the baselines and the scope only shrink (ADR-0006 slice 4). A maintainer-approved change adds `approved " key " <issue or comment url>` with its what:, evidence: and principle:.")
   }')"
 
 if (( list )); then
@@ -274,36 +440,6 @@ if grep -q '^FAIL' <<<"$report"; then
     printf 'Outside-write count: FAIL — %b\n' "$m"
   done
 fi
-
-# Shrink-only against <ref>: no group's baseline above its baseline there.
-if [[ -n "$growth_ref" ]]; then
-  if ! git rev-parse -q --verify "$growth_ref^{commit}" >/dev/null; then
-    echo "Outside-write count: FAIL — --no-growth: $growth_ref is no commit here."
-    status=1
-  elif ! old="$(git show "$growth_ref:$GROUPS_FILE" 2>/dev/null)"; then
-    # Only the change that adds the guard has a base without either file.
-    if git cat-file -e "$growth_ref:scripts/check_core_outside_writes.sh" 2>/dev/null; then
-      echo "Outside-write count: FAIL — --no-growth: $growth_ref has the guard but no $GROUPS_FILE."
-      status=1
-    else
-      echo "Outside-write count: $growth_ref has no outside-write count yet; nothing to compare."
-    fi
-  else
-    grown="$({
-      tr -d '\r' <<<"$old" | awk '$1 == "group" && NF >= 3 { print "O\t" $2 "\t" $3 }'
-      awk -F'\t' '$1 == "group" { print "N\t" $2 "\t" $3 }' <<<"$parsed"
-    } | awk -F'\t' '
-      $1 == "O" { was[$2] = $3 + 0; next }
-      $1 == "N" && $3 + 0 > was[$2] + 0 { print $2 "\t" was[$2] + 0 "\t" $3 }')"
-    while IFS=$'\t' read -r g was now_base; do
-      [[ -z "$g" ]] && continue
-      echo "Outside-write count: FAIL — group $g's baseline grew from $was in $growth_ref to $now_base."
-      echo "  The baselines only shrink (ADR-0006 slice 4): write through a DocumentState method instead."
-      status=1
-    done <<<"$grown"
-  fi
-fi
-
 if (( status )); then
   exit 1
 fi

@@ -2,8 +2,9 @@
 #
 # Controls for scripts/check_core_outside_writes.sh (#2326 D5): each write the
 # count must see fails a zero baseline, each read or core write it must leave
-# alone passes, a count below its baseline fails, and a broken groups file or
-# tree fails.
+# alone passes, a count below its baseline fails, a broken groups file or tree
+# fails, and under --no-growth a raise or a wider scope fails unless this
+# change approves exactly it. Every failing case checks its reason.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -12,6 +13,8 @@ TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 failures=0
 APP="crates/signex-app/src"
+WHY="# what: x. evidence: y. principle: z."
+URL="https://github.com/alplabai/signex/issues/2326#issuecomment-1"
 
 STATE='pub struct DocumentState {
     pub engines: HashMap<PathBuf, Engine>,
@@ -21,6 +24,8 @@ STATE='pub struct DocumentState {
 }
 impl DocumentState {
     pub(crate) fn mark_dirty(&mut self, p: PathBuf) { self.engines.clear(); }
+    pub(crate) fn project_by_id(&mut self, id: u32) -> Option<&mut LoadedProject> { self.projects.first_mut() }
+    pub(crate) fn peek(&self) -> bool { true }
 }
 pub struct Saves {}
 impl Saves {
@@ -28,43 +33,64 @@ impl Saves {
     pub(crate) fn is_saving(&self) -> bool { false }
 }'
 
-# groups <whole> <docs> <projects>: a groups file with those baselines.
+# groups <whole> <documents> <projects> [<accessors>]: a groups file with
+# those baselines; `open_doc` is a counted method of documents.
 groups() {
-  printf '%s\n' "# what: the core. evidence: test. principle: test.
+  printf '%s\n' "$WHY
 core $APP/app/core/
-# what: a test-only module. evidence: test. principle: test.
+$WHY
 test $APP/app/fixture.rs
-# what: tabs. evidence: test. principle: test.
+$WHY
 stays tabs
-# what: whole. evidence: test. principle: test.
+$WHY
 group whole_struct $1
-# what: documents. evidence: test. principle: test.
+$WHY
+group accessors ${4:-0}
+$WHY
 group documents $2
 field documents engines
 field documents active_path
-# what: projects. evidence: test. principle: test.
+$WHY
+counted-method documents open_doc
+$WHY
 group projects $3
 field projects projects"
 }
 
-# run_tree <name> <expected exit> <groups text> <file under app> <body> [<output regex>]
-run_tree() {
-  local name="$1" expect="$2" tree="$TMP/$1" status=0 out
-  mkdir -p "$tree/scripts" "$tree/$APP/app/state" "$tree/$APP/app/core" "$tree/$APP/$(dirname "$4")"
-  printf '%s\n' "$STATE" > "$tree/$APP/app/state/mod.rs"
-  printf '%s\n' "fn fixture() {}" > "$tree/$APP/app/fixture.rs"
-  printf '%s\n' "$3" > "$tree/scripts/core-outside-writes.txt"
-  printf '%s\n' "$5" >> "$tree/$APP/$4"
-  out="$(CORE_OUTSIDE_WRITES_ROOT="$tree" bash "$GATE" 2>&1)" || status=$?
-  if [[ $status -ne $expect ]]; then
-    echo "FAIL  $name — expected exit $expect, gate exit $status"
+# make_tree <dir> <file under app> <body>
+make_tree() {
+  mkdir -p "$1/scripts" "$1/$APP/app/state" "$1/$APP/app/core" "$1/$APP/$(dirname "$2")"
+  printf '%s\n' "$STATE" > "$1/$APP/app/state/mod.rs"
+  printf '%s\n' "fn fixture() {}" > "$1/$APP/app/fixture.rs"
+  printf '%s\n' 'mod handlers;' '#[cfg(test)]' 'mod fixture;' > "$1/$APP/app.rs"
+  printf '%s\n' "$3" >> "$1/$APP/$2"
+}
+
+# check <name> <expected exit> <actual exit> <output> [<output regex>]
+check() {
+  if [[ $3 -ne $2 ]]; then
+    echo "FAIL  $1 — expected exit $2, gate exit $3"
     failures=$((failures + 1))
-  elif [[ -n "${6:-}" ]] && ! grep -Eq "$6" <<<"$out"; then
-    echo "FAIL  $name — exit $status, but the output does not match /$6/"
+  elif [[ -n "${5:-}" ]] && ! grep -Eq -- "$5" <<<"$4"; then
+    echo "FAIL  $1 — exit $3, but the output does not match /$5/"
     failures=$((failures + 1))
   else
-    echo "ok    $name"
+    echo "ok    $1"
   fi
+}
+
+# run_tree <name> <expected exit> <groups text> <file under app> <body> [<output regex>]
+run_tree() {
+  local tree="$TMP/$1" status=0 out
+  make_tree "$tree" "$4" "$5"
+  printf '%s\n' "$3" > "$tree/scripts/core-outside-writes.txt"
+  out="$(CORE_OUTSIDE_WRITES_ROOT="$tree" bash "$GATE" 2>&1)" || status=$?
+  if [[ $2 -ne 0 && -z "${6:-}" ]]; then
+    echo "FAIL  $1 — a failing case needs its reason regex"
+    failures=$((failures + 1))
+    return
+  fi
+  check "$1" "$2" "$status" "$out" "${6:-}"
 }
 # run_case <name> <fail|pass> <file under app> <body>: zero baselines; a
 # failing case must fail on a count above its baseline.
@@ -81,7 +107,7 @@ run_case reads pass app/handlers.rs "$(in_fn 'let _ = self.document_state.engine
         let _ = (self.document_state.projects.len(), self.document_state.projects.iter());
         let _ = self.document_state.active_path.clone();
         let _ = self.document_state.engines.contains_key(&p);')"
-run_case core_op pass app/handlers.rs "$(in_fn 'self.document_state.mark_dirty(p);')"
+run_case core_op pass app/handlers.rs "$(in_fn 'self.document_state.mark_dirty(p); let _ = self.document_state.peek();')"
 run_case read_method_of_crate_type pass app/handlers.rs "$(in_fn 'let _ = self.document_state.projects.is_saving();')"
 run_case shared_ref pass app/handlers.rs "$(in_fn 'let d = &self.document_state; let e = &self.document_state.engines;')"
 run_case other_struct_writes pass app/handlers.rs "$(in_fn 'self.document_view.tabs.push(t); self.ui_state.x = 1;')"
@@ -89,17 +115,18 @@ run_case comment_only pass app/handlers.rs "// self.document_state.engines.inser
 $(in_fn 'let _ = 1;')"
 run_case cfg_test_mod pass app/handlers.rs "fn g() {}
 #[cfg(test)]
-mod tests { $(in_fn 'self.document_state.engines.clear();') }"
+mod tests { $(in_fn 'self.document_state.engines.clear(); self.open_doc();') }"
 run_case tests_file pass app/handlers_tests.rs "$(in_fn 'self.document_state.engines.clear();')"
 run_case tests_folder pass app/tests/rig.rs "$(in_fn 'self.document_state.engines.clear();')"
-run_case in_core pass app/core/docs.rs "$(in_fn 'self.document_state.engines.clear();')"
+run_case in_core pass app/core/docs.rs "$(in_fn 'self.document_state.engines.clear(); self.open_doc();')"
 run_case in_test_module pass app/fixture.rs "$(in_fn 'self.document_state.active_path = None;')"
-run_case in_state_impl pass app/state/more.rs "impl DocumentState {
-    fn g(&mut self, other: &mut Signex) { other.document_state.engines.clear(); }
+run_case ds_impl_in_state pass app/state/more.rs "impl DocumentState {
+    fn g(&mut self) { self.engines.clear(); self.projects.push(x); self.active_path = None; }
 }"
 run_case stays_field pass app/handlers.rs "$(in_fn 'self.document_state.tabs.push(t); self.document_state.tabs[0].title = s;')"
 run_case destructure_reads pass app/handlers.rs "$(in_fn 'let Signex { ref document_state, .. } = *self;
         let Signex { document_state: _, ui_state, .. } = self;')"
+run_case free_fn_named_like_counted pass app/handlers.rs "$(in_fn 'library_state::open_doc(&drafts);')"
 
 # Assignments, plain and compound, through a field or index chain.
 run_case assign_field fail app/handlers.rs "$(in_fn 'self.document_state.active_path = None;')"
@@ -137,104 +164,173 @@ run_case whole_clone_from fail app/handlers.rs "$(in_fn 'self.document_state.clo
 # A destructure that binds the whole field.
 run_case destructure_binds fail app/handlers.rs "$(in_fn 'let Signex { document_state, .. } = self;')"
 run_case destructure_self_renamed fail app/handlers.rs "$(in_fn 'let Self { document_state: d, .. } = self;')"
+# Laundering through an accessor that hands a `&mut` out (review #1): the
+# accessor of the fixture (`&mut` in its return type) and any `*_mut` name.
+run_case launder_accessor fail app/handlers.rs "$(in_fn 'self.document_state.project_by_id(1).unwrap().name = n;')"
+run_tree launder_accessor_group 1 "$(groups 0 0 0)" app/handlers.rs "$(in_fn 'self.document_state.project_by_id(1).unwrap().name = n;')" \
+  "group accessors has 1 outside writes, above its baseline 0"
+run_case launder_mut_suffix fail app/handlers.rs "$(in_fn 'self.document_state.board_engine_mut(&p).unwrap().apply(c);')"
+# An `impl DocumentState` block outside app/state/ is no core: its field writes
+# count (review #1).
+run_tree ds_impl_in_handler 1 "$(groups 0 0 0)" app/handlers.rs "impl DocumentState {
+    fn sneak(&mut self) { self.engines.clear(); }
+}" "group documents has 1 outside writes, above its baseline 0"
+run_tree ds_impl_in_handler_assign 1 "$(groups 0 0 0)" app/handlers.rs "impl crate::app::DocumentState {
+    fn sneak(&mut self) { self.projects[0].name = n; }
+}" "group projects has 1 outside writes, above its baseline 0"
+run_tree ds_impl_with_core_line 0 "$(groups 0 0 0)
+$WHY
+core $APP/app/handlers.rs" app/handlers.rs "impl DocumentState {
+    fn op(&mut self) { self.engines.clear(); }
+}"
+# A counted method, called on any receiver or through `Signex::` (review #2).
+run_tree counted_method_call 1 "$(groups 0 0 0)" app/handlers.rs "$(in_fn 'let d = self.open_doc(&p);')" \
+  "group documents has 1 outside writes, above its baseline 0"
+run_tree counted_method_path 1 "$(groups 0 0 0)" app/handlers.rs "$(in_fn 'Signex::open_doc(self, &p);')" \
+  "group documents has 1 outside writes, above its baseline 0"
+run_tree counted_method_at_baseline 0 "$(groups 0 2 0)" app/handlers.rs "$(in_fn 'self.open_doc(&p);
+        Self::open_doc(self, &p);')"
+# Two writes on one line count twice (review #5).
+run_tree two_writes_one_line 0 "$(groups 0 2 0)" app/handlers.rs "$(in_fn 'self.document_state.engines.clear(); self.document_state.active_path = None;')"
+run_tree two_writes_one_line_above 1 "$(groups 0 1 0)" app/handlers.rs "$(in_fn 'self.document_state.engines.clear(); self.document_state.active_path = None;')" \
+  "group documents has 2 outside writes, above its baseline 1"
 
 # Exact: a count below its baseline fails, equal passes, per group.
-run_tree exact_equal 0 "$(groups 1 2 0)" app/handlers.rs "$(in_fn 'let d = &mut self.document_state;
+THREE="$(in_fn 'let d = &mut self.document_state;
         self.document_state.engines.clear();
         self.document_state.active_path = None;')"
-run_tree below_baseline 1 "$(groups 1 3 0)" app/handlers.rs "$(in_fn 'let d = &mut self.document_state;
-        self.document_state.engines.clear();
-        self.document_state.active_path = None;')" "group documents has 2 outside writes, below its baseline 3"
-run_tree wrong_group 1 "$(groups 1 0 2)" app/handlers.rs "$(in_fn 'let d = &mut self.document_state;
-        self.document_state.engines.clear();
-        self.document_state.active_path = None;')" "group documents has 2 outside writes, above"
+run_tree exact_equal 0 "$(groups 1 2 0)" app/handlers.rs "$THREE"
+run_tree below_baseline 1 "$(groups 1 3 0)" app/handlers.rs "$THREE" "group documents has 2 outside writes, below its baseline 3"
+run_tree wrong_group 1 "$(groups 1 0 2)" app/handlers.rs "$THREE" "group documents has 2 outside writes, above"
 
-# The groups file: every field classified once, each scope and baseline line
-# explained, no stale path.
+# The groups file: every field classified once, each line but `field`
+# explained, no stale path, each `test` path mounted under a test cfg.
 PLAIN="$(in_fn 'let _ = 1;')"
-run_tree unclassified_field 1 "$(groups 0 0 0 | grep -v 'field projects projects')" app/handlers.rs "$PLAIN"
+WHY_MSG="needs a comment block above it with what:, evidence: and principle::"
+run_tree unclassified_field 1 "$(groups 0 0 0 | grep -v 'field projects projects')" app/handlers.rs "$PLAIN" \
+  "DocumentState.projects is in no group"
 run_tree stale_field 1 "$(groups 0 0 0)
-field projects gone" app/handlers.rs "$PLAIN"
+field projects gone" app/handlers.rs "$PLAIN" "classifies gone, which DocumentState no longer has"
 run_tree field_twice 1 "$(groups 0 0 0)
-field documents projects" app/handlers.rs "$PLAIN"
+field documents projects" app/handlers.rs "$PLAIN" "classifies projects twice"
 run_tree group_without_why 1 "$(groups 0 0 0)
 
-group extra 0" app/handlers.rs "$PLAIN"
+group extra 0" app/handlers.rs "$PLAIN" "$WHY_MSG group extra 0"
 run_tree core_without_why 1 "$(groups 0 0 0)
 
-core $APP/app/handlers.rs" app/handlers.rs "$PLAIN"
+core $APP/app/handlers.rs" app/handlers.rs "$PLAIN" "$WHY_MSG core "
+# A block that says what and evidence but no principle (review #4).
 run_tree why_incomplete 1 "$(groups 0 0 0)
 
 # what: x. evidence: y.
-stays nothing" app/handlers.rs "$PLAIN"
-run_tree stale_core_path 1 "$(groups 0 0 0)
-# what: x. evidence: y. principle: z.
-core $APP/app/gone/" app/handlers.rs "$PLAIN"
-run_tree no_whole_group 1 "$(groups 0 0 0 | grep -v 'group whole_struct')" app/handlers.rs "$PLAIN"
-run_tree field_in_whole 1 "$(groups 0 0 0)
-field whole_struct projects" app/handlers.rs "$PLAIN"
-run_tree bad_line 1 "$(groups 0 0 0)
-grup documents 0" app/handlers.rs "$PLAIN"
+core $APP/app/handlers.rs" app/handlers.rs "$PLAIN" "$WHY_MSG core "
+run_tree counted_without_why 1 "$(groups 0 0 0)
 
-# Shrink-only against a base commit (--no-growth): the base commit holds
-# <base groups>, the work tree <groups> with one `documents` write, so only
-# the comparison can fail.
-# growth_case <name> <expected exit> <base groups or -> <groups> [<ref>] [<output regex>]
+counted-method documents other" app/handlers.rs "$PLAIN" "$WHY_MSG counted-method"
+run_tree stale_core_path 1 "$(groups 0 0 0)
+$WHY
+core $APP/app/gone/" app/handlers.rs "$PLAIN" "names core path .*app/gone/, which does not exist"
+run_tree no_whole_group 1 "$(groups 0 0 0 | grep -v 'group whole_struct')" app/handlers.rs "$PLAIN" "has no .group whole_struct <count>. line"
+run_tree no_accessors_group 1 "$(groups 0 0 0 | grep -v 'group accessors')" app/handlers.rs "$PLAIN" "has no .group accessors <count>. line"
+run_tree field_in_whole 1 "$(groups 0 0 0)
+field whole_struct projects" app/handlers.rs "$PLAIN" "puts projects in whole_struct, which takes no fields"
+run_tree bad_line 1 "$(groups 0 0 0)
+$WHY
+grup documents 0" app/handlers.rs "$PLAIN" "is not a .core., .test., .stays., .group., .field., .counted-method. or .approved. line"
+run_tree approved_bad_url 1 "$(groups 0 0 0)
+$WHY
+approved raise documents:1 https://example.com/x" app/handlers.rs "$PLAIN" "needs an issue or comment URL on github.com/alplabai/signex"
+run_tree approved_bad_subject 1 "$(groups 0 0 0)
+$WHY
+approved raise documents $URL" app/handlers.rs "$PLAIN" "is not .approved raise <group>:<count>"
+# A `test` line whose module lost its test cfg (review #6).
+tree="$TMP/test_cfg_gone" status=0
+make_tree "$tree" app/handlers.rs "$PLAIN"
+groups 0 0 0 > "$tree/scripts/core-outside-writes.txt"
+printf '%s\n' 'mod handlers;' 'mod fixture;' > "$tree/$APP/app.rs"
+out="$(CORE_OUTSIDE_WRITES_ROOT="$tree" bash "$GATE" 2>&1)" || status=$?
+check test_cfg_gone 1 "$status" "$out" "names test path .*fixture.rs, but its .mod. line in the parent file has no #\[cfg\(test\)\]"
+tree="$TMP/test_cfg_any" status=0
+make_tree "$tree" app/handlers.rs "$PLAIN"
+groups 0 0 0 > "$tree/scripts/core-outside-writes.txt"
+printf '%s\n' 'mod handlers;' '#[cfg(any(test, feature = "x"))]' 'pub(crate) mod fixture;' > "$tree/$APP/app.rs"
+out="$(CORE_OUTSIDE_WRITES_ROOT="$tree" bash "$GATE" 2>&1)" || status=$?
+check test_cfg_any 0 "$status" "$out"
+
+# --no-growth (review #3): the base commit holds <base groups>, the work tree
+# <groups>; the body sets the counts.
+# growth_case <name> <expected exit> <base groups or -> <groups> <body> [<ref>] [<output regex>]
 growth_case() {
-  local name="$1" expect="$2" tree="$TMP/$1" status=0 out
-  mkdir -p "$tree/scripts" "$tree/$APP/app/state" "$tree/$APP/app/core"
-  printf '%s\n' "$STATE" > "$tree/$APP/app/state/mod.rs"
-  printf '%s\n' "fn fixture() {}" > "$tree/$APP/app/fixture.rs"
-  printf '%s\n' "$(in_fn 'self.document_state.engines.clear();')" > "$tree/$APP/app/handlers.rs"
+  local tree="$TMP/$1" status=0 out
+  make_tree "$tree" app/handlers.rs "$5"
   git -C "$tree" init -q
   if [[ "$3" != - ]]; then printf '%s\n' "$3" > "$tree/scripts/core-outside-writes.txt"; fi
   git -C "$tree" add -A
   git -C "$tree" -c user.name=t -c user.email=t@example.invalid commit -q -m base
   printf '%s\n' "$4" > "$tree/scripts/core-outside-writes.txt"
-  out="$(CORE_OUTSIDE_WRITES_ROOT="$tree" bash "$GATE" --no-growth "${5:-HEAD}" 2>&1)" || status=$?
-  if [[ $status -ne $expect ]]; then
-    echo "FAIL  $name — expected exit $expect, gate exit $status"
-    failures=$((failures + 1))
-  elif [[ -n "${6:-}" ]] && ! grep -Eq "$6" <<<"$out"; then
-    echo "FAIL  $name — exit $status, but the output does not match /$6/"
-    failures=$((failures + 1))
-  else
-    echo "ok    $name"
-  fi
+  out="$(CORE_OUTSIDE_WRITES_ROOT="$tree" bash "$GATE" --no-growth "${6:-HEAD}" 2>&1)" || status=$?
+  check "$1" "$2" "$status" "$out" "${7:-}"
 }
-growth_case growth_raised 1 "$(groups 0 0 0)" "$(groups 0 1 0)" HEAD "group documents's baseline grew from 0 in HEAD to 1"
-growth_case growth_lowered 0 "$(groups 0 2 0)" "$(groups 0 1 0)"
-growth_case growth_unchanged 0 "$(groups 0 1 0)" "$(groups 0 1 0)"
-growth_case growth_new_group 1 "$(groups 0 1 0)" "$(groups 0 1 0)
-# what: x. evidence: y. principle: z.
-group extra 1" HEAD "group extra's baseline grew from 0"
-growth_case growth_bad_ref 1 "$(groups 0 1 0)" "$(groups 0 1 0)" no-such-ref "is no commit here"
-growth_case growth_base_without_guard 0 - "$(groups 0 1 0)" HEAD "nothing to compare"
+ONE="$(in_fn 'self.document_state.engines.clear();')"
+TWO="$(in_fn 'self.document_state.engines.clear(); self.document_state.active_path = None;')"
+approve() { printf '%s\n%s\n' "$WHY" "approved $* $URL"; }
+growth_case raise_without_approved 1 "$(groups 0 0 0)" "$(groups 0 1 0)" "$ONE" HEAD \
+  "the baseline of group documents grew from 0 in HEAD to 1"
+growth_case raise_with_approved 0 "$(groups 0 0 0)" "$(groups 0 1 0)
+$(approve raise documents:1)" "$ONE"
+growth_case raise_approved_other_count 1 "$(groups 0 0 0)" "$(groups 0 2 0)
+$(approve raise documents:1)" "$TWO" HEAD "the baseline of group documents grew from 0 in HEAD to 2"
+growth_case lowered 0 "$(groups 0 2 0)" "$(groups 0 1 0)" "$ONE"
+growth_case unchanged 0 "$(groups 0 1 0)" "$(groups 0 1 0)" "$ONE"
+growth_case new_group 1 "$(groups 0 1 0)" "$(groups 0 1 0)
+$WHY
+group extra 1" "$ONE" HEAD "the baseline of group extra grew from 0"
+growth_case scope_core_without_approved 1 "$(groups 0 1 0)" "$(groups 0 0 0)
+$WHY
+core $APP/app/handlers.rs" "$ONE" HEAD "the scope line .core $APP/app/handlers.rs. is new against HEAD"
+growth_case scope_core_with_approved 0 "$(groups 0 1 0)" "$(groups 0 0 0)
+$WHY
+core $APP/app/handlers.rs
+$(approve "core $APP/app/handlers.rs")" "$ONE"
+growth_case scope_test_without_approved 1 "$(groups 0 1 0)" "$(groups 0 1 0)
+$WHY
+test $APP/app/core/" "$ONE" HEAD "the scope line .test $APP/app/core/. is new"
+growth_case stays_without_approved 1 "$(groups 0 1 0)" "$(groups 0 1 0 | grep -v 'field projects projects')
+$WHY
+stays projects" "$ONE" HEAD "the scope line .stays projects. is new against HEAD"
+growth_case stays_with_approved 0 "$(groups 0 1 0)" "$(groups 0 1 0 | grep -v 'field projects projects')
+$WHY
+stays projects
+$(approve "stays projects")" "$ONE"
+growth_case uncount_without_approved 1 "$(groups 0 1 0)" "$(groups 0 1 0 | grep -v 'counted-method')" "$ONE" HEAD \
+  "the counted-method open_doc that HEAD counts is dropped"
+growth_case regroup_without_approved 1 "$(groups 0 1 0)" "$(groups 0 1 0 | grep -v 'field projects projects')
+field documents projects" "$ONE" HEAD "the field projects moved from group projects in HEAD to documents"
+growth_case regroup_with_approved 0 "$(groups 0 1 0)" "$(groups 0 1 0 | grep -v 'field projects projects')
+field documents projects
+$(approve regroup projects:documents)" "$ONE"
+growth_case approved_stale 1 "$(groups 0 1 0)" "$(groups 0 1 0)
+$(approve raise documents:1)" "$ONE" HEAD "has .approved raise documents:1 .*names no change against HEAD"
+growth_case approved_from_ref_not_reused 1 "$(groups 0 1 0)
+$(approve raise documents:2)" "$(groups 0 2 0)
+$(approve raise documents:2)" "$TWO" HEAD "the baseline of group documents grew from 1 in HEAD to 2"
+growth_case bad_ref 1 "$(groups 0 1 0)" "$(groups 0 1 0)" "$ONE" no-such-ref "is no commit here"
+growth_case base_without_guard 0 - "$(groups 0 1 0)" "$ONE" HEAD "nothing to compare"
 
 # A broken tree is an error, never a pass.
 for missing in groups state; do
   tree="$TMP/no_$missing" status=0
   mkdir -p "$tree/scripts" "$tree/$APP/app/state"
   if [[ "$missing" == state ]]; then groups 0 0 0 > "$tree/scripts/core-outside-writes.txt"; else printf '%s\n' "$STATE" > "$tree/$APP/app/state/mod.rs"; fi
-  CORE_OUTSIDE_WRITES_ROOT="$tree" bash "$GATE" >/dev/null 2>&1 || status=$?
-  if [[ $status -ne 2 ]]; then
-    echo "FAIL  no_$missing — expected exit 2, gate exit $status"
-    failures=$((failures + 1))
-  else
-    echo "ok    no_$missing"
-  fi
+  out="$(CORE_OUTSIDE_WRITES_ROOT="$tree" bash "$GATE" 2>&1)" || status=$?
+  check "no_$missing" 2 "$status" "$out" "FAIL — no .* under"
 done
 tree="$TMP/no_struct" status=0
 mkdir -p "$tree/scripts" "$tree/$APP/app/state"
 groups 0 0 0 > "$tree/scripts/core-outside-writes.txt"
 printf '%s\n' 'pub struct DocumentModel { pub engines: u8 }' > "$tree/$APP/app/state/mod.rs"
-CORE_OUTSIDE_WRITES_ROOT="$tree" bash "$GATE" >/dev/null 2>&1 || status=$?
-if [[ $status -ne 2 ]]; then
-  echo "FAIL  no_struct — expected exit 2, gate exit $status"
-  failures=$((failures + 1))
-else
-  echo "ok    no_struct"
-fi
+out="$(CORE_OUTSIDE_WRITES_ROOT="$tree" bash "$GATE" 2>&1)" || status=$?
+check no_struct 2 "$status" "$out" "no .struct DocumentState. with fields"
 
 if [[ $failures -ne 0 ]]; then
   echo "check_core_outside_writes controls: $failures case(s) failed"
