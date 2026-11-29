@@ -20,7 +20,7 @@ use std::path::Path;
 
 use crate::app::state::DocumentState;
 use crate::app::{FootprintDocument, Signex, SymbolDocument};
-use crate::library::state::{ComponentPreviewState, EditorAddress, LibraryState, RowDraft};
+use crate::library::state::{EditorAddress, LibraryState, RowDraft};
 
 /// What every open document can say about its unsaved edits.
 pub(crate) trait Document {
@@ -46,16 +46,6 @@ impl Document for SymbolDocument {
 impl Document for FootprintDocument {
     fn is_dirty(&self) -> bool {
         FootprintDocument::is_dirty(self)
-    }
-}
-
-impl Document for ComponentPreviewState {
-    fn is_dirty(&self) -> bool {
-        self.draft.dirty
-    }
-
-    fn has_unsaved_input(&self) -> bool {
-        self.has_unsaved_edits()
     }
 }
 

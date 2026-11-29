@@ -278,11 +278,6 @@ impl ComponentPreviewState {
             gui: RowEditorView::new(),
         }
     }
-
-    /// [`RowEditor::has_unsaved_edits`] on a row held whole.
-    pub fn has_unsaved_edits(&self) -> bool {
-        self.editor().has_unsaved_edits()
-    }
 }
 
 /// Distributor APIs Settings panel state.
