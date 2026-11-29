@@ -25,9 +25,6 @@ const M: MenuMetrics = MenuMetrics {
     check_size: MARK_WIDTH,
     ..MenuMetrics::GRAPHITE
 };
-/// Contrast the check mark keeps against a hovered row's fill (the 3:1
-/// floor for a graphic mark).
-const MARK_MIN_CONTRAST: f32 = 3.0;
 /// Type steps; a section header draws at the caption step.
 const TS: crate::styles::TypeScale = crate::styles::TypeScale::DEFAULT;
 /// Glyph of the submenu chevron.
@@ -294,10 +291,11 @@ fn chevron_cell(glyph: &'static str, mc: MenuColors) -> Element<'static, MenuMes
 }
 
 /// Ink of a row's check mark: the accent (mockup row 4) on a resting row;
-/// on the hover fill the accent while it keeps [`MARK_MIN_CONTRAST`]
+/// on the hover fill the accent while it keeps the state-glyph floor
+/// ([`MIN_GLYPH_CONTRAST`](crate::styles::tokens::MIN_GLYPH_CONTRAST))
 /// against that fill, else the row's ink; a greyed row's mark is greyed.
 fn mark_ink(mc: MenuColors, enabled: bool, hovered: bool) -> iced::Color {
-    use crate::styles::tokens::{composite_over, contrast_ratio};
+    use crate::styles::tokens::{MIN_GLYPH_CONTRAST, composite_over, contrast_ratio};
     if !enabled {
         return mc.text_disabled;
     }
@@ -305,7 +303,7 @@ fn mark_ink(mc: MenuColors, enabled: bool, hovered: bool) -> iced::Color {
         return mc.accent;
     }
     let fill = composite_over(mc.hover, mc.panel_bg);
-    if contrast_ratio(mc.accent, fill) >= MARK_MIN_CONTRAST {
+    if contrast_ratio(mc.accent, fill) >= MIN_GLYPH_CONTRAST {
         mc.accent
     } else {
         mc.text
@@ -493,21 +491,20 @@ mod tests {
     }
 
     /// On a hovered row the mark keeps 3:1 against the hover fill: the
-    /// accent where it does, else the row's ink.
+    /// accent where it does, else the row's ink. Both built-in themes keep
+    /// the accent on hover.
     #[test]
     fn a_hovered_check_mark_keeps_its_contrast() {
-        use crate::styles::tokens::{composite_over, contrast_ratio};
+        use crate::styles::tokens::{MIN_GLYPH_CONTRAST, composite_over, contrast_ratio};
         use signex_types::theme::{ThemeId, theme_tokens};
         for id in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
             let mc = MenuColors::from_tokens(&theme_tokens(id));
             let fill = composite_over(mc.hover, mc.panel_bg);
-            let ink = mark_ink(mc, true, true);
-            let want = if contrast_ratio(mc.accent, fill) >= MARK_MIN_CONTRAST {
-                mc.accent
-            } else {
-                mc.text
-            };
-            assert_eq!(ink, want, "{id:?}");
+            assert_eq!(mark_ink(mc, true, true), mc.accent, "{id:?}");
+            assert!(
+                contrast_ratio(mc.accent, fill) >= MIN_GLYPH_CONTRAST,
+                "{id:?}: the accent on the hover fill"
+            );
             // An accent that sinks into the hover fill gives way to the ink.
             let mut faint = mc;
             faint.accent = fill;
