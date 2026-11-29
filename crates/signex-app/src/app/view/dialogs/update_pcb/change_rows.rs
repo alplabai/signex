@@ -361,11 +361,7 @@ pub(in crate::app::view::dialogs) fn change_row<'a>(
     r: ChangeRow<'a>,
     tokens: &ThemeTokens,
 ) -> Element<'a, Message> {
-    let ink = if r.dimmed {
-        tokens::muted_text(tokens)
-    } else {
-        ti(tokens.text)
-    };
+    let ink = row_ink(r.dimmed, r.focused, tokens);
     let tick = tick_box(
         Tick::of(r.on),
         r.on_toggle.map(|toggle| toggle(!r.on)),
@@ -402,14 +398,22 @@ pub(in crate::app::view::dialogs) fn change_row<'a>(
             None => object,
         });
     }
+    let selected = tokens::resolve(tokens).selected;
     let mut middle = Column::new().spacing(SP.xs).push(r.detail);
     if let Some((caption, color)) = r.caption {
+        // A caption's status colour stays where it reads at 4.5:1 on a
+        // focused row's fill, else the `selected` ink.
+        let color = if r.focused {
+            tokens::status_on_selected(color, tokens, tokens::MIN_TEXT_CONTRAST)
+        } else {
+            color
+        };
         middle = middle.push(text(caption).size(TS.caption).color(color).boxed());
     }
     line = line
         .push(container(middle).width(Length::Fill).clip(true).boxed())
         .push(status_cell(r.status, r.status_tip, tokens));
-    let tint = tokens::selection_tint(tokens);
+    let tint = selected;
     let edge = tokens::resolve(tokens).line_soft;
     let focused = r.focused;
     let body = container(line.padding([SP.xs, SP.m]))
@@ -429,17 +433,27 @@ pub(in crate::app::view::dialogs) fn change_row<'a>(
     }
 }
 
-/// The detail text of a row in its ink, on one line.
+/// The ink of a row's text: muted when `dimmed`; on a `focused` row's
+/// `selected` fill (#3245) the `selected` inks.
+fn row_ink(dimmed: bool, focused: bool, tokens: &ThemeTokens) -> Color {
+    let r = tokens::resolve(tokens);
+    match (focused, dimmed) {
+        (true, true) => r.selected_ink_muted,
+        (true, false) => r.selected_ink,
+        (false, true) => tokens::muted_text(tokens),
+        (false, false) => ti(tokens.text),
+    }
+}
+
+/// The detail text of a row in its ink, on one line; `focused` inks it for
+/// the focused row's fill.
 pub(in crate::app::view::dialogs) fn detail_text<'a>(
     detail: impl Into<signex_widgets::Label<'a>>,
     dimmed: bool,
+    focused: bool,
     tokens: &ThemeTokens,
 ) -> Element<'a, Message> {
-    let ink = if dimmed {
-        tokens::muted_text(tokens)
-    } else {
-        ti(tokens.text)
-    };
+    let ink = row_ink(dimmed, focused, tokens);
     text(detail)
         .size(TS.body)
         .color(ink)

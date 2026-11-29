@@ -203,24 +203,27 @@ pub(crate) fn erc_counts(entries: &[ErcDiagnosticEntry]) -> [usize; 3] {
     ]
 }
 
-/// Label and detail text colours of an ERC result row. A focused row is
-/// filled with the selection colour, so its text is chosen against that.
+/// Label and detail text colours of an ERC result row. A focused row is on
+/// the `selected` fill, so its text takes the `selected` inks (#3245).
 pub(crate) fn erc_row_text(tokens: &ThemeTokens, focused: bool) -> (Color, Color) {
-    let label = theme_ext::text_primary(tokens);
-    let detail = theme_ext::text_secondary(tokens);
-    if !focused {
-        return (label, detail);
+    if focused {
+        return (
+            theme_ext::selected_ink(tokens),
+            theme_ext::selected_ink_muted(tokens),
+        );
     }
-    let fill = theme_ext::selection_color(tokens);
-    let readable = |c| crate::styles::tokens::keep_readable_on(c, fill);
-    (readable(label), readable(detail))
+    (
+        theme_ext::text_primary(tokens),
+        theme_ext::text_secondary(tokens),
+    )
 }
 
-/// Colour of a row's severity letter: on a focused row it is checked
-/// against the selection fill like the rest of the row's text.
+/// Colour of a row's severity letter: on a focused row's `selected` fill it
+/// keeps its colour where it reads at 4.5:1, else takes the `selected` ink
+/// (#3245; it was kept down to the 1.5:1 "visible" line before).
 pub(crate) fn erc_severity_text(tokens: &ThemeTokens, focused: bool, severity: Color) -> Color {
     if focused {
-        crate::styles::tokens::keep_readable_on(severity, theme_ext::selection_color(tokens))
+        theme_ext::status_on_selected(severity, tokens, theme_ext::MIN_TEXT_CONTRAST)
     } else {
         severity
     }

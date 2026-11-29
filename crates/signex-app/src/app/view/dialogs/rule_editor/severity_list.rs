@@ -43,8 +43,8 @@ pub(super) fn view<M: Clone + 'static>(editor: &RuleEditor<'_, M>) -> Element<'s
         edge: ti(tokens.border),
         hover: hover_overlay(tokens),
         ink: ti(tokens.text_secondary),
-        on_fill: r.accent_soft,
-        on_ink: r.accent_soft_ink,
+        on_fill: r.selected,
+        on_ink: r.selected_ink,
     };
     let changed_chip = chip(
         t!(i18n, ids::DIALOG_RULES_CHANGED_ONLY),

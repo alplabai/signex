@@ -11,7 +11,7 @@ use signex_i18n::{I18n, Localized, RenderTranslatable, UserText, ids, t};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::{button, text, text_input};
 
-use super::{ImportDialogContext, SP, TS, caption, chip, count_tile, mono, tag};
+use super::{ImportDialogContext, SP, TS, caption, chip, count_tile, mono, mono_in, tag};
 use crate::library::import_dialog::parts::PreviewTab;
 use crate::library::import_dialog::preview::{MAX_ROWS, detail_lines};
 use crate::library::import_dialog::{ImportDialogMsg, ImportDialogState, PreviewState, msg};
@@ -91,7 +91,7 @@ fn route<'a>(
     for kind in state.detected_kinds() {
         line = line.push(tag(
             UserText::new(kind.label.clone()),
-            PillTone::Accent,
+            PillTone::Neutral,
             tokens,
         ));
     }
@@ -199,7 +199,7 @@ pub(super) fn filter_row<'a>(
         line = line.push(chip(
             label,
             !state.hidden.contains(&severity),
-            severity_tone(severity),
+            crate::styles::pill_colors(tokens, severity_tone(severity)),
             msg(ImportDialogMsg::SeverityToggled(severity)),
             tokens,
         ));
@@ -280,7 +280,13 @@ fn item_row<'a>(
     i18n: &I18n,
 ) -> Element<'a, LibraryMessage> {
     let r = tokens::resolve(tokens);
-    let ink = ti(tokens.text);
+    // The picked item is on the `selected` fill: its text takes its inks;
+    // the severity tag keeps its own pill.
+    let (ink, quiet) = if selected {
+        (r.selected_ink, r.selected_ink_muted)
+    } else {
+        (ti(tokens.text), r.ink3)
+    };
     let line = row![
         container(tag(
             severity_label(item.severity, i18n),
@@ -288,17 +294,17 @@ fn item_row<'a>(
             tokens
         ))
         .width(Length::Fixed(110.0)),
-        container(mono(item.source.clone(), tokens)).width(Length::FillPortion(2)),
+        container(mono_in(item.source.clone(), ink)).width(Length::FillPortion(2)),
         text(UserText::new(item.message.clone()))
             .size(TS.body)
-            .color(r.ink3)
+            .color(quiet)
             .wrapping(Wrapping::None)
             .ellipsis(Ellipsis::End)
             .width(Length::FillPortion(3)),
     ]
     .spacing(SP.m)
     .align_y(Alignment::Center);
-    let (hover, picked) = (tokens::hover_overlay(tokens), r.accent_soft);
+    let (hover, picked) = (tokens::hover_overlay(tokens), r.selected);
     button(line)
         .height(Length::Fixed(ROW_H))
         .width(Length::Fill)

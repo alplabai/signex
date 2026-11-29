@@ -56,10 +56,13 @@ pub(super) fn line_colors(tokens: &ThemeTokens) -> RowColors {
     RowColors {
         text: signex_widgets::theme_ext::text_primary(tokens),
         muted: r.ink4,
-        // Graphite selects with the neutral selected token, not the accent wash.
-        tint: crate::styles::ti(tokens.selection),
+        // A selected row and the row whose menu is open take the `selected`
+        // fill and inks (#3245).
+        tint: r.selected,
         hover: crate::styles::tokens::overlay(tokens, crate::styles::tokens::Overlay::Hover),
-        menu: r.accent_soft,
+        menu: r.selected,
+        on_text: r.selected_ink,
+        on_muted: r.selected_ink_muted,
     }
 }
 
@@ -257,6 +260,8 @@ fn part_line<'a>(
         hovered: panel.hovered.as_ref() == Some(&key),
         menu_open: panel.row_menu.as_ref().is_some_and(|m| m.key == key),
     };
+    // A lit row's text takes the inks for its fill.
+    let (text_ink, muted_ink) = flags.inks(colors);
     let place = LibraryMessage::ComponentsPanelPlace {
         library_path: key.library_path.clone(),
         table: key.table.clone(),
@@ -282,8 +287,8 @@ fn part_line<'a>(
     for (i, (column, width)) in columns.iter().enumerate() {
         let shown = cells::cell_text(row_data, &r.facts, template, column, i18n);
         let (words, ink) = match shown {
-            Some(words) => (words, colors.text),
-            None => ("\u{2014}".to_owned(), colors.muted),
+            Some(words) => (words, text_ink),
+            None => ("\u{2014}".to_owned(), muted_ink),
         };
         let mut cell = text(user_text(words))
             .size(ROW_TEXT_SIZE)

@@ -13,7 +13,7 @@ use iced::{
     Widget as _, mouse,
 };
 use signex_i18n::{I18n, MessageId, ids, t};
-use signex_types::theme::{ThemeId, ThemeTokens, theme_tokens};
+use signex_types::theme::{SelectedSegmentLook, ThemeId, ThemeTokens, theme_tokens};
 use signex_widgets::{button, text};
 
 const TS: styles::TypeScale = styles::TypeScale::DEFAULT;
@@ -43,15 +43,25 @@ const FEATURED: [(ThemeId, MessageId, MessageId, MessageId); 2] = [
 ];
 
 /// The two theme cards side by side. `active` carries the dialog's own
-/// tokens (labels, card chrome); each preview uses its theme's tokens.
+/// tokens (labels, card chrome); each preview uses its theme's tokens under
+/// the drafted Selected-option `look`, so its highlighted row shows the
+/// chosen look (#3245).
 pub(super) fn theme_cards<'a>(
     draft: ThemeId,
+    look: SelectedSegmentLook,
     active: &ThemeTokens,
     i18n: &I18n,
 ) -> Element<'a, PrefMsg> {
     let mut cards = row![].spacing(SP.l).width(Length::Fill);
     for (id, name, pill, desc) in FEATURED {
-        cards = cards.push(card(id, [name, pill, desc], draft == id, active, i18n));
+        let preview = look.apply(id, theme_tokens(id));
+        cards = cards.push(card(
+            id,
+            [name, pill, desc],
+            draft == id,
+            (active, &preview),
+            i18n,
+        ));
     }
     container(cards)
         .padding(iced::Padding {
@@ -66,7 +76,7 @@ fn card<'a>(
     id: ThemeId,
     [name, pill, desc]: [MessageId; 3],
     selected: bool,
-    active: &ThemeTokens,
+    (active, preview): (&ThemeTokens, &ThemeTokens),
     i18n: &I18n,
 ) -> Element<'a, PrefMsg> {
     let a = tokens::resolve(active);
@@ -91,7 +101,7 @@ fn card<'a>(
     .spacing(SP.m)
     .align_y(Alignment::Start);
     let body = column![
-        thumbnail(&theme_tokens(id)),
+        thumbnail(preview),
         container(meta).padding([SP.m, SP.l]).width(Length::Fill),
     ];
     let panel = ti(active.panel_bg);
@@ -154,7 +164,7 @@ fn thumbnail<'a>(t: &ThemeTokens) -> Element<'a, PrefMsg> {
         backdrop: ti(t.bg),
         panel: ti(t.panel_bg),
         rule: ti(t.border),
-        row_accent: r.accent_soft,
+        row_selected: r.selected,
         paper: ti(t.paper),
         dot: r.line_strong,
         ink: ti(t.text),
@@ -184,7 +194,7 @@ struct Thumbnail {
     backdrop: Color,
     panel: Color,
     rule: Color,
-    row_accent: Color,
+    row_selected: Color,
     paper: Color,
     dot: Color,
     ink: Color,
@@ -205,10 +215,10 @@ impl canvas::Program<PrefMsg> for Thumbnail {
         let mut frame = canvas::Frame::new(renderer, bounds.size());
         let (w, h) = (bounds.width, bounds.height);
         frame.fill_rectangle(Point::ORIGIN, Size::new(w, h), self.backdrop);
-        // Side panel with three rows, the middle one in the accent tint.
+        // Side panel with three rows, the middle one selected.
         frame.fill_rectangle(Point::ORIGIN, Size::new(STRIP_W, h), self.panel);
         frame.fill_rectangle(Point::new(STRIP_W - 1.0, 0.0), Size::new(1.0, h), self.rule);
-        let rows = [self.rule, self.row_accent, self.rule];
+        let rows = [self.rule, self.row_selected, self.rule];
         for (i, colour) in rows.into_iter().enumerate() {
             let y = STRIP_PAD_Y + i as f32 * (STRIP_ROW_H + STRIP_ROW_GAP);
             frame.fill_rectangle(

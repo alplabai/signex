@@ -44,8 +44,8 @@ fn chip_style(t: &ThemeTokens) -> ChipStyle {
         edge: theme::color(t.border),
         hover: theme::color(t.hover),
         ink: ext(x.ink3, t.text_secondary),
-        on_fill: ext(x.accent_soft, t.selection),
-        on_ink: ext(x.accent_soft_ink, t.accent),
+        on_fill: ext(x.selected, t.selection),
+        on_ink: ext(x.selected_ink, t.text),
     }
 }
 
@@ -54,8 +54,8 @@ fn tab_style(t: &ThemeTokens) -> TabChipStyle {
     TabChipStyle {
         hover: theme::color(t.hover),
         ink: ext(x.ink3, t.text_secondary),
-        on_fill: ext(x.accent_soft, t.selection),
-        on_ink: ext(x.accent_soft_ink, t.accent),
+        on_fill: ext(x.selected, t.selection),
+        on_ink: ext(x.selected_ink, t.text),
         badge: ChipTone {
             fill: theme::color(t.error),
             ink: theme::color(t.paper),

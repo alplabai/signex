@@ -1,6 +1,6 @@
 //! The grid picker popup (mockup row 63): the standard grid ladder under Imperial and
 //! Metric subheads, mil rows captioned with their mm value, the active step
-//! checked on the accent-soft fill, and a final Grid Properties… row; a
+//! checked on the `selected` fill, and a final Grid Properties… row; a
 //! read-only preview of the hovered step (the active one when no row is
 //! hovered) sits beside it.
 
@@ -157,7 +157,7 @@ impl Signex {
 }
 
 /// One ladder row: picks its step, and hovering it shows the step in the
-/// preview; the active one is checked on the accent-soft fill; a mil row
+/// preview; the active one is checked on the `selected` fill; a mil row
 /// shows its mm value as a caption.
 fn rung_row(i18n: &I18n, rung: &Rung, active_step: Option<f64>) -> DropdownEntry<Message> {
     let is_active = active_step.is_some_and(|s| is_step(s, rung.step_mm));

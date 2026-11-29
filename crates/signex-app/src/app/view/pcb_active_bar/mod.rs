@@ -334,7 +334,8 @@ const BAR_GROUPS: [&[PcbBarGroup]; 3] = [
 
 /// The bar icon of `tool`: the footprint editor's where one fits, the board
 /// tool glyphs for pad, via, dimension and keepout, the hatched area for the
-/// copper-area tools (mockup row 108).
+/// copper-area tools (mockup row 108), the mockup's route glyph for
+/// Interactive Routing (#3264).
 fn tool_icon(tool: BoardPlaceTool, tid: ThemeId) -> ActiveBarIcon {
     use BoardPlaceTool as T;
     let svg = ActiveBarIcon::Svg;
@@ -342,7 +343,7 @@ fn tool_icon(tool: BoardPlaceTool, tid: ThemeId) -> ActiveBarIcon {
         T::Component => svg(ic::icon_component(tid)),
         T::Pad => svg(ic::icon_pcb_pad(tid)),
         T::Via => svg(ic::icon_pcb_via(tid)),
-        T::InteractiveRouting => svg(ic::icon_wire(tid)),
+        T::InteractiveRouting => svg(ic::icon_pcb_route(tid)),
         T::DiffPairRouting => svg(ic::icon_pcb_diff_pair_route(tid)),
         T::QuickRoute => svg(ic::icon_pcb_quick_route(tid)),
         T::MultiRoute => svg(ic::icon_pcb_multi_route(tid)),

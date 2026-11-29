@@ -148,11 +148,8 @@ pub(super) fn parameter_table<'a>(
     let r = resolve(tokens);
     for (index, line) in parameters.into_iter().enumerate() {
         let star = if line.pinned { "\u{2605}" } else { "\u{2606}" };
-        let star_ink = if line.pinned {
-            r.accent_soft_ink
-        } else {
-            r.ink4
-        };
+        // A pinned star is a star marker: solid copper, not the wash (#3245).
+        let star_ink = if line.pinned { r.accent_text } else { r.ink4 };
         let pin = signex_widgets::button(
             text(signex_i18n::UserText::new(star))
                 .size(TS.caption)

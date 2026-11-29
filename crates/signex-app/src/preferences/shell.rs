@@ -163,11 +163,10 @@ fn nav_row<'a>(
     t: &ThemeTokens,
     i18n: &I18n,
 ) -> Element<'a, PrefMsg> {
-    let (ink, selected, hover) = (
-        ti(t.text),
-        ti(t.selection),
-        tokens::overlay(t, tokens::Overlay::Hover),
-    );
+    // The active page's row is on the `selected` fill and ink (#3245).
+    let r = tokens::resolve(t);
+    let (selected, hover) = (r.selected, tokens::overlay(t, tokens::Overlay::Hover));
+    let ink = if active { r.selected_ink } else { ti(t.text) };
     let font = if active {
         medium()
     } else {
@@ -183,7 +182,7 @@ fn nav_row<'a>(
     .spacing(SP.s + SP.xs)
     .align_y(Alignment::Center);
     if dirty {
-        line = line.push(dirty_dot(t, i18n));
+        line = line.push(dirty_dot(t, i18n, active));
     }
     button(
         container(line)
@@ -215,9 +214,14 @@ fn nav_row<'a>(
 }
 
 /// The 6 px accent dot of a page with unsaved changes, titled "Unsaved
-/// changes".
-fn dirty_dot<'a>(t: &ThemeTokens, i18n: &I18n) -> Element<'a, PrefMsg> {
-    let accent = ti(t.accent);
+/// changes". A status dot stays copper on the active row, except on the
+/// accent fill of the Accent look, where it takes the row's ink (#3245).
+fn dirty_dot<'a>(t: &ThemeTokens, i18n: &I18n, on_selected: bool) -> Element<'a, PrefMsg> {
+    let accent = if on_selected {
+        tokens::mark_on_selected(t, ti(t.accent))
+    } else {
+        ti(t.accent)
+    };
     let dot = container(Space::new())
         .width(Length::Fixed(DIRTY_DOT))
         .height(Length::Fixed(DIRTY_DOT))

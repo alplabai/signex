@@ -88,14 +88,26 @@ fn checkbox_state_word_is_readable_on_every_light_theme() {
     }
 }
 
+/// #3245: a focused ERC row is on the `selected` fill in every theme and
+/// either Selected-option look; its label takes `selected_ink` (text
+/// contrast) and its detail `selected_ink_muted` (at least 3:1).
 #[test]
 fn selected_erc_row_text_is_readable_on_every_light_theme() {
-    for id in light_themes() {
-        let tokens = theme_tokens(id);
-        let fill = ti(tokens.selection);
-        let (label, detail) = erc_row_text(&tokens, true);
-        assert_readable(&format!("{id:?} ERC row label"), label, fill);
-        assert_readable(&format!("{id:?} ERC row detail"), detail, fill);
+    use signex_types::theme::SelectedSegmentLook;
+    for &id in ThemeId::BUILTINS {
+        for look in [SelectedSegmentLook::Neutral, SelectedSegmentLook::Accent] {
+            let tokens = look.apply(id, theme_tokens(id));
+            let r = crate::styles::tokens::resolve(&tokens);
+            let fill = r.selected;
+            let (label, detail) = erc_row_text(&tokens, true);
+            assert_eq!((label, detail), (r.selected_ink, r.selected_ink_muted));
+            assert_readable(&format!("{id:?} {look:?} ERC row label"), label, fill);
+            let detail = composite_over(detail, fill);
+            assert!(
+                contrast_ratio(detail, fill) >= 3.0,
+                "{id:?} {look:?} detail"
+            );
+        }
     }
 }
 
@@ -158,15 +170,12 @@ fn dark_themes_keep_every_label_that_was_visible() {
             check_state_color(false, p.muted, surface),
             surface,
         );
-        let fill = ti(tokens.selection);
-        let (label, detail) = erc_row_text(&tokens, true);
-        assert_unchanged_unless_lost(&format!("{id:?} ERC label"), ti(tokens.text), label, fill);
-        assert_unchanged_unless_lost(
-            &format!("{id:?} ERC detail"),
-            ti(tokens.text_secondary),
-            detail,
-            fill,
-        );
+        // #3245: a focused ERC row's text is the `selected` ink by design
+        // (pinned in `selected_erc_row_text_is_readable_on_every_light_theme`).
+        let r = crate::styles::tokens::resolve(&tokens);
+        let (label, _) = erc_row_text(&tokens, true);
+        assert_eq!(label, r.selected_ink, "{id:?} ERC label");
+        assert_readable(&format!("{id:?} ERC label"), label, r.selected);
     }
 }
 
@@ -174,7 +183,9 @@ fn dark_themes_keep_every_label_that_was_visible() {
 fn focused_erc_severity_letter_is_readable_on_the_accent_selection_collision() {
     use signex_widgets::theme_ext;
     let tokens = collision_tokens();
-    let fill = ti(tokens.selection);
+    // A theme without the `selected` token falls back to its selection.
+    let fill = theme_ext::selected(&tokens);
+    assert_eq!(fill, ti(tokens.selection));
     for (name, colour) in [
         ("E", theme_ext::error_color(&tokens)),
         ("W", theme_ext::warning_color(&tokens)),

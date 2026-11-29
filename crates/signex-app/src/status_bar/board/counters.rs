@@ -349,7 +349,7 @@ fn counter_parts<'a>(
         BoardCounter::Selected => vec![
             glyph(Glyph::Selection, BAR_GLYPH, muted),
             label(t!(i18n, ids::BOARD_STATUS_SELECTED), tokens),
-            badge(b.selected, Tone::Accent, tokens, i18n),
+            badge(b.selected, Tone::Neutral, tokens, i18n),
         ],
         // The pill and the Grid read-out are drawn by the w3a clusters.
         BoardCounter::Layer | BoardCounter::ActiveLayer | BoardCounter::Grid => Vec::new(),

@@ -39,7 +39,7 @@ pub struct ClassesViewState {
     /// Index of the row under the pointer: its × shows, and during a drag
     /// it is the drop target.
     pub hovered: Option<usize>,
-    /// Index of the row Add Class appended: tinted with a "new" pill until
+    /// Index of the row Add Class appended: marked by a "new" pill until
     /// the list is saved.
     pub new_row: Option<usize>,
 }

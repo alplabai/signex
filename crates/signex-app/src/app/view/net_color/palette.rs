@@ -299,7 +299,7 @@ fn mono() -> iced::Font {
 /// row whose chooser is open keeps the selection fill.
 fn palette_row<'a>(net_row: &PaletteRow, open: bool, tokens: &ThemeTokens) -> Element<'a, Message> {
     let ghost = crate::styles::ghost_button(tokens);
-    let open_fill = crate::panels::graphite::selection_fill(tokens);
+    let open_fill = crate::panels::graphite::selected_row_fill(tokens);
     // The open row only ever closes: its press has already dismissed the
     // chooser, and a toggle in the same event batch would reopen it.
     let press = if open {
@@ -312,7 +312,11 @@ fn palette_row<'a>(net_row: &PaletteRow, open: bool, tokens: &ThemeTokens) -> El
         text(UserText::new(net_row.net.clone()))
             .size(TS.dense)
             .font(mono())
-            .color(ti(tokens.text)),
+            .color(if open {
+                crate::panels::graphite::selected_row_inks(tokens).0
+            } else {
+                ti(tokens.text)
+            }),
     ]
     .spacing(SP.m)
     .align_y(Alignment::Center);

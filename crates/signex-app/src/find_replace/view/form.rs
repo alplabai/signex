@@ -92,6 +92,8 @@ fn bare_input(
 ) -> impl Fn(&Theme, iced_text_input::Status) -> iced_text_input::Style + 'static {
     let placeholder = tokens::resolve(theme_tokens).ink4;
     let value = ti(theme_tokens.text);
+    // Text selection keeps its copper highlight (#3245 ruling 1).
+    // ast-grep-ignore: no-copper-wash
     let selection = tokens::selection_tint(theme_tokens);
     move |_, _| iced_text_input::Style {
         background: Background::Color(iced::Color::TRANSPARENT),
@@ -198,7 +200,7 @@ pub(super) fn pill_text(state: &FindReplaceState, i18n: &I18n) -> Option<(Locali
     ))
 }
 
-/// One match toggle: a short face ("Aa", "ab", ".*"), the accent-soft fill
+/// One match toggle: a short face ("Aa", "ab", ".*"), the `selected` fill
 /// when on, its name as the tooltip.
 fn toggle<'a>(
     face: MessageId,
@@ -210,7 +212,7 @@ fn toggle<'a>(
 ) -> Element<'a, FindReplaceMsg> {
     let r = tokens::resolve(theme_tokens);
     let (fill, ink) = if on {
-        (Some(Background::Color(r.accent_soft)), r.accent_soft_ink)
+        (Some(Background::Color(r.selected)), r.selected_ink)
     } else {
         (None, r.ink3)
     };

@@ -347,7 +347,7 @@ pub(super) fn finding_row<'a>(item: FindingRow<'a>, tokens: &ThemeTokens) -> Ele
                 .boxed(),
         );
     }
-    let fill = item.selected.then(|| theme_ext::selection_color(tokens));
+    let fill = item.selected.then(|| theme_ext::selected(tokens));
     let menu = crate::styles::menu_item(tokens);
     let body = button(
         row![item.badge, lines]

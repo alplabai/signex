@@ -348,6 +348,10 @@ fn shortcut_row<'a>(
 ) -> Element<'a, Message> {
     let r = styles::tokens::resolve(tokens);
     let ink = ti(tokens.text);
+    // A search match is a text highlight: it keeps the copper wash (#3245
+    // ruling 1, Caner delegated 2026-11-28).
+    // ast-grep-ignore: no-copper-wash
+    let (hit_ink, hit_fill) = (r.accent_soft_ink, r.accent_soft);
     let mark = Border {
         radius: styles::RADIUS.into(),
         ..Border::default()
@@ -358,10 +362,7 @@ fn shortcut_row<'a>(
             // raw: runs of the row's label, already rendered, split at the match.
             let piece = span::<()>(raw(run));
             if hit {
-                piece
-                    .color(r.accent_soft_ink)
-                    .background(r.accent_soft)
-                    .border(mark)
+                piece.color(hit_ink).background(hit_fill).border(mark)
             } else {
                 piece.color(ink)
             }
