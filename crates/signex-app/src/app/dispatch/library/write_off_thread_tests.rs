@@ -903,6 +903,9 @@ mod close_ownership_tests;
 #[path = "nested_unmounted_tests.rs"]
 mod nested_unmounted_tests;
 
+#[path = "library_rename_recovery_tests.rs"]
+mod library_rename_recovery_tests;
+
 #[path = "spice_model_save_tests.rs"]
 mod spice_model_save_tests;
 
