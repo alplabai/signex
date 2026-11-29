@@ -2050,6 +2050,11 @@
     "category": "validation"
   },
   {
+    "id": "run_notebook_cells",
+    "group": "General",
+    "category": "design"
+  },
+  {
     "id": "save_all",
     "group": "General",
     "category": "file"

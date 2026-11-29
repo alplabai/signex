@@ -611,3 +611,20 @@ preferences-general-intro = Settings that cover every editor: recovery copies of
 preferences-net-hover-help-summary = Resting the pointer on a wire, pin or label shows a card with the net's name, net class and pins.
 ## Rule Profiles page (mockup row 148): the action that asks before it deletes.
 preferences-profiles-delete-action = Delete…
+## Notebook ▸ Python cells (mockup row 200, #2977): the runtime, the time limits, agents, and the run answers.
+preferences-group-notebook = Notebook
+preferences-group-notebook-heading = NOTEBOOK
+preferences-page-notebook = Python cells
+preferences-section-notebook-runtime = Python runtime
+preferences-notebook-runtime = Runtime
+preferences-notebook-runtime-help = Each cell runs in a process of its own, under the sandbox: it reads the project, writes only under notebook/cell-output/ and .signex/cells/, never a Signex document, and cannot start programs, open network connections or load native code.
+preferences-section-notebook-limits = Limits
+preferences-notebook-cell-seconds = Time limit per cell
+preferences-notebook-cell-seconds-help = A cell that runs longer is stopped. Memory is capped at 1 GiB, printed text at 1 MB, and figures at 20 of at most 5 MB each.
+preferences-notebook-run-seconds = Time limit per Run all or export
+preferences-notebook-seconds-value = { $seconds } s
+preferences-notebook-agents = Agents may run cells
+preferences-notebook-agents-help = Off: an agent's notebook export prints the cells' last results without running them, and an agent cannot run cells.
+preferences-notebook-forget-answers = Ask again before cells run
+preferences-notebook-forget-answers-help = Forget the answers given for project folders and for notebooks from outside their project.
+preferences-notebook-forget-answers-action = Forget answers

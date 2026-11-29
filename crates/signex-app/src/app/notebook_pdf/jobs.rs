@@ -10,7 +10,7 @@ use std::sync::Arc;
 
 use iced::Task;
 use signex_notebook::attachment::DesignValues;
-use signex_notebook::cell::{CELL_CACHE_PATH, CellCache, NoRuntime, SandboxPolicy, Trust};
+use signex_notebook::cell::{SandboxPolicy, notebook_cells};
 use signex_notebook::export::{
     DesignNames, ExportCells, NotebookInspection, OUTPUT_FOLDERS, StaleRule, TitleBlock,
     default_file_name, export_pdf_running_cells, inspect,
@@ -92,7 +92,10 @@ pub(super) fn resolve_path(project_dir: &Path, text: &str) -> Option<PathBuf> {
 /// cannot be read is left to the compile, which names it where it is
 /// included; the notebook file itself must read. With `confine` (a
 /// headless or agent run) only regular files inside the project are read,
-/// through no link out of it (#3020).
+/// through no link out of it (#3020). The attachments are read that way in
+/// every run, the person's too: a cell writes under `notebook/`, and a
+/// link it or a received project planted there must not put a file from
+/// outside the project into the PDF (security review 2026-11-27, M3).
 pub(super) fn read_sources(
     project_dir: &Path,
     notebook: &str,
@@ -106,7 +109,7 @@ pub(super) fn read_sources(
         return Err(main_problem(notebook, problem));
     }
     for path in sources.missing_attachments() {
-        if let Ok(bytes) = read_notebook_file(confine, &folder.join(&path)) {
+        if let Ok(bytes) = read_notebook_file(Some(project_dir), &folder.join(&path)) {
             let _held = sources.insert(&path, bytes);
         }
     }
@@ -172,18 +175,11 @@ pub(super) fn build_task(request: BuildRequest, design: Option<DesignInputs>) ->
     )
 }
 
-/// Blocking: the project's cell results; none when the file is missing or
-/// this build cannot read it (it is a cache).
-fn read_cell_cache(project_dir: &Path) -> CellCache {
-    std::fs::read(project_dir.join(CELL_CACHE_PATH))
-        .map(|bytes| CellCache::read(&bytes).0)
-        .unwrap_or_default()
-}
-
 /// Blocking: read, run the Python cells, export, and make the output
-/// folder. The cells run as an export runs them (mockup row 200): this
-/// build has no Python runtime, so each prints its cached result greyed
-/// with the slim-install note, or none.
+/// folder. The cells run as an export runs them (mockup row 200), each in
+/// its sandboxed worker process, when the runtime is installed and the
+/// export may run them (`notebook_cells::ExportCellsPlan`); otherwise each
+/// prints its cached result greyed with the reason, or none.
 fn build(request: &BuildRequest, design: Option<&DesignInputs>) -> Result<BuiltPdf, String> {
     let confine = request.confined.then_some(request.project_dir.as_path());
     let sources = read_sources(&request.project_dir, &request.notebook, confine)?;
@@ -203,20 +199,54 @@ fn build(request: &BuildRequest, design: Option<&DesignInputs>) -> Result<BuiltP
     };
     let values = &values;
     let ident = pdf_ident(&request.project_name, &request.notebook);
-    let mut cache = read_cell_cache(&request.project_dir);
     let policy = SandboxPolicy::new(&request.project_dir.to_string_lossy());
     let now = chrono::Local::now().format("%Y-%m-%dT%H:%M").to_string();
+    let notebook_file = request
+        .project_dir
+        .join(NOTEBOOK_DIR)
+        .join(&request.notebook);
+    let (cells_to_run, _) = notebook_cells(&sources);
+    // The project's cells on disk, read once for the cache and the run's
+    // inputs (review of the 2026-11-28 rulings, m1).
+    let on_disk =
+        crate::app::notebook_cells::read_cells_on_disk(&request.project_dir, &cells_to_run);
+    let mut cache = on_disk.cache.clone();
+    let export_runner = crate::app::notebook_cells::export_runner(
+        &request.cells,
+        &request.project_dir,
+        &notebook_file,
+        &cells_to_run,
+        &on_disk,
+    );
+    // Off the window the run says why the cells printed their cached
+    // results (M4): no `run-cells`, no kept answer, or no confinement here.
+    if let Some(line) = &export_runner.not_run {
+        use signex_i18n::RenderTranslatable as _;
+        crate::diagnostics::log_warning(format!("[notebook] {}", line.render_en_us()));
+    }
+    let keeps_results = export_runner.keeps_results;
+    let helpers = export_runner.helpers.clone();
     let cells = ExportCells {
         design: values,
-        runner: &NoRuntime,
+        runner: export_runner.runner.as_ref(),
         policy: &policy,
-        trust: Trust::Unasked,
+        trust: export_runner.trust,
         now: &now,
         cache: &mut cache,
     };
     let (export, _report) =
         export_pdf_running_cells(&sources, &request.options, &ident, |r| names.has(r), cells)
             .map_err(|e| e.to_string())?;
+    // The results the export ran are the project's newest; a failed write
+    // of the cache is logged and the PDF still goes out.
+    if keeps_results
+        && let Err(why) =
+            crate::app::notebook_cells::write_cache(&request.project_dir, &cache, &helpers)
+    {
+        crate::diagnostics::log_warning(format!(
+            "[notebook] the cell results were not saved: {why}"
+        ));
+    }
     let path = match &request.path {
         Some(path) => path.clone(),
         None => request.project_dir.join(default_path(
@@ -292,6 +322,38 @@ mod tests {
         assert!(confined.get("chapters/k.snxnbk").is_none(), "not read");
         let person = read_sources(dir.path(), "design.snxnbk", None).expect("read");
         assert!(person.get("chapters/k.snxnbk").is_some());
+    }
+
+    /// Caner, 2026-11-28 (kept as built): the person's own export too reads
+    /// attachments only from inside the project, through no link out of
+    /// it; one linked from outside is left out of the PDF (it prints as a
+    /// missing attachment) while one inside prints.
+    #[cfg(unix)]
+    #[test]
+    fn a_persons_export_leaves_out_an_attachment_linked_from_outside() {
+        let dir = tempfile::tempdir().unwrap();
+        let outside = tempfile::tempdir().unwrap();
+        std::fs::write(outside.path().join("secret.csv"), "SECRET\n").unwrap();
+        let folder = dir.path().join("notebook");
+        std::fs::create_dir_all(folder.join("attachments/scope")).unwrap();
+        std::fs::write(
+            folder.join("design.snxnbk"),
+            "#import \"@signex/notebook:0.1.0\": *\n\
+             #attachment(\"scope/in.csv\")\n#attachment(\"scope/out.csv\")\n",
+        )
+        .unwrap();
+        std::fs::write(folder.join("attachments/scope/in.csv"), "t,v\n0,1\n").unwrap();
+        std::os::unix::fs::symlink(
+            outside.path().join("secret.csv"),
+            folder.join("attachments/scope/out.csv"),
+        )
+        .unwrap();
+        let person = read_sources(dir.path(), "design.snxnbk", None).expect("read");
+        assert!(person.get("attachments/scope/in.csv").is_some());
+        assert!(
+            person.get("attachments/scope/out.csv").is_none(),
+            "not read"
+        );
     }
 
     /// #3020: a headless export writes its default file only inside the

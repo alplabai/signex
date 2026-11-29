@@ -32,6 +32,7 @@ pub(crate) use graphite_fields::setting_labels;
 mod keycaps;
 mod keymap;
 mod language;
+mod notebook;
 mod pages_state;
 mod pages_view;
 pub(crate) use pages_view::controls::{GLYPH_EXPAND, GLYPH_SHRINK};
@@ -108,6 +109,9 @@ pub enum PrefNav {
     /// by `prefs.json::component_classes`; defaults seed from
     /// `fonts::default_component_classes` on a fresh install.
     ComponentClasses,
+    /// Notebook ▸ Python cells (#2977): the runtime, the time limits,
+    /// whether agents may run cells, and the run answers.
+    Notebook,
     /// The page of an installed extension that added preferences (#2495):
     /// the extension's install index. It lists each preference with its
     /// kind and its value; it holds no draft. Not in [`Self::ALL`]: the nav
@@ -131,6 +135,7 @@ impl PrefNav {
         PrefNav::RuleProfiles,
         PrefNav::LibraryDistributors,
         PrefNav::ComponentClasses,
+        PrefNav::Notebook,
     ];
 
     /// The English page name, which nav search also matches.
@@ -148,6 +153,7 @@ impl PrefNav {
             PrefNav::RuleProfiles => "Rule Profiles",
             PrefNav::LibraryDistributors => "Distributor APIs",
             PrefNav::ComponentClasses => "Component Classes",
+            PrefNav::Notebook => "Python cells",
             PrefNav::Extension(_) => "Extension",
         }
     }
@@ -166,6 +172,7 @@ impl PrefNav {
             PrefNav::RuleProfiles => "Validation",
             PrefNav::LibraryDistributors => "Library",
             PrefNav::ComponentClasses => "Library",
+            PrefNav::Notebook => "Notebook",
             PrefNav::Extension(_) => "Extensions",
         }
     }
@@ -288,6 +295,9 @@ pub enum PrefMsg {
     /// existing `Message::Preferences(PreferencesMsg::Inner(_))` plumbing. The handler
     /// re-dispatches via `Message::Library(LibraryMessage::Settings)`.
     LibrarySettings(crate::library::messages::SettingsMsg),
+    /// Notebook ▸ Python cells (#2977): its draft and Install Python
+    /// runtime…, handled by the `notebook_cells` slice.
+    NotebookCells(crate::app::notebook_cells::NotebookPrefsMsg),
     /// Component-class editor messages — all edits land on the
     /// `preferences_draft_component_classes` mirror so Cancel /
     /// Discard reverts cleanly. Save copies the draft into the live
@@ -456,6 +466,8 @@ pub struct PrefsView<'a> {
     /// The profile new projects start from; `None` is automatic.
     pub default_profile: Option<&'a str>,
     pub distributor_settings: &'a crate::library::state::DistributorSettings,
+    /// The Python runtime and Notebook ▸ Python cells' draft (#2977).
+    pub notebook_cells: &'a crate::app::notebook_cells::CellsShared,
     pub panel_tokens: &'a signex_types::theme::ThemeTokens,
     pub draft_component_classes: &'a [crate::fonts::ComponentClassEntry],
     pub keymap_editor: &'a crate::keymap::KeymapEditorModel,
@@ -589,6 +601,7 @@ fn build_content<'a>(v: PrefsView<'a>) -> Element<'a, PrefMsg> {
         // through `Message::Library` so the settings stay on
         // `LibraryState.settings`.
         PrefNav::LibraryDistributors => content_library_distributors(v),
+        PrefNav::Notebook => notebook::content_notebook(v),
         PrefNav::ComponentClasses => content_component_classes(v),
         PrefNav::Extension(index) => {
             extension_page::content_extension(v.extensions, index, panel_tokens, i18n)

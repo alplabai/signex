@@ -159,6 +159,8 @@ impl Signex {
         self.ui_state.preferences_draft_zoom_step_percent = self.ui_state.zoom_step_percent;
         self.ui_state.preferences_draft_pcb_dim_others_percent =
             self.ui_state.pcb_dim_others_percent;
+        // #2977: Notebook ▸ Python cells.
+        self.seed_notebook_cells_draft();
         self.ui_state.preferences_draft_ui_scale_percent =
             crate::ui_scale::scale_to_percent(self.ui_state.ui_scale);
         // Mockup row 144a — the language in force, its preview and the system name.
@@ -380,6 +382,7 @@ impl Signex {
             PrefMsg::PagesView(msg) => return self.handle_preferences_pages_view(msg),
             PrefMsg::KeymapView(msg) => return self.handle_preferences_keymap_view(msg),
             PrefMsg::ClassesView(msg) => return self.handle_preferences_classes_view(msg),
+            PrefMsg::NotebookCells(msg) => return self.handle_notebook_prefs_message(msg),
             PrefMsg::LibrarySettings(settings_msg) => {
                 // Route the Distributor APIs panel's SettingsMsg back
                 // through the library dispatcher so the canonical

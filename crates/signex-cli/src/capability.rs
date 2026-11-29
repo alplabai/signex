@@ -23,16 +23,20 @@ pub enum Capability {
     Delete,
     /// Change a library.
     LibraryWrite,
+    /// Run the Design Notebook's Python cells (#2977): never held unless
+    /// named (DECISIONS 2026-11-27, Q66).
+    RunCells,
 }
 
 impl Capability {
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 7] = [
         Self::Read,
         Self::Edit,
         Self::Save,
         Self::Export,
         Self::Delete,
         Self::LibraryWrite,
+        Self::RunCells,
     ];
 
     /// What a run holds when it names nothing.
@@ -46,6 +50,7 @@ impl Capability {
             Self::Export => "export",
             Self::Delete => "delete",
             Self::LibraryWrite => "library-write",
+            Self::RunCells => "run-cells",
         }
     }
 
@@ -140,9 +145,15 @@ const READS: &[&str] = &[
     "notebook_compile",
 ];
 
+/// Commands that run notebook cells (#2977): their own group, off unless
+/// named (Q66).
+const RUNS_CELLS: &[&str] = &["run_notebook_cells"];
+
 /// The one capability `command` needs, from its catalog flags.
 pub fn capability_of(command: &CommandMetadata) -> Capability {
-    if SAVES.contains(&command.id) {
+    if RUNS_CELLS.contains(&command.id) {
+        Capability::RunCells
+    } else if SAVES.contains(&command.id) {
         Capability::Save
     } else if READS.contains(&command.id) {
         Capability::Read
@@ -366,8 +377,22 @@ mod tests {
             (Capability::Export, "export_notebook_timeline"),
             (Capability::Export, "export_notebook_pdf"),
             (Capability::Export, "fabrication_outputs"),
+            (Capability::RunCells, "run_notebook_cells"),
         ]);
         assert_eq!(non_default, pinned);
+    }
+
+    /// #2977, Q66: running cells is its own capability, never held by a
+    /// run that does not name it.
+    #[test]
+    fn running_notebook_cells_needs_its_own_capability() {
+        assert_eq!(cap("run_notebook_cells"), Capability::RunCells);
+        assert!(!Capability::DEFAULT.contains(&Capability::RunCells));
+        assert!(!Capability::RunCells.writes_files());
+        assert_eq!(
+            parse_list("read,run-cells").unwrap(),
+            BTreeSet::from([Capability::Read, Capability::RunCells])
+        );
     }
 
     #[test]

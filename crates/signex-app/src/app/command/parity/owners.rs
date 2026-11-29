@@ -750,6 +750,9 @@ const OPERAND_DOCUMENT: &[&str] = &[
     "rules_set_apply",
     "rules_set_create",
     "rules_set_edit",
+    // #2977: a run writes a label into an unlabelled cell (Q71) and the
+    // project's cell results.
+    "run_notebook_cells",
     "save_board_reuse_block",
     "save_document",
     "save_document_as",

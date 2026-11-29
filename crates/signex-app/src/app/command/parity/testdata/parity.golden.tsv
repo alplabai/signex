@@ -1503,6 +1503,9 @@ run_drc	refusal_needs	Pcb	core	active document	routing
 run_erc	bridge	Erc(Run)	core	active document,render cache,settings	handler
 run_erc	in_window_rewrite	document_window	gui	window	routing
 run_erc	refusal_needs	Sheets	core	active document	routing
+run_notebook_cells	operand_handler	run_operands: named document	core	origin,settings	handler
+run_notebook_cells	refusal_needs_operands	needs_operands_reason	gui	none	routing
+run_notebook_cells	headless_missing_operand	needs `document`	core	none	routing
 save_all	bridge	Menu(SaveAll)	core	active document,in-progress edit	handler
 save_all	in_window_rewrite	document_window	gui	window	routing
 save_all	refusal_needs	UnsavedWork	core	active document	routing

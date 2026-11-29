@@ -59,6 +59,8 @@ pub struct CompileOutcome {
     /// Every page small, for the Pages panel; empty when it was not shown.
     pub thumbnails: Vec<Arc<PageImage>>,
     pub lane: Lane,
+    /// The Python cells' counts and where each is (#2977).
+    pub cells: crate::app::notebook_cells::CellsOutcome,
 }
 
 /// A page ready for the image widget.
@@ -111,6 +113,9 @@ struct CompileJob {
     page: usize,
     colours: PageColours,
     thumbnails: bool,
+    /// What the page prints of the Python cells (#2977); `None` with no
+    /// project folder.
+    cells: Option<crate::app::notebook_cells::CellsInput>,
 }
 
 impl CompileJob {
@@ -130,11 +135,16 @@ impl CompileJob {
             .unwrap_or_default();
         self.sources.set_design_values(values.clone());
         let today = today();
-        // No cell results: every Python cell shows as not run (mockup row
-        // 200); cells run on export.
+        // The cells print their cached results (mockup row 200); a compile
+        // never runs one: Run, Run all and export do.
+        let (page_cells, cells) = self
+            .cells
+            .as_ref()
+            .map(|input| crate::app::notebook_cells::page_cells(input, &self.sources, &values))
+            .unwrap_or_default();
         let options = CompileOptions {
             today,
-            ..CompileOptions::default()
+            cells: page_cells,
         };
         let compilation = compile(&self.sources, &options);
         let status = NotebookStatus::of(&self.sources, &compilation);
@@ -170,6 +180,7 @@ impl CompileJob {
             page,
             thumbnails,
             lane,
+            cells,
         }
     }
 }
@@ -214,7 +225,7 @@ impl Signex {
 
     /// Compile `id`'s notebook as typed, or note that one is owed when a
     /// compile is running.
-    pub(super) fn request_notebook_compile(&mut self, id: ProjectId) -> Task<Message> {
+    pub(crate) fn request_notebook_compile(&mut self, id: ProjectId) -> Task<Message> {
         let colours = page_colours(&self.document_view.panel_ctx.tokens);
         let design = self.document_state.project_by_id(id).and_then(|project| {
             crate::app::notebook_measurements::DesignInputs::of(
@@ -222,6 +233,11 @@ impl Signex {
                 crate::app::project_sheets::open_sheets_snapshot(&self.document_state),
             )
         });
+        let project_dir = self
+            .document_state
+            .project_by_id(id)
+            .map(|project| project.dir().to_path_buf());
+        let runtime = self.ui_state.notebook_tabs.cells.runtime.status();
         let Some((doc, tab)) = self.notebook_parts_mut(id) else {
             return Task::none();
         };
@@ -244,11 +260,18 @@ impl Signex {
             page: tab.page,
             colours,
             thumbnails: tab.panel == super::SidePanel::Pages,
+            cells: project_dir.map(|project_dir| crate::app::notebook_cells::CellsInput {
+                project_dir,
+                runtime,
+                last_run: tab.cells.last_run.clone(),
+                waiting: tab.cells.asking.is_some(),
+                refused: tab.cells.refused,
+            }),
         };
         tab.compile.running = Some(job.generation);
         tab.compile.owed = false;
         let generation = job.generation;
-        Task::perform(
+        let compiled = Task::perform(
             async move {
                 tokio::task::spawn_blocking(move || job.run())
                     .await
@@ -269,7 +292,9 @@ impl Signex {
                     })
                 }
             },
-        )
+        );
+        // The status bar names the runtime: look at it once.
+        Task::batch([compiled, self.check_cells_runtime_once()])
     }
 
     /// A compile landed: keep it, show its page when it gave pages, and run
@@ -407,6 +432,7 @@ impl CompileOutcome {
             page: None,
             thumbnails: Vec::new(),
             lane: Lane::default(),
+            cells: Default::default(),
         }
     }
 }

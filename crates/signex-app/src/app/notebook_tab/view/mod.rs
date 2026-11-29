@@ -49,6 +49,8 @@ pub(super) struct Look<'a> {
     /// The notebook file's references resolved against the design, once
     /// the project's notebook read has landed (mockup row 196).
     pub references: Option<&'a ReferenceReport>,
+    /// The Python runtime and the cells' preferences (#2977).
+    pub cells: &'a crate::app::notebook_cells::CellsShared,
 }
 
 impl Look<'_> {
@@ -75,6 +77,7 @@ impl Signex {
             i18n: &self.ui_state.i18n,
             doc,
             references: self.notebook_references_report(id),
+            cells: &self.ui_state.notebook_tabs.cells,
         };
         let lane = (doc.load == Load::Open && tab.view.shows_preview())
             .then(|| lane::view(look, tab))
@@ -96,12 +99,40 @@ pub(super) fn tab_view<'a>(
             t!(look.i18n, ids::NOTEBOOK_TAB_READ_FAILED, "why" => why.as_str()),
         ),
         Load::Missing => empty::view(look, tab).map(Message::from).boxed(),
-        Load::Open => open_body(look, tab, lane),
+        Load::Open => with_cells_banner(look, tab, open_body(look, tab, lane)),
     };
     DocTabShell::new(body, DocTabShellStyle::from_tokens(look.tokens, TS.body))
         .toolbar(toolbar::view(look, tab))
         .footer(footer::view(look, tab))
         .view()
+}
+
+/// The Python cells' banner (#2977, mockup row 200: the question before a
+/// run, or Python not installed) over `body` when there is one.
+fn with_cells_banner<'a>(
+    look: Look<'a>,
+    tab: &'a NotebookTab,
+    body: Element<'a, Message>,
+) -> Element<'a, Message> {
+    let has_cells = tab
+        .compile
+        .last
+        .as_ref()
+        .is_some_and(|last| last.cells.summary.cells > 0);
+    match crate::app::notebook_cells::views::banner(
+        look.i18n,
+        look.tokens,
+        look.id,
+        &tab.cells,
+        look.cells,
+        has_cells,
+    ) {
+        Some(banner) => iced::widget::column![banner, body]
+            .spacing(SP.xs)
+            .height(Length::Fill)
+            .boxed(),
+        None => body,
+    }
 }
 
 /// Side panel, editor, preview and margin lane.
