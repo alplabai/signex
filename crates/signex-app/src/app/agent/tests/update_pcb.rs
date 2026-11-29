@@ -110,3 +110,52 @@ fn a_run_on_a_closed_board_keeps_the_persons_tab_and_typing() {
     let typing = app.interaction_state.editing_text.as_ref();
     assert_eq!(typing.map(|t| t.text.as_str()), Some("half typed"));
 }
+
+/// `P.snxpcb` written to `dir`, with its companion `P.snxprj` beside it.
+fn write_board(dir: &std::path::Path) -> std::path::PathBuf {
+    let board = signex_types::project::SetupProfile::Standard
+        .pcb(4)
+        .new_board();
+    let text = signex_types::format::SnxPcb::new(board)
+        .write_string()
+        .expect("encode");
+    let path = dir.join("P.snxpcb");
+    std::fs::write(&path, text).expect("write the board");
+    std::fs::write(dir.join("P.snxprj"), "{}").expect("write the project");
+    path
+}
+
+/// #3044: the person opens the board while it opens behind their tab. The
+/// open is theirs, so the board comes to the front when the read lands.
+#[test]
+fn the_persons_open_of_a_board_opening_behind_brings_it_to_the_front() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = app_in(dir.path());
+    let path = write_board(dir.path());
+    let _read = app.open_board_behind(path.clone()).expect("opened behind");
+    assert!(app.document_state.pending_opens.is_behind(&path));
+    let _none = app
+        .open_path_reported(path.clone())
+        .expect("the person's open");
+    assert!(
+        !app.document_state.pending_opens.is_behind(&path),
+        "the person's open takes the front"
+    );
+}
+
+/// #3044: a board opened behind the person's tab loads its project without
+/// taking the person's active project.
+#[test]
+fn a_board_opened_behind_keeps_the_persons_active_project() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = app_in(dir.path());
+    let path = write_board(dir.path());
+    let mut other = app.document_state.projects[0].clone();
+    other.id = app.document_state.mint_project_id();
+    other.path = dir.path().join("other").join("Q.snxprj");
+    let theirs = other.id;
+    app.document_state.projects.push(other);
+    app.document_state.active_project = Some(theirs);
+    let _read = app.open_board_behind(path).expect("opened behind");
+    assert_eq!(app.document_state.active_project, Some(theirs));
+}

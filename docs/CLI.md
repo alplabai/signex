@@ -1710,8 +1710,10 @@ The answer:
   board the fixes would leave): the open findings in the same shape, their
   `count`, and how many are `waived`. A rule switched `off` is not listed.
   When a part's 3D model could not be read, that part was judged on its
-  stored height: `complete` is `false` and `count` is `null`, never a 0 the
-  check could not vouch for (#2986).
+  stored height; when the rule text was not applied (a syntax error) or a
+  written rule was not applied, those rules were not checked. Either way
+  `complete` is `false` and `count` is `null`, never a 0 the check could
+  not vouch for (#2986, #3044).
 - `warnings`: what the check behind the fixes could not judge, in Run
   DRC's words: the rule text's notes, rule text not applied (a syntax
   error), written rules not applied, and each 3D model it could not read.
@@ -2654,7 +2656,9 @@ and `to`.
 - `place_board_room` answers `document` and the `room` it placed. Without
   `name` it is `Room N`, the lowest free number; a name the board already
   has is refused. `sheet` links the room to a sheet placement, so the parts
-  of that sheet and the sheets below it are its members.
+  of that sheet and the sheets below it are its members. An outline with
+  no area is refused, and so is one the board file cannot store: a corner,
+  or a rectangle's width or height, beyond its range (#3044).
 - `create_rooms_from_sheets` reads the sheets of the board's project off
   the UI thread, as the dialog does, and answers once the rooms are made:
   `document`, `rooms` (each room made), `moved` (the parts packed into
@@ -2822,12 +2826,12 @@ changes nothing. Capability `read`.
   (`layout_plan_status`, "Layout plan"), which asks that a part's whole
   body box lie inside the outline, or inside its room for the rooms the
   plan names: a part can be on the board here and not placed there.
-- `drc` is the last Run DRC of the board, as the DRC counter shows it:
-  `violations` counts the waived ones too, `waived` how many of them are
-  waived (every finding of the report whose rule is on, not only the rows
-  the DRC panel lists, #2986), `edits_since` the board's edits since the
-  run. Before any run
-  `ran` is `false`. It does not run DRC; `check_drc` does.
+- `drc` is the last Run DRC of the board: `violations` counts every
+  finding of the report whose rule is on, the waived ones too, not only
+  the rows the DRC panel lists; `waived` how many of those are waived
+  (#2986). A finding of a rule switched `off` counts in neither (#3044).
+  `edits_since` is the board's edits since the run. Before any run `ran`
+  is `false`. It does not run DRC; `check_drc` does.
 - `routed_length_mm` sums the routed length of every named net, as
   `query_board_nets` gives it per net.
 - `schematic` is the board against its schematic, the count
