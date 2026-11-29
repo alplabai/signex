@@ -349,6 +349,7 @@ fn create_library_at_mounts_with_primed_empty_caches() {
         false,
         false,
         signex_app::app::CaseFold::default(),
+        &mut Default::default(),
     )
     .expect("create_library_at");
 

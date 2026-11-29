@@ -278,7 +278,7 @@ impl Signex {
     /// no file), the label of its library.
     fn recovery_subject(&self, offer: &RecoveryOffer) -> (String, Option<String>) {
         let (row_name, library) = self
-            .library
+            .document_state
             .row_drafts
             .iter()
             .find(|(address, _)| address.synthetic_tab_path() == offer.path)

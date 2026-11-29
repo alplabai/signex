@@ -256,7 +256,7 @@ mod tests {
         assert!(state.draft.dirty);
         assert!(state.editor_mut().step_history(true));
         assert!(
-            !state.draft.dirty && !state.has_unsaved_edits(),
+            !state.draft.dirty && !state.editor().has_unsaved_edits(),
             "back at the file"
         );
         assert!(state.editor_mut().step_history(false));
@@ -327,7 +327,7 @@ mod tests {
     fn a_half_typed_value_still_counts_as_unsaved_at_the_saved_position() {
         let mut state = preview();
         state.gui.params_edit_buf.insert("v".into(), "1.".into());
-        assert!(!state.draft.dirty && state.has_unsaved_edits());
+        assert!(!state.draft.dirty && state.editor().has_unsaved_edits());
     }
 
     #[test]

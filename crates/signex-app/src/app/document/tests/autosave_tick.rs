@@ -93,10 +93,10 @@ fn setup() -> Fx {
     let project = app.document_state.projects[0].path.clone();
     app.document_state.mark_document_dirty(&project);
     let (row_app, row_tab) = fixture(dir.path(), Kind::Row, true);
-    app.library.row_drafts = row_app.library.row_drafts;
+    app.document_state.row_drafts = row_app.document_state.row_drafts;
     app.library.editors = row_app.library.editors;
     let row_path = app
-        .library
+        .document_state
         .row_drafts
         .keys()
         .next()
@@ -231,7 +231,7 @@ fn the_sweep_keeps_a_dirty_projects_and_rows_copy_and_removes_it_when_clean() {
     );
     let project = f.path_of("p.snxprj");
     f.app.document_state.clear_document_dirty(&project);
-    for editor in f.app.library.row_drafts.values_mut() {
+    for editor in f.app.document_state.row_drafts.values_mut() {
         editor.dirty = false;
     }
     let after = copies_after_tick(&mut f);

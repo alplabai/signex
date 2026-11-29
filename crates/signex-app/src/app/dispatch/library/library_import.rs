@@ -151,10 +151,15 @@ impl Signex {
         let fold = CaseFold::host_default();
         if let Some(editor) = self
             .library
-            .dirty_editors_matching(|root| path_is_under(root, dir, fold))
+            .dirty_editors_matching(&self.document_state.row_drafts, |root| {
+                path_is_under(root, dir, fold)
+            })
             .first()
         {
-            return Some(self.library.editor_label(editor));
+            return Some(crate::library::state::editor_label(
+                &self.document_state.row_drafts,
+                editor,
+            ));
         }
         self.unsaved_documents(dir, fold)
             .first()

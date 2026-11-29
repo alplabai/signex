@@ -215,7 +215,7 @@ impl Signex {
         self.document_state.close_scan(
             sheet_refs,
             project_idx,
-            &self.library.dirty_editors(),
+            &self.library.dirty_editors(&self.document_state.row_drafts),
             &self.draft_library_roots(),
             &self.dirty_draft_folds(),
         )
