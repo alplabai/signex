@@ -83,6 +83,8 @@ The search field matches the line too.
 A successful `undo` marks the newest row of the same document that the catalog
 calls undoable (`CommandFlags::undoable`), did not fail and is not undone yet;
 a successful `redo` clears the mark of the row of that document undone last.
+A successful agent `revert`, which takes back the newest step of its document,
+marks a row as an `undo` does (#2692).
 Undone rows stay in the log, struck through, so the log is a record and not
 the undo stack. A step that has no row (a placement click) is not in the log,
 so the row marked is the newest logged undoable command of that document.
@@ -98,7 +100,9 @@ so the row marked is the newest logged undoable command of that document.
 - All / Failed N / Undone N.
 - **Document** (#2692): All documents, or one document a row acted on (its
   `document`); only that document's rows are listed. It lists every document
-  the log's rows name, by file name, and shows once a row names one.
+  the log's rows name, by file name, and shows once a row names one. While
+  it is on it always shows and offers its document, even after that
+  document's rows aged out, so it can be turned off; Clear turns it off.
 - **View commands** (catalog category `view` or `select` that do not change a
   document) are recorded but hidden until More ▸ Show view commands is on;
   the counts leave them out while they are hidden.
@@ -145,19 +149,40 @@ bar (mockup row 161); More opens its strip under the filter row.
   on macOS) adds a row to the picked rows or takes it out, the first one
   keeping the row already picked. With two or more picked rows the detail
   pane shows how many, Copy as script, the script and the picked rows it
-  leaves out with why. The script is JSON Lines for `signex-cli run
-  <project> < script.jsonl` (`docs/CLI.md`, "JSON Lines"): one
-  `{"id", "args"}` line per command, oldest first whatever order they were
-  picked in, `args` the operands it was given (a GUI row's recorded targets
-  and input are not operands). A `document` operand names its document by
-  its path from the project folder, which `signex-cli` reads against the
-  project it runs on, so the script runs on a copy of the project elsewhere;
-  a document outside the folder stays as given. Left out: a failed row (it
-  changed nothing), an undone row, a GUI row with no operands of its own (it
-  acted on what the window showed, its selection or tool, which a script
-  cannot name) and an extension's command (the CLI does not run them). Only
-  the picked rows the filters list are taken. Replaying the script on a
-  fresh copy of the project makes the same edits
+  leaves out with why. The script is JSON Lines for a headless `signex-cli
+  run <project> < script.jsonl` (`docs/CLI.md`, "JSON Lines"): `{"id",
+  "args"}` lines, oldest first whatever order the rows were picked in,
+  `args` the operands each was given (a GUI row's recorded targets and input
+  are not operands).
+  - Paths: a `document` or `path` operand in the project folder, nested ones
+    in an `apply_edits` list included, is written from the folder, which
+    `signex-cli` reads against the project it runs on, so the script runs on
+    a copy of the project elsewhere; one outside the folder stays absolute.
+  - Opening: a fresh run has nothing open, so an `open_document` line comes
+    before the first command of each document, and again whenever the
+    script turns to another document, which also brings it to the front for
+    a command that names none.
+  - `apply_edits`: the call is written as its edits, one command line each,
+    the call's document filled in where the command takes one. Its
+    `expect_revision` and `expect_revisions` are dropped: revisions come
+    from one counter per process, so a fresh copy never has the revision the
+    call was checked against, and the call would be refused. On the copy
+    the edits are one undo step each rather than one for the call.
+  - Left out: a failed row (it changed nothing), an undone row (an undo or
+    an agent's `revert` took it back), `undo`, `redo` and `revert` rows
+    themselves (the script keeps only the rows still in effect, so what they
+    took back is already out and what a redo did again is back in), a GUI
+    row with no operands of its own (it acted on what the window showed, its
+    selection or tool, which a script cannot name) and an extension's
+    command (the CLI does not run them).
+  - Not repeatable: a line that names an object by an id minted earlier in
+    the session (place, then move by id) or a document by its document id
+    names something the copy does not have, since a fresh run mints its own
+    ids; such a line is refused on replay. Coordinates, designators and net
+    names replay as given.
+
+  Only the picked rows the filters list are taken. Replaying the script on
+  a fresh copy of the project makes the same edits
   (`app::agent::tests::command_log_script`).
 - **Replay refuses unless proven safe** (DECISIONS 2026-11-22, #2840). A row
   runs only if its command is on the safe list

@@ -76,16 +76,9 @@ impl LogSource {
     /// The source of `command` when it is an extension's own command: the
     /// extension it belongs to. `None` for a built-in id.
     pub fn of_extension_command(command: &str) -> Option<Self> {
-        if !signex_commands::is_extension_id(command) {
-            return None;
-        }
-        let name = command
-            .strip_prefix(signex_commands::EXTENSION_ID_PREFIX)?
-            .split('.')
-            .next()?;
-        Some(Self::Extension {
-            name: name.to_string(),
-        })
+        let id = signex_commands::AppCommandId::new(command).ok()?;
+        let name = id.extension_name()?.to_string();
+        Some(Self::Extension { name })
     }
 
     /// The source of an agent request from `client` (process `pid`): the CLI
@@ -498,7 +491,8 @@ pub struct LogFilters {
     /// The sources shown; all of them at first.
     pub sources: BTreeSet<SourceKind>,
     pub result: ResultFilter,
-    /// Matched case-insensitively against label, id and arguments.
+    /// Matched case-insensitively against label, id, arguments and the
+    /// result line.
     pub query: String,
     /// Only the rows that acted on this document; `None` lists every row.
     pub document: Option<PathBuf>,
@@ -569,8 +563,8 @@ impl CommandLog {
         self.rows.is_empty()
     }
 
-    /// Add `row` with the next sequence number, and apply what an `undo` or
-    /// `redo` it records does to the rows before it. Returns its number, or
+    /// Add `row` with the next sequence number, and apply what an `undo`,
+    /// `revert` or `redo` it records does to the rows before it. Returns its number, or
     /// `None` while paused.
     pub fn record(&mut self, mut row: LogRow) -> Option<u64> {
         if self.paused {
@@ -581,7 +575,9 @@ impl CommandLog {
         row.undone_at = None;
         if !row.outcome.is_failed() {
             match row.command.as_str() {
-                "undo" => self.mark_undone(row.document.as_ref(), row.at),
+                // An agent's `revert` takes back the newest step of its
+                // document, as an undo does (#2692).
+                "undo" | "revert" => self.mark_undone(row.document.as_ref(), row.at),
                 "redo" => self.mark_redone(row.document.as_ref()),
                 _ => {}
             }
@@ -664,12 +660,14 @@ impl CommandLog {
         }
     }
 
-    /// Every document a row acted on, once each, sorted: what the document
-    /// filter offers.
+    /// Every document a row acted on, and the one the filter is on, once
+    /// each, sorted: what the document filter offers, so a filter left on
+    /// after its rows went always shows and can be turned off.
     pub fn documents(&self) -> Vec<PathBuf> {
         let named: BTreeSet<&PathBuf> = self
             .rows()
             .filter_map(|row| row.document.as_ref())
+            .chain(self.filters.document.as_ref())
             .collect();
         named.into_iter().cloned().collect()
     }

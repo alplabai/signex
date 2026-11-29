@@ -368,7 +368,8 @@ is tinted red; an undone one is struck through.
   them, oldest first, as a script for `signex-cli run <project> <
   script.jsonl`, which makes the same edits on a copy of the project; rows a
   script cannot repeat (failed, undone, or acting on your selection) are
-  listed as left out.
+  listed as left out. Undo, redo and revert are left out too: the script
+  holds only the commands still in effect.
 - Zoom, pan and selection commands are hidden until you press **More** and turn
   on the **Show view commands** switch.
 - **Pause logging**, **Save log as…** (a `.jsonl` file), **Clear** and

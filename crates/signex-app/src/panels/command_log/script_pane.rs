@@ -136,6 +136,7 @@ fn left_out_text(i18n: &I18n, why: LeftOut, command: &str) -> Localized {
     let id = match why {
         LeftOut::Failed => ids::COMMAND_LOG_SCRIPT_LEFT_FAILED,
         LeftOut::Undone => ids::COMMAND_LOG_SCRIPT_LEFT_UNDONE,
+        LeftOut::UndoStep => ids::COMMAND_LOG_SCRIPT_LEFT_UNDO_STEP,
         LeftOut::Window => ids::COMMAND_LOG_SCRIPT_LEFT_WINDOW,
         LeftOut::Extension => ids::COMMAND_LOG_SCRIPT_LEFT_EXTENSION,
     };

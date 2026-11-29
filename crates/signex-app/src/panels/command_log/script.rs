@@ -1,11 +1,12 @@
 //! Copy as script (#2692): picked rows as one JSON Lines script for
 //! `signex-cli run <project> < script.jsonl` (`docs/CLI.md`, "JSON Lines"),
-//! one `{"id", "args"}` line per command, oldest first. Rules:
-//! `docs/COMMAND_LOG.md`, "Copy as script".
+//! oldest first, that makes the same edits on a fresh copy of the project.
+//! Rules: `docs/COMMAND_LOG.md`, "Copy as script".
 
 use std::path::Path;
 
 use serde_json::{Map, Value, json};
+use signex_commands::DocumentTarget;
 
 use super::model::{LogRow, LogSource};
 
@@ -14,8 +15,12 @@ use super::model::{LogRow, LogSource};
 pub enum LeftOut {
     /// It failed: it changed nothing to repeat.
     Failed,
-    /// An undo took it back.
+    /// An undo (or an agent's revert) took it back.
     Undone,
+    /// An undo, redo or revert: the script keeps only the rows still in
+    /// effect, so what it took back is left out already (and what a redo
+    /// did again is back in).
+    UndoStep,
     /// A GUI command with no operands of its own: it acted on what the
     /// window showed (its selection, its tool), which a script cannot name.
     Window,
@@ -26,30 +31,55 @@ pub enum LeftOut {
 /// The script of some rows, and the rows it leaves out.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Script {
-    /// One JSON line per command, each ending in a newline.
+    /// The JSON lines, each ending in a newline.
     pub text: String,
-    /// How many commands it holds.
+    /// How many picked rows it repeats.
     pub commands: usize,
     /// The rows left out, by number, oldest first.
     pub left_out: Vec<(u64, LeftOut)>,
 }
 
-/// The script of `rows`, taken oldest first whatever order they come in.
+/// One line of the script, and the document it acts on when that is known
+/// as a path (from the project folder, or absolute outside it).
+struct Request {
+    line: Value,
+    acts_on: Option<String>,
+}
+
+/// The script of `rows`, taken oldest first whatever order they come in. A
+/// fresh run has nothing open, so an `open_document` line comes before the
+/// first line of each document, and again whenever the document changes,
+/// which also brings it to the front for a command that names none.
 pub fn script_of(rows: &[&LogRow]) -> Script {
     let mut rows = rows.to_vec();
     rows.sort_by_key(|row| row.seq);
     let mut script = Script::default();
+    let mut open: Option<String> = None;
     for row in rows {
-        match left_out(row) {
-            Some(why) => script.left_out.push((row.seq, why)),
-            None => {
-                script.text.push_str(&line_of(row).to_string());
-                script.text.push('\n');
-                script.commands += 1;
-            }
+        if let Some(why) = left_out(row) {
+            script.left_out.push((row.seq, why));
+            continue;
         }
+        for request in requests_of(row) {
+            if let Some(path) = request.acts_on
+                && open.as_ref() != Some(&path)
+            {
+                push_line(
+                    &mut script.text,
+                    &json!({"id": "open_document", "args": {"path": path}}),
+                );
+                open = Some(path);
+            }
+            push_line(&mut script.text, &request.line);
+        }
+        script.commands += 1;
     }
     script
+}
+
+fn push_line(text: &mut String, line: &Value) {
+    text.push_str(&line.to_string());
+    text.push('\n');
 }
 
 /// Why `row` stays out of a script; `None` when it goes in.
@@ -58,6 +88,8 @@ fn left_out(row: &LogRow) -> Option<LeftOut> {
         Some(LeftOut::Failed)
     } else if row.undone_at.is_some() {
         Some(LeftOut::Undone)
+    } else if matches!(row.command.as_str(), "undo" | "redo" | "revert") {
+        Some(LeftOut::UndoStep)
     } else if matches!(row.source, LogSource::Extension { .. }) {
         Some(LeftOut::Extension)
     } else if matches!(row.source, LogSource::Gui { .. }) && !row.has_given_operands() {
@@ -67,27 +99,110 @@ fn left_out(row: &LogRow) -> Option<LeftOut> {
     }
 }
 
-/// The request line of `row`: its id and the operands it was given. A
-/// `document` operand names the document by its path from the project
-/// folder, which `signex-cli` reads against the project it runs on, so the
-/// script runs on a copy of the project wherever it lies.
-fn line_of(row: &LogRow) -> Value {
-    let mut args: Map<String, Value> = row.given_operands();
+/// The lines that repeat `row`. A path in the project folder is written from
+/// it, which `signex-cli` reads against the project it runs on. An
+/// `apply_edits` call becomes one line per edit: its `expect_revision` names
+/// a revision of this session, which a fresh copy never has.
+fn requests_of(row: &LogRow) -> Vec<Request> {
+    let folder = row.project.as_deref().and_then(Path::parent);
+    let document = row
+        .document
+        .as_deref()
+        .map(|document| path_text(document, folder));
+    let mut args = row.given_operands();
+    relative_paths(&mut args, folder);
     if args.contains_key("document")
-        && let Some(relative) = project_relative_document(row)
+        && let Some(document) = &document
     {
-        args.insert("document".to_string(), Value::String(relative));
+        args.insert("document".to_string(), Value::String(document.clone()));
     }
-    json!({ "id": row.command, "args": args })
+    if row.command == "apply_edits"
+        && let Some(edits) = edit_list(&args)
+    {
+        return edits
+            .iter()
+            .map(|edit| edit_request(edit, document.as_deref(), folder))
+            .collect();
+    }
+    vec![Request {
+        line: json!({ "id": row.command, "args": args }),
+        acts_on: document,
+    }]
 }
 
-/// The row's document as a path from its project's folder, `/` apart;
-/// `None` when it has no document or project, or lies outside the folder.
-fn project_relative_document(row: &LogRow) -> Option<String> {
-    let document = row.document.as_deref()?;
-    let folder = row.project.as_deref()?.parent()?;
-    let relative = document.strip_prefix(folder).ok()?;
-    slash_path(relative)
+/// The edits of an `apply_edits` call, given as a JSON list or as its text;
+/// `None` when they are neither.
+fn edit_list(args: &Map<String, Value>) -> Option<Vec<Value>> {
+    match args.get("edits")? {
+        Value::Array(items) => Some(items.clone()),
+        Value::String(text) => match serde_json::from_str(text) {
+            Ok(Value::Array(items)) => Some(items),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+/// One edit of an `apply_edits` call as a command of its own, on the sheet
+/// it names or else the call's, which is filled in where the command takes
+/// a `document`, as the call fills it.
+fn edit_request(edit: &Value, call_document: Option<&str>, folder: Option<&Path>) -> Request {
+    let id = edit.get("id").and_then(Value::as_str).unwrap_or_default();
+    let mut args = edit
+        .get("args")
+        .and_then(Value::as_object)
+        .cloned()
+        .unwrap_or_default();
+    relative_paths(&mut args, folder);
+    let named = args
+        .get("document")
+        .and_then(Value::as_str)
+        .map(str::to_string);
+    let acts_on = match named {
+        // A document id names a document of this session only: no path to open.
+        Some(text) => {
+            let is_id = matches!(DocumentTarget::parse(&text), Ok(DocumentTarget::Id(_)));
+            (!is_id).then_some(text)
+        }
+        None => {
+            if takes_document(id)
+                && let Some(document) = call_document
+            {
+                args.insert("document".to_string(), Value::String(document.to_string()));
+            }
+            call_document.map(str::to_string)
+        }
+    };
+    Request {
+        line: json!({ "id": id, "args": args }),
+        acts_on,
+    }
+}
+
+fn takes_document(id: &str) -> bool {
+    crate::keymap::metadata_for_str(id)
+        .is_some_and(|meta| meta.operands.iter().any(|op| op.name == "document"))
+}
+
+/// Each `document` and `path` operand that is an absolute path in `folder`,
+/// written from it instead.
+fn relative_paths(args: &mut Map<String, Value>, folder: Option<&Path>) {
+    for name in ["document", "path"] {
+        if let Some(Value::String(text)) = args.get_mut(name)
+            && Path::new(text.as_str()).is_absolute()
+        {
+            let relative = path_text(Path::new(text.as_str()), folder);
+            *text = relative;
+        }
+    }
+}
+
+/// `path` from `folder`, `/` apart, when it lies inside it; else as it is.
+fn path_text(path: &Path, folder: Option<&Path>) -> String {
+    folder
+        .and_then(|folder| path.strip_prefix(folder).ok())
+        .and_then(slash_path)
+        .unwrap_or_else(|| path.display().to_string())
 }
 
 /// `path` with `/` between its parts; `None` when it is empty or climbs.
@@ -110,7 +225,7 @@ mod tests {
     use serde_json::json;
 
     use super::*;
-    use crate::panels::command_log::model::{LogOutcome, RECORDED_TARGETS};
+    use crate::panels::command_log::model::{CommandLog, LogOutcome, RECORDED_TARGETS};
 
     fn row(seq: u64, command: &str, source: LogSource, args: Value) -> LogRow {
         LogRow {
@@ -143,8 +258,21 @@ mod tests {
             .collect()
     }
 
+    /// The lines less the `open_document` lines the script adds.
+    fn commands(script: &Script) -> Vec<Value> {
+        lines(script)
+            .into_iter()
+            .filter(|line| line["id"] != "open_document")
+            .collect()
+    }
+
+    fn open(path: &str) -> Value {
+        json!({"id": "open_document", "args": {"path": path}})
+    }
+
     /// #2692: the picked rows are one script in log order, one request line
-    /// each, whatever order they were picked in.
+    /// each, whatever order they were picked in, after the line that opens
+    /// their document.
     #[test]
     fn picked_rows_are_one_script_oldest_first() {
         let first = row(
@@ -161,6 +289,7 @@ mod tests {
         assert_eq!(
             lines(&script),
             [
+                open("sheets/a.snxsch"),
                 json!({"id": "color_net", "args": {"at": [5, 0], "color": "#336699"}}),
                 json!({"id": "place_junction", "args": {"at": [5.08, 0]}}),
             ]
@@ -173,12 +302,12 @@ mod tests {
     fn a_document_is_named_from_its_project_folder() {
         let inside = row(
             1,
-            "apply_edits",
+            "color_net",
             agent(),
-            json!({"document": "/work/P/sheets/a.snxsch", "edits": []}),
+            json!({"document": "/work/P/sheets/a.snxsch", "at": [5, 0], "color": "#336699"}),
         );
         let script = script_of(&[&inside]);
-        assert_eq!(lines(&script)[0]["args"]["document"], "sheets/a.snxsch");
+        assert_eq!(commands(&script)[0]["args"]["document"], "sheets/a.snxsch");
 
         let mut outside = inside.clone();
         outside.document = Some(PathBuf::from("/elsewhere/b.snxsch"));
@@ -186,15 +315,56 @@ mod tests {
             .operands
             .insert("document".into(), json!("/elsewhere/b.snxsch"));
         let script = script_of(&[&outside]);
-        assert_eq!(lines(&script)[0]["args"]["document"], "/elsewhere/b.snxsch");
+        assert_eq!(
+            commands(&script)[0]["args"]["document"],
+            "/elsewhere/b.snxsch"
+        );
+        assert_eq!(lines(&script)[0], open("/elsewhere/b.snxsch"));
 
         let without = row(2, "place_junction", agent(), json!({"at": [1, 2]}));
         let script = script_of(&[&without]);
-        assert!(lines(&script)[0]["args"].get("document").is_none());
+        assert!(commands(&script)[0]["args"].get("document").is_none());
     }
 
-    /// A failed, undone, window-only or extension row changes nothing a
-    /// script could repeat: each is left out with its reason.
+    /// Done when #4 (#2692): an `apply_edits` call is repeated as its edits,
+    /// one line each, never with the revisions it was checked against, which
+    /// a fresh copy never has. Each edit names its sheet from the project
+    /// folder: its own `document`, or the call's where the command takes one.
+    #[test]
+    fn an_apply_edits_call_is_one_line_per_edit_without_its_revisions() {
+        let edits = json!([
+            {"id": "place_junction", "args": {"at": [1, 2]}},
+            {"id": "place_no_connect", "args": {"at": [3, 4], "document": "/work/P/sheets/b.snxsch"}},
+        ]);
+        let expected = [
+            open("sheets/a.snxsch"),
+            json!({"id": "place_junction", "args": {"at": [1, 2], "document": "sheets/a.snxsch"}}),
+            open("sheets/b.snxsch"),
+            json!({"id": "place_no_connect", "args": {"at": [3, 4], "document": "sheets/b.snxsch"}}),
+        ];
+        // As an agent sends the list, and as its text (a CLI or GUI row).
+        for given in [edits.clone(), json!(edits.to_string())] {
+            let call = row(
+                1,
+                "apply_edits",
+                agent(),
+                json!({
+                    "document": "/work/P/sheets/a.snxsch",
+                    "expect_revision": 41,
+                    "expect_revisions": {"/work/P/sheets/b.snxsch": 12},
+                    "edits": given,
+                    "summary": "two marks",
+                }),
+            );
+            let script = script_of(&[&call]);
+            assert_eq!(script.commands, 1);
+            assert_eq!(lines(&script), expected);
+            assert!(!script.text.contains("revision"), "{}", script.text);
+        }
+    }
+
+    /// A failed, undone, undo-step, window-only or extension row changes
+    /// nothing a script could repeat: each is left out with its reason.
     #[test]
     fn rows_a_script_cannot_repeat_are_left_out_with_why() {
         let failed = LogRow {
@@ -218,7 +388,8 @@ mod tests {
             json!({}),
         );
         let kept = row(5, "place_junction", agent(), json!({"at": [3, 4]}));
-        let script = script_of(&[&failed, &undone, &window, &extension, &kept]);
+        let revert = row(6, "revert", agent(), json!({"group": "g1"}));
+        let script = script_of(&[&failed, &undone, &window, &extension, &kept, &revert]);
         assert_eq!(script.commands, 1);
         assert_eq!(
             script.left_out,
@@ -227,9 +398,66 @@ mod tests {
                 (2, LeftOut::Undone),
                 (3, LeftOut::Window),
                 (4, LeftOut::Extension),
+                (6, LeftOut::UndoStep),
             ]
         );
-        assert_eq!(lines(&script)[0]["args"], json!({"at": [3, 4]}));
+        assert_eq!(commands(&script)[0]["args"], json!({"at": [3, 4]}));
+    }
+
+    /// An edit picked with the undo that took it back: both are left out, so
+    /// the script does not undo another edit on the copy. After a redo the
+    /// edit is in effect again and goes in, without the undo or the redo.
+    #[test]
+    fn an_edit_picked_with_its_undo_is_left_out_with_it() {
+        let step = |command: &str, args: Value| row(0, command, agent(), args);
+        let sheet = json!({"document": "sheets/a.snxsch"});
+        let mut log = CommandLog::default();
+        let kept = log.record(step("place_junction", json!({"at": [1.0, 2.0]})));
+        let taken = log.record(step("place_no_connect", json!({"at": [3.0, 4.0]})));
+        let undo = log.record(step("undo", sheet.clone()));
+        let (kept, taken, undo) = (kept.unwrap(), taken.unwrap(), undo.unwrap());
+        let picked: Vec<&LogRow> = log.rows().collect();
+        let script = script_of(&picked);
+        assert_eq!(script.commands, 1);
+        assert_eq!(
+            script.left_out,
+            [(taken, LeftOut::Undone), (undo, LeftOut::UndoStep)]
+        );
+        assert_eq!(
+            commands(&script),
+            [json!({"id": "place_junction", "args": {"at": [1.0, 2.0]}})]
+        );
+        assert_eq!(log.row(kept).and_then(|r| r.undone_at), None);
+
+        let redo = log.record(step("redo", sheet)).expect("logged");
+        let picked: Vec<&LogRow> = log.rows().collect();
+        let script = script_of(&picked);
+        assert_eq!(script.commands, 2);
+        assert_eq!(
+            script.left_out,
+            [(undo, LeftOut::UndoStep), (redo, LeftOut::UndoStep)]
+        );
+        let ids: Vec<Value> = commands(&script).iter().map(|l| l["id"].clone()).collect();
+        assert_eq!(ids, ["place_junction", "place_no_connect"]);
+    }
+
+    /// The document is opened again whenever the script turns to another,
+    /// so a command that names none acts on the right one.
+    #[test]
+    fn the_document_is_opened_again_when_the_script_turns_to_it() {
+        let on = |seq: u64, sheet: &str| LogRow {
+            document: Some(PathBuf::from(format!("/work/P/{sheet}"))),
+            ..row(seq, "place_junction", agent(), json!({"at": [1, 1]}))
+        };
+        let (a1, b, a2) = (on(1, "a.snxsch"), on(2, "b.snxsch"), on(3, "a.snxsch"));
+        let script = script_of(&[&a1, &b, &a2]);
+        let opened: Vec<Value> = lines(&script)
+            .into_iter()
+            .filter(|line| line["id"] == "open_document")
+            .map(|line| line["args"]["path"].clone())
+            .collect();
+        assert_eq!(opened, ["a.snxsch", "b.snxsch", "a.snxsch"]);
+        assert_eq!(commands(&script).len(), 3);
     }
 
     /// A GUI row that ran with operands (a replayed operand row) goes in with
@@ -243,6 +471,6 @@ mod tests {
             json!({"at": [1, 2], RECORDED_TARGETS: ["Symbol 1"]}),
         );
         let script = script_of(&[&gui]);
-        assert_eq!(lines(&script)[0]["args"], json!({"at": [1, 2]}));
+        assert_eq!(commands(&script)[0]["args"], json!({"at": [1, 2]}));
     }
 }

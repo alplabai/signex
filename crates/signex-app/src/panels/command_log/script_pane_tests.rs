@@ -180,3 +180,31 @@ fn the_document_filter_shows_once_a_row_names_a_document() {
     }]);
     assert!(has(&texts(&ctx, WIDE), "Document"));
 }
+
+/// A document filter that is on shows even when no row names a document
+/// any more, offering its document, so it can always be turned off.
+#[test]
+fn a_document_filter_that_is_on_always_shows() {
+    let (mut ctx, _) = context_with(vec![agent_row("rotate", json!({}))]);
+    let state = Arc::make_mut(&mut ctx.command_log);
+    state.log.filters.document = Some(PathBuf::from("/p/a.snxsch"));
+    assert_eq!(state.log.documents(), [PathBuf::from("/p/a.snxsch")]);
+    let laid = texts(&ctx, WIDE);
+    assert!(has(&laid, "Document"), "{laid:#?}");
+}
+
+/// Clear empties the log and turns the document filter off with it.
+#[test]
+fn clear_turns_the_document_filter_off() {
+    let (mut app, _boot) = crate::app::Signex::new();
+    app.ui_state.command_log.log.record(LogRow {
+        document: Some(PathBuf::from("/p/a.snxsch")),
+        ..agent_row("rotate", json!({}))
+    });
+    let picked = Some(PathBuf::from("/p/a.snxsch"));
+    let _ = app.handle_command_log_message(CommandLogMsg::DocumentFilterPicked(picked.clone()));
+    assert_eq!(app.ui_state.command_log.log.filters.document, picked);
+    let _ = app.handle_command_log_message(CommandLogMsg::Cleared);
+    assert_eq!(app.ui_state.command_log.log.filters.document, None);
+    assert!(app.ui_state.command_log.log.documents().is_empty());
+}

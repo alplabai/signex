@@ -390,6 +390,8 @@ impl Signex {
             }
             CommandLogMsg::Cleared => {
                 state.log.clear();
+                // A document filter outlives no rows of its own (#2692).
+                state.log.filters.document = None;
                 state.selected = None;
                 state.picked.clear();
                 state.copied = None;

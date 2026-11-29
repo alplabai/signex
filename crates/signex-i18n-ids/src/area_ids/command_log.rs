@@ -97,6 +97,7 @@ define_ids! {
     COMMAND_LOG_SCRIPT_LEFT_UNDONE = "command-log-script-left-undone";
     COMMAND_LOG_SCRIPT_LEFT_WINDOW = "command-log-script-left-window";
     COMMAND_LOG_SCRIPT_LEFT_EXTENSION = "command-log-script-left-extension";
+    COMMAND_LOG_SCRIPT_LEFT_UNDO_STEP = "command-log-script-left-undo-step";
     COMMAND_LOG_NOT_A_COMMAND = "command-log-not-a-command";
     COMMAND_LOG_NOT_IN_VIEW = "command-log-not-in-view";
     COMMAND_LOG_SAVED_TO = "command-log-saved-to";

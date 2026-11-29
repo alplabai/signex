@@ -59,6 +59,23 @@ fn the_document_filter_lists_only_that_documents_rows() {
     assert!(shown(&log).is_empty());
 }
 
+/// A document filter left on after its rows went (cleared, or aged out)
+/// still offers its document, so the control that turns it off stays.
+#[test]
+fn the_document_filter_always_offers_the_document_it_is_on() {
+    let mut log = CommandLog::default();
+    log.record(row("rotate", Some("/p/a.snxsch")));
+    log.filters.document = Some(PathBuf::from("/p/a.snxsch"));
+    log.clear();
+    assert_eq!(log.documents(), [PathBuf::from("/p/a.snxsch")]);
+    log.record(row("place_wire", Some("/p/b.snxsch")));
+    assert_eq!(
+        log.documents(),
+        [PathBuf::from("/p/a.snxsch"), PathBuf::from("/p/b.snxsch")]
+    );
+    assert!(shown(&log).is_empty(), "the filter still applies");
+}
+
 /// An extension's own command is a source of its own, named after the
 /// extension, with its own count and filter; a built-in id is not.
 #[test]
@@ -119,6 +136,27 @@ fn the_result_line_reads_what_matters_from_the_answer() {
     );
     assert_eq!(result_line_of(&json!({"documents": []})), None);
     assert_eq!(result_line_of(&json!("text")), None);
+}
+
+/// An agent's `revert` takes back the newest step of its document, as an
+/// undo does, so the log marks that row undone; a refused one marks nothing.
+#[test]
+fn a_revert_marks_the_step_it_took_back_undone() {
+    let mut log = CommandLog::default();
+    let step = |command: &str| LogRow {
+        undoable: true,
+        ..row(command, Some("/p/a.snxsch"))
+    };
+    let first = log.record(step("apply_edits")).expect("logged");
+    let second = log.record(step("apply_edits")).expect("logged");
+    log.record(LogRow {
+        outcome: LogOutcome::Failed("not the newest step".into()),
+        ..row("revert", Some("/p/a.snxsch"))
+    });
+    assert_eq!(log.row(second).and_then(|r| r.undone_at), None);
+    log.record(row("revert", Some("/p/a.snxsch")));
+    assert!(log.row(second).is_some_and(|r| r.undone_at.is_some()));
+    assert_eq!(log.row(first).and_then(|r| r.undone_at), None);
 }
 
 /// The result line shows in the row, is searched and is saved.
