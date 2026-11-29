@@ -414,6 +414,22 @@ fn fail_on_checks_fails_when_a_check_was_not_read() {
     assert_eq!(summary.exit_code(), 1);
 }
 
+/// #3083: one unread check is enough, the other read clean: either alone
+/// fails `--fail-on checks`.
+#[test]
+fn fail_on_checks_fails_when_only_one_check_was_not_read() {
+    let mut erc_unread = facts();
+    erc_unread.erc = Fact::not_read("no ERC run is kept for the project");
+    let mut drc_unread = facts();
+    drc_unread.drc = Fact::not_read("no DRC run is kept for the project");
+    for facts in [erc_unread, drc_unread] {
+        let mut summary = crate::generate::generate(&facts, &GenerateOptions::default()).summary;
+        assert!(summary.checks.erc.is_some() != summary.checks.drc.is_some());
+        assert!(summary.apply_fail_on(&[FailOn::Checks]));
+        assert_eq!(summary.exit_code(), 1);
+    }
+}
+
 #[test]
 fn a_fail_on_condition_reads_the_counts_of_an_answer() {
     assert!(FailOn::Requirements.holds_on(1, 0));
