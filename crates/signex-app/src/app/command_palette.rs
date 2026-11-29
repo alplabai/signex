@@ -8,6 +8,8 @@
 //!    them (#374).
 //! 2. **Symbols** — placed designators in the active project (zoom-to).
 //! 3. **Files** — sheets/PCB/libraries in every loaded project (open).
+//! 4. **Rules** — the active project's written design rules (open the
+//!    Rules tab on the rule).
 //!
 //! Result list is capped at [`MAX_RESULTS`]; a "More results" footer
 //! shows when more match. Sublime-text-style non-contiguous scoring with
@@ -99,6 +101,11 @@ pub fn catalog_stamp(app: &super::Signex) -> u64 {
             lib.path.hash(&mut h);
         }
     }
+    // The RULES rows follow the rule text of the project they list.
+    app.rules_project_for(None)
+        .and_then(|id| app.rules_text_of(id))
+        .map(|(text, _)| text)
+        .hash(&mut h);
     // #1268 — the project-wide rows follow the index: its stamp, and whether
     // it is still the current one.
     let current = super::palette_index::index_stamp(&app.document_state);
@@ -118,6 +125,8 @@ pub enum CommandSource {
     Net,
     Sheet,
     File,
+    /// A written design rule of the active project (mockup row 9).
+    Rule,
 }
 
 impl CommandSource {
@@ -129,6 +138,7 @@ impl CommandSource {
             Self::Net => 2,
             Self::Sheet => 3,
             Self::File => 4,
+            Self::Rule => 5,
         }
     }
 
@@ -141,6 +151,7 @@ impl CommandSource {
             Self::Net => ids::OVERLAY_PALETTE_GROUP_NETS,
             Self::Sheet => ids::OVERLAY_PALETTE_GROUP_SHEETS,
             Self::File => ids::OVERLAY_PALETTE_GROUP_FILES,
+            Self::Rule => ids::OVERLAY_PALETTE_GROUP_RULES,
         }
     }
 }
@@ -213,6 +224,13 @@ pub enum CommandAction {
         path: PathBuf,
         placement: Option<signex_types::schematic::InstancePath>,
         select: Option<signex_types::schematic::SelectedItem>,
+    },
+    /// Open `project`'s Rules tab on `domain` with written rule `rule`
+    /// selected, as the DRC panel's Rule link does.
+    OpenRule {
+        project: super::state::ProjectId,
+        domain: signex_drc_dsl::table::catalog::Domain,
+        rule: String,
     },
 }
 
@@ -514,6 +532,9 @@ pub fn build_catalog(app: &super::Signex) -> Vec<CommandEntry> {
         }
     }
 
+    // 4. Rules — the active project's written design rules (mockup row 9).
+    out.extend(app.palette_rule_rows());
+
     out
 }
 
@@ -572,6 +593,7 @@ pub fn rank_results_in(i18n: &I18n, catalog: &[CommandEntry], query: &str) -> Ve
                     CommandSource::Net => 40,
                     CommandSource::Sheet => 30,
                     CommandSource::File => 25,
+                    CommandSource::Rule => 20,
                 };
                 (idx, base)
             })
@@ -601,7 +623,7 @@ fn entry_score(i18n: &I18n, query: &str, entry: &CommandEntry) -> Option<i32> {
         CommandSource::Symbol => 3,
         CommandSource::Net => 2,
         CommandSource::Sheet => 2,
-        CommandSource::File => 1,
+        CommandSource::File | CommandSource::Rule => 1,
     };
     let exact = if is_exact_label(i18n, query, &entry.label) {
         EXACT_LABEL_BONUS

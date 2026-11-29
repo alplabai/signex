@@ -64,6 +64,64 @@ impl canvas::Program<IllustrationMsg> for IllustrationProgram {
     }
 }
 
+/// [`IllustrationProgram`] for a drawing no field row links to: it publishes
+/// nothing, so it can sit in a view of any message type.
+struct InertProgram(IllustrationProgram);
+
+impl<Message> canvas::Program<Message> for InertProgram {
+    type State = ();
+
+    fn draw(
+        &self,
+        state: &(),
+        renderer: &Renderer,
+        theme: &Theme,
+        bounds: Rectangle,
+        cursor: mouse::Cursor,
+    ) -> Vec<canvas::Geometry> {
+        canvas::Program::<IllustrationMsg>::draw(&self.0, state, renderer, theme, bounds, cursor)
+    }
+}
+
+/// The program of `illustration` and the height it is drawn at.
+fn program_of(
+    illustration: Illustration,
+    hover: &IllustrationHover,
+    tokens: &ThemeTokens,
+    text_size: f32,
+) -> (IllustrationProgram, f32) {
+    let metrics = Metrics::new(text_size);
+    let height = metrics.height(illustration.height_in_em());
+    let program = IllustrationProgram {
+        illustration,
+        hover: hover.clone(),
+        palette: Palette::from_tokens(tokens),
+        metrics,
+    };
+    (program, height)
+}
+
+/// A property illustration that no field row links to and that never
+/// publishes a message, laid out as [`property_illustration`] lays it out.
+/// For a drawing with no hover link (a popover's line art), so the caller
+/// needs no message to map it to.
+pub fn inert_illustration<'a, Message: 'a>(
+    illustration: Illustration,
+    tokens: &ThemeTokens,
+    text_size: f32,
+) -> Element<'a, Message> {
+    let (program, height) = program_of(
+        illustration,
+        &IllustrationHover::default(),
+        tokens,
+        text_size,
+    );
+    Canvas::new(InertProgram(program))
+        .width(Length::Fill)
+        .height(Length::Fixed(height))
+        .boxed()
+}
+
 /// A property illustration on a transparent ground, full panel width and
 /// `illustration.height_in_em()` captions tall.
 ///
@@ -79,14 +137,7 @@ pub fn property_illustration<'a>(
     tokens: &ThemeTokens,
     text_size: f32,
 ) -> Element<'a, IllustrationMsg> {
-    let metrics = Metrics::new(text_size);
-    let height = metrics.height(illustration.height_in_em());
-    let program = IllustrationProgram {
-        illustration,
-        hover: hover.clone(),
-        palette: Palette::from_tokens(tokens),
-        metrics,
-    };
+    let (program, height) = program_of(illustration, hover, tokens, text_size);
     Canvas::new(program)
         .width(Length::Fill)
         .height(Length::Fixed(height))
@@ -137,6 +188,22 @@ mod tests {
                     .update(&mut (), &event, bounds, cursor)
                     .is_none()
             );
+        }
+    }
+
+    /// An inert drawing publishes nothing for a move or a press, whatever
+    /// message type its view speaks.
+    #[test]
+    fn an_inert_drawing_publishes_nothing() {
+        let bounds = Rectangle::new(Point::ORIGIN, iced::Size::new(100.0, 100.0));
+        let inert = InertProgram(program("grid", &IllustrationHover::default()));
+        let position = Point::new(50.0, 70.0);
+        let cursor = mouse::Cursor::Available(position);
+        for event in [
+            canvas::Event::Mouse(mouse::Event::CursorMoved { position }),
+            canvas::Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)),
+        ] {
+            assert!(Program::<u32>::update(&inert, &mut (), &event, bounds, cursor).is_none());
         }
     }
 }

@@ -18,6 +18,8 @@ const SHEET_GLYPH: &[u8] = include_bytes!("../../../../../assets/icons/menu/shee
 const FILE_GLYPH: &[u8] = include_bytes!("../../../../../assets/icons/menu/file.svg");
 /// A net's wave.
 const NET_GLYPH: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 14c2-4 5-5 8-2s6 2 8-2"/></svg>"#;
+/// A design rule: a section mark (the mock's "§").
+const RULE_GLYPH: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5.5c-1-1.5-5-2-6 0s2 3 3 3.5 4 1.5 3 3.5-5 1.5-6 0"/><path d="M9 18.5c1 1.5 5 2 6 0s-2-3-3-3.5"/><path d="M12 8.5c-1-.5-4-1.5-3-3.5"/></svg>"#;
 
 /// The glyph of a row of `source`.
 fn tile_glyph(source: CommandSource) -> &'static [u8] {
@@ -27,6 +29,7 @@ fn tile_glyph(source: CommandSource) -> &'static [u8] {
         CommandSource::Net => NET_GLYPH,
         CommandSource::Sheet => SHEET_GLYPH,
         CommandSource::File => FILE_GLYPH,
+        CommandSource::Rule => RULE_GLYPH,
     }
 }
 
@@ -75,6 +78,7 @@ mod tests {
             CommandSource::Net,
             CommandSource::Sheet,
             CommandSource::File,
+            CommandSource::Rule,
         ];
         for (i, a) in sources.iter().enumerate() {
             for b in &sources[i + 1..] {

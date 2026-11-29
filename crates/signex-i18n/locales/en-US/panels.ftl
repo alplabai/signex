@@ -661,6 +661,9 @@ panels-list-region-window = window
 panels-list-row-nets = Nets
 # Foot of the panel list: where the tool documents went.
 panels-list-foot = Layer Stack, Rules and other tool documents open as tabs, from menus or the command palette.
+# Why a greyed row of the panel list cannot be opened: the panel needs a
+# board, and none is open.
+panels-list-pcb-only = PCB only
 panels-erc-running = Running…
 panels-erc-no-findings-left = No findings left since the last run
 panels-erc-empty-hint = Run ERC to populate project-wide diagnostics
