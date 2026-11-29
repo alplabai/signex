@@ -964,6 +964,13 @@ pub enum PanelMsg {
     SymEditorClearGraphicFill {
         idx: usize,
     },
+    /// Properties panel — mark the placed graphic at `idx` No fill (kept
+    /// unfilled where an unset fill takes the default body fill, #2511) or
+    /// take the mark off. Marking it clears its colour. Dirties.
+    SymEditorSetGraphicNoFill {
+        idx: usize,
+        no_fill: bool,
+    },
     /// Properties panel — edit the active symbol's name (Altium
     /// "Design Item ID"). Affects the SCH Library panel row label
     /// and the on-disk container's `display_name` when the active
@@ -1174,4 +1181,6 @@ pub enum PanelMsg {
     FpSubform(super::FpSubformMsg),
     /// A sketch fix picked in Properties for the sketch in view.
     SketchFix(super::SketchFixMsg),
+    /// The 3D model section of the footprint Properties (#3132).
+    FpModel(super::FpModelMsg),
 }

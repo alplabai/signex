@@ -59,6 +59,7 @@ fn canvas_of<'a>(editor: &'a FootprintDocument, cache: &'a canvas::Cache) -> Foo
         silk_f: &primitive.silk_f,
         silk_b: &primitive.silk_b,
         generated_silk: &primitive.generated.silk,
+        layer_graphics: &[],
         zoom_step: 1.1,
         trackpad_pan: false,
         wheel_mode: Default::default(),

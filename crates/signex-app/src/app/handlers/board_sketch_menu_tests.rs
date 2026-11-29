@@ -1,8 +1,10 @@
 //! #3015: the constraint menu (mockup row 188) through `Signex::update` on
 //! both hosts. Show conflicts is on every constraint's menu, greyed with
-//! "none" outside a conflict and selecting the conflict inside one;
-//! Suppress is greyed with its reason on the row. #3014: a dimension bound
-//! to a parameter reads its name and value on both hosts.
+//! the tooltip "No conflicts" outside a conflict and selecting and framing
+//! the conflict inside one. Suppress acts on a footprint sketch (#2687) and
+//! is greyed with its reason on a board sketch (Caner (2026-11-28): Suppress
+//! enabled per L3+L4, superseding Combo A's greyed rows). #3014: a dimension
+//! bound to a parameter reads its name and value on both hosts.
 
 use iced::Size;
 use signex_sketch::SketchData;
@@ -65,8 +67,11 @@ fn body() -> Body {
         (plain, distance(p1, p2, DimTarget::Literal(4.0))),
         (twin, distance(p1, p2, DimTarget::Literal(4.0))),
     ];
-    data.constraints
-        .extend(kinds.map(|(id, kind)| Constraint { id, kind }));
+    data.constraints.extend(kinds.map(|(id, kind)| Constraint {
+        id,
+        kind,
+        suppressed: false,
+    }));
     Body {
         data,
         bound,
@@ -133,30 +138,77 @@ fn main_window_texts(app: &mut Signex) -> Vec<String> {
         .collect()
 }
 
-/// The open menu's Show conflicts and Suppress rows in the main window.
+/// The open menu's Show conflicts and Suppress rows in the main window,
+/// with no inline hint beside either: a greyed row says why in its tooltip.
 fn assert_menu_shows_both_rows(app: &mut Signex) {
     let texts = main_window_texts(app);
     let shows = |label: &str| texts.iter().any(|t| t == label);
-    for label in ["Show conflicts", "none", "Suppress", "not available yet"] {
+    for label in ["Show conflicts", "Suppress"] {
         assert!(shows(label), "{label:?} not in {texts:#?}");
+    }
+    for hint in ["none", "not available yet"] {
+        assert!(!shows(hint), "{hint:?} drawn on the row: {texts:#?}");
     }
 }
 
+/// The menu row labelled `label`, as the dropdown draws it.
+fn menu_item(
+    state: &FootprintEditorState,
+    sketch: &SketchData,
+    path: &std::path::Path,
+    label: &str,
+) -> signex_widgets::active_bar_dropdown::DropdownItem<crate::library::messages::LibraryMessage> {
+    let i18n = signex_i18n::I18n::en_us_ref();
+    constraint_menu::entries(state, sketch, path.to_path_buf(), i18n)
+        .expect("the menu is open")
+        .into_iter()
+        .find_map(|e| match e {
+            DropdownEntry::Item(item) if item.label == label => Some(item),
+            _ => None,
+        })
+        .unwrap_or_else(|| panic!("{label} is on the menu"))
+}
+
 #[test]
-fn the_footprint_menu_shows_show_conflicts_and_why_suppress_is_off() {
+fn the_footprint_menu_greys_show_conflicts_outside_a_conflict_and_suppress_acts() {
     let (mut app, path, body) = on_footprint();
     open_menu(&mut app, &path, body.plain);
     assert!(footprint_state(&app, &path).sketch_overlay.menu.is_some());
     assert_menu_shows_both_rows(&mut app);
+
+    let sketch = app.document_state.footprint_editors[&path]
+        .primitive()
+        .sketch
+        .clone()
+        .expect("a sketch");
+    let state = footprint_state(&app, &path);
+    let show = menu_item(state, &sketch, &path, "Show conflicts");
+    assert!(show.disabled);
+    assert_eq!(show.tooltip.as_deref(), Some("No conflicts"));
+    let suppress = menu_item(state, &sketch, &path, "Suppress");
+    assert!(!suppress.disabled, "Suppress acts on a footprint sketch");
+    assert!(suppress.on_press.is_some());
 }
 
 #[test]
-fn the_board_sketch_menu_shows_show_conflicts_and_why_suppress_is_off() {
+fn the_board_sketch_menu_greys_show_conflicts_and_says_why_suppress_is_off() {
     let (mut app, _tmp, path, body) = on_board();
     open_menu(&mut app, &path, body.plain);
     let session = app.interaction_state.board_sketch.as_ref().expect("on");
     assert!(session.editor.state.sketch_overlay.menu.is_some());
     assert_menu_shows_both_rows(&mut app);
+
+    let session = app.interaction_state.board_sketch.as_ref().expect("on");
+    let (state, sketch) = (&session.editor.state, session.working_sketch());
+    let show = menu_item(state, &sketch, &path, "Show conflicts");
+    assert!(show.disabled);
+    assert_eq!(show.tooltip.as_deref(), Some("No conflicts"));
+    let suppress = menu_item(state, &sketch, &path, "Suppress");
+    assert!(suppress.disabled, "a board sketch does not store the flag");
+    assert_eq!(
+        suppress.tooltip.as_deref(),
+        Some("A board sketch cannot suppress a constraint yet.")
+    );
 }
 
 /// A rejected value names its conflict; the menu's Show conflicts then
@@ -204,6 +256,7 @@ fn show_conflicts_selects_the_conflict_after_a_rejected_value() {
     let state = footprint_state(&app, &path);
     assert!(state.sketch_overlay.menu.is_none(), "the menu closes");
     assert!(state.selected_sketch.is_some(), "the conflict is selected");
+    assert!(state.sketch_overlay.frame_mm.is_some(), "and framed");
 }
 
 /// #3014: a dimension bound to a parameter reads `pitch` and its value;

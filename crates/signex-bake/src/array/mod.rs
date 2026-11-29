@@ -27,6 +27,8 @@ use signex_sketch::SketchError;
 use signex_sketch::sketch::SketchData;
 use signex_sketch::solver::FullSolveOutput;
 
+use crate::warning::{ArrayLabel, BakeWarning, CountField, PatternLabel, SourceKind, SourceName};
+
 mod instance_at;
 mod kind_switch;
 #[cfg(test)]
@@ -69,35 +71,39 @@ fn source_name(
     sketch: &SketchData,
     solve: &FullSolveOutput,
     source: signex_sketch::id::SketchEntityId,
-) -> String {
+) -> SourceName {
     use signex_sketch::entity::EntityKind;
     use signex_sketch::solver::state::point_xy;
     let Some(entity) = sketch.entities.iter().find(|e| e.id == source) else {
-        return format!("entity {source}");
+        return SourceName::Missing(source);
     };
     let (kind, at) = match entity.kind {
-        EntityKind::Point { .. } => ("point", source),
-        EntityKind::Line { start, .. } => ("line", start),
-        EntityKind::Arc { center, .. } => ("arc", center),
-        EntityKind::Circle { center, .. } => ("circle", center),
+        EntityKind::Point { .. } => (SourceKind::Point, source),
+        EntityKind::Line { start, .. } => (SourceKind::Line, start),
+        EntityKind::Arc { center, .. } => (SourceKind::Arc, center),
+        EntityKind::Circle { center, .. } => (SourceKind::Circle, center),
     };
     match point_xy(at, &solve.result.state, &solve.result.index, sketch) {
-        Some((x, y)) => format!("the {kind} at ({x:.3}, {y:.3}) mm"),
-        None => format!("a {kind}"),
+        Some((x, y)) => SourceName::At {
+            kind,
+            at: signex_types::pcb::Point { x, y },
+        },
+        None => SourceName::Unplaced(kind),
     }
 }
 
 /// The warning for a pattern whose source carries no pad: a footprint
-/// pattern repeats pads only. `what` is "linear array", "pattern", ….
+/// pattern repeats pads only.
 fn not_a_pad(
-    what: &str,
+    pattern: PatternLabel,
     sketch: &SketchData,
     solve: &FullSolveOutput,
     source: signex_sketch::id::SketchEntityId,
-) -> String {
-    let name = source_name(sketch, solve, source);
-    let skipped = what.rsplit(' ').next().unwrap_or(what);
-    format!("{what} of {name}: the source is not a pad — {skipped} skipped")
+) -> BakeWarning {
+    BakeWarning::SourceNotAPad {
+        pattern,
+        name: source_name(sketch, solve, source),
+    }
 }
 
 /// Most pad instances one array may expand to. Array counts come from
@@ -111,25 +117,28 @@ pub const MAX_ARRAY_INSTANCES: usize = 10_000;
 /// warning and returns `false` when it does not, so the caller skips the
 /// array.
 fn within_instance_cap(
-    label: &str,
+    label: ArrayLabel,
     source: signex_sketch::id::SketchEntityId,
     instances: Option<usize>,
-    warnings: &mut Vec<String>,
+    warnings: &mut Vec<BakeWarning>,
 ) -> bool {
     match instances {
         Some(n) if n <= MAX_ARRAY_INSTANCES => true,
         Some(n) => {
-            warnings.push(format!(
-                "{label} array source {source}: {n} instances exceeds the limit of \
-                 {MAX_ARRAY_INSTANCES} — array skipped"
-            ));
+            warnings.push(BakeWarning::ArrayOverCap {
+                label,
+                source,
+                instances: n,
+                limit: MAX_ARRAY_INSTANCES,
+            });
             false
         }
         None => {
-            warnings.push(format!(
-                "{label} array source {source}: instance count overflows, limit is \
-                 {MAX_ARRAY_INSTANCES} instances — array skipped"
-            ));
+            warnings.push(BakeWarning::ArrayCountOverflows {
+                label,
+                source,
+                limit: MAX_ARRAY_INSTANCES,
+            });
             false
         }
     }
@@ -140,18 +149,20 @@ fn within_instance_cap(
 /// bake warning and returns `None` so the caller skips the array, rather
 /// than silently baking `value.round()` of a canonical mm / rad scalar.
 fn eval_count(
-    label: &str,
-    field: &str,
+    label: ArrayLabel,
+    field: CountField,
     source: signex_sketch::id::SketchEntityId,
     ast: &signex_expr::ExprNode,
     ctx: &signex_sketch::expr::eval::EvalContext,
-    warnings: &mut Vec<String>,
+    warnings: &mut Vec<BakeWarning>,
 ) -> Result<Option<i64>, signex_sketch::SketchError> {
     let q = signex_sketch::expr::eval::eval(ast, ctx).map_err(signex_sketch::SketchError::Expr)?;
     if q.unit.family() != signex_expr::UnitFamily::Count {
-        warnings.push(format!(
-            "{label} array source {source}: {field} did not resolve to a plain number — array skipped"
-        ));
+        warnings.push(BakeWarning::ArrayCountNotANumber {
+            label,
+            source,
+            field,
+        });
         return Ok(None);
     }
     Ok(Some(q.value.round() as i64))
@@ -166,7 +177,7 @@ pub fn bake_arrays(
     solve: &FullSolveOutput,
     params_canonical: &HashMap<String, f64>,
     out: &mut Vec<LibPad>,
-    warnings: &mut Vec<String>,
+    warnings: &mut Vec<BakeWarning>,
 ) -> Result<(), SketchError> {
     let params_ast = crate::params::params_ast(sketch, params_canonical);
     for array in &sketch.arrays {

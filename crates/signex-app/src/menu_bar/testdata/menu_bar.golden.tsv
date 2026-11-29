@@ -264,6 +264,7 @@ Tools/---	separator	-	-	-	-	-	-
 Tools/New Part	item	New Part	-	-	ToolsNewPart	00010000	newpart
 Tools/Remove Part	item	Remove Part	-	-	ToolsRemovePart	00010000	removepart
 Tools/---	separator	-	-	-	-	-	-
+Tools/Attach STEP Model…	item	Attach STEP Model…	-	-	FootprintAttachStep	00000010	cmd:footprint_attach_step
 Tools/Document Options...	item	Document Options...	-	-	ToolsDocumentOptions	00000000	libeditor
 Tools/---	separator	-	-	-	-	-	-
 Tools/Passive Network Calculator...	item	Passive Network Calculator...	-	-	OpenPassiveCalculator	11111111	always

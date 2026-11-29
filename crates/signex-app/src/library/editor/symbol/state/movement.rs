@@ -477,6 +477,7 @@ mod tests {
                 stroke_width: 0.15,
                 part_number: part,
                 fill: None,
+                unfilled: false,
             });
         }
         s.designator_pos = Some([0.0, 7.62]);

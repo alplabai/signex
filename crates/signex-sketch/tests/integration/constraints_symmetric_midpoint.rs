@@ -30,6 +30,7 @@ fn symmetric_about_line_zero_mirrored_across_x_axis() {
     let c = Constraint {
         id: ConstraintId::new(),
         kind: ConstraintKind::SymmetricAboutLine { p1, p2, line },
+        suppressed: false,
     };
     let r = residual(&c, &packed.vector, &packed.index, &s.data, &empty_params()).unwrap();
     assert_eq!(r.len(), 2);
@@ -61,6 +62,7 @@ fn symmetric_about_line_nonzero_when_midpoint_off_line() {
     let c = Constraint {
         id: ConstraintId::new(),
         kind: ConstraintKind::SymmetricAboutLine { p1, p2, line },
+        suppressed: false,
     };
     let r = residual(&c, &packed.vector, &packed.index, &s.data, &empty_params()).unwrap();
     // signed perpendicular distance: cross / |d| = (2*0 − 1*1) / 1 = −1
@@ -84,6 +86,7 @@ fn symmetric_about_line_nonzero_when_segment_not_perpendicular() {
     let c = Constraint {
         id: ConstraintId::new(),
         kind: ConstraintKind::SymmetricAboutLine { p1, p2, line },
+        suppressed: false,
     };
     let r = residual(&c, &packed.vector, &packed.index, &s.data, &empty_params()).unwrap();
     assert!(r[0].abs() < 1e-12, "got r[0] = {}", r[0]);
@@ -106,6 +109,7 @@ fn symmetric_about_line_zero_for_45_degree_line() {
     let c = Constraint {
         id: ConstraintId::new(),
         kind: ConstraintKind::SymmetricAboutLine { p1, p2, line },
+        suppressed: false,
     };
     let r = residual(&c, &packed.vector, &packed.index, &s.data, &empty_params()).unwrap();
     assert_eq!(r.len(), 2);
@@ -127,6 +131,7 @@ fn symmetric_about_point_zero_when_centre_is_midpoint() {
     let c = Constraint {
         id: ConstraintId::new(),
         kind: ConstraintKind::SymmetricAboutPoint { p1, p2, center },
+        suppressed: false,
     };
     let r = residual(&c, &packed.vector, &packed.index, &s.data, &empty_params()).unwrap();
     assert_eq!(r.len(), 2);
@@ -147,6 +152,7 @@ fn symmetric_about_point_nonzero_when_centre_off() {
     let c = Constraint {
         id: ConstraintId::new(),
         kind: ConstraintKind::SymmetricAboutPoint { p1, p2, center },
+        suppressed: false,
     };
     let r = residual(&c, &packed.vector, &packed.index, &s.data, &empty_params()).unwrap();
     assert!((r[0] - 1.0).abs() < 1e-12, "got r[0] = {}", r[0]);
@@ -168,6 +174,7 @@ fn midpoint_zero_when_point_at_line_midpoint() {
     let c = Constraint {
         id: ConstraintId::new(),
         kind: ConstraintKind::Midpoint { point, line },
+        suppressed: false,
     };
     let r = residual(&c, &packed.vector, &packed.index, &s.data, &empty_params()).unwrap();
     assert_eq!(r.len(), 2);
@@ -189,6 +196,7 @@ fn midpoint_nonzero_when_point_at_endpoint() {
     let c = Constraint {
         id: ConstraintId::new(),
         kind: ConstraintKind::Midpoint { point, line },
+        suppressed: false,
     };
     let r = residual(&c, &packed.vector, &packed.index, &s.data, &empty_params()).unwrap();
     assert!((r[0] - (-2.0)).abs() < 1e-12, "got r[0] = {}", r[0]);
@@ -225,6 +233,7 @@ fn residual_count_matches_returned_vector_length() {
         let c = Constraint {
             id: ConstraintId::new(),
             kind: kind.clone(),
+            suppressed: false,
         };
         let r = residual(&c, &packed.vector, &packed.index, &s.data, &empty_params()).unwrap();
         assert_eq!(

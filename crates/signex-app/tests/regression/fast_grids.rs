@@ -198,12 +198,12 @@ fn prefs_saved_before_the_fast_grid_setting_load_the_defaults() {
     // Arrange: a prefs file from before #1672, with no fast-grid keys.
     let _serial = crate::preferences_prefs_recovery::serial();
     let _guard = crate::preferences_prefs_recovery::PrefsPathGuard::capture();
-    let path = signex_app::fonts::prefs_file_path();
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent).expect("create the shared config directory");
-    }
-    std::fs::write(&path, br#"{"grid_size_mm": 2.54, "zoom_step_percent": 20}"#)
-        .expect("seed an old prefs file");
+    // Under the app's prefs lock: a test outside `serial` that writes a
+    // setting just then must not put its older copy back over the seed.
+    signex_app::fonts::replace_prefs_file_for_test(Some(
+        br#"{"grid_size_mm": 2.54, "zoom_step_percent": 20}"#,
+    ))
+    .expect("seed an old prefs file");
 
     // Act
     let (app, _t) = Signex::new();

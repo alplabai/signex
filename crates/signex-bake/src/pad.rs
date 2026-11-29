@@ -60,15 +60,16 @@ use signex_types::pcb_pad_shape::trapezoid_corners;
 
 use crate::eval_util::{eval_length, opt_eval_length, parse_in, strip_eq_prefix};
 use crate::layer_label::layer_id;
+use crate::warning::BakeWarning;
 
-/// Bake every entity tagged with [`PadAttr`] into a [`LibPad`]. Adds
-/// human-readable warnings to `warnings` for v0.14+ features.
+/// Bake every entity tagged with [`PadAttr`] into a [`LibPad`]. Adds a
+/// warning to `warnings` for what a pad ignores or falls back on.
 pub fn bake_pads(
     sketch: &SketchData,
     solve: &FullSolveOutput,
     params_canonical: &HashMap<String, f64>,
     out: &mut Vec<LibPad>,
-    warnings: &mut Vec<String>,
+    warnings: &mut Vec<BakeWarning>,
 ) -> Result<(), SketchError> {
     // Build the params AST and its EvalContext once; every direct
     // (non-array) pad bake shares it, with no array_index.
@@ -158,7 +159,7 @@ pub(crate) fn bake_one_pad(
     extra_pad_number: Option<String>,
     sketch: &SketchData,
     solve: &FullSolveOutput,
-    warnings: &mut Vec<String>,
+    warnings: &mut Vec<BakeWarning>,
 ) -> Result<LibPad, SketchError> {
     // Look up the sketch point.
     let (px, py) = point_xy(
@@ -191,10 +192,9 @@ pub(crate) fn bake_one_pad(
     // Fiducials never get paste; ignore any authored paste expression.
     let paste_margin = if is_fiducial {
         if pad_attr.paste_margin_expr.is_some() {
-            warnings.push(format!(
-                "pad {}: paste_margin_expr ignored on Fiducial (no paste applied)",
-                pad_number
-            ));
+            warnings.push(BakeWarning::FiducialPasteIgnored {
+                pad: pad_number.clone(),
+            });
         }
         None
     } else {
@@ -209,18 +209,16 @@ pub(crate) fn bake_one_pad(
         None => None,
     };
     if is_fiducial && drill.is_some() {
-        warnings.push(format!(
-            "pad {}: drill ignored on Fiducial (vision marker has no hole)",
-            pad_number
-        ));
+        warnings.push(BakeWarning::FiducialDrillIgnored {
+            pad: pad_number.clone(),
+        });
     }
 
     let shape = if is_fiducial {
         if !matches!(pad_attr.shape, PadShape::Round) {
-            warnings.push(format!(
-                "pad {}: Fiducial shape forced to Round",
-                pad_number
-            ));
+            warnings.push(BakeWarning::FiducialShapeForced {
+                pad: pad_number.clone(),
+            });
         }
         LibPadShape::Round
     } else {
@@ -239,14 +237,12 @@ pub(crate) fn bake_one_pad(
     // Warn on paste-aperture patterns we don't bake yet.
     match &pad_attr.paste_apertures {
         PasteAperturePattern::Single => {}
-        PasteAperturePattern::Grid { .. } => warnings.push(format!(
-            "pad {}: PasteAperturePattern::Grid ignored (not supported yet) — falling back to Single aperture",
-            pad_number
-        )),
-        PasteAperturePattern::Custom { .. } => warnings.push(format!(
-            "pad {}: PasteAperturePattern::Custom ignored (not supported yet) — falling back to Single aperture",
-            pad_number
-        )),
+        PasteAperturePattern::Grid { .. } => warnings.push(BakeWarning::PasteGridIgnored {
+            pad: pad_number.clone(),
+        }),
+        PasteAperturePattern::Custom { .. } => warnings.push(BakeWarning::PasteCustomIgnored {
+            pad: pad_number.clone(),
+        }),
     }
 
     let layers = if is_fiducial {
@@ -305,14 +301,17 @@ fn warn_trapezoid_without_copper(
     shape: &LibPadShape,
     size: [f64; 2],
     pad_number: &str,
-    warnings: &mut Vec<String>,
+    warnings: &mut Vec<BakeWarning>,
 ) {
     let LibPadShape::Trapezoid { delta } = shape else {
         return;
     };
     let size = Point::new(size[0], size[1]);
     if let Err(fault) = trapezoid_corners(size, Point::new(delta[0], delta[1])) {
-        warnings.push(format!("pad {pad_number}: {fault}"));
+        warnings.push(BakeWarning::TrapezoidNoCopper {
+            pad: pad_number.to_owned(),
+            fault,
+        });
     }
 }
 
@@ -341,7 +340,7 @@ fn rotation_deg(expr: &Option<String>, ctx: &EvalContext) -> Result<f64, SketchE
 // Helpers — kind / shape / layer mapping
 // ─────────────────────────────────────────────────────────────────────
 
-fn lib_kind(k: PadKind, _warnings: &mut Vec<String>, _pad_number: &str) -> LibPadKind {
+fn lib_kind(k: PadKind, _warnings: &mut Vec<BakeWarning>, _pad_number: &str) -> LibPadKind {
     match k {
         PadKind::Smd => LibPadKind::Smd,
         PadKind::Tht => LibPadKind::Tht,
@@ -427,7 +426,7 @@ fn derive_layers(kind: PadKind, side: PadSide) -> Vec<LayerId> {
 fn bake_shape(
     s: &PadShape,
     ctx: &EvalContext,
-    warnings: &mut Vec<String>,
+    warnings: &mut Vec<BakeWarning>,
     pad_number: &str,
     sketch: &SketchData,
     solve: &FullSolveOutput,
@@ -490,10 +489,9 @@ fn bake_shape(
             let seed = match source.first() {
                 Some(id) => *id,
                 None => {
-                    warnings.push(format!(
-                        "pad {}: Custom::SketchProfile.source is empty; falling back to Rect",
-                        pad_number
-                    ));
+                    warnings.push(BakeWarning::CustomProfileEmpty {
+                        pad: pad_number.to_owned(),
+                    });
                     return Ok(LibPadShape::Rect);
                 }
             };
@@ -505,11 +503,11 @@ fn bake_shape(
                         .collect();
                     LibPadShape::Custom(LibPolygon { points: local_pts })
                 }
-                Err(e) => {
-                    warnings.push(format!(
-                        "pad {}: Custom::SketchProfile trace failed ({e:?}); falling back to Rect",
-                        pad_number
-                    ));
+                Err(error) => {
+                    warnings.push(BakeWarning::CustomProfileTraceFailed {
+                        pad: pad_number.to_owned(),
+                        error,
+                    });
                     LibPadShape::Rect
                 }
             }

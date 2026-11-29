@@ -33,6 +33,11 @@ impl Signex {
             InputMsg::FootprintCourtyardOutlineRequested => self.update_active_footprint_editor(
                 crate::library::messages::FootprintEditorMsg::RecomputeCourtyardOutline,
             ),
+            InputMsg::FootprintStepAttachRequested => self.update_active_footprint_editor(
+                crate::library::messages::FootprintEditorMsg::StepModel(
+                    crate::library::editor::footprint::step_attach::StepModelMsg::AttachRequested,
+                ),
+            ),
         }
     }
 

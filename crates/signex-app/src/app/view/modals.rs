@@ -12,8 +12,8 @@ use iced::{Point, Rectangle, Size};
 use signex_i18n::{Arg, UserText, ids, t};
 use signex_types::coord::Unit;
 use signex_types::schematic::{
-    Point as SheetPoint, SchematicDefaults, SchematicSheet, SelectedItem, SelectedKind, Symbol,
-    SymbolPrimitive, arc_polyline, lower_placed_symbol,
+    PinMark, Point as SheetPoint, SchematicDefaults, SchematicSheet, SelectedItem, SelectedKind,
+    Symbol, SymbolPrimitive, arc_polyline, lower_placed_symbol,
 };
 use signex_widgets::LengthFormat;
 use signex_widgets::property_illustration::{
@@ -347,6 +347,13 @@ fn symbol_art(sheet: &SchematicSheet, symbol: &Symbol, name: Option<String>, out
                 start, mid, end, ..
             } => path(arc_polyline(*start, *mid, *end), false),
             SymbolPrimitive::Pin { tip, body, .. } => path(vec![*tip, *body], false),
+            SymbolPrimitive::PinMark { mark, .. } => match mark {
+                PinMark::Bubble { center, radius } => Art::Circle {
+                    center: *center,
+                    radius: *radius,
+                },
+                PinMark::ClockWedge { points } => path(points.to_vec(), false),
+            },
             SymbolPrimitive::Text { .. } => continue,
         });
     }

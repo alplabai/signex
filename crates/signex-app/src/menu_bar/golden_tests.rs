@@ -468,6 +468,8 @@ const COMMAND_ROW_NAMES: &[(&str, &str)] = &[
     // #2248 / #1269: fixture names only.
     ("assign_footprints", "AssignFootprints"),
     ("repair_pin_junctions", "RepairPinJunctions"),
+    // #3132: fixture name only.
+    ("footprint_attach_step", "FootprintAttachStep"),
     ("open_net_inspector", "OpenNetInspector"),
     // #1308: fixture name only.
     ("open_compiled_design", "OpenCompiledDesign"),

@@ -154,3 +154,58 @@ fn a_control_character_in_a_second_symbol_names_that_symbol() {
         .collect();
     assert_eq!(named, vec![("SECOND", "9", "name", '\u{7f}')]);
 }
+
+/// `text` with every pin table line ending written as CRLF.
+fn crlf_pin_table(text: &str) -> String {
+    let start = text.find("pins_tsv = '''").expect("a pin table");
+    let end = start + text[start..].find("\n'''").expect("its closer") + 1;
+    let body = text[start..end].replace('\n', "\r\n");
+    format!("{}{body}{}", &text[..start], &text[end..])
+}
+
+#[test]
+fn a_crlf_pin_table_opens_unrepaired_both_ways_and_saves_with_lf() {
+    let text = file_with_pin("IN", "").to_toml_string().expect("serialise");
+    let crlf = crlf_pin_table(&text);
+    assert!(crlf.contains("\t1\r\n"), "a row's last cell ends at a CRLF");
+    let clean = SymbolFile::from_bytes(text.as_bytes()).expect("strict read");
+    let strict = SymbolFile::from_bytes(crlf.as_bytes()).expect("a strict read takes CRLF");
+    assert_eq!(strict, clean);
+    let (file, repairs) = SymbolFile::from_bytes_repairing(crlf.as_bytes()).expect("opens");
+    assert!(
+        repairs.is_empty(),
+        "a line ending is not a repair: {repairs:?}"
+    );
+    assert_eq!(file, clean, "no pin holds a CR");
+    assert_eq!(file.to_toml_string().expect("save"), text, "saved with LF");
+}
+
+#[test]
+fn in_a_crlf_table_a_lone_cr_and_another_control_character_are_repaired() {
+    let text = file_with_pin("IN", "").to_toml_string().expect("serialise");
+    for (cell, character) in [("I\rN", '\r'), ("I\u{1}N", '\u{1}')] {
+        let broken = crlf_pin_table(&text).replacen("\tIN\t", &format!("\t{cell}\t"), 1);
+        let (file, repairs) = SymbolFile::from_bytes_repairing(broken.as_bytes()).expect("opens");
+        let named: Vec<_> = repairs
+            .iter()
+            .map(|r| (r.pin.as_str(), r.column, r.character))
+            .collect();
+        assert_eq!(named, vec![("7", "name", character)], "only {cell:?}");
+        assert_eq!(file.symbols[0].pins[1].name, "IN");
+        assert!(
+            SymbolFile::from_bytes(broken.as_bytes()).is_err(),
+            "strict read refuses"
+        );
+    }
+}
+
+#[test]
+fn a_cell_that_closes_the_table_once_stripped_is_a_parse_error_not_a_repair() {
+    let text = file_with_pin("AB", "").to_toml_string().expect("serialise");
+    let broken = text.replacen("\tAB\t", "\tA''\0'B\t", 1);
+    assert_ne!(broken, text, "the fixture edit applied");
+    assert!(matches!(
+        SymbolFile::from_bytes_repairing(broken.as_bytes()),
+        Err(SymbolFileError::TomlDeserialize(_))
+    ));
+}

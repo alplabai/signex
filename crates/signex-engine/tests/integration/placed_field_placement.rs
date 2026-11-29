@@ -20,6 +20,7 @@ fn block(half_w: f64, half_h: f64) -> LibSymbol {
             width: 0.0,
             fill: FillType::None,
         },
+        authored_fill: None,
     });
     lib
 }

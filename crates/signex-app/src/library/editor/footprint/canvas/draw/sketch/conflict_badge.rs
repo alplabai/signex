@@ -98,6 +98,7 @@ mod tests {
             editing: false,
             invalid: false,
             reference: false,
+            suppressed: false,
             span: None,
         }
     }
@@ -113,7 +114,14 @@ mod tests {
         );
         let glyphs = vec![
             glyph(quiet, value(), 0.0),
-            glyph(mark, GlyphFace::Mark { text: "H" }, 50.0),
+            glyph(
+                mark,
+                GlyphFace::Mark {
+                    text: "H",
+                    suppressed: false,
+                },
+                50.0,
+            ),
             glyph(clash, value(), 100.0),
         ];
         let anchor = |set: &[ConstraintId]| {

@@ -286,34 +286,27 @@ impl FootprintCanvas<'_> {
         // each hit in/out; Shift unions; no modifier replaces.
         let cmd = cstate.current_modifiers.command();
         let shift = cstate.current_modifiers.shift();
-        let combined: Vec<usize> = if cmd || shift {
-            let mut acc: Vec<usize> = self.state.selected_pad.into_iter().collect();
-            acc.extend(self.state.selected_pads_extra.iter().copied());
-            if cmd {
-                for h in &hits {
-                    if let Some(p) = acc.iter().position(|i| i == h) {
-                        acc.remove(p);
-                    } else {
-                        acc.push(*h);
-                    }
-                }
-            } else {
-                for h in &hits {
-                    if !acc.contains(h) {
-                        acc.push(*h);
-                    }
-                }
-            }
-            acc
+        let mut pads: Vec<usize> = self.state.selected_pad.into_iter().collect();
+        pads.extend(self.state.selected_pads_extra.iter().copied());
+        let combined = combine_box_hits(pads, hits, cmd, shift);
+        // #3133: the graphics on other layers the box takes, combined the
+        // same way. A footprint with none keeps the plain pad selection.
+        let layer_hits = self.layer_graphics_in_box(mode, (x0, y0, x1, y1));
+        let msg = if layer_hits.is_empty() && self.state.selected_layer_graphics.is_empty() {
+            FootprintEditorMsg::SelectPads(combined)
         } else {
-            hits
+            let selected = self.state.selected_layer_graphics.clone();
+            FootprintEditorMsg::SelectBoxed {
+                pads: combined,
+                layer_graphics: combine_box_hits(selected, layer_hits, cmd, shift),
+            }
         };
         self.cache.clear();
         Some(canvas::Action::publish(LibraryMessage::EditorEvent {
             library_path: self.address.library_path.clone(),
             table: self.address.table.clone(),
             row_id: self.address.row_id,
-            msg: EditorMsg::Footprint(FootprintEditorMsg::SelectPads(combined)),
+            msg: EditorMsg::Footprint(msg),
         }))
     }
 
@@ -546,4 +539,27 @@ impl FootprintCanvas<'_> {
         }
         None
     }
+}
+
+/// A box selection's `hits` against the `selected` entries: Ctrl toggles
+/// each hit in or out, Shift adds them, no modifier replaces.
+fn combine_box_hits(
+    mut selected: Vec<usize>,
+    hits: Vec<usize>,
+    cmd: bool,
+    shift: bool,
+) -> Vec<usize> {
+    if !cmd && !shift {
+        return hits;
+    }
+    for h in hits {
+        match selected.iter().position(|i| *i == h) {
+            Some(p) if cmd => {
+                selected.remove(p);
+            }
+            Some(_) => {}
+            None => selected.push(h),
+        }
+    }
+    selected
 }

@@ -76,8 +76,11 @@ fn angle_sketch(model_deg: f64) -> AngleSketch {
             },
         ),
     ];
-    data.constraints
-        .extend(kinds.map(|(id, kind)| Constraint { id, kind }));
+    data.constraints.extend(kinds.map(|(id, kind)| Constraint {
+        id,
+        kind,
+        suppressed: false,
+    }));
     AngleSketch {
         data,
         arm_end,
@@ -501,4 +504,100 @@ fn make_parameter_on_a_footprint_angle_is_unchanged() {
         angle_target(&made, sketch.angle),
         DimTarget::Expr("angle_1".into())
     );
+}
+
+/// The label the board sketch draws for constraint `id`: the footprint
+/// sketch's own label code (#3014).
+fn board_label(app: &Signex, id: ConstraintId) -> String {
+    use crate::library::editor::footprint::sketch_mode::value_edit::dimension_label_text;
+    let session = app.interaction_state.board_sketch.as_ref().expect("on");
+    let state = &session.editor.state;
+    let data = session.working_sketch();
+    let kind = &data
+        .constraints
+        .iter()
+        .find(|c| c.id == id)
+        .expect("the dimension")
+        .kind;
+    let shown = state.shown_constraint(kind);
+    let params = resolved_params(&data, state);
+    dimension_label_text(&shown, &data, &params, &state.canvas_text).expect("a label")
+}
+
+/// #3014 (Caner, 2026-11-28): on a board, an unbound dimension reads its
+/// value and a bound one `name · value`; the name is renamed from the
+/// Parameters table and the label follows.
+#[test]
+fn a_board_dimension_reads_name_and_value_once_bound() {
+    let (mut app, _tmp, path, sketch) = on_board(-30.0);
+    let (_, value) = reads(&app, sketch.angle);
+    assert_eq!(board_label(&app, sketch.angle), value, "unbound: the value");
+
+    make_parameter(&mut app, &path, sketch.angle);
+    // The canvas words (the degree sign among them) are rendered on the
+    // first editor message, so the value is read again once one has run;
+    // the number itself is unchanged by the binding.
+    let unbound = value;
+    let (_, value) = reads(&app, sketch.angle);
+    assert!(
+        value.starts_with(unbound.trim_end_matches('°')),
+        "binding keeps the number: {unbound} -> {value}"
+    );
+    assert_eq!(
+        board_label(&app, sketch.angle),
+        format!("angle_1 · {value}"),
+        "the name the board shows, not the stored -angle_1"
+    );
+
+    let table =
+        |app: &mut Signex, msg| sketch_edit(app, &path, FootprintEditorMsg::SketchParameters(msg));
+    // Making the parameter opened the table on its row; a toggle would close
+    // it, so it is toggled only if closed.
+    let table_open = |app: &Signex| {
+        let session = app.interaction_state.board_sketch.as_ref().expect("on");
+        session.editor.state.parameters_table.is_some()
+    };
+    if !table_open(&app) {
+        table(&mut app, SketchParametersMsg::TableToggled);
+    }
+    assert!(
+        table_open(&app),
+        "the Parameters table is open for the rename"
+    );
+    table(
+        &mut app,
+        SketchParametersMsg::RenameStarted {
+            name: "angle_1".into(),
+        },
+    );
+    table(
+        &mut app,
+        SketchParametersMsg::RenameDraftChanged("tilt".into()),
+    );
+    table(&mut app, SketchParametersMsg::RenameSubmitted);
+    assert_eq!(board_label(&app, sketch.angle), format!("tilt · {value}"));
+}
+
+/// #3014: a click on a bound board value still edits it in place, from the
+/// name it shows; Esc leaves the binding as it was.
+#[test]
+fn a_bound_board_value_edits_in_place_from_its_name() {
+    let (mut app, _tmp, path, sketch) = on_board(-30.0);
+    make_parameter(&mut app, &path, sketch.angle);
+    let canvas =
+        |app: &mut Signex, msg| sketch_edit(app, &path, FootprintEditorMsg::SketchCanvas(msg));
+    canvas(
+        &mut app,
+        SketchCanvasMsg::ValueEditOpened(ValueTarget::Constraint(sketch.angle)),
+    );
+    let session = app.interaction_state.board_sketch.as_ref().expect("on");
+    let edit = session.editor.state.sketch_overlay.value_edit.as_ref();
+    assert_eq!(edit.map(|e| e.buffer.as_str()), Some("angle_1"));
+
+    canvas(&mut app, SketchCanvasMsg::ValueEditCancelled);
+    assert_eq!(
+        angle_target(&board_sketch_data(&app), sketch.angle),
+        DimTarget::Expr("-angle_1".into())
+    );
+    assert!(board_label(&app, sketch.angle).starts_with("angle_1 · "));
 }

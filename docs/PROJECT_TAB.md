@@ -391,7 +391,11 @@ before a compile. Code: `crates/signex-app/src/app/variant_part_edit/`.
   which, from which distributor and when. An alternate approved only as
   Conditional or Disqualified shows that beside its MPN. For a picked
   alternate the compare strip adds a fourth cell, Stock and lifecycle, with
-  the same tooltips. Same
+  the same tooltips. Each cell stays on one line inside its column, cut
+  with an ellipsis, and shows its whole text on hover; the columns sit
+  `SP.m` apart, MPN and manufacturer share what the fixed value,
+  footprint, stock and lifecycle columns leave, stock reads right-aligned,
+  and the captions use the same widths (#3138). Same
   footprint only hides the rest. The compare strip of the picked row: pins
   (numbers and names), footprint, and what the variant gets: the part
   number, and the value and footprint where they differ from the placed
@@ -418,7 +422,10 @@ before a compile. Code: `crates/signex-app/src/app/variant_part_edit/`.
   part is `SetVariantPartParameters` or `SetVariantPartParameter`, every
   channel's copy `SetVariantPartsParameters`. Each is one step of the General
   history. A refusal keeps the card open with its reason; Esc and a click
-  outside cancel.
+  outside cancel. After an Apply, Messages names the part the variant now
+  uses by its part number ("R1 uses ERJ-2RKF1002X in Variant 1."); a row
+  without one by its value and the row's internal number ("R1 uses 10k (row
+  RES-0402-10K) in Variant 1."), else by its value alone, else as "the alternate part" (#3139).
 - **Canvas marks.** In the active variant a part with an alternate draws a
   small `alt` tag by its designator, and a part with a value of its own a
   `Δ` by its value; the value itself draws in the accent (the theme's

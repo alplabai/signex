@@ -53,9 +53,9 @@ pub struct PackedState {
 /// the state vector; their coordinates are read directly from the
 /// [`Entity`] at residual time so the solver cannot move them.
 pub fn pack(sketch: &SketchData) -> PackedState {
+    // A suppressed Fixed holds nothing (#2687).
     let fixed: HashSet<SketchEntityId> = sketch
-        .constraints
-        .iter()
+        .driving_constraints()
         .filter_map(|c| match c.kind {
             ConstraintKind::Fixed { point } => Some(point),
             _ => None,
@@ -602,6 +602,7 @@ mod tests {
             let c = Constraint {
                 id: ConstraintId::new(),
                 kind: kind.clone(),
+                suppressed: false,
             };
             let at = |state: &[f64]| residual(&c, state, &index, &f.sketch, &params);
             let base = at(&state).unwrap_or_else(|e| panic!("{kind:?}: {e:?}"));
@@ -648,6 +649,7 @@ mod tests {
                 p1: shared_start,
                 p2: other,
             },
+            suppressed: false,
         });
 
         let packed = pack(&f.sketch);
@@ -698,6 +700,7 @@ mod tests {
                 p1: c_end,
                 p2: other,
             },
+            suppressed: false,
         });
 
         let packed = pack(&f.sketch);

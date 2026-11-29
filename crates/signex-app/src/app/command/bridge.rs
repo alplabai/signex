@@ -213,6 +213,7 @@ pub(super) fn resolve(command: &AppCommandId, args: &CommandArgs) -> Option<Mess
         "footprint_recompute_courtyard_outline" => {
             Message::Input(InputMsg::FootprintCourtyardOutlineRequested)
         }
+        "footprint_attach_step" => Message::Input(InputMsg::FootprintStepAttachRequested),
         "footprint_mode_view_3d" => {
             Message::Input(InputMsg::FootprintModeShortcut(EditorMode::View3d))
         }
@@ -1147,6 +1148,18 @@ mod tests {
         assert!(matches!(
             core_to_message(&command, &CommandArgs::none()),
             Some(Message::Input(InputMsg::FootprintCourtyardOutlineRequested))
+        ));
+    }
+
+    /// #3132: Tools ▸ Attach STEP Model… reaches the footprint editor's STEP
+    /// file dialog.
+    #[test]
+    fn attach_step_command_resolves_to_the_footprint_message() {
+        let command = AppCommandId::new("footprint_attach_step").expect("a catalog id is valid");
+        assert!(is_dispatchable(&command));
+        assert!(matches!(
+            core_to_message(&command, &CommandArgs::none()),
+            Some(Message::Input(InputMsg::FootprintStepAttachRequested))
         ));
     }
 

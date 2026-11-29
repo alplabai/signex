@@ -125,11 +125,11 @@ setup (pins other than the template's stay). Filters are not saved.
 | Group line click | `GroupToggled` | open or close by path |
 | "+ Group", chip arrow, chip ✕ | `GroupAdded` / `GroupFlipped` / `GroupRemoved` | the setup's group levels |
 | Columns picker | `ColumnShown` / `ColumnMoved` / `ResetPressed` | show, hide, ↑ ↓ (a visible column swaps with the next visible one of its kind, a hidden one with the next hidden one), Reset to category default |
-| Filter popover | `RangeFilter`, `BoundPrefixPicked`, `RangeTargetPicked`, `InStockToggled` | a new range filter starts on Any prefix and a min-to-max one on Covers |
+| Filter popover | `RangeFilter`, `BoundPrefixPicked`, `RangeTargetPicked`, `InStockToggled` | a new range filter starts on Any prefix and a min-to-max one on Covers; a bound is the editors' joined measurement slot, its prefix menu (`unit_menu::filter_prefix_menu`, Any prefix first) opened by `RangeFilter(PrefixMenuOpened)` (#2573) |
 | Row press, right press, double-click | `ComponentsPanelRowPressed` / `RowRightClicked` / `ComponentsPanelPlace` | select and arm a drag, the row menu, place |
 | Hover Place (first column) | `ComponentsPanelPlace` | place |
 | Previews switch | `ComponentsPanelRowStylePicked` | thumbnail column and taller rows, saved as a preference |
-| Esc with a popover open | `PopoverDismissed` | closes the popover before anything else Esc does in the panel (`dispatch/escape.rs`) while the panel is shown (in front in the dock, or the detached window the key was typed in, #3236); not from a detached modal's window, nor while a dialog takes the Esc |
+| Esc with a popover open | `PopoverDismissed` | closes the popover before anything else Esc does in the panel (`dispatch/escape.rs`) while the panel is shown (in front in the dock, or the detached window the key was typed in, #3236); not from a detached modal's window, nor while a dialog takes the Esc. A bound's open prefix menu closes first (`RangeFilter(PrefixMenuDismissed)`) |
 | Details star | `PinToggled` | pin for the part's category |
 
 Not built yet (#3199): dragging a header to reorder it or onto the group

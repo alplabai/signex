@@ -174,6 +174,8 @@ panels-history-diff-failed = Differences could not be read: { $reason }
 # Lines added and removed; each count is a whole number.
 panels-history-diff-counts = +{ $added } −{ $removed }
 panels-history-diff-binary = Not a text file, so there are no lines to compare.
+# A footprint file whose change is inside a 3D model's data only (#3109).
+panels-history-diff-inside-model-data = The change is inside 3D model data; the lines are shown as stored.
 panels-history-diff-no-lines = This commit changed no lines of this file.
 # $count is how many lines of the differences are listed.
 panels-history-diff-truncated = Only the first { $count } lines are shown.

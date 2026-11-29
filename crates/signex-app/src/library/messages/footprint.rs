@@ -87,6 +87,17 @@ pub enum FootprintEditorMsg {
     /// v0.18.18 — delete the selected silk-front graphic.
     DeleteSilkF,
 
+    /// A click picked these `layer_graphics` entries (#3133); empty clears.
+    /// Replaces the pad and silk selection.
+    SelectLayerGraphics(Vec<usize>),
+
+    /// A box selection's result (#3133): the pads and the `layer_graphics`
+    /// entries it took, each list as `SelectPads` takes its own.
+    SelectBoxed {
+        pads: Vec<usize>,
+        layer_graphics: Vec<usize>,
+    },
+
     /// v0.18.14 — Selection Filter pill toggle from the unified
     /// active bar. Mirrors the panel-side
     /// `PanelMsg::FpEditorToggleSelectionFilter` but flows through
@@ -677,4 +688,8 @@ pub enum FootprintEditorMsg {
     /// OK on the Mirror card: mirror the objects about the line, one undo
     /// step on either host.
     SketchMirrorApplied(crate::library::editor::footprint::sketch_mode::mirror_card::MirrorRequest),
+    /// The footprint's STEP model (#3132): Attach STEP… on the Body 3D pane
+    /// and Tools ▸ Attach STEP Model…, the file pick and read, and Remove.
+    /// Answered by the host before the router.
+    StepModel(crate::library::editor::footprint::step_attach::StepModelMsg),
 }

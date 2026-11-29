@@ -6,7 +6,9 @@ use iced::widget::canvas::{self, Path, Stroke};
 use iced::{Color, Point};
 
 use super::super::{FootprintCanvas, FootprintCanvasState};
-use super::layers::{LayerInput, draw_courtyard, draw_pads, draw_silk};
+use super::layers::{
+    LayerGraphicsView, LayerInput, draw_courtyard, draw_layer_graphics, draw_pads, draw_silk,
+};
 use super::pad::PadLabels;
 use super::silk::draw_silk_graphics;
 use crate::library::editor::footprint::layers::FpLayer;
@@ -29,13 +31,19 @@ impl FootprintCanvas<'_> {
         }
     }
 
-    /// Silk-front + silk-back graphics.
+    /// The graphics on other board layers (#3133), then silk-front +
+    /// silk-back graphics.
     pub(in crate::library::editor::footprint::canvas) fn draw_silk_layers(
         &self,
         frame: &mut canvas::Frame,
         cstate: &FootprintCanvasState,
     ) {
         let input = self.layer_input();
+        let view = LayerGraphicsView {
+            hidden: &self.state.hidden_layer_ids,
+            selected: &self.state.selected_layer_graphics,
+        };
+        draw_layer_graphics(frame, cstate, self.layer_graphics, view, input.palette);
         draw_silk(frame, cstate, &input);
         if input.visibility.get(FpLayer::FSilks) {
             draw_silk_graphics(

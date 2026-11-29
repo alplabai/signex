@@ -17,6 +17,7 @@ fn dual_lib() -> LibSymbol {
             width: 0.0,
             fill: FillType::default(),
         },
+        authored_fill: None,
     };
     LibSymbol {
         id: LIB.into(),

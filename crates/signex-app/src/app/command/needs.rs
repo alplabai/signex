@@ -670,6 +670,8 @@ pub(crate) fn needs(command: &AppCommandId) -> Option<Needs> {
             Needs::FitTarget
         }
         "cycle_snap_grid_forward" | "open_grid_picker" => Needs::FootprintEditor,
+        // #3132: the STEP file dialog of the footprint being edited.
+        "footprint_attach_step" => Needs::FootprintEditor,
         // #2838: the symbol editor's shapes, on the open symbol named.
         "symbol_draw_elliptical_arc"
         | "symbol_draw_bezier"

@@ -630,6 +630,10 @@ flip_selection	split_core_command	the core command after the router	core	active 
 footprint_align_pads	operand_handler	run_operands: named document	core	origin	handler
 footprint_align_pads	refusal_needs_operands	needs_operands_reason	gui	none	routing
 footprint_align_pads	headless_missing_operand	needs `document`	core	none	routing
+footprint_attach_step	bridge	Input(FootprintStepAttachRequested)	gui	active document	handler
+footprint_attach_step	in_window_rewrite	document_window	gui	window	routing
+footprint_attach_step	refusal_needs	FootprintEditor	gui	active document	routing
+footprint_attach_step	headless_refusal	headless_refusal	gui	none	routing
 footprint_mode_pads	bridge	Input(FootprintModeShortcut(Normal))	gui	active document	handler
 footprint_mode_pads	in_window_rewrite	document_window	gui	window	routing
 footprint_mode_pads	headless_refusal	headless_refusal	gui	none	routing

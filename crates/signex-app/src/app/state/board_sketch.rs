@@ -138,7 +138,9 @@ impl BoardSketchSession {
         self.preview = bake.as_ref().map(|bake| match bake {
             Some(Ok(bake)) => BoardBakePreview::Writes(bake_rows(bake)),
             Some(Err(error)) => BoardBakePreview::Refused(BoardBakeRefusal {
-                reason: Some(error.to_string()),
+                reason: Some(
+                    crate::library::editor::footprint::sketch_warning::board_refusal_text(error),
+                ),
                 place: error.place(),
                 gap: matches!(error, BoardBakeError::OpenProfile { .. })
                     .then(|| editor.state.gap_offer(sketch))

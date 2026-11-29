@@ -425,3 +425,62 @@ fn snapshot_entries<'s>(
     }
     Ok(entries)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The repo's index entries, as path and blob.
+    fn index_entries(root: &Path) -> Vec<(String, git2::Oid)> {
+        let repo = git2::Repository::open(root).unwrap();
+        let index = repo.index().unwrap();
+        index
+            .iter()
+            .map(|e| (String::from_utf8(e.path).unwrap(), e.id))
+            .collect()
+    }
+
+    /// #2342: when the `pre-push` hook cannot be written, recording the
+    /// Re-init in the index reports the hook error and leaves the index as
+    /// it was. The hook folder is replaced by a plain file named `hooks`, so
+    /// the write fails on every OS and for root too (a read-only folder does
+    /// not stop root, nor reliably a Windows writer).
+    #[test]
+    fn a_hook_that_cannot_be_written_fails_and_leaves_the_index_untouched() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        let repo = git2::Repository::init(root).unwrap();
+        fs::write(root.join("notes.txt"), "staged by the user").unwrap();
+        let mut index = repo.index().unwrap();
+        index.add_path(Path::new("notes.txt")).unwrap();
+        index.write().unwrap();
+        drop(index);
+
+        let lib = root.join("lib.snxlib");
+        fs::write(&lib, "library").unwrap();
+        fs::write(
+            root.join(GITATTRIBUTES_FILE),
+            "*.step filter=lfs diff=lfs merge=lfs -text\n",
+        )
+        .unwrap();
+        fs::create_dir_all(root.join("3dmodels")).unwrap();
+        fs::write(root.join("3dmodels").join("part.step"), "ISO-10303-21;\n").unwrap();
+        // Building the tree installs the hook; take it and its folder away.
+        let snapshot = library_tree(&repo, &lib, root, None).expect("library tree");
+        let hooks = repo.path().join("hooks");
+        fs::remove_dir_all(&hooks).unwrap();
+        fs::write(&hooks, "not a folder").unwrap();
+        let before = index_entries(root);
+
+        let Err(err) = record_in_index(&repo, &snapshot) else {
+            panic!("a hook that cannot be written must fail");
+        };
+
+        assert!(
+            matches!(&err, LibraryError::Backend(msg) if msg.starts_with("git lfs hook")),
+            "{err:?}"
+        );
+        assert_eq!(index_entries(root), before, "the index was changed");
+        assert!(!repo.path().join("index.lock").exists(), "index lock left");
+    }
+}

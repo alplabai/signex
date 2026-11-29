@@ -443,6 +443,7 @@ fn sheet_with_unit(unit: u32) -> signex_types::schematic::SchematicSheet {
             width: 0.0,
             fill: FillType::default(),
         },
+        authored_fill: None,
     };
     let mut sheet = signex_types::schematic::SchematicSheet {
         paper_size: "A4".into(),

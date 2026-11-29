@@ -15,12 +15,14 @@ use signex_types::quantity::{SiPrefix, Unit};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::{button, raw, text, theme_ext};
 
-use super::measurement_slot::{NUMBER_SHARE, PICKER_SHARE, measurement_slot};
+use super::measurement_slot::{
+    NUMBER_SHARE, PICKER_SHARE, SlotNumber, measurement_slot, unit_label,
+};
 use super::messages::{BrowserEditMsg, LibraryMessage};
 use super::modal_chrome::secondary_btn;
 use super::state::EditRowModalState;
+use super::unit_choice::unit_of_token;
 use super::unit_menu::{UnitMenu, measurement_menu, prefix_menu};
-use super::unit_picker::unit_of_token;
 use crate::styles::{HAIRLINE, PillTone, Radii};
 
 const TS: crate::styles::TypeScale = crate::styles::TypeScale::DEFAULT;
@@ -268,21 +270,22 @@ fn param_row<'a>(
     );
     let send_v = send.clone();
     let key_v = key_owned.clone();
-    let field = measurement_slot(
-        &cur_value,
-        t!(i18n, ids::LIBRARY_EDIT_ROW_VALUE_PLACEHOLDER),
-        move |s| {
+    let number = SlotNumber {
+        value: cur_value,
+        placeholder: t!(i18n, ids::LIBRARY_EDIT_ROW_VALUE_PLACEHOLDER),
+        on_input: Box::new(move |s| {
             send_v(BrowserEditMsg::SetParamValue {
                 key: key_v.clone(),
                 value: s,
             })
-        },
-        Some(send(BrowserEditMsg::CommitParam {
+        }),
+        on_submit: Some(send(BrowserEditMsg::CommitParam {
             key: key_owned.clone(),
         })),
-        Some(picker),
-        tokens,
-    );
+        id: None,
+        is_refused: false,
+    };
+    let field = measurement_slot(number, Some(picker), tokens);
     // A stored value that already breaks its slot stays as it is until it
     // is edited; say so under it.
     let value_cell: Element<'a, LibraryMessage> = match slot.and_then(|s| slot_problem(s, value)) {
@@ -416,6 +419,7 @@ fn row_menu(
 ) -> UnitMenu<LibraryMessage> {
     UnitMenu {
         selected,
+        offers_no_unit: true,
         is_open: edit.unit_menu_open.as_deref() == Some(key),
         on_open: send(BrowserEditMsg::UnitMenuOpened {
             key: key.to_string(),
@@ -433,21 +437,10 @@ fn unit_segment<'a>(
     i18n: &I18n,
     send: &(impl Fn(BrowserEditMsg) -> LibraryMessage + Clone + 'a),
 ) -> Option<Element<'a, LibraryMessage>> {
-    let ink4 = crate::styles::tokens::resolve(tokens).ink4;
-    let label = |glyph: &str| {
-        container(
-            text(UserText::new(glyph.to_string()))
-                .size(TS.body)
-                .font(crate::fonts::iced_font_for_family(
-                    crate::fonts::CHROME_MONO_FONT,
-                ))
-                .color(ink4),
-        )
-        .padding([SP.xs + SP.xs, SP.s + SP.xs])
-    };
+    let label = |glyph: &str| unit_label::<LibraryMessage>(glyph, tokens);
     match segment {
         UnitSegment::InPrefix => None,
-        UnitSegment::Fixed(u) => Some(label(u.glyph()).boxed()),
+        UnitSegment::Fixed(u) => Some(label(u.glyph())),
         UnitSegment::Menu(selected) => Some(menu_segment(edit, key, selected, tokens, i18n, send)),
         UnitSegment::KeptAsWritten(written) => Some(
             signex_widgets::tooltip(

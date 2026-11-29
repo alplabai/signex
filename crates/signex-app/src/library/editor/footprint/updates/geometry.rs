@@ -112,6 +112,10 @@ fn add_via(editor: &mut crate::app::FootprintDocument, x_mm: f64, y_mm: f64) {
     editor.mark_dirty();
 }
 
+// The Pads-mode drawing tools below (track, arc, polygon, string) write to
+// `silk_f` only; drawing onto another board layer (`layer_graphics`, #3133)
+// is #3205.
+//
 // v0.18.15.1 — Place Track 2-click gesture. First click
 // stashes the start in `state.track_first`; second click
 // commits the line to silk_f and chains by re-stashing the

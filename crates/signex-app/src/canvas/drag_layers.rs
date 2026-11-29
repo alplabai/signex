@@ -451,6 +451,7 @@ mod tests {
                 width: 0.0,
                 fill: FillType::Background,
             },
+            authored_fill: None,
         });
         lib.pins.push(LibPin {
             unit: 0,

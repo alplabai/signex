@@ -3,9 +3,10 @@
 //!
 //! Users never type a prefix or unit here (unlike the editors, which read
 //! a trailing `k` / `M` / `u`, mockup row 139): an operator
-//! picker (`≥ ≤ = between`), a number field (digits, a sign and a decimal
-//! point only), an SI-prefix picker, and the unit fixed to the column's.
-//! `between` has two number-and-prefix pairs. Once applied (Done or
+//! picker (`≥ ≤ = between`) and the editors' joined measurement slot, a
+//! number field (digits, a sign and a decimal point only) with the unit
+//! menu's Prefix section for the unit fixed to the column's (#2573).
+//! `between` has two slots. Once applied (Done or
 //! Enter), a filter folds into a compact removable chip, "Resistance
 //! 1k – 100k Ω ×" (mockup row 118); a press on the chip opens the editor
 //! again.
@@ -26,6 +27,8 @@ mod view;
 
 #[cfg(test)]
 mod chip_tests;
+#[cfg(test)]
+mod menu_tests;
 #[cfg(test)]
 mod tests;
 

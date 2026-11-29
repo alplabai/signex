@@ -19,7 +19,8 @@
 //! - [`layers`] — silk, courtyard, pads over a read-only `LayerInput`
 //!   (shared with the Components-panel preview).
 //! - [`grid`] — fine + coarse grid rendering.
-//! - [`pad`] — pad copper / hole / number + Pads-mode tool preview.
+//! - [`pad`] — pad copper / number + Pads-mode tool preview.
+//! - [`pad_hole`] — a pad's round or slotted hole.
 //! - [`silk`] — silk-front + silk-back graphics renderer.
 //! - [`sketch`] — sketch entity overlay, DOF arrows, snap glyph,
 //!   constraint icons, filled closed loops, and the multi-click ghost
@@ -34,6 +35,7 @@ mod grid;
 mod layers;
 mod overlays;
 mod pad;
+mod pad_hole;
 mod scene;
 mod silk;
 mod sketch;
@@ -49,12 +51,12 @@ pub(crate) use graphite::look_for as graphite_look_for;
 #[cfg(test)]
 pub(crate) use layers::draw_pads;
 pub(crate) use layers::{
-    LayerInput, draw_back_layers, draw_courtyard, draw_fab, draw_pad_bodies, draw_pad_numbers,
-    draw_silk,
+    LayerInput, draw_back_layers, draw_courtyard, draw_fab, draw_layer_graphics, draw_pad_bodies,
+    draw_pad_numbers, draw_silk,
 };
 pub(crate) use pad::PadLabels;
 pub(in crate::library::editor::footprint::canvas) use pad::draw_pads_tool_preview;
 pub(in crate::library::editor::footprint::canvas) use sketch::{
-    ClosedLoop, find_closed_loops, spacing_sides,
+    ClosedLoop, find_closed_loops, rest_label_rects,
 };
 pub(crate) use sketch::{SketchInk, footprint_bake_layers};

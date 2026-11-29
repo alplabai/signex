@@ -703,6 +703,9 @@ pub(super) fn tools(ctx: &MenuContext) -> Vec<MenuEntry> {
             remove_part_menu_enabled(&ctx.commands),
         ),
         SEP,
+        // The STEP model of the footprint being edited (#3132):
+        // docs/MENU_BAR.md#tools-attach-step-model
+        cmd_item_gated(ctx, cmd("footprint_attach_step", "")),
         // Opens the options of the library the active editor tab is in.
         item_if(
             ctx,

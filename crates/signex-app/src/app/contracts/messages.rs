@@ -846,4 +846,7 @@ pub enum InputMsg {
     /// The "recompute courtyard outline" command (palette, #1473). Acts on
     /// the active footprint editor tab; a no-op on any other tab.
     FootprintCourtyardOutlineRequested,
+    /// Tools ▸ Attach STEP Model… (#3132): the STEP file dialog of the
+    /// active footprint editor tab; a no-op on any other tab.
+    FootprintStepAttachRequested,
 }

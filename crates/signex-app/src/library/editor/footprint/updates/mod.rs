@@ -17,6 +17,9 @@ mod attempt;
 mod attempt_tests;
 mod context_menu;
 mod geometry;
+mod layer_graphics;
+#[cfg(test)]
+mod layer_graphics_tests;
 #[cfg(test)]
 mod no_edit_tests;
 mod pad_moves;
@@ -397,6 +400,9 @@ fn route_primitive_edit(editor: &mut crate::app::FootprintDocument, msg: Footpri
             pad_scope::apply(editor, PadScope::Cancel);
         }
         FootprintEditorMsg::PadScopeAnswered(scope) => pad_scope::apply(editor, scope),
+        FootprintEditorMsg::SelectLayerGraphics(..) | FootprintEditorMsg::SelectBoxed { .. } => {
+            layer_graphics::apply(editor, msg)
+        }
         FootprintEditorMsg::SelectActiveIdx(..)
         | FootprintEditorMsg::ToggleSelectionFilter(..)
         | FootprintEditorMsg::SelectSilkF(..)
@@ -552,6 +558,9 @@ fn route_primitive_edit(editor: &mut crate::app::FootprintDocument, msg: Footpri
         // The board host answers it before this router; a footprint has no
         // such button.
         FootprintEditorMsg::SketchImportDxfRequested => {}
+        // The tab's host answers it (`dispatch/library/step_model.rs`): the
+        // file dialog and read are IO, the refusals need the catalog.
+        FootprintEditorMsg::StepModel(_) => {}
         FootprintEditorMsg::PadsMoveRequested { pads, dx, dy } => {
             pad_moves::move_pads(editor, &pads, dx, dy);
         }
@@ -596,6 +605,8 @@ fn mutates_footprint_state(msg: &FootprintEditorMsg) -> bool {
         | SelectPad(_)
         | SelectPads(_)
         | SelectSilkF(_)
+        | SelectLayerGraphics(_)
+        | SelectBoxed { .. }
         | SetSelectionMode2d(_)
         | SelectAllOnLayer
         | LassoArm
@@ -750,6 +761,9 @@ fn mutates_footprint_state(msg: &FootprintEditorMsg) -> bool {
         SketchAddFilletsRequested | SketchProfileRolePicked { .. } => false,
         // Opens a file dialog; the import records its own step.
         SketchImportDxfRequested => false,
+        // Attaching or removing a model records its own step, only when it
+        // changes the footprint.
+        StepModel(_) => false,
         // The Mirror card's own state; its OK is `SketchMirrorApplied`.
         SketchMirrorCard(_) => false,
         // All other variants either add/remove/move geometry,

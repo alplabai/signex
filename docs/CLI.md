@@ -188,12 +188,23 @@ block of each embedded 3D model (`[[models]]`, `docs/FORMAT_VERSIONS.md`,
 data = <deflate+base64, 482113 bytes, sha256 ab12cd34ef56…>
 ```
 
-Every other line is printed as it is, so a file with no embedded model comes
-out unchanged, and a file that is not text is printed byte for byte. It is
+The size and hash in the line are those of the bytes the data inflates to,
+the rule `library check` uses, not the entry's own `size` and `hash`; when
+those do not match the data the line says so (`declared hash ab12cd34ef56…
+does not match the data`), and data that does not decode (bad base64, a
+stream cut short or with bytes after its end) shows the SHA-256 of its text
+instead, so no change to a model's data can read as the same line. Only a
+value the TOML parser reads as the `data` string of a `[[models]]` entry is
+summarised; a line that only looks like one (inside another string, say) and
+a file that does not parse are printed as they are. Every other line is
+printed as it is, so a file with no embedded model comes out unchanged, and
+a file that is not text is printed byte for byte. It is
 meant as git's `textconv` driver, so that `git diff` and `git log -p` show a
 changed model as its `hash`, `size` and summary lines instead of thousands of
-base64 lines. When an imported library is initialised (#3114) its git setup
-always gets this `.gitattributes` line:
+base64 lines. When an imported library is initialised (#3114), and when an
+ordinary library gets version control or is next opened (#3109), its git
+setup always gets this `.gitattributes` line (for a library opened with an
+older repository, in `.git/info/attributes`, so nothing tracked changes):
 
 ```
 *.snxfpt diff=snxfpt
@@ -207,7 +218,8 @@ for git's shell:
 git config diff.snxfpt.textconv "'/path/to/signex-cli' library textconv"
 ```
 
-Release builds ship the app without `signex-cli`; then the setting is not
+An ordinary library's repository keeps a driver it already names. Release
+builds ship the app without `signex-cli`; then the setting is not
 written (one line goes to the log) and git, given the attribute but no driver,
 shows the full text diff, which is correct, only long. The exit code is `0`, or `2` when the file cannot be read.
 

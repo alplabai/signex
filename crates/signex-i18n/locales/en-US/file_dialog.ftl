@@ -45,6 +45,8 @@ file-dialog-place-design-block = Place Design Block
 file-dialog-import-graphics = Import Graphics
 # Place Snippet (#1283): a saved snippet, opened on the snippets folder.
 file-dialog-place-snippet = Place Snippet
+# Attach STEP (#3132): the 3D model embedded in the footprint being edited.
+file-dialog-attach-step = Attach STEP Model
 
 ## File type filters
 

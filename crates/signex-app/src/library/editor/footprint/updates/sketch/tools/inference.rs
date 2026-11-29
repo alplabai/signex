@@ -143,6 +143,7 @@ fn add_constraint(editor: &mut crate::app::FootprintDocument, kind: ConstraintKi
     let constraint = Constraint {
         id: ConstraintId::new(),
         kind,
+        suppressed: false,
     };
     editor.with_parts(|state, primitive| {
         apply_sketch_edit_with_warnings(state, primitive, SketchEdit::AddConstraint(constraint));

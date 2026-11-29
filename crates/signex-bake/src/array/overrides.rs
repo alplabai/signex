@@ -42,7 +42,7 @@ fn number_at(
     basis: &Basis<'_>,
     flat: u64,
     ctx: &mut EvalContext,
-    warnings: &mut Vec<String>,
+    warnings: &mut Vec<crate::warning::BakeWarning>,
     source: SketchEntityId,
 ) -> String {
     let flat = usize::try_from(flat).unwrap_or(usize::MAX);
@@ -78,7 +78,7 @@ pub(crate) fn bake_instances(
     solve: &FullSolveOutput,
     params_ast: &BTreeMap<String, ExprNode>,
     out: &mut Vec<LibPad>,
-    warnings: &mut Vec<String>,
+    warnings: &mut Vec<crate::warning::BakeWarning>,
 ) -> Result<(), SketchError> {
     let mut ctx = EvalContext {
         params: params_ast.clone(),

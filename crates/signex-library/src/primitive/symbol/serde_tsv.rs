@@ -169,8 +169,10 @@ pub(crate) fn pins_to_tsv(pins: &[SymbolPin]) -> Result<String, SymbolFileError>
 
 /// Parse a `pins_tsv` payload back into `Vec<SymbolPin>`. The first
 /// non-empty line is the header and must equal [`PIN_TSV_COLUMNS`];
-/// each subsequent line is a pin row.
+/// each subsequent line is a pin row. A CRLF is a line ending like an LF
+/// (#3208): TOML keeps it as it is in a literal string.
 pub(crate) fn pins_from_tsv(tsv: &str) -> Result<Vec<SymbolPin>, SymbolFileError> {
+    let tsv = tsv.replace("\r\n", "\n");
     let trimmed = tsv.trim_matches('\n');
     if trimmed.is_empty() {
         return Err(SymbolFileError::EmptyPinsTsv);
