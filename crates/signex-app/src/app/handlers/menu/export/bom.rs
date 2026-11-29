@@ -153,7 +153,8 @@ impl Signex {
         let Some(position) = preview.visible_lines.iter().position(|&l| l == line) else {
             return Task::none();
         };
-        let y = position as f32 * crate::styles::ChromeMetrics::DEFAULT.field;
+        // Every line is the table's line height, the constraint grid's row (#2608).
+        let y = position as f32 * crate::app::view::dialogs::bom_line_height();
         iced::widget::operation::scrollable::scroll_to(
             crate::app::state::BomPreviewState::BODY_SCROLL,
             iced::widget::scrollable::AbsoluteOffset {

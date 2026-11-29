@@ -1,6 +1,12 @@
 //! BOM dialog — the data grid: a sticky header of sortable, draggable and
 //! resizable column heads over the scrolling lines, each line led by a
 //! row-number gutter that carries its validation flag.
+//!
+//! The constraint grid (`signex_widgets::constraint_grid`) is not used for
+//! the lines: it is a typed-value grid over an inheriting row hierarchy, with
+//! no sort, column drag or resize. Its colours and metrics (`GridStyle`,
+//! `GridMetrics`) are reused, as the Parameter Manager does, so the row
+//! height, header, cell padding, rules and faces match it (#2608).
 
 use super::super::*;
 use iced::widget::{Row, Space, column, container, mouse_area, row, scrollable};
@@ -8,6 +14,7 @@ use iced::{Background, Color, Element, Length, Theme, Widget};
 use signex_i18n::UserText;
 use signex_output::{BomColumn, BomIssueSeverity, BomRow, ComputedCell};
 use signex_types::theme::ThemeTokens;
+use signex_widgets::constraint_grid::{GridMetrics, GridStyle};
 use signex_widgets::{button, raw, text};
 
 use crate::app::state::BomPreviewState;
@@ -54,9 +61,35 @@ pub(super) fn column_header(
     }
 }
 
-/// Height of the header and of every line (rule included), as drawn: a
-/// field tall.
-const ROW_H: f32 = ChromeMetrics::DEFAULT.field;
+/// The constraint grid's colours at the body size, with the app's mono face
+/// for the numbers and footprints (#2608).
+pub(super) fn table_style(tokens: &ThemeTokens) -> GridStyle {
+    GridStyle::from_tokens(tokens, TS.body).with_mono(super::super::graphite::mono())
+}
+
+/// The constraint grid's metrics at the body size: row height and cell
+/// padding (#2608).
+fn table_metrics() -> GridMetrics {
+    GridMetrics::for_text(TS.body)
+}
+
+/// Height of the header and of every line (rule included): the constraint
+/// grid's row height. Issue selection scrolls by it.
+pub(in crate::app) fn line_height() -> f32 {
+    table_metrics().row_height
+}
+
+/// Inks of a column head: its title and its sort arrow. The dragged head is
+/// on the `selected` fill and takes its ink (#3245); a sorted head reads in
+/// full ink, the rest muted, as the grid's header and inherited values do.
+pub(super) fn head_inks(style: GridStyle, dragged: bool, sorted: bool) -> (Color, Color) {
+    match (dragged, sorted) {
+        (true, _) => (style.selected_ink, style.selected_ink),
+        (false, true) => (style.ink, style.accent),
+        (false, false) => (style.muted_ink, style.accent),
+    }
+}
+
 /// Width of the row-number gutter, a column width fixed by mockup row 112.
 const GUTTER_W: f32 = 34.0;
 /// Width of the flag edge at the left of a flagged line's gutter.
@@ -355,39 +388,30 @@ impl Signex {
         table_width: f32,
         tokens: &ThemeTokens,
     ) -> Element<'a, Message> {
-        let r = resolve(tokens);
-        let ink = ti(tokens.text);
+        let style = table_style(tokens);
+        let m = table_metrics();
         let cursor_x = self.interaction_state.last_mouse_pos.0;
         let active_drag = match (preview.column_drag, preview.column_drag_press_x) {
             (Some(idx), Some(ox)) if (cursor_x - ox).abs() > COL_DRAG_THRESHOLD_PX => Some(idx),
             _ => None,
         };
-        let medium = iced::Font {
-            weight: iced::font::Weight::Medium,
-            ..signex_widgets::ui_font::regular()
-        };
         let n = preview.options.columns.len();
         let mut heads: Row<Element<'a, Message>> =
-            Row::new().push(Space::new().width(GUTTER_W).height(ROW_H).boxed());
+            Row::new().push(Space::new().width(GUTTER_W).height(m.row_height).boxed());
         for (idx, c) in preview.options.columns.iter().enumerate() {
             let sorted = match preview.sort {
                 Some((s, asc)) if s == idx => Some(asc),
                 _ => None,
             };
-            // The dragged head is on the `selected` fill: it takes its ink.
             let dragged = active_drag == Some(idx);
-            let (head_ink, arrow_ink) = match (dragged, sorted.is_some()) {
-                (true, _) => (r.selected_ink, r.selected_ink),
-                (false, true) => (ink, r.accent_text),
-                (false, false) => (r.ink3, r.accent_text),
-            };
+            let (head_ink, arrow_ink) = head_inks(style, dragged, sorted.is_some());
             let mut label: Row<Element<'a, Message>> = Row::new()
                 .spacing(SP.xs)
                 .align_y(iced::Alignment::Center)
                 .push(
                     text(column_header(c, self.ui_state.i18n.as_ref()))
-                        .size(TS.body)
-                        .font(medium)
+                        .size(style.text_size)
+                        .font(style.header_font())
                         .color(head_ink)
                         .wrapping(iced::widget::text::Wrapping::None)
                         .boxed(),
@@ -398,11 +422,11 @@ impl Signex {
                 label = label.push(text(raw(arrow)).size(TS.caption).color(arrow_ink).boxed());
             }
             // A head lights up only while it is being dragged to a new place.
-            let fill = dragged.then_some(r.selected);
+            let fill = dragged.then_some(style.selected);
             let cell = container(label)
                 .width(Length::Fixed(widths[idx]))
-                .height(ROW_H)
-                .padding([0.0, SP.m])
+                .height(m.row_height)
+                .padding([0.0, m.pad])
                 .align_x(if is_numeric(c) {
                     iced::alignment::Horizontal::Right
                 } else {
@@ -430,10 +454,10 @@ impl Signex {
                 let rule = container(Space::new())
                     .width(HAIRLINE)
                     .height(Length::Fill)
-                    .style(filled(Some(r.line_soft)));
+                    .style(filled(Some(style.line)));
                 let handle = container(rule)
                     .width(HANDLE_W)
-                    .height(ROW_H)
+                    .height(m.row_height)
                     .padding([SP.s, 0.0])
                     .align_x(iced::alignment::Horizontal::Center);
                 heads = heads.push(
@@ -452,20 +476,17 @@ impl Signex {
             .direction(iced::widget::scrollable::Direction::Horizontal(
                 iced::widget::scrollable::Scrollbar::hidden(),
             ))
-            .on_scroll(|scroll| {
-                header_scrolled(scroll.source, scroll.viewport.absolute_offset().x)
-            })
+            .on_scroll(|scroll| header_scrolled(scroll.source, scroll.viewport.absolute_offset().x))
             .width(Length::Fill);
-        let chrome = ti(tokens.toolbar_bg);
-        let edge = ti(tokens.border);
+        // The grid's header fill over its rule.
         column![
             container(strip)
                 .width(Length::Fill)
-                .style(filled(Some(chrome))),
+                .style(filled(Some(style.header_fill))),
             container(Space::new())
                 .width(Length::Fill)
                 .height(HAIRLINE)
-                .style(filled(Some(edge))),
+                .style(filled(Some(style.line))),
         ]
         .boxed()
     }
@@ -483,19 +504,19 @@ fn table_line<'a>(
     i18n: &signex_i18n::I18n,
 ) -> Element<'a, Message> {
     use signex_i18n::ids;
-    let res = resolve(tokens);
     let selected = preview.selected_row == Some(row_idx);
-    // The selected line is on the `selected` fill: its text takes the
-    // `selected` inks.
-    let (ink, faint) = if selected {
-        (res.selected_ink, res.selected_ink_muted)
+    // The grid's inks; the selected line is on the `selected` fill, so its
+    // text takes the `selected` inks.
+    let style = if selected {
+        table_style(tokens).on_selected()
     } else {
-        (ti(tokens.text), res.ink4)
+        table_style(tokens)
     };
-    let mono = super::super::graphite::mono();
+    let m = table_metrics();
+    let (ink, faint, mono) = (style.ink, style.faint_ink, style.mono);
     let flag = preview.row_flags.get(row_idx).copied().flatten();
     let edge = flag_ink(tokens, flag);
-    let cell_h = ROW_H - HAIRLINE;
+    let cell_h = m.row_height - HAIRLINE;
 
     // raw: a line number, not language.
     let number = container(
@@ -550,16 +571,15 @@ fn table_line<'a>(
             };
             text(UserText::new(value)).color(colour)
         };
-        let face = if is_mono(c) {
-            face.font(mono).size(TS.dense)
-        } else {
-            face.size(TS.body)
-        };
+        let face = if is_mono(c) { face.font(mono) } else { face };
+        let face = face
+            .size(style.text_size)
+            .wrapping(iced::widget::text::Wrapping::None);
         cells = cells.push(
-            container(face.wrapping(iced::widget::text::Wrapping::None))
+            container(face)
                 .width(Length::Fixed(widths[idx]))
                 .height(cell_h)
-                .padding([0.0, SP.m])
+                .padding([0.0, m.pad])
                 .align_x(if is_numeric(c) {
                     iced::alignment::Horizontal::Right
                 } else {
@@ -578,7 +598,7 @@ fn table_line<'a>(
         container(Space::new())
             .width(Length::Fill)
             .height(HAIRLINE)
-            .style(filled(Some(res.line_soft))),
+            .style(filled(Some(style.line))),
     ]
     .width(Length::Fixed(table_width));
 
