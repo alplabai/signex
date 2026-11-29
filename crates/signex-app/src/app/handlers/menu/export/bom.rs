@@ -184,6 +184,27 @@ impl Signex {
         )
     }
 
+    /// The header strip scrolled under the pointer (#2615): move the lines to
+    /// the same horizontal offset, so the strip never scrolls on its own.
+    /// The lines' own scroll report then finds `scroll_x` already there.
+    pub(crate) fn handle_bom_preview_header_scrolled(&mut self, x: f32) -> Task<Message> {
+        let Some(preview) = self.document_view.bom_preview.as_mut() else {
+            return Task::none();
+        };
+        if preview.scroll_x == x {
+            return Task::none();
+        }
+        preview.scroll_x = x;
+        iced::widget::operation::scrollable::scroll_to(
+            crate::app::state::BomPreviewState::BODY_SCROLL,
+            iced::widget::scrollable::AbsoluteOffset {
+                x: Some(x),
+                y: None,
+            },
+            iced::widget::operation::Animation::Instant,
+        )
+    }
+
     /// Turn one validation rule on or off and re-validate. Rule flags do not
     /// change the rolled-up table, so no re-rollup happens.
     pub(crate) fn handle_bom_preview_set_rule(

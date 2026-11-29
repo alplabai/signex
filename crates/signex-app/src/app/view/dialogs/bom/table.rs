@@ -253,6 +253,17 @@ fn line_fill(
     })
 }
 
+/// The message of a header-strip scroll (#2615). One the user made over the
+/// strip (shift-wheel, touchpad swipe) moves the lines to `x`; one a
+/// `scroll_to` made is the strip following the lines already, and passing it
+/// on would bounce it back.
+pub(super) fn header_scrolled(source: scrollable::Source, x: f32) -> Message {
+    if matches!(source, scrollable::Source::Operation) {
+        return Message::noop();
+    }
+    Message::BomPreview(BomPreviewMsg::HeaderScrolled(x))
+}
+
 /// A container filled with `color`.
 fn filled(color: Option<Color>) -> impl Fn(&Theme) -> container::Style + 'static {
     move |_| container::Style {
@@ -334,8 +345,9 @@ impl Signex {
     }
 
     /// The sticky header: it stays put while the lines scroll down and
-    /// follows them sideways (`BodyScrolled` moves it). A click sorts, a
-    /// drag reorders, the handle between heads resizes.
+    /// follows them sideways (`BodyScrolled` moves it); a sideways scroll
+    /// over it moves the lines (`HeaderScrolled`). A click sorts, a drag
+    /// reorders, the handle between heads resizes.
     fn bom_table_header<'a>(
         &'a self,
         preview: &'a BomPreviewState,
@@ -433,11 +445,16 @@ impl Signex {
                 );
             }
         }
+        // A shift-wheel or touchpad swipe over the strip scrolls it; the
+        // lines follow it the way it follows them (#2615).
         let strip = scrollable(container(heads).width(Length::Fixed(table_width)))
             .id(BomPreviewState::HEADER_SCROLL)
             .direction(iced::widget::scrollable::Direction::Horizontal(
                 iced::widget::scrollable::Scrollbar::hidden(),
             ))
+            .on_scroll(|scroll| {
+                header_scrolled(scroll.source, scroll.viewport.absolute_offset().x)
+            })
             .width(Length::Fill);
         let chrome = ti(tokens.toolbar_bg);
         let edge = ti(tokens.border);

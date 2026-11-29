@@ -387,6 +387,7 @@ impl Signex {
                 | BomPreviewMsg::SetSidebarTab(_)
                 | BomPreviewMsg::RowSelected(_)
                 | BomPreviewMsg::BodyScrolled(_)
+                | BomPreviewMsg::HeaderScrolled(_)
         );
         let task = self.dispatch_bom_preview_message_inner(msg);
         if reorders && let Some(p) = self.document_view.bom_preview.as_mut() {
@@ -427,6 +428,10 @@ impl Signex {
             }
             BomPreviewMsg::BodyScrolled(x) => {
                 let task = self.handle_bom_preview_body_scrolled(x);
+                iced::Task::batch([task, self.finish_update()])
+            }
+            BomPreviewMsg::HeaderScrolled(x) => {
+                let task = self.handle_bom_preview_header_scrolled(x);
                 iced::Task::batch([task, self.finish_update()])
             }
             BomPreviewMsg::SetRule(rule, enabled) => {

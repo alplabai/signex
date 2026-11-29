@@ -190,3 +190,25 @@ fn flagged_lines_are_tinted_and_selection_stays_neutral() {
         assert_eq!(flag_ink(&t, None), None);
     }
 }
+
+/// #2615: a sideways wheel, touchpad or touch scroll over the header strip
+/// drives the lines; the strip following the lines through `scroll_to` is
+/// not sent back, so the two never bounce.
+#[test]
+fn a_user_scroll_over_the_header_drives_the_lines_and_a_follow_does_not() {
+    use crate::app::{BomPreviewMsg, Message, UiMsg};
+    use iced::widget::scrollable::Source;
+    for source in [Source::Wheel, Source::Touch, Source::Scrollbar] {
+        assert!(
+            matches!(
+                super::header_scrolled(source, 48.0),
+                Message::BomPreview(BomPreviewMsg::HeaderScrolled(x)) if x == 48.0
+            ),
+            "{source:?}"
+        );
+    }
+    assert!(matches!(
+        super::header_scrolled(Source::Operation, 48.0),
+        Message::Ui(UiMsg::Noop)
+    ));
+}
