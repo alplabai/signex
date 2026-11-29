@@ -18,14 +18,14 @@ const SP: Spacing = Spacing::DEFAULT;
 /// Corner radius of a Properties field.
 pub const PROPERTY_FIELD_RADIUS: f32 = 7.0;
 
-/// Row look of the Projects tree: the neutral selection, 24 px rows, kind
+/// Row look of the Projects tree: the `selected` fill and ink, 24 px rows, kind
 /// tags ahead of the file names and no folder icons (#2262); uppercase
 /// group headers with a plain count, an accent edge on the open document
 /// and missing files in the error tone (mockup row 19).
 pub fn tree_style(tokens: &ThemeTokens) -> TreeStyle {
     let tone = |t: PillTone| pill_colors(tokens, t);
     let r = resolve(tokens);
-    TreeStyle::new(selection_fill(tokens), ti(tokens.text))
+    TreeStyle::new(selected_row_fill(tokens), selected_row_inks(tokens).0)
         .kind_tags()
         .badge_tones([
             tone(PillTone::Neutral),
@@ -112,11 +112,20 @@ pub fn decorate_tree(roots: &[TreeNode]) -> Vec<TreeNode> {
     roots.iter().map(|n| walk(n, 0)).collect()
 }
 
-/// Fill of the selected row in a tree or library list (Projects, SCH
-/// Library, Footprint Library): the theme's neutral selection, as in the
-/// Library Browser, not an accent tint.
-pub fn selection_fill(tokens: &ThemeTokens) -> Color {
-    ti(tokens.selection)
+/// Fill of the selected row in a tree or list (Projects, SCH Library,
+/// Footprint Library, the Library Browser and the panel tables): the
+/// `selected` token of the Selected-option look (#3245). Text on it takes
+/// [`selected_row_inks`].
+pub fn selected_row_fill(tokens: &ThemeTokens) -> Color {
+    signex_widgets::theme_ext::selected(tokens)
+}
+
+/// `(text, secondary text)` on [`selected_row_fill`].
+pub fn selected_row_inks(tokens: &ThemeTokens) -> (Color, Color) {
+    (
+        signex_widgets::theme_ext::selected_ink(tokens),
+        signex_widgets::theme_ext::selected_ink_muted(tokens),
+    )
 }
 
 /// Translucent state wash at `alpha`: the text colour, so it also works on
@@ -299,18 +308,38 @@ mod selection_tests {
 
     const THEMES: [ThemeId; 2] = [ThemeId::GraphiteLight, ThemeId::GraphiteDark];
 
-    /// #2262: the Projects tree and the SCH / Footprint Library rows select
-    /// with the neutral grey the Library Browser uses, not the accent tint.
+    /// #2262, #3245: the Projects tree and the SCH / Footprint Library rows
+    /// select with the `selected` fill and ink: a neutral grey under the
+    /// Neutral look, the solid accent under Accent, never the copper wash.
     #[test]
-    fn tree_and_library_rows_select_with_the_neutral_grey() {
+    fn tree_and_library_rows_select_with_the_selected_fill() {
+        use signex_types::theme::SelectedSegmentLook;
         for id in THEMES {
-            let t = theme_tokens(id);
-            let neutral = ti(t.selection);
-            assert_ne!(neutral, resolve(&t).accent_soft, "{id:?}");
-            assert_eq!(selection_fill(&t), neutral, "{id:?} library rows");
-            let style = tree_style(&t);
-            assert_eq!(style.selected_fill, neutral, "{id:?} tree row");
-            assert_eq!(style.selected_ink, ti(t.text), "{id:?} tree ink");
+            let neutral = theme_tokens(id);
+            let r = resolve(&neutral);
+            assert_eq!(
+                selected_row_fill(&neutral),
+                r.selected,
+                "{id:?} library rows"
+            );
+            assert_ne!(r.selected, ti(neutral.accent), "{id:?}: Neutral is neutral");
+            assert_ne!(r.selected, r.accent_soft, "{id:?}");
+            let accent = SelectedSegmentLook::Accent.apply(id, neutral);
+            assert_eq!(
+                selected_row_fill(&accent),
+                ti(accent.accent),
+                "{id:?} Accent"
+            );
+            for t in [neutral, accent] {
+                let style = tree_style(&t);
+                let r = resolve(&t);
+                assert_eq!(style.selected_fill, r.selected, "{id:?} tree row");
+                assert_eq!(style.selected_ink, r.selected_ink, "{id:?} tree ink");
+                assert_eq!(
+                    selected_row_inks(&t),
+                    (r.selected_ink, r.selected_ink_muted)
+                );
+            }
         }
     }
 
@@ -364,7 +393,7 @@ mod selection_tests {
     /// Mockup row 19: the open document's row takes the full selection fill and a 2 px
     /// accent edge left of the fill; another row has no edge.
     #[test]
-    fn the_active_row_has_the_accent_edge_and_the_selection_fill() {
+    fn the_active_row_has_the_accent_edge_and_the_selected_fill() {
         for id in THEMES {
             let t = theme_tokens(id);
             let (w, h) = (200usize, 24usize);
@@ -391,7 +420,7 @@ mod selection_tests {
                 at(&active, 3, h / 2)
             );
             assert!(
-                near(at(&active, w * 3 / 4, h / 2), ti(t.selection)),
+                near(at(&active, w * 3 / 4, h / 2), selected_row_fill(&t)),
                 "{id:?}: fill {:?}",
                 at(&active, w * 3 / 4, h / 2)
             );
@@ -403,9 +432,9 @@ mod selection_tests {
         }
     }
 
-    /// The selected Projects row is drawn in that grey.
+    /// The selected Projects row is drawn in the `selected` fill (#3245).
     #[test]
-    fn the_selected_tree_row_is_drawn_in_the_neutral_grey() {
+    fn the_selected_tree_row_is_drawn_in_the_selected_fill() {
         for id in THEMES {
             let t = theme_tokens(id);
             let roots = [TreeNode::leaf("a.snxsch", TreeIcon::SnxSchematic).with_key("a")];
@@ -420,7 +449,7 @@ mod selection_tests {
             // Middle of the row, right of the label and clear of the corners.
             let at = (h / 2 * w + w * 3 / 4) * 4;
             let drawn = [pixels[at], pixels[at + 1], pixels[at + 2]];
-            let n = ti(t.selection);
+            let n = selected_row_fill(&t);
             let want = [n.r, n.g, n.b].map(|v| (v * 255.0).round() as u8);
             for (d, e) in drawn.iter().zip(want) {
                 assert!(

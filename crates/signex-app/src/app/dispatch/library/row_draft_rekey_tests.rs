@@ -38,7 +38,7 @@ fn pick(app: &mut Signex, address: &EditorAddress) -> String {
         EditorMsg::Datasheet(DatasheetMsg::SetMode(0, DatasheetMode::PinnedPdf)),
     ));
     run_task(app, task);
-    let picked_for = app.library.editors[address].draft.row.documents()[0].clone();
+    let picked_for = app.library.row_drafts[address].row.documents()[0].clone();
     let file = picked_file(PDF.to_vec(), "ds.pdf".into());
     let task = app.update(editor_event(
         address,
@@ -180,7 +180,7 @@ fn a_library_rename_moves_the_draft_and_its_tab_to_the_new_path() {
     // The draft's identity is its key (#2326 slice 4a D2): it is keyed at
     // the new path.
     assert!(
-        f.app.library.editors.contains_key(&address),
+        f.app.library.row_drafts.contains_key(&address),
         "keyed at the new path"
     );
     assert_eq!(row_tab_library(&f.app, &address), Some(new));
@@ -303,9 +303,9 @@ fn a_table_rename_leaves_an_edited_draft_on_the_old_table_name_today() {
     rename_table(&mut f, "Q");
 
     let renamed = EditorAddress::new(f.file.clone(), "Q".into(), f.rows[0]);
-    assert!(!f.app.library.editors.contains_key(&renamed));
+    assert!(!f.app.library.row_drafts.contains_key(&renamed));
     assert!(
-        f.app.library.editors.contains_key(&address),
+        f.app.library.row_drafts.contains_key(&address),
         "keyed under the old table"
     );
     assert_eq!(seen(&mut f.app, &address), EDITED);
@@ -381,7 +381,7 @@ fn a_restored_row_is_an_unsaved_edit_that_undo_can_step_and_save_writes() {
     let (mut next, address) = restore_in_next_run(&f, &recovery);
 
     assert_eq!(
-        next.library.editors[&address].draft.row.primary_mpn.mpn,
+        next.library.row_drafts[&address].row.primary_mpn.mpn,
         EDITED_MPN
     );
     assert_eq!(seen(&mut next, &address), EDITED);
@@ -409,8 +409,7 @@ fn a_restored_row_pinning_a_staged_pdf_saves_a_pin_with_no_pdf_today() {
 
     let (mut next, address) = restore_in_next_run(&f, &recovery);
     assert!(
-        next.library.editors[&address]
-            .draft
+        next.library.row_drafts[&address]
             .staged_datasheets
             .is_empty()
     );

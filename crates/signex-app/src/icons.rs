@@ -392,8 +392,20 @@ canonical_icon!(icon_pcb_via, "pcb/via.svg");
 canonical_icon!(icon_pcb_diff_pair_route, "pcb/diff_pair_route.svg");
 canonical_icon!(icon_pcb_quick_route, "pcb/quick_route.svg");
 canonical_icon!(icon_pcb_multi_route, "pcb/multi_route.svg");
-canonical_icon!(icon_pcb_length_tune, "pcb/length_tune.svg");
 canonical_icon!(icon_pcb_diff_pair_tune, "pcb/diff_pair_tune.svg");
+// #3264: the mockup's interactive-route and length-tune glyphs, 16 px
+// strokes in `currentColor` that the bar tints with its ink. Only the
+// Graphite themes exist, so the Graphite glyph is the canonical one too.
+bar_icon!(
+    icon_pcb_route,
+    "active_bar/graphite/route.svg",
+    "active_bar/graphite/route.svg"
+);
+bar_icon!(
+    icon_pcb_length_tune,
+    "active_bar/graphite/length_tune.svg",
+    "active_bar/graphite/length_tune.svg"
+);
 // Mockup row 108: the hatched area the copper-area tool rows share.
 canonical_icon!(icon_pcb_copper_area, "pcb/copper_area.svg");
 
@@ -550,10 +562,11 @@ mod tests {
 
     /// #2392: the board tool glyphs follow the dropdown set's rules (24×24,
     /// 2.5 stroke, copper in the accent sentinel, so they tint per theme)
-    /// and are distinct drawings; #2389's routing and tuning glyphs too.
+    /// and are distinct drawings; #2389's routing and tuning glyphs too (but
+    /// length tuning, which takes the mockup's bar glyph since #3264).
     #[test]
     fn board_tool_glyphs_follow_the_dropdown_rules() {
-        let glyphs: [&str; 10] = [
+        let glyphs: [&str; 9] = [
             include_str!("../assets/icons/pcb/copper_area.svg"),
             include_str!("../assets/icons/pcb/dimension.svg"),
             include_str!("../assets/icons/pcb/keepout.svg"),
@@ -562,7 +575,6 @@ mod tests {
             include_str!("../assets/icons/pcb/diff_pair_route.svg"),
             include_str!("../assets/icons/pcb/quick_route.svg"),
             include_str!("../assets/icons/pcb/multi_route.svg"),
-            include_str!("../assets/icons/pcb/length_tune.svg"),
             include_str!("../assets/icons/pcb/diff_pair_tune.svg"),
         ];
         for svg in glyphs {
@@ -576,6 +588,34 @@ mod tests {
         assert_eq!(distinct.len(), glyphs.len());
         let theme = ThemeId::GraphiteDark;
         assert_ne!(icon_pcb_via(theme), icon_pcb_pad(theme));
+    }
+
+    /// #3264: the PCB bar's interactive-route and length-tune icons name the
+    /// mockup's glyph files, which take the theme ink through `currentColor`
+    /// and hold no colour of their own.
+    #[test]
+    fn the_route_and_length_tune_icons_are_the_mockup_glyphs() {
+        static ROUTE: &[u8] = include_bytes!("../assets/icons/active_bar/graphite/route.svg");
+        static TUNE: &[u8] = include_bytes!("../assets/icons/active_bar/graphite/length_tune.svg");
+        for &theme in ThemeId::BUILTINS {
+            assert_eq!(icon_pcb_route(theme), build_tinted_handle(ROUTE, theme));
+            assert_eq!(
+                icon_pcb_length_tune(theme),
+                build_tinted_handle(TUNE, theme)
+            );
+            assert_ne!(icon_pcb_route(theme), icon_wire(theme), "not the wire step");
+        }
+        for bytes in [ROUTE, TUNE] {
+            let svg = std::str::from_utf8(bytes).expect("utf-8");
+            assert!(svg.starts_with("<svg "), "{svg}");
+            assert!(svg.trim_end().ends_with("</svg>"), "{svg}");
+            assert_eq!(svg.matches('<').count(), svg.matches('>').count(), "{svg}");
+            assert!(svg.contains(r#"viewBox="0 0 16 16""#), "{svg}");
+            assert!(svg.contains(r#"stroke="currentColor""#), "{svg}");
+            assert!(svg.contains(r#"fill="none""#), "{svg}");
+            assert!(!svg.contains('#'), "a hard-coded colour: {svg}");
+            assert!(!svg.contains("rgb"), "a hard-coded colour: {svg}");
+        }
     }
 
     /// #2262: the Help cards' glyphs are 16 px monochrome strokes (no fill,

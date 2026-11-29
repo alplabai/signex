@@ -334,7 +334,7 @@ fn result_switch<'a>(
     )
 }
 
-/// The source chips' look: off is a field pill, on the soft accent.
+/// The source chips' look: off is a field pill, on the `selected` fill.
 fn chip_look(tokens: &ThemeTokens) -> (ChipStyle, ChipMetrics) {
     let r = resolve(tokens);
     let style = ChipStyle {
@@ -342,8 +342,8 @@ fn chip_look(tokens: &ThemeTokens) -> (ChipStyle, ChipMetrics) {
         edge: ti(tokens.border),
         hover: styles::tokens::composite_over(styles::tokens::hover_overlay(tokens), r.field),
         ink: r.ink3,
-        on_fill: r.accent_soft,
-        on_ink: r.accent_soft_ink,
+        on_fill: r.selected,
+        on_ink: r.selected_ink,
     };
     (style, ChipMetrics::from_text_size(TS.body))
 }

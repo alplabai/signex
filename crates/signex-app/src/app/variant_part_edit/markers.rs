@@ -210,7 +210,7 @@ fn mark_view<'a>(
         ),
         MarkKind::Value { value, base } => (
             t!(i18n, ids::VARIANT_MARK_VALUE),
-            PillTone::Accent,
+            PillTone::Neutral,
             vec![
                 text(t!(
                     i18n,

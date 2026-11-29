@@ -53,10 +53,11 @@ fn the_routed_percent_rounds_but_never_claims_done_early() {
     assert_eq!(tally(0, 0).percent(), 100);
 }
 
-/// A zero count is drawn neutral (sunken, muted), never hidden or coloured.
+/// A zero count is drawn on the neutral chip, never hidden or coloured; the
+/// selection count is a neutral chip too, never the copper wash (#3245).
 #[test]
-fn a_zero_badge_is_neutral() {
-    for tone in [Tone::Error, Tone::Warning, Tone::Accent] {
+fn a_zero_badge_and_the_selection_count_are_neutral() {
+    for tone in [Tone::Error, Tone::Warning, Tone::Neutral] {
         assert_eq!(badge_tone(0, tone), Tone::Neutral);
         assert_eq!(badge_tone(3, tone), tone);
     }
@@ -65,12 +66,13 @@ fn a_zero_badge_is_neutral() {
         let r = resolve(&t);
         assert_eq!(
             tone_colours(Tone::Neutral, &t),
-            (r.sunken, r.ink3),
+            (r.chip_neutral, r.chip_neutral_ink),
             "{id:?}"
         );
+        assert_eq!((r.chip_neutral, r.chip_neutral_ink), (r.sunken, r.ink3));
+        assert_ne!(tone_colours(Tone::Neutral, &t).0, r.accent_soft, "{id:?}");
         assert_eq!(tone_colours(Tone::Warning, &t).0, r.warn_soft, "{id:?}");
         assert_eq!(tone_colours(Tone::Error, &t).0, r.err_soft, "{id:?}");
-        assert_eq!(tone_colours(Tone::Accent, &t).0, r.accent_soft, "{id:?}");
     }
 }
 
@@ -121,6 +123,33 @@ fn the_grid_presets_are_the_mocks_and_name_their_mil() {
     assert_eq!(grid_popover::whole_mil(1.27), Some(50));
     for mm in [0.1, 0.25, 0.5] {
         assert_eq!(grid_popover::whole_mil(mm), None, "{mm}");
+    }
+}
+
+/// #3241: G and Shift+G step to the rows listed next to the checked one,
+/// wrapping, whether the current grid is a preset or listed in its place.
+#[test]
+fn g_steps_to_the_rows_listed_next_to_the_current_grid() {
+    for current in [0.05, 0.1, 0.2, 0.25, 0.5, 1.0, 1.27, 2.0] {
+        let listed = grid_popover::listed_pitches(current);
+        let i = listed
+            .iter()
+            .position(|mm| *mm == current)
+            .expect("the current grid is listed");
+        let (next, previous) = (
+            listed[(i + 1) % listed.len()],
+            listed[(i + listed.len() - 1) % listed.len()],
+        );
+        assert_eq!(
+            grid_popover::stepped_pitch(current, true),
+            next,
+            "{current}"
+        );
+        assert_eq!(
+            grid_popover::stepped_pitch(current, false),
+            previous,
+            "{current}"
+        );
     }
 }
 

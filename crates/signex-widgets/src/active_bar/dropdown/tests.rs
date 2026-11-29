@@ -166,24 +166,25 @@ fn a_caption_widens_the_fitted_card() {
     assert!(captioned > bare, "{captioned} {bare}");
 }
 
-/// The current choice reads in the accent-soft tokens of both themes.
+/// #3245: the current choice reads in the `selected` tokens of both themes
+/// under both Selected-option looks, never the copper wash.
 #[test]
-fn the_selected_row_uses_the_accent_soft_tokens() {
+fn the_selected_row_uses_the_selected_tokens_under_both_looks() {
+    use signex_types::theme::SelectedSegmentLook;
     for id in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
-        let tokens = theme_tokens(id);
-        let look = Look::of(&tokens);
-        let soft = tokens
-            .extended
-            .accent_soft
-            .as_ref()
-            .expect("graphite token");
-        let ink = tokens
-            .extended
-            .accent_soft_ink
-            .as_ref()
-            .expect("graphite token");
-        assert_eq!(look.selected_fill, theme_ext::to_color(soft), "{id:?}");
-        assert_eq!(look.selected_ink, theme_ext::to_color(ink), "{id:?}");
+        for look_pref in [SelectedSegmentLook::Neutral, SelectedSegmentLook::Accent] {
+            let tokens = look_pref.apply(id, theme_tokens(id));
+            let look = Look::of(&tokens);
+            let fill = tokens.extended.selected.expect("graphite token");
+            let ink = tokens.extended.selected_ink.expect("graphite token");
+            assert_eq!(look.selected_fill, theme_ext::to_color(&fill), "{id:?}");
+            assert_eq!(look.selected_ink, theme_ext::to_color(&ink), "{id:?}");
+            assert_ne!(
+                look.selected_fill,
+                theme_ext::accent_soft(&tokens),
+                "{id:?}"
+            );
+        }
     }
 }
 

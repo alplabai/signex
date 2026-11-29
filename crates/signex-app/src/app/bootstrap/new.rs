@@ -520,7 +520,9 @@ impl Signex {
                 output_jobs: Default::default(),
                 board_output: Default::default(),
                 notebook_pdf: Default::default(),
-                notebook_tabs: Default::default(),
+                notebook_tabs: Box::new(crate::app::notebook_tab::NotebookTabs::with_cell_prefs(
+                    crate::app::notebook_cells::prefs_from_json(prefs),
+                )),
                 back_annotate: None,
                 compare_board: None,
                 find_similar: None,
@@ -877,6 +879,7 @@ impl Signex {
                 pcb_origin_place: None,
                 pcb_query: Default::default(),
                 pcb_arrange_box: None,
+                pcb_room_corner_drag: None,
                 pcb_ratsnest: Default::default(),
                 pcb_drc: Default::default(),
                 board_net_classes: Default::default(),

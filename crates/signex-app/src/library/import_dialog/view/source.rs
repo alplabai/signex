@@ -279,7 +279,7 @@ fn detected<'a>(
     for kind in state.detected_kinds() {
         kinds = kinds.push(tag(
             UserText::new(kind.label.clone()),
-            PillTone::Accent,
+            PillTone::Neutral,
             tokens,
         ));
     }
@@ -298,6 +298,8 @@ fn detected<'a>(
         )]
         .spacing(SP.s)
         .align_y(Alignment::Center);
+        let r = crate::styles::tokens::resolve(tokens);
+        let selected = (r.selected, r.selected_ink);
         for reader in readers {
             let label = format!(
                 "{} {}",
@@ -306,7 +308,7 @@ fn detected<'a>(
             chips = chips.push(chip(
                 UserText::new(label),
                 reader.path == chosen.path,
-                PillTone::Accent,
+                selected,
                 msg(ImportDialogMsg::ConverterPicked(reader.path.clone())),
                 tokens,
             ));

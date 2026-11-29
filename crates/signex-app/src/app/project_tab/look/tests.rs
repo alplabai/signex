@@ -97,3 +97,39 @@ fn every_piece_builds_on_both_themes() {
         }
     }
 }
+
+/// #3245: a button on a `selected` fill draws its words in the ink it is
+/// given (the Design Checklist's link on its selected row), not the theme
+/// text colour, so it reads on the Accent look's copper fill.
+#[test]
+fn an_inked_text_button_draws_its_words_in_that_ink() {
+    crate::layout_probe::load_app_fonts();
+    let i18n = I18n::en_us();
+    let t = theme_tokens(ThemeId::GraphiteLight);
+    let project_id = crate::app::state::ProjectId::mint(&mut 0);
+    let pressed = crate::app::Message::Project(crate::app::ProjectMsg::Tab(
+        super::super::ProjectTabMsg::RenameRequested { project_id },
+    ));
+    let red = iced::Color::from_rgb(1.0, 0.0, 0.0);
+    let window = iced::Size::new(160.0, 30.0);
+    let has_red = |pixels: &[u8]| {
+        pixels
+            .chunks_exact(4)
+            .any(|p| p[0] > 180 && p[1] < 90 && p[2] < 90)
+    };
+    let draw = |ink| {
+        crate::layout_probe::draw_pixels(
+            text_button_inked(
+                None,
+                t!(i18n, ids::PROJECT_MOVE_UP),
+                Some(pressed.clone()),
+                ButtonKind::Ghost,
+                &t,
+                ink,
+            ),
+            window,
+        )
+    };
+    assert!(has_red(&draw(Some(red))), "the words take the given ink");
+    assert!(!has_red(&draw(None)), "without one they keep the theme ink");
+}

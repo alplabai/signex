@@ -1,12 +1,14 @@
 //! #3059 (mockup row 162): a Missing on board row for a footprint that is on
 //! the board but not linked to its part shows the missing link in the Board
-//! column, not the designator again, and says what Update PCB does.
+//! column, not the designator again, and says what Update PCB does. The
+//! dialog fixture here is shared with `schematic_side_tests`.
 
 use std::path::PathBuf;
 
 use iced::Size;
 use signex_engine::pcb::eco::{
-    BackChangeList, CompareKind, EcoChange, EcoChangeList, EcoGroup, EcoKey, EcoRow, compare,
+    BackChangeList, BackRow, CompareKind, EcoChange, EcoChangeList, EcoGroup, EcoKey, EcoRow,
+    compare,
 };
 use signex_types::pcb::SymbolLink;
 use signex_types::schematic::InstancePath;
@@ -18,7 +20,7 @@ use crate::app::{Message, Signex};
 use crate::layout_probe::{LaidOutText, find, lay_out_texts};
 
 /// J1 is on the board, unlinked; Update PCB links it to its part.
-fn link_j1() -> EcoRow {
+pub(super) fn link_j1() -> EcoRow {
     let footprint = Uuid::from_u128(0xa6);
     EcoRow {
         key: EcoKey::Link(footprint),
@@ -35,8 +37,8 @@ fn link_j1() -> EcoRow {
     }
 }
 
-/// The dialog open on a report of the one link row, ready.
-fn app_with_link_row() -> Signex {
+/// The dialog open, ready, on a report of the rows given.
+pub(super) fn app_with(eco_rows: Vec<EcoRow>, back_rows: Vec<BackRow>) -> Signex {
     let (mut app, _t) = Signex::new();
     app.ui_state.window_size = (1440.0, 900.0);
     let project = app.document_state.mint_project_id();
@@ -47,17 +49,23 @@ fn app_with_link_row() -> Signex {
     );
     let eco = EcoChangeList {
         revision: 1,
-        rows: vec![link_j1()],
+        rows: eco_rows,
         notes: Vec::new(),
         pad_locks: Vec::new(),
     };
-    state.report = Some(compare(&eco, &BackChangeList::default()));
+    let back = BackChangeList {
+        revision: 1,
+        rows: back_rows,
+        ..BackChangeList::default()
+    };
+    state.report = Some(compare(&eco, &back));
     state.phase = Phase::Ready;
     app.ui_state.compare_board = Some(Box::new(state));
     app
 }
 
-fn laid_out(app: &Signex) -> Vec<LaidOutText> {
+/// Every text of the dialog, isolation marks dropped.
+pub(super) fn laid_out(app: &Signex) -> Vec<LaidOutText> {
     lay_out_texts(app.view_compare_board_card(), Size::new(1440.0, 900.0))
         .into_iter()
         .map(|mut t| {
@@ -69,7 +77,7 @@ fn laid_out(app: &Signex) -> Vec<LaidOutText> {
 
 #[test]
 fn a_missing_link_row_shows_the_link_missing_and_what_update_pcb_does() {
-    let mut app = app_with_link_row();
+    let mut app = app_with(vec![link_j1()], Vec::new());
     let _ = app.update(Message::from(CompareBoardMsg::KindFilterPicked(Some(
         CompareKind::MissingOnBoard,
     ))));

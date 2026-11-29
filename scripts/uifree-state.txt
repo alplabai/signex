@@ -37,13 +37,15 @@ struct crates/signex-app/src/app/documents.rs SymbolDocument
 struct crates/signex-app/src/app/symbol_history.rs SymbolHistorySnapshot
 struct crates/signex-app/src/app/documents.rs FootprintDocument
 struct crates/signex-app/src/app/documents.rs FootprintHistorySnapshot
-# The component row draft (slice 4a, R1): the core half of a Component Preview,
-# split in place; its GUI half, RowEditorView, is not scanned. The row, its
+# The component row draft (slice 4a, R1/R2b): the core half of a Component
+# Preview, held in LibraryState::row_drafts beside its GUI half
+# (RowEditorView, in LibraryState::editors, not scanned). The row, its
 # undo history, dirty flag, staged PDFs, SPICE model and save bookkeeping.
-# Written by the inline edits (library/component_preview/updates/mod.rs:33),
-# the save (app/dispatch/library/datasheet_save.rs:238) and the reload
-# (library/preview_reads.rs:364); read by the dirty answer
-# (app/document/mod.rs:54) and autosave (app/handlers/autosave.rs:121).
+# Written by the inline edits (library/component_preview/updates/mod.rs),
+# the save (app/dispatch/library/datasheet_save.rs) and the reload
+# (library/preview_reads.rs); read by the unsaved-work gate
+# (library/state/row_editor.rs, row_has_unsaved_edits) and autosave
+# (app/handlers/autosave.rs).
 # Classification step 1: a second driver needs these values to get the same
 # row, history and saved state. RowHistory is its undo line of whole rows.
 struct crates/signex-app/src/library/state/row_draft.rs RowDraft

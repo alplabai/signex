@@ -457,6 +457,7 @@ rules_set_create	-	f2929686b07ef725
 rules_set_edit	-	f2929686b07ef725
 run_drc	Pcb	119d310e454dd5e4
 run_erc	Sheets	dbabab24e3cbbb45
+run_notebook_cells	-	f2929686b07ef725
 run_output_job	OpenProject	ee0317ecaf5bfb5b
 save_all	UnsavedWork	31ed2b0a3a6afe21
 save_board_reuse_block	ReuseSource	e6894e598b35f83d

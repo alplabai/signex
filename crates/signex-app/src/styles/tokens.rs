@@ -53,8 +53,8 @@ pub fn hover_overlay(tokens: &ThemeTokens) -> Color {
     overlay(tokens, Overlay::Hover)
 }
 
-/// Translucent selected-row / selection tint: the accent at 40 % alpha
-/// (replaces `rgba(0.4, 0.6, 1.0, 0.4)`).
+/// Text-selection highlight inside a text input: the accent at 40 % alpha.
+/// Not for a selected row or chip: those take `selected` (#3245).
 pub fn selection_tint(tokens: &ThemeTokens) -> Color {
     Color {
         a: 0.4,
@@ -73,22 +73,20 @@ pub fn on_accent(_tokens: &ThemeTokens) -> Color {
     Color::WHITE
 }
 
-/// Contrast below which a label counts as lost on its fill. Every label
-/// the dark built-ins show sits above it except two that were already
-/// unreadable (Catppuccin Mocha "+ Add Filter", GitHub Dark focused ERC
-/// detail); those are corrected, the rest keep their colours. The light
-/// built-in's lost labels sit far under it.
-pub const UNREADABLE_CONTRAST: f32 = 1.5;
+// The contrast helpers live once, in the widgets crate the app builds on.
+pub use signex_widgets::theme_ext::{
+    MIN_GLYPH_CONTRAST, MIN_TEXT_CONTRAST, UNREADABLE_CONTRAST, contrast_ratio, keep_readable_on,
+    readable_on, relative_luminance, status_on_selected,
+};
 
-/// `preferred`, unless it is lost on `fill` ([`UNREADABLE_CONTRAST`]), in
-/// which case [`readable_on`] picks a label that reads. A label keeps its
-/// theme colour wherever it is at least visible and is replaced only where
-/// it vanishes.
-pub fn keep_readable_on(preferred: Color, fill: Color) -> Color {
-    if contrast_ratio(preferred, fill) >= UNREADABLE_CONTRAST {
-        preferred
+/// A copper `mark` (an edge bar) beside a `selected` fill: the mark under
+/// the Neutral look, `selected_ink` under the Accent look, where the fill is
+/// the accent itself and the mark would vanish on it (#3245).
+pub fn mark_on_selected(tokens: &ThemeTokens, mark: Color) -> Color {
+    if theme_ext::selected_is_accent(tokens) {
+        resolve(tokens).selected_ink
     } else {
-        readable_on(fill)
+        mark
     }
 }
 
@@ -171,22 +169,6 @@ fn from_oklab(l: f32, a: f32, b: f32) -> Color {
     )
 }
 
-/// Minimum WCAG contrast for normal-size text.
-pub const MIN_TEXT_CONTRAST: f32 = 4.5;
-
-/// Text colour for an opaque fill `bg`. White is preferred whenever it
-/// reaches [`MIN_TEXT_CONTRAST`] (the long-standing look on dark and
-/// mid-tone fills); only when white fails does the higher-contrast of
-/// black / white win.
-pub fn readable_on(bg: Color) -> Color {
-    let white = contrast_ratio(Color::WHITE, bg);
-    if white >= MIN_TEXT_CONTRAST || white >= contrast_ratio(Color::BLACK, bg) {
-        Color::WHITE
-    } else {
-        Color::BLACK
-    }
-}
-
 /// Destructive / error colour (replaces `rgb(0.85, 0.3, 0.3)`).
 pub fn danger(tokens: &ThemeTokens) -> Color {
     ti(tokens.error)
@@ -239,25 +221,6 @@ pub fn composite_over(fg: Color, bg: Color) -> Color {
     Color::from_rgb(mix(fg.r, bg.r), mix(fg.g, bg.g), mix(fg.b, bg.b))
 }
 
-/// WCAG relative luminance (linearised sRGB).
-pub fn relative_luminance(c: Color) -> f32 {
-    let lin = |v: f32| {
-        if v <= 0.03928 {
-            v / 12.92
-        } else {
-            ((v + 0.055) / 1.055).powf(2.4)
-        }
-    };
-    0.2126 * lin(c.r) + 0.7152 * lin(c.g) + 0.0722 * lin(c.b)
-}
-
-/// WCAG contrast ratio between two opaque colours (1.0 ..= 21.0).
-pub fn contrast_ratio(a: Color, b: Color) -> f32 {
-    let (la, lb) = (relative_luminance(a), relative_luminance(b));
-    let (hi, lo) = if la >= lb { (la, lb) } else { (lb, la) };
-    (hi + 0.05) / (lo + 0.05)
-}
-
 /// Every chrome colour a surface can ask for, with the optional
 /// [`ThemeTokens::extended`] entries filled in. A theme that leaves an
 /// extended token unset gets the colour the app derived before those tokens
@@ -291,6 +254,19 @@ pub struct ResolvedTokens {
     pub selected_segment_ink: Color,
     /// Shadow under the selected option; alpha 0 is no shadow.
     pub selected_segment_shadow: Color,
+    /// Fill of a selected chip, row, tab or cell (the Selected-option look).
+    pub selected: Color,
+    /// Text on [`Self::selected`].
+    pub selected_ink: Color,
+    /// Secondary text on [`Self::selected`].
+    pub selected_ink_muted: Color,
+    /// Glow of a hover-linked row: the hover colour under Neutral, the
+    /// accent at 0.25 under Accent.
+    pub selected_hover: Color,
+    /// Fill of a count or status chip or badge.
+    pub chip_neutral: Color,
+    /// Text on [`Self::chip_neutral`].
+    pub chip_neutral_ink: Color,
 }
 
 impl ResolvedTokens {
@@ -352,5 +328,11 @@ pub fn resolve(tokens: &ThemeTokens) -> ResolvedTokens {
         selected_segment: pick(e.selected_segment, raised),
         selected_segment_ink: pick(e.selected_segment_ink, ti(tokens.text)),
         selected_segment_shadow: pick(e.selected_segment_shadow, shadow),
+        selected: theme_ext::selected(tokens),
+        selected_ink: theme_ext::selected_ink(tokens),
+        selected_ink_muted: theme_ext::selected_ink_muted(tokens),
+        selected_hover: theme_ext::selected_hover(tokens),
+        chip_neutral: theme_ext::chip_neutral(tokens),
+        chip_neutral_ink: theme_ext::chip_neutral_ink(tokens),
     }
 }

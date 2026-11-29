@@ -143,8 +143,9 @@ fn tab<'a>(
     let text_muted = theme::color(tokens.text_secondary);
     let tab_active = theme::color(tokens.hover);
     let accent = theme::color(tokens.accent);
+    // A dragged tab takes the `selected` fill and ink, as in the app.
     let fill = if is_dragging {
-        Color { a: 0.22, ..accent }
+        signex_widgets::theme_ext::selected(tokens)
     } else if is_active {
         tab_active
     } else if is_hovered {
@@ -166,7 +167,13 @@ fn tab<'a>(
         is_last,
         accent_position,
     };
-    let text_color = if is_active { text_primary } else { text_muted };
+    let text_color = if is_dragging {
+        signex_widgets::theme_ext::selected_ink(tokens)
+    } else if is_active {
+        text_primary
+    } else {
+        text_muted
+    };
     let content =
         container(text(raw(label.to_string())).size(11).color(text_color)).padding([4, 10]);
     TabPill::new(content._boxed(), pill_style)._boxed()

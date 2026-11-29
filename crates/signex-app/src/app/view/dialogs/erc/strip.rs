@@ -74,8 +74,8 @@ pub(super) fn severity_chips<'a>(
         edge: theme_ext::border_color(tokens),
         hover: r.field,
         ink: r.ink3,
-        on_fill: r.accent_soft,
-        on_ink: r.accent_soft_ink,
+        on_fill: r.selected,
+        on_ink: r.selected_ink,
     };
     let metrics = ChipMetrics::from_text_size(TS.body);
     let mut chips: Row<Element<'a, Message>> = Row::new()
@@ -116,14 +116,14 @@ impl Signex {
         let has_project = self.document_state.active_document_project().is_some();
         let unreadable = self.active_project_has_unreadable_rules();
 
-        let pill_ink = pill_colors(theme_tokens, PillTone::Accent).1;
+        let pill_ink = pill_colors(theme_tokens, PillTone::Neutral).1;
         let source = container(
             text(t!(i18n, source_label(stores_rules)))
                 .size(TS.caption)
                 .color(pill_ink),
         )
         .padding([SP.xs, SP.m])
-        .style(pill(theme_tokens, PillTone::Accent));
+        .style(pill(theme_tokens, PillTone::Neutral));
 
         let mut note: Column<Element<'a, Message>> = column![
             text(t!(i18n, scope_note(has_project, stores_rules, unreadable)))

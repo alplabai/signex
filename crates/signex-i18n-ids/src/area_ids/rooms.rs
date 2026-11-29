@@ -14,6 +14,9 @@ define_ids! {
     ROOMS_UNDO_FIT = "rooms-undo-fit";
     ROOMS_UNDO_PULL = "rooms-undo-pull";
     ROOMS_UNDO_CREATE = "rooms-undo-create";
+    ROOMS_UNDO_MOVE_CORNER = "rooms-undo-move-corner";
+    ROOMS_UNDO_ADD_CORNER = "rooms-undo-add-corner";
+    ROOMS_UNDO_REMOVE_CORNER = "rooms-undo-remove-corner";
     ROOMS_REFUSED = "rooms-refused";
     ROOMS_NOTHING_TO_PULL = "rooms-nothing-to-pull";
     ROOMS_NUMBER_INVALID = "rooms-number-invalid";

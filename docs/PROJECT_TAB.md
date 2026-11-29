@@ -123,10 +123,17 @@ shows nothing until the first probe answers.
   card. Under the list, Duplicate adds "<name> copy" (then "<name> copy 2",
   ...) carrying what the source changes and the fits its sheets give it, and
   opens its name; it waits for a parts read that holds. Set as default moves
-  the star. The top bar ends with Settings..., greyed with a "Not built yet"
-  tooltip (the variant defaults are `project_set_default_variant`; the
-  surface waits for a mockup), Compare variants... and Open in BOM Studio
-  (#2949). Compare variants... shows two variants side by side in place of
+  the star. The top bar ends with Settings..., Compare variants... and Open
+  in BOM Studio (#2949, #3238). Settings... shows the not-fitted style
+  picker of mockup row 59 ("Not-fitted parts on the canvas") in place of
+  the cards and the matrix, and closes Compare variants: seven cards
+  (Hidden, Greyed, Cross, Grey + cross, Outline only, Fitted, marked and
+  Normal + Δ), each with a small preview of a resistor not fitted. The
+  drawing has one style, Grey + cross (#1294), so its card is outlined in
+  the accent and the other six are greyed with a "Not built yet" tooltip;
+  a note says the look follows "Cross out not-fitted parts" in Preferences.
+  Close brings the matrix back; the picker changes nothing in the project.
+  Compare variants... shows two variants side by side in place of
   the cards and the matrix (mockup row 59, view d): Base on the left, the
   selected variant on the right (the first one while Base is selected), a
   select per side with a swap button between them, one line per difference
@@ -142,7 +149,9 @@ shows nothing until the first probe answers.
   card per variant
   (parts fitted, cost "—" while no prices are known, changes against Base)
   and the parts matrix: one row per part, a column per variant, Fitted or
-  Not fitted, only cells that differ from Base coloured; a cell whose part
+  Not fitted, only cells that differ from Base coloured. A value, footprint
+  or the Value · Footprint heading too long for its column ends in an
+  ellipsis and shows in full on hover (#3238). A cell whose part
   uses an alternate shows its part number on the info tint (mockup row
   208), and a cell with a value of its own shows the value and what it
   replaces (value, footprint, override); hovering either says what the
@@ -178,7 +187,7 @@ shows nothing until the first probe answers.
   shows its reason and changes nothing. The schematic canvas, SVG, PDF and
   print draw a part's value as the active variant (on paper, the printed
   variant) gives it; Base, or a cleared value, draws the sheet's value
-  again (#2948). The Settings surface, alternate parts, the cell menu and
+  again (#2948). Choosing a not-fitted style, alternate parts, the cell menu and
   the sheet preview are not built yet.
 - **Libraries** — the project's libraries in list order, with the path as
   stored (cut from the start so the file name stays visible; Name takes

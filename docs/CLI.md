@@ -5,6 +5,12 @@ a script or an AI agent would (#1923). It boots the same application the GUI
 runs (`signex_app::headless`), so a command id has the same effect as the menu,
 the palette and the keymap. The GUI binary (`signex`) stays argument-free.
 
+The CLI is for agents and scripts; people use the app. Its input and output
+are JSON. The stable contract is the catalog (`signex-cli commands --json`),
+the fields of a result line and the reasons it gives. Features for hand use
+are out of scope: table output, several `--arg` commands in one call, or a
+save after a one-command run. `--arg` stays for scripts and CI checks.
+
 ## Usage
 
 ```
@@ -950,12 +956,14 @@ delete_selection document=<sheet or board> ids=<uuids>
   sheet refuses the whole command (`sheet-target-unknown`).
 - `delete_selection` deletes objects of an open sheet (a part's uuid is the
   part, never only its designator or value field) or items of an open board
-  (a footprint, track, via, area, text, arc, free pad, dimension or drawing;
-  a pad's uuid is no board item). A uuid that names nothing there refuses
+  (a footprint, track, via, area, text, arc, free pad, dimension, drawing or
+  room; a pad's uuid is no board item). A deleted room's parts stay where
+  they are (#2693). A uuid that names nothing there refuses
   the whole command (`sheet-target-unknown`, `board-target-unknown`); any
   other document is refused (`delete-document-not-open`). Locked objects on
   a sheet are skipped and named in Messages, as a key press does; a locked
-  footprint refuses a board delete with the placement's reason.
+  footprint refuses a board delete with the placement's reason, a locked
+  room with the rooms' reason.
 - A headless run without operands acts on the session's own selection, as
   the window's key does. Delete in a footprint editor stays the editor's own
   route until slice S-L and takes no operands.
@@ -3517,11 +3525,23 @@ is enforced before the app sees a command.
   commit of a pending library that asks for `enable_git`. Who made the change
   is not recorded in the commit (provenance is tracked in #2253).
 - **Capabilities.** Each catalog command needs exactly one group: `read`,
-  `edit`, `save`, `export`, `delete` or `library-write`. A run holds
+  `edit`, `save`, `export`, `delete`, `library-write` or `run-cells`. A run holds
   `read,edit`; `--allow` adds groups. A refused command names the one it needs. `edit` is any command
   the catalog marks `mutates_doc`; the writers and exporters are pinned by a
   test. `delete` has no command yet: it exists so the first file-removing
-  command cannot run unnamed.
+  command cannot run unnamed. `run-cells` is `run_notebook_cells`, which runs
+  the Design Notebook's Python cells (#2977): no run holds it unless it names
+  it. `notebook export-pdf` runs no cell unless the run also holds
+  `run-cells` (`--allow run-cells`), and then only cells the person allowed
+  for that project folder in Signex (for those cells, the helper `.py`
+  files under `notebook/` and the results Signex itself cached); otherwise
+  it prints the results Signex cached and says why
+  (`docs/NOTEBOOK_CELLS.md`, "Who can run cells"). Whoever passes `--allow
+  run-cells` is the person (Caner, 2026-11-28): the CLI is the person's own
+  program or one they set up to act for them with a shell, and passing the
+  flag is their say-so, as running any program is. Preferences ▸ Notebook ▸
+  Agents may run cells is the window's switch for agents without a shell
+  of their own, and the CLI does not read it.
 - **Honest results.** A command whose only effect was a window the headless
   driver dropped is `refused` ("needs a window"; the catalog already refuses
   the known ones, see `gui_only` below), and so is a dialog that could not be answered. Closing a
@@ -3533,9 +3553,12 @@ is enforced before the app sees a command.
   the user's own `keyboard_shortcuts.toml`, the file the app loads its
   keyboard profiles from, through `atomic_write`. They need the `save`
   capability, refuse a built-in profile and refuse a file that does not
-  load; nothing else in the run reads the user's config, and the agent
-  socket still refuses both (they name no document). See
-  `docs/KEYBOARD_SHORTCUTS.md`, "Key bindings from the CLI".
+  load; and the agent socket still refuses both (they name no document).
+  See `docs/KEYBOARD_SHORTCUTS.md`, "Key bindings from the CLI". A second,
+  read-only one (#2977): a run that holds `run-cells` reads the Python-cell
+  answers kept in the user's `prefs.json`, so its export runs only the
+  cells the person allowed for that project folder. Nothing else in the run
+  reads the user's config.
   Launching a browser, viewer or file manager is refused by
   the app's headless ports, and no command that reaches a library server is
   runnable headless (every `library` command is `gui_only`; `query_library`

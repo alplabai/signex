@@ -94,8 +94,13 @@ fn graphite_toolbar<'a>(
     use signex_types::schematic::BodyStyle;
     let r = resolve(tokens);
     let ink = theme_ext::text_primary(tokens);
-    let (ink3, raised, sunken, line, hover) =
-        (r.ink3, r.raised, r.sunken, r.line_strong, r.accent_soft);
+    let (ink3, raised, sunken, line, hover) = (
+        r.ink3,
+        r.raised,
+        r.sunken,
+        r.line_strong,
+        theme_ext::hover_color(tokens),
+    );
     let send = |msg: PrimitiveEdit| LibraryMessage::PrimitiveEditorEvent {
         path: path.to_path_buf(),
         msg,

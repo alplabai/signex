@@ -20,6 +20,7 @@ fn everything(dir: &Path) -> Signex {
         app.document_state
             .footprint_editors
             .extend(other.document_state.footprint_editors);
+        app.library.row_drafts.extend(other.library.row_drafts);
         app.library.editors.extend(other.library.editors);
     }
     own_sheet_and_library(&mut app.document_state.projects[0]);

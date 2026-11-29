@@ -16,8 +16,8 @@ use super::super::general::tab_message;
 use super::super::look::{ButtonKind, field_label, text_button};
 use super::super::table::{SP, TS};
 use super::columns::Columns;
-use super::matrix::{ACTIVE_FILL, CELL_EMS, ROW_EMS, body_cell, cell_pill};
-use super::{Manager, VariantCell, VariantManagerMsg, medium, mono, tint_over_panel};
+use super::matrix::{ACTIVE_FILL, CELL_EMS, ROW_EMS, ValueAfter, body_cell, cell_pill, value_cell};
+use super::{Manager, VariantCell, VariantManagerMsg, medium, tint_over_panel};
 use crate::app::Message;
 use crate::styles::tokens::resolve;
 use crate::styles::{Radii, ti};
@@ -44,22 +44,18 @@ pub(super) fn part_row<'a>(
     ]
     .spacing(SP.xs)
     .align_y(Alignment::Center);
-    let value = row![
-        text(UserText::new(first.value.clone()))
-            .size(TS.body)
-            .font(mono())
-            .color(ti(m.tokens.text_secondary))
-            .wrapping(iced::widget::text::Wrapping::None),
-        text(t!(m.i18n, ids::PROJECT_VARIANTS_CHANNEL_COPIES, "count" => copies))
-            .size(TS.caption)
-            .color(r.ink4)
-            .wrapping(iced::widget::text::Wrapping::None),
-    ]
-    .spacing(SP.s)
-    .align_y(Alignment::Center);
+    let copies = ValueAfter {
+        words: t!(m.i18n, ids::PROJECT_VARIANTS_CHANNEL_COPIES, "count" => copies),
+        size: TS.caption,
+        font: super::weighted(iced::font::Weight::Normal),
+    };
     let mut line = row![
         body_cell(designator.boxed(), Columns::part(), None),
-        body_cell(value.boxed(), Columns::value(), None),
+        body_cell(
+            value_cell(m, &first.value, Some(copies)),
+            Columns::value(),
+            None
+        ),
     ];
     let base = matrix.channel_fit(&channel.part, 0);
     for (index, variant) in m.variants().enumerate() {
@@ -109,7 +105,7 @@ fn fit_cell<'a>(
     };
     let fill = m
         .is_active(variant)
-        .then(|| tint_over_panel(r.accent_soft, ACTIVE_FILL, m.tokens));
+        .then(|| tint_over_panel(r.selected, ACTIVE_FILL, m.tokens));
     body_cell(face, width, fill)
 }
 

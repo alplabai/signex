@@ -274,7 +274,7 @@ impl Signex {
             }
             RestoredDocument::Pcb(_) => self.is_open_pcb(&path),
             RestoredDocument::Project(_) => self.is_loaded_project(&path),
-            RestoredDocument::Row(_) => self.row_editor_at(&path).is_some(),
+            RestoredDocument::Row(_) => self.row_draft_at(&path).is_some(),
         };
         if !is_open {
             // Closed while the copy was read; the copy stays for the next open.
@@ -352,7 +352,7 @@ impl Signex {
             || docs.symbol_editors.contains_key(path)
             || docs.footprint_editors.contains_key(path)
             || self.is_loaded_project(path)
-            || self.row_editor_at(path).is_some()
+            || self.row_draft_at(path).is_some()
     }
 
     fn report_restore_target_closed(&mut self, path: &Path) {

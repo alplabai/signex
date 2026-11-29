@@ -54,7 +54,7 @@ fn ctrl_s_on_a_primitive_that_cannot_be_written_shows_the_save_failed_card() {
 fn saving_a_component_row_that_cannot_be_written_shows_the_save_failed_card() {
     // The row's library is not mounted, so `update_row` cannot run.
     let mut app = app_with_preview_edit();
-    let address = app.library.editors.keys().next().cloned().unwrap();
+    let address = app.library.row_drafts.keys().next().cloned().unwrap();
 
     let task = app.update(Message::Library(LibraryMessage::EditorEvent {
         library_path: address.library_path.clone(),
@@ -67,7 +67,7 @@ fn saving_a_component_row_that_cannot_be_written_shows_the_save_failed_card() {
     let notice = app.document_view.error_notice.as_ref().expect("a card");
     assert_eq!(notice.title.render_en_us(), "Save Failed");
     assert!(
-        app.library.editors[&address].draft.dirty,
+        app.library.row_drafts[&address].dirty,
         "the draft stays dirty"
     );
 }
@@ -101,7 +101,7 @@ fn closing_a_dirty_footprint_tab_parks_the_draft_and_a_clean_one_drops_it() {
 #[test]
 fn closing_a_dirty_component_preview_tab_keeps_the_draft() {
     let mut app = app_with_preview_edit();
-    let address = app.library.editors.keys().next().cloned().unwrap();
+    let address = app.library.row_drafts.keys().next().cloned().unwrap();
     app.document_state.tabs.push(TabInfo {
         title: "row".into(),
         path: address.synthetic_tab_path(),
@@ -118,7 +118,7 @@ fn closing_a_dirty_component_preview_tab_keeps_the_draft() {
     close_tab(&mut app, last);
 
     assert!(
-        app.library.editors[&address].draft.dirty,
+        app.library.row_drafts[&address].dirty,
         "draft parked, not lost"
     );
 }
@@ -326,7 +326,7 @@ fn closing_a_symbol_tab_dirtied_by_undo_after_a_save_parks_the_draft() {
 #[test]
 fn close_library_save_all_with_a_failing_row_keeps_the_library_and_drafts() {
     let mut app = app_with_preview_edit();
-    let address = app.library.editors.keys().next().cloned().unwrap();
+    let address = app.library.row_drafts.keys().next().cloned().unwrap();
 
     let task = app.update(Message::Library(LibraryMessage::ConfirmCloseLibrary {
         library_path: address.library_path.clone(),
@@ -340,10 +340,7 @@ fn close_library_save_all_with_a_failing_row_keeps_the_library_and_drafts() {
         )),
     );
 
-    assert!(
-        app.library.editors[&address].draft.dirty,
-        "the draft survives"
-    );
+    assert!(app.library.row_drafts[&address].dirty, "the draft survives");
     let notice = app.document_view.error_notice.as_ref().expect("a card");
     assert_eq!(notice.title.render_en_us(), "Save Failed");
 }

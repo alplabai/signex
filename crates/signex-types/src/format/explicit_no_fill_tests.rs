@@ -53,6 +53,48 @@ fn an_explicit_no_fill_writes_1_7_and_round_trips() {
     assert_eq!(back.write_string().unwrap(), text, "byte for byte");
 }
 
+/// A sheet with both a curve drawing (`snxsch/1.5`, #1267) and a body
+/// marked No fill writes the higher token, 1.7, which carries both.
+#[test]
+fn a_curve_sheet_with_a_no_fill_body_writes_1_7() {
+    use crate::schematic::{CurveShape, SchCurve, SchDrawing};
+    let mut sheet = empty_sheet();
+    let lib = body(FillType::None, Some(AuthoredFill::NoFill));
+    let lib_id = lib.id.clone();
+    let body_ref = sheet.embed_body(lib).unwrap();
+    sheet.symbols.push(Symbol {
+        uuid: uuid::Uuid::from_u128(1),
+        lib_id,
+        body_ref,
+        ..Default::default()
+    });
+    sheet.drawings.push(SchDrawing::Curve(SchCurve::new(
+        uuid::Uuid::from_u128(2),
+        CurveShape::Ellipse {
+            center: Point::new(25.4, 25.4),
+            radius_x: 7.62,
+            radius_y: 5.08,
+        },
+        0.25,
+    )));
+    let text = SnxSchematic::new(sheet).write_string().unwrap();
+    assert!(
+        starts_with_token(&text, SNXSCH_FORMAT_EXPLICIT_NO_FILL),
+        "{text}"
+    );
+    let back = SnxSchematic::parse(&text).unwrap();
+    assert!(!back.is_from_newer_minor());
+    assert_eq!(back.sheet.drawings.len(), 1, "the curve is kept");
+    assert_eq!(back.write_string().unwrap(), text, "byte for byte");
+
+    // Without the No fill body the same curve writes 1.5.
+    let mut curve_only = back.sheet.clone();
+    curve_only.symbols.clear();
+    curve_only.lib_symbols.clear();
+    let text = SnxSchematic::new(curve_only).write_string().unwrap();
+    assert!(starts_with_token(&text, SNXSCH_FORMAT_CURVES), "{text}");
+}
+
 #[test]
 fn a_fill_colour_round_trips_without_a_new_token() {
     let rgba = [10, 20, 30, 255];

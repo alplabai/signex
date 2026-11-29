@@ -161,4 +161,7 @@ pub enum BoardCommandError {
     RoomHasNoParts(Uuid),
     #[error("the room's {field} is not valid")]
     RoomInvalid { field: &'static str },
+    /// #2693: a removal would leave a polygon room under three corners.
+    #[error("room {0} keeps at least three corners")]
+    RoomTooFewCorners(Uuid),
 }

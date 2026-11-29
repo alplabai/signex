@@ -201,8 +201,8 @@ Bake**.
   commit. A profile that is not closed is named by where it is open, the
   same place Outline checks gives, never by an edge id; the toast's "Gap at
   (x, y) mm" is a link that frames the gap on the canvas
-  (`FootprintEditorState::fit_target_mm`, taken by the canvas's pending
-  fit). A refusal for a board not in view goes on the notice card instead.
+  (`SketchOverlay::frame_mm`, the field Show conflicts also sets, taken by
+  the canvas's pending fit). A refusal for a board not in view goes on the notice card instead.
 - **Discard changes** ends the mode without committing. When the copy
   differs from what the board last took it asks first ("Keep editing" or
   "Discard changes"). It never writes.

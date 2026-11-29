@@ -48,8 +48,8 @@ impl Signex {
         for history in docs.general_history.values_mut() {
             history.set_undo_depth(depth);
         }
-        for preview in self.library.editors.values_mut() {
-            preview.draft.history.set_undo_depth(depth);
+        for draft in self.library.row_drafts.values_mut() {
+            draft.history.set_undo_depth(depth);
         }
     }
 }
@@ -103,7 +103,7 @@ mod tests {
         let row = crate::library::state::ComponentPreviewState::from_row(
             crate::library::component_preview::test_row(),
         );
-        app.library.editors.insert(address, row);
+        app.library.open_row_editor(address, row);
         app
     }
 
@@ -124,9 +124,9 @@ mod tests {
         all.extend(d.general_history.values().map(|h| h.undo_depth()));
         all.extend(
             app.library
-                .editors
+                .row_drafts
                 .values()
-                .map(|p| p.draft.history.undo_depth()),
+                .map(|p| p.history.undo_depth()),
         );
         all
     }

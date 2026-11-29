@@ -22,6 +22,8 @@ use crate::styles::{DialogButtonKind, Spacing, TypeScale, dialog_button, ti, tok
 mod confirm;
 #[cfg(test)]
 mod link_row_tests;
+#[cfg(test)]
+mod schematic_side_tests;
 mod table;
 
 const TS: TypeScale = TypeScale::DEFAULT;
@@ -360,8 +362,8 @@ fn chip_style(tokens: &ThemeTokens) -> ChipStyle {
         edge: ti(tokens.border),
         hover: tokens::hover_overlay(tokens),
         ink: r.ink3,
-        on_fill: r.accent_soft,
-        on_ink: r.accent_soft_ink,
+        on_fill: r.selected,
+        on_ink: r.selected_ink,
     }
 }
 

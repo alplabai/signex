@@ -64,6 +64,13 @@ impl CompareKind {
             Self::ValueChange => "Value changes",
         }
     }
+
+    /// Whether this kind can be taken into the schematic at all. Only value
+    /// and designator rows can today; the other kinds wait on #2691 and
+    /// #2653, so the dialog offers them no Update schematic (#3240).
+    pub const fn takes_schematic_side(self) -> bool {
+        matches!(self, Self::ValueChange)
+    }
 }
 
 /// Which side wins a row.
@@ -171,6 +178,10 @@ pub enum Unavailable {
     Board(EcoBlock),
     /// Taking this kind of difference into the schematic is not built yet.
     SchematicLater,
+    /// Back Annotate has no change for a row of a kind it can carry: the
+    /// footprint is not linked, or its part is gone or unread (the notes
+    /// say which).
+    NoSchematicChange,
     /// Back Annotate lists the change but cannot make it.
     Schematic(BackBlock),
 }
@@ -229,12 +240,22 @@ impl CompareRow {
                 (Some(_), None) => None,
             },
             Direction::UpdateSchematic => match (&self.back, &self.back_blocked) {
+                (None, _) if self.kind.takes_schematic_side() => {
+                    Some(Unavailable::NoSchematicChange)
+                }
                 (None, _) => Some(Unavailable::SchematicLater),
                 (Some(_), Some(why)) => Some(Unavailable::Schematic(why.clone())),
                 (Some(_), None) => None,
             },
             Direction::Skip => None,
         }
+    }
+
+    /// Whether the dialog offers `direction` on this row at all: a kind
+    /// that cannot be taken into the schematic has no Update schematic
+    /// choice, rather than a dead one (#3240).
+    pub fn offers(&self, direction: Direction) -> bool {
+        direction != Direction::UpdateSchematic || self.kind.takes_schematic_side()
     }
 
     /// What `direction` does to the row; `None` for Skip.

@@ -1,0 +1,92 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="640" viewBox="0 0 1000 640" role="img" aria-labelledby="t d">
+  <title id="t">Signex application core: ports and adapters</title>
+  <desc id="d">The application core sits in a hexagon with the domain crates inside it. Driving adapters on the left call the driving port; the driven port on the right hands effects to the host. Dashed adapters are not built yet. See ADR-0006.</desc>
+  <style>
+    svg { --bg:#ffffff; --panel:#ffffff; --fg:#1b2230; --muted:#5a6475; --line:#c9d0da; --accent:#2f6f8f; --hex:#e6f0f5; --hexin:#f4f8fa; }
+    @media (prefers-color-scheme: dark) {
+      svg { --bg:#0d1117; --panel:#161b22; --fg:#e4e8ef; --muted:#9aa4b4; --line:#30363d; --accent:#7fb6d1; --hex:#1c2a33; --hexin:#16222a; }
+    }
+    .bg { fill:var(--bg) }
+    text { font-family:-apple-system, "Segoe UI", Helvetica, Arial, sans-serif; text-anchor:middle; fill:var(--fg) }
+    .colhead { font-size:13px; font-weight:600; letter-spacing:.08em; fill:var(--accent) }
+    .colsub, .legend { font-size:12px; fill:var(--muted) }
+    .legend { text-anchor:start }
+    .hex-outer { fill:var(--hex); stroke:var(--accent); stroke-width:2.5 }
+    .hex-inner { fill:var(--hexin); stroke:var(--accent); stroke-width:1.2; stroke-dasharray:4 3 }
+    .core-title { font-size:19px; font-weight:600; fill:var(--accent) }
+    .inner-title { font-size:14px; font-weight:600 }
+    .core-line { font-size:12.5px }
+    .core-note { font-size:12px; font-style:italic; fill:var(--muted) }
+    .port { fill:var(--panel); stroke:var(--accent); stroke-width:1.5 }
+    .port-title { font-size:12px; font-weight:600; fill:var(--accent) }
+    .port-line { font-family:ui-monospace, SFMono-Regular, Menlo, monospace; font-size:11px }
+    .adapter rect { fill:var(--panel); stroke:var(--line); stroke-width:1.5 }
+    .planned rect { stroke-dasharray:6 4; stroke:var(--muted) }
+    .planned text { fill:var(--muted) }
+    .a-title { font-size:14px; font-weight:600 }
+    .a-sub { font-size:12px; fill:var(--muted) }
+    .link { stroke:var(--muted); stroke-width:1.6; fill:none }
+    .planned-link { stroke-dasharray:6 4 }
+    .arrowhead { fill:var(--muted) }
+    .vocab { font-size:13px; font-weight:600 }
+  </style>
+  <defs>
+    <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="arrowhead"/></marker>
+  </defs>
+  <rect width="1000" height="640" class="bg"/>
+  <text x="500" y="40" class="colsub">The target (ADR-0006). Today AppCore grows inside signex-app; effects and the host arrive with slice 5.</text>
+
+  <text x="115" y="84" class="colhead">DRIVING ADAPTERS</text>
+  <text x="115" y="100" class="colsub">who uses the core</text>
+  <text x="885" y="136" class="colhead">DRIVEN ADAPTERS</text>
+  <text x="885" y="152" class="colsub">the host</text>
+
+  <polygon points="730,320 615,121 385,121 270,320 385,519 615,519" class="hex-outer"/>
+  <polygon points="610,320 555,225 445,225 390,320 445,415 555,415" class="hex-inner"/>
+
+  <text x="500" y="152" class="core-title">AppCore</text>
+  <text x="500" y="174" class="core-line">documents · projects · undo history</text>
+  <text x="500" y="192" class="core-line">dirty and saved state · owed work</text>
+  <text x="500" y="448" class="core-line">ERC / DRC results · journals</text>
+  <text x="500" y="488" class="core-note">knows no shell · no window · no disk</text>
+
+  <text x="500" y="298" class="inner-title">Domain crates</text>
+  <text x="500" y="320" class="core-line">engine · erc · drc · net</text>
+  <text x="500" y="338" class="core-line">library · output · types</text>
+
+  <rect x="276" y="290" width="108" height="60" rx="8" class="port"/>
+  <text x="330" y="310" class="port-title">Driving port</text>
+  <text x="330" y="326" class="port-line">execute · query</text>
+  <text x="330" y="341" class="port-line">complete</text>
+  <rect x="616" y="290" width="108" height="60" rx="8" class="port"/>
+  <text x="670" y="310" class="port-title">Driven port</text>
+  <text x="670" y="326" class="port-line">Effect →</text>
+  <text x="670" y="341" class="port-line">EffectResult</text>
+
+  <g class="adapter"><rect x="20" y="120" width="190" height="56" rx="6"/><text x="115" y="144" class="a-title">Desktop GUI</text><text x="115" y="162" class="a-sub">iced · agents attach here</text></g>
+  <g class="adapter"><rect x="20" y="206" width="190" height="56" rx="6"/><text x="115" y="230" class="a-title">CLI</text><text x="115" y="248" class="a-sub">signex-cli · scripts · agents</text></g>
+  <g class="adapter"><rect x="20" y="292" width="190" height="56" rx="6"/><text x="115" y="316" class="a-title">Test harness</text><text x="115" y="334" class="a-sub">scenario driver</text></g>
+  <g class="adapter planned"><rect x="20" y="378" width="190" height="56" rx="6"/><text x="115" y="402" class="a-title">Service API</text><text x="115" y="420" class="a-sub">REST · other services</text></g>
+  <g class="adapter planned"><rect x="20" y="464" width="190" height="56" rx="6"/><text x="115" y="488" class="a-title">Web / mobile</text><text x="115" y="506" class="a-sub">front ends</text></g>
+
+  <line x1="212" y1="148" x2="367" y2="148" class="link" marker-start="url(#ah)" marker-end="url(#ah)"/>
+  <line x1="212" y1="234" x2="318" y2="234" class="link" marker-start="url(#ah)" marker-end="url(#ah)"/>
+  <line x1="212" y1="320" x2="271" y2="320" class="link" marker-start="url(#ah)" marker-end="url(#ah)"/>
+  <text x="115" y="546" class="colsub">The caller passes the time and new ids</text>
+  <text x="115" y="561" class="colsub">(IdSource) as command arguments</text>
+  <line x1="212" y1="406" x2="318" y2="406" class="link planned-link" marker-start="url(#ah)" marker-end="url(#ah)"/>
+  <line x1="212" y1="492" x2="367" y2="492" class="link planned-link" marker-start="url(#ah)" marker-end="url(#ah)"/>
+
+  <g class="adapter"><rect x="790" y="192" width="190" height="56" rx="6"/><text x="885" y="216" class="a-title">Storage</text><text x="885" y="234" class="a-sub">files · in memory for tests</text></g>
+  <g class="adapter"><rect x="790" y="292" width="190" height="56" rx="6"/><text x="885" y="316" class="a-title">Version control</text><text x="885" y="334" class="a-sub">git</text></g>
+  <g class="adapter"><rect x="790" y="392" width="190" height="56" rx="6"/><text x="885" y="416" class="a-title">Network</text><text x="885" y="434" class="a-sub">library server · distributors</text></g>
+
+  <line x1="673" y1="220" x2="788" y2="220" class="link planned-link" marker-end="url(#ah)"/>
+  <line x1="729" y1="320" x2="788" y2="320" class="link planned-link" marker-end="url(#ah)"/>
+  <line x1="673" y1="420" x2="788" y2="420" class="link planned-link" marker-end="url(#ah)"/>
+
+  <text x="500" y="566" class="vocab">Port vocabulary: signex-commands · signex-i18n-ids</text>
+  <text x="500" y="584" class="colsub">command ids · operands · outcomes · message ids, shared by every adapter</text>
+  <line x1="250" y1="616" x2="290" y2="616" class="link"/><text x="298" y="620" class="legend">adapter exists today</text>
+  <line x1="460" y1="616" x2="500" y2="616" class="link planned-link"/><text x="508" y="620" class="legend">not built yet; which shells ship is a product decision</text>
+</svg>
