@@ -157,6 +157,8 @@ pub(crate) mod stitched_netlist;
 mod symbol_draft;
 mod symbol_history;
 #[cfg(test)]
+mod symbol_selection_undo_tests;
+#[cfg(test)]
 mod symbol_split_tests;
 mod undo_depth;
 mod undo_groups;

@@ -169,10 +169,12 @@ mod tests {
             Constraint {
                 id: ConstraintId::new(),
                 kind: ConstraintKind::Fixed { point: a },
+                suppressed: false,
             },
             Constraint {
                 id: ConstraintId::new(),
                 kind: ConstraintKind::Horizontal { line },
+                suppressed: false,
             },
             Constraint {
                 id: ConstraintId::new(),
@@ -181,6 +183,7 @@ mod tests {
                     p2: b,
                     target: DimTarget::Expr(expr.to_owned()),
                 },
+                suppressed: false,
             },
         ]);
         (data, a, b)

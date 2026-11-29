@@ -61,6 +61,9 @@ mod grid_window_tests;
 mod import_dialog;
 mod library_import;
 mod lifecycle;
+mod menu_escape;
+#[cfg(test)]
+mod menu_escape_tests;
 #[cfg(test)]
 mod missing_mount_tests;
 mod new_component;
@@ -106,6 +109,10 @@ mod sim_model_save;
 #[cfg(test)]
 mod stale_row_tests;
 mod start_libraries;
+mod step_file_read;
+mod step_model;
+#[cfg(test)]
+mod step_model_tests;
 mod stock_copy;
 mod updates;
 mod use_site;

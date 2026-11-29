@@ -32,7 +32,10 @@ impl Signex {
             .and_then(|session| open_profile_refusal(session, error));
         match open {
             Some((detail, toast)) => self.refuse_board_sketch_with(detail, toast),
-            None => self.refuse_board_sketch(error.to_string()),
+            // Any other refusal reads in the app's language (#2571).
+            None => self.refuse_board_sketch(
+                crate::library::editor::footprint::sketch_warning::board_refusal_text(error),
+            ),
         }
     }
 
@@ -64,7 +67,7 @@ impl Signex {
             return;
         };
         let state = &mut session.editor.state;
-        state.fit_target_mm = Some(gap.frame());
+        state.sketch_overlay.frame_mm = Some(gap.frame());
         state.fit_pending = true;
         session.editor.canvas_cache.clear();
     }

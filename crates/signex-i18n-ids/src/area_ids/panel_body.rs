@@ -121,6 +121,7 @@ define_ids! {
     PANELS_HISTORY_DIFF_FAILED = "panels-history-diff-failed";
     PANELS_HISTORY_DIFF_COUNTS = "panels-history-diff-counts";
     PANELS_HISTORY_DIFF_BINARY = "panels-history-diff-binary";
+    PANELS_HISTORY_DIFF_INSIDE_MODEL_DATA = "panels-history-diff-inside-model-data";
     PANELS_HISTORY_DIFF_NO_LINES = "panels-history-diff-no-lines";
     PANELS_HISTORY_DIFF_TRUNCATED = "panels-history-diff-truncated";
     PANELS_HISTORY_DIFF_HUNK = "panels-history-diff-hunk";

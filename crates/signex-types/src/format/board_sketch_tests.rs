@@ -75,6 +75,7 @@ fn sketch() -> SketchData {
     data.constraints.push(Constraint {
         id: ConstraintId::new(),
         kind: ConstraintKind::Fixed { point: a },
+        suppressed: false,
     });
     data.parameters.insert("hole_d", "3.2mm");
     data
@@ -264,4 +265,30 @@ fn a_non_finite_sketch_value_fails_the_save() {
         SnxPcb::new(board).write_string(),
         Err(FormatError::NonFiniteTomlField { .. })
     ));
+}
+
+/// #2687: suppression is footprint-sketch only. A board sketch holding a
+/// suppressed constraint (from a hand edit or a copied footprint sketch)
+/// is written without the flag, byte for byte as the plain board, and a
+/// board file carrying the flag reads it back switched on.
+#[test]
+fn a_board_sketch_never_writes_or_keeps_a_suppressed_constraint() {
+    let plain = sketched_board();
+    let plain_text = write(&plain);
+    let mut suppressed = plain.clone();
+    let sketch = &mut suppressed.sketch.as_mut().unwrap().sketch;
+    let fixed = sketch.constraints[0].id;
+    assert!(sketch.set_suppressed(fixed, true));
+
+    let text = write(&suppressed);
+    assert!(!text.contains("suppressed"), "{text}");
+    assert_eq!(text, plain_text, "the board bytes do not change");
+
+    let hand_edited =
+        plain_text.replacen("kind = \"Fixed\"", "kind = \"Fixed\"\nsuppressed = true", 1);
+    assert_ne!(hand_edited, plain_text, "the fixture has the Fixed row");
+    let back = read(&hand_edited);
+    let sketch = &back.sketch.as_ref().expect("a sketch").sketch;
+    assert!(!sketch.has_suppressed_constraint(), "stripped on read");
+    assert_eq!(write(&back), plain_text);
 }

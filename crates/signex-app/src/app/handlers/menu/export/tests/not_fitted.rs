@@ -50,6 +50,7 @@ fn split_part_app() -> crate::app::Signex {
                 width: 0.25,
                 fill: FillType::None,
             },
+            authored_fill: None,
         });
         sheet.symbols[0].unit = unit;
         sheet.symbols[0].dnp = dnp;

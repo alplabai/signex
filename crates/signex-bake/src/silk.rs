@@ -31,8 +31,9 @@ use signex_sketch::entity::{Entity, EntityKind};
 use signex_sketch::sketch::SketchData;
 use signex_sketch::solver::FullSolveOutput;
 use signex_sketch::solver::state::point_xy;
-use signex_types::format::pcb_layer_token;
 use signex_types::pcb_layer::{PcbLayer, TechnicalLayer};
+
+use crate::warning::BakeWarning;
 
 /// Bake every SilkAttr-tagged non-construction entity into an
 /// `FpGraphic` on `silk_f` or `silk_b`, marked with the entity it came
@@ -46,7 +47,7 @@ pub fn bake_silk(
     solve: &FullSolveOutput,
     silk_f: &mut Vec<FpGraphic>,
     silk_b: &mut Vec<FpGraphic>,
-    warnings: &mut Vec<String>,
+    warnings: &mut Vec<BakeWarning>,
 ) -> Result<(), SketchError> {
     for entity in &sketch.entities {
         if entity.bake_skipped() {
@@ -61,40 +62,39 @@ pub fn bake_silk(
             PcbLayer::Technical(TechnicalLayer::SilkscreenTop) => &mut *silk_f,
             PcbLayer::Technical(TechnicalLayer::SilkscreenBottom) => &mut *silk_b,
             other => {
-                warnings.push(format!(
-                    "entity {}: SilkAttr.layer = {} is not a silk layer; skipping bake (use TopSilkscreen or BottomSilkscreen)",
-                    entity.id,
-                    pcb_layer_token(other)
-                ));
+                warnings.push(BakeWarning::SilkNotASilkLayer {
+                    entity: entity.id,
+                    layer: other,
+                });
                 continue;
             }
         };
 
         if !entity.bakes_silk_on(attr.layer) {
-            warnings.push(format!(
-                "entity {}: SilkAttr on a Point is meaningless (no renderable primitive); skipping",
-                entity.id
-            ));
+            warnings.push(BakeWarning::SilkOnAPoint { entity: entity.id });
             continue;
         }
 
         match entity_to_graphic(entity, sketch, solve) {
             Ok(Some(g)) => target.push(g),
             Ok(None) => {}
-            Err(msg) => warnings.push(format!("entity {}: silk bake skipped — {}", entity.id, msg)),
+            Err(point) => warnings.push(BakeWarning::SilkEndpointMissing {
+                entity: entity.id,
+                point,
+            }),
         }
     }
     Ok(())
 }
 
 /// Translate a single edge entity to an `FpGraphic`. Returns
-/// `Ok(None)` for non-edge entities (Points), `Err(...)` if a
-/// referenced endpoint position can't be resolved.
+/// `Ok(None)` for non-edge entities (Points), `Err(point)` with the
+/// endpoint whose position can't be resolved.
 fn entity_to_graphic(
     entity: &Entity,
     sketch: &SketchData,
     solve: &FullSolveOutput,
-) -> Result<Option<FpGraphic>, String> {
+) -> Result<Option<FpGraphic>, signex_sketch::id::SketchEntityId> {
     match entity.kind {
         EntityKind::Point { .. } => Ok(None),
         EntityKind::Line { start, end } => {
@@ -165,9 +165,8 @@ fn pos(
     sketch: &SketchData,
     solve: &FullSolveOutput,
     id: signex_sketch::id::SketchEntityId,
-) -> Result<[f64; 2], String> {
-    let (x, y) = point_xy(id, &solve.result.state, &solve.result.index, sketch)
-        .ok_or_else(|| format!("missing endpoint Point {id}"))?;
+) -> Result<[f64; 2], signex_sketch::id::SketchEntityId> {
+    let (x, y) = point_xy(id, &solve.result.state, &solve.result.index, sketch).ok_or(id)?;
     Ok([x, y])
 }
 
@@ -324,7 +323,13 @@ mod tests {
         assert!(silk_f.is_empty());
         assert!(silk_b.is_empty());
         assert!(
-            warnings.iter().any(|w| w.contains("not a silk layer")),
+            warnings.iter().any(|w| matches!(
+                w,
+                BakeWarning::SilkNotASilkLayer {
+                    layer: PcbLayer::Copper(CopperLayer::Top),
+                    ..
+                }
+            )),
             "expected wrong-layer warning, got {warnings:?}"
         );
     }

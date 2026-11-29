@@ -63,6 +63,7 @@ mod sketch_canvas;
 mod sketch_parameters;
 mod sketch_snap;
 mod sketch_tools;
+mod sketch_warnings;
 mod update_pcb;
 mod workspace_layouts;
 
@@ -127,6 +128,7 @@ pub use sketch_canvas::*;
 pub use sketch_parameters::*;
 pub use sketch_snap::*;
 pub use sketch_tools::*;
+pub use sketch_warnings::*;
 pub use update_pcb::*;
 pub use workspace_layouts::*;
 
@@ -197,6 +199,7 @@ pub(crate) fn area_lists() -> Vec<crate::MessageId> {
         board_sketch::BOARD_SKETCH,
         sketch_bake::SKETCH_BAKE,
         sketch_tools::SKETCH_TOOLS,
+        sketch_warnings::SKETCH_WARNINGS,
     ]
     .concat()
 }

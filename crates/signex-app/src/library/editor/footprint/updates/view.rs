@@ -24,7 +24,7 @@ pub(super) fn apply(editor: &mut crate::app::FootprintDocument, msg: FootprintEd
         FootprintEditorMsg::ZoomPillStepped { factor } => editor.state.zoom_request.step(factor),
         FootprintEditorMsg::ZoomPillFitClicked => {
             editor.state.fit_pending = true;
-            editor.state.fit_target_mm = None;
+            editor.state.sketch_overlay.frame_mm = None;
         }
         // v0.26-E — clipboard ops intercepted at the call site
         // (apply_footprint_clipboard_op needs split-borrow with
@@ -45,6 +45,9 @@ fn toggle_layer(editor: &mut crate::app::FootprintDocument, name: String) {
     if let Some(layer) = FpLayer::from_standard_name(&name) {
         editor.state.layer_visibility.toggle(layer);
         editor.canvas_cache.clear();
+    } else if super::layer_graphics::toggle_layer(editor, &name) {
+        // A board layer id of the graphics on other layers (#3133).
+        editor.canvas_cache.clear();
     }
 }
 
@@ -58,6 +61,8 @@ fn set_layers(editor: &mut crate::app::FootprintDocument, preset: LayerPreset) {
         LayerPreset::All => editor.state.layer_visibility.show_all(),
         LayerPreset::TopSideOnly => editor.state.layer_visibility.show_top_side_only(),
     }
+    let top_side_only = matches!(preset, LayerPreset::TopSideOnly);
+    super::layer_graphics::apply_preset(editor, top_side_only);
     editor.canvas_cache.clear();
 }
 
@@ -155,7 +160,7 @@ fn toggle_placement_pause(editor: &mut crate::app::FootprintDocument) {
 
 fn fit_consumed(editor: &mut crate::app::FootprintDocument, px_per_mm: f32) {
     editor.state.fit_pending = false;
-    editor.state.fit_target_mm = None;
+    editor.state.sketch_overlay.frame_mm = None;
     editor.state.view_px_per_mm = px_per_mm;
 }
 

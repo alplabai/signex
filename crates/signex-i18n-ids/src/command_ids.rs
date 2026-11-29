@@ -801,6 +801,8 @@ define_ids! {
         CMD_FOOTPRINT_MODE_SKETCH = "cmd-footprint-mode-sketch";
         CMD_FOOTPRINT_MODE_VIEW_3D = "cmd-footprint-mode-view-3d";
         CMD_FOOTPRINT_RECOMPUTE_COURTYARD_OUTLINE = "cmd-footprint-recompute-courtyard-outline";
+        CMD_FOOTPRINT_ATTACH_STEP = "cmd-footprint-attach-step";
+        CMD_MENU_FOOTPRINT_ATTACH_STEP = "cmd-menu-footprint-attach-step";
         CMD_SYMBOL_DRAW_ELLIPTICAL_ARC = "cmd-symbol-draw-elliptical-arc";
         CMD_SYMBOL_DRAW_BEZIER = "cmd-symbol-draw-bezier";
         CMD_SYMBOL_DRAW_ROUND_RECTANGLE = "cmd-symbol-draw-round-rectangle";

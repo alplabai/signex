@@ -106,6 +106,7 @@ fn rect_symbol() -> Symbol {
         stroke_width: 0.15,
         part_number: 0,
         fill: None,
+        unfilled: false,
     });
     s
 }

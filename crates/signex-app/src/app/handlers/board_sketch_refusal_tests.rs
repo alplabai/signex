@@ -130,7 +130,7 @@ fn the_place_link_frames_the_gap_until_the_canvas_takes_the_fit() {
         let session = app.interaction_state.board_sketch.as_ref().expect("on");
         (
             session.editor.state.fit_pending,
-            session.editor.state.fit_target_mm,
+            session.editor.state.sketch_overlay.frame_mm,
         )
     };
     assert_eq!(state(&app), (true, Some(gap.frame())));
@@ -161,7 +161,7 @@ fn the_close_button_dismisses_the_toast_and_keeps_the_refusal() {
     // With no toast the link has nothing to frame.
     send(&mut app, sketch(BoardSketchMsg::RefusalGapClicked));
     let session = app.interaction_state.board_sketch.as_ref().expect("on");
-    assert_eq!(session.editor.state.fit_target_mm, None);
+    assert_eq!(session.editor.state.sketch_overlay.frame_mm, None);
 }
 
 /// A refusal of a sketch whose board is not in view (leaving it to sketch

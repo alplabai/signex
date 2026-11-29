@@ -789,6 +789,20 @@ sheet the row names (`diagnostics::MessageLink`): it brings that sheet's tab to
 the front and repairs it, whatever sheet is in view; a sheet closed since is
 refused with a notice (`panels::messages_row::row_action`).
 
+## Tools ▸ Attach STEP Model… {#tools-attach-step-model}
+
+Above Document Options, Tools ▸ Attach STEP Model… runs `footprint_attach_step`
+(#3132; maintainer decision 2026-11-27, `DECISIONS.md`): greyed without a
+footprint editor in front (`Needs::FootprintEditor`), it opens the STEP file
+dialog of the footprint being edited. The file is read on a worker
+(`app/dispatch/library/step_model.rs`); a file that is not `.step` / `.stp`
+with a STEP header, or is over the model limit (`MAX_MODEL_BYTES`), is not
+attached and Messages names it and says why. The rest is embedded in the
+footprint file's `[[models]]` section as one undo step and the tab turns
+dirty. Attach STEP… in the footprint Properties panel's 3D model section
+(`PanelMsg::FpModel`) sends the same message
+(`step_attach::StepModelMsg::AttachRequested`).
+
 ## View ▸ Net Inspector {#view-net-inspector}
 
 Runs `open_net_inspector` (#1269), which opens (or reveals) the Net Inspector

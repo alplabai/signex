@@ -23,13 +23,14 @@ use crate::eval_util::{build_ctx, opt_eval_mm};
 use crate::open_ends::warn_open_profiles;
 use crate::profile::TraceError;
 use crate::traced_loops::TracedLoops;
+use crate::warning::{BakeWarning, ProfileAttr};
 
 pub fn bake_cutouts(
     sketch: &SketchData,
     solve: &FullSolveOutput,
     params_canonical: &HashMap<String, f64>,
     out: &mut Vec<FpCutout>,
-    warnings: &mut Vec<String>,
+    warnings: &mut Vec<BakeWarning>,
 ) -> Result<(), SketchError> {
     let ctx = build_ctx(sketch, params_canonical);
     let mut open = false;
@@ -46,10 +47,10 @@ pub fn bake_cutouts(
             entity.kind,
             EntityKind::Line { .. } | EntityKind::Arc { .. }
         ) {
-            warnings.push(format!(
-                "entity {}: BoardCutoutAttr requires a Line or Arc seed (Circle seeds are not supported); skipping",
-                entity.id
-            ));
+            warnings.push(BakeWarning::SeedNotAnEdge {
+                entity: entity.id,
+                attr: ProfileAttr::Cutout,
+            });
             continue;
         }
         let attribute = format!("{attr:?}");
@@ -67,10 +68,10 @@ pub fn bake_cutouts(
                     Ok(Some(v)) => v,
                     Ok(None) => 0.0,
                     Err(e) => {
-                        warnings.push(format!(
-                            "entity {}: BoardCutoutAttr.edge_radius_expr failed to evaluate ({e}); cutout skipped",
-                            entity.id
-                        ));
+                        warnings.push(BakeWarning::CutoutRadiusFailed {
+                            entity: entity.id,
+                            detail: e,
+                        });
                         continue;
                     }
                 };
@@ -81,21 +82,22 @@ pub fn bake_cutouts(
                 });
             }
             Err(TraceError::OpenChain) => open = true,
-            Err(TraceError::Branching) => warnings.push(format!(
-                "entity {}: BoardCutoutAttr profile branches at a vertex; skipping",
-                entity.id
-            )),
-            Err(other) => warnings.push(format!(
-                "entity {}: BoardCutoutAttr trace failed ({other:?}); skipping",
-                entity.id
-            )),
+            Err(TraceError::Branching) => warnings.push(BakeWarning::ProfileBranches {
+                entity: entity.id,
+                attr: ProfileAttr::Cutout,
+            }),
+            Err(error) => warnings.push(BakeWarning::TraceFailed {
+                entity: entity.id,
+                attr: ProfileAttr::Cutout,
+                error,
+            }),
         }
     }
     if open {
         warn_open_profiles(
             sketch,
             solve,
-            "Cutout",
+            ProfileAttr::Cutout,
             |e| e.board_cutout.is_some(),
             warnings,
         );
@@ -295,7 +297,7 @@ mod tests {
         assert!(
             warnings
                 .iter()
-                .any(|w| w.contains("edge_radius_expr") && w.contains("skipped")),
+                .any(|w| matches!(w, BakeWarning::CutoutRadiusFailed { .. })),
             "{warnings:?}"
         );
     }

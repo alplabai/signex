@@ -51,6 +51,7 @@ pub(super) fn build_symbol_editor_panel_ctx(
                 hidden: pin.hidden,
                 locked: pin.locked,
                 part_number: pin.part_number,
+                body_style: pin.body_style,
             },
         })
         .collect();
@@ -83,6 +84,7 @@ pub(super) fn build_symbol_editor_panel_ctx(
             kind: graphic_kind_to_summary(&g.kind),
             stroke_width: g.stroke_width,
             fill: g.fill,
+            unfilled: g.unfilled,
         })
         .collect();
 
@@ -107,6 +109,7 @@ pub(super) fn build_symbol_editor_panel_ctx(
                     kind: graphic_kind_to_summary(&g.kind),
                     stroke_width: g.stroke_width,
                     fill: g.fill,
+                    unfilled: g.unfilled,
                 })
             })
             .unwrap_or(SymbolEditorSelection::None),

@@ -41,13 +41,14 @@ pub enum DialogButtonKind {
     /// later"), its label drawn in the accent text, as every mockup's
     /// `.btn.ghost`.
     Ghost,
+    /// A quiet action that is neither the call to action nor destructive
+    /// ("Reload saved version", mockup row 130): no fill or visible border
+    /// at rest, the secondary ink, a hover fill; every mockup's
+    /// `.btn.quiet`.
+    Quiet,
     /// A text action in the accent ink with no fill or border at rest, nor
     /// when it has no action ("Clear all colors", mockup row 71).
     Link,
-    /// A secondary action that must not compete with Save: no fill or
-    /// border at rest, its label in the secondary ink, as every mockup's
-    /// `.btn.quiet` (Reload saved version, mockup row 130).
-    Quiet,
     /// The dismissing action of a footer (Cancel, Close, Later): drawn as
     /// Secondary, it sits first in the right-aligned row.
     Cancel,
@@ -403,8 +404,8 @@ mod tests {
                 DialogButtonKind::DangerSolid,
                 DialogButtonKind::Accent,
                 DialogButtonKind::Ghost,
-                DialogButtonKind::Link,
                 DialogButtonKind::Quiet,
+                DialogButtonKind::Link,
                 DialogButtonKind::Cancel,
             ] {
                 let ok = || signex_i18n::t!(i18n, signex_i18n::ids::DIALOG_BUTTON_OK);
@@ -456,8 +457,8 @@ mod tests {
             DialogButtonKind::DangerSolid,
             DialogButtonKind::Accent,
             DialogButtonKind::Ghost,
-            DialogButtonKind::Link,
             DialogButtonKind::Quiet,
+            DialogButtonKind::Link,
         ] {
             assert_eq!(kind.resolved(), kind);
         }
@@ -549,6 +550,7 @@ mod tests {
             DialogButtonKind::DangerSolid,
             DialogButtonKind::Accent,
             DialogButtonKind::Ghost,
+            DialogButtonKind::Quiet,
             DialogButtonKind::Cancel,
         ];
         let buttons: Element<'_, ()> = row(roles
@@ -593,8 +595,8 @@ mod tests {
                     DialogButtonKind::DangerSolid,
                     DialogButtonKind::Accent,
                     DialogButtonKind::Ghost,
-                    DialogButtonKind::Link,
                     DialogButtonKind::Quiet,
+                    DialogButtonKind::Link,
                     DialogButtonKind::Cancel,
                 ] {
                     let style = disabled_button(kind, &tokens)(&Theme::Dark, status);

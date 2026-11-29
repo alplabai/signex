@@ -57,6 +57,7 @@ pub(super) use entities::draw_sketch_overlay;
 pub(super) use failure_marks::draw_failure_marks;
 pub(super) use pad_link::draw_pad_link_profile;
 pub(super) use pattern_instances::draw_pattern_instances;
+pub(in crate::library::editor::footprint::canvas) use pattern_instances::rest_label_rects;
 pub(super) use preview::draw_sketch_tool_preview;
 pub(super) use snap::draw_sketch_snap_glyph;
 pub(super) use tool_ghosts::draw_sketch_tool_ghosts;
@@ -65,8 +66,6 @@ pub(super) use tool_ghosts::draw_sketch_tool_ghosts;
 // through the `draw::` re-export; keep them at their original
 // canvas-wide reach.
 pub(in crate::library::editor::footprint::canvas) use fills::{ClosedLoop, find_closed_loops};
-// The glyph layout keeps a pattern glyph off its spacing dimensions.
-pub(in crate::library::editor::footprint::canvas) use pattern_instances::spacing_sides;
 
 // The snap badge's words beside the glyph (Graphite mockup row 188).
 pub(super) use snap::draw_sketch_snap_badge;

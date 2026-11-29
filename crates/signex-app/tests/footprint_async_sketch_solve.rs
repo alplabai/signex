@@ -15,6 +15,7 @@ use signex_app::app::{FootprintDocument, Message, Signex, TabInfo, TabKind};
 use signex_app::library::editor::footprint::sketch_dispatch::apply_sketch_edit_with_warnings;
 use signex_app::library::editor::footprint::sketch_mode::SketchEdit;
 use signex_app::library::editor::footprint::sketch_solve_task::{run_solve, snapshot_request};
+use signex_app::library::editor::footprint::sketch_warning::SketchWarning;
 use signex_app::library::messages::{FootprintEditorMsg, LibraryMessage, PrimitiveEdit};
 use signex_library::{Footprint, FootprintFile};
 use signex_sketch::SketchData;
@@ -81,6 +82,7 @@ fn distance(p1: SketchEntityId, p2: SketchEntityId, mm: f64) -> Constraint {
             p2,
             target: DimTarget::Literal(mm),
         },
+        suppressed: false,
     }
 }
 
@@ -88,6 +90,7 @@ fn fixed(point: SketchEntityId) -> Constraint {
     Constraint {
         id: ConstraintId::new(),
         kind: ConstraintKind::Fixed { point },
+        suppressed: false,
     }
 }
 
@@ -434,7 +437,7 @@ fn a_conflicting_drag_is_rejected_like_the_inline_path_rejects_it() {
         e.state
             .solve_warnings
             .iter()
-            .any(|w| w.contains("over-constrained")),
+            .any(|w| matches!(w, SketchWarning::EditFailed(e) if e.contains("over-constrained"))),
         "the Properties strip says why: {:?}",
         e.state.solve_warnings
     );
@@ -460,7 +463,7 @@ fn a_conflicting_drag_is_rejected_like_the_inline_path_rejects_it() {
         e.state
             .solve_warnings
             .iter()
-            .any(|w| w.contains("over-constrained")),
+            .any(|w| matches!(w, SketchWarning::EditFailed(e) if e.contains("over-constrained"))),
         "the re-solve keeps the rejection's warning"
     );
 }

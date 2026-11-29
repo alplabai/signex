@@ -8,6 +8,8 @@
 //! See `docs/PROJECT_TAB.md`, "Alternate part and variant value on the
 //! canvas".
 
+#[cfg(test)]
+mod alternate_done_tests;
 mod candidates;
 #[cfg(test)]
 mod candidates_tests;

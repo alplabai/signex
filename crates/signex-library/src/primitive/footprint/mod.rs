@@ -3,7 +3,8 @@
 //! Per `v0.9-refactor-2-plan.md` §2.2, a `Footprint` carries:
 //! - typed pad list,
 //! - courtyard polygon,
-//! - silk / fab graphics for both copper sides,
+//! - silk / fab graphics for both copper sides, and graphics on other
+//!   board layers ([`FpLayerGraphic`]),
 //! - an embedded [`Body3D`] (drives Signex's procedural 3D render),
 //! - an optional [`StepAttachment`] (mech-CAD STEP file, content-hashed).
 //!
@@ -23,6 +24,9 @@ mod format_token_tests;
 #[cfg(test)]
 mod format_version_tests;
 mod generated;
+mod layer_graphic;
+#[cfg(test)]
+mod layer_graphic_tests;
 mod load_repair;
 mod models;
 #[cfg(test)]
@@ -38,6 +42,11 @@ mod pitch;
 mod pour_corner_format_tests;
 mod serde_tsv;
 mod silk_marker;
+mod step_file;
+#[cfg(test)]
+mod step_file_tests;
+#[cfg(test)]
+mod suppressed_constraint_tests;
 #[cfg(test)]
 mod tests;
 mod textconv;
@@ -52,16 +61,20 @@ pub use generated::{
     DEFAULT_COURTYARD_LINE_WIDTH_MM, DEFAULT_PAD_CLEARANCE_MM, DEFAULT_SILK_LINE_WIDTH_MM,
     GeneratedFeatures,
 };
+pub use layer_graphic::{FpLayerGraphic, layer_graphics_extent_mm};
 pub use load_repair::LoadRepair;
 pub use models::{
-    EmbeddedModel, EmbeddedModels, MODEL_DEFLATE_LEVEL, MODEL_ENCODING, ModelError, ModelFault,
-    step_model_hash,
+    EmbeddedModel, EmbeddedModels, MAX_MODEL_BYTES, MODEL_DEFLATE_LEVEL, MODEL_ENCODING,
+    ModelError, ModelFault, step_model_hash,
 };
 pub use mount_style::MountStyle;
 pub use pad::*;
 pub use serde_tsv::FootprintFileError;
 pub(crate) use serde_tsv::{pads_from_tsv, pads_to_tsv};
-pub use textconv::textconv_footprint_text;
+pub use step_file::{
+    StepFileRefusal, check_step_bytes, has_step_extension, has_step_header, refuse_size,
+};
+pub use textconv::{summarise_footprint_text, textconv_footprint_text};
 #[cfg(test)]
 use wire::PADS_TSV_PLACEHOLDER_PREFIX;
 
@@ -416,6 +429,10 @@ pub struct Footprint {
     /// Back fab outline (B.Fab).
     #[serde(default)]
     pub fab_b: Vec<FpGraphic>,
+    /// Graphics on the other board layers: mechanical, assembly and the
+    /// rest (#3133). Written only while not empty, as `snxfpt/1.7`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub layer_graphics: Vec<FpLayerGraphic>,
     /// Embedded procedural 3D body description.
     #[serde(default)]
     pub body_3d: Body3D,
@@ -679,6 +696,7 @@ impl Footprint {
             silk_b: Vec::new(),
             fab_f: Vec::new(),
             fab_b: Vec::new(),
+            layer_graphics: Vec::new(),
             body_3d: Body3D::default(),
             step_attachment: None,
             pcb_params: ParamMap::new(),

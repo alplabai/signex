@@ -45,6 +45,7 @@ fn app_with_a_redundant_constraint() -> (Signex, PathBuf, ConstraintId) {
     let horizontal = || Constraint {
         id: ConstraintId::new(),
         kind: ConstraintKind::Horizontal { line },
+        suppressed: false,
     };
     let (first, second) = (horizontal(), horizontal());
     let redundant = second.id;

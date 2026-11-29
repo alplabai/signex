@@ -50,6 +50,7 @@ pub mod editing_commands;
 pub mod erc;
 pub mod find_replace;
 pub mod find_similar;
+mod footprint_layer_notice;
 #[cfg(test)]
 mod footprint_select_all_tests;
 pub(crate) mod grid_snap_popover;

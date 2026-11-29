@@ -15,6 +15,7 @@ fn fixed(point: SketchEntityId) -> Constraint {
     Constraint {
         id: ConstraintId::new(),
         kind: ConstraintKind::Fixed { point },
+        suppressed: false,
     }
 }
 
@@ -61,6 +62,7 @@ fn end_point_stays_on_circle_while_dimensioned() {
             p2: end,
             target: DimTarget::Literal(3.0),
         },
+        suppressed: false,
     });
 
     let out = common::solver()

@@ -50,6 +50,15 @@ accept v2, ignore the unknown graphic key, hard-code body 1 and drop every tag
 on their next save. v2 stays the token for polygon-only files and v1 for
 everything else, with their exact legacy bytes. This build reads v1, v2 and v3.
 
+## Duplicate pin numbers
+
+`signex_library::duplicate_pin_numbers` is the symbol's duplicate-number rule
+(#2748): a trimmed number may appear once per body style, across every pin of
+every part. The same number on the normal and the alternate body is not a
+duplicate; twice on one body is. A common pin (`0`) is on both bodies, so it
+clashes with the same number on either. The symbol editor's Pins tab and pin
+table mark duplicates through it.
+
 ## Switching
 
 `Command::SetSymbolBodyStyle` refuses with

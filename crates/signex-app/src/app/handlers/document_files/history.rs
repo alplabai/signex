@@ -508,6 +508,8 @@ impl Signex {
                 // must go, or quit would not offer to save the repair (or
                 // would ask about a file that matches disk).
                 let dirty = state.is_dirty();
+                // A disk-conflict Reload keeps it modified too (#3197).
+                document_repaired = dirty;
                 self.warn_if_cascade_owed(&path);
                 self.document_state
                     .footprint_editors

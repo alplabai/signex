@@ -25,6 +25,8 @@ sketch-canvas-conflict-badge = { $count ->
 }
 # Tooltip of the Remove button on a Properties conflict row.
 sketch-canvas-conflict-remove = Remove this constraint
+# The check box on a Properties conflict row (#2687).
+sketch-canvas-conflict-suppressed = Suppressed
 sketch-canvas-unit-mm = mm
 sketch-canvas-unit-deg = °
 sketch-canvas-value-unresolved = ?
@@ -46,12 +48,14 @@ sketch-canvas-menu-make-parameter = Make parameter…
 sketch-canvas-menu-make-parameter-bound = This value is already the parameter { $name }.
 sketch-canvas-menu-convert-reference = Convert to reference (driven)
 sketch-canvas-menu-suppress = Suppress
-sketch-canvas-menu-suppress-why = Not available yet: a sketch cannot store a suppressed constraint.
-sketch-canvas-menu-suppress-hint = not available yet
+# The Suppress row on a suppressed constraint (#2687).
+sketch-canvas-menu-unsuppress = Unsuppress
+# Why Suppress is greyed on a board sketch (#2687: footprint sketch only).
+sketch-canvas-menu-suppress-why = A board sketch cannot suppress a constraint yet.
 sketch-canvas-menu-select-entities = Select constrained entities
 sketch-canvas-menu-show-conflicts = Show conflicts
-sketch-canvas-menu-show-conflicts-none = none
-sketch-canvas-menu-show-conflicts-none-why = This constraint is in no conflict.
+# Why Show conflicts is greyed (#3015).
+sketch-canvas-menu-show-conflicts-none = No conflicts
 sketch-canvas-menu-delete = Delete
 
 ## Constraint names in the menu header.

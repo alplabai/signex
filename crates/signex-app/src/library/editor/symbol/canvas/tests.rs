@@ -179,6 +179,7 @@ fn rectangle(from: [f64; 2], to: [f64; 2]) -> SymbolGraphic {
         stroke_width: 0.15,
         part_number: 0,
         fill: None,
+        unfilled: false,
     }
 }
 
@@ -290,6 +291,7 @@ fn a_line_touching_a_pin_base_is_still_clickable_at_default_zoom() {
         stroke_width: 0.15,
         part_number: 0,
         fill: None,
+        unfilled: false,
     });
     s.pins.push(pin("1", -2.54, 0.0, PinOrientation::Right));
     let mut rig = Rig::new(s);

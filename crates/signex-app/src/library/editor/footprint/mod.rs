@@ -4,8 +4,9 @@
 //! editor in [`crate::library::editor::standalone`], which re-uses
 //! [`canvas`] / [`layers`] / [`state`] verbatim.
 //!
-//! `body3d`, `preview3d`, and `step_attach` remain on disk for the
-//! eventual standalone Body 3D / STEP attach editor side-pane.
+//! `body3d` and `preview3d` remain on disk for the eventual standalone Body
+//! 3D side-pane. `step_attach` holds the STEP model flow that Tools ▸ Attach
+//! STEP Model… and the Properties panel's 3D model section drive (#3132).
 
 pub mod active_bar_dropdowns;
 pub mod align_modal;
@@ -45,6 +46,7 @@ mod sketch_redundancy_task_tests;
 pub mod sketch_solve_task;
 #[cfg(test)]
 mod sketch_solve_task_tests;
+pub mod sketch_warning;
 pub mod snap;
 pub mod snap_board;
 #[cfg(test)]
@@ -95,7 +97,7 @@ pub use state::{
     SketchCanvasText, SketchOverlay, SnapOptions, SnappingMode, check_lines, check_lines_against,
     pad_field, pad_field_buffer_key, sketch_pad_field_buffer_key,
 };
-pub use state::{InstanceOverrides, PadAttribute, PadThermalField};
+pub use state::{InstanceOverrides, MoveByModal, PadAttribute, PadThermalField};
 pub(crate) use updates::hold_patterned_pad_edit;
 pub(crate) use updates::pattern_kind_picked;
 

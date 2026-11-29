@@ -7,7 +7,7 @@
 
 use std::collections::HashMap;
 
-use iced::{Point, Rectangle, Size, Vector};
+use iced::{Point, Rectangle, Size};
 use signex_sketch::SketchData;
 use signex_sketch::array::{Array, ArrayId, ArrayKind};
 use signex_sketch::constraint::{Constraint, ConstraintKind};
@@ -15,7 +15,6 @@ use signex_sketch::entity::EntityKind;
 use signex_sketch::id::{ConstraintId, SketchEntityId};
 
 use super::FootprintCanvasState;
-use super::draw::spacing_sides;
 use crate::library::editor::footprint::sketch_mode::value_edit;
 use crate::library::editor::footprint::state::FootprintEditorState;
 use crate::library::editor::footprint::state::canvas_text::SketchCanvasText;
@@ -43,9 +42,10 @@ const ADVANCE_EM: f32 = 0.62;
 const LABEL_HEIGHT_EM: f32 = 1.7;
 /// Horizontal padding inside a label, in text heights.
 const LABEL_PAD_EM: f32 = 0.6;
-/// How far a pattern glyph sits left of and below its source, in text
-/// heights; further glyphs of the same source stack below it. A mirror
-/// glyph sits the same distance right of and above its line.
+/// How far a pattern glyph sits off a corner of its source, in text
+/// heights (left of and below it unless that crowds its own dimensions);
+/// further glyphs of the same source stack away from it. A mirror glyph
+/// sits the same distance right of and above its line.
 const PATTERN_OFFSET_EM: f32 = 2.2;
 /// Radius of an instance slot's click target, in text heights.
 const INSTANCE_RADIUS_EM: f32 = 0.8;
@@ -79,8 +79,12 @@ pub(crate) enum GlyphTarget {
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum GlyphFace {
     /// A relation's mark in a small upright pill; the coincident mark is
-    /// a dot.
-    Mark { text: &'static str },
+    /// a dot. A suppressed one (#2687) draws in the reference ink, struck
+    /// through.
+    Mark {
+        text: &'static str,
+        suppressed: bool,
+    },
     /// A value on the drawing (`name · value`), or the text being typed.
     Value {
         text: String,
@@ -89,6 +93,9 @@ pub(crate) enum GlyphFace {
         /// A reference (driven) dimension: dashed, in the reference ink,
         /// showing the value it measures.
         reference: bool,
+        /// A suppressed dimension (#2687): drawn as a reference is, its
+        /// value struck through.
+        suppressed: bool,
         /// The dimension line, from one measured end to the other, in
         /// canvas pixels; `None` for an angle and a pattern value.
         span: Option<(Point, Point)>,
@@ -358,11 +365,7 @@ fn value_text(c: &Constraint, l: &Lookup<'_>, params: &HashMap<String, f64>) -> 
         });
     }
     let shown = l.state.shown_constraint(&c.kind);
-    let (name, value) = value_edit::dimension_label(&shown, l.sketch, params, words)?;
-    Some(match name {
-        Some(name) => format!("{name} · {value}"),
-        None => value,
-    })
+    value_edit::dimension_label_text(&shown, l.sketch, params, words)
 }
 
 /// The glyph of one constraint: a value for a dimension, its mark
@@ -388,7 +391,10 @@ fn constraint_glyph(
     let Some(text) = value_text(c, l, params) else {
         return Some(Glyph {
             target,
-            face: GlyphFace::Mark { text: mark },
+            face: GlyphFace::Mark {
+                text: mark,
+                suppressed: c.suppressed,
+            },
             anchor,
             rect: mark_rect(anchor, mark),
         });
@@ -409,6 +415,7 @@ fn constraint_glyph(
             editing: edit.is_some(),
             invalid: edit.is_some_and(|e| e.invalid),
             reference: l.sketch.is_driven(c.id),
+            suppressed: c.suppressed,
             span,
         },
         anchor,
@@ -487,19 +494,35 @@ fn pattern_text(
     })
 }
 
-/// Which way a pattern glyph sits from its source, as a sign per axis:
-/// left of and below it, mirrored across the source for each spacing
-/// dimension (`sides`, unit normals) that stands off on that side, so the
-/// glyph never covers a spacing pill (#3009). Values stack the same way.
-fn glyph_side(sides: &[Vector]) -> Vector {
-    sides.iter().fold(Vector::new(-1.0, 1.0), |side, n| {
-        let along = side.x * n.x + side.y * n.y;
-        if along > 0.0 {
-            Vector::new(side.x - 2.0 * along * n.x, side.y - 2.0 * along * n.y)
-        } else {
-            side
-        }
-    })
+/// The corners of its source a pattern glyph may sit off, as (x, y) signs,
+/// in the order tried: left of and below it first.
+const PATTERN_CORNERS: [(f32, f32); 4] = [(-1.0, 1.0), (-1.0, -1.0), (1.0, -1.0), (1.0, 1.0)];
+
+/// Where a pattern glyph `text` sits off its source at `base`, the
+/// `stack_index`-th of that source: the first corner whose label box clears
+/// every box in `kept_clear` (the pattern's own spacing and count pills,
+/// #3009), else left of and below. Also the way further rows stack from it
+/// (1 down, -1 up).
+fn pattern_glyph_spot(
+    base: Point,
+    stack_index: usize,
+    text: &str,
+    kept_clear: &[Rectangle],
+) -> (Point, f32) {
+    let row = GLYPH_TEXT * LABEL_HEIGHT_EM + 2.0;
+    let offset = GLYPH_TEXT * PATTERN_OFFSET_EM;
+    let at = |(sx, sy): (f32, f32)| {
+        Point::new(
+            base.x + sx * offset,
+            base.y + sy * (offset + stack_index as f32 * row),
+        )
+    };
+    let clear = PATTERN_CORNERS.into_iter().find(|&corner| {
+        let rect = label_rect(at(corner), text);
+        !kept_clear.iter().any(|r| r.intersects(&rect))
+    });
+    let corner = clear.unwrap_or(PATTERN_CORNERS[0]);
+    (at(corner), corner.1)
 }
 
 /// The glyph of one pattern and, while it is selected, its values and
@@ -518,14 +541,10 @@ fn pattern_glyphs(
     let text_set = &l.state.canvas_text;
     let row = GLYPH_TEXT * LABEL_HEIGHT_EM + 2.0;
     let base = cstate.world_to_screen(source_at);
-    let offset = GLYPH_TEXT * PATTERN_OFFSET_EM;
-    let side = glyph_side(&spacing_sides(array, l.sketch, l.state, cstate));
-    let anchor = Point::new(
-        base.x + side.x * offset,
-        base.y + side.y * (offset + stack_index as f32 * row),
-    );
-    let selected = l.state.sketch_overlay.selected_pattern == Some(array.id);
     let text = pattern_text(l.sketch, array.id, text_set, GLYPH_LINK_DEPTH).unwrap_or_default();
+    let kept_clear = super::draw::rest_label_rects(array, l.sketch, l.state, cstate);
+    let (anchor, down) = pattern_glyph_spot(base, stack_index, &text, &kept_clear);
+    let selected = l.state.sketch_overlay.selected_pattern == Some(array.id);
     out.push(Glyph {
         target: GlyphTarget::Pattern(array.id),
         rect: label_rect(anchor, &text),
@@ -536,7 +555,7 @@ fn pattern_glyphs(
         return;
     }
     for (k, &field) in PatternField::of(&array.kind).iter().enumerate() {
-        let value_anchor = Point::new(anchor.x, anchor.y + side.y * (k + 1) as f32 * row);
+        let value_anchor = Point::new(anchor.x, anchor.y + down * (k + 1) as f32 * row);
         let edit = l
             .state
             .sketch_overlay
@@ -555,6 +574,7 @@ fn pattern_glyphs(
                 editing: edit.is_some(),
                 invalid: edit.is_some_and(|e| e.invalid),
                 reference: false,
+                suppressed: false,
                 span: None,
             },
             anchor: value_anchor,
@@ -664,7 +684,3 @@ pub(crate) fn sketch_glyphs(
 #[cfg(test)]
 #[path = "glyph_layout_tests.rs"]
 mod tests;
-
-#[cfg(test)]
-#[path = "glyph_layout_app_tests.rs"]
-mod app_tests;

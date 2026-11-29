@@ -6,6 +6,7 @@
 use super::ToolClickCtx;
 use crate::library::editor::footprint::sketch_dispatch::apply_sketch_edit_with_warnings;
 use crate::library::editor::footprint::sketch_mode::SketchEdit;
+use crate::library::editor::footprint::sketch_warning::{DimensionTool, ToolRefusal};
 use crate::library::editor::footprint::state::tool::{
     LINEAR_PATTERN_DEFAULT_COUNT, LINEAR_PATTERN_DEFAULT_SPACING_MM,
 };
@@ -63,7 +64,7 @@ fn push_linked_array(editor: &mut crate::app::FootprintDocument, array: Array, s
         sketch.set_pattern_source(id, source)
     });
     if let Err(cycle) = linked {
-        refuse(editor, format!("Pattern: {cycle} — no pattern was added"));
+        refuse(editor, ToolRefusal::PatternCycle(cycle));
     }
 }
 
@@ -76,7 +77,7 @@ fn linear_pattern(editor: &mut crate::app::FootprintDocument, ctx: &ToolClickCtx
         None => LINEAR_PATTERN_DEFAULT_SPACING_MM,
         Some(super::ToolDimension::Accepted { mm, .. }) => mm,
         Some(super::ToolDimension::Rejected { buffer }) => {
-            super::reject_tool_dimension(editor, "Linear Pattern", "pattern spacing", &buffer);
+            super::reject_tool_dimension(editor, DimensionTool::LinearPattern, &buffer);
             return;
         }
     };

@@ -190,6 +190,55 @@ impl ErrorNotice {
         )
     }
 
+    /// The choices of this File Changed on Disk card with what each does
+    /// ([`disk_changed_choices`]). On a symbol or footprint, Overwrite still
+    /// merges what the editor did not change (#3197).
+    pub fn disk_changed_choices(&self) -> Vec<(MessageId, MessageId)> {
+        let mut choices = disk_changed_choices(self.offers_save_as());
+        if self.is_primitive_conflict() {
+            for (label, effect) in &mut choices {
+                if *label == ids::DIALOG_OVERWRITE {
+                    *effect = ids::NOTICE_DISK_CHANGED_OVERWRITE_PRIMITIVE;
+                }
+            }
+        }
+        choices
+    }
+
+    /// Whether this is the card of a symbol or footprint save that found
+    /// the same primitive changed on disk (#3197).
+    fn is_primitive_conflict(&self) -> bool {
+        use crate::app::file_extension::has_extension;
+        matches!(
+            &self.action,
+            Some(NoticeAction::DiskChanged { path, .. })
+                if has_extension(path, "snxsym") || has_extension(path, "snxfpt")
+        )
+    }
+
+    /// A symbol or footprint save found that another writer changed
+    /// `primitives`, which the editor changed too, so nothing was written
+    /// (#3197). The card and its choices are the sheet's.
+    pub fn primitive_changed(path: std::path::PathBuf, primitives: &[String]) -> Self {
+        let name = path.file_name().map_or_else(
+            || path.display().to_string(),
+            |n| n.to_string_lossy().into_owned(),
+        );
+        let detail = Translatable::new(ids::NOTICE_DISK_CHANGED_PRIMITIVE)
+            .arg("primitives", primitives.join(", "))
+            .arg("name", name);
+        Self {
+            title: ids::NOTICE_DISK_CHANGED_TITLE.into(),
+            detail,
+            system: None,
+            action: Some(NoticeAction::DiskChanged {
+                path,
+                drift: crate::persist::DiskDrift::Changed,
+            }),
+            note: None,
+        }
+    }
+
     /// A save would overwrite a change made outside Signex (or re-create a
     /// deleted file); the user chooses (#1826).
     pub fn disk_changed(path: std::path::PathBuf, drift: crate::persist::DiskDrift) -> Self {

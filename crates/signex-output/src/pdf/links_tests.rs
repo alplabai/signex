@@ -263,6 +263,7 @@ fn part_with_datasheet(datasheet: &str) -> ExportContext {
             width: 0.0,
             fill: FillType::None,
         },
+        authored_fill: None,
     });
     let mut ctx = sample_ctx(1);
     let schematic = &mut ctx.sheets[0].schematic;

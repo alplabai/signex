@@ -472,6 +472,8 @@ const MENU_SESSION: &[&str] = &[
     "find_text",
     "flip_board_3d",
     "flip_board_view",
+    // #3132: opens the STEP file dialog; the embed is the dialog's answer.
+    "footprint_attach_step",
     "flip_gerber_view",
     "footprint_mode_pads",
     "footprint_mode_sketch",

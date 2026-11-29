@@ -36,7 +36,7 @@ impl FootprintCanvas<'_> {
         if cstate.did_initial_fit || bounds.width <= 0.0 || bounds.height <= 0.0 {
             return None;
         }
-        if let Some(bbox) = self.state.content_bbox_mm() {
+        if let Some(bbox) = self.fit_bbox_mm() {
             self.fit_clear_of_chrome(cstate, bbox, bounds);
         } else {
             cstate.offset = Point::new(bounds.width / 2.0, bounds.height / 2.0);
@@ -68,8 +68,10 @@ impl FootprintCanvas<'_> {
         bounds: Rectangle,
     ) -> Option<canvas::Action<LibraryMessage>> {
         if self.state.fit_pending && bounds.width > 0.0 && bounds.height > 0.0 {
-            let target = self.state.fit_target_mm;
-            if let Some(bbox) = target.or_else(|| self.state.content_bbox_mm()) {
+            // Show conflicts frames its entities and a board refusal its
+            // gap (#3002), not the whole content.
+            let frame = self.state.sketch_overlay.frame_mm;
+            if let Some(bbox) = frame.or_else(|| self.fit_bbox_mm()) {
                 self.fit_clear_of_chrome(cstate, bbox, bounds);
             } else {
                 cstate.offset = Point::new(bounds.width / 2.0, bounds.height / 2.0);
@@ -142,6 +144,21 @@ impl FootprintCanvas<'_> {
                     }),
                 }))
             }
+        }
+    }
+
+    /// What a fit frames: the editor's content and the graphics on other
+    /// board layers (#3133).
+    pub(in crate::library::editor::footprint::canvas) fn fit_bbox_mm(
+        &self,
+    ) -> Option<(f64, f64, f64, f64)> {
+        let others =
+            signex_library::primitive::footprint::layer_graphics_extent_mm(self.layer_graphics);
+        match (self.state.content_bbox_mm(), others) {
+            (Some((a, b, c, d)), Some((x0, y0, x1, y1))) => {
+                Some((a.min(x0), b.min(y0), c.max(x1), d.max(y1)))
+            }
+            (content, others) => content.or(others),
         }
     }
 

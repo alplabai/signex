@@ -41,7 +41,7 @@ impl ComponentPreviewState {
 }
 
 impl<'a> RowEditor<'a> {
-    /// The prefix the picker beside a measurement's number shows: the one
+    /// The prefix the unit menu beside a measurement's number shows: the one
     /// picked, else the one the stored value displays with, else none.
     pub fn measurement_prefix(&self, name: &str) -> signex_types::quantity::SiPrefix {
         self.gui

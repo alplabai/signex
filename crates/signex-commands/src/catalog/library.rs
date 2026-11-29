@@ -213,6 +213,18 @@ pub(super) const LIBRARY: &[CommandMetadata] = &[
         flags: CommandFlags::GUI_ONLY,
         ..CommandMetadata::DEFAULT
     },
+    // #3132: Tools ▸ Attach STEP Model…, the file dialog of the footprint
+    // being edited; the Body 3D pane's Attach STEP… does the same.
+    CommandMetadata {
+        id: "footprint_attach_step",
+        category: "library",
+        label: command_ids::CMD_FOOTPRINT_ATTACH_STEP,
+        menu_label: Some(command_ids::CMD_MENU_FOOTPRINT_ATTACH_STEP),
+        group: CommandGroup::ThreeD,
+        enable: Enablement::RequiresDocument(DocumentKind::Footprint),
+        flags: CommandFlags::GUI_ONLY,
+        ..CommandMetadata::DEFAULT
+    },
     CommandMetadata {
         id: "symbol_draw_elliptical_arc",
         category: "place",

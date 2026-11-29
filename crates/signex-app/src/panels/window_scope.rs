@@ -347,6 +347,7 @@ impl PanelMsg {
             | Self::SymEditorCancelGraphicFillPicker { .. }
             | Self::SymEditorSetGraphicFill { .. }
             | Self::SymEditorClearGraphicFill { .. }
+            | Self::SymEditorSetGraphicNoFill { .. }
             | Self::SymEditorSetSymbolName { .. }
             | Self::SymEditorSetSymbolDesignator { .. }
             | Self::SymEditorSetSymbolComment { .. }
@@ -410,7 +411,8 @@ impl PanelMsg {
             | Self::SymbolProps { .. }
             | Self::FpProperties { .. }
             | Self::FpSubform { .. }
-            | Self::SketchFix { .. } => true,
+            | Self::SketchFix { .. }
+            | Self::FpModel { .. } => true,
         }
     }
 }

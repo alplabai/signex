@@ -285,6 +285,10 @@ impl Signex {
         if refuse_unmatched && !swap.unmatched.is_empty() {
             return Err(SwapRefusal::Refused(unmatched_reason(&swap.unmatched)));
         }
+        let references: Vec<String> = (engine.board().footprints.iter())
+            .filter(|fp| ids.contains(&fp.uuid))
+            .map(|fp| fp.reference.clone())
+            .collect();
         let links: Vec<(String, SymbolLink)> = engine
             .board()
             .footprints
@@ -320,6 +324,7 @@ impl Signex {
                 }
             }
         }
+        self.report_unlisted_layers(board, &references.join(", "), template);
         Ok(Some(SwapDone {
             unmatched: swap.unmatched,
             not_updated: plan.not_updated,

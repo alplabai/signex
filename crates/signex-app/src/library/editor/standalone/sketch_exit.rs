@@ -19,11 +19,12 @@ use crate::app::FootprintDocument;
 use crate::library::editor::footprint::sketch_dispatch::current_role_of;
 use crate::library::editor::footprint::sketch_mode::roles::role_label;
 use crate::library::editor::footprint::sketch_mode::{BakePreview, SketchExit};
+use crate::library::editor::footprint::sketch_warning::SketchWarning;
 use crate::library::editor::footprint::state::board_checks::{GapOffer, mm, open_end_text};
 use crate::library::editor::footprint::state::{CheckStatus, EditorMode};
 use crate::library::messages::{FootprintEditorMsg, LibraryMessage, PrimitiveEdit};
 use crate::styles::{DialogButtonKind, dialog_button};
-use signex_bake::open_ends::{OpenEnd, warning_names_end};
+use signex_bake::open_ends::OpenEnd;
 use signex_sketch::id::SketchEntityId;
 
 const TS: crate::styles::TypeScale = crate::styles::TypeScale::DEFAULT;
@@ -469,7 +470,7 @@ pub struct FootprintBakeCard {
     /// Whether the sketch is solved: Close gap needs a solve.
     pub solved: bool,
     /// The sketch warnings, less the one the open end's line already says.
-    pub warnings: Vec<String>,
+    pub warnings: Vec<SketchWarning>,
 }
 
 impl FootprintBakeCard {
@@ -488,7 +489,7 @@ impl FootprintBakeCard {
             .filter(|warning| {
                 !open_end
                     .as_ref()
-                    .is_some_and(|end| warning_names_end(warning, end))
+                    .is_some_and(|end| warning.names_open_end(end))
             })
             .cloned()
             .collect();
@@ -528,10 +529,7 @@ impl FootprintBakeCard {
         let lines = self
             .warnings
             .iter()
-            .map(|warning| {
-                let line = t!(i18n, ids::SKETCH_BAKE_WARNING, "warning" => warning.as_str());
-                (CheckStatus::Failed, line, None)
-            })
+            .map(|warning| (CheckStatus::Failed, warning.localized(i18n), None))
             .collect();
         PreviewIssues {
             refusal_select: None,
@@ -590,7 +588,7 @@ mod tests {
             heading: ids::SKETCH_BAKE_CHECKS,
             lines: vec![(
                 CheckStatus::Failed,
-                t!(i18n, ids::SKETCH_BAKE_WARNING, "warning" => warning.as_str()),
+                t!(i18n, ids::SKETCH_WARNING_EDIT_FAILED, "error" => warning.as_str()),
                 None,
             )],
             caption: None,

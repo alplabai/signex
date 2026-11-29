@@ -419,7 +419,7 @@ pub(super) fn view_grid<'a>(
 
                 // A measurement is edited as a number, an SI prefix and
                 // its unit. A 90-110 px column cannot hold the number
-                // field and the prefix picker beside the cell's text, so
+                // field and its unit menu beside the cell's text, so
                 // the cell opens the Edit Component Details modal, which
                 // has both, instead of taking raw text.
                 if let Some(open) = c.kind.measurement_press(r, &lib_pb, table) {

@@ -112,6 +112,8 @@ mod drawing_placement_tests;
 #[cfg(test)]
 mod drawn_copper_tests;
 #[cfg(test)]
+mod explicit_no_fill_tests;
+#[cfg(test)]
 mod extras_unknown_tests;
 #[cfg(test)]
 mod font_family_tests;
@@ -207,8 +209,9 @@ pub use pcb_token::{
 };
 pub use sch_rows::{SchComponentRow, SchJunctionRow, SchLabelRow, SchWireRow};
 pub use sch_token::{
-    SNXSCH_FORMAT_BUS_STYLE, SNXSCH_FORMAT_CURVES, SNXSCH_FORMAT_NO_ERC_RULES,
-    SNXSCH_FORMAT_REFINEMENT, SNXSCH_FORMAT_V1, SNXSCH_VERSION, snxsch_token,
+    SNXSCH_FORMAT_BUS_STYLE, SNXSCH_FORMAT_CURVES, SNXSCH_FORMAT_EXPLICIT_NO_FILL,
+    SNXSCH_FORMAT_NO_ERC_RULES, SNXSCH_FORMAT_REFINEMENT, SNXSCH_FORMAT_V1, SNXSCH_VERSION,
+    snxsch_token,
 };
 pub use text_size_repair::MAX_TEXT_SIZE_MM;
 pub use tsv::{parse_tsv_block, write_tsv_block};

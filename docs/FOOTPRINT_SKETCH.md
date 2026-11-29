@@ -63,8 +63,9 @@ that resolution, with no old baked entry consuming the output, is claimed as
 baked and a later re-bake replaces it. The markers are written in memory only: the
 document is not dirtied and a save treats the footprint as unchanged until
 the user edits it; the save's merge compares footprints without the
-markers (`Footprint::same_ignoring_silk_markers`), so they are never
-reported as replacing another window's change. If the sketch does not
+markers (`Footprint::same_ignoring_silk_markers`), so they never count as
+another window's change to the same footprint (which would stop the save at
+the disk-conflict card, #3197). If the sketch does not
 solve, nothing is marked or removed. Either that, or an entry and a bake
 output both left unmatched in one layer, puts a Messages warning that the
 next sketch edit may duplicate that silk. An older build that saves the
@@ -147,7 +148,12 @@ sections hold the solve state and the sketch parameters:
   the redundant constraints and the conflicting ones. A conflict or redundant
   row selects its entity.
 - **Parameters**: one editable expression per sketch parameter.
-- **Solve warnings**: the notes of the last solve.
+- **Solve warnings**: the notes of the last solve, what the bake left out
+  and the tool clicks that changed nothing. Each warning comes from the
+  message catalog (`sketch_warnings.ftl`), so it is in the UI language and
+  follows a language switch; the solver and the bake hand the editor typed
+  warnings with their values, never finished text (#2571). The Messages
+  panel gets each new warning once, in en-US, as every log line.
 
 In Sketch mode the same sections also follow a selected sketch entity, under
 its Entity section (kind, Role, position, construction, attached constraints
@@ -428,6 +434,10 @@ Angle) draws its value where its letter glyph used to be, in a small label:
 `name · value` when its target is exactly one parameter (`pitch · 0.65 mm`),
 else the evaluated value with its unit (`0.70 mm`, `90°`); a reference
 shows the value it measures ([Reference dimensions](#reference-dimensions)).
+The name is the parameter's: it is renamed in the Parameters table, not on
+the drawing, and the label follows. The footprint and the board sketch draw
+the label from one function (`sketch_mode::value_edit::dimension_label_text`,
+#3014).
 Constraints that are not dimensions draw their marks
 ([Canvas look](#canvas-look)). One layout
 (`canvas/glyph_layout.rs`) places every glyph, value and pattern glyph; the
@@ -454,34 +464,52 @@ a language change, because a canvas cannot read the catalog.
 A right-click on a constraint's glyph or value (Select tool) opens one
 menu at the click: Edit value, Make parameter and Convert to reference
 (dimensions only; a reference shows Make driving instead, see
-[Reference dimensions](#reference-dimensions)), Suppress, Select
-constrained entities, Show conflicts (only when the constraint is in a
-conflict; it selects every entity of the conflict) and Delete. Make
-parameter hands the dimension to the sketch parameters table, and is
-greyed when the value already is a parameter. Suppress is greyed with a
-tooltip that says why: the sketch file cannot store a suppressed
-constraint yet (see `DECISIONS.md`). Esc closes the menu first. A right-click anywhere
+[Reference dimensions](#reference-dimensions)), Suppress (Unsuppress on a
+suppressed constraint), Select constrained entities, Show conflicts and
+Delete. Make parameter hands the dimension to the sketch parameters
+table, and is greyed when the value already is a parameter.
+
+Show conflicts (Caner 2026-11-28, #3015) selects the entities of every
+constraint in the conflict set the Over-constrained readout counts (the
+last solve's over-constrained constraints and the last rejected edit's)
+and frames them: the next fit takes their extent
+(`SketchData::extent_mm`, 1 mm margin) through `fit_pending`. With no
+conflict the row is greyed with the reason "No conflicts". Each Properties
+conflict row has a Show conflicts glyph button that does the same.
+
+Suppress (Caner 2026-11-28, #2687) switches the constraint off as one undo
+step, solved and baked like every sketch edit; Unsuppress switches it on
+again, and one that would over-constrain the sketch is reverted with its
+conflict named and leaves no step. A suppressed constraint draws in the
+reference-constraint dim style (the reference ink; a dimension's label and
+line dashed) with its glyph struck through. A Properties conflict row has a
+Suppressed check box that does the same, and the Suppressed constraints
+section of Properties (shown while any is suppressed) lists every
+suppressed constraint by kind and value with its check box; unticking it
+switches the constraint on again. On a board sketch Suppress is
+greyed with its reason and the check box is not drawn: only the footprint
+file stores the flag (`SketchHost::can_suppress_constraints`; storage:
+[Suppressed constraints in the file](#suppressed-constraints-in-the-file)).
+Esc closes the menu first. A right-click anywhere
 else keeps its behaviour: it cancels a tool, pans, or opens the footprint
 context menu.
 
 ## Patterns on the drawing {#patterns-on-the-drawing}
 
 Each pattern draws a glyph by its source, like a constraint: `L×4`
-(linear), `G×3×4` (rectangular, columns by rows), `P×8` (circular). A
+(linear), `G×3×4` (rectangular, columns by rows), `P×8` (circular). The
+glyph sits off a corner of its source, left of and below it unless that
+crowds the pattern's own spacing or count label, then at the first other
+corner that is clear (#3009); it keeps that corner while selected. A
 click on it selects the pattern (a second click, or Esc, drops it); a
 right-click opens its menu: one Edit row per value (count, or columns and
 rows; X and Y spacing; the sweep of a circular pattern) and Delete pattern,
 which keeps the source.
 
-The glyph sits left of and below its source. A linear pattern draws its
-spacing as dimensions on one side of its instances; the glyph then moves
-across the source, away from that side (above a row whose spacing is
-drawn below it), so it never covers a spacing pill (#3009). It keeps that
-place whether the pattern is selected or not.
-
-A selected pattern shows its values beside its glyph, stacked away from
-the source (`count = rows · 4`, `spacing X · 0.65 mm`); they edit on the
-drawing like a dimension and write the pattern's expression as typed.
+A selected pattern shows its values under its glyph (above it when the
+glyph sits above its source) (`count = rows · 4`,
+`spacing X · 0.65 mm`); they edit on the drawing like a dimension and
+write the pattern's expression as typed.
 
 While a pattern is selected, each of its instance slots draws a ring; a
 click suppresses that instance (one undo step) and a second click brings it
@@ -824,6 +852,22 @@ The four lists above (`driven_dimensions`, `pattern_sources`,
 `pattern_mirrors`, `pad_overrides`) are absent from a file when empty;
 any of them makes a save write `snxfpt/1.2`, which a 1.1 build refuses by
 name instead of dropping them ([FORMAT_VERSIONS.md](FORMAT_VERSIONS.md)).
+
+## Suppressed constraints in the file
+
+Caner 2026-11-28 (#2687). A suppressed constraint carries `suppressed =
+true` on its own constraint table (`Constraint::suppressed`,
+`signex-types/src/sketch/suppressed.rs`), written only while set, so a
+sketch without one re-saves byte for byte. Any constraint kind can be
+suppressed. A footprint file holding one writes `snxfpt/1.8`
+(`FootprintFile::needs_1_8`, checked before `needs_1_7`), which a 1.7 build
+refuses by name ([FORMAT_VERSIONS.md](FORMAT_VERSIONS.md)). The solver and
+the bake skip it through the one list they read,
+`SketchData::driving_constraints`: no residual, no Jacobian row, no degree
+of freedom taken, never named in a conflict, and a suppressed Fixed holds
+nothing. A line split keeps the flag on both halves. The board sketch does
+not store it yet: the `.snxpcb` `[board_sketch]` section strips it on read
+and never writes it.
 
 ## Reference dimensions {#reference-dimensions}
 

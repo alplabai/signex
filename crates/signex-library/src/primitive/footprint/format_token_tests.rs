@@ -75,6 +75,7 @@ fn fixture() -> Fixture {
             p2: b,
             target: DimTarget::Literal(10.0),
         },
+        suppressed: false,
     });
     let polar = ArrayId::new();
     let linear = ArrayId::new();
