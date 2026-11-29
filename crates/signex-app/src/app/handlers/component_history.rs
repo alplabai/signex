@@ -13,6 +13,7 @@ impl Signex {
         self.library
             .editors
             .get(address)
+            .map(|e| e.editor())
             .map_or((false, false), |e| (e.can_undo_step(), e.can_redo_step()))
     }
 
@@ -21,7 +22,7 @@ impl Signex {
         let Some(editor) = self.library.editors.get_mut(address) else {
             return false;
         };
-        let moved = editor.step_history(undo);
+        let moved = editor.editor_mut().step_history(undo);
         if moved {
             self.refresh_panel_ctx();
         }

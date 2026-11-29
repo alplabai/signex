@@ -103,13 +103,13 @@ fn open_library(
 fn pick(app: &mut Signex, address: &EditorAddress, bytes: &[u8]) -> String {
     let state = app.library.editors.get_mut(address).unwrap();
     apply_inline_edit(
-        state,
+        &mut state.editor_mut(),
         EditorMsg::Datasheet(DatasheetMsg::SetMode(0, DatasheetMode::PinnedPdf)),
     );
     let picked_for = state.draft.row.documents()[0].clone();
     let file = picked_file(bytes.to_vec(), "ds.pdf".into());
     apply_inline_edit(
-        state,
+        &mut state.editor_mut(),
         EditorMsg::Datasheet(DatasheetMsg::UploadResult(Box::new(PickedPdf {
             index: 0,
             picked_for,
@@ -614,7 +614,7 @@ fn the_messages_route_through_update() {
     let (mut app, address, file) = app_with_git_library(tmp.path());
     let state = app.library.editors.get_mut(&address).unwrap();
     apply_inline_edit(
-        state,
+        &mut state.editor_mut(),
         EditorMsg::Datasheet(DatasheetMsg::SetMode(0, DatasheetMode::PinnedPdf)),
     );
     let picked_for = state.draft.row.documents()[0].clone();

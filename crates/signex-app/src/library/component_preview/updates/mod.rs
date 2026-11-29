@@ -21,8 +21,8 @@ mod supply;
 
 pub(crate) use parameters::flush_edit_buffers;
 
-use crate::library::ComponentPreviewState;
 use crate::library::messages::EditorMsg;
+use crate::library::state::RowEditorMut;
 
 /// Apply an inline-edit message to a Component Preview state.
 ///
@@ -30,13 +30,13 @@ use crate::library::messages::EditorMsg;
 /// dispatcher before reaching here; this is the reducer for in-place row
 /// mutations across the datasheet, pin-map, supply, parameters, and
 /// simulation field groups.
-pub(crate) fn apply_inline_edit(state: &mut ComponentPreviewState, msg: EditorMsg) {
+pub(crate) fn apply_inline_edit(state: &mut RowEditorMut<'_>, msg: EditorMsg) {
     let scope = state.draft.begin_edit();
     route_inline_edit(state, msg);
     state.draft.finish_edit(scope);
 }
 
-fn route_inline_edit(state: &mut ComponentPreviewState, msg: EditorMsg) {
+fn route_inline_edit(state: &mut RowEditorMut<'_>, msg: EditorMsg) {
     match msg {
         // ── Component-level ──────────────────────────────────────────
         EditorMsg::SelectTab(tab) => state.gui.active_tab = tab,

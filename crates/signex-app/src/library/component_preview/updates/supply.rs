@@ -1,27 +1,27 @@
 //! Supply-chain edits for a Component Preview row: the primary
 //! manufacturer part, alternate parts, and distributor listings.
 
-use crate::library::ComponentPreviewState;
 use crate::library::editor::supply::distributor_source_to_string;
+use crate::library::state::RowEditorMut;
 use signex_library::DistributorSource;
 
 // ── Primary manufacturer part ───────────────────────────────────────
 
 /// Set the primary part's manufacturer name.
-pub(super) fn set_primary_manufacturer(state: &mut ComponentPreviewState, value: String) {
+pub(super) fn set_primary_manufacturer(state: &mut RowEditorMut<'_>, value: String) {
     state.draft.row.primary_mpn.manufacturer = value;
     state.draft.mark_dirty();
 }
 
 /// Set the primary part's manufacturer part number.
-pub(super) fn set_primary_mpn(state: &mut ComponentPreviewState, value: String) {
+pub(super) fn set_primary_mpn(state: &mut RowEditorMut<'_>, value: String) {
     state.draft.row.primary_mpn.mpn = value;
     state.draft.mark_dirty();
 }
 
 /// Set the primary part's lifecycle status.
 pub(super) fn set_primary_status(
-    state: &mut ComponentPreviewState,
+    state: &mut RowEditorMut<'_>,
     value: signex_library::AlternateStatus,
 ) {
     state.draft.row.primary_mpn.status = value;
@@ -29,7 +29,7 @@ pub(super) fn set_primary_status(
 }
 
 /// Set the primary part's free-text notes, storing `None` when blank.
-pub(super) fn set_primary_notes(state: &mut ComponentPreviewState, value: String) {
+pub(super) fn set_primary_notes(state: &mut RowEditorMut<'_>, value: String) {
     state.draft.row.primary_mpn.notes = if value.trim().is_empty() {
         None
     } else {
@@ -41,7 +41,7 @@ pub(super) fn set_primary_notes(state: &mut ComponentPreviewState, value: String
 // ── Alternate parts ─────────────────────────────────────────────────
 
 /// Append a new, approved alternate part draft.
-pub(super) fn add_alternate(state: &mut ComponentPreviewState) {
+pub(super) fn add_alternate(state: &mut RowEditorMut<'_>) {
     let mut alt = signex_library::ManufacturerPart::draft("", "");
     alt.status = signex_library::AlternateStatus::Approved;
     state.draft.row.alternates.push(alt);
@@ -49,11 +49,7 @@ pub(super) fn add_alternate(state: &mut ComponentPreviewState) {
 }
 
 /// Set alternate `idx`'s manufacturer name.
-pub(super) fn set_alternate_manufacturer(
-    state: &mut ComponentPreviewState,
-    idx: usize,
-    value: String,
-) {
+pub(super) fn set_alternate_manufacturer(state: &mut RowEditorMut<'_>, idx: usize, value: String) {
     if let Some(alt) = state.draft.row.alternates.get_mut(idx) {
         alt.manufacturer = value;
         state.draft.mark_dirty();
@@ -61,7 +57,7 @@ pub(super) fn set_alternate_manufacturer(
 }
 
 /// Set alternate `idx`'s manufacturer part number.
-pub(super) fn set_alternate_mpn(state: &mut ComponentPreviewState, idx: usize, value: String) {
+pub(super) fn set_alternate_mpn(state: &mut RowEditorMut<'_>, idx: usize, value: String) {
     if let Some(alt) = state.draft.row.alternates.get_mut(idx) {
         alt.mpn = value;
         state.draft.mark_dirty();
@@ -70,7 +66,7 @@ pub(super) fn set_alternate_mpn(state: &mut ComponentPreviewState, idx: usize, v
 
 /// Set alternate `idx`'s lifecycle status.
 pub(super) fn set_alternate_status(
-    state: &mut ComponentPreviewState,
+    state: &mut RowEditorMut<'_>,
     idx: usize,
     value: signex_library::AlternateStatus,
 ) {
@@ -81,7 +77,7 @@ pub(super) fn set_alternate_status(
 }
 
 /// Set alternate `idx`'s free-text notes, storing `None` when blank.
-pub(super) fn set_alternate_notes(state: &mut ComponentPreviewState, idx: usize, value: String) {
+pub(super) fn set_alternate_notes(state: &mut RowEditorMut<'_>, idx: usize, value: String) {
     if let Some(alt) = state.draft.row.alternates.get_mut(idx) {
         alt.notes = if value.trim().is_empty() {
             None
@@ -95,7 +91,7 @@ pub(super) fn set_alternate_notes(state: &mut ComponentPreviewState, idx: usize,
 /// Set alternate `idx`'s hand-entered stock from the typed `text` (#3046):
 /// blank clears it; text that is not a whole number of units is ignored, so
 /// the field keeps its last value.
-pub(super) fn set_alternate_stock(state: &mut ComponentPreviewState, idx: usize, text: &str) {
+pub(super) fn set_alternate_stock(state: &mut RowEditorMut<'_>, idx: usize, text: &str) {
     let text = text.trim();
     let value = if text.is_empty() {
         None
@@ -115,7 +111,7 @@ pub(super) fn set_alternate_stock(state: &mut ComponentPreviewState, idx: usize,
 
 /// Set alternate `idx`'s hand-entered lifecycle; `None` uses the fetched one.
 pub(super) fn set_alternate_lifecycle(
-    state: &mut ComponentPreviewState,
+    state: &mut RowEditorMut<'_>,
     idx: usize,
     value: Option<signex_library::ManufacturerLifecycle>,
 ) {
@@ -128,7 +124,7 @@ pub(super) fn set_alternate_lifecycle(
 }
 
 /// Remove alternate `idx` when it is in range.
-pub(super) fn remove_alternate(state: &mut ComponentPreviewState, idx: usize) {
+pub(super) fn remove_alternate(state: &mut RowEditorMut<'_>, idx: usize) {
     if idx < state.draft.row.alternates.len() {
         state.draft.row.alternates.remove(idx);
         state.draft.mark_dirty();
@@ -138,7 +134,7 @@ pub(super) fn remove_alternate(state: &mut ComponentPreviewState, idx: usize) {
 // ── Distributor listings ────────────────────────────────────────────
 
 /// Append a new, empty distributor listing.
-pub(super) fn add_listing(state: &mut ComponentPreviewState) {
+pub(super) fn add_listing(state: &mut RowEditorMut<'_>) {
     state
         .draft
         .row
@@ -154,7 +150,7 @@ pub(super) fn add_listing(state: &mut ComponentPreviewState) {
 
 /// Set listing `idx`'s distributor from a picked source.
 pub(super) fn set_listing_distributor(
-    state: &mut ComponentPreviewState,
+    state: &mut RowEditorMut<'_>,
     idx: usize,
     value: DistributorSource,
 ) {
@@ -165,7 +161,7 @@ pub(super) fn set_listing_distributor(
 }
 
 /// Set listing `idx`'s distributor SKU.
-pub(super) fn set_listing_sku(state: &mut ComponentPreviewState, idx: usize, value: String) {
+pub(super) fn set_listing_sku(state: &mut RowEditorMut<'_>, idx: usize, value: String) {
     if let Some(listing) = state.draft.row.supply.get_mut(idx) {
         listing.sku = value;
         state.draft.mark_dirty();
@@ -173,7 +169,7 @@ pub(super) fn set_listing_sku(state: &mut ComponentPreviewState, idx: usize, val
 }
 
 /// Set listing `idx`'s product URL, storing `None` when blank.
-pub(super) fn set_listing_url(state: &mut ComponentPreviewState, idx: usize, value: String) {
+pub(super) fn set_listing_url(state: &mut RowEditorMut<'_>, idx: usize, value: String) {
     if let Some(listing) = state.draft.row.supply.get_mut(idx) {
         listing.url = if value.trim().is_empty() {
             None
@@ -185,7 +181,7 @@ pub(super) fn set_listing_url(state: &mut ComponentPreviewState, idx: usize, val
 }
 
 /// Remove listing `idx` when it is in range.
-pub(super) fn remove_listing(state: &mut ComponentPreviewState, idx: usize) {
+pub(super) fn remove_listing(state: &mut RowEditorMut<'_>, idx: usize) {
     if idx < state.draft.row.supply.len() {
         state.draft.row.supply.remove(idx);
         state.draft.mark_dirty();
@@ -195,6 +191,7 @@ pub(super) fn remove_listing(state: &mut ComponentPreviewState, idx: usize) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::library::state::ComponentPreviewState;
     use signex_library::{
         ComponentClass, ComponentRow, DatasheetRef, InternalPn, LifecycleState,
         ManufacturerLifecycle, ManufacturerPart, ParamMap, PlmReserved, PrimitiveRef,
@@ -241,16 +238,16 @@ mod tests {
     #[test]
     fn a_typed_stock_sets_clears_or_is_ignored() {
         let mut state = editor();
-        set_alternate_stock(&mut state, 0, " 1200 ");
+        set_alternate_stock(&mut state.editor_mut(), 0, " 1200 ");
         assert_eq!(state.draft.row.alternates[0].manual_stock, Some(1200));
         assert!(state.draft.dirty);
-        set_alternate_stock(&mut state, 0, "12x");
+        set_alternate_stock(&mut state.editor_mut(), 0, "12x");
         assert_eq!(state.draft.row.alternates[0].manual_stock, Some(1200));
-        set_alternate_stock(&mut state, 0, "-3");
+        set_alternate_stock(&mut state.editor_mut(), 0, "-3");
         assert_eq!(state.draft.row.alternates[0].manual_stock, Some(1200));
-        set_alternate_stock(&mut state, 0, "");
+        set_alternate_stock(&mut state.editor_mut(), 0, "");
         assert_eq!(state.draft.row.alternates[0].manual_stock, None);
-        set_alternate_stock(&mut state, 7, "5");
+        set_alternate_stock(&mut state.editor_mut(), 7, "5");
         assert_eq!(
             state.draft.row.alternates.len(),
             1,
@@ -261,21 +258,21 @@ mod tests {
     #[test]
     fn a_picked_lifecycle_overrides_and_none_uses_the_fetched_one() {
         let mut state = editor();
-        set_alternate_lifecycle(&mut state, 0, Some(ManufacturerLifecycle::Eol));
+        set_alternate_lifecycle(&mut state.editor_mut(), 0, Some(ManufacturerLifecycle::Eol));
         assert_eq!(
             state.draft.row.alternates[0].manual_lifecycle,
             Some(ManufacturerLifecycle::Eol)
         );
         assert!(state.draft.dirty);
-        set_alternate_lifecycle(&mut state, 0, None);
+        set_alternate_lifecycle(&mut state.editor_mut(), 0, None);
         assert_eq!(state.draft.row.alternates[0].manual_lifecycle, None);
     }
 
     #[test]
     fn an_unchanged_value_does_not_dirty_the_editor() {
         let mut state = editor();
-        set_alternate_stock(&mut state, 0, "");
-        set_alternate_lifecycle(&mut state, 0, None);
+        set_alternate_stock(&mut state.editor_mut(), 0, "");
+        set_alternate_lifecycle(&mut state.editor_mut(), 0, None);
         assert!(!state.draft.dirty);
     }
 }
