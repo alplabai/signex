@@ -9,9 +9,7 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use signex_library::{
-    BODY_ALTERNATE, ComponentRow, PinPadOverride, PrimitiveRef, RowId, Symbol,
-};
+use signex_library::{BODY_ALTERNATE, ComponentRow, PinPadOverride, PrimitiveRef, RowId, Symbol};
 use uuid::Uuid;
 
 use super::editor::footprint::{PinNames, PinsNote};
@@ -65,11 +63,7 @@ pub(crate) fn fill_session(
 }
 
 /// Read the symbol off the UI thread, as a Component Preview tab does.
-fn read_task(
-    library: &mut LibraryState,
-    path: PathBuf,
-    read: SymbolRead,
-) -> iced::Task<Message> {
+fn read_task(library: &mut LibraryState, path: PathBuf, read: SymbolRead) -> iced::Task<Message> {
     let resolver = library.shared_resolver();
     let turn = library.writes.read_turn(&read.address.library_path);
     let SymbolRead {
@@ -202,7 +196,11 @@ fn overrides_for(row: &ComponentRow, footprint: Uuid) -> Option<&[PinPadOverride
 fn pins_by_pad(symbol: &Symbol, overrides: &[PinPadOverride]) -> BTreeMap<String, String> {
     let mut by_pad: BTreeMap<String, String> = BTreeMap::new();
     // The alternate body redraws the same pins.
-    for pin in symbol.pins.iter().filter(|p| p.body_style != BODY_ALTERNATE) {
+    for pin in symbol
+        .pins
+        .iter()
+        .filter(|p| p.body_style != BODY_ALTERNATE)
+    {
         if pin.name.is_empty() {
             continue;
         }
@@ -276,7 +274,11 @@ mod tests {
     }
 
     fn address(row_id: Uuid) -> EditorAddress {
-        EditorAddress::new(PathBuf::from("parts.snxlib"), "ICs".into(), RowId::from_uuid(row_id))
+        EditorAddress::new(
+            PathBuf::from("parts.snxlib"),
+            "ICs".into(),
+            RowId::from_uuid(row_id),
+        )
     }
 
     /// Row `row_id` with its symbol (pins 1 SDA, 2 SCL, 3 VDD, 4 GND)
@@ -396,7 +398,10 @@ mod tests {
         fill_session(editor, &mut app.library)
     }
 
-    fn session<'a>(app: &'a crate::app::Signex, path: &Path) -> &'a crate::library::editor::footprint::RenumberSession {
+    fn session<'a>(
+        app: &'a crate::app::Signex,
+        path: &Path,
+    ) -> &'a crate::library::editor::footprint::RenumberSession {
         app.document_state.footprint_editors[path]
             .state
             .renumber
@@ -427,7 +432,10 @@ mod tests {
         let path = PathBuf::from("fp.snxfpt");
         let mut app = app_with(vec![row(ROW_A, Vec::new())], &[], &path);
         let task = start_tool(&mut app, &path);
-        assert!(iced_runtime::task::into_stream(task).is_some(), "a read is started");
+        assert!(
+            iced_runtime::task::into_stream(task).is_some(),
+            "a read is started"
+        );
         let session = session(&app, &path);
         assert!(session.pin_names.is_empty());
         assert_eq!(session.pins_note, None);
@@ -476,7 +484,12 @@ mod tests {
         let editor = app.document_state.footprint_editors.get_mut(&path).unwrap();
         apply_footprint_primitive_edit(editor, FootprintEditorMsg::Renumber(RenumberMsg::Finished));
         land(&mut app, &path, ROW_A, Some(vdd_pins()));
-        assert!(app.document_state.footprint_editors[&path].state.renumber.is_none());
+        assert!(
+            app.document_state.footprint_editors[&path]
+                .state
+                .renumber
+                .is_none()
+        );
     }
 
     /// A DIP-like footprint of `FOOTPRINT`: pads 1, 2 down the left column,
@@ -503,12 +516,15 @@ mod tests {
         FootprintDocument::new(path.to_path_buf(), FootprintFile::from_footprint(footprint))
     }
 
+    /// A Preview row as (before, after, mapped pin).
+    type PreviewRow = (String, String, Option<String>);
+
     /// Start Renumber Pads through the app, select every pad, Re-enumerate
-    /// down then up, and read the Preview rows as (before, after, pin).
+    /// down then up, and read the Preview rows.
     fn started_preview(
         app: &mut crate::app::Signex,
         path: &Path,
-    ) -> (Vec<(String, String, Option<String>)>, Option<PinsNote>) {
+    ) -> (Vec<PreviewRow>, Option<PinsNote>) {
         use crate::library::editor::footprint::{EnumerateOrder, RenumberMode, RenumberMsg};
         use crate::library::messages::{FootprintEditorMsg, LibraryMessage, PrimitiveEdit};
         let mut send = |msg| {
@@ -557,7 +573,9 @@ mod tests {
         let path = PathBuf::from("fp.snxfpt");
         let rows = vec![row(ROW_A, Vec::new()), row(ROW_B, Vec::new())];
         let mut app = app_with(rows, &[ROW_A, ROW_B], &path);
-        app.library.footprint_origins.insert(path.clone(), address(ROW_A));
+        app.library
+            .footprint_origins
+            .insert(path.clone(), address(ROW_A));
         let (rows, note) = started_preview(&mut app, &path);
         assert_eq!(note, None);
         assert_eq!(
@@ -589,7 +607,10 @@ mod tests {
     fn pins_on_one_pad_are_listed_together() {
         let mut symbol = Symbol::empty("U");
         symbol.pins = vec![SymbolPin::new("1", "GND"), SymbolPin::new("2", "VSS")];
-        let overrides = [PinPadOverride::new("1", "EP"), PinPadOverride::new("2", "EP")];
+        let overrides = [
+            PinPadOverride::new("1", "EP"),
+            PinPadOverride::new("2", "EP"),
+        ];
         let by_pad = pins_by_pad(&symbol, &overrides);
         assert_eq!(by_pad.get("EP").map(String::as_str), Some("GND, VSS"));
     }
