@@ -122,7 +122,7 @@ fn a_symbol_and_a_row_are_both_listed_and_both_discarded() {
         LibraryMessage::CloseLibraryConfirm(CloseLibraryChoice::DiscardAll),
     );
     assert!(!f.app.document_state.is_document_dirty(&symbol));
-    assert!(f.app.library.editors.is_empty());
+    assert!(f.app.library.row_drafts.is_empty());
 }
 
 /// A second library mounted in a subfolder of the fixture's library folder

@@ -354,7 +354,7 @@ impl Signex {
 
         // Drop the editor state when the tab is a Component Preview,
         // unless the user asked to close a dirty one: that draft is parked
-        // (it stays in `library.editors`, where Save All / Close Library
+        // (it stays in `library.row_drafts`, where Save All / Close Library
         // find it).
         if let crate::app::TabKind::ComponentEditor(ref ce) = closing_kind {
             let address = crate::library::state::EditorAddress::new(

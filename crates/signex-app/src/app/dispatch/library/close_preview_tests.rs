@@ -85,7 +85,7 @@ fn the_header_close_drops_a_clean_preview() {
 
     assert!(!has_preview_tab(&app), "the tab closed");
     assert!(
-        !app.library.editors.contains_key(&address),
+        !app.library.row_drafts.contains_key(&address),
         "nothing to keep"
     );
 }
@@ -100,7 +100,7 @@ fn an_explicit_discard_still_drops_a_dirty_row_draft() {
 
     assert!(!has_preview_tab(&app), "the tab closed");
     assert!(
-        !app.library.editors.contains_key(&address),
+        !app.library.row_drafts.contains_key(&address),
         "the discard dropped the draft"
     );
 }

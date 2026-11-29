@@ -34,7 +34,10 @@ fn open_from_browser(f: &mut Fixture, row: usize) -> EditorAddress {
         }));
     run_task(&mut f.app, task);
     let address = f.address(row);
-    assert!(f.app.library.editors.contains_key(&address), "draft open");
+    assert!(
+        f.app.library.row_drafts.contains_key(&address),
+        "draft open"
+    );
     address
 }
 

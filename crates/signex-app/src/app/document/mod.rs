@@ -1,7 +1,7 @@
 //! The `Document` trait: one question every open document answers.
 //!
 //! Kind state lives in different maps (engines, symbol and footprint
-//! editors, `library.editors`, the dirty path set), so there is no boxing:
+//! editors, `library.row_drafts`, the dirty path set), so there is no boxing:
 //! a [`DocumentKey`] names the owner and [`Signex::document`] borrows
 //! it as a [`DocumentRef`]. Only the dirty query lives here so far.
 

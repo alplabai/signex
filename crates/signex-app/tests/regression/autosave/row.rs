@@ -42,7 +42,7 @@ fn fresh_run(snxlib: &Path, recovery: &Path, row_id: RowId) -> (Signex, EditorAd
     }));
     complete(&mut app, task);
     let address = EditorAddress::new(snxlib.to_path_buf(), TABLE.to_string(), row_id);
-    assert!(app.library.editors.contains_key(&address), "row open");
+    assert!(app.library.row_drafts.contains_key(&address), "row open");
     (app, address)
 }
 

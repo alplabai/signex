@@ -136,7 +136,10 @@ pub(super) fn open_from_browser(f: &mut Fixture, row: usize) -> EditorAddress {
         },
     );
     let address = f.address(row);
-    assert!(f.app.library.editors.contains_key(&address), "draft open");
+    assert!(
+        f.app.library.row_drafts.contains_key(&address),
+        "draft open"
+    );
     address
 }
 
@@ -457,7 +460,7 @@ fn reopening_a_clean_parked_draft_reads_the_newer_stored_row() {
     edit(&mut f, &address, EditorMsg::CloseEditor);
     save_all(&mut f);
     assert!(
-        f.app.library.editors.contains_key(&address),
+        f.app.library.row_drafts.contains_key(&address),
         "the saved draft stays parked, clean"
     );
     // Another writer moves the stored row on behind the parked draft.

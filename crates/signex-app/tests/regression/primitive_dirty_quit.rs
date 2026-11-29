@@ -275,7 +275,7 @@ fn project_close_prompts_for_a_preview_row_under_the_project_and_discard_drops_i
         ProjectCloseChoice::DiscardAll,
     )));
     assert!(app.document_state.projects.is_empty());
-    assert!(app.library.editors.is_empty(), "Discard drops the draft");
+    assert!(app.library.row_drafts.is_empty(), "Discard drops the draft");
 }
 
 #[test]

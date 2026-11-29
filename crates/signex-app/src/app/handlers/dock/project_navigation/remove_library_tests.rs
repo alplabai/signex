@@ -283,7 +283,7 @@ fn exclude_then_discard_all_drops_the_row_and_unmounts() {
 
     exclude_then(&mut f, CloseLibraryChoice::DiscardAll);
 
-    assert!(!f.app.library.editors.contains_key(&address));
+    assert!(!f.app.library.row_drafts.contains_key(&address));
     assert!(f.app.library.library_at(&f.manifest).is_none());
 }
 
@@ -308,7 +308,7 @@ fn exclude_drops_a_clean_row_editor_with_the_library() {
 
     assert!(f.app.library.close_library_confirm.is_none());
     assert!(f.app.library.library_at(&f.manifest).is_none());
-    assert!(!f.app.library.editors.contains_key(&address));
+    assert!(!f.app.library.row_drafts.contains_key(&address));
 }
 
 #[test]

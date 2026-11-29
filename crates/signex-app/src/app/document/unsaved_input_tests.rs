@@ -137,5 +137,5 @@ fn discard_drops_the_text_of_a_parked_row() {
 
     let _ = app.close_component_preview(&address);
 
-    assert!(!app.library.editors.contains_key(&address));
+    assert!(!app.library.row_drafts.contains_key(&address));
 }

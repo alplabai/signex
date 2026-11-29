@@ -121,7 +121,10 @@ pub(crate) fn open_app_with_preview(
     }));
     crate::drive::drive(&mut app, task);
     let address = EditorAddress::new(snxlib.to_path_buf(), TABLE.to_string(), row_id);
-    assert!(app.library.editors.contains_key(&address), "preview open");
+    assert!(
+        app.library.row_drafts.contains_key(&address),
+        "preview open"
+    );
     (app, address)
 }
 

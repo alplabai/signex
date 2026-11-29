@@ -258,7 +258,7 @@ impl Signex {
         self.refuse_while_path_op(&library_path, "saved")?;
         // A typed number still in its edit buffer is part of this save;
         // the copy saved is the row as it is now.
-        let Some(mut state) = row_editor::row_editor_mut(
+        let Some(mut state) = row_editor_mut(
             &mut self.library.row_drafts,
             &mut self.library.editors,
             address,

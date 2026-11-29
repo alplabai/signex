@@ -534,7 +534,7 @@ impl Signex {
         kind: PrimitiveKind,
         primitive_ref: PrimitiveRef,
     ) -> Task<Message> {
-        let Some(state) = row_editor::row_editor_mut(
+        let Some(state) = row_editor_mut(
             &mut self.library.row_drafts,
             &mut self.library.editors,
             &address,

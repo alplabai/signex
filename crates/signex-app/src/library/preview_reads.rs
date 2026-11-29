@@ -399,7 +399,8 @@ impl LibraryState {
         };
         // A typed name or pin override bumps the epoch without counting as
         // unsaved, so a cascade reload rebases then too rather than drop.
-        if rebase && (old.has_unsaved_edits() || old.draft.edit_epoch != epoch_at_plan) {
+        let unsaved = self.row_has_unsaved_edits(&address);
+        if rebase && (unsaved || old.draft.edit_epoch != epoch_at_plan) {
             if old.draft.saving_row.is_some() || old.draft.binding_primitive {
                 return ReloadApplied::Dropped;
             }
@@ -424,8 +425,7 @@ impl LibraryState {
             }
             return ReloadApplied::Rebased;
         }
-        let edited_since =
-            old.draft.edit_epoch != epoch_at_plan || (require_clean && old.has_unsaved_edits());
+        let edited_since = old.draft.edit_epoch != epoch_at_plan || (require_clean && unsaved);
         if edited_since {
             return refused(
                 requested,

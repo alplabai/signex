@@ -180,7 +180,7 @@ fn a_library_rename_moves_the_draft_and_its_tab_to_the_new_path() {
     // The draft's identity is its key (#2326 slice 4a D2): it is keyed at
     // the new path.
     assert!(
-        f.app.library.editors.contains_key(&address),
+        f.app.library.row_drafts.contains_key(&address),
         "keyed at the new path"
     );
     assert_eq!(row_tab_library(&f.app, &address), Some(new));
@@ -303,9 +303,9 @@ fn a_table_rename_leaves_an_edited_draft_on_the_old_table_name_today() {
     rename_table(&mut f, "Q");
 
     let renamed = EditorAddress::new(f.file.clone(), "Q".into(), f.rows[0]);
-    assert!(!f.app.library.editors.contains_key(&renamed));
+    assert!(!f.app.library.row_drafts.contains_key(&renamed));
     assert!(
-        f.app.library.editors.contains_key(&address),
+        f.app.library.row_drafts.contains_key(&address),
         "keyed under the old table"
     );
     assert_eq!(seen(&mut f.app, &address), EDITED);

@@ -412,7 +412,7 @@ impl Signex {
                         // main window; its state outlasts the
                         // detached OS window. Closing the OS window
                         // re-docks the editor to the main-window tab
-                        // bar — `library.editors` keeps the in-flight
+                        // bar — `library.row_drafts` keeps the in-flight
                         // edits keyed by `(library_path, table,
                         // row_id)`, and the main-window tab
                         // already exists, so there's nothing to do

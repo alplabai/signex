@@ -72,8 +72,15 @@ impl<'a> RowEditor<'a> {
     /// Unsaved work: the dirty flag, or a half-typed numeric value still in
     /// an edit buffer (those do not set `dirty` until they parse).
     pub fn has_unsaved_edits(&self) -> bool {
-        self.draft.dirty || !self.gui.params_edit_buf.is_empty()
+        has_unsaved_work(self.draft, Some(self.gui))
     }
+}
+
+/// The one answer to "does this row hold unsaved work": the draft's dirty
+/// flag, or text typed into its view that has not parsed yet (#2132). A row
+/// with no view is judged on its draft alone, never read as clean.
+fn has_unsaved_work(draft: &RowDraft, view: Option<&RowEditorView>) -> bool {
+    draft.dirty || view.is_some_and(|view| !view.params_edit_buf.is_empty())
 }
 
 impl RowEditorMut<'_> {
@@ -95,12 +102,12 @@ impl RowEditorMut<'_> {
 // cost of that view's state, never the draft.
 
 /// The drafts of the open rows, by address.
-pub type RowDrafts = HashMap<EditorAddress, RowDraft>;
+type RowDrafts = HashMap<EditorAddress, RowDraft>;
 /// The views of the open rows, by address.
-pub type RowViews = HashMap<EditorAddress, RowEditorView>;
+type RowViews = HashMap<EditorAddress, RowEditorView>;
 
 /// The open row at `address`, if its draft and view are both there.
-pub fn row_editor<'a>(
+fn row_editor<'a>(
     drafts: &'a RowDrafts,
     views: &'a RowViews,
     address: &EditorAddress,
@@ -113,7 +120,8 @@ pub fn row_editor<'a>(
 
 /// The open row at `address`, for editing. A draft without a view (only
 /// after a missed move) gets a fresh one here rather than reading as closed.
-pub fn row_editor_mut<'a>(
+/// Takes the two maps, for a caller that also borrows another field.
+pub(crate) fn row_editor_mut<'a>(
     drafts: &'a mut RowDrafts,
     views: &'a mut RowViews,
     address: &EditorAddress,
@@ -129,23 +137,15 @@ pub fn row_editor_mut<'a>(
 /// parks or refuses: the draft's dirty flag, or text typed into its view
 /// (#2132). Fail-closed: it starts from the draft, so a missing view never
 /// reads as "no unsaved work".
-pub fn row_has_unsaved_edits(
-    drafts: &RowDrafts,
-    views: &RowViews,
-    address: &EditorAddress,
-) -> bool {
-    let Some(draft) = drafts.get(address) else {
-        return false;
-    };
-    draft.dirty
-        || views
-            .get(address)
-            .is_some_and(|view| !view.params_edit_buf.is_empty())
+fn row_has_unsaved_edits(drafts: &RowDrafts, views: &RowViews, address: &EditorAddress) -> bool {
+    drafts
+        .get(address)
+        .is_some_and(|draft| has_unsaved_work(draft, views.get(address)))
 }
 
 /// Make the views follow the drafts: drop a view whose draft is gone and
 /// give a draft without one a fresh view.
-pub fn reconcile_views(drafts: &RowDrafts, views: &mut RowViews) {
+fn reconcile_views(drafts: &RowDrafts, views: &mut RowViews) {
     views.retain(|address, _| drafts.contains_key(address));
     for address in drafts.keys() {
         if !views.contains_key(address) {
@@ -186,5 +186,42 @@ impl LibraryState {
     /// See [`reconcile_views`]; run after every update.
     pub fn reconcile_row_views(&mut self) {
         reconcile_views(&self.row_drafts, &mut self.editors);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use signex_library::RowId;
+
+    use super::*;
+
+    fn address(row: &str) -> EditorAddress {
+        EditorAddress::new("lib.snxlib".into(), row.into(), RowId::new())
+    }
+
+    #[test]
+    fn reconcile_drops_a_view_without_a_draft_and_gives_a_draft_a_view() {
+        let (kept, orphan, bare) = (address("kept"), address("orphan"), address("bare"));
+        let mut drafts = RowDrafts::new();
+        let mut views = RowViews::new();
+        let mut kept_view = RowEditorView::new();
+        kept_view.params_edit_buf.insert("v".into(), "1.".into());
+        for at in [&kept, &bare] {
+            let row = crate::library::component_preview::test_row();
+            drafts.insert(at.clone(), RowDraft::from_row(row));
+        }
+        views.insert(kept.clone(), kept_view);
+        views.insert(orphan.clone(), RowEditorView::new());
+
+        reconcile_views(&drafts, &mut views);
+
+        assert!(!views.contains_key(&orphan), "a view without a draft goes");
+        assert!(views.contains_key(&bare), "a draft without a view gets one");
+        assert_eq!(
+            views[&kept].params_edit_buf.get("v").map(String::as_str),
+            Some("1."),
+            "a view with its draft keeps its state"
+        );
+        assert_eq!(views.len(), 2);
     }
 }

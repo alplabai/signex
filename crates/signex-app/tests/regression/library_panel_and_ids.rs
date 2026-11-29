@@ -389,7 +389,7 @@ fn a_replacement_closes_a_library_whose_open_row_is_clean() {
     assert!(app.library.library_at(&weak).is_none());
     assert!(app.library.library_at(&strong).is_some());
     assert!(
-        !app.library.editors.contains_key(&address),
+        !app.library.row_drafts.contains_key(&address),
         "the clean row closed with its library"
     );
 }

@@ -1087,7 +1087,7 @@ mod refresh;
 mod refresh_tests;
 mod relocate;
 mod row_draft;
-pub mod row_editor;
+mod row_editor;
 #[cfg(test)]
 mod scale_bench_tests;
 mod stock_copy;
@@ -1118,7 +1118,8 @@ pub use preview_history::{EditScope, RowHistory};
 pub use refresh::{LibrarySnapshot, RefreshFinish, RefreshStart};
 pub use relocate::rebase_path;
 pub use row_draft::RowDraft;
-pub use row_editor::{RowDrafts, RowEditor, RowEditorMut, RowViews};
+pub(crate) use row_editor::row_editor_mut;
+pub use row_editor::{RowEditor, RowEditorMut};
 pub use stock_copy::STOCK_LIBRARY_ID;
 pub use symbol_choice::SymbolChoiceRequests;
 pub use uncommitted::{CommitNowReport, UncommittedState};

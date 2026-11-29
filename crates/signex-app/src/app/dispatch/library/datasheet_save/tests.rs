@@ -1159,7 +1159,7 @@ fn closing_the_editor_before_the_store_finishes_does_not_park_the_settle() {
     pick(&mut app, &address, PDF);
     let task = close_library_save_all(&mut app, &address);
     let _ = app.update(event(&address, EditorMsg::CloseEditor));
-    assert!(!app.library.editors.contains_key(&address));
+    assert!(!app.library.row_drafts.contains_key(&address));
 
     let mut messages = crate::persist::run_task::outputs(task).into_iter();
     let stored = messages.next().expect("the store completion");
