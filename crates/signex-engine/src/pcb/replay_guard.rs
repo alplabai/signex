@@ -12,7 +12,7 @@ use signex_types::pcb::{
 use signex_types::pcb_options::BoardOptions;
 use signex_types::pcb_panel::BoardPanel;
 use signex_types::pcb_sketch::BoardSketch;
-use signex_types::pcb_stack::LayerStack;
+use signex_types::pcb_stack::{LayerStack, StackViaType};
 use signex_types::property::PcbProperty;
 use signex_types::sketch::board_attr::SketchBoardItems;
 use uuid::Uuid;
@@ -45,6 +45,7 @@ enum Target {
     Panel,
     Stack,
     StackName,
+    ViaTypes,
     Room(Uuid),
 }
 
@@ -72,6 +73,7 @@ enum TargetState {
     Panel(Option<Box<BoardPanel>>),
     Stack(Box<(Option<LayerStack>, Vec<LayerDef>, f64)>),
     StackName(Option<String>),
+    ViaTypes(Vec<StackViaType>),
     Room(Box<Room>),
 }
 
@@ -301,6 +303,7 @@ fn targets_of(board: &PcbBoard, command: &BoardCommand) -> Option<Vec<Target>> {
         C::SetBoardPanel { .. } => vec![Target::Panel],
         C::SetLayerStack { .. } => vec![Target::Stack],
         C::SetStackupName { .. } => vec![Target::StackName],
+        C::SetViaTypes { .. } => vec![Target::ViaTypes],
         C::EditRoom { room } => vec![Target::Room(room.uuid)],
         C::MoveRoom { room, .. } => vec![Target::Room(*room)],
         C::Flip { .. }
@@ -404,6 +407,13 @@ fn read(board: &PcbBoard, target: Target) -> Option<TargetState> {
             board.thickness,
         ))),
         Target::StackName => S::StackName(board.stackup.as_ref().and_then(|s| s.name.clone())),
+        Target::ViaTypes => S::ViaTypes(
+            board
+                .stackup
+                .as_ref()
+                .map(|s| s.via_types.clone())
+                .unwrap_or_default(),
+        ),
         Target::Room(id) => S::Room(Box::new(board.rooms.iter().find(|r| r.uuid == id)?.clone())),
     })
 }

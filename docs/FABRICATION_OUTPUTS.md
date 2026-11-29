@@ -100,7 +100,7 @@ Generate's goes to Messages. The operands and the answer:
 | `<name>-vscore.gbr` | V-score lines, when there are any (#2410) |
 | `<name>-pth.drl`, `<name>-npth.drl` | plated and non-plated holes and slots through the whole stack |
 | `<name>-blind-l<i>-l<j>.drl`, `<name>-buried-l<i>-l<j>.drl` | plated holes of a blind or buried via span, one file per span |
-| `<name>-drill-table.csv` | per file and tool: diameter, hole and slot counts |
+| `<name>-drill-table.csv` | per file and tool: diameter, hole and slot counts, and the IPC-4761 type when a via has one ("Via protection") |
 | `<name>-centroid.csv` | pick and place |
 | `<name>-netlist.ipc` | IPC-D-356 bare-board test netlist |
 | `<name>-ipc2581.xml` | IPC-2581 revision C: the whole job in one file (#2484) |
@@ -250,6 +250,34 @@ A pad's oval drill (`drill.shape = "oval"`) is a slot (`G85`) along the pad's
 longer side, keeping the ring the pad has across it: its length is the drill
 width plus the pad's length minus its width. A slot on a non-plated pad goes
 to the non-plated file.
+
+### Via protection {#via-protection}
+
+A via whose fill, plug side, cap and tenting make a numbered IPC-4761 type
+(#2576, `ViaProtection::class`; I-a to VII, not II, which the board cannot
+make) carries it in each output that has a place for it. Open vias and
+Custom settings carry nothing, and a board with only those writes what it
+wrote before, byte for byte.
+
+- **Drill file.** Vias of one drill but different types take different
+  tools. A protected tool is preceded by `; #@! TA.AperFunction,ViaDrill,<type>`
+  in the X2 drill words (`Ia`, `Ib`, `IIIa`, `IIIb`, `IVa`, `IVb`, `V`,
+  `VIa`, `VIb`, `VII`) and followed by `; #@! TD`. At one size, the
+  unprotected tool comes first, then the types in the standard's order.
+- **Drill table.** A board with a protected via adds an `IPC-4761` column:
+  the type of each tool's vias (`IV-a`), empty for the other tools.
+- **IPC-2581.** A drill layer's protected holes go in a `Set` of their own
+  per type, named by `<NonstandardAttribute name="IPC-4761" value="IV-a"
+  type="STRING"/>`; every other hole keeps the first set, and holes keep
+  their board-order numbers.
+- **ODB++.** A protected hole carries the `ipc_4761` feature attribute, an
+  `OPTION` declared in `misc/userattr` whose options are the numbered types
+  in the standard's order (`I-a;I-b;II;III-a;…;VII`); the value is the
+  option's index.
+
+The X2 drill words, the IPC-2581 attribute and the ODB++ option attribute are
+this build's reading of those formats and await a check against their
+specifications, like the pocket depth attributes.
 
 ## Pick and place
 

@@ -48,6 +48,7 @@ pub mod pcb_panel;
 pub mod pcb_route_attrs;
 pub mod pcb_sketch;
 pub mod pcb_stack;
+pub mod pcb_stack_via_types;
 pub mod pcb_teardrop_rule;
 pub mod pcb_via_protection;
 pub mod project;

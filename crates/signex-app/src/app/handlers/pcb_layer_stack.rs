@@ -12,9 +12,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use iced::Task;
-use signex_engine::pcb::drill_pairs::{drill_pairs, via_type_counts};
+use signex_engine::pcb::drill_pairs::drill_pairs;
 use signex_engine::pcb::stack_edit::{StackEdit, edit_stack};
-use signex_engine::pcb::via_types::{ViaTypeDef, via_types};
 use signex_engine::pcb::{BoardCommand, items_on_layer};
 use signex_i18n::{I18n, ids, t};
 use signex_types::format::parse_pcb_layer;
@@ -28,15 +27,17 @@ use crate::app::state::pcb_edit::CheckedStep;
 use crate::app::{Message, Signex, TabKind};
 use crate::panels::layer_stack::{
     CopperUse, DrillPairRow, FinishFacts, MaterialDraft, MaterialPick, StackSubTab, StackUnit,
-    UserLibrary, ViaTypeRow, kind_label,
+    UserLibrary, kind_label,
 };
 use crate::panels::pcb_primitive_properties::parse_number;
 use crate::panels::{LayerStackFacts, LayerStackMsg, StackField};
 use crate::pcb_canvas::layer_style;
 
 mod materials;
+mod via_type_table;
 
 use materials::materials_facts;
+use via_type_table::via_type_rows;
 
 /// The manager's own state: the selected row, unapplied cell text and the
 /// sub-tab, for the board they were made on, and the unit lengths read in.
@@ -99,6 +100,10 @@ impl Signex {
             LayerStackMsg::Materials(m) => self.handle_stack_materials(m),
             LayerStackMsg::Finish(f) => {
                 self.handle_stack_finish(f);
+                Task::none()
+            }
+            LayerStackMsg::ViaTypes(m) => {
+                self.handle_stack_via_types(m);
                 Task::none()
             }
             table => {
@@ -195,7 +200,7 @@ impl Signex {
                 panel.sub_tab = *tab;
             }
             // Routed by `handle_layer_stack`.
-            M::Materials(_) | M::Finish(_) => {}
+            M::Materials(_) | M::Finish(_) | M::ViaTypes(_) => {}
         }
     }
 
@@ -494,37 +499,6 @@ fn drill_pair_rows(
             min_drill_mm: pair.min_drill,
             aspect_ratio: pair.aspect_ratio(),
             vias: pair.vias,
-        })
-        .collect()
-}
-
-/// The Via types table, from the types the Via panel picks.
-fn via_type_rows(i18n: &I18n, board: &PcbBoard) -> Vec<ViaTypeRow> {
-    let types = via_types(board);
-    let counts = via_type_counts(board, &types);
-    types
-        .iter()
-        .zip(counts)
-        .map(|(def, used)| {
-            let protection = def.protection.class().code().map_or_else(
-                || t!(i18n, ids::PCB_STACK_NONE).into_string(),
-                str::to_string,
-            );
-            let (from, to) = def.span;
-            let span = match def.kind {
-                ViaType::Through => ids::PCB_PRIM_VIA_SPAN_THROUGH,
-                ViaType::Blind => ids::PCB_PRIM_VIA_SPAN_BLIND,
-                ViaType::Micro => ids::PCB_PRIM_VIA_SPAN_MICRO,
-            };
-            ViaTypeRow {
-                name: t!(i18n, span, "from" => from, "to" => to).into_string(),
-                pair: pair_name(i18n, def.kind, def.span),
-                drill_mm: def.drill,
-                finished_mm: ViaTypeDef::finished_hole(def.drill),
-                pad_mm: def.diameter,
-                protection,
-                used,
-            }
         })
         .collect()
 }

@@ -36,6 +36,7 @@ mod stack_rows;
 mod track;
 mod unstored;
 mod via;
+mod via_protection;
 mod zone;
 
 use std::path::PathBuf;
@@ -65,7 +66,7 @@ pub use facts::{
 };
 pub use linked::{EndChoice, end_choices, ends_tip};
 pub use via::ViaMsg;
-pub(crate) use via::class_short;
+pub(crate) use via_protection::{class_label, class_short};
 pub use zone::PourMsg;
 pub(crate) use zone::unfilled_reason;
 

@@ -5,16 +5,18 @@
 //! yet.
 //!
 //! A via picks a via type; span, drill pair, stack and protection come from
-//! it. A Diameter or Drill typed away from the type's is this via's override,
-//! and typing the type's value clears it. The types are derived from the
-//! board's vias until the Layer Stack Manager stores them
-//! (`signex_engine::pcb::via_types`), so tenting stays editable here.
+//! it. The types the Layer Stack Manager stores come first, then those
+//! derived from the board's other vias (`signex_engine::pcb::via_types`,
+//! #2576). A Diameter or Drill typed away from the type's is this via's
+//! override, and typing the type's value clears it. Protection (Fill, Plug
+//! From, Cap, Tented and the Type preset) is stored per via and edited in
+//! `via_protection`.
 
 use iced::alignment::{Horizontal, Vertical};
 use iced::widget::{Space, column, container, pick_list, row, stack as layered};
 use iced::{Background, Color, Element, Length, Padding, Theme, Widget as _};
 use signex_engine::pcb::via_types::ViaTypeKey;
-use signex_i18n::{I18n, Localized, MessageId, UserText, ids, t};
+use signex_i18n::{Localized, UserText, ids, t};
 use signex_types::pcb_layer::{CopperLayer, PcbLayer};
 use signex_types::pcb_stack::StackMode;
 use signex_types::pcb_via_protection::{Ipc4761, PlugSide, ViaFill};
@@ -23,17 +25,18 @@ use signex_widgets::{Label, button, chips, text};
 
 use super::drawing::via as drawing;
 use super::linked::{Segment, prefixed, segments, two_fields, unit, with_unit};
-use super::mask::{flag_box, greyed_unless, via_mask_section};
+use super::mask::{greyed_unless, via_mask_section};
 use super::rows::{
     Look, Section, labelled, mm_field, net_row, stack, sunken_value, value_box, with_tip,
 };
 use super::stack_rows::{
-    caption, illustration, later_link, linked, mode_tiles, pill, size_rows, tagged, unstored,
-    unstored_row, warn_callout,
+    caption, illustration, linked, mode_tiles, size_rows, tagged, unstored, unstored_row,
+    warn_callout,
 };
+use super::via_protection::protection;
 use super::{
-    Editability, LayerChoice, PcbPrimitiveMsg, PrimitiveField as F, PrimitiveFlag, PrimitiveTarget,
-    SP, TS, ViaFacts, ViaTypeChoice, format_number, net_info,
+    Editability, LayerChoice, PcbPrimitiveMsg, PrimitiveField as F, PrimitiveTarget, SP, TS,
+    ViaFacts, ViaTypeChoice, format_number, net_info,
 };
 use crate::panels::typed_pick::CHEVRON_ROOM;
 use crate::panels::{PanelContext, PanelMsg};
@@ -44,7 +47,7 @@ use crate::styles::tokens::{hover_overlay, resolve};
 /// An event of the Via panel's own rows (mockup row 96).
 #[derive(Debug, Clone, PartialEq)]
 pub enum ViaMsg {
-    /// A via type was picked: the vias take its span, sizes and tenting.
+    /// A via type was picked: the vias take its span, sizes and protection.
     TypePicked {
         target: PrimitiveTarget,
         key: ViaTypeKey,
@@ -53,6 +56,29 @@ pub enum ViaMsg {
     SizeReset { target: PrimitiveTarget, field: F },
     /// A layer chip: the copper layer the illustration's top view shows.
     ViewLayerPicked(CopperLayer),
+    /// An IPC-4761 type was picked in Protection: the vias take its fill,
+    /// plug side, cap and tenting (#2576).
+    ProtectionTypePicked {
+        target: PrimitiveTarget,
+        class: Ipc4761,
+    },
+    /// A Fill cell was picked (#2576).
+    FillPicked {
+        target: PrimitiveTarget,
+        fill: ViaFill,
+    },
+    /// A Plug From cell was picked (#2576).
+    PlugFromPicked {
+        target: PrimitiveTarget,
+        side: PlugSide,
+    },
+    /// A Cap cell was picked (#2576).
+    CapPicked {
+        target: PrimitiveTarget,
+        capped: bool,
+    },
+    /// A link to the Layer Stack Manager's Via Types sub-tab was pressed.
+    ViaTypesOpened,
 }
 
 fn via_msg(msg: ViaMsg) -> PanelMsg {
@@ -95,19 +121,17 @@ fn definition<'a>(look: Look<'a>, f: &'a ViaFacts) -> Option<Element<'a, PanelMs
             ),
         ),
     );
-    let mut links = column![later_link(
+    let mut links = column![via_types_link(
         look,
-        look.t(ids::PCB_PRIM_EDIT_IN_LAYER_STACK),
-        ids::PCB_PRIM_LAYER_STACK_LATER,
+        look.t(ids::PCB_PRIM_EDIT_IN_LAYER_STACK)
     )];
     if f.types
         .iter()
         .all(|t| t.kind == signex_types::pcb::ViaType::Through)
     {
-        links = links.push(later_link(
+        links = links.push(via_types_link(
             look,
             look.t(ids::PCB_PRIM_DEFINE_VIA_TYPES),
-            ids::PCB_PRIM_LAYER_STACK_LATER,
         ));
     }
     s.push(
@@ -518,211 +542,15 @@ fn layer_chips<'a>(look: Look<'a>, f: &'a ViaFacts) -> Option<Element<'a, PanelM
     )
 }
 
-/// The protection class choice in the (read-only) Type dropdown.
-#[derive(Debug, Clone, PartialEq)]
-struct ClassChoice {
-    class: Ipc4761,
-    label: String,
-}
-
-/// The catalog name of an IPC-4761 class, as the Type dropdown and the
-/// Protection pill show it.
-pub(super) fn class_label(class: Ipc4761) -> MessageId {
-    match class {
-        Ipc4761::Open => ids::PCB_PRIM_IPC_OPEN,
-        Ipc4761::IA => ids::PCB_PRIM_IPC_IA,
-        Ipc4761::IB => ids::PCB_PRIM_IPC_IB,
-        Ipc4761::II => ids::PCB_PRIM_IPC_II,
-        Ipc4761::IIIA => ids::PCB_PRIM_IPC_IIIA,
-        Ipc4761::IIIB => ids::PCB_PRIM_IPC_IIIB,
-        Ipc4761::IVA => ids::PCB_PRIM_IPC_IVA,
-        Ipc4761::IVB => ids::PCB_PRIM_IPC_IVB,
-        Ipc4761::V => ids::PCB_PRIM_IPC_V,
-        Ipc4761::VIA => ids::PCB_PRIM_IPC_VIA,
-        Ipc4761::VIB => ids::PCB_PRIM_IPC_VIB,
-        Ipc4761::VII => ids::PCB_PRIM_IPC_VII,
-        Ipc4761::Custom => ids::PCB_PRIM_IPC_CUSTOM,
-    }
-}
-
-/// The short name of a class: "Type I-b", "open", "Custom". A via type's
-/// spec and the Protection header's chip both name it so.
-pub(crate) fn class_short(i18n: &I18n, class: Ipc4761) -> Localized {
-    match class.code() {
-        Some(code) => t!(i18n, ids::PCB_PRIM_IPC_CODE, "code" => code),
-        None if class == Ipc4761::Open => t!(i18n, ids::PCB_PRIM_IPC_SHORT_OPEN),
-        None => t!(i18n, ids::PCB_PRIM_IPC_CUSTOM),
-    }
-}
-
-/// The Protection header's badge (mockup row 96): the class chip and
-/// "from type".
-fn protection_badge<'a>(look: Look<'a>, class: Ipc4761) -> Element<'a, PanelMsg> {
-    row![
-        pill(look, class_short(&look.ctx.i18n, class)),
-        text(look.t(ids::PCB_PRIM_FROM_TYPE))
-            .size(TS.dense)
-            .color(resolve(look.tokens()).ink4)
-            .wrapping(iced::widget::text::Wrapping::None)
-            .boxed(),
-    ]
-    .spacing(SP.xs)
-    .align_y(iced::Alignment::Center)
-    .boxed()
-}
-
-fn protection<'a>(look: Look<'a>, f: &'a ViaFacts) -> Option<Element<'a, PanelMsg>> {
-    let common = &f.common;
-    let class = f.protection.map(|p| p.class());
-    let mut s = Section::new(look, ids::PCB_PRIM_PROTECTION).collapsible(
-        "pcb_prim.via.protection",
-        false,
-        None,
-    );
-    if let Some(class) = class {
-        s = s.badge(protection_badge(look, class));
-    }
-    let choices: Vec<ClassChoice> = Ipc4761::ALL
-        .into_iter()
-        .map(|class| ClassChoice {
-            class,
-            label: look.t(class_label(class)).into_string(),
-        })
-        .collect();
-    let selected = class.and_then(|c| choices.iter().find(|x| x.class == c).cloned());
-    let list = pick_list(selected, choices, |c: &ClassChoice| c.label.clone())
-        .graphite()
-        .padding(SP.s)
-        .width(Length::Fill);
-    s.push(
-        common,
-        ids::PCB_PRIM_PROTECTION_TYPE,
-        linked(
-            look,
-            common,
-            drawing::PROTECTION,
-            labelled(
-                look,
-                ids::PCB_PRIM_PROTECTION_TYPE,
-                with_tip(
-                    look,
-                    greyed_unless(look, false, list.boxed()),
-                    ids::PCB_PRIM_PROTECTION_TYPE_TIP,
-                ),
-            ),
-        ),
-    );
-    let fill = f.protection.map(|p| p.fill);
-    let fixed = |cells: Vec<(MessageId, bool)>| {
-        let cells = cells
-            .into_iter()
-            .map(|(id, is_on)| Segment {
-                label: look.t(id),
-                is_on,
-                msg: None,
-            })
-            .collect();
-        with_tip(look, segments(cells), ids::PCB_PRIM_FILL_CAP_UNSTORED)
-    };
-    s.push(
-        common,
-        ids::PCB_PRIM_FILL,
-        labelled(
-            look,
-            ids::PCB_PRIM_FILL,
-            fixed(vec![
-                (ids::PCB_PRIM_NONE, fill == Some(ViaFill::None)),
-                (ids::PCB_PRIM_FILL_PLUG, fill == Some(ViaFill::Plugged)),
-                (ids::PCB_PRIM_FILL_RESIN, fill == Some(ViaFill::Resin)),
-                (
-                    ids::PCB_PRIM_FILL_CONDUCTIVE,
-                    fill == Some(ViaFill::Conductive),
-                ),
-            ]),
-        ),
-    );
-    if let Some(p) = f.protection.filter(|p| p.fill == ViaFill::Plugged) {
-        s.push(
-            common,
-            ids::PCB_PRIM_PLUG_FROM,
-            labelled(
-                look,
-                ids::PCB_PRIM_PLUG_FROM,
-                fixed(vec![
-                    (ids::PCB_PRIM_TOP, p.plug_from == PlugSide::Top),
-                    (ids::PCB_PRIM_BOTTOM, p.plug_from == PlugSide::Bottom),
-                    (ids::PCB_PRIM_BOTH, p.plug_from == PlugSide::Both),
-                ]),
-            ),
-        );
-    }
-    let capped = f.protection.map(|p| p.capped);
-    s.push(
-        common,
-        ids::PCB_PRIM_CAP,
-        labelled(
-            look,
-            ids::PCB_PRIM_CAP,
-            fixed(vec![
-                (ids::PCB_PRIM_NONE, capped == Some(false)),
-                (ids::PCB_PRIM_CAPPED, capped == Some(true)),
-            ]),
-        ),
-    );
-    let side = |flag: PrimitiveFlag, label: MessageId, tented: Option<bool>, reaches: bool| {
-        greyed_unless(
-            look,
-            reaches,
-            flag_box(look, common, flag, label, tented, ids::PCB_PRIM_TENTED_TIP),
-        )
-    };
-    let (top, bottom) = f.reaches;
-    s.push(
-        common,
-        ids::PCB_PRIM_TENTED,
-        linked(
-            look,
-            common,
-            drawing::TENT,
-            labelled(
-                look,
-                ids::PCB_PRIM_TENTED,
-                row![
-                    side(
-                        PrimitiveFlag::TentedTop,
-                        ids::PCB_PRIM_TOP,
-                        f.top.tented,
-                        top
-                    ),
-                    side(
-                        PrimitiveFlag::TentedBottom,
-                        ids::PCB_PRIM_BOTTOM,
-                        f.bottom.tented,
-                        bottom
-                    ),
-                ]
-                .spacing(SP.m)
-                .boxed(),
-            ),
-        ),
-    );
-    if !bottom {
-        s.push_row(caption(look, look.t(ids::PCB_PRIM_NO_MASK_BOTTOM)));
-    }
-    if !top {
-        s.push_row(caption(look, look.t(ids::PCB_PRIM_NO_MASK_TOP)));
-    }
-    s.push_row(caption(look, look.t(ids::PCB_PRIM_PROTECTION_FROM_TYPE)));
-    s.push_row(
-        iced::widget::container(later_link(
-            look,
-            look.t(ids::PCB_PRIM_EDIT_VIA_TYPES),
-            ids::PCB_PRIM_LAYER_STACK_LATER,
-        ))
-        .padding([0.0, super::rows::PAD_X])
-        .boxed(),
-    );
-    s.finish()
+/// A link under a field that opens the Layer Stack Manager on its Via
+/// Types sub-tab (#2576).
+pub(super) fn via_types_link<'a>(look: Look<'a>, label: Localized) -> Element<'a, PanelMsg> {
+    super::rows::link(
+        look,
+        label,
+        Some(PcbPrimitiveMsg::Via(ViaMsg::ViaTypesOpened)),
+        ids::PCB_PRIM_OPEN_VIA_TYPES_TIP,
+    )
 }
 
 /// Stacked or Staggered, for a microvia type: greyed, the board does not

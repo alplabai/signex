@@ -216,7 +216,7 @@ define_ids! {
     PCB_PRIM_VIA_DRILL_PAIR = "pcb-prim-via-drill-pair";
     PCB_PRIM_EDIT_IN_LAYER_STACK = "pcb-prim-edit-in-layer-stack";
     PCB_PRIM_DEFINE_VIA_TYPES = "pcb-prim-define-via-types";
-    PCB_PRIM_LAYER_STACK_LATER = "pcb-prim-layer-stack-later";
+    PCB_PRIM_OPEN_VIA_TYPES_TIP = "pcb-prim-open-via-types-tip";
     PCB_PRIM_FROM_TYPE = "pcb-prim-from-type";
     PCB_PRIM_FROM_DRILL = "pcb-prim-from-drill";
     PCB_PRIM_SPAN = "pcb-prim-span";
@@ -257,7 +257,9 @@ define_ids! {
     PCB_PRIM_FILL_PLUG = "pcb-prim-fill-plug";
     PCB_PRIM_FILL_RESIN = "pcb-prim-fill-resin";
     PCB_PRIM_FILL_CONDUCTIVE = "pcb-prim-fill-conductive";
-    PCB_PRIM_FILL_CAP_UNSTORED = "pcb-prim-fill-cap-unstored";
+    PCB_PRIM_FILL_TIP = "pcb-prim-fill-tip";
+    PCB_PRIM_PLUG_FROM_TIP = "pcb-prim-plug-from-tip";
+    PCB_PRIM_CAP_TIP = "pcb-prim-cap-tip";
     PCB_PRIM_PLUG_FROM = "pcb-prim-plug-from";
     PCB_PRIM_BOTH = "pcb-prim-both";
     PCB_PRIM_CAP = "pcb-prim-cap";

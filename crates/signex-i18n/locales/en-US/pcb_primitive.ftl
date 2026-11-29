@@ -289,10 +289,10 @@ pcb-prim-drawing-next = { $net } · next
 pcb-prim-drawing-cursor = cursor
 
 ## Via (mockup row 96): the via type a via picks, protection after IPC-4761.
-## The types are derived from the board's vias until the Layer Stack
-## Manager stores them.
+## The types the Layer Stack stores come first, then those read from the
+## board's other vias (#2576).
 pcb-prim-via-type = Via Type
-pcb-prim-via-type-tip = The board's via types, read from its vias until the Layer Stack stores them. Picking one sets the span, sizes and tenting in one step.
+pcb-prim-via-type-tip = The via types the Layer Stack stores, then those read from the board's other vias. Picking one sets the span, sizes and protection in one step.
 # A Via Type entry: its name ("Thru 1:4") and its spec.
 pcb-prim-via-type-entry = { $name } · { $spec }
 # "Through 1:4 · 0.6/0.3 · Type I-b"; $class is "Type I-b", "open" or "Custom".
@@ -304,7 +304,7 @@ pcb-prim-via-kind-micro = Micro
 pcb-prim-via-drill-pair = { $kind } { $from }–{ $to }
 pcb-prim-edit-in-layer-stack = Edit in Layer Stack…
 pcb-prim-define-via-types = Define blind/buried via types in Layer Stack…
-pcb-prim-layer-stack-later = Via types will be edited in the Layer Stack Manager, which is not available yet.
+pcb-prim-open-via-types-tip = Opens the Layer Stack Manager on its Via Types sub-tab, where via types are stored and their protection set.
 # A small tag after a value that comes from somewhere else.
 pcb-prim-from-type = from type
 pcb-prim-from-drill = from drill
@@ -327,7 +327,7 @@ pcb-prim-microvia-unstored = Not stored yet: the board does not store whether a 
 pcb-prim-min-drill-warn = Drill { $drill } is below the board's minimum via drill { $min }.
 pcb-prim-protection = Protection
 pcb-prim-protection-type = Type
-pcb-prim-protection-type-tip = Picks a via protection type and sets Fill, Cap and Tented in one step. Set by the via type here.
+pcb-prim-protection-type-tip = Picks an IPC-4761 type and sets Fill, Plug From, Cap and Tented in one step.
 # An IPC-4761 type in a via type's spec: $code is "I-b", "VII".
 pcb-prim-ipc-code = Type { $code }
 pcb-prim-ipc-short-open = open
@@ -348,14 +348,16 @@ pcb-prim-fill = Fill
 pcb-prim-fill-plug = Plug
 pcb-prim-fill-resin = Resin
 pcb-prim-fill-conductive = Cond.
-pcb-prim-fill-cap-unstored = The board does not store a via's fill or cap yet.
+pcb-prim-fill-tip = What fills the via's hole. Resin and conductive fill go through the hole; a plug fills it from one side or both.
+pcb-prim-plug-from-tip = The side the plug goes in from.
+pcb-prim-cap-tip = Copper plated over a filled hole (Type VII). A cap without resin or conductive fill makes no IPC-4761 type.
 pcb-prim-plug-from = Plug From
 pcb-prim-both = Both
 pcb-prim-cap = Cap
 pcb-prim-capped = Capped
 pcb-prim-no-mask-top = Top: this via does not reach Top Layer, so the side has no mask.
 pcb-prim-no-mask-bottom = Bottom: this via does not reach Bottom Layer, so the side has no mask.
-pcb-prim-protection-from-type = Protection comes from the via type.
+pcb-prim-protection-from-type = Protection comes from the via type. A via whose protection is changed here reads as a type of its own.
 pcb-prim-edit-via-types = Edit it in Layer Stack ▸ Via Types.
 pcb-prim-testpoint-summary = Fabrication · Assembly
 
