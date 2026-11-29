@@ -40,7 +40,8 @@ in the file's unknown keys. No token was reused or changed.
   again later yields to the document that holds the id at that time. A file that
   is only listed or loaded for one query is never given an id. An open block
   diagram is repaired too, as soon as it opens (#3053): it has no document key,
-  so diagrams are seen after every other document, in the order of their tabs,
+  so diagrams are seen after every other document, in the order they were
+  opened, a diagram a command holds with no tab included,
   and the repaired id goes into its undo and redo steps as well, so an undo
   does not bring the copied id back. History restore does not cover block
   diagrams yet.

@@ -57,33 +57,39 @@ impl Signex {
             .filter_map(DocumentKey::of)
             .collect();
         // A block diagram has no key (#3053): diagrams come after every
-        // keyed document, in the order of their tabs, then the ones held
-        // with no tab.
+        // keyed document, in the order they were first seen, which a
+        // diagram held with no tab (opened for a command) also has.
+        // Diagrams first seen together go in tab order, then by path.
         let diagram_tabs: HashMap<PathBuf, usize> = (self.document_state.tabs.iter())
             .filter(|tab| matches!(tab.kind, TabKind::BlockDiagram(_)))
             .enumerate()
             .map(|(order, tab)| (tab.path.clone(), order))
             .collect();
+        let mut diagram_paths: Vec<&PathBuf> = (held.iter())
+            .filter(|entry| entry.key.is_none())
+            .filter_map(|entry| entry.path.as_ref())
+            .collect();
+        diagram_paths.sort_by_key(|path| diagram_tabs.get(*path).copied().unwrap_or(usize::MAX));
         let ids = &mut self.document_state.document_ids;
         ids.forget_unheld_orders(
             tab_keys
                 .iter()
                 .chain(held.iter().filter_map(|e| e.key.as_ref())),
         );
+        ids.forget_unheld_diagram_orders(diagram_paths.iter().map(|path| path.as_path()));
         for key in tab_keys
             .iter()
             .chain(held.iter().filter_map(|e| e.key.as_ref()))
         {
             ids.seen_order(key);
         }
-        held.sort_by_key(|entry| match &entry.key {
-            Some(key) => (ids.seen_order(key), 0),
-            None => (
-                u64::MAX,
-                (entry.path.as_ref())
-                    .and_then(|path| diagram_tabs.get(path).copied())
-                    .unwrap_or(usize::MAX),
-            ),
+        for path in diagram_paths {
+            ids.diagram_seen_order(path);
+        }
+        held.sort_by_key(|entry| match (&entry.key, &entry.path) {
+            (Some(key), _) => (0, ids.seen_order(key)),
+            (None, Some(path)) => (1, ids.diagram_seen_order(path)),
+            (None, None) => (1, u64::MAX),
         });
         let mut first: HashMap<DocumentId, (String, Option<std::path::PathBuf>)> = HashMap::new();
         let mut repaired = Vec::new();

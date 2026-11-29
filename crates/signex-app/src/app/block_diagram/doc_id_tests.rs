@@ -102,3 +102,40 @@ fn an_undo_after_the_repair_keeps_the_new_id() {
     assert!(app.reconcile_document_ids().is_empty());
     assert_eq!(id_of(&app, &second), new, "nothing left to repair");
 }
+
+const DCDC: &str =
+    include_str!("../../../../signex-types/tests/corpus/block_diagram/dcdc-buck.snxblk");
+
+/// A diagram a command opened is held with no tab. A copy opened after it,
+/// whose path sorts first, still yields the id: first seen, not path order.
+#[test]
+fn a_diagram_held_with_no_tab_keeps_its_id_against_a_copy_opened_later() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = project_app(&dir);
+    app.document_state.active_project = Some(app.document_state.projects[0].id);
+    let original = dir.path().join("zz-original.snxblk");
+    let copy = dir.path().join("aa-copy.snxblk");
+    for path in [&original, &copy] {
+        std::fs::write(path, DCDC).expect("write the diagram");
+    }
+    let file = super::io::read_diagram_file(&original).expect("reads");
+    app.hold_read_diagram(&original, *file);
+    let id = id_of(&app, &original);
+    assert!(
+        app.document_state
+            .tabs
+            .iter()
+            .all(|tab| tab.path != original),
+        "held with no tab, as a command holds it"
+    );
+
+    let task = app.open_block_diagram_file(copy.clone());
+    TaskDriver::new().settle(&mut app, task).expect("settles");
+
+    assert_eq!(
+        id_of(&app, &original),
+        id,
+        "the diagram seen first keeps it"
+    );
+    assert_ne!(id_of(&app, &copy), id, "the copy is repaired");
+}

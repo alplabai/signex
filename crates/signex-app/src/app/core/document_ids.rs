@@ -27,6 +27,9 @@ pub struct DocumentIds {
     /// loaded; `None` when the file has none or could not be read.
     headers: HashMap<PathBuf, HeaderRecord>,
     seen: HashMap<DocumentKey, u64>,
+    /// The first-seen order of each held block diagram, which has no key
+    /// (#3053); counted with `seen`.
+    diagrams_seen: HashMap<PathBuf, u64>,
     next_seen: u64,
     /// Sheets a headless query loaded only to answer and drops afterwards:
     /// they are listed as not loaded and carry no revision.
@@ -117,6 +120,29 @@ impl DocumentIds {
         self.seen.insert(key.clone(), self.next_seen);
         self.next_seen
     }
+
+    /// Forget the first-seen order of every block diagram not at a path in
+    /// `held`, as [`Self::forget_unheld_orders`] does for keyed documents.
+    pub(crate) fn forget_unheld_diagram_orders<'a>(
+        &mut self,
+        held: impl Iterator<Item = &'a std::path::Path>,
+    ) {
+        let held: std::collections::HashSet<&std::path::Path> = held.collect();
+        self.diagrams_seen
+            .retain(|path, _| held.contains(path.as_path()));
+    }
+
+    /// The first-seen order of the block diagram held at `path`, assigned on
+    /// first sight.
+    pub(crate) fn diagram_seen_order(&mut self, path: &std::path::Path) -> u64 {
+        if let Some(order) = self.diagrams_seen.get(path) {
+            return *order;
+        }
+        self.next_seen += 1;
+        self.diagrams_seen
+            .insert(path.to_path_buf(), self.next_seen);
+        self.next_seen
+    }
 }
 
 #[cfg(test)]
@@ -148,5 +174,21 @@ mod tests {
         assert!(!ids.header_wanted_given(path, || Ok(read_at)));
         assert!(ids.header_wanted_given(path, || Ok(read_at + Duration::from_secs(1))));
         assert!(!ids.header_wanted_given(path, || Err(std::io::Error::other("no stat"))));
+    }
+
+    #[test]
+    fn a_diagram_keeps_its_first_seen_order_until_it_is_no_longer_held() {
+        let (a, b) = (Path::new("/p/z.snxblk"), Path::new("/p/a.snxblk"));
+        let mut ids = DocumentIds::default();
+        let first = ids.diagram_seen_order(a);
+        let second = ids.diagram_seen_order(b);
+        assert!(first < second, "the order of first sight, not of paths");
+        assert_eq!(ids.diagram_seen_order(a), first);
+        ids.forget_unheld_diagram_orders([b].into_iter());
+        assert!(
+            ids.diagram_seen_order(a) > second,
+            "a dropped diagram has no claim"
+        );
+        assert_eq!(ids.diagram_seen_order(b), second);
     }
 }
