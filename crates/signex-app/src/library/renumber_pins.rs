@@ -288,8 +288,14 @@ mod tests {
             .map(|(number, name)| SymbolPin::new(number, name))
             .collect();
         editor.gui.symbol = Some(symbol);
-        state.row_drafts.insert(address(row_id), editor.draft);
-        state.editors.insert(address(row_id), editor.gui);
+        // The draft goes to a core map this library-only test does not keep;
+        // `resolve` reads the loaded symbol from the view.
+        crate::library::state::open_row_editor(
+            &mut crate::library::state::RowDrafts::new(),
+            &mut state.editors,
+            address(row_id),
+            editor,
+        );
     }
 
     fn state_with(rows: Vec<ComponentRow>) -> LibraryState {
