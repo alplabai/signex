@@ -134,8 +134,8 @@ wrap_rich_note_selection	edit	Wrap the selection of a rich text note in Typst ma
 open_rich_note_link	edit	Open a link of a rich text note	-	Schematic	-	-	RequiresDocument(Schematic)	-	id:text,target:text
 compile_rich_note	edit	Compile a rich text note	-	Schematic	-	-	RequiresDocument(Schematic)	-	id:text
 set_net_tie	edit	Mark a placed part as a net tie	-	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	id:text,on:bool,document:document?
-lock_board_items	modify	Lock the selected tracks and vias	Lock	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,ids:targets
-unlock_board_items	modify	Unlock the selected tracks and vias	Unlock	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,ids:targets
+lock_board_items	modify	Lock the selected tracks, vias, arcs, strings, dimensions, drawings and copper areas	Lock	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,ids:targets
+unlock_board_items	modify	Unlock the selected tracks, vias, arcs, strings, dimensions, drawings and copper areas	Unlock	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,ids:targets
 create_union	edit	Create a union from the selection	Create Union…	Schematic	-	-	RequiresSelection	gui_only,mutates_doc,undoable	-
 add_to_union	edit	Add the selection to the selected union	Add Selection to Union	Schematic	-	-	RequiresSelection	gui_only,mutates_doc,undoable	-
 remove_from_union	edit	Remove the selection from its union	Remove Selection from Union	Schematic	-	-	RequiresSelection	gui_only,mutates_doc,undoable	-

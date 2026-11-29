@@ -37,7 +37,8 @@ pub enum GraphicEdit {
     TextHeight(f64),
 }
 
-/// The command setting `edit` on every drawing in `graphics`.
+/// The command setting `edit` on every drawing in `graphics`. Refused when
+/// a drawing is locked (#2582).
 pub fn graphic_edit_command(
     board: &PcbBoard,
     graphics: &[Uuid],
@@ -53,6 +54,9 @@ pub fn graphic_edit_command(
             .iter()
             .find(|g| g.uuid == *id)
             .ok_or(PrimitiveEditRefusal::Gone)?;
+        if old.locked {
+            return Err(PrimitiveEditRefusal::ItemLocked);
+        }
         let mut new = old.clone();
         apply_graphic_edit(&mut new, edit)?;
         if new != *old {

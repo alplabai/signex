@@ -403,6 +403,7 @@ fn board_line(n: u128, a: (f64, f64), b: (f64, f64)) -> BoardGraphic {
         points: Vec::new(),
         text: String::new(),
         font_size: 0.0,
+        locked: false,
     }
 }
 

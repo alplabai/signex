@@ -849,8 +849,8 @@ copper: the ratsnest joins them, and DRC reports one finding per pair of
 items, the worst of their chords'. On any other layer it is a drawing
 with no net. Width follows `PcbSetup::trace_width` unless the form sets it.
 
-The Arc panel (#2523) opens with the shared header (its lock greyed: the
-board stores no lock for an arc) and an illustration of the arc with its
+The Arc panel (#2523) opens with the shared header (its lock live, as a
+track's: see "Locks" below) and an illustration of the arc with its
 Radius and Width callouts and its Start and End rays, no rotation arrow.
 Net Information (copper only) is closed, its header naming the net and its
 class. Properties holds Net (copper only), Layer (any board layer; moving
@@ -1292,9 +1292,27 @@ dragged track or via moves alone and nothing stretches.
 
 The preview draws the dragged track with the stretched tracks where the drop
 puts them, and the drop moves them all as one undo step
-(`handlers::pcb_item_move`). A locked track or via does not move: the press
-carries nothing and Messages says it is locked
-(`Move: track <id> is locked; nothing changed`).
+(`handlers::pcb_item_move`). A locked track, via, arc, string, dimension,
+drawing or copper area does not move: the press carries nothing and
+Messages says it is locked (`Move: track <id> is locked; nothing changed`).
+
+### Locks
+
+Tracks and vias (#2407), arcs, strings, dimensions, board drawings and
+copper areas (fills, solid regions, polygon pours, keepouts and pour
+cutouts, #2582) each store a lock. The header lock of their Properties
+panel is live (filled while locked, a dash with "1 of 2 locked" for a
+selection partly locked); a press locks or unlocks the selection as one
+undo step, as do the board menu's Lock and Unlock rows and
+`lock_board_items` / `unlock_board_items`. A pad's lock is its
+footprint's; a free pad has none. A locked item refuses every edit but its
+unlock (`lock::check_unlock_only`), a move or drag and a delete
+(`lock::locked_names`), and its panel shows a warn callout with Unlock.
+A locked pour still fills: Repour and Unfill reach it, while Shelve all
+and Slice Pour leave it as it is. A locked radial dimension stays where it
+is when its arc or circle moves. A board sketch re-bake keeps the lock of
+the pours and drawings it bakes again. Stored as `locked = true` (only when
+on), which writes `snxpcb/1.15` (docs/FORMAT_VERSIONS.md).
 
 A stretched track stays at 0°, 45° or 90°, as a routed one does (Caner,
 2026-11-25). When its moved end is still on one of those lines from its

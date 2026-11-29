@@ -42,6 +42,7 @@ fn pour(n: u128) -> Zone {
         hatch_width: 0.0,
         hatch_gap: 0.0,
         unknown: Default::default(),
+        locked: false,
     }
 }
 

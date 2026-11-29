@@ -83,13 +83,15 @@ pub enum ArcEdit {
     Net(u32),
 }
 
-/// The command setting `edit` on every arc in `arcs`.
+/// The command setting `edit` on every arc in `arcs`. Refused when an arc
+/// is locked (#2582).
 pub fn arc_edit_command(
     board: &PcbBoard,
     arcs: &[Uuid],
     edit: ArcEdit,
 ) -> Result<Option<BoardCommand>, PrimitiveEditRefusal> {
     let found = find_all(&board.free.arcs, arcs, |a| a.uuid)?;
+    refuse_locked(&found, |a| a.locked)?;
     replace_each(found, BoardItem::Arc, |arc| apply_arc(arc, edit))
 }
 
@@ -157,13 +159,15 @@ pub enum TextEdit {
     Layer(PcbLayer),
 }
 
-/// The command setting `edit` on every string in `texts`.
+/// The command setting `edit` on every string in `texts`. Refused when a
+/// string is locked (#2582).
 pub fn text_edit_command(
     board: &PcbBoard,
     texts: &[Uuid],
     edit: &TextEdit,
 ) -> Result<Option<BoardCommand>, PrimitiveEditRefusal> {
     let found = find_all(&board.texts, texts, |t| t.uuid)?;
+    refuse_locked(&found, |t| t.locked)?;
     replace_each(found, BoardItem::Text, |text| apply_text(text, edit))
 }
 
@@ -199,13 +203,15 @@ pub enum DimensionEdit {
 
 pub use signex_types::pcb_dimension::DIMENSION_MAX_PRECISION;
 
-/// The command setting `edit` on every dimension in `dimensions`.
+/// The command setting `edit` on every dimension in `dimensions`. Refused
+/// when a dimension is locked (#2582).
 pub fn dimension_edit_command(
     board: &PcbBoard,
     dimensions: &[Uuid],
     edit: DimensionEdit,
 ) -> Result<Option<BoardCommand>, PrimitiveEditRefusal> {
     let found = find_all(&board.free.dimensions, dimensions, |d| d.uuid)?;
+    refuse_locked(&found, |d| d.locked)?;
     replace_each(found, BoardItem::Dimension, |d| {
         apply_dimension(d, edit.clone())
     })
@@ -271,6 +277,18 @@ fn find_all<'a, T>(
         .map(|id| list.iter().find(|x| uuid(x) == *id))
         .collect::<Option<_>>()
         .ok_or(PrimitiveEditRefusal::Gone)
+}
+
+/// Refused when an item of `found` is locked: a locked item takes no edit
+/// but its unlock, which is its own command (`SetItemsLocked`).
+pub(super) fn refuse_locked<T>(
+    found: &[&T],
+    locked: impl Fn(&T) -> bool,
+) -> Result<(), PrimitiveEditRefusal> {
+    if found.iter().any(|item| locked(*item)) {
+        return Err(PrimitiveEditRefusal::ItemLocked);
+    }
+    Ok(())
 }
 
 /// The replace of every item `change` changes; `None` when none changes.

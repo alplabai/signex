@@ -145,5 +145,6 @@ pub(crate) fn zone(n: u128, net: u32, fill: &str, rect: (f64, f64, f64, f64)) ->
         hatch_width: 0.0,
         hatch_gap: 0.0,
         unknown: Default::default(),
+        locked: false,
     }
 }

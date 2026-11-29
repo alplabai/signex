@@ -59,6 +59,10 @@ pub struct LinearDimension {
     /// the dimension.
     #[serde(default = "middle_of_the_line")]
     pub text_at: Point,
+    /// A locked dimension refuses a move, a delete and an edit until it is
+    /// unlocked (#2582); a locked radial one no longer follows its circle.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub locked: bool,
 }
 
 /// The default `LinearDimension::text_at`.
@@ -103,6 +107,7 @@ impl LinearDimension {
             precision: DIMENSION_DEFAULT_PRECISION,
             style: DimensionStyle::default(),
             text_at: Point::new(0.0, 0.0),
+            locked: false,
         };
         dimension.text_at = dimension.above_text_at();
         dimension

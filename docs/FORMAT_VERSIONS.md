@@ -39,8 +39,10 @@ format declares only its own table row below.
   (`[board_options.teardrops]`) or a pour with corners other than Sharp
   (#2578) or a hatched fill (#2579), `snxpcb/1.13` when its board
   sketch has a linear pattern with a suppression list (#2688) or a pour
-  with corners other than Sharp (#2598), and `snxpcb/1.14` when a board
-  sketch cutout is a pocket with a depth or a bottom side (#2595). A
+  with corners other than Sharp (#2598), `snxpcb/1.14` when a board
+  sketch cutout is a pocket with a depth or a bottom side (#2595), and
+  `snxpcb/1.15` for any batch P1 board content: a locked arc, string,
+  dimension, drawing or copper area (#2582). A
   footprint file writes `snxfpt/1.5` for any of the 1.5 content listed in
   its row below, `snxfpt/1.7` when a footprint has graphics on other board
   layers (#3133), `snxfpt/1.8` when a footprint sketch has a suppressed
@@ -111,6 +113,7 @@ format declares only its own table row below.
 | `.snxout`, Export Job | `snxout/1` (the outputs one run writes, its run profiles with their triggers, and its run history, #1299; `docs/OUTPUT_JOBS.md`). Unknown keys are kept, at the top level and in each output, profile, profile's triggers and history row | `snxout/1` | refused | refused |
 | `.snxpcb`, linear suppression, sketch pour corners | `snxpcb/1.13` while any 1.13 content is present, whatever else the board holds: a board sketch linear pattern with a suppression list (`depopulation`, `SketchData::has_linear_suppression`, #2688; DECISIONS 2026-11-27), or a board sketch pour with corners other than Sharp (`SketchData::has_pour_corners`, #2598; DECISIONS 2026-11-27). The zone such a pour bakes needs 1.12 (`Zone::has_pour_shape`) on its own; 1.13 wins while the sketch holds the corners. One rule lists every 1.13 trigger (`pcb_token::needs_1_13`). Else the tokens above, byte for byte, and restoring the last suppressed instance writes the lower token again. A 1.12 build would bake the suppressed pads and drop the list, or re-bake the pour sharp and drop its corners, on save | adds `snxpcb/1.13` | opens read-only | refused |
 | `.snxpcb`, pocket depth | `snxpcb/1.14` while a board sketch cutout is a pocket with a depth or a bottom side: the baked `[[board_sketch.cutouts]]` row's `depth` / `side` keys or the sketch attribute's `depth_expr` / `side` (#2595; DECISIONS 2026-11-27), whatever else the board holds; else the tokens above, byte for byte, and the keys are written only when set (`side` only when `Bottom`). A 1.13 build would drop them on save and cut the pocket through | adds `snxpcb/1.14` | opens read-only | refused |
+| `.snxpcb`, batch P1: item locks | `snxpcb/1.15` while any 1.15 content is present, whatever else the board holds (one token for every batch P1 board addition, each with its own presence check; Caner, 2026-11-29): a locked arc (`[[free.arcs]]` `locked = true`), dimension (`[[free.dimensions]]`), string or drawing (`[[extras.board.texts]]`, `[[extras.board.graphics]]`) or copper area (`[[zones]]`, `[[pour_cutouts]]`) (#2582; `format::pcb_token::board_has_item_locks`). The key is written only when on; a board without any keeps its token, byte for byte. A 1.14 build would drop the lock on save and let the item be moved and edited | adds `snxpcb/1.15` | opens read-only | refused |
 | `.snxmat`, user material library | `snxmat/1` (`materials.snxmat` in the config folder: the person's own cores, prepregs, copper foils and masks, mockup row 177) | `snxmat/1` | refused | refused |
 | BOM template | `snxbomt/1` (a BOM column preset with computed columns, #1988; `docs/BOM_COLUMNS.md`). An unknown key is refused, so a newer template is never rewritten without it | `snxbomt/1` | refused | refused |
 | `.snxprj` | `snxprj/1` | `snxprj/1` | opens read-only | read as `snxprj/1` |

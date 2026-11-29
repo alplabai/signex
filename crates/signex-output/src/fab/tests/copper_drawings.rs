@@ -48,6 +48,7 @@ fn drawing(id: u128, kind: &str, layer: &str) -> BoardGraphic {
         points: Vec::new(),
         text: "LOGO".into(),
         font_size: 0.5,
+        locked: false,
     }
 }
 
@@ -63,6 +64,7 @@ fn with_drawings(layer: &str) -> PcbBoard {
         layer: layer.into(),
         font_size: 1.0,
         rotation: 0.0,
+        locked: false,
     });
     board
 }
@@ -120,6 +122,7 @@ fn with_good_and_bad(bad: bool) -> PcbBoard {
             layer: "TopCopper".into(),
             font_size: 1.0,
             rotation: f64::NAN,
+            locked: false,
         });
     }
     board

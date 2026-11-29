@@ -474,6 +474,7 @@ fn zone(net: u32, layer: &str, rect: (f64, f64, f64, f64)) -> signex_types::pcb:
         hatch_width: 0.0,
         hatch_gap: 0.0,
         unknown: Default::default(),
+        locked: false,
     }
 }
 

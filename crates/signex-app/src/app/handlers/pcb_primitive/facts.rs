@@ -60,6 +60,7 @@ impl Signex {
                 let lock = item_lock(tracks.iter().any(|s| s.locked));
                 let mut common = self.primitive_common(board, target, lock)?;
                 common.locked_count = mixed_lock(tracks.iter().map(|s| s.locked));
+                common.locked = shared(tracks.iter().map(|s| s.locked));
                 let mut facts = track_facts(board, common, &tracks, i18n);
                 // #2585: the pair the tracks belong to, by the board's classes.
                 facts.pair = super::pair::pair_facts(board, self.board_net_classes(path), &tracks);
@@ -77,6 +78,7 @@ impl Signex {
                 let lock = item_lock(vias.iter().any(|v| v.locked));
                 let mut common = self.primitive_common(board, target, lock)?;
                 common.locked_count = mixed_lock(vias.iter().map(|v| v.locked));
+                common.locked = shared(vias.iter().map(|v| v.locked));
                 let rules = self.via_panel_rules(path, board);
                 let mut facts = via_facts(board, common, &vias, rules.as_ref(), i18n);
                 // The shown layer is the panel's state (mockup row 96).
@@ -132,6 +134,8 @@ impl Signex {
                 let net = shared(zones.iter().map(|z| z.net));
                 let fills = self.current_pour_fills(&target.board);
                 let common = self.primitive_common_on(board, target, Editability::Editable, net);
+                let locks: Vec<bool> = zones.iter().map(|z| z.locked).collect();
+                let common = with_locks(common, &locks);
                 let mut facts = super::zone::zone_facts(board, common, &zones, fills, i18n);
                 let panel = &self.interaction_state.pcb_primitive;
                 facts.menu_open = panel.pour_menu_open && panel.is_showing(&facts.common.target);
@@ -156,6 +160,8 @@ impl Signex {
                 }
                 // A drawing has no net: Net Information stays empty.
                 let common = self.primitive_common_on(board, target, Editability::Editable, None);
+                let locks: Vec<bool> = graphics.iter().map(|g| g.locked).collect();
+                let common = with_locks(common, &locks);
                 PcbPrimitiveFacts::Graphic(super::graphic::graphic_facts(
                     board, common, &graphics, i18n,
                 ))
@@ -286,6 +292,7 @@ impl Signex {
             },
             unstored_open: panel.unstored_open,
             locked_count: None,
+            locked: Some(false),
             show_more: panel.show_more,
             search: panel.search.clone(),
             target,
@@ -545,4 +552,16 @@ fn item_lock(any_locked: bool) -> Editability {
     } else {
         Editability::Editable
     }
+}
+
+/// `common` for items whose locks are `locks` (#2582): the shared lock, the
+/// count of a selection only partly locked, and an editable selection with
+/// a locked item taking no edit but its unlock. A read-only board stays so.
+pub(super) fn with_locks(mut common: PrimitiveCommon, locks: &[bool]) -> PrimitiveCommon {
+    common.locked = shared(locks.iter().copied());
+    common.locked_count = mixed_lock(locks.iter().copied());
+    if common.editability == Editability::Editable && locks.contains(&true) {
+        common.editability = Editability::ItemLocked;
+    }
+    common
 }

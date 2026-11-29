@@ -126,6 +126,7 @@ fn pours(ctx: &Context<'_>, nets: &[NetDef]) -> Result<Vec<Zone>, BoardBakeError
             hatch_width: 0.0,
             hatch_gap: 0.0,
             unknown: UnknownFields::default(),
+            locked: false,
         };
         let kind = BakedKind::BoardPours;
         for place in boundary_places(ctx, entity, &outline, kind, "pour pattern")? {
@@ -276,6 +277,7 @@ fn mechanical(ctx: &Context<'_>) -> Result<Vec<BoardGraphic>, BoardBakeError> {
                 points: Vec::new(),
                 text: String::new(),
                 font_size: 0.0,
+                locked: false,
             });
         }
     }

@@ -102,6 +102,7 @@ fn a_run_goes_around_a_copper_circle() {
         points: Vec::new(),
         text: String::new(),
         font_size: 0.0,
+        locked: false,
     });
     let world = RouteWorld::new(&board, &rule);
     let walk = walk(CornerMode::Ortho90);

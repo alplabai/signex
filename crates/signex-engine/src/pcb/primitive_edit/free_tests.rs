@@ -24,6 +24,7 @@ fn board() -> PcbBoard {
         width: 0.25,
         layer: "TopCopper".into(),
         net: 3,
+        locked: false,
     });
     board.texts.push(BoardText {
         uuid: Uuid::from_u128(3),
@@ -32,6 +33,7 @@ fn board() -> PcbBoard {
         layer: "TopSilkscreen".into(),
         font_size: 1.0,
         rotation: 0.0,
+        locked: false,
     });
     board.free.dimensions.push(LinearDimension::new(
         Uuid::from_u128(4),

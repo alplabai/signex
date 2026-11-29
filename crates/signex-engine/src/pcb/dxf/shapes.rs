@@ -37,6 +37,7 @@ pub fn board_graphics(
         points: Vec::new(),
         text: String::new(),
         font_size: 0.0,
+        locked: false,
     };
     let line = |a: Point, b: Point| BoardGraphic {
         graphic_type: "line".into(),

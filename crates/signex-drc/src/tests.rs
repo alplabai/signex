@@ -566,6 +566,7 @@ fn a_track_beside_the_middle_of_an_arc_is_one_clearance_finding() {
         width: 0.5,
         layer: "TopCopper".into(),
         net: 1,
+        locked: false,
     });
     let report = run(&b, &DrcRules::new(RULE));
     assert_eq!(kinds(&report), [ViolationKind::Clearance]);

@@ -189,7 +189,7 @@ fn removing_the_last_target_lowers_the_token_again() {
 fn the_targets_token_is_read_and_current() {
     assert!(SNXPCB_VERSION.readable.contains(&"snxpcb/1.7"));
     assert!(SNXPCB_VERSION.readable.contains(&SNXPCB_FORMAT_V1_13));
-    assert_eq!(SNXPCB_VERSION.current, SNXPCB_FORMAT_POCKETS);
+    assert_eq!(SNXPCB_VERSION.current, SNXPCB_FORMAT_V1_15);
 }
 
 /// The rooms token (`snxpcb/1.6`) is this build's own: a board with rooms
@@ -262,6 +262,7 @@ fn sketch_pour_zones_and_mechanical_graphics_round_trip_as_board_rows() {
         hatch_width: 0.0,
         hatch_gap: 0.0,
         unknown: UnknownFields::default(),
+        locked: false,
     });
     board.graphics.push(BoardGraphic {
         uuid: drawing_entity,
@@ -275,6 +276,7 @@ fn sketch_pour_zones_and_mechanical_graphics_round_trip_as_board_rows() {
         points: Vec::new(),
         text: String::new(),
         font_size: 0.0,
+        locked: false,
     });
     let text = write(&board);
     let back = read(&text);

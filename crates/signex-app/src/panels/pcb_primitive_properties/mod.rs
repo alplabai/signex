@@ -408,43 +408,36 @@ fn pill<'a>(look: rows::Look<'a>, label: Localized, tone: PillTone) -> Element<'
     .boxed()
 }
 
-/// The lock icon at the header's right (mockup rows 95, 96): live for tracks and
-/// vias (filled while locked, a dash for a selection partly locked);
-/// a pad's lock is its footprint's; the other kinds store no lock and grey
-/// it with the reason.
+/// The lock icon at the header's right (mockup rows 95, 96): live for
+/// tracks and vias (#2407), arcs, strings, dimensions, drawings and copper
+/// areas (#2582), filled while locked, a dash for a selection partly
+/// locked; a pad's lock is its footprint's, so it is greyed with the
+/// reason.
 fn lock_icon<'a>(look: rows::Look<'a>, facts: &'a PcbPrimitiveFacts) -> Element<'a, PanelMsg> {
     let common = facts.common();
     let r = resolve(look.tokens());
     let (locked, live) = match facts {
         PcbPrimitiveFacts::Track(f) => (f.locked, true),
         PcbPrimitiveFacts::Via(f) => (f.locked, true),
-        _ => (Some(false), false),
-    };
-    let tip: Localized = match facts {
-        PcbPrimitiveFacts::Track(_) | PcbPrimitiveFacts::Via(_) => match common.locked_count {
-            Some((locked, total)) if locked > 0 => t!(
-                look.ctx.i18n,
-                ids::PCB_PRIM_LOCKED_COUNT,
-                "locked" => locked,
-                "total" => total
-            ),
-            _ => look.t(ids::PCB_PRIM_LOCK_TIP),
-        },
-        PcbPrimitiveFacts::Pad(_) => look.t(ids::PCB_PRIM_PAD_LOCK_TIP),
-        PcbPrimitiveFacts::Zone(_) => look.t(ids::PCB_PRIM_AREA_LOCK_UNSUPPORTED),
-        PcbPrimitiveFacts::Arc(_)
+        PcbPrimitiveFacts::Pad(_) => (Some(false), false),
+        PcbPrimitiveFacts::Zone(_)
+        | PcbPrimitiveFacts::Arc(_)
         | PcbPrimitiveFacts::Text(_)
         | PcbPrimitiveFacts::Dimension(_)
-        | PcbPrimitiveFacts::Graphic(_) => look.t(ids::PCB_PRIM_LOCK_UNSUPPORTED),
+        | PcbPrimitiveFacts::Graphic(_) => (common.locked, true),
+    };
+    let tip: Localized = match (facts, common.locked_count) {
+        (PcbPrimitiveFacts::Pad(_), _) => look.t(ids::PCB_PRIM_PAD_LOCK_TIP),
+        (_, Some((locked, total))) if locked > 0 => t!(
+            look.ctx.i18n,
+            ids::PCB_PRIM_LOCKED_COUNT,
+            "locked" => locked,
+            "total" => total
+        ),
+        _ => look.t(ids::PCB_PRIM_LOCK_TIP),
     };
     let is_locked = locked == Some(true);
-    let ink = match facts {
-        _ if is_locked => r.selected_ink,
-        PcbPrimitiveFacts::Track(_) | PcbPrimitiveFacts::Via(_) | PcbPrimitiveFacts::Pad(_) => {
-            r.ink3
-        }
-        _ => r.ink4,
-    };
+    let ink = if is_locked { r.selected_ink } else { r.ink3 };
     let theme = look.ctx.theme_id;
     let handle = if locked.is_none() {
         crate::icons::icon_chrome_lock_mixed(theme)

@@ -19,6 +19,7 @@ use signex_types::pcb_layer::{CopperLayer, MechanicalLayer, PcbLayer, TechnicalL
 use uuid::Uuid;
 
 use super::PrimitiveEdit;
+use super::facts::with_locks;
 use crate::app::Signex;
 use crate::app::handlers::pcb_tool::precision_of;
 use crate::panels::pcb_primitive_properties::{
@@ -178,6 +179,8 @@ impl Signex {
                     })
                     .collect();
                 let common = self.primitive_common(board, target, editable)?;
+                let locks: Vec<bool> = arcs.iter().map(|a| a.locked).collect();
+                let common = with_locks(common, &locks);
                 PcbPrimitiveFacts::Arc(arc_facts(board, common, &arcs, i18n, None))
             }
             ItemRef::Text(_) => {
@@ -190,6 +193,8 @@ impl Signex {
                     })
                     .collect();
                 let common = self.primitive_common(board, target, editable)?;
+                let locks: Vec<bool> = texts.iter().map(|t| t.locked).collect();
+                let common = with_locks(common, &locks);
                 PcbPrimitiveFacts::Text(text_facts(board, common, &texts, i18n))
             }
             ItemRef::Dimension(_) => {
@@ -204,6 +209,8 @@ impl Signex {
                     })
                     .collect();
                 let common = self.primitive_common(board, target, editable)?;
+                let locks: Vec<bool> = dimensions.iter().map(|d| d.locked).collect();
+                let common = with_locks(common, &locks);
                 PcbPrimitiveFacts::Dimension(dimension_facts(board, common, &dimensions, i18n))
             }
             ItemRef::FreePad(_) => {

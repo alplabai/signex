@@ -31,6 +31,10 @@ pub struct TrackArc {
     pub layer: String,
     #[serde(default)]
     pub net: u32,
+    /// A locked arc refuses a move, a delete and an edit until it is
+    /// unlocked (#2582).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub locked: bool,
 }
 
 /// The circle an arc lies on and how far it turns along it.

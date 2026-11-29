@@ -196,6 +196,7 @@ impl Builder {
             points: Vec::new(),
             text: String::new(),
             font_size: 0.0,
+            locked: false,
         });
     }
 
@@ -208,6 +209,7 @@ impl Builder {
             layer: layer.to_string(),
             font_size: size,
             rotation,
+            locked: false,
         });
     }
 
@@ -405,6 +407,7 @@ impl Builder {
             hatch_width: 0.0,
             hatch_gap: 0.0,
             unknown: Default::default(),
+            locked: false,
         });
     }
 
