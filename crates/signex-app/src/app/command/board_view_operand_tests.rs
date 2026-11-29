@@ -267,11 +267,74 @@ fn a_transparency_changes_the_track_alpha_and_an_object_eye_hides_tracks() {
     assert_eq!(snapshot(&app).traces.len(), 2);
 }
 
+/// #2693: the Rooms eye, or `set_object_visible kind=rooms`, takes the
+/// rooms off the canvas and out of picking; the view keeps it in the
+/// preferences, and the eye brings them back.
+#[test]
+fn the_rooms_eye_hides_the_rooms() {
+    use signex_types::pcb::{Room, RoomOutline};
+    let (mut app, path) = open();
+    let room = Room::drawn(
+        Uuid::from_u128(0x90),
+        "r".into(),
+        "#336699",
+        RoomOutline::rect_between(Point::new(0.0, -2.0), Point::new(10.0, 8.0)),
+    );
+    let add = signex_engine::pcb::BoardCommand::AddRoom {
+        room: Box::new(room),
+    };
+    app.execute_board_commands(&path, vec![add], None)
+        .expect("adds");
+    app.sync_pcb_canvas_from_visible_board();
+    let drawn = |app: &Signex| app.interaction_state.pcb_canvas.board_marks().rooms.len();
+    let picked = |app: &mut Signex| {
+        app.with_pcb_selection(|sel, board| {
+            sel.click(
+                board,
+                Point::new(5.0, 7.5),
+                0.5,
+                pcb_geom::ClickMode::Replace,
+            );
+            sel.selection().items().count()
+        })
+    };
+    assert_eq!(drawn(&app), 1);
+    assert_eq!(picked(&mut app), Some(1), "a click inside picks the room");
+
+    panel(
+        &mut app,
+        PcbViewMsg::ObjectVisibilitySet {
+            kind: Some(BoardObject::Rooms),
+            visible: false,
+        },
+    );
+    assert_eq!(drawn(&app), 0, "hidden rooms are not drawn");
+    assert_eq!(picked(&mut app), Some(0), "nor picked");
+    let kept = crate::board_view_prefs::view_to_json(&app.pcb_layer_view(&path));
+    assert_eq!(kept["hidden_objects"], serde_json::json!(["rooms"]));
+    let read = crate::board_view_prefs::view_from_json(&kept);
+    assert!(
+        !read.shows_object(BoardObject::Rooms),
+        "kept as a view setting"
+    );
+
+    assert_eq!(
+        run(
+            &mut app,
+            &path,
+            "set_object_visible",
+            &["kind=rooms", "on=true"]
+        ),
+        CommandOutcome::Ran
+    );
+    assert_eq!(drawn(&app), 1);
+}
+
 #[test]
 fn a_kind_the_view_cannot_honour_is_refused() {
     let (mut app, path) = open();
     for (name, operands) in [
-        ("set_object_visible", vec!["kind=rooms", "on=false"]),
+        ("set_object_visible", vec!["kind=coordinates", "on=false"]),
         ("set_object_transparency", vec!["kind=texts", "value=10"]),
         ("set_object_transparency", vec!["kind=tracks", "value=150"]),
         ("set_layer_visible", vec!["layer=Nowhere", "on=true"]),
