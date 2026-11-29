@@ -67,12 +67,11 @@ fn body() -> Body {
         (plain, distance(p1, p2, DimTarget::Literal(4.0))),
         (twin, distance(p1, p2, DimTarget::Literal(4.0))),
     ];
-    data.constraints
-        .extend(kinds.map(|(id, kind)| Constraint {
-            id,
-            kind,
-            suppressed: false,
-        }));
+    data.constraints.extend(kinds.map(|(id, kind)| Constraint {
+        id,
+        kind,
+        suppressed: false,
+    }));
     Body {
         data,
         bound,

@@ -875,6 +875,11 @@
     "category": "modify"
   },
   {
+    "id": "footprint_attach_step",
+    "group": "ThreeD",
+    "category": "library"
+  },
+  {
     "id": "footprint_mode_pads",
     "group": "ThreeD",
     "category": "library"
