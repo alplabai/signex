@@ -89,6 +89,7 @@ pcb-prim-template-unsupported = Templates are not supported yet.
 pcb-prim-propagation-delay = Propagation Delay
 pcb-prim-read-only = This board opened read-only (a newer format), so it cannot be edited.
 pcb-prim-enter-hint = Press Enter to apply a typed value.
+pcb-prim-frame-text-hint = Press Ctrl+Enter to apply the typed text.
 
 ## Via.
 pcb-prim-via-name = Name

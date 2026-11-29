@@ -1053,9 +1053,16 @@ draws a board drawing (`PcbBoard::graphics`, kinds in
 - **Placed drawings.** A drawing is picked on its stroke (a text frame also
   inside its box) under the selection filter's Other kind (Texts for a text
   frame); Properties edits its layer, width, corners (line, rectangle, text
-  frame) or centre and radius (arc, circle), and a text frame's text, where
-  `\n` is a line break, and text height, one undo step per field
+  frame) or centre and radius (arc, circle), and a text frame's text and
+  text height, one undo step per field
   (`signex_engine::pcb::primitive_edit::GraphicEdit`). Delete removes it.
+  The Text box takes several lines (#2586): Enter breaks the line,
+  Ctrl+Enter (⌘Enter on macOS) applies the text, as does a press outside
+  the box on a placed frame; while placing, the text waits for Ctrl+Enter
+  or for placing to go on. It grows to six lines, then scrolls. A typed
+  `\n` still reads as a line break. The frame keeps its line breaks, and
+  the canvas, Board Print and the fabrication outputs break the lines there
+  (`pcb_geom::text_frame_lines`).
 - **Panel (#2523).** The header names the kind (Line, Arc, Full Circle,
   Rectangle, Text Frame; "Drawings" for a mix) with a "1 Drawing" pill and a
   greyed lock (the board stores none). An illustration follows for one

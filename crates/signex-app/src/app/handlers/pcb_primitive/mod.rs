@@ -9,6 +9,7 @@
 
 mod dimension_style;
 mod facts;
+mod frame_text;
 mod free;
 mod graphic;
 mod links;
@@ -182,6 +183,9 @@ impl Signex {
                 if target.is_placement() && self.is_board_tool_paused() {
                     self.resume_board_tool();
                 }
+            }
+            M::FrameTextActed { target, action } => {
+                self.act_on_frame_text(target, action.clone());
             }
             M::LayerPicked { target, layer } => {
                 self.apply_primitive_edit(

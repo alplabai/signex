@@ -279,34 +279,10 @@ fn text_size_row<'a>(
     labelled_row(t!(i18n, ids::PROPERTIES_TEXT_SIZE), control)
 }
 
-/// The Text box drawn as a form field (mockup row 47): the field ground
-/// and hairline of every other box, the accent border while focused. A
-/// locked note's box takes the read-only look of its locked Text Size
-/// (`sunken_value`): the sunken fill, no border, the value in ink3.
+/// The Text box drawn as a form field (mockup row 47): the shared
+/// multi-line box look, `form_look::text_editor_style`.
 fn note_box_style(theme: &Theme, status: text_editor::Status) -> text_editor::Style {
-    use crate::panels::form_look::{FormLook, text_input_style};
-    use iced::widget::text_input::Status as Field;
-    let as_field = match status {
-        text_editor::Status::Active => Field::Active,
-        text_editor::Status::Hovered => Field::Hovered,
-        text_editor::Status::Focused { is_hovered } => Field::Focused { is_hovered },
-        text_editor::Status::Disabled => Field::Disabled,
-    };
-    let field = text_input_style(theme, as_field);
-    let mut style = text_editor::Style {
-        background: field.background,
-        border: field.border,
-        placeholder: field.placeholder,
-        value: field.value,
-        selection: field.selection,
-    };
-    if matches!(status, text_editor::Status::Disabled) {
-        let look = FormLook::of(theme);
-        style.background = iced::Background::Color(look.sunken);
-        style.border.width = 0.0;
-        style.value = look.ink3;
-    }
-    style
+    crate::panels::form_look::text_editor_style(theme, status)
 }
 
 /// The tallest the Text box gets: `NoteDraft::MAX_VISIBLE_LINES` lines and

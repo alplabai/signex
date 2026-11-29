@@ -25,6 +25,7 @@ mod dimension;
 mod dimension_style;
 mod drawing;
 mod facts;
+mod frame_text;
 mod graphic;
 mod linked;
 mod mask;
@@ -63,6 +64,7 @@ pub use facts::{
     PrimitiveCommon, PrimitiveField, PrimitiveFlag, PrimitiveTarget, ShapeChoice, TextFacts,
     TrackFacts, ViaFacts, ZoneFacts, ZoneKind, shared,
 };
+pub use frame_text::FrameTextBox;
 pub use linked::{EndChoice, end_choices, ends_tip};
 pub use via::ViaMsg;
 pub(crate) use via::class_short;
@@ -106,6 +108,12 @@ pub enum PcbPrimitiveMsg {
     FieldSubmitted {
         target: PrimitiveTarget,
         field: PrimitiveField,
+    },
+    /// An edit, cursor move or selection in a text frame's multi-line Text
+    /// box (#2586); an edit makes the box's text the Text draft.
+    FrameTextActed {
+        target: PrimitiveTarget,
+        action: iced::widget::text_editor::Action,
     },
     LayerPicked {
         target: PrimitiveTarget,
@@ -240,7 +248,13 @@ pub fn view<'a>(ctx: &'a PanelContext, facts: &'a PcbPrimitiveFacts) -> Element<
     if common.picking_net {
         notes = notes.push(note(ids::PCB_PRIM_PICKING_NET));
     }
-    if !common.drafts.is_empty() {
+    // A text frame's Text box is multi-line: Ctrl+Enter applies it (#2586).
+    let frame = matches!(facts, PcbPrimitiveFacts::Graphic(_));
+    let frame_text = frame && common.drafts.contains_key(&PrimitiveField::Text);
+    if frame_text {
+        notes = notes.push(note(ids::PCB_PRIM_FRAME_TEXT_HINT));
+    }
+    if common.drafts.len() > usize::from(frame_text) {
         notes = notes.push(note(ids::PCB_PRIM_ENTER_HINT));
     }
     column![

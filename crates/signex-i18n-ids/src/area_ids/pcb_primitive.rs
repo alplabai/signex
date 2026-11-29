@@ -73,6 +73,7 @@ define_ids! {
     PCB_PRIM_PROPAGATION_DELAY = "pcb-prim-propagation-delay";
     PCB_PRIM_READ_ONLY = "pcb-prim-read-only";
     PCB_PRIM_ENTER_HINT = "pcb-prim-enter-hint";
+    PCB_PRIM_FRAME_TEXT_HINT = "pcb-prim-frame-text-hint";
     PCB_PRIM_VIA_NAME = "pcb-prim-via-name";
     PCB_PRIM_VIA_SPAN_THROUGH = "pcb-prim-via-span-through";
     PCB_PRIM_VIA_SPAN_BLIND = "pcb-prim-via-span-blind";

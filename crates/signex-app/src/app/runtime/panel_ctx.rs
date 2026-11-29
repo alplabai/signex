@@ -572,6 +572,8 @@ impl Signex {
         let selection_info = self.document_view.panel_ctx.selection_info.clone();
         let multi_groups = self.document_view.panel_ctx.multi_groups.clone();
         let placed = self.document_view.panel_ctx.placed.clone();
+        // Moved, not cloned: a clone of an editor's content loses its cursor.
+        let pcb_frame_text = self.document_view.panel_ctx.pcb_frame_text.take();
         let multi_draft = self.document_view.panel_ctx.multi_draft.clone();
         let multi_footprint_choices = self.document_view.panel_ctx.multi_footprint_choices.clone();
         let visible_grid_draft = self.document_view.panel_ctx.visible_grid_draft.clone();
@@ -768,6 +770,7 @@ impl Signex {
             annotations: std::sync::Arc::clone(&self.document_view.panel_ctx.annotations),
             notebook_badges: std::sync::Arc::clone(&self.ui_state.annotations.badges),
             pcb_board: self.pcb_board_summary().map(Box::new),
+            pcb_frame_text,
             layer_stack: self.layer_stack_facts(),
             polygons: self.polygon_facts(),
             length_matching: self.length_matching_facts(),
@@ -852,6 +855,7 @@ impl Signex {
                 ..self.document_view.panel_ctx.selection_form.clone()
             },
         };
+        self.sync_pcb_frame_text();
         self.fill_symbol_lists(kept_symbol_lists);
         if !tree_unchanged {
             let ctx = &mut self.document_view.panel_ctx;
