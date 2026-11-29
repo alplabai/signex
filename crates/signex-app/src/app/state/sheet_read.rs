@@ -13,6 +13,8 @@
 use std::io::Read;
 use std::path::Path;
 
+use super::untrusted_file::open_nonblocking;
+
 /// Largest sheet file the walk reads. A real sheet is far smaller; this only
 /// bounds a hostile or corrupt file.
 pub(crate) const MAX_SHEET_BYTES: u64 = 64 * 1024 * 1024;
@@ -71,19 +73,6 @@ impl std::fmt::Display for SheetUnreadable {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(&self.detail)
     }
-}
-
-/// Open `path` for reading; on Unix with `O_NONBLOCK`, so a FIFO or device
-/// swapped in after the metadata check cannot hang the open.
-fn open_nonblocking(path: &Path) -> std::io::Result<std::fs::File> {
-    let mut options = std::fs::OpenOptions::new();
-    options.read(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        options.custom_flags(libc::O_NONBLOCK);
-    }
-    options.open(path)
 }
 
 /// `child_sheets` filenames of the sheet at `path`. A missing file has none;

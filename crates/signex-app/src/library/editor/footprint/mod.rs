@@ -99,5 +99,9 @@ pub use state::{InstanceOverrides, PadAttribute, PadThermalField};
 pub(crate) use updates::hold_patterned_pad_edit;
 pub(crate) use updates::pattern_kind_picked;
 
+// What `footprint_move_pads` and `footprint_align_pads` (#3013) name.
+pub use state::AlignOp;
+pub(crate) use updates::pads_needed;
+
 #[cfg(test)]
 mod tests;
