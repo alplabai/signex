@@ -77,6 +77,12 @@ pub struct PcbBoardPanelView {
     pub grid_menu: Option<GridCard>,
     /// The grid card whose fields are shown under it.
     pub grid_editing: Option<GridCard>,
+    /// The extra grid card whose Origin fields are shown under it (#2600).
+    pub grid_origin_editing: Option<Uuid>,
+    /// The extra grid being dragged by its handle (#2600).
+    pub grid_drag: Option<Uuid>,
+    /// The extra grid card under the pointer; the drop target of a drag.
+    pub grid_hover: Option<Uuid>,
     /// The guide card whose ⋯ menu is open.
     pub guide_menu: Option<Uuid>,
     /// The Add Guide dropdown is open.
@@ -196,8 +202,20 @@ pub enum PcbBoardMsg {
     GridAdded,
     /// Open or close a grid card's ⋯ menu.
     GridMenuToggled(GridCard),
-    /// The ⋯ menu's Edit: show or hide the card's fields.
+    /// The ⋯ menu's Properties: show or hide the card's fields.
     GridEditToggled(GridCard),
+    /// The ⋯ menu's Origin: show or hide the grid's Origin X and Y (#2600).
+    GridOriginToggled(Uuid),
+    /// A grid card's handle was pressed: a drag began (#2600).
+    GridDragStarted(Uuid),
+    /// The pointer entered or left a grid card.
+    GridRowEntered(Uuid),
+    GridRowLeft(Uuid),
+    /// The button was released anywhere: the drag ends, nothing moves.
+    GridDragEnded,
+    /// The drag was released over grid `to`: grid `from` takes its place in
+    /// the priority order, one undo step.
+    GridDropped { from: Uuid, to: Uuid },
     /// The ⋯ menu's Move Up or Move Down: one place in priority
     /// (`true`: up).
     GridMoved(Uuid, bool),
@@ -237,6 +255,7 @@ impl PcbBoardMsg {
             | Self::GuideDeleted(_)
             | Self::GridAdded
             | Self::GridMoved(..)
+            | Self::GridDropped { .. }
             | Self::GridDeleted(_)
             | Self::GridComponentsToggled(_)
             | Self::GridNonComponentsToggled(_)
@@ -271,7 +290,12 @@ impl PcbBoardMsg {
             | Self::GuideAddMenuToggled
             | Self::GuidePlaceModeToggled
             | Self::GridMenuToggled(_)
-            | Self::GridEditToggled(_) => false,
+            | Self::GridEditToggled(_)
+            | Self::GridOriginToggled(_)
+            | Self::GridDragStarted(_)
+            | Self::GridRowEntered(_)
+            | Self::GridRowLeft(_)
+            | Self::GridDragEnded => false,
         }
     }
 }

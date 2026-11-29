@@ -160,7 +160,10 @@ define_ids! {
     PCB_BOARD_DESIGNATOR_LOGICAL = "pcb-board-designator-logical";
     PCB_BOARD_MORE = "pcb-board-more";
     PCB_BOARD_MORE_TIP = "pcb-board-more-tip";
-    PCB_BOARD_EDIT = "pcb-board-edit";
+    PCB_BOARD_GRID_PROPERTIES = "pcb-board-grid-properties";
+    PCB_BOARD_GRID_COLOR = "pcb-board-grid-color";
+    PCB_BOARD_GRID_PRIORITY = "pcb-board-grid-priority";
+    PCB_BOARD_GRID_DRAG_TIP = "pcb-board-grid-drag-tip";
     PCB_BOARD_MOVE_UP = "pcb-board-move-up";
     PCB_BOARD_MOVE_DOWN = "pcb-board-move-down";
     PCB_BOARD_GRID_PARTS = "pcb-board-grid-parts";

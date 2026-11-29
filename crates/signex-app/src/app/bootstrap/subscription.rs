@@ -904,6 +904,9 @@ impl Signex {
             || self.document_view.dock.tab_drag.is_some()
             || self.ui_state.modal_dragging.is_some()
             || self.ui_state.tab_dragging.is_some()
+            // A Grid Manager card dragged by its handle: the release may
+            // land outside the card.
+            || self.ui_state.pcb_board_panel.grid_drag.is_some()
             || self.document_view
                 .dock
                 .floating

@@ -91,6 +91,25 @@ impl Signex {
                 view.grid_menu = None;
                 view.grid_editing = (view.grid_editing != Some(*card)).then_some(*card);
             }
+            PcbBoardMsg::GridOriginToggled(id) => {
+                view.grid_menu = None;
+                view.grid_origin_editing = (view.grid_origin_editing != Some(*id)).then_some(*id);
+            }
+            PcbBoardMsg::GridDragStarted(id) => {
+                view.grid_menu = None;
+                view.grid_drag = Some(*id);
+            }
+            PcbBoardMsg::GridRowEntered(id) => view.grid_hover = Some(*id),
+            PcbBoardMsg::GridRowLeft(id) => {
+                if view.grid_hover == Some(*id) {
+                    view.grid_hover = None;
+                }
+            }
+            PcbBoardMsg::GridDragEnded => self.end_pcb_grid_drag(),
+            PcbBoardMsg::GridDropped { from, to } => {
+                self.end_pcb_grid_drag();
+                self.drop_pcb_grid(*from, *to);
+            }
             PcbBoardMsg::GridMoved(id, up) => self.move_pcb_grid(*id, *up),
             PcbBoardMsg::GridDeleted(id) => self.delete_pcb_grid(*id),
             PcbBoardMsg::GridComponentsToggled(id) => self.toggle_pcb_grid_use(*id, true),

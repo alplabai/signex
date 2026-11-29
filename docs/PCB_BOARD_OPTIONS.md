@@ -51,6 +51,13 @@ primitive counts sit in a fold under the tiles, closed by default. Reports
 sits in the section header.
 
 The Grid Manager starts with the Visible Grid switch, then one card per grid.
+An extra grid's card has a drag handle, a swatch, the name, the step and a ⋯
+menu with Color (the next color), Origin (Origin X and Y), Properties (Name,
+Origin X and Y), Move Up, Move Down and Delete; the board's own grid has
+Properties only. Dragging a card by its handle onto another puts it in that
+place of the order (#2600). The order is the priority, top is highest, and the
+caption under the cards says so. A drop is one undo step on the board, and the
+canvas draws the grids by that priority.
 Other ends with 'Board materials & finish → Open Layer Stack': solder mask,
 silkscreen, surface finish, copper weights and materials live in the Layer
 Stack, so Board Options holds none of them.

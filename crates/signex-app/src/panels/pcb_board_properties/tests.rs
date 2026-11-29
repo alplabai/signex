@@ -567,8 +567,9 @@ fn managed(ctx: &mut PanelContext) -> uuid::Uuid {
     id
 }
 
-/// #2386: the board's own grid card offers Edit only; an extra grid's card
-/// offers Edit, Move Up, Move Down and Delete. No table header is drawn.
+/// #2386, #2600: the board's own grid card offers Properties only; an extra
+/// grid's card offers Color, Origin, Properties, Move Up, Move Down and
+/// Delete. No table header is drawn.
 #[test]
 fn the_global_grid_card_cannot_be_moved_or_deleted() {
     let mut ctx = context(0);
@@ -581,17 +582,29 @@ fn the_global_grid_card_cannot_be_moved_or_deleted() {
         board.view.grid_menu = Some(GridCard::Global);
     }
     let shown = texts(&ctx);
-    assert!(shown.iter().any(|t| t == "Edit"), "{shown:?}");
-    for gone in ["Move Up", "Move Down", "Delete"] {
+    assert!(shown.iter().any(|t| t == "Properties"), "{shown:?}");
+    for gone in ["Color", "Move Up", "Move Down", "Delete"] {
         assert!(!shown.iter().any(|t| t == gone), "{gone} in {shown:?}");
     }
     if let Some(board) = ctx.pcb_board.as_mut() {
         board.view.grid_menu = Some(GridCard::Extra(id));
     }
     let shown = texts(&ctx);
-    for wanted in ["Edit", "Move Up", "Move Down", "Delete"] {
+    for wanted in ["Color", "Origin", "Properties", "Move Up", "Move Down", "Delete"] {
         assert!(shown.iter().any(|t| t == wanted), "{wanted} in {shown:?}");
     }
+}
+
+/// #2600: a caption under the grid cards says the order is the priority.
+#[test]
+fn the_grid_manager_explains_the_priority() {
+    let mut ctx = context(0);
+    managed(&mut ctx);
+    let shown = texts(&ctx);
+    assert!(
+        shown.iter().any(|t| t.starts_with("Priority follows the order")),
+        "{shown:?}"
+    );
 }
 
 /// #2386: the grid and guide cards, the Other rows and the Sheet card keep

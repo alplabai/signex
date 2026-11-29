@@ -203,7 +203,13 @@ pcb-board-materials-tip = Solder mask, silkscreen, surface finish, copper weight
 # Grid and Guide Manager cards (#2386).
 pcb-board-more = ⋯
 pcb-board-more-tip = More actions
-pcb-board-edit = Edit
+# A grid card's ⋯ menu: Color steps to the next color, Origin shows Origin X
+# and Y, Properties shows the name and the origin (#2600).
+pcb-board-grid-properties = Properties
+pcb-board-grid-color = Color
+# The caption under the grid cards: the order is the priority.
+pcb-board-grid-priority = Priority follows the order: the top grid wins where grids overlap, the board's own grid is last. Drag a card by its handle to reorder; color, origin and Properties are in its ⋯ menu.
+pcb-board-grid-drag-tip = Drag to change the priority
 pcb-board-move-up = Move Up
 pcb-board-move-down = Move Down
 pcb-board-grid-parts = Parts
