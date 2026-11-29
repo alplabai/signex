@@ -268,4 +268,5 @@ define_ids! {
     PREFERENCES_NOTEBOOK_FORGET_ANSWERS = "preferences-notebook-forget-answers";
     PREFERENCES_NOTEBOOK_FORGET_ANSWERS_HELP = "preferences-notebook-forget-answers-help";
     PREFERENCES_NOTEBOOK_FORGET_ANSWERS_ACTION = "preferences-notebook-forget-answers-action";
+    PREFERENCES_RESTORE_DEFAULTS = "preferences-restore-defaults";
 }

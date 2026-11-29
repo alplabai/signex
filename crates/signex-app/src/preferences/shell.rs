@@ -1,10 +1,11 @@
 //! Graphite Preferences shell (mockup row 143): 52 px header with a "Group / Page"
 //! subtitle, the broken-file banner across the full width, a 216 px page
 //! list with an accent dot on every page holding unsaved changes, and the
-//! footer: a note, Cancel, Apply and OK. Cancel, Apply and OK are the
-//! discard, save and save-and-close actions; on Rule Profiles, whose edits
-//! save at once, Cancel reads Close and closes as the X does (mockup row
-//! 148). Restore defaults has no backend yet, so it is not drawn.
+//! footer: Restore defaults, a note, Cancel, Apply and OK. Cancel, Apply and
+//! OK are the discard, save and save-and-close actions; on Rule Profiles,
+//! whose edits save at once, Cancel reads Close and closes as the X does
+//! (mockup row 148). Restore defaults sets the open page's draft to its
+//! defaults, on the pages [`PrefNav::restores_defaults`] names (#2627).
 
 use super::graphite_fields::{
     extension_nav_matches, group_messages, nav_matches, nav_search, page_name,
@@ -290,9 +291,10 @@ pub(super) fn dismiss_button(nav: PrefNav) -> (MessageId, PrefMsg) {
     }
 }
 
-/// Footer: the note, Cancel, Apply and OK at the right on the chrome fill.
-/// Apply needs unsaved changes; OK saves them and closes, or only closes
-/// when there are none.
+/// Footer: Restore defaults at the left on the pages that offer it, then
+/// the note, Cancel, Apply and OK at the right on the chrome fill. Apply
+/// needs unsaved changes; OK saves them and closes, or only closes when
+/// there are none.
 fn graphite_footer<'a>(v: &PrefsView<'a>) -> Element<'a, PrefMsg> {
     let t = v.panel_tokens;
     let ink3 = tokens::resolve(t).ink3;
@@ -332,8 +334,20 @@ fn graphite_footer<'a>(v: &PrefsView<'a>) -> Element<'a, PrefMsg> {
     };
     let chrome = ti(t.toolbar_bg);
     let (dismiss_id, dismiss_msg) = dismiss_button(v.nav);
+    // Only the draft changes, so there is no confirmation: Cancel undoes it.
+    let restore: Element<'a, PrefMsg> = if v.nav.restores_defaults() {
+        dialog_button(
+            t!(v.i18n, ids::PREFERENCES_RESTORE_DEFAULTS),
+            DialogButtonKind::Secondary,
+            Some(PrefMsg::RestoreDefaults(v.nav)),
+            t,
+        )
+    } else {
+        Space::new().boxed()
+    };
     container(
         row![
+            restore,
             Space::new().width(Length::Fill),
             note,
             dialog_button(
@@ -389,6 +403,27 @@ mod tests {
             FooterNote::ThemePreviews
         );
         assert_eq!(footer_note(PrefNav::Annotation, false), FooterNote::Nothing);
+    }
+
+    /// #2627: Restore defaults is offered on every page with a draft except
+    /// Keyboard. Rule Profiles, Distributor APIs and extension pages hold no
+    /// draft, so they offer none.
+    #[test]
+    fn restore_defaults_is_offered_on_the_draft_pages_but_keyboard() {
+        let without = [
+            PrefNav::Keyboard,
+            PrefNav::RuleProfiles,
+            PrefNav::LibraryDistributors,
+            PrefNav::Extension(0),
+        ];
+        for nav in without {
+            assert!(!nav.restores_defaults(), "{nav:?}");
+        }
+        for &nav in PrefNav::ALL {
+            if !without.contains(&nav) {
+                assert!(nav.restores_defaults(), "{nav:?}");
+            }
+        }
     }
 
     /// Mockup row 148: the page says its edits save at once; unsaved changes
