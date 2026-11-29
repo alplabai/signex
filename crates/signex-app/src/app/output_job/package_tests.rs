@@ -151,15 +151,25 @@ fn clear_through_a_link_to_the_project_folder_is_refused() {
 }
 
 /// Clear in a folder that holds a repository is refused; in a plain output
-/// folder it deletes the old files and keeps dot files and documents.
+/// folder it deletes the old files an earlier run of the job wrote and keeps
+/// dot files, documents and files the job never wrote (#3275).
 #[test]
 fn clear_keeps_a_repository_and_dot_files_and_deletes_old_outputs() {
     let dir = tempfile::tempdir().unwrap();
     let out = dir.path().join("out");
+    let mut app = project_app(dir.path());
+    let mut earlier = pdf_into("out", |_| {});
+    earlier.outputs[0].file = Some("old.pdf".into());
+    let job = write_job(dir.path(), &earlier);
+    let outcome = run(&mut app, &job);
+    assert!(
+        matches!(outcome, CommandOutcome::Answered(_)),
+        "{outcome:?}"
+    );
+    assert!(out.join("old.pdf").is_file(), "an earlier run wrote it");
+    std::fs::write(out.join("main.c"), "int main;").unwrap();
     std::fs::create_dir_all(out.join(".git")).unwrap();
     std::fs::write(out.join(".git").join("HEAD"), "ref").unwrap();
-    std::fs::write(out.join("old.pdf"), "old").unwrap();
-    let mut app = project_app(dir.path());
     let job = write_job(dir.path(), &pdf_into("out", |p| p.clear_folder = true));
     let outcome = run(&mut app, &job);
     assert!(
@@ -177,7 +187,10 @@ fn clear_keeps_a_repository_and_dot_files_and_deletes_old_outputs() {
         "{outcome:?}"
     );
     let files: Vec<String> = tree(&out).into_keys().collect();
-    assert_eq!(files, [".gitignore", "ProjectA.pdf", "notes.snxsch"]);
+    assert_eq!(
+        files,
+        [".gitignore", "ProjectA.pdf", "main.c", "notes.snxsch"]
+    );
 }
 
 /// Save `main.snxsch` of a project whose job runs on save into `folder`,
