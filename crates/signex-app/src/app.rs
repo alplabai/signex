@@ -53,9 +53,6 @@ pub mod gerber_read;
 pub mod gerber_viewer;
 pub use gerber_viewer::{GerberViewerMsg, GerberViewerState};
 mod handlers;
-/// A workspace app for tests outside `app` (the Start screen thumbnails).
-#[cfg(test)]
-pub(crate) use handlers::menu::export::tests::app_workspace;
 #[cfg(test)]
 pub(crate) mod hierarchy_fixture;
 // #1116: images placed on a sheet as project assets.
