@@ -162,8 +162,9 @@ fn placed_stock_parts_show_the_pin_text_a_schematic_expects() {
     assert!(ic.contains(&PinLabelKind::Number) && ic.contains(&PinLabelKind::Name));
 }
 
-/// #2468 — the polarised capacitor and the four transistors place with a
-/// footprint, the transistors on SOT-23, and a logic part shows its value.
+/// #2468, #2479 — the polarised capacitor and the transistors place with a
+/// footprint, a logic part shows its value, and every stock row has a
+/// footprint except the held list (#3285).
 #[test]
 fn discrete_stock_parts_have_a_footprint_and_logic_parts_a_value() {
     use signex_library::ParamValue;
@@ -190,7 +191,43 @@ fn discrete_stock_parts_have_a_footprint_and_logic_parts_a_value() {
         Some(&ParamValue::Text("74HC00".into()))
     );
     assert!(!row("STOCK-R").parameters.contains_key("value"), "generic");
+
+    // #2479, #3285: every stock row has a footprint except the held ones.
+    for r in &rows {
+        let held = HELD_WITHOUT_FOOTPRINT.contains(&r.internal_pn.as_str());
+        assert_eq!(
+            r.footprint_ref.is_none(),
+            held,
+            "{}: footprint presence must match the held list",
+            r.internal_pn
+        );
+    }
 }
+
+/// Stock rows that ship without a footprint on purpose: their lands are held
+/// for a drawing and standards check (#3285, docs/STOCK_LIBRARY.md, "Held").
+/// A row leaves this list in the commit that releases its land.
+const HELD_WITHOUT_FOOTPRINT: &[&str] = &[
+    "STOCK-Crystal",
+    "STOCK-Screw_1x02",
+    "STOCK-Screw_1x03",
+    "STOCK-74HC00",
+    "STOCK-74HC02",
+    "STOCK-74HC04",
+    "STOCK-74HC08",
+    "STOCK-74HC14",
+    "STOCK-74HC32",
+    "STOCK-74HC86",
+    "STOCK-Conn_1x02",
+    "STOCK-Conn_1x03",
+    "STOCK-Conn_1x04",
+    "STOCK-Conn_1x05",
+    "STOCK-Conn_1x06",
+    "STOCK-Conn_1x08",
+    "STOCK-Conn_1x10",
+    "STOCK-Conn_2x05",
+    "STOCK-Conn_2x10",
+];
 
 /// #2468 — a stock footprint opens described: SOIC-8 names itself and the
 /// designator a part on it takes.

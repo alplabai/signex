@@ -24,9 +24,12 @@
 //! source / file-format docs / wikis consulted.
 
 pub mod chip;
+pub mod header;
 pub mod ids;
+pub mod land;
 pub mod manifest;
 pub mod rows;
+pub mod soic;
 pub mod sot23;
 pub mod symbols;
 
@@ -70,6 +73,24 @@ fn build(ids: &StockIds) -> Footprint {
         StockKind::MountingHole3p2 => build_mounting_hole_3p2(ids),
         StockKind::Fiducial1mm => build_fiducial_1mm(ids),
         StockKind::Sot23 => sot23::build(ids),
+        StockKind::Soic14 | StockKind::Soic16 => {
+            let (pins, len) = soic::lookup(ids.kind).expect("the caller passes a SOIC kind");
+            soic::build(ids, pins, len)
+        }
+        StockKind::Header1x02
+        | StockKind::Header1x03
+        | StockKind::Header1x04
+        | StockKind::Header1x05
+        | StockKind::Header1x06
+        | StockKind::Header1x07
+        | StockKind::Header1x08
+        | StockKind::Header1x09
+        | StockKind::Header1x10
+        | StockKind::Header2x05
+        | StockKind::Header2x10 => {
+            let spec = header::lookup(ids.kind).expect("the caller passes a header kind");
+            header::build(ids, &spec)
+        }
         StockKind::Chip0805
         | StockKind::Chip0805Polarised
         | StockKind::Chip0201
@@ -109,11 +130,37 @@ fn describe(fp: &mut Footprint, kind: StockKind) {
                 "",
             ),
             Some((size, false)) => (format!("{} chip land, two pads.", size.code), ""),
-            None => return,
+            None => match describe_other(kind) {
+                Some(described) => described,
+                None => return,
+            },
         },
     };
     fp.description = description;
     fp.default_designator = designator.to_string();
+}
+
+/// Description and designator of the SOIC and header lands.
+fn describe_other(kind: StockKind) -> Option<(String, &'static str)> {
+    if let Some((pins, len)) = soic::lookup(kind) {
+        let text = format!("SOIC-{pins}, 1.27 mm pitch, 3.9 x {len} mm body.");
+        return Some((text, "U?"));
+    }
+    header::lookup(kind).map(|spec| {
+        let text = format!(
+            "{} pads at 2.54 mm pitch, through hole, pad 1 square.",
+            spec.rows * spec.cols
+        );
+        (text, "J?")
+    })
+}
+
+/// Build the lands held by #3285 (not written to the library, bound to no
+/// row) so the tests can check their pads against the inputs table in
+/// `docs/STOCK_LIBRARY.md`.
+#[allow(dead_code, reason = "held lands (#3285): called by tests only")]
+pub fn build_held() -> Vec<Footprint> {
+    ids::HELD_IDS.iter().map(build).collect()
 }
 
 fn build_chip(kind: StockKind, ids: &StockIds) -> Footprint {
