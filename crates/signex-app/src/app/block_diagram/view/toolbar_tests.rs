@@ -70,7 +70,7 @@ fn the_show_gnd_label_is_drawn_dark_on_light_and_light_on_dark() {
         let tokens = theme_tokens(id);
         let look = Look {
             tokens: &tokens,
-            i18n: &*i18n,
+            i18n: &i18n,
         };
         let drawn = label_lumas(&on_toolbar(id, show_ground(look, false)));
         let bar = luma(ti(tokens.toolbar_bg));

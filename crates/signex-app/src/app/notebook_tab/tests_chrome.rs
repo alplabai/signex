@@ -337,7 +337,13 @@ fn shift_enter_in_the_find_field_steps_back() {
             query: "ET".to_string(),
         },
     );
-    let current = |app: &Signex| app.ui_state.notebook_tabs[&id].find.as_ref().unwrap().current;
+    let current = |app: &Signex| {
+        app.ui_state.notebook_tabs[&id]
+            .find
+            .as_ref()
+            .unwrap()
+            .current
+    };
     assert_eq!(current(&app), Some(0));
     send(&mut app, NotebookMsg::FindSubmitted { project_id: id });
     assert_eq!(current(&app), Some(1), "Enter: the next");

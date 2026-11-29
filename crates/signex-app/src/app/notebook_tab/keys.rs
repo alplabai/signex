@@ -260,7 +260,11 @@ mod tests {
         // Enter and Shift+Enter step only in the field, which takes them
         // itself; outside it they are the editor's or a cell's
         // (DECISIONS 2026-11-29).
-        assert_eq!(find_key(&enter, shift, true), None, "a cell's or the editor's");
+        assert_eq!(
+            find_key(&enter, shift, true),
+            None,
+            "a cell's or the editor's"
+        );
         assert_eq!(find_key(&enter, shift, false), None, "the editor's own");
         assert_eq!(find_key(&enter, none, true), None, "the field's submit");
     }

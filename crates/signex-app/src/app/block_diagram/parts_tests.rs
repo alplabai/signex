@@ -190,11 +190,12 @@ fn a_block_draws_its_sheet_lines_only_while_linked_and_while_they_fit() {
     let words = |lines: Vec<(&str, iced::Color, f32)>| -> Vec<String> {
         lines.into_iter().map(|(t, _, _)| t.to_string()).collect()
     };
-    let parts = Some("U1 TPS54331 · L1 10uH … 3 parts");
+    let parts_line = "U1 TPS54331 · L1 10uH … 3 parts";
+    let parts = Some(parts_line);
     let block = linked_block(LinkState::Linked);
     assert_eq!(
         words(super::canvas::block_lines(look, &block, parts, 9)),
-        ["Regulator", "3V3 buck", "reg.snxsch", parts.unwrap()]
+        ["Regulator", "3V3 buck", "reg.snxsch", parts_line]
     );
     // Three lines of room: the parts line goes first.
     assert_eq!(
