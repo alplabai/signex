@@ -137,7 +137,6 @@ fn opening_a_stock_preview_resolves_symbol_and_footprint_without_a_tab_switch() 
     );
 
     let preview = app
-        .library
         .row_editor(&EditorAddress::new(stock, table, row_id))
         .unwrap();
     assert!(preview.gui.symbol.is_some(), "symbol pane resolved on open");

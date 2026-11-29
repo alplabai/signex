@@ -175,7 +175,7 @@ fn exclude_with_a_dirty_editor_asks_instead_of_dropping_it() {
     );
     let mut preview = crate::library::state::ComponentPreviewState::from_row(row);
     preview.draft.dirty = true;
-    f.app.library.open_row_editor(address, preview);
+    f.app.open_row_editor(address, preview);
 
     remove(&mut f, RemoveChoice::ExcludeFromProject);
 
@@ -198,7 +198,7 @@ fn parked_row(f: &mut Fixture) -> crate::library::state::EditorAddress {
         signex_library::RowId::from_uuid(row.row_id),
     );
     let preview = crate::library::state::ComponentPreviewState::from_row(row);
-    f.app.library.open_row_editor(address.clone(), preview);
+    f.app.open_row_editor(address.clone(), preview);
     address
 }
 
@@ -217,13 +217,13 @@ fn half_typed_preview(f: &mut Fixture) -> crate::library::state::EditorAddress {
         },
     }));
     crate::app::path_ops::settle_task(&mut f.app, task);
-    assert!(!f.app.library.row_drafts[&address].dirty);
+    assert!(!f.app.document_state.row_drafts[&address].dirty);
     assert!(typed_text_kept(&f.app, &address));
     address
 }
 
 fn typed_text_kept(app: &Signex, address: &crate::library::state::EditorAddress) -> bool {
-    app.library.row_editor(address).is_some_and(|editor| {
+    app.row_editor(address).is_some_and(|editor| {
         editor.gui.params_edit_buf.get("tcr").map(String::as_str) == Some("1.2.3")
     })
 }
@@ -283,7 +283,7 @@ fn exclude_then_discard_all_drops_the_row_and_unmounts() {
 
     exclude_then(&mut f, CloseLibraryChoice::DiscardAll);
 
-    assert!(!f.app.library.row_drafts.contains_key(&address));
+    assert!(!f.app.document_state.row_drafts.contains_key(&address));
     assert!(f.app.library.library_at(&f.manifest).is_none());
 }
 
@@ -308,7 +308,7 @@ fn exclude_drops_a_clean_row_editor_with_the_library() {
 
     assert!(f.app.library.close_library_confirm.is_none());
     assert!(f.app.library.library_at(&f.manifest).is_none());
-    assert!(!f.app.library.row_drafts.contains_key(&address));
+    assert!(!f.app.document_state.row_drafts.contains_key(&address));
 }
 
 #[test]
@@ -509,7 +509,7 @@ fn delete_with_a_dirty_component_editor_is_refused() {
     );
     let mut preview = crate::library::state::ComponentPreviewState::from_row(row);
     preview.draft.dirty = true;
-    f.app.library.open_row_editor(address, preview);
+    f.app.open_row_editor(address, preview);
 
     remove(&mut f, RemoveChoice::DeleteFile);
 
@@ -549,6 +549,38 @@ fn an_editor_dirtied_while_the_delete_ran_is_reported_not_dropped_silently() {
         lost_edit_lines(&f),
         1,
         "the discarded edits are named in Messages, with this library's path"
+    );
+}
+
+/// #2326 slice 4a (R2c): a deleted library's rows leave the core map, the
+/// clean one open before the delete and the one dirtied while it ran, so
+/// neither Save All nor the quit prompt can list a row of a library that
+/// is gone.
+#[test]
+fn a_delete_drops_the_library_rows_from_the_core_map() {
+    let mut f = fixture();
+    let clean = parked_row(&mut f);
+    let delete = start_delete(&mut f);
+    let row = crate::library::component_preview::test_row();
+    let dirtied = crate::library::state::EditorAddress::new(
+        f.manifest.clone(),
+        "components".into(),
+        signex_library::RowId::from_uuid(row.row_id),
+    );
+    let mut preview = crate::library::state::ComponentPreviewState::from_row(row);
+    preview.draft.dirty = true;
+    f.app.open_row_editor(dirtied.clone(), preview);
+    crate::app::path_ops::settle_task(&mut f.app, delete);
+
+    assert!(f.app.library.library_at(&f.manifest).is_none());
+    assert!(!f.app.document_state.row_drafts.contains_key(&clean));
+    assert!(!f.app.document_state.row_drafts.contains_key(&dirtied));
+    assert!(
+        f.app
+            .library
+            .dirty_editors(&f.app.document_state.row_drafts)
+            .is_empty(),
+        "nothing left for Save All or the quit prompt"
     );
 }
 
@@ -595,7 +627,7 @@ fn dirty_preview(f: &mut Fixture) {
     );
     let mut preview = crate::library::state::ComponentPreviewState::from_row(row);
     preview.draft.dirty = true;
-    f.app.library.open_row_editor(address, preview);
+    f.app.open_row_editor(address, preview);
 }
 
 /// Messages that name the library at `f.manifest` and say edits were lost.

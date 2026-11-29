@@ -51,7 +51,7 @@ impl Signex {
     pub(crate) fn unsaved_set(&self) -> UnsavedDocuments {
         UnsavedDocuments {
             files: self.unsaved_files_with_sketch(),
-            rows: self.library.dirty_editors(),
+            rows: self.library.dirty_editors(&self.document_state.row_drafts),
         }
     }
 

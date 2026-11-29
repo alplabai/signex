@@ -410,7 +410,7 @@ impl Signex {
 
         // Drop the editor state when the tab is a Component Preview,
         // unless the user asked to close a dirty one: that draft is parked
-        // (it stays in `library.row_drafts`, where Save All / Close Library
+        // (it stays in `document_state.row_drafts`, where Save All / Close Library
         // find it).
         if let crate::app::TabKind::ComponentEditor(ref ce) = closing_kind {
             let address = crate::library::state::EditorAddress::new(
@@ -418,9 +418,9 @@ impl Signex {
                 ce.table.clone(),
                 ce.row_id,
             );
-            let parked = park_dirty && self.library.row_has_unsaved_edits(&address);
+            let parked = park_dirty && self.row_has_unsaved_edits(&address);
             if !parked {
-                self.library.close_row_editor(&address);
+                self.close_row_editor(&address);
                 self.library.alternate_generations.remove(&address);
             }
         }
