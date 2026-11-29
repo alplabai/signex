@@ -262,7 +262,10 @@ fn save_as_onto_any_spelling_of_its_own_file_over_a_changed_symbol_shows_the_car
             "{spelling}: the card names the symbol"
         );
         let ds = &app.document_state;
-        assert!(ds.symbol_editors.contains_key(&path), "{spelling}: no re-key");
+        assert!(
+            ds.symbol_editors.contains_key(&path),
+            "{spelling}: no re-key"
+        );
         assert!(ds.is_document_dirty(&path), "{spelling}: still modified");
     }
 }

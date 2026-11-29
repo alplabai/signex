@@ -273,10 +273,7 @@ fn older_builds_refuse_a_pocket_file_by_name() {
     let (cutout, attr) = pocket(PocketSide::Bottom);
     let text = file_with(cutout, attr).to_toml_string().expect("serialise");
     let token = token_line(&text);
-    for (build, older) in [
-        ("1.4", SNXFPT_1_4_ONLY),
-        ("1.8", SNXFPT_1_8_RELEASED),
-    ] {
+    for (build, older) in [("1.4", SNXFPT_1_4_ONLY), ("1.8", SNXFPT_1_8_RELEASED)] {
         let refused = older
             .read(Some(token))
             .expect_err("an older build refuses 1.11");
