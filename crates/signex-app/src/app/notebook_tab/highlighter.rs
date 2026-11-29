@@ -52,7 +52,7 @@ impl Paints {
 
 /// How a span is drawn.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Paint {
+pub(crate) enum Paint {
     Typst(Token),
     /// A match of the find bar.
     Found,
