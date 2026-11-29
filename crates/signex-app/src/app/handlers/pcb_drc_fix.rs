@@ -47,6 +47,9 @@ pub struct WorkedFixes {
     /// The 3D models that could not be read: those parts were judged on
     /// their stored height.
     pub(crate) unread_models: Vec<String>,
+    /// Whether every rule was applied: rule text with a syntax error or a
+    /// written rule left out makes the check behind the fixes partial (#3044).
+    pub(crate) rules_applied: bool,
 }
 
 impl PartialEq for DrcFixComputed {
@@ -91,6 +94,7 @@ fn fixes_off_thread(
         run,
         rule_warnings: signex_drc::findings::rule_warnings(rules),
         unread_models,
+        rules_applied: rules.texts_not_applied == 0 && rules.rules_not_applied == 0,
     })
 }
 
@@ -193,8 +197,9 @@ impl Signex {
 /// The answer to a fix run: what it fixed and left, the check of the board
 /// the fixes leave (bodies included), and what that check could not judge
 /// as Run DRC says it (#2986). A part whose model could not be read was
-/// judged on its stored height, so the remaining count is not given as if
-/// the check were whole: `count` is null and `complete` false.
+/// judged on its stored height, and a rule not applied was not checked
+/// (#3044), so the remaining count is not given as if the check were
+/// whole: `count` is null and `complete` false.
 pub(super) fn fix_answer(
     board: &Path,
     worked: &WorkedFixes,
@@ -204,7 +209,7 @@ pub(super) fn fix_answer(
     let run = &worked.run;
     let mut answer = run_json(board, run, dry_run, changes);
     answer["remaining"] = remaining_json(&run.report, &run.board);
-    let complete = worked.unread_models.is_empty();
+    let complete = worked.unread_models.is_empty() && worked.rules_applied;
     answer["remaining"]["complete"] = json!(complete);
     if !complete {
         answer["remaining"]["count"] = Value::Null;

@@ -126,6 +126,14 @@ impl InFlightReads {
         }
     }
 
+    /// The person asked for `path` while it opens behind their tab: its tab
+    /// comes to the front when the read lands (#3044).
+    pub fn clear_behind(&mut self, path: &Path) {
+        if let Some(claim) = self.claims.get_mut(path) {
+            claim.behind = false;
+        }
+    }
+
     /// Is the claim on `path` an open behind the person's tab?
     pub fn is_behind(&self, path: &Path) -> bool {
         self.claims.get(path).is_some_and(|c| c.behind)

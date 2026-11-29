@@ -35,10 +35,22 @@ impl Signex {
     /// parked board still in flight completes against it. `false` when no
     /// board is parked for `path`.
     pub(crate) fn attach_parked_pcb_tab(&mut self, path: PathBuf, title: String) -> bool {
+        self.attach_parked_pcb(path, title, true)
+    }
+
+    /// [`Self::attach_parked_pcb_tab`] behind the person's tab, for an open
+    /// started behind it (#3044): the tab is added, the active one stays.
+    pub(crate) fn attach_parked_pcb_tab_behind(&mut self, path: PathBuf, title: String) -> bool {
+        self.attach_parked_pcb(path, title, false)
+    }
+
+    fn attach_parked_pcb(&mut self, path: PathBuf, title: String, front: bool) -> bool {
         let Some(engine) = self.document_state.take_parked_pcb_board(&path) else {
             return false;
         };
-        self.park_active_schematic_session();
+        if front {
+            self.park_active_schematic_session();
+        }
         let project_id = self.document_state.project_for_path(&path).map(|p| p.id);
         let pushed = self
             .document_state
@@ -59,8 +71,10 @@ impl Signex {
                 open
             }
         };
-        self.document_state.active_tab = tab;
-        self.apply_loaded_pcb_document(true, true);
+        if front {
+            self.document_state.active_tab = tab;
+            self.apply_loaded_pcb_document(true, true);
+        }
         true
     }
 }

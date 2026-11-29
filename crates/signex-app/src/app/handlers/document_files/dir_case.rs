@@ -256,21 +256,22 @@ impl Signex {
         }
     }
 
-    /// Run an open that waited for its directory's rule.
+    /// Run an open that waited for its directory's rule. One started behind
+    /// the person's tab stays behind it (#3044).
     pub(crate) fn reopen_deferred(&mut self, request: PathBuf) -> Task<Message> {
+        let behind = self.document_state.pending_opens.is_behind(&request);
         self.document_state.pending_opens.remove_untracked(&request);
-        match self.open_document_path(request.clone()) {
-            Ok(task) => task,
-            Err(error) => {
-                crate::diagnostics::log_error("Failed to open document path", &error);
-                self.document_view.error_notice = Some(crate::app::state::ErrorNotice::open(
-                    crate::app::state::verbatim(format!("{error:#}")),
-                ));
-                // No SchematicOpened will come: a descent parked on this
-                // claim must still answer (#1756).
-                self.settle_untracked_open(&request)
-            }
-        }
+        let opened = if behind {
+            // A refusal is raised as the Open Failed notice in there.
+            self.open_board_behind(request.clone()).ok()
+        } else {
+            self.open_document_path(request.clone())
+                .map_err(|error| self.report_refused_open(&error))
+                .ok()
+        };
+        // No SchematicOpened will come for a refused open: a descent parked
+        // on this claim must still answer (#1756).
+        opened.unwrap_or_else(|| self.settle_untracked_open(&request))
     }
 }
 

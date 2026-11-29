@@ -92,8 +92,9 @@ fn corners(text: &str) -> Option<Vec<Point>> {
 }
 
 /// The outline `start` and `end`, or `corners`, give in the board's frame
-/// (its origin, Y up, #2985), as the model stores it. A corner the board
-/// file cannot store is refused with the empty outline.
+/// (its origin, Y up, #2985), as the model stores it. An outline the board
+/// file cannot store, a corner or a rectangle's width or height, is
+/// refused (#3044).
 fn outline(board: &PcbBoard, args: &CommandArgs) -> Result<RoomOutline, Translatable> {
     let origin = board.options.origin;
     let (start, end) = (point(args, "start"), point(args, "end"));
@@ -109,27 +110,30 @@ fn outline(board: &PcbBoard, args: &CommandArgs) -> Result<RoomOutline, Translat
         }
         _ => return Err(Translatable::new(ids::ROOMS_OUTLINE_NEEDED)),
     };
-    let stored = |p: &Point| mm_as_stored_nm(p.x).is_some() && mm_as_stored_nm(p.y).is_some();
-    if !outline.is_finite() || !outline.has_area() || !outline_corners(&outline).iter().all(stored)
-    {
+    if !outline.is_finite() || !outline.has_area() {
         return Err(Translatable::new(ids::ROOMS_NO_AREA));
+    }
+    if !storable(&outline) {
+        return Err(Translatable::new(ids::ROOMS_OUT_OF_RANGE));
     }
     Ok(outline)
 }
 
-/// The corners that bound `outline`.
-fn outline_corners(outline: &RoomOutline) -> Vec<Point> {
+/// Whether the board file can store `outline`: every length it saves (a
+/// rectangle's corner, width and height, a polygon's corners) and the far
+/// corner of a rectangle.
+pub(super) fn storable(outline: &RoomOutline) -> bool {
+    let stored = |mm: f64| mm_as_stored_nm(mm).is_some();
     match outline {
         RoomOutline::Rect {
             x_mm,
             y_mm,
             w_mm,
             h_mm,
-        } => vec![
-            Point::new(*x_mm, *y_mm),
-            Point::new(x_mm + w_mm, y_mm + h_mm),
-        ],
-        RoomOutline::Polygon(points) => points.clone(),
+        } => [*x_mm, *y_mm, *w_mm, *h_mm, x_mm + w_mm, y_mm + h_mm]
+            .into_iter()
+            .all(stored),
+        RoomOutline::Polygon(points) => points.iter().all(|p| stored(p.x) && stored(p.y)),
     }
 }
 

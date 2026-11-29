@@ -300,6 +300,10 @@ fn fix_drc_says_the_rule_text_it_did_not_apply() {
             .any(|w| w == "DRC rules: the rule text was not applied (syntax error)"),
         "{got}"
     );
+    // #3044: the check behind the fixes left the rule text out, so its
+    // count is not vouched for.
+    assert_eq!(got["remaining"]["complete"], false, "{got}");
+    assert_eq!(got["remaining"]["count"], Value::Null, "{got}");
 }
 
 /// #2986: a part whose 3D model could not be read was judged on its stored
@@ -327,6 +331,7 @@ fn a_fix_judged_on_a_stored_height_names_the_model_and_gives_no_count() {
         run,
         rule_warnings: Vec::new(),
         unread_models: vec![unread.to_string()],
+        rules_applied: true,
     };
     let got = super::fix_answer(&path, &worked, true, false);
     assert_eq!(got["remaining"]["count"], Value::Null, "{got}");
@@ -340,4 +345,13 @@ fn a_fix_judged_on_a_stored_height_names_the_model_and_gives_no_count() {
     let got = super::fix_answer(&path, &whole, true, false);
     assert_eq!(got["remaining"]["count"], 0, "{got}");
     assert_eq!(got["remaining"]["complete"], true, "{got}");
+
+    // #3044: rules not applied leave the check partial too.
+    let partial = super::WorkedFixes {
+        rules_applied: false,
+        ..whole
+    };
+    let got = super::fix_answer(&path, &partial, true, false);
+    assert_eq!(got["remaining"]["count"], Value::Null, "{got}");
+    assert_eq!(got["remaining"]["complete"], false, "{got}");
 }

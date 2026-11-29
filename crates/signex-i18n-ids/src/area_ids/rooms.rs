@@ -101,5 +101,6 @@ define_ids! {
     ROOMS_BAD_CORNERS = "rooms-bad-corners";
     ROOMS_OUTLINE_NEEDED = "rooms-outline-needed";
     ROOMS_NO_AREA = "rooms-no-area";
+    ROOMS_OUT_OF_RANGE = "rooms-out-of-range";
     ROOMS_BAD_WEIGHTS = "rooms-bad-weights";
 }
