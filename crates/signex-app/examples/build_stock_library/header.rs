@@ -11,7 +11,9 @@
 //! level B (nominal); the inputs and the derivation are tabulated in
 //! `docs/STOCK_LIBRARY.md`:
 //! - pin 0.64 square, diagonal 0.64 x sqrt(2) = 0.905;
-//! - hole = diagonal + 0.20 = 1.105, drilled 1.10;
+//! - hole = diagonal + 0.20 = 1.105, drilled 1.10 (rounded down, so the
+//!   clearance is 0.195, under the 0.20 allowance: the land stays held for
+//!   the #3285 check);
 //! - pad = hole + 2 x 0.30 annular ring = 1.70.
 //!
 //! The housing outline (2.54 per row, 2.5 high) is an envelope for the

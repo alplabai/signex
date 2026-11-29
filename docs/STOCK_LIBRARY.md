@@ -196,6 +196,10 @@ on a 2.54 mm pitch:
 | Hole | diagonal + 0.20, drilled | 1.105, 1.10 |
 | Pad | hole + 2 x 0.30 annular ring (pin 1 square) | 1.70 |
 
+The drill rounds down, so the clearance is 1.10 - 0.905 = 0.195 mm, under
+the 0.20 mm allowance. The number stays as it is and the land stays held;
+the #3285 check decides whether to drill 1.11 or keep 1.10.
+
 The housing outline (2.54 per row, 2.5 high) is only an envelope for the
 courtyard and the 3D view; it is not copper. A dual row numbers pins 1 and 2
 on the top row (odd left, even right), as the symbol does. `Conn_2x05` and
