@@ -143,14 +143,17 @@ impl ViewSetup {
 
     /// `self`, an edit of `shown` (the `saved` setup fitted to `offered`),
     /// with what `saved` holds for columns not offered now put back: their
-    /// place in the order, hidden flag and width, and the saved sort or
-    /// grouping when the edit left that alone. An edit made while a
+    /// place in the order, hidden flag and width, and their sort and group
+    /// keys, each after the offered key it followed. An edit made while a
     /// library is unmounted keeps its columns for when it returns (#3236).
+    /// A [`SortEdit::Replacing`] edit that changed the sort drops the saved
+    /// sort keys instead (Caner, 2026-11-29, #3246).
     pub fn keeping_unoffered(
         mut self,
         saved: &ViewSetup,
         shown: &ViewSetup,
         offered: &[ColumnKey],
+        sort_edit: SortEdit,
     ) -> ViewSetup {
         let absent = |c: &ColumnKey| !offered.contains(c) && *c != ColumnKey::PartNumber;
         // Each absent column goes back after the offered column it
@@ -176,9 +179,13 @@ impl ViewSetup {
         }
         if self.sort == shown.sort {
             self.sort = saved.sort.clone();
+        } else if sort_edit == SortEdit::Additive {
+            keep_absent_keys(&mut self.sort, &saved.sort, absent);
         }
         if self.group == shown.group {
             self.group = saved.group.clone();
+        } else {
+            keep_absent_keys(&mut self.group, &saved.group, absent);
         }
         self
     }
@@ -341,6 +348,40 @@ impl ViewSetup {
                 self.pinned.remove(i);
             }
             None => self.pinned.push(name.to_string()),
+        }
+    }
+}
+
+/// What an edit does to the saved sort keys of columns not offered now
+/// ([`ViewSetup::keeping_unoffered`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SortEdit {
+    /// Shift-click, Add to sort, Remove from sort: the absent keys stay in
+    /// place.
+    Additive,
+    /// A plain header click, Sort ascending / descending: the new sort
+    /// replaces the saved one, absent keys included.
+    Replacing,
+}
+
+/// Put each key of `saved` on an `absent` column back into `edited`, after
+/// the key it followed in `saved` that `edited` still holds (first when
+/// none does).
+fn keep_absent_keys(
+    edited: &mut Vec<SortKey>,
+    saved: &[SortKey],
+    absent: impl Fn(&ColumnKey) -> bool,
+) {
+    let mut after: Option<usize> = None;
+    for key in saved {
+        if !absent(&key.column) {
+            if let Some(at) = edited.iter().position(|k| k.column == key.column) {
+                after = Some(at);
+            }
+        } else if !edited.iter().any(|k| k.column == key.column) {
+            let at = after.map_or(0, |i| i + 1).min(edited.len());
+            edited.insert(at, key.clone());
+            after = Some(at);
         }
     }
 }
