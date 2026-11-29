@@ -1268,7 +1268,9 @@ library-step-too-large = { $file } was not attached: it is { $size } bytes, over
 # $why is the system's reason.
 library-step-unreadable = { $file } was not attached: { $why }
 library-step-footprint-gone = { $file } was not attached: its footprint is no longer open.
-# A row save refused because a document pins a PDF the library does not hold
-# (#3262). $file is the pinned file's name. The fix comes first: the Messages
-# panel cuts a long line.
+# A row save refused because a document newly pins a PDF the library does not
+# hold (#3262). $file is the pinned file's name. The fix comes first: the
+# Messages panel cuts a long line.
 library-datasheet-pin-missing = Attach the datasheet PDF { $file } again or clear its pin, then save: the library does not hold it.
+# A row saved with a pin it already had, whose PDF the library does not hold.
+library-datasheet-pin-missing-kept = Attach the datasheet PDF { $file } again or clear its pin: the row was saved, but the library does not hold that PDF.

@@ -1,8 +1,10 @@
-//! #3262: no row save writes a datasheet pin whose PDF the library does not
-//! hold. The main case is a restored recovery copy, which keeps the pin but
-//! not the staged bytes; the refusal itself is pinned in
+//! #3262: no row save adds a datasheet pin (new or changed versus the stored
+//! row) whose PDF the library does not hold; a pin the stored row already
+//! has saves with a warning. The main case is a restored recovery copy,
+//! which keeps the pin but not the staged bytes; its refusal is pinned in
 //! `row_draft_rekey_tests::a_restored_row_pinning_a_staged_pdf_is_refused_and_stays_dirty`,
-//! and the Edit Component modal's in `edit_modal_tests`.
+//! and a library with no files and an unchanged pin in
+//! `edit_modal_tests::a_hash_pinned_datasheet_survives_editing_another_field_and_saving`.
 
 use signex_i18n::RenderTranslatable as _;
 use signex_library::{DatasheetRef, datasheet_asset_path, datasheet_hash};
@@ -255,9 +257,11 @@ fn the_save_all_command_refuses_the_row_the_same_way() {
 }
 
 #[test]
-fn a_stored_row_already_pinning_a_missing_pdf_is_refused_on_its_next_save() {
+fn a_stored_row_already_pinning_a_missing_pdf_saves_with_a_warning() {
     // A stored row already pinning a PDF the library lacks (written before
-    // the guard) is refused on its next save too, and Messages says why.
+    // the guard) still saves: the pin is not new, so only a Messages warning
+    // names the missing PDF, as the SPICE model guard lets an unchanged
+    // model ref through.
     let mut f = fixture();
     let address = open_from_browser(&mut f, 0);
     let library_id = f.library_id;
@@ -270,8 +274,8 @@ fn a_stored_row_already_pinning_a_missing_pdf_is_refused_on_its_next_save() {
         .unwrap()
         .update_row(TABLE, dangling, "pin without its file")
         .unwrap();
-    let advice = "stored-guard.pdf again or clear its pin";
-    let logged = crate::diagnostics::logged_count(advice);
+    let warning = "stored-guard.pdf again or clear its pin: the row was saved";
+    let logged = crate::diagnostics::logged_count(warning);
     // The editor reads the stored row again, pin included.
     let task = f.app.reload_editor_from_server(&address, false);
     crate::app::path_ops::settle_task(&mut f.app, task);
@@ -284,10 +288,47 @@ fn a_stored_row_already_pinning_a_missing_pdf_is_refused_on_its_next_save() {
 
     save(&mut f, &address);
 
-    assert!(crate::diagnostics::logged_count(advice) > logged);
-    assert_ne!(
-        stored_at(&f.file, TABLE, f.rows[0]).primary_mpn.mpn,
-        BESIDE_MPN
+    assert!(
+        f.app.document_view.error_notice.is_none(),
+        "{}",
+        notice_detail(&f.app)
+    );
+    assert!(crate::diagnostics::logged_count(warning) > logged);
+    let stored = stored_at(&f.file, TABLE, f.rows[0]);
+    assert_eq!(stored.primary_mpn.mpn, BESIDE_MPN);
+    assert_eq!(
+        pinned_hash(&stored.datasheet),
+        Some(&*datasheet_hash(PDF)),
+        "the pin is kept as it was"
+    );
+    assert!(!f.app.document_state.row_drafts[&address].dirty);
+}
+
+#[test]
+fn a_changed_pin_to_a_missing_pdf_is_refused() {
+    // A row whose stored pin is held, edited to pin another PDF the library
+    // lacks (as a restored copy can), is refused: the pin changed.
+    let mut f = fixture();
+    let address = open_from_browser(&mut f, 0);
+    attach(&mut f.app, &address, "held.pdf");
+    save(&mut f, &address);
+    assert!(!f.app.document_state.row_drafts[&address].dirty);
+    let other = datasheet_hash(b"%PDF-1.7 another datasheet");
+    let state = f.app.row_editor_mut(&address).unwrap();
+    state.draft.row.datasheet = DatasheetRef::hash_pinned(other, "changed.pdf");
+    state.draft.dirty = true;
+
+    save(&mut f, &address);
+
+    let detail = notice_detail(&f.app);
+    assert!(
+        detail.contains("changed.pdf again or clear its pin, then save"),
+        "{detail}"
+    );
+    assert_eq!(
+        pinned_hash(&stored_at(&f.file, TABLE, f.rows[0]).datasheet),
+        Some(&*datasheet_hash(PDF)),
+        "the stored pin is unchanged"
     );
     assert!(f.app.document_state.row_drafts[&address].dirty);
 }
