@@ -313,6 +313,7 @@ fn error_state(cell: &PythonCell, error: Option<&CellError>) -> CellState {
             format!("the cell ran longer than {seconds} s and was stopped"),
         ),
         Some(CellError::Stopped) => failed("KeyboardInterrupt", "the cell was stopped".into()),
+        Some(CellError::Worker { problem }) => failed(problem.page_kind(), problem.to_string()),
     }
 }
 

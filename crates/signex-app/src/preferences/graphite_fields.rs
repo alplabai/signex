@@ -25,6 +25,7 @@ pub(super) fn graphite_label(item: PrefNav) -> MessageId {
         PrefNav::RuleProfiles => ids::PREFERENCES_PAGE_RULE_PROFILES,
         PrefNav::LibraryDistributors => ids::PREFERENCES_PAGE_DISTRIBUTORS,
         PrefNav::ComponentClasses => ids::PREFERENCES_PAGE_COMPONENT_CLASSES,
+        PrefNav::Notebook => ids::PREFERENCES_PAGE_NOTEBOOK,
         // Named by its extension: see `page_name`.
         PrefNav::Extension(_) => ids::PREFERENCES_GROUP_EXTENSIONS,
     }
@@ -82,6 +83,10 @@ pub(super) fn group_messages(item: PrefNav) -> (MessageId, MessageId) {
             ids::PREFERENCES_GROUP_LIBRARY,
             ids::PREFERENCES_GROUP_LIBRARY_HEADING,
         ),
+        "Notebook" => (
+            ids::PREFERENCES_GROUP_NOTEBOOK,
+            ids::PREFERENCES_GROUP_NOTEBOOK_HEADING,
+        ),
         _ => (
             ids::PREFERENCES_GROUP_SYSTEM,
             ids::PREFERENCES_GROUP_SYSTEM_HEADING,
@@ -105,6 +110,7 @@ fn former_names(item: PrefNav) -> &'static [&'static str] {
         | PrefNav::PcbDisplay
         | PrefNav::RuleProfiles
         | PrefNav::LibraryDistributors
+        | PrefNav::Notebook
         | PrefNav::Extension(_) => &[],
     }
 }
@@ -174,6 +180,13 @@ pub(crate) fn setting_labels(item: PrefNav) -> &'static [MessageId] {
             ids::PCB_PRIM_DIM_TRAILING_ZEROS,
         ],
         PrefNav::PcbDisplay => &[ids::PREFERENCES_PCB_DIM_OTHERS],
+        PrefNav::Notebook => &[
+            ids::PREFERENCES_NOTEBOOK_RUNTIME,
+            ids::PREFERENCES_NOTEBOOK_CELL_SECONDS,
+            ids::PREFERENCES_NOTEBOOK_RUN_SECONDS,
+            ids::PREFERENCES_NOTEBOOK_AGENTS,
+            ids::PREFERENCES_NOTEBOOK_FORGET_ANSWERS,
+        ],
         PrefNav::Keyboard
         | PrefNav::RuleProfiles
         | PrefNav::LibraryDistributors

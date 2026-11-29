@@ -481,6 +481,11 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
     ),
     ("notebook_insert", crate::app::notebook_tab::notebook_insert),
     ("notebook_view", crate::app::notebook_tab::notebook_view),
+    // #2977: Run cell, Run all and stop on the named project's notebook.
+    (
+        "run_notebook_cells",
+        crate::app::notebook_cells::run_notebook_cells,
+    ),
     // Mockup rows 196 and 197: the notebook's references and badges.
     ("notebook_references", notebook::notebook_references),
     ("notebook_reference_card", notebook::notebook_reference_card),
@@ -899,6 +904,11 @@ pub(crate) fn needs_operands_reason(command: &AppCommandId) -> Option<&'static s
         "notebook_compile" | "notebook_insert" | "notebook_view" => Some(
             "the `notebook_*` commands need their operands — \
              use the Design Notebook tab",
+        ),
+        // #2977: a person runs cells from the notebook tab's toolbar and keys.
+        "run_notebook_cells" => Some(
+            "`run_notebook_cells` needs `document` — \
+             use Run cell or Run all on the Design Notebook tab",
         ),
         // Mockup rows 196 and 197: a person reads references on the
         // notebook tab's References panel and cards, and the badges on the

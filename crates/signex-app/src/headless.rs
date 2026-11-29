@@ -39,6 +39,20 @@ use crate::app::{Message, Signex};
 use crate::io_ports::{HeadlessAnswers, Picker};
 use crate::keymap::AppCommandId;
 
+pub use signex_notebook::cell::TrustAnswers as CellTrustAnswers;
+
+/// The person's kept answers for running Python cells (Preferences ▸
+/// Notebook), read from their own `prefs.json` past the throwaway config
+/// root (the read-only carve-out of [`crate::config_root::user_config_root`]).
+/// None kept, or a file that does not read, is no answer. Only a run
+/// holding `run-cells` reads it ([`Signex::allow_headless_cells`]).
+pub fn user_cell_trust_answers() -> CellTrustAnswers {
+    let prefs = crate::config_root::user_config_root()
+        .and_then(|root| std::fs::read(root.join("prefs.json")).ok())
+        .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok());
+    crate::app::notebook_cells::prefs_from_json(prefs.as_ref()).trust
+}
+
 /// The largest file a headless run reads for a query without being named it:
 /// the runner's default file size cap.
 pub const MAX_FILE_BYTES: u64 = 64 * 1024 * 1024;
@@ -225,6 +239,16 @@ impl Signex {
     /// `docs/CLI.md` (#2495). Nothing else reads it.
     pub fn edit_user_shortcuts_at(&mut self, path: std::path::PathBuf) {
         self.ui_state.keymap_command_file = Some(Box::new(path));
+    }
+
+    /// Let this headless run's notebook export run Python cells, for a run
+    /// that holds the `run-cells` capability: by the person's own kept
+    /// `answers` ([`user_cell_trust_answers`]), so a project folder whose
+    /// cells the person never allowed in Signex runs none (Q66, Q67; the
+    /// 2026-11-27 security review, M4). Without it no headless run runs a
+    /// cell and the export prints the cached results.
+    pub fn allow_headless_cells(&mut self, answers: CellTrustAnswers) {
+        self.ui_state.notebook_tabs.cells.headless_answers = Some(answers);
     }
 
     pub fn headless_answers(&self) -> Option<&HeadlessAnswers> {

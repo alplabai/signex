@@ -6510,6 +6510,7 @@ dependencies = [
  "log",
  "num-traits",
  "pcb-geom",
+ "reqwest",
  "rfd",
  "same-file",
  "serde",
@@ -6517,6 +6518,7 @@ dependencies = [
  "sha2",
  "signex-app",
  "signex-bake",
+ "signex-cell-runtime",
  "signex-commands",
  "signex-drc",
  "signex-drc-dsl",
@@ -6575,6 +6577,22 @@ version = "26.11.1"
 dependencies = [
  "serde",
  "signex-types",
+]
+
+[[package]]
+name = "signex-cell-runtime"
+version = "26.11.1"
+dependencies = [
+ "libc",
+ "ring",
+ "serde",
+ "serde_json",
+ "sha2",
+ "signex-notebook",
+ "tempfile",
+ "thiserror 2.0.18",
+ "windows-sys 0.61.2",
+ "zip",
 ]
 
 [[package]]
