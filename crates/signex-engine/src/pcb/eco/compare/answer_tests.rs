@@ -153,6 +153,16 @@ fn a_board_only_part_says_why_it_cannot_go_to_the_schematic() {
     );
 }
 
+/// #3240: a value row Back Annotate has nothing to change for says so and
+/// points to the notes, no longer "not built yet".
+#[test]
+fn a_value_row_back_annotate_cannot_change_points_to_the_notes() {
+    assert_eq!(
+        unavailable_text(&Unavailable::NoSchematicChange),
+        "Back Annotate has no change for this difference; the notes say why"
+    );
+}
+
 #[test]
 fn an_empty_report_says_the_board_matches() {
     let answer = compare(&eco_list(Vec::new()), &back_list(Vec::new())).answer();

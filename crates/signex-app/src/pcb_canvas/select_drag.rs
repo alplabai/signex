@@ -157,8 +157,12 @@ impl PcbSelectionState {
             };
             filter.allows(item).then_some(zone.outline.as_slice())
         });
+        // Hidden rooms (#2693) are not grabbed: a press there starts a box.
+        let rooms_shown = self
+            .view
+            .shows_object(signex_renderer::pcb::BoardObject::Rooms);
         let mut boxes: Vec<Vec<Point>> = (board.rooms.iter())
-            .filter(|room| filter.allows(ItemRef::Room(room.uuid)))
+            .filter(|room| rooms_shown && filter.allows(ItemRef::Room(room.uuid)))
             .map(|room| room.outline.corners())
             .collect();
         // A text frame is picked inside its box too, so it drags from there.

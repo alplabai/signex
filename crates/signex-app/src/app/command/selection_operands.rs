@@ -11,7 +11,7 @@ use std::path::Path;
 use iced::Task;
 use serde_json::json;
 use signex_engine::pcb::BoardItemId;
-use signex_engine::pcb::placement;
+use signex_engine::pcb::{placement, rooms};
 use signex_engine::{Command, DrawingArrange};
 use signex_i18n::{Translatable, ids};
 use uuid::Uuid;
@@ -110,26 +110,39 @@ fn delete_on_sheet(app: &mut Signex, path: &Path, targets: Vec<Uuid>) -> Ran {
     answered(path, &targets, ran)
 }
 
-/// Delete the items `targets` names on the board at `path`. The refusals
-/// are the placement's own (a locked or read-only footprint), in its words.
+/// Delete the items and rooms `targets` names on the board at `path`, as one
+/// undo step; a room's parts stay (#2693). The refusals are the placement's
+/// own (a locked or read-only footprint) and the rooms' (a locked room), in
+/// their words.
 fn delete_on_board(app: &mut Signex, path: &Path, targets: Vec<Uuid>) -> Ran {
     let Some(board) = app.document_state.pcb_board(path) else {
         return disabled(Translatable::new(ids::NOTICE_NOT_AVAILABLE));
     };
     let mut items = Vec::with_capacity(targets.len());
+    let mut room_ids = Vec::new();
     for id in &targets {
-        match BoardItemId::on_board(board, *id) {
-            Some(item) => items.push(item),
-            None => {
-                let reason = Translatable::new(ids::BOARD_TARGET_UNKNOWN).arg("id", id.to_string());
-                return disabled(reason);
-            }
+        if let Some(item) = BoardItemId::on_board(board, *id) {
+            items.push(item);
+        } else if board.rooms.iter().any(|room| room.uuid == *id) {
+            room_ids.push(*id);
+        } else {
+            let reason = Translatable::new(ids::BOARD_TARGET_UNKNOWN).arg("id", id.to_string());
+            return disabled(reason);
         }
     }
-    let commands = match placement::delete_commands(board, items) {
-        Ok(commands) => commands,
-        Err(refusal) => return refused(refusal.to_string()),
+    // Rooms alone skip the placement, which refuses an empty item list.
+    let mut commands = if items.is_empty() && !room_ids.is_empty() {
+        Vec::new()
+    } else {
+        match placement::delete_commands(board, items) {
+            Ok(commands) => commands,
+            Err(refusal) => return refused(refusal.to_string()),
+        }
     };
+    match rooms::remove_commands(board, &room_ids) {
+        Ok(removals) => commands.extend(removals),
+        Err(refusal) => return refused(refusal.to_string()),
+    }
     let patches = match app.execute_board_commands(path, commands, None) {
         Ok(patches) => patches,
         Err(error) => return refused(error.to_string()),

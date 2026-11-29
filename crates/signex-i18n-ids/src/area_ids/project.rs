@@ -291,6 +291,29 @@ define_ids! {
     VARIANT_MANAGER_COMPARE_UNKNOWN = "variant-manager-compare-unknown";
     VARIANT_MANAGER_COMPARE_FOOTER = "variant-manager-compare-footer";
     VARIANT_MANAGER_COMPARE_CLOSE = "variant-manager-compare-close";
+    // Settings...: the not-fitted style picker (#3238, mockup row 59).
+    VARIANT_MANAGER_SETTINGS_HEADING = "variant-manager-settings-heading";
+    VARIANT_MANAGER_SETTINGS_WHERE = "variant-manager-settings-where";
+    VARIANT_MANAGER_SETTINGS_NOTE = "variant-manager-settings-note";
+    VARIANT_MANAGER_SETTINGS_CLOSE = "variant-manager-settings-close";
+    VARIANT_MANAGER_STYLE_NUMBER = "variant-manager-style-number";
+    VARIANT_MANAGER_STYLE_NF_MARK = "variant-manager-style-nf-mark";
+    VARIANT_MANAGER_STYLE_PREVIEW_DESIGNATOR = "variant-manager-style-preview-designator";
+    VARIANT_MANAGER_STYLE_PREVIEW_VALUE = "variant-manager-style-preview-value";
+    VARIANT_MANAGER_STYLE_HIDDEN = "variant-manager-style-hidden";
+    VARIANT_MANAGER_STYLE_HIDDEN_DETAIL = "variant-manager-style-hidden-detail";
+    VARIANT_MANAGER_STYLE_GREYED = "variant-manager-style-greyed";
+    VARIANT_MANAGER_STYLE_GREYED_DETAIL = "variant-manager-style-greyed-detail";
+    VARIANT_MANAGER_STYLE_CROSS = "variant-manager-style-cross";
+    VARIANT_MANAGER_STYLE_CROSS_DETAIL = "variant-manager-style-cross-detail";
+    VARIANT_MANAGER_STYLE_GREY_CROSS = "variant-manager-style-grey-cross";
+    VARIANT_MANAGER_STYLE_GREY_CROSS_DETAIL = "variant-manager-style-grey-cross-detail";
+    VARIANT_MANAGER_STYLE_OUTLINE = "variant-manager-style-outline";
+    VARIANT_MANAGER_STYLE_OUTLINE_DETAIL = "variant-manager-style-outline-detail";
+    VARIANT_MANAGER_STYLE_MARKED = "variant-manager-style-marked";
+    VARIANT_MANAGER_STYLE_MARKED_DETAIL = "variant-manager-style-marked-detail";
+    VARIANT_MANAGER_STYLE_DELTA = "variant-manager-style-delta";
+    VARIANT_MANAGER_STYLE_DELTA_DETAIL = "variant-manager-style-delta-detail";
     // Open in BOM Studio with no sheet of the project open (#2949).
     VARIANT_MANAGER_BOM_NO_SHEET = "variant-manager-bom-no-sheet";
     VARIANT_MANAGER_DUPLICATE = "variant-manager-duplicate";

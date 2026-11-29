@@ -371,7 +371,7 @@ variant-manager-tab-kind = VAR
 variant-manager-settings = Settings...
 variant-manager-compare = Compare variants...
 variant-manager-open-bom = Open in BOM Studio
-# Tooltip of a top bar button whose surface is not built yet.
+# Tooltip of a not-fitted style card the drawing does not have yet.
 variant-manager-not-built = Not built yet
 # Compare variants (mockup row 59, view d): the button between the two
 # sides, its tooltip, a parameter other than the value, the line shown when
@@ -388,6 +388,34 @@ variant-manager-compare-footer =
        *[other] { $differences } differences
     } · parts { $from } → { $to }
 variant-manager-compare-close = Close
+# Settings... (mockup row 59, "Not-fitted parts on the canvas"): the
+# not-fitted style picker's heading, where it is opened from, the note under
+# its cards and its Close; each card's number, name and line, the NF mark of
+# the "Fitted, marked" preview, and the designator and value of the sample
+# part every preview draws. The drawing has one style today, Grey + cross;
+# the other cards carry the "Not built yet" tooltip.
+variant-manager-settings-heading = Not-fitted parts on the canvas
+variant-manager-settings-where = Variant Manager ▸ Settings...
+variant-manager-settings-note = Sheets and SVG and PDF export draw a part that is not fitted in the active variant as Grey + cross while Cross out not-fitted parts is on (Preferences ▸ Schematic ▸ Display). Choosing another style for the project is not built yet.
+variant-manager-settings-close = Close
+variant-manager-style-number = { $number }
+variant-manager-style-nf-mark = NF
+variant-manager-style-preview-designator = R5
+variant-manager-style-preview-value = 47k
+variant-manager-style-hidden = Hidden
+variant-manager-style-hidden-detail = Not drawn; wires end open
+variant-manager-style-greyed = Greyed
+variant-manager-style-greyed-detail = Drawn faint
+variant-manager-style-cross = Cross
+variant-manager-style-cross-detail = Normal, crossed out
+variant-manager-style-grey-cross = Grey + cross
+variant-manager-style-grey-cross-detail = Faint and crossed
+variant-manager-style-outline = Outline only
+variant-manager-style-outline-detail = Dashed box, no body
+variant-manager-style-marked = Fitted, marked
+variant-manager-style-marked-detail = Normal with an NF mark
+variant-manager-style-delta = Normal + Δ
+variant-manager-style-delta-detail = Normal look, Δ badge
 # Messages line when Open in BOM Studio finds no sheet of the project open.
 variant-manager-bom-no-sheet = Open a sheet of the project to open its BOM.
 variant-manager-duplicate = Duplicate

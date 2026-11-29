@@ -45,6 +45,10 @@ pub enum VariantManagerMsg {
         part: SymbolLink,
         fitted: Option<bool>,
     },
+    /// Settings... in the top bar: the not-fitted style picker shows (#3238).
+    SettingsOpened,
+    /// The picker's Close: the cards and the matrix again.
+    SettingsClosed,
     /// Compare variants... in the top bar: the comparison shows, Base against
     /// the selected variant (the first definition while Base is selected).
     CompareOpened,

@@ -199,8 +199,8 @@ impl Signex {
         canvas.set_theme_colors(main.canvas_colors);
         canvas.set_grid(main.grid_visible, main.visible_grid_mm);
         canvas.set_board_grid(Some(signex_engine::pcb::placement::grid_step_mm(board)));
-        canvas.set_board_marks(crate::pcb_canvas::BoardMarks::of(board));
         let view = self.pcb_layer_view(path);
+        canvas.set_board_marks(crate::pcb_canvas::BoardMarks::of(board).shown_in(&view));
         canvas.set_origin_marker_visible(view.origin_marker_visible());
         canvas.set_view_flipped(view.flipped());
         // A new window has no tool or carry of its own yet: only a

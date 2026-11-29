@@ -46,7 +46,7 @@ pub(crate) use grid::stroke_origin_marker;
 pub use highlight::{Highlight, HighlightLayer};
 pub use marks::BoardMarks;
 pub use msg::{LEAVE_TRACKS_KEY, PcbCanvasMsg};
-pub use rooms::{RoomMark, RoomsOverlay};
+pub use rooms::{HandleMark, RoomHandle, RoomMark, RoomsOverlay, room_handle_at, room_handles};
 pub use select::{DraggedItems, DraggedSelection, PcbSelectionState};
 pub use snap_options::{PcbSnapOptions, SnapScope, SnapView};
 

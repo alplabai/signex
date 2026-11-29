@@ -5,6 +5,12 @@ a script or an AI agent would (#1923). It boots the same application the GUI
 runs (`signex_app::headless`), so a command id has the same effect as the menu,
 the palette and the keymap. The GUI binary (`signex`) stays argument-free.
 
+The CLI is for agents and scripts; people use the app. Its input and output
+are JSON. The stable contract is the catalog (`signex-cli commands --json`),
+the fields of a result line and the reasons it gives. Features for hand use
+are out of scope: table output, several `--arg` commands in one call, or a
+save after a one-command run. `--arg` stays for scripts and CI checks.
+
 ## Usage
 
 ```
@@ -945,12 +951,14 @@ delete_selection document=<sheet or board> ids=<uuids>
   sheet refuses the whole command (`sheet-target-unknown`).
 - `delete_selection` deletes objects of an open sheet (a part's uuid is the
   part, never only its designator or value field) or items of an open board
-  (a footprint, track, via, area, text, arc, free pad, dimension or drawing;
-  a pad's uuid is no board item). A uuid that names nothing there refuses
+  (a footprint, track, via, area, text, arc, free pad, dimension, drawing or
+  room; a pad's uuid is no board item). A deleted room's parts stay where
+  they are (#2693). A uuid that names nothing there refuses
   the whole command (`sheet-target-unknown`, `board-target-unknown`); any
   other document is refused (`delete-document-not-open`). Locked objects on
   a sheet are skipped and named in Messages, as a key press does; a locked
-  footprint refuses a board delete with the placement's reason.
+  footprint refuses a board delete with the placement's reason, a locked
+  room with the rooms' reason.
 - A headless run without operands acts on the session's own selection, as
   the window's key does. Delete in a footprint editor stays the editor's own
   route until slice S-L and takes no operands.
