@@ -322,6 +322,17 @@ impl Signex {
         }
     }
 
+    /// End a column drag without moving a column (#2616): the release landed
+    /// off the heads (gutter, lines, sidebar, outside the window) or the
+    /// window lost focus. A release on a head ran its own `SortColumn` or
+    /// `ColumnDragDrop` first, so this only ever finds an orphaned drag.
+    pub(crate) fn end_bom_column_drag(&mut self) {
+        if let Some(preview) = self.document_view.bom_preview.as_mut() {
+            preview.column_drag = None;
+            preview.column_drag_press_x = None;
+        }
+    }
+
     /// User clicked Export inside the BOM preview modal — capture the live
     /// options and the preview's source document, kick off the file dialog,
     /// and finish in `handle_export_bom_finished`. Mirrors the

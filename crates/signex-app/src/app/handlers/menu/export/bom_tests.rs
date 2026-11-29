@@ -317,6 +317,60 @@ fn an_issue_click_selects_its_line_and_clears_a_hiding_filter() {
     assert!(!preview.visible_lines.is_empty());
 }
 
+fn column_drag(app: &Signex) -> Option<usize> {
+    app.document_view.bom_preview.as_ref().unwrap().column_drag
+}
+
+/// #2616: a column drag released off the header strip (on the lines, the
+/// sidebar or outside the window) ends on the global release and moves
+/// nothing; the next move does not pick it up again. The drag counts as a
+/// pointer drag while armed, so the subscription delivers that release.
+#[test]
+fn a_release_off_the_header_strip_ends_the_column_drag_and_moves_nothing() {
+    use crate::app::UiMsg;
+    let mut app = app_with_sheet();
+    let main = iced::window::Id::unique();
+    app.ui_state.main_window_id = Some(main);
+    let columns = options(&app).columns;
+    assert!(columns.len() > 1, "the default set has columns to drag");
+
+    let _ = app.update(Message::Ui(UiMsg::DragMove(200.0, 120.0)));
+    let _ = app.update(Message::BomPreview(BomPreviewMsg::ColumnDragStart(0)));
+    assert_eq!(column_drag(&app), Some(0));
+    assert!(app.is_pointer_drag_active() && app.is_layout_drag_active());
+
+    // Past the drag threshold, down into the lines, then let go there.
+    let _ = app.update(Message::Ui(UiMsg::DragMove(320.0, 400.0)));
+    let _ = app.update(Message::Ui(UiMsg::DragEnd(main)));
+    assert_eq!(column_drag(&app), None, "the release ended the drag");
+    assert_eq!(
+        app.document_view
+            .bom_preview
+            .as_ref()
+            .unwrap()
+            .column_drag_press_x,
+        None
+    );
+    assert!(!app.is_pointer_drag_active());
+    assert_eq!(options(&app).columns, columns, "no column moved");
+
+    let _ = app.update(Message::Ui(UiMsg::DragMove(500.0, 400.0)));
+    assert_eq!(column_drag(&app), None, "a later move does not re-arm it");
+    assert_eq!(options(&app).columns, columns);
+}
+
+/// #2616: the window losing focus mid-drag ends the drag too.
+#[test]
+fn a_focus_loss_ends_the_column_drag() {
+    let mut app = app_with_sheet();
+    let _ = app.update(Message::BomPreview(BomPreviewMsg::ColumnDragStart(1)));
+    assert_eq!(column_drag(&app), Some(1));
+    let _ = app.update(Message::Window(crate::app::WindowMsg::WindowUnfocused(
+        iced::window::Id::unique(),
+    )));
+    assert_eq!(column_drag(&app), None);
+}
+
 /// A flagged line carries its flag once the dialog opens; a grouping change
 /// re-rolls the table and drops a selection that named an old line.
 #[test]
