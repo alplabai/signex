@@ -120,13 +120,16 @@ impl Signex {
                     device_px_per_logical_px: self.ui_state.device_px_per_logical_px(window_id),
                 };
                 let (library, i18n) = (&self.library, &self.ui_state.i18n);
-                // A narrow window scrolls the tab sideways inside its frame,
-                // so the header, grid and preview stay whole (mockup row 118).
+                // As the tab narrows the preview, then the sidebar, give way
+                // (#2701); under the smallest supported width the tab scrolls
+                // sideways inside its frame (mockup row 118).
                 crate::library::editor::kit::sideways_frame(
                     crate::library::browser::MIN_BROWSER_W,
                     tokens,
-                    move || {
-                        crate::library::browser::view(path, library, browser, tokens, i18n, look)
+                    move |width| {
+                        crate::library::browser::view_at(
+                            width, path, library, browser, tokens, i18n, look,
+                        )
                     },
                 )
                 .map(Message::Library)
