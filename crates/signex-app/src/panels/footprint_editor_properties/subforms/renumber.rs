@@ -8,7 +8,7 @@ use iced::widget::{Column, Row, container};
 use iced::{Element, Length, Widget as _};
 use signex_i18n::{I18n, Localized, UserText, ids, t};
 use signex_types::theme::ThemeTokens;
-use signex_widgets::{button, text};
+use signex_widgets::{button, raw, text};
 
 use super::super::super::{
     FootprintEditorPanelContext, FpSubformMsg, PanelMsg, RenumberPanel, form_look,
@@ -94,10 +94,10 @@ fn start_step_rows<'a>(
         t!(i18n, ids::EDITORS_RENUMBER_START_STEP),
         pair(
             // An example value, the same in every language.
-            input(UserText::new("1"), panel.start.clone(), |text| {
+            input(raw("1"), panel.start.clone(), |text| {
                 msg(RenumberMsg::StartEdited(text))
             }),
-            input(UserText::new("1"), panel.step.clone(), |text| {
+            input(raw("1"), panel.step.clone(), |text| {
                 msg(RenumberMsg::StepEdited(text))
             }),
         ),
@@ -127,10 +127,10 @@ fn click_rows<'a>(
     parts.push(field_row(
         t!(i18n, ids::EDITORS_RENUMBER_PREFIX_SUFFIX),
         pair(
-            input(UserText::new(""), panel.prefix.clone(), |text| {
+            input(raw(""), panel.prefix.clone(), |text| {
                 msg(RenumberMsg::PrefixEdited(text))
             }),
-            input(UserText::new(""), panel.suffix.clone(), |text| {
+            input(raw(""), panel.suffix.clone(), |text| {
                 msg(RenumberMsg::SuffixEdited(text))
             }),
         ),
@@ -482,7 +482,8 @@ mod tests {
         let en = I18n::en_us_ref();
         let list = |numbers: &[&str]| {
             let owned: Vec<String> = numbers.iter().map(|n| n.to_string()).collect();
-            numbers_list(&owned, en)
+            // The catalog wraps each placeable in isolation marks.
+            numbers_list(&owned, en).replace(['\u{2068}', '\u{2069}'], "")
         };
         assert_eq!(list(&[]), "");
         assert_eq!(list(&["2"]), "2");
