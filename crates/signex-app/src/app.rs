@@ -154,6 +154,8 @@ pub(crate) use state::ModalId;
 pub(crate) mod cross_refs;
 #[cfg(test)]
 mod draft_save_point_tests;
+#[cfg(test)]
+mod footprint_content_tests;
 mod footprint_draft;
 #[cfg(test)]
 mod footprint_selection_undo_tests;
