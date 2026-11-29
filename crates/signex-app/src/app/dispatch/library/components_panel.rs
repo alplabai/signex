@@ -653,6 +653,10 @@ pub(super) fn details_read_task(
 }
 
 #[cfg(test)]
+#[path = "components_panel_copy_tests.rs"]
+mod copy_tests;
+
+#[cfg(test)]
 mod tests {
     use crate::app::{Message, Signex};
     use crate::library::messages::LibraryMessage;
