@@ -240,7 +240,9 @@ stays; a lock file this account cannot open counts as held too (Caner,
 2026-11-29). It removes the lock file with a folder whose owner is gone,
 and a lock file left without its folder. A preview without a lock file
 (an older build's, or a file system that could not make one), or whose
-lock fails for another reason than a holder, goes by age alone. On a
+lock a Linux NFS client refuses as on a read-only descriptor (`EBADF`),
+goes by age alone; any other lock error, a lock service that is down
+included, keeps the preview as held. On a
 read-only file system a sweep tries nothing and logs that the preview is
 on one, never that it is in use (#3246). An Import whose staging folder
 has gone meanwhile does not offer another try, whether the target changed

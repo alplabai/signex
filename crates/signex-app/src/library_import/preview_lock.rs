@@ -114,17 +114,18 @@ pub(super) enum Owner {
     /// The owner is gone; the sweep now holds the lock, and dropping it
     /// removes the lock file.
     Gone(HeldLock),
-    /// The lock file opened for writing, but the lock failed for another
-    /// reason than a holder (#3246: a file system without the lock). No
-    /// owner can hold it there either, so the age alone decides, and
-    /// dropping it removes the lock file with the folder.
+    /// The lock file opened for writing, but the NFS client refused the
+    /// lock as on a read-only descriptor (`EBADF`, #3246). No owner can
+    /// hold it there either, so the age alone decides, and dropping it
+    /// removes the lock file with the folder.
     Untold(HeldLock),
     /// The lock file is readable but sits on a read-only file system
     /// (#3246): nothing there can be removed, so the sweep leaves the
     /// preview without trying and without calling it in use.
     ReadOnly,
-    /// A running process holds the lock, or the lock file cannot be opened
-    /// or read as one (Caner, 2026-11-29): the preview stays.
+    /// A running process holds the lock, the lock file cannot be opened or
+    /// read as one, or the lock failed for any reason but the NFS refusal
+    /// (Caner, 2026-11-29): the preview stays.
     Alive,
 }
 
@@ -173,9 +174,11 @@ pub(super) fn owner_after_open_error(error: &io::Error, readable: impl FnOnce() 
 }
 
 /// The owner once the lock file `path` is open as `file` and the lock was
-/// tried: only a holder ([`TryLockError::WouldBlock`]) keeps it alive.
-/// The lock file is removed later only through a returned [`HeldLock`],
-/// never on the alive path.
+/// tried. Only the NFS read-only descriptor refusal ([`refused_by_nfs`])
+/// is [`Owner::Untold`]; a holder and every other lock error (a lock
+/// service that is down included) keep the preview alive (Caner,
+/// 2026-11-29). The lock file is removed later only through a returned
+/// [`HeldLock`], never on the alive path.
 pub(super) fn owner_after_try_lock(
     locked: Result<(), TryLockError>,
     path: PathBuf,
@@ -184,12 +187,34 @@ pub(super) fn owner_after_try_lock(
     match locked {
         Ok(()) => Owner::Gone(HeldLock { path, file }),
         Err(TryLockError::WouldBlock) => Owner::Alive,
-        Err(TryLockError::Error(e)) => {
+        Err(TryLockError::Error(e)) if refused_by_nfs(&e) => {
             log::info!(
                 "library import: the preview lock {} cannot be taken ({e}); its age decides",
                 path.display()
             );
             Owner::Untold(HeldLock { path, file })
         }
+        Err(TryLockError::Error(e)) => {
+            log::info!(
+                "library import: the preview lock {} cannot be taken ({e}); the preview stays",
+                path.display()
+            );
+            Owner::Alive
+        }
+    }
+}
+
+/// The error a Linux NFS client gives a lock on a descriptor it takes as
+/// read-only (`EBADF`, #3246). No other system gives it for a lock.
+fn refused_by_nfs(error: &io::Error) -> bool {
+    #[cfg(unix)]
+    {
+        error.raw_os_error() == Some(libc::EBADF)
+    }
+    #[cfg(not(unix))]
+    {
+        // ast-grep-ignore: no-binding-silencer (the error is read only on Unix)
+        let _ = error;
+        false
     }
 }

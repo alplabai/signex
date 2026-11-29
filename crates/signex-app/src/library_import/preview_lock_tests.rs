@@ -15,15 +15,29 @@ use super::staging::{OwnerOf, STAGING_MARK, stale_cutoff, sweep_stale_with};
 use super::staging_tests::{LONG_AGO, age};
 
 /// What a Linux NFS client answers a lock on a read-only descriptor.
+#[cfg(unix)]
 fn bad_descriptor() -> io::Error {
+    io::Error::from_raw_os_error(libc::EBADF)
+}
+
+/// What a lock gets while the lock service is down (`ENOLCK`), standing
+/// for every lock error but the NFS refusal.
+fn lock_service_down() -> io::Error {
     #[cfg(unix)]
     {
-        io::Error::from_raw_os_error(libc::EBADF)
+        io::Error::from_raw_os_error(libc::ENOLCK)
     }
     #[cfg(not(unix))]
     {
-        io::Error::other("bad file descriptor")
+        io::Error::other("no locks available")
     }
+}
+
+/// The owner of `staging` when its lock fails with `error` (no holder).
+fn lock_failed(staging: &Path, error: io::Error) -> Owner {
+    let path = lock_path_for(staging);
+    let file = open_lock_file(&path);
+    owner_after_try_lock(Err(TryLockError::Error(error)), path, file)
 }
 
 /// The lock file at `path`, open for reading and writing.
@@ -37,10 +51,9 @@ fn after_open(kind: ErrorKind, readable: bool) -> Owner {
 }
 
 /// The owner of `staging` when the NFS client refuses its lock (no holder).
+#[cfg(unix)]
 fn nfs_refused(staging: &Path) -> Owner {
-    let path = lock_path_for(staging);
-    let file = open_lock_file(&path);
-    owner_after_try_lock(Err(TryLockError::Error(bad_descriptor())), path, file)
+    lock_failed(staging, bad_descriptor())
 }
 
 /// A preview a crash left in `root`: a folder holding a file, its lock
@@ -109,8 +122,9 @@ fn only_a_holder_keeps_an_opened_lock_alive_and_its_file_is_never_removed() {
     assert!(path.is_file(), "the holder's lock file stays");
 }
 
+#[cfg(unix)]
 #[test]
-fn a_lock_refused_for_another_reason_than_a_holder_is_not_alive() {
+fn the_nfs_refusal_of_a_lock_is_not_alive() {
     let dir = tempfile::tempdir().unwrap();
     let staging = dir.path().join(format!(".Passives{STAGING_MARK}0001"));
     std::fs::write(lock_path_for(&staging), "").unwrap();
@@ -134,6 +148,31 @@ fn a_held_lock_reads_alive_and_an_unheld_one_gone() {
     let crashed = dir.path().join(format!(".Caps{STAGING_MARK}0002"));
     std::fs::write(lock_path_for(&crashed), "").unwrap();
     assert!(matches!(owner_of(&crashed), Owner::Gone(_)));
+}
+
+/// Caner (2026-11-29): any lock error but the NFS refusal, a lock service
+/// that is down included, keeps the preview alive and its lock file.
+#[test]
+fn a_lock_that_fails_while_the_lock_service_is_down_stays_alive() {
+    let dir = tempfile::tempdir().unwrap();
+    let staging = dir.path().join(format!(".Passives{STAGING_MARK}0001"));
+    std::fs::write(lock_path_for(&staging), "").unwrap();
+    let owner = lock_failed(&staging, lock_service_down());
+    assert!(matches!(owner, Owner::Alive), "{owner:?}");
+    drop(owner);
+    assert!(lock_path_for(&staging).is_file(), "its lock file stays");
+}
+
+/// Caner (2026-11-29): a crashed-looking preview whose lock fails while
+/// the lock service is down is never swept, however old.
+#[test]
+fn a_preview_whose_lock_fails_while_the_lock_service_is_down_is_never_swept() {
+    let dir = tempfile::tempdir().unwrap();
+    let folder = crashed_preview(dir.path(), "Passives");
+    let orphan = orphan_lock(dir.path());
+    let mut down = |staging: &Path| lock_failed(staging, lock_service_down());
+    assert_eq!(sweep(dir.path(), &mut down), 0);
+    assert!(whole(&folder) && orphan.is_file());
 }
 
 /// Caner (2026-11-29): a preview whose lock file this account cannot open
@@ -170,6 +209,7 @@ fn a_read_only_file_system_is_left_alone_on_every_sweep() {
 /// #3246: a crashed preview whose lock the NFS client refuses (not held,
 /// just not lockable) is swept by its age, with its lock file, and so is
 /// an orphan lock file.
+#[cfg(unix)]
 #[test]
 fn a_crashed_preview_whose_lock_nfs_refuses_is_swept_with_its_lock_file() {
     let dir = tempfile::tempdir().unwrap();
@@ -202,11 +242,11 @@ fn a_sweep_touches_nothing_outside_its_roots() {
         link
     };
     let mut asked: Vec<PathBuf> = Vec::new();
-    let mut nfs = |staging: &Path| {
+    let mut unheld = |staging: &Path| {
         asked.push(staging.to_path_buf());
-        nfs_refused(staging)
+        owner_of(staging)
     };
-    assert_eq!(sweep(&root, &mut nfs), 1);
+    assert_eq!(sweep(&root, &mut unheld), 1);
     assert!(!inside.exists(), "the root's own leftover goes");
     for kept in [&beside, &away, &nested] {
         assert!(whole(kept), "{}", kept.display());
