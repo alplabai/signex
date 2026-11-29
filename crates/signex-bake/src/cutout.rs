@@ -80,10 +80,10 @@ pub fn bake_cutouts(
                 let depth_mm = match pocket_depth_mm(attr, &ctx) {
                     Ok(depth) => depth,
                     Err(e) => {
-                        warnings.push(format!(
-                            "entity {}: BoardCutoutAttr.depth_expr is not a usable depth ({e}); cutout skipped",
-                            entity.id
-                        ));
+                        warnings.push(BakeWarning::CutoutDepthFailed {
+                            entity: entity.id,
+                            detail: e,
+                        });
                         continue;
                     }
                 };
@@ -252,7 +252,7 @@ mod tests {
         assert!(warnings.is_empty());
     }
 
-    fn bake(attr: BoardCutoutAttr) -> (Vec<FpCutout>, Vec<String>) {
+    fn bake(attr: BoardCutoutAttr) -> (Vec<FpCutout>, Vec<BakeWarning>) {
         let data = rectangle_with_cutout(attr);
         let solved = solve(&data);
         let mut out = Vec::new();
@@ -298,9 +298,10 @@ mod tests {
             });
             assert!(out.is_empty(), "{depth}: {out:?}");
             assert!(
-                warnings
-                    .iter()
-                    .any(|w| w.contains("depth_expr") && w.contains("skipped")),
+                warnings.iter().any(|w| matches!(
+                    w,
+                    BakeWarning::CutoutDepthFailed { detail, .. } if !detail.is_empty()
+                )),
                 "{depth}: {warnings:?}"
             );
         }

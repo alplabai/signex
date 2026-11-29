@@ -157,6 +157,10 @@ pub(super) fn bake_message(warning: &BakeWarning) -> Translatable {
             on_entity(ids::SKETCH_WARNING_CUTOUT_RADIUS_FAILED, entity)
                 .arg("detail", detail.as_str())
         }
+        W::CutoutDepthFailed { entity, detail } => {
+            on_entity(ids::SKETCH_WARNING_CUTOUT_DEPTH_FAILED, entity)
+                .arg("detail", detail.as_str())
+        }
         W::PourClearanceFailed { entity, detail } => {
             on_entity(ids::SKETCH_WARNING_POUR_CLEARANCE_FAILED, entity)
                 .arg("detail", detail.as_str())
