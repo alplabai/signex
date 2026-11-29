@@ -119,24 +119,47 @@ setup (pins other than the template's stay). Filters are not saved.
 
 | Gesture | Message | Effect |
 |---|---|---|
-| Header click / Shift+click | `HeaderPressed` | `ViewSetup::click_sort`; Shift is tracked from `ModifiersChanged` in `dispatch/input.rs` |
+| Header press, release in place / Shift+release | `HeaderDragStarted` / `DragEnded`, which runs `HeaderPressed` | `ViewSetup::click_sort`; the sort runs on the release (it was on the press); Shift is tracked from `ModifiersChanged` in `dispatch/input.rs` |
+| Header drag onto another header | `HeaderDragStarted` / `HeaderDragEntered` / `DragEnded` | `ViewSetup::move_column_to`: after the header dropped on when moving right, before it when moving left; part number stays first. Saved with the setup (the order is already part of it). A release anywhere ends the drag (`window_subscriptions::table_drag_end`) |
+| Group chip drag onto another chip | `GroupDragStarted` / `GroupDragEntered` / `DragEnded` | the level takes the place of the chip dropped on (`ViewSetup::insert_group`); saved with the setup |
+| Arrow keys over the table | `NavKeyPressed` | Up / Down move the highlight over group lines and parts (a part is selected as by a click), Right opens a group or steps into it, Left closes it or steps out to its group; the body scrolls to keep it in view (`table/nav.rs`). The keys are the table's only while the pointer is over it and no text field has focus (a focused input captures its arrows, so `forwarded_key` never forwards them; `dispatch/input/components_table.rs`) |
+| The `placement_accept` key over the table | `AcceptKeyPressed` | places the highlighted part, as the row menu's Place does (#2631); on a highlighted group it opens or closes it |
 | Header right-click | `HeaderRightClicked` | header menu: sort, add to / remove from sort, group by, hide, reset width, Columns… |
 | Handle drag | `ResizeStarted` / `ResizeMoved` / `ResizeEnded` | width from the pointer's travel, 44 to 420 px; saved on release. A release anywhere, the pointer leaving the window or the window losing focus ends it (`window_subscriptions::column_resize_end`, #3236) |
 | Group line click | `GroupToggled` | open or close by path |
 | "+ Group", chip arrow, chip ✕ | `GroupAdded` / `GroupFlipped` / `GroupRemoved` | the setup's group levels |
 | Columns picker | `ColumnShown` / `ColumnMoved` / `ResetPressed` | show, hide, ↑ ↓ (a visible column swaps with the next visible one of its kind, a hidden one with the next hidden one), Reset to category default |
-| Filter popover | `RangeFilter`, `BoundPrefixPicked`, `RangeTargetPicked`, `InStockToggled` | a new range filter starts on Any prefix and a min-to-max one on Covers; a bound is the editors' joined measurement slot, its prefix menu (`unit_menu::filter_prefix_menu`, Any prefix first) opened by `RangeFilter(PrefixMenuOpened)` (#2573) |
+| Filter popover range filters | `RangeFilter`, `BoundPrefixPicked`, `RangeTargetPicked`, `InStockToggled` | a new range filter starts on Any prefix and a min-to-max one on Covers; a bound is the editors' joined measurement slot, its prefix menu (`unit_menu::filter_prefix_menu`, Any prefix first) opened by `RangeFilter(PrefixMenuOpened)` (#2573) |
 | Row press, right press, double-click | `ComponentsPanelRowPressed` / `RowRightClicked` / `ComponentsPanelPlace` | select and arm a drag, the row menu, place |
 | Hover Place (first column) | `ComponentsPanelPlace` | place |
 | Previews switch | `ComponentsPanelRowStylePicked` | thumbnail column and taller rows, saved as a preference |
 | Esc with a popover open | `PopoverDismissed` | closes the popover before anything else Esc does in the panel (`dispatch/escape.rs`) while the panel is shown (in front in the dock, or the detached window the key was typed in, #3236); not from a detached modal's window, nor while a dialog takes the Esc. A bound's open prefix menu closes first (`RangeFilter(PrefixMenuDismissed)`) |
 | Details star | `PinToggled` | pin for the part's category |
+| Filter popover text chip | `TextFilterToggled` | pick or drop one value of a text column (Manufacturer, Package, ...); a part passes a column when it holds any picked value, and every column with a chip must pass. Session-scoped like the range filters |
+| Details Datasheet button, a link under References | `DocumentOpened` | open the primary document (index 0) or the document at that index of the row, through the datasheet opener, off the update thread; drawn without a press when the part has none |
+| Details Distributor button | `DistributorOpened` | open the first distributor page of the row that is a web link (`DistributorListing::url`) in the browser; drawn without a press when there is none |
+| Details 2D / 3D switch | `FootprintViewPicked` | the footprint preview draws flat (the default) or isometric (`PreviewFootprint::isometric`) |
+| Details PLACED link | `PlacedPartOpened` | open the sheet (focus its tab, or read it off the update thread) and select the symbol there, as a search hit is revealed (`AfterOpen::Reveal`) |
 
-Not built yet (#3199): dragging a header to reorder it or onto the group
-bar, dragging group chips, the table's keyboard navigation, the text-value
-filter chips, the Datasheet and Distributor buttons, the 2D / 3D footprint
-toggle and clickable references. The header menu, the Columns picker's ↑ ↓
-and "+ Group" cover the same edits meanwhile.
+Not built yet (#3199): dragging a header onto the group bar; the header
+menu and "+ Group" cover it meanwhile.
+
+**Placed (#3283).** Under References, PLACED lists where the selected part
+is placed in the open project: the symbols stamped with the row's `row_id`
+(and its library's id) on the project's loaded sheets, grouped by sheet
+with a count, each reference a link. With no project open a muted line says
+so; with one open and none placed, another does. The index
+(`table::placed::placed_parts`) is built for the selected row only, by
+`TableCache::sync_placed` after each update, and rebuilt only when the
+selection or a loaded sheet's engine revision changes, never per frame and
+never for every row. It reads the sheets already loaded, so a project sheet
+that is not open yet is not listed.
+
+A text chip's key is `CellValue::text_chip_key` (trimmed, lower-cased; an
+empty key is the "Not set" chip), so "SOT-23" and "sot-23" are one chip. The
+text columns offered are Manufacturer and the category's text parameters; the
+part number, description, symbol and footprint names, stock, price and the
+measured and min-to-max columns are not (`table/text_values.rs`).
 
 ## Display rules
 

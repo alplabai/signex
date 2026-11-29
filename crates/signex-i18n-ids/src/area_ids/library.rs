@@ -600,6 +600,10 @@ define_ids! {
     LIBRARY_SUPPLY_MANUAL_OVER_FETCHED = "library-supply-manual-over-fetched";
     LIBRARY_SUPPLY_NONE = "library-supply-none";
     LIBRARY_SUPPLY_LIFECYCLE_FETCHED = "library-supply-lifecycle-fetched";
+    LIBRARY_DISTRIBUTOR_LINK_FIX = "library-distributor-link-fix";
+    LIBRARY_DISTRIBUTOR_NOT_OPENED = "library-distributor-not-opened";
+    LIBRARY_DISTRIBUTOR_BROWSER_FAILED = "library-distributor-browser-failed";
+    LIBRARY_DATASHEET_LINK_FIX = "library-datasheet-link-fix";
     LIBRARY_STEP_TITLE = "library-step-title";
     LIBRARY_STEP_ATTACH = "library-step-attach";
     LIBRARY_STEP_REMOVE = "library-step-remove";

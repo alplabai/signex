@@ -197,4 +197,16 @@ impl CellValue {
             },
         }
     }
+
+    /// The key a text-value filter chip matches this cell by: the text
+    /// trimmed and lower-cased, as grouping reads it; `""` for a cell with
+    /// no value (the chip "Not set"). `None` for a number, a measurement or
+    /// a range, which a text chip never matches.
+    pub fn text_chip_key(&self) -> Option<String> {
+        match self {
+            CellValue::Missing => Some(String::new()),
+            CellValue::Text(s) => Some(s.trim().to_lowercase()),
+            _ => None,
+        }
+    }
 }

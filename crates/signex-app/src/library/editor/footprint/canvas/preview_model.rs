@@ -38,9 +38,17 @@ pub struct PreviewFootprint {
     courtyard_outline: Option<Vec<(f64, f64)>>,
     courtyard_rect: Option<CourtyardRect>,
     bbox_mm: Option<(f64, f64, f64, f64)>,
+    /// The footprint as saved, for the isometric (3D) preview.
+    source: Box<Footprint>,
 }
 
 impl PreviewFootprint {
+    /// The isometric (3D) preview of the footprint: pads, courtyard and
+    /// body box (Components panel details, 2D / 3D switch).
+    pub fn isometric(&self) -> iced::Element<'_, crate::library::messages::LibraryMessage> {
+        crate::library::editor::footprint::preview3d::view(&self.source)
+    }
+
     /// Build the pad models and courtyard through the editor's own loader,
     /// so the preview cannot disagree with what the editor opens.
     pub fn build(fp: &Footprint) -> Self {
@@ -100,6 +108,7 @@ impl PreviewFootprint {
             fab_f: [fp.fab_f.as_slice(), fp.generated.assembly.as_slice()].concat(),
             fab_b: fp.fab_b.clone(),
             layer_graphics: fp.layer_graphics.clone(),
+            source: Box::new(fp.clone()),
         }
     }
 

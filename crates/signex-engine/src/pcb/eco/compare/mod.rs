@@ -178,6 +178,10 @@ pub enum Unavailable {
     Board(EcoBlock),
     /// Taking this kind of difference into the schematic is not built yet.
     SchematicLater,
+    /// A footprint mismatch: the schematic takes the board's footprint in
+    /// Assign Footprints, not as a staged direction (#2653). The dialog's
+    /// button opens it; a command refuses and names it.
+    AssignFootprints,
     /// Back Annotate has no change for a row of a kind it can carry: the
     /// footprint is not linked, or its part is gone or unread (the notes
     /// say which).
@@ -244,6 +248,7 @@ impl CompareRow {
                     Some(Unavailable::NoSchematicChange)
                 }
                 (None, _) => Some(Unavailable::SchematicLater),
+                (Some(BackKey::Footprint(_)), _) => Some(Unavailable::AssignFootprints),
                 (Some(_), Some(why)) => Some(Unavailable::Schematic(why.clone())),
                 (Some(_), None) => None,
             },

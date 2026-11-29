@@ -4,9 +4,10 @@
 //! that solve ran with, so while a row is in error the last good bake stays
 //! on show, marked. After a failed solve it reads `last_good_solve`, the
 //! last solve that succeeded, drawn dimmed (#2856). Both hosts draw the
-//! baking edges; a footprint also draws its baked pads, except in a
-//! last-good preview and while a solve is owed (#2859). Drawing:
-//! `preview_canvas`.
+//! baking edges; a footprint also draws its baked pads whenever the solve's
+//! recorded units match the table's now (#3200). A solve that is not the
+//! sketch's now is drawn greyed and tagged, or has its pads hidden when
+//! the units differ. Drawing: `preview_canvas`.
 
 use std::collections::{BTreeSet, HashMap};
 use std::f64::consts::TAU;
@@ -48,8 +49,8 @@ pub(super) enum Freshness {
 pub(super) enum PadsHidden {
     /// A parameter is in error, so their unit families cannot be read.
     UntilExpressionReads,
-    /// The solve is not the sketch's as it is now, so its numbers need not
-    /// match the table's units.
+    /// The solve is not the sketch's now and ran with other units than the
+    /// table has, so its numbers cannot be read as the table's.
     UntilSketchSolves,
 }
 
@@ -69,6 +70,10 @@ pub(super) struct BakePreview {
     /// The sketch does not solve now: this is the last solve that did,
     /// drawn dimmed with a caption (#2856).
     pub(super) is_unsolved: bool,
+    /// An edit since this solve owes another that has not landed: its pads
+    /// and dimension values are drawn greyed with an "older solve" tag
+    /// (#3200).
+    pub(super) is_older_solve: bool,
 }
 
 /// A baked pad as drawn.
@@ -147,17 +152,18 @@ impl BakePreview {
         // `solve.params` holds bare canonical numbers, and the pad bake takes
         // each parameter's unit family from the sketch's table, which reads
         // none while a row fails: an angle would be read as a length. So a
-        // last-good preview hides the pads rather than draw them wrong.
-        // Gate on the same resolver the bake takes the units from. A solve
-        // that is not the sketch's now pairs its numbers with today's units
-        // the same way, so it hides them too.
-        let units_unread =
-            signex_sketch::parameter::resolve_quantities(&sketch.parameters).is_err();
+        // failing table hides the pads rather than draw them wrong. A solve
+        // that is not the sketch's now is paired with today's units the same
+        // way, so it draws its pads only when the units it recorded are the
+        // table's now (#3200).
+        let families = signex_sketch::parameter::parameter_families(&sketch.parameters);
+        let units_unread = families.is_err();
+        let units_match = families.is_ok_and(|now| now == solve.param_units);
         let pads_hidden = if !has_pads {
             None
         } else if units_unread || !failing.is_empty() {
             Some(PadsHidden::UntilExpressionReads)
-        } else if freshness != Freshness::Current {
+        } else if freshness != Freshness::Current && !units_match {
             Some(PadsHidden::UntilSketchSolves)
         } else {
             None
@@ -177,6 +183,7 @@ impl BakePreview {
             dimensions: driving_dimensions(sketch, solve, &at, failing),
             is_last_good: !failing.is_empty(),
             is_unsolved: freshness == Freshness::LastGood,
+            is_older_solve: freshness == Freshness::Owed,
         }
     }
 
