@@ -90,6 +90,7 @@ compile_rich_note
 copy
 copy_attributes_or_add_vertex
 copy_board_3d_screenshot
+copy_project_path
 copy_stock_to_library
 create_rooms_from_sheets
 create_sheet_from_sheet_symbol
@@ -214,6 +215,7 @@ list_documents
 list_image_assets
 list_snippets
 list_templates
+locate_project
 lock_board_items
 manage_workspace_layouts
 mark_notebook_attachment_valid
@@ -419,6 +421,7 @@ remove_board_panel
 remove_from_union
 remove_last_vertex
 remove_length_group
+remove_recent_project
 remove_teardrops
 rename_net_class
 repair_pin_junctions
@@ -538,6 +541,7 @@ show_gerber_open_menu
 show_image_in_folder
 show_layer_group
 show_layer_set
+show_project_in_folder
 show_used_layers_only
 smart_paste
 snap_board_origin_to_corner

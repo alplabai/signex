@@ -1057,7 +1057,9 @@ impl Signex {
             mount_task,
             tour_boot,
             app.check_pinned_projects(),
+            app.check_recent_projects(),
             app.load_project_thumbnails(),
+            app.prune_project_thumbnails(),
         ]);
         // The panel context above was seeded with Signex tokens; point it at the
         // saved theme before the first frame, so a Graphite first launch does not

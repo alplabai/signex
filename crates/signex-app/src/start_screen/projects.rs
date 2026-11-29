@@ -3,11 +3,14 @@
 //! [`super::MAX_START_RECENT`], with "Show all" when there are more). A row
 //! is the project's thumbnail tile, its name and path, when it was last
 //! opened and, on Home, Pin / Unpin on hover. Each row opens its project
-//! and opens a menu on right-click; a pinned project missing on disk says
-//! so and keeps Remove in view. Recent Projects is hidden when every recent
-//! project is pinned.
+//! and opens a menu on right-click; a project missing on disk says so and
+//! keeps its removing action in view (Remove for a pin, Remove from Recent
+//! for a recent project, #2696). Recent Projects is hidden when every recent
+//! project is pinned. On the Projects page a row also shows its sheet and
+//! board counts (#2696).
 
-use std::path::Path;
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Path, PathBuf};
 
 use chrono::{DateTime, TimeZone, Utc};
 use iced::widget::{column, container, hover, mouse_area, row};
@@ -20,7 +23,10 @@ use super::kit::{
     GLYPH_THEME, Look, Size, action_button, empty_state, icon, list_card, mono, pill,
     reserved_button, section_header_with, weighted,
 };
-use super::{ProjectSections, StartPage, StartScreenMsg, message, recent_label, recent_message};
+use super::{
+    ProjectCounts, ProjectSections, StartPage, StartScreenMsg, counts_label, is_project_missing,
+    message, recent_label, recent_message,
+};
 use crate::app::Message;
 use crate::pinned_projects::PinnedProjects;
 use crate::project_thumbnail::ProjectThumbnails;
@@ -36,27 +42,38 @@ const SP: Spacing = Spacing::DEFAULT;
 const ROW_PAD: [f32; 2] = [SP.m, SP.l];
 /// Width of the last-opened column (84 px at the default size).
 pub(super) const WHEN_W: f32 = TS.body * 7.0;
+/// Width of the Projects page's counts column (120 px at the default size),
+/// room for "12 sheets · 1 board" in the caption size.
+pub(super) const COUNTS_W: f32 = TS.body * 10.0;
 
-/// Which list a row is in, and for a pinned row whether it is missing.
+/// Which list a row is in, and whether its project is missing on disk.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum RowKind {
-    Recent,
+    Recent { missing: bool },
     Pinned { missing: bool },
 }
 
 impl RowKind {
-    pub(super) fn of(path: &Path, pinned: &PinnedProjects) -> Self {
+    /// `missing_recent`: the recent projects found missing on disk.
+    pub(super) fn of(
+        path: &Path,
+        pinned: &PinnedProjects,
+        missing_recent: &BTreeSet<PathBuf>,
+    ) -> Self {
+        let missing = is_project_missing(path, pinned, missing_recent);
         if pinned.contains(path) {
-            Self::Pinned {
-                missing: pinned.is_missing(path),
-            }
+            Self::Pinned { missing }
         } else {
-            Self::Recent
+            Self::Recent { missing }
         }
     }
 
     fn is_missing(self) -> bool {
-        self == Self::Pinned { missing: true }
+        matches!(self, Self::Recent { missing: true } | Self::Pinned { missing: true })
+    }
+
+    fn is_recent(self) -> bool {
+        matches!(self, Self::Recent { .. })
     }
 }
 
@@ -68,6 +85,10 @@ pub(super) struct Rows<'a> {
     pub recent: &'a RecentProjects,
     pub thumbnails: &'a ProjectThumbnails,
     pub now: DateTime<Utc>,
+    /// The sheet and board counts, on the Projects page only (#2696).
+    pub counts: Option<&'a BTreeMap<PathBuf, Option<ProjectCounts>>>,
+    /// The recent projects found missing on disk (#2696).
+    pub missing_recent: &'a BTreeSet<PathBuf>,
 }
 
 /// When a project was last opened, as its row shows it: "today 09:12",
@@ -89,16 +110,46 @@ where
     let Some(at) = opened_at.and_then(|secs| DateTime::<Utc>::from_timestamp(secs, 0)) else {
         return t!(i18n, ids::START_OPENED_UNKNOWN);
     };
+    day_label_in(i18n, &OPENED_WORDS, at, now, zone)
+}
+
+/// The words of a day column: today with the time, yesterday, or the date.
+pub(super) struct DayWords {
+    pub today: MessageId,
+    pub yesterday: MessageId,
+    pub date: MessageId,
+}
+
+/// A project row's last-opened column.
+const OPENED_WORDS: DayWords = DayWords {
+    today: ids::START_OPENED_TODAY,
+    yesterday: ids::START_OPENED_YESTERDAY,
+    date: ids::START_OPENED_DATE,
+};
+
+/// `at` read against `now` on the clock of `zone`, in `words`: today with
+/// the wall clock to the minute, yesterday, or an earlier day in the
+/// locale's medium date.
+pub(super) fn day_label_in<Z: TimeZone>(
+    i18n: &I18n,
+    words: &DayWords,
+    at: DateTime<Utc>,
+    now: DateTime<Utc>,
+    zone: &Z,
+) -> Localized
+where
+    Z::Offset: std::fmt::Display,
+{
     let local = at.with_timezone(zone);
     let today = now.with_timezone(zone).date_naive();
     let day = local.date_naive();
     if day == today {
         // The wall clock as the Messages panel shows it, to the minute.
-        t!(i18n, ids::START_OPENED_TODAY, "time" => local.format("%H:%M").to_string())
+        t!(i18n, words.today, "time" => local.format("%H:%M").to_string())
     } else if today.pred_opt() == Some(day) {
-        t!(i18n, ids::START_OPENED_YESTERDAY)
+        t!(i18n, words.yesterday)
     } else {
-        t!(i18n, ids::START_OPENED_DATE, "date" => i18n.date(at, DateLength::Medium))
+        t!(i18n, words.date, "date" => i18n.date(at, DateLength::Medium))
     }
 }
 
@@ -123,7 +174,14 @@ pub(super) fn home_sections<'a>(
         let list = sections
             .pinned
             .iter()
-            .map(|path| project_row(rows, path, RowKind::of(path, pinned), true))
+            .map(|path| {
+                project_row(
+                    rows,
+                    path,
+                    RowKind::of(path, pinned, rows.missing_recent),
+                    true,
+                )
+            })
             .collect();
         out.push(list_card(tokens, list));
     }
@@ -159,7 +217,14 @@ pub(super) fn home_sections<'a>(
         let list = sections
             .recent
             .iter()
-            .map(|path| project_row(rows, path, RowKind::Recent, true))
+            .map(|path| {
+                project_row(
+                    rows,
+                    path,
+                    RowKind::of(path, pinned, rows.missing_recent),
+                    true,
+                )
+            })
             .collect();
         out.push(list_card(tokens, list));
     }
@@ -198,7 +263,7 @@ pub(super) fn no_match<'a>(
 }
 
 /// One project row. `hover_action` adds Pin / Unpin on hover (Home); a
-/// missing pinned project always shows Remove.
+/// project missing on disk always shows its removing action.
 pub(super) fn project_row<'a>(
     rows: Rows<'a>,
     path: &Path,
@@ -233,9 +298,13 @@ pub(super) fn project_row<'a>(
         .wrapping(iced::widget::text::Wrapping::None)
         .width(WHEN_W)
         .align_x(iced::alignment::Horizontal::Right);
-    let mut entry = row![tile, details.boxed(), when.boxed()]
+    let mut entry = row![tile, details.boxed()]
         .spacing(SP.l)
         .align_y(Alignment::Center);
+    if let Some(counts) = rows.counts {
+        entry = entry.push(counts_cell(i18n, counts, path, missing, ink4));
+    }
+    entry = entry.push(when.boxed());
     let (label, glyph, event) = row_action(kind, path);
     let look = (Look::Outline, Size::Small);
     // A missing project keeps Remove in view; the inner button takes the
@@ -257,7 +326,7 @@ pub(super) fn project_row<'a>(
             look,
             glyph.clone(),
             t!(i18n, label),
-            (kind == RowKind::Recent).then_some(ink4),
+            kind.is_recent().then_some(ink4),
         ));
         Some(action_button(
             tokens,
@@ -270,7 +339,7 @@ pub(super) fn project_row<'a>(
         None
     };
     let open = match kind {
-        RowKind::Recent => recent_message(path),
+        RowKind::Recent { .. } => recent_message(path),
         RowKind::Pinned { .. } => message(StartScreenMsg::PinnedProjectClicked(path.to_path_buf())),
     };
     let hover_fill = hover_overlay(tokens);
@@ -301,6 +370,30 @@ pub(super) fn project_row<'a>(
         .align_x(iced::alignment::Horizontal::Right)
         .align_y(iced::alignment::Vertical::Center);
     hover(base, action).boxed()
+}
+
+/// The Projects page's counts column: "6 sheets · 1 board"; "—" for a
+/// project missing on disk or whose file could not be read; empty while the
+/// read runs.
+fn counts_cell<'a>(
+    i18n: &I18n,
+    counts: &BTreeMap<PathBuf, Option<ProjectCounts>>,
+    path: &Path,
+    missing: bool,
+    ink: iced::Color,
+) -> Element<'a, Message> {
+    let label = match (missing, counts.get(path)) {
+        (true, _) | (false, Some(None)) => t!(i18n, ids::START_OPENED_UNKNOWN).into_string(),
+        (false, Some(Some(read))) => counts_label(i18n, *read),
+        (false, None) => String::new(),
+    };
+    text(UserText::new(label))
+        .size(TS.caption)
+        .color(ink)
+        .wrapping(iced::widget::text::Wrapping::None)
+        .width(COUNTS_W)
+        .align_x(iced::alignment::Horizontal::Right)
+        .boxed()
 }
 
 /// The name on one line (an ellipsis when long), the pin mark of a pinned
@@ -335,7 +428,7 @@ fn name_line<'a>(
             t!(i18n, ids::START_PROJECT_MISSING),
             PillTone::Err,
         ));
-    } else if kind != RowKind::Recent {
+    } else if !kind.is_recent() {
         line = line.push(icon(
             crate::icons::icon_start_pin(GLYPH_THEME),
             TS.body,
@@ -353,7 +446,14 @@ fn row_action(
     let path = path.to_path_buf();
     let pin = Some(crate::icons::icon_start_pin(GLYPH_THEME));
     match kind {
-        RowKind::Recent => (ids::START_PIN, pin, StartScreenMsg::ProjectPinned(path)),
+        RowKind::Recent { missing: false } => {
+            (ids::START_PIN, pin, StartScreenMsg::ProjectPinned(path))
+        }
+        RowKind::Recent { missing: true } => (
+            ids::START_REMOVE_FROM_RECENT,
+            None,
+            StartScreenMsg::RemoveFromRecentClicked(path),
+        ),
         RowKind::Pinned { missing: false } => {
             (ids::START_UNPIN, pin, StartScreenMsg::ProjectUnpinned(path))
         }

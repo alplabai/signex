@@ -515,6 +515,10 @@ define_ids! {
         CMD_RELINK_IMAGE = "cmd-relink-image";
         CMD_SHOW_IMAGE_IN_FOLDER = "cmd-show-image-in-folder";
         CMD_LIST_IMAGE_ASSETS = "cmd-list-image-assets";
+        CMD_SHOW_PROJECT_IN_FOLDER = "cmd-show-project-in-folder";
+        CMD_COPY_PROJECT_PATH = "cmd-copy-project-path";
+        CMD_REMOVE_RECENT_PROJECT = "cmd-remove-recent-project";
+        CMD_LOCATE_PROJECT = "cmd-locate-project";
         CMD_SET_NET_TIE = "cmd-set-net-tie";
         CMD_MENU_PLACE_COMPONENT = "cmd-menu-place-component";
         CMD_RUN_DRC = "cmd-run-drc";

@@ -233,6 +233,14 @@ pub(crate) fn needs_operands_reason(command: &AppCommandId) -> Option<&'static s
             "`new_library` needs the operands `document` and `path` — \
              use Add New to Project ▸ Component Library in the project tree",
         ),
+        // #2696: a person right-clicks the project's row on the Start screen.
+        "show_project_in_folder"
+        | "copy_project_path"
+        | "remove_recent_project"
+        | "locate_project" => Some(
+            "this command needs the operand `path` — \
+             right-click the project's row on the Start screen",
+        ),
         "rules_add" | "rules_set" | "rules_remove" | "rules_enable" | "rules_matrix_set"
         | "rules_set_create" | "rules_set_edit" | "rules_set_apply" | "rules_preset_apply" => Some(
             "the `rules_*` edits need their operands — \

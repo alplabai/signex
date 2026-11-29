@@ -69,13 +69,30 @@ impl Signex {
                 );
                 iced::Task::none()
             }
+            StartScreenMsg::RecentChecked(Ok(missing)) => {
+                // Only what is still listed: the list may have changed while
+                // the check ran.
+                let recent = self.ui_state.recent_projects.entries();
+                self.ui_state.start_screen.missing_recent = missing
+                    .into_iter()
+                    .filter(|path| recent.contains(path))
+                    .collect();
+                iced::Task::none()
+            }
+            StartScreenMsg::RecentChecked(Err(reason)) => {
+                crate::diagnostics::log_warning(
+                    t!(self.ui_state.i18n, ids::START_RECENT_CHECK_FAILED, "reason" => reason)
+                        .into_string(),
+                );
+                iced::Task::none()
+            }
             StartScreenMsg::PageSelected(page) => {
                 self.interaction_state.start_row_menu = None;
                 self.ui_state.start_screen.page = page;
-                if page == StartPage::Libraries {
-                    self.read_start_library_vcs()
-                } else {
-                    iced::Task::none()
+                match page {
+                    StartPage::Libraries => self.read_start_library_vcs(),
+                    StartPage::Projects => self.read_project_counts(),
+                    StartPage::Home => iced::Task::none(),
                 }
             }
             StartScreenMsg::ProjectFilterChanged(filter) => {
@@ -114,6 +131,29 @@ impl Signex {
                 self.finish_global_library_unregister(result);
                 iced::Task::none()
             }
+            StartScreenMsg::ShowInFolderClicked(path) => self.show_project_in_folder(path),
+            StartScreenMsg::FolderShown { path, result } => {
+                self.finish_folder_shown(&path, result);
+                iced::Task::none()
+            }
+            StartScreenMsg::CopyPathClicked(path) => self.copy_project_path(&path),
+            StartScreenMsg::RemoveFromRecentClicked(path) => self.remove_recent_project(&path),
+            StartScreenMsg::LocateClicked(path) => self.locate_project(path, None),
+            StartScreenMsg::ProjectLocated { old, located } => {
+                self.finish_project_located(old, located)
+            }
+            StartScreenMsg::LocateCheckFailed { picked, reason } => {
+                self.finish_locate_check_failed(&picked, reason);
+                iced::Task::none()
+            }
+            StartScreenMsg::ProjectCountsRead { generation, result } => {
+                self.finish_project_counts_read(generation, result);
+                iced::Task::none()
+            }
+            StartScreenMsg::RecentDocumentsRead { project, result } => {
+                self.finish_recent_documents_read(project, result);
+                iced::Task::none()
+            }
             StartScreenMsg::FilterCleared => {
                 let state = &mut self.ui_state.start_screen;
                 match state.page {
@@ -139,6 +179,22 @@ impl Signex {
                 crate::pinned_projects::missing_files(paths)
             }),
             |result| crate::start_screen::message(StartScreenMsg::PinsChecked(result)),
+        )
+    }
+
+    /// Check which recent projects are missing on disk on a blocking worker,
+    /// as the pins are checked (#2696); the answer comes back as
+    /// [`StartScreenMsg::RecentChecked`]. Boot runs it once.
+    pub fn check_recent_projects(&self) -> iced::Task<Message> {
+        let paths = self.ui_state.recent_projects.entries().to_vec();
+        if paths.is_empty() {
+            return iced::Task::none();
+        }
+        iced::Task::perform(
+            crate::app::path_op_jobs::run_blocking(move || {
+                crate::pinned_projects::missing_files(paths)
+            }),
+            |result| crate::start_screen::message(StartScreenMsg::RecentChecked(result)),
         )
     }
 
@@ -221,12 +277,14 @@ impl Signex {
     }
 
     /// The `Task` that writes the pinned list to `prefs.json` off the UI
-    /// thread, as the recent list is written (#1351).
+    /// thread, as the recent list is written (#1351), and prunes the
+    /// previews of the projects no longer listed (#2694).
     fn persist_pinned_projects(&self) -> iced::Task<Message> {
         let entries: Vec<_> = self.ui_state.pinned_projects.entries().to_vec();
-        crate::fonts::background_pref_write("pinned_projects", move || {
+        let write = crate::fonts::background_pref_write("pinned_projects", move || {
             crate::fonts::write_pinned_projects(&entries)
-        })
+        });
+        iced::Task::batch([write, self.prune_project_thumbnails()])
     }
 }
 

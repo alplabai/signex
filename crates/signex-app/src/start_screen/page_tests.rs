@@ -108,7 +108,7 @@ fn the_projects_page_filters_by_text_and_scope() {
     pinned.pin(&PathBuf::from("/archive/gone.snxprj"));
     pinned.set_missing(&PathBuf::from("/archive/gone.snxprj"), true);
     let listed = |filter: &str, scope| -> Vec<PathBuf> {
-        project_listing(&i18n, &recent, &pinned, filter, scope)
+        project_listing(&i18n, &recent, &pinned, &BTreeSet::new(), filter, scope)
             .into_iter()
             .map(|p| p.path)
             .collect()
@@ -133,8 +133,40 @@ fn the_projects_page_filters_by_text_and_scope() {
         [PathBuf::from("/archive/gone.snxprj")]
     );
     assert!(listed("dcdc", ProjectScope::Pinned).is_empty());
-    let counts = projects_page::scope_counts(&recent, &pinned);
+    let counts = projects_page::scope_counts(&recent, &pinned, &BTreeSet::new());
     assert_eq!((counts.all, counts.pinned, counts.missing), (4, 2, 1));
+}
+
+/// #2696: a recent project found missing on disk is listed as missing too,
+/// so the Missing switch shows it beside the missing pins.
+#[test]
+fn a_recent_project_found_missing_is_on_the_missing_switch() {
+    let i18n = I18n::en_us();
+    let recent = [
+        PathBuf::from("/work/hw/here/here.snxprj"),
+        PathBuf::from("/work/hw/moved/moved.snxprj"),
+    ];
+    let mut pinned = PinnedProjects::default();
+    pinned.pin(&PathBuf::from("/archive/gone.snxprj"));
+    pinned.set_missing(&PathBuf::from("/archive/gone.snxprj"), true);
+    let missing_recent = BTreeSet::from([recent[1].clone()]);
+    let listed: Vec<PathBuf> = project_listing(
+        &i18n,
+        &recent,
+        &pinned,
+        &missing_recent,
+        "",
+        ProjectScope::Missing,
+    )
+    .into_iter()
+    .map(|p| p.path)
+    .collect();
+    assert_eq!(
+        listed,
+        [PathBuf::from("/archive/gone.snxprj"), recent[1].clone()]
+    );
+    let counts = projects_page::scope_counts(&recent, &pinned, &missing_recent);
+    assert_eq!((counts.all, counts.pinned, counts.missing), (3, 1, 2));
 }
 
 /// Mockup row 1: the Projects page draws its switch with the counts, lists every

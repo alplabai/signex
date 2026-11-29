@@ -1070,6 +1070,34 @@ These library dialog actions are not commands here, each for its reason:
 - Broken Binding's Remove row deletes a library row: a library row write,
   #2944's `library_remove_row`.
 
+## Start screen projects
+
+The Start screen project row menu's actions (mockup row 3, #2696). `path`
+is a recent or pinned project as the lists spell it; any other path is
+refused.
+
+```text
+show_project_in_folder path=<.snxprj>
+copy_project_path path=<.snxprj>
+remove_recent_project path=<.snxprj>
+locate_project path=<.snxprj> [located=<.snxprj>]
+```
+
+- `show_project_in_folder` answers `{"path", "folder", "shown"}`; in a
+  window the file manager shows the file, a headless run launches nothing.
+- `copy_project_path` puts the path on the clipboard and answers
+  `{"path", "copied"}`.
+- `remove_recent_project` takes the project off the recent list (a pin
+  stays) and answers `{"path", "removed"}`. The project must be on the
+  recent list. It needs `save`: the list is saved in the preferences.
+- `locate_project` points the project, in place, at the `.snxprj` it moved
+  to, in the pinned and recent lists, as a renamed project's entries
+  follow it. The file is checked off the UI thread, so the command answers
+  `{"path", "located", "started"}` and the lists change before the next
+  command of a headless run; a file that is not a project on disk changes
+  nothing and is said in Messages. Without `located` a window asks for the
+  file; a headless run is refused. It needs `save`.
+
 ## Curve drawings
 
 `draw_ellipse center=x,y radius_x=.. radius_y=..`,

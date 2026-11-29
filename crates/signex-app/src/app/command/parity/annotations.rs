@@ -630,6 +630,19 @@ pub(super) const ANNOTATIONS: &[(&[&str], Form, &[Input])] = &[
     // The live keyboard profiles (`ui_state.keymap_profiles`, the saved
     // `keyboard_shortcuts.toml`) and the installed extensions' commands (#2495).
     (&["keymap_assign", "keymap_clear"], Operand, &[Settings]),
+    // #2696: the project must be on the recent or pinned list
+    // (`ui_state.recent_projects`, `ui_state.pinned_projects`, saved in the
+    // prefs).
+    (
+        &[
+            "show_project_in_folder",
+            "copy_project_path",
+            "remove_recent_project",
+            "locate_project",
+        ],
+        Operand,
+        &[Settings],
+    ),
     (&["set_selection_filters"], Operand, &[]),
     (
         &[
