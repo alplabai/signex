@@ -247,6 +247,9 @@ mod back_annotate;
 // #2462: Compare Board with Schematic.
 #[path = "regression/compare_board.rs"]
 mod compare_board;
+// #2691: Compare Board with Schematic takes board changes into the schematic.
+#[path = "regression/compare_board_take.rs"]
+mod compare_board_take;
 
 #[path = "regression/dock_layout_persist.rs"]
 mod dock_layout_persist;

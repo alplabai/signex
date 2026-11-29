@@ -2732,10 +2732,11 @@ signex-cli run demo.snxprj --keep-going < compare.jsonl
    {"id": "5f0c2a9e41d7b3c8", "kind": "extra_on_board",
     "object": {"designator": "TP3"}, "label": "TP3",
     "schematic": null, "board": {"value": "TestPoint", "footprint": "TP_1mm"},
-    "fixes": [{"direction": "update_pcb", "action": "remove_from_board"}],
-    "blocked": [{"direction": "update_schematic",
-      "reason": "taking this difference into the schematic is not built yet"}],
+    "fixes": [{"direction": "update_pcb", "action": "remove_from_board"},
+      {"direction": "update_schematic", "action": "add_to_schematic"}],
+    "blocked": [],
     "default": "skip", "waits": false, "removes_from_board": true,
+    "removes_from_schematic": false,
     "board_item": "<footprint uuid>", "schematic_part": null,
     "schematic_net": null, "board_net": null},
    {"id": "...", "kind": "value_change", "object": {"designator": "R1"},
@@ -2764,10 +2765,19 @@ signex-cli run demo.snxprj --keep-going < compare.jsonl
   (`add_to_board`, `link_footprint`, `remove_from_board`, `add_net`,
   `remove_net`, `rename_net`, `move_pin`, `connect_pin`, `disconnect_pin`,
   `swap_footprint`, `take_board_footprint`, `set_value`, `take_board_value`,
-  `set_designator`, `take_board_designator`); `blocked` the directions it
-  does not, with the reason in the dialog's words. `default` is the
-  dialog's starting choice; `waits` is true for a row whose change needs a
-  row that starts skipped.
+  `set_designator`, `take_board_designator`, `add_to_schematic`,
+  `remove_from_schematic`); `blocked` the directions it does not, with the
+  reason in the dialog's words. Update schematic on a Missing on board,
+  Extra on board or pin row (#2691) adds the board-only part off the page
+  (on the root sheet, or the placement its footprint's link names), removes
+  the part the board lacks, or moves the pin
+  to the board's net (`move_pin`, `connect_pin`, `disconnect_pin` then name
+  what happens to the schematic pin); a link row and a net-table row
+  (`add_net`, `remove_net`, `rename_net`) have none, as the pin rows carry
+  their change. `default` is the dialog's starting choice, never an Update
+  schematic of those rows; `waits` is true for a row whose change needs a
+  row that starts skipped. `removes_from_schematic` is true for a row whose
+  Update schematic deletes a part.
 - `board_item` (a footprint uuid), `schematic_part` (`sheet` as the
   placement path, `symbol` uuid), `schematic_net` and `board_net` say where
   the difference is on each side.
@@ -2777,11 +2787,13 @@ signex-cli run demo.snxprj --keep-going < compare.jsonl
 rows named: each id in `to_board` takes Update PCB, each in `to_schematic`
 Update schematic, and every other row is skipped. The PCB side is one
 labelled board undo step ("Compare Board with Schematic") and the schematic
-side one Back Annotate undo group, as from the dialog; Messages gets the
-dialog's line. Naming a deletion in `to_board` is its confirmation. It is
-refused, with nothing applied, when no id is named, an id is unknown or
-named twice, a direction is one the row does not allow (Update schematic for
-a board-only part or a net row is not built yet, #2691), a row named
+side (values, designators, parts added or removed, pins moved) one undo
+group across its sheets, as from the dialog; Messages gets the dialog's
+line. Naming a deletion in `to_board` or `to_schematic` is its
+confirmation. It is refused, with nothing applied, when no id is named, an
+id is unknown or named twice, a direction is one the row does not allow
+(its `blocked` reason, for example a pin whose wire also connects other
+pins), a row named
 `to_board` needs a row that is not named, the board is not at
 `expect_revision` (the `revision` the check answered), the board or a sheet
 the read used changed since, a closed sheet changed on disk, or the board is
@@ -2793,12 +2805,15 @@ check again. Capability `edit`; it cannot be one of the edits of an
 ```json
 {"board": "/abs/demo.snxpcb", "read_at": 12, "revision": 13,
  "to_board": ["<id>"], "to_schematic": ["<id>"], "removed_from_board": [],
+ "removed_from_schematic": [],
  "board_changes": 1, "schematic_changes": 1, "sheets": 1}
 ```
 
 `board_changes` and `schematic_changes` count the change list rows applied
 each way (a row of the report can carry more than one), `sheets` the sheets
 the schematic side changed, `revision` the board's revision after it.
+`removed_from_schematic` lists the rows whose part was deleted from the
+schematic.
 
 ## Board status
 
