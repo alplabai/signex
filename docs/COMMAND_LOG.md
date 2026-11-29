@@ -75,8 +75,11 @@ in the detail pane: where a part was placed, how many edits ran
 `designator`, `unit`, `at`, `path`, `edits` and `summary` fields that hold a
 word, a number or a point, as `name=value`, and those of each entry of an
 `apply_edits` answer's `results`, entries apart by `;`. An answer with none
-of them, and a command with no answer (a plain GUI command), prints no line.
-The search field matches the line too.
+of them, and a command with no answer, prints no line. For now only agent
+and command-line rows have an answer to read: a command run from the window
+answers with no data (a query is refused there, #2172), so it prints none;
+result lines for window commands are follow-up #3290. The search field
+matches the line too.
 
 ## Undone rows
 
