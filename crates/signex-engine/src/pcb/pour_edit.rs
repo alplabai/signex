@@ -92,7 +92,13 @@ fn rewrite(
         };
         replaced.push(BoardItem::Zone(reshaped(zone, zone.uuid, first)));
         for shape in shapes {
-            added.push(BoardItem::Zone(reshaped(zone, new_id(), shape)));
+            // A new piece is the user's pour, not the Net Blanket's
+            // (#2664): only the piece that keeps the uuid follows it.
+            let piece = Zone {
+                blanket: None,
+                ..reshaped(zone, new_id(), shape)
+            };
+            added.push(BoardItem::Zone(piece));
         }
     }
     let mut commands = Vec::new();

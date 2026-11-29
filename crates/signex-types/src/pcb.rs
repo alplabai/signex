@@ -553,8 +553,13 @@ pub struct Zone {
     #[serde(default, skip_serializing_if = "is_zero")]
     pub hatch_gap: f64,
     /// The Net Blanket Update PCB made this pour from (#2664). Not written
-    /// when `None`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    /// when `None`; a value this build cannot read is `None` here and kept
+    /// as a foreign key.
+    #[serde(
+        default,
+        deserialize_with = "crate::zone_blanket::lenient",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub blanket: Option<crate::zone_blanket::BlanketPourLink>,
     /// A locked area refuses a move, a delete and an edit until it is
     /// unlocked (#2582); a Repour still fills it. Not written when off.

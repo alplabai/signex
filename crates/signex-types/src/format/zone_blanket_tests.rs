@@ -131,10 +131,40 @@ fn an_older_build_opens_a_blanket_pour_board_read_only() {
     assert!(!SnxPcb::parse(&text).unwrap().is_from_newer_minor());
 }
 
+/// A `blanket` value this build cannot read leaves the pour a plain one and
+/// the board open; the value is kept and written back unchanged.
 #[test]
-fn a_malformed_blanket_link_is_a_load_error() {
+fn a_malformed_blanket_link_is_kept_as_a_foreign_value_and_the_board_opens() {
+    let mut board = empty_board();
+    board.zones = vec![pour(1, Some(link())), pour(2, None)];
+    let text = save(&board).replace(&link().to_string(), "not-a-link");
+    let loaded = SnxPcb::parse(&text).expect("the board opens").board;
+    assert_eq!(loaded.zones.len(), 2);
+    assert!(!loaded.zones[0].is_blanket_pour(), "read as no link");
+    assert!(loaded.zones[0].unknown.contains_key("blanket"));
+    assert!(!loaded.zones[1].unknown.contains_key("blanket"));
+    let resaved = SnxPcb::new(loaded).write_string().unwrap();
+    assert_eq!(
+        resaved.matches("blanket = \"not-a-link\"").count(),
+        1,
+        "{resaved}"
+    );
+}
+
+/// A newer minor that writes a wider link form opens read-only here, its
+/// pour a plain one, instead of failing to load.
+#[test]
+fn a_newer_minors_link_form_opens_read_only_and_keeps_its_value() {
     let mut board = empty_board();
     board.zones = vec![pour(1, Some(link()))];
-    let text = save(&board).replace(&link().to_string(), "not-a-link");
-    assert!(SnxPcb::parse(&text).is_err());
+    let wider = format!("{}@channel-2", link());
+    let text = save(&board).replace(&link().to_string(), &wider).replacen(
+        SNXPCB_FORMAT_V1_15,
+        "snxpcb/1.16",
+        1,
+    );
+    let file = SnxPcb::parse(&text).expect("a newer minor opens");
+    assert!(file.is_from_newer_minor(), "read-only");
+    assert!(!file.board.zones[0].is_blanket_pour());
+    assert!(file.board.zones[0].unknown.contains_key("blanket"));
 }

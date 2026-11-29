@@ -56,6 +56,27 @@ impl TryFrom<String> for BlanketPourLink {
     }
 }
 
+/// Read a zone's `blanket` key, a value this build cannot read as `None`:
+/// a malformed link, or one a later build writes in a wider form, leaves the
+/// pour a plain one here instead of failing the board's load. The `.snxpcb`
+/// reader keeps that value in the zone's foreign keys
+/// (`format::foreign_blanket`), so a save writes it back.
+pub(crate) fn lenient<'de, D>(deserializer: D) -> Result<Option<BlanketPourLink>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Stored {
+        Text(String),
+        Other(serde::de::IgnoredAny),
+    }
+    Ok(match Option::<Stored>::deserialize(deserializer)? {
+        Some(Stored::Text(text)) => BlanketPourLink::parse(&text),
+        Some(Stored::Other(_)) | None => None,
+    })
+}
+
 impl Zone {
     /// Whether Update PCB made this pour from a Net Blanket.
     pub fn is_blanket_pour(&self) -> bool {

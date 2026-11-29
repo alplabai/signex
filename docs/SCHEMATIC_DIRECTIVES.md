@@ -314,6 +314,11 @@ on a net the same update adds gets that net's number:
 - **Remove**: a pour that names a blanket which no longer asks for it (the
   blanket is gone, its net is set to None, or the layer was unticked). A pour
   from a blanket on a sheet that could not be read is kept.
+- A Change or Remove row on a locked pour (#2582) is blocked ("Pour
+  locked"): it is never ticked or applied, and the other rows still run.
+  The board clipboard carries no pour, and a piece sliced off a blanket
+  pour is a plain pour; only the piece that keeps the original uuid follows
+  the blanket.
 
 The layers are board layer tokens; a token that is not copper asks for
 nothing. When two blankets ask for the same net on the same layer, the

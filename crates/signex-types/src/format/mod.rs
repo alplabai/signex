@@ -30,6 +30,7 @@ mod drawn_copper;
 mod error;
 mod extras;
 mod finite_toml;
+mod foreign_blanket;
 mod header_id;
 mod image_rows;
 mod length_groups;
@@ -916,6 +917,7 @@ impl SnxPcb {
 
         // Reconstitute zones from `[[zones]]` array.
         let mut zones = raw.zones.unwrap_or_default();
+        foreign_blanket::keep_unread_links(input, &mut zones);
         zones.extend(pour_cutouts::read(raw.pour_cutouts));
 
         // Stackup → layers list (rebuild LayerDef with synthetic ids).
