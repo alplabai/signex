@@ -294,6 +294,7 @@ impl Signex {
                 has_file: crate::tab_bar::tab_file_path(tab).is_some(),
                 in_project: self.project_tree_key_of_file(&tab.path).is_some(),
                 close_shortcut: &close_shortcut,
+                pin: tab.kind.as_project().map(|_| self.is_pinned_tab(tab)),
             },
         );
         let panel_ctx = &self.document_view.panel_ctx;
@@ -312,7 +313,18 @@ impl Signex {
         let ui = &self.ui_state;
         let document = &self.document_state;
         let document_view = &self.document_view;
-        let overflow_open = ui.main_window_id == Some(window_id) && ui.tab_overflow_menu_open;
+        let is_main = ui.main_window_id == Some(window_id);
+        let overflow_open = is_main && ui.tab_overflow_menu_open;
+        // Find a tab (mockup row 5): the main strip only, once it holds two
+        // tabs, or while a filter is on so it can be cleared.
+        let query = ui.tab_find.query.as_str();
+        let main_strip_tabs = document
+            .tabs
+            .iter()
+            .filter(|tab| tab.kind.is_document_page() || !self.tab_is_undocked(&tab.path))
+            .count();
+        let shows_find = is_main && (main_strip_tabs >= 2 || !query.is_empty());
+        let find_query = shows_find.then_some(query);
         crate::tab_bar::TabMarks {
             dirty_paths,
             read_only_paths,
@@ -327,6 +339,10 @@ impl Signex {
             theme_id: ui.effective_theme_id(),
             strip_width: ui.size_of_window(window_id).0,
             overflow_open,
+            find_query,
+            pinned_tabs: (0..document.tabs.len())
+                .filter(|&i| self.is_pinned_tab(&document.tabs[i]))
+                .collect(),
         }
     }
 
@@ -361,6 +377,17 @@ impl Signex {
         let dirty = crate::tab_bar::dirty_tab_paths(self, tabs);
         let read_only = crate::tab_bar::read_only_tab_paths(tabs, &document.engines);
         let marks = self.tab_strip_marks(window_id, &dirty, &read_only);
+        // The strip shows only the tabs Find a tab matches; so does the menu.
+        let visible = match marks.find_query {
+            Some(query) => crate::tab_bar::find::filter_tabs(
+                tabs,
+                &visible,
+                query,
+                &document.projects,
+                &ui.i18n,
+            ),
+            None => visible,
+        };
         let fit =
             crate::tab_bar::overflow::strip_split(tabs, &visible, document.active_tab, &marks);
         if fit.hidden.is_empty() {
@@ -849,6 +876,9 @@ pub(super) struct TabMenuFacts<'a> {
     pub(super) in_project: bool,
     /// The active keymap's hint for `close_active_document` (empty: none).
     pub(super) close_shortcut: &'a str,
+    /// A Project tab's pin, `Some(pinned)`: the menu offers Pin Tab or Unpin
+    /// Tab. `None` for every other tab, which cannot be pinned.
+    pub(super) pin: Option<bool>,
 }
 
 /// Pure tab-menu data builder (mockup row 5). The per-tab "Close [title]" row carries
@@ -871,7 +901,7 @@ pub(super) fn tab_menu_entries(
             dd_disabled(icon, &label, None)
         }
     };
-    vec![
+    let mut rows = vec![
         dd_msg(
             Some(ic::icon_dd_close(tid)),
             &i18n.message_plain(menu_ids::CTX_TAB_CLOSE, &[("title", facts.title.into())]),
@@ -903,6 +933,22 @@ pub(super) fn tab_menu_entries(
             !facts.undock_unavailable,
             A::Undock(idx),
         ),
+    ];
+    // A Project tab pins under Open In New Window, in the same group.
+    if let Some(pinned) = facts.pin {
+        let label = if pinned {
+            menu_ids::CTX_TAB_UNPIN
+        } else {
+            menu_ids::CTX_TAB_PIN
+        };
+        rows.push(dd_msg(
+            Some(ic::icon_start_pin(tid)),
+            &text(i18n, label),
+            "",
+            pick(A::TogglePin(idx)),
+        ));
+    }
+    rows.extend([
         DropdownEntry::Separator,
         gated(
             Some(ic::icon_dd_copy(tid)),
@@ -916,5 +962,6 @@ pub(super) fn tab_menu_entries(
             facts.in_project,
             A::RevealInProjects(idx),
         ),
-    ]
+    ]);
+    rows
 }

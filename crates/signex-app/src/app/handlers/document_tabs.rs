@@ -52,6 +52,9 @@ impl Signex {
                             &mut self.document_state.tabs,
                             active,
                         );
+                    // A pinned Project tab stays first: no tab drops before
+                    // it, and a pinned tab dragged right goes back.
+                    self.keep_pinned_tabs_first();
                     self.ui_state.tab_dragging = None;
                     return Task::none();
                 }
@@ -139,7 +142,51 @@ impl Signex {
                 }
                 crate::tab_bar::reveal_active_tab(idx, self.document_state.tabs.len())
             }
+            // Find a tab belongs to the main window's strip (mockup row 5).
+            TabMessage::FindQueryChanged(query) => {
+                if is_main {
+                    self.ui_state.tab_find.query = query;
+                }
+                Task::none()
+            }
+            TabMessage::FindCleared => {
+                self.ui_state.tab_find.query.clear();
+                Task::none()
+            }
+            TabMessage::FindSubmitted => {
+                if !is_main {
+                    return Task::none();
+                }
+                self.activate_first_found_tab()
+            }
         }
+    }
+
+    /// Enter in Find a tab: the first tab of the main strip that matches
+    /// the field becomes active and the field empties, so the whole strip
+    /// shows again with that tab in view. A blank field or no match changes
+    /// nothing.
+    fn activate_first_found_tab(&mut self) -> Task<Message> {
+        let query = self.ui_state.tab_find.query.clone();
+        if query.trim().is_empty() {
+            return Task::none();
+        }
+        let projects = &self.document_state.projects;
+        let i18n = &self.ui_state.i18n;
+        let found = self.document_state.tabs.iter().position(|tab| {
+            (tab.kind.is_document_page() || !self.tab_is_undocked(&tab.path))
+                && crate::tab_bar::find::tab_matches(tab, &query, projects, i18n)
+        });
+        let Some(idx) = found else {
+            return Task::none();
+        };
+        self.ui_state.tab_find.query.clear();
+        if idx != self.document_state.active_tab {
+            self.park_active_schematic_session();
+            self.document_state.active_tab = idx;
+            self.sync_active_tab();
+        }
+        crate::tab_bar::reveal_active_tab(idx, self.document_state.tabs.len())
     }
 
     /// Activate the next (or previous) schematic tab, wrapping at the ends
@@ -545,6 +592,10 @@ impl Signex {
                 None => Task::none(),
             },
             A::RevealInProjects(idx) => self.reveal_tab_in_projects(idx),
+            A::TogglePin(idx) => {
+                self.toggle_tab_pin(idx);
+                Task::none()
+            }
         }
     }
 

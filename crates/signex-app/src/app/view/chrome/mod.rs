@@ -18,6 +18,7 @@ mod graphite;
 mod keymap_page_tests;
 #[cfg(test)]
 mod preferences_text_tests;
+mod unsaved_pill;
 
 pub(in crate::app::view) use graphite::SearchSlot;
 
@@ -59,7 +60,20 @@ impl Signex {
         } else {
             crate::menu_bar::approx_graphite_menu_bar_width(&self.ui_state.i18n)
         };
+        // The unsaved pill (mockup row 4) widens the right cluster: the field
+        // stays window-centred and only clamps to clear it.
+        let pill_room = unsaved_pill::pill_room(
+            &self.ui_state.i18n,
+            self.unsaved_file_count(),
+            self.chrome_ui_font(),
+        );
+        let trailing_w = trailing_w + pill_room;
         graphite::search_geometry(self.ui_state.window_size.0, leading_w, trailing_w, menu_w)
+    }
+
+    /// The UI font the chrome's labels are drawn in, for measuring them.
+    fn chrome_ui_font(&self) -> iced::Font {
+        crate::fonts::iced_font_for_family(&self.document_view.panel_ctx.ui_font_name)
     }
 
     fn view_preferences_body(&self) -> Element<'_, Message> {
