@@ -645,7 +645,7 @@ mod tests {
     use signex_i18n::{I18n, UserText};
     use signex_widgets::text;
 
-    use super::{TS, action_caption, action_line};
+    use super::{TS, action_caption, action_line, unavailable_text};
     use crate::app::Message;
     use crate::layout_probe::{draw_pixels, find, lay_out_texts};
 
