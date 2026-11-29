@@ -565,6 +565,7 @@ fn in_canvas_menu<'a>(
     which: usize,
     canvas: iced::Size,
 ) -> Element<'a, Message> {
+    use crate::active_bar::ActiveBarSize;
     use crate::library::editor::footprint::unified_active_bar::{BarSpan, dropdown_overlay};
     let theme = ThemeId::GraphiteLight;
     let i18n = signex_i18n::I18n::en_us_ref();
@@ -574,13 +575,23 @@ fn in_canvas_menu<'a>(
         window_width: canvas.width,
     };
     let overlay = match which {
-        0 => dropdown_overlay(&editors.footprint, theme, tokens, &[], 40, span, i18n),
+        0 => dropdown_overlay(
+            &editors.footprint,
+            theme,
+            tokens,
+            &[],
+            40,
+            span,
+            i18n,
+            ActiveBarSize::Small,
+        ),
         1 => crate::library::editor::symbol::active_bar::dropdown_overlay(
             &editors.symbol,
             theme,
             tokens,
             40,
             i18n,
+            ActiveBarSize::Small,
         ),
         _ => Some(
             crate::library::editor::footprint::sketch_mode::constraint_menu::overlay(

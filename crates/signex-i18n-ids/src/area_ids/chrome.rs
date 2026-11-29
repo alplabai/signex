@@ -4,7 +4,11 @@
 define_ids! {
     CHROME;
     CHROME_WINDOW_TITLE = "chrome-window-title";
+    CHROME_UNSAVED_PILL = "chrome-unsaved-pill";
+    CHROME_UNSAVED_PILL_TOOLTIP = "chrome-unsaved-pill-tooltip";
     CHROME_TAB_READ_ONLY_TOOLTIP = "chrome-tab-read-only-tooltip";
+    CHROME_TAB_FIND_PLACEHOLDER = "chrome-tab-find-placeholder";
+    CHROME_TAB_FIND_CLEAR = "chrome-tab-find-clear";
     CHROME_ACTIVE_BAR_SELECTION_FILTER = "chrome-active-bar-selection-filter";
     CHROME_ACTIVE_BAR_MOVE = "chrome-active-bar-move";
     CHROME_ACTIVE_BAR_SELECT = "chrome-active-bar-select";

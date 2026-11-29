@@ -10,6 +10,7 @@ use signex_widgets::{Label, text, tooltip};
 use crate::app::{Document, DocumentKey, LoadedProject, TabInfo};
 use crate::styles::{self, Spacing, TypeScale};
 
+pub mod find;
 mod graphite;
 pub(crate) mod overflow;
 /// Default type / spacing scales; equal to the old literals at the default size.
@@ -41,6 +42,14 @@ pub enum TabMessage {
     OverflowTabPicked(usize),
     /// The overflow menu was dismissed (click outside, Esc).
     OverflowMenuDismissed,
+    /// The text of the Find a tab field changed: the strip shows the tabs
+    /// that match it.
+    FindQueryChanged(String),
+    /// Enter was pressed in the Find a tab field: the first match becomes
+    /// active and the field empties.
+    FindSubmitted,
+    /// The cross in the Find a tab field was pressed: the field empties.
+    FindCleared,
 }
 
 /// The file a tab stands for, or `None` for a tab that names no file (a
@@ -121,6 +130,13 @@ pub struct TabMarks<'p> {
     pub strip_width: f32,
     /// The "+N" menu is open.
     pub overflow_open: bool,
+    /// The Find a tab field's text, `Some` while the strip shows the field
+    /// (the main window's strip with two tabs or more, or a filter on); the
+    /// strip shows only the tabs that match it.
+    pub find_query: Option<&'p str>,
+    /// Indices of the pinned Project tabs: each shows a pin, not a close
+    /// button.
+    pub pinned_tabs: Vec<usize>,
 }
 
 /// The tabs `tabs` shows in a window whose `visible_paths` they are in, in
@@ -172,6 +188,10 @@ pub fn view<'a>(
     // tab draws the right edge; the others share their L/R divider as a
     // single 1 px line.
     let visible_indices = visible_tab_indices(tabs, visible_paths, is_main);
+    let visible_indices = match marks.find_query {
+        Some(query) => find::filter_tabs(tabs, &visible_indices, query, projects, i18n),
+        None => visible_indices,
+    };
     let fit = overflow::strip_split(tabs, &visible_indices, active, marks);
     let last_idx = fit.shown.last().copied();
 
@@ -206,6 +226,8 @@ pub fn view<'a>(
                 is_dragging,
                 is_dirty: tab_is_dirty(tab, dirty_paths),
                 read_only: is_read_only,
+                pinned: marks.pinned_tabs.contains(&i),
+                theme: marks.theme_id,
             },
             tokens,
             i18n,
@@ -249,6 +271,9 @@ pub fn view<'a>(
             Scrollbar::new().width(3).scroller_width(3),
         ))
         .width(Length::Fill);
+    let field = marks
+        .find_query
+        .map(|query| find::find_field(query, marks.theme_id, tokens, i18n));
     let more = (!fit.hidden.is_empty()).then(|| {
         overflow::overflow_button(
             fit.hidden.len(),
@@ -258,7 +283,15 @@ pub fn view<'a>(
             i18n,
         )
     });
-    graphite::strip(tabs.boxed(), more, project_name, tokens)
+    // The Find a tab field sits before the "+N" button, so the button and
+    // its menu keep their place at the strip's end.
+    let trailing: Vec<Element<'a, TabMessage>> = field.into_iter().chain(more).collect();
+    let trailing = (!trailing.is_empty()).then(|| {
+        Row::with_children(trailing)
+            .align_y(iced::Alignment::Center)
+            .boxed()
+    });
+    graphite::strip(tabs.boxed(), trailing, project_name, tokens)
 }
 
 /// Height of the document tab strip: the 34 px band from
@@ -375,6 +408,8 @@ mod tests {
             theme_id: signex_types::theme::ThemeId::GraphiteLight,
             strip_width: 1200.0,
             overflow_open: false,
+            find_query: None,
+            pinned_tabs: Vec::new(),
         };
         let strip = super::view(&[], 0, None, &none, true, &marks, &tokens);
         assert_eq!(strip.size().height, fixed);

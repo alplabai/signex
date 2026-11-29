@@ -346,6 +346,8 @@ struct MenuColors {
     panel_bg: Color,
     border: Color,
     hover: Color,
+    /// The theme accent: the check mark of a checked row (mockup row 4).
+    accent: Color,
     /// Separator line inside a dropdown.
     line_soft: Color,
     shadow: iced::Shadow,
@@ -364,6 +366,7 @@ impl MenuColors {
             panel_bg: styles::tokens::resolve(tokens).raised,
             border: styles::ti(tokens.border),
             hover: styles::ti(tokens.hover),
+            accent: styles::ti(tokens.accent),
             line_soft: styles::tokens::resolve(tokens).line_soft,
             shadow: styles::floating_shadow(tokens),
         }

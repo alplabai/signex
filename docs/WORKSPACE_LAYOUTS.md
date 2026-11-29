@@ -73,9 +73,9 @@ native menu takes the third level).
 
 Save Layout… draws the save glyph and Reset the undo glyph in the check
 column (`MenuItem::icon`, mockup row 166); the native macOS menu draws no
-icon. Not drawn as in the mock: the active row's check mark is the menu's
-usual check, not an accent one; there is no hover preview beside the menu
-(2026-11-22 decision), the thumbnails show in Manage Layouts; and a layout
+icon. The active row's check mark is in the accent, like every menu bar
+check (#2695). Not drawn as in the mock: there is no hover preview beside
+the menu (2026-11-22 decision), the thumbnails show in Manage Layouts; and a layout
 of yours carries no "2 windows" tag, as extra windows are not stored yet.
 
 Applying is manual: Signex never switches layout by itself (for example when

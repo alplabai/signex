@@ -145,6 +145,9 @@ ctx-tab-open-in-new-window = Open In New Window
 ctx-tab-close-right = Close Tabs to the Right
 ctx-tab-copy-path = Copy Path
 ctx-tab-reveal-in-projects = Reveal in Projects
+# Project tab only: keep the tab first on the strip, or let it move again.
+ctx-tab-pin = Pin Tab
+ctx-tab-unpin = Unpin Tab
 # Tab strip overflow: the button at the strip's end ({ $count } is how many tabs
 # do not fit) and the caption of the menu that lists them.
 ctx-tab-overflow-button = +{ $count }

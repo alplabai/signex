@@ -35,6 +35,7 @@ define_ids! {
     BOARD_STATUS_GRID_UNIT = "board-status-grid-unit";
     BOARD_STATUS_GRID_CUSTOM_PLACEHOLDER = "board-status-grid-custom-placeholder";
     BOARD_STATUS_SNAP_TO_GRID = "board-status-snap-to-grid";
+    BOARD_STATUS_VISIBLE_GRID = "board-status-visible-grid";
     BOARD_STATUS_GRIDS = "board-status-grids";
     BOARD_STATUS_UNROUTED_TITLE = "board-status-unrouted-title";
     BOARD_STATUS_NET_CONNECTIONS = "board-status-net-connections";

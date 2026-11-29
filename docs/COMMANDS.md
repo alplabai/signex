@@ -142,6 +142,7 @@ Ids and where each file kind stores one: [DOCUMENT_IDS.md](DOCUMENT_IDS.md).
 | `compare_variants` | Compare two variants of the project | design | — | — |
 | `copy` | Copy | edit | `Mod+C` | `Mod+C` |
 | `copy_attributes_or_add_vertex` | Copy attributes from object under cursor or add vertex while drawing | interactive | `Insert`, `Alt+I` (macOS) | — |
+| `copy_project_path` | Copy the path of a recent or pinned project | file | — | — |
 | `copy_stock_to_library` | Copy a stock symbol or footprint to a library | file | — | — |
 | `cross_probe` | Cross probe the selection to the board or schematic | select | `T C` | `Shift+C` |
 | `cut` | Cut | edit | `Mod+X` | `Mod+X` |
@@ -191,6 +192,7 @@ Ids and where each file kind stores one: [DOCUMENT_IDS.md](DOCUMENT_IDS.md).
 | `list_image_assets` | List the project's image assets | file | — | — |
 | `list_snippets` | List the snippets of the project and the library | file | — | — |
 | `list_templates` | List the sheet and project templates | file | — | — |
+| `locate_project` | Point a recent or pinned project at its moved file | file | — | — |
 | `manage_workspace_layouts` | Manage workspace layouts | window | — | — |
 | `mark_notebook_attachment_valid` | Mark a stale attachment or reading as still valid | design | — | — |
 | `measure_distance` | Measure distance | view | `Ctrl+M` | `Ctrl+M` |
@@ -295,6 +297,7 @@ Ids and where each file kind stores one: [DOCUMENT_IDS.md](DOCUMENT_IDS.md).
 | `redo` | Redo | edit | `Mod+Shift+Z` (macOS), `Ctrl+Shift+Z`, `Ctrl+Y` | `Ctrl+Shift+Z`, `Mod+Shift+Z` (macOS), `Ctrl+Y` |
 | `refresh_view` | Refresh/redraw | view | `End` | `F5` |
 | `remove_last_vertex` | Remove last placed vertex while drawing | interactive | `Backspace` | — |
+| `remove_recent_project` | Remove a project from the recent list | file | — | — |
 | `repeat_last_item` | Repeat last item | edit | — | `Insert` |
 | `report_manager_bom` | Report Manager / BOM | reports | `R I` | — |
 | `reset_local_coordinates` | Reset local coordinates | view | — | `Space` |
@@ -331,6 +334,7 @@ Ids and where each file kind stores one: [DOCUMENT_IDS.md](DOCUMENT_IDS.md).
 | `show_current_command_shortcuts` | Show valid shortcuts for the current interactive command | help | `Shift+F1` | — |
 | `show_gerber_drills_on_top` | Draw the Gerber holes over everything | view | — | — |
 | `show_gerber_open_menu` | Show the Gerber Viewer's Open menu | file | — | — |
+| `show_project_in_folder` | Show a recent or pinned project in its folder | file | — | — |
 | `smart_paste` | Smart Paste | edit | `Mod+Shift+V` | — |
 | `split_pane_down` | Move the document into a new pane below | window | — | — |
 | `split_pane_right` | Move the document into a new pane on the right | window | — | — |

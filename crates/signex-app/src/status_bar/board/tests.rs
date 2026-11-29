@@ -248,6 +248,8 @@ fn every_popover_draws() {
             refused: true,
             snap: true,
             cycle_key: "G".into(),
+            visible: false,
+            track: iced::Color::from_rgb(0.8, 0.25, 0.25),
         }),
         BoardPopoverModel::Unrouted(UnroutedList {
             unrouted: 1,
