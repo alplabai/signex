@@ -1,8 +1,8 @@
 //! #2326 slice 4a (R0): a row draft across the events that change where it
 //! lives or bring it back (library rename, table rename, autosave restore),
-//! pinned before the draft moves into the core. `_today` tests pin
-//! behaviour believed wrong; their comments name the issue: #3262
-//! (autosave restore of a staged-PDF pin). A table rename (#3260) moves
+//! pinned before the draft moves into the core. A restored row whose
+//! staged-PDF pin the library does not hold is refused on Save and stays
+//! dirty (#3262). A table rename (#3260) moves
 //! every open row of the table, and its recovery copy, to the new name,
 //! and is refused while a row of the library is being saved. #3261 (a library
 //! rename during a Save All PDF store) did not reproduce through the rename
@@ -478,11 +478,7 @@ fn a_row_save_while_its_table_is_being_renamed_is_refused_and_keeps_the_edit() {
 
     let notice = f.app.document_view.error_notice.clone().expect("a card");
     let detail = signex_i18n::RenderTranslatable::render_en_us(&notice.detail);
-    assert!(
-        detail.contains("is being renamed"),
-        "{}",
-        detail
-    );
+    assert!(detail.contains("is being renamed"), "{}", detail);
     let draft = &f.app.document_state.row_drafts[&address];
     assert!(
         draft.dirty && draft.saving_row.is_none(),
