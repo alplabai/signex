@@ -147,5 +147,8 @@ fn the_app_keeps_what_its_recent_and_pinned_lists_hold() {
     let keep = app.thumbnail_keep_list();
     prune(root.path(), &keep).expect("pruned");
     assert!(a_file.is_file() && pin_file.is_file());
-    assert!(!b_file.exists(), "the removed recent project's file is gone");
+    assert!(
+        !b_file.exists(),
+        "the removed recent project's file is gone"
+    );
 }

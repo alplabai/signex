@@ -91,7 +91,10 @@ fn a_rule_with_no_domain_is_not_a_row() {
 #[test]
 fn the_rules_group_has_its_heading() {
     let i18n = I18n::en_us();
-    assert_eq!(CommandSource::Rule.group_title(), ids::OVERLAY_PALETTE_GROUP_RULES);
+    assert_eq!(
+        CommandSource::Rule.group_title(),
+        ids::OVERLAY_PALETTE_GROUP_RULES
+    );
     let title = signex_i18n::t!(i18n, CommandSource::Rule.group_title()).into_string();
     assert_eq!(title, "RULES");
 }
@@ -135,7 +138,14 @@ fn an_empty_query_puts_rules_last() {
     ];
     group_for_display(&mut rows, false);
     let order: Vec<CommandSource> = rows.iter().map(|(e, _)| e.source).collect();
-    assert_eq!(order, [CommandSource::Command, CommandSource::File, CommandSource::Rule]);
+    assert_eq!(
+        order,
+        [
+            CommandSource::Command,
+            CommandSource::File,
+            CommandSource::Rule
+        ]
+    );
 }
 
 /// No open project, no RULES rows.

@@ -138,12 +138,15 @@ pub(super) fn illustration(d: &GridDrawing, i18n: &I18n) -> Illustration {
     // The pad, in the layer's colour, with its edge.
     parts.push(Part::new(
         Primitive::Rect { rect: PAD },
-        Style::edge()
-            .with_fill(Paint::Document(d.track), Tint::Body),
+        Style::edge().with_fill(Paint::Document(d.track), Tint::Body),
     ));
     // The pointer, and the snap that took the track end off it.
     let end = track_end(d);
-    parts.extend(cross(POINTER, 2.0, Style::outline(Ink::Faint, Weight::Hairline)));
+    parts.extend(cross(
+        POINTER,
+        2.0,
+        Style::outline(Ink::Faint, Weight::Hairline),
+    ));
     if end != POINTER {
         parts.push(Part::new(
             Primitive::Line {
@@ -158,8 +161,7 @@ pub(super) fn illustration(d: &GridDrawing, i18n: &I18n) -> Illustration {
             from: Point::new(TRACK_START_X, end.y),
             to: end,
         },
-        Style::outline(Ink::Secondary, Weight::Heavy)
-            .with_stroke_paint(Paint::Document(d.track)),
+        Style::outline(Ink::Secondary, Weight::Heavy).with_stroke_paint(Paint::Document(d.track)),
     ));
     Illustration::new(VIEW_W, VIEW_H)
         .height_em(DRAWING_HEIGHT_EM)
@@ -241,10 +243,7 @@ mod tests {
             assert!((steps - steps.round()).abs() < 1e-3, "{end:?}");
         }
         assert_ne!(end, POINTER);
-        let free = GridDrawing {
-            snap: false,
-            ..d
-        };
+        let free = GridDrawing { snap: false, ..d };
         assert_eq!(track_end(&free), POINTER);
     }
 

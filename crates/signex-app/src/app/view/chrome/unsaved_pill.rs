@@ -204,7 +204,7 @@ mod tests {
         assert_eq!(app.unsaved_file_count(), 1);
         assert_eq!(app.chrome_search_slot(), before);
         let label = pill_label(&app.ui_state.i18n, 1).into_string();
-        let tokens = app.document_view.panel_ctx.tokens.clone();
+        let tokens = app.document_view.panel_ctx.tokens;
         let chrome = app.view_graphite_window_chrome(None, &tokens);
         let texts = lay_out_texts(chrome, iced::Size::new(1920.0, 38.0));
         assert!(texts.iter().any(|t| t.text == label), "{texts:?}");
@@ -260,7 +260,7 @@ mod tests {
             .mark_document_dirty(std::path::Path::new("/w/carrier.snxpcb"));
         let room = pill_room(&app.ui_state.i18n, 1, app.chrome_ui_font());
         let label = pill_label(&app.ui_state.i18n, 1).into_string();
-        let tokens = app.document_view.panel_ctx.tokens.clone();
+        let tokens = app.document_view.panel_ctx.tokens;
         let mut moved = 0;
         let mut buttons = 0;
         for (&window_w, before) in widths.iter().zip(&clean) {

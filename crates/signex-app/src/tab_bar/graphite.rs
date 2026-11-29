@@ -419,6 +419,7 @@ mod tests {
             read_only: false,
             pinned,
             theme: ThemeId::GraphiteLight,
+            is_dragging: false,
         };
         let window = iced::Size::new(800.0, 34.0);
         let open = root_size(tab_inner(face(false), &t, &i18n), window);

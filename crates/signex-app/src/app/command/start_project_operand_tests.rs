@@ -144,7 +144,10 @@ fn remove_recent_project_takes_the_project_off_the_recent_list_and_keeps_its_pin
     let mut driver = TaskDriver::new();
     let outcome = run(&mut app, &mut driver, "remove_recent_project", &a, None);
     assert_eq!(answer(outcome)["removed"], true);
-    assert_eq!(app.ui_state.recent_projects.entries(), [b.clone()]);
+    assert_eq!(
+        app.ui_state.recent_projects.entries(),
+        std::slice::from_ref(&b)
+    );
     assert!(app.ui_state.pinned_projects.contains(&a), "the pin stays");
 
     let outcome = run(&mut app, &mut driver, "remove_recent_project", &a, None);
@@ -197,7 +200,10 @@ fn locating_a_file_that_is_not_a_project_changes_nothing() {
     let located = Some(not_a_project.as_path());
     let outcome = run(&mut app, &mut driver, "locate_project", &gone, located);
     answer(outcome);
-    assert_eq!(app.ui_state.pinned_projects.entries(), [gone.clone()]);
+    assert_eq!(
+        app.ui_state.pinned_projects.entries(),
+        std::slice::from_ref(&gone)
+    );
     assert!(app.ui_state.pinned_projects.is_missing(&gone));
     assert_eq!(crate::diagnostics::logged_count(needle), before + 1);
 }

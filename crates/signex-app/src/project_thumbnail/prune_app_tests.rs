@@ -66,8 +66,7 @@ fn probe() {
         return;
     };
     let root = tempfile::tempdir().expect("override root");
-    crate::config_root::set_config_root_override(root.path().to_path_buf())
-        .expect("override");
+    crate::config_root::set_config_root_override(root.path().to_path_buf()).expect("override");
     match scenario.as_str() {
         "remove_from_recent" => remove_from_recent(root.path()),
         "unpin" => unpin(root.path()),
@@ -191,7 +190,10 @@ fn locate(root: &Path) {
         },
     );
 
-    assert_eq!(app.ui_state.pinned_projects.entries(), [moved.clone()]);
+    assert_eq!(
+        app.ui_state.pinned_projects.entries(),
+        std::slice::from_ref(&moved)
+    );
     assert!(!gone_file.exists(), "the old path's preview is pruned");
     let loaded = cache::read_all(root, std::slice::from_ref(&moved));
     assert_eq!(

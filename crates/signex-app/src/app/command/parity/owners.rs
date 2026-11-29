@@ -318,8 +318,16 @@ pub(super) const WRITES: &[(&[&str], Surface, Writes)] = &[
     // #2696: a Start screen project's folder shown and its path copied are
     // session state; Remove from Recent and Locate… write the recent and
     // pinned lists to the prefs.
-    (&["show_project_in_folder", "copy_project_path"], Operand, Session),
-    (&["remove_recent_project", "locate_project"], Operand, Settings),
+    (
+        &["show_project_in_folder", "copy_project_path"],
+        Operand,
+        Session,
+    ),
+    (
+        &["remove_recent_project", "locate_project"],
+        Operand,
+        Settings,
+    ),
     (OPERAND_DOCUMENT, Operand, Document),
     // A read of the named board answered as a query is (#2939): it waits
     // for the library models off the UI thread, so it is an operand

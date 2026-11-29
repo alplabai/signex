@@ -18,11 +18,7 @@ use crate::app::{Message, Signex};
 /// its bound ("0.50mm min"), and the domain it is listed under. `None` for a
 /// rule this build files under no domain (an unknown target), which the
 /// Rules tab lists on none either.
-pub(super) fn rule_entry(
-    project: ProjectId,
-    rule: &RuleRow,
-    i18n: &I18n,
-) -> Option<CommandEntry> {
+pub(super) fn rule_entry(project: ProjectId, rule: &RuleRow, i18n: &I18n) -> Option<CommandEntry> {
     let domain = domain_of(rule)?;
     let value = rule
         .limits

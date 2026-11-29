@@ -110,7 +110,10 @@ fn the_grid_popover_draws_the_board_grid_and_follows_its_switch() {
         title,
         first,
     );
-    assert_ne!(shown, hidden, "the hidden grid's dots drop out of the drawing");
+    assert_ne!(
+        shown, hidden,
+        "the hidden grid's dots drop out of the drawing"
+    );
     event(&mut app, BoardPopoverEvent::GridVisibilityToggled);
     assert!(app.ui_state.grid_visible);
 }
@@ -173,7 +176,9 @@ fn a_click_on_the_drawing_sends_no_popover_event() {
     assert!(
         !sent.iter().any(|m| matches!(
             m,
-            Message::Ui(UiMsg::StatusBar(crate::app::StatusBarRequest::BoardPopover(_)))
+            Message::Ui(UiMsg::StatusBar(
+                crate::app::StatusBarRequest::BoardPopover(_)
+            ))
         )),
         "{sent:?}"
     );

@@ -545,7 +545,10 @@ mod tests {
     #[test]
     fn a_greyed_row_says_pcb_only() {
         let i18n = signex_i18n::I18n::en_us();
-        assert_eq!(t!(i18n, ids::PANELS_LIST_PCB_ONLY).into_string(), "PCB only");
+        assert_eq!(
+            t!(i18n, ids::PANELS_LIST_PCB_ONLY).into_string(),
+            "PCB only"
+        );
     }
 
     /// The card counts the greyed rows: with a sheet open it is taller than
@@ -593,7 +596,10 @@ mod tests {
         ] {
             assert!(nothing.greys(kind), "{kind:?} greyed with nothing open");
         }
-        assert!(!nothing.lists(PanelKind::Properties), "a sheet panel stays hidden");
+        assert!(
+            !nothing.lists(PanelKind::Properties),
+            "a sheet panel stays hidden"
+        );
     }
 
     /// A window tall enough for the whole list, so no row scrolls away.
@@ -634,7 +640,10 @@ mod tests {
             PanelKind::LengthMatching,
             PanelKind::Drc,
         ] {
-            assert!(shown.contains(&label(kind).as_str()), "{kind:?} in {shown:?}");
+            assert!(
+                shown.contains(&label(kind).as_str()),
+                "{kind:?} in {shown:?}"
+            );
         }
         let reasons = shown.iter().filter(|t| **t == "PCB only").count();
         assert_eq!(reasons, 4, "one reason per greyed row: {shown:?}");

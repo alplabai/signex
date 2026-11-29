@@ -27,8 +27,7 @@ type Ran = (CommandOutcome, Task<Message>);
 
 fn not_listed(project: &Path) -> Ran {
     refuse(
-        Translatable::new(ids::START_PROJECT_NOT_LISTED)
-            .arg("path", project.display().to_string()),
+        Translatable::new(ids::START_PROJECT_NOT_LISTED).arg("path", project.display().to_string()),
     )
 }
 
@@ -77,12 +76,7 @@ pub(super) fn remove_recent_project(app: &mut Signex, args: &CommandArgs) -> Ran
     let Some(project) = path(args, "path") else {
         return needs("remove_recent_project", "path");
     };
-    let is_recent = app
-        .ui_state
-        .recent_projects
-        .entries()
-        .iter()
-        .any(|entry| *entry == project);
+    let is_recent = app.ui_state.recent_projects.entries().contains(&project);
     if !is_recent {
         return not_listed(&project);
     }

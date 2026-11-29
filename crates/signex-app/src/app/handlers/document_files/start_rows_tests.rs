@@ -87,7 +87,10 @@ fn a_cancelled_or_stale_locate_changes_nothing() {
     app.ui_state.pinned_projects.set_missing(&gone, true);
     // The headless dialog has no answer: it is refused, as a cancel.
     settle(&mut app, StartScreenMsg::LocateClicked(gone.clone()));
-    assert_eq!(app.ui_state.pinned_projects.entries(), [gone.clone()]);
+    assert_eq!(
+        app.ui_state.pinned_projects.entries(),
+        std::slice::from_ref(&gone)
+    );
     assert!(app.ui_state.pinned_projects.is_missing(&gone));
 
     let elsewhere = PathBuf::from("/work/elsewhere.snxprj");
@@ -121,7 +124,10 @@ fn a_located_project_keeps_its_preview_this_session() {
         old: gone.clone(),
         located: Some(Ok(moved.clone())),
     }));
-    assert_eq!(app.ui_state.pinned_projects.entries(), [moved.clone()]);
+    assert_eq!(
+        app.ui_state.pinned_projects.entries(),
+        std::slice::from_ref(&moved)
+    );
     assert_eq!(app.ui_state.project_thumbnails.get(&moved), Some(&render));
     assert!(app.ui_state.project_thumbnails.get(&gone).is_none());
 }

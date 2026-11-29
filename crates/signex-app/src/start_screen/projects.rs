@@ -69,7 +69,10 @@ impl RowKind {
     }
 
     fn is_missing(self) -> bool {
-        matches!(self, Self::Recent { missing: true } | Self::Pinned { missing: true })
+        matches!(
+            self,
+            Self::Recent { missing: true } | Self::Pinned { missing: true }
+        )
     }
 
     fn is_recent(self) -> bool {
