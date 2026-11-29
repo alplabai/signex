@@ -467,7 +467,7 @@ Releases published before the licence change stay Apache-2.0.
 Contributions made before the change (#2344) were licensed under Apache-2.0
 and those grants remain; the project as a whole is distributed under
 FSL-1.1-ALv2. A copy of the Apache-2.0 text is in
-[LICENSE-APACHE](LICENSE-APACHE) (see [NOTICE](NOTICE)).
+[LICENSES/Apache-2.0.txt](LICENSES/Apache-2.0.txt) (see [NOTICE](NOTICE)).
 
 The main repository contains no GPL-derived code, so there is no GPL
 aggregation in your build closure, before or after the Apache-2.0 conversion.

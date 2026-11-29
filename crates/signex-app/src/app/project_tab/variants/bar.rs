@@ -140,8 +140,8 @@ fn only_differ<'a>(m: &Manager<'_>) -> Element<'a, Message> {
         edge: ti(m.tokens.border),
         hover: ti(m.tokens.hover),
         ink: r.ink3,
-        on_fill: r.accent_soft,
-        on_ink: r.accent_soft_ink,
+        on_fill: r.selected,
+        on_ink: r.selected_ink,
     };
     chip(
         t!(m.i18n, ids::PROJECT_VARIANTS_ONLY_DIFFER),

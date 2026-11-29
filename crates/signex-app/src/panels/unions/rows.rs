@@ -1,6 +1,6 @@
 //! The Unions panel's list (mockup `.urow`, 42 px rows): the union icon,
 //! name and member count, the #tag pills, and the Select members, Lock /
-//! Unlock and Hide / Show actions. The picked row is accent-soft with a
+//! Unlock and Hide / Show actions. The picked row is `selected` with a
 //! 2 px accent bar; a hidden union's row is dimmed. In Project scope the
 //! rows are grouped under their sheet's name.
 
@@ -103,13 +103,22 @@ fn union_row<'a>(ctx: &'a PanelContext, u: &'a UnionRow) -> Element<'a, PanelMsg
     static SELECT_ICON: OnceLock<svg::Handle> = OnceLock::new();
     let tokens = &ctx.tokens;
     let r = resolve(tokens);
-    let (name_ink, caption_ink) = if u.hidden {
+    // A picked row is on the `selected` fill: every ink takes its inks.
+    let (strong, quiet, faint, icon_ink) = if u.picked {
+        let (on, muted) = (r.selected_ink, r.selected_ink_muted);
+        (on, muted, muted, muted)
+    } else {
+        (ti(tokens.text), ti(tokens.text_secondary), r.ink4, r.ink3)
+    };
+    let (name_ink, caption_ink) = if u.picked {
+        (strong, quiet)
+    } else if u.hidden {
         (r.ink4, r.ink4)
     } else {
         (ti(tokens.text), r.ink3)
     };
     let name = row![
-        icon(handle(&UNION_ICON, UNION), r.ink3),
+        icon(handle(&UNION_ICON, UNION), icon_ink),
         text(UserText::new(u.name.clone()))
             .size(TS.body)
             .color(name_ink)
@@ -133,7 +142,7 @@ fn union_row<'a>(ctx: &'a PanelContext, u: &'a UnionRow) -> Element<'a, PanelMsg
     let members = action(
         ctx,
         handle(&SELECT_ICON, SELECT),
-        ti(tokens.text_secondary),
+        quiet,
         t!(ctx.i18n, ids::UNIONS_PANEL_SELECT_MEMBERS),
         um(UnionsMsg::MembersSelected { sheet, union }),
     );
@@ -143,7 +152,7 @@ fn union_row<'a>(ctx: &'a PanelContext, u: &'a UnionRow) -> Element<'a, PanelMsg
     } else {
         ids::UNIONS_PANEL_LOCK
     };
-    let lock_ink = if u.locked { ti(tokens.text) } else { r.ink3 };
+    let lock_ink = if u.locked { strong } else { icon_ink };
     let lock = action(
         ctx,
         lock_handle(u.locked),
@@ -160,11 +169,7 @@ fn union_row<'a>(ctx: &'a PanelContext, u: &'a UnionRow) -> Element<'a, PanelMsg
     let hide = action(
         ctx,
         crate::panels::pcb_layers::eye_handle(u.hidden),
-        if u.hidden {
-            r.ink4
-        } else {
-            ti(tokens.text_secondary)
-        },
+        if u.hidden { faint } else { quiet },
         t!(ctx.i18n, hide_tip),
         um(UnionsMsg::HideToggled { sheet, union }),
     );
@@ -176,7 +181,7 @@ fn union_row<'a>(ctx: &'a PanelContext, u: &'a UnionRow) -> Element<'a, PanelMsg
         .align_y(Alignment::Center)
         .height(Length::Fixed(ROW_H));
     let (fill, bar) = if u.picked {
-        (Some(r.accent_soft), Some(ti(tokens.accent)))
+        (Some(r.selected), Some(ti(tokens.accent)))
     } else {
         (None, None)
     };

@@ -257,10 +257,17 @@ fn view_table_list<'a>(
             continue;
         }
 
+        // The active table's row is on the `selected` fill: its text takes the
+        // `selected` inks.
+        let (name_ink, quiet) = if is_active {
+            crate::panels::graphite::selected_row_inks(tokens)
+        } else {
+            (text_c, muted)
+        };
         let row_label = row![
             text(signex_i18n::UserText::new((*name).clone()))
                 .size(BROWSER_TEXT_SIZE)
-                .color(text_c)
+                .color(name_ink)
                 .wrapping(iced::widget::text::Wrapping::None)
                 .width(Length::Fill),
             text(t!(i18n, ids::LIBRARY_BROWSER_ROW_COUNT, "count" => count))
@@ -268,7 +275,7 @@ fn view_table_list<'a>(
                 .font(crate::fonts::iced_font_for_family(
                     crate::fonts::CHROME_MONO_FONT
                 ))
-                .color(muted),
+                .color(quiet),
         ]
         .spacing(6)
         .align_y(iced::Alignment::Center);
@@ -288,7 +295,7 @@ fn view_table_list<'a>(
                 });
                 iced::widget::button::Style {
                     background: bg.map(iced::Background::Color),
-                    text_color: text_c,
+                    text_color: name_ink,
                     border: Border {
                         radius: row_radius.into(),
                         ..Border::default()

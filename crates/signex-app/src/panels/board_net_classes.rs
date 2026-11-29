@@ -545,7 +545,15 @@ fn class_item<'a>(
     is_selected: bool,
 ) -> Element<'a, PanelMsg> {
     let i18n = &*ctx.i18n;
-    let muted = theme_ext::text_secondary(&ctx.tokens);
+    // The selected class is on the `selected` fill: its text takes the inks.
+    let (ink, muted) = if is_selected {
+        super::graphite::selected_row_inks(&ctx.tokens)
+    } else {
+        (
+            crate::styles::ti(ctx.tokens.text),
+            theme_ext::text_secondary(&ctx.tokens),
+        )
+    };
     let mono = crate::fonts::iced_font_for_family(crate::fonts::CHROME_MONO_FONT);
     let name = Column::new()
         .spacing(SP.xs)
@@ -553,7 +561,7 @@ fn class_item<'a>(
         .push(
             text(UserText::new(class.name.clone()))
                 .size(TS.body)
-                .color(crate::styles::ti(ctx.tokens.text))
+                .color(ink)
                 .boxed(),
         )
         .push(

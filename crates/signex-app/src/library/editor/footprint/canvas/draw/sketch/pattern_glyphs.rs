@@ -67,6 +67,9 @@ pub(super) fn draw_instance(frame: &mut canvas::Frame, glyph: &Glyph, ink: &Labe
             &ring,
             Color {
                 a: 0.25,
+                // The selected pattern's instance ring is a canvas selection
+                // mark, copper like the canvas halo (#3245 ruling 2).
+                // ast-grep-ignore: no-copper-wash
                 ..ink.accent
             },
         );

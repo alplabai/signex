@@ -390,6 +390,8 @@ pub(in crate::panels::footprint_editor_properties) fn link<'a>(
     tokens: &ThemeTokens,
 ) -> Element<'a, PanelMsg> {
     let r = resolve(tokens);
+    // A text action's hover keeps the copper wash (#3245 ruling 4).
+    // ast-grep-ignore: no-copper-wash
     let (ink, hover) = (r.accent_text, r.accent_soft);
     button(text(label).size(TS.caption))
         .padding([0.0, SP.xs])
