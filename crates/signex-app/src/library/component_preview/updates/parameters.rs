@@ -9,8 +9,6 @@ use signex_library::ParamValue;
 
 use super::measurement::{commit_measurement, editing_unit, measurement_slot};
 use crate::library::messages::ParamKindMsg;
-#[cfg(test)]
-use crate::library::state::ComponentPreviewState;
 use crate::library::state::RowEditorMut;
 
 /// Set a text parameter's value directly. Ignores an empty name.
@@ -160,6 +158,7 @@ pub(super) fn add_custom(state: &mut RowEditorMut<'_>, kind: ParamKindMsg) {
 mod tests {
     use super::super::measurement::{pick_prefix, pick_unit, set_measurement_buf};
     use super::*;
+    use crate::library::state::ComponentPreviewState;
     use signex_library::{
         ComponentClass, ComponentRow, DatasheetRef, InternalPn, LifecycleState, ManufacturerPart,
         ParamMap, PlmReserved, PrimitiveRef,
@@ -416,7 +415,7 @@ mod tests {
         let parts = state.draft.row.parameters[name]
             .measurement_parts()
             .unwrap();
-        (parts.mantissa, state.measurement_prefix(name))
+        (parts.mantissa, state.editor().measurement_prefix(name))
     }
 
     /// #1606: a legacy `{4.7, "kΩ"}` edits as 4.7 with the k picker, not

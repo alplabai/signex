@@ -155,7 +155,7 @@ fn the_component_preview_reducer_drops_footprint_messages() {
     }
 
     assert!(!preview.draft.dirty, "nothing was edited");
-    assert!(!preview.can_undo_step(), "no undo step");
+    assert!(!preview.editor().can_undo_step(), "no undo step");
 }
 
 #[test]

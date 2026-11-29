@@ -13,8 +13,6 @@ use signex_widgets::{button, text, theme_ext};
 use crate::panels::components_panel::details::symbol_canvas::SheetGrid;
 
 use super::super::messages::{EditorMsg, LibraryMessage};
-#[cfg(test)]
-use super::super::state::ComponentPreviewState;
 use super::super::state::{EditorAddress, LibraryState, RowEditor};
 use super::kit::{self, SP, TS};
 use super::preview::{PinLine, editor_event, pin_lines, pin_map_counts};
@@ -551,6 +549,7 @@ fn match_pill<'a>(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::library::state::ComponentPreviewState;
 
     #[test]
     fn pane_message_is_plain_language() {

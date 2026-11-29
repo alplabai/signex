@@ -10,7 +10,7 @@ use signex_history::History;
 use signex_library::ComponentRow;
 
 use super::preview::PinMapInlineState;
-use super::{ComponentPreviewState, RowDraft, RowEditor, RowEditorMut};
+use super::{RowDraft, RowEditor, RowEditorMut};
 
 /// Depth cap of the undo and redo stacks.
 const HISTORY_DEPTH: usize = signex_history::DEFAULT_UNDO_DEPTH;
@@ -230,23 +230,6 @@ impl RowEditorMut<'_> {
     }
 }
 
-impl ComponentPreviewState {
-    /// [`RowEditor::can_undo_step`] on a row held whole.
-    pub fn can_undo_step(&self) -> bool {
-        self.editor().can_undo_step()
-    }
-
-    /// [`RowEditor::can_redo_step`] on a row held whole.
-    pub fn can_redo_step(&self) -> bool {
-        self.editor().can_redo_step()
-    }
-
-    /// [`RowEditorMut::step_history`] on a row held whole.
-    pub fn step_history(&mut self, undo: bool) -> bool {
-        self.editor_mut().step_history(undo)
-    }
-}
-
 #[cfg(test)]
 mod tests {
 
@@ -256,6 +239,7 @@ mod tests {
     use crate::library::component_preview::apply_inline_edit;
     use crate::library::component_preview::test_row;
     use crate::library::messages::EditorMsg;
+    use crate::library::state::ComponentPreviewState;
 
     fn preview() -> ComponentPreviewState {
         ComponentPreviewState::from_row(test_row())
@@ -270,12 +254,12 @@ mod tests {
         let mut state = preview();
         set_state(&mut state, LifecycleState::Released);
         assert!(state.draft.dirty);
-        assert!(state.step_history(true));
+        assert!(state.editor_mut().step_history(true));
         assert!(
             !state.draft.dirty && !state.has_unsaved_edits(),
             "back at the file"
         );
-        assert!(state.step_history(false));
+        assert!(state.editor_mut().step_history(false));
         assert!(state.draft.dirty, "redo leaves the file again");
     }
 
@@ -286,7 +270,7 @@ mod tests {
         state.draft.row.server_revision = Some(3);
         set_state(&mut state, LifecycleState::Deprecated);
         state.draft.row.server_revision = Some(9);
-        assert!(state.step_history(true));
+        assert!(state.editor_mut().step_history(true));
         assert_eq!(state.draft.row.state, before);
         assert_eq!(state.draft.row.server_revision, Some(9));
     }
@@ -301,9 +285,9 @@ mod tests {
         assert!(!state.draft.dirty);
         set_state(&mut state, LifecycleState::Deprecated);
         assert!(state.draft.dirty);
-        assert!(state.step_history(true));
+        assert!(state.editor_mut().step_history(true));
         assert!(!state.draft.dirty, "undo returns to what was saved");
-        assert!(state.step_history(true));
+        assert!(state.editor_mut().step_history(true));
         assert!(state.draft.dirty, "undoing past the save leaves the file");
     }
 
@@ -312,8 +296,8 @@ mod tests {
         let mut state = preview();
         set_state(&mut state, LifecycleState::Released);
         state.draft.begin_save();
-        assert!(state.step_history(true));
-        assert!(state.step_history(false));
+        assert!(state.editor_mut().step_history(true));
+        assert!(state.editor_mut().step_history(false));
         assert!(state.draft.dirty, "the write has not landed");
     }
 
@@ -324,7 +308,7 @@ mod tests {
         state.draft.begin_save();
         state.draft.abort_save();
         set_state(&mut state, LifecycleState::Deprecated);
-        assert!(state.step_history(true));
+        assert!(state.editor_mut().step_history(true));
         assert!(state.draft.dirty, "that state never reached the file");
     }
 
@@ -335,7 +319,7 @@ mod tests {
         let scope = state.draft.begin_edit();
         state.draft.mark_dirty(); // e.g. the simulation model, not in the row
         state.draft.finish_edit(scope);
-        assert!(state.step_history(true));
+        assert!(state.editor_mut().step_history(true));
         assert!(state.draft.dirty);
     }
 
@@ -352,9 +336,9 @@ mod tests {
         set_state(&mut state, LifecycleState::Released);
         state.draft.begin_save();
         state.draft.saving_row = None;
-        assert!(state.step_history(true));
+        assert!(state.editor_mut().step_history(true));
         set_state(&mut state, LifecycleState::Deprecated);
-        assert!(state.step_history(true));
+        assert!(state.editor_mut().step_history(true));
         assert!(
             state.draft.dirty,
             "the saved state is gone from the history"
@@ -373,7 +357,7 @@ mod tests {
             set_state(&mut state, next);
         }
         for _ in 0..HISTORY_DEPTH {
-            assert!(state.step_history(true));
+            assert!(state.editor_mut().step_history(true));
         }
         assert!(state.draft.dirty, "the opened state fell off the stack");
     }
@@ -395,7 +379,7 @@ mod tests {
         stored.alternate_symbols[0].symbol_version = "0.0.2".into();
         stored.server_revision = Some(9);
         state.draft.rebase_onto_cascade(&stored); // what Rebased does
-        assert!(state.step_history(true));
+        assert!(state.editor_mut().step_history(true));
         assert_eq!(state.draft.row.alternate_symbols[0].symbol_version, "0.0.2");
     }
 
@@ -404,14 +388,14 @@ mod tests {
         let mut state = preview();
         set_state(&mut state, LifecycleState::Released);
         state.gui.params_edit_buf.insert("v".into(), "1.".into());
-        assert!(state.step_history(true));
+        assert!(state.editor_mut().step_history(true));
         assert!(state.gui.params_edit_buf.is_empty());
         assert_eq!(
             state.draft.row.state,
             LifecycleState::Released,
             "no step yet"
         );
-        assert!(state.step_history(true));
+        assert!(state.editor_mut().step_history(true));
         assert!(!state.draft.dirty);
     }
 
@@ -419,10 +403,10 @@ mod tests {
     fn a_redo_with_a_half_typed_value_does_nothing_and_keeps_the_text() {
         let mut state = preview();
         set_state(&mut state, LifecycleState::Released);
-        assert!(state.step_history(true));
+        assert!(state.editor_mut().step_history(true));
         state.gui.params_edit_buf.insert("v".into(), "1.".into());
-        assert!(!state.can_redo_step());
-        assert!(!state.step_history(false));
+        assert!(!state.editor().can_redo_step());
+        assert!(!state.editor_mut().step_history(false));
         assert_eq!(state.gui.params_edit_buf.len(), 1, "the text stays");
         assert!(
             state.draft.history.can_redo(),

@@ -45,8 +45,6 @@ use crate::panels::components_panel::details::symbol_canvas::SheetGrid;
 
 use self::kit::{SP, TS};
 use super::messages::{EditorMsg, LibraryMessage};
-#[cfg(test)]
-use super::state::ComponentPreviewState;
 use super::state::{EditorAddress, LibraryState, PreviewTab, RowEditor};
 
 /// Fade over a read-only tab: the panel colour, so it dims on any theme.
@@ -348,6 +346,7 @@ fn view_active_tab<'a>(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::library::state::ComponentPreviewState;
     use crate::styles::tokens::{self, Overlay};
     use signex_types::theme::{ThemeId, theme_tokens};
 

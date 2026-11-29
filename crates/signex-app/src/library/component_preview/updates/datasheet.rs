@@ -11,8 +11,6 @@ use signex_library::{DatasheetDoc, DatasheetRef};
 
 use crate::library::editor::datasheet_picker::DatasheetMode;
 use crate::library::messages::{DatasheetMsg, PickedFile, PickedPdf};
-#[cfg(test)]
-use crate::library::state::ComponentPreviewState;
 use crate::library::state::RowEditorMut;
 
 /// Apply one Datasheet-tab message to the row. Opening the upload dialog
@@ -187,6 +185,7 @@ pub(super) fn move_to(state: &mut RowEditorMut<'_>, from: usize, to: usize) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::library::state::ComponentPreviewState;
 
     fn fixture() -> ComponentPreviewState {
         let mut row = crate::library::component_preview::test_row();
@@ -353,7 +352,7 @@ mod tests {
             &doc,
             Some(Ok(picked(b"%PDF-1.4 second", "b.pdf"))),
         );
-        assert!(state.step_history(true));
+        assert!(state.editor_mut().step_history(true));
         let used = state.draft.staged_assets_in_use();
         assert_eq!(used.len(), 1, "the row pins a PDF whose bytes are gone");
         assert_eq!(used[0].bytes.as_ref(), b"%PDF-1.4 datasheet");

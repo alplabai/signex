@@ -13,8 +13,6 @@ use signex_widgets::{button, text, theme_ext, tooltip};
 
 use super::kit::{self, SP, TS};
 use crate::library::messages::{EditorMsg, LibraryMessage};
-#[cfg(test)]
-use crate::library::state::ComponentPreviewState;
 use crate::library::state::{EditorAddress, RowEditor};
 
 /// What each footer action does now: `None` leaves the button disabled.
@@ -231,6 +229,7 @@ fn reload_button<'a>(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::library::state::ComponentPreviewState;
 
     fn editor() -> (ComponentPreviewState, EditorAddress) {
         let row = crate::library::component_preview::test_row();
@@ -269,7 +268,7 @@ mod tests {
         assert!(acts.save.is_none());
         assert!(acts.save_and_close.is_none());
         assert_eq!(
-            state.first_unparsed_field(),
+            state.editor().first_unparsed_field(),
             Some(("value", "not a number"))
         );
         state.gui.params_error.clear();

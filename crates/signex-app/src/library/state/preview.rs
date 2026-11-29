@@ -277,16 +277,6 @@ impl ComponentPreviewState {
         }
     }
 
-    /// [`RowEditor::measurement_prefix`] on a row held whole.
-    pub fn measurement_prefix(&self, name: &str) -> signex_types::quantity::SiPrefix {
-        self.editor().measurement_prefix(name)
-    }
-
-    /// [`RowEditor::first_unparsed_field`] on a row held whole.
-    pub fn first_unparsed_field(&self) -> Option<(&str, &str)> {
-        self.editor().first_unparsed_field()
-    }
-
     /// [`RowEditor::has_unsaved_edits`] on a row held whole.
     pub fn has_unsaved_edits(&self) -> bool {
         self.editor().has_unsaved_edits()

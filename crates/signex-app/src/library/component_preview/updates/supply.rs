@@ -2,8 +2,6 @@
 //! manufacturer part, alternate parts, and distributor listings.
 
 use crate::library::editor::supply::distributor_source_to_string;
-#[cfg(test)]
-use crate::library::state::ComponentPreviewState;
 use crate::library::state::RowEditorMut;
 use signex_library::DistributorSource;
 
@@ -193,6 +191,7 @@ pub(super) fn remove_listing(state: &mut RowEditorMut<'_>, idx: usize) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::library::state::ComponentPreviewState;
     use signex_library::{
         ComponentClass, ComponentRow, DatasheetRef, InternalPn, LifecycleState,
         ManufacturerLifecycle, ManufacturerPart, ParamMap, PlmReserved, PrimitiveRef,
