@@ -22,6 +22,7 @@ fn body_sheet() -> (SchematicSheet, uuid::Uuid) {
             width: 0.0,
             fill: FillType::None,
         },
+        authored_fill: None,
     });
     let id = uuid::Uuid::now_v7();
     let mut sheet = SchematicSheet::default();

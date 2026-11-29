@@ -26,10 +26,13 @@ fn app_with_half_typed_row() -> (Signex, EditorAddress) {
     let mut row = crate::library::component_preview::test_row();
     row.parameters.insert(FIELD.into(), ParamValue::Number(1.0));
     let row_id = RowId(row.row_id);
-    let mut editor = ComponentPreviewState::from_row(lib.clone(), "parts".into(), row);
-    editor.params_edit_buf.insert(FIELD.into(), TYPED.into());
+    let mut editor = ComponentPreviewState::from_row(row);
+    editor
+        .gui
+        .params_edit_buf
+        .insert(FIELD.into(), TYPED.into());
     let address = EditorAddress::new(lib.clone(), "parts".into(), row_id);
-    app.library.editors.insert(address.clone(), editor);
+    app.library.open_row_editor(address.clone(), editor);
     app.document_state.tabs.push(TabInfo {
         title: "U1".into(),
         path: address.synthetic_tab_path(),
@@ -54,9 +57,8 @@ fn event(address: &EditorAddress, msg: EditorMsg) -> Message {
 
 fn typed_text(app: &Signex, address: &EditorAddress) -> Option<String> {
     app.library
-        .editors
-        .get(address)
-        .and_then(|editor| editor.params_edit_buf.get(FIELD).cloned())
+        .row_editor(address)
+        .and_then(|editor| editor.gui.params_edit_buf.get(FIELD).cloned())
 }
 
 fn notice_detail(app: &Signex) -> String {
@@ -70,7 +72,7 @@ fn notice_detail(app: &Signex) -> String {
 #[test]
 fn closing_the_tab_parks_the_half_typed_row_with_its_text() {
     let (mut app, address) = app_with_half_typed_row();
-    assert!(!app.library.editors[&address].dirty);
+    assert!(!app.library.row_drafts[&address].dirty);
 
     let _ = app.update(event(&address, EditorMsg::CloseEditor));
 
@@ -87,7 +89,7 @@ fn save_refuses_a_value_that_does_not_parse_names_the_field_and_keeps_the_text()
     let detail = notice_detail(&app);
     assert!(detail.contains(FIELD), "names the field: {detail}");
     assert_eq!(typed_text(&app, &address).as_deref(), Some(TYPED));
-    assert!(app.library.editors[&address].saving_row.is_none());
+    assert!(app.library.row_drafts[&address].saving_row.is_none());
 }
 
 #[test]
@@ -135,5 +137,5 @@ fn discard_drops_the_text_of_a_parked_row() {
 
     let _ = app.close_component_preview(&address);
 
-    assert!(!app.library.editors.contains_key(&address));
+    assert!(!app.library.row_drafts.contains_key(&address));
 }

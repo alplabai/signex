@@ -17,7 +17,9 @@ use uuid::Uuid;
 
 use super::resolve::{ResolvedKind, report_read_failure};
 use super::shared_resolver::{OneShotCell, SharedResolver};
-use super::state::{ComponentPreviewState, EditorAddress, LibraryState, PreviewTab};
+use super::state::{
+    ComponentPreviewState, EditorAddress, LibraryState, PreviewTab, RowEditor, RowEditorMut,
+};
 
 /// Which primitives a preview tab needs that the preview does not hold yet.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -31,10 +33,10 @@ impl PreviewNeeds {
     /// What showing `tab` for a preview holding `state`'s resolved copies
     /// has to look up: the Preview tab wants the symbol and footprint, the
     /// Simulation tab the model, the others nothing.
-    fn for_tab(row: &ComponentRow, tab: PreviewTab, held: Option<&ComponentPreviewState>) -> Self {
-        let has_symbol = held.is_some_and(|s| s.symbol.is_some());
-        let has_footprint = held.is_some_and(|s| s.footprint.is_some());
-        let has_sim = held.is_some_and(|s| s.sim.is_some());
+    fn for_tab(row: &ComponentRow, tab: PreviewTab, held: Option<RowEditor<'_>>) -> Self {
+        let has_symbol = held.is_some_and(|s| s.gui.symbol.is_some());
+        let has_footprint = held.is_some_and(|s| s.gui.footprint.is_some());
+        let has_sim = held.is_some_and(|s| s.draft.sim.is_some());
         match tab {
             PreviewTab::Preview | PreviewTab::PinMap => Self {
                 symbol: (!has_symbol).then_some(row.symbol_ref),
@@ -74,19 +76,19 @@ impl PreviewReads {
     /// filled or the row was re-bound since. A failed lookup is reported to
     /// the Messages panel and leaves the slot empty, as a lazy resolve
     /// always did.
-    fn apply_to(self, needs: &PreviewNeeds, state: &mut ComponentPreviewState) {
+    fn apply_to(self, needs: &PreviewNeeds, state: &mut RowEditorMut<'_>) {
         if let (Some(r), Some(result)) = (needs.symbol, self.symbol)
-            && state.symbol.is_none()
-            && state.row.symbol_ref == r
+            && state.gui.symbol.is_none()
+            && state.draft.row.symbol_ref == r
         {
-            state.symbol =
+            state.gui.symbol =
                 report_read_failure(result, ResolvedKind::Symbol, &r, "component preview tab");
         }
         if let (Some(r), Some(result)) = (needs.footprint, self.footprint)
-            && state.footprint.is_none()
-            && state.row.footprint_ref == Some(r)
+            && state.gui.footprint.is_none()
+            && state.draft.row.footprint_ref == Some(r)
         {
-            state.set_footprint(report_read_failure(
+            state.gui.set_footprint(report_read_failure(
                 result,
                 ResolvedKind::Footprint,
                 &r,
@@ -94,8 +96,8 @@ impl PreviewReads {
             ));
         }
         if let (Some(r), Some(result)) = (needs.sim, self.sim)
-            && state.sim.is_none()
-            && state.row.sim_ref == Some(r)
+            && state.draft.sim.is_none()
+            && state.draft.row.sim_ref == Some(r)
         {
             let resolved = report_read_failure(
                 result,
@@ -104,11 +106,15 @@ impl PreviewReads {
                 "component preview simulation tab",
             );
             if let Some(sim) = resolved.as_ref() {
-                state.sim_body = Some(iced::widget::text_editor::Content::with_text(
+                state.gui.sim_body = Some(iced::widget::text_editor::Content::with_text(
                     sim.body.as_str(),
                 ));
             }
-            state.sim = resolved;
+            // The model just read is the stored one: nothing owed, and the
+            // base a later write of it is checked against (#3259).
+            state.draft.sim_base.clone_from(&resolved);
+            state.draft.sim = resolved;
+            state.draft.has_unsaved_sim = false;
         }
     }
 }
@@ -261,8 +267,8 @@ impl LibraryState {
         address: &EditorAddress,
         tab: PreviewTab,
     ) -> Option<TabResolvePlan> {
-        let state = self.editors.get(address)?;
-        let needs = PreviewNeeds::for_tab(&state.row, tab, Some(state));
+        let state = self.row_editor(address)?;
+        let needs = PreviewNeeds::for_tab(&state.draft.row, tab, Some(state));
         if needs.is_empty() {
             return None;
         }
@@ -287,8 +293,8 @@ impl LibraryState {
             return;
         }
         self.tab_resolve_generations.remove(&outcome.address);
-        if let Some(state) = self.editors.get_mut(&outcome.address) {
-            outcome.reads.apply_to(&outcome.needs, state);
+        if let Some(mut state) = self.row_editor_mut(&outcome.address) {
+            outcome.reads.apply_to(&outcome.needs, &mut state);
         }
     }
 
@@ -322,9 +328,9 @@ impl LibraryState {
         let (library_id, root) = self
             .library_at(&address.library_path)
             .map(|lib| (lib.library_id, lib.root.clone()))?;
-        let preview = self.editors.get(address)?;
-        let tab = preview.active_tab;
-        let epoch_at_plan = preview.edit_epoch;
+        let preview = self.row_editor(address)?;
+        let tab = preview.gui.active_tab;
+        let epoch_at_plan = preview.draft.edit_epoch;
         let Some(adapter) = self.set.get_shared(library_id) else {
             crate::diagnostics::log_warning(format!(
                 "Row {} could not be reloaded: {}",
@@ -388,16 +394,17 @@ impl LibraryState {
                 return ReloadApplied::Failed;
             }
         };
-        let Some(old) = self.editors.get(&address) else {
+        let Some(old) = self.row_editor(&address) else {
             return ReloadApplied::Dropped;
         };
         // A typed name or pin override bumps the epoch without counting as
         // unsaved, so a cascade reload rebases then too rather than drop.
-        if rebase && (old.has_unsaved_edits() || old.edit_epoch != epoch_at_plan) {
-            if old.saving_row.is_some() || old.binding_primitive {
+        let unsaved = self.row_has_unsaved_edits(&address);
+        if rebase && (unsaved || old.draft.edit_epoch != epoch_at_plan) {
+            if old.draft.saving_row.is_some() || old.draft.binding_primitive {
                 return ReloadApplied::Dropped;
             }
-            let base = old.row.server_revision;
+            let base = old.draft.row.server_revision;
             if !self.writes.only_cascaded_since(
                 &address.library_path,
                 address.row_id,
@@ -412,14 +419,13 @@ impl LibraryState {
                 ));
                 return ReloadApplied::Dropped;
             }
-            if let Some(edited) = self.editors.get_mut(&address) {
-                edited.rebase_onto_cascade(&row);
-                edited.stale_base = false;
+            if let Some(edited) = self.row_editor_mut(&address) {
+                edited.draft.rebase_onto_cascade(&row);
+                edited.draft.stale_base = false;
             }
             return ReloadApplied::Rebased;
         }
-        let edited_since =
-            old.edit_epoch != epoch_at_plan || (require_clean && old.has_unsaved_edits());
+        let edited_since = old.draft.edit_epoch != epoch_at_plan || (require_clean && unsaved);
         if edited_since {
             return refused(
                 requested,
@@ -427,30 +433,26 @@ impl LibraryState {
                  Reload again to discard the new edits.",
             );
         }
-        if old.saving_row.is_some() || old.binding_primitive {
+        if old.draft.saving_row.is_some() || old.draft.binding_primitive {
             return refused(
                 requested,
                 "Reload was ignored: this row is being saved. Reload again once the save has finished.",
             );
         }
-        let current_tab = old.active_tab;
-        let mut fresh = ComponentPreviewState::from_row(
-            address.library_path.clone(),
-            address.table.clone(),
-            row,
-        );
-        fresh.active_tab = current_tab;
+        let current_tab = old.gui.active_tab;
+        let mut fresh = ComponentPreviewState::from_row(row);
+        fresh.gui.active_tab = current_tab;
         // The epoch counts the edits made to this preview, whatever row it
         // shows; a read planned on the old row is checked against the new row
         // itself (`apply_alternate_symbol`), not reset to 0.
-        fresh.edit_epoch = old.edit_epoch;
+        fresh.draft.edit_epoch = old.draft.edit_epoch;
         let resolve_tab = if current_tab == tab {
-            reads.apply_to(&needs, &mut fresh);
+            reads.apply_to(&needs, &mut fresh.editor_mut());
             None
         } else {
             Some(current_tab)
         };
-        self.editors.insert(address, fresh);
+        self.open_row_editor(address, fresh);
         ReloadApplied::Replaced { resolve_tab }
     }
 

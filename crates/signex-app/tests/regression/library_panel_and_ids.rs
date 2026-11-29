@@ -355,6 +355,74 @@ fn a_project_library_beats_a_global_copy_in_either_order() {
     assert_strong_wins(Source::Project, Source::Global, false);
 }
 
+/// The first row of `weak` opened as a Component row editor, clean.
+fn open_clean_row(
+    app: &Signex,
+    weak: &Path,
+) -> (
+    signex_app::library::state::EditorAddress,
+    signex_app::library::state::ComponentPreviewState,
+) {
+    let key = first_row(app, weak);
+    let address = signex_app::library::state::EditorAddress::new(
+        weak.to_path_buf(),
+        key.table.clone(),
+        key.row_id,
+    );
+    let row = app.library.library_at(weak).unwrap().tables[&key.table][0].clone();
+    let editor = signex_app::library::state::ComponentPreviewState::from_row(row);
+    (address, editor)
+}
+
+/// #2326 slice 4a (R2b characterization): a lower-ranked library whose only
+/// open row is clean is replaced, and its row editor goes with it.
+#[test]
+fn a_replacement_closes_a_library_whose_open_row_is_clean() {
+    let tmp = TempDir::new().unwrap();
+    let (mut app, strong, weak, project_paths) =
+        two_sources(&tmp, Source::Project, Source::Installed);
+    land(&mut app, &weak, &project_paths).expect("weak mounts first");
+    let (address, editor) = open_clean_row(&app, &weak);
+    app.library.open_row_editor(address.clone(), editor);
+
+    assert!(land(&mut app, &strong, &project_paths).is_ok());
+    assert!(app.library.library_at(&weak).is_none());
+    assert!(app.library.library_at(&strong).is_some());
+    assert!(
+        !app.library.row_drafts.contains_key(&address),
+        "the clean row closed with its library"
+    );
+}
+
+/// #2326 slice 4a (R2b characterization): text typed into a field that has
+/// not parsed yet is unsaved work (#2132) even with the draft clean, so the
+/// newcomer is refused and the typed text kept.
+#[test]
+fn a_replacement_never_drops_a_library_whose_row_holds_only_typed_text() {
+    let tmp = TempDir::new().unwrap();
+    let (mut app, strong, weak, project_paths) =
+        two_sources(&tmp, Source::Project, Source::Installed);
+    land(&mut app, &weak, &project_paths).expect("weak mounts first");
+    let (address, mut editor) = open_clean_row(&app, &weak);
+    editor
+        .gui
+        .params_edit_buf
+        .insert("tcr".into(), "1.2.3".into());
+    app.library.open_row_editor(address.clone(), editor);
+
+    assert!(land(&mut app, &strong, &project_paths).is_err());
+    assert!(app.library.library_at(&weak).is_some());
+    assert!(app.library.library_at(&strong).is_none());
+    assert!(!app.library.row_drafts[&address].dirty);
+    assert_eq!(
+        app.library.editors[&address]
+            .params_edit_buf
+            .get("tcr")
+            .map(String::as_str),
+        Some("1.2.3")
+    );
+}
+
 /// A lower-ranked library with unsaved editors is not closed under the
 /// user: the newcomer is refused instead.
 #[test]
@@ -367,13 +435,9 @@ fn a_replacement_never_drops_a_library_with_unsaved_edits() {
     let address =
         signex_app::library::state::EditorAddress::new(weak.clone(), key.table.clone(), key.row_id);
     let row = app.library.library_at(&weak).unwrap().tables[&key.table][0].clone();
-    let mut editor = signex_app::library::state::ComponentPreviewState::from_row(
-        weak.clone(),
-        key.table.clone(),
-        row,
-    );
-    editor.dirty = true;
-    app.library.editors.insert(address, editor);
+    let mut editor = signex_app::library::state::ComponentPreviewState::from_row(row);
+    editor.draft.dirty = true;
+    app.library.open_row_editor(address, editor);
 
     assert!(land(&mut app, &strong, &project_paths).is_err());
     assert!(app.library.library_at(&weak).is_some());

@@ -12,7 +12,7 @@ use std::path::Path;
 use signex_library::ComponentRow;
 
 use crate::app::Signex;
-use crate::library::state::{ComponentPreviewState, EditorAddress};
+use crate::library::state::{EditorAddress, RowDraft};
 
 /// The bytes of `row` as a recovery copy holds them.
 pub(crate) fn row_snapshot_bytes(row: &ComponentRow) -> Result<Vec<u8>, String> {
@@ -20,36 +20,36 @@ pub(crate) fn row_snapshot_bytes(row: &ComponentRow) -> Result<Vec<u8>, String> 
 }
 
 impl Signex {
-    /// The open Component Preview whose tab path is `path`.
-    pub(super) fn row_editor_at(&self, path: &Path) -> Option<&ComponentPreviewState> {
+    /// The draft of the open Component Preview whose tab path is `path`.
+    pub(super) fn row_draft_at(&self, path: &Path) -> Option<&RowDraft> {
         if !EditorAddress::is_synthetic_tab_path(path) {
             return None;
         }
         self.library
-            .editors
+            .row_drafts
             .iter()
             .find(|(address, _)| address.synthetic_tab_path() == path)
-            .map(|(_, editor)| editor)
+            .map(|(_, draft)| draft)
     }
 
     /// Does the row editor at `path` hold edits that are not in the library?
     /// A save in flight still counts: if it fails the row stays dirty.
     pub(super) fn is_dirty_row(&self, path: &Path) -> bool {
-        self.row_editor_at(path)
-            .is_some_and(|editor| editor.dirty || editor.saving_row.is_some())
+        self.row_draft_at(path)
+            .is_some_and(|draft| draft.dirty || draft.saving_row.is_some())
     }
 
     /// The snapshot of the row editor at `path`. `None` when none is open.
     pub(super) fn row_autosave_bytes(&self, path: &Path) -> Option<Result<Vec<u8>, String>> {
-        Some(row_snapshot_bytes(&self.row_editor_at(path)?.row))
+        Some(row_snapshot_bytes(&self.row_draft_at(path)?.row))
     }
 
     /// The snapshot a clean row editor at `path` has, to judge an earlier
     /// run's copy against. `None` when no editor is open or it already holds
     /// edits (the copy is then left alone).
     pub(super) fn row_baseline_bytes(&self, path: &Path) -> Option<Result<Vec<u8>, String>> {
-        let editor = self.row_editor_at(path)?;
-        (!editor.dirty && editor.saving_row.is_none()).then(|| row_snapshot_bytes(&editor.row))
+        let draft = self.row_draft_at(path)?;
+        (!draft.dirty && draft.saving_row.is_none()).then(|| row_snapshot_bytes(&draft.row))
     }
 
     /// Restore a row copy into the open editor as unsaved edits, as one undo
@@ -60,20 +60,20 @@ impl Signex {
     pub(super) fn restore_row_copy(&mut self, path: &Path, row: ComponentRow) -> bool {
         let Some(address) = self
             .library
-            .editors
+            .row_drafts
             .keys()
             .find(|address| address.synthetic_tab_path() == path)
             .cloned()
         else {
             return false;
         };
-        let Some(editor) = self.library.editors.get_mut(&address) else {
+        let Some(draft) = self.library.row_drafts.get_mut(&address) else {
             return false;
         };
-        let scope = editor.begin_edit();
-        editor.row = row;
-        editor.mark_dirty();
-        editor.finish_edit(scope);
+        let scope = draft.begin_edit();
+        draft.row = row;
+        draft.mark_dirty();
+        draft.finish_edit(scope);
         true
     }
 }

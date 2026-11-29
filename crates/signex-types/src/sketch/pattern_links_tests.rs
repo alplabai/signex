@@ -57,6 +57,7 @@ fn fixture() -> Fixture {
             p2: line_end,
             target: DimTarget::Literal(10.0),
         },
+        suppressed: false,
     });
     let polar = ArrayId::new();
     let linear = ArrayId::new();
@@ -80,6 +81,7 @@ fn fixture() -> Fixture {
             count_expr: "3".into(),
             dx_expr: "5mm".into(),
             dy_expr: "0mm".into(),
+            depopulation: None,
         },
         numbering: NumberingScheme::default(),
     });
@@ -197,6 +199,7 @@ fn a_mirror_of_a_pattern_of_a_pattern_is_allowed() {
             count_expr: "2".into(),
             dx_expr: "0mm".into(),
             dy_expr: "20mm".into(),
+            depopulation: None,
         },
         numbering: NumberingScheme::default(),
     });

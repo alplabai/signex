@@ -32,7 +32,7 @@ use crate::library::messages::{
 use crate::library::state::{
     CloseLibraryConfirmState, ComponentPreviewState, DeleteConfirmState, DocumentOptionsModalState,
     EditRowModalState, EditorAddress, LibraryCreateOptionsState, PickerState, PreviewTab,
-    PrimitivePickerState, PrimitivePickerTarget,
+    PrimitivePickerState, PrimitivePickerTarget, RowDraft, RowEditorMut, row_editor_mut,
 };
 use signex_library::{PrimitiveKind, PrimitiveRef, RowId};
 
@@ -44,6 +44,7 @@ mod commit_pending;
 mod component_preview;
 mod components_panel;
 mod components_panel_rows;
+mod components_table;
 #[cfg(test)]
 mod datasheet_open_tests;
 mod datasheet_save;
@@ -60,6 +61,9 @@ mod grid_window_tests;
 mod import_dialog;
 mod library_import;
 mod lifecycle;
+mod menu_escape;
+#[cfg(test)]
+mod menu_escape_tests;
 #[cfg(test)]
 mod missing_mount_tests;
 mod new_component;
@@ -101,8 +105,14 @@ mod save_all_cascade_tests;
 mod settings;
 #[cfg(test)]
 mod settings_tests;
+mod sim_model_save;
 #[cfg(test)]
 mod stale_row_tests;
+mod start_libraries;
+mod step_file_read;
+mod step_model;
+#[cfg(test)]
+mod step_model_tests;
 mod stock_copy;
 mod updates;
 mod use_site;
@@ -664,7 +674,16 @@ impl Signex {
                 self.handle_components_panel_add_library(source)
             }
             LibraryMessage::ComponentsPanelAddLibraryAt { source, path } => {
-                self.handle_components_panel_add_library_at(source, path)
+                // A library added while the Libraries page shows gets its
+                // version control read like the rest (#2591).
+                let picked = path.is_some();
+                let added = self.handle_components_panel_add_library_at(source, path);
+                let read = if picked {
+                    self.refresh_start_library_vcs()
+                } else {
+                    Task::none()
+                };
+                Task::batch([added, read])
             }
             LibraryMessage::ComponentsPanelPromoteToGlobal(path) => {
                 self.handle_components_panel_promote_to_global(path)
@@ -698,6 +717,7 @@ impl Signex {
             LibraryMessage::ComponentsPanelOpenProjectClicked => {
                 Task::done(Message::Menu(crate::menu_bar::MenuMessage::OpenProject))
             }
+            LibraryMessage::ComponentsTable(msg) => self.handle_components_table(msg),
             LibraryMessage::BrowserPreviewLoaded {
                 key,
                 generation,

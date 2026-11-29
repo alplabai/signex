@@ -103,14 +103,15 @@ fn fixture(part: &str, read_only: bool, docs: Vec<DatasheetDoc>) -> Fixture {
         observed_stamp: None,
         dangling: Default::default(),
         pricing: Default::default(),
+        alternate_supply: Default::default(),
         own_edit_stamp: None,
         display: LibraryDisplaySettings::default(),
         provenance: Default::default(),
     });
     app.library.datasheet_opener = record;
-    app.library.editors.insert(
+    app.library.open_row_editor(
         address.clone(),
-        ComponentPreviewState::from_row(root, "R".into(), row.clone()),
+        ComponentPreviewState::from_row(row.clone()),
     );
     Fixture {
         app,
@@ -129,9 +130,9 @@ impl Fixture {
     }
 
     fn assert_untouched(&self) {
-        let state = &self.app.library.editors[&self.address];
-        assert!(!state.dirty && !state.has_unsaved_edits());
-        assert_eq!(state.row, self.before, "the draft row is unchanged");
+        let state = self.app.library.row_editor(&self.address).unwrap();
+        assert!(!state.draft.dirty && !state.has_unsaved_edits());
+        assert_eq!(state.draft.row, self.before, "the draft row is unchanged");
         assert!(self.app.library.dirty_editors().is_empty());
         assert_eq!(self.app.document_state.dirty_document_count(), 0);
         assert!(self.app.document_view.error_notice.is_none());
@@ -222,9 +223,9 @@ fn a_pinned_pdf_that_is_only_staged_asks_to_save_first() {
     let mut f = fixture(part, false, vec![pinned(&hash)]);
     f.app
         .library
-        .editors
-        .get_mut(&f.address)
+        .row_editor_mut(&f.address)
         .expect("editor")
+        .draft
         .staged_datasheets
         .insert(
             hash,

@@ -130,6 +130,7 @@ fn row(source: SketchEntityId, count: &str, dx: &str, dy: &str) -> ArrayKind {
         count_expr: count.into(),
         dx_expr: dx.into(),
         dy_expr: dy.into(),
+        depopulation: None,
     }
 }
 
@@ -296,7 +297,17 @@ fn a_hole_pattern_that_does_not_expand_refuses_the_bake() {
         add_pattern(&mut s, row(hole, count, dx, "0mm"));
 
         match s.bake() {
-            Err(BoardBakeError::Expression { entity, what, .. }) => {
+            // A count that is not a plain number or not above 0 is the
+            // walk's warning; a spacing that does not evaluate is its error.
+            Err(
+                BoardBakeError::PatternDoesNotExpand {
+                    entity,
+                    what,
+                    warning: Some(_),
+                    ..
+                }
+                | BoardBakeError::Expression { entity, what, .. },
+            ) => {
                 assert_eq!(entity, hole);
                 assert_eq!(what, "mounting hole pattern");
             }

@@ -586,7 +586,9 @@ the pour's own holes and every cut-out around other copper keep the shape
 the outline and the clearance give them, so the fill never reaches past the
 drawn outline nor nearer other copper than the clearance (open question
 for the maintainer; this is the conservative default). Sharp, or a size of
-0, fills the outline as drawn.
+0, fills the outline as drawn. A footprint sketch pour bakes its outline
+with the same rule (#2598, `pcb_geom::shaped_outline_mm`;
+`docs/FOOTPRINT_SKETCH.md`, "Role sub-forms").
 
 **Fill Mode** (#2579, `Zone::fill_mode`): Solid or Hatched; there is no
 None, since the outline-only state is Shelve. A hatched fill is the solid
@@ -1167,7 +1169,8 @@ as well as footprint pads, and Other dimensions (`PickKind::of`).
 While any kind is off, the button carries a small accent badge at its
 top-right corner with the number of kinds that are off (mockup row 108); there is no
 badge while every kind is on. Only kinds the board editor can pick count, so
-turning off a greyed kind (Rooms, 3D Bodies) does not change it. The badge is
+turning off a greyed kind (3D Bodies) does not change it; Rooms are picked
+since #2457 and count. The badge is
 a layer over the bar that takes no clicks
 (`app/view/pcb_active_bar/badge.rs`).
 
@@ -1523,10 +1526,11 @@ grid of four columns under a header: eye, Object, Draft and Transparency (a
 slider and its percent). All Objects comes first, in medium weight; while
 the rows differ its eye is faded and Transparency reads Mixed. Then one row
 per kind of object, each with an eye, Draft (greyed) and a Transparency
-slider. Pads, Vias, Arcs, Tracks, Polygons, Regions, Fills, Texts,
+slider. Pads, Vias, Arcs, Tracks, Polygons, Regions, Fills, Texts, Rooms,
 Dimensions and Keepouts can be hidden; a hidden kind is neither drawn nor
 picked. Texts covers footprint texts, board strings and text frames, box and
-all. Pads, Vias, Arcs (copper arcs; Tracks never fades them), Tracks,
+all. A hidden room is not grabbed either (a press inside it starts a box)
+and shows no corner handles (#2693, `docs/PCB_ROOMS.md`). Pads, Vias, Arcs (copper arcs; Tracks never fades them), Tracks,
 Polygons, Regions and Fills can be drawn transparent; the other kinds show a
 greyed slider. Mask and Dim Settings uses the same columns, so its percents
 line up with the object rows; its sliders show what the view draws today

@@ -8,7 +8,8 @@ use std::path::PathBuf;
 
 use signex_i18n::{I18n, LanguagePref, Translatable, UserText};
 
-use super::{ErrorNotice, NoticeSeverity, disk_changed_choices, untranslated, verbatim};
+use super::error_notice::disk_changed_choices;
+use super::{ErrorNotice, NoticeSeverity, untranslated, verbatim};
 use crate::app::{Message, OverlayMsg, Signex, UiMsg};
 use crate::persist::DiskDrift;
 
@@ -221,6 +222,25 @@ fn a_save_failed_card_says_the_edits_are_still_open() {
         assert_eq!(other.note, None, "{:?}", other.title);
         assert_eq!(other.sentence_text(&en), other.detail_text(&en));
     }
+}
+
+/// The one line that leaves the screen drops a sentence's closing period
+/// before the colon and the system part (#2991); with no system part the
+/// sentence keeps it.
+#[test]
+fn the_one_line_reason_drops_the_period_before_the_system_part() {
+    let named = ErrorNotice::save(verbatim("power.snxsch could not be written."))
+        .with_system("writing /w/power.snxsch\nAccess is denied. (os error 5)");
+    assert_eq!(
+        named.detail_line_en_us(),
+        "power.snxsch could not be written: writing /w/power.snxsch: Access is denied. \
+         (os error 5)"
+    );
+    let alone = ErrorNotice::save(verbatim("power.snxsch could not be written."));
+    assert_eq!(
+        alone.detail_line_en_us(),
+        "power.snxsch could not be written."
+    );
 }
 
 /// A Save Failed card for a write that leaves no open edits (the global

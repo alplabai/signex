@@ -79,6 +79,7 @@ impl BoardObject {
                 | Self::Regions
                 | Self::Fills
                 | Self::Texts
+                | Self::Rooms
                 | Self::Dimensions
                 | Self::Keepouts
         )

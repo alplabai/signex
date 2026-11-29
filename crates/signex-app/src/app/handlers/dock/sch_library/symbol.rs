@@ -79,6 +79,12 @@ impl Signex {
         let Some(editor) = self.active_symbol_editor_mut() else {
             return true;
         };
+        // A file that opened repaired takes no edit until it is saved (#3129).
+        if editor.draft.is_read_only() {
+            crate::library::editor::symbol::refuse_read_only(editor);
+            self.refresh_panel_ctx();
+            return true;
+        }
         let applied = editor.record_edit(key, |editor| {
             let before = editor.primitive().clone();
             if !edit(editor) {
@@ -90,6 +96,18 @@ impl Signex {
             if *editor.primitive() == before {
                 return false;
             }
+            // Pin text a save could not store is refused here, where it
+            // was typed or pasted, not at save (#3129).
+            let refusal = crate::library::editor::symbol::new_unstorable_pin_text(
+                &before,
+                editor.primitive(),
+            );
+            if let Some(refusal) = refusal {
+                *editor.primitive_mut() = before;
+                crate::library::editor::symbol::refuse_pin_text(editor, refusal);
+                return false;
+            }
+            editor.gui.pin_text_refusal = None;
             editor.mark_dirty();
             editor.gui.canvas_cache.clear();
             true
@@ -227,6 +245,24 @@ impl Signex {
                 return false;
             };
             g.fill = color;
+            // A colour, or a clear back to the unset fill, ends a No fill.
+            g.unfilled = false;
+            true
+        })
+    }
+
+    /// Mark the graphic at `idx` No fill, or take the mark off (#2511). The
+    /// mark clears the colour: a shape is either filled or unfilled.
+    pub(super) fn sym_editor_set_graphic_no_fill(&mut self, idx: usize, no_fill: bool) -> bool {
+        self.sym_editor_record_edit(None, |editor| {
+            editor.gui.graphic_fill_picker = None;
+            let Some(g) = editor.primitive_mut().graphics.get_mut(idx) else {
+                return false;
+            };
+            g.unfilled = no_fill;
+            if no_fill {
+                g.fill = None;
+            }
             true
         })
     }
@@ -472,6 +508,12 @@ impl Signex {
             );
             return true;
         };
+        // A file that opened repaired takes no edit until it is saved (#3129).
+        if editor.draft.is_read_only() {
+            crate::library::editor::symbol::refuse_read_only(editor);
+            self.refresh_panel_ctx();
+            return true;
+        }
         // Pick a fresh name that doesn't collide with any existing
         // symbol in the file. `NewSymbol`, then `NewSymbol-2`, etc.
         let used: std::collections::HashSet<&str> = editor

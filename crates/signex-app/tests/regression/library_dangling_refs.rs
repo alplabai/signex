@@ -186,16 +186,16 @@ fn saving_a_symbol_refreshes_a_preview_that_already_resolved_it() {
     f.app.library.open_library(f.library_file.clone()).unwrap();
 
     // A Component Preview tab that has resolved the symbol already.
-    let mut preview = ComponentPreviewState::from_row(f.library_file.clone(), "R".into(), bound);
-    preview.symbol = f
+    let mut preview = ComponentPreviewState::from_row(bound);
+    preview.gui.symbol = f
         .app
         .library
         .set
         .resolve_symbol(&PrimitiveRef::new(f.library_id, symbol_id))
         .unwrap();
-    assert_eq!(preview.symbol.as_ref().unwrap().description, "");
+    assert_eq!(preview.gui.symbol.as_ref().unwrap().description, "");
     let address = EditorAddress::new(f.library_file.clone(), "R".into(), RowId::from_uuid(row_id));
-    f.app.library.editors.insert(address.clone(), preview);
+    f.app.library.open_row_editor(address.clone(), preview);
 
     // Edit and save the symbol in its own editor.
     let mut edited = file.clone();
@@ -270,16 +270,16 @@ fn saving_a_symbol_refreshes_a_preview_bound_across_libraries() {
     f.app.library.open_library(f.library_file.clone()).unwrap();
     f.app.library.open_library(other_file).unwrap();
 
-    let mut preview = ComponentPreviewState::from_row(f.library_file.clone(), "R".into(), bound);
-    preview.symbol = f
+    let mut preview = ComponentPreviewState::from_row(bound);
+    preview.gui.symbol = f
         .app
         .library
         .set
         .resolve_symbol(&PrimitiveRef::new(other_id, symbol_id))
         .unwrap();
-    assert_eq!(preview.symbol.as_ref().unwrap().description, "");
+    assert_eq!(preview.gui.symbol.as_ref().unwrap().description, "");
     let address = EditorAddress::new(f.library_file.clone(), "R".into(), RowId::from_uuid(row_id));
-    f.app.library.editors.insert(address.clone(), preview);
+    f.app.library.open_row_editor(address.clone(), preview);
 
     let mut edited = file.clone();
     edited.symbols[0].description = "edited in the other library".into();

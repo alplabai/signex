@@ -251,12 +251,12 @@ fn layer_set_label(i18n: &I18n, view: &PcbLayerView) -> Label<'static> {
     }
 }
 
-/// Fill and ink of the layer set button: muted ink at rest, the accent-soft
+/// Fill and ink of the layer set button: muted ink at rest, the `selected`
 /// pair while its menu is open.
 fn set_button_look(tokens: &ThemeTokens, open: bool) -> (Option<Color>, Color) {
     let r = resolve(tokens);
     if open {
-        (Some(r.accent_soft), r.accent_soft_ink)
+        (Some(r.selected), r.selected_ink)
     } else {
         (None, r.ink3)
     }
@@ -322,7 +322,7 @@ fn tab_divider<'a>(tokens: &ThemeTokens) -> Element<'a, Message> {
         .boxed()
 }
 
-/// One tab: swatch and name; the active layer's tab is filled accent-soft
+/// One tab: swatch and name; the active layer's tab is filled `selected`
 /// with the accent bar along its top.
 fn layer_tab<'a>(
     label: Label<'static>,
@@ -334,7 +334,7 @@ fn layer_tab<'a>(
     let r = resolve(tokens);
     let ring = r.shadow;
     let ink = if selected {
-        ti(tokens.text)
+        r.selected_ink
     } else {
         ti(tokens.text_secondary)
     };
@@ -364,7 +364,7 @@ fn layer_tab<'a>(
     .spacing(TAB_GAP)
     .align_y(iced::Alignment::Center);
     let (fill, wash, accent) = (
-        r.accent_soft,
+        r.selected,
         crate::styles::tokens::hover_overlay(tokens),
         ti(tokens.accent),
     );

@@ -236,6 +236,33 @@ pub(super) fn build_sketch_entity_summary(
     })
 }
 
+/// The sketch's suppressed constraints for the Suppressed constraints
+/// section (#2687), in sketch order: each named by its kind, a dimension
+/// with its value as the drawing shows it.
+pub(super) fn suppressed_constraint_summaries(
+    editor: &crate::app::FootprintDocument,
+) -> Vec<crate::panels::SuppressedConstraintSummary> {
+    use crate::library::editor::footprint::sketch_mode::value_edit;
+    let Some(sketch) = editor.primitive().sketch.as_ref() else {
+        return Vec::new();
+    };
+    let params = value_edit::resolved_params(sketch, &editor.state);
+    sketch
+        .constraints
+        .iter()
+        .filter(|c| c.suppressed)
+        .map(|c| crate::panels::SuppressedConstraintSummary {
+            constraint_id: c.id,
+            kind_label: c.kind.label(),
+            value: value_edit::dimension_label(&c.kind, sketch, &params, &editor.state.canvas_text)
+                .map(|(name, value)| match name {
+                    Some(name) => format!("{name} · {value}"),
+                    None => value,
+                }),
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -280,6 +307,7 @@ mod tests {
                 p2: sketch.entities[1].id,
                 target,
             },
+            suppressed: false,
         }
     }
 
@@ -485,6 +513,7 @@ mod tests {
                 p2,
                 target: DimTarget::Literal(mm),
             },
+            suppressed: false,
         };
         let mut fp = Footprint::empty("rows");
         fp.sketch = Some(SketchData {
@@ -500,6 +529,7 @@ mod tests {
                 Constraint {
                     id: ConstraintId::new(),
                     kind: ConstraintKind::Fixed { point: p1 },
+                    suppressed: false,
                 },
                 distance(5.0),
             ],
@@ -555,6 +585,7 @@ mod tests {
                 p2,
                 target: DimTarget::Literal(mm),
             },
+            suppressed: false,
         };
         let kept = distance(5.0);
         let kept_id = kept.id;
@@ -572,6 +603,7 @@ mod tests {
                 Constraint {
                     id: ConstraintId::new(),
                     kind: ConstraintKind::Fixed { point: p1 },
+                    suppressed: false,
                 },
                 kept,
             ],

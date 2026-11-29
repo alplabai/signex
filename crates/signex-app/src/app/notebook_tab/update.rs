@@ -204,6 +204,7 @@ impl Signex {
                 path,
                 answer,
             } => self.notebook_command_compiled(*waiting, &path, answer.as_ref()),
+            M::Cells(msg) => self.dispatch_notebook_cells_message(msg),
             M::EscapePressed { project_id } => {
                 self.on_notebook(project_id, |tab| {
                     if tab.picker.is_some() {

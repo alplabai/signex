@@ -54,6 +54,49 @@ describe the same stored row.
   blocking primitive save is refused the same way, instead of waiting on a
   worker from the UI thread.
 
+## Symbol and footprint saves: merge, then the conflict card (#902, #3197)
+
+A `.snxsym` / `.snxfpt` holds several primitives and its editor holds the
+whole container, so a save (Ctrl+S, or File ▸ Save As onto the editor's own
+file) never writes that copy back whole. The worker re-reads the file under
+the library's write lock and merges at primitive granularity
+(`signex_library::primitive::container_merge`, fed the bytes the app read):
+what the editor changed since it loaded or last saved the file is applied,
+every other primitive keeps its version on disk. A sibling another program
+changed is therefore kept, with no question.
+
+When the other program changed or removed a primitive the editor changed too
+(`ContainerMerge::overwritten` is not empty), the save writes nothing
+(`container_save::stops_for_conflict`) and returns
+`PrimitiveSaveOutcome::SamePrimitiveChanged`. The completion keeps the draft
+modified (its save point is forgotten), records the failure in the save
+ledger, drops a queued follow-up save, logs the primitives to Messages and
+raises the sheets' File Changed on Disk card
+(`ErrorNotice::primitive_changed`, `app/dispatch/library/editor/primitive_conflict.rs`).
+The bytes on disk stay as the other program left them while the card is
+open: a repeated Ctrl+S stops at the same conflict, and saves of other
+documents are not affected. The card's choices run the sheet card's handlers
+(`handlers/document_files/external_change.rs`):
+
+- **Overwrite** saves again with `overwrite_their_changes`: still a merge, so
+  siblings changed on disk survive, and the editor's version of the
+  conflicting primitives replaces theirs; Messages names each one replaced or
+  deleted.
+- **Reload from disk** reads and parses the file on a worker
+  (`restore_job::parse_primitive`) and installs a new editor, as a History
+  restore does, so the undo history starts empty, like a sheet's Reload
+  installing a new engine. The edits are dropped only when the read succeeded
+  and the editor was not edited meanwhile. No disk baseline is recorded:
+  primitive saves merge instead of comparing, and the disk poll reads only
+  files that have one.
+- **Save As…** writes the editor to a new file through the regular Save As; a
+  pick of the changed file itself brings the card back.
+- **Cancel** changes nothing; the next save asks again.
+
+A Save As to another file replaces that file whole and never stops for a
+conflict. The blocking save (the Exclude prompt's Save) fails with the same
+reason instead of writing.
+
 ## Closing a library (#1728)
 
 Close Library asks about dirty Component Preview editors first. With none,
@@ -94,8 +137,8 @@ in a hidden filter by file extension.
 
 - **New library with version control.** `commit_initial` writes the
   block and records it in the library's first commit, beside
-  `.gitattributes`; `init` and `complete_init` (a left-behind pending
-  library) both go through it.
+  `.gitattributes` (see "Line endings and footprint diffs" below); `init`
+  and `complete_init` (a left-behind pending library) both go through it.
   The New Library dialog suggests `<project>-lib/<project>-lib.snxlib`, a
   folder of its own, so the library gets its own repository (`git init` in a
   folder inside another repository makes a nested one). The library folder
@@ -108,11 +151,14 @@ in a hidden filter by file extension.
   (turning version control off clears the refusal), and the banner's
   **Choose another location…** closes the dialog and reopens the save-as
   picker; nothing is written either way.
-- **Enable Version Control.** Library scope stages the block too; project
-  scope also gets the managed `.gitattributes` block.
-- **Older library repositories.** Opening a library writes nothing: an
-  adapter is also opened for reads and for read-only mounts, and a write
-  there would leave an uncommitted change in the user's repository. The
+- **Enable Version Control.** Library scope stages the block too, and the
+  library repository's `.gitattributes` lines (see "Line endings and
+  footprint diffs" below); project scope also gets the managed
+  `.gitattributes` block.
+- **Older library repositories.** Opening a library writes nothing the
+  repository tracks: an adapter is also opened for reads, and a write there
+  would leave an uncommitted change in the user's repository. (A writable
+  open adds untracked repository settings, see below.) The
   ledger seeding applies the block's rules in memory
   (`git2::Repository::add_ignore_rule`, not persisted), so clutter is not
   listed. The library's next commit (always a writable adapter: a
@@ -138,6 +184,70 @@ bad file stall the library:
   the pricing walk)
   when the job ends. An adapter dropped with files nobody asked for names
   them itself, as a safety net.
+
+## Line endings and footprint diffs (#2343, #3109)
+
+A library repository gets the same line-ending guard and footprint diff
+driver an import repository gets (`import_snapshot`), from
+`local_git::repo_settings`. Each line and setting is written only when it is
+missing, so a user's own value stays.
+
+- **At `git init`** (`commit_initial`, so `init` and `complete_init`):
+  `.gitattributes` gains `* -text` and `*.snxfpt diff=snxfpt`, and the first
+  commit records it. The repository's own config gains
+  `core.autocrlf = false`, which wins over a user's global setting, and,
+  when a `signex-cli` is found, `diff.snxfpt.textconv`. A linked
+  `.gitattributes` is neither read nor committed.
+- **At Enable Version Control, library scope** (`vcs_init_files`): the same
+  two lines go into the planned `.gitattributes` (after the LFS block when
+  LFS is on), so the first commit records them and a refusal or failure
+  puts the user's file back; the config settings follow once the commit
+  has landed.
+- **The first commit** records each file as the clean-filtered blob and
+  mode of its index entry, as `stage_and_commit` does, so a filter that
+  still applies (a `text` rule in `.git/info/attributes`, which outranks
+  `.gitattributes`) never leaves a staged change behind. Before #2343 it
+  committed the raw bytes, and a CRLF `.gitignore` or `.snxlib` read as
+  changed straight after init wherever git converted line endings.
+- **On a writable open** (`LocalGitAdapter::open`, not `open_to_read`) of a
+  repository an older build made: the lines `.gitattributes` lacks go into
+  `.git/info/attributes` and the settings into the repository's config,
+  nothing tracked. The line-ending guard is left out while a conversion
+  shapes the checkout (an effective `core.autocrlf` of `true` or `input`
+  that no `* -text` line overrides, or a `text`, `eol` or `crlf` attribute
+  that is set): turning conversion
+  off under files git checked out with CRLF would show each of them as
+  changed and sweep CRLF into the next commit. The diff driver is added
+  either way. A failure here is logged and the open goes on.
+- **In the History panel** (`repo_diff::commit_file_diff`, #3109): the
+  app does not run the git driver. When either side of a `.snxfpt` change
+  holds a model's `data` block, both sides go through
+  `textconv_footprint_text` in-process and are compared with
+  `git2::Patch::from_buffers`, so Show differences… lists the summary line
+  `signex-cli library textconv` prints; its line numbers count the summarised
+  text. The summary is computed from the data itself and only for values
+  the TOML parser reads as a `[[models]]` entry's `data` (`docs/CLI.md`,
+  "library textconv"). A side that is not UTF-8 or does not parse, or a
+  file with no model, takes the plain tree diff. When the two blobs differ
+  but summarise alike (data re-wrapped or re-compressed to the same bytes),
+  the plain diff is shown with `FileDiff::inside_model_data` set, which the
+  panel shows as a note, so a change is never shown as no change.
+
+## Attaching a STEP model in the footprint editor (#3132)
+
+Tools ▸ Attach STEP Model… (`footprint_attach_step`) and Attach STEP… in
+the footprint Properties panel's 3D model section (`PanelMsg::FpModel`,
+`body/model_section.rs`; its Remove sends `RemoveRequested`) send
+`StepModelMsg::AttachRequested` to the footprint tab. The host
+(`app/dispatch/library/step_model.rs`) opens the picker for the footprint
+then being edited (its UUID travels with the answer), reads the file on the
+blocking pool through `read_step_file_to_attach` (`step_file_read.rs`:
+extension, regular file, `MAX_MODEL_BYTES`, the `ISO-10303-21` header; the
+checks on the name and bytes are signex-library's `check_step_bytes`), and lands the bytes with
+`step_attach::attach_to_editor`: one `push_history` step, then
+`FootprintFile::attach_step_model`. Nothing is written until the tab is
+saved, which embeds the model as #3107 does. A refusal, a footprint gone from
+the file or a closed tab is a Messages line and changes nothing.
 
 ## Save All and rows with staged PDFs (#1728)
 

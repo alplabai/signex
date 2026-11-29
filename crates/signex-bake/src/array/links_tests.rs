@@ -15,6 +15,7 @@ use signex_sketch::sketch::{
 use signex_sketch::solver::residual::ResolvedParams;
 use signex_sketch::solver::{FullSolveOutput, Solver};
 
+use crate::warning::{ArrayLabel, BakeWarning, PatternLabel, SourceKind, SourceName};
 use crate::{bake_arrays, bake_pads, instance_at};
 
 /// A pad source at (1, 0), a polar centre at the origin and a vertical
@@ -89,6 +90,7 @@ fn linear(source: SketchEntityId, count: u32, dx_mm: f64) -> Array {
             count_expr: count.to_string(),
             dx_expr: format!("{dx_mm}mm"),
             dy_expr: "0mm".into(),
+            depopulation: None,
         },
         numbering: NumberingScheme::default(),
     }
@@ -101,7 +103,7 @@ fn solve(sketch: &SketchData) -> FullSolveOutput {
 }
 
 /// Every pad the sketch bakes, and the warnings.
-fn bake(sketch: &SketchData) -> (Vec<LibPad>, Vec<String>) {
+fn bake(sketch: &SketchData) -> (Vec<LibPad>, Vec<BakeWarning>) {
     let solved = solve(sketch);
     let (mut out, mut warnings) = (Vec::new(), Vec::new());
     bake_pads(sketch, &solved, &HashMap::new(), &mut out, &mut warnings).expect("pads bake");
@@ -295,9 +297,17 @@ fn a_source_loop_in_a_damaged_file_is_refused_with_a_warning() {
 
     let (pads, warnings) = bake(&f.sketch);
 
-    assert!(warnings.iter().any(|w| w.contains("loops")), "{warnings:?}");
-    // Neither looped pattern places a pad; nothing hangs.
-    assert!(pads.is_empty(), "{pads:?}");
+    assert!(
+        warnings.iter().any(|w| matches!(
+            w,
+            BakeWarning::PatternLoops { .. } | BakeWarning::PatternChainBroken { .. }
+        )),
+        "{warnings:?}"
+    );
+    // Neither looped pattern places a pad and nothing hangs. As for any
+    // pattern skipped with a warning, the source pad itself stays (#2689).
+    assert_eq!(pads.len(), 1, "{pads:?}");
+    assert_eq!(pad_at(&pads, 1.0, 0.0).number, "1");
 }
 
 /// Mockup row 179e, #2772: a pattern of something that is not a pad is
@@ -309,18 +319,36 @@ fn a_pattern_of_a_non_pad_is_skipped_by_name() {
 
     let (_, warnings) = bake(&f.sketch);
 
-    let skipped: Vec<&String> = warnings
+    let skipped: Vec<&BakeWarning> = warnings
         .iter()
-        .filter(|w| w.contains("not a pad"))
+        .filter(|w| matches!(w, BakeWarning::SourceNotAPad { .. }))
         .collect();
-    assert_eq!(
-        skipped,
-        [&"linear array of the line at (5.000, -1.000) mm: the source is not a pad — array skipped"
-            .to_owned()],
-        "{warnings:?}"
-    );
+    let [
+        BakeWarning::SourceNotAPad {
+            pattern: PatternLabel::Array(ArrayLabel::Linear),
+            name:
+                SourceName::At {
+                    kind: SourceKind::Line,
+                    at,
+                },
+        },
+    ] = skipped.as_slice()
+    else {
+        panic!("one linear array of a line skipped, got {warnings:?}");
+    };
     assert!(
-        warnings.iter().all(|w| !w.contains(&f.line.to_string())),
+        (at.x - 5.0).abs() < 1e-9 && (at.y + 1.0).abs() < 1e-9,
+        "{at:?}"
+    );
+    // The line is named by its kind and place, never by its id.
+    assert!(
+        !warnings.iter().any(|w| matches!(
+            w,
+            BakeWarning::SourceNotAPad {
+                name: SourceName::Missing(_),
+                ..
+            }
+        )),
         "no raw id: {warnings:?}"
     );
 }

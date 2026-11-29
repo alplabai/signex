@@ -5,6 +5,7 @@
 //! [`primitives_bounds`] derives the hit-test / culling box from the same
 //! list, so the box always matches what is drawn.
 
+use super::pin_marks::{PinMark, pin_marks, stub_end};
 use super::{
     Aabb, FillType, Graphic, HAlign, LibPin, LibSymbol, PIN_LENGTH_MM, Point, SCHEMATIC_TEXT_MM,
     Symbol, SymbolTransform, VAlign, circumcircle, item_shown, readable_text_style,
@@ -27,12 +28,18 @@ pub enum SymbolPrimitive {
         closed: bool,
         width: f64,
         fill: FillType,
+        /// The author's fill colour, drawn instead of the theme's body fill
+        /// (`LibGraphic::fill_color`, #2512).
+        fill_color: Option<[u8; 4]>,
     },
     Circle {
         center: Point,
         radius: f64,
         width: f64,
         fill: FillType,
+        /// The author's fill colour, drawn instead of the theme's body fill
+        /// (`LibGraphic::fill_color`, #2512).
+        fill_color: Option<[u8; 4]>,
     },
     /// Arc through three points. The sweep is the side that contains `mid`,
     /// which stays correct under mirroring.
@@ -42,6 +49,9 @@ pub enum SymbolPrimitive {
         end: Point,
         width: f64,
         fill: FillType,
+        /// The author's fill colour, drawn instead of the theme's body fill
+        /// (`LibGraphic::fill_color`, #2512).
+        fill_color: Option<[u8; 4]>,
     },
     Text {
         text: String,
@@ -54,6 +64,9 @@ pub enum SymbolPrimitive {
     /// Pin stub from its connection point (`tip`) to the body end, stroked at
     /// the symbol's library width ([`super::SchematicDefaults::symbol_stroke_mm`]).
     Pin { tip: Point, body: Point, width: f64 },
+    /// An edge mark of a pin (bubble or clock wedge), stroked at the pin's
+    /// width. A pin with both edges marked lowers to two of these (#3130).
+    PinMark { mark: PinMark, width: f64 },
 }
 
 impl SymbolPrimitive {
@@ -64,7 +77,8 @@ impl SymbolPrimitive {
             Self::Path { width, .. }
             | Self::Circle { width, .. }
             | Self::Arc { width, .. }
-            | Self::Pin { width, .. } => Some(*width),
+            | Self::Pin { width, .. }
+            | Self::PinMark { width, .. } => Some(*width),
             Self::Text { .. } => None,
         }
     }
@@ -97,7 +111,7 @@ pub fn body_bounds(lib: &LibSymbol, sym: &Symbol) -> Option<Aabb> {
     let mut lowered = Vec::new();
     for lg in &lib.graphics {
         if item_shown(lg.unit, lg.body_style, sym.unit, body) {
-            lower_graphic(&lg.graphic, &t, &mut lowered);
+            lower_graphic(&lg.graphic, lg.fill_color(), &t, &mut lowered);
         }
     }
     lowered
@@ -110,7 +124,9 @@ pub fn body_bounds(lib: &LibSymbol, sym: &Symbol) -> Option<Aabb> {
             SymbolPrimitive::Arc {
                 start, mid, end, ..
             } => Some(arc_bounds(*start, *mid, *end)),
-            SymbolPrimitive::Text { .. } | SymbolPrimitive::Pin { .. } => None,
+            SymbolPrimitive::Text { .. }
+            | SymbolPrimitive::Pin { .. }
+            | SymbolPrimitive::PinMark { .. } => None,
         })
         .reduce(|a, b| a.union(&b))
 }
@@ -179,7 +195,7 @@ pub fn lower_symbol(
     let body = lib.effective_body(sym.unit, sym.body_style);
     for lg in &lib.graphics {
         if item_shown(lg.unit, lg.body_style, sym.unit, body) {
-            lower_graphic(&lg.graphic, &t, &mut out);
+            lower_graphic(&lg.graphic, lg.fill_color(), &t, &mut out);
         }
     }
     let pin_width = defaults.symbol_stroke_mm(out.iter().filter_map(SymbolPrimitive::stroke_width));
@@ -194,9 +210,17 @@ pub fn lower_symbol(
         let body = Point::new(pin.position.x + dx * len, pin.position.y + dy * len);
         out.push(SymbolPrimitive::Pin {
             tip,
-            body: t.apply(body),
+            body: t.apply(stub_end(pin.shape_style, body, (dx, dy), len)),
             width: pin_width,
         });
+        out.extend(
+            pin_marks(pin.shape_style, body, (dx, dy), &t)
+                .into_iter()
+                .map(|mark| SymbolPrimitive::PinMark {
+                    mark,
+                    width: pin_width,
+                }),
+        );
     }
     out
 }
@@ -223,12 +247,18 @@ pub fn lower_placed_symbol(
     lower_symbol(&super::power_port_lib_symbol(&sym.lib_id), sym, defaults)
 }
 
-fn lower_graphic(graphic: &Graphic, t: &SymbolTransform, out: &mut Vec<SymbolPrimitive>) {
+fn lower_graphic(
+    graphic: &Graphic,
+    fill_color: Option<[u8; 4]>,
+    t: &SymbolTransform,
+    out: &mut Vec<SymbolPrimitive>,
+) {
     let path = |local: &[Point], closed: bool, width: f64, fill: FillType| SymbolPrimitive::Path {
         points: local.iter().map(|p| t.apply(*p)).collect(),
         closed,
         width,
         fill,
+        fill_color,
     };
     match graphic {
         Graphic::Polyline {
@@ -257,6 +287,7 @@ fn lower_graphic(graphic: &Graphic, t: &SymbolTransform, out: &mut Vec<SymbolPri
             radius: *radius,
             width: *width,
             fill: *fill,
+            fill_color,
         }),
         Graphic::Arc {
             start,
@@ -270,6 +301,7 @@ fn lower_graphic(graphic: &Graphic, t: &SymbolTransform, out: &mut Vec<SymbolPri
             end: t.apply(*end),
             width: *width,
             fill: *fill,
+            fill_color,
         }),
         Graphic::Bezier {
             points,
@@ -439,6 +471,12 @@ fn primitive_bounds(primitive: &SymbolPrimitive, family: Option<&str>) -> Option
             family,
         )),
         SymbolPrimitive::Pin { tip, body, .. } => points_bounds(&[*tip, *body]),
+        SymbolPrimitive::PinMark { mark, width } => Some(match mark {
+            PinMark::Bubble { center, radius } => {
+                points_bounds(&[*center])?.expand(radius + width * 0.5)
+            }
+            PinMark::ClockWedge { points } => points_bounds(points)?.expand(width * 0.5),
+        }),
     }
 }
 

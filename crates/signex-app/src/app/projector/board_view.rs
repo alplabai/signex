@@ -40,7 +40,7 @@ impl Signex {
         let (origin_marker, flipped) = (view.origin_marker_visible(), view.flipped());
         let marks = self
             .active_pcb()
-            .map(crate::pcb_canvas::BoardMarks::of)
+            .map(|board| crate::pcb_canvas::BoardMarks::of(board).shown_in(&view))
             .unwrap_or_default();
 
         // An undocked window showing the same tab draws the same board

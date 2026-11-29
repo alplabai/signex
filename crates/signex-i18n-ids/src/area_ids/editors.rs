@@ -308,6 +308,11 @@ define_ids! {
     EDITORS_ROLE_POUR_FILL_OUTLINE = "editors-role-pour-fill-outline";
     EDITORS_ROLE_POUR_FILL_CALLOUT = "editors-role-pour-fill-callout";
     EDITORS_ROLE_POUR_PRIORITY_CALLOUT = "editors-role-pour-priority-callout";
+    EDITORS_ROLE_POUR_CORNERS = "editors-role-pour-corners";
+    EDITORS_ROLE_POUR_CORNER_SHARP = "editors-role-pour-corner-sharp";
+    EDITORS_ROLE_POUR_CORNER_ROUNDED = "editors-role-pour-corner-rounded";
+    EDITORS_ROLE_POUR_CORNER_CHAMFER = "editors-role-pour-corner-chamfer";
+    EDITORS_ROLE_POUR_CORNER_SIZE = "editors-role-pour-corner-size";
     EDITORS_ROLE_KEEPOUT_TITLE = "editors-role-keepout-title";
     EDITORS_ROLE_KEEPOUT_KINDS = "editors-role-keepout-kinds";
     EDITORS_ROLE_KEEPOUT_NO_COPPER = "editors-role-keepout-no-copper";
@@ -529,4 +534,26 @@ define_ids! {
     EDITORS_PIN_TABLE_LENGTH_REFUSED = "editors-pin-table-length-refused";
     // library-dialog-polish
     EDITORS_SYMBOL_BAR_PIN_TYPE = "editors-symbol-bar-pin-type";
+    // symbol commands (#2817, #2838)
+    EDITORS_SYMBOL_FILE_NOT_OPEN = "editors-symbol-file-not-open";
+    EDITORS_SYMBOL_NOT_OPEN = "editors-symbol-not-open";
+    // #2596
+    EDITORS_ROLE_PATTERN_KIND_DROPPED_SKIPS = "editors-role-pattern-kind-dropped-skips";
+    EDITORS_ROLE_PATTERN_KIND_DROPPED_OVERRIDES = "editors-role-pattern-kind-dropped-overrides";
+    // #3232
+    EDITORS_ROLE_PATTERN_KIND_REFUSED_MISSING = "editors-role-pattern-kind-refused-missing";
+    EDITORS_ROLE_PATTERN_KIND_REFUSED_SAME = "editors-role-pattern-kind-refused-same";
+    // pin-text-control-characters (#3129)
+    EDITORS_SYMBOL_REPAIRED_ON_OPEN = "editors-symbol-repaired-on-open";
+    EDITORS_SYMBOL_REPAIRED_MORE = "editors-symbol-repaired-more";
+    EDITORS_SYMBOL_READ_ONLY_REPAIRED = "editors-symbol-read-only-repaired";
+    EDITORS_SYMBOL_PIN_TEXT_REFUSED = "editors-symbol-pin-text-refused";
+    EDITORS_SYMBOL_REPAIRED_WRITE_REFUSED = "editors-symbol-repaired-write-refused";
+    // symbol-explicit-no-fill (#2511)
+    EDITORS_SYMPROPS_NO_FILL = "editors-symprops-no-fill";
+    EDITORS_SYMPROPS_NO_FILL_DETAIL = "editors-symprops-no-fill-detail";
+    EDITORS_SYMBOL_PIN_COLUMN_NUMBER = "editors-symbol-pin-column-number";
+    EDITORS_SYMBOL_PIN_COLUMN_NAME = "editors-symbol-pin-column-name";
+    EDITORS_SYMBOL_PIN_COLUMN_DESCRIPTION = "editors-symbol-pin-column-description";
+    EDITORS_SYMBOL_PIN_COLUMN_FUNCTION = "editors-symbol-pin-column-function";
 }

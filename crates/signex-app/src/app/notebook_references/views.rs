@@ -439,9 +439,17 @@ pub fn picker_list<'a>(
         );
     }
     let mono = crate::fonts::iced_font_for_family(crate::fonts::CHROME_MONO_FONT);
-    let (selection, ink) = (ti(tokens.selection), ti(tokens.text));
+    let selection = r.selected;
     let first_other = entries.iter().position(|entry| !entry.is_part());
     for (index, entry) in entries.iter().enumerate() {
+        let chosen = index == selected;
+        // The chosen entry is on the `selected` fill: its text takes the
+        // `selected` inks (#3245).
+        let (ink, detail_ink) = if chosen {
+            (r.selected_ink, r.selected_ink_muted)
+        } else {
+            (ti(tokens.text), r.ink3)
+        };
         if first_other == Some(index) {
             column = column.push(
                 container(
@@ -456,7 +464,7 @@ pub fn picker_list<'a>(
         let mut detail: Row<Element<'a, PickerEntry>> = Row::new().spacing(SP.xs).push(
             text(UserText::new(entry.detail.as_str()))
                 .size(TS.caption)
-                .color(r.ink3)
+                .color(detail_ink)
                 .boxed(),
         );
         for place in [&entry.footprint, &entry.sheet] {
@@ -464,7 +472,7 @@ pub fn picker_list<'a>(
                 detail = detail.push(
                     text(t!(i18n, ids::NOTEBOOK_PICKER_DETAIL, "detail" => place.as_str()))
                         .size(TS.caption)
-                        .color(r.ink3)
+                        .color(detail_ink)
                         .boxed(),
                 );
             }
@@ -479,7 +487,6 @@ pub fn picker_list<'a>(
                     .boxed(),
             )
             .push(detail.boxed());
-        let chosen = index == selected;
         column = column.push(
             button(row)
                 .padding([SP.xs, SP.s])

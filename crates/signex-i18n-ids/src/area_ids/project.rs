@@ -37,6 +37,8 @@ define_ids! {
     PROJECT_SETUP_PCB_RULES = "project-setup-pcb-rules";
     PROJECT_SETUP_SCHEMATIC = "project-setup-schematic";
     PROJECT_SETUP_YOUR_PROFILES = "project-setup-your-profiles";
+    PROJECT_SETUP_PREVIEW = "project-setup-preview";
+    PROJECT_SETUP_PREVIEW_CAPTION = "project-setup-preview-caption";
     PROJECT_MOVE_UP = "project-move-up";
     PROJECT_MOVE_DOWN = "project-move-down";
     // Parameters (mockup row 30)
@@ -286,6 +288,29 @@ define_ids! {
     VARIANT_MANAGER_COMPARE_UNKNOWN = "variant-manager-compare-unknown";
     VARIANT_MANAGER_COMPARE_FOOTER = "variant-manager-compare-footer";
     VARIANT_MANAGER_COMPARE_CLOSE = "variant-manager-compare-close";
+    // Settings...: the not-fitted style picker (#3238, mockup row 59).
+    VARIANT_MANAGER_SETTINGS_HEADING = "variant-manager-settings-heading";
+    VARIANT_MANAGER_SETTINGS_WHERE = "variant-manager-settings-where";
+    VARIANT_MANAGER_SETTINGS_NOTE = "variant-manager-settings-note";
+    VARIANT_MANAGER_SETTINGS_CLOSE = "variant-manager-settings-close";
+    VARIANT_MANAGER_STYLE_NUMBER = "variant-manager-style-number";
+    VARIANT_MANAGER_STYLE_NF_MARK = "variant-manager-style-nf-mark";
+    VARIANT_MANAGER_STYLE_PREVIEW_DESIGNATOR = "variant-manager-style-preview-designator";
+    VARIANT_MANAGER_STYLE_PREVIEW_VALUE = "variant-manager-style-preview-value";
+    VARIANT_MANAGER_STYLE_HIDDEN = "variant-manager-style-hidden";
+    VARIANT_MANAGER_STYLE_HIDDEN_DETAIL = "variant-manager-style-hidden-detail";
+    VARIANT_MANAGER_STYLE_GREYED = "variant-manager-style-greyed";
+    VARIANT_MANAGER_STYLE_GREYED_DETAIL = "variant-manager-style-greyed-detail";
+    VARIANT_MANAGER_STYLE_CROSS = "variant-manager-style-cross";
+    VARIANT_MANAGER_STYLE_CROSS_DETAIL = "variant-manager-style-cross-detail";
+    VARIANT_MANAGER_STYLE_GREY_CROSS = "variant-manager-style-grey-cross";
+    VARIANT_MANAGER_STYLE_GREY_CROSS_DETAIL = "variant-manager-style-grey-cross-detail";
+    VARIANT_MANAGER_STYLE_OUTLINE = "variant-manager-style-outline";
+    VARIANT_MANAGER_STYLE_OUTLINE_DETAIL = "variant-manager-style-outline-detail";
+    VARIANT_MANAGER_STYLE_MARKED = "variant-manager-style-marked";
+    VARIANT_MANAGER_STYLE_MARKED_DETAIL = "variant-manager-style-marked-detail";
+    VARIANT_MANAGER_STYLE_DELTA = "variant-manager-style-delta";
+    VARIANT_MANAGER_STYLE_DELTA_DETAIL = "variant-manager-style-delta-detail";
     // Open in BOM Studio with no sheet of the project open (#2949).
     VARIANT_MANAGER_BOM_NO_SHEET = "variant-manager-bom-no-sheet";
     VARIANT_MANAGER_DUPLICATE = "variant-manager-duplicate";
@@ -365,6 +390,9 @@ define_ids! {
     VARIANT_EDIT_SAME_FOOTPRINT_DETAIL = "variant-edit-same-footprint-detail";
     VARIANT_EDIT_FOOTPRINT_DIFFERS = "variant-edit-footprint-differs";
     VARIANT_EDIT_FOOTPRINT_DIFFERS_DETAIL = "variant-edit-footprint-differs-detail";
+    VARIANT_EDIT_SUPPLY_HEAD = "variant-edit-supply-head";
+    VARIANT_EDIT_SUPPLY_STOCK = "variant-edit-supply-stock";
+    VARIANT_EDIT_SUPPLY_LIFECYCLE = "variant-edit-supply-lifecycle";
     VARIANT_EDIT_GETS = "variant-edit-gets";
     VARIANT_EDIT_GETS_DETAIL = "variant-edit-gets-detail";
     VARIANT_EDIT_SCOPE = "variant-edit-scope";
@@ -374,6 +402,10 @@ define_ids! {
     VARIANT_EDIT_FOOT_DIFFERS = "variant-edit-foot-differs";
     VARIANT_EDIT_APPLY = "variant-edit-apply";
     VARIANT_EDIT_ALTERNATE_DONE = "variant-edit-alternate-done";
+    VARIANT_EDIT_ALTERNATE_DONE_ROW = "variant-edit-alternate-done-row";
+    VARIANT_EDIT_ALTERNATE_DONE_ROW_ONLY = "variant-edit-alternate-done-row-only";
+    VARIANT_EDIT_ALTERNATE_DONE_VALUE = "variant-edit-alternate-done-value";
+    VARIANT_EDIT_ALTERNATE_DONE_UNNAMED = "variant-edit-alternate-done-unnamed";
     VARIANT_EDIT_VALUE_TITLE = "variant-edit-value-title";
     VARIANT_EDIT_VALUE_WHERE = "variant-edit-value-where";
     VARIANT_EDIT_VALUE_WHERE_CHANNEL = "variant-edit-value-where-channel";
@@ -400,6 +432,48 @@ define_ids! {
     // dialog-polish
     PROJECT_PARAMETER_UNRESOLVED = "project-parameter-unresolved";
     PROJECT_READ_ONLY_BANNER = "project-read-only-banner";
+    // Fonts section (#1178, mockup row 205)
+    PROJECT_SECTION_FONTS = "project-section-fonts";
+    PROJECT_FONTS_HELP = "project-fonts-help";
+    PROJECT_FONTS_TITLE = "project-fonts-title";
+    PROJECT_FONTS_SUMMARY = "project-fonts-summary";
+    PROJECT_FONTS_ADD = "project-fonts-add";
+    PROJECT_FONTS_ADDING = "project-fonts-adding";
+    PROJECT_FONTS_EMPTY = "project-fonts-empty";
+    PROJECT_FONTS_COL_FAMILY = "project-fonts-col-family";
+    PROJECT_FONTS_COL_STYLES = "project-fonts-col-styles";
+    PROJECT_FONTS_COL_EMBEDDING = "project-fonts-col-embedding";
+    PROJECT_FONTS_COL_LICENSE = "project-fonts-col-license";
+    PROJECT_FONTS_FILES = "project-fonts-files";
+    PROJECT_FONTS_NO_STYLE = "project-fonts-no-style";
+    PROJECT_FONTS_LICENSE_PLACEHOLDER = "project-fonts-license-placeholder";
+    PROJECT_FONTS_LICENSE_MISSING = "project-fonts-license-missing";
+    PROJECT_FONTS_REMOVE = "project-fonts-remove";
+    PROJECT_FONTS_EMBEDDING_INSTALLABLE = "project-fonts-embedding-installable";
+    PROJECT_FONTS_EMBEDDING_EDITABLE = "project-fonts-embedding-editable";
+    PROJECT_FONTS_EMBEDDING_PREVIEW_AND_PRINT = "project-fonts-embedding-preview-and-print";
+    PROJECT_FONTS_EMBEDDING_RESTRICTED = "project-fonts-embedding-restricted";
+    PROJECT_FONTS_DIALOG_TITLE = "project-fonts-dialog-title";
+    PROJECT_FONTS_FILTER = "project-fonts-filter";
+    PROJECT_FONTS_ADDED = "project-fonts-added";
+    PROJECT_FONTS_LICENSE_HINT = "project-fonts-license-hint";
+    PROJECT_FONTS_REFUSED = "project-fonts-refused";
+    PROJECT_FONTS_NOT_A_FONT_FILE = "project-fonts-not-a-font-file";
+    PROJECT_FONTS_TOO_LARGE = "project-fonts-too-large";
+    PROJECT_FONTS_UNREADABLE_FILE = "project-fonts-unreadable-file";
+    PROJECT_FONTS_NO_FAMILY = "project-fonts-no-family";
+    PROJECT_FONTS_RESTRICTED = "project-fonts-restricted";
+    PROJECT_FONTS_IO = "project-fonts-io";
+    PROJECT_FONTS_NOT_A_REGULAR_FILE = "project-fonts-not-a-regular-file";
+    PROJECT_FONTS_OUTSIDE_PROJECT = "project-fonts-outside-project";
+    PROJECT_FONTS_LIST_UNREADABLE = "project-fonts-list-unreadable";
+    PROJECT_FONTS_NO_SUCH_FAMILY = "project-fonts-no-such-family";
+    PROJECT_FONTS_LICENSE_TOO_LONG = "project-fonts-license-too-long";
+    PROJECT_FONTS_BAD_PATH = "project-fonts-bad-path";
+    PROJECT_FONTS_READ_ONLY = "project-fonts-read-only";
+    PROJECT_FONTS_PROJECT_MOVING = "project-fonts-project-moving";
+    PROJECT_FONTS_NO_PROJECT = "project-fonts-no-project";
+    PROJECT_FONTS_PROJECT_GONE = "project-fonts-project-gone";
     // Block diagram from the sheet hierarchy (#2968).
     PROJECT_BLOCK_DIAGRAM_GENERATED = "project-block-diagram-generated";
     PROJECT_BLOCK_DIAGRAM_CHANGES = "project-block-diagram-changes";
@@ -428,4 +502,9 @@ define_ids! {
     SNIPPET_SAVED = "snippet-saved";
     SNIPPET_NOT_WRITTEN = "snippet-not-written";
     SNIPPET_REFUSED = "snippet-refused";
+    PROJECT_CROSS_REFS_DOCUMENT = "project-cross-refs-document";
+    PROJECT_CROSS_REFS_NOT_OPEN = "project-cross-refs-not-open";
+    PROJECT_CROSS_REFS_NOT_A_SHEET = "project-cross-refs-not-a-sheet";
+    PROJECT_CROSS_REFS_NO_INDEX = "project-cross-refs-no-index";
+    PROJECT_CROSS_REFS_INDEX_FAILED = "project-cross-refs-index-failed";
 }

@@ -55,6 +55,9 @@
 //! [`generate`] builds the design report of mockup row 201 from what the
 //! caller gathered about the project, as its own notebook file.
 //!
+//! [`note`] compiles a schematic sheet's rich text note (#1114, mockup row
+//! 203) in the same world and lowers it to vector paths.
+//!
 //! UI-free and IO-free: the caller reads the files.
 
 pub mod attachment;
@@ -64,6 +67,7 @@ pub mod edit;
 pub mod export;
 pub mod generate;
 pub mod measurement;
+pub mod note;
 pub mod report;
 pub mod scope;
 pub mod si;
@@ -77,6 +81,7 @@ pub use timestamp::Timestamp;
 mod annotation;
 mod badge;
 mod block;
+mod bounded;
 mod calculation;
 mod card;
 mod compile;
@@ -190,7 +195,11 @@ mod tests_calculation;
 #[cfg(test)]
 mod tests_cells;
 #[cfg(test)]
+mod tests_cells_escapes;
+#[cfg(test)]
 mod tests_cells_run;
+#[cfg(test)]
+mod tests_cells_sandbox;
 #[cfg(test)]
 mod tests_compile;
 #[cfg(test)]

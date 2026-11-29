@@ -101,7 +101,9 @@ pub(super) fn run_button<'a>(
                 .boxed(),
         );
     }
-    button(container(face).center_x(Length::Fill))
+    // Centred both ways: a face centred only across sat on the top edge of
+    // the fixed-height button (#3057).
+    button(container(face).center(Length::Fill))
         .width(Length::Fill)
         .height(Length::Fixed(ChromeMetrics::DEFAULT.button))
         .padding([0.0, SP.m])
@@ -347,7 +349,7 @@ pub(super) fn finding_row<'a>(item: FindingRow<'a>, tokens: &ThemeTokens) -> Ele
                 .boxed(),
         );
     }
-    let fill = item.selected.then(|| theme_ext::selection_color(tokens));
+    let fill = item.selected.then(|| theme_ext::selected(tokens));
     let menu = crate::styles::menu_item(tokens);
     let body = button(
         row![item.badge, lines]

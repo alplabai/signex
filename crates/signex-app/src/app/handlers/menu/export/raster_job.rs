@@ -17,6 +17,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use iced::Task;
 use signex_output::{ExportContext, PreviewOptions, PreviewRasterizer};
 
+use crate::app::images::export::ExportImageReads;
+
 use super::super::super::super::*;
 
 /// What a job draws.
@@ -34,6 +36,8 @@ pub(super) struct PreviewRasterJob {
     pub(super) ctx: Arc<ExportContext>,
     pub(super) options: PreviewOptions,
     work: RasterWork,
+    /// The placed images' files a layout job reads before it draws (#3249).
+    images: Option<ExportImageReads>,
 }
 
 impl PreviewRasterJob {
@@ -51,7 +55,15 @@ impl PreviewRasterJob {
             ctx,
             options,
             work: RasterWork::Layout { focus },
+            images: None,
         }
+    }
+
+    /// This job reading the placed images' files on its thread, so the
+    /// preview draws the pictures the PDF embeds (#3249).
+    pub(super) fn reading_images(mut self, images: ExportImageReads) -> Self {
+        self.images = Some(images);
+        self
     }
 
     /// A job that draws one page of the preview laid out for `generation`.
@@ -68,19 +80,28 @@ impl PreviewRasterJob {
             ctx,
             options,
             work: RasterWork::Page { position },
+            images: None,
         }
     }
 
     /// Render now, on the calling thread.
-    pub(super) fn run(self) -> PrintPreviewMsg {
+    pub(super) fn run(mut self) -> PrintPreviewMsg {
         let generation = self.generation;
         // Queued behind a newer request: nobody will apply this result.
         let superseded = self.latest.load(Ordering::SeqCst) != generation;
         match self.work {
             RasterWork::Layout { focus } => {
+                let mut images = None;
+                let mut image_warnings = Vec::new();
                 let (outline, pages) = if superseded {
                     (Vec::new(), Vec::new())
                 } else {
+                    if let Some(reads) = self.images.take() {
+                        let read = reads.read();
+                        image_warnings = read.warnings;
+                        self.options.pdf.images = read.images.clone();
+                        images = Some(Arc::new(read.images));
+                    }
                     let outline = PreviewRasterizer.outline(&self.ctx, &self.options);
                     let focus = focus.min(outline.len().saturating_sub(1));
                     let pages =
@@ -91,6 +112,8 @@ impl PreviewRasterJob {
                     generation,
                     outline: Arc::new(outline),
                     pages: Arc::new(pages),
+                    images,
+                    image_warnings,
                 }
             }
             RasterWork::Page { position } => {
@@ -133,6 +156,8 @@ fn worker_failure(generation: u64, error: tokio::task::JoinError) -> PrintPrevie
             generation,
             outline: Arc::new(Vec::new()),
             pages: Arc::new(Vec::new()),
+            images: None,
+            image_warnings: Vec::new(),
         };
     }
     PrintPreviewMsg::RasterFailed {
@@ -183,10 +208,20 @@ impl Signex {
         generation: u64,
         outline: &[signex_output::PreviewPageInfo],
         pages: Arc<Vec<(usize, signex_output::PreviewPage)>>,
+        images: Option<Arc<signex_output::svg::ExportImages>>,
+        image_warnings: &[String],
     ) -> Task<Message> {
         let Some(preview) = self.document_view.preview.as_mut() else {
             return Task::none();
         };
+        // The pictures the layout job read draw on every page asked for
+        // later in this layout (#3249).
+        if let Some(images) = images
+            && let Some(source) = preview.raster_source.as_mut()
+            && source.generation == generation
+        {
+            source.options.pdf.images = Arc::unwrap_or_clone(images);
+        }
         let pages = Arc::try_unwrap(pages).unwrap_or_else(|shared| (*shared).clone());
         let outcome = preview.apply_raster(generation, outline, pages);
         if outcome == crate::app::state::RasterOutcome::Applied {
@@ -194,6 +229,10 @@ impl Signex {
                 "Print preview: laid out {} page(s), drew the shown one",
                 preview.pages.len()
             );
+            // Once per layout: the files whose pictures it leaves out.
+            for warning in image_warnings {
+                crate::diagnostics::log_warning(warning);
+            }
         }
         if outcome == crate::app::state::RasterOutcome::Empty {
             // Only a real empty range reaches here; a crashed render is

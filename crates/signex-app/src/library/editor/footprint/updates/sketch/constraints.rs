@@ -233,6 +233,7 @@ fn add_constraint_for_selection(
     let constraint = Constraint {
         id: ConstraintId::new(),
         kind,
+        suppressed: false,
     };
     editor.with_parts(|state, primitive| {
         apply_sketch_edit_with_warnings(state, primitive, SketchEdit::AddConstraint(constraint));
@@ -268,6 +269,7 @@ fn report_constraint_not_added(
     tag: crate::library::messages::SketchConstraintTag,
     bad_dimension: Option<String>,
 ) {
+    use crate::library::editor::footprint::sketch_warning::ToolRefusal;
     let warning = match &bad_dimension {
         Some(buffer) => {
             tracing::error!(
@@ -276,10 +278,10 @@ fn report_constraint_not_added(
                 dimension_input = buffer.as_str(),
                 "constraint not added: the dimension field is not a number"
             );
-            format!(
-                "{tag:?}: \"{buffer}\" is not a valid dimension — no constraint was added. \
-                 Enter a finite number using \".\" as the decimal separator (degrees for Angle)."
-            )
+            ToolRefusal::ConstraintBadDimension {
+                constraint: tag,
+                value: buffer.clone(),
+            }
         }
         None => {
             tracing::error!(
@@ -287,12 +289,9 @@ fn report_constraint_not_added(
                 constraint = ?tag,
                 "constraint not added: the selection does not match this constraint"
             );
-            format!(
-                "{tag:?}: the current selection does not match this constraint — \
-                 no constraint was added. Check the number and kinds of selected entities."
-            )
+            ToolRefusal::ConstraintSelectionMismatch { constraint: tag }
         }
     };
-    editor.state.solve_warnings.push(warning);
+    editor.state.solve_warnings.push(warning.into());
     editor.canvas_cache.clear();
 }

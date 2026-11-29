@@ -2,8 +2,11 @@
 
 use signex_expr::ExprError;
 use signex_sketch::SolveError;
+use signex_sketch::array::ArrayId;
 use signex_sketch::baked_kinds::BakedKind;
 use signex_sketch::id::SketchEntityId;
+
+use crate::warning::BakeWarning;
 
 /// A board sketch that cannot become board geometry. Every tagged entity
 /// must bake: a dropped keepout or hole would pass DRC unseen, so the board
@@ -87,4 +90,24 @@ pub enum BoardBakeError {
         what: &'static str,
         message: String,
     },
+    /// The pattern of a board item does not expand. `warning` is the walk's
+    /// reason, which the app words from its catalog after this text
+    /// (#2571); without one the text names the pattern.
+    #[error("the {what} of entity {entity} does not evaluate{}", pattern_tail(.pattern, .warning))]
+    PatternDoesNotExpand {
+        entity: SketchEntityId,
+        what: &'static str,
+        pattern: ArrayId,
+        /// Boxed: a warning is large and errors stay small.
+        warning: Option<Box<BakeWarning>>,
+    },
+}
+
+/// The end of a [`BoardBakeError::PatternDoesNotExpand`] text: empty when a
+/// warning follows it.
+fn pattern_tail(pattern: &ArrayId, warning: &Option<Box<BakeWarning>>) -> String {
+    match warning {
+        Some(_) => String::new(),
+        None => format!(": pattern {} does not expand", pattern.0),
+    }
 }

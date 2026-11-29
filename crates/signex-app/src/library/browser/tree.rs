@@ -51,16 +51,23 @@ pub(super) fn view_libraries_tree<'a>(
 
     for lib in &library_state.open_libraries {
         let is_current = lib.root == library_path;
+        // The open library's row is on the `selected` fill: its text takes the
+        // `selected` inks; the read-only pill keeps its own.
+        let (name_ink, quiet) = if is_current {
+            crate::panels::graphite::selected_row_inks(tokens)
+        } else {
+            (text_c, muted)
+        };
         let rows: usize = lib.tables.values().map(Vec::len).sum();
         let mut label: Row<Element<'a, LibraryMessage>> = row![
             super::header::tinted_icon(
                 crate::icons::icon_chrome_library(signex_types::theme::ThemeId::GraphiteDark),
                 BROWSER_TEXT_SIZE,
-                muted
+                quiet
             ),
             text(signex_i18n::UserText::new(lib.display_name.clone()))
                 .size(BROWSER_TEXT_SIZE)
-                .color(text_c)
+                .color(name_ink)
                 .wrapping(iced::widget::text::Wrapping::None)
                 .width(Length::Fill)
                 .boxed()
@@ -94,7 +101,7 @@ pub(super) fn view_libraries_tree<'a>(
                 .font(crate::fonts::iced_font_for_family(
                     crate::fonts::CHROME_MONO_FONT,
                 ))
-                .color(muted)
+                .color(quiet)
                 .boxed(),
         );
         let entry = button(label)
@@ -107,7 +114,7 @@ pub(super) fn view_libraries_tree<'a>(
                     background: (is_current || hovered).then_some(iced::Background::Color(
                         if is_current { active_bg } else { hover_bg },
                     )),
-                    text_color: text_c,
+                    text_color: name_ink,
                     border: Border {
                         radius: radius.into(),
                         ..Border::default()

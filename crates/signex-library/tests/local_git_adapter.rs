@@ -162,6 +162,7 @@ fn fixture_footprint(name: &str) -> Footprint {
         silk_b: Vec::new(),
         fab_f: Vec::new(),
         fab_b: Vec::new(),
+        layer_graphics: Vec::new(),
         body_3d: Body3D {
             shape: BodyShape::Extrude,
             height_mm: 1.6,

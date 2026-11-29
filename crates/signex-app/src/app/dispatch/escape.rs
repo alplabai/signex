@@ -41,6 +41,9 @@ impl Signex {
         if self.close_unit_menu_in(window) {
             return Task::none();
         }
+        if self.close_measurement_menu_in(window) {
+            return Task::none();
+        }
         // Esc in a drawing's number box puts the old value back (#2768).
         if self.restore_drawing_field() {
             return self.finish_update();
@@ -57,6 +60,11 @@ impl Signex {
         // Esc mid-drag drops the panel where it floats and clears the preview.
         if self.cancel_floating_drag() {
             return Task::none();
+        }
+        // An open Components panel table popover takes Esc before anything
+        // else Esc does in the panel (Caner, delegated 2026-11-27).
+        if let Some(dismiss) = self.components_popover_escape(window) {
+            return self.update(dismiss);
         }
         // Esc mid-drag of a Components panel row drops nothing.
         if let Some(drag) = self.library.components_panel.drag.take() {
@@ -104,7 +112,13 @@ impl Signex {
             // the inline Component Preview tab has no Esc, so giving only
             // the detached form a dismissal is the asymmetry
             // `detached_modal_escape_message` argues against.
-            InputTarget::DetachedPanel | InputTarget::ComponentEditor => Task::none(),
+            // The one exception: the part ⋯ menu a detached Properties
+            // window shows is that window's to close (#3251).
+            InputTarget::DetachedPanel => match self.part_menu_escape_in(window) {
+                Some(dismiss) => self.update(dismiss),
+                None => Task::none(),
+            },
+            InputTarget::ComponentEditor => Task::none(),
 
             // An undocked tab paints the same overlay stack as the main
             // window, so the ladder is right — but the editor branch
@@ -125,7 +139,7 @@ impl Signex {
                 {
                     return self.update(dismiss);
                 }
-                if let Some(overlay_msg) = self.escape_overlay_message() {
+                if let Some(overlay_msg) = self.undocked_tab_escape_overlay_message() {
                     return self.update(overlay_msg);
                 }
                 // A board window clears its own selection, drag and Move,
@@ -238,6 +252,47 @@ impl Signex {
         dragging || had_preview
     }
 
+    /// Esc closes the Components panel table's open popover (Columns,
+    /// Filter, a header menu, "+ Group") while the panel is shown: in
+    /// front in the dock, or the detached window the key was typed in
+    /// (#3236). Not from a detached modal or a component editor window, and
+    /// not while a dialog in the window's overlay stack would take the Esc.
+    fn components_popover_escape(&self, window: Option<iced::window::Id>) -> Option<Message> {
+        use crate::app::state::WindowKind;
+        use crate::panels::PanelKind;
+        self.library.components_panel.table.popover.as_ref()?;
+        match self.input_target(window) {
+            InputTarget::DetachedModal(_) | InputTarget::ComponentEditor => return None,
+            InputTarget::DetachedPanel => {
+                let kind = window.and_then(|id| self.ui_state.windows.get(&id));
+                if !matches!(kind, Some(WindowKind::DetachedPanel(PanelKind::Components))) {
+                    return None;
+                }
+            }
+            InputTarget::Main | InputTarget::UndockedTab => {
+                if self.escape_overlay_message().is_some()
+                    || !self.document_view.dock.is_frontmost(PanelKind::Components)
+                {
+                    return None;
+                }
+            }
+        }
+        // A bound's prefix menu closes before the popover holding it.
+        use crate::library::messages::{ComponentsTableMsg, RangeFilterMsg};
+        let table = &self.library.components_panel.table;
+        let dismiss = if table
+            .filters()
+            .is_some_and(|f| f.range.has_open_prefix_menu())
+        {
+            ComponentsTableMsg::RangeFilter(RangeFilterMsg::PrefixMenuDismissed)
+        } else {
+            ComponentsTableMsg::PopoverDismissed
+        };
+        Some(Message::Library(
+            crate::library::LibraryMessage::ComponentsTable(dismiss),
+        ))
+    }
+
     /// Esc closes an open Components panel row menu.
     fn components_row_menu_escape(&self) -> Option<Message> {
         self.library
@@ -341,14 +396,19 @@ impl Signex {
             .and_then(|t| t.kind.as_symbol_editor())
             .cloned();
         if let Some(path) = symbol_path {
-            // Symbol editor tab: Esc closes an open right-click context
-            // menu first, otherwise leaves the active placement tool
+            // Symbol editor tab: Esc closes an open dialog or right-click
+            // context menu first, otherwise leaves the active placement tool
             // (an in-flight gesture was already cancelled by the canvas,
             // which only claims the key while one exists).
             let Some(editor) = self.document_state.symbol_editors.get(&path) else {
                 return Task::none();
             };
-            let msg = if editor.gui.context_menu.is_some() {
+            // The Move Selection By dialog closes first (#2602).
+            let msg = if editor.gui.move_by.is_some() {
+                crate::library::messages::SymbolEditorMsg::MoveBy(
+                    crate::library::editor::move_by::MoveByEvent::Cancelled,
+                )
+            } else if editor.gui.context_menu.is_some() {
                 crate::library::messages::SymbolEditorMsg::CloseContextMenu
             } else if editor.gui.tool != crate::library::editor::symbol::canvas::SymbolTool::Select
             {
@@ -520,6 +580,70 @@ mod tests {
         app.document_view.dock.show_panel(PanelKind::History);
         app.interaction_state.current_tool = Tool::Wire;
         app
+    }
+
+    /// Esc closes the Components table's popover first: the row menu that
+    /// is also open and the armed tool stay; the next Esc reaches them.
+    #[test]
+    fn esc_closes_the_components_popover_before_anything_else() {
+        let mut app = quiet_app();
+        app.document_view
+            .dock
+            .show_panel(crate::panels::PanelKind::Components);
+        app.interaction_state.current_tool = Tool::Wire;
+        app.library.components_panel.table.popover =
+            Some(crate::panels::components_panel::table::TablePopover::Filter);
+        app.library.components_panel.row_menu = Some(crate::library::state::ComponentsRowMenu {
+            key: crate::library::state::ComponentsPanelRowKey {
+                library_path: "lib.snxlib".into(),
+                table: "t".into(),
+                row_id: signex_library::RowId(uuid::Uuid::from_u128(1)),
+            },
+            x: 0.0,
+            y: 0.0,
+            window: None,
+        });
+        let _ = app.handle_escape_pressed(None);
+        assert_eq!(app.library.components_panel.table.popover, None);
+        assert!(app.library.components_panel.row_menu.is_some());
+        assert_eq!(app.interaction_state.current_tool, Tool::Wire);
+        let _ = app.handle_escape_pressed(None);
+        assert!(app.library.components_panel.row_menu.is_none());
+    }
+
+    /// #3236: a popover left open in a Components panel behind another tab
+    /// is not on screen; Esc goes on to the tool and the popover stays.
+    #[test]
+    fn esc_leaves_the_popover_of_a_hidden_components_panel_alone() {
+        use crate::panels::PanelKind;
+        let mut app = quiet_app();
+        app.document_view.dock.show_panel(PanelKind::Components);
+        app.interaction_state.current_tool = Tool::Wire;
+        app.library.components_panel.table.popover =
+            Some(crate::panels::components_panel::table::TablePopover::Columns);
+        let _ = app.document_view.dock.close_panel(PanelKind::Components);
+        assert!(!app.document_view.dock.is_frontmost(PanelKind::Components));
+        let _ = app.handle_escape_pressed(None);
+        assert!(app.library.components_panel.table.popover.is_some());
+        assert_eq!(app.interaction_state.current_tool, Tool::Select);
+
+        // In its own detached window the panel is shown, and Esc there
+        // closes the popover.
+        let id = open_window(&mut app, WindowKind::DetachedPanel(PanelKind::Components));
+        let _ = app.handle_escape_pressed(Some(id));
+        assert_eq!(app.library.components_panel.table.popover, None);
+    }
+
+    /// An Esc typed into a detached modal's window is that modal's, even
+    /// with a table popover open.
+    #[test]
+    fn esc_in_a_detached_modal_leaves_the_components_popover_open() {
+        let mut app = quiet_app();
+        app.library.components_panel.table.popover =
+            Some(crate::panels::components_panel::table::TablePopover::Columns);
+        let id = detach(&mut app, ModalId::NewProject);
+        let _ = app.handle_escape_pressed(Some(id));
+        assert!(app.library.components_panel.table.popover.is_some());
     }
 
     #[test]

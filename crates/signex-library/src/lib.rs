@@ -10,6 +10,7 @@ pub mod adapter;
 pub mod adapters;
 #[cfg(feature = "ai-stub")]
 pub mod ai_stub;
+pub mod alternate_supply;
 pub mod alternate_symbol;
 pub mod alternate_symbol_edit;
 pub(crate) mod board_footprint;
@@ -17,6 +18,7 @@ pub mod cascade;
 #[cfg(feature = "local-git")]
 pub mod check;
 pub mod component;
+pub mod components_view;
 pub mod dangling;
 pub mod datasheet_asset;
 pub mod diff;
@@ -33,12 +35,15 @@ pub mod identity;
 #[cfg(feature = "local-git")]
 pub mod import_snapshot;
 pub mod library_file;
+#[cfg(feature = "local-git")]
+pub mod library_vcs;
 pub mod lifecycle;
 pub mod manifest;
 pub mod manufacturer;
 pub mod param;
 pub mod param_edit;
 pub mod part_footprint;
+pub mod placed_value;
 pub mod pricing;
 pub mod pricing_refresh;
 pub mod primitive;
@@ -54,6 +59,7 @@ pub mod search;
 pub mod search_index;
 pub mod tables;
 pub mod templates;
+pub mod toml_literal;
 pub mod validate;
 #[cfg(feature = "local-git")]
 mod vcs_init_files;
@@ -72,6 +78,10 @@ pub use adapters::library_set::{LibrarySet, UnresolvedRefs, absence_is_none};
 pub use adapters::read_only::ReadOnlyAdapter;
 #[cfg(feature = "ai-stub")]
 pub use ai_stub::{PinGuess, PinoutGuess, extract_pinout};
+pub use alternate_supply::{
+    AlternateSupply, AlternateSupplyUpdate, Fetched, FetchedSupply, RowAlternateSupply,
+    SupplySource,
+};
 pub use alternate_symbol::{
     AlternateSymbol, AlternateSymbolIssue, PinCompatibility, SymbolChoice, alternate_symbol_issues,
     check_pin_compatibility,
@@ -80,7 +90,7 @@ pub use alternate_symbol_edit::{
     AddAlternateError, DEFAULT_SYMBOL_LABEL, NO_LONGER_OFFERED_LABEL, RESERVED_SYMBOL_LABELS,
     add_alternate_symbol, move_alternate_symbol, relabel_alternate_symbol, remove_alternate_symbol,
 };
-pub use board_footprint::{DrawnBoardFootprint, drawn_board_footprint};
+pub use board_footprint::{DrawnBoardFootprint, drawn_board_footprint, unlisted_mechanical_layers};
 pub use cascade::{
     CascadeKind, CascadeReport, PrimitiveSave, cascade_after_footprint_save, cascade_after_saves,
     cascade_after_sim_save, cascade_after_symbol_save, patch_bump, retry_cannot_fix,
@@ -119,15 +129,18 @@ pub use manifest::{
     LibraryMeta, LibraryMode, Manifest, TableConfig, UserEntry, UsersConfig, WorkflowConfig,
     WorkflowMode,
 };
-pub use manufacturer::{AlternateStatus, DistributorListing, ManufacturerPart};
+pub use manufacturer::{
+    AlternateStatus, DistributorListing, ManufacturerLifecycle, ManufacturerPart,
+};
 pub use param::{ParamMap, ParamValue};
 pub use param_edit::{
     MeasurementParts, blank_slot_value, commit_measurement, commit_slot_measurement,
     slot_field_seed, slot_problem, slot_unit, violation_words,
 };
+pub use placed_value::VALUE_PARAM;
 pub use pricing::{
     CachedPricing, DroppedUpdate, PricingError, PricingUpdate, RowPricing, StoreOutcome, age_label,
-    current_pricing, distributor_key, format_price,
+    best_stock, current_pricing, distributor_key, format_price,
 };
 pub use pricing_refresh::{
     ClientResult, ClientUnavailable, FailureKind, PricingRefreshReport, RowFailure,
@@ -137,21 +150,25 @@ pub use primitive::{
     BODY_ALTERNATE, BODY_COMMON, BODY_NORMAL, Body3D, BodyShape, CHAIN_ARC_SAMPLES,
     CHAIN_ENDPOINT_EPSILON_MM, ChainError, ChainSegment, ComponentType, ContainerMerge, Drill,
     DuplicatedUuid, EmbeddedModel, EmbeddedModels, Footprint, FootprintFile, FootprintFileError,
-    FpGraphic, FpGraphicKind, LayerId, LoadRepair, ModelError, ModelFault, Pad, PadKind, PadShape,
-    PinDirection, PinOrientation, PinSymbolKind, Polygon, PrimitiveKind, PrimitiveRef, SimKind,
-    SimModel, StepAttachment, Symbol, SymbolFile, SymbolGraphic, SymbolGraphicKind, SymbolPin,
-    chain_into_closed_contour, normalize_arc_endpoints_deg, step_model_hash,
-    textconv_footprint_text, unique_copy_name,
+    FpGraphic, FpGraphicKind, LayerId, LoadRepair, MAX_MODEL_BYTES, ModelError, ModelFault, Pad,
+    PadKind, PadShape, PinDirection, PinOrientation, PinSymbolKind, Polygon, PrimitiveKind,
+    PrimitiveRef, SimKind, SimModel, StepAttachment, StepFileRefusal, Symbol, SymbolFile,
+    SymbolGraphic, SymbolGraphicKind, SymbolLoadRepair, SymbolPin, UnstorablePinText,
+    chain_into_closed_contour, check_step_bytes, duplicate_pin_numbers, has_step_extension,
+    normalize_arc_endpoints_deg, refuse_size, step_model_hash, textconv_footprint_text,
+    unique_copy_name,
 };
 pub use range_filter::{
-    EQUALS_RELATIVE_TOLERANCE, RangeFilter, RangeOp, RangeVerdict, column_unit,
+    EQUALS_RELATIVE_TOLERANCE, FilterBound, RangeFilter, RangeOn, RangeOp, RangeVerdict,
+    approx_equal, column_unit,
 };
 pub use search::{Facet, FacetOp, SearchIndex, SearchQuery};
 #[cfg(feature = "search-tantivy")]
 pub use search_index::{TantivyIndexError, TantivySearchIndex};
 pub use tables::{ALTERNATE_SYMBOLS_COLUMN, TABLE_HEADER, TableSchema};
 pub use templates::{
-    ParamKind, ParamSlot, ParameterTemplate, TemplateRegistry, TemplateViolation, slot_violations,
+    CategoryView, ColumnKey, ParamKind, ParamSlot, ParameterTemplate, RangeSlot, SortKey,
+    TemplateRegistry, TemplateViolation, slot_violations,
 };
 pub use validate::validate_row_for_write;
 pub use where_used::{UseSite, WhereUsedIndex};
@@ -175,7 +192,10 @@ pub use adapters::local_git::{
 /// replaced: only the block between the `# >>> signex (managed) >>>` /
 /// `# <<< signex (managed) <<<` markers is Signex's. Both scopes get the
 /// `.gitignore` block; `project_scope` adds the `.gitattributes` block,
-/// which library scope gets only for LFS. Links and read-only files are refused,
+/// which library scope gets only for LFS. Library scope always adds the
+/// line-ending guard and footprint diff lines to `.gitattributes` and their
+/// settings to the new repository's config (#2343, #3109). Links and
+/// read-only files are refused,
 /// and so are hard-linked files on Unix only (stable std has no link count
 /// on Windows). Any failure after the files are written restores them and
 /// removes the `.git` this call made. `gitignore` is the
@@ -297,6 +317,17 @@ pub fn enable_project_version_control_as(
         let mut notes = files.roll_back();
         notes.extend(vcs_init_files::remove_new_git_dir(project_dir));
         return Err(with_rollback_notes(e, notes));
+    }
+    // A library repository's own config settings (#2343, #3109). The commit
+    // has landed, so a failure is logged and the next open tries again.
+    if !project_scope
+        && let Err(e) = adapters::local_git::prepare_library_repo_settings(project_dir)
+    {
+        tracing::warn!(
+            target: "signex::library",
+            "could not add the line-ending and diff settings to {}: {e}",
+            project_dir.display()
+        );
     }
     Ok(())
 }

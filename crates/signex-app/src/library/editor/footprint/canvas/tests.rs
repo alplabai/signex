@@ -243,10 +243,12 @@ mod drag_track_end {
             silk_f: &[],
             silk_b: &[],
             generated_silk: &[],
+            layer_graphics: &[],
             zoom_step: 1.1,
             trackpad_pan: false,
             wheel_mode: Default::default(),
             mirror_card: None,
+            body_3d: None,
         }
     }
 
@@ -429,6 +431,7 @@ mod drag_track_end {
             constraints: vec![Constraint {
                 id: ConstraintId::new(),
                 kind: ConstraintKind::Fixed { point: p1 },
+                suppressed: false,
             }],
             ..SketchData::default()
         };
@@ -448,6 +451,7 @@ mod drag_track_end {
                     p2,
                     target: DimTarget::Literal(5.0),
                 },
+                suppressed: false,
             }),
         )
         .unwrap();
@@ -527,10 +531,12 @@ mod wheel_zoom {
             silk_f: &[],
             silk_b: &[],
             generated_silk: &[],
+            layer_graphics: &[],
             zoom_step: step,
             trackpad_pan: false,
             wheel_mode: Default::default(),
             mirror_card: None,
+            body_3d: None,
         };
         let mut cstate = FootprintCanvasState::default();
         let before = cstate.scale;
@@ -567,10 +573,12 @@ mod wheel_zoom {
             silk_f: &[],
             silk_b: &[],
             generated_silk: &[],
+            layer_graphics: &[],
             zoom_step: 1.1,
             trackpad_pan: false,
             wheel_mode: crate::canvas::WheelMode::Scroll,
             mirror_card: None,
+            body_3d: None,
         };
         let mut cstate = FootprintCanvasState::default();
         if shift {
@@ -662,10 +670,12 @@ mod initial_fit {
             silk_f: &[],
             silk_b: &[],
             generated_silk: &[],
+            layer_graphics: &[],
             zoom_step: 1.1,
             trackpad_pan: false,
             wheel_mode: Default::default(),
             mirror_card: None,
+            body_3d: None,
         };
         let mut cstate = FootprintCanvasState::default();
         let event = Event::Window(window::Event::RedrawRequested(std::time::Instant::now()));
@@ -709,10 +719,12 @@ mod initial_fit {
             silk_f: &[],
             silk_b: &[],
             generated_silk: &[],
+            layer_graphics: &[],
             zoom_step: 1.1,
             trackpad_pan: false,
             wheel_mode: Default::default(),
             mirror_card: None,
+            body_3d: None,
         };
         let mut cstate = FootprintCanvasState::default();
         let message = fpc

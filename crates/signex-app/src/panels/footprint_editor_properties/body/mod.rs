@@ -21,12 +21,18 @@ mod footprint_illustration;
 mod footprint_sections;
 mod generated_sections;
 mod header;
+mod model_section;
+#[cfg(test)]
+mod model_section_tests;
 mod sketch_sections;
 mod snap_illustration;
 mod snap_sections;
 
 #[cfg(test)]
 mod tests;
+// The header notes and the snap label clear their neighbours (#3008).
+#[cfg(test)]
+mod clearance_tests;
 
 use iced::widget::Column;
 use iced::{Element, Length};
@@ -243,7 +249,7 @@ fn view_board<'a>(
 }
 
 /// Nothing selected: the Footprint header, the pad stack check, then every
-/// section in one scroll (Footprint, Snap & Grid, Sketch), each
+/// section in one scroll (Footprint, 3D model, Snap & Grid, Sketch), each
 /// collapsible: one scroll, not pages (Caner, 2026-11-20, mockup row 124).
 fn view_nothing_selected<'a>(
     mut col: Column<Element<'a, PanelMsg>>,
@@ -258,6 +264,7 @@ fn view_nothing_selected<'a>(
     col = super::roles::view_roles(col, cx);
     col = super::pad_stack_check::view_pad_stack_check(col, cx.fp, i18n);
     col = footprint_sections::view(col, cx);
+    col = model_section::view(col, cx);
     col = snap_sections::view(col, cx);
     col = sketch_sections::view(col, cx);
     col.push(hint(cx))

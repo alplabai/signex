@@ -142,23 +142,28 @@ pub struct PinMapInlineState {
     pub override_buf: String,
 }
 
-/// Component Preview tab state — one per open row.
+/// Component Preview tab state — one open row held whole, while it is
+/// opened or reloaded; open rows live as two halves in
+/// `LibraryState::row_drafts` and `LibraryState::editors` (`row_editor.rs`).
 ///
 /// Per `v0.9-refactor-2-plan.md` §11: a row is the unit of storage
 /// (DBLib model). The preview surface is read-only for Symbol/Footprint;
 /// the form-shaped tabs (Parameters / Supply / Datasheet / Simulation)
 /// edit `row` in-place and persist via `adapter.update_row(table, row, msg)`.
+/// Its identity (library, table, row id) is the `EditorAddress` its halves
+/// are keyed by in those maps, never a copy held here.
 #[derive(Debug)]
 pub struct ComponentPreviewState {
-    /// Library this row lives in (absolute `*.snxlib/` directory).
-    pub library_path: PathBuf,
-    /// Table the row lives in (filename stem; `tables/<table>.tsv` for
-    /// LocalGit, `component_rows.table_name = ?` for Database).
-    pub table: String,
-    /// Mutable working copy of the row. `Save` calls
-    /// `adapter.update_row(&table, &row, "edit message")`.
-    pub row: ComponentRow,
+    /// The core-bound half: row, history, dirty and save bookkeeping.
+    pub draft: RowDraft,
+    /// The GUI half: resolved primitives, tab and typed input.
+    pub gui: RowEditorView,
+}
 
+/// The GUI half of a Component Preview (ADR-0006, H7): what the editor
+/// shows and the input typed into it.
+#[derive(Debug)]
+pub struct RowEditorView {
     // ── Primitive bindings (loaded lazily) ──────────────────────────
     /// Resolved Symbol — `None` until first switch into the Preview
     /// tab or when the primitive ref is missing.
@@ -170,9 +175,6 @@ pub struct ComponentPreviewState {
     /// preview does not rebuild pad models per draw. Set through
     /// [`Self::set_footprint`].
     footprint_preview: Option<crate::library::editor::footprint::canvas::PreviewFootprint>,
-    /// Resolved SimModel — `None` when the Simulation tab hasn't been
-    /// visited yet or no sim is bound.
-    pub sim: Option<SimModel>,
 
     /// Live `text_editor::Content` for the SPICE deck. Mirrors
     /// `state.sim?.body` and is RefCell-backed so it's neither
@@ -199,6 +201,10 @@ pub struct ComponentPreviewState {
     /// the slot's unit and sign rules.
     pub params_slot: HashMap<String, signex_library::ParamSlot>,
 
+    /// The measurement row whose unit menu is open, by parameter name
+    /// (mockup row 139). One at a time.
+    pub params_unit_menu: Option<String>,
+
     /// Why a measurement's pending edit was refused, by parameter name.
     /// Shown next to the field; Save is blocked while one is pending.
     pub params_error: HashMap<String, String>,
@@ -221,56 +227,38 @@ pub struct ComponentPreviewState {
     /// next successful add or remove.
     pub alternate_error: Option<String>,
 
-    /// True if any inline form edit has been applied since the last
-    /// save. Drives the close-tab dirty prompt.
-    pub dirty: bool,
-    /// The last save was refused because someone else saved the row
-    /// first: the working copy's base revision is behind the server's.
-    /// Surfaces the "Reload saved version" action.
-    pub stale_base: bool,
     /// "Reload saved version" was pressed and waits for the user to confirm
     /// discarding the working copy.
     pub reload_confirming: bool,
-    /// PDFs picked for a pinned datasheet and not yet saved (#1332): the
-    /// bytes wait here, keyed by hash, until the row's Save writes them
-    /// to the library and commits them with the row. Nothing touches the
-    /// disk at pick time.
-    pub staged_datasheets: HashMap<String, signex_library::PdfAsset>,
     /// Why the last pick for a document (by its index) was refused.
     /// Cleared when the pick is cancelled, the mode changes, a pick
     /// succeeds, or the document list is reshaped.
     pub datasheet_errors: HashMap<usize, String>,
-    /// The row as it was when Save was pressed, while that save's PDFs are
-    /// still being written. Set means a save is running: a second Save and
-    /// a reload are refused, and the save commits this copy, so edits made
-    /// meanwhile stay unsaved and the editor stays dirty.
-    pub saving_row: Option<ComponentRow>,
-    /// Stamp of the save `saving_row` belongs to (`DocumentSaves::mint_generation`),
-    /// so the completion of an older save (the editor was closed and
-    /// reopened meanwhile) cannot act on a newer one. `0` until a save starts.
-    pub saving_generation: u64,
-    /// The Save All (its batch id) the running save belongs to: its outcome
-    /// is recorded for that flow's settle step
-    /// (`LibraryState::batch_row_failures`) instead of raising its own card.
-    pub saving_batch: Option<u64>,
-    /// A primitive bind (#893) is being written on a worker. It moves the
-    /// row's revision, so a Save or a reload started meanwhile is refused
-    /// until the result is in.
-    pub binding_primitive: bool,
-    /// Bumped by [`Self::mark_dirty`] and [`Self::note_edit`], so a read that
-    /// was planned before an edit can tell the edit happened, whichever
-    /// field it touched, and from wherever it came. View-only events never
-    /// bump it.
-    pub edit_epoch: u64,
-    /// Undo / redo of `row` with its saved position (#1854): `dirty` follows
-    /// it (see [`Self::sync_dirty`]).
-    pub history: RowHistory,
-    /// Bumped by every [`Self::mark_dirty`], so `finish_edit` can tell an
-    /// inline edit dirtied the preview.
-    pub(super) dirty_marks: u64,
 }
 
-impl ComponentPreviewState {
+impl RowEditorView {
+    /// The view of a freshly-opened row: nothing resolved, nothing typed.
+    pub(super) fn new() -> Self {
+        Self {
+            symbol: None,
+            footprint: None,
+            footprint_preview: None,
+            sim_body: None,
+            active_tab: PreviewTab::Preview,
+            params_edit_buf: HashMap::new(),
+            params_prefix: HashMap::new(),
+            params_slot: HashMap::new(),
+            params_unit_menu: None,
+            params_error: HashMap::new(),
+            params_note: HashMap::new(),
+            new_param_name: String::new(),
+            pin_map_state: PinMapInlineState::default(),
+            alternate_error: None,
+            reload_confirming: false,
+            datasheet_errors: HashMap::new(),
+        }
+    }
+
     /// Replace the resolved footprint and rebuild its preview model.
     pub fn set_footprint(&mut self, footprint: Option<Footprint>) {
         self.footprint_preview = footprint
@@ -285,124 +273,20 @@ impl ComponentPreviewState {
     ) -> Option<&crate::library::editor::footprint::canvas::PreviewFootprint> {
         self.footprint_preview.as_ref()
     }
+}
 
+impl ComponentPreviewState {
     /// Build a preview state from a freshly-loaded row.
-    pub fn from_row(library_path: PathBuf, table: String, row: ComponentRow) -> Self {
+    pub fn from_row(row: ComponentRow) -> Self {
         Self {
-            library_path,
-            table,
-            row,
-            symbol: None,
-            footprint: None,
-            footprint_preview: None,
-            sim: None,
-            sim_body: None,
-            active_tab: PreviewTab::Preview,
-            params_edit_buf: HashMap::new(),
-            params_prefix: HashMap::new(),
-            params_slot: HashMap::new(),
-            params_error: HashMap::new(),
-            params_note: HashMap::new(),
-            new_param_name: String::new(),
-            pin_map_state: PinMapInlineState::default(),
-            alternate_error: None,
-            dirty: false,
-            stale_base: false,
-            reload_confirming: false,
-            staged_datasheets: HashMap::new(),
-            datasheet_errors: HashMap::new(),
-            saving_row: None,
-            saving_generation: 0,
-            saving_batch: None,
-            binding_primitive: false,
-            edit_epoch: 0,
-            history: RowHistory::at_start(),
-            dirty_marks: 0,
+            draft: RowDraft::from_row(row),
+            gui: RowEditorView::new(),
         }
     }
 
-    /// The prefix the picker beside a measurement's number shows: the one
-    /// picked, else the one the stored value displays with, else none.
-    pub fn measurement_prefix(&self, name: &str) -> signex_types::quantity::SiPrefix {
-        self.params_prefix
-            .get(name)
-            .copied()
-            .or_else(|| {
-                self.row
-                    .parameters
-                    .get(name)
-                    .and_then(|v| v.measurement_parts())
-                    .map(|p| p.prefix)
-            })
-            .unwrap_or(signex_types::quantity::SiPrefix::One)
-    }
-
-    /// The first parameter (by name) whose pending edit does not parse, with
-    /// why. Save stays disabled while there is one.
-    pub fn first_unparsed_field(&self) -> Option<(&str, &str)> {
-        self.params_error
-            .iter()
-            .min_by(|a, b| a.0.cmp(b.0))
-            .map(|(name, why)| (name.as_str(), why.as_str()))
-    }
-
-    /// Unsaved work: the dirty flag, or a half-typed numeric value still in
-    /// an edit buffer (those do not set `dirty` until they parse).
+    /// [`RowEditor::has_unsaved_edits`] on a row held whole.
     pub fn has_unsaved_edits(&self) -> bool {
-        self.dirty || !self.params_edit_buf.is_empty()
-    }
-
-    /// The staged PDFs the row still pins, for the save to write. A PDF
-    /// that was picked and then replaced or removed is not written.
-    pub fn staged_assets_in_use(&self) -> Vec<signex_library::PdfAsset> {
-        self.staged_assets_pinned_by(&self.row)
-    }
-
-    /// The staged PDFs `row` pins.
-    pub fn staged_assets_pinned_by(&self, row: &ComponentRow) -> Vec<signex_library::PdfAsset> {
-        let mut used: Vec<signex_library::PdfAsset> = row
-            .documents()
-            .iter()
-            .filter_map(|doc| match &doc.source {
-                signex_library::DatasheetRef::HashPinned { hash, .. } => {
-                    self.staged_datasheets.get(hash).cloned()
-                }
-                signex_library::DatasheetRef::Url { .. } => None,
-            })
-            .collect();
-        used.sort_by(|a, b| a.hash.cmp(&b.hash));
-        used.dedup_by(|a, b| a.hash == b.hash);
-        used
-    }
-
-    /// Drop staged PDFs nothing needs any more. A PDF stays staged while
-    /// the live row pins it or the copy being saved (`saving_row`) does,
-    /// so a pick made during a save cannot strip the saved copy's bytes.
-    pub fn prune_staged_datasheets(&mut self) {
-        let mut keep = self.staged_assets_in_use();
-        if let Some(saving) = &self.saving_row {
-            keep.extend(self.staged_assets_pinned_by(saving));
-        }
-        // An undo or redo can pin a replaced PDF again.
-        for row in self.history.rows() {
-            keep.extend(self.staged_assets_pinned_by(row));
-        }
-        self.staged_datasheets
-            .retain(|hash, _| keep.iter().any(|a| &a.hash == hash));
-    }
-
-    /// The preview's content was edited: it has unsaved work, and a read
-    /// planned before this (a reload) no longer describes it.
-    pub fn mark_dirty(&mut self) {
-        self.dirty = true;
-        self.dirty_marks += 1;
-        self.note_edit();
-    }
-
-    /// Record an edit that is not (yet) unsaved work, such as a bind that is
-    /// already being written, or half-typed text.
-    pub fn note_edit(&mut self) {
-        self.edit_epoch += 1;
+        self.editor().has_unsaved_edits()
     }
 }
 
@@ -458,6 +342,13 @@ pub struct DistributorSettings {
     pub preferred_order_drag: Option<DistributorSource>,
     /// The row under the pointer while that drag is on.
     pub preferred_order_drop_target: Option<DistributorSource>,
+    /// Bumped by every order save; a save result from an older generation
+    /// is ignored, so the caption reflects the newest order (#2626).
+    pub preferred_order_save_generation: u64,
+    /// The newest save generation a worker has written. Workers take this
+    /// lock around the write, and one older than the value skips, so the
+    /// last order saved is the one left on disk.
+    pub preferred_order_written: std::sync::Arc<std::sync::Mutex<u64>>,
 }
 
 impl Default for DistributorSettings {
@@ -486,6 +377,8 @@ impl Default for DistributorSettings {
             preferred_order_path: None,
             preferred_order_drag: None,
             preferred_order_drop_target: None,
+            preferred_order_save_generation: 0,
+            preferred_order_written: std::sync::Arc::default(),
         }
     }
 }

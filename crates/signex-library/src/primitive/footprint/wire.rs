@@ -50,6 +50,8 @@ struct FootprintWire {
     fab_f: Vec<FpGraphic>,
     #[serde(default)]
     fab_b: Vec<FpGraphic>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    layer_graphics: Vec<FpLayerGraphic>,
     #[serde(default)]
     body_3d: Body3D,
     #[serde(default)]
@@ -114,6 +116,7 @@ impl FootprintFile {
                 silk_b: fw.silk_b,
                 fab_f: fw.fab_f,
                 fab_b: fw.fab_b,
+                layer_graphics: fw.layer_graphics,
                 body_3d: fw.body_3d,
                 step_attachment: fw.step_attachment,
                 pcb_params: fw.pcb_params,
@@ -171,6 +174,7 @@ impl FootprintFile {
                 silk_b: fp.silk_b.clone(),
                 fab_f: fp.fab_f.clone(),
                 fab_b: fp.fab_b.clone(),
+                layer_graphics: fp.layer_graphics.clone(),
                 body_3d: fp.body_3d.clone(),
                 step_attachment: fp.step_attachment.clone(),
                 pcb_params: fp.pcb_params.clone(),

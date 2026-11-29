@@ -14,7 +14,7 @@ use super::file_label;
 use super::job::ExportJob;
 use super::power_pages::{PowerPageWords, ProblemWords, marker};
 use crate::app::Signex;
-use crate::app::core::block_diagram_panes::{ExportPage, ExportPaper};
+use crate::app::core::block_diagram_export_vocab::{ExportPage, ExportPaper};
 
 /// How an export looks and what it prints.
 #[derive(Debug, Clone, PartialEq)]

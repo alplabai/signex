@@ -1,6 +1,6 @@
 //! One member row: mono name (ellipsis) with an optional caption, the
 //! right-aligned Δ and the small target bar. Hover takes the `hover` token;
-//! a selected row is `accent-soft` with a 2 px `accent` bar on its left
+//! a selected row is `selected` with a 2 px `accent` bar on its left
 //! edge. An out-of-band Δ is `err`, medium weight.
 
 use iced::alignment::Horizontal;
@@ -23,6 +23,17 @@ pub(super) fn view<'a, K, M: Clone + 'a>(
     let m = style.metrics();
     let is_selected = member.is_selected;
     let is_out = member.is_out_of_band();
+    // On the selected fill the text takes its ink; the out-of-band delta
+    // keeps its weight, and its error colour where it reads at 4.5:1.
+    let (ink, ink4, err) = if is_selected {
+        (
+            style.selected_ink,
+            style.selected_ink_muted,
+            style.selected_err,
+        )
+    } else {
+        (style.ink, style.ink4, style.err)
+    };
 
     let mut name: Row<Element<'a, M>> = Row::new()
         .spacing(m.column_gap)
@@ -33,7 +44,7 @@ pub(super) fn view<'a, K, M: Clone + 'a>(
             text(member.name.clone())
                 .size(style.text_size)
                 .font(Font::MONOSPACE)
-                .color(style.ink)
+                .color(ink)
                 .wrapping(Wrapping::None)
                 .ellipsis(Ellipsis::End)
                 .boxed(),
@@ -42,7 +53,7 @@ pub(super) fn view<'a, K, M: Clone + 'a>(
         name = name.push(
             text(caption.clone())
                 .size(style.caption_size)
-                .color(style.ink4)
+                .color(ink4)
                 .wrapping(Wrapping::None)
                 .boxed(),
         );
@@ -58,7 +69,7 @@ pub(super) fn view<'a, K, M: Clone + 'a>(
     let delta = text(signed_delta(format, member.delta()))
         .size(style.text_size)
         .font(delta_font)
-        .color(if is_out { style.err } else { style.ink })
+        .color(if is_out { err } else { ink })
         .wrapping(Wrapping::None)
         .width(m.delta_width)
         .align_x(Horizontal::Right);
@@ -100,7 +111,7 @@ pub(super) fn view<'a, K, M: Clone + 'a>(
         .on_press(select)
         .style(move |_: &Theme, status: crate::button::Status| {
             let fill = if is_selected {
-                Some(style.accent_soft)
+                Some(style.selected)
             } else if matches!(
                 status,
                 crate::button::Status::Hovered | crate::button::Status::Pressed
@@ -111,7 +122,7 @@ pub(super) fn view<'a, K, M: Clone + 'a>(
             };
             crate::button::Style {
                 background: fill.map(Background::Color),
-                text_color: style.ink,
+                text_color: ink,
                 ..crate::button::Style::default()
             }
         });

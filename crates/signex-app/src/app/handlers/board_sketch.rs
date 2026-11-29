@@ -49,15 +49,25 @@ impl Signex {
                 self.refresh_board_sketch_preview();
             }
             BoardSketchMsg::DiscardRequested => self.request_board_sketch_discard(),
-            BoardSketchMsg::DiscardConfirmed => self.interaction_state.board_sketch = None,
+            BoardSketchMsg::DiscardConfirmed => self.close_board_sketch_session(),
             BoardSketchMsg::DiscardCancelled => {
                 if let Some(session) = self.interaction_state.board_sketch.as_mut() {
                     session.editor.state.sketch_exit.confirming_discard = false;
                 }
             }
+            BoardSketchMsg::RefusalGapClicked => self.frame_board_sketch_refusal_gap(),
+            BoardSketchMsg::RefusalToastDismissed => self.dismiss_board_sketch_refusal(),
         }
         self.refresh_panel_ctx();
         Task::none()
+    }
+
+    /// End the board sketch session. Its Mirror card goes with it, since
+    /// the card is keyed by the board path and would outlive it (#2859).
+    fn close_board_sketch_session(&mut self) {
+        if let Some(session) = self.interaction_state.board_sketch.take() {
+            self.library.mirror_cards.remove(&session.board_path);
+        }
     }
 
     /// Discard changes: leave at once when the board already has what the
@@ -69,7 +79,7 @@ impl Signex {
         if session.has_changes() {
             session.editor.state.sketch_exit.confirming_discard = true;
         } else {
-            self.interaction_state.board_sketch = None;
+            self.close_board_sketch_session();
         }
     }
 
@@ -204,7 +214,7 @@ impl Signex {
                     .into_string(),
             );
         }
-        self.interaction_state.board_sketch = None;
+        self.close_board_sketch_session();
     }
 
     /// The board whose sketch has changes the board has not taken: unsaved
@@ -373,12 +383,13 @@ impl Signex {
         if session.has_changes() && !self.commit_board_sketch() {
             return false;
         }
-        self.interaction_state.board_sketch = None;
+        self.close_board_sketch_session();
         true
     }
 
     /// Bake the working copy and run it as one board command. Whether the
-    /// board took it; a refusal is told on the notice card and in Messages.
+    /// board took it; a refusal is told in the error toast and in Messages
+    /// (`board_sketch_refusal`).
     fn commit_board_sketch(&mut self) -> bool {
         let Some(session) = self.interaction_state.board_sketch.as_ref() else {
             return false;
@@ -393,7 +404,7 @@ impl Signex {
         let (command, locked) = match board_sketch_command(sketch, board) {
             Ok(made) => made,
             Err(error) => {
-                self.refuse_board_sketch(error.to_string());
+                self.refuse_board_sketch_bake(&error);
                 return false;
             }
         };
@@ -421,18 +432,6 @@ impl Signex {
             session.mark_committed(stored, board);
         }
         true
-    }
-
-    /// The board did not take the sketch: say why on the notice card, in
-    /// Messages and in the mode's bar. The board and the copy are unchanged.
-    fn refuse_board_sketch(&mut self, reason: String) {
-        let detail = Translatable::new(ids::BOARD_SKETCH_REFUSED).arg("reason", reason);
-        crate::diagnostics::log_warning(detail.render_en_us());
-        // The bar keeps the message, so it follows a language switch.
-        if let Some(session) = self.interaction_state.board_sketch.as_mut() {
-            session.refusal = Some(detail.clone());
-        }
-        self.document_view.error_notice = Some(ErrorNotice::new(ids::BOARD_SKETCH_TITLE, detail));
     }
 
     /// Whether a sketch editor message for `path` is the board sketch's: it
@@ -586,3 +585,10 @@ mod parameter_tests;
 #[cfg(test)]
 #[path = "board_sketch_pattern_tests.rs"]
 mod pattern_tests;
+
+#[cfg(test)]
+#[path = "board_sketch_menu_tests.rs"]
+mod menu_tests;
+#[cfg(test)]
+#[path = "board_sketch_refusal_tests.rs"]
+mod refusal_tests;

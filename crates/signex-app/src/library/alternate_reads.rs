@@ -79,8 +79,8 @@ impl LibraryState {
         let (library_id, root) = self
             .library_at(&address.library_path)
             .map(|lib| (lib.library_id, lib.root.clone()))?;
-        let preview = self.editors.get(address)?;
-        let (default_ref, epoch_at_plan) = (preview.row.symbol_ref, preview.edit_epoch);
+        let preview = self.row_editor(address)?;
+        let (default_ref, epoch_at_plan) = (preview.draft.row.symbol_ref, preview.draft.edit_epoch);
         self.refresh_generation_counter += 1;
         let generation = self.refresh_generation_counter;
         self.alternate_generations
@@ -123,7 +123,7 @@ impl LibraryState {
         }
         // Closing a preview forgets its generation too, so the closed preview
         // is looked for first or the pick would vanish without a word.
-        if !self.editors.contains_key(&address) {
+        if !self.row_drafts.contains_key(&address) {
             self.alternate_generations.remove(&address);
             crate::diagnostics::log_warning(
                 "Alternate symbol not added: the component preview was closed while the symbols were read",
@@ -135,14 +135,16 @@ impl LibraryState {
             return;
         }
         self.alternate_generations.remove(&address);
-        let Some(state) = self.editors.get_mut(&address) else {
+        let Some(state) = self.row_editor_mut(&address) else {
             return;
         };
-        let pn = state.row.internal_pn.to_string();
+        let pn = state.draft.row.internal_pn.to_string();
         // One undo step, so the saved position cannot name a row that
         // already holds the alternate.
-        let scope = state.begin_edit();
-        let outcome = if state.edit_epoch != epoch_at_plan || state.row.symbol_ref != default_ref {
+        let scope = state.draft.begin_edit();
+        let outcome = if state.draft.edit_epoch != epoch_at_plan
+            || state.draft.row.symbol_ref != default_ref
+        {
             // The pin check ran against a row that has since changed.
             Err(
                 "this row was edited while the symbols were read; pick the alternate again"
@@ -151,7 +153,7 @@ impl LibraryState {
         } else {
             match (default, alternate) {
                 (Ok(default), Ok(alternate)) => signex_library::add_alternate_symbol(
-                    &mut state.row,
+                    &mut state.draft.row,
                     &default,
                     picked,
                     &alternate,
@@ -162,15 +164,15 @@ impl LibraryState {
         };
         match outcome {
             Ok(()) => {
-                state.alternate_error = None;
-                state.mark_dirty();
-                state.finish_edit(scope);
+                state.gui.alternate_error = None;
+                state.draft.mark_dirty();
+                state.draft.finish_edit(scope);
             }
             Err(why) => {
                 crate::diagnostics::log_warning(format!(
                     "Alternate symbol not added to {pn}: {why}."
                 ));
-                state.alternate_error = Some(why);
+                state.gui.alternate_error = Some(why);
             }
         }
     }

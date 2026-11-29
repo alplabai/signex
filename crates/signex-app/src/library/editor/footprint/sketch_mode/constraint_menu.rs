@@ -2,8 +2,9 @@
 //! value opens it at the click, on the footprint editor and the board
 //! sketch alike. Rows: Edit value, Make parameter and Convert to reference
 //! (dimensions only; a reference dimension shows Make driving instead and
-//! greys the value rows), Suppress, Select constrained entities, Show
-//! conflicts (only when the constraint is in one), Delete. A pattern glyph
+//! greys the value rows), Suppress (Unsuppress on a suppressed constraint;
+//! greyed on a board sketch), Select constrained entities, Show conflicts
+//! (greyed, "No conflicts", when the constraint is in none), Delete. A pattern glyph
 //! opens the same card with the pattern's rows: one Edit row per value,
 //! then Delete pattern; a mirror glyph offers only Delete mirror. Greyed
 //! rows carry a tooltip that says why. Drawn with the shared dropdown
@@ -18,6 +19,7 @@ use signex_sketch::SketchData;
 use signex_sketch::array::{ArrayId, ArrayKind};
 use signex_sketch::constraint::{ConstraintKind, DimTarget};
 use signex_sketch::id::ConstraintId;
+use signex_types::sketch::SketchHost;
 use signex_types::theme::ThemeTokens;
 use signex_widgets::active_bar_dropdown::{self, DropdownEntry, DropdownItem, MenuMetrics};
 
@@ -223,15 +225,63 @@ fn driven_rows(id: ConstraintId) -> [MenuRow; 3] {
     ]
 }
 
-/// The rows of constraint `id` of `kind`. `in_conflict` adds Show
-/// conflicts.
+/// What a constraint's rows depend on besides the constraint itself.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RowContext {
+    /// The constraint is in the conflict: Show conflicts is offered.
+    pub in_conflict: bool,
+    /// The sketch's host: only a footprint sketch suppresses (#2687).
+    pub host: SketchHost,
+}
+
+/// The rows of constraint `id` of `kind`.
 pub fn constraint_rows(
     id: ConstraintId,
     kind: &ConstraintKind,
     sketch: &SketchData,
-    in_conflict: bool,
+    context: RowContext,
 ) -> Vec<MenuRow> {
-    rows_bound_to(id, kind, sketch, in_conflict, bound_name(kind, sketch))
+    rows_bound_to(id, kind, sketch, context, bound_name(kind, sketch))
+}
+
+/// Suppress, or Unsuppress on a suppressed constraint, as one undo step
+/// (#2687); greyed on a board sketch, which does not store the flag.
+fn suppress_row(id: ConstraintId, sketch: &SketchData, host: SketchHost) -> MenuRow {
+    if !host.can_suppress_constraints() {
+        return MenuRow::greyed(
+            ids::SKETCH_CANVAS_MENU_SUPPRESS,
+            Why::plain(ids::SKETCH_CANVAS_MENU_SUPPRESS_WHY),
+        );
+    }
+    let suppressed = sketch.is_suppressed(id);
+    let label = if suppressed {
+        ids::SKETCH_CANVAS_MENU_UNSUPPRESS
+    } else {
+        ids::SKETCH_CANVAS_MENU_SUPPRESS
+    };
+    MenuRow::new(
+        label,
+        SketchCanvasMsg::SuppressionChanged {
+            constraint: id,
+            suppressed: !suppressed,
+        },
+    )
+}
+
+/// Show conflicts (#3015): selects and frames the conflict; greyed with
+/// "No conflicts" when the constraint is in none.
+fn show_conflicts_row(id: ConstraintId, in_conflict: bool) -> MenuRow {
+    if in_conflict {
+        MenuRow::new(
+            ids::SKETCH_CANVAS_MENU_SHOW_CONFLICTS,
+            SketchCanvasMsg::ConflictsShown(id),
+        )
+    } else {
+        MenuRow::greyed(
+            ids::SKETCH_CANVAS_MENU_SHOW_CONFLICTS,
+            Why::plain(ids::SKETCH_CANVAS_MENU_SHOW_CONFLICTS_NONE),
+        )
+    }
 }
 
 /// [`constraint_rows`] for a dimension reading the parameter `bound`.
@@ -239,7 +289,7 @@ fn rows_bound_to(
     id: ConstraintId,
     kind: &ConstraintKind,
     sketch: &SketchData,
-    in_conflict: bool,
+    context: RowContext,
     bound: Option<String>,
 ) -> Vec<MenuRow> {
     let mut rows = Vec::new();
@@ -250,20 +300,12 @@ fn rows_bound_to(
             rows.extend(driving_rows(id, bound));
         }
     }
-    rows.push(MenuRow::greyed(
-        ids::SKETCH_CANVAS_MENU_SUPPRESS,
-        Why::plain(ids::SKETCH_CANVAS_MENU_SUPPRESS_WHY),
-    ));
+    rows.push(suppress_row(id, sketch, context.host));
     rows.push(MenuRow::new(
         ids::SKETCH_CANVAS_MENU_SELECT_ENTITIES,
         SketchCanvasMsg::ConstrainedEntitiesSelected(id),
     ));
-    if in_conflict {
-        rows.push(MenuRow::new(
-            ids::SKETCH_CANVAS_MENU_SHOW_CONFLICTS,
-            SketchCanvasMsg::ConflictsShown(id),
-        ));
-    }
+    rows.push(show_conflicts_row(id, context.in_conflict));
     let mut delete = MenuRow::new(
         ids::SKETCH_CANVAS_MENU_DELETE,
         SketchCanvasMsg::ConstraintDeleted(id),
@@ -336,10 +378,11 @@ fn open_menu(
                 ),
                 None => kind,
             };
-            Some((
-                header,
-                rows_bound_to(id, &shown, sketch, in_conflict, bound),
-            ))
+            let context = RowContext {
+                in_conflict,
+                host: state.sketch_host(),
+            };
+            Some((header, rows_bound_to(id, &shown, sketch, context, bound)))
         }
         MenuTarget::Pattern(array) => {
             if sketch.pattern_mirrors.iter().any(|m| m.id == array) {
@@ -439,6 +482,14 @@ mod tests {
     use super::*;
     use signex_sketch::id::SketchEntityId;
 
+    /// The rows' context on a footprint sketch.
+    fn on_footprint(in_conflict: bool) -> RowContext {
+        RowContext {
+            in_conflict,
+            host: SketchHost::Footprint,
+        }
+    }
+
     fn labels(rows: &[MenuRow]) -> Vec<MessageId> {
         rows.iter().map(|r| r.label).collect()
     }
@@ -454,7 +505,11 @@ mod tests {
     /// A sketch holding dimension `id` of `kind`, driven when `driven`.
     fn holding(id: ConstraintId, kind: ConstraintKind, driven: bool) -> SketchData {
         let mut sketch = SketchData {
-            constraints: vec![signex_sketch::constraint::Constraint { id, kind }],
+            constraints: vec![signex_sketch::constraint::Constraint {
+                id,
+                kind,
+                suppressed: false,
+            }],
             ..SketchData::default()
         };
         if driven {
@@ -467,7 +522,12 @@ mod tests {
     fn a_dimension_gets_the_value_rows_and_a_relation_does_not() {
         let id = ConstraintId::new();
         let sketch = SketchData::default();
-        let dim = constraint_rows(id, &distance(DimTarget::Literal(0.7)), &sketch, false);
+        let dim = constraint_rows(
+            id,
+            &distance(DimTarget::Literal(0.7)),
+            &sketch,
+            on_footprint(false),
+        );
         assert_eq!(
             labels(&dim),
             [
@@ -476,6 +536,7 @@ mod tests {
                 ids::SKETCH_CANVAS_MENU_CONVERT_REFERENCE,
                 ids::SKETCH_CANVAS_MENU_SUPPRESS,
                 ids::SKETCH_CANVAS_MENU_SELECT_ENTITIES,
+                ids::SKETCH_CANVAS_MENU_SHOW_CONFLICTS,
                 ids::SKETCH_CANVAS_MENU_DELETE,
             ]
         );
@@ -483,26 +544,94 @@ mod tests {
             line: SketchEntityId::new(),
         };
         assert_eq!(
-            labels(&constraint_rows(id, &horizontal, &sketch, false)),
+            labels(&constraint_rows(
+                id,
+                &horizontal,
+                &sketch,
+                on_footprint(false)
+            )),
             [
                 ids::SKETCH_CANVAS_MENU_SUPPRESS,
                 ids::SKETCH_CANVAS_MENU_SELECT_ENTITIES,
+                ids::SKETCH_CANVAS_MENU_SHOW_CONFLICTS,
                 ids::SKETCH_CANVAS_MENU_DELETE,
             ]
         );
     }
 
+    /// #3015 (Q3): Show conflicts is always on the menu; with no conflict
+    /// it is greyed and says "No conflicts".
     #[test]
-    fn show_conflicts_appears_only_for_a_constraint_in_conflict() {
+    fn show_conflicts_is_greyed_with_no_conflicts_and_works_in_one() {
         let id = ConstraintId::new();
         let sketch = SketchData::default();
         let kind = distance(DimTarget::Literal(1.0));
-        let has = |rows: Vec<MenuRow>| {
-            rows.iter()
-                .any(|r| r.label == ids::SKETCH_CANVAS_MENU_SHOW_CONFLICTS)
+        let row = |in_conflict| {
+            constraint_rows(id, &kind, &sketch, on_footprint(in_conflict))
+                .into_iter()
+                .find(|r| r.label == ids::SKETCH_CANVAS_MENU_SHOW_CONFLICTS)
+                .expect("Show conflicts is on the menu")
         };
-        assert!(!has(constraint_rows(id, &kind, &sketch, false)));
-        assert!(has(constraint_rows(id, &kind, &sketch, true)));
+        let none = row(false);
+        assert_eq!(none.action, None);
+        assert_eq!(
+            none.why,
+            Some(Why::plain(ids::SKETCH_CANVAS_MENU_SHOW_CONFLICTS_NONE))
+        );
+        assert_eq!(
+            row(true).action,
+            Some(MenuAction::Canvas(SketchCanvasMsg::ConflictsShown(id)))
+        );
+    }
+
+    /// #2687 (Q2): Suppress on a constraint, Unsuppress on a suppressed one;
+    /// greyed with its reason on a board sketch.
+    #[test]
+    fn suppress_reads_unsuppress_on_a_suppressed_constraint_and_greys_on_a_board() {
+        let id = ConstraintId::new();
+        let kind = distance(DimTarget::Literal(1.0));
+        let mut sketch = holding(id, kind.clone(), false);
+        let row_on = |sketch: &SketchData, host| {
+            let context = RowContext {
+                in_conflict: false,
+                host,
+            };
+            constraint_rows(id, &kind, sketch, context)
+                .into_iter()
+                .find(|r| {
+                    r.label == ids::SKETCH_CANVAS_MENU_SUPPRESS
+                        || r.label == ids::SKETCH_CANVAS_MENU_UNSUPPRESS
+                })
+                .expect("the row")
+        };
+        let row = row_on(&sketch, SketchHost::Footprint);
+        assert_eq!(row.label, ids::SKETCH_CANVAS_MENU_SUPPRESS);
+        assert_eq!(
+            row.action,
+            Some(MenuAction::Canvas(SketchCanvasMsg::SuppressionChanged {
+                constraint: id,
+                suppressed: true,
+            }))
+        );
+
+        assert!(sketch.set_suppressed(id, true));
+        let row = row_on(&sketch, SketchHost::Footprint);
+        assert_eq!(row.label, ids::SKETCH_CANVAS_MENU_UNSUPPRESS);
+        assert_eq!(
+            row.action,
+            Some(MenuAction::Canvas(SketchCanvasMsg::SuppressionChanged {
+                constraint: id,
+                suppressed: false,
+            }))
+        );
+
+        let board = row_on(&sketch, SketchHost::Board);
+        assert_eq!(board.label, ids::SKETCH_CANVAS_MENU_SUPPRESS);
+        assert_eq!(board.action, None);
+        assert_eq!(
+            board.why,
+            Some(Why::plain(ids::SKETCH_CANVAS_MENU_SUPPRESS_WHY))
+        );
     }
 
     #[test]
@@ -512,7 +641,7 @@ mod tests {
             id,
             &distance(DimTarget::Literal(1.0)),
             &SketchData::default(),
-            true,
+            on_footprint(true),
         );
         for row in &rows {
             assert_eq!(
@@ -526,7 +655,19 @@ mod tests {
             .filter(|r| r.action.is_none())
             .map(|r| r.label)
             .collect();
-        assert_eq!(greyed, [ids::SKETCH_CANVAS_MENU_SUPPRESS]);
+        assert!(
+            greyed.is_empty(),
+            "in a conflict on a footprint: {greyed:?}"
+        );
+        let quiet = constraint_rows(
+            id,
+            &distance(DimTarget::Literal(1.0)),
+            &SketchData::default(),
+            on_footprint(false),
+        );
+        for row in &quiet {
+            assert_eq!(row.action.is_none(), row.why.is_some(), "{row:?}");
+        }
         let delete = rows.last().expect("rows");
         assert_eq!(
             delete.action,
@@ -540,7 +681,7 @@ mod tests {
         let id = ConstraintId::new();
         let kind = distance(DimTarget::Literal(1.0));
         let sketch = holding(id, kind.clone(), false);
-        let rows = constraint_rows(id, &kind, &sketch, false);
+        let rows = constraint_rows(id, &kind, &sketch, on_footprint(false));
         let convert = rows
             .iter()
             .find(|r| r.label == ids::SKETCH_CANVAS_MENU_CONVERT_REFERENCE)
@@ -562,7 +703,7 @@ mod tests {
         let id = ConstraintId::new();
         let kind = distance(DimTarget::Literal(1.0));
         let sketch = holding(id, kind.clone(), true);
-        let rows = constraint_rows(id, &kind, &sketch, false);
+        let rows = constraint_rows(id, &kind, &sketch, on_footprint(false));
         assert_eq!(
             labels(&rows),
             [
@@ -571,6 +712,7 @@ mod tests {
                 ids::SKETCH_CANVAS_MENU_MAKE_DRIVING,
                 ids::SKETCH_CANVAS_MENU_SUPPRESS,
                 ids::SKETCH_CANVAS_MENU_SELECT_ENTITIES,
+                ids::SKETCH_CANVAS_MENU_SHOW_CONFLICTS,
                 ids::SKETCH_CANVAS_MENU_DELETE,
             ]
         );
@@ -597,7 +739,7 @@ mod tests {
             ConstraintId::new(),
             &distance(DimTarget::Expr("pitch".into())),
             &sketch,
-            false,
+            on_footprint(false),
         );
         let make = rows
             .iter()

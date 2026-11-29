@@ -200,10 +200,21 @@ fn code<'a>(
         .and_then(|find| find.selected())
         .map(|found| found.line);
     let (placeholder, value, selection) = (r.ink4, ti(tokens.text), ti(tokens.selection));
+    // Shift+Enter runs the cell under the cursor and Ctrl+Shift+Enter all
+    // (#2977): no line break then. Outside a cell Shift+Enter types one
+    // (Caner, 2026-11-28).
+    let in_cell = tab.cursor_in_cell(look.doc);
     let editor = text_editor(&text.content)
         .on_action(move |action| NotebookMsg::TextActed {
             project_id: id,
             action,
+        })
+        .key_binding(move |press| {
+            if crate::app::notebook_cells::keys::editor_skips(&press.key, press.modifiers, in_cell)
+            {
+                return None;
+            }
+            text_editor::Binding::from_key_press(press)
         })
         .font(mono())
         .size(TS.body)
@@ -244,7 +255,12 @@ fn code<'a>(
         let band = match mark {
             Some(Mark::Error) => Some(r.err_soft),
             Some(Mark::Warning) => Some(r.warn_soft),
+            // The current find match is the editor's text selection, and
+            // the landing ring a focus ring: both keep the copper wash
+            // (#3245 ruling 1).
+            // ast-grep-ignore: no-copper-wash
             None if found_line == Some(line) => Some(r.accent_soft),
+            // ast-grep-ignore: no-copper-wash
             None if rung(line) => Some(r.accent_soft),
             None if line == cursor_line => Some(r.raised),
             None => None,
@@ -534,6 +550,8 @@ impl Colours {
             comment: r.ink4,
             keyword: r.accent_text,
             found: ti(look.tokens.accent),
+            // The current find match's text is selected text (#3245 ruling 1).
+            // ast-grep-ignore: no-copper-wash
             current: r.accent_soft_ink,
         }
     }

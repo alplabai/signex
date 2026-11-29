@@ -633,6 +633,7 @@ mod tests {
             added: 1,
             removed: 0,
             body: signex_library::repo_diff::FileDiffBody::Binary,
+            inside_model_data: false,
         }
     }
 

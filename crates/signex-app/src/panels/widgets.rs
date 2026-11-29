@@ -152,17 +152,18 @@ const GLYPH_CHECK: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="
 const GLYPH_PLANNED: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.8" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M8 4.8V8l2.2 1.4" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>"#;
 
 /// Render one indented part row inside the SCH Library tree-expander.
-/// Active part gets the selection background; otherwise the row hovers
-/// like the symbol rows above it.
+/// Active part gets `bg_active` and its `(label, glyph)` inks `on_active`
+/// (the `selected` fill and inks, #3245); otherwise the row hovers like the
+/// symbol rows above it.
 pub fn part_tree_row<'a>(
     label: signex_i18n::Localized,
     part: u8,
     is_active: bool,
-    primary: Color,
     muted: Color,
     bg_active: Color,
+    on_active: (Color, Color),
 ) -> Element<'a, PanelMsg> {
-    let label_color = if is_active { primary } else { muted };
+    let (label_color, muted) = if is_active { on_active } else { (muted, muted) };
     signex_widgets::button(
         row![
             // Tree-expander indent: 18 px gutter + a faint glyph so

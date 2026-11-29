@@ -83,9 +83,7 @@ impl Signex {
         matches: impl Fn(&std::path::Path) -> bool,
     ) {
         // A drawing value still being typed is written with the sheet (#2768).
-        if (self.document_view.live_drawing_edit.as_ref()).is_some_and(|l| matches(&l.path)) {
-            self.commit_live_drawing_edit();
-        }
+        self.commit_live_drawing_edit_where(&matches);
         let picked = self.document_view.drafts.take_title_blocks_where(&matches);
         let active = self.document_state.active_path.clone();
         let (mine, others): (Vec<_>, Vec<_>) = picked
@@ -116,23 +114,29 @@ impl Signex {
         self.commit_note_drafts_where(&matches);
     }
 
+    /// Every sheet a draft is pending on: a title-block field, a sheet
+    /// variable, typed note text or a drawing value still being typed.
+    pub(crate) fn sheets_with_pending_drafts(&self) -> Vec<std::path::PathBuf> {
+        let drafts = &self.document_view.drafts;
+        (drafts.title_block_sheets().into_iter())
+            .chain(drafts.sheet_variable_sheets())
+            .chain(self.typed_note_sheets())
+            .chain((self.document_view.live_drawing_edit.iter()).map(|live| live.path.clone()))
+            .collect()
+    }
+
     /// Commit the pending drafts (title-block fields, sheet variables, typed
-    /// note text) of the document `anchor` and of the other sheets of its
-    /// project: the scope of an export or a project close. Another project's
-    /// drafts stay pending.
+    /// note text, a drawing value being typed) of the document `anchor` and
+    /// of the other sheets of its project: the scope of an export or a
+    /// project close. Another project's drafts stay pending.
     pub(crate) fn commit_drafts_in_scope_of(&mut self, anchor: Option<&std::path::Path>) {
         let Some(anchor) = anchor else {
             return;
         };
         let project = self.document_state.document_project(anchor).map(|p| p.id);
         let owned: Vec<std::path::PathBuf> = self
-            .document_view
-            .drafts
-            .title_block_sheets()
+            .sheets_with_pending_drafts()
             .into_iter()
-            .chain(self.document_view.drafts.sheet_variable_sheets())
-            .chain(self.typed_note_sheets())
-            .chain((self.document_view.live_drawing_edit.iter()).map(|live| live.path.clone()))
             .filter(|sheet| {
                 sheet == anchor
                     || project.is_some_and(|id| {
@@ -341,6 +345,7 @@ impl Signex {
                             Err(_) => Task::none(),
                         }
                     }
+                    ProjectsMsg::AssetPressed(file) => self.pick_project_asset(file),
                     ProjectsMsg::AddNewPressed => self.open_project_add_new_menu(),
                     ProjectsMsg::NewProjectPressed => {
                         self.update(Message::Menu(MenuMessage::NewProject))

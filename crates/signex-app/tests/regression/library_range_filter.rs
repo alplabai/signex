@@ -9,7 +9,7 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 
-use signex_app::app::{Message, Signex};
+use signex_app::app::{InputMsg, Message, Signex};
 use signex_app::library::messages::{LibraryMessage, PickerMsg, RangeBound, RangeFilterMsg};
 use signex_app::library::state::{LibraryBrowserState, LibraryDisplaySettings, OpenLibrary};
 use signex_library::{
@@ -101,6 +101,7 @@ fn app_with_resistors() -> (Signex, PathBuf) {
         display: LibraryDisplaySettings::default(),
         dangling: Default::default(),
         pricing: Default::default(),
+        alternate_supply: Default::default(),
         provenance: Default::default(),
     });
     app.library.touch_data();
@@ -258,4 +259,29 @@ fn clicking_the_table_already_shown_keeps_the_filters() {
         browser.range_filters.get("value").is_some(),
         "selecting the table on screen dropped its filters"
     );
+}
+
+/// #2573: a bound's prefix menu in the Place Component picker opens from
+/// its slot, and Esc closes it first: the picker and its filter stay.
+#[test]
+fn escape_closes_the_pickers_prefix_menu_before_the_picker() {
+    let (mut app, _) = app_with_resistors();
+    let _ = app.update(Message::Library(LibraryMessage::OpenPicker));
+    at_least_one_kilohm(&mut app);
+    picker_msg(
+        &mut app,
+        RangeFilterMsg::PrefixMenuOpened {
+            key: "value".into(),
+            bound: RangeBound::Low,
+        },
+    );
+    let open = |app: &Signex| {
+        let picker = app.library.picker.as_ref().expect("picker open");
+        picker.range_filters.open_prefix_menu("value")
+    };
+    assert_eq!(open(&app), Some(RangeBound::Low));
+
+    let _ = app.update(Message::Input(InputMsg::EscapePressed { window: None }));
+    assert_eq!(open(&app), None);
+    assert_eq!(picker_pns(&app), ["R-1K", "R-4K7", "R-4K7-LEGACY"]);
 }

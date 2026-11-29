@@ -42,7 +42,7 @@ fn fresh_run(snxlib: &Path, recovery: &Path, row_id: RowId) -> (Signex, EditorAd
     }));
     complete(&mut app, task);
     let address = EditorAddress::new(snxlib.to_path_buf(), TABLE.to_string(), row_id);
-    assert!(app.library.editors.contains_key(&address), "row open");
+    assert!(app.library.row_drafts.contains_key(&address), "row open");
     (app, address)
 }
 
@@ -62,14 +62,14 @@ fn fixture() -> Fixture {
 }
 
 fn pn_in_editor(app: &Signex, address: &EditorAddress) -> String {
-    app.library.editors[address].row.internal_pn.to_string()
+    app.library.row_drafts[address].row.internal_pn.to_string()
 }
 
 /// Change the open row and mark it dirty, as an inline edit would.
 fn edit(app: &mut Signex, address: &EditorAddress) {
-    let state = app.library.editors.get_mut(address).unwrap();
-    state.row.internal_pn = InternalPn::new(EDITED);
-    state.dirty = true;
+    let state = app.library.row_editor_mut(address).unwrap();
+    state.draft.row.internal_pn = InternalPn::new(EDITED);
+    state.draft.dirty = true;
 }
 
 fn tick(app: &mut Signex) {
@@ -105,7 +105,7 @@ fn a_dirty_row_gets_a_sidecar_and_the_library_is_untouched() {
     tick(&mut f.app);
     assert!(sidecar_of(&f).exists());
     let (fresh, _) = fresh_run(&f.snxlib, &f.recovery.join("other"), f.row_id);
-    let stored = fresh.library.editors[&f.address]
+    let stored = fresh.library.row_drafts[&f.address]
         .row
         .internal_pn
         .to_string();
@@ -135,7 +135,7 @@ fn opening_a_row_with_an_earlier_copy_offers_it() {
     let offer = next.document_state.autosave.current_offer().expect("offer");
     assert_eq!(offer.path, f.address.synthetic_tab_path());
     assert!(sidecar_of(&f).exists(), "offering deletes nothing");
-    assert!(!next.library.editors[&f.address].dirty);
+    assert!(!next.library.row_drafts[&f.address].dirty);
 }
 
 #[test]
@@ -145,7 +145,7 @@ fn restore_brings_back_the_row_draft_as_unsaved() {
     answer(&mut next, RecoveryChoice::Restore);
 
     assert_eq!(pn_in_editor(&next, &f.address), EDITED);
-    assert!(next.library.editors[&f.address].dirty);
+    assert!(next.library.row_drafts[&f.address].dirty);
     assert!(sidecar_of(&f).exists(), "the copy stays until a save");
 }
 
@@ -156,7 +156,7 @@ fn saving_a_restored_row_removes_the_sidecar() {
     next.ui_state.autosave_enabled = false;
     save_preview(&mut next, &f.address);
 
-    assert!(!next.library.editors[&f.address].dirty);
+    assert!(!next.library.row_drafts[&f.address].dirty);
     assert!(!sidecar_of(&f).exists(), "a save drops the recovery copy");
 }
 
@@ -165,7 +165,7 @@ fn discard_deletes_the_copy_and_leaves_the_row_clean() {
     let (f, mut next) = next_run();
     answer(&mut next, RecoveryChoice::Discard);
     assert!(!sidecar_of(&f).exists());
-    assert!(!next.library.editors[&f.address].dirty);
+    assert!(!next.library.row_drafts[&f.address].dirty);
     assert_ne!(pn_in_editor(&next, &f.address), EDITED);
 }
 
@@ -174,7 +174,7 @@ fn a_copy_equal_to_the_stored_row_is_dropped_not_offered() {
     let f = fixture();
     // A copy of the row as it is stored (the draft was reverted by hand):
     // not news, so the next run neither offers nor keeps it.
-    let bytes = serde_json::to_vec_pretty(&f.app.library.editors[&f.address].row).unwrap();
+    let bytes = serde_json::to_vec_pretty(&f.app.library.row_drafts[&f.address].row).unwrap();
     sidecar::write(&f.recovery, &f.address.synthetic_tab_path(), &bytes).unwrap();
 
     let (next, _) = fresh_run(&f.snxlib, &f.recovery, f.row_id);
@@ -189,9 +189,9 @@ fn restoring_a_copy_older_than_the_stored_row_keeps_the_newer_save() {
     let (f, mut second) = next_run();
     answer(&mut second, RecoveryChoice::Later);
     {
-        let s = second.library.editors.get_mut(&f.address).unwrap();
-        s.row.description = "RUN-2".into();
-        s.dirty = true;
+        let s = second.library.row_editor_mut(&f.address).unwrap();
+        s.draft.row.description = "RUN-2".into();
+        s.draft.dirty = true;
     }
     second.ui_state.autosave_enabled = false;
     save_preview(&mut second, &f.address);
@@ -209,7 +209,7 @@ fn restoring_a_copy_older_than_the_stored_row_keeps_the_newer_save() {
 
     let (check, _) = fresh_run(&f.snxlib, &f.recovery.join("x"), f.row_id);
     assert_eq!(
-        check.library.editors[&f.address].row.description, "RUN-2",
+        check.library.row_drafts[&f.address].row.description, "RUN-2",
         "run 2's saved edit was overwritten by the older copy"
     );
     assert!(

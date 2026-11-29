@@ -87,6 +87,17 @@ pub enum FootprintEditorMsg {
     /// v0.18.18 — delete the selected silk-front graphic.
     DeleteSilkF,
 
+    /// A click picked these `layer_graphics` entries (#3133); empty clears.
+    /// Replaces the pad and silk selection.
+    SelectLayerGraphics(Vec<usize>),
+
+    /// A box selection's result (#3133): the pads and the `layer_graphics`
+    /// entries it took, each list as `SelectPads` takes its own.
+    SelectBoxed {
+        pads: Vec<usize>,
+        layer_graphics: Vec<usize>,
+    },
+
     /// v0.18.14 — Selection Filter pill toggle from the unified
     /// active bar. Mirrors the panel-side
     /// `PanelMsg::FpEditorToggleSelectionFilter` but flows through
@@ -94,11 +105,14 @@ pub enum FootprintEditorMsg {
     /// `editor.state.selection_filter` directly.
     ToggleSelectionFilter(crate::library::editor::footprint::state::SelectionFilterKind),
 
-    /// Drag the pad at `idx` to a new world position.
+    /// Drag the pad at `idx` to a new world position. With
+    /// `with_selection` and `idx` selected, the other selected pads move
+    /// by the same offset (#2726); an Alt drag sends `false`.
     MovePad {
         idx: usize,
         x_mm: f64,
         y_mm: f64,
+        with_selection: bool,
     },
 
     /// Cursor moved over the canvas — drives the footer X/Y readout.
@@ -410,6 +424,24 @@ pub enum FootprintEditorMsg {
     /// backdrop click, and Esc.
     AlignCancel,
 
+    /// #3013 — `footprint_move_pads`: move the pads at `pads` (indices
+    /// into `state.pads`) by (`dx`, `dy`) mm, one undo step. The edit
+    /// Move Selection By's Move makes on the selection.
+    PadsMoveRequested {
+        pads: Vec<usize>,
+        dx: f64,
+        dy: f64,
+    },
+
+    /// #3013 — `footprint_align_pads`: align the pads at `pads` on each
+    /// chosen axis, one undo step. The edit Align Selection's Align makes
+    /// on the selection.
+    PadsAlignRequested {
+        pads: Vec<usize>,
+        horizontal: Option<crate::library::editor::footprint::state::AlignOp>,
+        vertical: Option<crate::library::editor::footprint::state::AlignOp>,
+    },
+
     /// Active-bar Selection → Select All. Pads mode picks the first
     /// pad; Sketch mode picks the first sketch entity.
     ActiveBarSelectAll,
@@ -656,4 +688,8 @@ pub enum FootprintEditorMsg {
     /// OK on the Mirror card: mirror the objects about the line, one undo
     /// step on either host.
     SketchMirrorApplied(crate::library::editor::footprint::sketch_mode::mirror_card::MirrorRequest),
+    /// The footprint's STEP model (#3132): Attach STEP… on the Body 3D pane
+    /// and Tools ▸ Attach STEP Model…, the file pick and read, and Remove.
+    /// Answered by the host before the router.
+    StepModel(crate::library::editor::footprint::step_attach::StepModelMsg),
 }

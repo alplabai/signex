@@ -159,6 +159,8 @@ impl Signex {
         self.ui_state.preferences_draft_zoom_step_percent = self.ui_state.zoom_step_percent;
         self.ui_state.preferences_draft_pcb_dim_others_percent =
             self.ui_state.pcb_dim_others_percent;
+        // #2977: Notebook ▸ Python cells.
+        self.seed_notebook_cells_draft();
         self.ui_state.preferences_draft_ui_scale_percent =
             crate::ui_scale::scale_to_percent(self.ui_state.ui_scale);
         // Mockup row 144a — the language in force, its preview and the system name.
@@ -205,12 +207,17 @@ impl Signex {
     /// Discard act on. They never re-scan the directory, since a newer
     /// backup (the one Apply just wrote) is a different file from the one
     /// the user is looking at. When the shown file is gone the action is
-    /// refused, the row is refreshed, and the status line says so.
-    fn displayed_keymap_backup(&mut self, action: &str) -> Option<std::path::PathBuf> {
+    /// refused, the row is refreshed, and the status line says so; with no
+    /// backup shown it says `none_shown`.
+    fn displayed_keymap_backup(
+        &mut self,
+        none_shown: signex_i18n::MessageId,
+    ) -> Option<std::path::PathBuf> {
         let Some(shown) = self.ui_state.keymap_backup.clone() else {
             self.refresh_keymap_backup();
-            self.ui_state.preferences_keymap_status =
-                format!("There is no keyboard-shortcuts backup to {action}.");
+            self.ui_state
+                .preferences_keymap_status
+                .set(signex_i18n::Translatable::new(none_shown));
             return None;
         };
         let path = std::path::PathBuf::from(shown);
@@ -225,10 +232,12 @@ impl Signex {
                      nothing was changed"
                 );
                 self.refresh_keymap_backup();
-                self.ui_state.preferences_keymap_status = format!(
-                    "The backup at {} is no longer there, so nothing was changed.",
-                    path.display()
-                );
+                self.ui_state
+                    .preferences_keymap_status
+                    .set(keymap::keymap_path_status(
+                        signex_i18n::shortcut_ids::PREF_KEYMAP_STATUS_BACKUP_GONE,
+                        &path,
+                    ));
                 None
             }
         }
@@ -380,6 +389,7 @@ impl Signex {
             PrefMsg::PagesView(msg) => return self.handle_preferences_pages_view(msg),
             PrefMsg::KeymapView(msg) => return self.handle_preferences_keymap_view(msg),
             PrefMsg::ClassesView(msg) => return self.handle_preferences_classes_view(msg),
+            PrefMsg::NotebookCells(msg) => return self.handle_notebook_prefs_message(msg),
             PrefMsg::LibrarySettings(settings_msg) => {
                 // Route the Distributor APIs panel's SettingsMsg back
                 // through the library dispatcher so the canonical

@@ -203,6 +203,7 @@ pub fn view<'a>(
                 kind: &tab.kind,
                 title: label,
                 is_active,
+                is_dragging,
                 is_dirty: tab_is_dirty(tab, dirty_paths),
                 read_only: is_read_only,
             },
@@ -407,7 +408,7 @@ mod tests {
     #[test]
     fn read_only_tab_paths_lists_only_newer_minor_sheets() {
         let mut newer = signex_types::schematic::SchematicSheet::default();
-        newer.unknown.newer_minor_source = Some("snxsch/1.7".into());
+        newer.unknown.newer_minor_source = Some("snxsch/1.9".into());
         let engines = std::collections::HashMap::from([
             (
                 PathBuf::from("new.snxsch"),

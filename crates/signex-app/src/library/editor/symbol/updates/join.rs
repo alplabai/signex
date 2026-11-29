@@ -135,6 +135,7 @@ fn splice_selection_into_polygon(
         stroke_width,
         fill: None,
         part_number,
+        unfilled: false,
     });
     let new_idx = editor.primitive().graphics.len() - 1;
     editor.gui.selected = Some(SymbolSelection::Graphic(new_idx));
@@ -219,6 +220,7 @@ mod tests {
             stroke_width: 0.15,
             fill: None,
             part_number: 0,
+            unfilled: false,
         });
         editor.primitive().graphics.len() - 1
     }
@@ -340,6 +342,7 @@ mod tests {
             stroke_width: 0.25,
             fill: None,
             part_number: 0,
+            unfilled: false,
         });
         editor.gui.selected = Some(SymbolSelection::Multiple {
             pin_indices: Vec::new(),
@@ -412,6 +415,7 @@ mod tests {
             stroke_width: 0.15,
             fill: None,
             part_number: 0,
+            unfilled: false,
         });
         editor.gui.selected = Some(SymbolSelection::Multiple {
             pin_indices: Vec::new(),
@@ -439,6 +443,7 @@ mod tests {
             stroke_width: 0.1,
             fill: None,
             part_number: 0,
+            unfilled: false,
         });
         editor.primitive_mut().graphics.push(SymbolGraphic {
             body_style: 1,
@@ -449,6 +454,7 @@ mod tests {
             stroke_width: 0.5,
             fill: None,
             part_number: 0,
+            unfilled: false,
         });
         editor.primitive_mut().graphics.push(SymbolGraphic {
             body_style: 1,
@@ -459,6 +465,7 @@ mod tests {
             stroke_width: 0.3,
             fill: None,
             part_number: 0,
+            unfilled: false,
         });
         editor.gui.selected = Some(SymbolSelection::Multiple {
             pin_indices: Vec::new(),
@@ -512,6 +519,7 @@ mod tests {
             stroke_width: 0.15,
             fill: None,
             part_number: 1, // active unit
+            unfilled: false,
         });
         editor.gui.selected = Some(SymbolSelection::Multiple {
             pin_indices: Vec::new(),
@@ -588,6 +596,7 @@ mod tests {
             stroke_width: 0.15,
             fill: None,
             part_number: 0,
+            unfilled: false,
         });
         editor.gui.selected = Some(SymbolSelection::Graphic(0));
 

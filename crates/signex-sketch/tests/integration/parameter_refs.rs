@@ -47,6 +47,7 @@ fn fixture() -> Fixture {
             p2: b,
             target: DimTarget::Expr("= pitch".into()),
         },
+        suppressed: false,
     });
     let angle = ConstraintId::new();
     data.constraints.push(Constraint {
@@ -56,6 +57,7 @@ fn fixture() -> Fixture {
             l2,
             target: DimTarget::Literal(std::f64::consts::FRAC_PI_2),
         },
+        suppressed: false,
     });
     let array = ArrayId::new();
     data.arrays.push(Array {
@@ -65,6 +67,7 @@ fn fixture() -> Fixture {
             count_expr: "rows".into(),
             dx_expr: "pitch".into(),
             dy_expr: "0mm".into(),
+            depopulation: None,
         },
         numbering: NumberingScheme::default(),
     });
@@ -85,6 +88,8 @@ fn fixture() -> Fixture {
         clearance_expr: Some("pitch".into()),
         min_thickness_expr: None,
         priority: 0,
+        corners: Default::default(),
+        corner_size: 0.0,
     });
     Fixture {
         sketch,
@@ -352,6 +357,7 @@ fn only_a_dimension_can_become_a_parameter() {
     f.sketch.data.constraints.push(Constraint {
         id: fixed,
         kind: ConstraintKind::Fixed { point: a },
+        suppressed: false,
     });
     assert_eq!(
         parameter_from_dimension(&mut f.sketch.data, fixed),

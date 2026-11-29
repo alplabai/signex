@@ -11,16 +11,13 @@ use signex_i18n::RenderTranslatable;
 
 impl Signex {
     /// Commit the pending drafts (title-block fields, sheet variables, typed
-    /// note text) of the sheets that belong to `project_id`, before a gate
-    /// reads which of them are unsaved (#2027).
+    /// note text, a drawing value being typed) of the sheets that belong to
+    /// `project_id`, before a gate reads which of them are unsaved (#2027,
+    /// #3194).
     pub(crate) fn commit_drafts_of_project(&mut self, project_id: ProjectId) {
         let owned: Vec<std::path::PathBuf> = self
-            .document_view
-            .drafts
-            .title_block_sheets()
+            .sheets_with_pending_drafts()
             .into_iter()
-            .chain(self.document_view.drafts.sheet_variable_sheets())
-            .chain(self.typed_note_sheets())
             .filter(|sheet| {
                 self.document_state
                     .document_project(sheet)
@@ -88,7 +85,9 @@ impl Signex {
         if sketched && !self.settle_board_sketch_of(None) {
             return Task::none();
         }
-        self.spawn_close_refs_resolve(project_id)
+        // Export Job profiles that run before close (mockup row 114).
+        let before = self.auto_runs_before_close(project_id);
+        Task::batch([before, self.spawn_close_refs_resolve(project_id)])
     }
 
     /// Start the off-thread child-sheet read for closing `project_id`. Used by
@@ -582,6 +581,9 @@ impl Signex {
         self.document_state.document_saves.barrier().wait();
         if self.document_state.engines.contains_key(path) {
             self.refuse_if_disk_drifted(path)?;
+            // The pictures it shows that wait for their copy land first, as
+            // in the async save; this save blocks already (#3249).
+            self.write_image_copies_blocking(path);
         }
         if let Some(engine) = self.document_state.engines.get_mut(path) {
             let written = engine
@@ -593,6 +595,7 @@ impl Signex {
             // callers chain `autosave_sweep` to remove the copy on disk.
             self.document_state.autosave.supersede_in_flight(path);
             self.document_state.mark_document_clean(path);
+            self.keep_unsaved_while_copy_owed(path);
             // Parity with the Ctrl+S schematic path (`save_active_document`):
             // auto-commit the saved sheet into the owning project's git
             // repo. Best-effort, no-op when `enable_git` is off — the

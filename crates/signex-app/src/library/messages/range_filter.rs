@@ -5,7 +5,7 @@
 use signex_library::RangeOp;
 use signex_types::quantity::{SiPrefix, Unit};
 
-/// Which end of the range a number field or prefix picker belongs to.
+/// Which end of the range a number field or prefix menu belongs to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RangeBound {
     Low,
@@ -38,6 +38,13 @@ pub enum RangeFilterMsg {
         bound: RangeBound,
         prefix: SiPrefix,
     },
+    /// The prefix menu of one bound was opened (mockup row 139).
+    PrefixMenuOpened {
+        key: String,
+        bound: RangeBound,
+    },
+    /// The open prefix menu was dismissed without a pick.
+    PrefixMenuDismissed,
     /// One column's filter was removed.
     Cleared {
         key: String,

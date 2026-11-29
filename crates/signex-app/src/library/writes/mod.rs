@@ -8,15 +8,17 @@ pub mod gate;
 mod part_version;
 #[cfg(test)]
 mod read_failure_tests;
+mod sim_model;
 #[cfg(test)]
 pub(crate) mod test_support;
 
 pub use gate::{IdleWaiter, LibraryWrites, OwnRevisions, Turn, WriteGate};
+pub use sim_model::ModelWrite;
 
 use std::path::{Path, PathBuf};
 
 use iced::Task;
-use signex_library::{ComponentRow, LibraryAdapter, LibraryError, PrimitiveKind, RowId};
+use signex_library::{ComponentRow, LibraryAdapter, LibraryError, PrimitiveKind, RowId, SimModel};
 
 use super::messages::LibraryMessage;
 use super::state::{EditorAddress, LibraryState};
@@ -96,21 +98,36 @@ pub struct PreviewRowSave {
     pub row: ComponentRow,
     /// Hashes of the staged PDFs the row pins; spent once it is stored.
     pub saved_hashes: Vec<String>,
+    /// The SPICE model written with the row, if it was edited.
+    pub sim: Option<SimModel>,
 }
 
 /// Why a write failed, in a form a message can carry.
 #[derive(Debug, Clone)]
 pub struct WriteFailure {
     pub reason: String,
-    /// The row changed since the caller read it.
+    /// The row, or the SPICE model saved with it (#3259), changed since the
+    /// caller read it: a reload is offered.
     pub row_changed: bool,
 }
 
 impl WriteFailure {
     pub fn of(error: &LibraryError) -> Self {
+        let reason = match error {
+            // Only a row save's SPICE model reaches a row write this way, and
+            // its editor offers a reload, not the save-as the adapter text
+            // suggests.
+            LibraryError::PrimitiveChanged { subject, .. } => format!(
+                "{subject} was changed in the library since this editor read it; reload to see it"
+            ),
+            other => other.to_string(),
+        };
         Self {
-            reason: error.to_string(),
-            row_changed: matches!(error, LibraryError::RowChanged { .. }),
+            reason,
+            row_changed: matches!(
+                error,
+                LibraryError::RowChanged { .. } | LibraryError::PrimitiveChanged { .. }
+            ),
         }
     }
 
@@ -196,6 +213,8 @@ pub struct RowEdit {
     pub patch: Option<RowPatch>,
     /// Library-relative paths of pinned PDFs committed with the row.
     pub assets: Vec<String>,
+    /// The SPICE model the row points at, written before the row (#3259).
+    pub sim: Option<ModelWrite>,
     pub message: &'static str,
 }
 
@@ -215,8 +234,23 @@ pub fn row_edit_task(
             start,
             patch,
             assets,
+            sim,
             message,
         } = edit;
+        // The model goes first, so the row never points at a model not stored.
+        let model = match sim {
+            Some(model) => {
+                let (uuid, name) = (model.sim.uuid, model.sim.name.clone());
+                let base = match &start {
+                    RowStart::Full(row) | RowStart::FullOverCascade(row) => row.server_revision,
+                    RowStart::FromStored { base_revision } => *base_revision,
+                };
+                let saver = (row_id, base);
+                let version = sim_model::store_before_row(adapter, own, model, saver, message)?;
+                Some((uuid, name, version))
+            }
+            None => None,
+        };
         let own_revision = own.of(row_id);
         // One read serves the version bump and every branch below. A row
         // that is not there yet is a plain first write; any other failure
@@ -249,7 +283,8 @@ pub fn row_edit_task(
                     crate::library::preview_rebase::rebase_onto_cascade(&mut to_write, stored);
                     hash(&mut to_write)?;
                     crate::diagnostics::log_info(format!(
-                        "Row {row_id} was moved by a symbol or footprint save of this session; \
+                        "Row {row_id} was moved by a symbol, footprint or SPICE model save of \
+                         this session; \
                          your edit was saved on top of it."
                     ));
                 }
@@ -293,8 +328,25 @@ pub fn row_edit_task(
         if let Some(before) = &before {
             part_version::bump_on_part_change(before, &mut to_write);
         }
-        let revision =
-            adapter.update_row_with_assets(&table, to_write.clone(), message, &assets)?;
+        if let Some((uuid, _, version)) = &model
+            && to_write.sim_ref.is_some_and(|r| r.uuid == *uuid)
+            && to_write.sim_version != *version
+        {
+            // The row pins the model version just saved.
+            to_write.sim_version.clone_from(version);
+            hash(&mut to_write)?;
+        }
+        sim_model::refuse_missing_model(adapter, before.as_ref(), &to_write)?;
+        let revision = adapter
+            .update_row_with_assets(&table, to_write.clone(), message, &assets)
+            .inspect_err(|e| {
+                if let Some((_, name, _)) = &model {
+                    crate::diagnostics::log_warning(format!(
+                        "The SPICE model \"{name}\" was saved, but the component that uses it \
+                         was not ({e})."
+                    ));
+                }
+            })?;
         own.record(row_id, revision);
         let mut written = to_write;
         written.server_revision = revision;

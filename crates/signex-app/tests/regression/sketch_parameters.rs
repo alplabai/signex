@@ -46,6 +46,7 @@ fn rig() -> Rig {
     sketch.constraints.push(Constraint {
         id: ConstraintId::new(),
         kind: ConstraintKind::Fixed { point: a },
+        suppressed: false,
     });
     sketch.constraints.push(Constraint {
         id: ConstraintId::new(),
@@ -54,6 +55,7 @@ fn rig() -> Rig {
             p2: b,
             target: DimTarget::Expr("w".into()),
         },
+        suppressed: false,
     });
     let literal = ConstraintId::new();
     sketch.constraints.push(Constraint {
@@ -63,6 +65,7 @@ fn rig() -> Rig {
             p2: c,
             target: DimTarget::Literal(1.0),
         },
+        suppressed: false,
     });
     let mut fp = Footprint::empty("params");
     fp.sketch = Some(sketch);

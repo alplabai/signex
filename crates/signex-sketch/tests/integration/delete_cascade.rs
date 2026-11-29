@@ -12,7 +12,11 @@ use signex_sketch::solver::residual::ResolvedParams;
 
 fn constrain(s: &mut Sketch, kind: ConstraintKind) -> ConstraintId {
     let id = ConstraintId::new();
-    s.data.constraints.push(Constraint { id, kind });
+    s.data.constraints.push(Constraint {
+        id,
+        kind,
+        suppressed: false,
+    });
     id
 }
 
@@ -105,6 +109,7 @@ fn linear(source: signex_sketch::id::SketchEntityId) -> Array {
         count_expr: "3".into(),
         dx_expr: "1mm".into(),
         dy_expr: "0mm".into(),
+        depopulation: None,
     })
 }
 

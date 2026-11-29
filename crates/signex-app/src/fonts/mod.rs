@@ -103,7 +103,7 @@ pub const DEFAULT_COMPONENT_CLASSES: &[(&str, &str)] = &[
     ("generic", "Generic"),
 ];
 
-pub use crate::app::core::component_class::ComponentClassEntry;
+pub use component_class::ComponentClassEntry;
 
 /// Materialise the seed list as owned `ComponentClassEntry` values.
 pub fn default_component_classes() -> Vec<ComponentClassEntry> {
@@ -752,6 +752,8 @@ pub fn write_symbol_pin_selection_pref(mode: PinSelectionMode) {
 mod board_views;
 pub mod bundled;
 pub mod catalog;
+mod component_class;
+mod components_views;
 mod dock_layout;
 pub mod document_report;
 mod erc;
@@ -779,6 +781,8 @@ pub(crate) use prefs_file::PrefsIoHold;
 /// the sibling modules pick it up through their own `use super::*;`.
 use prefs_file::{try_update_prefs_json, update_prefs_json, update_prefs_json_checked};
 
+#[cfg(feature = "test-prefs-redirect")]
+pub use prefs_file::replace_prefs_file_for_test;
 /// The prefs file's health probe and its one in-app recovery (#602).
 /// Re-exported because the app shell owns the reporting: `Signex::new`
 /// probes at boot, the Preferences handler re-probes on open and runs the
@@ -791,6 +795,7 @@ pub use prefs_file::{
 };
 
 pub use board_views::*;
+pub use components_views::*;
 pub use dock_layout::*;
 pub use erc::*;
 pub use extension_prefs::*;

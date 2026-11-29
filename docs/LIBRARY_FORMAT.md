@@ -1,8 +1,8 @@
 # Signex library format
 
-Status: normative for `snxlib/2`, `snxsym/v1` to `v4` and `snxfpt/1.1` to
-`1.4` (#3105). Section 8 describes the embedded 3D models of `snxfpt/1.4`
-(#3107, #3108).
+Status: normative for `snxlib/2` and `2.1`, `snxsym/v1` to `v5` and
+`snxfpt/1.1` to `1.5` and `1.7` (#3105, #2688, #2598, #3133). Section 8
+describes the embedded 3D models of `snxfpt/1.4` (#3107, #3108).
 
 This is the byte-level specification of a Signex component library, written
 so that an external converter can produce a library Signex opens and that
@@ -14,8 +14,10 @@ writer accepts more than it writes, the spec says what it writes.
 complete small library written by Signex's own writer: two symbols (one with
 two units and De Morgan bodies), four footprints (one with a STEP
 attachment and its `step/` file, one with an asymmetric pad layout, one
-with a pad of each remaining layer set of section 4.2) and three part rows
-covering every structured cell form.
+with a pad of each remaining layer set of section 4.2), three part rows
+covering every structured cell form, a cached price and a fetched alternate
+supply record (2.6). It is `snxlib/2`: the hand-entered stock and lifecycle
+of `snxlib/2.1` (2.4) are not in it.
 `docs/fixtures/library-format/content-hash/<row_id>.json` holds the exact
 bytes each row's `content_hash` is computed over. The test
 `crates/signex-library/tests/library_format_conformance/` builds the same
@@ -109,9 +111,15 @@ The fixture data is synthetic: it exercises the format, not real parts.
 
 A library works with or without version control. Without `.git/`, Signex
 reads and writes plain files. When the user enables version control, Signex
-runs `git init` in the root, writes a managed block into `.gitignore` and,
-when Git LFS is asked for, `.gitattributes` rules for `*.step`, `*.stp`,
-`*.wrl` and `*.iges`. A converter should not create `.git/` itself unless
+runs `git init` in the root, writes a managed block into `.gitignore` and
+two lines into `.gitattributes`: `* -text`, so git never converts line
+endings and every file is committed as written, and `*.snxfpt diff=snxfpt`,
+the footprint diff driver (`docs/CLI.md`, "library textconv"). When Git LFS
+is asked for, `.gitattributes` also gets rules for `*.step`, `*.stp`, `*.wrl`
+and `*.iges`. The repository's own config gets `core.autocrlf = false` and,
+when a `signex-cli` is installed, `diff.snxfpt.textconv`. Lines and settings
+that are already there are kept (`docs/architecture/library-writes.md`, "Line
+endings and footprint diffs"). A converter should not create `.git/` itself unless
 asked to; if it does, the library is still valid. Signex keeps a write-lock
 file (inside `.git/signex/`, or a hidden sidecar next to the `.snxlib`
 without git); a converter must not create or commit one.
@@ -124,16 +132,22 @@ without git); a converter must not create or commit one.
 - **`.snxsym` and `.snxfpt`:** unknown keys are **dropped** on the next save.
   A converter must write only the keys below.
 
-## 2. `.snxlib` (`snxlib/2`)
+## 2. `.snxlib` (`snxlib/2`, `2.1`)
 
 A TOML document: a manifest, then one `[tables.<name>]` block per part table.
-`snxlib/2` is the only token read or written; any other token, or none, is
-refused.
+The token is `snxlib/2`, or `snxlib/2.1` while any manufacturer part in the
+file (a `primary_mpn` cell or an element of an `alternates` cell) carries
+`manual_stock` or `manual_lifecycle` (2.4, #3046). A file without them keeps
+`snxlib/2`, byte for byte, and removing the last one writes `snxlib/2`
+again. Signex reads both; any other token, or none, is refused. A build
+older than 2.1 reads only `snxlib/2` and refuses a `snxlib/2.1` file by
+name, since it would drop the hand-entered values on save. A converter
+writes `snxlib/2` unless its source has such values.
 
 ### 2.1 Manifest, in write order
 
 ```toml
-format = "snxlib/2"
+format = "snxlib/2"               # "snxlib/2.1" with hand-entered supply (2.4)
 library_id = "<uuid>"
 
 [library]
@@ -337,10 +351,17 @@ refused.
 
 ```json
 {"manufacturer":"Example Corp","mpn":"EX-1","status":"Primary","notes":null}
+{"manufacturer":"Sample Inc","mpn":"SI-1","status":"Approved","notes":null,"manual_stock":1200,"manual_lifecycle":"NRND"}
 ```
 
 `status` is `Primary`, `Approved`, `Conditional` or `Disqualified`; `notes`
-is a string or `null`.
+is a string or `null`. `manual_stock` (units, an integer from 0 to
+4294967295) and `manual_lifecycle` (`Active`, `NRND` or `EOL`, the maker's
+lifecycle) are what the librarian entered in the editor's Supply tab
+(#3046). Each is written, after `notes`, only when set, and either one makes
+the file `snxlib/2.1`. They win over the values a distributor refresh
+fetched, which are kept apart in the `alternate_supply` sidecar (2.6) and
+never written here.
 
 **Distributor listing** (elements of `supply`):
 
@@ -366,9 +387,13 @@ order; each value is tagged:
 
 A measurement is stored as the value in the **base unit** with the base
 unit's token: `ohm`, `F`, `H`, `V`, `A`, `W`, `Hz`, `%`, `ppm/C`, `V/us`,
-`AWG` (4.7 kilo-ohm is `{"value":4700.0,"unit":"ohm"}`). Signex also reads a
-prefixed form (`{"value":4.7,"unit":"kΩ"}`) as the same quantity but keeps
-it as written, and keeps any other unit text as written. Non-finite numbers
+`AWG`, `bps`, `degC` (4.7 kilo-ohm is `{"value":4700.0,"unit":"ohm"}`, 20
+kbps is `{"value":20000.0,"unit":"bps"}`). Signex also reads a prefixed form
+(`{"value":4.7,"unit":"kΩ"}`) as the same quantity but keeps it as written,
+reads `°C` as `degC`, and keeps any other unit text as written. A min-to-max
+value (supply voltage, operating temperature) is two measurements, one
+parameter per end (`supply_min`, `supply_max`); the class template's
+`[[ranges]]` pairs them for display. Non-finite numbers
 are refused. The parameter `designator_prefix` (`Text`, ASCII letters) sets
 the part's reference prefix.
 
@@ -427,9 +452,34 @@ debug float form (`0.1`, `1.0`, `1e-7`). Prices are a cache refreshed from
 distributors: a converter normally writes none. A record whose row is gone,
 or whose part number the row no longer lists, is dropped on the next save.
 
+**Fetched alternate supply** (#3046), written after the cached prices, one
+table per row, distributor and alternate MPN, in byte order of each:
+
+```toml
+[tables.resistors.alternate_supply.<row_id>.ExampleDistributor.SI-10K-0603]
+stock = 1200
+lifecycle = "Active"
+fetched_at = "2026-01-03T10:00:00Z"
+```
+
+What Refresh All Pricing fetched for an alternate: each distributor the row
+lists (`supply`) is asked by the alternate's MPN and manufacturer. `stock`
+and `lifecycle` (`Active`, `NRND`, `EOL`) are each omitted when the
+distributor did not report it; `fetched_at` uses section 5.4 with `Z`. Like
+prices it is a cache: a refresh writes only here, never the row, so it never
+changes an alternate's hand-entered values (2.4), and a converter normally
+writes none. A record whose row is gone, or whose distributor or alternate
+MPN (trimmed, any case) the row no longer lists, is dropped on the next
+save; a damaged record is dropped with a warning when the file loads. It
+needs no token: a build older than the sidecar keeps it as an unknown key.
+
+Where an alternate's stock and lifecycle are shown, the hand-entered value
+is in effect when set; otherwise the stock is the largest any distributor
+reported and the lifecycle the newest record's.
+
 Each sidecar section is preceded by one blank line.
 
-## 3. `.snxsym` symbol envelope (`snxsym/v1` to `v4`)
+## 3. `.snxsym` symbol envelope (`snxsym/v1` to `v5`)
 
 A TOML document. Coordinates are millimetres in the symbol's frame, +y up;
 angles are degrees counter-clockwise from +x.
@@ -509,13 +559,16 @@ per pin, each ending in `\n`, no blank lines. Columns:
 **Decoration columns (14-17).** The symbol editor draws `inside_edge_symbol`
 as the glyph just inside the body edge (a clock triangle belongs there in the
 editor's drawing) and `outside_edge_symbol` as the glyph just outside it (the
-inversion bubble). **Placing a symbol on a schematic reads only
-`outside_edge_symbol`**: `Dot` and the two `ActiveLow*` values become a bubble,
-`ClockEdge` a clock triangle, `SchmittTrigger` a Schmitt mark, and every other
-value and the other three columns are not drawn on the sheet. A converter that
-needs a clock or an inversion to show on schematics therefore writes it in
-`outside_edge_symbol`; when a pin carries both (an inverted clock), only one
-survives placement and the converter reports the loss.
+inversion bubble). **Placing a symbol on a schematic reads
+`outside_edge_symbol` and a clock in `inside_edge_symbol`**: on the outside
+edge `Dot` and the two `ActiveLow*` values become a bubble and `ClockEdge` a
+clock wedge; a `ClockEdge` on the inside edge adds the clock wedge. A pin that
+carries both (an inverted clock: `ClockEdge` inside, `Dot` outside) draws both,
+as two glyphs, on the canvas and in SVG and PDF (#3130). The sheet draws the
+bubble and the clock wedge only; every other value, any other inside-edge
+value and the `inside_symbol` / `outside_symbol` columns are not drawn on the
+sheet, and a converter that needs them to show on schematics reports the
+loss.
 
 **The `body_style` column** is appended to a symbol's header only when at
 least one pin **of that symbol** has a body style other than 1; otherwise
@@ -523,8 +576,11 @@ the header has 20 columns. The choice is per symbol, while the token is per
 file, so one envelope may hold both header widths (the fixture does).
 
 Text cells may not contain a tab, a line break, `'''` or any other control
-character (the writer refuses tab, LF and `'''`; see Open points for the
-rest). There is no escaping.
+character (U+0000 to U+001F, U+007F); the writer refuses every one of them,
+naming the symbol, the pin and the character, and the Symbol Editor refuses
+them as they are typed or pasted (#3129). There is no escaping. A file an
+older build wrote with such a character opens in the Symbol Editor with the
+character removed, read-only until saved (Open points, 3).
 
 ### 3.3 Units
 
@@ -542,6 +598,7 @@ stroke_width = 0.254        # mm; 0 = renderer default
 fill = [r, g, b, a]         # omitted when unfilled; closed shapes only
 part_number = 0             # unit, 0 = every unit
 body_style = 2              # omitted when 1
+unfilled = true             # No fill on purpose; omitted when not set
 
 [symbols.graphics.kind]
 kind = "rectangle"
@@ -561,6 +618,11 @@ kind = "rectangle"
 | `elliptical_arc` | `center`, `radius_x`, `radius_y`, `start_deg`, `end_deg` |
 | `round_rectangle` | `from`, `to`, `corner_radius` |
 
+A closed shape without `fill` is unset: a placed symbol gives it the
+default body fill when Preferences fills symbol bodies. `unfilled = true`
+(the Symbol Editor's No fill, #2511) keeps it unfilled there; `fill` is then
+absent. A placed symbol draws `fill` in its own colour (#2512).
+
 Points are `[x, y]` arrays. An arc sweeps counter-clockwise from
 `start_deg` to `end_deg`, wrapping through 360 when `end_deg < start_deg`.
 Write both angles in `[0, 360)`: on load an arc with a negative angle is
@@ -573,15 +635,16 @@ The writer chooses the lowest token the whole file needs:
 
 | Token | When |
 |---|---|
-| `snxsym/v4` | any graphic is `bezier`, `pie`, `elliptical_arc` or `round_rectangle` |
+| `snxsym/v5` | any graphic has `unfilled = true` |
+| `snxsym/v4` | else, any graphic is `bezier`, `pie`, `elliptical_arc` or `round_rectangle` |
 | `snxsym/v3` | else, any pin or graphic has `body_style` 0 or 2 |
 | `snxsym/v2` | else, any graphic is a `polygon` |
 | `snxsym/v1` | otherwise |
 
-A reader accepts all four; the token in the file is ignored on save and
-recomputed.
+A reader accepts all five; the token in the file is ignored on save and
+recomputed. A build that reads only up to `v4` refuses a `v5` file by name.
 
-## 4. `.snxfpt` footprint envelope (`snxfpt/1`, `1.1` to `1.4`)
+## 4. `.snxfpt` footprint envelope (`snxfpt/1`, `1.1` to `1.5`, `1.7`)
 
 A TOML document. Coordinates are millimetres, rotations and angles in
 degrees.
@@ -637,6 +700,11 @@ points = [[x, y], ...]
 [[footprints.silk_f]]               # silk_f, silk_b, fab_f, fab_b when non-empty
 ...
 
+[[footprints.layer_graphics]]       # omitted while empty; snxfpt/1.7
+layer = "Mechanical1"
+[footprints.layer_graphics.graphic]
+...
+
 [footprints.body_3d]
 ...
 
@@ -653,6 +721,21 @@ points = [[x, y], ...]
   (`center`, `radius`), `arc` (`center`, `radius`, `start_deg`, `end_deg`,
   increasing-angle sweep), `text` (`position`, `content`, `size`, optional
   `frame = [w, h]`) or `polygon` (`vertices`).
+- `layer_graphics` (#3133) holds the graphics on every other board layer:
+  mechanical, assembly, courtyard, documentation and the rest. Each element
+  is `layer`, the board's own layer id (`Mechanical1` to `Mechanical32`,
+  `TopAssembly`, `BottomAssembly`, `TopCourtyard`, `Notes`, `Dimensions`,
+  ...: the names `.snxpcb` writes, not the `F.Fab`-style pad tokens), then
+  `[footprints.layer_graphics.graphic]` with the fields of one element of
+  the four lists above and its `kind` table. Silkscreen and fabrication
+  graphics stay in their own lists. The list is written only while it is
+  not empty and then makes the file `snxfpt/1.7` (section 4.4). A layer id
+  Signex does not know is kept as written; placing such a footprint on a
+  board, or one with a graphic on a copper layer, is refused, naming the
+  layer. Placement copies each graphic to the board layer of the same id
+  and names the mechanical layers the board's layer table does not list.
+  A converter writes a mechanical or assembly graphic here instead of
+  dropping it.
 - `courtyard` is one polygon on the top courtyard. **It is always written**,
   even when empty: an empty courtyard is `[footprints.courtyard]` followed by
   `points = []` and a blank line, in the same place as a non-empty one.
@@ -782,12 +865,22 @@ footprint is saved; it never deletes the `step/` file.
 
 | Token | When |
 |---|---|
-| `snxfpt/1.3` | any footprint has generated features or a sketch pattern numbered other than row by row |
+| `snxfpt/1.8` | any footprint sketch has a suppressed constraint (`suppressed = true` on the constraint, written only while set; #2687) |
+| `snxfpt/1.7` | else, any footprint has graphics in `layer_graphics` (#3133) |
+| `snxfpt/1.5` | else, any 1.5 content: a sketch linear pattern with a suppression list (#2688), or a sketch pour with corners other than Sharp (#2598) |
+| `snxfpt/1.4` | else, the file embeds a STEP model (section 8) |
+| `snxfpt/1.3` | else, any footprint has generated features or a sketch pattern numbered other than row by row |
 | `snxfpt/1.2` | else, any sketch holds reference dimensions, pattern links or per-instance pad overrides |
 | `snxfpt/1.1` | otherwise |
 
-`snxfpt/1` is read but never written. A file whose footprints have no
-sketch and no generated features always writes `snxfpt/1.1`.
+`snxfpt/1` is read but never written; `snxfpt/1.6` is another change's
+token. A file whose footprints have no sketch, no generated features, no
+model and no `layer_graphics` always writes `snxfpt/1.1`. A
+build that does not know a token refuses the file by name. The 1.5 content
+lives in the sketch, which this document does not specify (section 9, item
+9), so a converter that leaves the sketch out never writes 1.5 and the
+conformance fixtures are unchanged. The same holds for 1.8: a suppressed
+constraint is sketch content.
 
 ## 5. Canonical output
 
@@ -859,6 +952,10 @@ printer (0.8), so its layout is part of the format:
 
 - The `.snxlib` table blocks and the `pins_tsv` / `pads_tsv` values are
   written by Signex itself as shown in 2.2 and 3.1, not by the printer.
+  They, the `.snxsim` `body` and the embedded model `data` are TOML literal
+  strings, which hold no control character but tab and line breaks; a
+  writer refuses text with any other (and tab inside a table cell) rather
+  than write a file no reader opens (#3129).
 
 ### 5.4 Times
 
@@ -901,7 +998,10 @@ order:
 | `plm` | `{"plm_part_id":null,"eco_refs":[],"compliance":{}}` | always |
 
 Not hashed: `created`, `updated`, `content_hash`, `version`, `released`,
-`symbol_version`, `footprint_version`, `sim_version`. The digest's 32 bytes
+`symbol_version`, `footprint_version`, `sim_version`, and the sidecars (2.6).
+The `primary_mpn` and `alternates` objects are the cell form of 2.4, so a
+hand-entered `manual_stock` or `manual_lifecycle` is hashed when set and a
+part without one hashes as before. The digest's 32 bytes
 are written as 64 lower-case hex digits. The fixture files
 `content-hash/<row_id>.json` are these documents, without a trailing
 newline.
@@ -914,7 +1014,9 @@ a converter must store the right one.
 ## 7. `.snxsim`
 
 `sims/<uuid>.snxsim`, token `snxsim/v1`, one model per file as for
-footprints. Its content is not specified here.
+footprints. Its content is not specified here, except that the `body` is a
+TOML literal string: tab, LF and CRLF are kept, and a save refuses any other
+control character, naming the model and the character (#3129).
 
 ## 8. Embedded 3D models (format 1.4, #3107, #3108)
 
@@ -988,12 +1090,21 @@ Things the code does not pin, or where it surprises:
    display only and writes nothing. A converter from a source whose +y is up
    negates every y and every angle, and swaps each arc's start and end
    angles so the arc keeps its sweep.
-3. **Pin cells and control characters.** The pin writer refuses only tab,
-   LF and `'''` (`primitive/symbol/serde_tsv.rs`, `pin_to_tsv_row`); a pin
-   name with another control character (CR, U+0001) is written into a TOML
-   literal string that then fails to parse, so the symbol file no longer
-   opens. Pads refuse every control character. Converters must not write
-   them.
+3. **Pin cells and control characters.** Builds before #3129 refused only
+   tab, LF and `'''` in a pin cell, so a pin name with another control
+   character (CR, U+0001) was written into a TOML literal string that then
+   fails to parse. Such a file is refused by name by a strict read
+   (`RepairableControlChars`); `SymbolFile::from_bytes_repairing`, which the
+   Symbol Editor uses, removes the characters from the pin tables, says in
+   Messages which symbol, pin and character, and opens the file read-only
+   until the user saves it: only that Save writes the file (Save All,
+   autosave, commands and agents are refused for it). A CR right before an
+   LF in a pin table is a line ending, not a control character: every read,
+   strict or repairing, takes it as an LF without a repair, the file opens
+   editable, and the next save writes LF (#3208). A lone CR, mid-cell
+   included, is repaired like any other control character. A table ends at
+   its first `'''` once the characters are removed, where TOML ends it. Pads refuse every control character. Converters
+   must not write them.
 4. **`[users]` default.** A `.snxlib` without a `[users]` table reads
    `default_role` as `""`; one with `[users]` but no `default_role` reads
    `"Designer"` (`manifest.rs`, `UsersConfig` derives `Default` while the

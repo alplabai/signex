@@ -11,11 +11,79 @@ use std::collections::BTreeMap;
 use signex_types::block_diagram::{BlockDiagram, Endpoint};
 use uuid::Uuid;
 
+use super::panes::{DiagramView, ExportDraft, PowerTreeView, ResyncReview};
 use super::sync_status::SyncStatus;
-use crate::app::core::block_diagram_editor::{
-    Camera, DiagramItem, DiagramTool, DiagramView, ExportDraft, PowerTreeView, PropertyField,
-    ResyncReview, has_item,
-};
+use crate::app::core::block_diagram_editor::{DiagramItem, has_item};
+
+/// What a click on the canvas does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum DiagramTool {
+    /// Pick, and drag a block to move it.
+    #[default]
+    Select,
+    /// Pick a block or port, then another, to connect them.
+    Connect,
+}
+
+/// Where the canvas looks: `zoom` 1 fits `home`, `pan` moves the view
+/// centre from the centre of `home`, in mm.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Camera {
+    pub zoom: f64,
+    pub pan: (f64, f64),
+    /// The box the view is fitted to, mm: x, y, width, height. `None`
+    /// follows the diagram's extent (a fresh view, or Fit); the first pan,
+    /// zoom or edit holds it, so an edit never moves the view.
+    pub home: Option<[f64; 4]>,
+}
+
+impl Default for Camera {
+    fn default() -> Self {
+        Self {
+            zoom: 1.0,
+            pan: (0.0, 0.0),
+            home: None,
+        }
+    }
+}
+
+/// The box an empty diagram is fitted as, mm.
+const EMPTY_HOME_MM: [f64; 4] = [0.0, 0.0, 120.0, 80.0];
+
+impl Camera {
+    /// The box the view fits for `diagram`: the held one, else the
+    /// diagram's extent (a box at the origin while it is empty).
+    pub fn home_for(&self, diagram: &BlockDiagram) -> [f64; 4] {
+        self.home.unwrap_or_else(|| {
+            diagram.extent().map_or(EMPTY_HOME_MM, |b| {
+                [b.x, b.y, b.width.max(1.0), b.height.max(1.0)]
+            })
+        })
+    }
+
+    /// Hold the box the view fits now, so an edit that grows the diagram
+    /// leaves the view where it is.
+    pub fn hold(&mut self, diagram: &BlockDiagram) {
+        self.home = Some(self.home_for(diagram));
+    }
+}
+
+/// A Properties field typed as text, committed on Enter.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum PropertyField {
+    BlockName,
+    BlockFunction,
+    BlockNote,
+    BlockRails,
+    BlockSpecs,
+    BlockX,
+    BlockY,
+    BlockWidth,
+    BlockHeight,
+    ConnectionLabel,
+    ConnectionInterface,
+    GroupName,
+}
 
 /// The tab's view of one diagram.
 #[derive(Debug, Clone, Default)]

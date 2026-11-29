@@ -51,8 +51,9 @@ impl Signex {
             .collect();
         for path in panes {
             let values = self.variant_values_for_path(&path);
-            if let Some(canvas) = self.interaction_state.tile_panes.schematic.get_mut(&path) {
-                store_variant_values(canvas, values);
+            // Every pane on the sheet (#3251).
+            for canvas in self.interaction_state.tile_panes.schematic.all_mut(&path) {
+                store_variant_values(canvas, values.clone());
             }
         }
     }

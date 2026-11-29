@@ -89,10 +89,10 @@ fn fixture(dir: &Path) -> Fixture {
         .read_row(TABLE, RowId::from_uuid(seed.row_id))
         .unwrap();
     let address = EditorAddress::new(snxlib.clone(), TABLE.into(), RowId::from_uuid(row.row_id));
-    let mut preview = ComponentPreviewState::from_row(snxlib.clone(), TABLE.into(), row);
-    preview.row.description = "Mine".into();
-    preview.dirty = true;
-    app.library.editors.insert(address.clone(), preview);
+    let mut preview = ComponentPreviewState::from_row(row);
+    preview.draft.row.description = "Mine".into();
+    preview.draft.dirty = true;
+    app.library.open_row_editor(address.clone(), preview);
 
     let file = SymbolFile::from_bytes(&std::fs::read(&symbol_path).unwrap()).unwrap();
     let mut editor = SymbolDocument::new(symbol_path.clone(), file);
@@ -156,7 +156,7 @@ fn save_all_saves_the_symbol_and_the_row_with_its_edit_on_the_bumped_pin() {
         row.symbol_version, on_disk.symbols[0].version,
         "the bumped pin is kept"
     );
-    assert!(!f.app.library.editors[&f.address].dirty);
+    assert!(!f.app.library.row_drafts[&f.address].dirty);
 }
 
 #[test]
@@ -178,7 +178,10 @@ fn a_row_someone_else_changed_after_the_cascade_is_still_refused() {
     settle(&mut f.app, task);
 
     assert_eq!(stored(&f).description, "Theirs", "their change stands");
-    assert!(f.app.library.editors[&f.address].dirty, "the edit is kept");
+    assert!(
+        f.app.library.row_drafts[&f.address].dirty,
+        "the edit is kept"
+    );
     assert!(f.app.document_view.error_notice.is_some());
 }
 
@@ -212,9 +215,9 @@ fn add_alternate_symbol_tab(f: &mut Fixture) -> PathBuf {
         .unwrap();
     // The open preview was read before the alternate was bound.
     let stored = adapter.read_row(TABLE, f.address.row_id).unwrap();
-    let preview = f.app.library.editors.get_mut(&f.address).unwrap();
-    preview.row.alternate_symbols = stored.alternate_symbols.clone();
-    preview.row.server_revision = stored.server_revision;
+    let preview = f.app.library.row_editor_mut(&f.address).unwrap();
+    preview.draft.row.alternate_symbols = stored.alternate_symbols.clone();
+    preview.draft.row.server_revision = stored.server_revision;
     let file = SymbolFile::from_bytes(&std::fs::read(&path).unwrap()).unwrap();
     let mut editor = SymbolDocument::new(path.clone(), file);
     editor.primitive_mut().name = "GATEDRV8-ALT-B".into();

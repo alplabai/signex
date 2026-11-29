@@ -666,3 +666,112 @@ fn a_thermal_value_the_board_cannot_store_is_refused_naming_the_pad() {
     fine.thermal.air_gap = Some(0.3);
     assert_eq!(convert_one(fine).unwrap().thermal.air_gap, Some(0.3));
 }
+
+fn layer_line(layer: &str) -> FpLayerGraphic {
+    FpLayerGraphic {
+        layer: LayerId::new(layer),
+        graphic: FpGraphic::drawn(
+            FpGraphicKind::Line {
+                from: [-1.0, 1.5],
+                to: [1.0, 1.5],
+            },
+            0.1,
+            false,
+        ),
+    }
+}
+
+/// #3133: a graphic on a mechanical, assembly or documentation layer lands
+/// on that board layer, after the silkscreen and fab and before the
+/// courtyard.
+#[test]
+fn graphics_on_other_layers_land_on_the_same_board_layers() {
+    let mut fp = library(Vec::new());
+    fp.silk_f = vec![layer_line("unused").graphic];
+    fp.layer_graphics = [
+        "Mechanical1",
+        "TopAssembly",
+        "BottomAssembly",
+        "Mechanical13",
+        "Notes",
+    ]
+    .map(layer_line)
+    .to_vec();
+    fp.layer_graphics[1].graphic.filled = true;
+    fp.courtyard = Polygon::new(vec![[-2.0, -2.0], [2.0, -2.0], [2.0, 2.0]]);
+    let board = board_footprint(&fp).unwrap();
+    let layers: Vec<_> = board.graphics.iter().map(|g| g.layer.as_str()).collect();
+    assert_eq!(
+        layers,
+        [
+            "TopSilkscreen",
+            "Mechanical1",
+            "TopAssembly",
+            "BottomAssembly",
+            "Mechanical13",
+            "Notes",
+            "TopCourtyard",
+        ]
+    );
+    let mech = &board.graphics[1];
+    assert_eq!(mech.graphic_type, "line");
+    assert_eq!(mech.start, Some(Point { x: -1.0, y: 1.5 }));
+    assert_eq!(mech.width, 0.1);
+    assert_eq!(board.graphics[2].fill, "solid");
+}
+
+/// A layer id the board does not know, and a copper layer, refuse the
+/// footprint naming the layer: nothing is placed without its graphics.
+#[test]
+fn a_graphic_on_an_unknown_or_copper_layer_is_refused_naming_it() {
+    for (layer, expected) in [
+        ("Mechanical40", "footprint graphic layer"),
+        ("F.Fab", "footprint graphic layer"),
+        ("TopCopper", "footprint graphic on a copper layer"),
+        ("Inner2Copper", "footprint graphic on a copper layer"),
+    ] {
+        let mut fp = library(Vec::new());
+        fp.layer_graphics = vec![layer_line(layer)];
+        match board_footprint(&fp) {
+            Err(FootprintResolveError::Unconvertible { what, value }) => {
+                assert_eq!((what, value.as_str()), (expected, layer));
+            }
+            other => panic!("{layer}: {other:?}"),
+        }
+    }
+}
+
+/// Placement names the mechanical layers a board's layer table lacks, each
+/// once; technical layers are on every board and never named.
+#[test]
+fn the_mechanical_layers_a_board_does_not_list_are_named_once() {
+    let mut fp = library(Vec::new());
+    fp.layer_graphics = [
+        "Mechanical13",
+        "Mechanical1",
+        "TopAssembly",
+        "Mechanical13",
+        "Mechanical2",
+    ]
+    .map(layer_line)
+    .to_vec();
+    let board = board_footprint(&fp).unwrap();
+    let def = |id: u8, name: &str| LayerDef {
+        id,
+        name: name.into(),
+        layer_type: String::new(),
+        display_name: String::new(),
+    };
+    let listed = [def(0, "TopCopper"), def(1, "Mechanical1")];
+    let missing: Vec<u8> = unlisted_mechanical_layers(&board, &listed)
+        .into_iter()
+        .map(MechanicalLayer::index)
+        .collect();
+    assert_eq!(missing, [2, 13]);
+    let all = [
+        def(0, "Mechanical1"),
+        def(1, "Mechanical2"),
+        def(2, "Mechanical13"),
+    ];
+    assert!(unlisted_mechanical_layers(&board, &all).is_empty());
+}

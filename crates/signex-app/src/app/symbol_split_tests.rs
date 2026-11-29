@@ -1,5 +1,6 @@
 //! #2974: the symbol editor is a draft plus a GUI view. Undo and Redo step
-//! the draft and touch the view exactly as before the split.
+//! the draft and touch the view exactly as before the split, except the
+//! selection, which they restore from the view's record since #3207.
 
 use std::path::PathBuf;
 
@@ -7,13 +8,18 @@ use iced::Point;
 use signex_library::{Symbol, SymbolFile};
 
 use super::{SymbolDocument, SymbolViewRequest};
+use crate::library::editor::symbol::FieldKey;
 use crate::library::editor::symbol::SymbolSelection;
+
+/// Selected when the edit of [`edited_editor`] was recorded.
+const RECORDED: SymbolSelection = SymbolSelection::Field(FieldKey::Reference);
 
 fn edited_editor() -> SymbolDocument {
     let mut editor = SymbolDocument::new(
         PathBuf::from("Lib.snxsym"),
         SymbolFile::from_symbol(Symbol::empty("Sym1")),
     );
+    editor.gui.selected = Some(RECORDED);
     editor.record_edit(None, |e| {
         e.primitive_mut().name = "Renamed".into();
         e.mark_dirty();
@@ -27,20 +33,20 @@ fn touch_the_view(editor: &mut SymbolDocument) -> Point {
     let offset = Point::new(123.0, -45.0);
     editor.gui.camera.offset = offset;
     editor.gui.pending_view = None;
-    editor.gui.selected = Some(SymbolSelection::Pin(0));
+    editor.gui.selected = Some(SymbolSelection::Field(FieldKey::Value));
     editor.draft.begin_move_run();
     offset
 }
 
 #[test]
-fn undo_on_the_same_symbol_clears_the_selection_and_drag_but_keeps_the_camera() {
+fn undo_on_the_same_symbol_restores_the_selection_ends_the_drag_and_keeps_the_camera() {
     let mut editor = edited_editor();
     let offset = touch_the_view(&mut editor);
 
     assert!(editor.undo());
 
     assert_eq!(editor.primitive().name, "Sym1", "the content stepped back");
-    assert_eq!(editor.gui.selected, None);
+    assert_eq!(editor.gui.selected, Some(RECORDED), "selected at the edit");
     assert!(!editor.draft.is_moving());
     assert_eq!(
         editor.gui.camera.offset, offset,
@@ -58,7 +64,11 @@ fn redo_on_the_same_symbol_touches_the_view_like_undo() {
     assert!(editor.redo());
 
     assert_eq!(editor.primitive().name, "Renamed");
-    assert_eq!(editor.gui.selected, None);
+    assert_eq!(
+        editor.gui.selected,
+        Some(RECORDED),
+        "selected when Undo recorded the step"
+    );
     assert!(!editor.draft.is_moving());
     assert_eq!(editor.gui.camera.offset, offset);
     assert_ne!(

@@ -33,6 +33,8 @@ mod chrome_fit_tests;
 #[cfg(test)]
 mod held_flip_tests;
 #[cfg(test)]
+mod layer_graphics_tests;
+#[cfg(test)]
 mod layout_keys_tests;
 #[cfg(test)]
 mod middle_zoom_tests;
@@ -51,8 +53,8 @@ mod tests;
 use draw::draw_pads_tool_preview;
 pub(crate) use draw::{
     BACKDROP_BG, BACKDROP_GRID, BackdropLook, SketchInk, draw_back_layers, draw_backdrop,
-    draw_courtyard, draw_fab, draw_origin, draw_pad_bodies, draw_pad_numbers, draw_silk,
-    graphite_look_for,
+    draw_courtyard, draw_fab, draw_layer_graphics, draw_origin, draw_pad_bodies, draw_pad_numbers,
+    draw_silk, footprint_bake_layers, graphite_look_for,
 };
 #[cfg(test)]
 pub(crate) use draw::{LayerInput, PadLabels, draw_pads};
@@ -176,6 +178,13 @@ struct DragState {
     /// "did this drag actually move?".
     press_screen: Point,
     moved: bool,
+    /// A pad drag carries the rest of the selection (#2726); `false` for
+    /// an Alt drag and every other drag.
+    with_selection: bool,
+    /// The modifiers held at the press. The release of an unmoved pad
+    /// click reads these, not the live ones, so a Shift or Ctrl lifted
+    /// before the button keeps the extend or toggle the press applied.
+    press_modifiers: keyboard::Modifiers,
 }
 
 impl Default for FootprintCanvasState {
@@ -299,6 +308,9 @@ pub struct FootprintCanvas<'a> {
     pub silk_b: &'a [signex_library::primitive::footprint::FpGraphic],
     /// The generated front silkscreen: drawn, never hit-tested or edited.
     pub generated_silk: &'a [signex_library::primitive::footprint::FpGraphic],
+    /// The graphics on other board layers (#3133): drawn in their board
+    /// layer's colours, never hit-tested.
+    pub layer_graphics: &'a [signex_library::primitive::footprint::FpLayerGraphic],
     /// Per-wheel-notch zoom factor — the Preferences "Zoom speed", shared
     /// with the schematic, PCB and symbol canvases.
     pub zoom_step: f32,
@@ -310,6 +322,9 @@ pub struct FootprintCanvas<'a> {
     /// while Mirror is not armed.
     pub mirror_card:
         Option<crate::library::editor::footprint::sketch_mode::mirror_card::MirrorCard>,
+    /// The footprint's 3D body, a snap target (#2726); `None` where the
+    /// canvas edits no footprint body.
+    pub body_3d: Option<crate::library::editor::footprint::snap_objects::BodyBox>,
 }
 
 impl<'a> canvas::Program<LibraryMessage> for FootprintCanvas<'a> {

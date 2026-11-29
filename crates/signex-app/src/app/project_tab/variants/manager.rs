@@ -4,8 +4,7 @@
 //! values, Duplicate, Set as default) and its top bar actions (Compare
 //! variants, Open in BOM Studio, #2949).
 
-// The tab's view state is plain data, kept in the UI-free core (ADR-0006).
-pub use crate::app::core::variant_cell::{CompareSides, OverrideDraft, VariantCell};
+pub use super::view_state::{CompareSides, OverrideDraft, VariantCell};
 use signex_types::pcb::SymbolLink;
 
 /// Messages of the Variant Manager tab, namespaced under
@@ -46,6 +45,10 @@ pub enum VariantManagerMsg {
         part: SymbolLink,
         fitted: Option<bool>,
     },
+    /// Settings... in the top bar: the not-fitted style picker shows (#3238).
+    SettingsOpened,
+    /// The picker's Close: the cards and the matrix again.
+    SettingsClosed,
     /// Compare variants... in the top bar: the comparison shows, Base against
     /// the selected variant (the first definition while Base is selected).
     CompareOpened,

@@ -5,13 +5,16 @@
 //! Block menu, the page's menu, the find bar, the side panel open over the
 //! editor and the badge banner too). Ctrl+F opens the find bar, F3 /
 //! Shift+F3 and Shift+Enter step it while it is open. Typing `@` in the
-//! editor opens the picker (`edit::act`). Each is claimed only while the
-//! tab is the one shown.
+//! editor opens the picker (`edit::act`). The Python cells' keys
+//! (Shift+Enter, Ctrl+Shift+Enter, Esc while cells run) are
+//! `notebook_cells::keys`'; the open find bar takes Shift+Enter first. Each
+//! is claimed only while the tab is the one shown.
 
 use iced::keyboard::{self, Key, Modifiers, key::Named};
 use signex_notebook::{AnnotationKind, Insertion};
 
 use super::NotebookMsg;
+use crate::app::notebook_cells::keys::CellKey;
 use crate::app::state::ProjectId;
 use crate::app::{Message, Signex};
 
@@ -124,8 +127,39 @@ impl Signex {
             || tab.find.is_some()
             || tab.panes.side_open
             || tab.from_schematic.origin.is_some();
-        let found = find_key(key, *modifiers, tab.find.is_some())
-            .or_else(|| tab_key(key, *modifiers, tab.picker.is_some(), closable))?;
+        // The open find bar's steps (Shift+Enter among them) come first.
+        if let Some(found) = find_key(key, *modifiers, tab.find.is_some()) {
+            return Some(Message::from(found.message(id)));
+        }
+        // #2977: Shift+Enter (in a cell only: elsewhere the editor types a
+        // line break, Caner 2026-11-28), Ctrl+Shift+Enter, and Esc while
+        // cells run; the picker and the Block menu take their keys first,
+        // and Esc closes what is open over the editor before it stops cells.
+        let in_cell = self
+            .document_state
+            .notebooks
+            .get(&id)
+            .is_some_and(|doc| tab.cursor_in_cell(doc));
+        if tab.picker.is_none()
+            && !tab.block_menu
+            && let Some(found) = crate::app::notebook_cells::keys::cell_key(
+                key,
+                *modifiers,
+                tab.cells.is_running(),
+                in_cell,
+            )
+            && (found != CellKey::Stop
+                || (!closable && self.escape_overlay_message().is_none()))
+        {
+            use crate::app::notebook_cells::NotebookCellsMsg as C;
+            let project_id = id;
+            return Some(Message::from(match found {
+                CellKey::RunCell => C::RunCellPressed { project_id },
+                CellKey::RunAll => C::RunAllPressed { project_id },
+                CellKey::Stop => C::StopPressed { project_id },
+            }));
+        }
+        let found = tab_key(key, *modifiers, tab.picker.is_some(), closable)?;
         if found == TabKey::Escape && self.escape_overlay_message().is_some() {
             return None;
         }

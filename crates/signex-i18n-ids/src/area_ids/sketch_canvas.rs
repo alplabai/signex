@@ -19,6 +19,7 @@ define_ids! {
     SKETCH_CANVAS_SNAP_BOARD_COURTYARD = "sketch-canvas-snap-board-courtyard";
     SKETCH_CANVAS_CONFLICT_BADGE = "sketch-canvas-conflict-badge";
     SKETCH_CANVAS_CONFLICT_REMOVE = "sketch-canvas-conflict-remove";
+    SKETCH_CANVAS_CONFLICT_SUPPRESSED = "sketch-canvas-conflict-suppressed";
     SKETCH_CANVAS_UNIT_MM = "sketch-canvas-unit-mm";
     SKETCH_CANVAS_UNIT_DEG = "sketch-canvas-unit-deg";
     SKETCH_CANVAS_VALUE_UNRESOLVED = "sketch-canvas-value-unresolved";
@@ -38,9 +39,11 @@ define_ids! {
     SKETCH_CANVAS_MENU_MAKE_PARAMETER_BOUND = "sketch-canvas-menu-make-parameter-bound";
     SKETCH_CANVAS_MENU_CONVERT_REFERENCE = "sketch-canvas-menu-convert-reference";
     SKETCH_CANVAS_MENU_SUPPRESS = "sketch-canvas-menu-suppress";
+    SKETCH_CANVAS_MENU_UNSUPPRESS = "sketch-canvas-menu-unsuppress";
     SKETCH_CANVAS_MENU_SUPPRESS_WHY = "sketch-canvas-menu-suppress-why";
     SKETCH_CANVAS_MENU_SELECT_ENTITIES = "sketch-canvas-menu-select-entities";
     SKETCH_CANVAS_MENU_SHOW_CONFLICTS = "sketch-canvas-menu-show-conflicts";
+    SKETCH_CANVAS_MENU_SHOW_CONFLICTS_NONE = "sketch-canvas-menu-show-conflicts-none";
     SKETCH_CANVAS_MENU_DELETE = "sketch-canvas-menu-delete";
     SKETCH_CANVAS_KIND_COINCIDENT = "sketch-canvas-kind-coincident";
     SKETCH_CANVAS_KIND_POINT_ON_LINE = "sketch-canvas-kind-point-on-line";

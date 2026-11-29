@@ -31,6 +31,7 @@ fn solver_default_solves_anchored_horizontal_distance() {
     s.data.constraints.push(Constraint {
         id: ConstraintId::new(),
         kind: ConstraintKind::Fixed { point: p1 },
+        suppressed: false,
     });
     s.data.constraints.push(Constraint {
         id: ConstraintId::new(),
@@ -39,10 +40,12 @@ fn solver_default_solves_anchored_horizontal_distance() {
             p2,
             target: DimTarget::Literal(5.0),
         },
+        suppressed: false,
     });
     s.data.constraints.push(Constraint {
         id: ConstraintId::new(),
         kind: ConstraintKind::Horizontal { line },
+        suppressed: false,
     });
 
     let solver = common::solver();
@@ -84,6 +87,7 @@ fn solver_detects_over_constrained() {
     s.data.constraints.push(Constraint {
         id: ConstraintId::new(),
         kind: ConstraintKind::Fixed { point: p1 },
+        suppressed: false,
     });
     s.data.constraints.push(Constraint {
         id: ConstraintId::new(),
@@ -92,6 +96,7 @@ fn solver_detects_over_constrained() {
             p2,
             target: DimTarget::Literal(5.0),
         },
+        suppressed: false,
     });
     s.data.constraints.push(Constraint {
         id: ConstraintId::new(),
@@ -100,6 +105,7 @@ fn solver_detects_over_constrained() {
             p2,
             target: DimTarget::Literal(10.0),
         },
+        suppressed: false,
     });
 
     let solver = common::solver();
@@ -149,6 +155,7 @@ fn solver_custom_work_budget_and_iter_cap() {
     s.data.constraints.push(Constraint {
         id: ConstraintId::new(),
         kind: ConstraintKind::Fixed { point: p1 },
+        suppressed: false,
     });
     s.data.constraints.push(Constraint {
         id: ConstraintId::new(),
@@ -157,16 +164,19 @@ fn solver_custom_work_budget_and_iter_cap() {
             p2,
             target: DimTarget::Literal(5.0),
         },
+        suppressed: false,
     });
     s.data.constraints.push(Constraint {
         id: ConstraintId::new(),
         kind: ConstraintKind::Horizontal { line },
+        suppressed: false,
     });
 
     let solver = Solver {
         work_budget: signex_sketch::solver::lm::DEFAULT_WORK_BUDGET,
         max_iters: 100,
         tolerance: 1e-12,
+        ..Solver::default()
     };
     let out = solver.solve(&s.data, &empty_params()).unwrap();
     assert!(out.result.iterations <= 50);
@@ -183,6 +193,7 @@ fn solver_max_iters_field_is_honoured() {
     s.data.constraints.push(Constraint {
         id: ConstraintId::new(),
         kind: ConstraintKind::Fixed { point: p1 },
+        suppressed: false,
     });
     s.data.constraints.push(Constraint {
         id: ConstraintId::new(),
@@ -191,6 +202,7 @@ fn solver_max_iters_field_is_honoured() {
             p2,
             target: DimTarget::Literal(5.0),
         },
+        suppressed: false,
     });
 
     // 1 iteration is far too few for the 1→5 mm jump to satisfy
@@ -199,6 +211,7 @@ fn solver_max_iters_field_is_honoured() {
         work_budget: u64::MAX,
         max_iters: 1,
         tolerance: 1e-12,
+        ..Solver::default()
     };
     match solver.solve(&s.data, &empty_params()) {
         Ok(out) => panic!(
@@ -221,6 +234,7 @@ fn solver_tolerance_field_is_honoured() {
     s.data.constraints.push(Constraint {
         id: ConstraintId::new(),
         kind: ConstraintKind::Fixed { point: p1 },
+        suppressed: false,
     });
     s.data.constraints.push(Constraint {
         id: ConstraintId::new(),
@@ -229,6 +243,7 @@ fn solver_tolerance_field_is_honoured() {
             p2,
             target: DimTarget::Literal(5.0),
         },
+        suppressed: false,
     });
 
     // tolerance = 10 ⇒ tol² = 100 ⇒ initial residual (4 mm gap, residual
@@ -237,6 +252,7 @@ fn solver_tolerance_field_is_honoured() {
         work_budget: u64::MAX,
         max_iters: 100,
         tolerance: 10.0,
+        ..Solver::default()
     };
     let out_loose = solver_loose.solve(&s.data, &empty_params()).unwrap();
     assert_eq!(

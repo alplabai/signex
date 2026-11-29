@@ -54,6 +54,8 @@ pub(super) enum Segment {
     ViewAngle,
     /// A skipped library is still missing; a click reopens its dialog.
     LibraryMissing,
+    /// "N missing assets": image files the sheet's project cannot show.
+    AssetsMissing,
     Zoom,
     Panels,
 }
@@ -89,6 +91,9 @@ pub(super) fn segments(r: &Readout<'_>) -> Vec<Segment> {
     }
     if r.surface.missing_libraries > 0 {
         out.push(S::LibraryMissing);
+    }
+    if r.surface.missing_assets > 0 {
+        out.push(S::AssetsMissing);
     }
     if out.len() > before_zoom {
         out.push(S::Rule);
@@ -228,6 +233,12 @@ fn segment_view<'a>(
         .style(selection_pill(tokens))
         .on_press(StatusBarRequest::LibraryMissingChipClicked)
         .boxed(),
+        Segment::AssetsMissing => container(mono_message(
+            t!(i18n, ids::IMAGES_STATUS_MISSING, "count" => r.surface.missing_assets),
+            signex_widgets::theme_ext::warning_color(tokens),
+        ))
+        .padding([1.5, 6.0])
+        .boxed(),
         Segment::Zoom => mono_message(zoom_text(i18n, r.zoom), muted).boxed(),
         Segment::Panels => panels(tokens, i18n),
     })
@@ -324,10 +335,10 @@ fn layer_pill_view<'a>(
 ) -> Option<Element<'a, StatusBarRequest>> {
     let layer = r.surface.active_layer.clone()?;
     let r_tokens = resolve(tokens);
-    // The filled pill names the layer in its accent ink; the plain label in
+    // The filled pill names the layer in its `selected` ink; the plain label in
     // the text ink (mockup row 6).
     let name_ink = if layer.opens_list {
-        r_tokens.accent_soft_ink
+        r_tokens.selected_ink
     } else {
         ti(tokens.text)
     };
@@ -494,6 +505,8 @@ mod tests {
             board: Some(BoardReadout::default()),
             no_document: false,
             missing_libraries: 0,
+            missing_assets: 0,
+            focused_pin: None,
         }
     }
 
@@ -612,6 +625,33 @@ mod tests {
         }
     }
 
+    /// Mockup row 204: a sheet whose project misses image files counts them
+    /// in a warning pill; with none missing the bar has no pill.
+    #[test]
+    fn missing_image_assets_are_counted_on_the_bar() {
+        let i18n = I18n::en_us();
+        let tokens = signex_types::theme::theme_tokens(ThemeId::GraphiteLight);
+        let none = readout(None, SurfaceReadout::default());
+        assert!(!segments(&none).contains(&S::AssetsMissing));
+        let surface = SurfaceReadout {
+            missing_assets: 2,
+            ..SurfaceReadout::default()
+        };
+        let r = readout(None, surface);
+        assert!(segments(&r).contains(&S::AssetsMissing));
+        let texts = crate::layout_probe::lay_out_texts(
+            view(&r, &tokens, &i18n),
+            iced::Size::new(1440.0, 40.0),
+        );
+        assert!(
+            texts.iter().any(|t| t
+                .text
+                .replace(['\u{2068}', '\u{2069}'], "")
+                .contains("2 missing assets")),
+            "{texts:?}"
+        );
+    }
+
     /// Running work stays on the no-document bar: an import keeps its cancel.
     #[test]
     fn with_no_document_running_work_keeps_its_segments() {
@@ -670,14 +710,15 @@ mod tests {
     }
 
     /// Mockup rows 6 and 164: under Strip the active layer is a plain label
-    /// with no fill; the Dropdown pill keeps its accent-soft fill.
+    /// with no fill; the Dropdown pill keeps its `selected` fill (#3245),
+    /// never the copper wash.
     #[test]
     fn under_strip_the_active_layer_is_a_label_with_no_fill() {
         let i18n = I18n::en_us();
         let tokens = signex_types::theme::theme_tokens(ThemeId::GraphiteDark);
-        let accent_soft = resolve(&tokens).accent_soft.into_rgba8();
         let window = iced::Size::new(600.0, 40.0);
-        let has_fill = |opens_list: bool| {
+        let has_fill = |opens_list: bool, colour: iced::Color| {
+            let want = colour.into_rgba8();
             let mut surface = board_surface(&i18n);
             if let Some(layer) = surface.active_layer.as_mut() {
                 layer.opens_list = opens_list;
@@ -686,9 +727,20 @@ mod tests {
             let pill = layer_pill_view(&r, &tokens).expect("a board has a layer pill");
             crate::layout_probe::draw_pixels(pill, window)
                 .chunks_exact(4)
-                .any(|p| (0..3).all(|i| p[i].abs_diff(accent_soft[i]) <= 1))
+                .any(|p| (0..3).all(|i| p[i].abs_diff(want[i]) <= 1))
         };
-        assert!(!has_fill(false), "the Strip label paints the accent fill");
-        assert!(has_fill(true), "the Dropdown pill lost its accent fill");
+        let r = resolve(&tokens);
+        assert!(
+            !has_fill(false, r.selected),
+            "the Strip label paints a fill"
+        );
+        assert!(
+            has_fill(true, r.selected),
+            "the Dropdown pill lost its fill"
+        );
+        assert!(
+            !has_fill(true, r.accent_soft),
+            "the Dropdown pill is copper"
+        );
     }
 }

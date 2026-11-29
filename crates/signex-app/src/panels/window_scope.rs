@@ -231,6 +231,7 @@ impl PanelMsg {
             | Self::FpEditorSetBgaStartCol { .. }
             | Self::FpEditorDeleteArray { .. }
             | Self::FpEditorBeginRepickPolarCenter { .. }
+            | Self::FpEditorPatternKindPicked(..)
             | Self::FpEditorToggleArrayInstance { .. }
             | Self::FpEditorToggleSnapOption { .. }
             | Self::FpEditorSetSnapGridStep { .. }
@@ -346,6 +347,7 @@ impl PanelMsg {
             | Self::SymEditorCancelGraphicFillPicker { .. }
             | Self::SymEditorSetGraphicFill { .. }
             | Self::SymEditorClearGraphicFill { .. }
+            | Self::SymEditorSetGraphicNoFill { .. }
             | Self::SymEditorSetSymbolName { .. }
             | Self::SymEditorSetSymbolDesignator { .. }
             | Self::SymEditorSetSymbolComment { .. }
@@ -366,6 +368,8 @@ impl PanelMsg {
             | Self::SchLibraryDeleteSymbol { .. }
             | Self::SchLibraryDeleteConfirmed { .. }
             | Self::SchLibraryDeleteCancelled { .. }
+            | Self::SchLibraryDeleteRebind { .. }
+            | Self::SchLibraryDeleteShowAllRows { .. }
             | Self::UpdateDrawingEdit { .. }
             | Self::DrawingFieldTyping { .. }
             | Self::DrawingFieldLeft { .. }
@@ -407,7 +411,8 @@ impl PanelMsg {
             | Self::SymbolProps { .. }
             | Self::FpProperties { .. }
             | Self::FpSubform { .. }
-            | Self::SketchFix { .. } => true,
+            | Self::SketchFix { .. }
+            | Self::FpModel { .. } => true,
         }
     }
 }

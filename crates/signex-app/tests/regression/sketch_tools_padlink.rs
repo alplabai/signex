@@ -9,6 +9,9 @@ use signex_app::library::editor::footprint::driving_profile;
 use signex_app::library::editor::footprint::sketch_mode::mirror_card::{
     MirrorCard, MirrorCardMsg, MirrorObject,
 };
+use signex_app::library::editor::footprint::sketch_warning::{
+    DimensionTool, SketchWarning, ToolRefusal,
+};
 use signex_app::library::editor::footprint::{
     EditorMode, PadLinkMsg, PadLinkOffer, SketchTool, ToolPending,
 };
@@ -208,9 +211,12 @@ fn chamfer_refuses_an_unreadable_distance_and_changes_nothing() {
     assert_eq!(sketch(&app, &path).entities, before.entities);
     let warnings = &editor(&app, &path).state.solve_warnings;
     assert!(
-        warnings
-            .iter()
-            .any(|w| w.starts_with("Chamfer:") && w.contains("1,5")),
+        warnings.iter().any(|w| *w
+            == ToolRefusal::Dimension {
+                tool: DimensionTool::Chamfer,
+                value: "1,5".into(),
+            }
+            .into()),
         "{warnings:?}"
     );
 }
@@ -235,7 +241,18 @@ fn chamfer_longer_than_a_line_is_refused() {
             .state
             .solve_warnings
             .iter()
-            .any(|w| w.starts_with("Chamfer:"))
+            .any(|w| matches!(
+                w,
+                SketchWarning::Tool(
+                    ToolRefusal::ChamferMissed
+                        | ToolRefusal::ChamferSecondMissed
+                        | ToolRefusal::ChamferLineGone
+                        | ToolRefusal::ChamferNoSharedEndpoint
+                        | ToolRefusal::ChamferEndpointMissing
+                        | ToolRefusal::ChamferColinear
+                        | ToolRefusal::ChamferTooLong
+                )
+            ))
     );
 }
 
@@ -290,7 +307,16 @@ fn extend_with_nothing_ahead_warns_and_changes_nothing() {
             .state
             .solve_warnings
             .iter()
-            .any(|w| w.starts_with("Extend:"))
+            .any(|w| matches!(
+                w,
+                SketchWarning::Tool(
+                    ToolRefusal::ExtendMissed
+                        | ToolRefusal::ExtendLineGone
+                        | ToolRefusal::ExtendEndpointMissing
+                        | ToolRefusal::ExtendEndNotFree
+                        | ToolRefusal::ExtendNothingAhead
+                )
+            ))
     );
 }
 
@@ -312,6 +338,7 @@ fn linear_pattern_repeats_the_clicked_source_along_x() {
         count_expr,
         dx_expr,
         dy_expr,
+        depopulation: None,
     } = &arrays[0].kind
     else {
         panic!("a linear array: {:?}", arrays[0].kind);

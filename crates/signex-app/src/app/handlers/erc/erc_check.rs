@@ -85,6 +85,7 @@ impl Signex {
                 .map(|p| crate::app::saved_channel_naming::SavedChannelNaming::of(&p.data))
                 .unwrap_or_default(),
             fold: crate::app::state::project_case::fold_of(project),
+            images: self.erc_images(),
         };
         (inputs, notes)
     }

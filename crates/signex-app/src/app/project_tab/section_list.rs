@@ -11,6 +11,7 @@ use signex_widgets::{button, text};
 
 use super::look::{Glyph, ICON, field_label, glyph, mono_font, pill, ui_font};
 use super::table::{SP, TS};
+use super::version_control::Repository;
 use super::{ProjectSection, ProjectTabMsg, requirements};
 use crate::app::state::{LoadedProject, ProjectId};
 use crate::app::{Message, ProjectMsg, Signex};
@@ -41,6 +42,7 @@ pub(super) const GROUPS: [&[ProjectSection]; 3] = [
     &[
         ProjectSection::ErcAnnotation,
         ProjectSection::SchematicDefaults,
+        ProjectSection::Fonts,
         ProjectSection::Setup,
     ],
     &[ProjectSection::VersionControl, ProjectSection::Requirements],
@@ -60,8 +62,11 @@ pub(super) struct SectionFacts {
     pub variants: usize,
     pub libraries: usize,
     pub library_missing: bool,
-    pub commit_on_save: bool,
+    /// The project folder's repository as last probed.
+    pub repository: Repository,
     pub requirements_failed: usize,
+    /// Font families the project carries (#1178).
+    pub fonts: usize,
 }
 
 /// The status at the right of a section row.
@@ -70,7 +75,10 @@ pub(super) enum SectionBadge {
     Count(usize),
     /// A count with the error dot: a listed library is missing.
     CountWithDot(usize),
+    /// The project folder has a repository (green).
     On,
+    /// The project folder has none (neutral).
+    Off,
     Failed(usize),
 }
 
@@ -83,10 +91,17 @@ pub(super) fn section_badge(section: ProjectSection, facts: &SectionFacts) -> Op
             Some(SectionBadge::CountWithDot(facts.libraries))
         }
         ProjectSection::Libraries => Some(SectionBadge::Count(facts.libraries)),
-        ProjectSection::VersionControl if facts.commit_on_save => Some(SectionBadge::On),
+        // Mockup row 35: the repository state, not Commit every save. While
+        // the first probe is out, nothing is claimed.
+        ProjectSection::VersionControl => match facts.repository {
+            Repository::Present => Some(SectionBadge::On),
+            Repository::Absent => Some(SectionBadge::Off),
+            Repository::Unknown => None,
+        },
         ProjectSection::Requirements if facts.requirements_failed > 0 => {
             Some(SectionBadge::Failed(facts.requirements_failed))
         }
+        ProjectSection::Fonts if facts.fonts > 0 => Some(SectionBadge::Count(facts.fonts)),
         _ => None,
     }
 }
@@ -100,6 +115,7 @@ const fn section_glyph(section: ProjectSection) -> Glyph {
         ProjectSection::Libraries => Glyph::Library,
         ProjectSection::ErcAnnotation => Glyph::Shield,
         ProjectSection::SchematicDefaults => Glyph::Sliders,
+        ProjectSection::Fonts => Glyph::Font,
         ProjectSection::Setup => Glyph::Gear,
         ProjectSection::VersionControl => Glyph::Branch,
         ProjectSection::Requirements => Glyph::Target,
@@ -118,11 +134,12 @@ impl Signex {
                 .iter()
                 .any(|row| row.mount == super::libraries::LibraryMount::Missing),
             libraries: libraries.len(),
-            commit_on_save: project.data.enable_git,
+            repository: self.version_control_facts(project).repository,
             requirements_failed: requirements::failed_count(
                 &project.data.requirements,
                 tab.map(|tab| &tab.requirements),
             ),
+            fonts: project.data.project_fonts().map_or(0, |fonts| fonts.len()),
         }
     }
 }
@@ -130,7 +147,7 @@ impl Signex {
 /// The folder tile, the project's name and the folder that holds it.
 fn header<'a>(project: &LoadedProject, tokens: &ThemeTokens) -> Element<'a, Message> {
     let r = resolve(tokens);
-    let (soft, soft_ink, line_soft) = (r.accent_soft, r.accent_soft_ink, r.line_soft);
+    let (soft, soft_ink, line_soft) = (r.chip_neutral, r.chip_neutral_ink, r.line_soft);
     let tile = container(glyph(Glyph::Folder, ICON, soft_ink))
         .center_x(Length::Fixed(TILE))
         .center_y(Length::Fixed(TILE))
@@ -176,12 +193,24 @@ fn header<'a>(project: &LoadedProject, tokens: &ThemeTokens) -> Element<'a, Mess
         .boxed()
 }
 
-fn badge_view<'a>(badge: SectionBadge, i18n: &I18n, tokens: &ThemeTokens) -> Element<'a, Message> {
+/// A section's badge; `on_selected` inks a count for the selected row's fill.
+fn badge_view<'a>(
+    badge: SectionBadge,
+    i18n: &I18n,
+    tokens: &ThemeTokens,
+    on_selected: bool,
+) -> Element<'a, Message> {
+    let r = resolve(tokens);
+    let count_ink = if on_selected {
+        r.selected_ink_muted
+    } else {
+        r.ink3
+    };
     let count = |n: usize| {
         text(UserText::new(i18n.count(n as i64)))
             .size(TS.caption)
             .font(mono_font())
-            .color(resolve(tokens).ink3)
+            .color(count_ink)
     };
     match badge {
         SectionBadge::Count(n) => count(n).boxed(),
@@ -204,6 +233,12 @@ fn badge_view<'a>(badge: SectionBadge, i18n: &I18n, tokens: &ThemeTokens) -> Ele
                 .boxed()
         }
         SectionBadge::On => pill(t!(i18n, ids::DIALOG_RULES_ON), PillTone::Ok, None, tokens),
+        SectionBadge::Off => pill(
+            t!(i18n, ids::DIALOG_RULES_OFF),
+            PillTone::Neutral,
+            None,
+            tokens,
+        ),
         SectionBadge::Failed(n) => pill(
             t!(i18n, ids::REQUIREMENTS_FAILED_COUNT, "count" => n),
             PillTone::Err,
@@ -213,12 +248,12 @@ fn badge_view<'a>(badge: SectionBadge, i18n: &I18n, tokens: &ThemeTokens) -> Ele
     }
 }
 
-/// A row's fill: the soft accent when selected, else the hover overlay.
+/// A row's fill: `selected` when selected, else the hover overlay.
 fn entry_style(
     tokens: &ThemeTokens,
     is_selected: bool,
 ) -> impl Fn(&Theme, button::Status) -> button::Style + 'static {
-    let soft = resolve(tokens).accent_soft;
+    let soft = resolve(tokens).selected;
     let hover = overlay(tokens, Overlay::Hover);
     let pressed = overlay(tokens, Overlay::Pressed);
     move |_: &Theme, status: button::Status| button::Style {
@@ -249,7 +284,7 @@ fn entry<'a>(
 ) -> Element<'a, Message> {
     let is_selected = section == selected;
     let ink = if is_selected {
-        resolve(tokens).accent_soft_ink
+        resolve(tokens).selected_ink
     } else {
         ti(tokens.text_secondary)
     };
@@ -265,7 +300,7 @@ fn entry<'a>(
                 .boxed(),
         );
     if let Some(badge) = section_badge(section, facts) {
-        face = face.push(badge_view(badge, i18n, tokens));
+        face = face.push(badge_view(badge, i18n, tokens, is_selected));
     }
     let pressable = button(
         container(face)

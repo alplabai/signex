@@ -186,6 +186,7 @@ fn pads_mode_delete_of_an_array_source_drops_the_array_and_the_sketch_still_solv
             count_expr: "3".into(),
             dx_expr: "1mm".into(),
             dy_expr: "0mm".into(),
+            depopulation: None,
         },
         numbering: NumberingScheme::default(),
     });
@@ -448,6 +449,7 @@ fn mirror_delete_drops_constraints_on_owned_corners() {
             p1: corners[0],
             p2: corners[1],
         },
+        suppressed: false,
     });
 
     mirror_delete_pad_from_sketch(&pad, &mut fp);
@@ -974,6 +976,7 @@ fn mirror_delete_pad_drops_constraints_on_the_whole_entity_set() {
             p1: free,
             p2: anchor,
         },
+        suppressed: false,
     });
 
     mirror_delete_pad_from_sketch(&pad, &mut fp);

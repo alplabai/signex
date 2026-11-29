@@ -1,7 +1,7 @@
 //! `LibraryState` / `OpenLibrary` methods (open/close/refresh/reload).
 
 use super::*;
-use crate::app::{CaseFold, Document};
+use crate::app::CaseFold;
 
 /// Move one primitive listing onto its cache, keeping the previous
 /// contents when the adapter failed.
@@ -61,6 +61,7 @@ impl Default for LibraryState {
             set: LibrarySet::new(),
             open_libraries: Vec::new(),
             uncommitted: Default::default(),
+            row_drafts: HashMap::new(),
             editors: HashMap::new(),
             where_used: WhereUsedIndex::new(),
             picker: None,
@@ -89,6 +90,7 @@ impl Default for LibraryState {
             global_libraries: Vec::new(),
             stock_library: None,
             stock_library_root: None,
+            stock_expected: false,
             stock_editable: false,
             stock_copies_refused: Vec::new(),
             id_clash_notices: Vec::new(),
@@ -106,6 +108,7 @@ impl Default for LibraryState {
             closing: Default::default(),
             history_missing: Default::default(),
             unmounted: Vec::new(),
+            reopened: Vec::new(),
             clock: chrono::Utc::now(),
             refresh_generations: HashMap::new(),
             refresh_generation_counter: 0,
@@ -503,7 +506,7 @@ impl LibraryState {
         project_paths: &[PathBuf],
     ) -> Result<(), LibraryError> {
         if self.library_at(&root).is_some() {
-            self.cancel_pending_close(&root, "it was opened again");
+            self.note_reopened(&root);
             return Ok(());
         }
         let adapter = LocalGitAdapter::open(&root)?;
@@ -538,6 +541,7 @@ impl LibraryState {
             observed_stamp: None,
             dangling: Default::default(),
             pricing: Default::default(),
+            alternate_supply: Default::default(),
             own_edit_stamp: None,
             display: LibraryDisplaySettings::seeded(&self.new_library_defaults),
             provenance,
@@ -670,10 +674,10 @@ impl LibraryState {
         include: impl Fn(&EditorAddress) -> bool,
     ) -> Vec<EditorAddress> {
         let mut keys: Vec<EditorAddress> = self
-            .editors
-            .iter()
-            .filter(|(key, st)| Document::has_unsaved_input(*st) && include(key))
-            .map(|(key, _)| key.clone())
+            .row_drafts
+            .keys()
+            .filter(|key| self.row_has_unsaved_edits(key) && include(key))
+            .cloned()
             .collect();
         keys.sort_by(|a, b| {
             a.library_path
@@ -688,8 +692,8 @@ impl LibraryState {
     /// number and table, falling back to the raw address when the
     /// editor is already gone.
     pub fn editor_label(&self, address: &EditorAddress) -> String {
-        match self.editors.get(address) {
-            Some(st) => format!("{} ({})", st.row.internal_pn.as_str(), address.table),
+        match self.row_drafts.get(address) {
+            Some(draft) => format!("{} ({})", draft.row.internal_pn.as_str(), address.table),
             None => format!("{} ({})", address.row_id, address.table),
         }
     }
@@ -793,6 +797,9 @@ pub struct OpenLibrary {
     /// [`LibraryState::refresh_components`] read them. `view` reads this;
     /// it never asks the adapter.
     pub pricing: HashMap<Uuid, signex_library::RowPricing>,
+    /// What a distributor refresh fetched for each row's alternates, by
+    /// `row_id`, read with `pricing` (#3046). `view` reads this.
+    pub alternate_supply: HashMap<Uuid, signex_library::RowAlternateSupply>,
     /// The manifest's licence, source, converter and required libraries
     /// (#3112), read on mount.
     pub provenance: signex_library::LibraryProvenance,
@@ -883,6 +890,7 @@ impl OpenLibrary {
             tables,
             summaries,
             pricing,
+            alternate_supply,
             unreadable,
         } = super::table_scan::scan_tables(
             adapter,
@@ -908,6 +916,7 @@ impl OpenLibrary {
         self.tables = tables;
         self.dangling.unreadable_tables = unreadable;
         self.pricing = pricing;
+        self.alternate_supply = alternate_supply;
         self.cached_components = summaries;
         self.cached_classes = adapter.library_classes();
         self.observed_stamp = stamp;

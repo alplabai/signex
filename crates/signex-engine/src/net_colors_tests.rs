@@ -136,7 +136,7 @@ fn a_save_writes_the_colours_of_wires_the_sheet_holds_and_drops_the_rest() {
 #[test]
 fn a_read_only_sheet_refuses_a_colour() {
     let (mut sheet, wire) = sheet_with_wire();
-    sheet.unknown.newer_minor_source = Some("snxsch/1.7".into());
+    sheet.unknown.newer_minor_source = Some("snxsch/1.9".into());
     let mut engine = Engine::new(sheet).unwrap();
     let refused = engine.execute(Command::SetNetColors {
         colors: HashMap::from([(wire, red())]),

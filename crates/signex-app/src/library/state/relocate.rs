@@ -29,6 +29,20 @@ fn rebase_address(address: &mut EditorAddress, old: &Path, new: &Path) {
     address.library_path = rebased_or_same(&address.library_path, old, new);
 }
 
+/// `map` with every row address under `old` moved under `new`.
+fn rebase_keys<V>(
+    map: HashMap<EditorAddress, V>,
+    old: &Path,
+    new: &Path,
+) -> HashMap<EditorAddress, V> {
+    map.into_iter()
+        .map(|(mut key, value)| {
+            rebase_address(&mut key, old, new);
+            (key, value)
+        })
+        .collect()
+}
+
 fn rebase_key(key: &mut ComponentsPanelRowKey, old: &Path, new: &Path) {
     key.library_path = rebased_or_same(&key.library_path, old, new);
 }
@@ -39,6 +53,11 @@ fn rebase_picker_target(target: &mut PrimitivePickerTarget, old: &Path, new: &Pa
         | PrimitivePickerTarget::EditRowModal(address)
         | PrimitivePickerTarget::BrowserRow(address)
         | PrimitivePickerTarget::PreviewAlternate(address) => rebase_address(address, old, new),
+        PrimitivePickerTarget::BrowserRows { rows, .. } => {
+            for address in rows {
+                rebase_address(address, old, new);
+            }
+        }
         PrimitivePickerTarget::DesignPart { .. }
         | PrimitivePickerTarget::BoardFootprint { .. }
         | PrimitivePickerTarget::SketchParameters { .. } => {}
@@ -81,15 +100,9 @@ impl LibraryState {
         self.preview_generations.remove(&library_id);
         self.touch_data();
 
-        let editors = std::mem::take(&mut self.editors);
-        self.editors = editors
-            .into_iter()
-            .map(|(mut key, mut state)| {
-                rebase_address(&mut key, old, new);
-                state.library_path = rebased_or_same(&state.library_path, old, new);
-                (key, state)
-            })
-            .collect::<HashMap<_, _>>();
+        // A row's draft and its view move together.
+        self.row_drafts = rebase_keys(std::mem::take(&mut self.row_drafts), old, new);
+        self.editors = rebase_keys(std::mem::take(&mut self.editors), old, new);
 
         let browsers = std::mem::take(&mut self.library_browsers);
         self.library_browsers = browsers

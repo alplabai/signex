@@ -47,6 +47,9 @@ project-setup-help = The board rules and sheet defaults the project was created 
 project-setup-pcb-rules = PCB rules
 project-setup-schematic = Schematic
 project-setup-your-profiles = YOUR PROFILES
+# The Board rules preview under the PCB rules and Schematic cards (#2997).
+project-setup-preview = Board rules preview
+project-setup-preview-caption = tracks, via and stack-up
 
 # Row actions shared by the sections' tables.
 project-move-up = Move up
@@ -361,7 +364,7 @@ variant-manager-tab-kind = VAR
 variant-manager-settings = Settings...
 variant-manager-compare = Compare variants...
 variant-manager-open-bom = Open in BOM Studio
-# Tooltip of a top bar button whose surface is not built yet.
+# Tooltip of a not-fitted style card the drawing does not have yet.
 variant-manager-not-built = Not built yet
 # Compare variants (mockup row 59, view d): the button between the two
 # sides, its tooltip, a parameter other than the value, the line shown when
@@ -378,6 +381,34 @@ variant-manager-compare-footer =
        *[other] { $differences } differences
     } · parts { $from } → { $to }
 variant-manager-compare-close = Close
+# Settings... (mockup row 59, "Not-fitted parts on the canvas"): the
+# not-fitted style picker's heading, where it is opened from, the note under
+# its cards and its Close; each card's number, name and line, the NF mark of
+# the "Fitted, marked" preview, and the designator and value of the sample
+# part every preview draws. The drawing has one style today, Grey + cross;
+# the other cards carry the "Not built yet" tooltip.
+variant-manager-settings-heading = Not-fitted parts on the canvas
+variant-manager-settings-where = Variant Manager ▸ Settings...
+variant-manager-settings-note = Sheets and SVG and PDF export draw a part that is not fitted in the active variant as Grey + cross while Cross out not-fitted parts is on (Preferences ▸ Schematic ▸ Display). Choosing another style for the project is not built yet.
+variant-manager-settings-close = Close
+variant-manager-style-number = { $number }
+variant-manager-style-nf-mark = NF
+variant-manager-style-preview-designator = R5
+variant-manager-style-preview-value = 47k
+variant-manager-style-hidden = Hidden
+variant-manager-style-hidden-detail = Not drawn; wires end open
+variant-manager-style-greyed = Greyed
+variant-manager-style-greyed-detail = Drawn faint
+variant-manager-style-cross = Cross
+variant-manager-style-cross-detail = Normal, crossed out
+variant-manager-style-grey-cross = Grey + cross
+variant-manager-style-grey-cross-detail = Faint and crossed
+variant-manager-style-outline = Outline only
+variant-manager-style-outline-detail = Dashed box, no body
+variant-manager-style-marked = Fitted, marked
+variant-manager-style-marked-detail = Normal with an NF mark
+variant-manager-style-delta = Normal + Δ
+variant-manager-style-delta-detail = Normal look, Δ badge
 # Messages line when Open in BOM Studio finds no sheet of the project open.
 variant-manager-bom-no-sheet = Open a sheet of the project to open its BOM.
 variant-manager-duplicate = Duplicate
@@ -486,6 +517,12 @@ variant-edit-same-footprint-head = Same footprint
 variant-edit-same-footprint-detail = { $footprint } in Base and in { $variant }
 variant-edit-footprint-differs = Footprint differs
 variant-edit-footprint-differs-detail = { $theirs } vs { $ours }: the board changes in { $variant }
+# The compare strip's cell for a library alternate's stock and lifecycle
+# (#3046). $stock is a number of units or "—"; $lifecycle is Active, NRND,
+# EOL or Unknown.
+variant-edit-supply-head = Stock and lifecycle
+variant-edit-supply-stock = Stock { $stock }
+variant-edit-supply-lifecycle = Lifecycle { $lifecycle }
 variant-edit-gets = { $variant } gets
 variant-edit-gets-detail = MPN { $mpn } · value { $value } · footprint { $footprint }
 # The scope on a channel tab (mockup rows 208, 209); $first and $last are the
@@ -496,8 +533,15 @@ variant-edit-scope-all = All channels ({ $first } to { $last })
 variant-edit-foot-one-step = Apply is one undo step. Nothing is written until you save the project.
 variant-edit-foot-differs = Pins or footprint differ: check the wiring and the board after Apply.
 variant-edit-apply = Apply to { $variant }
-# Messages line after Apply.
+# Messages line after Apply (#3139): the part by its part number; without
+# one, by its value and its library row's internal number ($row), by the
+# row's number alone, or by its value alone; with none of them, as the
+# alternate part.
 variant-edit-alternate-done = { $part } uses { $mpn } in { $variant }.
+variant-edit-alternate-done-row = { $part } uses { $value } (row { $row }) in { $variant }.
+variant-edit-alternate-done-row-only = { $part } uses row { $row } in { $variant }.
+variant-edit-alternate-done-value = { $part } uses { $value } in { $variant }.
+variant-edit-alternate-done-unnamed = { $part } uses the alternate part in { $variant }.
 # The Edit value popover (mockup row 209).
 variant-edit-value-title = Edit value for this variant
 variant-edit-value-where = { $part } · { $variant }
@@ -533,6 +577,63 @@ project-parameter-unresolved = ?
 # The banner over the Project tab of a project written by a newer version
 # (#2904). $format is the format it was written in, such as "snxprj/1.2".
 project-read-only-banner = Read-only: this project was written by a newer { -brand-name } ({ $format }). Its changes cannot be saved in this build; edit it in that version.
+
+# Fonts section (#1178, mockup row 205): font files stored with the project.
+project-section-fonts = Fonts
+project-fonts-help = Font files stored with the project in assets/fonts/, so they travel with it to every machine that opens it.
+project-fonts-title = Project fonts
+project-fonts-summary = { $families ->
+    [one] 1 family
+   *[other] { $families } families
+} · { $files ->
+    [one] 1 font file
+   *[other] { $files } font files
+}
+project-fonts-add = Add font file...
+project-fonts-adding = Adding...
+project-fonts-empty = No fonts are stored with this project. Add a .ttf, .otf or .ttc file to keep a font that is not installed everywhere with the project.
+project-fonts-col-family = Family
+project-fonts-col-styles = Styles
+project-fonts-col-embedding = Embedding
+project-fonts-col-license = License
+# The file count under a family's name.
+project-fonts-files = { $count ->
+    [one] 1 file
+   *[other] { $count } files
+}
+project-fonts-no-style = Regular
+project-fonts-license-placeholder = SPDX id or license file
+project-fonts-license-missing = A license is not set for every font. Check that each font's license lets it travel with the project.
+project-fonts-remove = Remove from the project; the file stays in assets/fonts/
+# The OS/2 embedding permission a font file states.
+project-fonts-embedding-installable = Installable
+project-fonts-embedding-editable = Editable
+project-fonts-embedding-preview-and-print = Preview & print
+project-fonts-embedding-restricted = Restricted
+project-fonts-dialog-title = Add font file to the project
+project-fonts-filter = Font files
+# Messages lines of an add.
+project-fonts-added = Added { $file } to the project as { $families } ({ $embedding }), stored as { $path }.
+project-fonts-license-hint = { $file } names its license: { $license }
+project-fonts-refused = { $file } was not added to the project: { $why }
+# Why a font file or a font edit was refused; nothing was changed.
+project-fonts-not-a-font-file = { $file } is not a .ttf, .otf or .ttc font file
+project-fonts-too-large = { $file } is larger than { $mib } MiB, the most a project font may be
+project-fonts-unreadable-file = { $file } is not a font this build can read
+project-fonts-no-family = the font file names no font family
+project-fonts-restricted = { $family } does not allow embedding, so it is not copied into the project
+project-fonts-io = { $file } could not be read or copied: { $why }
+project-fonts-not-a-regular-file = { $file } is not a regular file
+# { $path } is where the font would be stored, inside the project folder.
+project-fonts-outside-project = { $path } leaves the project folder through a link, so the font is not copied
+project-fonts-list-unreadable = The project's font list could not be read. It is kept as it is and cannot be changed.
+project-fonts-no-such-family = The project has no font { $family }
+project-fonts-license-too-long = A license is at most { $max } characters
+project-fonts-bad-path = { $path } is not a file of the project's assets/fonts folder
+project-fonts-read-only = This project was written by a newer version and is read-only, so no font is added to it
+project-fonts-project-moving = The project folder is being moved or renamed; add the font once that has finished
+project-fonts-no-project = { $document } is not an open project or a document of one
+project-fonts-project-gone = The project is no longer open
 # Block diagram from the sheet hierarchy (#2968), said in Messages. $path is
 # the .snxblk file, $blocks and $connections what it holds, $changes how many
 # changes a regenerate found, $reason why nothing was done.
@@ -597,3 +698,10 @@ snippet-saved = Snippet { $name } saved to { $file }: { $items } objects
 snippet-not-written = Snippet { $name } could not be written to { $file }: { $why }
 # $what is the command's menu label, $why the reason.
 snippet-refused = { $what }: { $why }
+
+## Why `query_cross_references` (#1273) was refused.
+project-cross-refs-document = no sheet to read cross references from: { $reason }
+project-cross-refs-not-open = { $name } is not open; open it first (`open_document`)
+project-cross-refs-not-a-sheet = `query_cross_references` reads a schematic sheet; this document is not one
+project-cross-refs-no-index = the project's net index could not be built; see Messages
+project-cross-refs-index-failed = the project's net index could not be built: { $reason }

@@ -129,21 +129,18 @@ fn fixture(dir: &Path, kind: Kind, dirty: bool) -> (Signex, TabInfo) {
         }
         Kind::Row | Kind::HalfTypedRow => {
             let lib = dir.join("lib.snxlib");
-            let mut editor = ComponentPreviewState::from_row(
-                lib.clone(),
-                "parts".into(),
-                crate::library::component_preview::test_row(),
-            );
-            let row_id = signex_library::RowId(editor.row.row_id);
+            let mut editor =
+                ComponentPreviewState::from_row(crate::library::component_preview::test_row());
+            let row_id = signex_library::RowId(editor.draft.row.row_id);
             match (kind, dirty) {
                 (Kind::HalfTypedRow, true) => {
-                    editor.params_edit_buf.insert("v".into(), "1.".into());
+                    editor.gui.params_edit_buf.insert("v".into(), "1.".into());
                 }
-                (_, true) => editor.mark_dirty(),
+                (_, true) => editor.draft.mark_dirty(),
                 _ => {}
             }
             let address = EditorAddress::new(lib.clone(), "parts".into(), row_id);
-            app.library.editors.insert(address, editor);
+            app.library.open_row_editor(address, editor);
             tab(
                 &lib.join("parts.tsv#row"),
                 TabKind::ComponentEditor(ComponentEditorTab {

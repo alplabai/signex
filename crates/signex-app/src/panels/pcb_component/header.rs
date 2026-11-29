@@ -57,7 +57,7 @@ fn title<'a>(ctx: &'a PanelContext, facts: &'a PcbComponentFacts) -> Element<'a,
     };
     let pill = container(text(summary).size(TS.caption))
         .padding([0.0, SP.s])
-        .style(crate::styles::pill(tokens, PillTone::Accent));
+        .style(crate::styles::pill(tokens, PillTone::Neutral));
     let mut row = Row::<Element<'a, PanelMsg>>::new()
         .push_boxed(
             text(t!(i18n, ids::PCB_COMPONENT_TITLE))

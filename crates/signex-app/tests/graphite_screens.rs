@@ -332,11 +332,17 @@ fn screens() -> Vec<(&'static str, Build)> {
                 .library
                 .table_of_row(&fx.stock, row.row_id)
                 .ok_or("no table for the row")?;
-            let _ = app.update(Message::Library(LibraryMessage::BrowserSelectRow {
-                library_path: fx.stock.clone(),
-                table,
-                row_id: signex_library::RowId(row.row_id),
-            }));
+            // Settled: the selection starts the preview read and the
+            // Properties summary read; a dropped task leaves both on
+            // "Loading…" (#3006).
+            settle_support::settle(
+                app,
+                Message::Library(LibraryMessage::BrowserSelectRow {
+                    library_path: fx.stock.clone(),
+                    table,
+                    row_id: signex_library::RowId(row.row_id),
+                }),
+            );
             Ok(())
         }),
         ("component", |app, _, fx| {

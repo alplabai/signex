@@ -7,7 +7,7 @@
 use iced::widget::scrollable::{Direction, Scrollbar};
 use iced::widget::tooltip::Position;
 use iced::widget::{Column, Row, container, row, scrollable};
-use iced::{Background, Border, Element, Length, Theme, Widget as _};
+use iced::{Background, Border, Color, Element, Length, Theme, Widget as _};
 use signex_i18n::{MessageId, UserText, ids, t};
 use signex_types::pcb_stack::{StackLayer, StackLayerKind};
 use signex_widgets::dropdown_style::GraphiteDropdown as _;
@@ -17,7 +17,7 @@ use super::{
     KindChoice, LayerStackFacts, LayerStackMsg, SP, StackField, TS, copper_places, kind_label, msg,
     spans_at,
 };
-use crate::panels::graphite::{hint_tooltip, selection_fill};
+use crate::panels::graphite::{hint_tooltip, selected_row_fill, selected_row_inks};
 use crate::panels::pcb_primitive_properties::format_number;
 use crate::panels::{PanelContext, PanelMsg, form_look};
 use crate::styles::{ti, tokens::resolve};
@@ -141,27 +141,30 @@ fn layer_row<'a>(
         || t!(ctx.i18n, ids::PCB_STACK_NONE).into_string(),
         |place| place.to_string(),
     );
-    let number = button(
-        text(UserText::new(number))
-            .size(TS.dense)
-            .color(ti(ctx.tokens.text)),
-    )
-    .padding([SP.xs, SP.s])
-    .width(number_width())
-    .style(form_look::option_tile(selected))
-    .on_press(msg(LayerStackMsg::RowSelected {
-        board: facts.board.clone(),
-        row: index,
-    }));
+    // A selected row's # tile is on the `selected` fill: it takes the ink.
+    let number_ink = if selected {
+        selected_row_inks(&ctx.tokens).0
+    } else {
+        ti(ctx.tokens.text)
+    };
+    let number = button(text(UserText::new(number)).size(TS.dense).color(number_ink))
+        .padding([SP.xs, SP.s])
+        .width(number_width())
+        .style(form_look::option_tile(selected))
+        .on_press(msg(LayerStackMsg::RowSelected {
+            board: facts.board.clone(),
+            row: index,
+        }));
     let mut line: Row<Element<'a, PanelMsg>> =
         row![number].spacing(SP.xs).align_y(iced::Alignment::Center);
-    for (content, column) in cells(ctx, facts, index, place, layer)
+    let inks = Inks::of(ctx, selected);
+    for (content, column) in cells(ctx, facts, index, place, layer, inks)
         .into_iter()
         .zip(&COLUMNS)
     {
         line = line.push(cell(content, column.portion));
     }
-    let fill = selected.then(|| selection_fill(&ctx.tokens));
+    let fill = selected.then(|| selected_row_fill(&ctx.tokens));
     container(line)
         .width(Length::Fill)
         .style(move |_: &Theme| container::Style {
@@ -175,6 +178,35 @@ fn layer_row<'a>(
         .boxed()
 }
 
+/// The inks of a row's read-only cells: the `selected` inks on a selected
+/// row's fill (#3245), else the text, ink3 and ink4.
+#[derive(Clone, Copy)]
+struct Inks {
+    ink: Color,
+    quiet: Color,
+    faint: Color,
+}
+
+impl Inks {
+    fn of(ctx: &PanelContext, selected: bool) -> Self {
+        let r = resolve(&ctx.tokens);
+        if selected {
+            let (ink, muted) = selected_row_inks(&ctx.tokens);
+            Self {
+                ink,
+                quiet: muted,
+                faint: muted,
+            }
+        } else {
+            Self {
+                ink: ti(ctx.tokens.text),
+                quiet: r.ink3,
+                faint: r.ink4,
+            }
+        }
+    }
+}
+
 /// The cells of one row after its # tile, in [`COLUMNS`] order.
 fn cells<'a>(
     ctx: &'a PanelContext,
@@ -182,7 +214,9 @@ fn cells<'a>(
     index: usize,
     place: Option<usize>,
     layer: &'a StackLayer,
+    inks: Inks,
 ) -> [Element<'a, PanelMsg>; 11] {
+    let none = || dash(ctx, inks);
     let name = facts.names.get(index).cloned().unwrap_or_default();
     let thickness = facts.unit.show(layer.thickness_mm);
     let copper = layer.kind.is_copper();
@@ -198,23 +232,23 @@ fn cells<'a>(
             Some(format_number(layer.copper_weight_oz)),
         )
     } else {
-        dash(ctx)
+        none()
     };
     let insulator_field = |field_kind, number: f64| {
         if insulator {
             field(facts, index, field_kind, Some(format_number(number)))
         } else {
-            dash(ctx)
+            none()
         }
     };
     let dk = insulator_field(StackField::DielectricConstant, layer.dielectric_constant);
     let df = insulator_field(StackField::LossTangent, layer.loss_tangent);
     let used = facts.copper_use.get(index).and_then(Option::as_ref);
-    let items = used.map_or_else(|| dash(ctx), |u| value(ctx, u.items.to_string()));
-    let pairs = place.map_or_else(|| dash(ctx), |place| drill_pairs_cell(ctx, facts, place));
+    let items = used.map_or_else(none, |u| value(inks, u.items.to_string()));
+    let pairs = place.map_or_else(none, |place| drill_pairs_cell(ctx, facts, place, inks));
     [
         field(facts, index, StackField::Name, Some(name)),
-        kind_cell(ctx, facts, index, layer),
+        kind_cell(ctx, facts, index, layer, inks),
         field(
             facts,
             index,
@@ -225,9 +259,9 @@ fn cells<'a>(
         weight,
         dk,
         df,
-        net_cell(ctx, layer.kind, used.map(|u| u.nets.as_slice())),
+        net_cell(ctx, layer.kind, used.map(|u| u.nets.as_slice()), inks),
         // Cu %: copper coverage is not measured.
-        dash(ctx),
+        none(),
         items,
         pairs,
     ]
@@ -238,14 +272,15 @@ fn net_cell<'a>(
     ctx: &'a PanelContext,
     kind: StackLayerKind,
     nets: Option<&[String]>,
+    inks: Inks,
 ) -> Element<'a, PanelMsg> {
     match (kind, nets) {
         (StackLayerKind::Signal, _) => text(t!(ctx.i18n, ids::PCB_STACK_NET_SIGNAL))
             .size(TS.dense)
-            .color(resolve(&ctx.tokens).ink3)
+            .color(inks.quiet)
             .boxed(),
-        (StackLayerKind::Plane, Some(nets)) if !nets.is_empty() => value(ctx, nets.join(", ")),
-        _ => dash(ctx),
+        (StackLayerKind::Plane, Some(nets)) if !nets.is_empty() => value(inks, nets.join(", ")),
+        _ => dash(ctx, inks),
     }
 }
 
@@ -254,6 +289,7 @@ fn drill_pairs_cell<'a>(
     ctx: &'a PanelContext,
     facts: &LayerStackFacts,
     place: usize,
+    inks: Inks,
 ) -> Element<'a, PanelMsg> {
     let spans: Vec<String> = spans_at(&facts.drill_pairs, place)
         .into_iter()
@@ -262,24 +298,24 @@ fn drill_pairs_cell<'a>(
         })
         .collect();
     if spans.is_empty() {
-        return dash(ctx);
+        return dash(ctx, inks);
     }
-    value(ctx, spans.join(", "))
+    value(inks, spans.join(", "))
 }
 
 /// A cell read from the board, not typed.
-fn value<'a>(ctx: &'a PanelContext, shown: String) -> Element<'a, PanelMsg> {
+fn value<'a>(inks: Inks, shown: String) -> Element<'a, PanelMsg> {
     text(UserText::new(shown))
         .size(TS.dense)
-        .color(ti(ctx.tokens.text))
+        .color(inks.ink)
         .boxed()
 }
 
 /// A dash in a cell that does not apply.
-fn dash<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
+fn dash<'a>(ctx: &'a PanelContext, inks: Inks) -> Element<'a, PanelMsg> {
     text(t!(ctx.i18n, ids::PCB_STACK_NONE))
         .size(TS.dense)
-        .color(resolve(&ctx.tokens).ink4)
+        .color(inks.faint)
         .boxed()
 }
 
@@ -289,11 +325,12 @@ fn kind_cell<'a>(
     facts: &'a LayerStackFacts,
     index: usize,
     layer: &'a StackLayer,
+    inks: Inks,
 ) -> Element<'a, PanelMsg> {
     if !layer.kind.is_copper() {
         return text(kind_label(&ctx.i18n, layer.kind))
             .size(TS.dense)
-            .color(ti(ctx.tokens.text))
+            .color(inks.ink)
             .boxed();
     }
     let choice = |kind| KindChoice {

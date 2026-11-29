@@ -19,6 +19,8 @@ mod derivatives_tests;
 mod driven_tests;
 #[cfg(test)]
 mod shrink_tests;
+#[cfg(test)]
+mod suppressed_tests;
 
 use std::collections::HashMap;
 
@@ -62,6 +64,9 @@ pub struct Solver {
     /// `|r|² < tolerance²` declares convergence (the linear residual norm is
     /// compared against `tolerance`). Default 1e-12.
     pub tolerance: f64,
+    /// The host's clock for [`lm::SolveResult::elapsed_ms`] (#2431). Default
+    /// [`lm::NO_CLOCK`]: a host that shows the time passes its own.
+    pub clock: lm::Clock,
 }
 
 impl Default for Solver {
@@ -70,20 +75,31 @@ impl Default for Solver {
             work_budget: lm::DEFAULT_WORK_BUDGET,
             max_iters: 100,
             tolerance: 1e-12,
+            clock: lm::NO_CLOCK,
         }
     }
 }
 
-/// The warning a solve carries when the redundancy check did not fit the
-/// work budget and was skipped.
-pub const REDUNDANCY_SKIPPED: &str = "redundancy check skipped (budget)";
+/// An advisory note a solve carries: work it skipped while the solve itself
+/// succeeded. The app words it from its message catalog (#2571).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum SolveWarning {
+    /// The redundancy check did not fit the work budget and was skipped.
+    RedundancySkipped,
+}
+
+impl SolveWarning {
+    /// Every warning, for a caller that must word each one.
+    pub const ALL: [SolveWarning; 1] = [SolveWarning::RedundancySkipped];
+}
 
 /// What the redundancy pass found, run apart from the solve it belongs to.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct RedundancyReport {
     pub redundant_constraints: Vec<ConstraintId>,
-    /// [`REDUNDANCY_SKIPPED`] when the pass did not fit the budget.
-    pub warnings: Vec<String>,
+    /// [`SolveWarning::RedundancySkipped`] when the pass did not fit the
+    /// budget.
+    pub warnings: Vec<SolveWarning>,
 }
 
 /// Bundled output of a full [`Solver::solve`] call: the LM result,
@@ -102,7 +118,7 @@ pub struct FullSolveOutput {
     /// Advisory notes about work this solve skipped (for example the
     /// redundancy check, when its work would exceed the budget). The
     /// solve itself succeeded; the caller shows these to the user.
-    pub warnings: Vec<String>,
+    pub warnings: Vec<SolveWarning>,
     /// The redundancy pass was left out of this solve
     /// ([`Solver::solve_deferring_redundancy`]); `redundant_constraints`
     /// is empty until [`Solver::redundancy_report`] fills it in.
@@ -134,7 +150,14 @@ impl Solver {
         } else {
             solve_lm_keeping_state
         };
-        solve(sketch, params, meter, self.tolerance, self.max_iters)
+        solve(
+            sketch,
+            params,
+            meter,
+            self.tolerance,
+            self.max_iters,
+            self.clock,
+        )
     }
 
     /// A stalled first run is retried from a slightly moved start (a
@@ -161,6 +184,7 @@ impl Solver {
                     self.tolerance,
                     self.max_iters,
                     result,
+                    self.clock,
                 );
             }
             Err(retry) if retry.stalled => *retry,
@@ -376,10 +400,10 @@ fn redundancy_outcome(
     params: &ResolvedParams,
     violated: &[ConstraintId],
     meter: &mut WorkMeter,
-) -> (Vec<ConstraintId>, Vec<String>) {
+) -> (Vec<ConstraintId>, Vec<SolveWarning>) {
     match redundant_constraint_ids(sketch, state, index, params, violated, meter) {
         Ok(Some(ids)) => (ids, Vec::new()),
-        Ok(None) => (Vec::new(), vec![REDUNDANCY_SKIPPED.to_string()]),
+        Ok(None) => (Vec::new(), vec![SolveWarning::RedundancySkipped]),
         Err(e) => {
             tracing::warn!(
                 target: "signex::sketch",

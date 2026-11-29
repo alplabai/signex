@@ -110,7 +110,7 @@ fn a_symbol_and_a_row_are_both_listed_and_both_discarded() {
     };
     send(&mut f, open_row);
     let address = f.address(0);
-    f.app.library.editors.get_mut(&address).unwrap().dirty = true;
+    f.app.library.row_editor_mut(&address).unwrap().draft.dirty = true;
 
     request_close(&mut f);
     let confirm = f.app.library.close_library_confirm.as_ref().expect("asked");
@@ -122,7 +122,7 @@ fn a_symbol_and_a_row_are_both_listed_and_both_discarded() {
         LibraryMessage::CloseLibraryConfirm(CloseLibraryChoice::DiscardAll),
     );
     assert!(!f.app.document_state.is_document_dirty(&symbol));
-    assert!(f.app.library.editors.is_empty());
+    assert!(f.app.library.row_drafts.is_empty());
 }
 
 /// A second library mounted in a subfolder of the fixture's library folder
@@ -149,6 +149,7 @@ pub(super) fn mount_library_at(f: &mut Fixture, root: PathBuf) -> PathBuf {
         own_edit_stamp: None,
         display: LibraryDisplaySettings::default(),
         pricing: Default::default(),
+        alternate_supply: Default::default(),
         provenance: Default::default(),
     });
     root

@@ -4,8 +4,9 @@
 //! editor in [`crate::library::editor::standalone`], which re-uses
 //! [`canvas`] / [`layers`] / [`state`] verbatim.
 //!
-//! `body3d`, `preview3d`, and `step_attach` remain on disk for the
-//! eventual standalone Body 3D / STEP attach editor side-pane.
+//! `body3d` and `preview3d` remain on disk for the eventual standalone Body
+//! 3D side-pane. `step_attach` holds the STEP model flow that Tools ▸ Attach
+//! STEP Model… and the Properties panel's 3D model section drive (#3132).
 
 pub mod active_bar_dropdowns;
 pub mod align_modal;
@@ -45,6 +46,7 @@ mod sketch_redundancy_task_tests;
 pub mod sketch_solve_task;
 #[cfg(test)]
 mod sketch_solve_task_tests;
+pub mod sketch_warning;
 pub mod snap;
 pub mod snap_board;
 #[cfg(test)]
@@ -63,7 +65,7 @@ pub(crate) mod updates;
 // The footprint preview the rest of the app draws (component details and
 // the Properties footprint card), named here so callers outside the slice do
 // not reach into `canvas`.
-pub use canvas::PreviewFootprint;
+pub use canvas::{FootprintCanvas, FootprintCanvasState, PreviewFootprint};
 pub(crate) use canvas::{SketchInk, graphite_look_for};
 
 // What board sketch mode (#2234) hosts the sketch tool with: the tool and
@@ -72,7 +74,7 @@ pub use state::{BoardBackdrop, EditorMode, FpActiveBarMenu, SketchTool, ToolPend
 
 // What the app's Esc handling, placement pause and Custom Selection Filter
 // dialog name: the pad tool, the next-pad defaults and the filter kinds.
-pub use state::{NextPadDefaults, PadsTool, SelectionFilterKind};
+pub use state::{FootprintContextAction, NextPadDefaults, PadsTool, SelectionFilterKind};
 pub(crate) use updates::apply_footprint_primitive_edit;
 
 // What the footprint Properties panel, the Grid Properties dialog, the pad
@@ -95,8 +97,13 @@ pub use state::{
     SketchCanvasText, SketchOverlay, SnapOptions, SnappingMode, check_lines, check_lines_against,
     pad_field, pad_field_buffer_key, sketch_pad_field_buffer_key,
 };
-pub use state::{InstanceOverrides, PadAttribute, PadThermalField};
+pub use state::{InstanceOverrides, MoveByModal, PadAttribute, PadThermalField};
 pub(crate) use updates::hold_patterned_pad_edit;
+pub(crate) use updates::pattern_kind_picked;
+
+// What `footprint_move_pads` and `footprint_align_pads` (#3013) name.
+pub use state::AlignOp;
+pub(crate) use updates::pads_needed;
 
 #[cfg(test)]
 mod tests;

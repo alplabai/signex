@@ -157,6 +157,7 @@ pub(super) fn make_pad_from_profile(editor: &mut crate::app::FootprintDocument) 
     }
     use crate::library::editor::footprint::sketch_dispatch::apply_sketch_edit_with_warnings;
     use crate::library::editor::footprint::sketch_mode::SketchEdit;
+    use crate::library::editor::footprint::sketch_warning::ToolRefusal;
     use signex_sketch::attr::{
         CustomPadShape, PadAttr, PadKind, PadShape, PadSide, PasteAperturePattern,
     };
@@ -223,10 +224,10 @@ pub(super) fn make_pad_from_profile(editor: &mut crate::app::FootprintDocument) 
         match direct_line.or(incident_line).or(any_line) {
             Some(id) => id,
             None => {
-                editor.state.solve_warnings.push(
-                    "Make Pad from Profile: no Lines in the sketch — draw a closed shape first"
-                        .into(),
-                );
+                editor
+                    .state
+                    .solve_warnings
+                    .push(ToolRefusal::MakePadNoLines.into());
                 editor.canvas_cache.clear();
                 return;
             }
@@ -238,10 +239,10 @@ pub(super) fn make_pad_from_profile(editor: &mut crate::app::FootprintDocument) 
     let solve = match editor.state.last_solve.as_ref() {
         Some(s) => s,
         None => {
-            editor.state.solve_warnings.push(
-                "Make Pad from Profile: no solve has run yet — interact briefly to trigger a solve, then retry"
-                    .into(),
-            );
+            editor
+                .state
+                .solve_warnings
+                .push(ToolRefusal::MakePadNoSolve.into());
             editor.canvas_cache.clear();
             return;
         }
@@ -275,14 +276,15 @@ pub(super) fn make_pad_from_profile(editor: &mut crate::app::FootprintDocument) 
             editor
                 .state
                 .solve_warnings
-                .push("Make Pad from Profile: traced loop has fewer than 3 vertices".into());
+                .push(ToolRefusal::MakePadTooFewVertices.into());
             editor.canvas_cache.clear();
             return;
         }
         Err(e) => {
-            editor.state.solve_warnings.push(format!(
-                "Make Pad from Profile: loop walk failed ({e:?}) — the loop must be closed and non-branching"
-            ));
+            editor
+                .state
+                .solve_warnings
+                .push(ToolRefusal::MakePadWalkFailed(e).into());
             editor.canvas_cache.clear();
             return;
         }

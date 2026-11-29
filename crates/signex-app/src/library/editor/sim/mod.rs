@@ -24,7 +24,7 @@ use signex_widgets::theme_ext;
 use signex_widgets::{TextEditorPlaceholder, raw, text, text_input};
 
 use super::super::messages::{EditorMsg, LibraryMessage};
-use super::super::state::{ComponentPreviewState, EditorAddress};
+use super::super::state::{EditorAddress, RowEditor};
 use super::kit::{self, SP, TS};
 
 const SIM_KIND_OPTS: [SimKind; 4] = [
@@ -143,13 +143,13 @@ fn labelled<'a>(
 }
 
 pub fn view<'a>(
-    state: &'a ComponentPreviewState,
+    state: RowEditor<'a>,
     tokens: &'a ThemeTokens,
     i18n: &I18n,
     address: EditorAddress,
 ) -> Element<'a, LibraryMessage> {
     let model_heading = || t!(i18n, ids::EDITORS_COMPONENT_MODEL_HEADING);
-    let Some(sim) = state.sim.as_ref() else {
+    let Some(sim) = state.draft.sim.as_ref() else {
         // No model bound: a header and an empty state with the one action.
         let add = kit::primary_button(
             "Add SPICE model",
@@ -197,7 +197,7 @@ pub fn view<'a>(
         .boxed();
 
     // SPICE deck — multi-line text_editor backed by state.sim_body.
-    let deck: Element<'a, LibraryMessage> = if let Some(content) = state.sim_body.as_ref() {
+    let deck: Element<'a, LibraryMessage> = if let Some(content) = state.gui.sim_body.as_ref() {
         let deck_address = address.clone();
         text_editor(content)
             .placeholder_label(raw(".SUBCKT NAME 1 2 3 4\n  …\n.ENDS"))
@@ -234,7 +234,7 @@ pub fn view<'a>(
         tokens,
     );
 
-    let table: Element<'a, LibraryMessage> = match state.symbol.as_ref() {
+    let table: Element<'a, LibraryMessage> = match state.gui.symbol.as_ref() {
         Some(symbol) => view_pin_node_table(sim, &symbol.pins, tokens, i18n, &address),
         None => kit::empty_state(t!(i18n, SYMBOL_PENDING), None, tokens).boxed(),
     };
@@ -320,7 +320,7 @@ mod tests {
         ComponentClass, ComponentRow, DatasheetRef, InternalPn, LifecycleState, ManufacturerPart,
         ParamMap, PlmReserved, PrimitiveRef,
     };
-    use std::path::PathBuf;
+
     use uuid::Uuid;
 
     fn fixture_editor() -> ComponentPreviewState {
@@ -355,7 +355,7 @@ mod tests {
             content_hash: [0u8; 32],
             server_revision: None,
         };
-        ComponentPreviewState::from_row(PathBuf::from("/tmp/test.snxlib"), "generics".into(), row)
+        ComponentPreviewState::from_row(row)
     }
 
     fn apply(editor: &mut ComponentPreviewState, msg: EditorMsg) {
@@ -363,7 +363,7 @@ mod tests {
         // `apply_inline_edit` is `pub(crate)` so the unit tests in this
         // module can exercise the SimSet*/SimBodyAction handlers
         // without standing up the full Signex update tree.
-        crate::library::component_preview::apply_inline_edit(editor, msg);
+        crate::library::component_preview::apply_inline_edit(&mut editor.editor_mut(), msg);
     }
 
     /// One table line per pin, in symbol order; unnamed pins show a dash
@@ -383,7 +383,7 @@ mod tests {
             signex_library::SymbolPin::new("1", "IN"),
             signex_library::SymbolPin::new("2", ""),
         ];
-        let lines = pin_node_lines(e.sim.as_ref().unwrap(), &pins);
+        let lines = pin_node_lines(e.draft.sim.as_ref().unwrap(), &pins);
         assert_eq!(lines.len(), pins.len());
         assert_eq!(lines[0].name, "IN");
         assert_eq!(lines[0].node, "");
@@ -405,28 +405,31 @@ mod tests {
     #[test]
     fn sim_set_enabled_round_trip_clears_state() {
         let mut e = fixture_editor();
-        assert!(e.sim.is_none());
-        assert!(e.sim_body.is_none());
-        assert!(e.row.sim_ref.is_none());
+        assert!(e.draft.sim.is_none());
+        assert!(e.gui.sim_body.is_none());
+        assert!(e.draft.row.sim_ref.is_none());
 
         apply(&mut e, EditorMsg::SimSetEnabled(true));
-        assert!(e.sim.is_some(), "enable should construct a SimModel");
+        assert!(e.draft.sim.is_some(), "enable should construct a SimModel");
         assert!(
-            e.sim_body.is_some(),
+            e.gui.sim_body.is_some(),
             "enable should seed text_editor::Content"
         );
-        assert!(e.row.sim_ref.is_some(), "enable should bind sim_ref");
-        let bound_uuid = e.sim.as_ref().unwrap().uuid;
+        assert!(e.draft.row.sim_ref.is_some(), "enable should bind sim_ref");
+        let bound_uuid = e.draft.sim.as_ref().unwrap().uuid;
         assert_eq!(
-            e.row.sim_ref.unwrap().uuid,
+            e.draft.row.sim_ref.unwrap().uuid,
             bound_uuid,
             "sim_ref must point at the constructed SimModel"
         );
 
         apply(&mut e, EditorMsg::SimSetEnabled(false));
-        assert!(e.sim.is_none(), "disable should clear sim");
-        assert!(e.sim_body.is_none(), "disable should clear sim_body");
-        assert!(e.row.sim_ref.is_none(), "disable should clear sim_ref");
+        assert!(e.draft.sim.is_none(), "disable should clear sim");
+        assert!(e.gui.sim_body.is_none(), "disable should clear sim_body");
+        assert!(
+            e.draft.row.sim_ref.is_none(),
+            "disable should clear sim_ref"
+        );
     }
 
     /// Setting a pin-node mapping persists into `default_node_map`.
@@ -441,7 +444,7 @@ mod tests {
                 value: "VCC".to_string(),
             },
         );
-        let sim = e.sim.as_ref().unwrap();
+        let sim = e.draft.sim.as_ref().unwrap();
         assert_eq!(
             sim.default_node_map.get("1").map(String::as_str),
             Some("VCC")
@@ -461,7 +464,14 @@ mod tests {
                 value: "GND".to_string(),
             },
         );
-        assert!(e.sim.as_ref().unwrap().default_node_map.contains_key("2"));
+        assert!(
+            e.draft
+                .sim
+                .as_ref()
+                .unwrap()
+                .default_node_map
+                .contains_key("2")
+        );
         apply(
             &mut e,
             EditorMsg::SimSetPinNode {
@@ -470,7 +480,12 @@ mod tests {
             },
         );
         assert!(
-            !e.sim.as_ref().unwrap().default_node_map.contains_key("2"),
+            !e.draft
+                .sim
+                .as_ref()
+                .unwrap()
+                .default_node_map
+                .contains_key("2"),
             "empty value must remove the key"
         );
     }
@@ -496,7 +511,12 @@ mod tests {
             },
         );
         assert!(
-            !e.sim.as_ref().unwrap().default_node_map.contains_key("3"),
+            !e.draft
+                .sim
+                .as_ref()
+                .unwrap()
+                .default_node_map
+                .contains_key("3"),
             "whitespace-only value must remove the key"
         );
     }
@@ -508,7 +528,7 @@ mod tests {
         apply(&mut e, EditorMsg::SimSetEnabled(true));
         apply(&mut e, EditorMsg::SimSetKind(SimKind::Ngspice));
         apply(&mut e, EditorMsg::SimSetName("LM358".to_string()));
-        let sim = e.sim.as_ref().unwrap();
+        let sim = e.draft.sim.as_ref().unwrap();
         assert_eq!(sim.kind, SimKind::Ngspice);
         assert_eq!(sim.name, "LM358");
     }
@@ -519,9 +539,9 @@ mod tests {
     fn sim_set_enabled_true_is_idempotent_when_already_bound() {
         let mut e = fixture_editor();
         apply(&mut e, EditorMsg::SimSetEnabled(true));
-        let first_uuid = e.sim.as_ref().unwrap().uuid;
+        let first_uuid = e.draft.sim.as_ref().unwrap().uuid;
         apply(&mut e, EditorMsg::SimSetEnabled(true));
-        let second_uuid = e.sim.as_ref().unwrap().uuid;
+        let second_uuid = e.draft.sim.as_ref().unwrap().uuid;
         assert_eq!(first_uuid, second_uuid, "re-enabling must not re-construct");
     }
 }

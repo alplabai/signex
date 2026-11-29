@@ -85,9 +85,8 @@ impl Signex {
     ) -> Task<Message> {
         let Some(picked_for) = self
             .library
-            .editors
-            .get(address)
-            .and_then(|state| state.row.documents().into_iter().nth(index))
+            .row_editor(address)
+            .and_then(|state| state.draft.row.documents().into_iter().nth(index))
         else {
             return Task::none();
         };
@@ -121,13 +120,13 @@ impl Signex {
         address: &EditorAddress,
         index: usize,
     ) -> Task<Message> {
-        let Some(state) = self.library.editors.get(address) else {
+        let Some(state) = self.library.row_editor(address) else {
             return Task::none();
         };
-        let Some(doc) = state.row.documents().into_iter().nth(index) else {
+        let Some(doc) = state.draft.row.documents().into_iter().nth(index) else {
             return Task::none();
         };
-        let part = part_name(&state.row);
+        let part = part_name(&state.draft.row);
         if crate::library::editor::datasheet_picker::is_staged_only(state, &doc.source) {
             crate::diagnostics::log_warning(format!(
                 "Save {part} first: its datasheet PDF is not stored in the library yet."
@@ -179,20 +178,20 @@ impl Signex {
         &mut self,
         address: &EditorAddress,
     ) -> anyhow::Result<Task<Message>> {
-        let Some(state) = self.library.editors.get(address) else {
+        let Some(state) = self.library.row_editor(address) else {
             return Ok(Task::none());
         };
-        if state.binding_primitive {
+        if state.draft.binding_primitive {
             crate::diagnostics::log_info(
                 "Save was ignored: a primitive bind of this row is still being saved. Save again once it has finished.",
             );
             self.sync_diagnostics_panel_ctx();
             return Ok(Task::none());
         }
-        if state.saving_row.is_some() {
+        if state.draft.saving_row.is_some() {
             return Ok(Task::none());
         }
-        if state.staged_assets_in_use().is_empty() {
+        if state.draft.staged_assets_in_use().is_empty() {
             return self.start_plain_row_save(address, None);
         }
         self.start_staged_store(address, None)
@@ -208,13 +207,13 @@ impl Signex {
         address: &EditorAddress,
         batch: u64,
     ) -> anyhow::Result<Option<Task<Message>>> {
-        let Some(state) = self.library.editors.get(address) else {
+        let Some(state) = self.library.row_editor(address) else {
             return Ok(None);
         };
-        if state.saving_row.is_some() || state.binding_primitive {
+        if state.draft.saving_row.is_some() || state.draft.binding_primitive {
             anyhow::bail!("this row is still being saved; try again in a moment");
         }
-        if state.staged_assets_in_use().is_empty() {
+        if state.draft.staged_assets_in_use().is_empty() {
             return self.start_plain_row_save(address, Some(batch)).map(Some);
         }
         self.start_staged_store(address, Some(batch)).map(Some)
@@ -228,16 +227,16 @@ impl Signex {
         batch: Option<u64>,
     ) -> anyhow::Result<Task<Message>> {
         let generation = self.document_state.document_saves.mint_generation();
-        let Some(state) = self.library.editors.get_mut(address) else {
+        let Some(mut state) = self.library.row_editor_mut(address) else {
             return Ok(Task::none());
         };
         // A typed number still in its edit buffer is part of this save;
         // the copy saved is the row as it is now.
-        crate::library::component_preview::updates::flush_edit_buffers(state)
+        crate::library::component_preview::updates::flush_edit_buffers(&mut state)
             .map_err(anyhow::Error::msg)?;
-        state.begin_save();
-        state.saving_generation = generation;
-        state.saving_batch = None;
+        state.draft.begin_save();
+        state.draft.saving_generation = generation;
+        state.draft.saving_batch = None;
         self.begin_row_write(address, &[], batch)
     }
 
@@ -248,10 +247,10 @@ impl Signex {
         address: &EditorAddress,
         batch: Option<u64>,
     ) -> anyhow::Result<Task<Message>> {
-        let Some(state) = self.library.editors.get(address) else {
+        if !self.library.row_drafts.contains_key(address) {
             return Ok(Task::none());
-        };
-        let library_path = state.library_path.clone();
+        }
+        let library_path = address.library_path.clone();
         self.refuse_unstorable(&library_path)?;
         self.refuse_while_project_moves(&library_path, "save")?;
         // A rename or delete of the library would be raced by the PDF write
@@ -259,22 +258,26 @@ impl Signex {
         self.refuse_while_path_op(&library_path, "saved")?;
         // A typed number still in its edit buffer is part of this save;
         // the copy saved is the row as it is now.
-        let Some(state) = self.library.editors.get_mut(address) else {
+        let Some(mut state) = row_editor_mut(
+            &mut self.library.row_drafts,
+            &mut self.library.editors,
+            address,
+        ) else {
             return Ok(Task::none());
         };
-        crate::library::component_preview::updates::flush_edit_buffers(state)
+        crate::library::component_preview::updates::flush_edit_buffers(&mut state)
             .map_err(anyhow::Error::msg)?;
-        state.begin_save();
-        state.saving_batch = batch;
+        state.draft.begin_save();
+        state.draft.saving_batch = batch;
         let generation = self.document_state.document_saves.mint_generation();
-        state.saving_generation = generation;
+        state.draft.saving_generation = generation;
         if let Some(batch) = batch {
             // Settled by `preview_row_saved` or an early exit below.
             self.library
                 .batch_rows_in_flight
                 .insert(generation, (batch, address.clone()));
         }
-        let staged = state.staged_assets_in_use();
+        let staged = state.draft.staged_assets_in_use();
         let in_flight = self
             .document_state
             .document_saves
@@ -319,8 +322,8 @@ impl Signex {
         // editor now holds a different live row, or a newer save, so this
         // completion must not act on it. The written PDFs stay beside the
         // library, unreferenced.
-        let still_saving = self.library.editors.get(address).is_some_and(|state| {
-            state.saving_row.is_some() && state.saving_generation == generation
+        let still_saving = self.library.row_editor(address).is_some_and(|state| {
+            state.draft.saving_row.is_some() && state.draft.saving_generation == generation
         });
         if !still_saving {
             match result {
@@ -334,13 +337,12 @@ impl Signex {
         }
         let batch = self
             .library
-            .editors
-            .get_mut(address)
-            .and_then(|state| state.saving_batch.take());
+            .row_editor_mut(address)
+            .and_then(|state| state.draft.saving_batch.take());
         let stored = result
             .inspect_err(|_| {
-                if let Some(state) = self.library.editors.get_mut(address) {
-                    state.abort_save();
+                if let Some(state) = self.library.row_editor_mut(address) {
+                    state.draft.abort_save();
                 }
             })
             .map_err(anyhow::Error::msg);

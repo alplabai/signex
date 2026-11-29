@@ -243,6 +243,8 @@ fn footprint_msg_is_view_only(msg: &FootprintEditorMsg) -> bool {
             | F::SelectPad(_)
             | F::SelectPads(_)
             | F::SelectSilkF(_)
+            | F::SelectLayerGraphics(_)
+            | F::SelectBoxed { .. }
             | F::SetSelectionMode2d(_)
             | F::SelectAllOnLayer
             | F::LassoArm
@@ -323,7 +325,11 @@ fn writes_through_adapter(msg: &LibraryMessage) -> bool {
         | L::BrowserCellCommit { .. }
         | L::LibraryUpdatesApply
         | L::DocumentOptionsApply
-        | L::PrimitivePicker(PrimitivePickerMsg::Pick(_) | PrimitivePickerMsg::CopyConfirmed)
+        | L::PrimitivePicker(
+            PrimitivePickerMsg::Pick(_)
+            | PrimitivePickerMsg::CopyConfirmed
+            | PrimitivePickerMsg::SymbolVersionRead { .. },
+        )
         | L::CloseLibraryConfirm(_)
         | L::ComponentsPanelPromoteToGlobal(_)
         | L::BrowserCommitPending { .. }

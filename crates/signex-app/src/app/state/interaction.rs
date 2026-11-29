@@ -58,6 +58,8 @@ pub struct InteractionState {
     /// Arrange in Box armed on a board (#2409): the components it moves
     /// and the first corner once clicked.
     pub pcb_arrange_box: Option<crate::app::board_tools::ArrangeBox>,
+    /// A polygon room's corner handle being dragged (#2693).
+    pub pcb_room_corner_drag: Option<Box<crate::app::rooms::CornerDrag>>,
     /// The active board's ratsnest lines and the nets hidden from them.
     pub pcb_ratsnest: super::pcb_ratsnest::PcbRatsnest,
     /// The board check the Messages panel lists (#2222).
@@ -365,10 +367,10 @@ pub struct ClickedPin {
 }
 
 /// Canvases of the documents in the main window's unfocused tile panes
-/// (#2249), by tab path. The focused pane is the active tab and draws on the
-/// main canvases; see `handlers::document_tiling`.
+/// (#2249), one per pane (#3251). The focused pane is the active tab and
+/// draws on the main canvases; see `handlers::document_tiling`.
 #[derive(Default)]
 pub struct TilePaneCanvases {
-    pub schematic: std::collections::HashMap<std::path::PathBuf, CanvasSlot>,
-    pub board: std::collections::HashMap<std::path::PathBuf, PcbCanvas>,
+    pub schematic: super::PaneCanvases<CanvasSlot>,
+    pub board: super::PaneCanvases<PcbCanvas>,
 }

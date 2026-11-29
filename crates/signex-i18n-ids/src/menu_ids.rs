@@ -240,7 +240,9 @@ define_ids! {
         CTX_FP_ALIGN_VCENTER = "ctx-fp-align-vcenter";
         CTX_FP_DISTRIBUTE_V = "ctx-fp-distribute-v";
         CTX_FP_ALIGN_TO_GRID = "ctx-fp-align-to-grid";
+        CTX_SYMBOL_MOVE_SELECTION = "ctx-symbol-move-selection";
         CTX_SYMBOL_ROTATE_SELECTION = "ctx-symbol-rotate-selection";
+        CTX_SYMBOL_FLIP_SELECTION = "ctx-symbol-flip-selection";
         CTX_SYMBOL_ALIGN_TO_GRID = "ctx-symbol-align-to-grid";
         // in-variant-context-row
         CTX_IN_VARIANT = "ctx-in-variant";

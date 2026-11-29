@@ -85,6 +85,7 @@ define_ids! {
     EDITORS_FP_PROPS_MORE = "editors-fp-props-more";
     EDITORS_FP_PROPS_COUNT = "editors-fp-props-count";
     EDITORS_FP_PROPS_SECTION_PARAMETERS = "editors-fp-props-section-parameters";
+    EDITORS_FP_PROPS_SECTION_SUPPRESSED = "editors-fp-props-section-suppressed";
     EDITORS_FP_PROPS_PARAMETERS_NONE = "editors-fp-props-parameters-none";
     EDITORS_FP_PROPS_PARAMETER_PLACEHOLDER = "editors-fp-props-parameter-placeholder";
     EDITORS_FP_PROPS_SECTION_WARNINGS = "editors-fp-props-section-warnings";

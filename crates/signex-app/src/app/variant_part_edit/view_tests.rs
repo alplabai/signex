@@ -5,6 +5,7 @@
 //! popover's fields, parameter list and Reset to base.
 
 use iced::Size;
+use iced::Widget as _;
 use signex_types::theme::{ThemeId, theme_tokens};
 
 use super::VariantPartEditMsg;
@@ -277,4 +278,136 @@ fn the_compare_strip_names_the_pin_left_without_a_wire() {
         has(&shown, "3 pins vs 2: pin 3 (GND) has no wire"),
         "{shown:?}"
     );
+}
+
+/// #3046 (DECISIONS 2026-11-27): a library alternate's lifecycle column is
+/// its maker's lifecycle, its stock comes with the row, and an approval
+/// short of Approved moves beside its MPN.
+#[test]
+fn a_library_alternate_shows_its_stock_lifecycle_and_approval() {
+    use signex_library::{AlternateStatus, AlternateSupply, Fetched, ManufacturerLifecycle};
+    for theme in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
+        let (mut app, _id, _path, _dir) = app();
+        set_theme(&mut app, theme);
+        open(&mut app, VariantEditKind::Alternate);
+        let supply = |lifecycle| AlternateSupply {
+            manual_lifecycle: lifecycle,
+            fetched_stock: Some(Fetched {
+                value: 12_050,
+                distributor: "Mouser".into(),
+                fetched_at: chrono::Utc::now(),
+            }),
+            ..AlternateSupply::default()
+        };
+        let mut nrnd = alternate("C2012X5R1A226M125AB");
+        nrnd.stock = Some(12_050);
+        nrnd.status = super::candidates::CandidateStatus::Alternate(AlternateStatus::Conditional);
+        nrnd.supply = Some(supply(Some(ManufacturerLifecycle::Nrnd)));
+        let mut unknown = alternate("CL21A226MPQNNNE");
+        unknown.supply = Some(supply(None));
+        land(
+            &mut app,
+            Candidates {
+                library: Some("passives.snxlib".into()),
+                alternates: vec![nrnd, unknown],
+                ..Candidates::default()
+            },
+        );
+        send(&mut app, VariantPartEditMsg::CandidatePicked(0));
+        let shown = texts(&app);
+        for words in ["12050", "NRND", "Conditional", "Unknown"] {
+            assert!(has(&shown, words), "{theme:?}: {words} in {shown:?}");
+        }
+        // The compare strip's fourth cell (Caner, 2026-11-27).
+        for words in ["Stock and lifecycle", "Stock 12050", "Lifecycle NRND"] {
+            assert!(has(&shown, words), "{theme:?}: {words} in {shown:?}");
+        }
+        assert!(
+            !has(&shown, "Approved"),
+            "{theme:?}: an approved alternate shows no approval pill: {shown:?}"
+        );
+    }
+}
+
+/// #3138 (mockup row 208): a value or footprint too long for its column is
+/// cut with an ellipsis inside it, before the next column starts; the
+/// whole text shows in a tooltip; each caption sits over its column.
+#[test]
+fn a_long_cell_stays_inside_its_column_and_shows_whole_in_a_tooltip() {
+    use super::picker_parts::TS;
+    use crate::layout_probe::{natural, probe_points};
+    const VALUE: &str = "Polarised cap 22µ 10V X5R low ESR";
+    const FOOTPRINT: &str = "Chip-0805-Polarised-Long";
+    for theme in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
+        let (mut app, _id, _path, _dir) = app();
+        set_theme(&mut app, theme);
+        open(&mut app, VariantEditKind::Alternate);
+        let mut long = alternate("ERJ-3EKF3162V");
+        long.value = VALUE.into();
+        long.footprint = FOOTPRINT.into();
+        land(
+            &mut app,
+            Candidates {
+                alternates: vec![long],
+                ..Candidates::default()
+            },
+        );
+        let laid = lay_out_texts(card(&app), WINDOW);
+        // The captions over the list come after the Base card's facts.
+        let caption = |words: &str| {
+            laid.iter()
+                .rev()
+                .find(|t| plain(&t.text) == words)
+                .unwrap_or_else(|| panic!("{theme:?}: no caption {words}"))
+                .bounds
+        };
+        let cell = |words: &str| crate::layout_probe::find(&laid, words).bounds;
+        let (value, footprint) = (cell(VALUE), cell(FOOTPRINT));
+        let (value_head, footprint_head, stock_head) =
+            (caption("Value"), caption("Footprint"), caption("Stock"));
+        for (head, cell) in [(value_head, value), (footprint_head, footprint)] {
+            assert!(
+                (head.x - cell.x).abs() < 0.5,
+                "{theme:?}: {head:?} over {cell:?}"
+            );
+            assert!(
+                (head.width - cell.width).abs() < 0.5,
+                "{theme:?}: {head:?} {cell:?}"
+            );
+        }
+        assert!(
+            value.x + value.width < footprint_head.x,
+            "{theme:?}: {value:?}"
+        );
+        assert!(
+            footprint.x + footprint.width < stock_head.x,
+            "{theme:?}: {footprint:?}"
+        );
+        let mono = |words: &'static str| -> iced::Element<'static, Message> {
+            signex_widgets::text(signex_i18n::UserText::new(words.to_string()))
+                .size(TS.body)
+                .font(crate::library::picker::mono())
+                .boxed()
+        };
+        assert!(
+            natural(mono(VALUE), VALUE).width > value.width,
+            "{theme:?}: cut"
+        );
+        assert!(
+            natural(mono(FOOTPRINT), FOOTPRINT).width > footprint.width,
+            "{theme:?}: cut"
+        );
+        let centre = |at: iced::Rectangle| iced::Point::new(at.x + 4.0, at.center_y());
+        let probes = probe_points(card(&app), WINDOW, &[centre(value), centre(footprint)]);
+        assert!(
+            probes[0].tips.iter().any(|tip| tip == VALUE),
+            "{theme:?}: {:?}",
+            probes[0].tips
+        );
+        assert!(
+            probes[1].tips.iter().any(|tip| tip == FOOTPRINT),
+            "{theme:?}: {:?}",
+            probes[1].tips
+        );
+    }
 }

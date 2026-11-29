@@ -1,6 +1,5 @@
 //! The instances of one array as the footprint Properties pattern drawing
-//! shows them: the offset, number and dropped flag of each, from the same
-//! walk the bake runs ([`super::walk`]).
+//! shows them: the offset, number and dropped flag of each ([`super::walk`]).
 
 use std::collections::BTreeMap;
 
@@ -68,19 +67,20 @@ pub fn preview_array(
         .collect();
     let mut instances = Vec::new();
     let mut is_complete = true;
-    let mut collect = |instance: Instance, _: &EvalContext, _: &mut Vec<String>| {
-        match instance.offset_mm {
-            Some(offset_mm) => instances.push(InstancePreview {
-                i: instance.i,
-                j: instance.j,
-                offset_mm,
-                number: instance.number,
-                is_skipped: instance.is_skipped,
-            }),
-            None => is_complete = false,
-        }
-        Ok::<(), SketchError>(())
-    };
+    let mut collect =
+        |instance: Instance, _: &EvalContext, _: &mut Vec<crate::warning::BakeWarning>| {
+            match instance.offset_mm {
+                Some(offset_mm) => instances.push(InstancePreview {
+                    i: instance.i,
+                    j: instance.j,
+                    offset_mm,
+                    number: instance.number,
+                    is_skipped: instance.is_skipped,
+                }),
+                None => is_complete = false,
+            }
+            Ok::<(), SketchError>(())
+        };
     // The bake's warnings are not the preview's.
     let mut warnings = Vec::new();
     let walked = match &array.kind {
@@ -89,10 +89,12 @@ pub fn preview_array(
             count_expr,
             dx_expr,
             dy_expr,
+            depopulation,
         } => walk(*source, array, &params_ast, limit).linear(
             count_expr,
             dx_expr,
             dy_expr,
+            depopulation.as_ref(),
             &mut warnings,
             &mut collect,
         ),
@@ -151,6 +153,5 @@ fn walk<'a>(
         numbering: &array.numbering,
         params_ast,
         limit,
-        visit_skipped: true,
     }
 }

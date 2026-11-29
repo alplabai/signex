@@ -105,15 +105,15 @@ pub fn view<'a>(
     let drafts = confirm.dirty_editors.len() + confirm.dirty_paths.len();
     let (intro_title, intro_text) = intro_texts(i18n, &confirm.library_name, drafts);
 
-    // The drafts by internal part number, looked up in `state.editors` (keyed
-    // by `EditorAddress`) so the modal stays accurate while other editors
-    // open or close.
+    // The drafts by internal part number, looked up in `state.row_drafts`
+    // (keyed by `EditorAddress`) so the modal stays accurate while other
+    // editors open or close.
     let mut rows: Vec<Element<'_, LibraryMessage>> = Vec::new();
     for address in &confirm.dirty_editors {
         let label = state
-            .editors
+            .row_drafts
             .get(address)
-            .map(|st| st.row.internal_pn.as_str().to_string())
+            .map(|draft| draft.row.internal_pn.as_str().to_string())
             .unwrap_or_else(|| format!("({} / {})", address.table, address.row_id));
         let kind = t!(i18n, ids::LIBRARY_CLOSE_KIND_ROW, "table" => address.table.clone());
         rows.push(draft_row(label, kind, tokens));

@@ -28,6 +28,7 @@ fn file_with(kind: SymbolGraphicKind, body_style: u8) -> SymbolFile {
         fill: None,
         part_number: 1,
         body_style,
+        unfilled: false,
     });
     SymbolFile::from_symbol(s)
 }

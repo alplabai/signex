@@ -14,7 +14,10 @@ pub use document_save::{
     AtomicFileSink, DocumentSaveDone, DocumentSaveJob, DocumentSaves, DocumentSink, InFlight,
     SameFile, SaveBarrier, SaveOutcome, SharedBytes,
 };
-pub use primitive_save::{PrimitiveSaveDone, PrimitiveWritten, SaveAsOrigin, WrittenContainer};
+pub use primitive_save::{
+    PrimitiveConflict, PrimitiveSaveDone, PrimitiveSaveOutcome, PrimitiveWritten, SaveAsOrigin,
+    WrittenContainer,
+};
 pub use project_save::{LibraryCreated, ProjectSaveDone, ProjectWritePlan, run_project_write};
 pub use search_prefs::{
     SEARCH_PREFS_SAVE_DEBOUNCE, SearchPrefsChange, SearchPrefsMsg, SearchPrefsSync,

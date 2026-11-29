@@ -14,7 +14,7 @@ use signex_i18n::{Translatable, ids};
 use signex_types::block_diagram::{BlockDiagram, DiagramChange, LinkState, Regenerated};
 
 use crate::app::Signex;
-use crate::app::core::block_diagram_panes::{ResyncReview, UnlinkRow};
+use crate::app::block_diagram::{ResyncReview, UnlinkRow};
 
 /// What a Re-sync merges into its open diagram.
 #[derive(Debug, Clone)]

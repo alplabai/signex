@@ -22,6 +22,7 @@ fn page(dnp: bool) -> SheetSnapshot {
             width: 0.25,
             fill: FillType::None,
         },
+        authored_fill: None,
     });
     let mut schematic = SchematicSheet {
         paper_size: "A4".to_string(),
@@ -102,7 +103,7 @@ fn drawn_with(
                 commands.len(),
                 *style,
             )),
-            SvgElement::Text { .. } => None,
+            SvgElement::Text { .. } | SvgElement::Image { .. } => None,
         })
         .collect();
     let outline = paths

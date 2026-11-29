@@ -431,11 +431,11 @@ fn notice_choice_effects<'a>(
         crate::styles::tokens::resolve(tokens).ink4,
         crate::styles::ti(tokens.text_secondary),
     );
-    let pairs: Vec<(Localized, Localized)> =
-        crate::app::state::disk_changed_choices(notice.offers_save_as())
-            .into_iter()
-            .map(|(label, effect)| (t!(i18n, label), t!(i18n, effect)))
-            .collect();
+    let pairs: Vec<(Localized, Localized)> = notice
+        .disk_changed_choices()
+        .into_iter()
+        .map(|(label, effect)| (t!(i18n, label), t!(i18n, effect)))
+        .collect();
     // The choice column is as wide as its longest label.
     let family = signex_types::font::nonblank_family(&ctx.ui_font_name);
     let key_w = pairs
@@ -486,6 +486,16 @@ fn notice_choice_buttons<'a>(
                 t!(i18n, signex_i18n::command_ids::CMD_MENU_SAVE_PROJECT_AS),
                 DialogButtonKind::Primary,
                 Some(Message::from(requested)),
+                tokens,
+            )];
+        }
+        Some(NoticeAction::RemoveLibraryFromSignex { path }) => {
+            let confirmed =
+                crate::start_screen::StartScreenMsg::LibraryRemoveConfirmed(path.clone());
+            return vec![dialog_button(
+                t!(i18n, ids::START_LIBRARY_REMOVE),
+                DialogButtonKind::Danger,
+                Some(crate::start_screen::message(confirmed)),
                 tokens,
             )];
         }

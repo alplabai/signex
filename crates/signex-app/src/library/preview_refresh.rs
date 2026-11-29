@@ -136,16 +136,20 @@ impl LibraryState {
             .write_target_library(saved, fold)
             .map(|lib| (lib.library_id, lib.root.clone()))?;
         let mut items = Vec::new();
-        for (address, state) in &self.editors {
-            if state.symbol.is_some() && state.row.symbol_ref.library_id == saved_library {
+        for address in self.row_drafts.keys() {
+            let Some(state) = self.row_editor(address) else {
+                continue;
+            };
+            if state.gui.symbol.is_some() && state.draft.row.symbol_ref.library_id == saved_library
+            {
                 items.push(PreviewItem {
                     address: address.clone(),
-                    reference: state.row.symbol_ref,
+                    reference: state.draft.row.symbol_ref,
                     kind: ResolvedKind::Symbol,
                 });
             }
-            if state.footprint.is_some()
-                && let Some(reference) = state.row.footprint_ref
+            if state.gui.footprint.is_some()
+                && let Some(reference) = state.draft.row.footprint_ref
                 && reference.library_id == saved_library
             {
                 items.push(PreviewItem {
@@ -193,23 +197,24 @@ impl LibraryState {
             return;
         }
         for (item, answer) in readout.resolved {
-            let Some(state) = self.editors.get_mut(&item.address) else {
+            let Some(state) = self.row_editor_mut(&item.address) else {
                 continue;
             };
             match answer {
                 Resolved::Symbol(result)
-                    if state.symbol.is_some() && state.row.symbol_ref == item.reference =>
+                    if state.gui.symbol.is_some()
+                        && state.draft.row.symbol_ref == item.reference =>
                 {
                     if let Some(fresh) = reresolve(*result, item.kind, &item.reference) {
-                        state.symbol = fresh;
+                        state.gui.symbol = fresh;
                     }
                 }
                 Resolved::Footprint(result)
-                    if state.footprint.is_some()
-                        && state.row.footprint_ref == Some(item.reference) =>
+                    if state.gui.footprint.is_some()
+                        && state.draft.row.footprint_ref == Some(item.reference) =>
                 {
                     if let Some(fresh) = reresolve(*result, item.kind, &item.reference) {
-                        state.set_footprint(fresh);
+                        state.gui.set_footprint(fresh);
                     }
                 }
                 _ => {}
@@ -224,6 +229,14 @@ impl LibraryState {
         // The caller has just reloaded the primitive listings; caches built
         // from them (the browser's name search and sort) are now stale.
         self.touch_data();
+        // This path reloads listings without a snapshot, so the thumbnails
+        // are marked here (the async path marks them in `apply_snapshot`).
+        if let Some(id) = self
+            .write_target_library(saved, fold)
+            .map(|lib| lib.library_id)
+        {
+            self.components_panel.thumbs.mark_library_stale(id);
+        }
         if let Some(plan) = self.plan_preview_refresh(saved, fold) {
             self.apply_preview_readout(plan.read());
         }

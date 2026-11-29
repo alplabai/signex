@@ -54,10 +54,12 @@ fn canvas_for<'a>(doc: &'a FootprintDocument, cache: &'a canvas::Cache) -> Footp
         silk_f: &[],
         silk_b: &[],
         generated_silk: &[],
+        layer_graphics: &[],
         zoom_step: 1.1,
         trackpad_pan: false,
         wheel_mode: Default::default(),
         mirror_card: None,
+        body_3d: None,
     }
 }
 

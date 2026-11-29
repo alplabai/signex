@@ -554,13 +554,13 @@ fn small_button<'a>(
 }
 
 /// The ⋯ icon button: no frame at rest, the hover fill, and the
-/// accent-soft fill while its menu is open.
+/// `selected` fill while its menu is open.
 fn menu_button_style(
     tokens: &ThemeTokens,
     is_open: bool,
 ) -> impl Fn(&Theme, button::Status) -> button::Style + 'static {
     let r = resolve(tokens);
-    let (soft, soft_ink, ink3) = (r.accent_soft, r.accent_soft_ink, r.ink3);
+    let (soft, soft_ink, ink3) = (r.selected, r.selected_ink, r.ink3);
     let hover = overlay(tokens, Overlay::Hover);
     move |_: &Theme, status| {
         let hovered = matches!(status, button::Status::Hovered | button::Status::Pressed);

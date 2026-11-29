@@ -322,6 +322,7 @@ fn board_sketch(b: &mut Builder) -> BoardSketch {
         sketch.constraints.push(Constraint {
             id: ConstraintId(b.uuid()),
             kind: ConstraintKind::Fixed { point },
+            suppressed: false,
         });
     }
     let (x0, y0, x1, y1) = KEEPOUT;

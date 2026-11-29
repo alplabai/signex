@@ -247,4 +247,20 @@ define_ids! {
     PREFERENCES_GENERAL_INTRO = "preferences-general-intro";
     PREFERENCES_NET_HOVER_HELP_SUMMARY = "preferences-net-hover-help-summary";
     PREFERENCES_PROFILES_DELETE_ACTION = "preferences-profiles-delete-action";
+    PREFERENCES_GROUP_NOTEBOOK = "preferences-group-notebook";
+    PREFERENCES_GROUP_NOTEBOOK_HEADING = "preferences-group-notebook-heading";
+    PREFERENCES_PAGE_NOTEBOOK = "preferences-page-notebook";
+    PREFERENCES_SECTION_NOTEBOOK_RUNTIME = "preferences-section-notebook-runtime";
+    PREFERENCES_NOTEBOOK_RUNTIME = "preferences-notebook-runtime";
+    PREFERENCES_NOTEBOOK_RUNTIME_HELP = "preferences-notebook-runtime-help";
+    PREFERENCES_SECTION_NOTEBOOK_LIMITS = "preferences-section-notebook-limits";
+    PREFERENCES_NOTEBOOK_CELL_SECONDS = "preferences-notebook-cell-seconds";
+    PREFERENCES_NOTEBOOK_CELL_SECONDS_HELP = "preferences-notebook-cell-seconds-help";
+    PREFERENCES_NOTEBOOK_RUN_SECONDS = "preferences-notebook-run-seconds";
+    PREFERENCES_NOTEBOOK_SECONDS_VALUE = "preferences-notebook-seconds-value";
+    PREFERENCES_NOTEBOOK_AGENTS = "preferences-notebook-agents";
+    PREFERENCES_NOTEBOOK_AGENTS_HELP = "preferences-notebook-agents-help";
+    PREFERENCES_NOTEBOOK_FORGET_ANSWERS = "preferences-notebook-forget-answers";
+    PREFERENCES_NOTEBOOK_FORGET_ANSWERS_HELP = "preferences-notebook-forget-answers-help";
+    PREFERENCES_NOTEBOOK_FORGET_ANSWERS_ACTION = "preferences-notebook-forget-answers-action";
 }

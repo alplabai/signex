@@ -48,6 +48,7 @@ impl Signex {
             start: RowStart::Full(Box::new(written)),
             patch: None,
             assets: Vec::new(),
+            sim: None,
             message: "edit row",
         };
         row_edit_task(&mut self.library, library_path, kind, edit)

@@ -1,4 +1,4 @@
-//! Symbol editor — rotate / delete / pin-field transform update logic.
+//! Symbol editor — rotate / flip / delete / pin-field transform update logic.
 
 use super::{SymEditor, close_pickers, mark_dirty, push_undo, rotate_pivot_msg_to_state};
 use crate::library::messages::SymbolEditorMsg;
@@ -18,6 +18,22 @@ pub(super) fn apply_symbol_transform(editor: &mut SymEditor, msg: SymbolEditorMs
                 selected,
                 clockwise,
                 pivot_mode,
+            );
+            if *editor.primitive() != before {
+                editor.commit_history(snapshot);
+                mark_dirty(editor);
+            }
+        }
+        // Flip Selection (#2602): one undo step, none when nothing turned.
+        SymbolEditorMsg::FlipSelected => {
+            let snapshot = editor.snapshot();
+            let before = editor.primitive().clone();
+            let selected = editor.gui.selected.clone();
+            let view = editor.view();
+            crate::library::editor::symbol::state::flip_selected_horizontal(
+                editor.primitive_mut(),
+                &selected,
+                view,
             );
             if *editor.primitive() != before {
                 editor.commit_history(snapshot);
@@ -80,17 +96,27 @@ pub(super) fn apply_symbol_transform(editor: &mut SymEditor, msg: SymbolEditorMs
         // Only a pin that exists records a step: a stale index must not
         // push an empty undo entry that evicts real history.
         SymbolEditorMsg::SetPinNumber { idx, number } if idx < editor.primitive().pins.len() => {
-            push_undo(editor);
-            editor.primitive_mut().pins[idx].number = number;
-            editor.mark_dirty();
+            set_pin_text(editor, |pins| pins[idx].number = number);
         }
         SymbolEditorMsg::SetPinName { idx, name } if idx < editor.primitive().pins.len() => {
-            push_undo(editor);
-            editor.primitive_mut().pins[idx].name = name;
-            editor.mark_dirty();
+            set_pin_text(editor, |pins| pins[idx].name = name);
         }
         _ => {}
     }
+}
+
+/// Write a pin's text as one undo step, unless it holds a character a save
+/// would refuse (#3129): then nothing changes and the editor says why.
+fn set_pin_text(editor: &mut SymEditor, write: impl FnOnce(&mut [signex_library::SymbolPin])) {
+    let mut after = editor.primitive().clone();
+    write(after.pins.as_mut_slice());
+    if let Some(refusal) = super::new_unstorable_pin_text(editor.primitive(), &after) {
+        super::refuse_pin_text(editor, refusal);
+        return;
+    }
+    push_undo(editor);
+    *editor.primitive_mut() = after;
+    editor.mark_dirty();
 }
 
 #[cfg(test)]
@@ -142,6 +168,7 @@ mod tests {
             stroke_width: 0.15,
             fill: Some([220, 60, 60, 255]),
             part_number: 0,
+            unfilled: false,
         });
         let file = SymbolFile::from_symbol(sym);
         let mut editor = SymbolDocument::new(PathBuf::from("t.snxsym"), file);

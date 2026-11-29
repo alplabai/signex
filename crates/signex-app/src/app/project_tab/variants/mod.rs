@@ -1,13 +1,14 @@
 //! The Variant Manager (#1690, #1293, mockup row 32), a document tab of its
 //! project (`tab`): a top bar (active variant, parts filter, Only rows that
-//! differ, Compare variants and Open in BOM Studio), the variant list with
-//! the selected variant's actions, a summary card per variant, the parts by
-//! variants matrix, read off the UI thread from the project's sheets (or the
-//! comparison of two variants in their place), and the selected cell's part
-//! on the right. The project's variant settings are laid over the read as it
-//! is shown, so an edit shows at once. Every edit is one step of the General
-//! history; a refused one shows its reason and changes nothing. See
-//! `docs/PROJECT_TAB.md`, "Variants".
+//! differ, Settings, Compare variants and Open in BOM Studio), the variant
+//! list with the selected variant's actions, a summary card per variant, the
+//! parts by variants matrix, read off the UI thread from the project's sheets
+//! (or the not-fitted style picker or the comparison of two variants in
+//! their place), and the selected cell's part on the right. The project's
+//! variant settings are laid over the read as it is shown, so an edit shows
+//! at once. Every edit is one step of the General history; a refused one
+//! shows its reason and changes nothing. See `docs/PROJECT_TAB.md`,
+//! "Variants".
 
 mod actions;
 mod alternate;
@@ -41,11 +42,16 @@ mod matrix;
 mod part_commands;
 #[cfg(test)]
 mod part_commands_tests;
+mod parts_read_error;
 mod read;
+mod settings;
+#[cfg(test)]
+mod settings_tests;
 mod summary;
 mod tab;
 #[cfg(test)]
 mod tests;
+mod view_state;
 
 use manager::VariantCell;
 pub use manager::VariantManagerMsg;
@@ -53,8 +59,8 @@ pub(crate) use part_commands::{
     alternate_parameters, project_duplicate_variant, project_set_variant_alternate,
     project_set_variant_fit, project_set_variant_override, variant_parameters_command,
 };
-
-use crate::app::core::parts_read_error::PartsReadError;
+pub(super) use parts_read_error::PartsReadError;
+pub use view_state::VariantManagerUi;
 
 use iced::font::Weight;
 use iced::widget::{Column, column, container, row, svg};
@@ -357,8 +363,12 @@ fn frame<'a>(
 }
 
 /// The centre: the summary cards over the matrix, or where the read stands;
-/// the comparison of two variants in their place while it is open.
+/// the not-fitted style picker or the comparison of two variants in their
+/// place while it is open.
 fn main<'a>(m: &Manager<'_>) -> Element<'a, Message> {
+    if m.tab.is_some_and(|tab| tab.variant_manager.settings) {
+        return settings::view(m);
+    }
     if let Some(sides) = m.tab.and_then(|tab| tab.variant_manager.compare.as_ref()) {
         return compare::view(m, sides);
     }

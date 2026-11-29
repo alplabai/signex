@@ -16,6 +16,9 @@ mod container_save;
 mod footprint_preset_tests;
 #[cfg(test)]
 mod nested_owner_tests;
+mod primitive_conflict;
+#[cfg(test)]
+mod primitive_conflict_tests;
 mod primitive_save;
 #[cfg(test)]
 mod primitive_save_fold_tests;
@@ -26,6 +29,8 @@ mod primitive_save_refresh_tests;
 #[cfg(test)]
 mod primitive_save_tests;
 mod primitive_write;
+#[cfg(test)]
+mod symbol_repair_save_tests;
 
 impl Signex {
     /// Open a `.snxsym` or `.snxfpt` as a main-window document tab.
@@ -201,7 +206,7 @@ impl Signex {
                         path,
                     );
                 }
-                match self.save_primitive_tab_at(&path) {
+                match self.save_primitive_tab_explicitly(&path) {
                     Ok(task) => task,
                     Err(e) => {
                         self.report_save_failure("Save failed", &e);
@@ -265,7 +270,14 @@ impl Signex {
         // Symbol-only mutations.
         let replay_probe = self.probe_symbol_edit(&path, &msg);
         if let Some(editor) = self.document_state.symbol_editors.get_mut(&path) {
-            crate::library::editor::symbol::updates::apply_symbol_primitive_edit(editor, msg);
+            let move_by_was_open = editor.gui.move_by.is_some();
+            crate::library::editor::symbol::apply_symbol_primitive_edit(editor, msg);
+            // The Move Selection By dialog opens with its X field focused.
+            let focus = if !move_by_was_open && editor.gui.move_by.is_some() {
+                crate::library::editor::symbol::move_by_modal::focus_x_field()
+            } else {
+                Task::none()
+            };
             // v0.20 — primitive editor edits (designator/size/etc, and
             // critically `placement_paused`) need the panel context
             // rebuilt so the right-dock view reads the new value next
@@ -274,7 +286,7 @@ impl Signex {
             // changes (Pad form vs no Pad form) silently miss.
             self.refresh_panel_ctx();
             self.finish_editor_edit(&path, replay_probe);
-            return Task::none();
+            return focus;
         }
 
         tracing::warn!(
@@ -319,6 +331,13 @@ impl Signex {
         if on_board {
             return self.apply_board_sketch_edit(msg);
         }
+        // The STEP model flow needs the file dialog, a read and the catalog.
+        let msg = match msg {
+            FootprintEditorMsg::StepModel(step) => {
+                return self.handle_footprint_step_model(path, step);
+            }
+            other => other,
+        };
         // v0.26-E — clipboard ops need both `pad_clipboard` and the
         // editor mutable simultaneously, so split-borrow at the call
         // site instead of routing through `apply_footprint_primitive_edit`.

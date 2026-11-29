@@ -11,7 +11,7 @@ use signex_types::schematic::InstancePath;
 use uuid::Uuid;
 
 use super::{PowerPageWords, ProblemWords, budget_table, power_tree_table};
-use crate::app::core::block_diagram_panes::PowerTreeRead;
+use crate::app::core::power_tree_read::PowerTreeRead;
 
 fn part(designator: &str, pins_on: &[&str], fields: &[(&str, &str)]) -> PowerPart {
     PowerPart {

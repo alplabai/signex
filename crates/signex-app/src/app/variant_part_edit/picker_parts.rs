@@ -1,12 +1,13 @@
 //! The parts of the Alternate part picker (mockup row 208): the Base part
 //! card, a candidate row, a status pill and the compare strip. Pure views.
 
+use iced::widget::text::{Ellipsis, Wrapping};
 use iced::widget::{Column, Row, Space, column, container, row};
 use iced::{Alignment, Background, Border, Color, Element, Length, Theme, Widget as _};
 use signex_i18n::{I18n, Localized, MessageId, UserText, ids, t};
-use signex_library::{AlternateStatus, LifecycleState};
+use signex_library::{AlternateStatus, AlternateSupply, LifecycleState};
 use signex_types::theme::ThemeTokens;
-use signex_widgets::{button, text};
+use signex_widgets::{Label, button, text};
 
 use super::VariantPartEditMsg;
 use super::candidates::{
@@ -15,6 +16,7 @@ use super::candidates::{
 use super::state::EditedPart;
 use super::wiring::{PinProblem, pin_problem};
 use crate::app::Message;
+use crate::library::alternate_supply_words::{SupplyValue, lifecycle_words, source_line};
 use crate::library::picker::mono;
 use crate::styles::tokens::resolve;
 use crate::styles::{PillTone, Radii, Spacing, TypeScale, medium_font, pill, pill_colors, ti};
@@ -22,9 +24,22 @@ use crate::styles::{PillTone, Radii, Spacing, TypeScale, medium_font, pill, pill
 pub(super) const TS: TypeScale = TypeScale::DEFAULT;
 pub(super) const SP: Spacing = Spacing::DEFAULT;
 
-/// Widths of the candidate columns, in `body`-size characters: MPN,
-/// Manufacturer, Value, Footprint, Stock and Lifecycle.
-const COLUMN_EMS: [f32; 6] = [15.0, 13.0, 8.0, 9.0, 5.0, 7.0];
+/// The candidate columns (mockup row 208): MPN and Manufacturer share what
+/// is left 6:5; Value, Footprint, Stock and Lifecycle are fixed, in
+/// `body`-size characters. The header and every row use the same widths
+/// and the same `SP.m` gap, so a caption sits over its column.
+const SHARED_PORTIONS: [u16; 2] = [6, 5];
+const FIXED_EMS: [f32; 4] = [8.5, 7.5, 5.5, 8.0];
+/// The Stock column, which reads right-aligned (mockup row 208).
+const STOCK: usize = 4;
+
+/// The width of candidate column `at`.
+fn column_width(at: usize) -> Length {
+    match at {
+        0 | 1 => Length::FillPortion(SHARED_PORTIONS[at]),
+        _ => Length::Fixed(TS.body * FIXED_EMS[at - 2]),
+    }
+}
 
 /// A row height, in `body`-size characters.
 const ROW_EMS: f32 = 2.2;
@@ -34,7 +49,7 @@ fn words<'a>(label: Localized, size: f32, ink: Color) -> Element<'a, Message> {
     text(label)
         .size(size)
         .color(ink)
-        .wrapping(iced::widget::text::Wrapping::None)
+        .wrapping(Wrapping::None)
         .boxed()
 }
 
@@ -44,23 +59,14 @@ fn data<'a>(value: &str, ink: Color) -> Element<'a, Message> {
         .size(TS.body)
         .font(mono())
         .color(ink)
-        .wrapping(iced::widget::text::Wrapping::None)
-        .boxed()
-}
-
-/// User data in the UI face.
-fn plain<'a>(value: &str, ink: Color) -> Element<'a, Message> {
-    text(UserText::new(value.to_string()))
-        .size(TS.body)
-        .color(ink)
-        .wrapping(iced::widget::text::Wrapping::None)
+        .wrapping(Wrapping::None)
         .boxed()
 }
 
 /// `content` with `tip` in the shared tooltip card above it.
 pub(super) fn with_tip<'a>(
     content: Element<'a, Message>,
-    tip: Localized,
+    tip: impl Into<Label<'a>>,
     tokens: &ThemeTokens,
 ) -> Element<'a, Message> {
     let tip = container(text(tip).size(TS.caption).color(ti(tokens.text)))
@@ -77,7 +83,12 @@ pub(super) fn status_pill<'a>(
     tone: PillTone,
     tokens: &ThemeTokens,
 ) -> Element<'a, Message> {
-    container(text(label).size(TS.caption).font(medium_font()))
+    let label = text(label)
+        .size(TS.caption)
+        .font(medium_font())
+        .wrapping(Wrapping::None)
+        .ellipsis(Ellipsis::End);
+    container(label)
         .padding([0.0, SP.s])
         .style(pill(tokens, tone))
         .boxed()
@@ -189,9 +200,10 @@ pub(super) fn head_row<'a>(i18n: &I18n, tokens: &ThemeTokens) -> Element<'a, Mes
         ids::VARIANT_EDIT_FACT_STOCK,
         ids::VARIANT_EDIT_FACT_LIFECYCLE,
     ];
-    let mut line: Row<Element<'a, Message>> = Row::new().align_y(Alignment::Center);
-    for (head, ems) in heads.into_iter().zip(COLUMN_EMS) {
-        line = line.push(cell(words(t!(i18n, head), TS.caption, ink), ems));
+    let mut line = table_line();
+    for (at, head) in heads.into_iter().enumerate() {
+        let caption = one_line(text(t!(i18n, head)).size(TS.caption).color(ink), at);
+        line = line.push(cell(caption.boxed(), at));
     }
     container(line)
         .padding([SP.xs, SP.m])
@@ -199,11 +211,53 @@ pub(super) fn head_row<'a>(i18n: &I18n, tokens: &ThemeTokens) -> Element<'a, Mes
         .boxed()
 }
 
-fn cell<'a>(face: Element<'a, Message>, ems: f32) -> Element<'a, Message> {
-    container(face)
-        .width(Length::Fixed(TS.body * ems))
-        .clip(true)
-        .boxed()
+/// A row of candidate cells, the columns `SP.m` apart.
+fn table_line<'a>() -> Row<Element<'a, Message>> {
+    Row::new()
+        .spacing(SP.m)
+        .width(Length::Fill)
+        .align_y(Alignment::Center)
+}
+
+/// Column `at` holding `face`; nothing draws past its edge.
+fn cell<'a>(face: Element<'a, Message>, at: usize) -> Element<'a, Message> {
+    container(face).width(column_width(at)).clip(true).boxed()
+}
+
+/// `face` on one line filling column `at`, cut with an ellipsis at its edge;
+/// Stock reads right-aligned.
+fn one_line<'a>(face: iced::widget::Text<'a>, at: usize) -> iced::widget::Text<'a> {
+    let face = face
+        .wrapping(Wrapping::None)
+        .ellipsis(Ellipsis::End)
+        .width(Length::Fill);
+    if at == STOCK {
+        face.align_x(iced::alignment::Horizontal::Right)
+    } else {
+        face
+    }
+}
+
+/// User data in column `at`, cut with an ellipsis, the whole of it in a
+/// tooltip (mockup row 208), in the mono face when `is_mono`.
+fn cut<'a>(
+    value: &str,
+    is_mono: bool,
+    ink: Color,
+    at: usize,
+    tokens: &ThemeTokens,
+) -> Element<'a, Message> {
+    let mut face = text(UserText::new(value.to_string()))
+        .size(TS.body)
+        .color(ink);
+    if is_mono {
+        face = face.font(mono());
+    }
+    let face = one_line(face, at).boxed();
+    if value.is_empty() {
+        return face;
+    }
+    with_tip(face, UserText::new(value.to_string()), tokens)
 }
 
 /// A group heading in the list.
@@ -230,11 +284,37 @@ pub(super) fn candidate_row<'a>(
     i18n: &I18n,
     tokens: &ThemeTokens,
 ) -> Element<'a, Message> {
-    let ink = ti(tokens.text);
-    let warn = ti(tokens.warning);
-    let mut mpn: Row<Element<'a, Message>> = row![data(&candidate.mpn, ink)]
+    // The picked candidate is on the `selected` fill: its text takes the
+    // ink, and the footprint warning stays a warning where it reads at 4.5:1.
+    let r = crate::styles::tokens::resolve(tokens);
+    let (ink, warn) = if is_picked {
+        (
+            r.selected_ink,
+            crate::styles::tokens::status_on_selected(
+                ti(tokens.warning),
+                tokens,
+                crate::styles::tokens::MIN_TEXT_CONTRAST,
+            ),
+        )
+    } else {
+        (ti(tokens.text), ti(tokens.warning))
+    };
+    let mut mpn: Row<Element<'a, Message>> = row![cut(&candidate.mpn, true, ink, 0, tokens)]
         .spacing(SP.xs)
         .align_y(Alignment::Center);
+    // A library alternate's lifecycle column is its maker's lifecycle
+    // (#3046), so an approval short of Approved moves beside its MPN.
+    if candidate.supply.is_some()
+        && matches!(
+            candidate.status,
+            CandidateStatus::Alternate(
+                AlternateStatus::Conditional | AlternateStatus::Disqualified
+            )
+        )
+    {
+        let (approval, tone) = status_words(candidate.status);
+        mpn = mpn.push(status_pill(t!(i18n, approval), tone, tokens));
+    }
     if let Some(variant) = used_in {
         let tip = t!(i18n, ids::VARIANT_EDIT_USED_IN_TIP, "variant" => variant, "part" => part);
         let used = status_pill(
@@ -250,20 +330,51 @@ pub(super) fn candidate_row<'a>(
         } else {
             warn
         };
-    let stock = match candidate.stock {
-        Some(stock) => data(&stock.to_string(), ink),
-        None => words(t!(i18n, ids::VARIANT_EDIT_STOCK_UNKNOWN), TS.body, ink),
+    let (stock, stock_text): (iced::widget::Text<'a>, Label<'a>) = match candidate.stock {
+        Some(stock) => {
+            let stock = UserText::new(stock.to_string());
+            let face = text(stock.clone()).size(TS.body).font(mono());
+            (face, stock.into())
+        }
+        None => {
+            let unknown = t!(i18n, ids::VARIANT_EDIT_STOCK_UNKNOWN);
+            (text(unknown.clone()).size(TS.body), unknown.into())
+        }
     };
-    let (status, tone) = status_words(candidate.status);
-    let line = row![
-        cell(mpn.boxed(), COLUMN_EMS[0]),
-        cell(plain(&candidate.manufacturer, ink), COLUMN_EMS[1]),
-        cell(data(&candidate.value, ink), COLUMN_EMS[2]),
-        cell(data(&candidate.footprint, footprint_ink), COLUMN_EMS[3]),
-        cell(stock, COLUMN_EMS[4]),
-        cell(status_pill(t!(i18n, status), tone, tokens), COLUMN_EMS[5]),
-    ]
-    .align_y(Alignment::Center);
+    let stock = one_line(stock.color(ink), STOCK).boxed();
+    // A library alternate's stock and lifecycle tooltips say where the
+    // value comes from; any other cell's tooltip is its whole text.
+    let (stock, lifecycle) = match &candidate.supply {
+        Some(supply) => {
+            let (label, tone) = lifecycle_words(supply.lifecycle());
+            (
+                with_tip(stock, source_line(supply, SupplyValue::Stock, i18n), tokens),
+                with_tip(
+                    status_pill(t!(i18n, label), tone, tokens),
+                    source_line(supply, SupplyValue::Lifecycle, i18n),
+                    tokens,
+                ),
+            )
+        }
+        None => {
+            let (status, tone) = status_words(candidate.status);
+            let status = t!(i18n, status);
+            (
+                with_tip(stock, stock_text, tokens),
+                with_tip(status_pill(status.clone(), tone, tokens), status, tokens),
+            )
+        }
+    };
+    let line = table_line()
+        .push(cell(mpn.boxed(), 0))
+        .push(cell(cut(&candidate.manufacturer, false, ink, 1, tokens), 1))
+        .push(cell(cut(&candidate.value, true, ink, 2, tokens), 2))
+        .push(cell(
+            cut(&candidate.footprint, true, footprint_ink, 3, tokens),
+            3,
+        ))
+        .push(cell(stock, STOCK))
+        .push(cell(lifecycle, 5));
     button(
         container(line)
             .height(Length::Fixed(TS.body * ROW_EMS))
@@ -415,10 +526,64 @@ pub(super) fn compare_strip<'a>(
         PillTone::Neutral,
         tokens,
     );
-    row![pins, footprint, gets]
+    let mut strip = row![pins, footprint, gets]
         .spacing(SP.s)
-        .width(Length::Fill)
-        .boxed()
+        .width(Length::Fill);
+    if let Some(supply) = &candidate.supply {
+        strip = strip.push(supply_cell(candidate, supply, i18n, tokens));
+    }
+    strip.boxed()
+}
+
+/// The compare strip's fourth cell for a library alternate (#3046): its
+/// stock and lifecycle, toned by the lifecycle, each line with the
+/// tooltip of the candidate row saying where the value comes from.
+fn supply_cell<'a>(
+    candidate: &Candidate,
+    supply: &AlternateSupply,
+    i18n: &I18n,
+    tokens: &ThemeTokens,
+) -> Element<'a, Message> {
+    let line = |label: Localized| -> Element<'a, Message> {
+        text(label)
+            .size(TS.caption)
+            .color(ti(tokens.text_secondary))
+            .boxed()
+    };
+    let stock = match candidate.stock {
+        Some(stock) => t!(i18n, ids::VARIANT_EDIT_SUPPLY_STOCK, "stock" => stock.to_string()),
+        None => t!(
+            i18n,
+            ids::VARIANT_EDIT_SUPPLY_STOCK,
+            "stock" => t!(i18n, ids::VARIANT_EDIT_STOCK_UNKNOWN).into_string()
+        ),
+    };
+    let (lifecycle, tone) = lifecycle_words(supply.lifecycle());
+    let lifecycle = t!(
+        i18n,
+        ids::VARIANT_EDIT_SUPPLY_LIFECYCLE,
+        "lifecycle" => t!(i18n, lifecycle).into_string()
+    );
+    let detail = column![
+        with_tip(
+            line(stock),
+            source_line(supply, SupplyValue::Stock, i18n),
+            tokens
+        ),
+        with_tip(
+            line(lifecycle),
+            source_line(supply, SupplyValue::Lifecycle, i18n),
+            tokens
+        ),
+    ]
+    .spacing(SP.xs / 2.0)
+    .boxed();
+    compare_cell(
+        t!(i18n, ids::VARIANT_EDIT_SUPPLY_HEAD),
+        detail,
+        tone,
+        tokens,
+    )
 }
 
 /// Whether the compare strip warns for `candidate`: its pins or footprint

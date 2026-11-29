@@ -17,6 +17,7 @@ mod export;
 mod fields;
 mod io;
 mod on_demand;
+mod panes;
 mod power;
 mod query;
 mod refusal;
@@ -63,15 +64,26 @@ pub(crate) use commands::{
     block_port_remove, block_remove, block_set, block_ungroup, block_unlink, new_block_diagram,
     save_by_command, step_by_command,
 };
-// The state is core-bound (ADR-0006), so it lives in the application core.
-use crate::app::core::block_diagram_editor as state;
+/// The tab's state in one place. The diagram, its history, the export
+/// vocabulary and the power tree read are core-bound (ADR-0006) and live in
+/// the application core;
+/// what the tab shows of a diagram is adapter state (`view_state.rs`,
+/// `panes.rs`), held by `DocumentViewState::block_diagrams`.
+mod state {
+    pub use super::panes::{DiagramView, ExportDraft, ExportKind, ResyncReview, UnlinkRow};
+    pub use super::view_state::{BlockDiagramViewState, Camera, DiagramTool, PropertyField};
+    pub use crate::app::core::block_diagram_editor::{
+        BlockDiagramEditor, BlockDiagrams, DiagramItem, has_item,
+    };
+    pub use crate::app::core::block_diagram_export_vocab::{ExportPage, ExportPaper};
+    pub use crate::app::core::power_tree_read::PowerTreeRead;
+}
 pub use io::{DiagramFile, FileFailure};
 pub use state::{
-    BlockDiagramEditor, BlockDiagrams, Camera, DiagramItem, DiagramTool, DiagramView, ExportKind,
-    ExportPage, ExportPaper, PropertyField, ResyncReview,
+    BlockDiagramEditor, BlockDiagramViewState, BlockDiagrams, Camera, DiagramItem, DiagramTool,
+    DiagramView, ExportKind, ExportPage, ExportPaper, PropertyField, ResyncReview, UnlinkRow,
 };
 pub use sync_status::{SyncFound, SyncState, SyncStatus};
-pub use view_state::BlockDiagramViewState;
 
 /// Whether `link` is a ground connection, which Show GND hides: a power
 /// connection whose label, or the net it was made from, is a ground.

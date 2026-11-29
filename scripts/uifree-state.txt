@@ -37,6 +37,19 @@ struct crates/signex-app/src/app/documents.rs SymbolDocument
 struct crates/signex-app/src/app/symbol_history.rs SymbolHistorySnapshot
 struct crates/signex-app/src/app/documents.rs FootprintDocument
 struct crates/signex-app/src/app/documents.rs FootprintHistorySnapshot
+# The component row draft (slice 4a, R1/R2b): the core half of a Component
+# Preview, held in LibraryState::row_drafts beside its GUI half
+# (RowEditorView, in LibraryState::editors, not scanned). The row, its
+# undo history, dirty flag, staged PDFs, SPICE model and save bookkeeping.
+# Written by the inline edits (library/component_preview/updates/mod.rs),
+# the save (app/dispatch/library/datasheet_save.rs) and the reload
+# (library/preview_reads.rs); read by the unsaved-work gate
+# (library/state/row_editor.rs, row_has_unsaved_edits) and autosave
+# (app/handlers/autosave.rs).
+# Classification step 1: a second driver needs these values to get the same
+# row, history and saved state. RowHistory is its undo line of whole rows.
+struct crates/signex-app/src/library/state/row_draft.rs RowDraft
+struct crates/signex-app/src/library/state/preview_history.rs RowHistory
 # Dirty state, and the disk facts a document's dirty and changed-on-disk
 # answers rest on.
 struct crates/signex-app/src/app/core/dirty_documents.rs DirtyDocuments
@@ -90,11 +103,17 @@ struct crates/signex-app/src/app/state/mod.rs MovedProjectDir
 # board DRC, the profile file writes waiting their turn, and from UiState the
 # ERC/profile/machine/io fields plus the listed extras (`pin_matrix_overrides`,
 # ERC configuration persisted beside `erc_severity_override`). Every new
-# `erc_*`, `profile_*` or `machine_*` field of UiState is scanned; the
-# exclusions are GUI state: the waiver being typed, the dialog flag, the
-# diagnostics cursor and the Preferences profile manager (selection, name
-# input, confirmations). `pending_profile_update` is an "Update from profile"
-# confirmation waiting on the person, so it stays out.
+# `erc_*`, `profile_*` or `machine_*` field of UiState is scanned. Each `!`
+# below is a scan boundary, not a waiver: the field is GUI state, not
+# core-bound data. They are the waiver being typed, the dialog flag, the
+# diagnostics cursor, the ERC rule list filter and the Preferences profile
+# manager (selection, name input, confirmations). The rule list filter is the
+# text the person types to narrow the list: written only by
+# app/dispatch/overlay.rs (RulesChangedOnlyToggled, RuleFilterChanged), read
+# only by app/view/dialogs/erc/mod.rs (the rule_editor call); no ERC run,
+# result or saved file reads it (classification test step 3, H7).
+# `pending_profile_update` is an "Update from profile" confirmation waiting on
+# the person, so it stays out.
 struct crates/signex-app/src/app/core/check_runs.rs CheckRuns
 struct crates/signex-app/src/app/core/check_runs.rs KeptRun
 struct crates/signex-app/src/app/handlers/erc/erc_job.rs ErcRunOutcome
@@ -107,7 +126,7 @@ struct crates/signex-app/src/app/state/rule_profile_ui.rs Dispatch
 struct crates/signex-app/src/app/state/rule_profile_ui.rs WriteGate
 enum crates/signex-app/src/app/state/rule_profile_ui.rs QueuedWrite
 enum crates/signex-app/src/rule_profiles/manage.rs RuleEdit
-struct crates/signex-app/src/app/state/ui.rs UiState erc_*,!erc_waive_draft,!erc_dialog_open,!erc_focus_global_index,profile_*,!profile_manager,machine_*,io,pin_matrix_overrides
+struct crates/signex-app/src/app/state/ui.rs UiState erc_*,!erc_waive_draft,!erc_dialog_open,!erc_focus_global_index,!erc_rule_list,profile_*,!profile_manager,machine_*,io,pin_matrix_overrides
 # The agent journal (slice 5a).
 struct crates/signex-app/src/app/agent/journal/queue.rs JournalQueue
 struct crates/signex-app/src/app/agent/journal/queue.rs ProjectQueue

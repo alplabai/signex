@@ -5,7 +5,6 @@ define_ids! {
     SKETCH_BAKE;
     SKETCH_BAKE_ERRORS = "sketch-bake-errors";
     SKETCH_BAKE_WARNINGS = "sketch-bake-warnings";
-    SKETCH_BAKE_WARNING = "sketch-bake-warning";
     SKETCH_BAKE_CHECKS = "sketch-bake-checks";
     SKETCH_BAKE_CHECKS_WARN = "sketch-bake-checks-warn";
     SKETCH_BAKE_SELECT_HINT = "sketch-bake-select-hint";
@@ -33,10 +32,15 @@ define_ids! {
     SKETCH_BAKE_OUTCOME_LINK_PAD = "sketch-bake-outcome-link-pad";
     SKETCH_BAKE_OUTCOME_LINK_NONE = "sketch-bake-outcome-link-none";
     SKETCH_BAKE_LEGEND_TOP = "sketch-bake-legend-top";
+    SKETCH_BAKE_LEGEND_BOTTOM = "sketch-bake-legend-bottom";
     SKETCH_BAKE_LEGEND_PASTE = "sketch-bake-legend-paste";
     SKETCH_BAKE_LEGEND_MASK = "sketch-bake-legend-mask";
     SKETCH_BAKE_LEGEND_SILK = "sketch-bake-legend-silk";
     SKETCH_BAKE_LEGEND_COURTYARD = "sketch-bake-legend-courtyard";
+    SKETCH_BAKE_LEGEND_BOTTOM_PASTE = "sketch-bake-legend-bottom-paste";
+    SKETCH_BAKE_LEGEND_BOTTOM_MASK = "sketch-bake-legend-bottom-mask";
+    SKETCH_BAKE_LEGEND_BOTTOM_SILK = "sketch-bake-legend-bottom-silk";
+    SKETCH_BAKE_LEGEND_BOTTOM_COURTYARD = "sketch-bake-legend-bottom-courtyard";
     // mockup row 190
     SKETCH_BAKE_OUTCOME_LINK_CAPTION = "sketch-bake-outcome-link-caption";
     SKETCH_BAKE_OUTCOME_LINK_EMPTY = "sketch-bake-outcome-link-empty";

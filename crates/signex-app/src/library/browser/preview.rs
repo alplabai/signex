@@ -480,6 +480,10 @@ fn field_row<'a>(
 }
 
 #[cfg(test)]
+#[path = "preview_selection_tests.rs"]
+mod selection_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -557,6 +561,7 @@ mod tests {
             observed_stamp: None,
             dangling: Default::default(),
             pricing: Default::default(),
+            alternate_supply: Default::default(),
             own_edit_stamp: None,
             display: Default::default(),
             provenance: Default::default(),

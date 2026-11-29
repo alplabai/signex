@@ -1,9 +1,8 @@
 //! The Variant Manager's toolbar (active variant, parts filter, Only rows
-//! that differ, Settings not built yet, Compare variants and Open in BOM
-//! Studio) and its footer (#1293, #2949), the slots of the shared
-//! document-tab shell.
+//! that differ, Settings, Compare variants and Open in BOM Studio) and its
+//! footer (#1293, #2949, #3238), the slots of the shared document-tab shell.
 
-use iced::widget::{container, pick_list};
+use iced::widget::pick_list;
 use iced::{Element, Length, Widget as _};
 use signex_i18n::{MessageId, ids, t};
 use signex_widgets::chips::{ChipMetrics, ChipStyle, chip};
@@ -28,8 +27,7 @@ const FILTER_EMS: f32 = 190.0 / 12.0;
 
 /// Caption, Active variant select, separator, parts filter, Only rows that
 /// differ; at the end Read again while the parts are older than the sheets,
-/// then Settings, greyed with a "not built yet" tooltip (its surface has no
-/// mockup yet), Compare variants and Open in BOM Studio (#2949).
+/// then Settings, Compare variants and Open in BOM Studio (#2949, #3238).
 pub(super) fn toolbar<'a>(m: &Manager<'_>) -> Toolbar<'a, Message> {
     let r = resolve(m.tokens);
     let mut bar = Toolbar::new()
@@ -47,9 +45,6 @@ pub(super) fn toolbar<'a>(m: &Manager<'_>) -> Toolbar<'a, Message> {
         bar = bar.push_end(read_again(m));
     }
     if !m.definitions.is_empty() {
-        for id in NOT_BUILT {
-            bar = bar.push_end(not_built(m, id));
-        }
         for (id, msg) in actions(m) {
             let press = tab_message(ProjectTabMsg::VariantManager {
                 project_id: m.project_id,
@@ -67,11 +62,15 @@ pub(super) fn toolbar<'a>(m: &Manager<'_>) -> Toolbar<'a, Message> {
     bar
 }
 
-/// The top bar actions that are built (#2949) and what each sends: Compare
-/// variants shows the comparison, Open in BOM Studio opens the BOM with the
-/// variant selected in the list.
-pub(super) fn actions(m: &Manager<'_>) -> [(MessageId, VariantManagerMsg); 2] {
+/// The top bar actions and what each sends (#2949, #3238): Settings shows
+/// the not-fitted style picker, Compare variants the comparison, Open in
+/// BOM Studio opens the BOM with the variant selected in the list.
+pub(super) fn actions(m: &Manager<'_>) -> [(MessageId, VariantManagerMsg); 3] {
     [
+        (
+            ids::VARIANT_MANAGER_SETTINGS,
+            VariantManagerMsg::SettingsOpened,
+        ),
         (
             ids::VARIANT_MANAGER_COMPARE,
             VariantManagerMsg::CompareOpened,
@@ -140,8 +139,8 @@ fn only_differ<'a>(m: &Manager<'_>) -> Element<'a, Message> {
         edge: ti(m.tokens.border),
         hover: ti(m.tokens.hover),
         ink: r.ink3,
-        on_fill: r.accent_soft,
-        on_ink: r.accent_soft_ink,
+        on_fill: r.selected,
+        on_ink: r.selected_ink,
     };
     chip(
         t!(m.i18n, ids::PROJECT_VARIANTS_ONLY_DIFFER),
@@ -154,26 +153,6 @@ fn only_differ<'a>(m: &Manager<'_>) -> Element<'a, Message> {
             project_id: m.project_id,
         })),
     )
-}
-
-/// The top bar actions whose surfaces are not built yet (mockup row 32):
-/// Settings. Its variant defaults are `project_set_default_variant`; the
-/// surface waits for a mockup (#2949), see `docs/PROJECT_TAB.md`.
-pub(super) const NOT_BUILT: [MessageId; 1] = [ids::VARIANT_MANAGER_SETTINGS];
-
-/// A greyed top bar button with the "not built yet" tooltip.
-fn not_built<'a>(m: &Manager<'_>, id: MessageId) -> Element<'a, Message> {
-    let face = text_button(None, t!(m.i18n, id), None, ButtonKind::Outline, m.tokens);
-    let tip = container(
-        text(t!(m.i18n, ids::VARIANT_MANAGER_NOT_BUILT))
-            .size(TS.caption)
-            .color(ti(m.tokens.text)),
-    )
-    .padding([SP.xs, SP.s])
-    .style(crate::styles::context_menu(m.tokens));
-    signex_widgets::tooltip(face, tip, iced::widget::tooltip::Position::Bottom)
-        .gap(SP.xs)
-        .boxed()
 }
 
 /// Read again, shown while the parts are older than the sheets.

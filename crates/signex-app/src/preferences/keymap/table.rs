@@ -6,6 +6,7 @@
 //! table just under the row it edits.
 
 use iced::alignment::Vertical;
+use iced::widget::text::Ellipsis;
 use iced::widget::{Column, Row, Space, column, container, hover, mouse_area, row, stack};
 use iced::{Alignment, Background, Border, Color, Element, Font, Length, Theme, Widget as _};
 use signex_i18n::{I18n, Localized, MessageId, UserText, ids, shortcut_ids as sids, t};
@@ -206,23 +207,23 @@ fn table_row<'a>(
     tokens: &ThemeTokens,
 ) -> Element<'a, PrefMsg> {
     let r = tokens::resolve(tokens);
-    let (ink, ink4) = (ti(tokens.text), r.ink4);
-    let plain = |label: String, color: Color| -> Element<'a, PrefMsg> {
-        // raw: the command label and category title are rendered from the
-        // catalog when the row model is built (#2057).
-        text(raw(label))
-            .size(TS.body)
-            .color(color)
-            .wrapping(iced::widget::text::Wrapping::None)
-            .boxed()
+    // On the open row's `selected` fill the text takes its inks (#3245).
+    let (ink, ink4) = if is_open {
+        (r.selected_ink, r.selected_ink_muted)
+    } else {
+        (ti(tokens.text), r.ink4)
     };
+    let category: Element<'a, PrefMsg> = plain(category_title(i18n, &row_model.category), ink4)
+        .ellipsis(Ellipsis::End)
+        .width(Length::Fill)
+        .boxed();
     let [command_w, category_w, context_w, shortcut_w, state_w] = COLUMN_SHARES;
     let cells = row![
-        cell(plain(row_model.label.clone(), ink), command_w),
         cell(
-            plain(category_title(i18n, &row_model.category), ink4),
-            category_w
+            command_label(row_model.label.clone(), ink, tokens),
+            command_w
         ),
+        cell(category, category_w),
         cell(
             text(context_label(i18n, row_model.context))
                 .size(TS.body)
@@ -231,12 +232,15 @@ fn table_row<'a>(
                 .boxed(),
             context_w
         ),
-        cell(trigger_cell(i18n, row_model, platform, tokens), shortcut_w),
-        cell(state_cell(i18n, state, tokens), state_w),
+        cell(
+            trigger_cell(i18n, row_model, platform, tokens, ink4),
+            shortcut_w
+        ),
+        cell(state_cell(i18n, state, tokens, is_open), state_w),
     ]
     .height(Length::Fixed(ROW_H - HAIRLINE))
     .align_y(Alignment::Center);
-    let selected = r.accent_soft;
+    let selected = r.selected;
     let base = container(column![cells, rule(r.line_soft)])
         .width(Length::Fill)
         .style(move |_: &Theme| container::Style {
@@ -285,6 +289,35 @@ fn table_row<'a>(
     }
 }
 
+/// A one-line body label in `color`.
+pub(super) fn plain<'a>(label: String, color: Color) -> iced::widget::Text<'a, Theme> {
+    // raw: the command label and category title are rendered from the
+    // catalog when the row model is built (#2057).
+    text(raw(label))
+        .size(TS.body)
+        .color(color)
+        .wrapping(iced::widget::text::Wrapping::None)
+}
+
+/// The Command cell (#3049): a name too long for the column ends in an
+/// ellipsis, and the full name shows in a tooltip. `ink` is the name's colour
+/// on its row; the tooltip keeps the theme text colour on its own surface.
+pub(super) fn command_label<'a>(
+    label: String,
+    ink: Color,
+    tokens: &ThemeTokens,
+) -> Element<'a, PrefMsg> {
+    let name: Element<'a, PrefMsg> = plain(label.clone(), ink)
+        .ellipsis(Ellipsis::End)
+        .width(Length::Fill)
+        .boxed();
+    let full: Element<'a, PrefMsg> = container(plain(label, ti(tokens.text)).size(TS.caption))
+        .padding([SP.xs, SP.m])
+        .style(styles::context_menu(tokens))
+        .boxed();
+    tooltip(name, full, tooltip::Position::FollowCursor).boxed()
+}
+
 /// The recorder-open message of a row the user can re-record: a keyboard
 /// binding of a command in a custom profile, or a command there with no
 /// key yet. Built-in profiles and pointer gestures are read-only.
@@ -310,8 +343,8 @@ fn trigger_cell<'a>(
     row_model: &KeymapEditorRow,
     platform: Platform,
     tokens: &ThemeTokens,
+    ink4: Color,
 ) -> Element<'a, PrefMsg> {
-    let ink4 = tokens::resolve(tokens).ink4;
     if row_model.trigger.trim().is_empty() {
         return text(t!(i18n, ids::PREFERENCES_KEYMAP_NO_SHORTCUT))
             .size(TS.caption)
@@ -341,22 +374,33 @@ fn trigger_cell<'a>(
 /// The State cell in its tone: Conflict and Invalid as error pills,
 /// Unbound as a muted italic caption, Gesture and Reserved as neutral
 /// pills, Editable and Create custom as a quiet caption.
-fn state_cell<'a>(i18n: &I18n, state: RowState, tokens: &ThemeTokens) -> Element<'a, PrefMsg> {
+fn state_cell<'a>(
+    i18n: &I18n,
+    state: RowState,
+    tokens: &ThemeTokens,
+    on_selected: bool,
+) -> Element<'a, PrefMsg> {
     let r = tokens::resolve(tokens);
+    // On the open row's `selected` fill the captions take its muted ink.
+    let (ink3, ink4) = if on_selected {
+        (r.selected_ink_muted, r.selected_ink_muted)
+    } else {
+        (r.ink3, r.ink4)
+    };
     let label = t!(i18n, state.label());
     match state {
         RowState::Conflict | RowState::Invalid => pill(label, PillTone::Err, tokens),
         RowState::Gesture | RowState::Reserved => pill(label, PillTone::Neutral, tokens),
         RowState::Unbound => text(label)
             .size(TS.caption)
-            .color(r.ink4)
+            .color(ink4)
             .font(Font {
                 style: iced::font::Style::Italic,
                 ..signex_widgets::ui_font::regular()
             })
             .boxed(),
         RowState::Editable | RowState::CreateCustom => {
-            text(label).size(TS.caption).color(r.ink3).boxed()
+            text(label).size(TS.caption).color(ink3).boxed()
         }
     }
 }

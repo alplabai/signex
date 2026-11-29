@@ -4,7 +4,7 @@
 
 use super::cascade::{self, OtherLibrary, SaveLibrary, SavedKind, same_library_file};
 use super::container_save::{self, ContainerWrite, SaveOptions};
-use crate::persist::{PrimitiveWritten, WrittenContainer};
+use crate::persist::{PrimitiveConflict, PrimitiveSaveOutcome, PrimitiveWritten, WrittenContainer};
 use signex_library::{FootprintFile, LibraryError, SymbolFile};
 use uuid::Uuid;
 
@@ -15,6 +15,10 @@ pub(super) enum Snapshot {
         baseline: SymbolFile,
         name: String,
         owed: Vec<Uuid>,
+        /// The draft opened repaired and this is the person's Save: read the
+        /// file on disk leniently so the write replaces it with the repair
+        /// (#3129). Every other save reads it strictly and is refused.
+        write_repair: bool,
     },
     Footprint {
         file: FootprintFile,
@@ -46,6 +50,9 @@ pub(super) struct PrimitiveWrite {
     /// Save As: the file the editor was re-keyed from. Models its library
     /// keeps only in `step/` are embedded before the write (#3107).
     pub origin: Option<std::path::PathBuf>,
+    /// The conflict card's Overwrite: replace another writer's change to a
+    /// primitive this editor changed too, still merging the rest (#3197).
+    pub overwrite_their_changes: bool,
 }
 
 /// What both container kinds' writes share.
@@ -92,7 +99,7 @@ impl PrimitiveWrite {
         }
     }
 
-    pub(super) fn run(self) -> Result<PrimitiveWritten, String> {
+    pub(super) fn run(self) -> Result<PrimitiveSaveOutcome, String> {
         if let Some(turn) = &self.turn {
             turn.wait();
         }
@@ -104,7 +111,10 @@ impl PrimitiveWrite {
 
     /// [`Self::run`] on the UI thread: gives up when the turn does not come
     /// within `limit`, writing nothing.
-    pub(super) fn run_within(self, limit: std::time::Duration) -> Result<PrimitiveWritten, String> {
+    pub(super) fn run_within(
+        self,
+        limit: std::time::Duration,
+    ) -> Result<PrimitiveSaveOutcome, String> {
         // One deadline for every turn this save waits on, not `limit` each.
         let deadline = std::time::Instant::now() + limit;
         let left = move || deadline.saturating_duration_since(std::time::Instant::now());
@@ -124,7 +134,7 @@ impl PrimitiveWrite {
     fn write(
         self,
         wait: &dyn Fn(&crate::library::writes::Turn) -> bool,
-    ) -> Result<PrimitiveWritten, String> {
+    ) -> Result<PrimitiveSaveOutcome, String> {
         let (path, mounted) = self.route();
         let library = SaveLibrary::resolve(&path, mounted.as_deref());
         let through = library.root();
@@ -161,6 +171,8 @@ impl PrimitiveWrite {
             options: SaveOptions {
                 mode: self.mode,
                 bump_versions: library.bumps_versions(self.mode),
+                write_repair: false,
+                overwrite_their_changes: self.overwrite_their_changes,
             },
             own: own_turn.as_ref().map(|turn| turn.own_revisions()),
             others: held
@@ -179,7 +191,8 @@ impl PrimitiveWrite {
                 baseline,
                 name,
                 owed,
-            } => write_symbol(&context, file, &baseline, &name, &owed),
+                write_repair,
+            } => write_symbol(&context, file, &baseline, &name, &owed, write_repair),
             Snapshot::Footprint {
                 file,
                 baseline,
@@ -199,19 +212,30 @@ fn write_symbol(
     baseline: &SymbolFile,
     name: &str,
     owed: &[Uuid],
-) -> Result<PrimitiveWritten, LibraryError> {
+    write_repair: bool,
+) -> Result<PrimitiveSaveOutcome, LibraryError> {
     let save = container_save::save_symbol_container(
         context.library,
         context.path,
         &file,
         baseline,
         context.now,
-        context.options,
+        SaveOptions {
+            write_repair,
+            ..context.options
+        },
         &format!("save symbol {name}"),
     )?;
     let name_in = |container: &SymbolFile, uuid: Uuid| {
         container.get_symbol(uuid).map(|symbol| symbol.name.clone())
     };
+    if save.conflicted {
+        return Ok(PrimitiveSaveOutcome::SamePrimitiveChanged(conflict_of(
+            &save.merge.overwritten,
+            |uuid| name_in(&file, uuid),
+            |uuid| name_in(baseline, uuid),
+        )));
+    }
     report_overwritten(
         context.path,
         &save.merge.overwritten,
@@ -230,7 +254,7 @@ fn write_symbol(
         context.own,
         &context.others,
     );
-    Ok(PrimitiveWritten {
+    Ok(PrimitiveSaveOutcome::Written(Box::new(PrimitiveWritten {
         file: WrittenContainer::Symbol(file),
         versions: save.versions,
         commit_message: format!("Save symbol {name}"),
@@ -238,7 +262,7 @@ fn write_symbol(
         cascaded_rows: outcome.bumped,
         cascade_owed: outcome.owed,
         cascaded_elsewhere: outcome.bumped_elsewhere,
-    })
+    })))
 }
 
 fn write_footprint(
@@ -247,7 +271,7 @@ fn write_footprint(
     baseline: &FootprintFile,
     name: &str,
     owed: &[Uuid],
-) -> Result<PrimitiveWritten, LibraryError> {
+) -> Result<PrimitiveSaveOutcome, LibraryError> {
     // #3107: a Save As carries the models the origin library keeps only in
     // `step/`; the target library's `step/` does not hold them.
     if let Some(step_dir) = context.origin.and_then(container_save::step_dir_of_file) {
@@ -269,6 +293,13 @@ fn write_footprint(
             .find(|footprint| footprint.uuid == uuid)
             .map(|footprint| footprint.name.clone())
     };
+    if save.conflicted {
+        return Ok(PrimitiveSaveOutcome::SamePrimitiveChanged(conflict_of(
+            &save.merge.overwritten,
+            |uuid| name_in(&file, uuid),
+            |uuid| name_in(baseline, uuid),
+        )));
+    }
     report_overwritten(
         context.path,
         &save.merge.overwritten,
@@ -286,7 +317,7 @@ fn write_footprint(
         context.own,
         &context.others,
     );
-    Ok(PrimitiveWritten {
+    Ok(PrimitiveSaveOutcome::Written(Box::new(PrimitiveWritten {
         file: WrittenContainer::Footprint(file),
         versions: save.versions,
         commit_message: format!("Save footprint {name}"),
@@ -294,7 +325,7 @@ fn write_footprint(
         cascaded_rows: outcome.bumped,
         cascade_owed: outcome.owed,
         cascaded_elsewhere: outcome.bumped_elsewhere,
-    })
+    })))
 }
 
 /// The primitives the save changed plus those a failed cascade still owes.
@@ -308,20 +339,31 @@ fn with_owed(changed: &[Uuid], owed: &[Uuid]) -> Vec<Uuid> {
     all
 }
 
+/// The primitives another writer had changed or removed that this editor
+/// changed too, by name. One this editor deleted is named from the baseline.
+fn conflict_of(
+    overwritten: &[Uuid],
+    in_file: impl Fn(Uuid) -> Option<String>,
+    in_baseline: impl Fn(Uuid) -> Option<String>,
+) -> PrimitiveConflict {
+    let (mut changed, mut deleted) = (Vec::new(), Vec::new());
+    for &uuid in overwritten {
+        match in_file(uuid) {
+            Some(name) => changed.push(name),
+            None => deleted.extend(in_baseline(uuid)),
+        }
+    }
+    PrimitiveConflict { changed, deleted }
+}
+
 /// Name the primitives whose on-disk copy another writer had changed and
-/// this save replaced. One this editor deleted is named from the baseline.
+/// this save replaced.
 fn report_overwritten(
     path: &std::path::Path,
     overwritten: &[Uuid],
     in_file: impl Fn(Uuid) -> Option<String>,
     in_baseline: impl Fn(Uuid) -> Option<String>,
 ) {
-    let (mut replaced, mut deleted) = (Vec::new(), Vec::new());
-    for &uuid in overwritten {
-        match in_file(uuid) {
-            Some(name) => replaced.push(name),
-            None => deleted.extend(in_baseline(uuid)),
-        }
-    }
-    container_save::report_overwritten(path, &replaced, &deleted);
+    let conflict = conflict_of(overwritten, in_file, in_baseline);
+    container_save::report_overwritten(path, &conflict.changed, &conflict.deleted);
 }

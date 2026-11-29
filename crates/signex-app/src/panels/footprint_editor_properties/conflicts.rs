@@ -4,11 +4,12 @@
 //! row's focus entity; hovering isolates the constraint's glyph on the canvas.
 //! Each row has Remove; a dimension's row also has Convert to reference
 //! (mockup row 187, item E4), which keeps it as a measurement that never drives.
+//! On a footprint sketch each row has a Suppressed check box (#2687).
 
 use iced::widget::{container, mouse_area};
 use iced::{Background, Element, Length, Theme, Widget};
 use signex_i18n::{ids, t};
-use signex_widgets::{button, raw, text};
+use signex_widgets::{CheckboxLabel as _, button, checkbox, raw, text};
 
 use super::super::{OverConstraintSummary, PanelMsg, RejectedConflictSummary, SketchFixMsg};
 use crate::styles::{Spacing, TypeScale};
@@ -16,6 +17,9 @@ use signex_sketch::id::{ConstraintId, SketchEntityId};
 
 const TS: TypeScale = TypeScale::DEFAULT;
 const SP: Spacing = Spacing::DEFAULT;
+
+/// Alpha of a greyed glyph button.
+const GREYED_ALPHA: f32 = 0.4;
 
 /// Rows shown before "... +N more".
 pub(super) const MAX_ROWS: usize = 8;
@@ -74,17 +78,31 @@ pub fn conflict_rows(
 }
 
 fn danger_text(label: String) -> iced::widget::Text<'static, Theme> {
+    row_text(label, true)
+}
+
+/// The text of a constraint row: a conflict row's in the danger colour, a
+/// Suppressed constraints row's in the panel text. The label is the
+/// engine's kind name and value, not catalog text.
+pub(super) fn row_text(label: String, danger: bool) -> iced::widget::Text<'static, Theme> {
     text(raw(label))
         .size(TS.caption)
-        .style(|theme: &Theme| iced::widget::text::Style {
-            color: Some(theme.palette().danger.base.color),
+        .style(move |theme: &Theme| iced::widget::text::Style {
+            color: Some(if danger {
+                theme.palette().danger.base.color
+            } else {
+                theme.palette().background.base.text
+            }),
             selection: None,
         })
 }
 
-/// One clickable (when it has a focus entity) conflict row.
+/// One clickable (when it has a focus entity) conflict row. `suppressed`:
+/// the state its Suppressed check box shows; `None` draws no box (a board
+/// sketch).
 pub(super) fn conflict_row<'a>(
     row: &ConflictRowView,
+    suppressed: Option<bool>,
     i18n: &signex_i18n::I18n,
 ) -> Element<'a, PanelMsg> {
     let inner: Element<'a, PanelMsg> = match row.focus {
@@ -108,6 +126,11 @@ pub(super) fn conflict_row<'a>(
     let mut line = iced::widget::row![inner]
         .align_y(iced::Alignment::Center)
         .width(Length::Fill);
+    if let Some(suppressed) = suppressed {
+        line = line.push(suppressed_box(constraint, suppressed, i18n));
+    }
+    // A conflict row's constraint is in the conflict by construction.
+    line = line.push(show_conflicts_button(constraint, true, i18n));
     if row.dimension {
         line = line.push(convert_button(constraint, i18n));
     }
@@ -120,13 +143,65 @@ pub(super) fn conflict_row<'a>(
         .boxed()
 }
 
+/// The Suppressed check box (#2687): ticking it suppresses the row's
+/// constraint, clearing it switches the constraint on again; one undo step
+/// either way.
+pub(super) fn suppressed_box<'a>(
+    constraint: ConstraintId,
+    suppressed: bool,
+    i18n: &signex_i18n::I18n,
+) -> Element<'a, PanelMsg> {
+    checkbox(suppressed)
+        .labelled(t!(i18n, ids::SKETCH_CANVAS_CONFLICT_SUPPRESSED))
+        .size(TS.body)
+        .text_size(TS.caption)
+        .spacing(SP.xs)
+        .style(crate::panels::form_look::checkbox_style)
+        .on_toggle(move |suppressed| {
+            PanelMsg::SketchFix(SketchFixMsg::ConstraintSuppressToggled {
+                constraint,
+                suppressed,
+            })
+        })
+        .boxed()
+}
+
+/// Show conflicts (#3015, Caner 2026-11-28): selects and frames the
+/// conflict, as the constraint menu's row does; greyed with "No conflicts"
+/// when `in_conflict` is false. A warning glyph in the text colour, named
+/// by its tooltip.
+pub(super) fn show_conflicts_button<'a>(
+    constraint: ConstraintId,
+    in_conflict: bool,
+    i18n: &signex_i18n::I18n,
+) -> Element<'a, PanelMsg> {
+    let (msg, tip) = if in_conflict {
+        (
+            Some(PanelMsg::SketchFix(SketchFixMsg::ConflictsShowClicked(
+                constraint,
+            ))),
+            ids::SKETCH_CANVAS_MENU_SHOW_CONFLICTS,
+        )
+    } else {
+        (None, ids::SKETCH_CANVAS_MENU_SHOW_CONFLICTS_NONE)
+    };
+    glyph_button(
+        crate::icons::icon_log_warn(signex_types::theme::ThemeId::DEFAULT),
+        |theme| theme.palette().background.base.text,
+        msg,
+        (i18n, tip),
+    )
+}
+
 /// Remove (Caner 2026-11-20): deletes the row's constraint as one undo step.
 /// A delete glyph in the danger colour, named by its tooltip.
 fn remove_button<'a>(constraint: ConstraintId, i18n: &signex_i18n::I18n) -> Element<'a, PanelMsg> {
     glyph_button(
         crate::icons::icon_dd_delete(signex_types::theme::ThemeId::DEFAULT),
         |theme| theme.palette().danger.base.color,
-        PanelMsg::SketchFix(SketchFixMsg::ConflictRemoveClicked { constraint }),
+        Some(PanelMsg::SketchFix(SketchFixMsg::ConflictRemoveClicked {
+            constraint,
+        })),
         (i18n, ids::SKETCH_CANVAS_CONFLICT_REMOVE),
     )
 }
@@ -138,30 +213,33 @@ fn convert_button<'a>(constraint: ConstraintId, i18n: &signex_i18n::I18n) -> Ele
     glyph_button(
         crate::icons::icon_dd_reference(signex_types::theme::ThemeId::DEFAULT),
         |theme| theme.palette().background.base.text,
-        PanelMsg::SketchFix(SketchFixMsg::ConflictConvertClicked(constraint)),
+        Some(PanelMsg::SketchFix(SketchFixMsg::ConflictConvertClicked(
+            constraint,
+        ))),
         (i18n, ids::SKETCH_CANVAS_CONFLICT_CONVERT),
     )
 }
 
 /// A small glyph button on a conflict row, tinted by `tint`, with the
-/// tooltip `tip` names.
+/// tooltip `tip` names; greyed (no press) when `msg` is `None`.
 fn glyph_button<'a>(
     icon: iced::widget::svg::Handle,
     tint: fn(&Theme) -> iced::Color,
-    msg: PanelMsg,
+    msg: Option<PanelMsg>,
     (i18n, tip): (&signex_i18n::I18n, signex_i18n::MessageId),
 ) -> Element<'a, PanelMsg> {
     use iced::widget::svg;
+    let alpha = if msg.is_some() { 1.0 } else { GREYED_ALPHA };
     let glyph = svg(icon)
         .width(Length::Fixed(TS.body))
         .height(Length::Fixed(TS.body))
         .style(move |theme: &Theme, _| svg::Style {
-            color: Some(tint(theme)),
+            color: Some(tint(theme).scale_alpha(alpha)),
             ..Default::default()
         });
     let pressable = button(glyph)
         .padding([SP.xs, SP.s])
-        .on_press(msg)
+        .on_press_maybe(msg)
         .style(|_: &Theme, _| iced::widget::button::Style::default());
     let tip = container(text(t!(i18n, tip)).size(TS.caption))
         .padding([SP.xs, SP.s])
