@@ -222,7 +222,7 @@ fn fix_drc_names_a_model_it_could_not_read_and_gives_no_count() {
     assert_eq!(fixed["remaining"]["complete"], false, "{fixed}");
 }
 
-/// `set_footprint_rotation designator=<part> rotation=<degrees>` run
+/// `set_footprint_rotation designator=<part> degrees=<degrees>` run
 /// headless on the open board at `path`; its answer.
 fn turned(
     app: &mut crate::app::Signex,
@@ -236,7 +236,7 @@ fn turned(
     let id = AppCommandId::new("set_footprint_rotation").expect("a catalog id");
     let doc = format!("document={}", path.display());
     let designator = format!("designator={part}");
-    let rotation = format!("rotation={degrees}");
+    let rotation = format!("degrees={degrees}");
     let args =
         CommandArgs::parse_operands(&id, &[&doc, &designator, &rotation]).expect("operands parse");
     match app.run_headless_command_in_test(&id, args).0 {

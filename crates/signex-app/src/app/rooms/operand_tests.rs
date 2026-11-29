@@ -449,3 +449,30 @@ fn a_room_and_a_footprint_from_operands_share_the_board_frame() {
         (Some(0.0), Some(0.0))
     );
 }
+
+/// #3044: each length the file saves and a rectangle's far corner must fit
+/// the file; 5e12 mm is 5e18 nm, inside `i64`, and 1e13 mm is not.
+#[test]
+fn an_outline_is_storable_only_when_every_saved_length_and_far_corner_fits() {
+    use super::operands::storable;
+    use signex_types::pcb::RoomOutline;
+
+    let rect = |x_mm, w_mm| RoomOutline::Rect {
+        x_mm,
+        y_mm: 0.0,
+        w_mm,
+        h_mm: 10.0,
+    };
+    assert!(storable(&rect(0.0, 10.0)));
+    assert!(!storable(&rect(-5e12, 1e13)), "the width");
+    assert!(!storable(&rect(5e12, 5e12)), "the far corner");
+    let triangle = |far| {
+        RoomOutline::Polygon(vec![
+            Point::new(0.0, 0.0),
+            Point::new(10.0, 0.0),
+            Point::new(far, 10.0),
+        ])
+    };
+    assert!(storable(&triangle(5.0)));
+    assert!(!storable(&triangle(1e13)), "a far corner");
+}

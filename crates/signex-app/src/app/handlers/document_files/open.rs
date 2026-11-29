@@ -59,6 +59,11 @@ impl Signex {
         path: PathBuf,
     ) -> Result<iced::Task<Message>, String> {
         let active_project = self.document_state.active_project;
+        // A claim the person already holds on the path stays theirs and
+        // comes to the front; a new claim, or an earlier behind one, is
+        // behind.
+        let pending = &self.document_state.pending_opens;
+        let behind = !pending.contains(&path) || pending.is_behind(&path);
         let task = self
             .open_document_path(path.clone())
             .map_err(|error| self.report_refused_open(&error))?;
@@ -66,7 +71,9 @@ impl Signex {
             self.document_state.active_project = active_project;
             self.refresh_panel_ctx();
         }
-        self.document_state.pending_opens.mark_behind(&path);
+        if behind {
+            self.document_state.pending_opens.mark_behind(&path);
+        }
         Ok(task)
     }
 

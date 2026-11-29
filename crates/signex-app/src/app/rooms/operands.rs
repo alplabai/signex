@@ -122,7 +122,7 @@ fn outline(board: &PcbBoard, args: &CommandArgs) -> Result<RoomOutline, Translat
 /// Whether the board file can store `outline`: every length it saves (a
 /// rectangle's corner, width and height, a polygon's corners) and the far
 /// corner of a rectangle.
-fn storable(outline: &RoomOutline) -> bool {
+pub(super) fn storable(outline: &RoomOutline) -> bool {
     let stored = |mm: f64| mm_as_stored_nm(mm).is_some();
     match outline {
         RoomOutline::Rect {
@@ -419,35 +419,4 @@ pub(crate) fn arrange_in_room_by_operands(app: &mut Signex, args: &CommandArgs) 
         "outside": outside,
     });
     (CommandOutcome::Answered(answer), Task::none())
-}
-
-#[cfg(test)]
-mod tests {
-    use signex_types::pcb::{Point, RoomOutline};
-
-    use super::storable;
-
-    /// #3044: each length the file saves and a rectangle's far corner must
-    /// fit the file; 5e12 mm is 5e18 nm, inside `i64`, and 1e13 mm is not.
-    #[test]
-    fn an_outline_is_storable_only_when_every_saved_length_and_far_corner_fits() {
-        let rect = |x_mm, w_mm| RoomOutline::Rect {
-            x_mm,
-            y_mm: 0.0,
-            w_mm,
-            h_mm: 10.0,
-        };
-        assert!(storable(&rect(0.0, 10.0)));
-        assert!(!storable(&rect(-5e12, 1e13)), "the width");
-        assert!(!storable(&rect(5e12, 5e12)), "the far corner");
-        let triangle = |far| {
-            RoomOutline::Polygon(vec![
-                Point::new(0.0, 0.0),
-                Point::new(10.0, 0.0),
-                Point::new(far, 10.0),
-            ])
-        };
-        assert!(storable(&triangle(5.0)));
-        assert!(!storable(&triangle(1e13)), "a far corner");
-    }
 }

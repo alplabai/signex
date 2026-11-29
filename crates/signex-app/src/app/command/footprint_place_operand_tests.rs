@@ -223,7 +223,7 @@ fn a_rotation_by_id_is_the_rotation_row_of_the_component_view() {
     let answer = answered(headless(
         &mut app,
         "set_footprint_rotation",
-        &[&document, "designator=R1", "rotation=90"],
+        &[&document, "designator=R1", "degrees=90"],
     ));
     assert_eq!(answer["rotation"], 90.0);
     assert_eq!(footprint(&board(&app, &path), R1), footprint(&by_row, R1));
@@ -231,7 +231,7 @@ fn a_rotation_by_id_is_the_rotation_row_of_the_component_view() {
     let again = answered(headless(
         &mut app,
         "set_footprint_rotation",
-        &[&document, "designator=R1", "rotation=90"],
+        &[&document, "designator=R1", "degrees=90"],
     ));
     assert_eq!(again["changed"], false);
 }
@@ -274,7 +274,7 @@ fn a_locked_footprint_is_refused_with_the_reason_and_nothing_changes() {
     let id = format!("id={U2}");
     for (command, value) in [
         ("set_footprint_position", "at=0,0"),
-        ("set_footprint_rotation", "rotation=90"),
+        ("set_footprint_rotation", "degrees=90"),
         ("set_footprint_side", "side=bottom"),
     ] {
         let why = refusal(headless(&mut app, command, &[&document, &id, value]));
