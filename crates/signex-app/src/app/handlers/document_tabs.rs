@@ -150,7 +150,9 @@ impl Signex {
                 Task::none()
             }
             TabMessage::FindCleared => {
-                self.ui_state.tab_find.query.clear();
+                if is_main {
+                    self.ui_state.tab_find.query.clear();
+                }
                 Task::none()
             }
             TabMessage::FindSubmitted => {
@@ -171,12 +173,13 @@ impl Signex {
         if query.trim().is_empty() {
             return Task::none();
         }
+        let tabs = &self.document_state.tabs;
         let projects = &self.document_state.projects;
         let i18n = &self.ui_state.i18n;
-        let found = self.document_state.tabs.iter().position(|tab| {
-            (tab.kind.is_document_page() || !self.tab_is_undocked(&tab.path))
-                && crate::tab_bar::find::tab_matches(tab, &query, projects, i18n)
-        });
+        let found = self
+            .main_strip_tab_indices()
+            .into_iter()
+            .find(|&i| crate::tab_bar::find::tab_matches(&tabs[i], &query, projects, i18n));
         let Some(idx) = found else {
             return Task::none();
         };
@@ -606,6 +609,20 @@ impl Signex {
         self.ui_state.windows.values().any(
             |kind| matches!(kind, WindowKind::UndockedTab { path: shown, .. } if shown == path),
         )
+    }
+
+    /// The indices, in strip order, of the tabs the main window's strip
+    /// holds: every tab but an undocked one, a document page tab staying
+    /// while its owner is undocked. The one rule for the strip's Find a tab
+    /// field and its "+N" menu.
+    pub(crate) fn main_strip_tab_indices(&self) -> Vec<usize> {
+        let tabs = &self.document_state.tabs;
+        let docked: std::collections::HashSet<std::path::PathBuf> = tabs
+            .iter()
+            .filter(|tab| !self.tab_is_undocked(&tab.path))
+            .map(|tab| tab.path.clone())
+            .collect();
+        crate::tab_bar::visible_tab_indices(tabs, &docked, true)
     }
 
     /// The indices, ascending, of the tabs after `idx` that the main tab

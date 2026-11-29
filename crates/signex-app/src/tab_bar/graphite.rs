@@ -431,8 +431,10 @@ mod tests {
         let clicked = |pinned| {
             messages_on_click_at(tab_inner(face(pinned), &t, &i18n), window, None, close_at)
         };
-        let closes =
-            |sent: Vec<TabMessage>| sent.iter().any(|m| matches!(m, TabMessage::CloseClicked(_)));
+        let closes = |sent: Vec<TabMessage>| {
+            sent.iter()
+                .any(|m| matches!(m, TabMessage::CloseClicked(_)))
+        };
         assert!(closes(clicked(false)), "the open tab's cross closes it");
         assert!(!closes(clicked(true)), "the pin closes nothing");
     }

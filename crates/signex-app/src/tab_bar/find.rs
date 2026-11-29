@@ -46,8 +46,7 @@ pub(crate) fn tab_matches(
     if needle.is_empty() {
         return true;
     }
-    let title =
-        page_tab::tab_title(&tab.kind, projects, i18n).unwrap_or_else(|| tab.title.clone());
+    let title = page_tab::tab_title(&tab.kind, projects, i18n).unwrap_or_else(|| tab.title.clone());
     let code = signex_i18n::t!(i18n, graphite::kind_glyph(&tab.kind)).into_string();
     [title, code].iter().any(|hay| {
         hay.replace(['\u{2068}', '\u{2069}'], "")
@@ -68,7 +67,10 @@ pub(crate) fn filter_tabs(
     visible
         .iter()
         .copied()
-        .filter(|&i| tabs.get(i).is_some_and(|tab| tab_matches(tab, query, projects, i18n)))
+        .filter(|&i| {
+            tabs.get(i)
+                .is_some_and(|tab| tab_matches(tab, query, projects, i18n))
+        })
         .collect()
 }
 
@@ -110,13 +112,15 @@ pub(super) fn find_field(
     .padding(iced::Padding::ZERO)
     .size(TS.body)
     .width(Length::Fill)
-    .style(move |_: &iced::Theme, _| signex_widgets::text_input::Style {
-        background: Background::Color(Color::TRANSPARENT),
-        border: Border::default(),
-        placeholder: ink4,
-        value: ink,
-        selection: Color { a: 0.4, ..ink },
-    });
+    .style(
+        move |_: &iced::Theme, _| signex_widgets::text_input::Style {
+            background: Background::Color(Color::TRANSPARENT),
+            border: Border::default(),
+            placeholder: ink4,
+            value: ink,
+            selection: Color { a: 0.4, ..ink },
+        },
+    );
     let mut content = row![glyph.boxed(), input.boxed()]
         .spacing(SP.m)
         .align_y(iced::Alignment::Center);

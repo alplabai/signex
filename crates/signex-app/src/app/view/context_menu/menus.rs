@@ -1,6 +1,6 @@
-//! Right-click context-menu builders for the canvas and tab strip, plus
-//! the grid-picker popup. (The project-tree menu lives in the sibling
-//! `project_tree` module.)
+//! Right-click context-menu builders for the canvas, plus the grid-picker
+//! popup. (The project-tree menu lives in the sibling `project_tree`
+//! module, the tab strip's menus in `tab_menu`.)
 //!
 //! Data-to-view (#269): each menu is assembled as a pure
 //! `Vec<DropdownEntry<Message>>` and handed to the shared
@@ -13,10 +13,7 @@
 
 use super::*;
 
-use super::items::{
-    command_text, dd_cmd_disabled, dd_command, dd_disabled, dd_msg, dd_ruled, submenu_launcher,
-    text,
-};
+use super::items::{dd_cmd_disabled, dd_command, dd_ruled, submenu_launcher, text};
 use crate::app::command::CommandContext;
 use crate::icons as ic;
 use iced::widget::svg::Handle;
@@ -26,6 +23,8 @@ use signex_widgets::active_bar_dropdown::DropdownEntry;
 
 #[cfg(test)]
 pub(super) use super::board_menu::pcb_canvas_menu_with_blocks;
+#[cfg(test)]
+pub(super) use super::tab_menu::{TabMenuFacts, tab_menu_entries};
 
 /// Command ids whose keyboard hint the canvas menu shows.
 pub(super) const CANVAS_SHORTCUT_IDS: &[&str] = &[
@@ -256,174 +255,6 @@ impl Signex {
             part,
             count: canvas.selected.len(),
         }
-    }
-
-    /// Build the document-tab right-click menu. Resolves the tab title and
-    /// undock state from `self`, then delegates to [`tab_menu_entries`].
-    pub(in crate::app::view) fn view_tab_context_menu(
-        &self,
-        ctx: &crate::app::TabContextMenuState,
-    ) -> Element<'_, Message> {
-        let Some(tab) = self.document_state.tabs.get(ctx.tab_idx) else {
-            {
-                use iced::widget::Widget as _;
-                return container(iced::widget::Space::new().boxed()).boxed();
-            }
-        };
-        // A tab can be undocked iff it's not already living in its own OS
-        // window. Single-tab workspaces still show the row: undocking a
-        // sole tab leaves the main window empty.
-        let already_undocked = self.tab_is_undocked(&tab.path);
-        let close_shortcut = self.keymap_shortcut_label("close_active_document");
-        let entries = tab_menu_entries(
-            &self.ui_state.i18n,
-            self.ui_state.effective_theme_id(),
-            &TabMenuFacts {
-                title: &tab.title,
-                tab_idx: ctx.tab_idx,
-                total_tabs: self.document_state.tabs.len(),
-                strip_tabs_to_the_right: !self.strip_tabs_right_of(ctx.tab_idx).is_empty(),
-                // A Project tab stays docked (#1202): an undocked window
-                // would take the main window's shortcuts.
-                // The Gerber Viewer draws in the main window only.
-                undock_unavailable: already_undocked
-                    || tab.kind.is_project_page()
-                    || tab.kind.is_gerber_viewer()
-                    || tab.kind.is_output_job()
-                    || tab.kind.is_block_diagram(),
-                has_file: crate::tab_bar::tab_file_path(tab).is_some(),
-                in_project: self.project_tree_key_of_file(&tab.path).is_some(),
-                close_shortcut: &close_shortcut,
-                pin: tab.kind.as_project().map(|_| self.is_pinned_tab(tab)),
-            },
-        );
-        let panel_ctx = &self.document_view.panel_ctx;
-        super::placement::menu_card(entries, &panel_ctx.tokens, &panel_ctx.ui_font_name).element
-    }
-
-    /// The marks of the tab strip in `window_id`. The strip and its "+N"
-    /// menu read the same marks, so the menu lists exactly the tabs the
-    /// strip leaves out.
-    pub(in crate::app::view) fn tab_strip_marks<'p>(
-        &'p self,
-        window_id: iced::window::Id,
-        dirty_paths: &'p std::collections::HashSet<std::path::PathBuf>,
-        read_only_paths: &'p std::collections::HashSet<std::path::PathBuf>,
-    ) -> crate::tab_bar::TabMarks<'p> {
-        let ui = &self.ui_state;
-        let document = &self.document_state;
-        let document_view = &self.document_view;
-        let is_main = ui.main_window_id == Some(window_id);
-        let overflow_open = is_main && ui.tab_overflow_menu_open;
-        // Find a tab (mockup row 5): the main strip only, once it holds two
-        // tabs, or while a filter is on so it can be cleared.
-        let query = ui.tab_find.query.as_str();
-        let main_strip_tabs = document
-            .tabs
-            .iter()
-            .filter(|tab| tab.kind.is_document_page() || !self.tab_is_undocked(&tab.path))
-            .count();
-        let shows_find = is_main && (main_strip_tabs >= 2 || !query.is_empty());
-        let find_query = shows_find.then_some(query);
-        crate::tab_bar::TabMarks {
-            dirty_paths,
-            read_only_paths,
-            // A tooltip hangs below the tab and would cover an open menu.
-            tooltips_enabled: self.interaction_state.tab_context_menu.is_none() && !overflow_open,
-            project_name: document
-                .active_document_project()
-                .map(|p| p.data.name.as_str()),
-            i18n: &ui.i18n,
-            projects: &document.projects,
-            ui_font: crate::fonts::iced_font_for_family(&document_view.panel_ctx.ui_font_name),
-            theme_id: ui.effective_theme_id(),
-            strip_width: ui.size_of_window(window_id).0,
-            overflow_open,
-            find_query,
-            pinned_tabs: (0..document.tabs.len())
-                .filter(|&i| self.is_pinned_tab(&document.tabs[i]))
-                .collect(),
-        }
-    }
-
-    /// The tab strip's "+N" menu (mockup row 5): the click-outside layer, then the
-    /// card under the button listing the hidden tabs. Only the main window's
-    /// strip has the button; empty when the menu is closed or nothing hides.
-    pub(in crate::app::view) fn tab_overflow_menu_overlay(
-        &self,
-        window_id: iced::window::Id,
-    ) -> Vec<Element<'_, Message>> {
-        let ui = &self.ui_state;
-        let Some(main) = ui.main_window_id.filter(|main| *main == window_id) else {
-            return Vec::new();
-        };
-        if !ui.tab_overflow_menu_open {
-            return Vec::new();
-        }
-        let document = &self.document_state;
-        let document_view = &self.document_view;
-        let tabs = &document.tabs;
-        let undocked: std::collections::HashSet<std::path::PathBuf> = ui
-            .windows
-            .values()
-            .filter_map(|kind| match kind {
-                super::super::state::WindowKind::UndockedTab { path, .. } => Some(path.clone()),
-                _ => None,
-            })
-            .collect();
-        let visible: Vec<usize> = (0..tabs.len())
-            .filter(|&i| !undocked.contains(&tabs[i].path))
-            .collect();
-        let dirty = crate::tab_bar::dirty_tab_paths(self, tabs);
-        let read_only = crate::tab_bar::read_only_tab_paths(tabs, &document.engines);
-        let marks = self.tab_strip_marks(window_id, &dirty, &read_only);
-        // The strip shows only the tabs Find a tab matches; so does the menu.
-        let visible = match marks.find_query {
-            Some(query) => crate::tab_bar::find::filter_tabs(
-                tabs,
-                &visible,
-                query,
-                &document.projects,
-                &ui.i18n,
-            ),
-            None => visible,
-        };
-        let fit =
-            crate::tab_bar::overflow::strip_split(tabs, &visible, document.active_tab, &marks);
-        if fit.hidden.is_empty() {
-            return Vec::new();
-        }
-        let tokens = &document_view.panel_ctx.tokens;
-        let titled = (tabs.as_slice(), document.projects.as_slice());
-        let entries = crate::tab_bar::overflow::hidden_tab_entries(
-            titled,
-            &fit.hidden,
-            &ui.i18n,
-            tokens,
-            |i| Message::Tab {
-                window_id: main,
-                msg: crate::tab_bar::TabMessage::OverflowTabPicked(i),
-            },
-        );
-        let width = crate::tab_bar::overflow::hidden_menu_width(
-            titled,
-            &fit.hidden,
-            &ui.i18n,
-            marks.ui_font,
-        );
-        let anchor = (
-            crate::tab_bar::overflow::button_left(fit.hidden.len(), &marks),
-            super::super::canvas_region::chrome_top(tokens),
-        );
-        let card = signex_widgets::active_bar_dropdown::view(entries, tokens, Some(width));
-        Self::menu_overlay(
-            Message::Tab {
-                window_id: main,
-                msg: crate::tab_bar::TabMessage::OverflowMenuDismissed,
-            },
-            card,
-            anchor,
-        )
     }
 }
 
@@ -857,111 +688,4 @@ pub(super) fn pcb_canvas_menu_entries(
     sc: &CanvasShortcuts,
 ) -> Vec<DropdownEntry<Message>> {
     pcb_canvas_menu_with_blocks(i18n, tid, ctx, active_submenu, sc, &[])
-}
-
-/// What the document-tab menu is built from: the clicked tab and the facts
-/// that grey its rows.
-pub(super) struct TabMenuFacts<'a> {
-    pub(super) title: &'a str,
-    pub(super) tab_idx: usize,
-    pub(super) total_tabs: usize,
-    /// A tab after this one is on the main tab strip; an undocked tab has
-    /// its own window and does not count.
-    pub(super) strip_tabs_to_the_right: bool,
-    /// The tab already has its own OS window, or it is a Project tab.
-    pub(super) undock_unavailable: bool,
-    /// The tab names a file (a Component Preview tab does not).
-    pub(super) has_file: bool,
-    /// The file is a row of an open project's tree.
-    pub(super) in_project: bool,
-    /// The active keymap's hint for `close_active_document` (empty: none).
-    pub(super) close_shortcut: &'a str,
-    /// A Project tab's pin, `Some(pinned)`: the menu offers Pin Tab or Unpin
-    /// Tab. `None` for every other tab, which cannot be pinned.
-    pub(super) pin: Option<bool>,
-}
-
-/// Pure tab-menu data builder (mockup row 5). The per-tab "Close [title]" row carries
-/// the live tab title and the Close shortcut; a bulk-close row greys when it
-/// would close nothing; "Open In New Window" greys when the tab cannot be
-/// undocked; Copy Path greys for a tab with no file, Reveal in Projects for
-/// a file that is not in an open project. Every row has a glyph.
-pub(super) fn tab_menu_entries(
-    i18n: &I18n,
-    tid: ThemeId,
-    facts: &TabMenuFacts<'_>,
-) -> Vec<DropdownEntry<Message>> {
-    use crate::app::TabContextAction as A;
-    let idx = facts.tab_idx;
-    let pick = |action| Message::ContextMenu(ContextMenuMsg::TabAction(action));
-    let gated = |icon: Option<Handle>, label: String, live: bool, action| {
-        if live {
-            dd_msg(icon, &label, "", pick(action))
-        } else {
-            dd_disabled(icon, &label, None)
-        }
-    };
-    let mut rows = vec![
-        dd_msg(
-            Some(ic::icon_dd_close(tid)),
-            &i18n.message_plain(menu_ids::CTX_TAB_CLOSE, &[("title", facts.title.into())]),
-            facts.close_shortcut,
-            pick(A::Close(idx)),
-        ),
-        gated(
-            Some(ic::icon_dd_close_others(tid)),
-            text(i18n, menu_ids::CTX_TAB_CLOSE_OTHERS),
-            facts.total_tabs > 1,
-            A::CloseAllOthers(idx),
-        ),
-        gated(
-            Some(ic::icon_dd_close_right(tid)),
-            text(i18n, menu_ids::CTX_TAB_CLOSE_RIGHT),
-            facts.strip_tabs_to_the_right,
-            A::CloseToTheRight(idx),
-        ),
-        dd_msg(
-            Some(ic::icon_dd_close_all(tid)),
-            &command_text(i18n, "close_all_documents"),
-            "",
-            pick(A::CloseAll),
-        ),
-        DropdownEntry::Separator,
-        gated(
-            Some(ic::icon_dd_undock(tid)),
-            text(i18n, menu_ids::CTX_TAB_OPEN_IN_NEW_WINDOW),
-            !facts.undock_unavailable,
-            A::Undock(idx),
-        ),
-    ];
-    // A Project tab pins under Open In New Window, in the same group.
-    if let Some(pinned) = facts.pin {
-        let label = if pinned {
-            menu_ids::CTX_TAB_UNPIN
-        } else {
-            menu_ids::CTX_TAB_PIN
-        };
-        rows.push(dd_msg(
-            Some(ic::icon_start_pin(tid)),
-            &text(i18n, label),
-            "",
-            pick(A::TogglePin(idx)),
-        ));
-    }
-    rows.extend([
-        DropdownEntry::Separator,
-        gated(
-            Some(ic::icon_dd_copy(tid)),
-            text(i18n, menu_ids::CTX_TAB_COPY_PATH),
-            facts.has_file,
-            A::CopyPath(idx),
-        ),
-        gated(
-            Some(ic::icon_dd_folder(tid)),
-            text(i18n, menu_ids::CTX_TAB_REVEAL_IN_PROJECTS),
-            facts.in_project,
-            A::RevealInProjects(idx),
-        ),
-    ]);
-    rows
 }

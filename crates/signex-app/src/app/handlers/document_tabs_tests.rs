@@ -388,8 +388,8 @@ fn enter_in_find_a_tab_activates_the_first_match_and_empties_the_field() {
     assert_eq!(app.document_state.active_tab, 1);
 }
 
-/// The field is the main window's: another window's strip cannot type in it
-/// or submit it.
+/// The field is the main window's: another window's strip cannot type in it,
+/// submit it or clear it.
 #[test]
 fn find_a_tab_ignores_other_windows() {
     let mut app = app_with_tabs(&["power.snxfpt", "usb.snxfpt"], 0);
@@ -399,4 +399,6 @@ fn find_a_tab_ignores_other_windows() {
     app.ui_state.tab_find.query = "usb".into();
     let _ = app.handle_document_tab_message(other, TabMessage::FindSubmitted);
     assert_eq!(app.document_state.active_tab, 0);
+    let _ = app.handle_document_tab_message(other, TabMessage::FindCleared);
+    assert_eq!(app.ui_state.tab_find.query, "usb");
 }

@@ -286,8 +286,11 @@ pub fn view<'a>(
     // The Find a tab field sits before the "+N" button, so the button and
     // its menu keep their place at the strip's end.
     let trailing: Vec<Element<'a, TabMessage>> = field.into_iter().chain(more).collect();
-    let trailing = (!trailing.is_empty())
-        .then(|| Row::with_children(trailing).align_y(iced::Alignment::Center).boxed());
+    let trailing = (!trailing.is_empty()).then(|| {
+        Row::with_children(trailing)
+            .align_y(iced::Alignment::Center)
+            .boxed()
+    });
     graphite::strip(tabs.boxed(), trailing, project_name, tokens)
 }
 

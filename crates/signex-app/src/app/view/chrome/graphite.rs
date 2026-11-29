@@ -125,7 +125,10 @@ impl Signex {
             })
         });
         let hint = self.palette_key_hint();
-        let slot = self.chrome_search_slot();
+        // Mockup row 4: the unsaved pill sits just left of the theme toggle.
+        // Measured once: the slot counts its room, so the field stays clear.
+        let pill = self.unsaved_pill_size();
+        let slot = self.search_slot_beside(pill);
         let search_btn = matches!(slot, SearchSlot::Button { .. })
             .then(|| search_button(tokens, &self.ui_state.i18n, theme_id, &hint, ink3));
 
@@ -153,11 +156,7 @@ impl Signex {
                 .push(search_btn)
                 .push(Space::new().width(SEARCH_BUTTON_GAP).boxed());
         }
-        // Mockup row 4: the unsaved pill sits just left of the theme toggle;
-        // `chrome_search_slot` counts its room, so the field stays clear of it.
-        let (unsaved, font) = (self.unsaved_file_count(), self.chrome_ui_font());
-        let i18n = &self.ui_state.i18n;
-        if let Some(pill) = unsaved_pill::unsaved_pill(tokens, i18n, unsaved, font) {
+        if let Some(pill) = unsaved_pill::unsaved_pill(tokens, &self.ui_state.i18n, pill) {
             cluster_row = cluster_row
                 .push(pill)
                 .push(Space::new().width(unsaved_pill::PILL_GAP).boxed());

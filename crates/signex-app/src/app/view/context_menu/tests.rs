@@ -20,6 +20,7 @@ mod project_tree_rows;
 mod row_effects;
 mod sheet_rules;
 mod tab_menu_rows;
+mod tab_strip_marks;
 mod update_pcb_rows;
 
 const TID: ThemeId = ThemeId::GraphiteDark;

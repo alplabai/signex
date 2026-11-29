@@ -59,7 +59,10 @@ fn pin_tab_moves_the_project_tab_first_and_keeps_the_active_document() {
     let (mut app, id) = app_with_project_tab_last();
     let _ = app.handle_tab_context_action(TabContextAction::TogglePin(2));
     assert!(app.document_view.project_tabs[&id].pinned);
-    assert_eq!(titles(&app.document_state.tabs), ["proj — Project", "a", "b"]);
+    assert_eq!(
+        titles(&app.document_state.tabs),
+        ["proj — Project", "a", "b"]
+    );
     let active = &app.document_state.tabs[app.document_state.active_tab];
     assert_eq!(active.title, "b");
     assert!(app.is_pinned_tab(&app.document_state.tabs[0]));
@@ -71,7 +74,10 @@ fn unpin_tab_leaves_the_project_tab_where_it_is() {
     let _ = app.handle_tab_context_action(TabContextAction::TogglePin(2));
     let _ = app.handle_tab_context_action(TabContextAction::TogglePin(0));
     assert!(!app.document_view.project_tabs[&id].pinned);
-    assert_eq!(titles(&app.document_state.tabs), ["proj — Project", "a", "b"]);
+    assert_eq!(
+        titles(&app.document_state.tabs),
+        ["proj — Project", "a", "b"]
+    );
 }
 
 #[test]
@@ -79,7 +85,10 @@ fn only_a_project_tab_pins() {
     let (mut app, id) = app_with_project_tab_last();
     let _ = app.handle_tab_context_action(TabContextAction::TogglePin(0));
     assert!(!app.document_view.project_tabs[&id].pinned);
-    assert_eq!(titles(&app.document_state.tabs), ["a", "b", "proj — Project"]);
+    assert_eq!(
+        titles(&app.document_state.tabs),
+        ["a", "b", "proj — Project"]
+    );
 }
 
 /// A footprint editor tab with its editor, a tab whose activation needs no
@@ -113,7 +122,12 @@ fn a_pinned_project_tab_closed_and_reopened_comes_back_first() {
     let _ = app.handle_tab_context_action(TabContextAction::TogglePin(2));
     assert_eq!(app.document_state.tabs[0].kind.as_project(), Some(id));
     let _ = app.handle_tab_context_action(TabContextAction::Close(0));
-    assert!(app.document_state.tabs.iter().all(|t| t.kind.as_project().is_none()));
+    assert!(
+        app.document_state
+            .tabs
+            .iter()
+            .all(|t| t.kind.as_project().is_none())
+    );
     app.document_state.active_tab = 1;
     app.open_project_tab(0);
     assert_eq!(app.document_state.tabs[0].kind.as_project(), Some(id));
@@ -133,7 +147,13 @@ fn a_drag_cannot_move_a_tab_before_the_pinned_tab() {
         let _ = app.handle_document_tab_message(window_id, TabMessage::Select(to));
     };
     drag(&mut app, 2, 0);
-    assert_eq!(titles(&app.document_state.tabs), ["proj — Project", "b", "a"]);
+    assert_eq!(
+        titles(&app.document_state.tabs),
+        ["proj — Project", "b", "a"]
+    );
     drag(&mut app, 0, 2);
-    assert_eq!(titles(&app.document_state.tabs), ["proj — Project", "b", "a"]);
+    assert_eq!(
+        titles(&app.document_state.tabs),
+        ["proj — Project", "b", "a"]
+    );
 }

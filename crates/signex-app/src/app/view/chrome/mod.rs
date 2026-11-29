@@ -52,6 +52,22 @@ impl Signex {
     /// button) for the current window width and control layout; the palette
     /// card centres under the same slot.
     pub(in crate::app::view) fn chrome_search_slot(&self) -> SearchSlot {
+        self.search_slot_beside(self.unsaved_pill_size())
+    }
+
+    /// The unsaved pill's size this frame, `None` while nothing is unsaved.
+    fn unsaved_pill_size(&self) -> Option<unsaved_pill::PillSize> {
+        unsaved_pill::PillSize::of(
+            &self.ui_state.i18n,
+            self.unsaved_file_count(),
+            self.chrome_ui_font(),
+        )
+    }
+
+    /// The search slot with `pill` in the right cluster. The unsaved pill
+    /// (mockup row 4) widens that cluster: the field stays window-centred
+    /// and only clamps to clear it.
+    fn search_slot_beside(&self, pill: Option<unsaved_pill::PillSize>) -> SearchSlot {
         let fullscreen = self.ui_state.main_window_is_fullscreen();
         let (leading_w, trailing_w) =
             buttons::extents_for(&self.window_controls_layout(), fullscreen, true);
@@ -60,14 +76,7 @@ impl Signex {
         } else {
             crate::menu_bar::approx_graphite_menu_bar_width(&self.ui_state.i18n)
         };
-        // The unsaved pill (mockup row 4) widens the right cluster: the field
-        // stays window-centred and only clamps to clear it.
-        let pill_room = unsaved_pill::pill_room(
-            &self.ui_state.i18n,
-            self.unsaved_file_count(),
-            self.chrome_ui_font(),
-        );
-        let trailing_w = trailing_w + pill_room;
+        let trailing_w = trailing_w + unsaved_pill::PillSize::room(pill);
         graphite::search_geometry(self.ui_state.window_size.0, leading_w, trailing_w, menu_w)
     }
 
