@@ -457,13 +457,12 @@ impl Signex {
     /// status bar's Snap, the zoom and the layers shown.
     pub(crate) fn pcb_snap_view(&self) -> SnapView<'_> {
         let state = &self.interaction_state;
-        let tile = || {
-            let path = self.active_tab_path()?;
-            state.tile_panes.board.get(&path)
-        };
+        // The focused pane draws on main's board canvas. A second view of
+        // the board in an unfocused pane has its own zoom, which is not the
+        // one in view (#3251).
         let canvas = match state.acting_window {
             Some(window) => state.pcb_canvas_for_window(window),
-            None => tile().unwrap_or(&state.pcb_canvas),
+            None => &state.pcb_canvas,
         };
         let active = self
             .active_tab_path()

@@ -5,11 +5,11 @@
 //! pin specific pads, plus the toolbar actions that clear or auto-match
 //! the overrides.
 
-use crate::library::ComponentPreviewState;
+use crate::library::state::RowEditorMut;
 
 /// Clear every override, reverting to the default number-based match,
 /// and collapse the inline override editor.
-pub(super) fn clear_overrides(state: &mut ComponentPreviewState) {
+pub(super) fn clear_overrides(state: &mut RowEditorMut<'_>) {
     state.draft.row.pin_map_overrides.clear();
     state.gui.pin_map_state.expanded_row = None;
     state.gui.pin_map_state.override_buf.clear();
@@ -27,7 +27,7 @@ pub(super) fn warn_auto_match_by_name() {
 
 /// Expand the inline override editor for `pin`, seeding the edit buffer
 /// with that pin's current pad number (empty when unset).
-pub(super) fn open_override_edit(state: &mut ComponentPreviewState, pin: String) {
+pub(super) fn open_override_edit(state: &mut RowEditorMut<'_>, pin: String) {
     let seed = state
         .draft
         .row
@@ -43,7 +43,7 @@ pub(super) fn open_override_edit(state: &mut ComponentPreviewState, pin: String)
 /// Live-update the override edit buffer, but only while `pin`'s row is
 /// the one currently expanded. Half-typed text is an edit: a reload read
 /// started before it lands stale (#1756).
-pub(super) fn set_override_buf(state: &mut ComponentPreviewState, pin: String, value: String) {
+pub(super) fn set_override_buf(state: &mut RowEditorMut<'_>, pin: String, value: String) {
     if state.gui.pin_map_state.expanded_row.as_deref() == Some(pin.as_str()) {
         state.gui.pin_map_state.override_buf = value;
         state.draft.note_edit();
@@ -53,7 +53,7 @@ pub(super) fn set_override_buf(state: &mut ComponentPreviewState, pin: String, v
 /// Commit an override for `pin`: an empty pad clears it, otherwise the
 /// existing entry is updated in place or a new one is pushed. Collapses
 /// the inline editor afterwards.
-pub(super) fn add_override(state: &mut ComponentPreviewState, pin: String, pad: String) {
+pub(super) fn add_override(state: &mut RowEditorMut<'_>, pin: String, pad: String) {
     let trimmed = pad.trim();
     if trimmed.is_empty() {
         state
@@ -83,13 +83,13 @@ pub(super) fn add_override(state: &mut ComponentPreviewState, pin: String, pad: 
 
 /// Discard the edit buffer and collapse the inline override editor
 /// without touching the stored overrides.
-pub(super) fn cancel_override_edit(state: &mut ComponentPreviewState) {
+pub(super) fn cancel_override_edit(state: &mut RowEditorMut<'_>) {
     state.gui.pin_map_state.expanded_row = None;
     state.gui.pin_map_state.override_buf.clear();
 }
 
 /// Remove `pin`'s override entry and collapse the inline editor.
-pub(super) fn remove_override(state: &mut ComponentPreviewState, pin: String) {
+pub(super) fn remove_override(state: &mut RowEditorMut<'_>, pin: String) {
     state
         .draft
         .row

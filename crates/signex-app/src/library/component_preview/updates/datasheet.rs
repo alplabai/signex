@@ -9,13 +9,13 @@
 
 use signex_library::{DatasheetDoc, DatasheetRef};
 
-use crate::library::ComponentPreviewState;
 use crate::library::editor::datasheet_picker::DatasheetMode;
 use crate::library::messages::{DatasheetMsg, PickedFile, PickedPdf};
+use crate::library::state::RowEditorMut;
 
 /// Apply one Datasheet-tab message to the row. Opening the upload dialog
 /// is the dispatcher's (it starts a task) and changes nothing here.
-pub(super) fn apply(state: &mut ComponentPreviewState, msg: DatasheetMsg) {
+pub(super) fn apply(state: &mut RowEditorMut<'_>, msg: DatasheetMsg) {
     match msg {
         DatasheetMsg::SetMode(index, mode) => set_mode(state, index, mode),
         DatasheetMsg::SetUrl(index, url) => set_url(state, index, url),
@@ -50,7 +50,7 @@ pub(super) fn apply(state: &mut ComponentPreviewState, msg: DatasheetMsg) {
 /// Apply `edit` to document `index` and write the list back. An index
 /// past the end (a document removed while its upload dialog was open) is
 /// ignored. The row is marked dirty only when the list changed.
-fn edit_documents(state: &mut ComponentPreviewState, edit: impl FnOnce(&mut Vec<DatasheetDoc>)) {
+fn edit_documents(state: &mut RowEditorMut<'_>, edit: impl FnOnce(&mut Vec<DatasheetDoc>)) {
     let before = state.draft.row.documents();
     let mut docs = before.clone();
     edit(&mut docs);
@@ -60,11 +60,7 @@ fn edit_documents(state: &mut ComponentPreviewState, edit: impl FnOnce(&mut Vec<
     }
 }
 
-fn edit_document(
-    state: &mut ComponentPreviewState,
-    index: usize,
-    edit: impl FnOnce(&mut DatasheetDoc),
-) {
+fn edit_document(state: &mut RowEditorMut<'_>, index: usize, edit: impl FnOnce(&mut DatasheetDoc)) {
     edit_documents(state, |docs| {
         if let Some(doc) = docs.get_mut(index) {
             edit(doc);
@@ -77,7 +73,7 @@ fn edit_document(
 /// Resets the reference to a fresh default of the chosen kind only when
 /// the current value is of the other kind, so re-selecting the active
 /// mode is a no-op and does not clobber the existing value.
-pub(super) fn set_mode(state: &mut ComponentPreviewState, index: usize, mode: DatasheetMode) {
+pub(super) fn set_mode(state: &mut RowEditorMut<'_>, index: usize, mode: DatasheetMode) {
     state.gui.datasheet_errors.remove(&index);
     edit_document(state, index, |doc| match (mode, &doc.source) {
         (DatasheetMode::Url, DatasheetRef::Url { .. })
@@ -89,7 +85,7 @@ pub(super) fn set_mode(state: &mut ComponentPreviewState, index: usize, mode: Da
 
 /// Set a document to a URL reference, clearing it to the default when
 /// the field is emptied.
-pub(super) fn set_url(state: &mut ComponentPreviewState, index: usize, url: String) {
+pub(super) fn set_url(state: &mut RowEditorMut<'_>, index: usize, url: String) {
     let trimmed = url.trim();
     edit_document(state, index, |doc| {
         doc.source = if trimmed.is_empty() {
@@ -102,7 +98,7 @@ pub(super) fn set_url(state: &mut ComponentPreviewState, index: usize, url: Stri
 
 /// Set a document's label. Surrounding whitespace is kept while typing
 /// and trimmed only when the label is nothing but whitespace.
-pub(super) fn set_label(state: &mut ComponentPreviewState, index: usize, label: String) {
+pub(super) fn set_label(state: &mut RowEditorMut<'_>, index: usize, label: String) {
     let label = if label.trim().is_empty() {
         String::new()
     } else {
@@ -122,7 +118,7 @@ pub(super) fn set_label(state: &mut ComponentPreviewState, index: usize, label: 
 /// refused file (not a PDF, unreadable) records the reason for the
 /// document instead of pinning.
 pub(super) fn apply_upload_result(
-    state: &mut ComponentPreviewState,
+    state: &mut RowEditorMut<'_>,
     index: usize,
     picked_for: &DatasheetDoc,
     file: Option<Result<PickedFile, String>>,
@@ -162,13 +158,13 @@ pub(super) fn apply_upload_result(
 }
 
 /// Append an empty URL document after the last one.
-pub(super) fn add(state: &mut ComponentPreviewState) {
+pub(super) fn add(state: &mut RowEditorMut<'_>) {
     edit_documents(state, |docs| docs.push(DatasheetDoc::default()));
 }
 
 /// Remove a document. Removing the primary promotes the next document;
 /// removing the only one leaves the row with no datasheet.
-pub(super) fn remove(state: &mut ComponentPreviewState, index: usize) {
+pub(super) fn remove(state: &mut RowEditorMut<'_>, index: usize) {
     edit_documents(state, |docs| {
         if index < docs.len() {
             docs.remove(index);
@@ -177,7 +173,7 @@ pub(super) fn remove(state: &mut ComponentPreviewState, index: usize) {
 }
 
 /// Move a document from `from` to `to`; `to == 0` makes it the primary.
-pub(super) fn move_to(state: &mut ComponentPreviewState, from: usize, to: usize) {
+pub(super) fn move_to(state: &mut RowEditorMut<'_>, from: usize, to: usize) {
     edit_documents(state, |docs| {
         if from < docs.len() && to < docs.len() {
             let doc = docs.remove(from);
@@ -189,6 +185,7 @@ pub(super) fn move_to(state: &mut ComponentPreviewState, from: usize, to: usize)
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::library::state::ComponentPreviewState;
 
     fn fixture() -> ComponentPreviewState {
         let mut row = crate::library::component_preview::test_row();
@@ -215,10 +212,14 @@ mod tests {
     #[test]
     fn added_documents_are_edited_by_index_and_the_primary_stays_first() {
         let mut state = fixture();
-        add(&mut state);
-        set_url(&mut state, 1, "https://ti.example/errata.pdf".into());
-        set_label(&mut state, 1, "Errata".into());
-        set_label(&mut state, 0, "TI".into());
+        add(&mut state.editor_mut());
+        set_url(
+            &mut state.editor_mut(),
+            1,
+            "https://ti.example/errata.pdf".into(),
+        );
+        set_label(&mut state.editor_mut(), 1, "Errata".into());
+        set_label(&mut state.editor_mut(), 0, "TI".into());
         assert!(state.draft.dirty);
         assert_eq!(
             urls(&state),
@@ -234,10 +235,14 @@ mod tests {
     #[test]
     fn making_a_document_primary_moves_it_with_its_label() {
         let mut state = fixture();
-        add(&mut state);
-        set_url(&mut state, 1, "https://st.example/u1.pdf".into());
-        set_label(&mut state, 1, "ST".into());
-        move_to(&mut state, 1, 0);
+        add(&mut state.editor_mut());
+        set_url(
+            &mut state.editor_mut(),
+            1,
+            "https://st.example/u1.pdf".into(),
+        );
+        set_label(&mut state.editor_mut(), 1, "ST".into());
+        move_to(&mut state.editor_mut(), 1, 0);
         assert_eq!(
             state.draft.row.datasheet,
             DatasheetRef::url("https://st.example/u1.pdf")
@@ -252,14 +257,18 @@ mod tests {
     #[test]
     fn removing_the_primary_promotes_the_next_and_removing_the_last_clears_it() {
         let mut state = fixture();
-        add(&mut state);
-        set_url(&mut state, 1, "https://st.example/u1.pdf".into());
-        remove(&mut state, 0);
+        add(&mut state.editor_mut());
+        set_url(
+            &mut state.editor_mut(),
+            1,
+            "https://st.example/u1.pdf".into(),
+        );
+        remove(&mut state.editor_mut(), 0);
         assert_eq!(
             urls(&state),
             vec![(String::new(), "https://st.example/u1.pdf".into())]
         );
-        remove(&mut state, 0);
+        remove(&mut state.editor_mut(), 0);
         assert!(state.draft.row.datasheet.is_empty());
         assert!(state.draft.row.more_datasheets.is_empty());
     }
@@ -283,7 +292,7 @@ mod tests {
         file: Option<Result<PickedFile, String>>,
     ) {
         let scope = state.draft.begin_edit();
-        apply_upload_result(state, index, doc, file);
+        apply_upload_result(&mut state.editor_mut(), index, doc, file);
         state.draft.finish_edit(scope);
     }
 
@@ -294,9 +303,9 @@ mod tests {
     #[test]
     fn a_pick_stages_the_bytes_under_their_hash_and_pins_the_row() {
         let mut state = fixture();
-        set_mode(&mut state, 0, DatasheetMode::PinnedPdf);
+        set_mode(&mut state.editor_mut(), 0, DatasheetMode::PinnedPdf);
         let doc = state.draft.row.documents()[0].clone();
-        apply_upload_result(&mut state, 0, &doc, pdf("ds.pdf"));
+        apply_upload_result(&mut state.editor_mut(), 0, &doc, pdf("ds.pdf"));
         let DatasheetRef::HashPinned { hash, filename } = state.draft.row.datasheet.clone() else {
             panic!("not pinned");
         };
@@ -312,7 +321,7 @@ mod tests {
     #[test]
     fn a_replaced_pick_is_no_longer_in_use() {
         let mut state = fixture();
-        set_mode(&mut state, 0, DatasheetMode::PinnedPdf);
+        set_mode(&mut state.editor_mut(), 0, DatasheetMode::PinnedPdf);
         let doc = state.draft.row.documents()[0].clone();
         upload(&mut state, 0, &doc, pdf("a.pdf"));
         let doc = state.draft.row.documents()[0].clone();
@@ -326,14 +335,14 @@ mod tests {
         let used = state.draft.staged_assets_in_use();
         assert_eq!(used.len(), 1);
         assert_eq!(used[0].bytes.as_ref(), b"%PDF-1.4 second");
-        set_url(&mut state, 0, "https://x.example/d.pdf".into());
+        set_url(&mut state.editor_mut(), 0, "https://x.example/d.pdf".into());
         assert!(state.draft.staged_assets_in_use().is_empty());
     }
 
     #[test]
     fn an_undo_to_a_replaced_pick_still_has_its_bytes_to_save() {
         let mut state = fixture();
-        set_mode(&mut state, 0, DatasheetMode::PinnedPdf);
+        set_mode(&mut state.editor_mut(), 0, DatasheetMode::PinnedPdf);
         let doc = state.draft.row.documents()[0].clone();
         upload(&mut state, 0, &doc, pdf("a.pdf"));
         let doc = state.draft.row.documents()[0].clone();
@@ -343,7 +352,7 @@ mod tests {
             &doc,
             Some(Ok(picked(b"%PDF-1.4 second", "b.pdf"))),
         );
-        assert!(state.step_history(true));
+        assert!(state.editor_mut().step_history(true));
         let used = state.draft.staged_assets_in_use();
         assert_eq!(used.len(), 1, "the row pins a PDF whose bytes are gone");
         assert_eq!(used[0].bytes.as_ref(), b"%PDF-1.4 datasheet");
@@ -352,60 +361,60 @@ mod tests {
     #[test]
     fn a_refused_file_pins_nothing_and_its_error_clears_on_cancel_and_mode_change() {
         let mut state = fixture();
-        set_mode(&mut state, 0, DatasheetMode::PinnedPdf);
+        set_mode(&mut state.editor_mut(), 0, DatasheetMode::PinnedPdf);
         let doc = state.draft.row.documents()[0].clone();
         state.draft.dirty = false;
-        apply_upload_result(&mut state, 0, &doc, refused());
+        apply_upload_result(&mut state.editor_mut(), 0, &doc, refused());
         assert_eq!(state.gui.datasheet_errors[&0], "this file is not a PDF");
         assert!(state.draft.staged_datasheets.is_empty() && !state.draft.dirty);
         assert_eq!(state.draft.row.documents()[0], doc);
 
-        apply_upload_result(&mut state, 0, &doc, None);
+        apply_upload_result(&mut state.editor_mut(), 0, &doc, None);
         assert!(state.gui.datasheet_errors.is_empty(), "cancel clears");
 
-        apply_upload_result(&mut state, 0, &doc, refused());
-        set_mode(&mut state, 0, DatasheetMode::Url);
+        apply_upload_result(&mut state.editor_mut(), 0, &doc, refused());
+        set_mode(&mut state.editor_mut(), 0, DatasheetMode::Url);
         assert!(state.gui.datasheet_errors.is_empty(), "mode change clears");
 
         let current = state.draft.row.documents()[0].clone();
-        apply_upload_result(&mut state, 0, &current, refused());
-        apply(&mut state, DatasheetMsg::Add);
+        apply_upload_result(&mut state.editor_mut(), 0, &current, refused());
+        apply(&mut state.editor_mut(), DatasheetMsg::Add);
         assert!(state.gui.datasheet_errors.is_empty(), "reshaping clears");
     }
 
     #[test]
     fn a_good_pick_clears_the_documents_error() {
         let mut state = fixture();
-        set_mode(&mut state, 0, DatasheetMode::PinnedPdf);
+        set_mode(&mut state.editor_mut(), 0, DatasheetMode::PinnedPdf);
         let doc = state.draft.row.documents()[0].clone();
-        apply_upload_result(&mut state, 0, &doc, refused());
-        apply_upload_result(&mut state, 0, &doc, pdf("ds.pdf"));
+        apply_upload_result(&mut state.editor_mut(), 0, &doc, refused());
+        apply_upload_result(&mut state.editor_mut(), 0, &doc, pdf("ds.pdf"));
         assert!(state.gui.datasheet_errors.is_empty());
     }
 
     #[test]
     fn a_refused_file_for_a_removed_document_records_nothing() {
         let mut state = fixture();
-        add(&mut state);
-        set_label(&mut state, 1, "Errata".into());
+        add(&mut state.editor_mut());
+        set_label(&mut state.editor_mut(), 1, "Errata".into());
         let errata = state.draft.row.documents()[1].clone();
-        remove(&mut state, 1);
-        apply_upload_result(&mut state, 1, &errata, refused());
+        remove(&mut state.editor_mut(), 1);
+        apply_upload_result(&mut state.editor_mut(), 1, &errata, refused());
         assert!(state.gui.datasheet_errors.is_empty());
     }
 
     #[test]
     fn an_upload_for_a_removed_document_changes_nothing() {
         let mut state = fixture();
-        add(&mut state);
-        set_label(&mut state, 1, "Errata".into());
+        add(&mut state.editor_mut());
+        set_label(&mut state.editor_mut(), 1, "Errata".into());
         let errata = state.draft.row.documents()[1].clone();
-        remove(&mut state, 1);
+        remove(&mut state.editor_mut(), 1);
         state.draft.dirty = false;
         let before = state.draft.row.clone();
-        apply_upload_result(&mut state, 1, &errata, pdf("x.pdf"));
-        apply_upload_result(&mut state, 7, &errata, pdf("x.pdf"));
-        move_to(&mut state, 0, 4);
+        apply_upload_result(&mut state.editor_mut(), 1, &errata, pdf("x.pdf"));
+        apply_upload_result(&mut state.editor_mut(), 7, &errata, pdf("x.pdf"));
+        move_to(&mut state.editor_mut(), 0, 4);
         assert_eq!(state.draft.row, before);
         assert!(!state.draft.dirty);
     }
@@ -416,16 +425,20 @@ mod tests {
     #[test]
     fn an_upload_follows_its_document_when_the_list_shifts() {
         let mut state = fixture();
-        add(&mut state);
-        add(&mut state);
-        set_label(&mut state, 1, "Errata".into());
-        set_mode(&mut state, 1, DatasheetMode::PinnedPdf);
-        set_label(&mut state, 2, "App note".into());
-        set_url(&mut state, 2, "https://ti.example/an.pdf".into());
+        add(&mut state.editor_mut());
+        add(&mut state.editor_mut());
+        set_label(&mut state.editor_mut(), 1, "Errata".into());
+        set_mode(&mut state.editor_mut(), 1, DatasheetMode::PinnedPdf);
+        set_label(&mut state.editor_mut(), 2, "App note".into());
+        set_url(
+            &mut state.editor_mut(),
+            2,
+            "https://ti.example/an.pdf".into(),
+        );
         let errata = state.draft.row.documents()[1].clone();
 
-        remove(&mut state, 0);
-        apply_upload_result(&mut state, 1, &errata, pdf("errata.pdf"));
+        remove(&mut state.editor_mut(), 0);
+        apply_upload_result(&mut state.editor_mut(), 1, &errata, pdf("errata.pdf"));
 
         let docs = state.draft.row.documents();
         assert_eq!(docs[0].label, "Errata");
@@ -442,10 +455,10 @@ mod tests {
     #[test]
     fn an_upload_pins_only_its_document() {
         let mut state = fixture();
-        add(&mut state);
-        set_mode(&mut state, 1, DatasheetMode::PinnedPdf);
+        add(&mut state.editor_mut());
+        set_mode(&mut state.editor_mut(), 1, DatasheetMode::PinnedPdf);
         let picked_for = state.draft.row.documents()[1].clone();
-        apply_upload_result(&mut state, 1, &picked_for, pdf("errata.pdf"));
+        apply_upload_result(&mut state.editor_mut(), 1, &picked_for, pdf("errata.pdf"));
         assert_eq!(
             state.draft.row.datasheet,
             DatasheetRef::url("https://ti.example/u1.pdf")

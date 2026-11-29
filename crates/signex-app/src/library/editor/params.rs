@@ -30,7 +30,7 @@ use signex_widgets::theme_ext;
 use signex_widgets::{raw, text, text_input};
 
 use super::super::messages::{EditorMsg, LibraryMessage, ParamKindMsg};
-use super::super::state::{ComponentPreviewState, EditorAddress, LibraryState};
+use super::super::state::{EditorAddress, LibraryState, RowEditor};
 use super::super::unit_picker::{unit_of_token, unit_picker};
 use super::kit::{self, SP, TS};
 
@@ -157,7 +157,7 @@ fn can_add(new_name: &str) -> bool {
 /// `LibraryState.open_libraries` for the matching `library_path`, then
 /// asking the registry for the entry under `(library_id, class)`.
 fn resolve_template<'a>(
-    state: &ComponentPreviewState,
+    state: RowEditor<'_>,
     library_state: &'a LibraryState,
     library_path: &std::path::Path,
 ) -> Option<&'a ParameterTemplate> {
@@ -195,7 +195,7 @@ fn violation_text(v: &TemplateViolation) -> Option<(&str, String)> {
 
 /// Per slot name, what is wrong with the row's current value for it.
 fn slot_problems(
-    state: &ComponentPreviewState,
+    state: RowEditor<'_>,
     library_state: &LibraryState,
     library_path: &std::path::Path,
 ) -> std::collections::BTreeMap<String, String> {
@@ -216,7 +216,7 @@ fn slot_problems(
 }
 
 pub fn view<'a>(
-    state: &'a ComponentPreviewState,
+    state: RowEditor<'a>,
     library_state: &'a LibraryState,
     tokens: &'a ThemeTokens,
     i18n: &I18n,
@@ -274,7 +274,7 @@ pub fn view<'a>(
 
 /// Layout one grid row: scope, name, value editor, unit, status, remove.
 fn param_row<'a>(
-    state: &'a ComponentPreviewState,
+    state: RowEditor<'a>,
     spec: &RowSpec<'a>,
     index: usize,
     problem: Option<&String>,
@@ -417,7 +417,7 @@ fn unit_cell<'a>(
 /// Build the kind-appropriate editor widget for one parameter cell.
 /// `slot` is the class-template slot behind it, if any.
 fn slot_input<'a>(
-    state: &'a ComponentPreviewState,
+    state: RowEditor<'a>,
     name: &str,
     kind: ParamKind,
     unit: Option<String>,
@@ -446,7 +446,7 @@ pub(super) fn editor_event(address: &EditorAddress, msg: EditorMsg) -> LibraryMe
 }
 
 fn text_cell<'a>(
-    state: &'a ComponentPreviewState,
+    state: RowEditor<'a>,
     name: &str,
     address: &EditorAddress,
 ) -> Element<'a, LibraryMessage> {
@@ -475,7 +475,7 @@ fn text_cell<'a>(
 }
 
 fn number_cell<'a>(
-    state: &'a ComponentPreviewState,
+    state: RowEditor<'a>,
     name: &str,
     address: &EditorAddress,
 ) -> Element<'a, LibraryMessage> {
@@ -513,7 +513,7 @@ fn number_cell<'a>(
 }
 
 fn bool_cell<'a>(
-    state: &'a ComponentPreviewState,
+    state: RowEditor<'a>,
     name: &str,
     address: &EditorAddress,
 ) -> Element<'a, LibraryMessage> {
@@ -549,7 +549,7 @@ fn display_param(v: &ParamValue) -> String {
 /// add a parameter named by `ComponentPreviewState::new_param_name` and
 /// stay disabled while the name is blank.
 fn add_custom_card<'a>(
-    state: &'a ComponentPreviewState,
+    state: RowEditor<'a>,
     tokens: &'a ThemeTokens,
     i18n: &I18n,
     address: &EditorAddress,

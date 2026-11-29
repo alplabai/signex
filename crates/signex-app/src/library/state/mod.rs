@@ -511,12 +511,15 @@ pub struct LibraryState {
     /// root path. The adapter for each entry is mounted on `set`
     /// under its `library_id`.
     pub open_libraries: Vec<OpenLibrary>,
-    /// Component Preview states currently open. Keyed by
-    /// `(library_path, table, row_id)` per the DBLib row identity.
-    /// Component Preview tabs are read-only for Symbol+Footprint;
-    /// editing happens via standalone `.snxsym` / `.snxfpt` document
-    /// tabs.
-    pub editors: HashMap<EditorAddress, ComponentPreviewState>,
+    /// The drafts of the open Component Preview rows, keyed by
+    /// `(library_path, table, row_id)` per the DBLib row identity. Which
+    /// rows are open is decided here; see `row_editor.rs`.
+    pub row_drafts: HashMap<EditorAddress, RowDraft>,
+    /// The view of each open row, one per draft under the same key
+    /// (`row_editor.rs`). Component Preview tabs are read-only for
+    /// Symbol+Footprint; editing happens via standalone `.snxsym` /
+    /// `.snxfpt` document tabs.
+    pub editors: HashMap<EditorAddress, RowEditorView>,
     /// Reverse "where-used" index — same shape as before.
     pub where_used: WhereUsedIndex,
     /// Picker modal state — `None` while the modal is closed.
@@ -1084,6 +1087,7 @@ mod refresh;
 mod refresh_tests;
 mod relocate;
 mod row_draft;
+mod row_editor;
 #[cfg(test)]
 mod scale_bench_tests;
 mod stock_copy;
@@ -1106,14 +1110,16 @@ pub use picker_cache::{PickerEntry, PickerRows};
 pub use picker_preview::{PickerSelection, PrimitiveChoice, PrimitiveDrawing};
 pub use picker_target::PrimitivePickerTarget;
 pub use placed_part::{
-    ChangeFilter, ChangeFilters, ChangePreview, ChangeScope, ChangeSession, CompareField,
-    CompareKind, CompareRow, DatasheetChoice, PickerMode, PinMatch, PlacedNow,
+    ChangeFilter, ChangeFilters, ChangePreview, ChangeScope, ChangeSession, ChangeStep,
+    CompareField, CompareKind, CompareRow, DatasheetChoice, PickerMode, PinMatch, PlacedNow,
 };
 pub use preview::*;
 pub use preview_history::{EditScope, RowHistory};
 pub use refresh::{LibrarySnapshot, RefreshFinish, RefreshStart};
 pub use relocate::rebase_path;
 pub use row_draft::RowDraft;
+pub(crate) use row_editor::row_editor_mut;
+pub use row_editor::{RowEditor, RowEditorMut};
 pub use stock_copy::STOCK_LIBRARY_ID;
 pub use symbol_choice::SymbolChoiceRequests;
 pub use uncommitted::{CommitNowReport, UncommittedState};

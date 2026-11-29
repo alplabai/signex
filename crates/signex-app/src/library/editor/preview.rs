@@ -18,7 +18,7 @@ use signex_widgets::theme_ext;
 use crate::panels::components_panel::details::symbol_canvas::SheetGrid;
 
 use super::super::messages::{EditorMsg, LibraryMessage};
-use super::super::state::{ComponentPreviewState, EditorAddress, LibraryState};
+use super::super::state::{EditorAddress, LibraryState, RowEditor};
 use super::kit::{self, SP, TS};
 
 /// The General tab (mockup row 128): see [`super::general::view`].
@@ -27,7 +27,7 @@ use super::kit::{self, SP, TS};
     reason = "the editor views take the language handle beside their existing seven inputs (#2225)"
 )]
 pub(crate) fn view<'a>(
-    state: &'a ComponentPreviewState,
+    state: RowEditor<'a>,
     library_state: &'a LibraryState,
     tokens: &'a ThemeTokens,
     canvas_colors: &CanvasColors,
@@ -50,7 +50,7 @@ pub(crate) fn view<'a>(
 
 /// The Graphite Pin Map tab: the pin-to-pad table on its own.
 pub(crate) fn pin_map_tab<'a>(
-    state: &'a ComponentPreviewState,
+    state: RowEditor<'a>,
     tokens: &'a ThemeTokens,
     i18n: &I18n,
     address: &EditorAddress,
@@ -70,7 +70,7 @@ pub(crate) fn pin_map_tab<'a>(
 /// (pins with a pad, pins) of the symbol; `None` before the symbol loads
 /// or when it has no pins. A pin has a pad when it is overridden or the
 /// footprint carries a pad of its number.
-pub(crate) fn pin_map_counts(state: &ComponentPreviewState) -> Option<(usize, usize)> {
+pub(crate) fn pin_map_counts(state: RowEditor<'_>) -> Option<(usize, usize)> {
     let sym = state.gui.symbol.as_ref()?;
     if sym.pins.is_empty() {
         return None;
@@ -108,14 +108,14 @@ pub(super) fn editor_event(address: &EditorAddress, msg: EditorMsg) -> LibraryMe
 /// library named by `PrimitiveRef.library_id` (it may not be the row's own
 /// library). `None` when that library is not open.
 pub(super) fn symbol_path(
-    state: &ComponentPreviewState,
+    state: RowEditor<'_>,
     library_state: &LibraryState,
 ) -> Option<std::path::PathBuf> {
     library_state.primitive_file(&state.draft.row.symbol_ref, "symbols", "snxsym")
 }
 
 pub(super) fn footprint_path(
-    state: &ComponentPreviewState,
+    state: RowEditor<'_>,
     library_state: &LibraryState,
 ) -> Option<std::path::PathBuf> {
     library_state.primitive_file(
@@ -155,7 +155,7 @@ pub(super) fn pin_lines<'p>(
 
 /// Graphite Match cell: how the pin's pad was found.
 fn match_pill<'a>(
-    state: &ComponentPreviewState,
+    state: RowEditor<'_>,
     line: &PinLine,
     tokens: &ThemeTokens,
     i18n: &I18n,
@@ -177,7 +177,7 @@ fn match_pill<'a>(
 }
 
 fn pin_map_subsection<'a>(
-    state: &'a ComponentPreviewState,
+    state: RowEditor<'a>,
     tokens: &'a ThemeTokens,
     i18n: &I18n,
     address: &EditorAddress,

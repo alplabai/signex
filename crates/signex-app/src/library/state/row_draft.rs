@@ -1,7 +1,9 @@
 //! The core-bound half of a Component Preview (ADR-0006, "Core and adapter
 //! state"; epic #2326 slice 4a): the row, its history, its dirty state and
-//! its save bookkeeping. The GUI half is `RowEditorView`; both live in
-//! `ComponentPreviewState`. No field may name an iced or canvas type: the
+//! its save bookkeeping. The GUI half is `RowEditorView`; they sit in two
+//! maps of `LibraryState` under one key (`row_editor.rs`), bundled as a
+//! `ComponentPreviewState` only while a row is opened or reloaded. No field
+//! may name an iced or canvas type: the
 //! `RowDraft` and `RowHistory` lines of `scripts/uifree-state.txt` count
 //! their fields (the module itself is not a listed UI-free module).
 

@@ -49,6 +49,8 @@ define_ids! {
     FAB_OUTPUTS_NOTHING_SELECTED = "fab-outputs-nothing-selected";
     FAB_OUTPUTS_BAD_NAME = "fab-outputs-bad-name";
     FAB_OUTPUTS_NO_OUTLINE = "fab-outputs-no-outline";
+    FAB_OUTPUTS_GERBER_UNKNOWN_LAYERS = "fab-outputs-gerber-unknown-layers";
+    FAB_OUTPUTS_GERBER_FORMAT_NARROW = "fab-outputs-gerber-format-narrow";
     FAB_OUTPUTS_WRITE_FAILED = "fab-outputs-write-failed";
     FAB_OUTPUTS_PANEL = "fab-outputs-panel";
     FAB_OUTPUTS_PANEL_REFUSED = "fab-outputs-panel-refused";

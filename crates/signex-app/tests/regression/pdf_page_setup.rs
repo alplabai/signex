@@ -605,6 +605,8 @@ fn a_late_result_from_a_closed_preview_cannot_land_on_the_reopened_one() {
         generation: first_generation,
         outline: std::sync::Arc::new(stale_outline),
         pages: std::sync::Arc::new(stale_pages),
+        images: None,
+        image_warnings: Vec::new(),
     });
     let follow_up = app.update(late);
     drive(&mut app, follow_up);

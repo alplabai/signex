@@ -367,10 +367,10 @@ pub struct ClickedPin {
 }
 
 /// Canvases of the documents in the main window's unfocused tile panes
-/// (#2249), by tab path. The focused pane is the active tab and draws on the
-/// main canvases; see `handlers::document_tiling`.
+/// (#2249), one per pane (#3251). The focused pane is the active tab and
+/// draws on the main canvases; see `handlers::document_tiling`.
 #[derive(Default)]
 pub struct TilePaneCanvases {
-    pub schematic: std::collections::HashMap<std::path::PathBuf, CanvasSlot>,
-    pub board: std::collections::HashMap<std::path::PathBuf, PcbCanvas>,
+    pub schematic: super::PaneCanvases<CanvasSlot>,
+    pub board: super::PaneCanvases<PcbCanvas>,
 }
