@@ -12,7 +12,7 @@ The tab dot and the Component row collector ask `Document` (`app/document`, a `D
 |---|---|---|
 | Symbol or footprint draft | the editor's own `dirty` (private) | Roughly a hundred editor update sites flip it with `&mut editor` and no workspace state. |
 | Schematic sheet, PCB, `.snxprj`, `library.toml` | a path in `DirtyDocuments` (`app/core/dirty_documents.rs`; fields visible inside `app`) | The mark must outlive the tab: a parked engine stays dirty after its tab closed. |
-| Component editor row | `LibraryState.editors[..].dirty`, derived from its `RowHistory` | Keyed by row, not file; the tab dot reads it through `tab_bar::dirty_tab_paths`. |
+| Component editor row | `LibraryState.row_drafts[..].dirty`, derived from its `RowHistory` | Keyed by row, not file; the tab dot reads it through `tab_bar::dirty_tab_paths`. |
 
 Everything else is derived. `TabInfo` has no dirty flag: the tab dot, the
 title-bar "N unsaved", the quit and close-project gates, Save All, the

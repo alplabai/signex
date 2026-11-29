@@ -89,7 +89,7 @@ fn a_click_only_selects_and_a_double_click_places_nothing() {
 
     assert_eq!(app.library.components_panel.selected.as_ref(), Some(&key));
     assert_eq!(app.document_state.tabs.len(), tabs, "no tab opened");
-    assert!(app.library.editors.is_empty(), "no preview opened");
+    assert!(app.library.row_drafts.is_empty(), "no preview opened");
     assert!(app.interaction_state.placement.is_none(), "nothing armed");
     assert!(doc(&app).symbols.is_empty(), "nothing placed");
 }
@@ -470,7 +470,7 @@ fn the_row_menu_places_once_and_opens_the_preview() {
     );
     let address = EditorAddress::new(key.library_path.clone(), key.table.clone(), key.row_id);
     assert!(
-        app.library.editors.contains_key(&address),
+        app.library.row_drafts.contains_key(&address),
         "Open starts the Component Preview"
     );
 }
@@ -511,7 +511,7 @@ fn the_details_follow_a_saved_row_and_a_click_retries_after_an_error() {
 
     // Edit and save through the Component Preview; any library message
     // after the refresh lands lets the pane notice the row changed.
-    let state = app.library.editors.get_mut(&address).expect("preview");
+    let state = app.library.row_editor_mut(&address).expect("preview");
     state.draft.row.parameters.insert(
         PARAM.into(),
         signex_library::ParamValue::Text("9.99 V".into()),

@@ -412,7 +412,7 @@ impl Signex {
                 // a reopen meanwhile leave the rows' editors gone.
                 SaveAllNext::CloseLibrary { library_path } => {
                     let same_mount = self.library.library_at(&library_path).is_some()
-                        && rows.iter().all(|a| self.library.editors.contains_key(a));
+                        && rows.iter().all(|a| self.library.row_drafts.contains_key(a));
                     if same_mount {
                         Task::batch([sweep, self.handle_close_library(library_path)])
                     } else {
@@ -525,7 +525,7 @@ impl Signex {
                 .document_saves
                 .finish(&address.library_path);
         }
-        if let Some(state) = self.library.editors.get_mut(address)
+        if let Some(state) = self.library.row_editor_mut(address)
             && state.draft.saving_row.is_some()
             && store.is_none_or(|generation| state.draft.saving_generation == generation)
         {
