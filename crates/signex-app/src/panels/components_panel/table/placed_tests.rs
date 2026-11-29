@@ -91,8 +91,16 @@ fn a_multi_unit_part_is_listed_and_counted_once_per_sheet() {
         .iter()
         .map(|s| s.parts.iter().map(|p| p.reference.as_str()).collect())
         .collect();
-    assert_eq!(refs, [vec!["U1", "U2"], vec!["U1"]], "U1's two units are one");
-    assert_eq!(found[0].parts[0].symbol, Uuid::from_u128(10), "its first unit");
+    assert_eq!(
+        refs,
+        [vec!["U1", "U2"], vec!["U1"]],
+        "U1's two units are one"
+    );
+    assert_eq!(
+        found[0].parts[0].symbol,
+        Uuid::from_u128(10),
+        "its first unit"
+    );
     let total: usize = found.iter().map(|s| s.parts.len()).sum();
     assert_eq!(total, 3, "U1 and U2 on a, U1 on b");
 }

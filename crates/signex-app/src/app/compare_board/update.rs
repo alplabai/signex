@@ -13,8 +13,8 @@ use signex_i18n::{MessageId, ids, t};
 use signex_net::cross_probe::PartOccurrence;
 
 use super::read::{CompareRead, compute};
-use crate::app::assign_footprints::AssignRefusal;
 use super::{CompareBoardMsg, CompareBoardState, JumpSide};
+use crate::app::assign_footprints::AssignRefusal;
 use crate::app::project_sheets::project_root_sheet_path;
 use crate::app::state::ErrorNotice;
 use crate::app::state::cross_select::{CrossSelection, PendingProbe};
@@ -336,7 +336,10 @@ impl Signex {
     /// Open Assign Footprints for the compared project, and only then close
     /// Compare. When it cannot open (already open, no schematic) Compare
     /// stays and Messages says why.
-    pub(in crate::app) fn hand_designator_to_assign(&mut self, designator: String) -> Task<Message> {
+    pub(in crate::app) fn hand_designator_to_assign(
+        &mut self,
+        designator: String,
+    ) -> Task<Message> {
         let Some(project) = self.ui_state.compare_board.as_ref().map(|s| s.project) else {
             return Task::none();
         };

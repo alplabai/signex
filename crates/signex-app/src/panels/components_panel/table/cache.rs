@@ -236,9 +236,11 @@ pub(crate) fn sync(table: &mut ComponentsTable, src: &TableSource<'_>, i18n: &I1
         // A cursor on a group that is gone falls back to the selected part,
         // so its row takes the selected tint (`body::part_line`).
         let cursor_gone = table.cursor.as_ref().is_some_and(|cursor| {
-            !table.cache.lines.iter().any(
-                |l| matches!(l, TableLine::Group { path, .. } if path == cursor),
-            )
+            !table
+                .cache
+                .lines
+                .iter()
+                .any(|l| matches!(l, TableLine::Group { path, .. } if path == cursor))
         });
         if cursor_gone {
             table.cursor = None;

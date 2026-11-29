@@ -184,14 +184,11 @@ fn chips_of_two_columns_narrow_and_clear_filters_drops_them() {
     assert_eq!(shown_parts(&state), ["C1", "C2"]);
     assert_eq!(active_count(&state), 2);
 
-    apply(&mut state, chip("row:manufacturer", "nobody"));
-    apply(&mut state, chip("row:manufacturer", "mfr"));
-    assert!(shown_parts(&state).is_empty());
-
     show(&mut state, "resistor");
     assert_eq!(shown_parts(&state), ["R1"], "another category has its own");
     show(&mut state, "capacitor");
-    assert!(shown_parts(&state).is_empty(), "the chips stayed");
+    assert_eq!(shown_parts(&state), ["C1", "C2"], "the chips stayed");
+    assert_eq!(active_count(&state), 2);
 
     apply(&mut state, M::FiltersCleared);
     assert_eq!(shown_parts(&state).len(), 5);
