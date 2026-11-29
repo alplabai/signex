@@ -534,7 +534,11 @@ impl Signex {
         kind: PrimitiveKind,
         primitive_ref: PrimitiveRef,
     ) -> Task<Message> {
-        let Some(state) = self.library.editors.get_mut(&address) else {
+        let Some(state) = row_editor_mut(
+            &mut self.library.row_drafts,
+            &mut self.library.editors,
+            &address,
+        ) else {
             return Task::none();
         };
         if state.draft.binding_primitive {
@@ -631,19 +635,19 @@ impl Signex {
         address: EditorAddress,
         outcome: Result<Option<u64>, WriteFailure>,
     ) -> Task<Message> {
-        if let Some(state) = self.library.editors.get_mut(&address) {
+        if let Some(state) = self.library.row_editor_mut(&address) {
             state.draft.binding_primitive = false;
         }
         match outcome {
             // Keep the editor's base revision current, or its next save
             // would be refused as stale.
             Ok(revision) => {
-                if let Some(state) = self.library.editors.get_mut(&address) {
+                if let Some(state) = self.library.row_editor_mut(&address) {
                     state.draft.row.server_revision = revision;
                 }
             }
             Err(failure) => {
-                if let Some(state) = self.library.editors.get_mut(&address) {
+                if let Some(state) = self.library.row_editor_mut(&address) {
                     // The bound row never reached disk: no clean mark holds.
                     state.draft.history.forget();
                     state.draft.dirty = true;

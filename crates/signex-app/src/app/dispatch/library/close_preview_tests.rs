@@ -30,7 +30,7 @@ fn open_preview(dirty: bool) -> (Signex, EditorAddress) {
         );
         assert!(preview.draft.dirty, "the edit marks the copy dirty");
     }
-    app.library.editors.insert(address.clone(), preview);
+    app.library.open_row_editor(address.clone(), preview);
     app.document_state.tabs.push(TabInfo {
         title: "R1".into(),
         path: address.synthetic_tab_path(),
@@ -71,8 +71,7 @@ fn the_header_close_parks_a_dirty_row_draft() {
     assert!(!has_preview_tab(&app), "the tab closed");
     let parked = app
         .library
-        .editors
-        .get(&address)
+        .row_editor(&address)
         .expect("the dirty draft is parked, not discarded");
     assert!(parked.draft.dirty, "the parked draft keeps its edit");
     assert_eq!(parked.draft.row.state, LifecycleState::Obsolete);
@@ -86,7 +85,7 @@ fn the_header_close_drops_a_clean_preview() {
 
     assert!(!has_preview_tab(&app), "the tab closed");
     assert!(
-        !app.library.editors.contains_key(&address),
+        !app.library.row_drafts.contains_key(&address),
         "nothing to keep"
     );
 }
@@ -101,7 +100,7 @@ fn an_explicit_discard_still_drops_a_dirty_row_draft() {
 
     assert!(!has_preview_tab(&app), "the tab closed");
     assert!(
-        !app.library.editors.contains_key(&address),
+        !app.library.row_drafts.contains_key(&address),
         "the discard dropped the draft"
     );
 }

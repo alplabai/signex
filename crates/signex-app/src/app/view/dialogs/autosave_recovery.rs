@@ -279,12 +279,12 @@ impl Signex {
     fn recovery_subject(&self, offer: &RecoveryOffer) -> (String, Option<String>) {
         let (row_name, library) = self
             .library
-            .editors
+            .row_drafts
             .iter()
             .find(|(address, _)| address.synthetic_tab_path() == offer.path)
-            .map(|(address, editor)| {
+            .map(|(address, draft)| {
                 (
-                    editor.draft.row.internal_pn.as_str().to_string(),
+                    draft.row.internal_pn.as_str().to_string(),
                     self.library.library_label(&address.library_path),
                 )
             })

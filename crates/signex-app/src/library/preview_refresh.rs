@@ -136,7 +136,10 @@ impl LibraryState {
             .write_target_library(saved, fold)
             .map(|lib| (lib.library_id, lib.root.clone()))?;
         let mut items = Vec::new();
-        for (address, state) in &self.editors {
+        for address in self.row_drafts.keys() {
+            let Some(state) = self.row_editor(address) else {
+                continue;
+            };
             if state.gui.symbol.is_some() && state.draft.row.symbol_ref.library_id == saved_library
             {
                 items.push(PreviewItem {
@@ -194,7 +197,7 @@ impl LibraryState {
             return;
         }
         for (item, answer) in readout.resolved {
-            let Some(state) = self.editors.get_mut(&item.address) else {
+            let Some(state) = self.row_editor_mut(&item.address) else {
                 continue;
             };
             match answer {
