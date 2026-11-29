@@ -88,6 +88,8 @@ impl Signex {
         // and hand new libraries the same values so none of them reads
         // `prefs.json` while those writes are in flight.
         writes.extend(self.committed_pref_writes());
+        // #2977: Notebook ▸ Python cells, written when it changed.
+        writes.push(self.commit_notebook_cells_prefs());
         self.library.new_library_defaults = crate::library::NewLibraryDefaults {
             grid_size_mm: self.ui_state.symbol_grid_size_mm,
             pin_selection: self.ui_state.symbol_pin_selection,

@@ -660,6 +660,11 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
     ),
     ("notebook_insert", crate::app::notebook_tab::notebook_insert),
     ("notebook_view", crate::app::notebook_tab::notebook_view),
+    // #2977: Run cell, Run all and stop on the named project's notebook.
+    (
+        "run_notebook_cells",
+        crate::app::notebook_cells::run_notebook_cells,
+    ),
     // Mockup rows 196 and 197: the notebook's references and badges.
     ("notebook_references", notebook::notebook_references),
     ("notebook_reference_card", notebook::notebook_reference_card),

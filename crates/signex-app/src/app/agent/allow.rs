@@ -404,6 +404,9 @@ mod tests {
                 "rules_set_apply",
                 "rules_set_create",
                 "rules_set_edit",
+                // #2977 (DECISIONS 2026-11-27, Q66): on the named project,
+                // refused unless Preferences ▸ Notebook lets agents run cells.
+                "run_notebook_cells",
                 "save_board_reuse_block",
                 "save_document",
                 "save_layer_set",

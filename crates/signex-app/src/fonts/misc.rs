@@ -837,3 +837,17 @@ pub fn write_ui_scale_pref_at(path: &Path, scale: f32) {
         );
     })
 }
+
+// ──────────────────────────────────────────────────────────────────────────
+// Notebook ▸ Python cells (#2977): the limits, agents and run answers
+// ──────────────────────────────────────────────────────────────────────────
+
+/// The `prefs.json` key of the Notebook ▸ Python cells preferences.
+pub const NOTEBOOK_CELLS_KEY: &str = "notebook_cells";
+
+/// Write the Notebook ▸ Python cells preferences, a JSON object.
+pub fn write_notebook_cells_pref(value: serde_json::Value) {
+    update_prefs_json(&prefs_path(), NOTEBOOK_CELLS_KEY, |prefs| {
+        prefs.insert(NOTEBOOK_CELLS_KEY.to_string(), value);
+    })
+}

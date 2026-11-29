@@ -79,6 +79,10 @@ impl UiState {
             PrefNav::ComponentClasses => {
                 self.preferences_draft_component_classes != self.component_classes
             }
+            PrefNav::Notebook => {
+                let cells = &self.notebook_tabs.cells;
+                cells.draft.differs_from(&cells.prefs)
+            }
         }
     }
 

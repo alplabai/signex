@@ -362,6 +362,10 @@ pub const CONVENTION: &[(&str, OperandKind)] = &[
     // #2462: the difference ids taken to the board and to the schematic.
     ("to_board", OperandKind::Text),
     ("to_schematic", OperandKind::Text),
+    // #2977: `run_notebook_cells` runs one cell by its label, or stops the
+    // cells that are running (`stop=true`).
+    ("cell", OperandKind::Text),
+    ("stop", OperandKind::Text),
 ];
 
 /// The commands whose `ids` is still text, not targets (#2326): a design
