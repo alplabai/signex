@@ -95,3 +95,47 @@ fn the_place_key_is_the_one_the_profile_binds_to_placement_accept() {
     use_built_in(&mut app, "classic");
     assert!(!app.is_place_key(&enter, physical, keyboard::Modifiers::default()));
 }
+
+/// Pointer over the table: the table claims Up and Down.
+#[test]
+fn pointer_over_the_table_means_the_table_claims_up_and_down() {
+    let app = app_with_pointer_inside(true);
+    for (key, nav) in [(Named::ArrowUp, NavKey::Up), (Named::ArrowDown, NavKey::Down)] {
+        assert_eq!(
+            table_message(&app, key),
+            Some(ComponentsTableMsg::NavKeyPressed(nav))
+        );
+    }
+}
+
+/// Pointer over the canvas (not the table): the arrow is the keymap's, the
+/// stroke that nudges a selection.
+#[test]
+fn pointer_over_the_canvas_means_the_keymap_gets_the_arrow() {
+    let app = app_with_pointer_inside(false);
+    let main = app.ui_state.main_window_id.expect("main window");
+    for key in [Named::ArrowUp, Named::ArrowDown, Named::ArrowLeft, Named::ArrowRight] {
+        let routed = app.route_key(main, &press(keyboard::Key::Named(key)));
+        assert!(
+            matches!(routed, Some(Message::Ui(UiMsg::KeymapStroke { .. }))),
+            "{key:?}: {routed:?}"
+        );
+    }
+}
+
+/// A focused text input captures its arrows, so the keyboard subscription
+/// never forwards them: the table cannot claim them from a field.
+#[test]
+fn a_focused_text_field_keeps_its_arrows() {
+    let app = app_with_pointer_inside(true);
+    let main = app.ui_state.main_window_id.expect("main window");
+    let arrow = || {
+        iced::Event::Keyboard(press(keyboard::Key::Named(Named::ArrowDown)))
+    };
+    assert!(forwarded_key(arrow(), iced::event::Status::Captured, main).is_none());
+    // Uncaptured, the same event reaches the table's claim.
+    assert!(matches!(
+        forwarded_key(arrow(), iced::event::Status::Ignored, main),
+        Some(Message::Input(InputMsg::KeyInput { .. }))
+    ));
+}

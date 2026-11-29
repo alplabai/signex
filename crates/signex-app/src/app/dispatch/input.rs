@@ -211,6 +211,22 @@ const CLAIM_ORDER: [InputConsumer; 16] = [
     InputConsumer::Keymap,
 ];
 
+/// The keyboard subscription's filter: a key event no widget captured. A
+/// focused text input captures its arrows, so they never reach the claims
+/// below, the Components table's included (#3199).
+pub(crate) fn forwarded_key(
+    event: iced::Event,
+    status: iced::event::Status,
+    window: iced::window::Id,
+) -> Option<Message> {
+    match (event, status) {
+        (iced::Event::Keyboard(event), iced::event::Status::Ignored) => {
+            Some(Message::Input(InputMsg::KeyInput { window, event }))
+        }
+        _ => None,
+    }
+}
+
 /// A key the app claims before the keymap profile is consulted, whatever
 /// modifiers are held. The claim fns and the Keyboard Shortcuts pane's
 /// "overridden" marker both read these, so there is one list.
