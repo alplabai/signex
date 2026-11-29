@@ -41,7 +41,11 @@
 #     plain `ref` binding or `_`), counted in `whole_struct`.
 # Each group's count must equal its baseline: above it fails (a new outside
 # write: add a DocumentState method in the core instead), below it fails too,
-# so the PR that removes a write lowers the baseline in the same change.
+# so the PR that removes a write lowers the baseline in the same change. The
+# baselines only shrink (ADR-0006 slice 4): with `--no-growth <ref>`, a group
+# whose baseline is higher than in `<ref>`'s groups file fails, and a group
+# `<ref>` lacks counts as 0 there (a `<ref>` without the file passes only if
+# it has no guard script either).
 #
 # Test code is left out: files named `tests.rs`, `tests_*.rs` or `*_tests.rs`,
 # anything under a `tests/` or `*_tests/` folder, and items under
@@ -61,8 +65,9 @@
 # parameter that is not `<..>.document_state` (`ds.tabs`, `document_state.x`
 # with no `self.` before it) is not seen at all.
 #
-# Usage: scripts/check_core_outside_writes.sh          # check (CI)
-#        scripts/check_core_outside_writes.sh --list   # also list each write
+# Usage: scripts/check_core_outside_writes.sh                    # check
+#        scripts/check_core_outside_writes.sh --no-growth <ref>  # check, and no baseline above <ref>'s (CI)
+#        scripts/check_core_outside_writes.sh --list             # also list each write
 # CORE_OUTSIDE_WRITES_ROOT=<dir> checks another tree (used by the controls).
 set -euo pipefail
 
@@ -86,12 +91,22 @@ STD_WRITES="insert remove push push_back push_front pop pop_back pop_front clear
 # blanket impl, so no impl in the crate names them).
 WHOLE_WRITES='^(clone_from|extend|as_mut|borrow_mut|deref_mut|index_mut|(add|sub|mul|div|rem|bitand|bitor|bitxor|shl|shr)_assign)$'
 
-list=0
-case "${1:-}" in
-  "") ;;
-  --list) list=1 ;;
-  *) echo "Outside-write count: FAIL — unknown argument $1."; exit 2 ;;
-esac
+list=0 growth_ref=""
+while (( $# )); do
+  case "$1" in
+    --list) list=1 ;;
+    --no-growth)
+      if [[ -z "${2:-}" ]]; then
+        echo "Outside-write count: FAIL — --no-growth needs a git ref."
+        exit 2
+      fi
+      growth_ref="$2"
+      shift
+      ;;
+    *) echo "Outside-write count: FAIL — unknown argument $1."; exit 2 ;;
+  esac
+  shift
+done
 
 cd "$ROOT"
 for tool in ast-grep jq; do
@@ -259,6 +274,36 @@ if grep -q '^FAIL' <<<"$report"; then
     printf 'Outside-write count: FAIL — %b\n' "$m"
   done
 fi
+
+# Shrink-only against <ref>: no group's baseline above its baseline there.
+if [[ -n "$growth_ref" ]]; then
+  if ! git rev-parse -q --verify "$growth_ref^{commit}" >/dev/null; then
+    echo "Outside-write count: FAIL — --no-growth: $growth_ref is no commit here."
+    status=1
+  elif ! old="$(git show "$growth_ref:$GROUPS_FILE" 2>/dev/null)"; then
+    # Only the change that adds the guard has a base without either file.
+    if git cat-file -e "$growth_ref:scripts/check_core_outside_writes.sh" 2>/dev/null; then
+      echo "Outside-write count: FAIL — --no-growth: $growth_ref has the guard but no $GROUPS_FILE."
+      status=1
+    else
+      echo "Outside-write count: $growth_ref has no outside-write count yet; nothing to compare."
+    fi
+  else
+    grown="$({
+      tr -d '\r' <<<"$old" | awk '$1 == "group" && NF >= 3 { print "O\t" $2 "\t" $3 }'
+      awk -F'\t' '$1 == "group" { print "N\t" $2 "\t" $3 }' <<<"$parsed"
+    } | awk -F'\t' '
+      $1 == "O" { was[$2] = $3 + 0; next }
+      $1 == "N" && $3 + 0 > was[$2] + 0 { print $2 "\t" was[$2] + 0 "\t" $3 }')"
+    while IFS=$'\t' read -r g was now_base; do
+      [[ -z "$g" ]] && continue
+      echo "Outside-write count: FAIL — group $g's baseline grew from $was in $growth_ref to $now_base."
+      echo "  The baselines only shrink (ADR-0006 slice 4): write through a DocumentState method instead."
+      status=1
+    done <<<"$grown"
+  fi
+fi
+
 if (( status )); then
   exit 1
 fi

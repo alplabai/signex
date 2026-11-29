@@ -86,6 +86,38 @@ sheet_change many
 # what: a. evidence: b. principle: c.
 document_load 1" sheet_change/mod.rs 'fn g() {}' "is not"
 
+# Shrink-only against a base commit (--no-growth): the base commit holds
+# <base baseline>, the work tree <baseline>; the tree has one use in
+# document_load and <uses> in sheet_change, so only the comparison can fail.
+# growth_case <name> <expected exit> <base baseline or -> <baseline> <sheet_change uses> [<ref>] [<output regex>]
+growth_case() {
+  local name="$1" expect="$2" tree="$TMP/$1" status=0 out i
+  mkdir -p "$tree/scripts" "$tree/$STATE/sheet_change" "$tree/$STATE/document_load"
+  printf '%s\n' "$ONE" > "$tree/$STATE/document_load/mod.rs"
+  for ((i = 0; i < $5; i++)); do printf '%s\n' "$ONE" >>"$tree/$STATE/sheet_change/mod.rs"; done
+  touch "$tree/$STATE/sheet_change/mod.rs"
+  git -C "$tree" init -q
+  if [[ "$3" != - ]]; then printf '%s\n' "$3" > "$tree/scripts/seam-tab-reads-baseline.txt"; fi
+  git -C "$tree" add -A
+  git -C "$tree" -c user.name=t -c user.email=t@example.invalid commit -q -m base
+  printf '%s\n' "$4" > "$tree/scripts/seam-tab-reads-baseline.txt"
+  out="$(SEAM_TAB_READS_ROOT="$tree" bash "$GATE" --no-growth "${6:-HEAD}" 2>&1)" || status=$?
+  if [[ $status -ne $expect ]]; then
+    echo "FAIL  $name — expected exit $expect, gate exit $status"
+    failures=$((failures + 1))
+  elif [[ -n "${7:-}" ]] && ! grep -Eq "$7" <<<"$out"; then
+    echo "FAIL  $name — exit $status, but the output does not match /$7/"
+    failures=$((failures + 1))
+  else
+    echo "ok    $name"
+  fi
+}
+growth_case growth_raised 1 "$(baseline 0 1)" "$(baseline 1 1)" 1 HEAD "sheet_change's baseline grew from 0 in HEAD to 1"
+growth_case growth_lowered 0 "$(baseline 2 1)" "$(baseline 1 1)" 1
+growth_case growth_unchanged 0 "$(baseline 1 1)" "$(baseline 1 1)" 1
+growth_case growth_bad_ref 1 "$(baseline 1 1)" "$(baseline 1 1)" 1 no-such-ref "is no commit here"
+growth_case growth_base_without_guard 0 - "$(baseline 1 1)" 1 HEAD "nothing to compare"
+
 # A broken tree is an error, never a pass.
 for missing in baseline sheet_change document_load; do
   tree="$TMP/no_$missing" status=0

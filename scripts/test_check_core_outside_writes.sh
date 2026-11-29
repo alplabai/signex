@@ -176,6 +176,41 @@ field whole_struct projects" app/handlers.rs "$PLAIN"
 run_tree bad_line 1 "$(groups 0 0 0)
 grup documents 0" app/handlers.rs "$PLAIN"
 
+# Shrink-only against a base commit (--no-growth): the base commit holds
+# <base groups>, the work tree <groups> with one `documents` write, so only
+# the comparison can fail.
+# growth_case <name> <expected exit> <base groups or -> <groups> [<ref>] [<output regex>]
+growth_case() {
+  local name="$1" expect="$2" tree="$TMP/$1" status=0 out
+  mkdir -p "$tree/scripts" "$tree/$APP/app/state" "$tree/$APP/app/core"
+  printf '%s\n' "$STATE" > "$tree/$APP/app/state/mod.rs"
+  printf '%s\n' "fn fixture() {}" > "$tree/$APP/app/fixture.rs"
+  printf '%s\n' "$(in_fn 'self.document_state.engines.clear();')" > "$tree/$APP/app/handlers.rs"
+  git -C "$tree" init -q
+  if [[ "$3" != - ]]; then printf '%s\n' "$3" > "$tree/scripts/core-outside-writes.txt"; fi
+  git -C "$tree" add -A
+  git -C "$tree" -c user.name=t -c user.email=t@example.invalid commit -q -m base
+  printf '%s\n' "$4" > "$tree/scripts/core-outside-writes.txt"
+  out="$(CORE_OUTSIDE_WRITES_ROOT="$tree" bash "$GATE" --no-growth "${5:-HEAD}" 2>&1)" || status=$?
+  if [[ $status -ne $expect ]]; then
+    echo "FAIL  $name — expected exit $expect, gate exit $status"
+    failures=$((failures + 1))
+  elif [[ -n "${6:-}" ]] && ! grep -Eq "$6" <<<"$out"; then
+    echo "FAIL  $name — exit $status, but the output does not match /$6/"
+    failures=$((failures + 1))
+  else
+    echo "ok    $name"
+  fi
+}
+growth_case growth_raised 1 "$(groups 0 0 0)" "$(groups 0 1 0)" HEAD "group documents's baseline grew from 0 in HEAD to 1"
+growth_case growth_lowered 0 "$(groups 0 2 0)" "$(groups 0 1 0)"
+growth_case growth_unchanged 0 "$(groups 0 1 0)" "$(groups 0 1 0)"
+growth_case growth_new_group 1 "$(groups 0 1 0)" "$(groups 0 1 0)
+# what: x. evidence: y. principle: z.
+group extra 1" HEAD "group extra's baseline grew from 0"
+growth_case growth_bad_ref 1 "$(groups 0 1 0)" "$(groups 0 1 0)" no-such-ref "is no commit here"
+growth_case growth_base_without_guard 0 - "$(groups 0 1 0)" HEAD "nothing to compare"
+
 # A broken tree is an error, never a pass.
 for missing in groups state; do
   tree="$TMP/no_$missing" status=0

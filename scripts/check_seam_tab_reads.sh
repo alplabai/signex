@@ -15,7 +15,11 @@
 # scripts/seam-tab-reads-baseline.txt: above it fails (pass the tab or the
 # active document in as an operand instead), below it fails too, so the PR that
 # removes a use lowers the baseline in the same change. The comment block right
-# above each baseline line says `what:`, `evidence:` and `principle:`.
+# above each baseline line says `what:`, `evidence:` and `principle:`. The
+# baselines only shrink: with `--no-growth <ref>`, a module whose baseline is
+# higher than in `<ref>`'s baseline file fails, and a module `<ref>` lacks
+# counts as 0 there (a `<ref>` without the file passes only if it has no guard
+# script either).
 #
 # Test code is left out: files named `tests.rs`, `tests_*.rs` or `*_tests.rs`,
 # anything under a `tests/` or `*_tests/` folder, and items under
@@ -26,9 +30,26 @@
 # `tabs` or `active_tab` in a seam module counts too; a use through a method
 # that reads them (`self.active_tab_info()`) is not seen.
 #
-# Usage: scripts/check_seam_tab_reads.sh
+# Usage: scripts/check_seam_tab_reads.sh                    # check
+#        scripts/check_seam_tab_reads.sh --no-growth <ref>  # check, and no baseline above <ref>'s (CI)
 # SEAM_TAB_READS_ROOT=<dir> checks another tree (used by the controls).
 set -euo pipefail
+
+growth_ref=""
+while (( $# )); do
+  case "$1" in
+    --no-growth)
+      if [[ -z "${2:-}" ]]; then
+        echo "Seam tab reads: FAIL — --no-growth needs a git ref."
+        exit 2
+      fi
+      growth_ref="$2"
+      shift
+      ;;
+    *) echo "Seam tab reads: FAIL — unknown argument $1."; exit 2 ;;
+  esac
+  shift
+done
 
 ROOT="${SEAM_TAB_READS_ROOT:-$(cd "$(dirname "$0")/.." && pwd)}"
 BASELINE="scripts/seam-tab-reads-baseline.txt"
@@ -123,6 +144,31 @@ rule:
     echo "  set \`$m $now\` in $BASELINE and update its evidence."
   fi
 done
+
+# Shrink-only against <ref>: no module's baseline above its baseline there.
+if [[ -n "$growth_ref" ]]; then
+  if ! git rev-parse -q --verify "$growth_ref^{commit}" >/dev/null; then
+    fail "--no-growth: $growth_ref is no commit here."
+  elif ! old="$(git show "$growth_ref:$BASELINE" 2>/dev/null)"; then
+    # Only the change that adds the guard has a base without either file.
+    if git cat-file -e "$growth_ref:scripts/check_seam_tab_reads.sh" 2>/dev/null; then
+      fail "--no-growth: $growth_ref has the guard but no $BASELINE."
+    else
+      echo "Seam tab reads: $growth_ref has no seam tab-read count yet; nothing to compare."
+    fi
+  else
+    grown="$({
+      tr -d '\r' <<<"$old" | awk '$1 !~ /^#/ && NF == 2 && $2 ~ /^[0-9]+$/ { print "O\t" $1 "\t" $2 }'
+      awk -F'\t' '$1 != "BAD" && NF == 2 { print "N\t" $1 "\t" $2 }' <<<"$parsed"
+    } | awk -F'\t' '
+      $1 == "O" { was[$2] = $3 + 0; next }
+      $1 == "N" && $3 + 0 > was[$2] + 0 { print $2 "\t" was[$2] + 0 "\t" $3 }')"
+    while IFS=$'\t' read -r m was now_base; do
+      [[ -z "$m" ]] && continue
+      fail "$m's baseline grew from $was in $growth_ref to $now_base; the baselines only shrink (#2326 D11)."
+    done <<<"$grown"
+  fi
+fi
 
 if (( status )); then
   exit 1
