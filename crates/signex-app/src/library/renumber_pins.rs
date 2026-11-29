@@ -139,7 +139,7 @@ pub(crate) fn resolve(library: &LibraryState, path: &Path, footprint: Uuid) -> R
     let loaded = library
         .editors
         .get(&binding.address)
-        .and_then(|editor| editor.gui.symbol.as_ref());
+        .and_then(|gui| gui.symbol.as_ref());
     if let Some(symbol) = loaded {
         return Resolution::Ready(PinNames {
             by_pad: pins_by_pad(symbol, binding.overrides),
@@ -288,7 +288,8 @@ mod tests {
             .map(|(number, name)| SymbolPin::new(number, name))
             .collect();
         editor.gui.symbol = Some(symbol);
-        state.editors.insert(address(row_id), editor);
+        state.row_drafts.insert(address(row_id), editor.draft);
+        state.editors.insert(address(row_id), editor.gui);
     }
 
     fn state_with(rows: Vec<ComponentRow>) -> LibraryState {
