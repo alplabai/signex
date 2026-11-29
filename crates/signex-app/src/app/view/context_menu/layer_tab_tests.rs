@@ -24,6 +24,7 @@ fn state<'a>(
         submenu: None,
         layer_stack_live: true,
         colours,
+        copper: CopperOrder::default(),
     }
 }
 
@@ -54,8 +55,8 @@ fn the_menu_lists_every_row_of_the_tab_menu() {
     assert_eq!(
         labels,
         [
-            "Hide Bottom Layer",
-            "Highlight Bottom Layer",
+            "Hide L2 (Bottom)",
+            "Highlight L2 (Bottom)",
             "Layer color...",
             "Reset layer color",
             "Reset all layer colors",
@@ -76,11 +77,11 @@ fn the_menu_lists_every_row_of_the_tab_menu() {
     };
     let sent = |label: &str| view_event(&row(label).1);
     assert_eq!(
-        sent("Hide Bottom Layer"),
+        sent("Hide L2 (Bottom)"),
         Some(PcbViewMsg::LayerHidden(layer))
     );
     assert_eq!(
-        sent("Highlight Bottom Layer"),
+        sent("Highlight L2 (Bottom)"),
         Some(PcbViewMsg::LayerHighlightToggled(layer))
     );
     assert_eq!(
@@ -251,8 +252,8 @@ fn the_flyouts_list_each_kind_and_its_layers() {
     let hide = rows(hide_entries);
     assert_eq!(hide[0].0, "All layers", "All layers is the first row");
     assert_eq!(hide[1].0, "Signal layers");
-    assert_eq!(hide[2].0, "Top Layer", "the shown signal layer");
-    assert!(!hide.iter().any(|(l, _, _)| l == "Bottom Layer"));
+    assert_eq!(hide[2].0, "L1 (Top)", "the shown signal layer");
+    assert!(!hide.iter().any(|(l, _, _)| l == "L2 (Bottom)"));
     assert_eq!(
         hide.iter()
             .filter(|(l, _, _)| l.ends_with(" layers"))
@@ -273,7 +274,7 @@ fn the_flyouts_list_each_kind_and_its_layers() {
             visible: true
         })
     );
-    assert_eq!(show[2].0, "Bottom Layer", "the hidden signal layer");
+    assert_eq!(show[2].0, "L2 (Bottom)", "the hidden signal layer");
     assert_eq!(
         view_event(&show[2].1),
         Some(PcbViewMsg::LayerVisibilitySet {
@@ -288,6 +289,36 @@ fn the_flyouts_list_each_kind_and_its_layers() {
             visible: true
         })
     );
+}
+
+/// #2569: the flyout names a 4-layer board's copper L1 .. L4, and the tab's
+/// own rows name its layer by its stack place.
+#[test]
+fn the_menu_names_copper_by_stack_place() {
+    let layers = [
+        def(0, "TopCopper"),
+        def(1, "Inner1Copper"),
+        def(2, "Inner2Copper"),
+        def(31, "BottomCopper"),
+    ];
+    let view = PcbLayerView::default();
+    let i18n = I18n::en_us();
+    let hide = rows(layer_kind_entries(&i18n, LayerTabSubmenu::Hide, &layers, &view));
+    let signal: Vec<&str> = hide[2..6].iter().map(|(l, _, _)| l.as_str()).collect();
+    assert_eq!(signal, ["L1 (Top)", "L2", "L3", "L4 (Bottom)"]);
+
+    let prefs = LayerStripPrefs::default();
+    let state = TabMenuState {
+        copper: CopperOrder::of_layers(&layers),
+        ..state(
+            PcbLayer::Copper(CopperLayer::Bottom),
+            &view,
+            &prefs,
+            TabColours::default(),
+        )
+    };
+    let rows = rows(layer_tab_menu_entries(&i18n, &state));
+    assert_eq!(rows[0].0, "Hide L4 (Bottom)");
 }
 
 /// The board-view event a row sends, if it sends one.

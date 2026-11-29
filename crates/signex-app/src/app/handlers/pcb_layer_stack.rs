@@ -17,9 +17,8 @@ use signex_engine::pcb::stack_edit::{StackEdit, edit_stack};
 use signex_engine::pcb::via_types::{ViaTypeDef, via_types};
 use signex_engine::pcb::{BoardCommand, items_on_layer};
 use signex_i18n::{I18n, ids, t};
-use signex_types::format::parse_pcb_layer;
 use signex_types::pcb::{PcbBoard, ViaType};
-use signex_types::pcb_stack::{LayerStack, clean_stack_name};
+use signex_types::pcb_stack::{LayerStack, clean_stack_name, copper_at};
 use signex_types::project::{ProfileRef, resolve_profile};
 
 use crate::app::new_project::profile_name_id;
@@ -427,21 +426,32 @@ fn copper_use(board: &PcbBoard, stack: &LayerStack) -> Vec<Option<CopperUse>> {
         .collect()
 }
 
-/// The name each row shows: its own, else its copper layer's or kind's.
+/// The name each row shows: its own, else a copper row's stack name by its
+/// place among the copper rows (#2569: L1 the top), else its kind's.
 fn row_names(i18n: &I18n, stack: &LayerStack) -> Vec<String> {
+    let count = stack.copper_count();
+    let mut place = 0;
     stack
         .layers
         .iter()
         .map(|layer| {
+            let copper = layer
+                .kind
+                .is_copper()
+                .then(|| {
+                    place += 1;
+                    copper_at(place - 1, count)
+                })
+                .flatten();
             if !layer.name.is_empty() {
                 return layer.name.clone();
             }
-            let copper = parse_pcb_layer(&layer.layer).and_then(|l| l.copper());
             match copper {
-                Some(c) if layer.kind.is_copper() => {
-                    layer_style::copper_name(i18n, c).into_string()
+                Some(c) => {
+                    let number = u32::try_from(place).unwrap_or(u32::MAX);
+                    layer_style::numbered_copper_name(i18n, c, number).into_string()
                 }
-                _ => kind_label(i18n, layer.kind).into_string(),
+                None => kind_label(i18n, layer.kind).into_string(),
             }
         })
         .collect()

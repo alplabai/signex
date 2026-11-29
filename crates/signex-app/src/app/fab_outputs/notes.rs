@@ -85,9 +85,12 @@ pub(crate) fn note_text(note: FabNote, i18n: &I18n) -> Localized {
             t!(i18n, ids::FAB_OUTPUTS_NOTE_UNNAMED_PARTS, "count" => count)
         }
         FabNote::ItemsSkipped { .. } => t!(i18n, ids::FAB_OUTPUTS_NOTE_SKIPPED, "count" => count),
-        FabNote::DrawnCopperSkipped { item, layer, fault } => {
-            drawn_copper_text(item, layer, fault, i18n)
-        }
+        FabNote::DrawnCopperSkipped {
+            item,
+            layer,
+            number,
+            fault,
+        } => drawn_copper_text(item, (layer, number), fault, i18n),
         FabNote::PocketSkipped { id, fault } => {
             let fault = match fault {
                 PocketFault::NoDepth => "no-depth",
@@ -106,10 +109,10 @@ pub(crate) fn note_text(note: FabNote, i18n: &I18n) -> Localized {
 }
 
 /// A board drawing or string left out of the copper (#2883), named by its
-/// kind, identity and layer, with why.
+/// kind, identity and layer (its stack name, #2569), with why.
 fn drawn_copper_text(
     item: DrawnCopperItem,
-    layer: CopperLayer,
+    (layer, number): (CopperLayer, u32),
     fault: DrawnCopperFault,
     i18n: &I18n,
 ) -> Localized {
@@ -135,7 +138,8 @@ fn drawn_copper_text(
         }
         DrawnCopperFault::Geometry(other) => ("other", "", other.to_string()),
     };
-    let layer = crate::pcb_canvas::layer_style::copper_name(i18n, layer).into_string();
+    let layer =
+        crate::pcb_canvas::layer_style::numbered_copper_name(i18n, layer, number).into_string();
     t!(
         i18n,
         ids::FAB_OUTPUTS_NOTE_DRAWN_COPPER,

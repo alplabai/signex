@@ -53,21 +53,23 @@ fn layer_choices(
     } else {
         listed
     };
+    let order = board.copper_order();
     layers
         .into_iter()
         .filter(|l| keep(*l))
         .map(|layer| AreaLayerChoice {
             layer,
-            label: layer_style::layer_name(i18n, layer).into_string(),
+            label: layer_style::layer_name(i18n, &order, layer).into_string(),
         })
         .collect()
 }
 
-fn layer_choice(token: Option<&str>, i18n: &I18n) -> Option<AreaLayerChoice> {
+/// The layer `token` names on `board`, as a choice.
+fn layer_choice(board: &PcbBoard, token: Option<&str>, i18n: &I18n) -> Option<AreaLayerChoice> {
     let layer = parse_pcb_layer(token?)?;
     Some(AreaLayerChoice {
         layer,
-        label: layer_style::layer_name(i18n, layer).into_string(),
+        label: layer_style::layer_name(i18n, &board.copper_order(), layer).into_string(),
     })
 }
 
@@ -91,7 +93,7 @@ pub(super) fn arc_facts(
         |f: &dyn Fn(&ArcSpan) -> f64| shared(spans.iter().map(|s| s.as_ref().map(f))).flatten();
     ArcFacts {
         is_copper: arcs.iter().all(|a| pcb_geom::arc_is_copper(a)),
-        layer: layer_choice(shared(arcs.iter().map(|a| a.layer.as_str())), i18n),
+        layer: layer_choice(board, shared(arcs.iter().map(|a| a.layer.as_str())), i18n),
         layers: layer_choices(board, i18n, |_| true),
         center: (
             span(&|s: &ArcSpan| origin.user_x(s.center.x)),
@@ -120,7 +122,7 @@ pub(super) fn text_facts(
         y: shared(texts.iter().map(|t| origin.user_y(t.position.y))),
         height: shared(texts.iter().map(|t| t.font_size)),
         rotation: shared(texts.iter().map(|t| t.rotation)),
-        layer: layer_choice(shared(texts.iter().map(|t| t.layer.as_str())), i18n),
+        layer: layer_choice(board, shared(texts.iter().map(|t| t.layer.as_str())), i18n),
         layers: layer_choices(board, i18n, PcbLayer::takes_text),
         common,
     }
@@ -148,7 +150,7 @@ pub(super) fn dimension_facts(
         text_height: shared(dimensions.iter().map(|d| d.text_height)),
         precision: shared(dimensions.iter().map(|d| d.precision)),
         value: shared(dimensions.iter().map(|d| d.value_text())),
-        layer: layer_choice(shared(dimensions.iter().map(|d| d.layer.as_str())), i18n),
+        layer: layer_choice(board, shared(dimensions.iter().map(|d| d.layer.as_str())), i18n),
         // Any layer, copper included (Caner, 2026-11-21).
         layers: layer_choices(board, i18n, |_| true),
         style: super::dimension_style::style_facts(dimensions),

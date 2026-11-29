@@ -218,6 +218,7 @@ impl Signex {
             filter: drc.filter.clone(),
             view: self.ui_state.validation_panels.drc.clone(),
             waive_draft: drc.waive_draft.clone(),
+            copper: pcb.copper_order(),
             ..Default::default()
         };
         let Some(done) = drc.done_for(&path) else {

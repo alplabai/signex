@@ -222,11 +222,11 @@ define_ids! {
     PCB_LAYER_TAB_FLIP = "pcb-layer-tab-flip";
     PCB_LAYER_TAB_NUMBERED = "pcb-layer-tab-numbered";
     PCB_LAYER_SHORT = "pcb-layer-short";
-    PCB_LAYER_SHORT_INNER = "pcb-layer-short-inner";
     PCB_LAYER_SHORT_MECHANICAL = "pcb-layer-short-mechanical";
-    PCB_LAYER_MEDIUM_TOP = "pcb-layer-medium-top";
-    PCB_LAYER_MEDIUM_BOTTOM = "pcb-layer-medium-bottom";
-    PCB_LAYER_MEDIUM_INNER = "pcb-layer-medium-inner";
+    PCB_LAYER_COPPER_SHORT = "pcb-layer-copper-short";
+    PCB_LAYER_COPPER_TOP = "pcb-layer-copper-top";
+    PCB_LAYER_COPPER_INNER = "pcb-layer-copper-inner";
+    PCB_LAYER_COPPER_BOTTOM = "pcb-layer-copper-bottom";
     PCB_LAYER_MEDIUM_MECHANICAL = "pcb-layer-medium-mechanical";
     PCB_LAYER_SET_TOOLTIP = "pcb-layer-set-tooltip";
     PCB_LAYER_SET_SHORT = "pcb-layer-set-short";

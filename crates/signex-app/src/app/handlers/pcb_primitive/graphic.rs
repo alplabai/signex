@@ -31,13 +31,14 @@ fn graphic_layers(board: &PcbBoard, i18n: &I18n) -> Vec<AreaLayerChoice> {
         .filter_map(|def| def.pcb_layer())
         .filter(|layer| matches!(layer, PcbLayer::Mechanical(_)));
     let technical = PcbLayer::all().filter(|layer| matches!(layer, PcbLayer::Technical(_)));
+    let order = board.copper_order();
     copper
         .chain(technical)
         .chain(mechanical)
         .filter(|layer| takes_board_graphics(*layer))
         .map(|layer| AreaLayerChoice {
             layer,
-            label: layer_style::layer_name(i18n, layer).into_string(),
+            label: layer_style::layer_name(i18n, &order, layer).into_string(),
         })
         .collect()
 }
@@ -56,7 +57,7 @@ pub(super) fn graphic_facts(
         .and_then(parse_pcb_layer)
         .map(|layer| AreaLayerChoice {
             layer,
-            label: layer_style::layer_name(i18n, layer).into_string(),
+            label: layer_style::layer_name(i18n, &board.copper_order(), layer).into_string(),
         });
     GraphicFacts {
         kind: shared(graphics.iter().map(|g| g.kind())).flatten(),

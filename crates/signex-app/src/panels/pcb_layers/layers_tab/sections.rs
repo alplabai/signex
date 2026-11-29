@@ -158,7 +158,7 @@ pub(in crate::panels::pcb_layers) fn section_layers(
             panel,
             ui,
             *layer,
-            &layer_style::layer_name(&panel.i18n, *layer),
+            &layer_style::layer_name(&panel.i18n, &panel.copper_order, *layer),
         )
     };
     match section {
@@ -193,7 +193,7 @@ fn copper_rows<'a>(
         .copper
         .iter()
         .filter_map(|copper| {
-            let name = layer_style::layer_name(i18n, copper.layer);
+            let name = layer_style::layer_name(i18n, &panel.copper_order, copper.layer);
             if !listed(panel, ui, copper.layer, &name) {
                 return None;
             }
@@ -220,7 +220,7 @@ fn plain_row<'a>(
     layer: PcbLayer,
     ctx: &PanelContext,
 ) -> Option<Element<'a, PanelMsg>> {
-    let name = layer_style::layer_name(&panel.i18n, layer);
+    let name = layer_style::layer_name(&panel.i18n, &panel.copper_order, layer);
     if !listed(panel, ui, layer, &name) {
         return None;
     }

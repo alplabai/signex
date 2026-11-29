@@ -213,9 +213,13 @@ fn top_view(look: Look<'_>, f: &ViaFacts, shape: &Shape, surface: bool) -> Vec<P
         .requires(OPENING),
     );
     let caption = match (f.mode, shown_layer) {
-        (Some(StackMode::TopMiddleBottom | StackMode::Full), Some(l)) => Label::from(
-            crate::pcb_canvas::layer_style::copper_name(&look.ctx.i18n, l),
-        ),
+        (Some(StackMode::TopMiddleBottom | StackMode::Full), Some(l)) => {
+            // The board's copper, as the facts list it: the stack name (#2569).
+            let order = signex_types::pcb_copper_order::CopperOrder::from_layers(
+                f.layers.iter().map(|choice| choice.layer),
+            );
+            Label::from(crate::pcb_canvas::layer_style::copper_name(&look.ctx.i18n, &order, l))
+        }
         _ => word(look, ids::PCB_PRIM_TOP_VIEW),
     };
     parts.push(note(Point::new(6.0, VIEW_H - 4.0), caption, Anchor::Start).linked(TYPE));

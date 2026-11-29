@@ -65,6 +65,27 @@ The Via Types / Drill Pairs sub-tab lists what the board's vias make
 through the stack, smallest drill, aspect ratio and via count, and each type's
 drill, finished hole, pad, protection and use count. Neither table is stored.
 
+## Copper layer names {#copper-names}
+
+A board names its copper by place in the stack (#2569): the top copper is
+`L1 (Top)`, the inner layers `L2` ... `Ln-1` top to bottom, the bottom copper
+`Ln (Bottom)`; the Short and Medium tab names are `L1` ... `Ln`. The number
+is `CopperOrder::number` (`signex-types`, `pcb_copper_order.rs`): the
+layer's place among the copper the board's layer list names, top first
+(`board_copper_layers`). Every board surface reads it: the layer strip, the
+status pill and its dropdown, the Layers panel, the layer pickers and
+Properties, the DRC panel and popover, the Polygon Manager, the PCB panel,
+the board print page cards and the fabrication notes. Since `SetLayerStack`
+gives each copper row its token by place, an add, a removal or a reorder in
+the manager renames the layers at once, and the Gerber and drill files,
+numbered by the same place (`CopperStack`), follow.
+
+Only the names change: the file keeps each layer by its token (`TopCopper`,
+`Inner<n>Copper`, `BottomCopper`), and file names keep their role word
+(`copper-l2-inner1`). ODB++ and IPC-2581 keep the tokens as their layer
+names. A footprint has no stack, so the footprint editor and the baked
+footprint keep the role names (Top Layer, Mid-Layer n, Bottom Layer).
+
 ## Materials and finish {#materials}
 
 The Materials and Finish sub-tabs follow Stack and Via Types / Drill Pairs
