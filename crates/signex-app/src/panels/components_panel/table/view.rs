@@ -152,7 +152,10 @@ pub(crate) fn table_block<'a>(
         // While a column is being resized, the whole table follows the
         // pointer, so a drag that leaves the header strip still resizes.
         // The wrapper is always there, so the body keeps its scroll state.
-        let mut area = iced::widget::mouse_area(grid);
+        // The pointer over the table is what gives it the arrow keys.
+        let mut area = iced::widget::mouse_area(grid)
+            .on_enter(msg(ComponentsTableMsg::PointerEntered))
+            .on_exit(msg(ComponentsTableMsg::PointerLeft));
         if table.resize.is_some() {
             area = area
                 .on_move(|p| msg(ComponentsTableMsg::ResizeMoved(p.x)))

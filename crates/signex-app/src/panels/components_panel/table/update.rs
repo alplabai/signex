@@ -8,7 +8,7 @@ use signex_library::components_view::{ViewSetup, group_paths};
 use signex_library::templates::ColumnKey;
 
 use super::state::{
-    ColumnResize, ComponentsTable, MAX_COLUMN_WIDTH, MIN_COLUMN_WIDTH, TablePopover,
+    ColumnResize, ComponentsTable, MAX_COLUMN_WIDTH, MIN_COLUMN_WIDTH, TableDrag, TablePopover,
 };
 use crate::library::messages::{ComponentsTableMsg, HeaderAction, RangeBound, RangeFilterMsg};
 
@@ -35,6 +35,8 @@ impl ComponentsTable {
                     self.category = key;
                     self.popover = None;
                     self.resize = None;
+                    self.drag = None;
+                    self.cursor = None;
                     fx.body_to_top = true;
                     // The last category is remembered (Caner, 2026-11-27).
                     fx.save_prefs = true;
@@ -53,6 +55,31 @@ impl ComponentsTable {
                 self.popover = Some(TablePopover::HeaderMenu(column));
             }
             ComponentsTableMsg::HeaderMenuPicked(action) => self.header_menu(action, &mut fx),
+            ComponentsTableMsg::HeaderDragStarted(column) => {
+                // As with a click: a resize whose release was lost ends here.
+                if self.resize.is_some() {
+                    return self.apply(ComponentsTableMsg::ResizeEnded);
+                }
+                self.drag = Some(TableDrag::Column { column, over: None });
+            }
+            ComponentsTableMsg::HeaderDragEntered(target) => {
+                if let Some(TableDrag::Column { over, .. }) = self.drag.as_mut() {
+                    *over = Some(target);
+                }
+            }
+            ComponentsTableMsg::GroupDragStarted(level) => {
+                self.drag = Some(TableDrag::Group { level, over: None });
+            }
+            ComponentsTableMsg::GroupDragEntered(target) => {
+                if let Some(TableDrag::Group { over, .. }) = self.drag.as_mut() {
+                    *over = Some(target);
+                }
+            }
+            ComponentsTableMsg::DragEnded => return self.end_drag(),
+            ComponentsTableMsg::PointerEntered => self.pointer_inside = true,
+            ComponentsTableMsg::PointerLeft => self.pointer_inside = false,
+            // Both need the panel's selection: `handle_components_table`.
+            ComponentsTableMsg::NavKeyPressed(_) | ComponentsTableMsg::AcceptKeyPressed => {}
             ComponentsTableMsg::ResizeStarted(column) => {
                 let width = self.width_of(&column);
                 self.resize = Some(ColumnResize {
@@ -78,8 +105,9 @@ impl ComponentsTable {
             ComponentsTableMsg::GroupToggled(path) => {
                 let open = self.open_groups.entry(self.category.clone()).or_default();
                 if !open.remove(&path) {
-                    open.insert(path);
+                    open.insert(path.clone());
                 }
+                self.cursor = Some(path);
                 self.open_generation += 1;
             }
             ComponentsTableMsg::ExpandAllPressed => {
@@ -89,6 +117,7 @@ impl ComponentsTable {
             }
             ComponentsTableMsg::CollapseAllPressed => {
                 self.open_groups.remove(&self.category);
+                self.cursor = None;
                 self.open_generation += 1;
                 fx.body_to_top = true;
             }
@@ -199,7 +228,44 @@ impl ComponentsTable {
         };
         self.cache.setup = setup;
         self.setups.insert(key, saved);
+        // Group paths may no longer exist.
+        self.cursor = None;
         fx.save_prefs = true;
+    }
+
+    /// The release of a header or chip press: a move to the header or chip
+    /// the pointer is over, or the click's sort when it never left.
+    fn end_drag(&mut self) -> TableEffects {
+        let mut fx = TableEffects::default();
+        match self.drag.take() {
+            Some(TableDrag::Column { column, over: None }) => {
+                return self.apply(ComponentsTableMsg::HeaderPressed(column));
+            }
+            Some(TableDrag::Column {
+                column,
+                over: Some(target),
+            }) if target != column => {
+                let order = self.cache.setup.visible_columns();
+                let place = |c: &ColumnKey| order.iter().position(|o| o == c);
+                let after = place(&column) < place(&target);
+                self.edit_setup(&mut fx, |s| s.move_column_to(&column, &target, after));
+            }
+            Some(TableDrag::Group {
+                level,
+                over: Some(target),
+            }) if target != level => {
+                self.edit_setup(&mut fx, |s| {
+                    let Some(column) = s.group.get(level).map(|k| k.column.clone()) else {
+                        return;
+                    };
+                    // `insert_group` drops before an index of the list as it
+                    // is: past the target when moving later.
+                    s.insert_group(&column, if target > level { target + 1 } else { target });
+                });
+            }
+            _ => {}
+        }
+        fx
     }
 
     fn header_menu(&mut self, action: HeaderAction, fx: &mut TableEffects) {

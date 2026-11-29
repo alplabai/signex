@@ -88,6 +88,22 @@ pub struct ColumnResize {
     pub width: f32,
 }
 
+/// A header or a group chip being dragged to a new place (mockup row 52).
+/// `over` is the header or chip the pointer last entered; it stays `None`
+/// until the pointer leaves the one pressed, so a press and release in
+/// place is still a click.
+#[derive(Debug, Clone, PartialEq)]
+pub enum TableDrag {
+    Column {
+        column: ColumnKey,
+        over: Option<ColumnKey>,
+    },
+    Group {
+        level: usize,
+        over: Option<usize>,
+    },
+}
+
 /// Narrowest and widest a dragged column gets, in logical pixels.
 pub const MIN_COLUMN_WIDTH: f32 = 44.0;
 pub const MAX_COLUMN_WIDTH: f32 = 420.0;
@@ -120,6 +136,14 @@ pub struct ComponentsTable {
     /// Shift is held: a header click adds a nested sort key.
     pub shift_held: bool,
     pub resize: Option<ColumnResize>,
+    /// A header or group chip is being dragged.
+    pub drag: Option<TableDrag>,
+    /// The group line the keyboard highlight is on; `None` means the
+    /// selected part row is the highlight.
+    pub cursor: Option<GroupPath>,
+    /// The pointer is over the table: the arrow keys and the place key
+    /// are the table's while it is.
+    pub pointer_inside: bool,
     pub scroll: TableScroll,
     /// The view switch: the list without the details pane.
     pub list_only: bool,
