@@ -117,8 +117,7 @@ impl TableCache {
         libraries: &[OpenLibrary],
         source: &PlacedSource<'_>,
     ) {
-        let Some((key, (lib, row))) =
-            selected.and_then(|key| Some((key, row_at(libraries, key)?)))
+        let Some((key, (lib, row))) = selected.and_then(|key| Some((key, row_at(libraries, key)?)))
         else {
             self.placed = PlacedCache::default();
             return;

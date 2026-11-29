@@ -36,10 +36,11 @@ impl Signex {
             project_open: !docs.projects.is_empty(),
             sheets,
         };
-        panel
-            .table
-            .cache
-            .sync_placed(panel.selected.as_ref(), &self.library.open_libraries, &source);
+        panel.table.cache.sync_placed(
+            panel.selected.as_ref(),
+            &self.library.open_libraries,
+            &source,
+        );
     }
 
     /// A placed reference was pressed: show `sheet` (focus its tab, or read
