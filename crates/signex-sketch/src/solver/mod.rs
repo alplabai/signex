@@ -24,7 +24,9 @@ use std::collections::HashMap;
 
 use crate::error::SolveError;
 use crate::id::{ConstraintId, SketchEntityId};
+use crate::parameter::parameter_families;
 use crate::sketch::SketchData;
+use crate::unit::UnitFamily;
 
 use self::dof::{DofColor, entity_colours, over_constraint_ids};
 use self::jacobian::jacobian;
@@ -123,6 +125,10 @@ pub struct FullSolveOutput {
     /// conflict. Carrying it here makes the two impossible to
     /// desynchronise.
     pub params: ResolvedParams,
+    /// The unit family each of `params` was solved in (length, angle or
+    /// count): `params` holds bare canonical numbers. Empty when the
+    /// sketch's table did not resolve. Runtime data, never saved (#3200).
+    pub param_units: HashMap<String, UnitFamily>,
 }
 
 impl Solver {
@@ -375,6 +381,7 @@ impl Solver {
             jacobian,
             free_motions,
             params: params.clone(),
+            param_units: parameter_families(&sketch.parameters).unwrap_or_default(),
         })
     }
 }

@@ -641,28 +641,50 @@ fn a_failed_solve_keeps_the_last_good_preview_dimmed_until_a_solve_succeeds() {
     assert_eq!(current.edge, look.ink, "drawn at full strength again");
 }
 
-/// A last good bake after a failed solve hides the pads: the table's units
-/// may have changed since that solve.
+/// #3200: a last good bake after a failed solve draws its pads while the
+/// units the solve recorded are the table's now, and hides them when the
+/// table has gained a parameter of another unit since.
 #[test]
-fn a_failed_solve_hides_the_pads_of_the_last_good_preview() {
+fn a_failed_solve_draws_the_pads_of_the_last_good_preview_while_units_match() {
     let sketch = pad_sketch();
     let params = resolve(&sketch.parameters).unwrap();
     let solve = Solver::default().solve(&sketch, &params).unwrap();
     let none = BTreeSet::new();
     let host = SketchHost::Footprint;
     let preview = BakePreview::of(&sketch, &solve, host, &none, Freshness::LastGood);
-    assert!(preview.pads.is_empty());
-    assert_eq!(preview.pads_hidden, Some(PadsHidden::UntilSketchSolves));
+    assert_eq!(preview.pads.len(), 3);
+    assert_eq!(preview.pads_hidden, None);
     assert!(preview.is_unsolved && !preview.is_last_good);
+
+    let mut changed = sketch.clone();
+    changed.parameters.insert("tilt", "30deg");
+    let preview = BakePreview::of(&changed, &solve, host, &none, Freshness::LastGood);
+    assert!(preview.pads.is_empty(), "the units differ now");
+    assert_eq!(preview.pads_hidden, Some(PadsHidden::UntilSketchSolves));
 }
 
-/// #2859 part 3, Caner 2026-11-27: between an edit and the solve that
-/// lands for it, the solve's numbers need not match the table's units, so
-/// the pads are hidden, saying so, and come back when the solve lands. The
-/// edges stay, at full strength.
+/// The solve result records the unit family of each parameter it ran with.
 #[test]
-fn pads_are_hidden_while_a_solve_is_owed() {
-    const PADS_WAIT: &str = "Pads are hidden until the sketch solves.";
+fn a_solve_records_the_unit_of_each_parameter() {
+    use signex_sketch::unit::UnitFamily;
+    let mut sketch = pad_sketch();
+    sketch.parameters.insert("tilt", "30deg");
+    sketch.parameters.insert("pins", "4");
+    let params = resolve(&sketch.parameters).unwrap();
+    let solve = Solver::default().solve(&sketch, &params).unwrap();
+    assert_eq!(solve.param_units["pad_w"], UnitFamily::Length);
+    assert_eq!(solve.param_units["tilt"], UnitFamily::Angle);
+    assert_eq!(solve.param_units["pins"], UnitFamily::Count);
+}
+
+/// #3200 (supersedes #2859 part 3, DECISIONS 2026-11-29): between an edit
+/// and the solve that lands for it, the preview draws the pads of the last
+/// solve while its units match the table's, greyed and tagged as an older
+/// solve, and draws them at full strength again when the solve lands. The
+/// edges stay at full strength throughout.
+#[test]
+fn pads_of_an_owed_solve_are_drawn_greyed_and_tagged_while_units_match() {
+    const OLDER: &str = "Older solve: the sketch is solving again.";
     let mut editor = editor_on(SketchHost::Footprint, pad_sketch());
     assert_eq!(of_editor(&editor).expect("solved").pads.len(), 3);
     let pad = editor
@@ -682,26 +704,28 @@ fn pads_are_hidden_while_a_solve_is_owed() {
     );
     assert!(editor.state.sketch_solve.is_solve_owed());
     let owed = of_editor(&editor).expect("the last solve is drawn");
-    assert!(owed.pads.is_empty(), "no pads read with stale units");
-    assert_eq!(owed.pads_hidden, Some(PadsHidden::UntilSketchSolves));
-    assert!(!owed.is_unsolved && !owed.is_last_good, "not marked stale");
-    assert!(card_texts(&editor).iter().any(|t| t == PADS_WAIT));
+    assert_eq!(owed.pads.len(), 3, "the units match: the pads are drawn");
+    assert_eq!(owed.pads_hidden, None);
+    assert!(owed.is_older_solve, "tagged as an older solve");
+    assert!(!owed.is_unsolved && !owed.is_last_good);
+    assert!(card_texts(&editor).iter().any(|t| t == OLDER));
 
     let path = PathBuf::from("preview.snxfpt");
     let _task = dispatch_pending(&mut editor, &path);
     assert!(editor.state.sketch_solve.is_solve_owed(), "still running");
-    assert!(of_editor(&editor).expect("drawn").pads.is_empty());
+    assert_eq!(of_editor(&editor).expect("drawn").pads.len(), 3);
     let answer = run_solve(snapshot_request(&editor).expect("a sketch"));
     apply_footprint_primitive_edit(&mut editor, answer);
     assert!(!editor.state.sketch_solve.is_solve_owed());
     let landed = of_editor(&editor).expect("solved");
-    assert_eq!(landed.pads.len(), 3, "the solve landed: pads are back");
+    assert_eq!(landed.pads.len(), 3, "the solve landed");
     assert_eq!(landed.pads_hidden, None);
-    assert!(!card_texts(&editor).iter().any(|t| t == PADS_WAIT));
+    assert!(!landed.is_older_solve, "no longer tagged");
+    assert!(!card_texts(&editor).iter().any(|t| t == OLDER));
 }
 
 #[test]
-fn an_owed_solve_hides_the_pads_but_does_not_dim_the_preview() {
+fn an_owed_solve_greys_its_pads_and_values_but_not_its_edges() {
     let sketch = pad_sketch();
     let params = resolve(&sketch.parameters).unwrap();
     let solve = Solver::default().solve(&sketch, &params).unwrap();
@@ -709,9 +733,52 @@ fn an_owed_solve_hides_the_pads_but_does_not_dim_the_preview() {
     let host = SketchHost::Footprint;
     let current = BakePreview::of(&sketch, &solve, host, &none, Freshness::Current);
     let owed = BakePreview::of(&sketch, &solve, host, &none, Freshness::Owed);
-    assert!(owed.pads.is_empty());
-    assert_eq!(owed.pads_hidden, Some(PadsHidden::UntilSketchSolves));
-    assert!(!owed.is_unsolved);
+    assert_eq!(owed.pads, current.pads);
+    assert_eq!(owed.pads_hidden, None);
+    assert!(owed.is_older_solve && !owed.is_unsolved);
     assert_eq!(owed.edges, current.edges);
     assert_eq!(owed.dimensions, current.dimensions);
+
+    let look = super::view::Look::of(&signex_types::theme::theme_tokens(
+        signex_types::theme::ThemeId::GraphiteDark,
+    ));
+    let greyed = PreviewDrawing::of(owed, Vec::new(), iced::Color::BLACK, look);
+    assert_eq!(greyed.edge, look.ink, "edges stay at full strength");
+    assert!(greyed.pad.a < look.name.a, "pads are greyed");
+    assert!(greyed.label.a < look.muted.a, "values are greyed");
+}
+
+/// #3200: the "older solve" tag shows while a solve is owed even when the
+/// sketch has no pads.
+#[test]
+fn the_older_solve_tag_shows_while_a_solve_is_owed_without_pads() {
+    const OLDER: &str = "Older solve: the sketch is solving again.";
+    let mut editor = editor_on(SketchHost::Footprint, line_sketch());
+    assert!(!card_texts(&editor).iter().any(|t| t == OLDER));
+    drag_free_end(&mut editor);
+    assert!(editor.state.sketch_solve.is_solve_owed());
+    let owed = of_editor(&editor).expect("the last solve is drawn");
+    assert!(owed.pads.is_empty() && owed.is_older_solve);
+    assert!(card_texts(&editor).iter().any(|t| t == OLDER));
+}
+
+/// #3200: an older solve that ran with other units than the table has
+/// cannot be read as the table's, so its pads stay hidden, saying so.
+#[test]
+fn an_owed_solve_with_other_units_hides_its_pads() {
+    let sketch = pad_sketch();
+    let params = resolve(&sketch.parameters).unwrap();
+    let solve = Solver::default().solve(&sketch, &params).unwrap();
+    let mut changed = sketch.clone();
+    changed.parameters.insert("tilt", "30deg");
+    let owed = BakePreview::of(
+        &changed,
+        &solve,
+        SketchHost::Footprint,
+        &BTreeSet::new(),
+        Freshness::Owed,
+    );
+    assert!(owed.pads.is_empty());
+    assert_eq!(owed.pads_hidden, Some(PadsHidden::UntilSketchSolves));
+    assert!(owed.is_older_solve);
 }

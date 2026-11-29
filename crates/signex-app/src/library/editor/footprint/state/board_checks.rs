@@ -150,6 +150,7 @@ fn stored_positions(sketch: &SketchData) -> FullSolveOutput {
         jacobian: Vec::new(),
         free_motions: Default::default(),
         params: Default::default(),
+        param_units: Default::default(),
     }
 }
 
