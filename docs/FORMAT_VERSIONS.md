@@ -45,7 +45,11 @@ format declares only its own table row below.
   the project's table (#2212). A project stays `snxprj/1`, byte for
   byte, writes `snxprj/1.1` when it has variant settings and `snxprj/1.3`
   when it holds library symbol bodies. A build that
-  reads only the lower token opens such a sheet or board read-only. A project
+  reads only the lower token opens such a sheet or board read-only, with one
+  exception: a build that reads up to `snxsch/1.4` has no curve drawing
+  type, so it refuses a sheet that holds a curve drawing outright, a 1.5
+  sheet or a 1.6 project sheet with curves alike (see `snxsch/1.5` below);
+  nothing is read or overwritten either way. A project
   is different: a released build refuses a `snxprj/1.1` project on load; see
   the `.snxprj` variant settings row below.
 - **Load** reads every token in the format's readable list. `snxsch/1` and
@@ -79,7 +83,7 @@ format declares only its own table row below.
 | File | Writes | Reads | Newer minor | No token |
 |---|---|---|---|---|
 | `.snxsch` | `snxsch/1.1`, `1.2` with a No-ERC rule list, `1.3` with Schematic Refinement content, `1.4` with a bus's own width or colour, `1.5` with a curve drawing (an ellipse, elliptical arc or round rectangle, #1267), whatever else it holds | `snxsch/1`, `1.1`, `1.2`, `1.3`, `1.4`, `1.5` | opens read-only | refused |
-| `.snxsch`, sheet of a project | `snxsch/1.6` when the sheet is saved as part of its project, holds at least one library symbol body and the project file on disk holds every one of them (#2212; DECISIONS 2026-11-27): the bodies are left out, each symbol names its body by `body_ref` and the manifest's `body_table` names the `.snxprj`, relative to the sheet's folder (`format::BodyStorage::Project`). Otherwise, and for a standalone sheet, the tokens above with the bodies embedded, byte for byte. A 1.6 sheet with a part, read without its project, stays read-only, its parts drawn as missing bodies; one with no part needs nothing from it and opens for editing. A build that reads up to 1.4 would draw every part without pins | adds `snxsch/1.6` | opens read-only | refused |
+| `.snxsch`, sheet of a project | `snxsch/1.6` when the sheet is saved as part of its project, holds at least one library symbol body and the project file on disk holds every one of them (#2212; DECISIONS 2026-11-27): the bodies are left out, each symbol names its body by `body_ref` and the manifest's `body_table` names the `.snxprj`, relative to the sheet's folder (`format::BodyStorage::Project`). Otherwise, and for a standalone sheet, the tokens above with the bodies embedded, byte for byte. A 1.6 sheet with a part, read without its project, stays read-only, its parts drawn as missing bodies; one with no part needs nothing from it and opens for editing. A build that reads up to 1.5 would draw every part without pins | adds `snxsch/1.6` | opens read-only | refused |
 | `.snxpcb` | `snxpcb/1.4`; `1.5` with layer colours; `1.6` with rooms | `snxpcb/1` to `snxpcb/1.6` | opens read-only | refused |
 | `.snxpcb`, board sketch targets | `snxpcb/1.7` while the board sketch carries a slot, pour, mechanical drawing or component anchor (decision 2, 2026-11-20), or a reference dimension, pattern link, pattern mirror or pad override (decisions 5, 9, 10), rooms or not; else the token above, byte for byte | adds `snxpcb/1.7` | opens read-only | refused |
 | `.snxpcb`, stackup name, patterned targets, numbering sweep | `snxpcb/1.8` while `[stackup]` carries `stack_name` (mockup row 105, #2833), an array or mirror repeats a baked target (a source on or connected to one; #2517), or an array's numbering sweep is not row by row (mockup row 126), whatever else the board holds; else the tokens above, byte for byte | adds `snxpcb/1.8` | opens read-only | refused |

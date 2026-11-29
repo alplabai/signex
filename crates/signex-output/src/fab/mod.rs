@@ -340,6 +340,13 @@ pub fn generate(
     })
 }
 
+/// The id of every Gerber image a board can have but its inner copper
+/// layers (`copper-inner<n>`, which follow the stack): what an Export Job's
+/// layer list may name besides those (#1299).
+pub fn gerber_layer_ids() -> Vec<String> {
+    layers::listed_layers().into_iter().map(layer_id).collect()
+}
+
 /// Refuse Gerber settings that would write a wrong set rather than say
 /// nothing (#3247): a layer id this board has no image for (a typo would
 /// leave the image out), and a format whose integer digits cannot hold the
@@ -356,17 +363,7 @@ fn check_gerber_settings(
             .iter()
             .map(|copper| layer_id(FabLayer::Copper(*copper)))
             .collect();
-        for face in [layers::Face::Top, layers::Face::Bottom] {
-            for layer in [
-                FabLayer::Legend(face),
-                FabLayer::Mask(face),
-                FabLayer::Paste(face),
-                FabLayer::DepthRout(face),
-            ] {
-                known.push(layer_id(layer));
-            }
-        }
-        known.extend([FabLayer::Profile, FabLayer::VScore].map(layer_id));
+        known.extend(gerber_layer_ids());
         let unknown: Vec<String> = listed
             .iter()
             .filter(|id| id.as_str() != GERBER_ALL_COPPER && !known.contains(id))

@@ -199,6 +199,7 @@ fn a_1_4_only_build_refuses_a_pocket_file_by_name() {
         "snxfpt/1.2",
         "snxfpt/1.3",
         "snxfpt/1.4",
+        "snxfpt/1.5",
         "snxfpt/1.6",
     ] {
         assert_eq!(

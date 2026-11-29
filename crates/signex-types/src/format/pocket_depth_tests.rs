@@ -1,7 +1,8 @@
 //! #2595 — a board sketch cutout's pocket depth and side: written only when
 //! set, read back as saved, and a board with one writes `snxpcb/1.14`,
-//! which a build that knows only 1.12 opens read-only. A board without one
-//! keeps its token, byte for byte.
+//! which a build that knows only 1.12 or 1.13 opens read-only, whatever
+//! 1.13 content it holds beside. A board without one keeps its token, byte
+//! for byte.
 
 use uuid::Uuid;
 
@@ -9,12 +10,14 @@ use super::tests::empty_board;
 use super::*;
 use crate::format_version::FormatVersion;
 use crate::pcb::{PcbBoard, Point};
+use crate::pcb_layer::{CopperLayer, PcbLayer};
 use crate::pcb_sketch::{BoardSketch, PcbCutout};
 use crate::sketch::SketchData;
-use crate::sketch::attr::{BoardCutoutAttr, PocketSide};
+use crate::sketch::attr::{BoardCutoutAttr, PocketSide, PourAttr, PourFillType, ThermalRelief};
 use crate::sketch::entity::{Entity, EntityKind};
 use crate::sketch::id::SketchEntityId;
 use crate::sketch::plane::{Plane, PlaneId, PlaneKind};
+use crate::zone_pour_shape::PourCorners;
 
 fn square() -> Vec<Point> {
     vec![
@@ -205,4 +208,84 @@ fn a_pocket_opens_read_only_in_a_build_that_knows_only_1_12() {
     let older = one_twelve();
     assert!(older.is_newer_minor(token), "{token}");
     assert!(older.refuse_save(token).is_err(), "{token}");
+}
+
+/// The policy of a build that stops at `snxpcb/1.13`: linear suppression
+/// and sketch pour corners, before pockets.
+fn one_thirteen() -> FormatVersion {
+    FormatVersion {
+        current: SNXPCB_FORMAT_V1_13,
+        readable: &[
+            "snxpcb/1",
+            "snxpcb/1.1",
+            "snxpcb/1.2",
+            "snxpcb/1.3",
+            SNXPCB_FORMAT_V1,
+            SNXPCB_FORMAT_LAYER_COLORS,
+            SNXPCB_FORMAT_ROOMS,
+            SNXPCB_FORMAT_BOARD_SKETCH_TARGETS,
+            SNXPCB_FORMAT_V1_8,
+            SNXPCB_FORMAT_V1_9,
+            SNXPCB_FORMAT_V1_10,
+            SNXPCB_FORMAT_V1_11,
+            SNXPCB_FORMAT_V1_12,
+            SNXPCB_FORMAT_V1_13,
+        ],
+        ..SNXPCB_VERSION
+    }
+}
+
+/// A build whose policy stops at `snxpcb/1.13`, the token just below
+/// pockets, sees a board with a pocket as newer too: it opens it read-only
+/// and refuses its saves instead of cutting the pocket through.
+#[test]
+fn a_pocket_opens_read_only_in_a_build_that_knows_only_1_13() {
+    let (attr, cutout) = pocket(PocketSide::Bottom);
+    let text = save(&board_with(attr, cutout));
+    let token = token_of(&text);
+    assert_eq!(token, SNXPCB_FORMAT_POCKETS);
+    let older = one_thirteen();
+    assert!(older.is_newer_minor(token), "{token}");
+    assert!(older.refuse_save(token).is_err(), "{token}");
+    assert!(
+        !older.is_newer_minor(SNXPCB_FORMAT_V1_13),
+        "1.13 is its own"
+    );
+}
+
+/// A board with a pocket and a sketch pour whose corners are not Sharp (1.13
+/// content) writes `snxpcb/1.14`: the pocket wins, and both round-trip.
+#[test]
+fn a_pocket_beside_sketch_pour_corners_writes_1_14() {
+    let (attr, cutout) = pocket(PocketSide::Top);
+    let mut board = board_with(attr, cutout);
+    let stored = board.sketch.as_mut().unwrap();
+    let mut pour_edge = stored
+        .sketch
+        .entities
+        .iter()
+        .find(|e| e.board_cutout.is_some())
+        .cloned()
+        .unwrap();
+    pour_edge.id = SketchEntityId::new();
+    pour_edge.board_cutout = None;
+    pour_edge.pour = Some(PourAttr {
+        layer: PcbLayer::Copper(CopperLayer::Top),
+        net: None,
+        fill_type: PourFillType::Solid,
+        thermal_relief: ThermalRelief::default(),
+        clearance_expr: None,
+        min_thickness_expr: None,
+        priority: 0,
+        corners: PourCorners::Rounded,
+        corner_size: 0.5,
+    });
+    stored.sketch.entities.push(pour_edge);
+    assert!(stored.sketch.has_pour_corners(), "1.13 content is present");
+    let text = save(&board);
+    assert_eq!(token_of(&text), SNXPCB_FORMAT_POCKETS, "{text}");
+    let file = SnxPcb::parse(&text).unwrap();
+    assert!(!file.is_from_newer_minor());
+    assert_eq!(file.board.sketch, board.sketch, "both round-trip");
+    assert_eq!(file.write_string().unwrap(), text, "byte-identical re-save");
 }

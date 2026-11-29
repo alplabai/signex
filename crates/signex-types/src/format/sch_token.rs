@@ -38,8 +38,9 @@ pub const SNXSCH_FORMAT_CURVES: &str = "snxsch/1.5";
 /// Written by a sheet of a project (#2212, DECISIONS 2026-11-27): its
 /// library symbol bodies live in the project's table and the sheet names
 /// them by ref only (`body_table` in the manifest names the `.snxprj`). A
-/// build that reads up to 1.4 would find no bodies and draw every part
-/// without pins, so it opens 1.6 read-only. A standalone sheet keeps
+/// build that reads up to 1.5 would find no bodies and draw every part
+/// without pins, so it opens 1.6 read-only (a build that reads up to 1.4
+/// refuses one holding a curve drawing). A standalone sheet keeps
 /// embedding its bodies and writes 1.1-1.5 as before. 1.5 is curve
 /// drawings ([`SNXSCH_FORMAT_CURVES`], #1267); this constant is the only
 /// place the number 1.6 is set. Format: `docs/architecture/snxprj-format.md`.

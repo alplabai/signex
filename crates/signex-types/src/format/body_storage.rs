@@ -1,5 +1,5 @@
 //! Where a `.snxsch` save puts the sheet's library symbol bodies (#2212,
-//! DECISIONS 2026-11-27). A standalone sheet embeds them (`snxsch/1.1`..`1.4`);
+//! DECISIONS 2026-11-27). A standalone sheet embeds them (`snxsch/1.1`..`1.5`);
 //! a sheet of a project names them by ref only and its project's table holds
 //! them (`snxsch/1.6`). The writer stays a pure function of the sheet and the
 //! [`BodyStorage`] its caller passes: nothing here reads project state.

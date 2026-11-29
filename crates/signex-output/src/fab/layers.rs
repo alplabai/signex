@@ -53,6 +53,27 @@ impl Face {
     }
 }
 
+/// Every image a board can have but the inner copper layers, which depend
+/// on the stack: the outer copper, each side's legend, mask, paste and
+/// pockets, the profile and the V-score lines. `listed_layers_cover_every_kind`
+/// fails to build until a new kind of image is added here.
+pub(crate) fn listed_layers() -> Vec<FabLayer> {
+    let mut layers = vec![
+        FabLayer::Copper(CopperLayer::Top),
+        FabLayer::Copper(CopperLayer::Bottom),
+    ];
+    for face in [Face::Top, Face::Bottom] {
+        layers.extend([
+            FabLayer::Legend(face),
+            FabLayer::Mask(face),
+            FabLayer::Paste(face),
+            FabLayer::DepthRout(face),
+        ]);
+    }
+    layers.extend([FabLayer::Profile, FabLayer::VScore]);
+    layers
+}
+
 impl FabLayer {
     /// The image a board layer goes to; `None` for a layer that is not part
     /// of the fabrication data (assembly, courtyard, documentation, ...).
@@ -231,5 +252,51 @@ mod tests {
         assert_eq!(FabLayer::of(PcbLayer::Technical(T::CourtyardTop)), None);
         assert_eq!(FabLayer::of_token("EdgeCuts"), Some(FabLayer::Profile));
         assert_eq!(FabLayer::of_token("NoSuchLayer"), None);
+    }
+
+    /// Every kind of image is in [`listed_layers`], each side of a sided kind
+    /// included: the match has no wildcard, so a new kind does not build
+    /// until it is listed (#2595, #1299).
+    #[test]
+    fn listed_layers_cover_every_kind() {
+        let listed = listed_layers();
+        let kinds = [
+            FabLayer::Copper(CopperLayer::Top),
+            FabLayer::Legend(Face::Top),
+            FabLayer::Mask(Face::Top),
+            FabLayer::Paste(Face::Top),
+            FabLayer::Profile,
+            FabLayer::DepthRout(Face::Top),
+            FabLayer::VScore,
+        ];
+        for kind in kinds {
+            let wanted: Vec<FabLayer> = match kind {
+                FabLayer::Copper(_) => vec![
+                    FabLayer::Copper(CopperLayer::Top),
+                    FabLayer::Copper(CopperLayer::Bottom),
+                ],
+                FabLayer::Legend(_) => vec![
+                    FabLayer::Legend(Face::Top),
+                    FabLayer::Legend(Face::Bottom),
+                ],
+                FabLayer::Mask(_) => vec![FabLayer::Mask(Face::Top), FabLayer::Mask(Face::Bottom)],
+                FabLayer::Paste(_) => vec![
+                    FabLayer::Paste(Face::Top),
+                    FabLayer::Paste(Face::Bottom),
+                ],
+                FabLayer::DepthRout(_) => vec![
+                    FabLayer::DepthRout(Face::Top),
+                    FabLayer::DepthRout(Face::Bottom),
+                ],
+                FabLayer::Profile | FabLayer::VScore => vec![kind],
+            };
+            for layer in wanted {
+                assert!(listed.contains(&layer), "{layer:?} is not listed");
+            }
+        }
+        assert_eq!(
+            layer_id(FabLayer::DepthRout(Face::Bottom)),
+            "depthrout-bottom"
+        );
     }
 }

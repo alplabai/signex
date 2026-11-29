@@ -42,7 +42,7 @@ pub(crate) const PART_SECTION_KEYS: [&str; 5] = [
 pub enum PartPanelMsg {
     /// The ⋯ button of the part was pressed.
     MenuToggled(uuid::Uuid),
-    /// A press outside the open ⋯ menu closed it.
+    /// A press outside the open ⋯ menu, or Esc, closed it.
     MenuDismissed,
     /// A part action was picked from the ⋯ menu.
     MenuActionPicked(PlacedPartAction),
@@ -52,8 +52,6 @@ pub enum PartPanelMsg {
     PinNetShowRequested(String),
     /// The pointer moved over a field or a drawing part.
     IllustrationHovered(IllustrationMsg),
-    /// Esc closed the ⋯ menu.
-    MenuDismissed,
 }
 
 /// What the app does after the state took a message.
@@ -91,10 +89,6 @@ impl PartPanelState {
             PartPanelMsg::PinNetShowRequested(net) => PartPanelEffect::ShowNet(net),
             PartPanelMsg::IllustrationHovered(hover) => {
                 self.hover.update(hover);
-                PartPanelEffect::None
-            }
-            PartPanelMsg::MenuDismissed => {
-                self.menu_for = None;
                 PartPanelEffect::None
             }
         }

@@ -70,11 +70,13 @@ impl Capability {
 
     /// The class a permission mode decides on (#2274): a read, an edit in
     /// memory, or a write to disk (every group that writes or removes files).
+    /// Running cells writes their output under the project (#2977), so it
+    /// is a write too, though its path operand is only read.
     pub const fn permission_class(self) -> PermissionClass {
         match self {
             Self::Read => PermissionClass::Read,
             Self::Edit => PermissionClass::Edit,
-            Self::Save | Self::Export | Self::Delete | Self::LibraryWrite => {
+            Self::Save | Self::Export | Self::Delete | Self::LibraryWrite | Self::RunCells => {
                 PermissionClass::DiskWrite
             }
         }
@@ -256,12 +258,16 @@ mod tests {
                 _ => PermissionClass::DiskWrite,
             };
             assert_eq!(capability.permission_class(), want, "{capability}");
-            assert_eq!(
-                capability.writes_files(),
-                want == PermissionClass::DiskWrite,
-                "{capability}"
-            );
+            // Running cells writes its output, but its path operand (the
+            // notebook) is read (#2977).
+            let writes_path =
+                want == PermissionClass::DiskWrite && capability != Capability::RunCells;
+            assert_eq!(capability.writes_files(), writes_path, "{capability}");
         }
+        assert_eq!(
+            Capability::RunCells.permission_class(),
+            PermissionClass::DiskWrite
+        );
         assert_eq!(
             cap("save_document").permission_class(),
             PermissionClass::DiskWrite

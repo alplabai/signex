@@ -245,3 +245,38 @@ fn a_1_6_sheet_with_no_part_opens_for_editing() {
     assert!(!read.sheet.is_read_only());
     assert!(read.write_string().unwrap().starts_with(&first));
 }
+
+/// A project sheet holding a curve drawing (1.5 content) saved refs-only
+/// writes `snxsch/1.6`, the project-bodies token, and the curve round-trips:
+/// 1.6 carries every 1.5 drawing.
+#[test]
+fn a_project_sheet_with_a_curve_writes_1_6_and_keeps_the_curve() {
+    use crate::schematic::{CurveShape, Point, SchCurve, SchDrawing};
+    let (mut sheet, _) = sheet_with_part();
+    let shape = CurveShape::Ellipse {
+        center: Point::new(25.4, 25.4),
+        radius_x: 7.62,
+        radius_y: 5.08,
+    };
+    let curve = SchDrawing::Curve(SchCurve::new(uuid::Uuid::from_u128(9), shape, 0.25));
+    sheet.drawings.push(curve);
+    assert_eq!(
+        crate::format::snxsch_token(&sheet),
+        crate::format::SNXSCH_FORMAT_CURVES,
+        "embedded, the curve alone needs 1.5"
+    );
+    let table = table_of(&sheet);
+    let text = SnxSchematic::new(sheet.clone())
+        .write_string_as(project(&table))
+        .unwrap();
+    assert!(text.starts_with("format = \"snxsch/1.6\""), "{text}");
+    let read = SnxSchematic::parse(&text).unwrap();
+    assert!(!read.is_from_newer_minor(), "1.6 is this build's own");
+    assert_eq!(read.sheet.drawings, sheet.drawings, "the curve round-trips");
+    let mut hydrated = read.sheet.clone();
+    table.hydrate(&mut hydrated);
+    let again = SnxSchematic::new(hydrated)
+        .write_string_as(project(&table))
+        .unwrap();
+    assert_eq!(again, text, "byte for byte");
+}

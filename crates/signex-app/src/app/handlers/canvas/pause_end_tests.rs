@@ -398,7 +398,7 @@ fn a_reload_ends_an_unpaused_curve_on_that_sheet_only(tool: Tool) {
     for in_window in [false, true] {
         let (mut p, own, other) = unpaused_curve(tool, in_window);
         p.reload(&other);
-        assert_eq!(held_points(&p.app), 1, "{tool:?}: another sheet, {in_window}");
+        assert_eq!(held_points(&p.app), 1, "{tool:?} {in_window}: another");
         p.reload(&own);
         assert_eq!(held_points(&p.app), 0, "{tool:?}: its sheet, {in_window}");
         let state = &p.app.interaction_state;
