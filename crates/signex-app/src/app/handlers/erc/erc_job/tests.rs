@@ -289,6 +289,7 @@ fn colliding_job() -> (ErcRunInputs, PathBuf, PathBuf, PathBuf) {
         violation_waivers: Vec::new(),
         channel_naming: Default::default(),
         fold: CaseFold::FOLD,
+        images: Default::default(),
     };
     (inputs, root_path, child_path, loose_path)
 }
@@ -442,6 +443,7 @@ fn sheet_with_unit(unit: u32) -> signex_types::schematic::SchematicSheet {
             width: 0.0,
             fill: FillType::default(),
         },
+        authored_fill: None,
     };
     let mut sheet = signex_types::schematic::SchematicSheet {
         paper_size: "A4".into(),

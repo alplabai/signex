@@ -32,6 +32,8 @@ use crate::panels::PanelMsg;
 
 mod curve_fields;
 mod footprint;
+#[cfg(test)]
+mod no_fill_tests;
 mod numeric_input;
 mod sketch_fixes;
 mod symbol;
@@ -66,6 +68,12 @@ impl Signex {
     ) -> Option<Task<Message>> {
         if let Some(task) = self.handle_sketch_fix_message(panel_msg) {
             return Some(task);
+        }
+        if let PanelMsg::FpModel(press) = panel_msg {
+            return Some(self.handle_fp_model_press(*press));
+        }
+        if let PanelMsg::FpSubform(crate::panels::FpSubformMsg::Renumber(press)) = panel_msg {
+            return Some(self.handle_fp_renumber_press(press.clone()));
         }
         let mut follow = Task::none();
         let handled = match panel_msg {
@@ -583,6 +591,13 @@ impl Signex {
             PanelMsg::FpEditorSetArraySweep { array_id, sweep } => {
                 self.fp_editor_set_array_sweep(*array_id, *sweep)
             }
+            PanelMsg::FpEditorResetPadOverride(attr) => self.fp_editor_reset_pad_overrides(*attr),
+            PanelMsg::FpEditorSetPadScopeSwitch(scope) => {
+                self.fp_editor_set_pad_scope_switch(*scope)
+            }
+            PanelMsg::FpEditorSetArraySuppressedPads { array_id, mode } => {
+                self.fp_editor_set_array_suppressed_pads(*array_id, *mode)
+            }
             PanelMsg::FpEditorSetNextPadTemplateLibrary(v) => {
                 self.fp_editor_set_next_pad_template_library(v.clone())
             }
@@ -641,13 +656,10 @@ impl Signex {
             PanelMsg::FpEditorSetSnappingMode(mode) => {
                 self.handle_fp_editor_set_snapping_mode(mode)
             }
-            PanelMsg::FpEditorGridManagerAdd => self.handle_fp_editor_grid_manager_add(),
-            PanelMsg::FpEditorGridManagerProperties => {
-                follow = self.handle_fp_editor_grid_manager_properties();
+            PanelMsg::FpEditorGrid(grid) => {
+                follow = self.handle_fp_editor_grid_msg(grid);
                 true
             }
-            PanelMsg::FpEditorGridManagerDelete => self.handle_fp_editor_grid_manager_delete(),
-            PanelMsg::FpEditorGridSetActive(idx) => self.handle_fp_editor_grid_set_active(idx),
             PanelMsg::FpEditorGuideManagerAdd => self.handle_fp_editor_guide_manager_add(),
             PanelMsg::FpEditorGuideAddVertical => self.handle_fp_editor_guide_add_vertical(),
             PanelMsg::FpEditorGuideAddHorizontal => self.handle_fp_editor_guide_add_horizontal(),
@@ -782,6 +794,9 @@ impl Signex {
             }
             PanelMsg::SymEditorClearGraphicFill { idx } => {
                 self.sym_editor_set_graphic_fill(*idx, None)
+            }
+            PanelMsg::SymEditorSetGraphicNoFill { idx, no_fill } => {
+                self.sym_editor_set_graphic_no_fill(*idx, *no_fill)
             }
             PanelMsg::SymEditorSetSymbolDesignator(value) => {
                 self.sym_editor_mutate_symbol(Some("designator"), |s| s.designator = value.clone())
@@ -953,6 +968,7 @@ mod arc_field_edit_tests {
             fill: None,
             part_number: 1,
             body_style: 1,
+            unfilled: false,
         }
     }
 
@@ -1011,6 +1027,7 @@ mod arc_field_edit_tests {
             stroke_width: 0.0,
             fill: None,
             part_number: 0,
+            unfilled: false,
         };
         apply_graphic_field(&mut g, GraphicFieldId::StartDeg, 30.0);
         apply_graphic_field(&mut g, GraphicFieldId::EndDeg, -60.0);
@@ -1042,6 +1059,7 @@ mod arc_field_edit_tests {
             stroke_width: 0.0,
             fill: None,
             part_number: 0,
+            unfilled: false,
         };
         apply_graphic_field(&mut g, GraphicFieldId::Width, 10.0);
         apply_graphic_field(&mut g, GraphicFieldId::Height, 6.0);
@@ -1063,6 +1081,7 @@ mod arc_field_edit_tests {
             stroke_width: 0.0,
             fill: None,
             part_number: 0,
+            unfilled: false,
         };
         apply_graphic_field(&mut g, GraphicFieldId::Width, 10.0);
         let SymbolGraphicKind::Line { to, .. } = g.kind else {

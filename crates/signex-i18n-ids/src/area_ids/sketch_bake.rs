@@ -5,7 +5,6 @@ define_ids! {
     SKETCH_BAKE;
     SKETCH_BAKE_ERRORS = "sketch-bake-errors";
     SKETCH_BAKE_WARNINGS = "sketch-bake-warnings";
-    SKETCH_BAKE_WARNING = "sketch-bake-warning";
     SKETCH_BAKE_CHECKS = "sketch-bake-checks";
     SKETCH_BAKE_CHECKS_WARN = "sketch-bake-checks-warn";
     SKETCH_BAKE_SELECT_HINT = "sketch-bake-select-hint";
@@ -19,6 +18,7 @@ define_ids! {
     SKETCH_BAKE_ROLES = "sketch-bake-roles";
     SKETCH_BAKE_ROLES_PROFILE = "sketch-bake-roles-profile";
     SKETCH_BAKE_ROLES_PAD_PROFILE = "sketch-bake-roles-pad-profile";
+    SKETCH_BAKE_ROLES_PATTERN = "sketch-bake-roles-pattern";
     SKETCH_BAKE_ROLES_EMPTY = "sketch-bake-roles-empty";
     SKETCH_BAKE_ROLES_MASK = "sketch-bake-roles-mask";
     SKETCH_BAKE_ROLES_CENTERLINES = "sketch-bake-roles-centerlines";

@@ -68,6 +68,7 @@ fn fixture(kind: impl Fn(SketchEntityId, SketchEntityId) -> ArrayKind) -> Fixtur
         id: array,
         kind: kind(source, centre),
         numbering: NumberingScheme::default(),
+        suppressed_pads: Default::default(),
     });
     Fixture { sketch, array }
 }
@@ -135,7 +136,8 @@ fn xy(solve: &FullSolveOutput, sketch: &SketchData, at: (f64, f64)) -> (f64, f64
 /// What the pads and arrays bake together: each pad's number and place.
 fn baked(sketch: &SketchData) -> Vec<(String, [f64; 2])> {
     let solved = solve(sketch);
-    let (mut out, mut warnings): (Vec<LibPad>, Vec<String>) = (Vec::new(), Vec::new());
+    let (mut out, mut warnings): (Vec<LibPad>, Vec<crate::warning::BakeWarning>) =
+        (Vec::new(), Vec::new());
     bake_pads(sketch, &solved, &HashMap::new(), &mut out, &mut warnings).expect("pads bake");
     bake_arrays(sketch, &solved, &HashMap::new(), &mut out, &mut warnings).expect("arrays bake");
     assert!(warnings.is_empty(), "{warnings:?}");

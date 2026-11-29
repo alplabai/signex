@@ -35,6 +35,18 @@ pub struct PadScopePrompt {
     pub after: EditorPad,
 }
 
+/// A shape pick on a pad whose outline is a sketch profile, held for the
+/// question (mockup row 219). The profile is the pad's copper, so a new
+/// shape replaces it; the pick waits until the user says so.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CustomShapeChange {
+    /// The pad, by its sketch point: an index into the pad list would name
+    /// another pad after an undo, a delete or a bake that reorders the list.
+    pub pad_entity: signex_sketch::id::SketchEntityId,
+    /// The shape that was picked.
+    pub shape: signex_library::PadShape,
+}
+
 impl FootprintEditorState {
     /// Pad `idx` as the Properties panel shows it: the held value while the
     /// question waits on that pad and the pad is still as it was held.

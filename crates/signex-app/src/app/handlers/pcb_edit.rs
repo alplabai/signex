@@ -145,7 +145,7 @@ impl Signex {
         let board_grid = Some(signex_engine::pcb::placement::grid_step_mm(board));
         let view = self.pcb_layer_view(path);
         let (origin_marker, flipped) = (view.origin_marker_visible(), view.flipped());
-        let marks = crate::pcb_canvas::BoardMarks::of(board);
+        let marks = crate::pcb_canvas::BoardMarks::of(board).shown_in(&view);
         // Each window dims for its own tool or carry (#2514); the tile pane
         // sits in the main window.
         let ids = self
@@ -161,7 +161,8 @@ impl Signex {
             })
             .collect();
         let windows = &self.ui_state.windows;
-        let pane = self.interaction_state.tile_panes.board.get_mut(path);
+        // Every unfocused pane on the board (#3251).
+        let panes = self.interaction_state.tile_panes.board.all_mut(path);
         let canvases = self
             .interaction_state
             .pcb_canvases
@@ -174,7 +175,7 @@ impl Signex {
                 )
             })
             .map(|(id, canvas)| (Some(*id), canvas))
-            .chain(pane.map(|canvas| (None, canvas)));
+            .chain(panes.map(|canvas| (None, canvas)));
         for (window, canvas) in canvases {
             canvas.set_renderer_snapshot(focused.get(&window).cloned());
             canvas.set_board_grid(board_grid);

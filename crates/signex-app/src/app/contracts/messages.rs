@@ -130,9 +130,13 @@ pub enum WindowMsg {
     TileRequested(crate::app::TileLayout),
     /// View ▸ Window ▸ Untile (#2249): back to one document in the main window.
     UntileRequested,
-    /// A press on an unfocused tile pane, carrying the index of the tab it
-    /// shows: that document becomes the active one (#2249).
+    /// A press on an unfocused tile pane, carrying its place among the
+    /// panes: it takes the focus and its document becomes the active one
+    /// (#2249, #1307).
     TilePanePressed(usize),
+    /// The document area's panes (mockup row 207): split, pane strips and
+    /// menus, splitters.
+    Pane(super::PaneMsg),
     /// Dock back was pressed in the title strip of the detached panel
     /// window: the window closes, which re-docks the panel (mockup row 8).
     DetachedPanelDockBackPressed(iced::window::Id),
@@ -200,6 +204,9 @@ pub enum TextEditMsg {
     /// Tab in the editor on a part's field: keep the text and go on to the
     /// part's next field (mockup row 65).
     NextFieldRequested,
+    /// A rich text note, its compiles and its in-place editor (#1114,
+    /// mockup row 203).
+    RichNote(crate::app::rich_note::RichNoteMsg),
 }
 
 /// Which text a field-edit command asks for (#1670).
@@ -589,6 +596,12 @@ pub enum PrintPreviewMsg {
         outline: std::sync::Arc<Vec<signex_output::PreviewPageInfo>>,
         /// `(position in outline, page)`.
         pages: std::sync::Arc<Vec<(usize, signex_output::PreviewPage)>>,
+        /// The placed images' bytes the layout read, for the pages drawn
+        /// later; `None` when it read none (#3249).
+        images: Option<std::sync::Arc<signex_output::svg::ExportImages>>,
+        /// One line per image file the layout could not read, whose picture
+        /// the preview leaves out (#3249).
+        image_warnings: Vec<String>,
     },
     /// Pages the user navigated to finished rasterising, for the layout of
     /// `generation`. Dropped when a newer request has begun.
@@ -833,4 +846,11 @@ pub enum InputMsg {
     /// The "recompute courtyard outline" command (palette, #1473). Acts on
     /// the active footprint editor tab; a no-op on any other tab.
     FootprintCourtyardOutlineRequested,
+    /// Tools ▸ Attach STEP Model… (#3132): the STEP file dialog of the
+    /// active footprint editor tab; a no-op on any other tab.
+    FootprintStepAttachRequested,
+    /// Pad Actions ▸ Renumber Pads… (mockup row 220, `Shift+R`): starts the
+    /// Renumber Pads tool of the active footprint editor tab; a no-op on any
+    /// other tab.
+    FootprintRenumberRequested,
 }

@@ -110,8 +110,6 @@ pub enum BackBlock {
     /// derived from the sheet and the channel naming, so it has no value of
     /// its own to write.
     ChannelDesignator,
-    /// Changing a part's footprint from the board waits for #2248.
-    FootprintFromBoard,
 }
 
 /// Something to know that is not a row.
@@ -148,7 +146,7 @@ pub struct BackRow {
     pub key: BackKey,
     pub group: BackGroup,
     pub change: BackChange,
-    /// Ticked now; always `false` while blocked.
+    /// Ticked now; always `false` while blocked, and for a footprint row.
     pub on: bool,
     pub blocked: Option<BackBlock>,
 }
@@ -158,10 +156,16 @@ impl BackRow {
         Self {
             key,
             group,
+            on: blocked.is_none() && !matches!(change, BackChange::Footprint { .. }),
             change,
-            on: blocked.is_none(),
             blocked,
         }
+    }
+
+    /// A footprint row is never ticked: the schematic takes the board's
+    /// footprint in Assign Footprints, where the person confirms it (#2653).
+    pub fn is_assign_footprints(&self) -> bool {
+        matches!(self.change, BackChange::Footprint { .. })
     }
 
     /// Ticked and not blocked.
@@ -186,17 +190,17 @@ impl BackChangeList {
         self.rows.iter().find(|r| &r.key == key)
     }
 
-    /// Tick or untick a row; a blocked row stays unticked.
+    /// Tick or untick a row; a blocked or footprint row stays unticked.
     pub fn set_on(&mut self, key: &BackKey, on: bool) {
         if let Some(row) = self.rows.iter_mut().find(|r| &r.key == key) {
-            row.on = on && row.blocked.is_none();
+            row.on = on && row.blocked.is_none() && !row.is_assign_footprints();
         }
         self.refresh_shared_notes();
     }
 
     pub fn set_group_on(&mut self, group: BackGroup, on: bool) {
         for row in self.rows.iter_mut().filter(|r| r.group == group) {
-            row.on = on && row.blocked.is_none();
+            row.on = on && row.blocked.is_none() && !row.is_assign_footprints();
         }
         self.refresh_shared_notes();
     }
@@ -464,7 +468,7 @@ fn footprint_rows(
                     .map_or_else(|| fp.footprint_id.clone(), ToString::to_string),
                 schematic: resolved.source.to_string(),
             },
-            Some(BackBlock::FootprintFromBoard),
+            None,
         ));
     }
 }

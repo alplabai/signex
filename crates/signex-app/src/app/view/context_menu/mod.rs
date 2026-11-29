@@ -18,6 +18,7 @@ mod items;
 mod layer_set;
 mod layer_tab;
 mod menus;
+mod part_menu;
 mod placement;
 pub(in crate::app::view) use placement::clamp_menu_origin;
 // The editors' Active Bar and sketch menus dim the window with it too.
@@ -25,6 +26,7 @@ pub(crate) use placement::{menu_scrim, menu_scrim_fill};
 mod project_tree;
 mod start_row;
 mod submenu;
+mod tab_menu;
 mod variant_fit;
 #[cfg(test)]
 mod variant_fit_tests;

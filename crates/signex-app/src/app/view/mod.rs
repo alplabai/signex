@@ -21,6 +21,9 @@ mod library_tab;
 mod modals;
 mod net_color;
 mod overlays;
+pub(crate) mod pane_chrome;
+#[cfg(test)]
+mod pane_chrome_tests;
 pub(crate) mod parameter_manager;
 mod pcb_active_bar;
 pub(in crate::app) mod pcb_strip;
@@ -45,8 +48,8 @@ pub(crate) const CHROME_SEARCH_LEFT_GAP: f32 = 16.0;
 pub(crate) const CHROME_SEARCH_RIGHT_GAP: f32 = 16.0;
 
 /// Pointer travel (px) before a tab press counts as a drag, for both the
-/// grab cursor and the drag ghost.
-const TAB_DRAG_THRESHOLD_PX: f32 = 6.0;
+/// grab cursor, the drag ghost and the pane drop targets.
+pub(in crate::app) const TAB_DRAG_THRESHOLD_PX: f32 = 6.0;
 
 impl Signex {
     pub fn view(&self, window_id: iced::window::Id) -> Element<'_, Message> {
@@ -65,9 +68,8 @@ impl Signex {
                 // only difference between main and undocked is the OS
                 // window id they render into.
                 super::state::WindowKind::UndockedTab { .. } => self.view_main_for(window_id),
-                super::state::WindowKind::DetachedPanel(kind) => {
-                    self.view_detached_panel_window(window_id, *kind)
-                }
+                super::state::WindowKind::DetachedPanel(kind) => self
+                    .with_part_menu(window_id, self.view_detached_panel_window(window_id, *kind)),
                 // Detached Component Preview window — render the same
                 // editor surface as the inline tab. The editor state
                 // is keyed by `EditorAddress(library_path, table,
@@ -174,6 +176,7 @@ impl Signex {
             notebook_badges: !ui.annotations.badges_hidden,
             pcb_sync: self.pcb_sync_label(Some(window_id)),
             layouts: self.layouts_menu(),
+            tile_previews: self.tile_previews(),
             extension_rows: self.extensions.menu_rows(),
             extension_panels: self.extensions.panels(),
         };
@@ -381,6 +384,11 @@ impl Signex {
             .is_some()
             .then(|| self.locked_window_layer());
         let mut overlays = self.collect_overlays(lock, window_id);
+        // Mockup row 207: the half a dropped tab would split into, under
+        // the ghost.
+        if is_main_window && let Some(target) = self.pane_drop_overlay() {
+            overlays.push(target);
+        }
         // Tab drag ghost: only renders once the cursor has travelled past
         // the same 6 px threshold the cursor gating uses
         // (`tab_bar::view`). Mirrors that gate here so press-without-move
@@ -453,6 +461,9 @@ impl Signex {
         if self.gerber_viewer_tab_in_window(is_main) {
             return self.view_gerber_viewer_tab();
         }
+        if let Some(job) = self.output_job_tab_in_window(is_main) {
+            return self.view_output_job_tab(job);
+        }
         if let Some(path) = self.block_diagram_tab_in_window(is_main) {
             return self.view_block_diagram_tab(path);
         }
@@ -467,6 +478,9 @@ impl Signex {
         }
         if let Some(project_id) = self.variant_manager_tab_in_window(is_main) {
             return self.view_variant_manager_tab(project_id);
+        }
+        if let Some(project_id) = self.design_checklist_tab_in_window(is_main) {
+            return self.view_design_checklist_tab(project_id);
         }
         if self.layer_stack_tab_in_window(is_main) {
             return self.view_layer_stack_tab();
@@ -543,6 +557,7 @@ impl Signex {
                 overlays::read_only_badge::read_only_badge(
                     &self.document_view.panel_ctx.tokens,
                     &self.ui_state.i18n,
+                    self.ui_state.active_bar_size,
                 )
             } else {
                 iced::widget::Space::new().boxed()
@@ -648,10 +663,11 @@ impl Signex {
             let tokens = &self.document_view.panel_ctx.tokens;
             let i18n = &self.ui_state.i18n;
             match Surface::select(self.document_state.active_project.is_some()) {
-                Surface::ProjectHint => start_screen::hint_view(
+                Surface::ProjectHint => start_screen::hint_view_with_recent(
                     tokens,
                     i18n,
                     HintFacts::of(self.document_state.active_loaded_project()),
+                    self.hint_recent(),
                 ),
                 Surface::Start => start_screen::view(
                     tokens,
@@ -753,6 +769,8 @@ mod active_bar_dismiss_tests;
 mod canvas_wheel_tests;
 #[cfg(test)]
 mod dock_layout_tests;
+#[cfg(test)]
+mod editor_bar_size_tests;
 #[cfg(test)]
 mod editor_bar_wheel_tests;
 #[cfg(test)]

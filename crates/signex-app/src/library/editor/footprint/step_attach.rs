@@ -1,113 +1,59 @@
-//! STEP file attachment helper.
-//!
-//! Handles the file-pick → embed-in-the-footprint-file flow for
-//! [`signex_library::StepAttachment`] (#3107): the model lands in the
-//! `.snxfpt`'s `[[models]]` section, keyed by its SHA-256, so footprints of
-//! one file sharing a body store it once. Nothing is written under `step/`.
-//! The editor's attach flow (`EditorMsg::StepAttachResult`) is not wired to
-//! [`attach_step`] yet.
-//! Also exposes the small `view()` widget for the Footprint tab's Body 3D
-//! pane.
+//! The STEP model of the footprint being edited (#3132). Tools ▸ Attach STEP
+//! Model… and Attach STEP… in the Properties panel's 3D model section
+//! (`panels/footprint_editor_properties/body/model_section.rs`) send
+//! [`StepModelMsg::AttachRequested`]; the tab's host
+//! (`app/dispatch/library/step_model.rs`) picks and reads the file off the UI
+//! thread, refuses a file that is not STEP or is over the model limit, and
+//! [`attach_to_editor`] embeds the rest in the file's `[[models]]` section
+//! (#3107), keyed by its SHA-256, as one undo step. Nothing is written under
+//! `step/`. Flow and messages: docs/USER_GUIDE.md, "The footprint's STEP model".
 
-use iced::widget::{Space, Widget, column, container, row};
-use iced::{Element, Length};
-use signex_library::{Footprint, FootprintFile, StepAttachment};
-use signex_types::theme::ThemeTokens;
-use signex_widgets::{button, raw, text};
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use signex_library::{FootprintFile, StepAttachment, StepFileRefusal};
 use uuid::Uuid;
 
-use crate::styles::{Spacing, TypeScale};
-use signex_widgets::theme_ext;
+use crate::app::FootprintDocument;
+use crate::library::messages::{FootprintEditorMsg, LibraryMessage, PrimitiveEdit};
 
-use crate::library::messages::{EditorMsg, LibraryMessage};
-use crate::library::state::EditorAddress;
+/// The STEP model flow of one footprint tab.
+#[derive(Debug, Clone)]
+pub enum StepModelMsg {
+    /// Attach STEP… or the Tools row was pressed: open the file dialog.
+    AttachRequested,
+    /// The dialog answered for `footprint`, the one being edited when it
+    /// opened; `None` when it was cancelled.
+    FilePicked {
+        footprint: Uuid,
+        file: Option<PathBuf>,
+    },
+    /// The picked `file` was read off the UI thread, or refused.
+    FileRead {
+        footprint: Uuid,
+        file: PathBuf,
+        read: Result<StepModelBytes, StepFileRefusal>,
+    },
+    /// Remove was pressed: drop the attachment of the footprint being edited.
+    RemoveRequested,
+}
 
-/// Render the STEP attachment row in the Body 3D pane.
-pub fn view<'a>(
-    fp: &'a Footprint,
-    tokens: &'a ThemeTokens,
-    address: EditorAddress,
-) -> Element<'a, LibraryMessage> {
-    let ts = TypeScale::default();
-    let sp = Spacing::default();
-    let muted = theme_ext::text_secondary(tokens);
-    let text_c = theme_ext::text_primary(tokens);
+/// A picked STEP file's bytes, shared so the message stays cheap to clone.
+#[derive(Clone)]
+pub struct StepModelBytes(pub Arc<[u8]>);
 
-    let attach_addr = address.clone();
-    let attach_btn = button(
-        container(
-            text(raw("Attach STEP…"))
-                .size(ts.body)
-                .color(crate::styles::tokens::on_accent(tokens)),
-        )
-        .padding([sp.s, sp.l]),
-    )
-    .on_press(LibraryMessage::EditorEvent {
-        library_path: attach_addr.library_path,
-        table: attach_addr.table.clone(),
-        row_id: attach_addr.row_id,
-        msg: EditorMsg::StepAttachDialog,
-    })
-    .style(crate::styles::accent_button(tokens));
+impl std::fmt::Debug for StepModelBytes {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "StepModelBytes({} bytes)", self.0.len())
+    }
+}
 
-    let body: Element<'a, LibraryMessage> = match fp.step_attachment.as_ref() {
-        Some(att) => {
-            let remove_addr = address.clone();
-            let remove_btn = button(
-                container(text(raw("Remove")).size(ts.caption).color(text_c))
-                    .padding([sp.xs, sp.m]),
-            )
-            .on_press(LibraryMessage::EditorEvent {
-                library_path: remove_addr.library_path,
-                table: remove_addr.table.clone(),
-                row_id: remove_addr.row_id,
-                msg: EditorMsg::StepAttachRemove,
-            })
-            .style(crate::styles::outline_button(tokens));
-            column![
-                row![
-                    text(raw("STEP attachment")).size(ts.title).color(text_c),
-                    Space::new().width(Length::Fill),
-                    remove_btn,
-                ]
-                .align_y(iced::Alignment::Center),
-                Space::new().height(sp.s),
-                text(raw(format!("File: {}", att.filename)))
-                    .size(ts.body)
-                    .color(text_c),
-                text(raw(format!(
-                    "SHA-256: {}",
-                    &att.content_hash[..16.min(att.content_hash.len())]
-                )))
-                .size(ts.caption)
-                .color(muted),
-            ]
-            .spacing(0)
-            .boxed()
-        }
-        None => column![
-            row![
-                text(raw("STEP attachment")).size(ts.title).color(text_c),
-                Space::new().width(Length::Fill),
-                attach_btn,
-            ]
-            .align_y(iced::Alignment::Center),
-            Space::new().height(sp.s),
-            text(raw(
-                "Attach a .step / .stp mech-CAD file. Stored in the footprint file."
-            ))
-            .size(ts.caption)
-            .color(muted),
-        ]
-        .spacing(0)
-        .boxed(),
-    };
-
-    container(body)
-        .padding(sp.l)
-        .style(crate::styles::modal_card(tokens))
-        .width(Length::Fill)
-        .boxed()
+/// The message `msg` sends to the footprint tab at `path`.
+pub(crate) fn step_model_msg(path: &Path, msg: StepModelMsg) -> LibraryMessage {
+    LibraryMessage::PrimitiveEditorEvent {
+        path: path.to_path_buf(),
+        msg: PrimitiveEdit::Footprint(FootprintEditorMsg::StepModel(msg)),
+    }
 }
 
 /// Embed a freshly picked STEP file in `file` and attach it to the
@@ -123,34 +69,39 @@ pub fn attach_step(
     file.attach_step_model(footprint, filename, bytes)
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_attachment_hash_is_lowercase_sha256_hex() {
-        let mut file = FootprintFile::from_footprint(Footprint::empty("F"));
-        let uuid = file.footprints[0].uuid;
-        let att = attach_step(&mut file, uuid, b"abc", "X.step").expect("attached");
-        assert_eq!(
-            att.content_hash,
-            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
-        );
+/// [`attach_step`] on the tab's file as one undo step; the tab is dirty and
+/// a Save writes the model. `None`, with no step, when the footprint is no
+/// longer in the file.
+pub(crate) fn attach_to_editor(
+    editor: &mut FootprintDocument,
+    footprint: Uuid,
+    bytes: &[u8],
+    filename: &str,
+) -> Option<StepAttachment> {
+    if !editor.file.footprints.iter().any(|f| f.uuid == footprint) {
+        return None;
     }
-
-    #[test]
-    fn attach_step_embeds_once_and_writes_no_step_file() {
-        let mut file = FootprintFile::from_footprint(Footprint::empty("F"));
-        let uuid = file.footprints[0].uuid;
-        let att = attach_step(&mut file, uuid, b"hello", "X.step").expect("first attach");
-        // The same bytes again keep the one entry and its first name.
-        attach_step(&mut file, uuid, b"hello", "Y.step").expect("dup attach");
-        assert_eq!(file.models.len(), 1);
-        let model = file.models.get(&att.content_hash).expect("embedded");
-        assert_eq!(model.filename, "X.step");
-        let bytes = file.step_model(&file.footprints[0]).expect("decodes");
-        assert_eq!(bytes.as_deref(), Some(&b"hello"[..]));
-        assert!(attach_step(&mut file, Uuid::nil(), b"x", "Z.step").is_none());
-        assert_eq!(file.models.len(), 1);
-    }
+    editor.push_history();
+    let attached = attach_step(&mut editor.file, footprint, bytes, filename);
+    editor.canvas_cache.clear();
+    editor.mark_dirty();
+    attached
 }
+
+/// Drop the attachment of the footprint being edited as one undo step;
+/// `false`, with no step, when it has none. The model leaves the file on the
+/// next Save unless another footprint of the file attaches it.
+pub(crate) fn remove_from_editor(editor: &mut FootprintDocument) -> bool {
+    if editor.primitive().step_attachment.is_none() {
+        return false;
+    }
+    editor.push_history();
+    editor.primitive_mut().step_attachment = None;
+    editor.canvas_cache.clear();
+    editor.mark_dirty();
+    true
+}
+
+#[cfg(test)]
+#[path = "step_attach_tests.rs"]
+mod tests;

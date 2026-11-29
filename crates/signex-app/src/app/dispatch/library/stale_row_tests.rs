@@ -434,13 +434,15 @@ fn primitive_saved_with_cascade(
     inside: PathBuf,
     rows: Vec<RowId>,
 ) -> crate::persist::PrimitiveSaveDone {
-    use crate::persist::{PrimitiveSaveDone, PrimitiveWritten, WrittenContainer};
+    use crate::persist::{
+        PrimitiveSaveDone, PrimitiveSaveOutcome, PrimitiveWritten, WrittenContainer,
+    };
     let file = signex_library::SymbolFile::from_symbol(signex_library::Symbol::empty("S"));
     PrimitiveSaveDone {
         path: inside,
         generation: 0,
         save_as: None,
-        result: Ok(PrimitiveWritten {
+        result: Ok(PrimitiveSaveOutcome::Written(Box::new(PrimitiveWritten {
             file: WrittenContainer::Symbol(file),
             versions: std::collections::HashMap::new(),
             commit_message: "Save symbol S".into(),
@@ -448,7 +450,7 @@ fn primitive_saved_with_cascade(
             cascaded_rows: rows,
             cascade_owed: Vec::new(),
             cascaded_elsewhere: Vec::new(),
-        }),
+        }))),
     }
 }
 

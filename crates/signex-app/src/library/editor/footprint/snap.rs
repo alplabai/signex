@@ -249,8 +249,9 @@ pub fn snap_cursor_among(
     // workflow).
     let opts = state.snap_options;
     let drawing = infer && draws_with_inference(state);
-    // A board sketch's grid steps from the board origin.
-    let grid_from = state.grid_origin_mm().unwrap_or((0.0, 0.0));
+    // The active grid steps from its own origin (and a board sketch's from
+    // the board origin too, #3284).
+    let grid_from = state.grid_lattice_origin_mm();
 
     // Priority 1 — Point snap.
     if opts.point_hit
@@ -458,7 +459,7 @@ pub fn snap_cursor_among(
 }
 
 /// The point of the grid through `from`, of pitch `step`, nearest `v`.
-fn on_grid(v: f64, from: f64, step: f64) -> f64 {
+pub(crate) fn on_grid(v: f64, from: f64, step: f64) -> f64 {
     if from == 0.0 {
         (v / step).round() * step
     } else {

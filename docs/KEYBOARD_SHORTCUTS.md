@@ -162,7 +162,10 @@ Ratsnest, `P K` Keepout and `T D` Run DRC, Classic `C` Toggle Ratsnest, `K`
 Keepout, `F7` Run DRC and `Ctrl+M` Measure Distance (the chord profile's
 global `Ctrl+M` already measures on a board). Edit ▸ Origin ▸ Set is `E O S`
 in the chord profile and `Shift+O` in Classic, whose `E` alone is taken
-(2026-11-18). The board Place tools (#2509) are `P T` Track, `P V` Via,
+(2026-11-18). In the footprint editor (the `footprint` context) both profiles
+bind `1`, `2` and `3` to the Sketch, Pads and 3D modes; Signex Standard also
+binds `Shift+R` to Renumber Pads…, which Classic leaves unbound because
+`Shift+R` is its global Rotate Clockwise (2026-11-28). The board Place tools (#2509) are `P T` Track, `P V` Via,
 `P G` Polygon Pour, `P F` Fill and `P R` Solid Region in the chord profile;
 Classic, whose `P` alone is taken, gives them the same letter with `Shift`
 (`Shift+T`, `Shift+V`, `Shift+G`) and with `Shift+Alt` where `Shift` alone
@@ -405,6 +408,12 @@ display text. Existing examples:
 
 - menu labels use `shortcut_for` in `menu_bar/mod.rs`
 - context menus use `keymap_shortcut_label` (`app/view/context_menu/items.rs`)
+- the symbol editor canvas menu shows, for each keyed row, the one-stroke
+  binding of its command (`rotate_counterclockwise`, `mirror_x`,
+  `move_selection_xy`, `select_all`, `delete_selection`), and while the main
+  window shows a symbol editor that stroke runs the row
+  (`dispatch/input/symbol_editor_keys.rs`, #2602); a held key runs it once.
+  The canvas's own `Space`, `Ctrl+A` and `Delete` keys still act first.
 
 A command the active profile does not bind, or has unbound, shows no
 shortcut hint. The hardcoded fallback text in the menu bar applies only when

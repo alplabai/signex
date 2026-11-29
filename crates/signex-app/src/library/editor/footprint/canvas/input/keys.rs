@@ -39,6 +39,9 @@ impl FootprintCanvas<'_> {
         typed_char: Option<char>,
         repeat: bool,
     ) -> Option<canvas::Action<LibraryMessage>> {
+        if let Some(a) = self.key_renumber(key, modifiers) {
+            return Some(a);
+        }
         if let Some(a) = self.key_canvas_overlay(key, modifiers, typed_char) {
             return Some(a);
         }

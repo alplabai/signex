@@ -127,3 +127,11 @@ fn board_roles_need_their_shape() {
     assert!(!SketchRole::MountingHole.fits(&line));
     assert!(SketchRole::Pad.fits(&line), "the make-a-pad shorthand");
 }
+
+/// #2687: suppression is the footprint sketch's only, until the board file
+/// stores the flag.
+#[test]
+fn only_the_footprint_sketch_suppresses_constraints() {
+    assert!(SketchHost::Footprint.can_suppress_constraints());
+    assert!(!SketchHost::Board.can_suppress_constraints());
+}

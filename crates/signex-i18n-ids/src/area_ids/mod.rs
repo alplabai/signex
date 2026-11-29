@@ -14,6 +14,7 @@ mod board_sketch;
 mod board_status;
 mod board_view;
 mod bom;
+mod checklist;
 mod chrome;
 mod command_log;
 mod command_needs;
@@ -27,6 +28,7 @@ mod file_dialog;
 mod find;
 mod fp_props;
 mod gerber_viewer;
+mod images;
 mod library;
 mod new_project;
 mod notebook_cells;
@@ -35,6 +37,7 @@ mod notebook_pdf;
 mod notebook_references;
 mod notebook_tab;
 mod notice;
+mod output_job;
 mod overlay;
 mod panel_body;
 mod panels;
@@ -60,6 +63,7 @@ mod sketch_canvas;
 mod sketch_parameters;
 mod sketch_snap;
 mod sketch_tools;
+mod sketch_warnings;
 mod update_pcb;
 mod workspace_layouts;
 
@@ -75,6 +79,7 @@ pub use board_sketch::*;
 pub use board_status::*;
 pub use board_view::*;
 pub use bom::*;
+pub use checklist::*;
 pub use chrome::*;
 pub use command_log::*;
 pub use command_needs::*;
@@ -88,6 +93,7 @@ pub use file_dialog::*;
 pub use find::*;
 pub use fp_props::*;
 pub use gerber_viewer::*;
+pub use images::*;
 pub use library::*;
 pub use new_project::*;
 pub use notebook_cells::*;
@@ -96,6 +102,7 @@ pub use notebook_pdf::*;
 pub use notebook_references::*;
 pub use notebook_tab::*;
 pub use notice::*;
+pub use output_job::*;
 pub use overlay::*;
 pub use panel_body::*;
 pub use panels::*;
@@ -121,6 +128,7 @@ pub use sketch_canvas::*;
 pub use sketch_parameters::*;
 pub use sketch_snap::*;
 pub use sketch_tools::*;
+pub use sketch_warnings::*;
 pub use update_pcb::*;
 pub use workspace_layouts::*;
 
@@ -139,6 +147,7 @@ pub(crate) fn area_lists() -> Vec<crate::MessageId> {
         board_status::BOARD_STATUS,
         board_view::BOARD_VIEW,
         bom::BOM,
+        checklist::CHECKLIST,
         chrome::CHROME,
         command_log::COMMAND_LOG,
         command_needs::COMMAND_NEEDS,
@@ -152,6 +161,7 @@ pub(crate) fn area_lists() -> Vec<crate::MessageId> {
         find::FIND,
         gerber_viewer::GERBER_VIEWER,
         fp_props::FP_PROPS,
+        images::IMAGES,
         library::LIBRARY,
         new_project::NEW_PROJECT,
         notebook_cells::NOTEBOOK_CELLS,
@@ -160,6 +170,7 @@ pub(crate) fn area_lists() -> Vec<crate::MessageId> {
         notebook_references::NOTEBOOK_REFERENCES,
         notebook_tab::NOTEBOOK_TAB,
         notice::NOTICE,
+        output_job::OUTPUT_JOB,
         overlay::OVERLAY,
         panel_body::PANEL_BODY,
         panels::PANELS,
@@ -188,6 +199,7 @@ pub(crate) fn area_lists() -> Vec<crate::MessageId> {
         board_sketch::BOARD_SKETCH,
         sketch_bake::SKETCH_BAKE,
         sketch_tools::SKETCH_TOOLS,
+        sketch_warnings::SKETCH_WARNINGS,
     ]
     .concat()
 }

@@ -556,30 +556,8 @@ impl FootprintCanvas<'_> {
         {
             let tolerance = 4.0_f64 / (cstate.scale.max(1.0) as f64);
             if let Some(silk_idx) = silk_f_hit_at(self.silk_f, world.0, world.1, tolerance) {
-                use signex_library::primitive::footprint::FpGraphicKind;
                 let g = &self.silk_f[silk_idx];
-                let allowed = match &g.kind {
-                    FpGraphicKind::Line { .. } => self.state.selection_filter.tracks,
-                    FpGraphicKind::Arc { .. } | FpGraphicKind::Circle { .. } => {
-                        self.state.selection_filter.arcs
-                    }
-                    FpGraphicKind::Rectangle { .. } => {
-                        if g.filled {
-                            self.state.selection_filter.fills
-                        } else {
-                            self.state.selection_filter.tracks
-                        }
-                    }
-                    FpGraphicKind::Polygon { .. } => {
-                        if g.filled {
-                            self.state.selection_filter.regions
-                        } else {
-                            self.state.selection_filter.tracks
-                        }
-                    }
-                    FpGraphicKind::Text { .. } => self.state.selection_filter.texts,
-                };
-                if allowed {
+                if self.state.selection_filter.allows_graphic(g) {
                     return Some(
                         canvas::Action::publish(LibraryMessage::EditorEvent {
                             library_path: self.address.library_path.clone(),

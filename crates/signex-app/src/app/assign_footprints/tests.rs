@@ -119,3 +119,24 @@ fn tick_all_from_this_row_ticks_the_rows_editable_parts() {
     state.select_all(false);
     assert!(state.selected.is_empty());
 }
+
+/// #2653: Update schematic on a footprint mismatch opens the dialog with the
+/// part ticked; a part that cannot be edited here is never ticked.
+#[test]
+fn a_preselected_designator_is_ticked_when_the_read_lands() {
+    let mut state = AssignFootprintsState::reading(1, 0);
+    state.preselect = vec!["C1".to_string(), "R3".to_string(), "X9".to_string()];
+    state.show(vec![
+        part("R1", 1, &["0805", "0603"], PartAccess::Editable),
+        part("C1", 2, &["0805", "1206"], PartAccess::Editable),
+        part("R3", 1, &["0805", "0603"], PartAccess::SheetClosed),
+    ]);
+    assert_eq!(state.selected.iter().copied().collect::<Vec<_>>(), [1]);
+    assert_eq!(state.preview_row, Some(1), "the ticked part is previewed");
+    assert!(state.changes().is_empty(), "ticking changes nothing");
+    assert_eq!(
+        state.unticked_preselect(),
+        ["R3", "X9"],
+        "the closed sheet's part and the unlisted one are reported"
+    );
+}

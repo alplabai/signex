@@ -301,7 +301,35 @@ start-unpin = Unpin
 start-remove = Remove
 # Right-click menu row that opens the project.
 start-open-project = Open
-# Shown on a pinned project whose file is no longer on disk.
+# Right-click menu rows of a project (#2696): open the file manager on the
+# project file, copy its path, take it off the recent list, and for a
+# project missing on disk pick the file it moved to.
+start-show-in-folder = Show in Folder
+start-copy-path = Copy Path
+start-remove-from-recent = Remove from Recent
+start-locate = Locate…
+# Messages panel warning when the file manager could not be opened. $path
+# is the project file's path, $reason the system's reason.
+start-folder-failed = Could not show { $path } in its folder: { $reason }
+# Locate… was given a file that is not a project on disk. $path is the
+# file picked.
+start-locate-not-project = { $path } is not a { -brand-name } project file on disk
+# Messages panel warning when Locate… could not check the file picked.
+# $path is the file picked, $reason the error text.
+start-locate-failed = Could not check { $path }: { $reason }
+# Messages panel warning when the start-up check of the recent projects
+# could not run. $reason is the error text.
+start-recent-check-failed = Could not check the recent projects on disk: { $reason }
+# A project row command named a project that is neither recent nor pinned.
+# $path is the path given.
+start-project-not-listed = { $path } is not a recent or pinned project
+# Messages panel warning when the Projects page could not read the sheet
+# and board counts. $reason is the error text.
+start-project-counts-failed = Could not read the projects' sheet and board counts: { $reason }
+# Messages panel warning when old project previews could not be removed.
+# $reason is the error text.
+start-thumbnail-prune-failed = Could not remove old project previews: { $reason }
+# Shown on a pinned or recent project whose file is no longer on disk.
 start-project-missing = Missing on disk
 # Messages panel warning when a pinned project is clicked but its file is
 # gone. $path is the project file's path.
@@ -349,7 +377,7 @@ start-clear-filter = Clear filter
 start-projects-none-pinned = No pinned projects
 start-projects-none-pinned-body = Pin a project from its row on Home or from its right-click menu.
 start-projects-none-missing = No missing projects
-start-projects-none-missing-body = Every pinned project is on disk.
+start-projects-none-missing-body = Every pinned and recent project is on disk.
 # Libraries page: the line under the title, the toolbar and the table.
 start-libraries-body = Libraries loaded for every project. A project can add its own in Project Options.
 start-libraries-filter = Filter libraries
@@ -403,6 +431,17 @@ start-hint-empty-body = Start with a schematic sheet; add the PCB once the schem
 start-hint-new-sheet = New sheet
 start-hint-new-pcb = New PCB
 start-hint-project-options = Project Options…
+# Heading over the project's most recently edited documents (#2696).
+# $project is the project's name.
+start-hint-recent = { $project } · recent in this project
+# When a recent document was last edited. $time is the local clock time,
+# hours and minutes; $date an earlier day in the user's locale.
+start-hint-edited-today = edited today { $time }
+start-hint-edited-yesterday = edited yesterday
+start-hint-edited-date = { $date }
+# Messages panel warning when the recent documents could not be read.
+# $reason is the error text.
+start-hint-recent-failed = Could not read the project's recent documents: { $reason }
 
 ## Projects panel
 
@@ -566,6 +605,7 @@ panels-messages-source-library = Library
 panels-messages-source-preferences = Preferences
 panels-messages-source-sketch = Sketch
 panels-messages-source-project = Project
+panels-messages-source-gerber-viewer = Gerber Viewer
 panels-messages-source-graphics = Graphics
 panels-messages-source-interface = Interface
 panels-messages-source-system = System
@@ -596,6 +636,9 @@ panels-status-bar-selection-one-kind = Sel: { $kind }
 # The canvas selection when it holds several kinds; $count is the total and
 # $kinds the panels-status-bar-selected-* texts, separated by commas.
 panels-status-bar-selection-kinds = Sel: { $count } ({ $kinds })
+# The selection while a click has picked a pin of the selected part (mockup
+# row 50); $selection is one of the two texts above and $pin the pin number.
+panels-status-bar-selection-pin = { $selection } · pin { $pin }
 panels-status-bar-selected-components = { $count ->
         [one] { $count } component
        *[other] { $count } components
@@ -657,6 +700,9 @@ panels-list-region-window = window
 panels-list-row-nets = Nets
 # Foot of the panel list: where the tool documents went.
 panels-list-foot = Layer Stack, Rules and other tool documents open as tabs, from menus or the command palette.
+# Why a greyed row of the panel list cannot be opened: the panel needs a
+# board, and none is open.
+panels-list-pcb-only = PCB only
 panels-erc-running = Running…
 panels-erc-no-findings-left = No findings left since the last run
 panels-erc-empty-hint = Run ERC to populate project-wide diagnostics
@@ -1605,6 +1651,16 @@ panels-components-show-all = Show all ({ $count })
 panels-components-show-less = Show less
 # Section labels of the selected component's details, in capitals.
 panels-components-details-references = REFERENCES
+panels-components-details-placed = PLACED
+# Under PLACED: a sheet of the open project and how many of the part it holds
+# ($sheet is the sheet's name, $count the number placed).
+panels-components-placed-sheet = { $sheet } ({ $count })
+# Under PLACED when no project is open, or the open project holds none.
+panels-components-placed-no-project = Open a project to see where this part is placed.
+panels-components-placed-none = Not placed in the open project.
+# The details buttons beside Place: open the part's datasheet, or its distributor page.
+panels-components-details-datasheet = Datasheet
+panels-components-details-distributor = Distributor
 panels-components-details-choices = PART CHOICES
 # A part choice's stock: $count parts, or none.
 panels-components-in-stock = { $count } in stock

@@ -14,6 +14,7 @@ use signex_sketch::id::SketchEntityId;
 
 use super::numbering::{derive_pad_number, derive_swept_pad_number};
 use crate::eval_util::{parse_in, strip_eq_prefix};
+use crate::warning::{ArrayLabel, BakeWarning, CountField, MaskSlot};
 
 /// One instance of an array.
 #[derive(Debug, Clone, PartialEq)]
@@ -55,7 +56,7 @@ pub(super) struct Walk<'a> {
 /// The visitor gets each instance, the context bound to its index and the
 /// walk's warnings (so the bake's warnings keep their order).
 pub(super) type Visit<'v> =
-    dyn FnMut(Instance, &EvalContext, &mut Vec<String>) -> Result<(), SketchError> + 'v;
+    dyn FnMut(Instance, &EvalContext, &mut Vec<BakeWarning>) -> Result<(), SketchError> + 'v;
 
 impl Walk<'_> {
     fn context(&self) -> EvalContext {
@@ -77,7 +78,7 @@ impl Walk<'_> {
         dx_expr: &str,
         dy_expr: &str,
         depopulation: Option<&GridDepopulation>,
-        warnings: &mut Vec<String>,
+        warnings: &mut Vec<BakeWarning>,
         visit: &mut Visit<'_>,
     ) -> Result<Walked, SketchError> {
         let source = self.source;
@@ -87,15 +88,19 @@ impl Walk<'_> {
         let dy_ast = parse_in(dy_expr, LiteralContext::Length)?;
         let mask_ast = mask_ast(depopulation)?;
         let mut ctx = self.context();
-        let Some(count) =
-            super::eval_count("linear", "count_expr", source, &count_ast, &ctx, warnings)?
+        let Some(count) = super::eval_count(
+            ArrayLabel::Linear,
+            CountField::Count,
+            source,
+            &count_ast,
+            &ctx,
+            warnings,
+        )?
         else {
             return Ok(Walked::Refused);
         };
         if count <= 0 {
-            warnings.push(format!(
-                "linear array source {source}: count_expr resolved to {count} — array skipped"
-            ));
+            warnings.push(BakeWarning::LinearCountRefused { source, count });
             return Ok(Walked::Refused);
         }
         let count = count as usize;
@@ -105,13 +110,14 @@ impl Walk<'_> {
         for i in 0..count {
             ctx.array_index = Some((i, 0));
             let is_skipped = is_suppressed(depopulation, i, 0)
-                || !mask_keeps(
-                    mask_ast.as_ref(),
-                    &ctx,
-                    warnings,
-                    || format!("linear array source {source}: depopulation eval failed at i={i}"),
-                    "keeping instance",
-                );
+                || !mask_keeps(mask_ast.as_ref(), &ctx, warnings, |error| {
+                    BakeWarning::DepopulationFailed {
+                        label: ArrayLabel::Linear,
+                        source,
+                        slot: MaskSlot::Index(i),
+                        error,
+                    }
+                });
             let offset_mm = if is_skipped {
                 let dx = crate::params::eval_length_mm(&dx_ast, &ctx).ok();
                 let dy = crate::params::eval_length_mm(&dy_ast, &ctx).ok();
@@ -153,7 +159,7 @@ impl Walk<'_> {
         dx_expr: &str,
         dy_expr: &str,
         depopulation: Option<&GridDepopulation>,
-        warnings: &mut Vec<String>,
+        warnings: &mut Vec<BakeWarning>,
         visit: &mut Visit<'_>,
     ) -> Result<Walked, SketchError> {
         let source = self.source;
@@ -163,18 +169,30 @@ impl Walk<'_> {
         let dy_ast = parse_in(dy_expr, LiteralContext::Length)?;
         let mask_ast = mask_ast(depopulation)?;
         let mut ctx = self.context();
-        let Some(nx) = super::eval_count("grid", "nx_expr", source, &nx_ast, &ctx, warnings)?
+        let Some(nx) = super::eval_count(
+            ArrayLabel::Grid,
+            CountField::Nx,
+            source,
+            &nx_ast,
+            &ctx,
+            warnings,
+        )?
         else {
             return Ok(Walked::Refused);
         };
-        let Some(ny) = super::eval_count("grid", "ny_expr", source, &ny_ast, &ctx, warnings)?
+        let Some(ny) = super::eval_count(
+            ArrayLabel::Grid,
+            CountField::Ny,
+            source,
+            &ny_ast,
+            &ctx,
+            warnings,
+        )?
         else {
             return Ok(Walked::Refused);
         };
         if nx <= 0 || ny <= 0 {
-            warnings.push(format!(
-                "grid array source {source}: nx={nx}, ny={ny} — array skipped"
-            ));
+            warnings.push(BakeWarning::GridSizeRefused { source, nx, ny });
             return Ok(Walked::Refused);
         }
         let (nx, ny) = (nx as usize, ny as usize);
@@ -187,17 +205,14 @@ impl Walk<'_> {
                 ctx.array_index = Some((i, j));
                 let listed = is_suppressed(depopulation, i, j);
                 let is_skipped = listed
-                    || !mask_keeps(
-                        mask_ast.as_ref(),
-                        &ctx,
-                        warnings,
-                        || {
-                            format!(
-                                "grid array source {source}: depopulation eval failed at ({i}, {j})"
-                            )
-                        },
-                        "keeping cell",
-                    );
+                    || !mask_keeps(mask_ast.as_ref(), &ctx, warnings, |error| {
+                        BakeWarning::DepopulationFailed {
+                            label: ArrayLabel::Grid,
+                            source,
+                            slot: MaskSlot::Cell(i, j),
+                            error,
+                        }
+                    });
                 let offset_mm = if is_skipped {
                     let dx = crate::params::eval_length_mm(&dx_ast, &ctx).ok();
                     let dy = crate::params::eval_length_mm(&dy_ast, &ctx).ok();
@@ -252,7 +267,7 @@ impl Walk<'_> {
         count_expr: &str,
         sweep_angle_expr: &str,
         depopulation: Option<&GridDepopulation>,
-        warnings: &mut Vec<String>,
+        warnings: &mut Vec<BakeWarning>,
         visit: &mut Visit<'_>,
     ) -> Result<Walked, SketchError> {
         let source = self.source;
@@ -260,15 +275,19 @@ impl Walk<'_> {
         let count_ast = parse_in(count_expr, LiteralContext::Count)?;
         let sweep_ast = parse_in(sweep_angle_expr, LiteralContext::Angle)?;
         let mut ctx = self.context();
-        let Some(count) =
-            super::eval_count("polar", "count_expr", source, &count_ast, &ctx, warnings)?
+        let Some(count) = super::eval_count(
+            ArrayLabel::Polar,
+            CountField::Count,
+            source,
+            &count_ast,
+            &ctx,
+            warnings,
+        )?
         else {
             return Ok(Walked::Refused);
         };
         if count <= 0 {
-            warnings.push(format!(
-                "polar array source {source}: count={count} — array skipped"
-            ));
+            warnings.push(BakeWarning::PolarCountRefused { source, count });
             return Ok(Walked::Refused);
         }
         let count = count as usize;
@@ -279,9 +298,7 @@ impl Walk<'_> {
         // the written unit, so convert. Anything but an angle refuses.
         let sweep_q = eval(&sweep_ast, &ctx).map_err(SketchError::Expr)?;
         let Ok(sweep_rad) = sweep_q.as_rad() else {
-            warnings.push(format!(
-                "polar array source {source}: sweep_angle_expr did not resolve to an angle — array skipped"
-            ));
+            warnings.push(BakeWarning::PolarSweepNotAnAngle { source });
             return Ok(Walked::Refused);
         };
         let mask_ast = mask_ast(depopulation)?;
@@ -293,17 +310,14 @@ impl Walk<'_> {
             let is_skipped = listed
                 || mask_ast.as_ref().is_some_and(|ast| {
                     ctx.array_index = Some((i, 0));
-                    !mask_keeps(
-                        Some(ast),
-                        &ctx,
-                        warnings,
-                        || {
-                            format!(
-                                "polar array source {source}: depopulation eval failed at i={i}"
-                            )
-                        },
-                        "keeping instance",
-                    )
+                    !mask_keeps(Some(ast), &ctx, warnings, |error| {
+                        BakeWarning::DepopulationFailed {
+                            label: ArrayLabel::Polar,
+                            source,
+                            slot: MaskSlot::Index(i),
+                            error,
+                        }
+                    })
                 });
             let theta = (i as f64) * sweep_rad / denom;
             let (sin_t, cos_t) = theta.sin_cos();
@@ -357,9 +371,8 @@ fn is_suppressed(depopulation: Option<&GridDepopulation>, i: usize, j: usize) ->
 fn mask_keeps(
     mask: Option<&ExprNode>,
     ctx: &EvalContext,
-    warnings: &mut Vec<String>,
-    what: impl FnOnce() -> String,
-    outcome: &str,
+    warnings: &mut Vec<BakeWarning>,
+    failed: impl FnOnce(signex_expr::ExprError) -> BakeWarning,
 ) -> bool {
     let Some(ast) = mask else {
         return true;
@@ -367,7 +380,7 @@ fn mask_keeps(
     match eval(ast, ctx) {
         Ok(q) => q.value.abs() >= 1e-9,
         Err(e) => {
-            warnings.push(format!("{}: {e:?} — {outcome}", what()));
+            warnings.push(failed(e));
             true
         }
     }

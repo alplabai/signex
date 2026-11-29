@@ -24,7 +24,10 @@ pub(crate) fn new_row_notes() -> MutexGuard<'static, ()> {
 /// components-panel test turns the list into a directory, the stock-copy
 /// tests restart an app that must read both back, and every other test that
 /// finishes a stock copy rewrites the remembered library. Held by all of
-/// them for their whole body.
+/// them for their whole body. A test that restarts and reads the remembered
+/// library back also holds `preferences_prefs_recovery::serial`, taken after
+/// this lock and never before it: the tests under that lock put back a
+/// snapshot of the whole `prefs.json`, which can drop the remembered library.
 pub(crate) fn global_list_file() -> MutexGuard<'static, ()> {
     take(&GLOBAL_LIST_FILE)
 }

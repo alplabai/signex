@@ -11,6 +11,8 @@ define_ids! {
     FILE_DIALOG_EXPORT_BOM = "file-dialog-export-bom";
     FILE_DIALOG_EXPORT_ERC_REPORT = "file-dialog-export-erc-report";
     FILE_DIALOG_EXPORT_NETLIST = "file-dialog-export-netlist";
+    FILE_DIALOG_RUN_OUTPUT_JOB = "file-dialog-run-output-job";
+    FILE_DIALOG_EXPORT_SHEET_PNG = "file-dialog-export-sheet-png";
     FILE_DIALOG_IMPORT_SHORTCUTS = "file-dialog-import-shortcuts";
     FILE_DIALOG_EXPORT_SHORTCUTS = "file-dialog-export-shortcuts";
     FILE_DIALOG_OPEN_LIBRARY = "file-dialog-open-library";
@@ -27,12 +29,14 @@ define_ids! {
     FILE_DIALOG_SAVE_SYMBOL_AS = "file-dialog-save-symbol-as";
     FILE_DIALOG_NEW_LIBRARY = "file-dialog-new-library";
     FILE_DIALOG_LOCATE_LIBRARY = "file-dialog-locate-library";
+    FILE_DIALOG_LOCATE_PROJECT = "file-dialog-locate-project";
     FILE_DIALOG_PIN_DATASHEET = "file-dialog-pin-datasheet";
     FILE_DIALOG_ADD_LIBRARY = "file-dialog-add-library";
     FILE_DIALOG_NEW_COMPONENT_LIBRARY = "file-dialog-new-component-library";
     FILE_DIALOG_PLACE_DESIGN_BLOCK = "file-dialog-place-design-block";
     FILE_DIALOG_IMPORT_GRAPHICS = "file-dialog-import-graphics";
     FILE_DIALOG_PLACE_SNIPPET = "file-dialog-place-snippet";
+    FILE_DIALOG_ATTACH_STEP = "file-dialog-attach-step";
     FILE_FILTER_PROJECT = "file-filter-project";
     FILE_FILTER_SCHEMATIC = "file-filter-schematic";
     FILE_FILTER_PCB = "file-filter-pcb";
@@ -59,4 +63,5 @@ define_ids! {
     FILE_FILTER_XLSX_EXT = "file-filter-xlsx-ext";
     FILE_FILTER_NETLIST_LISTING = "file-filter-netlist-listing";
     FILE_FILTER_NETLIST_NET_TEXT = "file-filter-netlist-net-text";
+    FILE_FILTER_OUTPUT_JOB = "file-filter-output-job";
 }

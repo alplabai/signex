@@ -45,6 +45,7 @@ fn fixture_footprint_with_bga_array(stem: &str) -> (Signex, signex_sketch::array
             start_row: 'A',
             start_col: 1,
         },
+        suppressed_pads: Default::default(),
     };
     let mut fp = Footprint::empty(stem);
     fp.sketch = Some(SketchData {

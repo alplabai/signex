@@ -32,11 +32,12 @@ const SP: crate::styles::Spacing = crate::styles::Spacing::DEFAULT;
 /// Footprint primitive's `body_3d` and `step_attachment` slots and the
 /// view tree for them is reused via the Component Editor surface.
 /// Pure pad-layout standalone editing is what `.snxfpt` needs first.
-/// `mirror_card` is the editor's open Mirror card (mockup row 191).
+/// `mirror_card` is the editor's open Mirror card (mockup row 191). The
+/// chrome under the Active Bar starts below a bar drawn at `bar_size`.
 pub fn view_footprint<'a>(
     editor: &'a FootprintDocument,
     tokens: &'a ThemeTokens,
-    _theme_id: signex_types::theme::ThemeId,
+    bar_size: crate::active_bar::ActiveBarSize,
     i18n: &signex_i18n::I18n,
     show_layer_strip: bool,
     ui_family: &str,
@@ -70,7 +71,7 @@ pub fn view_footprint<'a>(
     let trailing = super::sketch_info_bar::editor_bar_items(editor, tokens, i18n);
     let chrome = move || {
         let bar = pads_active_bar::mode_switcher_bar(editor, tokens, i18n, trailing);
-        super::dof_chip::chrome_row(editor, tokens, i18n, bar)
+        super::dof_chip::chrome_row(editor, tokens, i18n, bar, bar_size)
     };
     // v0.18.11.1 — canvas-overlay multi-footprint tab strip removed.
     // The Footprint Library left-dock panel (v0.18.8) renders the
@@ -98,15 +99,10 @@ pub fn view_footprint<'a>(
         // The sketch mode bar: Bake preview · Discard changes · Bake (#2518).
         EditorMode::Sketch => stack
             .push(super::dof_chip::zoom_pill_overlay(editor, tokens))
-            // The parameters table panel sits under the mode bar, an open
-            // bake preview card and its legend, so they stay in sight.
-            .push(
-                crate::library::editor::footprint::parameters_table::view::overlay(
-                    editor, tokens, i18n,
-                ),
-            )
             .push(super::sketch_exit::footprint_overlay(editor, tokens, i18n))
-            .push(super::bake_legend::overlay(editor, tokens, i18n))
+            // ◂ Back to pad beside its pad (mockup row 192).
+            .push(super::pad_link::back_to_pad_overlay(editor, tokens, i18n))
+            .push(super::bake_legend::overlay(editor, tokens, i18n, bar_size))
             .push(chrome())
             // The constraint / pattern menu at the right-click (mockup row 188).
             .push(
@@ -127,13 +123,27 @@ pub fn view_footprint<'a>(
             .push(
                 crate::library::editor::footprint::pad_scope_prompt::overlay(editor, tokens, i18n),
             )
+            .push(
+                crate::library::editor::footprint::custom_shape_prompt::overlay(
+                    editor, tokens, i18n,
+                ),
+            )
             .boxed(),
         // No chips in 3D: the editor bar alone, with no sketch items.
         EditorMode::View3d => stack
             .push(pads_active_bar::mode_switcher_overlay(
-                editor, tokens, i18n, None,
+                editor, tokens, i18n, None, bar_size,
             ))
             .boxed(),
+    };
+    // The open parameters table docks under the canvas, its mode bar and
+    // overlays (Caner 2026-11-28, #3244).
+    let body = match editor.state.mode {
+        EditorMode::Sketch => {
+            use crate::library::editor::footprint::parameters_table::view;
+            view::dock_under(body, view::panel(editor, tokens, i18n))
+        }
+        EditorMode::Normal | EditorMode::View3d => body,
     };
     // The strip stands in for the Layers panel where the panel cannot
     // reach this editor (see the caller).
@@ -723,6 +733,7 @@ pub(super) fn view_footprint_canvas<'a>(
         silk_f: editor.primitive().silk_f.as_slice(),
         silk_b: editor.primitive().silk_b.as_slice(),
         generated_silk: editor.primitive().generated.silk.as_slice(),
+        layer_graphics: editor.primitive().layer_graphics.as_slice(),
         zoom_step: editor.zoom_step,
         trackpad_pan: editor.trackpad_pan,
         wheel_mode: editor.wheel_mode,

@@ -477,3 +477,28 @@ fn data_with_a_form_feed_or_a_lone_cr_is_refused_on_load() {
     let again = loaded.to_toml_string().unwrap();
     FootprintFile::from_toml_str(&again).expect("the re-save loads");
 }
+
+/// The diff text's inflate (#3109): a stream cut short or with bytes after
+/// its end is a fault, never a shorter or the same model.
+#[test]
+fn the_diff_inflate_refuses_a_cut_or_padded_stream() {
+    use base64::Engine as _;
+    use base64::engine::general_purpose::STANDARD;
+    use flate2::Compression;
+    use flate2::write::DeflateEncoder;
+    use std::io::Write as _;
+
+    use super::models::inflate_data;
+
+    let step: Vec<u8> = (0..3000u32).flat_map(|i| i.to_le_bytes()).collect();
+    let mut encoder = DeflateEncoder::new(Vec::new(), Compression::new(6));
+    encoder.write_all(&step).unwrap();
+    let deflated = encoder.finish().unwrap();
+    assert_eq!(inflate_data(&STANDARD.encode(&deflated)), Ok(step));
+    let cut = &deflated[..deflated.len() - 3];
+    assert!(inflate_data(&STANDARD.encode(cut)).is_err());
+    let mut padded = deflated.clone();
+    padded.push(0);
+    assert!(inflate_data(&STANDARD.encode(&padded)).is_err());
+    assert!(inflate_data("not base64!").is_err());
+}

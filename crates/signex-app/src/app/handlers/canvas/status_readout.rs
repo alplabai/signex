@@ -46,6 +46,7 @@ impl Signex {
                 || tab.kind.as_library_browser().is_some()
                 || tab.kind.is_project_page()
                 || tab.kind.is_gerber_viewer()
+                || tab.kind.is_output_job()
                 || tab.kind.is_block_diagram()
             {
                 return Surface::NoCamera;
@@ -317,6 +318,7 @@ mod tests {
                         x_mm: 0.0,
                         y_mm: 0.0,
                         px_per_mm: 60.0,
+                        offset_px: [0.0, 0.0],
                     },
                 ),
             },

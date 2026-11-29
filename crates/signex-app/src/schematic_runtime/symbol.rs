@@ -5,8 +5,9 @@
 use super::snapshot::{ArcStroke, push_arc};
 use super::*;
 use signex_types::schematic::{
-    BodyFillShape, LibSymbol, PinLabelKind, SCHEMATIC_TEXT_MM, SchematicDefaults, SymbolPrimitive,
-    arc_polyline, lower_pin_labels, lower_placed_symbol, primitives_bounds, primitives_bounds_in,
+    BodyFillShape, LibSymbol, PinLabelKind, PinMark, SCHEMATIC_TEXT_MM, SchematicDefaults,
+    SymbolPrimitive, arc_polyline, lower_pin_labels, lower_placed_symbol, primitives_bounds,
+    primitives_bounds_in,
 };
 
 /// Half extents of the box a symbol gets when its library graphics are
@@ -142,11 +143,13 @@ impl SymbolStyle {
         self.defaults.symbol_line_mm(width) as f32
     }
 
-    fn fill_rgba(&self, fill: FillType) -> [f32; 4] {
-        match fill {
-            FillType::None => [0.0, 0.0, 0.0, 0.0],
-            FillType::Outline => to_rgba(self.stroke),
-            FillType::Background => to_rgba(self.fill),
+    /// `color` is the author's fill colour (#2512); it replaces the body fill.
+    fn fill_rgba(&self, fill: FillType, color: Option<[u8; 4]>) -> [f32; 4] {
+        match (fill, color) {
+            (FillType::None, _) => [0.0, 0.0, 0.0, 0.0],
+            (FillType::Outline, _) => to_rgba(self.stroke),
+            (FillType::Background, Some(rgba)) => rgba.map(|c| f32::from(c) / 255.0),
+            (FillType::Background, None) => to_rgba(self.fill),
         }
     }
 }
@@ -324,11 +327,12 @@ pub(super) fn push_primitives(
                 closed,
                 width,
                 fill,
+                fill_color,
             } => {
                 if *closed || *fill != FillType::None {
                     sink.polygons.push(PolygonInput {
                         vertices: points.iter().map(|p| [p.x as f32, p.y as f32]).collect(),
-                        fill_color: style.fill_rgba(*fill),
+                        fill_color: style.fill_rgba(*fill, *fill_color),
                         stroke_color: Some(stroke),
                         stroke_width_mm: style.stroke_mm(*width),
                     });
@@ -343,9 +347,10 @@ pub(super) fn push_primitives(
                 radius,
                 width,
                 fill,
+                fill_color,
             } => sink.polygons.push(PolygonInput {
                 vertices: circle_vertices([center.x, center.y], *radius as f32, 40),
-                fill_color: style.fill_rgba(*fill),
+                fill_color: style.fill_rgba(*fill, *fill_color),
                 stroke_color: Some(stroke),
                 stroke_width_mm: style.stroke_mm(*width),
             }),
@@ -355,6 +360,7 @@ pub(super) fn push_primitives(
                 end,
                 width,
                 fill,
+                fill_color,
             } => {
                 if *fill != FillType::None {
                     sink.polygons.push(PolygonInput {
@@ -362,7 +368,7 @@ pub(super) fn push_primitives(
                             .iter()
                             .map(|p| [p.x as f32, p.y as f32])
                             .collect(),
-                        fill_color: style.fill_rgba(*fill),
+                        fill_color: style.fill_rgba(*fill, *fill_color),
                         stroke_color: None,
                         stroke_width_mm: 0.0,
                     });
@@ -407,6 +413,25 @@ pub(super) fn push_primitives(
                     to_rgba(style.pin),
                 );
             }
+            SymbolPrimitive::PinMark { mark, width } => match mark {
+                PinMark::Bubble { center, radius } => sink.polygons.push(PolygonInput {
+                    vertices: circle_vertices([center.x, center.y], *radius as f32, 24),
+                    fill_color: [0.0; 4],
+                    stroke_color: Some(to_rgba(style.pin)),
+                    stroke_width_mm: style.stroke_mm(*width),
+                }),
+                PinMark::ClockWedge { points } => {
+                    for pair in points.windows(2) {
+                        segment(
+                            sink,
+                            pair[0],
+                            pair[1],
+                            style.stroke_mm(*width),
+                            to_rgba(style.pin),
+                        );
+                    }
+                }
+            },
         }
     }
 }
@@ -414,3 +439,7 @@ pub(super) fn push_primitives(
 #[cfg(test)]
 #[path = "symbol_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "pin_mark_tests.rs"]
+mod pin_mark_tests;

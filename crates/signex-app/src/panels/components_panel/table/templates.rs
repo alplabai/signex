@@ -7,7 +7,7 @@
 use std::collections::HashMap;
 
 use signex_library::components_view::offered_columns;
-use signex_library::templates::{CategoryView, ColumnKey, ParameterTemplate};
+use signex_library::templates::{CategoryView, ColumnKey, ParamKind, ParameterTemplate};
 use signex_library::{ComponentRow, TemplateRegistry};
 use uuid::Uuid;
 
@@ -71,6 +71,15 @@ impl RowTemplates {
     /// Whether any template in use pairs `name` as a min-to-max value.
     pub fn is_range(&self, name: &str) -> bool {
         self.uses.iter().any(|u| u.template.range(name).is_some())
+    }
+
+    /// Whether any template in use holds `name` as a measurement.
+    pub fn is_measured(&self, name: &str) -> bool {
+        self.uses.iter().any(|u| {
+            u.template
+                .slot(name)
+                .is_some_and(|s| s.kind == ParamKind::Measurement)
+        })
     }
 }
 

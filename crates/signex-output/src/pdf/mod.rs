@@ -31,16 +31,20 @@ pub mod block_diagram;
 pub mod board;
 mod bookmarks;
 mod colour;
+pub(crate) mod cross_ref;
 mod embed;
 mod font;
 pub(crate) mod frame;
+mod images;
 pub(crate) mod layout;
+mod links;
 pub(crate) mod optional_content;
 mod page;
 mod page_setup;
 pub mod palette;
 mod subset;
 mod surface;
+mod table_links;
 pub(crate) mod text_document;
 mod watermark;
 
@@ -51,6 +55,7 @@ pub use page_setup::{
     parse_percent,
 };
 pub use palette::SchematicPalette;
+pub use table_links::{PdfTableLink, pdf_table_links};
 pub use watermark::{Watermark, WatermarkPages, WatermarkPlacement, WatermarkText};
 
 use crate::svg::{
@@ -167,6 +172,10 @@ pub struct PdfOptions {
     /// Write PDF layers (optional content groups). `None` writes a flat
     /// PDF.
     pub layers: Option<PdfLayerVisibility>,
+    /// Write link annotations: ports to their partners, sheet symbols to
+    /// their child pages, parts to web datasheets, text links to their
+    /// addresses (#1298). On by default.
+    pub links: bool,
     /// Schematic-element colour palette. The unified Print Preview
     /// passes the active theme's `CanvasColors` here so PDF wires /
     /// symbols / labels match the on-screen schematic. Default is
@@ -182,10 +191,20 @@ pub struct PdfOptions {
     /// The project's resolved defaults for unset widths and sizes (#2026),
     /// the same value the canvas draws with. Built-in by default.
     pub schematic_defaults: signex_types::schematic::SchematicDefaults,
+    /// Off-sheet cross references beside Global labels (#1273), derived by
+    /// the caller from the stitched project; each entry is a link to its
+    /// page. Empty (the default) prints none.
+    pub port_cross_refs: crate::cross_ref::PortCrossRefs,
+    /// The checked bytes of the placed images' files (#1116), read by the
+    /// caller. An image whose file is not here prints as an empty box.
+    pub images: crate::svg::ExportImages,
     /// Draw a part that is not fitted in `variant` (or marked DNP) greyed
     /// and crossed out, as the canvas does (#1294). The user's "Cross out
     /// not-fitted parts" preference; on by default.
     pub draw_not_fitted: bool,
+    /// What compiles the rich notes, within its time limit (#3248). The app
+    /// passes its own; the default is the process's shared one.
+    pub note_compiler: signex_notebook::note::NoteCompiler,
 }
 
 /// How the part bookmarks are grouped.
@@ -206,6 +225,14 @@ pub struct PdfOutput {
     /// Characters none of the bundled fonts cover. They are drawn as the
     /// font's `.notdef` box; the caller should warn the user. Sorted, unique.
     pub uncovered_chars: Vec<char>,
+    /// The image files whose picture could not be embedded and printed as an
+    /// empty box (#3249); the caller should warn the user. Sorted, unique.
+    pub blank_images: Vec<String>,
+    /// The table rows written as links to their sheet's page (#2663).
+    pub table_links: Vec<PdfTableLink>,
+    /// Rich notes printed as their source because their compile was stopped
+    /// at its limit or found no free slot (#3248); the caller should warn.
+    pub unfinished_notes: usize,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -303,10 +330,14 @@ impl Default for PdfOptions {
             part_bookmark_order: PartBookmarkOrder::BySheet,
             watermark: None,
             layers: None,
+            links: true,
             palette: SchematicPalette::classic(),
             net_class_styles: std::collections::HashMap::new(),
             schematic_defaults: Default::default(),
+            port_cross_refs: Default::default(),
+            images: Default::default(),
             draw_not_fitted: true,
+            note_compiler: Default::default(),
         }
     }
 }
@@ -397,12 +428,17 @@ impl Exporter for PdfExporter {
         let bookmark_id_base = outline_root_id.get() + 1;
 
         // One `/OCG` object per written PDF layer, after the outline items.
-        let layer_groups = match &opts.layers {
-            Some(_) => optional_content::assign_refs(
-                &optional_content::written_layers(opts.watermark.is_some()),
-                bookmark_id_base + pending_bookmarks.len() as i32,
-            ),
-            None => Vec::new(),
+        let layer_groups = optional_content::assign_refs(
+            &opts.written_layers(),
+            bookmark_id_base + pending_bookmarks.len() as i32,
+        );
+
+        // One `/Link` annotation per linked table row (#2663), off with the
+        // other links.
+        let row_links = if opts.links {
+            table_links::collect(ctx, opts, &sheet_indices, page_w_mm, page_h_mm, page_h_pt)
+        } else {
+            Vec::new()
         };
 
         let mut catalog = pdf.catalog(catalog_id);
@@ -423,7 +459,7 @@ impl Exporter for PdfExporter {
         // Build every page's content first: encoding text is what discovers
         // the glyphs each embedded font must carry.
         let mut fonts = FontUsage::new();
-        let contents = sheet_indices
+        let mut contents = sheet_indices
             .iter()
             .enumerate()
             .map(|(page_idx, &sheet_idx)| {
@@ -440,15 +476,44 @@ impl Exporter for PdfExporter {
             .collect::<Result<Vec<_>, _>>()?;
         let embedded = write_fonts(&mut pdf, &fonts, font_base)?;
 
+        // Link annotations (#1298) and the cross-reference entries (#1273),
+        // numbered after the layer groups, then the table rows' links
+        // (#2663), then the placed images' objects (#1116). Each page has
+        // one `/Annots` array holding both kinds of link.
+        let page_links = links::page_links(
+            ctx,
+            opts,
+            &sheet_indices,
+            (page_w_mm, page_h_mm),
+            &mut contents,
+        );
+        let annot_base =
+            bookmark_id_base + pending_bookmarks.len() as i32 + layer_groups.len() as i32;
+        let annot_refs = links::assign_refs(&page_links, annot_base);
+        let link_base = annot_base + annot_refs.iter().map(Vec::len).sum::<usize>() as i32;
+        let mut image_objects = images::ImageObjects::new(link_base + row_links.len() as i32);
+
         for (idx, content) in contents.iter().enumerate() {
             let content_ref = content_refs[idx];
             pdf.stream(content_ref, &content.bytes);
+            let page_images: Vec<Ref> = content
+                .images
+                .iter()
+                .map(|picture| image_objects.object(&mut pdf, picture))
+                .collect();
 
             // Create the page object referencing the content stream.
             let mut page = pdf.page(page_refs[idx]);
             page.parent(page_tree_id)
                 .media_box(Rect::new(0.0, 0.0, page_w_pt, page_h_pt))
                 .contents(content_ref);
+            let mut annotations = annot_refs[idx].clone();
+            annotations.extend(table_links::page_annotation_refs(
+                &row_links, idx, link_base,
+            ));
+            if !annotations.is_empty() {
+                page.annotations(annotations);
+            }
 
             // /Font resources dict — maps the F1-F4 aliases used in the
             // content streams to the embedded Type0 font objects.
@@ -458,12 +523,20 @@ impl Exporter for PdfExporter {
                 font_dict.pair(Name(f.font.alias().as_bytes()), f.type0);
             }
             font_dict.finish();
+            if !page_images.is_empty() {
+                let mut x_objects = resources.x_objects();
+                for (index, image) in page_images.iter().enumerate() {
+                    x_objects.pair(Name(surface::image_name(index).as_bytes()), *image);
+                }
+                x_objects.finish();
+            }
             write_alpha_states(&mut resources, content);
             optional_content::write_page_properties(&mut resources, &layer_groups);
             resources.finish();
 
             page.finish();
         }
+        table_links::write_annotations(&mut pdf, &row_links, link_base, &page_refs);
 
         // Outline tree must be written after every page Ref has been
         // allocated so /Dest entries can point at concrete pages.
@@ -477,6 +550,7 @@ impl Exporter for PdfExporter {
                 opts,
             );
         }
+        links::write_annotations(&mut pdf, &page_links, &annot_refs, &page_refs);
 
         let bytes = pdf.finish();
 
@@ -484,18 +558,27 @@ impl Exporter for PdfExporter {
             bytes,
             page_count: page_refs.len(),
             uncovered_chars: fonts.uncovered_chars(),
+            blank_images: image_objects.blanks(),
+            table_links: row_links,
+            unfinished_notes: contents.iter().map(|page| page.unfinished_notes).sum(),
         })
     }
 }
 
 mod content;
 #[cfg(test)]
+mod cross_ref_tests;
+#[cfg(test)]
 mod glyph_height_tests;
+#[cfg(test)]
+mod links_tests;
 #[cfg(test)]
 mod optional_content_tests;
 pub(crate) mod page_range;
 #[cfg(test)]
 mod page_range_tests;
+#[cfg(test)]
+mod pin_mark_tests;
 #[cfg(test)]
 pub(crate) mod tests;
 #[cfg(test)]
@@ -504,5 +587,5 @@ mod unicode_tests;
 mod watermark_tests;
 
 use content::build_page_content;
-pub use page_range::check_page_range;
 use page_range::resolve_page_range;
+pub use page_range::{check_page_range, printed_sheet_numbers, printed_sheet_paths};

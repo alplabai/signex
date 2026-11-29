@@ -377,7 +377,11 @@ fn grid_properties_opened_in_a_window_applies_to_its_footprint() {
     use crate::app::GridPropertiesMsg as G;
     let (mut app, a, b, window) = two_footprints();
     let before = grid_step(&app, &a);
-    send_from(&mut app, window, PanelMsg::FpEditorGridManagerProperties);
+    send_from(
+        &mut app,
+        window,
+        PanelMsg::FpEditorGrid(crate::panels::FpGridMsg::DisplayDialogOpened(0)),
+    );
     let _ = app.update(Message::GridProperties(G::SetStep("2.5".into())));
     let _ = app.update(Message::GridProperties(G::Apply));
     assert_eq!(grid_step(&app, &b), 2.5);
@@ -534,7 +538,11 @@ fn grid_properties_apply_does_nothing_once_its_footprint_is_closed() {
     use crate::app::GridPropertiesMsg as G;
     let (mut app, a, b, window) = two_footprints();
     let before = grid_step(&app, &a);
-    send_from(&mut app, window, PanelMsg::FpEditorGridManagerProperties);
+    send_from(
+        &mut app,
+        window,
+        PanelMsg::FpEditorGrid(crate::panels::FpGridMsg::DisplayDialogOpened(0)),
+    );
     app.document_state.footprint_editors.remove(&b);
     let _ = app.update(Message::GridProperties(G::SetStep("2.5".into())));
     let _ = app.update(Message::GridProperties(G::Apply));

@@ -243,6 +243,7 @@ mod drag_track_end {
             silk_f: &[],
             silk_b: &[],
             generated_silk: &[],
+            layer_graphics: &[],
             zoom_step: 1.1,
             trackpad_pan: false,
             wheel_mode: Default::default(),
@@ -430,6 +431,7 @@ mod drag_track_end {
             constraints: vec![Constraint {
                 id: ConstraintId::new(),
                 kind: ConstraintKind::Fixed { point: p1 },
+                suppressed: false,
             }],
             ..SketchData::default()
         };
@@ -449,6 +451,7 @@ mod drag_track_end {
                     p2,
                     target: DimTarget::Literal(5.0),
                 },
+                suppressed: false,
             }),
         )
         .unwrap();
@@ -528,6 +531,7 @@ mod wheel_zoom {
             silk_f: &[],
             silk_b: &[],
             generated_silk: &[],
+            layer_graphics: &[],
             zoom_step: step,
             trackpad_pan: false,
             wheel_mode: Default::default(),
@@ -569,6 +573,7 @@ mod wheel_zoom {
             silk_f: &[],
             silk_b: &[],
             generated_silk: &[],
+            layer_graphics: &[],
             zoom_step: 1.1,
             trackpad_pan: false,
             wheel_mode: crate::canvas::WheelMode::Scroll,
@@ -665,6 +670,7 @@ mod initial_fit {
             silk_f: &[],
             silk_b: &[],
             generated_silk: &[],
+            layer_graphics: &[],
             zoom_step: 1.1,
             trackpad_pan: false,
             wheel_mode: Default::default(),
@@ -713,6 +719,7 @@ mod initial_fit {
             silk_f: &[],
             silk_b: &[],
             generated_silk: &[],
+            layer_graphics: &[],
             zoom_step: 1.1,
             trackpad_pan: false,
             wheel_mode: Default::default(),
@@ -727,6 +734,7 @@ mod initial_fit {
             msg:
                 EditorMsg::Footprint(crate::library::messages::FootprintEditorMsg::FitConsumed {
                     px_per_mm,
+                    ..
                 }),
             ..
         }) = message

@@ -244,6 +244,7 @@ fn make_unsolvable(fp: &mut Footprint) {
                 p2: end,
                 target: DimTarget::Literal(mm),
             },
+            suppressed: false,
         });
     }
 }

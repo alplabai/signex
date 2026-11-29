@@ -10,12 +10,13 @@ use signex_sketch::id::ConstraintId;
 use signex_sketch::solver::lm::DEFAULT_WORK_BUDGET;
 use signex_sketch::solver::residual::ResolvedParams;
 use signex_sketch::solver::work::WorkMeter;
-use signex_sketch::solver::{REDUNDANCY_SKIPPED, Solver};
+use signex_sketch::solver::{SolveWarning, Solver};
 
 fn constraint(kind: ConstraintKind) -> Constraint {
     Constraint {
         id: ConstraintId::new(),
         kind,
+        suppressed: false,
     }
 }
 
@@ -78,7 +79,7 @@ fn a_large_single_block_sketch_skips_the_pass_within_the_default_budget() {
         DEFAULT_WORK_BUDGET - lm_spent
     );
     assert!(meter.spent() <= DEFAULT_WORK_BUDGET);
-    assert_eq!(out.warnings, vec![REDUNDANCY_SKIPPED.to_string()]);
+    assert_eq!(out.warnings, vec![SolveWarning::RedundancySkipped]);
     assert!(out.redundant_constraints.is_empty());
 }
 

@@ -28,10 +28,12 @@ fn editor_with_a_redundant_constraint() -> (
     let first = Constraint {
         id: ConstraintId::new(),
         kind: ConstraintKind::Horizontal { line },
+        suppressed: false,
     };
     let second = Constraint {
         id: ConstraintId::new(),
         kind: ConstraintKind::Horizontal { line },
+        suppressed: false,
     };
     let second_id = second.id;
     let mut fp = Footprint::empty("redundant");
@@ -161,14 +163,15 @@ fn a_redundancy_pass_that_did_not_complete_marks_nothing_redundant() {
 
 #[test]
 fn a_skipped_pass_is_not_logged_again_on_the_next_edit() {
-    use signex_sketch::solver::{REDUNDANCY_SKIPPED, RedundancyReport};
+    use super::sketch_dispatch::logged_redundancy_skip;
+    use signex_sketch::solver::{RedundancyReport, SolveWarning};
     let skipped = |editor: &crate::app::FootprintDocument| FootprintEditorMsg::RedundancyChecked {
         instance: editor.state.sketch_solve.instance(),
         generation: editor.state.sketch_solve.generation(),
         footprint_idx: editor.active_idx,
         report: Ok(std::sync::Arc::new(RedundancyReport {
             redundant_constraints: Vec::new(),
-            warnings: vec![REDUNDANCY_SKIPPED.to_string()],
+            warnings: vec![SolveWarning::RedundancySkipped],
         })),
     };
     let (mut editor, path, _) = editor_with_a_redundant_constraint();
@@ -180,7 +183,7 @@ fn a_skipped_pass_is_not_logged_again_on_the_next_edit() {
         editor
             .state
             .logged_solve_warnings
-            .contains(&REDUNDANCY_SKIPPED.to_string())
+            .contains(&logged_redundancy_skip())
     );
 
     // Another edit of the same sketch, whose pass will skip again.
@@ -190,7 +193,7 @@ fn a_skipped_pass_is_not_logged_again_on_the_next_edit() {
         editor
             .state
             .logged_solve_warnings
-            .contains(&REDUNDANCY_SKIPPED.to_string()),
+            .contains(&logged_redundancy_skip()),
         "the bake forgot the logged skip, so the next skipped answer logs it again"
     );
 }

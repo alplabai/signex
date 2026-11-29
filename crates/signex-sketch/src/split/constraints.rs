@@ -85,12 +85,12 @@ fn split_duplicated(c: &Constraint, ctx: &SplitCtx) -> Option<Vec<Constraint>> {
     use ConstraintKind::*;
     Some(match &c.kind {
         Horizontal { line } if *line == ctx.line => duplicate(
-            c.id,
+            c,
             Horizontal { line: ctx.line_a },
             Horizontal { line: ctx.line_b },
         ),
         Vertical { line } if *line == ctx.line => duplicate(
-            c.id,
+            c,
             Vertical { line: ctx.line_a },
             Vertical { line: ctx.line_b },
         ),
@@ -98,12 +98,19 @@ fn split_duplicated(c: &Constraint, ctx: &SplitCtx) -> Option<Vec<Constraint>> {
     })
 }
 
-fn duplicate(id: ConstraintId, a: ConstraintKind, b: ConstraintKind) -> Vec<Constraint> {
+/// Both copies keep the original's suppression (#2687).
+fn duplicate(original: &Constraint, a: ConstraintKind, b: ConstraintKind) -> Vec<Constraint> {
+    let suppressed = original.suppressed;
     vec![
-        Constraint { id, kind: a },
+        Constraint {
+            id: original.id,
+            kind: a,
+            suppressed,
+        },
         Constraint {
             id: ConstraintId::new(),
             kind: b,
+            suppressed,
         },
     ]
 }
@@ -146,6 +153,7 @@ fn split_point_on_line(
             point: *point,
             line: half,
         },
+        suppressed: c.suppressed,
     }])
 }
 
@@ -217,5 +225,9 @@ fn retarget_relational(c: &Constraint, ctx: &SplitCtx) -> Constraint {
         },
         _ => return c.clone(),
     };
-    Constraint { id: c.id, kind }
+    Constraint {
+        id: c.id,
+        kind,
+        suppressed: c.suppressed,
+    }
 }

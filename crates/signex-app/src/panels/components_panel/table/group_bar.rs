@@ -1,7 +1,8 @@
 //! The group bar over the table: one chip per group level, outermost
 //! first, joined by `›`. A chip's arrow flips its direction and its ✕
-//! removes it; "+ Group" adds an innermost level; Expand all and Collapse
-//! all open or close every group.
+//! removes it and dragging a chip onto another reorders the levels; "+
+//! Group" adds an innermost level; Expand all and Collapse all open or
+//! close every group.
 
 use iced::widget::{Row, container, row};
 use iced::{Alignment, Background, Border, Element, Length, Theme, Widget};
@@ -11,7 +12,7 @@ use signex_widgets::{button, text};
 
 use super::super::{HINT_TEXT_SIZE, SP};
 use super::columns::caption;
-use super::state::ComponentsTable;
+use super::state::{ComponentsTable, TableDrag};
 use super::view::user_text;
 use crate::library::messages::{ComponentsTableMsg, LibraryMessage};
 use crate::styles::ti;
@@ -75,19 +76,33 @@ pub(super) fn view<'a>(
         ]
         .spacing(4)
         .align_y(Alignment::Center);
-        chips = chips.push(
-            container(chip)
-                .padding([1.0, 6.0])
-                .style(move |_: &Theme| container::Style {
-                    background: Some(Background::Color(fill)),
-                    border: Border {
-                        radius: 9.0.into(),
-                        ..Border::default()
-                    },
-                    ..container::Style::default()
-                })
-                .boxed(),
-        );
+        // The chip the dragged one would land on is outlined in the text
+        // colour (neutral).
+        let is_target = matches!(table.drag, Some(TableDrag::Group { level: from, over: Some(o) })
+            if o == level && from != level);
+        let outline = ti(tokens.text);
+        let chip = container(chip)
+            .padding([1.0, 6.0])
+            .style(move |_: &Theme| container::Style {
+                background: Some(Background::Color(fill)),
+                border: Border {
+                    radius: 9.0.into(),
+                    width: if is_target { 1.0 } else { 0.0 },
+                    color: outline,
+                    ..Border::default()
+                },
+                ..container::Style::default()
+            });
+        // A press on the chip's body (its buttons keep theirs) starts a
+        // drag; releasing over another chip moves the level there.
+        let mut chip = iced::widget::mouse_area(chip)
+            .on_press(msg(ComponentsTableMsg::GroupDragStarted(level)))
+            .on_enter(msg(ComponentsTableMsg::GroupDragEntered(level)))
+            .on_exit(msg(ComponentsTableMsg::GroupDragLeft));
+        if matches!(table.drag, Some(TableDrag::Group { over: Some(_), .. })) {
+            chip = chip.interaction(iced::mouse::Interaction::Grabbing);
+        }
+        chips = chips.push(chip.boxed());
     }
     chips = chips.push(bar_button(
         t!(i18n, ids::PANELS_COMPONENTS_GROUP_ADD),

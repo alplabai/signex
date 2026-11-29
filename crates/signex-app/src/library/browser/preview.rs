@@ -480,6 +480,10 @@ fn field_row<'a>(
 }
 
 #[cfg(test)]
+#[path = "preview_selection_tests.rs"]
+mod selection_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 

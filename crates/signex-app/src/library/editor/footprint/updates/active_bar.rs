@@ -4,9 +4,9 @@
 //! `apply` is a thin router; each `FootprintEditorMsg` variant delegates
 //! to one named per-action fn below (object→action, ADR-0001 D2).
 
-use super::align_pads;
 use super::footprint_nudge_selection;
 use crate::library::editor::footprint::pad_to_sketch;
+use crate::library::editor::footprint::snap::on_grid;
 use crate::library::editor::footprint::state::FootprintEditorState;
 use crate::library::messages::FootprintEditorMsg;
 
@@ -309,80 +309,17 @@ fn align_set_vertical(
 }
 
 fn align_confirm(editor: &mut crate::app::FootprintDocument) {
-    use crate::library::editor::footprint::state::AlignOp;
-
-    // Read the two chosen ops before mutating anything.
+    // Both chosen axes on the selection under one undo step; an op the
+    // selection is too small for is skipped, as its own row skips it, and
+    // with none left nothing is recorded (`pad_moves`).
     let (chosen_h, chosen_v) = editor
         .state
         .align_modal
         .as_ref()
         .map(|m| (m.horizontal, m.vertical))
         .unwrap_or((None, None));
-
-    // Collect + dedup the selection indices up front so we can
-    // decide whether ANY chosen op can apply before touching
-    // history. Mirrors the `AlignPads` handler's collection.
-    let mut indices: Vec<usize> = Vec::new();
-    if let Some(p) = editor.state.selected_pad {
-        indices.push(p);
-    }
-    indices.extend(editor.state.selected_pads_extra.iter().copied());
-    indices.sort_unstable();
-    indices.dedup();
-    indices.retain(|&i| i < editor.state.pads.len());
-
-    // Keep only the chosen ops the selection is large enough to
-    // apply — align needs ≥2 pads, distribute ≥3 (the exact gate
-    // `AlignPads` uses per concrete row). This makes Confirm
-    // identical to picking those rows one at a time: each too-
-    // small op falls through as a clean no-op.
-    let applicable: Vec<AlignOp> = [chosen_h, chosen_v]
-        .into_iter()
-        .flatten()
-        .filter(|op| {
-            let min_needed = match op {
-                AlignOp::DistributeH | AlignOp::DistributeV => 3,
-                _ => 2,
-            };
-            indices.len() >= min_needed
-        })
-        .collect();
-
-    // Choosing neither axis (or a selection too small for every
-    // chosen op) is a clean no-op: no history, no dirty. Only
-    // when at least one op will actually move pads do we snapshot
-    // ONCE and apply every applicable op under it — that single
-    // `push_history` is what makes the whole confirm one undo
-    // step even when both axes are applied. The two axes are
-    // independent (H touches X, V touches Y), so applying them in
-    // sequence equals two separate `AlignPads` dispatches.
-    if !applicable.is_empty() {
-        editor.push_history();
-        editor.with_parts(|state, primitive| {
-            // Reuse the active grid step for the (unused here, but
-            // required) spacing increment, matching `AlignPads`.
-            let step = state.snap_options.grid_step_mm.max(0.001);
-            for op in &applicable {
-                align_pads(state, &indices, *op, step);
-            }
-            // Mirror every selected pad's final centre into the
-            // sketch once, after BOTH axes settle, then re-sync
-            // the literal `Pad` list — same as `AlignPads`.
-            let mut moved: Vec<crate::library::editor::footprint::state::EditorPad> =
-                Vec::with_capacity(indices.len());
-            for &i in &indices {
-                if let Some(pad) = state.pads.get(i) {
-                    moved.push(pad.clone());
-                }
-            }
-            for snapshot in &moved {
-                pad_to_sketch::mirror_move_pad_in_sketch(snapshot, primitive);
-            }
-            FootprintEditorState::sync_pads_to_primitive(state, primitive);
-        });
-        editor.canvas_cache.clear();
-        editor.mark_dirty();
-    }
+    let indices = editor.state.selected_pad_indices();
+    super::pad_moves::align_pads_on_axes(editor, &indices, chosen_h, chosen_v);
     editor.state.align_modal = None;
 }
 
@@ -399,12 +336,14 @@ fn active_bar_align_selection_to_grid(editor: &mut crate::app::FootprintDocument
         editor.push_history();
         editor.with_parts(|state, primitive| {
             let step = state.snap_options.grid_step_mm.max(0.001);
+            // The active grid counts from its own origin (#3284).
+            let (ox, oy) = state.grid_lattice_origin_mm();
             let mut snapshots: Vec<crate::library::editor::footprint::state::EditorPad> =
                 Vec::new();
             for idx in state.selected_pad_indices() {
                 if let Some(pad) = state.pads.get_mut(idx) {
                     let (x, y) = pad.position_mm;
-                    pad.position_mm = ((x / step).round() * step, (y / step).round() * step);
+                    pad.position_mm = (on_grid(x, ox, step), on_grid(y, oy, step));
                     snapshots.push(pad.clone());
                 }
             }
@@ -426,11 +365,12 @@ fn active_bar_move_origin_to_grid(editor: &mut crate::app::FootprintDocument) {
         editor.push_history();
         editor.with_parts(|state, primitive| {
             let step = state.snap_options.grid_step_mm.max(0.001);
+            let (ox, oy) = state.grid_lattice_origin_mm();
             let mut snapshots: Vec<crate::library::editor::footprint::state::EditorPad> =
                 Vec::with_capacity(state.pads.len());
             for pad in state.pads.iter_mut() {
                 let (x, y) = pad.position_mm;
-                pad.position_mm = ((x / step).round() * step, (y / step).round() * step);
+                pad.position_mm = (on_grid(x, ox, step), on_grid(y, oy, step));
                 snapshots.push(pad.clone());
             }
             // v0.23 — mirror every pad's new position into the

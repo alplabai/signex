@@ -32,6 +32,10 @@ pub struct FootprintEditorPanelContext {
     /// is back at its last good solve; these rows say why the edit did not
     /// stick. Empty after any edit or solve that succeeds.
     pub rejected_conflicts: Vec<RejectedConflictSummary>,
+    /// The sketch's suppressed constraints, in sketch order: the Suppressed
+    /// constraints section lists them and a conflict row's Suppressed check
+    /// box reads them (#2687).
+    pub suppressed_constraints: Vec<SuppressedConstraintSummary>,
     /// The conflict the DOF card suggests removing (mockup row 179).
     pub conflict_suggestion: Option<super::ConflictSuggestion>,
     /// Read-only summary of the selected pad — populated when in
@@ -52,6 +56,9 @@ pub struct FootprintEditorPanelContext {
     pub auto_fit_courtyard: bool,
     /// Mirrors `editor.state.layer_visibility` — drives the Layers panel eyes.
     pub layer_visibility: crate::library::editor::footprint::layers::LayerVisibility,
+    /// One Layers panel row per board layer the footprint's graphics on
+    /// other layers use (#3133), with whether it is shown.
+    pub other_layers: Vec<crate::library::editor::footprint::layers::OtherLayerRow>,
     /// v0.14.2 — every `.snxfpt` sibling inside the containing
     /// `.snxlib`'s `footprints/` directory. Drives the new Footprint
     /// Library panel (mirror of SCH Library). Empty when the active
@@ -73,9 +80,10 @@ pub struct FootprintEditorPanelContext {
     /// the Properties panel's Parameters section in Sketch mode.
     /// Empty when the footprint has no `SketchData` yet.
     pub sketch_parameters: Vec<(String, String)>,
-    /// v0.16.2 — solver warnings from the most recent solve + bake.
-    /// Drives the Properties panel's "Solve warnings" section.
-    pub solve_warnings: Vec<String>,
+    /// v0.16.2 — the sketch warnings of the most recent solve + bake and
+    /// the refused tool clicks since. Drives the Properties panel's
+    /// "Solve warnings" section, worded at view time (#2571).
+    pub solve_warnings: Vec<crate::library::editor::footprint::sketch_warning::SketchWarning>,
     /// #1073 — `Some(n)` while the open-time offer to restore paste and
     /// thermal relief on `n` pre-#1052 sketch pads is still pending.
     pub legacy_pad_stack_offer: Option<usize>,
@@ -103,6 +111,11 @@ pub struct FootprintEditorPanelContext {
     /// A footprint sketch's open bake preview, which Properties shows in
     /// place of the canvas card (mockup row 190).
     pub footprint_bake: Option<crate::library::editor::standalone::sketch_exit::FootprintBakeCard>,
+    /// The pad the selected sketch entity drives, for the Linked pad row
+    /// with Jump to pad (Caner 2026-11-28, #3244).
+    pub linked_pad: Option<crate::library::editor::footprint::LinkedPad>,
+    /// The Renumber Pads tool while it runs: Properties shows it (mockup row 220).
+    pub renumber: Option<super::RenumberPanel>,
     /// The Roles section's rows, in a footprint sketch and after its Bake
     /// (mockup row 190).
     pub profile_roles: Vec<crate::library::editor::footprint::sketch_mode::roles::ProfileRoleRow>,
@@ -176,6 +189,8 @@ pub struct FootprintEditorPanelContext {
     pub footprint_default_designator: String,
     pub footprint_component_type: signex_library::primitive::footprint::ComponentType,
     pub footprint_height_mm: Option<f64>,
+    /// The footprint's STEP model, for the 3D model section (#3132).
+    pub step_model: Option<super::FootprintModelSummary>,
     /// v0.21 — Pad Hole detail fields surfaced for the Multi-Layer
     /// pad placement form.
     pub next_pad_hole_tolerance_plus_mm: Option<f64>,
@@ -219,6 +234,8 @@ pub struct FootprintEditorPanelContext {
     /// v0.18.21 — index into `grids` of the active row (mirror of
     /// `editor.state.active_grid_idx`).
     pub active_grid_idx: usize,
+    /// The Grid Manager's open menus, fields and drag (#3284).
+    pub grid_view: crate::library::editor::footprint::GridManagerView,
     /// v0.18.24 — selected silk-front graphic summary. `None` when
     /// no silk graphic is selected; the Properties panel only renders
     /// the silk-selection branch when this is `Some`.
@@ -345,8 +362,12 @@ pub struct ArraySummary {
     /// The sweep of a 1, 2, 3 numbering; `None` under any other scheme.
     pub sweep: Option<signex_sketch::array::GridSweep>,
     /// Every instance with its offset and number, from the bake's own walk
-    /// (`signex_bake::array::preview_array`); the pattern drawing shows it.
+    /// (`signex_bake::array::preview_array`): the numbers with the gap of a
+    /// suppressed instance. The form shows it as `suppressed_pads` numbers it
+    /// (`signex_bake::array::numbered_by`).
     pub preview: signex_bake::array::ArrayPreview,
+    /// What the numbering does with suppressed instances (#3257).
+    pub suppressed_pads: signex_sketch::array::SuppressedPads,
     /// Number of the source pad (`PadAttr::number`); empty when the source
     /// carries no pad.
     pub source_number: String,
@@ -562,33 +583,52 @@ pub enum FootprintModeKind {
     View3d,
 }
 
+/// What the Properties panel shows of the last solve (mockup rows 179 and
+/// 187): the DOF card's numbers, the conflicts and the free motions. No
+/// solver diagnostics (iterations, residual, redundant rows) reach the
+/// panel (#3242).
 #[derive(Debug, Clone)]
 pub struct FootprintSolveSummary {
-    pub iterations: usize,
     pub elapsed_ms: u64,
-    pub final_residual_norm: f64,
-    pub over_constraint_count: usize,
     /// v0.22 Phase E3+E4 — per-over-constraint summary so the
     /// Properties panel can list the conflicts and the user can
     /// click each to focus the canvas on the offending geometry.
     /// Rows whose residual could not be evaluated come first, then
-    /// descending by `residual_magnitude` so the worst offender
-    /// leads. Empty when `over_constraint_count == 0`.
+    /// descending by residual so the worst offender leads.
     pub over_constraints: Vec<OverConstraintSummary>,
-    /// #1649 — consistent constraints that restate earlier ones, in
-    /// constraint order. Same row shape as `over_constraints`; the residual
-    /// is ~0 and not shown.
-    pub redundant_constraints: Vec<OverConstraintSummary>,
     /// The free degrees of freedom of the solve, for the DOF card (mockup row 179).
     pub dof: usize,
     /// What still moves, one row each under the DOF card.
     pub free_motions: Vec<super::FreeMotionSummary>,
 }
 
+/// How a constraint is named wherever the panel names one (#3242): the
+/// kind's catalog name, as the constraint menu says it, and a dimension's
+/// value as the drawing shows it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ConstraintNaming {
+    /// The kind's catalog name ("Distance", "Horizontal").
+    pub kind_name: signex_i18n::MessageId,
+    /// A dimension's value as the drawing shows it (`0.70 mm`,
+    /// `pitch · 0.65 mm`); `None` for a relation, or for a dimension the
+    /// sketch no longer holds.
+    pub value: Option<String>,
+    /// The constraint is a dimension, so it can become a reference.
+    pub dimension: bool,
+}
+
+/// One suppressed constraint as the Suppressed constraints section lists
+/// it (#2687): named as a conflict row names a constraint.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SuppressedConstraintSummary {
+    pub constraint_id: signex_sketch::id::ConstraintId,
+    pub naming: ConstraintNaming,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct RejectedConflictSummary {
     pub constraint_id: signex_sketch::id::ConstraintId,
-    pub kind_label: &'static str,
+    pub naming: ConstraintNaming,
     /// The entity a click selects; `None` when the revert removed it.
     pub focus_entity_id: Option<signex_sketch::id::SketchEntityId>,
 }
@@ -600,20 +640,19 @@ pub struct OverConstraintSummary {
     /// other over-constraints) dims. Drives per-row hover precision
     /// in the Properties panel "Conflicts" list.
     pub constraint_id: signex_sketch::id::ConstraintId,
-    /// Kind label — "Coincident", "DistancePtPt", "Horizontal", etc.
-    /// Static string avoids allocating per-row.
-    pub kind_label: &'static str,
-    /// Post-solve residual magnitude. The LM iteration drives this
-    /// below `Solver::tolerance` for satisfiable constraints; values
-    /// above `RANK_TOL` indicate the constraint couldn't be met
-    /// alongside the others.
+    pub naming: ConstraintNaming,
+    /// Post-solve residual magnitude, for the worst-first order only;
+    /// never shown (#3242). The LM iteration drives this below
+    /// `Solver::tolerance` for satisfiable constraints; values above
+    /// `RANK_TOL` indicate the constraint couldn't be met alongside the
+    /// others.
     ///
     /// GH #599 — `None` when the residual could not be evaluated at
     /// all (a target expression that no longer resolves against the
     /// solve's parameters). It is deliberately not `0.0`: zero is
     /// what a perfectly satisfied constraint reports, so the panel
-    /// would present the conflict as the thing least worth looking
-    /// at. Unevaluable rows sort first.
+    /// would list the conflict as the thing least worth looking at.
+    /// Unevaluable rows sort first.
     pub residual_magnitude: Option<f64>,
     /// First Point entity the constraint touches. Click → select
     /// this Point so the canvas pans and the constraint icon
@@ -663,6 +702,13 @@ pub struct FootprintPadSummary {
     pub copper_offset_y_mm: Option<f64>,
     /// The sketch geometry that drives the pad (mockup row 192, item D5).
     pub sketch_source: Option<crate::library::editor::footprint::PadSketchSource>,
+    /// Each attribute on the baked pad and in the sketch, for the attribute
+    /// scope table's value columns (Caner 2026-11-28, #3244); empty unless
+    /// a pattern places the pad.
+    pub scope_values: Vec<crate::library::editor::footprint::ScopeValues>,
+    /// The scope switch's remembered answer (mockup row 221); `None` asks
+    /// each time.
+    pub scope_switch: Option<crate::library::editor::footprint::PadScope>,
 }
 
 /// v0.18.24 — Read-only summary of the currently-selected silk-front

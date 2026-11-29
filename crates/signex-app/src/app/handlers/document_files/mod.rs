@@ -55,6 +55,12 @@ mod save_as_target_tests;
 #[cfg(test)]
 mod save_attach_library_tests;
 mod schematic_open_finished;
+mod start_reads;
+#[cfg(test)]
+mod start_reads_tests;
+mod start_rows;
+#[cfg(test)]
+mod start_rows_tests;
 #[cfg(test)]
 mod undocked_primitive_save_tests;
 pub(crate) use save::log_foreign_column_offenders;

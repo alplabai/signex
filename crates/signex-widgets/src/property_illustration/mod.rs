@@ -37,7 +37,7 @@ pub use illustration::{DEFAULT_HEIGHT_EM, Illustration, Part};
 pub use metrics::Metrics;
 pub use palette::Palette;
 pub use primitive::{Anchor, Callout, Cap, Leader, Primitive, Text, TextLabel, TextRole};
-pub use program::property_illustration;
+pub use program::{inert_illustration, property_illustration};
 pub use style::{Fill, Ink, Paint, Stroke, Style, Tint, Weight};
 
 #[cfg(test)]

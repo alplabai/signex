@@ -56,6 +56,7 @@ pub(crate) fn two_unit_symbol() -> Symbol {
             stroke_width: 0.1,
             fill: None,
             part_number: part,
+            unfilled: false,
         });
     }
     s

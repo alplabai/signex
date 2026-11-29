@@ -29,6 +29,7 @@ pub use filter::{AssignFilter, TickedBar};
 pub use preview::{FootprintFacts, PadSize, PinMap, PreviewLoad, pin_map};
 pub use read::FootprintRead;
 pub use state::{AssignFootprintsState, AssignProblem, FootprintOffer, FootprintPart, PartAccess};
+pub(crate) use update::AssignRefusal;
 
 impl From<AssignFootprintsMsg> for crate::app::Message {
     fn from(msg: AssignFootprintsMsg) -> Self {
@@ -41,6 +42,10 @@ impl From<AssignFootprintsMsg> for crate::app::Message {
 pub enum AssignFootprintsMsg {
     /// The menu row, palette or a key asked for the dialog.
     Requested,
+    /// Compare Board with Schematic's "Update schematic" on footprint
+    /// mismatches asked for the dialog with the parts of these designators
+    /// ticked (#2653). The person confirms the footprints here.
+    RequestedFor(Vec<String>),
     /// Read `generation` of the project's sheets finished.
     Read {
         generation: u64,

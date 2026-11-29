@@ -415,7 +415,10 @@ fn v026c_fit_consumed_clears_fit_pending() {
         .fit_pending = true;
     let _ = app.update(Message::Library(LibraryMessage::PrimitiveEditorEvent {
         path: path.clone(),
-        msg: PrimitiveEdit::Footprint(FootprintEditorMsg::FitConsumed { px_per_mm: 42.0 }),
+        msg: PrimitiveEdit::Footprint(FootprintEditorMsg::FitConsumed {
+            px_per_mm: 42.0,
+            offset_px: [0.0, 0.0],
+        }),
     }));
     let state = &app
         .document_state

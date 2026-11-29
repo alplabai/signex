@@ -10,7 +10,7 @@
 
 use std::collections::HashMap;
 
-use signex_bake::{bake_arrays, bake_pads};
+use signex_bake::{BakeWarning, bake_arrays, bake_pads};
 use signex_library::primitive::footprint::{
     LayerId, Pad as LibPad, PadKind as LibPadKind, PadShape as LibPadShape,
 };
@@ -328,7 +328,7 @@ fn bake_castellated_native() {
     assert!(!has_layer(pad, "Top Paste"));
     // No warning anymore — variant is native in v0.14.
     assert!(
-        warnings.iter().all(|w| !w.contains("Castellated")),
+        warnings.is_empty(),
         "v0.14 should not warn on Castellated; got {warnings:?}"
     );
 }
@@ -371,7 +371,7 @@ fn bake_chamfered_native() {
     }
     // No warning anymore — variant is native in v0.14.
     assert!(
-        warnings.iter().all(|w| !w.contains("Chamfered")),
+        warnings.is_empty(),
         "v0.14 should not warn on Chamfered; got {warnings:?}"
     );
 }
@@ -423,7 +423,9 @@ fn bake_paste_grid_warns_and_falls_back_to_single() {
     assert_eq!(out.len(), 1);
     assert!(has_layer(&out[0], "Top Paste"));
     assert!(
-        warnings.iter().any(|w| w.contains("Grid")),
+        warnings
+            .iter()
+            .any(|w| matches!(w, BakeWarning::PasteGridIgnored { .. })),
         "expected Grid warning, got {warnings:?}"
     );
 }
@@ -509,7 +511,7 @@ fn bake_non_construction_entity_with_silk_attr_no_longer_warns_in_v014() {
 
     assert_eq!(out.len(), 1, "pad still bakes");
     assert!(
-        warnings.iter().all(|w| !w.contains("SilkAttr")),
+        warnings.is_empty(),
         "v0.14: pad.rs must not warn on SilkAttr (silk bake lives in crate::silk now); got {warnings:?}"
     );
 }
@@ -538,6 +540,7 @@ fn bake_linear_array_3_pads_along_x() {
             step_expr: "1".into(),
             sweep: Default::default(),
         },
+        suppressed_pads: Default::default(),
     });
 
     let solve = solve(&s.data);
@@ -578,6 +581,7 @@ fn a_numbered_grid_pad_size_follows_its_own_row_and_column() {
             step_expr: "1".into(),
             sweep: Default::default(),
         },
+        suppressed_pads: Default::default(),
     });
 
     let solve = solve(&s.data);
@@ -624,6 +628,7 @@ fn bake_grid_array_with_suppressed_instances_skips_selected_cells() {
             }),
         },
         numbering: NumberingScheme::default(),
+        suppressed_pads: Default::default(),
     });
 
     let solve = solve(&s.data);
@@ -667,6 +672,7 @@ fn bake_polar_array_with_suppressed_instances_skips_selected_indices() {
             }),
         },
         numbering: NumberingScheme::default(),
+        suppressed_pads: Default::default(),
     });
 
     let solve = solve(&s.data);
@@ -682,7 +688,7 @@ fn bake_polar_array_with_suppressed_instances_skips_selected_indices() {
 // ─────────────────────────────────────────────────────────────────────
 
 #[test]
-fn bake_custom_sketch_profile_native_v0141() {
+fn bake_a_plain_rect_sketch_profile_as_a_standard_rect() {
     use signex_sketch::attr::{CustomPadShape, PadShape};
     use signex_sketch::entity::{Entity, EntityKind};
     use signex_sketch::id::SketchEntityId;
@@ -756,21 +762,19 @@ fn bake_custom_sketch_profile_native_v0141() {
     let mut warnings = Vec::new();
     bake_pads(&s.data, &solve, &HashMap::new(), &mut out, &mut warnings).expect("bake ok");
 
+    // Mockup row 219: a plain axis-aligned rectangle profile bakes as a
+    // standard Rect pad at the profile's centre; only another outline bakes
+    // custom (`pad_profile` tests).
     assert_eq!(out.len(), 1);
-    match &out[0].shape {
-        LibPadShape::Custom(poly) => {
-            // 4 vertices, in pad-local mm.
-            assert_eq!(poly.points.len(), 4);
-            // All vertices in the unit square (relative to pad position).
-            for [x, y] in &poly.points {
-                assert!(*x >= -1e-6 && *x <= 1.0 + 1e-6, "x out of range: {x}");
-                assert!(*y >= -1e-6 && *y <= 1.0 + 1e-6, "y out of range: {y}");
-            }
-        }
-        other => panic!("expected Custom polygon, got {other:?}"),
-    }
+    assert_eq!(out[0].shape, LibPadShape::Rect);
+    assert!(approx_eq(out[0].size[0], 1.0, 1e-9) && approx_eq(out[0].size[1], 1.0, 1e-9));
+    assert!(approx_eq(out[0].position[0], 5.5, 1e-9));
+    assert!(approx_eq(out[0].position[1], 5.5, 1e-9));
     assert!(
-        warnings.iter().all(|w| !w.contains("falls back")),
+        !warnings.iter().any(|w| matches!(
+            w,
+            BakeWarning::CustomProfileEmpty { .. } | BakeWarning::CustomProfileTraceFailed { .. }
+        )),
         "v0.14.1 should not fall back; got {warnings:?}"
     );
 }
@@ -930,9 +934,83 @@ fn bake_trapezoid_warns_when_its_delta_makes_no_copper() {
 
     let (_, warnings) = bake("2.5mm");
     assert!(
-        warnings
-            .iter()
-            .any(|w| w.starts_with("pad 1:") && w.contains("twice the side")),
+        warnings.contains(&BakeWarning::TrapezoidNoCopper {
+            pad: "1".into(),
+            fault: signex_types::pcb_pad_shape::PadShapeFault::DeltaTooWide,
+        }),
         "{warnings:?}"
+    );
+}
+
+// ─────────────────────────────────────────────────────────────────────
+// #2687 — a suppressed constraint does not drive the bake.
+// ─────────────────────────────────────────────────────────────────────
+
+/// Pad 2 sits 5 mm right of a fixed pad 1, held level, by a driving
+/// distance; a second distance asks for 7 mm. Suppressed, the 7 mm is
+/// skipped and the pad bakes at 5 mm; switched on, the sketch does not
+/// solve and nothing bakes.
+#[test]
+fn a_suppressed_dimension_does_not_move_the_baked_pad() {
+    use signex_sketch::constraint::{Constraint, ConstraintKind, DimTarget};
+    use signex_sketch::id::ConstraintId;
+
+    let mut s = Sketch::new();
+    let p1 = s.add_point(0.0, 0.0);
+    let p2 = s.add_point(4.0, 0.3);
+    s.attach_pad(p1, smd_rect_pad("1", "1.0mm", "0.5mm"));
+    s.attach_pad(p2, smd_rect_pad("2", "1.0mm", "0.5mm"));
+    let distance = |mm: f64| ConstraintKind::DistancePtPt {
+        p1,
+        p2,
+        target: DimTarget::Literal(mm),
+    };
+    let clash = ConstraintId::new();
+    let kinds = [
+        (ConstraintId::new(), ConstraintKind::Fixed { point: p1 }),
+        (ConstraintId::new(), distance(5.0)),
+        (clash, distance(7.0)),
+    ];
+    s.data
+        .constraints
+        .extend(kinds.into_iter().map(|(id, kind)| Constraint {
+            id,
+            kind,
+            suppressed: id == clash,
+        }));
+    let line = SketchEntityId::new();
+    s.data.entities.push(Entity::new(
+        line,
+        s.plane,
+        EntityKind::Line { start: p1, end: p2 },
+    ));
+    s.data.constraints.push(Constraint {
+        id: ConstraintId::new(),
+        kind: ConstraintKind::Horizontal { line },
+        suppressed: false,
+    });
+
+    let solved = solve(&s.data);
+    let mut out = Vec::new();
+    let mut warnings = Vec::new();
+    bake_pads(&s.data, &solved, &HashMap::new(), &mut out, &mut warnings).expect("bake ok");
+    let pad2 = out.iter().find(|p| p.number == "2").expect("pad 2 bakes");
+    assert!(
+        approx_eq(pad2.position[0], 5.0, 1e-6),
+        "{:?}",
+        pad2.position
+    );
+    assert!(
+        approx_eq(pad2.position[1], 0.0, 1e-6),
+        "{:?}",
+        pad2.position
+    );
+
+    assert!(s.data.set_suppressed(clash, false));
+    assert!(
+        Solver::default()
+            .solve(&s.data, &ResolvedParams::new())
+            .is_err(),
+        "switched on, 5 mm and 7 mm clash and there is nothing to bake"
     );
 }

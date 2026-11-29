@@ -98,3 +98,51 @@ fn the_scene_stays_inside_the_preview_extent() {
         "{max_x} {max_y}"
     );
 }
+
+/// #3133: a graphic on another board layer lowers as the silk does, in its
+/// board layer's colour, and the preview fits it.
+#[test]
+fn a_graphic_on_another_layer_lowers_in_its_board_layer_colour() {
+    use signex_library::primitive::footprint::FpLayerGraphic;
+    use signex_types::pcb_layer::{MechanicalLayer, PcbLayer, TechnicalLayer};
+
+    let mechanical = PcbLayer::Mechanical(MechanicalLayer::new(1).unwrap());
+    let assembly = PcbLayer::Technical(TechnicalLayer::AssemblyTop);
+    let mut fp = Footprint::empty("MECH");
+    fp.layer_graphics = vec![
+        FpLayerGraphic::new(
+            mechanical,
+            FpGraphic::drawn(
+                FpGraphicKind::Line {
+                    from: [-6.0, 0.0],
+                    to: [6.0, 0.0],
+                },
+                0.1,
+                false,
+            ),
+        ),
+        FpLayerGraphic::new(
+            assembly,
+            FpGraphic::drawn(
+                FpGraphicKind::Circle {
+                    center: [0.0, 0.0],
+                    radius: 1.0,
+                },
+                0.1,
+                false,
+            ),
+        ),
+    ];
+    let preview = PreviewFootprint::build(&fp);
+    let scene = preview.scene();
+    let colour = |layer| {
+        let c = crate::pcb_canvas::layer_style::board_layer_colour(layer);
+        [c.r, c.g, c.b, c.a]
+    };
+    assert_eq!(scene.lines.len(), 1);
+    assert_eq!(scene.lines[0].color, colour(mechanical));
+    assert_eq!(scene.circles.len(), 1);
+    assert_eq!(scene.circles[0].color, colour(assembly));
+    let (min_x, _, max_x, _) = preview.bbox_mm().expect("the graphics give an extent");
+    assert_eq!((min_x, max_x), (-6.0, 6.0));
+}

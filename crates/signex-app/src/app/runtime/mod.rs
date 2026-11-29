@@ -8,7 +8,9 @@ mod designators;
 pub(crate) mod designators_tests;
 mod footprint_card;
 mod footprint_ctx;
+mod footprint_renumber;
 mod footprint_summaries;
+mod free_motion_summaries;
 mod history;
 mod history_repo;
 mod label_class_pick;
@@ -20,6 +22,9 @@ mod not_fitted_tests;
 mod panel_ctx;
 mod pin_focus;
 mod placed_ctx;
+mod placed_references;
+#[cfg(test)]
+mod placed_references_tests;
 mod run_style;
 mod selection_filter_ctx;
 mod sheet_frame;
@@ -119,6 +124,7 @@ impl Signex {
         };
         self.library.note_shown_browser(shown_browser.as_deref());
         self.library.sync_view_caches_in(&self.ui_state.i18n);
+        self.sync_placed_references();
         let library_tabs = self.close_tabs_of_unmounted_libraries();
         self.sync_component_tab_titles();
         let class_styles = self.refresh_net_class_styles();
@@ -159,7 +165,9 @@ impl Signex {
                 &mut self.document_state.footprint_editors,
             )
             .map(Message::Library);
+        let images = self.request_image_loads();
         Task::batch([
+            images,
             open_solves,
             history,
             dir_probes,
@@ -647,6 +655,7 @@ impl Signex {
             drag_wiring: self.interaction_state.drag_wiring,
             current_tool: self.interaction_state.current_tool,
             window_width: self.ui_state.size_of_window(window).0,
+            active_bar_size: self.ui_state.active_bar_size,
             swallow_right_release: self.interaction_state.swallow_right_release,
             wire_color_overrides: self.net_colors_shown_in(window),
             wire_class_styles: self.ui_state.net_class_styles.styles_in(placement.as_ref()),
@@ -676,7 +685,9 @@ impl Signex {
                     .sheet_path_for_window(window, &self.ui_state)
                     .map(std::path::PathBuf::as_path),
             ),
+            rich_notes: Some(&self.ui_state.rich_notes.renders),
             device_px_per_logical_px: self.ui_state.device_px_per_logical_px(window),
+            image_cache: Some(&self.ui_state.image_cache),
         }
     }
 

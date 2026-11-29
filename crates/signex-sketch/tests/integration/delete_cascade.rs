@@ -12,7 +12,11 @@ use signex_sketch::solver::residual::ResolvedParams;
 
 fn constrain(s: &mut Sketch, kind: ConstraintKind) -> ConstraintId {
     let id = ConstraintId::new();
-    s.data.constraints.push(Constraint { id, kind });
+    s.data.constraints.push(Constraint {
+        id,
+        kind,
+        suppressed: false,
+    });
     id
 }
 
@@ -96,6 +100,7 @@ fn array(kind: ArrayKind) -> Array {
         id: ArrayId::new(),
         kind,
         numbering: NumberingScheme::default(),
+        suppressed_pads: Default::default(),
     }
 }
 

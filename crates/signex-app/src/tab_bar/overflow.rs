@@ -154,7 +154,7 @@ pub(crate) fn strip_split(
         .iter()
         .map(|&i| tab_width(&tabs[i], marks))
         .collect();
-    let room = marks.strip_width - project_name_width(marks);
+    let room = marks.strip_width - project_name_width(marks) - super::find::field_room(marks);
     let active_at = visible.iter().position(|&i| i == active);
     let at = split(&widths, active_at, room, button_width(visible.len(), marks));
     Split {
@@ -385,6 +385,8 @@ mod tests {
             theme_id: ThemeId::GraphiteLight,
             strip_width,
             overflow_open: false,
+            find_query: None,
+            pinned_tabs: Vec::new(),
         }
     }
 
@@ -405,6 +407,28 @@ mod tests {
         assert!(narrow.shown.contains(&6), "{narrow:?}");
         assert_eq!(narrow.shown.len() + narrow.hidden.len(), tabs.len());
         assert!(narrow.hidden.iter().all(|i| !narrow.shown.contains(i)));
+    }
+
+    /// The Find a tab field takes its room from the tabs: a strip that just
+    /// holds every tab hides some once the field shows.
+    #[test]
+    fn the_find_field_takes_its_room_from_the_tabs() {
+        let tabs: Vec<TabInfo> = (0..3)
+            .map(|i| tab(&format!("sheet-{i}.snxsch"), TabKind::Schematic))
+            .collect();
+        let visible: Vec<usize> = (0..tabs.len()).collect();
+        let (none, i18n) = (HashSet::new(), signex_i18n::I18n::en_us());
+        let probe = marks(&none, &i18n, 0.0);
+        let total: f32 = tabs.iter().map(|t| tab_width(t, &probe)).sum();
+        let without = marks(&none, &i18n, total + 1.0);
+        assert!(strip_split(&tabs, &visible, 0, &without).hidden.is_empty());
+        let with = TabMarks {
+            find_query: Some(""),
+            ..marks(&none, &i18n, total + 1.0)
+        };
+        let split = strip_split(&tabs, &visible, 0, &with);
+        assert!(!split.hidden.is_empty(), "{split:?}");
+        assert!(split.shown.contains(&0), "the active tab still shows");
     }
 
     /// The menu is the caption, then one row per hidden tab.

@@ -12,6 +12,7 @@ use std::path::{Path, PathBuf};
 use iced::Task;
 
 use crate::app::{Message, Signex, TileLayout};
+use crate::document_panes::PaneId;
 
 impl Signex {
     /// The tabs the main window shows, by index in tab-strip order: every tab
@@ -109,7 +110,7 @@ impl Signex {
         }
     }
 
-    /// A tool paused in `window`, or a dimension begun there, ends with the
+    /// A tool paused in `window`, or a dimension or curve begun there, ends with the
     /// closing window: those points must not go on to the sheet main shows.
     pub(crate) fn end_pause_of_window(&mut self, window: iced::window::Id) {
         let state = &mut self.interaction_state;
@@ -118,7 +119,7 @@ impl Signex {
             Some(crate::app::state::SheetPlacementPause::Sheet { window: Some(w), .. })
                 if w == window
         );
-        if !is_paused_here && state.dimension_points_window() != Some(Some(window)) {
+        if !is_paused_here && state.held_points_window() != Some(Some(window)) {
             return;
         }
         if is_paused_here {
@@ -160,22 +161,27 @@ impl Signex {
     }
 
     /// The layout and the tab of each pane when the main window is tiled:
-    /// two docked tabs or more, the active one among them.
+    /// two panes or more, the active tab among them. A second view repeats
+    /// its tab (`tiled_pane_view` says which pane has the focus).
     #[must_use]
     pub fn tiled_panes(&self) -> Option<(TileLayout, Vec<usize>)> {
-        let layout = self.ui_state.document_tiling?;
-        let panes = self.docked_tab_indices();
-        (panes.len() >= 2 && panes.contains(&self.document_state.active_tab))
-            .then_some((layout, panes))
+        self.tiled_pane_view().map(|view| (view.layout, view.tabs))
     }
 
     /// View ▸ Window ▸ Tile: the docked documents into panes, and the main window
     /// with the undocked document windows over its screen. Either alone is
-    /// done when the other has nothing to arrange.
+    /// done when the other has nothing to arrange. A split made by a drop
+    /// (mockup row 207) gives way to one pane per document; Tile Grid makes
+    /// a split of its own, kept for the project.
     pub(crate) fn tile(&mut self, layout: TileLayout) -> Task<Message> {
-        let panes = self.tile_documents(layout);
+        let (panes, forgotten) = if layout == TileLayout::Grid {
+            self.tile_documents_grid()
+        } else {
+            let forgotten = self.forget_document_split();
+            (self.tile_documents(layout), forgotten)
+        };
         if self.tile_plan(layout).is_some() {
-            return self.tile_windows(layout);
+            return Task::batch([forgotten, self.tile_windows(layout)]);
         }
         if !panes {
             crate::diagnostics::log_warning(
@@ -183,7 +189,7 @@ impl Signex {
                  and a main window whose screen is known; nothing was arranged.",
             );
         }
-        Task::none()
+        forgotten
     }
 
     /// Show the docked documents in `layout` panes; `false` with fewer than
@@ -196,80 +202,106 @@ impl Signex {
         let before = self.canvas_bounds();
         self.ui_state.document_tiling = Some(layout);
         self.refresh_tile_pane_canvases();
+        self.finish_pane_handover(None);
         self.follow_main_canvas_resize(before);
         crate::diagnostics::log_info(format!(
             "Tile: {count} documents {} in the main window",
             match layout {
                 TileLayout::SideBySide => "side by side",
                 TileLayout::Stacked => "one above the other",
+                TileLayout::Grid => "in a grid",
             }
         ));
         true
     }
 
-    /// View ▸ Window ▸ Untile: the active document fills the main window again.
+    /// View ▸ Window ▸ Untile: the active document fills the main window
+    /// again. A split made by a drop is merged and forgotten for its project.
     pub(crate) fn untile_documents(&mut self) -> Task<Message> {
         if self.ui_state.document_tiling.is_none() {
             return Task::none();
         }
         let before = self.canvas_bounds();
+        let forgotten = self.forget_document_split();
         self.ui_state.document_tiling = None;
         self.interaction_state.tile_panes = Default::default();
+        self.finish_pane_handover(None);
         self.follow_main_canvas_resize(before);
-        Task::none()
+        forgotten
     }
 
-    /// A press on the pane of tab `index`: its document becomes the active
-    /// one, as a tab click would make it.
-    pub(crate) fn focus_tile_pane(&mut self, index: usize) -> Task<Message> {
-        let Some((_, panes)) = self.tiled_panes() else {
+    /// A press on pane `pane` (its place among the panes): it takes the
+    /// focus and the document it draws becomes the active one, as a tab
+    /// click would make it. A second view of the active document only
+    /// takes the focus.
+    pub(crate) fn focus_tile_pane(&mut self, pane: usize) -> Task<Message> {
+        let Some(view) = self.tiled_pane_view() else {
             return Task::none();
         };
-        if index == self.document_state.active_tab || !panes.contains(&index) {
+        let Some(&drawn) = view.tabs.get(pane).filter(|_| pane != view.focused) else {
             return Task::none();
-        }
+        };
         let before = self.canvas_bounds();
-        self.park_active_schematic_session();
-        self.document_state.active_tab = index;
-        self.sync_active_tab();
+        let tab = self.focus_split_pane(pane).unwrap_or(drawn);
+        if tab == self.document_state.active_tab {
+            // A second view: the views of the two panes change places.
+            self.settle_document_tiling();
+        } else {
+            self.park_active_schematic_session();
+            self.document_state.active_tab = tab;
+            self.sync_active_tab();
+        }
         self.follow_main_canvas_resize(before);
         Task::none()
     }
 
     /// After a tab closed, undocked or came back: fewer than two docked
-    /// documents end the tiling, and every unfocused pane gets its canvas.
+    /// documents end the tiling (a split ends under two panes), and every
+    /// unfocused pane gets its canvas. When the focus moved to another pane,
+    /// each pane keeps its own view (`pane_views`).
     pub(crate) fn settle_document_tiling(&mut self) {
-        if self.ui_state.document_tiling.is_some() && !self.can_tile_documents() {
+        let is_split = self.settle_document_panes();
+        if !is_split && self.ui_state.document_tiling.is_some() && !self.can_tile_documents() {
             self.ui_state.document_tiling = None;
         }
+        let handover = self.pane_handover();
         self.refresh_tile_pane_canvases();
+        self.finish_pane_handover(handover);
     }
 
     /// A canvas for each unfocused schematic or board pane, kept while the
     /// pane stays unfocused; the focused pane's and the gone panes' dropped.
     /// A pane that was focused gets a fresh one from its document as it is
-    /// now.
+    /// now. Each pane has its own, so two views of one document that are
+    /// both unfocused keep their own pan and zoom (#3251).
     pub(crate) fn refresh_tile_pane_canvases(&mut self) {
-        let Some((_, panes)) = self.tiled_panes() else {
+        let Some(view) = self.tiled_pane_view() else {
             self.interaction_state.tile_panes = Default::default();
             return;
         };
-        let active = self.document_state.active_tab;
-        let shown: Vec<PathBuf> = panes
-            .into_iter()
-            .filter(|index| *index != active)
-            .filter_map(|index| self.document_state.tabs.get(index))
-            .map(|tab| tab.path.clone())
+        // A second view of the active document is an unfocused pane too.
+        let shown: Vec<(PathBuf, Option<PaneId>)> = view
+            .tabs
+            .iter()
+            .zip(&view.ids)
+            .enumerate()
+            .filter(|(n, _)| *n != view.focused)
+            .filter_map(|(_, (&index, &id))| Some((self.document_state.tabs.get(index)?, id)))
+            .map(|(tab, id)| (tab.path.clone(), id))
             .collect();
+        let is_shown =
+            |path: &Path, id: Option<PaneId>| shown.iter().any(|(p, i)| p == path && *i == id);
         let tile_panes = &mut self.interaction_state.tile_panes;
-        tile_panes.schematic.retain(|path, _| shown.contains(path));
-        tile_panes.board.retain(|path, _| shown.contains(path));
-        for path in shown {
+        tile_panes.schematic.follow_tiling_change(&shown);
+        tile_panes.board.follow_tiling_change(&shown);
+        tile_panes.schematic.retain(is_shown);
+        tile_panes.board.retain(is_shown);
+        for (path, id) in shown.clone() {
             let missing_sheet = !self
                 .interaction_state
                 .tile_panes
                 .schematic
-                .contains_key(&path);
+                .contains(&path, id);
             if missing_sheet && let Some(engine) = self.document_state.engines.get(&path) {
                 let size =
                     crate::app::projector::effective_paper_size(&engine.document().paper_size);
@@ -278,12 +310,13 @@ impl Signex {
                 self.interaction_state
                     .tile_panes
                     .schematic
-                    .insert(path.clone(), slot);
+                    .insert_for(path.clone(), id, slot);
             }
-            if !self.interaction_state.tile_panes.board.contains_key(&path)
+            if !self.interaction_state.tile_panes.board.contains(&path, id)
                 && let Some(board) = self.new_pcb_canvas_for(&path)
             {
-                self.interaction_state.tile_panes.board.insert(path, board);
+                let boards = &mut self.interaction_state.tile_panes.board;
+                boards.insert_for(path, id, board);
             }
         }
     }
@@ -349,11 +382,16 @@ mod tests {
         app.document_state.active_tab = 1;
         app.document_state.active_path = Some(paths[1].clone());
         let _task = app.tile(TileLayout::SideBySide);
-        let clears = app.interaction_state.tile_panes.schematic[&paths[0]].content_cache_clears;
+        let clears = app
+            .interaction_state
+            .tile_panes
+            .schematic
+            .only(&paths[0])
+            .content_cache_clears;
 
         app.after_sheet_change(&paths[0], DocumentPatch::NET_COLORS);
 
-        let pane = &app.interaction_state.tile_panes.schematic[&paths[0]];
+        let pane = app.interaction_state.tile_panes.schematic.only(&paths[0]);
         assert!(pane.content_cache_clears > clears, "the pane redraws");
     }
 }

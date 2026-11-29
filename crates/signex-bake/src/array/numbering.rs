@@ -9,13 +9,14 @@ use signex_sketch::id::SketchEntityId;
 
 use super::preview::ArrayPreview;
 use crate::eval_util::strip_eq_prefix;
+use crate::warning::{BakeWarning, NumberingFault, NumberingField};
 
 /// Resolve the pad number for the i-th instance of a linear array.
 pub(super) fn derive_pad_number(
     numbering: &NumberingScheme,
     i: usize,
     ctx: &mut EvalContext,
-    warnings: &mut Vec<String>,
+    warnings: &mut Vec<BakeWarning>,
     source: SketchEntityId,
 ) -> String {
     match numbering {
@@ -25,20 +26,16 @@ pub(super) fn derive_pad_number(
             ..
         } => match linear_increment_number(start_expr, step_expr, i, ctx) {
             Ok(number) => number,
-            Err(why) => {
+            Err(fault) => {
                 record_numbering_warning(
                     warnings,
-                    format!(
-                        "linear array source {source}: {why}; members are numbered 0, 1, 2, … instead of the authored scheme",
-                    ),
+                    BakeWarning::LinearNumberingFailed { source, fault },
                 );
                 format!("{}", i)
             }
         },
         NumberingScheme::BgaRowCol { .. } => {
-            warnings.push(format!(
-                "linear array source {source}: BgaRowCol numbering not meaningful on a 1D Linear array — falling back to LinearIncrement defaults",
-                ));
+            warnings.push(BakeWarning::BgaOnLinear { source });
             // Fall back to LinearIncrement default: 1-based, step 1.
             format!("{}", i + 1)
         }
@@ -46,9 +43,7 @@ pub(super) fn derive_pad_number(
             if i < names.len() {
                 names[i].clone()
             } else {
-                warnings.push(format!(
-                    "linear array source {source}: Explicit numbering ran out of names at i={i}; using fallback \"{i}\"",
-                    ));
+                warnings.push(BakeWarning::LinearNamesRanOut { source, index: i });
                 format!("{}", i)
             }
         }
@@ -70,22 +65,29 @@ pub(super) fn linear_increment_number(
     step_expr: &str,
     i: usize,
     ctx: &mut EvalContext,
-) -> Result<String, String> {
+) -> Result<String, NumberingFault> {
     ctx.array_index = Some((i, 0));
-    let start = eval_numbering_expr("start", start_expr, ctx)?;
-    let step = eval_numbering_expr("step", step_expr, ctx)?;
+    let start = eval_numbering_expr(NumberingField::Start, start_expr, ctx)?;
+    let step = eval_numbering_expr(NumberingField::Step, step_expr, ctx)?;
     let n = (start + i as f64 * step).round() as i64;
     Ok(format!("{}", n))
 }
 
 /// Parse + evaluate one numbering expression, naming both the field
 /// (`start` / `step`) and the authored source text in the error.
-fn eval_numbering_expr(field: &str, src: &str, ctx: &EvalContext) -> Result<f64, String> {
-    let ast = parse(strip_eq_prefix(src))
-        .map_err(|e| format!("{field} expression \"{src}\" did not parse: {e}"))?;
-    let value = eval(&ast, ctx)
-        .map_err(|e| format!("{field} expression \"{src}\" did not evaluate: {e}"))?
-        .value;
+fn eval_numbering_expr(
+    field: NumberingField,
+    src: &str,
+    ctx: &EvalContext,
+) -> Result<f64, NumberingFault> {
+    let fault = |parsing: bool, error| NumberingFault {
+        field,
+        expr: src.to_owned(),
+        parse: parsing,
+        error,
+    };
+    let ast = parse(strip_eq_prefix(src)).map_err(|e| fault(true, e))?;
+    let value = eval(&ast, ctx).map_err(|e| fault(false, e))?.value;
     Ok(value)
 }
 
@@ -97,16 +99,16 @@ fn eval_numbering_expr(field: &str, src: &str, ctx: &EvalContext) -> Result<f64,
 /// every member. Deduplicating against the warnings already recorded
 /// for this bake turns what would be one record per array member
 /// into one record per array.
-fn record_numbering_warning(warnings: &mut Vec<String>, message: String) {
-    if warnings.contains(&message) {
+fn record_numbering_warning(warnings: &mut Vec<BakeWarning>, warning: BakeWarning) {
+    if warnings.contains(&warning) {
         return;
     }
     tracing::warn!(
         target: "signex::bake",
-        warning = %message,
+        warning = ?warning,
         "array numbering expression failed; members were renumbered",
     );
-    warnings.push(message);
+    warnings.push(warning);
 }
 
 /// v0.22 Phase B3 — bake `ArrayKind::Grid`. Walks `(i, j)` with
@@ -123,7 +125,7 @@ pub(super) fn derive_pad_number_2d(
     j: usize,
     nx: usize,
     ctx: &mut EvalContext,
-    warnings: &mut Vec<String>,
+    warnings: &mut Vec<BakeWarning>,
     source: SketchEntityId,
 ) -> String {
     use signex_sketch::array::bga_row_letter;
@@ -137,12 +139,10 @@ pub(super) fn derive_pad_number_2d(
             let idx = j * nx + i;
             match linear_increment_number(start_expr, step_expr, idx, ctx) {
                 Ok(number) => number,
-                Err(why) => {
+                Err(fault) => {
                     record_numbering_warning(
                         warnings,
-                        format!(
-                            "grid array source {source}: {why}; members are numbered 1, 2, 3, … row-major instead of the authored scheme",
-                        ),
+                        BakeWarning::GridNumberingFailed { source, fault },
                     );
                     format!("{}", idx + 1)
                 }
@@ -156,9 +156,10 @@ pub(super) fn derive_pad_number_2d(
             if !signex_sketch::array::is_valid_bga_start_row(*skip_letters, *start_row) {
                 record_numbering_warning(
                     warnings,
-                    format!(
-                        "grid array source {source}: BGA start_row '{start_row}' is not in the row alphabet; rows start at 'A' instead",
-                    ),
+                    BakeWarning::BgaStartRowInvalid {
+                        source,
+                        start_row: *start_row,
+                    },
                 );
             }
             let row = bga_row_letter(j as u32, *skip_letters, *start_row);
@@ -170,9 +171,12 @@ pub(super) fn derive_pad_number_2d(
             if idx < names.len() {
                 names[idx].clone()
             } else {
-                warnings.push(format!(
-                    "grid array source {source}: Explicit numbering ran out of names at ({i}, {j}); using fallback \"{idx}\"",
-                ));
+                warnings.push(BakeWarning::GridNamesRanOut {
+                    source,
+                    i,
+                    j,
+                    index: idx,
+                });
                 format!("{}", idx)
             }
         }
@@ -192,7 +196,7 @@ pub(super) fn derive_swept_pad_number(
     nx: usize,
     ny: Option<usize>,
     ctx: &mut EvalContext,
-    warnings: &mut Vec<String>,
+    warnings: &mut Vec<BakeWarning>,
     source: SketchEntityId,
 ) -> String {
     let (i, j) = match (numbering, ny) {
@@ -432,8 +436,13 @@ mod tests {
         };
         let n = derive_pad_number_2d(&scheme, 0, 0, 2, &mut ctx, &mut warnings, source);
         assert_eq!(n, "A1");
-        assert_eq!(warnings.len(), 1, "{warnings:?}");
-        assert!(warnings[0].contains("start_row 'I'"), "{warnings:?}");
+        assert_eq!(
+            warnings,
+            [BakeWarning::BgaStartRowInvalid {
+                source,
+                start_row: 'I'
+            }]
+        );
         let ok = NumberingScheme::BgaRowCol {
             skip_letters: true,
             start_row: 'B',
@@ -459,12 +468,19 @@ mod tests {
         assert_eq!(number, "0", "fallback numbering is unchanged");
         assert_eq!(warnings.len(), 1, "expected one warning, got {warnings:?}");
         assert!(
-            warnings[0].contains("1 +"),
-            "the warning must name the offending expression, got {warnings:?}"
-        );
-        assert!(
-            warnings[0].contains("start"),
-            "the warning must name which expression failed, got {warnings:?}"
+            matches!(
+                &warnings[0],
+                BakeWarning::LinearNumberingFailed {
+                    source: s,
+                    fault: NumberingFault {
+                        field: NumberingField::Start,
+                        expr,
+                        parse: true,
+                        ..
+                    },
+                } if *s == source && expr == "1 +"
+            ),
+            "the warning must name the offending expression and its field, got {warnings:?}"
         );
     }
 
@@ -504,7 +520,10 @@ mod tests {
         assert_eq!(number, "2", "row-major fallback numbering is unchanged");
         assert_eq!(warnings.len(), 1, "expected one warning, got {warnings:?}");
         assert!(
-            warnings[0].contains("1 +"),
+            matches!(
+                &warnings[0],
+                BakeWarning::GridNumberingFailed { fault, .. } if fault.expr == "1 +"
+            ),
             "the warning must name the offending expression, got {warnings:?}"
         );
     }

@@ -111,6 +111,7 @@ mod tests {
             .push(signex_sketch::constraint::Constraint {
                 id: signex_sketch::id::ConstraintId::new(),
                 kind: signex_sketch::constraint::ConstraintKind::Fixed { point: c },
+                suppressed: false,
             });
         assert!(!sketch.dangling_refs().is_empty());
 

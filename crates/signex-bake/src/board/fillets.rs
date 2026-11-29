@@ -269,6 +269,7 @@ fn splice(
         .extend(held.into_iter().map(|kind| Constraint {
             id: ConstraintId::new(),
             kind,
+            suppressed: false,
         }));
 }
 
@@ -473,6 +474,7 @@ mod tests {
         sketch.constraints.push(Constraint {
             id: ConstraintId::new(),
             kind,
+            suppressed: false,
         });
     }
 
@@ -812,6 +814,7 @@ mod tests {
                 depopulation: None,
             },
             numbering: NumberingScheme::default(),
+            suppressed_pads: Default::default(),
         });
         let solve = solved(&sketch);
         let targets: Vec<(SketchEntityId, f64)> = corners.iter().map(|&c| (c, 1.0)).collect();

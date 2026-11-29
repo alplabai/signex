@@ -65,6 +65,13 @@ pub enum SketchAction {
 }
 
 impl SketchHost {
+    /// Whether a constraint can be suppressed on this host (#2687): the
+    /// footprint sketch only, since the board file does not store the flag
+    /// yet.
+    pub const fn can_suppress_constraints(self) -> bool {
+        matches!(self, Self::Footprint)
+    }
+
     /// The roles the role picker offers, in the picker's order.
     pub const fn roles(self) -> &'static [SketchRole] {
         match self {

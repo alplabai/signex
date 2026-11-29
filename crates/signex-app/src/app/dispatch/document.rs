@@ -118,6 +118,7 @@ impl Signex {
             EditMsg::SheetSync(msg) => self.dispatch_sheet_sync(msg),
             EditMsg::RailRename(msg) => self.dispatch_rail_rename(msg),
             EditMsg::Tables(msg) => self.dispatch_tables(msg),
+            EditMsg::Images(msg) => self.dispatch_images(msg),
             EditMsg::Unions(msg) => {
                 let task = self.handle_unions_message(msg);
                 Task::batch([task, self.finish_update()])
@@ -353,6 +354,10 @@ impl Signex {
                 let task = self.handle_bom_written(source, *outcome);
                 iced::Task::batch([task, self.finish_update()])
             }
+            ExportMsg::OutputJob(msg) => {
+                let task = self.dispatch_output_job_message(msg);
+                iced::Task::batch([task, self.finish_update()])
+            }
             ExportMsg::BlockDiagram(msg) => {
                 let task = self.handle_block_diagram_export(msg);
                 iced::Task::batch([task, self.finish_update()])
@@ -522,8 +527,16 @@ impl Signex {
                 generation,
                 outline,
                 pages,
+                images,
+                image_warnings,
             } => {
-                let task = self.handle_print_preview_rasterized(generation, &outline, pages);
+                let task = self.handle_print_preview_rasterized(
+                    generation,
+                    &outline,
+                    pages,
+                    images,
+                    &image_warnings,
+                );
                 Task::batch([task, self.finish_update()])
             }
             PrintPreviewMsg::PagesRasterized { generation, pages } => {

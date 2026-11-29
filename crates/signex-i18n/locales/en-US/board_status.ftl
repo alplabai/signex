@@ -49,6 +49,8 @@ board-status-grid-custom = Custom…
 board-status-grid-unit = mm
 board-status-grid-custom-placeholder = 0.150
 board-status-snap-to-grid = Snap to grid
+# The Grid popover's switch that shows or hides the board's grid.
+board-status-visible-grid = Visible grid
 board-status-grids = Grids…
 
 ## Unrouted connections popover

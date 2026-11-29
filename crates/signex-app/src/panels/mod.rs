@@ -35,9 +35,9 @@ pub use board_bake_preview::{
 mod board_sketch_props;
 pub use board_sketch_props::{BoardSketchProps, MountingHoleProps};
 mod free_motion_summary;
-pub use free_motion_summary::FreeMotionSummary;
+pub use free_motion_summary::{EntityNameKind, EntityOrdinal, FreeMotionSummary, MotionObject};
 mod sketch_dof;
-pub use sketch_dof::{ConflictSuggestion, SketchDof};
+pub use sketch_dof::{ConflictSuggestion, SketchDof, conflict_count, conflict_ids};
 mod sketch_fix;
 pub use sketch_fix::SketchFixMsg;
 mod board_net_classes;
@@ -89,6 +89,12 @@ pub use validation_state::ValidationPanels;
 mod waiver_form;
 pub use waiver_form::{UserIdentity, WaiverReason};
 mod footprint_context;
+mod fp_grid_msg;
+pub use fp_grid_msg::FpGridMsg;
+mod footprint_model;
+pub use footprint_model::{FootprintModelSummary, FpModelMsg};
+mod footprint_renumber;
+pub use footprint_renumber::RenumberPanel;
 mod footprint_outline;
 mod footprint_place_block;
 mod footprint_properties_msg;
@@ -144,10 +150,11 @@ mod planned_tests;
 
 pub use element_properties::{
     AnnotationField, AnnotationPanelMsg, AnnotationPanelState, DIMENSION_OVERRIDE_INPUT,
-    DIMENSION_TEXT_SECTION, DimensionToolForm,
+    DIMENSION_TEXT_SECTION, DimensionToolForm, ImagePanelField, ImagePanelState,
 };
 pub(crate) use element_properties::{
-    BODY_ALTERNATE, BODY_ALTERNATE_MISSING, BODY_NORMAL, BODY_NORMAL_CAN_SWITCH, sheet_file_missing,
+    BODY_ALTERNATE, BODY_ALTERNATE_MISSING, BODY_NORMAL, BODY_NORMAL_CAN_SWITCH, open_part_menu,
+    sheet_file_missing,
 };
 pub use element_properties::{
     BlanketEdit, FootprintCardFacts, FootprintCardKey, FootprintCardStatus, FootprintCardView,
@@ -195,12 +202,13 @@ pub use color_field::{ColorFieldProps, color_field};
 pub use context::{FootprintChoiceItem, PINS_SECTION_KEY, PanelContext, SymbolChoiceItem};
 pub use erc_waivers::{ErcViolationWaiverEntry, ErcWaiveDraft, ErcWaiverMsg, ErcWaiverStatus};
 pub use footprint_context::{
-    ArrayKindSummary, ArrayParamField, ArraySummary, BgaConfigSummary, CutoutSummary,
-    FootprintEditorPanelContext, FootprintLibInternalRow, FootprintLibSibling, FootprintModeKind,
-    FootprintPadSummary, FootprintSelectedSilkSummary, FootprintSketchEntitySummary,
-    FootprintSolveSummary, KeepoutKindFlag, KeepoutSummary, NumberingSchemeKindUi,
-    OverConstraintSummary, PadShapeParamSummary, PourSummary, RejectedConflictSummary,
-    SilkKindGeometry, SketchPadAttrSummary, SnapOptionFlag,
+    ArrayKindSummary, ArrayParamField, ArraySummary, BgaConfigSummary, ConstraintNaming,
+    CutoutSummary, FootprintEditorPanelContext, FootprintLibInternalRow, FootprintLibSibling,
+    FootprintModeKind, FootprintPadSummary, FootprintSelectedSilkSummary,
+    FootprintSketchEntitySummary, FootprintSolveSummary, KeepoutKindFlag, KeepoutSummary,
+    NumberingSchemeKindUi, OverConstraintSummary, PadShapeParamSummary, PourSummary,
+    RejectedConflictSummary, SilkKindGeometry, SketchPadAttrSummary, SnapOptionFlag,
+    SuppressedConstraintSummary,
 };
 pub use footprint_context::{
     PATTERN_PREVIEW_MAX_INSTANCES, SketchStateSummary, number_mask_buffer_key,
@@ -247,8 +255,8 @@ pub use pcb_layers::{LayersPanelMsg, LayersPanelUi, LayersTab, PcbLayersPanel};
 pub use pcb_nets::{PcbNetsSummary, PcbPanelMode, PcbPanelMsg, PcbPanelUi};
 pub use pcb_primitive_properties::{PcbPrimitiveFacts, PcbPrimitiveMsg};
 pub use placed_edit::{
-    NoteDraft, NoteLayout, PlacedDraft, PlacedEditMsg, PlacedField, PlacedPanel, PortNameDraft,
-    RunNet,
+    NoteDraft, NoteLayout, NoteLength, PlacedDraft, PlacedEditMsg, PlacedField, PlacedPanel,
+    PortNameDraft, RunNet,
 };
 pub use pre_placement::{
     PlacementPosition, PositionField, PrePlacementData, PrePlacementKind, PrePlacementPositionMsg,
@@ -259,7 +267,7 @@ pub(crate) use projects::NOTEBOOK_ROW_KEY;
 pub(super) use projects::view_projects;
 pub use projects::{DiagramRow, LibraryNodeInfo, ProjectPanelInfo, SheetInfo, build_project_tree};
 pub(crate) use projects::{MISSING_MARK, UNREADABLE_MARK};
-pub use projects_graphite::{ProjectsMsg, ProjectsView};
+pub use projects_graphite::{AssetRow, ProjectsMsg, ProjectsView};
 pub use properties::DrawingFieldId;
 pub(super) use properties::{
     PROPERTY_CONTROL_PORTION, PROPERTY_LABEL_COLUMN, PROPERTY_LABEL_WIDTH, PROPERTY_ROW_GAP,
@@ -614,11 +622,8 @@ pub fn view_panel<'a>(kind: PanelKind, ctx: &'a PanelContext) -> Element<'a, Pan
         PanelKind::NetClasses if ctx.net_classes.board.is_some() => board_net_classes::view(ctx),
         PanelKind::NetClasses => net_class_panel::view_panel(ctx),
         PanelKind::Variants => view_stub(ids::PANELS_KIND_VARIANTS, ids::PANELS_STUB_VARIANTS, ctx),
-        PanelKind::OutputJobs => view_stub(
-            ids::PANELS_KIND_OUTPUT_JOBS,
-            ids::PANELS_STUB_OUTPUT_JOBS,
-            ctx,
-        ),
+        // Opens as the Export Job document tab (mockup row 114); never docked.
+        PanelKind::OutputJobs => iced::widget::Space::new().boxed(),
         PanelKind::ObjectList => return object_list::view(ctx),
         PanelKind::BomStudio => view_stub(
             ids::PANELS_KIND_BOM_STUDIO,

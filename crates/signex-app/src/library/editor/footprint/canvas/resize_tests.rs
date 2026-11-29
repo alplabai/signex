@@ -54,6 +54,7 @@ fn canvas_for<'a>(doc: &'a FootprintDocument, cache: &'a canvas::Cache) -> Footp
         silk_f: &[],
         silk_b: &[],
         generated_silk: &[],
+        layer_graphics: &[],
         zoom_step: 1.1,
         trackpad_pan: false,
         wheel_mode: Default::default(),
@@ -109,7 +110,7 @@ fn growing_the_canvas_refits_a_fitted_footprint() {
         matches!(
             published,
             Some(LibraryMessage::EditorEvent {
-                msg: EditorMsg::Footprint(FootprintEditorMsg::ViewScaleChanged { px_per_mm }),
+                msg: EditorMsg::Footprint(FootprintEditorMsg::ViewScaleChanged { px_per_mm, .. }),
                 ..
             }) if px_per_mm == cstate.scale
         ),
@@ -173,4 +174,91 @@ fn another_footprints_fit_is_not_refitted() {
     let after = cstate.screen_to_world(centre(LARGE));
     assert!((after.0 - world.0).abs() < 1e-3 && (after.1 - world.1).abs() < 1e-3);
     assert_eq!(cstate.scale, scale);
+}
+
+/// #3244: a resize that keeps a zoomed view's centre publishes the shifted
+/// offset on its redraw, so "◂ Back to pad" stays beside its pad with no
+/// cursor move.
+#[test]
+fn a_resize_shift_publishes_the_offset_and_back_to_pad_follows_its_pad() {
+    use crate::library::editor::footprint::state::PadLinkFocus;
+    use crate::library::editor::footprint::updates::apply_footprint_primitive_edit;
+    use crate::library::editor::standalone::pad_link::{link_origin, pad_screen_rect};
+
+    let mut doc = document();
+    let mut fp = signex_library::Footprint::empty("f");
+    fp.pads.push(signex_library::Pad {
+        number: "1".into(),
+        position: [0.0, -1.0],
+        size: [1.0, 0.5],
+        ..signex_library::Pad::default()
+    });
+    fp.pads.push(signex_library::Pad {
+        number: "2".into(),
+        position: [0.0, 1.0],
+        size: [1.0, 0.5],
+        ..signex_library::Pad::default()
+    });
+    doc.state.refresh_pads_from_primitive(&fp);
+    doc.state.mode = crate::library::editor::footprint::state::EditorMode::Sketch;
+    let entity = signex_sketch::id::SketchEntityId::new();
+    doc.state.pads[0].sketch_entity_id = Some(entity);
+    doc.state.selected_sketch = Some(entity);
+    doc.state.pad_link = Some(PadLinkFocus {
+        pad_idx: 0,
+        entity,
+        is_instance: false,
+    });
+
+    let cache = canvas::Cache::new();
+    let mut cstate = {
+        let fpc = canvas_for(&doc, &cache);
+        let mut cstate = fitted_at(&fpc, SMALL);
+        cstate.zoom_about(centre(SMALL), 1.5, MIN_SCALE);
+        cstate
+    };
+    doc.state.view_px_per_mm = cstate.scale;
+    doc.state.view_offset_px = [cstate.offset.x, cstate.offset.y];
+
+    let published = {
+        let fpc = canvas_for(&doc, &cache);
+        redraw(&fpc, &mut cstate, LARGE)
+    };
+    let Some(LibraryMessage::EditorEvent {
+        msg: EditorMsg::Footprint(msg @ FootprintEditorMsg::ViewScaleChanged { offset_px, .. }),
+        ..
+    }) = published
+    else {
+        panic!("the shift published no offset: {published:?}");
+    };
+    assert_eq!(offset_px, [cstate.offset.x, cstate.offset.y]);
+    apply_footprint_primitive_edit(&mut doc, msg);
+    assert_eq!(doc.state.view_offset_px, [cstate.offset.x, cstate.offset.y]);
+
+    // The pad as the canvas now draws it, and the link beside it.
+    let pad = doc.state.pads[0].clone();
+    let corners = pad.rotated_corners_mm().map(|c| cstate.world_to_screen(c));
+    let drawn_top = corners.iter().map(|p| p.y).fold(f32::MAX, f32::min);
+    let rect = pad_screen_rect(&doc.state, &pad);
+    assert!((rect.y - drawn_top).abs() < 1e-3, "{rect:?} vs {drawn_top}");
+    let link = link_origin(&doc.state, 0).expect("the link is shown");
+    assert!(
+        link.x > rect.center_x(),
+        "{link:?} is not right of {rect:?}"
+    );
+    assert!(link.y < rect.y, "{link:?} is not above {rect:?}");
+
+    // A second redraw at the same size owes no offset.
+    let fpc = canvas_for(&doc, &cache);
+    let again = redraw(&fpc, &mut cstate, LARGE);
+    assert!(
+        !matches!(
+            again,
+            Some(LibraryMessage::EditorEvent {
+                msg: EditorMsg::Footprint(FootprintEditorMsg::ViewScaleChanged { .. }),
+                ..
+            })
+        ),
+        "{again:?}"
+    );
 }

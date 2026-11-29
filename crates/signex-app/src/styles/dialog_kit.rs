@@ -41,6 +41,11 @@ pub enum DialogButtonKind {
     /// later"), its label drawn in the accent text, as every mockup's
     /// `.btn.ghost`.
     Ghost,
+    /// A quiet action that is neither the call to action nor destructive
+    /// ("Reload saved version", mockup row 130): no fill or visible border
+    /// at rest, the secondary ink, a hover fill; every mockup's
+    /// `.btn.quiet`.
+    Quiet,
     /// A text action in the accent ink with no fill or border at rest, nor
     /// when it has no action ("Clear all colors", mockup row 71).
     Link,
@@ -399,6 +404,7 @@ mod tests {
                 DialogButtonKind::DangerSolid,
                 DialogButtonKind::Accent,
                 DialogButtonKind::Ghost,
+                DialogButtonKind::Quiet,
                 DialogButtonKind::Link,
                 DialogButtonKind::Cancel,
             ] {
@@ -451,6 +457,7 @@ mod tests {
             DialogButtonKind::DangerSolid,
             DialogButtonKind::Accent,
             DialogButtonKind::Ghost,
+            DialogButtonKind::Quiet,
             DialogButtonKind::Link,
         ] {
             assert_eq!(kind.resolved(), kind);
@@ -543,6 +550,7 @@ mod tests {
             DialogButtonKind::DangerSolid,
             DialogButtonKind::Accent,
             DialogButtonKind::Ghost,
+            DialogButtonKind::Quiet,
             DialogButtonKind::Cancel,
         ];
         let buttons: Element<'_, ()> = row(roles
@@ -587,6 +595,7 @@ mod tests {
                     DialogButtonKind::DangerSolid,
                     DialogButtonKind::Accent,
                     DialogButtonKind::Ghost,
+                    DialogButtonKind::Quiet,
                     DialogButtonKind::Link,
                     DialogButtonKind::Cancel,
                 ] {

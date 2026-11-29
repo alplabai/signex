@@ -206,38 +206,10 @@ pub(super) fn draw_pad(
                 .with_color(outline_color),
         );
 
-        // v0.23 — Pad hole. Through-hole / NPT pads carry a positive
-        // `drill_diameter_mm`; render it as a black "punched" disc on
-        // top of the copper. Rotation-invariant, but it rides inside
-        // the transform so it stays centred on the copper.
-        if let Some(d_mm) = pad.drill_diameter_mm.filter(|d| *d > 1e-6) {
-            let drill_r = (d_mm * 0.5) as f32 * cstate.scale;
-            let hole_path = Path::new(|b| {
-                let segments = 24;
-                for i in 0..=segments {
-                    let t = i as f32 / segments as f32 * std::f32::consts::TAU;
-                    let x = centre.x + drill_r * t.cos();
-                    let y = centre.y + drill_r * t.sin();
-                    if i == 0 {
-                        b.move_to(Point::new(x, y));
-                    } else {
-                        b.line_to(Point::new(x, y));
-                    }
-                }
-                b.close();
-            });
-            inner.fill(&hole_path, Color::BLACK);
-            inner.stroke(
-                &hole_path,
-                Stroke::default()
-                    .with_width(0.8)
-                    .with_color(if is_selected {
-                        Color::WHITE
-                    } else {
-                        Color::from_rgba(0.0, 0.0, 0.0, 0.85)
-                    }),
-            );
-        }
+        // Through-hole / NPT pads carry a positive `drill_diameter_mm`:
+        // a round drill or a slot, drawn as a black "punched" opening on
+        // top of the copper, inside the transform so it rides the pad.
+        super::pad_hole::draw_pad_hole(inner, pad, cstate.scale, is_selected);
     });
 }
 

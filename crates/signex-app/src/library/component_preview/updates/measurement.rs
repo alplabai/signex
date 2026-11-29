@@ -1,5 +1,5 @@
-//! Measurement edits of a Component Preview row: a number field, an SI
-//! prefix picker and a unit, stored as the canonical `{base, unit token}`.
+//! Measurement edits of a Component Preview row: a number field and its
+//! unit menu (prefix and unit), stored as the canonical `{base, unit token}`.
 //!
 //! The unit comes from the class template's slot where one fixes it,
 //! otherwise from the row (custom parameters pick theirs). A typed value
@@ -16,9 +16,9 @@ use signex_library::{
 };
 use signex_types::quantity::{MantissaError, SiPrefix, Unit, parse_mantissa};
 
-use crate::library::prefix_picker::effective_prefix;
+use crate::library::prefix_choice::effective_prefix;
 use crate::library::state::{RowEditor, RowEditorMut};
-use crate::library::unit_picker::unit_change_note;
+use crate::library::unit_choice::unit_change_note;
 
 /// The measurement slot with a known unit behind `name`'s pending edit.
 pub(super) fn measurement_slot(state: RowEditor<'_>, name: &str) -> Option<ParamSlot> {
@@ -141,6 +141,7 @@ pub(super) fn pick_prefix(
     prefix: SiPrefix,
     slot: Option<ParamSlot>,
 ) {
+    state.gui.params_unit_menu = None;
     if let Some(slot) = slot {
         state.gui.params_slot.insert(name.clone(), slot);
     }
@@ -182,6 +183,7 @@ pub(super) fn pick_prefix(
 /// number as shown and its prefix, so 4.7 k stays 4.7 k in the new unit.
 /// Picking the unit the row already has changes nothing.
 pub(super) fn pick_unit(state: &mut RowEditorMut<'_>, name: String, unit: String) {
+    state.gui.params_unit_menu = None;
     let Some(new_unit) = Unit::from_alias(unit.trim()) else {
         return;
     };

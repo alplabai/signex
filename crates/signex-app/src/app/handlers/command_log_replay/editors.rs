@@ -14,6 +14,7 @@ use super::scope::EditFamily;
 use crate::app::command::CommandOutcome;
 use crate::app::{FootprintDocument, Message, Signex, SymbolDocument};
 use crate::library::editor::footprint::EditorPad;
+use crate::library::editor::move_by::MoveByEvent;
 use crate::library::editor::symbol::SymbolSelection;
 use crate::library::messages::{FootprintEditorMsg, PrimitiveEdit, SymbolEditorMsg};
 
@@ -209,6 +210,8 @@ fn symbol_edit(msg: &SymbolEditorMsg) -> Option<(&'static str, EditFamily, bool)
     Some(match msg {
         M::DeleteSelected => ("delete_selection", EditFamily::Other, true),
         M::RotateSelected { .. } => ("rotate_selection", EditFamily::Other, true),
+        M::FlipSelected => ("mirror_x", EditFamily::Other, true),
+        M::MoveBy(MoveByEvent::Confirmed) => ("move_selection", EditFamily::Move, true),
         M::AlignSelectedToGrid => ("move_selection", EditFamily::Move, true),
         M::DragCommit => ("move_selection", EditFamily::Move, true),
         M::MoveAll { .. } => ("move_selection", EditFamily::Move, false),
@@ -281,6 +284,19 @@ impl Signex {
                 x,
                 y,
             }));
+        }
+        // A Move Selection By replays as the dialog typed and confirmed.
+        if let (SymbolEditorMsg::MoveBy(MoveByEvent::Confirmed), Some(modal)) =
+            (msg, editor.gui.move_by.as_ref())
+        {
+            messages.extend(
+                [
+                    SymbolEditorMsg::MoveByOpen,
+                    SymbolEditorMsg::MoveBy(MoveByEvent::XEdited(modal.dx_buf.clone())),
+                    SymbolEditorMsg::MoveBy(MoveByEvent::YEdited(modal.dy_buf.clone())),
+                ]
+                .map(PrimitiveEdit::Symbol),
+            );
         }
         messages.push(PrimitiveEdit::Symbol(msg.clone()));
         Some(EditorEditProbe {

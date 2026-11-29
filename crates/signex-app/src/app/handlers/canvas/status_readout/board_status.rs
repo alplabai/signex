@@ -117,13 +117,23 @@ impl Signex {
             BoardPopoverKind::Layer | BoardPopoverKind::ActiveLayer => {
                 BoardPopoverModel::Layer(self.layer_list(&path, board))
             }
-            BoardPopoverKind::Grid => BoardPopoverModel::Grid(GridChoice {
-                current_mm: self.status_grid(window).size_mm,
-                custom: popover.custom_grid.clone(),
-                refused: popover.custom_refused,
-                snap: self.ui_state.snap_enabled,
-                cycle_key: keymap.shortcut_label_for_id(NEXT_GRID),
-            }),
+            BoardPopoverKind::Grid => {
+                let grid = self.status_grid(window);
+                let view = self.pcb_layer_view(&path);
+                BoardPopoverModel::Grid(GridChoice {
+                    current_mm: grid.size_mm,
+                    custom: popover.custom_grid.clone(),
+                    refused: popover.custom_refused,
+                    snap: self.ui_state.snap_enabled,
+                    cycle_key: keymap.shortcut_label_for_id(NEXT_GRID),
+                    visible: grid.visible,
+                    // The board's own layer colour, as the layer strip shows.
+                    track: crate::pcb_canvas::layer_style::painted_layer_colour(
+                        &view.paint_of(board),
+                        view.active(),
+                    ),
+                })
+            }
             BoardPopoverKind::Unrouted => {
                 BoardPopoverModel::Unrouted(self.unrouted_list(&path, board))
             }

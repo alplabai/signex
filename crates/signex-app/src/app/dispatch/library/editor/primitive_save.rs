@@ -16,7 +16,9 @@ use super::cascade;
 use super::container_save::ContainerWrite;
 use super::primitive_write::{PrimitiveWrite, Snapshot};
 use super::*;
-use crate::persist::{PrimitiveSaveDone, PrimitiveWritten, SaveAsOrigin, WrittenContainer};
+use crate::persist::{
+    PrimitiveSaveDone, PrimitiveSaveOutcome, PrimitiveWritten, SaveAsOrigin, WrittenContainer,
+};
 
 /// How a finished primitive write brings the library caches and open
 /// previews up to date.
@@ -92,7 +94,7 @@ impl Signex {
             }
             return Ok(Task::none());
         }
-        self.begin_primitive_save(path, ContainerWrite::Merge, None, cause)
+        self.begin_primitive_save(path, ContainerWrite::Merge, None, cause, false)
     }
 
     /// Save As: write the editor's container to `path` whole, replacing
@@ -115,18 +117,22 @@ impl Signex {
             ContainerWrite::Replace,
             Some(origin),
             SaveCause::Explicit,
+            false,
         )
     }
 
-    fn begin_primitive_save(
+    /// `overwrite_their_changes`: the conflict card's Overwrite (#3197).
+    pub(super) fn begin_primitive_save(
         &mut self,
         path: &std::path::Path,
         mode: ContainerWrite,
         save_as: Option<SaveAsOrigin>,
         cause: SaveCause,
+        overwrite_their_changes: bool,
     ) -> anyhow::Result<Task<Message>> {
         let (mut write, generation, guard) = self.prepare_primitive_save(path, mode, cause)?;
         write.origin = save_as.as_ref().map(|origin| origin.from.clone());
+        write.overwrite_their_changes = overwrite_their_changes;
         let target = path.to_path_buf();
         Ok(Task::perform(
             async move {
@@ -203,7 +209,13 @@ impl Signex {
             let _in_flight = guard;
             write.run_within(limit)
         };
-        let failure = result.as_ref().err().cloned();
+        let failure = match &result {
+            Err(reason) => Some(reason.clone()),
+            Ok(PrimitiveSaveOutcome::SamePrimitiveChanged(conflict)) => {
+                Some(super::primitive_conflict::refusal(path, conflict))
+            }
+            Ok(PrimitiveSaveOutcome::Written(_)) => None,
+        };
         // This save covers whatever a follow-up would have written, and an
         // unrun follow-up task would leave the path marked as saving.
         self.document_state.document_saves.discard_follow_up(path);
@@ -285,6 +297,7 @@ impl Signex {
             turn,
             others,
             origin: None,
+            overwrite_their_changes: false,
         };
         let guard = self
             .document_state
@@ -395,7 +408,7 @@ impl Signex {
     /// Failed card. Either way a queued follow-up save then starts.
     pub(crate) fn handle_primitive_saved(&mut self, done: PrimitiveSaveDone) -> Task<Message> {
         let path = done.path.clone();
-        let written = done.result.is_ok();
+        let written = matches!(done.result, Ok(PrimitiveSaveOutcome::Written(_)));
         let mut tasks = Vec::new();
         self.settle_primitive_save_state(done, PostSaveRefresh::Background(&mut tasks));
         tasks.push(self.start_follow_up_save(&path));
@@ -431,7 +444,10 @@ impl Signex {
             result,
         } = done;
         match result {
-            Ok(written) => {
+            Ok(PrimitiveSaveOutcome::SamePrimitiveChanged(conflict)) => {
+                self.stop_primitive_save_for_conflict(&path, generation, save_as, conflict);
+            }
+            Ok(PrimitiveSaveOutcome::Written(written)) => {
                 let docs = &mut self.document_state;
                 docs.document_saves.clear_failure(&path);
                 // The repair is on disk now: the draft takes edits again.
@@ -448,7 +464,7 @@ impl Signex {
                 {
                     docs.document_saves.clear_failure(from);
                 }
-                self.finish_primitive_save(&path, generation, written, save_as.is_some(), refresh);
+                self.finish_primitive_save(&path, generation, *written, save_as.is_some(), refresh);
             }
             Err(reason) => self.fail_primitive_save(&path, generation, save_as, reason),
         }
@@ -811,7 +827,7 @@ impl Signex {
     }
 
     /// The draft at `path` has no state known to match disk.
-    fn forget_draft_save_point(&mut self, path: &std::path::Path) {
+    pub(super) fn forget_draft_save_point(&mut self, path: &std::path::Path) {
         let document = &mut self.document_state;
         if let Some(editor) = document.symbol_editors.get_mut(path) {
             editor.draft.history.forget();
@@ -854,7 +870,7 @@ impl Signex {
     /// where the unsaved draft now is and the reason to report. When `from`
     /// was reopened while the write ran, the draft stays at `to`: moving it
     /// back would overwrite that editor and leave two tabs on one file.
-    fn roll_back_save_as(
+    pub(super) fn roll_back_save_as(
         &mut self,
         to: &std::path::Path,
         origin: SaveAsOrigin,

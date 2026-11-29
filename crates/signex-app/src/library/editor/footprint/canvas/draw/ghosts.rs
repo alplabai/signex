@@ -1,5 +1,5 @@
 //! Placement-tool cursor ghosts — the PlacePad pre-placement preview
-//! (shape-aware outline + drill) and the PlaceVia disc. Drawn above
+//! (shape-aware outline + round or slotted drill) and the PlaceVia disc. Drawn above
 //! the footprint content, below the sketch overlays. Extracted
 //! verbatim from `Program::draw`.
 
@@ -190,11 +190,16 @@ impl FootprintCanvas<'_> {
                             a: 0.95,
                         }
                     };
-                    frame.fill(&Path::circle(centre, r_px), hole_color);
-                    frame.stroke(
-                        &Path::circle(centre, r_px),
-                        Stroke::default().with_width(0.75).with_color(ghost_stroke),
-                    );
+                    // Round or slotted, as the placed pad draws it (#2895).
+                    let hole = super::pad_hole::Hole::of_next_pad(defaults);
+                    if let Some(points) = hole.outline_px(cstate.scale, centre) {
+                        let hole_path = super::pad_hole::hole_path(&points);
+                        frame.fill(&hole_path, hole_color);
+                        frame.stroke(
+                            &hole_path,
+                            Stroke::default().with_width(0.75).with_color(ghost_stroke),
+                        );
+                    }
                 }
             }
         }

@@ -15,8 +15,8 @@ use super::preview_view::{GestureInput, PreviewGesture, PreviewView};
 use crate::canvas::{Camera, WheelMode};
 use crate::library::editor::footprint::canvas::{
     BACKDROP_BG, BACKDROP_GRID, BackdropLook, FIT_PAD, FootprintCanvasState, PreviewFootprint,
-    draw_back_layers, draw_backdrop, draw_courtyard, draw_fab, draw_origin, draw_pad_bodies,
-    draw_pad_numbers, draw_silk, graphite_look_for,
+    draw_back_layers, draw_backdrop, draw_courtyard, draw_fab, draw_layer_graphics, draw_origin,
+    draw_pad_bodies, draw_pad_numbers, draw_silk, graphite_look_for,
 };
 use crate::library::editor::footprint::layers::LayerPalette;
 use crate::library::editor::footprint::state::SnapOptions;
@@ -297,6 +297,7 @@ impl FootprintPreview<'_> {
                 grid: BACKDROP_GRID,
                 sketch: false,
                 snap: &snap,
+                grids: &[],
                 grid_origin: None,
             };
             draw_backdrop(frame, &camera, area, look);
@@ -308,6 +309,13 @@ impl FootprintPreview<'_> {
             if let Some((_, palette)) = self.graphite {
                 layers.palette = palette;
             }
+            draw_layer_graphics(
+                frame,
+                &camera,
+                self.model.layer_graphics(),
+                Default::default(),
+                layers.palette,
+            );
             draw_back_layers(
                 frame,
                 &camera,

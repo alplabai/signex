@@ -24,6 +24,7 @@ use crate::layer_label::layer_id;
 use crate::open_ends::warn_open_profiles;
 use crate::profile::TraceError;
 use crate::traced_loops::TracedLoops;
+use crate::warning::{BakeWarning, ProfileAttr};
 
 /// Bake every PourAttr-tagged closed profile into `out`.
 pub fn bake_pours(
@@ -31,7 +32,7 @@ pub fn bake_pours(
     solve: &FullSolveOutput,
     params_canonical: &HashMap<String, f64>,
     out: &mut Vec<FpPour>,
-    warnings: &mut Vec<String>,
+    warnings: &mut Vec<BakeWarning>,
 ) -> Result<(), SketchError> {
     let ctx = build_ctx(sketch, params_canonical);
     let mut open = false;
@@ -48,10 +49,10 @@ pub fn bake_pours(
             entity.kind,
             EntityKind::Line { .. } | EntityKind::Arc { .. }
         ) {
-            warnings.push(format!(
-                "entity {}: PourAttr requires a Line or Arc seed (Circle seeds are not supported); skipping",
-                entity.id
-            ));
+            warnings.push(BakeWarning::SeedNotAnEdge {
+                entity: entity.id,
+                attr: ProfileAttr::Pour,
+            });
             continue;
         }
         let attribute = format!("{attr:?}");
@@ -66,17 +67,18 @@ pub fn bake_pours(
                 continue;
             }
             Err(TraceError::Branching) => {
-                warnings.push(format!(
-                    "entity {}: PourAttr profile branches at a vertex; skipping",
-                    entity.id
-                ));
+                warnings.push(BakeWarning::ProfileBranches {
+                    entity: entity.id,
+                    attr: ProfileAttr::Pour,
+                });
                 continue;
             }
-            Err(other) => {
-                warnings.push(format!(
-                    "entity {}: PourAttr trace failed ({other:?}); skipping",
-                    entity.id
-                ));
+            Err(error) => {
+                warnings.push(BakeWarning::TraceFailed {
+                    entity: entity.id,
+                    attr: ProfileAttr::Pour,
+                    error,
+                });
                 continue;
             }
         };
@@ -84,29 +86,26 @@ pub fn bake_pours(
         let clearance = match opt_eval_mm(&attr.clearance_expr, &ctx) {
             Ok(v) => v.unwrap_or(0.0),
             Err(e) => {
-                warnings.push(format!(
-                    "entity {}: PourAttr.clearance_expr failed to evaluate ({e}); pour skipped",
-                    entity.id
-                ));
+                warnings.push(BakeWarning::PourClearanceFailed {
+                    entity: entity.id,
+                    detail: e,
+                });
                 continue;
             }
         };
         let min_thickness = match opt_eval_mm(&attr.min_thickness_expr, &ctx) {
             Ok(v) => v.unwrap_or(0.0),
             Err(e) => {
-                warnings.push(format!(
-                    "entity {}: PourAttr.min_thickness_expr failed to evaluate ({e}); pour skipped",
-                    entity.id
-                ));
+                warnings.push(BakeWarning::PourMinThicknessFailed {
+                    entity: entity.id,
+                    detail: e,
+                });
                 continue;
             }
         };
 
         let Some(vertices) = shaped(vertices, attr) else {
-            warnings.push(format!(
-                "entity {}: PourAttr corners cannot be shaped at this size; pour skipped",
-                entity.id
-            ));
+            warnings.push(BakeWarning::PourCornersUnshapeable { entity: entity.id });
             continue;
         };
         out.push(FpPour {
@@ -121,7 +120,13 @@ pub fn bake_pours(
         });
     }
     if open {
-        warn_open_profiles(sketch, solve, "Pour", |e| e.pour.is_some(), warnings);
+        warn_open_profiles(
+            sketch,
+            solve,
+            ProfileAttr::Pour,
+            |e| e.pour.is_some(),
+            warnings,
+        );
     }
     Ok(())
 }
@@ -379,7 +384,7 @@ mod tests {
         assert!(
             warnings
                 .iter()
-                .any(|w| w.contains("clearance_expr") && w.contains("skipped")),
+                .any(|w| matches!(w, BakeWarning::PourClearanceFailed { .. })),
             "{warnings:?}"
         );
     }

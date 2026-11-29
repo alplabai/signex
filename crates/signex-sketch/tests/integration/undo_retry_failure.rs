@@ -18,6 +18,7 @@ fn constraint(kind: ConstraintKind) -> Constraint {
     Constraint {
         id: ConstraintId::new(),
         kind,
+        suppressed: false,
     }
 }
 

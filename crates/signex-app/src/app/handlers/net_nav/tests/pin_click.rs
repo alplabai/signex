@@ -38,6 +38,7 @@ fn part_sheet_wired(hide_pin_2: bool, wired: bool) -> (SchematicSheet, uuid::Uui
             width: 0.254,
             fill: FillType::None,
         },
+        authored_fill: None,
     }];
     let template = lib.pins[0].clone();
     let pin = |number: &str, x: f64, rotation: f64, visible: bool| {
@@ -354,6 +355,7 @@ fn stock_r_sheet() -> (SchematicSheet, uuid::Uuid) {
             width: 0.254,
             fill: FillType::None,
         },
+        authored_fill: None,
     }];
     for (lp, (y, rotation)) in lib.pins.iter_mut().zip([(3.81, 270.0), (-3.81, 90.0)]) {
         lp.pin.position = Point::new(0.0, y);
@@ -424,4 +426,43 @@ fn the_clicked_pin_is_highlighted_on_the_canvas_until_the_selection_changes() {
     assert_eq!((line.inner.x, line.inner.y), (52.5, 50.0));
     click(&mut p, 10.0, 10.0);
     assert_eq!(p.app.interaction_state.active_canvas().focused_pin, None);
+}
+
+/// The status bar texts of the main window, without the bidi isolates.
+fn status_texts(p: &Project) -> Vec<String> {
+    let window = p
+        .app
+        .ui_state
+        .main_window_id
+        .unwrap_or_else(iced::window::Id::unique);
+    crate::layout_probe::lay_out_texts(p.app.view_status_bar(window), iced::Size::new(1440.0, 28.0))
+        .into_iter()
+        .map(|t| t.text.replace(['\u{2068}', '\u{2069}'], ""))
+        .collect()
+}
+
+/// #2998, mockup row 50: while a click has picked a pin of the selected
+/// part, the status bar's selection names that pin; a body click, or any
+/// other selection, drops it.
+#[test]
+fn the_status_bar_names_the_picked_pin_until_the_selection_changes() {
+    let (mut p, _) = project_with_part(false);
+    click(&mut p, 54.9, 50.0);
+    let texts = status_texts(&p);
+    assert!(
+        texts.iter().any(|t| t == "Sel: 1 component · pin 2"),
+        "{texts:#?}"
+    );
+    click(&mut p, 50.0, 50.0);
+    let texts = status_texts(&p);
+    assert!(texts.iter().any(|t| t == "Sel: 1 component"), "{texts:#?}");
+    assert!(!texts.iter().any(|t| t.contains("· pin")), "{texts:#?}");
+    click(&mut p, 45.1, 50.0);
+    assert!(
+        status_texts(&p)
+            .iter()
+            .any(|t| t == "Sel: 1 component · pin 1")
+    );
+    click(&mut p, 10.0, 10.0);
+    assert!(!status_texts(&p).iter().any(|t| t.contains("Sel:")));
 }

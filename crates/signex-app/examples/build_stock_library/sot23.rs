@@ -7,6 +7,8 @@
 //! (the drawing's maximum). The courtyard holds the larger of body and
 //! land plus 0.25 per side, the rule the chip lands follow.
 //!
+//! Not verified against JEDEC TO-236; held for a drawing check (#2479).
+//!
 //! Pin 1 is bottom left, pin 2 bottom right, pin 3 top centre (y up), the
 //! pinout of the stock bipolar (B, E, C) and MOSFET (G, S, D) symbols.
 
@@ -16,6 +18,7 @@ use signex_sketch::attr::{PadShape, PadSide};
 use signex_sketch::plane::{Plane, PlaneKind};
 
 use super::ids::StockIds;
+use super::land::round_up_tenth;
 use super::{next_id, smd_pad, stock_timestamp};
 
 const PITCH: f64 = 0.95;
@@ -88,9 +91,4 @@ pub fn build(ids: &StockIds) -> Footprint {
 
     fp.sketch = Some(sketch);
     fp
-}
-
-/// Round a half extent up so the full extent is a whole 0.1 mm.
-fn round_up_tenth(half: f64) -> f64 {
-    ((2.0 * half * 10.0 - 1e-6).ceil() / 10.0) / 2.0
 }

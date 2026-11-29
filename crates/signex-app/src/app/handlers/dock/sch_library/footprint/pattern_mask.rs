@@ -120,6 +120,7 @@ mod tests {
                 depopulation: None,
             },
             numbering: NumberingScheme::default(),
+            suppressed_pads: Default::default(),
         };
         let array_id = array.id;
         sketch.arrays.push(array);
@@ -229,5 +230,61 @@ mod tests {
         assert_eq!(suppressed(&app, &path, array_id), vec![(1, 3)]);
         app.fp_editor_set_array_number_mask(array_id, String::new());
         assert!(suppressed(&app, &path, array_id).is_empty());
+    }
+
+    /// Mockup row 221: a suppressed-instance chip restores its instance, as
+    /// one undo step.
+    #[test]
+    fn a_suppressed_chip_restores_its_instance() {
+        use crate::panels::PanelMsg;
+        let path = PathBuf::from("suppressed-chip.snxfpt");
+        let (mut app, array_id) = app_on_a_grid(&path);
+        app.fp_editor_set_array_number_mask(array_id, "4,5".into());
+        assert_eq!(suppressed(&app, &path, array_id), vec![(1, 1), (0, 2)]);
+        let undo_before = app.document_state.footprint_editors[&path]
+            .history
+            .undo_len();
+        let chip = PanelMsg::FpEditorToggleArrayInstance {
+            array_id,
+            i: 1,
+            j: 1,
+            value: true,
+        };
+        assert!(app.handle_dock_sch_library_message(&chip).is_some());
+        assert_eq!(suppressed(&app, &path, array_id), vec![(0, 2)]);
+        let editor = &app.document_state.footprint_editors[&path];
+        assert_eq!(editor.history.undo_len(), undo_before + 1);
+    }
+
+    /// Mockup row 221: Close up renumbers the kept pads one after another,
+    /// Skip leaves the gap, each choice one undo step.
+    #[test]
+    fn the_suppressed_pads_choice_numbers_the_kept_pads() {
+        use crate::panels::PanelMsg;
+        use signex_sketch::array::SuppressedPads;
+        let path = PathBuf::from("suppressed-pads-choice.snxfpt");
+        let (mut app, array_id) = app_on_a_grid(&path);
+        app.fp_editor_set_array_number_mask(array_id, "4,5".into());
+        let numbers = |app: &Signex| -> Vec<String> {
+            let editor = &app.document_state.footprint_editors[&path];
+            let mut numbers: Vec<String> = editor
+                .primitive()
+                .pads
+                .iter()
+                .map(|p| p.number.clone())
+                .collect();
+            numbers.sort_by_key(|n| n.parse::<u32>().unwrap_or(u32::MAX));
+            numbers
+        };
+        assert_eq!(numbers(&app), ["1", "2", "3", "6", "7", "8"], "the gap");
+        let pick = |mode| PanelMsg::FpEditorSetArraySuppressedPads { array_id, mode };
+        assert!(
+            app.handle_dock_sch_library_message(&pick(SuppressedPads::CloseUp))
+                .is_some()
+        );
+        assert_eq!(numbers(&app), ["1", "2", "3", "4", "5", "6"], "closed up");
+        let editor = app.document_state.footprint_editors.get_mut(&path).unwrap();
+        assert!(editor.undo(), "one undo step");
+        assert_eq!(numbers(&app), ["1", "2", "3", "6", "7", "8"]);
     }
 }

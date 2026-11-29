@@ -4,11 +4,11 @@
 
 use super::super::*;
 
-/// Main's wire, dimension and paused annotation tool before a window's
-/// handler ran.
+/// Main's wire, held dimension or curve points and paused annotation tool
+/// before a window's handler ran.
 pub(super) struct MainCanvasWork {
     has_wire: bool,
-    has_dimension: bool,
+    has_held_points: bool,
     has_annotation_pause: bool,
 }
 
@@ -17,7 +17,7 @@ impl Signex {
         let state = &self.interaction_state;
         MainCanvasWork {
             has_wire: state.wire_drawing && state.wire_window.is_none(),
-            has_dimension: state.dimension_points_window() == Some(None),
+            has_held_points: state.held_points_window() == Some(None),
             has_annotation_pause: state.paused_annotation_window() == Some(None),
         }
     }
@@ -30,7 +30,7 @@ impl Signex {
             self.interaction_state.canvas.wire_preview.clear();
             self.interaction_state.canvas.drawing_mode = false;
         }
-        if before.has_dimension && !after.has_dimension {
+        if before.has_held_points && !after.has_held_points {
             self.drop_dimension_form_draft();
             self.sync_annotation_draft();
             self.interaction_state.canvas.clear_overlay_cache();

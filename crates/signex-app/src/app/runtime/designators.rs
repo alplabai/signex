@@ -113,11 +113,12 @@ impl Signex {
             .collect();
         for path in panes {
             let designators = self.designators_for_path(&path);
-            if let Some(canvas) = self.interaction_state.tile_panes.schematic.get_mut(&path)
-                && canvas.designators != designators
-            {
-                canvas.designators = designators;
-                canvas.clear_content_cache();
+            // Every pane on the sheet (#3251).
+            for canvas in self.interaction_state.tile_panes.schematic.all_mut(&path) {
+                if canvas.designators != designators {
+                    canvas.designators = designators.clone();
+                    canvas.clear_content_cache();
+                }
             }
         }
     }

@@ -35,8 +35,9 @@ pub const MODEL_DEFLATE_LEVEL: u32 = 6;
 /// Width of the wrapped base64 lines in `data`.
 const MODEL_DATA_WIDTH: usize = 76;
 
-/// Largest raw model a file may declare or inflate to.
-const MAX_MODEL_BYTES: u64 = 256 * 1024 * 1024;
+/// Largest raw model a file may declare or inflate to, and the largest STEP
+/// file the footprint editor attaches.
+pub const MAX_MODEL_BYTES: u64 = 256 * 1024 * 1024;
 
 /// Stands in for each `data` value until the literal block is spliced in.
 const MODEL_DATA_PLACEHOLDER_PREFIX: &str = "__SIGNEX_MODEL_DATA_a1b2c3d4_";
@@ -140,6 +141,52 @@ impl EmbeddedModel {
         }
         Ok(raw)
     }
+}
+
+/// The raw bytes a `data` value inflates to, white space ignored. Their
+/// SHA-256 is what `library check` compares with the entry's `hash`; the
+/// diff text (`textconv.rs`) shows it. Stricter than a plain read: a stream
+/// cut short, bytes after its end, or a model past [`MAX_MODEL_BYTES`] is a
+/// fault, so no change to the data can read as the same model.
+pub(super) fn inflate_data(data: &str) -> Result<Vec<u8>, ModelFault> {
+    use flate2::{Decompress, FlushDecompress, Status};
+    let text: Vec<u8> = data.bytes().filter(|b| !b.is_ascii_whitespace()).collect();
+    let deflated = BASE64
+        .decode(&text)
+        .map_err(|e| ModelFault::Base64(e.to_string()))?;
+    let fault = |why: &str| ModelFault::Inflate(why.to_owned());
+    let mut inflater = Decompress::new(false);
+    let mut raw: Vec<u8> = Vec::new();
+    loop {
+        if raw.len() as u64 > MAX_MODEL_BYTES {
+            return Err(fault("it inflates past the model size limit"));
+        }
+        raw.reserve(64 * 1024);
+        let consumed = usize::try_from(inflater.total_in()).unwrap_or(usize::MAX);
+        let rest = deflated.get(consumed..).unwrap_or_default();
+        let (in_before, out_before) = (inflater.total_in(), inflater.total_out());
+        let status = inflater
+            .decompress_vec(rest, &mut raw, FlushDecompress::Finish)
+            .map_err(|e| ModelFault::Inflate(e.to_string()))?;
+        let progressed = inflater.total_in() != in_before || inflater.total_out() != out_before;
+        let output_full = raw.len() == raw.capacity();
+        match status {
+            Status::StreamEnd => break,
+            // A full output buffer asks for more room (zlib reports that as a
+            // buffer error too); only no progress with room left is a cut.
+            Status::Ok | Status::BufError if progressed || output_full => {}
+            Status::Ok | Status::BufError => {
+                return Err(fault("the data ends before the model does"));
+            }
+        }
+    }
+    if inflater.total_in() != deflated.len() as u64 {
+        return Err(fault("there are bytes after the end of the model"));
+    }
+    if raw.len() as u64 > MAX_MODEL_BYTES {
+        return Err(fault("it inflates past the model size limit"));
+    }
+    Ok(raw)
 }
 
 /// `base64` wrapped at [`MODEL_DATA_WIDTH`], each line ended.

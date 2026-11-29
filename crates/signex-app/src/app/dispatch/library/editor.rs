@@ -16,6 +16,9 @@ mod container_save;
 mod footprint_preset_tests;
 #[cfg(test)]
 mod nested_owner_tests;
+mod primitive_conflict;
+#[cfg(test)]
+mod primitive_conflict_tests;
 mod primitive_save;
 #[cfg(test)]
 mod primitive_save_fold_tests;
@@ -49,6 +52,47 @@ impl Signex {
     /// does, plus the shared error card so it is impossible to miss.
     pub(crate) fn handle_open_primitive(&mut self, path: std::path::PathBuf) -> Task<Message> {
         self.handle_open_primitive_from(path, false)
+    }
+
+    /// Give the Renumber Pads session of the editor at `path` the pins a
+    /// symbol read found, unless the tool has finished or restarted for
+    /// another row since (#3286). A read that died counts as a failure.
+    pub(crate) fn handle_renumber_symbol_read(
+        &mut self,
+        path: &std::path::Path,
+        asked: &(EditorAddress, signex_library::PrimitiveRef),
+        readout: crate::library::shared_resolver::OneShotCell<
+            crate::library::editor::footprint::PinNames,
+        >,
+    ) {
+        let pins = match readout.take() {
+            Some(Some(pins)) => pins,
+            Some(None) => crate::library::editor::footprint::PinNames::failed(),
+            None => return,
+        };
+        let landed = self
+            .document_state
+            .footprint_editors
+            .get_mut(path)
+            .and_then(|editor| {
+                let session = editor.state.renumber.as_mut()?;
+                session.land_pins(asked, pins).then_some(())
+            });
+        if landed.is_some() {
+            self.refresh_panel_ctx();
+        }
+    }
+
+    /// Open a footprint from a Component Preview row and remember the row,
+    /// for the pin names of Renumber Pads (#3286). Runtime only.
+    pub(crate) fn handle_open_footprint_from_row(
+        &mut self,
+        path: std::path::PathBuf,
+        row: EditorAddress,
+    ) -> Task<Message> {
+        let path = self.resolve_held_spelling_now(path);
+        self.library.footprint_origins.insert(path.clone(), row);
+        self.handle_open_primitive(path)
     }
 
     /// [`Self::handle_open_primitive`]; `from_tree` keeps the project tree's
@@ -267,7 +311,14 @@ impl Signex {
         // Symbol-only mutations.
         let replay_probe = self.probe_symbol_edit(&path, &msg);
         if let Some(editor) = self.document_state.symbol_editors.get_mut(&path) {
+            let move_by_was_open = editor.gui.move_by.is_some();
             crate::library::editor::symbol::apply_symbol_primitive_edit(editor, msg);
+            // The Move Selection By dialog opens with its X field focused.
+            let focus = if !move_by_was_open && editor.gui.move_by.is_some() {
+                crate::library::editor::symbol::move_by_modal::focus_x_field()
+            } else {
+                Task::none()
+            };
             // v0.20 — primitive editor edits (designator/size/etc, and
             // critically `placement_paused`) need the panel context
             // rebuilt so the right-dock view reads the new value next
@@ -276,7 +327,7 @@ impl Signex {
             // changes (Pad form vs no Pad form) silently miss.
             self.refresh_panel_ctx();
             self.finish_editor_edit(&path, replay_probe);
-            return Task::none();
+            return focus;
         }
 
         tracing::warn!(
@@ -321,6 +372,13 @@ impl Signex {
         if on_board {
             return self.apply_board_sketch_edit(msg);
         }
+        // The STEP model flow needs the file dialog, a read and the catalog.
+        let msg = match msg {
+            FootprintEditorMsg::StepModel(step) => {
+                return self.handle_footprint_step_model(path, step);
+            }
+            other => other,
+        };
         // v0.26-E — clipboard ops need both `pad_clipboard` and the
         // editor mutable simultaneously, so split-borrow at the call
         // site instead of routing through `apply_footprint_primitive_edit`.
@@ -372,9 +430,20 @@ impl Signex {
 
         // Footprint-only mutations.
         let replay_probe = self.probe_footprint_edit(&path, &msg);
+        let starts_renumber = matches!(
+            &msg,
+            FootprintEditorMsg::Renumber(crate::library::editor::footprint::RenumberMsg::Started)
+        );
         if let Some(editor) = self.document_state.footprint_editors.get_mut(&path) {
             let move_by_was_open = editor.state.move_by_modal.is_some();
             apply_footprint_primitive_edit(editor, msg);
+            // The tool reads the symbol pins once, as it starts: off loaded
+            // library state, else by a read on a worker (#3286).
+            let pins = if starts_renumber {
+                crate::library::renumber_pins::fill_session(editor, &mut self.library)
+            } else {
+                Task::none()
+            };
             // The Move Selection By dialog opens with its X field focused.
             let focus = if !move_by_was_open && editor.state.move_by_modal.is_some() {
                 crate::library::editor::footprint::move_by_modal::focus_x_field()
@@ -388,7 +457,7 @@ impl Signex {
             let redundancy = dispatch_redundancy(editor, &path).map(Message::Library);
             self.refresh_panel_ctx();
             self.finish_editor_edit(&path, replay_probe);
-            return Task::batch([solve, redundancy, focus]);
+            return Task::batch([solve, redundancy, focus, pins]);
         }
 
         // A solve that lands after its tab's editor is gone has nothing to

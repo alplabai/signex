@@ -2195,6 +2195,7 @@ dependencies = [
  "signex-types",
  "thiserror",
  "toml",
+ "ttf-parser",
  "typst",
  "typst-assets",
  "typst-layout",
@@ -2213,6 +2214,7 @@ dependencies = [
  "signex-expr",
  "thiserror",
  "toml",
+ "toml_edit",
  "tracing",
  "uuid",
 ]

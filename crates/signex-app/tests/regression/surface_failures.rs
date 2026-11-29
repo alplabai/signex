@@ -210,9 +210,12 @@ fn write_symbol(path: &Path, name: &str) {
     std::fs::write(path, text).unwrap();
 }
 
-/// A symbol tab for `path` with an editor holding the on-disk content.
+/// A symbol tab for `path` with an editor holding the on-disk content: the
+/// file is read back, so the editor's symbol is the one on disk (same uuid)
+/// and a save merges into it instead of meeting another program's change.
 fn open_symbol_tab(app: &mut Signex, path: &Path) {
-    let file = SymbolFile::from_symbol(Symbol::empty("disk"));
+    let text = std::fs::read_to_string(path).expect("the symbol file is written first");
+    let file = SymbolFile::from_toml_str(&text).expect("parse the symbol file");
     app.document_state.symbol_editors.insert(
         path.to_path_buf(),
         SymbolDocument::new(path.to_path_buf(), file),

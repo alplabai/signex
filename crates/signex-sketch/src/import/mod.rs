@@ -299,6 +299,7 @@ fn level_constraint(line: SketchEntityId, a: (f64, f64), b: (f64, f64)) -> Optio
     Some(Constraint {
         id: ConstraintId::new(),
         kind,
+        suppressed: false,
     })
 }
 

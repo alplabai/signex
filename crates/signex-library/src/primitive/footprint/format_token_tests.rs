@@ -75,6 +75,7 @@ fn fixture() -> Fixture {
             p2: b,
             target: DimTarget::Literal(10.0),
         },
+        suppressed: false,
     });
     let polar = ArrayId::new();
     let linear = ArrayId::new();
@@ -88,6 +89,7 @@ fn fixture() -> Fixture {
             depopulation: None,
         },
         numbering: NumberingScheme::default(),
+        suppressed_pads: Default::default(),
     });
     sketch.arrays.push(Array {
         id: linear,
@@ -99,6 +101,7 @@ fn fixture() -> Fixture {
             depopulation: None,
         },
         numbering: NumberingScheme::default(),
+        suppressed_pads: Default::default(),
     });
     Fixture {
         sketch,

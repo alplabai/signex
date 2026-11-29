@@ -769,6 +769,10 @@ pub struct LibraryState {
     /// tab closes or its board sketch session ends (#2859).
     pub mirror_cards:
         HashMap<PathBuf, crate::library::editor::footprint::sketch_mode::mirror_card::MirrorCard>,
+    /// The library row each footprint editor was last opened from, by the
+    /// `.snxfpt` path (Renumber Pads reads the row's symbol pins, #3286).
+    /// Session only, never saved; an entry goes when its tab closes.
+    pub footprint_origins: HashMap<PathBuf, EditorAddress>,
 }
 
 /// Three mount sources surfaced as collapsible sections inside the
@@ -1107,8 +1111,8 @@ pub use picker_cache::{PickerEntry, PickerRows};
 pub use picker_preview::{PickerSelection, PrimitiveChoice, PrimitiveDrawing};
 pub use picker_target::PrimitivePickerTarget;
 pub use placed_part::{
-    ChangeFilter, ChangeFilters, ChangePreview, ChangeScope, ChangeSession, CompareField,
-    CompareKind, CompareRow, DatasheetChoice, PickerMode, PinMatch, PlacedNow,
+    ChangeFilter, ChangeFilters, ChangePreview, ChangeScope, ChangeSession, ChangeStep,
+    CompareField, CompareKind, CompareRow, DatasheetChoice, PickerMode, PinMatch, PlacedNow,
 };
 pub use preview::*;
 pub use preview_history::{EditScope, RowHistory};

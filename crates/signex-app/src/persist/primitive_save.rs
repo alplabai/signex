@@ -41,6 +41,34 @@ pub struct PrimitiveWritten {
     pub cascaded_elsewhere: Vec<(PathBuf, Vec<RowId>)>,
 }
 
+/// A merge that found another writer had changed or removed a primitive the
+/// editor changed too (#3197). Nothing was written; the File Changed on Disk
+/// card asks. Siblings changed only on disk are not a conflict: they merge.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PrimitiveConflict {
+    /// The conflicting primitives the editor still holds, by name.
+    pub changed: Vec<String>,
+    /// The conflicting primitives the editor deleted, named from what it
+    /// loaded.
+    pub deleted: Vec<String>,
+}
+
+impl PrimitiveConflict {
+    /// Every conflicting primitive, by name, for the card and Messages.
+    pub fn names(&self) -> Vec<String> {
+        self.changed.iter().chain(&self.deleted).cloned().collect()
+    }
+}
+
+/// What a container save did.
+#[derive(Debug, Clone)]
+pub enum PrimitiveSaveOutcome {
+    /// The bytes are on disk. Boxed: the container dwarfs the conflict.
+    Written(Box<PrimitiveWritten>),
+    /// The same primitive changed on disk: nothing was written (#3197).
+    SamePrimitiveChanged(PrimitiveConflict),
+}
+
 /// Where a Save As came from: the old path and tab title, to put back if
 /// the write fails.
 #[derive(Debug, Clone)]
@@ -58,5 +86,5 @@ pub struct PrimitiveSaveDone {
     /// restore) leaves the new one alone.
     pub generation: u64,
     pub save_as: Option<SaveAsOrigin>,
-    pub result: Result<PrimitiveWritten, String>,
+    pub result: Result<PrimitiveSaveOutcome, String>,
 }

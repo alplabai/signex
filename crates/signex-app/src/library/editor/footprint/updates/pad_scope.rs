@@ -73,6 +73,11 @@ pub(crate) fn hold_patterned_pad_edit<'f>(
         before,
         after,
     }));
+    // A remembered answer (the scope switch, mockup row 221) answers it now.
+    if let Some(scope @ (PadScope::ThisPad | PadScope::AllPads)) = editor.state.pad_scope_switch {
+        apply(editor, scope);
+        return None;
+    }
     editor.canvas_cache.clear();
     None
 }
@@ -116,7 +121,10 @@ pub(super) fn apply(editor: &mut FootprintDocument, scope: PadScope) {
 }
 
 /// The pattern instance `pad` is, when it is one other than a source pad.
-fn patterned_instance(editor: &FootprintDocument, pad: &EditorPad) -> Option<InstanceKey> {
+pub(super) fn patterned_instance(
+    editor: &FootprintDocument,
+    pad: &EditorPad,
+) -> Option<InstanceKey> {
     if editor.state.sketch_host() != SketchHost::Footprint {
         return None;
     }
@@ -170,7 +178,10 @@ fn mirrored_attr(entity: &Entity, pad: &EditorPad) -> Option<PadAttr> {
 
 /// Change the sketch as one undo step, solved and baked; a change the
 /// solver rejects is reverted and leaves no step.
-fn record_sketch_step(editor: &mut FootprintDocument, change: impl FnOnce(&mut SketchData)) {
+pub(super) fn record_sketch_step(
+    editor: &mut FootprintDocument,
+    change: impl FnOnce(&mut SketchData),
+) {
     editor.record_edit(None, |editor| {
         let before = editor.primitive().sketch.clone();
         let result = editor.with_parts(|state, fp| {

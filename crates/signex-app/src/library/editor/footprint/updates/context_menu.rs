@@ -121,6 +121,7 @@ fn run_action(
             // `EditorMsg::Footprint(FootprintEditorMsg::FitConsumed)` to clear the
             // request so it doesn''t re-trigger every event.
             editor.state.fit_pending = true;
+            editor.state.sketch_overlay.frame_mm = None;
             editor.state.context_menu = None;
             editor.canvas_cache.clear();
         }
@@ -148,5 +149,11 @@ pub(super) fn selection_message(
             FootprintEditorMsg::ActiveBarSetSketchTool(SketchTool::RectPattern)
         }
         Pick::EditSketch => FootprintEditorMsg::SetMode(EditorMode::Sketch),
+        Pick::EditPadInSketch(pad_idx) => FootprintEditorMsg::PadLink(
+            crate::library::editor::footprint::state::PadLinkMsg::EditInSketchPressed { pad_idx },
+        ),
+        Pick::RenumberPads => {
+            FootprintEditorMsg::Renumber(crate::library::editor::footprint::RenumberMsg::Started)
+        }
     }
 }

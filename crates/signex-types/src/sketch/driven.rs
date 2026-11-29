@@ -45,14 +45,14 @@ impl SketchData {
     }
 
     /// Whether `c` takes part in the solve: every constraint but a driven
-    /// dimension.
+    /// dimension and a suppressed constraint (#2687).
     pub fn is_driving(&self, c: &Constraint) -> bool {
-        c.kind.dim_target().is_none() || !self.driven_dimensions.contains(&c.id)
+        !c.suppressed && (c.kind.dim_target().is_none() || !self.driven_dimensions.contains(&c.id))
     }
 
     /// The constraints the solver drives toward, in sketch order: every
-    /// constraint but the driven dimensions. Every solver walk over the
-    /// constraints reads this one list.
+    /// constraint but the driven dimensions and the suppressed ones. Every
+    /// solver walk over the constraints reads this one list.
     pub fn driving_constraints(&self) -> impl Iterator<Item = &Constraint> {
         self.constraints.iter().filter(move |c| self.is_driving(c))
     }
@@ -76,12 +76,14 @@ mod tests {
                         p2: SketchEntityId::new(),
                         target: DimTarget::Literal(2.0),
                     },
+                    suppressed: false,
                 },
                 Constraint {
                     id: relation,
                     kind: ConstraintKind::Horizontal {
                         line: SketchEntityId::new(),
                     },
+                    suppressed: false,
                 },
             ],
             ..SketchData::default()

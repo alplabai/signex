@@ -193,7 +193,8 @@ macro_rules! expression_walker {
                     }
                 }
             }
-            for Constraint { id, kind } in constraints {
+            // A suppressed constraint still reads its parameters (#2687).
+            for Constraint { id, kind, suppressed: _ } in constraints {
                 let (target, angle) = match kind {
                     ConstraintKind::DistancePtPt { p1: _, p2: _, target }
                     | ConstraintKind::DistancePtLine { point: _, line: _, target }
@@ -225,7 +226,13 @@ macro_rules! expression_walker {
                     ),
                 }
             }
-            for Array { id, kind, numbering } in arrays {
+            for Array {
+                id,
+                kind,
+                numbering,
+                ..
+            } in arrays
+            {
                 let array = *id;
                 match kind {
                     ArrayKind::Linear { source: _, count_expr, dx_expr, dy_expr, depopulation } => {
@@ -358,6 +365,7 @@ macro_rules! expression_walker {
                     copper_offset_x_mm: _,
                     copper_offset_y_mm: _,
                     owned: _,
+                    name: _,
                 }) = pad
                 {
                     let number = number.clone();

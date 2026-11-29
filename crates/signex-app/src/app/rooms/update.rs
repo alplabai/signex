@@ -84,7 +84,7 @@ impl Signex {
         Ok(!patches.is_empty())
     }
 
-    fn say_room_refused(&self, why: String) {
+    pub(super) fn say_room_refused(&self, why: String) {
         let line = t!(self.ui_state.i18n, ids::ROOMS_REFUSED, "why" => why);
         crate::diagnostics::log_warning(line.into_string());
     }
@@ -252,8 +252,9 @@ impl Signex {
         (placed.is_some(), task)
     }
 
-    /// The selected rooms, and the room Place ▸ Room is drawing from its
-    /// first corner to the pointer.
+    /// The selected rooms, the room Place ▸ Room is drawing from its first
+    /// corner to the pointer, and the corner handles of a selected polygon
+    /// room (#2693).
     pub(crate) fn rooms_overlay(&self) -> RoomsOverlay {
         let selected = super::selected_rooms(&self.interaction_state.pcb_selection);
         let drawing = self.own_board_tool().and_then(|session| {
@@ -269,7 +270,13 @@ impl Signex {
                 outline,
             )))
         });
-        RoomsOverlay { selected, drawing }
+        let (reshaped, handles) = self.room_handles_overlay();
+        RoomsOverlay {
+            selected,
+            drawing,
+            reshaped,
+            handles,
+        }
     }
 
     pub(crate) fn handle_create_rooms(&mut self, msg: CreateRoomsMsg) -> Task<Message> {

@@ -8,6 +8,7 @@
 use super::ToolClickCtx;
 use crate::library::editor::footprint::sketch_conflict::mutate_solve_or_revert;
 use crate::library::editor::footprint::sketch_dispatch::report_solve_failure;
+use crate::library::editor::footprint::sketch_warning::{DimensionTool, ToolRefusal};
 use crate::library::editor::footprint::snap::{SketchInference, point_pos};
 use crate::library::editor::footprint::state::{SketchTool, ToolPending};
 use signex_sketch::geom::shapes::{self, PlacedPoint, ShapeParts, ShapeRefusal};
@@ -66,7 +67,7 @@ pub(super) fn try_closing_click(
         (SketchTool::Slot, ToolPending::SlotFirst { .. }) => {
             match super::typed_dimension_input_mm(editor) {
                 Some(super::ToolDimension::Rejected { buffer }) => {
-                    super::reject_tool_dimension(editor, "Slot", "centre distance", &buffer);
+                    super::reject_tool_dimension(editor, DimensionTool::Slot, &buffer);
                     Some(false)
                 }
                 _ => None,
@@ -103,17 +104,11 @@ fn close_slot(
             true
         }
         Err(ShapeRefusal::NoWidth) => {
-            refuse(
-                editor,
-                "Slot: click away from the centre line to set the width.",
-            );
+            refuse(editor, ToolRefusal::SlotNoWidth);
             false
         }
         Err(_) => {
-            refuse(
-                editor,
-                "Slot: the two centres are one point; nothing was created.",
-            );
+            refuse(editor, ToolRefusal::SlotSameCentres);
             editor.state.tool_pending = ToolPending::Idle;
             false
         }
@@ -132,11 +127,11 @@ fn close_polygon(
     let Some(sides) = shapes::parse_side_count(&typed) else {
         refuse(
             editor,
-            &format!(
-                "Polygon: \"{typed}\" is not a side count from {} to {}; nothing was created.",
-                shapes::POLYGON_SIDES_MIN,
-                shapes::POLYGON_SIDES_MAX
-            ),
+            ToolRefusal::PolygonBadSides {
+                value: typed,
+                min: shapes::POLYGON_SIDES_MIN,
+                max: shapes::POLYGON_SIDES_MAX,
+            },
         );
         return false;
     };
@@ -155,10 +150,7 @@ fn close_polygon(
             true
         }
         Err(_) => {
-            refuse(
-                editor,
-                "Polygon: click away from the centre to set the size.",
-            );
+            refuse(editor, ToolRefusal::PolygonNoSize);
             false
         }
     }
@@ -196,9 +188,9 @@ fn add_parts(
 }
 
 /// Say why the click placed nothing, in Properties and the log.
-fn refuse(editor: &mut crate::app::FootprintDocument, text: &str) {
-    tracing::warn!(target: "signex::sketch_tools", "{text}");
-    editor.state.solve_warnings.push(text.to_string());
+fn refuse(editor: &mut crate::app::FootprintDocument, refusal: ToolRefusal) {
+    tracing::warn!(target: "signex::sketch_tools", refusal = ?refusal, "a sketch tool click changed nothing");
+    editor.state.solve_warnings.push(refusal.into());
 }
 
 fn position(editor: &crate::app::FootprintDocument, id: SketchEntityId) -> Option<(f64, f64)> {

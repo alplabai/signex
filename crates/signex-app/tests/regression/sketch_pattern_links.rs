@@ -3,6 +3,9 @@
 //! a pattern of that pattern; a link that would loop is refused with a
 //! warning and leaves no undo step.
 
+use signex_app::library::editor::footprint::sketch_warning::{
+    BakeWarning, SketchWarning, ToolRefusal,
+};
 use std::path::{Path, PathBuf};
 
 use signex_app::app::{FootprintDocument, Message, Signex, TabInfo, TabKind};
@@ -84,6 +87,7 @@ fn linear(source: SketchEntityId, count: u32, dx_mm: f64) -> Array {
             depopulation: None,
         },
         numbering: NumberingScheme::default(),
+        suppressed_pads: Default::default(),
     }
 }
 
@@ -98,6 +102,7 @@ fn polar(source: SketchEntityId, centre: SketchEntityId) -> Array {
             depopulation: None,
         },
         numbering: NumberingScheme::default(),
+        suppressed_pads: Default::default(),
     }
 }
 
@@ -295,7 +300,12 @@ fn a_link_onto_a_looping_chain_is_refused_with_a_warning_and_no_undo_step() {
             .state
             .solve_warnings
             .iter()
-            .any(|w| w.contains("loops")),
+            .any(|w| matches!(
+                w,
+                SketchWarning::Bake(
+                    BakeWarning::PatternLoops { .. } | BakeWarning::PatternChainBroken { .. }
+                )
+            )),
         "the bake refuses the loop: {:?}",
         editor(&app, &path).state.solve_warnings
     );
@@ -313,7 +323,7 @@ fn a_link_onto_a_looping_chain_is_refused_with_a_warning_and_no_undo_step() {
     assert!(
         warnings
             .iter()
-            .any(|w| w.starts_with("Pattern:") && w.contains("repeat itself")),
+            .any(|w| matches!(w, SketchWarning::Tool(ToolRefusal::PatternCycle(_)))),
         "{warnings:?}"
     );
 }

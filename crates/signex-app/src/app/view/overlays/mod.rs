@@ -27,9 +27,12 @@ mod orientation;
 mod palette;
 #[cfg(test)]
 mod palette_scrim_tests;
+mod pane_drop;
 mod panel_list;
 mod placement_paused;
 pub(super) mod read_only_badge;
+#[cfg(test)]
+mod save_failed_file_tests;
 #[cfg(test)]
 mod save_project_as_offer_tests;
 mod symbol_hover;
@@ -71,11 +74,14 @@ impl Signex {
         size: (f32, f32),
     ) -> iced::Rectangle {
         let area = self.document_area_sized(size);
-        match (window, self.tiled_panes()) {
-            (None, Some((layout, panes))) => {
-                let active = self.document_state.active_tab;
-                let index = panes.iter().position(|tab| *tab == active).unwrap_or(0);
-                canvas_region::pane_bounds(area, panes.len(), index, layout)
+        match (window, self.tiled_pane_view()) {
+            // Mockup row 207: the focused pane under its own tab strip, at
+            // the size a splitter drag left it.
+            (None, Some(panes)) => {
+                let cells = self.pane_cells(&panes, (area.width, area.height));
+                cells
+                    .get(panes.focused)
+                    .map_or(area, |tile| canvas_region::pane_canvas(area, tile))
             }
             _ => area,
         }
@@ -216,17 +222,19 @@ impl Signex {
             has_selection,
             has_net_colors,
             &|id| self.keymap_shortcut_label(id),
+            ui.active_bar_size,
         )
         .map(Message::ActiveBar)
         .boxed();
-        let metrics = signex_widgets::active_bar::Metrics::GRAPHITE;
+        let metrics = ui.active_bar_size.metrics();
         let x_off = crate::active_bar::dropdown_x_offset(ab_menu, &metrics);
         // Bar bottom: MENU_BAR_HEIGHT + tabs + top margin + bar height,
         // plus a small gap so the dropdown visually touches.
         let ab_y: f32 = canvas_region::chrome_top(&document.panel_ctx.tokens)
             + crate::active_bar::bar_top_margin()
             + crate::active_bar::bar_height_for(&metrics)
-            + crate::active_bar::BAR_DROPDOWN_GAP_PX;
+            + ui.active_bar_size
+                .px(crate::active_bar::BAR_DROPDOWN_GAP_PX);
         let (ww, _) = ui.size_of_window(window_id);
         let adjusted_x =
             x_off + crate::active_bar::bar_left_in_window(interaction.current_tool, ww, &metrics);

@@ -118,10 +118,15 @@ impl Signex {
     /// caller's frame stays small.
     #[inline(never)]
     pub(crate) fn new_boxed() -> (Box<Self>, Task<Message>) {
-        // One parse of `prefs.json` feeds every startup reader below; a
-        // missing or malformed file reads as `None`, i.e. every default.
-        let prefs_json = crate::fonts::load_prefs_json();
-        let prefs = prefs_json.as_ref();
+        // One parse of `prefs.json` feeds every startup reader; a missing or
+        // malformed file reads as `None`, i.e. every default.
+        Self::new_boxed_from(crate::fonts::load_prefs_json().as_ref())
+    }
+
+    /// [`Self::new_boxed`] with `prefs` as the parsed `prefs.json`, so a
+    /// test can boot from saved preferences without writing the shared file.
+    #[inline(never)]
+    pub(crate) fn new_boxed_from(prefs: Option<&serde_json::Value>) -> (Box<Self>, Task<Message>) {
         let (first_run_tour_open, tour_boot) = first_run_tour_boot(prefs);
         // Default panel layout — restored from disk if a previous session
         // persisted one, otherwise the Graphite first-run layout: the short
@@ -190,6 +195,7 @@ impl Signex {
         let wheel_mode = crate::fonts::read_wheel_mode_pref_from(prefs);
         let layer_switcher = crate::fonts::read_layer_switcher_pref_from(prefs);
         let selected_segment = crate::fonts::read_selected_segment_pref_from(prefs);
+        let active_bar_size = crate::fonts::read_active_bar_size_pref_from(prefs);
         let i18n = std::sync::Arc::new(signex_i18n::I18n::new(
             &crate::fonts::read_language_pref_from(prefs),
         ));
@@ -432,6 +438,8 @@ impl Signex {
                 preferences_draft_layer_switcher: layer_switcher,
                 selected_segment,
                 preferences_draft_selected_segment: selected_segment,
+                active_bar_size,
+                preferences_draft_active_bar_size: active_bar_size,
                 i18n: std::sync::Arc::clone(&i18n),
                 project_preview: Default::default(),
                 project_git: Default::default(),
@@ -478,7 +486,7 @@ impl Signex {
                 symbol_pin_selection,
                 preferences_draft_symbol_pin_selection: symbol_pin_selection,
                 preferences_keymap_editor: keymap_editor,
-                preferences_keymap_status: String::new(),
+                preferences_keymap_status: crate::app::KeymapStatus::default(),
                 keymap_load_error,
                 keymap_command_file: None,
                 // #603 — probed independently of `keymap_load_error`,
@@ -517,6 +525,7 @@ impl Signex {
                 diff_pair_classes: None,
                 notebook_generate: Default::default(),
                 fab_outputs_writes: 0,
+                output_jobs: Default::default(),
                 board_output: Default::default(),
                 notebook_pdf: Default::default(),
                 notebook_tabs: Box::new(crate::app::notebook_tab::NotebookTabs::with_cell_prefs(
@@ -538,6 +547,7 @@ impl Signex {
                 paste_array: None,
                 paste_array_opens: 0,
                 text_edit_opens: 0,
+                rich_notes: Default::default(),
                 selection_filter_custom: None,
                 erc_violations: Vec::new(),
                 erc_violations_by_path: std::collections::HashMap::new(),
@@ -616,9 +626,11 @@ impl Signex {
                     chrono::Utc::now(),
                 )),
                 tab_overflow_menu_open: false,
+                tab_find: Box::default(),
                 command_log: Default::default(),
                 command_replay: Default::default(),
                 workspace_layouts: Box::new(workspace_layouts),
+                image_cache: Default::default(),
             },
             document_state: DocumentState {
                 document_saves: crate::persist::DocumentSaves::default(),
@@ -638,7 +650,7 @@ impl Signex {
                 tabs: vec![],
                 active_tab: 0,
                 engines: std::collections::HashMap::new(),
-                times: crate::app::state::DocumentTimes::at(chrono::Local::now()),
+                times: crate::app::state::DocumentTimes::at(crate::io_ports::Clock::System.now()),
                 symbol_editors: std::collections::HashMap::new(),
                 footprint_editors: std::collections::HashMap::new(),
                 row_drafts: std::collections::HashMap::new(),
@@ -690,6 +702,8 @@ impl Signex {
                 block_diagrams: Default::default(),
                 notebooks: std::collections::HashMap::new(),
                 generated_reports: std::collections::HashMap::new(),
+                output_jobs: Default::default(),
+                image_copies: Vec::new(),
             },
             document_view: DocumentViewState {
                 drafts: drafts.clone(),
@@ -875,6 +889,7 @@ impl Signex {
                 pcb_origin_place: None,
                 pcb_query: Default::default(),
                 pcb_arrange_box: None,
+                pcb_room_corner_drag: None,
                 pcb_ratsnest: Default::default(),
                 pcb_drc: Default::default(),
                 board_net_classes: Default::default(),
@@ -1046,7 +1061,9 @@ impl Signex {
             mount_task,
             tour_boot,
             app.check_pinned_projects(),
+            app.check_recent_projects(),
             app.load_project_thumbnails(),
+            app.prune_project_thumbnails(),
         ]);
         // The panel context above was seeded with Signex tokens; point it at the
         // saved theme before the first frame, so a Graphite first launch does not

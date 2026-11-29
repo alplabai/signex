@@ -180,6 +180,7 @@ impl Signex {
             bar_has_selection,
             bar_has_net_colors,
             &ui.i18n,
+            ui.active_bar_size,
         )
         .map(Message::ActiveBar)
         .boxed();
@@ -208,7 +209,10 @@ impl Signex {
             return Vec::new();
         };
         let mut out: Vec<Element<'_, Message>> = Vec::new();
-        let y_offset: f32 = canvas_region::chrome_top(&document.panel_ctx.tokens);
+        // The top of the canvas the bar spans: under the focused pane's tab
+        // strip in a tiled main window, else under the chrome.
+        let undocked = (self.ui_state.main_window_id != Some(window_id)).then_some(window_id);
+        let y_offset: f32 = self.canvas_bounds_in(undocked).y;
         let bar_margin = crate::active_bar::bar_top_margin();
         let theme_id = self.ui_state.effective_theme_id();
         let tokens = &document.panel_ctx.tokens;
@@ -222,14 +226,17 @@ impl Signex {
             &self.ui_state.i18n,
         );
         use crate::library::editor::footprint::unified_active_bar as footprint_bar;
+        let size = self.ui_state.active_bar_size;
+        let metrics = size.metrics();
         let span = self.footprint_bar_span(window_id);
         let run = footprint_bar::scrolling_slots(editor);
-        let left = footprint_bar::bar_left_in(&bar_items, run.clone(), span);
+        let left = footprint_bar::bar_left_in(&bar_items, run.clone(), span, &metrics);
         let bar = signex_widgets::active_bar::view_within(
             bar_items,
             run,
-            footprint_bar::bar_max_width(span.width),
+            footprint_bar::bar_max_width(span.width, &metrics),
             tokens,
+            &metrics,
         )
         .map(Message::Library)
         .boxed();
@@ -239,9 +246,9 @@ impl Signex {
             signex_widgets::Translate::new(super::scroll_guard(bar), (left, y_offset + bar_margin))
                 .boxed(),
         );
-        // Position the dropdown panel directly below the bar's bottom
-        // edge (see the schematic mount for the 42 px derivation).
-        let dropdown_top: u16 = ((y_offset + bar_margin) as u16).saturating_add(38);
+        // Position the dropdown panel directly below the bar's bottom edge.
+        let dropdown_top: u16 =
+            ((y_offset + bar_margin) as u16).saturating_add(library_dropdown_drop(size));
         if let Some(overlay) =
             crate::library::editor::footprint::unified_active_bar::dropdown_overlay(
                 editor,
@@ -251,6 +258,7 @@ impl Signex {
                 dropdown_top,
                 span,
                 &self.ui_state.i18n,
+                size,
             )
         {
             out.push(super::scroll_guard(overlay.map(Message::Library).boxed()));
@@ -396,9 +404,11 @@ impl Signex {
         let theme_id = self.ui_state.effective_theme_id();
         let tokens = &document.panel_ctx.tokens;
         let i18n = &self.ui_state.i18n;
+        let size = self.ui_state.active_bar_size;
+        let metrics = size.metrics();
         let bar_items =
             crate::library::editor::symbol::active_bar::bar_items(editor, theme_id, i18n);
-        let bar = signex_widgets::active_bar::view(bar_items, tokens)
+        let bar = signex_widgets::active_bar::view(bar_items, tokens, &metrics)
             .map(Message::Library)
             .boxed();
         out.push(
@@ -410,17 +420,50 @@ impl Signex {
             ]
             .boxed(),
         );
-        let dropdown_top: u16 = ((y_offset + bar_margin) as u16).saturating_add(38);
+        let dropdown_top: u16 =
+            ((y_offset + bar_margin) as u16).saturating_add(library_dropdown_drop(size));
         if let Some(overlay) = crate::library::editor::symbol::active_bar::dropdown_overlay(
             editor,
             theme_id,
             tokens,
             dropdown_top,
             i18n,
+            size,
         ) {
             out.push(super::scroll_guard(overlay.map(Message::Library).boxed()));
         }
         out
+    }
+
+    /// The symbol editor's Move Selection By dialog (#2602), mounted as the
+    /// footprint editor's is: a dismiss backdrop that cancels it, then the
+    /// centred card.
+    pub(in crate::app::view) fn symbol_move_by_overlay(
+        &self,
+        window_id: iced::window::Id,
+    ) -> Vec<Element<'_, Message>> {
+        let Some((path, editor)) = self.symbol_editor_in_window(window_id) else {
+            return Vec::new();
+        };
+        let Some(card) = crate::library::editor::symbol::move_by_modal::view_move_by_modal(
+            editor,
+            path,
+            &self.document_view.panel_ctx.tokens,
+            &self.ui_state.i18n,
+        ) else {
+            return Vec::new();
+        };
+        let close_msg = Message::Library(
+            crate::library::messages::LibraryMessage::PrimitiveEditorEvent {
+                path: path.to_path_buf(),
+                msg: crate::library::messages::PrimitiveEdit::Symbol(
+                    crate::library::messages::SymbolEditorMsg::MoveBy(
+                        crate::library::editor::move_by::MoveByEvent::Cancelled,
+                    ),
+                ),
+            },
+        );
+        Self::dismiss_and_centre(close_msg, card.map(Message::Library).boxed())
     }
 
     /// Right-click context menu overlay for the symbol canvas. Mirrors
@@ -460,6 +503,16 @@ impl Signex {
         // flyout); the placement measures the card it really lays out.
         Self::menu_overlay(close_msg, card_msg, (menu_state.x, menu_state.y))
     }
+}
+
+/// Gap between a library editor's Small Active Bar and its open dropdown.
+const LIBRARY_DROPDOWN_GAP_PX: f32 = 2.0;
+
+/// How far below a library editor bar's top edge its dropdown opens: the
+/// height of the bar drawn at `size`, then the gap, which grows with the bar
+/// (38 px for the Small bar).
+pub(in crate::app::view) fn library_dropdown_drop(size: crate::active_bar::ActiveBarSize) -> u16 {
+    (crate::active_bar::bar_height_for(&size.metrics()) + size.px(LIBRARY_DROPDOWN_GAP_PX)) as u16
 }
 
 #[cfg(test)]

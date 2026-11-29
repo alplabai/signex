@@ -19,12 +19,16 @@ mod derivatives_tests;
 mod driven_tests;
 #[cfg(test)]
 mod shrink_tests;
+#[cfg(test)]
+mod suppressed_tests;
 
 use std::collections::HashMap;
 
 use crate::error::SolveError;
 use crate::id::{ConstraintId, SketchEntityId};
+use crate::parameter::parameter_families;
 use crate::sketch::SketchData;
+use crate::unit::UnitFamily;
 
 use self::dof::{DofColor, entity_colours, over_constraint_ids};
 use self::jacobian::jacobian;
@@ -78,16 +82,26 @@ impl Default for Solver {
     }
 }
 
-/// The warning a solve carries when the redundancy check did not fit the
-/// work budget and was skipped.
-pub const REDUNDANCY_SKIPPED: &str = "redundancy check skipped (budget)";
+/// An advisory note a solve carries: work it skipped while the solve itself
+/// succeeded. The app words it from its message catalog (#2571).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum SolveWarning {
+    /// The redundancy check did not fit the work budget and was skipped.
+    RedundancySkipped,
+}
+
+impl SolveWarning {
+    /// Every warning, for a caller that must word each one.
+    pub const ALL: [SolveWarning; 1] = [SolveWarning::RedundancySkipped];
+}
 
 /// What the redundancy pass found, run apart from the solve it belongs to.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct RedundancyReport {
     pub redundant_constraints: Vec<ConstraintId>,
-    /// [`REDUNDANCY_SKIPPED`] when the pass did not fit the budget.
-    pub warnings: Vec<String>,
+    /// [`SolveWarning::RedundancySkipped`] when the pass did not fit the
+    /// budget.
+    pub warnings: Vec<SolveWarning>,
 }
 
 /// Bundled output of a full [`Solver::solve`] call: the LM result,
@@ -106,7 +120,7 @@ pub struct FullSolveOutput {
     /// Advisory notes about work this solve skipped (for example the
     /// redundancy check, when its work would exceed the budget). The
     /// solve itself succeeded; the caller shows these to the user.
-    pub warnings: Vec<String>,
+    pub warnings: Vec<SolveWarning>,
     /// The redundancy pass was left out of this solve
     /// ([`Solver::solve_deferring_redundancy`]); `redundant_constraints`
     /// is empty until [`Solver::redundancy_report`] fills it in.
@@ -123,6 +137,10 @@ pub struct FullSolveOutput {
     /// conflict. Carrying it here makes the two impossible to
     /// desynchronise.
     pub params: ResolvedParams,
+    /// The unit family each of `params` was solved in (length, angle or
+    /// count): `params` holds bare canonical numbers. Empty when the
+    /// sketch's table did not resolve. Runtime data, never saved (#3200).
+    pub param_units: HashMap<String, UnitFamily>,
 }
 
 impl Solver {
@@ -349,7 +367,7 @@ impl Solver {
         // HI-14: thread the solved params through both analyses so
         // parametric constraints are evaluated rather than dropped.
         let colours = entity_colours(sketch, &result, &jacobian, &result.index, params);
-        let free_motions = free_motion::free_motions(&result, &jacobian);
+        let free_motions = free_motion::free_motions(&result, &jacobian, sketch);
         let over_constraints = over_constraint_ids(sketch, &result, params);
 
         let (redundant_constraints, warnings) = if with_redundancy {
@@ -375,6 +393,7 @@ impl Solver {
             jacobian,
             free_motions,
             params: params.clone(),
+            param_units: parameter_families(&sketch.parameters).unwrap_or_default(),
         })
     }
 }
@@ -388,10 +407,10 @@ fn redundancy_outcome(
     params: &ResolvedParams,
     violated: &[ConstraintId],
     meter: &mut WorkMeter,
-) -> (Vec<ConstraintId>, Vec<String>) {
+) -> (Vec<ConstraintId>, Vec<SolveWarning>) {
     match redundant_constraint_ids(sketch, state, index, params, violated, meter) {
         Ok(Some(ids)) => (ids, Vec::new()),
-        Ok(None) => (Vec::new(), vec![REDUNDANCY_SKIPPED.to_string()]),
+        Ok(None) => (Vec::new(), vec![SolveWarning::RedundancySkipped]),
         Err(e) => {
             tracing::warn!(
                 target: "signex::sketch",

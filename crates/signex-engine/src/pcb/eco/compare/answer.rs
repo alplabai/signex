@@ -172,6 +172,11 @@ impl CompareReport {
     }
 }
 
+/// The refusal for a footprint mismatch's Update schematic: a command
+/// cannot open the Assign Footprints dialog, so it names the way in.
+const ASSIGN_FOOTPRINTS_REASON: &str = "the schematic takes the board's footprint in Assign Footprints \
+     (the assign_footprint command sets it headless); choose Skip here";
+
 /// Why a direction cannot be chosen, in the plain-text report's words.
 pub fn unavailable_text(why: &Unavailable) -> String {
     match why {
@@ -179,6 +184,10 @@ pub fn unavailable_text(why: &Unavailable) -> String {
         Unavailable::Board(block) => blocked_text(block),
         Unavailable::SchematicLater => {
             "taking this difference into the schematic is not built yet".into()
+        }
+        Unavailable::AssignFootprints => ASSIGN_FOOTPRINTS_REASON.into(),
+        Unavailable::NoSchematicChange => {
+            "Back Annotate has no change for this difference; the notes say why".into()
         }
         Unavailable::Schematic(block) => back_block_text(block).into(),
     }
@@ -200,6 +209,7 @@ fn value_answer(side: &Option<CompareValue>) -> Value {
             json!({ "value": value, "footprint": footprint })
         }
         Some(CompareValue::NoNet) => json!({ "no_net": true }),
+        Some(CompareValue::Unlinked) => json!({ "unlinked": true }),
     }
 }
 

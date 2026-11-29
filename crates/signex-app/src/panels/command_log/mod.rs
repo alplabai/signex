@@ -4,11 +4,20 @@
 //! the app runs in `app::handlers::command_log`. Rules: `docs/COMMAND_LOG.md`.
 
 mod detail;
+#[cfg(test)]
+mod fit_tests;
 mod layout;
 mod model;
+#[cfg(test)]
+mod model_filter_tests;
+mod script;
+mod script_pane;
+#[cfg(test)]
+mod script_pane_tests;
 mod table;
 mod toolbar;
 
+use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::time::Duration;
 
@@ -28,9 +37,10 @@ pub(crate) use toolbar::title_actions;
 
 pub use model::{
     CLI_CLIENT, CommandLog, JumpTarget, LogCounts, LogFilters, LogOutcome, LogRow, LogSource,
-    MAX_ROWS, ResultFilter, SourceKind, failure_code, operand_text,
+    MAX_ROWS, ResultFilter, SourceKind, failure_code, operand_text, result_line_of,
 };
 pub(crate) use model::{RECORDED_INPUT, RECORDED_TARGETS, RecordedTargets};
+pub use script::{LeftOut, Script};
 
 const TS: TypeScale = TypeScale::DEFAULT;
 const SP: Spacing = Spacing::DEFAULT;
@@ -57,6 +67,7 @@ pub const COPIED_FOR: Duration = Duration::from_millis(1400);
 pub enum CopyTarget {
     Error,
     Cli,
+    Script,
 }
 
 /// The panel's state: the log and what the panel shows of it. Lives in
@@ -67,6 +78,9 @@ pub struct CommandLogState {
     /// The row picked; `None` (or a row the filters hide) shows the newest
     /// listed row.
     pub selected: Option<u64>,
+    /// The rows Ctrl+click picked together, for Copy as script; empty after
+    /// a plain click.
+    pub picked: BTreeSet<u64>,
     /// The list keeps the newest row in view.
     pub follow_newest: bool,
     /// The More menu is open.
@@ -85,6 +99,7 @@ impl Default for CommandLogState {
         Self {
             log: CommandLog::default(),
             selected: None,
+            picked: BTreeSet::new(),
             follow_newest: true,
             more_open: false,
             copied: None,
@@ -102,6 +117,45 @@ impl CommandLogState {
         self.selected
             .and_then(|seq| visible.iter().copied().find(|row| row.seq == seq))
             .or_else(|| visible.last().copied())
+    }
+
+    /// A plain click on row `seq`: it is the one row picked.
+    pub(crate) fn pick_row(&mut self, seq: u64) {
+        self.selected = Some(seq);
+        self.picked.clear();
+    }
+
+    /// A Ctrl+click on row `seq`: it joins the picked rows, or leaves them
+    /// when it was one. The first Ctrl+click keeps the row already picked.
+    pub(crate) fn toggle_row(&mut self, seq: u64) {
+        if self.picked.is_empty()
+            && let Some(current) = self.selected
+            && current != seq
+        {
+            self.picked.insert(current);
+        }
+        if self.picked.remove(&seq) {
+            if self.selected == Some(seq) {
+                self.selected = self.picked.last().copied();
+            }
+        } else {
+            self.picked.insert(seq);
+            self.selected = Some(seq);
+        }
+    }
+
+    /// The picked rows the filters list, oldest first.
+    pub fn picked_rows(&self) -> Vec<&LogRow> {
+        self.log
+            .visible()
+            .into_iter()
+            .filter(|row| self.picked.contains(&row.seq))
+            .collect()
+    }
+
+    /// The picked rows as one script (Copy as script, #2692).
+    pub fn script(&self) -> Script {
+        script::script_of(&self.picked_rows())
     }
 
     /// Show "Copied" on `target`; returns the flash to end it with.
@@ -124,6 +178,14 @@ pub enum CommandLogMsg {
     ResultFilterPicked(ResultFilter),
     /// A row was clicked.
     RowSelected(u64),
+    /// A row was clicked with Ctrl (Cmd on macOS) held: it joins or leaves
+    /// the picked rows.
+    RowToggled(u64),
+    /// Copy the picked rows as one script to the clipboard.
+    CopyScriptRequested,
+    /// A document was picked in the document filter; `None` is every
+    /// document.
+    DocumentFilterPicked(Option<PathBuf>),
     /// Replay: run the row's command again with its arguments.
     ReplayRequested(u64),
     /// Copy the row's CLI line to the clipboard.
@@ -168,8 +230,11 @@ fn split_view<'a>(
     width: f32,
 ) -> Element<'a, PanelMsg> {
     let shown = state.shown_row(visible);
+    // Two or more picked rows show their script instead of one row (#2692).
+    let picked = state.picked_rows();
+    let scripting = picked.len() >= 2;
     let detail_width = layout::detail_width(width);
-    let table_width = if shown.is_some() {
+    let table_width = if shown.is_some() || scripting {
         width - detail_width
     } else {
         width
@@ -186,7 +251,9 @@ fn split_view<'a>(
             .height(Length::Fill)
             .boxed(),
     );
-    if let Some(row) = shown {
+    if scripting {
+        split = split.push(script_pane::view(ctx, state, &picked, detail_width));
+    } else if let Some(row) = shown {
         split = split.push(detail::view(ctx, state, row, detail_width));
     }
     split.boxed()
@@ -332,9 +399,16 @@ fn empty_hint<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
             },
             ..container::Style::default()
         });
-    container(framed)
-        .padding(SP.m)
-        .center_x(Length::Fill)
+    // Centred when it fits; a short dock scrolls it from its top (#3005).
+    let scroll = crate::panels::panel_scrollable(
+        container(framed)
+            .padding([SP.xs, SP.m])
+            .center_x(Length::Fill)
+            .boxed(),
+    )
+    .height(Length::Shrink);
+    container(scroll.boxed())
+        .width(Length::Fill)
         .center_y(Length::Fill)
         .boxed()
 }
@@ -526,10 +600,16 @@ fn took_text(i18n: &I18n, took: Duration) -> Localized {
     }
 }
 
-/// The source pill of a row: GUI, CLI or Agent with its glyph.
+/// The source pill of a row: GUI, CLI, Agent or Extension with its glyph.
 fn source_pill<'a>(tokens: &ThemeTokens, i18n: &I18n, source: &LogSource) -> Element<'a, PanelMsg> {
     let r = resolve(tokens);
     let (fill, ink, glyph, label) = match source.kind() {
+        SourceKind::Extension => (
+            r.ok_soft,
+            ti(tokens.success),
+            crate::icons::icon_log_extension(GLYPH_THEME),
+            ids::COMMAND_LOG_PILL_EXTENSION,
+        ),
         SourceKind::Gui => (
             r.sunken,
             r.ink3,
@@ -612,6 +692,7 @@ mod tests {
             undoable: false,
             view_only: false,
             undone_at: None,
+            result_line: None,
         });
         assert_eq!(seq, Some(1));
         ctx
