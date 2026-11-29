@@ -29,6 +29,7 @@ define_ids! {
     FILE_DIALOG_SAVE_SYMBOL_AS = "file-dialog-save-symbol-as";
     FILE_DIALOG_NEW_LIBRARY = "file-dialog-new-library";
     FILE_DIALOG_LOCATE_LIBRARY = "file-dialog-locate-library";
+    FILE_DIALOG_LOCATE_PROJECT = "file-dialog-locate-project";
     FILE_DIALOG_PIN_DATASHEET = "file-dialog-pin-datasheet";
     FILE_DIALOG_ADD_LIBRARY = "file-dialog-add-library";
     FILE_DIALOG_NEW_COMPONENT_LIBRARY = "file-dialog-new-component-library";

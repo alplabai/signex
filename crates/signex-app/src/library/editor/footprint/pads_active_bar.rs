@@ -32,14 +32,17 @@ pub(crate) const EDITOR_BAR_CONTROL_HEIGHT: f32 = crate::styles::chrome_px(22.0 
 /// at the canvas's top right just under the Active Bar's band, so the two
 /// never overlap at any width (the 3D view, which has no DOF chips). Beside
 /// the chips the bar goes into their row instead (`standalone::dof_chip`).
+/// The band is that of an Active Bar drawn at `bar_size`.
 pub fn mode_switcher_overlay<'a>(
     editor: &'a FootprintDocument,
     tokens: &'a ThemeTokens,
     i18n: &signex_i18n::I18n,
     trailing: Option<iced::Element<'a, LibraryMessage>>,
+    bar_size: crate::active_bar::ActiveBarSize,
 ) -> iced::Element<'a, LibraryMessage> {
+    let band = crate::active_bar::bar_band_bottom(&bar_size.metrics());
     container(iced::widget::column![
-        iced::widget::Space::new().height(crate::active_bar::bar_band_bottom()),
+        iced::widget::Space::new().height(band),
         mode_switcher_bar(editor, tokens, i18n, trailing)
     ])
     .padding([0.0, Spacing::default().m])
@@ -263,16 +266,17 @@ pub fn placement_items(
 }
 
 /// The Pads-mode tools alone (Select, a divider, the place tools) through
-/// [`signex_widgets::active_bar::view`].
+/// [`signex_widgets::active_bar::view`], at the Active bar `size`.
 pub fn view<'a>(
     editor: &'a FootprintDocument,
     theme_id: signex_types::theme::ThemeId,
     tokens: &'a ThemeTokens,
+    size: crate::active_bar::ActiveBarSize,
 ) -> iced::Element<'a, LibraryMessage> {
     let mut items = selection_items(editor, theme_id);
     items.push(ActiveBarItem::Separator);
     items.extend(placement_items(editor, theme_id));
-    signex_widgets::active_bar::view(items, tokens)
+    signex_widgets::active_bar::view(items, tokens, &size.metrics())
 }
 
 type ChipStyle = Box<dyn Fn(&Theme, iced::widget::button::Status) -> iced::widget::button::Style>;

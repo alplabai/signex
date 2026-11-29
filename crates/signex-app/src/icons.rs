@@ -516,6 +516,7 @@ canonical_icon!(icon_start_remove, "start/remove.svg");
 canonical_icon!(icon_log_check, "command_log/check.svg");
 canonical_icon!(icon_log_copy, "command_log/copy.svg");
 canonical_icon!(icon_log_error, "command_log/error.svg");
+canonical_icon!(icon_log_extension, "command_log/extension.svg");
 canonical_icon!(icon_log_jump, "command_log/jump.svg");
 canonical_icon!(icon_log_more, "command_log/more.svg");
 canonical_icon!(icon_log_mouse, "command_log/mouse.svg");

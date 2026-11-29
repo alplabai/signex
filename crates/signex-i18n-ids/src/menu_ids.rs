@@ -81,6 +81,8 @@ define_ids! {
         CTX_TAB_CLOSE_RIGHT = "ctx-tab-close-right";
         CTX_TAB_COPY_PATH = "ctx-tab-copy-path";
         CTX_TAB_REVEAL_IN_PROJECTS = "ctx-tab-reveal-in-projects";
+        CTX_TAB_PIN = "ctx-tab-pin";
+        CTX_TAB_UNPIN = "ctx-tab-unpin";
         CTX_TAB_OVERFLOW_BUTTON = "ctx-tab-overflow-button";
         CTX_TAB_OVERFLOW_CAPTION = "ctx-tab-overflow-caption";
         CTX_DOCK_CLOSE = "ctx-dock-close";

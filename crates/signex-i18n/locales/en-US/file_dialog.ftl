@@ -34,6 +34,8 @@ file-dialog-save-footprint-as = Save Footprint As
 file-dialog-save-symbol-as = Save Symbol As
 file-dialog-new-library = New Library
 file-dialog-locate-library = Locate Library (*.snxlib)
+# Locate… on a Start screen project missing on disk (#2696).
+file-dialog-locate-project = Locate Project (*.snxprj)
 file-dialog-pin-datasheet = Pin datasheet PDF
 file-dialog-add-library = Add Library (*.snxlib)
 file-dialog-new-component-library = New Component Library

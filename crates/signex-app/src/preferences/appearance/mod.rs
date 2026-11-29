@@ -11,6 +11,7 @@ use super::setting_row::{
     SettingRow, help_text, page, page_heading, section_header, setting_row, tone_pill,
 };
 use super::{PrefMsg, PrefsView};
+use crate::active_bar::ActiveBarSize;
 use crate::canvas::WheelMode;
 use crate::canvas::grid::{GRID_SIZE_LABELS, GRID_SIZES_MM};
 use crate::choice::{Choice, chosen};
@@ -72,6 +73,7 @@ enum PageItem {
     Font,
     UiScale,
     SelectedSegment,
+    ActiveBarSize,
     GridStyle,
     GridPreview,
     SymbolGrid,
@@ -94,6 +96,7 @@ const PAGE_LAYOUT: &[PageItem] = &[
     PageItem::Font,
     PageItem::UiScale,
     PageItem::SelectedSegment,
+    PageItem::ActiveBarSize,
     PageItem::Heading(Section::Canvas),
     PageItem::GridStyle,
     PageItem::GridPreview,
@@ -121,6 +124,7 @@ fn page_item<'a>(v: PrefsView<'a>, item: PageItem) -> Element<'a, PrefMsg> {
         PageItem::Font => font_row(v),
         PageItem::UiScale => ui_scale_row(v),
         PageItem::SelectedSegment => selected_segment_row(v),
+        PageItem::ActiveBarSize => active_bar_size_row(v),
         PageItem::GridStyle => grid_style_row(v),
         PageItem::GridPreview => grid_preview::grid_preview(v, false),
         PageItem::SymbolGrid => symbol_grid_row(v),
@@ -437,6 +441,37 @@ fn selected_segment_row<'a>(v: PrefsView<'a>) -> Element<'a, PrefMsg> {
     )
 }
 
+/// The catalog name of an Active bar size.
+fn active_bar_size_label(size: ActiveBarSize) -> MessageId {
+    match size {
+        ActiveBarSize::Small => ids::PREFERENCES_ACTIVE_BAR_SIZE_SMALL,
+        ActiveBarSize::Medium => ids::PREFERENCES_ACTIVE_BAR_SIZE_MEDIUM,
+        ActiveBarSize::Large => ids::PREFERENCES_ACTIVE_BAR_SIZE_LARGE,
+    }
+}
+
+/// Active bar size (#2710): Small, Medium or Large, applied on Save.
+fn active_bar_size_row<'a>(v: PrefsView<'a>) -> Element<'a, PrefMsg> {
+    let (t, i18n) = (v.panel_tokens, v.i18n);
+    let choices = ActiveBarSize::ALL
+        .into_iter()
+        .map(|size| (size, t!(i18n, active_bar_size_label(size))))
+        .collect();
+    let control = segmented_choice(
+        choices,
+        v.draft_active_bar_size,
+        t,
+        PrefMsg::DraftActiveBarSize,
+    );
+    row_with(
+        t!(i18n, ids::PREFERENCES_ACTIVE_BAR_SIZE_LABEL),
+        Vec::new(),
+        t!(i18n, ids::PREFERENCES_ACTIVE_BAR_SIZE_HELP),
+        control,
+        t,
+    )
+}
+
 fn trackpad_pan_row<'a>(v: PrefsView<'a>) -> Element<'a, PrefMsg> {
     let (t, i18n) = (v.panel_tokens, v.i18n);
     row_with(
@@ -626,11 +661,28 @@ mod tests {
                 PageItem::Font,
                 PageItem::UiScale,
                 PageItem::SelectedSegment,
+                PageItem::ActiveBarSize,
             ]
         );
         assert_eq!(
             section_items(Section::Window),
             vec![PageItem::WindowButtons, PageItem::RememberGeometry]
+        );
+    }
+
+    /// #2710: the Active bar size control offers Small, Medium and Large in
+    /// that order, each under its catalog name.
+    #[test]
+    fn the_active_bar_size_offers_small_medium_and_large() {
+        let en = I18n::en_us();
+        let names: Vec<String> = ActiveBarSize::ALL
+            .iter()
+            .map(|&size| en.message_plain(active_bar_size_label(size), &[]))
+            .collect();
+        assert_eq!(names, ["Small", "Medium", "Large"]);
+        assert_eq!(
+            en.message_plain(ids::PREFERENCES_ACTIVE_BAR_SIZE_LABEL, &[]),
+            "Active bar size"
         );
     }
 

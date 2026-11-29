@@ -106,6 +106,9 @@ impl Signex {
             E::SnapToggled => {
                 self.update(Message::Ui(UiMsg::StatusBar(StatusBarRequest::ToggleSnap)))
             }
+            E::GridVisibilityToggled => {
+                self.update(Message::Ui(UiMsg::StatusBar(StatusBarRequest::ToggleGrid)))
+            }
             E::GridSettingsOpened => {
                 self.close_board_popover();
                 self.open_board_grid_settings()

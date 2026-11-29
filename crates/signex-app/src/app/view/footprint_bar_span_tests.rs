@@ -116,7 +116,8 @@ fn placed_on(app: &Signex, span: BarSpan, menu: FpActiveBarMenu) -> PlacedBar {
         &app.document_view.panel_ctx.tokens,
         &app.ui_state.i18n,
     );
-    place_bar(&items, menu, scrolling_slots(editor), span)
+    let metrics = app.ui_state.active_bar_size.metrics();
+    place_bar(&items, menu, scrolling_slots(editor), span, &metrics)
 }
 
 fn assert_inside(bar: PlacedBar, span: BarSpan) {

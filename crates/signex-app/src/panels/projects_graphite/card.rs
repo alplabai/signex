@@ -63,12 +63,16 @@ fn card_summary(i18n: &I18n, project: &ProjectPanelInfo) -> String {
     } else {
         count_sheets(&project.sheets)
     };
+    // The Start screen's Projects page says its counts with the same words
+    // (#2696); its sheets are the file's list, these the resolved tree.
+    let counts = crate::start_screen::ProjectCounts {
+        sheets,
+        boards: usize::from(project.pcb_file.is_some()),
+    };
     let mut parts = Vec::new();
-    if sheets > 0 {
-        parts.push(t!(i18n, ids::PANELS_PROJECTS_SHEETS, "count" => sheets).into_string());
-    }
-    if project.pcb_file.is_some() {
-        parts.push(t!(i18n, ids::PANELS_PROJECTS_BOARDS, "count" => 1_usize).into_string());
+    let documents = crate::start_screen::counts_label(i18n, counts);
+    if !documents.is_empty() {
+        parts.push(documents);
     }
     if !project.libraries.is_empty() {
         parts.push(

@@ -1084,6 +1084,8 @@ define_ids! {
     OVERLAY_PALETTE_GROUP_NETS = "overlay-palette-group-nets";
     OVERLAY_PALETTE_GROUP_SHEETS = "overlay-palette-group-sheets";
     OVERLAY_PALETTE_GROUP_FILES = "overlay-palette-group-files";
+    OVERLAY_PALETTE_GROUP_RULES = "overlay-palette-group-rules";
+    OVERLAY_PALETTE_RULE_LIMIT = "overlay-palette-rule-limit";
     OVERLAY_PALETTE_NO_RESULTS = "overlay-palette-no-results";
     OVERLAY_PALETTE_WINDOW_SEARCH = "overlay-palette-window-search";
     OVERLAY_PALETTE_MORE_RESULTS = "overlay-palette-more-results";
