@@ -1,63 +1,34 @@
 //! #3240 (mockup row 162): a row whose kind cannot be taken into the
 //! schematic yet has no Update schematic choice, rather than a dead greyed
-//! one; a value row keeps it.
+//! one; a value row keeps it. The Action captions still start at one x.
 
-use std::path::PathBuf;
-
-use iced::Size;
 use signex_engine::pcb::eco::{
-    BackChange, BackChangeList, BackGroup, BackKey, BackRow, EcoChange, EcoChangeList, EcoGroup,
-    EcoKey, EcoRow, compare,
+    BackChange, BackGroup, BackKey, BackRow, EcoChange, EcoGroup, EcoKey, EcoRow,
 };
-use signex_types::pcb::SymbolLink;
 use signex_types::schematic::InstancePath;
 use uuid::Uuid;
 
-use crate::app::Signex;
-use crate::app::compare_board::CompareBoardState;
-use crate::app::update_pcb::Phase;
-use crate::layout_probe::{LaidOutText, find, lay_out_texts};
+use super::link_row_tests::{app_with, laid_out, link_j1};
+use crate::layout_probe::{LaidOutText, find};
 
 const R4: Uuid = Uuid::from_u128(0xa5);
 
-fn eco_row(key: EcoKey, group: EcoGroup, change: EcoChange) -> EcoRow {
-    EcoRow {
-        key,
-        group,
-        change,
-        default_on: true,
-        on: true,
-        blocked: None,
-        needs: Vec::new(),
-    }
-}
-
-/// J1 is on the board, unlinked: a Missing on board row.
-fn link_j1() -> EcoRow {
-    let footprint = Uuid::from_u128(0xa6);
-    eco_row(
-        EcoKey::Link(footprint),
-        EcoGroup::Links,
-        EcoChange::Link {
-            footprint,
-            reference: "J1".into(),
-            link: SymbolLink::new(InstancePath::root(), [Uuid::from_u128(0x103)]),
-        },
-    )
-}
-
 /// R4 is 10k on the sheet and 12k on the board, both ways listed.
 fn value_r4() -> (EcoRow, BackRow) {
-    let eco = eco_row(
-        EcoKey::SetValue(R4),
-        EcoGroup::Values,
-        EcoChange::SetValue {
+    let eco = EcoRow {
+        key: EcoKey::SetValue(R4),
+        group: EcoGroup::Values,
+        change: EcoChange::SetValue {
             footprint: R4,
             reference: "R4".into(),
             from: "12k".into(),
             to: "10k".into(),
         },
-    );
+        default_on: true,
+        on: true,
+        blocked: None,
+        needs: Vec::new(),
+    };
     let back = BackRow {
         key: BackKey::Value(R4),
         group: BackGroup::Values,
@@ -73,43 +44,6 @@ fn value_r4() -> (EcoRow, BackRow) {
         blocked: None,
     };
     (eco, back)
-}
-
-/// The dialog open, ready, on a report of the rows given.
-fn app_with(eco_rows: Vec<EcoRow>, back_rows: Vec<BackRow>) -> Signex {
-    let (mut app, _t) = Signex::new();
-    app.ui_state.window_size = (1440.0, 900.0);
-    let project = app.document_state.mint_project_id();
-    let mut state = CompareBoardState::new(
-        project,
-        "p.snxsch".to_string(),
-        PathBuf::from("/w/p.snxpcb"),
-    );
-    let eco = EcoChangeList {
-        revision: 1,
-        rows: eco_rows,
-        notes: Vec::new(),
-        pad_locks: Vec::new(),
-    };
-    let back = BackChangeList {
-        revision: 1,
-        rows: back_rows,
-        ..BackChangeList::default()
-    };
-    state.report = Some(compare(&eco, &back));
-    state.phase = Phase::Ready;
-    app.ui_state.compare_board = Some(Box::new(state));
-    app
-}
-
-fn laid_out(app: &Signex) -> Vec<LaidOutText> {
-    lay_out_texts(app.view_compare_board_card(), Size::new(1440.0, 900.0))
-        .into_iter()
-        .map(|mut t| {
-            t.text = t.text.replace(['\u{2068}', '\u{2069}'], "");
-            t
-        })
-        .collect()
 }
 
 /// The direction labels drawn in the table rows, below the headings (the
@@ -137,4 +71,19 @@ fn a_value_row_keeps_its_update_schematic_choice() {
     let laid = laid_out(&app);
     assert_eq!(row_labels(&laid, "Update PCB"), 2, "both rows drawn");
     assert_eq!(row_labels(&laid, "Update schematic"), 1, "the value row");
+}
+
+/// Mockup row 162 draws one control width: the caption of a row with two
+/// choices starts where the caption of a row with three does.
+#[test]
+fn the_action_captions_line_up_with_or_without_update_schematic() {
+    let (eco, back) = value_r4();
+    let app = app_with(vec![link_j1(), eco], vec![back]);
+    let laid = laid_out(&app);
+    let two = find(&laid, "Link to its part").bounds;
+    let three = find(&laid, "Set value").bounds;
+    assert!(
+        (two.x - three.x).abs() < 1.0,
+        "the link row's caption at {two:?}, the value row's at {three:?}"
+    );
 }

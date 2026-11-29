@@ -142,8 +142,11 @@ impl CompareReport {
             .filter(|d| row.allows(*d))
             .map(|d| json!({ "direction": d.token(), "action": row.action(d).map(CompareAction::token) }))
             .collect();
+        // Only the directions the dialog offers, so a kind with no Update
+        // schematic choice lists none here either (#3240).
         let blocked: Vec<Value> = SIDES
             .into_iter()
+            .filter(|d| row.offers(*d))
             .filter_map(|d| {
                 let why = row.unavailable(d)?;
                 Some(json!({ "direction": d.token(), "reason": unavailable_text(&why) }))

@@ -45,7 +45,10 @@ impl CompareReport {
             if let Some(why) = &row.pcb_blocked {
                 let _ = writeln!(out, "    Update PCB blocked: {}", blocked_text(why));
             }
-            if let Some(why) = &row.back_blocked {
+            // As in the dialog and the answer: no Update schematic line for
+            // a kind that does not offer it (#3240).
+            let offers_schematic = row.offers(Direction::UpdateSchematic);
+            if let Some(why) = row.back_blocked.as_ref().filter(|_| offers_schematic) {
                 let _ = writeln!(
                     out,
                     "    Update schematic blocked: {}",

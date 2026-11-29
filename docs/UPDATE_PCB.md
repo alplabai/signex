@@ -192,9 +192,12 @@ never chosen. The notes of both lists are listed under the rows.
 
 A row of a kind marked "not available yet" above has no Update schematic
 choice at all, only Update PCB and Skip, so the dialog shows no choice that
-can never be taken (#3240). A value row keeps it; when Back Annotate has no
-row for it (the footprint is not linked, or its part is gone or unread),
-its greyed choice says so and the notes say which.
+can never be taken (#3240). Blank room of the missing segment's width keeps
+every row's Action caption at one x. The command-line answer and Export
+report list no blocked Update schematic for those rows either; the command
+line still refuses it with its reason. A value row keeps the choice; when
+Back Annotate has no row for it (the footprint is not linked, or its part
+is gone or unread), its greyed choice says so and the notes say which.
 
 A Links row is a footprint on the board with the part's designator but no
 link to the part (or a link to another one). Its Board cell reads "not

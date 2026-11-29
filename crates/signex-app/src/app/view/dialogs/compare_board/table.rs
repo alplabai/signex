@@ -11,13 +11,13 @@ use iced::widget::text::{Ellipsis, Wrapping};
 use iced::widget::{Column, Row, Space, container, row, scrollable, tooltip as tip};
 use iced::{Alignment, Background, Border, Color, Element, Font, Length, Shadow, Theme, Vector};
 use signex_engine::pcb::eco::{
-    BackBlock, CompareAction, CompareKind, CompareObject, CompareReport, CompareRow, CompareValue,
-    Direction, Unavailable,
+    CompareAction, CompareKind, CompareObject, CompareReport, CompareRow, CompareValue, Direction,
+    Unavailable,
 };
 use signex_i18n::{I18n, Localized, MessageId, UserText, ids, t};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::segmented::SegmentedMetrics;
-use signex_widgets::{FitRow, Label, button, text, tooltip};
+use signex_widgets::{FitRow, Label, MeasuredWidth, button, text, tooltip};
 
 use super::{Glyph, SP, TS, cb, direction_id, glyph};
 use crate::app::compare_board::{CompareBoardState, JumpSide};
@@ -88,13 +88,10 @@ fn unavailable_text(i18n: &I18n, why: &Unavailable) -> Localized {
     match why {
         Unavailable::NoBoardChange => t!(i18n, ids::COMPARE_BOARD_UNAVAILABLE_NO_BOARD_CHANGE),
         Unavailable::Board(block) => super::super::update_pcb::texts::blocked(i18n, block),
-        Unavailable::SchematicLater => t!(i18n, ids::COMPARE_BOARD_UNAVAILABLE_SCHEMATIC_LATER),
-        Unavailable::NoSchematicChange => {
+        // SchematicLater only comes from a kind with no Update schematic
+        // segment (`CompareRow::offers`), so the dialog never shows it.
+        Unavailable::NoSchematicChange | Unavailable::SchematicLater => {
             t!(i18n, ids::COMPARE_BOARD_UNAVAILABLE_NO_SCHEMATIC_CHANGE)
-        }
-        // Taking a board footprint into the schematic is follow-up #2653.
-        Unavailable::Schematic(BackBlock::FootprintFromBoard) => {
-            t!(i18n, ids::COMPARE_BOARD_UNAVAILABLE_FOOTPRINT_LATER)
         }
         Unavailable::Schematic(block) => super::super::back_annotate::block_text(i18n, block),
     }
@@ -496,7 +493,8 @@ fn action_line<'a>(
 /// Update PCB / Update schematic / Skip on a sunken track, the chosen one
 /// raised, every choice in the same selected style (decided 2026-11-19).
 /// A kind that cannot be taken into the schematic has no Update schematic
-/// segment (#3240). Greyed and inert unless `live` (#2749).
+/// segment, only blank room of its width (#3240). Greyed and inert unless
+/// `live` (#2749).
 fn direction_control<'a>(
     row: &CompareRow,
     live: bool,
@@ -518,25 +516,7 @@ fn direction_control<'a>(
                 ..r.ink4
             },
         };
-        let mut face = Row::new().spacing(SP.xs).align_y(Alignment::Center);
-        match direction {
-            Direction::UpdatePcb => face = face.push(glyph(Glyph::ArrowRight, SMALL_GLYPH, ink)),
-            Direction::UpdateSchematic => {
-                face = face.push(glyph(Glyph::ArrowLeft, SMALL_GLYPH, ink));
-            }
-            Direction::Skip => {}
-        }
-        let mut label = text(t!(i18n, direction_id(direction)))
-            .size(TS.caption)
-            .color(ink)
-            .wrapping(Wrapping::None);
-        if is_on {
-            label = label.font(Font {
-                weight: Weight::Semibold,
-                ..signex_widgets::ui_font::regular()
-            });
-        }
-        face = face.push(label.boxed());
+        let face = segment_face(direction, is_on, ink, i18n);
         let (fill, shadow) = (r.raised, r.shadow);
         let segment = button(face)
             .padding([0.0, m.segment_pad_h])
@@ -577,7 +557,7 @@ fn direction_control<'a>(
         segments = segments.push(segment);
     }
     let track = r.sunken;
-    container(segments)
+    let control = container(segments)
         .padding(m.track_pad)
         .style(move |_: &Theme| container::Style {
             background: Some(Background::Color(track)),
@@ -586,8 +566,50 @@ fn direction_control<'a>(
                 ..Border::default()
             },
             ..container::Style::default()
+        });
+    // Blank room as wide as each segment the row does not offer, so the
+    // captions of every row start at one x (mockup row 162 draws one
+    // control width). The measured segment is never drawn or hit.
+    Direction::ALL
+        .into_iter()
+        .filter(|d| !row.offers(*d))
+        .fold(Row::new().push(control).spacing(m.gap), |line, missing| {
+            let measure = container(segment_face(missing, false, Color::TRANSPARENT, i18n))
+                .padding([0.0, m.segment_pad_h])
+                .height(Length::Fixed(m.segment_height));
+            let room: Element<'a, Message> = MeasuredWidth::new(Space::new(), measure).into();
+            line.push(room)
         })
         .boxed()
+}
+
+/// A segment's face: the direction's arrow (none for Skip) and its label,
+/// semibold when chosen.
+fn segment_face<'a>(
+    direction: Direction,
+    is_on: bool,
+    ink: Color,
+    i18n: &I18n,
+) -> Row<'a, Message> {
+    let mut face = Row::new().spacing(SP.xs).align_y(Alignment::Center);
+    match direction {
+        Direction::UpdatePcb => face = face.push(glyph(Glyph::ArrowRight, SMALL_GLYPH, ink)),
+        Direction::UpdateSchematic => {
+            face = face.push(glyph(Glyph::ArrowLeft, SMALL_GLYPH, ink));
+        }
+        Direction::Skip => {}
+    }
+    let mut label = text(t!(i18n, direction_id(direction)))
+        .size(TS.caption)
+        .color(ink)
+        .wrapping(Wrapping::None);
+    if is_on {
+        label = label.font(Font {
+            weight: Weight::Semibold,
+            ..signex_widgets::ui_font::regular()
+        });
+    }
+    face.push(label.boxed())
 }
 
 /// A small hover hint in the Graphite tooltip chrome.
@@ -606,11 +628,10 @@ fn hint<'a>(label: Localized, tokens: &ThemeTokens) -> Element<'a, Message> {
 mod tests {
     use iced::widget::{Space, container, row};
     use iced::{Color, Element, Length, Size, Widget as _};
-    use signex_engine::pcb::eco::{BackBlock, Unavailable};
-    use signex_i18n::{I18n, UserText};
+    use signex_i18n::UserText;
     use signex_widgets::text;
 
-    use super::{TS, action_caption, action_line, unavailable_text};
+    use super::{TS, action_caption, action_line};
     use crate::app::Message;
     use crate::layout_probe::{draw_pixels, find, lay_out_texts};
 
@@ -663,15 +684,5 @@ mod tests {
             .enumerate()
             .filter(|(i, px)| xs.contains(&(i % width)) && px[..3].iter().any(|c| *c > 64))
             .count()
-    }
-
-    #[test]
-    fn a_footprint_mismatch_has_compare_boards_own_reason() {
-        let why = Unavailable::Schematic(BackBlock::FootprintFromBoard);
-        let text = unavailable_text(I18n::en_us_ref(), &why).into_string();
-        assert!(text.contains("not available yet"), "{text}");
-        // Compare Board's own reason, not Back Annotate's, and no issue
-        // number in the text the user reads.
-        assert!(!text.contains('#'), "{text}");
     }
 }
