@@ -248,8 +248,9 @@ Signex Standard profile) hides or shows them on every sheet.
 - One badge per part, at its top-right corner, and one on each label of a
   net. A badge is a pole with a notched pennant that holds how many blocks
   name the part (or one of its pins) or the net. A block naming the part
-  twice (`#component("U1")` and `#pin("U1", "3")`) counts once. Power
-  ports carry none.
+  twice (`#component("U1")` and `#pin("U1", "3")`) counts once, and so do
+  blocks under one id in several files; of those, the one with the worst
+  status is the one the badge shows (#3021, #3082). Power ports carry none.
 - The colour is the worst status of those blocks: red for a failing
   measurement, else amber for an open issue, else green when there are
   measurements and every one passes, else blue (notes and calculations
@@ -284,6 +285,13 @@ design reads; with a sheet missing no reference is checked.
 - A part reference is found by the id the file's header stored for it, then
   by its name. A pin needs its part and the pin (by number, then by name).
   A net is found by name; it has no stored id.
+- Every placement of a reused sheet carries the same id, so a rename is
+  found only in the reference's own channel, read by the project's channel
+  designator format (`CH2` of `CH2_R1` under `${Channel}_${Designator}`),
+  else as the designator's suffix (`_B` of `R1_B`). A channel that is gone
+  reads as not in the design. A part that only one placement carries reads
+  as renamed (`U1A` to `U2`) unless both names have a channel and the two
+  differ (#3021, #3082).
 - A reference that no longer reads as the design does is **stale**, for one
   of three reasons, each with its fixes: **renamed** (the stored id finds
   the part under another designator: Update to the new name), **not in the

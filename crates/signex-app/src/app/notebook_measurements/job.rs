@@ -186,8 +186,12 @@ pub(crate) fn run(job: Job) -> Result<Done, Translatable> {
             caption,
             targets,
         } => {
+            let place = CopyPlace {
+                folder: &folder,
+                confine: job.confine.as_deref(),
+            };
             let (value, edited) = attach(
-                &folder,
+                &place,
                 &sources,
                 &from,
                 asked.as_deref(),
@@ -317,10 +321,19 @@ fn mark_valid(
     Ok((answer, handed))
 }
 
+/// Where [`attach`] copies to: the notebook folder, and for a headless or
+/// agent run the project folder the copy must land inside (#3080).
+struct CopyPlace<'a> {
+    folder: &'a Path,
+    confine: Option<&'a Path>,
+}
+
 /// Copy `from` into the attachments folder and add its figure at the end
-/// of the notebook file (or hand that to the tab).
+/// of the notebook file (or hand that to the tab). A headless or agent copy
+/// is refused when it would land outside the project, a linked
+/// `attachments` folder included.
 fn attach(
-    folder: &Path,
+    place: &CopyPlace<'_>,
     sources: &NotebookSources,
     from: &Path,
     asked: Option<&str>,
@@ -328,6 +341,7 @@ fn attach(
     targets: &[Reference],
     held: bool,
 ) -> Result<(Value, Option<TabEdit>), Translatable> {
+    let folder = place.folder;
     let kind = AttachmentKind::of(&from.to_string_lossy());
     let sub = asked.unwrap_or_else(|| folder_for(kind));
     let copy = plan_copy(from, sub, |path| folder.join(path).exists()).ok_or_else(|| {
@@ -340,7 +354,9 @@ fn attach(
         .map_err(|e| because(format!("{} cannot be read: {e}", from.display())))?;
     let main = editable(sources, DEFAULT_NOTEBOOK_FILE)?;
     let call = attachment_call(copy.file(), caption, targets, sources.design_values());
-    atomic_write(&folder.join(&copy.to), &bytes)
+    let target = folder.join(&copy.to);
+    crate::app::notebook_project::confined_write(place.confine, &target).map_err(because)?;
+    atomic_write(&target, &bytes)
         .map_err(|e| because(format!("{NOTEBOOK_DIR}/{} was not written: {e}", copy.to)))?;
     let edit = TabEdit::Append { call: call.clone() };
     let handed = write_or_hand(

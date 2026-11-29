@@ -58,11 +58,14 @@ impl Signex {
             Ok(query) => query,
             Err(reason) => return refusal(reason),
         };
+        // A headless or agent read stays inside the project folder (#3080).
+        let confined = self.headless_answers().is_some() || self.agent.serving;
+        let confine = confined.then(|| dir.clone());
         let waiting = self.wait_for_command(command, args);
         let ticket = waiting.ticket;
         let task = Task::perform(
             async move {
-                tokio::task::spawn_blocking(move || read_notebook_files(&dir))
+                tokio::task::spawn_blocking(move || read_notebook_files(&dir, confine.as_deref()))
                     .await
                     .map_err(|e| format!("the notebook read stopped: {e}"))
                     .and_then(|scan| scan)
