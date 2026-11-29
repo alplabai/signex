@@ -556,6 +556,10 @@ pub struct Zone {
     /// when `None`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub blanket: Option<crate::zone_blanket::BlanketPourLink>,
+    /// A locked area refuses a move, a delete and an edit until it is
+    /// unlocked (#2582); a Repour still fills it. Not written when off.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub locked: bool,
     /// Keys in this zone's `[[zones]]` table that this build does not
     /// recognise, kept so a save re-emits them: a zone field added by a
     /// later build (as `holes` was in #818) survives a re-save here (#883).
@@ -601,6 +605,10 @@ pub struct BoardGraphic {
     /// A text frame's text height in mm. Not written when 0.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub font_size: f64,
+    /// A locked drawing refuses a move, a delete and an edit until it is
+    /// unlocked (#2582). Not written when off.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub locked: bool,
 }
 
 fn is_zero(value: &f64) -> bool {
@@ -619,6 +627,10 @@ pub struct BoardText {
     pub font_size: f64,
     #[serde(default)]
     pub rotation: f64,
+    /// A locked string refuses a move, a delete and an edit until it is
+    /// unlocked (#2582). Not written when off.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub locked: bool,
 }
 
 // ---------------------------------------------------------------------------

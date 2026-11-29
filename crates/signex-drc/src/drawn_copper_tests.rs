@@ -17,6 +17,7 @@ fn string(layer: &str, y: f64) -> BoardText {
         layer: layer.into(),
         font_size: 1.0,
         rotation: 0.0,
+        locked: false,
     }
 }
 
@@ -83,6 +84,7 @@ fn a_copper_rectangle_across_a_track_is_a_short() {
         points: Vec::new(),
         text: String::new(),
         font_size: 0.0,
+        locked: false,
     });
     let report = run(&b, &DrcRules::new(200_000));
     let rect = ItemRef::Graphic {

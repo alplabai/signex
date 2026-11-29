@@ -126,6 +126,7 @@ fn needs_1_15(board: &PcbBoard) -> bool {
     board_has_blanket_pours(board)
         || board_has_via_plating(board)
         || board_has_via_protection(board)
+        || board_has_item_locks(board)
 }
 
 /// Whether a zone of `board` names the Net Blanket it came from (#2664).
@@ -155,6 +156,17 @@ fn board_has_via_protection(board: &PcbBoard) -> bool {
             .vias
             .iter()
             .any(|via| via.attributes.has_hole_protection())
+}
+
+/// Whether an arc, string, dimension, drawing or copper area of `board` is
+/// locked (#2582). A build that does not know these locks would drop them
+/// on save and let the item be moved and edited.
+pub(in crate::format) fn board_has_item_locks(board: &PcbBoard) -> bool {
+    board.free.arcs.iter().any(|a| a.locked)
+        || board.free.dimensions.iter().any(|d| d.locked)
+        || board.texts.iter().any(|t| t.locked)
+        || board.graphics.iter().any(|g| g.locked)
+        || board.zones.iter().any(|z| z.locked)
 }
 
 /// The token a save of `board` writes, from its content, highest need
@@ -257,6 +269,9 @@ pub fn snxpcb_refuse_save(source: &str) -> Result<(), FormatVersionError> {
     SNXPCB_VERSION.refuse_save(source)
 }
 
+#[cfg(test)]
+#[path = "item_lock_token_tests.rs"]
+mod item_lock_token_tests;
 #[cfg(test)]
 #[path = "via_protection_tests.rs"]
 mod via_protection_tests;

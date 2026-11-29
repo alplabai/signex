@@ -208,6 +208,7 @@ pub fn new_copper_area(
         hatch_gap: 0.0,
         blanket: None,
         unknown: Default::default(),
+        locked: false,
     })
 }
 
@@ -263,6 +264,7 @@ pub fn new_keepout(id: Uuid, outline: Vec<Point>, layer: PcbLayer) -> Option<Zon
         hatch_gap: 0.0,
         blanket: None,
         unknown: Default::default(),
+        locked: false,
     })
 }
 
@@ -302,6 +304,7 @@ pub fn new_text(
         layer: pcb_layer_token(layer),
         font_size: signex_types::pcb::PCB_DEFAULT_TEXT_SIZE_MM,
         rotation: 0.0,
+        locked: false,
     })
 }
 

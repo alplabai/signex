@@ -50,6 +50,9 @@ struct ArcRaw {
     layer: String,
     #[serde(default)]
     net: u32,
+    /// The lock (#2582); absent when off.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    locked: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -112,6 +115,7 @@ pub(in crate::format) fn read(raw: Option<FreeRaw>) -> Result<FreePrimitives, Fo
             width: nm_to_mm(a.width),
             layer: a.layer,
             net: a.net,
+            locked: a.locked,
         })
         .collect();
     let pads = raw
@@ -237,6 +241,7 @@ fn write_arc(a: &TrackArc) -> Result<ArcRaw, NonFiniteField> {
         width: mm_to_nm(a.width, "width")?,
         layer: a.layer.clone(),
         net: a.net,
+        locked: a.locked,
     })
 }
 

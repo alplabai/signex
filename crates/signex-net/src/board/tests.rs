@@ -554,6 +554,7 @@ fn copper_on(pcb: &mut PcbBoard, number: u32, name: &str) {
         hatch_gap: 0.0,
         blanket: None,
         unknown: Default::default(),
+        locked: false,
     });
 }
 

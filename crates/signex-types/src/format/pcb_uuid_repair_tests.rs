@@ -72,6 +72,7 @@ fn zone(n: u128, name: &str) -> Zone {
         hatch_gap: 0.0,
         blanket: None,
         unknown: Default::default(),
+        locked: false,
     }
 }
 
@@ -83,6 +84,7 @@ fn text(n: u128, body: &str) -> BoardText {
         layer: "TopSilk".into(),
         font_size: 1.0,
         rotation: 0.0,
+        locked: false,
     }
 }
 
@@ -255,6 +257,7 @@ fn drawing(n: u128, kind: &str, x: f64) -> crate::pcb::BoardGraphic {
         points: Vec::new(),
         text: String::new(),
         font_size: 0.0,
+        locked: false,
     }
 }
 

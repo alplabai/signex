@@ -55,11 +55,10 @@ pcb-prim-delay-unknown = The delay needs the dielectric of the board's stackup, 
 pcb-prim-x = X
 pcb-prim-y = Y
 pcb-prim-lock = Lock
-pcb-prim-lock-tip = A locked track or via stays where it is: move, delete and edits are refused until it is unlocked.
-pcb-prim-item-locked = This track or via is locked, so it cannot be changed. Clear Lock to edit it.
-pcb-prim-lock-nothing = Select a track or via to lock or unlock; a footprint is locked in its Component properties.
+pcb-prim-lock-tip = A locked item stays where it is: move, delete and edits are refused until it is unlocked.
+pcb-prim-item-locked = This item is locked, so it cannot be changed. Clear Lock to edit it.
+pcb-prim-lock-nothing = Select a track, via, arc, string, dimension, drawing or copper area to lock or unlock; a footprint is locked in its Component properties.
 pcb-prim-pad-lock-tip = A pad is locked with its footprint.
-pcb-prim-area-lock-unsupported = Fills, regions, pours and keepouts cannot be locked yet; the board does not store a lock for them.
 pcb-prim-layer = Layer
 pcb-prim-width = Width
 pcb-prim-start = Start (X/Y)
@@ -242,7 +241,6 @@ pcb-prim-unit-mm = mm
 pcb-prim-unit-degrees = °
 # The header lock of a selection where only some items are locked.
 pcb-prim-locked-count = { $locked } of { $total } locked
-pcb-prim-lock-unsupported = Arcs, strings, dimensions and drawings cannot be locked yet; the board does not store a lock for them.
 pcb-prim-unlock = Unlock
 pcb-prim-shelved-pill = Shelved
 # The header pill of one pad: its component's designator and the pad's.

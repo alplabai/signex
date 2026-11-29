@@ -252,7 +252,8 @@ pub enum Editability {
     Editable,
     /// A pad's footprint is locked.
     Locked,
-    /// A selected track or via is locked (#2378): only its Lock box acts.
+    /// A selected track or via (#2378), arc, string, dimension, drawing or
+    /// copper area (#2582) is locked: only its lock acts.
     ItemLocked,
     /// The board opened read-only (a newer format).
     ReadOnly,
@@ -301,6 +302,9 @@ pub struct PrimitiveCommon {
     /// Locked and total items of a selection only partly locked; `None`
     /// when all or none are locked, or the kind stores no lock.
     pub locked_count: Option<(usize, usize)>,
+    /// The lock the selected items share (#2582); `None` where they
+    /// differ. `Some(false)` for a kind that stores no lock.
+    pub locked: Option<bool>,
 }
 
 impl PrimitiveCommon {
@@ -308,7 +312,7 @@ impl PrimitiveCommon {
         self.editability == Editability::Editable
     }
 
-    /// Whether the Lock box of a track or via acts: anything but a
+    /// Whether the lock of the selected items acts: anything but a
     /// read-only board.
     pub fn can_toggle_lock(&self) -> bool {
         matches!(

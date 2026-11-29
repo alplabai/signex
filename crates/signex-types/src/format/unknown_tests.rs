@@ -455,6 +455,7 @@ fn unknown_zone_keys_survive_a_round_trip() {
         hatch_gap: 0.0,
         blanket: None,
         unknown: Default::default(),
+        locked: false,
     });
     let text = save_pcb(&board);
     let marker = "min_thickness = 0.0\n";

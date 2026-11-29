@@ -298,5 +298,6 @@ fn ground_pour(index: u128, layer: &str) -> Zone {
         hatch_gap: 0.0,
         blanket: None,
         unknown: Default::default(),
+        locked: false,
     }
 }

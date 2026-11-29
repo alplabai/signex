@@ -589,7 +589,7 @@ Ids and where each file kind stores one: [DOCUMENT_IDS.md](DOCUMENT_IDS.md).
 | `layout_plan_set` | Change a stage of the board's layout plan | pcb | — | — |
 | `layout_plan_status` | Say how far each stage of the board's layout plan is | pcb | — | — |
 | `length_matching` | Open the Length Matching tab of the board: each length-matching group with its members' routed lengths against the target band | pcb | — | — |
-| `lock_board_items` | Lock the selected tracks and vias | modify | — | — |
+| `lock_board_items` | Lock the selected tracks, vias, arcs, strings, dimensions, drawings and copper areas | modify | — | — |
 | `measure_board` | Measure on a board | search | — | — |
 | `new_pcb_document` | New PCB in the project | file | — | — |
 | `next_layer` | Make the next layer of the board active | view | `+`, `Shift++` | `+`, `Shift++` |
@@ -703,7 +703,7 @@ Ids and where each file kind stores one: [DOCUMENT_IDS.md](DOCUMENT_IDS.md).
 | `tune_diff_pair` | Lengthen the shorter net of a differential pair with meanders to match the longer one | pcb | — | — |
 | `tune_net_length` | Lengthen the selected tracks' nets with meanders to a target length, or to the longest of them | pcb | — | — |
 | `unfill_selected` | Clear the copper of the selected polygon pours until the next repour | pcb | — | — |
-| `unlock_board_items` | Unlock the selected tracks and vias | modify | — | — |
+| `unlock_board_items` | Unlock the selected tracks, vias, arcs, strings, dimensions, drawings and copper areas | modify | — | — |
 | `unwaive_drc_violation` | Take back the waiver of a DRC violation | pcb | — | — |
 | `view_board_3d` | Show the board in 3D, or flat again | view | `3` | `3` |
 | `view_rotate` | Rotate the board view clockwise | view | — | — |

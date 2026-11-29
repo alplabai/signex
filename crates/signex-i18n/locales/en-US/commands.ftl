@@ -678,9 +678,10 @@ cmd-board-layer-stack = Open the layer stack manager of the board
 cmd-menu-board-layer-stack = Layer Stack Manager...
 cmd-set-layer-stack = Replace the layer stack of a board
 # #2407: track and via locks, the via span and per-layer copper sizes.
-cmd-lock-board-items = Lock the selected tracks and vias
+# #2582: arcs, strings, dimensions, drawings and copper areas lock too.
+cmd-lock-board-items = Lock the selected tracks, vias, arcs, strings, dimensions, drawings and copper areas
 cmd-menu-lock-board-items = Lock
-cmd-unlock-board-items = Unlock the selected tracks and vias
+cmd-unlock-board-items = Unlock the selected tracks, vias, arcs, strings, dimensions, drawings and copper areas
 cmd-menu-unlock-board-items = Unlock
 cmd-set-via-span = Set the copper layers vias span
 cmd-set-layer-sizes = Set the per-layer copper sizes of vias or pads

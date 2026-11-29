@@ -214,6 +214,7 @@ fn ground_pour() -> Zone {
         hatch_gap: 0.0,
         blanket: None,
         unknown: Default::default(),
+        locked: false,
     }
 }
 
@@ -273,6 +274,7 @@ fn board() -> PcbBoard {
                 width: 0.3,
                 layer: "TopCopper".into(),
                 net: 1,
+                locked: false,
             }],
             ..Default::default()
         },

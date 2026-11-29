@@ -29,6 +29,7 @@ fn pour(on: bool, gap: f64, width: f64) -> Zone {
         hatch_gap: 0.0,
         blanket: None,
         unknown: Default::default(),
+        locked: false,
     }
 }
 

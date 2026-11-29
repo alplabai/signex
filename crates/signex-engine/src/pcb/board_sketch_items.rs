@@ -86,12 +86,16 @@ pub(in crate::pcb) fn set(
         .cloned()
         .chain(items.zones.into_iter().map(|zone| keep_edits(zone, &edits)))
         .collect();
+    let locked: HashSet<Uuid> = (board.graphics.iter())
+        .filter(|graphic| graphic.locked && owned.holds(graphic.uuid))
+        .map(|graphic| graphic.uuid)
+        .collect();
     let graphics = board
         .graphics
         .iter()
         .filter(|graphic| !owned.holds(graphic.uuid))
         .cloned()
-        .chain(items.graphics)
+        .chain(items.graphics.into_iter().map(|g| keep_lock(g, &locked)))
         .collect();
     // One entry per footprint, its position before the command: a footprint
     // two anchors name ends at the last and comes back to where it began.
@@ -202,11 +206,13 @@ pub(in crate::pcb) fn owned_item_ids(
     zones.chain(graphics).collect()
 }
 
-/// The board edits of a pour a re-bake keeps (#2706, decision 8).
+/// The board edits of a pour a re-bake keeps (#2706, decision 8), and its
+/// lock (#2582).
 #[derive(Clone, Copy)]
 struct PourEdits {
     shelved: bool,
     unfilled: bool,
+    locked: bool,
 }
 
 impl PourEdits {
@@ -214,18 +220,28 @@ impl PourEdits {
         Self {
             shelved: zone.shelved,
             unfilled: zone.unfilled,
+            locked: zone.locked,
         }
     }
 }
 
 /// A pour the sketch re-bakes under the same uuid keeps whether it was
-/// shelved and unfilled on the board; a new pour keeps what the bake wrote.
+/// shelved, unfilled and locked on the board; a new pour keeps what the
+/// bake wrote.
 fn keep_edits(mut zone: Zone, edits: &HashMap<Uuid, PourEdits>) -> Zone {
     if let Some(kept) = edits.get(&zone.uuid) {
         zone.shelved |= kept.shelved;
         zone.unfilled |= kept.unfilled;
+        zone.locked |= kept.locked;
     }
     zone
+}
+
+/// A drawing the sketch re-bakes under the same uuid keeps its lock
+/// (#2582).
+fn keep_lock(mut graphic: BoardGraphic, locked: &HashSet<Uuid>) -> BoardGraphic {
+    graphic.locked |= locked.contains(&graphic.uuid);
+    graphic
 }
 
 fn finite(p: Point) -> bool {

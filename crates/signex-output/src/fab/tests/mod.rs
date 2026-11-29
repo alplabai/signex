@@ -255,6 +255,7 @@ fn zone(layer: &str) -> Zone {
         hatch_gap: 0.0,
         blanket: None,
         unknown: Default::default(),
+        locked: false,
     }
 }
 
@@ -348,6 +349,7 @@ fn board_text_is_written_on_its_legend_in_the_stroke_font() {
         layer: "TopSilkscreen".into(),
         font_size: 1.0,
         rotation: 0.0,
+        locked: false,
     });
     let set = generated(&board);
     assert!(set.notes.is_empty(), "{:?}", set.notes);

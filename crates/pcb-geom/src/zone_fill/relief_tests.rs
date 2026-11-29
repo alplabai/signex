@@ -71,6 +71,7 @@ fn pour(relief: bool) -> Zone {
         hatch_gap: 0.0,
         blanket: None,
         unknown: Default::default(),
+        locked: false,
     }
 }
 

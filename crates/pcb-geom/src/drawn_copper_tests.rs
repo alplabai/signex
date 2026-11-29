@@ -44,6 +44,7 @@ fn circle(layer: &str) -> BoardGraphic {
         points: Vec::new(),
         text: String::new(),
         font_size: 0.0,
+        locked: false,
     }
 }
 
@@ -55,6 +56,7 @@ fn string(layer: &str) -> BoardText {
         layer: layer.into(),
         font_size: 1.0,
         rotation: 0.0,
+        locked: false,
     }
 }
 

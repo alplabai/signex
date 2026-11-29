@@ -199,6 +199,7 @@ pub(super) mod fixture {
             hover: Default::default(),
             unstored_open: false,
             locked_count: None,
+            locked: Some(false),
         }
     }
 

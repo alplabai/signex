@@ -109,10 +109,11 @@ fn snxpcb_1_13_is_readable_and_opens_for_editing() {
 }
 
 /// #2595: `snxpcb/1.14` (a pocket depth) is one of this build's own tokens:
-/// it opens for editing, and it ranks above 1.13. The P1 batch made 1.15 the
-/// current token.
+/// it opens for editing, and it ranks above 1.13 and below 1.15, which the
+/// P1 batch made the current token.
 #[test]
 fn snxpcb_1_14_is_readable_and_opens_for_editing() {
+    assert_ne!(SNXPCB_VERSION.current, SNXPCB_FORMAT_POCKETS);
     assert!(SNXPCB_VERSION.readable.contains(&SNXPCB_FORMAT_POCKETS));
     let file = SnxPcb::parse(&format!("format = \"{SNXPCB_FORMAT_POCKETS}\"\n{PCB_ID}")).unwrap();
     assert!(!file.is_from_newer_minor());

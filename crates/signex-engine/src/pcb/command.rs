@@ -221,8 +221,10 @@ pub enum BoardCommand {
     /// edit replaced; the inverse of [`BoardCommand::SetLayerStack`] and of
     /// itself. Nothing is checked: the values were on the board before.
     RestoreLayerStack(Box<StackSnapshot>),
-    /// Lock or unlock tracks and vias (#2407). Refused for an id named twice,
-    /// gone, or not a track or via. The inverse sets the states it replaced.
+    /// Lock or unlock tracks and vias (#2407), arcs, strings, dimensions,
+    /// drawings and copper areas (#2582). Refused for an id named twice,
+    /// gone, or a footprint or free pad. The inverse sets the states it
+    /// replaced.
     SetItemsLocked { items: Vec<(BoardItemId, bool)> },
     /// Append board drawings (#2410, a DXF import onto a layer). Refused for
     /// a number that is not finite. The inverse is a
