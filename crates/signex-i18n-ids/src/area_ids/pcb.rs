@@ -263,7 +263,7 @@ define_ids! {
     PCB_REUSE_BLOCKS_UNREAD = "pcb-reuse-blocks-unread";
     PCB_REUSE_BLOCK_PLACE_ROW = "pcb-reuse-block-place-row";
     // board-3d-keys-screenshot
-    PCB_3D_SHOT_SAVE_TRANSPARENT = "pcb-3d-shot-save-transparent";
+    PCB_3D_SHOT_TRANSPARENT = "pcb-3d-shot-transparent";
     PCB_3D_SHOT_MATTE_RESIZED = "pcb-3d-shot-matte-resized";
     PCB_3D_SHOT_BUSY = "pcb-3d-shot-busy";
     PCB_3D_SHOT_INTERRUPTED = "pcb-3d-shot-interrupted";

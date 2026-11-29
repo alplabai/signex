@@ -653,12 +653,13 @@ pcb-reannotate-footer-note = One undo step; save the board to keep it.
 pcb-reannotate-execute-count = Execute { $count }
 
 # board-3d-keys-screenshot
-# The screenshot menu's transparent save (mockup row 175), and why a
-# screenshot was not written or copied ($why of pcb-3d-shot-save-failed and
-# pcb-3d-shot-copy-failed): the view changed size between the two captures
-# of a transparent save, another screenshot was being taken, or the view was
-# left before the capture came back.
-pcb-3d-shot-save-transparent = Save with transparent backdrop…
+# The screenshot menu's transparent background option, for Copy and Save
+# alike (#2624), and why a screenshot was not written or copied ($why of
+# pcb-3d-shot-save-failed and pcb-3d-shot-copy-failed): the view changed
+# size between the two captures of a transparent screenshot, another
+# screenshot was being taken, or the view was left before the capture came
+# back.
+pcb-3d-shot-transparent = Transparent background
 pcb-3d-shot-matte-resized = the 3D view changed size while it was captured
 pcb-3d-shot-busy = another screenshot of the 3D view was being taken
 pcb-3d-shot-interrupted = the 3D view was left before the screenshot was taken
