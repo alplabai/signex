@@ -210,7 +210,11 @@ fn reenumerate_rows<'a>(
     tokens: &'a ThemeTokens,
     i18n: &I18n,
 ) {
-    parts.push(mini_head(&t!(i18n, ids::EDITORS_RENUMBER_ORDER), tokens, i18n));
+    parts.push(mini_head(
+        &t!(i18n, ids::EDITORS_RENUMBER_ORDER),
+        tokens,
+        i18n,
+    ));
     let direction = Column::<Element<'a, PanelMsg>>::new()
         .spacing(SP.xs)
         .push(choice_pair(
@@ -315,7 +319,10 @@ fn reenumerate_rows<'a>(
         parts.push(change_table(panel, tokens, i18n));
         parts.extend(change_notes(panel, tokens, i18n));
     }
-    parts.push(caption(t!(i18n, ids::EDITORS_RENUMBER_ONE_UNDO_STEP), tokens));
+    parts.push(caption(
+        t!(i18n, ids::EDITORS_RENUMBER_ONE_UNDO_STEP),
+        tokens,
+    ));
     parts.push(buttons(vec![
         (
             t!(i18n, ids::EDITORS_RENUMBER_CANCEL),
@@ -336,7 +343,9 @@ fn change_table<'a>(
 ) -> Element<'a, PanelMsg> {
     let ink = resolve(tokens).ink4;
     let cell = |content: Element<'a, PanelMsg>, portion: u16| {
-        container(content).width(Length::FillPortion(portion)).boxed()
+        container(content)
+            .width(Length::FillPortion(portion))
+            .boxed()
     };
     let head = |id| cell(text(t!(i18n, id)).size(TS.caption).color(ink).boxed(), 1);
     let mut table = Column::<Element<'a, PanelMsg>>::new().spacing(SP.xs).push(
@@ -356,8 +365,18 @@ fn change_table<'a>(
         let pin = row.mapped_pin.clone().unwrap_or_else(|| "-".to_string());
         table = table.push(
             Row::<Element<'a, PanelMsg>>::new()
-                .push(cell(text(UserText::new(row.before.clone())).size(TS.caption).boxed(), 1))
-                .push(cell(text(UserText::new(row.after.clone())).size(TS.caption).boxed(), 1))
+                .push(cell(
+                    text(UserText::new(row.before.clone()))
+                        .size(TS.caption)
+                        .boxed(),
+                    1,
+                ))
+                .push(cell(
+                    text(UserText::new(row.after.clone()))
+                        .size(TS.caption)
+                        .boxed(),
+                    1,
+                ))
                 .push(cell(text(UserText::new(pin)).size(TS.caption).boxed(), 2))
                 .boxed(),
         );
@@ -385,12 +404,12 @@ fn change_notes<'a>(
     let mut out = Vec::new();
     let mut kept = Vec::new();
     if preview.kept > 0 {
-        kept.push(
-            t!(i18n, ids::EDITORS_RENUMBER_KEEP_NOTE, "count" => preview.kept).into_string(),
-        );
+        kept.push(t!(i18n, ids::EDITORS_RENUMBER_KEEP_NOTE, "count" => preview.kept).into_string());
     }
     if let Some(first) = panel.left_out_numbers.first() {
-        kept.push(t!(i18n, ids::EDITORS_RENUMBER_LEFT_OUT, "number" => first.as_str()).into_string());
+        kept.push(
+            t!(i18n, ids::EDITORS_RENUMBER_LEFT_OUT, "number" => first.as_str()).into_string(),
+        );
     }
     if !kept.is_empty() {
         // The two catalog lines joined by a middle dot.

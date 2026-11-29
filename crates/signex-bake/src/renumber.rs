@@ -235,9 +235,10 @@ pub fn duplicate_numbers<'a>(numbers: impl IntoIterator<Item = &'a str>) -> Vec<
 }
 
 fn extent(points: &[(f64, f64)], axis: impl Fn(&(f64, f64)) -> f64) -> (f64, f64) {
-    points.iter().map(axis).fold((f64::MAX, f64::MIN), |(lo, hi), v| {
-        (lo.min(v), hi.max(v))
-    })
+    points
+        .iter()
+        .map(axis)
+        .fold((f64::MAX, f64::MIN), |(lo, hi), v| (lo.min(v), hi.max(v)))
 }
 
 /// The row or column rank (0-based, ascending) of each point along `axis`.
@@ -277,7 +278,11 @@ fn counter_clockwise(points: &[(f64, f64)], corner: StartCorner) -> Vec<usize> {
     let from = angle(corner_x, corner_y);
     let turn = |p: &(f64, f64)| {
         let t = (angle(p.0, p.1) - from).rem_euclid(std::f64::consts::TAU);
-        if t > std::f64::consts::TAU - 1e-9 { 0.0 } else { t }
+        if t > std::f64::consts::TAU - 1e-9 {
+            0.0
+        } else {
+            t
+        }
     };
     let mut order: Vec<usize> = (0..points.len()).collect();
     order.sort_by(|&a, &b| turn(&points[a]).total_cmp(&turn(&points[b])));

@@ -127,7 +127,11 @@ impl RenumberSession {
         let (Some(start), Some(step)) = (self.start_label(), self.step_value()) else {
             return Preview::default();
         };
-        let selected: Vec<usize> = selected.iter().copied().filter(|&i| i < pads.len()).collect();
+        let selected: Vec<usize> = selected
+            .iter()
+            .copied()
+            .filter(|&i| i < pads.len())
+            .collect();
         if selected.is_empty() {
             return Preview::default();
         }

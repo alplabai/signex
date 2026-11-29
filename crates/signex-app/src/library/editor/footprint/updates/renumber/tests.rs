@@ -39,7 +39,12 @@ fn renumber(editor: &mut FootprintDocument, msg: RenumberMsg) {
 }
 
 fn numbers(editor: &FootprintDocument) -> Vec<&str> {
-    editor.state.pads.iter().map(|p| p.number.as_str()).collect()
+    editor
+        .state
+        .pads
+        .iter()
+        .map(|p| p.number.as_str())
+        .collect()
 }
 
 #[test]
@@ -76,7 +81,10 @@ fn apply_writes_the_preview_as_one_undo_step() {
     editor.state.selected_pad = Some(0);
     editor.state.selected_pads_extra = vec![1, 2, 3];
     renumber(&mut editor, RenumberMsg::Started);
-    renumber(&mut editor, RenumberMsg::ModeChosen(RenumberMode::Reenumerate));
+    renumber(
+        &mut editor,
+        RenumberMsg::ModeChosen(RenumberMode::Reenumerate),
+    );
     renumber(
         &mut editor,
         RenumberMsg::OrderPicked(EnumerateOrder::DownThenUp),

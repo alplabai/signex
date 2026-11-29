@@ -27,9 +27,9 @@ pub mod pad_to_sketch;
 pub mod pads_active_bar;
 pub mod parameters_table;
 pub mod preview3d;
+pub mod renumber;
 #[cfg(test)]
 mod silk_ownership_tests;
-pub mod renumber;
 mod sketch_bake;
 mod sketch_bake_fields;
 #[cfg(test)]

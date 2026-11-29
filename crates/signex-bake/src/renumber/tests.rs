@@ -75,7 +75,10 @@ fn row_by_row_and_column_by_column_start_from_the_corner() {
         &soic8(),
         &settings(EnumerateOrder::ColumnByColumn, StartCorner::TopRight),
     );
-    assert_eq!(numbers(&by_column), ["5", "6", "7", "8", "1", "2", "3", "4"]);
+    assert_eq!(
+        numbers(&by_column),
+        ["5", "6", "7", "8", "1", "2", "3", "4"]
+    );
 }
 
 /// QFN-16 with an exposed pad: 4 pads a side, pin 1 top of the left column.
@@ -98,7 +101,10 @@ fn counter_clockwise_leaves_the_exposed_pad_out() {
     );
     let expected: Vec<String> = (1..=16).map(|n| n.to_string()).collect();
     let got: Vec<&str> = numbers(&labels);
-    assert_eq!(got[..16], expected.iter().map(String::as_str).collect::<Vec<_>>()[..]);
+    assert_eq!(
+        got[..16],
+        expected.iter().map(String::as_str).collect::<Vec<_>>()[..]
+    );
     assert_eq!(labels[16], None);
 }
 
@@ -128,5 +134,8 @@ fn the_visiting_order_follows_the_numbers() {
 
 #[test]
 fn duplicates_list_each_repeated_number_once() {
-    assert_eq!(duplicate_numbers(["1", "2", "2", "10", "10", "10", ""]), ["2", "10"]);
+    assert_eq!(
+        duplicate_numbers(["1", "2", "2", "10", "10", "10", ""]),
+        ["2", "10"]
+    );
 }
