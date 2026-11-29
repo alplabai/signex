@@ -8,11 +8,18 @@
 //! column is empty for the rule or an integer expansion in nm for a manual
 //! one. The pad cells and the track and via `locked` cell (#2407) are in
 //! `pcb_cells`.
+//!
+//! A via's hole protection (IPC-4761, #2576; `snxpcb/1.15`): `via_fill` is
+//! `plugged`, `resin` or `conductive`, `plug_from` is `bottom` or `both`,
+//! `capped` is `true`; each is empty or absent for the default (no fill,
+//! from the top, no cap). A word this build does not know stays a foreign
+//! cell, like a flag's.
 
 use super::FormatError;
 use super::UnknownColumns;
 use super::units::{NonFiniteField, mm_to_nm, nm_to_mm};
 use crate::pcb_route_attrs::{MaskExpansion, TrackAttributes, ViaAttributes, ViaMaskSide};
+use crate::pcb_via_protection::{PlugSide, ViaFill};
 
 const PASTE_MASK_COLUMN: &str = "paste_mask";
 const SOLDER_MASK_COLUMN: &str = "solder_mask";
@@ -21,6 +28,9 @@ const SOLDER_MASK_BOTTOM_COLUMN: &str = "solder_mask_bottom";
 const TENTED_TOP_COLUMN: &str = "tented_top";
 const TENTED_BOTTOM_COLUMN: &str = "tented_bottom";
 const FROM_HOLE_EDGE_COLUMN: &str = "mask_from_hole_edge";
+const VIA_FILL_COLUMN: &str = "via_fill";
+const PLUG_FROM_COLUMN: &str = "plug_from";
+const CAPPED_COLUMN: &str = "capped";
 
 const TRUE_CELL: &str = "true";
 
@@ -68,7 +78,35 @@ pub(in crate::format) fn with_via_cells(
         FROM_HOLE_EDGE_COLUMN,
         attributes.from_hole_edge,
     );
+    if let Some(word) = attributes.fill.token() {
+        columns.set(VIA_FILL_COLUMN, word.to_string());
+    }
+    if let Some(word) = attributes.plug_from.token() {
+        columns.set(PLUG_FROM_COLUMN, word.to_string());
+    }
+    set_flag(&mut columns, CAPPED_COLUMN, attributes.capped);
     Ok(columns)
+}
+
+/// A word cell read by `parse`: an empty cell is the default; a word
+/// `parse` does not know stays a foreign cell and reads as the default.
+fn take_word<T: Default>(
+    columns: &mut UnknownColumns,
+    column: &str,
+    parse: impl Fn(&str) -> Option<T>,
+) -> T {
+    let read = match columns.get(column) {
+        None => return T::default(),
+        Some(cell) if cell.trim().is_empty() => Some(T::default()),
+        Some(cell) => parse(cell.trim()),
+    };
+    match read {
+        Some(value) => {
+            columns.take(column);
+            value
+        }
+        None => T::default(),
+    }
 }
 
 /// A via's settings, read out of (and removed from) its row's cells.
@@ -87,6 +125,9 @@ pub(in crate::format) fn take_via_cells(
             tented: take_flag(columns, TENTED_BOTTOM_COLUMN),
         },
         from_hole_edge: take_flag(columns, FROM_HOLE_EDGE_COLUMN),
+        fill: take_word(columns, VIA_FILL_COLUMN, ViaFill::from_token),
+        plug_from: take_word(columns, PLUG_FROM_COLUMN, PlugSide::from_token),
+        capped: take_flag(columns, CAPPED_COLUMN),
     })
 }
 
@@ -181,11 +222,48 @@ mod tests {
                 tented: true,
             },
             from_hole_edge: true,
+            ..ViaAttributes::default()
         };
         let mut cells = with_via_cells(UnknownColumns::default(), &attributes).unwrap();
         let back = take_via_cells(&mut cells, "vias", 0).unwrap();
         assert_eq!(back, attributes);
         assert!(cells.is_empty());
+    }
+
+    #[test]
+    fn via_hole_protection_round_trips_through_its_cells() {
+        for fill in ViaFill::ALL {
+            for plug_from in PlugSide::ALL {
+                for capped in [false, true] {
+                    let attributes = ViaAttributes {
+                        fill,
+                        plug_from,
+                        capped,
+                        ..ViaAttributes::default()
+                    };
+                    let mut cells =
+                        with_via_cells(UnknownColumns::default(), &attributes).unwrap();
+                    assert_eq!(cells.get(VIA_FILL_COLUMN), fill.token());
+                    assert_eq!(cells.get(PLUG_FROM_COLUMN), plug_from.token());
+                    assert_eq!(cells.get(CAPPED_COLUMN).is_some(), capped);
+                    let back = take_via_cells(&mut cells, "vias", 0).unwrap();
+                    assert_eq!(back, attributes);
+                    assert!(cells.is_empty(), "every cell read was taken");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn an_unknown_fill_word_stays_foreign_and_reads_as_none() {
+        let mut cells = UnknownColumns::default();
+        cells.set(VIA_FILL_COLUMN, "epoxy".to_string());
+        cells.set(PLUG_FROM_COLUMN, "side".to_string());
+        let read = take_via_cells(&mut cells, "vias", 0).expect("the row still loads");
+        assert_eq!(read.fill, ViaFill::None);
+        assert_eq!(read.plug_from, PlugSide::Top);
+        assert_eq!(cells.get(VIA_FILL_COLUMN), Some("epoxy"));
+        assert_eq!(cells.get(PLUG_FROM_COLUMN), Some("side"));
     }
 
     #[test]

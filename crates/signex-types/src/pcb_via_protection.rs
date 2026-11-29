@@ -1,14 +1,19 @@
 //! Via protection after IPC-4761 (mockup row 96): how a via's hole is filled or
 //! plugged, whether copper caps it, and which sides the mask tents. The
 //! settings combine; [`ViaProtection::class`] names the IPC-4761 type they
-//! make together. A via stores only its tenting today
-//! (`ViaAttributes::{top, bottom}.tented`); fill and cap are not stored, so
-//! [`ViaProtection::of_via`] reads them as none.
+//! make together. A via stores all of them in its attributes (#2576):
+//! tenting per side, fill, plug side and cap (`ViaAttributes`), and a via
+//! type of the layer stack stores the set its vias take
+//! (`pcb_stack_via_types::StackViaType`).
+
+use serde::{Deserialize, Serialize};
 
 use crate::pcb::Via;
+use crate::pcb_route_attrs::ViaAttributes;
 
 /// What fills a via's hole.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum ViaFill {
     /// An open hole.
     #[default]
@@ -26,10 +31,31 @@ impl ViaFill {
     pub fn is_filled(self) -> bool {
         matches!(self, Self::Resin | Self::Conductive)
     }
+
+    /// Every fill, in the order the Fill row shows them.
+    pub const ALL: [Self; 4] = [Self::None, Self::Plugged, Self::Resin, Self::Conductive];
+
+    /// The fill's word in a board file cell; `None` for no fill, which
+    /// writes no cell.
+    pub fn token(self) -> Option<&'static str> {
+        match self {
+            Self::None => None,
+            Self::Plugged => Some("plugged"),
+            Self::Resin => Some("resin"),
+            Self::Conductive => Some("conductive"),
+        }
+    }
+
+    /// The fill a board file cell names; `None` for a word this build does
+    /// not know.
+    pub fn from_token(token: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|f| f.token() == Some(token))
+    }
 }
 
 /// The side a plug goes in from.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum PlugSide {
     #[default]
     Top,
@@ -37,17 +63,52 @@ pub enum PlugSide {
     Both,
 }
 
+impl PlugSide {
+    /// Every side, in the order the Plug From row shows them.
+    pub const ALL: [Self; 3] = [Self::Top, Self::Bottom, Self::Both];
+
+    /// The side's word in a board file cell; `None` for the top, the
+    /// default, which writes no cell.
+    pub fn token(self) -> Option<&'static str> {
+        match self {
+            Self::Top => None,
+            Self::Bottom => Some("bottom"),
+            Self::Both => Some("both"),
+        }
+    }
+
+    /// The side a board file cell names; `None` for a word this build does
+    /// not know.
+    pub fn from_token(token: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|s| s.token() == Some(token))
+    }
+}
+
 /// The protection of one via: fill, plug side, cap and tenting per side.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[serde(default)]
 pub struct ViaProtection {
+    #[serde(skip_serializing_if = "is_no_fill")]
     pub fill: ViaFill,
     /// Where a plug goes in; read only while `fill` is
     /// [`ViaFill::Plugged`].
+    #[serde(skip_serializing_if = "is_top")]
     pub plug_from: PlugSide,
     /// Copper plated over the filled hole.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub capped: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub tented_top: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub tented_bottom: bool,
+}
+
+fn is_no_fill(fill: &ViaFill) -> bool {
+    *fill == ViaFill::None
+}
+
+fn is_top(side: &PlugSide) -> bool {
+    *side == PlugSide::Top
 }
 
 /// The IPC-4761 via protection types, plus open and custom.
@@ -164,14 +225,40 @@ impl Ipc4761 {
 }
 
 impl ViaProtection {
-    /// The protection `via` stores: its tenting per side. Fill and cap are
-    /// not stored yet, so they read as none.
+    /// The protection `via` stores: tenting per side, fill, plug side and
+    /// cap.
     pub fn of_via(via: &Via) -> Self {
+        Self::of_attributes(&via.attributes)
+    }
+
+    /// The protection a via's attributes hold.
+    pub fn of_attributes(attributes: &ViaAttributes) -> Self {
         Self {
-            tented_top: via.attributes.top.tented,
-            tented_bottom: via.attributes.bottom.tented,
-            ..Self::default()
+            fill: attributes.fill,
+            plug_from: attributes.plug_from,
+            capped: attributes.capped,
+            tented_top: attributes.top.tented,
+            tented_bottom: attributes.bottom.tented,
         }
+    }
+
+    /// `attributes` with this protection: tenting, fill, plug side and cap
+    /// replaced, the mask expansions kept.
+    #[must_use]
+    pub fn applied_to(&self, attributes: ViaAttributes) -> ViaAttributes {
+        let mut out = attributes;
+        out.top.tented = self.tented_top;
+        out.bottom.tented = self.tented_bottom;
+        out.fill = self.fill;
+        out.plug_from = self.plug_from;
+        out.capped = self.capped;
+        out
+    }
+
+    /// Whether fill, plug side or cap differ from none: what a build before
+    /// `snxpcb/1.15` would not act on. Tenting has been stored since #2378.
+    pub fn has_hole_protection(&self) -> bool {
+        self.fill != ViaFill::None || self.plug_from != PlugSide::Top || self.capped
     }
 
     /// How many sides the mask tents: 0, 1 or 2.

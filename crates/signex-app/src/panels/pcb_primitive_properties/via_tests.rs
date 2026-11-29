@@ -8,6 +8,7 @@ use signex_engine::pcb::via_types::{SizeOverride, ViaTypeKey};
 use signex_i18n::{ids, t};
 use signex_types::pcb::ViaType;
 use signex_types::pcb_layer::CopperLayer;
+use signex_types::pcb_via_protection::{PlugSide, ViaFill};
 use uuid::Uuid;
 
 use super::{definition, not_stored, via_stack};
@@ -39,6 +40,9 @@ fn via(kind: ViaType, unstored_open: bool) -> ViaFacts {
             bottom: CopperLayer::Bottom,
             tented_top: false,
             tented_bottom: false,
+            fill: ViaFill::None,
+            plug_from: PlugSide::Top,
+            capped: false,
         },
         name: TYPE_NAME.to_string(),
         spec: TYPE_SPEC.to_string(),
@@ -558,4 +562,51 @@ fn the_protection_header_names_the_class_on_a_chip() {
     );
     let chips = texts.iter().filter(|t| t.text == chip).count();
     assert_eq!(chips, 1, "the chip shows once: {texts:?}");
+}
+
+/// #2576: Fill and Cap are stored per via, so their cells are live: a
+/// press on Resin or Capped sends the pick for the selected vias.
+#[test]
+fn the_fill_and_cap_cells_send_their_pick() {
+    use super::ViaMsg;
+    use crate::panels::PanelMsg;
+    use crate::panels::pcb_primitive_properties::PcbPrimitiveMsg;
+    use signex_types::pcb_via_protection::ViaProtection;
+    let ctx = context();
+    let mut f = via(ViaType::Through, false);
+    f.protection = Some(ViaProtection::default());
+    let target = f.common.target.clone();
+    let cases = [
+        (
+            said(&ctx, ids::PCB_PRIM_FILL_RESIN),
+            ViaMsg::FillPicked {
+                target: target.clone(),
+                fill: ViaFill::Resin,
+            },
+        ),
+        (
+            said(&ctx, ids::PCB_PRIM_CAPPED),
+            ViaMsg::CapPicked {
+                target: target.clone(),
+                capped: true,
+            },
+        ),
+    ];
+    for (label, expected) in cases {
+        let section = || super::protection(Look::of(&ctx), &f).expect("the protection");
+        let texts = plain_texts(section());
+        let cell = texts
+            .iter()
+            .find(|t| t.text == label)
+            .unwrap_or_else(|| panic!("no {label:?} in {texts:#?}"));
+        let at = cell.bounds.center();
+        let sent = messages_on_click_at(section(), WINDOW, None, at);
+        assert!(
+            matches!(
+                sent.as_slice(),
+                [PanelMsg::PcbPrimitive(PcbPrimitiveMsg::Via(m))] if *m == expected
+            ),
+            "{label}: {sent:?}"
+        );
+    }
 }

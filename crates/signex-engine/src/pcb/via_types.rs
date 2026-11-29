@@ -1,8 +1,10 @@
-//! The via types of a board (mockup row 96): span, kind, size and
-//! protection, as the Via panel picks them. Derived from the board's own
-//! vias until the Layer Stack Manager stores via types (mockup row 105).
-//! Applying a type is built from the `primitive_edit` via edits and returned
-//! as one command, so the app runs it as one undo step.
+//! The via types of a board (mockup rows 96 and 105): span, kind, size and
+//! IPC-4761 protection, as the Via panel picks them. The types the layer
+//! stack stores come first (#2576, `LayerStack::via_types`); a via that
+//! matches none of them adds a type derived from the board's vias, so every
+//! via has a type. Applying a type is built from the `primitive_edit` via
+//! edits and returned as one command, so the app runs it as one undo step.
+//! Storing, removing and editing a stored type: `via_type_store`.
 
 use std::collections::BTreeMap;
 
@@ -10,8 +12,8 @@ use pcb_geom::ItemRef;
 use signex_types::format::parse_pcb_layer;
 use signex_types::pcb::{PcbBoard, Point, Via, ViaType};
 use signex_types::pcb_layer::{CopperLayer, PcbLayer};
-use signex_types::pcb_stack::{LayerStack, board_copper_layers};
-use signex_types::pcb_via_protection::ViaProtection;
+use signex_types::pcb_stack::{LayerStack, StackViaType, board_copper_layers};
+use signex_types::pcb_via_protection::{PlugSide, ViaFill, ViaProtection};
 use signex_types::project::FabTemplate;
 use uuid::Uuid;
 
@@ -37,7 +39,8 @@ pub fn via_plating_mm(board: &PcbBoard, fab: Option<FabTemplate>) -> f64 {
 /// 1 nm the file stores).
 const SAME_SIZE_MM: f64 = 1e-7;
 
-/// What makes two vias the same type: kind, span ends and tenting.
+/// What makes two vias the same type: kind, span ends and protection
+/// (tenting per side, fill, plug side and cap).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct ViaTypeKey {
     pub kind: ViaType,
@@ -45,6 +48,11 @@ pub struct ViaTypeKey {
     pub bottom: CopperLayer,
     pub tented_top: bool,
     pub tented_bottom: bool,
+    pub fill: ViaFill,
+    /// The plug side; the top unless `fill` is plugged, so a side left
+    /// over from an earlier plug does not split a type.
+    pub plug_from: PlugSide,
+    pub capped: bool,
 }
 
 impl ViaTypeKey {
@@ -61,13 +69,40 @@ impl ViaTypeKey {
                 .collect();
             (*ends.iter().min()?, *ends.iter().max()?)
         };
-        Some(Self {
-            kind: via.via_type,
+        Some(Self::new(
+            via.via_type,
             top,
             bottom,
-            tented_top: via.attributes.top.tented,
-            tented_bottom: via.attributes.bottom.tented,
-        })
+            ViaProtection::of_via(via),
+        ))
+    }
+
+    fn new(kind: ViaType, top: CopperLayer, bottom: CopperLayer, p: ViaProtection) -> Self {
+        Self {
+            kind,
+            top,
+            bottom,
+            tented_top: p.tented_top,
+            tented_bottom: p.tented_bottom,
+            fill: p.fill,
+            plug_from: if p.fill == ViaFill::Plugged {
+                p.plug_from
+            } else {
+                PlugSide::Top
+            },
+            capped: p.capped,
+        }
+    }
+
+    /// The protection the key names.
+    pub fn protection(&self) -> ViaProtection {
+        ViaProtection {
+            fill: self.fill,
+            plug_from: self.plug_from,
+            capped: self.capped,
+            tented_top: self.tented_top,
+            tented_bottom: self.tented_bottom,
+        }
     }
 }
 
@@ -83,16 +118,26 @@ pub struct ViaTypeDef {
     pub diameter: f64,
     pub drill: f64,
     pub protection: ViaProtection,
+    /// Its place in the stack's stored via types; `None` for a type
+    /// derived from the board's vias.
+    pub stored: Option<usize>,
 }
 
 impl ViaTypeDef {
     pub fn key(&self) -> ViaTypeKey {
-        ViaTypeKey {
+        ViaTypeKey::new(self.kind, self.top, self.bottom, self.protection)
+    }
+
+    /// The type as the layer stack stores it.
+    pub fn to_stack(&self) -> StackViaType {
+        let token = |layer| signex_types::format::pcb_layer_token(PcbLayer::Copper(layer));
+        StackViaType {
             kind: self.kind,
-            top: self.top,
-            bottom: self.bottom,
-            tented_top: self.protection.tented_top,
-            tented_bottom: self.protection.tented_bottom,
+            from: token(self.top),
+            to: token(self.bottom),
+            diameter_mm: self.diameter,
+            drill_mm: self.drill,
+            protection: self.key().protection(),
         }
     }
 
@@ -114,30 +159,71 @@ impl ViaTypeDef {
     }
 }
 
-/// The board's via types: one per kind, span and tenting its vias have,
-/// sized by the diameter and drill most of them share (on a tie the smaller
-/// diameter, then the smaller drill). A board with no through via gets the
-/// through type the Via tool places (`draw::new_via`). Through types first,
-/// then by top layer.
+/// The stored type `t` of the board whose copper is `copper`, at `index`;
+/// `None` when an end is not on the board.
+fn stored_def(t: &StackViaType, index: usize, copper: &[CopperLayer]) -> Option<ViaTypeDef> {
+    let place = |layer| copper.iter().position(|l| *l == layer).map(|i| i + 1);
+    let (top, bottom) = t.ends()?;
+    let (top, bottom) = if t.kind == ViaType::Through {
+        (CopperLayer::Top, CopperLayer::Bottom)
+    } else {
+        (top, bottom)
+    };
+    Some(ViaTypeDef {
+        kind: t.kind,
+        top,
+        bottom,
+        span: (place(top)?, place(bottom)?),
+        diameter: t.diameter_mm,
+        drill: t.drill_mm,
+        protection: t.protection,
+        stored: Some(index),
+    })
+}
+
+/// The via types the board's layer stack stores, in their order; a type
+/// whose ends are not on the board is left out.
+pub fn stored_types(board: &PcbBoard) -> Vec<ViaTypeDef> {
+    let copper = board_copper_layers(&board.layers);
+    board
+        .stackup
+        .iter()
+        .flat_map(|s| s.via_types.iter().enumerate())
+        .filter_map(|(index, t)| stored_def(t, index, &copper))
+        .collect()
+}
+
+/// The board's via types: first those the layer stack stores, in their
+/// order; then one per kind, span and protection that the board's other
+/// vias have, sized by the diameter and drill most of them share (on a tie
+/// the smaller diameter, then the smaller drill). A board with no through
+/// type gets the through type the Via tool places (`draw::new_via`). The
+/// derived types run through types first, then by top layer.
 pub fn via_types(board: &PcbBoard) -> Vec<ViaTypeDef> {
     let copper = board_copper_layers(&board.layers);
+    let stored = stored_types(board);
     let mut groups: Vec<(ViaTypeKey, Vec<(f64, f64)>)> = Vec::new();
     for via in &board.vias {
         let Some(key) = ViaTypeKey::of_via(via) else {
             continue;
         };
+        if stored.iter().any(|t| t.key() == key) {
+            continue;
+        }
         match groups.iter_mut().find(|(k, _)| *k == key) {
             Some((_, sizes)) => sizes.push((via.diameter, via.drill)),
             None => groups.push((key, vec![(via.diameter, via.drill)])),
         }
     }
-    if !groups.iter().any(|(k, _)| k.kind == ViaType::Through) {
+    let has_through = stored.iter().any(|t| t.kind == ViaType::Through)
+        || groups.iter().any(|(k, _)| k.kind == ViaType::Through);
+    if !has_through {
         let tool = super::draw::new_via(board, Uuid::nil(), Point::new(0.0, 0.0));
         if let Some(key) = ViaTypeKey::of_via(&tool) {
             groups.push((key, vec![(tool.diameter, tool.drill)]));
         }
     }
-    let mut types: Vec<ViaTypeDef> = groups
+    let mut derived: Vec<ViaTypeDef> = groups
         .into_iter()
         .filter_map(|(key, sizes)| {
             let place = |layer| copper.iter().position(|l| *l == layer).map(|i| i + 1);
@@ -149,24 +235,25 @@ pub fn via_types(board: &PcbBoard) -> Vec<ViaTypeDef> {
                 span: (place(key.top)?, place(key.bottom)?),
                 diameter,
                 drill,
-                protection: ViaProtection {
-                    tented_top: key.tented_top,
-                    tented_bottom: key.tented_bottom,
-                    ..ViaProtection::default()
-                },
+                protection: key.protection(),
+                stored: None,
             })
         })
         .collect();
-    types.sort_by_key(|t| {
+    derived.sort_by_key(|t| {
+        let p = t.protection;
         (
             t.kind != ViaType::Through,
             t.span,
             kind_rank(t.kind),
-            t.protection.tented_top,
-            t.protection.tented_bottom,
+            p.tented_top,
+            p.tented_bottom,
+            ViaFill::ALL.iter().position(|f| *f == p.fill),
+            PlugSide::ALL.iter().position(|s| *s == p.plug_from),
+            p.capped,
         )
     });
-    types
+    stored.into_iter().chain(derived).collect()
 }
 
 fn kind_rank(kind: ViaType) -> u8 {
@@ -217,7 +304,7 @@ pub fn via_min_drill(board: &PcbBoard, rule_mm: Option<f64>) -> Option<f64> {
     rule_mm.or_else(|| min_via_drill(board))
 }
 
-/// The type of `types` that `via` is, by kind, span and tenting.
+/// The type of `types` that `via` is, by kind, span and protection.
 pub fn type_of(types: &[ViaTypeDef], via: &Via) -> Option<usize> {
     let key = ViaTypeKey::of_via(via)?;
     types.iter().position(|t| t.key() == key)
@@ -262,8 +349,9 @@ pub fn is_overridden(t: &ViaTypeDef, via: &Via) -> bool {
 }
 
 /// The command making every via of `items` a via of type `t`: its span,
-/// kind, diameter, drill and tenting. Refused as the via edits refuse it (a
-/// locked via, a via that is gone); empty when nothing changes.
+/// kind, diameter, drill and protection (tenting, fill, plug side, cap).
+/// Refused as the via edits refuse it (a locked via, a via that is gone);
+/// empty when nothing changes.
 pub fn apply_type_commands(
     board: &PcbBoard,
     items: &[ItemRef],
@@ -273,8 +361,7 @@ pub fn apply_type_commands(
         ViaEdit::Span(t.top, t.bottom),
         ViaEdit::Diameter(t.diameter),
         ViaEdit::HoleSize(t.drill),
-        ViaEdit::TentedTop(t.protection.tented_top),
-        ViaEdit::TentedBottom(t.protection.tented_bottom),
+        ViaEdit::Protection(t.key().protection()),
     ];
     folded_command(board, items, &edits, Some(t.kind))
 }

@@ -123,7 +123,9 @@ pub const SNXPCB_FORMAT_V1_15: &str = "snxpcb/1.15";
 /// Whether `board` holds content only [`SNXPCB_FORMAT_V1_15`] carries. One
 /// rule for every 1.15 trigger, each its own predicate OR'd here.
 fn needs_1_15(board: &PcbBoard) -> bool {
-    board_has_blanket_pours(board) || board_has_via_plating(board)
+    board_has_blanket_pours(board)
+        || board_has_via_plating(board)
+        || board_has_via_protection(board)
 }
 
 /// Whether a zone of `board` names the Net Blanket it came from (#2664).
@@ -140,6 +142,19 @@ fn board_has_via_plating(board: &PcbBoard) -> bool {
         .as_ref()
         .and_then(|s| s.finish.as_ref())
         .is_some_and(|f| f.plating_mm.is_some())
+}
+
+/// Whether the board stores via types with its layer stack, or a via with
+/// a fill, plug side or cap (IPC-4761, #2576).
+fn board_has_via_protection(board: &PcbBoard) -> bool {
+    board
+        .stackup
+        .as_ref()
+        .is_some_and(crate::pcb_stack::LayerStack::has_via_types)
+        || board
+            .vias
+            .iter()
+            .any(|via| via.attributes.has_hole_protection())
 }
 
 /// The token a save of `board` writes, from its content, highest need
@@ -241,3 +256,7 @@ pub fn snxpcb_opens_read_only(token: &str) -> bool {
 pub fn snxpcb_refuse_save(source: &str) -> Result<(), FormatVersionError> {
     SNXPCB_VERSION.refuse_save(source)
 }
+
+#[cfg(test)]
+#[path = "via_protection_tests.rs"]
+mod via_protection_tests;

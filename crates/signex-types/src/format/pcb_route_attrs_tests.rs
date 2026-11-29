@@ -76,6 +76,7 @@ fn track_and_via_settings_round_trip_beside_default_neighbours() {
             tented: true,
         },
         from_hole_edge: true,
+        ..ViaAttributes::default()
     };
     let mut board = empty_board();
     board.segments.push(track(1, TrackAttributes::default()));

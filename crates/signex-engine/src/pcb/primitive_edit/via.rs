@@ -1,8 +1,10 @@
 //! Via fields: position, diameter, hole size, net, span (#2407), per-layer
-//! diameters (#2401), and lock and mask settings (#2378).
+//! diameters (#2401), lock and mask settings (#2378), and IPC-4761
+//! protection (#2576).
 
 use signex_types::format::pcb_layer_token;
 use signex_types::pcb::{LayerSizes, MaskExpansion, PcbBoard, Via, ViaType};
+use signex_types::pcb_via_protection::{PlugSide, ViaFill, ViaProtection};
 use signex_types::pcb_layer::{CopperLayer, PcbLayer};
 use signex_types::pcb_stack::{StackMode, board_copper_layers, sizes_in_mode};
 use uuid::Uuid;
@@ -38,6 +40,16 @@ pub enum ViaEdit {
     TentedTop(bool),
     TentedBottom(bool),
     FromHoleEdge(bool),
+    /// Fill, plug side, cap and tenting per side at once (IPC-4761, #2576):
+    /// a Type preset, or a via type applied.
+    Protection(ViaProtection),
+    /// What fills the hole (#2576). A fill that is not a plug puts the plug
+    /// side back to the top, so no stale side is stored.
+    Fill(ViaFill),
+    /// The side a plug goes in from (#2576).
+    PlugFrom(PlugSide),
+    /// Copper plated over the filled hole (#2576).
+    Capped(bool),
 }
 
 /// The command setting `edit` on every via in `vias`. Refused when a via is
@@ -111,6 +123,15 @@ fn apply(v: &mut Via, edit: &ViaEdit, copper: &[CopperLayer]) -> Result<(), Prim
         ViaEdit::TentedTop(on) => v.attributes.top.tented = *on,
         ViaEdit::TentedBottom(on) => v.attributes.bottom.tented = *on,
         ViaEdit::FromHoleEdge(on) => v.attributes.from_hole_edge = *on,
+        ViaEdit::Protection(p) => v.attributes = p.applied_to(v.attributes),
+        ViaEdit::Fill(fill) => {
+            v.attributes.fill = *fill;
+            if *fill != ViaFill::Plugged {
+                v.attributes.plug_from = PlugSide::Top;
+            }
+        }
+        ViaEdit::PlugFrom(side) => v.attributes.plug_from = *side,
+        ViaEdit::Capped(on) => v.attributes.capped = *on,
     }
     Ok(())
 }

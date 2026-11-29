@@ -109,7 +109,7 @@ pcb-stack-preview-hint = follows the stack
 pcb-stack-drill-pairs = Drill pairs
 pcb-stack-drill-pairs-hint = from the board's vias · depth through the stack
 pcb-stack-via-types = Via types
-pcb-stack-via-types-hint = the types the Via panel picks from
+pcb-stack-via-types-hint = the types the Via panel picks from · stored with the stack, then read from the other vias
 pcb-stack-col-from = From
 pcb-stack-col-to = To
 pcb-stack-col-kind = Kind
@@ -123,6 +123,17 @@ pcb-stack-col-finished = Finished hole ({ $unit })
 pcb-stack-col-pad = Pad ({ $unit })
 pcb-stack-col-protection = Protection (IPC-4761)
 pcb-stack-col-used = Used
+# Whether a via type is stored with the stack or read from the vias (#2576).
+pcb-stack-col-source-type = Source
+pcb-stack-via-type-stored = Stored
+pcb-stack-via-type-from-vias = From vias
+pcb-stack-store-via-type = Store
+pcb-stack-store-via-type-tip = Stores this type with the layer stack: its size and protection stay as set here, whatever its vias do.
+pcb-stack-remove-via-type = Remove
+pcb-stack-remove-via-type-tip = Removes this type from the layer stack. Its vias keep their span, size and protection and read as a type of their own.
+pcb-stack-via-type-protection-tip = The IPC-4761 type of the stored via type. Picking one sets it on the type and on every via of the type that is not locked, in one step.
+# The undo label of a via type change.
+pcb-stack-via-type-edit = Via Type
 # $value is already formatted.
 pcb-stack-aspect-value = { $value } : 1
 

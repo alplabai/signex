@@ -95,6 +95,15 @@ define_ids! {
     PCB_STACK_COL_PAD = "pcb-stack-col-pad";
     PCB_STACK_COL_PROTECTION = "pcb-stack-col-protection";
     PCB_STACK_COL_USED = "pcb-stack-col-used";
+    PCB_STACK_COL_SOURCE_TYPE = "pcb-stack-col-source-type";
+    PCB_STACK_VIA_TYPE_STORED = "pcb-stack-via-type-stored";
+    PCB_STACK_VIA_TYPE_FROM_VIAS = "pcb-stack-via-type-from-vias";
+    PCB_STACK_STORE_VIA_TYPE = "pcb-stack-store-via-type";
+    PCB_STACK_STORE_VIA_TYPE_TIP = "pcb-stack-store-via-type-tip";
+    PCB_STACK_REMOVE_VIA_TYPE = "pcb-stack-remove-via-type";
+    PCB_STACK_REMOVE_VIA_TYPE_TIP = "pcb-stack-remove-via-type-tip";
+    PCB_STACK_VIA_TYPE_PROTECTION_TIP = "pcb-stack-via-type-protection-tip";
+    PCB_STACK_VIA_TYPE_EDIT = "pcb-stack-via-type-edit";
     PCB_STACK_ASPECT_VALUE = "pcb-stack-aspect-value";
     PCB_STACK_EDIT = "pcb-stack-edit";
     PCB_STACK_REFUSED = "pcb-stack-refused";

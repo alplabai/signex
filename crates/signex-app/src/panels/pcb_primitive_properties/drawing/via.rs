@@ -235,7 +235,7 @@ fn cross_section(look: Look<'_>, f: &ViaFacts, shape: &Shape) -> Vec<Part> {
     let scale = 56.0 / shape.largest();
     let p = shape.protection;
     let mut parts = Vec::new();
-    let class = look.t(super::super::via::class_label(p.class()));
+    let class = look.t(super::super::via_protection::class_label(p.class()));
     let header = match &f.drill_pair {
         Some(pair) => t!(
             look.ctx.i18n,

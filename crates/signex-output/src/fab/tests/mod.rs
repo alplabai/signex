@@ -15,6 +15,7 @@ mod panel;
 mod pockets;
 mod reference_sign;
 mod same_net;
+mod via_protection;
 
 use std::path::PathBuf;
 

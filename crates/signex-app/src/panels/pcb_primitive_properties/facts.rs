@@ -387,8 +387,8 @@ pub struct ViaFacts {
     pub top: MaskSideFacts,
     pub bottom: MaskSideFacts,
     pub from_hole_edge: Option<bool>,
-    /// The board's via types (mockup row 96), derived from its vias until the Layer
-    /// Stack Manager stores them; through types first.
+    /// The board's via types (mockup row 96): those the Layer Stack stores,
+    /// then those derived from its other vias, through types first (#2576).
     pub types: Vec<ViaTypeChoice>,
     /// The type the vias share; `None` when they differ or match none.
     pub via_type: Option<ViaTypeChoice>,
@@ -400,8 +400,8 @@ pub struct ViaFacts {
     /// (`via_types::overridden_fields`, #2735): what the Diameter and Drill
     /// rows read. Filled with `overridden`, from the same judgement.
     pub overridden_sizes: Option<SizeOverride>,
-    /// The protection the vias share (IPC-4761); fill and cap read as none
-    /// until the board stores them.
+    /// The protection the vias share (IPC-4761): fill, plug side, cap and
+    /// tenting, each stored per via (#2576).
     pub protection: Option<ViaProtection>,
     /// The drill pair, "Through 1–4".
     pub drill_pair: Option<String>,

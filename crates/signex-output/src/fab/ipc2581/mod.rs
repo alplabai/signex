@@ -12,6 +12,7 @@ mod xml;
 
 use pcb_geom::PointNm;
 use signex_types::pcb::PcbBoard;
+use signex_types::pcb_via_protection::Ipc4761;
 
 use super::FabExtras;
 use super::collect;
@@ -207,7 +208,10 @@ fn profile(xml: &mut Xml, board: &PcbBoard, frame: FabFrame, skipped: &mut usize
     contour(xml, "Profile", &outline, &cutouts);
 }
 
-/// One drill layer's holes and slots.
+/// One drill layer's holes and slots. The holes of protected vias (#2576)
+/// go in a set of their own per IPC-4761 type, which a nonstandard
+/// attribute `IPC-4761` names (`IV-a`); every other hole keeps the first
+/// set. Holes are numbered in board order across the sets.
 fn drill_feature(
     xml: &mut Xml,
     layer: &Declared,
@@ -215,59 +219,88 @@ fn drill_feature(
     holes: &[Hole],
     slots: &mut usize,
 ) {
-    let held: Vec<&Hole> = holes.iter().filter(|hole| file.holds(hole)).collect();
+    let held: Vec<(usize, &Hole)> = holes
+        .iter()
+        .filter(|hole| file.holds(hole))
+        .enumerate()
+        .collect();
     if held.is_empty() {
         return;
     }
     let plating = if file.plated { "PLATED" } else { "NONPLATED" };
+    let classes = std::iter::once(None).chain(Ipc4761::ALL.into_iter().map(Some));
     xml.open("LayerFeature", &[("layerRef", layer.name.clone())]);
-    xml.open("Set", &[("plate", file.plated.to_string())]);
-    for (i, hole) in held.into_iter().enumerate() {
-        let zero = || "0".to_string();
-        let Some(to) = hole.slot_to else {
-            let [x, y] = xy(hole.at);
+    for class in classes {
+        let group: Vec<(usize, &Hole)> = held
+            .iter()
+            .filter(|(_, hole)| hole.protection == class)
+            .copied()
+            .collect();
+        if group.is_empty() {
+            continue;
+        }
+        xml.open("Set", &[("plate", file.plated.to_string())]);
+        if let Some(code) = class.and_then(Ipc4761::code) {
             xml.leaf(
-                "Hole",
+                "NonstandardAttribute",
                 &[
-                    ("name", format!("H{}", i + 1)),
-                    ("diameter", millionths(hole.diameter)),
-                    ("platingStatus", plating.into()),
-                    ("plusTol", zero()),
-                    ("minusTol", zero()),
-                    x,
-                    y,
+                    ("name", "IPC-4761".into()),
+                    ("value", code.into()),
+                    ("type", "STRING".into()),
                 ],
             );
-            continue;
-        };
-        *slots += 1;
-        xml.open(
-            "SlotCavity",
-            &[
-                ("name", format!("S{slots}")),
-                ("platingStatus", plating.into()),
-                ("plusTol", zero()),
-                ("minusTol", zero()),
-            ],
-        );
-        let center = PointNm::new((hole.at.x + to.x) / 2, (hole.at.y + to.y) / 2);
-        let (dx, dy) = ((to.x - hole.at.x) as f64, (to.y - hole.at.y) as f64);
-        let length = dx.hypot(dy).round() as i64;
-        let udeg =
-            (dy.atan2(dx).to_degrees().rem_euclid(360.0) * 1.0e6).round() as i64 % 360_000_000;
-        xml.leaf("Location", &xy(center));
-        if udeg != 0 {
-            xml.leaf("Xform", &[("rotation", millionths(udeg))]);
         }
-        xml.leaf(
-            "Oval",
-            &[
-                ("width", millionths(length + hole.diameter)),
-                ("height", millionths(hole.diameter)),
-            ],
-        );
+        for (i, hole) in group {
+            write_hole(xml, i, hole, plating, slots);
+        }
         xml.close();
     }
     xml.close();
+}
+
+/// One hole (`H<i+1>`) or slot of a drill set.
+fn write_hole(xml: &mut Xml, i: usize, hole: &Hole, plating: &str, slots: &mut usize) {
+    let zero = || "0".to_string();
+    let Some(to) = hole.slot_to else {
+        let [x, y] = xy(hole.at);
+        xml.leaf(
+            "Hole",
+            &[
+                ("name", format!("H{}", i + 1)),
+                ("diameter", millionths(hole.diameter)),
+                ("platingStatus", plating.into()),
+                ("plusTol", zero()),
+                ("minusTol", zero()),
+                x,
+                y,
+            ],
+        );
+        return;
+    };
+    *slots += 1;
+    xml.open(
+        "SlotCavity",
+        &[
+            ("name", format!("S{slots}")),
+            ("platingStatus", plating.into()),
+            ("plusTol", zero()),
+            ("minusTol", zero()),
+        ],
+    );
+    let center = PointNm::new((hole.at.x + to.x) / 2, (hole.at.y + to.y) / 2);
+    let (dx, dy) = ((to.x - hole.at.x) as f64, (to.y - hole.at.y) as f64);
+    let length = dx.hypot(dy).round() as i64;
+    let udeg = (dy.atan2(dx).to_degrees().rem_euclid(360.0) * 1.0e6).round() as i64 % 360_000_000;
+    xml.leaf("Location", &xy(center));
+    if udeg != 0 {
+        xml.leaf("Xform", &[("rotation", millionths(udeg))]);
+    }
+    xml.leaf(
+        "Oval",
+        &[
+            ("width", millionths(length + hole.diameter)),
+            ("height", millionths(hole.diameter)),
+        ],
+    );
     xml.close();
 }

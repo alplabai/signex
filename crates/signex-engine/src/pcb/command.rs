@@ -5,7 +5,7 @@ use signex_types::pcb::{
 use signex_types::pcb_options::BoardOptions;
 use signex_types::pcb_panel::BoardPanel;
 use signex_types::pcb_sketch::BoardSketch;
-use signex_types::pcb_stack::LayerStack;
+use signex_types::pcb_stack::{LayerStack, StackViaType};
 use signex_types::property::PcbProperty;
 use signex_types::sketch::board_attr::SketchBoardItems;
 use uuid::Uuid;
@@ -211,6 +211,12 @@ pub enum BoardCommand {
     /// name away. Rows, layers and thickness stay. The inverse is a
     /// [`BoardCommand::RestoreLayerStack`].
     SetStackupName { name: Option<String> },
+    /// Replace the via types the stack stores (#2576). Rows, layers and
+    /// thickness stay. Refused for a type whose sizes are not positive or
+    /// whose drill is wider than its pad, or whose ends are not two
+    /// different copper layers of the board. The inverse is a
+    /// [`BoardCommand::RestoreLayerStack`].
+    SetViaTypes { types: Vec<StackViaType> },
     /// Put back the stack, layer list, thickness and copper names a stack
     /// edit replaced; the inverse of [`BoardCommand::SetLayerStack`] and of
     /// itself. Nothing is checked: the values were on the board before.
@@ -411,6 +417,7 @@ impl BoardCommand {
             Self::SetBoardOptions { options: new } => options::set(board, *new),
             Self::SetLayerStack { stack: new } => stack::set(board, *new),
             Self::SetStackupName { name } => stack::set_name(board, name),
+            Self::SetViaTypes { types } => stack::set_via_types(board, types),
             Self::RestoreLayerStack(snapshot) => stack::restore(board, *snapshot),
             Self::SetItemsLocked { items: locks } => lock::set_locked(board, locks),
             Self::AddGraphics { graphics } => graphics::add(board, graphics),

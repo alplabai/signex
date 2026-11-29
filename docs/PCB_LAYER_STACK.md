@@ -177,14 +177,29 @@ micro via stays micro. DRC reads the span (`pcb_geom::via_layers`).
 
 ## Via types {#via-types}
 
-Until the Layer Stack Manager stores via types, the board's via types are
-derived from its vias (`signex_engine::pcb::via_types`): one type per kind,
-span and tenting the vias have, sized by the diameter and drill most of them
-share (on a tie the smaller), plus the through via the Via tool places
-(`PcbSetup::via_diameter`, `via_drill`) when no via is through. Through types
-come first, then by top layer; a type is named with the span name the panel
-shows ("Thru 1:4"). Picking a type in the Via panel sets the vias' kind,
-span, diameter, drill and tenting as one undo step. Diameter, Drill and
+The board's via types (`signex_engine::pcb::via_types`, #2576) are first the
+ones its layer stack stores (`LayerStack::via_types`, saved as
+`[[stackup.via_types]]` under `snxpcb/1.15`: kind, span ends as copper layer
+tokens, diameter, drill and IPC-4761 protection), in their stored order. A
+via that matches no stored type adds a type derived from the vias: one per
+kind, span and protection (tenting per side, fill, plug side, cap) the vias
+have, sized by the diameter and drill most of them share (on a tie the
+smaller), plus the through via the Via tool places
+(`PcbSetup::via_diameter`, `via_drill`) when no type is through. Derived
+types come through types first, then by top layer; a type is named with the
+span name the panel shows ("Thru 1:4"). Picking a type in the Via panel sets
+the vias' kind, span, diameter, drill and protection as one undo step.
+
+The Via Types / Drill Pairs sub-tab lists the stored types, then the derived
+ones, with a Source column. Store keeps a derived type with the stack; Remove
+takes a stored one away, and its vias keep what they have and read as a
+derived type. A stored type's Protection dropdown sets its IPC-4761 type and,
+in the same undo step, the protection of every via of that type that is not
+locked (`signex_engine::pcb::via_type_store`; the stack list goes to the
+board as one `SetViaTypes`). A stack edit keeps the stored types: an end on
+copper that moves place follows it, and a type with an end on removed copper
+goes with that layer. The Via panel's "Edit in Layer Stack…" links open this
+sub-tab. Diameter, Drill and
 Finished Hole are always editable. A via whose diameter or drill differs from
 its type's is an override: that size is in bold with a reset arrow, and its
 "from type" note goes. Which size differs is the engine's judgement alone
@@ -208,16 +223,26 @@ share, so an override on most vias of a type moves the type's size with it.
 Five vias at 0.6/0.3 with three of them overridden to 0.8/0.4 make a 0.8/0.4
 type; the two untouched vias then read as overridden, and their reset arrows
 size them to 0.8/0.4. A type with a single via never reads as overridden:
-typing a new size on it changes the type's size. Stored via types (mockup row 105) end this; until then
+typing a new size on it changes the type's size.
 `via_types_tests::overriding_most_vias_of_a_derived_type_moves_the_type`
-pins it.
+pins it. A stored type keeps its own size whatever its vias do
+(`via_type_store_tests::a_stored_type_keeps_its_size_when_most_vias_override_it`):
+store a type to end the trap.
 
 The Protection section names the IPC-4761 type the via's fill, plug side, cap
 and per-side tenting make (`signex_types::pcb_via_protection`). A via stores
-only its tenting, so fill and cap read as none and the Type, Fill, Plug From
-and Cap rows are read-only; Tented Top and Bottom stay editable there until
-via types are stored. Type II is listed greyed: its second cover coat is not
-stored.
+all of them (`ViaAttributes`; the optional `via_fill`, `plug_from` and
+`capped` via columns, written only when set, under `snxpcb/1.15`). The Type
+dropdown sets them from an IPC-4761 type in one step; II and Custom name what
+the via has and set nothing, as neither has one set of settings the board
+stores. Fill, Plug From (shown while the fill is a plug), Cap and Tented Top
+and Bottom are each one undo step; a fill other than a plug puts the plug
+side back to the top. As a via's type includes its protection, a via edited
+here reads as a type of its own until a stored type matches it.
+
+The fabrication outputs carry a via's protection when it is a numbered
+IPC-4761 type: see [FABRICATION_OUTPUTS.md](FABRICATION_OUTPUTS.md), "Via
+protection".
 
 Free pads (a pad that belongs to no footprint) do not exist on a board yet,
 so a pad's lock is its footprint's and its layer is not edited here.
