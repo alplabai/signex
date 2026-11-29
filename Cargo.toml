@@ -254,3 +254,16 @@ iced_debug = { git = "https://github.com/alplabai/iced", rev = "cc3924c4c0c210e1
 # get lto = "thin" + codegen-units = 1 from env in .github/workflows/release.yml.
 [profile.release]
 strip = "symbols"
+
+# The TOML parser runs optimised in debug and test builds too. A document's
+# extras are TOML; unoptimised, a sheet with thousands of child sheets takes
+# over a second to read, which slows every dev run and the sheet-reference
+# walk test. Release builds are already optimised.
+[profile.dev.package.toml]
+opt-level = 3
+[profile.dev.package.toml_edit]
+opt-level = 3
+[profile.dev.package.toml_datetime]
+opt-level = 3
+[profile.dev.package.winnow]
+opt-level = 3
