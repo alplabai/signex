@@ -42,6 +42,8 @@ pub(super) enum Segment {
     Saving,
     /// The running import, a click cancels it.
     Import,
+    /// The running board STEP export's percent (#2498), a click cancels it.
+    StepExport,
     /// The free room between the left and the right side, when no hint
     /// takes it.
     Spacer,
@@ -76,6 +78,9 @@ pub(super) fn segments(r: &Readout<'_>) -> Vec<Segment> {
     }
     if r.board_import.is_some() {
         out.push(S::Import);
+    }
+    if r.step_export.is_some() {
+        out.push(S::StepExport);
     }
     if r.activity.is_none() {
         out.push(S::Spacer);
@@ -113,6 +118,9 @@ fn no_document_segments(r: &Readout<'_>) -> Vec<Segment> {
     }
     if r.board_import.is_some() {
         out.push(S::Import);
+    }
+    if r.step_export.is_some() {
+        out.push(S::StepExport);
     }
     out.push(S::Spacer);
     if r.surface.missing_libraries > 0 {
@@ -213,6 +221,14 @@ fn segment_view<'a>(
                 ink,
             ),
             StatusBarRequest::CancelBoardImport,
+        )
+        .boxed(),
+        Segment::StepExport => mono_button(
+            mono_message(
+                t!(i18n, ids::BOARD_STEP_PROGRESS, "percent" => usize::from(r.step_export?)),
+                ink,
+            ),
+            StatusBarRequest::CancelStepExport,
         )
         .boxed(),
         Segment::Spacer => space::horizontal().boxed(),
@@ -449,6 +465,7 @@ mod tests {
             selection: None,
             pending_git_commits: 0,
             board_import: None,
+            step_export: None,
             activity,
             surface,
         }
@@ -666,6 +683,36 @@ mod tests {
             segments(&r),
             [S::Cursor, S::Saving, S::Import, S::Spacer, S::Panels]
         );
+    }
+
+    /// #2498: a running board STEP export shows its percent; with no
+    /// document in view too, so it can still be cancelled.
+    #[test]
+    fn a_running_step_export_shows_its_percent() {
+        let mut r = readout(None, SurfaceReadout::default());
+        assert!(!segments(&r).contains(&S::StepExport));
+        r.step_export = Some(42);
+        assert!(segments(&r).contains(&S::StepExport));
+        let i18n = I18n::en_us();
+        let tokens = signex_types::theme::theme_tokens(ThemeId::GraphiteLight);
+        let texts = crate::layout_probe::lay_out_texts(
+            view(&r, &tokens, &i18n),
+            iced::Size::new(1440.0, 40.0),
+        );
+        assert!(
+            texts.iter().any(|t| t
+                .text
+                .replace(['\u{2068}', '\u{2069}'], "")
+                .contains("STEP export 42%")),
+            "{texts:?}"
+        );
+        let surface = SurfaceReadout {
+            no_document: true,
+            ..SurfaceReadout::default()
+        };
+        let mut idle = readout(None, surface);
+        idle.step_export = Some(0);
+        assert!(segments(&idle).contains(&S::StepExport));
     }
 
     /// Mockup row 6: however narrow the window, Panels stays inside the bar.

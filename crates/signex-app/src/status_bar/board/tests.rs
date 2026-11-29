@@ -390,6 +390,7 @@ fn the_selection_card_ends_8px_inside_its_laid_out_counter() {
         selection: None,
         pending_git_commits: 0,
         board_import: None,
+        step_export: None,
         activity: None,
         surface: SurfaceReadout {
             view_angle: Some(angle.clone()),

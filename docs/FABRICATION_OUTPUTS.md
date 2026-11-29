@@ -407,8 +407,11 @@ each, top then bottom, on the page size and orientation Board Print / PDF
 was last used with; the SVG files are Export Assembly SVG's drawings, the
 bottom read from below, in colour. Both draw what `docs/BOARD_OUTPUT.md`,
 "Assembly drawings", describes. The STEP model is File ▸ Export ▸ STEP 3D
-Model's (AP214), its parts' models read from the open libraries. With
-"Whole panel" ticked, the drawings and the model are of the panel too.
+Model's (AP214), its parts' models read from the open libraries. The
+"Leave the vias out of the model" box under the STEP row (#2498), greyed
+until STEP is ticked, writes the board body without via drills; the dialog
+holds it, the project does not store it. With "Whole panel" ticked, the
+drawings and the model are of the panel too.
 
 What they leave out shows under the result and in the Messages warning:
 holes the STEP board body leaves out, part models that could not be read

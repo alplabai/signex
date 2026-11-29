@@ -105,6 +105,7 @@ fn the_step_board_cuts_each_pocket_blind_and_stays_one_solid() {
             system: "Signex test".into(),
         },
         product: "pockets".into(),
+        include_vias: true,
     })
     .expect("STEP");
     let text = String::from_utf8(step.bytes).expect("ASCII");
@@ -208,6 +209,11 @@ fn the_step_board_drills_a_hole_through_a_pocket_floor() {
 }
 
 fn step_of(board: &PcbBoard) -> BoardStep {
+    step_with_vias(board, true)
+}
+
+/// The STEP model of `board`, its via drills cut when `include_vias`.
+fn step_with_vias(board: &PcbBoard, include_vias: bool) -> BoardStep {
     board_step(&BoardStepInput {
         board,
         models: &HashMap::new(),
@@ -218,6 +224,22 @@ fn step_of(board: &PcbBoard) -> BoardStep {
             system: "Signex test".into(),
         },
         product: "pockets".into(),
+        include_vias,
     })
     .expect("STEP")
+}
+
+/// #2498: with the vias left out, the via drill is not cut and the other
+/// holes keep their place in the hole list.
+#[test]
+fn the_step_board_leaves_the_vias_out_when_asked() {
+    let board = hole_in_pocket();
+    let with = String::from_utf8(step_with_vias(&board, true).bytes).expect("ASCII");
+    assert!(with.contains("Hole 2 wall"), "the via is drilled");
+    let without = step_with_vias(&board, false);
+    let text = String::from_utf8(without.bytes).expect("ASCII");
+    assert!(!text.contains("Hole 2 wall"), "the via is left out");
+    assert!(text.contains("Hole 1 wall"), "the mounting hole stays");
+    assert!(text.contains("Pocket 0 floor"), "the pocket stays");
+    assert_eq!(without.dropped_holes, 0);
 }

@@ -89,4 +89,7 @@ define_ids! {
     BOARD_PRINT_FAILED = "board-print-failed";
     BOARD_STEP_EXPORT_TITLE = "board-step-export-title";
     BOARD_STEP_FAILED = "board-step-failed";
+    BOARD_STEP_PROGRESS = "board-step-progress";
+    BOARD_STEP_CANCELLED = "board-step-cancelled";
+    BOARD_STEP_RUNNING = "board-step-running";
 }

@@ -137,6 +137,8 @@ pub enum FabOutputsMsg {
     /// The whole-panel box (#2410): write the board's panel instead of
     /// the board alone.
     WholePanelToggled,
+    /// The box under the STEP row (#2498): leave the vias out of the model.
+    StepViasToggled,
     NameEdited(String),
     FolderEdited(String),
     BrowseRequested,
@@ -207,6 +209,9 @@ pub struct FabOutputsState {
     /// Write the whole panel rather than the board alone; on by default for
     /// a board with a panel.
     pub whole_panel: bool,
+    /// Leave the vias out of the STEP model (#2498); off by default. The
+    /// dialog's own choice, not stored in the project.
+    pub step_without_vias: bool,
     /// The local time the last outcome arrived, read in `update` when it
     /// did; the footer's "Generated HH:MM".
     pub generated_at: Option<chrono::NaiveTime>,
@@ -234,6 +239,7 @@ impl FabOutputsState {
             outcome: None,
             panel: None,
             whole_panel: false,
+            step_without_vias: false,
             generated_at: None,
         }
     }
