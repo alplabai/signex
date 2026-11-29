@@ -190,9 +190,10 @@ impl Signex {
     /// its own, so a version-controlled library gets its own repository
     /// rather than reopening the project's), but the user can navigate
     /// to a global directory to create a shared library. On confirm,
-    /// the dialog dispatches `CreateLibraryAtPath` which calls
-    /// `commands::create_library_at` to do the actual disk + manifest
-    /// + git init.
+    /// the dialog dispatches `CreateLibraryAtPath`, which registers the
+    /// library as pending (`commands::register_pending_library`); the
+    /// project save then creates it on disk with
+    /// `commands::create_pending_library` and mounts it.
     ///
     /// We deliberately do NOT touch disk here — the previous "instant
     /// create on click" behaviour was confusing because users
