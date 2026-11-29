@@ -29,6 +29,20 @@ fn rebase_address(address: &mut EditorAddress, old: &Path, new: &Path) {
     address.library_path = rebased_or_same(&address.library_path, old, new);
 }
 
+/// `map` with every row address under `old` moved under `new`.
+fn rebase_keys<V>(
+    map: HashMap<EditorAddress, V>,
+    old: &Path,
+    new: &Path,
+) -> HashMap<EditorAddress, V> {
+    map.into_iter()
+        .map(|(mut key, value)| {
+            rebase_address(&mut key, old, new);
+            (key, value)
+        })
+        .collect()
+}
+
 fn rebase_key(key: &mut ComponentsPanelRowKey, old: &Path, new: &Path) {
     key.library_path = rebased_or_same(&key.library_path, old, new);
 }
@@ -86,14 +100,9 @@ impl LibraryState {
         self.preview_generations.remove(&library_id);
         self.touch_data();
 
-        let editors = std::mem::take(&mut self.editors);
-        self.editors = editors
-            .into_iter()
-            .map(|(mut key, state)| {
-                rebase_address(&mut key, old, new);
-                (key, state)
-            })
-            .collect::<HashMap<_, _>>();
+        // A row's draft and its view move together.
+        self.row_drafts = rebase_keys(std::mem::take(&mut self.row_drafts), old, new);
+        self.editors = rebase_keys(std::mem::take(&mut self.editors), old, new);
 
         let browsers = std::mem::take(&mut self.library_browsers);
         self.library_browsers = browsers

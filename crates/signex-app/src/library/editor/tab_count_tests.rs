@@ -84,7 +84,7 @@ fn opened(read_only: bool) -> (tempfile::TempDir, EditorAddress, Signex) {
 
 /// The tab strip's texts, without Fluent's isolation marks.
 fn tab_texts(app: &Signex, address: &EditorAddress) -> Vec<LaidOutText> {
-    let state = app.library.editors[address].editor();
+    let state = app.library.row_editor(address).expect("the row is open");
     let tokens = theme_tokens(ThemeId::GraphiteLight);
     let i18n = signex_i18n::I18n::en_us_ref();
     lay_out_texts(
@@ -116,7 +116,7 @@ fn parameters_count(texts: &[LaidOutText]) -> Option<String> {
 fn the_parameters_badge_is_the_same_in_a_read_only_library() {
     let badge = |read_only| {
         let (_dir, address, app) = opened(read_only);
-        let state = app.library.editors[&address].editor();
+        let state = app.library.row_editor(&address).expect("the row is open");
         graphite_badge(
             PreviewTab::Parameters,
             state,

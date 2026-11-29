@@ -175,7 +175,7 @@ fn exclude_with_a_dirty_editor_asks_instead_of_dropping_it() {
     );
     let mut preview = crate::library::state::ComponentPreviewState::from_row(row);
     preview.draft.dirty = true;
-    f.app.library.editors.insert(address, preview);
+    f.app.library.open_row_editor(address, preview);
 
     remove(&mut f, RemoveChoice::ExcludeFromProject);
 
@@ -198,7 +198,7 @@ fn parked_row(f: &mut Fixture) -> crate::library::state::EditorAddress {
         signex_library::RowId::from_uuid(row.row_id),
     );
     let preview = crate::library::state::ComponentPreviewState::from_row(row);
-    f.app.library.editors.insert(address.clone(), preview);
+    f.app.library.open_row_editor(address.clone(), preview);
     address
 }
 
@@ -217,13 +217,13 @@ fn half_typed_preview(f: &mut Fixture) -> crate::library::state::EditorAddress {
         },
     }));
     crate::app::path_ops::settle_task(&mut f.app, task);
-    assert!(!f.app.library.editors[&address].draft.dirty);
+    assert!(!f.app.library.row_drafts[&address].dirty);
     assert!(typed_text_kept(&f.app, &address));
     address
 }
 
 fn typed_text_kept(app: &Signex, address: &crate::library::state::EditorAddress) -> bool {
-    app.library.editors.get(address).is_some_and(|editor| {
+    app.library.row_editor(address).is_some_and(|editor| {
         editor.gui.params_edit_buf.get("tcr").map(String::as_str) == Some("1.2.3")
     })
 }
@@ -283,7 +283,7 @@ fn exclude_then_discard_all_drops_the_row_and_unmounts() {
 
     exclude_then(&mut f, CloseLibraryChoice::DiscardAll);
 
-    assert!(!f.app.library.editors.contains_key(&address));
+    assert!(!f.app.library.row_drafts.contains_key(&address));
     assert!(f.app.library.library_at(&f.manifest).is_none());
 }
 
@@ -308,7 +308,7 @@ fn exclude_drops_a_clean_row_editor_with_the_library() {
 
     assert!(f.app.library.close_library_confirm.is_none());
     assert!(f.app.library.library_at(&f.manifest).is_none());
-    assert!(!f.app.library.editors.contains_key(&address));
+    assert!(!f.app.library.row_drafts.contains_key(&address));
 }
 
 #[test]
@@ -509,7 +509,7 @@ fn delete_with_a_dirty_component_editor_is_refused() {
     );
     let mut preview = crate::library::state::ComponentPreviewState::from_row(row);
     preview.draft.dirty = true;
-    f.app.library.editors.insert(address, preview);
+    f.app.library.open_row_editor(address, preview);
 
     remove(&mut f, RemoveChoice::DeleteFile);
 
@@ -595,7 +595,7 @@ fn dirty_preview(f: &mut Fixture) {
     );
     let mut preview = crate::library::state::ComponentPreviewState::from_row(row);
     preview.draft.dirty = true;
-    f.app.library.editors.insert(address, preview);
+    f.app.library.open_row_editor(address, preview);
 }
 
 /// Messages that name the library at `f.manifest` and say edits were lost.
