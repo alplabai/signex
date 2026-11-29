@@ -520,7 +520,9 @@ impl Signex {
                 output_jobs: Default::default(),
                 board_output: Default::default(),
                 notebook_pdf: Default::default(),
-                notebook_tabs: Default::default(),
+                notebook_tabs: Box::new(crate::app::notebook_tab::NotebookTabs::with_cell_prefs(
+                    crate::app::notebook_cells::prefs_from_json(prefs),
+                )),
                 back_annotate: None,
                 compare_board: None,
                 find_similar: None,

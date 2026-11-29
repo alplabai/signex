@@ -590,6 +590,7 @@ toggle_notebook_badges	view	Show or hide the Notebook badges on the schematic	No
 notebook_compile	reports	Compile the project's Design Notebook and report its pages and problems	-	General	-	-	Always	-	document:document
 notebook_insert	edit	Insert a reference or a block into the open Design Notebook	-	General	-	-	Always	mutates_doc,undoable	document:document,kind:text,name:text?,line:text?
 notebook_view	view	Set the view, the side panel or the next problem of the Design Notebook tab	-	General	-	-	Always	-	document:document,view:text?,panel:text?,next_problem:bool?
+run_notebook_cells	design	Run the Python cells of the Design Notebook, one by its label or all, or stop them	-	General	-	-	Always	-	document:document,cell:text?,stop:text?
 notebook_measurements	design	List the notebook's measurements with their results	-	General	-	-	Always	-	document:document
 notebook_timeline	design	Show the measurement timeline of a net, part or pin	-	General	-	-	Always	-	document:document,net:text?,part:text?,pin:text?,quantity:text?
 notebook_attachments	design	List the notebook's attachments and their stale marks	-	General	-	-	Always	-	document:document

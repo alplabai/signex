@@ -2280,6 +2280,11 @@
     "category": "validation"
   },
   {
+    "id": "run_notebook_cells",
+    "group": "General",
+    "category": "design"
+  },
+  {
     "id": "run_output_job",
     "group": "General",
     "category": "reports"

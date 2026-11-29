@@ -135,6 +135,21 @@ pub(crate) fn export_notebook_pdf(app: &mut Signex, args: &CommandArgs) -> Ran {
     );
     let design = app.notebook_design_inputs(id);
     let confined = app.headless_answers().is_some() || app.agent.serving;
+    // Q66: an agent runs cells only when Preferences ▸ Notebook allows it;
+    // the CLI export only when the run holds `run-cells` (M4).
+    let right = if app.agent.serving {
+        crate::app::notebook_cells::CellsRight::Agent
+    } else if app.headless_answers().is_some() {
+        crate::app::notebook_cells::CellsRight::Headless
+    } else {
+        crate::app::notebook_cells::CellsRight::Person
+    };
+    let shared = &app.ui_state.notebook_tabs.cells;
+    let cells = crate::app::notebook_cells::ExportCellsPlan::new(
+        right,
+        &shared.prefs,
+        shared.headless_answers.as_ref(),
+    );
     let waiting = app.wait_for_command(&command, args);
     let ticket = waiting.ticket;
     let request = BuildRequest {
@@ -144,6 +159,7 @@ pub(crate) fn export_notebook_pdf(app: &mut Signex, args: &CommandArgs) -> Ran {
         path,
         overwrite: Some(overwrite(args)),
         confined,
+        cells,
         options,
         generation: None,
         waiting: Some(waiting),

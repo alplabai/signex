@@ -169,6 +169,7 @@ fn a_failed_compile_keeps_the_last_good_one_on_screen() {
         page: None,
         thumbnails: Vec::new(),
         lane: super::Lane::default(),
+        cells: Default::default(),
     };
     land(&mut broken, Arc::new(failed));
     assert!(broken.compile.failed());
@@ -314,6 +315,7 @@ fn a_compile_that_is_not_the_running_one_is_dropped() {
         page: None,
         thumbnails: Vec::new(),
         lane: super::Lane::default(),
+        cells: Default::default(),
         elapsed_ms: 1,
         status: good.status.clone(),
     };
