@@ -168,8 +168,16 @@ fn heading<'a>(m: &Manager<'_>, columns: &Columns) -> Element<'a, Message> {
             Columns::part(),
             None,
         ),
+        // Cut like its cells (#3238), its name in full on hover.
         head_cell(
-            caption(ids::PROJECT_VARIANTS_COL_VALUE, r.ink3).boxed(),
+            with_tip(
+                caption(ids::PROJECT_VARIANTS_COL_VALUE, r.ink3)
+                    .width(Length::Fill)
+                    .ellipsis(iced::widget::text::Ellipsis::End)
+                    .boxed(),
+                t!(m.i18n, ids::PROJECT_VARIANTS_COL_VALUE),
+                m.tokens,
+            ),
             Columns::value(),
             None,
         ),
@@ -245,31 +253,22 @@ fn part_row<'a>(m: &Manager<'_>, columns: &Columns, part: &VariantRow) -> Elemen
         .font(super::weighted_mono())
         .color(ti(m.tokens.text))
         .wrapping(iced::widget::text::Wrapping::None);
-    let mut value: Row<Element<'a, Message>> = row![
-        text(signex_i18n::UserText::new(part.value.clone()))
-            .size(TS.body)
-            .font(mono())
-            .color(ti(m.tokens.text_secondary))
-            .wrapping(iced::widget::text::Wrapping::None),
-    ]
-    .spacing(SP.s);
-    if !part.footprint.is_empty() {
-        value = value.push(
-            text(t!(
-                m.i18n,
-                ids::PROJECT_VARIANTS_FOOTPRINT,
-                "footprint" => part.footprint.as_str(),
-            ))
-            .size(TS.body)
-            .font(mono())
-            .color(r.ink4)
-            .wrapping(iced::widget::text::Wrapping::None)
-            .boxed(),
-        );
-    }
+    let footprint = (!part.footprint.is_empty()).then(|| ValueAfter {
+        words: t!(
+            m.i18n,
+            ids::PROJECT_VARIANTS_FOOTPRINT,
+            "footprint" => part.footprint.as_str(),
+        ),
+        size: TS.body,
+        font: mono(),
+    });
     let mut line: Row<Element<'a, Message>> = row![
         body_cell(designator.boxed(), Columns::part(), None),
-        body_cell(value.boxed(), Columns::value(), None),
+        body_cell(
+            value_cell(m, &part.value, footprint),
+            Columns::value(),
+            None
+        ),
     ];
     for (index, variant) in m.variants().enumerate() {
         line = line.push(variant_cell(m, part, variant, columns.variant(index)));
@@ -451,6 +450,62 @@ fn value_pill<'a>(
             ..container::Style::default()
         })
         .boxed()
+}
+
+/// What the Value · Footprint cell shows after the value: the footprint, or
+/// a repeated part's channel count, in the faint ink.
+pub(super) struct ValueAfter {
+    pub words: Localized,
+    pub size: f32,
+    pub font: iced::Font,
+}
+
+/// The Value · Footprint cell (#3238, mockup row 32): the value in the mono
+/// face, then `after`. Text too long for the column ends in an ellipsis,
+/// and hovering names it in full.
+pub(super) fn value_cell<'a>(
+    m: &Manager<'_>,
+    value: &str,
+    after: Option<ValueAfter>,
+) -> Element<'a, Message> {
+    let r = resolve(m.tokens);
+    let line = |cut: bool, ink: Color, faint: Color| {
+        let mut words = text(signex_i18n::UserText::new(value.to_string()))
+            .size(TS.body)
+            .font(mono())
+            .color(ink)
+            .wrapping(Wrapping::None);
+        if cut {
+            words = words.ellipsis(iced::widget::text::Ellipsis::End);
+        }
+        let mut line: Row<Element<'a, Message>> =
+            row![words].spacing(SP.s).align_y(Alignment::Center);
+        if let Some(after) = after.as_ref() {
+            let mut words = text(after.words.clone())
+                .size(after.size)
+                .font(after.font)
+                .color(faint)
+                .wrapping(Wrapping::None);
+            if cut {
+                words = words
+                    .width(Length::Fill)
+                    .ellipsis(iced::widget::text::Ellipsis::End);
+            }
+            line = line.push(words.boxed());
+        }
+        line
+    };
+    let shown = line(true, ti(m.tokens.text_secondary), r.ink4).width(Length::Fill);
+    let tip = container(line(false, ti(m.tokens.text), r.ink3))
+        .padding([SP.xs, SP.s])
+        .style(crate::styles::context_menu(m.tokens));
+    signex_widgets::tooltip(
+        container(shown).width(Length::Fill).clip(true),
+        tip,
+        iced::widget::tooltip::Position::Top,
+    )
+    .gap(SP.xs)
+    .boxed()
 }
 
 /// One body cell, `width` wide, on `fill` when given.

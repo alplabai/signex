@@ -219,8 +219,8 @@ fn open_in_bom_studio_without_an_open_sheet_opens_nothing() {
     assert!(app.document_view.bom_preview.is_none());
 }
 
-/// The built top bar actions read from the catalog, and Open in BOM Studio
-/// carries the variant selected in the list.
+/// The top bar actions read from the catalog, Settings first (#3238), and
+/// Open in BOM Studio carries the variant selected in the list.
 #[test]
 fn the_built_top_bar_actions_send_their_messages() {
     let (mut app, id, _dir) = app();
@@ -245,10 +245,14 @@ fn the_built_top_bar_actions_send_their_messages() {
         .iter()
         .map(|(label, _)| i18n.message_plain(*label, &[]))
         .collect();
-    assert_eq!(labels, ["Compare variants...", "Open in BOM Studio"]);
-    assert!(matches!(actions[0].1, VariantManagerMsg::CompareOpened));
+    assert_eq!(
+        labels,
+        ["Settings...", "Compare variants...", "Open in BOM Studio"]
+    );
+    assert!(matches!(actions[0].1, VariantManagerMsg::SettingsOpened));
+    assert!(matches!(actions[1].1, VariantManagerMsg::CompareOpened));
     assert!(matches!(
-        &actions[1].1,
+        &actions[2].1,
         VariantManagerMsg::BomRequested { variant } if variant.as_deref() == Some("Lite")
     ));
 }
