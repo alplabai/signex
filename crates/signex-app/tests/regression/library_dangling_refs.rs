@@ -195,7 +195,7 @@ fn saving_a_symbol_refreshes_a_preview_that_already_resolved_it() {
         .unwrap();
     assert_eq!(preview.gui.symbol.as_ref().unwrap().description, "");
     let address = EditorAddress::new(f.library_file.clone(), "R".into(), RowId::from_uuid(row_id));
-    f.app.library.editors.insert(address.clone(), preview);
+    f.app.library.open_row_editor(address.clone(), preview);
 
     // Edit and save the symbol in its own editor.
     let mut edited = file.clone();
@@ -216,7 +216,7 @@ fn saving_a_symbol_refreshes_a_preview_that_already_resolved_it() {
     f.app.document_state.active_tab = f.app.document_state.tabs.len() - 1;
     crate::settle_support::settle(&mut f.app, Message::File(FileMsg::Save));
 
-    let shown = f.app.library.editors[&address].gui.symbol.as_ref().unwrap();
+    let shown = f.app.library.editors[&address].symbol.as_ref().unwrap();
     assert_eq!(
         shown.description, "edited in the symbol editor",
         "the preview must draw the saved symbol, not the copy resolved before the save"
@@ -279,7 +279,7 @@ fn saving_a_symbol_refreshes_a_preview_bound_across_libraries() {
         .unwrap();
     assert_eq!(preview.gui.symbol.as_ref().unwrap().description, "");
     let address = EditorAddress::new(f.library_file.clone(), "R".into(), RowId::from_uuid(row_id));
-    f.app.library.editors.insert(address.clone(), preview);
+    f.app.library.open_row_editor(address.clone(), preview);
 
     let mut edited = file.clone();
     edited.symbols[0].description = "edited in the other library".into();
@@ -299,6 +299,6 @@ fn saving_a_symbol_refreshes_a_preview_bound_across_libraries() {
     f.app.document_state.active_tab = f.app.document_state.tabs.len() - 1;
     crate::settle_support::settle(&mut f.app, Message::File(FileMsg::Save));
 
-    let shown = f.app.library.editors[&address].gui.symbol.as_ref().unwrap();
+    let shown = f.app.library.editors[&address].symbol.as_ref().unwrap();
     assert_eq!(shown.description, "edited in the other library");
 }

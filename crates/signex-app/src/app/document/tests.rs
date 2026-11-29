@@ -140,7 +140,7 @@ fn fixture(dir: &Path, kind: Kind, dirty: bool) -> (Signex, TabInfo) {
                 _ => {}
             }
             let address = EditorAddress::new(lib.clone(), "parts".into(), row_id);
-            app.library.editors.insert(address, editor);
+            app.library.open_row_editor(address, editor);
             tab(
                 &lib.join("parts.tsv#row"),
                 TabKind::ComponentEditor(ComponentEditorTab {

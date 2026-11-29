@@ -142,14 +142,16 @@ pub struct PinMapInlineState {
     pub override_buf: String,
 }
 
-/// Component Preview tab state — one per open row.
+/// Component Preview tab state — one open row held whole, while it is
+/// opened or reloaded; open rows live as two halves in
+/// `LibraryState::row_drafts` and `LibraryState::editors` (`row_editor.rs`).
 ///
 /// Per `v0.9-refactor-2-plan.md` §11: a row is the unit of storage
 /// (DBLib model). The preview surface is read-only for Symbol/Footprint;
 /// the form-shaped tabs (Parameters / Supply / Datasheet / Simulation)
 /// edit `row` in-place and persist via `adapter.update_row(table, row, msg)`.
-/// Its identity (library, table, row id) is the `EditorAddress` it is
-/// keyed by in `LibraryState::editors`, never a copy held here.
+/// Its identity (library, table, row id) is the `EditorAddress` its halves
+/// are keyed by in those maps, never a copy held here.
 #[derive(Debug)]
 pub struct ComponentPreviewState {
     /// The core-bound half: row, history, dirty and save bookkeeping.
@@ -232,7 +234,7 @@ pub struct RowEditorView {
 
 impl RowEditorView {
     /// The view of a freshly-opened row: nothing resolved, nothing typed.
-    fn new() -> Self {
+    pub(super) fn new() -> Self {
         Self {
             symbol: None,
             footprint: None,
