@@ -57,9 +57,15 @@ fn row_labels(laid: &[LaidOutText], label: &str) -> usize {
         .count()
 }
 
+/// Retargeted for #2691 (Caner, 2026-11-29): the row is a link row, which
+/// no take pairs with, and the report has its takes attached as the dialog
+/// always has them, so it still offers no dead Update schematic choice.
 #[test]
-fn a_missing_on_board_row_has_no_update_schematic_choice() {
-    let app = app_with(vec![link_j1()], Vec::new());
+fn a_link_row_has_no_update_schematic_choice_with_the_takes_attached() {
+    let mut app = app_with(vec![link_j1()], Vec::new());
+    let state = app.ui_state.compare_board.as_mut().unwrap();
+    let report = state.report.as_mut().unwrap();
+    report.attach_takes(TakeList { rows: Vec::new() });
     let laid = laid_out(&app);
     assert_eq!(row_labels(&laid, "Update PCB"), 1, "the row is drawn");
     assert_eq!(row_labels(&laid, "Skip"), 1);
