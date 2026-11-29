@@ -275,15 +275,13 @@ mod tests {
                     FabLayer::Copper(CopperLayer::Top),
                     FabLayer::Copper(CopperLayer::Bottom),
                 ],
-                FabLayer::Legend(_) => vec![
-                    FabLayer::Legend(Face::Top),
-                    FabLayer::Legend(Face::Bottom),
-                ],
+                FabLayer::Legend(_) => {
+                    vec![FabLayer::Legend(Face::Top), FabLayer::Legend(Face::Bottom)]
+                }
                 FabLayer::Mask(_) => vec![FabLayer::Mask(Face::Top), FabLayer::Mask(Face::Bottom)],
-                FabLayer::Paste(_) => vec![
-                    FabLayer::Paste(Face::Top),
-                    FabLayer::Paste(Face::Bottom),
-                ],
+                FabLayer::Paste(_) => {
+                    vec![FabLayer::Paste(Face::Top), FabLayer::Paste(Face::Bottom)]
+                }
                 FabLayer::DepthRout(_) => vec![
                     FabLayer::DepthRout(Face::Top),
                     FabLayer::DepthRout(Face::Bottom),
