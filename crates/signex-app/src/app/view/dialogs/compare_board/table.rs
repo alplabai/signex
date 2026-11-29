@@ -573,11 +573,13 @@ fn direction_control<'a>(
     Direction::ALL
         .into_iter()
         .filter(|d| !row.offers(*d))
-        .fold(Row::new().push(control).spacing(m.gap), |line, missing| {
+        .fold(Row::new().push(control.boxed()).spacing(m.gap), |line, missing| {
             let measure = container(segment_face(missing, false, Color::TRANSPARENT, i18n))
                 .padding([0.0, m.segment_pad_h])
-                .height(Length::Fixed(m.segment_height));
-            let room: Element<'a, Message> = MeasuredWidth::new(Space::new(), measure).into();
+                .height(Length::Fixed(m.segment_height))
+                .boxed();
+            let room: Element<'a, Message> =
+                MeasuredWidth::new(Space::new().boxed(), measure).into();
             line.push(room)
         })
         .boxed()
@@ -590,7 +592,7 @@ fn segment_face<'a>(
     is_on: bool,
     ink: Color,
     i18n: &I18n,
-) -> Row<'a, Message> {
+) -> Row<Element<'a, Message>> {
     let mut face = Row::new().spacing(SP.xs).align_y(Alignment::Center);
     match direction {
         Direction::UpdatePcb => face = face.push(glyph(Glyph::ArrowRight, SMALL_GLYPH, ink)),

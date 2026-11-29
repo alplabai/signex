@@ -7,7 +7,7 @@ use super::{OPTIONS_COL_W, SP, TS};
 use crate::app::Signex;
 use crate::app::handlers::erc::AnnotatePreviewEntry;
 use crate::layout_probe::{LaidOutText, lay_out_texts};
-use iced::Size;
+use iced::{Size, Widget as _};
 
 /// The mockup's size, and the 200 % scale of a 1920 x 1080 display.
 const WINDOWS: [Size; 2] = [Size::new(1100.0, 760.0), Size::new(960.0, 540.0)];
@@ -103,7 +103,7 @@ fn the_filter_field_shows_its_whole_placeholder() {
     let needed = natural::<()>(
         signex_widgets::text(signex_widgets::raw(placeholder.as_str()))
             .size(TS.body)
-            .into(),
+            .boxed(),
         &placeholder,
     )
     .width;

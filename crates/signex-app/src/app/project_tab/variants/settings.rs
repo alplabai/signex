@@ -287,10 +287,10 @@ fn labels<'a>(m: &Manager<'_>, ink: Color, with_value: bool) -> Element<'a, Mess
         .align_x(Alignment::Center);
     if with_value {
         words = words
-            .push(Space::new().height(Length::Fill))
-            .push(word(ids::VARIANT_MANAGER_STYLE_PREVIEW_VALUE));
+            .push(Space::new().height(Length::Fill).boxed())
+            .push(word(ids::VARIANT_MANAGER_STYLE_PREVIEW_VALUE).boxed());
     }
-    words.into()
+    words.boxed()
 }
 
 /// A small mark in the preview's top right corner, `ink` on `fill`: NF or
