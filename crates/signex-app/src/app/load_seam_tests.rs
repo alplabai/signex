@@ -420,13 +420,15 @@ fn a_recovery_restore_keeps_the_live_document_id() {
     assert!(app.document_state.is_document_dirty(&path));
 }
 
-/// A recovery restore installs a new engine without clearing the selection,
-/// so it can name objects the restored sheet lacks (the #102 class).
+/// #2667: a recovery restore drops the selection and the inline text edit
+/// of the replaced engine, as a History restore does, so neither names an
+/// object the restored sheet lacks (the #102 class).
 #[test]
-fn a_recovery_restore_keeps_the_old_selection_today() {
+fn a_recovery_restore_clears_the_old_selection_and_text_edit() {
     let picked = uuid::Uuid::now_v7();
     let (mut app, path) = opened("t12sel.snxsch", sheet_with_symbol(picked));
     app.interaction_state.active_canvas_mut().selected = selection(picked);
+    app.interaction_state.editing_text = Some(edit_of(picked));
 
     restore_recovery_copy(&mut app, &path, sheet("A3"));
 
@@ -436,9 +438,13 @@ fn a_recovery_restore_keeps_the_old_selection_today() {
             .symbols
             .is_empty()
     );
-    assert_eq!(
-        app.interaction_state.active_canvas().selected,
-        selection(picked)
+    assert!(
+        app.interaction_state.active_canvas().selected.is_empty(),
+        "no ghost selection"
+    );
+    assert!(
+        app.interaction_state.editing_text.is_none(),
+        "no edit of an object the restored sheet lacks"
     );
 }
 
