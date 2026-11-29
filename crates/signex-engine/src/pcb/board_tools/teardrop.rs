@@ -107,9 +107,9 @@ fn locked_teardrops<'a>(board: &'a PcbBoard, nets: Option<&BTreeSet<u32>>) -> Ve
     teardrops_of(board, nets).filter(|z| z.locked).collect()
 }
 
-fn teardrops_of<'a, 'n>(
+fn teardrops_of<'a>(
     board: &'a PcbBoard,
-    nets: Option<&'n BTreeSet<u32>>,
+    nets: Option<&BTreeSet<u32>>,
 ) -> impl Iterator<Item = &'a Zone> {
     board
         .zones

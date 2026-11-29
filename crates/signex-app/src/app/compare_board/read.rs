@@ -57,7 +57,7 @@ pub(crate) fn compute(request: CompareRequest) -> Result<CompareRead, String> {
         request.back,
         |design, naming, parts, board| {
             let (takes, files) = super::takes::read_takes(design, naming, parts, board);
-            let written: Vec<PathBuf> = files.values().cloned().collect();
+            let written: Vec<PathBuf> = files.values().flatten().cloned().collect();
             ((takes, files), written)
         },
     )?;
