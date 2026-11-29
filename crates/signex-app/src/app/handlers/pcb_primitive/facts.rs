@@ -355,6 +355,7 @@ pub(super) fn track_facts(
         layer,
         layers,
         width: shared(tracks.iter().map(|s| s.width)),
+        end_cap: shared(tracks.iter().map(|s| s.attributes.end_cap)),
         start: (
             shared(tracks.iter().map(|s| origin.user_x(s.start.x))),
             shared(tracks.iter().map(|s| origin.user_y(s.start.y))),

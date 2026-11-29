@@ -20,6 +20,7 @@ use super::pcb_rows::row_field_error;
 use super::units::{NonFiniteField, mm_to_nm, nm_to_mm};
 use crate::pcb::{DrillDef, Pad, PadNet, PadShape, PadType, PcbBoard, Point};
 use crate::pcb_arc::TrackArc;
+use crate::pcb_end_cap::EndCap;
 use crate::pcb_free::FreePrimitives;
 
 const ARCS: &str = "free.arcs";
@@ -50,6 +51,9 @@ struct ArcRaw {
     layer: String,
     #[serde(default)]
     net: u32,
+    /// The arc's end cap (#2575, `snxpcb/1.15`); absent for Round.
+    #[serde(default, skip_serializing_if = "EndCap::is_round")]
+    end_cap: EndCap,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -112,6 +116,7 @@ pub(in crate::format) fn read(raw: Option<FreeRaw>) -> Result<FreePrimitives, Fo
             width: nm_to_mm(a.width),
             layer: a.layer,
             net: a.net,
+            end_cap: a.end_cap,
         })
         .collect();
     let pads = raw
@@ -237,6 +242,7 @@ fn write_arc(a: &TrackArc) -> Result<ArcRaw, NonFiniteField> {
         width: mm_to_nm(a.width, "width")?,
         layer: a.layer.clone(),
         net: a.net,
+        end_cap: a.end_cap,
     })
 }
 

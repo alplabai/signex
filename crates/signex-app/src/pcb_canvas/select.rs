@@ -901,6 +901,7 @@ mod tests {
             points: Vec::new(),
             text: "NOTE".to_owned(),
             font_size: 1.0,
+            end_cap: Default::default(),
         };
         let mut board = board();
         board.graphics = vec![drawing(20, "text_frame"), drawing(21, "line")];

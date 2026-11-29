@@ -367,6 +367,7 @@ fn board_with_free_copper() -> PcbBoard {
         width: 0.25,
         layer: "TopCopper".into(),
         net: 1,
+        end_cap: Default::default(),
     });
     b.free.pads.push(
         serde_json::from_value(serde_json::json!({

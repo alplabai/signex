@@ -24,6 +24,7 @@ fn board() -> PcbBoard {
         width: 0.25,
         layer: "TopCopper".into(),
         net: 3,
+        end_cap: Default::default(),
     });
     board.texts.push(BoardText {
         uuid: Uuid::from_u128(3),
@@ -113,6 +114,21 @@ fn an_arc_moved_off_copper_drops_its_net() {
     );
     run!(&mut b, arc_edit_command(&b, &ids, ArcEdit::Net(3)).unwrap());
     assert_eq!(b.free.arcs[0].net, 3);
+}
+
+/// #2575: an arc takes its end cap; setting the cap it has changes nothing.
+#[test]
+fn an_arc_takes_its_end_cap() {
+    use signex_types::pcb_end_cap::EndCap;
+    let mut b = board();
+    let ids = [Uuid::from_u128(2)];
+    run!(
+        &mut b,
+        arc_edit_command(&b, &ids, ArcEdit::EndCap(EndCap::Flat)).unwrap(),
+    );
+    assert_eq!(b.free.arcs[0].end_cap, EndCap::Flat);
+    let same = arc_edit_command(&b, &ids, ArcEdit::EndCap(EndCap::Flat));
+    assert_eq!(same, Ok(None));
 }
 
 #[test]

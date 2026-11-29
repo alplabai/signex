@@ -47,6 +47,7 @@ fn arc(layer: &str, net: u32) -> TrackArc {
         width: 0.5,
         layer: layer.into(),
         net,
+        end_cap: Default::default(),
     }
 }
 

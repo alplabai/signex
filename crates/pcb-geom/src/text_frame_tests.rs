@@ -14,6 +14,7 @@ fn frame(text: &str, a: (f64, f64), b: (f64, f64), layer: &str) -> BoardGraphic 
         points: Vec::new(),
         text: text.into(),
         font_size: 1.0,
+        end_cap: Default::default(),
     }
 }
 

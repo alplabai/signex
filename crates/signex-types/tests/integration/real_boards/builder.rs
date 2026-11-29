@@ -196,6 +196,7 @@ impl Builder {
             points: Vec::new(),
             text: String::new(),
             font_size: 0.0,
+            end_cap: Default::default(),
         });
     }
 

@@ -364,6 +364,7 @@ fn a_copper_arc_and_a_free_pad_are_kept_out_like_a_track_and_a_pad() {
         width: 0.25,
         layer: "TopCopper".into(),
         net: 0,
+        end_cap: Default::default(),
     });
     let routed = keep_out(b.clone(), routing(), &[CopperLayer::Top]);
     let hits = keepout_hits(&routed);

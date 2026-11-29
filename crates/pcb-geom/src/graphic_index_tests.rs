@@ -19,6 +19,7 @@ fn drawing(n: u128, kind: &str, a: (f64, f64), b: (f64, f64)) -> BoardGraphic {
         points: Vec::new(),
         text: "NOTE".into(),
         font_size: 1.0,
+        end_cap: Default::default(),
     }
 }
 

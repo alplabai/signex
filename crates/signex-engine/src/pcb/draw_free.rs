@@ -74,6 +74,7 @@ pub fn arc_points(mode: ArcMode, clicks: &[Point]) -> Option<(Point, Point, Poin
         width: 0.0,
         layer: String::new(),
         net: 0,
+        end_cap: Default::default(),
     };
     probe.sweep().map(|_| points)
 }
@@ -168,6 +169,7 @@ pub fn new_arc(
         width: width_mm,
         layer: pcb_layer_token(layer),
         net,
+        end_cap: Default::default(),
     };
     arc.sweep().map(|_| arc)
 }

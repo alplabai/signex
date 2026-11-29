@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::format::parse_pcb_layer;
+use crate::pcb_end_cap::EndCap;
 use crate::pcb_layer::PcbLayer;
 use crate::schematic::{Point, circumcircle};
 
@@ -31,6 +32,9 @@ pub struct TrackArc {
     pub layer: String,
     #[serde(default)]
     pub net: u32,
+    /// How the arc ends (#2575); Round unless set.
+    #[serde(default, skip_serializing_if = "EndCap::is_round")]
+    pub end_cap: EndCap,
 }
 
 /// The circle an arc lies on and how far it turns along it.

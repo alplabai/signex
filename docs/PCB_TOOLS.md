@@ -153,9 +153,8 @@ hovering a row lights its callout and the other way round. Net Information
 is open: the net (with the layer's colour) and class as links, a Selected /
 Total table of Length and Delay (greyed: the board records no dielectric),
 and Show More, which adds the net's track, via and pad counts on one line.
-Properties holds Net (with the pick button), Layer, Width, Ends (Round;
-Square and Flat greyed until square and flat ends are decided for copper,
-for DRC and Gerber; the board stores no cap), Position (the selection's
+Properties holds Net (with the pick button), Layer, Width, Ends (Round,
+Square or Flat, stored on the track: see [End caps](#end-caps)), Position (the selection's
 corner as one X / Y row: typing it moves every selected track), Start and
 End as one X / Y row each, Length (read-only) and Tune Net To (read-only
 "select one track to tune" while several are selected). The paste and
@@ -163,6 +162,47 @@ solder mask sections follow. Lock is the header icon. While placing, Net
 Information and the
 geometry rows are left out. A value the selected tracks do not share reads
 "Mixed".
+
+## End caps {#end-caps}
+
+A track, an arc (copper or drawing) and a board line end in one of three
+caps (#2575), set by the Ends row of their Properties panel; each pick is
+one undo step, and a locked track refuses it:
+
+- **Round**: a half circle of the width past each end point. Every item
+  ends Round unless set, and every item is placed Round: while a tool is
+  armed the row shows Round with Square and Flat greyed.
+- **Square**: cut square, half the width past each end point.
+- **Flat**: cut square at the end points.
+
+A selection whose caps differ shows no cap chosen, and the illustration
+note says "mixed ends". A drawn arc, circle, rectangle or text frame has no
+Ends row and always draws Round.
+
+One geometry, `signex_types::pcb_end_cap::stroke_pieces`, gives what every
+reader draws: a Round stroke is its round pieces as before; any other cap
+is a square-ended piece per straight part (the first moved back and the
+last carried on by the reach) with a round dot at each inner bend of an
+arc, so a bend stays filled.
+
+- **Canvas**: a square-ended piece is a line cut at its points (the
+  `STYLE_FLAT_ENDS` line bit, read by the GPU shader and the CPU path); the
+  3D view cuts it square too.
+- **Design rule check**: a Square or Flat track is a turned rectangle
+  (`Shape::Rect`), an arc its pieces, a line drawn on copper or silkscreen
+  its rectangle; clearances, the mask expansion and the pour fill measure
+  that shape. Teardrops read the track's centre line whatever its cap.
+- **Fabrication**: a square-ended piece is a filled rectangle of the item's
+  net (a Gerber region, an ODB++ surface, an IPC-2581 contour); a bend dot
+  and every Round stroke keep the round pen. The board outline keeps its
+  router pen whatever the line's cap.
+- **PDF**: a Square stroke prints with PDF's projecting cap, a Flat one with
+  the butt cap, for that stroke alone; the board print also draws free arcs.
+
+The router does not push a Square or Flat track; it routes around it as
+copper of its true shape. A line's pick area and the 3D view's mask
+openings stay round-ended. Saved in `snxpcb/1.15` (see
+`docs/FORMAT_VERSIONS.md`).
 
 ## Interactive Routing
 
@@ -854,8 +894,8 @@ board stores no lock for an arc) and an illustration of the arc with its
 Radius and Width callouts and its Start and End rays, no rotation arrow.
 Net Information (copper only) is closed, its header naming the net and its
 class. Properties holds Net (copper only), Layer (any board layer; moving
-off copper drops the net), Width, Ends (Round; Square and Flat greyed, as
-for tracks), Centre as one X / Y row, Radius, Angles as one Start / End row
+off copper drops the net), Width, Ends (Round, Square or Flat, as for
+tracks: [End caps](#end-caps)), Centre as one X / Y row, Radius, Angles as one Start / End row
 (read from the board origin with Y up, counter-clockwise from start to end)
 and the length; each edit is one undo step (`primitive_edit::ArcEdit`,
 `BoardCommand::ReplaceItems`). While the Arc tool is armed, a Placement row
@@ -1062,8 +1102,8 @@ draws a board drawing (`PcbBoard::graphics`, kinds in
   kind: a line with its Width and ends, a circle or arc with its Radius and
   Width, a rectangle or text frame with its Width and Height (and a frame's
   Text Height); hovering a row lights its callout. Properties holds Layer,
-  Width and, for a line, Ends (Round; Square and Flat greyed: the board
-  stores no cap for a drawing). Location holds Start and End (lines,
+  Width and, for a line, Ends (Round, Square or Flat: [End
+  caps](#end-caps)). Location holds Start and End (lines,
   rectangles, text frames) or Centre and Radius (arcs, circles), each point
   one X / Y row. A text frame's Text section has the text across the row,
   the hint and Text Height.

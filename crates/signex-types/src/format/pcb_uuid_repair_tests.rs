@@ -254,6 +254,7 @@ fn drawing(n: u128, kind: &str, x: f64) -> crate::pcb::BoardGraphic {
         points: Vec::new(),
         text: String::new(),
         font_size: 0.0,
+        end_cap: Default::default(),
     }
 }
 

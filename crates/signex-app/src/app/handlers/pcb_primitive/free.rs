@@ -101,6 +101,7 @@ pub(super) fn arc_facts(
         start_angle: span(&|s: &ArcSpan| user_angle(s.to_deg)),
         end_angle: span(&|s: &ArcSpan| user_angle(s.from_deg)),
         width: shared(arcs.iter().map(|a| a.width)),
+        end_cap: shared(arcs.iter().map(|a| a.end_cap)),
         length_mm: Some(arcs.iter().map(|a| a.length_mm()).sum()),
         mode,
         common,
@@ -304,6 +305,7 @@ fn arc_edit(edit: &PrimitiveEdit) -> Option<ArcEdit> {
         PrimitiveEdit::AreaLayer(layer) => ArcEdit::Layer(layer),
         PrimitiveEdit::Layer(layer) => ArcEdit::Layer(PcbLayer::Copper(layer)),
         PrimitiveEdit::Net(net) => ArcEdit::Net(net),
+        PrimitiveEdit::EndCap(cap) => ArcEdit::EndCap(cap),
         _ => return None,
     })
 }

@@ -7,6 +7,7 @@ use signex_types::format::pcb_layer_token;
 use signex_types::pcb::{BoardText, Pad, PcbBoard, Point};
 use signex_types::pcb_arc::{ArcSweep, TrackArc};
 use signex_types::pcb_dimension::LinearDimension;
+use signex_types::pcb_end_cap::EndCap;
 use signex_types::pcb_free::free_pad_frame;
 use signex_types::pcb_layer::PcbLayer;
 use uuid::Uuid;
@@ -81,6 +82,8 @@ pub enum ArcEdit {
     Layer(PcbLayer),
     /// 0 is no net.
     Net(u32),
+    /// How the arc ends (#2575).
+    EndCap(EndCap),
 }
 
 /// The command setting `edit` on every arc in `arcs`.
@@ -142,6 +145,7 @@ pub fn apply_arc(arc: &mut TrackArc, edit: ArcEdit) -> Result<(), PrimitiveEditR
             let copper = arc.pcb_layer().is_some_and(PcbLayer::is_copper);
             arc.net = if copper { net } else { 0 };
         }
+        ArcEdit::EndCap(cap) => arc.end_cap = cap,
     }
     Ok(())
 }

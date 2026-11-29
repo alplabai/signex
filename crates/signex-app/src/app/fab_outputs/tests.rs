@@ -236,6 +236,7 @@ fn a_copper_drawing_left_out_of_the_gerber_is_named_in_messages() {
         points: Vec::new(),
         text: String::new(),
         font_size: 0.0,
+        end_cap: Default::default(),
     };
     board.graphics.push(drawing(0x90, "line", 8.0));
     board.graphics.push(drawing(0x91, "circle", f64::NAN));

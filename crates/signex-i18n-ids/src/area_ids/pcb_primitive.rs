@@ -191,8 +191,7 @@ define_ids! {
     PCB_PRIM_ENDS_ROUND = "pcb-prim-ends-round";
     PCB_PRIM_ENDS_SQUARE = "pcb-prim-ends-square";
     PCB_PRIM_ENDS_FLAT = "pcb-prim-ends-flat";
-    PCB_PRIM_ENDS_COPPER_TIP = "pcb-prim-ends-copper-tip";
-    PCB_PRIM_ENDS_UNSTORED_TIP = "pcb-prim-ends-unstored-tip";
+    PCB_PRIM_ENDS_PLACING_TIP = "pcb-prim-ends-placing-tip";
     PCB_PRIM_POINT_START = "pcb-prim-point-start";
     PCB_PRIM_POINT_END = "pcb-prim-point-end";
     PCB_PRIM_CENTRE = "pcb-prim-centre";

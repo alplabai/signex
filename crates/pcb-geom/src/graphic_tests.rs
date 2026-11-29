@@ -209,6 +209,7 @@ fn a_board_drawing_stays_where_it_is_saved() {
         points: Vec::new(),
         text: String::new(),
         font_size: 0.0,
+        end_cap: Default::default(),
     };
     let at = board_graphic_placement(&edge).unwrap().unwrap();
     let GraphicShape::Arc {

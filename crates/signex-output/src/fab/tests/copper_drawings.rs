@@ -48,6 +48,7 @@ fn drawing(id: u128, kind: &str, layer: &str) -> BoardGraphic {
         points: Vec::new(),
         text: "LOGO".into(),
         font_size: 0.5,
+        end_cap: Default::default(),
     }
 }
 

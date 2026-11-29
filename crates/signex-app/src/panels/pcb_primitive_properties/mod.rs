@@ -46,6 +46,7 @@ use signex_engine::pcb::draw::ArcMode;
 use signex_engine::pcb::primitive_edit::DimensionStyleEdit;
 use signex_i18n::{Localized, MessageId, ids, t};
 use signex_types::pcb::PadShape;
+use signex_types::pcb_end_cap::EndCap;
 use signex_types::pcb_layer::{CopperLayer, PcbLayer};
 use signex_types::pcb_stack::StackMode;
 use signex_types::zone_pour_shape::{PourCorners, PourFillMode};
@@ -63,7 +64,7 @@ pub use facts::{
     PrimitiveCommon, PrimitiveField, PrimitiveFlag, PrimitiveTarget, ShapeChoice, TextFacts,
     TrackFacts, ViaFacts, ZoneFacts, ZoneKind, shared,
 };
-pub use linked::{EndChoice, end_choices, ends_tip};
+pub use linked::{EndChoice, end_choices};
 pub use via::ViaMsg;
 pub(crate) use via::class_short;
 pub use zone::PourMsg;
@@ -134,6 +135,11 @@ pub enum PcbPrimitiveMsg {
     PourFillPicked {
         target: PrimitiveTarget,
         fill: PourFillMode,
+    },
+    /// An Ends segment was picked (#2575): one undo step.
+    EndCapPicked {
+        target: PrimitiveTarget,
+        cap: EndCap,
     },
     /// A pour's Thermal Relief switch was turned on or off (#2580).
     ThermalReliefToggled {
