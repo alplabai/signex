@@ -16,7 +16,8 @@ pub(super) fn view<'a>(
     origin: &'a RunOrigin,
     missing: bool,
 ) -> Element<'a, GerberViewerMsg> {
-    let accent = ti(look.tokens.accent);
+    let r = crate::styles::tokens::resolve(look.tokens);
+    let (info_soft, info) = (r.info_soft, r.info);
     let line = match missing {
         true => t!(
             look.i18n,
@@ -53,10 +54,11 @@ pub(super) fn view<'a>(
     container(content)
         .width(Length::Fill)
         .padding([SP.xs, SP.m])
+        // An information banner, not a selection: the info tone (#3245).
         .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(iced::Color { a: 0.12, ..accent })),
+            background: Some(Background::Color(info_soft)),
             border: Border {
-                color: accent,
+                color: info,
                 width: 1.0,
                 ..Border::default()
             },

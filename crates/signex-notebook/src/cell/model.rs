@@ -225,6 +225,77 @@ fn dedent(code: &str) -> String {
         .join("\n")
 }
 
+/// The prefix of the label the editor writes into an unlabelled cell.
+pub const WRITTEN_LABEL_PREFIX: &str = "cell-";
+
+/// A notebook file text with labels written into its unlabelled cells.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LabelEdit {
+    pub text: String,
+    /// The labels written, in source order.
+    pub labels: Vec<String>,
+}
+
+/// `source` with a `label:` written into each `#python` cell that has none
+/// (DECISIONS 2026-11-27, Q71): only into the cell whose call spans the
+/// 1-based `line` when one is named. Each label is `cell-N`, the lowest N
+/// no label in `taken` or in `source` uses. `None` when no cell needed one.
+pub fn label_unlabelled(
+    source: &str,
+    line: Option<u32>,
+    taken: &BTreeSet<String>,
+) -> Option<LabelEdit> {
+    let (start, first_line) = match front_matter_end(source) {
+        FrontMatter::Closed { body, line, .. } => (body, line),
+        FrontMatter::None | FrontMatter::Unclosed => (0, 1),
+    };
+    let walk = lexer::walk(source, start, first_line);
+    let mut used = taken.clone();
+    used.extend(cells_in("", source).0.into_iter().map(|cell| cell.label));
+    // (byte, insertion) for every cell to label, in source order.
+    let mut edits: Vec<(usize, String)> = Vec::new();
+    let mut labels = Vec::new();
+    for call in &walk.calls {
+        if source[call.name.clone()] != *CELL_FUNCTION || !call.complete {
+            continue;
+        }
+        let spans = |line: u32| call.line <= line && line <= line_of(source, call.end);
+        if line.is_some_and(|line| !spans(line)) {
+            continue;
+        }
+        let args = call
+            .args
+            .clone()
+            .map(|range| parse_args(&source[range]))
+            .unwrap_or_default();
+        if args.iter().any(|arg| arg.name.as_deref() == Some("label")) {
+            continue;
+        }
+        let label = (1..)
+            .map(|n| format!("{WRITTEN_LABEL_PREFIX}{n}"))
+            .find(|label| !used.contains(label))
+            .unwrap_or_default();
+        used.insert(label.clone());
+        let edit = match call.args.clone() {
+            Some(range) if source[range.clone()].trim().is_empty() => {
+                (range.start, format!("label: \"{label}\""))
+            }
+            Some(range) => (range.start, format!("label: \"{label}\", ")),
+            None => (call.name.end, format!("(label: \"{label}\")")),
+        };
+        edits.push(edit);
+        labels.push(label);
+    }
+    if edits.is_empty() {
+        return None;
+    }
+    let mut text = source.to_string();
+    for (at, insertion) in edits.iter().rev() {
+        text.insert_str(*at, insertion);
+    }
+    Some(LabelEdit { text, labels })
+}
+
 /// The 1-based line byte `offset` of `text` is on.
 fn line_of(text: &str, offset: usize) -> u32 {
     let before = text.get(..offset).unwrap_or(text);

@@ -175,11 +175,11 @@ pub(super) fn warn_callout<'a>(
     .boxed()
 }
 
-/// A section's header pill: the accent tint behind `words`.
+/// A section's header pill: the neutral chip behind `words`.
 pub(super) fn pill<'a>(look: Look<'a>, words: Localized) -> Element<'a, PanelMsg> {
     container(text(words).size(TS.dense))
         .padding([0.0, SP.s])
-        .style(crate::styles::pill(look.tokens(), PillTone::Accent))
+        .style(crate::styles::pill(look.tokens(), PillTone::Neutral))
         .boxed()
 }
 

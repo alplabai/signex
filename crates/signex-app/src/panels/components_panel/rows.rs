@@ -14,6 +14,9 @@ pub(super) struct RowColors {
     pub hover: Color,
     /// Fill of the row whose menu is open.
     pub menu: Color,
+    /// Text and secondary text on [`Self::tint`] and [`Self::menu`].
+    pub on_text: Color,
+    pub on_muted: Color,
 }
 
 /// What the row's state asks of its look.
@@ -29,12 +32,27 @@ impl RowFlags {
     /// The fill the row is drawn with, if any: an open menu wins, then the
     /// selection, then the hover.
     pub(super) fn fill(self, colors: RowColors) -> Option<Color> {
-        if self.menu_open {
-            Some(colors.menu)
-        } else if self.selected {
-            Some(colors.tint)
+        if self.is_lit() {
+            return Some(if self.menu_open {
+                colors.menu
+            } else {
+                colors.tint
+            });
+        }
+        self.hovered.then_some(colors.hover)
+    }
+
+    /// Whether the row is on its selection or open-menu fill.
+    fn is_lit(self) -> bool {
+        self.menu_open || self.selected
+    }
+
+    /// The text and secondary-text inks: the `selected` inks on a lit row.
+    pub(super) fn inks(self, colors: RowColors) -> (Color, Color) {
+        if self.is_lit() {
+            (colors.on_text, colors.on_muted)
         } else {
-            self.hovered.then_some(colors.hover)
+            (colors.text, colors.muted)
         }
     }
 }

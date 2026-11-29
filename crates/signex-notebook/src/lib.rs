@@ -178,7 +178,11 @@ mod tests_badges;
 #[cfg(test)]
 mod tests_cells;
 #[cfg(test)]
+mod tests_cells_escapes;
+#[cfg(test)]
 mod tests_cells_run;
+#[cfg(test)]
+mod tests_cells_sandbox;
 #[cfg(test)]
 mod tests_compile;
 #[cfg(test)]

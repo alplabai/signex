@@ -69,6 +69,8 @@ pub(crate) mod output_job;
 // #2945, mockup row 201: Generate design notebook.
 pub(crate) mod notebook_generate;
 pub use notebook_generate::{NotebookGenerateMsg, NotebookGenerateUi};
+// #2977, mockup row 200: the notebook tab's Python cells.
+pub mod notebook_cells;
 pub(crate) mod notebook_measurements;
 // Mockup row 202: Export Design Notebook PDF and `export_notebook_pdf`.
 pub(crate) mod notebook_pdf;
@@ -268,6 +270,8 @@ impl Signex {
         if self.ui_state.command_replay.leave_update() {
             self.expire_replay_pending();
         }
+        // A row view exists exactly when its draft does (#2326 slice 4a).
+        self.library.reconcile_row_views();
         // Text typed into a note that is no longer selected (another pick, a
         // tab switch) goes to its own sheet as one edit.
         self.settle_owed_note_drafts();

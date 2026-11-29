@@ -15,7 +15,7 @@ use signex_types::project::{
 use signex_types::theme::ThemeTokens;
 use signex_widgets::text;
 
-use super::super::look::{ButtonKind, Glyph, pill, text_button, ui_font};
+use super::super::look::{ButtonKind, Glyph, pill, text_button, text_button_inked, ui_font};
 use super::super::table::{SP, TS, note, page_scroller, problem};
 use super::links::LinkChoice;
 use super::words::{
@@ -399,21 +399,33 @@ pub(super) fn result_tone(result: LinkResult) -> PillTone {
 
 /// The link's words and what it says: a linked check that passes on an open
 /// item says so and offers Mark done, which the owner presses; any other
-/// result is a pill. A design object's words cross-probe when clicked.
-fn link_cell<'a>(ctx: &Ctx, item: &ChecklistItem) -> Element<'a, Message> {
+/// result is a pill. A design object's words cross-probe when clicked. On the
+/// selected row the words take the `selected` inks, so they read on either
+/// look's fill (#3245).
+fn link_cell<'a>(ctx: &Ctx, item: &ChecklistItem, is_selected: bool) -> Element<'a, Message> {
     let (i18n, tokens) = (ctx.i18n, ctx.tokens);
+    let r = resolve(tokens);
+    let (link_ink, quiet_ink) = if is_selected {
+        (Some(r.selected_ink), r.selected_ink_muted)
+    } else {
+        (None, ti(tokens.text_secondary))
+    };
     let words = link_words(item.link.as_ref(), i18n);
     let words = match &item.link {
         Some(ChecklistLink::Object { .. }) => {
             let probe = ctx.send(ChecklistMsg::LinkOpenPressed {
                 item: item.id.clone(),
             });
-            text_button(None, words, Some(probe), ButtonKind::Ghost, tokens)
+            text_button_inked(
+                None,
+                words,
+                Some(probe),
+                ButtonKind::Ghost,
+                tokens,
+                link_ink,
+            )
         }
-        _ => text(words)
-            .size(TS.body)
-            .color(ti(tokens.text_secondary))
-            .boxed(),
+        _ => text(words).size(TS.body).color(quiet_ink).boxed(),
     };
     let mut link: Row<Element<'a, Message>> = Row::new()
         .spacing(SP.s)
@@ -460,10 +472,26 @@ fn item_row<'a>(ctx: &Ctx, item: &ChecklistItem) -> Element<'a, Message> {
         None,
         tokens,
     );
+    let is_selected = ctx
+        .state
+        .and_then(|state| state.selected.as_deref())
+        .is_some_and(|id| id == item.id);
+    // The selected row is a selected row (#3245): the `selected` fill, its
+    // ink on the title and its muted ink on the secondary text.
+    let r = resolve(tokens);
+    let (ink, secondary, muted) = if is_selected {
+        (r.selected_ink, r.selected_ink_muted, r.selected_ink_muted)
+    } else {
+        (
+            ti(tokens.text),
+            ti(tokens.text_secondary),
+            muted_text(tokens),
+        )
+    };
     let mut title: Column<Element<'a, Message>> = Column::new().spacing(SP.xs).push(
         text(UserText::new(item.title.clone()))
             .size(TS.body)
-            .color(ti(tokens.text))
+            .color(ink)
             .boxed(),
     );
     if let Some(reason) = item
@@ -476,18 +504,15 @@ fn item_row<'a>(ctx: &Ctx, item: &ChecklistItem) -> Element<'a, Message> {
     }
     let owner = text(UserText::new(item.owner.clone().unwrap_or_default()))
         .size(TS.body)
-        .color(ti(tokens.text_secondary))
+        .color(secondary)
         .boxed();
     let updated = text(UserText::new(item.updated.clone().unwrap_or_default()))
         .size(TS.caption)
-        .color(muted_text(tokens))
+        .color(muted)
         .boxed();
-    let line = cells(state, title.boxed(), owner, link_cell(ctx, item), updated);
-    let is_selected = ctx
-        .state
-        .and_then(|state| state.selected.as_deref())
-        .is_some_and(|id| id == item.id);
-    let (fill, rule) = (resolve(tokens).accent_soft, resolve(tokens).line_soft);
+    let link = link_cell(ctx, item, is_selected);
+    let line = cells(state, title.boxed(), owner, link, updated);
+    let (fill, rule) = (r.selected, r.line_soft);
     let framed = container(line)
         .width(Length::Fill)
         .style(move |_: &Theme| container::Style {

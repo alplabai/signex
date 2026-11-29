@@ -17,7 +17,7 @@ use signex_widgets::{raw, text};
 
 use super::super::measurement_slot::{SlotNumber, measurement_slot, unit_label};
 use super::super::messages::{EditorMsg, LibraryMessage};
-use super::super::state::{ComponentPreviewState, EditorAddress};
+use super::super::state::{EditorAddress, RowEditor};
 use super::super::unit_choice::unit_of_token;
 use super::super::unit_menu::{UnitMenu, measurement_menu, prefix_menu};
 
@@ -26,7 +26,7 @@ const SP: crate::styles::Spacing = crate::styles::Spacing::DEFAULT;
 
 /// The unit token the row edits in: the slot's, else the stored value's.
 fn row_unit(
-    state: &ComponentPreviewState,
+    state: RowEditor<'_>,
     name: &str,
     unit: Option<String>,
     slot: Option<&ParamSlot>,
@@ -44,7 +44,7 @@ fn row_unit(
 /// What the number field shows: the pending buffer, else the stored
 /// value's number in the prefix the menu face shows.
 fn field_text(
-    state: &ComponentPreviewState,
+    state: RowEditor<'_>,
     name: &str,
     typed_unit: bool,
     slot_unit: Option<&Unit>,
@@ -98,7 +98,7 @@ fn segment_of(slot: Option<&ParamSlot>, unit_token: &str) -> Segment {
 
 /// The row's slot, with its error or note line under it.
 pub(super) fn view<'a>(
-    state: &'a ComponentPreviewState,
+    state: RowEditor<'a>,
     name: &str,
     unit: Option<String>,
     slot: Option<&ParamSlot>,
@@ -184,7 +184,7 @@ pub(super) fn view<'a>(
 
 /// The row a menu belongs to and what its events carry.
 struct RowEvents<'r> {
-    state: &'r ComponentPreviewState,
+    state: RowEditor<'r>,
     address: &'r EditorAddress,
     name: &'r str,
     unit_token: &'r str,

@@ -16,12 +16,12 @@ use signex_library::{
 };
 use signex_types::quantity::{MantissaError, SiPrefix, Unit, parse_mantissa};
 
-use crate::library::ComponentPreviewState;
 use crate::library::prefix_choice::effective_prefix;
+use crate::library::state::{RowEditor, RowEditorMut};
 use crate::library::unit_choice::unit_change_note;
 
 /// The measurement slot with a known unit behind `name`'s pending edit.
-pub(super) fn measurement_slot(state: &ComponentPreviewState, name: &str) -> Option<ParamSlot> {
+pub(super) fn measurement_slot(state: RowEditor<'_>, name: &str) -> Option<ParamSlot> {
     state
         .gui
         .params_slot
@@ -39,7 +39,7 @@ pub(super) fn editing_unit(slot: Option<&ParamSlot>, unit_token: &str) -> Option
 
 /// The known unit `name`'s field edits in: its slot's, else the stored
 /// measurement's.
-fn field_unit(state: &ComponentPreviewState, name: &str) -> Option<Unit> {
+fn field_unit(state: RowEditor<'_>, name: &str) -> Option<Unit> {
     let stored = match state.draft.row.parameters.get(name) {
         Some(ParamValue::Measurement { unit, .. }) => unit.as_str(),
         _ => "",
@@ -52,7 +52,7 @@ fn field_unit(state: &ComponentPreviewState, name: &str) -> Option<Unit> {
 /// typed and picks that prefix on commit (mockup row 139); any other
 /// prefix or unit typed into the number (`4k7`) is refused at once.
 pub(super) fn set_measurement_buf(
-    state: &mut ComponentPreviewState,
+    state: &mut RowEditorMut<'_>,
     name: String,
     buf: String,
     slot: Option<ParamSlot>,
@@ -60,8 +60,8 @@ pub(super) fn set_measurement_buf(
     if let Some(slot) = slot {
         state.gui.params_slot.insert(name.clone(), slot);
     }
-    let pending_letter =
-        field_unit(state, &name).is_some_and(|unit| split_typed_prefix(&buf, &unit).is_some());
+    let pending_letter = field_unit(state.as_editor(), &name)
+        .is_some_and(|unit| split_typed_prefix(&buf, &unit).is_some());
     match parse_mantissa(&buf) {
         Err(e @ (MantissaError::HasLetters(_) | MantissaError::Comma(_))) if !pending_letter => {
             state.gui.params_error.insert(name.clone(), e.to_string());
@@ -76,7 +76,7 @@ pub(super) fn set_measurement_buf(
 
 /// Store the outcome of a typed commit, or keep the reason it was refused.
 /// An outcome equal to the stored value changes nothing (not even `dirty`).
-fn apply(state: &mut ComponentPreviewState, name: String, result: Result<ParamValue, String>) {
+fn apply(state: &mut RowEditorMut<'_>, name: String, result: Result<ParamValue, String>) {
     state.gui.params_note.remove(&name);
     match result {
         Ok(value) => {
@@ -105,11 +105,11 @@ fn apply(state: &mut ComponentPreviewState, name: String, result: Result<ParamVa
 /// canonical (`{4700, "ohm"}` for 4.7 + k). A stored value the field
 /// still shows as it was is left exactly as it is. A unit string that is
 /// not a known unit keeps the raw number and its string.
-pub(super) fn commit_measurement(state: &mut ComponentPreviewState, name: String, unit: String) {
+pub(super) fn commit_measurement(state: &mut RowEditorMut<'_>, name: String, unit: String) {
     let Some(buf) = state.gui.params_edit_buf.get(&name).cloned() else {
         return;
     };
-    let slot = measurement_slot(state, &name);
+    let slot = measurement_slot(state.as_editor(), &name);
     let Some(known) = editing_unit(slot.as_ref(), &unit) else {
         if let Some(value) = crate::numeric_field::parse_field_f64(&buf) {
             state.gui.params_error.remove(&name);
@@ -122,7 +122,7 @@ pub(super) fn commit_measurement(state: &mut ComponentPreviewState, name: String
         }
         return;
     };
-    let picked = effective_prefix(&known, state.measurement_prefix(&name));
+    let picked = effective_prefix(&known, state.as_editor().measurement_prefix(&name));
     let (buf, prefix) = typed_number_and_prefix(&buf, picked, &known);
     let existing = state.draft.row.parameters.get(&name);
     let result = match &slot {
@@ -135,7 +135,7 @@ pub(super) fn commit_measurement(state: &mut ComponentPreviewState, name: String
 /// The user picked an SI prefix for a measurement's number: remember it
 /// and commit the buffered number (or the stored one) in that prefix.
 pub(super) fn pick_prefix(
-    state: &mut ComponentPreviewState,
+    state: &mut RowEditorMut<'_>,
     name: String,
     unit: String,
     prefix: SiPrefix,
@@ -145,7 +145,8 @@ pub(super) fn pick_prefix(
     if let Some(slot) = slot {
         state.gui.params_slot.insert(name.clone(), slot);
     }
-    let Some(known) = editing_unit(measurement_slot(state, &name).as_ref(), &unit) else {
+    let Some(known) = editing_unit(measurement_slot(state.as_editor(), &name).as_ref(), &unit)
+    else {
         return;
     };
     // Seed the buffer with the number the field shows, so a pick with
@@ -154,7 +155,7 @@ pub(super) fn pick_prefix(
     // a free parameter's shows the stored measurement's number.
     if !state.gui.params_edit_buf.contains_key(&name) {
         let seed = state.draft.row.parameters.get(&name).and_then(|v| {
-            match measurement_slot(state, &name) {
+            match measurement_slot(state.as_editor(), &name) {
                 Some(_) => Some(slot_field_seed(v, &known).0),
                 None => v.measurement_parts().map(|p| p.mantissa),
             }
@@ -181,7 +182,7 @@ pub(super) fn pick_prefix(
 /// fixes its own). Like the Edit Component Details modal it keeps the
 /// number as shown and its prefix, so 4.7 k stays 4.7 k in the new unit.
 /// Picking the unit the row already has changes nothing.
-pub(super) fn pick_unit(state: &mut ComponentPreviewState, name: String, unit: String) {
+pub(super) fn pick_unit(state: &mut RowEditorMut<'_>, name: String, unit: String) {
     state.gui.params_unit_menu = None;
     let Some(new_unit) = Unit::from_alias(unit.trim()) else {
         return;
@@ -196,7 +197,7 @@ pub(super) fn pick_unit(state: &mut ComponentPreviewState, name: String, unit: S
         state.gui.params_edit_buf.get(&name),
         stored.measurement_parts(),
     ) {
-        (Some(buf), _) => (buf.clone(), state.measurement_prefix(&name)),
+        (Some(buf), _) => (buf.clone(), state.as_editor().measurement_prefix(&name)),
         (None, Some(parts)) => (parts.mantissa, parts.prefix),
         (None, None) => (value.to_string(), SiPrefix::One),
     };

@@ -209,24 +209,29 @@ fn a_hidden_layer_has_no_tab_until_it_is_shown() {
     assert!(!shown.iter().any(|t| t == "Nowhere"), "{shown:?}");
 }
 
-/// mockup row 104: the layer set button is filled accent-soft while its menu is
-/// open, plain with muted ink otherwise, in both Graphite themes.
+/// mockup row 104: the layer set button is filled `selected` while its menu
+/// is open (#3245), plain with muted ink otherwise, in both Graphite themes
+/// under both Selected-option looks.
 #[test]
 fn the_set_button_draws_pressed_while_its_menu_is_open() {
+    use signex_types::theme::SelectedSegmentLook;
     let board = board(&["TopCopper", "BottomCopper"]);
     let view = PcbLayerView::default();
     for theme in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
-        let tokens = theme_tokens(theme);
-        let r = resolve(&tokens);
-        assert_eq!(set_button_look(&tokens, false), (None, r.ink3), "{theme:?}");
-        assert_eq!(
-            set_button_look(&tokens, true),
-            (Some(r.accent_soft), r.accent_soft_ink),
-            "{theme:?}"
-        );
-        let window = Size::new(320.0, STRIP_HEIGHT);
-        let closed = draw_pixels(strip(&board, &view, false, &tokens), window);
-        let open = draw_pixels(strip(&board, &view, true, &tokens), window);
-        assert_ne!(closed, open, "{theme:?}: the open button looks pressed");
+        for look in [SelectedSegmentLook::Neutral, SelectedSegmentLook::Accent] {
+            let tokens = look.apply(theme, theme_tokens(theme));
+            let r = resolve(&tokens);
+            assert_eq!(set_button_look(&tokens, false), (None, r.ink3), "{theme:?}");
+            assert_eq!(
+                set_button_look(&tokens, true),
+                (Some(r.selected), r.selected_ink),
+                "{theme:?} {look:?}"
+            );
+            assert_ne!(set_button_look(&tokens, true).0, Some(r.accent_soft));
+            let window = Size::new(320.0, STRIP_HEIGHT);
+            let closed = draw_pixels(strip(&board, &view, false, &tokens), window);
+            let open = draw_pixels(strip(&board, &view, true, &tokens), window);
+            assert_ne!(closed, open, "{theme:?}: the open button looks pressed");
+        }
     }
 }

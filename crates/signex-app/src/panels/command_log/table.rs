@@ -1,6 +1,6 @@
 //! The log table: Time, Source, Command, Arguments, Result and Took, one row
 //! per listed command, oldest at the top. A failed row is tinted, the picked
-//! row takes the soft accent and an undone row is struck through.
+//! row takes the `selected` fill and an undone row is struck through.
 
 use iced::widget::scrollable::{Direction, Scrollbar};
 use iced::widget::{Column, Row, container, row, scrollable};
@@ -157,7 +157,7 @@ fn bottom_edge(color: Color) -> Border {
 fn row_fill(tokens: &ThemeTokens, row: &LogRow, picked: bool) -> Option<Color> {
     let r = resolve(tokens);
     if picked {
-        Some(r.accent_soft)
+        Some(r.selected)
     } else if row.outcome.is_failed() {
         let tint = Color {
             a: r.err_soft.a * FAILED_TINT,
@@ -180,8 +180,13 @@ fn table_row<'a>(
     let i18n: &I18n = &ctx.i18n;
     let r = resolve(tokens);
     let undone = row.undone_at.is_some();
-    let ink = if undone { r.ink4 } else { ti(tokens.text) };
-    let muted = r.ink4;
+    // The picked row's text takes the `selected` inks.
+    let (ink, muted) = match (picked, undone) {
+        (true, true) => (r.selected_ink_muted, r.selected_ink_muted),
+        (true, false) => (r.selected_ink, r.selected_ink_muted),
+        (false, true) => (r.ink4, r.ink4),
+        (false, false) => (ti(tokens.text), r.ink4),
+    };
     let mono_cell = |value: String, color: Color| -> Element<'a, PanelMsg> {
         text(UserText::new(value))
             .size(MONO_SIZE)
@@ -218,7 +223,7 @@ fn table_row<'a>(
         ),
         cell(arguments_cell, Length::Fixed(columns.arguments), false),
         cell(
-            result_cell(tokens, i18n, row),
+            result_cell(tokens, i18n, row, picked),
             Length::Fixed(columns.result),
             false
         ),
@@ -285,10 +290,29 @@ fn command_cell<'a>(row: &'a LogRow, ink: Color, id_ink: Color) -> Element<'a, P
 }
 
 /// The result glyph and text; a failed row shows its error code with the
-/// whole error as the tooltip.
-fn result_cell<'a>(tokens: &ThemeTokens, i18n: &I18n, row: &'a LogRow) -> Element<'a, PanelMsg> {
+/// whole error as the tooltip. On the picked row's `selected` fill the glyph
+/// keeps its status colour where it reads at 3:1 (a state glyph) and a
+/// failed row's text where it reads at 4.5:1; otherwise they take the
+/// `selected` ink.
+fn result_cell<'a>(
+    tokens: &ThemeTokens,
+    i18n: &I18n,
+    row: &'a LogRow,
+    picked: bool,
+) -> Element<'a, PanelMsg> {
+    use crate::styles::tokens::{MIN_GLYPH_CONTRAST, MIN_TEXT_CONTRAST, status_on_selected};
     let (glyph, tint) = result_glyph(tokens, &row.outcome);
-    let ink = if row.outcome.is_failed() {
+    let r = resolve(tokens);
+    let tint = if picked {
+        status_on_selected(tint, tokens, MIN_GLYPH_CONTRAST)
+    } else {
+        tint
+    };
+    let ink = if picked && row.outcome.is_failed() {
+        status_on_selected(ti(tokens.error), tokens, MIN_TEXT_CONTRAST)
+    } else if picked {
+        r.selected_ink
+    } else if row.outcome.is_failed() {
         ti(tokens.error)
     } else if row.undone_at.is_some() {
         resolve(tokens).ink4

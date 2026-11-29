@@ -75,6 +75,7 @@ pub(crate) const EN_US_SOURCES: [&str; 70] = [
     include_str!("../locales/en-US/block_diagram.ftl"),
     include_str!("../locales/en-US/notebook_tab.ftl"),
     include_str!("../locales/en-US/notebook_measurements.ftl"),
+    include_str!("../locales/en-US/notebook_cells.ftl"),
     include_str!("../locales/en-US/parameter_io.ftl"),
     include_str!("../locales/en-US/images.ftl"),
 ];

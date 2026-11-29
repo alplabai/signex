@@ -313,7 +313,7 @@ pub(super) fn filter_bar<'a>(
 }
 
 /// Chip colours from the theme: field fill and hairline at rest, the hover
-/// token on hover, accent-soft when on.
+/// token on hover, `selected` when on.
 fn chip_style(t: &ThemeTokens) -> ChipStyle {
     let r = tokens::resolve(t);
     ChipStyle {
@@ -321,7 +321,7 @@ fn chip_style(t: &ThemeTokens) -> ChipStyle {
         edge: ti(t.border),
         hover: tokens::composite_over(tokens::hover_overlay(t), r.field),
         ink: r.ink3,
-        on_fill: r.accent_soft,
-        on_ink: r.accent_soft_ink,
+        on_fill: r.selected,
+        on_ink: r.selected_ink,
     }
 }

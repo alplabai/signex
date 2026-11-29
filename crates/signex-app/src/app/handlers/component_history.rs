@@ -11,14 +11,13 @@ impl Signex {
     /// to step, or (undo only) half-typed text to drop.
     pub(crate) fn component_history_of(&self, address: &EditorAddress) -> (bool, bool) {
         self.library
-            .editors
-            .get(address)
+            .row_editor(address)
             .map_or((false, false), |e| (e.can_undo_step(), e.can_redo_step()))
     }
 
     /// Undo or redo one edit of the Component editor at `address`.
     pub(crate) fn step_component_editor_at(&mut self, address: &EditorAddress, undo: bool) -> bool {
-        let Some(editor) = self.library.editors.get_mut(address) else {
+        let Some(mut editor) = self.library.row_editor_mut(address) else {
             return false;
         };
         let moved = editor.step_history(undo);

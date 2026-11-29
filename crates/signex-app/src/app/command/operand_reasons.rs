@@ -404,6 +404,11 @@ pub(crate) fn needs_operands_reason(command: &AppCommandId) -> Option<&'static s
             "the `notebook_*` commands need their operands — \
              use the Design Notebook tab",
         ),
+        // #2977: a person runs cells from the notebook tab's toolbar and keys.
+        "run_notebook_cells" => Some(
+            "`run_notebook_cells` needs `document` — \
+             use Run cell or Run all on the Design Notebook tab",
+        ),
         // Mockup rows 196 and 197: a person reads references on the
         // notebook tab's References panel and cards, and the badges on the
         // sheet (View ▸ Notebook Badges).

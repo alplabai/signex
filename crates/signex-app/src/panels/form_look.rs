@@ -6,6 +6,7 @@
 
 use super::graphite::PROPERTY_FIELD_RADIUS;
 use super::*;
+use crate::styles::selected_look::selected_look_of;
 use crate::styles::tokens::resolve;
 use crate::styles::{TypeScale, ti};
 use iced::Widget;
@@ -37,7 +38,15 @@ pub(in crate::panels) struct FormLook {
     pub ink3: Color,
     pub ink4: Color,
     pub accent: Color,
-    pub accent_soft: Color,
+    /// Fill of a chosen option tile and a mixed checkbox (the Selected look).
+    pub selected: Color,
+    /// Text and glyph on [`Self::selected`].
+    pub selected_ink: Color,
+    /// Glow of a hover-linked field: the hover colour under Neutral, the
+    /// accent at 0.25 under Accent.
+    pub selected_hover: Color,
+    /// Neutral fill of a hovered ghost button.
+    pub hover: Color,
     pub primary: Color,
     pub primary_ink: Color,
 }
@@ -46,7 +55,8 @@ impl FormLook {
     /// The look of `theme`: Light for the Graphite Light theme, Dark for
     /// every other.
     pub fn of(theme: &Theme) -> Self {
-        let tokens = theme_tokens(Self::theme_id(theme));
+        let id = Self::theme_id(theme);
+        let tokens = selected_look_of(theme).apply(id, theme_tokens(id));
         let r = resolve(&tokens);
         Self {
             field: r.field,
@@ -58,7 +68,10 @@ impl FormLook {
             ink3: r.ink3,
             ink4: r.ink4,
             accent: ti(tokens.accent),
-            accent_soft: r.accent_soft,
+            selected: r.selected,
+            selected_ink: r.selected_ink,
+            selected_hover: r.selected_hover,
+            hover: ti(tokens.hover),
             primary: r.primary,
             primary_ink: r.primary_ink,
         }
@@ -200,13 +213,13 @@ pub(crate) fn checkbox_style(theme: &Theme, status: checkbox::Status) -> checkbo
 }
 
 /// `checkbox` style of a group box whose rows are partly ticked: drawn
-/// checked, on the soft accent with an accent hairline, so it reads as
+/// checked, on the `selected` fill with an accent hairline, so it reads as
 /// neither all nor none.
 pub(crate) fn mixed_checkbox_style(theme: &Theme, status: checkbox::Status) -> checkbox::Style {
     let l = FormLook::of(theme);
     checkbox::Style {
-        background: Background::Color(l.accent_soft),
-        icon_color: l.accent,
+        background: Background::Color(l.selected),
+        icon_color: l.selected_ink,
         border: Border {
             width: 1.0,
             radius: CHECKBOX_RADIUS.into(),
@@ -345,12 +358,13 @@ fn anchor_cell(on: bool, press: PanelMsg) -> Element<'static, PanelMsg> {
         .boxed()
 }
 
-/// Ghost button: transparent, hairline, radius 7.
+/// Ghost button: transparent, hairline, radius 7; a neutral fill on hover
+/// (#3245).
 pub(crate) fn ghost_button(theme: &Theme, status: button::Status) -> button::Style {
     let l = FormLook::of(theme);
     let hovered = matches!(status, button::Status::Hovered | button::Status::Pressed);
     button::Style {
-        background: hovered.then_some(Background::Color(l.accent_soft)),
+        background: hovered.then_some(Background::Color(l.hover)),
         text_color: l.ink,
         border: Border {
             width: 1.0,
@@ -363,7 +377,8 @@ pub(crate) fn ghost_button(theme: &Theme, status: button::Status) -> button::Sty
 }
 
 /// Option tile of a Properties row (fill, placement, a class list): a ghost
-/// button, the chosen one in accent-soft with an accent hairline.
+/// button, the chosen one on the `selected` fill and ink with an accent
+/// hairline.
 pub(crate) fn option_tile(
     active: bool,
 ) -> impl Fn(&Theme, button::Status) -> button::Style + 'static {
@@ -371,7 +386,8 @@ pub(crate) fn option_tile(
         let mut style = ghost_button(theme, status);
         if active {
             let l = FormLook::of(theme);
-            style.background = Some(Background::Color(l.accent_soft));
+            style.background = Some(Background::Color(l.selected));
+            style.text_color = l.selected_ink;
             style.border.color = l.accent;
         }
         style

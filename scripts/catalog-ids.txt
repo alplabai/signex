@@ -458,6 +458,7 @@ rules_set_create
 rules_set_edit
 run_drc
 run_erc
+run_notebook_cells
 run_output_job
 save_all
 save_board_reuse_block

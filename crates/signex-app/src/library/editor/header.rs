@@ -11,7 +11,7 @@ use signex_widgets::{button, text, theme_ext, tooltip};
 
 use super::kit::{self, SP, TS};
 use crate::library::messages::{EditorMsg, LibraryMessage};
-use crate::library::state::{ComponentPreviewState, EditorAddress};
+use crate::library::state::{EditorAddress, RowEditor};
 use crate::styles::PillTone;
 
 /// Shown in place of a blank internal part number.
@@ -41,7 +41,7 @@ fn event(address: &EditorAddress, msg: EditorMsg) -> LibraryMessage {
 }
 
 pub(super) fn view<'a>(
-    state: &'a ComponentPreviewState,
+    state: RowEditor<'a>,
     tokens: &'a signex_types::theme::ThemeTokens,
     i18n: &I18n,
     address: EditorAddress,
@@ -83,7 +83,7 @@ pub(super) fn view<'a>(
 
 /// Internal PN, the version pill, the unsaved pill and the parse pill.
 fn identity_line<'a>(
-    state: &'a ComponentPreviewState,
+    state: RowEditor<'a>,
     tokens: &'a signex_types::theme::ThemeTokens,
     i18n: &I18n,
     address: &EditorAddress,
@@ -119,7 +119,7 @@ fn identity_line<'a>(
     if state.draft.dirty {
         line = line.push(kit::toned_pill(
             t!(i18n, ids::EDITORS_COMPONENT_UNSAVED_MARKER).to_string(),
-            PillTone::Accent,
+            PillTone::Neutral,
             tokens,
         ));
     }

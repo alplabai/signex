@@ -46,7 +46,7 @@ use crate::panels::components_panel::details::symbol_canvas::SheetGrid;
 
 use self::kit::{SP, TS};
 use super::messages::{EditorMsg, LibraryMessage};
-use super::state::{ComponentPreviewState, EditorAddress, LibraryState, PreviewTab};
+use super::state::{EditorAddress, LibraryState, PreviewTab, RowEditor};
 
 /// Fade over a read-only tab: the panel colour, so it dims on any theme.
 const READ_ONLY_VEIL_ALPHA: f32 = 0.55;
@@ -76,7 +76,7 @@ pub(crate) fn unparsed_field_id(address: &EditorAddress, name: &str) -> iced::wi
     reason = "the editor views take the language handle beside their existing seven inputs (#2225)"
 )]
 pub(crate) fn view<'a>(
-    state: &'a ComponentPreviewState,
+    state: RowEditor<'a>,
     library_state: &'a LibraryState,
     tokens: &'a ThemeTokens,
     canvas_colors: &CanvasColors,
@@ -132,7 +132,7 @@ fn missing_required_in(
 /// editable one (mockup row 128 counts the tabs in every state, #3010).
 fn tab_badge(
     tab: PreviewTab,
-    state: &ComponentPreviewState,
+    state: RowEditor<'_>,
     library_state: &LibraryState,
     library_path: &std::path::Path,
 ) -> Option<usize> {
@@ -157,7 +157,7 @@ fn tab_badge(
 /// Alternates, the alternate symbols (neutral).
 fn graphite_badge(
     tab: PreviewTab,
-    state: &ComponentPreviewState,
+    state: RowEditor<'_>,
     library_state: &LibraryState,
     library_path: &std::path::Path,
 ) -> Option<(String, crate::styles::PillTone)> {
@@ -186,7 +186,7 @@ fn graphite_badge(
 }
 
 fn view_tabs<'a>(
-    state: &'a ComponentPreviewState,
+    state: RowEditor<'a>,
     library_state: &'a LibraryState,
     tokens: &'a ThemeTokens,
     i18n: &I18n,
@@ -271,7 +271,7 @@ fn read_only_veil(tokens: &ThemeTokens) -> Color {
     reason = "the editor views take the language handle beside their existing seven inputs (#2225)"
 )]
 fn view_active_tab<'a>(
-    state: &'a ComponentPreviewState,
+    state: RowEditor<'a>,
     library_state: &'a LibraryState,
     tokens: &'a ThemeTokens,
     canvas_colors: &CanvasColors,
@@ -347,6 +347,7 @@ mod tab_count_tests;
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::library::state::ComponentPreviewState;
     use crate::styles::tokens::{self, Overlay};
     use signex_types::theme::{ThemeId, theme_tokens};
 
@@ -481,7 +482,12 @@ mod tests {
             signex_library::RowId::from(state.draft.row.row_id),
         );
         crate::layout_probe::lay_out_texts(
-            header::view(state, &tokens, &signex_i18n::I18n::en_us(), address),
+            header::view(
+                state.editor(),
+                &tokens,
+                &signex_i18n::I18n::en_us(),
+                address,
+            ),
             iced::Size::new(1400.0, 200.0),
         )
         .into_iter()
@@ -572,13 +578,13 @@ mod tests {
         let mut state = preview_with("RES-0001", "");
         let library = LibraryState::default();
         let path = std::path::Path::new("/tmp/test.snxlib");
-        assert!(graphite_badge(PreviewTab::Parameters, &state, &library, path).is_none());
+        assert!(graphite_badge(PreviewTab::Parameters, state.editor(), &library, path).is_none());
         state.draft.row.parameters.insert(
             "tolerance".into(),
             signex_library::ParamValue::Text("1%".into()),
         );
-        let (label, tone) =
-            graphite_badge(PreviewTab::Parameters, &state, &library, path).expect("a count");
+        let (label, tone) = graphite_badge(PreviewTab::Parameters, state.editor(), &library, path)
+            .expect("a count");
         assert_eq!(label, "1");
         assert_eq!(tone, crate::styles::PillTone::Neutral);
     }

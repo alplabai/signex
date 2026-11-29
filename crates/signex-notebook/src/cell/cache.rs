@@ -119,3 +119,69 @@ impl CellCache {
         self.cells.is_empty()
     }
 }
+
+/// What the app keeps, outside the project (its own data folder), of the
+/// cache file it last wrote for a project: the file's hash and the helper
+/// files' hash it ran with (Caner, 2026-11-28, trust scope (a)). A cache
+/// file that does not match it was not written by this app as it is now
+/// (edited on disk, or brought by a pull or an unzip): it is never printed
+/// nor reused, and the run's question asks again.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct CacheRecord {
+    pub cache: String,
+    pub helpers: String,
+}
+
+/// The hash of a cache file's bytes.
+pub fn cache_file_hash(bytes: &[u8]) -> String {
+    Sha256::digest(bytes)
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
+}
+
+impl CacheRecord {
+    /// The record of the cache file `bytes`, written with the helper files
+    /// whose hash is `helpers`.
+    pub fn of(bytes: &[u8], helpers: &str) -> Self {
+        CacheRecord {
+            cache: cache_file_hash(bytes),
+            helpers: helpers.to_string(),
+        }
+    }
+}
+
+/// The cache's part of a run's [`super::RunInputs`]: empty for no cache
+/// file or the one `record` names, else the hash of the foreign file.
+pub fn cache_state(bytes: Option<&[u8]>, record: Option<&CacheRecord>) -> String {
+    match bytes {
+        None => String::new(),
+        Some(bytes) => {
+            let hash = cache_file_hash(bytes);
+            if record.is_some_and(|record| record.cache == hash) {
+                String::new()
+            } else {
+                hash
+            }
+        }
+    }
+}
+
+/// The results in the cache file `bytes` that may be printed and reused:
+/// all of them when `record` names this very file and it was written with
+/// the helper files `helpers` hash to now; none otherwise (a foreign or
+/// stale cache is dropped, and its cells run again).
+pub fn trusted_cache(
+    bytes: Option<&[u8]>,
+    record: Option<&CacheRecord>,
+    helpers: &str,
+) -> CellCache {
+    match (bytes, record) {
+        (Some(bytes), Some(record))
+            if record.cache == cache_file_hash(bytes) && record.helpers == helpers =>
+        {
+            CellCache::read(bytes).0
+        }
+        _ => CellCache::default(),
+    }
+}
