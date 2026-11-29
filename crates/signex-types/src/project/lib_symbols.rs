@@ -87,6 +87,15 @@ impl ProjectLibSymbols {
         self.bodies.is_empty() && self.current.is_empty()
     }
 
+    /// A held body has a shape with an explicit No fill (#2511), which a
+    /// build that reads up to `snxprj/1.3` would drop on save.
+    pub fn has_explicit_no_fill(&self) -> bool {
+        self.bodies
+            .values()
+            .flat_map(|body| &body.graphics)
+            .any(crate::schematic::LibGraphic::is_explicitly_unfilled)
+    }
+
     /// The body held under `body_ref`.
     pub fn get(&self, body_ref: &str) -> Option<&LibSymbol> {
         self.bodies.get(body_ref)

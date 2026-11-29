@@ -25,26 +25,38 @@ pub const SNXPRJ_FORMAT_V1_1: &str = "snxprj/1.1";
 /// place the number is set.
 pub const SNXPRJ_FORMAT_LIB_SYMBOLS: &str = "snxprj/1.3";
 
+/// Written when a body of the project's table has a shape with an explicit
+/// No fill (#2511; Caner, 2026-11-29). A library graphic keeps no unknown
+/// keys, so a build that reads up to 1.3 would read the shape as filled and
+/// drop its `authored_fill` on save; it opens 1.4 read-only instead. A table
+/// without one keeps 1.3, byte for byte.
+pub const SNXPRJ_FORMAT_LIB_SYMBOLS_NO_FILL: &str = "snxprj/1.4";
+
 /// `.snxprj` version policy: a newer minor opens read-only, a newer major
 /// is refused, a missing token reads as `snxprj/1`. A save writes the
 /// lowest token its content needs ([`snxprj_token`]).
 pub const SNXPRJ_VERSION: FormatVersion = FormatVersion {
-    current: SNXPRJ_FORMAT_LIB_SYMBOLS,
+    current: SNXPRJ_FORMAT_LIB_SYMBOLS_NO_FILL,
     readable: &[
         SNXPRJ_FORMAT_V1,
         SNXPRJ_FORMAT_V1_1,
         SNXPRJ_FORMAT_LIB_SYMBOLS,
+        SNXPRJ_FORMAT_LIB_SYMBOLS_NO_FILL,
     ],
     newer_minor: NewerMinor::ReadOnly,
     missing: MissingToken::ReadAs(SNXPRJ_FORMAT_V1),
 };
 
-/// The token a save of `data` writes: [`SNXPRJ_FORMAT_LIB_SYMBOLS`] when it
-/// holds library symbol bodies, else [`SNXPRJ_FORMAT_V1_1`] when it has
-/// variant settings, else [`SNXPRJ_FORMAT_V1`]. From content, so a project
-/// whose table is emptied goes back to the lower token.
+/// The token a save of `data` writes: [`SNXPRJ_FORMAT_LIB_SYMBOLS_NO_FILL`]
+/// when a table body has an explicit No fill, else
+/// [`SNXPRJ_FORMAT_LIB_SYMBOLS`] when it holds library symbol bodies, else
+/// [`SNXPRJ_FORMAT_V1_1`] when it has variant settings, else
+/// [`SNXPRJ_FORMAT_V1`]. From content, so a project whose table is emptied
+/// goes back to the lower token.
 pub fn snxprj_token(data: &ProjectData) -> &'static str {
-    if !data.lib_symbols.is_empty() || data.has_unreadable_lib_symbols() {
+    if data.lib_symbols.has_explicit_no_fill() {
+        SNXPRJ_FORMAT_LIB_SYMBOLS_NO_FILL
+    } else if !data.lib_symbols.is_empty() || data.has_unreadable_lib_symbols() {
         SNXPRJ_FORMAT_LIB_SYMBOLS
     } else if data.variant_settings.is_empty() {
         SNXPRJ_FORMAT_V1

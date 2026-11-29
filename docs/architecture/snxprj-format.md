@@ -491,7 +491,10 @@ placement. `ProjectData.lib_symbols` (`ProjectLibSymbols`) is that table:
 - The key is written only while a body is held, and the file is then
   `snxprj/1.3`; a project without one stays as it was, byte for byte. A
   value this build cannot read is kept as written, the file stays `1.3`, and
-  nothing is added to it; its 1.6 sheets stay read-only.
+  nothing is added to it; its 1.6 sheets stay read-only. While a held body
+  has a shape with an explicit No fill (#2511) the file is `snxprj/1.4`
+  instead: a body graphic keeps no unknown keys, so a build that reads up
+  to 1.3 would drop the No fill on save (Caner, 2026-11-29).
 
 **Sheets.** A sheet saved as part of its project (`format::BodyStorage::Project`)
 writes `snxsch/1.6`: no body under `[extras.sheet.lib_symbols]` (the

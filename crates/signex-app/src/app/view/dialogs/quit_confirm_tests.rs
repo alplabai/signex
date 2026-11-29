@@ -407,7 +407,7 @@ fn read_only_quitting(paths: &[&str]) -> Signex {
     app.document_state.projects[0]
         .data
         .unknown
-        .newer_minor_source = Some("snxprj/1.4".into());
+        .newer_minor_source = Some("snxprj/1.5".into());
     app
 }
 

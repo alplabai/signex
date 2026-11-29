@@ -273,13 +273,13 @@ fn rename_is_undone_when_the_saved_project_cannot_be_written() {
     );
 }
 
-/// Rewrite the saved project with the format token `snxprj/1.4`, a newer
+/// Rewrite the saved project with the format token `snxprj/1.5`, a newer
 /// minor than this build writes, and load it into the app as an open would.
 /// Returns the bytes on disk.
 fn make_newer_minor(f: &mut Fixture) -> Vec<u8> {
     let mut body: serde_json::Value =
         serde_json::from_slice(&std::fs::read(&f.prj).unwrap()).expect("project JSON");
-    body["format"] = serde_json::json!("snxprj/1.4");
+    body["format"] = serde_json::json!("snxprj/1.5");
     let bytes = serde_json::to_vec_pretty(&body).expect("encode");
     std::fs::write(&f.prj, &bytes).expect("write fixture");
     let data = parse_project(&f.prj).expect("a newer minor opens");
@@ -322,7 +322,7 @@ fn rename_in_a_newer_minor_project_is_undone() {
     assert_eq!(memory.schematic_root.as_deref(), Some("Second.snxsch"));
     let told = rename_failure(&f.app);
     assert!(
-        told.contains("Nothing was changed") && told.contains("snxprj/1.4"),
+        told.contains("Nothing was changed") && told.contains("snxprj/1.5"),
         "{told}"
     );
     // Refused up front, not moved and moved back.

@@ -4,10 +4,10 @@
 use super::*;
 use crate::format::SnxSchematic;
 use crate::project::{
-    ProjectData, SNXPRJ_FORMAT_LIB_SYMBOLS, SNXPRJ_FORMAT_V1, encode_project, parse_project,
-    snxprj_token, write_project,
+    ProjectData, SNXPRJ_FORMAT_LIB_SYMBOLS, SNXPRJ_FORMAT_LIB_SYMBOLS_NO_FILL, SNXPRJ_FORMAT_V1,
+    encode_project, parse_project, snxprj_token, write_project,
 };
-use crate::schematic::Symbol;
+use crate::schematic::{AuthoredFill, Symbol};
 use serde_json::{Value, json};
 
 fn body(id: &str, description: &str) -> LibSymbol {
@@ -262,4 +262,68 @@ fn a_body_with_long_decimals_reads_back_as_the_same_version() {
         assert_eq!(&read.body_ref(), key);
         assert!(back.lib_symbols.check(version).is_ok(), "{key}");
     }
+}
+
+/// `body` with one rectangle whose fill the author set to `authored`.
+fn with_rectangle(mut body: LibSymbol, authored: Option<AuthoredFill>) -> LibSymbol {
+    use crate::schematic::{FillType, Graphic, LibGraphic, Point};
+    body.graphics.push(LibGraphic {
+        unit: 0,
+        body_style: 1,
+        graphic: Graphic::Rectangle {
+            start: Point::new(-2.0, -2.0),
+            end: Point::new(2.0, 2.0),
+            width: 0.25,
+            fill: FillType::None,
+        },
+        authored_fill: authored,
+    });
+    body
+}
+
+/// Caner (2026-11-29): a table body with an explicit No fill (#2511) writes
+/// `snxprj/1.4`, since a library graphic keeps no unknown keys and a build
+/// that reads up to 1.3 would drop the fill on save; the No fill round-trips
+/// byte for byte. A table without one writes 1.3, and a build that reads up
+/// to 1.3 opens a 1.4 project read-only.
+#[test]
+fn a_table_body_with_an_explicit_no_fill_writes_snxprj_1_4_and_round_trips() {
+    use crate::format_version::{FormatVersion, MissingToken, NewerMinor};
+    let dir = tempfile::tempdir().unwrap();
+    let path = write_raw(dir.path(), &bare());
+    let mut data = parse_project(&path).unwrap();
+    let plain = with_rectangle(body("L:A", "1"), None);
+    data.lib_symbols.adopt(plain).unwrap();
+    assert_eq!(snxprj_token(&data), SNXPRJ_FORMAT_LIB_SYMBOLS, "no No fill");
+
+    let key = data
+        .lib_symbols
+        .adopt(with_rectangle(body("L:B", "1"), Some(AuthoredFill::NoFill)))
+        .unwrap();
+    assert_eq!(snxprj_token(&data), SNXPRJ_FORMAT_LIB_SYMBOLS_NO_FILL);
+    write_project(&path, &data).unwrap();
+    let first = std::fs::read(&path).unwrap();
+    let saved: Value = serde_json::from_slice(&first).unwrap();
+    assert_eq!(saved["format"], json!(SNXPRJ_FORMAT_LIB_SYMBOLS_NO_FILL));
+
+    let back = parse_project(&path).unwrap();
+    assert!(!back.is_from_newer_minor(), "1.4 is this build's own");
+    let read = back.lib_symbols.get(&key).expect("held");
+    assert!(
+        read.graphics[0].is_explicitly_unfilled(),
+        "the No fill is kept"
+    );
+    assert_eq!(back.lib_symbols, data.lib_symbols);
+    write_project(&path, &back).unwrap();
+    assert_eq!(std::fs::read(&path).unwrap(), first, "byte for byte");
+
+    let up_to_1_3 = FormatVersion {
+        current: SNXPRJ_FORMAT_LIB_SYMBOLS,
+        readable: &["snxprj/1", "snxprj/1.1", SNXPRJ_FORMAT_LIB_SYMBOLS],
+        newer_minor: NewerMinor::ReadOnly,
+        missing: MissingToken::ReadAs(SNXPRJ_FORMAT_V1),
+    };
+    let newer = SNXPRJ_FORMAT_LIB_SYMBOLS_NO_FILL;
+    assert!(up_to_1_3.is_newer_minor(newer));
+    assert!(up_to_1_3.refuse_save(newer).is_err());
 }

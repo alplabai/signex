@@ -48,8 +48,9 @@ format declares only its own table row below.
   holds. A sheet saved
   as part of its project writes `snxsch/1.6` with its library symbol bodies
   left in the project's table (#2212). A project stays `snxprj/1`, byte for
-  byte, writes `snxprj/1.1` when it has variant settings and `snxprj/1.3`
-  when it holds library symbol bodies. A build that
+  byte, writes `snxprj/1.1` when it has variant settings, `snxprj/1.3`
+  when it holds library symbol bodies and `snxprj/1.4` when one of those
+  bodies has a shape with an explicit No fill (#2511). A build that
   reads only the lower token opens such a sheet or board read-only, with two
   exceptions. A build that reads up to `snxsch/1.4` has no curve drawing
   type, so it refuses a sheet that holds a curve drawing outright, a 1.5
@@ -113,6 +114,7 @@ format declares only its own table row below.
 | `.snxprj` | `snxprj/1` | `snxprj/1` | opens read-only | read as `snxprj/1` |
 | `.snxprj`, variant settings | `snxprj/1.1` while `variant_settings` is not empty (a default variant or a part entry, a channel's copy of a part on a repeated sheet included, #2662; `project::snxprj_token`; DECISIONS 2026-11-25); else `snxprj/1`, byte for byte. A `snxprj/1` build would keep the section but not follow a variant rename or removal. Builds released before this policy (v26.11.0 and earlier) refuse any newer minor on load, so they refuse a 1.1 project rather than open it read-only | adds `snxprj/1.1` | opens read-only | read as `snxprj/1` |
 | `.snxprj`, library symbol bodies | `snxprj/1.3` while `lib_symbols` holds a body (one table per project: every version keyed by body ref, and the current version of each library symbol; #2212; `project::snxprj_token`; DECISIONS 2026-11-27), whatever else the project holds, and while an unreadable `lib_symbols` value is kept as written; else the tokens above, byte for byte. A 1.1 build would keep the key but never add a body a sheet needs | adds `snxprj/1.3` | opens read-only | read as `snxprj/1` |
+| `.snxprj`, explicit No fill in a body | `snxprj/1.4` while a body of `lib_symbols` has a shape marked No fill (`authored_fill = "no_fill"` on a body graphic, #2511; `ProjectLibSymbols::has_explicit_no_fill`; DECISIONS 2026-11-29), whatever else the project holds; else the tokens above, byte for byte. A library graphic keeps no unknown keys, so a build that reads up to 1.3 would read the shape as filled and drop the No fill on save; it opens 1.4 read-only. A fill colour (#2512) takes no token here either | adds `snxprj/1.4` | opens read-only | read as `snxprj/1` |
 | `.snxlib` | `snxlib/2` | `snxlib/2`, `2.1` | refused | refused |
 | `.snxlib`, hand-entered alternate supply | `snxlib/2.1` while a `primary_mpn` or `alternates` part carries `manual_stock` or `manual_lifecycle` (`LibraryFile::format_token`, #3046; DECISIONS 2026-11-27), whatever else the library holds; else `snxlib/2`, byte for byte, and clearing the last value writes `snxlib/2` again. A `snxlib/2` build would drop the values on save, so it refuses the file by name. The fetched values (`[tables.<name>.alternate_supply]`, `docs/LIBRARY_FORMAT.md` 2.6) take no token: an older build keeps them as unknown keys | adds `snxlib/2.1` | refused | refused |
 | `.snxfpt` | `snxfpt/1.1`, `1.2` with sketch links (reference dimensions, pattern sources and mirrors, per-instance pad overrides), or `1.3` with generated features (silkscreen outline, pad clearance, pin 1 marker, assembly outline; mockup row 124, #2834) or a pattern numbering sweep other than row by row (mockup row 126), whatever else it holds; `1.4` while a pad or a sketch pad sets its own thermal relief air gap, spoke width or spoke count (#2593: the `thermal_air_gap`, `thermal_spoke_width` and `thermal_spokes` pad columns, the sketch pad's `stack.thermal`), whatever else it holds. A 1.3 build refuses the pad columns and would drop the sketch pad's values on save | `snxfpt/1`, `1.1`, `1.2`, `1.3`, `1.4` | refused | refused |
