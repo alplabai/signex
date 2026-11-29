@@ -2569,7 +2569,10 @@ set_footprint_side document=<board> id=<uuid> side=top|bottom
 - `set_footprint_rotation` turns each footprint about its own origin to the
   rotation the Component view's Rotation row sets; the tracks on its pads
   stay, as they do for a rotation in the window. `degrees` is any angle
-  within ±360 (`45`, `-30`), named as every free-angle operand is (#3027),
+  within ±360 (`45`, `-30`), named as every free-angle operand is (#3027);
+  the old `rotation` operand is refused on this command
+  (`` `set_footprint_rotation` takes no operand `rotation` ``), while the
+  commands that take right angles only keep `rotation`. `degrees` is
   read as the Rotation row reads it and stored in 0..360 (`-90` reads back as
   `270`); its pads, courtyard and silkscreen turn with it, and DRC checks the
   part turned.

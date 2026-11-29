@@ -236,6 +236,18 @@ fn a_rotation_by_id_is_the_rotation_row_of_the_component_view() {
     assert_eq!(again["changed"], false);
 }
 
+/// #3027: the free angle is `degrees`; a script still passing the old
+/// `rotation` operand is refused by name.
+#[test]
+fn the_old_rotation_operand_is_refused() {
+    let command = AppCommandId::new("set_footprint_rotation").unwrap();
+    let err = CommandArgs::parse_operands(&command, &["designator=R1", "rotation=90"]).unwrap_err();
+    assert_eq!(
+        err.to_string(),
+        "`set_footprint_rotation` takes no operand `rotation`"
+    );
+}
+
 #[test]
 fn a_side_by_id_is_the_layer_row_of_the_component_view() {
     let dir = tempfile::tempdir().unwrap();
