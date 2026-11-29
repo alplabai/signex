@@ -849,4 +849,8 @@ pub enum InputMsg {
     /// Tools ▸ Attach STEP Model… (#3132): the STEP file dialog of the
     /// active footprint editor tab; a no-op on any other tab.
     FootprintStepAttachRequested,
+    /// Pad Actions ▸ Renumber Pads… (mockup row 220, `Shift+R`): starts the
+    /// Renumber Pads tool of the active footprint editor tab; a no-op on any
+    /// other tab.
+    FootprintRenumberRequested,
 }

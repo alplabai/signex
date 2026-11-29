@@ -827,6 +827,7 @@ pub(super) const ANNOTATIONS: &[(&[&str], Form, &[Input])] = &[
             "footprint_mode_view_3d",
             "footprint_recompute_courtyard_outline",
             "footprint_attach_step",
+            "footprint_renumber_pads",
             "next_sheet",
             "previous_sheet",
             "open_project_options",

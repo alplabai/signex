@@ -224,6 +224,9 @@ impl PanelMsg {
             | Self::FpEditorEditArrayParam { .. }
             | Self::FpEditorSetArrayNumberingScheme { .. }
             | Self::FpEditorSetArraySweep { .. }
+            | Self::FpEditorSetArraySuppressedPads { .. }
+            | Self::FpEditorResetPadOverride(_)
+            | Self::FpEditorSetPadScopeSwitch(_)
             | Self::FpEditorPickNextPadTemplate { .. }
             | Self::FpEditorPickSelectedPadTemplate { .. }
             | Self::FpEditorSetBgaSkipLetters { .. }
@@ -242,10 +245,7 @@ impl PanelMsg {
             | Self::FpEditorOpenSelectionFilterCustom { .. }
             | Self::FpEditorSetSnapSubTab { .. }
             | Self::FpEditorSetSnappingMode { .. }
-            | Self::FpEditorGridManagerAdd { .. }
-            | Self::FpEditorGridManagerProperties { .. }
-            | Self::FpEditorGridManagerDelete { .. }
-            | Self::FpEditorGridSetActive { .. }
+            | Self::FpEditorGrid { .. }
             | Self::FpEditorSetSilkText { .. }
             | Self::FpEditorDeleteSelectedSilk { .. }
             | Self::FpEditorGuideManagerAdd { .. }

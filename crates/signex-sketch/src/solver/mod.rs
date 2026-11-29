@@ -361,7 +361,7 @@ impl Solver {
         // HI-14: thread the solved params through both analyses so
         // parametric constraints are evaluated rather than dropped.
         let colours = entity_colours(sketch, &result, &jacobian, &result.index, params);
-        let free_motions = free_motion::free_motions(&result, &jacobian);
+        let free_motions = free_motion::free_motions(&result, &jacobian, sketch);
         let over_constraints = over_constraint_ids(sketch, &result, params);
 
         let (redundant_constraints, warnings) = if with_redundancy {

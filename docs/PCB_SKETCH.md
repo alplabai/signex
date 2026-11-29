@@ -491,6 +491,12 @@ arc's centre connects nothing, and a circle is a shape of its own (Caner,
   A spacing that names parameters (`board_w - 2*hole_inset`) shows the value
   it resolves to beside it. A board item has no pad number, so the footprint
   form's Numbering section is not offered on a board.
+- **Bake as counts the instances** (#3243). The row of a profile a pattern
+  repeats reads "Profile 1 · 1 edge · pattern of 4": the items the bake
+  writes for it, one per instance, counted from the same places the bake
+  walks (`signex_bake::board::profile_place_count`). Its one picker sets the
+  role of every instance. A profile whose target refuses a pattern (the
+  outline, an anchor) shows no count.
 
 ## Targets {#targets}
 

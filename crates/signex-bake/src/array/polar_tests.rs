@@ -54,6 +54,7 @@ fn polar_of_four(sweep: &str) -> SketchData {
             depopulation: None,
         },
         numbering: NumberingScheme::default(),
+        suppressed_pads: Default::default(),
     });
     sketch
 }

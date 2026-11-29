@@ -300,6 +300,7 @@ fn pad_row(d: &mut Drawing) -> ArrayId {
             depopulation: None,
         },
         numbering: NumberingScheme::default(),
+        suppressed_pads: Default::default(),
     };
     let row_id = row.id;
     d.sketch.arrays.push(row);

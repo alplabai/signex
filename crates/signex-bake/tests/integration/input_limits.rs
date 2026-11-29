@@ -54,6 +54,7 @@ fn bake_array(kind: ArrayKind, data: &mut SketchData) -> (usize, Vec<BakeWarning
         id: ArrayId::new(),
         kind,
         numbering: NumberingScheme::default(),
+        suppressed_pads: Default::default(),
     });
     let solve = solved(data);
     let mut out = Vec::new();
@@ -241,6 +242,7 @@ fn an_array_source_pad_is_baked_once_with_the_arrays_numbering() {
             step_expr: "1".into(),
             sweep: Default::default(),
         },
+        suppressed_pads: Default::default(),
     });
     let solve = solved(&data);
     let mut out = Vec::new();
@@ -273,6 +275,7 @@ fn a_skipped_array_leaves_its_source_pad_baked() {
             depopulation: None,
         },
         numbering: NumberingScheme::default(),
+        suppressed_pads: Default::default(),
     });
     let solve = solved(&data);
     let mut out = Vec::new();

@@ -746,6 +746,13 @@ impl Signex {
     pub fn is_pointer_drag_active(&self) -> bool {
         self.interaction_state.dragging.is_some()
             || self.library.components_panel.drag.is_some()
+            // A footprint Grid Manager row dragged by its handle: the
+            // release may land off the rows.
+            || self
+                .document_state
+                .footprint_editors
+                .values()
+                .any(|editor| editor.state.grid_view.drag.is_some())
             || self.document_view.dock.tab_drag.is_some()
             || self.ui_state.modal_dragging.is_some()
             || self.ui_state.tab_dragging.is_some()

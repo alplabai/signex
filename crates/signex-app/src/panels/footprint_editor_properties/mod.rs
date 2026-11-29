@@ -29,10 +29,10 @@ mod conflict_suggestion;
 mod conflicts;
 mod dof_card;
 mod illustration;
+mod linked_pad;
 mod managers;
 mod pad;
 mod pad_stack_check;
-mod redundant;
 mod roles;
 mod rows;
 mod sections;
@@ -42,6 +42,8 @@ mod snap_options;
 mod subforms;
 mod suppressed_section;
 
+#[cfg(test)]
+mod conflict_count_tests;
 #[cfg(test)]
 mod header_tests;
 
@@ -97,6 +99,10 @@ pub(super) fn view_footprint_editor_properties<'a>(
 /// paused, else the selected pad in Pads mode. `None` shows the body.
 fn pad_target(fp: &FootprintEditorPanelContext) -> Option<PadEditTarget> {
     if fp.mode_kind != FootprintModeKind::Pads {
+        return None;
+    }
+    // The Renumber Pads tool shows its own panel (mockup row 220).
+    if fp.renumber.is_some() {
         return None;
     }
     if fp.placement_active || fp.placement_paused {

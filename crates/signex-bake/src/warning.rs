@@ -22,10 +22,12 @@ pub enum ProfileAttr {
     MaskOpening,
     MaskExclude,
     PasteAperture,
+    /// A profile set to Bake as: Pad (mockup row 219).
+    Pad,
 }
 
 impl ProfileAttr {
-    pub const ALL: [ProfileAttr; 7] = [
+    pub const ALL: [ProfileAttr; 8] = [
         ProfileAttr::Courtyard,
         ProfileAttr::Keepout,
         ProfileAttr::Cutout,
@@ -33,6 +35,7 @@ impl ProfileAttr {
         ProfileAttr::MaskOpening,
         ProfileAttr::MaskExclude,
         ProfileAttr::PasteAperture,
+        ProfileAttr::Pad,
     ];
 
     /// The attribute's type name in the sketch model, which the entity
@@ -46,6 +49,7 @@ impl ProfileAttr {
             ProfileAttr::MaskOpening => "MaskOpeningAttr",
             ProfileAttr::MaskExclude => "MaskExcludeAttr",
             ProfileAttr::PasteAperture => "PasteApertureAttr",
+            ProfileAttr::Pad => "PadAttr",
         }
     }
 }
@@ -283,6 +287,18 @@ pub enum BakeWarning {
         pad: String,
         error: TraceError,
     },
+    /// A custom pad whose closed profile is not a simple polygon with area
+    /// (it crosses itself): nothing bakes for the pad (mockup row 219).
+    CustomProfileRefused {
+        pad: String,
+        fault: PadShapeFault,
+    },
+    /// A custom pad whose profile does not close: nothing bakes for the pad.
+    /// `pad` is its number and, when set, its name; the open ends come as
+    /// `ProfileOpen` warnings (mockup row 219).
+    CustomProfileOpen {
+        pad: String,
+    },
     // Patterns.
     ArrayOverCap {
         label: ArrayLabel,
@@ -330,8 +346,9 @@ pub enum BakeWarning {
         label: ArrayLabel,
         source: SketchEntityId,
     },
-    /// A footprint pattern repeats pads only.
-    SourceNotAPad {
+    /// A footprint pattern repeats a pad or silk only: its source is
+    /// neither (#3244).
+    SourceNotPadOrSilk {
         pattern: PatternLabel,
         name: SourceName,
     },

@@ -734,6 +734,7 @@ mod initial_fit {
             msg:
                 EditorMsg::Footprint(crate::library::messages::FootprintEditorMsg::FitConsumed {
                     px_per_mm,
+                    ..
                 }),
             ..
         }) = message

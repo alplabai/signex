@@ -481,6 +481,7 @@ fn linear_array_round_trip() {
             step_expr: "1".into(),
             sweep: Default::default(),
         },
+        suppressed_pads: Default::default(),
     };
     let s = toml::to_string(&a).unwrap();
     let back: Array = toml::from_str(&s).unwrap();
@@ -504,6 +505,7 @@ fn grid_array_with_bga_numbering_round_trip() {
             start_row: 'A',
             start_col: 1,
         },
+        suppressed_pads: Default::default(),
     };
     let s = toml::to_string(&a).unwrap();
     let back: Array = toml::from_str(&s).unwrap();
@@ -526,6 +528,7 @@ fn polar_array_round_trip() {
             step_expr: "1".into(),
             sweep: Default::default(),
         },
+        suppressed_pads: Default::default(),
     };
     let s = toml::to_string(&a).unwrap();
     let back: Array = toml::from_str(&s).unwrap();
@@ -552,6 +555,7 @@ fn polar_array_with_depopulation_round_trip() {
             step_expr: "1".into(),
             sweep: Default::default(),
         },
+        suppressed_pads: Default::default(),
     };
     let s = toml::to_string(&a).unwrap();
     let back: Array = toml::from_str(&s).unwrap();
@@ -570,7 +574,7 @@ fn grid_array_with_corner_depopulation_round_trip() {
             dy_expr: "= ball_pitch".into(),
             depopulation: Some(GridDepopulation {
                 mask_expr: "!(i == 0 && j == 0) && !(i == nx-1 && j == 0) \
-                            && !(i == 0 && j == ny-1) && !(i == nx-1 && j == ny-1)"
+                        && !(i == 0 && j == ny-1) && !(i == nx-1 && j == ny-1)"
                     .into(),
                 suppressed_instances: Vec::new(),
             }),
@@ -580,6 +584,7 @@ fn grid_array_with_corner_depopulation_round_trip() {
             start_row: 'A',
             start_col: 1,
         },
+        suppressed_pads: Default::default(),
     };
     let s = toml::to_string(&a).unwrap();
     let back: Array = toml::from_str(&s).unwrap();
@@ -606,6 +611,7 @@ fn grid_array_with_suppressed_instances_round_trip() {
             }),
         },
         numbering: NumberingScheme::default(),
+        suppressed_pads: Default::default(),
     };
     let s = toml::to_string(&a).unwrap();
     let back: Array = toml::from_str(&s).unwrap();
@@ -629,6 +635,7 @@ fn polar_array_with_suppressed_instances_round_trip() {
             }),
         },
         numbering: NumberingScheme::default(),
+        suppressed_pads: Default::default(),
     };
     let s = toml::to_string(&a).unwrap();
     let back: Array = toml::from_str(&s).unwrap();
@@ -686,6 +693,7 @@ fn explicit_numbering_round_trip() {
                 "ID".into(),
             ],
         },
+        suppressed_pads: Default::default(),
     };
     let s = toml::to_string(&a).unwrap();
     let back: Array = toml::from_str(&s).unwrap();

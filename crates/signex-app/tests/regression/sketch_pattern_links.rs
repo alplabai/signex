@@ -87,6 +87,7 @@ fn linear(source: SketchEntityId, count: u32, dx_mm: f64) -> Array {
             depopulation: None,
         },
         numbering: NumberingScheme::default(),
+        suppressed_pads: Default::default(),
     }
 }
 
@@ -101,6 +102,7 @@ fn polar(source: SketchEntityId, centre: SketchEntityId) -> Array {
             depopulation: None,
         },
         numbering: NumberingScheme::default(),
+        suppressed_pads: Default::default(),
     }
 }
 

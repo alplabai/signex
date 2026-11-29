@@ -491,6 +491,8 @@ const MENU_SESSION: &[&str] = &[
     "footprint_mode_pads",
     "footprint_mode_sketch",
     "footprint_mode_view_3d",
+    // Mockup row 220: starts the Renumber Pads tool of the footprint editor.
+    "footprint_renumber_pads",
     // #2945: the Generate options dialog.
     "generate_design_notebook",
     "go_to_net_partner",

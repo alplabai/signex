@@ -278,6 +278,7 @@ fn a_hole_whose_pattern_instance_leaves_the_board_is_named() {
             depopulation: None,
         },
         numbering: NumberingScheme::default(),
+        suppressed_pads: Default::default(),
     });
 
     let checks = s.checks();

@@ -105,6 +105,7 @@ fn add_row(editor: &mut FootprintDocument, source: SketchEntityId) -> ArrayId {
             depopulation: None,
         },
         numbering: NumberingScheme::default(),
+        suppressed_pads: Default::default(),
     });
     id
 }

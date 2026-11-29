@@ -25,6 +25,7 @@ fn a_pattern_goes_through_every_kind_and_comes_back_with_its_instances() {
         id: ArrayId::new(),
         kind: start.clone(),
         numbering: NumberingScheme::default(),
+        suppressed_pads: Default::default(),
     };
     let id = array.id;
     let mut sketch = SketchData {

@@ -129,6 +129,7 @@ impl Default for LibraryState {
             import_menu: None,
             symbol_props: HashMap::new(),
             mirror_cards: HashMap::new(),
+            footprint_origins: HashMap::new(),
         }
     }
 }

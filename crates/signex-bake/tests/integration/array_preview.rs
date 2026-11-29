@@ -39,6 +39,7 @@ fn sketch_with(
         id: ArrayId::new(),
         kind: kind(source),
         numbering,
+        suppressed_pads: Default::default(),
     });
     data
 }

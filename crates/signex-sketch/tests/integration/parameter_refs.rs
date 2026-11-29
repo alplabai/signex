@@ -70,6 +70,7 @@ fn fixture() -> Fixture {
             depopulation: None,
         },
         numbering: NumberingScheme::default(),
+        suppressed_pads: Default::default(),
     });
     let pad_entity = data.entities[0].id;
     data.entities[0].pad = Some(PadAttr {

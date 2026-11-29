@@ -100,6 +100,8 @@ pub(super) fn view_sketch_entity<'a>(
     if leads && slot.is_none() {
         col = super::sections::view_sketch_solve_section(col, cx);
     }
+    // Jump to pad for the pad this entity drives (mockup row 192, item D6).
+    col = super::linked_pad::view_linked_pad(col, cx);
     let title = t!(i18n, ids::EDITORS_FP_PROPS_SECTION_ENTITY);
     col = col.push(section(
         ENTITY_KEY,

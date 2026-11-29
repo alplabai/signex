@@ -20,9 +20,10 @@ const SP: crate::styles::Spacing = crate::styles::Spacing::DEFAULT;
 
 /// The last solve's DOF state, which the chip, the Sketch DOF section and
 /// its card all read (mockup row 179): its conflicts, a rejected edit, then
-/// the free motions' count. These are the row-reduction reading of the
-/// solve; the QR entity colours stay with the canvas (#2855). `None` with
-/// no sketch or no solve yet.
+/// the free motions' count. The canvas badge counts the conflicts the same
+/// way ([`crate::panels::conflict_count`], #3242). These are the
+/// row-reduction reading of the solve; the QR entity colours stay with the
+/// canvas (#2855). `None` with no sketch or no solve yet.
 pub(crate) fn sketch_dof(editor: &FootprintDocument) -> Option<SketchDof> {
     editor.primitive().sketch.as_ref()?;
     let solve = editor.state.last_solve.as_ref()?;

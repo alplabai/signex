@@ -94,7 +94,7 @@ pub(super) fn menu_entries(
                     )
                 },
             );
-            pad_rows(&mut menu, header, has_clipboard);
+            pad_rows(&mut menu, header, idx, has_clipboard);
         }
         FootprintContextTarget::SilkF(idx) => {
             let header = match editor.primitive().silk_f.get(idx) {
@@ -184,7 +184,7 @@ fn empty_canvas_rows(menu: &mut Menu<'_>, has_clipboard: bool) {
     );
 }
 
-fn pad_rows(menu: &mut Menu<'_>, header: String, has_clipboard: bool) {
+fn pad_rows(menu: &mut Menu<'_>, header: String, pad_idx: usize, has_clipboard: bool) {
     menu.entries.push(DropdownEntry::Header(header));
     menu.separator();
 
@@ -243,8 +243,8 @@ fn pad_rows(menu: &mut Menu<'_>, header: String, has_clipboard: bool) {
         ic::icon_dd_properties(ICON_THEME),
         FootprintEditorMsg::CloseContextMenu,
     );
-    // Pad Actions ▸: rotate and flip wired; Custom Pad and Thermal
-    // Connection Points wait for their subsystems.
+    // Pad Actions ▸: rotate, flip, Custom Pad (a jump to the sketch) and
+    // Renumber Pads… wired; Thermal Connection Points waits for its subsystem.
     if menu.submenu(
         menu_ids::CTX_FP_PAD_ACTIONS,
         ic::icon_dd_part_actions(ICON_THEME),
@@ -264,7 +264,9 @@ fn pad_rows(menu: &mut Menu<'_>, header: String, has_clipboard: bool) {
             (
                 menu_ids::CTX_FP_CUSTOM_PAD,
                 String::new(),
-                FootprintEditorMsg::CloseContextMenu,
+                action(FootprintContextAction::OnSelection(
+                    SelectionAction::EditPadInSketch(pad_idx),
+                )),
             ),
             (
                 menu_ids::CTX_FP_THERMAL_POINTS,
@@ -276,6 +278,15 @@ fn pad_rows(menu: &mut Menu<'_>, header: String, has_clipboard: bool) {
             let text = menu.text(label);
             menu.child(text, keys, msg);
         }
+        // Mockup row 220: the key shown is the active keymap's.
+        let label = menu.command_label("footprint_renumber_pads");
+        menu.command_child(
+            label,
+            "footprint_renumber_pads",
+            action(FootprintContextAction::OnSelection(
+                SelectionAction::RenumberPads,
+            )),
+        );
     }
     menu.command_row(
         "cut",

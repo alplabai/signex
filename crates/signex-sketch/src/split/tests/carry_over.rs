@@ -477,6 +477,7 @@ fn array_source_and_polar_center_retarget_to_line_a() {
             depopulation: None,
         },
         numbering: NumberingScheme::default(),
+        suppressed_pads: Default::default(),
     });
     sketch.arrays.push(Array {
         id: ArrayId::new(),
@@ -489,6 +490,7 @@ fn array_source_and_polar_center_retarget_to_line_a() {
             depopulation: None,
         },
         numbering: NumberingScheme::default(),
+        suppressed_pads: Default::default(),
     });
     sketch.arrays.push(Array {
         id: ArrayId::new(),
@@ -500,6 +502,7 @@ fn array_source_and_polar_center_retarget_to_line_a() {
             depopulation: None,
         },
         numbering: NumberingScheme::default(),
+        suppressed_pads: Default::default(),
     });
 
     let result = split_line(&mut sketch, line, 0.5).unwrap();

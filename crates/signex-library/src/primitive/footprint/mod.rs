@@ -24,6 +24,9 @@ mod format_token_tests;
 #[cfg(test)]
 mod format_version_tests;
 mod generated;
+mod grid;
+#[cfg(test)]
+mod grid_format_tests;
 mod layer_graphic;
 #[cfg(test)]
 mod layer_graphic_tests;
@@ -48,6 +51,8 @@ mod step_file_tests;
 #[cfg(test)]
 mod suppressed_constraint_tests;
 #[cfg(test)]
+mod suppressed_pads_format_tests;
+#[cfg(test)]
 mod tests;
 mod textconv;
 #[cfg(test)]
@@ -61,6 +66,7 @@ pub use generated::{
     DEFAULT_COURTYARD_LINE_WIDTH_MM, DEFAULT_PAD_CLEARANCE_MM, DEFAULT_SILK_LINE_WIDTH_MM,
     GeneratedFeatures,
 };
+pub use grid::{FpGrid, FpGridDisplay};
 pub use layer_graphic::{FpLayerGraphic, layer_graphics_extent_mm};
 pub use load_repair::LoadRepair;
 pub use models::{
@@ -608,6 +614,11 @@ pub struct FootprintFile {
     /// All footprints in this file. Order is the Footprint Library
     /// panel order.
     pub footprints: Vec<Footprint>,
+    /// The footprint editor's snap grids, first the highest priority, the
+    /// last the base grid (#3284). Empty means [`FpGrid::default_list`];
+    /// written only while it differs from that, as `snxfpt/1.10`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub grids: Vec<FpGrid>,
     pub created: DateTime<Utc>,
     pub updated: DateTime<Utc>,
     /// STEP models the footprints attach, by hash (`[[models]]`, #3107).
@@ -656,6 +667,7 @@ impl FootprintFile {
             display_name: footprint.name.clone(),
             copied_from: None,
             footprints: vec![footprint],
+            grids: Vec::new(),
             created: timestamp,
             updated: timestamp,
             models: EmbeddedModels::default(),

@@ -485,6 +485,7 @@ impl Signex {
         // A Mirror card is session state of the tab's editor (#2859).
         if no_tab_left {
             self.library.mirror_cards.remove(&closing_path);
+            self.library.footprint_origins.remove(&closing_path);
         }
         // Nothing of the document is left: its save failure or queued save
         // must not name a later document at the same path.

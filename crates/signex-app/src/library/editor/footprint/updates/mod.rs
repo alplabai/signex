@@ -16,6 +16,7 @@ mod attempt;
 #[cfg(test)]
 mod attempt_tests;
 mod context_menu;
+mod custom_shape;
 mod geometry;
 mod layer_graphics;
 #[cfg(test)]
@@ -25,13 +26,19 @@ mod no_edit_tests;
 mod pad_moves;
 #[cfg(test)]
 mod pad_moves_tests;
+mod pad_reset;
 mod pad_scope;
+mod renumber;
 mod selection;
 mod sketch;
+#[cfg(test)]
+mod stored_profile_pad_tests;
 mod view;
 
 pub(crate) use active_bar::{apply_filter_preset, capture_filter_preset};
+pub(crate) use custom_shape::hold_custom_shape_change;
 pub(crate) use pad_moves::pads_needed;
+pub(crate) use pad_reset::reset_overrides;
 pub(crate) use pad_scope::hold_patterned_pad_edit;
 pub(crate) use sketch::pattern_kind::kind_picked as pattern_kind_picked;
 pub(crate) use sketch::solved::settle_pending_inline;
@@ -400,6 +407,16 @@ fn route_primitive_edit(editor: &mut crate::app::FootprintDocument, msg: Footpri
             pad_scope::apply(editor, PadScope::Cancel);
         }
         FootprintEditorMsg::PadScopeAnswered(scope) => pad_scope::apply(editor, scope),
+        // Esc answers an open "Replace outline / Keep outline" with Keep.
+        FootprintEditorMsg::ToolEscape if editor.state.custom_shape_change.is_some() => {
+            custom_shape::apply(editor, false)
+        }
+        FootprintEditorMsg::CustomShapeChangeAnswered(replace) => {
+            custom_shape::apply(editor, replace)
+        }
+        FootprintEditorMsg::SketchProfilePadNameEdited { seed, name } => {
+            sketch::profile_roles::set_pad_name(editor, seed, name)
+        }
         FootprintEditorMsg::SelectLayerGraphics(..) | FootprintEditorMsg::SelectBoxed { .. } => {
             layer_graphics::apply(editor, msg)
         }
@@ -571,6 +588,7 @@ fn route_primitive_edit(editor: &mut crate::app::FootprintDocument, msg: Footpri
         } => {
             pad_moves::align_pads_on_axes(editor, &pads, horizontal, vertical);
         }
+        FootprintEditorMsg::Renumber(msg) => renumber::apply(editor, msg),
     }
 }
 
@@ -755,6 +773,9 @@ fn mutates_footprint_state(msg: &FootprintEditorMsg) -> bool {
         // This pad / All pads records its own step (`record_edit`) when it
         // changes the sketch; Cancel changes nothing.
         PadScopeAnswered(_) => false,
+        // Replace outline records its own step (`record_edit`); Keep
+        // changes nothing. The name records its own step, coalesced.
+        CustomShapeChangeAnswered(_) | SketchProfilePadNameEdited { .. } => false,
         // Close gap records its own step (`record_edit`), only when it joins.
         SketchCloseGapRequested { .. } => false,
         // Likewise, only when they change the sketch.
@@ -764,6 +785,8 @@ fn mutates_footprint_state(msg: &FootprintEditorMsg) -> bool {
         // Attaching or removing a model records its own step, only when it
         // changes the footprint.
         StepModel(_) => false,
+        // Each click and Apply record their own step; the rest is tool state.
+        Renumber(_) => false,
         // The Mirror card's own state; its OK is `SketchMirrorApplied`.
         SketchMirrorCard(_) => false,
         // All other variants either add/remove/move geometry,

@@ -43,6 +43,7 @@ fn grid_depopulation_round_trips_suppressed_instances_through_app_layer() {
             }),
         },
         numbering: NumberingScheme::default(),
+        suppressed_pads: Default::default(),
     };
     let s = toml::to_string(&a).unwrap();
     let back: Array = toml::from_str(&s).unwrap();

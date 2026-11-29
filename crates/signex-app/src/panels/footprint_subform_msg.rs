@@ -33,6 +33,9 @@ pub enum FpSubformMsg {
         side: BoardSide,
         value: String,
     },
+    /// A press in the Renumber Pads panel (mockup row 220), sent on to the
+    /// footprint editor in view.
+    Renumber(crate::library::editor::footprint::RenumberMsg),
 }
 
 /// The key under which the footprint editor keeps the refused text of a

@@ -434,7 +434,28 @@ Selection By…** (type an X and a Y offset in mm, then **Move**), **Align ▸**
 single align and distribute operations, and **Align To Grid**), **Rotate
 Selection** (`Space`), **Flip Selection** (`X`), **Rectangular Pattern…**,
 **Edit Sketch**, Properties, Pad Actions, Cut, Copy, Paste (while a pad is
-on the clipboard), Find Similar, and **Delete** last. On an empty spot the
+on the clipboard), Find Similar, and **Delete** last. **Pad Actions ▸ Renumber
+Pads…** (`Shift+R` in Signex Standard; Classic has no key for it, as `Shift+R` is
+Rotate Clockwise there) starts the Renumber Pads tool, and Properties shows its
+panel. **Click to renumber** takes a Start (a number, or a row letter and number
+for a BGA such as `A1`), a Step, a Prefix and a Suffix: each click gives the pad
+the next number, a tag at the cursor reads "next: N", pads done are ticked and
+the rest are dimmed, `Backspace` undoes the last click and `Esc` finishes; a row
+warns when the next number is still on a pad you have not clicked. **Re-enumerate**
+numbers the selected pads in one go: row by row, column by column,
+counter-clockwise from pin 1 (the exposed pad of a QFN is left out and keeps its
+number) or down then up (DIP), from the start corner you pick, with Start and
+Step and, for a BGA, row letters that skip I, O, Q, S, X and Z. The canvas
+previews each pad as "old → new" along a dashed path, the Before → After list
+names the symbol pin mapped to each pad that changes, read from the part you
+opened the footprint from (the Open button of its Footprint pane), else from the
+one part that uses the footprint (its pin map applies; a symbol that is not open
+is read in the background and the column fills when it arrives); with several
+parts and no origin, or a symbol that cannot be read, the column stays empty
+and a line under the list says so. A
+number that would sit on two pads is flagged (Apply still works), and Apply is
+one undo step. A pad of a pattern takes its number as a per-pad override of the
+pattern. On an empty spot the
 menu's **Selection ▸** rows run from their keys too: **Select All** (`Ctrl+A`)
 selects every pad and **Deselect All** (`Ctrl+Shift+A` in the Classic profile)
 clears the selection. In the symbol editor the menu starts with **Place ▸**, then
@@ -479,6 +500,18 @@ a **Multiplier** closes an open label without using its text. The button in
 its corner draws it taller. **OK** applies; a step that is not a number above
 zero is refused and the dialog stays open. **Cancel** closes the dialog and
 discards the changes.
+
+The **Grid Manager** in the footprint Properties panel (Snap & Grid) lists
+the editor's grids. The order is the priority, top highest, as the caption
+under the rows says: drag a row by its handle onto another to change it (one
+undo step). Each row's **⋯** menu has **Color** (the next colour), **Origin**
+(X and Y in mm), **Properties** (the name, the origin and a button for the
+Step, Display and Multiplier dialog above), **Move Up**, **Move Down** and
+**Delete**; the last row is the footprint's own grid and has **Properties**
+only. **+ Add** puts a new grid at the top. The grids are saved in the
+footprint file; a footprint that keeps the one default grid saves as before,
+and one with changed grids needs a Signex that knows `snxfpt/1.10` (older
+versions refuse it by name).
 
 ### The footprint's STEP model
 
@@ -1814,6 +1847,20 @@ struck through. **Unsuppress**, or clearing its **Suppressed** box in the
 Properties **Suppressed constraints** section, switches it on again. Each is one undo step, and
 the setting is saved with the footprint. A board sketch cannot suppress a
 constraint yet.
+
+**Suppressed pads in a pattern.** A footprint pattern's **Numbering** section
+lists the instances you suppressed as chips (row and column), and a click on a
+chip brings the instance back; right-clicking an instance on the sketch canvas
+suppresses it or brings it back too. **Suppressed pads** chooses what happens
+to the numbers: **Skip their numbers** leaves a gap (1 to 5, then 8 to 12), and
+**Close up** numbers the pads that remain one after another. The two previews
+under the choice show both results, and under Close up a line tells how many
+pads change number; pins mapped to them follow, because pad numbers map to
+symbol pins by number. A footprint that closes up a pattern is saved as
+`snxfpt/1.9`; older Signex versions refuse it by name. On a pad that belongs to
+a pattern, the **Pad attributes ↔ sketch** table marks each field that differs
+from the pattern as **This pad**, with a ↺ to give that field back and **↺ Reset
+all** above the table; the canvas puts a small dot on such a pad.
 
 Two other ways to get an outline:
 

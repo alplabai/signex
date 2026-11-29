@@ -68,6 +68,7 @@ fn fixture(kind: impl Fn(SketchEntityId, SketchEntityId) -> ArrayKind) -> Fixtur
         id: array,
         kind: kind(source, centre),
         numbering: NumberingScheme::default(),
+        suppressed_pads: Default::default(),
     });
     Fixture { sketch, array }
 }
