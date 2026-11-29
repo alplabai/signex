@@ -136,6 +136,26 @@ diagnostic, and the Sketch solve section shows only what mockup rows 179
 and 187 show (#3242). Conflicts are reported separately as
 over-constrained.
 
+## The Grid Manager
+
+The Snap & Grid section's Grid Manager is a table of the editor's grids and
+works as the board's (`docs/PCB_BOARD_OPTIONS.md`). The order is the
+priority, top highest, and a caption under the rows says so; the last row is
+the footprint's base grid, which has no handle and takes no move or delete.
+A row has a handle (drag it onto another row to put it in that place of the
+order, one undo step; a release anywhere else moves nothing), the active
+column, a swatch (a click steps its colour), Name, Step and Display, and a ⋯
+menu: Color, Origin (X and Y in mm), Properties (Name, Origin, and a button
+for the Grid Properties dialog's Display and multiplier), Move Up, Move Down
+and Delete; the base grid's menu is Properties only. Add puts a new grid at
+the top. Every change is one undo step and marks the footprint changed. The
+list is stored in the `.snxfpt` as `[[grids]]`, only while it differs from the
+defaults, which makes the file `snxfpt/1.10` (`docs/LIBRARY_FORMAT.md`,
+section 4; DECISIONS 2026-11-29, #3284). The active grid's step and displays
+drive the canvas and the snap; a grid's colour and origin are stored and
+shown in the table, and the canvas still draws and snaps from the footprint's
+zero.
+
 ## The sketch in the Properties panel
 
 With nothing selected, the footprint Properties panel shows the Footprint,

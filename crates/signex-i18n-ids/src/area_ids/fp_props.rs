@@ -67,6 +67,10 @@ define_ids! {
     EDITORS_FP_PROPS_GRID_DOTS = "editors-fp-props-grid-dots";
     EDITORS_FP_PROPS_GRID_HIDDEN = "editors-fp-props-grid-hidden";
     EDITORS_FP_PROPS_GRID_PROPERTIES = "editors-fp-props-grid-properties";
+    EDITORS_FP_PROPS_GRID_COLOR = "editors-fp-props-grid-color";
+    EDITORS_FP_PROPS_GRID_PRIORITY = "editors-fp-props-grid-priority";
+    EDITORS_FP_PROPS_GRID_DRAG_TIP = "editors-fp-props-grid-drag-tip";
+    EDITORS_FP_PROPS_GRID_DISPLAY_DIALOG = "editors-fp-props-grid-display-dialog";
     EDITORS_FP_PROPS_DELETE = "editors-fp-props-delete";
     EDITORS_FP_PROPS_GRID_NONE = "editors-fp-props-grid-none";
     EDITORS_FP_PROPS_SECTION_SOLVE = "editors-fp-props-section-solve";

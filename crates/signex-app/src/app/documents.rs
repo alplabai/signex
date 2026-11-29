@@ -741,6 +741,7 @@ impl FootprintDocument {
             crate::library::editor::footprint::state::FootprintEditorState::from_footprint(
                 &file.footprints[active_idx],
             );
+        state.use_stored_grids(&file.grids);
         // The sketch is solved for display off the UI thread (#2468):
         // `finish_update` starts it.
         if file.footprints[active_idx].sketch.is_some() {
@@ -998,6 +999,7 @@ impl FootprintDocument {
         // Bakes shift hand-entry indices and the snapshot keeps no silk
         // selection, so a stale index would point at another entry.
         self.state.clear_silk_selection();
+        self.state.use_stored_grids(&self.file.grids);
         self.canvas_cache.clear();
         // The sketch was just replaced: a drag solve still in flight ran on
         // the one that is gone. History holds only solved states: a drag's

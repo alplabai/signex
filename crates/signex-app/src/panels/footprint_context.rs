@@ -234,6 +234,8 @@ pub struct FootprintEditorPanelContext {
     /// v0.18.21 — index into `grids` of the active row (mirror of
     /// `editor.state.active_grid_idx`).
     pub active_grid_idx: usize,
+    /// The Grid Manager's open menus, fields and drag (#3284).
+    pub grid_view: crate::library::editor::footprint::GridManagerView,
     /// v0.18.24 — selected silk-front graphic summary. `None` when
     /// no silk graphic is selected; the Properties panel only renders
     /// the silk-selection branch when this is `Some`.

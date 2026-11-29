@@ -380,7 +380,7 @@ fn grid_properties_opened_in_a_window_applies_to_its_footprint() {
     send_from(
         &mut app,
         window,
-        PanelMsg::FpEditorGrid(crate::panels::FpGridMsg::PropertiesOpened),
+        PanelMsg::FpEditorGrid(crate::panels::FpGridMsg::DisplayDialogOpened(0)),
     );
     let _ = app.update(Message::GridProperties(G::SetStep("2.5".into())));
     let _ = app.update(Message::GridProperties(G::Apply));
@@ -541,7 +541,7 @@ fn grid_properties_apply_does_nothing_once_its_footprint_is_closed() {
     send_from(
         &mut app,
         window,
-        PanelMsg::FpEditorGrid(crate::panels::FpGridMsg::PropertiesOpened),
+        PanelMsg::FpEditorGrid(crate::panels::FpGridMsg::DisplayDialogOpened(0)),
     );
     app.document_state.footprint_editors.remove(&b);
     let _ = app.update(Message::GridProperties(G::SetStep("2.5".into())));

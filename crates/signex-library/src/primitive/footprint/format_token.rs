@@ -9,7 +9,9 @@
 //! writes [`SNXFPT_FORMAT_V1_7`]; one with a suppressed sketch constraint
 //! (`FootprintFile::needs_1_8`, #2687) writes [`SNXFPT_FORMAT_V1_8`]; one
 //! with any 1.9 content (`FootprintFile::needs_1_9`, #3257) writes
-//! [`SNXFPT_FORMAT_V1_9`].
+//! [`SNXFPT_FORMAT_V1_9`]; one whose Grid Manager list differs from the
+//! defaults (`FootprintFile::needs_1_10`, #3284) writes
+//! [`SNXFPT_FORMAT_V1_10`].
 //! `snxfpt/1.6` belongs to another change.
 
 use signex_types::format_version::{FormatVersion, MissingToken, NewerMinor};
@@ -60,13 +62,19 @@ pub(super) const SNXFPT_FORMAT_V1_8: &str = "snxfpt/1.8";
 /// token. The one token for every 1.9 field (DECISIONS 2026-11-28, Caner).
 pub(super) const SNXFPT_FORMAT_V1_9: &str = "snxfpt/1.9";
 
+/// Written while the file's stored grid list differs from the defaults
+/// (`FootprintFile::needs_1_10`, `[[grids]]`, #3284): a lower build would
+/// ignore the list and drop it on save, so it refuses the file by name. Wins
+/// over every lower token. The minor compares as a number: 1.10 is above 1.9.
+pub(super) const SNXFPT_FORMAT_V1_10: &str = "snxfpt/1.10";
+
 /// `.snxfpt` version policy. A newer token, minor included, is refused by
 /// name: an older build cannot tell which of its shapes it would misread.
 // `snxfpt/1.6` belongs to another batch and is not on this branch yet: add it
 // to `readable` (between 1.5 and 1.7) when that batch merges; `current`
-// stays 1.9.
+// stays 1.10.
 pub(super) const FOOTPRINT_FILE_VERSION: FormatVersion = FormatVersion {
-    current: SNXFPT_FORMAT_V1_9,
+    current: SNXFPT_FORMAT_V1_10,
     readable: &[
         "snxfpt/1",
         SNXFPT_FORMAT_V1_1,
@@ -77,6 +85,7 @@ pub(super) const FOOTPRINT_FILE_VERSION: FormatVersion = FormatVersion {
         SNXFPT_FORMAT_V1_7,
         SNXFPT_FORMAT_V1_8,
         SNXFPT_FORMAT_V1_9,
+        SNXFPT_FORMAT_V1_10,
     ],
     newer_minor: NewerMinor::Refused,
     missing: MissingToken::Refused,
@@ -87,6 +96,9 @@ impl FootprintFile {
     /// file whose last model, link, sweep or generated feature goes drops
     /// back down.
     pub fn format_token(&self) -> &'static str {
+        if self.needs_1_10() {
+            return SNXFPT_FORMAT_V1_10;
+        }
         if self.needs_1_9() {
             return SNXFPT_FORMAT_V1_9;
         }
@@ -119,6 +131,14 @@ impl FootprintFile {
         } else {
             SNXFPT_FORMAT_V1_1
         }
+    }
+
+    /// Whether the file holds content only [`SNXFPT_FORMAT_V1_10`] carries.
+    /// The one rule for every 1.10 trigger: a stored grid list that differs
+    /// from the defaults (`FootprintFile::has_custom_grids`, #3284). A file
+    /// without one keeps its lower token, byte for byte.
+    fn needs_1_10(&self) -> bool {
+        self.has_custom_grids()
     }
 
     /// Whether the file holds content only [`SNXFPT_FORMAT_V1_9`] carries.

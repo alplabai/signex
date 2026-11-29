@@ -31,6 +31,9 @@ pub mod context_menu;
 mod courtyard;
 #[cfg(test)]
 mod courtyard_tests;
+mod grid_manager;
+#[cfg(test)]
+mod grid_manager_tests;
 pub mod mode;
 pub mod pad;
 pub mod pad_link;
@@ -57,6 +60,7 @@ pub use context_menu::{
     FootprintContextAction, FootprintContextMenuState, FootprintContextSubmenu,
     FootprintContextTarget,
 };
+pub use grid_manager::GridManagerView;
 pub use mode::{EditorMode, FpActiveBarMenu, PadStackTab};
 pub use pad::{
     AlignOp, CourtyardRect, DEFAULT_THROUGH_HOLE_DRILL_MM, EditorPad, NextPadDefaults,
@@ -275,6 +279,8 @@ pub struct FootprintEditorState {
     pub grids: Vec<GridDef>,
     /// v0.18.21 — index into `grids` of the active row.
     pub active_grid_idx: usize,
+    /// The Grid Manager's open menus, fields and drag (#3284).
+    pub grid_view: GridManagerView,
     /// v0.18.25.1 — mirror of the global `ui_state.snap_enabled`
     /// status-bar toggle.
     pub global_snap_disabled: bool,
@@ -483,6 +489,7 @@ impl FootprintEditorState {
             guides: Vec::new(),
             grids: vec![GridDef::from_snap_options(&SnapOptions::default())],
             active_grid_idx: 0,
+            grid_view: GridManagerView::default(),
             global_snap_disabled: false,
             selection_filter: SelectionFilter::default(),
             selection_mode_2d: FpSelectionMode::default(),

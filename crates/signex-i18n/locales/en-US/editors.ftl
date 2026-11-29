@@ -460,8 +460,16 @@ editors-fp-props-grid-display = Display
 editors-fp-props-grid-lines = Lines
 editors-fp-props-grid-dots = Dots
 editors-fp-props-grid-hidden = Hidden
-# Opens the Grid Properties dialog of the active grid.
-editors-fp-props-grid-properties = Properties…
+# A grid row's ⋯ menu: Properties shows the name and the origin; Color steps
+# to the next color (#3284).
+editors-fp-props-grid-properties = Properties
+editors-fp-props-grid-color = Color
+# The caption under the Grid Manager rows: the order is the priority.
+editors-fp-props-grid-priority = Priority follows the order: the top grid is the highest, the footprint's own grid is last. Drag a row by its handle to reorder; color, origin and Properties are in its ⋯ menu.
+editors-fp-props-grid-drag-tip = Drag to change the priority
+# In a row's Properties: opens the Grid Properties dialog (step, display,
+# multiplier) of that grid.
+editors-fp-props-grid-display-dialog = Display and multiplier…
 editors-fp-props-delete = Delete
 editors-fp-props-grid-none = No grids
 editors-fp-props-section-solve = Sketch solve

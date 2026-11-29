@@ -2,7 +2,8 @@
 //! stores `suppressed_pads = "CloseUp"` on its array, written only then, and
 //! makes the file `snxfpt/1.9` (`FootprintFile::needs_1_9`). A file without
 //! one keeps its lower token, byte for byte; a build that knows only 1.8
-//! refuses a 1.9 file by name, and this build refuses 1.10.
+//! refuses a 1.9 file by name, and this build reads it (1.10 is current
+//! since #3284 and 1.11 is refused: `grid_format_tests`).
 
 use chrono::{DateTime, Utc};
 use signex_sketch::SketchData;
@@ -13,7 +14,9 @@ use signex_sketch::plane::{Plane, PlaneId, PlaneKind};
 use signex_types::format_version::{FormatVersion, MissingToken, NewerMinor};
 use uuid::Uuid;
 
-use super::format_token::{FOOTPRINT_FILE_VERSION, SNXFPT_FORMAT_V1_8, SNXFPT_FORMAT_V1_9};
+use super::format_token::{
+    FOOTPRINT_FILE_VERSION, SNXFPT_FORMAT_V1_8, SNXFPT_FORMAT_V1_9, SNXFPT_FORMAT_V1_10,
+};
 use super::{Footprint, FootprintFile};
 
 /// A pad point with a linear pattern of three over it.
@@ -122,7 +125,7 @@ fn a_1_8_build_refuses_close_up_by_name() {
     let message = refused.to_string();
     assert!(message.contains(SNXFPT_FORMAT_V1_9), "{message}");
     assert!(message.contains("newer Signex"), "{message}");
-    assert_eq!(FOOTPRINT_FILE_VERSION.current, SNXFPT_FORMAT_V1_9);
+    assert_eq!(FOOTPRINT_FILE_VERSION.current, SNXFPT_FORMAT_V1_10);
     assert_eq!(
         FOOTPRINT_FILE_VERSION
             .read(Some(SNXFPT_FORMAT_V1_9))
@@ -169,14 +172,4 @@ fn a_named_sketch_pad_writes_snxfpt_1_9_and_clearing_it_restores_the_bytes() {
     assert_eq!(pad.name, "GND");
     pad.name.clear();
     assert_eq!(back.to_toml_string().expect("serialise"), before);
-}
-
-/// A file newer than 1.9 is refused by name.
-#[test]
-fn this_build_refuses_snxfpt_1_10_by_name() {
-    let refused = FOOTPRINT_FILE_VERSION
-        .read(Some("snxfpt/1.10"))
-        .expect_err("1.10 is newer than this build");
-    assert_eq!(refused.found(), Some("snxfpt/1.10"));
-    assert!(refused.to_string().contains("snxfpt/1.10"));
 }

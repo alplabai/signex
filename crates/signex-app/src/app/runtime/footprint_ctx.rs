@@ -754,6 +754,7 @@ pub(super) fn build_footprint_editor_panel_ctx(
             .collect(),
         grids: editor.state.grids.clone(),
         active_grid_idx: editor.state.active_grid_idx,
+        grid_view: editor.state.grid_view.clone(),
         selected_silk_summary,
         selected_array,
         selected_pad_shape_params,

@@ -1,17 +1,20 @@
-//! The Grid Manager: a compact table of the editor's grids (Name / Step /
-//! Display), "+ Add" in the header, Properties… and Delete acting on the
-//! active grid. The first column picks the active grid; its step is
-//! editable in place, the other rows read greyed.
+//! The Grid Manager (#3284): a table of the editor's grids, "+ Add" in the
+//! header. A row has a drag handle (reorders the priority), the active
+//! column, the swatch, Name, Step (editable in place on the active row),
+//! Display and a ⋯ menu: Color, Origin, Properties, Move Up, Move Down and
+//! Delete; the base grid, always last, has Properties only. A caption says
+//! the order is the priority, top highest. As the board Grid Manager does.
 
-use iced::widget::{Column, Row, Space, container, row};
-use iced::{Element, Length, Widget as _};
-use signex_i18n::{UserText, ids, t};
-use signex_widgets::{checkbox, raw, text, text_input};
+use iced::widget::{Column, Space, container, mouse_area, row};
+use iced::{Background, Border, Element, Length, Theme, Widget as _};
+use iced_aw::Wrap;
+use signex_i18n::{Localized, UserText, ids, t};
+use signex_widgets::{button, checkbox, raw, text, text_input};
 
 use super::super::{FpGridMsg, PanelMsg};
 use super::body::{Ctx, caption, fields, ghost, is_open, rule, section};
 use super::illustration::linked_field;
-use crate::library::editor::footprint::{GridDef, GridDisplay};
+use crate::library::editor::footprint::{FootprintEditorState, GridDef, GridDisplay};
 use crate::panels::form_look;
 use crate::styles::tokens::resolve;
 use crate::styles::{Spacing, TypeScale, ti};
@@ -20,7 +23,9 @@ const TS: TypeScale = TypeScale::DEFAULT;
 const SP: Spacing = Spacing::DEFAULT;
 
 const KEY: &str = "fp_grid_manager";
-/// Width of the active column and of the Step column, in captions.
+/// Width of the handle, active and swatch columns, and of the Step column,
+/// in captions.
+const HANDLE_EM: f32 = 1.2;
 const CHECK_EM: f32 = 2.0;
 const STEP_EM: f32 = 6.0;
 
@@ -32,21 +37,45 @@ fn display_label(display: GridDisplay) -> signex_i18n::MessageId {
     }
 }
 
-/// One table line: the active column, then Name, Step and Display.
-fn table_row<'a>(
+fn msg(m: FpGridMsg) -> PanelMsg {
+    PanelMsg::FpEditorGrid(m)
+}
+
+/// `content` with the tooltip `tip` beside it.
+fn tipped<'a>(content: Element<'a, PanelMsg>, tip: Localized) -> Element<'a, PanelMsg> {
+    let tip = container(text(tip).size(TS.caption))
+        .padding([SP.xs, SP.s])
+        .style(form_look::value_tip);
+    signex_widgets::tooltip(content, tip, iced::widget::tooltip::Position::Bottom)
+        .gap(SP.xs)
+        .boxed()
+}
+
+/// The cells of one table line.
+struct Cells<'a> {
+    handle: Element<'a, PanelMsg>,
     check: Element<'a, PanelMsg>,
+    swatch: Element<'a, PanelMsg>,
     name: Element<'a, PanelMsg>,
     step: Element<'a, PanelMsg>,
     display: Element<'a, PanelMsg>,
-) -> Element<'a, PanelMsg> {
+    more: Element<'a, PanelMsg>,
+}
+
+/// One table line: the handle, the active column, the swatch, then Name,
+/// Step and Display, then the ⋯ cell.
+fn table_row(cells: Cells<'_>) -> Element<'_, PanelMsg> {
     container(
         row![
-            container(check).width(Length::Fixed(TS.caption * CHECK_EM)),
-            container(name).width(Length::Fill),
-            container(step)
+            container(cells.handle).width(Length::Fixed(TS.caption * HANDLE_EM)),
+            container(cells.check).width(Length::Fixed(TS.caption * CHECK_EM)),
+            container(cells.swatch).width(Length::Fixed(TS.body)),
+            container(cells.name).width(Length::Fill),
+            container(cells.step)
                 .width(Length::Fixed(TS.caption * STEP_EM))
                 .align_x(iced::alignment::Horizontal::Right),
-            container(display).width(Length::Fill),
+            container(cells.display).width(Length::Fill),
+            container(cells.more).width(Length::Shrink),
         ]
         .spacing(SP.s)
         .align_y(iced::Alignment::Center),
@@ -56,8 +85,184 @@ fn table_row<'a>(
     .boxed()
 }
 
+/// A square of the grid's colour that steps it to the next one.
+fn swatch<'a>(cx: Ctx<'a, '_>, idx: usize, grid: &GridDef) -> Element<'a, PanelMsg> {
+    let fill = crate::render_config::to_iced(&grid.color);
+    let edge = resolve(cx.tokens).line_soft;
+    let chip = container(Space::new())
+        .width(Length::Fixed(TS.body))
+        .height(Length::Fixed(TS.body))
+        .style(move |_: &Theme| container::Style {
+            background: Some(Background::Color(fill)),
+            border: Border {
+                width: crate::styles::HAIRLINE,
+                color: edge,
+                radius: 2.0.into(),
+                ..Border::default()
+            },
+            ..container::Style::default()
+        });
+    let press = button(chip)
+        .padding(0)
+        .on_press(msg(FpGridMsg::ColorStepped(idx)))
+        .style(|_: &Theme, _| iced::widget::button::Style::default());
+    tipped(press.boxed(), t!(cx.i18n, ids::PCB_BOARD_SWATCH_TIP))
+}
+
+/// The handle that starts a drag of row `idx`.
+fn handle<'a>(cx: Ctx<'a, '_>, idx: usize) -> Element<'a, PanelMsg> {
+    let grip = mouse_area(crate::library::settings::distributor_apis::grip_handle(
+        cx.tokens,
+    ))
+    .on_press(msg(FpGridMsg::DragStarted(idx)))
+    .interaction(iced::mouse::Interaction::Grab);
+    tipped(
+        grip.boxed(),
+        t!(cx.i18n, ids::EDITORS_FP_PROPS_GRID_DRAG_TIP),
+    )
+}
+
+/// The ⋯ button that opens or closes the row's menu.
+fn more<'a>(cx: Ctx<'a, '_>, idx: usize) -> Element<'a, PanelMsg> {
+    let shown = button(text(t!(cx.i18n, ids::PCB_BOARD_MORE)).size(TS.body))
+        .padding([0.0, SP.s])
+        .on_press(msg(FpGridMsg::MenuToggled(idx)))
+        .style(crate::styles::ghost_button(cx.tokens));
+    tipped(shown.boxed(), t!(cx.i18n, ids::PCB_BOARD_MORE_TIP))
+}
+
+/// The row's menu: Color, Origin, Properties, Move Up, Move Down, Delete; the
+/// base grid has Properties only.
+fn menu<'a>(cx: Ctx<'a, '_>, idx: usize, base: usize) -> Element<'a, PanelMsg> {
+    let (i18n, tokens) = (cx.i18n, cx.tokens);
+    let mut actions = Vec::new();
+    if idx != base {
+        actions.push((
+            t!(i18n, ids::EDITORS_FP_PROPS_GRID_COLOR),
+            Some(msg(FpGridMsg::ColorStepped(idx))),
+        ));
+        actions.push((
+            t!(i18n, ids::PCB_BOARD_GRID_ORIGIN),
+            Some(msg(FpGridMsg::OriginToggled(idx))),
+        ));
+    }
+    actions.push((
+        t!(i18n, ids::EDITORS_FP_PROPS_GRID_PROPERTIES),
+        Some(msg(FpGridMsg::PropertiesToggled(idx))),
+    ));
+    if idx != base {
+        actions.push((
+            t!(i18n, ids::PCB_BOARD_MOVE_UP),
+            (idx > 0).then(|| msg(FpGridMsg::Moved { idx, up: true })),
+        ));
+        actions.push((
+            t!(i18n, ids::PCB_BOARD_MOVE_DOWN),
+            (idx + 1 < base).then(|| msg(FpGridMsg::Moved { idx, up: false })),
+        ));
+        actions.push((
+            t!(i18n, ids::EDITORS_FP_PROPS_DELETE),
+            Some(msg(FpGridMsg::Deleted(idx))),
+        ));
+    }
+    let mut wrap = Wrap::new().spacing(SP.xs).line_spacing(SP.xs);
+    for (label, press) in actions {
+        wrap = wrap.push(ghost(label, press, tokens));
+    }
+    container(wrap).padding([SP.xs, SP.m]).boxed()
+}
+
+/// The text of a typed field: the user's own while the list is unchanged,
+/// else the value in mm without trailing zeros.
+fn field_text(cx: Ctx<'_, '_>, field: &str, idx: usize, mm: f64) -> String {
+    let key = FootprintEditorState::grid_buffer_key(field, idx);
+    cx.fp
+        .numeric_buffers
+        .get(&key)
+        .cloned()
+        .unwrap_or_else(|| trim_mm(mm))
+}
+
+fn trim_mm(mm: f64) -> String {
+    let text = format!("{mm:.3}");
+    text.trim_end_matches('0').trim_end_matches('.').to_string()
+}
+
+/// A labelled input for one of a row's typed fields.
+fn field<'a>(
+    cx: Ctx<'a, '_>,
+    label: signex_i18n::MessageId,
+    value: String,
+    on_input: impl Fn(String) -> PanelMsg + 'a,
+) -> Element<'a, PanelMsg> {
+    let input = text_input(UserText::new(String::new()), value)
+        .on_input(on_input)
+        .size(TS.body)
+        .padding(SP.xs)
+        .style(form_look::text_input_style);
+    iced::widget::column![
+        text(t!(cx.i18n, label))
+            .size(TS.caption)
+            .color(resolve(cx.tokens).ink4),
+        input
+    ]
+    .spacing(SP.xs)
+    .width(Length::FillPortion(1))
+    .into()
+}
+
+/// Origin X and Y of row `idx`.
+fn origin_fields<'a>(cx: Ctx<'a, '_>, idx: usize, grid: &GridDef) -> Element<'a, PanelMsg> {
+    let x = field(
+        cx,
+        ids::PCB_BOARD_GRID_ORIGIN_X,
+        field_text(cx, "origin_x", idx, grid.origin[0]),
+        move |s| msg(FpGridMsg::OriginXTyped(idx, s)),
+    );
+    let y = field(
+        cx,
+        ids::PCB_BOARD_GRID_ORIGIN_Y,
+        field_text(cx, "origin_y", idx, grid.origin[1]),
+        move |s| msg(FpGridMsg::OriginYTyped(idx, s)),
+    );
+    container(row![x, y].spacing(SP.s))
+        .padding([SP.xs, SP.m])
+        .boxed()
+}
+
+/// Properties: Name, Origin X and Y, and the dialog of the Display and
+/// multiplier.
+fn properties<'a>(cx: Ctx<'a, '_>, idx: usize, grid: &'a GridDef) -> Element<'a, PanelMsg> {
+    let name = field(
+        cx,
+        ids::EDITORS_FP_PROPS_GRID_NAME,
+        {
+            let key = FootprintEditorState::grid_buffer_key("name", idx);
+            cx.fp
+                .numeric_buffers
+                .get(&key)
+                .cloned()
+                .unwrap_or_else(|| grid.name.clone())
+        },
+        move |s| msg(FpGridMsg::NameTyped(idx, s)),
+    );
+    let dialog = ghost(
+        t!(cx.i18n, ids::EDITORS_FP_PROPS_GRID_DISPLAY_DIALOG),
+        Some(msg(FpGridMsg::DisplayDialogOpened(idx))),
+        cx.tokens,
+    );
+    Column::new()
+        .spacing(SP.xs)
+        .push(container(name).padding([SP.xs, SP.m]))
+        .push(origin_fields(cx, idx, grid))
+        .push(container(dialog).padding([SP.xs, SP.m]))
+        .into()
+}
+
 fn grid_row<'a>(cx: Ctx<'a, '_>, idx: usize, grid: &'a GridDef) -> Element<'a, PanelMsg> {
     let tokens = cx.tokens;
+    let base = cx.fp.grids.len().saturating_sub(1);
+    let is_base = idx == base;
+    let view = &cx.fp.grid_view;
     let is_active = idx == cx.fp.active_grid_idx;
     let ink = if is_active {
         ti(tokens.text)
@@ -65,7 +270,7 @@ fn grid_row<'a>(cx: Ctx<'a, '_>, idx: usize, grid: &'a GridDef) -> Element<'a, P
         resolve(tokens).ink4
     };
     let check = checkbox(is_active)
-        .on_toggle(move |_| PanelMsg::FpEditorGrid(FpGridMsg::ActiveSet(idx)))
+        .on_toggle(move |_| msg(FpGridMsg::ActiveSet(idx)))
         .size(TS.body)
         .spacing(0)
         .style(form_look::checkbox_style)
@@ -91,7 +296,49 @@ fn grid_row<'a>(cx: Ctx<'a, '_>, idx: usize, grid: &'a GridDef) -> Element<'a, P
         .size(TS.body)
         .color(ink)
         .boxed();
-    table_row(check, name, step, display)
+    let (handle, swatch) = if is_base {
+        (Space::new().boxed(), Space::new().boxed())
+    } else {
+        (handle(cx, idx), swatch(cx, idx, grid))
+    };
+    let line = table_row(Cells {
+        handle,
+        check,
+        swatch,
+        name,
+        step,
+        display,
+        more: more(cx, idx),
+    });
+    let mut body = Column::new().push(line);
+    if view.menu == Some(idx) {
+        body = body.push(menu(cx, idx, base));
+    }
+    if !is_base && view.origin_editing == Some(idx) {
+        body = body.push(origin_fields(cx, idx, grid));
+    }
+    if view.properties_editing == Some(idx) {
+        body = body.push(properties(cx, idx, grid));
+    }
+    // The row the dragged one would take the place of takes the selected
+    // fill (#3245).
+    let is_target = !is_base
+        && view.drag.is_some_and(|from| from != idx)
+        && view.hover == Some(idx);
+    let fill = is_target.then(|| ti(tokens.selection));
+    let framed = container(body)
+        .width(Length::Fill)
+        .style(move |_: &Theme| container::Style {
+            background: fill.map(Background::Color),
+            ..container::Style::default()
+        });
+    let mut zone = mouse_area(framed)
+        .on_enter(msg(FpGridMsg::RowEntered(idx)))
+        .on_exit(msg(FpGridMsg::RowLeft(idx)));
+    if let Some(from) = view.drag.filter(|_| !is_base) {
+        zone = zone.on_release(msg(FpGridMsg::Dropped { from, to: idx }));
+    }
+    zone.boxed()
 }
 
 /// The Grid Manager section.
@@ -104,7 +351,7 @@ pub(super) fn view_grid_manager<'a>(
     } = cx;
     let add = ghost(
         t!(i18n, ids::EDITORS_FP_PROPS_GRID_ADD),
-        Some(PanelMsg::FpEditorGrid(FpGridMsg::Added)),
+        Some(msg(FpGridMsg::Added)),
         tokens,
     );
     let title = t!(i18n, ids::EDITORS_FP_PROPS_SECTION_GRIDS);
@@ -121,35 +368,21 @@ pub(super) fn view_grid_manager<'a>(
             .color(resolve(tokens).ink4)
             .boxed()
     };
-    col = col.push(table_row(
-        Space::new().boxed(),
-        head(ids::EDITORS_FP_PROPS_GRID_NAME),
-        head(ids::EDITORS_FP_PROPS_GRID_STEP),
-        head(ids::EDITORS_FP_PROPS_GRID_DISPLAY),
-    ));
+    col = col.push(table_row(Cells {
+        handle: Space::new().boxed(),
+        check: Space::new().boxed(),
+        swatch: Space::new().boxed(),
+        name: head(ids::EDITORS_FP_PROPS_GRID_NAME),
+        step: head(ids::EDITORS_FP_PROPS_GRID_STEP),
+        display: head(ids::EDITORS_FP_PROPS_GRID_DISPLAY),
+        more: Space::new().boxed(),
+    }));
     col = col.push(rule(tokens));
     for (idx, grid) in fp.grids.iter().enumerate() {
         col = col.push(grid_row(cx, idx, grid));
     }
-    // Delete keeps one grid: the editor always snaps to an active one.
-    let delete = (fp.grids.len() > 1).then_some(PanelMsg::FpEditorGrid(FpGridMsg::Deleted));
-    let actions = Row::new()
-        .spacing(SP.s)
-        .push(Space::new().width(Length::Fill).boxed())
-        .push(ghost(
-            t!(i18n, ids::EDITORS_FP_PROPS_GRID_PROPERTIES),
-            Some(PanelMsg::FpEditorGrid(FpGridMsg::PropertiesOpened)),
-            tokens,
-        ))
-        .push(ghost(
-            t!(i18n, ids::EDITORS_FP_PROPS_DELETE),
-            delete,
-            tokens,
-        ));
-    col.push(
-        container(actions)
-            .padding([SP.xs, SP.m])
-            .width(Length::Fill)
-            .boxed(),
-    )
+    col.push(caption(
+        t!(i18n, ids::EDITORS_FP_PROPS_GRID_PRIORITY),
+        tokens,
+    ))
 }

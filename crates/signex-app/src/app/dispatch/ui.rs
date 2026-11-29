@@ -135,6 +135,7 @@ impl Signex {
             }
             UiMsg::DragEnd(released_in) => {
                 let dropped = self.finish_components_row_drag(released_in);
+                self.end_fp_grid_drags();
                 // Mockup row 207: a document tab let go on an edge splits.
                 let pane_drop = self.pane_drop_on_release(released_in);
                 self.handle_layout_drag_finished();
@@ -226,12 +227,12 @@ impl Signex {
                     && step_mm > 0.0
                     && step_mm.is_finite()
                 {
-                    editor.state.snap_options.grid_step_mm = step_mm;
-                    // v0.18.21 — mirror onto active grid row.
-                    let idx = editor.state.active_grid_idx;
-                    if let Some(row) = editor.state.grids.get_mut(idx) {
-                        row.step_mm = step_mm;
-                    }
+                    // The active grid takes the step: one undo step, stored.
+                    crate::library::editor::footprint::grid_store::edit_grids(
+                        editor,
+                        None,
+                        |state| state.set_active_grid_step(step_mm),
+                    );
                     editor.canvas_cache.clear();
                 }
                 self.refresh_panel_ctx();
@@ -619,25 +620,14 @@ impl Signex {
                     None => None,
                 };
                 if let (Some(d), Some(editor)) = (&draft, editor) {
-                    let opts = &mut editor.state.snap_options;
-                    if let Some(step) = step {
-                        opts.grid_step_mm = step;
-                    }
-                    opts.fine_grid_display = d.fine_display;
-                    opts.coarse_grid_display = d.coarse_display;
-                    opts.coarse_multiplier = d.multiplier.max(1);
-                    // v0.18.21 — mirror onto the active grid row so
-                    // multi-grid CRUD stays consistent. The Manager
-                    // displays per-row values from `grids[idx]`, so a
-                    // commit through the legacy modal must update the
-                    // matching row too.
-                    let active_idx = editor.state.active_grid_idx;
-                    if let Some(row) = editor.state.grids.get_mut(active_idx) {
-                        row.step_mm = opts.grid_step_mm;
-                        row.fine_display = opts.fine_grid_display;
-                        row.coarse_display = opts.coarse_grid_display;
-                        row.coarse_multiplier = opts.coarse_multiplier;
-                    }
+                    // The active grid row takes the dialog's values (the
+                    // Manager reads its rows): one undo step, stored.
+                    let style = (d.fine_display, d.coarse_display, d.multiplier);
+                    crate::library::editor::footprint::grid_store::edit_grids(
+                        editor,
+                        None,
+                        |state| state.set_active_grid_style(step, Some(style)),
+                    );
                     editor.canvas_cache.clear();
                 } else if let Some(d) = &draft {
                     crate::diagnostics::log_warning(format!(

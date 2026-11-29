@@ -271,14 +271,11 @@ impl Signex {
             _ => return true,
         };
         if let Some(editor) = self.active_footprint_editor_mut() {
-            editor.state.snap_options.grid_step_mm = parsed;
-            // v0.18.21 — mirror onto the active grid row so the
-            // Manager view + the canvas stay aligned.
-            let idx = editor.state.active_grid_idx;
-            if let Some(row) = editor.state.grids.get_mut(idx) {
-                row.step_mm = parsed;
-            }
-            editor.canvas_cache.clear();
+            // The active grid takes the step; typing is one undo step.
+            let key = Some(("grid.step", editor.state.active_grid_idx as u128));
+            crate::library::editor::footprint::grid_store::edit_grids(editor, key, |state| {
+                state.set_active_grid_step(parsed)
+            });
         }
         self.refresh_panel_ctx();
         true

@@ -475,6 +475,18 @@ its corner draws it taller. **OK** applies; a step that is not a number above
 zero is refused and the dialog stays open. **Cancel** closes the dialog and
 discards the changes.
 
+The **Grid Manager** in the footprint Properties panel (Snap & Grid) lists
+the editor's grids. The order is the priority, top highest, as the caption
+under the rows says: drag a row by its handle onto another to change it (one
+undo step). Each row's **⋯** menu has **Color** (the next colour), **Origin**
+(X and Y in mm), **Properties** (the name, the origin and a button for the
+Step, Display and Multiplier dialog above), **Move Up**, **Move Down** and
+**Delete**; the last row is the footprint's own grid and has **Properties**
+only. **+ Add** puts a new grid at the top. The grids are saved in the
+footprint file; a footprint that keeps the one default grid saves as before,
+and one with changed grids needs a Signex that knows `snxfpt/1.10` (older
+versions refuse it by name).
+
 ### The footprint's STEP model
 
 Two places attach a `.step` or `.stp` file to the footprint you are editing:
