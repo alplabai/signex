@@ -54,9 +54,14 @@ impl Signex {
                 self.ui_state.io.opener,
             ),
             None => Task::done(Message::Library(LibraryMessage::PlacedPart(
-                PlacedPartMsg::DatasheetOpenFailed(format!(
-                    "Fix the datasheet link of {part}: it must start with https:// or http://."
-                )),
+                PlacedPartMsg::DatasheetOpenFailed(
+                    signex_i18n::t!(
+                        self.ui_state.i18n,
+                        signex_i18n::ids::LIBRARY_DATASHEET_LINK_FIX,
+                        "part" => part
+                    )
+                    .to_string(),
+                ),
             ))),
         }
     }
@@ -79,7 +84,12 @@ impl Signex {
             key,
         )
         .map_or_else(String::new, |(_, row)| row.internal_pn.as_str().to_owned());
-        crate::library::placed_part::opener::open_page_task(url, part, self.ui_state.io.opener)
+        crate::library::placed_part::opener::open_page_task(
+            url,
+            part,
+            self.ui_state.io.opener,
+            self.ui_state.i18n.clone(),
+        )
     }
 
     fn apply_table_message(&mut self, msg: ComponentsTableMsg) -> Task<Message> {

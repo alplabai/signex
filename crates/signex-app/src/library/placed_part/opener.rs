@@ -8,6 +8,7 @@
 use std::path::Path;
 
 use iced::Task;
+use signex_i18n::{I18n, ids, t};
 
 use super::{DatasheetLocation, OpenDatasheet};
 use crate::app::contracts::Message;
@@ -134,23 +135,37 @@ pub fn open_task(
 
 /// Open the distributor page `url` of `part` in the browser, off the
 /// update thread. A failure is reported like a datasheet's.
-pub fn open_page_task(url: String, part: String, opener: Opener) -> Task<Message> {
-    launch_task(move || open_page(&url, &part, opener))
+pub fn open_page_task(
+    url: String,
+    part: String,
+    opener: Opener,
+    i18n: std::sync::Arc<I18n>,
+) -> Task<Message> {
+    launch_task(move || open_page(&url, &part, opener, &i18n))
 }
 
 /// Open the distributor page `url` of `part`: it must be an `http(s)`
-/// link. Blocks on the launcher: call it from a worker.
-pub fn open_page(url: &str, part: &str, opener: Opener) -> Result<(), String> {
+/// link. Blocks on the launcher: call it from a worker. The advice lines
+/// come from the catalog.
+pub fn open_page(url: &str, part: &str, opener: Opener, i18n: &I18n) -> Result<(), String> {
     if super::web_link(url).is_none() {
-        return Err(format!(
-            "Fix the distributor link of {part}: it must start with https:// or http://."
-        ));
+        return Err(t!(i18n, ids::LIBRARY_DISTRIBUTOR_LINK_FIX, "part" => part).to_string());
     }
     opener.browse(url.trim()).map_err(|e| match e {
-        OpenError::Refused => format!("The distributor page of {part} was not opened: {e}."),
-        OpenError::Failed(e) => format!(
-            "Set a default browser to open the distributor page of {part}: it did not launch ({e})."
-        ),
+        OpenError::Refused => t!(
+            i18n,
+            ids::LIBRARY_DISTRIBUTOR_NOT_OPENED,
+            "part" => part,
+            "why" => e.to_string()
+        )
+        .to_string(),
+        OpenError::Failed(e) => t!(
+            i18n,
+            ids::LIBRARY_DISTRIBUTOR_BROWSER_FAILED,
+            "part" => part,
+            "why" => e.to_string()
+        )
+        .to_string(),
     })
 }
 
@@ -343,12 +358,17 @@ mod tests {
         assert!(check_pinned(&path, &l.assets).is_ok());
     }
 
+    /// A catalog line without Fluent's isolation marks around the part.
+    fn plain(line: String) -> String {
+        line.replace(['\u{2068}', '\u{2069}'], "")
+    }
+
     /// #3199: the Distributor button hands the browser web links only, and
     /// says so in words that name the part, never echoing the link.
     #[test]
     fn a_distributor_page_must_be_a_web_link() {
         for bad in ["file:///etc/passwd", "javascript:alert(1)", "shop.test/x"] {
-            let advice = open_page(bad, "R1", Opener::Refuse).unwrap_err();
+            let advice = plain(open_page(bad, "R1", Opener::Refuse, &I18n::en_us()).unwrap_err());
             assert!(
                 advice.starts_with("Fix the distributor link of R1"),
                 "{advice}"
@@ -359,7 +379,9 @@ mod tests {
 
     #[test]
     fn a_headless_opener_refuses_a_distributor_page_and_says_why() {
-        let advice = open_page(" https://shop.test/r1 ", "R1", Opener::Refuse).unwrap_err();
+        let advice = plain(
+            open_page(" https://shop.test/r1 ", "R1", Opener::Refuse, &I18n::en_us()).unwrap_err(),
+        );
         assert!(
             advice.starts_with("The distributor page of R1 was not opened: a headless run"),
             "{advice}"

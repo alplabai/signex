@@ -1220,3 +1220,9 @@ library-supply-manual-over-fetched = Entered by hand in the library; { $distribu
 library-supply-none = No value yet: Refresh All Pricing asks the distributors the row lists
 # The Supply tab's lifecycle picker: no hand-entered value, the fetched one is used.
 library-supply-lifecycle-fetched = From distributor
+# Messages lines of the Components panel's Distributor and Datasheet buttons
+# (#3199); $part is the part number, $why what the launcher reported.
+library-distributor-link-fix = Fix the distributor link of { $part }: it must start with https:// or http://.
+library-distributor-not-opened = The distributor page of { $part } was not opened: { $why }.
+library-distributor-browser-failed = Set a default browser to open the distributor page of { $part }: it did not launch ({ $why }).
+library-datasheet-link-fix = Fix the datasheet link of { $part }: it must start with https:// or http://.
