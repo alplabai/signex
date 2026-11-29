@@ -60,10 +60,13 @@ fn save_all_enabled(app: &Signex) -> bool {
     is_enabled(&save_all, &app.command_context(None))
 }
 
+/// A draft kind and how to type one.
+type DraftRow = (&'static str, fn(&mut Signex));
+
 /// The enablement rows: each typed draft alone turns Save All on.
 #[test]
 fn a_typed_sheet_draft_alone_enables_save_all() {
-    let rows: [(&str, fn(&mut Signex)); 2] = [
+    let rows: [DraftRow; 2] = [
         ("title-block field", |app| {
             let typed = PanelMsg::TitleBlockTyping(TitleBlockField::Revision, "C".into());
             panel(app, typed);
