@@ -120,7 +120,7 @@ pub(super) fn view<'a>(
             });
         // The cell the dragged header would land beside takes the neutral
         // selected fill.
-        let is_target = matches!(&table.drag, Some(TableDrag::Column { column: from, over: Some(o) })
+        let is_target = matches!(&table.drag, Some(TableDrag::Column { column: from, over: Some(o), .. })
             if o == &column && from != &column);
         let label = label.style(move |_: &Theme| container::Style {
             background: is_target.then_some(Background::Color(selected)),

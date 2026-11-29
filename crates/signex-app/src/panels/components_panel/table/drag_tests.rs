@@ -78,7 +78,12 @@ fn a_header_dragged_left_lands_before_the_header_it_is_dropped_on() {
     drag_header(&mut state, p("package"), Some(p("value")));
     assert_eq!(
         columns(&state)[..4],
-        [ColumnKey::PartNumber, p("package"), p("value"), p("voltage_max")]
+        [
+            ColumnKey::PartNumber,
+            p("package"),
+            p("value"),
+            p("voltage_max")
+        ]
     );
 }
 
@@ -89,7 +94,12 @@ fn a_moved_column_is_saved_with_the_setup() {
     let mut state = capacitors();
     drag_header(&mut state, p("package"), Some(p("value")));
     let table = &state.components_panel.table;
-    let saved = table.prefs().setups.get("capacitor").cloned().expect("saved");
+    let saved = table
+        .prefs()
+        .setups
+        .get("capacitor")
+        .cloned()
+        .expect("saved");
     assert_eq!(saved.visible_columns(), columns(&state));
 }
 

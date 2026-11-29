@@ -33,7 +33,8 @@ impl Signex {
             return Task::none();
         };
         let libraries = &self.library.open_libraries;
-        let Some((lib, row)) = crate::panels::components_panel::table::cache::row_at(libraries, &key)
+        let Some((lib, row)) =
+            crate::panels::components_panel::table::cache::row_at(libraries, &key)
         else {
             return Task::none();
         };

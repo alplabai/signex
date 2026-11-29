@@ -92,21 +92,25 @@ impl ComponentsTable {
         match (key, &lines[here]) {
             (NavKey::Down, _) => go((here + 1).min(last)),
             (NavKey::Up, _) => go(here.saturating_sub(1)),
-            (NavKey::Right, TableLine::Group { path, open: false, .. }) => {
-                NavOutcome::ToggleGroup(path.clone())
-            }
+            (
+                NavKey::Right,
+                TableLine::Group {
+                    path, open: false, ..
+                },
+            ) => NavOutcome::ToggleGroup(path.clone()),
             (NavKey::Right, TableLine::Group { open: true, .. }) => go((here + 1).min(last)),
             (NavKey::Right, TableLine::Row { .. }) => NavOutcome::Stay,
-            (NavKey::Left, TableLine::Group { path, open: true, .. }) => {
-                NavOutcome::ToggleGroup(path.clone())
-            }
+            (
+                NavKey::Left,
+                TableLine::Group {
+                    path, open: true, ..
+                },
+            ) => NavOutcome::ToggleGroup(path.clone()),
             (NavKey::Left, line) => {
                 let depth = depth_of(line);
                 (0..here)
                     .rev()
-                    .find(|&j| {
-                        matches!(&lines[j], TableLine::Group { depth: d, .. } if *d < depth)
-                    })
+                    .find(|&j| matches!(&lines[j], TableLine::Group { depth: d, .. } if *d < depth))
                     .map_or(NavOutcome::Stay, go)
             }
         }

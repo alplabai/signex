@@ -34,9 +34,9 @@ mod view;
 #[cfg(test)]
 mod cache_tests;
 #[cfg(test)]
-mod kept_tests;
-#[cfg(test)]
 mod drag_tests;
+#[cfg(test)]
+mod kept_tests;
 #[cfg(test)]
 mod nav_tests;
 #[cfg(test)]

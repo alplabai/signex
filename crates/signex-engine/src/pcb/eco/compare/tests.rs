@@ -488,10 +488,17 @@ fn update_schematic_on_a_footprint_mismatch_is_never_staged_and_names_assign_foo
     let before = footprint.direction;
     assert!(!report.set_direction(&footprint.id(), Direction::UpdateSchematic));
     assert_eq!(report.row(&footprint.id()).unwrap().direction, before);
-    report.set_shown(Some(CompareKind::FootprintMismatch), Direction::UpdateSchematic);
+    report.set_shown(
+        Some(CompareKind::FootprintMismatch),
+        Direction::UpdateSchematic,
+    );
     assert_eq!(report.row(&footprint.id()).unwrap().direction, before);
     let (_, back) = report.ticks();
-    assert!(back.rows.iter().all(|r| !r.applies() || !r.is_assign_footprints()));
+    assert!(
+        back.rows
+            .iter()
+            .all(|r| !r.applies() || !r.is_assign_footprints())
+    );
     let why = unavailable_text(&Unavailable::AssignFootprints);
     assert!(why.contains("Assign Footprints"), "{why}");
 }

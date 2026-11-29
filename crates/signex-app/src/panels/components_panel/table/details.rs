@@ -110,7 +110,8 @@ pub(crate) fn details_extras<'a>(
             iced::widget::row(links)
                 .spacing(SP.m)
                 .wrap()
-                .vertical_spacing(SP.xs),
+                .vertical_spacing(SP.xs)
+                .boxed(),
         );
     }
     if !details.choices.is_empty() {

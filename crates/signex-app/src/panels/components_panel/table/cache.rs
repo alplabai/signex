@@ -277,13 +277,8 @@ impl TableCache {
             })
             .collect();
         self.range_columns = range_columns(self, libraries, i18n);
-        self.text_columns = text_columns(
-            &self.offered,
-            &self.base,
-            libraries,
-            &self.templates,
-            i18n,
-        );
+        self.text_columns =
+            text_columns(&self.offered, &self.base, libraries, &self.templates, i18n);
     }
 
     /// The template `r` reads.

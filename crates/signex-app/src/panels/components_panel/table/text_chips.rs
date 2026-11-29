@@ -21,6 +21,11 @@ use crate::styles::tokens::{hover_overlay, resolve};
 /// Tallest the chip groups grow before they scroll, in logical pixels.
 const MAX_GROUPS_HEIGHT: f32 = 240.0;
 
+/// More text columns than this fill the popover: the list then takes
+/// [`MAX_GROUPS_HEIGHT`] and scrolls (the widget fork's container has no
+/// max height, so a short list keeps its own height instead).
+const GROUPS_BEFORE_SCROLL: usize = 3;
+
 /// The chip groups of the category shown, or nothing when no column has
 /// text values.
 pub(super) fn groups<'a>(
@@ -36,10 +41,16 @@ pub(super) fn groups<'a>(
     for text_column in columns {
         col = col.push(group(table, text_column, tokens, i18n));
     }
+    let height = if columns.len() > GROUPS_BEFORE_SCROLL {
+        Length::Fixed(MAX_GROUPS_HEIGHT)
+    } else {
+        Length::Shrink
+    };
     let list = scrollable(col)
         .width(Length::Fill)
+        .height(height)
         .style(crate::panels::form_look::scrollbar_style);
-    vec![container(list).max_height(MAX_GROUPS_HEIGHT).boxed()]
+    vec![container(list).boxed()]
 }
 
 fn group<'a>(
@@ -113,6 +124,7 @@ fn chip_style(
                 radius: 10.0.into(),
                 width: 1.0,
                 color: line,
+                ..Border::default()
             },
             ..button::Style::default()
         }

@@ -365,10 +365,7 @@ pub(crate) fn view<'a>(
     .boxed();
     col = col.push(
         row![
-            half(
-                title(ids::PANELS_COMPONENTS_DETAILS_SYMBOL),
-                symbol_preview
-            ),
+            half(title(ids::PANELS_COMPONENTS_DETAILS_SYMBOL), symbol_preview),
             half(footprint_head, footprint_preview),
         ]
         .spacing(SP.m)

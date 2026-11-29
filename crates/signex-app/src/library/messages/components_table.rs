@@ -130,7 +130,10 @@ pub enum ComponentsTableMsg {
     /// A text-value chip of the Filter popover was pressed: `value` (a
     /// `CellValue::text_chip_key`) of the column `column` (a
     /// `ColumnKey::as_str`) is picked or dropped.
-    TextFilterToggled { column: String, value: String },
+    TextFilterToggled {
+        column: String,
+        value: String,
+    },
     /// The footprint preview's 2D / 3D switch was set.
     FootprintViewPicked(crate::panels::components_panel::table::FootprintView),
     /// A document of the selected part was pressed: the Datasheet button

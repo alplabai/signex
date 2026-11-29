@@ -215,7 +215,10 @@ pub enum PcbBoardMsg {
     GridDragEnded,
     /// The drag was released over grid `to`: grid `from` takes its place in
     /// the priority order, one undo step.
-    GridDropped { from: Uuid, to: Uuid },
+    GridDropped {
+        from: Uuid,
+        to: Uuid,
+    },
     /// The ⋯ menu's Move Up or Move Down: one place in priority
     /// (`true`: up).
     GridMoved(Uuid, bool),

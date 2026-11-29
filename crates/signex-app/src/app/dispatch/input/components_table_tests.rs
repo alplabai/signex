@@ -116,7 +116,10 @@ fn the_place_key_is_the_one_the_profile_binds_to_placement_accept() {
 #[test]
 fn pointer_over_the_table_means_the_table_claims_up_and_down() {
     let app = app_with_pointer_inside(true);
-    for (key, nav) in [(Named::ArrowUp, NavKey::Up), (Named::ArrowDown, NavKey::Down)] {
+    for (key, nav) in [
+        (Named::ArrowUp, NavKey::Up),
+        (Named::ArrowDown, NavKey::Down),
+    ] {
         assert_eq!(
             table_message(&app, key),
             Some(ComponentsTableMsg::NavKeyPressed(nav))
@@ -130,7 +133,12 @@ fn pointer_over_the_table_means_the_table_claims_up_and_down() {
 fn pointer_over_the_canvas_means_the_keymap_gets_the_arrow() {
     let app = app_with_pointer_inside(false);
     let main = app.ui_state.main_window_id.expect("main window");
-    for key in [Named::ArrowUp, Named::ArrowDown, Named::ArrowLeft, Named::ArrowRight] {
+    for key in [
+        Named::ArrowUp,
+        Named::ArrowDown,
+        Named::ArrowLeft,
+        Named::ArrowRight,
+    ] {
         let routed = app.route_key(main, &press(keyboard::Key::Named(key)));
         assert!(
             matches!(routed, Some(Message::Ui(UiMsg::KeymapStroke { .. }))),
@@ -145,9 +153,7 @@ fn pointer_over_the_canvas_means_the_keymap_gets_the_arrow() {
 fn a_focused_text_field_keeps_its_arrows() {
     let app = app_with_pointer_inside(true);
     let main = app.ui_state.main_window_id.expect("main window");
-    let arrow = || {
-        iced::Event::Keyboard(press(keyboard::Key::Named(Named::ArrowDown)))
-    };
+    let arrow = || iced::Event::Keyboard(press(keyboard::Key::Named(Named::ArrowDown)));
     assert!(forwarded_key(arrow(), iced::event::Status::Captured, main).is_none());
     // Uncaptured, the same event reaches the table's claim.
     assert!(matches!(

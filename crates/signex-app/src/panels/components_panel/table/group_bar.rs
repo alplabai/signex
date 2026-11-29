@@ -89,6 +89,7 @@ pub(super) fn view<'a>(
                     radius: 9.0.into(),
                     width: if is_target { 1.0 } else { 0.0 },
                     color: outline,
+                    ..Border::default()
                 },
                 ..container::Style::default()
             });

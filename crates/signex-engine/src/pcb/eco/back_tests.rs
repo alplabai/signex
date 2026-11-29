@@ -184,7 +184,10 @@ fn another_footprint_on_the_board_is_listed_and_never_ticked() {
     list.set_group_on(BackGroup::Footprints, true);
     list.set_on(&BackKey::Footprint(u(0xa1)), true);
     let row = list.row(&BackKey::Footprint(u(0xa1))).unwrap();
-    assert!(!row.on && !row.applies(), "a footprint row cannot be ticked");
+    assert!(
+        !row.on && !row.applies(),
+        "a footprint row cannot be ticked"
+    );
     assert!(list.sheet_edits().is_empty());
 }
 

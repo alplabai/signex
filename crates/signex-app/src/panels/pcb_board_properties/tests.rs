@@ -590,7 +590,14 @@ fn the_global_grid_card_cannot_be_moved_or_deleted() {
         board.view.grid_menu = Some(GridCard::Extra(id));
     }
     let shown = texts(&ctx);
-    for wanted in ["Color", "Origin", "Properties", "Move Up", "Move Down", "Delete"] {
+    for wanted in [
+        "Color",
+        "Origin",
+        "Properties",
+        "Move Up",
+        "Move Down",
+        "Delete",
+    ] {
         assert!(shown.iter().any(|t| t == wanted), "{wanted} in {shown:?}");
     }
 }
@@ -602,7 +609,9 @@ fn the_grid_manager_explains_the_priority() {
     managed(&mut ctx);
     let shown = texts(&ctx);
     assert!(
-        shown.iter().any(|t| t.starts_with("Priority follows the order")),
+        shown
+            .iter()
+            .any(|t| t.starts_with("Priority follows the order")),
         "{shown:?}"
     );
 }

@@ -11,8 +11,8 @@ use iced::widget::text::{Ellipsis, Wrapping};
 use iced::widget::{Column, Row, Space, container, row, scrollable, tooltip as tip};
 use iced::{Alignment, Background, Border, Color, Element, Font, Length, Shadow, Theme, Vector};
 use signex_engine::pcb::eco::{
-    CompareAction, CompareKind, CompareObject, CompareReport, CompareRow, CompareValue,
-    Direction, Unavailable,
+    CompareAction, CompareKind, CompareObject, CompareReport, CompareRow, CompareValue, Direction,
+    Unavailable,
 };
 use signex_i18n::{I18n, Localized, MessageId, UserText, ids, t};
 use signex_types::theme::ThemeTokens;
@@ -666,7 +666,8 @@ mod tests {
 
     #[test]
     fn a_footprint_mismatch_tooltip_names_assign_footprints() {
-        let text = unavailable_text(I18n::en_us_ref(), &Unavailable::AssignFootprints).into_string();
+        let text =
+            unavailable_text(I18n::en_us_ref(), &Unavailable::AssignFootprints).into_string();
         assert!(text.contains("Assign Footprints"), "{text}");
         // No issue number in the text the user reads.
         assert!(!text.contains('#'), "{text}");

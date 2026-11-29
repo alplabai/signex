@@ -423,9 +423,8 @@ fn dragging_a_grid_card_reorders_the_priority_as_one_undo_step() {
         panel(&mut app, PcbBoardMsg::GridAdded);
         ids.push(options(&app, &path).grids[0].uuid);
     }
-    let order = |app: &Signex| -> Vec<Uuid> {
-        options(app, &path).grids.iter().map(|g| g.uuid).collect()
-    };
+    let order =
+        |app: &Signex| -> Vec<Uuid> { options(app, &path).grids.iter().map(|g| g.uuid).collect() };
     let (third, second, first) = (ids[2], ids[1], ids[0]);
     assert_eq!(order(&app), vec![third, second, first]);
 
@@ -433,10 +432,20 @@ fn dragging_a_grid_card_reorders_the_priority_as_one_undo_step() {
     assert_eq!(app.ui_state.pcb_board_panel.grid_drag, Some(first));
     panel(&mut app, PcbBoardMsg::GridDragEnded);
     assert_eq!(app.ui_state.pcb_board_panel.grid_drag, None);
-    assert_eq!(order(&app), vec![third, second, first], "released elsewhere");
+    assert_eq!(
+        order(&app),
+        vec![third, second, first],
+        "released elsewhere"
+    );
 
     panel(&mut app, PcbBoardMsg::GridDragStarted(first));
-    panel(&mut app, PcbBoardMsg::GridDropped { from: first, to: third });
+    panel(
+        &mut app,
+        PcbBoardMsg::GridDropped {
+            from: first,
+            to: third,
+        },
+    );
     assert_eq!(order(&app), vec![first, third, second]);
     assert_eq!(app.ui_state.pcb_board_panel.grid_drag, None);
     undo(&mut app);

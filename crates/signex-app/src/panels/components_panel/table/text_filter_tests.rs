@@ -31,7 +31,12 @@ fn shown_parts(state: &LibraryState) -> Vec<String> {
         .iter()
         .filter_map(|&i| {
             let r = &table.cache.base[i];
-            Some(r.row(&state.open_libraries)?.internal_pn.as_str().to_owned())
+            Some(
+                r.row(&state.open_libraries)?
+                    .internal_pn
+                    .as_str()
+                    .to_owned(),
+            )
         })
         .collect();
     pns.sort();
@@ -81,8 +86,14 @@ fn text_columns_list_their_values_and_counts() {
         .iter()
         .map(|c| c.column.clone())
         .collect();
-    assert!(!offered.contains(&ColumnKey::param("value")), "a measurement");
-    assert!(!offered.contains(&ColumnKey::param("dielectric")), "no text");
+    assert!(
+        !offered.contains(&ColumnKey::param("value")),
+        "a measurement"
+    );
+    assert!(
+        !offered.contains(&ColumnKey::param("dielectric")),
+        "no text"
+    );
     assert!(!offered.contains(&ColumnKey::PartNumber));
 }
 
@@ -120,7 +131,11 @@ fn chips_of_a_column_are_alternatives_and_toggle() {
 
     apply(&mut state, chip("package", "0603"));
     assert_eq!(shown_parts(&state), ["C1", "C2", "C3", "C4"]);
-    assert_eq!(active_count(&state), 1, "two chips of one column are one filter");
+    assert_eq!(
+        active_count(&state),
+        1,
+        "two chips of one column are one filter"
+    );
 
     apply(&mut state, chip("package", ""));
     assert_eq!(shown_parts(&state).len(), 5, "Not set is a chip too");

@@ -423,10 +423,19 @@ fn held_lands_follow_the_inputs_table() {
         headers += 1;
         let dual = fp.name.starts_with("PinHeader-2x");
         let rows: usize = fp.name[12..14].parse().expect("row count in the name");
-        assert_eq!(fp.pads.len(), rows * if dual { 2 } else { 1 }, "{}", fp.name);
+        assert_eq!(
+            fp.pads.len(),
+            rows * if dual { 2 } else { 1 },
+            "{}",
+            fp.name
+        );
         for pad in &fp.pads {
             assert_eq!(pad.kind, PadKind::Tht, "{}", fp.name);
-            assert!(near(pad.size[0], 1.7) && near(pad.size[1], 1.7), "{}", fp.name);
+            assert!(
+                near(pad.size[0], 1.7) && near(pad.size[1], 1.7),
+                "{}",
+                fp.name
+            );
             let drill = pad.drill.as_ref().expect("drilled");
             assert!(near(drill.diameter, 1.1), "{}", fp.name);
         }

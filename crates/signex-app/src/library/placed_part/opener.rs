@@ -380,7 +380,13 @@ mod tests {
     #[test]
     fn a_headless_opener_refuses_a_distributor_page_and_says_why() {
         let advice = plain(
-            open_page(" https://shop.test/r1 ", "R1", Opener::Refuse, &I18n::en_us()).unwrap_err(),
+            open_page(
+                " https://shop.test/r1 ",
+                "R1",
+                Opener::Refuse,
+                &I18n::en_us(),
+            )
+            .unwrap_err(),
         );
         assert!(
             advice.starts_with("The distributor page of R1 was not opened: a headless run"),
