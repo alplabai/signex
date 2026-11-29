@@ -189,7 +189,7 @@ pub(super) fn store_before_row(
     })?;
     // The saver's own row lives in the target only when no other library was
     // named.
-    let (table, row_id, read_at) = saver;
+    let (_table, row_id, read_at) = saver;
     let in_target = library.is_none().then_some((row_id, read_at));
     record_cascade_steps(target, target_own, &bound, in_target);
     let moved_elsewhere = match (cascade_elsewhere, saved) {
