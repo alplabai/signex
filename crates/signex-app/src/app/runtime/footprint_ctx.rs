@@ -450,7 +450,7 @@ pub(super) fn build_footprint_editor_panel_ctx(
 
     // v0.18.8 — surface every footprint inside the active envelope
     // for the Footprint Library panel rows (Altium PCB Library
-    // parity). The `is_active` flag mirrors `editor.active_idx`;
+    // parity). The `is_active` flag mirrors `editor.draft.active_idx`;
     // panel rendering uses it to highlight the currently-edited
     // sibling.
     // Thumbnail rows of the Library panel draw each footprint's pads.

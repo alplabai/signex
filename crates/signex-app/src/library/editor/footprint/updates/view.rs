@@ -202,7 +202,7 @@ fn set_pads_tool(
     // Place Region commits the in-flight vertex stash if
     // it has ≥ 3 vertices, then clears. The `filled` flag
     // follows the OUTGOING tool (we just set
-    // editor.state.pads_tool = tool above; check the
+    // editor.gui.state.pads_tool = tool above; check the
     // OLD tool's identity by recording before the swap is
     // unnecessary because PadsTool::PlaceRegion is the
     // only tool that flips filled).
@@ -217,7 +217,7 @@ fn set_pads_tool(
         let verts = std::mem::take(&mut editor.gui.state.place_polygon_vertices);
         if verts.len() >= 3 {
             // The dispatcher arm uses
-            // `editor.state.pads_tool` (now equal to the
+            // `editor.gui.state.pads_tool` (now equal to the
             // NEW tool), so `filled` would be wrong. We
             // can't distinguish whether the user was on
             // PlacePolygon vs PlaceRegion now — fall back

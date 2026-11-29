@@ -3,6 +3,11 @@
 //! `FootprintEditorView`; both live in `FootprintDocument`, which keeps Undo
 //! and Redo because a step also gives back the view's selection. Nothing here
 //! may name an iced or canvas type (`scripts/check_uifree_state.sh`).
+//!
+//! Not yet the whole content: the authoritative pad list is the view's
+//! `state.pads`, so `file` can be stale until `sync_pads_to_primitive` runs
+//! (before every save and autosave). The pads and the solve state move here
+//! under #3314.
 
 use signex_library::{Footprint, FootprintFile};
 

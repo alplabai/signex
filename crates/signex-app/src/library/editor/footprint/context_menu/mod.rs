@@ -16,7 +16,7 @@
 //! key runs shows none.
 //!
 //! Mounting: `app/view/overlays/bars.rs` (`footprint_context_menu_overlay`)
-//! places the card at `editor.state.context_menu.x/y`, window-absolute
+//! places the card at `editor.gui.state.context_menu.x/y`, window-absolute
 //! coordinates computed by the canvas on the right-button release.
 
 use std::path::PathBuf;

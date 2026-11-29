@@ -582,7 +582,10 @@ pub struct FootprintDocument {
 
 /// The GUI half of a `.snxfpt` editor: the canvas cache, the editor state
 /// (camera, tool, selection and its per-step memo, modals), the panel
-/// highlight and the input preferences. Never saved, never undone.
+/// highlight and the input preferences. Not yet GUI-only: `state.pads` is the
+/// authoritative pad list, synced into the file before every save and autosave
+/// and recorded by each history step, and `state` holds the sketch solve; both
+/// move into the draft under #3314.
 #[derive(Debug)]
 pub struct FootprintEditorView {
     /// v0.18.8 — Footprint Library panel single-click selection.

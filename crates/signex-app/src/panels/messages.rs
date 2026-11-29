@@ -49,7 +49,7 @@ pub enum PanelMsg {
         expr: String,
     },
     /// v0.16.3 — Properties-panel "Pad placement defaults" form
-    /// updates. The handler mutates `editor.state.next_pad_defaults`
+    /// updates. The handler mutates `editor.gui.state.next_pad_defaults`
     /// directly so the next `add_pad_at` picks up the new values.
     FpEditorSetNextPadDesignator(String),
     FpEditorSetNextPadSizeX(String),
@@ -66,7 +66,7 @@ pub enum PanelMsg {
         value: String,
     },
     /// Next-pad form rows (Pad Properties, Stack, Features): each writes
-    /// `editor.state.next_pad_defaults` for the next `add_pad_at`; text
+    /// `editor.gui.state.next_pad_defaults` for the next `add_pad_at`; text
     /// rows keep their typing buffer.
     FpEditorSetNextPadShape(signex_library::PadShape),
     FpEditorSetNextPadKind(signex_library::PadKind),
@@ -219,7 +219,7 @@ pub enum PanelMsg {
     },
     /// v0.20 — switch the Pad Stack section's tab (Simple /
     /// Top-Middle-Bottom / Full Stack). UI-only; mutates
-    /// `editor.state.pad_stack_tab`.
+    /// `editor.gui.state.pad_stack_tab`.
     FpEditorSetPadStackTab(crate::library::editor::footprint::state::PadStackTab),
     /// v0.21 — Altium-parity Net / Locked / Electrical Type fields
     /// for both placement-defaults and selected-pad targets.
@@ -591,7 +591,7 @@ pub enum PanelMsg {
     FpEditorGrid(super::FpGridMsg),
     /// v0.18.24 — Edit the `content` field of a selected silk-front
     /// `FpGraphicKind::Text { content, .. }` entry. The dispatcher
-    /// finds `editor.state.selected_silk_f` and mutates the matching
+    /// finds `editor.gui.state.selected_silk_f` and mutates the matching
     /// `silk_f[idx]` if it's a Text. No-op for non-Text selections.
     FpEditorSetSilkText(String),
     /// v0.18.24 — Delete the selected silk-front graphic. Mirrors the

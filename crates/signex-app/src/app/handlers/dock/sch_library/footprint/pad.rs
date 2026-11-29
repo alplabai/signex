@@ -213,7 +213,7 @@ impl Signex {
 
     // v0.20 — Altium-parity Pad Properties / Pad Stack / Pad Features
     // form handlers. Each method mutates a slice of
-    // `editor.state.next_pad_defaults` so the next `add_pad_at` mints
+    // `editor.gui.state.next_pad_defaults` so the next `add_pad_at` mints
     // a pad with the user-selected stack / feature / testpoint
     // configuration. None of these are dirty-marking on their own —
     // they're "pre-placement defaults" — but the panel `refresh` runs
@@ -882,7 +882,7 @@ impl Signex {
 
     // v0.20/v0.21 — Pad Stack tab + placement-default Net / Locked /
     // Electrical Type / Hole detail / Plated toggles. Each mutates a
-    // slice of `editor.state.next_pad_defaults` (or `pad_stack_tab`)
+    // slice of `editor.gui.state.next_pad_defaults` (or `pad_stack_tab`)
     // so the next placement click picks up the new value; the panel
     // refresh re-reads the form.
     pub(in crate::app::handlers::dock::sch_library) fn handle_fp_editor_set_pad_stack_tab(
