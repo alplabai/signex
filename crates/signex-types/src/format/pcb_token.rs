@@ -121,15 +121,25 @@ fn board_has_pocket_data(board: &PcbBoard) -> bool {
 pub const SNXPCB_FORMAT_V1_15: &str = "snxpcb/1.15";
 
 /// Whether `board` holds content only [`SNXPCB_FORMAT_V1_15`] carries. One
-/// rule for every 1.15 trigger, each its own predicate: a pour Update PCB
-/// made from a Net Blanket (#2664).
+/// rule for every 1.15 trigger, each its own predicate OR'd here.
 fn needs_1_15(board: &PcbBoard) -> bool {
-    board_has_blanket_pours(board)
+    board_has_blanket_pours(board) || board_has_via_plating(board)
 }
 
 /// Whether a zone of `board` names the Net Blanket it came from (#2664).
 fn board_has_blanket_pours(board: &PcbBoard) -> bool {
     board.zones.iter().any(|zone| zone.is_blanket_pour())
+}
+
+/// Whether the stack's finish sets a via plating thickness (#2587). The
+/// `plating_thickness` key sits in `[stackup.finish]`, which keeps no
+/// unknown keys, so a 1.14 build would drop it on save.
+fn board_has_via_plating(board: &PcbBoard) -> bool {
+    board
+        .stackup
+        .as_ref()
+        .and_then(|s| s.finish.as_ref())
+        .is_some_and(|f| f.plating_mm.is_some())
 }
 
 /// The token a save of `board` writes, from its content, highest need

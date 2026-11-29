@@ -98,8 +98,9 @@ fn tick<'a>(
 }
 
 /// The screenshot menu's rows, in order (mockup row 175): Copy to
-/// clipboard, Save PNG… and Save with transparent backdrop….
-fn shot_menu_rows() -> [(Icon, MessageId, Board3dMsg); 3] {
+/// clipboard and Save PNG…. The Transparent background option under them
+/// covers both (#2624, Caner 2026-11-29).
+fn shot_menu_rows() -> [(Icon, MessageId, Board3dMsg); 2] {
     [
         (
             Icon::Camera,
@@ -111,22 +112,35 @@ fn shot_menu_rows() -> [(Icon, MessageId, Board3dMsg); 3] {
             ids::PCB_3D_SHOT_SAVE,
             Board3dMsg::ScreenshotSaveRequested,
         ),
-        (
-            Icon::Download,
-            ids::PCB_3D_SHOT_SAVE_TRANSPARENT,
-            Board3dMsg::ScreenshotTransparentSaveRequested,
-        ),
     ]
 }
 
-/// The screenshot menu, one row per [`shot_menu_rows`]. `copy_key` is the
-/// copy command's shortcut label (empty when unbound), shown on its row.
-pub(super) fn shot_menu<'a>(i18n: &I18n, copy_key: &str, look: &Look) -> Element<'a, Message> {
+/// The screenshot menu, one row per [`shot_menu_rows`], then the
+/// Transparent background tick box, ticked while `transparent`. `copy_key`
+/// is the copy command's shortcut label (empty when unbound), shown on its
+/// row.
+pub(super) fn shot_menu<'a>(
+    i18n: &I18n,
+    copy_key: &str,
+    transparent: bool,
+    look: &Look,
+) -> Element<'a, Message> {
     let mut items = column![];
     for (glyph, name, press) in shot_menu_rows() {
         let key = menu_key(&press, copy_key);
         items = items.push(menu_item(glyph, t!(i18n, name), key, press, look));
     }
+    let option = tick(
+        transparent,
+        t!(i18n, ids::PCB_3D_SHOT_TRANSPARENT),
+        Board3dMsg::ScreenshotTransparentToggled,
+    );
+    items = items.push(
+        container(option)
+            .height(M.menu_item)
+            .padding(Padding::from([0.0, M.button_pad]))
+            .align_y(Vertical::Center),
+    );
     popover(items.boxed(), M.menu_pad, look)
 }
 
@@ -537,11 +551,14 @@ mod tests {
         assert!(!many.contains("C5"), "{many}");
     }
 
-    /// Mockup row 175: the screenshot menu lists Copy to clipboard, Save
-    /// PNG… and Save with transparent backdrop…, each sending its own
-    /// request.
+    /// Mockup row 175 as #2624 changes it (Caner, 2026-11-29): the
+    /// screenshot menu lists Copy to clipboard and Save PNG…, each sending
+    /// its own request, then one Transparent background option for both,
+    /// in place of a separate transparent save row.
     #[test]
-    fn the_screenshot_menu_offers_a_transparent_save() {
+    fn the_screenshot_menu_offers_a_transparent_background_option() {
+        use signex_types::theme::{ThemeId, theme_tokens};
+
         let i18n = I18n::en_us_ref();
         let rows: Vec<(String, Board3dMsg)> = shot_menu_rows()
             .into_iter()
@@ -555,15 +572,39 @@ mod tests {
                     Board3dMsg::ScreenshotCopyRequested
                 ),
                 ("Save PNG…".to_owned(), Board3dMsg::ScreenshotSaveRequested),
-                (
-                    "Save with transparent backdrop…".to_owned(),
-                    Board3dMsg::ScreenshotTransparentSaveRequested
-                ),
             ]
+        );
+
+        let tokens = theme_tokens(ThemeId::GraphiteLight);
+        let look = Look::of(&tokens);
+        let window = iced::Size::new(400.0, 400.0);
+        let menu = || shot_menu(i18n, "", false, &look);
+        let texts: Vec<String> = crate::layout_probe::lay_out_texts(menu(), window)
+            .into_iter()
+            .map(|t| t.text)
+            .collect();
+        assert!(
+            texts.iter().any(|t| t == "Transparent background"),
+            "{texts:?}"
+        );
+        assert!(
+            !texts.iter().any(|t| t.contains("transparent backdrop")),
+            "{texts:?}"
+        );
+        let sent =
+            crate::layout_probe::messages_on_click(menu(), window, "Transparent background");
+        assert!(
+            sent.iter().any(|m| matches!(
+                m,
+                Message::Pcb(crate::app::PcbMsg::Board3d(
+                    Board3dMsg::ScreenshotTransparentToggled(true)
+                ))
+            )),
+            "{sent:?}"
         );
     }
 
-    /// Mockup row 175: "Copy to clipboard Ctrl+Shift+C"; the save rows show
+    /// Mockup row 175: "Copy to clipboard Ctrl+Shift+C"; the save row shows
     /// no key, nor does Copy when its command is unbound.
     #[test]
     fn only_the_copy_row_shows_its_key() {
@@ -571,7 +612,7 @@ mod tests {
             .iter()
             .map(|(_, _, press)| menu_key(press, "Ctrl+Shift+C"))
             .collect();
-        assert_eq!(keys, [Some("Ctrl+Shift+C".to_owned()), None, None]);
+        assert_eq!(keys, [Some("Ctrl+Shift+C".to_owned()), None]);
         assert_eq!(menu_key(&Board3dMsg::ScreenshotCopyRequested, ""), None);
     }
 

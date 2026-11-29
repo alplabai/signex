@@ -231,3 +231,20 @@ fn the_run_drc_label_is_level_with_rules_after_a_run() {
         centre_y(rules)
     );
 }
+
+/// #2583: the board's DRC facts carry no last run before the first check,
+/// and the time the latest run finished after one, the time the DRC
+/// popover shows.
+#[test]
+fn a_finished_run_records_when_it_ran() {
+    let _serial = drc_serial();
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = room_app(&dir);
+    app.refresh_panel_ctx();
+    let before = app.document_view.panel_ctx.pcb_drc.as_ref();
+    assert_eq!(before.and_then(|p| p.last_run.clone()), None);
+    press_run_drc(&mut app);
+    let done = app.interaction_state.pcb_drc.done_for(&path).expect("ran");
+    let panel = app.document_view.panel_ctx.pcb_drc.as_ref().expect("panel");
+    assert_eq!(panel.last_run, Some(done.finished_time()));
+}

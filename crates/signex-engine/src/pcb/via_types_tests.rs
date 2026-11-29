@@ -205,14 +205,17 @@ fn a_micro_type_makes_a_through_via_micro() {
 
 #[test]
 fn a_finished_hole_gives_the_drill_that_leaves_it_after_plating() {
-    assert_eq!(ViaTypeDef::drill_for_finished(0.25), 0.3);
-    assert_eq!(ViaTypeDef::drill_for_finished(0.3), 0.35);
+    assert_eq!(ViaTypeDef::drill_for_finished(0.25, VIA_PLATING_MM), 0.3);
+    assert_eq!(ViaTypeDef::drill_for_finished(0.3, VIA_PLATING_MM), 0.35);
     assert_eq!(
-        ViaTypeDef::drill_for_finished(0.0),
+        ViaTypeDef::drill_for_finished(0.0, VIA_PLATING_MM),
         0.0,
         "left to be refused"
     );
-    assert_eq!(ViaTypeDef::drill_for_finished(-0.01), -0.01);
+    let negative = ViaTypeDef::drill_for_finished(-0.01, VIA_PLATING_MM);
+    assert_eq!(negative, -0.01);
+    // #2587: a thinner plating needs a smaller drill for the same hole.
+    assert_eq!(ViaTypeDef::drill_for_finished(0.25, 0.018), 0.286);
 }
 
 #[test]
@@ -305,8 +308,43 @@ fn the_minimum_drill_is_the_rule_for_the_via_else_the_setup() {
 
 #[test]
 fn the_finished_hole_is_the_drill_less_the_plating() {
-    assert!((ViaTypeDef::finished_hole(0.3) - 0.25).abs() < 1e-12);
-    assert_eq!(ViaTypeDef::finished_hole(0.01), 0.0);
+    assert!((ViaTypeDef::finished_hole(0.3, VIA_PLATING_MM) - 0.25).abs() < 1e-12);
+    assert_eq!(ViaTypeDef::finished_hole(0.01, VIA_PLATING_MM), 0.0);
+    assert!((ViaTypeDef::finished_hole(0.3, 0.018) - 0.264).abs() < 1e-12);
+}
+
+/// #2587: the plating is the layer stack's when it sets one, else the fab
+/// profile's tier, else 0.025 mm; changing either moves the finished hole.
+#[test]
+fn the_plating_is_the_stacks_else_the_fab_profiles_else_the_default() {
+    use signex_types::pcb_stack::{BoardFinish, LayerStack};
+    use signex_types::project::FabTemplate;
+
+    let mut b = four_layer_board(vec![through(1, (0.6, 0.3))]);
+    assert_eq!(via_plating_mm(&b, None), VIA_PLATING_MM, "the fallback");
+    assert_eq!(via_plating_mm(&b, Some(FabTemplate::Hdi)), 0.018);
+    assert_eq!(via_plating_mm(&b, Some(FabTemplate::Standard)), 0.025);
+    let mut stack = LayerStack::derived(&b.layers, b.thickness);
+    stack.finish = Some(BoardFinish::default());
+    b.stackup = Some(stack.clone());
+    assert_eq!(
+        via_plating_mm(&b, Some(FabTemplate::Hdi)),
+        0.018,
+        "a finish without a plating keeps the profile's"
+    );
+    stack.finish.as_mut().unwrap().plating_mm = Some(0.035);
+    b.stackup = Some(stack.clone());
+    assert_eq!(via_plating_mm(&b, Some(FabTemplate::Hdi)), 0.035);
+    assert_eq!(via_plating_mm(&b, None), 0.035, "the stack wins");
+    let hole = ViaTypeDef::finished_hole(0.3, via_plating_mm(&b, None));
+    assert!((hole - 0.23).abs() < 1e-12, "{hole}");
+    stack.finish.as_mut().unwrap().plating_mm = Some(f64::NAN);
+    b.stackup = Some(stack);
+    assert_eq!(
+        via_plating_mm(&b, None),
+        VIA_PLATING_MM,
+        "a plating a hole cannot use is no plating"
+    );
 }
 
 /// The trap PCB_LAYER_STACK.md "Via types" names: a derived type takes the

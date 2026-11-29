@@ -165,6 +165,11 @@ define_ids! {
     PCB_STACK_FINISH_PURPLE = "pcb-stack-finish-purple";
     PCB_STACK_FINISH_NOTE = "pcb-stack-finish-note";
     PCB_STACK_FINISH_DEFAULT = "pcb-stack-finish-default";
+    PCB_STACK_FINISH_PLATING_TITLE = "pcb-stack-finish-plating-title";
+    PCB_STACK_FINISH_PLATING = "pcb-stack-finish-plating";
+    PCB_STACK_FINISH_PLATING_PROFILE = "pcb-stack-finish-plating-profile";
+    PCB_STACK_FINISH_PLATING_DEFAULT = "pcb-stack-finish-plating-default";
+    PCB_STACK_FINISH_PLATING_NOTE = "pcb-stack-finish-plating-note";
     PCB_STACK_MATERIAL_NO_CONFIG = "pcb-stack-material-no-config";
     PCB_STACK_COL_DF_STORED_TIP = "pcb-stack-col-df-stored-tip";
     PCB_STACK_BOARD_MATERIAL_THICKNESS = "pcb-stack-board-material-thickness";

@@ -79,7 +79,8 @@ impl Signex {
                 let mut common = self.primitive_common(board, target, lock)?;
                 common.locked_count = mixed_lock(vias.iter().map(|v| v.locked));
                 let rules = self.via_panel_rules(path, board);
-                let mut facts = via_facts(board, common, &vias, rules.as_ref(), i18n);
+                let plating = self.board_via_plating(path, board);
+                let mut facts = via_facts(board, common, &vias, rules.as_ref(), plating, i18n);
                 // The shown layer is the panel's state (mockup row 96).
                 let panel = &self.interaction_state.pcb_primitive;
                 facts.view_layer = panel
@@ -370,12 +371,14 @@ pub(super) fn track_facts(
 }
 
 /// `rules`: the board's design rules, when they compile, for the minimum
-/// drill the check holds the vias to (#2735).
+/// drill the check holds the vias to (#2735). `plating`: the board's via
+/// plating in mm, for the finished hole (#2587).
 pub(super) fn via_facts(
     board: &PcbBoard,
     common: PrimitiveCommon,
     vias: &[&Via],
     rules: Option<&signex_drc::DrcRules>,
+    plating: f64,
     i18n: &I18n,
 ) -> ViaFacts {
     let origin = board.options.origin;
@@ -431,7 +434,7 @@ pub(super) fn via_facts(
         reaches: (true, true),
         view_layer: None,
     };
-    stack_facts::fill_via_type_facts(&mut facts, board, &stack, vias, rules, i18n);
+    stack_facts::fill_via_type_facts(&mut facts, board, &stack, vias, rules, plating, i18n);
     facts
 }
 

@@ -242,6 +242,15 @@ impl LayerStack {
     pub fn shown_finish(&self) -> BoardFinish {
         self.finish.clone().unwrap_or_default()
     }
+
+    /// The via plating thickness the stack sets, mm (#2587); `None` when
+    /// it sets none or a number a hole cannot use.
+    pub fn plating_mm(&self) -> Option<f64> {
+        self.finish
+            .as_ref()
+            .and_then(|f| f.plating_mm)
+            .filter(|mm| is_usable_plating(*mm))
+    }
 }
 
 /// Whether two rows mirrored about the centre line match.
@@ -460,6 +469,17 @@ impl Default for SilkscreenFinish {
 pub struct BoardFinish {
     #[serde(default)]
     pub surface: SurfaceFinish,
+    /// The copper plated onto a drilled via hole's wall, mm (#2587): the
+    /// finished hole is the drill less twice this. `None` until set; the
+    /// board then takes the fab profile's, else the default. Saved as
+    /// `plating_thickness`, under `snxpcb/1.15`; ahead of the tables below,
+    /// as a TOML value must be.
+    #[serde(
+        default,
+        rename = "plating_thickness",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub plating_mm: Option<f64>,
     #[serde(default)]
     pub mask: MaskFinish,
     #[serde(default)]
@@ -467,11 +487,17 @@ pub struct BoardFinish {
 }
 
 impl BoardFinish {
-    /// Every number is finite and not negative.
+    /// Every number is finite and not negative; a plating thickness is
+    /// positive.
     pub fn numbers_valid(&self) -> bool {
         let mm = self.mask.over_laminate_mm;
-        mm.is_finite() && mm >= 0.0
+        mm.is_finite() && mm >= 0.0 && self.plating_mm.is_none_or(is_usable_plating)
     }
+}
+
+/// A plating thickness a finished hole can use: finite and positive.
+pub fn is_usable_plating(mm: f64) -> bool {
+    mm.is_finite() && mm > 0.0
 }
 
 // ---------------------------------------------------------------------------

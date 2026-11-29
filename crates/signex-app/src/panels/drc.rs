@@ -50,6 +50,9 @@ pub struct DrcPanel {
     pub running: bool,
     /// A report exists for this board.
     pub ran: bool,
+    /// When that report's check finished, local time as the status bar
+    /// shows it (#2583); `None` before the first run.
+    pub last_run: Option<String>,
     /// The board changed after that report.
     pub stale: bool,
     /// The minimum clearance in mm, when the board set none and the default

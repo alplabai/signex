@@ -174,6 +174,8 @@ mod unknown_value_type_tests;
 #[cfg(test)]
 mod version_tests;
 #[cfg(test)]
+mod via_plating_tests;
+#[cfg(test)]
 mod wire_color_tests;
 #[cfg(test)]
 mod zone_blanket_tests;
