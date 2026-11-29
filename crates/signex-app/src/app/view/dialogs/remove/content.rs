@@ -189,7 +189,12 @@ impl Signex {
             cards.push(RemoveCard {
                 choice: RemoveChoice::DeleteFile,
                 title: ids::DIALOG_REMOVE_DELETE,
-                description: t!(i18n, description),
+                // Delete moves to the bin, named as the platform does (#2652).
+                description: t!(
+                    i18n,
+                    description,
+                    "bin" => signex_i18n::Translatable::new(crate::io_ports::bin_name())
+                ),
                 warning: blockers.own_parent.is_some().then(|| {
                     t!(
                         i18n,

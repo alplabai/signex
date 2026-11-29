@@ -10,6 +10,7 @@
 
 pub mod cache;
 pub mod prune;
+pub mod refresh;
 pub mod snapshot;
 mod tile;
 
@@ -18,9 +19,11 @@ mod prune_app_tests;
 #[cfg(test)]
 mod prune_tests;
 #[cfg(test)]
+mod refresh_tests;
+#[cfg(test)]
 pub(crate) mod tests;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -124,6 +127,9 @@ pub enum ThumbnailSlot {
 #[derive(Debug, Clone, Default)]
 pub struct ProjectThumbnails {
     by_project: HashMap<PathBuf, Arc<Thumbnail>>,
+    /// The projects whose render a save this session made: newer than any
+    /// the start-up refresh read from disk (#2590).
+    saved: HashSet<PathBuf>,
 }
 
 impl ProjectThumbnails {
@@ -144,9 +150,22 @@ impl ProjectThumbnails {
         self.by_project.get(project)
     }
 
-    /// Keep `thumbnail` as the render of `project`, replacing an older one.
+    /// Keep `thumbnail`, made by a save, as the render of `project`,
+    /// replacing an older one.
     pub fn insert(&mut self, project: PathBuf, thumbnail: Arc<Thumbnail>) {
+        self.saved.insert(project.clone());
         self.by_project.insert(project, thumbnail);
+    }
+
+    /// Keep a render the start-up refresh drew from disk (#2590): it replaces
+    /// a cached one, but never one a save this session made. Returns whether
+    /// it was kept.
+    pub fn insert_refreshed(&mut self, project: PathBuf, thumbnail: Arc<Thumbnail>) -> bool {
+        if self.saved.contains(&project) {
+            return false;
+        }
+        self.by_project.insert(project, thumbnail);
+        true
     }
 
     /// Keep a render read from the cache, unless a save this session already
@@ -164,6 +183,9 @@ impl ProjectThumbnails {
     pub fn rekey(&mut self, from: &Path, to: PathBuf) {
         if from == to {
             return;
+        }
+        if self.saved.remove(from) {
+            self.saved.insert(to.clone());
         }
         if let Some(thumbnail) = self.by_project.remove(from) {
             self.by_project.insert(to, thumbnail);
@@ -215,6 +237,9 @@ pub enum ProjectThumbnailMsg {
     /// A prune of the cache finished (#2694); `Err` is a folder that could
     /// not be listed or a worker that died.
     Pruned(Result<prune::PrunedThumbnails, String>),
+    /// The start-up refresh of stale and missing previews finished (#2590);
+    /// `Err` is a worker that died.
+    Refreshed(Result<refresh::RefreshedThumbnails, String>),
 }
 
 fn message(msg: ProjectThumbnailMsg) -> Message {
@@ -261,8 +286,66 @@ impl Signex {
                 )
             }
             ProjectThumbnailMsg::Pruned(result) => self.finish_thumbnail_prune(result),
+            ProjectThumbnailMsg::Refreshed(result) => self.finish_thumbnail_refresh(result),
         }
         Task::none()
+    }
+
+    /// Keep the previews the start-up refresh drew, except where a save this
+    /// session made a newer one, and report the projects it could not draw.
+    fn finish_thumbnail_refresh(&mut self, result: Result<refresh::RefreshedThumbnails, String>) {
+        let refreshed = match result {
+            Ok(refreshed) => refreshed,
+            Err(reason) => return self.warn_thumbnail_read_failed(reason),
+        };
+        for (project, thumbnail) in refreshed.drawn {
+            self.ui_state
+                .project_thumbnails
+                .insert_refreshed(project, thumbnail);
+        }
+        for (project, reason) in refreshed.failed {
+            crate::diagnostics::log_warning(
+                t!(
+                    self.ui_state.i18n,
+                    ids::START_THUMBNAIL_REFRESH_FAILED,
+                    "project" => project.display().to_string(),
+                    "reason" => reason
+                )
+                .into_string(),
+            );
+        }
+    }
+
+    /// The recent projects, then the pinned ones not among them: the
+    /// projects the Start screen draws a tile for.
+    fn listed_projects(&self) -> Vec<PathBuf> {
+        let mut projects: Vec<PathBuf> = self.ui_state.recent_projects.entries().to_vec();
+        for pinned in self.ui_state.pinned_projects.entries() {
+            if !projects.contains(pinned) {
+                projects.push(pinned.clone());
+            }
+        }
+        projects
+    }
+
+    /// Redraw, on a blocking worker, the previews of the recent and pinned
+    /// projects whose board or root sheet changed after their cached render,
+    /// or that have none (#2590); the answer comes back as
+    /// [`ProjectThumbnailMsg::Refreshed`]. Boot runs it once.
+    pub fn refresh_project_thumbnails(&self) -> Task<Message> {
+        let projects = self.listed_projects();
+        if projects.is_empty() {
+            return Task::none();
+        }
+        Task::perform(
+            crate::app::path_op_jobs::run_blocking(move || {
+                match crate::config_root::config_root() {
+                    Some(root) => refresh::refresh_all(&root, &projects),
+                    None => refresh::RefreshedThumbnails::default(),
+                }
+            }),
+            |result| message(ProjectThumbnailMsg::Refreshed(result)),
+        )
     }
 
     fn warn_thumbnail_read_failed(&self, reason: String) {
@@ -276,12 +359,7 @@ impl Signex {
     /// blocking worker; the answer comes back as
     /// [`ProjectThumbnailMsg::Loaded`]. Boot runs it once.
     pub fn load_project_thumbnails(&self) -> Task<Message> {
-        let mut projects: Vec<PathBuf> = self.ui_state.recent_projects.entries().to_vec();
-        for pinned in self.ui_state.pinned_projects.entries() {
-            if !projects.contains(pinned) {
-                projects.push(pinned.clone());
-            }
-        }
+        let projects = self.listed_projects();
         if projects.is_empty() {
             return Task::none();
         }

@@ -1443,7 +1443,10 @@ is not offered and the dialog says why.
 and choose **Remove from Project**. Pick a card, then press the button:
 **Exclude** keeps the file on disk (and in Git, when the project folder is a
 repository) and only takes it off the project's list; **Delete file** also
-deletes it from disk for good. Exclude is selected when the dialog opens;
+moves it to the Recycle Bin (Windows) or the Trash (macOS, Linux), and
+Messages says where it went. Signex never deletes a file permanently: where
+there is no bin (a network share) or the move fails, Delete refuses and the
+file stays. Exclude is selected when the dialog opens;
 `Enter` does nothing here, only the button acts. A choice that does not apply (the file
 is placed by another sheet, it is a shared library, or it is not a page of the
 project) is not shown, and a note says why.
