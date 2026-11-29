@@ -398,6 +398,8 @@ fn grid_element<'a>(
         tokens,
         &signex_i18n::I18n::en_us(),
         false,
+        // Unbounded room: the columns never scroll sideways here.
+        f32::INFINITY,
     )
 }
 
