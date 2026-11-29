@@ -94,7 +94,7 @@ One iced-free application core, `AppCore`, is the application layer over the eng
 
 The core knows no shell. Every front end, script, agent, service and test drives it through the driving port. The core returns effects as data, and the caller's host performs them: storage, version control, network. The caller passes the time and new ids (`IdSource`) as command arguments. Which shells ship is a product decision, not an architecture one. The image follows the reader's operating-system light or dark setting.
 
-![The application core in a hexagon: driving adapters call execute, query and complete; the core hands effects to the host](app-core-hexagon.svg)
+![The application core in a hexagon: driving adapters call execute, complete and query; the core returns effects and the caller's host performs them](app-core-hexagon.svg)
 
 **C4 level 1, system context.** Who uses Signex and which outside systems it talks to.
 
