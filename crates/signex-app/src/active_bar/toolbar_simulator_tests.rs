@@ -13,7 +13,7 @@ use signex_types::corner::CornerMode;
 use signex_types::theme::{ThemeId, theme_tokens};
 
 use super::bar::{GROUP_COMMANDS, test_items};
-use super::{ActiveBarAction, ActiveBarMsg, view_bar};
+use super::{ActiveBarAction, ActiveBarMsg, ActiveBarSize, view_bar};
 use crate::app::{Message, Signex, TabInfo, TabKind, Tool};
 use crate::keymap::AppCommandId;
 use crate::widget_ids::{ChromeSurface, command_widget_id};
@@ -77,6 +77,7 @@ fn a_bar_button_found_by_its_id_arms_its_tool() {
         false,
         false,
         &i18n,
+        ActiveBarSize::Small,
     );
     let mut ui: Simulator<'_, ActiveBarMsg> = Simulator::new(bar);
 
@@ -124,6 +125,7 @@ fn the_id_wrappers_leave_each_button_where_the_slot_maths_puts_it() {
             false,
             false,
             &i18n,
+            ActiveBarSize::Small,
         )
     };
     let window = iced::Size::new(2000.0, 200.0);
