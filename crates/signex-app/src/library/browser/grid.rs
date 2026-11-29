@@ -55,6 +55,7 @@ pub(super) fn view_grid<'a>(
     tokens: &'a ThemeTokens,
     i18n: &I18n,
     read_only: bool,
+    room: f32,
 ) -> Element<'a, LibraryMessage> {
     let GridCaches {
         dangling,
@@ -553,12 +554,31 @@ pub(super) fn view_grid<'a>(
             },
         ),
     );
-    container(scroller)
+    let card = container(scroller)
         .padding([0, 0])
+        .height(Length::Fill)
+        .style(crate::styles::modal_card(tokens));
+    // The columns keep their width (#2701): a grid with less `room` than
+    // they take scrolls sideways instead of squeezing them.
+    let natural = columns_width(&slots, thumbs.is_some());
+    if natural <= room {
+        return card.width(Length::Fill).boxed();
+    }
+    scrollable(card.width(Length::Fixed(natural)))
+        .direction(iced::widget::scrollable::Direction::Horizontal(
+            crate::styles::thin_scrollbar(),
+        ))
+        .style(crate::styles::scrollbar_style(tokens))
         .width(Length::Fill)
         .height(Length::Fill)
-        .style(crate::styles::modal_card(tokens))
         .boxed()
+}
+
+/// Width the grid's columns take side by side: every slot, the tile column
+/// of thumbnail rows, and the row insets at both ends.
+pub(super) fn columns_width(slots: &[Slot<'_>], thumbs: bool) -> f32 {
+    let tile = if thumbs { TILE_SLOT_W } else { 0.0 };
+    slots.iter().map(Slot::width).sum::<f32>() + tile + 2.0 * SP.s
 }
 
 /// `content` with `tip` shown under it on hover, in the context-menu card.

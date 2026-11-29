@@ -614,4 +614,7 @@ define_ids! {
     LIBRARY_STEP_TOO_LARGE = "library-step-too-large";
     LIBRARY_STEP_UNREADABLE = "library-step-unreadable";
     LIBRARY_STEP_FOOTPRINT_GONE = "library-step-footprint-gone";
+    // library-browser-narrow
+    LIBRARY_BROWSER_PREVIEW_SHOW = "library-browser-preview-show";
+    LIBRARY_BROWSER_PREVIEW_HIDE = "library-browser-preview-hide";
 }
