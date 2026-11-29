@@ -164,3 +164,21 @@ fn every_caller_shares_one_bounded_compiler() {
     assert_eq!(shared, NoteCompiler::shared(), "one count for every caller");
     assert!(compile_note(&input("*fine*")).drawing.is_some());
 }
+
+/// #3080: a compile that panics is an error at once, not a compile stopped
+/// at its limit, and its slot frees.
+#[test]
+fn a_panicking_note_compile_is_an_error_not_a_stopped_compile() {
+    let compiler = NoteCompiler::new(Duration::from_secs(30), 1);
+    let started = Instant::now();
+    let compiled = compiler.compile_with(|| panic!("probe panic"));
+    assert!(
+        started.elapsed() < Duration::from_secs(20),
+        "not waited out"
+    );
+    assert!(compiled.drawing.is_none());
+    assert_eq!(compiled.unfinished, None, "it ran to its end");
+    let error = compiled.first_error().expect("an error");
+    assert_eq!(error.message, super::bound::PANICKED_NOTE);
+    settle(&compiler);
+}

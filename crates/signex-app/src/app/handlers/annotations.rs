@@ -37,6 +37,9 @@ const SECONDS_PER_DAY: u64 = 86_400;
 /// What a scan reads, captured in `update`.
 pub(crate) struct ScanInputs {
     project_dir: PathBuf,
+    /// For a headless or agent run, the project folder every notebook file
+    /// read must stay inside (#3080).
+    confine: Option<PathBuf>,
     /// The design to find the referenced parts in; `None` without a sheet.
     design: Option<DesignInputs>,
 }
@@ -142,8 +145,10 @@ impl Signex {
             root,
             fold: crate::app::state::project_case::fold_of(project),
         });
+        let confined = self.headless_answers().is_some() || self.agent.serving;
         ScanInputs {
             project_dir: dir.to_path_buf(),
+            confine: confined.then(|| dir.to_path_buf()),
             design,
         }
     }
@@ -368,7 +373,7 @@ pub(crate) fn today() -> IsoDate {
 /// Read every notebook file of the project and find the design's parts.
 /// Blocking: runs on a worker.
 pub(crate) fn scan_notebooks(inputs: &ScanInputs) -> Result<NotebookScan, String> {
-    let (scan, texts) = read_notebook_texts(&inputs.project_dir)?;
+    let (scan, texts) = read_notebook_texts(&inputs.project_dir, inputs.confine.as_deref())?;
     let set = inputs.design.as_ref().map(assemble_design);
     let parts = inputs
         .design
@@ -397,14 +402,23 @@ pub(crate) fn scan_notebooks(inputs: &ScanInputs) -> Result<NotebookScan, String
 /// Read every `.snxnbk` file under the project's `notebook/` folder, its
 /// chapter subfolders included (mockup row 195: one notebook that includes
 /// chapter files), sorted by path. No parts are looked up. Blocking: runs
-/// on a worker, for the panel and for `list_annotations`.
-pub(crate) fn read_notebook_files(project_dir: &Path) -> Result<NotebookScan, String> {
-    read_notebook_texts(project_dir).map(|(scan, _texts)| scan)
+/// on a worker, for the panel and for `list_annotations`. With `confine`
+/// (the project folder, for a headless or agent run) a file is read only
+/// when it is a regular file inside it, reached through no link out of it,
+/// and no larger than the headless cap (#3080).
+pub(crate) fn read_notebook_files(
+    project_dir: &Path,
+    confine: Option<&Path>,
+) -> Result<NotebookScan, String> {
+    read_notebook_texts(project_dir, confine).map(|(scan, _texts)| scan)
 }
 
 /// [`read_notebook_files`] and the text of each file, `None` where it
 /// could not be read.
-fn read_notebook_texts(project_dir: &Path) -> Result<(NotebookScan, Vec<Option<String>>), String> {
+fn read_notebook_texts(
+    project_dir: &Path,
+    confine: Option<&Path>,
+) -> Result<(NotebookScan, Vec<Option<String>>), String> {
     let folder = project_dir.join(NOTEBOOK_DIR);
     let entries = match std::fs::read_dir(&folder) {
         Ok(entries) => entries,
@@ -451,7 +465,7 @@ fn read_notebook_texts(project_dir: &Path) -> Result<(NotebookScan, Vec<Option<S
     paths.sort();
     let (files, texts): (Vec<NotebookFile>, Vec<Option<String>>) = paths
         .into_iter()
-        .map(|path| read_notebook(&folder, path))
+        .map(|path| read_notebook(&folder, path, confine))
         .unzip();
     let scan = NotebookScan {
         folder_found: true,
@@ -462,7 +476,11 @@ fn read_notebook_texts(project_dir: &Path) -> Result<(NotebookScan, Vec<Option<S
     Ok((scan, texts))
 }
 
-fn read_notebook(folder: &Path, path: PathBuf) -> (NotebookFile, Option<String>) {
+fn read_notebook(
+    folder: &Path,
+    path: PathBuf,
+    confine: Option<&Path>,
+) -> (NotebookFile, Option<String>) {
     let inside: Vec<String> = path
         .strip_prefix(folder)
         .unwrap_or(&path)
@@ -470,7 +488,7 @@ fn read_notebook(folder: &Path, path: PathBuf) -> (NotebookFile, Option<String>)
         .map(|part| part.as_os_str().to_string_lossy().into_owned())
         .collect();
     let label = format!("{NOTEBOOK_DIR}/{}", inside.join("/"));
-    let text = std::fs::read(&path)
+    let text = crate::app::notebook_project::read_notebook_file(confine, &path)
         .map_err(|e| FileReadError::Io(e.to_string()))
         .and_then(|bytes| String::from_utf8(bytes).map_err(|_| FileReadError::NotUtf8));
     let (annotations, problems, read_error, text) = match text {
@@ -1108,7 +1126,7 @@ mod tests {
         std::fs::write(folder.join("chapters/power.snxnbk"), chapter).unwrap();
         std::fs::write(folder.join("chapters/deep/x.snxnbk"), "Plain.\n").unwrap();
         std::fs::write(folder.join("chapters/scope.csv"), "t,v\n").unwrap();
-        let scan = read_notebook_files(dir.path()).expect("read");
+        let scan = read_notebook_files(dir.path(), None).expect("read");
         assert!(scan.folder_found);
         let labels: Vec<&str> = scan.files.iter().map(|f| f.label.as_str()).collect();
         assert_eq!(
@@ -1135,7 +1153,7 @@ mod tests {
         let decision = "#decision(id: \"DEC-001\", target: component(\"R7\"))[A]\n";
         std::fs::write(folder.join("design.snxnbk"), decision).unwrap();
         std::fs::write(folder.join("generated/design-report.snxnbk"), decision).unwrap();
-        let scan = read_notebook_files(dir.path()).expect("read");
+        let scan = read_notebook_files(dir.path(), None).expect("read");
         let labels: Vec<&str> = scan.files.iter().map(|f| f.label.as_str()).collect();
         assert_eq!(labels, ["notebook/design.snxnbk"]);
     }
@@ -1143,8 +1161,32 @@ mod tests {
     #[test]
     fn a_project_without_a_notebook_folder_reads_as_none() {
         let dir = tempfile::tempdir().unwrap();
-        let scan = read_notebook_files(dir.path()).expect("read");
+        let scan = read_notebook_files(dir.path(), None).expect("read");
         assert!(!scan.folder_found);
         assert!(scan.files.is_empty());
+    }
+
+    /// #3080: a headless read does not follow a notebook file linked to a
+    /// file outside the project; the file is listed as unreadable.
+    #[cfg(unix)]
+    #[test]
+    fn a_confined_read_does_not_follow_a_link_out_of_the_project() {
+        let dir = tempfile::tempdir().unwrap();
+        let outside = tempfile::tempdir().unwrap();
+        let secret = outside.path().join("secret.snxnbk");
+        std::fs::write(&secret, "#note(id: \"NOTE-009\")[outside]\n").unwrap();
+        let folder = dir.path().join(NOTEBOOK_DIR);
+        std::fs::create_dir_all(&folder).unwrap();
+        std::os::unix::fs::symlink(&secret, folder.join("x.snxnbk")).unwrap();
+        let scan = read_notebook_files(dir.path(), Some(dir.path())).expect("read");
+        assert_eq!(scan.files.len(), 1);
+        assert!(scan.files[0].annotations.is_empty(), "nothing read");
+        assert!(scan.files[0].read_error.is_some(), "said why");
+        let person = read_notebook_files(dir.path(), None).expect("read");
+        assert_eq!(
+            person.files[0].annotations.len(),
+            1,
+            "a person's read follows it"
+        );
     }
 }

@@ -398,3 +398,26 @@ fn notebook_view_picks_the_view_and_the_panel_and_answers_with_them() {
     let refused = run(&mut app, "notebook_view", &["view=wide"]);
     assert!(matches!(refused, CommandOutcome::Disabled { .. }));
 }
+
+/// #3080: an agent's `notebook_compile` does not read a chapter linked out
+/// of the project; a person's compile still follows it.
+#[cfg(unix)]
+#[test]
+fn an_agents_notebook_compile_does_not_read_a_chapter_linked_out_of_the_project() {
+    let dir = tempfile::tempdir().unwrap();
+    let outside = tempfile::tempdir().unwrap();
+    let secret = outside.path().join("k.snxnbk");
+    std::fs::write(&secret, "= Outside secret\n").unwrap();
+    let path = notebook_file(dir.path());
+    std::fs::create_dir_all(path.parent().unwrap().join("chapters")).unwrap();
+    let text = format!("{NOTEBOOK}\n#include \"chapters/k.snxnbk\"\n");
+    std::fs::write(&path, text).unwrap();
+    let chapter = path.parent().unwrap().join("chapters/k.snxnbk");
+    std::os::unix::fs::symlink(&secret, chapter).unwrap();
+    let (mut app, _id) = app_in(dir.path());
+    let person = answer(&mut app, "notebook_compile", &[]);
+    assert!(person.to_string().contains("Outside secret"), "{person}");
+    app.agent.serving = true;
+    let agent = answer(&mut app, "notebook_compile", &[]);
+    assert!(!agent.to_string().contains("Outside secret"), "{agent}");
+}

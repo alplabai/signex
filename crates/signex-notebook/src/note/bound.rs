@@ -24,6 +24,9 @@ pub const NOTE_COMPILE_TIME_LIMIT: Duration = Duration::from_secs(20);
 /// holder is past it.
 pub const MAX_RUNNING_NOTE_COMPILES: usize = 2;
 
+/// What a note compile that panicked reports (#3080).
+pub(crate) const PANICKED_NOTE: &str = "the note compiler failed with an internal error";
+
 /// Compiles notes within a time limit. Clones share one set of slots.
 #[derive(Debug, Clone)]
 pub struct NoteCompiler {
@@ -136,6 +139,8 @@ impl NoteCompiler {
                     self.limit.as_secs_f64()
                 ),
             ),
+            // A panic ran to its end: an error, not an unfinished compile.
+            Bounded::Panicked => super::failed(PANICKED_NOTE.to_string()),
         }
     }
 }
