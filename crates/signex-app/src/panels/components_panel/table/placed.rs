@@ -7,6 +7,7 @@
 //! after each update), never per frame and never for every row. Sheets not
 //! loaded are not read: the index covers what is open (docs/DECISIONS.md).
 
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use signex_types::designator::compare_references;
@@ -76,7 +77,9 @@ impl PlacedCache {
 
 /// The symbols of `sheets` placed from the row `row_id` of the library
 /// `library_id`, grouped by sheet in path order; a sheet with none is left
-/// out. The reverse of `Symbol::row_id`.
+/// out. The reverse of `Symbol::row_id`. A reference is listed once per
+/// sheet, and it is the symbol's stored one: a child sheet placed twice is
+/// one entry, not one per placement (docs/DECISIONS.md, #3283).
 pub(crate) fn placed_parts(
     sheets: &[LoadedSheet<'_>],
     library_id: Uuid,
@@ -85,11 +88,15 @@ pub(crate) fn placed_parts(
     let mut out: Vec<PlacedSheet> = sheets
         .iter()
         .filter_map(|loaded| {
+            // A multi-unit part is one Symbol per unit under one
+            // reference: it lists and counts once, at its first unit.
+            let mut seen = HashSet::new();
             let mut parts: Vec<PlacedRef> = loaded
                 .sheet
                 .symbols
                 .iter()
                 .filter(|s| s.row_id == Some(row_id) && s.library_id == Some(library_id))
+                .filter(|s| seen.insert(s.reference.as_str()))
                 .map(|s| PlacedRef {
                     symbol: s.uuid,
                     reference: s.reference.clone(),

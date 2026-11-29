@@ -72,6 +72,32 @@ fn the_index_groups_the_rows_symbols_by_sheet_in_reference_order() {
 }
 
 #[test]
+fn a_multi_unit_part_is_listed_and_counted_once_per_sheet() {
+    let (lib, row) = (Uuid::from_u128(1), Uuid::from_u128(2));
+    let mut unit_b = symbol(11, "U1", lib, Some(row));
+    unit_b.unit = 2;
+    let a = sheet_of(vec![
+        symbol(10, "U1", lib, Some(row)),
+        unit_b,
+        symbol(12, "U2", lib, Some(row)),
+    ]);
+    let b = sheet_of(vec![symbol(20, "U1", lib, Some(row))]);
+    let (pa, pb) = (PathBuf::from("a.snxsch"), PathBuf::from("b.snxsch"));
+    let sheets = [loaded(&pa, 1, &a), loaded(&pb, 1, &b)];
+
+    let found = placed_parts(&sheets, lib, row);
+
+    let refs: Vec<Vec<&str>> = found
+        .iter()
+        .map(|s| s.parts.iter().map(|p| p.reference.as_str()).collect())
+        .collect();
+    assert_eq!(refs, [vec!["U1", "U2"], vec!["U1"]], "U1's two units are one");
+    assert_eq!(found[0].parts[0].symbol, Uuid::from_u128(10), "its first unit");
+    let total: usize = found.iter().map(|s| s.parts.len()).sum();
+    assert_eq!(total, 3, "U1 and U2 on a, U1 on b");
+}
+
+#[test]
 fn the_index_is_rebuilt_only_for_a_new_selection_or_a_changed_sheet() {
     let mut state = parts();
     let key = key_of(&state, "R1");
