@@ -307,8 +307,10 @@ theme (Graphite Light or Graphite Dark), the UI font, the interface scale,
 **Selected option** (how every selected chip, row, tab and cell looks, in
 both themes: Neutral, the default, a neutral fill a step stronger than the
 selection, or Accent, the solid accent with white text; in the dark theme it
-also sets the picked option of an Off / On / Mono style switch), the grid
-style of the schematic and of the symbol editor (dots, lines or
+also sets the picked option of an Off / On / Mono style switch), **Active bar
+size** (Small, the default, Medium or Large: the floating Active Bar's
+buttons, icons and menus in every editor grow with the interface type scale),
+the grid style of the schematic and of the symbol editor (dots, lines or
 small crosses, shown side by side in the grid preview), the symbol editor's
 default grid, pin selection, the GPU render and anti-aliasing, the mouse
 wheel (Zoom or Scroll), two-finger scroll panning and zoom speed. A setting

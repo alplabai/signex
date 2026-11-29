@@ -32,11 +32,12 @@ const SP: crate::styles::Spacing = crate::styles::Spacing::DEFAULT;
 /// Footprint primitive's `body_3d` and `step_attachment` slots and the
 /// view tree for them is reused via the Component Editor surface.
 /// Pure pad-layout standalone editing is what `.snxfpt` needs first.
-/// `mirror_card` is the editor's open Mirror card (mockup row 191).
+/// `mirror_card` is the editor's open Mirror card (mockup row 191). The
+/// chrome under the Active Bar starts below a bar drawn at `bar_size`.
 pub fn view_footprint<'a>(
     editor: &'a FootprintDocument,
     tokens: &'a ThemeTokens,
-    _theme_id: signex_types::theme::ThemeId,
+    bar_size: crate::active_bar::ActiveBarSize,
     i18n: &signex_i18n::I18n,
     show_layer_strip: bool,
     ui_family: &str,
@@ -70,7 +71,7 @@ pub fn view_footprint<'a>(
     let trailing = super::sketch_info_bar::editor_bar_items(editor, tokens, i18n);
     let chrome = move || {
         let bar = pads_active_bar::mode_switcher_bar(editor, tokens, i18n, trailing);
-        super::dof_chip::chrome_row(editor, tokens, i18n, bar)
+        super::dof_chip::chrome_row(editor, tokens, i18n, bar, bar_size)
     };
     // v0.18.11.1 — canvas-overlay multi-footprint tab strip removed.
     // The Footprint Library left-dock panel (v0.18.8) renders the
@@ -102,11 +103,11 @@ pub fn view_footprint<'a>(
             // bake preview card and its legend, so they stay in sight.
             .push(
                 crate::library::editor::footprint::parameters_table::view::overlay(
-                    editor, tokens, i18n,
+                    editor, tokens, i18n, bar_size,
                 ),
             )
             .push(super::sketch_exit::footprint_overlay(editor, tokens, i18n))
-            .push(super::bake_legend::overlay(editor, tokens, i18n))
+            .push(super::bake_legend::overlay(editor, tokens, i18n, bar_size))
             .push(chrome())
             // The constraint / pattern menu at the right-click (mockup row 188).
             .push(
@@ -131,7 +132,7 @@ pub fn view_footprint<'a>(
         // No chips in 3D: the editor bar alone, with no sketch items.
         EditorMode::View3d => stack
             .push(pads_active_bar::mode_switcher_overlay(
-                editor, tokens, i18n, None,
+                editor, tokens, i18n, None, bar_size,
             ))
             .boxed(),
     };

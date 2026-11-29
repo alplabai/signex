@@ -2,7 +2,8 @@
 //!
 //! The renderer, the slot-offset maths and the app's hit-test all read the
 //! same [`Metrics`], so a drawn button and its hit rect cannot drift apart.
-//! Graphite uses 30 px buttons with 3 px padding and a 1 px gap.
+//! Graphite uses 30 px buttons with 3 px padding and a 1 px gap; the app's
+//! Active bar size preference draws it [`Metrics::scaled`].
 
 /// Layout numbers of one Active Bar variant.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -38,5 +39,43 @@ impl Metrics {
     /// Height of the whole bar: one button row plus the padding.
     pub fn bar_height(&self) -> f32 {
         self.btn + 2.0 * self.padding
+    }
+
+    /// These metrics with every length times `factor`, rounded to whole
+    /// pixels so icons stay sharp. The separator keeps its hairline width.
+    /// A factor of 1 returns the metrics unchanged.
+    pub fn scaled(self, factor: f32) -> Self {
+        let px = |v: f32| (v * factor).round();
+        Self {
+            btn: px(self.btn),
+            sep_w: self.sep_w,
+            padding: px(self.padding),
+            spacing: px(self.spacing),
+            icon: px(self.icon),
+            chevron: px(self.chevron),
+            sep_h: px(self.sep_h),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Metrics;
+
+    #[test]
+    fn a_factor_of_one_keeps_the_graphite_metrics() {
+        assert_eq!(Metrics::GRAPHITE.scaled(1.0), Metrics::GRAPHITE);
+    }
+
+    #[test]
+    fn a_larger_factor_grows_every_length_but_the_separator_width() {
+        let (small, large) = (Metrics::GRAPHITE, Metrics::GRAPHITE.scaled(1.5));
+        assert_eq!(large.btn, 45.0);
+        assert_eq!(large.icon, 24.0);
+        assert!(large.padding > small.padding);
+        assert!(large.chevron > small.chevron);
+        assert!(large.sep_h > small.sep_h);
+        assert_eq!(large.sep_w, small.sep_w);
+        assert!(large.bar_height() > small.bar_height());
     }
 }

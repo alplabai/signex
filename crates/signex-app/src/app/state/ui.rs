@@ -265,6 +265,10 @@ pub struct UiState {
     pub selected_segment: signex_types::theme::SelectedSegmentLook,
     /// Draft mirror of [`Self::selected_segment`] for the Preferences dialog.
     pub preferences_draft_selected_segment: signex_types::theme::SelectedSegmentLook,
+    /// How large every editor's Active Bar and its flyouts draw (#2710).
+    pub active_bar_size: crate::active_bar::ActiveBarSize,
+    /// Draft mirror of [`Self::active_bar_size`] for the Preferences dialog.
+    pub preferences_draft_active_bar_size: crate::active_bar::ActiveBarSize,
     /// The locale in force: its catalog bundle and the Language list. Shared
     /// with the menus; replaced by `Signex::set_language` (#2055).
     pub i18n: std::sync::Arc<signex_i18n::I18n>,

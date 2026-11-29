@@ -157,6 +157,7 @@ pub fn board_bar<'a>(
 #[cfg(test)]
 mod tests {
     use super::editor_bar_items;
+    use crate::active_bar::ActiveBarSize;
     use crate::app::FootprintDocument;
     use crate::layout_probe::{LaidOutText, lay_out_texts};
     use crate::library::editor::footprint::pads_active_bar::mode_switcher_overlay;
@@ -167,6 +168,11 @@ mod tests {
     /// The footprint editor bar of an empty footprint in `mode`, laid out in
     /// a 1400 x 900 canvas, its texts without Fluent's isolation marks.
     fn bar_texts(mode: EditorMode) -> Vec<LaidOutText> {
+        sized_bar_texts(mode, ActiveBarSize::Small)
+    }
+
+    /// [`bar_texts`] under an Active Bar drawn at `size`.
+    fn sized_bar_texts(mode: EditorMode, size: ActiveBarSize) -> Vec<LaidOutText> {
         let path = std::path::PathBuf::from("bar.snxfpt");
         let file =
             signex_library::FootprintFile::from_footprint(signex_library::Footprint::empty("bar"));
@@ -176,7 +182,7 @@ mod tests {
         let i18n = signex_i18n::I18n::en_us();
         let trailing = editor_bar_items(&editor, &tokens, &i18n);
         lay_out_texts(
-            mode_switcher_overlay(&editor, &tokens, &i18n, trailing),
+            mode_switcher_overlay(&editor, &tokens, &i18n, trailing, size),
             iced::Size::new(1400.0, 900.0),
         )
         .into_iter()
@@ -217,6 +223,29 @@ mod tests {
                     t.bounds.x > 700.0,
                     "{mode:?}: {t:?} is not on the right half"
                 );
+            }
+        }
+    }
+
+    /// #2710: the editor bar stays under the Active Bar's band at every
+    /// Active bar size, and above the parameters table card, which moves
+    /// down with it.
+    #[test]
+    fn the_bar_sits_under_the_band_of_every_active_bar_size() {
+        use crate::library::editor::footprint::parameters_table::view::top_clearance;
+        for size in ActiveBarSize::ALL {
+            let band = crate::active_bar::bar_top_margin()
+                + crate::active_bar::bar_height_for(&size.metrics());
+            for mode in [EditorMode::Normal, EditorMode::Sketch, EditorMode::View3d] {
+                let texts = sized_bar_texts(mode, size);
+                assert!(!texts.is_empty(), "{size:?} {mode:?}");
+                for t in &texts {
+                    assert!(t.bounds.y >= band, "{size:?} {mode:?}: {t:?}");
+                    assert!(
+                        t.bounds.y + t.bounds.height <= top_clearance(size),
+                        "{size:?} {mode:?}: {t:?} reaches the table"
+                    );
+                }
             }
         }
     }

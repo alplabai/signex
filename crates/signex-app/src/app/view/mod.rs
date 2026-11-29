@@ -557,6 +557,7 @@ impl Signex {
                 overlays::read_only_badge::read_only_badge(
                     &self.document_view.panel_ctx.tokens,
                     &self.ui_state.i18n,
+                    self.ui_state.active_bar_size,
                 )
             } else {
                 iced::widget::Space::new().boxed()
@@ -767,6 +768,8 @@ mod active_bar_dismiss_tests;
 mod canvas_wheel_tests;
 #[cfg(test)]
 mod dock_layout_tests;
+#[cfg(test)]
+mod editor_bar_size_tests;
 #[cfg(test)]
 mod editor_bar_wheel_tests;
 #[cfg(test)]

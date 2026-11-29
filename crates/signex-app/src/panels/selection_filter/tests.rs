@@ -586,6 +586,7 @@ fn a_preset_click_applies_it_and_selects_it_for_editing() {
             false,
             false,
             &|_| String::new(),
+            crate::active_bar::ActiveBarSize::Small,
         );
         let laid = crate::layout_probe::lay_out_texts(dropdown, WINDOW);
         let dropdown: Vec<String> = laid

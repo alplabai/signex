@@ -6,9 +6,10 @@
 use iced::{Rectangle, Size};
 use signex_types::theme::{ThemeId, theme_tokens};
 use signex_widgets::Label;
-use signex_widgets::active_bar::{Metrics, slot_offsets_within};
+use signex_widgets::active_bar::slot_offsets_within;
 
 use super::view_board_sketch;
+use crate::active_bar::ActiveBarSize;
 use crate::app::BoardSketchSession;
 use crate::layout_probe::{LaidOutText, find, lay_out_texts};
 use crate::library::editor::footprint::pads_active_bar::EDITOR_BAR_CONTROL_HEIGHT;
@@ -26,6 +27,16 @@ fn session() -> BoardSketchSession {
 /// The Active Bar of `session` in a canvas `width` wide at the window's
 /// left edge, as `footprint_active_bar_overlay` places it.
 fn active_bar_rect(session: &BoardSketchSession, theme: ThemeId, width: f32) -> Rectangle {
+    sized_active_bar_rect(session, theme, width, ActiveBarSize::Small)
+}
+
+/// [`active_bar_rect`] for a bar drawn at `size`.
+fn sized_active_bar_rect(
+    session: &BoardSketchSession,
+    theme: ThemeId,
+    width: f32,
+    size: ActiveBarSize,
+) -> Rectangle {
     let tokens = theme_tokens(theme);
     let i18n = signex_i18n::I18n::en_us();
     let items = bar::bar_items(&session.editor, theme, &tokens, &i18n);
@@ -35,9 +46,10 @@ fn active_bar_rect(session: &BoardSketchSession, theme: ThemeId, width: f32) -> 
         width,
         window_width: width,
     };
-    let left = bar::bar_left_in(&items, run.clone(), span);
-    let metrics = Metrics::GRAPHITE;
-    let (_, bar_width) = slot_offsets_within(&items, run, bar::bar_max_width(width), &metrics);
+    let metrics = size.metrics();
+    let left = bar::bar_left_in(&items, run.clone(), span, &metrics);
+    let (_, bar_width) =
+        slot_offsets_within(&items, run, bar::bar_max_width(width, &metrics), &metrics);
     Rectangle {
         x: left,
         y: crate::active_bar::bar_top_margin(),
@@ -49,10 +61,20 @@ fn active_bar_rect(session: &BoardSketchSession, theme: ThemeId, width: f32) -> 
 /// The texts of the board sketch canvas laid out `width` x 800, without
 /// Fluent's isolation marks.
 fn canvas_texts(session: &BoardSketchSession, theme: ThemeId, width: f32) -> Vec<LaidOutText> {
+    sized_canvas_texts(session, theme, width, ActiveBarSize::Small)
+}
+
+/// [`canvas_texts`] under an Active Bar drawn at `size`.
+fn sized_canvas_texts(
+    session: &BoardSketchSession,
+    theme: ThemeId,
+    width: f32,
+    size: ActiveBarSize,
+) -> Vec<LaidOutText> {
     let tokens = theme_tokens(theme);
     let i18n = signex_i18n::I18n::en_us();
     lay_out_texts(
-        view_board_sketch(&session.editor, &tokens, &i18n, None),
+        view_board_sketch(&session.editor, &tokens, &i18n, None, size),
         Size::new(width, 800.0),
     )
     .into_iter()
@@ -110,6 +132,37 @@ fn the_active_bar_covers_neither_chip_nor_the_info_bar() {
             }
         }
     }
+}
+
+/// #2710: at every Active bar size the chips and the info bar start below
+/// the bar, which grows with the size.
+#[test]
+fn every_active_bar_size_keeps_the_chips_and_the_info_bar_below_it() {
+    let session = session();
+    let pill = pill_label(&session);
+    let theme = ThemeId::GraphiteDark;
+    let width = 1600.0;
+    let mut heights = Vec::new();
+    for size in ActiveBarSize::ALL {
+        let bar = sized_active_bar_rect(&session, theme, width, size);
+        heights.push(bar.height);
+        let texts = sized_canvas_texts(&session, theme, width, size);
+        for t in [
+            find(&texts, &pill),
+            find(&texts, "Untitled"),
+            caption(&texts),
+            find(&texts, "Parameters"),
+        ] {
+            assert!(
+                !overlaps(&t.bounds, &bar) && t.bounds.y >= bar.y + bar.height,
+                "{size:?}: {t:?} is under the Active Bar {bar:?}"
+            );
+        }
+    }
+    assert!(
+        heights[0] < heights[1] && heights[1] < heights[2],
+        "{heights:?}"
+    );
 }
 
 #[test]

@@ -140,6 +140,11 @@ define_ids! {
     PREFERENCES_SELECTED_SEGMENT_NEUTRAL = "preferences-selected-segment-neutral";
     PREFERENCES_SELECTED_SEGMENT_ACCENT = "preferences-selected-segment-accent";
     PREFERENCES_SELECTED_SEGMENT_HELP = "preferences-selected-segment-help";
+    PREFERENCES_ACTIVE_BAR_SIZE_LABEL = "preferences-active-bar-size-label";
+    PREFERENCES_ACTIVE_BAR_SIZE_SMALL = "preferences-active-bar-size-small";
+    PREFERENCES_ACTIVE_BAR_SIZE_MEDIUM = "preferences-active-bar-size-medium";
+    PREFERENCES_ACTIVE_BAR_SIZE_LARGE = "preferences-active-bar-size-large";
+    PREFERENCES_ACTIVE_BAR_SIZE_HELP = "preferences-active-bar-size-help";
     PREFERENCES_APPEARANCE_TRACKPAD_PAN_SHORT_HELP = "preferences-appearance-trackpad-pan-short-help";
     PREFERENCES_APPEARANCE_REMEMBER_GEOMETRY_SHORT_HELP = "preferences-appearance-remember-geometry-short-help";
     PREFERENCES_EDITING_HEADING = "preferences-editing-heading";

@@ -33,7 +33,7 @@ impl Signex {
             return document;
         };
         let body = match view.active {
-            Some(active) => cards::view(ctx, view, active),
+            Some(active) => cards::view(ctx, view, active, self.ui_state.active_bar_size),
             None => document,
         };
         column![body, strip::view(ctx, view)]
@@ -53,6 +53,7 @@ mod tests {
     use signex_types::schematic::ChannelOccurrence;
     use signex_types::theme::{ThemeId, theme_tokens};
 
+    use crate::active_bar::ActiveBarSize;
     use crate::layout_probe::{LaidOutText, draw_pixels, lay_out_texts};
     use crate::panels::PanelContext;
     use crate::panels::compiled_design::{ChannelStripView, ChannelTabView};
@@ -113,7 +114,10 @@ mod tests {
         let metrics = signex_widgets::active_bar::Metrics::GRAPHITE;
         let bar_bottom =
             crate::active_bar::bar_top_margin() + crate::active_bar::bar_height_for(&metrics);
-        let texts = lay_out_texts(super::cards::view(&ctx, &view, 1), Size::new(1200.0, 700.0));
+        let texts = lay_out_texts(
+            super::cards::view(&ctx, &view, 1, ActiveBarSize::Small),
+            Size::new(1200.0, 700.0),
+        );
         for name in ["CH1", "CH2"] {
             let header = at(&texts, name).bounds;
             assert!(
@@ -121,6 +125,23 @@ mod tests {
                 "{name} header at y {} is under the bar, which ends at {bar_bottom}",
                 header.y
             );
+        }
+    }
+
+    /// #2710: the card headers start below the Active Bar of every size.
+    #[test]
+    fn card_headers_start_below_the_active_bar_of_every_size() {
+        let ctx = context(ThemeId::GraphiteDark);
+        let view = channels(Some(1));
+        for size in ActiveBarSize::ALL {
+            let bar_bottom = crate::active_bar::bar_top_margin()
+                + crate::active_bar::bar_height_for(&size.metrics());
+            let texts = lay_out_texts(
+                super::cards::view(&ctx, &view, 1, size),
+                Size::new(1200.0, 700.0),
+            );
+            let header = at(&texts, "CH1").bounds;
+            assert!(header.y >= bar_bottom, "{size:?}: {header:?}");
         }
     }
 
@@ -133,9 +154,12 @@ mod tests {
         let ctx = context(ThemeId::GraphiteDark);
         let window = Size::new(1200.0, 700.0);
         let shows = |view: &ChannelStripView, label: &str| {
-            lay_out_texts(super::cards::view(&ctx, view, 1), window)
-                .iter()
-                .any(|t| t.text.replace(['\u{2068}', '\u{2069}'], "") == label)
+            lay_out_texts(
+                super::cards::view(&ctx, view, 1, ActiveBarSize::Small),
+                window,
+            )
+            .iter()
+            .any(|t| t.text.replace(['\u{2068}', '\u{2069}'], "") == label)
         };
         let listed = channels(Some(1));
         assert!(shows(&listed, "CH1_R5"), "before a compile: the list");
