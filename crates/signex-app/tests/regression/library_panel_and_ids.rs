@@ -444,6 +444,54 @@ fn a_replacement_never_drops_a_library_with_unsaved_edits() {
     assert!(app.library.library_at(&strong).is_none());
 }
 
+/// #2326 slice 4a (R2c characterization): the same id clash reached through
+/// the app's own Open Library, which is the path that has to hand the mount
+/// the open rows. An installed library outranks a global copy; a dirty row
+/// in the global copy refuses the newcomer.
+#[test]
+fn open_library_refuses_to_replace_a_library_with_a_dirty_row() {
+    let tmp = TempDir::new().unwrap();
+    let (mut app, strong, weak, project_paths) =
+        two_sources(&tmp, Source::Installed, Source::Global);
+    land(&mut app, &weak, &project_paths).expect("weak mounts first");
+    let (address, mut editor) = open_clean_row(&app, &weak);
+    editor.draft.dirty = true;
+    app.library.open_row_editor(address.clone(), editor);
+
+    settle(
+        &mut app,
+        Message::Library(LibraryMessage::OpenLibraryAt(Some(strong.clone()))),
+    );
+
+    assert!(app.library.library_at(&weak).is_some());
+    assert!(app.library.library_at(&strong).is_none());
+    assert!(app.library.row_drafts[&address].dirty, "the edit is kept");
+}
+
+/// #2326 slice 4a (R2c characterization): through Open Library, a global
+/// copy whose open row is clean is replaced and the row closes with it.
+#[test]
+fn open_library_replaces_a_library_whose_open_row_is_clean() {
+    let tmp = TempDir::new().unwrap();
+    let (mut app, strong, weak, project_paths) =
+        two_sources(&tmp, Source::Installed, Source::Global);
+    land(&mut app, &weak, &project_paths).expect("weak mounts first");
+    let (address, editor) = open_clean_row(&app, &weak);
+    app.library.open_row_editor(address.clone(), editor);
+
+    settle(
+        &mut app,
+        Message::Library(LibraryMessage::OpenLibraryAt(Some(strong.clone()))),
+    );
+
+    assert!(app.library.library_at(&weak).is_none());
+    assert!(app.library.library_at(&strong).is_some());
+    assert!(
+        !app.library.row_drafts.contains_key(&address),
+        "the clean row closed with its library"
+    );
+}
+
 /// A close under a running write only defers, so the stronger newcomer is
 /// refused and the weaker library stays mounted (neither unmounted).
 #[test]
