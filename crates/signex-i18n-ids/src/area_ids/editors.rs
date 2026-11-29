@@ -594,6 +594,8 @@ define_ids! {
     EDITORS_RENUMBER_START_INVALID = "editors-renumber-start-invalid";
     EDITORS_RENUMBER_STEP_INVALID = "editors-renumber-step-invalid";
     EDITORS_RENUMBER_PREFIX_SUFFIX = "editors-renumber-prefix-suffix";
+    EDITORS_RENUMBER_NUMBER_PLACEHOLDER = "editors-renumber-number-placeholder";
+    EDITORS_RENUMBER_AFFIX_PLACEHOLDER = "editors-renumber-affix-placeholder";
     EDITORS_RENUMBER_PROGRESS = "editors-renumber-progress";
     EDITORS_RENUMBER_NEXT = "editors-renumber-next";
     EDITORS_RENUMBER_TICKED = "editors-renumber-ticked";

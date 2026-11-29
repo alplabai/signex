@@ -1347,6 +1347,10 @@ editors-renumber-start-hint = A number, or a row letter and number for BGA, e.g.
 editors-renumber-start-invalid = Start must be a number, or a row letter and number such as A1.
 editors-renumber-step-invalid = Step must be a whole number other than 0.
 editors-renumber-prefix-suffix = Prefix / Suffix
+# The empty Start and Step fields show an example number; the empty Prefix
+# and Suffix fields say there is none.
+editors-renumber-number-placeholder = 1
+editors-renumber-affix-placeholder = none
 editors-renumber-progress = Progress
 editors-renumber-next = next
 editors-renumber-ticked = { $done } of { $total } ticked
