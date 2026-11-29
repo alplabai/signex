@@ -383,12 +383,7 @@ impl Signex {
             msg,
             FootprintEditorMsg::SketchSolved { .. } | FootprintEditorMsg::RedundancyChecked { .. }
         );
-        if !answer
-            && self
-                .interaction_state
-                .footprint_dxf_dialogs
-                .contains_key(&path)
-        {
+        if !answer && self.footprint_dxf_holds(&path) {
             return Task::none();
         }
         // The STEP model flow needs the file dialog, a read and the catalog.

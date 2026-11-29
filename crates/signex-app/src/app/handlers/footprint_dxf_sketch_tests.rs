@@ -158,6 +158,33 @@ fn cancel_drops_the_footprint_card_and_changes_nothing() {
     assert!(!editor(&app).is_dirty());
 }
 
+/// As on a board: while the card is open, Undo and Redo are off and step
+/// nothing, so the step cannot fall under the card.
+#[test]
+fn the_open_card_blocks_undo_and_redo_of_the_footprint() {
+    use crate::app::document::{DocumentKey, UndoTarget};
+    let mut app = with_dialog();
+    choose(&mut app, SketchDxfMsg::CheckRequested);
+    choose(
+        &mut app,
+        SketchDxfMsg::Confirmed(DxfImportMode::HealAndMerge),
+    );
+    let landed = entity_count(&app);
+    assert!(landed > 0);
+    assert!(editor(&app).history.can_undo(), "the import is a step");
+
+    let target = UndoTarget::Document(DocumentKey::Footprint(tab_path()));
+    assert_eq!(app.undo_availability(&target), (false, false));
+    assert!(!app.step_undo_target(&target, true));
+    assert!(!app.step_undo_target(&target, false));
+    assert_eq!(entity_count(&app), landed, "the card still shows it");
+
+    choose(&mut app, SketchDxfMsg::Dismissed);
+    assert_eq!(app.undo_availability(&target), (true, false));
+    assert!(app.step_undo_target(&target, true));
+    assert_eq!(entity_count(&app), 0);
+}
+
 #[test]
 fn the_open_card_holds_the_footprint_sketch_still() {
     let mut app = with_dialog();

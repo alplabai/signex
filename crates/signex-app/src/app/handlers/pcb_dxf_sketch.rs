@@ -184,11 +184,16 @@ impl Signex {
 
     /// The footprint tab in view while its Import DXF card is open.
     pub(crate) fn footprint_dxf_in_view(&self) -> Option<PathBuf> {
-        self.active_footprint_editor_path().filter(|path| {
-            self.interaction_state
-                .footprint_dxf_dialogs
-                .contains_key(path)
-        })
+        self.active_footprint_editor_path()
+            .filter(|path| self.footprint_dxf_holds(path))
+    }
+
+    /// Whether the footprint tab at `path` has its Import DXF card open,
+    /// which holds its sketch: no edit, undo or redo lands until it closes.
+    pub(crate) fn footprint_dxf_holds(&self, path: &Path) -> bool {
+        self.interaction_state
+            .footprint_dxf_dialogs
+            .contains_key(path)
     }
 
     /// A choice in the Import DXF card in view: the footprint tab's, else the
