@@ -140,7 +140,7 @@ pub(super) fn shot_menu<'a>(
             .height(M.menu_item)
             .padding(Padding::from([0.0, M.button_pad]))
             .align_y(Vertical::Center)
-            .into(),
+            .boxed(),
     );
     popover(items.boxed(), M.menu_pad, look)
 }
