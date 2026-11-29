@@ -9,8 +9,9 @@ use iced::{Color, Point, Rectangle};
 use super::super::{FootprintCanvas, FootprintCanvasState};
 use super::graphite::{board_look, dot_step_px, look_from_bg};
 use super::grid::{draw_grid, draw_grid_dots};
+use super::grid_marks::{GridPaint, grid_paints};
 use crate::library::editor::footprint::state::{
-    EditorMode, GridDisplay as Gd, GuideAxis, SnapOptions,
+    EditorMode, GridDef, GridDisplay as Gd, GuideAxis, SnapOptions,
 };
 use crate::pcb_canvas::{layer_style, stroke_origin_marker};
 
@@ -33,70 +34,95 @@ pub(crate) struct BackdropLook<'a> {
     /// Caner 2026-11-20).
     pub sketch: bool,
     pub snap: &'a SnapOptions,
-    /// The model point the grid steps from; `None` is (0, 0).
+    /// The Grid Manager's grids, first the highest priority; empty paints
+    /// the snap options' one grid (the Components-panel preview).
+    pub grids: &'a [GridDef],
+    /// The model point a board sketch's grids step from; `None` is (0, 0).
     pub grid_origin: Option<(f64, f64)>,
 }
 
-/// The canvas pixel the grid's lattice is laid from.
-fn grid_screen_origin(cam: &FootprintCanvasState, grid_origin: Option<(f64, f64)>) -> Point {
-    grid_origin.map_or(cam.offset, |at| cam.world_to_screen(at))
+/// The canvas pixel a grid's lattice is laid from.
+fn grid_screen_origin(cam: &FootprintCanvasState, at: (f64, f64)) -> Point {
+    if at == (0.0, 0.0) {
+        cam.offset
+    } else {
+        cam.world_to_screen(at)
+    }
 }
 
-/// Background fill + fine/coarse grid.
+/// Background fill + every grid, lowest priority first.
 pub(crate) fn draw_backdrop(
     frame: &mut canvas::Frame,
     cam: &FootprintCanvasState,
     bounds: Rectangle,
     look: BackdropLook<'_>,
 ) {
-    let origin = grid_screen_origin(cam, look.grid_origin);
+    let paints = grid_paints(look.grids, look.snap, look.grid_origin);
     if let Some(g) = look_from_bg(look.bg).or_else(|| look.sketch.then(board_look)) {
-        draw_graphite_backdrop(frame, cam, bounds, origin, g, look.snap);
+        frame.fill_rectangle(Point::ORIGIN, bounds.size(), g.bg);
+        for paint in &paints {
+            draw_graphite_grid(frame, cam, bounds, paint, g.dot);
+        }
         return;
     }
-    let grid = look.grid;
     frame.fill_rectangle(Point::ORIGIN, bounds.size(), look.bg);
+    for paint in &paints {
+        draw_plain_grid(frame, cam, bounds, paint, look.grid);
+    }
+}
 
-    let fine_step = (look.snap.grid_step_mm as f32) * cam.scale;
-    let coarse_step = fine_step * look.snap.coarse_multiplier.max(1) as f32;
-    let (fine_alpha, coarse_alpha) = (0.10, 0.30);
+/// One grid as dots on the Graphite ground, hidden when the user hides both
+/// of its grids; in its own colour when it has one.
+fn draw_graphite_grid(
+    frame: &mut canvas::Frame,
+    cam: &FootprintCanvasState,
+    bounds: Rectangle,
+    paint: &GridPaint,
+    dot: Color,
+) {
+    if matches!(paint.fine, Gd::Hidden) && matches!(paint.coarse, Gd::Hidden) {
+        return;
+    }
+    if let Some(step) = dot_step_px((paint.step_mm as f32) * cam.scale) {
+        let color = paint.color.map_or(dot, |own| Color {
+            a: dot.a.max(0.5),
+            ..own
+        });
+        let origin = grid_screen_origin(cam, paint.origin);
+        draw_grid_dots(frame, bounds, origin, step, color);
+    }
+}
+
+/// One grid as fine and coarse passes on the plain ground.
+fn draw_plain_grid(
+    frame: &mut canvas::Frame,
+    cam: &FootprintCanvasState,
+    bounds: Rectangle,
+    paint: &GridPaint,
+    theme_grid: Color,
+) {
+    let origin = grid_screen_origin(cam, paint.origin);
+    let fine_step = (paint.step_mm as f32) * cam.scale;
+    let coarse_step = fine_step * paint.multiplier.max(1) as f32;
+    // A grid with its own colour reads stronger, as the board's marks do.
+    let (grid, fine_alpha, coarse_alpha) = match paint.color {
+        Some(own) => (own, 0.35, 0.60),
+        None => (theme_grid, 0.10, 0.30),
+    };
     // Fine pass only when each cell is at least 6 px wide.
     if fine_step >= 6.0 {
         let color = Color {
             a: fine_alpha,
             ..grid
         };
-        let style = look.snap.fine_grid_display;
-        paint_grid(frame, bounds, origin, fine_step, color, style);
+        paint_grid(frame, bounds, origin, fine_step, color, paint.fine);
     }
     if coarse_step >= 8.0 {
         let color = Color {
             a: coarse_alpha,
             ..grid
         };
-        let style = look.snap.coarse_grid_display;
-        paint_grid(frame, bounds, origin, coarse_step, color, style);
-    }
-}
-
-/// Graphite ground: one dot grid on the paper / charcoal fill, hidden when
-/// the user hides both grids.
-fn draw_graphite_backdrop(
-    frame: &mut canvas::Frame,
-    cam: &FootprintCanvasState,
-    bounds: Rectangle,
-    origin: Point,
-    look: super::graphite::GraphiteLook,
-    snap: &SnapOptions,
-) {
-    frame.fill_rectangle(Point::ORIGIN, bounds.size(), look.bg);
-    if matches!(snap.fine_grid_display, Gd::Hidden)
-        && matches!(snap.coarse_grid_display, Gd::Hidden)
-    {
-        return;
-    }
-    if let Some(step) = dot_step_px((snap.grid_step_mm as f32) * cam.scale) {
-        draw_grid_dots(frame, bounds, origin, step, look.dot);
+        paint_grid(frame, bounds, origin, coarse_step, color, paint.coarse);
     }
 }
 
@@ -154,6 +180,7 @@ impl FootprintCanvas<'_> {
             grid: self.grid_color,
             sketch: matches!(self.state.mode, EditorMode::Sketch),
             snap: &self.state.snap_options,
+            grids: &self.state.grids,
             grid_origin: self.state.grid_origin_mm(),
         };
         draw_backdrop(frame, cstate, bounds, look);

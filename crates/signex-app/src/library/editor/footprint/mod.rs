@@ -54,6 +54,8 @@ pub mod snap;
 pub mod snap_board;
 #[cfg(test)]
 mod snap_board_tests;
+#[cfg(test)]
+mod snap_grid_origin_tests;
 pub mod snap_menu;
 pub mod snap_objects;
 pub mod state;

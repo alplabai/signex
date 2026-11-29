@@ -577,8 +577,10 @@ fn select_off_grid_pads(editor: &mut crate::app::FootprintDocument) {
     // false-positive.
     let step = editor.state.snap_options.grid_step_mm.max(1e-6);
     let tol = step * 0.01;
-    let on_grid = |v: f64| -> bool {
-        let r = (v / step).round() * step;
+    // Counted from the active grid's origin (#3284).
+    let (ox, oy) = editor.state.grid_lattice_origin_mm();
+    let on_grid = |v: f64, from: f64| -> bool {
+        let r = crate::library::editor::footprint::snap::on_grid(v, from, step);
         (v - r).abs() <= tol
     };
     let mut matches: Vec<usize> = editor
@@ -588,7 +590,7 @@ fn select_off_grid_pads(editor: &mut crate::app::FootprintDocument) {
         .enumerate()
         .filter_map(|(idx, p)| {
             let (x, y) = p.position_mm;
-            if !on_grid(x) || !on_grid(y) {
+            if !on_grid(x, ox) || !on_grid(y, oy) {
                 Some(idx)
             } else {
                 None

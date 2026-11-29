@@ -151,10 +151,12 @@ and Delete; the base grid's menu is Properties only. Add puts a new grid at
 the top. Every change is one undo step and marks the footprint changed. The
 list is stored in the `.snxfpt` as `[[grids]]`, only while it differs from the
 defaults, which makes the file `snxfpt/1.10` (`docs/LIBRARY_FORMAT.md`,
-section 4; DECISIONS 2026-11-29, #3284). The active grid's step and displays
-drive the canvas and the snap; a grid's colour and origin are stored and
-shown in the table, and the canvas still draws and snaps from the footprint's
-zero.
+section 4; DECISIONS 2026-11-29, #3284). The canvas draws every grid, lowest
+priority first so the top one draws on top: an extra grid in its saved colour,
+the base grid in the theme's grid colour, each with its own step, displays and
+multiplier and counted from its own origin. The cursor, Align To Grid and the
+off-grid pad filter use the active grid's step and count from its origin (on a
+board sketch, from the board origin plus the grid's own).
 
 ## The sketch in the Properties panel
 

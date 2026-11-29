@@ -32,6 +32,9 @@ mod cursor_ink;
 mod ghosts;
 mod graphite;
 mod grid;
+mod grid_marks;
+#[cfg(test)]
+mod grid_marks_tests;
 mod layers;
 mod overlays;
 mod pad;

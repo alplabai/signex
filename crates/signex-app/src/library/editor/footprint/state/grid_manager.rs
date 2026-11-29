@@ -87,6 +87,18 @@ impl From<&FpGrid> for GridDef {
 }
 
 impl FootprintEditorState {
+    /// The model point the active grid's lattice counts from: its own origin,
+    /// plus the board origin on a board sketch. Every snap to the grid
+    /// (cursor, Align to Grid, the off-grid pad filter) counts from it.
+    pub fn grid_lattice_origin_mm(&self) -> (f64, f64) {
+        let (bx, by) = self.grid_origin_mm().unwrap_or((0.0, 0.0));
+        let own = self
+            .grids
+            .get(self.active_grid_idx)
+            .map_or([0.0, 0.0], |g| g.origin);
+        (bx + own[0], by + own[1])
+    }
+
     /// The key of a Grid Manager field's typed text in `numeric_buffers`:
     /// the text is the user's until the list changes under it.
     pub fn grid_buffer_key(field: &str, idx: usize) -> String {
