@@ -135,7 +135,8 @@ fn the_sample_project_takes_title_block_edits_through_the_real_open_flow() {
     // A project file the Save wrote beside the sheet reads back as one.
     for (path, bytes) in &writes {
         if path.extension().is_some_and(|e| e == "snxprj") {
-            signex_types::project::parse_project_bytes(path, bytes.as_bytes())
+            // The recorded bytes are JSON: no file listing is asked for.
+            signex_types::project::parse_project_bytes(path, bytes.as_bytes(), |_| false)
                 .expect("the project file the Save wrote reads back");
         }
     }

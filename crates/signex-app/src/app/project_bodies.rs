@@ -130,7 +130,9 @@ fn read_table(path: &Path) -> Option<ProjectLibSymbols> {
         return None;
     }
     let bytes = std::fs::read(path).ok()?;
-    let data = signex_types::project::parse_project_bytes(path, &bytes).ok()?;
+    // A real project file on disk: a legacy marker asks the folder (#2431).
+    let on_disk = signex_types::project::files_on_disk(path);
+    let data = signex_types::project::parse_project_bytes(path, &bytes, on_disk).ok()?;
     (!data.has_unreadable_lib_symbols()).then_some(data.lib_symbols)
 }
 
