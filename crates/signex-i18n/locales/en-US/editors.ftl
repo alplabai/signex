@@ -1331,3 +1331,58 @@ editors-symbol-pin-column-number = number
 editors-symbol-pin-column-name = name
 editors-symbol-pin-column-description = description
 editors-symbol-pin-column-function = function
+# Renumber Pads tool, Properties panel (mockup row 220, #3256).
+editors-renumber-title = Renumber Pads
+editors-renumber-status-click = { $name } · { $done } of { $total } pads done
+editors-renumber-status-reenumerate =
+    { $count ->
+        [one] { $name } · { $count } pad selected
+       *[other] { $name } · { $count } pads selected
+    }
+editors-renumber-mode-click = Click to renumber
+editors-renumber-mode-reenumerate = Re-enumerate
+editors-renumber-numbers = Numbers
+editors-renumber-start-step = Start / Step
+editors-renumber-start-hint = A number, or a row letter and number for BGA, e.g. A1
+editors-renumber-start-invalid = Start must be a number, or a row letter and number such as A1.
+editors-renumber-step-invalid = Step must be a whole number other than 0.
+editors-renumber-prefix-suffix = Prefix / Suffix
+editors-renumber-progress = Progress
+editors-renumber-next = next
+editors-renumber-ticked = { $done } of { $total } ticked
+editors-renumber-next-taken = { $number } is also on a pad you have not clicked yet. Click that pad too, or it keeps a duplicate.
+editors-renumber-click-hint = Click gives the pad the next number
+editors-renumber-undo-hint = Backspace undoes the last one
+editors-renumber-esc-hint = Esc finishes
+editors-renumber-undo-last = Undo last
+editors-renumber-finish = Finish
+editors-renumber-order = Order
+editors-renumber-direction = Direction
+editors-renumber-order-row = Row by row
+editors-renumber-order-column = Column by column
+editors-renumber-order-ccw = Counter-clockwise from pin 1 (QFP, QFN)
+editors-renumber-order-dip = Down then up (DIP)
+editors-renumber-corner = Start corner
+editors-renumber-corner-top-left = Top left
+editors-renumber-corner-top-right = Top right
+editors-renumber-corner-bottom-left = Bottom left
+editors-renumber-corner-bottom-right = Bottom right
+editors-renumber-bga-rows = Row letters (BGA)
+editors-renumber-skip-letters = Skip I, O, Q, S, X, Z
+editors-renumber-before-after = Before → after
+editors-renumber-column-before = Before
+editors-renumber-column-after = After
+editors-renumber-column-pin = Mapped pin
+editors-renumber-more = … { $count } more
+editors-renumber-keep-note =
+    { $count ->
+        [one] { $count } pad keeps its number
+       *[other] { $count } pads keep their number
+    }
+editors-renumber-left-out = pad { $number } is not in the order
+editors-renumber-duplicates = { $numbers } would be used twice. Pads outside the selection keep them. Change Start, or select those pads too.
+editors-renumber-list-and = { $head } and { $last }
+editors-renumber-select-pads = Select the pads to re-enumerate on the canvas.
+editors-renumber-one-undo-step = One undo step
+editors-renumber-cancel = Cancel
+editors-renumber-apply = Apply

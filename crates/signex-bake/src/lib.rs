@@ -28,6 +28,7 @@ pub mod pad_profile;
 pub(crate) mod params;
 pub mod pour;
 pub mod profile;
+pub mod renumber;
 pub mod silk;
 pub mod silk_ownership;
 pub mod traced_loops;

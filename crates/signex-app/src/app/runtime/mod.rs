@@ -8,6 +8,7 @@ mod designators;
 pub(crate) mod designators_tests;
 mod footprint_card;
 mod footprint_ctx;
+mod footprint_renumber;
 mod footprint_summaries;
 mod free_motion_summaries;
 mod history;

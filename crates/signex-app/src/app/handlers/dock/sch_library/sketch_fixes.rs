@@ -84,6 +84,15 @@ impl Signex {
         self.send_to_footprint_editor(FootprintEditorMsg::StepModel(step))
     }
 
+    /// A press in the Renumber Pads panel (mockup row 220): the editor's own
+    /// message.
+    pub(super) fn handle_fp_renumber_press(
+        &mut self,
+        press: crate::library::editor::footprint::RenumberMsg,
+    ) -> Task<Message> {
+        self.send_to_footprint_editor(FootprintEditorMsg::Renumber(press))
+    }
+
     /// `msg` for the footprint editor in view; nothing without one.
     fn send_to_footprint_editor(&mut self, msg: FootprintEditorMsg) -> Task<Message> {
         let Some(path) = self.active_footprint_editor().map(|e| e.path.clone()) else {

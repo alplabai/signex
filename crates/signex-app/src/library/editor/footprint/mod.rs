@@ -29,6 +29,7 @@ pub mod parameters_table;
 pub mod preview3d;
 #[cfg(test)]
 mod silk_ownership_tests;
+pub mod renumber;
 mod sketch_bake;
 mod sketch_bake_fields;
 #[cfg(test)]
@@ -77,6 +78,13 @@ pub use state::{BoardBackdrop, EditorMode, FpActiveBarMenu, SketchTool, ToolPend
 // dialog name: the pad tool, the next-pad defaults and the filter kinds.
 pub use state::{FootprintContextAction, NextPadDefaults, PadsTool, SelectionFilterKind};
 pub(crate) use updates::apply_footprint_primitive_edit;
+
+// The Renumber Pads tool (mockup row 220): what the menu, the canvas and the
+// Properties panel name.
+pub use renumber::{
+    EnumerateOrder, Preview as RenumberPreview, RenumberMode, RenumberMsg, RenumberSession,
+    StartCorner,
+};
 
 // What the footprint Properties panel, the Grid Properties dialog, the pad
 // edit handlers, the board sketch host and the regression tests read, named

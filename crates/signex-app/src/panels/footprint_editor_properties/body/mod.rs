@@ -45,7 +45,7 @@ use signex_widgets::Label;
 use super::super::{
     BoardBakePreview, BoardSketchProps, CollapsedSections, FootprintEditorPanelContext,
     FootprintModeKind, FootprintPadSummary, FootprintSelectedSilkSummary,
-    FootprintSketchEntitySummary, PanelMsg, PanelPalette,
+    FootprintSketchEntitySummary, PanelMsg, PanelPalette, RenumberPanel,
 };
 use crate::library::editor::standalone::sketch_exit::FootprintBakeCard;
 use crate::styles::PillTone;
@@ -91,6 +91,8 @@ enum BodyState<'a> {
     /// A footprint sketch with its bake preview open (mockup row 190): the
     /// Bake panel with the card, whatever is selected.
     FootprintBake(&'a FootprintBakeCard),
+    /// The Renumber Pads tool (mockup row 220): its panel, whatever is selected.
+    Renumber(&'a RenumberPanel),
     SketchEntity(&'a FootprintSketchEntitySummary),
     SelectedPad(&'a FootprintPadSummary),
     Silk(&'a FootprintSelectedSilkSummary),
@@ -99,6 +101,11 @@ enum BodyState<'a> {
 }
 
 fn body_state(fp: &FootprintEditorPanelContext) -> BodyState<'_> {
+    if fp.mode_kind == FootprintModeKind::Pads
+        && let Some(panel) = fp.renumber.as_ref()
+    {
+        return BodyState::Renumber(panel);
+    }
     if fp.mode_kind == FootprintModeKind::Sketch
         && let Some(board) = fp.board.as_ref()
         && let Some(preview) = board.bake.as_ref()
@@ -163,6 +170,9 @@ pub(super) fn view_body<'a>(
         BodyState::FootprintBake(card) => {
             super::bake_panel::view_footprint_bake_panel(col, cx, card)
         }
+        BodyState::Renumber(panel) => col.push(super::subforms::view_renumber(
+            cx.fp, panel, cx.tokens, cx.i18n,
+        )),
         BodyState::SketchEntity(entity) => {
             let col = super::selection::view_sketch_entity(col, cx, entity);
             selection_tail(col, cx, super::sections::leads_with_solve(cx))

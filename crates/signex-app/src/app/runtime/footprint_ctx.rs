@@ -695,6 +695,7 @@ pub(super) fn build_footprint_editor_panel_ctx(
         bake_outcome: shown_outcome(editor).cloned(),
         footprint_bake: FootprintBakeCard::of(editor),
         linked_pad: editor.state.linked_pad(editor.primitive().sketch.as_ref()),
+        renumber: super::footprint_renumber::renumber_panel(editor),
         profile_roles,
         centerline_count,
         placement_active,

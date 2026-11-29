@@ -114,6 +114,8 @@ pub struct FootprintEditorPanelContext {
     /// The pad the selected sketch entity drives, for the Linked pad row
     /// with Jump to pad (Caner 2026-11-28, #3244).
     pub linked_pad: Option<crate::library::editor::footprint::LinkedPad>,
+    /// The Renumber Pads tool while it runs: Properties shows it (mockup row 220).
+    pub renumber: Option<super::RenumberPanel>,
     /// The Roles section's rows, in a footprint sketch and after its Bake
     /// (mockup row 190).
     pub profile_roles: Vec<crate::library::editor::footprint::sketch_mode::roles::ProfileRoleRow>,

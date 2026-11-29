@@ -101,6 +101,10 @@ fn pad_target(fp: &FootprintEditorPanelContext) -> Option<PadEditTarget> {
     if fp.mode_kind != FootprintModeKind::Pads {
         return None;
     }
+    // The Renumber Pads tool shows its own panel (mockup row 220).
+    if fp.renumber.is_some() {
+        return None;
+    }
     if fp.placement_active || fp.placement_paused {
         return Some(PadEditTarget::Next);
     }
