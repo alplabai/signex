@@ -317,8 +317,11 @@ enum Removed {
 }
 
 /// Deletes a file or `.snxlib` directory, but only when it is provably inside
-/// the owning project's folder and not a shared library (#139).
+/// the owning project's folder and not a shared library (#139). Delete moves
+/// to the OS bin; a bin that refuses leaves everything in place (#2652).
 pub struct DeleteJob {
+    /// Where the deleted files go: never a permanent removal.
+    pub bin: crate::io_ports::RecycleBin,
     pub target: PathBuf,
     pub project_root: Option<PathBuf>,
     /// Resolved paths of the project's Shared and Global libraries.
@@ -369,22 +372,18 @@ impl DeleteJob {
                 return (DeleteIo::Failed(why), EntryPatch::NotListed);
             }
         };
-        let e = match self.remove_target() {
+        let refusal = match self.remove_target() {
             Ok(Removed::Plain) => return (DeleteIo::Deleted, entry),
             Ok(Removed::Library { cleaned, left }) => {
                 return (DeleteIo::DeletedLibrary { cleaned, left }, entry);
             }
-            Err(e) => e,
+            Err(refusal) => refusal,
         };
-        let mut why = e;
-        if self.target.is_dir() {
-            why.push_str("; some of its contents may already be gone");
-        }
         let EntryPatch::Patched(_) = &entry else {
-            return (DeleteIo::Failed(why), EntryPatch::NotListed);
+            return (DeleteIo::NotBinned(refusal), EntryPatch::NotListed);
         };
         let Some((file, _)) = &self.project else {
-            return (DeleteIo::Failed(why), EntryPatch::NotListed);
+            return (DeleteIo::NotBinned(refusal), EntryPatch::NotListed);
         };
         // The entry is gone from the saved project: put the original bytes
         // back, and when that is impossible say the project is stale.
@@ -394,11 +393,12 @@ impl DeleteJob {
             None => Err("the original could not be read".to_string()),
         };
         match restored {
-            Ok(()) => (DeleteIo::Failed(why), EntryPatch::NotListed),
+            Ok(()) => (DeleteIo::NotBinned(refusal), EntryPatch::NotListed),
             Err(back) => (
                 DeleteIo::FailedProjectStale(format!(
-                    "{why}; the project file {} no longer lists it and could not be restored \
-                     ({back}). Save the project to list it again",
+                    "it could not be moved to the bin ({refusal}), so nothing was deleted; the \
+                     project file {} no longer lists it and could not be restored ({back}). Save \
+                     the project to list it again",
                     file.display()
                 )),
                 EntryPatch::NotListed,
@@ -406,24 +406,19 @@ impl DeleteJob {
         }
     }
 
-    /// Remove the target from disk. A `.snxlib` directory package is itself
+    /// Move the target to the bin. A `.snxlib` directory package is itself
     /// the library and goes whole; a `.snxlib` file goes by its known
-    /// artifacts only (see `library_delete`).
-    fn remove_target(&self) -> Result<Removed, String> {
+    /// artifacts only (see `library_delete`). A refusal moved nothing.
+    fn remove_target(&self) -> Result<Removed, crate::io_ports::BinRefusal> {
         if is_library_manifest(&self.target) && self.target.is_file() {
             return self.delete_library();
         }
-        let removed = if self.target.is_dir() {
-            std::fs::remove_dir_all(&self.target)
-        } else {
-            std::fs::remove_file(&self.target)
-        };
-        removed.map(|()| Removed::Plain).map_err(|e| e.to_string())
+        self.bin.move_to_bin(&self.target).map(|()| Removed::Plain)
     }
 
     /// A manifest directly in the project folder, or in a folder another
     /// library or a project document shares, gets no folder clean-up.
-    fn delete_library(&self) -> Result<Removed, String> {
+    fn delete_library(&self) -> Result<Removed, crate::io_ports::BinRefusal> {
         let library_dir = self.target.parent().filter(|dir| {
             self.project_root
                 .as_deref()
@@ -431,7 +426,8 @@ impl DeleteJob {
                 && !crate::app::library_delete::holds_other_library(dir, &self.target)
                 && !crate::app::library_delete::holds_project_files(dir)
         });
-        let left = crate::app::library_delete::delete_library(&self.target, library_dir)?;
+        let left =
+            crate::app::library_delete::delete_library(&self.target, library_dir, &self.bin)?;
         Ok(Removed::Library {
             cleaned: library_dir.map(Path::to_path_buf),
             left,

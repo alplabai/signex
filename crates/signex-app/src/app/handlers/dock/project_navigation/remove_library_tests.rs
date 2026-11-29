@@ -335,6 +335,45 @@ fn the_libraries_lock_files_go_with_it() {
     assert!(!f.dir.join(".Power.snxlib.signex-writelock.queue").exists());
 }
 
+/// #2652: a library Delete sends the manifest, its lock files and its known
+/// files to the bin; the user's own file stays.
+#[test]
+fn a_library_delete_moves_the_manifest_and_its_lock_files_to_the_bin() {
+    let mut f = fixture();
+    let lock = f.dir.join(".Power.snxlib.signex-writelock");
+    let queue = f.dir.join(".Power.snxlib.signex-writelock.queue");
+    fs::write(&lock, b"").unwrap();
+    fs::write(&queue, b"").unwrap();
+    let fake = crate::io_ports::FakeBin::default();
+    f.app.ui_state.io.bin = crate::io_ports::RecycleBin::Fake(fake.clone());
+
+    remove(&mut f, RemoveChoice::DeleteFile);
+
+    let moved = fake.moved();
+    assert_eq!(moved[..3], [f.manifest.clone(), lock, queue]);
+    assert!(moved.contains(&f.dir.join("symbols/a.snxsym")), "{moved:?}");
+    assert!(moved.contains(&f.dir.join("assets/datasheets/d.pdf")), "{moved:?}");
+    assert!(!moved.contains(&f.dir.join("my-notes.txt")), "{moved:?}");
+    assert_eq!(fs::read(f.dir.join("my-notes.txt")).unwrap(), b"keep me");
+}
+
+/// #2652: a bin that refuses the manifest keeps the library on disk and in
+/// the project.
+#[test]
+fn a_library_the_bin_refuses_stays_on_disk() {
+    let mut f = fixture();
+    let refusal = crate::io_ports::BinRefusal::NoBin;
+    let fake = crate::io_ports::FakeBin::refusing(refusal);
+    f.app.ui_state.io.bin = crate::io_ports::RecycleBin::Fake(fake);
+
+    remove(&mut f, RemoveChoice::DeleteFile);
+
+    assert!(f.manifest.exists());
+    assert!(f.dir.join("symbols/a.snxsym").exists());
+    assert_eq!(f.app.document_state.projects[0].data.libraries.len(), 1);
+    assert!(f.app.document_view.error_notice.is_some());
+}
+
 /// A saved project listing `libs/Power/Power.snxlib`, plus a delete job for it.
 fn job_with_saved_project(f: &Fixture) -> (crate::app::path_op_jobs::DeleteJob, PathBuf) {
     let project_dir = f.dir.parent().unwrap().parent().unwrap().to_path_buf();
@@ -342,6 +381,7 @@ fn job_with_saved_project(f: &Fixture) -> (crate::app::path_op_jobs::DeleteJob, 
     signex_types::project::write_project(&project_file, &f.app.document_state.projects[0].data)
         .unwrap();
     let job = crate::app::path_op_jobs::DeleteJob {
+        bin: crate::io_ports::RecycleBin::default(),
         target: f.manifest.clone(),
         project_root: Some(project_dir),
         shared_libraries: Vec::new(),

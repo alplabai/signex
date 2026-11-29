@@ -9,6 +9,7 @@ use crate::app::path_op_jobs::{DeleteJob, run_blocking};
 use crate::app::path_ops::{DeleteDone, DeleteIo, DeleteRequest, PathOpKind};
 use crate::app::project_entry_disk::{EntryPatch, remove_entries};
 use crate::app::state::scope::{CaseFold, path_is_under, path_key_with};
+use crate::io_ports::BinRefusal;
 use signex_i18n::RenderTranslatable;
 
 #[cfg(test)]
@@ -177,8 +178,8 @@ impl Signex {
         fold: CaseFold,
     ) -> iced::Task<Message> {
         // F23 — three cases, decided on the worker:
-        //   1. Regular file (sheets, pcbs, primitives) → remove_file.
-        //   2. `.snxlib` directory package → remove_dir_all.
+        //   1. Regular file (sheets, pcbs, primitives) → the OS bin (#2652).
+        //   2. `.snxlib` directory package → the OS bin, whole.
         //   3. Orphan entry (missing on disk) → no-op; the caller still
         //      prunes the in-memory entry.
         let shared_libraries = state
@@ -234,6 +235,7 @@ impl Signex {
         // A background read of the file (project Replace) is out of date.
         self.document_state.note_documents_changed();
         let job = DeleteJob {
+            bin: self.ui_state.io.bin.clone(),
             project: project_file.map(|file| (file, fold)),
             target: state.target_path.clone(),
             project_root: self.project_root_for_tree_path(&state.tree_path),
@@ -281,6 +283,7 @@ impl Signex {
                 {
                     report_library_leftovers(&request.display_name, left);
                 }
+                report_moved_to_bin(target, &io);
                 let removed_file =
                     matches!(io, DeleteIo::Deleted | DeleteIo::DeletedLibrary { .. });
                 if removed_file && !request.placing.is_empty() {
@@ -321,6 +324,14 @@ impl Signex {
                     signex_i18n::Translatable::new(signex_i18n::ids::NOTICE_DELETE_OUTSIDE_PROJECT)
                         .arg("name", request.display_name.as_str()),
                 ));
+            }
+            // The bin refused: nothing moved and there is no permanent
+            // fallback (#2652). The worker put the saved entry back.
+            DeleteIo::NotBinned(refusal) => {
+                let why = not_binned_text(&refusal, &request.display_name);
+                crate::diagnostics::log_warning(why.render_en_us());
+                let notice = crate::app::state::ErrorNotice::delete(why);
+                self.document_view.error_notice = Some(notice);
             }
             DeleteIo::Failed(e) | DeleteIo::FailedProjectStale(e) => {
                 if stale_project {
@@ -732,6 +743,46 @@ impl Signex {
         mutated
     }
 }
+
+/// Say in Messages where a delete put the files (#2652): the platform's bin.
+/// An orphan entry had nothing on disk, so it says nothing.
+fn report_moved_to_bin(target: &std::path::Path, io: &DeleteIo) {
+    use signex_i18n::{Translatable, ids};
+    let folder = match io {
+        DeleteIo::Deleted => None,
+        DeleteIo::DeletedLibrary { cleaned, .. } => cleaned.as_deref(),
+        _ => return,
+    };
+    let line = if let Some(dir) = folder {
+        Translatable::new(ids::NOTICE_DELETE_LIBRARY_MOVED_TO_BIN)
+            .arg("folder", dir.display().to_string())
+    } else {
+        Translatable::new(ids::NOTICE_DELETE_MOVED_TO_BIN)
+    };
+    let line = line
+        .arg("path", target.display().to_string())
+        .arg("bin", Translatable::new(crate::io_ports::bin_name()));
+    crate::diagnostics::log_info(line.render_en_us());
+}
+
+/// Why a delete the bin refused did not happen: the volume has no bin, or
+/// the move failed with the platform's reason. Either way nothing moved.
+fn not_binned_text(refusal: &BinRefusal, name: &str) -> signex_i18n::Translatable {
+    use signex_i18n::{Translatable, ids};
+    let why = match refusal {
+        BinRefusal::NoBin => Translatable::new(ids::NOTICE_DELETE_NO_BIN),
+        BinRefusal::Failed(reason) => {
+            let why = Translatable::new(ids::NOTICE_DELETE_NOT_BINNED);
+            why.arg("reason", reason.as_str())
+        }
+    };
+    why.arg("name", name)
+        .arg("bin", Translatable::new(crate::io_ports::bin_name()))
+}
+
+#[cfg(test)]
+#[path = "remove_bin_tests.rs"]
+mod bin_tests;
 
 #[cfg(test)]
 mod tests {
