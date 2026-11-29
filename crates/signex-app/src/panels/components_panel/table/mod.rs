@@ -22,6 +22,7 @@ pub(crate) mod columns;
 mod details;
 mod group_bar;
 mod header;
+mod nav;
 mod popovers;
 mod state;
 mod templates;
@@ -32,6 +33,10 @@ mod view;
 mod cache_tests;
 #[cfg(test)]
 mod kept_tests;
+#[cfg(test)]
+mod drag_tests;
+#[cfg(test)]
+mod nav_tests;
 #[cfg(test)]
 mod templates_tests;
 #[cfg(test)]
@@ -47,7 +52,9 @@ pub(crate) use cache::{TableSource, sync};
 pub use category::CategoryEntry;
 pub(crate) use details::{DetailLine, detail_lines, details_extras};
 pub(crate) use header::HEADER_SCROLL;
-pub use state::{CategoryKey, ComponentsTable, TableFilters, TablePopover};
+pub(crate) use nav::scroll_to_show;
+pub use nav::{NavKey, NavOutcome};
+pub use state::{CategoryKey, ComponentsTable, TableDrag, TableFilters, TablePopover};
 pub use update::TableEffects;
 pub(crate) use update::ends_column_resize;
 pub(crate) use view::{table_block, toolbar};

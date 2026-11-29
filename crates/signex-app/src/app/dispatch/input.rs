@@ -66,6 +66,7 @@
 //! and [`Claim`] are the shape it would migrate to, so please extend
 //! this module rather than inventing a parallel one.
 
+mod components_table;
 mod key_repeat;
 mod text_edit_tab;
 
@@ -176,6 +177,8 @@ enum InputConsumer {
     ShortcutsSheet,
     /// Tab moves the in-place editor along a part's fields (mockup row 65).
     TextEditTab,
+    /// ↑ ↓ ← → and the place key over the Components table (mockup row 52).
+    ComponentsTable,
     /// Ctrl/Alt+1-8 — the digit is data the keymap profile cannot
     /// express, which is why these stay hardcoded.
     SelectionSlots,
@@ -189,7 +192,7 @@ enum InputConsumer {
 /// Order is behaviour. It is ported verbatim from the `if` chain this
 /// module replaced, and it is NOT derived from `PAINT_ORDER` — see the
 /// module docs for the counterexample that rules that out.
-const CLAIM_ORDER: [InputConsumer; 15] = [
+const CLAIM_ORDER: [InputConsumer; 16] = [
     InputConsumer::KeymapRecorder,
     InputConsumer::CommandPalette,
     InputConsumer::RulePreview,
@@ -203,6 +206,7 @@ const CLAIM_ORDER: [InputConsumer; 15] = [
     InputConsumer::FindStep,
     InputConsumer::ShortcutsSheet,
     InputConsumer::TextEditTab,
+    InputConsumer::ComponentsTable,
     InputConsumer::SelectionSlots,
     InputConsumer::Keymap,
 ];
@@ -420,6 +424,7 @@ impl Signex {
             InputConsumer::FindStep => self.claim_find_step(target, window, event),
             InputConsumer::ShortcutsSheet => self.claim_shortcuts_sheet(target, event),
             InputConsumer::TextEditTab => self.claim_text_edit_tab(target, window, event),
+            InputConsumer::ComponentsTable => self.claim_components_table(target, event),
             InputConsumer::SelectionSlots => Self::claim_selection_slots(event),
             InputConsumer::Keymap => self.claim_keymap(target, window, event),
         }
@@ -647,17 +652,7 @@ impl Signex {
         else {
             return Claim::Pass;
         };
-        let Some([hinted]) = self
-            .ui_state
-            .active_keymap
-            .shown_sequence_for_id(crate::panels::components_panel::ROW_PLACE_COMMAND)
-        else {
-            return Claim::Pass;
-        };
-        let pressed = KeyStroke::from_iced(key, *modifiers).as_ref() == Some(hinted)
-            || KeyStroke::physical_fallback(key, *physical_key, *modifiers).as_ref()
-                == Some(hinted);
-        if !here || !pressed {
+        if !here || !self.is_place_key(key, *physical_key, *modifiers) {
             return Claim::Pass;
         }
         let place = Message::Library(
@@ -975,6 +970,9 @@ fn selection_slot_from_key(key: &str) -> Option<usize> {
 mod components_row_menu_tests;
 
 #[cfg(test)]
+mod components_table_tests;
+
+#[cfg(test)]
 mod key_repeat_tests;
 
 #[cfg(test)]
@@ -1071,6 +1069,7 @@ mod tests {
             InputConsumer::FindStep,
             InputConsumer::ShortcutsSheet,
             InputConsumer::TextEditTab,
+            InputConsumer::ComponentsTable,
             InputConsumer::SelectionSlots,
             InputConsumer::Keymap,
         ] {

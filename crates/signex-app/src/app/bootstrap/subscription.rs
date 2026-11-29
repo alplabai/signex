@@ -1146,6 +1146,9 @@ impl Signex {
             window_subscriptions::column_resize_end(
                 self.library.components_panel.table.resize.is_some(),
             ),
+            window_subscriptions::table_drag_end(
+                self.library.components_panel.table.drag.is_some(),
+            ),
             chord_cancel,
             chord_timeout,
             // The Start screen's minute clock; none while it is off screen.

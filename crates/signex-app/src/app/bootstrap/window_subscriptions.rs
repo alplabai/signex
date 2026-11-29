@@ -49,6 +49,21 @@ pub(super) fn column_resize_end(is_resizing: bool) -> Subscription<Message> {
     })
 }
 
+/// The end of a header or group chip press, while one is held: the same
+/// events that end a resize, since the release may land anywhere.
+pub(super) fn table_drag_end(is_dragging: bool) -> Subscription<Message> {
+    if !is_dragging {
+        return Subscription::none();
+    }
+    iced::event::listen_with(|event, _status, _window| {
+        crate::panels::components_panel::table::ends_column_resize(&event).then_some(
+            Message::Library(crate::library::LibraryMessage::ComponentsTable(
+                crate::library::messages::ComponentsTableMsg::DragEnded,
+            )),
+        )
+    })
+}
+
 /// The end of the Esc press that resumed a dimension, while it is held.
 /// Captured events count: a widget taking the release must not leave it held.
 pub(super) fn held_escape_end(is_held: bool) -> Subscription<Message> {

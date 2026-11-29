@@ -32,7 +32,7 @@ pub(super) const LINE_HEIGHT: f32 = look::ROW_HEIGHT;
 /// Indent per group level.
 const LEVEL_INDENT: f32 = 10.0;
 /// The viewport height assumed until the body first reports its own.
-const FIRST_VIEWPORT: f32 = 600.0;
+pub(super) const FIRST_VIEWPORT: f32 = 600.0;
 
 /// Widget id of the body's scrollable.
 pub(crate) const BODY_SCROLL: iced::widget::Id = iced::widget::Id::new("components-table-body");
@@ -150,7 +150,18 @@ pub(super) fn view<'a>(
                 count,
                 depth,
                 open,
-            } => group_line(path, column, value, *count, *depth, *open, lk, i18n),
+            } => {
+                let highlighted = table.cursor.as_ref() == Some(path);
+                group_line(
+                    path,
+                    column,
+                    value,
+                    (*count, *depth),
+                    (*open, highlighted),
+                    lk,
+                    i18n,
+                )
+            }
             TableLine::Row { row, depth } => match table.cache.base.get(*row) {
                 Some(r) => part_line(state, r, &columns, *depth, lk, i18n),
                 None => Space::new().height(lk.height).boxed(),
@@ -183,15 +194,14 @@ pub(super) fn view<'a>(
 
 /// A group line: chevron, the column's caption, the shared value ("Not
 /// set" for the parts without one) and the part count. A click opens or
-/// closes it.
-#[allow(clippy::too_many_arguments)]
+/// closes it. The line the keyboard highlight is on takes the neutral
+/// selected tint.
 fn group_line<'a>(
     path: &signex_library::components_view::GroupPath,
     column: &ColumnKey,
     value: &CellValue,
-    count: usize,
-    depth: usize,
-    open: bool,
+    (count, depth): (usize, usize),
+    (open, highlighted): (bool, bool),
     lk: LineLook<'_>,
     i18n: &I18n,
 ) -> Element<'a, LibraryMessage> {
@@ -216,7 +226,7 @@ fn group_line<'a>(
     ]
     .spacing(6)
     .align_y(Alignment::Center);
-    let hover = colors.hover;
+    let (hover, tint) = (colors.hover, colors.tint);
     let face = signex_widgets::button(line)
         .padding(iced::Padding {
             left: 4.0 + depth as f32 * LEVEL_INDENT,
@@ -227,8 +237,12 @@ fn group_line<'a>(
         .on_press(msg(ComponentsTableMsg::GroupToggled(path.clone())))
         .style(move |_: &Theme, status: iced::widget::button::Status| {
             iced::widget::button::Style {
-                background: matches!(status, iced::widget::button::Status::Hovered)
-                    .then_some(Background::Color(hover)),
+                background: if highlighted {
+                    Some(Background::Color(tint))
+                } else {
+                    matches!(status, iced::widget::button::Status::Hovered)
+                        .then_some(Background::Color(hover))
+                },
                 ..iced::widget::button::Style::default()
             }
         });
@@ -253,7 +267,8 @@ fn part_line<'a>(
     let colors = lk.colors;
     let key = r.key.clone();
     let flags = RowFlags {
-        selected: panel.selected.as_ref() == Some(&key),
+        // A highlighted group line takes the highlight from the part.
+        selected: panel.selected.as_ref() == Some(&key) && panel.table.cursor.is_none(),
         hovered: panel.hovered.as_ref() == Some(&key),
         menu_open: panel.row_menu.as_ref().is_some_and(|m| m.key == key),
     };

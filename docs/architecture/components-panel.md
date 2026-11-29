@@ -119,7 +119,11 @@ setup (pins other than the template's stay). Filters are not saved.
 
 | Gesture | Message | Effect |
 |---|---|---|
-| Header click / Shift+click | `HeaderPressed` | `ViewSetup::click_sort`; Shift is tracked from `ModifiersChanged` in `dispatch/input.rs` |
+| Header press, release in place / Shift+release | `HeaderDragStarted` / `DragEnded`, which runs `HeaderPressed` | `ViewSetup::click_sort`; the sort runs on the release (it was on the press); Shift is tracked from `ModifiersChanged` in `dispatch/input.rs` |
+| Header drag onto another header | `HeaderDragStarted` / `HeaderDragEntered` / `DragEnded` | `ViewSetup::move_column_to`: after the header dropped on when moving right, before it when moving left; part number stays first. Saved with the setup (the order is already part of it). A release anywhere ends the drag (`window_subscriptions::table_drag_end`) |
+| Group chip drag onto another chip | `GroupDragStarted` / `GroupDragEntered` / `DragEnded` | the level takes the place of the chip dropped on (`ViewSetup::insert_group`); saved with the setup |
+| Arrow keys over the table | `NavKeyPressed` | Up / Down move the highlight over group lines and parts (a part is selected as by a click), Right opens a group or steps into it, Left closes it or steps out to its group; the body scrolls to keep it in view (`table/nav.rs`). The keys are the table's only while the pointer is over it (`dispatch/input/components_table.rs`) |
+| The `placement_accept` key over the table | `AcceptKeyPressed` | places the highlighted part, as the row menu's Place does (#2631); on a highlighted group it opens or closes it |
 | Header right-click | `HeaderRightClicked` | header menu: sort, add to / remove from sort, group by, hide, reset width, Columns… |
 | Handle drag | `ResizeStarted` / `ResizeMoved` / `ResizeEnded` | width from the pointer's travel, 44 to 420 px; saved on release. A release anywhere, the pointer leaving the window or the window losing focus ends it (`window_subscriptions::column_resize_end`, #3236) |
 | Group line click | `GroupToggled` | open or close by path |
@@ -132,8 +136,7 @@ setup (pins other than the template's stay). Filters are not saved.
 | Esc with a popover open | `PopoverDismissed` | closes the popover before anything else Esc does in the panel (`dispatch/escape.rs`) while the panel is shown (in front in the dock, or the detached window the key was typed in, #3236); not from a detached modal's window, nor while a dialog takes the Esc |
 | Details star | `PinToggled` | pin for the part's category |
 
-Not built yet (#3199): dragging a header to reorder it or onto the group
-bar, dragging group chips, the table's keyboard navigation, the text-value
+Not built yet (#3199): dragging a header onto the group bar, the text-value
 filter chips, the Datasheet and Distributor buttons, the 2D / 3D footprint
 toggle and clickable references. The header menu, the Columns picker's ↑ ↓
 and "+ Group" cover the same edits meanwhile.
