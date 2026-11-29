@@ -2674,7 +2674,9 @@ signex-cli run demo.snxprj --keep-going < compare.jsonl
     "object": {"designator": "TP3"}, "label": "TP3",
     "schematic": null, "board": {"value": "TestPoint", "footprint": "TP_1mm"},
     "fixes": [{"direction": "update_pcb", "action": "remove_from_board"}],
-    "blocked": [], "default": "skip", "waits": false, "removes_from_board": true,
+    "blocked": [{"direction": "update_schematic",
+      "reason": "taking this difference into the schematic is not built yet"}],
+    "default": "skip", "waits": false, "removes_from_board": true,
     "board_item": "<footprint uuid>", "schematic_part": null,
     "schematic_net": null, "board_net": null},
    {"id": "...", "kind": "value_change", "object": {"designator": "R1"},
@@ -2704,10 +2706,7 @@ signex-cli run demo.snxprj --keep-going < compare.jsonl
   `remove_net`, `rename_net`, `move_pin`, `connect_pin`, `disconnect_pin`,
   `swap_footprint`, `take_board_footprint`, `set_value`, `take_board_value`,
   `set_designator`, `take_board_designator`); `blocked` the directions it
-  offers but does not allow, with the reason in the dialog's words. Like
-  the dialog, only a `value_change` row offers `update_schematic`; the
-  other kinds list it in neither (#3240), and the apply form refuses it
-  for them with its reason. `default` is the
+  does not, with the reason in the dialog's words. `default` is the
   dialog's starting choice; `waits` is true for a row whose change needs a
   row that starts skipped.
 - `board_item` (a footprint uuid), `schematic_part` (`sheet` as the

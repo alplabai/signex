@@ -722,10 +722,12 @@ fn the_report_text_lists_each_kind_and_choice() {
             "  R1 pin 2: schematic VOUT_3V3, board (no net) -> Update PCB: Connect pin\n"
         )
     );
-    // The L1 footprint row offers no Update schematic, so, as in the
-    // dialog, it lists no blocked one (#3240); a value row whose Back
-    // Annotate side is blocked still does.
-    assert!(!text.contains("Update schematic blocked"), "{text}");
+    assert!(
+        text.contains(
+            "Update schematic blocked: taking a footprint from the board is not built yet"
+        )
+    );
+    // A value row whose Back Annotate side is blocked names its reason too.
     let mut shared = back_value_r4();
     shared.blocked = Some(BackBlock::SharedSheet);
     let blocked = compare(&eco_list(vec![value_r4()]), &back_list(vec![shared])).report_text();

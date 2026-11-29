@@ -134,7 +134,7 @@ fn the_answer_lists_each_difference_with_both_sides_and_its_fixes() {
 }
 
 #[test]
-fn a_board_only_part_offers_no_update_schematic() {
+fn a_board_only_part_says_why_it_cannot_go_to_the_schematic() {
     let answer = sample().answer();
     let extra = answer["differences"]
         .as_array()
@@ -146,19 +146,10 @@ fn a_board_only_part_offers_no_update_schematic() {
     assert_eq!(extra["default"], "skip", "a board deletion starts skipped");
     assert_eq!(extra["removes_from_board"], true);
     assert_eq!(extra["schematic"], serde_json::Value::Null);
-    // As in the dialog (#3240): Update schematic is neither a fix nor a
-    // blocked choice of this kind; `choose` still refuses it with its reason.
-    let fixes: Vec<&serde_json::Value> = extra["fixes"]
-        .as_array()
-        .expect("fixes")
-        .iter()
-        .map(|fix| &fix["direction"])
-        .collect();
-    assert_eq!(fixes, ["update_pcb"], "{extra}");
+    assert_eq!(extra["blocked"][0]["direction"], "update_schematic");
     assert_eq!(
-        extra["blocked"].as_array().map(Vec::len),
-        Some(0),
-        "{extra}"
+        extra["blocked"][0]["reason"],
+        "taking this difference into the schematic is not built yet"
     );
 }
 
