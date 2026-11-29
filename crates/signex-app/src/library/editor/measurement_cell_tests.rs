@@ -3,6 +3,7 @@
 
 use super::*;
 use crate::library::component_preview::apply_inline_edit;
+use crate::library::state::ComponentPreviewState;
 use iced::Size;
 use signex_library::{
     ComponentClass, ComponentRow, DatasheetRef, InternalPn, LifecycleState, ManufacturerPart,
@@ -87,7 +88,15 @@ fn texts(
     let i18n = I18n::en_us();
     let address = address(state);
     let unit = unit.map(str::to_string);
-    let cell = view(state, "value", unit, slot, &tokens, &i18n, &address);
+    let cell = view(
+        state.editor(),
+        "value",
+        unit,
+        slot,
+        &tokens,
+        &i18n,
+        &address,
+    );
     crate::layout_probe::lay_out_texts(cell, WINDOW)
         .into_iter()
         .map(|t| t.text)
@@ -104,7 +113,15 @@ fn click(
     let i18n = I18n::en_us();
     let address = address(state);
     let unit = unit.map(str::to_string);
-    let cell = view(state, "value", unit, slot, &tokens, &i18n, &address);
+    let cell = view(
+        state.editor(),
+        "value",
+        unit,
+        slot,
+        &tokens,
+        &i18n,
+        &address,
+    );
     crate::layout_probe::messages_on_click(cell, WINDOW, label)
         .into_iter()
         .filter_map(|m| match m {
@@ -189,11 +206,17 @@ fn the_menu_closes_on_a_dismiss_or_a_pick() {
     let mut state = editor_with("value", ohms(4700.0));
     let open = |state: &mut ComponentPreviewState| {
         let name = "value".to_string();
-        apply_inline_edit(state, EditorMsg::ParamUnitMenuOpened { name });
+        apply_inline_edit(
+            &mut state.editor_mut(),
+            EditorMsg::ParamUnitMenuOpened { name },
+        );
         assert_eq!(state.gui.params_unit_menu.as_deref(), Some("value"));
     };
     open(&mut state);
-    apply_inline_edit(&mut state, EditorMsg::ParamUnitMenuDismissed);
+    apply_inline_edit(
+        &mut state.editor_mut(),
+        EditorMsg::ParamUnitMenuDismissed,
+    );
     assert_eq!(state.gui.params_unit_menu, None);
 
     open(&mut state);
@@ -203,7 +226,7 @@ fn the_menu_closes_on_a_dismiss_or_a_pick() {
         prefix: SiPrefix::Mega,
         slot: None,
     };
-    apply_inline_edit(&mut state, prefix);
+    apply_inline_edit(&mut state.editor_mut(), prefix);
     assert_eq!(state.gui.params_unit_menu, None);
     let stored = state.draft.row.parameters.get("value");
     assert!(
@@ -217,6 +240,6 @@ fn the_menu_closes_on_a_dismiss_or_a_pick() {
         name: "value".into(),
         unit: "F".into(),
     };
-    apply_inline_edit(&mut state, unit);
+    apply_inline_edit(&mut state.editor_mut(), unit);
     assert_eq!(state.gui.params_unit_menu, None);
 }

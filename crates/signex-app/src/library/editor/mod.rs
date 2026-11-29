@@ -614,8 +614,8 @@ mod tests {
         root: &std::path::Path,
     ) -> [Option<(String, crate::styles::PillTone)>; 2] {
         [
-            graphite_badge(tab, state, &libraries[0], root),
-            graphite_badge(tab, state, &libraries[1], root),
+            graphite_badge(tab, state.editor(), &libraries[0], root),
+            graphite_badge(tab, state.editor(), &libraries[1], root),
         ]
     }
 
