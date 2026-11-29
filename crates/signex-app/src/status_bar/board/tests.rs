@@ -124,6 +124,33 @@ fn the_grid_presets_are_the_mocks_and_name_their_mil() {
     }
 }
 
+/// #3241: G and Shift+G step to the rows listed next to the checked one,
+/// wrapping, whether the current grid is a preset or listed in its place.
+#[test]
+fn g_steps_to_the_rows_listed_next_to_the_current_grid() {
+    for current in [0.05, 0.1, 0.2, 0.25, 0.5, 1.0, 1.27, 2.0] {
+        let listed = grid_popover::listed_pitches(current);
+        let i = listed
+            .iter()
+            .position(|mm| *mm == current)
+            .expect("the current grid is listed");
+        let (next, previous) = (
+            listed[(i + 1) % listed.len()],
+            listed[(i + listed.len() - 1) % listed.len()],
+        );
+        assert_eq!(
+            grid_popover::stepped_pitch(current, true),
+            next,
+            "{current}"
+        );
+        assert_eq!(
+            grid_popover::stepped_pitch(current, false),
+            previous,
+            "{current}"
+        );
+    }
+}
+
 #[test]
 fn the_cycle_caption_names_the_keys_bound() {
     let i18n = I18n::en_us();
