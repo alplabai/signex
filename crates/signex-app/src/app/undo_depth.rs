@@ -81,7 +81,8 @@ mod tests {
             PathBuf::from("/p/open.snxpcb"),
             None,
             signex_engine::pcb::BoardEngine::new(board, 1),
-        );
+        )
+        .expect("the path holds no board");
         let symbol = PathBuf::from("/p/a.snxsym");
         let file = signex_library::SymbolFile::from_symbol(signex_library::Symbol::empty("S"));
         docs.symbol_editors

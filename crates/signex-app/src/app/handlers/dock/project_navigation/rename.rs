@@ -401,6 +401,12 @@ impl Signex {
             self.document_state.fold_for_project(id)
         });
         let from = state.target_path.clone();
+        // A board already open at the new name, though its file is not on
+        // disk (an unsaved board): refused while nothing has moved (#2971).
+        if self.document_state.pcb_path_clash(&from, &new_path) {
+            self.set_rename_error("A board with that name is already open.");
+            return iced::Task::none();
+        }
         let crate::app::path_ops::FileRenameKind::Document(plan) = &kind;
         let parents_to_read = self.unopened_rewrite_parents(plan);
         // The worker also re-points the owning project's saved `.snxprj`

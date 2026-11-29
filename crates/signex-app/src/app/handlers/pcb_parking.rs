@@ -40,9 +40,26 @@ impl Signex {
         };
         self.park_active_schematic_session();
         let project_id = self.document_state.project_for_path(&path).map(|p| p.id);
-        self.document_state
-            .push_pcb_tab(title, path, project_id, engine);
-        self.document_state.active_tab = self.document_state.tabs.len() - 1;
+        let pushed = self
+            .document_state
+            .push_pcb_tab(title, path.clone(), project_id, engine);
+        let tab = match pushed {
+            Ok(()) => self.document_state.tabs.len() - 1,
+            // A board is already open at `path` (no path reaches it, #2971):
+            // the parked board, which may hold unsaved edits, stays parked
+            // and the open tab is shown instead of a second one aliasing it.
+            Err(engine) => {
+                self.document_state.park_pcb_board(path.clone(), *engine);
+                let open = self.document_state.tabs.iter().position(|tab| {
+                    matches!(tab.kind, crate::app::TabKind::Pcb) && tab.path == path
+                });
+                let Some(open) = open else {
+                    return true;
+                };
+                open
+            }
+        };
+        self.document_state.active_tab = tab;
         self.apply_loaded_pcb_document(true, true);
         true
     }
