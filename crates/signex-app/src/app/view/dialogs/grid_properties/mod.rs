@@ -147,6 +147,8 @@ fn grid_preview<'a>(
         ink: r.accent_text,
         fill: ground,
         field: r.field,
+        // Text selection keeps its copper highlight (#3245 ruling 1).
+        // ast-grep-ignore: no-copper-wash
         selection: crate::styles::tokens::selection_tint(tokens),
         handle: ti(tokens.accent),
         text_size: size.text_size,

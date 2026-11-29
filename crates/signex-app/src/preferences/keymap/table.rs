@@ -207,14 +207,19 @@ fn table_row<'a>(
     tokens: &ThemeTokens,
 ) -> Element<'a, PrefMsg> {
     let r = tokens::resolve(tokens);
-    let ink4 = r.ink4;
+    // On the open row's `selected` fill the text takes its inks (#3245).
+    let (ink, ink4) = if is_open {
+        (r.selected_ink, r.selected_ink_muted)
+    } else {
+        (ti(tokens.text), r.ink4)
+    };
     let category: Element<'a, PrefMsg> = plain(category_title(i18n, &row_model.category), ink4)
         .ellipsis(Ellipsis::End)
         .width(Length::Fill)
         .boxed();
     let [command_w, category_w, context_w, shortcut_w, state_w] = COLUMN_SHARES;
     let cells = row![
-        cell(command_label(row_model.label.clone(), tokens), command_w),
+        cell(command_label(row_model.label.clone(), ink, tokens), command_w),
         cell(category, category_w),
         cell(
             text(context_label(i18n, row_model.context))
@@ -224,12 +229,15 @@ fn table_row<'a>(
                 .boxed(),
             context_w
         ),
-        cell(trigger_cell(i18n, row_model, platform, tokens), shortcut_w),
-        cell(state_cell(i18n, state, tokens), state_w),
+        cell(
+            trigger_cell(i18n, row_model, platform, tokens, ink4),
+            shortcut_w
+        ),
+        cell(state_cell(i18n, state, tokens, is_open), state_w),
     ]
     .height(Length::Fixed(ROW_H - HAIRLINE))
     .align_y(Alignment::Center);
-    let selected = r.accent_soft;
+    let selected = r.selected;
     let base = container(column![cells, rule(r.line_soft)])
         .width(Length::Fill)
         .style(move |_: &Theme| container::Style {
@@ -289,14 +297,18 @@ pub(super) fn plain<'a>(label: String, color: Color) -> iced::widget::Text<'a, T
 }
 
 /// The Command cell (#3049): a name too long for the column ends in an
-/// ellipsis, and the full name shows in a tooltip.
-pub(super) fn command_label<'a>(label: String, tokens: &ThemeTokens) -> Element<'a, PrefMsg> {
-    let ink = ti(tokens.text);
+/// ellipsis, and the full name shows in a tooltip. `ink` is the name's colour
+/// on its row; the tooltip keeps the theme text colour on its own surface.
+pub(super) fn command_label<'a>(
+    label: String,
+    ink: Color,
+    tokens: &ThemeTokens,
+) -> Element<'a, PrefMsg> {
     let name: Element<'a, PrefMsg> = plain(label.clone(), ink)
         .ellipsis(Ellipsis::End)
         .width(Length::Fill)
         .boxed();
-    let full: Element<'a, PrefMsg> = container(plain(label, ink).size(TS.caption))
+    let full: Element<'a, PrefMsg> = container(plain(label, ti(tokens.text)).size(TS.caption))
         .padding([SP.xs, SP.m])
         .style(styles::context_menu(tokens))
         .boxed();
@@ -328,8 +340,8 @@ fn trigger_cell<'a>(
     row_model: &KeymapEditorRow,
     platform: Platform,
     tokens: &ThemeTokens,
+    ink4: Color,
 ) -> Element<'a, PrefMsg> {
-    let ink4 = tokens::resolve(tokens).ink4;
     if row_model.trigger.trim().is_empty() {
         return text(t!(i18n, ids::PREFERENCES_KEYMAP_NO_SHORTCUT))
             .size(TS.caption)
@@ -359,22 +371,33 @@ fn trigger_cell<'a>(
 /// The State cell in its tone: Conflict and Invalid as error pills,
 /// Unbound as a muted italic caption, Gesture and Reserved as neutral
 /// pills, Editable and Create custom as a quiet caption.
-fn state_cell<'a>(i18n: &I18n, state: RowState, tokens: &ThemeTokens) -> Element<'a, PrefMsg> {
+fn state_cell<'a>(
+    i18n: &I18n,
+    state: RowState,
+    tokens: &ThemeTokens,
+    on_selected: bool,
+) -> Element<'a, PrefMsg> {
     let r = tokens::resolve(tokens);
+    // On the open row's `selected` fill the captions take its muted ink.
+    let (ink3, ink4) = if on_selected {
+        (r.selected_ink_muted, r.selected_ink_muted)
+    } else {
+        (r.ink3, r.ink4)
+    };
     let label = t!(i18n, state.label());
     match state {
         RowState::Conflict | RowState::Invalid => pill(label, PillTone::Err, tokens),
         RowState::Gesture | RowState::Reserved => pill(label, PillTone::Neutral, tokens),
         RowState::Unbound => text(label)
             .size(TS.caption)
-            .color(r.ink4)
+            .color(ink4)
             .font(Font {
                 style: iced::font::Style::Italic,
                 ..signex_widgets::ui_font::regular()
             })
             .boxed(),
         RowState::Editable | RowState::CreateCustom => {
-            text(label).size(TS.caption).color(r.ink3).boxed()
+            text(label).size(TS.caption).color(ink3).boxed()
         }
     }
 }

@@ -20,7 +20,7 @@ use crate::styles::PillTone;
 fn state_chip<'a>(look: Look<'a>, state: NodeState, files: usize) -> Element<'a, Message> {
     let (tone, words) = match state {
         NodeState::Pending => (PillTone::Neutral, look.t(ids::OUTPUT_JOB_NODE_PENDING)),
-        NodeState::Running => (PillTone::Accent, look.t(ids::OUTPUT_JOB_NODE_RUNNING)),
+        NodeState::Running => (PillTone::Neutral, look.t(ids::OUTPUT_JOB_NODE_RUNNING)),
         NodeState::Done => (
             PillTone::Ok,
             t!(look.i18n, ids::OUTPUT_JOB_NODE_DONE, "files" => files),

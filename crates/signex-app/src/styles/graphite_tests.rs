@@ -37,15 +37,34 @@ fn the_splitter_is_a_one_px_line() {
 fn every_pill_tone_has_a_visible_ink() {
     for id in ThemeId::BUILTINS {
         let t = theme_tokens(*id);
-        for tone in [
-            PillTone::Neutral,
-            PillTone::Accent,
-            PillTone::Ok,
-            PillTone::Warn,
-            PillTone::Err,
-            PillTone::Info,
-        ] {
+        for tone in TONES {
             assert!(pill_colors(&t, tone).1.a > 0.0, "{id:?} {tone:?}");
+        }
+    }
+}
+
+/// Every pill tone there is.
+const TONES: [PillTone; 5] = [
+    PillTone::Neutral,
+    PillTone::Ok,
+    PillTone::Warn,
+    PillTone::Err,
+    PillTone::Info,
+];
+
+/// #3245: a count, status or kind pill is the neutral chip, and no pill tone
+/// paints the copper wash (the Accent tone is gone).
+#[test]
+fn the_neutral_pill_is_the_neutral_chip_token() {
+    for id in ThemeId::BUILTINS {
+        let t = theme_tokens(*id);
+        let r = resolve(&t);
+        let neutral = pill_colors(&t, PillTone::Neutral);
+        assert_eq!(neutral, (r.chip_neutral, r.chip_neutral_ink), "{id:?}");
+        for tone in TONES {
+            let (fill, ink) = pill_colors(&t, tone);
+            assert_ne!(fill, r.accent_soft, "{id:?} {tone:?}");
+            assert_ne!(ink, r.accent_soft_ink, "{id:?} {tone:?}");
         }
     }
 }

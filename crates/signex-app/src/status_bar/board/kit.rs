@@ -108,8 +108,8 @@ pub(super) fn mono_weight(weight: iced::font::Weight) -> Font {
 pub(super) enum Tone {
     Error,
     Warning,
-    Accent,
-    /// A zero: sunken and muted, never hidden.
+    /// A count with no status (the selection count) and every zero: the
+    /// neutral chip, never hidden (#3245).
     Neutral,
 }
 
@@ -119,8 +119,7 @@ pub(super) fn tone_colours(tone: Tone, tokens: &ThemeTokens) -> (Color, Color) {
     match tone {
         Tone::Error => (r.err_soft, ti(tokens.error)),
         Tone::Warning => (r.warn_soft, ti(tokens.warning)),
-        Tone::Accent => (r.accent_soft, r.accent_soft_ink),
-        Tone::Neutral => (r.sunken, r.ink3),
+        Tone::Neutral => (r.chip_neutral, r.chip_neutral_ink),
     }
 }
 
