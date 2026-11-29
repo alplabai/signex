@@ -148,14 +148,13 @@ fn the_card_leaves_out_the_source_of_a_pattern_it_holds() {
 
 #[test]
 fn the_component_preview_reducer_drops_footprint_messages() {
-    let library_path = PathBuf::from("/tmp/mirror-preview/Lib.snxlib");
-    let mut preview = ComponentPreviewState::from_row(library_path, "R".into(), test_row());
+    let mut preview = ComponentPreviewState::from_row(test_row());
 
     for msg in mirror_messages() {
         apply_inline_edit(&mut preview, EditorMsg::Footprint(msg));
     }
 
-    assert!(!preview.dirty, "nothing was edited");
+    assert!(!preview.draft.dirty, "nothing was edited");
     assert!(!preview.can_undo_step(), "no undo step");
 }
 
@@ -169,7 +168,7 @@ fn mirror_sent_to_a_component_preview_arms_no_card_and_opens_no_editor() {
         "R".into(),
         RowId::from_uuid(row.row_id),
     );
-    let preview = ComponentPreviewState::from_row(library_path, "R".into(), row);
+    let preview = ComponentPreviewState::from_row(row);
     app.library.editors.insert(address.clone(), preview);
 
     for msg in mirror_messages() {
@@ -183,5 +182,5 @@ fn mirror_sent_to_a_component_preview_arms_no_card_and_opens_no_editor() {
 
     assert!(app.library.mirror_cards.is_empty());
     assert!(app.document_state.footprint_editors.is_empty());
-    assert!(!app.library.editors[&address].dirty);
+    assert!(!app.library.editors[&address].draft.dirty);
 }

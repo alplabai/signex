@@ -36,12 +36,12 @@ impl Signex {
     /// A save in flight still counts: if it fails the row stays dirty.
     pub(super) fn is_dirty_row(&self, path: &Path) -> bool {
         self.row_editor_at(path)
-            .is_some_and(|editor| editor.dirty || editor.saving_row.is_some())
+            .is_some_and(|editor| editor.draft.dirty || editor.draft.saving_row.is_some())
     }
 
     /// The snapshot of the row editor at `path`. `None` when none is open.
     pub(super) fn row_autosave_bytes(&self, path: &Path) -> Option<Result<Vec<u8>, String>> {
-        Some(row_snapshot_bytes(&self.row_editor_at(path)?.row))
+        Some(row_snapshot_bytes(&self.row_editor_at(path)?.draft.row))
     }
 
     /// The snapshot a clean row editor at `path` has, to judge an earlier
@@ -49,7 +49,8 @@ impl Signex {
     /// edits (the copy is then left alone).
     pub(super) fn row_baseline_bytes(&self, path: &Path) -> Option<Result<Vec<u8>, String>> {
         let editor = self.row_editor_at(path)?;
-        (!editor.dirty && editor.saving_row.is_none()).then(|| row_snapshot_bytes(&editor.row))
+        (!editor.draft.dirty && editor.draft.saving_row.is_none())
+            .then(|| row_snapshot_bytes(&editor.draft.row))
     }
 
     /// Restore a row copy into the open editor as unsaved edits, as one undo
@@ -70,10 +71,10 @@ impl Signex {
         let Some(editor) = self.library.editors.get_mut(&address) else {
             return false;
         };
-        let scope = editor.begin_edit();
-        editor.row = row;
-        editor.mark_dirty();
-        editor.finish_edit(scope);
+        let scope = editor.draft.begin_edit();
+        editor.draft.row = row;
+        editor.draft.mark_dirty();
+        editor.draft.finish_edit(scope);
         true
     }
 }

@@ -692,7 +692,7 @@ impl LibraryState {
     /// editor is already gone.
     pub fn editor_label(&self, address: &EditorAddress) -> String {
         match self.editors.get(address) {
-            Some(st) => format!("{} ({})", st.row.internal_pn.as_str(), address.table),
+            Some(st) => format!("{} ({})", st.draft.row.internal_pn.as_str(), address.table),
             None => format!("{} ({})", address.row_id, address.table),
         }
     }

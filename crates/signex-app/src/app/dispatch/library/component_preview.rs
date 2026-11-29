@@ -100,11 +100,9 @@ impl Signex {
                 return self.handle_save_row(&address);
             }
             EditorMsg::ReloadRequested | EditorMsg::ReloadConfirmed
-                if self
-                    .library
-                    .editors
-                    .get(&address)
-                    .is_some_and(|state| state.saving_row.is_some() || state.binding_primitive) =>
+                if self.library.editors.get(&address).is_some_and(|state| {
+                    state.draft.saving_row.is_some() || state.draft.binding_primitive
+                }) =>
             {
                 // The row is being saved: reloading now would drop the copy
                 // being saved. Reload once the save has finished.
@@ -123,7 +121,7 @@ impl Signex {
                     .is_some_and(|state| state.has_unsaved_edits());
                 if needs_confirm {
                     if let Some(state) = self.library.editors.get_mut(&address) {
-                        state.reload_confirming = true;
+                        state.gui.reload_confirming = true;
                     }
                     return Task::none();
                 }
@@ -135,13 +133,13 @@ impl Signex {
                 // The bar goes at once; the read that replaces the copy
                 // lands later (#1756).
                 if let Some(state) = self.library.editors.get_mut(&address) {
-                    state.reload_confirming = false;
+                    state.gui.reload_confirming = false;
                 }
                 return self.reload_editor_from_server(&address, false);
             }
             EditorMsg::ReloadCancelled => {
                 if let Some(state) = self.library.editors.get_mut(&address) {
-                    state.reload_confirming = false;
+                    state.gui.reload_confirming = false;
                 }
                 return Task::none();
             }
@@ -151,7 +149,7 @@ impl Signex {
             }
             EditorMsg::OpenWhereUsedTab => {
                 if let Some(state) = self.library.editors.get_mut(&address) {
-                    state.active_tab = PreviewTab::Preview;
+                    state.gui.active_tab = PreviewTab::Preview;
                 }
                 return Task::none();
             }
@@ -191,7 +189,7 @@ impl Signex {
         let Some(state) = self.library.editors.get_mut(&address) else {
             return Task::none();
         };
-        state.home_library_id = home;
+        state.draft.home_library_id = home;
         apply_inline_edit(state, msg);
         Task::none()
     }
@@ -206,7 +204,7 @@ impl Signex {
         let Some(state) = self.library.editors.get_mut(address) else {
             return Task::none();
         };
-        state.active_tab = tab;
+        state.gui.active_tab = tab;
         crate::library::preview_reads::tab_resolve_task(&mut self.library, address, tab)
     }
 
@@ -274,7 +272,7 @@ impl Signex {
             .library
             .editors
             .get(address)
-            .map_or(0, |state| state.saving_generation);
+            .map_or(0, |state| state.draft.saving_generation);
         let RowWrite {
             library_path,
             table,
@@ -320,7 +318,7 @@ impl Signex {
         // editor then holds a different live row, which this result must
         // not settle.
         let current = self.library.editors.get(&address).is_some_and(|state| {
-            state.saving_row.is_some() && state.saving_generation == generation
+            state.draft.saving_row.is_some() && state.draft.saving_generation == generation
         });
         let mut cleanup = Task::none();
         let mut model_refresh = Task::none();
@@ -335,7 +333,12 @@ impl Signex {
                     let sim = saved.sim.as_ref();
                     self.apply_row_written(&address, row, &saved.saved_hashes, sim, revision);
                     // The library holds what the recovery copy held (#2141).
-                    if self.library.editors.get(&address).is_some_and(|s| !s.dirty) {
+                    if self
+                        .library
+                        .editors
+                        .get(&address)
+                        .is_some_and(|s| !s.draft.dirty)
+                    {
                         cleanup = self.autosave_after_save(&address.synthetic_tab_path());
                     }
                 }
@@ -371,14 +374,10 @@ impl Signex {
         address: &EditorAddress,
         written_assets: &[String],
     ) -> anyhow::Result<Option<RowWrite>> {
-        let Some(library_path) = self
-            .library
-            .editors
-            .get(address)
-            .map(|state| state.library_path.clone())
-        else {
+        if !self.library.editors.contains_key(address) {
             return Ok(None);
-        };
+        }
+        let library_path = address.library_path.clone();
         // The mounted adapter still points at the old path while the library
         // is being renamed (#859).
         let refusal = self.refuse_while_path_op(&library_path, "saved");
@@ -386,7 +385,7 @@ impl Signex {
             return Ok(None);
         };
         let prepared = refusal
-            .and_then(|()| Self::row_write_of(state, written_assets))
+            .and_then(|()| Self::row_write_of(address, state, written_assets))
             .and_then(|(mut write, sim)| {
                 write.sim = match (sim, write.row.sim_ref) {
                     (Some(sim), Some(sim_ref)) => {
@@ -394,7 +393,7 @@ impl Signex {
                             .library
                             .editors
                             .get(address)
-                            .and_then(|state| state.sim_base.clone());
+                            .and_then(|state| state.draft.sim_base.clone());
                         Some(self.model_write_of(&library_path, sim, base, sim_ref)?)
                     }
                     _ => None,
@@ -404,7 +403,7 @@ impl Signex {
         if prepared.is_err()
             && let Some(state) = self.library.editors.get_mut(address)
         {
-            state.abort_save();
+            state.draft.abort_save();
         }
         prepared.map(Some)
     }
@@ -412,25 +411,29 @@ impl Signex {
     /// The row write, and the edited model it points at (attached by the
     /// caller, which picks the library it is saved in).
     fn row_write_of(
+        address: &EditorAddress,
         state: &mut ComponentPreviewState,
         written_assets: &[String],
     ) -> anyhow::Result<(RowWrite, Option<signex_library::SimModel>)> {
         use anyhow::Context as _;
-        if state.saving_row.is_none() {
+        if state.draft.saving_row.is_none() {
             // A typed number still in its edit buffer is part of the row.
             crate::library::component_preview::updates::flush_edit_buffers(state)
                 .map_err(anyhow::Error::msg)?;
         }
         let mut row = state
+            .draft
             .saving_row
             .clone()
-            .unwrap_or_else(|| state.row.clone());
+            .unwrap_or_else(|| state.draft.row.clone());
         let saved_hashes: Vec<String> = state
+            .draft
             .staged_assets_pinned_by(&row)
             .into_iter()
             .map(|asset| asset.hash)
             .collect();
-        let needed = super::datasheet_save::asset_rel_paths(&state.staged_assets_pinned_by(&row));
+        let needed =
+            super::datasheet_save::asset_rel_paths(&state.draft.staged_assets_pinned_by(&row));
         if let Some(missing) = needed.iter().find(|rel| !written_assets.contains(rel)) {
             anyhow::bail!("a datasheet PDF ({missing}) is not stored yet; save again");
         }
@@ -443,8 +446,8 @@ impl Signex {
         row.refresh_content_hash()
             .context("refresh row content hash")?;
         let write = RowWrite {
-            library_path: state.library_path.clone(),
-            table: state.table.clone(),
+            library_path: address.library_path.clone(),
+            table: address.table.clone(),
             row,
             needed,
             saved_hashes,
@@ -457,9 +460,9 @@ impl Signex {
     /// offers "Reload saved version" when the row moved on.
     fn row_write_failed(&mut self, address: &EditorAddress, stale: bool) {
         if let Some(state) = self.library.editors.get_mut(address) {
-            state.abort_save();
+            state.draft.abort_save();
             if stale {
-                state.stale_base = true;
+                state.draft.stale_base = true;
             }
         }
     }
@@ -477,37 +480,38 @@ impl Signex {
         let Some(state) = self.library.editors.get_mut(address) else {
             return;
         };
-        let snapshot = state.saving_row.take();
-        let edited_since_save = snapshot.is_some_and(|saved| saved != state.row);
-        state.stale_base = false;
-        state.reload_confirming = false;
+        let snapshot = state.draft.saving_row.take();
+        let edited_since_save = snapshot.is_some_and(|saved| saved != state.draft.row);
+        state.draft.stale_base = false;
+        state.gui.reload_confirming = false;
         if edited_since_save {
             // The saved copy is stored; what was typed since is not.
             // Only the new base revision is taken over, and the pins and
             // version a cascade moved the saved copy to (#1840).
-            state.rebase_onto_cascade(&row);
+            state.draft.rebase_onto_cascade(&row);
             // Whatever the history says, the row differs from the copy
             // stored: no undo may read it clean.
-            if !state.history.is_dirty() {
-                state.history.forget();
+            if !state.draft.history.is_dirty() {
+                state.draft.history.forget();
             }
-            state.dirty = true;
+            state.draft.dirty = true;
             super::sim_model_save::settle_saved_sim(state, saved_sim, &row);
         } else {
             // The pins the write set (the SPICE model version) reach every
             // history state, so an undo cannot bring back an older pin.
-            state.history.rebase_onto_cascade(&row);
+            state.draft.history.rebase_onto_cascade(&row);
             super::sim_model_save::settle_saved_sim(state, saved_sim, &row);
-            state.row = row;
+            state.draft.row = row;
             // Clean at the saved position; a position forgotten meanwhile
             // (an edit the history cannot reproduce) stays dirty.
-            state.sync_dirty();
-            state.dirty |= state.has_unsaved_sim;
-            state.datasheet_errors.clear();
+            state.draft.sync_dirty();
+            state.draft.dirty |= state.draft.has_unsaved_sim;
+            state.gui.datasheet_errors.clear();
         }
         // Written and committed: those staged copies are spent (a PDF
         // picked since stays staged).
         state
+            .draft
             .staged_datasheets
             .retain(|hash, _| !saved_hashes.contains(hash));
     }
@@ -625,9 +629,11 @@ impl Signex {
     /// alone.
     fn forget_dirty_editors_of(&mut self, library_path: &std::path::Path, rows: &[RowId]) {
         for (a, s) in self.library.editors.iter_mut() {
-            if a.library_path == library_path && rows.contains(&a.row_id) && s.saving_row.is_none()
+            if a.library_path == library_path
+                && rows.contains(&a.row_id)
+                && s.draft.saving_row.is_none()
             {
-                s.history.forget();
+                s.draft.history.forget();
             }
         }
     }
@@ -696,7 +702,7 @@ impl Signex {
             let Some(editor) = self.library.editors.get(&address) else {
                 continue;
             };
-            let part_number = editor.row.internal_pn.as_str();
+            let part_number = editor.draft.row.internal_pn.as_str();
             if tab.title != part_number {
                 tab.title = part_number.to_string();
             }

@@ -68,7 +68,7 @@ fn add_git_library(app: &mut Signex, dir: &Path) -> (EditorAddress, PathBuf) {
     app.library.set.mount(Box::new(adapter)).expect("mount");
     open_library(app, &file, library_id, &row);
     let address = EditorAddress::new(file.clone(), TABLE.into(), RowId::from_uuid(row.row_id));
-    let preview = ComponentPreviewState::from_row(file.clone(), TABLE.into(), row);
+    let preview = ComponentPreviewState::from_row(row);
     app.library.editors.insert(address.clone(), preview);
     (address, file)
 }
@@ -106,7 +106,7 @@ fn pick(app: &mut Signex, address: &EditorAddress, bytes: &[u8]) -> String {
         state,
         EditorMsg::Datasheet(DatasheetMsg::SetMode(0, DatasheetMode::PinnedPdf)),
     );
-    let picked_for = state.row.documents()[0].clone();
+    let picked_for = state.draft.row.documents()[0].clone();
     let file = picked_file(bytes.to_vec(), "ds.pdf".into());
     apply_inline_edit(
         state,
@@ -154,7 +154,7 @@ fn picking_writes_nothing_until_the_row_is_saved() {
     let (mut app, address, file) = app_with_git_library(tmp.path());
     let hash = pick(&mut app, &address, PDF);
 
-    assert!(editor(&app, &address).dirty);
+    assert!(editor(&app, &address).draft.dirty);
     assert!(
         !datasheet_asset_path(&file, &hash).unwrap().exists(),
         "no disk write at pick time"
@@ -170,8 +170,8 @@ fn a_save_commits_the_pdf_with_the_row_and_a_clone_resolves_the_hash() {
 
     save_row_to_completion(&mut app, &address);
 
-    assert!(!editor(&app, &address).dirty);
-    assert!(editor(&app, &address).staged_datasheets.is_empty());
+    assert!(!editor(&app, &address).draft.dirty);
+    assert!(editor(&app, &address).draft.staged_datasheets.is_empty());
     assert_eq!(
         std::fs::read(datasheet_asset_path(&file, &hash).unwrap()).unwrap(),
         PDF
@@ -215,21 +215,24 @@ fn the_save_button_stores_on_a_worker_then_saves_the_row() {
         app.document_state.document_saves.is_saving(&file),
         "the PDF write counts as in flight"
     );
-    assert!(editor(&app, &address).dirty, "the row waits for the write");
+    assert!(
+        editor(&app, &address).draft.dirty,
+        "the row waits for the write"
+    );
 
     // What the worker does, then its completion message.
-    let staged = editor(&app, &address).staged_assets_in_use();
+    let staged = editor(&app, &address).draft.staged_assets_in_use();
     let written = store_assets(&file, &staged).unwrap();
     let task = app.finish_staged_asset_store(
         &address,
-        editor(&app, &address).saving_generation,
+        editor(&app, &address).draft.saving_generation,
         Ok(written),
     );
     run_task(&mut app, task);
 
     assert!(!app.document_state.document_saves.is_saving(&file));
     assert!(app.document_view.error_notice.is_none());
-    assert!(!editor(&app, &address).dirty);
+    assert!(!editor(&app, &address).draft.dirty);
     let repo = git2::Repository::open(file.parent().unwrap()).unwrap();
     let tree = repo
         .head()
@@ -252,14 +255,14 @@ fn a_failed_store_leaves_the_row_unsaved_and_reports_it() {
     let _task = app.handle_save_row(&address);
     let task = app.finish_staged_asset_store(
         &address,
-        editor(&app, &address).saving_generation,
+        editor(&app, &address).draft.saving_generation,
         Err("disk full".into()),
     );
     run_task(&mut app, task);
 
     assert!(!app.document_state.document_saves.is_saving(&file));
     assert!(app.document_view.error_notice.is_some());
-    assert!(editor(&app, &address).dirty);
+    assert!(editor(&app, &address).draft.dirty);
     assert_eq!(std::fs::read(&file).unwrap(), before, "row not written");
 }
 
@@ -269,20 +272,23 @@ fn a_pdf_picked_while_the_store_runs_is_not_saved_and_the_editor_stays_dirty() {
     let (mut app, address, file) = app_with_git_library(tmp.path());
     let first = pick(&mut app, &address, PDF);
     let _task = app.handle_save_row(&address);
-    let staged = editor(&app, &address).staged_assets_in_use();
+    let staged = editor(&app, &address).draft.staged_assets_in_use();
     let written = store_assets(&file, &staged).unwrap();
 
     // A second pick lands before the completion message.
     let late = pick(&mut app, &address, b"%PDF-1.7 a later pick");
     let task = app.finish_staged_asset_store(
         &address,
-        editor(&app, &address).saving_generation,
+        editor(&app, &address).draft.saving_generation,
         Ok(written),
     );
     run_task(&mut app, task);
 
     assert!(app.document_view.error_notice.is_none());
-    assert!(editor(&app, &address).dirty, "the later pick is unsaved");
+    assert!(
+        editor(&app, &address).draft.dirty,
+        "the later pick is unsaved"
+    );
     assert!(!datasheet_asset_path(&file, &late).unwrap().exists());
     let stored = app
         .library
@@ -296,8 +302,13 @@ fn a_pdf_picked_while_the_store_runs_is_not_saved_and_the_editor_stays_dirty() {
         DatasheetRef::hash_pinned(first.clone(), "ds.pdf"),
         "the row as it was when Save was pressed"
     );
-    assert!(editor(&app, &address).staged_datasheets.contains_key(&late));
-    assert!(editor(&app, &address).saving_row.is_none());
+    assert!(
+        editor(&app, &address)
+            .draft
+            .staged_datasheets
+            .contains_key(&late)
+    );
+    assert!(editor(&app, &address).draft.saving_row.is_none());
 
     // The snapshot's PDF is in HEAD, and the stored row pins nothing HEAD
     // lacks (#1332).
@@ -327,7 +338,7 @@ fn a_primitive_bind_while_a_save_runs_is_refused_with_a_message() {
     let (mut app, address, file) = app_with_git_library(tmp.path());
     pick(&mut app, &address, PDF);
     let _task = app.handle_save_row(&address);
-    assert!(editor(&app, &address).saving_row.is_some());
+    assert!(editor(&app, &address).draft.saving_row.is_some());
     let library_id = app.library.library_at(&file).unwrap().library_id;
 
     let task = app.apply_primitive_pick_to_preview(
@@ -339,8 +350,11 @@ fn a_primitive_bind_while_a_save_runs_is_refused_with_a_message() {
     run_write(&mut app, task);
 
     let state = editor(&app, &address);
-    assert!(state.row.footprint_ref.is_none(), "the bind was refused");
-    assert!(state.saving_row.is_some(), "the save is untouched");
+    assert!(
+        state.draft.row.footprint_ref.is_none(),
+        "the bind was refused"
+    );
+    assert!(state.draft.saving_row.is_some(), "the save is untouched");
 }
 
 fn stored_row(app: &Signex, file: &Path, address: &EditorAddress) -> signex_library::ComponentRow {
@@ -374,17 +388,17 @@ fn a_store_finishing_after_the_editor_was_reopened_saves_nothing() {
     let (mut app, address, file) = app_with_git_library(tmp.path());
     pick(&mut app, &address, PDF);
     let _task = app.update(event(&address, EditorMsg::SaveDraft));
-    assert!(editor(&app, &address).saving_row.is_some());
-    let staged = editor(&app, &address).staged_assets_in_use();
+    assert!(editor(&app, &address).draft.saving_row.is_some());
+    let staged = editor(&app, &address).draft.staged_assets_in_use();
     let written = store_assets(&file, &staged).unwrap();
-    let generation = editor(&app, &address).saving_generation;
+    let generation = editor(&app, &address).draft.saving_generation;
     let before = stored_row(&app, &file, &address);
 
     // Close, then reopen the row with a fresh unsaved edit.
     app.library.editors.remove(&address);
-    let mut reopened = ComponentPreviewState::from_row(file.clone(), TABLE.into(), before.clone());
-    reopened.row.datasheet_label = "UNSAVED EDIT".into();
-    reopened.dirty = true;
+    let mut reopened = ComponentPreviewState::from_row(before.clone());
+    reopened.draft.row.datasheet_label = "UNSAVED EDIT".into();
+    reopened.draft.dirty = true;
     app.library.editors.insert(address.clone(), reopened);
 
     let _ = app.update(event(
@@ -401,8 +415,8 @@ fn a_store_finishing_after_the_editor_was_reopened_saves_nothing() {
     );
     assert!(app.document_view.error_notice.is_none());
     let state = editor(&app, &address);
-    assert!(state.dirty, "the reopened editor is still unsaved");
-    assert_eq!(state.row.datasheet_label, "UNSAVED EDIT");
+    assert!(state.draft.dirty, "the reopened editor is still unsaved");
+    assert_eq!(state.draft.row.datasheet_label, "UNSAVED EDIT");
     assert_eq!(
         stored_row(&app, &file, &address).datasheet_label,
         before.datasheet_label,
@@ -441,15 +455,15 @@ fn a_save_after_a_double_failure_commits_the_untracked_pinned_pdf() {
     // Reload builds a fresh editor with nothing staged; then an edit.
     let task = app.reload_editor_from_server(&address, false);
     crate::app::path_ops::settle_task(&mut app, task);
-    assert!(editor(&app, &address).staged_datasheets.is_empty());
+    assert!(editor(&app, &address).draft.staged_datasheets.is_empty());
     let state = app.library.editors.get_mut(&address).unwrap();
-    state.row.datasheet_label = "edited after reload".into();
-    state.dirty = true;
+    state.draft.row.datasheet_label = "edited after reload".into();
+    state.draft.dirty = true;
     let task = app.update(event(&address, EditorMsg::SaveDraft));
     run_task(&mut app, task);
 
     assert!(app.document_view.error_notice.is_none());
-    assert!(!editor(&app, &address).dirty);
+    assert!(!editor(&app, &address).draft.dirty);
     assert!(head_has(&file, &hash), "the pinned PDF is committed");
 }
 
@@ -459,7 +473,7 @@ fn a_second_save_and_a_reload_wait_for_the_running_save() {
     let (mut app, address, file) = app_with_git_library(tmp.path());
     pick(&mut app, &address, PDF);
     let _first = app.handle_save_row(&address);
-    assert!(editor(&app, &address).saving_row.is_some());
+    assert!(editor(&app, &address).draft.saving_row.is_some());
     let _second = app.handle_save_row(&address);
     assert!(
         app.document_state.document_saves.is_saving(&file),
@@ -468,7 +482,7 @@ fn a_second_save_and_a_reload_wait_for_the_running_save() {
     let task = app.handle_editor_event(address.clone(), EditorMsg::ReloadConfirmed);
     run_write(&mut app, task);
     assert!(
-        editor(&app, &address).dirty,
+        editor(&app, &address).draft.dirty,
         "reload did not replace the copy being saved"
     );
     // Save All / quit does not race the worker either.
@@ -481,13 +495,13 @@ fn a_written_pdf_the_saved_row_does_not_pin_is_not_committed() {
     let (mut app, address, file) = app_with_git_library(tmp.path());
     let hash = pick(&mut app, &address, PDF);
     let _task = app.handle_save_row(&address);
-    let staged = editor(&app, &address).staged_assets_in_use();
+    let staged = editor(&app, &address).draft.staged_assets_in_use();
     let mut written = store_assets(&file, &staged).unwrap();
     let orphan = signex_library::store_datasheet(&file, b"%PDF-1.7 orphan").unwrap();
     written.push(signex_library::datasheet_asset_rel_path(&orphan).unwrap());
     let task = app.finish_staged_asset_store(
         &address,
-        editor(&app, &address).saving_generation,
+        editor(&app, &address).draft.saving_generation,
         Ok(written),
     );
     run_task(&mut app, task);
@@ -518,7 +532,7 @@ fn a_failed_commit_still_saves_the_row_and_commit_now_commits_the_pdf() {
 
     save_row_to_completion(&mut app, &address);
     assert!(app.document_view.error_notice.is_none());
-    assert!(!editor(&app, &address).dirty, "the row is saved");
+    assert!(!editor(&app, &address).draft.dirty, "the row is saved");
     app.library.sync_uncommitted();
     let rel = signex_library::datasheet_asset_rel_path(&hash).unwrap();
     let pending = app
@@ -580,9 +594,9 @@ fn binding_a_primitive_never_saves_a_staged_hash_without_its_file() {
         }
     }
     // The preview keeps its unsaved pin, and can still save it.
-    assert!(editor(&app, &address).dirty);
+    assert!(editor(&app, &address).draft.dirty);
     save_row_to_completion(&mut app, &address);
-    assert!(!editor(&app, &address).dirty);
+    assert!(!editor(&app, &address).draft.dirty);
 }
 
 fn event(address: &EditorAddress, msg: EditorMsg) -> Message {
@@ -603,7 +617,7 @@ fn the_messages_route_through_update() {
         state,
         EditorMsg::Datasheet(DatasheetMsg::SetMode(0, DatasheetMode::PinnedPdf)),
     );
-    let picked_for = state.row.documents()[0].clone();
+    let picked_for = state.draft.row.documents()[0].clone();
     let upload = |file| {
         event(
             &address,
@@ -617,21 +631,26 @@ fn the_messages_route_through_update() {
 
     // A refused pick records its reason and pins nothing.
     let _ = app.update(upload(picked_file(b"MZ".to_vec(), "x.exe".into())));
-    assert!(editor(&app, &address).datasheet_errors.contains_key(&0));
-    assert!(editor(&app, &address).staged_datasheets.is_empty());
+    assert!(editor(&app, &address).gui.datasheet_errors.contains_key(&0));
+    assert!(editor(&app, &address).draft.staged_datasheets.is_empty());
 
     // A PDF is staged, and still written nowhere.
     let _ = app.update(upload(picked_file(PDF.to_vec(), "ds.pdf".into())));
     let hash = signex_library::datasheet_hash(PDF);
-    assert!(editor(&app, &address).staged_datasheets.contains_key(&hash));
+    assert!(
+        editor(&app, &address)
+            .draft
+            .staged_datasheets
+            .contains_key(&hash)
+    );
     assert!(!datasheet_asset_path(&file, &hash).unwrap().exists());
 
     // Save, then the worker's completion arrives as a message.
     let _ = app.update(event(&address, EditorMsg::SaveDraft));
-    assert!(editor(&app, &address).saving_row.is_some());
-    let staged = editor(&app, &address).staged_assets_in_use();
+    assert!(editor(&app, &address).draft.saving_row.is_some());
+    let staged = editor(&app, &address).draft.staged_assets_in_use();
     let written = store_assets(&file, &staged).unwrap();
-    let generation = editor(&app, &address).saving_generation;
+    let generation = editor(&app, &address).draft.saving_generation;
     let task = app.update(event(
         &address,
         EditorMsg::Datasheet(DatasheetMsg::AssetsStored {
@@ -641,7 +660,7 @@ fn the_messages_route_through_update() {
     ));
     run_task(&mut app, task);
 
-    assert!(!editor(&app, &address).dirty);
+    assert!(!editor(&app, &address).draft.dirty);
     assert!(!app.document_state.document_saves.is_saving(&file));
     let repo = git2::Repository::open(file.parent().unwrap()).unwrap();
     let tree = repo
@@ -684,7 +703,7 @@ fn save_all_stores_the_staged_pdf_off_the_update_and_then_quits() {
     let task = start_save_all(&mut app, &address);
     // `update` wrote nothing: the row waits on the worker.
     assert!(!datasheet_asset_path(&file, &hash).unwrap().exists());
-    assert!(editor(&app, &address).saving_row.is_some());
+    assert!(editor(&app, &address).draft.saving_row.is_some());
     assert!(app.document_state.document_saves.is_saving(&file));
     // A second Save All meanwhile is refused for that row, not doubled.
     let second = start_save_all(&mut app, &address);
@@ -698,11 +717,11 @@ fn save_all_stores_the_staged_pdf_off_the_update_and_then_quits() {
         app.document_state.document_saves.is_saving(&file),
         "the first store still runs"
     );
-    assert!(editor(&app, &address).saving_row.is_some());
+    assert!(editor(&app, &address).draft.saving_row.is_some());
 
     run_save_all(&mut app, task);
     assert!(datasheet_asset_path(&file, &hash).unwrap().is_file());
-    assert!(!editor(&app, &address).dirty);
+    assert!(!editor(&app, &address).draft.dirty);
     assert!(head_has(&file, &hash));
     assert!(!app.document_state.document_saves.is_saving(&file));
     assert!(app.document_view.error_notice.is_none());
@@ -720,9 +739,9 @@ fn save_all_with_a_failing_store_reports_it_and_does_not_quit() {
     run_save_all(&mut app, task);
 
     let state = editor(&app, &address);
-    assert!(state.dirty && state.saving_row.is_none());
+    assert!(state.draft.dirty && state.draft.saving_row.is_none());
     assert!(
-        state.staged_datasheets.contains_key(&hash),
+        state.draft.staged_datasheets.contains_key(&hash),
         "the PDF is still staged"
     );
     let notice = app.document_view.error_notice.as_ref().expect("a card");
@@ -778,7 +797,7 @@ fn close_library_with_a_failing_store_keeps_the_library_and_the_draft() {
         "the library stays open"
     );
     let state = editor(&app, &address);
-    assert!(state.dirty && state.staged_datasheets.contains_key(&hash));
+    assert!(state.draft.dirty && state.draft.staged_datasheets.contains_key(&hash));
     let notice = app.document_view.error_notice.as_ref().expect("a card");
     assert!(
         notice.detail.render_en_us().contains("not closed"),
@@ -794,8 +813,8 @@ fn close_library_prompts_again_for_a_row_edited_while_its_pdf_was_stored() {
 
     let task = close_library_save_all(&mut app, &address);
     let state = app.library.editors.get_mut(&address).unwrap();
-    state.row.datasheet_label = "typed while the PDF was being stored".into();
-    state.dirty = true;
+    state.draft.row.datasheet_label = "typed while the PDF was being stored".into();
+    state.draft.dirty = true;
     settle(&mut app, task);
 
     assert!(
@@ -824,7 +843,7 @@ fn save_all_where_the_store_works_but_the_commit_fails_still_saves() {
     run_save_all(&mut app, task);
 
     assert!(datasheet_asset_path(&file, &hash).unwrap().is_file());
-    assert!(!editor(&app, &address).dirty, "the row is saved");
+    assert!(!editor(&app, &address).draft.dirty, "the row is saved");
     assert!(app.document_view.error_notice.is_none());
     assert!(app.library.batch_row_failures.is_empty());
     app.library.sync_uncommitted();
@@ -852,9 +871,12 @@ fn a_batch_across_two_libraries_commits_one_and_lists_the_other() {
     });
     run_save_all(&mut app, task);
 
-    assert!(!editor(&app, &good).dirty, "the working library saved");
+    assert!(
+        !editor(&app, &good).draft.dirty,
+        "the working library saved"
+    );
     assert!(head_has(&good_file, &good_hash));
-    assert!(editor(&app, &bad).dirty);
+    assert!(editor(&app, &bad).draft.dirty);
     let notice = app
         .document_view
         .error_notice
@@ -898,19 +920,18 @@ fn a_stale_completion_during_a_batch_is_not_a_failure_of_the_reopened_editor() {
     let (mut app, address, file) = app_with_git_library(tmp.path());
     pick(&mut app, &address, PDF);
     let _task = start_save_all(&mut app, &address);
-    let old_generation = editor(&app, &address).saving_generation;
+    let old_generation = editor(&app, &address).draft.saving_generation;
 
     let before = stored_row(&app, &file, &address);
     app.library.editors.remove(&address);
-    app.library.editors.insert(
-        address.clone(),
-        ComponentPreviewState::from_row(file.clone(), TABLE.into(), before),
-    );
+    app.library
+        .editors
+        .insert(address.clone(), ComponentPreviewState::from_row(before));
     let task = app.finish_staged_asset_store(&address, old_generation, Err("late".into()));
     run_task(&mut app, task);
 
     assert!(app.library.batch_row_failures.is_empty());
-    assert!(editor(&app, &address).saving_batch.is_none());
+    assert!(editor(&app, &address).draft.saving_batch.is_none());
 }
 
 #[test]
@@ -935,10 +956,9 @@ fn a_library_that_keeps_no_files_refuses_a_pinned_pdf() {
     let file = tmp.path().join("srv.snxlib");
     open_library(&mut app, &file, library_id, &row);
     let address = EditorAddress::new(file.clone(), TABLE.into(), RowId::from_uuid(row.row_id));
-    app.library.editors.insert(
-        address.clone(),
-        ComponentPreviewState::from_row(file, TABLE.into(), row),
-    );
+    app.library
+        .editors
+        .insert(address.clone(), ComponentPreviewState::from_row(row));
     pick(&mut app, &address, PDF);
 
     for result in [
@@ -951,8 +971,8 @@ fn a_library_that_keeps_no_files_refuses_a_pinned_pdf() {
             "{err:#}"
         );
     }
-    assert!(editor(&app, &address).dirty);
-    assert!(editor(&app, &address).saving_row.is_none());
+    assert!(editor(&app, &address).draft.dirty);
+    assert!(editor(&app, &address).draft.saving_row.is_none());
     assert!(
         !tmp.path().join("assets").exists(),
         "refused before any file was written"
@@ -968,19 +988,19 @@ fn an_old_store_completion_does_not_act_on_a_newer_save() {
     let (mut app, address, file) = app_with_git_library(tmp.path());
     pick(&mut app, &address, PDF);
     let _task = app.handle_save_row(&address);
-    let old_generation = editor(&app, &address).saving_generation;
-    let old_written = store_assets(&file, &editor(&app, &address).staged_assets_in_use()).unwrap();
+    let old_generation = editor(&app, &address).draft.saving_generation;
+    let old_written =
+        store_assets(&file, &editor(&app, &address).draft.staged_assets_in_use()).unwrap();
 
     // Close and reopen, pick another PDF and save again.
     let before = stored_row(&app, &file, &address);
     app.library.editors.remove(&address);
-    app.library.editors.insert(
-        address.clone(),
-        ComponentPreviewState::from_row(file.clone(), TABLE.into(), before),
-    );
+    app.library
+        .editors
+        .insert(address.clone(), ComponentPreviewState::from_row(before));
     let second = pick(&mut app, &address, b"%PDF-1.7 the second pick");
     let _task = app.handle_save_row(&address);
-    let new_generation = editor(&app, &address).saving_generation;
+    let new_generation = editor(&app, &address).draft.saving_generation;
     assert_ne!(old_generation, new_generation);
 
     // The old completion arrives first and is ignored.
@@ -988,16 +1008,17 @@ fn an_old_store_completion_does_not_act_on_a_newer_save() {
     run_task(&mut app, task);
     assert!(app.document_view.error_notice.is_none(), "no false error");
     assert!(
-        editor(&app, &address).saving_row.is_some(),
+        editor(&app, &address).draft.saving_row.is_some(),
         "the newer save is untouched"
     );
 
     // The newer completion commits normally.
-    let written = store_assets(&file, &editor(&app, &address).staged_assets_in_use()).unwrap();
+    let written =
+        store_assets(&file, &editor(&app, &address).draft.staged_assets_in_use()).unwrap();
     let task = app.finish_staged_asset_store(&address, new_generation, Ok(written));
     run_task(&mut app, task);
     assert!(app.document_view.error_notice.is_none());
-    assert!(!editor(&app, &address).dirty);
+    assert!(!editor(&app, &address).draft.dirty);
     assert!(head_has(&file, &second));
 }
 
@@ -1031,7 +1052,7 @@ fn a_staged_pdf_is_not_written_while_the_library_is_renamed_or_deleted() {
             !datasheet_asset_path(&file, &hash).is_some_and(|p| p.exists()),
             "nothing was written beside the library"
         );
-        assert!(editor(&app, &address).saving_row.is_none());
+        assert!(editor(&app, &address).draft.saving_row.is_none());
     }
 }
 
@@ -1043,9 +1064,9 @@ fn save_all_reports_the_library_hold_as_a_refusal() {
     let result = app.begin_save_row_in_batch(&address, 1).map(|_| ());
 
     assert!(format!("{:#}", result.unwrap_err()).contains("is still running"));
-    assert!(editor(&app, &address).saving_row.is_none());
+    assert!(editor(&app, &address).draft.saving_row.is_none());
     assert!(!datasheet_asset_path(&file, &hash).is_some_and(|p| p.exists()));
-    assert!(editor(&app, &address).dirty, "the row stays owed");
+    assert!(editor(&app, &address).draft.dirty, "the row stays owed");
 }
 
 /// A Save All of the staged row in the order the runtime delivers it: the

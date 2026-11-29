@@ -21,7 +21,7 @@ fn preview_event(address: &EditorAddress, msg: EditorMsg) -> Message {
 
 fn app_with_clean_preview() -> (Signex, EditorAddress) {
     let (mut app, address) = app_with_row(1, 1);
-    app.library.editors.get_mut(&address).unwrap().dirty = false;
+    app.library.editors.get_mut(&address).unwrap().draft.dirty = false;
     (app, address)
 }
 
@@ -38,7 +38,7 @@ fn a_preview_edit_during_a_library_delete_is_refused_and_logged() {
     let _ = crate::diagnostics::init_logging();
     let (mut app, address) = app_with_clean_preview();
     begin_op(&mut app, &address, PathOpKind::Delete);
-    let before = editor(&app, &address).row.primary_mpn.mpn.clone();
+    let before = editor(&app, &address).draft.row.primary_mpn.mpn.clone();
     let since = crate::diagnostics::newest_entry_id();
 
     let _task = app.update(preview_event(
@@ -46,8 +46,8 @@ fn a_preview_edit_during_a_library_delete_is_refused_and_logged() {
         EditorMsg::SupplyPrimarySetMpn("CHANGED".into()),
     ));
 
-    assert_eq!(editor(&app, &address).row.primary_mpn.mpn, before);
-    assert!(!editor(&app, &address).dirty);
+    assert_eq!(editor(&app, &address).draft.row.primary_mpn.mpn, before);
+    assert!(!editor(&app, &address).draft.dirty);
     assert!(
         crate::diagnostics::recent_entries().iter().any(|e| {
             Some(e.id) > since
@@ -63,7 +63,7 @@ fn a_preview_edit_during_a_library_delete_is_refused_and_logged() {
         &address,
         EditorMsg::SelectTab(PreviewTab::Supply),
     ));
-    assert_eq!(editor(&app, &address).active_tab, PreviewTab::Supply);
+    assert_eq!(editor(&app, &address).gui.active_tab, PreviewTab::Supply);
 }
 
 #[test]
@@ -76,8 +76,8 @@ fn a_preview_edit_during_a_library_rename_lands() {
         EditorMsg::SupplyPrimarySetMpn("CHANGED".into()),
     ));
 
-    assert_eq!(editor(&app, &address).row.primary_mpn.mpn, "CHANGED");
-    assert!(editor(&app, &address).dirty);
+    assert_eq!(editor(&app, &address).draft.row.primary_mpn.mpn, "CHANGED");
+    assert!(editor(&app, &address).draft.dirty);
 }
 
 fn warnings_since(since: Option<u64>) -> Vec<String> {
@@ -128,7 +128,7 @@ fn a_step_pick_answered_during_a_delete_names_the_file() {
     );
 
     // A cancelled dialog picked nothing: no refusal line, nothing changes.
-    let before = editor(&app, &address).row.clone();
+    let before = editor(&app, &address).draft.row.clone();
     let since = crate::diagnostics::newest_entry_id();
     let none = EditorMsg::StepAttachResult(None);
     assert!(app.preview_edit_refusal(&address, &none).is_none());
@@ -139,6 +139,6 @@ fn a_step_pick_answered_during_a_delete_names_the_file() {
             .all(|m| !m.contains("was not attached")),
         "a cancelled pick logs no refusal"
     );
-    assert_eq!(editor(&app, &address).row, before);
-    assert!(!editor(&app, &address).dirty);
+    assert_eq!(editor(&app, &address).draft.row, before);
+    assert!(!editor(&app, &address).draft.dirty);
 }

@@ -38,7 +38,7 @@ fn event(address: &EditorAddress, msg: EditorMsg) -> LibraryMessage {
 /// (unsaved edits, or a save refused because the stored row moved on).
 pub(super) fn actions(state: &ComponentPreviewState, address: &EditorAddress) -> FooterActions {
     let parses = state.first_unparsed_field().is_none();
-    let reloadable = state.has_unsaved_edits() || state.stale_base;
+    let reloadable = state.has_unsaved_edits() || state.draft.stale_base;
     FooterActions {
         reload: reloadable.then(|| event(address, EditorMsg::ReloadRequested)),
         save: parses.then(|| event(address, EditorMsg::SaveDraft)),
@@ -110,7 +110,7 @@ fn editable_line<'a>(
     let muted = crate::styles::tokens::resolve(tokens).ink4;
     let mut line: iced::widget::Row<Element<'a, LibraryMessage>> =
         row![].spacing(SP.m).align_y(iced::Alignment::Center);
-    if state.reload_confirming {
+    if state.gui.reload_confirming {
         line = line
             .push(
                 text(t!(i18n, ids::EDITORS_COMPONENT_RELOAD_CONFIRM))
@@ -138,7 +138,7 @@ fn editable_line<'a>(
         let summary = text(t!(
             i18n,
             ids::EDITORS_COMPONENT_FOOTER_UNPARSED,
-            "count" => state.params_error.len(),
+            "count" => state.gui.params_error.len(),
             "field" => field,
             "reason" => why
         ))
@@ -237,11 +237,7 @@ mod tests {
             "t".into(),
             signex_library::RowId::from(row.row_id),
         );
-        let state = ComponentPreviewState::from_row(
-            address.library_path.clone(),
-            address.table.clone(),
-            row,
-        );
+        let state = ComponentPreviewState::from_row(row);
         (state, address)
     }
 
@@ -264,6 +260,7 @@ mod tests {
             EditorMsg::Commit
         )));
         state
+            .gui
             .params_error
             .insert("value".into(), "not a number".into());
         let acts = actions(&state, &address);
@@ -273,7 +270,7 @@ mod tests {
             state.first_unparsed_field(),
             Some(("value", "not a number"))
         );
-        state.params_error.clear();
+        state.gui.params_error.clear();
         assert!(actions(&state, &address).save.is_some());
     }
 
@@ -284,12 +281,12 @@ mod tests {
     fn reload_saved_version_is_the_old_discard() {
         let (mut state, address) = editor();
         assert!(actions(&state, &address).reload.is_none());
-        state.dirty = true;
+        state.draft.dirty = true;
         assert!(is_editor_msg(&actions(&state, &address).reload, |m| {
             matches!(m, EditorMsg::ReloadRequested)
         }));
-        state.dirty = false;
-        state.stale_base = true;
+        state.draft.dirty = false;
+        state.draft.stale_base = true;
         assert!(actions(&state, &address).reload.is_some());
     }
 
@@ -315,6 +312,7 @@ mod tests {
     fn cancel_and_save_stay_on_screen_at_the_narrowest_width() {
         let (mut state, address) = editor();
         state
+            .gui
             .params_error
             .insert("value".into(), "not a number ".repeat(20));
         let tokens = signex_types::theme::theme_tokens(signex_types::theme::ThemeId::GraphiteLight);
