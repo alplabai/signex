@@ -57,7 +57,7 @@ pub(super) const SNXFPT_FORMAT_V1_8: &str = "snxfpt/1.8";
 /// Written while the file holds any 1.9 content (`FootprintFile::needs_1_9`):
 /// a lower build would drop a Close up pattern's `suppressed_pads` key and
 /// bake the gap again, so it refuses the file by name. Wins over every lower
-/// token. The one token for every 1.9 field (laptop-assigned, 2026-11-28).
+/// token. The one token for every 1.9 field (DECISIONS 2026-11-28, Caner).
 pub(super) const SNXFPT_FORMAT_V1_9: &str = "snxfpt/1.9";
 
 /// `.snxfpt` version policy. A newer token, minor included, is refused by
