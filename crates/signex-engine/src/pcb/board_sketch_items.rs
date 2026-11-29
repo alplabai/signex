@@ -86,16 +86,16 @@ pub(in crate::pcb) fn set(
         .cloned()
         .chain(items.zones.into_iter().map(|zone| keep_edits(zone, &edits)))
         .collect();
-    let locked: HashSet<Uuid> = (board.graphics.iter())
-        .filter(|graphic| graphic.locked && owned.holds(graphic.uuid))
-        .map(|graphic| graphic.uuid)
+    let drawn: HashMap<Uuid, &BoardGraphic> = (board.graphics.iter())
+        .filter(|graphic| owned.holds(graphic.uuid))
+        .map(|graphic| (graphic.uuid, graphic))
         .collect();
     let graphics = board
         .graphics
         .iter()
         .filter(|graphic| !owned.holds(graphic.uuid))
         .cloned()
-        .chain(items.graphics.into_iter().map(|g| keep_lock(g, &locked)))
+        .chain(items.graphics.into_iter().map(|g| keep_drawn(g, &drawn)))
         .collect();
     // One entry per footprint, its position before the command: a footprint
     // two anchors name ends at the last and comes back to where it began.
@@ -238,9 +238,13 @@ fn keep_edits(mut zone: Zone, edits: &HashMap<Uuid, PourEdits>) -> Zone {
 }
 
 /// A drawing the sketch re-bakes under the same uuid keeps its lock
-/// (#2582).
-fn keep_lock(mut graphic: BoardGraphic, locked: &HashSet<Uuid>) -> BoardGraphic {
-    graphic.locked |= locked.contains(&graphic.uuid);
+/// (#2582) and its end cap (#2575); the sketch still owns its shape, so a
+/// locked drawing takes the new geometry (Caner, 2026-11-29).
+fn keep_drawn(mut graphic: BoardGraphic, drawn: &HashMap<Uuid, &BoardGraphic>) -> BoardGraphic {
+    if let Some(was) = drawn.get(&graphic.uuid) {
+        graphic.locked |= was.locked;
+        graphic.end_cap = was.end_cap;
+    }
     graphic
 }
 
