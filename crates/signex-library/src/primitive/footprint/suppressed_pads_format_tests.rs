@@ -67,15 +67,15 @@ fn token_of(text: &str) -> &str {
 /// bytes again.
 #[test]
 fn a_file_without_close_up_keeps_its_token_and_bytes() {
-    let before = file_of(sketch(SuppressedPads::Skip))
-        .to_toml_string()
-        .expect("serialise");
+    // One sketch, so both files carry the same entity ids.
+    let skip = sketch(SuppressedPads::Skip);
+    let before = file_of(skip.clone()).to_toml_string().expect("serialise");
     assert_ne!(token_of(&before), SNXFPT_FORMAT_V1_9, "{before}");
     assert!(!before.contains("suppressed_pads"), "{before}");
 
-    let closed = file_of(sketch(SuppressedPads::CloseUp))
-        .to_toml_string()
-        .expect("serialise");
+    let mut close_up = skip;
+    close_up.arrays[0].suppressed_pads = SuppressedPads::CloseUp;
+    let closed = file_of(close_up).to_toml_string().expect("serialise");
     let mut reopened = FootprintFile::from_toml_str(&closed).expect("1.9 reads");
     let sketch = reopened.footprints[0].sketch.as_mut().expect("sketch");
     sketch.arrays[0].suppressed_pads = SuppressedPads::Skip;
@@ -145,8 +145,10 @@ fn a_1_8_build_refuses_close_up_by_name() {
 #[test]
 fn a_named_sketch_pad_writes_snxfpt_1_9_and_clearing_it_restores_the_bytes() {
     use signex_sketch::attr::PadAttr;
+    // One sketch, so every file carries the same entity ids.
+    let base = sketch(SuppressedPads::Skip);
     let with_pad = |name: &str| {
-        let mut sketch = sketch(SuppressedPads::Skip);
+        let mut sketch = base.clone();
         sketch.entities[0].pad = Some(PadAttr {
             number: "1".into(),
             name: name.into(),

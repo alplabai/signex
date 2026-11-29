@@ -188,7 +188,8 @@ fn the_pattern_section_and_bake_as_count_the_holes_in_both_themes() {
             "Count",
             "Spacing X",
             "Spacing Y",
-            "Bake as",
+            // The section header, drawn in capitals like every section.
+            "BAKE AS",
             "Profile 1 · 1 edge · pattern of 4",
         ] {
             assert!(

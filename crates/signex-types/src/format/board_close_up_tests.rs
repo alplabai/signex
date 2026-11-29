@@ -52,8 +52,14 @@ fn write(board: &PcbBoard) -> String {
 
 #[test]
 fn a_board_pattern_never_writes_suppressed_pads_nor_changes_its_token() {
-    let skip = write(&board_with(SuppressedPads::Skip));
-    let close_up = write(&board_with(SuppressedPads::CloseUp));
+    // One board, so both files carry the same entity ids.
+    let board = board_with(SuppressedPads::Skip);
+    let skip = write(&board);
+    let mut closed = board;
+    if let Some(sketch) = closed.sketch.as_mut() {
+        sketch.sketch.arrays[0].suppressed_pads = SuppressedPads::CloseUp;
+    }
+    let close_up = write(&closed);
     assert!(!close_up.contains("suppressed_pads"), "{close_up}");
     assert_eq!(
         close_up, skip,

@@ -261,8 +261,7 @@ fn table_under_a_probe<'a>(
     )
     .on_press(Probe::Canvas)
     .on_scroll(|_| Probe::Canvas);
-    let table =
-        super::view::panel(editor, tokens, i18n).map(|t| t.map(|_| Probe::Table).boxed());
+    let table = super::view::panel(editor, tokens, i18n).map(|t| t.map(|_| Probe::Table).boxed());
     super::view::dock_under(canvas.boxed(), table)
 }
 

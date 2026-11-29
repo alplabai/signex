@@ -11,9 +11,9 @@ use signex_sketch::sketch::SketchData;
 use signex_sketch::solver::free_motion::MotionKind;
 
 use super::build_free_motion_summaries;
+use crate::library::editor::footprint::FootprintEditorState;
 use crate::library::editor::footprint::sketch_dispatch::apply_sketch_edit;
 use crate::library::editor::footprint::sketch_mode::SketchEdit;
-use crate::library::editor::footprint::FootprintEditorState;
 use crate::panels::{EntityNameKind, EntityOrdinal, FreeMotionSummary, MotionObject};
 
 /// A sketch on one plane: `points` at their coordinates, `lines` between

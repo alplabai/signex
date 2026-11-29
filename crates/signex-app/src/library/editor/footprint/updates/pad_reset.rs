@@ -68,7 +68,7 @@ pub(crate) fn reset_attribute(
         }
         PadAttribute::ThermalRelief => with_stack(held, |s| {
             s.thermal_relief = base.thermal_relief;
-            s.thermal = base.thermal.clone();
+            s.thermal = base.thermal;
         }),
     }
     if held.stack.as_ref() == Some(base) {
