@@ -103,9 +103,9 @@ pub struct ChipStyle {
     pub hover: Color,
     /// Label colour when off.
     pub ink: Color,
-    /// Fill when on (accent-soft).
+    /// Fill when on: the `selected` token (#3245).
     pub on_fill: Color,
-    /// Label colour when on (accent-soft ink).
+    /// Label colour when on: the `selected_ink` token.
     pub on_ink: Color,
 }
 

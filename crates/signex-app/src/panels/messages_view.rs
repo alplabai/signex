@@ -203,8 +203,8 @@ fn chip_style(tokens: &ThemeTokens) -> ChipStyle {
         edge: theme_ext::border_color(tokens),
         hover: theme_ext::hover_color(tokens),
         ink: r.ink3,
-        on_fill: r.accent_soft,
-        on_ink: r.accent_soft_ink,
+        on_fill: r.selected,
+        on_ink: r.selected_ink,
     }
 }
 

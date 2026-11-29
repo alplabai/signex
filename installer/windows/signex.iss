@@ -84,7 +84,7 @@ Source: "..\..\crates\signex-app\assets\fonts\OFL-*.md"; DestDir: "{app}\license
 Source: "..\..\crates\signex-notebook\fonts\*.md"; DestDir: "{app}\licenses\fonts"; Flags: ignoreversion
 ; Licence, NOTICE and third-party notices (Apache-2.0 §4(d), #2487).
 Source: "..\..\LICENSE"; DestDir: "{app}\licenses"; Flags: ignoreversion
-Source: "..\..\LICENSE-APACHE"; DestDir: "{app}\licenses"; Flags: ignoreversion
+Source: "..\..\LICENSES\Apache-2.0.txt"; DestDir: "{app}\licenses"; Flags: ignoreversion
 Source: "..\..\NOTICE"; DestDir: "{app}\licenses"; Flags: ignoreversion
 Source: "..\..\THIRD_PARTY_NOTICES.md"; DestDir: "{app}\licenses"; Flags: ignoreversion
 #if FileExists("signex.ico")

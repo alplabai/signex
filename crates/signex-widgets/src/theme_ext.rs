@@ -70,8 +70,9 @@ pub fn hover_color(tokens: &ThemeTokens) -> Color {
 /// Alpha of a soft status or accent tint derived from its base colour.
 pub const SOFT_TINT_ALPHA: f32 = 0.15;
 
-/// Fill of a current or "on" item: the theme's `accent_soft`, else the
-/// accent at [`SOFT_TINT_ALPHA`].
+/// Copper wash (drop zones, focus rings, text selection, text-action hovers):
+/// the theme's `accent_soft`, else the accent at [`SOFT_TINT_ALPHA`].
+/// Selection states take [`selected`], count/status chips [`chip_neutral`].
 pub fn accent_soft(tokens: &ThemeTokens) -> Color {
     tokens.extended.accent_soft.map_or_else(
         || Color {
@@ -89,6 +90,158 @@ pub fn accent_soft_ink(tokens: &ThemeTokens) -> Color {
         .extended
         .accent_soft_ink
         .map_or_else(|| text_primary(tokens), |c| to_color(&c))
+}
+
+/// Fill of a selected chip, row, tab or cell: the theme's `selected` (which
+/// the Selected-option preference sets), else the selection colour.
+pub fn selected(tokens: &ThemeTokens) -> Color {
+    tokens
+        .extended
+        .selected
+        .map_or_else(|| selection_color(tokens), |c| to_color(&c))
+}
+
+/// Text and icon colour on [`selected`]: the theme's `selected_ink`, else
+/// the text colour.
+pub fn selected_ink(tokens: &ThemeTokens) -> Color {
+    tokens
+        .extended
+        .selected_ink
+        .map_or_else(|| text_primary(tokens), |c| to_color(&c))
+}
+
+/// Alpha of [`selected_ink_muted`]: secondary text on a neutral selected
+/// fill.
+pub const SELECTED_INK_MUTED_ALPHA: f32 = 0.75;
+
+/// Whether the selected fill is the theme's accent: the Accent look of the
+/// Selected-option preference.
+pub fn selected_is_accent(tokens: &ThemeTokens) -> bool {
+    tokens.extended.selected == Some(tokens.accent)
+}
+
+/// Secondary text (captions, details, glyphs) on [`selected`]:
+/// [`selected_ink`] at [`SELECTED_INK_MUTED_ALPHA`] on a neutral fill. On
+/// the accent fill a lighter ink would fall under 4.5:1, so it is
+/// [`selected_ink`] itself (#3245).
+pub fn selected_ink_muted(tokens: &ThemeTokens) -> Color {
+    let ink = selected_ink(tokens);
+    if selected_is_accent(tokens) {
+        return ink;
+    }
+    Color {
+        a: ink.a * SELECTED_INK_MUTED_ALPHA,
+        ..ink
+    }
+}
+
+/// Glow of a hover-linked row (the row a hover elsewhere points at): the
+/// theme's `selected_hover`, which the Selected-option preference sets (the
+/// hover colour under Neutral, the accent at 0.25 under Accent), else the
+/// hover colour (#3245).
+pub fn selected_hover(tokens: &ThemeTokens) -> Color {
+    tokens
+        .extended
+        .selected_hover
+        .map_or_else(|| hover_color(tokens), |c| to_color(&c))
+}
+
+/// Fill of a count or status chip or badge: the theme's `chip_neutral`,
+/// else its `sunken`, else the hover colour.
+pub fn chip_neutral(tokens: &ThemeTokens) -> Color {
+    let e = &tokens.extended;
+    e.chip_neutral
+        .or(e.sunken)
+        .map_or_else(|| hover_color(tokens), |c| to_color(&c))
+}
+
+/// Text on [`chip_neutral`]: the theme's `chip_neutral_ink`, else its
+/// `ink3`, else the secondary text colour.
+pub fn chip_neutral_ink(tokens: &ThemeTokens) -> Color {
+    let e = &tokens.extended;
+    e.chip_neutral_ink
+        .or(e.ink3)
+        .map_or_else(|| text_secondary(tokens), |c| to_color(&c))
+}
+
+// ---------------------------------------------------------------------------
+// Contrast: the one set of WCAG helpers the widgets and the app share
+// ---------------------------------------------------------------------------
+
+/// Minimum WCAG contrast for normal-size text.
+pub const MIN_TEXT_CONTRAST: f32 = 4.5;
+
+/// Minimum WCAG contrast for a non-text glyph (an icon that carries a
+/// state).
+pub const MIN_GLYPH_CONTRAST: f32 = 3.0;
+
+/// Contrast below which a label counts as lost on its fill. Every label
+/// the dark built-ins show sits above it except two that were already
+/// unreadable (Catppuccin Mocha "+ Add Filter", GitHub Dark focused ERC
+/// detail); those are corrected, the rest keep their colours. The light
+/// built-in's lost labels sit far under it.
+pub const UNREADABLE_CONTRAST: f32 = 1.5;
+
+/// WCAG relative luminance (linearised sRGB).
+pub fn relative_luminance(c: Color) -> f32 {
+    let lin = |v: f32| {
+        if v <= 0.03928 {
+            v / 12.92
+        } else {
+            ((v + 0.055) / 1.055).powf(2.4)
+        }
+    };
+    0.2126 * lin(c.r) + 0.7152 * lin(c.g) + 0.0722 * lin(c.b)
+}
+
+/// WCAG contrast ratio between two opaque colours (1.0 ..= 21.0).
+pub fn contrast_ratio(a: Color, b: Color) -> f32 {
+    let (la, lb) = (relative_luminance(a), relative_luminance(b));
+    let (hi, lo) = if la >= lb { (la, lb) } else { (lb, la) };
+    (hi + 0.05) / (lo + 0.05)
+}
+
+/// Text colour for an opaque fill `bg`. White is preferred whenever it
+/// reaches [`MIN_TEXT_CONTRAST`] (the long-standing look on dark and
+/// mid-tone fills); only when white fails does the higher-contrast of
+/// black / white win.
+pub fn readable_on(bg: Color) -> Color {
+    let white = contrast_ratio(Color::WHITE, bg);
+    if white >= MIN_TEXT_CONTRAST || white >= contrast_ratio(Color::BLACK, bg) {
+        Color::WHITE
+    } else {
+        Color::BLACK
+    }
+}
+
+/// `preferred`, unless it is lost on `fill` ([`UNREADABLE_CONTRAST`]), in
+/// which case [`readable_on`] picks a label that reads. A label keeps its
+/// theme colour wherever it is at least visible and is replaced only where
+/// it vanishes.
+pub fn keep_readable_on(preferred: Color, fill: Color) -> Color {
+    if contrast_ratio(preferred, fill) >= UNREADABLE_CONTRAST {
+        preferred
+    } else {
+        readable_on(fill)
+    }
+}
+
+/// A status colour (an error, a warning, a success) drawn on the `selected`
+/// fill: kept only where it reads at `min` ([`MIN_TEXT_CONTRAST`] for text,
+/// [`MIN_GLYPH_CONTRAST`] for a state glyph), else [`selected_ink`] (or, if
+/// a theme's ink does not reach `min` either, [`readable_on`] the fill)
+/// (#3245).
+pub fn status_on_selected(status: Color, tokens: &ThemeTokens, min: f32) -> Color {
+    let fill = selected(tokens);
+    if contrast_ratio(status, fill) >= min {
+        return status;
+    }
+    let ink = selected_ink(tokens);
+    if contrast_ratio(ink, fill) >= min {
+        ink
+    } else {
+        readable_on(fill)
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -723,6 +876,48 @@ mod scale_tests {
             }
         );
         assert_eq!(accent_soft_ink(&bare), text_primary(&bare));
+    }
+
+    /// #3245: `selected` and `chip_neutral` read the theme's tokens when set,
+    /// else the selection / text and the sunken / ink3 colours, and never the
+    /// copper wash.
+    #[test]
+    fn selected_and_chip_neutral_fall_back_to_neutral_colours() {
+        for &id in ThemeId::BUILTINS {
+            let t = signex_types::theme::theme_tokens(id);
+            let e = t.extended;
+            assert_eq!(selected(&t), to_color(&e.selected.expect("set")), "{id:?}");
+            assert_eq!(selected_ink(&t), to_color(&e.selected_ink.expect("set")));
+            assert_eq!(
+                chip_neutral(&t),
+                to_color(&e.sunken.expect("set")),
+                "{id:?}"
+            );
+            assert_eq!(chip_neutral_ink(&t), to_color(&e.ink3.expect("set")));
+            // The hover glow: the hover colour under Neutral, the accent at
+            // 0.25 under Accent (Caner, delegated 2026-11-28).
+            assert_eq!(selected_hover(&t), hover_color(&t), "{id:?}");
+            let accent_look = signex_types::theme::SelectedSegmentLook::Accent.apply(id, t);
+            let glow = selected_hover(&accent_look);
+            assert_eq!(Color { a: 1.0, ..glow }, accent(&accent_look), "{id:?}");
+            assert!((glow.a - 0.25).abs() < 0.01, "{id:?}: {}", glow.a);
+            let muted = selected_ink_muted(&t);
+            assert_eq!(muted.a, SELECTED_INK_MUTED_ALPHA, "{id:?}");
+            assert_eq!(Color { a: 1.0, ..muted }, selected_ink(&t), "{id:?}");
+            // On the accent fill the muted ink is the full ink (4.5:1).
+            assert!(selected_is_accent(&accent_look) && !selected_is_accent(&t));
+            assert_eq!(selected_ink_muted(&accent_look), selected_ink(&accent_look));
+            for c in [selected(&t), chip_neutral(&t), selected_hover(&t), glow] {
+                assert_ne!(c, accent_soft(&t), "{id:?}");
+            }
+            let mut bare = t;
+            bare.extended = signex_types::theme::ExtendedTokens::NONE;
+            assert_eq!(selected(&bare), selection_color(&bare), "{id:?}");
+            assert_eq!(selected_ink(&bare), text_primary(&bare), "{id:?}");
+            assert_eq!(selected_hover(&bare), hover_color(&bare), "{id:?}");
+            assert_eq!(chip_neutral(&bare), hover_color(&bare), "{id:?}");
+            assert_eq!(chip_neutral_ink(&bare), text_secondary(&bare), "{id:?}");
+        }
     }
 
     /// Power ports are red on both themes: `#C0392B` light, `#E06C5C` dark.

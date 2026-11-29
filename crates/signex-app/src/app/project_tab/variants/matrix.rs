@@ -184,7 +184,7 @@ fn heading<'a>(m: &Manager<'_>, columns: &Columns) -> Element<'a, Message> {
     ];
     for (index, variant) in m.variants().enumerate() {
         let is_active = m.is_active(variant);
-        let ink = if is_active { r.accent_soft_ink } else { r.ink3 };
+        let ink = if is_active { ti(m.tokens.text) } else { r.ink3 };
         let name = text(signex_i18n::UserText::new(
             m.i18n.upper_for_display(&m.name(variant)),
         ))
@@ -196,7 +196,7 @@ fn heading<'a>(m: &Manager<'_>, columns: &Columns) -> Element<'a, Message> {
         if is_active {
             face = face.push(pill(
                 t!(m.i18n, ids::PROJECT_VARIANTS_ACTIVE),
-                PillTone::Accent,
+                PillTone::Neutral,
                 m.tokens,
             ));
         }
@@ -318,7 +318,7 @@ fn variant_cell<'a>(
     };
     let fill = m
         .is_active(variant)
-        .then(|| tint_over_panel(r.accent_soft, ACTIVE_FILL, m.tokens));
+        .then(|| tint_over_panel(r.selected, ACTIVE_FILL, m.tokens));
     let cell = VariantCell {
         variant: variant.map(str::to_string),
         designator: part.designator.clone(),
@@ -418,7 +418,7 @@ fn alternate_pill<'a>(m: &Manager<'_>, mpn: &str) -> Element<'a, Message> {
 }
 
 /// A cell with a value of its own: the value in the mono face and, after
-/// it, the kind of value it replaces, on the accent tint.
+/// it, the kind of value it replaces, on the neutral chip.
 fn value_pill<'a>(
     m: &Manager<'_>,
     value: &str,
@@ -429,13 +429,13 @@ fn value_pill<'a>(
         text(signex_i18n::UserText::new(value.to_string()))
             .size(TS.caption)
             .font(mono())
-            .color(r.accent_soft_ink)
+            .color(r.chip_neutral_ink)
             .wrapping(iced::widget::text::Wrapping::None),
         text(t!(m.i18n, kind)).size(TS.caption).color(r.ink4),
     ]
     .spacing(SP.xs)
     .align_y(Alignment::Center);
-    let fill = r.accent_soft;
+    let fill = r.chip_neutral;
     container(face)
         .height(Length::Fixed(TS.body * CELL_EMS))
         .padding([0.0, SP.m * 0.75])

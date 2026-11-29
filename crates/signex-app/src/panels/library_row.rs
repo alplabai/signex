@@ -216,7 +216,7 @@ fn pills<'a>(d: &'a LibraryRowDetail, tokens: &ThemeTokens, i18n: &I18n) -> Elem
     if !d.class.is_empty() {
         line = line.push(crate::library::editor::kit::toned_pill(
             d.class.clone(),
-            PillTone::Accent,
+            PillTone::Neutral,
             tokens,
         ));
     }

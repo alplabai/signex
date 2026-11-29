@@ -260,11 +260,22 @@ fn result_row<'a>(
     } else {
         signex_widgets::ui_font::regular()
     };
-    let ink = if included || !boxes {
-        ti(theme_tokens.text)
+    // The current result is on the `selected` fill (#3245): its text takes
+    // the `selected` inks. Match spans keep their own highlight (ruling 1).
+    let (faint, quiet) = if selected {
+        (r.selected_ink_muted, r.selected_ink_muted)
     } else {
-        r.ink4
+        (r.ink4, r.ink3)
     };
+    let ink = match (selected, included || !boxes) {
+        (true, true) => r.selected_ink,
+        (false, true) => ti(theme_tokens.text),
+        (_, false) => faint,
+    };
+    // A search match is a text highlight: it keeps the copper wash (#3245
+    // ruling 1, Caner delegated 2026-11-28).
+    // ast-grep-ignore: no-copper-wash
+    let (hit_ink, hit_fill) = (r.accent_soft_ink, r.accent_soft);
 
     let mut line: Row<Element<'a, FindReplaceMsg>> = row![].align_y(Alignment::Center);
     let ranges = query.map(|q| q.ranges(&row_data.text)).unwrap_or_default();
@@ -274,9 +285,9 @@ fn result_row<'a>(
             .font(font)
             .wrapping(iced::widget::text::Wrapping::None);
         line = line.push(if hit && included {
-            container(piece.color(r.accent_soft_ink))
+            container(piece.color(hit_ink))
                 .style(move |_: &Theme| container::Style {
-                    background: Some(Background::Color(r.accent_soft)),
+                    background: Some(Background::Color(hit_fill)),
                     border: Border {
                         radius: Radii::GRAPHITE.small.into(),
                         ..Border::default()
@@ -297,7 +308,7 @@ fn result_row<'a>(
             line = line.push(
                 text(t!(i18n, ids::FIND_REPLACE_ARROW))
                     .size(TS.body)
-                    .color(r.ink4)
+                    .color(faint)
                     .boxed(),
             );
             line = line.push(
@@ -314,7 +325,7 @@ fn result_row<'a>(
         line = line.push(
             text(UserText::new(format!(" \u{00B7} {extra}")))
                 .size(TS.caption)
-                .color(r.ink4)
+                .color(faint)
                 .boxed(),
         );
     }
@@ -339,7 +350,7 @@ fn result_row<'a>(
     cells = cells.push(
         text(UserText::new(row_data.sheet))
             .size(TS.caption)
-            .color(r.ink3)
+            .color(quiet)
             .width(Length::Fixed(SHEET_W))
             .align_x(iced::alignment::Horizontal::Right)
             .wrapping(iced::widget::text::Wrapping::None)
@@ -348,7 +359,7 @@ fn result_row<'a>(
 
     let accent = ti(theme_tokens.accent);
     let hover = tokens::hover_overlay(theme_tokens);
-    let selection = tokens::overlay(theme_tokens, tokens::Overlay::Pressed);
+    let selection = r.selected;
     button(cells)
         .width(Length::Fill)
         .height(Length::Fixed(ChromeMetrics::DEFAULT.row))

@@ -67,20 +67,25 @@ pub(super) fn value_in<'a>(shown: String, ink: iced::Color) -> Element<'a, Panel
         .boxed()
 }
 
-/// The ink of a row's text: muted while the pour is shelved.
-pub(super) fn row_ink(ctx: &PanelContext, state: PourState) -> iced::Color {
-    if state == PourState::Shelved {
-        resolve(&ctx.tokens).ink3
-    } else {
-        ti(ctx.tokens.text)
+/// The ink of a row's text: muted while the pour is shelved; on a lit
+/// (ticked or current) row's `selected` fill, the `selected` inks (#3245).
+pub(super) fn row_ink(ctx: &PanelContext, state: PourState, lit: bool) -> iced::Color {
+    let r = resolve(&ctx.tokens);
+    match (lit, state == PourState::Shelved) {
+        (true, true) => r.selected_ink_muted,
+        (true, false) => r.selected_ink,
+        (false, true) => r.ink3,
+        (false, false) => ti(ctx.tokens.text),
     }
 }
 
-/// A dash where there is nothing to show.
-pub(super) fn dash<'a>(ctx: &PanelContext) -> Element<'a, PanelMsg> {
+/// A dash where there is nothing to show; muted for a lit row's fill.
+pub(super) fn dash<'a>(ctx: &PanelContext, lit: bool) -> Element<'a, PanelMsg> {
+    let r = resolve(&ctx.tokens);
+    let faint = if lit { r.selected_ink_muted } else { r.ink4 };
     text(t!(ctx.i18n, ids::POLYGON_MANAGER_NONE_VALUE))
         .size(TS.dense)
-        .color(resolve(&ctx.tokens).ink4)
+        .color(faint)
         .boxed()
 }
 

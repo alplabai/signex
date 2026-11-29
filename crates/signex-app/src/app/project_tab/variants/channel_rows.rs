@@ -105,7 +105,7 @@ fn fit_cell<'a>(
     };
     let fill = m
         .is_active(variant)
-        .then(|| tint_over_panel(r.accent_soft, ACTIVE_FILL, m.tokens));
+        .then(|| tint_over_panel(r.selected, ACTIVE_FILL, m.tokens));
     body_cell(face, width, fill)
 }
 

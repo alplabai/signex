@@ -430,6 +430,9 @@ fn legend<'a>(i18n: &I18n, tokens: &ThemeTokens) -> Element<'a, Message> {
             tokens,
         ))
         .push(legend_item(
+            // The Renamed swatch keys the canvas's renamed ink, so it stays
+            // copper (#3245, Caner delegated 2026-11-28).
+            // ast-grep-ignore: no-copper-wash
             r.accent_soft,
             ti(tokens.accent),
             ids::SHEET_SYNC_RENAMED,

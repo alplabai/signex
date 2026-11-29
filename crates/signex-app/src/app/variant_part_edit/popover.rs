@@ -197,6 +197,22 @@ fn parameter_list<'a>(
     ];
     for (name, base) in &part.base.parameters {
         let own = part.own_value(settings, name);
+        let is_current = name.eq_ignore_ascii_case(&popover.parameter);
+        // The current parameter is on the `selected` fill: its text takes the
+        // inks, and an override stays a warning where it reads at 4.5:1.
+        let (ink, overridden, quiet) = if is_current {
+            (
+                r.selected_ink,
+                crate::styles::tokens::status_on_selected(
+                    overridden,
+                    tokens,
+                    crate::styles::tokens::MIN_TEXT_CONTRAST,
+                ),
+                r.selected_ink_muted,
+            )
+        } else {
+            (ink, overridden, r.ink3)
+        };
         let (shown, color): (Label<'a>, Color) = match own {
             Some(own) => (
                 t!(
@@ -208,7 +224,7 @@ fn parameter_list<'a>(
                 .into(),
                 overridden,
             ),
-            None => (UserText::new(base.clone()).into(), r.ink3),
+            None => (UserText::new(base.clone()).into(), quiet),
         };
         let line: Row<Element<'a, Message>> = row![
             text(parameter_name(name, i18n)).size(TS.body).color(ink),
@@ -217,7 +233,6 @@ fn parameter_list<'a>(
         ]
         .spacing(SP.s)
         .align_y(Alignment::Center);
-        let is_current = name.eq_ignore_ascii_case(&popover.parameter);
         list = list.push(
             button(line)
                 .width(Length::Fill)

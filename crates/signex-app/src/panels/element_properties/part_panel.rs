@@ -185,7 +185,7 @@ pub(super) fn linked_row<'a>(
     ctx: &PanelContext,
 ) -> Element<'a, PanelMsg> {
     let lit = ctx.part_panel.hover.is_field_highlighted(&field);
-    let glow = crate::styles::tokens::resolve(&ctx.tokens).accent_soft;
+    let glow = crate::styles::tokens::resolve(&ctx.tokens).selected_hover;
     let row = container(row)
         .width(Length::Fill)
         .style(move |_: &Theme| container::Style {

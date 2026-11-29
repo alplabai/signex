@@ -62,22 +62,34 @@ fn card<'a>(
     tokens: &ThemeTokens,
 ) -> Element<'a, LibraryMessage> {
     let r = crate::styles::tokens::resolve(tokens);
-    let (edge, fill, caption_ink) = if accent {
-        (ti(tokens.accent), Some(r.accent_soft), r.accent_soft_ink)
+    let (edge, fill, caption_ink, part_ink, detail_ink) = if accent {
+        (
+            ti(tokens.accent),
+            Some(r.selected),
+            r.selected_ink,
+            r.selected_ink,
+            r.selected_ink_muted,
+        )
     } else {
-        (ti(tokens.border), None, r.ink4)
+        (
+            ti(tokens.border),
+            None,
+            r.ink4,
+            theme_ext::text_primary(tokens),
+            r.ink4,
+        )
     };
     let lines = column![
         text(caption).size(TS.caption).color(caption_ink),
         text(UserText::new(part))
             .size(TS.body)
             .font(mono())
-            .color(theme_ext::text_primary(tokens))
+            .color(part_ink)
             .wrapping(Wrapping::None)
             .ellipsis(Ellipsis::End),
         text(UserText::new(detail))
             .size(TS.caption)
-            .color(r.ink4)
+            .color(detail_ink)
             .wrapping(Wrapping::None)
             .ellipsis(Ellipsis::End),
     ]
