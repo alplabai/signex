@@ -6,7 +6,8 @@
 //! BOM's row writer. The first line holds the column titles: Unique Id (the
 //! key an import matches by), Reference, Sheet (only when the table lists
 //! all sheets, #1784), Value, Footprint, then one column per parameter in
-//! use, sorted. Then one line per listed part (power ports left out), sheet
+//! use, sorted (a name that would read as one of those titles goes behind
+//! [`PARAMETER_PREFIX`]). Then one line per listed part (power ports left out), sheet
 //! by sheet in sheet order. The format and the import rules:
 //! docs/PARAMETER_CSV.md.
 
@@ -24,7 +25,7 @@ use signex_types::schematic::{SchematicSheet, Symbol};
 use crate::bom::csv::{is_formula_lead, write_csv_row};
 
 pub use plan::{ImportPlan, ParameterChange, plan_import};
-pub use read::{CsvPart, ParameterCsv, parse};
+pub use read::{CsvPart, ParameterCsv, parse, records};
 
 /// Title of the column that keys each line to its part: the part's uuid.
 pub const UNIQUE_ID_COLUMN: &str = "Unique Id";
@@ -36,6 +37,37 @@ pub const SHEET_COLUMN: &str = "Sheet";
 pub const VALUE_COLUMN: &str = "Value";
 /// Title of the footprint column: written for context, never imported.
 pub const FOOTPRINT_COLUMN: &str = "Footprint";
+/// Put in front of a parameter's column title when the bare name would read
+/// as one of the fixed columns above (a parameter named `Sheet`), or when it
+/// starts with this text itself, so every exported file reads back (#2964).
+pub const PARAMETER_PREFIX: &str = "Parameter: ";
+
+/// The fixed column titles, which a title matches in any case, trimmed.
+const FIXED_COLUMNS: [&str; 5] = [
+    UNIQUE_ID_COLUMN,
+    REFERENCE_COLUMN,
+    SHEET_COLUMN,
+    VALUE_COLUMN,
+    FOOTPRINT_COLUMN,
+];
+
+/// Whether `title` reads as one of the fixed columns.
+fn is_fixed_title(title: &str) -> bool {
+    let title = title.trim();
+    FIXED_COLUMNS
+        .iter()
+        .any(|fixed| title.eq_ignore_ascii_case(fixed))
+}
+
+/// The column title of the parameter `key`: the key, behind
+/// [`PARAMETER_PREFIX`] when the bare key would read as another column.
+fn parameter_title(key: &str) -> Cow<'_, str> {
+    if is_fixed_title(key) || key.starts_with(PARAMETER_PREFIX) {
+        Cow::Owned(format!("{PARAMETER_PREFIX}{key}"))
+    } else {
+        Cow::Borrowed(key)
+    }
+}
 
 /// Why a file is not a parameter table.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -105,7 +137,7 @@ pub fn export(sheets: &[ListedSheet<'_>], with_sheet: bool) -> Result<Vec<u8>, P
         titles.push(SHEET_COLUMN.to_string());
     }
     titles.extend([VALUE_COLUMN.to_string(), FOOTPRINT_COLUMN.to_string()]);
-    titles.extend(keys.iter().cloned());
+    titles.extend(keys.iter().map(|key| parameter_title(key).into_owned()));
     write_line(&mut out, &titles)?;
     for sheet in sheets {
         for part in &sheet.parts {
