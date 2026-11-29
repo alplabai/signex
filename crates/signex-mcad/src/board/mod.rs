@@ -1,5 +1,13 @@
 //! The board body: the outline extruded to the board thickness, less its
 //! holes and cut-outs.
+//!
+//! Round holes clear of everything else are drilled in the extruded
+//! profile (`drilled`, #2498); the rest are cut one by one with a
+//! boolean. If the kernel cannot build the drilled profile, every hole is
+//! cut one by one instead.
+
+mod drilled;
+mod profile;
 
 use solidcore::boolean::api_brep::boolean_difference;
 use solidcore::curve::curve::Curve;
@@ -13,6 +21,9 @@ use crate::error::{McadError, contained, kernel_call};
 use crate::naming::{FaceName, NameTable};
 use crate::solid::Solid;
 use crate::topology::{complete_trim_curves, face_vertex_points};
+use crate::watch::{BuildStage, BuildWatch, Unwatched, checkpoint};
+use drilled::{Round, RoundIndex};
+use profile::{SAME_POINT_MM, profile_ring, same_xy};
 
 /// A hole in the board, in the outline's frame (mm).
 #[derive(Debug, Clone, PartialEq)]
@@ -31,9 +42,6 @@ pub enum Hole {
         from_bottom: bool,
     },
 }
-
-/// Two points closer than this (mm) are the same point.
-const SAME_POINT_MM: f64 = 1e-6;
 
 /// The kernel every operation of this crate starts from: default tolerances
 /// with the opt-in fix for overlapping cylindrical cuts, so a hole that
@@ -68,11 +76,33 @@ pub fn board_body(
     holes: &[Hole],
     thickness_mm: f64,
 ) -> Result<Solid, McadError> {
-    contained("board body", || build(outline, holes, thickness_mm))
+    board_body_watched(outline, holes, thickness_mm, &mut Unwatched)
 }
 
-fn build(outline: &[[f64; 2]], holes: &[Hole], thickness: f64) -> Result<Solid, McadError> {
-    const OP: &str = "board body";
+/// [`board_body`], telling `watch` how many of the holes are done
+/// ([`BuildStage::Body`]) and stopping when it asks to.
+///
+/// # Errors
+///
+/// Those of [`board_body`]; [`McadError::Cancelled`] when `watch` asks to
+/// stop.
+pub fn board_body_watched(
+    outline: &[[f64; 2]],
+    holes: &[Hole],
+    thickness_mm: f64,
+    watch: &mut dyn BuildWatch,
+) -> Result<Solid, McadError> {
+    contained(OP, || build(outline, holes, thickness_mm, watch))
+}
+
+const OP: &str = "board body";
+
+fn build(
+    outline: &[[f64; 2]],
+    holes: &[Hole],
+    thickness: f64,
+    watch: &mut dyn BuildWatch,
+) -> Result<Solid, McadError> {
     if !thickness.is_finite() || thickness <= 0.0 {
         return Err(McadError::invalid(
             OP,
@@ -80,32 +110,109 @@ fn build(outline: &[[f64; 2]], holes: &[Hole], thickness: f64) -> Result<Solid, 
         ));
     }
     let ring = profile_ring(OP, outline)?;
-    let mut kernel = new_kernel();
-    let mut names = NameTable::default();
-    let mut body = prism(&mut kernel, &ring, 0.0, thickness)?;
-    name_board_faces(&mut body, &mut names, &ring, thickness)?;
+    let round_holes = round_hole_list(holes)?;
+    let rounds: Vec<Round> = round_holes
+        .iter()
+        .enumerate()
+        .filter_map(|(index, round)| {
+            round.map(|(center, radius)| Round {
+                index,
+                center,
+                radius,
+            })
+        })
+        .collect();
+    let drilled = drilled::profile_holes(&ring, holes, &rounds);
+    let shape = Shape {
+        ring: &ring,
+        holes,
+        thickness,
+        round_holes: &round_holes,
+    };
+    if !drilled.is_empty() {
+        match shape.cut(&drilled, watch) {
+            // The drilled profile failed in the kernel: cut every hole.
+            Err(error) if error.is_kernel_failure() => {}
+            done => return done,
+        }
+    }
+    shape.cut(&[], watch)
+}
 
-    // Tools reach past both faces so no sliver of a face survives the cut.
-    let margin = thickness.max(1.0);
-    let mut round_holes = Vec::with_capacity(holes.len());
-    for (index, hole) in holes.iter().enumerate() {
+/// The checked input of one body.
+struct Shape<'a> {
+    ring: &'a [[f64; 2]],
+    holes: &'a [Hole],
+    thickness: f64,
+    /// Per hole, the centre and radius of a round one.
+    round_holes: &'a [Option<([f64; 2], f64)>],
+}
+
+impl Shape<'_> {
+    /// The body with `drilled` drilled in the profile and every other hole
+    /// cut one by one, on a kernel of its own.
+    fn cut(&self, drilled: &[Round], watch: &mut dyn BuildWatch) -> Result<Solid, McadError> {
+        let (ring, thickness) = (self.ring, self.thickness);
+        let total = self.holes.len() + 1;
+        checkpoint(watch, OP, BuildStage::Body, 0, total)?;
+        let mut kernel = new_kernel();
+        let mut names = NameTable::default();
+        let mut curves = profile_lines(ring, 0.0)?;
+        curves.extend(drilled::hole_profiles(&kernel, drilled)?);
+        let mut body = extrude(&mut kernel, &curves, thickness)?;
+        let walls = RoundIndex::walls(drilled);
+        let walled = name_board_faces(&mut body, &mut names, ring, thickness, &walls)?;
+        drilled::check_walls(drilled, &walled)?;
+        let mut done = drilled.len();
+        checkpoint(watch, OP, BuildStage::Body, done, total)?;
+
+        // Tools reach past both faces so no sliver of a face survives the cut.
+        let margin = thickness.max(1.0);
+        let mut drilled_at = drilled.iter().map(|round| round.index).peekable();
+        for (index, hole) in self.holes.iter().enumerate() {
+            if drilled_at.next_if_eq(&index).is_some() {
+                continue;
+            }
+            let tool = self.tool(&mut kernel, &mut names, index, hole, margin)?;
+            let blank = body;
+            body = kernel_call("cut hole", || boolean_difference(&mut kernel, blank, tool))?;
+            done += 1;
+            checkpoint(watch, OP, BuildStage::Body, done, total)?;
+        }
+        complete_trim_curves(&kernel, &mut body)?;
+        checkpoint(watch, OP, BuildStage::Body, total, total)?;
+        Ok(Solid {
+            brep: body,
+            names,
+            round_holes: self.round_holes.to_vec(),
+        })
+    }
+
+    /// The tool that cuts hole `index`, its faces named.
+    fn tool(
+        &self,
+        kernel: &mut Kernel,
+        names: &mut NameTable,
+        index: usize,
+        hole: &Hole,
+        margin: f64,
+    ) -> Result<Brep, McadError> {
+        let thickness = self.thickness;
         let index = u32::try_from(index).map_err(|_| McadError::invalid(OP, "too many holes"))?;
         // The pocket's floor height, whose face is named apart.
         let mut floor = None;
         let (mut tool, name) = match hole {
             Hole::Round { center, diameter } => {
                 let radius = round_hole_radius(*center, *diameter)?;
-                round_holes.push(Some((*center, radius)));
                 let origin = Point3::new(center[0], center[1], -margin);
                 let tool = kernel_call("hole tool", || {
-                    create_cylinder(&mut kernel, origin, radius, thickness + 2.0 * margin)
+                    create_cylinder(kernel, origin, radius, thickness + 2.0 * margin)
                 })?;
                 (tool, FaceName::HoleWall(index))
             }
             Hole::Polygon(points) => {
                 let ring = profile_ring("cut-out", points)?;
-                round_holes.push(None);
-                let tool = prism(&mut kernel, &ring, -margin, thickness + 2.0 * margin)?;
+                let tool = prism(kernel, &ring, -margin, thickness + 2.0 * margin)?;
                 (tool, FaceName::CutoutWall(index))
             }
             Hole::Pocket {
@@ -115,10 +222,9 @@ fn build(outline: &[[f64; 2]], holes: &[Hole], thickness: f64) -> Result<Solid, 
             } => {
                 let ring = profile_ring("pocket", outline)?;
                 let z = pocket_floor(*depth, *from_bottom, thickness)?;
-                round_holes.push(None);
                 // From the floor out past the face it is cut from.
                 let z0 = if *from_bottom { -margin } else { z };
-                let tool = prism(&mut kernel, &ring, z0, depth + margin)?;
+                let tool = prism(kernel, &ring, z0, depth + margin)?;
                 floor = Some(z);
                 (tool, FaceName::CutoutWall(index))
             }
@@ -137,15 +243,22 @@ fn build(outline: &[[f64; 2]], holes: &[Hole], thickness: f64) -> Result<Solid, 
             };
             names.tag(&mut tool, f, face)?;
         }
-        let blank = body;
-        body = kernel_call("cut hole", || boolean_difference(&mut kernel, blank, tool))?;
+        Ok(tool)
     }
-    complete_trim_curves(&kernel, &mut body)?;
-    Ok(Solid {
-        brep: body,
-        names,
-        round_holes,
-    })
+}
+
+/// Per entry of `holes`, the centre and radius of a round hole (`None`
+/// for a cut-out or pocket), each round hole checked.
+fn round_hole_list(holes: &[Hole]) -> Result<Vec<Option<([f64; 2], f64)>>, McadError> {
+    holes
+        .iter()
+        .map(|hole| match hole {
+            Hole::Round { center, diameter } => {
+                Ok(Some((*center, round_hole_radius(*center, *diameter)?)))
+            }
+            Hole::Polygon(_) | Hole::Pocket { .. } => Ok(None),
+        })
+        .collect()
 }
 
 /// The height of a pocket's floor: `depth` in from the bottom face
@@ -177,58 +290,9 @@ fn round_hole_radius(center: [f64; 2], diameter: f64) -> Result<f64, McadError> 
     Ok(diameter / 2.0)
 }
 
-/// The polygon as a counter-clockwise ring without repeated points.
-fn profile_ring(operation: &'static str, points: &[[f64; 2]]) -> Result<Vec<[f64; 2]>, McadError> {
-    if !points.iter().flatten().all(|c| c.is_finite()) {
-        return Err(McadError::invalid(operation, "coordinates must be finite"));
-    }
-    let mut ring: Vec<[f64; 2]> = Vec::with_capacity(points.len());
-    for &p in points {
-        if ring.last().is_none_or(|&q| !same_xy(p, q)) {
-            ring.push(p);
-        }
-    }
-    while ring.len() > 1
-        && ring
-            .first()
-            .zip(ring.last())
-            .is_some_and(|(&a, &b)| same_xy(a, b))
-    {
-        ring.pop();
-    }
-    if ring.len() < 3 {
-        return Err(McadError::invalid(
-            operation,
-            "a profile needs at least three distinct points",
-        ));
-    }
-    let area = signed_area(&ring);
-    if area.abs() <= SAME_POINT_MM * SAME_POINT_MM {
-        return Err(McadError::invalid(operation, "the profile has no area"));
-    }
-    if area < 0.0 {
-        ring.reverse();
-    }
-    Ok(ring)
-}
-
-fn same_xy(a: [f64; 2], b: [f64; 2]) -> bool {
-    (a[0] - b[0]).abs() <= SAME_POINT_MM && (a[1] - b[1]).abs() <= SAME_POINT_MM
-}
-
-/// Shoelace area, positive for a counter-clockwise ring.
-fn signed_area(ring: &[[f64; 2]]) -> f64 {
+/// The ring's sides as line segments at height `z0`.
+fn profile_lines(ring: &[[f64; 2]], z0: f64) -> Result<Vec<Curve>, McadError> {
     ring.iter()
-        .zip(ring.iter().cycle().skip(1))
-        .map(|(a, b)| a[0] * b[1] - b[0] * a[1])
-        .sum::<f64>()
-        / 2.0
-}
-
-/// The ring at height `z0` extruded by `height` along +z, capped.
-fn prism(kernel: &mut Kernel, ring: &[[f64; 2]], z0: f64, height: f64) -> Result<Brep, McadError> {
-    let curves = ring
-        .iter()
         .zip(ring.iter().cycle().skip(1))
         .map(|(a, b)| {
             let start = Point3::new(a[0], a[1], z0);
@@ -237,22 +301,35 @@ fn prism(kernel: &mut Kernel, ring: &[[f64; 2]], z0: f64, height: f64) -> Result
                 create_line_segment(start, end).map(Curve::from)
             })
         })
-        .collect::<Result<Vec<Curve>, McadError>>()?;
+        .collect()
+}
+
+/// The planar profile `curves` extruded by `height` along +z, capped.
+fn extrude(kernel: &mut Kernel, curves: &[Curve], height: f64) -> Result<Brep, McadError> {
     let profile: Vec<Option<&Curve>> = curves.iter().map(Some).collect();
     kernel_call("extrude profile", || {
         create_linear_sweep(kernel, &profile, Vec3::new(0.0, 0.0, 1.0), height, true)
     })
 }
 
+/// The ring at height `z0` extruded by `height` along +z, capped.
+fn prism(kernel: &mut Kernel, ring: &[[f64; 2]], z0: f64, height: f64) -> Result<Brep, McadError> {
+    let curves = profile_lines(ring, z0)?;
+    extrude(kernel, &curves, height)
+}
+
 /// Names the faces of the freshly extruded board from where they lie: the
-/// cap at z = 0, the cap at the thickness, and per side the outline segment
-/// whose two end points it holds.
+/// cap at z = 0, the cap at the thickness, per side the outline segment
+/// whose two end points it holds, and the wall of a drilled hole by the
+/// circle its corners lie on. Returns the holes whose walls were named.
 fn name_board_faces(
     body: &mut Brep,
     names: &mut NameTable,
     ring: &[[f64; 2]],
     thickness: f64,
-) -> Result<(), McadError> {
+    walls: &RoundIndex,
+) -> Result<Vec<usize>, McadError> {
+    let mut walled = Vec::new();
     for f in body.face_list().to_vec() {
         let corners = face_vertex_points(body, f)?;
         let at = |z: f64| corners.iter().all(|p| (p[2] - z).abs() <= SAME_POINT_MM);
@@ -260,14 +337,20 @@ fn name_board_faces(
             Some(FaceName::Bottom)
         } else if at(thickness) {
             Some(FaceName::Top)
+        } else if let Some(side) = side_segment(ring, &corners) {
+            Some(FaceName::OutlineSide(side))
+        } else if let Some(hole) = walls.wall_of(&corners) {
+            walled.push(hole);
+            let hole = u32::try_from(hole).map_err(|_| McadError::invalid(OP, "too many holes"))?;
+            Some(FaceName::HoleWall(hole))
         } else {
-            side_segment(ring, &corners).map(FaceName::OutlineSide)
+            None
         };
         if let Some(name) = name {
             names.tag(body, f, name)?;
         }
     }
-    Ok(())
+    Ok(walled)
 }
 
 fn side_segment(ring: &[[f64; 2]], corners: &[[f64; 3]]) -> Option<u32> {
@@ -276,27 +359,4 @@ fn side_segment(ring: &[[f64; 2]], corners: &[[f64; 3]]) -> Option<u32> {
         .zip(ring.iter().cycle().skip(1))
         .position(|(&a, &b)| holds(a) && holds(b))
         .and_then(|index| u32::try_from(index).ok())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_clockwise_outline_with_a_closing_point_becomes_a_ccw_ring() {
-        let ring = profile_ring(
-            "t",
-            &[[0.0, 0.0], [0.0, 1.0], [1.0, 1.0], [1.0, 0.0], [0.0, 0.0]],
-        )
-        .expect("ring");
-        assert_eq!(ring.len(), 4);
-        assert!(signed_area(&ring) > 0.0);
-    }
-
-    #[test]
-    fn a_degenerate_outline_is_refused() {
-        assert!(profile_ring("t", &[[0.0, 0.0], [1.0, 0.0], [2.0, 0.0]]).is_err());
-        assert!(profile_ring("t", &[[0.0, 0.0], [1.0, 0.0]]).is_err());
-        assert!(profile_ring("t", &[[0.0, 0.0], [f64::NAN, 0.0], [1.0, 1.0]]).is_err());
-    }
 }

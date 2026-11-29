@@ -39,6 +39,7 @@ fn input(board: &PcbBoard, models: &HashMap<FootprintSourceRef, ComponentModel>)
             system: "Signex test".to_owned(),
         },
         product: BOARD.to_owned(),
+        include_vias: true,
     })
     .expect("the board STEP is made")
     .bytes

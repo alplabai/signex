@@ -294,6 +294,8 @@ impl Signex {
                 self.handle_altium_import_cancel();
                 Task::none()
             }
+            UiMsg::StatusBar(StatusBarRequest::CancelStepExport) => self
+                .dispatch_board_output_message(crate::app::BoardOutputMsg::StepCancelRequested),
             UiMsg::StatusBar(StatusBarRequest::LibraryMissingChipClicked) => {
                 self.reopen_skipped_library();
                 Task::none()

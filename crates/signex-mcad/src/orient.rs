@@ -4,8 +4,11 @@
 //! the solid. For each face a point just off its largest triangle, on the
 //! normal side, is tested against the whole mesh: a ray from it crossing the
 //! surface an odd number of times starts inside, so that face is flipped.
+//! The ray is tested only against the triangles a box tree puts near it
+//! (#2498).
 
 use crate::tessellate::{FacePatch, cross3, dot3, sub, unit};
+use crate::triangle_tree::TriangleTree;
 
 /// Ray skew off the face normal, so the ray does not run along an edge or
 /// graze a face that contains the normal.
@@ -22,9 +25,10 @@ pub(crate) fn orient_outward(patches: &mut [FacePatch]) {
         })
         .collect();
     let offset = 1e-6 * extent(&triangles).max(1e-3);
+    let tree = TriangleTree::new(&triangles);
     let flips: Vec<bool> = patches
         .iter()
-        .map(|patch| points_inward(patch, &triangles, offset))
+        .map(|patch| points_inward(patch, &tree, offset))
         .collect();
     for (patch, flip) in patches.iter_mut().zip(flips) {
         if flip {
@@ -35,7 +39,7 @@ pub(crate) fn orient_outward(patches: &mut [FacePatch]) {
     }
 }
 
-fn points_inward(patch: &FacePatch, all: &[[[f64; 3]; 3]], offset: f64) -> bool {
+fn points_inward(patch: &FacePatch, all: &TriangleTree<'_>, offset: f64) -> bool {
     let largest = patch
         .triangles
         .iter()
@@ -52,7 +56,12 @@ fn points_inward(patch: &FacePatch, all: &[[[f64; 3]; 3]], offset: f64) -> bool 
     let centroid = [0, 1, 2].map(|k| (a[k] + b[k] + c[k]) / 3.0);
     let start = [0, 1, 2].map(|k| centroid[k] + normal[k] * offset);
     let direction = unit([0, 1, 2].map(|k| normal[k] + SKEW[k]));
-    let crossings = all.iter().filter(|t| ray_hits(start, direction, t)).count();
+    let mut crossings = 0usize;
+    all.along_ray(start, direction, |t| {
+        if ray_hits(start, direction, t) {
+            crossings += 1;
+        }
+    });
     crossings % 2 == 1
 }
 
