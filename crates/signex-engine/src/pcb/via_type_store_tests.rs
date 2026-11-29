@@ -80,7 +80,8 @@ fn storing_a_derived_type_keeps_it_with_the_stack_and_undo_takes_it_away() {
 fn a_stored_type_keeps_its_size_when_most_vias_override_it() {
     let mut b = two_layer(vec![through(1, (0.6, 0.3))]);
     let key = via_types(&b)[0].key();
-    run(&mut b, vec![store_type_command(&b, key).unwrap()]);
+    let store = store_type_command(&b, key).unwrap();
+    run(&mut b, vec![store]);
     b.vias.push(through(2, (0.8, 0.4)));
     b.vias.push(through(3, (0.8, 0.4)));
     let types = via_types(&b);
@@ -92,9 +93,11 @@ fn a_stored_type_keeps_its_size_when_most_vias_override_it() {
 fn removing_a_stored_type_leaves_its_vias_as_they_are() {
     let mut b = two_layer(vec![through(1, (0.6, 0.3))]);
     let key = via_types(&b)[0].key();
-    run(&mut b, vec![store_type_command(&b, key).unwrap()]);
+    let store = store_type_command(&b, key).unwrap();
+    run(&mut b, vec![store]);
     let vias = b.vias.clone();
-    run(&mut b, vec![remove_type_command(&b, key).unwrap()]);
+    let remove = remove_type_command(&b, key).unwrap();
+    run(&mut b, vec![remove]);
     assert_eq!(b.vias, vias);
     assert!(b.stackup.is_none(), "the stack is the derived one again");
     let types = via_types(&b);
@@ -110,7 +113,8 @@ fn a_stored_types_protection_follows_to_its_unlocked_vias() {
     locked.locked = true;
     let mut b = two_layer(vec![through(1, (0.6, 0.3)), locked]);
     let key = via_types(&b)[0].key();
-    run(&mut b, vec![store_type_command(&b, key).unwrap()]);
+    let store = store_type_command(&b, key).unwrap();
+    run(&mut b, vec![store]);
     let filled = Ipc4761::VII.preset().unwrap();
     let commands = type_protection_commands(&b, key, filled).unwrap();
     assert_eq!(commands.len(), 2, "the stack's list and the vias");
@@ -178,7 +182,8 @@ fn a_type_and_the_protection_edits_set_fill_plug_and_cap() {
     let types = via_types(&b);
     assert_eq!(types[0].stored, Some(0));
     let items = [ItemRef::Via(Uuid::from_u128(1))];
-    run(&mut b, apply_type_commands(&b, &items, &types[0]).unwrap());
+    let apply = apply_type_commands(&b, &items, &types[0]).unwrap();
+    run(&mut b, apply);
     assert_eq!(ViaProtection::of_via(&b.vias[0]).class(), Ipc4761::IIIB);
     assert_eq!(type_of(&via_types(&b), &b.vias[0]), Some(0));
 

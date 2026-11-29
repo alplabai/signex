@@ -275,6 +275,7 @@ fn board() -> PcbBoard {
                 layer: "TopCopper".into(),
                 net: 1,
                 locked: false,
+                end_cap: Default::default(),
             }],
             ..Default::default()
         },

@@ -247,9 +247,12 @@ impl Shape<'_> {
     }
 }
 
+/// A round hole's centre and radius, in mm.
+type RoundHole = ([f64; 2], f64);
+
 /// Per entry of `holes`, the centre and radius of a round hole (`None`
 /// for a cut-out or pocket), each round hole checked.
-fn round_hole_list(holes: &[Hole]) -> Result<Vec<Option<([f64; 2], f64)>>, McadError> {
+fn round_hole_list(holes: &[Hole]) -> Result<Vec<Option<RoundHole>>, McadError> {
     holes
         .iter()
         .map(|hole| match hole {

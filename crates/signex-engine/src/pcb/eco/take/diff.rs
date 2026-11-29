@@ -127,7 +127,7 @@ fn add_part_row(input: &TakeInput, fp: &Footprint, designators: &HashSet<&str>) 
         Some(TakeBlock::BoardNotAnnotated)
     } else if designators.contains(reference) {
         Some(TakeBlock::DuplicateDesignator(reference.to_string()))
-    } else if input.sheets.first().is_none() {
+    } else if input.sheets.is_empty() {
         Some(TakeBlock::NoRootSheet)
     } else {
         None
@@ -236,7 +236,7 @@ fn pad_row(input: &TakeInput, fp: &Footprint, pad: &Pad, on_pad: &[&PadPin]) -> 
     };
     let same = match on_pad {
         [] => board.is_none(),
-        pins => pins.iter().all(|p| schematic(*p) == board),
+        pins => pins.iter().all(|p| schematic(p) == board),
     };
     if same {
         return None;
