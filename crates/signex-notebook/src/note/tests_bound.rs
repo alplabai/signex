@@ -182,3 +182,32 @@ fn a_panicking_note_compile_is_an_error_not_a_stopped_compile() {
     assert_eq!(error.message, super::bound::PANICKED_NOTE);
     settle(&compiler);
 }
+
+/// #3275: a source whose stopped compile still runs is answered as stopped
+/// at once with no thread, so it holds one slot and other notes compile;
+/// once its thread ends, it compiles again.
+#[test]
+fn a_stuck_source_holds_one_slot_and_is_answered_stopped_at_once() {
+    let compiler = NoteCompiler::new(Duration::from_millis(100), 2);
+    let (release, work) = looping();
+    let first = compiler.compile_keyed("loop".to_string(), work);
+    assert_eq!(first.unfinished, Some(Unfinished::Stopped));
+    assert_eq!(compiler.running(), 1);
+    let (_again, work) = looping();
+    let started = Instant::now();
+    let again = compiler.compile_keyed("loop".to_string(), work);
+    assert!(
+        started.elapsed() < Duration::from_secs(1),
+        "no wait, no thread"
+    );
+    assert_eq!(again.unfinished, Some(Unfinished::Stopped));
+    assert_eq!(compiler.running(), 1, "the same source holds one slot");
+    assert!(
+        compiler.compile(&input("*fine*")).drawing.is_some(),
+        "another note still compiles"
+    );
+    drop(release);
+    settle(&compiler);
+    let after = compiler.compile_keyed("loop".to_string(), || failed("ended".to_string()));
+    assert_eq!(after.unfinished, None, "compiled again once the loop ended");
+}
