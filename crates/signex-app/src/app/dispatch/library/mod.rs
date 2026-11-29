@@ -273,6 +273,9 @@ impl Signex {
             // The Component Preview's Open Symbol / Footprint Editor buttons
             // share the one open path, stock copy diversion included (#1891).
             LibraryMessage::OpenPrimitiveEditor { path } => self.handle_open_primitive(path),
+            LibraryMessage::OpenFootprintEditorFromRow { path, row } => {
+                self.handle_open_footprint_from_row(path, row)
+            }
             LibraryMessage::EditorEvent {
                 library_path,
                 table,

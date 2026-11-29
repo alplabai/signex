@@ -1386,3 +1386,6 @@ editors-renumber-select-pads = Select the pads to re-enumerate on the canvas.
 editors-renumber-one-undo-step = One undo step
 editors-renumber-cancel = Cancel
 editors-renumber-apply = Apply
+editors-renumber-pins-ambiguous = { $count } parts use this footprint; pins not shown.
+editors-renumber-pins-no-part = No library part uses this footprint; pins not shown.
+editors-renumber-pins-unloaded = The part's symbol is not loaded; open the part to show pins.

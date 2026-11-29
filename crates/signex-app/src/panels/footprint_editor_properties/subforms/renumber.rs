@@ -17,7 +17,9 @@ use super::super::body::{banner, mini_head, object_header};
 use super::helpers::{
     SP, Segment, TS, caption, check, field_row, form, input, note, pair, segmented, value_box,
 };
-use crate::library::editor::footprint::{EnumerateOrder, RenumberMode, RenumberMsg, StartCorner};
+use crate::library::editor::footprint::{
+    EnumerateOrder, PinsNote, RenumberMode, RenumberMsg, StartCorner,
+};
 use crate::styles::PillTone;
 use crate::styles::tokens::resolve;
 
@@ -317,6 +319,9 @@ fn reenumerate_rows<'a>(
         parts.push(note(t!(i18n, ids::EDITORS_RENUMBER_SELECT_PADS), tokens));
     } else {
         parts.push(change_table(panel, tokens, i18n));
+        if let Some(pins) = panel.pins_note {
+            parts.push(note(pins_note_text(pins, i18n), tokens));
+        }
         parts.extend(change_notes(panel, tokens, i18n));
     }
     parts.push(caption(
@@ -392,6 +397,17 @@ fn change_table<'a>(
         .padding([SP.xs, SP.m])
         .width(Length::Fill)
         .boxed()
+}
+
+/// The line under the list that says why the Mapped pin column is empty.
+fn pins_note_text(pins: PinsNote, i18n: &I18n) -> Localized {
+    match pins {
+        PinsNote::NoPart => t!(i18n, ids::EDITORS_RENUMBER_PINS_NO_PART),
+        PinsNote::Ambiguous(count) => {
+            t!(i18n, ids::EDITORS_RENUMBER_PINS_AMBIGUOUS, "count" => count)
+        }
+        PinsNote::SymbolNotLoaded => t!(i18n, ids::EDITORS_RENUMBER_PINS_UNLOADED),
+    }
 }
 
 /// What stays, what is left out, how many pins follow, and the duplicates.

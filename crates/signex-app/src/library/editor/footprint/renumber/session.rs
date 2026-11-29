@@ -23,6 +23,25 @@ pub struct DoneClick {
     pub undo_depth: Option<usize>,
 }
 
+/// Why the Mapped pin column is empty.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PinsNote {
+    /// No library part binds this footprint.
+    NoPart,
+    /// Several parts bind it and the editor was not opened from one.
+    Ambiguous(usize),
+    /// The chosen part's symbol is not loaded.
+    SymbolNotLoaded,
+}
+
+/// The symbol pin of each pad number, as the host read it when the tool
+/// started, and the reason when it could not.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct PinNames {
+    pub by_pad: BTreeMap<String, String>,
+    pub note: Option<PinsNote>,
+}
+
 /// A pad the preview renumbers.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PreviewRow {
@@ -64,6 +83,8 @@ pub struct RenumberSession {
     pub done: Vec<DoneClick>,
     /// Symbol pin name by pad number, when the host knows the symbol.
     pub pin_names: BTreeMap<String, String>,
+    /// Why `pin_names` is empty, when the host could not say.
+    pub pins_note: Option<PinsNote>,
 }
 
 impl Default for RenumberSession {
@@ -80,11 +101,18 @@ impl Default for RenumberSession {
             skip_letters: true,
             done: Vec::new(),
             pin_names: BTreeMap::new(),
+            pins_note: None,
         }
     }
 }
 
 impl RenumberSession {
+    /// Take what the host read of the symbol.
+    pub fn set_pin_names(&mut self, pins: PinNames) {
+        self.pin_names = pins.by_pad;
+        self.pins_note = pins.note;
+    }
+
     /// The Start as a label; `None` while the text is not a number or a
     /// row letter and number.
     pub fn start_label(&self) -> Option<StartLabel> {

@@ -82,8 +82,8 @@ pub(crate) use updates::apply_footprint_primitive_edit;
 // The Renumber Pads tool (mockup row 220): what the menu, the canvas and the
 // Properties panel name.
 pub use renumber::{
-    EnumerateOrder, Preview as RenumberPreview, RenumberMode, RenumberMsg, RenumberSession,
-    StartCorner,
+    EnumerateOrder, PinNames, PinsNote, Preview as RenumberPreview, RenumberMode, RenumberMsg,
+    RenumberSession, StartCorner,
 };
 
 // What the footprint Properties panel, the Grid Properties dialog, the pad

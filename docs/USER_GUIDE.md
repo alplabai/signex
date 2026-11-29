@@ -421,7 +421,11 @@ counter-clockwise from pin 1 (the exposed pad of a QFN is left out and keeps its
 number) or down then up (DIP), from the start corner you pick, with Start and
 Step and, for a BGA, row letters that skip I, O, Q, S, X and Z. The canvas
 previews each pad as "old → new" along a dashed path, the Before → After list
-names the pins mapped to the pads that change (pins follow a pad's number), a
+names the symbol pin mapped to each pad that changes, read from the part you
+opened the footprint from (the Open button of its Footprint pane), else from the
+one part that uses the footprint (its pin map applies, and its symbol must be
+loaded: open the part); with several parts and no origin the column stays empty
+and a line under the list says so. A
 number that would sit on two pads is flagged (Apply still works), and Apply is
 one undo step. A pad of a pattern takes its number as a per-pad override of the
 pattern. On an empty spot the

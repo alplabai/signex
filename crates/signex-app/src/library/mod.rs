@@ -67,6 +67,7 @@ pub mod range_filter;
 pub mod recovery;
 pub mod refresh;
 pub mod reprefix_lookup;
+pub(crate) mod renumber_pins;
 pub mod requires;
 pub mod resolve;
 pub mod row_documents;

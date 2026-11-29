@@ -9,7 +9,7 @@ mod session;
 #[cfg(test)]
 mod tests;
 
-pub use session::{DoneClick, Preview, PreviewRow, RenumberSession};
+pub use session::{DoneClick, PinNames, PinsNote, Preview, PreviewRow, RenumberSession};
 pub use signex_bake::renumber::{EnumerateOrder, StartCorner};
 
 /// What the tool does with the pads.

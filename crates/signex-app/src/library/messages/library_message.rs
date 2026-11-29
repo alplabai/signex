@@ -191,6 +191,12 @@ pub enum LibraryMessage {
     OpenPrimitiveEditor {
         path: PathBuf,
     },
+    /// [`Self::OpenPrimitiveEditor`] for a footprint, remembering the row
+    /// the button was on: Renumber Pads names that row's symbol pins (#3286).
+    OpenFootprintEditorFromRow {
+        path: PathBuf,
+        row: EditorAddress,
+    },
     /// Inner Component Preview message — keyed by
     /// `(library_path, table, row_id)`.
     EditorEvent {

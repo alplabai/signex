@@ -32,6 +32,7 @@ pub(super) fn renumber_panel(editor: &FootprintDocument) -> Option<RenumberPanel
         bga_rows: session.bga_rows,
         skip_letters: session.skip_letters,
         preview,
+        pins_note: session.pins_note,
         left_out_numbers,
     })
 }
