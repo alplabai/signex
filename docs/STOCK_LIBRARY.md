@@ -127,7 +127,8 @@ and G, S, D of the stock symbols. The land is from the onsemi SOT-23 (Case
 318-08) package drawing's mounting footprint: 0.8 x 0.9 mm pads, 0.95 mm
 pitch, 2.0 mm row to row; body 2.9 x 1.3 mm, 1.11 mm high; the courtyard
 holds body and land plus 0.25 per side. Numbers in
-`crates/signex-app/examples/build_stock_library/sot23.rs`.
+`crates/signex-app/examples/build_stock_library/sot23.rs`. These numbers
+are not verified against JEDEC TO-236 (see "Held lands" below).
 
 Every stock footprint carries a Description, and the single-use ones a
 Default Designator (SOIC-8 and QFN-16 `U?`, SOT-23 `Q?`, the mounting hole
@@ -135,5 +136,84 @@ Default Designator (SOIC-8 and QFN-16 `U?`, SOT-23 `Q?`, the mounting hole
 names none. The 74HC rows carry their part number as `value`; the generic
 parts leave Value, Manufacturer and MPN empty for the designer.
 
-The other symbol-only rows (Crystal, the connectors and screw terminals,
-the 74HC parts) still have no footprint.
+## Held lands (#2479, #3285)
+
+**Unverified against the standards, held (#3285): nothing in this section
+ships.** The 74HC logic parts, the pin headers, the crystal and the screw
+terminals still have no footprint, because a wrong land pattern can ruin a
+fabricated board and none of these lands is checked against a published
+drawing or the standards themselves (#3285, "Stock library: land patterns
+held for a drawing and standards check").
+
+The SOIC and pin-header land code is kept in
+`crates/signex-app/examples/build_stock_library/` (`soic.rs`, `header.rs`,
+with the shared outline rule in `land.rs`), and its ids are reserved as
+`HELD_IDS` in `ids.rs`. The generator does not write them and no row binds
+them; `stock_library_determinism.rs` builds them to check the pads against
+the tables below. Releasing a land means moving its ids into `STOCK_IDS`,
+binding its rows and taking them off `HELD_WITHOUT_FOOTPRINT` in
+`stock_library_rows.rs`. The courtyard of each is the larger of body and
+land plus 0.25 per side (the IPC-7351B level B excess), rounded up to
+0.1 mm.
+
+### SOIC-14 and SOIC-16 (held)
+
+Outline from JEDEC MS-012 (variation AB, 14 leads; AC, 16 leads). Land from
+the IPC-7351B gull-wing formula at level B (nominal), with fillets toe
+Jt = 0.35, heel Jh = 0.35, side Js = 0.03, fabrication tolerance F = 0.1 and
+placement tolerance P = 0.1:
+
+| Input (mm) | Value |
+|---|---|
+| Pitch | 1.27 |
+| Lead span L (outside, min to max) | 5.80 to 6.20, CL = 0.40 |
+| Foot length T (min to max) | 0.40 to 1.27 |
+| Inside span S: Smax = Lmax - 2 Tmin, Smin = Lmin - 2 Tmax | 5.40 and 3.26, CS = 2.14 |
+| Lead width W (min to max) | 0.31 to 0.51, CW = 0.20 |
+| Body width / length | 3.80 to 4.00 (3.9 drawn); 8.55 to 8.75 (14 leads, 8.65 drawn), 9.80 to 10.00 (16 leads, 9.90 drawn) |
+| Height | 1.75 maximum |
+
+| Result | Formula | mm |
+|---|---|---|
+| Outer Z | Lmin + 2 Jt + sqrt(CL^2 + F^2 + P^2) = 5.80 + 0.70 + 0.424 | 6.92 |
+| Inner G | Smax - 2 Jh - sqrt(CS^2 + F^2 + P^2) = 5.40 - 0.70 - 2.145 | 2.56 |
+| Pad width X | Wmin + 2 Js + sqrt(CW^2 + F^2 + P^2) = 0.31 + 0.06 + 0.245 | 0.61 |
+| Pad length, row centre | (Z - G) / 2, (Z + G) / 2 | 2.18, 4.74 |
+
+The stock SOIC-8 keeps its older 1.55 x 0.6 pads on rows 5.4 apart, which
+this formula does not give for MS-012 (the foot length tolerance 0.40 to
+1.27 makes the pad longer); SOIC-8 is not changed here. Once released, the
+74HC rows would use SOIC-14.
+
+### Pin headers 1x02 to 1x10, 2x05, 2x10 (held)
+
+IPC-7251 through-hole rules at level B (nominal), for a 0.64 mm square pin
+on a 2.54 mm pitch:
+
+| Step | Rule | mm |
+|---|---|---|
+| Pin diagonal | 0.64 x sqrt(2) | 0.905 |
+| Hole | diagonal + 0.20, drilled | 1.105, 1.10 |
+| Pad | hole + 2 x 0.30 annular ring (pin 1 square) | 1.70 |
+
+The housing outline (2.54 per row, 2.5 high) is only an envelope for the
+courtyard and the 3D view; it is not copper. A dual row numbers pins 1 and 2
+on the top row (odd left, even right), as the symbol does. `Conn_2x05` and
+`Conn_2x10` have their own lands because a row needs a footprint; the 1x07
+and 1x09 lands would have no row.
+
+### Rows without a footprint
+
+The rows test names them (`HELD_WITHOUT_FOOTPRINT` in
+`stock_library_rows.rs`):
+
+- `STOCK-Crystal`: the HC-49 SMD and 3225 crystal lands are not written.
+- `STOCK-Screw_1x02`, `STOCK-Screw_1x03`: the 5.08 mm screw terminal lands
+  are not written.
+- the seven `STOCK-74HC*` rows and the nine `STOCK-Conn_*` rows: the lands
+  above are held.
+- The `SOT-23` land of #2468 stays as shipped. Its 0.8 x 0.9 pads, 0.95
+  pitch and 2.0 mm row to row are not verified against JEDEC TO-236; held
+  for a drawing check.
+
+The files under `assets/stock-library/` are unchanged by this work.
