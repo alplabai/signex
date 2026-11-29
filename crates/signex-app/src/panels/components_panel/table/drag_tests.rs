@@ -190,6 +190,22 @@ fn a_release_ends_the_drag() {
     assert_eq!(fx, TableEffects::default());
 }
 
+/// The header's own release and the subscription's both send `DragEnded`:
+/// a tap sorts once, and the second release changes nothing.
+#[test]
+fn a_header_tap_sorts_once_when_the_release_arrives_twice() {
+    let mut state = capacitors();
+    apply(&mut state, M::HeaderDragStarted(p("value")));
+    let first = apply(&mut state, M::DragEnded);
+    assert!(first.save_prefs);
+    let sort = state.components_panel.table.cache.setup.sort.clone();
+    assert_eq!(sort, [SortKey::ascending(p("value"))]);
+    let second = apply(&mut state, M::DragEnded);
+    assert_eq!(second, TableEffects::default());
+    assert_eq!(state.components_panel.table.drag, None);
+    assert_eq!(state.components_panel.table.cache.setup.sort, sort);
+}
+
 /// A chip dropped on a later chip takes its place, the other moving up.
 #[test]
 fn a_chip_dragged_later_takes_the_place_of_the_chip_it_is_dropped_on() {

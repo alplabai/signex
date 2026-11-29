@@ -377,8 +377,8 @@ solve that is not the sketch's now whenever those units match the table's.
 Between an edit and the solve that lands for it (a drag solves off the UI
 thread), the pads and values of the last solve are drawn greyed under
 "Older solve: the sketch is solving again."; when the units differ they stay
-hidden, saying "Pads are hidden until the sketch solves." (#3200, decided
-for Caner overnight 2026-11-29, to confirm). Live checks sits beside it,
+hidden, saying "Pads are hidden until the sketch solves." (#3200, Caner,
+2026-11-29). Live checks sits beside it,
 parameter errors first.
 
 **The table** is a card over the canvas with one row per parameter:

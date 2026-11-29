@@ -127,9 +127,13 @@ pub(super) fn view<'a>(
             ..container::Style::default()
         });
         // A press starts a drag; the click's sort runs when it is released
-        // in place (`ComponentsTableMsg::DragEnded`).
+        // in place (`ComponentsTableMsg::DragEnded`). The release is also
+        // read here: a press and release in one batch (a touchpad tap) ends
+        // before the window subscription exists. A second `DragEnded` from
+        // that subscription finds no drag and does nothing.
         let mut press = mouse_area(label.clip(true))
             .on_press(msg(ComponentsTableMsg::HeaderDragStarted(column.clone())))
+            .on_release(msg(ComponentsTableMsg::DragEnded))
             .on_enter(msg(ComponentsTableMsg::HeaderDragEntered(column.clone())))
             .on_exit(msg(ComponentsTableMsg::HeaderDragLeft))
             .on_right_press(msg(ComponentsTableMsg::HeaderRightClicked(column.clone())));
