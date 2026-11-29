@@ -13,6 +13,7 @@ use signex_i18n::{MessageId, ids, t};
 use signex_net::cross_probe::PartOccurrence;
 
 use super::read::{CompareRead, compute};
+use crate::app::assign_footprints::AssignRefusal;
 use super::{CompareBoardMsg, CompareBoardState, JumpSide};
 use crate::app::project_sheets::project_root_sheet_path;
 use crate::app::state::ErrorNotice;
@@ -329,8 +330,33 @@ impl Signex {
         let Some(designator) = designator else {
             return Task::none();
         };
-        self.ui_state.compare_board = None;
-        self.open_assign_footprints(vec![designator])
+        self.hand_designator_to_assign(designator)
+    }
+
+    /// Open Assign Footprints for the compared project, and only then close
+    /// Compare. When it cannot open (already open, no schematic) Compare
+    /// stays and Messages says why.
+    pub(in crate::app) fn hand_designator_to_assign(&mut self, designator: String) -> Task<Message> {
+        let Some(project) = self.ui_state.compare_board.as_ref().map(|s| s.project) else {
+            return Task::none();
+        };
+        match self.open_assign_footprints_in(vec![designator.clone()], Some(project)) {
+            Ok(task) => {
+                self.ui_state.compare_board = None;
+                task
+            }
+            Err(why) => {
+                let i18n = &self.ui_state.i18n;
+                let id = match why {
+                    AssignRefusal::AlreadyOpen => ids::COMPARE_BOARD_ASSIGN_OPEN,
+                    AssignRefusal::NoSchematic => ids::COMPARE_BOARD_ASSIGN_NO_SCHEMATIC,
+                };
+                crate::diagnostics::log_warning(
+                    t!(i18n, id, "designator" => designator).into_string(),
+                );
+                Task::none()
+            }
+        }
     }
 
     /// Export report…: ask where to save the report as text.

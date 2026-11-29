@@ -29,6 +29,7 @@ pub use filter::{AssignFilter, TickedBar};
 pub use preview::{FootprintFacts, PadSize, PinMap, PreviewLoad, pin_map};
 pub use read::FootprintRead;
 pub use state::{AssignFootprintsState, AssignProblem, FootprintOffer, FootprintPart, PartAccess};
+pub(crate) use update::AssignRefusal;
 
 impl From<AssignFootprintsMsg> for crate::app::Message {
     fn from(msg: AssignFootprintsMsg) -> Self {

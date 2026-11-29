@@ -118,6 +118,10 @@ compare-board-done = Compare Board with Schematic: { $pcb } changes to { $board 
 compare-board-library-not-opened = Compare Board with Schematic: library { $library } could not be opened ({ $why }); its parts have no footprint.
 compare-board-report-saved = Comparison report saved to { $path }.
 compare-board-report-failed = The comparison report could not be written: { $why }
+# Update schematic on a footprint row hands it to Assign Footprints; when that
+# cannot open, Compare stays open and Messages says why.
+compare-board-assign-open = Update schematic for { $designator }: Assign Footprints is already open. Close it and try again.
+compare-board-assign-no-schematic = Update schematic for { $designator }: the project's schematic could not be found, so Assign Footprints did not open.
 # A `check_board_against_schematic` or `apply_board_schematic_differences`
 # run that answered nothing; $why is the reason in words.
 compare-board-command-refused = Board against schematic did not run: { $why }

@@ -182,6 +182,21 @@ fn assert_dialog_read(app: &Signex) {
     }
 }
 
+/// Update schematic on a Compare row opens the dialog for the compared
+/// project and only then closes Compare.
+#[test]
+fn compare_hands_a_designator_over_and_closes_once_the_dialog_opens() {
+    let (mut app, tmp) = rig();
+    let project = app.document_state.projects[0].id;
+    let board = tmp.path().join("p.snxpcb");
+    let state = crate::app::compare_board::CompareBoardState::new(project, "a.snxsch".into(), board);
+    app.ui_state.compare_board = Some(Box::new(state));
+    let _ = app.hand_designator_to_assign("R2".to_string());
+    assert!(app.ui_state.compare_board.is_none(), "Compare closed");
+    let dialog = app.ui_state.assign_footprints.as_ref().expect("opened");
+    assert_eq!(dialog.preselect, ["R2"]);
+}
+
 #[test]
 fn assign_footprints_starts_on_all_and_lists_every_part() {
     let (mut app, _tmp) = rig();

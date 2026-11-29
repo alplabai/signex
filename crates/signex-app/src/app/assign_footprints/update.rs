@@ -13,7 +13,14 @@ use super::state::{
     AssignFootprintsState, AssignProblem, FootprintOffer, FootprintPart, PartAccess,
 };
 use crate::app::project_sheets;
-use crate::app::{Message, Signex};
+use crate::app::{Message, ProjectId, Signex};
+
+/// Why the dialog did not open.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum AssignRefusal {
+    AlreadyOpen,
+    NoSchematic,
+}
 
 /// How the sheet a part sits on can be edited here.
 #[derive(Clone, Copy)]
@@ -100,19 +107,43 @@ impl Signex {
     /// Open the dialog and start reading the project's sheets; the parts of
     /// `preselect` (designators) are ticked once the read lands.
     pub(crate) fn open_assign_footprints(&mut self, preselect: Vec<String>) -> Task<Message> {
+        let project = self.document_state.active_document_project().map(|p| p.id);
+        match self.open_assign_footprints_in(preselect, project) {
+            Ok(task) => task,
+            Err(AssignRefusal::AlreadyOpen) => Task::none(),
+            Err(AssignRefusal::NoSchematic) => {
+                crate::diagnostics::log_warning(
+                    "Assign Footprints: open a schematic first; there are no parts to list.",
+                );
+                Task::none()
+            }
+        }
+    }
+
+    /// Open the dialog for `project` (`None`: a loose sheet), or say why it
+    /// cannot, touching nothing. The root is that project's, with the active
+    /// sheet as the fallback only when it belongs to the same project.
+    pub(crate) fn open_assign_footprints_in(
+        &mut self,
+        preselect: Vec<String>,
+        project: Option<ProjectId>,
+    ) -> Result<Task<Message>, AssignRefusal> {
         if self.ui_state.assign_footprints.is_some() {
-            return Task::none();
+            return Err(AssignRefusal::AlreadyOpen);
         }
         let ds = &self.document_state;
-        let Some(root) = project_sheets::resolve_netlist_root(ds) else {
-            crate::diagnostics::log_warning(
-                "Assign Footprints: open a schematic first; there are no parts to list.",
-            );
-            return Task::none();
-        };
+        let owner = project.and_then(|id| ds.project_by_id(id));
+        let active_project = ds.active_document_project().map(|p| p.id);
+        let root = owner
+            .and_then(project_sheets::project_root_sheet_path)
+            .or_else(|| {
+                (active_project == project)
+                    .then(|| ds.active_path.clone())
+                    .flatten()
+            })
+            .ok_or(AssignRefusal::NoSchematic)?;
         // Only this project's open sheets are copied for the worker (another
         // project's are never read), and a loose sheet's own.
-        let project = ds.active_document_project().map(|p| p.id);
         let open_paths: Vec<PathBuf> = ds
             .engines
             .keys()
@@ -127,7 +158,7 @@ impl Signex {
             pages: project_sheets::declared_pages(ds),
             root,
             active: ds.active_path.clone(),
-            fold: crate::app::state::project_case::fold_of(ds.active_document_project()),
+            fold: crate::app::state::project_case::fold_of(owner),
         };
         self.interaction_state.editing_text = None;
         self.interaction_state.context_menu = None;
@@ -137,7 +168,7 @@ impl Signex {
             AssignFootprintsState::reading(generation, self.document_state.documents_epoch);
         state.preselect = preselect;
         self.ui_state.assign_footprints = Some(Box::new(state));
-        Task::perform(
+        Ok(Task::perform(
             crate::app::path_op_jobs::run_blocking(move || read_parts(&inputs)),
             move |result| {
                 Message::from(AssignFootprintsMsg::Read {
@@ -145,7 +176,7 @@ impl Signex {
                     result: result.map(Arc::new),
                 })
             },
-        )
+        ))
     }
 
     /// The read finished. A read that an opened or closed sheet made stale
