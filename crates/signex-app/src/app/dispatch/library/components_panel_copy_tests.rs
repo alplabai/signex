@@ -56,7 +56,9 @@ fn copy_part_number_takes_the_internal_part_number() {
         root: root.clone(),
         display_name: "copy".into(),
         library_id: Uuid::now_v7(),
-        tables: [("resistors".to_string(), vec![listed])].into_iter().collect(),
+        tables: [("resistors".to_string(), vec![listed])]
+            .into_iter()
+            .collect(),
         cached_components: Vec::new(),
         cached_symbols: Vec::new(),
         cached_footprints: Vec::new(),

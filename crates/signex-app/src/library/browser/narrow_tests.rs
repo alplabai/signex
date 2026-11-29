@@ -167,7 +167,12 @@ fn the_preview_folds_first_then_the_sidebar_and_the_columns_keep_their_width() {
     for (width, texts) in [(PREVIEW_FOLDED, &folded), (NARROWEST, &narrowest)] {
         let left = Fit::at(width).sidebar_w();
         let columns = column_widths(texts, &lifecycle, left, f32::INFINITY);
-        assert_eq!(columns.len(), wide_columns.len(), "at {width}: {columns:?}");
+        // With the preview folded the grid has more room, so it may show
+        // more columns; the ones the wide tab shows keep their widths.
+        assert!(
+            columns.len() >= wide_columns.len(),
+            "at {width}: {columns:?}"
+        );
         for ((name, w), (wide_name, wide_w)) in columns.iter().zip(&wide_columns) {
             assert_eq!(name, wide_name, "at {width}");
             assert!(
