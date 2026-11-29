@@ -77,12 +77,15 @@ impl Signex {
             self.refuse_rename_while_project_saving();
             return iced::Task::none();
         }
-        // The same holds for a draft inside the library: its write names the
-        // old path and its completion would find no editor behind it.
+        // The same holds for any document inside the library (a draft, a
+        // board, a sheet): its write names the old path, its completion would
+        // find nothing behind it, and a save queued behind it would be lost
+        // when its records move (#2970).
         let fold = self.document_state.fold_for_project(project);
         let saving = self
-            .library_draft_paths(&old_path, fold)
-            .find(|draft| self.document_state.document_saves.is_saving(draft));
+            .library_keyed_paths(&old_path, fold)
+            .into_iter()
+            .find(|path| self.document_state.document_saves.is_saving(path));
         if let Some(saving) = saving {
             self.refuse_rename_while_library_saving(&saving);
             return iced::Task::none();
@@ -178,7 +181,9 @@ impl Signex {
                 self.report_library_renamed(&request, outcome);
                 self.refresh_panel_ctx();
                 self.sync_diagnostics_panel_ctx();
-                iced::Task::none()
+                // The recovery copies of the documents that moved follow
+                // them now, not on the next autosave tick.
+                self.autosave_flush_moves()
             }
             Err(reason) => self.start_library_rollback(request, reason, outcome),
         }
@@ -514,8 +519,74 @@ impl Signex {
             .into_iter()
     }
 
-    /// Move every open tab, dirty marker and undocked window that lives at
-    /// or under the library's old path.
+    /// Every path that a path-keyed record names at or under `root`, each
+    /// once: tabs, schematic and board engines (open or parked), the editor
+    /// maps, the active sheet, dirty marks, save revisions and save records,
+    /// undo groups, output jobs, board sessions, undocked windows and the
+    /// autosave keys (an open row's recovery copy included).
+    fn library_keyed_paths(&self, root: &Path, fold: crate::app::state::CaseFold) -> Vec<PathBuf> {
+        let d = &self.document_state;
+        let undo_sheets = d.undo_groups.values().flat_map(|s| {
+            s.live
+                .iter()
+                .chain(&s.undone)
+                .chain(&s.parked)
+                .chain(&s.clean_before)
+                .chain(&s.dropped)
+                .chain(&s.boards)
+        });
+        let windows = self
+            .ui_state
+            .windows
+            .values()
+            .filter_map(|kind| match kind {
+                crate::app::state::WindowKind::UndockedTab { path, .. } => Some(path),
+                _ => None,
+            });
+        let sessions = [
+            self.interaction_state
+                .board_sketch
+                .as_ref()
+                .map(|s| &s.board_path),
+            self.interaction_state
+                .board_3d
+                .as_ref()
+                .map(|s| &s.board_path),
+        ];
+        let dirty: Vec<PathBuf> = d.dirty_document_paths().into_iter().collect();
+        let mut under: Vec<PathBuf> = d
+            .tabs
+            .iter()
+            .map(|t| &t.path)
+            .chain(d.engines.keys())
+            .chain(d.symbol_editors.keys())
+            .chain(d.footprint_editors.keys())
+            .chain(d.boards.keys())
+            .chain(d.parked_pcb_boards.keys())
+            .chain(d.pcb_revisions.keys())
+            .chain(d.output_jobs.keys())
+            .chain(d.active_path.iter())
+            .chain(undo_sheets)
+            .chain(windows)
+            .chain(sessions.into_iter().flatten())
+            .chain(&dirty)
+            .map(PathBuf::as_path)
+            .chain(d.document_saves.record_paths())
+            .chain(d.autosave.document_keys())
+            .filter(|p| crate::app::state::scope::path_is_under(p, root, fold))
+            .map(Path::to_path_buf)
+            .collect();
+        under.sort();
+        under.dedup();
+        under
+    }
+
+    /// Move every record keyed by a path at or under the library's old
+    /// path: the library's own tabs, and for each document inside it what
+    /// [`Self::rekey_document`] moves (engines and boards, active path,
+    /// dirty marks, save revisions and records, undo groups, board
+    /// sessions, autosave keys, undocked windows). Nothing here can fail,
+    /// so once the mount has followed the move is whole (#2970).
     fn rekey_library_documents(
         &mut self,
         old_path: &Path,
@@ -535,17 +606,15 @@ impl Signex {
         for (from, to) in drafts {
             self.rekey_document(&from, &to);
         }
+        // Read before the tabs move below: a tab is one of the sources.
+        let keyed = self.library_keyed_paths(old_path, fold);
         let new_title = new_path
             .file_stem()
             .and_then(|s| s.to_str())
             .map(str::to_string);
-        let mut moved_boards = Vec::new();
         for tab in self.document_state.tabs.iter_mut() {
             if let Some(moved) = rebase_path(&tab.path, old_path, new_path) {
                 let is_library_tab = tab.path == old_path;
-                if matches!(tab.kind, crate::app::TabKind::Pcb) {
-                    moved_boards.push((tab.path.clone(), moved.clone()));
-                }
                 tab.path = moved;
                 if let (true, Some(title)) = (is_library_tab, &new_title) {
                     tab.title = title.clone();
@@ -565,25 +634,16 @@ impl Signex {
                 _ => {}
             }
         }
-        // A PCB tab under the library moved above; its board follows it.
-        for (from, to) in moved_boards {
-            self.document_state.rekey_open_pcb_board(&from, &to);
-        }
-        let moved_dirty: Vec<(PathBuf, PathBuf)> = self
-            .document_state
-            .dirty_document_paths()
-            .into_iter()
-            .filter_map(|p| rebase_path(&p, old_path, new_path).map(|m| (p, m)))
-            .collect();
-        for (from, to) in moved_dirty {
-            self.document_state.rekey_document_dirty(&from, &to);
-        }
-        for kind in self.ui_state.windows.values_mut() {
-            if let crate::app::state::WindowKind::UndockedTab { path, .. } = kind
-                && let Some(moved) = rebase_path(path, old_path, new_path)
-            {
-                *path = moved;
-            }
+        // The tabs moved above keep their titles (a row tab is titled by its
+        // row, not by its synthetic file name): `rekey_document` finds no tab
+        // left at the old path and moves every other record. A path spelled
+        // like the library's own key rebases as the mount did, so a row's
+        // recovery copy lands on the key of its moved draft.
+        for from in keyed {
+            let to = rebase_path(&from, old_path, new_path).unwrap_or_else(|| {
+                crate::app::state::scope::rebase_under(&from, old_path, new_path)
+            });
+            self.rekey_document(&from, &to);
         }
     }
 }

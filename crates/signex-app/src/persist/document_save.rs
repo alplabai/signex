@@ -515,6 +515,18 @@ impl DocumentSaves {
         }
     }
 
+    /// Every path a record here names: a recorded failure, a queued
+    /// follow-up and the disk records. A folder rename rekeys each one that
+    /// lies under the folder (#2970).
+    pub fn record_paths(&self) -> impl Iterator<Item = &Path> {
+        self.failures
+            .keys()
+            .chain(self.follow_ups.values().flatten().map(|(path, _)| path))
+            .chain(self.baselines.keys())
+            .chain(self.real_paths.keys())
+            .map(PathBuf::as_path)
+    }
+
     /// The document at `path` is gone (its tab closed with nothing parked):
     /// a later engine for the file must not compare with its old records.
     pub fn forget_disk_records(&mut self, path: &Path) {
