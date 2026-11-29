@@ -1,0 +1,108 @@
+#!/usr/bin/env bash
+#
+# Controls for scripts/check_seam_tab_reads.sh (#2326 D11): a new use of
+# `tabs` / `active_tab` in a seam module fails, a removed one fails until the
+# baseline is lowered, test code and other modules are left alone, and a
+# broken baseline or tree fails.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+GATE="$ROOT/scripts/check_seam_tab_reads.sh"
+TMP="$(mktemp -d)"
+trap 'rm -rf "$TMP"' EXIT
+failures=0
+STATE="crates/signex-app/src/app/state"
+
+# baseline <sheet_change> <document_load>
+baseline() {
+  printf '%s\n' "# what: a. evidence: b. principle: c.
+sheet_change $1
+# what: a. evidence: b. principle: c.
+document_load $2"
+}
+ONE='impl DocumentState {
+    fn f(&self) -> usize { self.tabs.len() }
+}'
+
+# run_case <name> <expected exit> <baseline text> <file under app/state> <body> [<output regex>]
+run_case() {
+  local name="$1" expect="$2" tree="$TMP/$1" status=0 out
+  mkdir -p "$tree/scripts" "$tree/$STATE/sheet_change" "$tree/$STATE/document_load" "$tree/$STATE/$(dirname "$4")"
+  printf '%s\n' "$ONE" > "$tree/$STATE/document_load/mod.rs"
+  printf '%s\n' "$3" > "$tree/scripts/seam-tab-reads-baseline.txt"
+  printf '%s\n' "$5" >> "$tree/$STATE/$4"
+  out="$(SEAM_TAB_READS_ROOT="$tree" bash "$GATE" 2>&1)" || status=$?
+  if [[ $status -ne $expect ]]; then
+    echo "FAIL  $name — expected exit $expect, gate exit $status"
+    failures=$((failures + 1))
+  elif [[ -n "${6:-}" ]] && ! grep -Eq "$6" <<<"$out"; then
+    echo "FAIL  $name — exit $status, but the output does not match /$6/"
+    failures=$((failures + 1))
+  else
+    echo "ok    $name"
+  fi
+}
+in_fn() { printf 'impl DocumentState {\n    fn g(&mut self) {\n        %s\n    }\n}' "$1"; }
+
+# The fixture's one use, at its baseline, passes.
+run_case at_baseline 0 "$(baseline 0 1)" sheet_change/mod.rs 'fn g() {}'
+# Uses the count leaves alone.
+run_case comment_only 0 "$(baseline 0 1)" sheet_change/run.rs "// self.tabs and self.active_tab in prose.
+$(in_fn 'let _ = 1;')"
+run_case cfg_test_mod 0 "$(baseline 0 1)" sheet_change/run.rs "fn h() {}
+#[cfg(test)]
+mod tests { $(in_fn 'let _ = self.tabs.len();') }"
+run_case tests_file 0 "$(baseline 0 1)" sheet_change/run_tests.rs "$(in_fn 'let _ = self.tabs.len();')"
+run_case tests_rs 0 "$(baseline 0 1)" document_load/tests.rs "$(in_fn 'let _ = self.active_tab;')"
+run_case other_module 0 "$(baseline 0 1)" dirty.rs "$(in_fn 'let _ = (self.tabs.len(), self.active_tab);')"
+run_case other_names 0 "$(baseline 0 1)" sheet_change/run.rs "$(in_fn 'let _ = (self.tab_count, self.active_tabs, tabs.len());')"
+# A new use in either seam fails.
+run_case new_read 1 "$(baseline 0 1)" sheet_change/run.rs "$(in_fn 'let _ = self.tabs.len();')" "sheet_change uses tabs / active_tab 1 times, above its baseline 0"
+run_case new_active_tab 1 "$(baseline 0 1)" document_load/open.rs "$(in_fn 'let i = self.active_tab;')" "document_load uses tabs / active_tab 2 times, above"
+run_case new_write 1 "$(baseline 0 1)" sheet_change/run.rs "$(in_fn 'self.active_tab = 0;')" "above its baseline 0"
+run_case split_read 1 "$(baseline 0 1)" sheet_change/run.rs "$(in_fn 'let _ = self
+            .tabs
+            .len();')" "above its baseline 0"
+run_case through_document_state 1 "$(baseline 0 1)" sheet_change/run.rs "$(in_fn 'let _ = app.document_state.tabs.len();')" "above its baseline 0"
+run_case destructure 1 "$(baseline 0 1)" sheet_change/run.rs "$(in_fn 'let Self { tabs, .. } = self;')" "above its baseline 0"
+run_case destructure_renamed 1 "$(baseline 0 1)" sheet_change/run.rs "$(in_fn 'let Self { active_tab: i, .. } = self;')" "above its baseline 0"
+# A removed use fails until the baseline is lowered.
+run_case below_baseline 1 "$(baseline 0 2)" sheet_change/mod.rs 'fn g() {}' "document_load uses tabs / active_tab 1 times, below its baseline 2"
+# The baseline file.
+run_case no_line 1 "# what: a. evidence: b. principle: c.
+sheet_change 0" sheet_change/mod.rs 'fn g() {}' "has no line for document_load"
+run_case no_why 1 "sheet_change 0
+# what: a. evidence: b. principle: c.
+document_load 1" sheet_change/mod.rs 'fn g() {}' "needs a comment block"
+run_case why_incomplete 1 "# what: a. evidence: b.
+sheet_change 0
+# what: a. evidence: b. principle: c.
+document_load 1" sheet_change/mod.rs 'fn g() {}' "needs a comment block"
+run_case unknown_module 1 "$(baseline 0 1)
+# what: a. evidence: b. principle: c.
+projector 0" sheet_change/mod.rs 'fn g() {}' "no seam module"
+run_case bad_count 1 "# what: a. evidence: b. principle: c.
+sheet_change many
+# what: a. evidence: b. principle: c.
+document_load 1" sheet_change/mod.rs 'fn g() {}' "is not"
+
+# A broken tree is an error, never a pass.
+for missing in baseline sheet_change document_load; do
+  tree="$TMP/no_$missing" status=0
+  mkdir -p "$tree/scripts" "$tree/$STATE/sheet_change" "$tree/$STATE/document_load"
+  baseline 0 0 > "$tree/scripts/seam-tab-reads-baseline.txt"
+  if [[ "$missing" == baseline ]]; then rm "$tree/scripts/seam-tab-reads-baseline.txt"; else rmdir "$tree/$STATE/$missing"; fi
+  SEAM_TAB_READS_ROOT="$tree" bash "$GATE" >/dev/null 2>&1 || status=$?
+  if [[ $status -ne 2 ]]; then
+    echo "FAIL  no_$missing — expected exit 2, gate exit $status"
+    failures=$((failures + 1))
+  else
+    echo "ok    no_$missing"
+  fi
+done
+
+if [[ $failures -ne 0 ]]; then
+  echo "check_seam_tab_reads controls: $failures case(s) failed"
+  exit 1
+fi
+echo "check_seam_tab_reads controls: OK"

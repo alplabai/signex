@@ -1,0 +1,88 @@
+# ast-grep rule for scripts/check_core_outside_writes.sh (#2326 D5): every
+# place a write to DocumentState can start, anywhere in signex-app. The script
+# drops the matches inside the core and in test files, keeps a method call
+# only when its method writes, and counts the rest per field group of
+# scripts/core-outside-writes.txt. Code nodes only, so a comment never
+# matches. `$PLACE` is the written place: `<..>.document_state` or
+# `<..>.document_state.<field>`, through any field, index or parenthesis
+# chain below it; `$M` is the method of a call. Kept out of ast-grep/rules on
+# purpose, like scripts/projector-writes.yml.
+id: core-outside-write
+language: rust
+utils:
+  # `<..>.document_state` or `<..>.document_state.<field>`.
+  base:
+    any:
+      - kind: field_expression
+        has: {field: field, regex: '^document_state$'}
+      - kind: field_expression
+        has:
+          field: value
+          kind: field_expression
+          has: {field: field, regex: '^document_state$'}
+  # A place whose root is `base`: `base`, `place.x`, `place[i]`, `(place)`.
+  place:
+    any:
+      - matches: base
+      - kind: field_expression
+        has: {field: value, matches: place}
+      - kind: index_expression
+        has: {nthChild: 1, matches: place}
+      - kind: parenthesized_expression
+        has: {nthChild: 1, matches: place}
+rule:
+  all:
+    - any:
+        # `place = ..` and `place += ..`.
+        - any:
+            - kind: assignment_expression
+            - kind: compound_assignment_expr
+          has: {field: left, pattern: $PLACE, matches: place}
+        # `&mut place`: `mem::take` / `replace` / `swap`, a call argument, a
+        # `let` alias, `for x in &mut place`.
+        - kind: reference_expression
+          all:
+            - has: {kind: mutable_specifier}
+            - has: {field: value, pattern: $PLACE, matches: place}
+        # `place.m(..)`: the script keeps it only when `m` writes.
+        - kind: call_expression
+          has:
+            field: function
+            kind: field_expression
+            all:
+              - has: {field: value, pattern: $PLACE, matches: place}
+              - has: {field: field, pattern: $M}
+        # A destructure of `Signex` (or `Self`) that binds `document_state`:
+        # the writes through the binding name no field, so the binding is
+        # counted. A plain `ref` binding and `document_state: _` are reads.
+        - kind: field_pattern
+          all:
+            - has: {field: name, regex: '^document_state$'}
+            - inside:
+                kind: struct_pattern
+                has: {field: type, regex: '^(Self|(.*::)?Signex)$'}
+            - not: {regex: '^ref\s+document_state$'}
+            - not:
+                has: {field: pattern, regex: '^_$'}
+    # Not test code: an item under `#[cfg(test)]`.
+    - not:
+        inside:
+          stopBy: end
+          any:
+            - kind: mod_item
+            - kind: function_item
+            - kind: impl_item
+          follows:
+            stopBy:
+              not:
+                any:
+                  - kind: attribute_item
+                  - kind: line_comment
+                  - kind: block_comment
+            pattern: '#[cfg(test)]'
+    # An `impl DocumentState` block owns the struct: its code is the core.
+    - not:
+        inside:
+          stopBy: end
+          kind: impl_item
+          has: {field: type, regex: '(^|::)DocumentState(<.*>)?$'}

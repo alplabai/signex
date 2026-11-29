@@ -799,6 +799,28 @@ jobs:
         if: ${{ !cancelled() && steps.install-ast-grep.outcome == 'success' }}
         run: bash scripts/test_check_projector_writes.sh
 
+      # Writes to the slice 4 field groups from outside the core (#2326 D5):
+      # an exact count per group in scripts/core-outside-writes.txt, 0 at the
+      # end of slice 6. Rules and blind spots live in the script. Hard gate.
+      - name: Outside-write count
+        if: ${{ !cancelled() && steps.install-ast-grep.outcome == 'success' }}
+        run: bash scripts/check_core_outside_writes.sh
+
+      - name: Outside-write count controls
+        if: ${{ !cancelled() && steps.install-ast-grep.outcome == 'success' }}
+        run: bash scripts/test_check_core_outside_writes.sh
+
+      # Uses of `tabs` / `active_tab` in the seam modules (#2326 D11): an
+      # exact, shrink-only count; tabs leave before DocumentState lifts.
+      # Rules and blind spots live in the script. Hard gate.
+      - name: Seam tab-read count
+        if: ${{ !cancelled() && steps.install-ast-grep.outcome == 'success' }}
+        run: bash scripts/check_seam_tab_reads.sh
+
+      - name: Seam tab-read count controls
+        if: ${{ !cancelled() && steps.install-ast-grep.outcome == 'success' }}
+        run: bash scripts/test_check_seam_tab_reads.sh
+
       # `signex-app` cannot say `[lints] workspace = true` — cargo rejects
       # mixing inheritance with per-lint overrides, and that crate carries its
       # own `[lints.clippy] let_underscore_must_use` that the workspace
