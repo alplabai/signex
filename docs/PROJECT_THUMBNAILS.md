@@ -13,7 +13,7 @@ things:
 | State | Tile |
 |---|---|
 | A saved preview exists | The line art, with a `PCB` or `SCH` badge in the bottom-right corner. |
-| No preview yet | A sunken tile that says "No preview yet". The project was not saved since previews were added. |
+| No preview yet | A sunken tile that says "No preview yet". The project names no board or root sheet, or that file is missing, or the start-up refresh has not finished. |
 | Project missing on disk | A dashed tile with a file glyph. A stale picture is never shown for a missing project. |
 
 A project with a board shows the board on the board canvas ground, in the
@@ -33,9 +33,9 @@ colour (Graphite Light `#C0392B`, Graphite Dark `#E06C5C`). Text is not
 drawn. The board art looks the same in both themes, because board views use
 one palette. The sheet art follows the theme.
 
-A project names one board (`pcb_file`), so "the first board in project
-order" is that board. Projects with several boards, and a way to choose the
-board, stay open in #2590 (Caner, 2026-11-20).
+The cover is the project's board: a project names one board (`pcb_file`),
+and that board is what the preview shows. The rule is revisited when
+projects can hold several boards (Caner, 2026-11-29, #2590).
 
 The art keeps at most 3000 line segments; a circle counts as 8. When a
 board or sheet has more, the smallest primitives are dropped first.
@@ -49,16 +49,30 @@ The preview is made from the document in memory after a save succeeds:
   the root sheet, if the root sheet is open.
 - Any other save leaves the preview as it is.
 
-A change made to the project's files outside Signex does not redraw the
-preview; the next save in Signex does. Refreshing on outside changes stays
-open in #2590 (Caner, 2026-11-20).
-
 The preview shows on the Start screen at once. The cache file is written on
 a background worker. If the write fails, a warning goes to the Messages
 panel and the preview still shows for the rest of the session.
 
 At start-up, one background read loads the cached previews of the recent and
 pinned projects.
+
+At start-up a second background worker refreshes them (#2590, Caner,
+2026-11-29). For each recent and pinned project it reads the `.snxprj`,
+finds the file the preview is drawn from (the board, else the root sheet)
+and redraws the preview from that file on disk when:
+
+- there is no cache file, or it does not read as this project's preview of
+  this version (a project never saved in Signex gets its first preview); or
+- the board or root sheet was modified after the cache file was written (a
+  change made outside Signex).
+
+The new preview is written to the cache and replaces the one read from it.
+A preview a save made this session is never replaced, since it is newer. A
+project missing on disk keeps its dashed tile, and a project whose board or
+root sheet is missing keeps "No preview yet". A board or sheet that cannot be
+read or parsed, or a cache write that fails, is reported in Messages and the
+old preview stays. Changes made outside Signex while it runs are picked up
+at the next start-up or save.
 
 ## Cache location and format
 
@@ -113,8 +127,9 @@ following files read as "No preview yet" and never stop start-up:
 The next save rewrites the file. A file that exists but cannot be read is
 reported in Messages.
 
-Deleting the `thumbnails` folder only removes the previews. Each project
-gets its preview back on its next save.
+Deleting the `thumbnails` folder only removes the previews. Each recent or
+pinned project gets its preview back at the next start-up, or on its next
+save.
 
 ## Pruning
 
@@ -147,5 +162,7 @@ reported in Messages.
   version.
 - `crates/signex-app/src/project_thumbnail/tile.rs`: the tile.
 - `crates/signex-app/src/project_thumbnail/prune.rs`: the prune.
+- `crates/signex-app/src/project_thumbnail/refresh.rs`: the start-up
+  refresh.
 - `crates/signex-app/src/app/handlers/document_files/save_async.rs`
   (`refresh_project_thumbnail`): the rebuild after a save.
