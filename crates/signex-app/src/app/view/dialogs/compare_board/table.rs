@@ -570,10 +570,11 @@ fn direction_control<'a>(
     // Blank room as wide as each segment the row does not offer, so the
     // captions of every row start at one x (mockup row 162 draws one
     // control width). The measured segment is never drawn or hit.
+    let line = Row::new().push(control.boxed()).spacing(m.gap);
     Direction::ALL
         .into_iter()
         .filter(|d| !row.offers(*d))
-        .fold(Row::new().push(control.boxed()).spacing(m.gap), |line, missing| {
+        .fold(line, |line, missing| {
             let measure = container(segment_face(missing, false, Color::TRANSPARENT, i18n))
                 .padding([0.0, m.segment_pad_h])
                 .height(Length::Fixed(m.segment_height))
