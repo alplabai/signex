@@ -27,7 +27,7 @@ use uuid::Uuid;
 use super::category::{CategoryEntry, categories_of};
 use super::state::{CategoryKey, ComponentsTable};
 use super::templates::{RowTemplates, class_columns, class_view, recent_view};
-use super::text_values::{TextColumn, text_columns};
+use super::text_values::{TextColumn, drop_stale_picks, text_columns};
 use crate::library::placed_part::web_link;
 use crate::library::range_filter::FilterColumn;
 use crate::library::state::{ComponentsPanelRowKey, OpenLibrary, PanelRows};
@@ -203,6 +203,7 @@ pub(crate) fn sync(table: &mut ComponentsTable, src: &TableSource<'_>, i18n: &I1
     if base_changed {
         table.cache.rebuild_base(src, &table.category, i18n);
         table.cache.base_inputs = Some(base_inputs);
+        drop_stale_picks(table);
     }
     table.cache.setup = table.effective_setup();
     let filters = table.filters().cloned().unwrap_or_default();
@@ -232,6 +233,16 @@ pub(crate) fn sync(table: &mut ComponentsTable, src: &TableSource<'_>, i18n: &I1
         });
         table.cache.lines = lines;
         table.cache.lines_for = Some(table.open_generation);
+        // A cursor on a group that is gone falls back to the selected part,
+        // so its row takes the selected tint (`body::part_line`).
+        let cursor_gone = table.cursor.as_ref().is_some_and(|cursor| {
+            !table.cache.lines.iter().any(
+                |l| matches!(l, TableLine::Group { path, .. } if path == cursor),
+            )
+        });
+        if cursor_gone {
+            table.cursor = None;
+        }
     }
     sync_details(table, src, i18n);
 }

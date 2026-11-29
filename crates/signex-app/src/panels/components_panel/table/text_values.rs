@@ -4,13 +4,14 @@
 //! popover only reads it.
 
 use std::cmp::Ordering;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use signex_i18n::I18n;
 use signex_library::components_view::{CellValue, column_value};
 use signex_library::templates::ColumnKey;
 
 use super::cache::TableRow;
+use super::state::ComponentsTable;
 use super::templates::RowTemplates;
 use crate::library::state::OpenLibrary;
 
@@ -28,6 +29,41 @@ pub struct TextValue {
 pub struct TextColumn {
     pub column: ColumnKey,
     pub values: Vec<TextValue>,
+}
+
+/// Drop the picked chips of the category shown that its rebuilt rows no
+/// longer hold (a value edited away, a column no row has text in): a pick
+/// nobody can see would keep filtering. A column left with no chip has no
+/// entry.
+pub(super) fn drop_stale_picks(table: &mut ComponentsTable) {
+    if table.filters().is_none_or(|f| f.text.is_empty()) {
+        return;
+    }
+    let held: BTreeMap<&str, BTreeSet<&str>> = table
+        .cache
+        .text_columns
+        .iter()
+        .map(|c| {
+            let keys = c.values.iter().map(|v| v.key.as_str()).collect();
+            (c.column.as_str(), keys)
+        })
+        .collect();
+    let kept: BTreeMap<String, BTreeSet<String>> = table
+        .filters()
+        .map(|f| &f.text)
+        .into_iter()
+        .flatten()
+        .filter_map(|(column, chips)| {
+            let have = held.get(column.as_str())?;
+            let chips: BTreeSet<String> = chips
+                .iter()
+                .filter(|k| have.contains(k.as_str()))
+                .cloned()
+                .collect();
+            (!chips.is_empty()).then(|| (column.clone(), chips))
+        })
+        .collect();
+    table.filters_mut().text = kept;
 }
 
 /// Whether a chip can go on `column`: part number, description, symbol and

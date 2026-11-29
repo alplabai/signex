@@ -2,7 +2,7 @@
 //! part rows (mockup row 52, #3199).
 
 use super::nav::{NavKey, NavOutcome, scroll_to_show};
-use super::test_fixture::{parts, show};
+use super::test_fixture::{key_of, parts, show};
 use super::{TableLine, body};
 use crate::library::messages::ComponentsTableMsg as M;
 use crate::library::state::LibraryState;
@@ -163,6 +163,24 @@ fn left_and_right_do_nothing_without_a_highlight_and_right_on_a_part() {
         press(&mut state, NavKey::Down);
     }
     assert_eq!(press(&mut state, NavKey::Right), NavOutcome::Stay);
+}
+
+/// A cursor on a group the search then removes is dropped, so the selected
+/// part's row is the highlight and takes the selected tint again.
+#[test]
+fn a_cursor_on_a_vanished_group_gives_the_highlight_back_to_the_selected_part() {
+    let mut state = open_capacitors();
+    press(&mut state, NavKey::Down);
+    assert!(state.components_panel.table.cursor.is_some(), "on a group");
+    state.components_panel.selected = Some(key_of(&state, "C3"));
+    state.components_panel.filter = "C3".into();
+    state.sync_view_caches();
+    assert_eq!(state.components_panel.table.cursor, None);
+    let row = at(&state).expect("the selected part's row is highlighted");
+    assert!(matches!(
+        state.components_panel.table.cache.lines[row],
+        TableLine::Row { .. }
+    ));
 }
 
 /// A click on a group line toggles it and leaves the keyboard highlight

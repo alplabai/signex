@@ -117,6 +117,30 @@ fn a_measured_column_with_some_text_cells_offers_no_chips() {
     assert!(!values_of(&state, &ColumnKey::param("package")).is_empty());
 }
 
+/// A rebuild drops the picks the rows no longer hold, and a column left
+/// with none; the picks still held stay.
+#[test]
+fn a_rebuild_drops_the_picked_chips_the_rows_no_longer_hold() {
+    let mut state = parts();
+    show(&mut state, "capacitor");
+    apply(&mut state, chip("package", "0402"));
+    apply(&mut state, chip("package", "gone"));
+    apply(&mut state, chip("no_such_column", "x"));
+    assert_eq!(active_count(&state), 2);
+
+    state.data_version += 1;
+    state.sync_view_caches();
+
+    let filters = state.components_panel.table.filters().expect("filters");
+    let picks: Vec<(&str, Vec<&str>)> = filters
+        .text
+        .iter()
+        .map(|(c, v)| (c.as_str(), v.iter().map(String::as_str).collect()))
+        .collect();
+    assert_eq!(picks, [("package", vec!["0402"])]);
+    assert_eq!(shown_parts(&state), ["C1", "C2"]);
+}
+
 /// Chips of one column are alternatives; the part passes when it holds any
 /// of them. Pressing a picked chip again drops it.
 #[test]
