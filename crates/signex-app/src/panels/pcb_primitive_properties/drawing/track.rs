@@ -158,8 +158,10 @@ mod tests {
             drawing
                 .visible_parts()
                 .filter_map(|p| match &p.primitive {
+                    // Fluent isolates the layer and the cap selector in
+                    // FSI/PDI marks; read the text as drawn without them.
                     Primitive::Label(l) if l.role == TextRole::Note => {
-                        Some(l.text.as_str().to_string())
+                        Some(l.text.as_str().replace(['\u{2068}', '\u{2069}'], ""))
                     }
                     _ => None,
                 })

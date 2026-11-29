@@ -435,22 +435,29 @@ fn sheet_at(rig: &Rig, path: &PathBuf) -> SchematicSheet {
     }
 }
 
-/// #2691 review M3: Remove from schematic deletes every unit of a part
-/// split across root pages, in the one Apply. Before, the take wrote only
-/// the first page holding a unit, and unit B stayed.
+/// #2691 review M3: root pages share the empty path, so a take must reach
+/// the page file that holds its unit. A part's units are grouped per sheet
+/// (`signex_net::design_parts_named`), so U1 on two root pages is two
+/// parts, each Missing on board; Remove from schematic on both, in the one
+/// Apply, deletes unit A from the root page and unit B from page 2.
 #[test]
-fn remove_from_schematic_deletes_every_unit_of_a_part_split_across_root_pages() {
+fn remove_from_schematic_reaches_each_root_page_that_holds_a_unit() {
     let (mut rig, page2) = split_rig();
     settle(&mut rig.app, menu_row("compare_board_with_schematic"));
     let rows = report(&rig).rows.clone();
-    let remove = rows
+    let removes: Vec<_> = rows
         .iter()
-        .find(|r| r.action(Direction::UpdateSchematic) == Some(CompareAction::RemoveFromSchematic))
-        .unwrap_or_else(|| panic!("U1 is missing on the board: {rows:#?}"));
-    assert!(remove.allows(Direction::UpdateSchematic), "{remove:?}");
-    let remove_id = remove.id();
+        .filter(|r| {
+            r.action(Direction::UpdateSchematic) == Some(CompareAction::RemoveFromSchematic)
+        })
+        .collect();
+    assert_eq!(removes.len(), 2, "U1 on each root page: {rows:#?}");
+    for remove in &removes {
+        assert!(remove.allows(Direction::UpdateSchematic), "{remove:?}");
+    }
+    let remove_ids: Vec<_> = removes.iter().map(|r| r.id()).collect();
     for row in rows.iter().map(|r| r.id()) {
-        let direction = if row == remove_id {
+        let direction = if remove_ids.contains(&row) {
             Direction::UpdateSchematic
         } else {
             Direction::Skip

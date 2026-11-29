@@ -314,12 +314,18 @@ fn two_pins_sharing_one_run_delete_it_once() {
     let list = takes(&the_board(Some("SCL")), &sheet, &parts());
     let take = pad_take(&list).clone();
     let commands = take_commands(&sheet, &[take.clone(), take], &mut UuidV7Ids);
-    let deletes: Vec<usize> = commands
+    // The pin's run is its wire and the SDA label on the run's loose end
+    // (`a_pin_moves_to_the_board_net_with_its_own_wire_run` pins that
+    // detach): one delete
+    // selection names each of the two once, not twice.
+    let deletes: Vec<Vec<Uuid>> = commands
         .iter()
         .filter_map(|c| match c {
-            crate::Command::DeleteSelection { items } => Some(items.len()),
+            crate::Command::DeleteSelection { items } => {
+                Some(items.iter().map(|i| i.uuid).collect())
+            }
             _ => None,
         })
         .collect();
-    assert_eq!(deletes, vec![1]);
+    assert_eq!(deletes, vec![vec![u(WIRE), u(SDA)]]);
 }
