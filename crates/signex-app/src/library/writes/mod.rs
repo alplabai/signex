@@ -4,6 +4,7 @@
 //! [`LibraryMessage::WriteFinished`]. Design, ordering and the rebase rule:
 //! `docs/architecture/library-writes.md`.
 
+mod datasheet_pin;
 pub mod gate;
 mod part_version;
 #[cfg(test)]
@@ -237,6 +238,15 @@ pub fn row_edit_task(
             sim,
             message,
         } = edit;
+        // A row adding a pin to a PDF the library lacks writes nothing, not
+        // even its model (#3262); the row as finally written is checked
+        // again below, where its warnings are kept.
+        if sim.is_some()
+            && let RowStart::Full(row) | RowStart::FullOverCascade(row) = &start
+        {
+            let stored = adapter.read_row(&table, row_id).ok();
+            datasheet_pin::refuse_missing_datasheet(adapter, stored.as_ref(), row)?;
+        }
         // The model goes first, so the row never points at a model not stored.
         let model = match sim {
             Some(model) => {
@@ -337,6 +347,8 @@ pub fn row_edit_task(
             hash(&mut to_write)?;
         }
         sim_model::refuse_missing_model(adapter, before.as_ref(), &to_write)?;
+        let kept_missing =
+            datasheet_pin::refuse_missing_datasheet(adapter, before.as_ref(), &to_write)?;
         let revision = adapter
             .update_row_with_assets(&table, to_write.clone(), message, &assets)
             .inspect_err(|e| {
@@ -348,6 +360,10 @@ pub fn row_edit_task(
                 }
             })?;
         own.record(row_id, revision);
+        // A pin the stored row already had is saved as it was, and named.
+        for warning in kept_missing {
+            crate::diagnostics::log_warning(warning);
+        }
         let mut written = to_write;
         written.server_revision = revision;
         Ok(Written {

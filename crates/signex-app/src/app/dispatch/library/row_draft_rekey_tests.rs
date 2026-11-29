@@ -598,11 +598,12 @@ fn a_table_rename_moves_an_open_rows_recovery_copy_to_the_new_table_name() {
 }
 
 #[test]
-fn a_restored_row_pinning_a_staged_pdf_saves_a_pin_with_no_pdf_today() {
+fn a_restored_row_pinning_a_staged_pdf_is_refused_and_stays_dirty() {
     // #3262, data loss: the recovery copy keeps the row's hash pin but
     // not the staged PDF bytes (autosave_row.rs). After Restore nothing is
-    // staged, so the save's missing-asset check (`row_write_of`) has nothing
-    // to compare and writes a row whose datasheet points at no file.
+    // staged, and the row write refuses the pin (`writes/datasheet_pin.rs`):
+    // the draft keeps its pin and stays unsaved, and the refusal names the
+    // PDF and the fix. Clearing the pin then saves.
     let mut f = fixture();
     let recovery = f._dir.path().join("recovery");
     autosave_into(&mut f.app, &recovery);
@@ -616,24 +617,49 @@ fn a_restored_row_pinning_a_staged_pdf_saves_a_pin_with_no_pdf_today() {
             .staged_datasheets
             .is_empty()
     );
+    let advice = "ds.pdf again or clear its pin";
+    let logged = crate::diagnostics::logged_count(advice);
     let task = next.update(editor_event(&address, EditorMsg::SaveDraft));
     run_task(&mut next, task);
 
+    let notice = next
+        .document_view
+        .error_notice
+        .as_ref()
+        .expect("the refused save raises the Save Failed card");
+    let detail = signex_i18n::RenderTranslatable::render_en_us(&notice.detail);
+    assert!(detail.contains(advice), "{detail}");
     assert!(
-        next.document_view.error_notice.is_none(),
-        "saved, no warning"
+        crate::diagnostics::logged_count(advice) > logged,
+        "Messages names the PDF"
     );
     let stored = stored_at(&f.file, TABLE, f.rows[0]);
-    let signex_library::DatasheetRef::HashPinned { hash: pinned, .. } = stored.datasheet else {
-        panic!("the pin was not saved");
-    };
-    assert_eq!(pinned, hash);
     assert!(
-        !signex_library::datasheet_asset_path(&f.file, &hash)
-            .unwrap()
-            .exists(),
-        "the pinned PDF is not in the library"
+        !matches!(
+            stored.datasheet,
+            signex_library::DatasheetRef::HashPinned { .. }
+        ),
+        "no pin without its PDF was written"
     );
+    assert_eq!(
+        next.document_state.row_drafts[&address].row.datasheet,
+        signex_library::DatasheetRef::hash_pinned(hash, "ds.pdf"),
+        "the draft keeps its pin"
+    );
+    assert_eq!(seen(&mut next, &address), EDITED);
+
+    let task = next.update(editor_event(
+        &address,
+        EditorMsg::Datasheet(DatasheetMsg::SetMode(0, DatasheetMode::Url)),
+    ));
+    run_task(&mut next, task);
+    let task = next.update(editor_event(&address, EditorMsg::SaveDraft));
+    run_task(&mut next, task);
+
+    assert!(!matches!(
+        stored_at(&f.file, TABLE, f.rows[0]).datasheet,
+        signex_library::DatasheetRef::HashPinned { .. }
+    ));
     assert_eq!(
         seen(&mut next, &address),
         Seen {
