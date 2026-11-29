@@ -413,7 +413,7 @@ fn pins_note_text(pins: PinsNote, i18n: &I18n) -> Localized {
         PinsNote::Ambiguous(count) => {
             t!(i18n, ids::EDITORS_RENUMBER_PINS_AMBIGUOUS, "count" => count)
         }
-        PinsNote::SymbolNotLoaded => t!(i18n, ids::EDITORS_RENUMBER_PINS_UNLOADED),
+        PinsNote::ReadFailed => t!(i18n, ids::EDITORS_RENUMBER_PINS_READ_FAILED),
     }
 }
 

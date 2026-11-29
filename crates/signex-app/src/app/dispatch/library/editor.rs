@@ -54,6 +54,35 @@ impl Signex {
         self.handle_open_primitive_from(path, false)
     }
 
+    /// Give the Renumber Pads session of the editor at `path` the pins a
+    /// symbol read found, unless the tool has finished or restarted for
+    /// another row since (#3286). A read that died counts as a failure.
+    pub(crate) fn handle_renumber_symbol_read(
+        &mut self,
+        path: &std::path::Path,
+        asked: &(EditorAddress, signex_library::PrimitiveRef),
+        readout: crate::library::shared_resolver::OneShotCell<
+            crate::library::editor::footprint::PinNames,
+        >,
+    ) {
+        let pins = match readout.take() {
+            Some(Some(pins)) => pins,
+            Some(None) => crate::library::editor::footprint::PinNames::failed(),
+            None => return,
+        };
+        let landed = self
+            .document_state
+            .footprint_editors
+            .get_mut(path)
+            .and_then(|editor| {
+                let session = editor.state.renumber.as_mut()?;
+                session.land_pins(asked, pins).then_some(())
+            });
+        if landed.is_some() {
+            self.refresh_panel_ctx();
+        }
+    }
+
     /// Open a footprint from a Component Preview row and remember the row,
     /// for the pin names of Renumber Pads (#3286). Runtime only.
     pub(crate) fn handle_open_footprint_from_row(
@@ -408,11 +437,13 @@ impl Signex {
         if let Some(editor) = self.document_state.footprint_editors.get_mut(&path) {
             let move_by_was_open = editor.state.move_by_modal.is_some();
             apply_footprint_primitive_edit(editor, msg);
-            // The tool reads the symbol pins off loaded library state once,
-            // as it starts (#3286).
-            if starts_renumber {
-                crate::library::renumber_pins::fill_session(editor, &self.library);
-            }
+            // The tool reads the symbol pins once, as it starts: off loaded
+            // library state, else by a read on a worker (#3286).
+            let pins = if starts_renumber {
+                crate::library::renumber_pins::fill_session(editor, &mut self.library)
+            } else {
+                Task::none()
+            };
             // The Move Selection By dialog opens with its X field focused.
             let focus = if !move_by_was_open && editor.state.move_by_modal.is_some() {
                 crate::library::editor::footprint::move_by_modal::focus_x_field()
@@ -426,7 +457,7 @@ impl Signex {
             let redundancy = dispatch_redundancy(editor, &path).map(Message::Library);
             self.refresh_panel_ctx();
             self.finish_editor_edit(&path, replay_probe);
-            return Task::batch([solve, redundancy, focus]);
+            return Task::batch([solve, redundancy, focus, pins]);
         }
 
         // A solve that lands after its tab's editor is gone has nothing to

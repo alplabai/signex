@@ -341,6 +341,17 @@ pub enum LibraryMessage {
             crate::library::preview_reads::TabResolveOutcome,
         >,
     },
+    /// The symbol Renumber Pads read for its Mapped pin column landed
+    /// (#3286): the footprint editor at `path`, the row and the symbol the
+    /// read was asked for.
+    RenumberSymbolRead {
+        path: PathBuf,
+        address: EditorAddress,
+        symbol: signex_library::PrimitiveRef,
+        readout: crate::library::shared_resolver::OneShotCell<
+            crate::library::editor::footprint::PinNames,
+        >,
+    },
     /// The two symbols of an alternate-symbol pick were looked up off the UI
     /// thread (#1756). Applied only to the preview, as it still is, that the
     /// pick was made on.

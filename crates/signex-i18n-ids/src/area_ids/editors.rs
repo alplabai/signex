@@ -633,5 +633,5 @@ define_ids! {
     EDITORS_RENUMBER_APPLY = "editors-renumber-apply";
     EDITORS_RENUMBER_PINS_AMBIGUOUS = "editors-renumber-pins-ambiguous";
     EDITORS_RENUMBER_PINS_NO_PART = "editors-renumber-pins-no-part";
-    EDITORS_RENUMBER_PINS_UNLOADED = "editors-renumber-pins-unloaded";
+    EDITORS_RENUMBER_PINS_READ_FAILED = "editors-renumber-pins-read-failed";
 }

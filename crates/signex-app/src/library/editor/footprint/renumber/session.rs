@@ -4,6 +4,8 @@
 
 use std::collections::BTreeMap;
 
+use signex_library::PrimitiveRef;
+
 use signex_bake::renumber::{
     BgaRows, EnumerateSettings, StartLabel, duplicate_numbers, enumerate, label_at, parse_start,
     visiting_order,
@@ -11,6 +13,7 @@ use signex_bake::renumber::{
 
 use super::{EnumerateOrder, RenumberMode, StartCorner};
 use crate::library::editor::footprint::state::EditorPad;
+use crate::library::state::EditorAddress;
 
 /// Pads whose centres are closer than this are the same pad (mm).
 const SAME_PAD_MM: f64 = 1e-6;
@@ -30,8 +33,8 @@ pub enum PinsNote {
     NoPart,
     /// Several parts bind it and the editor was not opened from one.
     Ambiguous(usize),
-    /// The chosen part's symbol is not loaded.
-    SymbolNotLoaded,
+    /// The chosen part's symbol could not be read.
+    ReadFailed,
 }
 
 /// The symbol pin of each pad number, as the host read it when the tool
@@ -40,6 +43,16 @@ pub enum PinsNote {
 pub struct PinNames {
     pub by_pad: BTreeMap<String, String>,
     pub note: Option<PinsNote>,
+}
+
+impl PinNames {
+    /// No pins, because the symbol could not be read.
+    pub fn failed() -> Self {
+        Self {
+            by_pad: BTreeMap::new(),
+            note: Some(PinsNote::ReadFailed),
+        }
+    }
 }
 
 /// A pad the preview renumbers.
@@ -85,6 +98,9 @@ pub struct RenumberSession {
     pub pin_names: BTreeMap<String, String>,
     /// Why `pin_names` is empty, when the host could not say.
     pub pins_note: Option<PinsNote>,
+    /// The symbol read in flight for the pins: the row and the symbol it
+    /// asked for. The column stays empty until it lands.
+    pub pins_reading: Option<(EditorAddress, PrimitiveRef)>,
 }
 
 impl Default for RenumberSession {
@@ -102,6 +118,7 @@ impl Default for RenumberSession {
             done: Vec::new(),
             pin_names: BTreeMap::new(),
             pins_note: None,
+            pins_reading: None,
         }
     }
 }
@@ -111,6 +128,17 @@ impl RenumberSession {
     pub fn set_pin_names(&mut self, pins: PinNames) {
         self.pin_names = pins.by_pad;
         self.pins_note = pins.note;
+        self.pins_reading = None;
+    }
+
+    /// Take the pins of a finished read, if it is still the one asked for;
+    /// `false` when the answer is stale and was dropped.
+    pub fn land_pins(&mut self, asked: &(EditorAddress, PrimitiveRef), pins: PinNames) -> bool {
+        if self.pins_reading.as_ref() != Some(asked) {
+            return false;
+        }
+        self.set_pin_names(pins);
+        true
     }
 
     /// The Start as a label; `None` while the text is not a number or a

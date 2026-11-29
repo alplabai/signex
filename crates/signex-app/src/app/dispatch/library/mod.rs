@@ -440,6 +440,16 @@ impl Signex {
                 self.close_libraries_whose_writes_are_done();
                 Task::none()
             }
+            LibraryMessage::RenumberSymbolRead {
+                path,
+                address,
+                symbol,
+                readout,
+            } => {
+                self.handle_renumber_symbol_read(&path, &(address, symbol), readout);
+                self.close_libraries_whose_writes_are_done();
+                Task::none()
+            }
             LibraryMessage::AlternateSymbolResolved { readout } => {
                 self.handle_alternate_symbol_resolved(readout);
                 self.close_libraries_whose_writes_are_done();
