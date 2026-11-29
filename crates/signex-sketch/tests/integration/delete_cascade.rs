@@ -100,6 +100,7 @@ fn array(kind: ArrayKind) -> Array {
         id: ArrayId::new(),
         kind,
         numbering: NumberingScheme::default(),
+        suppressed_pads: Default::default(),
     }
 }
 

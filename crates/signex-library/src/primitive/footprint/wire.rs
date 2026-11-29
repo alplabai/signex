@@ -27,6 +27,10 @@ struct FootprintFileWire {
     updated: DateTime<Utc>,
     #[serde(default)]
     footprints: Vec<FootprintWire>,
+    /// The editor's snap grids, written only when not the defaults
+    /// (`grid.rs`, `snxfpt/1.10`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    grids: Vec<FpGrid>,
     /// Embedded STEP models, written last (`models.rs`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     models: Vec<ModelWire>,
@@ -152,6 +156,7 @@ impl FootprintFile {
             created: wire.created,
             updated: wire.updated,
             footprints,
+            grids: wire.grids,
             models,
         })
     }
@@ -207,6 +212,7 @@ impl FootprintFile {
             created: self.created,
             updated: self.updated,
             footprints: wire_footprints,
+            grids: self.grids_to_write(),
             models: model_wire,
         };
         // #828: graphics, pours and parameters are written by serde, and

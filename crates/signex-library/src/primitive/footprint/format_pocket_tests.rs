@@ -2,8 +2,8 @@
 //! pocket with a depth (or a bottom side) writes 1.11, whatever else it
 //! holds, and round-trips it; a file without one keeps the token its other
 //! content selects, byte for byte; a build released without pockets (it reads
-//! up to 1.8) refuses 1.11 by name. `snxfpt/1.6` is retired and 1.9 / 1.10
-//! belong to another change: this build refuses each by name.
+//! up to 1.8, or up to 1.10 with L5+L6) refuses 1.11 by name. `snxfpt/1.6` is
+//! retired: this build refuses it by name.
 
 use signex_sketch::SketchData;
 use signex_sketch::attr::BoardCutoutAttr;
@@ -43,6 +43,26 @@ const SNXFPT_1_8_RELEASED: FormatVersion = FormatVersion {
         "snxfpt/1.5",
         "snxfpt/1.7",
         "snxfpt/1.8",
+    ],
+    newer_minor: NewerMinor::Refused,
+    missing: MissingToken::Refused,
+};
+
+/// The `.snxfpt` policy of a build released with L5+L6 but without pockets:
+/// it reads up to 1.10.
+const SNXFPT_1_10_RELEASED: FormatVersion = FormatVersion {
+    current: "snxfpt/1.10",
+    readable: &[
+        "snxfpt/1",
+        "snxfpt/1.1",
+        "snxfpt/1.2",
+        "snxfpt/1.3",
+        "snxfpt/1.4",
+        "snxfpt/1.5",
+        "snxfpt/1.7",
+        "snxfpt/1.8",
+        "snxfpt/1.9",
+        "snxfpt/1.10",
     ],
     newer_minor: NewerMinor::Refused,
     missing: MissingToken::Refused,
@@ -273,7 +293,11 @@ fn older_builds_refuse_a_pocket_file_by_name() {
     let (cutout, attr) = pocket(PocketSide::Bottom);
     let text = file_with(cutout, attr).to_toml_string().expect("serialise");
     let token = token_line(&text);
-    for (build, older) in [("1.4", SNXFPT_1_4_ONLY), ("1.8", SNXFPT_1_8_RELEASED)] {
+    for (build, older) in [
+        ("1.4", SNXFPT_1_4_ONLY),
+        ("1.8", SNXFPT_1_8_RELEASED),
+        ("1.10", SNXFPT_1_10_RELEASED),
+    ] {
         let refused = older
             .read(Some(token))
             .expect_err("an older build refuses 1.11");
@@ -292,6 +316,8 @@ fn older_builds_refuse_a_pocket_file_by_name() {
         "snxfpt/1.5",
         "snxfpt/1.7",
         "snxfpt/1.8",
+        "snxfpt/1.9",
+        "snxfpt/1.10",
         "snxfpt/1.11",
     ] {
         assert_eq!(
@@ -302,20 +328,62 @@ fn older_builds_refuse_a_pocket_file_by_name() {
 }
 
 /// `snxfpt/1.6` is retired (it was the pockets token before Caner moved it,
-/// 2026-11-29) and 1.9 / 1.10 belong to a change not on this branch: each is
-/// below this build's current 1.11 but not one of its tokens, so a file
-/// carrying one is refused by name, never read as something it is not.
+/// 2026-11-29): it is below this build's current 1.11 but not one of its
+/// tokens, so a file carrying it is refused by name, never read as something
+/// it is not.
 #[test]
-fn the_retired_and_unlanded_tokens_are_refused_by_name() {
-    for token in ["snxfpt/1.6", "snxfpt/1.9", "snxfpt/1.10"] {
-        let refused = FOOTPRINT_FILE_VERSION
-            .read(Some(token))
-            .expect_err("refused");
-        assert!(
-            matches!(refused, FormatVersionError::Unsupported { .. }),
-            "{token}: {refused:?}"
-        );
-        assert_eq!(refused.found(), Some(token));
-        assert!(refused.to_string().contains(token), "{refused}");
-    }
+fn the_retired_snxfpt_1_6_is_refused_by_name() {
+    let token = "snxfpt/1.6";
+    let refused = FOOTPRINT_FILE_VERSION
+        .read(Some(token))
+        .expect_err("refused");
+    assert!(
+        matches!(refused, FormatVersionError::Unsupported { .. }),
+        "{token}: {refused:?}"
+    );
+    assert_eq!(refused.found(), Some(token));
+    assert!(refused.to_string().contains(token), "{refused}");
+}
+
+/// A pocket beside a named sketch pad (1.9 content, #3255) writes 1.11, not
+/// 1.9: a released 1.9 or 1.10 build would read 1.9 as its own and drop the
+/// depth on save (Caner, 2026-11-29). Both round-trip.
+#[test]
+fn a_pocket_beside_a_named_sketch_pad_writes_1_11() {
+    use signex_sketch::attr::PadAttr;
+    let (cutout, attr) = pocket(PocketSide::Top);
+    let mut file = file_with(cutout.clone(), attr);
+    let sketch = file.footprints[0].sketch.as_mut().expect("a sketch");
+    sketch.entities[0].pad = Some(PadAttr {
+        number: "1".into(),
+        name: "GND".into(),
+        ..PadAttr::default()
+    });
+    assert!(sketch.has_1_9_content(), "1.9 content is present");
+    assert_eq!(file.format_token(), "snxfpt/1.11");
+    let (text, back, same) = round_trip(&file);
+    assert_eq!(token_line(&text), "snxfpt/1.11");
+    assert_eq!(back.footprints[0].cutouts, vec![cutout]);
+    assert_eq!(back.footprints[0].sketch, file.footprints[0].sketch);
+    assert!(same, "a re-save is byte-identical");
+}
+
+/// A pocket beside a stored grid list (1.10 content, #3284) writes 1.11, not
+/// 1.10, for the same reason. Both round-trip.
+#[test]
+fn a_pocket_beside_a_custom_grid_list_writes_1_11() {
+    let (cutout, attr) = pocket(PocketSide::Bottom);
+    let mut file = file_with(cutout.clone(), attr);
+    file.grids = vec![FpGrid {
+        name: "Pads".into(),
+        step_mm: 1.27,
+        ..FpGrid::base()
+    }];
+    assert!(file.has_custom_grids(), "1.10 content is present");
+    assert_eq!(file.format_token(), "snxfpt/1.11");
+    let (text, back, same) = round_trip(&file);
+    assert_eq!(token_line(&text), "snxfpt/1.11");
+    assert_eq!(back.footprints[0].cutouts, vec![cutout]);
+    assert_eq!(back.grids, file.grids);
+    assert!(same, "a re-save is byte-identical");
 }

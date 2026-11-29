@@ -34,6 +34,7 @@ pub use checks::{
 pub use error::BoardBakeError;
 pub use fillets::{FilletReport, add_fillets, fillet_targets};
 pub use items::{bake_board_items, bake_board_with_items, baked_item_count};
+pub use patterned::profile_place_count;
 pub use preview::{BoardPreviewBake, bake_board_preview};
 pub use slot::{Slot, slot_size};
 

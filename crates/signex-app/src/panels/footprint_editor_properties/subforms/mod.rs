@@ -20,12 +20,16 @@ mod helpers;
 mod keepout;
 mod pattern;
 mod pattern_drawing;
+mod pattern_suppressed;
 mod pour;
+mod renumber;
 mod sketch_pad;
 mod sketch_pad_drawing;
 
 #[cfg(test)]
 mod tests;
+
+pub(in crate::panels::footprint_editor_properties) use renumber::view as view_renumber;
 
 /// The sub-forms that apply to the selected entity `id`, one under the
 /// other; `None` when the entity has no role attribute and sources no

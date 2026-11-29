@@ -56,6 +56,7 @@ fn sketch_with(
         id,
         kind: kind(source, center),
         numbering: NumberingScheme::default(),
+        suppressed_pads: Default::default(),
     });
     (sketch, id)
 }

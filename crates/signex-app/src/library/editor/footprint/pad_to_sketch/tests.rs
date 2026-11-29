@@ -189,6 +189,7 @@ fn pads_mode_delete_of_an_array_source_drops_the_array_and_the_sketch_still_solv
             depopulation: None,
         },
         numbering: NumberingScheme::default(),
+        suppressed_pads: Default::default(),
     });
 
     mirror_delete_pad_from_sketch(&pad, &mut fp);

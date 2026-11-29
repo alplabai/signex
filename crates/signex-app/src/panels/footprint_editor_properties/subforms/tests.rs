@@ -371,6 +371,7 @@ fn grid_ctx_with(
                 depopulation,
             },
             numbering,
+            suppressed_pads: Default::default(),
         });
         id = Some(source);
     });
@@ -545,6 +546,7 @@ fn a_refused_number_mask_says_why_under_the_field() {
                 depopulation: None,
             },
             numbering: NumberingScheme::default(),
+            suppressed_pads: Default::default(),
         });
         source = Some(id);
     });
@@ -637,6 +639,7 @@ fn spaced_grid_ctx(dx: &str, dy: &str) -> FootprintEditorPanelContext {
                 depopulation: None,
             },
             numbering: NumberingScheme::default(),
+            suppressed_pads: Default::default(),
         });
         id = Some(source);
     });
@@ -711,6 +714,7 @@ fn board_hole_grid_ctx(dx: &str, dy: &str) -> FootprintEditorPanelContext {
                 depopulation: None,
             },
             numbering: NumberingScheme::default(),
+            suppressed_pads: Default::default(),
         });
         id = Some(circle);
     });

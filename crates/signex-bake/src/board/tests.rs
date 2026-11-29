@@ -120,6 +120,7 @@ fn add_pattern(s: &mut Sketch, kind: ArrayKind) -> ArrayId {
         id,
         kind,
         numbering: NumberingScheme::default(),
+        suppressed_pads: Default::default(),
     });
     id
 }

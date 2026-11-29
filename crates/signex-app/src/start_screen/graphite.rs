@@ -513,14 +513,17 @@ fn view_sized<'a>(
     // This iced fork has no max-width; the main column takes the room left
     // beside the navigation, up to `MAIN_MAX_W`.
     let main_w = (width - nav_width(width) - 2.0 * MAIN_PAD_X).clamp(0.0, MAIN_MAX_W);
+    let missing = &data.state.missing_recent;
     let rows = Rows {
         tokens,
         i18n,
         recent: data.recent,
         thumbnails: data.thumbnails,
         now: data.now,
+        counts: None,
+        missing_recent: missing,
     };
-    let listed = projects_page::scope_counts(data.recent.entries(), data.pinned).all;
+    let listed = projects_page::scope_counts(data.recent.entries(), data.pinned, missing).all;
     let (content, spacing) = match data.state.page {
         StartPage::Home => (home(rows, data, listed), SP.m + SP.xs / 2.0),
         StartPage::Projects => (

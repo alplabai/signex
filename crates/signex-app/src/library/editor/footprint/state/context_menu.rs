@@ -95,4 +95,9 @@ pub enum SelectionAction {
     RectangularPattern,
     /// Switch the editor to Sketch mode.
     EditSketch,
+    /// Pad Actions ▸ Custom Pad (mockup row 219): Sketch mode with pad
+    /// `n`'s source profile selected. A custom outline is edited there only.
+    EditPadInSketch(usize),
+    /// Pad Actions ▸ Renumber Pads… (mockup row 220): start the tool.
+    RenumberPads,
 }

@@ -17,6 +17,7 @@ use signex_types::pcb_layer::PcbLayer;
 mod anchor;
 mod counters;
 mod drc_popover;
+mod grid_drawing;
 mod grid_popover;
 mod kit;
 mod layer_dropdown;
@@ -128,6 +129,9 @@ pub enum BoardPopoverEvent {
     /// Enter in the Custom… field.
     CustomGridSubmitted,
     SnapToggled,
+    /// The Visible grid switch: the grid shown or hidden, as a left click on
+    /// the Grid read-out does.
+    GridVisibilityToggled,
     /// Grids…: the board's grid settings.
     GridSettingsOpened,
     /// A net's Zoom: frame its ratsnest lines.
@@ -272,6 +276,10 @@ pub(crate) struct GridChoice {
     pub refused: bool,
     pub snap: bool,
     pub cycle_key: String,
+    /// The grid is shown on the board.
+    pub visible: bool,
+    /// The active layer's colour, which the drawing's track is drawn in.
+    pub track: Color,
 }
 
 /// The unrouted connections by net.

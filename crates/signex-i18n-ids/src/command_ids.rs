@@ -515,6 +515,10 @@ define_ids! {
         CMD_RELINK_IMAGE = "cmd-relink-image";
         CMD_SHOW_IMAGE_IN_FOLDER = "cmd-show-image-in-folder";
         CMD_LIST_IMAGE_ASSETS = "cmd-list-image-assets";
+        CMD_SHOW_PROJECT_IN_FOLDER = "cmd-show-project-in-folder";
+        CMD_COPY_PROJECT_PATH = "cmd-copy-project-path";
+        CMD_REMOVE_RECENT_PROJECT = "cmd-remove-recent-project";
+        CMD_LOCATE_PROJECT = "cmd-locate-project";
         CMD_SET_NET_TIE = "cmd-set-net-tie";
         CMD_MENU_PLACE_COMPONENT = "cmd-menu-place-component";
         CMD_RUN_DRC = "cmd-run-drc";
@@ -815,6 +819,8 @@ define_ids! {
         CMD_COPY_STOCK_TO_LIBRARY = "cmd-copy-stock-to-library";
         CMD_RECOVER_LIBRARY = "cmd-recover-library";
         CMD_NEW_LIBRARY = "cmd-new-library";
+        CMD_FOOTPRINT_RENUMBER_PADS = "cmd-footprint-renumber-pads";
+        CMD_MENU_FOOTPRINT_RENUMBER_PADS = "cmd-menu-footprint-renumber-pads";
         CMD_CATEGORY_EDIT = "cmd-category-edit";
         CMD_CATEGORY_MODIFY = "cmd-category-modify";
         CMD_CATEGORY_INTERACTIVE = "cmd-category-interactive";

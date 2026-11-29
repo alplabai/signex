@@ -18,6 +18,7 @@ mod graphite;
 mod keymap_page_tests;
 #[cfg(test)]
 mod preferences_text_tests;
+mod unsaved_pill;
 
 pub(in crate::app::view) use graphite::SearchSlot;
 
@@ -51,6 +52,22 @@ impl Signex {
     /// button) for the current window width and control layout; the palette
     /// card centres under the same slot.
     pub(in crate::app::view) fn chrome_search_slot(&self) -> SearchSlot {
+        self.search_slot_beside(self.unsaved_pill_size())
+    }
+
+    /// The unsaved pill's size this frame, `None` while nothing is unsaved.
+    fn unsaved_pill_size(&self) -> Option<unsaved_pill::PillSize> {
+        unsaved_pill::PillSize::of(
+            &self.ui_state.i18n,
+            self.unsaved_file_count(),
+            self.chrome_ui_font(),
+        )
+    }
+
+    /// The search slot with `pill` in the right cluster. The unsaved pill
+    /// (mockup row 4) widens that cluster: the field stays window-centred
+    /// and only clamps to clear it.
+    fn search_slot_beside(&self, pill: Option<unsaved_pill::PillSize>) -> SearchSlot {
         let fullscreen = self.ui_state.main_window_is_fullscreen();
         let (leading_w, trailing_w) =
             buttons::extents_for(&self.window_controls_layout(), fullscreen, true);
@@ -59,7 +76,13 @@ impl Signex {
         } else {
             crate::menu_bar::approx_graphite_menu_bar_width(&self.ui_state.i18n)
         };
+        let trailing_w = trailing_w + unsaved_pill::PillSize::room(pill);
         graphite::search_geometry(self.ui_state.window_size.0, leading_w, trailing_w, menu_w)
+    }
+
+    /// The UI font the chrome's labels are drawn in, for measuring them.
+    fn chrome_ui_font(&self) -> iced::Font {
+        crate::fonts::iced_font_for_family(&self.document_view.panel_ctx.ui_font_name)
     }
 
     fn view_preferences_body(&self) -> Element<'_, Message> {
@@ -99,6 +122,7 @@ impl Signex {
             draft_wheel_mode: ui.preferences_draft_wheel_mode,
             draft_layer_switcher: ui.preferences_draft_layer_switcher,
             draft_selected_segment: ui.preferences_draft_selected_segment,
+            draft_active_bar_size: ui.preferences_draft_active_bar_size,
             draft_remember_window_geometry: ui.preferences_draft_remember_window_geometry,
             draft_drag_direction_select: ui.preferences_draft_drag_direction_select,
             draft_increment_step: ui.preferences_draft_increment_step,

@@ -417,12 +417,26 @@ pub fn view<'a, M>(
 where
     M: 'static + Clone,
 {
-    let metrics = MenuMetrics::GRAPHITE;
+    view_sized(entries, tokens, width_hint, &MenuMetrics::GRAPHITE)
+}
+
+/// [`view`] with its rows sized by `metrics`: an Active Bar flyout drawn at
+/// the bar's size (`MenuMetrics::scaled`).
+pub fn view_sized<'a, M>(
+    entries: Vec<DropdownEntry<M>>,
+    tokens: &'a ThemeTokens,
+    width_hint: Option<f32>,
+    metrics: &MenuMetrics,
+) -> Element<'a, M>
+where
+    M: 'static + Clone,
+{
     let look = Look::of(tokens);
     // The card matches the bar (raised fill, 10 px radius, themed shadow,
     // soft separators).
     let skin = super::skin::Skin::of(tokens);
-    let col = rows::entry_column(entries, look, skin.line_soft, width_hint.is_some());
+    let fixed = width_hint.is_some();
+    let col = rows::entry_column(entries, look, skin.line_soft, fixed, metrics);
 
     let mut panel = container(col).padding(metrics.panel_pad);
     if let Some(w) = width_hint {

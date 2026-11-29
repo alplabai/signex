@@ -16,12 +16,30 @@ fn right_press_at(
     canvas_width: f32,
     window_x: f32,
 ) -> Option<Message> {
+    sized_right_press_at(
+        tool,
+        canvas_left,
+        canvas_width,
+        window_x,
+        crate::active_bar::ActiveBarSize::Small,
+    )
+}
+
+/// [`right_press_at`] with the Active Bar drawn at `size`.
+fn sized_right_press_at(
+    tool: crate::app::Tool,
+    canvas_left: f32,
+    canvas_width: f32,
+    window_x: f32,
+    size: crate::active_bar::ActiveBarSize,
+) -> Option<Message> {
     let slot = CanvasSlot::new();
     let overrides = std::collections::HashMap::new();
     let filters = std::collections::HashSet::new();
     let mut prefs = test_prefs(&overrides, &filters);
     prefs.current_tool = tool;
     prefs.window_width = WINDOW_WIDTH;
+    prefs.active_bar_size = size;
     prefs.graphite = GraphiteCanvasInk::from_tokens(&signex_types::theme::theme_tokens(
         signex_types::theme::ThemeId::DEFAULT,
     ));
@@ -71,5 +89,30 @@ fn right_click_resolves_drawn_buttons_with_docked_side_panels() {
     // longer the window centre, but the bar still is.
     for tool in [crate::app::Tool::Select, crate::app::Tool::Wire] {
         assert_every_drawn_button_resolves(tool, 300.0, WINDOW_WIDTH - 300.0 - 180.0);
+    }
+}
+
+/// #2710: at every Active bar size the right-click lands on the button the
+/// bar of that size draws, with and without the corner-mode pill.
+#[test]
+fn right_click_resolves_drawn_buttons_at_every_active_bar_size() {
+    use crate::active_bar::ActiveBarSize;
+    for size in ActiveBarSize::ALL {
+        for tool in [crate::app::Tool::Select, crate::app::Tool::Wire] {
+            let centres = crate::active_bar::drawn_trigger_centres_sized(tool, WINDOW_WIDTH, size);
+            assert_eq!(centres.len(), 13, "{size:?} {tool:?}");
+            for (menu, centre) in centres {
+                let message = sized_right_press_at(tool, 0.0, WINDOW_WIDTH, centre, size);
+                assert!(
+                    matches!(
+                        message,
+                        Some(Message::ActiveBar(
+                            crate::active_bar::ActiveBarMsg::ToggleMenu(m)
+                        )) if m == menu
+                    ),
+                    "{size:?} {tool:?}: {menu:?} at x={centre} resolved to {message:?}"
+                );
+            }
+        }
     }
 }

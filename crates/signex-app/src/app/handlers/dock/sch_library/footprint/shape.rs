@@ -271,14 +271,11 @@ impl Signex {
             _ => return true,
         };
         if let Some(editor) = self.active_footprint_editor_mut() {
-            editor.state.snap_options.grid_step_mm = parsed;
-            // v0.18.21 — mirror onto the active grid row so the
-            // Manager view + the canvas stay aligned.
-            let idx = editor.state.active_grid_idx;
-            if let Some(row) = editor.state.grids.get_mut(idx) {
-                row.step_mm = parsed;
-            }
-            editor.canvas_cache.clear();
+            // The active grid takes the step; typing is one undo step.
+            let key = Some(("grid.step", editor.state.active_grid_idx as u128));
+            crate::library::editor::footprint::grid_store::edit_grids(editor, key, |state| {
+                state.set_active_grid_step(parsed)
+            });
         }
         self.refresh_panel_ctx();
         true
@@ -544,6 +541,64 @@ impl Signex {
                 rebuild_sketch(editor);
                 true
             });
+        }
+        self.refresh_panel_ctx();
+        true
+    }
+
+    /// What a pattern's numbering does with its suppressed instances (mockup
+    /// row 221, #3257), one undo step. A board pattern has no such choice.
+    pub(crate) fn fp_editor_set_array_suppressed_pads(
+        &mut self,
+        array_id: signex_sketch::array::ArrayId,
+        value: signex_sketch::array::SuppressedPads,
+    ) -> bool {
+        if let Some(editor) = self.active_footprint_editor_mut() {
+            editor.record_edit(None, |editor| {
+                if editor.state.sketch_host() != signex_types::sketch::SketchHost::Footprint {
+                    return false;
+                }
+                let Some(array) = sketch_array_mut(editor, array_id) else {
+                    return false;
+                };
+                if array.suppressed_pads == value {
+                    return false;
+                }
+                array.suppressed_pads = value;
+                rebuild_sketch(editor);
+                true
+            });
+        }
+        self.refresh_panel_ctx();
+        true
+    }
+
+    /// Remember the scope switch's answer (mockup row 221): `This pad` or
+    /// `All pads` answers each patterned pad edit; `None` asks each time.
+    /// Editor state only: nothing is stored, no undo step.
+    pub(crate) fn fp_editor_set_pad_scope_switch(
+        &mut self,
+        scope: Option<crate::library::editor::footprint::PadScope>,
+    ) -> bool {
+        use crate::library::editor::footprint::PadScope;
+        if let Some(editor) = self.active_footprint_editor_mut() {
+            editor.state.pad_scope_switch =
+                scope.filter(|s| matches!(s, PadScope::ThisPad | PadScope::AllPads));
+        }
+        self.refresh_panel_ctx();
+        true
+    }
+
+    /// Give the selected pattern instance back one attribute, or all of them
+    /// (`None`), as one undo step (mockup row 221, #3257).
+    pub(crate) fn fp_editor_reset_pad_overrides(
+        &mut self,
+        attr: Option<crate::library::editor::footprint::PadAttribute>,
+    ) -> bool {
+        if let Some(editor) = self.active_footprint_editor_mut()
+            && let Some(idx) = editor.state.selected_pad
+        {
+            crate::library::editor::footprint::reset_overrides(editor, idx, attr);
         }
         self.refresh_panel_ctx();
         true

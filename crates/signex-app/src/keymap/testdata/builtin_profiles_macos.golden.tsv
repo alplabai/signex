@@ -121,6 +121,7 @@ signex_standard	bind	Board3d	F	command:flip_board_3d
 signex_standard	bind	Footprint	1	command:footprint_mode_sketch
 signex_standard	bind	Footprint	2	command:footprint_mode_pads
 signex_standard	bind	Footprint	3	command:footprint_mode_view_3d
+signex_standard	bind	Footprint	⇧R	command:footprint_renumber_pads
 signex_standard	hint	-	⌘N	new_document
 signex_standard	hint	-	-	new_project_with_profile
 signex_standard	hint	-	-	new_schematic_sheet
@@ -651,6 +652,7 @@ signex_standard	hint	-	-	apply_library_updates
 signex_standard	hint	-	-	copy_stock_to_library
 signex_standard	hint	-	-	recover_library
 signex_standard	hint	-	-	new_library
+signex_standard	hint	-	⇧R	footprint_renumber_pads
 signex_standard	hint	-	⇧⌘P	open_command_palette
 signex_standard	hint	-	⌘,	open_preferences
 signex_standard	hint	-	T P	open_schematic_preferences
@@ -725,6 +727,10 @@ signex_standard	hint	-	-	bom_remove_alternate
 signex_standard	hint	-	-	bom_set_alternate_order
 signex_standard	hint	-	-	query_bom
 signex_standard	hint	-	-	search_parts
+signex_standard	hint	-	-	show_project_in_folder
+signex_standard	hint	-	-	copy_project_path
+signex_standard	hint	-	-	remove_recent_project
+signex_standard	hint	-	-	locate_project
 classic	bind	Pcb	Q	command:cycle_unit
 classic	bind	Global	/	command:switch_segment_posture
 classic	bind	Global	A	command:place_symbol
@@ -1379,6 +1385,7 @@ classic	hint	-	-	apply_library_updates
 classic	hint	-	-	copy_stock_to_library
 classic	hint	-	-	recover_library
 classic	hint	-	-	new_library
+classic	hint	-	-	footprint_renumber_pads
 classic	hint	-	⇧⌘P	open_command_palette
 classic	hint	-	⌘,	open_preferences
 classic	hint	-	-	open_schematic_preferences
@@ -1453,3 +1460,7 @@ classic	hint	-	-	bom_remove_alternate
 classic	hint	-	-	bom_set_alternate_order
 classic	hint	-	-	query_bom
 classic	hint	-	-	search_parts
+classic	hint	-	-	show_project_in_folder
+classic	hint	-	-	copy_project_path
+classic	hint	-	-	remove_recent_project
+classic	hint	-	-	locate_project

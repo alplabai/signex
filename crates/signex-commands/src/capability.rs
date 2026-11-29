@@ -167,6 +167,10 @@ const SAVES: &[&str] = &[
     // Write a binding into a custom profile of `keyboard_shortcuts.toml` (#2495).
     "keymap_assign",
     "keymap_clear",
+    // Write the recent and pinned project lists into the user's preferences
+    // (#2696).
+    "remove_recent_project",
+    "locate_project",
 ];
 
 /// Commands outside the `reports` category that write an export file.
@@ -455,6 +459,8 @@ mod tests {
             (Capability::Save, "project_add_font"),
             (Capability::Save, "keymap_assign"),
             (Capability::Save, "keymap_clear"),
+            (Capability::Save, "remove_recent_project"),
+            (Capability::Save, "locate_project"),
             (Capability::Export, "print"),
             (Capability::Export, "report_manager_bom"),
             (Capability::Export, "export_board_report"),

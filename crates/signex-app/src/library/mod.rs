@@ -66,6 +66,7 @@ pub mod primitive_scene;
 pub mod range_filter;
 pub mod recovery;
 pub mod refresh;
+pub(crate) mod renumber_pins;
 pub mod reprefix_lookup;
 pub mod requires;
 pub mod resolve;

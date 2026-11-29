@@ -39,6 +39,9 @@ sketch-bake-roles-pad-profile = Pad { $number } profile · { $edges ->
     [one] 1 edge
    *[other] { $edges } edges
 }
+# A board profile a pattern repeats (mockup row 179e): $profile is its row
+# name above, $count the items the bake writes, one per instance.
+sketch-bake-roles-pattern = { $profile } · pattern of { $count }
 sketch-bake-roles-empty = No closed profiles yet.
 sketch-bake-roles-mask = Solder mask: from the pad rule, no entity
 # $count is the number of centerlines.

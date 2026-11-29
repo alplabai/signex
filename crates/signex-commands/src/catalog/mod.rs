@@ -42,6 +42,7 @@ mod reuse;
 mod route_operands;
 mod search;
 mod selection;
+mod start_screen;
 mod tool;
 mod transform;
 mod variant_operands;
@@ -362,6 +363,7 @@ const TABLES: &[&[CommandMetadata]] = &[
     block_diagram::BLOCK_DIAGRAM,
     notebook::NOTEBOOK,
     bom::BOM,
+    start_screen::START_SCREEN,
 ];
 
 /// Flattened iterator over every command's metadata, across all groups, in
@@ -756,6 +758,7 @@ mod tests {
             ("reuse.rs", include_str!("reuse.rs")),
             ("notebook.rs", include_str!("notebook.rs")),
             ("bom.rs", include_str!("bom.rs")),
+            ("start_screen.rs", include_str!("start_screen.rs")),
         ];
 
         let mut missing: Vec<String> = Vec::new();

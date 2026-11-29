@@ -75,10 +75,14 @@ fn context() -> PanelContext {
 }
 
 fn texts(ctx: &PanelContext, view: &ChannelStripView) -> Vec<String> {
-    lay_out_texts(super::cards::view(ctx, view, 1), Size::new(1200.0, 700.0))
-        .into_iter()
-        .map(|t| t.text.replace(['\u{2068}', '\u{2069}'], ""))
-        .collect()
+    let size = crate::active_bar::ActiveBarSize::Small;
+    lay_out_texts(
+        super::cards::view(ctx, view, 1, size),
+        Size::new(1200.0, 700.0),
+    )
+    .into_iter()
+    .map(|t| t.text.replace(['\u{2068}', '\u{2069}'], ""))
+    .collect()
 }
 
 #[test]

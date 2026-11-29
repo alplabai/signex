@@ -48,6 +48,13 @@ pub fn bakes_a_profile(entity: &Entity) -> bool {
     profile_roles(entity).contains(&true)
 }
 
+/// [`bakes_a_profile`] and the edges of a profile a pad traces (mockup row
+/// 219: an open pad profile bakes nothing and shows its ends like the rest).
+pub fn bakes_a_profile_of(sketch: &SketchData) -> impl Fn(&Entity) -> bool {
+    let pads = crate::pad_profile::pad_profile_edges(sketch);
+    move |entity| bakes_a_profile(entity) || pads.contains(&entity.id)
+}
+
 /// The open ends of the profile edges `is_profile` picks, at the positions
 /// of `solve`, paired nearest first with an end of the same role and plane.
 /// An end counts as joined when any other baking edge shares its point.

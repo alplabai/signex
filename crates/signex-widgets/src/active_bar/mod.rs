@@ -37,7 +37,7 @@
 //!     ActiveBarItem::Separator,
 //!     // …
 //! ];
-//! view(items, &tokens)
+//! view(items, &tokens, &Metrics::GRAPHITE)
 //! ```
 //!
 //! Render the resulting `Element<M>` into a `Stack` overlay so it
@@ -112,7 +112,7 @@ impl<M: 'static + Clone> ActiveBarItem<M> {
 /// item list is the only truth about what got drawn, so a bar that
 /// gains, loses, or reorders a slot moves its dropdowns automatically.
 ///
-/// Measured under `m`; the bar `view` draws with [`Metrics::GRAPHITE`].
+/// Measured under `m`, the metrics the bar `view` draws with.
 pub fn slot_offsets<M: 'static + Clone>(
     items: &[ActiveBarItem<M>],
     m: &Metrics,
@@ -207,17 +207,21 @@ pub enum ActiveBarIcon {
     Glyph(&'static str),
 }
 
-/// Render the bar.
+/// Render the bar under `m` (the app's Active bar size).
 ///
 /// Returns an `Element<M>` ready to push into a `Stack` overlay
 /// layer. The bar is `Length::Shrink` width-wise so the caller
 /// controls horizontal positioning (centred via a parent
 /// `container.align_x(Center)`, etc.).
-pub fn view<'a, M>(items: Vec<ActiveBarItem<M>>, tokens: &'a ThemeTokens) -> Element<'a, M>
+pub fn view<'a, M>(
+    items: Vec<ActiveBarItem<M>>,
+    tokens: &'a ThemeTokens,
+    m: &Metrics,
+) -> Element<'a, M>
 where
     M: 'static + Clone,
 {
-    view_with_ids(items.into_iter().map(|item| (item, None)), tokens)
+    view_with_ids(items.into_iter().map(|item| (item, None)), tokens, m)
 }
 
 /// [`view`], each slot paired with the widget id its button carries, so a
@@ -227,14 +231,14 @@ where
 pub fn view_with_ids<'a, M>(
     items: impl IntoIterator<Item = (ActiveBarItem<M>, Option<iced::widget::Id>)>,
     tokens: &'a ThemeTokens,
+    m: &Metrics,
 ) -> Element<'a, M>
 where
     M: 'static + Clone,
 {
-    let m = Metrics::GRAPHITE;
     let mut row_widget = row![].spacing(m.spacing).align_y(iced::Alignment::Center);
     for (item, id) in items {
-        let slot = view_item(item, tokens, &m);
+        let slot = view_item(item, tokens, m);
         row_widget = row_widget.push(match id {
             Some(id) => container(slot).id(id).boxed(),
             None => slot,
@@ -355,7 +359,11 @@ where
             .width(Length::Fixed(icon_size))
             .height(Length::Fixed(icon_size))
             .boxed(),
-        ActiveBarIcon::Glyph(s) => text(raw(s.to_string())).size(14).color(glyph_color).boxed(),
+        // 14 px under the Graphite metrics, scaled with the icon edge.
+        ActiveBarIcon::Glyph(s) => text(raw(s.to_string()))
+            .size(14.0 * icon_size / Metrics::GRAPHITE.icon)
+            .color(glyph_color)
+            .boxed(),
     };
 
     // Optional dropdown chevron in the bottom-right corner.
@@ -498,7 +506,11 @@ where
             .width(Length::Fixed(size))
             .height(Length::Fixed(size))
             .boxed(),
-        ActiveBarIcon::Glyph(s) => text(raw(s.to_string())).size(10).color(glyph_color).boxed(),
+        // 10 px under the Graphite metrics, scaled with the chevron edge.
+        ActiveBarIcon::Glyph(s) => text(raw(s.to_string()))
+            .size(size * 10.0 / Metrics::GRAPHITE.chevron)
+            .color(glyph_color)
+            .boxed(),
     };
     let Some(message) = on_press else {
         return drawn;
@@ -545,7 +557,7 @@ mod tests {
     /// bar holding only `item`.
     fn press(item: ActiveBarItem<u8>, button: mouse::Button, at: Point) -> Vec<u8> {
         let tokens = theme_tokens(ThemeId::DEFAULT);
-        let mut element = view(vec![item], &tokens);
+        let mut element = view(vec![item], &tokens, &Metrics::GRAPHITE);
         let renderer =
             iced::Renderer::Secondary(iced_vello_cpu::Renderer::new(renderer::Settings {
                 font: Font::DEFAULT,

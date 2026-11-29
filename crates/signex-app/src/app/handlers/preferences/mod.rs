@@ -1,5 +1,7 @@
 use iced::Task;
 
+#[cfg(test)]
+mod active_bar_size_tests;
 mod body_fill;
 mod committed_writes;
 mod component_classes;
@@ -139,6 +141,7 @@ impl Signex {
         self.ui_state.preferences_draft_wheel_mode = self.ui_state.wheel_mode;
         self.ui_state.preferences_draft_layer_switcher = self.ui_state.layer_switcher;
         self.ui_state.preferences_draft_selected_segment = self.ui_state.selected_segment;
+        self.ui_state.preferences_draft_active_bar_size = self.ui_state.active_bar_size;
         self.ui_state.preferences_draft_remember_window_geometry =
             self.ui_state.remember_window_geometry;
         self.ui_state.preferences_draft_drag_direction_select = self.ui_state.drag_direction_select;
@@ -363,6 +366,7 @@ impl Signex {
             | PrefMsg::DraftWheelMode(..)
             | PrefMsg::DraftLayerSwitcher(..)
             | PrefMsg::DraftSelectedSegment(..)
+            | PrefMsg::DraftActiveBarSize(..)
             | PrefMsg::DraftRememberWindowGeometry(..)
             | PrefMsg::DraftIncrementStep(..)
             | PrefMsg::DraftPasteDesignators(..)

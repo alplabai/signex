@@ -316,6 +316,8 @@ impl Signex {
         self.sync_undo_depth();
         // The Start screen's time column reads its clock from the Model.
         self.sync_start_screen_clock();
+        // The project hint reads its recent documents each time it shows.
+        tasks.push(self.sync_hint_recent_documents());
         // A resize, a dock collapsed or expanded, or a panel docked into an
         // empty side all change the room beside the canvas (#2347).
         self.fit_side_docks_to_window();

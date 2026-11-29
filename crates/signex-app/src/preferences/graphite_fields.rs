@@ -125,6 +125,7 @@ pub(crate) fn setting_labels(item: PrefNav) -> &'static [MessageId] {
             ids::PREFERENCES_APPEARANCE_UI_FONT,
             ids::PREFERENCES_APPEARANCE_UI_SCALE,
             ids::PREFERENCES_SELECTED_SEGMENT_LABEL,
+            ids::PREFERENCES_ACTIVE_BAR_SIZE_LABEL,
             ids::PREFERENCES_APPEARANCE_GRID_STYLE_LABEL,
             ids::PREFERENCES_APPEARANCE_SYMBOL_GRID_LABEL,
             ids::PREFERENCES_APPEARANCE_PIN_SELECTION_LABEL,

@@ -3,14 +3,18 @@
 //! sketches hold no link and whose footprints generate nothing writes
 //! `snxfpt/1.1` byte for byte; one that embeds a STEP model writes
 //! `snxfpt/1.4` (#3108), as does one whose pad sets its own thermal relief
-//! (#2593); one with any of the 1.5 content (`FootprintFile::needs_1_5`)
-//! writes [`SNXFPT_FORMAT_V1_5`]. One with graphics on other board layers
-//! (`FootprintFile::needs_1_7`, #3133) writes [`SNXFPT_FORMAT_V1_7`]; one
-//! with a suppressed sketch constraint (`FootprintFile::needs_1_8`, #2687)
-//! writes [`SNXFPT_FORMAT_V1_8`]; one with a pocket depth writes
+//! (#2593), and one with any of the 1.5 content
+//! (`FootprintFile::needs_1_5`) writes [`SNXFPT_FORMAT_V1_5`]. One with
+//! graphics on other board layers (`FootprintFile::needs_1_7`, #3133)
+//! writes [`SNXFPT_FORMAT_V1_7`]; one with a suppressed sketch constraint
+//! (`FootprintFile::needs_1_8`, #2687) writes [`SNXFPT_FORMAT_V1_8`]; one
+//! with any 1.9 content (`FootprintFile::needs_1_9`, #3257) writes
+//! [`SNXFPT_FORMAT_V1_9`]; one whose Grid Manager list differs from the
+//! defaults (`FootprintFile::needs_1_10`, #3284) writes
+//! [`SNXFPT_FORMAT_V1_10`]; one with a pocket depth writes
 //! [`SNXFPT_FORMAT_POCKETS`], `snxfpt/1.11` (#2595), whatever else it holds.
-//! `snxfpt/1.6` is retired and 1.9 / 1.10 belong to another change: none
-//! of them is read here, so a file carrying one is refused by name.
+//! `snxfpt/1.6` is retired: it is not read here, so a file carrying it is
+//! refused by name.
 
 use signex_types::format_version::{FormatVersion, MissingToken, NewerMinor};
 
@@ -54,18 +58,30 @@ pub(super) const SNXFPT_FORMAT_V1_7: &str = "snxfpt/1.7";
 /// token.
 pub(super) const SNXFPT_FORMAT_V1_8: &str = "snxfpt/1.8";
 
+/// Written while the file holds any 1.9 content (`FootprintFile::needs_1_9`):
+/// a lower build would drop a Close up pattern's `suppressed_pads` key and
+/// bake the gap again, so it refuses the file by name. Wins over every lower
+/// token. The one token for every 1.9 field (DECISIONS 2026-11-28, Caner).
+pub(super) const SNXFPT_FORMAT_V1_9: &str = "snxfpt/1.9";
+
+/// Written while the file's stored grid list differs from the defaults
+/// (`FootprintFile::needs_1_10`, `[[grids]]`, #3284): a lower build would
+/// ignore the list and drop it on save, so it refuses the file by name. Wins
+/// over every lower token. The minor compares as a number: 1.10 is above 1.9.
+pub(super) const SNXFPT_FORMAT_V1_10: &str = "snxfpt/1.10";
+
 /// Written while a cutout is a pocket with a depth or a bottom side
 /// (#2595), on the baked cutout or its sketch attribute, whatever else the
-/// file holds. Every build released without pockets reads at most 1.8, so it
-/// refuses the file by name rather than drop both on save and cut the pocket
-/// through (Caner, 2026-11-29). Above 1.9 and 1.10, which belong to another
-/// change; this constant is the only place the number is set.
+/// file holds. Every build released without pockets reads at most 1.10, so
+/// it refuses the file by name rather than drop both on save and cut the
+/// pocket through (Caner, 2026-11-29). Above 1.9 and 1.10 (L5+L6); this
+/// constant is the only place the number is set.
 pub(super) const SNXFPT_FORMAT_POCKETS: &str = "snxfpt/1.11";
 
 /// `.snxfpt` version policy. A newer token, minor included, is refused by
 /// name: an older build cannot tell which of its shapes it would misread.
-/// `snxfpt/1.6` (retired), 1.9 and 1.10 are not in the list, so a file
-/// carrying one is refused by name too.
+/// `snxfpt/1.6` (retired) is not in the list, so a file carrying it is
+/// refused by name too.
 pub(super) const FOOTPRINT_FILE_VERSION: FormatVersion = FormatVersion {
     current: SNXFPT_FORMAT_POCKETS,
     readable: &[
@@ -77,6 +93,8 @@ pub(super) const FOOTPRINT_FILE_VERSION: FormatVersion = FormatVersion {
         SNXFPT_FORMAT_V1_5,
         SNXFPT_FORMAT_V1_7,
         SNXFPT_FORMAT_V1_8,
+        SNXFPT_FORMAT_V1_9,
+        SNXFPT_FORMAT_V1_10,
         SNXFPT_FORMAT_POCKETS,
     ],
     newer_minor: NewerMinor::Refused,
@@ -103,6 +121,12 @@ impl FootprintFile {
     pub fn format_token(&self) -> &'static str {
         if self.footprints.iter().any(has_pocket_data) {
             return SNXFPT_FORMAT_POCKETS;
+        }
+        if self.needs_1_10() {
+            return SNXFPT_FORMAT_V1_10;
+        }
+        if self.needs_1_9() {
+            return SNXFPT_FORMAT_V1_9;
         }
         if self.needs_1_8() {
             return SNXFPT_FORMAT_V1_8;
@@ -133,6 +157,26 @@ impl FootprintFile {
         } else {
             SNXFPT_FORMAT_V1_1
         }
+    }
+
+    /// Whether the file holds content only [`SNXFPT_FORMAT_V1_10`] carries.
+    /// The one rule for every 1.10 trigger: a stored grid list that differs
+    /// from the defaults (`FootprintFile::has_custom_grids`, #3284). A file
+    /// without one keeps its lower token, byte for byte.
+    fn needs_1_10(&self) -> bool {
+        self.has_custom_grids()
+    }
+
+    /// Whether the file holds content only [`SNXFPT_FORMAT_V1_9`] carries.
+    /// The one rule for every 1.9 trigger, all in
+    /// `SketchData::has_1_9_content`: a Close up pattern (#3257), and
+    /// #3255's pad names. A file without any keeps its lower token, byte for
+    /// byte.
+    fn needs_1_9(&self) -> bool {
+        self.footprints
+            .iter()
+            .filter_map(|fp| fp.sketch.as_ref())
+            .any(|sketch| sketch.has_1_9_content())
     }
 
     /// Whether the file holds content only [`SNXFPT_FORMAT_V1_8`] carries.

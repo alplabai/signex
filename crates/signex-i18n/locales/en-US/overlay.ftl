@@ -28,6 +28,14 @@ overlay-palette-group-components = COMPONENTS
 overlay-palette-group-nets = NETS
 overlay-palette-group-sheets = SHEETS
 overlay-palette-group-files = FILES
+overlay-palette-group-rules = RULES
+# A design rule row's limit: $value is the limit as written in the rule text
+# (a number with its unit, "0.50mm"); $bound is "min" for a lower limit and
+# "max" for an upper one.
+overlay-palette-rule-limit = { $value } { $bound ->
+    [min] min
+   *[max] max
+}
 # Shown when nothing matches the typed query.
 overlay-palette-no-results = No results
 # Placeholder of the search field of a palette opened in its own window.

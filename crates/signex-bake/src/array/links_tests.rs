@@ -73,6 +73,7 @@ fn fixture() -> Fixture {
             depopulation: None,
         },
         numbering: NumberingScheme::default(),
+        suppressed_pads: Default::default(),
     });
     Fixture {
         sketch,
@@ -93,6 +94,7 @@ fn linear(source: SketchEntityId, count: u32, dx_mm: f64) -> Array {
             depopulation: None,
         },
         numbering: NumberingScheme::default(),
+        suppressed_pads: Default::default(),
     }
 }
 
@@ -310,8 +312,9 @@ fn a_source_loop_in_a_damaged_file_is_refused_with_a_warning() {
     assert_eq!(pad_at(&pads, 1.0, 0.0).number, "1");
 }
 
-/// Mockup row 179e, #2772: a pattern of something that is not a pad is
-/// skipped with a warning naming the object and where it is, not its id.
+/// Mockup row 179e, #2772: a pattern of something that is neither a pad
+/// nor silk (#3244) is skipped with a warning naming the object and where
+/// it is, not its id.
 #[test]
 fn a_pattern_of_a_non_pad_is_skipped_by_name() {
     let mut f = fixture();
@@ -321,10 +324,10 @@ fn a_pattern_of_a_non_pad_is_skipped_by_name() {
 
     let skipped: Vec<&BakeWarning> = warnings
         .iter()
-        .filter(|w| matches!(w, BakeWarning::SourceNotAPad { .. }))
+        .filter(|w| matches!(w, BakeWarning::SourceNotPadOrSilk { .. }))
         .collect();
     let [
-        BakeWarning::SourceNotAPad {
+        BakeWarning::SourceNotPadOrSilk {
             pattern: PatternLabel::Array(ArrayLabel::Linear),
             name:
                 SourceName::At {
@@ -344,7 +347,7 @@ fn a_pattern_of_a_non_pad_is_skipped_by_name() {
     assert!(
         !warnings.iter().any(|w| matches!(
             w,
-            BakeWarning::SourceNotAPad {
+            BakeWarning::SourceNotPadOrSilk {
                 name: SourceName::Missing(_),
                 ..
             }

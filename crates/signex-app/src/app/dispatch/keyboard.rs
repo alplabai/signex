@@ -38,6 +38,11 @@ impl Signex {
                     crate::library::editor::footprint::step_attach::StepModelMsg::AttachRequested,
                 ),
             ),
+            InputMsg::FootprintRenumberRequested => self.update_active_footprint_editor(
+                crate::library::messages::FootprintEditorMsg::Renumber(
+                    crate::library::editor::footprint::RenumberMsg::Started,
+                ),
+            ),
         }
     }
 

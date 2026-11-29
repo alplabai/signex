@@ -529,6 +529,7 @@ apply_library_updates	modify	Apply the library updates waiting for a sheet	-	Gen
 copy_stock_to_library	file	Copy a stock symbol or footprint to a library	-	General	-	-	Always	-	name:text,kind:text,path:path
 recover_library	file	Recover a library that is missing or has lost its history	-	General	-	-	Always	mutates_doc	path:path,action:text,located:path?
 new_library	file	Create a library for a project	-	General	-	-	Always	mutates_doc	document:document,path:path,git:bool?,lfs:bool?
+footprint_renumber_pads	library	Renumber the pads of the footprint being edited	Renumber Pads…	3D	-	-	RequiresDocument(Footprint)	gui_only	-
 open_command_palette	commands	Open command palette	-	General	-	-	Always	gui_only	-
 open_preferences	preferences	Open preferences	Preferences...	General	-	-	Always	gui_only	-
 open_schematic_preferences	preferences	Open schematic preferences	-	General	-	-	Always	gui_only	-
@@ -603,3 +604,7 @@ bom_remove_alternate	design	Remove an alternate part from a BOM line	-	General	-
 bom_set_alternate_order	design	Move an alternate part in a BOM line's order	-	General	-	-	Always	mutates_doc,undoable	document:document,line:text,library:text,part:text,position:text
 query_bom	design	Query the priced BOM	-	General	-	-	Always	-	document:document,quantity:text?,currency:text?,variant:text?
 search_parts	library	Search parts by parameters	-	General	-	-	Always	-	query:text?,value:text?,package:text?,tolerance:text?,rating:text?,min_stock:text?,quantity:text?,refresh:bool?,limit:text?
+show_project_in_folder	file	Show a recent or pinned project in its folder	-	General	-	-	Always	-	path:path
+copy_project_path	file	Copy the path of a recent or pinned project	-	General	-	-	Always	-	path:path
+remove_recent_project	file	Remove a project from the recent list	-	General	-	-	Always	-	path:path
+locate_project	file	Point a recent or pinned project at its moved file	-	General	-	-	Always	-	path:path,located:path?

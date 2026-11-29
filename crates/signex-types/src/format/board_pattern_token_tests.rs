@@ -91,6 +91,7 @@ fn linear(source: SketchEntityId) -> Array {
             depopulation: None,
         },
         numbering: NumberingScheme::default(),
+        suppressed_pads: Default::default(),
     }
 }
 

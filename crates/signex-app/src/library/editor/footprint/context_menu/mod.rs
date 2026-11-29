@@ -10,8 +10,9 @@
 //! - On a silk graphic: Properties, Find Similar, Delete last.
 //!
 //! Every row acts or is greyed with its reason as the tooltip (#2599):
-//! Properties shows the Properties panel; Find Similar, Custom Pad and
-//! Thermal Connection Points are greyed.
+//! Properties shows the Properties panel, Custom Pad jumps to the sketch
+//! (mockup row 219) and Renumber Pads… starts its tool (mockup row 220);
+//! Find Similar and Thermal Connection Points are greyed.
 //!
 //! The rows are data ([`menu_entries`]) drawn by the shared
 //! `signex_widgets::active_bar_dropdown` renderer, so the card has one icon
@@ -100,7 +101,7 @@ pub(super) fn menu_entries(
                     )
                 },
             );
-            pad_rows(&mut menu, header, has_clipboard);
+            pad_rows(&mut menu, header, idx, has_clipboard);
         }
         FootprintContextTarget::SilkF(idx) => {
             let header = match editor.primitive().silk_f.get(idx) {
@@ -219,7 +220,7 @@ fn view_submenu(menu: &mut Menu<'_>) {
     }
 }
 
-fn pad_rows(menu: &mut Menu<'_>, header: String, has_clipboard: bool) {
+fn pad_rows(menu: &mut Menu<'_>, header: String, pad_idx: usize, has_clipboard: bool) {
     menu.entries.push(DropdownEntry::Header(header));
     menu.separator();
     selection_transform_rows(menu);
@@ -230,7 +231,7 @@ fn pad_rows(menu: &mut Menu<'_>, header: String, has_clipboard: bool) {
         ic::icon_dd_properties(ICON_THEME),
         action(FootprintContextAction::OpenProperties),
     );
-    pad_actions_submenu(menu);
+    pad_actions_submenu(menu, pad_idx);
     menu.clipboard_row("cut", ic::icon_dd_cut(ICON_THEME), PadClipboardOp::Cut);
     menu.clipboard_row("copy", ic::icon_dd_copy(ICON_THEME), PadClipboardOp::Copy);
     if has_clipboard {
@@ -304,9 +305,11 @@ fn selection_transform_rows(menu: &mut Menu<'_>) {
     );
 }
 
-/// Pad Actions ▸: rotate and flip act; Custom Pad and Thermal Connection
-/// Points are greyed, each with its reason.
-fn pad_actions_submenu(menu: &mut Menu<'_>) {
+/// Pad Actions ▸: rotate and flip act; Custom Pad jumps to the sketch at the
+/// right-clicked pad's source profile (mockup row 219); Renumber Pads…
+/// starts its tool with the active keymap's key (mockup row 220); Thermal
+/// Connection Points is greyed with its reason.
+fn pad_actions_submenu(menu: &mut Menu<'_>, pad_idx: usize) {
     if !menu.submenu(
         menu_ids::CTX_FP_PAD_ACTIONS,
         ic::icon_dd_part_actions(ICON_THEME),
@@ -323,13 +326,25 @@ fn pad_actions_submenu(menu: &mut Menu<'_>) {
         "X".to_string(),
         FootprintEditorMsg::ActiveBarFlipSelection,
     );
-    menu.child_greyed_because(
-        menu_ids::CTX_FP_CUSTOM_PAD,
-        menu_ids::CTX_FP_CUSTOM_PAD_UNSUPPORTED,
+    let custom = menu.text(menu_ids::CTX_FP_CUSTOM_PAD);
+    menu.child(
+        custom,
+        String::new(),
+        action(FootprintContextAction::OnSelection(
+            SelectionAction::EditPadInSketch(pad_idx),
+        )),
     );
     menu.child_greyed_because(
         menu_ids::CTX_FP_THERMAL_POINTS,
         menu_ids::CTX_FP_THERMAL_POINTS_IN_PROPERTIES,
+    );
+    let label = menu.command_label("footprint_renumber_pads");
+    menu.command_child(
+        label,
+        "footprint_renumber_pads",
+        action(FootprintContextAction::OnSelection(
+            SelectionAction::RenumberPads,
+        )),
     );
 }
 
@@ -515,6 +530,13 @@ impl Menu<'_> {
     /// A row of an open submenu, indented under its launcher.
     fn child(&mut self, label: String, keys: String, msg: FootprintEditorMsg) {
         let item = DropdownItem::new(format!("  {label}"), self.msg(msg));
+        self.push(item, keys);
+    }
+
+    /// A submenu row of command `id`, with the command's key.
+    fn command_child(&mut self, label: String, id: &'static str, msg: FootprintEditorMsg) {
+        let keys = self.keys(id);
+        let item = DropdownItem::new(format!("  {label}"), self.msg(msg)).command(id);
         self.push(item, keys);
     }
 

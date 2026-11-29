@@ -31,10 +31,14 @@ pub mod context_menu;
 mod courtyard;
 #[cfg(test)]
 mod courtyard_tests;
+mod grid_manager;
+#[cfg(test)]
+mod grid_manager_tests;
 pub mod mode;
 pub mod pad;
 pub mod pad_link;
 pub mod pad_scope;
+mod pad_scope_values;
 mod pad_source;
 pub mod pad_thermal;
 pub mod placement;
@@ -56,12 +60,14 @@ pub use context_menu::{
     FootprintContextAction, FootprintContextMenuState, FootprintContextSubmenu,
     FootprintContextTarget, PadClipboardOp,
 };
+pub use grid_manager::GridManagerView;
 pub use mode::{EditorMode, FpActiveBarMenu, PadStackTab};
 pub use pad::{
     AlignOp, CourtyardRect, DEFAULT_THROUGH_HOLE_DRILL_MM, EditorPad, NextPadDefaults,
     PadPassthrough, PadSide, PadStackUi, ShapeParamMap,
 };
-pub use pad_link::{PadLinkFocus, PadLinkMsg, PadLinkOffer};
+pub use pad_link::{LinkedPad, PadLinkFocus, PadLinkMsg, PadLinkOffer};
+pub use pad_scope_values::{ScopeMargin, ScopeNumber, ScopeValue, ScopeValues};
 pub use pad_source::{
     InstanceOverrides, PadAttribute, PadInstance, PadPatternKind, PadSketchSource,
 };
@@ -180,6 +186,10 @@ pub struct FootprintEditorState {
     /// reported it. The camera itself lives in the canvas widget; this copy
     /// feeds the status bar's zoom readout (#1789).
     pub view_px_per_mm: f32,
+    /// The camera's offset as the same events reported it, `screen = world
+    /// · view_px_per_mm + view_offset_px`: the floating Back to pad link
+    /// sits beside its pad by it (Caner 2026-11-28, #3244).
+    pub view_offset_px: [f32; 2],
     /// Phase 5.3: which editor mode the user has switched to.
     pub mode: EditorMode,
     /// Phase 5.3: shared LM solver config.
@@ -269,6 +279,8 @@ pub struct FootprintEditorState {
     pub grids: Vec<GridDef>,
     /// v0.18.21 — index into `grids` of the active row.
     pub active_grid_idx: usize,
+    /// The Grid Manager's open menus, fields and drag (#3284).
+    pub grid_view: GridManagerView,
     /// v0.18.25.1 — mirror of the global `ui_state.snap_enabled`
     /// status-bar toggle.
     pub global_snap_disabled: bool,
@@ -332,6 +344,15 @@ pub struct FootprintEditorState {
     /// A patterned pad edit waiting for "This pad / All pads" (mockup row 192,
     /// item D1); the held value is read through `shown_pad`, never `pads`.
     pub pad_scope: Option<Box<pad_scope::PadScopePrompt>>,
+    /// The remembered answer of the scope switch (mockup row 221): `This pad`
+    /// or `All pads` apply a patterned pad edit without asking; `None` asks
+    /// each time (decision 9). Never stored in the file.
+    pub pad_scope_switch: Option<pad_scope::PadScope>,
+    /// A shape pick on a custom pad waiting for "Replace outline / Keep
+    /// outline" (mockup row 219); the pad list never holds the new shape.
+    pub custom_shape_change: Option<Box<pad_scope::CustomShapeChange>>,
+    /// The Renumber Pads tool while it runs (mockup row 220); never stored.
+    pub renumber: Option<Box<super::renumber::RenumberSession>>,
     /// The mode the 3D toggle returns to (mockup row 187); set when 3D is entered.
     pub mode_before_3d: EditorMode,
     /// The selection each undo step of the document gives back (#2326).
@@ -430,6 +451,7 @@ impl FootprintEditorState {
             courtyard_outline_pads: Vec::new(),
             cursor_mm: None,
             view_px_per_mm: DEFAULT_PX_PER_MM,
+            view_offset_px: [0.0, 0.0],
             mode: EditorMode::Normal,
             sketch_solver: signex_sketch::solver::Solver {
                 clock: super::sketch_solve_task::host_clock,
@@ -467,6 +489,7 @@ impl FootprintEditorState {
             guides: Vec::new(),
             grids: vec![GridDef::from_snap_options(&SnapOptions::default())],
             active_grid_idx: 0,
+            grid_view: GridManagerView::default(),
             global_snap_disabled: false,
             selection_filter: SelectionFilter::default(),
             selection_mode_2d: FpSelectionMode::default(),
@@ -489,6 +512,9 @@ impl FootprintEditorState {
             sketch_overlay: SketchOverlay::default(),
             pad_link: None,
             pad_scope: None,
+            pad_scope_switch: None,
+            custom_shape_change: None,
+            renumber: None,
             mode_before_3d: EditorMode::Normal,
             selection_memo: Default::default(),
         }

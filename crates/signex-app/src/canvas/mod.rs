@@ -682,6 +682,9 @@ pub struct CanvasViewPrefs<'a> {
     /// Full window width. The Active Bar is centred on the window, not on
     /// this canvas, so docked side panels do not move it.
     pub window_width: f32,
+    /// The Active bar size, which sizes the bar the right-click hit-test
+    /// measures.
+    pub active_bar_size: crate::active_bar::ActiveBarSize,
     /// The Active Bar took the last right press, so its release is not a
     /// canvas right-click.
     pub swallow_right_release: bool,
@@ -1191,6 +1194,7 @@ mod tests {
             drag_wiring: Default::default(),
             current_tool: crate::app::Tool::Select,
             window_width: 1400.0,
+            active_bar_size: crate::active_bar::ActiveBarSize::Small,
             swallow_right_release: false,
             wire_color_overrides: overrides,
             wire_class_styles: class_styles,

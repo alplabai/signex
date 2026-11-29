@@ -3,9 +3,10 @@
 
 use signex_i18n::{MessageId, ids};
 
-/// Pick-list proxy for `signex_library::PadShape`: Round / Rectangular /
-/// Rounded Rectangle / Chamfered Rectangle / Trapezoid. Custom shapes are
-/// drawn in Sketch mode.
+/// Pick-list proxy for `signex_library::PadShape`: Round / Oval /
+/// Rectangular / Rounded Rectangle / Chamfered Rectangle / Trapezoid. A
+/// custom shape is drawn in Sketch mode and the form shows it read-only
+/// (mockup row 219), so it has no entry.
 /// Schema-mapping notes:
 ///   - Octagonal and Donut are deliberately not offered: neither has
 ///     a variant on `signex_library::PadShape`, the sketch pad
@@ -18,6 +19,8 @@ use signex_i18n::{MessageId, ids};
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum PadShapeChoice {
     Round,
+    /// A stadium: the shape a slot profile bakes as (mockup row 219).
+    Oval,
     Rectangular,
     RoundedRectangle,
     ChamferedRectangle,
@@ -28,6 +31,7 @@ pub(super) enum PadShapeChoice {
 impl PadShapeChoice {
     pub(super) const ALL: &'static [PadShapeChoice] = &[
         PadShapeChoice::Round,
+        PadShapeChoice::Oval,
         PadShapeChoice::Rectangular,
         PadShapeChoice::RoundedRectangle,
         PadShapeChoice::ChamferedRectangle,
@@ -37,14 +41,15 @@ impl PadShapeChoice {
     pub(super) fn from_lib(s: &signex_library::PadShape) -> Self {
         match s {
             signex_library::PadShape::Round => PadShapeChoice::Round,
+            signex_library::PadShape::Oval => PadShapeChoice::Oval,
             signex_library::PadShape::Rect => PadShapeChoice::Rectangular,
             signex_library::PadShape::RoundRect { .. } => PadShapeChoice::RoundedRectangle,
             signex_library::PadShape::Chamfered { .. } => PadShapeChoice::ChamferedRectangle,
             signex_library::PadShape::Trapezoid { .. } => PadShapeChoice::Trapezoid,
-            // Oval / Custom have no picker entry; the picker shows
-            // Round for them and only rewrites the pad when the user
-            // actually picks a shape. Custom Shape is intentionally
-            // absent — use sketch mode for freeform geometry.
+            // Custom has no picker entry and the form shows it read-only;
+            // the picker shows Round for it and only rewrites the pad when
+            // the user actually picks a shape. Custom Shape is
+            // intentionally absent — use sketch mode for freeform geometry.
             _ => PadShapeChoice::Round,
         }
     }
@@ -52,6 +57,7 @@ impl PadShapeChoice {
         use signex_library::primitive::footprint::ChamferedCorners;
         match self {
             PadShapeChoice::Round => signex_library::PadShape::Round,
+            PadShapeChoice::Oval => signex_library::PadShape::Oval,
             PadShapeChoice::Rectangular => signex_library::PadShape::Rect,
             PadShapeChoice::RoundedRectangle => {
                 signex_library::PadShape::RoundRect { radius_ratio: 0.25 }
@@ -70,6 +76,7 @@ impl std::fmt::Display for PadShapeChoice {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(match self {
             PadShapeChoice::Round => "Round",
+            PadShapeChoice::Oval => "Oval",
             PadShapeChoice::Rectangular => "Rectangular",
             PadShapeChoice::RoundedRectangle => "Rounded Rectangle",
             PadShapeChoice::ChamferedRectangle => "Chamfered Rectangle",

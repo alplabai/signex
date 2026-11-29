@@ -463,6 +463,7 @@ mod tests {
                         depopulation: None,
                     },
                     numbering: NumberingScheme::default(),
+                    suppressed_pads: Default::default(),
                 },
                 Array {
                     id: linear,
@@ -474,6 +475,7 @@ mod tests {
                         depopulation: None,
                     },
                     numbering: NumberingScheme::default(),
+                    suppressed_pads: Default::default(),
                 },
             ],
             ..SketchData::default()

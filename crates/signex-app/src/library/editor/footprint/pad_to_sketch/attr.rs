@@ -128,10 +128,11 @@ fn seed_margin(slot: &mut Option<f64>, expr: &Option<String>) {
     }
 }
 
-/// A margin that is a plain number seeds the pad; the shared reader
-/// (`length_literal::literal_mm`) gives its value, and a number the
+/// The millimetres of `expr` when it is a bare number with an optional
+/// unit suffix; `None` for anything that reads a parameter. The shared
+/// reader (`length_literal::literal_mm`) gives its value, and a number the
 /// expression parser does not take (`1e3`) still reads as mm.
-fn literal_mm(expr: &str) -> Option<f64> {
+pub fn literal_mm(expr: &str) -> Option<f64> {
     if !is_numeric_literal(expr) {
         return None;
     }

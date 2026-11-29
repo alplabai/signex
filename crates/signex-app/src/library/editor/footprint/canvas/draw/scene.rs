@@ -75,6 +75,62 @@ impl FootprintCanvas<'_> {
         draw_pads(frame, cstate, &self.layer_input());
     }
 
+    /// A small dot at the top-right corner of each pad whose pattern instance
+    /// holds an override of its pattern (mockup row 221). Drawn for plain
+    /// patterns, whose instances sit at the slots the bake lays out.
+    pub(in crate::library::editor::footprint::canvas) fn draw_override_dots(
+        &self,
+        frame: &mut canvas::Frame,
+        cstate: &FootprintCanvasState,
+    ) {
+        use signex_sketch::solver::state::point_xy;
+        let (Some(sketch), Some(solve)) = (self.sketch, self.state.last_solve.as_ref()) else {
+            return;
+        };
+        if sketch.pad_overrides.is_empty() || cstate.scale < 12.0 {
+            return;
+        }
+        for held in &sketch.pad_overrides {
+            let Some(array) = sketch.arrays.iter().find(|a| a.id == held.array) else {
+                continue;
+            };
+            let Some(at) = point_xy(
+                array.kind.source(),
+                &solve.result.state,
+                &solve.result.index,
+                sketch,
+            ) else {
+                continue;
+            };
+            let Some(slots) = signex_bake::pattern_slots(sketch, solve, held.array, at, 4096)
+            else {
+                continue;
+            };
+            let Some(slot) = slots.iter().find(|s| (s.i, s.j) == (held.i, held.j)) else {
+                continue;
+            };
+            let Some(pad) = self.state.pads.iter().find(|p| {
+                (p.position_mm.0 - slot.at.0).abs() < 1e-6
+                    && (p.position_mm.1 - slot.at.1).abs() < 1e-6
+            }) else {
+                continue;
+            };
+            if !self.state.layer_visibility.get(pad.primary_layer()) {
+                continue;
+            }
+            let (_, _, x1, y1) = pad.rotated_aabb_mm();
+            let corner = cstate.world_to_screen((x1, y1));
+            let dot = Path::circle(Point::new(corner.x + 3.0, corner.y - 3.0), 3.5);
+            frame.fill(&dot, Color::from_rgb8(0xEC, 0xEA, 0xE5));
+            frame.stroke(
+                &dot,
+                Stroke::default()
+                    .with_width(1.0)
+                    .with_color(Color::from_rgb8(0x11, 0x12, 0x14)),
+            );
+        }
+    }
+
     /// v0.25 — Array source-pad indicator: a "+N" badge at the
     /// top-right of a pad that is the `source` of an Array, showing the
     /// replica count.

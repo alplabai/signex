@@ -503,7 +503,7 @@ impl Signex {
             call.pid,
             input,
             id.as_deref(),
-            (status, reason),
+            (status, reason, verdict.2.as_ref()),
             waits,
         );
         // A command waiting for its reads answers when they land (#2199), with
@@ -557,7 +557,7 @@ impl Signex {
         reply: &super::AgentReply,
     ) {
         if let Some(id) = id {
-            self.settle_agent_log_row(pid, id, verdict.0, verdict.1.as_deref());
+            self.settle_agent_log_row(pid, id, verdict.0, verdict.1.as_deref(), verdict.2.as_ref());
         }
         self.answer_agent(id, pid, mark, before, verdict, reply);
     }

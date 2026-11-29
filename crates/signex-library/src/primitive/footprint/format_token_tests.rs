@@ -89,6 +89,7 @@ fn fixture() -> Fixture {
             depopulation: None,
         },
         numbering: NumberingScheme::default(),
+        suppressed_pads: Default::default(),
     });
     sketch.arrays.push(Array {
         id: linear,
@@ -100,6 +101,7 @@ fn fixture() -> Fixture {
             depopulation: None,
         },
         numbering: NumberingScheme::default(),
+        suppressed_pads: Default::default(),
     });
     Fixture {
         sketch,

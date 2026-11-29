@@ -7,6 +7,7 @@ use iced::widget::{Column, Row, container, row, scrollable};
 use iced::{Alignment, Background, Border, Color, Element, Length, Theme, Widget as _};
 use signex_i18n::{I18n, MessageId, UserText, ids, t};
 use signex_types::theme::ThemeTokens;
+use signex_widgets::command_press::CommandPress;
 use signex_widgets::{button, rich_text, span, text};
 
 use super::layout::{self, TableColumns};
@@ -15,7 +16,7 @@ use super::{
     result_glyph, source_pill, text_tooltip, took_text, weighted,
 };
 use crate::styles::{
-    HAIRLINE, ti,
+    HAIRLINE, LINE_HEIGHT, ti,
     tokens::{composite_over, hover_overlay, resolve},
 };
 
@@ -29,6 +30,8 @@ const MONO_SIZE: f32 = TS.body * 11.5 / 12.0;
 const ID_SIZE: f32 = TS.body * 10.5 / 12.0;
 /// Edge of a result glyph (13 px).
 const RESULT_ICON: f32 = TS.body * 13.0 / 12.0;
+/// What a row with a result line grows by: one line of the id's size.
+const RESULT_LINE: f32 = ID_SIZE * LINE_HEIGHT;
 
 /// The header and the rows in a scroller that keeps the newest row in view
 /// while Follow newest is on. A table too narrow for its columns' least
@@ -43,7 +46,8 @@ pub(super) fn view<'a>(
     let columns = layout::columns(width);
     let mut rows: Column<Element<'a, PanelMsg>> = Column::new().width(Length::Fill);
     for &row in visible {
-        rows = rows.push(table_row(ctx, row, shown == Some(row.seq), columns));
+        let picked = shown == Some(row.seq) || state.picked.contains(&row.seq);
+        rows = rows.push(table_row(ctx, row, picked, columns));
     }
     let scroller = crate::panels::panel_scrollable(rows.boxed());
     let scroller = if state.follow_newest {
@@ -217,7 +221,7 @@ fn table_row<'a>(
             false
         ),
         cell(
-            command_cell(row, ink, muted),
+            command_with_result(row, ink, muted),
             Length::Fixed(columns.command),
             false
         ),
@@ -242,9 +246,14 @@ fn table_row<'a>(
     .height(Length::Fill);
     let fill = row_fill(tokens, row, picked);
     let (hover, line, text_color) = (hover_overlay(tokens), r.line_soft, ink);
-    button(cells)
+    let height = if row.result_line.is_some() {
+        CM.row + RESULT_LINE
+    } else {
+        CM.row
+    };
+    let face = button(cells)
         .width(Length::Fill)
-        .height(CM.row)
+        .height(height)
         .padding(0.0)
         .on_press(message(CommandLogMsg::RowSelected(row.seq)))
         .style(move |_: &Theme, status: button::Status| {
@@ -262,7 +271,28 @@ fn table_row<'a>(
                 border: bottom_edge(line),
                 ..button::Style::default()
             }
-        })
+        });
+    // Ctrl+click (Cmd on macOS) adds the row to the picked rows (#2692).
+    CommandPress::new(face.boxed(), message(CommandLogMsg::RowToggled(row.seq))).boxed()
+}
+
+/// The command cell, with the row's result line under it when it has one
+/// (#2692).
+fn command_with_result<'a>(row: &'a LogRow, ink: Color, muted: Color) -> Element<'a, PanelMsg> {
+    let command = command_cell(row, ink, muted);
+    let Some(said) = &row.result_line else {
+        return command;
+    };
+    Column::<Element<'a, PanelMsg>>::new()
+        .push(command)
+        .push(
+            text(UserText::new(said.clone()))
+                .size(ID_SIZE)
+                .font(mono())
+                .color(muted)
+                .wrapping(iced::widget::text::Wrapping::None)
+                .boxed(),
+        )
         .boxed()
 }
 

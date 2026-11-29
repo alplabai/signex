@@ -6,6 +6,7 @@
 
 use super::footprint_nudge_selection;
 use crate::library::editor::footprint::pad_to_sketch;
+use crate::library::editor::footprint::snap::on_grid;
 use crate::library::editor::footprint::state::FootprintEditorState;
 use crate::library::messages::FootprintEditorMsg;
 
@@ -327,12 +328,14 @@ fn active_bar_align_selection_to_grid(editor: &mut crate::app::FootprintDocument
         editor.push_history();
         editor.with_parts(|state, primitive| {
             let step = state.snap_options.grid_step_mm.max(0.001);
+            // The active grid counts from its own origin (#3284).
+            let (ox, oy) = state.grid_lattice_origin_mm();
             let mut snapshots: Vec<crate::library::editor::footprint::state::EditorPad> =
                 Vec::new();
             for idx in state.selected_pad_indices() {
                 if let Some(pad) = state.pads.get_mut(idx) {
                     let (x, y) = pad.position_mm;
-                    pad.position_mm = ((x / step).round() * step, (y / step).round() * step);
+                    pad.position_mm = (on_grid(x, ox, step), on_grid(y, oy, step));
                     snapshots.push(pad.clone());
                 }
             }
@@ -354,11 +357,12 @@ fn active_bar_move_origin_to_grid(editor: &mut crate::app::FootprintDocument) {
         editor.push_history();
         editor.with_parts(|state, primitive| {
             let step = state.snap_options.grid_step_mm.max(0.001);
+            let (ox, oy) = state.grid_lattice_origin_mm();
             let mut snapshots: Vec<crate::library::editor::footprint::state::EditorPad> =
                 Vec::with_capacity(state.pads.len());
             for pad in state.pads.iter_mut() {
                 let (x, y) = pad.position_mm;
-                pad.position_mm = ((x / step).round() * step, (y / step).round() * step);
+                pad.position_mm = (on_grid(x, ox, step), on_grid(y, oy, step));
                 snapshots.push(pad.clone());
             }
             // v0.23 — mirror every pad's new position into the

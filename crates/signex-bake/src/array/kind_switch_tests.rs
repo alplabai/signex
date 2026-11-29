@@ -16,6 +16,7 @@ fn sketch_with(kind: ArrayKind) -> (SketchData, ArrayId) {
         id: ArrayId::new(),
         kind,
         numbering: NumberingScheme::default(),
+        suppressed_pads: Default::default(),
     };
     let id = array.id;
     let sketch = SketchData {
@@ -385,11 +386,13 @@ mod linked {
             id: ArrayId::new(),
             kind: super::linear("3", "1mm", "0mm", vec![]),
             numbering: NumberingScheme::default(),
+            suppressed_pads: Default::default(),
         };
         let b = Array {
             id: ArrayId::new(),
             kind: outer,
             numbering: NumberingScheme::default(),
+            suppressed_pads: Default::default(),
         };
         let (a_id, b_id) = (a.id, b.id);
         let mut sketch = SketchData {

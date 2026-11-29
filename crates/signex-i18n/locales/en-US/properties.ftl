@@ -908,3 +908,34 @@ properties-curve-first-corner = Corner
 properties-curve-opposite-corner = Opposite corner
 properties-curve-corner-radius = Corner radius
 properties-curve-angles-note = Angles are degrees, counter-clockwise from the start to the end.
+
+# The scope table's value columns (Caner 2026-11-28, #3244): the baked pad
+# ($number is its designator) and the sketch. The words below are the
+# values; $value is a number, $top and $bottom a copper side's value each.
+properties-fp-pad-scope-pad = Pad { $number }
+properties-fp-pad-scope-sketch = Sketch
+properties-fp-pad-scope-yes = yes
+properties-fp-pad-scope-no = no
+properties-fp-pad-scope-off = off
+properties-fp-pad-scope-rule = rule
+properties-fp-pad-scope-unset = —
+properties-fp-pad-scope-mm = { $value } mm
+properties-fp-pad-scope-from-sketch = from sketch
+properties-fp-pad-scope-sides = { $top } / { $bottom }
+# The overrides of a pattern instance (mockup row 221): how many fields differ
+# from the pattern, and the buttons that give them back.
+properties-fp-pad-scope-differ =
+    { $count ->
+        [one] { $count } field differs from the pattern
+       *[other] { $count } fields differ from the pattern
+    }
+properties-fp-pad-scope-reset-all = ↺ Reset all
+properties-fp-pad-scope-reset = ↺
+# The scope switch's second choice; the first is "This pad" (mockup row 221).
+properties-fp-pad-scope-all-pads = All pads in pattern
+# The Linked pad section of a sketch entity that drives a pad (mockup row
+# 192, item D6; Caner 2026-11-28, #3244). $number is the pad's designator,
+# $instance where the pattern puts it.
+properties-fp-linked-pad-title = Linked pad
+properties-fp-linked-pad-row = Pad { $number } · { $instance }
+properties-fp-linked-pad-caption = Jump to pad shows this pad in Footprint mode.

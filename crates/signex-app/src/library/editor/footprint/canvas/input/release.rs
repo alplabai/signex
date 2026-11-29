@@ -69,7 +69,12 @@ impl FootprintCanvas<'_> {
             GlyphTarget::Pattern(array) | GlyphTarget::PatternValue(array, _) => {
                 SketchCanvasMsg::PatternMenuOpened { array, x, y }
             }
-            GlyphTarget::Instance { .. } => return None,
+            // Right-click on an instance ring suppresses it, or restores it
+            // when it is suppressed (mockup row 221); the same toggle a left
+            // click makes, one undo step.
+            GlyphTarget::Instance { array, i, j } => {
+                SketchCanvasMsg::InstanceSuppressionToggled { array, i, j }
+            }
         };
         self.cache.clear();
         Some(canvas::Action::publish(self.sketch_canvas_event(msg)).and_capture())

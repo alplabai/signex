@@ -279,6 +279,7 @@ fn failed_split_leaves_sketch_byte_identical() {
             depopulation: None,
         },
         numbering: NumberingScheme::default(),
+        suppressed_pads: Default::default(),
     });
     let plane = sketch.entities[0].plane;
     let pad_point = SketchEntityId::new();

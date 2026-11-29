@@ -534,6 +534,11 @@ cmd-set-image = Set one field of a placed image
 cmd-relink-image = Point images at another image file
 cmd-show-image-in-folder = Show an image's file in its folder
 cmd-list-image-assets = List the project's image assets
+# The Start screen project row actions (#2696).
+cmd-show-project-in-folder = Show a recent or pinned project in its folder
+cmd-copy-project-path = Copy the path of a recent or pinned project
+cmd-remove-recent-project = Remove a project from the recent list
+cmd-locate-project = Point a recent or pinned project at its moved file
 cmd-set-net-tie = Mark a placed part as a net tie
 cmd-menu-assign-net-class = Assign Net Class...
 cmd-place-component = Place component
@@ -843,6 +848,9 @@ cmd-apply-library-updates = Apply the library updates waiting for a sheet
 cmd-copy-stock-to-library = Copy a stock symbol or footprint to a library
 cmd-recover-library = Recover a library that is missing or has lost its history
 cmd-new-library = Create a library for a project
+# Mockup row 220: Pad Actions ▸ Renumber Pads…, the tool that renumbers pads by click or in one go.
+cmd-footprint-renumber-pads = Renumber the pads of the footprint being edited
+cmd-menu-footprint-renumber-pads = Renumber Pads…
 
 cmd-category-edit = Edit
 cmd-category-modify = Modify

@@ -228,7 +228,10 @@ fn footprint_column<'a>(
     if let Some(path) = path.clone() {
         buttons.push(kit::small_action(
             t!(i18n, ids::EDITORS_COMPONENT_OPEN_PRIMITIVE),
-            Some(LibraryMessage::OpenPrimitiveEditor { path }),
+            Some(LibraryMessage::OpenFootprintEditorFromRow {
+                path,
+                row: address.clone(),
+            }),
             tokens,
         ));
     }

@@ -409,6 +409,7 @@ mod tests {
                 depopulation: None,
             },
             numbering: NumberingScheme::default(),
+            suppressed_pads: Default::default(),
         };
         sketch.arrays.push(array.clone());
         (sketch, array)
@@ -489,6 +490,7 @@ mod tests {
                 depopulation: None,
             },
             numbering: NumberingScheme::default(),
+            suppressed_pads: Default::default(),
         };
         sketch.arrays.push(array.clone());
         array

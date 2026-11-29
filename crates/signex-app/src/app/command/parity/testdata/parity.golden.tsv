@@ -301,6 +301,8 @@ copy_board_3d_screenshot	bridge	Pcb(Board3d(ScreenshotCopyRequested))	gui	active
 copy_board_3d_screenshot	in_window_rewrite	document_window	gui	window	routing
 copy_board_3d_screenshot	refusal_needs	Board3dView	gui	active document,window	routing
 copy_board_3d_screenshot	headless_refusal	headless_refusal	gui	none	routing
+copy_project_path	operand_handler	run_operands: active-tab gate unless a document is named	gui	settings	handler
+copy_project_path	refusal_needs_operands	needs_operands_reason	gui	none	routing
 copy_stock_to_library	operand_handler	run_operands: active-tab gate unless a document is named	core	none	handler
 copy_stock_to_library	refusal_needs_operands	needs_operands_reason	gui	none	routing
 copy_stock_to_library	headless_missing_operand	needs `name`	core	none	routing
@@ -647,6 +649,9 @@ footprint_move_pads	headless_missing_operand	needs `document`	core	none	routing
 footprint_recompute_courtyard_outline	bridge	Input(FootprintCourtyardOutlineRequested)	core	active document	handler
 footprint_recompute_courtyard_outline	in_window_rewrite	document_window	gui	window	routing
 footprint_recompute_courtyard_outline	headless_refusal	headless_refusal	core	none	routing
+footprint_renumber_pads	bridge	Input(FootprintRenumberRequested)	gui	active document	handler
+footprint_renumber_pads	in_window_rewrite	document_window	gui	window	routing
+footprint_renumber_pads	headless_refusal	headless_refusal	gui	none	routing
 force_annotate_all_schematics	bridge	Annotate(Run(ResetAndRenumber))	core	active document,dialog answer	handler
 force_annotate_all_schematics	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,origin	handler
 force_annotate_all_schematics	in_window_rewrite	document_window	gui	window	routing
@@ -761,6 +766,8 @@ list_image_assets	query	run_query	core	origin	handler
 list_image_assets	headless_missing_operand	needs `document`	core	none	routing
 list_snippets	query	run_query	core	active document	handler
 list_templates	query	run_query	core	active document	handler
+locate_project	operand_handler	run_operands: active-tab gate unless a document is named	gui	settings	handler
+locate_project	refusal_needs_operands	needs_operands_reason	gui	none	routing
 lock_board_items	bridge	Pcb(LockRequested { locked: true })	core	active document,selection	handler
 lock_board_items	operand_handler	run_operands: named document	core	origin	handler
 lock_board_items	in_window_rewrite	document_window	gui	window	routing
@@ -1534,6 +1541,8 @@ remove_length_group	operand_handler	run_operands: named document	core	origin	han
 remove_length_group	refusal_needs	Pcb	core	active document	routing
 remove_length_group	refusal_needs_operands	needs_operands_reason	gui	none	routing
 remove_length_group	headless_missing_operand	needs `document`	core	none	routing
+remove_recent_project	operand_handler	run_operands: active-tab gate unless a document is named	gui	settings	handler
+remove_recent_project	refusal_needs_operands	needs_operands_reason	gui	none	routing
 remove_teardrops	bridge	Pcb(Tools(TeardropsRemoveRequested))	core	active document,selection	handler
 remove_teardrops	operand_handler	run_operands: named document	core	origin,settings	handler
 remove_teardrops	in_window_rewrite	document_window	gui	window	routing
@@ -1955,6 +1964,8 @@ show_layer_set	operand_handler	run_operands: named document	gui	origin,settings	
 show_layer_set	refusal_needs	Pcb	gui	active document	routing
 show_layer_set	refusal_needs_operands	needs_operands_reason	gui	none	routing
 show_layer_set	headless_missing_operand	needs `name`	gui	none	routing
+show_project_in_folder	operand_handler	run_operands: active-tab gate unless a document is named	gui	settings	handler
+show_project_in_folder	refusal_needs_operands	needs_operands_reason	gui	none	routing
 show_used_layers_only	operand_handler	run_operands: named document	gui	origin	handler
 show_used_layers_only	refusal_needs	Pcb	gui	active document	routing
 show_used_layers_only	refusal_needs_operands	needs_operands_reason	gui	none	routing

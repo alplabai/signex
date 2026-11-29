@@ -15,7 +15,9 @@ pub mod body3d_mint;
 pub mod canvas;
 pub mod context_menu;
 pub mod cutout_depth;
+pub(crate) mod custom_shape_prompt;
 pub mod filter_presets;
+pub(crate) mod grid_store;
 pub mod layers;
 pub mod layers_panel;
 pub(crate) mod legacy_silk;
@@ -28,6 +30,7 @@ pub mod pad_to_sketch;
 pub mod pads_active_bar;
 pub mod parameters_table;
 pub mod preview3d;
+pub mod renumber;
 #[cfg(test)]
 mod silk_ownership_tests;
 mod sketch_bake;
@@ -53,6 +56,8 @@ pub mod snap;
 pub mod snap_board;
 #[cfg(test)]
 mod snap_board_tests;
+#[cfg(test)]
+mod snap_grid_origin_tests;
 pub mod snap_menu;
 pub mod snap_objects;
 pub mod state;
@@ -81,6 +86,13 @@ pub use state::{BoardBackdrop, EditorMode, FpActiveBarMenu, SketchTool, ToolPend
 pub use state::{FootprintContextAction, NextPadDefaults, PadsTool, SelectionFilterKind};
 pub(crate) use updates::apply_footprint_primitive_edit;
 
+// The Renumber Pads tool (mockup row 220): what the menu, the canvas and the
+// Properties panel name.
+pub use renumber::{
+    EnumerateOrder, PinNames, PinsNote, Preview as RenumberPreview, RenumberMode, RenumberMsg,
+    RenumberSession, StartCorner,
+};
+
 // What the footprint Properties panel, the Grid Properties dialog, the pad
 // edit handlers, the board sketch host and the regression tests read, named
 // here so they do not reach into `state` or `updates` (layer ratchet,
@@ -96,14 +108,19 @@ pub use state::pad_scope::PadScope;
 pub use state::sketch_overlay::{CanvasMenu, MenuTarget, PatternField, ValueEdit, ValueTarget};
 pub use state::{
     COURTYARD_LINE_WIDTH_BUFFER, CheckLine, CheckStatus, EditorPad, FOOTPRINT_HEIGHT_BUFFER,
-    FootprintEditorState, GridDef, GridDisplay, PAD_CLEARANCE_BUFFER, PadInstance, PadLinkMsg,
-    PadLinkOffer, PadPatternKind, PadSide, PadSketchSource, PadStackTab, SILK_LINE_WIDTH_BUFFER,
-    SketchCanvasText, SketchOverlay, SnapOptions, SnappingMode, check_lines, check_lines_against,
-    pad_field, pad_field_buffer_key, sketch_pad_field_buffer_key,
+    FootprintEditorState, GridDef, GridDisplay, GridManagerView, PAD_CLEARANCE_BUFFER, PadInstance,
+    PadLinkMsg, PadLinkOffer, PadPatternKind, PadSide, PadSketchSource, PadStackTab,
+    SILK_LINE_WIDTH_BUFFER, SketchCanvasText, SketchOverlay, SnapOptions, SnappingMode,
+    check_lines, check_lines_against, pad_field, pad_field_buffer_key, sketch_pad_field_buffer_key,
 };
-pub use state::{InstanceOverrides, MoveByModal, PadAttribute, PadThermalField};
+pub use state::{
+    InstanceOverrides, LinkedPad, MoveByModal, PadAttribute, PadThermalField, ScopeMargin,
+    ScopeNumber, ScopeValue, ScopeValues,
+};
+pub(crate) use updates::hold_custom_shape_change;
 pub(crate) use updates::hold_patterned_pad_edit;
 pub(crate) use updates::pattern_kind_picked;
+pub(crate) use updates::reset_overrides;
 
 // What `footprint_move_pads` and `footprint_align_pads` (#3013) name.
 pub use state::AlignOp;

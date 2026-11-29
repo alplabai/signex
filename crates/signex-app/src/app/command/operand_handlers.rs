@@ -48,6 +48,7 @@ use super::selection_operands as selection;
 use super::sheet_swap_operands as sheet_swap;
 use super::sheet_sync_operands as sheet_sync;
 use super::smart_paste_operands as smart_paste;
+use super::start_project_operands as start_rows;
 use super::symbol_pin_operands as symbol_pins;
 use super::symbol_shape_operands as symbol_shape;
 use super::thermal_operands as thermal;
@@ -365,6 +366,11 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
     ("copy_stock_to_library", lib_dialog::copy_stock_to_library),
     ("recover_library", lib_recovery::recover_library),
     ("new_library", lib_dialog::new_library),
+    // #2696: the Start screen project row actions (mockup row 3).
+    ("show_project_in_folder", start_rows::show_project_in_folder),
+    ("copy_project_path", start_rows::copy_project_path),
+    ("remove_recent_project", start_rows::remove_recent_project),
+    ("locate_project", start_rows::locate_project),
     ("set_selection_filters", filter::set_selection_filters),
     (
         "apply_selection_filter_preset",
