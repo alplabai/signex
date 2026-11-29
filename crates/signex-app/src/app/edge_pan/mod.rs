@@ -84,8 +84,8 @@ impl Signex {
             EdgePanSurface::Footprint => {
                 // Its camera lives in the canvas widget, which takes the pan.
                 if let Some(editor) = self.active_footprint_editor() {
-                    editor.state.edge_pan.owe_pan(dx, dy);
-                    editor.canvas_cache.clear();
+                    editor.gui.state.edge_pan.owe_pan(dx, dy);
+                    editor.gui.canvas_cache.clear();
                 }
                 Task::none()
             }
@@ -124,10 +124,10 @@ impl Signex {
         self.interaction_state.pcb_canvas.edge_pan.forget_pointer();
         self.interaction_state.symbol_edge_pan.forget_pointer();
         for editor in self.document_state.footprint_editors.values() {
-            editor.state.edge_pan.forget_pointer();
+            editor.gui.state.edge_pan.forget_pointer();
         }
         if let Some(editor) = self.board_sketch_editor() {
-            editor.state.edge_pan.forget_pointer();
+            editor.gui.state.edge_pan.forget_pointer();
         }
     }
 
@@ -162,7 +162,9 @@ impl Signex {
             EdgePanSurface::Symbol => self
                 .active_symbol_document()
                 .map(|_| &self.interaction_state.symbol_edge_pan),
-            EdgePanSurface::Footprint => self.active_footprint_editor().map(|e| &e.state.edge_pan),
+            EdgePanSurface::Footprint => self
+                .active_footprint_editor()
+                .map(|e| &e.gui.state.edge_pan),
         }
     }
 
@@ -186,7 +188,7 @@ impl Signex {
                 .is_some_and(SymbolDocument::edge_pan_armed),
             EdgePanSurface::Footprint => self
                 .active_footprint_editor()
-                .is_some_and(|editor| editor.state.edge_pan_armed()),
+                .is_some_and(|editor| editor.gui.state.edge_pan_armed()),
         }
     }
 

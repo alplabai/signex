@@ -95,11 +95,11 @@ impl Signex {
             return true;
         };
         if let Some(editor) = self.active_footprint_editor_mut() {
-            let defaults = &mut editor.state.next_pad_defaults;
+            let defaults = &mut editor.gui.state.next_pad_defaults;
             let size = (defaults.size_x_mm, defaults.size_y_mm);
             if let Some(shape) = with_delta(&defaults.shape, size, axis, parsed) {
                 defaults.shape = shape;
-                editor.canvas_cache.clear();
+                editor.gui.canvas_cache.clear();
             }
         }
         self.refresh_panel_ctx();

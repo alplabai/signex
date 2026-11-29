@@ -90,7 +90,7 @@ impl Signex {
         };
         // The bake preview is the Properties Bake panel (mockup row 179), not
         // a card over the canvas; this bar's Bake preview button closes it.
-        let exit = &session.editor.state.sketch_exit;
+        let exit = &session.editor.gui.state.sketch_exit;
         let mut layers = column![].spacing(SP.m);
         if let Some(toast) = session.toast.as_ref() {
             layers = layers.push(toast::refusal_toast(toast, tokens, i18n));

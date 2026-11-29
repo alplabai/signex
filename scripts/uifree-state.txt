@@ -35,6 +35,9 @@ struct crates/signex-app/src/app/symbol_draft.rs SymbolDraft
 # The container stays scanned so a core field added to it later is counted (#2326).
 struct crates/signex-app/src/app/documents.rs SymbolDocument
 struct crates/signex-app/src/app/symbol_history.rs SymbolHistorySnapshot
+# The footprint draft is split the same way (#2326, slice 4a): its GUI half,
+# FootprintEditorView, is not scanned; the container stays scanned.
+struct crates/signex-app/src/app/footprint_draft.rs FootprintDraft
 struct crates/signex-app/src/app/documents.rs FootprintDocument
 struct crates/signex-app/src/app/documents.rs FootprintHistorySnapshot
 # The component row draft (slice 4a, R1/R2b/R2c): the core half of a

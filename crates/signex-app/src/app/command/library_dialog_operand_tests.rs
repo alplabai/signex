@@ -211,7 +211,7 @@ fn copy_left(app: &Signex, target: &Path) -> (bool, bool, usize, Vec<Option<uuid
         .footprint_editors
         .iter()
         .filter(|(path, _)| path.starts_with(target.parent().expect("a folder")))
-        .map(|(_, editor)| editor.file.copied_from)
+        .map(|(_, editor)| editor.draft.file.copied_from)
         .collect();
     (
         app.library.stock_copy.is_none(),

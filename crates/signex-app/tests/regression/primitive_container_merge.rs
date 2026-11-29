@@ -165,7 +165,7 @@ fn two_windows_saving_different_footprints_of_one_container_keep_both_edits() {
 
     for (app, index, text) in [(&mut first, 0, "first"), (&mut second, 1, "second")] {
         let editor = app.document_state.footprint_editors.get_mut(&path).unwrap();
-        editor.file.footprints[index].description = text.into();
+        editor.draft.file.footprints[index].description = text.into();
         editor.mark_dirty();
     }
     save(&mut first);

@@ -19,7 +19,7 @@ fn editor() -> FootprintDocument {
     let file = FootprintFile::from_footprint(Footprint::empty("Fp"));
     let mut editor = FootprintDocument::new(PathBuf::from("Lib.snxfpt"), file);
     for x in [0.0, 2.0] {
-        editor.state.add_pad_at(x, 0.0);
+        editor.gui.state.add_pad_at(x, 0.0);
     }
     editor.set_dirty(false);
     editor
@@ -55,23 +55,23 @@ type ViewPrefs = (
 );
 
 fn touch_the_view(editor: &mut FootprintDocument) -> ViewPrefs {
-    editor.state.view_px_per_mm = 55.0;
-    editor.state.view_offset_px = [12.0, -3.0];
-    editor.zoom_step = 1.7;
-    editor.trackpad_pan = true;
-    editor.wheel_mode = crate::canvas::WheelMode::Scroll;
-    editor.panel_selected_idx = Some(0);
+    editor.gui.state.view_px_per_mm = 55.0;
+    editor.gui.state.view_offset_px = [12.0, -3.0];
+    editor.gui.zoom_step = 1.7;
+    editor.gui.trackpad_pan = true;
+    editor.gui.wheel_mode = crate::canvas::WheelMode::Scroll;
+    editor.gui.panel_selected_idx = Some(0);
     view_prefs(editor)
 }
 
 fn view_prefs(editor: &FootprintDocument) -> ViewPrefs {
     (
-        editor.state.view_px_per_mm,
-        editor.state.view_offset_px,
-        editor.zoom_step,
-        editor.trackpad_pan,
-        editor.wheel_mode,
-        editor.panel_selected_idx,
+        editor.gui.state.view_px_per_mm,
+        editor.gui.state.view_offset_px,
+        editor.gui.zoom_step,
+        editor.gui.trackpad_pan,
+        editor.gui.wheel_mode,
+        editor.gui.panel_selected_idx,
     )
 }
 
@@ -113,64 +113,76 @@ fn undo_to_the_saved_state_reads_clean_and_redo_past_it_dirty() {
 fn undo_and_redo_give_back_the_selection_and_leave_the_view() {
     let mut editor = editor();
     let view = touch_the_view(&mut editor);
-    editor.state.selected_pad = Some(1);
+    editor.gui.state.selected_pad = Some(1);
     rename(&mut editor, "A");
-    editor.state.selected_pad = Some(0);
+    editor.gui.state.selected_pad = Some(0);
 
     assert!(editor.undo());
     assert_eq!(editor.primitive().name, "Fp", "the content stepped back");
-    assert_eq!(editor.state.selected_pad, Some(1), "selected at the edit");
+    assert_eq!(
+        editor.gui.state.selected_pad,
+        Some(1),
+        "selected at the edit"
+    );
     assert_eq!(view_prefs(&editor), view, "the view survives Undo");
 
     assert!(editor.redo());
     assert_eq!(editor.primitive().name, "A");
-    assert_eq!(editor.state.selected_pad, Some(0), "selected at the Undo");
+    assert_eq!(
+        editor.gui.state.selected_pad,
+        Some(0),
+        "selected at the Undo"
+    );
     assert_eq!(view_prefs(&editor), view, "the view survives Redo");
 }
 
 #[test]
 fn history_steps_leave_the_save_generation() {
     let mut editor = editor();
-    editor.save_generation = 7;
+    editor.draft.save_generation = 7;
     rename(&mut editor, "A");
 
     assert!(editor.undo());
     assert!(editor.redo());
-    assert_eq!(editor.save_generation, 7, "only a save stamps it");
+    assert_eq!(editor.draft.save_generation, 7, "only a save stamps it");
 }
 
 #[test]
 fn rows_still_owed_keep_an_undone_draft_dirty() {
     let mut editor = editor();
-    editor.cascade_owed.push(uuid::Uuid::now_v7());
+    editor.draft.cascade_owed.push(uuid::Uuid::now_v7());
     rename(&mut editor, "A");
 
     assert!(editor.undo());
     assert!(editor.is_dirty(), "the owed rows still need a save");
-    assert_eq!(editor.cascade_owed.len(), 1, "a step does not pay them");
+    assert_eq!(
+        editor.draft.cascade_owed.len(),
+        1,
+        "a step does not pay them"
+    );
 }
 
 #[test]
 fn switching_the_active_footprint_is_not_an_undo_step_and_keeps_the_draft_and_view() {
     let mut editor = editor();
-    editor.file.footprints.push(Footprint::empty("Other"));
+    editor.draft.file.footprints.push(Footprint::empty("Other"));
     rename(&mut editor, "A");
     let view = touch_the_view(&mut editor);
-    let steps = editor.history.undo_len();
+    let steps = editor.draft.history.undo_len();
 
     apply_footprint_primitive_edit(&mut editor, FootprintEditorMsg::SelectActiveIdx(1));
 
-    assert_eq!(editor.active_idx, 1);
+    assert_eq!(editor.draft.active_idx, 1);
     assert_eq!(editor.primitive().name, "Other");
-    assert_eq!(editor.history.undo_len(), steps, "no undo step");
+    assert_eq!(editor.draft.history.undo_len(), steps, "no undo step");
     assert!(editor.is_dirty(), "the edit of the first one is kept");
     let fresh = self::editor();
     let (_, _, zoom_step, trackpad_pan, wheel_mode, panel) = view;
     assert_eq!(
         view_prefs(&editor),
         (
-            fresh.state.view_px_per_mm,
-            fresh.state.view_offset_px,
+            fresh.gui.state.view_px_per_mm,
+            fresh.gui.state.view_offset_px,
             zoom_step,
             trackpad_pan,
             wheel_mode,
@@ -179,7 +191,7 @@ fn switching_the_active_footprint_is_not_an_undo_step_and_keeps_the_draft_and_vi
         "a switch resets the camera for the refit and keeps the input and the panel row"
     );
     assert_eq!(
-        editor.state.pads.len(),
+        editor.gui.state.pads.len(),
         0,
         "the pad list is the new footprint's"
     );
@@ -188,16 +200,20 @@ fn switching_the_active_footprint_is_not_an_undo_step_and_keeps_the_draft_and_vi
 #[test]
 fn typing_in_a_field_after_switching_away_and_back_opens_a_new_step() {
     let mut editor = editor();
-    editor.file.footprints.push(Footprint::empty("Other"));
+    editor.draft.file.footprints.push(Footprint::empty("Other"));
     type_name(&mut editor, "A");
     type_name(&mut editor, "AB");
-    assert_eq!(editor.history.undo_len(), 1, "one coalesced step");
+    assert_eq!(editor.draft.history.undo_len(), 1, "one coalesced step");
 
     apply_footprint_primitive_edit(&mut editor, FootprintEditorMsg::SelectActiveIdx(1));
     apply_footprint_primitive_edit(&mut editor, FootprintEditorMsg::SelectActiveIdx(0));
     type_name(&mut editor, "ABC");
 
-    assert_eq!(editor.history.undo_len(), 2, "the switch ended the run");
+    assert_eq!(
+        editor.draft.history.undo_len(),
+        2,
+        "the switch ended the run"
+    );
     assert!(editor.undo());
     assert_eq!(editor.primitive().name, "AB");
 }

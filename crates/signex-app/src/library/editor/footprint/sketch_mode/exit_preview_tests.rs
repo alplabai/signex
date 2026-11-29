@@ -65,15 +65,15 @@ fn solved_editor(sketch: SketchData, board: bool) -> FootprintDocument {
     let mut editor =
         FootprintDocument::new(PathBuf::from("t.snxpcb"), FootprintFile::from_footprint(fp));
     if board {
-        editor.state.board_backdrop = Some(Arc::new(BoardBackdrop::default()));
+        editor.gui.state.board_backdrop = Some(Arc::new(BoardBackdrop::default()));
     }
-    editor.state.last_solve = Some(solve);
+    editor.gui.state.last_solve = Some(solve);
     editor
 }
 
 fn lines_of(editor: &FootprintDocument) -> Vec<CheckLine> {
     let sketch = editor.primitive().sketch.as_ref();
-    check_lines(editor.state.board_checks(sketch).as_ref())
+    check_lines(editor.gui.state.board_checks(sketch).as_ref())
 }
 
 /// Rendered in en-US, without Fluent's isolation marks.
@@ -90,6 +90,7 @@ fn a_board_editor_checks_its_outline_and_a_footprint_editor_does_not() {
     let (sketch, _) = outline_sketch(&BOARD);
     let board = solved_editor(sketch.clone(), true);
     let checks = board
+        .gui
         .state
         .board_checks(board.primitive().sketch.as_ref())
         .expect("a board with a solve has checks");
@@ -98,6 +99,7 @@ fn a_board_editor_checks_its_outline_and_a_footprint_editor_does_not() {
     let footprint = solved_editor(sketch, false);
     assert_eq!(
         footprint
+            .gui
             .state
             .board_checks(footprint.primitive().sketch.as_ref()),
         None,
@@ -185,9 +187,10 @@ fn an_open_outline_line_names_the_gap_and_the_later_checks_wait() {
 fn without_a_solve_there_are_no_checks_and_one_line_says_so() {
     let (sketch, _) = outline_sketch(&BOARD);
     let mut editor = solved_editor(sketch, true);
-    editor.state.last_solve = None;
+    editor.gui.state.last_solve = None;
     assert_eq!(
         editor
+            .gui
             .state
             .board_checks(editor.primitive().sketch.as_ref()),
         None
@@ -206,8 +209,8 @@ fn a_footprint_preview_keeps_no_board_result() {
     let mut editor = FootprintDocument::new(PathBuf::from("t.snxfpt"), file);
     apply_footprint_primitive_edit(&mut editor, M::SetMode(EditorMode::Sketch));
     apply_footprint_primitive_edit(&mut editor, M::SketchBakePreviewToggled);
-    assert!(editor.state.sketch_exit.preview);
-    assert!(editor.state.sketch_exit.board_result.is_none());
+    assert!(editor.gui.state.sketch_exit.preview);
+    assert!(editor.gui.state.sketch_exit.board_result.is_none());
 }
 
 /// mockup row 179d: with the project's router tool, a sharp inside corner fails and
@@ -224,7 +227,7 @@ fn with_a_router_tool_a_sharp_inside_corner_fails_and_names_its_point() {
     ];
     let (sketch, _) = outline_sketch(&l_board);
     let mut editor = solved_editor(sketch, true);
-    editor.state.sketch_exit.router_tool_diameter = Some(2.0);
+    editor.gui.state.sketch_exit.router_tool_diameter = Some(2.0);
     let lines = lines_of(&editor);
     let failed: Vec<&CheckLine> = lines
         .iter()
@@ -239,7 +242,7 @@ fn with_a_router_tool_a_sharp_inside_corner_fails_and_names_its_point() {
 
     let (sketch, _) = outline_sketch(&BOARD);
     let mut editor = solved_editor(sketch, true);
-    editor.state.sketch_exit.router_tool_diameter = Some(2.0);
+    editor.gui.state.sketch_exit.router_tool_diameter = Some(2.0);
     let lines = lines_of(&editor);
     assert_eq!(
         english(&lines[3]),
@@ -295,7 +298,10 @@ fn a_footprint_with_an_open_profile_offers_close_gap() {
     }
     let closed = solved_editor(sketch.clone(), false);
     assert_eq!(
-        closed.state.gap_offer(closed.primitive().sketch.as_ref()),
+        closed
+            .gui
+            .state
+            .gap_offer(closed.primitive().sketch.as_ref()),
         None
     );
 
@@ -317,6 +323,7 @@ fn a_footprint_with_an_open_profile_offers_close_gap() {
     left.kind = EntityKind::Line { start, end: short };
     let open = solved_editor(sketch, false);
     let offer = open
+        .gui
         .state
         .gap_offer(open.primitive().sketch.as_ref())
         .expect("an open courtyard offers Close gap");
@@ -367,7 +374,7 @@ fn board_with_slot(width: f64) -> (SketchData, SketchEntityId) {
 fn the_session_min_slot_checks_each_slot_and_a_narrow_one_names_its_place() {
     let (sketch, seed) = board_with_slot(0.6);
     let mut editor = solved_editor(sketch, true);
-    editor.state.sketch_exit.min_slot = Some(0.8);
+    editor.gui.state.sketch_exit.min_slot = Some(0.8);
     let lines = lines_of(&editor);
     let failed: Vec<&CheckLine> = lines
         .iter()
@@ -379,7 +386,7 @@ fn the_session_min_slot_checks_each_slot_and_a_narrow_one_names_its_place() {
 
     let (sketch, _) = board_with_slot(0.8);
     let mut editor = solved_editor(sketch, true);
-    editor.state.sketch_exit.min_slot = Some(0.8);
+    editor.gui.state.sketch_exit.min_slot = Some(0.8);
     let lines = lines_of(&editor);
     assert_eq!(lines[4].status, CheckStatus::Passed, "{lines:#?}");
     assert_eq!(english(&lines[4]), "Slots: none narrower than the min slot");

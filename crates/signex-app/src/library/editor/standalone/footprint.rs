@@ -95,7 +95,7 @@ pub fn view_footprint<'a>(
         .width(Length::Fill)
         .height(Length::Fill)
         .push(canvas_area);
-    let body = match editor.state.mode {
+    let body = match editor.gui.state.mode {
         // The sketch mode bar: Bake preview · Discard changes · Bake (#2518).
         EditorMode::Sketch => stack
             .push(super::dof_chip::zoom_pill_overlay(editor, tokens))
@@ -138,7 +138,7 @@ pub fn view_footprint<'a>(
     };
     // The open parameters table docks under the canvas, its mode bar and
     // overlays (Caner 2026-11-28, #3244).
-    let body = match editor.state.mode {
+    let body = match editor.gui.state.mode {
         EditorMode::Sketch => {
             use crate::library::editor::footprint::parameters_table::view;
             view::dock_under(body, view::panel(editor, tokens, i18n))
@@ -174,7 +174,7 @@ fn view_footprint_layers_strip<'a>(
     let muted = theme_ext::text_secondary(tokens);
     let border = theme_ext::border_color(tokens);
 
-    let layers = editor.state.layer_visibility;
+    let layers = editor.gui.state.layer_visibility;
 
     let mut row_widget = row![
         text(signex_i18n::t!(i18n, signex_i18n::ids::PANELS_KIND_LAYERS))
@@ -314,7 +314,7 @@ fn view_footprint_top_strip<'a>(
             .boxed()
         };
 
-    let mode = editor.state.mode;
+    let mode = editor.gui.state.mode;
     let mode_segments = row![
         text(raw("Mode")).size(TS.body).color(muted),
         Space::new().width(SP.m),
@@ -358,7 +358,7 @@ fn view_footprint_top_strip<'a>(
     });
 
     let auto_fit_path = editor.path.clone();
-    let auto_fit_on = editor.state.auto_fit_courtyard;
+    let auto_fit_on = editor.gui.state.auto_fit_courtyard;
     let auto_fit_label = if auto_fit_on {
         "Auto-fit Courtyard \u{2713}"
     } else {
@@ -384,7 +384,7 @@ fn view_footprint_top_strip<'a>(
         });
 
     // A copy of a stock footprint can be made again from the editor (#813).
-    let copy_again: Element<'a, LibraryMessage> = if editor.file.copied_from.is_some() {
+    let copy_again: Element<'a, LibraryMessage> = if editor.draft.file.copied_from.is_some() {
         crate::library::modal_chrome::secondary_btn(
             t!(i18n, ids::EDITORS_SYMBOL_COPY_AGAIN),
             LibraryMessage::StockCopy(
@@ -512,8 +512,8 @@ fn view_footprint_toolbar<'a>(
     let border = theme_ext::border_color(tokens);
     let muted = theme_ext::text_secondary(tokens);
 
-    let layers = editor.state.layer_visibility;
-    let auto_fit_on = editor.state.auto_fit_courtyard;
+    let layers = editor.gui.state.layer_visibility;
+    let auto_fit_on = editor.gui.state.auto_fit_courtyard;
 
     let mut row_widget = row![text(raw("Layers:")).size(TS.body).color(muted)]
         .spacing(SP.m)
@@ -658,7 +658,7 @@ fn view_footprint_toolbar<'a>(
                 ..iced::widget::button::Style::default()
             })
     };
-    let mode = editor.state.mode;
+    let mode = editor.gui.state.mode;
     let mode_row = row![
         text(raw("Mode:")).size(TS.body).color(muted),
         mode_pill(
@@ -724,19 +724,19 @@ pub(super) fn view_footprint_canvas<'a>(
         signex_library::RowId::from_uuid(uuid::Uuid::nil()),
     );
     let prog = FootprintCanvas {
-        state: &editor.state,
+        state: &editor.gui.state,
         address,
         bg_color: bg,
         grid_color: grid,
-        cache: &editor.canvas_cache,
+        cache: &editor.gui.canvas_cache,
         sketch: editor.primitive().sketch.as_ref(),
         silk_f: editor.primitive().silk_f.as_slice(),
         silk_b: editor.primitive().silk_b.as_slice(),
         generated_silk: editor.primitive().generated.silk.as_slice(),
         layer_graphics: editor.primitive().layer_graphics.as_slice(),
-        zoom_step: editor.zoom_step,
-        trackpad_pan: editor.trackpad_pan,
-        wheel_mode: editor.wheel_mode,
+        zoom_step: editor.gui.zoom_step,
+        trackpad_pan: editor.gui.trackpad_pan,
+        wheel_mode: editor.gui.wheel_mode,
         // The Mirror ghost draws what the card's OK writes (mockup row 191).
         mirror_card: shown_mirror_card(editor, mirror_card),
         body_3d: Some(BodyBox::of(editor.primitive())),

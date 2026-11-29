@@ -516,7 +516,7 @@ impl Signex {
                     .insert(path.clone(), state);
                 self.set_reloaded_dirty(&path, dirty);
                 if let Some(editor) = self.document_state.footprint_editors.get_mut(&path) {
-                    editor.canvas_cache.clear();
+                    editor.gui.canvas_cache.clear();
                 }
                 if commit {
                     self.commit_restore(&path, restored_bytes);

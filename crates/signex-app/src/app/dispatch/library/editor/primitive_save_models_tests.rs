@@ -32,7 +32,7 @@ fn a_footprint_save_embeds_a_step_folder_model_and_keeps_the_file() {
     std::fs::write(&path, file.to_toml_string().unwrap()).unwrap();
 
     let mut editor = FootprintDocument::new(path.clone(), file);
-    editor.file.footprints[0].description = "edited".into();
+    editor.draft.file.footprints[0].description = "edited".into();
     editor.mark_dirty();
     app.document_state
         .footprint_editors
@@ -84,7 +84,7 @@ fn app_editing(root: &std::path::Path, path: &std::path::Path) -> crate::app::Si
     let mut app = app_workspace(&root.to_string_lossy(), &[]);
     let file = FootprintFile::from_bytes(&std::fs::read(path).unwrap()).unwrap();
     let mut editor = FootprintDocument::new(path.to_path_buf(), file);
-    editor.file.footprints[0].description = "edited".into();
+    editor.draft.file.footprints[0].description = "edited".into();
     editor.mark_dirty();
     app.document_state
         .footprint_editors
@@ -129,6 +129,7 @@ fn a_save_as_after_a_migrating_save_keeps_the_model() {
     let hash = step_model_hash(&step);
     assert!(
         app.document_state.footprint_editors[&origin]
+            .draft
             .file
             .models
             .get(&hash)
@@ -142,7 +143,7 @@ fn a_save_as_after_a_migrating_save_keeps_the_model() {
         .footprint_editors
         .remove(&origin)
         .unwrap();
-    editor.file.footprints[0].description = "again".into();
+    editor.draft.file.footprints[0].description = "again".into();
     editor.mark_dirty();
     app.document_state
         .footprint_editors
@@ -195,7 +196,7 @@ fn undo_past_a_migrating_save_keeps_the_model() {
             .get_mut(&origin)
             .unwrap();
         editor.push_history();
-        editor.file.footprints[0].description = "before undo".into();
+        editor.draft.file.footprints[0].description = "before undo".into();
         editor.mark_dirty();
     }
     app.save_primitive_tab_blocking(&origin).expect("save");
@@ -206,7 +207,7 @@ fn undo_past_a_migrating_save_keeps_the_model() {
         .unwrap();
     assert!(editor.undo(), "an undo step past the save");
     assert!(
-        editor.file.models.get(&hash).is_some(),
+        editor.draft.file.models.get(&hash).is_some(),
         "undo keeps the model"
     );
     editor.mark_dirty();

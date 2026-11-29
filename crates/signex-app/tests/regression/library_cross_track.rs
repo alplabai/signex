@@ -97,7 +97,7 @@ fn editor_state_proj(app: &Signex, path: &std::path::Path) -> EditorStateProj {
     let primitive = editor.primitive();
     let sketch = primitive.sketch.as_ref();
     EditorStateProj {
-        pads: editor.state.pads.len(),
+        pads: editor.gui.state.pads.len(),
         entities: sketch.map(|s| s.entities.len()).unwrap_or(0),
         constraints: sketch.map(|s| s.constraints.len()).unwrap_or(0),
         parameters: sketch.map(|s| s.parameters.0.len()).unwrap_or(0),
@@ -119,9 +119,9 @@ fn set_pad_defaults(
         .footprint_editors
         .get_mut(path)
         .expect("editor present");
-    editor.state.next_pad_defaults.shape = shape;
-    editor.state.next_pad_defaults.size_x_mm = size_mm.0;
-    editor.state.next_pad_defaults.size_y_mm = size_mm.1;
+    editor.gui.state.next_pad_defaults.shape = shape;
+    editor.gui.state.next_pad_defaults.size_x_mm = size_mm.0;
+    editor.gui.state.next_pad_defaults.size_y_mm = size_mm.1;
 }
 
 // ─────────────────────────────────────────────────────────────────
@@ -252,10 +252,10 @@ fn ctrl_z_during_tangent_arc_undoes_last_segment() {
 
     let file = FootprintFile::from_footprint(fp);
     let mut editor = FootprintDocument::new(path.clone(), file);
-    editor.state.active_tool = SketchTool::TangentArc;
+    editor.gui.state.active_tool = SketchTool::TangentArc;
     // Click 1 already happened — pre-stash `first = b_id` so the
     // next click is click 2 (the gesture's commit).
-    editor.state.tool_pending = ToolPending::TangentArcFirst { first: b_id };
+    editor.gui.state.tool_pending = ToolPending::TangentArcFirst { first: b_id };
 
     let (mut app, _initial_task) = Signex::new();
     app.document_state
@@ -302,7 +302,7 @@ fn ctrl_z_during_tangent_arc_undoes_last_segment() {
     // Sanity — the Arc + tangent constraint exist before undo.
     {
         let editor = app.document_state.footprint_editors.get(&path).unwrap();
-        let sketch = editor.file.footprints[0].sketch.as_ref().unwrap();
+        let sketch = editor.draft.file.footprints[0].sketch.as_ref().unwrap();
         let arc_count = sketch
             .entities
             .iter()
@@ -330,7 +330,7 @@ fn ctrl_z_during_tangent_arc_undoes_last_segment() {
 
     // The seed Line + its endpoints are still there.
     let editor = app.document_state.footprint_editors.get(&path).unwrap();
-    let sketch = editor.file.footprints[0].sketch.as_ref().unwrap();
+    let sketch = editor.draft.file.footprints[0].sketch.as_ref().unwrap();
     assert!(
         sketch.entities.iter().any(|e| e.id == line_id),
         "seed Line survives the Undo"
@@ -382,8 +382,8 @@ fn placement_input_does_not_corrupt_history_on_undo() {
             .footprint_editors
             .get_mut(&path)
             .expect("editor present");
-        editor.state.mode = EditorMode::Sketch;
-        editor.state.active_tool = SketchTool::Line;
+        editor.gui.state.mode = EditorMode::Sketch;
+        editor.gui.state.active_tool = SketchTool::Line;
     }
 
     // Snapshot before any clicks. The placeholder Point is in the
@@ -411,7 +411,7 @@ fn placement_input_does_not_corrupt_history_on_undo() {
             .footprint_editors
             .get_mut(&path)
             .expect("editor present");
-        editor.state.placement_input = Some(PlacementInput {
+        editor.gui.state.placement_input = Some(PlacementInput {
             buffer: "5".into(),
             kind: PlacementInputKind::LineLength,
         });
@@ -432,7 +432,7 @@ fn placement_input_does_not_corrupt_history_on_undo() {
     // Sanity — line minted, placement_input cleared by the dispatcher.
     {
         let editor = app.document_state.footprint_editors.get(&path).unwrap();
-        let sketch = editor.file.footprints[0].sketch.as_ref().unwrap();
+        let sketch = editor.draft.file.footprints[0].sketch.as_ref().unwrap();
         let line_count = sketch
             .entities
             .iter()
@@ -440,9 +440,9 @@ fn placement_input_does_not_corrupt_history_on_undo() {
             .count();
         assert_eq!(line_count, 1, "second click minted exactly one Line");
         assert!(
-            editor.state.placement_input.is_none(),
+            editor.gui.state.placement_input.is_none(),
             "placement_input cleared after consuming click; got {:?}",
-            editor.state.placement_input
+            editor.gui.state.placement_input
         );
     }
 
@@ -452,7 +452,7 @@ fn placement_input_does_not_corrupt_history_on_undo() {
     // transient buffer doesn't leak across undo boundaries.
     let _ = app.update(Message::Edit(EditMsg::Undo));
     let editor = app.document_state.footprint_editors.get(&path).unwrap();
-    let sketch = editor.file.footprints[0].sketch.as_ref().unwrap();
+    let sketch = editor.draft.file.footprints[0].sketch.as_ref().unwrap();
     let line_count = sketch
         .entities
         .iter()
@@ -460,10 +460,10 @@ fn placement_input_does_not_corrupt_history_on_undo() {
         .count();
     assert_eq!(line_count, 0, "Line is gone after Undo");
     assert!(
-        editor.state.placement_input.is_none(),
+        editor.gui.state.placement_input.is_none(),
         "placement_input must NOT be restored to Some(\"5\") by Undo; \
          the buffer is transient UI state, not snapshotted. Got: {:?}",
-        editor.state.placement_input
+        editor.gui.state.placement_input
     );
 
     // A second undo rolls back the first click as well, restoring
@@ -507,8 +507,8 @@ fn place_round_rect_then_select_arc_unlink_then_undo_restores_link() {
 
     let file = FootprintFile::from_footprint(fp);
     let mut editor = FootprintDocument::new(path.clone(), file);
-    editor.state.pads = vec![pad];
-    editor.state.selected_pad = Some(0);
+    editor.gui.state.pads = vec![pad];
+    editor.gui.state.selected_pad = Some(0);
 
     let (mut app, _initial_task) = Signex::new();
     app.document_state
@@ -526,7 +526,7 @@ fn place_round_rect_then_select_arc_unlink_then_undo_restores_link() {
     // per-corner override.
     let pre = {
         let editor = app.document_state.footprint_editors.get(&path).unwrap();
-        let pad = &editor.state.pads[0];
+        let pad = &editor.gui.state.pads[0];
         assert!(
             pad.shape_params.contains_key("corner_r"),
             "shared corner_r minted at pad-add time"
@@ -549,7 +549,7 @@ fn place_round_rect_then_select_arc_unlink_then_undo_restores_link() {
     // Post-unlink: per-corner key + per-corner parameter both present.
     {
         let editor = app.document_state.footprint_editors.get(&path).unwrap();
-        let pad = &editor.state.pads[0];
+        let pad = &editor.gui.state.pads[0];
         assert!(
             pad.shape_params.contains_key("corner_r"),
             "shared corner_r still bound after unlink"
@@ -571,7 +571,7 @@ fn place_round_rect_then_select_arc_unlink_then_undo_restores_link() {
     let _ = app.update(Message::Edit(EditMsg::Undo));
 
     let editor = app.document_state.footprint_editors.get(&path).unwrap();
-    let pad = &editor.state.pads[0];
+    let pad = &editor.gui.state.pads[0];
     assert!(
         pad.shape_params.contains_key("corner_r"),
         "shared corner_r survives the Undo"
@@ -633,8 +633,8 @@ fn editing_corner_r_via_properties_updates_all_4_arcs() {
 
     let file = FootprintFile::from_footprint(fp);
     let mut editor = FootprintDocument::new(path.clone(), file);
-    editor.state.pads = vec![pad];
-    editor.state.selected_pad = Some(0);
+    editor.gui.state.pads = vec![pad];
+    editor.gui.state.selected_pad = Some(0);
 
     let (mut app, _initial_task) = Signex::new();
     app.document_state
@@ -664,7 +664,7 @@ fn editing_corner_r_via_properties_updates_all_4_arcs() {
         .footprint_editors
         .get(&path)
         .expect("editor still registered");
-    let sketch = editor.file.footprints[0]
+    let sketch = editor.draft.file.footprints[0]
         .sketch
         .as_ref()
         .expect("sketch present");
@@ -705,7 +705,7 @@ fn editing_corner_r_via_properties_updates_all_4_arcs() {
     // `corner_radius_pct = corner_r / min(W, H) * 100` from the new
     // resolved value. With min(W, H) = 1mm and corner_r = 0.5mm, pct
     // = 50.0 (clamped at the upper bound of the valid range).
-    let pct = editor.state.pads[0]
+    let pct = editor.gui.state.pads[0]
         .stack
         .corner_radius_pct
         .expect("corner_radius_pct populated by reverse mirror");
@@ -716,9 +716,9 @@ fn editing_corner_r_via_properties_updates_all_4_arcs() {
 
     // Solve completed without warnings.
     assert!(
-        editor.state.solve_warnings.is_empty(),
+        editor.gui.state.solve_warnings.is_empty(),
         "solve cleared cleanly; got {:?}",
-        editor.state.solve_warnings
+        editor.gui.state.solve_warnings
     );
 }
 
@@ -771,8 +771,8 @@ fn unlink_one_corner_only_that_arc_reads_per_corner_param() {
 
     let file = FootprintFile::from_footprint(fp);
     let mut editor = FootprintDocument::new(path.clone(), file);
-    editor.state.pads = vec![pad];
-    editor.state.selected_pad = Some(0);
+    editor.gui.state.pads = vec![pad];
+    editor.gui.state.selected_pad = Some(0);
 
     let (mut app, _initial_task) = Signex::new();
     app.document_state
@@ -799,7 +799,7 @@ fn unlink_one_corner_only_that_arc_reads_per_corner_param() {
     // mint must not collide with the shared one).
     let per_corner_param_name = {
         let editor = app.document_state.footprint_editors.get(&path).unwrap();
-        let pad = &editor.state.pads[0];
+        let pad = &editor.gui.state.pads[0];
         assert!(
             pad.shape_params.contains_key("corner_r"),
             "shared corner_r binding intact"
@@ -821,7 +821,7 @@ fn unlink_one_corner_only_that_arc_reads_per_corner_param() {
     // shared expression as the per-corner initial value).
     let raw = |app: &Signex, name: &str| -> String {
         let editor = app.document_state.footprint_editors.get(&path).unwrap();
-        editor.file.footprints[0]
+        editor.draft.file.footprints[0]
             .sketch
             .as_ref()
             .unwrap()
@@ -927,8 +927,8 @@ fn oval_width_edit_propagates_to_arc_centre_via_solve() {
 
     let file = FootprintFile::from_footprint(fp);
     let mut editor = FootprintDocument::new(path.clone(), file);
-    editor.state.pads = vec![pad];
-    editor.state.selected_pad = Some(0);
+    editor.gui.state.pads = vec![pad];
+    editor.gui.state.selected_pad = Some(0);
 
     let (mut app, _initial_task) = Signex::new();
     app.document_state
@@ -957,7 +957,7 @@ fn oval_width_edit_propagates_to_arc_centre_via_solve() {
         .footprint_editors
         .get(&path)
         .expect("editor still registered");
-    let sketch = editor.file.footprints[0]
+    let sketch = editor.draft.file.footprints[0]
         .sketch
         .as_ref()
         .expect("sketch present after width edit");
@@ -1004,9 +1004,9 @@ fn oval_width_edit_propagates_to_arc_centre_via_solve() {
     // the data contract is intact; this test documents the gap, not
     // a regression.
     assert!(
-        editor.state.solve_warnings.is_empty(),
+        editor.gui.state.solve_warnings.is_empty(),
         "solve cleared cleanly with the new width; got {:?}",
-        editor.state.solve_warnings
+        editor.gui.state.solve_warnings
     );
 }
 
@@ -1038,8 +1038,8 @@ fn type_5_during_line_draw_commits_at_5mm() {
             .footprint_editors
             .get_mut(&path)
             .expect("editor present");
-        editor.state.mode = EditorMode::Sketch;
-        editor.state.active_tool = SketchTool::Line;
+        editor.gui.state.mode = EditorMode::Sketch;
+        editor.gui.state.active_tool = SketchTool::Line;
     }
 
     // First click — anchor at (0, 0).
@@ -1059,7 +1059,7 @@ fn type_5_during_line_draw_commits_at_5mm() {
             .footprint_editors
             .get_mut(&path)
             .expect("editor present");
-        editor.state.placement_input = Some(PlacementInput {
+        editor.gui.state.placement_input = Some(PlacementInput {
             buffer: "5".into(),
             kind: PlacementInputKind::LineLength,
         });
@@ -1081,7 +1081,7 @@ fn type_5_during_line_draw_commits_at_5mm() {
         .footprint_editors
         .get(&path)
         .expect("editor present");
-    let sketch = editor.file.footprints[0]
+    let sketch = editor.draft.file.footprints[0]
         .sketch
         .as_ref()
         .expect("sketch present");
@@ -1137,8 +1137,8 @@ fn tangent_arc_after_line_creates_tangent_constraint() {
             .footprint_editors
             .get_mut(&path)
             .expect("editor present");
-        editor.state.mode = EditorMode::Sketch;
-        editor.state.active_tool = SketchTool::Line;
+        editor.gui.state.mode = EditorMode::Sketch;
+        editor.gui.state.active_tool = SketchTool::Line;
     }
 
     // Line click 1 — anchor at (0, 0).
@@ -1164,7 +1164,7 @@ fn tangent_arc_after_line_creates_tangent_constraint() {
     // the tangent constraint later.
     let (line_id, line_end_id) = {
         let editor = app.document_state.footprint_editors.get(&path).unwrap();
-        let sketch = editor.file.footprints[0].sketch.as_ref().unwrap();
+        let sketch = editor.draft.file.footprints[0].sketch.as_ref().unwrap();
         let line = sketch
             .entities
             .iter()
@@ -1186,8 +1186,8 @@ fn tangent_arc_after_line_creates_tangent_constraint() {
             .footprint_editors
             .get_mut(&path)
             .expect("editor present");
-        editor.state.active_tool = SketchTool::TangentArc;
-        editor.state.tool_pending = ToolPending::Idle;
+        editor.gui.state.active_tool = SketchTool::TangentArc;
+        editor.gui.state.tool_pending = ToolPending::Idle;
     }
 
     // TangentArc click 1 — at (5, 0), the line's end. The dispatcher
@@ -1218,7 +1218,7 @@ fn tangent_arc_after_line_creates_tangent_constraint() {
         .footprint_editors
         .get(&path)
         .expect("editor present");
-    let sketch = editor.file.footprints[0]
+    let sketch = editor.draft.file.footprints[0]
         .sketch
         .as_ref()
         .expect("sketch present");
@@ -1305,7 +1305,7 @@ fn chamfered_pad_with_2_enabled_corners_has_2_chamfer_cuts() {
         .footprint_editors
         .get(&path)
         .expect("editor present");
-    let sketch = editor.file.footprints[0]
+    let sketch = editor.draft.file.footprints[0]
         .sketch
         .as_ref()
         .expect("sketch present");
@@ -1325,7 +1325,7 @@ fn chamfered_pad_with_2_enabled_corners_has_2_chamfer_cuts() {
 
     // The pad's shape_params must record the chamfer-anchor sidecars
     // for the two ENABLED corners only. NE = top_right, NW = top_left.
-    let pad = &editor.state.pads[0];
+    let pad = &editor.gui.state.pads[0];
     assert!(
         pad.shape_params.contains_key("chamfer_ne_anchor1"),
         "NE anchor1 sidecar present (top_right enabled)"

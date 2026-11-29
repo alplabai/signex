@@ -109,7 +109,7 @@ fn discard_changes_asks_first_and_restores_the_board() {
     );
     assert!(in_sketch(&f), "edits are not dropped without asking");
     let session = f.app.interaction_state.board_sketch.as_ref().unwrap();
-    assert!(session.editor.state.sketch_exit.confirming_discard);
+    assert!(session.editor.gui.state.sketch_exit.confirming_discard);
 
     // A second Esc answers Keep editing.
     send(
@@ -117,7 +117,7 @@ fn discard_changes_asks_first_and_restores_the_board() {
         Message::Input(InputMsg::EscapePressed { window: None }),
     );
     let session = f.app.interaction_state.board_sketch.as_ref().unwrap();
-    assert!(!session.editor.state.sketch_exit.confirming_discard);
+    assert!(!session.editor.gui.state.sketch_exit.confirming_discard);
     assert!(session.has_changes(), "the edits are kept");
 
     sketch(&mut f, BoardSketchMsg::DiscardRequested);

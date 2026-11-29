@@ -45,11 +45,11 @@ pub(crate) fn kind_picked(
         PatternKind::Linear => KindTarget::Linear,
         PatternKind::Grid => KindTarget::Grid,
         PatternKind::Polar => {
-            editor.state.tool_pending = ToolPending::RepickPolarCenter {
+            editor.gui.state.tool_pending = ToolPending::RepickPolarCenter {
                 array_id,
                 is_kind_switch: true,
             };
-            editor.canvas_cache.clear();
+            editor.gui.canvas_cache.clear();
             return true;
         }
     };
@@ -60,12 +60,12 @@ pub(crate) fn kind_picked(
 /// whether one was waiting.
 fn cancel_centre_pick(editor: &mut FootprintDocument, array_id: ArrayId) -> bool {
     let waiting = matches!(
-        editor.state.tool_pending,
+        editor.gui.state.tool_pending,
         ToolPending::RepickPolarCenter { array_id: id, is_kind_switch: true } if id == array_id
     );
     if waiting {
-        editor.state.tool_pending = ToolPending::Idle;
-        editor.canvas_cache.clear();
+        editor.gui.state.tool_pending = ToolPending::Idle;
+        editor.gui.canvas_cache.clear();
     }
     waiting
 }
@@ -80,8 +80,8 @@ pub(crate) fn switch_kind(
     array_id: ArrayId,
     target: KindTarget,
 ) -> bool {
-    let minted_centre =
-        polar_centre(editor, array_id).filter(|c| editor.state.switch_minted_centres.contains(c));
+    let minted_centre = polar_centre(editor, array_id)
+        .filter(|c| editor.gui.state.switch_minted_centres.contains(c));
     let Some(sketch) = editor.primitive_mut().sketch.as_mut() else {
         return false;
     };
@@ -94,16 +94,16 @@ pub(crate) fn switch_kind(
     };
     let removed = minted_centre.filter(|&c| remove_unused_point(sketch, c));
     if let Some(centre) = removed {
-        editor.state.switch_minted_centres.remove(&centre);
-        if editor.state.selected_sketch == Some(centre) {
-            editor.state.selected_sketch = None;
+        editor.gui.state.switch_minted_centres.remove(&centre);
+        if editor.gui.state.selected_sketch == Some(centre) {
+            editor.gui.state.selected_sketch = None;
         }
     }
     editor.with_parts(|state, primitive| {
         apply_sketch_edit_with_warnings(state, primitive, SketchEdit::ForceRebuild);
     });
     editor.mark_dirty();
-    editor.canvas_cache.clear();
+    editor.gui.canvas_cache.clear();
     report_dropped(target.kind(), &switched);
     true
 }

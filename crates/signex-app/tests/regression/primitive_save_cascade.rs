@@ -281,7 +281,7 @@ fn saving_a_footprint_bumps_the_component_row_that_uses_it() {
         .footprint_editors
         .get_mut(&path)
         .unwrap();
-    editor.file.footprints[0].description = "edited".into();
+    editor.draft.file.footprints[0].description = "edited".into();
     editor.mark_dirty();
     f.app.document_state.tabs.push(TabInfo {
         title: "fp".into(),
@@ -638,7 +638,7 @@ fn edit_footprint(f: &mut Fixture) {
         .footprint_editors
         .get_mut(&path)
         .unwrap();
-    editor.file.footprints[0].description = "edited".into();
+    editor.draft.file.footprints[0].description = "edited".into();
     editor.mark_dirty();
     f.app.document_state.tabs.push(TabInfo {
         title: "fp".into(),
@@ -675,7 +675,7 @@ fn a_failed_footprint_cascade_is_retried_by_the_next_save_without_edits() {
         (
             editor.is_dirty(),
             f.app.document_state.is_document_dirty(&f.footprint_path),
-            editor.cascade_owed.len(),
+            editor.draft.cascade_owed.len(),
         )
     };
     assert_eq!(owed(&f), (true, true, 1));

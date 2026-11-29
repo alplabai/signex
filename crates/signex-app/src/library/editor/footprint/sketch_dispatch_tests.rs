@@ -771,7 +771,7 @@ mod tests {
         let file = FootprintFile::from_footprint(fp);
         let mut editor =
             crate::app::FootprintDocument::new(PathBuf::from("break-track.snxfpt"), file);
-        editor.state.active_tool = SketchTool::BreakTrack;
+        editor.gui.state.active_tool = SketchTool::BreakTrack;
         (editor, sid, eid, lid)
     }
 
@@ -830,7 +830,7 @@ mod tests {
 
         // Exactly one undo snapshot captured for the whole click.
         assert_eq!(
-            editor.history.undo_len(),
+            editor.draft.history.undo_len(),
             1,
             "a split must cost exactly one undo step"
         );
@@ -900,6 +900,7 @@ mod tests {
         );
 
         let sel = editor
+            .gui
             .state
             .selected_sketch
             .expect("selection is set to a split half after a successful split");
@@ -936,18 +937,18 @@ mod tests {
         assert_eq!(ls.len(), 1, "a miss splits nothing");
         assert_eq!(ls[0], (lid, sid, eid), "the original Line is untouched");
         assert!(
-            editor.state.solve_warnings.iter().any(|w| *w
+            editor.gui.state.solve_warnings.iter().any(|w| *w
                 == crate::library::editor::footprint::sketch_warning::ToolRefusal::BreakMissed
                     .into()),
             "a miss pushes a user-visible Break Track warning"
         );
         assert_eq!(
-            editor.state.active_tool,
+            editor.gui.state.active_tool,
             SketchTool::BreakTrack,
             "the tool stays armed after a miss"
         );
         assert!(
-            matches!(editor.state.tool_pending, ToolPending::Idle),
+            matches!(editor.gui.state.tool_pending, ToolPending::Idle),
             "the single-click tool resets to Idle (still armed)"
         );
     }
@@ -976,7 +977,7 @@ mod tests {
         assert_eq!(ls.len(), 1, "a near-endpoint click splits nothing");
         assert_eq!(ls[0], (lid, sid, eid), "the original Line is untouched");
         assert!(
-            editor.state.solve_warnings.iter().any(|w| matches!(
+            editor.gui.state.solve_warnings.iter().any(|w| matches!(
                 w,
                 crate::library::editor::footprint::sketch_warning::SketchWarning::Tool(
                     crate::library::editor::footprint::sketch_warning::ToolRefusal::BreakFailed(
@@ -987,7 +988,7 @@ mod tests {
             "a near-endpoint click pushes a user-visible Break Track warning"
         );
         assert_eq!(
-            editor.state.active_tool,
+            editor.gui.state.active_tool,
             SketchTool::BreakTrack,
             "the tool stays armed after a rejected split"
         );
@@ -1015,7 +1016,7 @@ mod tests {
         });
         let file = FootprintFile::from_footprint(fp);
         let mut editor = crate::app::FootprintDocument::new(PathBuf::from("edge-arc.snxfpt"), file);
-        editor.state.active_tool = SketchTool::EdgeArc;
+        editor.gui.state.active_tool = SketchTool::EdgeArc;
         editor
     }
 
@@ -1069,14 +1070,20 @@ mod tests {
         // Click 1 — start.
         click(&mut editor, 0.0, 0.0);
         assert!(
-            matches!(editor.state.tool_pending, ToolPending::EdgeArcStart { .. }),
+            matches!(
+                editor.gui.state.tool_pending,
+                ToolPending::EdgeArcStart { .. }
+            ),
             "after 1 click the gesture awaits the end pick"
         );
 
         // Click 2 — end.
         click(&mut editor, 2.0, 0.0);
         assert!(
-            matches!(editor.state.tool_pending, ToolPending::EdgeArcEnd { .. }),
+            matches!(
+                editor.gui.state.tool_pending,
+                ToolPending::EdgeArcEnd { .. }
+            ),
             "after 2 clicks the gesture awaits the point-on-arc pick"
         );
         assert!(
@@ -1091,13 +1098,13 @@ mod tests {
         click(&mut editor, 1.0, 1.0);
 
         assert!(
-            matches!(editor.state.tool_pending, ToolPending::Idle),
+            matches!(editor.gui.state.tool_pending, ToolPending::Idle),
             "the gesture resets to Idle after the third click"
         );
         assert!(
-            editor.state.solve_warnings.is_empty(),
+            editor.gui.state.solve_warnings.is_empty(),
             "a valid 3-point pick must not warn, got {:?}",
-            editor.state.solve_warnings
+            editor.gui.state.solve_warnings
         );
 
         let arcs = sketch_arcs(&editor);
@@ -1138,7 +1145,7 @@ mod tests {
         // Three clicks, three undo snapshots — no gesture step is
         // free, and no step is skipped either.
         assert_eq!(
-            editor.history.undo_len(),
+            editor.draft.history.undo_len(),
             3,
             "each click costs one undo step"
         );
@@ -1202,20 +1209,20 @@ mod tests {
         );
         assert!(
             editor
-                .state
+                .gui.state
                 .solve_warnings
                 .iter()
                 .any(|w| *w == crate::library::editor::footprint::sketch_warning::ToolRefusal::EdgeArcCollinear.into()),
             "a collinear pick pushes a user-visible Edge Arc warning, got {:?}",
-            editor.state.solve_warnings
+            editor.gui.state.solve_warnings
         );
         assert_eq!(
-            editor.state.active_tool,
+            editor.gui.state.active_tool,
             SketchTool::EdgeArc,
             "the tool stays armed after a rejected pick"
         );
         assert!(
-            matches!(editor.state.tool_pending, ToolPending::Idle),
+            matches!(editor.gui.state.tool_pending, ToolPending::Idle),
             "the rejected gesture resets to Idle (still armed) rather than getting stuck"
         );
     }
@@ -1265,8 +1272,8 @@ mod tests {
         let before = fp.sketch.clone();
         let file = FootprintFile::from_footprint(fp);
         let mut editor = crate::app::FootprintDocument::new(PathBuf::from("cascade.snxfpt"), file);
-        editor.state.mode = crate::library::editor::footprint::state::EditorMode::Sketch;
-        editor.state.selected_sketch = Some(a);
+        editor.gui.state.mode = crate::library::editor::footprint::state::EditorMode::Sketch;
+        editor.gui.state.selected_sketch = Some(a);
 
         crate::library::editor::footprint::updates::apply_footprint_primitive_edit(
             &mut editor,
@@ -1282,7 +1289,10 @@ mod tests {
         );
         assert!(after.constraints.is_empty());
         assert!(after.dangling_refs().is_empty());
-        assert!(editor.state.last_solve.is_some(), "the solver still solves");
+        assert!(
+            editor.gui.state.last_solve.is_some(),
+            "the solver still solves"
+        );
 
         assert!(editor.undo());
         assert_eq!(editor.primitive().sketch, before, "one undo restores all");

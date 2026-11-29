@@ -134,7 +134,7 @@ fn a_board_hole_pattern_bakes_a_hole_per_instance_without_a_pad_warning() {
     let (mut app, _tmp) = pattern_selected();
     {
         let session = app.interaction_state.board_sketch.as_ref().expect("on");
-        let warnings = &session.editor.state.solve_warnings;
+        let warnings = &session.editor.gui.state.solve_warnings;
         assert!(
             !warnings.iter().any(|w| matches!(
                 w,

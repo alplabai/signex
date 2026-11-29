@@ -22,8 +22,11 @@ impl Signex {
         // highlights its profile and offers Back to pad.
         if let Some(editor) = self.active_footprint_editor_mut() {
             let sketch = editor.primitive().sketch.clone();
-            editor.state.edit_pad_in_sketch(*pad_idx, sketch.as_ref());
-            editor.canvas_cache.clear();
+            editor
+                .gui
+                .state
+                .edit_pad_in_sketch(*pad_idx, sketch.as_ref());
+            editor.gui.canvas_cache.clear();
         }
         self.refresh_panel_ctx();
         true
@@ -47,6 +50,7 @@ impl Signex {
         // for `FootprintSketchEditParameter` already).
         let parameter_name = self.active_footprint_editor_mut().and_then(|editor| {
             editor
+                .gui
                 .state
                 .pads
                 .get(*pad_idx)
@@ -114,8 +118,8 @@ impl Signex {
         // `id`, switch to Pads mode, and select that pad. The canvas
         // link (mockup row 192) takes the same path.
         if let Some(editor) = self.active_footprint_editor_mut() {
-            editor.state.return_to_pad(*id);
-            editor.canvas_cache.clear();
+            editor.gui.state.return_to_pad(*id);
+            editor.gui.canvas_cache.clear();
         }
         self.refresh_panel_ctx();
         true
@@ -130,9 +134,9 @@ impl Signex {
         // selection so the canvas re-renders with that
         // entity's constraint icons highlighted in red.
         if let Some(editor) = self.active_footprint_editor_mut() {
-            editor.state.selected_sketch = Some(*id);
-            editor.state.selected_sketch_secondary = None;
-            editor.canvas_cache.clear();
+            editor.gui.state.selected_sketch = Some(*id);
+            editor.gui.state.selected_sketch_secondary = None;
+            editor.gui.canvas_cache.clear();
         }
         self.refresh_panel_ctx();
         true
@@ -147,10 +151,10 @@ impl Signex {
         // glyph (including other over-constraints) dims.
         // `None` clears back to the default rendering.
         if let Some(editor) = self.active_footprint_editor_mut()
-            && editor.state.conflicts_row_hovered != *constraint
+            && editor.gui.state.conflicts_row_hovered != *constraint
         {
-            editor.state.conflicts_row_hovered = *constraint;
-            editor.canvas_cache.clear();
+            editor.gui.state.conflicts_row_hovered = *constraint;
+            editor.gui.canvas_cache.clear();
         }
         true
     }

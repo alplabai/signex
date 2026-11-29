@@ -25,12 +25,14 @@ pub(super) fn apply(editor: &mut crate::app::FootprintDocument, msg: FootprintEd
             offset_px,
         } => {
             fit_consumed(editor, px_per_mm);
-            editor.state.view_offset_px = offset_px;
+            editor.gui.state.view_offset_px = offset_px;
         }
-        FootprintEditorMsg::ZoomPillStepped { factor } => editor.state.zoom_request.step(factor),
+        FootprintEditorMsg::ZoomPillStepped { factor } => {
+            editor.gui.state.zoom_request.step(factor)
+        }
         FootprintEditorMsg::ZoomPillFitClicked => {
-            editor.state.fit_pending = true;
-            editor.state.sketch_overlay.frame_mm = None;
+            editor.gui.state.fit_pending = true;
+            editor.gui.state.sketch_overlay.frame_mm = None;
         }
         // v0.26-E — clipboard ops intercepted at the call site
         // (apply_footprint_clipboard_op needs split-borrow with
@@ -49,11 +51,11 @@ pub(super) fn apply(editor: &mut crate::app::FootprintDocument, msg: FootprintEd
 
 fn toggle_layer(editor: &mut crate::app::FootprintDocument, name: String) {
     if let Some(layer) = FpLayer::from_standard_name(&name) {
-        editor.state.layer_visibility.toggle(layer);
-        editor.canvas_cache.clear();
+        editor.gui.state.layer_visibility.toggle(layer);
+        editor.gui.canvas_cache.clear();
     } else if super::layer_graphics::toggle_layer(editor, &name) {
         // A board layer id of the graphics on other layers (#3133).
-        editor.canvas_cache.clear();
+        editor.gui.canvas_cache.clear();
     }
 }
 
@@ -64,20 +66,20 @@ enum LayerPreset {
 
 fn set_layers(editor: &mut crate::app::FootprintDocument, preset: LayerPreset) {
     match preset {
-        LayerPreset::All => editor.state.layer_visibility.show_all(),
-        LayerPreset::TopSideOnly => editor.state.layer_visibility.show_top_side_only(),
+        LayerPreset::All => editor.gui.state.layer_visibility.show_all(),
+        LayerPreset::TopSideOnly => editor.gui.state.layer_visibility.show_top_side_only(),
     }
     let top_side_only = matches!(preset, LayerPreset::TopSideOnly);
     super::layer_graphics::apply_preset(editor, top_side_only);
-    editor.canvas_cache.clear();
+    editor.gui.canvas_cache.clear();
 }
 
 fn toggle_auto_fit(editor: &mut crate::app::FootprintDocument) {
-    editor.state.toggle_auto_fit();
+    editor.gui.state.toggle_auto_fit();
     editor.with_parts(|state, primitive| {
         FootprintEditorState::sync_pads_to_primitive(state, primitive);
     });
-    editor.canvas_cache.clear();
+    editor.gui.canvas_cache.clear();
 }
 
 fn set_mode(
@@ -95,10 +97,10 @@ fn set_mode(
     // they're visible / editable in Sketch mode. The bake
     // immediately re-emits identical pads, so the round-trip
     // is identity-preserving.
-    let entering_sketch = editor.state.mode != EditorMode::Sketch && mode == EditorMode::Sketch;
+    let entering_sketch = editor.gui.state.mode != EditorMode::Sketch && mode == EditorMode::Sketch;
     // Nothing to re-solve on the way out of an unedited sketch: a solve
     // could only move the footprint away from what sketch mode found.
-    let leaving_unedited = editor.state.mode == EditorMode::Sketch
+    let leaving_unedited = editor.gui.state.mode == EditorMode::Sketch
         && mode != EditorMode::Sketch
         && exit::is_unedited(editor);
     if entering_sketch {
@@ -109,10 +111,10 @@ fn set_mode(
     }
     reset_mode_ui(editor);
     // The 3D toggle returns to the mode 3D was entered from (mockup row 187).
-    if mode == EditorMode::View3d && editor.state.mode != EditorMode::View3d {
-        editor.state.mode_before_3d = editor.state.mode;
+    if mode == EditorMode::View3d && editor.gui.state.mode != EditorMode::View3d {
+        editor.gui.state.mode_before_3d = editor.gui.state.mode;
     }
-    editor.state.mode = mode;
+    editor.gui.state.mode = mode;
     // Run the dispatcher so the sketch is initialised + solved
     // on first switch into Sketch mode (or no-op otherwise).
     if !leaving_unedited {
@@ -125,9 +127,9 @@ fn set_mode(
     if entering_sketch {
         exit::begin(editor);
     } else if mode != EditorMode::Sketch {
-        editor.state.sketch_exit = Default::default();
+        editor.gui.state.sketch_exit = Default::default();
     }
-    editor.canvas_cache.clear();
+    editor.gui.canvas_cache.clear();
     // A mode change is an edit only when it changed the footprint (a first
     // entry mints and bakes); mockup row 187.
     if !editor.is_unchanged_since(&before) {
@@ -141,9 +143,9 @@ fn reset_mode_ui(editor: &mut crate::app::FootprintDocument) {
     // stale Place Pad / Place Point selection from a prior
     // session in this tab doesn't carry over and cause
     // accidental entity placement on the first click.
-    editor.state.pads_tool = crate::library::editor::footprint::state::PadsTool::Select;
-    editor.state.active_tool = crate::library::editor::footprint::state::SketchTool::Select;
-    editor.state.tool_pending = crate::library::editor::footprint::state::ToolPending::Idle;
+    editor.gui.state.pads_tool = crate::library::editor::footprint::state::PadsTool::Select;
+    editor.gui.state.active_tool = crate::library::editor::footprint::state::SketchTool::Select;
+    editor.gui.state.tool_pending = crate::library::editor::footprint::state::ToolPending::Idle;
     // Same reason, for the open dropdown: Sketch ▸ Create and
     // Sketch ▸ Modify only have a trigger button while the bar
     // is in Sketch mode, so a mode change with one of them open
@@ -151,34 +153,34 @@ fn reset_mode_ui(editor: &mut crate::app::FootprintDocument) {
     // exists. (Mouse-driven mode changes can't reach here with
     // a menu open — the dropdown's backstop eats the click —
     // but a keyboard shortcut can.)
-    editor.state.active_bar_menu = None;
+    editor.gui.state.active_bar_menu = None;
     // mockup row 192 — a mode change ends the Edit in Sketch focus.
-    editor.state.pad_link = None;
+    editor.gui.state.pad_link = None;
     // mockup row 220 — the Renumber Pads tool belongs to Pads mode.
-    editor.state.renumber = None;
+    editor.gui.state.renumber = None;
     // and closes the sketch canvas overlays, so a hidden value edit
     // cannot keep the keyboard in another mode.
-    editor.state.sketch_overlay = Default::default();
+    editor.gui.state.sketch_overlay = Default::default();
 }
 
 fn toggle_placement_pause(editor: &mut crate::app::FootprintDocument) {
-    editor.state.placement_paused = !editor.state.placement_paused;
-    editor.canvas_cache.clear();
+    editor.gui.state.placement_paused = !editor.gui.state.placement_paused;
+    editor.gui.canvas_cache.clear();
 }
 
 fn fit_consumed(editor: &mut crate::app::FootprintDocument, px_per_mm: f32) {
-    editor.state.fit_pending = false;
-    editor.state.sketch_overlay.frame_mm = None;
-    editor.state.view_px_per_mm = px_per_mm;
+    editor.gui.state.fit_pending = false;
+    editor.gui.state.sketch_overlay.frame_mm = None;
+    editor.gui.state.view_px_per_mm = px_per_mm;
 }
 
 fn set_pads_tool(
     editor: &mut crate::app::FootprintDocument,
     tool: crate::library::editor::footprint::state::PadsTool,
 ) {
-    editor.state.pads_tool = tool;
+    editor.gui.state.pads_tool = tool;
     // Picking another tool ends the Renumber Pads tool (mockup row 220).
-    editor.state.renumber = None;
+    editor.gui.state.renumber = None;
     // v0.18.15.1 — leaving the PlaceTrack tool clears the
     // in-flight gesture so re-entering doesn't start
     // mid-segment from a stale anchor.
@@ -186,14 +188,14 @@ fn set_pads_tool(
         tool,
         crate::library::editor::footprint::state::PadsTool::PlaceTrack
     ) {
-        editor.state.track_first = None;
+        editor.gui.state.track_first = None;
     }
     // v0.18.15.3 — same cleanup for Place Arc.
     if !matches!(
         tool,
         crate::library::editor::footprint::state::PadsTool::PlaceArc
     ) {
-        editor.state.place_arc_pending =
+        editor.gui.state.place_arc_pending =
             crate::library::editor::footprint::state::PlaceArcPending::Idle;
     }
     // v0.18.15.4/v0.18.17 — leaving Place Polygon /
@@ -204,7 +206,7 @@ fn set_pads_tool(
     // OLD tool's identity by recording before the swap is
     // unnecessary because PadsTool::PlaceRegion is the
     // only tool that flips filled).
-    let was_polygon_or_region = !editor.state.place_polygon_vertices.is_empty();
+    let was_polygon_or_region = !editor.gui.state.place_polygon_vertices.is_empty();
     if was_polygon_or_region
         && !matches!(
             tool,
@@ -212,7 +214,7 @@ fn set_pads_tool(
                 | crate::library::editor::footprint::state::PadsTool::PlaceRegion
         )
     {
-        let verts = std::mem::take(&mut editor.state.place_polygon_vertices);
+        let verts = std::mem::take(&mut editor.gui.state.place_polygon_vertices);
         if verts.len() >= 3 {
             // The dispatcher arm uses
             // `editor.state.pads_tool` (now equal to the
@@ -242,8 +244,8 @@ fn set_pads_tool(
     // Select); the dropdown widget leaves menu-closing to the
     // owner. Harmless for the top-level Pads-bar tool buttons —
     // no menu is open when those fire.
-    editor.state.active_bar_menu = None;
-    editor.canvas_cache.clear();
+    editor.gui.state.active_bar_menu = None;
+    editor.gui.canvas_cache.clear();
 }
 
 fn tool_escape(editor: &mut crate::app::FootprintDocument) {
@@ -256,14 +258,14 @@ fn tool_escape(editor: &mut crate::app::FootprintDocument) {
     // backing out of a menu. Until now the footprint editor had
     // no Esc path for its context menu at all — the only way
     // out was a click somewhere harmless.
-    if editor.state.context_menu.is_some() {
-        editor.state.context_menu = None;
-        editor.canvas_cache.clear();
+    if editor.gui.state.context_menu.is_some() {
+        editor.gui.state.context_menu = None;
+        editor.gui.canvas_cache.clear();
         return;
     }
     // Esc finishes the Renumber Pads tool (mockup row 220); the selection and
     // the numbers stay.
-    if editor.state.renumber.is_some() {
+    if editor.gui.state.renumber.is_some() {
         super::renumber::end(editor);
         return;
     }
@@ -271,55 +273,55 @@ fn tool_escape(editor: &mut crate::app::FootprintDocument) {
     // Polar, #2596) is cancelled before the selected pattern closes, so
     // the form it came from stays up and the pattern stays as it was.
     if matches!(
-        editor.state.tool_pending,
+        editor.gui.state.tool_pending,
         crate::library::editor::footprint::state::ToolPending::RepickPolarCenter { .. }
     ) {
-        editor.state.tool_pending = crate::library::editor::footprint::state::ToolPending::Idle;
-        editor.canvas_cache.clear();
+        editor.gui.state.tool_pending = crate::library::editor::footprint::state::ToolPending::Idle;
+        editor.gui.canvas_cache.clear();
         return;
     }
     // The sketch canvas's constraint menu, value edit, then selected
     // pattern close next, one per Esc (mockup row 188).
-    if editor.state.sketch_overlay.close_innermost() {
-        editor.canvas_cache.clear();
+    if editor.gui.state.sketch_overlay.close_innermost() {
+        editor.gui.canvas_cache.clear();
         return;
     }
     // The parameters table (mockup row 189): its prompt, rename or row menu first,
     // then the table itself; the tool and selection stay. It shows in
     // Sketch mode only.
-    if editor.state.mode == crate::library::editor::footprint::state::EditorMode::Sketch
+    if editor.gui.state.mode == crate::library::editor::footprint::state::EditorMode::Sketch
         && crate::library::editor::footprint::parameters_table::update::escape(
-            &mut editor.state.parameters_table,
+            &mut editor.gui.state.parameters_table,
         )
     {
         return;
     }
     // v0.15 — global Esc tool cancel. Resets both Pads and
     // Sketch tool state, mode-agnostic.
-    editor.state.pads_tool = crate::library::editor::footprint::state::PadsTool::Select;
-    editor.state.active_tool = crate::library::editor::footprint::state::SketchTool::Select;
-    editor.state.tool_pending = crate::library::editor::footprint::state::ToolPending::Idle;
+    editor.gui.state.pads_tool = crate::library::editor::footprint::state::PadsTool::Select;
+    editor.gui.state.active_tool = crate::library::editor::footprint::state::SketchTool::Select;
+    editor.gui.state.tool_pending = crate::library::editor::footprint::state::ToolPending::Idle;
     // v0.18.15.1 — Esc also bails out of an in-flight
     // Place Track 2-click gesture.
-    editor.state.track_first = None;
+    editor.gui.state.track_first = None;
     // v0.18.15.3 — and Place Arc.
-    editor.state.place_arc_pending =
+    editor.gui.state.place_arc_pending =
         crate::library::editor::footprint::state::PlaceArcPending::Idle;
     // v0.18.15.4 — Esc drops the in-flight Polygon stash
     // (no commit; matches Altium's Esc-cancels-tool
     // semantic).
-    editor.state.place_polygon_vertices.clear();
+    editor.gui.state.place_polygon_vertices.clear();
     // v0.13 — Esc also dismisses any open active-bar dropdown.
-    editor.state.active_bar_menu = None;
+    editor.gui.state.active_bar_menu = None;
     // v0.20 — Esc clears the selected pad / silk graphic too,
     // matching the schematic canvas + Altium PCB Library
     // editor. Without this, Esc only reset the tool but the
     // pad selection persisted, leaving the user staring at
     // pad properties they no longer wanted to edit.
-    editor.state.selected_pad = None;
-    editor.state.selected_silk_f = None;
-    editor.state.placement_paused = false;
-    editor.canvas_cache.clear();
+    editor.gui.state.selected_pad = None;
+    editor.gui.state.selected_silk_f = None;
+    editor.gui.state.placement_paused = false;
+    editor.gui.canvas_cache.clear();
 }
 
 fn align_pads_action(
@@ -336,7 +338,7 @@ fn align_pads_action(
     // Collect + dedup the selection indices up front so we can
     // bail before touching history if there isn't enough to act
     // on. Align ops need ≥2 pads; distribute needs ≥3.
-    let indices = editor.state.selected_pad_indices();
+    let indices = editor.gui.state.selected_pad_indices();
 
     let min_needed = match op {
         AlignOp::DistributeH | AlignOp::DistributeV => 3,
@@ -368,10 +370,10 @@ fn align_pads_action(
             }
             FootprintEditorState::sync_pads_to_primitive(state, primitive);
         });
-        editor.canvas_cache.clear();
+        editor.gui.canvas_cache.clear();
         editor.mark_dirty();
     }
-    editor.state.active_bar_menu = None;
+    editor.gui.state.active_bar_menu = None;
 }
 
 fn set_name(editor: &mut crate::app::FootprintDocument, new_name: String) {
@@ -381,14 +383,14 @@ fn set_name(editor: &mut crate::app::FootprintDocument, new_name: String) {
     // "unnamed" for breadcrumb / file display purposes.
     editor.primitive_mut().name = new_name;
     editor.mark_dirty();
-    editor.canvas_cache.clear();
+    editor.gui.canvas_cache.clear();
 }
 
 fn recompute_courtyard_outline(editor: &mut crate::app::FootprintDocument) {
     // The outline is view state: nothing savable changes, so the document
     // is not marked dirty.
-    if let Err(error) = editor.state.recompute_courtyard_outline() {
+    if let Err(error) = editor.gui.state.recompute_courtyard_outline() {
         crate::diagnostics::log_warning(format!("Courtyard outline: {error}"));
     }
-    editor.canvas_cache.clear();
+    editor.gui.canvas_cache.clear();
 }
