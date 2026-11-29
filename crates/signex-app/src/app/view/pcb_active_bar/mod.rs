@@ -38,6 +38,8 @@ mod extension_row_tests;
 #[cfg(test)]
 mod group_tests;
 #[cfg(test)]
+mod size_tests;
+#[cfg(test)]
 mod tests;
 
 impl Signex {

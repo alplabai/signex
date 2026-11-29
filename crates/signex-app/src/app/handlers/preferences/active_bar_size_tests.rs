@@ -43,6 +43,20 @@ fn every_size_persists_and_round_trips() {
     }
 }
 
+/// A saved size is the bar's size from the first frame after a restart,
+/// and the Preferences draft starts from it.
+#[test]
+fn startup_reads_the_saved_size() {
+    for size in ActiveBarSize::ALL {
+        let prefs = serde_json::json!({ "active_bar_size": size.as_pref() });
+        let (app, _boot) = Signex::new_boxed_from(Some(&prefs));
+        assert_eq!(app.ui_state.active_bar_size, size);
+        assert_eq!(app.ui_state.preferences_draft_active_bar_size, size);
+    }
+    let (app, _boot) = Signex::new_boxed_from(None);
+    assert_eq!(app.ui_state.active_bar_size, ActiveBarSize::Small);
+}
+
 /// A draft changes nothing until Save; Save sizes the bar at once, with no
 /// restart, and reopening Preferences shows the saved size.
 #[test]
@@ -64,7 +78,10 @@ fn save_applies_the_size_at_once() {
 
     send(&mut app, PrefMsg::Save);
     assert_eq!(app.ui_state.active_bar_size, ActiveBarSize::Large);
-    let window = app.ui_state.main_window_id.unwrap_or_else(iced::window::Id::unique);
+    let window = app
+        .ui_state
+        .main_window_id
+        .unwrap_or_else(iced::window::Id::unique);
     assert_eq!(
         app.canvas_view_prefs(window).active_bar_size,
         ActiveBarSize::Large,

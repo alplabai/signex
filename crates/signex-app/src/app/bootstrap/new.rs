@@ -118,10 +118,15 @@ impl Signex {
     /// caller's frame stays small.
     #[inline(never)]
     pub(crate) fn new_boxed() -> (Box<Self>, Task<Message>) {
-        // One parse of `prefs.json` feeds every startup reader below; a
-        // missing or malformed file reads as `None`, i.e. every default.
-        let prefs_json = crate::fonts::load_prefs_json();
-        let prefs = prefs_json.as_ref();
+        // One parse of `prefs.json` feeds every startup reader; a missing or
+        // malformed file reads as `None`, i.e. every default.
+        Self::new_boxed_from(crate::fonts::load_prefs_json().as_ref())
+    }
+
+    /// [`Self::new_boxed`] with `prefs` as the parsed `prefs.json`, so a
+    /// test can boot from saved preferences without writing the shared file.
+    #[inline(never)]
+    pub(crate) fn new_boxed_from(prefs: Option<&serde_json::Value>) -> (Box<Self>, Task<Message>) {
         let (first_run_tour_open, tour_boot) = first_run_tour_boot(prefs);
         // Default panel layout — restored from disk if a previous session
         // persisted one, otherwise the Graphite first-run layout: the short

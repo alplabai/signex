@@ -248,7 +248,7 @@ impl Signex {
         );
         // Position the dropdown panel directly below the bar's bottom edge.
         let dropdown_top: u16 =
-            ((y_offset + bar_margin) as u16).saturating_add(library_dropdown_drop(&metrics));
+            ((y_offset + bar_margin) as u16).saturating_add(library_dropdown_drop(size));
         if let Some(overlay) =
             crate::library::editor::footprint::unified_active_bar::dropdown_overlay(
                 editor,
@@ -421,7 +421,7 @@ impl Signex {
             .boxed(),
         );
         let dropdown_top: u16 =
-            ((y_offset + bar_margin) as u16).saturating_add(library_dropdown_drop(&metrics));
+            ((y_offset + bar_margin) as u16).saturating_add(library_dropdown_drop(size));
         if let Some(overlay) = crate::library::editor::symbol::active_bar::dropdown_overlay(
             editor,
             theme_id,
@@ -474,15 +474,14 @@ impl Signex {
     }
 }
 
-/// Gap between a library editor's Active Bar and its open dropdown.
+/// Gap between a library editor's Small Active Bar and its open dropdown.
 const LIBRARY_DROPDOWN_GAP_PX: f32 = 2.0;
 
 /// How far below a library editor bar's top edge its dropdown opens: the
-/// height of a bar drawn under `m`, then the gap (38 px for the Small bar).
-pub(in crate::app::view) fn library_dropdown_drop(
-    m: &signex_widgets::active_bar::Metrics,
-) -> u16 {
-    (crate::active_bar::bar_height_for(m) + LIBRARY_DROPDOWN_GAP_PX) as u16
+/// height of the bar drawn at `size`, then the gap, which grows with the bar
+/// (38 px for the Small bar).
+pub(in crate::app::view) fn library_dropdown_drop(size: crate::active_bar::ActiveBarSize) -> u16 {
+    (crate::active_bar::bar_height_for(&size.metrics()) + size.px(LIBRARY_DROPDOWN_GAP_PX)) as u16
 }
 
 #[cfg(test)]

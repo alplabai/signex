@@ -13,9 +13,9 @@ use signex_types::pcb_layer::{CopperLayer, PcbLayer, TechnicalLayer};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::{text, theme_ext};
 
+use crate::active_bar::ActiveBarSize;
 use crate::app::FootprintDocument;
 use crate::library::editor::footprint::canvas::footprint_bake_layers;
-use crate::active_bar::ActiveBarSize;
 use crate::library::editor::footprint::parameters_table::view::top_clearance;
 use crate::library::messages::LibraryMessage;
 use crate::pcb_canvas::layer_style::board_layer_colour;
@@ -135,15 +135,12 @@ pub fn overlay<'a>(
             },
             ..container::Style::default()
         });
-    container(column![
-        Space::new().height(top_clearance(bar_size)),
-        card
-    ])
-    .padding([0.0, SP.m])
-    .width(Length::Fill)
-    .height(Length::Fill)
-    .align_x(Horizontal::Right)
-    .boxed()
+    container(column![Space::new().height(top_clearance(bar_size)), card])
+        .padding([0.0, SP.m])
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .align_x(Horizontal::Right)
+        .boxed()
 }
 
 #[cfg(test)]

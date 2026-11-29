@@ -769,6 +769,8 @@ mod canvas_wheel_tests;
 #[cfg(test)]
 mod dock_layout_tests;
 #[cfg(test)]
+mod editor_bar_size_tests;
+#[cfg(test)]
 mod editor_bar_wheel_tests;
 #[cfg(test)]
 mod footprint_bar_span_tests;
