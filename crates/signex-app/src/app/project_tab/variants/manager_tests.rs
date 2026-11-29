@@ -352,16 +352,33 @@ fn set_as_default_moves_the_star_and_undo_moves_it_back() {
     assert_eq!(data(&app).default_variant(), Some("Lite"));
 }
 
-/// Settings has no surface yet: greyed, with the catalog's "not built yet"
-/// tooltip. Compare variants and Open in BOM Studio are built (#2949).
+/// Settings opens the not-fitted style picker (#3238); the styles the
+/// drawing does not have yet carry the catalog's "not built yet" tooltip.
+/// Compare variants and Open in BOM Studio are built (#2949).
 #[test]
-fn the_top_bar_actions_not_built_yet_read_from_the_catalog() {
+fn the_not_built_styles_and_their_tooltip_read_from_the_catalog() {
+    use super::settings::NotFittedLook;
     let i18n = signex_i18n::I18n::en_us();
-    let labels: Vec<String> = super::bar::NOT_BUILT
+    assert_eq!(
+        i18n.message_plain(signex_i18n::ids::VARIANT_MANAGER_SETTINGS, &[]),
+        "Settings..."
+    );
+    let labels: Vec<String> = NotFittedLook::ALL
         .iter()
-        .map(|id| i18n.message_plain(*id, &[]))
+        .filter(|look| **look != NotFittedLook::DRAWN)
+        .map(|look| i18n.message_plain(look.words().0, &[]))
         .collect();
-    assert_eq!(labels, ["Settings..."]);
+    assert_eq!(
+        labels,
+        [
+            "Hidden",
+            "Greyed",
+            "Cross",
+            "Outline only",
+            "Fitted, marked",
+            "Normal + Δ"
+        ]
+    );
     assert_eq!(
         i18n.message_plain(signex_i18n::ids::VARIANT_MANAGER_NOT_BUILT, &[]),
         "Not built yet"

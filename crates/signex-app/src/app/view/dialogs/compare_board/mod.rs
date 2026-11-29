@@ -22,6 +22,8 @@ use crate::styles::{DialogButtonKind, Spacing, TypeScale, dialog_button, ti, tok
 mod confirm;
 #[cfg(test)]
 mod link_row_tests;
+#[cfg(test)]
+mod schematic_side_tests;
 mod table;
 
 const TS: TypeScale = TypeScale::DEFAULT;
