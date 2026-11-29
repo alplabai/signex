@@ -28,6 +28,13 @@ const LOOKS: [SelectedSegmentLook; 2] = [SelectedSegmentLook::Neutral, SelectedS
 
 /// The least contrast of secondary text (`selected_ink_muted`) on a neutral
 /// `selected` fill; on the accent fill it must reach text contrast.
+///
+/// 3:1, not 4.5:1, because the muted ink is the de-emphasis step: it carries
+/// captions, file names, counts and chevrons that qualify the row's main
+/// text (which `selected_ink` keeps at 4.5:1), the role `ink3` / `ink4` have
+/// on an unselected row. It is the WCAG floor for non-text marks, and the
+/// floor `panels::contrast_tests` holds the ERC detail line to on `selected`.
+/// Raising it to 4.5 would make the muted ink the full ink and lose the step.
 const MIN_MUTED_CONTRAST: f32 = 3.0;
 
 /// Every built-in theme under both looks: its tokens and the iced theme the

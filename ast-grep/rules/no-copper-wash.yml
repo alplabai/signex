@@ -58,12 +58,13 @@ rule:
             - has:
                 field: name
                 regex: '^accent_soft(_ink)?$'
-        # A hand-rolled wash: `Color { a: 0.22, ..accent }`, `..tokens.accent`
-        # or `..ti(tokens.accent)`. A text-input `selection:` highlight is the
-        # kept copper and passes.
+        # A hand-rolled wash: `Color { a: 0.22, ..accent }`, `..tokens.accent`,
+        # `..ti(tokens.accent)`, `..accent(tokens)`, `..theme_ext::accent(t)`
+        # or `..to_color(&tokens.accent)`. A text-input `selection:`
+        # highlight is the kept copper and passes.
         - all:
             - kind: base_field_initializer
-            - regex: '^\.\.\s*(accent|[\w.]*\.accent|(\w+::)*ti\([\w.]*\.accent\))$'
+            - regex: '^\.\.\s*(accent|[\w.]*\.accent|(\w+::)*(ti|to_color)\(&?[\w.]*\.accent\)|(\w+::)*accent\([^()]*\))$'
             - inside:
                 kind: field_initializer_list
                 has:

@@ -114,6 +114,56 @@ pub fn selected_ink(tokens: &ThemeTokens) -> Color {
 /// fill.
 pub const SELECTED_INK_MUTED_ALPHA: f32 = 0.75;
 
+/// Whether the selected fill is the theme's accent: the Accent look of the
+/// Selected-option preference.
+pub fn selected_is_accent(tokens: &ThemeTokens) -> bool {
+    tokens.extended.selected == Some(tokens.accent)
+}
+
+/// Secondary text (captions, details, glyphs) on [`selected`]:
+/// [`selected_ink`] at [`SELECTED_INK_MUTED_ALPHA`] on a neutral fill. On
+/// the accent fill a lighter ink would fall under 4.5:1, so it is
+/// [`selected_ink`] itself (#3245).
+pub fn selected_ink_muted(tokens: &ThemeTokens) -> Color {
+    let ink = selected_ink(tokens);
+    if selected_is_accent(tokens) {
+        return ink;
+    }
+    Color {
+        a: ink.a * SELECTED_INK_MUTED_ALPHA,
+        ..ink
+    }
+}
+
+/// Glow of a hover-linked row (the row a hover elsewhere points at): the
+/// theme's `selected_hover`, which the Selected-option preference sets (the
+/// hover colour under Neutral, the accent at 0.25 under Accent), else the
+/// hover colour (#3245).
+pub fn selected_hover(tokens: &ThemeTokens) -> Color {
+    tokens
+        .extended
+        .selected_hover
+        .map_or_else(|| hover_color(tokens), |c| to_color(&c))
+}
+
+/// Fill of a count or status chip or badge: the theme's `chip_neutral`,
+/// else its `sunken`, else the hover colour.
+pub fn chip_neutral(tokens: &ThemeTokens) -> Color {
+    let e = &tokens.extended;
+    e.chip_neutral
+        .or(e.sunken)
+        .map_or_else(|| hover_color(tokens), |c| to_color(&c))
+}
+
+/// Text on [`chip_neutral`]: the theme's `chip_neutral_ink`, else its
+/// `ink3`, else the secondary text colour.
+pub fn chip_neutral_ink(tokens: &ThemeTokens) -> Color {
+    let e = &tokens.extended;
+    e.chip_neutral_ink
+        .or(e.ink3)
+        .map_or_else(|| text_secondary(tokens), |c| to_color(&c))
+}
+
 // ---------------------------------------------------------------------------
 // Contrast: the one set of WCAG helpers the widgets and the app share
 // ---------------------------------------------------------------------------
@@ -192,56 +242,6 @@ pub fn status_on_selected(status: Color, tokens: &ThemeTokens, min: f32) -> Colo
     } else {
         readable_on(fill)
     }
-}
-
-/// Whether the selected fill is the theme's accent: the Accent look of the
-/// Selected-option preference.
-pub fn selected_is_accent(tokens: &ThemeTokens) -> bool {
-    tokens.extended.selected == Some(tokens.accent)
-}
-
-/// Secondary text (captions, details, glyphs) on [`selected`]:
-/// [`selected_ink`] at [`SELECTED_INK_MUTED_ALPHA`] on a neutral fill. On
-/// the accent fill a lighter ink would fall under 4.5:1, so it is
-/// [`selected_ink`] itself (#3245).
-pub fn selected_ink_muted(tokens: &ThemeTokens) -> Color {
-    let ink = selected_ink(tokens);
-    if selected_is_accent(tokens) {
-        return ink;
-    }
-    Color {
-        a: ink.a * SELECTED_INK_MUTED_ALPHA,
-        ..ink
-    }
-}
-
-/// Glow of a hover-linked row (the row a hover elsewhere points at): the
-/// theme's `selected_hover`, which the Selected-option preference sets (the
-/// hover colour under Neutral, the accent at 0.25 under Accent), else the
-/// hover colour (#3245).
-pub fn selected_hover(tokens: &ThemeTokens) -> Color {
-    tokens
-        .extended
-        .selected_hover
-        .map_or_else(|| hover_color(tokens), |c| to_color(&c))
-}
-
-/// Fill of a count or status chip or badge: the theme's `chip_neutral`,
-/// else its `sunken`, else the hover colour.
-pub fn chip_neutral(tokens: &ThemeTokens) -> Color {
-    let e = &tokens.extended;
-    e.chip_neutral
-        .or(e.sunken)
-        .map_or_else(|| hover_color(tokens), |c| to_color(&c))
-}
-
-/// Text on [`chip_neutral`]: the theme's `chip_neutral_ink`, else its
-/// `ink3`, else the secondary text colour.
-pub fn chip_neutral_ink(tokens: &ThemeTokens) -> Color {
-    let e = &tokens.extended;
-    e.chip_neutral_ink
-        .or(e.ink3)
-        .map_or_else(|| text_secondary(tokens), |c| to_color(&c))
 }
 
 // ---------------------------------------------------------------------------

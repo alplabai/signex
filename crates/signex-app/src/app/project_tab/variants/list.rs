@@ -207,7 +207,8 @@ fn variant_row<'a>(m: &Manager<'_>, variant: Option<&str>) -> Element<'a, Messag
 }
 
 /// The star of the default variant; the same room, empty, on every other
-/// row so the names line up. On the selected row's `selected` fill it takes
+/// row so the names line up. A star marker stays copper on the selected row,
+/// except on the accent fill of the Accent look, where it takes
 /// `selected_ink` (#3245).
 fn default_star<'a>(
     m: &Manager<'_>,
@@ -219,7 +220,7 @@ fn default_star<'a>(
     }
     let r = resolve(m.tokens);
     let ink = if selected {
-        r.selected_ink
+        crate::styles::tokens::mark_on_selected(m.tokens, r.accent_text)
     } else {
         r.accent_text
     };

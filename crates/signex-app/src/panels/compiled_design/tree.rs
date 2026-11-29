@@ -110,9 +110,14 @@ fn sheet_row<'a>(
     let tokens = &ctx.tokens;
     let res = resolve(tokens);
     let warn = ti(tokens.warning);
-    // A selected row's text takes the `selected` inks; its stale dot stays.
+    // A selected row's text takes the `selected` inks. A stale row keeps its
+    // warning ink on the fill where it reads (4.5:1 as text, 3:1 for the
+    // dot), else takes `selected_ink` (#3245).
+    let on_fill = |min| crate::styles::tokens::status_on_selected(warn, tokens, min);
+    let stale_text = on_fill(crate::styles::tokens::MIN_TEXT_CONTRAST);
     let (ink, muted, chevron_ink) = match (r.is_selected, r.is_stale) {
-        (true, _) => (
+        (true, true) => (stale_text, stale_text, res.selected_ink_muted),
+        (true, false) => (
             res.selected_ink,
             res.selected_ink_muted,
             res.selected_ink_muted,
@@ -172,7 +177,9 @@ fn sheet_row<'a>(
         CompiledRowKind::Repeated { .. } => crate::icons::icon_dd_sheet_actions(ctx.theme_id),
         CompiledRowKind::Channel => crate::icons::icon_dd_device_sheet(ctx.theme_id),
     };
-    let dot: Element<'a, PanelMsg> = if r.is_stale {
+    let dot: Element<'a, PanelMsg> = if r.is_stale && r.is_selected {
+        stale_dot(on_fill(crate::styles::tokens::MIN_GLYPH_CONTRAST))
+    } else if r.is_stale {
         stale_dot(warn)
     } else {
         Space::new().width(DOT).height(Length::Shrink).boxed()

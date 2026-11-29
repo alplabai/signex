@@ -299,21 +299,19 @@ pub fn resolve(tokens: &ThemeTokens) -> ResolvedTokens {
     let accent = ti(tokens.accent);
     let raised = pick(e.raised, panel);
     let shadow = pick(e.shadow, scrim(FALLBACK_SHADOW_ALPHA));
-    let sunken = pick(
-        e.sunken,
-        composite_over(overlay(tokens, Overlay::Hover), panel),
-    );
-    let ink3 = pick(e.ink3, muted_text(tokens));
     ResolvedTokens {
         raised,
         field: pick(e.field, input_bg(tokens)),
-        sunken,
+        sunken: pick(
+            e.sunken,
+            composite_over(overlay(tokens, Overlay::Hover), panel),
+        ),
         line_soft: pick(
             e.line_soft,
             composite_over(tint(ti(tokens.border), 0.5), panel),
         ),
         line_strong: pick(e.line_strong, ti(tokens.border)),
-        ink3,
+        ink3: pick(e.ink3, muted_text(tokens)),
         ink4: pick(e.ink4, half_secondary(tokens)),
         accent_text: pick(e.accent_text, accent),
         accent_soft: theme_ext::accent_soft(tokens),

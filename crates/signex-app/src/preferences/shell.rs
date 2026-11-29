@@ -214,10 +214,11 @@ fn nav_row<'a>(
 }
 
 /// The 6 px accent dot of a page with unsaved changes, titled "Unsaved
-/// changes"; on the active row's `selected` fill it takes the row's ink.
+/// changes". A status dot stays copper on the active row, except on the
+/// accent fill of the Accent look, where it takes the row's ink (#3245).
 fn dirty_dot<'a>(t: &ThemeTokens, i18n: &I18n, on_selected: bool) -> Element<'a, PrefMsg> {
     let accent = if on_selected {
-        tokens::resolve(t).selected_ink
+        tokens::mark_on_selected(t, ti(t.accent))
     } else {
         ti(t.accent)
     };

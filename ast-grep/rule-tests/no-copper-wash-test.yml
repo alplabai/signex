@@ -10,6 +10,8 @@ valid:
   - 'fn v(t: &ThemeTokens) { let selection = Color { a: 0.4, ..ti(t.accent) }; }'
   - 'fn v(hover: Color) { let f = Color { a: 0.5, ..hover }; }'
   - 'fn v(accent: Color) { let f = Color { r: 0.0, ..accent }; }'
+  - 'fn v(t: &ThemeTokens) { let f = Color { a: 0.5, ..accent_fill(t) }; }'
+  - 'fn v(t: &ThemeTokens) { let s = Style { selection: Color { a: 0.4, ..accent(t) }, ..base }; }'
   - |
     #[cfg(test)]
     mod tests {
@@ -29,3 +31,6 @@ invalid:
   - 'fn v(accent: Color) { let fill = Color { a: 0.22, ..accent }; }'
   - 'fn v(t: &ThemeTokens) { let fill = iced::Color { a: 0.18, ..tokens.accent }; }'
   - 'fn v(t: &ThemeTokens) { let fill = Color { a: 0.18, ..styles::ti(t.accent) }; }'
+  - 'fn v(t: &ThemeTokens) { let fill = Color { a: 0.18, ..accent(t) }; }'
+  - 'fn v(t: &ThemeTokens) { let fill = Color { a: 0.18, ..theme_ext::accent(t) }; }'
+  - 'fn v(t: &ThemeTokens) { let fill = Color { a: 0.18, ..to_color(&t.accent) }; }'
