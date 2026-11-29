@@ -557,6 +557,8 @@ impl Signex {
         let kept_project_tree = if tree_unchanged { kept_tree } else { vec![] };
         // Taken before the snapshot below borrows `self`.
         let directive_panel = self.document_view.panel_ctx.directive_panel.take();
+        // Moved, not cloned: a clone of an editor's content loses its cursor.
+        let pcb_frame_text = self.document_view.panel_ctx.pcb_frame_text.take();
         let active_schematic_snapshot = self.active_render_snapshot();
         let active_pcb_snapshot = self.active_pcb_snapshot();
 
@@ -572,8 +574,6 @@ impl Signex {
         let selection_info = self.document_view.panel_ctx.selection_info.clone();
         let multi_groups = self.document_view.panel_ctx.multi_groups.clone();
         let placed = self.document_view.panel_ctx.placed.clone();
-        // Moved, not cloned: a clone of an editor's content loses its cursor.
-        let pcb_frame_text = self.document_view.panel_ctx.pcb_frame_text.take();
         let multi_draft = self.document_view.panel_ctx.multi_draft.clone();
         let multi_footprint_choices = self.document_view.panel_ctx.multi_footprint_choices.clone();
         let visible_grid_draft = self.document_view.panel_ctx.visible_grid_draft.clone();
