@@ -64,7 +64,9 @@ it works in a short window (#2371).
 - **Status** is blank until Validate passes, then a green check on every
   row that applies. A ticked row that needs an unticked one reads Skipped.
 - **Groups**: Components (every footprint row: add, remove, change,
-  designator, value, link), Nets and Pad nets. Each folds behind a chevron,
+  designator, value, link), Nets, Pad nets and Net Blanket pours (the pours
+  the schematic's Net Blankets ask for, #2664;
+  [SCHEMATIC_DIRECTIVES.md](SCHEMATIC_DIRECTIVES.md), "Board pours"). Each folds behind a chevron,
   and has a box: solid accent with a white tick when every row that can be
   ticked is, solid accent with a white dash when some are; a click ticks them
   all, or unticks them all when all are ticked. Its

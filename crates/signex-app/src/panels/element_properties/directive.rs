@@ -35,6 +35,12 @@ pub enum BlanketEdit {
     IncludeEdgeNets(bool),
     /// A corner or a side of the outline as typed, mm.
     Outline(OutlineField, String),
+    /// The board pour's net picked (#2664); `None` asks for no pour.
+    PourNet(Option<String>),
+    /// A copper layer (its board token) ticked on or off for the pour.
+    PourLayer { layer: String, on: bool },
+    /// The pour priority as typed: a whole number from 0.
+    PourPriority(String),
 }
 
 /// A field of a Net Blanket's Outline section.
@@ -74,6 +80,8 @@ pub enum DraftField {
     Outline(OutlineField),
     TrackWidth,
     Rule(NetRule),
+    /// A Net Blanket board pour's priority (#2664).
+    PourPriority,
 }
 
 /// What happened in a directive's Properties, under `PanelMsg::Directive`.
@@ -115,6 +123,10 @@ pub struct DirectivePanel {
     pub in_pair: bool,
     /// A Net Blanket's nets, caught or crossing its edge.
     pub nets: Vec<BlanketNetRow>,
+    /// The nets a Net Blanket's board pour may name (#2664): the caught
+    /// nets, then every other named net of the sheet (power nets, which a
+    /// blanket never catches, included), each once.
+    pub pour_nets: Vec<String>,
     /// The wires around a Net Blanket, for its illustration: ends in sheet
     /// mm and whether their net is caught.
     pub wires: Vec<(
@@ -192,12 +204,14 @@ impl DirectivePanel {
             })
             .collect::<Vec<BlanketNetRow>>();
         let wires = blanket_wires(sheet, &directive, &nets);
+        let pour_nets = pour_net_choices(&nets, &netlist);
         Some(Self {
             directive,
             sheet: sheet_name.to_string(),
             net,
             in_pair,
             nets,
+            pour_nets,
             wires,
             net_classes,
             diff_pair_classes,
@@ -232,6 +246,26 @@ impl DirectivePanel {
     pub fn caught_count(&self) -> usize {
         self.nets.iter().filter(|n| n.catch.is_caught()).count()
     }
+}
+
+/// The nets a Net Blanket's board pour may name: the caught ones in list
+/// order, then the sheet's other named nets sorted, none auto-named.
+fn pour_net_choices(nets: &[BlanketNetRow], netlist: &signex_types::net::Netlist) -> Vec<String> {
+    let mut out: Vec<String> = nets
+        .iter()
+        .filter(|n| n.catch.is_caught())
+        .map(|n| n.name.clone())
+        .collect();
+    let mut rest: Vec<String> = netlist
+        .nets
+        .iter()
+        .map(|n| n.name.clone())
+        .filter(|name| !signex_net::is_auto_name(name) && !out.contains(name))
+        .collect();
+    rest.sort();
+    rest.dedup();
+    out.extend(rest);
+    out
 }
 
 /// How far around a Net Blanket its illustration shows the sheet, as a

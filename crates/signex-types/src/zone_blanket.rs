@@ -1,0 +1,68 @@
+//! A pour Update PCB made from a Net Blanket (#2664): the zone names the
+//! blanket it came from, so a later Update PCB follows the blanket's edits
+//! and removes the pour once the blanket no longer asks for it. Stored as the
+//! zone's `blanket` key, `<sheet path>#<directive uuid>` (`/#<uuid>` on a
+//! root sheet), written only when set. Design note:
+//! `docs/SCHEMATIC_DIRECTIVES.md`, "Board pours".
+
+use std::fmt;
+
+use serde::{Deserialize, Serialize};
+use uuid::Uuid;
+
+use crate::pcb::Zone;
+use crate::schematic::InstancePath;
+
+/// The Net Blanket a pour came from: the sheet occurrence and the directive.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(try_from = "String", into = "String")]
+pub struct BlanketPourLink {
+    pub sheet: InstancePath,
+    pub directive: Uuid,
+}
+
+impl BlanketPourLink {
+    pub fn new(sheet: InstancePath, directive: Uuid) -> Self {
+        Self { sheet, directive }
+    }
+
+    /// Parse the stored `<sheet path>#<directive uuid>` form.
+    pub fn parse(text: &str) -> Option<Self> {
+        let (sheet, directive) = text.trim().rsplit_once('#')?;
+        Some(Self {
+            sheet: InstancePath::parse(sheet)?,
+            directive: Uuid::parse_str(directive).ok()?,
+        })
+    }
+}
+
+impl fmt::Display for BlanketPourLink {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}#{}", self.sheet, self.directive)
+    }
+}
+
+impl From<BlanketPourLink> for String {
+    fn from(link: BlanketPourLink) -> Self {
+        link.to_string()
+    }
+}
+
+impl TryFrom<String> for BlanketPourLink {
+    type Error = String;
+
+    fn try_from(text: String) -> Result<Self, Self::Error> {
+        Self::parse(&text).ok_or_else(|| format!("not a Net Blanket link: {text:?}"))
+    }
+}
+
+impl Zone {
+    /// Whether Update PCB made this pour from a Net Blanket.
+    pub fn is_blanket_pour(&self) -> bool {
+        self.blanket.is_some()
+    }
+}
+
+#[cfg(test)]
+#[path = "zone_blanket_tests.rs"]
+mod tests;

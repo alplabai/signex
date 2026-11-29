@@ -40,6 +40,8 @@ mod compare;
 mod diff;
 mod lower;
 mod nets;
+// #2664: the board pours the schematic's Net Blankets ask for.
+mod pours;
 mod report;
 
 pub use back::{
@@ -59,6 +61,7 @@ pub use diff::diff_board;
 pub(crate) use diff::remint_pads;
 pub use lower::{EcoRefusal, check, lower};
 pub use nets::refresh_nets;
+pub use pours::{BlanketPourWant, blanket_pour_wants};
 pub use report::{blocked_text, note_text, report_text};
 
 #[cfg(test)]
@@ -71,6 +74,8 @@ mod net_tests;
 mod net_tie_tests;
 #[cfg(test)]
 mod pad_lock_tests;
+#[cfg(test)]
+mod pour_tests;
 #[cfg(test)]
 mod reannotate_tests;
 #[cfg(test)]
@@ -138,6 +143,9 @@ pub struct EcoInput<'a> {
     pub netlist: &'a Netlist,
     /// Sheets that could not be read; nothing linked under one is removed.
     pub unreadable: &'a [InstancePath],
+    /// The board pours the design's Net Blankets ask for
+    /// ([`blanket_pour_wants`], #2664).
+    pub pours: &'a [BlanketPourWant],
     pub staging: Staging,
 }
 

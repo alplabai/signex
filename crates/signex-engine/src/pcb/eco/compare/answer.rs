@@ -225,6 +225,9 @@ fn eco_key_text(key: &EcoKey) -> String {
         EcoKey::RemoveNet(number) => format!("remove_net {number}"),
         EcoKey::RenameNet(number) => format!("rename_net {number}"),
         EcoKey::PadNet { footprint, pad } => format!("pad_net {footprint} {pad}"),
+        EcoKey::AddPour { link, layer } => format!("add_pour {link} {layer}"),
+        EcoKey::ChangePour(id) => format!("change_pour {id}"),
+        EcoKey::RemovePour(id) => format!("remove_pour {id}"),
     }
 }
 

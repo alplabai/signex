@@ -113,8 +113,28 @@ fn board_has_pocket_data(board: &PcbBoard) -> bool {
     })
 }
 
+/// Written while the board holds any 1.15 content ([`needs_1_15`]), the one
+/// token for every board addition of the P1 batch (Caner, 2026-11-29): a
+/// build that knows only 1.14 would lose it on save, so it opens 1.15
+/// read-only. A board without any keeps its token, byte for byte. This
+/// constant is the only place the number is set.
+pub const SNXPCB_FORMAT_V1_15: &str = "snxpcb/1.15";
+
+/// Whether `board` holds content only [`SNXPCB_FORMAT_V1_15`] carries. One
+/// rule for every 1.15 trigger, each its own predicate: a pour Update PCB
+/// made from a Net Blanket (#2664).
+fn needs_1_15(board: &PcbBoard) -> bool {
+    board_has_blanket_pours(board)
+}
+
+/// Whether a zone of `board` names the Net Blanket it came from (#2664).
+fn board_has_blanket_pours(board: &PcbBoard) -> bool {
+    board.zones.iter().any(|zone| zone.is_blanket_pour())
+}
+
 /// The token a save of `board` writes, from its content, highest need
-/// first: a pocket depth needs [`SNXPCB_FORMAT_POCKETS`]; a board sketch's
+/// first: any 1.15 content needs [`SNXPCB_FORMAT_V1_15`]; a pocket depth
+/// needs [`SNXPCB_FORMAT_POCKETS`]; a board sketch's
 /// linear suppression list or pour corners [`SNXPCB_FORMAT_V1_13`]; a
 /// layout plan, a length-matching group, a teardrop rule or a shaped pour
 /// (corners or hatch) [`SNXPCB_FORMAT_V1_12`]; a pour cutout, a
@@ -140,7 +160,9 @@ pub fn snxpcb_token(board: &PcbBoard) -> &'static str {
     let look = super::board_uses_dimension_style(board);
     let shaped = board.zones.iter().any(|zone| zone.has_pour_shape());
     let options = &board.options;
-    if board_has_pocket_data(board) {
+    if needs_1_15(board) {
+        SNXPCB_FORMAT_V1_15
+    } else if board_has_pocket_data(board) {
         SNXPCB_FORMAT_POCKETS
     } else if needs_1_13(board) {
         SNXPCB_FORMAT_V1_13
@@ -172,7 +194,7 @@ pub fn snxpcb_token(board: &PcbBoard) -> &'static str {
 /// `.snxpcb` version policy: a newer minor opens read-only. A save writes
 /// the lowest token its content needs ([`snxpcb_token`]).
 pub const SNXPCB_VERSION: FormatVersion = FormatVersion {
-    current: SNXPCB_FORMAT_POCKETS,
+    current: SNXPCB_FORMAT_V1_15,
     readable: &[
         "snxpcb/1",
         "snxpcb/1.1",
@@ -189,6 +211,7 @@ pub const SNXPCB_VERSION: FormatVersion = FormatVersion {
         SNXPCB_FORMAT_V1_12,
         SNXPCB_FORMAT_V1_13,
         SNXPCB_FORMAT_POCKETS,
+        SNXPCB_FORMAT_V1_15,
     ],
     newer_minor: NewerMinor::ReadOnly,
     missing: MissingToken::Refused,

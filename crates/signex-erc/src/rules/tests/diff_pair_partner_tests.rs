@@ -162,6 +162,7 @@ fn a_blanket_that_excludes_the_rule_silences_it() {
         track_width: None,
         pour: Default::default(),
         include_edge_nets: false,
+        board_pour: None,
     });
     assert!(found(&s).is_empty());
 }
