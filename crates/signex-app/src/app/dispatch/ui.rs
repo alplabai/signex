@@ -135,6 +135,10 @@ impl Signex {
             }
             UiMsg::DragEnd(released_in) => {
                 let dropped = self.finish_components_row_drag(released_in);
+                if self.ui_state.pcb_board_panel.grid_drag.is_some() {
+                    self.end_pcb_grid_drag();
+                    self.sync_pcb_board_summary();
+                }
                 self.handle_layout_drag_finished();
                 self.interaction_state.pointer_window = None;
                 // A dock drag changed a preferred width the layout saves.

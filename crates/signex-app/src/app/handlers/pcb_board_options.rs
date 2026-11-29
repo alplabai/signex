@@ -284,6 +284,31 @@ impl Signex {
         });
     }
 
+    /// A drag of a grid card ended: forget the dragged and the hovered card.
+    pub(crate) fn end_pcb_grid_drag(&mut self) {
+        let view = &mut self.ui_state.pcb_board_panel;
+        view.grid_drag = None;
+        view.grid_hover = None;
+    }
+
+    /// Drag and drop: grid `from` takes the place of grid `to` in the
+    /// priority order (top is highest), one undo step. The board's own grid
+    /// has no card to drop on, so it stays last.
+    pub(crate) fn drop_pcb_grid(&mut self, from: Uuid, to: Uuid) {
+        self.edit_pcb_board_options(|o| {
+            let at = o.grids.iter().position(|g| g.uuid == from);
+            let target = o.grids.iter().position(|g| g.uuid == to);
+            match (at, target) {
+                (Some(at), Some(target)) if at != target => {
+                    let moved = o.grids.remove(at);
+                    o.grids.insert(target, moved);
+                    true
+                }
+                _ => false,
+            }
+        });
+    }
+
     /// Flip whether the grid applies to components, or to non-components.
     pub(crate) fn toggle_pcb_grid_use(&mut self, id: Uuid, components: bool) {
         self.edit_pcb_board_options(|o| {
