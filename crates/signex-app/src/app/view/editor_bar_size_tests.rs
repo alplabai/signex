@@ -15,7 +15,7 @@ use crate::app::{FootprintDocument, SymbolDocument, TabInfo, TabKind};
 use crate::canvas::CanvasEvent;
 use crate::layout_probe::{lay_out_texts, messages_on_scroll_at};
 use crate::library::editor::footprint::FpActiveBarMenu;
-use crate::library::editor::symbol::state::SymActiveBarMenu;
+use crate::library::editor::symbol::SymActiveBarMenu;
 
 const WINDOW: Size = Size::new(1400.0, 900.0);
 
