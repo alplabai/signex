@@ -38,7 +38,10 @@ impl Signex {
     ) -> Task<Message> {
         use AssignFootprintsMsg as M;
         if let M::Requested = msg {
-            return self.open_assign_footprints();
+            return self.open_assign_footprints(Vec::new());
+        }
+        if let M::RequestedFor(designators) = msg {
+            return self.open_assign_footprints(designators);
         }
         if let M::Read { generation, result } = msg {
             return self.assign_footprints_read(generation, &result);
@@ -84,14 +87,19 @@ impl Signex {
                 self.ui_state.assign_footprints = None;
                 return Task::none();
             }
-            M::Requested | M::Read { .. } | M::ApplyRequested | M::PreviewLoaded { .. } => {}
+            M::Requested
+            | M::RequestedFor(_)
+            | M::Read { .. }
+            | M::ApplyRequested
+            | M::PreviewLoaded { .. } => {}
         }
         // A pick or a click can ask the preview for a footprint not read yet.
         self.assign_footprints_preview_reads()
     }
 
-    /// Open the dialog and start reading the project's sheets.
-    fn open_assign_footprints(&mut self) -> Task<Message> {
+    /// Open the dialog and start reading the project's sheets; the parts of
+    /// `preselect` (designators) are ticked once the read lands.
+    pub(crate) fn open_assign_footprints(&mut self, preselect: Vec<String>) -> Task<Message> {
         if self.ui_state.assign_footprints.is_some() {
             return Task::none();
         }
@@ -125,10 +133,10 @@ impl Signex {
         self.interaction_state.context_menu = None;
         self.ui_state.assign_footprints_reads += 1;
         let generation = self.ui_state.assign_footprints_reads;
-        self.ui_state.assign_footprints = Some(Box::new(AssignFootprintsState::reading(
-            generation,
-            self.document_state.documents_epoch,
-        )));
+        let mut state =
+            AssignFootprintsState::reading(generation, self.document_state.documents_epoch);
+        state.preselect = preselect;
+        self.ui_state.assign_footprints = Some(Box::new(state));
         Task::perform(
             crate::app::path_op_jobs::run_blocking(move || read_parts(&inputs)),
             move |result| {
@@ -155,8 +163,9 @@ impl Signex {
             return Task::none();
         }
         if state.epoch != epoch {
+            let preselect = state.preselect.clone();
             self.ui_state.assign_footprints = None;
-            return self.open_assign_footprints();
+            return self.open_assign_footprints(preselect);
         }
         let parts = match result {
             Ok(read) => {

@@ -117,7 +117,6 @@ fn block_name(block: &BackBlock) -> &'static str {
         BackBlock::BoardNotAnnotated => "board_not_annotated",
         BackBlock::SharedSheet => "shared_sheet",
         BackBlock::ChannelDesignator => "channel_designator",
-        BackBlock::FootprintFromBoard => "footprint_from_board",
     }
 }
 

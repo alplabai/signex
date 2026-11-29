@@ -95,6 +95,8 @@ pub struct AssignFootprintsState {
     pub(crate) preview_wide: bool,
     /// Footprints read for the preview, by binding.
     pub(crate) previews: HashMap<String, PreviewLoad>,
+    /// Designators to tick when the read arrives (#2653).
+    pub(crate) preselect: Vec<String>,
 }
 
 /// Why the read failed or Apply refused. The dialog words it through the
@@ -161,16 +163,29 @@ impl AssignFootprintsState {
             preview_row: None,
             preview_wide: false,
             previews: HashMap::new(),
+            preselect: Vec::new(),
         }
     }
 
     /// The read arrived: every part starts at the footprint it has today,
-    /// and the first one is previewed.
+    /// the preselected editable parts are ticked, and the first ticked part
+    /// (else the first part) is previewed.
     pub(crate) fn show(&mut self, parts: Vec<FootprintPart>) {
         self.picks = vec![None; parts.len()];
-        self.preview_row = (!parts.is_empty()).then_some(0);
+        self.selected = parts
+            .iter()
+            .enumerate()
+            .filter(|(_, p)| {
+                p.access == PartAccess::Editable && self.preselect.contains(&p.designator)
+            })
+            .map(|(i, _)| i)
+            .collect();
+        self.preview_row = self
+            .selected
+            .first()
+            .copied()
+            .or((!parts.is_empty()).then_some(0));
         self.parts = Some(parts);
-        self.selected.clear();
         self.hovered = None;
         self.error = None;
     }

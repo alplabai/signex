@@ -165,7 +165,7 @@ fn a_value_on_a_sheet_placed_twice_is_read_only() {
 }
 
 #[test]
-fn another_footprint_on_the_board_is_listed_read_only() {
+fn another_footprint_on_the_board_is_listed_and_never_ticked() {
     let mut board = in_step();
     *fp_mut(&mut board, 0xa1) = board_fp(
         0xa1,
@@ -177,8 +177,14 @@ fn another_footprint_on_the_board_is_listed_read_only() {
     );
     let list = diff(&board, &parts());
     let row = list.row(&BackKey::Footprint(u(0xa1))).unwrap();
-    assert_eq!(row.blocked, Some(BackBlock::FootprintFromBoard));
+    assert_eq!(row.blocked, None, "not blocked: Assign Footprints takes it");
+    assert!(row.is_assign_footprints());
     assert!(!row.on);
+    let mut list = list;
+    list.set_group_on(BackGroup::Footprints, true);
+    list.set_on(&BackKey::Footprint(u(0xa1)), true);
+    let row = list.row(&BackKey::Footprint(u(0xa1))).unwrap();
+    assert!(!row.on && !row.applies(), "a footprint row cannot be ticked");
     assert!(list.sheet_edits().is_empty());
 }
 

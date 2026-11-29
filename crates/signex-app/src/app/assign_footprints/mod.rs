@@ -41,6 +41,10 @@ impl From<AssignFootprintsMsg> for crate::app::Message {
 pub enum AssignFootprintsMsg {
     /// The menu row, palette or a key asked for the dialog.
     Requested,
+    /// Compare Board with Schematic's "Update schematic" on footprint
+    /// mismatches asked for the dialog with the parts of these designators
+    /// ticked (#2653). The person confirms the footprints here.
+    RequestedFor(Vec<String>),
     /// Read `generation` of the project's sheets finished.
     Read {
         generation: u64,
