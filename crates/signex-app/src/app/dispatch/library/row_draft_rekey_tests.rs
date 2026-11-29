@@ -477,10 +477,11 @@ fn a_row_save_while_its_table_is_being_renamed_is_refused_and_keeps_the_edit() {
     save(&mut f, &address);
 
     let notice = f.app.document_view.error_notice.clone().expect("a card");
+    let detail = signex_i18n::RenderTranslatable::render_en_us(&notice.detail);
     assert!(
-        notice.detail.render_en_us().contains("is being renamed"),
+        detail.contains("is being renamed"),
         "{}",
-        notice.detail.render_en_us()
+        detail
     );
     let draft = &f.app.document_state.row_drafts[&address];
     assert!(
