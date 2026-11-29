@@ -26,6 +26,9 @@ use crate::library::closed_sheets::FileStamp;
 /// The log label of the schematic side's grouped write.
 const LABEL: &str = "Compare Board with Schematic";
 
+/// A closed sheet an Apply reaches, with the stamp it was read at.
+pub(crate) type SheetStamp = (PathBuf, Option<FileStamp>);
+
 /// What an Apply changed: the rows taken to the board and to the
 /// schematic, and the sheets the schematic side wrote.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -96,7 +99,7 @@ impl Signex {
         project: ProjectId,
         report: &CompareReport,
         read: &CompareRead,
-    ) -> Result<(PendingApply, Vec<(PathBuf, Option<FileStamp>)>), String> {
+    ) -> Result<(PendingApply, Vec<SheetStamp>), String> {
         let (eco, back) = report.ticks();
         let edits = self.back_annotate_edits(project, &back, &read.back)?;
         let mut takes: BTreeMap<PathBuf, Vec<TakeRow>> = BTreeMap::new();
