@@ -138,6 +138,29 @@ impl PrefNav {
         PrefNav::Notebook,
     ];
 
+    /// Whether the footer offers Restore defaults on this page (#2627):
+    /// every page that holds a draft, except Keyboard, whose profile editor
+    /// has resets of its own. Rule Profiles, Distributor APIs and extension
+    /// pages hold no draft.
+    pub fn restores_defaults(self) -> bool {
+        match self {
+            PrefNav::Appearance
+            | PrefNav::Language
+            | PrefNav::General
+            | PrefNav::Annotation
+            | PrefNav::Editing
+            | PrefNav::SchematicDisplay
+            | PrefNav::PcbDefaults
+            | PrefNav::PcbDisplay
+            | PrefNav::ComponentClasses
+            | PrefNav::Notebook => true,
+            PrefNav::Keyboard
+            | PrefNav::RuleProfiles
+            | PrefNav::LibraryDistributors
+            | PrefNav::Extension(_) => false,
+        }
+    }
+
     /// The English page name, which nav search also matches.
     pub fn label(self) -> &'static str {
         match self {
@@ -200,6 +223,9 @@ pub enum PrefMsg {
     /// returns them as background tasks, so the file-health probe that
     /// reports a refused write has to wait for this.
     SaveWritesFinished,
+    /// Set the page's draft to the defaults (#2627). Like any draft edit,
+    /// nothing is written until Apply or OK, and Cancel discards it.
+    RestoreDefaults(PrefNav),
     /// Update the draft theme (not applied until Save).
     DraftTheme(ThemeId),
     /// Update the draft UI font (not applied until Save).

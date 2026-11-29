@@ -48,6 +48,10 @@ preferences-unsaved = Unsaved changes
 # Footer hint on the Appearance page.
 preferences-theme-preview-hint = Theme changes preview live
 
+# Footer button: sets every setting on the open page back to its default.
+# Nothing is saved until Apply or OK.
+preferences-restore-defaults = Restore defaults
+
 # Page names in the page list.
 preferences-page-theme = Appearance
 preferences-page-keyboard = Keyboard shortcuts
