@@ -405,7 +405,7 @@ fn shapes_entries(
     i18n: &I18n,
 ) -> Vec<DropdownEntry<LibraryMessage>> {
     // Mockup row 141: the armed tool's row is the current choice, drawn
-    // with the accent-soft fill and ink and no check mark.
+    // with the `selected` fill and ink and no check mark.
     let row = |label: &'static str, tool: SymbolToolMsg, armed: SymbolTool| {
         DropdownItem::new(label, sym(path.clone(), SymbolEditorMsg::SetTool(tool)))
             .selected(active_tool == armed)
@@ -710,9 +710,9 @@ mod tests {
     }
 
     /// Mockup row 141: the armed shape draws as the current choice (the
-    /// accent-soft fill and ink, pinned by the dropdown widget's
-    /// `the_selected_row_uses_the_accent_soft_tokens`) with no check mark,
-    /// and no row claims an open submenu.
+    /// `selected` fill and ink, pinned by the dropdown widget's
+    /// `the_selected_row_uses_the_selected_tokens_under_both_looks`) with no
+    /// check mark, and no row claims an open submenu.
     #[test]
     fn the_armed_shape_is_the_current_choice_without_a_check() {
         let i18n = I18n::en_us();

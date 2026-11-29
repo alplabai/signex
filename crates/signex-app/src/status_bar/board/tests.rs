@@ -53,10 +53,11 @@ fn the_routed_percent_rounds_but_never_claims_done_early() {
     assert_eq!(tally(0, 0).percent(), 100);
 }
 
-/// A zero count is drawn neutral (sunken, muted), never hidden or coloured.
+/// A zero count is drawn on the neutral chip, never hidden or coloured; the
+/// selection count is a neutral chip too, never the copper wash (#3245).
 #[test]
-fn a_zero_badge_is_neutral() {
-    for tone in [Tone::Error, Tone::Warning, Tone::Accent] {
+fn a_zero_badge_and_the_selection_count_are_neutral() {
+    for tone in [Tone::Error, Tone::Warning, Tone::Neutral] {
         assert_eq!(badge_tone(0, tone), Tone::Neutral);
         assert_eq!(badge_tone(3, tone), tone);
     }
@@ -65,12 +66,13 @@ fn a_zero_badge_is_neutral() {
         let r = resolve(&t);
         assert_eq!(
             tone_colours(Tone::Neutral, &t),
-            (r.sunken, r.ink3),
+            (r.chip_neutral, r.chip_neutral_ink),
             "{id:?}"
         );
+        assert_eq!((r.chip_neutral, r.chip_neutral_ink), (r.sunken, r.ink3));
+        assert_ne!(tone_colours(Tone::Neutral, &t).0, r.accent_soft, "{id:?}");
         assert_eq!(tone_colours(Tone::Warning, &t).0, r.warn_soft, "{id:?}");
         assert_eq!(tone_colours(Tone::Error, &t).0, r.err_soft, "{id:?}");
-        assert_eq!(tone_colours(Tone::Accent, &t).0, r.accent_soft, "{id:?}");
     }
 }
 

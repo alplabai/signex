@@ -101,14 +101,24 @@ fn thumb<'a>(
 ) -> Element<'a, PlaceDialogMsg> {
     let r = tokens::resolve(tokens);
     let accent = ti(tokens.accent);
+    // The chosen picture is a selected cell (#3245): the `selected` fill and
+    // its inks; the accent hairline beside it stays.
+    let (ink, meta_ink) = if chosen {
+        (r.selected_ink, r.selected_ink_muted)
+    } else {
+        (ti(tokens.text), r.ink3)
+    };
+    let (selected, hover_fill) = (r.selected, tokens::hover_overlay(tokens));
     let face = column![
         paper(picture(file.thumb.as_ref()), THUMB_H, tokens),
         text(UserText::new(file.name().to_string()))
             .size(TS.caption)
-            .color(ti(tokens.text))
+            .color(ink)
             .wrapping(iced::widget::text::Wrapping::None)
             .ellipsis(iced::widget::text::Ellipsis::End),
-        text(thumb_meta(file, i18n)).size(TS.caption).color(r.ink3),
+        text(thumb_meta(file, i18n))
+            .size(TS.caption)
+            .color(meta_ink),
     ]
     .spacing(SP.xs)
     .width(Length::Fill);
@@ -118,9 +128,13 @@ fn thumb<'a>(
         .on_press(PlaceDialogMsg::Chosen(index))
         .style(move |_: &Theme, status: button::Status| {
             let hovered = matches!(status, button::Status::Hovered);
+            let fill = match (chosen, hovered) {
+                (true, _) => Some(selected),
+                (false, true) => Some(hover_fill),
+                (false, false) => None,
+            };
             button::Style {
-                background: (chosen || hovered)
-                    .then_some(Background::Color(iced::Color { a: 0.12, ..accent })),
+                background: fill.map(Background::Color),
                 border: Border {
                     width: if chosen { 1.5 } else { 0.0 },
                     color: accent,

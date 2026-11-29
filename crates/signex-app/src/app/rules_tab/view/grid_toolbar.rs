@@ -37,8 +37,8 @@ fn chip_style(frame: &Frame) -> ChipStyle {
         edge: ti(tokens.border),
         hover: ti(tokens.hover),
         ink: r.ink3,
-        on_fill: r.accent_soft,
-        on_ink: r.accent_soft_ink,
+        on_fill: r.selected,
+        on_ink: r.selected_ink,
     }
 }
 
@@ -53,8 +53,8 @@ pub(super) fn domains<'a>(frame: &Frame<'a>) -> Element<'a, Message> {
     let style = TabChipStyle {
         hover: ti(tokens.hover),
         ink: r.ink3,
-        on_fill: r.accent_soft,
-        on_ink: r.accent_soft_ink,
+        on_fill: r.selected,
+        on_ink: r.selected_ink,
         badge: ChipTone {
             fill: ti(tokens.error),
             ink: ti(tokens.paper),
@@ -233,6 +233,8 @@ fn bare_input(
         border: Border::default(),
         placeholder: r.ink4,
         value: ink,
+        // Text selection keeps the copper wash (#3245 ruling 1).
+        // ast-grep-ignore: no-copper-wash
         selection: r.accent_soft,
     }
 }

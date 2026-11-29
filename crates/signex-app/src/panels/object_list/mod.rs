@@ -168,7 +168,7 @@ fn table<'a>(ctx: &'a PanelContext, view: &'a ObjectListView) -> Element<'a, Pan
 }
 
 /// One object: kind letter, name, value, sheet. Selected on the canvas, it
-/// has the accent-soft fill and an accent edge.
+/// has the `selected` fill and an accent edge.
 fn object_row<'a>(
     ctx: &'a PanelContext,
     view: &ObjectListView,
@@ -177,14 +177,20 @@ fn object_row<'a>(
     let i18n = &*ctx.i18n;
     let tokens = &ctx.tokens;
     let resolved = resolve(tokens);
-    let (ink, muted) = (ti(tokens.text), resolved.ink3);
     let mono = crate::fonts::iced_font_for_family(crate::fonts::CHROME_MONO_FONT);
     let selected = view.is_selected(r);
+    // Text on the `selected` fill takes its inks; the kind letter sits on its
+    // own sunken tile and keeps ink3.
+    let (ink, muted) = if selected {
+        (resolved.selected_ink, resolved.selected_ink_muted)
+    } else {
+        (ti(tokens.text), resolved.ink3)
+    };
     let mark = container(
         text(t!(i18n, kind_letter(r.kind)))
             .size(TS.caption)
             .font(mono)
-            .color(muted),
+            .color(resolved.ink3),
     )
     .width(Length::Fixed(KIND_W))
     .align_x(iced::alignment::Horizontal::Center)
@@ -232,7 +238,7 @@ fn object_row<'a>(
     } else {
         iced::Color::TRANSPARENT
     };
-    let fill = selected.then_some(resolved.accent_soft);
+    let fill = selected.then_some(resolved.selected);
     let line = row![
         container(Space::new())
             .width(Length::Fixed(EDGE_W))

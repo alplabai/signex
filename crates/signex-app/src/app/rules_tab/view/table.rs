@@ -132,7 +132,7 @@ pub(super) fn later<'a>(frame: &Frame<'a>) -> Element<'a, Message> {
 fn header_box(style: GridStyle, is_marked: bool) -> impl Fn(&Theme) -> container::Style {
     move |_: &Theme| container::Style {
         background: Some(Background::Color(if is_marked {
-            style.accent_soft
+            style.selected
         } else {
             style.header_fill
         })),
@@ -287,7 +287,9 @@ fn column_headers<'a>(frame: &Frame<'a>, style: GridStyle, m: GridMetrics) -> El
         }
         for column in group.columns {
             let is_found = found == Some(column.id);
-            let ink = if is_found { style.accent } else { style.ink };
+            // A found column's header is on the `selected` fill.
+            let inked = if is_found { style.on_selected() } else { style };
+            let ink = inked.ink;
             let mut face: Row<Element<'a, Message>> =
                 Row::new().spacing(SP.xs).align_y(Vertical::Center).push(
                     text(t!(i18n, column_label(column.id)))
@@ -300,7 +302,7 @@ fn column_headers<'a>(frame: &Frame<'a>, style: GridStyle, m: GridMetrics) -> El
                 face = face.push(
                     text(t!(i18n, unit))
                         .size(TS.caption)
-                        .color(style.muted_ink)
+                        .color(inked.muted_ink)
                         .boxed(),
                 );
             }
@@ -414,8 +416,19 @@ fn name_cell<'a>(
     m: GridMetrics,
 ) -> Element<'a, Message> {
     let (i18n, tokens) = (frame.i18n, frame.tokens);
+    let is_selected = frame
+        .grid()
+        .view
+        .selected()
+        .is_some_and(|c| c.row == visible.id);
+    // A selected row's name, chevron and extra take the `selected` inks.
+    let inked = if is_selected {
+        style.on_selected()
+    } else {
+        style
+    };
     let toggle: Element<'a, Message> = if visible.has_children {
-        mouse_area(chevron(visible.is_open, TS.body, style.muted_ink))
+        mouse_area(chevron(visible.is_open, TS.body, inked.muted_ink))
             .on_press(act(frame, GridMessage::RowToggled(visible.id)))
             .interaction(iced::mouse::Interaction::Pointer)
             .boxed()
@@ -430,7 +443,7 @@ fn name_cell<'a>(
         .push(kind_tag(frame, row));
     let mut name = text(row_name(frame, row))
         .size(TS.body)
-        .color(style.ink)
+        .color(inked.ink)
         .wrapping(iced::widget::text::Wrapping::None);
     if matches!(row, RowRef::Net(_) | RowRef::Scoped(_)) {
         name = name.font(crate::fonts::iced_font_for_family(
@@ -442,7 +455,7 @@ fn name_cell<'a>(
         face = face.push(
             text(extra)
                 .size(TS.caption)
-                .color(style.muted_ink)
+                .color(inked.muted_ink)
                 .wrapping(iced::widget::text::Wrapping::None)
                 .boxed(),
         );
@@ -453,11 +466,11 @@ fn name_cell<'a>(
             container(
                 text(t!(i18n, ids::RULES_GRID_SET_CHIP, "set" => set.as_str()))
                     .size(TS.caption)
-                    .color(r.accent_text),
+                    .color(r.chip_neutral_ink),
             )
             .padding(Padding::from([0.0, SP.xs]))
             .style(move |_: &Theme| container::Style {
-                background: Some(Background::Color(r.accent_soft)),
+                background: Some(Background::Color(r.chip_neutral)),
                 border: Border {
                     radius: Radii::GRAPHITE.small.into(),
                     ..Border::default()
@@ -467,11 +480,6 @@ fn name_cell<'a>(
             .boxed(),
         );
     }
-    let is_selected = frame
-        .grid()
-        .view
-        .selected()
-        .is_some_and(|c| c.row == visible.id);
     let cell = container(face)
         .padding(Padding::from([0.0, m.pad]))
         .width(name_width(m))
@@ -479,7 +487,7 @@ fn name_cell<'a>(
         .align_y(Vertical::Center)
         .clip(true)
         .style(move |_: &Theme| container::Style {
-            background: is_selected.then_some(Background::Color(style.accent_soft)),
+            background: is_selected.then_some(Background::Color(style.selected)),
             border: Border {
                 color: style.line,
                 width: HAIRLINE,

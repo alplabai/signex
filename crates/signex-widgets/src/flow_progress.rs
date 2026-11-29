@@ -154,7 +154,8 @@ pub struct FlowProgressStyle {
     pub ink4: Color,
     pub accent: Color,
     pub accent_text: Color,
-    pub accent_soft: Color,
+    /// Fill of a running stage: the neutral status chip (#3245).
+    pub chip_neutral: Color,
     pub ok: Color,
     pub warn: Color,
     pub warn_soft: Color,
@@ -180,7 +181,7 @@ impl FlowProgressStyle {
             ink4: or(ext.ink4, tokens.text_secondary),
             accent: to_color(&tokens.accent),
             accent_text: or(ext.accent_text, tokens.accent),
-            accent_soft: or(ext.accent_soft, tokens.selection),
+            chip_neutral: crate::theme_ext::chip_neutral(tokens),
             ok: to_color(&tokens.success),
             warn: to_color(&tokens.warning),
             warn_soft: or(ext.warn_soft, tokens.hover),
@@ -207,7 +208,7 @@ impl FlowProgressStyle {
                 detail: self.ink4,
             },
             StageState::Running => StageColors {
-                fill: Some(self.accent_soft),
+                fill: Some(self.chip_neutral),
                 edge: self.accent,
                 ring: self.accent,
                 disc: self.card,

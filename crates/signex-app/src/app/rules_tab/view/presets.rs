@@ -194,7 +194,11 @@ fn tier_card<'a>(
             ))
             .size(TS.caption)
             .font(mono())
-            .color(tokens::muted_text(tokens))
+            .color(if on {
+                resolve(tokens).selected_ink_muted
+            } else {
+                tokens::muted_text(tokens)
+            })
             .boxed(),
         );
     card_button(frame, face.boxed(), preset, on)
@@ -209,7 +213,8 @@ fn card_button<'a>(
 ) -> Element<'a, Message> {
     let (tokens, id) = (frame.tokens, frame.id);
     let r = resolve(tokens);
-    let (fill, wash, ink) = (r.raised, r.accent_soft, ti(tokens.text));
+    let (fill, wash) = (r.raised, r.selected);
+    let ink = if on { r.selected_ink } else { ti(tokens.text) };
     let edge = if on {
         ti(tokens.accent)
     } else {

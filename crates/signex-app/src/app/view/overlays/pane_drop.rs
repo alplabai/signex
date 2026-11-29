@@ -70,6 +70,9 @@ impl Signex {
         let half = container(centred(label))
             .width(Length::Fill)
             .height(Length::Fill)
+            // A drop zone keeps the copper wash, like the dock's (#3245,
+            // ruling 3).
+            // ast-grep-ignore: no-copper-wash
             .style(crate::styles::dock_zone_highlight(tokens))
             .boxed();
         let bounds = receiving_half(self.document_area_in(None), edge);

@@ -93,8 +93,13 @@ impl Signex {
         Some(theme)
     }
 
+    /// The effective theme, carrying the saved Selected-option look for the
+    /// styles that see only the `Theme` (the same look as [`Self::tokens_for`]).
     fn resolve_theme(&self) -> Theme {
-        Self::id_to_iced_theme(self.ui_state.effective_theme_id())
+        crate::styles::selected_look::with_selected_look(
+            Self::id_to_iced_theme(self.ui_state.effective_theme_id()),
+            self.ui_state.selected_segment,
+        )
     }
 
     /// Map a ThemeId to an iced::Theme with a properly tuned palette.

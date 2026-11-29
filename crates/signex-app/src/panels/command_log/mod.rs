@@ -623,8 +623,8 @@ fn source_pill<'a>(tokens: &ThemeTokens, i18n: &I18n, source: &LogSource) -> Ele
             ids::COMMAND_LOG_PILL_CLI,
         ),
         SourceKind::Agent => (
-            r.accent_soft,
-            r.accent_soft_ink,
+            r.chip_neutral,
+            r.chip_neutral_ink,
             crate::icons::icon_log_plug(GLYPH_THEME),
             ids::COMMAND_LOG_PILL_AGENT,
         ),

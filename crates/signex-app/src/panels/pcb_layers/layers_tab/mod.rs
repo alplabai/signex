@@ -100,8 +100,8 @@ fn search_row<'a>(
         edge: ti(tokens.border),
         hover: hover_overlay(tokens),
         ink: ink3,
-        on_fill: r.accent_soft,
-        on_ink: r.accent_soft_ink,
+        on_fill: r.selected,
+        on_ink: r.selected_ink,
     };
     let used = hint_tooltip(
         chip(
@@ -119,12 +119,14 @@ fn search_row<'a>(
     );
 
     let open = ui.more_menu_open;
-    let (open_fill, line, wash) = (r.accent_soft, ti(tokens.border), hover_overlay(tokens));
+    let (open_fill, line, wash) = (r.selected, ti(tokens.border), hover_overlay(tokens));
+    // Open, the button is on the `selected` fill: its glyph takes the ink.
+    let more_ink = if open { r.selected_ink } else { ink3 };
     let more_icon = svg(crate::icons::icon_chrome_more(ctx.theme_id))
         .width(ICON)
         .height(ICON)
         .style(move |_: &Theme, _| svg::Style {
-            color: Some(ink3),
+            color: Some(more_ink),
             ..Default::default()
         });
     let more = button(container(more_icon).center_x(FIELD).center_y(FIELD))
