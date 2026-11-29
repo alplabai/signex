@@ -72,6 +72,9 @@ impl Signex {
         if let PanelMsg::FpModel(press) = panel_msg {
             return Some(self.handle_fp_model_press(*press));
         }
+        if let PanelMsg::FpSubform(crate::panels::FpSubformMsg::Renumber(press)) = panel_msg {
+            return Some(self.handle_fp_renumber_press(press.clone()));
+        }
         let mut follow = Task::none();
         let handled = match panel_msg {
             PanelMsg::FpLibraryOpenSibling(sibling_path) => {

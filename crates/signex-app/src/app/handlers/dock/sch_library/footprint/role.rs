@@ -42,6 +42,8 @@ impl Signex {
             FpSubformMsg::SketchPadMaskExpansionEdited { id, side, value } => {
                 self.fp_sketch_pad_expansion_edited(*id, Expansion::Mask, *side, value)
             }
+            // Sent to the editor before this, in `handle_dock_sch_library_message`.
+            FpSubformMsg::Renumber(_) => false,
         }
     }
 

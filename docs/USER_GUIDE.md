@@ -408,7 +408,23 @@ Selection By…** (type an X and a Y offset in mm, then **Move**), **Align ▸**
 single align and distribute operations, and **Align To Grid**), **Rotate
 Selection** (`Space`), **Flip Selection** (`X`), **Rectangular Pattern…**,
 **Edit Sketch**, Properties, Pad Actions, Cut, Copy, Paste (while a pad is
-on the clipboard), Find Similar, and **Delete** last. On an empty spot the
+on the clipboard), Find Similar, and **Delete** last. **Pad Actions ▸ Renumber
+Pads…** (`Shift+R` in Signex Standard; Classic has no key for it, as `Shift+R` is
+Rotate Clockwise there) starts the Renumber Pads tool, and Properties shows its
+panel. **Click to renumber** takes a Start (a number, or a row letter and number
+for a BGA such as `A1`), a Step, a Prefix and a Suffix: each click gives the pad
+the next number, a tag at the cursor reads "next: N", pads done are ticked and
+the rest are dimmed, `Backspace` undoes the last click and `Esc` finishes; a row
+warns when the next number is still on a pad you have not clicked. **Re-enumerate**
+numbers the selected pads in one go: row by row, column by column,
+counter-clockwise from pin 1 (the exposed pad of a QFN is left out and keeps its
+number) or down then up (DIP), from the start corner you pick, with Start and
+Step and, for a BGA, row letters that skip I, O, Q, S, X and Z. The canvas
+previews each pad as "old → new" along a dashed path, the Before → After list
+names the pins mapped to the pads that change (pins follow a pad's number), a
+number that would sit on two pads is flagged (Apply still works), and Apply is
+one undo step. A pad of a pattern takes its number as a per-pad override of the
+pattern. On an empty spot the
 menu's **Selection ▸** rows run from their keys too: **Select All** (`Ctrl+A`)
 selects every pad and **Deselect All** (`Ctrl+Shift+A` in the Classic profile)
 clears the selection. In the symbol editor the menu starts with **Place ▸**, then
