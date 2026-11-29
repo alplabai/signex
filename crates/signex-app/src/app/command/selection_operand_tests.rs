@@ -244,7 +244,7 @@ fn board() -> signex_types::pcb::PcbBoard {
     .unwrap()
 }
 
-/// A room of the board: no board item, so Delete leaves it.
+/// A room of the board: Delete removes it and leaves its parts (#2693).
 const ROOM: u128 = 300;
 
 fn app_with_board(dir: &Path) -> (Signex, PathBuf) {
@@ -258,11 +258,63 @@ fn live(app: &Signex, path: &Path) -> String {
     serde_json::to_string(app.document_state.pcb_board(path).expect("board")).unwrap()
 }
 
+fn undo_len(app: &Signex, path: &Path) -> usize {
+    let engine = app.document_state.board_engine(path).expect("engine");
+    engine.undo_len()
+}
+
+/// #2693: Delete on a selected room removes the room alone, as one undo
+/// step; the parts stay where they are, and undo and redo step it.
+#[test]
+fn the_menu_delete_of_a_selected_room_removes_only_the_room() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = app_with_board(dir.path());
+    let before = live(&app, &path);
+    let parts = |app: &Signex| {
+        let board = app.document_state.pcb_board(&path).expect("board");
+        serde_json::to_string(&board.footprints).unwrap()
+    };
+    let parts_before = parts(&app);
+    app.select_pcb_items(&[ItemRef::Room(id(ROOM))]);
+    let _ = app.update(Message::Edit(EditMsg::DeleteSelected));
+    let rooms = |app: &Signex| {
+        app.document_state
+            .pcb_board(&path)
+            .expect("board")
+            .rooms
+            .len()
+    };
+    assert_eq!(rooms(&app), 0, "the room went");
+    assert_eq!(parts(&app), parts_before, "the parts stay");
+    assert_eq!(undo_len(&app, &path), 1, "one undo step");
+    let _ = app.update(Message::Edit(EditMsg::Undo));
+    assert_eq!(live(&app, &path), before, "undo puts it back");
+    let _ = app.update(Message::Edit(EditMsg::Redo));
+    assert_eq!(rooms(&app), 0, "redo takes it again");
+}
+
+/// #2693: a locked room refuses the delete and the board is unchanged.
+#[test]
+fn a_locked_room_refuses_the_delete() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = app_workspace(&dir.path().to_string_lossy(), &[]);
+    let path = dir.path().join("board.snxpcb");
+    let mut locked = board();
+    locked.rooms[0].locked = true;
+    app.open_pcb_tab(path.clone(), "board".into(), locked);
+    let before = live(&app, &path);
+    let why = refusal(by_operands(&mut app, "delete_selection", &path, &[ROOM]));
+    assert!(why.contains("locked"), "{why}");
+    assert_eq!(live(&app, &path), before);
+    assert_eq!(undo_len(&app, &path), 0);
+}
+
 #[test]
 fn the_menu_delete_on_a_board_matches_its_operand_form_and_clears_the_selection() {
     let dir = tempfile::tempdir().unwrap();
     let (mut app, path) = app_with_board(dir.path());
-    // The room stays on the board; the selection clears all the same.
+    // #2693: the selected room goes with the part, as one step; the
+    // selection clears.
     app.select_pcb_items(&[ItemRef::Footprint(id(1)), ItemRef::Room(id(ROOM))]);
     let selected = app.with_pcb_selection(|sel, _| sel.selection().items().count());
     assert_eq!(selected, Some(2));
@@ -270,10 +322,13 @@ fn the_menu_delete_on_a_board_matches_its_operand_form_and_clears_the_selection(
     assert!(translator::ran("delete_selection"));
     let selected = app.with_pcb_selection(|sel, _| sel.selection().items().count());
     assert_eq!(selected, Some(0), "the selection clears");
+    let board = app.document_state.pcb_board(&path).expect("board");
+    assert!(board.rooms.is_empty(), "the room went");
+    assert_eq!(undo_len(&app, &path), 1, "one undo step");
 
     let other = tempfile::tempdir().unwrap();
     let (mut agent, agent_path) = app_with_board(other.path());
-    let outcome = by_operands(&mut agent, "delete_selection", &agent_path, &[1]);
+    let outcome = by_operands(&mut agent, "delete_selection", &agent_path, &[1, ROOM]);
     assert!(
         matches!(outcome, CommandOutcome::Answered(_)),
         "{outcome:?}"

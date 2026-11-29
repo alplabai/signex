@@ -98,6 +98,9 @@ impl canvas::Program<Message> for HighlightLayer<'_> {
             let window = is_window(judged_from, judged_to, deg);
             paint_marquee(&mut frame, &camera, at(from), at(to), window, accent);
         }
+        // #2693: a selected polygon room's handles sit above the copper.
+        let handles = &canvas.rooms_overlay.handles;
+        super::rooms::draw_handles(&mut frame, &camera, handles, &canvas.canvas_colors);
         layers.push(frame.into_geometry());
         layers
     }

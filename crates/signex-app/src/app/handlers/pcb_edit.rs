@@ -145,7 +145,7 @@ impl Signex {
         let board_grid = Some(signex_engine::pcb::placement::grid_step_mm(board));
         let view = self.pcb_layer_view(path);
         let (origin_marker, flipped) = (view.origin_marker_visible(), view.flipped());
-        let marks = crate::pcb_canvas::BoardMarks::of(board);
+        let marks = crate::pcb_canvas::BoardMarks::of(board).shown_in(&view);
         // Each window dims for its own tool or carry (#2514); the tile pane
         // sits in the main window.
         let ids = self

@@ -3,15 +3,24 @@
 //! in its colour. A selected room's edge takes the board palette's selection
 //! colour. Drawn under the copper with the backdrop; a Top room shows on the
 //! top-side view, a Bottom room on the bottom side, a Both room always.
+//! A selected polygon room shows corner handles (#2693): a square on each
+//! corner and a round one on the middle of each edge, drawn as the sheet's
+//! Bezier handles are, above the copper.
 
 use iced::widget::canvas::{Frame, LineDash, Path, Stroke, Text};
 use iced::{Color, Pixels, Point};
-use signex_types::pcb::{PcbBoard, Room, RoomLayer};
+use signex_types::pcb::{PcbBoard, Point as BoardPoint, Room, RoomLayer};
 use signex_types::theme::CanvasColors;
 use uuid::Uuid;
 
 use super::camera::BoardCamera;
 
+/// Half the side of a square corner handle, screen px, as on the sheet.
+const SQUARE_HALF_PX: f32 = 4.0;
+/// The radius of a round edge handle, screen px.
+const ROUND_RADIUS_PX: f32 = 4.5;
+/// The handle outline, screen px.
+const HANDLE_LINE_PX: f32 = 1.2;
 const EDGE_PX: f32 = 1.0;
 const SELECTED_EDGE_PX: f32 = 1.5;
 /// The edge's dash, px on, px off: the mock's 4 / 2.5.
@@ -66,12 +75,89 @@ impl RoomMark {
     }
 }
 
-/// What the app adds over the board's rooms: the selected ones, and the
-/// room Place ▸ Room is drawing.
+/// What the app adds over the board's rooms: the selected ones, the room
+/// Place ▸ Room is drawing, and the corner handles of the one selected
+/// polygon room with the shape a corner drag gives it.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct RoomsOverlay {
     pub selected: Vec<Uuid>,
     pub drawing: Option<RoomMark>,
+    /// A room as the corner drag in flight would leave it, drawn in place
+    /// of the stored one (#2693).
+    pub reshaped: Option<RoomMark>,
+    /// The handles of the one selected, unlocked polygon room (#2693).
+    pub handles: Vec<HandleMark>,
+}
+
+/// A handle of a polygon room's outline (#2693).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RoomHandle {
+    /// Corner `n`: a drag moves it, a double-click removes it.
+    Corner(usize),
+    /// The middle of the edge from corner `n` to the next: a drag adds a
+    /// corner there.
+    Edge(usize),
+}
+
+/// A handle as drawn, board mm; the held one is filled.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct HandleMark {
+    pub handle: RoomHandle,
+    pub at: [f32; 2],
+    pub held: bool,
+}
+
+/// Every handle of a polygon with `corners`: each corner, then the middle
+/// of each edge, in outline order.
+pub fn room_handles(corners: &[BoardPoint]) -> Vec<(RoomHandle, BoardPoint)> {
+    let n = corners.len();
+    let middles = (0..n).map(|i| {
+        let (a, b) = (corners[i], corners[(i + 1) % n]);
+        let middle = BoardPoint::new((a.x + b.x) / 2.0, (a.y + b.y) / 2.0);
+        (RoomHandle::Edge(i), middle)
+    });
+    (corners.iter().enumerate())
+        .map(|(i, p)| (RoomHandle::Corner(i), *p))
+        .chain(middles)
+        .collect()
+}
+
+/// The handle of a polygon with `corners` within `reach_mm` of `at`, the
+/// nearest; a corner wins a tie with an edge middle.
+pub fn room_handle_at(corners: &[BoardPoint], at: BoardPoint, reach_mm: f64) -> Option<RoomHandle> {
+    let mut best: Option<(f64, RoomHandle)> = None;
+    for (handle, p) in room_handles(corners) {
+        let distance = (p.x - at.x).hypot(p.y - at.y);
+        if distance <= reach_mm && best.is_none_or(|(d, _)| distance < d) {
+            best = Some((distance, handle));
+        }
+    }
+    best.map(|(_, handle)| handle)
+}
+
+/// Draw `handles` above the copper: hollow on the canvas background in the
+/// selection colour, the held one filled.
+pub(super) fn draw_handles(
+    frame: &mut Frame,
+    camera: &BoardCamera,
+    handles: &[HandleMark],
+    colors: &CanvasColors,
+) {
+    let ink = crate::render_config::to_iced(&colors.selection);
+    let paper = crate::render_config::to_iced(&colors.background);
+    let outline = Stroke::default().with_color(ink).with_width(HANDLE_LINE_PX);
+    for mark in handles {
+        let at = camera.world_to_screen(Point::new(mark.at[0], mark.at[1]));
+        let path = match mark.handle {
+            RoomHandle::Corner(_) => Path::rectangle(
+                Point::new(at.x - SQUARE_HALF_PX, at.y - SQUARE_HALF_PX),
+                iced::Size::new(2.0 * SQUARE_HALF_PX, 2.0 * SQUARE_HALF_PX),
+            ),
+            RoomHandle::Edge(_) => Path::circle(at, ROUND_RADIUS_PX),
+        };
+        frame.fill(&path, if mark.held { ink } else { paper });
+        frame.stroke(&path, outline);
+    }
 }
 
 /// Draw `rooms`, and the one being drawn, for the side `camera` shows; the
@@ -89,7 +175,13 @@ pub(super) fn draw_rooms(
         .copied()
         .chain(overlay.drawing.iter().map(|r| r.uuid))
         .collect();
-    let rooms = rooms.iter().chain(overlay.drawing.iter());
+    // A room a corner drag reshapes is drawn as the drop would leave it.
+    let rooms = (rooms.iter())
+        .map(|room| match &overlay.reshaped {
+            Some(reshaped) if reshaped.uuid == room.uuid => reshaped,
+            _ => room,
+        })
+        .chain(overlay.drawing.iter());
     let bottom_view = camera.rotation().is_mirrored();
     let selection = crate::render_config::to_iced(&colors.selection);
     let screen = |p: [f32; 2]| camera.world_to_screen(Point::new(p[0], p[1]));
@@ -179,5 +271,25 @@ mod tests {
         );
         let purple = signex_types::theme::Color::parse_hex("#A058C8").unwrap();
         assert_eq!(marks[0].colour, crate::render_config::to_iced(&purple));
+    }
+
+    /// #2693: the handle nearest the pointer within reach; a corner before
+    /// an edge middle as near; nothing out of reach.
+    #[test]
+    fn the_handle_under_the_pointer_is_the_nearest_within_reach() {
+        let corners = [
+            BoardPoint::new(0.0, 0.0),
+            BoardPoint::new(4.0, 0.0),
+            BoardPoint::new(4.0, 4.0),
+        ];
+        let at = |x, y| room_handle_at(&corners, BoardPoint::new(x, y), 0.5);
+        assert_eq!(at(3.9, 0.1), Some(RoomHandle::Corner(1)));
+        assert_eq!(at(2.2, 0.0), Some(RoomHandle::Edge(0)));
+        assert_eq!(at(2.0, 2.0), Some(RoomHandle::Edge(2)));
+        assert_eq!(at(2.0, 1.0), None);
+        // The edge middle (1, 0) and the corner (0, 0) are as near.
+        let tight = [corners[0], BoardPoint::new(2.0, 0.0), corners[2]];
+        let tie = room_handle_at(&tight, BoardPoint::new(0.5, 0.0), 0.5);
+        assert_eq!(tie, Some(RoomHandle::Corner(0)));
     }
 }

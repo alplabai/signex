@@ -92,6 +92,15 @@ impl BoardMarks {
             rooms: super::rooms::RoomMark::of(board),
         }
     }
+
+    /// These marks as `view` shows them: without the rooms while its View
+    /// Options hide them (#2693).
+    pub fn shown_in(mut self, view: &signex_renderer::pcb::PcbLayerView) -> Self {
+        if !view.shows_object(signex_renderer::pcb::BoardObject::Rooms) {
+            self.rooms.clear();
+        }
+        self
+    }
 }
 
 /// The sheet box: the stored one, else the box around `region`.

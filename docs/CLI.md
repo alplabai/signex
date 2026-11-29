@@ -877,12 +877,14 @@ delete_selection document=<sheet or board> ids=<uuids>
   sheet refuses the whole command (`sheet-target-unknown`).
 - `delete_selection` deletes objects of an open sheet (a part's uuid is the
   part, never only its designator or value field) or items of an open board
-  (a footprint, track, via, area, text, arc, free pad, dimension or drawing;
-  a pad's uuid is no board item). A uuid that names nothing there refuses
+  (a footprint, track, via, area, text, arc, free pad, dimension, drawing or
+  room; a pad's uuid is no board item). A deleted room's parts stay where
+  they are (#2693). A uuid that names nothing there refuses
   the whole command (`sheet-target-unknown`, `board-target-unknown`); any
   other document is refused (`delete-document-not-open`). Locked objects on
   a sheet are skipped and named in Messages, as a key press does; a locked
-  footprint refuses a board delete with the placement's reason.
+  footprint refuses a board delete with the placement's reason, a locked
+  room with the rooms' reason.
 - A headless run without operands acts on the session's own selection, as
   the window's key does. Delete in a footprint editor stays the editor's own
   route until slice S-L and takes no operands.
