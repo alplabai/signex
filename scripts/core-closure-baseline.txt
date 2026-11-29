@@ -1,5 +1,3 @@
 # Core closure baseline (scripts/check_core_closure.sh, #2326). Unreachable core types
 # known today, `path Name`. It may only shrink; delete a line when its type moves out.
 # Regenerate with: bash scripts/check_core_closure.sh --generate
-crates/signex-app/src/app/core/branch_switch.rs SwitchRequest
-crates/signex-app/src/app/core/branch_switch.rs SwitchSurface

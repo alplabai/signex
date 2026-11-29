@@ -461,7 +461,7 @@ jobs:
           New-Item -ItemType Directory -Force staging/licenses/fonts | Out-Null
           Copy-Item crates/signex-app/assets/fonts/OFL-*.md staging/licenses/fonts/
           # Licence, NOTICE and third-party notices (Apache-2.0 §4(d), #2487).
-          Copy-Item LICENSE, LICENSE-APACHE, NOTICE, THIRD_PARTY_NOTICES.md staging/licenses/
+          Copy-Item LICENSE, LICENSES/Apache-2.0.txt, NOTICE, THIRD_PARTY_NOTICES.md staging/licenses/
           Compress-Archive -Path staging/* -DestinationPath "signex-windows-${{ matrix.arch_suffix }}-$env:VERSION.zip"
 
       # The aarch64 Windows installer cannot execute on the x64 runner,

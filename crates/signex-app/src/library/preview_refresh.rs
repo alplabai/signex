@@ -137,15 +137,16 @@ impl LibraryState {
             .map(|lib| (lib.library_id, lib.root.clone()))?;
         let mut items = Vec::new();
         for (address, state) in &self.editors {
-            if state.symbol.is_some() && state.row.symbol_ref.library_id == saved_library {
+            if state.gui.symbol.is_some() && state.draft.row.symbol_ref.library_id == saved_library
+            {
                 items.push(PreviewItem {
                     address: address.clone(),
-                    reference: state.row.symbol_ref,
+                    reference: state.draft.row.symbol_ref,
                     kind: ResolvedKind::Symbol,
                 });
             }
-            if state.footprint.is_some()
-                && let Some(reference) = state.row.footprint_ref
+            if state.gui.footprint.is_some()
+                && let Some(reference) = state.draft.row.footprint_ref
                 && reference.library_id == saved_library
             {
                 items.push(PreviewItem {
@@ -198,18 +199,19 @@ impl LibraryState {
             };
             match answer {
                 Resolved::Symbol(result)
-                    if state.symbol.is_some() && state.row.symbol_ref == item.reference =>
+                    if state.gui.symbol.is_some()
+                        && state.draft.row.symbol_ref == item.reference =>
                 {
                     if let Some(fresh) = reresolve(*result, item.kind, &item.reference) {
-                        state.symbol = fresh;
+                        state.gui.symbol = fresh;
                     }
                 }
                 Resolved::Footprint(result)
-                    if state.footprint.is_some()
-                        && state.row.footprint_ref == Some(item.reference) =>
+                    if state.gui.footprint.is_some()
+                        && state.draft.row.footprint_ref == Some(item.reference) =>
                 {
                     if let Some(fresh) = reresolve(*result, item.kind, &item.reference) {
-                        state.set_footprint(fresh);
+                        state.gui.set_footprint(fresh);
                     }
                 }
                 _ => {}
