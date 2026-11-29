@@ -20,7 +20,7 @@ use std::path::Path;
 
 use crate::app::state::DocumentState;
 use crate::app::{FootprintDocument, Signex, SymbolDocument};
-use crate::library::state::{ComponentPreviewState, LibraryState};
+use crate::library::state::{ComponentPreviewState, EditorAddress, LibraryState, RowDraft};
 
 /// What every open document can say about its unsaved edits.
 pub(crate) trait Document {
@@ -85,7 +85,13 @@ pub(crate) enum DocumentRef<'a> {
         path: &'a Path,
         draft: &'a FootprintDocument,
     },
-    Row(&'a ComponentPreviewState),
+    /// An open Component row: its draft, and the library state holding its
+    /// draft and view, which the unsaved-work gate reads (`row_editor.rs`).
+    Row {
+        library: &'a LibraryState,
+        address: &'a EditorAddress,
+        draft: &'a RowDraft,
+    },
 }
 
 impl Document for DocumentRef<'_> {
@@ -100,13 +106,15 @@ impl Document for DocumentRef<'_> {
             Self::Footprint { docs, path, draft } => {
                 docs.is_document_stored_dirty(path) || Document::is_dirty(*draft)
             }
-            Self::Row(row) => Document::is_dirty(*row),
+            Self::Row { draft, .. } => draft.dirty,
         }
     }
 
     fn has_unsaved_input(&self) -> bool {
         match self {
-            Self::Row(row) => row.has_unsaved_input(),
+            Self::Row {
+                library, address, ..
+            } => library.row_has_unsaved_edits(address),
             other => other.is_dirty(),
         }
     }
@@ -129,7 +137,16 @@ pub(crate) fn resolve_document<'a>(
     key: &'a DocumentKey,
 ) -> Option<DocumentRef<'a>> {
     match key {
-        DocumentKey::Row(address) => library.editors.get(address).map(DocumentRef::Row),
+        DocumentKey::Row(address) => {
+            library
+                .row_drafts
+                .get(address)
+                .map(|draft| DocumentRef::Row {
+                    library,
+                    address,
+                    draft,
+                })
+        }
         DocumentKey::Schematic(path) => Some(DocumentRef::Schematic { docs, path }),
         DocumentKey::Pcb(path) => Some(DocumentRef::Pcb { docs, path }),
         DocumentKey::Project(id) => {

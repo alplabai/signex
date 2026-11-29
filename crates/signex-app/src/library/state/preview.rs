@@ -232,7 +232,7 @@ pub struct RowEditorView {
 
 impl RowEditorView {
     /// The view of a freshly-opened row: nothing resolved, nothing typed.
-    fn new() -> Self {
+    pub(crate) fn new() -> Self {
         Self {
             symbol: None,
             footprint: None,

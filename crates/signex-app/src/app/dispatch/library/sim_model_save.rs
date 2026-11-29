@@ -16,15 +16,8 @@ use crate::library::writes::ModelWrite;
 
 /// The edited model `row` points at, owed to the library. `None` when there
 /// is no model, it was not edited, or the row points at another one.
-pub(super) fn unsaved_sim_of(
-    state: &ComponentPreviewState,
-    row: &ComponentRow,
-) -> Option<SimModel> {
-    let sim = state
-        .draft
-        .sim
-        .as_ref()
-        .filter(|_| state.draft.has_unsaved_sim)?;
+pub(super) fn unsaved_sim_of(draft: &RowDraft, row: &ComponentRow) -> Option<SimModel> {
+    let sim = draft.sim.as_ref().filter(|_| draft.has_unsaved_sim)?;
     row.sim_ref
         .is_some_and(|r| r.uuid == sim.uuid)
         .then(|| sim.clone())
@@ -33,22 +26,18 @@ pub(super) fn unsaved_sim_of(
 /// Settle the model after its row was written: still owed only when it was
 /// edited again since the save started, and its version follows the one the
 /// row now pins.
-pub(super) fn settle_saved_sim(
-    state: &mut ComponentPreviewState,
-    saved: Option<&SimModel>,
-    row: &ComponentRow,
-) {
-    let owed = unsaved_sim_of(state, &state.draft.row).is_some();
-    state.draft.has_unsaved_sim = owed && saved != state.draft.sim.as_ref();
+pub(super) fn settle_saved_sim(draft: &mut RowDraft, saved: Option<&SimModel>, row: &ComponentRow) {
+    let owed = unsaved_sim_of(draft, &draft.row).is_some();
+    draft.has_unsaved_sim = owed && saved != draft.sim.as_ref();
     let pinned = |sim: &SimModel| row.sim_ref.is_some_and(|r| r.uuid == sim.uuid);
     // What the library now stores is the base the next write is checked
     // against.
     if let Some(saved) = saved.filter(|sim| pinned(sim)) {
         let mut base = saved.clone();
         base.version.clone_from(&row.sim_version);
-        state.draft.sim_base = Some(base);
+        draft.sim_base = Some(base);
     }
-    if let Some(sim) = state.draft.sim.as_mut()
+    if let Some(sim) = draft.sim.as_mut()
         && pinned(sim)
         && !row.sim_version.is_empty()
     {
@@ -120,9 +109,9 @@ impl Signex {
         };
         let bound: Vec<EditorAddress> = self
             .library
-            .editors
+            .row_drafts
             .iter()
-            .filter(|(a, s)| *a != saved_by && s.draft.row.sim_ref == Some(sim_ref))
+            .filter(|(a, draft)| *a != saved_by && draft.row.sim_ref == Some(sim_ref))
             .map(|(a, _)| a.clone())
             .collect();
         let model_root = self.model_root(sim_ref);
@@ -162,10 +151,11 @@ impl Signex {
     fn reread_model_of(&mut self, bound: &[EditorAddress]) -> Vec<Task<Message>> {
         let mut tasks = Vec::new();
         for address in bound {
-            let Some(state) = self.library.editors.get_mut(address) else {
+            let unsaved = self.library.row_has_unsaved_edits(address);
+            let Some(state) = self.library.row_editor_mut(address) else {
                 continue;
             };
-            if state.has_unsaved_edits() && !state.draft.has_unsaved_sim {
+            if unsaved && !state.draft.has_unsaved_sim {
                 state.draft.sim = None;
                 state.gui.sim_body = None;
                 state.draft.sim_base = None;

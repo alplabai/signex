@@ -13,7 +13,9 @@ use uuid::Uuid;
 use super::*;
 use crate::library::component_preview::{apply_inline_edit, test_row};
 use crate::library::editor::datasheet_picker::DatasheetMode;
-use crate::library::state::{ComponentPreviewState, LibraryDisplaySettings, OpenLibrary};
+use crate::library::state::{
+    ComponentPreviewState, LibraryDisplaySettings, OpenLibrary, RowEditor,
+};
 use crate::library::test_adapters::RevisionedRowAdapter;
 use crate::library::writes::test_support::run_task;
 use crate::library::writes::test_support::run_write;
@@ -69,7 +71,7 @@ fn add_git_library(app: &mut Signex, dir: &Path) -> (EditorAddress, PathBuf) {
     open_library(app, &file, library_id, &row);
     let address = EditorAddress::new(file.clone(), TABLE.into(), RowId::from_uuid(row.row_id));
     let preview = ComponentPreviewState::from_row(row);
-    app.library.editors.insert(address.clone(), preview);
+    app.library.open_row_editor(address.clone(), preview);
     (address, file)
 }
 
@@ -101,15 +103,15 @@ fn open_library(
 
 /// Pin `PDF` on the row's primary document the way a finished dialog does.
 fn pick(app: &mut Signex, address: &EditorAddress, bytes: &[u8]) -> String {
-    let state = app.library.editors.get_mut(address).unwrap();
+    let mut state = app.library.row_editor_mut(address).unwrap();
     apply_inline_edit(
-        &mut state.editor_mut(),
+        &mut state,
         EditorMsg::Datasheet(DatasheetMsg::SetMode(0, DatasheetMode::PinnedPdf)),
     );
     let picked_for = state.draft.row.documents()[0].clone();
     let file = picked_file(bytes.to_vec(), "ds.pdf".into());
     apply_inline_edit(
-        &mut state.editor_mut(),
+        &mut state,
         EditorMsg::Datasheet(DatasheetMsg::UploadResult(Box::new(PickedPdf {
             index: 0,
             picked_for,
@@ -133,8 +135,8 @@ fn save_row_to_completion(app: &mut Signex, address: &EditorAddress) {
     settle(app, task);
 }
 
-fn editor<'a>(app: &'a Signex, address: &EditorAddress) -> &'a ComponentPreviewState {
-    app.library.editors.get(address).expect("editor open")
+fn editor<'a>(app: &'a Signex, address: &EditorAddress) -> RowEditor<'a> {
+    app.library.row_editor(address).expect("editor open")
 }
 
 #[test]
@@ -395,11 +397,11 @@ fn a_store_finishing_after_the_editor_was_reopened_saves_nothing() {
     let before = stored_row(&app, &file, &address);
 
     // Close, then reopen the row with a fresh unsaved edit.
-    app.library.editors.remove(&address);
+    app.library.close_row_editor(&address);
     let mut reopened = ComponentPreviewState::from_row(before.clone());
     reopened.draft.row.datasheet_label = "UNSAVED EDIT".into();
     reopened.draft.dirty = true;
-    app.library.editors.insert(address.clone(), reopened);
+    app.library.open_row_editor(address.clone(), reopened);
 
     let _ = app.update(event(
         &address,
@@ -456,7 +458,7 @@ fn a_save_after_a_double_failure_commits_the_untracked_pinned_pdf() {
     let task = app.reload_editor_from_server(&address, false);
     crate::app::path_ops::settle_task(&mut app, task);
     assert!(editor(&app, &address).draft.staged_datasheets.is_empty());
-    let state = app.library.editors.get_mut(&address).unwrap();
+    let state = app.library.row_editor_mut(&address).unwrap();
     state.draft.row.datasheet_label = "edited after reload".into();
     state.draft.dirty = true;
     let task = app.update(event(&address, EditorMsg::SaveDraft));
@@ -612,9 +614,9 @@ fn event(address: &EditorAddress, msg: EditorMsg) -> Message {
 fn the_messages_route_through_update() {
     let tmp = tempfile::tempdir().unwrap();
     let (mut app, address, file) = app_with_git_library(tmp.path());
-    let state = app.library.editors.get_mut(&address).unwrap();
+    let mut state = app.library.row_editor_mut(&address).unwrap();
     apply_inline_edit(
-        &mut state.editor_mut(),
+        &mut state,
         EditorMsg::Datasheet(DatasheetMsg::SetMode(0, DatasheetMode::PinnedPdf)),
     );
     let picked_for = state.draft.row.documents()[0].clone();
@@ -812,7 +814,7 @@ fn close_library_prompts_again_for_a_row_edited_while_its_pdf_was_stored() {
     pick(&mut app, &address, PDF);
 
     let task = close_library_save_all(&mut app, &address);
-    let state = app.library.editors.get_mut(&address).unwrap();
+    let state = app.library.row_editor_mut(&address).unwrap();
     state.draft.row.datasheet_label = "typed while the PDF was being stored".into();
     state.draft.dirty = true;
     settle(&mut app, task);
@@ -923,10 +925,9 @@ fn a_stale_completion_during_a_batch_is_not_a_failure_of_the_reopened_editor() {
     let old_generation = editor(&app, &address).draft.saving_generation;
 
     let before = stored_row(&app, &file, &address);
-    app.library.editors.remove(&address);
+    app.library.close_row_editor(&address);
     app.library
-        .editors
-        .insert(address.clone(), ComponentPreviewState::from_row(before));
+        .open_row_editor(address.clone(), ComponentPreviewState::from_row(before));
     let task = app.finish_staged_asset_store(&address, old_generation, Err("late".into()));
     run_task(&mut app, task);
 
@@ -957,8 +958,7 @@ fn a_library_that_keeps_no_files_refuses_a_pinned_pdf() {
     open_library(&mut app, &file, library_id, &row);
     let address = EditorAddress::new(file.clone(), TABLE.into(), RowId::from_uuid(row.row_id));
     app.library
-        .editors
-        .insert(address.clone(), ComponentPreviewState::from_row(row));
+        .open_row_editor(address.clone(), ComponentPreviewState::from_row(row));
     pick(&mut app, &address, PDF);
 
     for result in [
@@ -994,10 +994,9 @@ fn an_old_store_completion_does_not_act_on_a_newer_save() {
 
     // Close and reopen, pick another PDF and save again.
     let before = stored_row(&app, &file, &address);
-    app.library.editors.remove(&address);
+    app.library.close_row_editor(&address);
     app.library
-        .editors
-        .insert(address.clone(), ComponentPreviewState::from_row(before));
+        .open_row_editor(address.clone(), ComponentPreviewState::from_row(before));
     let second = pick(&mut app, &address, b"%PDF-1.7 the second pick");
     let _task = app.handle_save_row(&address);
     let new_generation = editor(&app, &address).draft.saving_generation;

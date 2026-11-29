@@ -32,7 +32,7 @@ use crate::library::messages::{
 use crate::library::state::{
     CloseLibraryConfirmState, ComponentPreviewState, DeleteConfirmState, DocumentOptionsModalState,
     EditRowModalState, EditorAddress, LibraryCreateOptionsState, PickerState, PreviewTab,
-    PrimitivePickerState, PrimitivePickerTarget,
+    PrimitivePickerState, PrimitivePickerTarget, RowDraft, RowEditorMut, row_editor,
 };
 use signex_library::{PrimitiveKind, PrimitiveRef, RowId};
 

@@ -362,14 +362,9 @@ impl Signex {
                 ce.table.clone(),
                 ce.row_id,
             );
-            let parked = park_dirty
-                && self
-                    .library
-                    .editors
-                    .get(&address)
-                    .is_some_and(|editor| editor.has_unsaved_edits());
+            let parked = park_dirty && self.library.row_has_unsaved_edits(&address);
             if !parked {
-                self.library.editors.remove(&address);
+                self.library.close_row_editor(&address);
                 self.library.alternate_generations.remove(&address);
             }
         }

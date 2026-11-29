@@ -511,7 +511,7 @@ fn the_details_follow_a_saved_row_and_a_click_retries_after_an_error() {
 
     // Edit and save through the Component Preview; any library message
     // after the refresh lands lets the pane notice the row changed.
-    let state = app.library.editors.get_mut(&address).expect("preview");
+    let state = app.library.row_editor_mut(&address).expect("preview");
     state.draft.row.parameters.insert(
         PARAM.into(),
         signex_library::ParamValue::Text("9.99 V".into()),

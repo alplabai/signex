@@ -4,7 +4,9 @@
 //! Preview take the pair, so they no longer need the two halves stored
 //! together in one `ComponentPreviewState`.
 
-use super::{ComponentPreviewState, RowDraft, RowEditorView};
+use std::collections::HashMap;
+
+use super::{ComponentPreviewState, EditorAddress, LibraryState, RowDraft, RowEditorView};
 
 /// Both halves of an open row, for reading.
 #[derive(Debug, Clone, Copy)]
@@ -81,5 +83,108 @@ impl RowEditorMut<'_> {
             draft: self.draft,
             gui: self.gui,
         }
+    }
+}
+
+// ── The two maps (#2326 slice 4a R2b) ──────────────────────────────────
+//
+// `LibraryState::row_drafts` decides which rows are open; `editors` holds
+// one view per draft under the same key. Opening, closing, re-keying and
+// relocating a row move both in the same statement. `reconcile_views` runs
+// after every update and repairs a view a missed move left behind, at the
+// cost of that view's state, never the draft.
+
+/// The drafts of the open rows, by address.
+pub type RowDrafts = HashMap<EditorAddress, RowDraft>;
+/// The views of the open rows, by address.
+pub type RowViews = HashMap<EditorAddress, RowEditorView>;
+
+/// The open row at `address`, if its draft and view are both there.
+pub fn row_editor<'a>(
+    drafts: &'a RowDrafts,
+    views: &'a RowViews,
+    address: &EditorAddress,
+) -> Option<RowEditor<'a>> {
+    Some(RowEditor {
+        draft: drafts.get(address)?,
+        gui: views.get(address)?,
+    })
+}
+
+/// The open row at `address`, for editing. A draft without a view (only
+/// after a missed move) gets a fresh one here rather than reading as closed.
+pub fn row_editor_mut<'a>(
+    drafts: &'a mut RowDrafts,
+    views: &'a mut RowViews,
+    address: &EditorAddress,
+) -> Option<RowEditorMut<'a>> {
+    let draft = drafts.get_mut(address)?;
+    let gui = views
+        .entry(address.clone())
+        .or_insert_with(RowEditorView::new);
+    Some(RowEditorMut { draft, gui })
+}
+
+/// Unsaved work in the row open at `address`, for every gate that prompts,
+/// parks or refuses: the draft's dirty flag, or text typed into its view
+/// (#2132). Fail-closed: it starts from the draft, so a missing view never
+/// reads as "no unsaved work".
+pub fn row_has_unsaved_edits(
+    drafts: &RowDrafts,
+    views: &RowViews,
+    address: &EditorAddress,
+) -> bool {
+    let Some(draft) = drafts.get(address) else {
+        return false;
+    };
+    draft.dirty
+        || views
+            .get(address)
+            .is_some_and(|view| !view.params_edit_buf.is_empty())
+}
+
+/// Make the views follow the drafts: drop a view whose draft is gone and
+/// give a draft without one a fresh view.
+pub fn reconcile_views(drafts: &RowDrafts, views: &mut RowViews) {
+    views.retain(|address, _| drafts.contains_key(address));
+    for address in drafts.keys() {
+        if !views.contains_key(address) {
+            views.insert(address.clone(), RowEditorView::new());
+        }
+    }
+}
+
+impl LibraryState {
+    /// The open row at `address`, for reading.
+    pub fn row_editor(&self, address: &EditorAddress) -> Option<RowEditor<'_>> {
+        row_editor(&self.row_drafts, &self.editors, address)
+    }
+
+    /// The open row at `address`, for editing.
+    pub fn row_editor_mut(&mut self, address: &EditorAddress) -> Option<RowEditorMut<'_>> {
+        row_editor_mut(&mut self.row_drafts, &mut self.editors, address)
+    }
+
+    /// See [`row_has_unsaved_edits`].
+    pub fn row_has_unsaved_edits(&self, address: &EditorAddress) -> bool {
+        row_has_unsaved_edits(&self.row_drafts, &self.editors, address)
+    }
+
+    /// Open `editor` at `address`, draft and view; a row already open there
+    /// is replaced.
+    pub fn open_row_editor(&mut self, address: EditorAddress, editor: ComponentPreviewState) {
+        self.editors.insert(address.clone(), editor.gui);
+        self.row_drafts.insert(address, editor.draft);
+    }
+
+    /// Close the row at `address`, draft and view.
+    pub fn close_row_editor(&mut self, address: &EditorAddress) {
+        self.editors.remove(address);
+        self.row_drafts.remove(address);
+    }
+
+    /// See [`reconcile_views`]; run after every update.
+    pub fn reconcile_row_views(&mut self) {
+        reconcile_views(&self.row_drafts, &mut self.editors);
     }
 }

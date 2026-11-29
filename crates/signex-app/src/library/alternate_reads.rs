@@ -79,7 +79,7 @@ impl LibraryState {
         let (library_id, root) = self
             .library_at(&address.library_path)
             .map(|lib| (lib.library_id, lib.root.clone()))?;
-        let preview = self.editors.get(address)?;
+        let preview = self.row_editor(address)?;
         let (default_ref, epoch_at_plan) = (preview.draft.row.symbol_ref, preview.draft.edit_epoch);
         self.refresh_generation_counter += 1;
         let generation = self.refresh_generation_counter;
@@ -123,7 +123,7 @@ impl LibraryState {
         }
         // Closing a preview forgets its generation too, so the closed preview
         // is looked for first or the pick would vanish without a word.
-        if !self.editors.contains_key(&address) {
+        if !self.row_drafts.contains_key(&address) {
             self.alternate_generations.remove(&address);
             crate::diagnostics::log_warning(
                 "Alternate symbol not added: the component preview was closed while the symbols were read",
@@ -135,7 +135,7 @@ impl LibraryState {
             return;
         }
         self.alternate_generations.remove(&address);
-        let Some(state) = self.editors.get_mut(&address) else {
+        let Some(state) = self.row_editor_mut(&address) else {
             return;
         };
         let pn = state.draft.row.internal_pn.to_string();

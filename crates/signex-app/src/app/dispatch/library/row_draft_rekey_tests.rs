@@ -38,7 +38,7 @@ fn pick(app: &mut Signex, address: &EditorAddress) -> String {
         EditorMsg::Datasheet(DatasheetMsg::SetMode(0, DatasheetMode::PinnedPdf)),
     ));
     run_task(app, task);
-    let picked_for = app.library.editors[address].draft.row.documents()[0].clone();
+    let picked_for = app.library.row_drafts[address].row.documents()[0].clone();
     let file = picked_file(PDF.to_vec(), "ds.pdf".into());
     let task = app.update(editor_event(
         address,
@@ -381,7 +381,7 @@ fn a_restored_row_is_an_unsaved_edit_that_undo_can_step_and_save_writes() {
     let (mut next, address) = restore_in_next_run(&f, &recovery);
 
     assert_eq!(
-        next.library.editors[&address].draft.row.primary_mpn.mpn,
+        next.library.row_drafts[&address].row.primary_mpn.mpn,
         EDITED_MPN
     );
     assert_eq!(seen(&mut next, &address), EDITED);
@@ -409,8 +409,7 @@ fn a_restored_row_pinning_a_staged_pdf_saves_a_pin_with_no_pdf_today() {
 
     let (mut next, address) = restore_in_next_run(&f, &recovery);
     assert!(
-        next.library.editors[&address]
-            .draft
+        next.library.row_drafts[&address]
             .staged_datasheets
             .is_empty()
     );

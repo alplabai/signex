@@ -383,7 +383,7 @@ fn a_replacement_closes_a_library_whose_open_row_is_clean() {
         two_sources(&tmp, Source::Project, Source::Installed);
     land(&mut app, &weak, &project_paths).expect("weak mounts first");
     let (address, editor) = open_clean_row(&app, &weak);
-    app.library.editors.insert(address.clone(), editor);
+    app.library.open_row_editor(address.clone(), editor);
 
     assert!(land(&mut app, &strong, &project_paths).is_ok());
     assert!(app.library.library_at(&weak).is_none());
@@ -408,15 +408,14 @@ fn a_replacement_never_drops_a_library_whose_row_holds_only_typed_text() {
         .gui
         .params_edit_buf
         .insert("tcr".into(), "1.2.3".into());
-    app.library.editors.insert(address.clone(), editor);
+    app.library.open_row_editor(address.clone(), editor);
 
     assert!(land(&mut app, &strong, &project_paths).is_err());
     assert!(app.library.library_at(&weak).is_some());
     assert!(app.library.library_at(&strong).is_none());
-    assert!(!app.library.editors[&address].draft.dirty);
+    assert!(!app.library.row_drafts[&address].dirty);
     assert_eq!(
         app.library.editors[&address]
-            .gui
             .params_edit_buf
             .get("tcr")
             .map(String::as_str),
@@ -438,7 +437,7 @@ fn a_replacement_never_drops_a_library_with_unsaved_edits() {
     let row = app.library.library_at(&weak).unwrap().tables[&key.table][0].clone();
     let mut editor = signex_app::library::state::ComponentPreviewState::from_row(row);
     editor.draft.dirty = true;
-    app.library.editors.insert(address, editor);
+    app.library.open_row_editor(address, editor);
 
     assert!(land(&mut app, &strong, &project_paths).is_err());
     assert!(app.library.library_at(&weak).is_some());
