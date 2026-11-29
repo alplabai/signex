@@ -407,6 +407,9 @@ impl Signex {
                 // again when it comes due.
                 let root = &confirm.library_path;
                 self.library
+                    .row_drafts
+                    .retain(|key, _| key.library_path != *root);
+                self.library
                     .editors
                     .retain(|key, _| key.library_path != *root);
                 let mut tasks = Vec::new();

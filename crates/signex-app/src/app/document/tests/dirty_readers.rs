@@ -213,10 +213,12 @@ fn every_kind() -> (
     };
     app.document_state.footprint_editors = fps;
     let (row_app, _) = fixture(d, Kind::Row, true);
-    let row = row_app.library.editors.keys().next().unwrap().clone();
+    let row = row_app.library.row_drafts.keys().next().unwrap().clone();
+    app.library.row_drafts = row_app.library.row_drafts;
     app.library.editors = row_app.library.editors;
     let (half, _) = fixture(other.path(), Kind::HalfTypedRow, true);
-    let half_row = half.library.editors.keys().next().unwrap().clone();
+    let half_row = half.library.row_drafts.keys().next().unwrap().clone();
+    app.library.row_drafts.extend(half.library.row_drafts);
     app.library.editors.extend(half.library.editors);
     let project = app.document_state.projects[0].path.clone();
     app.document_state.mark_document_dirty(&project);
@@ -260,8 +262,8 @@ fn open_quit_prompt(app: &mut Signex) {
 }
 
 fn set_every_row_dirty(app: &mut Signex, dirty: bool) {
-    for editor in app.library.editors.values_mut() {
-        editor.draft.dirty = dirty;
+    for editor in app.library.row_drafts.values_mut() {
+        editor.dirty = dirty;
     }
 }
 

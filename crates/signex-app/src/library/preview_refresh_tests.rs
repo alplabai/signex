@@ -91,7 +91,7 @@ fn fixture() -> Fixture {
     let address = EditorAddress::new(root.clone(), "R".into(), RowId::from_uuid(row.row_id));
     let mut preview = ComponentPreviewState::from_row(row);
     preview.gui.symbol = Some(Symbol::empty("Old"));
-    state.editors.insert(address.clone(), preview);
+    state.open_row_editor(address.clone(), preview);
     Fixture {
         state,
         root,
@@ -112,7 +112,6 @@ impl Fixture {
 
     fn shown(&self) -> String {
         self.state.editors[&self.address]
-            .gui
             .symbol
             .as_ref()
             .map(|s| s.name.clone())
@@ -202,8 +201,7 @@ fn a_preview_that_was_rebound_meanwhile_keeps_its_symbol() {
     let readout = plan.read();
     let library_id = fx.state.open_libraries[0].library_id;
     fx.state
-        .editors
-        .get_mut(&fx.address)
+        .row_editor_mut(&fx.address)
         .expect("preview")
         .draft
         .row
@@ -223,6 +221,7 @@ fn a_failed_lookup_keeps_the_previous_copy() {
     let (adapter, _) = ScriptedSymbolsAdapter::new(library_id);
     state.set.mount(Box::new(adapter)).expect("mount");
     state.open_libraries = std::mem::take(&mut fx.state.open_libraries);
+    state.row_drafts = std::mem::take(&mut fx.state.row_drafts);
     state.editors = std::mem::take(&mut fx.state.editors);
     let saved = fx.root.parent().unwrap().join("symbols/a.snxsym");
     let plan = state
@@ -232,7 +231,6 @@ fn a_failed_lookup_keeps_the_previous_copy() {
     state.apply_preview_readout(plan.read());
 
     let kept = state.editors[&fx.address]
-        .gui
         .symbol
         .as_ref()
         .map(|s| s.name.clone());
@@ -243,8 +241,7 @@ fn a_failed_lookup_keeps_the_previous_copy() {
 fn a_preview_that_never_resolved_stays_lazy() {
     let mut fx = fixture();
     fx.state
-        .editors
-        .get_mut(&fx.address)
+        .row_editor_mut(&fx.address)
         .expect("preview")
         .gui
         .symbol = None;
@@ -268,7 +265,7 @@ fn a_readout_planned_under_a_closed_mount_does_not_land_on_the_next_mount() {
     fx.store("New");
     let readout = plan.read();
     let library_id = fx.state.open_libraries[0].library_id;
-    let row = fx.state.editors[&fx.address].draft.row.clone();
+    let row = fx.state.row_drafts[&fx.address].row.clone();
     fx.state.close_library(&fx.root.clone());
     // The same library (same id, same path) is opened again, with a
     // preview of its own that resolved "Old".
@@ -284,7 +281,7 @@ fn a_readout_planned_under_a_closed_mount_does_not_land_on_the_next_mount() {
     open(&mut fx.state, &fx.root, library_id);
     let mut preview = ComponentPreviewState::from_row(row);
     preview.gui.symbol = Some(Symbol::empty("Old"));
-    fx.state.editors.insert(fx.address.clone(), preview);
+    fx.state.open_row_editor(fx.address.clone(), preview);
 
     fx.state.apply_preview_readout(readout);
 

@@ -68,7 +68,7 @@ fn assert_refused_and_kept(t: &mut Typed, names_row: bool) {
         Some(TYPO),
         "text kept"
     );
-    let editor = &t.f.app.library.editors[&t.address];
+    let editor = t.f.app.library.row_editor(&t.address).unwrap();
     assert!(editor.draft.saving_row.is_none(), "not left saving");
     assert!(seen(&mut t.f.app, &t.address).unsaved_input);
 }
@@ -122,7 +122,7 @@ fn the_close_prompt_save_writes_valid_typed_text_and_closes() {
     close_and_save(&mut t.f);
     assert_eq!(stored_param(&t.f.file, t.f.rows[0]), Some(SAVED));
     assert!(t.f.app.library.library_at(&t.f.file).is_none(), "closed");
-    assert!(!t.f.app.library.editors.contains_key(&t.address));
+    assert!(!t.f.app.library.row_drafts.contains_key(&t.address));
 }
 
 #[test]
