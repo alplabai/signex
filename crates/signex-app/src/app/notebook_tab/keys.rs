@@ -3,12 +3,15 @@
 //! problem, Ctrl+Shift+M inserts a measurement; while the reference picker
 //! is open Up and Down move its highlight and Esc closes it (Esc closes the
 //! Block menu, the page's menu, the find bar, the side panel open over the
-//! editor and the badge banner too). Ctrl+F opens the find bar, F3 /
-//! Shift+F3 and Shift+Enter step it while it is open. Typing `@` in the
+//! editor and the badge banner too). Ctrl+F opens the find bar and F3 /
+//! Shift+F3 step it while it is open; Enter and Shift+Enter step it only in
+//! its field, which takes them itself (`view::find`). Typing `@` in the
 //! editor opens the picker (`edit::act`). The Python cells' keys
 //! (Shift+Enter, Ctrl+Shift+Enter, Esc while cells run) are
-//! `notebook_cells::keys`'; the open find bar takes Shift+Enter first. Each
-//! is claimed only while the tab is the one shown.
+//! `notebook_cells::keys`': Shift+Enter in a cell runs it even with the
+//! find bar open, and Esc closes what is open over the editor before it
+//! stops a run (DECISIONS 2026-11-29). Each is claimed only while the tab
+//! is the one shown.
 
 use iced::keyboard::{self, Key, Modifiers, key::Named};
 use signex_notebook::{AnnotationKind, Insertion};
@@ -34,8 +37,9 @@ pub(super) enum TabKey {
 }
 
 /// The find bar's keys (#3101, Q29): Ctrl+F opens it; while it is open F3
-/// and Shift+F3, and Shift+Enter, step through the matches (Enter in its
-/// field is the field's own submit).
+/// and Shift+F3 step through the matches. Enter and Shift+Enter are the
+/// field's own (`FindSubmitted`); outside it Shift+Enter is the editor's
+/// or a cell's (DECISIONS 2026-11-29).
 pub(super) fn find_key(key: &Key, modifiers: Modifiers, open: bool) -> Option<TabKey> {
     let command = modifiers.command() && !modifiers.alt();
     let shift_only = modifiers == Modifiers::SHIFT;
@@ -45,9 +49,55 @@ pub(super) fn find_key(key: &Key, modifiers: Modifiers, open: bool) -> Option<Ta
         }
         Key::Named(Named::F3) if open && modifiers.is_empty() => Some(TabKey::FindNext),
         Key::Named(Named::F3) if open && shift_only => Some(TabKey::FindPrevious),
-        Key::Named(Named::Enter) if open && shift_only => Some(TabKey::FindPrevious),
         _ => None,
     }
+}
+
+/// What the tab's keys read of the tab: what is open over the editor and
+/// where the cursor is.
+#[derive(Debug, Clone, Copy, Default)]
+pub(super) struct KeySituation {
+    pub picker: bool,
+    pub block_menu: bool,
+    /// Something Esc closes is open: the Block menu, the page's menu, the
+    /// find bar, the side panel over the editor or the badge banner.
+    pub closable: bool,
+    pub find_open: bool,
+    /// The editor's cursor is in a Python cell.
+    pub in_cell: bool,
+    /// Cells are running.
+    pub running: bool,
+    /// An app overlay over the tab takes Esc first.
+    pub overlay: bool,
+}
+
+/// What a key on the tab is routed to.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) enum RoutedKey {
+    Tab(TabKey),
+    Cell(CellKey),
+}
+
+/// The key `key` with `modifiers` routed in `at`: the find bar's keys,
+/// then the cells' (the picker and the Block menu take theirs first; Esc
+/// stops a run only when nothing is open to close), then the tab's.
+pub(super) fn route_key(key: &Key, modifiers: Modifiers, at: KeySituation) -> Option<RoutedKey> {
+    if let Some(found) = find_key(key, modifiers, at.find_open) {
+        return Some(RoutedKey::Tab(found));
+    }
+    if !at.picker
+        && !at.block_menu
+        && let Some(found) =
+            crate::app::notebook_cells::keys::cell_key(key, modifiers, at.running, at.in_cell)
+        && (found != CellKey::Stop || (!at.closable && !at.overlay))
+    {
+        return Some(RoutedKey::Cell(found));
+    }
+    let found = tab_key(key, modifiers, at.picker, at.closable)?;
+    if found == TabKey::Escape && at.overlay {
+        return None;
+    }
+    Some(RoutedKey::Tab(found))
 }
 
 /// The tab's key for `key` with `modifiers`; `picker` and `menu` say what
@@ -122,47 +172,37 @@ impl Signex {
         let tab = self.ui_state.notebook_tabs.get(&id)?;
         // Esc also closes the page's menu, the find bar, the side panel
         // open over the editor and the badge banner (decision Q12).
-        let closable = tab.block_menu
-            || tab.preview.menu.is_some()
-            || tab.find.is_some()
-            || tab.panes.side_open
-            || tab.from_schematic.origin.is_some();
-        // The open find bar's steps (Shift+Enter among them) come first.
-        if let Some(found) = find_key(key, *modifiers, tab.find.is_some()) {
-            return Some(Message::from(found.message(id)));
-        }
-        // #2977: Shift+Enter (in a cell only: elsewhere the editor types a
-        // line break, Caner 2026-11-28), Ctrl+Shift+Enter, and Esc while
-        // cells run; the picker and the Block menu take their keys first,
-        // and Esc closes what is open over the editor before it stops cells.
-        let in_cell = self
-            .document_state
-            .notebooks
-            .get(&id)
-            .is_some_and(|doc| tab.cursor_in_cell(doc));
-        if tab.picker.is_none()
-            && !tab.block_menu
-            && let Some(found) = crate::app::notebook_cells::keys::cell_key(
-                key,
-                *modifiers,
-                tab.cells.is_running(),
-                in_cell,
-            )
-            && (found != CellKey::Stop || (!closable && self.escape_overlay_message().is_none()))
-        {
-            use crate::app::notebook_cells::NotebookCellsMsg as C;
-            let project_id = id;
-            return Some(Message::from(match found {
-                CellKey::RunCell => C::RunCellPressed { project_id },
-                CellKey::RunAll => C::RunAllPressed { project_id },
-                CellKey::Stop => C::StopPressed { project_id },
-            }));
-        }
-        let found = tab_key(key, *modifiers, tab.picker.is_some(), closable)?;
-        if found == TabKey::Escape && self.escape_overlay_message().is_some() {
-            return None;
-        }
-        Some(Message::from(found.message(id)))
+        let at = KeySituation {
+            picker: tab.picker.is_some(),
+            block_menu: tab.block_menu,
+            closable: tab.block_menu
+                || tab.preview.menu.is_some()
+                || tab.find.is_some()
+                || tab.panes.side_open
+                || tab.from_schematic.origin.is_some(),
+            find_open: tab.find.is_some(),
+            // #2977: Shift+Enter runs a cell only with the cursor in one;
+            // elsewhere the editor types a line break (Caner 2026-11-28).
+            in_cell: self
+                .document_state
+                .notebooks
+                .get(&id)
+                .is_some_and(|doc| tab.cursor_in_cell(doc)),
+            running: tab.cells.is_running(),
+            overlay: self.escape_overlay_message().is_some(),
+        };
+        let project_id = id;
+        Some(match route_key(key, *modifiers, at)? {
+            RoutedKey::Tab(found) => Message::from(found.message(project_id)),
+            RoutedKey::Cell(found) => {
+                use crate::app::notebook_cells::NotebookCellsMsg as C;
+                Message::from(match found {
+                    CellKey::RunCell => C::RunCellPressed { project_id },
+                    CellKey::RunAll => C::RunAllPressed { project_id },
+                    CellKey::Stop => C::StopPressed { project_id },
+                })
+            }
+        })
     }
 }
 
@@ -216,9 +256,82 @@ mod tests {
         assert_eq!(find_key(&ch("f"), none, false), None, "typing an f");
         assert_eq!(find_key(&f3, none, true), Some(TabKey::FindNext));
         assert_eq!(find_key(&f3, shift, true), Some(TabKey::FindPrevious));
-        assert_eq!(find_key(&enter, shift, true), Some(TabKey::FindPrevious));
         assert_eq!(find_key(&f3, none, false), None);
+        // Enter and Shift+Enter step only in the field, which takes them
+        // itself; outside it they are the editor's or a cell's
+        // (DECISIONS 2026-11-29).
+        assert_eq!(find_key(&enter, shift, true), None, "a cell's or the editor's");
         assert_eq!(find_key(&enter, shift, false), None, "the editor's own");
         assert_eq!(find_key(&enter, none, true), None, "the field's submit");
+    }
+
+    /// DECISIONS 2026-11-29: Shift+Enter in a Python cell runs the cell,
+    /// the find bar open or not.
+    #[test]
+    fn shift_enter_in_a_cell_runs_it_with_the_find_bar_open() {
+        let enter = Key::Named(Named::Enter);
+        let find_open = KeySituation {
+            closable: true,
+            find_open: true,
+            in_cell: true,
+            ..KeySituation::default()
+        };
+        assert_eq!(
+            route_key(&enter, Modifiers::SHIFT, find_open),
+            Some(RoutedKey::Cell(CellKey::RunCell))
+        );
+        let outside = KeySituation {
+            in_cell: false,
+            ..find_open
+        };
+        assert_eq!(
+            route_key(&enter, Modifiers::SHIFT, outside),
+            None,
+            "outside a cell the editor types a line break"
+        );
+    }
+
+    /// DECISIONS 2026-11-29: with something open over the editor, Esc
+    /// closes it and does not stop the running cells; with nothing open it
+    /// stops them.
+    #[test]
+    fn esc_closes_what_is_open_before_it_stops_running_cells() {
+        let esc = Key::Named(Named::Escape);
+        let none = Modifiers::empty();
+        let running = KeySituation {
+            running: true,
+            ..KeySituation::default()
+        };
+        assert_eq!(
+            route_key(&esc, none, running),
+            Some(RoutedKey::Cell(CellKey::Stop))
+        );
+        let find_open = KeySituation {
+            closable: true,
+            find_open: true,
+            ..running
+        };
+        assert_eq!(
+            route_key(&esc, none, find_open),
+            Some(RoutedKey::Tab(TabKey::Escape))
+        );
+        let menu_open = KeySituation {
+            closable: true,
+            block_menu: true,
+            ..running
+        };
+        assert_eq!(
+            route_key(&esc, none, menu_open),
+            Some(RoutedKey::Tab(TabKey::Escape))
+        );
+        let overlay = KeySituation {
+            overlay: true,
+            ..find_open
+        };
+        assert_eq!(
+            route_key(&esc, none, overlay),
+            None,
+            "the app overlay takes Esc"
+        );
     }
 }

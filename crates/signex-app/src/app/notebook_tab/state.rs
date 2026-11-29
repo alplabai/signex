@@ -226,6 +226,10 @@ pub struct NotebookTabs {
     tabs: HashMap<ProjectId, NotebookTab>,
     /// The Python runtime and Preferences ▸ Notebook (#2977).
     pub cells: crate::app::notebook_cells::CellsShared,
+    /// Shift is held, as the last modifiers change said: Enter in the find
+    /// field steps back with it, since the field's submit carries no
+    /// modifiers (DECISIONS 2026-11-29).
+    pub shift_held: bool,
 }
 
 impl NotebookTabs {

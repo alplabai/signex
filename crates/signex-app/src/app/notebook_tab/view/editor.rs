@@ -255,13 +255,11 @@ fn code<'a>(
         let band = match mark {
             Some(Mark::Error) => Some(r.err_soft),
             Some(Mark::Warning) => Some(r.warn_soft),
-            // The current find match is the editor's text selection, and
-            // the landing ring a focus ring: both keep the copper wash
-            // (#3245 ruling 1).
-            // ast-grep-ignore: no-copper-wash
-            None if found_line == Some(line) => Some(r.accent_soft),
-            // ast-grep-ignore: no-copper-wash
-            None if rung(line) => Some(r.accent_soft),
+            // The current find match's line and the landing ring take the
+            // neutral `selected` fill, never the copper wash (#3245,
+            // DECISIONS 2026-11-29).
+            None if found_line == Some(line) => Some(r.selected),
+            None if rung(line) => Some(r.selected),
             None if line == cursor_line => Some(r.raised),
             None => None,
         };
@@ -550,9 +548,8 @@ impl Colours {
             comment: r.ink4,
             keyword: r.accent_text,
             found: ti(look.tokens.accent),
-            // The current find match's text is selected text (#3245 ruling 1).
-            // ast-grep-ignore: no-copper-wash
-            current: r.accent_soft_ink,
+            // On the `selected` band of its line (#3245).
+            current: r.selected_ink,
         }
     }
 

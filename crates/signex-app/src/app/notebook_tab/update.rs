@@ -247,6 +247,10 @@ impl Signex {
                 project_id,
                 forward,
             } => self.notebook_find_stepped(project_id, forward),
+            M::FindSubmitted { project_id } => {
+                let forward = !self.ui_state.notebook_tabs.shift_held;
+                self.notebook_find_stepped(project_id, forward)
+            }
             M::FindClosed { project_id } => {
                 self.on_notebook(project_id, |tab| tab.find = None);
                 Task::none()

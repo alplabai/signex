@@ -84,9 +84,10 @@ peek while it is open.
 **Find.** Ctrl+F opens a bar over the editor: the text to find, the match
 count (`2 of 7`), previous and next, and close. Matching ignores case.
 Every match is coloured through the editor's highlighter and the line of
-the selected match gets the accent band; Enter or F3 selects the next
-match, Shift+Enter or Shift+F3 the previous one, wrapping, and the preview
-follows the selection. Esc closes the bar. There is no replace.
+the selected match gets the neutral `selected` band (#3245); F3 selects
+the next match and Shift+F3 the previous one, wrapping, and in the find
+field Enter and Shift+Enter do the same; the preview follows the
+selection. Esc closes the bar. There is no replace.
 
 **Preview.** The page under the page navigator (`page 3 of 12`, Previous
 page, Next page). The page follows the theme: under Graphite Dark it is
@@ -163,10 +164,13 @@ Preview, F8 moves to the next problem (wrapping), Ctrl+Shift+M inserts a
 measurement. Typing `@` opens the reference picker instead of typing an
 `@` (Typst reads `@` as a label reference); in the picker Up and Down move,
 Enter inserts the stored call (`#component("R7")`), Esc closes it. Ctrl+F
-opens the find bar; while it is open F3 and Shift+F3, and Shift+Enter,
-step through the matches. Esc closes, one at a time: the picker, the
+opens the find bar; while it is open F3 and Shift+F3 step through the
+matches, and Enter and Shift+Enter do in the find field only. Shift+Enter
+with the cursor in a Python cell runs the cell, the find bar open or not
+(`docs/NOTEBOOK_CELLS.md`). Esc closes, one at a time: the picker, the
 page's reference menu, the find bar, the side panel opened over the
-editor, the Block menu, the banner a badge click shows.
+editor, the Block menu, the banner a badge click shows; only with none of
+them open does it stop running cells (DECISIONS 2026-11-29).
 
 ## Opened from the schematic
 

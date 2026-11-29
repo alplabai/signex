@@ -326,11 +326,16 @@ pub enum NotebookMsg {
         project_id: ProjectId,
         query: String,
     },
-    /// Enter or F3 (`forward`), Shift+Enter or Shift+F3: the next or the
+    /// F3 or Next (`forward`), Shift+F3 or Previous: the next or the
     /// previous match is selected.
     FindStepped {
         project_id: ProjectId,
         forward: bool,
+    },
+    /// Enter in the find field: the next match, or with Shift held the
+    /// previous one (DECISIONS 2026-11-29).
+    FindSubmitted {
+        project_id: ProjectId,
     },
     /// The find bar's close button, or Esc.
     FindClosed {
@@ -445,6 +450,7 @@ impl NotebookMsg {
             | M::FindOpened { project_id }
             | M::FindQueryChanged { project_id, .. }
             | M::FindStepped { project_id, .. }
+            | M::FindSubmitted { project_id }
             | M::FindClosed { project_id }
             | M::LaneFoldToggled { project_id }
             | M::SideStripPicked { project_id, .. }

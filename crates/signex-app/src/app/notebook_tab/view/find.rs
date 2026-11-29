@@ -28,10 +28,9 @@ pub(super) fn bar<'a>(look: Look<'a>, find: &'a Find) -> Element<'a, NotebookMsg
         project_id: id,
         query,
     })
-    .on_submit(NotebookMsg::FindStepped {
-        project_id: id,
-        forward: true,
-    })
+    // Enter and Shift+Enter step only here, where the field takes them
+    // (DECISIONS 2026-11-29); Shift held steps back.
+    .on_submit(NotebookMsg::FindSubmitted { project_id: id })
     .size(TS.dense)
     .padding([SP.xs, SP.s])
     .width(Length::Fixed(TS.body * FIELD_EMS));

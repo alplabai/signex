@@ -323,6 +323,31 @@ fn find_selects_its_matches_in_turn_and_esc_closes_it() {
     assert!(app.ui_state.notebook_tabs[&id].find.is_none());
 }
 
+/// DECISIONS 2026-11-29: Enter in the find field steps to the next match,
+/// Shift+Enter there to the previous one.
+#[test]
+fn shift_enter_in_the_find_field_steps_back() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, id) = app_with_notebook(dir.path(), NOTEBOOK);
+    send(&mut app, NotebookMsg::FindOpened { project_id: id });
+    send(
+        &mut app,
+        NotebookMsg::FindQueryChanged {
+            project_id: id,
+            query: "ET".to_string(),
+        },
+    );
+    let current = |app: &Signex| app.ui_state.notebook_tabs[&id].find.as_ref().unwrap().current;
+    assert_eq!(current(&app), Some(0));
+    send(&mut app, NotebookMsg::FindSubmitted { project_id: id });
+    assert_eq!(current(&app), Some(1), "Enter: the next");
+    app.ui_state.notebook_tabs.shift_held = true;
+    send(&mut app, NotebookMsg::FindSubmitted { project_id: id });
+    assert_eq!(current(&app), Some(0), "Shift+Enter: the previous");
+    send(&mut app, NotebookMsg::FindSubmitted { project_id: id });
+    assert_eq!(current(&app), Some(1), "Shift+Enter wraps to the last");
+}
+
 #[test]
 fn the_outline_shows_the_page_of_each_section_and_keeps_it_on_a_failed_compile() {
     let dir = tempfile::tempdir().unwrap();
