@@ -6,13 +6,15 @@
 //! model to write, refuses a library that cannot take it, and settles the
 //! editor afterwards.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use signex_library::{ComponentRow, PrimitiveRef, SimModel};
 
+use super::editor::{OtherLibrary, cascade_saved_model};
 use super::*;
 use crate::library::refresh::RefreshFollowUp;
-use crate::library::writes::ModelWrite;
+use crate::library::writes::{ModelWrite, MovedRows, OtherLibrariesCascade, OwnRevisions, Turn};
+use uuid::Uuid;
 
 /// The edited model `row` points at, owed to the library. `None` when there
 /// is no model, it was not edited, or the row points at another one.
@@ -43,6 +45,14 @@ pub(super) fn settle_saved_sim(draft: &mut RowDraft, saved: Option<&SimModel>, r
     {
         sim.version.clone_from(&row.sim_version);
     }
+}
+
+/// The rows `elsewhere` lists for the library at `root`.
+fn moved_in<'a>(elsewhere: &'a MovedRows, root: &Path) -> &'a [RowId] {
+    elsewhere
+        .iter()
+        .find(|(moved_root, _)| moved_root == root)
+        .map_or(&[][..], |(_, rows)| rows.as_slice())
 }
 
 impl Signex {
@@ -76,6 +86,7 @@ impl Signex {
                 sim,
                 base,
                 library: None,
+                cascade_elsewhere: Some(self.cascade_elsewhere(&root, row_library)),
             });
         }
         self.refuse_while_path_op(&root, "saved")?;
@@ -90,7 +101,59 @@ impl Signex {
             sim,
             base,
             library: Some((adapter, turn)),
+            cascade_elsewhere: Some(self.cascade_elsewhere(&root, row_library)),
         })
+    }
+
+    /// The cascade of a model saved in the library at `model_root` into the
+    /// rows of every other open, writable library (#3271), the row's own
+    /// among them when the model lives elsewhere: the symbol and footprint
+    /// saves' cascade, which each such library joins with a place in its
+    /// write order taken now. The row's library is in the save's own turn.
+    fn cascade_elsewhere(
+        &mut self,
+        model_root: &Path,
+        row_library: &Path,
+    ) -> OtherLibrariesCascade {
+        let roots: Vec<PathBuf> = self
+            .library
+            .open_libraries
+            .iter()
+            .map(|lib| lib.root.clone())
+            .filter(|root| {
+                root != model_root && root != row_library && !self.library.is_read_only(root)
+            })
+            .collect();
+        let turns: Vec<(PathBuf, Turn)> = roots
+            .into_iter()
+            .map(|root| {
+                let turn = self.library.writes.turn(&root);
+                (root, turn)
+            })
+            .collect();
+        let row_root = (row_library != model_root).then(|| row_library.to_path_buf());
+        let cascade = move |library: Uuid, model: &SimModel, row_own: &OwnRevisions| {
+            let mut others: Vec<OtherLibrary<'_>> = turns
+                .iter()
+                .map(|(root, turn)| OtherLibrary {
+                    root,
+                    own: Some(turn.own_revisions()),
+                    ready: Box::new(move || {
+                        turn.wait();
+                        true
+                    }),
+                })
+                .collect();
+            if let Some(root) = &row_root {
+                others.push(OtherLibrary {
+                    root,
+                    own: Some(row_own),
+                    ready: Box::new(|| true),
+                });
+            }
+            cascade_saved_model(library, model, &others)
+        };
+        Box::new(cascade)
     }
 
     /// After `saved_by` saved the model `sim_ref` names: every other open
@@ -98,11 +161,14 @@ impl Signex {
     /// ones reload; dirty ones are rebased onto the cascade's pins, and the
     /// model they show is read again unless they edited it (their own save
     /// of it is then refused as changed). The model's library, when it is
-    /// not the row's, has its caches refreshed.
+    /// not the row's, has its caches refreshed. The rows the save's cascade
+    /// moved in the other open libraries, `elsewhere`, are refreshed as
+    /// after a symbol save (#3271).
     pub(super) fn refresh_model_editors(
         &mut self,
         saved_by: &EditorAddress,
         sim_ref: Option<PrimitiveRef>,
+        elsewhere: &MovedRows,
     ) -> Task<Message> {
         let Some(sim_ref) = sim_ref else {
             return Task::none();
@@ -130,9 +196,11 @@ impl Signex {
         roots.sort();
         roots.dedup();
         for root in roots {
+            // A row the cascade moved is refreshed with its library below.
+            let moved = moved_in(elsewhere, &root);
             let rows: Vec<RowId> = bound
                 .iter()
-                .filter(|a| a.library_path == root)
+                .filter(|a| a.library_path == root && !moved.contains(&a.row_id))
                 .map(|a| a.row_id)
                 .collect();
             tasks.push(self.refresh_clean_editors(&root, &rows));
@@ -142,6 +210,15 @@ impl Signex {
         }
         if let Some(root) = model_root.filter(|root| *root != saved_by.library_path) {
             tasks.push(self.refresh_library_task(&root, RefreshFollowUp::Nothing));
+        }
+        for (root, rows) in elsewhere {
+            // The saver settles its own row.
+            let rows: Vec<RowId> = rows
+                .iter()
+                .copied()
+                .filter(|row| !(*root == saved_by.library_path && *row == saved_by.row_id))
+                .collect();
+            tasks.push(self.refresh_cascaded_library(root, &rows));
         }
         Task::batch(tasks)
     }

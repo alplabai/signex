@@ -7,14 +7,27 @@
 //! refuses the row save, the way a datasheet PDF that cannot be stored or a
 //! stale row does.
 
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use signex_library::{
     ComponentRow, LibraryAdapter, LibraryError, PrimitiveRef, RowId, SimModel, WorkflowMode,
     patch_bump,
 };
+use uuid::Uuid;
 
 use super::{OwnRevisions, Turn};
+
+/// Rows a cascade moved, per library (its `.snxlib`).
+pub type MovedRows = Vec<(PathBuf, Vec<RowId>)>;
+
+/// The cascade of a saved model into the rows of the other open libraries
+/// (#3271), run on the worker once the model is stored. It is given the
+/// library the model lives in, the model as saved, and the write ledger of
+/// the row's library, whose turn the save holds; it returns the rows it
+/// moved.
+pub type OtherLibrariesCascade =
+    Box<dyn FnOnce(Uuid, &SimModel, &OwnRevisions) -> MovedRows + Send>;
 
 /// An edited model to save before its row.
 pub struct ModelWrite {
@@ -24,27 +37,38 @@ pub struct ModelWrite {
     /// The library the model lives in, with its write turn, when that is
     /// not the row's library. `None` writes through the row's adapter.
     pub library: Option<(Arc<dyn LibraryAdapter>, Turn)>,
+    /// Moves the rows of the other open libraries bound to the model.
+    pub cascade_elsewhere: Option<OtherLibrariesCascade>,
+}
+
+/// A model [`store_before_row`] stored.
+pub(super) struct StoredModel {
+    /// The version it was saved at.
+    pub version: String,
+    /// The rows of the other open libraries its cascade moved.
+    pub moved_elsewhere: MovedRows,
 }
 
 /// Save `model` before the row (written through `row_adapter`, whose write
 /// ledger is `own`) that points at it, and return the version it was saved
 /// at. Under the Personal workflow an edit of a stored model gets a patch
 /// bump, as a symbol or footprint save does. The model's library cascades
-/// that version onto its rows; every row it moves is recorded in that
-/// library's ledger, so an open edit of it is rebased instead of refused as
-/// stale (#1840). `saver` is the row being saved with the revision its copy
-/// was read at.
+/// that version onto its rows, then the other open libraries onto theirs
+/// (#3271); every row moved is recorded in its library's ledger, so an open
+/// edit of it is rebased instead of refused as stale (#1840). `saver` is the
+/// row being saved, with its table and the revision its copy was read at.
 pub(super) fn store_before_row(
     row_adapter: &dyn LibraryAdapter,
     own: &OwnRevisions,
     model: ModelWrite,
-    saver: (RowId, Option<u64>),
+    saver: (&str, RowId, Option<u64>),
     message: &str,
-) -> Result<String, LibraryError> {
+) -> Result<StoredModel, LibraryError> {
     let ModelWrite {
         mut sim,
         base,
         library,
+        cascade_elsewhere,
     } = model;
     let (target, target_own): (&dyn LibraryAdapter, &OwnRevisions) = match &library {
         Some((adapter, turn)) => {
@@ -56,7 +80,12 @@ pub(super) fn store_before_row(
     let stored = match stored_matching_base(target, &sim, base.as_ref())? {
         // This model was written by an earlier attempt of this save whose
         // row write failed: nothing to write again, the row pins it.
-        Stored::AlreadySaved(version) => return Ok(version),
+        Stored::AlreadySaved(version) => {
+            return Ok(StoredModel {
+                version,
+                moved_elsewhere: Vec::new(),
+            });
+        }
         Stored::New => None,
         Stored::AsRead(stored) => Some(stored),
     };
@@ -69,6 +98,7 @@ pub(super) fn store_before_row(
     let name = sim.name.clone();
     let model_ref = PrimitiveRef::new(target.manifest().library.library_id, sim.uuid);
     let bound = rows_bound_to(target, model_ref);
+    let saved = cascade_elsewhere.as_ref().map(|_| sim.clone());
     target.save_sim(sim, message).map_err(|e| {
         LibraryError::Backend(format!(
             "the SPICE model \"{name}\" could not be saved in library {}, so the component was \
@@ -78,9 +108,42 @@ pub(super) fn store_before_row(
     })?;
     // The saver's own row lives in the target only when no other library was
     // named.
-    let saver = library.is_none().then_some(saver);
-    record_cascade_steps(target, target_own, &bound, saver);
-    Ok(version)
+    let (table, row_id, read_at) = saver;
+    let in_target = library.is_none().then_some((row_id, read_at));
+    record_cascade_steps(target, target_own, &bound, in_target);
+    let moved_elsewhere = match (cascade_elsewhere, saved) {
+        (Some(cascade), Some(saved)) => {
+            if library.is_some() {
+                // The saver's own library is one of the others, and its
+                // cascade may move the saver's row.
+                start_saver_step_at_its_copy(row_adapter, own, saver);
+            }
+            cascade(model_ref.library_id, &saved, own)
+        }
+        _ => Vec::new(),
+    };
+    Ok(StoredModel {
+        version,
+        moved_elsewhere,
+    })
+}
+
+/// The saver's copy was read at `base`. When its row still stands there, a
+/// step the cascade records for it starts at `base`, not at an earlier
+/// cascade the copy was already rebased past, so its write is rebased
+/// rather than refused as stale; the same rule [`record_cascade_steps`]
+/// applies in the model's library.
+fn start_saver_step_at_its_copy(
+    row_adapter: &dyn LibraryAdapter,
+    own: &OwnRevisions,
+    (table, row_id, base): (&str, RowId, Option<u64>),
+) {
+    if row_adapter
+        .read_row(table, row_id)
+        .is_ok_and(|stored| stored.server_revision == base)
+    {
+        own.record(row_id, base);
+    }
 }
 
 /// What the library holds of the model about to be written.

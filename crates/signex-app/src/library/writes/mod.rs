@@ -13,7 +13,7 @@ mod sim_model;
 pub(crate) mod test_support;
 
 pub use gate::{IdleWaiter, LibraryWrites, OwnRevisions, Turn, WriteGate};
-pub use sim_model::ModelWrite;
+pub use sim_model::{ModelWrite, MovedRows, OtherLibrariesCascade};
 
 use std::path::{Path, PathBuf};
 
@@ -100,6 +100,9 @@ pub struct PreviewRowSave {
     pub saved_hashes: Vec<String>,
     /// The SPICE model written with the row, if it was edited.
     pub sim: Option<SimModel>,
+    /// The rows of other open libraries that model's save moved (#3271);
+    /// filled from the write's result when it lands.
+    pub cascaded_elsewhere: MovedRows,
 }
 
 /// Why a write failed, in a form a message can carry.
@@ -152,12 +155,16 @@ pub struct WriteDone {
     /// The row a row edit wrote, as stored (after any rebase), carrying the
     /// revision the write produced.
     pub row: Option<Box<ComponentRow>>,
+    /// The rows of other open libraries the SPICE model saved with a row
+    /// moved (#3271).
+    pub cascaded_elsewhere: MovedRows,
 }
 
 /// What a write hands back besides its outcome.
 struct Written {
     revision: Option<u64>,
     row: Option<ComponentRow>,
+    cascaded_elsewhere: MovedRows,
 }
 
 /// Run `write` against the library at `root` on the blocking pool, after
@@ -178,6 +185,7 @@ where
         write(adapter).map(|revision| Written {
             revision,
             row: None,
+            cascaded_elsewhere: Vec::new(),
         })
     })
 }
@@ -238,6 +246,7 @@ pub fn row_edit_task(
             message,
         } = edit;
         // The model goes first, so the row never points at a model not stored.
+        let mut cascaded_elsewhere = Vec::new();
         let model = match sim {
             Some(model) => {
                 let (uuid, name) = (model.sim.uuid, model.sim.name.clone());
@@ -245,9 +254,10 @@ pub fn row_edit_task(
                     RowStart::Full(row) | RowStart::FullOverCascade(row) => row.server_revision,
                     RowStart::FromStored { base_revision } => *base_revision,
                 };
-                let saver = (row_id, base);
-                let version = sim_model::store_before_row(adapter, own, model, saver, message)?;
-                Some((uuid, name, version))
+                let saver = (table.as_str(), row_id, base);
+                let stored = sim_model::store_before_row(adapter, own, model, saver, message)?;
+                cascaded_elsewhere = stored.moved_elsewhere;
+                Some((uuid, name, stored.version))
             }
             None => None,
         };
@@ -353,6 +363,7 @@ pub fn row_edit_task(
         Ok(Written {
             revision,
             row: Some(written),
+            cascaded_elsewhere,
         })
     })
 }
@@ -367,7 +378,8 @@ where
         .and_then(|lib| state.set.get_shared(lib.library_id));
     let Some(adapter) = adapter else {
         let error = LibraryError::NotFound(root.display().to_string());
-        return Task::done(finished(path, kind, Err(WriteFailure::of(&error)), None));
+        let failed = (Err(WriteFailure::of(&error)), None, Vec::new());
+        return Task::done(finished(path, kind, failed));
     };
     let turn = state.writes.turn(root);
     let done_path = path.clone();
@@ -377,8 +389,12 @@ where
             tokio::task::spawn_blocking(move || {
                 turn.wait();
                 match run(adapter.as_ref(), &turn) {
-                    Ok(written) => (Ok(written.revision), written.row.map(Box::new)),
-                    Err(e) => (Err(WriteFailure::of(&e)), None),
+                    Ok(written) => (
+                        Ok(written.revision),
+                        written.row.map(Box::new),
+                        written.cascaded_elsewhere,
+                    ),
+                    Err(e) => (Err(WriteFailure::of(&e)), None, Vec::new()),
                 }
             })
             .await
@@ -388,23 +404,24 @@ where
                         "the library write task failed: {join_error}"
                     ))),
                     None,
+                    Vec::new(),
                 )
             })
         },
-        move |(outcome, row)| finished(done_path.clone(), done_kind.clone(), outcome, row),
+        move |landed| finished(done_path.clone(), done_kind.clone(), landed),
     )
 }
 
 fn finished(
     library_path: PathBuf,
     kind: WriteKind,
-    outcome: WriteOutcome,
-    row: Option<Box<ComponentRow>>,
+    (outcome, row, cascaded_elsewhere): (WriteOutcome, Option<Box<ComponentRow>>, MovedRows),
 ) -> Message {
     Message::Library(LibraryMessage::WriteFinished(Box::new(WriteDone {
         library_path,
         kind,
         outcome,
         row,
+        cascaded_elsewhere,
     })))
 }

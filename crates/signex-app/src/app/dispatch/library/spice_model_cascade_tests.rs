@@ -1,0 +1,270 @@
+//! #3271: a SPICE model saved with its row moves the rows of the other
+//! mounted libraries that use it, through the cascade a symbol or footprint
+//! save runs (#2004), not only the rows of the library it lives in.
+
+use super::*;
+use crate::library::messages::EditorMsg;
+use crate::library::state::PreviewTab;
+
+fn edit(app: &mut Signex, address: &EditorAddress, msg: EditorMsg) {
+    let task = app.update(Message::Library(LibraryMessage::EditorEvent {
+        library_path: address.library_path.clone(),
+        table: address.table.clone(),
+        row_id: address.row_id,
+        msg,
+    }));
+    run_task(app, task);
+}
+
+fn model_in(file: &Path, model: PrimitiveRef) -> signex_library::SimModel {
+    LocalGitAdapter::open(file)
+        .unwrap()
+        .get_sim(model.uuid)
+        .unwrap()
+}
+
+fn stored_in(file: &Path, row: RowId) -> signex_library::ComponentRow {
+    LocalGitAdapter::open(file)
+        .unwrap()
+        .read_row(TABLE, row)
+        .unwrap()
+}
+
+fn commit_count(file: &Path) -> usize {
+    let repo = git2::Repository::open(file.parent().unwrap()).unwrap();
+    let mut walk = repo.revwalk().unwrap();
+    walk.push_head().unwrap();
+    walk.count()
+}
+
+/// Store model `M` in the fixture's library and bind its row 0 to it.
+fn seed_model(f: &Fixture) -> PrimitiveRef {
+    let adapter = LocalGitAdapter::open(&f.file).unwrap();
+    let mut sim = signex_library::SimModel::empty("M", signex_library::SimKind::Spice3);
+    sim.body = "* M as stored".into();
+    adapter.save_sim(sim.clone(), "seed M").unwrap();
+    let model = PrimitiveRef::new(f.library_id, sim.uuid);
+    let mut row = stored_row(f, 0);
+    row.sim_ref = Some(model);
+    row.sim_version = sim.version.clone();
+    adapter.update_row(TABLE, row, "bind M").unwrap();
+    model
+}
+
+/// A library `name` beside the fixture's, not mounted, holding `count` rows
+/// bound to `model` at its stored version.
+fn library_using(
+    f: &Fixture,
+    name: &str,
+    model: PrimitiveRef,
+    count: usize,
+) -> (PathBuf, Vec<RowId>) {
+    let file = f._dir.path().join(name).join(format!("{name}.snxlib"));
+    let library_id = Uuid::now_v7();
+    let manifest = SnxlibManifest {
+        format: FORMAT_TOKEN.into(),
+        library_id,
+        library: LibrarySection {
+            name: name.into(),
+            description: None,
+            ..Default::default()
+        },
+        mode: LibraryMode::default(),
+        workflow: WorkflowConfig::default(),
+        users: UsersConfig::default(),
+        classes: Vec::new(),
+    };
+    let adapter = LocalGitAdapter::init(
+        &file,
+        manifest,
+        LibraryInitOptions {
+            enable_git: true,
+            use_lfs: false,
+        },
+    )
+    .expect("init");
+    let version = model_in(&f.file, model).version;
+    let mut rows = Vec::new();
+    for i in 0..count {
+        let mut seed = test_row();
+        seed.row_id = Uuid::now_v7();
+        seed.internal_pn = signex_library::InternalPn::new(format!("{name}-{i}"));
+        seed.symbol_ref = PrimitiveRef::new(library_id, Uuid::now_v7());
+        seed.sim_ref = Some(model);
+        seed.sim_version = version.clone();
+        adapter.insert_row(TABLE, seed.clone(), "seed").unwrap();
+        rows.push(RowId::from_uuid(seed.row_id));
+    }
+    (file, rows)
+}
+
+/// Open row `row` of the library at `file` on its Simulation tab, the model
+/// read.
+fn open_on_model(app: &mut Signex, file: &Path, row: RowId) -> EditorAddress {
+    let task = app.update(Message::Library(LibraryMessage::OpenComponentRow {
+        library_path: file.to_path_buf(),
+        table: TABLE.into(),
+        row_id: row,
+    }));
+    run_task(app, task);
+    let address = EditorAddress::new(file.to_path_buf(), TABLE.into(), row);
+    edit(app, &address, EditorMsg::SelectTab(PreviewTab::Simulation));
+    assert!(
+        app.document_state.row_drafts[&address].sim.is_some(),
+        "model read"
+    );
+    address
+}
+
+/// Rename `M` from row 0 of the fixture's library and save the row; the
+/// model as saved.
+fn save_model_from_home(f: &mut Fixture, model: PrimitiveRef) -> signex_library::SimModel {
+    let file = f.file.clone();
+    let address = open_on_model(&mut f.app, &file, f.rows[0]);
+    edit(
+        &mut f.app,
+        &address,
+        EditorMsg::SimSetName("M-EDITED".into()),
+    );
+    edit(&mut f.app, &address, EditorMsg::SaveDraft);
+    let notice = &f.app.document_view.error_notice;
+    assert!(notice.is_none(), "saved: {notice:?}");
+    model_in(&f.file, model)
+}
+
+#[test]
+fn saving_a_model_moves_the_rows_of_another_mounted_library_in_one_commit() {
+    let mut f = fixture();
+    let model = seed_model(&f);
+    let (far, far_rows) = library_using(&f, "Far", model, 2);
+    f.app.library.open_library(far.clone()).expect("mount Far");
+    let before = stored_in(&far, far_rows[0]);
+    let commits = commit_count(&far);
+
+    let saved = save_model_from_home(&mut f, model);
+
+    assert_ne!(
+        saved.version, before.sim_version,
+        "the save bumped the model"
+    );
+    for row in &far_rows {
+        assert_eq!(
+            stored_in(&far, *row).sim_version,
+            saved.version,
+            "the other library's row follows"
+        );
+    }
+    assert_ne!(
+        stored_in(&far, far_rows[0]).version,
+        before.version,
+        "and its own version moved"
+    );
+    assert_eq!(
+        commit_count(&far),
+        commits + 1,
+        "both rows move in one commit to that library"
+    );
+}
+
+#[test]
+fn a_library_that_is_not_mounted_is_left_alone() {
+    let mut f = fixture();
+    let model = seed_model(&f);
+    let (shelved, rows) = library_using(&f, "Shelved", model, 1);
+    let before = stored_in(&shelved, rows[0]);
+    let commits = commit_count(&shelved);
+
+    let saved = save_model_from_home(&mut f, model);
+
+    assert_ne!(saved.version, before.sim_version, "the model moved on");
+    assert_eq!(
+        stored_in(&shelved, rows[0]),
+        before,
+        "the row keeps its pin"
+    );
+    assert_eq!(commit_count(&shelved), commits, "and nothing is committed");
+}
+
+/// The rule a symbol save's cascade applies to an open, edited row of
+/// another library: the stored row moves, the draft keeps its edit and
+/// takes the new pin, and its own save is rebased, not refused as stale.
+#[test]
+fn an_edited_row_of_another_library_keeps_its_edit_and_follows_the_model() {
+    let mut f = fixture();
+    let model = seed_model(&f);
+    let (far, far_rows) = library_using(&f, "Far", model, 1);
+    f.app.library.open_library(far.clone()).expect("mount Far");
+    let far_editor = open_on_model(&mut f.app, &far, far_rows[0]);
+    edit(
+        &mut f.app,
+        &far_editor,
+        EditorMsg::SupplyPrimarySetMpn("FAR-MPN".into()),
+    );
+
+    let saved = save_model_from_home(&mut f, model);
+
+    assert_eq!(
+        stored_in(&far, far_rows[0]).sim_version,
+        saved.version,
+        "the stored row moved"
+    );
+    let editor = f.app.row_editor(&far_editor).unwrap();
+    assert!(editor.draft.dirty, "the edit is kept");
+    assert_eq!(editor.draft.row.primary_mpn.mpn, "FAR-MPN");
+    assert_eq!(
+        editor.draft.row.sim_version, saved.version,
+        "the draft takes the new pin"
+    );
+    assert!(!editor.draft.stale_base);
+
+    edit(&mut f.app, &far_editor, EditorMsg::SaveDraft);
+
+    let notice = &f.app.document_view.error_notice;
+    assert!(notice.is_none(), "not refused as stale: {notice:?}");
+    let stored = stored_in(&far, far_rows[0]);
+    assert_eq!(stored.primary_mpn.mpn, "FAR-MPN", "the edit is saved");
+    assert_eq!(stored.sim_version, saved.version, "on the new pin");
+    let editor = f.app.row_editor(&far_editor).unwrap();
+    assert!(!editor.draft.dirty && !editor.draft.stale_base);
+}
+
+/// The model lives in the fixture's library and is saved from a row of
+/// another one: that row's library is cascaded into too, the saver's own
+/// row with it, and the saver's write still lands.
+#[test]
+fn a_model_saved_from_another_library_moves_the_other_rows_of_that_library() {
+    let mut f = fixture();
+    let model = seed_model(&f);
+    let (far, far_rows) = library_using(&f, "Far", model, 2);
+    f.app.library.open_library(far.clone()).expect("mount Far");
+    let saver = open_on_model(&mut f.app, &far, far_rows[0]);
+    edit(
+        &mut f.app,
+        &saver,
+        EditorMsg::SimSetName("M-FROM-FAR".into()),
+    );
+
+    edit(&mut f.app, &saver, EditorMsg::SaveDraft);
+
+    let notice = &f.app.document_view.error_notice;
+    assert!(notice.is_none(), "saved: {notice:?}");
+    let saved = model_in(&f.file, model);
+    assert_eq!(saved.name, "M-FROM-FAR", "saved where it lives");
+    assert_eq!(
+        stored_row(&f, 0).sim_version,
+        saved.version,
+        "the model's own library follows"
+    );
+    for row in &far_rows {
+        assert_eq!(
+            stored_in(&far, *row).sim_version,
+            saved.version,
+            "and so does the saver's library"
+        );
+    }
+    let editor = f.app.row_editor(&saver).unwrap();
+    assert!(
+        !editor.draft.dirty && !editor.draft.stale_base,
+        "the saver's write was not refused"
+    );
+}

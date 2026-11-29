@@ -1,19 +1,19 @@
 //! The cascade of a primitive save into the other open libraries (#2004).
 //!
 //! A row binds a primitive by `(library_id, uuid)`, so a row of library B can
-//! use a footprint or symbol that lives in library A. The save in A scans only
+//! use a footprint, symbol or SPICE model (#3271) that lives in library A. The save in A scans only
 //! A's rows; this scans every other open library for rows that bind the saved
 //! primitive, each under its own workflow mode: a released row of a Team
 //! library stays at its old pin, exactly as in the primitive's own library.
 
 use super::{
     AdapterCascade, CascadeOutcome, Level, SavedKind, SavedPrimitive, cascade_in_adapter, cut,
-    saves_in,
+    log_lines, saves_in,
 };
 use crate::library::writes::OwnRevisions;
-use signex_library::LibraryAdapter;
 use signex_library::adapters::local_git::LocalGitAdapter;
-use std::path::Path;
+use signex_library::{LibraryAdapter, RowId, SimModel};
+use std::path::{Path, PathBuf};
 use uuid::Uuid;
 
 /// An open library other than the one the primitive was saved in.
@@ -27,6 +27,34 @@ pub(in crate::app::dispatch::library) struct OtherLibrary<'a> {
     /// is then written to the library and the cascade is owed. Called only
     /// when the cascade is about to write.
     pub ready: Box<dyn Fn() -> bool + 'a>,
+}
+
+/// The same cascade for a SPICE model a Component Preview's Save stored in
+/// library `model_library` (#3271): the rows of `others` bound to `model`
+/// move to its saved version, as after a symbol or footprint save. The
+/// model's own library has moved its rows in `save_sim`. Returns the rows
+/// moved, per library, for the refresh of their caches and editors.
+pub(in crate::app::dispatch::library) fn cascade_saved_model(
+    model_library: Uuid,
+    model: &SimModel,
+    others: &[OtherLibrary<'_>],
+) -> Vec<(PathBuf, Vec<RowId>)> {
+    let saved = [SavedPrimitive {
+        uuid: model.uuid,
+        name: model.name.clone(),
+        version: model.version.clone(),
+    }];
+    let mut outcome = CascadeOutcome::default();
+    let lines = cascade_into(
+        model_library,
+        SavedKind::Sim,
+        &saved,
+        others,
+        (model.name.as_str(), Some(model.version.as_str())),
+        &mut outcome,
+    );
+    log_lines(lines);
+    outcome.bumped_elsewhere
 }
 
 fn library_name(root: &Path) -> String {

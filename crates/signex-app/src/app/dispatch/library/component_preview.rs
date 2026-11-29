@@ -286,6 +286,7 @@ impl Signex {
                 row: row.clone(),
                 saved_hashes,
                 sim: sim.as_ref().map(|model| model.sim.clone()),
+                cascaded_elsewhere: Vec::new(),
             }),
         };
         let edit = RowEdit {
@@ -323,7 +324,8 @@ impl Signex {
             Ok(revision) => {
                 if saved.sim.is_some() {
                     let sim_ref = saved.row.sim_ref;
-                    model_refresh = self.refresh_model_editors(&address, sim_ref);
+                    model_refresh =
+                        self.refresh_model_editors(&address, sim_ref, &saved.cascaded_elsewhere);
                 }
                 if current {
                     let row = written.map_or(saved.row, |row| *row);
