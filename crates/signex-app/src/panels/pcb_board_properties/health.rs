@@ -1,8 +1,8 @@
 //! The Health Check tab (#2353, #2523, mockup row 93): one card per check, each with a
 //! status icon. Design rules: the board's finding count as a link to the
-//! results, Run DRC (the panel's only Run DRC) and Show results. Electrical
-//! rules: the project's schematic check. The app does not record when a
-//! check last ran, so the cards say nothing about it.
+//! results, when DRC last ran on the board or Never run (#2583), Run DRC
+//! (the panel's only Run DRC) and Show results. Electrical rules: the
+//! project's schematic check.
 
 use iced::widget::text::Wrapping;
 use iced::widget::{Column, Space, row, svg};
@@ -75,8 +75,24 @@ fn design_rules<'a>(form: &Form<'a>) -> Element<'a, PanelMsg> {
             form.t(ids::PCB_BOARD_HEALTH_DRC),
             value,
         ))
+        .push(
+            text(last_run(form.i18n, form.ctx.pcb_drc.as_ref()))
+                .size(TS.caption)
+                .color(form.faint())
+                .wrapping(Wrapping::None)
+                .boxed(),
+        )
         .push(actions.boxed());
     form.card(body.boxed())
+}
+
+/// When DRC last ran on the board (#2583), or Never run before the first
+/// run.
+fn last_run(i18n: &signex_i18n::I18n, drc: Option<&crate::panels::DrcPanel>) -> Localized {
+    match drc.filter(|d| d.ran).and_then(|d| d.last_run.clone()) {
+        Some(time) => t!(i18n, ids::PCB_BOARD_HEALTH_LAST_RUN, "time" => time),
+        None => t!(i18n, ids::PCB_BOARD_HEALTH_NEVER_RUN),
+    }
 }
 
 /// Electrical rules: the project's ERC findings, or Not run before one.

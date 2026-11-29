@@ -242,9 +242,7 @@ impl Signex {
                 more: 0,
             };
         };
-        let time = chrono::DateTime::<chrono::Local>::from(done.finished_at)
-            .format("%H:%M:%S")
-            .to_string();
+        let time = done.finished_time();
         let edits = done.edits_since(self.board_revision(path));
         let mut rows = self.pcb_drc_panel_for(path, board).rows;
         let total = done.report.violations.len();
