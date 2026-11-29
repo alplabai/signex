@@ -185,6 +185,7 @@ fn arc(n: u128, start: (f64, f64), end: (f64, f64), net: u32, layer: &str) -> Tr
         layer: layer.into(),
         net,
         locked: false,
+        end_cap: Default::default(),
     }
 }
 

@@ -65,8 +65,7 @@ fn properties<'a>(look: Look<'a>, f: &'a GraphicFacts) -> Option<Element<'a, Pan
             linked::mm(look, common, F::Width, f.width),
         ),
     );
-    // A line's ends; the board stores no cap for a drawing, so they are
-    // round and Square and Flat wait greyed.
+    // A line's ends (#2575); other kinds have no Ends row.
     if f.kind == Some(BoardGraphicKind::Line) {
         s.push(
             common,
@@ -76,7 +75,7 @@ fn properties<'a>(look: Look<'a>, f: &'a GraphicFacts) -> Option<Element<'a, Pan
                 common,
                 keys::ENDS,
                 ids::PCB_PRIM_ENDS,
-                linked::ends(look, false),
+                linked::ends(look, common, f.end_cap),
             ),
         );
     }

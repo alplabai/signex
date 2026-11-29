@@ -278,6 +278,7 @@ fn sketch_pour_zones_and_mechanical_graphics_round_trip_as_board_rows() {
         text: String::new(),
         font_size: 0.0,
         locked: false,
+        end_cap: Default::default(),
     });
     let text = write(&board);
     let back = read(&text);

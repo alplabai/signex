@@ -18,6 +18,7 @@ mod closed_path;
 mod connections;
 mod copper;
 mod drawn_copper;
+mod end_cap;
 mod flip;
 mod free;
 #[cfg(test)]
@@ -70,6 +71,7 @@ pub use copper::{
     pad_layers, pad_pieces, pieces_on, via_layers, via_pieces,
 };
 pub use drawn_copper::{DrawnCopperFault, board_graphic_copper, board_text_copper, drawn_copper};
+pub use end_cap::{board_graphic_strokes, piece_shape, square_ended};
 pub use flip::flip_footprint;
 pub use free::{
     ARC_CHORD_ERROR_MM, arc_is_copper, arc_shapes, dimension_shapes, free_copper_on,

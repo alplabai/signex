@@ -58,6 +58,7 @@ fn an_edge_arc_is_a_quarter_circle_between_its_ends() {
         layer: String::new(),
         net: 0,
         locked: false,
+        end_cap: Default::default(),
     };
     let sweep = arc.sweep().unwrap();
     assert!((sweep.sweep.abs() - std::f64::consts::FRAC_PI_2).abs() < 1e-9);

@@ -19,6 +19,7 @@ mod collect;
 mod documents;
 mod draw;
 mod drill;
+mod end_caps;
 mod extras;
 mod frame;
 mod gerber;

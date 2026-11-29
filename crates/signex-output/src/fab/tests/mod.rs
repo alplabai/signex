@@ -4,6 +4,7 @@
 //! `UPDATE_GOLDEN=1 cargo test -p signex-output fab`.
 
 mod copper_drawings;
+mod end_caps;
 pub(crate) mod fixture;
 mod gerber_settings;
 mod ipc2581;

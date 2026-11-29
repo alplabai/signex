@@ -267,8 +267,8 @@ pcb-prim-ends = Ends
 pcb-prim-ends-round = Round
 pcb-prim-ends-square = Square
 pcb-prim-ends-flat = Flat
-pcb-prim-ends-copper-tip = Copper keeps round ends until square and flat ends are decided for copper (DRC and Gerber).
-pcb-prim-ends-unstored-tip = Not stored yet: the board stores no end cap for a drawing, so its ends are round.
+# While placing: the next item ends Round; the cap is set once it is placed.
+pcb-prim-ends-placing-tip = Placed with round ends. Select it after placing to make them square or flat.
 # Point rows; their two fields are marked X and Y.
 pcb-prim-point-start = Start
 pcb-prim-point-end = End
@@ -279,8 +279,14 @@ pcb-prim-angles = Angles
 # $value is already formatted.
 pcb-prim-drawing-width-value = Width { $value }
 pcb-prim-drawing-height = Height
-# $layer is the layer's name.
-pcb-prim-drawing-layer-ends = { $layer } · round ends
+# $layer is the layer's name; $ends is round, square, flat or mixed (a
+# selection whose ends differ).
+pcb-prim-drawing-layer-ends = { $layer } · { $ends ->
+    [square] square ends
+    [flat] flat ends
+    [mixed] mixed ends
+   *[round] round ends
+}
 # An inner copper layer named by its place in the stack: L1 is the top.
 pcb-prim-drawing-inner-layer = L{ $number }
 # The net of the track about to be placed.

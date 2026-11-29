@@ -613,6 +613,7 @@ fn a_copper_arc_fades_with_arcs_not_tracks() {
         layer: "TopCopper".to_owned(),
         net: 1,
         locked: false,
+        end_cap: Default::default(),
     });
     let mut view = PcbLayerView::default();
     let (snapshot, before) = lines_of(&board, &view);

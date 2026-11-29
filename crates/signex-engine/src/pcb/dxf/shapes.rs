@@ -38,6 +38,7 @@ pub fn board_graphics(
         text: String::new(),
         font_size: 0.0,
         locked: false,
+        end_cap: Default::default(),
     };
     let line = |a: Point, b: Point| BoardGraphic {
         graphic_type: "line".into(),

@@ -6,7 +6,8 @@
 //! The mask settings of tracks and vias (#2378): `tented_top`,
 //! `tented_bottom` and `mask_from_hole_edge` are `true` or empty; a mask
 //! column is empty for the rule or an integer expansion in nm for a manual
-//! one. The pad cells and the track and via `locked` cell (#2407) are in
+//! one. A track's `end_cap` (#2575) is `square` or `flat`, absent for Round.
+//! The pad cells and the track and via `locked` cell (#2407) are in
 //! `pcb_cells`.
 //!
 //! A via's hole protection (IPC-4761, #2576; `snxpcb/1.15`): `via_fill` is
@@ -18,6 +19,7 @@
 use super::FormatError;
 use super::UnknownColumns;
 use super::units::{NonFiniteField, mm_to_nm, nm_to_mm};
+use crate::pcb_end_cap::EndCap;
 use crate::pcb_route_attrs::{MaskExpansion, TrackAttributes, ViaAttributes, ViaMaskSide};
 use crate::pcb_via_protection::{PlugSide, ViaFill};
 
@@ -31,6 +33,8 @@ const FROM_HOLE_EDGE_COLUMN: &str = "mask_from_hole_edge";
 const VIA_FILL_COLUMN: &str = "via_fill";
 const PLUG_FROM_COLUMN: &str = "plug_from";
 const CAPPED_COLUMN: &str = "capped";
+/// A track's end cap (#2575), written only when not Round.
+const END_CAP_COLUMN: &str = "end_cap";
 
 const TRUE_CELL: &str = "true";
 
@@ -41,6 +45,9 @@ pub(in crate::format) fn with_track_cells(
 ) -> Result<UnknownColumns, NonFiniteField> {
     set_mask(&mut columns, PASTE_MASK_COLUMN, attributes.paste_mask)?;
     set_mask(&mut columns, SOLDER_MASK_COLUMN, attributes.solder_mask)?;
+    if !attributes.end_cap.is_round() {
+        columns.set(END_CAP_COLUMN, attributes.end_cap.token().to_string());
+    }
     Ok(columns)
 }
 
@@ -53,7 +60,26 @@ pub(in crate::format) fn take_track_cells(
     Ok(TrackAttributes {
         paste_mask: take_mask(columns, PASTE_MASK_COLUMN, block, row),
         solder_mask: take_mask(columns, SOLDER_MASK_COLUMN, block, row),
+        end_cap: take_end_cap(columns),
     })
+}
+
+/// A track's end cap (#2575): `square` or `flat`, an empty cell Round. Any
+/// other value is not ours to read: it stays a foreign cell that
+/// round-trips untouched, and the track reads as Round.
+fn take_end_cap(columns: &mut UnknownColumns) -> EndCap {
+    let read = match columns.get(END_CAP_COLUMN) {
+        None => return EndCap::Round,
+        Some(cell) if cell.trim().is_empty() => Some(EndCap::Round),
+        Some(cell) => EndCap::from_token(cell),
+    };
+    match read {
+        Some(cap) => {
+            columns.take(END_CAP_COLUMN);
+            cap
+        }
+        None => EndCap::Round,
+    }
 }
 
 /// `columns` with the cells of a via's non-default settings.
@@ -201,13 +227,36 @@ mod tests {
         let attributes = TrackAttributes {
             paste_mask: MaskExpansion::Manual { mm: -0.025 },
             solder_mask: MaskExpansion::Rule,
+            end_cap: EndCap::Round,
         };
         let mut cells = with_track_cells(UnknownColumns::default(), &attributes).unwrap();
         assert_eq!(cells.get(PASTE_MASK_COLUMN), Some("-25000"));
         assert_eq!(cells.get(SOLDER_MASK_COLUMN), None);
+        assert_eq!(cells.get(END_CAP_COLUMN), None, "Round writes no cell");
         let back = take_track_cells(&mut cells, "tracks", 0).unwrap();
         assert_eq!(back, attributes);
         assert!(cells.is_empty(), "every cell read was taken");
+    }
+
+    #[test]
+    fn a_track_end_cap_round_trips_and_an_unknown_one_stays_foreign() {
+        for cap in [EndCap::Square, EndCap::Flat] {
+            let attributes = TrackAttributes {
+                end_cap: cap,
+                ..TrackAttributes::default()
+            };
+            let mut cells = with_track_cells(UnknownColumns::default(), &attributes).unwrap();
+            assert_eq!(cells.get(END_CAP_COLUMN), Some(cap.token()));
+            let back = take_track_cells(&mut cells, "tracks", 0).unwrap();
+            assert_eq!(back.end_cap, cap);
+            assert!(cells.is_empty());
+        }
+        let mut cells = UnknownColumns::default();
+        cells.set(END_CAP_COLUMN, "chamfer".to_string());
+        let read = take_track_cells(&mut cells, "tracks", 0).expect("the row still loads");
+        assert_eq!(read.end_cap, EndCap::Round);
+        let written = with_track_cells(cells, &read).expect("finite");
+        assert_eq!(written.get(END_CAP_COLUMN), Some("chamfer"));
     }
 
     #[test]

@@ -46,6 +46,7 @@ use signex_engine::pcb::primitive_edit::{
 };
 use signex_i18n::{MessageId, ids, t};
 use signex_types::pcb::{MaskExpansion, PadShape, PcbBoard};
+use signex_types::pcb_end_cap::EndCap;
 use signex_types::pcb_layer::{CopperLayer, PcbLayer};
 use signex_types::pcb_stack::StackMode;
 use signex_types::zone_pour_shape::{PourCorners, PourFillMode};
@@ -153,6 +154,8 @@ pub(crate) enum PrimitiveEdit {
     ThermalRelief(bool),
     /// A field of a dimension's look (#2868).
     DimensionStyle(DimensionStyleEdit),
+    /// How a track, arc or line ends (#2575).
+    EndCap(EndCap),
 }
 
 impl Signex {
@@ -226,6 +229,9 @@ impl Signex {
                     PrimitiveEdit::PourFill(*fill),
                     ids::PCB_PRIM_POUR_FILL_MODE,
                 );
+            }
+            M::EndCapPicked { target, cap } => {
+                self.apply_primitive_edit(target, PrimitiveEdit::EndCap(*cap), ids::PCB_PRIM_ENDS);
             }
             M::ThermalReliefToggled { target, on } => {
                 self.apply_primitive_edit(
@@ -637,6 +643,7 @@ fn track_edit(edit: &PrimitiveEdit) -> Option<TrackEdit> {
         PrimitiveEdit::Mask(F::PasteMask, m) => TrackEdit::PasteMask(m),
         PrimitiveEdit::Mask(F::SolderMask, m) => TrackEdit::SolderMask(m),
         PrimitiveEdit::Flag(PrimitiveFlag::Locked, on) => TrackEdit::Locked(on),
+        PrimitiveEdit::EndCap(cap) => TrackEdit::EndCap(cap),
         _ => return None,
     })
 }

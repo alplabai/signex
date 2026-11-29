@@ -119,18 +119,33 @@ pub(crate) fn openings(board: &PcbBoard) -> Vec<Piece> {
                 Some(signex_types::pcb_layer::CopperLayer::Bottom) => BoardSide::Bottom,
                 _ => continue,
             };
-        if let Ok(Shape::Capsule { a, b, radius }) = track_shape(segment) {
-            out.push(Piece {
-                owner: ItemRef::Track(segment.uuid),
-                net: segment.net,
-                side,
-                shape: Shape::Capsule {
-                    a,
-                    b,
-                    radius: (radius + grow).max(0),
-                },
-            });
-        }
+        // A Square or Flat track (#2575) is a rectangle: its opening grows
+        // on every side.
+        let shape = match track_shape(segment) {
+            Ok(Shape::Capsule { a, b, radius }) => Shape::Capsule {
+                a,
+                b,
+                radius: (radius + grow).max(0),
+            },
+            Ok(Shape::Rect {
+                center,
+                half_w,
+                half_h,
+                rotation_deg,
+            }) => Shape::Rect {
+                center,
+                half_w: (half_w + grow).max(0),
+                half_h: (half_h + grow).max(0),
+                rotation_deg,
+            },
+            _ => continue,
+        };
+        out.push(Piece {
+            owner: ItemRef::Track(segment.uuid),
+            net: segment.net,
+            side,
+            shape,
+        });
     }
     out
 }

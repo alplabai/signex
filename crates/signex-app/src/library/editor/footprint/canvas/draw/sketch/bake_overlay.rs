@@ -566,6 +566,7 @@ mod tests {
             text: String::new(),
             font_size: 0.0,
             locked: false,
+            end_cap: Default::default(),
         };
         let radius = circle_radius_mm(&circle).unwrap();
         assert!((radius - 5.0).abs() < 1e-9, "radius {radius}");

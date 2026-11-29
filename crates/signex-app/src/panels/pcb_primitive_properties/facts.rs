@@ -13,6 +13,7 @@ use signex_types::pcb_dimension_kind::DimensionKind;
 use signex_types::pcb_dimension_style::{
     ArrowStyle, BoardFont, DimensionTextPosition, DimensionUnits,
 };
+use signex_types::pcb_end_cap::EndCap;
 use signex_types::pcb_graphic::BoardGraphicKind;
 use signex_types::pcb_layer::{BoardSide, CopperLayer, PcbLayer};
 use signex_types::pcb_stack::StackMode;
@@ -340,6 +341,8 @@ pub struct TrackFacts {
     /// The board's copper layers, top to bottom.
     pub layers: Vec<LayerChoice>,
     pub width: Option<f64>,
+    /// The end cap the tracks share (#2575); `None` where they differ.
+    pub end_cap: Option<EndCap>,
     pub start: (Option<f64>, Option<f64>),
     pub end: (Option<f64>, Option<f64>),
     pub length_mm: Option<f64>,
@@ -510,6 +513,8 @@ pub struct ArcFacts {
     pub start_angle: Option<f64>,
     pub end_angle: Option<f64>,
     pub width: Option<f64>,
+    /// The end cap the arcs share (#2575); `None` where they differ.
+    pub end_cap: Option<EndCap>,
     pub length_mm: Option<f64>,
     /// How the Arc tool draws its next arc; `None` for placed arcs.
     pub mode: Option<ArcMode>,
@@ -599,6 +604,8 @@ pub struct GraphicFacts {
     /// The layers a drawing can move to.
     pub layers: Vec<AreaLayerChoice>,
     pub width: Option<f64>,
+    /// The end cap the lines share (#2575); `None` where they differ.
+    pub end_cap: Option<EndCap>,
     pub start: (Option<f64>, Option<f64>),
     pub end: (Option<f64>, Option<f64>),
     pub center: (Option<f64>, Option<f64>),

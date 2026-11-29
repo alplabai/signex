@@ -1,5 +1,5 @@
 //! The mask settings of a board track or via (#2378; its lock is the item's
-//! own `locked` field, #2407): what the
+//! own `locked` field, #2407) and a track's end cap (#2575): what the
 //! Track and Via panels edit beyond geometry and net. Saved in optional
 //! `[tracks]` / `[vias]` columns (`format::pcb_row_columns`), written only
 //! when a setting differs from the default, so a board that never sets one
@@ -8,6 +8,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::pcb_end_cap::EndCap;
 use crate::pcb_via_protection::{PlugSide, ViaFill};
 
 /// How far a mask opening reaches past the copper of one item.
@@ -43,6 +44,9 @@ pub struct TrackAttributes {
     pub paste_mask: MaskExpansion,
     #[serde(default)]
     pub solder_mask: MaskExpansion,
+    /// How the track ends (#2575); Round unless set.
+    #[serde(default, skip_serializing_if = "EndCap::is_round")]
+    pub end_cap: EndCap,
 }
 
 impl TrackAttributes {

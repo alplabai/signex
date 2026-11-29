@@ -713,6 +713,7 @@ fn a_track_width_rule_reports_a_copper_arc_outside_its_limits() {
         layer: "TopCopper".into(),
         net: 3,
         locked: false,
+        end_cap: Default::default(),
     });
     let report = run(&b, &rules_for(&b, user));
     assert_eq!(report.count(ViolationKind::TrackWidth), 1, "{report:?}");

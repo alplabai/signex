@@ -45,6 +45,7 @@ fn board() -> PcbBoard {
         layer: "TopSilkscreen".into(),
         net: 0,
         locked: false,
+        end_cap: Default::default(),
     });
     board.free.dimensions.push(LinearDimension::new(
         Uuid::from_u128(0x601),

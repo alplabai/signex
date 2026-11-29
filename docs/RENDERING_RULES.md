@@ -367,7 +367,10 @@ with one frame pixel for pixel.
 
 A solid line is stroked with round ends, so a track draws as the capsule the
 GPU line shader, hit-testing and DRC take it to be and a bend of any angle is
-filled (#2391; `pcb_canvas::tessellate::track_cap_tests`).
+filled (#2391; `pcb_canvas::tessellate::track_cap_tests`). A line with the
+`STYLE_FLAT_ENDS` bit, a piece of a Square or Flat track, arc or line
+(#2575), is cut at its points instead, on both mounts and in the SVG
+export; see `docs/PCB_TOOLS.md`, "End caps".
 
 The CPU PCB mount draws the board in a layer of its own,
 `pcb_canvas::BoardContentLayer`, stacked where the GPU mount has its shader:

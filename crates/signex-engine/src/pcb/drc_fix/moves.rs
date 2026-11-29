@@ -6,8 +6,8 @@
 use std::collections::BTreeSet;
 
 use pcb_geom::{
-    ItemRef, PointNm, Shape, board_graphic_placement, graphic_strokes, mm_to_nm, text_shape,
-    tracks_on_tracks,
+    ItemRef, PointNm, Shape, board_graphic_placement, board_graphic_strokes, graphic_strokes,
+    mm_to_nm, text_shape, tracks_on_tracks,
 };
 use signex_drc::Violation;
 use signex_types::corner::{CornerMode, CornerRule};
@@ -252,7 +252,11 @@ fn silk_shapes(board: &PcbBoard, id: BoardItemId) -> Option<Vec<Shape>> {
         BoardItemId::Graphic(uuid) => {
             let graphic = board.graphics.iter().find(|g| g.uuid == uuid)?;
             let placed = board_graphic_placement(graphic).ok()??;
-            Some(graphic_strokes(&placed))
+            Some(board_graphic_strokes(
+                graphic,
+                &placed,
+                graphic_strokes(&placed),
+            ))
         }
         _ => None,
     }

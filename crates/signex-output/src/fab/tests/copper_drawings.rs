@@ -49,6 +49,7 @@ fn drawing(id: u128, kind: &str, layer: &str) -> BoardGraphic {
         text: "LOGO".into(),
         font_size: 0.5,
         locked: false,
+        end_cap: Default::default(),
     }
 }
 

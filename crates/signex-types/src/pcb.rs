@@ -609,6 +609,10 @@ pub struct BoardGraphic {
     /// unlocked (#2582). Not written when off.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub locked: bool,
+    /// A line's end cap (#2575); other kinds draw Round
+    /// ([`Self::drawn_end_cap`]). Not written when Round.
+    #[serde(default, skip_serializing_if = "crate::pcb_end_cap::EndCap::is_round")]
+    pub end_cap: crate::pcb_end_cap::EndCap,
 }
 
 fn is_zero(value: &f64) -> bool {

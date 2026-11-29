@@ -12,6 +12,7 @@ fn arc(start: (f64, f64), mid: (f64, f64), end: (f64, f64)) -> TrackArc {
         layer: "TopCopper".into(),
         net: 3,
         locked: false,
+        end_cap: Default::default(),
     }
 }
 

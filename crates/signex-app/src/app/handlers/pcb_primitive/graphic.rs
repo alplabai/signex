@@ -64,6 +64,7 @@ pub(super) fn graphic_facts(
         layer,
         layers: graphic_layers(board, i18n),
         width: shared(graphics.iter().map(|g| g.width)),
+        end_cap: shared(graphics.iter().map(|g| g.end_cap)),
         start: (
             shared(graphics.iter().map(|g| x(g.start))).flatten(),
             shared(graphics.iter().map(|g| y(g.start))).flatten(),
@@ -100,6 +101,7 @@ pub(crate) fn graphic_edit(edit: &PrimitiveEdit) -> Option<GraphicEdit> {
         PrimitiveEdit::Number(F::Radius, v) => GraphicEdit::Radius(*v),
         PrimitiveEdit::Number(F::TextHeight, v) => GraphicEdit::TextHeight(*v),
         PrimitiveEdit::Text(text) => GraphicEdit::Text(text.clone()),
+        PrimitiveEdit::EndCap(cap) => GraphicEdit::EndCap(*cap),
         _ => return None,
     })
 }

@@ -126,7 +126,8 @@ fn snxpcb_1_14_is_readable_and_opens_for_editing() {
 
 /// The P1 batch (Caner, 2026-11-29): `snxpcb/1.15` is this build's current
 /// token, one for every P1 board addition: it opens for editing, ranks above
-/// 1.14, and a build that knows only 1.14 opens it read-only.
+/// 1.14, a build that knows only 1.14 opens it read-only, and 1.16 opens
+/// read-only here.
 #[test]
 fn snxpcb_1_15_is_current_and_opens_for_editing() {
     assert_eq!(SNXPCB_VERSION.current, SNXPCB_FORMAT_V1_15);

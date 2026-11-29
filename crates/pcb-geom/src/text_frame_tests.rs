@@ -15,6 +15,7 @@ fn frame(text: &str, a: (f64, f64), b: (f64, f64), layer: &str) -> BoardGraphic 
         text: text.into(),
         font_size: 1.0,
         locked: false,
+        end_cap: Default::default(),
     }
 }
 

@@ -127,6 +127,7 @@ fn needs_1_15(board: &PcbBoard) -> bool {
         || board_has_via_plating(board)
         || board_has_via_protection(board)
         || board_has_item_locks(board)
+        || board_has_end_caps(board)
 }
 
 /// Whether a zone of `board` names the Net Blanket it came from (#2664).
@@ -167,6 +168,18 @@ pub(in crate::format) fn board_has_item_locks(board: &PcbBoard) -> bool {
         || board.texts.iter().any(|t| t.locked)
         || board.graphics.iter().any(|g| g.locked)
         || board.zones.iter().any(|z| z.locked)
+}
+
+/// Whether a track, an arc or a board line ends other than Round (#2575).
+/// A drawing of another kind draws Round whatever it holds, but a stored
+/// cap still needs the token, or an older build would drop it on save.
+fn board_has_end_caps(board: &PcbBoard) -> bool {
+    board
+        .segments
+        .iter()
+        .any(|s| !s.attributes.end_cap.is_round())
+        || board.free.arcs.iter().any(|a| !a.end_cap.is_round())
+        || board.graphics.iter().any(|g| !g.end_cap.is_round())
 }
 
 /// The token a save of `board` writes, from its content, highest need
@@ -269,6 +282,9 @@ pub fn snxpcb_refuse_save(source: &str) -> Result<(), FormatVersionError> {
     SNXPCB_VERSION.refuse_save(source)
 }
 
+#[cfg(test)]
+#[path = "end_cap_format_tests.rs"]
+mod end_cap_format_tests;
 #[cfg(test)]
 #[path = "item_lock_token_tests.rs"]
 mod item_lock_token_tests;

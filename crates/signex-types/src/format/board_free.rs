@@ -20,6 +20,7 @@ use super::pcb_rows::row_field_error;
 use super::units::{NonFiniteField, mm_to_nm, nm_to_mm};
 use crate::pcb::{DrillDef, Pad, PadNet, PadShape, PadType, PcbBoard, Point};
 use crate::pcb_arc::TrackArc;
+use crate::pcb_end_cap::EndCap;
 use crate::pcb_free::FreePrimitives;
 
 const ARCS: &str = "free.arcs";
@@ -50,9 +51,14 @@ struct ArcRaw {
     layer: String,
     #[serde(default)]
     net: u32,
+    // The `snxpcb/1.15` keys are written in this order: `locked`, then
+    // `end_cap`.
     /// The lock (#2582); absent when off.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     locked: bool,
+    /// The arc's end cap (#2575, `snxpcb/1.15`); absent for Round.
+    #[serde(default, skip_serializing_if = "EndCap::is_round")]
+    end_cap: EndCap,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -116,6 +122,7 @@ pub(in crate::format) fn read(raw: Option<FreeRaw>) -> Result<FreePrimitives, Fo
             layer: a.layer,
             net: a.net,
             locked: a.locked,
+            end_cap: a.end_cap,
         })
         .collect();
     let pads = raw
@@ -242,6 +249,7 @@ fn write_arc(a: &TrackArc) -> Result<ArcRaw, NonFiniteField> {
         layer: a.layer.clone(),
         net: a.net,
         locked: a.locked,
+        end_cap: a.end_cap,
     })
 }
 

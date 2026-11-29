@@ -44,6 +44,7 @@ fn board_text(id: u128, layer: &str, text: &str, at: Point) -> BoardText {
         layer: layer.into(),
         font_size: 1.0,
         rotation: 0.0,
+        locked: false,
     }
 }
 

@@ -29,6 +29,7 @@ fn stitching_keeps_off_free_pads_and_free_copper_arcs() {
         layer: "TopCopper".into(),
         net: 3,
         locked: false,
+        end_cap: Default::default(),
     });
     let points = stitch_points(&board, &area(&board), spec(), clearance);
     for blocked in [(-4, -4), (4, 4), (0, 4)] {

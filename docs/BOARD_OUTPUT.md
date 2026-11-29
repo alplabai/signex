@@ -103,7 +103,9 @@ On a board, File ▸ Print (Ctrl+P), File ▸ Export ▸ PDF and
 Drawn per set: a polygon pour as its computed fill (clear of other nets'
 copper, as on the canvas) with its outline stroked, a keepout or other rule
 area as its outline only, any other zone filled (with its usable holes);
-tracks with round ends at their width, pads and vias on the set's copper,
+tracks and free arcs at their width, ending in their cap (round, PDF's
+projecting square cap for Square, the butt cap for Flat; #2575), pads and
+vias on the set's copper,
 footprint and board drawings and texts on the set's layers. Texts are
 placed and turned, not mirrored. Lines thinner than 0.25 pt print at 0.25 pt.
 

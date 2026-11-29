@@ -454,6 +454,7 @@ mod tests {
                 dimmed: false,
                 ink: CopperInk::Layer(CopperLayer::Top),
                 object: signex_renderer::pcb::BoardObject::Tracks,
+                flat_ends: false,
             }],
             pads: vec![pad(CopperLayer::Top), pad(CopperLayer::Bottom)],
             ..PcbSnapshot::default()
