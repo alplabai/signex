@@ -256,7 +256,7 @@ pub(super) fn footer_left<'a>(
 ) -> Vec<Element<'a, Message>> {
     let mut left = Vec::new();
     if let Some(list) = state.ready_list().filter(|l| !l.rows.is_empty()) {
-        let ink = pill_colors(tokens, PillTone::Accent).1;
+        let ink = pill_colors(tokens, PillTone::Neutral).1;
         left.push(
             container(
                 text(t!(
@@ -269,7 +269,7 @@ pub(super) fn footer_left<'a>(
                 .color(ink),
             )
             .padding([0.0, SP.s])
-            .style(pill(tokens, PillTone::Accent))
+            .style(pill(tokens, PillTone::Neutral))
             .boxed(),
         );
     }
@@ -407,6 +407,7 @@ fn row_view<'a>(
             detail: detail_text(
                 change_text(i18n, &row.change),
                 row.blocked.is_some(),
+                state.focused == Some(row.key),
                 tokens,
             ),
             caption,

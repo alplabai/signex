@@ -13,7 +13,7 @@ use signex_widgets::tree_view::{TreeIcon, TreeMsg};
 use signex_widgets::{text, text_input};
 
 use super::{NavigatorMsg, NavigatorRow};
-use crate::panels::graphite::selection_fill;
+use crate::panels::graphite::selected_row_fill;
 use crate::panels::{EmptyStateAction, PanelContext, PanelMsg, empty_state_card_with_actions};
 use crate::styles::{ChromeMetrics, HAIRLINE, Radii, Spacing, TypeScale, ti, tokens::resolve};
 
@@ -129,7 +129,21 @@ fn sheet_row<'a>(ctx: &'a PanelContext, line: NavigatorRow) -> Element<'a, Panel
     let tokens = &ctx.tokens;
     let r = resolve(tokens);
     let mono = crate::fonts::iced_font_for_family(crate::fonts::CHROME_MONO_FONT);
-    let name_ink = if line.is_problem {
+    // The active and the selected sheet's rows are on the `selected` fill:
+    // their text takes the `selected` inks; a problem sheet keeps its error
+    // colour where it reads at 4.5:1 on the fill.
+    let is_selected = ctx.navigator.selected.as_deref() == Some(line.path.as_slice());
+    let lit = line.is_active || is_selected;
+    let quiet = if lit { r.selected_ink_muted } else { r.ink3 };
+    let name_ink = if line.is_problem && lit {
+        crate::styles::tokens::status_on_selected(
+            ti(tokens.error),
+            tokens,
+            crate::styles::tokens::MIN_TEXT_CONTRAST,
+        )
+    } else if lit {
+        r.selected_ink
+    } else if line.is_problem {
         ti(tokens.error)
     } else if line.is_loose {
         r.ink3
@@ -148,7 +162,7 @@ fn sheet_row<'a>(ctx: &'a PanelContext, line: NavigatorRow) -> Element<'a, Panel
         signex_widgets::button(signex_widgets::chevron::chevron(
             line.is_expanded,
             TS.body,
-            r.ink3,
+            quiet,
         ))
         .padding(0)
         .on_press(PanelMsg::Navigator(TreeMsg::Toggle(line.key.clone())))
@@ -181,7 +195,7 @@ fn sheet_row<'a>(ctx: &'a PanelContext, line: NavigatorRow) -> Element<'a, Panel
                 text(UserText::new(line.file))
                     .size(TS.caption)
                     .font(mono)
-                    .color(r.ink3)
+                    .color(quiet)
                     .wrapping(iced::widget::text::Wrapping::None),
             ]
             .spacing(SP.s)
@@ -189,18 +203,17 @@ fn sheet_row<'a>(ctx: &'a PanelContext, line: NavigatorRow) -> Element<'a, Panel
         )
         .width(Length::Fill)
         .clip(true),
-        container(text(number).size(TS.caption).font(mono).color(r.ink3))
+        container(text(number).size(TS.caption).font(mono).color(quiet))
             .width(NUMBER_W)
             .align_x(iced::alignment::Horizontal::Right),
     ]
     .spacing(SP.xs)
     .height(CM.row)
     .align_y(Alignment::Center);
-    let is_selected = ctx.navigator.selected.as_deref() == Some(line.path.as_slice());
     let fill = if line.is_active {
-        Some(signex_widgets::theme_ext::accent_soft(tokens))
+        Some(signex_widgets::theme_ext::selected(tokens))
     } else if is_selected {
-        Some(selection_fill(tokens))
+        Some(selected_row_fill(tokens))
     } else {
         None
     };

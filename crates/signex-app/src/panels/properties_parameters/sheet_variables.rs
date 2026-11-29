@@ -109,8 +109,8 @@ pub(super) fn sheet_variable_rows<'a>(
         match &result {
             Some(Ok(shown)) => {
                 let tone = ChipTone {
-                    fill: r.accent_soft,
-                    ink: r.accent_soft_ink,
+                    fill: r.chip_neutral,
+                    ink: r.chip_neutral_ink,
                 };
                 let pill = kind_chip(signex_i18n::UserText::new(shown.clone()), tone, metrics);
                 field = field.push(crate::panels::graphite::hint_tooltip(

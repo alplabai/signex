@@ -28,7 +28,8 @@ pub(super) fn view<'a>(
     i18n: &I18n,
 ) -> Element<'a, LibraryMessage> {
     let r = resolve(tokens);
-    let (fill, ink, muted) = (r.accent_soft, r.accent_soft_ink, r.ink3);
+    // A group-by chip is a neutral chip, never the copper wash (#3245).
+    let (fill, ink, muted) = (r.chip_neutral, r.chip_neutral_ink, r.ink3);
     let group = &table.cache.setup.group;
     let mut chips: Row<Element<'a, LibraryMessage>> =
         row![].spacing(SP.xs).align_y(Alignment::Center);

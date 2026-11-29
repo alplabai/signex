@@ -170,7 +170,12 @@ fn row_view<'a>(
             on_toggle,
             pill: Some((t!(i18n, texts::action(action)), action_tone(action))),
             object: Some(object(&r.change)),
-            detail: detail_text(UserText::new(detail), problem, tokens),
+            detail: detail_text(
+                UserText::new(detail),
+                problem,
+                state.table.focused.as_ref() == Some(&r.key),
+                tokens,
+            ),
             caption: None,
             status,
             status_tip: Some(status_tip),

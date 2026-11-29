@@ -1,6 +1,6 @@
 //! The Update PCB dialog builds in every phase, its marks are drawn glyphs
 //! and its ticks the solid-accent tri-state box (mockup rows 81, 82); the
-//! panels' mixed checkbox keeps the Graphite soft accent (#1312).
+//! panels' mixed checkbox is drawn on the `selected` fill (#1312, #3245).
 
 use iced::Background;
 use signex_types::theme::{ThemeId, theme_tokens};
@@ -96,23 +96,31 @@ fn the_table_builds_with_problems_under_every_filter() {
     }
 }
 
-/// The panels' form_look mixed checkbox keeps the Graphite soft accent
-/// (#1312). This dialog's group box is `tick_box`, pinned below.
+/// The panels' form_look mixed checkbox (#1312) is drawn on the `selected`
+/// fill and ink of the theme's Selected-option look, with the accent
+/// hairline (#3245). This dialog's group box is `tick_box`, pinned below.
 #[test]
-fn a_mixed_group_box_is_drawn_on_the_soft_accent() {
+fn a_mixed_group_box_is_drawn_on_the_selected_fill() {
+    use crate::styles::selected_look::with_selected_look;
+    use signex_types::theme::SelectedSegmentLook;
     for id in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
-        let t = theme_tokens(id);
-        let theme = crate::app::Signex::id_to_iced_theme(id);
-        let mixed = crate::panels::form_look::mixed_checkbox_style(
-            &theme,
-            Status::Active { is_checked: true },
-        );
-        assert_eq!(
-            mixed.background,
-            Background::Color(tokens::resolve(&t).accent_soft),
-            "{id:?}"
-        );
-        assert_eq!(mixed.border.color, ti(t.accent), "{id:?}");
+        for look in [SelectedSegmentLook::Neutral, SelectedSegmentLook::Accent] {
+            let t = look.apply(id, theme_tokens(id));
+            let theme = with_selected_look(crate::app::Signex::id_to_iced_theme(id), look);
+            let mixed = crate::panels::form_look::mixed_checkbox_style(
+                &theme,
+                Status::Active { is_checked: true },
+            );
+            let r = tokens::resolve(&t);
+            assert_eq!(
+                mixed.background,
+                Background::Color(r.selected),
+                "{id:?} {look:?}"
+            );
+            assert_eq!(mixed.icon_color, r.selected_ink, "{id:?} {look:?}");
+            assert_ne!(mixed.background, Background::Color(r.accent_soft), "{id:?}");
+            assert_eq!(mixed.border.color, ti(t.accent), "{id:?}");
+        }
     }
 }
 

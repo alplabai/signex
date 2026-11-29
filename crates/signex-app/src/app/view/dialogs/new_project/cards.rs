@@ -23,7 +23,7 @@ use crate::styles::{Radii, ti, tokens};
 /// inset ring of the design.
 pub(super) const SELECTED_BORDER: f32 = 1.5;
 
-/// Share of the soft accent mixed over the panel in a picked card.
+/// Share of the `selected` fill mixed over the panel in a picked card.
 const PICKED_TINT: f32 = 0.4;
 
 /// Gap between the cards of the grid.
@@ -42,7 +42,7 @@ fn card_text(profile: SetupProfile) -> (signex_i18n::MessageId, signex_i18n::Mes
 }
 
 /// Look of a card: the panel fill and a hairline at rest, the hover token on
-/// hover; a picked card has the accent border and the soft accent mixed over
+/// hover; a picked card has the accent border and the `selected` fill mixed over
 /// the panel.
 pub(in crate::app::view) fn card_style(
     tokens: &ThemeTokens,
@@ -53,12 +53,12 @@ pub(in crate::app::view) fn card_style(
     let panel = ti(tokens.panel_bg);
     let hovered = matches!(status, Status::Hovered | Status::Pressed);
     let (fill, line, width) = if selected {
-        let soft = iced::Color {
-            a: r.accent_soft.a * PICKED_TINT,
-            ..r.accent_soft
+        let picked = iced::Color {
+            a: r.selected.a * PICKED_TINT,
+            ..r.selected
         };
         (
-            tokens::composite_over(soft, panel),
+            tokens::composite_over(picked, panel),
             ti(tokens.accent),
             SELECTED_BORDER,
         )

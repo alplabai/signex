@@ -79,7 +79,7 @@ pub(crate) fn toolbar<'a>(
         .boxed()
 }
 
-/// A compact toolbar button; `on` draws it in the accent wash.
+/// A compact toolbar button; `on` draws it in the `selected` fill and ink.
 fn tool_button<'a>(
     label: signex_i18n::Localized,
     on: bool,
@@ -88,7 +88,7 @@ fn tool_button<'a>(
 ) -> Element<'a, LibraryMessage> {
     let r = resolve(tokens);
     let (fill, ink) = if on {
-        (Some(r.accent_soft), r.accent_soft_ink)
+        (Some(r.selected), r.selected_ink)
     } else {
         (None, ti(tokens.text))
     };

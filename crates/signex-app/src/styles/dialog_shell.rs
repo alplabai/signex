@@ -67,16 +67,18 @@ impl DialogIcon {
         Self::NewSheet,
     ];
 
-    /// Tone of the tile: its soft fill and its ink.
+    /// Tone of the tile: its soft fill and its ink. The kind tiles that were
+    /// copper are the neutral chip (Caner, delegated 2026-11-28, #3245).
     pub fn tone(self) -> PillTone {
         match self {
             Self::Info | Self::File | Self::Copy => PillTone::Info,
             Self::Warn | Self::Git | Self::RemoveFile => PillTone::Warn,
             Self::Error | Self::Trash | Self::Folder => PillTone::Err,
-            Self::Library | Self::Settings | Self::VersionControl | Self::NewSheet => {
-                PillTone::Accent
-            }
-            Self::Sheet => PillTone::Neutral,
+            Self::Library
+            | Self::Settings
+            | Self::VersionControl
+            | Self::NewSheet
+            | Self::Sheet => PillTone::Neutral,
         }
     }
 
@@ -322,12 +324,12 @@ mod tests {
         }
     }
 
-    /// Version Control and New Sheet are accent tiles, Remove File a warn
-    /// tile and Sheet the neutral sunken tile with the secondary ink.
+    /// Version Control and New Sheet are neutral tiles (#3245), Remove File
+    /// a warn tile and Sheet the neutral sunken tile with the secondary ink.
     #[test]
     fn the_project_dialog_kinds_take_their_tones() {
-        assert_eq!(DialogIcon::VersionControl.tone(), PillTone::Accent);
-        assert_eq!(DialogIcon::NewSheet.tone(), PillTone::Accent);
+        assert_eq!(DialogIcon::VersionControl.tone(), PillTone::Neutral);
+        assert_eq!(DialogIcon::NewSheet.tone(), PillTone::Neutral);
         assert_eq!(DialogIcon::RemoveFile.tone(), PillTone::Warn);
         assert_eq!(DialogIcon::Sheet.tone(), PillTone::Neutral);
         for id in ThemeId::BUILTINS {
@@ -368,14 +370,18 @@ mod tests {
         assert_eq!(DialogIcon::Warn.tone(), PillTone::Warn);
         assert_eq!(DialogIcon::Error.tone(), PillTone::Err);
         assert_eq!(DialogIcon::Info.tone(), PillTone::Info);
-        assert_eq!(DialogIcon::Library.tone(), PillTone::Accent);
+        assert_eq!(DialogIcon::Library.tone(), PillTone::Neutral);
         for id in ThemeId::BUILTINS {
             let t = signex_types::theme::theme_tokens(*id);
             let r = tokens::resolve(&t);
             assert_eq!(pill_colors(&t, DialogIcon::Warn.tone()).0, r.warn_soft);
             assert_eq!(pill_colors(&t, DialogIcon::Error.tone()).0, r.err_soft);
             assert_eq!(pill_colors(&t, DialogIcon::Info.tone()).0, r.info_soft);
-            assert_eq!(pill_colors(&t, DialogIcon::Library.tone()).0, r.accent_soft);
+            assert_eq!(
+                pill_colors(&t, DialogIcon::Library.tone()).0,
+                r.chip_neutral
+            );
+            assert_ne!(pill_colors(&t, DialogIcon::Library.tone()).0, r.accent_soft);
         }
     }
 

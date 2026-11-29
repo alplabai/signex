@@ -258,7 +258,8 @@ fn columns_picker<'a>(
     col = col.push(
         text(tag)
             .size(HINT_TEXT_SIZE)
-            .color(resolve(tokens).accent_soft_ink)
+            // A status tag: the neutral chip ink, not the copper wash (#3245).
+            .color(resolve(tokens).chip_neutral_ink)
             .boxed(),
     );
     col = col.push(

@@ -181,6 +181,8 @@ fn edit_in_sketch_style(
     tokens: &ThemeTokens,
 ) -> impl Fn(&Theme, button::Status) -> button::Style + use<> {
     let r = resolve(tokens);
+    // A text action's hover keeps the copper wash (#3245 ruling 4).
+    // ast-grep-ignore: no-copper-wash
     let (ink, hover) = (r.accent_text, r.accent_soft);
     move |_: &Theme, status: button::Status| button::Style {
         background: matches!(status, button::Status::Hovered | button::Status::Pressed)

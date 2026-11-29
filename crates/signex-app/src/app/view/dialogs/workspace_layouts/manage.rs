@@ -44,17 +44,30 @@ fn semibold() -> iced::Font {
     }
 }
 
-/// A list row's look: the selection fill when selected, the hover overlay
-/// under the pointer.
+/// `(text, faint)` inks of a list row: the `selected` inks on the selected
+/// row's fill (#3245).
+fn row_inks(tokens: &ThemeTokens, selected: bool) -> (iced::Color, iced::Color) {
+    let r = tokens::resolve(tokens);
+    if selected {
+        (r.selected_ink, r.selected_ink_muted)
+    } else {
+        (ti(tokens.text), r.ink4)
+    }
+}
+
+/// A list row's look: the `selected` fill and ink when selected (#3245),
+/// the hover overlay under the pointer.
 fn row_style(
     tokens: &ThemeTokens,
     selected: bool,
 ) -> impl Fn(&Theme, iced::widget::button::Status) -> iced::widget::button::Style + 'static {
-    let (selection, hover, ink) = (
-        ti(tokens.selection),
-        tokens::hover_overlay(tokens),
-        ti(tokens.text),
-    );
+    let r = tokens::resolve(tokens);
+    let (selection, hover) = (r.selected, tokens::hover_overlay(tokens));
+    let ink = if selected {
+        r.selected_ink
+    } else {
+        ti(tokens.text)
+    };
     move |_, status| iced::widget::button::Style {
         background: if selected {
             Some(Background::Color(selection))
@@ -162,15 +175,18 @@ fn group_caption<'a>(
     .boxed()
 }
 
-/// A layout's name and its caption, stacked.
-fn name_block<'a>(name: String, under: Localized, tokens: &ThemeTokens) -> Element<'a, Message> {
+/// A layout's name and its caption, stacked; `on_selected` inks them for
+/// the selected row's fill.
+fn name_block<'a>(
+    name: String,
+    under: Localized,
+    tokens: &ThemeTokens,
+    on_selected: bool,
+) -> Element<'a, Message> {
+    let (ink, faint) = row_inks(tokens, on_selected);
     column![
-        text(UserText::new(name))
-            .size(TS.body)
-            .color(ti(tokens.text)),
-        text(under)
-            .size(TS.caption)
-            .color(tokens::resolve(tokens).ink4),
+        text(UserText::new(name)).size(TS.body).color(ink),
+        text(under).size(TS.caption).color(faint),
     ]
     .width(Length::Fill)
     .boxed()
@@ -528,7 +544,6 @@ fn layout_list<'a>(
     i18n: &I18n,
     tokens: &ThemeTokens,
 ) -> Element<'a, Message> {
-    let ink4 = tokens::resolve(tokens).ink4;
     let thumb = |layout: &WorkspaceLayout| {
         super::thumb::thumbnail(
             layout.dock.as_ref(),
@@ -554,19 +569,21 @@ fn layout_list<'a>(
         } else {
             t!(i18n, ids::WORKSPACE_LAYOUTS_CAPTION_BUILTIN)
         };
+        let selected = dialog.selected == id;
         let content = Row::<Element<'a, Message>>::new()
             .push(thumb(&layout))
             .push(name_block(
                 naming.builtin(builtin).to_string(),
                 under,
                 tokens,
+                selected,
             ))
             .push(icon(
                 crate::icons::icon_layouts_lock(GLYPH_THEME),
-                ink4,
+                row_inks(tokens, selected).1,
                 ICON,
             ));
-        list = list.push(list_row(content, id.clone(), dialog.selected == id, tokens));
+        list = list.push(list_row(content, id.clone(), selected, tokens));
     }
     list = list.push(group_caption(
         i18n,
@@ -584,9 +601,10 @@ fn layout_list<'a>(
     }
     for (shown_at, stored_at) in shown_order(user, dialog).into_iter().enumerate() {
         let layout = &user[stored_at];
+        let selected = dialog.selected == layout.id;
         let grip = mouse_area(icon(
             crate::icons::icon_layouts_grip(GLYPH_THEME),
-            ink4,
+            row_inks(tokens, selected).1,
             ICON,
         ))
         .on_press(manage(ManageLayoutsMsg::GripPressed(stored_at)))
@@ -599,13 +617,9 @@ fn layout_list<'a>(
                 layout.name.clone(),
                 t!(i18n, ids::WORKSPACE_LAYOUTS_CAPTION_NO_SHORTCUT),
                 tokens,
+                selected,
             ));
-        let row = list_row(
-            content,
-            layout.id.clone(),
-            dialog.selected == layout.id,
-            tokens,
-        );
+        let row = list_row(content, layout.id.clone(), selected, tokens);
         list = list.push(
             mouse_area(row)
                 .on_enter(manage(ManageLayoutsMsg::RowEntered(shown_at)))
