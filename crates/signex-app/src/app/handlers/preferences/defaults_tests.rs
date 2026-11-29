@@ -289,7 +289,10 @@ fn cancel_after_restore_defaults_keeps_the_saved_values() {
     });
     restore(&mut app, PrefNav::Editing);
     restore(&mut app, PrefNav::Appearance);
-    assert_eq!(app.ui_state.preferences_draft_move_keeps_wires, !saved_wires);
+    assert_eq!(
+        app.ui_state.preferences_draft_move_keeps_wires,
+        !saved_wires
+    );
     assert_eq!(app.ui_state.preferences_draft_theme, ThemeId::DEFAULT);
     assert_eq!(app.ui_state.move_keeps_wires, saved_wires, "not saved yet");
     assert_eq!(app.ui_state.theme_id, saved_theme, "not saved yet");

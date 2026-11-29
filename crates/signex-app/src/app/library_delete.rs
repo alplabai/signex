@@ -241,7 +241,11 @@ mod tests {
         assert!(moved.contains(&dir.join("symbols")), "{moved:?}");
         assert_eq!(moved.last(), Some(&dir), "the emptied folder goes last");
         let landed = fake.stored_at(0, &manifest).expect("stored");
-        assert_eq!(fs::read(landed).unwrap(), b"m", "kept in the bin, not discarded");
+        assert_eq!(
+            fs::read(landed).unwrap(),
+            b"m",
+            "kept in the bin, not discarded"
+        );
     }
 
     /// #2652: a bin that refuses the manifest refuses the delete, and every

@@ -352,7 +352,10 @@ fn a_library_delete_moves_the_manifest_and_its_lock_files_to_the_bin() {
     let moved = fake.moved();
     assert_eq!(moved[..3], [f.manifest.clone(), lock, queue]);
     assert!(moved.contains(&f.dir.join("symbols/a.snxsym")), "{moved:?}");
-    assert!(moved.contains(&f.dir.join("assets/datasheets/d.pdf")), "{moved:?}");
+    assert!(
+        moved.contains(&f.dir.join("assets/datasheets/d.pdf")),
+        "{moved:?}"
+    );
     assert!(!moved.contains(&f.dir.join("my-notes.txt")), "{moved:?}");
     assert_eq!(fs::read(f.dir.join("my-notes.txt")).unwrap(), b"keep me");
 }

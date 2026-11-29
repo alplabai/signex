@@ -16,7 +16,7 @@ use super::{ProjectThumbnails, Thumbnail, ThumbnailKind, cache, snapshot};
 
 /// The project data of a project in `dir` naming `board` and `root`.
 fn project_data(dir: &Path, board: Option<&str>, root: Option<&str>) -> ProjectData {
-    let app = crate::app::handlers::menu::export::tests::app_workspace(
+    let app = crate::app::app_workspace(
         &dir.to_string_lossy(),
         &root.into_iter().collect::<Vec<_>>(),
     );
@@ -116,7 +116,10 @@ fn a_board_changed_outside_signex_is_redrawn() {
     let old = snapshot::sheet(&small_sheet());
     cache::write(&root, &project, &old).expect("old preview");
     let now = SystemTime::now();
-    touch(&cache::cache_path(&root, &project), now - Duration::from_secs(3600));
+    touch(
+        &cache::cache_path(&root, &project),
+        now - Duration::from_secs(3600),
+    );
     touch(&board, now);
 
     let refreshed = refresh_all(&root, std::slice::from_ref(&project));
@@ -157,7 +160,10 @@ fn missing_files_draw_nothing_and_an_unreadable_source_is_reported() {
     let no_source = write_project(tmp.path(), Some("absent.snxpcb"), None);
 
     let quiet = refresh_all(&root, &[gone, no_source.clone()]);
-    assert!(quiet.drawn.is_empty() && quiet.failed.is_empty(), "{quiet:?}");
+    assert!(
+        quiet.drawn.is_empty() && quiet.failed.is_empty(),
+        "{quiet:?}"
+    );
 
     let junk = tmp.path().join("absent.snxpcb");
     std::fs::write(junk, b"not a board").expect("junk");
