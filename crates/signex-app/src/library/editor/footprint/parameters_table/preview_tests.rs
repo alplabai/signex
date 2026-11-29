@@ -748,6 +748,20 @@ fn an_owed_solve_greys_its_pads_and_values_but_not_its_edges() {
     assert!(greyed.label.a < look.muted.a, "values are greyed");
 }
 
+/// #3200: the "older solve" tag shows while a solve is owed even when the
+/// sketch has no pads.
+#[test]
+fn the_older_solve_tag_shows_while_a_solve_is_owed_without_pads() {
+    const OLDER: &str = "Older solve: the sketch is solving again.";
+    let mut editor = editor_on(SketchHost::Footprint, line_sketch());
+    assert!(!card_texts(&editor).iter().any(|t| t == OLDER));
+    drag_free_end(&mut editor);
+    assert!(editor.state.sketch_solve.is_solve_owed());
+    let owed = of_editor(&editor).expect("the last solve is drawn");
+    assert!(owed.pads.is_empty() && owed.is_older_solve);
+    assert!(card_texts(&editor).iter().any(|t| t == OLDER));
+}
+
 /// #3200: an older solve that ran with other units than the table has
 /// cannot be read as the table's, so its pads stay hidden, saying so.
 #[test]
