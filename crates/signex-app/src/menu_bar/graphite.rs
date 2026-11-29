@@ -14,14 +14,22 @@ use signex_widgets::{button, raw, text};
 
 use super::{MenuColors, MenuMessage, model};
 
-/// Row metrics of a dropdown: the same card numbers as every context menu.
-const M: MenuMetrics = MenuMetrics::GRAPHITE;
+/// Width of the leading check-mark column every row keeps, so all labels of
+/// a dropdown start on one line: 14 px at the 12 px menu label (mockup row
+/// 4), so it moves with the label size.
+const MARK_WIDTH: f32 = MenuMetrics::GRAPHITE.label_size * 14.0 / 12.0;
+/// Row metrics of a dropdown: the same card numbers as every context menu,
+/// with the check reserve of `MenuMetrics::fitted_width` set to the check
+/// column, so the card fits its rows.
+const M: MenuMetrics = MenuMetrics {
+    check_size: MARK_WIDTH,
+    ..MenuMetrics::GRAPHITE
+};
+/// Contrast the check mark keeps against a hovered row's fill (the 3:1
+/// floor for a graphic mark).
+const MARK_MIN_CONTRAST: f32 = 3.0;
 /// Type steps; a section header draws at the caption step.
 const TS: crate::styles::TypeScale = crate::styles::TypeScale::DEFAULT;
-/// Width of the leading check-mark column every row keeps, so all labels of
-/// a dropdown start on one line: the width `MenuMetrics::fitted_width`
-/// reserves for a checked row, so the card fits its rows.
-const MARK_WIDTH: f32 = M.check_size;
 /// Glyph of the submenu chevron.
 const CHEVRON: &str = "\u{203A}";
 
@@ -226,7 +234,8 @@ pub(super) fn separator(mc: MenuColors) -> Element<'static, MenuMessage> {
 
 /// The leading cells of a row: the check column (the mark on a checked
 /// toggle row, else the row's icon), the label and the gap that pushes the
-/// rest to the right edge.
+/// rest to the right edge. The mark sets no colour: it takes the row
+/// button's text colour, [`mark_ink`], which follows the hover fill.
 fn cells(
     label: &str,
     ink: iced::Color,
@@ -237,7 +246,6 @@ fn cells(
         (false, Some(icon)) => icon_cell(icon, ink),
         (is_checked, _) => text(raw(if is_checked { "\u{2713}" } else { "" }))
             .size(M.label_size)
-            .color(ink)
             .width(Length::Fixed(MARK_WIDTH))
             .boxed(),
     };
@@ -285,14 +293,34 @@ fn chevron_cell(glyph: &'static str, mc: MenuColors) -> Element<'static, MenuMes
         .boxed()
 }
 
+/// Ink of a row's check mark: the accent (mockup row 4) on a resting row;
+/// on the hover fill the accent while it keeps [`MARK_MIN_CONTRAST`]
+/// against that fill, else the row's ink; a greyed row's mark is greyed.
+fn mark_ink(mc: MenuColors, enabled: bool, hovered: bool) -> iced::Color {
+    use crate::styles::tokens::{composite_over, contrast_ratio};
+    if !enabled {
+        return mc.text_disabled;
+    }
+    if !hovered {
+        return mc.accent;
+    }
+    let fill = composite_over(mc.hover, mc.panel_bg);
+    if contrast_ratio(mc.accent, fill) >= MARK_MIN_CONTRAST {
+        mc.accent
+    } else {
+        mc.text
+    }
+}
+
 /// `cells` in a row button that publishes `msg`; without one the row is
-/// greyed and takes no hover fill.
+/// greyed and takes no hover fill. The button's text colour is the check
+/// mark's ink; every other cell sets its own colour.
 fn row_button(
     cells: Row<Element<'static, MenuMessage>>,
     mc: MenuColors,
     msg: Option<MenuMessage>,
 ) -> Element<'static, MenuMessage> {
-    let (hover, ink, enabled) = (mc.hover, mc.text, msg.is_some());
+    let (hover, enabled) = (mc.hover, msg.is_some());
     let btn = button(
         container(cells)
             .padding([0.0, M.row_pad_x])
@@ -302,16 +330,18 @@ fn row_button(
     )
     .padding(0)
     .width(Length::Fill)
-    .style(move |_: &Theme, status: button::Status| button::Style {
-        background: (enabled
-            && matches!(status, button::Status::Hovered | button::Status::Pressed))
-        .then_some(Background::Color(hover)),
-        text_color: ink,
-        border: Border {
-            radius: M.row_radius.into(),
-            ..Border::default()
-        },
-        ..button::Style::default()
+    .style(move |_: &Theme, status: button::Status| {
+        let hovered =
+            enabled && matches!(status, button::Status::Hovered | button::Status::Pressed);
+        button::Style {
+            background: hovered.then_some(Background::Color(hover)),
+            text_color: mark_ink(mc, enabled, hovered),
+            border: Border {
+                radius: M.row_radius.into(),
+                ..Border::default()
+            },
+            ..button::Style::default()
+        }
     });
     match msg {
         Some(m) => btn.on_press(m).boxed(),
@@ -371,6 +401,119 @@ mod tests {
             "{bare} / {plain}"
         );
         assert_eq!(plain, bare + M.row_spacing + MARK_WIDTH);
+    }
+
+    /// Mockup row 4: the check column is 14 px at the 12 px menu label, and
+    /// the width fit reserves the same column.
+    #[test]
+    fn the_check_column_is_14_px_at_the_menu_label() {
+        assert_eq!(M.label_size, 12.0);
+        assert_eq!(MARK_WIDTH, 14.0);
+        assert_eq!(M.check_size, MARK_WIDTH);
+    }
+
+    fn checked_row(enabled: bool, mc: MenuColors) -> Element<'static, MenuMessage> {
+        let msg = enabled.then_some(MenuMessage::NoOp);
+        let row = item_btn(
+            "Grid",
+            Some(true),
+            None,
+            None,
+            msg,
+            mc,
+            RowShape { chevrons: false },
+        );
+        let bg = mc.panel_bg;
+        container(row)
+            .width(Length::Fixed(240.0))
+            .style(move |_: &Theme| container::Style {
+                background: Some(Background::Color(bg)),
+                ..container::Style::default()
+            })
+            .boxed()
+    }
+
+    /// The laid-out row puts the mark in a 14 px column and the label one
+    /// row gap after it.
+    #[test]
+    fn a_checked_row_lays_the_mark_out_in_the_check_column() {
+        use signex_types::theme::{ThemeId, theme_tokens};
+        crate::layout_probe::load_app_fonts();
+        let mc = MenuColors::from_tokens(&theme_tokens(ThemeId::GraphiteLight));
+        let window = iced::Size::new(240.0, 28.0);
+        let texts = crate::layout_probe::lay_out_texts(checked_row(true, mc), window);
+        let mark = crate::layout_probe::find(&texts, "\u{2713}").bounds;
+        let label = crate::layout_probe::find(&texts, "Grid").bounds;
+        assert_eq!(mark.width, MARK_WIDTH);
+        assert_eq!(mark.x, M.row_pad_x);
+        assert_eq!(label.x, mark.x + MARK_WIDTH + M.row_spacing);
+    }
+
+    /// Mockup row 4: a resting checked row draws its mark in the accent, in
+    /// Light and in Dark; a greyed row keeps the greyed ink.
+    #[test]
+    fn the_check_mark_is_the_accent_in_light_and_dark() {
+        use signex_types::theme::{ThemeId, theme_tokens};
+        for id in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
+            let tokens = theme_tokens(id);
+            let mc = MenuColors::from_tokens(&tokens);
+            assert_eq!(mc.accent, crate::styles::ti(tokens.accent), "{id:?}");
+            assert_eq!(mark_ink(mc, true, false), mc.accent, "{id:?}");
+            assert_eq!(mark_ink(mc, false, false), mc.text_disabled, "{id:?}");
+            assert_eq!(mark_ink(mc, false, true), mc.text_disabled, "{id:?}");
+        }
+    }
+
+    /// The drawn mark carries the accent's hue: some pixel in its cell is
+    /// as saturated as half the accent, which a grey ink never is.
+    #[test]
+    fn the_drawn_check_mark_is_accent_coloured() {
+        use signex_types::theme::{ThemeId, theme_tokens};
+        crate::layout_probe::load_app_fonts();
+        // Spread between the largest and the smallest channel.
+        let chroma = |c: [f32; 3]| c[0].max(c[1]).max(c[2]) - c[0].min(c[1]).min(c[2]);
+        for id in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
+            let mc = MenuColors::from_tokens(&theme_tokens(id));
+            let window = iced::Size::new(240.0, 28.0);
+            let texts = crate::layout_probe::lay_out_texts(checked_row(true, mc), window);
+            let mark = crate::layout_probe::find(&texts, "\u{2713}").bounds;
+            let pixels = crate::layout_probe::draw_pixels(checked_row(true, mc), window);
+            let w = window.width as usize;
+            let mut most = 0.0_f32;
+            for y in mark.y as usize..(mark.y + mark.height) as usize {
+                for x in mark.x as usize..(mark.x + mark.width) as usize {
+                    let i = (y * w + x) * 4;
+                    let rgb = [0, 1, 2].map(|k| f32::from(pixels[i + k]) / 255.0);
+                    most = most.max(chroma(rgb));
+                }
+            }
+            let accent = chroma([mc.accent.r, mc.accent.g, mc.accent.b]);
+            assert!(most >= accent / 2.0, "{id:?}: {most} / {accent}");
+        }
+    }
+
+    /// On a hovered row the mark keeps 3:1 against the hover fill: the
+    /// accent where it does, else the row's ink.
+    #[test]
+    fn a_hovered_check_mark_keeps_its_contrast() {
+        use crate::styles::tokens::{composite_over, contrast_ratio};
+        use signex_types::theme::{ThemeId, theme_tokens};
+        for id in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
+            let mc = MenuColors::from_tokens(&theme_tokens(id));
+            let fill = composite_over(mc.hover, mc.panel_bg);
+            let ink = mark_ink(mc, true, true);
+            let want = if contrast_ratio(mc.accent, fill) >= MARK_MIN_CONTRAST {
+                mc.accent
+            } else {
+                mc.text
+            };
+            assert_eq!(ink, want, "{id:?}");
+            // An accent that sinks into the hover fill gives way to the ink.
+            let mut faint = mc;
+            faint.accent = fill;
+            assert_eq!(mark_ink(faint, true, true), mc.text, "{id:?}");
+            assert_eq!(mark_ink(faint, true, false), fill, "{id:?}");
+        }
     }
 
     /// One token per menu text: the bar roots, the dropdown and context-menu
