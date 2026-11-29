@@ -545,14 +545,15 @@ fn a_long_command_name_ends_in_an_ellipsis_with_the_full_name_on_hover() {
     assert_eq!(draw("Undo"), clipped("Undo"), "a short name is drawn whole");
 
     let on_name = iced::Point::new(20.0, window.height / 2.0);
+    let ink = crate::styles::ti(tokens.text);
     let hovered = tooltip_texts(
-        table::command_label(long.to_string(), &tokens),
+        table::command_label(long.to_string(), ink, &tokens),
         window,
         on_name,
     );
     assert_eq!(hovered, [long], "the tooltip holds the full name");
     let away = tooltip_texts(
-        table::command_label(long.to_string(), &tokens),
+        table::command_label(long.to_string(), ink, &tokens),
         window,
         iced::Point::new(-1.0, -1.0),
     );
