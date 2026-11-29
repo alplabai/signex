@@ -204,10 +204,7 @@ fn pins_by_pad(symbol: &Symbol, overrides: &[PinPadOverride]) -> BTreeMap<String
         if pin.name.is_empty() {
             continue;
         }
-        let pad = overrides
-            .iter()
-            .find(|o| o.symbol_pin_number == pin.number)
-            .map_or(pin.number.as_str(), |o| o.footprint_pad_number.as_str());
+        let (pad, _) = PinPadOverride::pad_for_pin(overrides, &pin.number);
         let names = by_pad.entry(pad.to_string()).or_default();
         if names.is_empty() {
             names.push_str(&pin.name);
