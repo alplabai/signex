@@ -172,10 +172,11 @@ fn a_non_active_restore_drops_an_inline_edit_only_if_it_targets_that_sheet() {
     );
 }
 
-/// T7 (F5): installing a sheet not in view leaves the documents epoch alone;
-/// installing the active one moves it.
+/// T7 (F5), #2668: installing a sheet not in view moves the documents epoch
+/// as installing the active one does, so a project read that landed before
+/// either reads stale.
 #[test]
-fn a_non_active_restore_leaves_the_documents_epoch_alone_and_an_active_one_moves_it_today() {
+fn a_non_active_restore_moves_the_documents_epoch_as_an_active_one_does() {
     let (mut app, a) = opened("t7a.snxsch", sheet("A4"));
     let b = sheet_path("t7b.snxsch");
     let engine = signex_engine::Engine::new_with_path(sheet("A4"), Some(b.clone())).unwrap();
@@ -183,11 +184,11 @@ fn a_non_active_restore_leaves_the_documents_epoch_alone_and_an_active_one_moves
 
     let before = app.document_state.documents_epoch;
     assert!(app.install_schematic_at(&b, sheet("A3")));
-    assert_eq!(app.document_state.documents_epoch, before, "non-active");
+    assert_eq!(app.document_state.documents_epoch, before + 1, "non-active");
 
     let fresh = signex_engine::Engine::new_with_path(sheet("A3"), Some(a.clone()));
     assert!(app.install_active_engine(a, fresh));
-    assert_eq!(app.document_state.documents_epoch, before + 1, "active");
+    assert_eq!(app.document_state.documents_epoch, before + 2, "active");
 }
 
 /// T8: the read-only notice of an open, as listed.

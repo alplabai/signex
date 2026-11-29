@@ -96,8 +96,24 @@ fn a_failed_install_at_drops_the_stale_engine_and_returns_one_notice() {
     );
 }
 
+/// #2668: dropping the stale engine moves the epoch too, so a read that
+/// landed before does not act on it.
 #[test]
-fn an_install_behind_a_tab_leaves_the_epoch_and_an_active_one_moves_it() {
+fn a_failed_install_at_moves_the_epoch() {
+    let mut app = app();
+    let docs = &mut app.document_state;
+    let path = PathBuf::from("/w/stale-epoch.snxsch");
+    docs.engines.insert(path.clone(), edited_engine_at(&path));
+    let before = docs.documents_epoch;
+
+    let _ = docs.replace_engine_at(&path, Err(EngineError::MissingPath));
+
+    assert_eq!(docs.documents_epoch, before + 1);
+}
+
+/// #2668: an install behind a tab moves the epoch as an active one does.
+#[test]
+fn an_install_behind_a_tab_moves_the_epoch_as_an_active_one_does() {
     let mut app = app();
     let docs = &mut app.document_state;
     let (a, b) = (PathBuf::from("/w/a.snxsch"), PathBuf::from("/w/b.snxsch"));
@@ -107,12 +123,12 @@ fn an_install_behind_a_tab_leaves_the_epoch_and_an_active_one_moves_it() {
     let behind = docs.replace_engine_at(&b, Ok(engine_at(&b)));
     assert!(behind.installed && behind.notices.is_empty());
     assert!(!docs.engines[&b].can_undo(), "the new engine");
-    assert_eq!(docs.documents_epoch, before, "behind a tab");
+    assert_eq!(docs.documents_epoch, before + 1, "behind a tab");
     assert_eq!(docs.active_path, None, "the active path is not touched");
 
     let active = docs.install_active(a.clone(), Ok(engine_at(&a)));
     assert!(active.installed && active.notices.is_empty());
-    assert_eq!(docs.documents_epoch, before + 1, "active");
+    assert_eq!(docs.documents_epoch, before + 2, "active");
     assert_eq!(docs.active_path, Some(a.clone()));
     assert!(docs.engines.contains_key(&a));
 }
