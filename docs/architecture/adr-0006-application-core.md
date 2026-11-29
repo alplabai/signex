@@ -2,6 +2,7 @@
 
 - **Status:** Accepted 2026-11-16 (#2327, merged by Hakan; Caner's review decisions of 2026-11-15 applied). Amended 2026-11-17 (#2443, Hakan): the contract grows with the slices, slice C is the safety net, slice 1b moves the catalog.
 - **Amended 2026-11-27** ([maintainer decision](https://github.com/alplabai/signex/issues/2326#issuecomment-7219395928), Hakan): the section "Core and adapter state" (H1–H9, S1–S4 and the classification test), the core closure guard under "Enforcement", the reading of "private to the core" in slice 4, and four Stage C items under "Safety net before the high-risk slices". Each changed place carries an "Amended 2026-11-27" note.
+- **Amended 2026-11-29** (Hakan): a "Views" section under "Decision" with the hexagon (`app-core-hexagon.svg`) and the C4 context and container views; the clock leaves the driven ports (it is an argument, S3; timers stay in the front end); the row-draft item under "Safety net" records the 2026-11-28 decision. Each changed place carries an "amended 2026-11-29" note.
 - **Decides on merge:** epic #2326 decisions D0 (this record and the ADR-0001 notes), D1, D2, D3, D5, D7 and D11. Already decided: D10 (web, [maintainer decision 2026-11-15](https://github.com/alplabai/signex/issues/2326#issuecomment-6884693348)) and D12 (no event bus, 2026-11-13). The i18n placement below is Caner's decision of 2026-11-15 (`docs/DECISIONS.md`).
 - **Amended (proposed):** [ADR-0007](adr-0007-cloud-boundary.md), not yet accepted, would amend the `wasm32` gate and domain-crate lint bullets under "Enforcement", slice S-IO and "A web front end (epic D10)". Each place carries a "proposed" pointer; they are removed if ADR-0007 is not accepted.
 - **Scope:** an iced-free application core shared by the GUI, `signex-cli` and later front ends; the crates `signex-commands`, `signex-i18n-ids` and `signex-workspace` (`signex-workspace` planned)
@@ -87,6 +88,71 @@ Not every access changes when its state moves, but each one is a site a slice ha
 
 One iced-free application core, `AppCore`, is the application layer over the engines. Every front end calls it through the same ports.
 
+### Views
+
+*Added 2026-11-29 (Hakan): the hexagon and the C4 context and container views. They show the target; the detailed flowcharts below keep the current ownership and the planned names.*
+
+The core knows no shell. Every front end, script, agent, service and test drives it through the driving port. The core returns effects as data, and the caller's host performs them: storage, version control, network. The caller passes the time and new ids (`IdSource`) as command arguments. Which shells ship is a product decision, not an architecture one. The image follows the reader's operating-system light or dark setting.
+
+![The application core in a hexagon: driving adapters call execute, complete and query; the core returns effects and the caller's host performs them](app-core-hexagon.svg)
+
+**C4 level 1, system context.** Who uses Signex and which outside systems it talks to.
+
+```mermaid
+C4Context
+  title System context: Signex
+  Person(eng, "Hardware engineer", "Draws schematics and boards, manages libraries")
+  System_Ext(agents, "Agents and scripts", "AI agents, CI jobs, other services")
+  System(signex, "Signex", "EDA suite: schematic, PCB, library, checks, output")
+  SystemDb_Ext(files, "Project storage", "Project, sheet, board and library files")
+  System_Ext(git, "Git remote", "Design history and collaboration")
+  System_Ext(parts, "Library server and distributors", "Parts, stock, datasheets")
+  Rel(eng, signex, "Designs with")
+  Rel(agents, signex, "Runs commands through")
+  Rel(signex, files, "Reads and writes")
+  Rel(signex, git, "Commits, pulls")
+  Rel(signex, parts, "Fetches parts from")
+  UpdateLayoutConfig($c4ShapeInRow="3", $c4BoundaryInRow="1")
+```
+
+**C4 level 2, containers (target).** One application core; every shell is its own container. In a running window the agent socket enters through the GUI loop (see "Events are a return value, not a bus"); only a process without a GUI owns the core itself. The service API is planned, not built.
+
+```mermaid
+C4Container
+  title Containers: one core, many shells
+  Person(eng, "Hardware engineer")
+  System_Ext(agents, "Agents and scripts")
+  System_Boundary(sx, "Signex") {
+    Container(gui, "Desktop GUI", "Rust, iced", "Translator and projector: windows, dialogs, canvas, selection")
+    Container(sock, "Agent socket", "Rust", "Attach transport; enters through the GUI loop")
+    Container(cli, "CLI", "Rust, signex-cli", "Runs catalog commands without a window")
+    Container(api, "Service API", "REST, planned", "The core offered to other services")
+    Container(core, "Application core", "Rust, signex-workspace (planned)", "Documents, undo history, dirty and saved state, check results; execute, complete, query; no IO")
+    Container(domain, "Domain crates", "Rust", "engine, erc, drc, net, library, output, types")
+    Container(host, "Host", "Rust", "Performs the effects the core returns: files, git, network")
+  }
+  SystemDb_Ext(files, "Project storage")
+  System_Ext(git, "Git remote")
+  System_Ext(parts, "Library server and distributors")
+  Rel(eng, gui, "Uses")
+  Rel(agents, sock, "Attaches to")
+  Rel(agents, cli, "Runs")
+  Rel(agents, api, "Calls")
+  Rel(sock, gui, "Requests")
+  Rel(gui, core, "execute / complete / query")
+  Rel(cli, core, "execute / complete / query")
+  Rel(api, core, "execute / complete / query")
+  Rel(core, domain, "Uses")
+  Rel(core, host, "Returns effects, run by the caller's host")
+  Rel(host, files, "Reads, writes")
+  Rel(host, git, "Commits, pulls")
+  Rel(host, parts, "Fetches")
+  UpdateElementStyle(api, $bgColor="#8a939f", $borderColor="#5a6475")
+  UpdateLayoutConfig($c4ShapeInRow="4", $c4BoundaryInRow="1")
+```
+
+### Current ownership and the target in detail
+
 ```mermaid
 flowchart TB
   subgraph domain["UI-free domain crates: no iced; native IO moves out (S-IO, not scheduled · proposed by ADR-0007: DOMAIN-crate part by issue 2431)"]
@@ -102,7 +168,7 @@ flowchart TB
   domain --> core
   commands --> core
   subgraph hosts["Driven: hosts, outside the core"]
-    native["Native host<br/>files · git · network · clock"]
+    native["Native host<br/>files · git · network"]
     testhost["Test host<br/>in memory"]
   end
   core -.->|"Effect"| native
@@ -138,7 +204,7 @@ flowchart LR
     core --> svc
   end
   subgraph driven["Driven adapters (outside): hosts"]
-    native["Native host<br/>files · git · network · clock"]
+    native["Native host<br/>files · git · network"]
     browser["Browser host (later)<br/>browser storage / remote"]
     test["Test host<br/>in memory"]
   end
@@ -178,7 +244,8 @@ A core command never opens a dialog (epic D3): "Open…" gathers the path in the
 ### Driven ports
 
 IO is a set of pluggable driven adapters, the mirror of the driving side (epic D5).
-- **Who defines what.** The core defines the port types: `Effect`, `EffectResult`, and the storage, version-control, network and clock capabilities they name. A *host* implements them, owns the adapters and runs `perform(Effect) -> EffectResult`.
+- **Who defines what.** The core defines the port types: `Effect`, `EffectResult`, and the storage, version-control and network capabilities they name. A *host* implements them, owns the adapters and runs `perform(Effect) -> EffectResult`.
+- **The clock is not a driven port** (*amended 2026-11-29*, S3 under "Core and adapter state"). The caller passes the time as an argument, as it passes new ids. Waiting belongs to the front end: a timer runs in the adapter (today the `iced::time::every` subscriptions in the GUI), and when it fires the adapter calls a core command. The core holds no timer.
 - **Where the host lives.** The host is outside the core and depends on it, never the reverse. `perform` takes no `&AppCore`.
 - **Swappable per platform.** Native (files, git) and test (in memory) now; a browser host (later) only if a web front end is ever scheduled. Swapping a host changes where documents are stored without touching the core or the front end.
 - **How hosts are run.** The GUI runs the host off the UI thread as a `Task`; the CLI runs it inline.
@@ -444,7 +511,7 @@ A structural sweep (2026-11-17) found more core facts held in UI types. Each get
 - **Before 4b:** `ErcRunOutcome`, `WaivedFinding` and `PageFrames` move to a UI-free module.
 - **Before slice C needs them (done, #2456):** `Origin`, `ResolvedPlacement`, `ProjectId`, `CaseFold`, `DocumentKey` and `NewLibraryDefaults` moved to the application core module `app/core/`; `persist::project_save` imports `CaseFold` and `NewLibraryDefaults` from there. The gateway's `CommandOutcome` is now `MutationOutcome`, so it no longer shares a name with the command one.
 
-Two items wait for a maintainer decision. One: component row drafts (unsaved rows, staged datasheet bytes) live in the GUI library state, so either 5a covers files only and rows stay a GUI-side gate until S-L, or the row draft moves in 4a. Two: Run ERC takes the active sheet from the canvas render cache, which the core does not have; it moves to the engine document only after a test proves the two are equal at rest.
+Two items waited for a maintainer decision. One is decided (*amended 2026-11-29*): component row drafts (unsaved rows, staged datasheet bytes) move into the core in 4a ([maintainer decision 2026-11-28](https://github.com/alplabai/signex/issues/2326#issuecomment-7239070786)); a second driver, such as an agent saving the library, must see them, so they pass step 1 of the classification test, like the symbol draft. Two, still open: Run ERC takes the active sheet from the canvas render cache, which the core does not have; it moves to the engine document only after a test proves the two are equal at rest.
 
 **Stage C** (*amended 2026-11-27*, [maintainer decision](https://github.com/alplabai/signex/issues/2326#issuecomment-7219395928)). Four items are decided by the classification test under "Core and adapter state":
 - **`tabs` and `active_tab` are GUI state.** They are layout (H7). A port call that needs the active document gets it as an argument (epic D1, "Driving ports").
