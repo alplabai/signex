@@ -4,11 +4,13 @@
 
 use std::collections::HashMap;
 
-use signex_bake::SilkRemaps;
+use signex_bake::{BakeWarning, SilkRemaps};
 use signex_library::primitive::footprint::{Footprint, FpGraphic, Polygon};
 use signex_sketch::baked_kinds::BakedKind;
 use signex_sketch::solver::FullSolveOutput;
 use signex_sketch::{SketchData, SketchError};
+
+use super::sketch_warning::SketchWarning;
 
 /// A baked field that can be told empty.
 trait BakeField: Default {
@@ -47,7 +49,7 @@ impl BakedFields {
         sketch: &SketchData,
         out: &FullSolveOutput,
         resolved: &HashMap<String, f64>,
-        w: &mut Vec<String>,
+        w: &mut Vec<BakeWarning>,
     ) -> Result<Self, SketchError> {
         use signex_bake as b;
         let mut f = Self::default();
@@ -67,12 +69,12 @@ impl BakedFields {
     /// included, clears, and so does every baked silk entry. A sketch that
     /// never baked owns nothing, so a literal-pad footprint entering Sketch
     /// mode is untouched.
-    pub(super) fn clear_owned(fp: &mut Footprint, warnings: &mut Vec<String>) -> SilkRemaps {
+    pub(super) fn clear_owned(fp: &mut Footprint, warnings: &mut Vec<SketchWarning>) -> SilkRemaps {
         if let Some(sketch) = fp.sketch.as_mut()
             && sketch.was_baked(BakedKind::Pads)
         {
             if !fp.pads.is_empty() {
-                warnings.push("cleared the footprint's pads: the sketch bakes none".into());
+                warnings.push(SketchWarning::Cleared(BakedKind::Pads));
             }
             fp.pads.clear();
             sketch.record_baked(BakedKind::Pads, false);
@@ -85,7 +87,7 @@ impl BakedFields {
     /// the sketch owns the kind, and says so in `warnings`. Silk is merged
     /// instead: baked entries are replaced, hand-drawn ones kept. Returns
     /// where the silk entries moved.
-    pub(super) fn apply(self, fp: &mut Footprint, warnings: &mut Vec<String>) -> SilkRemaps {
+    pub(super) fn apply(self, fp: &mut Footprint, warnings: &mut Vec<SketchWarning>) -> SilkRemaps {
         let remaps = signex_bake::settle_baked_silk(fp, self.silk_f, self.silk_b);
         let Some(mut sketch) = fp.sketch.take() else {
             debug_assert!(false, "apply is only reached with a sketch");
@@ -112,7 +114,7 @@ fn settle<T: BakeField>(
     dst: &mut T,
     baked: T,
     sketch: &mut SketchData,
-    warnings: &mut Vec<String>,
+    warnings: &mut Vec<SketchWarning>,
 ) {
     if !baked.is_unset() {
         *dst = baked;
@@ -123,10 +125,7 @@ fn settle<T: BakeField>(
         return;
     }
     if !dst.is_unset() {
-        warnings.push(format!(
-            "cleared the footprint's {}: the sketch bakes none",
-            kind.label()
-        ));
+        warnings.push(SketchWarning::Cleared(kind));
     }
     *dst = T::default();
     sketch.record_baked(kind, false);

@@ -4,7 +4,7 @@
 
 use signex_gfx::scene::{DirtyFlags, Scene};
 use signex_library::primitive::Footprint;
-use signex_library::primitive::footprint::{FpGraphic, FpGraphicKind};
+use signex_library::primitive::footprint::{FpGraphic, FpGraphicKind, FpLayerGraphic};
 use signex_renderer::pcb::{PcbRenderer, PcbSnapshot};
 use signex_renderer::schematic::ViewRenderer;
 use signex_renderer::theme::ResolvedTheme;
@@ -33,6 +33,8 @@ pub struct PreviewFootprint {
     silk_b: Vec<FpGraphic>,
     fab_f: Vec<FpGraphic>,
     fab_b: Vec<FpGraphic>,
+    /// The graphics on other board layers (#3133).
+    layer_graphics: Vec<FpLayerGraphic>,
     courtyard_outline: Option<Vec<(f64, f64)>>,
     courtyard_rect: Option<CourtyardRect>,
     bbox_mm: Option<(f64, f64, f64, f64)>,
@@ -78,6 +80,7 @@ impl PreviewFootprint {
             .chain(&fp.fab_b)
             .chain(&fp.generated.silk)
             .chain(&fp.generated.assembly)
+            .chain(fp.layer_graphics.iter().map(|g| &g.graphic))
         {
             let mut pts = Vec::new();
             graphic_points(g, &mut pts);
@@ -104,12 +107,14 @@ impl PreviewFootprint {
             silk_b: fp.silk_b.clone(),
             fab_f: [fp.fab_f.as_slice(), fp.generated.assembly.as_slice()].concat(),
             fab_b: fp.fab_b.clone(),
+            layer_graphics: fp.layer_graphics.clone(),
             source: Box::new(fp.clone()),
         }
     }
 
     /// Bounding box `(min_x, min_y, max_x, max_y)` in mm of pads,
-    /// courtyard, silk and fab of both sides; `None` for an empty footprint.
+    /// courtyard, silk and fab of both sides and the graphics on other
+    /// layers; `None` for an empty footprint.
     pub fn bbox_mm(&self) -> Option<(f64, f64, f64, f64)> {
         self.bbox_mm
     }
@@ -143,6 +148,11 @@ impl PreviewFootprint {
     /// Back fab graphics.
     pub(crate) fn fab_b(&self) -> &[FpGraphic] {
         &self.fab_b
+    }
+
+    /// The graphics on other board layers (#3133).
+    pub(crate) fn layer_graphics(&self) -> &[FpLayerGraphic] {
+        &self.layer_graphics
     }
 
     /// Default layers (front side on, plus bottom copper, whose pads the

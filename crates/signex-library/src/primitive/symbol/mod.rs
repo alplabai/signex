@@ -378,6 +378,12 @@ pub struct SymbolGraphic {
     /// and drop these tags on their next save.
     #[serde(default = "default_body_style", skip_serializing_if = "is_normal_body")]
     pub body_style: u8,
+    /// Left unfilled on purpose: the Symbol Editor's No fill (#2511). `fill`
+    /// is then `None`, and the placed symbol keeps the shape unfilled where
+    /// an unset fill takes the default body fill. Written only when set, as
+    /// [`SYMBOL_FILE_FORMAT_TOKEN_V5`].
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub unfilled: bool,
 }
 
 /// Altium "Component Type" — drives BOM rules and schematic
@@ -615,15 +621,21 @@ const SYMBOL_FILE_FORMAT_TOKEN_V3: &str = "snxsym/v3";
 /// instead of refusing the token.
 const SYMBOL_FILE_FORMAT_TOKEN_V4: &str = "snxsym/v4";
 
+/// Written when any graphic is marked No fill ([`SymbolGraphic::unfilled`],
+/// #2511): a build without the key would read the shape as unset and give
+/// it the default body fill, and drop the key on its next save.
+const SYMBOL_FILE_FORMAT_TOKEN_V5: &str = "snxsym/v5";
+
 /// `.snxsym` version policy. `current` is the newest token; a save writes
 /// the lowest one the content needs (see `to_toml_string`).
 const SYMBOL_FILE_VERSION: FormatVersion = FormatVersion {
-    current: SYMBOL_FILE_FORMAT_TOKEN_V4,
+    current: SYMBOL_FILE_FORMAT_TOKEN_V5,
     readable: &[
         SYMBOL_FILE_FORMAT_TOKEN,
         SYMBOL_FILE_FORMAT_TOKEN_V2,
         SYMBOL_FILE_FORMAT_TOKEN_V3,
         SYMBOL_FILE_FORMAT_TOKEN_V4,
+        SYMBOL_FILE_FORMAT_TOKEN_V5,
     ],
     newer_minor: NewerMinor::Refused,
     missing: MissingToken::Refused,
@@ -962,7 +974,14 @@ impl SymbolFile {
             .iter()
             .flat_map(|s| &s.graphics)
             .any(|g| g.kind.is_curve_kind());
-        let format = if has_curve_kind {
+        let has_no_fill = self
+            .symbols
+            .iter()
+            .flat_map(|s| &s.graphics)
+            .any(|g| g.unfilled);
+        let format = if has_no_fill {
+            SYMBOL_FILE_FORMAT_TOKEN_V5.to_string()
+        } else if has_curve_kind {
             SYMBOL_FILE_FORMAT_TOKEN_V4.to_string()
         } else if has_body_styles {
             SYMBOL_FILE_FORMAT_TOKEN_V3.to_string()
@@ -1046,6 +1065,11 @@ mod error;
 mod load_repair;
 #[cfg(test)]
 mod load_repair_tests;
+#[cfg(test)]
+mod no_fill_tests;
+mod pin_numbers;
+#[cfg(test)]
+mod pin_numbers_tests;
 mod pin_text;
 mod serde_tsv;
 #[cfg(test)]
@@ -1060,5 +1084,6 @@ pub use chain::{
 };
 pub use error::SymbolFileError;
 pub use load_repair::SymbolLoadRepair;
+pub use pin_numbers::duplicate_pin_numbers;
 pub use pin_text::UnstorablePinText;
 pub(crate) use serde_tsv::{pins_from_tsv, pins_to_tsv};

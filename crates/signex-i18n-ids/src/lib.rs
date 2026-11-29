@@ -395,6 +395,7 @@ define_ids! {
     PCB_PLACE_PART_HINT = "pcb-place-part-hint";
     PCB_PLACE_PART_REFUSED = "pcb-place-part-refused";
     PCB_PLACE_PART_BOARD_GONE = "pcb-place-part-board-gone";
+    PCB_PLACE_PART_LAYERS_MISSING = "pcb-place-part-layers-missing";
     LIBRARY_BROWSER_SEARCH = "library-browser-search";
     LIBRARY_BROWSER_ADD_COMPONENT = "library-browser-add-component";
     LIBRARY_BROWSER_SUMMARY = "library-browser-summary";
@@ -441,6 +442,7 @@ define_ids! {
     PANELS_MESSAGES_SOURCE_PREFERENCES = "panels-messages-source-preferences";
     PANELS_MESSAGES_SOURCE_SKETCH = "panels-messages-source-sketch";
     PANELS_MESSAGES_SOURCE_PROJECT = "panels-messages-source-project";
+    PANELS_MESSAGES_SOURCE_GERBER_VIEWER = "panels-messages-source-gerber-viewer";
     PANELS_MESSAGES_SOURCE_GRAPHICS = "panels-messages-source-graphics";
     PANELS_MESSAGES_SOURCE_INTERFACE = "panels-messages-source-interface";
     PANELS_MESSAGES_SOURCE_SYSTEM = "panels-messages-source-system";

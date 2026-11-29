@@ -7,12 +7,16 @@
 
 mod arrange;
 pub mod auto_place;
+mod corners;
 mod plan;
 
+#[cfg(test)]
+mod corner_tests;
 #[cfg(test)]
 mod tests;
 
 pub use arrange::{RoomArrangement, arrange_room};
+pub use corners::corner_edit;
 pub use plan::{
     PlanShape, PlannedRoom, RoomOptions, RoomPlan, SheetMembers, plan_rooms_from_sheets,
 };
@@ -286,6 +290,23 @@ pub(super) fn add(board: &mut PcbBoard, room: Room) -> Result<Applied, BoardComm
         inverse: BoardCommand::RemoveRoom { room: id },
         patch: patch(&[]),
     })
+}
+
+/// The commands that delete the rooms `ids` (#2693): one `RemoveRoom` each,
+/// so a Delete is one undo step and the members stay where they are.
+/// Refused for a room not on the board and a locked room.
+pub fn remove_commands(
+    board: &PcbBoard,
+    ids: &[Uuid],
+) -> Result<Vec<BoardCommand>, BoardCommandError> {
+    ids.iter()
+        .map(|&id| {
+            if board.rooms[index_of(board, id)?].locked {
+                return Err(BoardCommandError::RoomLocked(id));
+            }
+            Ok(BoardCommand::RemoveRoom { room: id })
+        })
+        .collect()
 }
 
 /// Remove the room; its members stay where they are.

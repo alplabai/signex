@@ -122,6 +122,7 @@ fn a_linear_suppression_survives_save_and_reload_and_bakes_no_pad() {
             id: ArrayId::new(),
             kind,
             numbering: NumberingScheme::default(),
+            suppressed_pads: Default::default(),
         }],
         ..SketchData::default()
     });
@@ -178,6 +179,7 @@ fn baked_grid() -> (SketchData, ArrayId) {
                 }),
             },
             numbering: NumberingScheme::default(),
+            suppressed_pads: Default::default(),
         }],
         ..SketchData::default()
     };

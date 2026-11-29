@@ -285,7 +285,8 @@ pub(super) fn dismiss_button(nav: PrefNav) -> (MessageId, PrefMsg) {
         | PrefNav::PcbDisplay
         | PrefNav::Keyboard
         | PrefNav::LibraryDistributors
-        | PrefNav::ComponentClasses => (ids::DIALOG_BUTTON_CANCEL, PrefMsg::DiscardAndClose),
+        | PrefNav::ComponentClasses
+        | PrefNav::Notebook => (ids::DIALOG_BUTTON_CANCEL, PrefMsg::DiscardAndClose),
     }
 }
 

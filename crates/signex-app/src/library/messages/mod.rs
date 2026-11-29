@@ -295,6 +295,12 @@ pub enum EditorMsg {
         name: String,
         unit: String,
     },
+    /// The unit menu of a measurement row was opened (mockup row 139).
+    ParamUnitMenuOpened {
+        name: String,
+    },
+    /// The open unit menu was dismissed without a pick.
+    ParamUnitMenuDismissed,
     /// Toggle a `ParamValue::Bool` parameter.
     ParamSetBool {
         name: String,

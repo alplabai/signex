@@ -73,7 +73,8 @@ fn fingerprint(app: &Signex) -> String {
             h.redo_len()
         ));
     }
-    for (address, e) in &app.library.editors {
+    for address in app.library.row_drafts.keys() {
+        let e = app.library.row_editor(address).expect("a view per draft");
         let h = &e.draft.history;
         parts.push(format!(
             "R {:?} {} {} buf={} dirty={}",
@@ -114,7 +115,9 @@ fn engine_with_a_step() -> signex_engine::Engine {
         signex_engine::Engine::new(signex_types::schematic::SchematicSheet::default()).unwrap();
     let document = engine.document().clone();
     engine
-        .execute(signex_engine::Command::ReplaceDocument { document })
+        .execute(signex_engine::Command::ReplaceDocument {
+            document: Box::new(document),
+        })
         .unwrap();
     engine
 }
@@ -197,8 +200,7 @@ fn open_row(app: &mut Signex) -> (EditorAddress, crate::app::ComponentEditorTab)
     let row_id = signex_library::RowId::from_uuid(row.row_id);
     let address = EditorAddress::new(library_path.clone(), "R".into(), row_id);
     app.library
-        .editors
-        .insert(address.clone(), ComponentPreviewState::from_row(row));
+        .open_row_editor(address.clone(), ComponentPreviewState::from_row(row));
     let tab = crate::app::ComponentEditorTab {
         library_path,
         table: "R".into(),
@@ -208,9 +210,9 @@ fn open_row(app: &mut Signex) -> (EditorAddress, crate::app::ComponentEditorTab)
 }
 
 fn give_row_a_step(app: &mut Signex, address: &EditorAddress) {
-    let row = app.library.editors.get_mut(address).unwrap();
+    let mut row = app.library.row_editor_mut(address).unwrap();
     crate::library::component_preview::apply_inline_edit(
-        row,
+        &mut row,
         crate::library::messages::EditorMsg::SetLifecycle(signex_library::LifecycleState::Released),
     );
 }
@@ -482,7 +484,7 @@ fn the_fixtures_with_history_light_the_menu() {
 
 fn type_half_a_value(app: &mut Signex) {
     for row in app.library.editors.values_mut() {
-        row.gui.params_edit_buf.insert("v".into(), "1.".into());
+        row.params_edit_buf.insert("v".into(), "1.".into());
     }
 }
 
@@ -490,7 +492,7 @@ fn buffers(app: &Signex) -> usize {
     app.library
         .editors
         .values()
-        .map(|row| row.gui.params_edit_buf.len())
+        .map(|row| row.params_edit_buf.len())
         .sum()
 }
 

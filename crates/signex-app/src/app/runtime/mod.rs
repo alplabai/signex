@@ -8,7 +8,9 @@ mod designators;
 pub(crate) mod designators_tests;
 mod footprint_card;
 mod footprint_ctx;
+mod footprint_renumber;
 mod footprint_summaries;
+mod free_motion_summaries;
 mod history;
 mod history_repo;
 mod label_class_pick;
@@ -163,7 +165,9 @@ impl Signex {
                 &mut self.document_state.footprint_editors,
             )
             .map(Message::Library);
+        let images = self.request_image_loads();
         Task::batch([
+            images,
             open_solves,
             history,
             dir_probes,
@@ -680,7 +684,9 @@ impl Signex {
                     .sheet_path_for_window(window, &self.ui_state)
                     .map(std::path::PathBuf::as_path),
             ),
+            rich_notes: Some(&self.ui_state.rich_notes.renders),
             device_px_per_logical_px: self.ui_state.device_px_per_logical_px(window),
+            image_cache: Some(&self.ui_state.image_cache),
         }
     }
 

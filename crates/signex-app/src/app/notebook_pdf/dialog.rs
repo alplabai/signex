@@ -205,6 +205,12 @@ impl Signex {
             path: Some(path),
             overwrite: None,
             confined: false,
+            // The person's export runs the cells (Q66).
+            cells: crate::app::notebook_cells::ExportCellsPlan::new(
+                crate::app::notebook_cells::CellsRight::Person,
+                &self.ui_state.notebook_tabs.cells.prefs,
+                None,
+            ),
             options,
             generation: Some(dialog.generation),
             waiting: None,

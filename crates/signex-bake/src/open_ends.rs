@@ -15,6 +15,8 @@ use signex_sketch::solver::FullSolveOutput;
 use signex_sketch::solver::state::point_xy;
 use signex_types::pcb::Point;
 
+use crate::warning::{BakeWarning, ProfileAttr};
+
 /// One open end of a profile, or a pair of them across a gap.
 #[derive(Debug, Clone, PartialEq)]
 pub struct OpenEnd {
@@ -44,6 +46,13 @@ impl OpenEnd {
 /// courtyard or a mask or paste shape.
 pub fn bakes_a_profile(entity: &Entity) -> bool {
     profile_roles(entity).contains(&true)
+}
+
+/// [`bakes_a_profile`] and the edges of a profile a pad traces (mockup row
+/// 219: an open pad profile bakes nothing and shows its ends like the rest).
+pub fn bakes_a_profile_of(sketch: &SketchData) -> impl Fn(&Entity) -> bool {
+    let pads = crate::pad_profile::pad_profile_edges(sketch);
+    move |entity| bakes_a_profile(entity) || pads.contains(&entity.id)
 }
 
 /// The open ends of the profile edges `is_profile` picks, at the positions
@@ -121,47 +130,44 @@ fn paired(mut ends: Vec<(&Entity, SketchEntityId, Point)>) -> Vec<OpenEnd> {
     out
 }
 
-/// The place a bake warning and the preview card name for an open end.
-pub fn open_end_place(at: Point) -> String {
-    format!("at ({:.2}, {:.2})", at.x, at.y)
-}
-
 /// Report the open profiles of the edges `is_profile` picks: one warning per
-/// gap, naming the object (`name`) and its place, never an entity id. A
-/// profile whose ends cannot be placed still gets one line.
+/// gap, naming the object (`attr`) and its place, never an entity id. A
+/// profile whose ends cannot be placed still gets one warning.
 pub fn warn_open_profiles(
     sketch: &SketchData,
     solve: &FullSolveOutput,
-    name: &str,
+    attr: ProfileAttr,
     is_profile: impl Fn(&Entity) -> bool,
-    warnings: &mut Vec<String>,
+    warnings: &mut Vec<BakeWarning>,
 ) {
-    let mut lines: Vec<String> = open_ends(sketch, solve, is_profile)
+    let mut found: Vec<BakeWarning> = open_ends(sketch, solve, is_profile)
         .iter()
         .filter_map(|end| {
-            let place = open_end_place(end.at?);
-            Some(match end.gap_mm {
-                Some(gap) => format!("{name} profile is not closed: {gap:.3} mm gap {place}"),
-                None => format!("{name} profile is not closed {place}"),
+            Some(BakeWarning::ProfileOpen {
+                attr,
+                gap_mm: end.gap_mm,
+                at: Some(end.at?),
             })
         })
         .collect();
-    if lines.is_empty() {
-        lines.push(format!("{name} profile is not closed"));
+    if found.is_empty() {
+        found.push(BakeWarning::ProfileOpen {
+            attr,
+            gap_mm: None,
+            at: None,
+        });
     }
-    for line in lines {
-        if !warnings.contains(&line) {
-            warnings.push(line);
+    for warning in found {
+        if !warnings.contains(&warning) {
+            warnings.push(warning);
         }
     }
 }
 
 /// Whether `warning` is the open-profile warning of `end`, so a list that
 /// names `end` does not say it twice.
-pub fn warning_names_end(warning: &str, end: &OpenEnd) -> bool {
-    end.at.is_some_and(|at| {
-        warning.contains("profile is not closed") && warning.ends_with(&open_end_place(at))
-    })
+pub fn warning_names_end(warning: &BakeWarning, end: &OpenEnd) -> bool {
+    end.at.is_some_and(|at| warning.names_open_end_at(at))
 }
 
 /// The two endpoints the profile walk joins an edge by; `None` for points
@@ -239,10 +245,18 @@ mod tests {
         let mut outline = signex_library::primitive::footprint::Polygon::default();
         let mut warnings = Vec::new();
         crate::bake_courtyard(&sketch, &solved(&sketch), &mut outline, &mut warnings).unwrap();
-        assert_eq!(
-            warnings,
-            ["Courtyard profile is not closed: 0.020 mm gap at (0.00, 0.01)"]
-        );
+        let [
+            BakeWarning::ProfileOpen {
+                attr: ProfileAttr::Courtyard,
+                gap_mm: Some(gap),
+                at: Some(at),
+            },
+        ] = warnings.as_slice()
+        else {
+            panic!("one courtyard gap, got {warnings:?}");
+        };
+        assert!((gap - 0.02).abs() < 1e-9, "{gap}");
+        assert!(at.x.abs() < 1e-9 && (at.y - 0.01).abs() < 1e-9, "{at:?}");
     }
 
     #[test]

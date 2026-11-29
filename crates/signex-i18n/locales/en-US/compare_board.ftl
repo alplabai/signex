@@ -39,6 +39,8 @@ compare-board-not-in-schematic = not in schematic
 compare-board-not-on-board = not on board
 # A pad on no net.
 compare-board-no-net = no net
+# Board side of a footprint that is on the board but not linked to its part.
+compare-board-not-linked = not linked
 # A part: its value and footprint.
 compare-board-part = { $value } · { $footprint }
 # One pin of a part.
@@ -49,7 +51,7 @@ compare-board-jump-board = Board
 
 # What the chosen direction does to a row.
 compare-board-action-add-to-board = Add to board
-compare-board-action-link-footprint = Link footprint
+compare-board-action-link-footprint = Link to its part
 compare-board-action-remove-from-board = Remove from board
 compare-board-action-add-net = Add net
 compare-board-action-remove-net = Remove net
@@ -68,12 +70,12 @@ compare-board-action-skip = No change
 compare-board-action-waits = Skipped: a row it needs is skipped
 # Tooltips of a direction that cannot be chosen.
 compare-board-unavailable-no-board-change = Update PCB has nothing to change for this row.
-compare-board-unavailable-schematic-later = Taking this difference into the schematic is not available yet.
 # Tooltip of Update schematic on a footprint mismatch: it opens a dialog.
 compare-board-assign-footprints-tip = Opens Assign Footprints with this part ticked. Pick the footprint there and apply.
 # Messages line when Assign Footprints opened from a footprint mismatch could
 # not tick the row's part; $part is its designator.
 compare-board-assign-footprints-not-ticked = Assign Footprints did not tick { $part }: it cannot be edited here (its sheet is closed or read-only, its library is not open, or its row offers one footprint only).
+compare-board-unavailable-no-schematic-change = Back Annotate has nothing to change for this row; the notes below say why.
 
 compare-board-export = Export report…
 # Title of the save dialog.

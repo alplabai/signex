@@ -240,6 +240,7 @@ context = "pcb"
 "3" = "view_board_3d"
 "E O S" = "set_board_origin"
 "F" = "change_footprint"
+"G" = "next_grid"
 "H" = "cycle_board_3d_lighting"
 "L" = "flip_selection"
 "Mod+Shift+C" = "copy_board_3d_screenshot"
@@ -263,6 +264,7 @@ context = "board_3d"
 [keyboard_shortcuts.sections.bindings]
 "F" = "flip_board_3d"
 
+# Mockup row 220: `Shift+R` starts Renumber Pads… (DECISIONS, 2026-11-28).
 [[keyboard_shortcuts.sections]]
 context = "footprint"
 
@@ -270,3 +272,4 @@ context = "footprint"
 "1" = "footprint_mode_sketch"
 "2" = "footprint_mode_pads"
 "3" = "footprint_mode_view_3d"
+"Shift+R" = "footprint_renumber_pads"

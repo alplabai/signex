@@ -65,6 +65,13 @@ impl Signex {
                 {
                     return self.close_context_menu_on_press();
                 }
+                // A plain click on a room handle keeps the room selected:
+                // the handle is drawn over what lies under it (#2693).
+                if mode == pcb_geom::ClickMode::Replace
+                    && self.room_handle_at(at, tolerance_mm).is_some()
+                {
+                    return self.close_context_menu_on_press();
+                }
                 if self.with_pcb_selection(|sel, board| sel.click(board, at, tolerance_mm, mode))
                     == Some(true)
                 {
@@ -73,6 +80,11 @@ impl Signex {
                 self.close_context_menu_on_press()
             }
             PcbCanvasMsg::DoubleClicked { at, tolerance_mm } => {
+                // A double-click on a room's corner handle removes the
+                // corner (#2693).
+                if self.room_corner_double_clicked(at, tolerance_mm) {
+                    return self.close_context_menu_on_press();
+                }
                 // The second click lands as a click; a shape with three
                 // corners then closes, as a right-click closes it.
                 let click = PcbCanvasMsg::Clicked {
@@ -146,12 +158,14 @@ impl Signex {
         self.interaction_state.pcb_origin_place = None;
         // And Arrange in Box waiting for its corners (#2409).
         self.interaction_state.pcb_arrange_box = None;
+        // And a room handle drag (#2693).
+        let reshaping = self.interaction_state.pcb_room_corner_drag.take().is_some();
         let carried = self.has_own_pcb_carry();
         if carried {
             self.interaction_state.pcb_carry = None;
             self.ui_state.command_replay.drop_pending_move();
         }
-        if self.interaction_state.pcb_selection.clear() || carried || unlit {
+        if self.interaction_state.pcb_selection.clear() || carried || unlit || reshaping {
             self.refresh_pcb_highlight();
         }
     }

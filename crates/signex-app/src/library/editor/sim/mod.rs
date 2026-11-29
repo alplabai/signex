@@ -24,7 +24,7 @@ use signex_widgets::theme_ext;
 use signex_widgets::{TextEditorPlaceholder, raw, text, text_input};
 
 use super::super::messages::{EditorMsg, LibraryMessage};
-use super::super::state::{ComponentPreviewState, EditorAddress};
+use super::super::state::{EditorAddress, RowEditor};
 use super::kit::{self, SP, TS};
 
 const SIM_KIND_OPTS: [SimKind; 4] = [
@@ -143,7 +143,7 @@ fn labelled<'a>(
 }
 
 pub fn view<'a>(
-    state: &'a ComponentPreviewState,
+    state: RowEditor<'a>,
     tokens: &'a ThemeTokens,
     i18n: &I18n,
     address: EditorAddress,
@@ -363,7 +363,7 @@ mod tests {
         // `apply_inline_edit` is `pub(crate)` so the unit tests in this
         // module can exercise the SimSet*/SimBodyAction handlers
         // without standing up the full Signex update tree.
-        crate::library::component_preview::apply_inline_edit(editor, msg);
+        crate::library::component_preview::apply_inline_edit(&mut editor.editor_mut(), msg);
     }
 
     /// One table line per pin, in symbol order; unnamed pins show a dash

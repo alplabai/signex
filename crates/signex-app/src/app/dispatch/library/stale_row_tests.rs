@@ -16,7 +16,7 @@ use crate::app::Signex;
 use crate::library::messages::EditorMsg;
 use crate::library::refresh::RefreshFollowUp;
 use crate::library::state::{
-    ComponentPreviewState, EditorAddress, LibraryDisplaySettings, OpenLibrary,
+    ComponentPreviewState, EditorAddress, LibraryDisplaySettings, OpenLibrary, RowEditor,
 };
 use crate::library::test_adapters::RevisionedRowAdapter;
 use crate::library::writes::test_support::run_write;
@@ -104,12 +104,12 @@ fn app_with_row_and_symbol(stored: u64, read: u64) -> (Signex, EditorAddress, Sy
     });
     let mut preview = ComponentPreviewState::from_row(row);
     preview.draft.dirty = true;
-    app.library.editors.insert(address.clone(), preview);
+    app.library.open_row_editor(address.clone(), preview);
     (app, address, symbol)
 }
 
-pub(super) fn editor<'a>(app: &'a Signex, address: &EditorAddress) -> &'a ComponentPreviewState {
-    app.library.editors.get(address).expect("editor open")
+pub(super) fn editor<'a>(app: &'a Signex, address: &EditorAddress) -> RowEditor<'a> {
+    app.library.row_editor(address).expect("editor open")
 }
 
 #[test]
@@ -123,8 +123,7 @@ fn saving_twice_in_a_row_moves_the_base_revision_on() {
     assert_eq!(editor(&app, &address).draft.row.server_revision, Some(2));
 
     app.library
-        .editors
-        .get_mut(&address)
+        .row_editor_mut(&address)
         .expect("editor open")
         .draft
         .dirty = true;
@@ -220,7 +219,7 @@ fn stored_pn(app: &Signex, address: &EditorAddress) -> String {
 #[test]
 fn a_clean_preview_follows_a_browser_cell_commit_in_content_and_revision() {
     let (mut app, address) = app_with_row(1, 1);
-    app.library.editors.get_mut(&address).unwrap().draft.dirty = false;
+    app.library.row_editor_mut(&address).unwrap().draft.dirty = false;
 
     commit_cell(&mut app, &address, "R-115b");
     let task = app.land_pending_refresh(&address.library_path);
@@ -284,7 +283,7 @@ fn reload_from_server_confirms_before_it_drops_a_dirty_draft() {
     assert_eq!(preview.draft.row.server_revision, Some(2));
     assert!(!preview.draft.dirty && !preview.draft.stale_base);
 
-    app.library.editors.get_mut(&address).unwrap().draft.dirty = true;
+    app.library.row_editor_mut(&address).unwrap().draft.dirty = true;
     app.document_view.error_notice = None;
     let task = app.handle_save_row(&address);
     run_write(&mut app, task);
@@ -324,8 +323,7 @@ fn a_cascade_refreshes_a_clean_preview_and_rebases_a_dirty_one() {
 
     // Dirty: keeps its edit, takes the pin and revision, and saves.
     app.library
-        .editors
-        .get_mut(&address)
+        .row_editor_mut(&address)
         .unwrap()
         .draft
         .row
@@ -339,7 +337,7 @@ fn a_cascade_refreshes_a_clean_preview_and_rebases_a_dirty_one() {
     assert!(app.document_view.error_notice.is_none());
 
     // Clean: follows the cascade.
-    app.library.editors.get_mut(&address).unwrap().draft.dirty = false;
+    app.library.row_editor_mut(&address).unwrap().draft.dirty = false;
     let task = app.refresh_editors_after_cascade(&inside, &[address.row_id]);
     crate::app::path_ops::settle_task(&mut app, task);
     let preview = editor(&app, &address);
@@ -398,7 +396,7 @@ fn the_edit_modal_reloads_the_stored_row_after_a_stale_refusal() {
 fn a_preview_with_a_half_typed_value_is_not_reloaded_over() {
     let (mut app, address) = app_with_row(1, 1);
     {
-        let preview = app.library.editors.get_mut(&address).unwrap();
+        let preview = app.library.row_editor_mut(&address).unwrap();
         preview.draft.dirty = false;
         preview
             .gui
@@ -442,13 +440,15 @@ fn primitive_saved_with_cascade(
     inside: PathBuf,
     rows: Vec<RowId>,
 ) -> crate::persist::PrimitiveSaveDone {
-    use crate::persist::{PrimitiveSaveDone, PrimitiveWritten, WrittenContainer};
+    use crate::persist::{
+        PrimitiveSaveDone, PrimitiveSaveOutcome, PrimitiveWritten, WrittenContainer,
+    };
     let file = signex_library::SymbolFile::from_symbol(signex_library::Symbol::empty("S"));
     PrimitiveSaveDone {
         path: inside,
         generation: 0,
         save_as: None,
-        result: Ok(PrimitiveWritten {
+        result: Ok(PrimitiveSaveOutcome::Written(Box::new(PrimitiveWritten {
             file: WrittenContainer::Symbol(file),
             versions: std::collections::HashMap::new(),
             commit_message: "Save symbol S".into(),
@@ -456,7 +456,7 @@ fn primitive_saved_with_cascade(
             cascaded_rows: rows,
             cascade_owed: Vec::new(),
             cascaded_elsewhere: Vec::new(),
-        }),
+        }))),
     }
 }
 
@@ -482,8 +482,7 @@ fn an_off_thread_save_refreshes_the_previews_of_the_rows_it_cascaded() {
     // A dirty preview keeps its draft and is rebased onto the cascade's
     // pins and revision, so its own save goes through (#1840).
     app.library
-        .editors
-        .get_mut(&address)
+        .row_editor_mut(&address)
         .unwrap()
         .draft
         .row
@@ -507,7 +506,7 @@ fn an_off_thread_save_refreshes_the_previews_of_the_rows_it_cascaded() {
     assert_eq!(stored.symbol_version, "9.9.9");
 
     // A clean one follows the cascade the worker ran.
-    app.library.editors.get_mut(&address).unwrap().draft.dirty = false;
+    app.library.row_editor_mut(&address).unwrap().draft.dirty = false;
     let task =
         app.handle_primitive_saved(primitive_saved_with_cascade(inside, vec![address.row_id]));
     crate::app::path_ops::settle_task(&mut app, task);
@@ -573,7 +572,7 @@ fn a_browser_cell_commit_shows_the_saved_row_before_the_re_read_lands() {
 #[test]
 fn a_superseded_refreshs_follow_up_runs_when_the_latest_lands() {
     let (mut app, address) = app_with_row(2, 1);
-    app.library.editors.get_mut(&address).unwrap().draft.dirty = false;
+    app.library.row_editor_mut(&address).unwrap().draft.dirty = false;
     let path = address.library_path.clone();
     let _ = app.refresh_library_task(&path, RefreshFollowUp::CleanEditors(vec![address.row_id]));
     let superseded = app.library.refresh_generations[&path];
@@ -598,7 +597,7 @@ fn a_superseded_refreshs_follow_up_runs_when_the_latest_lands() {
 #[test]
 fn two_quick_commits_still_refresh_the_first_rows_clean_preview() {
     let (mut app, address) = app_with_row(1, 1);
-    app.library.editors.get_mut(&address).unwrap().draft.dirty = false;
+    app.library.row_editor_mut(&address).unwrap().draft.dirty = false;
     commit_cell(&mut app, &address, "R-115b");
     // A second commit's request (another row) is made before the first
     // read lands.
@@ -669,8 +668,7 @@ fn a_dirty_preview_on_tab_draws_the_rewritten_symbol(tab: crate::library::state:
     *symbol.lock().unwrap() = Some(signex_library::Symbol::empty("Saved"));
     // The row binds a symbol of the library the save happened in.
     app.library
-        .editors
-        .get_mut(&address)
+        .row_editor_mut(&address)
         .unwrap()
         .draft
         .row
@@ -686,7 +684,7 @@ fn a_dirty_preview_on_tab_draws_the_rewritten_symbol(tab: crate::library::state:
         .unwrap();
     record_cascade(&mut app, &address);
     let inside = address.library_path.parent().unwrap().join("x.snxsym");
-    let preview = app.library.editors.get_mut(&address).unwrap();
+    let preview = app.library.row_editor_mut(&address).unwrap();
     preview.draft.row.description = "Mine".into();
     preview.gui.symbol = Some(signex_library::Symbol::empty("Old"));
     preview.gui.active_tab = tab;

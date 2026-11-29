@@ -503,6 +503,34 @@ fn update_schematic_on_a_footprint_mismatch_is_never_staged_and_names_assign_foo
     assert!(why.contains("Assign Footprints"), "{why}");
 }
 
+/// #3240 (mockup row 162): only value and designator rows offer Update
+/// schematic; the kinds that cannot be taken into the schematic yet offer
+/// no dead choice. A value row Back Annotate has nothing for says so,
+/// rather than "not built".
+#[test]
+fn only_value_rows_offer_update_schematic() {
+    let report = sample();
+    for row in &report.rows {
+        assert_eq!(
+            row.offers(Direction::UpdateSchematic),
+            row.kind == CompareKind::ValueChange,
+            "{:?} {:?}",
+            row.kind,
+            row.object
+        );
+        assert!(row.offers(Direction::UpdatePcb) && row.offers(Direction::Skip));
+    }
+    let value = by_pcb(&report, &value_r4().key);
+    assert!(value.allows(Direction::UpdateSchematic), "wired");
+
+    let unpaired = compare(&eco_list(vec![value_r4()]), &back_list(Vec::new()));
+    assert_eq!(
+        unpaired.rows[0].unavailable(Direction::UpdateSchematic),
+        Some(Unavailable::NoSchematicChange)
+    );
+    assert!(unpaired.rows[0].offers(Direction::UpdateSchematic));
+}
+
 #[test]
 fn a_value_update_pcb_cannot_make_goes_to_the_schematic() {
     let blocked = value_r4().blocked(EcoBlock::PartNotRead);
@@ -725,6 +753,14 @@ fn the_report_text_lists_each_kind_and_choice() {
              Footprints (the assign_footprint command sets it headless)"
         ),
         "{text}"
+    );
+    // A value row whose Back Annotate side is blocked names its reason too.
+    let mut shared = back_value_r4();
+    shared.blocked = Some(BackBlock::SharedSheet);
+    let blocked = compare(&eco_list(vec![value_r4()]), &back_list(vec![shared])).report_text();
+    assert!(
+        blocked.contains("    Update schematic blocked: the sheet is placed more than once\n"),
+        "{blocked}"
     );
     assert_eq!(text, report.report_text(), "the same bytes every time");
 }

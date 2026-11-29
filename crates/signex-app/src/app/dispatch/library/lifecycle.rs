@@ -71,7 +71,7 @@ impl Signex {
     }
 
     /// The open project that lists `path` as a library, if any.
-    pub(super) fn owning_project_of_library(
+    pub(crate) fn owning_project_of_library(
         &self,
         path: &std::path::Path,
     ) -> Option<crate::app::state::ProjectId> {
@@ -406,6 +406,9 @@ impl Signex {
                 // writes must not find the discarded drafts dirty and ask
                 // again when it comes due.
                 let root = &confirm.library_path;
+                self.library
+                    .row_drafts
+                    .retain(|key, _| key.library_path != *root);
                 self.library
                     .editors
                     .retain(|key, _| key.library_path != *root);

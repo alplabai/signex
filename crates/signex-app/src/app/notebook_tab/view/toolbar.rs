@@ -59,6 +59,22 @@ pub(super) fn view<'a>(look: Look<'a>, tab: &'a NotebookTab) -> Toolbar<'a, Mess
             )))
             .push(lift(block_button(look)));
     }
+    // #2977, Q69: Run cell while the cursor is in a cell, Run all, Stop.
+    // Where cells do not run there are no Run buttons, so no separator either.
+    if open && look.cells.runs_here() {
+        let in_cell = tab.cursor_in_cell(look.doc);
+        bar = bar.separator();
+        for item in crate::app::notebook_cells::views::toolbar_buttons(
+            look.i18n,
+            look.tokens,
+            id,
+            &tab.cells,
+            in_cell,
+            look.cells.runs_here(),
+        ) {
+            bar = bar.push(item);
+        }
+    }
     // The export reads the notebook as saved, so it waits for a file.
     let saved = look
         .doc

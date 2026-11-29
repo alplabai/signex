@@ -1,9 +1,12 @@
 //! The lines one commit changed in one file, for the History panel's Show
-//! differences… (mockup row 39). Read only.
+//! differences… (mockup row 39). Read only. A footprint file is compared as
+//! its diff text (#3109): each embedded model's data reads as one summary
+//! line, as `signex-cli library textconv` prints it.
 
 use std::path::Path;
 
 use crate::adapter::LibraryError;
+use crate::primitive::footprint::summarise_footprint_text;
 
 /// Most lines one diff carries; the rest is cut and the diff says so.
 pub const MAX_DIFF_LINES: usize = 2000;
@@ -60,6 +63,10 @@ pub struct FileDiff {
     pub added: usize,
     pub removed: usize,
     pub body: FileDiffBody,
+    /// The two sides differ only inside an embedded model's data, in a way
+    /// its summary line does not show (the same inflated bytes), so `body`
+    /// is the plain diff of the file (#3109).
+    pub inside_model_data: bool,
 }
 
 fn backend(what: &str, e: git2::Error) -> LibraryError {
@@ -105,6 +112,7 @@ pub fn commit_file_diff(
             hunks: Vec::new(),
             truncated: false,
         },
+        inside_model_data: false,
     };
     if diff.deltas().len() == 0 {
         return Ok(unchanged);
@@ -119,14 +127,90 @@ pub fn commit_file_diff(
     if patch.delta().flags().is_binary() {
         return Ok(binary);
     }
+    let sides = if is_footprint_file(rel_path) {
+        summarised_sides(&repo, &patch)?
+    } else {
+        Sides::Plain
+    };
+    let summary_patch;
+    let patch = match &sides {
+        Sides::Summarised(old, new) => {
+            let mut options = git2::DiffOptions::new();
+            options.context_lines(CONTEXT_LINES);
+            let path = Path::new(rel_path);
+            summary_patch = git2::Patch::from_buffers(
+                old.as_bytes(),
+                Some(path),
+                new.as_bytes(),
+                Some(path),
+                Some(&mut options),
+            )
+            .map_err(|e| backend("git patch", e))?;
+            &summary_patch
+        }
+        Sides::Plain | Sides::InsideModelData => &patch,
+    };
     let (_, added, removed) = patch.line_stats().map_err(|e| backend("git stats", e))?;
-    let (hunks, truncated) = read_hunks(&patch)?;
+    let (hunks, truncated) = read_hunks(patch)?;
     Ok(FileDiff {
         added,
         removed,
         body: FileDiffBody::Text { hunks, truncated },
+        inside_model_data: matches!(sides, Sides::InsideModelData),
         ..binary
     })
+}
+
+/// How a footprint file's change is compared.
+enum Sides {
+    /// Line for line: no model data on either side, a side that is not
+    /// UTF-8, or one that is not a footprint file's TOML.
+    Plain,
+    /// The two summarised texts.
+    Summarised(String, String),
+    /// The sides differ but summarise alike: plain, with the note.
+    InsideModelData,
+}
+
+/// A `.snxfpt`, in any case.
+fn is_footprint_file(rel_path: &str) -> bool {
+    Path::new(rel_path)
+        .extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("snxfpt"))
+}
+
+/// How to compare the two sides of a footprint file's `patch`. A side the
+/// commit added or deleted is empty.
+fn summarised_sides(
+    repo: &git2::Repository,
+    patch: &git2::Patch<'_>,
+) -> Result<Sides, LibraryError> {
+    let side = |id: git2::Oid| -> Result<Option<String>, LibraryError> {
+        if id.is_zero() {
+            return Ok(Some(String::new()));
+        }
+        let blob = repo.find_blob(id).map_err(|e| backend("git blob", e))?;
+        Ok(std::str::from_utf8(blob.content()).ok().map(str::to_owned))
+    };
+    let delta = patch.delta();
+    let (Some(old), Some(new)) = (side(delta.old_file().id())?, side(delta.new_file().id())?)
+    else {
+        return Ok(Sides::Plain);
+    };
+    // A side that does not parse is shown as it is, and so is its partner.
+    let (Some(old_text), Some(new_text)) = (
+        summarise_footprint_text(&old),
+        summarise_footprint_text(&new),
+    ) else {
+        return Ok(Sides::Plain);
+    };
+    if old_text == old && new_text == new {
+        return Ok(Sides::Plain);
+    }
+    if old_text == new_text && old != new {
+        return Ok(Sides::InsideModelData);
+    }
+    Ok(Sides::Summarised(old_text, new_text))
 }
 
 /// The hunks of `patch`, cut after [`MAX_DIFF_LINES`] lines.
@@ -311,6 +395,222 @@ mod tests {
         };
         assert!(truncated);
         assert_eq!(kinds(&diff).len(), MAX_DIFF_LINES);
+    }
+
+    /// A footprint file with one model entry declaring `hash` and `size`,
+    /// whose data is `step` deflated, in base64 wrapped at `width`.
+    fn footprint_with_model(hash: &str, size: usize, step: &[u8], width: usize) -> String {
+        use base64::Engine as _;
+        use std::io::Write as _;
+        let mut encoder =
+            flate2::write::DeflateEncoder::new(Vec::new(), flate2::Compression::new(6));
+        encoder.write_all(step).unwrap();
+        let encoded = base64::engine::general_purpose::STANDARD.encode(encoder.finish().unwrap());
+        let data: String = encoded
+            .as_bytes()
+            .chunks(width)
+            .map(|line| format!("{}\n", std::str::from_utf8(line).unwrap()))
+            .collect();
+        format!(
+            "[file]\nname = \"R0603\"\n\n[[models]]\nhash = \"{hash}\"\n\
+             filename = \"R0603.step\"\nencoding = \"deflate+base64\"\n\
+             size = {size}\ndata = '''\n{data}'''\n"
+        )
+    }
+
+    fn step_bytes(seed: u32, count: u32) -> Vec<u8> {
+        (0..count).flat_map(|i| (i * seed).to_le_bytes()).collect()
+    }
+
+    /// An honest footprint file holding `step`.
+    fn honest(step: &[u8]) -> String {
+        footprint_with_model(&crate::step_model_hash(step), step.len(), step, 76)
+    }
+
+    fn short(hash: &str) -> String {
+        format!("{}…", &hash[..12])
+    }
+
+    /// Commit `old` then `new` as `R0603.snxfpt`; the second commit's diff.
+    fn diff_of(old: &str, new: &str) -> FileDiff {
+        let dir = tempfile::tempdir().unwrap();
+        let repo = git2::Repository::init(dir.path()).unwrap();
+        commit_file(&repo, "R0603.snxfpt", old.as_bytes(), "base");
+        let edit = commit_file(&repo, "R0603.snxfpt", new.as_bytes(), "edit");
+        commit_file_diff(dir.path(), &edit, "R0603.snxfpt").unwrap()
+    }
+
+    fn is_base64_line(text: &str) -> bool {
+        text.len() > 20
+            && text
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b"+/=".contains(&b))
+    }
+
+    /// #3109: a changed model reads as its hash, size and summary lines, not
+    /// as the thousands of base64 lines of its data.
+    #[test]
+    fn a_footprint_model_change_shows_its_summary_not_its_data() {
+        let (step_a, step_b) = (step_bytes(3, 4000), step_bytes(7, 5000));
+        let (a, b) = (
+            crate::step_model_hash(&step_a),
+            crate::step_model_hash(&step_b),
+        );
+        let diff = diff_of(&honest(&step_a), &honest(&step_b));
+
+        use DiffLineKind::{Added, Removed};
+        let changed: Vec<(DiffLineKind, String)> = kinds(&diff)
+            .into_iter()
+            .filter(|(k, _)| *k != DiffLineKind::Context)
+            .collect();
+        assert_eq!(
+            changed,
+            [
+                (Removed, format!("hash = \"{a}\"")),
+                (Added, format!("hash = \"{b}\"")),
+                (Removed, "size = 16000".to_owned()),
+                (
+                    Removed,
+                    format!("data = <deflate+base64, 16000 bytes, sha256 {}>", short(&a))
+                ),
+                (Added, "size = 20000".to_owned()),
+                (
+                    Added,
+                    format!("data = <deflate+base64, 20000 bytes, sha256 {}>", short(&b))
+                ),
+            ]
+        );
+        assert_eq!((diff.added, diff.removed), (3, 3));
+        assert!(!diff.inside_model_data);
+        assert!(!kinds(&diff).iter().any(|(_, t)| is_base64_line(t)));
+    }
+
+    /// Data swapped under an entry that keeps its declared hash and size is
+    /// shown: the summary is the data's own and names what does not match.
+    #[test]
+    fn data_changed_under_the_same_declared_hash_is_shown() {
+        let (step_a, step_b) = (step_bytes(3, 4000), step_bytes(7, 5000));
+        let a = crate::step_model_hash(&step_a);
+        let forged = footprint_with_model(&a, step_a.len(), &step_b, 76);
+        let diff = diff_of(&honest(&step_a), &forged);
+
+        let changed: Vec<(DiffLineKind, String)> = kinds(&diff)
+            .into_iter()
+            .filter(|(k, _)| *k != DiffLineKind::Context)
+            .collect();
+        let b = crate::step_model_hash(&step_b);
+        assert_eq!(
+            changed,
+            [
+                (
+                    DiffLineKind::Removed,
+                    format!("data = <deflate+base64, 16000 bytes, sha256 {}>", short(&a))
+                ),
+                (
+                    DiffLineKind::Added,
+                    format!(
+                        "data = <deflate+base64, 20000 bytes, sha256 {}, declared size 16000 \
+                         does not match the data, declared hash {} does not match the data>",
+                        short(&b),
+                        short(&a)
+                    )
+                ),
+            ]
+        );
+    }
+
+    /// A string that only looks like a model block is compared as it is.
+    #[test]
+    fn a_model_block_inside_a_string_diffs_verbatim() {
+        let text = |data: &str| {
+            format!(
+                "[file]\nnotes = \"\"\"\n[[models]]\nhash = \"ab\"\nsize = 3\n\
+                 data = '''\n{data}\n'''\n\"\"\"\n"
+            )
+        };
+        let diff = diff_of(&text("QUFBQQ=="), &text("QkJCQg=="));
+        use DiffLineKind::{Added, Removed};
+        let changed: Vec<(DiffLineKind, String)> = kinds(&diff)
+            .into_iter()
+            .filter(|(k, _)| *k != DiffLineKind::Context)
+            .collect();
+        assert_eq!(
+            changed,
+            [
+                (Removed, "QUFBQQ==".to_owned()),
+                (Added, "QkJCQg==".to_owned())
+            ]
+        );
+    }
+
+    /// A side that does not parse as TOML shows both sides as they are.
+    #[test]
+    fn a_footprint_file_that_does_not_parse_diffs_raw() {
+        let broken = |step: &[u8]| format!("this is not toml\n{}", honest(step));
+        let diff = diff_of(&broken(&step_bytes(3, 4000)), &broken(&step_bytes(7, 5000)));
+        let lines = kinds(&diff);
+        assert!(lines.iter().any(|(_, t)| is_base64_line(t)), "{lines:?}");
+        assert!(!lines.iter().any(|(_, t)| t.starts_with("data = <")));
+        assert!(!diff.inside_model_data);
+    }
+
+    /// Different data that inflates to the same model summarises alike, so
+    /// the raw diff is shown with the note instead of nothing.
+    #[test]
+    fn equal_summaries_over_different_files_show_the_raw_diff_and_the_note() {
+        let step = step_bytes(3, 4000);
+        let hash = crate::step_model_hash(&step);
+        let rewrapped = footprint_with_model(&hash, step.len(), &step, 60);
+        let diff = diff_of(&honest(&step), &rewrapped);
+        assert!(diff.inside_model_data);
+        let lines = kinds(&diff);
+        assert!(
+            lines
+                .iter()
+                .any(|(k, t)| *k == DiffLineKind::Added && is_base64_line(t))
+        );
+        assert!(diff.added > 0 && diff.removed > 0);
+    }
+
+    /// A footprint file added with a model lists the summary line too.
+    #[test]
+    fn a_new_footprint_file_with_a_model_lists_its_summary() {
+        let dir = tempfile::tempdir().unwrap();
+        let repo = git2::Repository::init(dir.path()).unwrap();
+        let step = step_bytes(5, 3);
+        let root = commit_file(&repo, "R0603.SNXFPT", honest(&step).as_bytes(), "base");
+        let diff = commit_file_diff(dir.path(), &root, "R0603.SNXFPT").unwrap();
+        let lines = kinds(&diff);
+        assert!(lines.iter().all(|(k, _)| *k == DiffLineKind::Added));
+        let summary = format!(
+            "data = <deflate+base64, 12 bytes, sha256 {}>",
+            short(&crate::step_model_hash(&step))
+        );
+        assert_eq!(lines.last().map(|(_, t)| t.clone()), Some(summary));
+    }
+
+    /// Without models a footprint file diffs line for line, as any file.
+    #[test]
+    fn a_footprint_file_without_models_diffs_as_it_is() {
+        let dir = tempfile::tempdir().unwrap();
+        let repo = git2::Repository::init(dir.path()).unwrap();
+        commit_file(&repo, "R.snxfpt", b"[file]\nname = \"R\"\n", "base");
+        let edit = commit_file(&repo, "R.snxfpt", b"[file]\nname = \"R2\"\n", "edit");
+        let diff = commit_file_diff(dir.path(), &edit, "R.snxfpt").unwrap();
+        use DiffLineKind::{Added, Context, Removed};
+        assert_eq!(
+            kinds(&diff),
+            [
+                (Context, "[file]".to_owned()),
+                (Removed, "name = \"R\"".to_owned()),
+                (Added, "name = \"R2\"".to_owned()),
+            ]
+        );
+        let FileDiffBody::Text { hunks, .. } = &diff.body else {
+            unreachable!();
+        };
+        assert_eq!(hunks[0].lines[2].new_line, Some(2));
+        assert!(!diff.inside_model_data);
     }
 
     #[test]

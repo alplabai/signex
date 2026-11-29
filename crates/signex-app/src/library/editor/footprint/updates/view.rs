@@ -20,9 +20,18 @@ pub(super) fn apply(editor: &mut crate::app::FootprintDocument, msg: FootprintEd
         FootprintEditorMsg::ToggleAutoFit => toggle_auto_fit(editor),
         FootprintEditorMsg::SetMode(mode) => set_mode(editor, mode),
         FootprintEditorMsg::TogglePlacementPause => toggle_placement_pause(editor),
-        FootprintEditorMsg::FitConsumed { px_per_mm } => fit_consumed(editor, px_per_mm),
+        FootprintEditorMsg::FitConsumed {
+            px_per_mm,
+            offset_px,
+        } => {
+            fit_consumed(editor, px_per_mm);
+            editor.state.view_offset_px = offset_px;
+        }
         FootprintEditorMsg::ZoomPillStepped { factor } => editor.state.zoom_request.step(factor),
-        FootprintEditorMsg::ZoomPillFitClicked => editor.state.fit_pending = true,
+        FootprintEditorMsg::ZoomPillFitClicked => {
+            editor.state.fit_pending = true;
+            editor.state.sketch_overlay.frame_mm = None;
+        }
         // v0.26-E — clipboard ops intercepted at the call site
         // (apply_footprint_clipboard_op needs split-borrow with
         // document_view.pad_clipboard). The match arm here is
@@ -42,6 +51,9 @@ fn toggle_layer(editor: &mut crate::app::FootprintDocument, name: String) {
     if let Some(layer) = FpLayer::from_standard_name(&name) {
         editor.state.layer_visibility.toggle(layer);
         editor.canvas_cache.clear();
+    } else if super::layer_graphics::toggle_layer(editor, &name) {
+        // A board layer id of the graphics on other layers (#3133).
+        editor.canvas_cache.clear();
     }
 }
 
@@ -55,6 +67,8 @@ fn set_layers(editor: &mut crate::app::FootprintDocument, preset: LayerPreset) {
         LayerPreset::All => editor.state.layer_visibility.show_all(),
         LayerPreset::TopSideOnly => editor.state.layer_visibility.show_top_side_only(),
     }
+    let top_side_only = matches!(preset, LayerPreset::TopSideOnly);
+    super::layer_graphics::apply_preset(editor, top_side_only);
     editor.canvas_cache.clear();
 }
 
@@ -140,6 +154,8 @@ fn reset_mode_ui(editor: &mut crate::app::FootprintDocument) {
     editor.state.active_bar_menu = None;
     // mockup row 192 — a mode change ends the Edit in Sketch focus.
     editor.state.pad_link = None;
+    // mockup row 220 — the Renumber Pads tool belongs to Pads mode.
+    editor.state.renumber = None;
     // and closes the sketch canvas overlays, so a hidden value edit
     // cannot keep the keyboard in another mode.
     editor.state.sketch_overlay = Default::default();
@@ -152,6 +168,7 @@ fn toggle_placement_pause(editor: &mut crate::app::FootprintDocument) {
 
 fn fit_consumed(editor: &mut crate::app::FootprintDocument, px_per_mm: f32) {
     editor.state.fit_pending = false;
+    editor.state.sketch_overlay.frame_mm = None;
     editor.state.view_px_per_mm = px_per_mm;
 }
 
@@ -160,6 +177,8 @@ fn set_pads_tool(
     tool: crate::library::editor::footprint::state::PadsTool,
 ) {
     editor.state.pads_tool = tool;
+    // Picking another tool ends the Renumber Pads tool (mockup row 220).
+    editor.state.renumber = None;
     // v0.18.15.1 — leaving the PlaceTrack tool clears the
     // in-flight gesture so re-entering doesn't start
     // mid-segment from a stale anchor.
@@ -240,6 +259,12 @@ fn tool_escape(editor: &mut crate::app::FootprintDocument) {
     if editor.state.context_menu.is_some() {
         editor.state.context_menu = None;
         editor.canvas_cache.clear();
+        return;
+    }
+    // Esc finishes the Renumber Pads tool (mockup row 220); the selection and
+    // the numbers stay.
+    if editor.state.renumber.is_some() {
+        super::renumber::end(editor);
         return;
     }
     // A centre pick from the Pattern form (Re-pick, or the switch to

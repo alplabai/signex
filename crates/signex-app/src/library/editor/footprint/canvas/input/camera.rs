@@ -36,7 +36,7 @@ impl FootprintCanvas<'_> {
         if cstate.did_initial_fit || bounds.width <= 0.0 || bounds.height <= 0.0 {
             return None;
         }
-        if let Some(bbox) = self.state.content_bbox_mm() {
+        if let Some(bbox) = self.fit_bbox_mm() {
             self.fit_clear_of_chrome(cstate, bbox, bounds);
         } else {
             cstate.offset = Point::new(bounds.width / 2.0, bounds.height / 2.0);
@@ -53,6 +53,7 @@ impl FootprintCanvas<'_> {
             row_id: self.address.row_id,
             msg: EditorMsg::Footprint(FootprintEditorMsg::ViewScaleChanged {
                 px_per_mm: cstate.scale,
+                offset_px: [cstate.offset.x, cstate.offset.y],
             }),
         }))
     }
@@ -68,7 +69,10 @@ impl FootprintCanvas<'_> {
         bounds: Rectangle,
     ) -> Option<canvas::Action<LibraryMessage>> {
         if self.state.fit_pending && bounds.width > 0.0 && bounds.height > 0.0 {
-            if let Some(bbox) = self.state.content_bbox_mm() {
+            // Show conflicts frames its entities and a board refusal its
+            // gap (#3002), not the whole content.
+            let frame = self.state.sketch_overlay.frame_mm;
+            if let Some(bbox) = frame.or_else(|| self.fit_bbox_mm()) {
                 self.fit_clear_of_chrome(cstate, bbox, bounds);
             } else {
                 cstate.offset = Point::new(bounds.width / 2.0, bounds.height / 2.0);
@@ -84,6 +88,7 @@ impl FootprintCanvas<'_> {
                 row_id: self.address.row_id,
                 msg: EditorMsg::Footprint(FootprintEditorMsg::FitConsumed {
                     px_per_mm: cstate.scale,
+                    offset_px: [cstate.offset.x, cstate.offset.y],
                 }),
             }));
         }
@@ -121,6 +126,9 @@ impl FootprintCanvas<'_> {
             crate::canvas::ResizeFollow::Shift { dx, dy } => {
                 cstate.pan_by(iced::Vector::new(dx, dy));
                 self.cache.clear();
+                // The event goes through; the next redraw publishes the
+                // shifted offset (`publish_owed_offset`).
+                cstate.offset_owed = true;
                 None
             }
             crate::canvas::ResizeFollow::Refit(target) => {
@@ -138,9 +146,52 @@ impl FootprintCanvas<'_> {
                     row_id: self.address.row_id,
                     msg: EditorMsg::Footprint(FootprintEditorMsg::ViewScaleChanged {
                         px_per_mm: cstate.scale,
+                        offset_px: [cstate.offset.x, cstate.offset.y],
                     }),
                 }))
             }
+        }
+    }
+
+    /// On a redraw, publish the offset a resize shift left unreported, so the
+    /// model's camera (`view_offset_px`) follows without a cursor move
+    /// (#3244). Any other event goes through untouched; the flag waits.
+    pub(in crate::library::editor::footprint::canvas) fn publish_owed_offset(
+        &self,
+        cstate: &mut FootprintCanvasState,
+        event: &iced::event::Event,
+    ) -> Option<canvas::Action<LibraryMessage>> {
+        let is_redraw = matches!(
+            event,
+            iced::event::Event::Window(iced::window::Event::RedrawRequested(_))
+        );
+        if !cstate.offset_owed || !is_redraw {
+            return None;
+        }
+        cstate.offset_owed = false;
+        Some(canvas::Action::publish(LibraryMessage::EditorEvent {
+            library_path: self.address.library_path.clone(),
+            table: self.address.table.clone(),
+            row_id: self.address.row_id,
+            msg: EditorMsg::Footprint(FootprintEditorMsg::ViewScaleChanged {
+                px_per_mm: cstate.scale,
+                offset_px: [cstate.offset.x, cstate.offset.y],
+            }),
+        }))
+    }
+
+    /// What a fit frames: the editor's content and the graphics on other
+    /// board layers (#3133).
+    pub(in crate::library::editor::footprint::canvas) fn fit_bbox_mm(
+        &self,
+    ) -> Option<(f64, f64, f64, f64)> {
+        let others =
+            signex_library::primitive::footprint::layer_graphics_extent_mm(self.layer_graphics);
+        match (self.state.content_bbox_mm(), others) {
+            (Some((a, b, c, d)), Some((x0, y0, x1, y1))) => {
+                Some((a.min(x0), b.min(y0), c.max(x1), d.max(y1)))
+            }
+            (content, others) => content.or(others),
         }
     }
 
@@ -202,6 +253,7 @@ impl FootprintCanvas<'_> {
             row_id: self.address.row_id,
             msg: EditorMsg::Footprint(FootprintEditorMsg::ViewScaleChanged {
                 px_per_mm: cstate.scale,
+                offset_px: [cstate.offset.x, cstate.offset.y],
             }),
         }))
     }
@@ -286,6 +338,7 @@ impl FootprintCanvas<'_> {
                 x_mm: world.0,
                 y_mm: world.1,
                 px_per_mm: cstate.scale,
+                offset_px: [cstate.offset.x, cstate.offset.y],
             }),
         })
         .and_capture()
@@ -346,6 +399,7 @@ impl FootprintCanvas<'_> {
                         x_mm: world.0,
                         y_mm: world.1,
                         px_per_mm: cstate.scale,
+                        offset_px: [cstate.offset.x, cstate.offset.y],
                     }),
                 })
                 .and_capture(),

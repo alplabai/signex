@@ -51,7 +51,7 @@ pub mod part_sync;
 pub mod picker;
 pub mod place;
 pub mod placed_part;
-pub(crate) mod prefix_picker;
+pub(crate) mod prefix_choice;
 pub mod preview_reads;
 #[cfg(test)]
 mod preview_reads_tests;
@@ -66,6 +66,7 @@ pub mod primitive_scene;
 pub mod range_filter;
 pub mod recovery;
 pub mod refresh;
+pub(crate) mod renumber_pins;
 pub mod reprefix_lookup;
 pub mod requires;
 pub mod resolve;
@@ -78,8 +79,8 @@ pub mod stock_copy;
 pub mod symbol_delete;
 #[cfg(test)]
 pub(crate) mod test_adapters;
+pub(crate) mod unit_choice;
 pub(crate) mod unit_menu;
-pub(crate) mod unit_picker;
 pub mod updates_dialog;
 #[cfg(test)]
 mod view_purity_tests;

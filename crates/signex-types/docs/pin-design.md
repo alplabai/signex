@@ -69,6 +69,23 @@ existed long before any one of them — but the Signex curation is:
 | `HysteresisOutput` | Schmitt trigger output | **Signex-original** |
 | `Schmitt` | Generic Schmitt symbol | **Signex-original** |
 
+### Drawing the edge marks
+
+A placed symbol draws two of these decorations, from the shared lowering
+(`schematic/pin_marks.rs`) that the canvas, SVG and PDF all read (#3130):
+
+- **Bubble** (`InvertedBubble`, `InvertedClockBubble`): a hollow circle of
+  radius `PIN_BUBBLE_RADIUS_MM` (0.4 mm) just outside the body, touching the
+  pin's body end. The pin stub stops at the bubble.
+- **Clock wedge** (`ClockTriangle`, `InvertedClockBubble`): an open stroke
+  `PIN_CLOCK_HALF_WIDTH_MM` (0.6 mm) either side of the pin on the body edge,
+  meeting `PIN_CLOCK_DEPTH_MM` (0.8 mm) inside the body.
+
+`InvertedClockBubble` is the two glyphs together, as the Symbol Editor draws
+a dot on the outside edge and a clock on the inside edge; there is no
+combined glyph. Both marks stroke at the pin's width in the pin colour. The
+Schmitt and hysteresis variants are not drawn yet (#3229).
+
 ### Differences from other EDA tools
 
 - **7 vs 9 variants.** Drops the per-direction "low" shape modifiers

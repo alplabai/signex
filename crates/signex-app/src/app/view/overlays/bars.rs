@@ -208,7 +208,10 @@ impl Signex {
             return Vec::new();
         };
         let mut out: Vec<Element<'_, Message>> = Vec::new();
-        let y_offset: f32 = canvas_region::chrome_top(&document.panel_ctx.tokens);
+        // The top of the canvas the bar spans: under the focused pane's tab
+        // strip in a tiled main window, else under the chrome.
+        let undocked = (self.ui_state.main_window_id != Some(window_id)).then_some(window_id);
+        let y_offset: f32 = self.canvas_bounds_in(undocked).y;
         let bar_margin = crate::active_bar::bar_top_margin();
         let theme_id = self.ui_state.effective_theme_id();
         let tokens = &document.panel_ctx.tokens;
@@ -421,6 +424,37 @@ impl Signex {
             out.push(super::scroll_guard(overlay.map(Message::Library).boxed()));
         }
         out
+    }
+
+    /// The symbol editor's Move Selection By dialog (#2602), mounted as the
+    /// footprint editor's is: a dismiss backdrop that cancels it, then the
+    /// centred card.
+    pub(in crate::app::view) fn symbol_move_by_overlay(
+        &self,
+        window_id: iced::window::Id,
+    ) -> Vec<Element<'_, Message>> {
+        let Some((path, editor)) = self.symbol_editor_in_window(window_id) else {
+            return Vec::new();
+        };
+        let Some(card) = crate::library::editor::symbol::move_by_modal::view_move_by_modal(
+            editor,
+            path,
+            &self.document_view.panel_ctx.tokens,
+            &self.ui_state.i18n,
+        ) else {
+            return Vec::new();
+        };
+        let close_msg = Message::Library(
+            crate::library::messages::LibraryMessage::PrimitiveEditorEvent {
+                path: path.to_path_buf(),
+                msg: crate::library::messages::PrimitiveEdit::Symbol(
+                    crate::library::messages::SymbolEditorMsg::MoveBy(
+                        crate::library::editor::move_by::MoveByEvent::Cancelled,
+                    ),
+                ),
+            },
+        );
+        Self::dismiss_and_centre(close_msg, card.map(Message::Library).boxed())
     }
 
     /// Right-click context menu overlay for the symbol canvas. Mirrors

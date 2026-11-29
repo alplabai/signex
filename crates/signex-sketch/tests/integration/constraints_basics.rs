@@ -23,6 +23,7 @@ fn coincident_residual_zero_when_coincident() {
     let c = Constraint {
         id: ConstraintId::new(),
         kind: ConstraintKind::Coincident { p1, p2 },
+        suppressed: false,
     };
     let r = residual(&c, &packed.vector, &packed.index, &s.data, &empty_params()).unwrap();
     assert_eq!(r.len(), 2);
@@ -40,6 +41,7 @@ fn coincident_residual_nonzero_when_apart() {
     let c = Constraint {
         id: ConstraintId::new(),
         kind: ConstraintKind::Coincident { p1, p2 },
+        suppressed: false,
     };
     let r = residual(&c, &packed.vector, &packed.index, &s.data, &empty_params()).unwrap();
     assert!((r[0] - 3.0).abs() < 1e-12);
@@ -60,6 +62,7 @@ fn distance_pt_pt_literal_zero_on_3_4_5_triangle() {
             p2,
             target: DimTarget::Literal(5.0),
         },
+        suppressed: false,
     };
     let r = residual(&c, &packed.vector, &packed.index, &s.data, &empty_params()).unwrap();
     assert_eq!(r.len(), 1);
@@ -80,6 +83,7 @@ fn distance_pt_pt_literal_nonzero_when_off() {
             p2,
             target: DimTarget::Literal(7.0),
         },
+        suppressed: false,
     };
     let r = residual(&c, &packed.vector, &packed.index, &s.data, &empty_params()).unwrap();
     // distance is 5; target is 7; residual = 5 − 7 = −2
@@ -100,6 +104,7 @@ fn distance_pt_pt_expr_resolves_via_params() {
             p2,
             target: DimTarget::Expr("= pad_pitch".into()),
         },
+        suppressed: false,
     };
     let mut params = ResolvedParams::new();
     params.insert("pad_pitch".into(), 5.0);
@@ -126,6 +131,7 @@ fn distance_pt_pt_expr_full_arithmetic() {
             p2,
             target: DimTarget::Expr("= 2mm + 3mm".into()),
         },
+        suppressed: false,
     };
     let r = residual(
         &c,
@@ -154,6 +160,7 @@ fn distance_pt_pt_expr_param_arithmetic() {
             p2,
             target: DimTarget::Expr("= pad_pitch * 5".into()),
         },
+        suppressed: false,
     };
     let mut params = ResolvedParams::new();
     params.insert("pad_pitch".into(), 1.0);
@@ -173,6 +180,7 @@ fn horizontal_residual_zero_when_horizontal() {
     let c = Constraint {
         id: ConstraintId::new(),
         kind: ConstraintKind::Horizontal { line },
+        suppressed: false,
     };
     let r = residual(&c, &packed.vector, &packed.index, &s.data, &empty_params()).unwrap();
     assert_eq!(r.len(), 1);
@@ -190,6 +198,7 @@ fn horizontal_residual_nonzero_when_diagonal() {
     let c = Constraint {
         id: ConstraintId::new(),
         kind: ConstraintKind::Horizontal { line },
+        suppressed: false,
     };
     let r = residual(&c, &packed.vector, &packed.index, &s.data, &empty_params()).unwrap();
     // y2 − y1 = 4 − 1 = 3
@@ -207,6 +216,7 @@ fn vertical_residual_zero_when_vertical() {
     let c = Constraint {
         id: ConstraintId::new(),
         kind: ConstraintKind::Vertical { line },
+        suppressed: false,
     };
     let r = residual(&c, &packed.vector, &packed.index, &s.data, &empty_params()).unwrap();
     assert_eq!(r.len(), 1);
@@ -224,6 +234,7 @@ fn vertical_residual_nonzero_when_diagonal() {
     let c = Constraint {
         id: ConstraintId::new(),
         kind: ConstraintKind::Vertical { line },
+        suppressed: false,
     };
     let r = residual(&c, &packed.vector, &packed.index, &s.data, &empty_params()).unwrap();
     // x2 − x1 = 8 − 2 = 6
@@ -240,6 +251,7 @@ fn fixed_residual_is_empty() {
     let c = Constraint {
         id: ConstraintId::new(),
         kind: ConstraintKind::Fixed { point: p },
+        suppressed: false,
     };
     let r = residual(&c, &packed.vector, &packed.index, &s.data, &empty_params()).unwrap();
     assert!(r.is_empty());
@@ -258,6 +270,7 @@ fn total_residual_concatenates_per_constraint() {
     s.data.constraints.push(Constraint {
         id: ConstraintId::new(),
         kind: ConstraintKind::Coincident { p1, p2 },
+        suppressed: false,
     });
     s.data.constraints.push(Constraint {
         id: ConstraintId::new(),
@@ -266,10 +279,12 @@ fn total_residual_concatenates_per_constraint() {
             p2,
             target: DimTarget::Literal(5.0),
         },
+        suppressed: false,
     });
     s.data.constraints.push(Constraint {
         id: ConstraintId::new(),
         kind: ConstraintKind::Horizontal { line },
+        suppressed: false,
     });
 
     let packed = pack(&s.data);
@@ -299,18 +314,22 @@ fn total_residual_length_matches_constraint_kind_count_sum() {
     s.data.constraints.push(Constraint {
         id: ConstraintId::new(),
         kind: ConstraintKind::Coincident { p1, p2 }, // 2
+        suppressed: false,
     });
     s.data.constraints.push(Constraint {
         id: ConstraintId::new(),
         kind: ConstraintKind::Horizontal { line }, // 1
+        suppressed: false,
     });
     s.data.constraints.push(Constraint {
         id: ConstraintId::new(),
         kind: ConstraintKind::Vertical { line }, // 1
+        suppressed: false,
     });
     s.data.constraints.push(Constraint {
         id: ConstraintId::new(),
         kind: ConstraintKind::Midpoint { point: p1, line }, // 2
+        suppressed: false,
     });
 
     let packed = pack(&s.data);
@@ -354,6 +373,7 @@ fn residual_count_matches_returned_vector_length() {
         let c = Constraint {
             id: ConstraintId::new(),
             kind: kind.clone(),
+            suppressed: false,
         };
         let r = residual(&c, &packed.vector, &packed.index, &s.data, &empty_params()).unwrap();
         assert_eq!(

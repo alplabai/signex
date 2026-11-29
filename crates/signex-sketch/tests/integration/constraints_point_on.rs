@@ -29,6 +29,7 @@ fn point_on_line_residual_zero_when_on_line() {
     let c = Constraint {
         id: ConstraintId::new(),
         kind: ConstraintKind::PointOnLine { point: p, line },
+        suppressed: false,
     };
     let r = residual(&c, &packed.vector, &packed.index, &s.data, &empty_params()).unwrap();
     assert_eq!(r.len(), 1);
@@ -50,6 +51,7 @@ fn point_on_line_residual_signed_above_line() {
     let c = Constraint {
         id: ConstraintId::new(),
         kind: ConstraintKind::PointOnLine { point: p, line },
+        suppressed: false,
     };
     let r = residual(&c, &packed.vector, &packed.index, &s.data, &empty_params()).unwrap();
     assert!((r[0] - (-3.0)).abs() < EPS, "expected -3, got {}", r[0]);
@@ -69,6 +71,7 @@ fn point_on_line_residual_signed_below_line() {
     let c = Constraint {
         id: ConstraintId::new(),
         kind: ConstraintKind::PointOnLine { point: p, line },
+        suppressed: false,
     };
     let r = residual(&c, &packed.vector, &packed.index, &s.data, &empty_params()).unwrap();
     assert!((r[0] - 2.0).abs() < EPS, "expected +2, got {}", r[0]);
@@ -86,6 +89,7 @@ fn point_on_line_residual_zero_at_endpoint() {
     let c = Constraint {
         id: ConstraintId::new(),
         kind: ConstraintKind::PointOnLine { point: a, line },
+        suppressed: false,
     };
     let r = residual(&c, &packed.vector, &packed.index, &s.data, &empty_params()).unwrap();
     assert!(
@@ -109,6 +113,7 @@ fn point_on_line_diagonal_normalises_by_length() {
     let c = Constraint {
         id: ConstraintId::new(),
         kind: ConstraintKind::PointOnLine { point: p, line },
+        suppressed: false,
     };
     let r = residual(&c, &packed.vector, &packed.index, &s.data, &empty_params()).unwrap();
     assert!((r[0] - (-3.0)).abs() < EPS, "expected -3, got {}", r[0]);
@@ -129,6 +134,7 @@ fn point_on_line_degenerate_zero_length_line_errors() {
     let c = Constraint {
         id: ConstraintId::new(),
         kind: ConstraintKind::PointOnLine { point: p, line },
+        suppressed: false,
     };
     let err = residual(&c, &packed.vector, &packed.index, &s.data, &empty_params()).unwrap_err();
     match err {
@@ -158,6 +164,7 @@ fn distance_pt_line_zero_when_target_matches() {
             line,
             target: DimTarget::Literal(3.0),
         },
+        suppressed: false,
     };
     let r = residual(&c, &packed.vector, &packed.index, &s.data, &empty_params()).unwrap();
     assert_eq!(r.len(), 1);
@@ -184,6 +191,7 @@ fn distance_pt_line_left_side_positive_target_disagrees_in_sign() {
             line,
             target: DimTarget::Literal(3.0),
         },
+        suppressed: false,
     };
     let r = residual(&c, &packed.vector, &packed.index, &s.data, &empty_params()).unwrap();
     assert!((r[0] - (-6.0)).abs() < EPS, "expected -6, got {}", r[0]);
@@ -208,6 +216,7 @@ fn distance_pt_line_negative_target_satisfies_left_side() {
             line,
             target: DimTarget::Literal(-3.0),
         },
+        suppressed: false,
     };
     let r = residual(&c, &packed.vector, &packed.index, &s.data, &empty_params()).unwrap();
     assert!(r[0].abs() < EPS, "expected 0, got {}", r[0]);
@@ -228,6 +237,7 @@ fn distance_pt_line_target_zero_reduces_to_point_on_line() {
     let c_pol = Constraint {
         id: ConstraintId::new(),
         kind: ConstraintKind::PointOnLine { point: p, line },
+        suppressed: false,
     };
     let c_dpl = Constraint {
         id: ConstraintId::new(),
@@ -236,6 +246,7 @@ fn distance_pt_line_target_zero_reduces_to_point_on_line() {
             line,
             target: DimTarget::Literal(0.0),
         },
+        suppressed: false,
     };
     let r_pol = residual(
         &c_pol,
@@ -281,6 +292,7 @@ fn point_on_arc_residual_zero_on_3_4_5_triangle() {
     let c = Constraint {
         id: ConstraintId::new(),
         kind: ConstraintKind::PointOnArc { point: p, arc },
+        suppressed: false,
     };
     let r = residual(&c, &packed.vector, &packed.index, &s.data, &empty_params()).unwrap();
     assert_eq!(r.len(), 1);
@@ -301,6 +313,7 @@ fn point_on_arc_residual_zero_at_arc_start() {
     let c = Constraint {
         id: ConstraintId::new(),
         kind: ConstraintKind::PointOnArc { point: start, arc },
+        suppressed: false,
     };
     let r = residual(&c, &packed.vector, &packed.index, &s.data, &empty_params()).unwrap();
     assert!(
@@ -325,6 +338,7 @@ fn point_on_arc_residual_negative_when_inside_circle() {
     let c = Constraint {
         id: ConstraintId::new(),
         kind: ConstraintKind::PointOnArc { point: p, arc },
+        suppressed: false,
     };
     let r = residual(&c, &packed.vector, &packed.index, &s.data, &empty_params()).unwrap();
     assert!((r[0] - (-2.0)).abs() < EPS, "expected -2, got {}", r[0]);
@@ -345,6 +359,7 @@ fn point_on_arc_residual_positive_when_outside_circle() {
     let c = Constraint {
         id: ConstraintId::new(),
         kind: ConstraintKind::PointOnArc { point: p, arc },
+        suppressed: false,
     };
     let r = residual(&c, &packed.vector, &packed.index, &s.data, &empty_params()).unwrap();
     assert!((r[0] - 2.0).abs() < EPS, "expected +2, got {}", r[0]);
@@ -367,6 +382,7 @@ fn point_on_arc_residual_uses_start_for_radius_not_end() {
     let c = Constraint {
         id: ConstraintId::new(),
         kind: ConstraintKind::PointOnArc { point: p, arc },
+        suppressed: false,
     };
     let r = residual(&c, &packed.vector, &packed.index, &s.data, &empty_params()).unwrap();
     assert!(
@@ -395,6 +411,7 @@ fn distance_pt_circle_residual_zero_when_on_circle() {
             circle,
             target: DimTarget::Literal(0.0),
         },
+        suppressed: false,
     };
     let r = residual(&c, &packed.vector, &packed.index, &s.data, &empty_params()).unwrap();
     assert_eq!(r.len(), 1);
@@ -418,6 +435,7 @@ fn distance_pt_circle_residual_positive_outside() {
             circle,
             target: DimTarget::Literal(2.0),
         },
+        suppressed: false,
     };
     let r = residual(&c, &packed.vector, &packed.index, &s.data, &empty_params()).unwrap();
     assert!((r[0] - 1.0).abs() < EPS, "expected 1, got {}", r[0]);
@@ -440,6 +458,7 @@ fn distance_pt_circle_residual_negative_inside() {
             circle,
             target: DimTarget::Literal(-3.0),
         },
+        suppressed: false,
     };
     let r = residual(&c, &packed.vector, &packed.index, &s.data, &empty_params()).unwrap();
     assert!((r[0] - 1.0).abs() < EPS, "expected 1, got {}", r[0]);
@@ -465,6 +484,7 @@ fn distance_pt_circle_works_on_arc() {
             circle: arc,
             target: DimTarget::Literal(2.0),
         },
+        suppressed: false,
     };
     let r = residual(&c, &packed.vector, &packed.index, &s.data, &empty_params()).unwrap();
     assert!(r[0].abs() < EPS, "expected 0, got {}", r[0]);
@@ -504,6 +524,7 @@ fn point_on_residual_count_is_one_per_kind() {
         let c = Constraint {
             id: ConstraintId::new(),
             kind: kind.clone(),
+            suppressed: false,
         };
         let r = residual(&c, &packed.vector, &packed.index, &s.data, &empty_params()).unwrap();
         assert_eq!(

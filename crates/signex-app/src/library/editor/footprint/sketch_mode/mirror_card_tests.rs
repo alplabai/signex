@@ -105,6 +105,7 @@ fn add_row(editor: &mut FootprintDocument, source: SketchEntityId) -> ArrayId {
             depopulation: None,
         },
         numbering: NumberingScheme::default(),
+        suppressed_pads: Default::default(),
     });
     id
 }
@@ -151,11 +152,11 @@ fn the_component_preview_reducer_drops_footprint_messages() {
     let mut preview = ComponentPreviewState::from_row(test_row());
 
     for msg in mirror_messages() {
-        apply_inline_edit(&mut preview, EditorMsg::Footprint(msg));
+        apply_inline_edit(&mut preview.editor_mut(), EditorMsg::Footprint(msg));
     }
 
     assert!(!preview.draft.dirty, "nothing was edited");
-    assert!(!preview.can_undo_step(), "no undo step");
+    assert!(!preview.editor().can_undo_step(), "no undo step");
 }
 
 #[test]
@@ -169,7 +170,7 @@ fn mirror_sent_to_a_component_preview_arms_no_card_and_opens_no_editor() {
         RowId::from_uuid(row.row_id),
     );
     let preview = ComponentPreviewState::from_row(row);
-    app.library.editors.insert(address.clone(), preview);
+    app.library.open_row_editor(address.clone(), preview);
 
     for msg in mirror_messages() {
         drop(app.update(Message::Library(LibraryMessage::EditorEvent {
@@ -182,5 +183,5 @@ fn mirror_sent_to_a_component_preview_arms_no_card_and_opens_no_editor() {
 
     assert!(app.library.mirror_cards.is_empty());
     assert!(app.document_state.footprint_editors.is_empty());
-    assert!(!app.library.editors[&address].draft.dirty);
+    assert!(!app.library.row_drafts[&address].dirty);
 }

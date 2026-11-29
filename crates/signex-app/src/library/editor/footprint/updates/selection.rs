@@ -24,9 +24,17 @@ pub(super) fn apply(editor: &mut crate::app::FootprintDocument, msg: FootprintEd
             x_mm,
             y_mm,
             px_per_mm,
-        } => cursor_at(editor, x_mm, y_mm, px_per_mm),
-        FootprintEditorMsg::ViewScaleChanged { px_per_mm } => {
+            offset_px,
+        } => {
+            cursor_at(editor, x_mm, y_mm, px_per_mm);
+            editor.state.view_offset_px = offset_px;
+        }
+        FootprintEditorMsg::ViewScaleChanged {
+            px_per_mm,
+            offset_px,
+        } => {
             editor.state.view_px_per_mm = px_per_mm;
+            editor.state.view_offset_px = offset_px;
         }
         FootprintEditorMsg::SelectPad(sel) => select_pad(editor, sel),
         FootprintEditorMsg::SelectPads(pads) => select_pads(editor, pads),
@@ -99,6 +107,7 @@ fn select_silk_f(editor: &mut crate::app::FootprintDocument, sel: Option<usize>)
     editor.state.selected_silk_f = sel;
     if sel.is_some() {
         editor.state.selected_pad = None;
+        editor.state.selected_layer_graphics.clear();
     }
     editor.canvas_cache.clear();
 }
@@ -172,6 +181,9 @@ fn cursor_at(editor: &mut crate::app::FootprintDocument, x_mm: f64, y_mm: f64, p
 
 fn select_pad(editor: &mut crate::app::FootprintDocument, sel: Option<usize>) {
     editor.state.selected_pad = sel;
+    // A pad click, or a click on nothing, ends a selection of graphics on
+    // other layers (#3133).
+    editor.state.selected_layer_graphics.clear();
     // v0.27 — single-pad select replaces the multi-select
     // extras too. Multi-select uses FootprintSelectPads.
     editor.state.selected_pads_extra.clear();
@@ -204,6 +216,7 @@ fn select_pads(editor: &mut crate::app::FootprintDocument, mut pads: Vec<usize>)
     // [3, 7] selected.
     pads.sort_unstable();
     pads.dedup();
+    editor.state.selected_layer_graphics.clear();
     if pads.is_empty() {
         editor.state.selected_pad = None;
         editor.state.selected_pads_extra.clear();
@@ -283,6 +296,8 @@ fn delete_selected(editor: &mut crate::app::FootprintDocument) {
         FootprintEditorState::sync_pads_to_primitive(state, primitive);
         any
     });
+    // #3133: the selected graphics on other layers go in the same step.
+    let did_delete = super::layer_graphics::delete_selected(editor) || did_delete;
     if did_delete {
         editor.canvas_cache.clear();
         editor.mark_dirty();
@@ -562,8 +577,10 @@ fn select_off_grid_pads(editor: &mut crate::app::FootprintDocument) {
     // false-positive.
     let step = editor.state.snap_options.grid_step_mm.max(1e-6);
     let tol = step * 0.01;
-    let on_grid = |v: f64| -> bool {
-        let r = (v / step).round() * step;
+    // Counted from the active grid's origin (#3284).
+    let (ox, oy) = editor.state.grid_lattice_origin_mm();
+    let on_grid = |v: f64, from: f64| -> bool {
+        let r = crate::library::editor::footprint::snap::on_grid(v, from, step);
         (v - r).abs() <= tol
     };
     let mut matches: Vec<usize> = editor
@@ -573,7 +590,7 @@ fn select_off_grid_pads(editor: &mut crate::app::FootprintDocument) {
         .enumerate()
         .filter_map(|(idx, p)| {
             let (x, y) = p.position_mm;
-            if !on_grid(x) || !on_grid(y) {
+            if !on_grid(x, ox) || !on_grid(y, oy) {
                 Some(idx)
             } else {
                 None

@@ -60,6 +60,7 @@ fn a_part_body_is_drawn_with_its_designator_in_the_middle() {
             width: 0.0,
             fill: FillType::None,
         },
+        authored_fill: None,
     });
     let (sheet, row) = ch2(&p);
     let mini = sheet_miniature(&sheet, &row).expect("a drawing");

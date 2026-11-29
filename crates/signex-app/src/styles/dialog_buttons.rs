@@ -85,6 +85,12 @@ fn look(kind: DialogButtonKind, tokens: &ThemeTokens) -> Look {
             // row 150, Reset to Defaults…).
             text: tokens::resolve(tokens).accent_text,
         },
+        // Mockup `.btn.quiet`: the secondary ink, never the accent.
+        DialogButtonKind::Quiet => Look {
+            fills: [Color::TRANSPARENT, overlays()[1], overlays()[2]],
+            border: Color::TRANSPARENT,
+            text: ti(tokens.text_secondary),
+        },
         DialogButtonKind::Link => Look {
             fills: [Color::TRANSPARENT, overlays()[1], overlays()[2]],
             border: Color::TRANSPARENT,
@@ -143,13 +149,14 @@ mod tests {
     use super::*;
     use signex_types::theme::ThemeId;
 
-    const KINDS: [DialogButtonKind; 8] = [
+    const KINDS: [DialogButtonKind; 9] = [
         DialogButtonKind::Primary,
         DialogButtonKind::Secondary,
         DialogButtonKind::Danger,
         DialogButtonKind::DangerSolid,
         DialogButtonKind::Accent,
         DialogButtonKind::Ghost,
+        DialogButtonKind::Quiet,
         DialogButtonKind::Link,
         DialogButtonKind::Cancel,
     ];
@@ -364,5 +371,30 @@ mod tests {
             ti(light.text),
             "the ghost label is not the body text"
         );
+    }
+
+    /// Mockup row 130 (#3011): a quiet button (Reload saved version) has no
+    /// fill or border at rest and the secondary ink, never the accent, in
+    /// both Graphite themes; hover gives it the Ghost's fill.
+    #[test]
+    fn a_quiet_button_draws_the_secondary_ink_without_a_frame() {
+        for id in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
+            let tokens = signex_types::theme::theme_tokens(id);
+            let rest = style(DialogButtonKind::Quiet, id, button::Status::Active);
+            assert_eq!(fill(&rest), None, "{id:?}");
+            assert_eq!(rest.border.color, Color::TRANSPARENT, "{id:?}");
+            assert_eq!(rest.text_color, ti(tokens.text_secondary), "{id:?}");
+            assert_ne!(
+                dialog_label_color(DialogButtonKind::Quiet, &tokens),
+                tokens::resolve(&tokens).accent_text,
+                "{id:?}: not the accent"
+            );
+            let hover = |kind| fill(&style(kind, id, button::Status::Hovered));
+            assert_eq!(
+                hover(DialogButtonKind::Quiet),
+                hover(DialogButtonKind::Ghost),
+                "{id:?}"
+            );
+        }
     }
 }

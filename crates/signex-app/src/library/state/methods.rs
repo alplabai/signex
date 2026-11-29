@@ -1,7 +1,7 @@
 //! `LibraryState` / `OpenLibrary` methods (open/close/refresh/reload).
 
 use super::*;
-use crate::app::{CaseFold, Document};
+use crate::app::CaseFold;
 
 /// Move one primitive listing onto its cache, keeping the previous
 /// contents when the adapter failed.
@@ -61,6 +61,7 @@ impl Default for LibraryState {
             set: LibrarySet::new(),
             open_libraries: Vec::new(),
             uncommitted: Default::default(),
+            row_drafts: HashMap::new(),
             editors: HashMap::new(),
             where_used: WhereUsedIndex::new(),
             picker: None,
@@ -128,6 +129,7 @@ impl Default for LibraryState {
             import_menu: None,
             symbol_props: HashMap::new(),
             mirror_cards: HashMap::new(),
+            footprint_origins: HashMap::new(),
         }
     }
 }
@@ -673,10 +675,10 @@ impl LibraryState {
         include: impl Fn(&EditorAddress) -> bool,
     ) -> Vec<EditorAddress> {
         let mut keys: Vec<EditorAddress> = self
-            .editors
-            .iter()
-            .filter(|(key, st)| Document::has_unsaved_input(*st) && include(key))
-            .map(|(key, _)| key.clone())
+            .row_drafts
+            .keys()
+            .filter(|key| self.row_has_unsaved_edits(key) && include(key))
+            .cloned()
             .collect();
         keys.sort_by(|a, b| {
             a.library_path
@@ -691,8 +693,8 @@ impl LibraryState {
     /// number and table, falling back to the raw address when the
     /// editor is already gone.
     pub fn editor_label(&self, address: &EditorAddress) -> String {
-        match self.editors.get(address) {
-            Some(st) => format!("{} ({})", st.draft.row.internal_pn.as_str(), address.table),
+        match self.row_drafts.get(address) {
+            Some(draft) => format!("{} ({})", draft.row.internal_pn.as_str(), address.table),
             None => format!("{} ({})", address.row_id, address.table),
         }
     }

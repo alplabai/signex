@@ -144,6 +144,7 @@ fn graphic_handle_position_returns_rectangle_corners() {
         stroke_width: 0.15,
         part_number: 0,
         fill: None,
+        unfilled: false,
     });
     // TL = (from.x, to.y), BR = (to.x, from.y)
     assert_eq!(
@@ -168,6 +169,7 @@ fn hit_test_graphic_handle_finds_rectangle_corner() {
         stroke_width: 0.15,
         part_number: 0,
         fill: None,
+        unfilled: false,
     });
     // BR corner is at (to.x, from.y) = (10.0, 0.0).
     let selected = Some(SymbolSelection::Graphic(0));
@@ -195,6 +197,7 @@ fn move_graphic_handle_moves_line_endpoint() {
         stroke_width: 0.15,
         part_number: 0,
         fill: None,
+        unfilled: false,
     });
     move_graphic_handle(&mut s, 0, GraphicHandle::LineEndpoint(1), 7.0, 3.0);
     match &s.graphics[0].kind {
@@ -215,6 +218,7 @@ fn move_graphic_handle_resizes_circle_radius() {
         stroke_width: 0.15,
         part_number: 0,
         fill: None,
+        unfilled: false,
     });
     move_graphic_handle(&mut s, 0, GraphicHandle::CircleRadius, 3.0, 4.0);
     match &s.graphics[0].kind {
@@ -235,6 +239,7 @@ fn hit_test_returns_graphic_inside_rectangle() {
         stroke_width: 0.15,
         part_number: 0,
         fill: None,
+        unfilled: false,
     });
     // No pins in empty symbol — graphic hit is unambiguous.
     let hit = hit_test(&s, 5.0, 2.5, 1);
@@ -253,6 +258,7 @@ fn move_selected_translates_rectangle_by_anchor_delta() {
         stroke_width: 0.15,
         part_number: 0,
         fill: None,
+        unfilled: false,
     });
     move_selected(&mut s, Some(SymbolSelection::Graphic(0)), 3.0, 7.0);
     match &s.graphics[0].kind {
@@ -276,6 +282,7 @@ fn rotate_selected_rotates_rectangle_clockwise_around_origin() {
         stroke_width: 0.15,
         part_number: 0,
         fill: None,
+        unfilled: false,
     });
 
     rotate_selected(&mut s, Some(SymbolSelection::Graphic(0)), true);
@@ -315,6 +322,7 @@ fn rotate_selected_about_geometry_center_keeps_rectangle_center() {
         stroke_width: 0.15,
         part_number: 0,
         fill: None,
+        unfilled: false,
     });
 
     rotate_selected_with_pivot(
@@ -346,6 +354,7 @@ fn rotate_selected_about_geometry_center_keeps_text_anchor_fixed() {
         stroke_width: 0.15,
         part_number: 0,
         fill: None,
+        unfilled: false,
     });
 
     rotate_selected_about_geometry_center(&mut s, Some(SymbolSelection::Graphic(0)), false);
@@ -370,6 +379,7 @@ fn delete_selected_removes_graphic() {
         stroke_width: 0.15,
         part_number: 0,
         fill: None,
+        unfilled: false,
     });
     let new_sel = delete_selected(&mut s, Some(SymbolSelection::Graphic(0)));
     assert_eq!(new_sel, Some(None));
@@ -388,6 +398,7 @@ fn move_graphic_handle_no_op_for_mismatched_variant() {
         stroke_width: 0.15,
         part_number: 0,
         fill: None,
+        unfilled: false,
     });
     // Asking to move a rectangle corner on a Line — should silently no-op.
     move_graphic_handle(&mut s, 0, GraphicHandle::RectCorner(0), 99.0, 99.0);
@@ -413,6 +424,7 @@ fn graphic_on_part_shared_and_scoped() {
         stroke_width: 0.15,
         part_number: 0,
         fill: None,
+        unfilled: false,
     });
     // Graphic scoped to unit 2.
     s.graphics.push(signex_library::SymbolGraphic {
@@ -424,6 +436,7 @@ fn graphic_on_part_shared_and_scoped() {
         stroke_width: 0.15,
         part_number: 2,
         fill: None,
+        unfilled: false,
     });
 
     let shared = &s.graphics[0];
@@ -453,6 +466,7 @@ fn hit_test_respects_active_part() {
         stroke_width: 0.15,
         part_number: 2,
         fill: None,
+        unfilled: false,
     });
     // Hidden on unit 1 — nothing under the point.
     assert_eq!(hit_test(&s, 5.0, 2.5, 1), None);
@@ -473,6 +487,7 @@ fn hit_test_respects_active_part() {
         stroke_width: 0.15,
         part_number: 0,
         fill: None,
+        unfilled: false,
     });
     assert!(matches!(
         hit_test(&shared, 5.0, 2.5, 1),
@@ -499,6 +514,7 @@ fn delete_unit_prunes_and_renumbers_graphics() {
         stroke_width: 0.15,
         part_number: 0,
         fill: None,
+        unfilled: false,
     });
     // Distinct `from` per unit so we can identify which rectangle survived.
     s.graphics.push(signex_library::SymbolGraphic {
@@ -510,6 +526,7 @@ fn delete_unit_prunes_and_renumbers_graphics() {
         stroke_width: 0.15,
         part_number: 1,
         fill: None,
+        unfilled: false,
     });
     s.graphics.push(signex_library::SymbolGraphic {
         body_style: 1,
@@ -520,6 +537,7 @@ fn delete_unit_prunes_and_renumbers_graphics() {
         stroke_width: 0.15,
         part_number: 2,
         fill: None,
+        unfilled: false,
     });
     s.graphics.push(signex_library::SymbolGraphic {
         body_style: 1,
@@ -530,6 +548,7 @@ fn delete_unit_prunes_and_renumbers_graphics() {
         stroke_width: 0.15,
         part_number: 3,
         fill: None,
+        unfilled: false,
     });
     s.part_count = 3;
 
@@ -593,6 +612,7 @@ fn select_in_box_all_uses_visible_counts() {
         stroke_width: 0.15,
         part_number: 1,
         fill: None,
+        unfilled: false,
     });
     // A unit-2 rectangle far away — invisible while unit 1 is active.
     s.graphics.push(signex_library::SymbolGraphic {
@@ -604,6 +624,7 @@ fn select_in_box_all_uses_visible_counts() {
         stroke_width: 0.15,
         part_number: 2,
         fill: None,
+        unfilled: false,
     });
     s.part_count = 2;
 
@@ -639,6 +660,7 @@ fn polygon_symbol(vertices: Vec<[f64; 2]>, fill: Option<[u8; 4]>) -> Symbol {
         stroke_width: 0.15,
         part_number: 0,
         fill,
+        unfilled: false,
     });
     s
 }
@@ -906,6 +928,7 @@ fn arc_symbol(start_deg: f64, end_deg: f64) -> Symbol {
         stroke_width: 0.15,
         part_number: 0,
         fill: None,
+        unfilled: false,
     });
     s
 }
@@ -1030,6 +1053,7 @@ fn sym_with_graphic(kind: SymbolGraphicKind, fill: Option<[u8; 4]>) -> Symbol {
         stroke_width: 0.15,
         part_number: 0,
         fill,
+        unfilled: false,
     });
     s
 }

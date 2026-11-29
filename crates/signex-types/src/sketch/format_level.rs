@@ -8,7 +8,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use crate::sketch::array::{ArrayKind, NumberingScheme};
+use crate::sketch::array::{ArrayKind, NumberingScheme, SuppressedPads};
 use crate::sketch::data::SketchData;
 use crate::sketch::entity::{Entity, EntityKind};
 use crate::sketch::id::SketchEntityId;
@@ -24,6 +24,37 @@ impl SketchData {
             || !self.pad_overrides.is_empty()
     }
 
+    /// Whether the sketch holds anything only `snxfpt/1.9` carries: the one
+    /// predicate behind `FootprintFile::needs_1_9`. Every 1.9 field adds
+    /// one term here and nowhere else.
+    pub fn has_1_9_content(&self) -> bool {
+        self.has_close_up_pattern() || self.has_pad_name()
+    }
+
+    /// Whether any pattern closes up the numbers of its suppressed
+    /// instances (`Array::suppressed_pads`, #3257): the `snxfpt/1.9` trigger
+    /// of that field. An older build would drop the key and keep the gap.
+    pub fn has_close_up_pattern(&self) -> bool {
+        self.arrays
+            .iter()
+            .any(|array| array.suppressed_pads == SuppressedPads::CloseUp)
+    }
+
+    /// Put every Close up pattern back to Skip. Returns how many there were.
+    /// The board file calls it: only a footprint pattern closes up (#3257).
+    pub fn clear_close_up(&mut self) -> usize {
+        let mut cleared = 0;
+        for array in self
+            .arrays
+            .iter_mut()
+            .filter(|a| a.suppressed_pads == SuppressedPads::CloseUp)
+        {
+            array.suppressed_pads = SuppressedPads::Skip;
+            cleared += 1;
+        }
+        cleared
+    }
+
     /// Whether an array numbers its cells in other than row-by-row order.
     /// An older build drops the `sweep` key on save and renumbers the pads.
     pub fn has_numbering_sweep(&self) -> bool {
@@ -33,6 +64,16 @@ impl SketchData {
                 NumberingScheme::LinearIncrement { sweep, .. } if !sweep.is_row_by_row()
             )
         })
+    }
+
+    /// Whether a pad carries a name (#3255): an older build does not know
+    /// the key and would drop it on save. A trigger of `snxfpt/1.9`:
+    /// `FootprintFile::needs_1_9` (owned by the numbering change) calls this.
+    pub fn has_pad_name(&self) -> bool {
+        self.entities
+            .iter()
+            .filter_map(|e| e.pad.as_ref())
+            .any(|pad| !pad.name.is_empty())
     }
 
     /// Whether a linear array has a depopulation (#2688): an older build

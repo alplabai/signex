@@ -24,6 +24,7 @@ use signex_sketch::solver::FullSolveOutput;
 use crate::open_ends::warn_open_profiles;
 use crate::profile::TraceError;
 use crate::traced_loops::TracedLoops;
+use crate::warning::{BakeWarning, ProfileAttr};
 
 /// Bake the first CourtyardAttr-tagged closed profile into
 /// `courtyard_out`. The first non-construction Line entity carrying
@@ -35,7 +36,7 @@ pub fn bake_courtyard(
     sketch: &SketchData,
     solve: &FullSolveOutput,
     courtyard_out: &mut Polygon,
-    warnings: &mut Vec<String>,
+    warnings: &mut Vec<BakeWarning>,
 ) -> Result<(), SketchError> {
     let mut found_first = false;
     let mut open = false;
@@ -53,10 +54,10 @@ pub fn bake_courtyard(
             entity.kind,
             EntityKind::Line { .. } | EntityKind::Arc { .. }
         ) {
-            warnings.push(format!(
-                "entity {}: CourtyardAttr requires a Line or Arc seed (Circle seeds are not supported); skipping",
-                entity.id
-            ));
+            warnings.push(BakeWarning::SeedNotAnEdge {
+                entity: entity.id,
+                attr: ProfileAttr::Courtyard,
+            });
             continue;
         }
         // The other edges of an already-traced courtyard loop are not
@@ -68,34 +69,33 @@ pub fn bake_courtyard(
         match loops.trace("", sketch, solve, entity.id) {
             // Tracing records every edge of this loop, so an extra loop warns
             // once, not once per tagged edge.
-            Ok(_) if found_first => warnings.push(format!(
-                "entity {}: CourtyardAttr ignored — only one courtyard polygon per footprint (first closed profile wins)",
-                entity.id
-            )),
+            Ok(_) if found_first => {
+                warnings.push(BakeWarning::CourtyardExtra { entity: entity.id })
+            }
             Ok(vertices) => {
                 *courtyard_out = Polygon::new(vertices);
                 found_first = true;
             }
             Err(TraceError::OpenChain) => open = true,
-            Err(TraceError::Branching) => warnings.push(format!(
-                "entity {}: CourtyardAttr profile branches at a vertex; skipping",
-                entity.id
-            )),
-            Err(TraceError::CircleInProfile) => warnings.push(format!(
-                "entity {}: CourtyardAttr profile is a Circle — Circle profiles are not supported",
-                entity.id
-            )),
-            Err(other) => warnings.push(format!(
-                "entity {}: CourtyardAttr trace failed ({other:?}); skipping",
-                entity.id
-            )),
+            Err(TraceError::Branching) => warnings.push(BakeWarning::ProfileBranches {
+                entity: entity.id,
+                attr: ProfileAttr::Courtyard,
+            }),
+            Err(TraceError::CircleInProfile) => {
+                warnings.push(BakeWarning::CourtyardCircle { entity: entity.id })
+            }
+            Err(error) => warnings.push(BakeWarning::TraceFailed {
+                entity: entity.id,
+                attr: ProfileAttr::Courtyard,
+                error,
+            }),
         }
     }
     if open {
         warn_open_profiles(
             sketch,
             solve,
-            "Courtyard",
+            ProfileAttr::Courtyard,
             |e| e.courtyard.is_some(),
             warnings,
         );
@@ -234,7 +234,7 @@ mod tests {
         assert_eq!(
             warnings
                 .iter()
-                .filter(|w| w.contains("only one courtyard"))
+                .filter(|w| matches!(w, BakeWarning::CourtyardExtra { .. }))
                 .count(),
             1,
             "{warnings:?}"
@@ -279,7 +279,13 @@ mod tests {
 
         assert!(courtyard.points.is_empty());
         assert!(
-            warnings.iter().any(|w| w.contains("not closed")),
+            warnings.iter().any(|w| matches!(
+                w,
+                BakeWarning::ProfileOpen {
+                    attr: ProfileAttr::Courtyard,
+                    ..
+                }
+            )),
             "expected open-chain warning, got {warnings:?}"
         );
     }
@@ -343,11 +349,19 @@ mod tests {
         bake_courtyard(&data, &solved, &mut courtyard, &mut warnings).unwrap();
         assert_eq!(courtyard.points.len(), 4);
         assert!(
-            warnings.iter().any(|w| w.contains("not closed")),
+            warnings.iter().any(|w| matches!(
+                w,
+                BakeWarning::ProfileOpen {
+                    attr: ProfileAttr::Courtyard,
+                    ..
+                }
+            )),
             "{warnings:?}"
         );
         assert!(
-            !warnings.iter().any(|w| w.contains("only one courtyard")),
+            !warnings
+                .iter()
+                .any(|w| matches!(w, BakeWarning::CourtyardExtra { .. })),
             "{warnings:?}"
         );
     }

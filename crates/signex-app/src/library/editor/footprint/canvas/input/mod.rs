@@ -18,7 +18,9 @@ mod centre_pick;
 #[cfg(test)]
 pub(super) use camera::chrome_insets;
 mod keys;
+mod layer_graphics;
 mod middle_zoom;
 mod pointer;
 mod release;
+mod renumber;
 mod tools;

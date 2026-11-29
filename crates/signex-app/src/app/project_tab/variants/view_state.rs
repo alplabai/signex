@@ -31,6 +31,9 @@ pub struct VariantManagerUi {
     /// Compare variants (#2949, mockup row 59 view d), while it is shown in
     /// place of the cards and the matrix.
     pub compare: Option<CompareSides>,
+    /// Settings... (#3238): the not-fitted style picker of mockup row 59 is
+    /// shown in place of the cards and the matrix.
+    pub settings: bool,
 }
 
 /// The two variants Compare variants shows side by side; `None` is Base.

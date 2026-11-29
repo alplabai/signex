@@ -6,7 +6,7 @@
 //! exercised here, exactly what a real caller has.
 
 use signex_types::schematic::{
-    FillType, Graphic, PinDirection as SchematicPinDirection, PinShapeStyle,
+    AuthoredFill, FillType, Graphic, PinDirection as SchematicPinDirection, PinShapeStyle,
 };
 
 use super::{
@@ -29,6 +29,7 @@ fn line_graphic(part_number: u8, from: [f64; 2], to: [f64; 2]) -> SymbolGraphic 
         stroke_width: 0.2,
         fill: None,
         part_number,
+        unfilled: false,
     }
 }
 
@@ -227,45 +228,53 @@ fn legacy_pin_tokens_convert_to_their_old_schematic_type() {
     }
 }
 
-/// Fill is lossy by construction: `None -> FillType::None`, `Some(_) ->
-/// FillType::Background` — the RGBA colour itself is dropped.
+/// #2511, #2512 (changed on purpose: the colour used to be dropped): an
+/// unset fill maps to `FillType::None` with no authored fill, so it takes the
+/// default body fill; a colour maps to `Background` and keeps the colour;
+/// an explicit No fill maps to `None` and is marked so.
 #[test]
 fn fill_none_and_some_map_to_fill_type() {
+    let rect = |fill: Option<[u8; 4]>, unfilled: bool| SymbolGraphic {
+        body_style: 1,
+        kind: SymbolGraphicKind::Rectangle {
+            from: [0.0, 0.0],
+            to: [1.0, 1.0],
+        },
+        stroke_width: 0.1,
+        fill,
+        part_number: 0,
+        unfilled,
+    };
     let mut sym = Symbol::empty("FILL-CHECK");
     sym.graphics = vec![
-        SymbolGraphic {
-            body_style: 1,
-            kind: SymbolGraphicKind::Rectangle {
-                from: [0.0, 0.0],
-                to: [1.0, 1.0],
-            },
-            stroke_width: 0.1,
-            fill: None,
-            part_number: 0,
-        },
-        SymbolGraphic {
-            body_style: 1,
-            kind: SymbolGraphicKind::Rectangle {
-                from: [0.0, 0.0],
-                to: [1.0, 1.0],
-            },
-            stroke_width: 0.1,
-            fill: Some([10, 20, 30, 255]),
-            part_number: 0,
-        },
+        rect(None, false),
+        rect(Some([10, 20, 30, 255]), false),
+        rect(None, true),
     ];
 
     let lib = sym.to_lib_symbol("id");
 
-    let Graphic::Rectangle { fill, .. } = &lib.graphics[0].graphic else {
-        panic!("expected a Rectangle");
-    };
-    assert_eq!(*fill, FillType::None);
-
-    let Graphic::Rectangle { fill, .. } = &lib.graphics[1].graphic else {
-        panic!("expected a Rectangle");
-    };
-    assert_eq!(*fill, FillType::Background);
+    let fills: Vec<_> = lib
+        .graphics
+        .iter()
+        .map(|lg| {
+            let Graphic::Rectangle { fill, .. } = &lg.graphic else {
+                panic!("expected a Rectangle");
+            };
+            (*fill, lg.authored_fill)
+        })
+        .collect();
+    assert_eq!(
+        fills,
+        vec![
+            (FillType::None, None),
+            (
+                FillType::Background,
+                Some(AuthoredFill::Color([10, 20, 30, 255]))
+            ),
+            (FillType::None, Some(AuthoredFill::NoFill)),
+        ]
+    );
 }
 
 /// Header fields: `designator -> reference`, `comment -> value`,
@@ -285,14 +294,15 @@ fn header_fields_map_designator_comment_description_and_caller_supplied_id() {
     assert_eq!(lib.description, "Dual op-amp");
 }
 
-/// `outside_edge_symbol` is the chosen authoritative glyph slot; the
-/// other three slots are dropped regardless of what they carry.
+/// `outside_edge_symbol` is the authoritative glyph slot; `inside_symbol`
+/// and `outside_symbol` are dropped. A clock on the inside edge is kept
+/// (#3130), pinned by the tests below.
 #[test]
 fn pin_shape_style_uses_outside_edge_symbol_as_the_authoritative_slot() {
     let mut sym = Symbol::empty("GLYPH-CHECK");
     let mut ignored_slots_pin = pin(1, PinOrientation::Right, PinDirection::Input);
     ignored_slots_pin.inside_symbol = PinSymbolKind::Dot;
-    ignored_slots_pin.inside_edge_symbol = PinSymbolKind::ClockEdge;
+    ignored_slots_pin.inside_edge_symbol = PinSymbolKind::SchmittTrigger;
     ignored_slots_pin.outside_edge_symbol = PinSymbolKind::None;
     ignored_slots_pin.outside_symbol = PinSymbolKind::Sigma;
 
@@ -305,6 +315,53 @@ fn pin_shape_style_uses_outside_edge_symbol_as_the_authoritative_slot() {
 
     assert_eq!(lib.pins[0].pin.shape_style, PinShapeStyle::Plain);
     assert_eq!(lib.pins[1].pin.shape_style, PinShapeStyle::InvertedBubble);
+}
+
+fn edge_style(inside_edge: PinSymbolKind, outside_edge: PinSymbolKind) -> PinShapeStyle {
+    let mut sym = Symbol::empty("EDGE-CHECK");
+    let mut p = pin(1, PinOrientation::Right, PinDirection::Input);
+    p.inside_edge_symbol = inside_edge;
+    p.outside_edge_symbol = outside_edge;
+    sym.pins = vec![p];
+    sym.to_lib_symbol("id").pins[0].pin.shape_style
+}
+
+/// #3130: a clock on the inside edge reaches the placed symbol; it used to
+/// be dropped, leaving a plain pin.
+#[test]
+fn an_inside_edge_clock_is_carried_to_the_placed_pin() {
+    assert_eq!(
+        edge_style(PinSymbolKind::ClockEdge, PinSymbolKind::None),
+        PinShapeStyle::ClockTriangle
+    );
+}
+
+/// #3130: a dot outside and a clock inside keep both edges; placement draws
+/// them as two glyphs.
+#[test]
+fn a_dot_and_an_inside_edge_clock_carry_both_edges() {
+    assert_eq!(
+        edge_style(PinSymbolKind::ClockEdge, PinSymbolKind::Dot),
+        PinShapeStyle::InvertedClockBubble
+    );
+}
+
+/// #3130: the outside edge alone maps as before.
+#[test]
+fn an_outside_edge_glyph_alone_maps_as_before() {
+    assert_eq!(
+        edge_style(PinSymbolKind::None, PinSymbolKind::ClockEdge),
+        PinShapeStyle::ClockTriangle
+    );
+    assert_eq!(
+        edge_style(PinSymbolKind::None, PinSymbolKind::Dot),
+        PinShapeStyle::InvertedBubble
+    );
+    // A clock on both edges is one clock.
+    assert_eq!(
+        edge_style(PinSymbolKind::ClockEdge, PinSymbolKind::ClockEdge),
+        PinShapeStyle::ClockTriangle
+    );
 }
 
 /// `SymbolGraphicKind::Arc` (`center`/`radius`/CCW `start_deg..end_deg`)
@@ -324,6 +381,7 @@ fn arc_converts_to_three_points_along_the_ccw_sweep() {
         stroke_width: 0.1,
         fill: None,
         part_number: 0,
+        unfilled: false,
     }];
 
     let lib = sym.to_lib_symbol("id");
@@ -356,6 +414,7 @@ fn polygon_closes_explicitly_when_converted_to_polyline() {
         stroke_width: 0.1,
         fill: None,
         part_number: 0,
+        unfilled: false,
     }];
 
     let lib = sym.to_lib_symbol("id");

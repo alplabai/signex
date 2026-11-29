@@ -1,0 +1,31 @@
+[package]
+name = "signex-cell-worker"
+description = "The Design Notebook cell worker: one process per cell, CPython embedded, the sandbox audit hook, the signex bridge module and the Linux confinement. Built into the Python runtime download, never into Signex itself"
+version = "0.1.0"
+edition = "2024"
+license = "FSL-1.1-ALv2"
+publish = false
+
+# Standalone: not a member of the root workspace, so a Signex build never
+# needs a Python to link against. The runtime build (docs/NOTEBOOK_CELLS.md,
+# "The runtime download") builds it against the CPython it ships.
+[workspace]
+
+[dependencies]
+signex-cell-runtime = { path = "../signex-cell-runtime" }
+signex-notebook = { path = "../signex-notebook" }
+serde_json = "1"
+# CPython embedded (Apache-2.0 OR MIT). No `auto-initialize`: the worker
+# starts the interpreter itself, isolated.
+pyo3 = { version = "0.24", default-features = false, features = ["macros"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# Landlock (MIT OR Apache-2.0) holds the worker's files to the project and
+# the runtime in the kernel; seccompiler (Apache-2.0) refuses execve and
+# network sockets.
+landlock = "0.4"
+seccompiler = "0.4"
+libc = "0.2"
+
+[profile.release]
+strip = "symbols"

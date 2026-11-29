@@ -14,11 +14,13 @@ pub mod constraint;
 pub mod data;
 pub mod driven;
 pub mod entity;
+pub mod extent;
 pub mod host;
 pub mod id;
 pub(crate) mod layer_serde;
 pub mod parameter;
 pub mod plane;
+pub mod suppressed;
 
 pub use attr::LinkedRadius;
 pub use data::SketchData;

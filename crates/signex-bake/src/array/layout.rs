@@ -11,6 +11,7 @@ use signex_sketch::id::SketchEntityId;
 use super::links::Walk;
 use super::place::Place;
 use crate::eval_util::{parse_in, strip_eq_prefix};
+use crate::warning::{ArrayLabel, BakeWarning, CountField, MaskSlot};
 
 /// One slot of an array's layout.
 pub(crate) struct Slot {
@@ -53,22 +54,23 @@ impl Walked {
 /// How a slot's mask failure is reported: a grid names its cell, a line
 /// or a ring its index.
 struct MaskReport {
-    label: &'static str,
+    label: ArrayLabel,
     source: SketchEntityId,
     is_grid: bool,
 }
 
 impl MaskReport {
-    fn warning(&self, (i, j): (usize, usize), error: &signex_expr::ExprError) -> String {
-        let (label, source) = (self.label, self.source);
-        let (at, outcome) = if self.is_grid {
-            (format!("({i}, {j})"), "keeping cell")
-        } else {
-            (format!("i={i}"), "keeping instance")
-        };
-        format!(
-            "{label} array source {source}: depopulation eval failed at {at}: {error:?} — {outcome}"
-        )
+    fn warning(&self, (i, j): (usize, usize), error: &signex_expr::ExprError) -> BakeWarning {
+        BakeWarning::DepopulationFailed {
+            label: self.label,
+            source: self.source,
+            slot: if self.is_grid {
+                MaskSlot::Cell(i, j)
+            } else {
+                MaskSlot::Index(i)
+            },
+            error: error.clone(),
+        }
     }
 }
 
@@ -139,23 +141,27 @@ impl Walk<'_, '_> {
         let mask = mask_ast(depopulation)?;
         let mut ctx = self.context();
         let warnings = &mut *self.warnings;
-        let Some(count) =
-            super::eval_count("linear", "count_expr", source, &count_ast, &ctx, warnings)?
+        let Some(count) = super::eval_count(
+            ArrayLabel::Linear,
+            CountField::Count,
+            source,
+            &count_ast,
+            &ctx,
+            warnings,
+        )?
         else {
             return Ok(None);
         };
         if count <= 0 {
-            warnings.push(format!(
-                "linear array source {source}: count_expr resolved to {count} — array skipped"
-            ));
+            warnings.push(BakeWarning::LinearCountRefused { source, count });
             return Ok(None);
         }
         let count = count as usize;
-        if !self.within_cap("linear", source, Some(count)) {
+        if !self.within_cap(ArrayLabel::Linear, source, Some(count)) {
             return Ok(None);
         }
         let report = MaskReport {
-            label: "linear",
+            label: ArrayLabel::Linear,
             source,
             is_grid: false,
         };
@@ -189,26 +195,38 @@ impl Walk<'_, '_> {
         let mask = mask_ast(depopulation)?;
         let mut ctx = self.context();
         let warnings = &mut *self.warnings;
-        let Some(nx) = super::eval_count("grid", "nx_expr", source, &nx_ast, &ctx, warnings)?
+        let Some(nx) = super::eval_count(
+            ArrayLabel::Grid,
+            CountField::Nx,
+            source,
+            &nx_ast,
+            &ctx,
+            warnings,
+        )?
         else {
             return Ok(None);
         };
-        let Some(ny) = super::eval_count("grid", "ny_expr", source, &ny_ast, &ctx, warnings)?
+        let Some(ny) = super::eval_count(
+            ArrayLabel::Grid,
+            CountField::Ny,
+            source,
+            &ny_ast,
+            &ctx,
+            warnings,
+        )?
         else {
             return Ok(None);
         };
         if nx <= 0 || ny <= 0 {
-            warnings.push(format!(
-                "grid array source {source}: nx={nx}, ny={ny} — array skipped"
-            ));
+            warnings.push(BakeWarning::GridSizeRefused { source, nx, ny });
             return Ok(None);
         }
         let (nx, ny) = (nx as usize, ny as usize);
-        if !self.within_cap("grid", source, nx.checked_mul(ny)) {
+        if !self.within_cap(ArrayLabel::Grid, source, nx.checked_mul(ny)) {
             return Ok(None);
         }
         let report = MaskReport {
-            label: "grid",
+            label: ArrayLabel::Grid,
             source,
             is_grid: true,
         };
@@ -239,41 +257,43 @@ impl Walk<'_, '_> {
         depopulation: Option<&GridDepopulation>,
     ) -> Result<Option<Walked>, SketchError> {
         let Some(centre) = self.xy(center) else {
-            self.warnings.push(format!(
-                "polar array center {center}: position unknown — array skipped"
-            ));
+            self.warnings
+                .push(BakeWarning::PolarCenterUnplaced { center });
             return Ok(None);
         };
         let count_ast = parse_in(count_expr, LiteralContext::Count)?;
         let sweep_ast = parse_in(sweep_angle_expr, LiteralContext::Angle)?;
         let mut ctx = self.context();
         let warnings = &mut *self.warnings;
-        let Some(count) =
-            super::eval_count("polar", "count_expr", source, &count_ast, &ctx, warnings)?
+        let Some(count) = super::eval_count(
+            ArrayLabel::Polar,
+            CountField::Count,
+            source,
+            &count_ast,
+            &ctx,
+            warnings,
+        )?
         else {
             return Ok(None);
         };
         if count <= 0 {
-            warnings.push(format!(
-                "polar array source {source}: count={count} — array skipped"
-            ));
+            warnings.push(BakeWarning::PolarCountRefused { source, count });
             return Ok(None);
         }
         let count = count as usize;
-        if !self.within_cap("polar", source, Some(count)) {
+        if !self.within_cap(ArrayLabel::Polar, source, Some(count)) {
             return Ok(None);
         }
         // The sweep keeps its written unit; anything but an angle refuses.
         let sweep = eval(&sweep_ast, &ctx).map_err(SketchError::Expr)?;
         let Ok(sweep_rad) = sweep.as_rad() else {
-            self.warnings.push(format!(
-                "polar array source {source}: sweep_angle_expr did not resolve to an angle — array skipped"
-            ));
+            self.warnings
+                .push(BakeWarning::PolarSweepNotAnAngle { source });
             return Ok(None);
         };
         let mask = mask_ast(depopulation)?;
         let report = MaskReport {
-            label: "polar",
+            label: ArrayLabel::Polar,
             source,
             is_grid: false,
         };

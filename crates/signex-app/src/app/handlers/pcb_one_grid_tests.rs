@@ -159,10 +159,14 @@ fn the_grid_commands_step_the_boards_grid() {
     let mut rig = rig();
     rig.open_popover();
     rig.popover(BoardPopoverEvent::GridPresetPicked(1.27));
+    // #3251: on a board the grid commands step the board's Grid presets
+    // (0.1, 0.25, 0.5, 1.27, wrapping), not the schematic list.
     rig.run("next_grid");
-    rig.assert_one_grid(2.54);
+    rig.assert_one_grid(0.1);
     rig.run("previous_grid");
     rig.assert_one_grid(1.27);
+    rig.run("previous_grid");
+    rig.assert_one_grid(0.5);
 
     let fast = rig.app.ui_state.fast_grids_mm;
     rig.run("fast_grid_2");

@@ -174,7 +174,8 @@ impl Signex {
             WindowMsg::WindowGeometrySaved(result) => self.window_geometry_saved(result),
             WindowMsg::TileRequested(layout) => self.tile(layout),
             WindowMsg::UntileRequested => self.untile_documents(),
-            WindowMsg::TilePanePressed(tab) => self.focus_tile_pane(tab),
+            WindowMsg::TilePanePressed(pane) => self.focus_tile_pane(pane),
+            WindowMsg::Pane(msg) => self.dispatch_pane_message(msg),
             WindowMsg::WindowScaleChanged(id, scale) => {
                 // The CPU canvas caches its geometry, which was drawn with the
                 // old scale; a move to another display keeps the logical
@@ -412,7 +413,7 @@ impl Signex {
                         // main window; its state outlasts the
                         // detached OS window. Closing the OS window
                         // re-docks the editor to the main-window tab
-                        // bar — `library.editors` keeps the in-flight
+                        // bar — `library.row_drafts` keeps the in-flight
                         // edits keyed by `(library_path, table,
                         // row_id)`, and the main-window tab
                         // already exists, so there's nothing to do

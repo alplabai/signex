@@ -278,6 +278,7 @@ fn a_hole_whose_pattern_instance_leaves_the_board_is_named() {
             depopulation: None,
         },
         numbering: NumberingScheme::default(),
+        suppressed_pads: Default::default(),
     });
 
     let checks = s.checks();
@@ -324,6 +325,7 @@ fn a_solve_error_yields_no_checks_rather_than_a_panic() {
     s.data.constraints.push(Constraint {
         id: ConstraintId::new(),
         kind: ConstraintKind::Fixed { point: start },
+        suppressed: false,
     });
     // One edge held at 10 mm and at 50 mm: over-constrained. With both ends
     // fixed nothing would be free, and such a solve converges with its
@@ -336,6 +338,7 @@ fn a_solve_error_yields_no_checks_rather_than_a_panic() {
                 p2: end,
                 target: DimTarget::Literal(mm),
             },
+            suppressed: false,
         });
     }
     let params = resolve(&s.data.parameters).unwrap();

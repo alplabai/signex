@@ -162,6 +162,7 @@ fn fixture_footprint(name: &str) -> Footprint {
         silk_b: Vec::new(),
         fab_f: Vec::new(),
         fab_b: Vec::new(),
+        layer_graphics: Vec::new(),
         body_3d: Body3D {
             shape: BodyShape::Extrude,
             height_mm: 1.6,
@@ -598,6 +599,7 @@ fn list_primitives_rejects_zero_primitive_envelope() {
         display_name: "empty".into(),
         copied_from: None,
         footprints: Vec::new(),
+        grids: Vec::new(),
         created: now,
         updated: now,
         models: Default::default(),

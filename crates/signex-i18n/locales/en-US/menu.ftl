@@ -250,7 +250,7 @@ ctx-fp-pad-header = Pad { $number }
 ctx-fp-pad-actions = Pad Actions
 ctx-fp-rotate-90 = Rotate 90°
 ctx-fp-flip-layer = Flip Layer
-ctx-fp-custom-pad = Custom Pad from Outline...
+ctx-fp-custom-pad = Custom Pad
 ctx-fp-thermal-points = Thermal Connection Points...
 # Header of the menu on a silkscreen graphic. { $kind } is one of the kinds below.
 ctx-fp-silk-header = { $kind } (silk)
@@ -357,7 +357,9 @@ ctx-fp-align-vcenter = Align Vertical Centers
 ctx-fp-distribute-v = Distribute Vertically
 ctx-fp-align-to-grid = Align To Grid
 # Symbol editor menu: rows acting on the selection.
+ctx-symbol-move-selection = Move Selection
 ctx-symbol-rotate-selection = Rotate Selection
+ctx-symbol-flip-selection = Flip Selection
 ctx-symbol-align-to-grid = Align To Grid
 # in-variant-context-row
 # Sheet menu row after Part Actions (mockup row 62); { $variant } is the

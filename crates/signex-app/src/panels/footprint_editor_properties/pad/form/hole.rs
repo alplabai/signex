@@ -12,7 +12,9 @@ use signex_widgets::{CheckboxLabel as _, Label, segmented, text};
 
 use super::super::super::super::PanelMsg;
 use super::super::choices::HoleShapeChoice;
-use super::super::field::{Shown, labelled_row, number_input, pair, segment_style, with_refusals};
+use super::super::field::{
+    Shown, fixed, labelled_row, number_input, pair, segment_style, with_refusals,
+};
 use super::super::illustration::{HOLE, SLOT};
 use super::{
     Form, PadClass, pad_drill_diameter_msg, pad_drill_slot_length_msg, pad_hole_rotation_msg,
@@ -58,7 +60,7 @@ pub(super) fn push<'a>(
         muted,
     ));
 
-    let mm = |v: Option<f64>| v.map(|v| format!("{v:.3}")).unwrap_or_default();
+    let mm = |v: Option<f64>| v.map(|v| fixed(v, 3)).unwrap_or_default();
     let drill = Shown::from_buffer(
         form.buffer(pad_field::DRILL_DIAMETER),
         mm(v.drill_diameter_mm),
@@ -150,11 +152,7 @@ pub(super) fn push<'a>(
         i18n,
     ));
     if current == HoleShapeChoice::Slot {
-        let rotation = Shown::value(
-            v.hole_rotation_deg
-                .map(|r| format!("{r:.1}"))
-                .unwrap_or_default(),
-        );
+        let rotation = Shown::value(v.hole_rotation_deg.map(|r| fixed(r, 1)).unwrap_or_default());
         let input = number_input(&rotation, move |s| pad_hole_rotation_msg(target, s), tokens);
         col = col.push(labelled_row(
             t!(i18n, ids::EDITORS_PAD_HOLE_ROTATION),

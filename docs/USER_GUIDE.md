@@ -411,18 +411,65 @@ Selection By…** (type an X and a Y offset in mm, then **Move**), **Align ▸**
 single align and distribute operations, and **Align To Grid**), **Rotate
 Selection** (`Space`), **Flip Selection** (`X`), **Rectangular Pattern…**,
 **Edit Sketch**, Properties, Pad Actions, Cut, Copy, Paste (while a pad is
-on the clipboard), Find Similar, and **Delete** last. On an empty spot the
+on the clipboard), Find Similar, and **Delete** last. **Pad Actions ▸ Renumber
+Pads…** (`Shift+R` in Signex Standard; Classic has no key for it, as `Shift+R` is
+Rotate Clockwise there) starts the Renumber Pads tool, and Properties shows its
+panel. **Click to renumber** takes a Start (a number, or a row letter and number
+for a BGA such as `A1`), a Step, a Prefix and a Suffix: each click gives the pad
+the next number, a tag at the cursor reads "next: N", pads done are ticked and
+the rest are dimmed, `Backspace` undoes the last click and `Esc` finishes; a row
+warns when the next number is still on a pad you have not clicked. **Re-enumerate**
+numbers the selected pads in one go: row by row, column by column,
+counter-clockwise from pin 1 (the exposed pad of a QFN is left out and keeps its
+number) or down then up (DIP), from the start corner you pick, with Start and
+Step and, for a BGA, row letters that skip I, O, Q, S, X and Z. The canvas
+previews each pad as "old → new" along a dashed path, the Before → After list
+names the symbol pin mapped to each pad that changes, read from the part you
+opened the footprint from (the Open button of its Footprint pane), else from the
+one part that uses the footprint (its pin map applies; a symbol that is not open
+is read in the background and the column fills when it arrives); with several
+parts and no origin, or a symbol that cannot be read, the column stays empty
+and a line under the list says so. A
+number that would sit on two pads is flagged (Apply still works), and Apply is
+one undo step. A pad of a pattern takes its number as a per-pad override of the
+pattern. On an empty spot the
 menu's **Selection ▸** rows run from their keys too: **Select All** (`Ctrl+A`)
 selects every pad and **Deselect All** (`Ctrl+Shift+A` in the Classic profile)
 clears the selection. In the symbol editor the menu starts with **Place ▸**, then
-**Rotate Selection** and **Align ▸ Align To Grid**, then Join into Polygon,
-Select All, Deselect All, Fit to Window and **Delete**.
+**Move Selection** (the same Move Selection By dialog), **Rotate Selection**,
+**Flip Selection** (left to right, about the middle of the selection) and
+**Align ▸ Align To Grid**, then Join into Polygon, Select All, Deselect All,
+Fit to Window and **Delete**. Each key the symbol menu shows is the one your
+keyboard profile binds to that command (`Space` or `R` for Rotate, `X` for
+Flip, `Ctrl+A` for Select All), and that key runs the row over the symbol;
+change the binding in Preferences ▸ Keyboard Shortcuts and the menu changes
+with it. Move Selection has no key until you bind one to Move Selection by
+X, Y.
+
+A footprint can carry graphics on board layers other than the silkscreen and
+the assembly outline: mechanical layers, the board's assembly layers, the
+courtyard and the documentation layers, for example from a converted library.
+The footprint editor and the footprint previews draw them in their board
+layer's colour, under the silkscreen, and Fit to Window frames them. The
+Layers panel lists each such layer the footprint uses under its side, with an
+eye that hides or shows its graphics; Show all and Top side only include
+them. Click one with the Select tool, or drag a box over several, to select
+them, and press `Delete` to remove them with the rest of the selection (one
+undo step). The drawing tools still draw on the silkscreen only; drawing on
+another layer is planned (#3205). Placing the part, Update PCB and Change
+Footprint copy each graphic to the same board layer; when the board does not
+list one of those mechanical layers, the Messages panel names it and the
+graphics are placed on it anyway.
+
+In both editors, **Undo** and **Redo** bring back the selection you had when
+the step was made: undoing a move selects the moved pins and graphics again.
+An item that no longer exists after the step is left out of the selection.
 
 `Ctrl+G` in the footprint editor opens **Grid Properties**. Set the **Step**
 (both axes, in mm), the **Multiplier** (1, 2, 5 or 10; the coarse spacing shows
 beside it), and how the fine and the coarse grid draw (**Lines**, **Dots** or
 **Hidden**). The preview at the top draws the grids as you set them, with a pad
-for scale; click the step or the coarse label on it to type a new value and
+for scale, on the board colours in the light theme as in the dark one; click the step or the coarse label on it to type a new value and
 press `Enter` or click elsewhere, or `Esc` to leave it. Text that is not a
 length is outlined red and the preview says why; `Enter` and **OK** wait until
 it is fixed or `Esc` closes the label. Typing in the **Step** field or picking
@@ -430,6 +477,34 @@ a **Multiplier** closes an open label without using its text. The button in
 its corner draws it taller. **OK** applies; a step that is not a number above
 zero is refused and the dialog stays open. **Cancel** closes the dialog and
 discards the changes.
+
+The **Grid Manager** in the footprint Properties panel (Snap & Grid) lists
+the editor's grids. The order is the priority, top highest, as the caption
+under the rows says: drag a row by its handle onto another to change it (one
+undo step). Each row's **⋯** menu has **Color** (the next colour), **Origin**
+(X and Y in mm), **Properties** (the name, the origin and a button for the
+Step, Display and Multiplier dialog above), **Move Up**, **Move Down** and
+**Delete**; the last row is the footprint's own grid and has **Properties**
+only. **+ Add** puts a new grid at the top. The grids are saved in the
+footprint file; a footprint that keeps the one default grid saves as before,
+and one with changed grids needs a Signex that knows `snxfpt/1.10` (older
+versions refuse it by name).
+
+### The footprint's STEP model
+
+Two places attach a `.step` or `.stp` file to the footprint you are editing:
+**Attach STEP…** in the **3D model** section of the Properties panel (shown
+with nothing selected, in the Pads, Sketch and 3D modes alike), and **Tools ▸
+Attach STEP Model…** (greyed when no footprint editor is in front). Pick the
+file; it is
+read without holding up the window and stored inside the footprint file, so
+the footprint carries its model to any computer. The attach is one undo step
+and makes the tab unsaved; **Save** writes the model. A file that is not a
+STEP file, or is over the 268,435,456-byte model limit, is not attached, and
+the Messages panel says which file and why. With a model attached the 3D
+model section shows its file name and the start of its SHA-256; **Attach
+STEP…** then replaces it, and **Remove** takes it off the footprint, again one
+undo step.
 
 ## 5. Place a symbol
 
@@ -476,7 +551,8 @@ columns:
 **Filter** holds **In stock only** and range filters on measurement columns.
 **Add range filter…** picks a column; pick an operator (≥, ≤, =, between) and
 type a number. A new filter is on **Any prefix**: `100` keeps 100 pF, 100 nF
-and 100 µF. Pick a prefix to compare the true value. A min-to-max column such
+and 100 µF. Pick a prefix from the menu right of the number to compare the
+true value. A min-to-max column such
 as supply voltage filters on **Covers** (`3.3` keeps the parts that run at
 3.3 V), **Min** or **Max**. A part without a value in the column is left out,
 and the filter says how many. **Clear filters** removes them all; the status
@@ -552,14 +628,17 @@ Browser. When the listed rows are in several libraries, pick a symbol from a
 library: one from outside every library cannot be copied into them.
 
 **Typed values and the range filter.** A measurement such as a resistance or a
-capacitance is a number, an SI prefix and a unit, each chosen separately: you
-type the number, pick the prefix (`k`, `µ`, ...) from a list, and the unit is
-fixed by the part's template or picked from a list. You do not type the unit,
-and `4k7` or `4.7uF` in the number field is refused with a message. The
-Library Browser opens the **Edit Component Details** modal for a measurement
-cell, and the component editor's **Parameters** tab edits the same way. In the
-modal the number and its prefix list form one field; a unit this version does
-not know is shown as written and kept. Parameters that come from the class
+capacitance is a number, an SI prefix and a unit: you type the number and pick
+the prefix (`k`, `µ`, ...) and the unit from the menu at the right of the same
+field, which reads them joined (`kΩ`). The menu lists the prefixes, then the
+units with their names, and marks the current ones with a check; the empty
+choice reads **no unit**. A unit fixed by the part's template leaves only the
+prefixes in the menu. You do not type the unit, and `4k7` or `4.7uF` in the
+number field is refused with a message. The Library Browser opens the **Edit
+Component Details** modal for a measurement cell, and the component editor's
+**Parameters** tab uses the same field, laid across its Value and Unit
+columns. A unit this version does not know is shown as written and kept. Esc
+closes an open menu and nothing else. Parameters that come from the class
 template are marked **template** and cannot be removed there, except one you
 added in this edit with its **+ name** offer and have not edited yet, which
 keeps its **✕** until you change its value, unit or prefix; your own parameters keep their **✕**. If the **Internal PN** you type is already used by
@@ -567,8 +646,8 @@ another component in the library, the field turns red, says which table has
 it, and the footer counts the problem; **Save** waits until the PN is unique.
 A save the library refuses shows its reason in the same footer spot. In the
 Library Browser and in the **Place Component** picker, **Add range filter…**
-filters a measurement column with an operator (`≥`, `≤`, `=` or `between`), a
-number and a prefix, compared in base units, so 4.7 kΩ and 4700 Ω match. Rows
+filters a measurement column with an operator (`≥`, `≤`, `=` or `between`) and
+the same number-and-prefix field, compared in base units, so 4.7 kΩ and 4700 Ω match. Rows
 whose cell is not a measurement in that unit are left out, and the filter says
 how many ("N excluded: not a measurement in Ω."). **✕** removes the filter.
 
@@ -611,6 +690,14 @@ To place a part, open a schematic sheet, then either:
 The picker's header counts the open libraries and their parts. Its search
 field and **Add range filter…** share the top row, and the list shows each
 part's internal PN, lifecycle state, MPN and description.
+
+The placed part's value is the row's **Value** parameter (any letter case,
+so a class template's `value` counts). A row without one gives its MPN, and a
+row with neither gives the symbol's comment. Rows that share one symbol, such
+as the resistor values of a database library, each place with their own
+value. Change Component, a part placed on a board and the `place_component`
+and `change_component` commands take the value the same way. **Update from
+library** leaves a placed part's value alone.
 
 The part attaches to the cursor and follows it on the grid. While it is
 attached:
@@ -773,7 +860,9 @@ parts (the part stepper and the **Body** choice), Mirrored, the local colours
 and the Reference field. **Pins** lists every pin with its number, name, type
 and part: type in the filter to find a pin by number or name, pick a part
 chip to list one part, and **+ Pin** arms the Add Pin tool. A row whose number
-is empty or used twice shows the number in red; a pin with no name reads
+is empty or used twice on one body shows the number in red (the normal and the
+De Morgan body may reuse the same numbers; a pin common to both bodies counts
+on each); a pin with no name reads
 *no name*. Click a row to select that pin: Properties shows its fields, under
 a drawing of the pin whose labels light up as you point at the fields.
 **‹ Pins** clears the selection and goes back to the list. Pin names and the
@@ -1303,6 +1392,22 @@ greyed out when no schematic is open.
 Edits are held in memory until you save. Undo is `Ctrl+Z` and redo is
 `Ctrl+Y` or `Ctrl+Shift+Z`.
 
+**A file another program changed.** When a save finds that the sheet's file
+changed on disk since it was opened or last saved, nothing is written and the
+**File Changed on Disk** card asks: **Save As…** writes your document to a new
+file, **Overwrite** replaces the file with your document, **Reload from disk**
+loads the file and drops your unsaved edits, and **Cancel** keeps everything as
+it is (the next save asks again). A symbol (`.snxsym`) or footprint (`.snxfpt`)
+file holds several primitives, so its save, with `Ctrl+S` or with **Save As…**
+onto its own file, merges your edits into the file on disk: a primitive another
+program changed that you did not edit keeps their version, with no card. Only
+when the other program changed a primitive you changed too does the card ask,
+naming that primitive. There **Overwrite** writes your version of what you
+changed and still keeps their other changes (Messages names what was replaced),
+**Reload from disk** loads the whole file into the editor with an empty undo
+history, and **Save As…** writes the editor to a new file. The file on disk is
+not touched while the card is open; saving other documents works as usual.
+
 **Closing a project with unsaved edits.** **Close Project** lists every
 unsaved document of the project with what it is (Schematic, PCB, Project
 settings, Library, Component). **Save All** (or `Enter`) saves them and closes
@@ -1327,6 +1432,17 @@ Messages panel says "Saved, not committed" once per cause, and the Library
 Browser shows a banner, "Uncommitted changes: N saved file(s) not in version
 control" with the cause and a **Commit now** button that retries the commit.
 The next successful commit records the pending files too.
+
+**Footprint changes in History.** **Show differences…** in the History panel
+shows a footprint file (`.snxfpt`) with each embedded 3D model as one line, its
+encoding, size and the start of its SHA-256, the same line `git diff` shows in
+the library's repository, so a changed model reads as that line before and
+after instead of thousands of lines of model data. The size and SHA-256 are
+those of the model the data holds; if the file's own `hash` or `size` line
+says otherwise, the line says it does not match. Line numbers count the
+lines as shown. A footprint file without a model, or one that is not valid
+TOML, shows every changed line as stored, and so does a change inside a
+model's data that leaves the model the same, under a note saying so.
 
 **Where a new library goes.** **New Library…** suggests
 `<project folder>/<project>-lib/<project>-lib.snxlib`: a folder of its own, made
@@ -1697,6 +1813,31 @@ what uses it. Type an expression to re-solve the drawing; use a row's **⋯**
 to rename or delete a parameter. **Make parameter** on a dimension names its
 value. The footprint sketch has the same table
 ([FOOTPRINT_SKETCH.md](FOOTPRINT_SKETCH.md#parameters)).
+
+Right-click a constraint's mark or value for its menu. **Show conflicts**
+selects what the conflicting constraints hold and zooms to it; it is greyed
+("No conflicts") while the sketch has none. Each row of the Properties
+conflict list has the same button. In the footprint sketch,
+**Suppress** switches a constraint off for now, to see what the sketch does
+without it: the solver and the bake ignore it, and it draws dimmed and
+struck through. **Unsuppress**, or clearing its **Suppressed** box in the
+Properties **Suppressed constraints** section, switches it on again. Each is one undo step, and
+the setting is saved with the footprint. A board sketch cannot suppress a
+constraint yet.
+
+**Suppressed pads in a pattern.** A footprint pattern's **Numbering** section
+lists the instances you suppressed as chips (row and column), and a click on a
+chip brings the instance back; right-clicking an instance on the sketch canvas
+suppresses it or brings it back too. **Suppressed pads** chooses what happens
+to the numbers: **Skip their numbers** leaves a gap (1 to 5, then 8 to 12), and
+**Close up** numbers the pads that remain one after another. The two previews
+under the choice show both results, and under Close up a line tells how many
+pads change number; pins mapped to them follow, because pad numbers map to
+symbol pins by number. A footprint that closes up a pattern is saved as
+`snxfpt/1.9`; older Signex versions refuse it by name. On a pad that belongs to
+a pattern, the **Pad attributes ↔ sketch** table marks each field that differs
+from the pattern as **This pad**, with a ↺ to give that field back and **↺ Reset
+all** above the table; the canvas puts a small dot on such a pad.
 
 Two other ways to get an outline:
 

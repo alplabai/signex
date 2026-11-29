@@ -32,7 +32,7 @@ use crate::library::messages::{
 use crate::library::state::{
     CloseLibraryConfirmState, ComponentPreviewState, DeleteConfirmState, DocumentOptionsModalState,
     EditRowModalState, EditorAddress, LibraryCreateOptionsState, PickerState, PreviewTab,
-    PrimitivePickerState, PrimitivePickerTarget,
+    PrimitivePickerState, PrimitivePickerTarget, RowDraft, RowEditorMut, row_editor_mut,
 };
 use signex_library::{PrimitiveKind, PrimitiveRef, RowId};
 
@@ -61,6 +61,9 @@ mod grid_window_tests;
 mod import_dialog;
 mod library_import;
 mod lifecycle;
+mod menu_escape;
+#[cfg(test)]
+mod menu_escape_tests;
 #[cfg(test)]
 mod missing_mount_tests;
 mod new_component;
@@ -106,6 +109,10 @@ mod sim_model_save;
 #[cfg(test)]
 mod stale_row_tests;
 mod start_libraries;
+mod step_file_read;
+mod step_model;
+#[cfg(test)]
+mod step_model_tests;
 mod stock_copy;
 mod updates;
 mod use_site;
@@ -266,6 +273,9 @@ impl Signex {
             // The Component Preview's Open Symbol / Footprint Editor buttons
             // share the one open path, stock copy diversion included (#1891).
             LibraryMessage::OpenPrimitiveEditor { path } => self.handle_open_primitive(path),
+            LibraryMessage::OpenFootprintEditorFromRow { path, row } => {
+                self.handle_open_footprint_from_row(path, row)
+            }
             LibraryMessage::EditorEvent {
                 library_path,
                 table,
@@ -427,6 +437,16 @@ impl Signex {
             }
             LibraryMessage::PreviewTabResolved { readout } => {
                 self.handle_preview_tab_resolved(readout);
+                self.close_libraries_whose_writes_are_done();
+                Task::none()
+            }
+            LibraryMessage::RenumberSymbolRead {
+                path,
+                address,
+                symbol,
+                readout,
+            } => {
+                self.handle_renumber_symbol_read(&path, &(address, symbol), readout);
                 self.close_libraries_whose_writes_are_done();
                 Task::none()
             }

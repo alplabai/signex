@@ -1,8 +1,9 @@
 //! The Variant Manager's top bar actions (#2949; DECISIONS 2026-11-25,
-//! Caner): Compare variants... shows two variants side by side (mockup row
-//! 59, view d) in place of the cards and the matrix, and Open in BOM Studio
-//! opens the project's BOM with the variant picked. The comparison is view
-//! state only; neither action changes the project.
+//! Caner): Settings... shows the not-fitted style picker (#3238, mockup row
+//! 59) and Compare variants... two variants side by side (mockup row 59,
+//! view d), each in place of the cards and the matrix, and Open in BOM
+//! Studio opens the project's BOM with the variant picked. The picker and
+//! the comparison are view state only; no action changes the project.
 
 use std::path::PathBuf;
 
@@ -43,10 +44,27 @@ impl Signex {
             });
         let to = selected.unwrap_or(first).clone();
         if let Some(tab) = self.document_view.project_tabs.get_mut(&project_id) {
+            tab.variant_manager.settings = false;
             tab.variant_manager.compare = Some(CompareSides {
                 from: None,
                 to: Some(to),
             });
+        }
+    }
+
+    /// Settings...: the not-fitted style picker (mockup row 59) shows in
+    /// place of the cards and the matrix, and of the comparison (#3238).
+    pub(in crate::app::project_tab) fn open_variant_settings(&mut self, project_id: ProjectId) {
+        if let Some(tab) = self.document_view.project_tabs.get_mut(&project_id) {
+            tab.variant_manager.compare = None;
+            tab.variant_manager.settings = true;
+        }
+    }
+
+    /// Close the settings: the cards and the matrix again.
+    pub(in crate::app::project_tab) fn close_variant_settings(&mut self, project_id: ProjectId) {
+        if let Some(tab) = self.document_view.project_tabs.get_mut(&project_id) {
+            tab.variant_manager.settings = false;
         }
     }
 

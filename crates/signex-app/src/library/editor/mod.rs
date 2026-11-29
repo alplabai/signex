@@ -23,6 +23,7 @@ mod general;
 mod header;
 pub(crate) mod kit;
 mod measurement_cell;
+pub mod move_by;
 pub mod params;
 pub(crate) mod pin_labels;
 pub mod preview;
@@ -45,7 +46,7 @@ use crate::panels::components_panel::details::symbol_canvas::SheetGrid;
 
 use self::kit::{SP, TS};
 use super::messages::{EditorMsg, LibraryMessage};
-use super::state::{ComponentPreviewState, EditorAddress, LibraryState, PreviewTab};
+use super::state::{EditorAddress, LibraryState, PreviewTab, RowEditor};
 
 /// Fade over a read-only tab: the panel colour, so it dims on any theme.
 const READ_ONLY_VEIL_ALPHA: f32 = 0.55;
@@ -75,7 +76,7 @@ pub(crate) fn unparsed_field_id(address: &EditorAddress, name: &str) -> iced::wi
     reason = "the editor views take the language handle beside their existing seven inputs (#2225)"
 )]
 pub(crate) fn view<'a>(
-    state: &'a ComponentPreviewState,
+    state: RowEditor<'a>,
     library_state: &'a LibraryState,
     tokens: &'a ThemeTokens,
     canvas_colors: &CanvasColors,
@@ -127,19 +128,16 @@ fn missing_required_in(
 }
 
 /// The missing-required count the Parameters tab shows; `None` draws no
-/// error badge. Hidden at 0 and on a read-only library, where the tab is
-/// inert and the user cannot act on it.
+/// error badge. Hidden at 0. A read-only library shows the same count as an
+/// editable one (mockup row 128 counts the tabs in every state, #3010).
 fn tab_badge(
     tab: PreviewTab,
-    state: &ComponentPreviewState,
+    state: RowEditor<'_>,
     library_state: &LibraryState,
     library_path: &std::path::Path,
 ) -> Option<usize> {
     match tab {
         PreviewTab::Parameters => {
-            if library_state.is_read_only(library_path) {
-                return None;
-            }
             let library_id = params::library_id_of(library_path, library_state)?;
             let n = missing_required_in(
                 &library_state.template_registry,
@@ -159,7 +157,7 @@ fn tab_badge(
 /// Alternates, the alternate symbols (neutral).
 fn graphite_badge(
     tab: PreviewTab,
-    state: &ComponentPreviewState,
+    state: RowEditor<'_>,
     library_state: &LibraryState,
     library_path: &std::path::Path,
 ) -> Option<(String, crate::styles::PillTone)> {
@@ -188,7 +186,7 @@ fn graphite_badge(
 }
 
 fn view_tabs<'a>(
-    state: &'a ComponentPreviewState,
+    state: RowEditor<'a>,
     library_state: &'a LibraryState,
     tokens: &'a ThemeTokens,
     i18n: &I18n,
@@ -273,7 +271,7 @@ fn read_only_veil(tokens: &ThemeTokens) -> Color {
     reason = "the editor views take the language handle beside their existing seven inputs (#2225)"
 )]
 fn view_active_tab<'a>(
-    state: &'a ComponentPreviewState,
+    state: RowEditor<'a>,
     library_state: &'a LibraryState,
     tokens: &'a ThemeTokens,
     canvas_colors: &CanvasColors,
@@ -344,8 +342,12 @@ fn view_active_tab<'a>(
 }
 
 #[cfg(test)]
+mod tab_count_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
+    use crate::library::state::ComponentPreviewState;
     use crate::styles::tokens::{self, Overlay};
     use signex_types::theme::{ThemeId, theme_tokens};
 
@@ -480,7 +482,12 @@ mod tests {
             signex_library::RowId::from(state.draft.row.row_id),
         );
         crate::layout_probe::lay_out_texts(
-            header::view(state, &tokens, &signex_i18n::I18n::en_us(), address),
+            header::view(
+                state.editor(),
+                &tokens,
+                &signex_i18n::I18n::en_us(),
+                address,
+            ),
             iced::Size::new(1400.0, 200.0),
         )
         .into_iter()
@@ -571,14 +578,104 @@ mod tests {
         let mut state = preview_with("RES-0001", "");
         let library = LibraryState::default();
         let path = std::path::Path::new("/tmp/test.snxlib");
-        assert!(graphite_badge(PreviewTab::Parameters, &state, &library, path).is_none());
+        assert!(graphite_badge(PreviewTab::Parameters, state.editor(), &library, path).is_none());
         state.draft.row.parameters.insert(
             "tolerance".into(),
             signex_library::ParamValue::Text("1%".into()),
         );
-        let (label, tone) =
-            graphite_badge(PreviewTab::Parameters, &state, &library, path).expect("a count");
+        let (label, tone) = graphite_badge(PreviewTab::Parameters, state.editor(), &library, path)
+            .expect("a count");
         assert_eq!(label, "1");
         assert_eq!(tone, crate::styles::PillTone::Neutral);
+    }
+
+    /// One library file mounted editable in one `LibraryState` and
+    /// read-only in another, for the tab counts of both states.
+    fn editable_and_read_only() -> (tempfile::TempDir, std::path::PathBuf, [LibraryState; 2]) {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let root = dir.path().join("Counts.snxlib");
+        crate::library::commands::create_library_file(&root, &Default::default()).expect("library");
+        let mut editable = LibraryState::default();
+        editable.open_library(root.clone()).expect("mount");
+        let mut read_only = LibraryState::default();
+        read_only
+            .open_library_read_only(root.clone())
+            .expect("mount read-only");
+        assert!(!editable.is_read_only(&root));
+        assert!(read_only.is_read_only(&root));
+        (dir, root, [editable, read_only])
+    }
+
+    /// The badge of `tab` in the editable and in the read-only library.
+    fn badges_in_both(
+        tab: PreviewTab,
+        state: &ComponentPreviewState,
+        libraries: &[LibraryState; 2],
+        root: &std::path::Path,
+    ) -> [Option<(String, crate::styles::PillTone)>; 2] {
+        [
+            graphite_badge(tab, state.editor(), &libraries[0], root),
+            graphite_badge(tab, state.editor(), &libraries[1], root),
+        ]
+    }
+
+    /// #3010, mockup row 128: every counted tab shows the same count in a
+    /// read-only library as in an editable one.
+    #[test]
+    fn every_tab_count_is_the_same_read_only_and_editable() {
+        use crate::styles::PillTone;
+        let (_dir, root, libraries) = editable_and_read_only();
+
+        // Parameters: the missing required slots of the class template.
+        let state = preview_with("RES-0001", "resistor");
+        let library_id = params::library_id_of(&root, &libraries[0]).expect("mounted");
+        let missing = missing_required_in(
+            &libraries[0].template_registry,
+            library_id,
+            "resistor",
+            &state.draft.row.parameters,
+        );
+        assert!(missing > 0, "the resistor template requires slots");
+        let want = Some((missing.to_string(), PillTone::Err));
+        assert_eq!(
+            badges_in_both(PreviewTab::Parameters, &state, &libraries, &root),
+            [want.clone(), want]
+        );
+
+        // Parameters: else how many parameters the row has.
+        let mut state = preview_with("RES-0002", "");
+        state.draft.row.parameters.insert(
+            "tolerance".into(),
+            signex_library::ParamValue::Text("1%".into()),
+        );
+        let want = Some(("1".to_string(), PillTone::Neutral));
+        assert_eq!(
+            badges_in_both(PreviewTab::Parameters, &state, &libraries, &root),
+            [want.clone(), want]
+        );
+
+        // Pin Map: the pins with a pad of all pins.
+        let mut symbol = signex_library::Symbol::empty("Two pins");
+        symbol.pins = vec![
+            signex_library::SymbolPin::new("1", "A"),
+            signex_library::SymbolPin::new("2", "B"),
+        ];
+        state.gui.symbol = Some(symbol);
+        let want = Some(("0/2".to_string(), PillTone::Warn));
+        assert_eq!(
+            badges_in_both(PreviewTab::PinMap, &state, &libraries, &root),
+            [want.clone(), want]
+        );
+
+        // Alternates: the alternate symbols.
+        let (library, symbol) = (uuid::Uuid::now_v7(), uuid::Uuid::now_v7());
+        let elsewhere = signex_library::PrimitiveRef::new(library, symbol);
+        let alternate = signex_library::AlternateSymbol::new(elsewhere, "", "IEC");
+        state.draft.row.alternate_symbols.push(alternate);
+        let want = Some(("1".to_string(), PillTone::Neutral));
+        assert_eq!(
+            badges_in_both(PreviewTab::Alternates, &state, &libraries, &root),
+            [want.clone(), want]
+        );
     }
 }

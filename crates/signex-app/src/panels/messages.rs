@@ -492,6 +492,20 @@ pub enum PanelMsg {
         array_id: signex_sketch::array::ArrayId,
         sweep: signex_sketch::array::GridSweep,
     },
+    /// Skip their numbers or Close up was picked for a pattern's suppressed
+    /// pads (mockup row 221, #3257).
+    FpEditorSetArraySuppressedPads {
+        array_id: signex_sketch::array::ArrayId,
+        mode: signex_sketch::array::SuppressedPads,
+    },
+    /// The ↺ of an overridden attribute of the selected pattern instance, or
+    /// Reset all (`None`): the instance follows its pattern again (mockup row
+    /// 221, #3257).
+    FpEditorResetPadOverride(Option<crate::library::editor::footprint::PadAttribute>),
+    /// The scope switch of a patterned pad was set: `This pad` or `All pads`
+    /// is remembered and answers each edit; `None` asks each time (mockup row
+    /// 221, #3257).
+    FpEditorSetPadScopeSwitch(Option<crate::library::editor::footprint::PadScope>),
     /// A Template row was picked for the next pad (mockup row 125): the name
     /// and its library together; both empty is "(custom)".
     FpEditorPickNextPadTemplate {
@@ -573,20 +587,8 @@ pub enum PanelMsg {
     FpEditorSetSnapSubTab(crate::library::editor::footprint::state::SnapSubTab),
     /// v0.18.13 — Snapping mode 3-state toggle.
     FpEditorSetSnappingMode(crate::library::editor::footprint::state::SnappingMode),
-    /// v0.18.13 — `Add` button on the Grid Manager table (placeholder
-    /// for multi-grid CRUD, not built yet). Dispatch logs a warn for
-    /// now.
-    FpEditorGridManagerAdd,
-    /// v0.18.13 — `Properties` button on the Grid Manager row;
-    /// reuses the Ctrl+G Cartesian Grid Editor modal.
-    FpEditorGridManagerProperties,
-    /// v0.18.13 — `Delete` button on the Grid Manager row
-    /// (placeholder until multi-grid CRUD lands).
-    FpEditorGridManagerDelete,
-    /// v0.18.21 — Activate the row at the given index. Mirrors the
-    /// row's step / display style / multiplier onto `snap_options` so
-    /// the canvas + snap logic switch to the new grid.
-    FpEditorGridSetActive(usize),
+    /// The footprint editor's Grid Manager table.
+    FpEditorGrid(super::FpGridMsg),
     /// v0.18.24 — Edit the `content` field of a selected silk-front
     /// `FpGraphicKind::Text { content, .. }` entry. The dispatcher
     /// finds `editor.state.selected_silk_f` and mutates the matching
@@ -964,6 +966,13 @@ pub enum PanelMsg {
     SymEditorClearGraphicFill {
         idx: usize,
     },
+    /// Properties panel — mark the placed graphic at `idx` No fill (kept
+    /// unfilled where an unset fill takes the default body fill, #2511) or
+    /// take the mark off. Marking it clears its colour. Dirties.
+    SymEditorSetGraphicNoFill {
+        idx: usize,
+        no_fill: bool,
+    },
     /// Properties panel — edit the active symbol's name (Altium
     /// "Design Item ID"). Affects the SCH Library panel row label
     /// and the on-disk container's `display_name` when the active
@@ -1174,4 +1183,6 @@ pub enum PanelMsg {
     FpSubform(super::FpSubformMsg),
     /// A sketch fix picked in Properties for the sketch in view.
     SketchFix(super::SketchFixMsg),
+    /// The 3D model section of the footprint Properties (#3132).
+    FpModel(super::FpModelMsg),
 }

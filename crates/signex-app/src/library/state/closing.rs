@@ -123,6 +123,7 @@ impl LibraryState {
             // A preview readout planned under this mount must not apply to a
             // later mount of the same library id.
             self.preview_generations.remove(&entry.library_id);
+            self.row_drafts.retain(|key, _| key.library_path != root);
             self.editors.retain(|key, _| key.library_path != root);
             self.editor_reload_generations
                 .retain(|key, _| key.library_path != root);

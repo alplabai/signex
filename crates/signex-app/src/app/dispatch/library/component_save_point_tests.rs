@@ -7,7 +7,7 @@ use uuid::Uuid;
 
 use crate::app::Signex;
 use crate::library::messages::EditorMsg;
-use crate::library::state::{ComponentPreviewState, EditorAddress, OpenLibrary};
+use crate::library::state::{ComponentPreviewState, EditorAddress, OpenLibrary, RowEditorMut};
 use crate::library::test_adapters::RevisionedRowAdapter;
 use crate::library::writes::test_support::run_write;
 
@@ -49,7 +49,7 @@ fn app_with_clean_editor() -> (Signex, EditorAddress) {
         provenance: Default::default(),
     });
     let preview = ComponentPreviewState::from_row(row);
-    app.library.editors.insert(address.clone(), preview);
+    app.library.open_row_editor(address.clone(), preview);
     (app, address)
 }
 
@@ -57,8 +57,8 @@ fn set_lifecycle(app: &mut Signex, address: &EditorAddress, state: LifecycleStat
     let _ = app.handle_editor_event(address.clone(), EditorMsg::SetLifecycle(state));
 }
 
-fn editor<'a>(app: &'a mut Signex, address: &EditorAddress) -> &'a mut ComponentPreviewState {
-    app.library.editors.get_mut(address).expect("editor open")
+fn editor<'a>(app: &'a mut Signex, address: &EditorAddress) -> RowEditorMut<'a> {
+    app.library.row_editor_mut(address).expect("editor open")
 }
 
 #[test]
@@ -70,7 +70,7 @@ fn undo_back_to_the_row_that_was_saved_reads_clean() {
     assert!(!editor(&mut app, &address).draft.dirty, "the save landed");
 
     set_lifecycle(&mut app, &address, LifecycleState::Deprecated);
-    let preview = editor(&mut app, &address);
+    let mut preview = editor(&mut app, &address);
     assert!(preview.draft.dirty);
     assert!(preview.step_history(true));
     assert!(!preview.draft.dirty, "undo returned to the saved row");
@@ -86,7 +86,7 @@ fn an_edit_made_while_the_write_runs_keeps_the_row_dirty() {
     set_lifecycle(&mut app, &address, LifecycleState::Deprecated);
     run_write(&mut app, task);
 
-    let preview = editor(&mut app, &address);
+    let mut preview = editor(&mut app, &address);
     assert!(
         preview.draft.dirty,
         "the saved copy is not the row on screen"
@@ -102,7 +102,7 @@ fn an_outside_write_to_a_dirty_row_makes_undo_stay_dirty() {
     let root = address.library_path.clone();
     let _ = app.refresh_clean_editors(&root, &[address.row_id]);
 
-    let preview = editor(&mut app, &address);
+    let mut preview = editor(&mut app, &address);
     assert!(preview.step_history(true));
     assert!(
         preview.draft.dirty,
@@ -115,7 +115,7 @@ fn a_reload_starts_clean_with_no_history() {
     let (mut app, address) = app_with_clean_editor();
     set_lifecycle(&mut app, &address, LifecycleState::Released);
     app.library.reload_editor_blocking(&address, false);
-    let preview = editor(&mut app, &address);
+    let mut preview = editor(&mut app, &address);
     assert!(!preview.draft.dirty);
     assert!(!preview.step_history(true), "the reload dropped the steps");
 }
@@ -210,7 +210,7 @@ fn an_edit_typed_before_an_outside_write_reload_lands_cannot_undo_clean() {
     let root = address.library_path.clone();
     let _reload = app.refresh_clean_editors(&root, &[address.row_id]);
     set_lifecycle(&mut app, &address, LifecycleState::Released);
-    let preview = editor(&mut app, &address);
+    let mut preview = editor(&mut app, &address);
     assert!(preview.step_history(true));
     assert!(
         preview.draft.dirty,

@@ -50,6 +50,7 @@ fn split_part_app() -> crate::app::Signex {
                 width: 0.25,
                 fill: FillType::None,
             },
+            authored_fill: None,
         });
         sheet.symbols[0].unit = unit;
         sheet.symbols[0].dnp = dnp;
@@ -157,7 +158,7 @@ fn child_strokes(ctx: &ExportContext, opts: &PdfOptions) -> (Vec<Stroke>, Rgb) {
                 closed: commands.iter().any(|c| matches!(c, SvgPathCommand::Close)),
                 rgb: style.stroke_rgb,
             }),
-            SvgElement::Text { .. } => None,
+            SvgElement::Text { .. } | SvgElement::Image { .. } => None,
         })
         .collect();
     (strokes, svg.paper)

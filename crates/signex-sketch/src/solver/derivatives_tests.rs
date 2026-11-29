@@ -225,6 +225,7 @@ fn with_constraints(mut sketch: SketchData, kinds: Vec<ConstraintKind>) -> Sketc
         .map(|kind| Constraint {
             id: ConstraintId::new(),
             kind,
+            suppressed: false,
         })
         .collect();
     sketch

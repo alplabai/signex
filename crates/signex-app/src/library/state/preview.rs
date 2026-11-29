@@ -142,14 +142,16 @@ pub struct PinMapInlineState {
     pub override_buf: String,
 }
 
-/// Component Preview tab state — one per open row.
+/// Component Preview tab state — one open row held whole, while it is
+/// opened or reloaded; open rows live as two halves in
+/// `LibraryState::row_drafts` and `LibraryState::editors` (`row_editor.rs`).
 ///
 /// Per `v0.9-refactor-2-plan.md` §11: a row is the unit of storage
 /// (DBLib model). The preview surface is read-only for Symbol/Footprint;
 /// the form-shaped tabs (Parameters / Supply / Datasheet / Simulation)
 /// edit `row` in-place and persist via `adapter.update_row(table, row, msg)`.
-/// Its identity (library, table, row id) is the `EditorAddress` it is
-/// keyed by in `LibraryState::editors`, never a copy held here.
+/// Its identity (library, table, row id) is the `EditorAddress` its halves
+/// are keyed by in those maps, never a copy held here.
 #[derive(Debug)]
 pub struct ComponentPreviewState {
     /// The core-bound half: row, history, dirty and save bookkeeping.
@@ -199,6 +201,10 @@ pub struct RowEditorView {
     /// the slot's unit and sign rules.
     pub params_slot: HashMap<String, signex_library::ParamSlot>,
 
+    /// The measurement row whose unit menu is open, by parameter name
+    /// (mockup row 139). One at a time.
+    pub params_unit_menu: Option<String>,
+
     /// Why a measurement's pending edit was refused, by parameter name.
     /// Shown next to the field; Save is blocked while one is pending.
     pub params_error: HashMap<String, String>,
@@ -232,7 +238,7 @@ pub struct RowEditorView {
 
 impl RowEditorView {
     /// The view of a freshly-opened row: nothing resolved, nothing typed.
-    fn new() -> Self {
+    pub(super) fn new() -> Self {
         Self {
             symbol: None,
             footprint: None,
@@ -242,6 +248,7 @@ impl RowEditorView {
             params_edit_buf: HashMap::new(),
             params_prefix: HashMap::new(),
             params_slot: HashMap::new(),
+            params_unit_menu: None,
             params_error: HashMap::new(),
             params_note: HashMap::new(),
             new_param_name: String::new(),
@@ -277,38 +284,9 @@ impl ComponentPreviewState {
         }
     }
 
-    /// The prefix the picker beside a measurement's number shows: the one
-    /// picked, else the one the stored value displays with, else none.
-    pub fn measurement_prefix(&self, name: &str) -> signex_types::quantity::SiPrefix {
-        self.gui
-            .params_prefix
-            .get(name)
-            .copied()
-            .or_else(|| {
-                self.draft
-                    .row
-                    .parameters
-                    .get(name)
-                    .and_then(|v| v.measurement_parts())
-                    .map(|p| p.prefix)
-            })
-            .unwrap_or(signex_types::quantity::SiPrefix::One)
-    }
-
-    /// The first parameter (by name) whose pending edit does not parse, with
-    /// why. Save stays disabled while there is one.
-    pub fn first_unparsed_field(&self) -> Option<(&str, &str)> {
-        self.gui
-            .params_error
-            .iter()
-            .min_by(|a, b| a.0.cmp(b.0))
-            .map(|(name, why)| (name.as_str(), why.as_str()))
-    }
-
-    /// Unsaved work: the dirty flag, or a half-typed numeric value still in
-    /// an edit buffer (those do not set `dirty` until they parse).
+    /// [`RowEditor::has_unsaved_edits`] on a row held whole.
     pub fn has_unsaved_edits(&self) -> bool {
-        self.draft.dirty || !self.gui.params_edit_buf.is_empty()
+        self.editor().has_unsaved_edits()
     }
 }
 

@@ -52,6 +52,7 @@ pub(super) fn app_on_a_linear(path: &Path) -> (Signex, ArrayId) {
             }),
         },
         numbering: NumberingScheme::default(),
+        suppressed_pads: Default::default(),
     };
     let array_id = array.id;
     sketch.arrays.push(array);

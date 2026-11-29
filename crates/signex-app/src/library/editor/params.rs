@@ -15,7 +15,9 @@
 //!
 //! Numeric / measurement edits go through a per-row `String` buffer on
 //! the editor's `params_edit_buf`, following the
-//! `reference_erasable_numeric_input` pattern.
+//! `reference_erasable_numeric_input` pattern. A measurement row is the
+//! Edit Component dialog's joined slot (number and unit menu) laid across
+//! the Value and Unit columns.
 
 use std::collections::BTreeSet;
 
@@ -30,8 +32,7 @@ use signex_widgets::theme_ext;
 use signex_widgets::{raw, text, text_input};
 
 use super::super::messages::{EditorMsg, LibraryMessage, ParamKindMsg};
-use super::super::state::{ComponentPreviewState, EditorAddress, LibraryState};
-use super::super::unit_picker::{unit_of_token, unit_picker};
+use super::super::state::{EditorAddress, LibraryState, RowEditor};
 use super::kit::{self, SP, TS};
 
 const COLUMNS: [kit::TableColumn; 6] = [
@@ -157,7 +158,7 @@ fn can_add(new_name: &str) -> bool {
 /// `LibraryState.open_libraries` for the matching `library_path`, then
 /// asking the registry for the entry under `(library_id, class)`.
 fn resolve_template<'a>(
-    state: &ComponentPreviewState,
+    state: RowEditor<'_>,
     library_state: &'a LibraryState,
     library_path: &std::path::Path,
 ) -> Option<&'a ParameterTemplate> {
@@ -195,7 +196,7 @@ fn violation_text(v: &TemplateViolation) -> Option<(&str, String)> {
 
 /// Per slot name, what is wrong with the row's current value for it.
 fn slot_problems(
-    state: &ComponentPreviewState,
+    state: RowEditor<'_>,
     library_state: &LibraryState,
     library_path: &std::path::Path,
 ) -> std::collections::BTreeMap<String, String> {
@@ -216,7 +217,7 @@ fn slot_problems(
 }
 
 pub fn view<'a>(
-    state: &'a ComponentPreviewState,
+    state: RowEditor<'a>,
     library_state: &'a LibraryState,
     tokens: &'a ThemeTokens,
     i18n: &I18n,
@@ -249,6 +250,7 @@ pub fn view<'a>(
             index,
             problems.get(spec.name),
             tokens,
+            i18n,
             &address,
         ));
     }
@@ -274,11 +276,12 @@ pub fn view<'a>(
 
 /// Layout one grid row: scope, name, value editor, unit, status, remove.
 fn param_row<'a>(
-    state: &'a ComponentPreviewState,
+    state: RowEditor<'a>,
     spec: &RowSpec<'a>,
     index: usize,
     problem: Option<&String>,
     tokens: &'a ThemeTokens,
+    i18n: &I18n,
     address: &EditorAddress,
 ) -> Element<'a, LibraryMessage> {
     let muted = theme_ext::text_secondary(tokens);
@@ -306,8 +309,7 @@ fn param_row<'a>(
         .color(text_c)
         .boxed();
 
-    let editor = slot_input(state, name, kind, unit.clone(), spec.slot, tokens, address);
-    let unit_cell = unit_cell(spec.scope, kind, unit, name, tokens, address);
+    let editor = slot_input(state, name, kind, unit, spec.slot, tokens, i18n, address);
 
     let status_cell: Element<'a, LibraryMessage> =
         match status_note(spec.scope, value.is_some(), problem) {
@@ -338,19 +340,17 @@ fn param_row<'a>(
     };
 
     let [scope_w, name_w, value_w, unit_w, status_w, action_w] = COLUMNS.map(|(_, w)| w);
-    let row = kit::table_row(
-        vec![
-            (scope_cell, scope_w),
-            (name_cell, name_w),
-            (editor, value_w),
-            (unit_cell, unit_w),
-            (status_cell, status_w),
-            (action_cell, action_w),
-        ],
-        index,
-        None,
-        tokens,
-    );
+    let mut cells = vec![(scope_cell, scope_w), (name_cell, name_w)];
+    // A measurement's slot holds its unit, so it lays across the Value and
+    // Unit columns, as in the Edit Component dialog (#2573).
+    if kind == ParamKind::Measurement {
+        cells.push((editor, spanned(value_w, unit_w)));
+    } else {
+        cells.push((editor, value_w));
+        cells.push((text(raw("")).size(TS.body).boxed(), unit_w));
+    }
+    cells.extend([(status_cell, status_w), (action_cell, action_w)]);
+    let row = kit::table_row(cells, index, None, tokens);
     // A row with a problem sits on an `err_soft` wash.
     if problem.is_none() {
         return row;
@@ -374,55 +374,25 @@ fn custom_kind_and_unit(v: &ParamValue) -> (ParamKind, Option<String>) {
     }
 }
 
-/// Unit column. A template slot fixes its unit, shown as text. No slot
-/// fixes the unit of a custom row, so it is picked, never typed; a unit
-/// string the build does not know stays a read-only label.
-fn unit_cell<'a>(
-    scope: Scope,
-    kind: ParamKind,
-    unit: Option<String>,
-    name: &str,
-    tokens: &'a ThemeTokens,
-    address: &EditorAddress,
-) -> Element<'a, LibraryMessage> {
-    let muted = theme_ext::text_secondary(tokens);
-    let (Some(u), ParamKind::Measurement) = (unit, kind) else {
-        return text(raw("")).size(TS.body).boxed();
-    };
-    if scope != Scope::Custom {
-        return text(raw(u)).size(TS.body).color(muted).boxed();
-    }
-    match unit_of_token(&u) {
-        Ok(selected) => {
-            let address = address.clone();
-            let name = name.to_string();
-            let allow_none = selected.is_none();
-            unit_picker(selected, allow_none, move |unit| {
-                editor_event(
-                    &address,
-                    EditorMsg::ParamUnitPicked {
-                        name: name.clone(),
-                        unit,
-                    },
-                )
-            })
-        }
-        Err(raw) => text(signex_widgets::raw(raw.to_string()))
-            .size(TS.body)
-            .color(muted)
-            .boxed(),
+/// One cell across two columns: the two width shares together.
+fn spanned(first: Length, second: Length) -> Length {
+    match (first, second) {
+        (Length::FillPortion(a), Length::FillPortion(b)) => Length::FillPortion(a + b),
+        _ => first,
     }
 }
 
 /// Build the kind-appropriate editor widget for one parameter cell.
 /// `slot` is the class-template slot behind it, if any.
+#[allow(clippy::too_many_arguments)]
 fn slot_input<'a>(
-    state: &'a ComponentPreviewState,
+    state: RowEditor<'a>,
     name: &str,
     kind: ParamKind,
     unit: Option<String>,
     slot: Option<&ParamSlot>,
     tokens: &'a ThemeTokens,
+    i18n: &I18n,
     address: &EditorAddress,
 ) -> Element<'a, LibraryMessage> {
     match kind {
@@ -430,7 +400,7 @@ fn slot_input<'a>(
         ParamKind::Number => number_cell(state, name, address),
         ParamKind::Bool => bool_cell(state, name, address),
         ParamKind::Measurement => {
-            super::measurement_cell::view(state, name, unit, slot, tokens, address)
+            super::measurement_cell::view(state, name, unit, slot, tokens, i18n, address)
         }
     }
 }
@@ -446,7 +416,7 @@ pub(super) fn editor_event(address: &EditorAddress, msg: EditorMsg) -> LibraryMe
 }
 
 fn text_cell<'a>(
-    state: &'a ComponentPreviewState,
+    state: RowEditor<'a>,
     name: &str,
     address: &EditorAddress,
 ) -> Element<'a, LibraryMessage> {
@@ -475,7 +445,7 @@ fn text_cell<'a>(
 }
 
 fn number_cell<'a>(
-    state: &'a ComponentPreviewState,
+    state: RowEditor<'a>,
     name: &str,
     address: &EditorAddress,
 ) -> Element<'a, LibraryMessage> {
@@ -513,7 +483,7 @@ fn number_cell<'a>(
 }
 
 fn bool_cell<'a>(
-    state: &'a ComponentPreviewState,
+    state: RowEditor<'a>,
     name: &str,
     address: &EditorAddress,
 ) -> Element<'a, LibraryMessage> {
@@ -549,7 +519,7 @@ fn display_param(v: &ParamValue) -> String {
 /// add a parameter named by `ComponentPreviewState::new_param_name` and
 /// stay disabled while the name is blank.
 fn add_custom_card<'a>(
-    state: &'a ComponentPreviewState,
+    state: RowEditor<'a>,
     tokens: &'a ThemeTokens,
     i18n: &I18n,
     address: &EditorAddress,

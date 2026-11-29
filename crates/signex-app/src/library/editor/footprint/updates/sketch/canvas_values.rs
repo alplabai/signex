@@ -50,10 +50,11 @@ pub(in crate::library::editor::footprint::updates) fn apply(
             let ids = constrained_entities(editor, id);
             select_entities(editor, ids)
         }
-        SketchCanvasMsg::ConflictsShown(_) => {
-            let ids = conflict_entities(editor);
-            select_entities(editor, ids)
-        }
+        SketchCanvasMsg::ConflictsShown(_) => show_conflicts(editor),
+        SketchCanvasMsg::SuppressionChanged {
+            constraint,
+            suppressed,
+        } => super::suppress::set(editor, constraint, suppressed),
         SketchCanvasMsg::ConstraintDeleted(id) => delete_constraint(editor, id),
         SketchCanvasMsg::ParameterRequested(id) => request_parameter(editor, id),
         SketchCanvasMsg::PatternSelected(array) => select_pattern(editor, array),
@@ -259,6 +260,32 @@ fn conflict_entities(editor: &FootprintDocument) -> Vec<SketchEntityId> {
     ids
 }
 
+/// Room left around what Show conflicts frames, in mm, so a lone point is
+/// not zoomed to the limit.
+const FRAME_MARGIN_MM: f64 = 1.0;
+
+/// Show conflicts (mockup row 188, #3015): select the entities of every
+/// constraint in the conflict and frame them. Nothing in conflict, nothing
+/// happens (the menu row is greyed then).
+fn show_conflicts(editor: &mut FootprintDocument) {
+    let ids = conflict_entities(editor);
+    if ids.is_empty() {
+        editor.state.sketch_overlay.menu = None;
+        return;
+    }
+    let frame = sketch(editor)
+        .and_then(|s| s.extent_mm(&ids))
+        .map(|(x0, y0, x1, y1)| {
+            let m = FRAME_MARGIN_MM;
+            (x0 - m, y0 - m, x1 + m, y1 + m)
+        });
+    select_entities(editor, ids);
+    if let Some(frame) = frame {
+        editor.state.sketch_overlay.frame_mm = Some(frame);
+        editor.state.fit_pending = true;
+    }
+}
+
 fn select_entities(editor: &mut FootprintDocument, ids: Vec<SketchEntityId>) {
     editor.state.sketch_overlay.menu = None;
     super::ui::apply(editor, FootprintEditorMsg::SketchSelectMany(ids));
@@ -394,6 +421,7 @@ mod tests {
                 p2,
                 target: DimTarget::Literal(5.0),
             },
+            suppressed: false,
         }
     }
 
@@ -418,6 +446,7 @@ mod tests {
                 Constraint {
                     id: ConstraintId::new(),
                     kind: ConstraintKind::Fixed { point: p1 },
+                    suppressed: false,
                 },
                 distance(first, p1, p2),
                 distance(second, p1, p2),
@@ -434,6 +463,7 @@ mod tests {
                         depopulation: None,
                     },
                     numbering: NumberingScheme::default(),
+                    suppressed_pads: Default::default(),
                 },
                 Array {
                     id: linear,
@@ -445,6 +475,7 @@ mod tests {
                         depopulation: None,
                     },
                     numbering: NumberingScheme::default(),
+                    suppressed_pads: Default::default(),
                 },
             ],
             ..SketchData::default()
@@ -597,6 +628,48 @@ mod tests {
             "a rejected edit records no step"
         );
         assert!(!editor.is_dirty());
+    }
+
+    /// #3015: Show conflicts selects the entities of the conflict and
+    /// frames them; with nothing in conflict it selects and frames nothing.
+    #[test]
+    fn show_conflicts_selects_and_frames_the_conflict() {
+        let Fixture {
+            mut editor, second, ..
+        } = fixture();
+        send(&mut editor, SketchCanvasMsg::ConflictsShown(second));
+        assert!(editor.state.selected_sketch.is_none(), "no conflict yet");
+        assert_eq!(editor.state.sketch_overlay.frame_mm, None);
+
+        send(
+            &mut editor,
+            SketchCanvasMsg::ValueEditOpened(ValueTarget::Constraint(second)),
+        );
+        type_text(&mut editor, "9");
+        send(&mut editor, SketchCanvasMsg::ValueCommitted);
+        assert!(!editor.state.conflict.is_empty(), "the 9 mm clashed");
+        editor.state.fit_pending = false;
+
+        send(&mut editor, SketchCanvasMsg::ConflictsShown(second));
+        let mut selected: Vec<SketchEntityId> = editor
+            .state
+            .selected_sketch
+            .into_iter()
+            .chain(editor.state.selected_sketch_secondary)
+            .chain(editor.state.selected_sketch_extra.iter().copied())
+            .collect();
+        selected.sort_by_key(|id| id.0);
+        let mut both = constrained_entities(&editor, second);
+        both.sort_by_key(|id| id.0);
+        assert_eq!(selected, both, "the two points of the clash");
+        assert!(editor.state.fit_pending, "a fit is asked for");
+        let m = FRAME_MARGIN_MM;
+        assert_eq!(
+            editor.state.sketch_overlay.frame_mm,
+            Some((-m, -m, 5.0 + m, m)),
+            "framed on the two points"
+        );
+        assert!(editor.state.sketch_overlay.menu.is_none());
     }
 
     #[test]

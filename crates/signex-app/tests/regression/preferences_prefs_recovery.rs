@@ -19,7 +19,7 @@
 //! against an unconditional `prefs_load_error = None`, which would delete
 //! the whole feature and leave the suite green.
 //!
-//! That is safe for two reasons, and both were checked rather than
+//! That is safe for three reasons, all checked rather than
 //! assumed:
 //!
 //! 1. Every test in this module takes [`serial`] first, so no two of them
@@ -30,7 +30,12 @@
 //!    (`tests/regression/prefs.rs`), no test drives `PrefMsg::Save`, and
 //!    no test asserts on the shared prefs bytes. A reader that hits the
 //!    seeded broken file falls back to exactly the defaults it already
-//!    gets from the absent file, so no assertion anywhere changes.
+//!    gets from the absent file, so no assertion anywhere changes. The
+//!    exception is the stock-copy restart tests, which read their pref
+//!    back and so hold [`serial`] too (#2493).
+//! 3. Seeds and restores go through `replace_prefs_file_for_test`, under
+//!    the app's own prefs lock, so a test outside [`serial`] that writes a
+//!    setting at that moment cannot put its older copy back over them.
 
 use std::sync::Mutex;
 
@@ -88,14 +93,10 @@ impl PrefsPathGuard {
         }
     }
 
-    /// Put malformed JSON at the shared prefs path. `create_dir_all`
-    /// first: on a fresh test config root the `signex` directory only
-    /// comes into being when a writer creates it.
+    /// Put malformed JSON at the shared prefs path, under the app's prefs
+    /// lock: a test outside [`serial`] may be writing the file just then.
     fn seed_broken(&self) {
-        if let Some(parent) = self.path.parent() {
-            std::fs::create_dir_all(parent).expect("create the shared config directory");
-        }
-        std::fs::write(&self.path, br#"{"theme": "signex""#)
+        signex_app::fonts::replace_prefs_file_for_test(Some(br#"{"theme": "signex""#))
             .expect("seed a malformed shared prefs file");
     }
 }
@@ -116,7 +117,10 @@ fn restore(path: &std::path::Path, before: Option<&Vec<u8>>) -> std::io::Result<
 impl Drop for PrefsPathGuard {
     fn drop(&mut self) {
         let mut failures: Vec<String> = Vec::new();
-        if let Err(error) = restore(&self.path, self.before.as_ref()) {
+        // Under the app's prefs lock, as a test outside `serial` may be
+        // writing the file at this moment.
+        let restored = signex_app::fonts::replace_prefs_file_for_test(self.before.as_deref());
+        if let Err(error) = restored {
             failures.push(format!(
                 "could not restore the shared prefs file at {}: {error}",
                 self.path.display()

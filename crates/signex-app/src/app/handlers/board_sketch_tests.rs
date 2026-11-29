@@ -39,7 +39,7 @@ pub(super) fn send(app: &mut Signex, message: Message) {
 }
 
 /// A two-layer board with a 40 x 25 mm outline, open and in sketch mode.
-fn sketching() -> (Signex, tempfile::TempDir) {
+pub(super) fn sketching() -> (Signex, tempfile::TempDir) {
     sketching_with(|_| {})
 }
 
@@ -254,6 +254,7 @@ fn the_status_cursor_reads_from_the_board_origin_with_y_up() {
                 x_mm: 15.0,
                 y_mm: 10.0,
                 px_per_mm: 30.0,
+                offset_px: [0.0, 0.0],
             }),
         }),
     );

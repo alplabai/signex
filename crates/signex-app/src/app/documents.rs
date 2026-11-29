@@ -18,7 +18,7 @@ pub struct ComponentEditorTab {
 // for the existing `engines` HashMap and dirty-paths machinery;
 // `ComponentEditor` carries its own `(library_path, table, row_id)`
 // payload that the dispatcher uses to look the editor state up out
-// of `LibraryState.editors`. The synthetic `TabInfo.path` for
+// of `LibraryState.row_drafts` and `editors`. The synthetic `TabInfo.path` for
 // ComponentEditor tabs is `<library_path>/<table>.tsv#<row_id>`
 // (table-fragment notation, see
 // `LibraryState::component_tab_path`) so undock / "is this tab
@@ -78,6 +78,13 @@ pub enum TabKind {
     /// is the `.snxsym` path, which Save writes; it sits after the symbol's
     /// own tab (`app/pin_table_tab`).
     PinTable,
+    /// An Export Job (`.snxout`, mockup row 114), main window only. Its
+    /// draft lives in [`crate::app::DocumentState::output_jobs`] keyed by
+    /// `TabInfo.path`, which Save writes (`app/output_job`).
+    OutputJob,
+    /// The project's Design Checklist as a page tab (mockup row 206);
+    /// `TabInfo.path` is the `.snxprj` path, which Save writes.
+    DesignChecklist(super::state::ProjectId),
     /// A `.snxblk` block diagram (mockup row 171). State lives in
     /// [`crate::app::DocumentState::block_diagrams`] keyed by this path,
     /// which `TabInfo.path` also holds; drawn in the main window only.
@@ -99,6 +106,11 @@ impl TabKind {
     /// save or restore from History.
     pub fn is_gerber_viewer(&self) -> bool {
         matches!(self, TabKind::GerberViewer)
+    }
+
+    /// An Export Job tab: never undocked, not restored from History.
+    pub fn is_output_job(&self) -> bool {
+        matches!(self, TabKind::OutputJob)
     }
 
     pub fn is_component_editor(&self) -> bool {
@@ -185,6 +197,14 @@ impl TabKind {
         }
     }
 
+    /// `Some(id)` if this tab is a project's Design Checklist tab.
+    pub fn as_design_checklist(&self) -> Option<super::state::ProjectId> {
+        match self {
+            TabKind::DesignChecklist(id) => Some(*id),
+            _ => None,
+        }
+    }
+
     /// A symbol's Pin table tab.
     pub fn is_pin_table(&self) -> bool {
         matches!(self, TabKind::PinTable)
@@ -207,8 +227,8 @@ impl TabKind {
     }
 
     /// A page tab, not a drawing: the Project, Rules, Layer Stack, Pin
-    /// table, Variant Manager and Design Notebook tabs. None is undocked or
-    /// restored from History.
+    /// table, Variant Manager, Design Checklist and Design Notebook tabs.
+    /// None is undocked or restored from History.
     pub fn is_project_page(&self) -> bool {
         // Mockup rows 178 and 107: the Polygon Manager and Length Matching
         // are pages of their board.
@@ -222,6 +242,7 @@ impl TabKind {
                 | TabKind::LayerStack
                 | TabKind::PinTable
                 | TabKind::VariantManager(_)
+                | TabKind::DesignChecklist(_)
                 | TabKind::Notebook(_)
         )
     }
@@ -243,7 +264,7 @@ pub struct TabInfo {
     /// What kind of document this tab is hosting. Schematic / PCB
     /// tabs continue to use `path` for engine + dirty-paths bookkeeping;
     /// ComponentEditor tabs carry the `(library_path, table, row_id)`
-    /// triple that resolves into `LibraryState.editors`.
+    /// triple that resolves into `LibraryState.row_drafts` and `editors`.
     pub kind: TabKind,
 }
 
@@ -310,8 +331,9 @@ pub enum SymbolViewRequest {
 
 /// An open `.snxsym` editor, split as ADR-0006 asks before slice 4a: the
 /// core-bound [`SymbolDraft`] and the GUI [`SymbolEditorView`]. Undo and
-/// redo run here, not on the draft, because a step also clears the
-/// selection and, on a symbol switch, resets the camera.
+/// redo run here, not on the draft, because a step also restores the
+/// selection from the view's own record and, on a symbol switch, resets
+/// the camera.
 #[derive(Debug)]
 pub struct SymbolDocument {
     pub path: PathBuf,
@@ -320,11 +342,15 @@ pub struct SymbolDocument {
 }
 
 /// The GUI half of a symbol editor: canvas, camera, tool, selection and
-/// the transient pickers and menus. Never serialized, never in an undo step.
+/// the transient pickers and menus. Never serialized, never in the draft's
+/// undo steps.
 #[derive(Debug)]
 pub struct SymbolEditorView {
     pub tool: crate::library::editor::symbol::canvas::SymbolTool,
     pub selected: Option<crate::library::editor::symbol::state::SymbolSelection>,
+    /// The selection current when each draft undo / redo step was recorded,
+    /// which Undo and Redo bring back (#3207).
+    pub selection_history: crate::library::editor::symbol::SymbolSelectionHistory,
     pub canvas_cache: iced::widget::canvas::Cache,
     /// Pan/zoom camera state — mirrors the schematic canvas so the
     /// user's viewport survives across tool / selection changes
@@ -409,6 +435,9 @@ pub struct SymbolEditorView {
     /// `FootprintEditorState`'s `context_menu` field 1:1 in structure —
     /// see `crate::library::editor::symbol::state::SymbolContextMenuState`.
     pub context_menu: Option<crate::library::editor::symbol::state::SymbolContextMenuState>,
+    /// The open Move Selection By dialog (#2602), if any; the footprint
+    /// editor's `move_by_modal`.
+    pub move_by: Option<crate::library::editor::move_by::MoveByModal>,
     /// Pin text the last edit was refused for (#3129); the Properties panel
     /// shows why under the pin's fields until the next edit.
     pub pin_text_refusal: Option<signex_library::UnstorablePinText>,
@@ -500,6 +529,7 @@ impl SymbolEditorView {
         Self {
             tool: crate::library::editor::symbol::canvas::SymbolTool::Select,
             selected: None,
+            selection_history: Default::default(),
             canvas_cache: iced::widget::canvas::Cache::default(),
             camera: crate::canvas::Camera::default(),
             zoom_step: default_zoom_step(),
@@ -520,6 +550,7 @@ impl SymbolEditorView {
             tool_epoch: 0,
             status_message: None,
             context_menu: None,
+            move_by: None,
             pin_text_refusal: None,
             read_only_refused: false,
         }
@@ -710,6 +741,7 @@ impl FootprintDocument {
             crate::library::editor::footprint::state::FootprintEditorState::from_footprint(
                 &file.footprints[active_idx],
             );
+        state.use_stored_grids(&file.grids);
         // The sketch is solved for display off the UI thread (#2468):
         // `finish_update` starts it.
         if file.footprints[active_idx].sketch.is_some() {
@@ -939,6 +971,8 @@ impl FootprintDocument {
     fn restore(&mut self, snap: FootprintHistorySnapshot) {
         // Refused field text belongs to the state that is gone.
         self.state.numeric_buffers.clear();
+        // The snapshot does not keep it, and its indices may point elsewhere.
+        self.state.selected_layer_graphics.clear();
         // The file's id is the live one, not the snapshot's (#2172).
         let live_id = self.file.file_uuid;
         let live_models = std::mem::take(&mut self.file.models);
@@ -965,6 +999,7 @@ impl FootprintDocument {
         // Bakes shift hand-entry indices and the snapshot keeps no silk
         // selection, so a stale index would point at another entry.
         self.state.clear_silk_selection();
+        self.state.use_stored_grids(&self.file.grids);
         self.canvas_cache.clear();
         // The sketch was just replaced: a drag solve still in flight ran on
         // the one that is gone. History holds only solved states: a drag's
@@ -1100,6 +1135,12 @@ pub enum Tool {
     HarnessEntry,
     /// One click on a wire places a Net Parameters flag there (#1489).
     NetParameters,
+    /// The centre, then a corner of its box (#1267).
+    Ellipse,
+    /// Five clicks: centre, X radius, Y radius, start, end (#1267).
+    EllipticalArc,
+    /// Two opposite corners, as the Rectangle (#1267).
+    RoundRectangle,
 }
 
 impl std::fmt::Display for Tool {
@@ -1135,6 +1176,9 @@ impl std::fmt::Display for Tool {
             Tool::HarnessConnector => write!(f, "Place Harness Connector"),
             Tool::HarnessEntry => write!(f, "Place Harness Entry"),
             Tool::NetParameters => write!(f, "Place Net Parameters"),
+            Tool::Ellipse => write!(f, "Draw Ellipse"),
+            Tool::EllipticalArc => write!(f, "Draw Elliptical Arc"),
+            Tool::RoundRectangle => write!(f, "Draw Round Rectangle"),
         }
     }
 }

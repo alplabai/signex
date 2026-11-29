@@ -7,7 +7,7 @@ use iced::{Alignment, Element, Length, Widget};
 use signex_i18n::{I18n, ids, t};
 use signex_library::templates::ColumnKey;
 use signex_library::{RangeOn, RangeOp};
-use signex_types::quantity::{SiPrefix, Unit};
+use signex_types::quantity::Unit;
 use signex_types::theme::ThemeTokens;
 use signex_widgets::dropdown_style::GraphiteDropdown as _;
 use signex_widgets::{PickListPlaceholder as _, button, text, text_input};
@@ -17,10 +17,12 @@ use super::columns::caption;
 use super::state::{ComponentsTable, TablePopover};
 use super::update::group_choices;
 use super::view::user_text;
+use crate::library::measurement_slot::{SlotNumber, measurement_slot, unit_label};
 use crate::library::messages::{
     ComponentsTableMsg, HeaderAction, LibraryMessage, RangeBound, RangeFilterMsg,
 };
 use crate::library::range_filter::{BoundDraft, FilterColumn, RangeFilterDraft};
+use crate::library::unit_menu::{UnitMenu, filter_prefix_menu};
 use crate::styles::ti;
 use crate::styles::tokens::resolve;
 
@@ -427,8 +429,9 @@ fn filter_popover<'a>(
                 .map_or_else(|| key.clone(), |c| c.label.clone());
             let min_to_max = table.cache.is_range(key);
             let excluded = table.cache.excluded.get(key).copied().unwrap_or(0);
+            let open_menu = f.range.open_prefix_menu(key);
             col = col.push(range_row(
-                key, label, draft, min_to_max, excluded, tokens, i18n,
+                key, label, draft, open_menu, min_to_max, excluded, tokens, i18n,
             ));
         }
     }
@@ -484,24 +487,16 @@ impl std::fmt::Display for TargetChoice {
     }
 }
 
-/// A bound's prefix: Any prefix (`None`) or one the unit takes.
-#[derive(Debug, Clone, PartialEq)]
-struct PrefixChoice {
-    prefix: Option<SiPrefix>,
-    label: String,
-}
-
-impl std::fmt::Display for PrefixChoice {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(&self.label)
-    }
-}
+/// Width of one bound's slot (the number and its prefix segment, wide
+/// enough for "Any prefix"), in em of the row text size.
+const BOUND_WIDTH_EM: f32 = 16.5;
 
 #[allow(clippy::too_many_arguments)]
 fn range_row<'a>(
     key: &str,
     label: String,
     draft: &'a RangeFilterDraft,
+    open_menu: Option<RangeBound>,
     min_to_max: bool,
     excluded: usize,
     tokens: &ThemeTokens,
@@ -568,9 +563,10 @@ fn range_row<'a>(
             .style(crate::panels::form_look::ghost_button)
             .boxed(),
     );
-    let mut bounds = row![bound(key, false, &draft.low, &draft.unit, tokens, i18n)]
-        .spacing(SP.s)
-        .align_y(Alignment::Center);
+    let low_open = open_menu == Some(RangeBound::Low);
+    let high_open = open_menu == Some(RangeBound::High);
+    let low = bound(key, false, &draft.low, &draft.unit, low_open, tokens, i18n);
+    let mut bounds = row![low].spacing(SP.s).align_y(Alignment::Center);
     if !covers && draft.op.is_between() {
         bounds = bounds
             .push(
@@ -579,7 +575,15 @@ fn range_row<'a>(
                     .color(muted)
                     .boxed(),
             )
-            .push(bound(key, true, &draft.high, &draft.unit, tokens, i18n));
+            .push(bound(
+                key,
+                true,
+                &draft.high,
+                &draft.unit,
+                high_open,
+                tokens,
+                i18n,
+            ));
     }
     let mut col = column![head, bounds].spacing(SP.xs);
     if let Some((words, error)) = range_status(draft, excluded, i18n) {
@@ -633,13 +637,15 @@ pub(super) fn range_status(
     (!bits.is_empty()).then(|| (bits.join(" "), false))
 }
 
-/// A number field with its prefix picker (Any prefix first), or the plain
-/// unit for a unit that takes no prefix.
+/// One bound: the editors' joined measurement slot (mockup row 139), the
+/// number with the unit menu's Prefix section (Any prefix first), or the
+/// plain unit for a unit that takes no prefix (#2573).
 fn bound<'a>(
     key: &str,
     high: bool,
     b: &'a BoundDraft,
     unit: &Unit,
+    is_menu_open: bool,
     tokens: &ThemeTokens,
     i18n: &I18n,
 ) -> Element<'a, LibraryMessage> {
@@ -649,59 +655,41 @@ fn bound<'a>(
         RangeBound::Low
     };
     let k = key.to_owned();
-    let number = text_input(
-        t!(i18n, ids::LIBRARY_RANGE_FILTER_NUMBER_PLACEHOLDER),
-        &b.text,
-    )
-    .on_input(move |text| {
-        range(RangeFilterMsg::NumberEdited {
-            key: k.clone(),
-            bound: which,
-            text,
-        })
-    })
-    .padding(SP.s)
-    .size(ROW_TEXT_SIZE)
-    .width(Length::Fixed(84.0));
-    let unit_part: Element<'a, LibraryMessage> = if unit.takes_prefix() {
-        let mut choices = vec![PrefixChoice {
-            prefix: None,
-            label: i18n.message_plain(ids::PANELS_COMPONENTS_ANY_PREFIX, &[]),
-        }];
-        choices.extend(
-            crate::library::prefix_picker::prefix_choices(unit)
-                .into_iter()
-                .map(|c| PrefixChoice {
-                    prefix: Some(c.prefix),
-                    label: c.to_string(),
-                }),
-        );
-        let current = if b.any_prefix {
-            choices.first().cloned()
-        } else {
-            let p = crate::library::prefix_picker::effective_prefix(unit, b.prefix);
-            choices.iter().find(|c| c.prefix == Some(p)).cloned()
-        };
-        let k = key.to_owned();
-        pick_list(current, choices, |c: &PrefixChoice| c.to_string())
-            .graphite()
-            .on_select(move |c: PrefixChoice| {
-                msg(ComponentsTableMsg::BoundPrefixPicked {
-                    key: k.clone(),
-                    high,
-                    prefix: c.prefix,
-                })
+    let number = SlotNumber {
+        value: b.text.clone(),
+        placeholder: t!(i18n, ids::LIBRARY_RANGE_FILTER_NUMBER_PLACEHOLDER),
+        on_input: Box::new(move |text| {
+            range(RangeFilterMsg::NumberEdited {
+                key: k.clone(),
+                bound: which,
+                text,
             })
-            .padding([3, 6])
-            .boxed()
-    } else {
-        text(signex_i18n::UserText::new(unit.glyph()))
-            .size(ROW_TEXT_SIZE)
-            .color(resolve(tokens).ink3)
-            .boxed()
+        }),
+        on_submit: None,
+        id: None,
+        is_refused: false,
     };
-    row![number, unit_part]
-        .spacing(SP.xs)
-        .align_y(Alignment::Center)
+    let menu = UnitMenu {
+        selected: Some(unit.clone()),
+        offers_no_unit: false,
+        is_open: is_menu_open,
+        on_open: range(RangeFilterMsg::PrefixMenuOpened {
+            key: key.to_owned(),
+            bound: which,
+        }),
+        on_dismiss: range(RangeFilterMsg::PrefixMenuDismissed),
+    };
+    let on_prefix = |prefix| {
+        msg(ComponentsTableMsg::BoundPrefixPicked {
+            key: key.to_owned(),
+            high,
+            prefix,
+        })
+    };
+    let shown = (!b.any_prefix).then_some(b.prefix);
+    let picker = filter_prefix_menu(menu, shown, on_prefix, tokens, i18n)
+        .unwrap_or_else(|| unit_label(unit.glyph(), tokens));
+    container(measurement_slot(number, Some(picker), tokens))
+        .width(ROW_TEXT_SIZE * BOUND_WIDTH_EM)
         .boxed()
 }

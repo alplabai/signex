@@ -12,7 +12,7 @@ use signex_sketch::geom::{Point2, point_in_polygon, signed_area};
 use signex_sketch::id::SketchEntityId;
 use signex_types::sketch::SketchHost;
 
-use super::{EditorMode, FootprintEditorState, SketchOverlay};
+use super::{EditorMode, FootprintEditorState, PadInstance, SketchOverlay};
 
 /// The pad an Edit in Sketch came from and the entity that drives it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -55,7 +55,38 @@ impl PadLinkOffer {
     }
 }
 
+/// The pad the selected sketch entity drives, for the Linked pad row in
+/// Properties (mockup row 192, item D6; Caner 2026-11-28, #3244).
+#[derive(Debug, Clone, PartialEq)]
+pub struct LinkedPad {
+    /// The entity whose pad Jump to pad shows.
+    pub entity: SketchEntityId,
+    pub pad_idx: usize,
+    pub number: String,
+    /// Where its pattern puts the pad; `None` for a pad no pattern places.
+    pub instance: Option<PadInstance>,
+}
+
 impl FootprintEditorState {
+    /// The Linked pad row's pad: the one the link offers, `None` when it
+    /// offers nothing.
+    pub fn linked_pad(&self, sketch: Option<&SketchData>) -> Option<LinkedPad> {
+        let offer = self.pad_link_offer()?;
+        let pad_idx = match offer {
+            PadLinkOffer::BackToPad { pad_idx, .. } => pad_idx,
+            PadLinkOffer::JumpToPad { entity } => self.pad_driven_by(entity)?,
+        };
+        let pad = self.pads.get(pad_idx)?;
+        Some(LinkedPad {
+            entity: offer.entity(),
+            pad_idx,
+            number: pad.number.clone(),
+            instance: self
+                .pad_sketch_source(sketch, pad_idx)
+                .and_then(|source| source.instance),
+        })
+    }
+
     /// The Edit in Sketch focus while it holds: in sketch mode, with its
     /// entity still the selection and still driving its pad. A mode change
     /// or a selection elsewhere ends it.
@@ -175,6 +206,13 @@ pub fn driving_profile(
         })
         .collect();
     let mut out = vec![entity];
+    // A profile pad is driven by the profile it traces, arcs included, not
+    // by whichever loop its centre point happens to lie inside (mockup row
+    // 219: an L-shaped pad's centroid can lie outside it).
+    let own_profile = profile_pad_edges(sketch, entity);
+    if let Some(edges) = &own_profile {
+        out.extend(edges.iter().copied());
+    }
     if let Some(corners) = corners {
         out.extend(
             lines
@@ -185,6 +223,9 @@ pub fn driving_profile(
     }
     let loops = closed_loops(&lines);
     let own_loop = loops.iter().find(|lp| lp.contains(&entity)).or_else(|| {
+        if own_profile.is_some() {
+            return None;
+        }
         let at = point_at(sketch, entity)?;
         loops
             .iter()
@@ -201,6 +242,23 @@ pub fn driving_profile(
     let mut seen = HashSet::new();
     out.retain(|id| seen.insert(*id));
     out
+}
+
+/// The edges of the closed profile pad `centre` traces, when it is a profile
+/// pad (mockup row 219).
+fn profile_pad_edges(sketch: &SketchData, centre: SketchEntityId) -> Option<Vec<SketchEntityId>> {
+    use signex_sketch::attr::{CustomPadShape, PadShape};
+    let attr = sketch
+        .entities
+        .iter()
+        .find(|e| e.id == centre)?
+        .pad
+        .as_ref()?;
+    let PadShape::Custom(CustomPadShape::SketchProfile { source }) = &attr.shape else {
+        return None;
+    };
+    let profile = signex_bake::closed_profiles::profile_of(sketch, *source.first()?)?;
+    Some(profile.edges)
 }
 
 fn point_at(sketch: &SketchData, id: SketchEntityId) -> Option<Point2> {

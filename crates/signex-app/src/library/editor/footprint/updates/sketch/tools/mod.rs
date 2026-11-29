@@ -28,6 +28,7 @@ mod pattern;
 mod slot_polygon;
 mod transform;
 
+use crate::library::editor::footprint::sketch_warning::{DimensionTool, ToolRefusal};
 use crate::library::editor::footprint::snap::SketchInference;
 use crate::library::messages::FootprintEditorMsg;
 use signex_sketch::entity::Entity;
@@ -209,29 +210,29 @@ fn parse_positive_mm(buffer: &str) -> Option<f64> {
 /// Report a dimension buffer that cannot be read as a positive length,
 /// and abort the gesture.
 ///
-/// GH #599 — the tool creates nothing here. `tool` names the gesture
-/// ("Offset", "Fillet") and `field` the dimension ("offset distance",
-/// "fillet radius") so both the Messages panel entry and the sketch
-/// inspector's warning list say which input was refused and why.
+/// GH #599 — the tool creates nothing here. `tool` names the gesture and
+/// so the dimension, so the sketch inspector's warning list says which
+/// input was refused and why.
 pub(super) fn reject_tool_dimension(
     editor: &mut crate::app::FootprintDocument,
-    tool: &'static str,
-    field: &'static str,
+    tool: DimensionTool,
     buffer: &str,
 ) {
     use crate::library::editor::footprint::state::ToolPending;
 
     tracing::error!(
         target: "signex::sketch_tools",
-        tool = tool,
-        field = field,
+        tool = ?tool,
         buffer = buffer,
         "sketch tool refused an unreadable dimension; no geometry was created"
     );
-    editor.state.solve_warnings.push(format!(
-        "{tool}: \"{buffer}\" is not a valid {field} in mm — nothing was created. \
-         Enter a positive number using \".\" as the decimal separator."
-    ));
+    editor.state.solve_warnings.push(
+        ToolRefusal::Dimension {
+            tool,
+            value: buffer.to_owned(),
+        }
+        .into(),
+    );
     editor.state.tool_pending = ToolPending::Idle;
     editor.canvas_cache.clear();
 }
@@ -724,6 +725,7 @@ fn resolve_click_point(
                     p1: new_id,
                     p2: target,
                 },
+                suppressed: false,
             };
             editor.with_parts(|state, primitive| {
                 apply_sketch_edit_with_warnings(

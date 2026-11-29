@@ -263,6 +263,29 @@ pub fn prefs_file_path() -> PathBuf {
     super::prefs_path()
 }
 
+/// Test hook (#2493): put `bytes` at the shared prefs path, or remove the
+/// file for `None`, under the lock every load -> mutate -> write takes, by
+/// atomic rename. A test that seeds or restores the whole file with a plain
+/// write could land inside another test's background write (which then
+/// writes the old content back over the seed) or be read half-written.
+#[cfg(feature = "test-prefs-redirect")]
+pub fn replace_prefs_file_for_test(bytes: Option<&[u8]>) -> std::io::Result<()> {
+    let path = prefs_file_path();
+    let _io = prefs_io_lock();
+    match bytes {
+        Some(bytes) => {
+            if let Some(parent) = path.parent() {
+                std::fs::create_dir_all(parent)?;
+            }
+            signex_types::atomic_io::atomic_write(&path, bytes)
+        }
+        None => match std::fs::remove_file(&path) {
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            other => other,
+        },
+    }
+}
+
 /// Is the `prefs.json` at `path` in a state a write can build on?
 ///
 /// Pure and read-only — no logging, no latch, no file creation. It is

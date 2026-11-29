@@ -179,7 +179,7 @@ with no board or no root sheet is refused with a notice.
 
 | Kind | From | Update PCB does | Update schematic does |
 |---|---|---|---|
-| Missing on board | Add footprints, Links | Add to board, Link footprint | not available yet |
+| Missing on board | Add footprints, Links | Add to board, Link to its part | not available yet |
 | Extra on board | Remove footprints | Remove from board | not available yet |
 | Net differences | Nets, Pad nets | Add, remove or rename a net; move, connect or disconnect a pin | not available yet |
 | Footprint mismatches | Change footprints (+ Back Annotate's footprint row) | Swap footprint | opens Assign Footprints with the part ticked (not a staged choice) |
@@ -189,6 +189,21 @@ An Update PCB row and the Back Annotate row that change the same field of
 the same footprint are one row with two possible directions. A side that is
 blocked keeps its reason, shown as the tooltip of its greyed choice, and is
 never chosen. The notes of both lists are listed under the rows.
+
+A row of a kind marked "not available yet" above has no Update schematic
+choice at all, only Update PCB and Skip, so the dialog shows no choice that
+can never be taken (#3240). Blank room of the missing segment's width keeps
+every row's Action caption at one x. The command-line answer still lists
+Update schematic under `blocked` for those rows, with its reason, and Export
+report keeps the "Update schematic blocked" line of a footprint row, so an
+agent or a reader sees why the direction is refused. A value row keeps the choice; when
+Back Annotate has no row for it (the footprint is not linked, or its part
+is gone or unread), its greyed choice says so and the notes say which.
+
+A Links row is a footprint on the board with the part's designator but no
+link to the part (or a link to another one). Its Board cell reads "not
+linked" in italic, as an absent side does, rather than the designator again,
+and the board jump still finds the footprint (mockup row 162, #3059).
 
 A pad that keeps its net and only gains its lock is not a difference, so
 the report leaves it out and its Apply does not set that lock. Update PCB

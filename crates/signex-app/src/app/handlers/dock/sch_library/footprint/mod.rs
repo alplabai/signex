@@ -10,6 +10,8 @@
 mod board;
 mod generated;
 mod grid;
+#[cfg(test)]
+mod grid_tests;
 mod library;
 mod pad;
 mod pad_input;

@@ -186,6 +186,9 @@ pub fn unavailable_text(why: &Unavailable) -> String {
             "taking this difference into the schematic is not built yet".into()
         }
         Unavailable::AssignFootprints => ASSIGN_FOOTPRINTS_REASON.into(),
+        Unavailable::NoSchematicChange => {
+            "Back Annotate has no change for this difference; the notes say why".into()
+        }
         Unavailable::Schematic(block) => back_block_text(block).into(),
     }
 }
@@ -206,6 +209,7 @@ fn value_answer(side: &Option<CompareValue>) -> Value {
             json!({ "value": value, "footprint": footprint })
         }
         Some(CompareValue::NoNet) => json!({ "no_net": true }),
+        Some(CompareValue::Unlinked) => json!({ "unlinked": true }),
     }
 }
 

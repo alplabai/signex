@@ -4,6 +4,7 @@
 //! constraint, and Ctrl places without inference, the Line's auto H / V
 //! included.
 
+use signex_app::library::editor::footprint::sketch_warning::{SketchWarning, ToolRefusal};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -300,10 +301,10 @@ fn a_polygon_with_five_sides_is_five_equal_lines_and_a_bad_count_refuses() {
     );
     let ed = editor(&app, &path);
     assert!(
-        ed.state
-            .solve_warnings
-            .iter()
-            .any(|w| w.contains("Polygon")),
+        ed.state.solve_warnings.iter().any(|w| matches!(
+            w,
+            SketchWarning::Tool(ToolRefusal::PolygonBadSides { .. } | ToolRefusal::PolygonNoSize)
+        )),
         "{:?}",
         ed.state.solve_warnings
     );

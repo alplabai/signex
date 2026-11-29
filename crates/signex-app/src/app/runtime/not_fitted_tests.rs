@@ -166,7 +166,10 @@ fn app_with_pane() -> (Signex, tempfile::TempDir, PathBuf) {
 }
 
 fn pane_not_fitted(app: &Signex, pane: &Path) -> HashSet<Uuid> {
-    app.interaction_state.tile_panes.schematic[pane]
+    app.interaction_state
+        .tile_panes
+        .schematic
+        .only(pane)
         .not_fitted
         .clone()
 }
@@ -196,8 +199,8 @@ fn a_pane_is_not_recomputed_while_nothing_its_parts_depend_on_moved() {
     app.refresh_window_not_fitted();
     assert_eq!(pane_not_fitted(&app, &pane), HashSet::from([U4]));
     // Emptied behind the refresh's back: only a recompute would refill it.
-    let slot = app.interaction_state.tile_panes.schematic.get_mut(&pane);
-    slot.expect("the pane").not_fitted.clear();
+    let slot = app.interaction_state.tile_panes.schematic.only_mut(&pane);
+    slot.not_fitted.clear();
     app.refresh_window_not_fitted();
     assert!(
         pane_not_fitted(&app, &pane).is_empty(),

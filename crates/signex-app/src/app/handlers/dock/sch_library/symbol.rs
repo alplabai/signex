@@ -245,6 +245,24 @@ impl Signex {
                 return false;
             };
             g.fill = color;
+            // A colour, or a clear back to the unset fill, ends a No fill.
+            g.unfilled = false;
+            true
+        })
+    }
+
+    /// Mark the graphic at `idx` No fill, or take the mark off (#2511). The
+    /// mark clears the colour: a shape is either filled or unfilled.
+    pub(super) fn sym_editor_set_graphic_no_fill(&mut self, idx: usize, no_fill: bool) -> bool {
+        self.sym_editor_record_edit(None, |editor| {
+            editor.gui.graphic_fill_picker = None;
+            let Some(g) = editor.primitive_mut().graphics.get_mut(idx) else {
+                return false;
+            };
+            g.unfilled = no_fill;
+            if no_fill {
+                g.fill = None;
+            }
             true
         })
     }

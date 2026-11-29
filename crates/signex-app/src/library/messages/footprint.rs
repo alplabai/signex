@@ -87,6 +87,17 @@ pub enum FootprintEditorMsg {
     /// v0.18.18 — delete the selected silk-front graphic.
     DeleteSilkF,
 
+    /// A click picked these `layer_graphics` entries (#3133); empty clears.
+    /// Replaces the pad and silk selection.
+    SelectLayerGraphics(Vec<usize>),
+
+    /// A box selection's result (#3133): the pads and the `layer_graphics`
+    /// entries it took, each list as `SelectPads` takes its own.
+    SelectBoxed {
+        pads: Vec<usize>,
+        layer_graphics: Vec<usize>,
+    },
+
     /// v0.18.14 — Selection Filter pill toggle from the unified
     /// active bar. Mirrors the panel-side
     /// `PanelMsg::FpEditorToggleSelectionFilter` but flows through
@@ -107,11 +118,14 @@ pub enum FootprintEditorMsg {
     /// Cursor moved over the canvas — drives the footer X/Y readout.
     /// `px_per_mm` is the canvas camera's scale at that moment: the camera
     /// lives in the widget, so this is how the model (and the status bar's
-    /// zoom readout) learns it (#1789).
+    /// zoom readout) learns it (#1789). `offset_px` is the camera's
+    /// offset, `screen = world · px_per_mm + offset_px`, which places the
+    /// floating pad link beside its pad (Caner 2026-11-28, #3244).
     CursorAt {
         x_mm: f64,
         y_mm: f64,
         px_per_mm: f32,
+        offset_px: [f32; 2],
     },
 
     /// The canvas fitted its camera on the first draw, so the scale changed
@@ -119,6 +133,7 @@ pub enum FootprintEditorMsg {
     /// from the model (#1808).
     ViewScaleChanged {
         px_per_mm: f32,
+        offset_px: [f32; 2],
     },
 
     /// Select / deselect a pad. `None` deselects everything.
@@ -219,6 +234,7 @@ pub enum FootprintEditorMsg {
     /// `px_per_mm` is the scale the fit settled on (the status bar reads it).
     FitConsumed {
         px_per_mm: f32,
+        offset_px: [f32; 2],
     },
 
     /// The zoom pill's `-` or `+` was clicked: zoom about the canvas centre
@@ -412,6 +428,24 @@ pub enum FootprintEditorMsg {
     /// selection. Reached by the Cancel button, the close ✕, the
     /// backdrop click, and Esc.
     AlignCancel,
+
+    /// #3013 — `footprint_move_pads`: move the pads at `pads` (indices
+    /// into `state.pads`) by (`dx`, `dy`) mm, one undo step. The edit
+    /// Move Selection By's Move makes on the selection.
+    PadsMoveRequested {
+        pads: Vec<usize>,
+        dx: f64,
+        dy: f64,
+    },
+
+    /// #3013 — `footprint_align_pads`: align the pads at `pads` on each
+    /// chosen axis, one undo step. The edit Align Selection's Align makes
+    /// on the selection.
+    PadsAlignRequested {
+        pads: Vec<usize>,
+        horizontal: Option<crate::library::editor::footprint::state::AlignOp>,
+        vertical: Option<crate::library::editor::footprint::state::AlignOp>,
+    },
 
     /// Active-bar Selection → Select All. Pads mode picks the first
     /// pad; Sketch mode picks the first sketch entity.
@@ -612,6 +646,15 @@ pub enum FootprintEditorMsg {
     /// mockup row 192, item D1 — the answer to "This pad / All pads" after an edit of a
     /// patterned pad.
     PadScopeAnswered(crate::library::editor::footprint::state::pad_scope::PadScope),
+    /// Mockup row 219 — the answer to "Replace outline / Keep outline" after
+    /// a shape pick on a custom pad: `true` replaces the outline.
+    CustomShapeChangeAnswered(bool),
+    /// Mockup row 219 — the Name field of a profile's Bake as: Pad row was
+    /// edited: the pad of the profile through `seed` takes `name`.
+    SketchProfilePadNameEdited {
+        seed: signex_sketch::id::SketchEntityId,
+        name: String,
+    },
     /// Convert to reference, Make driving and Delete mirror, from the
     /// constraint and pattern menus and the Properties conflict rows
     /// (mockup row 187, mockup row 188).
@@ -659,4 +702,11 @@ pub enum FootprintEditorMsg {
     /// OK on the Mirror card: mirror the objects about the line, one undo
     /// step on either host.
     SketchMirrorApplied(crate::library::editor::footprint::sketch_mode::mirror_card::MirrorRequest),
+    /// The footprint's STEP model (#3132): Attach STEP… on the Body 3D pane
+    /// and Tools ▸ Attach STEP Model…, the file pick and read, and Remove.
+    /// Answered by the host before the router.
+    StepModel(crate::library::editor::footprint::step_attach::StepModelMsg),
+    /// The Renumber Pads tool (mockup row 220): its start, settings, clicks,
+    /// Apply and finish. It records its own undo steps.
+    Renumber(crate::library::editor::footprint::RenumberMsg),
 }

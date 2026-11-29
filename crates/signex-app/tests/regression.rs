@@ -523,6 +523,8 @@ mod newer_minor_read_only;
 mod number_schematic_sheets;
 #[path = "regression/primitive_container_merge.rs"]
 mod primitive_container_merge;
+#[path = "regression/primitive_disk_conflict.rs"]
+mod primitive_disk_conflict;
 #[path = "regression/primitive_save_cascade.rs"]
 mod primitive_save_cascade;
 #[path = "regression/reload_and_switch_state.rs"]
@@ -573,6 +575,8 @@ mod library_place_footprint;
 mod library_place_symbol;
 #[path = "regression/library_place_ui.rs"]
 mod library_place_ui;
+#[path = "regression/library_place_value.rs"]
+mod library_place_value;
 #[path = "regression/library_stock_copy.rs"]
 mod library_stock_copy;
 #[path = "regression/library_stock_editable.rs"]

@@ -51,6 +51,12 @@ notice-disk-changed = { $name } changed on disk since it was opened or last save
 notice-disk-changed-save-as = writes this document to a new file and leaves the changed file as it is.
 notice-disk-changed-overwrite = replaces the file with this document.
 notice-disk-changed-reload = loads the file and discards the unsaved edits in this document.
+# A symbol or footprint save found that another program changed the same
+# primitive. $primitives is the primitive names, comma-separated; $name is
+# the file name.
+notice-disk-changed-primitive = { $primitives } in { $name } changed on disk since it was opened or last saved. Saving now would discard that change.
+# Overwrite on that card: the other primitives of the file keep what is on disk.
+notice-disk-changed-overwrite-primitive = replaces what this editor changed with its version and keeps the other changes in the file.
 # $name is the file name; $path is the full path the save writes to.
 notice-disk-missing = { $name } is missing on disk (deleted or moved). Re-create writes this document to { $path }.
 # $name is the file name; $folder is the folder that is gone.
@@ -263,6 +269,13 @@ notice-pdf-source-closed = PDF export refused: the source document { $path } is 
 notice-pdf-no-files = Cannot export PDF: no files selected in the Settings tab.
 # $error is the system's reason, in English.
 notice-netlist-export-failed = Netlist export failed: { $error }
+# $job is the .snxout file; $reason is why, in English. Nothing was written.
+notice-output-job-failed = Export Job { $job } wrote nothing: { $reason }
+# $job is the .snxout file, $profile the run profile, $count its outputs out of
+# date when the project closed (mockup row 114, Before closing the project: Ask).
+notice-output-job-out-of-date = Export Job { $job }: profile { $profile } has { $count } outputs out of date. Open the project and run it to bring them up to date.
+# $error is why, in English.
+notice-sheet-png-failed = PNG export failed: { $error }
 notice-preview-no-pages = Preview has no pages for the selected range. Check page range input.
 # $reason is why, in English.
 notice-preview-render-failed = The preview could not be rendered: { $reason }
@@ -318,6 +331,9 @@ notice-load-restore-engine-failed = [git] restore: { $file } was restored but it
 # chrome-copy-help
 # After the detail of a Save Failed card (mockup row 11): nothing was lost.
 notice-save-failed-edits-kept = Your edits are still open and unsaved.
+# The sentence of a Save Failed card whose write failed (mockup row 11).
+# $file is the file name; the path and the system's error are shown below it.
+notice-save-failed-file = { $file } could not be written.
 
 ## A project written by a newer version opens read-only (#2904)
 

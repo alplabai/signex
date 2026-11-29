@@ -14,6 +14,10 @@ const SP: crate::styles::Spacing = crate::styles::Spacing::DEFAULT;
 
 mod buttons;
 mod graphite;
+#[cfg(test)]
+mod keymap_page_tests;
+#[cfg(test)]
+mod preferences_text_tests;
 
 pub(in crate::app::view) use graphite::SearchSlot;
 
@@ -130,6 +134,7 @@ impl Signex {
             machine_rules_issue: self.machine_rules_issue(),
             default_profile: ui.default_rule_profile.as_deref(),
             distributor_settings: &self.library.settings,
+            notebook_cells: &ui.notebook_tabs.cells,
             panel_tokens: &self.document_view.panel_ctx.tokens,
             draft_component_classes: &ui.preferences_draft_component_classes,
             keymap_editor: &ui.preferences_keymap_editor,

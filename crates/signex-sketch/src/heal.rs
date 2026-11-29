@@ -364,6 +364,7 @@ mod tests {
         sketch.constraints.push(Constraint {
             id: coincident,
             kind: ConstraintKind::Coincident { p1: p[1], p2: p[2] },
+            suppressed: false,
         });
         sketch.constraints.push(Constraint {
             id: distance,
@@ -372,6 +373,7 @@ mod tests {
                 p2: p[3],
                 target: crate::constraint::DimTarget::Literal(10.0),
             },
+            suppressed: false,
         });
         let solve = solved(&sketch);
         let closed = close_gap(&mut sketch, &solve, p[1], p[2]).unwrap();
@@ -397,6 +399,7 @@ mod tests {
         sketch.constraints.push(Constraint {
             id: ConstraintId::new(),
             kind: ConstraintKind::Fixed { point: p[2] },
+            suppressed: false,
         });
         let solve = solved(&sketch);
         let closed = close_gap(&mut sketch, &solve, p[1], p[2]).unwrap();
