@@ -213,10 +213,7 @@ fn the_menu_closes_on_a_dismiss_or_a_pick() {
         assert_eq!(state.gui.params_unit_menu.as_deref(), Some("value"));
     };
     open(&mut state);
-    apply_inline_edit(
-        &mut state.editor_mut(),
-        EditorMsg::ParamUnitMenuDismissed,
-    );
+    apply_inline_edit(&mut state.editor_mut(), EditorMsg::ParamUnitMenuDismissed);
     assert_eq!(state.gui.params_unit_menu, None);
 
     open(&mut state);
