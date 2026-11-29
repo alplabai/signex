@@ -91,6 +91,7 @@ fn the_look_leaves_every_other_chrome_colour_alone() {
         selected_segment_shadow: neutral.selected_segment_shadow,
         selected: neutral.selected,
         selected_ink: neutral.selected_ink,
+        selected_ink_muted: neutral.selected_ink_muted,
         selected_hover: neutral.selected_hover,
         ..resolve(&tokens(ThemeId::GraphiteDark, SelectedSegmentLook::Accent))
     };
