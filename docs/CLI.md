@@ -3505,11 +3505,23 @@ is enforced before the app sees a command.
   commit of a pending library that asks for `enable_git`. Who made the change
   is not recorded in the commit (provenance is tracked in #2253).
 - **Capabilities.** Each catalog command needs exactly one group: `read`,
-  `edit`, `save`, `export`, `delete` or `library-write`. A run holds
+  `edit`, `save`, `export`, `delete`, `library-write` or `run-cells`. A run holds
   `read,edit`; `--allow` adds groups. A refused command names the one it needs. `edit` is any command
   the catalog marks `mutates_doc`; the writers and exporters are pinned by a
   test. `delete` has no command yet: it exists so the first file-removing
-  command cannot run unnamed.
+  command cannot run unnamed. `run-cells` is `run_notebook_cells`, which runs
+  the Design Notebook's Python cells (#2977): no run holds it unless it names
+  it. `notebook export-pdf` runs no cell unless the run also holds
+  `run-cells` (`--allow run-cells`), and then only cells the person allowed
+  for that project folder in Signex (for those cells, the helper `.py`
+  files under `notebook/` and the results Signex itself cached); otherwise
+  it prints the results Signex cached and says why
+  (`docs/NOTEBOOK_CELLS.md`, "Who can run cells"). Whoever passes `--allow
+  run-cells` is the person (Caner, 2026-11-28): the CLI is the person's own
+  program or one they set up to act for them with a shell, and passing the
+  flag is their say-so, as running any program is. Preferences ▸ Notebook ▸
+  Agents may run cells is the window's switch for agents without a shell
+  of their own, and the CLI does not read it.
 - **Honest results.** A command whose only effect was a window the headless
   driver dropped is `refused` ("needs a window"; the catalog already refuses
   the known ones, see `gui_only` below), and so is a dialog that could not be answered. Closing a
@@ -3521,9 +3533,12 @@ is enforced before the app sees a command.
   the user's own `keyboard_shortcuts.toml`, the file the app loads its
   keyboard profiles from, through `atomic_write`. They need the `save`
   capability, refuse a built-in profile and refuse a file that does not
-  load; nothing else in the run reads the user's config, and the agent
-  socket still refuses both (they name no document). See
-  `docs/KEYBOARD_SHORTCUTS.md`, "Key bindings from the CLI".
+  load; and the agent socket still refuses both (they name no document).
+  See `docs/KEYBOARD_SHORTCUTS.md`, "Key bindings from the CLI". A second,
+  read-only one (#2977): a run that holds `run-cells` reads the Python-cell
+  answers kept in the user's `prefs.json`, so its export runs only the
+  cells the person allowed for that project folder. Nothing else in the run
+  reads the user's config.
   Launching a browser, viewer or file manager is refused by
   the app's headless ports, and no command that reaches a library server is
   runnable headless (every `library` command is `gui_only`; `query_library`

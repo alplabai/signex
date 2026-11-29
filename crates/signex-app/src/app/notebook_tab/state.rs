@@ -171,6 +171,8 @@ pub struct NotebookTab {
     /// The reference card the margin lane shows (mockup row 196), with the
     /// notebook's stale count for its Update all.
     pub card: Option<(ReferenceCard, usize)>,
+    /// The Python cells' run state (#2977).
+    pub cells: crate::app::notebook_cells::CellsTab,
 }
 
 impl NotebookTab {
@@ -181,24 +183,53 @@ impl NotebookTab {
             text.refresh(doc);
         }
     }
+
+    /// Whether the editor's cursor is on a line of a Python cell of `doc`'s
+    /// main file, its `#python` line and closing fence included, as the
+    /// last compile found the cells (#2977, Q69; Caner 2026-11-28 for
+    /// Shift+Enter).
+    pub fn cursor_in_cell(&self, doc: &NotebookDocument) -> bool {
+        let line = self
+            .text
+            .as_ref()
+            .map_or(1, |text| doc.file_line(text.cursor().0));
+        self.compile
+            .last
+            .as_ref()
+            .is_some_and(|last| last.cells.spans_line(line))
+    }
 }
 
 /// Every loaded project's notebook tab, boxed so a project with none costs
-/// one pointer in `UiState`.
+/// one pointer in `UiState`, and the cells' app-wide state beside them.
 #[derive(Debug, Default)]
-pub struct NotebookTabs(HashMap<ProjectId, NotebookTab>);
+pub struct NotebookTabs {
+    tabs: HashMap<ProjectId, NotebookTab>,
+    /// The Python runtime and Preferences ▸ Notebook (#2977).
+    pub cells: crate::app::notebook_cells::CellsShared,
+}
+
+impl NotebookTabs {
+    /// No tab yet, with the cells' preferences `prefs`.
+    pub fn with_cell_prefs(prefs: crate::app::notebook_cells::CellPrefs) -> Self {
+        let mut tabs = Self::default();
+        tabs.cells.draft = crate::app::notebook_cells::CellPrefsDraft::of(&prefs);
+        tabs.cells.prefs = prefs;
+        tabs
+    }
+}
 
 impl std::ops::Deref for NotebookTabs {
     type Target = HashMap<ProjectId, NotebookTab>;
 
     fn deref(&self) -> &Self::Target {
-        &self.0
+        &self.tabs
     }
 }
 
 impl std::ops::DerefMut for NotebookTabs {
     fn deref_mut(&mut self) -> &mut Self::Target {
-        &mut self.0
+        &mut self.tabs
     }
 }
 

@@ -390,11 +390,25 @@ pub(in crate::app::project_tab) fn text_button<'a>(
     kind: ButtonKind,
     tokens: &ThemeTokens,
 ) -> Element<'a, Message> {
+    text_button_inked(g, words, on_press, kind, tokens, None)
+}
+
+/// [`text_button`] whose words and glyph take `ink` instead of the kind's,
+/// for a button that sits on a `selected` fill (#3245).
+pub(in crate::app::project_tab) fn text_button_inked<'a>(
+    g: Option<Glyph>,
+    words: Localized,
+    on_press: Option<Message>,
+    kind: ButtonKind,
+    tokens: &ThemeTokens,
+    ink: Option<Color>,
+) -> Element<'a, Message> {
     let (height, pad_x, size) = kind.metrics();
-    let ink = match kind {
+    let own_ink = ink;
+    let ink = ink.unwrap_or(match kind {
         ButtonKind::Primary | ButtonKind::PrimaryLarge => resolve(tokens).primary_ink,
         ButtonKind::Outline | ButtonKind::Small | ButtonKind::Ghost => ti(tokens.text),
-    };
+    });
     let ink = if on_press.is_some() { ink } else { dimmed(ink) };
     let mut face: Row<Element<'a, Message>> = Row::new()
         .spacing(SP.s + SP.xs * 0.5)
@@ -402,12 +416,13 @@ pub(in crate::app::project_tab) fn text_button<'a>(
     if let Some(g) = g {
         face = face.push(glyphs::glyph(g, size + SP.xs, ink));
     }
-    face = face.push(
-        text(words)
-            .size(size)
-            .wrapping(iced::widget::text::Wrapping::None)
-            .boxed(),
-    );
+    let mut words = text(words)
+        .size(size)
+        .wrapping(iced::widget::text::Wrapping::None);
+    if own_ink.is_some() {
+        words = words.color(ink);
+    }
+    face = face.push(words.boxed());
     let pressable = button(
         container(face)
             .height(Length::Fill)
