@@ -34,7 +34,13 @@ impl Signex {
                     project_id: Some(id),
                     kind,
                 });
-                self.document_state.tabs.len() - 1
+                // A tab pinned before it was closed reopens first.
+                self.keep_pinned_tabs_first();
+                self.document_state
+                    .tabs
+                    .iter()
+                    .position(|tab| tab.kind.as_project() == Some(id))
+                    .unwrap_or(self.document_state.tabs.len() - 1)
             }
         };
         if idx != self.document_state.active_tab || existing.is_none() {

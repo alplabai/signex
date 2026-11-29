@@ -616,6 +616,7 @@ impl Signex {
                     chrono::Utc::now(),
                 )),
                 tab_overflow_menu_open: false,
+                tab_find: Box::default(),
                 command_log: Default::default(),
                 command_replay: Default::default(),
                 workspace_layouts: Box::new(workspace_layouts),

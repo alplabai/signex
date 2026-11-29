@@ -5,7 +5,7 @@
 
 use iced::widget::{Widget, container, row, space, stack, svg};
 use iced::{Background, Border, Color, Element, Length};
-use signex_types::theme::ThemeTokens;
+use signex_types::theme::{ThemeId, ThemeTokens};
 use signex_widgets::tab_pill::{AccentPosition, TabPillStyle};
 use signex_widgets::{button, text};
 
@@ -33,7 +33,7 @@ pub(super) const NAME_PAD_X: f32 = 12.0;
 pub(super) const PILL_PAD_X: f32 = 6.0;
 const PILL_H: f32 = 16.0;
 
-const CLOSE_CROSS_SVG: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="none" stroke="#000" stroke-width="1.4" stroke-linecap="round"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/></svg>"##;
+pub(super) const CLOSE_CROSS_SVG: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="none" stroke="#000" stroke-width="1.4" stroke-linecap="round"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/></svg>"##;
 
 /// Height of the strip.
 pub fn strip_height() -> f32 {
@@ -187,6 +187,28 @@ pub struct TabFace<'t> {
     pub is_dragging: bool,
     pub is_dirty: bool,
     pub read_only: bool,
+    /// A pinned Project tab: a pin stands where the close button would.
+    pub pinned: bool,
+    /// The theme, for the pin glyph.
+    pub theme: ThemeId,
+}
+
+/// The pin a pinned tab shows in the close button's square, so the tab
+/// keeps its width; it takes no press, the tab menu unpins and closes.
+fn pin_mark(theme: ThemeId, ink: Color) -> Element<'static, TabMessage> {
+    let pin = svg(crate::icons::icon_start_pin(theme))
+        .width(CLOSE_CROSS)
+        .height(CLOSE_CROSS)
+        .style(move |_: &iced::Theme, _| svg::Style {
+            color: Some(ink),
+            ..Default::default()
+        });
+    container(pin)
+        .width(CLOSE_SIZE)
+        .height(CLOSE_SIZE)
+        .align_x(iced::alignment::Horizontal::Center)
+        .align_y(iced::alignment::Vertical::Center)
+        .boxed()
 }
 
 /// The inks of a tab (mockup row 5): the title in `ink2`, `ink` when active; the kind
@@ -201,7 +223,7 @@ pub(super) fn tab_inks(tokens: &ThemeTokens, is_active: bool) -> (Color, Color) 
 }
 
 /// The inside of one tab: kind code, title, accent dirty dot, the read-only
-/// pill, close button.
+/// pill, close button (a pin on a pinned tab).
 pub fn tab_inner(
     face: TabFace<'_>,
     tokens: &ThemeTokens,
@@ -232,7 +254,11 @@ pub fn tab_inner(
     if face.read_only {
         content = content.push(read_only_pill(tokens, i18n));
     }
-    content = content.push(close_button(tokens, face.index, quiet_ink));
+    content = content.push(if face.pinned {
+        pin_mark(face.theme, quiet_ink)
+    } else {
+        close_button(tokens, face.index, quiet_ink)
+    });
     container(content)
         .padding(iced::Padding {
             left: TAB_PAD_LEFT,
@@ -246,11 +272,11 @@ pub fn tab_inner(
 
 /// Wrap the tab row `tabs` into the strip: the `bg` band with a 1 px
 /// baseline under the tabs (the active tab's fill covers it, so it joins the
-/// panel below), then `overflow` (the "+N" button, when tabs are hidden) and
-/// the project name in caption `ink4` at the right.
+/// panel below), then `trailing` (the Find a tab field and the "+N" button,
+/// each when shown) and the project name in caption `ink4` at the right.
 pub fn strip<'a>(
     tabs: Element<'a, TabMessage>,
-    overflow: Option<Element<'a, TabMessage>>,
+    trailing: Option<Element<'a, TabMessage>>,
     project_name: Option<&str>,
     tokens: &ThemeTokens,
 ) -> Element<'a, TabMessage> {
@@ -269,7 +295,7 @@ pub fn strip<'a>(
 
     let mut top =
         row![container(tabs).width(Length::Fill).boxed()].align_y(iced::Alignment::Center);
-    if let Some(more) = overflow {
+    if let Some(more) = trailing {
         top = top.push(more);
     }
     if let Some(name) = project_name {
@@ -374,6 +400,43 @@ mod tests {
             assert_ne!(hovered.background, active.background, "{id:?}");
             assert_ne!(pressed.background, active.background, "{id:?}");
         }
+    }
+
+    /// Mockup row 5: a pinned tab shows a pin where the close button is. The
+    /// tab keeps its width and a click on the pin closes nothing.
+    #[test]
+    fn a_pinned_tab_has_a_pin_in_place_of_the_close_button() {
+        use crate::layout_probe::{messages_on_click_at, root_size};
+        let t = theme_tokens(ThemeId::GraphiteLight);
+        let i18n = signex_i18n::I18n::en_us();
+        let kind = TabKind::Schematic;
+        let face = |pinned| TabFace {
+            index: 0,
+            kind: &kind,
+            title: "power.snxsch".into(),
+            is_active: true,
+            is_dirty: false,
+            read_only: false,
+            pinned,
+            theme: ThemeId::GraphiteLight,
+        };
+        let window = iced::Size::new(800.0, 34.0);
+        let open = root_size(tab_inner(face(false), &t, &i18n), window);
+        let pinned = root_size(tab_inner(face(true), &t, &i18n), window);
+        assert_eq!(open, pinned);
+        let close_at = iced::Point::new(
+            open.width - TAB_PAD_RIGHT - CLOSE_SIZE / 2.0,
+            open.height / 2.0,
+        );
+        let clicked = |pinned| {
+            messages_on_click_at(tab_inner(face(pinned), &t, &i18n), window, None, close_at)
+        };
+        let closes = |sent: Vec<TabMessage>| {
+            sent.iter()
+                .any(|m| matches!(m, TabMessage::CloseClicked(_)))
+        };
+        assert!(closes(clicked(false)), "the open tab's cross closes it");
+        assert!(!closes(clicked(true)), "the pin closes nothing");
     }
 
     /// The dirty dot is smaller than the label it sits beside, the close

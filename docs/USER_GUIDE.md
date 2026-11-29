@@ -324,6 +324,16 @@ marked **Restart** applies the next time Signex starts.
   longer fit, the strip ends in a
   **+N** button; it lists the hidden tabs, and picking one brings it to the
   front.
+- **Find a tab:** with two tabs or more, the field at the right of the tab
+  strip filters the strip to the tabs whose name or kind code (SCH, PCB, …)
+  holds what you type. Enter brings the first match to the front and empties
+  the field; the cross in the field empties it.
+- **Pinning the Project tab:** right-click a Project tab and pick **Pin Tab**.
+  A pinned tab stays first on the strip, shows a pin where its close button
+  was, and comes back first when you open it again. **Unpin Tab** lets it
+  move again; Close in the same menu still closes it.
+- **Unsaved pill:** while any document has unsaved changes, the title bar
+  shows **● N unsaved** left of the theme switch. Click it to save all.
 - **Panel tabs:** right-click a panel's tab to float it (**Undock / Float**),
   move it to another dock, or close it. While you drag a floating panel, the
   docks it can go into are outlined and the one it would land in is filled.
