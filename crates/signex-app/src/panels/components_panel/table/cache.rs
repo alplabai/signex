@@ -185,6 +185,8 @@ pub struct TableCache {
     pub nodes: Vec<ViewNode>,
     pub lines: Vec<TableLine>,
     pub details: DetailsCache,
+    /// Where the selected part is placed in the open project.
+    pub placed: super::placed::PlacedCache,
     #[cfg(test)]
     pub arrange_passes: usize,
 }

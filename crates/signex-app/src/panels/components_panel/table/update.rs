@@ -229,7 +229,9 @@ impl ComponentsTable {
             }
             ComponentsTableMsg::FootprintViewPicked(view) => self.footprint_view = view,
             // Opening is IO: the dispatcher handles these before `apply`.
-            ComponentsTableMsg::DocumentOpened(_) | ComponentsTableMsg::DistributorOpened => {}
+            ComponentsTableMsg::DocumentOpened(_)
+            | ComponentsTableMsg::DistributorOpened
+            | ComponentsTableMsg::PlacedPartOpened { .. } => {}
         }
         fx
     }

@@ -23,6 +23,7 @@ mod details;
 mod group_bar;
 mod header;
 mod nav;
+pub(crate) mod placed;
 mod popovers;
 mod state;
 mod templates;
@@ -40,6 +41,8 @@ mod kept_tests;
 #[cfg(test)]
 mod nav_tests;
 #[cfg(test)]
+mod placed_tests;
+#[cfg(test)]
 mod templates_tests;
 #[cfg(test)]
 mod test_fixture;
@@ -53,8 +56,7 @@ mod view_tests;
 pub(crate) use body::{BODY_SCROLL, drawn_rows};
 pub use cache::{TableCache, TableLine, TableRow};
 pub(crate) use cache::{TableSource, sync};
-pub use category::CategoryEntry;
-pub(crate) use details::{DetailLine, detail_lines, details_extras};
+pub use category::CategoryEntry;pub(crate) use details::{DetailLine, detail_lines, details_extras};
 pub(crate) use header::HEADER_SCROLL;
 pub(crate) use nav::scroll_to_show;
 pub use nav::{NavKey, NavOutcome};

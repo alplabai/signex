@@ -139,11 +139,21 @@ setup (pins other than the template's stay). Filters are not saved.
 | Details Datasheet button, a link under References | `DocumentOpened` | open the primary document (index 0) or the document at that index of the row, through the datasheet opener, off the update thread; drawn without a press when the part has none |
 | Details Distributor button | `DistributorOpened` | open the first distributor page of the row that is a web link (`DistributorListing::url`) in the browser; drawn without a press when there is none |
 | Details 2D / 3D switch | `FootprintViewPicked` | the footprint preview draws flat (the default) or isometric (`PreviewFootprint::isometric`) |
+| Details PLACED link | `PlacedPartOpened` | open the sheet (focus its tab, or read it off the update thread) and select the symbol there, as a search hit is revealed (`AfterOpen::Reveal`) |
 
 Not built yet (#3199): dragging a header onto the group bar; the header
-menu and "+ Group" cover it meanwhile. Also not built: placed-part
-references in Details (a reference that opens its sheet and selects the
-placed part, #3283); References lists documents only.
+menu and "+ Group" cover it meanwhile.
+
+**Placed (#3283).** Under References, PLACED lists where the selected part
+is placed in the open project: the symbols stamped with the row's `row_id`
+(and its library's id) on the project's loaded sheets, grouped by sheet
+with a count, each reference a link. With no project open a muted line says
+so; with one open and none placed, another does. The index
+(`table::placed::placed_parts`) is built for the selected row only, by
+`TableCache::sync_placed` after each update, and rebuilt only when the
+selection or a loaded sheet's engine revision changes, never per frame and
+never for every row. It reads the sheets already loaded, so a project sheet
+that is not open yet is not listed.
 
 A text chip's key is `CellValue::text_chip_key` (trimmed, lower-cased; an
 empty key is the "Not set" chip), so "SOT-23" and "sot-23" are one chip. The

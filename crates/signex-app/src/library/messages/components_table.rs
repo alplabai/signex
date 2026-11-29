@@ -143,4 +143,10 @@ pub enum ComponentsTableMsg {
     /// The Distributor button was pressed: the selected part's first
     /// listed distributor page opens.
     DistributorOpened,
+    /// A placed reference under Details' Placed was pressed: the sheet
+    /// opens (or comes forward) and the symbol is selected there.
+    PlacedPartOpened {
+        sheet: std::path::PathBuf,
+        symbol_id: uuid::Uuid,
+    },
 }

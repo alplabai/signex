@@ -606,6 +606,10 @@ define_ids! {
     PANELS_COMPONENTS_SHOW_ALL = "panels-components-show-all";
     PANELS_COMPONENTS_SHOW_LESS = "panels-components-show-less";
     PANELS_COMPONENTS_DETAILS_REFERENCES = "panels-components-details-references";
+    PANELS_COMPONENTS_DETAILS_PLACED = "panels-components-details-placed";
+    PANELS_COMPONENTS_PLACED_SHEET = "panels-components-placed-sheet";
+    PANELS_COMPONENTS_PLACED_NO_PROJECT = "panels-components-placed-no-project";
+    PANELS_COMPONENTS_PLACED_NONE = "panels-components-placed-none";
     PANELS_COMPONENTS_DETAILS_DATASHEET = "panels-components-details-datasheet";
     PANELS_COMPONENTS_DETAILS_DISTRIBUTOR = "panels-components-details-distributor";
     PANELS_COMPONENTS_DETAILS_CHOICES = "panels-components-details-choices";

@@ -20,6 +20,9 @@ impl Signex {
             ComponentsTableMsg::AcceptKeyPressed => self.components_table_accepted(),
             ComponentsTableMsg::DocumentOpened(index) => self.open_selected_document(index),
             ComponentsTableMsg::DistributorOpened => self.open_selected_distributor(),
+            ComponentsTableMsg::PlacedPartOpened { sheet, symbol_id } => {
+                self.open_placed_part(sheet, symbol_id)
+            }
             msg => self.apply_table_message(msg),
         }
     }
