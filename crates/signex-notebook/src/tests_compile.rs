@@ -242,6 +242,25 @@ fn no_embedded_font_is_gpl() {
     }
 }
 
+/// #3081: typst-render draws PDF images with `typst_assets::pdf`'s Foxit
+/// fonts, which no feature gates, so they are in every binary; their BSD
+/// notice ships from `fonts/` and is named in THIRD_PARTY_NOTICES.md.
+#[test]
+fn the_linked_pdf_standard_fonts_ship_their_licence() {
+    assert!(
+        !typst_assets::pdf::SANS.is_empty(),
+        "typst_assets::pdf is linked"
+    );
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let licence = std::fs::read_to_string(root.join("fonts/BSD-Foxit-PDFium.md"))
+        .expect("fonts/BSD-Foxit-PDFium.md");
+    assert!(licence.contains("Copyright 2014 PDFium Authors. All rights reserved."));
+    assert!(licence.contains("Redistributions in binary form must reproduce the above"));
+    let notices = std::fs::read_to_string(root.join("../../THIRD_PARTY_NOTICES.md"))
+        .expect("THIRD_PARTY_NOTICES.md");
+    assert!(notices.contains("BSD-Foxit-PDFium.md"));
+}
+
 /// #3081: the page, math and monospace fonts are still embedded, so math
 /// compiles without the GPL text family.
 #[test]

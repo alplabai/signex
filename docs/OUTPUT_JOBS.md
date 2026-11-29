@@ -197,7 +197,9 @@ are variant-free.
   folder (`<data>/signex/output-job-written/`, one file per job named after
   the job file's real path), never in the project, so a cloned project
   cannot name files for Clear to delete; a file no longer on disk drops off
-  the list. Without a list (a renamed job file, no data folder) Clear
+  the list. A headless run with an isolated config root keeps its lists in
+  `<config root>/output-job-written/` instead, so it never reads or changes
+  the lists of the person's own runs. Without a list (a renamed job file, no data folder) Clear
   deletes nothing, and a list that cannot be read or kept is a warning of
   the run. It never deletes a Signex document (`.snx*`) or a
   dot file or folder, does nothing when the folder is the job's own

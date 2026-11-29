@@ -15,10 +15,11 @@ use signex_i18n::{Translatable, ids};
 const LISTS_FOLDER: &str = "output-job-written";
 
 /// The folder the lists live in: the person's own data folder; a test build
-/// uses its throwaway config folder. `None`: no data folder, so no list is
-/// read or kept and Clear deletes nothing.
+/// or a headless run under a config-root override uses that config folder,
+/// so it never reads or changes the person's own lists. `None`: no data
+/// folder, so no list is read or kept and Clear deletes nothing.
 pub(crate) fn lists_dir() -> Option<PathBuf> {
-    if crate::config_root::is_test_redirect_active() {
+    if crate::config_root::is_test_redirect_active() || crate::config_root::is_override_active() {
         return crate::config_root::config_root().map(|dir| dir.join(LISTS_FOLDER));
     }
     dirs::data_local_dir().map(|dir| dir.join("signex").join(LISTS_FOLDER))

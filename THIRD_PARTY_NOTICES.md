@@ -64,6 +64,11 @@ file(s) it derives from in its header.
   - DejaVu Sans Mono: the Bitstream Vera and Arev font licences,
     `BitstreamVera-DejaVuSansMono.md`. Copyright (c) 2003 by Bitstream, Inc.;
     Copyright (c) 2006 by Tavmjong Bah; DejaVu changes are in the public domain.
+  - The 14 PDF standard fonts (`Foxit*.pfb`, `typst_assets::pdf`): the
+    3-clause BSD licence, `BSD-Foxit-PDFium.md`. Copyright 2014 PDFium
+    Authors. typst-render draws PDF images with them, so they are linked into
+    every binary that renders notebook pages, with or without the `fonts`
+    feature.
 
 ## The Python runtime download (#2977)
 
