@@ -4,11 +4,11 @@
 //! list with the selected variant's actions, a summary card per variant, the
 //! parts by variants matrix, read off the UI thread from the project's sheets
 //! (or the not-fitted style picker or the comparison of two variants in
-//! their place), and the selected cell's part
-//! on the right. The project's variant settings are laid over the read as it
-//! is shown, so an edit shows at once. Every edit is one step of the General
-//! history; a refused one shows its reason and changes nothing. See
-//! `docs/PROJECT_TAB.md`, "Variants".
+//! their place), and the selected cell's part on the right. The project's
+//! variant settings are laid over the read as it is shown, so an edit shows
+//! at once. Every edit is one step of the General history; a refused one
+//! shows its reason and changes nothing. See `docs/PROJECT_TAB.md`,
+//! "Variants".
 
 mod actions;
 mod alternate;

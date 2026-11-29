@@ -4,8 +4,12 @@
 //! Value · Footprint column ends long text in an ellipsis inside the column
 //! and names it in full on hover.
 
+use std::sync::Arc;
+
 use iced::Size;
-use signex_types::schematic::{SchematicSheet, Symbol};
+use signex_output::{RowChannel, VariantMatrix, VariantRow};
+use signex_types::pcb::SymbolLink;
+use signex_types::schematic::{InstancePath, SchematicSheet, Symbol};
 use signex_types::theme::{ThemeId, theme_tokens};
 use uuid::Uuid;
 
@@ -126,6 +130,32 @@ fn settings_opens_the_not_fitted_style_picker_and_close_brings_the_matrix_back()
     }
 }
 
+/// Every preview but Hidden names its sample part R5 over the body, and
+/// every one but Hidden and Outline only gives its value 47k under it, as
+/// mockup row 59 draws them.
+#[test]
+fn the_previews_label_their_sample_part() {
+    let (mut app, id, _dir) = app();
+    open_manager(&mut app, id);
+    let _ = manage(&mut app, id, VariantManagerMsg::SettingsOpened);
+    let texts = laid_out(&app, id, WINDOW);
+    let count = |label: &str| texts.iter().filter(|t| t.text == label).count();
+    assert_eq!(count("R5"), 6, "{texts:#?}");
+    assert_eq!(count("47k"), 5, "{texts:#?}");
+    // Outline only's R5 sits in its own preview, just above the card's name.
+    let outline = find(&texts, "Outline only");
+    let in_its_preview = texts
+        .iter()
+        .filter(|t| t.text == "R5")
+        .filter(|t| (t.bounds.center_x() - outline.bounds.center_x()).abs() < TS.body * 6.0)
+        .filter(|t| {
+            let gap = outline.bounds.y - (t.bounds.y + t.bounds.height);
+            (0.0..TS.body * 5.0).contains(&gap)
+        })
+        .count();
+    assert_eq!(in_its_preview, 1, "{texts:#?}");
+}
+
 /// Opening one of Settings and Compare variants closes the other: one
 /// shows in place of the cards and the matrix at a time.
 #[test]
@@ -213,4 +243,57 @@ fn long_value_and_footprint_text_ends_inside_its_column_and_shows_in_full_on_hov
     let heading = find(&texts, "VALUE · FOOTPRINT");
     assert_inside(heading, edge, TS.section);
     assert_eq!(tips_on(&app, id, ROOM, heading), ["Value · Footprint"]);
+}
+
+/// Channel `n`'s copy of U5 on a sheet repeated as CH1 to CH3, with a long
+/// value.
+fn channel_copy(n: u128) -> VariantRow {
+    const SHEET_SYMBOL: u128 = 0x3238_0000;
+    let unit = Uuid::from_u128(0x3238_00ff);
+    let path = InstancePath::from_chain(vec![
+        Uuid::from_u128(SHEET_SYMBOL),
+        Uuid::from_u128(SHEET_SYMBOL + n),
+    ]);
+    VariantRow {
+        designator: format!("CH{n}_U5"),
+        link: Some(SymbolLink::new(path, [unit])),
+        value: LONG_VALUE.into(),
+        source_value: LONG_VALUE.into(),
+        footprint: "SOT-223".into(),
+        fitted: vec![true, true],
+        parameters: Vec::new(),
+        overridden: vec![false, false],
+        channel: Some(RowChannel {
+            name: format!("CH{n}"),
+            part: SymbolLink::new(
+                InstancePath::from_chain(vec![Uuid::from_u128(SHEET_SYMBOL)]),
+                [unit],
+            ),
+            designator: "U5".into(),
+        }),
+    }
+}
+
+/// A repeated-sheet row (#2662) puts the channel count after the value in
+/// place of the footprint; a long value still ends inside the column, and
+/// hovering names the value and the count in full.
+#[test]
+fn a_repeated_sheet_rows_long_value_ends_inside_its_column_and_shows_in_full_on_hover() {
+    let (mut app, id, _dir) = long_texts();
+    let read = VariantMatrix {
+        variants: vec!["Lite".into()],
+        rows: (1..=3).map(channel_copy).collect(),
+    };
+    let tab = app.document_view.project_tabs.get_mut(&id).expect("a tab");
+    tab.variant_parts = Some(Arc::new(Ok(read)));
+    let texts = laid_out(&app, id, ROOM);
+    find(&texts, "U5");
+    let edge = find(&texts, "BASE").bounds.x;
+
+    let value = find(&texts, LONG_VALUE);
+    assert_inside(value, edge, TS.body);
+    assert_eq!(
+        tips_on(&app, id, ROOM, value),
+        [LONG_VALUE.to_string(), "3 channels".to_string()]
+    );
 }

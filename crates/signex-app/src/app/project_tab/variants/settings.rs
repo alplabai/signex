@@ -5,7 +5,7 @@
 //! card is the chosen one and the other six are greyed "Not built yet";
 //! nothing here changes the project. See `docs/PROJECT_TAB.md`, "Variants".
 
-use iced::widget::{Row, Stack, column, container, row, svg};
+use iced::widget::{Row, Space, Stack, column, container, row, svg};
 use iced::{Alignment, Background, Border, Color, Element, Length, Theme, Widget as _};
 use signex_i18n::{MessageId, ids, t};
 use signex_widgets::text;
@@ -193,8 +193,8 @@ const BODY: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120
 const CROSS: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 48"><path d="M30 10l60 32M90 10l-60 32" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>"#;
 const OUTLINE: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 48"><rect x="26" y="14" width="68" height="24" rx="2" fill="none" stroke="currentColor" stroke-dasharray="3 2"/></svg>"#;
 
-/// R5 not fitted in `look`, on the paper colour: the wires, then the body,
-/// cross, outline or mark the style draws.
+/// R5 not fitted in `look`, on the paper colour: the wires, then the body
+/// with its R5 and 47k labels, cross, outline or mark the style draws.
 fn preview<'a>(m: &Manager<'_>, look: NotFittedLook) -> Element<'a, Message> {
     let r = resolve(m.tokens);
     let paper = ti(m.tokens.paper);
@@ -204,18 +204,27 @@ fn preview<'a>(m: &Manager<'_>, look: NotFittedLook) -> Element<'a, Message> {
     let mut layers: Vec<Element<'a, Message>> = vec![layer(WIRES, r.info)];
     match look {
         NotFittedLook::Hidden => {}
-        NotFittedLook::Greyed => layers.push(layer(BODY, faint)),
+        NotFittedLook::Greyed => {
+            layers.push(layer(BODY, faint));
+            layers.push(labels(m, faint, true));
+        }
         NotFittedLook::Cross => {
             layers.push(layer(BODY, ink));
+            layers.push(labels(m, ink, true));
             layers.push(layer(CROSS, error));
         }
         NotFittedLook::GreyCross => {
             layers.push(layer(BODY, faint));
+            layers.push(labels(m, faint, true));
             layers.push(layer(CROSS, error));
         }
-        NotFittedLook::Outline => layers.push(layer(OUTLINE, r.ink4)),
+        NotFittedLook::Outline => {
+            layers.push(layer(OUTLINE, r.ink4));
+            layers.push(labels(m, r.ink4, false));
+        }
         NotFittedLook::Marked => {
             layers.push(layer(BODY, ink));
+            layers.push(labels(m, ink, true));
             layers.push(mark(
                 m,
                 ids::VARIANT_MANAGER_STYLE_NF_MARK,
@@ -225,6 +234,7 @@ fn preview<'a>(m: &Manager<'_>, look: NotFittedLook) -> Element<'a, Message> {
         }
         NotFittedLook::Delta => {
             layers.push(layer(BODY, ink));
+            layers.push(labels(m, ink, true));
             let accent = ti(m.tokens.accent);
             layers.push(mark(
                 m,
@@ -265,6 +275,22 @@ fn layer<'a>(bytes: &'static [u8], color: Color) -> Element<'a, Message> {
             ..Default::default()
         })
         .boxed()
+}
+
+/// The preview's designator above the body and, `with_value`, its value
+/// below it, in the mono face and `ink`.
+fn labels<'a>(m: &Manager<'_>, ink: Color, with_value: bool) -> Element<'a, Message> {
+    let word = |id: MessageId| text(t!(m.i18n, id)).size(TS.badge).font(mono()).color(ink);
+    let mut words = column![word(ids::VARIANT_MANAGER_STYLE_PREVIEW_DESIGNATOR)]
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .align_x(Alignment::Center);
+    if with_value {
+        words = words
+            .push(Space::new().height(Length::Fill))
+            .push(word(ids::VARIANT_MANAGER_STYLE_PREVIEW_VALUE));
+    }
+    words.into()
 }
 
 /// A small mark in the preview's top right corner, `ink` on `fill`: NF or

@@ -295,6 +295,8 @@ define_ids! {
     VARIANT_MANAGER_SETTINGS_CLOSE = "variant-manager-settings-close";
     VARIANT_MANAGER_STYLE_NUMBER = "variant-manager-style-number";
     VARIANT_MANAGER_STYLE_NF_MARK = "variant-manager-style-nf-mark";
+    VARIANT_MANAGER_STYLE_PREVIEW_DESIGNATOR = "variant-manager-style-preview-designator";
+    VARIANT_MANAGER_STYLE_PREVIEW_VALUE = "variant-manager-style-preview-value";
     VARIANT_MANAGER_STYLE_HIDDEN = "variant-manager-style-hidden";
     VARIANT_MANAGER_STYLE_HIDDEN_DETAIL = "variant-manager-style-hidden-detail";
     VARIANT_MANAGER_STYLE_GREYED = "variant-manager-style-greyed";

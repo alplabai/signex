@@ -383,15 +383,18 @@ variant-manager-compare-footer =
 variant-manager-compare-close = Close
 # Settings... (mockup row 59, "Not-fitted parts on the canvas"): the
 # not-fitted style picker's heading, where it is opened from, the note under
-# its cards and its Close; each card's number, name and line, and the NF mark
-# of the "Fitted, marked" preview. The drawing has one style today, Grey +
-# cross; the other cards carry the "Not built yet" tooltip.
+# its cards and its Close; each card's number, name and line, the NF mark of
+# the "Fitted, marked" preview, and the designator and value of the sample
+# part every preview draws. The drawing has one style today, Grey + cross;
+# the other cards carry the "Not built yet" tooltip.
 variant-manager-settings-heading = Not-fitted parts on the canvas
 variant-manager-settings-where = Variant Manager ▸ Settings...
 variant-manager-settings-note = Sheets and SVG and PDF export draw a part that is not fitted in the active variant as Grey + cross while Cross out not-fitted parts is on (Preferences ▸ Schematic ▸ Display). Choosing another style for the project is not built yet.
 variant-manager-settings-close = Close
 variant-manager-style-number = { $number }
 variant-manager-style-nf-mark = NF
+variant-manager-style-preview-designator = R5
+variant-manager-style-preview-value = 47k
 variant-manager-style-hidden = Hidden
 variant-manager-style-hidden-detail = Not drawn; wires end open
 variant-manager-style-greyed = Greyed
