@@ -356,6 +356,16 @@ is tinted red; an undone one is struck through.
   leaves your selection as it was. If one of those items is gone or its
   document is closed, Replay says what is missing and changes nothing;
   **Jump to** shows the part, net or point it named.
+- Once a command acted on a document, the **Document** list narrows the log
+  to one document. An extension's own commands are listed under an
+  **Extension** source of their own.
+- A command whose answer says something that matters (where a part was
+  placed, how many edits ran) prints it under the command.
+- Ctrl+click (Cmd on macOS) picks several rows. **Copy as script** copies
+  them, oldest first, as a script for `signex-cli run <project> <
+  script.jsonl`, which makes the same edits on a copy of the project; rows a
+  script cannot repeat (failed, undone, or acting on your selection) are
+  listed as left out.
 - Zoom, pan and selection commands are hidden until you press **More** and turn
   on the **Show view commands** switch.
 - **Pause logging**, **Save log as…** (a `.jsonl` file), **Clear** and

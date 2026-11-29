@@ -2,8 +2,8 @@
 
 The Command Log panel (#2458) lists every catalog command this session ran,
 newest last: from a menu, a key, the command palette, a context menu or a
-tool, from `signex-cli` working through the running app, and from any other
-client of the agent socket. Open it with **View ▸ Command Log** or from the
+tool, from `signex-cli` working through the running app, from any other
+client of the agent socket, and an installed extension's own commands. Open it with **View ▸ Command Log** or from the
 status bar's panel list (group Verify). It docks at the bottom by default and
 can be moved like any panel; its saved layout key is `command_log`.
 
@@ -52,6 +52,7 @@ out of the CLI line.
 | GUI | the person: main window, or an undocked window (the detail pane names its document) |
 | CLI | an agent request whose `client` is `signex-cli` |
 | Agent socket | any other agent request; the detail pane shows its client name, or its pid when it gave none |
+| Extension | an installed extension's own command (`ext.<name>.<command>`), from any surface; the detail pane names the extension (#2692) |
 
 A headless `signex-cli` run has no window and no panel; its own app logs its
 commands as agent rows that nobody sees.
@@ -67,6 +68,16 @@ commands as agent rows that nobody sees.
   shows the whole reason first, with Copy error.
 - **Warning**: a request still waiting for its reads.
 
+**Result line** (#2692). A command whose answer says something that matters
+prints it under its command, in the Command column, and again under Result
+in the detail pane: where a part was placed, how many edits ran
+(`panels::command_log::model::result_line_of`). It reads the answer's
+`designator`, `unit`, `at`, `path`, `edits` and `summary` fields that hold a
+word, a number or a point, as `name=value`, and those of each entry of an
+`apply_edits` answer's `results`, entries apart by `;`. An answer with none
+of them, and a command with no answer (a plain GUI command), prints no line.
+The search field matches the line too.
+
 ## Undone rows
 
 A successful `undo` marks the newest row of the same document that the catalog
@@ -81,8 +92,13 @@ so the row marked is the newest logged undoable command of that document.
 - The search field matches the label, the id and the argument text, without
   regard to case.
 - Source chips GUI, CLI and Agent socket, each with its count; a source whose
-  chip is off is hidden.
+  chip is off is hidden. The Extension chip shows once an extension's command
+  is logged (or while it is off), so a session with no extension keeps the
+  filter row it had.
 - All / Failed N / Undone N.
+- **Document** (#2692): All documents, or one document a row acted on (its
+  `document`); only that document's rows are listed. It lists every document
+  the log's rows name, by file name, and shows once a row names one.
 - **View commands** (catalog category `view` or `select` that do not change a
   document) are recorded but hidden until More ▸ Show view commands is on;
   the counts leave them out while they are hidden.
@@ -121,9 +137,28 @@ bar (mockup row 161); More opens its strip under the filter row.
   the log (numbering goes on).
 - **Save log as…** asks for a file through the file port (`io_ports`) and
   writes the whole log there as JSON Lines, one object per row (`seq`,
-  `time`, `source`, `client`, `pid`, `window`, `id`, `args`, `result`, `text`,
-  `took_ms`, `document`, `undoable`, `undone_at`), off the update thread.
-  Nothing is written to disk unless asked.
+  `time`, `source`, `client`, `pid`, `window`, `extension`, `id`, `args`,
+  `result`, `text`, `result_line`, `took_ms`, `document`, `undoable`,
+  `undone_at`), off the update thread. Nothing is written to disk unless
+  asked.
+- **Copy as script** (#2692). A plain click picks one row; Ctrl+click (Cmd
+  on macOS) adds a row to the picked rows or takes it out, the first one
+  keeping the row already picked. With two or more picked rows the detail
+  pane shows how many, Copy as script, the script and the picked rows it
+  leaves out with why. The script is JSON Lines for `signex-cli run
+  <project> < script.jsonl` (`docs/CLI.md`, "JSON Lines"): one
+  `{"id", "args"}` line per command, oldest first whatever order they were
+  picked in, `args` the operands it was given (a GUI row's recorded targets
+  and input are not operands). A `document` operand names its document by
+  its path from the project folder, which `signex-cli` reads against the
+  project it runs on, so the script runs on a copy of the project elsewhere;
+  a document outside the folder stays as given. Left out: a failed row (it
+  changed nothing), an undone row, a GUI row with no operands of its own (it
+  acted on what the window showed, its selection or tool, which a script
+  cannot name) and an extension's command (the CLI does not run them). Only
+  the picked rows the filters list are taken. Replaying the script on a
+  fresh copy of the project makes the same edits
+  (`app::agent::tests::command_log_script`).
 - **Replay refuses unless proven safe** (DECISIONS 2026-11-22, #2840). A row
   runs only if its command is on the safe list
   (`command_log_replay/safe_list.rs`) and its target is unchanged. Anything

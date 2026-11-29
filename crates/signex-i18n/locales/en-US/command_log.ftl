@@ -88,6 +88,21 @@ command-log-footer-session = Kept for this session only
 command-log-cli-no-project = <project.snxprj>
 command-log-save-title = Save Command Log
 command-log-save-filter = Command Log (JSON Lines)
+command-log-source-extension = Extension
+command-log-pill-extension = Extension
+command-log-document = Document
+command-log-document-all = All documents
+# $count is how many rows are picked (two or more).
+command-log-script-title = { $count } commands selected
+command-log-script-hint = Ctrl+click a row to add or remove it. The script holds one JSON line per command, oldest first, for signex-cli run <project> < script.jsonl.
+command-log-copy-as-script = Copy as script
+command-log-script-empty = None of the picked rows can go in a script.
+command-log-script-left-out = Left out ({ $count })
+# $command is the row's label.
+command-log-script-left-failed = { $command }: it failed and changed nothing
+command-log-script-left-undone = { $command }: it was undone
+command-log-script-left-window = { $command }: it acted on what the window showed, which a script can't name
+command-log-script-left-extension = { $command }: an extension's command runs only in the window
 
 # Messages lines.
 # { $command } is the id a row was logged under.
