@@ -106,6 +106,42 @@ impl<'p, 'a> Listed<'p, 'a> {
         let first = hits.next()?;
         hits.next().is_none().then_some(first)
     }
+
+    /// The next part `row`'s reference names that it may go to, that no
+    /// unique id named and no line took, looked for from where the last line
+    /// with this reference and Sheet cell stopped.
+    fn next_by_reference<'r>(
+        &self,
+        row: &'r CsvPart,
+        named: &HashSet<usize>,
+        taken: &HashSet<usize>,
+        cursors: &mut ReferenceCursors<'r>,
+    ) -> Option<usize> {
+        let candidates = self.by_reference.get(row.reference.as_str())?;
+        let cursor = (cursors.next)
+            .entry((row.reference.as_str(), row.sheet.as_str()))
+            .or_default();
+        while let Some(&at) = candidates.get(*cursor) {
+            *cursor += 1;
+            cursors.visits += 1;
+            if self.on_sheet(row, self.parts[at].0) && !named.contains(&at) && !taken.contains(&at)
+            {
+                return Some(at);
+            }
+        }
+        None
+    }
+}
+
+/// Where matching by reference resumes for each reference and Sheet cell.
+/// Every part before it is taken, named by a unique id or on another sheet,
+/// and stays so, so no line looks at it again: many parts sharing one
+/// reference (an unannotated design) still plan in linear time (#2964).
+#[derive(Default)]
+struct ReferenceCursors<'r> {
+    next: HashMap<(&'r str, &'r str), usize>,
+    /// How many listed parts the matching looked at.
+    visits: usize,
 }
 
 /// What `csv` changes on the parts of `sheets` (the listed sheets, each with
@@ -123,6 +159,15 @@ impl<'p, 'a> Listed<'p, 'a> {
 /// has and adds none; a missing cell, a line with no key and a parameter the
 /// file has no column for are left alone. Nothing is ever removed.
 pub fn plan_import(sheets: &[ListedSheet<'_>], csv: &ParameterCsv) -> ImportPlan {
+    plan_counting_visits(sheets, csv).0
+}
+
+/// [`plan_import`], with how many listed parts matching by reference looked
+/// at: each part at most once per Sheet cell its reference is read with.
+pub(super) fn plan_counting_visits(
+    sheets: &[ListedSheet<'_>],
+    csv: &ParameterCsv,
+) -> (ImportPlan, usize) {
     let listed = Listed::new(sheets);
     let named: HashSet<usize> = (csv.rows.iter())
         .filter(|row| !row.unique_id.is_empty())
@@ -131,20 +176,13 @@ pub fn plan_import(sheets: &[ListedSheet<'_>], csv: &ParameterCsv) -> ImportPlan
     let mut plan = ImportPlan::default();
     let mut taken: HashSet<usize> = HashSet::new();
     let mut unmatched: HashSet<&str> = HashSet::new();
+    let mut cursors = ReferenceCursors::default();
     for row in &csv.rows {
         let at = if row.unique_id.is_empty() {
             if row.reference.is_empty() {
                 continue;
             }
-            (listed.by_reference.get(row.reference.as_str()))
-                .into_iter()
-                .flatten()
-                .copied()
-                .find(|at| {
-                    listed.on_sheet(row, listed.parts[*at].0)
-                        && !named.contains(at)
-                        && !taken.contains(at)
-                })
+            listed.next_by_reference(row, &named, &taken, &mut cursors)
         } else {
             listed.named_by_id(row)
         };
@@ -156,7 +194,7 @@ pub fn plan_import(sheets: &[ListedSheet<'_>], csv: &ParameterCsv) -> ImportPlan
             None => plan.note_unmatched(row, &mut unmatched),
         }
     }
-    plan
+    (plan, cursors.visits)
 }
 
 impl ImportPlan {

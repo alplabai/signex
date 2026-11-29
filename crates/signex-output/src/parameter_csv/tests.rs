@@ -549,6 +549,28 @@ fn many_lines_plan_against_many_parts() {
     );
 }
 
+/// An unannotated design (every part `R?`) against a file with no Unique Id
+/// column: each line resumes where the last one stopped, so the plan looks
+/// at each part once, not once per line (#2964).
+#[test]
+fn many_parts_sharing_one_reference_plan_in_linear_time() {
+    let symbols: Vec<Symbol> = (1..=5_000).map(|n| part(n, "R?", &[])).collect();
+    let doc = sheet(symbols);
+    let mut text = String::from("Reference,MPN\n");
+    for n in 0..20_000 {
+        text.push_str(&format!("R?,m{n}\n"));
+    }
+    let csv = parse(text.as_bytes()).expect("parse");
+
+    let (plan, visits) = plan::plan_counting_visits(&[listed("power.snxsch", &doc)], &csv);
+
+    assert_eq!(plan.changes.len(), 5_000, "one line per part");
+    assert_eq!(plan.changes[0].symbol, Uuid::from_u128(1));
+    assert_eq!(plan.changes[4_999].symbol, Uuid::from_u128(5_000));
+    assert_eq!(plan.unmatched_lines, 15_000);
+    assert_eq!(visits, 5_000, "each part looked at once");
+}
+
 /// The one CSV reader the parameter import and a typed table's import both
 /// read with: quoted line breaks, doubled quotes, a lone carriage return and
 /// a byte-order mark.
