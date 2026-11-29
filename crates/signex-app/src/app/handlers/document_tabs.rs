@@ -236,6 +236,12 @@ impl Signex {
         {
             return self.close_gerber_viewer_tab(idx, keep_session);
         }
+        // An Export Job's draft is keyed by its path (`app/output_job`).
+        if let Some(tab) = self.document_state.tabs.get(idx)
+            && tab.kind.is_output_job()
+        {
+            return self.close_output_job_tab(idx, park_dirty, keep_session);
+        }
         // A block diagram is held by its slice, not by an engine or a draft.
         if self
             .document_state
@@ -431,6 +437,10 @@ impl Signex {
             .tabs
             .iter()
             .any(|tab| tab.path == closing_path);
+        // A Mirror card is session state of the tab's editor (#2859).
+        if no_tab_left {
+            self.library.mirror_cards.remove(&closing_path);
+        }
         // Nothing of the document is left: its save failure or queued save
         // must not name a later document at the same path.
         if no_tab_left && !self.document_state.is_document_dirty(&closing_path) {

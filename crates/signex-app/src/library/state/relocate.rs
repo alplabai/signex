@@ -39,6 +39,11 @@ fn rebase_picker_target(target: &mut PrimitivePickerTarget, old: &Path, new: &Pa
         | PrimitivePickerTarget::EditRowModal(address)
         | PrimitivePickerTarget::BrowserRow(address)
         | PrimitivePickerTarget::PreviewAlternate(address) => rebase_address(address, old, new),
+        PrimitivePickerTarget::BrowserRows { rows, .. } => {
+            for address in rows {
+                rebase_address(address, old, new);
+            }
+        }
         PrimitivePickerTarget::DesignPart { .. }
         | PrimitivePickerTarget::BoardFootprint { .. }
         | PrimitivePickerTarget::SketchParameters { .. } => {}
@@ -84,9 +89,8 @@ impl LibraryState {
         let editors = std::mem::take(&mut self.editors);
         self.editors = editors
             .into_iter()
-            .map(|(mut key, mut state)| {
+            .map(|(mut key, state)| {
                 rebase_address(&mut key, old, new);
-                state.library_path = rebased_or_same(&state.library_path, old, new);
                 (key, state)
             })
             .collect::<HashMap<_, _>>();

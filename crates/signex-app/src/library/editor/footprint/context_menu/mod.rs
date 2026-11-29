@@ -17,7 +17,8 @@
 //! `signex_widgets::active_bar_dropdown` renderer, so the card has one icon
 //! column, every label starts at the same x and the shortcuts sit
 //! right-aligned. A shortcut shown for a command comes from the active
-//! keymap; Space and X are the canvas's own rotate and flip keys.
+//! keymap; Space and X are the canvas's own rotate and flip keys. A row no
+//! key runs shows none.
 //!
 //! Mounting: `app/view/overlays/bars.rs` (`footprint_context_menu_overlay`)
 //! places the card at `editor.state.context_menu.x/y`, window-absolute
@@ -142,18 +143,17 @@ fn clipboard_and_selection_rows(menu: &mut Menu<'_>, has_clipboard: bool) {
             menu_ids::CTX_FP_PASTE_NO_PAD,
         );
     }
-    let (label, keys) = (menu.command_label("select_all"), menu.keys("select_all"));
-    menu.row(
-        label,
+    menu.command_row(
+        "select_all",
         ic::icon_dd_select_all(ICON_THEME),
-        keys,
         action(FootprintContextAction::SelectAllPads),
     );
     let (label, keys) = (
         menu.text(menu_ids::CTX_DESELECT_ALL),
         menu.keys("unselect_all"),
     );
-    let item = DropdownItem::new(label, menu.msg(action(FootprintContextAction::DeselectAll)));
+    let item = DropdownItem::new(label, menu.msg(action(FootprintContextAction::DeselectAll)))
+        .command("unselect_all");
     menu.push(item, keys);
 }
 
@@ -167,15 +167,16 @@ fn place_submenu(menu: &mut Menu<'_>) {
     ) {
         return;
     }
-    for (label, key, tool) in [
-        (menu_ids::CTX_FP_PAD, "P", PadsTool::PlacePad),
-        (menu_ids::CTX_FP_TRACK, "T", PadsTool::PlaceTrack),
-        (menu_ids::CTX_SHAPE_ARC, "A", PadsTool::PlaceArc),
-        (menu_ids::CTX_FP_POLYGON_REGION, "R", PadsTool::PlacePolygon),
-        (menu_ids::CTX_FP_STRING_TEXT, "S", PadsTool::PlaceString),
+    // No key arms a Pads-mode tool, so these rows show none (#2603).
+    for (label, tool) in [
+        (menu_ids::CTX_FP_PAD, PadsTool::PlacePad),
+        (menu_ids::CTX_FP_TRACK, PadsTool::PlaceTrack),
+        (menu_ids::CTX_SHAPE_ARC, PadsTool::PlaceArc),
+        (menu_ids::CTX_FP_POLYGON_REGION, PadsTool::PlacePolygon),
+        (menu_ids::CTX_FP_STRING_TEXT, PadsTool::PlaceString),
     ] {
         let text = menu.text(label);
-        menu.child(text, key.to_string(), FootprintEditorMsg::SetPadsTool(tool));
+        menu.child(text, String::new(), FootprintEditorMsg::SetPadsTool(tool));
     }
 }
 
@@ -200,10 +201,11 @@ fn view_submenu(menu: &mut Menu<'_>) {
     ) {
         return;
     }
+    // Fit All does not reach the footprint canvas: no key (#2603).
     let label = menu.text(menu_ids::CTX_FIT_TO_WINDOW);
     menu.child(
         label,
-        "V, F".to_string(),
+        String::new(),
         action(FootprintContextAction::FitToWindow),
     );
     // These rows borrow the zoom commands' text but not their keys: the
@@ -253,6 +255,7 @@ fn pad_rows(menu: &mut Menu<'_>, header: String, has_clipboard: bool) {
 
 /// The selection's transforms, first, as on the active bar's Move menu.
 fn selection_transform_rows(menu: &mut Menu<'_>) {
+    // No command opens Move By, so it shows no key (#2603).
     menu.pick(
         menu_ids::CTX_FP_MOVE_BY,
         ic::icon_dd_move_xy(ICON_THEME),

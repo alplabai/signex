@@ -38,25 +38,33 @@ pub(crate) fn written_text(written: &FabWritten, i18n: &I18n) -> Localized {
 }
 
 /// The catalog message of why Generate wrote nothing, and its `why`.
-fn problem_message(problem: &FabProblem) -> (MessageId, Option<&str>) {
+fn problem_message(problem: &FabProblem) -> (MessageId, Option<String>) {
     let (id, why) = match problem {
         FabProblem::Refused(FabError::NothingSelected) => (ids::FAB_OUTPUTS_NOTHING_SELECTED, None),
         FabProblem::Refused(FabError::BadName) => (ids::FAB_OUTPUTS_BAD_NAME, None),
         FabProblem::Refused(FabError::NoOutline) => (ids::FAB_OUTPUTS_NO_OUTLINE, None),
+        FabProblem::Refused(FabError::UnknownGerberLayers(layers)) => (
+            ids::FAB_OUTPUTS_GERBER_UNKNOWN_LAYERS,
+            Some(layers.join(", ")),
+        ),
+        FabProblem::Refused(FabError::GerberFormatTooNarrow { needed }) => (
+            ids::FAB_OUTPUTS_GERBER_FORMAT_NARROW,
+            Some(needed.to_string()),
+        ),
         FabProblem::BoardGone => (ids::FAB_OUTPUTS_BOARD_GONE, None),
-        FabProblem::WriteFailed(why) => (ids::FAB_OUTPUTS_WRITE_FAILED, Some(why)),
-        FabProblem::PanelRefused(why) => (ids::FAB_OUTPUTS_PANEL_REFUSED, Some(why)),
-        FabProblem::AssemblyRefused(why) => (ids::FAB_OUTPUTS_ASSEMBLY_REFUSED, Some(why)),
-        FabProblem::StepRefused(why) => (ids::FAB_OUTPUTS_STEP_REFUSED, Some(why)),
+        FabProblem::WriteFailed(why) => (ids::FAB_OUTPUTS_WRITE_FAILED, Some(why.clone())),
+        FabProblem::PanelRefused(why) => (ids::FAB_OUTPUTS_PANEL_REFUSED, Some(why.clone())),
+        FabProblem::AssemblyRefused(why) => (ids::FAB_OUTPUTS_ASSEMBLY_REFUSED, Some(why.clone())),
+        FabProblem::StepRefused(why) => (ids::FAB_OUTPUTS_STEP_REFUSED, Some(why.clone())),
     };
-    (id, why.map(String::as_str))
+    (id, why)
 }
 
 /// Why Generate wrote nothing.
 pub(crate) fn problem_text(problem: &FabProblem, i18n: &I18n) -> Localized {
     match problem_message(problem) {
         (id, None) => t!(i18n, id),
-        (id, Some(why)) => t!(i18n, id, "why" => why),
+        (id, Some(why)) => t!(i18n, id, "why" => why.as_str()),
     }
 }
 
@@ -64,7 +72,7 @@ pub(crate) fn problem_text(problem: &FabProblem, i18n: &I18n) -> Localized {
 pub(crate) fn problem_reason(problem: &FabProblem) -> Translatable {
     match problem_message(problem) {
         (id, None) => Translatable::new(id),
-        (id, Some(why)) => Translatable::new(id).arg("why", why.to_string()),
+        (id, Some(why)) => Translatable::new(id).arg("why", why),
     }
 }
 

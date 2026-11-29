@@ -2,8 +2,10 @@
 //! save writes follows the content, as the schematic's does. A file whose
 //! sketches hold no link and whose footprints generate nothing writes
 //! `snxfpt/1.1` byte for byte; one that embeds a STEP model writes
-//! `snxfpt/1.4` (#3108); one with a pocket depth writes `snxfpt/1.6`
-//! (#2595).
+//! `snxfpt/1.4` (#3108), as does one whose pad sets its own thermal relief
+//! (#2593); one with any of the 1.5 content (`FootprintFile::needs_1_5`)
+//! writes [`SNXFPT_FORMAT_V1_5`]; one with a pocket depth writes
+//! `snxfpt/1.6` (#2595).
 
 use signex_types::format_version::{FormatVersion, MissingToken, NewerMinor};
 
@@ -31,12 +33,16 @@ pub(super) const SNXFPT_FORMAT_V1_3: &str = "snxfpt/1.3";
 /// lower token.
 pub(super) const SNXFPT_FORMAT_V1_4: &str = "snxfpt/1.4";
 
+/// Written while the file holds any 1.5 content (`FootprintFile::needs_1_5`):
+/// a 1.4 build would ignore it and lose it on save, so it refuses the file
+/// by name. Wins over every lower token but [`SNXFPT_FORMAT_POCKETS`].
+pub(super) const SNXFPT_FORMAT_V1_5: &str = "snxfpt/1.5";
+
 /// Written while a cutout is a pocket with a depth or a bottom side
-/// (#2595), on the baked cutout or its sketch attribute: a 1.4 build would
+/// (#2595), on the baked cutout or its sketch attribute: a 1.5 build would
 /// drop both on save and cut the pocket through, so it refuses the file by
-/// name. Wins over every lower token. 1.5 is reserved for a library change
-/// and is not one of this build's tokens; this constant is the only place
-/// the number is set.
+/// name. Wins over every lower token. This constant is the only place the
+/// number is set.
 pub(super) const SNXFPT_FORMAT_POCKETS: &str = "snxfpt/1.6";
 
 /// `.snxfpt` version policy. A newer token, minor included, is refused by
@@ -49,6 +55,7 @@ pub(super) const FOOTPRINT_FILE_VERSION: FormatVersion = FormatVersion {
         SNXFPT_FORMAT_SKETCH_LINKS,
         SNXFPT_FORMAT_V1_3,
         SNXFPT_FORMAT_V1_4,
+        SNXFPT_FORMAT_V1_5,
         SNXFPT_FORMAT_POCKETS,
     ],
     newer_minor: NewerMinor::Refused,
@@ -76,6 +83,9 @@ impl FootprintFile {
         if self.footprints.iter().any(has_pocket_data) {
             return SNXFPT_FORMAT_POCKETS;
         }
+        if self.needs_1_5() {
+            return SNXFPT_FORMAT_V1_5;
+        }
         if self.writes_models() || self.footprints.iter().any(has_pad_thermal) {
             return SNXFPT_FORMAT_V1_4;
         }
@@ -96,6 +106,18 @@ impl FootprintFile {
         } else {
             SNXFPT_FORMAT_V1_1
         }
+    }
+
+    /// Whether the file holds content only [`SNXFPT_FORMAT_V1_5`] carries. One rule
+    /// for every 1.5 trigger: a footprint sketch whose linear pattern has a
+    /// suppression list (#2688), or a sketch pour with corners other than
+    /// Sharp (#2598). A file without any keeps its lower token, byte for
+    /// byte.
+    fn needs_1_5(&self) -> bool {
+        self.footprints
+            .iter()
+            .filter_map(|fp| fp.sketch.as_ref())
+            .any(|sketch| sketch.has_linear_suppression() || sketch.has_pour_corners())
     }
 }
 

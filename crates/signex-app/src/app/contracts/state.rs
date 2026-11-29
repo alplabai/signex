@@ -312,8 +312,9 @@ pub enum SaveAllNext {
     CloseLibrary { library_path: std::path::PathBuf },
     /// File ▸ Save All: report the outcome and do nothing else.
     Nothing,
-    /// Run the branch switch Save and switch asked for.
-    SwitchBranch(Box<crate::app::core::branch_switch::SwitchRequest>),
+    /// Run the branch switch Save and switch asked for: the GUI holds the
+    /// request under this ticket (`ProjectGitState::take_saving`).
+    SwitchBranch(u64),
 }
 
 /// A Save All whose loose documents' volumes have been probed off-thread;
@@ -502,6 +503,9 @@ pub enum ProjectTreeAction {
     /// Project root: Variant Manager opens the Project tab on its Variants
     /// section (mockup row 20).
     OpenVariantManager(signex_widgets::tree_view::TreeKey),
+    /// Project root: Design Checklist opens (or focuses) the project's
+    /// Design Checklist tab (mockup row 206).
+    OpenDesignChecklist(signex_widgets::tree_view::TreeKey),
     /// Project root: open a file dialog and add the picked file
     /// to the project. Files outside the project directory are copied
     /// in; files already inside just trigger a tree refresh.
@@ -571,6 +575,7 @@ impl ProjectTreeAction {
             | OpenProjectRenameDialog(k)
             | OpenProjectOptions(k)
             | OpenVariantManager(k)
+            | OpenDesignChecklist(k)
             | AddExistingToProject(k)
             | AddNewSchematic(k)
             | AddNewPcb(k)

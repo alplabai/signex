@@ -76,9 +76,11 @@ pub fn default_config_root() -> Option<PathBuf> {
 }
 
 /// The user's own config root, whatever [`set_config_root_override`] says:
-/// for the one documented carve-out from a headless run's throwaway root,
-/// the keyboard-shortcut commands of `signex-cli` (`docs/CLI.md`, #2495).
-/// Does not count as a config read. Nothing else may use it.
+/// for the two documented carve-outs from a headless run's throwaway root,
+/// the keyboard-shortcut commands of `signex-cli` (`docs/CLI.md`, #2495)
+/// and, read-only, the Python-cell answers a run holding `run-cells` runs
+/// cells by (`crate::headless::user_cell_trust_answers`, #2977). Does not
+/// count as a config read. Nothing else may use it.
 ///
 /// Under the test redirect it is the folder [`TEST_USER_CONFIG_ROOT_ENV`]
 /// names, else the redirect root: a `signex-cli` binary built with the
@@ -229,7 +231,8 @@ pub fn config_root_for_dir(base: &std::path::Path) -> PathBuf {
 /// directory shared by every test thread, so two tests that write the same
 /// config file race on it. A test that needs a file of its own takes an
 /// [`isolated::IsolatedConfigRoot`]: while it lives, the resolvers that
-/// consult it (today only `crate::keymap::config_path`) answer with a
+/// consult it (`crate::keymap::config_path` and
+/// `components_panel::global_prefs::prefs_path`) answer with a
 /// private directory on that thread. [`config_root`] itself is deliberately
 /// not redirected: `fonts::prefs_path` caches its answer for the whole
 /// process, and a per-thread root must never leak into that cache. Only the

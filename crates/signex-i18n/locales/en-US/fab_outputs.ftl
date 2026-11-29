@@ -63,6 +63,9 @@ fab-outputs-board-gone = The board was closed. Nothing was written.
 fab-outputs-nothing-selected = Choose at least one kind of file.
 fab-outputs-bad-name = The file name is empty or holds a character a file name cannot hold.
 fab-outputs-no-outline = The board has no outline. Draw one with Board Sketch first.
+# An Export Job's Gerber settings that would write a wrong set (#3247).
+fab-outputs-gerber-unknown-layers = The Gerber layer list names layers this board does not have: { $why }
+fab-outputs-gerber-format-narrow = The board does not fit the Gerber number format: its coordinates need { $why } integer digits. Choose more integer digits, or leading zeros.
 fab-outputs-write-failed = The files were not written: { $why }
 # The whole-panel checkbox (#2410) in the info banner at the top, shown when
 # the board has a panel.

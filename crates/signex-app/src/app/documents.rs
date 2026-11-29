@@ -78,6 +78,13 @@ pub enum TabKind {
     /// is the `.snxsym` path, which Save writes; it sits after the symbol's
     /// own tab (`app/pin_table_tab`).
     PinTable,
+    /// An Export Job (`.snxout`, mockup row 114), main window only. Its
+    /// draft lives in [`crate::app::DocumentState::output_jobs`] keyed by
+    /// `TabInfo.path`, which Save writes (`app/output_job`).
+    OutputJob,
+    /// The project's Design Checklist as a page tab (mockup row 206);
+    /// `TabInfo.path` is the `.snxprj` path, which Save writes.
+    DesignChecklist(super::state::ProjectId),
     /// A `.snxblk` block diagram (mockup row 171). State lives in
     /// [`crate::app::DocumentState::block_diagrams`] keyed by this path,
     /// which `TabInfo.path` also holds; drawn in the main window only.
@@ -99,6 +106,11 @@ impl TabKind {
     /// save or restore from History.
     pub fn is_gerber_viewer(&self) -> bool {
         matches!(self, TabKind::GerberViewer)
+    }
+
+    /// An Export Job tab: never undocked, not restored from History.
+    pub fn is_output_job(&self) -> bool {
+        matches!(self, TabKind::OutputJob)
     }
 
     pub fn is_component_editor(&self) -> bool {
@@ -185,6 +197,14 @@ impl TabKind {
         }
     }
 
+    /// `Some(id)` if this tab is a project's Design Checklist tab.
+    pub fn as_design_checklist(&self) -> Option<super::state::ProjectId> {
+        match self {
+            TabKind::DesignChecklist(id) => Some(*id),
+            _ => None,
+        }
+    }
+
     /// A symbol's Pin table tab.
     pub fn is_pin_table(&self) -> bool {
         matches!(self, TabKind::PinTable)
@@ -207,8 +227,8 @@ impl TabKind {
     }
 
     /// A page tab, not a drawing: the Project, Rules, Layer Stack, Pin
-    /// table, Variant Manager and Design Notebook tabs. None is undocked or
-    /// restored from History.
+    /// table, Variant Manager, Design Checklist and Design Notebook tabs.
+    /// None is undocked or restored from History.
     pub fn is_project_page(&self) -> bool {
         // Mockup rows 178 and 107: the Polygon Manager and Length Matching
         // are pages of their board.
@@ -222,6 +242,7 @@ impl TabKind {
                 | TabKind::LayerStack
                 | TabKind::PinTable
                 | TabKind::VariantManager(_)
+                | TabKind::DesignChecklist(_)
                 | TabKind::Notebook(_)
         )
     }
@@ -409,6 +430,13 @@ pub struct SymbolEditorView {
     /// `FootprintEditorState`'s `context_menu` field 1:1 in structure —
     /// see `crate::library::editor::symbol::state::SymbolContextMenuState`.
     pub context_menu: Option<crate::library::editor::symbol::state::SymbolContextMenuState>,
+    /// Pin text the last edit was refused for (#3129); the Properties panel
+    /// shows why under the pin's fields until the next edit.
+    pub pin_text_refusal: Option<signex_library::UnstorablePinText>,
+    /// The last edit was refused because the file opened repaired and is
+    /// read-only until saved (#3129); the status line says so, in the
+    /// language the app shows, until the next edit.
+    pub read_only_refused: bool,
 }
 
 impl SymbolDocument {
@@ -513,6 +541,8 @@ impl SymbolEditorView {
             tool_epoch: 0,
             status_message: None,
             context_menu: None,
+            pin_text_refusal: None,
+            read_only_refused: false,
         }
     }
 }
@@ -586,6 +616,9 @@ pub struct FootprintDocument {
     /// Cleared by every other history push, undo and redo, and by a
     /// sibling switch, add or delete (anything that rewrites `active_idx`).
     last_edit_key: Option<(FieldEditKey, usize)>,
+    /// The id the last history step was given; see
+    /// [`FootprintHistorySnapshot::step_id`].
+    last_step_id: u64,
 }
 
 /// Identifies one field of one target (a pad index, a sketch entity or
@@ -598,8 +631,10 @@ pub type FieldEditKey = (&'static str, u128);
 /// - the full multi-footprint `FootprintFile` (typically <50 KB of
 ///   in-memory representation),
 /// - the active footprint index,
-/// - the canvas-side `EditorPad` cache and its selection state,
-/// - sketch selection state.
+/// - the canvas-side `EditorPad` cache,
+/// - the step's id, under which the editor's view state keeps the
+///   selection the step gives back and the centres a kind switch had
+///   minted (`state::selection_memo`).
 ///
 /// Stored by-value (not by-Arc) so undo/redo never aliases the live
 /// state. Memory cost: ~5 KB × `HISTORY_DEPTH` = ~500 KB per editor.
@@ -610,9 +645,9 @@ pub struct FootprintHistorySnapshot {
     pub file: signex_library::FootprintFile,
     pub active_idx: usize,
     pub pads: Vec<crate::library::editor::footprint::state::EditorPad>,
-    pub selected_pad: Option<usize>,
-    pub selected_sketch: Option<signex_sketch::id::SketchEntityId>,
-    pub selected_sketch_secondary: Option<signex_sketch::id::SketchEntityId>,
+    /// This step's identity, shared by its clones; the selection memo keeps
+    /// its entry while any of them is held.
+    pub(in crate::app) step_id: std::sync::Arc<u64>,
     /// The save point when the step was captured, i.e. before the edit it
     /// precedes: [`FootprintDocument::commit_history`] gives it back, so an
     /// edit's own `mark_dirty` cannot cost the point.
@@ -729,6 +764,7 @@ impl FootprintDocument {
                 super::History::at_start(Self::HISTORY_DEPTH)
             },
             last_edit_key: None,
+            last_step_id: 0,
         }
     }
 
@@ -803,7 +839,7 @@ impl FootprintDocument {
 
     /// [`Self::begin_edit`] for a sketch drag tick, which owes its own
     /// solve and so must not settle the previous tick's.
-    pub(crate) fn begin_tick_edit(&self) -> FootprintHistorySnapshot {
+    pub(crate) fn begin_tick_edit(&mut self) -> FootprintHistorySnapshot {
         self.snapshot()
     }
 
@@ -907,14 +943,15 @@ impl FootprintDocument {
     /// v0.24 Phase 1 — capture the current state into a snapshot
     /// without altering the history stack. Used by `push_history`
     /// + `undo`/`redo` to read the canonical state by-value.
-    fn snapshot(&self) -> FootprintHistorySnapshot {
+    fn snapshot(&mut self) -> FootprintHistorySnapshot {
+        self.last_step_id += 1;
+        let step_id = std::sync::Arc::new(self.last_step_id);
+        self.state.remember_selection(&step_id);
         FootprintHistorySnapshot {
             file: self.file.clone(),
             active_idx: self.active_idx,
             pads: self.state.pads.clone(),
-            selected_pad: self.state.selected_pad,
-            selected_sketch: self.state.selected_sketch,
-            selected_sketch_secondary: self.state.selected_sketch_secondary,
+            step_id,
             point: self.history.point(),
         }
     }
@@ -933,9 +970,19 @@ impl FootprintDocument {
         self.file.models.absorb(&live_models);
         self.active_idx = snap.active_idx;
         self.state.pads = snap.pads;
-        self.state.selected_pad = snap.selected_pad;
-        self.state.selected_sketch = snap.selected_sketch;
-        self.state.selected_sketch_secondary = snap.selected_sketch_secondary;
+        let selection = self.state.selection_memo.recall(&snap.step_id);
+        self.state.selected_pad = selection.pad;
+        self.state.selected_sketch = selection.sketch;
+        self.state.selected_sketch_secondary = selection.sketch_secondary;
+        self.state.switch_minted_centres = self.state.selection_memo.minted_centres(&snap.step_id);
+        // An armed centre pick names a pattern of the state that is gone
+        // (#3232).
+        if matches!(
+            self.state.tool_pending,
+            crate::library::editor::footprint::ToolPending::RepickPolarCenter { .. }
+        ) {
+            self.state.tool_pending = crate::library::editor::footprint::ToolPending::Idle;
+        }
         // Bakes shift hand-entry indices and the snapshot keeps no silk
         // selection, so a stale index would point at another entry.
         self.state.clear_silk_selection();
@@ -1074,6 +1121,12 @@ pub enum Tool {
     HarnessEntry,
     /// One click on a wire places a Net Parameters flag there (#1489).
     NetParameters,
+    /// The centre, then a corner of its box (#1267).
+    Ellipse,
+    /// Five clicks: centre, X radius, Y radius, start, end (#1267).
+    EllipticalArc,
+    /// Two opposite corners, as the Rectangle (#1267).
+    RoundRectangle,
 }
 
 impl std::fmt::Display for Tool {
@@ -1109,6 +1162,9 @@ impl std::fmt::Display for Tool {
             Tool::HarnessConnector => write!(f, "Place Harness Connector"),
             Tool::HarnessEntry => write!(f, "Place Harness Entry"),
             Tool::NetParameters => write!(f, "Place Net Parameters"),
+            Tool::Ellipse => write!(f, "Draw Ellipse"),
+            Tool::EllipticalArc => write!(f, "Draw Elliptical Arc"),
+            Tool::RoundRectangle => write!(f, "Draw Round Rectangle"),
         }
     }
 }

@@ -500,7 +500,7 @@ empty table stays where `[extras.sheet]` is written at all), every symbol's
 sheet's folder (`"Proj.snxprj"`, `"../Proj.snxprj"`). The writer is a pure
 function of the sheet and that input, and refuses when the table lacks a body
 the sheet holds. A sheet outside the project's folder, a standalone sheet and
-a Save As embed their bodies (1.1-1.4); a sheet with no body keeps its
+a Save As embed their bodies (1.1-1.5); a sheet with no body keeps its
 token, and a sheet with a part drawn as a missing body embeds, so a 1.6 sheet
 never names a body its table did not hold. The reader follows `body_table`
 only through `..` steps to a `*.snxprj` file name. When that file is gone or
@@ -524,7 +524,7 @@ saves the active project when it is unsaved) writes the table, and the next
 save of the sheet leaves its bodies out. Both files go through the atomic
 writer; a sheet file never names a body its project file lacks.
 
-**Migration.** A 1.1-1.4 sheet's bodies join the table when the sheet is
+**Migration.** A 1.1-1.5 sheet's bodies join the table when the sheet is
 saved: deduplicated by body ref, all or nothing per sheet. Two different
 bodies under one ref are refused, naming both sheets (or the sheet and the
 table), and the sheet keeps embedding its own. Nothing is written on open and
@@ -557,7 +557,7 @@ project embeds the bodies.
 **Open questions (implementation defaults, pending the maintainer).** Each
 of these is how the code behaves now, not a decision:
 
-- Migration is lazy: a closed 1.1-1.4 sheet's bodies reach the table only
+- Migration is lazy: a closed 1.1-1.5 sheet's bodies reach the table only
   when that sheet is saved, so a collision names the saving sheet and the
   table, not two sheets. Hoisting every sheet on project open is the
   alternative.
@@ -570,6 +570,37 @@ of these is how the code behaves now, not a decision:
 - Drift is computed per open sheet, the Library Updates modal speaks per
   sheet, the Personal-mode update at open changes the one sheet, and a new
   placement does not set `current`.
+
+## Project fonts (`fonts`, #1178)
+
+An optional top-level list of the font families the project carries in
+`assets/fonts/` (mockup row 205), added without a new token:
+
+```json
+"fonts": [
+  {
+    "family": "Carrier Sans", "license": "OFL-1.1",
+    "files": [
+      { "path": "assets/fonts/9f2c….otf", "style": "Bold", "embedding": "installable" }
+    ]
+  }
+]
+```
+
+- `path` is relative to the project folder and names the file by the
+  SHA-256 of its bytes. Only a file directly in `assets/fonts/` with a
+  `.ttf`, `.otf` or `.ttc` extension is ever read; any other stored path is
+  ignored, since the project may come from someone else.
+- `embedding` is the font's `OS/2.fsType` permission as read when it was
+  added: `installable`, `editable` or `preview_and_print`. A `restricted`
+  font is never added.
+- `license` is what the person typed; absent when not set.
+- Unlike the other sections, the list is not a declared `ProjectData`
+  field: it stays in the unknown-key bag as JSON and is read and written
+  through `ProjectData::project_fonts` and its edit methods. A value this
+  build cannot read is therefore kept byte for byte and refuses every font
+  edit, and keys a newer build writes inside an entry are kept. The key is
+  omitted when no font is listed (`project::fonts_tests`).
 
 ## Known gaps (open questions)
 

@@ -29,15 +29,20 @@ pub const SNXSCH_FORMAT_REFINEMENT: &str = "snxsch/1.3";
 /// drops unknown keys of a typed bus row on save, so it opens 1.4 read-only.
 pub const SNXSCH_FORMAT_BUS_STYLE: &str = "snxsch/1.4";
 
+/// Written when the sheet holds an ellipse, elliptical arc or round
+/// rectangle drawing (#1267). A 1.4 build sees a newer minor, but its
+/// drawing list has no `curve` kind, so it refuses to open the sheet at all
+/// (`unknown variant`); nothing is read or overwritten (#3251).
+pub const SNXSCH_FORMAT_CURVES: &str = "snxsch/1.5";
+
 /// Written by a sheet of a project (#2212, DECISIONS 2026-11-27): its
 /// library symbol bodies live in the project's table and the sheet names
 /// them by ref only (`body_table` in the manifest names the `.snxprj`). A
 /// build that reads up to 1.4 would find no bodies and draw every part
 /// without pins, so it opens 1.6 read-only. A standalone sheet keeps
-/// embedding its bodies and writes 1.1-1.4 as before. 1.5 is reserved for
-/// curve drawings (#1267) and is not one of this build's tokens; this
-/// constant is the only place the number is set. Format:
-/// `docs/architecture/snxprj-format.md`.
+/// embedding its bodies and writes 1.1-1.5 as before. 1.5 is curve
+/// drawings ([`SNXSCH_FORMAT_CURVES`], #1267); this constant is the only
+/// place the number 1.6 is set. Format: `docs/architecture/snxprj-format.md`.
 pub const SNXSCH_FORMAT_PROJECT_BODIES: &str = "snxsch/1.6";
 
 /// `.snxsch` version policy: a newer minor opens read-only. A save writes the
@@ -50,6 +55,7 @@ pub const SNXSCH_VERSION: FormatVersion = FormatVersion {
         SNXSCH_FORMAT_NO_ERC_RULES,
         SNXSCH_FORMAT_REFINEMENT,
         SNXSCH_FORMAT_BUS_STYLE,
+        SNXSCH_FORMAT_CURVES,
         SNXSCH_FORMAT_PROJECT_BODIES,
     ],
     newer_minor: NewerMinor::ReadOnly,
@@ -66,14 +72,17 @@ pub(super) fn snxsch_token_for(sheet: &SchematicSheet, refs_only: bool) -> &'sta
     }
 }
 
-/// The token an embedding save of `sheet` writes: [`SNXSCH_FORMAT_BUS_STYLE`] when a bus
-/// has its own style, else [`SNXSCH_FORMAT_REFINEMENT`] with Schematic
-/// Refinement content, else [`SNXSCH_FORMAT_NO_ERC_RULES`] when a No-ERC
-/// directive names rules, else [`SNXSCH_FORMAT_V1`]. From content, not the
-/// token the file loaded with, so a sheet whose last such object is removed
-/// goes back to the lower token.
+/// The token an embedding save of `sheet` writes: [`SNXSCH_FORMAT_CURVES`]
+/// with a curve drawing, else [`SNXSCH_FORMAT_BUS_STYLE`] when a bus has its
+/// own style, else [`SNXSCH_FORMAT_REFINEMENT`] with Schematic Refinement
+/// content, else [`SNXSCH_FORMAT_NO_ERC_RULES`] when a No-ERC directive names
+/// rules, else [`SNXSCH_FORMAT_V1`]. From content, not the token the file
+/// loaded with, so a sheet whose last such object is removed goes back to the
+/// lower token.
 pub fn snxsch_token(sheet: &SchematicSheet) -> &'static str {
-    if sheet.buses.iter().any(crate::schematic::Bus::has_own_style) {
+    if sheet.drawings.iter().any(SchDrawing::needs_curve_format) {
+        SNXSCH_FORMAT_CURVES
+    } else if sheet.buses.iter().any(crate::schematic::Bus::has_own_style) {
         SNXSCH_FORMAT_BUS_STYLE
     } else if needs_refinement(sheet) {
         SNXSCH_FORMAT_REFINEMENT

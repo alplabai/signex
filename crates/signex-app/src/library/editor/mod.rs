@@ -45,7 +45,7 @@ use crate::panels::components_panel::details::symbol_canvas::SheetGrid;
 
 use self::kit::{SP, TS};
 use super::messages::{EditorMsg, LibraryMessage};
-use super::state::{ComponentPreviewState, EditorAddress, LibraryState, PreviewTab};
+use super::state::{EditorAddress, LibraryState, PreviewTab, RowEditor};
 
 /// Fade over a read-only tab: the panel colour, so it dims on any theme.
 const READ_ONLY_VEIL_ALPHA: f32 = 0.55;
@@ -75,7 +75,7 @@ pub(crate) fn unparsed_field_id(address: &EditorAddress, name: &str) -> iced::wi
     reason = "the editor views take the language handle beside their existing seven inputs (#2225)"
 )]
 pub(crate) fn view<'a>(
-    state: &'a ComponentPreviewState,
+    state: RowEditor<'a>,
     library_state: &'a LibraryState,
     tokens: &'a ThemeTokens,
     canvas_colors: &CanvasColors,
@@ -86,7 +86,7 @@ pub(crate) fn view<'a>(
 ) -> Element<'a, LibraryMessage> {
     let canvas_colors = *canvas_colors;
     kit::sideways_frame(MIN_EDITOR_W, tokens, move || {
-        let read_only = library_state.is_read_only(&state.library_path);
+        let read_only = library_state.is_read_only(&address.library_path);
         let header = header::view(state, tokens, i18n, address.clone());
         let tabs = view_tabs(state, library_state, tokens, i18n, address.clone());
         let body = view_active_tab(
@@ -127,24 +127,22 @@ fn missing_required_in(
 }
 
 /// The missing-required count the Parameters tab shows; `None` draws no
-/// error badge. Hidden at 0 and on a read-only library, where the tab is
-/// inert and the user cannot act on it.
+/// error badge. Hidden at 0. A read-only library shows the same count as an
+/// editable one (mockup row 128, #3010).
 fn tab_badge(
     tab: PreviewTab,
-    state: &ComponentPreviewState,
+    state: RowEditor<'_>,
     library_state: &LibraryState,
+    library_path: &std::path::Path,
 ) -> Option<usize> {
     match tab {
         PreviewTab::Parameters => {
-            if library_state.is_read_only(&state.library_path) {
-                return None;
-            }
-            let library_id = params::library_id_of(state, library_state)?;
+            let library_id = params::library_id_of(library_path, library_state)?;
             let n = missing_required_in(
                 &library_state.template_registry,
                 library_id,
-                state.row.class.as_str(),
-                &state.row.parameters,
+                state.draft.row.class.as_str(),
+                &state.draft.row.parameters,
             );
             Some(n).filter(|n| *n > 0)
         }
@@ -158,15 +156,16 @@ fn tab_badge(
 /// Alternates, the alternate symbols (neutral).
 fn graphite_badge(
     tab: PreviewTab,
-    state: &ComponentPreviewState,
+    state: RowEditor<'_>,
     library_state: &LibraryState,
+    library_path: &std::path::Path,
 ) -> Option<(String, crate::styles::PillTone)> {
     use crate::styles::PillTone;
     match tab {
-        PreviewTab::Parameters => tab_badge(tab, state, library_state)
+        PreviewTab::Parameters => tab_badge(tab, state, library_state, library_path)
             .map(|n| (n.to_string(), PillTone::Err))
             .or_else(|| {
-                Some(state.row.parameters.len())
+                Some(state.draft.row.parameters.len())
                     .filter(|n| *n > 0)
                     .map(|n| (n.to_string(), PillTone::Neutral))
             }),
@@ -178,7 +177,7 @@ fn graphite_badge(
             };
             (format!("{mapped}/{total}"), tone)
         }),
-        PreviewTab::Alternates => Some(state.row.alternate_symbols.len())
+        PreviewTab::Alternates => Some(state.draft.row.alternate_symbols.len())
             .filter(|n| *n > 0)
             .map(|n| (n.to_string(), PillTone::Neutral)),
         _ => None,
@@ -186,7 +185,7 @@ fn graphite_badge(
 }
 
 fn view_tabs<'a>(
-    state: &'a ComponentPreviewState,
+    state: RowEditor<'a>,
     library_state: &'a LibraryState,
     tokens: &'a ThemeTokens,
     i18n: &I18n,
@@ -204,7 +203,7 @@ fn view_tabs<'a>(
         .spacing(0)
         .align_y(iced::Alignment::End);
     for (i, tab) in order.iter().enumerate() {
-        let is_active = *tab == state.active_tab;
+        let is_active = *tab == state.gui.active_tab;
         let (fill, text_c) = if is_active {
             (active_fill, theme_ext::text_primary(tokens))
         } else {
@@ -219,7 +218,9 @@ fn view_tabs<'a>(
         ]
         .spacing(SP.s)
         .align_y(iced::Alignment::Center);
-        if let Some((label, tone)) = graphite_badge(*tab, state, library_state) {
+        if let Some((label, tone)) =
+            graphite_badge(*tab, state, library_state, &address.library_path)
+        {
             content = content.push(kit::toned_pill(label, tone, tokens));
         }
         let label = container(content.boxed()).padding([SP.s, SP.l]);
@@ -269,7 +270,7 @@ fn read_only_veil(tokens: &ThemeTokens) -> Color {
     reason = "the editor views take the language handle beside their existing seven inputs (#2225)"
 )]
 fn view_active_tab<'a>(
-    state: &'a ComponentPreviewState,
+    state: RowEditor<'a>,
     library_state: &'a LibraryState,
     tokens: &'a ThemeTokens,
     canvas_colors: &CanvasColors,
@@ -281,9 +282,9 @@ fn view_active_tab<'a>(
     // A read-only library (the stock library) shows every editing tab
     // dimmed and inert; the General tab guards its own editing parts
     // because its Open buttons must stay live.
-    let read_only = library_state.is_read_only(&state.library_path);
+    let read_only = library_state.is_read_only(&address.library_path);
     let veil = read_only_veil(tokens);
-    let inner: Element<'_, LibraryMessage> = match state.active_tab {
+    let inner: Element<'_, LibraryMessage> = match state.gui.active_tab {
         PreviewTab::Preview => preview::view(
             state,
             library_state,
@@ -302,7 +303,15 @@ fn view_active_tab<'a>(
         PreviewTab::Supply => inert::unless_read_only_veiled(
             read_only,
             veil,
-            supply::view(state, tokens, i18n, address),
+            supply::view(
+                state,
+                library_state
+                    .library_at(&address.library_path)
+                    .and_then(|lib| lib.alternate_supply.get(&state.draft.row.row_id)),
+                tokens,
+                i18n,
+                address,
+            ),
         ),
         // Open stays live on a read-only library, so the tab veils its
         // own editing controls instead of being wrapped whole.
@@ -332,8 +341,12 @@ fn view_active_tab<'a>(
 }
 
 #[cfg(test)]
+mod tab_count_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
+    use crate::library::state::ComponentPreviewState;
     use crate::styles::tokens::{self, Overlay};
     use signex_types::theme::{ThemeId, theme_tokens};
 
@@ -456,11 +469,7 @@ mod tests {
             content_hash: [0u8; 32],
             server_revision: None,
         };
-        ComponentPreviewState::from_row(
-            std::path::PathBuf::from("/tmp/test.snxlib"),
-            "t".into(),
-            row,
-        )
+        ComponentPreviewState::from_row(row)
     }
 
     /// Header texts with Fluent's bidi isolation marks removed.
@@ -469,10 +478,15 @@ mod tests {
         let address = EditorAddress::new(
             std::path::PathBuf::from("/tmp/test.snxlib"),
             "t".into(),
-            signex_library::RowId::from(state.row.row_id),
+            signex_library::RowId::from(state.draft.row.row_id),
         );
         crate::layout_probe::lay_out_texts(
-            header::view(state, &tokens, &signex_i18n::I18n::en_us(), address),
+            header::view(
+                state.editor(),
+                &tokens,
+                &signex_i18n::I18n::en_us(),
+                address,
+            ),
             iced::Size::new(1400.0, 200.0),
         )
         .into_iter()
@@ -486,7 +500,7 @@ mod tests {
     #[test]
     fn header_shows_the_part_number_version_and_location() {
         let mut state = preview_with("RES-0001", "resistor");
-        state.row.description = "Thick-film chip resistor".into();
+        state.draft.row.description = "Thick-film chip resistor".into();
         let texts = plain_header_texts(&state);
         for want in ["RES-0001", "v0.0.1", "test / t"] {
             assert_eq!(
@@ -520,7 +534,7 @@ mod tests {
     #[test]
     fn header_leaves_out_an_empty_summary() {
         let mut state = preview_with("RES-0001", "resistor");
-        state.row.primary_mpn = signex_library::ManufacturerPart::draft("", " ");
+        state.draft.row.primary_mpn = signex_library::ManufacturerPart::draft("", " ");
         let texts = plain_header_texts(&state);
         assert!(texts.iter().all(|t| !t.trim().is_empty()), "{texts:?}");
     }
@@ -535,9 +549,10 @@ mod tests {
         assert!(!clean.iter().any(|t| t.contains("parse")), "{clean:?}");
         assert!(!clean.iter().any(|t| t.contains("unsaved")), "{clean:?}");
         state
+            .gui
             .params_error
             .insert("value".into(), "not a number".into());
-        state.dirty = true;
+        state.draft.dirty = true;
         let texts = plain_header_texts(&state);
         assert!(
             texts.iter().any(|t| t == "1 field does not parse"),
@@ -545,6 +560,7 @@ mod tests {
         );
         assert!(texts.iter().any(|t| t == "• unsaved"), "{texts:?}");
         state
+            .gui
             .params_error
             .insert("power".into(), "not a number".into());
         let texts = plain_header_texts(&state);
@@ -560,13 +576,14 @@ mod tests {
     fn the_parameters_tab_counts_the_parameters() {
         let mut state = preview_with("RES-0001", "");
         let library = LibraryState::default();
-        assert!(graphite_badge(PreviewTab::Parameters, &state, &library).is_none());
-        state.row.parameters.insert(
+        let path = std::path::Path::new("/tmp/test.snxlib");
+        assert!(graphite_badge(PreviewTab::Parameters, state.editor(), &library, path).is_none());
+        state.draft.row.parameters.insert(
             "tolerance".into(),
             signex_library::ParamValue::Text("1%".into()),
         );
-        let (label, tone) =
-            graphite_badge(PreviewTab::Parameters, &state, &library).expect("a count");
+        let (label, tone) = graphite_badge(PreviewTab::Parameters, state.editor(), &library, path)
+            .expect("a count");
         assert_eq!(label, "1");
         assert_eq!(tone, crate::styles::PillTone::Neutral);
     }

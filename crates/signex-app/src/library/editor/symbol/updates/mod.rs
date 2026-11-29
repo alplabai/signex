@@ -15,7 +15,9 @@ mod history;
 mod join;
 mod movement;
 mod parts;
+mod refusals;
 mod selection;
+mod shapes;
 mod transform;
 mod ui;
 
@@ -29,7 +31,12 @@ use history::apply_symbol_history;
 use join::apply_symbol_join;
 use movement::apply_symbol_move;
 use parts::apply_symbol_parts;
+pub(crate) use refusals::{
+    new_unstorable_pin_text, pin_text_refused, refuse_pin_text, refuse_read_only,
+};
 use selection::apply_symbol_selection;
+use shapes::bezier_click;
+pub(crate) use shapes::place_shape;
 use transform::apply_symbol_transform;
 use ui::apply_symbol_ui;
 
@@ -92,6 +99,8 @@ fn clear_stale_status_message(editor: &mut SymEditor, msg: &SymbolEditorMsg) {
             | SymbolEditorMsg::CycleUnit
     ) {
         editor.gui.status_message = None;
+        editor.gui.pin_text_refusal = None;
+        editor.gui.read_only_refused = false;
     }
 }
 
@@ -130,7 +139,7 @@ fn push_graphic(
     mark_dirty(editor);
 }
 
-/// Commit `editor.polygon_vertices` (the Place Polygon click-collect
+/// Commit `editor.gui.polygon_vertices` (the Place Polygon click-collect
 /// stash) if it holds a valid closed ring, else silently discard it.
 /// Always empties the stash. Shared by the `PolygonCommit` message
 /// handler (close-by-click / double-click / Enter) and the `SetTool`
@@ -160,30 +169,6 @@ pub(super) fn commit_or_discard_polygon(editor: &mut SymEditor) {
 
 /// Two arc angles this close (degrees) sweep nothing.
 const ARC_SAME_ANGLE_DEG: f64 = 1e-6;
-
-/// One click of the Bezier gesture. The fourth takes the stash and places
-/// the curve as a single undo step; four clicks on one point place nothing,
-/// as a degenerate polygon does.
-fn bezier_click(editor: &mut SymEditor, x: f64, y: f64) {
-    editor.gui.polygon_vertices.push((x, y));
-    let &[a, b, c, d] = editor.gui.polygon_vertices.as_slice() else {
-        editor.gui.canvas_cache.clear();
-        return;
-    };
-    editor.gui.polygon_vertices.clear();
-    let points = [a, b, c, d].map(|(x, y)| [x, y]);
-    let eps_sq =
-        signex_library::CHAIN_ENDPOINT_EPSILON_MM * signex_library::CHAIN_ENDPOINT_EPSILON_MM;
-    if points.iter().all(|&p| dist_sq(p, points[0]) <= eps_sq) {
-        editor.gui.canvas_cache.clear();
-        return;
-    }
-    push_graphic(
-        editor,
-        signex_library::SymbolGraphicKind::Bezier { points },
-        0.15,
-    );
-}
 
 /// Perpendicular-distance threshold (mm) below which a click-collected
 /// vertex is treated as lying exactly on the reference line for
@@ -316,6 +301,15 @@ pub(crate) fn apply_symbol_primitive_edit(
     editor: &mut crate::app::SymbolDocument,
     msg: SymbolEditorMsg,
 ) {
+    // A file that opened repaired takes no edit until it is saved (#3129).
+    if editor.draft.is_read_only() {
+        refusals::apply_read_only(editor, msg, apply_edit);
+    } else {
+        apply_edit(editor, msg);
+    }
+}
+
+fn apply_edit(editor: &mut crate::app::SymbolDocument, msg: SymbolEditorMsg) {
     use crate::library::editor::symbol::state::SymbolSelection;
 
     // The measurement carries the event that triggered it: apply the
@@ -730,6 +724,8 @@ fn rotate_pivot_msg_to_state(
 mod curve_tool_tests;
 #[cfg(test)]
 mod move_run_tests;
+#[cfg(test)]
+mod refusal_tests;
 
 #[cfg(test)]
 mod tests {

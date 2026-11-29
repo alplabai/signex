@@ -94,8 +94,22 @@ fn snxpcb_1_12_is_readable_and_opens_for_editing() {
     assert!(snxpcb_opens_read_only("snxpcb/1.15"));
 }
 
+/// #2688: `SNXPCB_FORMAT_V1_13` (a linear pattern's suppression list) is one
+/// of this build's own tokens: it opens for editing, and it ranks above
+/// 1.12. #2595 made 1.14 the current token.
+#[test]
+fn snxpcb_1_13_is_readable_and_opens_for_editing() {
+    assert!(SNXPCB_VERSION.readable.contains(&SNXPCB_FORMAT_V1_13));
+    let file = SnxPcb::parse(&format!("format = \"{SNXPCB_FORMAT_V1_13}\"\n{PCB_ID}")).unwrap();
+    assert!(!file.is_from_newer_minor());
+    assert!(file.write_string().is_ok(), "this build saves 1.13");
+    assert!(!snxpcb_opens_read_only(SNXPCB_FORMAT_V1_13));
+    assert!(!snxpcb_opens_read_only(SNXPCB_FORMAT_V1_12));
+    assert!(snxpcb_opens_read_only("snxpcb/1.15"));
+}
+
 /// #2595: `snxpcb/1.14` (a pocket depth) is this build's current token: it
-/// opens for editing, and it ranks above 1.12.
+/// opens for editing, and it ranks above 1.13.
 #[test]
 fn snxpcb_1_14_is_current_and_opens_for_editing() {
     assert_eq!(SNXPCB_VERSION.current, SNXPCB_FORMAT_POCKETS);
@@ -104,6 +118,7 @@ fn snxpcb_1_14_is_current_and_opens_for_editing() {
     assert!(!file.is_from_newer_minor());
     assert!(file.write_string().is_ok(), "this build saves 1.14");
     assert!(!snxpcb_opens_read_only(SNXPCB_FORMAT_POCKETS));
+    assert!(!snxpcb_opens_read_only(SNXPCB_FORMAT_V1_13));
     assert!(!snxpcb_opens_read_only(SNXPCB_FORMAT_V1_12));
     assert!(snxpcb_opens_read_only("snxpcb/1.15"));
 }
@@ -329,10 +344,13 @@ fn a_sheet_and_a_board_keep_their_uuid_across_write_and_parse() {
 
 /// Schematic Refinement content writes `snxsch/1.3`: this build reads and
 /// edits a 1.3 file, a 1.7 file opens read-only and every save of it is
-/// refused, and a build that knew only 1.2 sees 1.3 as a newer minor.
+/// refused, and a build that knew only 1.2 sees 1.3 as a newer minor. 1.5 is
+/// this build's own curve-drawing token (#1267) and 1.6 its project-bodies
+/// token (#2212).
 #[test]
 fn snxsch_1_3_is_read_and_1_7_opens_read_only() {
     assert_eq!(SNXSCH_VERSION.current, SNXSCH_FORMAT_PROJECT_BODIES);
+    assert!(SNXSCH_VERSION.readable.contains(&SNXSCH_FORMAT_CURVES));
     assert!(SNXSCH_VERSION.readable.contains(&"snxsch/1.3"));
     let file = SnxSchematic::parse(&format!("format = \"snxsch/1.3\"\n{SCH_ID}")).unwrap();
     assert!(!file.is_from_newer_minor());

@@ -231,7 +231,7 @@ fn the_sweep_keeps_a_dirty_projects_and_rows_copy_and_removes_it_when_clean() {
     let project = f.path_of("p.snxprj");
     f.app.document_state.clear_document_dirty(&project);
     for editor in f.app.library.editors.values_mut() {
-        editor.dirty = false;
+        editor.draft.dirty = false;
     }
     let after = copies_after_tick(&mut f);
     assert!(

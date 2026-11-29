@@ -53,7 +53,8 @@ fn a_snxfpt_1_file_reads_and_its_next_save_writes_1_1() {
 #[test]
 fn a_newer_snxfpt_format_is_refused_by_name() {
     // 1.4 is a pad's own thermal relief (#2593) and embedded STEP models
-    // (#3107/#3108); 1.6 is the pocket-depth token (#2595), so the first
+    // (#3107/#3108); 1.5 is linear suppression and sketch pour corners
+    // (#2688, #2598); 1.6 is the pocket-depth token (#2595), so the first
     // newer minor is 1.7.
     for newer in ["snxfpt/1.7", "snxfpt/2"] {
         match FootprintFile::from_toml_str(&file_text(newer)) {

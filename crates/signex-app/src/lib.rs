@@ -39,6 +39,7 @@ pub mod chrome;
 pub mod config_root;
 pub mod diagnostics;
 pub mod dock;
+pub mod document_panes;
 pub mod double_click;
 pub mod extension;
 pub mod feature_flags;
@@ -90,6 +91,8 @@ pub mod scene_gpu_upload;
 mod scene_line_snap;
 pub mod scene_shader;
 pub mod schematic_runtime;
+#[cfg(test)]
+mod selection_guard_tests;
 pub mod start_screen;
 pub mod startup_args;
 pub mod status_bar;

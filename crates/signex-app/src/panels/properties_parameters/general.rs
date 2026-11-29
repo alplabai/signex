@@ -268,8 +268,8 @@ pub fn view_properties_general<'a>(
     col
 }
 
-/// Graphite filter chip: accent-soft fill when on, hairline outline when
-/// off, radius 7.
+/// Graphite filter chip: the `selected` fill and ink when on, hairline
+/// outline when off, radius 7.
 pub(crate) fn graphite_filter_chip(
     theme: &Theme,
     on: bool,
@@ -277,7 +277,7 @@ pub(crate) fn graphite_filter_chip(
 ) -> iced::widget::button::Style {
     let l = form_look::FormLook::of(theme);
     let fill = if on {
-        Some(Background::Color(l.accent_soft))
+        Some(Background::Color(l.selected))
     } else if hovered {
         Some(Background::Color(l.sunken))
     } else {
@@ -285,7 +285,7 @@ pub(crate) fn graphite_filter_chip(
     };
     iced::widget::button::Style {
         background: fill,
-        text_color: if on { l.ink } else { l.ink3 },
+        text_color: if on { l.selected_ink } else { l.ink3 },
         border: Border {
             width: 1.0,
             radius: crate::panels::graphite::PROPERTY_FIELD_RADIUS.into(),

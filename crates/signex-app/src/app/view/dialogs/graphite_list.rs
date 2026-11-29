@@ -112,8 +112,8 @@ pub(super) fn kind_tile<'a, M: 'a>(
     .boxed()
 }
 
-/// The soft accent pill that marks the newer of two versions.
-pub(super) fn accent_pill<'a, M: 'a>(
+/// The neutral status pill that marks the newer of two versions.
+pub(super) fn status_pill<'a, M: 'a>(
     label: impl Into<Label<'a>>,
     theme_tokens: &ThemeTokens,
 ) -> Element<'a, M> {
@@ -125,7 +125,7 @@ pub(super) fn accent_pill<'a, M: 'a>(
     .padding([0.0, SP.xs * 3.0])
     .height(Length::Fixed(PILL_H))
     .align_y(iced::alignment::Vertical::Center)
-    .style(styles::pill(theme_tokens, PillTone::Accent))
+    .style(styles::pill(theme_tokens, PillTone::Neutral))
     .boxed()
 }
 

@@ -48,6 +48,14 @@ fn write_export_task(
             let target = path.clone();
             let result = tokio::task::spawn_blocking(move || {
                 crate::app::notebook_project::confined_write(rule.confine.as_deref(), &path)?;
+                // A folder, a device or a pipe is never replaced (#3250).
+                if std::fs::metadata(&path).is_ok_and(|meta| !meta.is_file()) {
+                    return Err(Translatable::new(
+                        signex_i18n::ids::NOTEBOOK_TAB_CMD_TARGET_NOT_FILE,
+                    )
+                    .arg("value", path.display().to_string())
+                    .render_en_us());
+                }
                 let written = if rule.replace {
                     signex_types::atomic_io::atomic_write(&path, &bytes)
                 } else {
@@ -92,21 +100,29 @@ fn export_pdf_task(
     options: signex_output::PdfOptions,
     path: PathBuf,
     source: PathBuf,
+    images: crate::app::images::export::ExportImageReads,
 ) -> Task<Message> {
     let target = path.clone();
     let failed_source = source.clone();
     Task::perform(
         async move {
-            tokio::task::spawn_blocking(move || build_and_write_pdf(&ctx, &options, &path, &source))
-                .await
-                .unwrap_or_else(|e| ExportWriteOutcome {
-                    path: target,
-                    result: Err(format!("PDF export failed: {e}")),
-                    success_log: String::new(),
-                    advisory: None,
-                    warnings: Vec::new(),
-                    preview_source: Some(failed_source),
-                })
+            tokio::task::spawn_blocking(move || {
+                // The placed images' files are read here, off the UI thread
+                // (#1116); a file left out is said, not hidden (#3249).
+                let (options, image_warnings) = images.into_options(options);
+                let mut outcome = build_and_write_pdf(&ctx, &options, &path, &source);
+                outcome.warnings.extend(image_warnings);
+                outcome
+            })
+            .await
+            .unwrap_or_else(|e| ExportWriteOutcome {
+                path: target,
+                result: Err(format!("PDF export failed: {e}")),
+                success_log: String::new(),
+                advisory: None,
+                warnings: Vec::new(),
+                preview_source: Some(failed_source),
+            })
         },
         |outcome| Message::Export(ExportMsg::FileWritten(Box::new(outcome))),
     )
@@ -146,6 +162,10 @@ fn build_and_write_pdf(
         advisory: None,
         warnings: super::uncovered_chars_warning(&output.uncovered_chars)
             .into_iter()
+            .chain(super::unfinished_notes_warning(output.unfinished_notes))
+            .chain(crate::app::images::export::blank_images_warning(
+                &output.blank_images,
+            ))
             .collect(),
         preview_source: Some(source.to_path_buf()),
     }
@@ -247,7 +267,8 @@ impl Signex {
         }
         // Held like any export write, so a folder rename waits for it.
         self.begin_project_write(&path);
-        export_pdf_task(ctx, options, path, source)
+        let images = self.export_image_reads(&ctx);
+        export_pdf_task(ctx, options, path, source, images)
     }
 
     /// An export failed for real (building or writing the file): the notice

@@ -20,6 +20,8 @@ mod harness_panel;
 pub(crate) use harness_panel::HARNESS_FACT_BUILDS;
 mod layout_persist;
 mod library_browser;
+#[cfg(test)]
+mod live_edit_persist_tests;
 mod multi_edit;
 mod navigator;
 mod net_classes;
@@ -194,6 +196,17 @@ impl Signex {
                 return Task::batch([task, self.finish_update()]);
             }
             if let Some(task) = self.handle_dock_harness_message(panel_msg) {
+                return Task::batch([task, self.finish_update()]);
+            }
+            // Edit… of a rich note: its editor, with the focus (#1114).
+            if let crate::panels::PanelMsg::PlacedEdit(
+                crate::panels::PlacedEditMsg::RichNoteEditRequested { item },
+            ) = panel_msg
+            {
+                let task = (self.request_rich_note_editor(item.uuid, 0)).unwrap_or_else(|why| {
+                    crate::diagnostics::log_warning(why);
+                    Task::none()
+                });
                 return Task::batch([task, self.finish_update()]);
             }
             if self.handle_dock_library_browser_message(panel_msg)

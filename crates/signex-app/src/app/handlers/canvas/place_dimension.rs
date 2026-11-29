@@ -64,12 +64,32 @@ pub(crate) struct AnnotationTool {
     /// The Esc press that resumed from the Override box is still down, so
     /// its repeats are not new presses.
     pub is_resume_esc_held: bool,
-    /// The window of a dimension's or Bezier's first point; `None` is main.
-    /// Read through `annotation_points_window`, which ends with the points.
-    first_point_window: Option<iced::window::Id>,
+    /// The window of a dimension's, Bezier's or curve's first point; `None`
+    /// is main. Read through `held_points_window`, which ends with the
+    /// points.
+    pub(super) first_point_window: Option<iced::window::Id>,
 }
 
 impl crate::app::state::InteractionState {
+    /// The window owning the held dimension, Bezier or curve points: `None`
+    /// when none is under way, `Some(None)` for main.
+    pub(crate) fn held_points_window(&self) -> Option<Option<iced::window::Id>> {
+        let tool = self.current_tool;
+        let is_window_owned = matches!(
+            tool,
+            Tool::LinearDimension | Tool::AlignedDimension | Tool::Bezier
+        ) || super::curve_tool_of(tool).is_some();
+        let state = &self.annotation_tool;
+        (is_window_owned && !state.points.is_empty()).then_some(state.first_point_window)
+    }
+
+    /// Whether the held dimension, Bezier or curve points belong to another
+    /// window.
+    pub(crate) fn are_points_held_elsewhere(&self) -> bool {
+        self.held_points_window()
+            .is_some_and(|owner| owner != self.acting_window)
+    }
+
     /// The window owning the held dimension or Bezier points: `None` when
     /// neither is under way, `Some(None)` for main.
     pub(crate) fn annotation_points_window(&self) -> Option<Option<iced::window::Id>> {
@@ -77,8 +97,7 @@ impl crate::app::state::InteractionState {
             self.current_tool,
             Tool::LinearDimension | Tool::AlignedDimension | Tool::Bezier
         );
-        let tool = &self.annotation_tool;
-        (is_annotation && !tool.points.is_empty()).then_some(tool.first_point_window)
+        self.held_points_window().filter(|_| is_annotation)
     }
 
     /// Whether the held dimension or Bezier points belong to another window.
@@ -112,8 +131,11 @@ pub(crate) fn dimension_from_clicks(
 }
 
 impl Signex {
-    /// Feed one snapped click to the Bezier, dimension or table tool.
+    /// Feed one snapped click to the Bezier, curve, dimension or table tool.
     pub(crate) fn annotation_tool_point(&mut self, tool: Tool, p: Point) {
+        if let Some(curve) = super::curve_tool_of(tool) {
+            return self.curve_tool_point(curve, p);
+        }
         match tool {
             Tool::Table => self.place_table_click(p),
             Tool::Bezier => self.bezier_tool_point(p),
@@ -140,16 +162,23 @@ impl Signex {
             let d = dimension_from_clicks(tool, from, to, at, style);
             // Two clicks on one spot measure nothing: nothing is placed.
             if d.measured_mm() > 0.0 {
-                self.apply_engine_command(
-                    signex_engine::Command::PlaceSchDrawing {
-                        drawing: SchDrawing::Dimension(d),
-                    },
-                    false,
-                    false,
-                );
+                self.place_sheet_dimension(d);
             }
         }
         self.sync_annotation_draft();
+    }
+
+    /// Commit `d` to the sheet the edit targets, one undo step: what the
+    /// third click and `place_linear_dimension` / `place_aligned_dimension`
+    /// with operands both end in. `false` when nothing changed.
+    pub(crate) fn place_sheet_dimension(&mut self, d: SchDimension) -> bool {
+        self.apply_engine_command(
+            signex_engine::Command::PlaceSchDrawing {
+                drawing: SchDrawing::Dimension(d),
+            },
+            false,
+            false,
+        )
     }
 
     /// Add the click `p` to the dimension or Bezier under way, dropping one
@@ -198,7 +227,7 @@ impl Signex {
         self.document_view.panel_ctx.annotation.dimension_tool = self.dimension_tool_form();
         // Points paused in another window are not this canvas's to preview.
         if self.interaction_state.is_sheet_pause_elsewhere()
-            || self.interaction_state.is_annotation_held_elsewhere()
+            || self.interaction_state.are_points_held_elsewhere()
         {
             self.interaction_state.active_canvas_mut().annotation_draft = None;
             return;
@@ -208,10 +237,13 @@ impl Signex {
             Tool::Bezier => AnnotationDraftKind::Bezier,
             Tool::LinearDimension => AnnotationDraftKind::LinearDimension,
             Tool::AlignedDimension => AnnotationDraftKind::AlignedDimension,
-            _ => {
-                self.interaction_state.active_canvas_mut().annotation_draft = None;
-                return;
-            }
+            _ => match super::curve_tool_of(tool) {
+                Some(curve) => AnnotationDraftKind::Curve(curve),
+                None => {
+                    self.interaction_state.active_canvas_mut().annotation_draft = None;
+                    return;
+                }
+            },
         };
         let state = &self.interaction_state.annotation_tool;
         let i18n = &self.ui_state.i18n;
@@ -219,10 +251,14 @@ impl Signex {
             AnnotationDraftKind::Bezier => t!(i18n, ids::PROPERTIES_BEZIER_TITLE),
             AnnotationDraftKind::LinearDimension => t!(i18n, ids::PROPERTIES_DIMENSION_LINEAR),
             AnnotationDraftKind::AlignedDimension => t!(i18n, ids::PROPERTIES_DIMENSION_ALIGNED),
+            AnnotationDraftKind::Curve(curve) => t!(i18n, super::place_curve::title_id(curve)),
         }
         .into_string();
         let step = state.points.len();
         let hint = match (kind, step) {
+            (AnnotationDraftKind::Curve(curve), step) => {
+                t!(i18n, super::place_curve::hint_id(curve, step))
+            }
             (AnnotationDraftKind::Bezier, 0) => t!(i18n, ids::CANVAS_HINT_BEZIER_START),
             (AnnotationDraftKind::Bezier, 1) => t!(i18n, ids::CANVAS_HINT_BEZIER_C1),
             (AnnotationDraftKind::Bezier, 2) => t!(i18n, ids::CANVAS_HINT_BEZIER_C2),

@@ -15,7 +15,7 @@
 mod commands;
 mod compile;
 mod edit;
-mod highlighter;
+pub(crate) mod highlighter;
 mod keys;
 mod lane;
 mod open;
@@ -266,6 +266,9 @@ pub enum NotebookMsg {
     EscapePressed {
         project_id: ProjectId,
     },
+    /// The Python cells (#2977, mockup row 200), routed to the
+    /// `notebook_cells` slice.
+    Cells(crate::app::notebook_cells::NotebookCellsMsg),
 }
 
 impl From<NotebookMsg> for crate::app::Message {
@@ -284,6 +287,7 @@ impl NotebookMsg {
             | M::GenerateRequested { project }
             | M::ExportPdfRequested { project } => *project,
             M::BadgesToggled | M::Generate(_) => None,
+            M::Cells(msg) => msg.project_id(),
             M::Read { project_id, .. }
             | M::TextActed { project_id, .. }
             | M::ViewPicked { project_id, .. }

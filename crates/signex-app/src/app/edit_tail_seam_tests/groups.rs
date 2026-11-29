@@ -52,8 +52,7 @@ fn redraw(app: &mut Signex, window: iced::window::Id, path: &Path) {
     app.interaction_state
         .tile_panes
         .schematic
-        .get_mut(path)
-        .unwrap()
+        .only_mut(path)
         .set_render_cache(Some(cache));
 }
 
@@ -62,7 +61,7 @@ fn window_label(app: &Signex, window: iced::window::Id) -> String {
 }
 
 fn pane_label(app: &Signex, path: &Path) -> String {
-    drawn_label(&app.interaction_state.tile_panes.schematic[path])
+    drawn_label(app.interaction_state.tile_panes.schematic.only(path))
 }
 
 // ---- Test 3.

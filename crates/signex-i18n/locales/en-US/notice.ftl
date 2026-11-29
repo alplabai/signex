@@ -33,6 +33,8 @@ notice-place-failed = Place Failed
 notice-disk-changed-title = File Changed on Disk
 notice-disk-missing-title = File Missing on Disk
 notice-disk-folder-missing-title = Folder Missing on Disk
+# The confirm of Remove from Signex on the Start screen's Libraries page.
+notice-library-remove-title = Remove Library from { -brand-name }
 
 ## Details
 
@@ -62,6 +64,9 @@ notice-project-add-library-unavailable = Adding a library to the project from th
 # $action is an internal tag of the change (such as "add" or "remove"), in
 # English; $error is the system's reason, in English.
 notice-global-libraries-not-saved = Could not save the global library list ({ $action }): { $error }
+# The Remove from Signex confirm; the library's path is shown under it.
+# $library is the library's name.
+notice-library-remove-detail = Remove “{ $library }” from { -brand-name }? It is no longer loaded for every project. Its files stay on disk, and you can add it again. Projects that list it keep their own reference to it.
 # $path is the library file; $error is the system's reason, in English.
 notice-library-cannot-open = Cannot open library { $path }: { $error }
 # $path is the library file being added; $error is the system's reason, in
@@ -260,6 +265,13 @@ notice-pdf-source-closed = PDF export refused: the source document { $path } is 
 notice-pdf-no-files = Cannot export PDF: no files selected in the Settings tab.
 # $error is the system's reason, in English.
 notice-netlist-export-failed = Netlist export failed: { $error }
+# $job is the .snxout file; $reason is why, in English. Nothing was written.
+notice-output-job-failed = Export Job { $job } wrote nothing: { $reason }
+# $job is the .snxout file, $profile the run profile, $count its outputs out of
+# date when the project closed (mockup row 114, Before closing the project: Ask).
+notice-output-job-out-of-date = Export Job { $job }: profile { $profile } has { $count } outputs out of date. Open the project and run it to bring them up to date.
+# $error is why, in English.
+notice-sheet-png-failed = PNG export failed: { $error }
 notice-preview-no-pages = Preview has no pages for the selected range. Check page range input.
 # $reason is why, in English.
 notice-preview-render-failed = The preview could not be rendered: { $reason }
@@ -315,6 +327,9 @@ notice-load-restore-engine-failed = [git] restore: { $file } was restored but it
 # chrome-copy-help
 # After the detail of a Save Failed card (mockup row 11): nothing was lost.
 notice-save-failed-edits-kept = Your edits are still open and unsaved.
+# The sentence of a Save Failed card whose write failed (mockup row 11).
+# $file is the file name; the path and the system's error are shown below it.
+notice-save-failed-file = { $file } could not be written.
 
 ## A project written by a newer version opens read-only (#2904)
 

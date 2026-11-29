@@ -42,6 +42,7 @@ pub mod properties_view;
 pub mod selection;
 pub mod selection_filter;
 mod selection_filter_draft;
+pub mod selection_memo;
 pub mod silk_selection;
 pub mod sketch_overlay;
 pub mod snap_options;
@@ -217,6 +218,10 @@ pub struct FootprintEditorState {
     pub sketch_solver: signex_sketch::solver::Solver,
     /// Output of the most recent solve.
     pub last_solve: Option<signex_sketch::solver::FullSolveOutput>,
+    /// The solve a failed one cleared from `last_solve`, kept for the
+    /// parameters preview to draw dimmed as the last good bake (#2856).
+    /// Nothing else reads it; a successful bake drops it.
+    pub last_good_solve: Option<signex_sketch::solver::FullSolveOutput>,
     /// Bookkeeping for the off-thread drag solve (#1047).
     pub sketch_solve: super::sketch_solve_task::SketchSolveSlot,
     /// Last solve's audit / over-constraint warnings.
@@ -224,6 +229,12 @@ pub struct FootprintEditorState {
     /// Bake warnings already sent to the Messages panel, so a re-solve
     /// during a drag does not repeat the same line on every frame.
     pub logged_solve_warnings: Vec<String>,
+    /// Centre Points a switch to Polar minted (#2596), removed again when
+    /// the pattern leaves Polar and nothing uses them. Each undo step keeps
+    /// the set as it was (`selection_memo`), so undo and redo give it back
+    /// (#3232). Session only: after a reload such a centre counts as drawn
+    /// and stays.
+    pub switch_minted_centres: std::collections::HashSet<signex_sketch::id::SketchEntityId>,
     /// #1073 — set on open when every sketch pad carries the pre-#1052
     /// all-false pad stack, so the Properties panel offers to restore it.
     /// Cleared when the user dismisses the offer; whether the offer still
@@ -321,6 +332,9 @@ pub struct FootprintEditorState {
     pub context_menu: Option<FootprintContextMenuState>,
     /// v0.26-C — one-shot "fit canvas to content" request.
     pub fit_pending: bool,
+    /// What that fit frames, `(min_x, min_y, max_x, max_y)` mm; `None`
+    /// frames the content. A board sketch refusal's gap link sets it.
+    pub fit_target_mm: Option<(f64, f64, f64, f64)>,
     /// The zoom pill's last `-` / `+` click, applied once by the canvas.
     pub zoom_request: ZoomRequest,
     /// The pointer as the edge pan reads it, and the pan the widget-held
@@ -350,6 +364,8 @@ pub struct FootprintEditorState {
     pub pad_scope: Option<Box<pad_scope::PadScopePrompt>>,
     /// The mode the 3D toggle returns to (mockup row 187); set when 3D is entered.
     pub mode_before_3d: EditorMode,
+    /// The selection each undo step of the document gives back (#2326).
+    pub selection_memo: selection_memo::SelectionMemo,
 }
 
 /// Pixels per mm at the canvas's "100%" zoom, picked so a 5x5 mm SOT-23
@@ -372,12 +388,26 @@ impl FootprintEditorState {
         pads_tool || sketch_tool || self.edge_pan.is_dragging()
     }
 
+    /// Keep the current pad and sketch picks, and the centres the kind
+    /// switch minted, as what the undo step `step` gives back.
+    pub fn remember_selection(&mut self, step: &std::sync::Arc<u64>) {
+        let selection = selection_memo::StepSelection {
+            pad: self.selected_pad,
+            sketch: self.selected_sketch,
+            sketch_secondary: self.selected_sketch_secondary,
+        };
+        self.selection_memo
+            .remember(step, selection, self.switch_minted_centres.clone());
+    }
+
     /// [`Self::from_footprint`] for a switch to another footprint of the
     /// same document. The zoom pill's request carries over, so the canvas
-    /// never sees its number go back and swallow a click.
+    /// never sees its number go back and swallow a click, and so does the
+    /// selection memo, which serves the document's whole history.
     pub fn switched_to(fp: &Footprint, previous: &Self) -> Self {
         Self {
             zoom_request: previous.zoom_request,
+            selection_memo: previous.selection_memo.clone(),
             ..Self::from_footprint(fp)
         }
     }
@@ -431,11 +461,16 @@ impl FootprintEditorState {
             cursor_mm: None,
             view_px_per_mm: DEFAULT_PX_PER_MM,
             mode: EditorMode::Normal,
-            sketch_solver: signex_sketch::solver::Solver::default(),
+            sketch_solver: signex_sketch::solver::Solver {
+                clock: super::sketch_solve_task::host_clock,
+                ..Default::default()
+            },
             last_solve: None,
+            last_good_solve: None,
             sketch_solve: super::sketch_solve_task::SketchSolveSlot::default(),
             solve_warnings: Vec::new(),
             logged_solve_warnings: Vec::new(),
+            switch_minted_centres: std::collections::HashSet::new(),
             legacy_pad_stack_offered: false,
             conflict: conflict::ConflictHighlight::default(),
             conflicts_row_hovered: None,
@@ -472,6 +507,7 @@ impl FootprintEditorState {
             numeric_buffers: std::collections::HashMap::new(),
             context_menu: None,
             fit_pending: false,
+            fit_target_mm: None,
             zoom_request: ZoomRequest::default(),
             edge_pan: Default::default(),
             board_backdrop: None,
@@ -483,6 +519,7 @@ impl FootprintEditorState {
             pad_link: None,
             pad_scope: None,
             mode_before_3d: EditorMode::Normal,
+            selection_memo: Default::default(),
         }
     }
 

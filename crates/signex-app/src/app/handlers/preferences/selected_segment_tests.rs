@@ -85,6 +85,14 @@ fn apply_changes_the_chip_in_the_main_and_undocked_windows() {
     send(&mut app, PrefMsg::Save);
     assert_eq!(app.ui_state.selected_segment, SelectedSegmentLook::Accent);
     assert_eq!(fills(&app, undocked), [accent, accent]);
+    // #3245: every selected state follows, in the panel tokens and in the
+    // theme the form controls read.
+    assert_eq!(app.document_view.panel_ctx.tokens.extended.selected, accent);
+    let theme = app.theme(iced::window::Id::unique()).expect("a theme");
+    assert_eq!(
+        crate::styles::selected_look::selected_look_of(&theme),
+        SelectedSegmentLook::Accent
+    );
 }
 
 #[test]
@@ -101,6 +109,9 @@ fn a_theme_switch_updates_the_chip_at_once_in_every_window() {
         .extended
         .selected_segment;
     assert_eq!(fills(&app, undocked), [light, light]);
+    // #3245: a light theme's selected states take the Accent look too.
+    let selected = app.document_view.panel_ctx.tokens.extended.selected;
+    assert_eq!(selected, Some(Color::from_hex("#C2552D")));
 
     let _ = app.update(Message::Ui(UiMsg::ThemeChanged(ThemeId::GraphiteDark)));
     let accent = Some(Color::from_hex("#C2552D"));

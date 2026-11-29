@@ -6,11 +6,11 @@
 //! dirty again. A point that no step can reproduce any more is forgotten and
 //! the row stays dirty until the next save: when in doubt, dirty.
 
+use signex_history::History;
 use signex_library::ComponentRow;
 
-use super::ComponentPreviewState;
 use super::preview::PinMapInlineState;
-use crate::app::History;
+use super::{RowDraft, RowEditor, RowEditorMut};
 
 /// Depth cap of the undo and redo stacks.
 const HISTORY_DEPTH: usize = signex_history::DEFAULT_UNDO_DEPTH;
@@ -99,13 +99,13 @@ impl RowHistory {
 }
 
 /// What an inline edit started from, taken by
-/// [`ComponentPreviewState::begin_edit`].
+/// [`RowDraft::begin_edit`].
 pub struct EditScope {
     before: ComponentRow,
     marks: u64,
 }
 
-impl ComponentPreviewState {
+impl RowDraft {
     /// Capture the row before an inline edit; settle it with
     /// [`Self::finish_edit`].
     pub fn begin_edit(&self) -> EditScope {
@@ -177,24 +177,29 @@ impl ComponentPreviewState {
         crate::library::preview_rebase::rebase_onto_cascade(&mut self.row, stored);
         self.history.rebase_onto_cascade(stored);
     }
+}
 
-    fn clear_edit_buffers(&mut self) {
-        self.params_edit_buf.clear();
-        self.params_prefix.clear();
-        self.params_slot.clear();
-        self.params_error.clear();
-        self.params_note.clear();
-        self.pin_map_state = PinMapInlineState::default();
-    }
-
+impl RowEditor<'_> {
     /// Whether Undo has something to do: an edit, or half-typed text to drop.
     pub fn can_undo_step(&self) -> bool {
-        self.history.can_undo() || !self.params_edit_buf.is_empty()
+        self.draft.history.can_undo() || !self.gui.params_edit_buf.is_empty()
     }
 
     /// Whether Redo has something to do: never with half-typed text.
     pub fn can_redo_step(&self) -> bool {
-        self.history.can_redo() && self.params_edit_buf.is_empty()
+        self.draft.history.can_redo() && self.gui.params_edit_buf.is_empty()
+    }
+}
+
+impl RowEditorMut<'_> {
+    fn clear_edit_buffers(&mut self) {
+        let gui = &mut *self.gui;
+        gui.params_edit_buf.clear();
+        gui.params_prefix.clear();
+        gui.params_slot.clear();
+        gui.params_error.clear();
+        gui.params_note.clear();
+        gui.pin_map_state = PinMapInlineState::default();
     }
 
     /// Undo or redo one edit. `false` when there is nothing to step to.
@@ -203,30 +208,30 @@ impl ComponentPreviewState {
     pub fn step_history(&mut self, undo: bool) -> bool {
         // Half-typed text is not an edit yet: an undo only drops it, and a
         // redo (which re-applies an undone step) leaves it alone.
-        if !self.params_edit_buf.is_empty() {
+        if !self.gui.params_edit_buf.is_empty() {
             if !undo {
                 return false;
             }
             self.clear_edit_buffers();
-            self.note_edit();
+            self.draft.note_edit();
             return true;
         }
-        let Some(mut target) = self.history.step(self.row.clone(), undo) else {
+        let draft = &mut *self.draft;
+        let Some(mut target) = draft.history.step(draft.row.clone(), undo) else {
             return false;
         };
-        crate::library::preview_rebase::rebase_onto_cascade(&mut target, &self.row);
-        self.row = target;
+        crate::library::preview_rebase::rebase_onto_cascade(&mut target, &draft.row);
+        draft.row = target;
         // The buffers hold text typed against the row that was just replaced.
         self.clear_edit_buffers();
-        self.note_edit();
-        self.sync_dirty();
+        self.draft.note_edit();
+        self.draft.sync_dirty();
         true
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use std::path::PathBuf;
 
     use signex_library::LifecycleState;
 
@@ -234,106 +239,110 @@ mod tests {
     use crate::library::component_preview::apply_inline_edit;
     use crate::library::component_preview::test_row;
     use crate::library::messages::EditorMsg;
+    use crate::library::state::ComponentPreviewState;
 
     fn preview() -> ComponentPreviewState {
-        ComponentPreviewState::from_row(PathBuf::from("/tmp/t.snxlib"), "t".into(), test_row())
+        ComponentPreviewState::from_row(test_row())
     }
 
     fn set_state(state: &mut ComponentPreviewState, lifecycle: LifecycleState) {
-        apply_inline_edit(state, EditorMsg::SetLifecycle(lifecycle));
+        apply_inline_edit(&mut state.editor_mut(), EditorMsg::SetLifecycle(lifecycle));
     }
 
     #[test]
     fn undo_to_the_opened_row_reads_clean_and_redo_dirty() {
         let mut state = preview();
         set_state(&mut state, LifecycleState::Released);
-        assert!(state.dirty);
-        assert!(state.step_history(true));
+        assert!(state.draft.dirty);
+        assert!(state.editor_mut().step_history(true));
         assert!(
-            !state.dirty && !state.has_unsaved_edits(),
+            !state.draft.dirty && !state.has_unsaved_edits(),
             "back at the file"
         );
-        assert!(state.step_history(false));
-        assert!(state.dirty, "redo leaves the file again");
+        assert!(state.editor_mut().step_history(false));
+        assert!(state.draft.dirty, "redo leaves the file again");
     }
 
     #[test]
     fn undo_restores_the_edit_and_keeps_the_base_revision() {
         let mut state = preview();
-        let before = state.row.state;
-        state.row.server_revision = Some(3);
+        let before = state.draft.row.state;
+        state.draft.row.server_revision = Some(3);
         set_state(&mut state, LifecycleState::Deprecated);
-        state.row.server_revision = Some(9);
-        assert!(state.step_history(true));
-        assert_eq!(state.row.state, before);
-        assert_eq!(state.row.server_revision, Some(9));
+        state.draft.row.server_revision = Some(9);
+        assert!(state.editor_mut().step_history(true));
+        assert_eq!(state.draft.row.state, before);
+        assert_eq!(state.draft.row.server_revision, Some(9));
     }
 
     #[test]
     fn saved_position_is_where_the_save_snapshot_was_taken() {
         let mut state = preview();
         set_state(&mut state, LifecycleState::Released);
-        state.begin_save();
-        state.saving_row = None; // the write landed
-        state.sync_dirty();
-        assert!(!state.dirty);
+        state.draft.begin_save();
+        state.draft.saving_row = None; // the write landed
+        state.draft.sync_dirty();
+        assert!(!state.draft.dirty);
         set_state(&mut state, LifecycleState::Deprecated);
-        assert!(state.dirty);
-        assert!(state.step_history(true));
-        assert!(!state.dirty, "undo returns to what was saved");
-        assert!(state.step_history(true));
-        assert!(state.dirty, "undoing past the save leaves the file");
+        assert!(state.draft.dirty);
+        assert!(state.editor_mut().step_history(true));
+        assert!(!state.draft.dirty, "undo returns to what was saved");
+        assert!(state.editor_mut().step_history(true));
+        assert!(state.draft.dirty, "undoing past the save leaves the file");
     }
 
     #[test]
     fn a_dirty_row_stays_dirty_while_its_save_is_in_flight() {
         let mut state = preview();
         set_state(&mut state, LifecycleState::Released);
-        state.begin_save();
-        assert!(state.step_history(true));
-        assert!(state.step_history(false));
-        assert!(state.dirty, "the write has not landed");
+        state.draft.begin_save();
+        assert!(state.editor_mut().step_history(true));
+        assert!(state.editor_mut().step_history(false));
+        assert!(state.draft.dirty, "the write has not landed");
     }
 
     #[test]
     fn a_failed_save_forgets_the_position() {
         let mut state = preview();
         set_state(&mut state, LifecycleState::Released);
-        state.begin_save();
-        state.abort_save();
+        state.draft.begin_save();
+        state.draft.abort_save();
         set_state(&mut state, LifecycleState::Deprecated);
-        assert!(state.step_history(true));
-        assert!(state.dirty, "that state never reached the file");
+        assert!(state.editor_mut().step_history(true));
+        assert!(state.draft.dirty, "that state never reached the file");
     }
 
     #[test]
     fn a_dirtying_edit_that_leaves_the_row_alone_cannot_be_undone_clean() {
         let mut state = preview();
         set_state(&mut state, LifecycleState::Released);
-        let scope = state.begin_edit();
-        state.mark_dirty(); // e.g. the simulation model, not in the row
-        state.finish_edit(scope);
-        assert!(state.step_history(true));
-        assert!(state.dirty);
+        let scope = state.draft.begin_edit();
+        state.draft.mark_dirty(); // e.g. the simulation model, not in the row
+        state.draft.finish_edit(scope);
+        assert!(state.editor_mut().step_history(true));
+        assert!(state.draft.dirty);
     }
 
     #[test]
     fn a_half_typed_value_still_counts_as_unsaved_at_the_saved_position() {
         let mut state = preview();
-        state.params_edit_buf.insert("v".into(), "1.".into());
-        assert!(!state.dirty && state.has_unsaved_edits());
+        state.gui.params_edit_buf.insert("v".into(), "1.".into());
+        assert!(!state.draft.dirty && state.has_unsaved_edits());
     }
 
     #[test]
     fn an_edit_after_undoing_below_the_saved_position_forgets_it() {
         let mut state = preview();
         set_state(&mut state, LifecycleState::Released);
-        state.begin_save();
-        state.saving_row = None;
-        assert!(state.step_history(true));
+        state.draft.begin_save();
+        state.draft.saving_row = None;
+        assert!(state.editor_mut().step_history(true));
         set_state(&mut state, LifecycleState::Deprecated);
-        assert!(state.step_history(true));
-        assert!(state.dirty, "the saved state is gone from the history");
+        assert!(state.editor_mut().step_history(true));
+        assert!(
+            state.draft.dirty,
+            "the saved state is gone from the history"
+        );
     }
 
     #[test]
@@ -348,9 +357,9 @@ mod tests {
             set_state(&mut state, next);
         }
         for _ in 0..HISTORY_DEPTH {
-            assert!(state.step_history(true));
+            assert!(state.editor_mut().step_history(true));
         }
-        assert!(state.dirty, "the opened state fell off the stack");
+        assert!(state.draft.dirty, "the opened state fell off the stack");
     }
 
     #[test]
@@ -361,41 +370,47 @@ mod tests {
         row.alternate_symbols
             .push(AlternateSymbol::new(alt, "", "IEC"));
         row.alternate_symbols[0].symbol_version = "0.0.1".into();
-        let mut state = ComponentPreviewState::from_row(
-            PathBuf::from("/tmp/t.snxlib"),
-            "t".into(),
-            row.clone(),
+        let mut state = ComponentPreviewState::from_row(row.clone());
+        apply_inline_edit(
+            &mut state.editor_mut(),
+            EditorMsg::AlternateSymbolRemoved { idx: 0 },
         );
-        apply_inline_edit(&mut state, EditorMsg::AlternateSymbolRemoved { idx: 0 });
         let mut stored = row;
         stored.alternate_symbols[0].symbol_version = "0.0.2".into();
         stored.server_revision = Some(9);
-        state.rebase_onto_cascade(&stored); // what Rebased does
-        assert!(state.step_history(true));
-        assert_eq!(state.row.alternate_symbols[0].symbol_version, "0.0.2");
+        state.draft.rebase_onto_cascade(&stored); // what Rebased does
+        assert!(state.editor_mut().step_history(true));
+        assert_eq!(state.draft.row.alternate_symbols[0].symbol_version, "0.0.2");
     }
 
     #[test]
     fn the_first_undo_with_a_half_typed_value_only_drops_the_text() {
         let mut state = preview();
         set_state(&mut state, LifecycleState::Released);
-        state.params_edit_buf.insert("v".into(), "1.".into());
-        assert!(state.step_history(true));
-        assert!(state.params_edit_buf.is_empty());
-        assert_eq!(state.row.state, LifecycleState::Released, "no step yet");
-        assert!(state.step_history(true));
-        assert!(!state.dirty);
+        state.gui.params_edit_buf.insert("v".into(), "1.".into());
+        assert!(state.editor_mut().step_history(true));
+        assert!(state.gui.params_edit_buf.is_empty());
+        assert_eq!(
+            state.draft.row.state,
+            LifecycleState::Released,
+            "no step yet"
+        );
+        assert!(state.editor_mut().step_history(true));
+        assert!(!state.draft.dirty);
     }
 
     #[test]
     fn a_redo_with_a_half_typed_value_does_nothing_and_keeps_the_text() {
         let mut state = preview();
         set_state(&mut state, LifecycleState::Released);
-        assert!(state.step_history(true));
-        state.params_edit_buf.insert("v".into(), "1.".into());
-        assert!(!state.can_redo_step());
-        assert!(!state.step_history(false));
-        assert_eq!(state.params_edit_buf.len(), 1, "the text stays");
-        assert!(state.history.can_redo(), "the undone step is still there");
+        assert!(state.editor_mut().step_history(true));
+        state.gui.params_edit_buf.insert("v".into(), "1.".into());
+        assert!(!state.editor().can_redo_step());
+        assert!(!state.editor_mut().step_history(false));
+        assert_eq!(state.gui.params_edit_buf.len(), 1, "the text stays");
+        assert!(
+            state.draft.history.can_redo(),
+            "the undone step is still there"
+        );
     }
 }

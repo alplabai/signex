@@ -4,7 +4,10 @@
 //! the app runs in `app::handlers::command_log`. Rules: `docs/COMMAND_LOG.md`.
 
 mod detail;
+#[cfg(test)]
+mod fit_tests;
 mod layout;
+mod model;
 mod table;
 mod toolbar;
 
@@ -25,10 +28,11 @@ use crate::styles::{
 
 pub(crate) use toolbar::title_actions;
 
-pub use crate::app::core::command_log::{
+pub use model::{
     CLI_CLIENT, CommandLog, JumpTarget, LogCounts, LogFilters, LogOutcome, LogRow, LogSource,
     MAX_ROWS, ResultFilter, SourceKind, failure_code, operand_text,
 };
+pub(crate) use model::{RECORDED_INPUT, RECORDED_TARGETS, RecordedTargets};
 
 const TS: TypeScale = TypeScale::DEFAULT;
 const SP: Spacing = Spacing::DEFAULT;
@@ -330,9 +334,16 @@ fn empty_hint<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
             },
             ..container::Style::default()
         });
-    container(framed)
-        .padding(SP.m)
-        .center_x(Length::Fill)
+    // Centred when it fits; a short dock scrolls it from its top (#3005).
+    let scroll = crate::panels::panel_scrollable(
+        container(framed)
+            .padding([SP.xs, SP.m])
+            .center_x(Length::Fill)
+            .boxed(),
+    )
+    .height(Length::Shrink);
+    container(scroll.boxed())
+        .width(Length::Fill)
         .center_y(Length::Fill)
         .boxed()
 }
@@ -541,8 +552,8 @@ fn source_pill<'a>(tokens: &ThemeTokens, i18n: &I18n, source: &LogSource) -> Ele
             ids::COMMAND_LOG_PILL_CLI,
         ),
         SourceKind::Agent => (
-            r.accent_soft,
-            r.accent_soft_ink,
+            r.chip_neutral,
+            r.chip_neutral_ink,
             crate::icons::icon_log_plug(GLYPH_THEME),
             ids::COMMAND_LOG_PILL_AGENT,
         ),

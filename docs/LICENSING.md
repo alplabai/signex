@@ -29,7 +29,7 @@ Contributions made before #2344 were licensed under Apache-2.0, and those
 grants remain in effect: that code stays available under Apache-2.0 to
 everyone who received it. The project as a whole is distributed under
 FSL-1.1-ALv2. A copy of the Apache-2.0 text, which code received under it
-must keep, is in [`LICENSE-APACHE`](../LICENSE-APACHE); [`NOTICE`](../NOTICE)
+must keep, is in [`LICENSES/Apache-2.0.txt`](../LICENSES/Apache-2.0.txt); [`NOTICE`](../NOTICE)
 records the same.
 
 ## TL;DR

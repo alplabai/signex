@@ -72,6 +72,7 @@ fn open(state: &mut LibraryState, root: &std::path::Path, library_id: Uuid) {
         observed_stamp: None,
         dangling: Default::default(),
         pricing: Default::default(),
+        alternate_supply: Default::default(),
         own_edit_stamp: None,
         display: LibraryDisplaySettings::default(),
         provenance: Default::default(),
@@ -113,20 +114,24 @@ fn fixture() -> Fixture {
     };
     mount_shelf(&mut f, library_id);
     open(&mut f.state, &root, library_id);
-    f.state.editors.insert(
-        address,
-        ComponentPreviewState::from_row(root, "R".into(), copy),
-    );
+    f.state
+        .editors
+        .insert(address, ComponentPreviewState::from_row(copy));
     f
 }
 
 impl Fixture {
     fn description(&self) -> String {
-        self.state.editors[&self.address].row.description.clone()
+        self.state.editors[&self.address]
+            .draft
+            .row
+            .description
+            .clone()
     }
 
     fn symbol_name(&self) -> Option<String> {
         self.state.editors[&self.address]
+            .gui
             .symbol
             .as_ref()
             .map(|s| s.name.clone())
@@ -180,6 +185,7 @@ fn a_tab_lookup_for_a_preview_rebound_meanwhile_is_dropped() {
         .editors
         .get_mut(&f.address)
         .expect("preview")
+        .draft
         .row
         .symbol_ref = PrimitiveRef::new(f.library_id, Uuid::now_v7());
     f.state.apply_tab_resolve(outcome);
@@ -194,7 +200,12 @@ fn a_tab_lookup_never_overwrites_a_symbol_already_held() {
         .plan_tab_resolve(&f.address, PreviewTab::Preview)
         .expect("a plan");
     let outcome = plan.read();
-    f.state.editors.get_mut(&f.address).expect("preview").symbol = Some(Symbol::empty("Held"));
+    f.state
+        .editors
+        .get_mut(&f.address)
+        .expect("preview")
+        .gui
+        .symbol = Some(Symbol::empty("Held"));
     f.state.apply_tab_resolve(outcome);
     assert_eq!(f.symbol_name().as_deref(), Some("Held"));
 }
@@ -263,10 +274,9 @@ fn a_reload_of_a_library_closed_and_opened_again_meanwhile_is_dropped() {
     open(&mut f.state, &f.root.clone(), library_id);
     let mut copy = f.row.lock().expect("row").clone();
     copy.description = "Reopened".into();
-    f.state.editors.insert(
-        f.address.clone(),
-        ComponentPreviewState::from_row(f.root.clone(), "R".into(), copy),
-    );
+    f.state
+        .editors
+        .insert(f.address.clone(), ComponentPreviewState::from_row(copy));
 
     assert_eq!(f.state.apply_editor_reload(outcome), ReloadApplied::Dropped);
     assert_eq!(f.description(), "Reopened");
@@ -281,8 +291,8 @@ fn a_reload_nobody_asked_for_yields_to_edits_typed_since() {
         .expect("a plan");
     let outcome = plan.read();
     let preview = f.state.editors.get_mut(&f.address).expect("preview");
-    preview.row.description = "Typed".into();
-    preview.dirty = true;
+    preview.draft.row.description = "Typed".into();
+    preview.draft.dirty = true;
 
     assert_eq!(f.state.apply_editor_reload(outcome), ReloadApplied::Dropped);
     assert_eq!(f.description(), "Typed");
@@ -292,8 +302,8 @@ fn a_reload_nobody_asked_for_yields_to_edits_typed_since() {
 fn a_reload_the_user_asked_for_replaces_the_edits_that_existed_when_asked() {
     let mut f = fixture();
     let preview = f.state.editors.get_mut(&f.address).expect("preview");
-    preview.row.description = "Typed".into();
-    preview.dirty = true;
+    preview.draft.row.description = "Typed".into();
+    preview.draft.dirty = true;
     let plan = f
         .state
         .plan_editor_reload(&f.address, false, true)
@@ -308,16 +318,16 @@ fn a_reload_the_user_asked_for_replaces_the_edits_that_existed_when_asked() {
 fn a_reload_the_user_asked_for_keeps_edits_typed_after_it_was_asked() {
     let mut f = fixture();
     let preview = f.state.editors.get_mut(&f.address).expect("preview");
-    preview.row.description = "Confirmed over".into();
-    preview.dirty = true;
+    preview.draft.row.description = "Confirmed over".into();
+    preview.draft.dirty = true;
     let plan = f
         .state
         .plan_editor_reload(&f.address, false, true)
         .expect("a plan");
     let outcome = plan.read();
     let preview = f.state.editors.get_mut(&f.address).expect("preview");
-    preview.row.description = "Typed after".into();
-    preview.edit_epoch += 1;
+    preview.draft.row.description = "Typed after".into();
+    preview.draft.edit_epoch += 1;
 
     assert_eq!(f.state.apply_editor_reload(outcome), ReloadApplied::Refused);
     assert_eq!(f.description(), "Typed after");
@@ -332,7 +342,7 @@ fn no_reload_replaces_a_copy_that_is_being_saved() {
         .expect("a plan");
     let outcome = plan.read();
     let preview = f.state.editors.get_mut(&f.address).expect("preview");
-    preview.saving_row = Some(preview.row.clone());
+    preview.draft.saving_row = Some(preview.draft.row.clone());
 
     assert_eq!(f.state.apply_editor_reload(outcome), ReloadApplied::Refused);
     assert_eq!(f.description(), "Old");
@@ -350,6 +360,7 @@ fn a_reload_after_a_tab_change_asks_for_the_new_tab_to_be_looked_up() {
         .editors
         .get_mut(&f.address)
         .expect("preview")
+        .gui
         .active_tab = PreviewTab::Simulation;
 
     assert_eq!(
@@ -373,7 +384,7 @@ fn a_requested_reload_that_meets_a_save_says_so_and_an_unrequested_one_does_not(
             .expect("a plan");
         let outcome = plan.read();
         let preview = f.state.editors.get_mut(&f.address).expect("preview");
-        preview.saving_row = Some(preview.row.clone());
+        preview.draft.saving_row = Some(preview.draft.row.clone());
 
         assert_eq!(
             f.state.apply_editor_reload(outcome),
@@ -393,9 +404,9 @@ fn a_requested_reload_of_a_clean_copy_edited_meanwhile_says_so() {
         .expect("a plan");
     let outcome = plan.read();
     let preview = f.state.editors.get_mut(&f.address).expect("preview");
-    preview.row.description = "Typed".into();
-    preview.edit_epoch += 1;
-    preview.dirty = true;
+    preview.draft.row.description = "Typed".into();
+    preview.draft.edit_epoch += 1;
+    preview.draft.dirty = true;
 
     assert_eq!(f.state.apply_editor_reload(outcome), ReloadApplied::Refused);
     assert_eq!(f.description(), "Typed");

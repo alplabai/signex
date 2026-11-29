@@ -3,12 +3,15 @@
 //! problem, Ctrl+Shift+M inserts a measurement; while the reference picker
 //! is open Up and Down move its highlight and Esc closes it (Esc closes the
 //! Block menu too). Typing `@` in the editor opens the picker
-//! (`edit::act`). Each is claimed only while the tab is the one shown.
+//! (`edit::act`). The Python cells' keys (Shift+Enter, Ctrl+Shift+Enter,
+//! Esc while cells run) are `notebook_cells::keys`'. Each is claimed only
+//! while the tab is the one shown.
 
 use iced::keyboard::{self, Key, Modifiers, key::Named};
 use signex_notebook::{AnnotationKind, Insertion};
 
 use super::NotebookMsg;
+use crate::app::notebook_cells::keys::CellKey;
 use crate::app::state::ProjectId;
 use crate::app::{Message, Signex};
 
@@ -85,6 +88,32 @@ impl Signex {
             .tab_shown_in_window(window, &self.ui_state)?;
         let id = shown.kind.as_notebook()?;
         let tab = self.ui_state.notebook_tabs.get(&id)?;
+        // #2977: Shift+Enter (in a cell only: elsewhere the editor types a
+        // line break, Caner 2026-11-28), Ctrl+Shift+Enter, and Esc while
+        // cells run; the picker and the Block menu take their keys first.
+        let in_cell = self
+            .document_state
+            .notebooks
+            .get(&id)
+            .is_some_and(|doc| tab.cursor_in_cell(doc));
+        if tab.picker.is_none()
+            && !tab.block_menu
+            && let Some(found) = crate::app::notebook_cells::keys::cell_key(
+                key,
+                *modifiers,
+                tab.cells.is_running(),
+                in_cell,
+            )
+            && (found != CellKey::Stop || self.escape_overlay_message().is_none())
+        {
+            use crate::app::notebook_cells::NotebookCellsMsg as C;
+            let project_id = id;
+            return Some(Message::from(match found {
+                CellKey::RunCell => C::RunCellPressed { project_id },
+                CellKey::RunAll => C::RunAllPressed { project_id },
+                CellKey::Stop => C::StopPressed { project_id },
+            }));
+        }
         let found = tab_key(key, *modifiers, tab.picker.is_some(), tab.block_menu)?;
         if found == TabKey::Escape && self.escape_overlay_message().is_some() {
             return None;

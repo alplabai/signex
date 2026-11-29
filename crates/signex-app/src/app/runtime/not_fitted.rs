@@ -64,22 +64,36 @@ impl Signex {
         let panes = &self.interaction_state.tile_panes.schematic;
         paths.extend(panes.keys().map(|path| (None, path.clone())));
         for (window, path) in paths {
-            let stored = match window {
-                Some(id) => self.interaction_state.canvases.get(&id),
-                None => self.interaction_state.tile_panes.schematic.get(&path),
-            }
-            .and_then(|canvas| canvas.not_fitted_key.as_ref());
-            if stored.is_some_and(|key| self.not_fitted_key_matches(key, Some(&path))) {
+            let is_current = |canvas: &CanvasSlot| {
+                (canvas.not_fitted_key.as_ref())
+                    .is_some_and(|key| self.not_fitted_key_matches(key, Some(&path)))
+            };
+            // Every pane on the sheet has its own canvas (#3251).
+            let up_to_date = match window {
+                Some(id) => self
+                    .interaction_state
+                    .canvases
+                    .get(&id)
+                    .is_some_and(is_current),
+                None => (self.interaction_state.tile_panes.schematic.all(&path)).all(is_current),
+            };
+            if up_to_date {
                 continue;
             }
             let key = self.not_fitted_key_for(&path);
             let not_fitted = self.not_fitted_of(&key);
-            let canvas = match window {
-                Some(id) => self.interaction_state.canvases.get_mut(&id),
-                None => self.interaction_state.tile_panes.schematic.get_mut(&path),
-            };
-            if let Some(canvas) = canvas {
-                store_not_fitted(canvas, key, not_fitted);
+            match window {
+                Some(id) => {
+                    if let Some(canvas) = self.interaction_state.canvases.get_mut(&id) {
+                        store_not_fitted(canvas, key, not_fitted);
+                    }
+                }
+                None => {
+                    let panes = &mut self.interaction_state.tile_panes.schematic;
+                    for canvas in panes.all_mut(&path) {
+                        store_not_fitted(canvas, key.clone(), not_fitted.clone());
+                    }
+                }
             }
         }
     }

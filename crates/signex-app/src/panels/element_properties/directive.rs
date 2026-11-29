@@ -627,7 +627,7 @@ pub(super) fn linked_row<'a>(
     ctx: &PanelContext,
 ) -> Element<'a, PanelMsg> {
     let lit = panel.hover.is_field_highlighted(&field);
-    let tint = crate::styles::tokens::resolve(&ctx.tokens).accent_soft;
+    let tint = crate::styles::tokens::resolve(&ctx.tokens).selected_hover;
     let framed = container(content)
         .width(Length::Fill)
         .style(move |_: &Theme| container::Style {

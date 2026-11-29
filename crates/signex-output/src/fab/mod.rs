@@ -39,6 +39,7 @@ mod text;
 mod tests;
 
 use pcb_geom::PointNm;
+use signex_types::output_job::{GERBER_ALL_COPPER, GerberSettings, GerberZeros};
 use signex_types::pcb::{PcbBoard, Point, Zone};
 use signex_types::pcb_layer::PcbLayer;
 use signex_types::zone_keepout::KEEPOUT_FILL;
@@ -48,7 +49,7 @@ pub use frame::FabFrame;
 pub use notes::{DrawnCopperItem, FabNote};
 pub use pcb_geom::DrawnCopperFault;
 
-use layers::{CopperStack, FabLayer, file_function, file_polarity, file_suffix};
+use layers::{CopperStack, FabLayer, file_function, file_polarity, file_suffix, layer_id};
 use notes::Tally;
 
 /// Which files to generate, and the name every file starts with.
@@ -69,6 +70,9 @@ pub struct FabOptions {
     /// (`show_board_references`, #1416); the test netlist writes them
     /// stored. `None`: as they are.
     pub designator_standard: Option<signex_types::designator::DesignatorStandard>,
+    /// How the Gerber images are written (#1299): the writer's own
+    /// units, format, zeros, layers and apertures by default.
+    pub gerber_settings: GerberSettings,
 }
 
 /// How the ODB++ job is written.
@@ -94,6 +98,7 @@ impl FabOptions {
             ipc2581: true,
             odb: Some(OdbForm::Archive),
             designator_standard: None,
+            gerber_settings: GerberSettings::default(),
         }
     }
 
@@ -187,7 +192,7 @@ pub struct FabSet {
     pub notes: Vec<FabNote>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
+#[derive(Debug, Clone, PartialEq, Eq, Error)]
 pub enum FabError {
     #[error("no output is selected")]
     NothingSelected,
@@ -195,6 +200,14 @@ pub enum FabError {
     BadName,
     #[error("the board has no outline")]
     NoOutline,
+    /// An Export Job's Gerber layer list names ids this board has no layer
+    /// for (#3247); they are listed.
+    #[error("the board has no Gerber layer {}", .0.join(", "))]
+    UnknownGerberLayers(Vec<String>),
+    /// Trailing or no zero suppression would cut the integer digits of a
+    /// coordinate: the board needs `needed` integer digits (#3247).
+    #[error("the board needs {needed} integer digits, more than the Gerber format has")]
+    GerberFormatTooNarrow { needed: u8 },
 }
 
 /// Characters a file-name stem may not hold on any platform.
@@ -228,7 +241,11 @@ pub fn generate(
     let mut skipped = 0;
     let mut files = Vec::new();
     if options.gerber {
-        gerber_files(board, extras, &stack, name, &mut tally, &mut files);
+        let settings = &options.gerber_settings;
+        check_gerber_settings(board, &stack, settings)?;
+        gerber_files(
+            board, extras, &stack, name, settings, &mut tally, &mut files,
+        )?;
         skipped = skipped.max(tally.skipped);
     }
     if options.drill {
@@ -323,28 +340,86 @@ pub fn generate(
     })
 }
 
+/// Refuse Gerber settings that would write a wrong set rather than say
+/// nothing (#3247): a layer id this board has no image for (a typo would
+/// leave the image out), and a format whose integer digits cannot hold the
+/// board outline with trailing or no zero suppression. Marks outside the
+/// outline are measured as each file is written (`gerber::write_image`).
+fn check_gerber_settings(
+    board: &PcbBoard,
+    stack: &CopperStack,
+    settings: &GerberSettings,
+) -> Result<(), FabError> {
+    if let Some(listed) = &settings.layers {
+        let mut known: Vec<String> = stack
+            .layers()
+            .iter()
+            .map(|copper| layer_id(FabLayer::Copper(*copper)))
+            .collect();
+        for face in [layers::Face::Top, layers::Face::Bottom] {
+            for layer in [
+                FabLayer::Legend(face),
+                FabLayer::Mask(face),
+                FabLayer::Paste(face),
+                FabLayer::DepthRout(face),
+            ] {
+                known.push(layer_id(layer));
+            }
+        }
+        known.extend([FabLayer::Profile, FabLayer::VScore].map(layer_id));
+        let unknown: Vec<String> = listed
+            .iter()
+            .filter(|id| id.as_str() != GERBER_ALL_COPPER && !known.contains(id))
+            .cloned()
+            .collect();
+        if !unknown.is_empty() {
+            return Err(FabError::UnknownGerberLayers(unknown));
+        }
+    }
+    if settings.zeros != GerberZeros::Leading
+        && let Some((min, max)) = outline_extent(board)
+    {
+        let widest = [min.x, min.y, max.x, max.y]
+            .into_iter()
+            .map(i64::unsigned_abs)
+            .max()
+            .unwrap_or(0);
+        let needed = gerber::integer_digits(settings, widest);
+        if needed > settings.format.integer {
+            return Err(FabError::GerberFormatTooNarrow { needed });
+        }
+    }
+    Ok(())
+}
+
 fn gerber_files(
     board: &PcbBoard,
     extras: &FabExtras,
     stack: &CopperStack,
     name: &str,
+    settings: &GerberSettings,
     tally: &mut Tally,
     files: &mut Vec<FabFile>,
-) {
+) -> Result<(), FabError> {
     let mut images = collect::collect(board, extras, stack, tally);
     for copper in stack.layers() {
         images.entry(FabLayer::Copper(*copper)).or_default();
     }
     for (layer, marks) in &images {
+        // An Export Job may write only some layers (#1299).
+        if !settings.writes_layer(&layer_id(*layer), layer.is_copper()) {
+            continue;
+        }
         files.push(FabFile {
             name: format!("{name}-{}.gbr", file_suffix(*layer, stack)),
             kind: FabFileKind::Gerber {
                 function: file_function(*layer, stack),
                 polarity: file_polarity(*layer),
             },
-            contents: gerber::write_image(*layer, marks, stack),
+            contents: gerber::write_image(*layer, marks, stack, settings)?,
         });
     }
+    Ok(())
 }
 
 fn drill_files(

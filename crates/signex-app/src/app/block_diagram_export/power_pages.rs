@@ -8,7 +8,7 @@
 use signex_net::power_tree::{PowerRail, PowerTopology};
 use signex_output::{BlockDiagramTable, BlockDiagramTableRow};
 
-use crate::app::core::block_diagram_panes::PowerTreeRead;
+use crate::app::core::power_tree_read::PowerTreeRead;
 
 /// The pages' words in the user's language.
 #[derive(Debug, Clone, Default, PartialEq)]

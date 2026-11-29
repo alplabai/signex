@@ -79,8 +79,13 @@ impl Signex {
                 self.directive_region_point(tool, p, ClickKind::DoubleClick);
                 return Task::none();
             }
-            // A quick next click of the Bezier or dimension tool (#1267).
-            tool @ (Tool::Bezier | Tool::LinearDimension | Tool::AlignedDimension) => {
+            // A quick next click of the Bezier, curve or dimension tool (#1267).
+            tool @ (Tool::Bezier
+            | Tool::Ellipse
+            | Tool::EllipticalArc
+            | Tool::RoundRectangle
+            | Tool::LinearDimension
+            | Tool::AlignedDimension) => {
                 let p = signex_types::schematic::Point::new(snapped_x, snapped_y);
                 self.annotation_tool_point(tool, p);
                 return Task::none();

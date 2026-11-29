@@ -28,8 +28,12 @@ fn shown(app: &Signex, id: ProjectId) -> Vec<String> {
         .collect()
 }
 
+/// Whether a shown text holds `part`, read without the isolation marks the
+/// catalog puts around a message's arguments.
 fn has(texts: &[String], part: &str) -> bool {
-    texts.iter().any(|text| text.contains(part))
+    texts
+        .iter()
+        .any(|text| text.replace(['\u{2068}', '\u{2069}'], "").contains(part))
 }
 
 fn pick_view(app: &mut Signex, id: ProjectId, view: ViewMode) {
@@ -263,4 +267,69 @@ fn save_is_greyed_until_the_text_changes() {
         "{save:?}"
     );
     assert!(has(&shown(&app, id), "Unsaved, written on Save"));
+}
+
+/// #2977, mockup row 200 and Q69: Run all is always on the toolbar, Run
+/// cell answers only while the cursor is in a cell, the status bar names
+/// the runtime and the counts, and a test build with no runtime shows
+/// "Python is not installed" with Install Python runtime….
+#[test]
+fn the_cells_run_from_the_toolbar_and_the_status_bar_counts_them() {
+    use crate::app::notebook_cells::NotebookCellsMsg as C;
+    let dir = tempfile::tempdir().unwrap();
+    let text = format!("{NOTEBOOK}#python(label: \"ripple\")[```python\nprint(1)\n```]\n");
+    let (mut app, id) = app_with_notebook(dir.path(), &text);
+    // The toolbar as where cells run, on every platform (review of PR
+    // #3276, minor 7: where they do not, no Run is offered).
+    app.ui_state.notebook_tabs.cells.runs_here_as = Some(true);
+    let texts = shown(&app, id);
+    for part in ["Run cell", "Run all", "1 cell · 0 ran, 0 cached"] {
+        assert!(has(&texts, part), "{part} in {texts:?}");
+    }
+    // A test build has no runtime: where cells run, the slim install with
+    // Install Python runtime…; where they do not (Windows, macOS: #3215),
+    // the no-confinement state and no Install button.
+    if signex_cell_runtime::cells_run_here() {
+        assert!(has(&texts, "Python not installed"), "{texts:?}");
+        assert!(has(&texts, "Python is not installed"), "{texts:?}");
+        assert!(has(&texts, "Install Python runtime…"), "{texts:?}");
+    } else {
+        assert!(has(&texts, "Cells off on this platform"), "{texts:?}");
+        assert!(
+            has(
+                &texts,
+                "OS confinement for cells is not available on this platform yet"
+            ),
+            "{texts:?}"
+        );
+        assert!(!has(&texts, "Install Python runtime…"), "{texts:?}");
+    }
+    let all = clicked(&app, id, "Run all");
+    assert!(
+        matches!(
+            all.as_slice(),
+            [NotebookMsg::Cells(C::RunAllPressed { .. })]
+        ),
+        "{all:?}"
+    );
+    assert!(
+        clicked(&app, id, "Run cell").is_empty(),
+        "the cursor is on line 1"
+    );
+    // Line 7 of the file is the cell's `#python` line.
+    send(
+        &mut app,
+        NotebookMsg::LinePicked {
+            project_id: id,
+            line: 7,
+        },
+    );
+    let one = clicked(&app, id, "Run cell");
+    assert!(
+        matches!(
+            one.as_slice(),
+            [NotebookMsg::Cells(C::RunCellPressed { .. })]
+        ),
+        "{one:?}"
+    );
 }

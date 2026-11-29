@@ -213,7 +213,7 @@ pub(crate) fn preview_edit_in(mut app: Signex, library_path: PathBuf) -> Signex 
     let table = "generics".to_string();
     app.library.editors.insert(
         EditorAddress::new(library_path.clone(), table.clone(), row_id),
-        ComponentPreviewState::from_row(library_path.clone(), table.clone(), row),
+        ComponentPreviewState::from_row(row),
     );
     let _ = app.update(Message::Library(LibraryMessage::EditorEvent {
         library_path,
@@ -230,7 +230,7 @@ pub(crate) fn preview_edit_in(mut app: Signex, library_path: PathBuf) -> Signex 
 #[test]
 fn component_preview_edit_makes_quit_prompt_instead_of_closing() {
     let mut app = app_with_preview_edit();
-    assert!(app.library.editors.values().any(|s| s.dirty));
+    assert!(app.library.editors.values().any(|s| s.draft.dirty));
 
     request_quit(&mut app);
 
@@ -255,7 +255,7 @@ fn quit_save_all_never_loses_a_row_it_cannot_save() {
     );
 
     assert!(app.document_view.error_notice.is_some());
-    assert!(app.library.editors.values().all(|s| s.dirty));
+    assert!(app.library.editors.values().all(|s| s.draft.dirty));
 }
 
 #[test]
@@ -293,7 +293,7 @@ fn project_close_save_all_keeps_the_project_when_a_row_cannot_be_saved() {
 
     assert_eq!(app.document_state.projects.len(), 1, "project stays open");
     assert!(app.document_view.error_notice.is_some());
-    assert!(app.library.editors.values().all(|s| s.dirty));
+    assert!(app.library.editors.values().all(|s| s.draft.dirty));
 }
 
 #[test]
@@ -313,7 +313,10 @@ fn project_close_keeps_a_preview_row_of_a_project_nested_in_its_folder() {
         "the nested project's row is not A's to save or discard",
     );
     assert_eq!(app.document_state.projects.len(), 1, "A closes, B stays");
-    assert!(app.library.editors.values().all(|s| s.dirty), "row kept");
+    assert!(
+        app.library.editors.values().all(|s| s.draft.dirty),
+        "row kept"
+    );
 }
 
 #[test]
@@ -329,5 +332,8 @@ fn project_close_keeps_a_listed_library_row_that_sits_inside_another_projects_fo
     crate::close_support::close_first_project(&mut app);
 
     assert!(app.ui_state.project_close_confirm.is_none());
-    assert!(app.library.editors.values().all(|s| s.dirty), "row kept");
+    assert!(
+        app.library.editors.values().all(|s| s.draft.dirty),
+        "row kept"
+    );
 }

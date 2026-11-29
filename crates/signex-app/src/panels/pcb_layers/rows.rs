@@ -244,13 +244,13 @@ fn accent_slot<'a>(active: bool, ctx: &PanelContext) -> Element<'a, PanelMsg> {
 }
 
 /// A row in the list: the accent slot, then `line` on the row's fill
-/// (accent-soft while active), with the same margin on the right.
+/// (`selected` while active), with the same margin on the right.
 pub(super) fn framed<'a>(
     line: Row<Element<'a, PanelMsg>>,
     active: bool,
     ctx: &PanelContext,
 ) -> Element<'a, PanelMsg> {
-    let fill = resolve(&ctx.tokens).accent_soft;
+    let fill = resolve(&ctx.tokens).selected;
     let body = container(line.height(Length::Fill).align_y(Alignment::Center))
         .width(Length::Fill)
         .height(ROW)
@@ -270,7 +270,7 @@ pub(super) fn framed<'a>(
 
 /// The "Active" pill of the active row.
 fn active_pill<'a>(panel: &PcbLayersPanel, ctx: &PanelContext) -> Element<'a, PanelMsg> {
-    let ink = resolve(&ctx.tokens).accent_soft_ink;
+    let ink = resolve(&ctx.tokens).chip_neutral_ink;
     container(
         text(t!(panel.i18n, ids::PCB_LAYERS_ACTIVE))
             .size(TS.caption)
@@ -279,7 +279,7 @@ fn active_pill<'a>(panel: &PcbLayersPanel, ctx: &PanelContext) -> Element<'a, Pa
     .padding([0.0, PILL_PAD])
     .height(PILL)
     .align_y(iced::alignment::Vertical::Center)
-    .style(pill(&ctx.tokens, PillTone::Accent))
+    .style(pill(&ctx.tokens, PillTone::Neutral))
     .boxed()
 }
 
@@ -314,12 +314,15 @@ pub(super) fn layer_row<'a>(
     let hidden = panel.is_hidden(layer);
     let active = panel.active == Some(layer);
     let ink = if active {
-        r.accent_soft_ink
+        r.selected_ink
     } else if hidden {
         r.ink4
     } else {
         ti(tokens.text)
     };
+    // The active row is on the `selected` fill: its captions take its muted
+    // ink.
+    let faint = if active { r.selected_ink_muted } else { r.ink4 };
     let mut name = text(label).size(TS.body).color(ink).width(Length::Fill);
     if active {
         name = name.font(Font {
@@ -336,7 +339,7 @@ pub(super) fn layer_row<'a>(
         named = named.push(active_pill(panel, ctx));
     }
     if let Some(kind) = kind {
-        named = named.push(text(kind).size(TS.caption).color(r.ink4).boxed());
+        named = named.push(text(kind).size(TS.caption).color(faint).boxed());
     }
     let name = button(named)
         .padding([0.0, SP.xs])
@@ -355,7 +358,7 @@ pub(super) fn layer_row<'a>(
                 text(number)
                     .size(TS.caption)
                     .font(Font::MONOSPACE)
-                    .color(r.ink4),
+                    .color(faint),
             )
             .width(NUMBER)
             .align_x(Horizontal::Right)

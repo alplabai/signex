@@ -92,6 +92,12 @@ impl Session {
         self.app.edit_user_shortcuts_at(path);
     }
 
+    /// Let the notebook export run Python cells by the person's kept
+    /// `answers`: for a run that holds `run-cells` only.
+    pub fn allow_cells(&mut self, answers: signex_app::headless::CellTrustAnswers) {
+        self.app.allow_headless_cells(answers);
+    }
+
     /// A line that is not a command (too long, not UTF-8, malformed, over the
     /// command limit): refused without the app being asked.
     pub fn reject(&self, seq: u64, raw: &str, reason: String) -> ResultLine {

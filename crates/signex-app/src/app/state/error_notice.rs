@@ -41,7 +41,8 @@ pub enum NoticeSeverity {
 }
 
 /// The headings whose card is a warning; every other heading is an error.
-const WARNING_TITLES: [MessageId; 5] = [
+const WARNING_TITLES: [MessageId; 6] = [
+    ids::NOTICE_LIBRARY_REMOVE_TITLE,
     ids::NOTICE_DISK_CHANGED_TITLE,
     ids::NOTICE_DISK_MISSING_TITLE,
     ids::NOTICE_DISK_FOLDER_MISSING_TITLE,
@@ -80,6 +81,9 @@ pub enum NoticeAction {
     /// A save of a project read from a newer minor was refused (#2904): the
     /// card offers Save Project As… for it (#2908).
     SaveProjectAs { project: super::ProjectId },
+    /// Remove from Signex on the Start screen's Libraries page (#2592):
+    /// the card asks first, and says the library's files stay on disk.
+    RemoveLibraryFromSignex { path: std::path::PathBuf },
 }
 
 impl ErrorNotice {
@@ -134,13 +138,15 @@ impl ErrorNotice {
 
     /// The sentence and, after a colon, the system part, as one en-US line:
     /// the text that leaves the screen (a CLI reason), as the card read
-    /// before the system part had its own block.
+    /// before the system part had its own block. A sentence's closing period
+    /// gives way to the colon.
     pub fn detail_line_en_us(&self) -> String {
         let detail = self.detail.render(&I18n::en_us());
         match &self.system {
             Some(system) => {
                 let system: Vec<&str> = system.as_str().lines().collect();
-                format!("{detail}: {}", system.join(": "))
+                let sentence = detail.strip_suffix('.').unwrap_or(detail.as_str());
+                format!("{sentence}: {}", system.join(": "))
             }
             None => detail,
         }
@@ -362,6 +368,19 @@ impl ErrorNotice {
     /// The requested action has no backing flow yet.
     pub fn unavailable(detail: impl Into<Translatable>) -> Self {
         Self::new(ids::NOTICE_NOT_AVAILABLE, detail)
+    }
+
+    /// The Remove from Signex confirm for the library `name` at `path`
+    /// (#2592): the path in the system block, Remove from Signex beside
+    /// Cancel.
+    pub fn remove_library_from_signex(name: &str, path: &std::path::Path) -> Self {
+        let detail = Translatable::new(ids::NOTICE_LIBRARY_REMOVE_DETAIL).arg("library", name);
+        let mut notice = Self::new(ids::NOTICE_LIBRARY_REMOVE_TITLE, detail)
+            .with_system(path.display().to_string());
+        notice.action = Some(NoticeAction::RemoveLibraryFromSignex {
+            path: path.to_path_buf(),
+        });
+        notice
     }
 }
 

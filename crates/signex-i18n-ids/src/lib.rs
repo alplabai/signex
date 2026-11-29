@@ -441,6 +441,7 @@ define_ids! {
     PANELS_MESSAGES_SOURCE_PREFERENCES = "panels-messages-source-preferences";
     PANELS_MESSAGES_SOURCE_SKETCH = "panels-messages-source-sketch";
     PANELS_MESSAGES_SOURCE_PROJECT = "panels-messages-source-project";
+    PANELS_MESSAGES_SOURCE_GERBER_VIEWER = "panels-messages-source-gerber-viewer";
     PANELS_MESSAGES_SOURCE_GRAPHICS = "panels-messages-source-graphics";
     PANELS_MESSAGES_SOURCE_INTERFACE = "panels-messages-source-interface";
     PANELS_MESSAGES_SOURCE_SYSTEM = "panels-messages-source-system";
@@ -683,6 +684,8 @@ define_ids! {
     EDITORS_COMPONENT_COLUMN_MANUFACTURER = "editors-component-column-manufacturer";
     EDITORS_COMPONENT_COLUMN_MPN = "editors-component-column-mpn";
     EDITORS_COMPONENT_COLUMN_NOTES = "editors-component-column-notes";
+    EDITORS_COMPONENT_COLUMN_STOCK = "editors-component-column-stock";
+    EDITORS_COMPONENT_COLUMN_LIFECYCLE = "editors-component-column-lifecycle";
     EDITORS_COMPONENT_COLUMN_DISTRIBUTOR = "editors-component-column-distributor";
     EDITORS_COMPONENT_COLUMN_SKU = "editors-component-column-sku";
     EDITORS_COMPONENT_COLUMN_LINK = "editors-component-column-link";

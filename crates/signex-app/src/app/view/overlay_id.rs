@@ -80,6 +80,8 @@ pub(crate) enum OverlayId {
     TabContextMenu,
     ProjectTreeContextMenu,
     ComponentsRowContextMenu,
+    /// The placed part's ⋯ menu in Properties (#3063).
+    PartMenu,
     /// Right-click menu of a Start screen project row (#2305).
     StartRowContextMenu,
     /// Right-click menu of a board layer tab (#2379).
@@ -92,12 +94,16 @@ pub(crate) enum OverlayId {
     GridSnapPopover,
     /// The popover a board counter of the status bar opened (#2460).
     BoardStatusPopover,
+    /// The ⋯ menu of a document pane (mockup row 207), main window only.
+    PaneMenu,
 
     // Dialogs.
     Preferences,
     FindReplace,
     FindSimilar,
     PasteArray,
+    /// Place ▸ Graphic…'s Place Image dialog (mockup row 204).
+    PlaceImage,
     /// The Create Union popover (mockup row 158).
     UnionPopover,
     /// Edit ▸ Paste Special (mockup row 155).
@@ -196,7 +202,7 @@ const PRE_BLOCKING: usize = 5;
 /// behaviour change to both the paint stack and the Esc precedence, and
 /// `paint_order_is_exhaustive_and_unique` keeps it honest about covering
 /// every [`OverlayId`] exactly once.
-pub(crate) const PAINT_ORDER: [OverlayId; 90] = [
+pub(crate) const PAINT_ORDER: [OverlayId; 93] = [
     OverlayId::ErrorNotice,
     OverlayId::NetlistIncompletePrompt,
     OverlayId::PrintPreview,
@@ -224,6 +230,7 @@ pub(crate) const PAINT_ORDER: [OverlayId; 90] = [
     OverlayId::TabContextMenu,
     OverlayId::ProjectTreeContextMenu,
     OverlayId::ComponentsRowContextMenu,
+    OverlayId::PartMenu,
     OverlayId::StartRowContextMenu,
     OverlayId::LayerTabContextMenu,
     OverlayId::GridPicker,
@@ -231,10 +238,12 @@ pub(crate) const PAINT_ORDER: [OverlayId; 90] = [
     OverlayId::ZoomPresets,
     OverlayId::GridSnapPopover,
     OverlayId::BoardStatusPopover,
+    OverlayId::PaneMenu,
     OverlayId::Preferences,
     OverlayId::FindReplace,
     OverlayId::FindSimilar,
     OverlayId::PasteArray,
+    OverlayId::PlaceImage,
     OverlayId::UnionPopover,
     OverlayId::SmartPaste,
     OverlayId::VariantPartEdit,
@@ -374,6 +383,7 @@ pub(crate) fn swallows_scroll(id: OverlayId) -> bool {
         | OverlayId::TabContextMenu
         | OverlayId::ProjectTreeContextMenu
         | OverlayId::ComponentsRowContextMenu
+        | OverlayId::PartMenu
         | OverlayId::StartRowContextMenu
         | OverlayId::LayerTabContextMenu
         | OverlayId::GridPicker
@@ -381,12 +391,14 @@ pub(crate) fn swallows_scroll(id: OverlayId) -> bool {
         | OverlayId::ZoomPresets
         | OverlayId::GridSnapPopover
         | OverlayId::BoardStatusPopover
+        | OverlayId::PaneMenu
         | OverlayId::DockDragZone
         | OverlayId::FloatingPanels
         | OverlayId::Preferences
         | OverlayId::FindReplace
         | OverlayId::FindSimilar
         | OverlayId::PasteArray
+        | OverlayId::PlaceImage
         | OverlayId::UnionPopover
         | OverlayId::SmartPaste
         | OverlayId::VariantPartEdit
@@ -456,6 +468,7 @@ pub(crate) fn has_menu_backdrop(id: OverlayId) -> bool {
             | OverlayId::TabContextMenu
             | OverlayId::ProjectTreeContextMenu
             | OverlayId::ComponentsRowContextMenu
+            | OverlayId::PartMenu
             | OverlayId::StartRowContextMenu
             | OverlayId::LayerTabContextMenu
             | OverlayId::GridPicker
@@ -596,7 +609,11 @@ impl Signex {
             OverlayId::SymbolContextMenu => {
                 layers.extend(self.symbol_context_menu_overlay(window_id))
             }
-            OverlayId::TextEdit => layers.extend(self.text_edit_overlay(window_id)),
+            OverlayId::TextEdit => {
+                layers.extend(self.text_edit_overlay(window_id));
+                // The rich note editor is the in-place editor of a rich note.
+                layers.extend(self.rich_note_editor_overlay(window_id));
+            }
             OverlayId::ActiveBarMenu => layers.extend(scoped_to_window(
                 self.active_bar_menu_overlay(window_id),
                 self.overlay_owner(window_id),
@@ -613,6 +630,7 @@ impl Signex {
             OverlayId::ComponentsRowContextMenu => {
                 layers.extend(self.components_row_context_menu_overlay(window_id))
             }
+            OverlayId::PartMenu => layers.extend(self.part_menu_overlay(window_id)),
             OverlayId::StartRowContextMenu => {
                 layers.extend(self.start_row_context_menu_overlay(window_id))
             }
@@ -624,6 +642,11 @@ impl Signex {
             OverlayId::BoardStatusPopover => {
                 layers.extend(self.board_status_popover_overlay(window_id))
             }
+            OverlayId::PaneMenu => {
+                if self.ui_state.main_window_id == Some(window_id) {
+                    layers.extend(self.pane_menu_overlay());
+                }
+            }
             OverlayId::DockDragZone => layers.extend(self.dock_drag_zone_overlay()),
             OverlayId::ComponentsRowDragLabel => {
                 layers.extend(self.components_row_drag_label_overlay(window_id))
@@ -634,6 +657,7 @@ impl Signex {
             OverlayId::FindReplace => layers.extend(self.find_replace_overlay(window_id)),
             OverlayId::FindSimilar => layers.extend(self.find_similar_overlay()),
             OverlayId::PasteArray => layers.extend(self.paste_array_overlay()),
+            OverlayId::PlaceImage => layers.extend(self.place_image_overlay()),
             OverlayId::UnionPopover => layers.extend(self.union_popover_overlay()),
             OverlayId::SmartPaste => layers.extend(self.smart_paste_overlay()),
             OverlayId::VariantPartEdit => layers.extend(self.variant_part_edit_overlay(window_id)),
@@ -793,6 +817,7 @@ mod tests {
             OverlayId::TabContextMenu,
             OverlayId::ProjectTreeContextMenu,
             OverlayId::ComponentsRowContextMenu,
+            OverlayId::PartMenu,
             OverlayId::StartRowContextMenu,
             OverlayId::LayerTabContextMenu,
             OverlayId::GridPicker,

@@ -549,7 +549,7 @@ fn record_cascade_steps(
                 continue;
             }
         };
-        if only_cascade_fields_differ(old, &after) {
+        if crate::library::preview_rebase::only_cascade_fields_differ(old, &after) {
             own.record_cascade(*id, old.server_revision, after.server_revision);
         } else {
             crate::diagnostics::log_warning(format!(
@@ -558,16 +558,6 @@ fn record_cascade_steps(
             ));
         }
     }
-}
-
-/// Whether `after` is `before` with only a cascade's changes (pins, row
-/// version, revision, time and hash).
-fn only_cascade_fields_differ(before: &ComponentRow, after: &ComponentRow) -> bool {
-    let mut expected = before.clone();
-    crate::library::preview_rebase::rebase_onto_cascade(&mut expected, after);
-    expected.updated = after.updated;
-    expected.content_hash = after.content_hash;
-    expected == *after
 }
 
 /// Whether running the cascade again could move a row it left behind.

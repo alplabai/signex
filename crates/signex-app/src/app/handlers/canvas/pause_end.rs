@@ -43,9 +43,9 @@ impl Signex {
         state.placement_pause = None;
         state.annotation_tool.paused_with = None;
         // A wire begun in another window before the pause is that window's.
-        // Held dimension or Bezier points are always the owner's: Tab over
-        // another window's points is refused and a pause takes no click from
-        // another window.
+        // Held dimension, Bezier or curve points are always the owner's: Tab
+        // over another window's points is refused and a pause takes no click
+        // from another window.
         let keep_wire = state.wire_drawing && state.wire_window != owner;
         let acting = state.acting_window;
         let slot = if owner == acting {

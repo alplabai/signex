@@ -8,58 +8,61 @@
 use signex_library::ParamValue;
 
 use super::measurement::{commit_measurement, editing_unit, measurement_slot};
-use crate::library::ComponentPreviewState;
 use crate::library::messages::ParamKindMsg;
+use crate::library::state::RowEditorMut;
 
 /// Set a text parameter's value directly. Ignores an empty name.
-pub(super) fn set_text(state: &mut ComponentPreviewState, name: String, value: String) {
+pub(super) fn set_text(state: &mut RowEditorMut<'_>, name: String, value: String) {
     if !name.is_empty() {
         state
+            .draft
             .row
             .parameters
             .insert(name, signex_library::ParamValue::Text(value));
-        state.mark_dirty();
+        state.draft.mark_dirty();
     }
 }
 
 /// Live-update the edit buffer for a numeric parameter row.
-pub(super) fn set_number_buf(state: &mut ComponentPreviewState, name: String, buf: String) {
-    state.params_edit_buf.insert(name, buf);
-    state.note_edit();
+pub(super) fn set_number_buf(state: &mut RowEditorMut<'_>, name: String, buf: String) {
+    state.gui.params_edit_buf.insert(name, buf);
+    state.draft.note_edit();
 }
 
 /// Commit a numeric parameter from its edit buffer, ignoring a buffer
 /// that does not parse as `f64`.
-pub(super) fn commit_number(state: &mut ComponentPreviewState, name: String) {
-    if let Some(buf) = state.params_edit_buf.get(&name).cloned()
+pub(super) fn commit_number(state: &mut RowEditorMut<'_>, name: String) {
+    if let Some(buf) = state.gui.params_edit_buf.get(&name).cloned()
         && let Some(value) = crate::numeric_field::parse_field_f64(&buf)
     {
         state
+            .draft
             .row
             .parameters
             .insert(name, signex_library::ParamValue::Number(value));
-        state.mark_dirty();
+        state.draft.mark_dirty();
     }
 }
 
 /// Toggle a boolean parameter.
-pub(super) fn set_bool(state: &mut ComponentPreviewState, name: String, value: bool) {
+pub(super) fn set_bool(state: &mut RowEditorMut<'_>, name: String, value: bool) {
     state
+        .draft
         .row
         .parameters
         .insert(name, signex_library::ParamValue::Bool(value));
-    state.mark_dirty();
+    state.draft.mark_dirty();
 }
 
 /// Drop a parameter from the row.
-pub(super) fn remove(state: &mut ComponentPreviewState, name: String) {
-    state.row.parameters.remove(&name);
-    state.params_edit_buf.remove(&name);
-    state.params_prefix.remove(&name);
-    state.params_slot.remove(&name);
-    state.params_error.remove(&name);
-    state.params_note.remove(&name);
-    state.mark_dirty();
+pub(super) fn remove(state: &mut RowEditorMut<'_>, name: String) {
+    state.draft.row.parameters.remove(&name);
+    state.gui.params_edit_buf.remove(&name);
+    state.gui.params_prefix.remove(&name);
+    state.gui.params_slot.remove(&name);
+    state.gui.params_error.remove(&name);
+    state.gui.params_note.remove(&name);
+    state.draft.mark_dirty();
 }
 
 /// Commit every parseable numeric / measurement edit buffer into the row
@@ -70,27 +73,27 @@ pub(super) fn remove(state: &mut ComponentPreviewState, name: String) {
 /// with the reason, so the caller refuses the save instead of silently
 /// dropping the typed text. A buffer whose parameter is no longer a
 /// number / measurement is dead and is discarded.
-pub(crate) fn flush_edit_buffers(state: &mut ComponentPreviewState) -> Result<(), String> {
-    let scope = state.begin_edit();
+pub(crate) fn flush_edit_buffers(state: &mut RowEditorMut<'_>) -> Result<(), String> {
+    let scope = state.draft.begin_edit();
     let result = flush_buffers(state);
-    state.finish_edit(scope);
+    state.draft.finish_edit(scope);
     result
 }
 
-fn flush_buffers(state: &mut ComponentPreviewState) -> Result<(), String> {
+fn flush_buffers(state: &mut RowEditorMut<'_>) -> Result<(), String> {
     let mut refused: Option<String> = None;
-    let names: Vec<String> = state.params_edit_buf.keys().cloned().collect();
+    let names: Vec<String> = state.gui.params_edit_buf.keys().cloned().collect();
     for name in names {
-        let slot = measurement_slot(state, &name);
+        let slot = measurement_slot(state.as_editor(), &name);
         // A class-template measurement slot decides how its buffer is
         // committed, whatever kind the stored value has (a legacy plain
         // number in a slot is edited as a measurement, like on Enter).
-        let unit = match (&slot, state.row.parameters.get(&name)) {
+        let unit = match (&slot, state.draft.row.parameters.get(&name)) {
             (Some(slot), _) => Some(slot.unit.clone().unwrap_or_default()),
             (None, Some(ParamValue::Number(_))) => None,
             (None, Some(ParamValue::Measurement { unit, .. })) => Some(unit.clone()),
             _ => {
-                state.params_edit_buf.remove(&name);
+                state.gui.params_edit_buf.remove(&name);
                 continue;
             }
         };
@@ -101,16 +104,17 @@ fn flush_buffers(state: &mut ComponentPreviewState) -> Result<(), String> {
             None => commit_number(state, name.clone()),
             Some(unit) => commit_measurement(state, name.clone(), unit),
         }
-        let Some(buf) = state.params_edit_buf.get(&name) else {
+        let Some(buf) = state.gui.params_edit_buf.get(&name) else {
             continue;
         };
         // A raw number commit leaves its buffer; a typed one that is still
         // here was refused.
         if !typed && crate::numeric_field::parse_field_f64(buf).is_some() {
-            state.params_edit_buf.remove(&name);
-            state.params_prefix.remove(&name);
+            state.gui.params_edit_buf.remove(&name);
+            state.gui.params_prefix.remove(&name);
         } else if refused.is_none() {
             let why = state
+                .gui
                 .params_error
                 .get(&name)
                 .cloned()
@@ -127,10 +131,10 @@ fn flush_buffers(state: &mut ComponentPreviewState) -> Result<(), String> {
 /// Add a custom parameter row with an empty value of the chosen kind,
 /// named by `new_param_name`. Ignores a blank name and a name that
 /// already exists, so an existing value is never overwritten.
-pub(super) fn add_custom(state: &mut ComponentPreviewState, kind: ParamKindMsg) {
-    let name = state.new_param_name.clone();
+pub(super) fn add_custom(state: &mut RowEditorMut<'_>, kind: ParamKindMsg) {
+    let name = state.gui.new_param_name.clone();
     let trimmed = name.trim();
-    if trimmed.is_empty() || state.row.parameters.contains_key(trimmed) {
+    if trimmed.is_empty() || state.draft.row.parameters.contains_key(trimmed) {
         return;
     }
     let value = match kind {
@@ -141,21 +145,26 @@ pub(super) fn add_custom(state: &mut ComponentPreviewState, kind: ParamKindMsg) 
             signex_library::ParamValue::Measurement { value: 0.0, unit }
         }
     };
-    state.row.parameters.insert(trimmed.to_string(), value);
-    state.new_param_name.clear();
-    state.mark_dirty();
+    state
+        .draft
+        .row
+        .parameters
+        .insert(trimmed.to_string(), value);
+    state.gui.new_param_name.clear();
+    state.draft.mark_dirty();
 }
 
 #[cfg(test)]
 mod tests {
     use super::super::measurement::{pick_prefix, pick_unit, set_measurement_buf};
     use super::*;
+    use crate::library::state::ComponentPreviewState;
     use signex_library::{
         ComponentClass, ComponentRow, DatasheetRef, InternalPn, LifecycleState, ManufacturerPart,
         ParamMap, PlmReserved, PrimitiveRef,
     };
     use signex_types::quantity::SiPrefix;
-    use std::path::PathBuf;
+
     use uuid::Uuid;
 
     const NON_FINITE: [&str; 5] = ["nan", "inf", "-inf", "1e999", "-1e999"];
@@ -191,7 +200,7 @@ mod tests {
             content_hash: [0u8; 32],
             server_revision: None,
         };
-        ComponentPreviewState::from_row(PathBuf::from("/tmp/test.snxlib"), "generics".into(), row)
+        ComponentPreviewState::from_row(row)
     }
 
     /// #828 -- a number cell keeps its stored value when the buffer is
@@ -201,23 +210,24 @@ mod tests {
         for bad in NON_FINITE {
             let mut state = fixture();
             state
+                .draft
                 .row
                 .parameters
                 .insert("tcr".into(), ParamValue::Number(5.0));
-            set_number_buf(&mut state, "tcr".into(), bad.into());
-            commit_number(&mut state, "tcr".into());
+            set_number_buf(&mut state.editor_mut(), "tcr".into(), bad.into());
+            commit_number(&mut state.editor_mut(), "tcr".into());
             assert_eq!(
-                state.row.parameters.get("tcr"),
+                state.draft.row.parameters.get("tcr"),
                 Some(&ParamValue::Number(5.0)),
                 "{bad:?}"
             );
-            assert!(!state.dirty, "{bad:?} must not dirty the row");
+            assert!(!state.draft.dirty, "{bad:?} must not dirty the row");
         }
         let mut state = fixture();
-        set_number_buf(&mut state, "tcr".into(), "7.5".into());
-        commit_number(&mut state, "tcr".into());
+        set_number_buf(&mut state.editor_mut(), "tcr".into(), "7.5".into());
+        commit_number(&mut state.editor_mut(), "tcr".into());
         assert_eq!(
-            state.row.parameters.get("tcr"),
+            state.draft.row.parameters.get("tcr"),
             Some(&ParamValue::Number(7.5))
         );
     }
@@ -227,12 +237,12 @@ mod tests {
     #[test]
     fn commit_number_skips_a_mid_edit_buffer() {
         let mut state = fixture();
-        set_number_buf(&mut state, "tcr".into(), "12.5e".into());
-        commit_number(&mut state, "tcr".into());
-        assert!(!state.row.parameters.contains_key("tcr"));
-        assert!(!state.dirty);
+        set_number_buf(&mut state.editor_mut(), "tcr".into(), "12.5e".into());
+        commit_number(&mut state.editor_mut(), "tcr".into());
+        assert!(!state.draft.row.parameters.contains_key("tcr"));
+        assert!(!state.draft.dirty);
         assert_eq!(
-            state.params_edit_buf.get("tcr").map(String::as_str),
+            state.gui.params_edit_buf.get("tcr").map(String::as_str),
             Some("12.5e")
         );
     }
@@ -246,17 +256,25 @@ mod tests {
         };
         for bad in NON_FINITE {
             let mut state = fixture();
-            state.row.parameters.insert("vmax".into(), stored.clone());
-            set_measurement_buf(&mut state, "vmax".into(), bad.into(), None);
-            commit_measurement(&mut state, "vmax".into(), "V".into());
-            assert_eq!(state.row.parameters.get("vmax"), Some(&stored), "{bad:?}");
-            assert!(!state.dirty, "{bad:?} must not dirty the row");
+            state
+                .draft
+                .row
+                .parameters
+                .insert("vmax".into(), stored.clone());
+            set_measurement_buf(&mut state.editor_mut(), "vmax".into(), bad.into(), None);
+            commit_measurement(&mut state.editor_mut(), "vmax".into(), "V".into());
+            assert_eq!(
+                state.draft.row.parameters.get("vmax"),
+                Some(&stored),
+                "{bad:?}"
+            );
+            assert!(!state.draft.dirty, "{bad:?} must not dirty the row");
         }
         let mut state = fixture();
-        set_measurement_buf(&mut state, "vmax".into(), "12.5".into(), None);
-        commit_measurement(&mut state, "vmax".into(), "V".into());
+        set_measurement_buf(&mut state.editor_mut(), "vmax".into(), "12.5".into(), None);
+        commit_measurement(&mut state.editor_mut(), "vmax".into(), "V".into());
         assert_eq!(
-            state.row.parameters.get("vmax"),
+            state.draft.row.parameters.get("vmax"),
             Some(&ParamValue::Measurement {
                 value: 12.5,
                 unit: "V".into(),
@@ -270,31 +288,32 @@ mod tests {
     fn flush_commits_buffered_values_before_save() {
         let mut state = fixture();
         state
+            .draft
             .row
             .parameters
             .insert("tcr".into(), ParamValue::Number(1.0));
-        state.row.parameters.insert(
+        state.draft.row.parameters.insert(
             "vmax".into(),
             ParamValue::Measurement {
                 value: 1.0,
                 unit: "V".into(),
             },
         );
-        set_number_buf(&mut state, "tcr".into(), "7.5".into());
-        set_measurement_buf(&mut state, "vmax".into(), "12".into(), None);
-        assert_eq!(flush_edit_buffers(&mut state), Ok(()));
+        set_number_buf(&mut state.editor_mut(), "tcr".into(), "7.5".into());
+        set_measurement_buf(&mut state.editor_mut(), "vmax".into(), "12".into(), None);
+        assert_eq!(flush_edit_buffers(&mut state.editor_mut()), Ok(()));
         assert_eq!(
-            state.row.parameters.get("tcr"),
+            state.draft.row.parameters.get("tcr"),
             Some(&ParamValue::Number(7.5))
         );
         assert_eq!(
-            state.row.parameters.get("vmax"),
+            state.draft.row.parameters.get("vmax"),
             Some(&ParamValue::Measurement {
                 value: 12.0,
                 unit: "V".into()
             })
         );
-        assert!(state.params_edit_buf.is_empty());
+        assert!(state.gui.params_edit_buf.is_empty());
     }
 
     /// #1356 -- removing a parameter drops its buffer too, so the dead
@@ -303,27 +322,31 @@ mod tests {
     fn remove_clears_the_edit_buffer() {
         let mut state = fixture();
         state
+            .draft
             .row
             .parameters
             .insert("tcr".into(), ParamValue::Number(1.0));
-        set_number_buf(&mut state, "tcr".into(), "7".into());
-        remove(&mut state, "tcr".into());
-        assert!(state.params_edit_buf.is_empty());
+        set_number_buf(&mut state.editor_mut(), "tcr".into(), "7".into());
+        remove(&mut state.editor_mut(), "tcr".into());
+        assert!(state.gui.params_edit_buf.is_empty());
     }
 
     /// #1356 -- the kind pill adds the parameter named in the input.
     #[test]
     fn add_custom_uses_the_typed_name() {
         let mut state = fixture();
-        add_custom(&mut state, ParamKindMsg::Number);
-        assert!(state.row.parameters.is_empty(), "blank name adds nothing");
-        state.new_param_name = "  gain ".into();
-        add_custom(&mut state, ParamKindMsg::Number);
+        add_custom(&mut state.editor_mut(), ParamKindMsg::Number);
+        assert!(
+            state.draft.row.parameters.is_empty(),
+            "blank name adds nothing"
+        );
+        state.gui.new_param_name = "  gain ".into();
+        add_custom(&mut state.editor_mut(), ParamKindMsg::Number);
         assert_eq!(
-            state.row.parameters.get("gain"),
+            state.draft.row.parameters.get("gain"),
             Some(&ParamValue::Number(0.0))
         );
-        assert!(state.new_param_name.is_empty());
+        assert!(state.gui.new_param_name.is_empty());
     }
 
     /// An existing parameter is never replaced by adding the same name.
@@ -335,14 +358,15 @@ mod tests {
             unit: "ohm".into(),
         };
         state
+            .draft
             .row
             .parameters
             .insert("resistance".into(), stored.clone());
-        state.new_param_name = "resistance".into();
-        add_custom(&mut state, ParamKindMsg::Text);
-        assert_eq!(state.row.parameters.get("resistance"), Some(&stored));
-        assert!(!state.dirty);
-        assert_eq!(state.new_param_name, "resistance");
+        state.gui.new_param_name = "resistance".into();
+        add_custom(&mut state.editor_mut(), ParamKindMsg::Text);
+        assert_eq!(state.draft.row.parameters.get("resistance"), Some(&stored));
+        assert!(!state.draft.dirty);
+        assert_eq!(state.gui.new_param_name, "resistance");
     }
 
     /// A save is refused for an unparseable buffer (named in the error);
@@ -351,23 +375,25 @@ mod tests {
     fn flush_reports_unparseable_and_drops_dead_buffers() {
         let mut state = fixture();
         state
+            .draft
             .row
             .parameters
             .insert("tcr".into(), ParamValue::Number(1.0));
         state
+            .draft
             .row
             .parameters
             .insert("note".into(), ParamValue::Text("x".into()));
-        set_number_buf(&mut state, "tcr".into(), "12x".into());
-        set_number_buf(&mut state, "note".into(), "5".into());
-        let err = flush_edit_buffers(&mut state).unwrap_err();
+        set_number_buf(&mut state.editor_mut(), "tcr".into(), "12x".into());
+        set_number_buf(&mut state.editor_mut(), "note".into(), "5".into());
+        let err = flush_edit_buffers(&mut state.editor_mut()).unwrap_err();
         assert!(err.contains("tcr"), "{err}");
         assert_eq!(
-            state.row.parameters.get("tcr"),
+            state.draft.row.parameters.get("tcr"),
             Some(&ParamValue::Number(1.0))
         );
-        assert!(state.params_edit_buf.contains_key("tcr"));
-        assert!(!state.params_edit_buf.contains_key("note"));
+        assert!(state.gui.params_edit_buf.contains_key("tcr"));
+        assert!(!state.gui.params_edit_buf.contains_key("note"));
     }
 
     fn meas(value: f64, unit: &str) -> ParamValue {
@@ -379,15 +405,17 @@ mod tests {
 
     fn state_with(name: &str, stored: ParamValue) -> ComponentPreviewState {
         let mut state = fixture();
-        state.row.parameters.insert(name.into(), stored);
+        state.draft.row.parameters.insert(name.into(), stored);
         state
     }
 
     /// The prefix the picker shows next to a stored value, and the number
     /// the field seeds with, for the unit's editor.
     fn shown(state: &ComponentPreviewState, name: &str) -> (String, SiPrefix) {
-        let parts = state.row.parameters[name].measurement_parts().unwrap();
-        (parts.mantissa, state.measurement_prefix(name))
+        let parts = state.draft.row.parameters[name]
+            .measurement_parts()
+            .unwrap();
+        (parts.mantissa, state.editor().measurement_prefix(name))
     }
 
     /// #1606: a legacy `{4.7, "kΩ"}` edits as 4.7 with the k picker, not
@@ -398,51 +426,57 @@ mod tests {
         let mut state = state_with("value", meas(4.7, "kΩ"));
         assert_eq!(shown(&state, "value"), ("4.7".into(), SiPrefix::Kilo));
 
-        set_measurement_buf(&mut state, "value".into(), "4.7".into(), None);
-        commit_measurement(&mut state, "value".into(), "ohm".into());
-        assert_eq!(state.row.parameters["value"], meas(4.7, "kΩ"));
-        assert!(!state.dirty, "an unchanged commit must not dirty the row");
+        set_measurement_buf(&mut state.editor_mut(), "value".into(), "4.7".into(), None);
+        commit_measurement(&mut state.editor_mut(), "value".into(), "ohm".into());
+        assert_eq!(state.draft.row.parameters["value"], meas(4.7, "kΩ"));
+        assert!(
+            !state.draft.dirty,
+            "an unchanged commit must not dirty the row"
+        );
 
-        set_measurement_buf(&mut state, "value".into(), "10".into(), None);
-        commit_measurement(&mut state, "value".into(), "ohm".into());
-        assert_eq!(state.row.parameters["value"], meas(10_000.0, "ohm"));
-        assert!(state.dirty);
+        set_measurement_buf(&mut state.editor_mut(), "value".into(), "10".into(), None);
+        commit_measurement(&mut state.editor_mut(), "value".into(), "ohm".into());
+        assert_eq!(state.draft.row.parameters["value"], meas(10_000.0, "ohm"));
+        assert!(state.draft.dirty);
     }
 
     #[test]
     fn a_canonical_value_edits_in_its_shown_prefix() {
         let mut state = state_with("value", meas(4700.0, "ohm"));
         assert_eq!(shown(&state, "value"), ("4.7".into(), SiPrefix::Kilo));
-        set_measurement_buf(&mut state, "value".into(), "4.7".into(), None);
-        commit_measurement(&mut state, "value".into(), "ohm".into());
-        assert_eq!(state.row.parameters["value"], meas(4700.0, "ohm"));
-        assert!(!state.dirty);
-        set_measurement_buf(&mut state, "value".into(), "5.6".into(), None);
-        commit_measurement(&mut state, "value".into(), "ohm".into());
-        assert_eq!(state.row.parameters["value"], meas(5600.0, "ohm"));
+        set_measurement_buf(&mut state.editor_mut(), "value".into(), "4.7".into(), None);
+        commit_measurement(&mut state.editor_mut(), "value".into(), "ohm".into());
+        assert_eq!(state.draft.row.parameters["value"], meas(4700.0, "ohm"));
+        assert!(!state.draft.dirty);
+        set_measurement_buf(&mut state.editor_mut(), "value".into(), "5.6".into(), None);
+        commit_measurement(&mut state.editor_mut(), "value".into(), "ohm".into());
+        assert_eq!(state.draft.row.parameters["value"], meas(5600.0, "ohm"));
     }
 
     #[test]
     fn picking_a_prefix_commits_the_number_in_it() {
         let mut state = state_with("value", meas(4700.0, "ohm"));
         pick_prefix(
-            &mut state,
+            &mut state.editor_mut(),
             "value".into(),
             "ohm".into(),
             SiPrefix::Mega,
             None,
         );
-        assert_eq!(state.row.parameters["value"], meas(4_700_000.0, "ohm"));
+        assert_eq!(
+            state.draft.row.parameters["value"],
+            meas(4_700_000.0, "ohm")
+        );
         // A typed number picks up the prefix chosen afterwards.
-        set_measurement_buf(&mut state, "value".into(), "33".into(), None);
+        set_measurement_buf(&mut state.editor_mut(), "value".into(), "33".into(), None);
         pick_prefix(
-            &mut state,
+            &mut state.editor_mut(),
             "value".into(),
             "ohm".into(),
             SiPrefix::Kilo,
             None,
         );
-        assert_eq!(state.row.parameters["value"], meas(33_000.0, "ohm"));
+        assert_eq!(state.draft.row.parameters["value"], meas(33_000.0, "ohm"));
     }
 
     /// Mockup row 139: `10k` typed into the number field stays as typed,
@@ -450,15 +484,15 @@ mod tests {
     #[test]
     fn a_trailing_prefix_letter_typed_into_the_number_picks_the_prefix() {
         let mut state = state_with("value", meas(4.7, "ohm"));
-        set_measurement_buf(&mut state, "value".into(), "10k".into(), None);
+        set_measurement_buf(&mut state.editor_mut(), "value".into(), "10k".into(), None);
         assert_eq!(
-            state.params_edit_buf.get("value").map(String::as_str),
+            state.gui.params_edit_buf.get("value").map(String::as_str),
             Some("10k")
         );
-        assert!(state.params_error.is_empty());
-        commit_measurement(&mut state, "value".into(), "ohm".into());
-        assert_eq!(state.row.parameters["value"], meas(10_000.0, "ohm"));
-        assert!(state.dirty);
+        assert!(state.gui.params_error.is_empty());
+        commit_measurement(&mut state.editor_mut(), "value".into(), "ohm".into());
+        assert_eq!(state.draft.row.parameters["value"], meas(10_000.0, "ohm"));
+        assert!(state.draft.dirty);
     }
 
     /// The letter resolves on commit, not per keystroke: `4k7` typed key
@@ -468,35 +502,35 @@ mod tests {
     fn a_prefix_letter_typed_key_by_key_resolves_on_commit() {
         let mut state = state_with("value", meas(1000.0, "ohm"));
         for typed in ["4", "4k", "4k7"] {
-            set_measurement_buf(&mut state, "value".into(), typed.into(), None);
+            set_measurement_buf(&mut state.editor_mut(), "value".into(), typed.into(), None);
         }
-        assert!(state.params_error.contains_key("value"));
-        commit_measurement(&mut state, "value".into(), "ohm".into());
-        assert_eq!(state.row.parameters["value"], meas(1000.0, "ohm"));
-        assert!(!state.dirty);
+        assert!(state.gui.params_error.contains_key("value"));
+        commit_measurement(&mut state.editor_mut(), "value".into(), "ohm".into());
+        assert_eq!(state.draft.row.parameters["value"], meas(1000.0, "ohm"));
+        assert!(!state.draft.dirty);
 
         let mut state = state_with("value", meas(1000.0, "ohm"));
         for typed in ["4", "4.", "4.7", "4.7k"] {
-            set_measurement_buf(&mut state, "value".into(), typed.into(), None);
-            assert!(state.params_error.is_empty(), "{typed}");
+            set_measurement_buf(&mut state.editor_mut(), "value".into(), typed.into(), None);
+            assert!(state.gui.params_error.is_empty(), "{typed}");
         }
-        commit_measurement(&mut state, "value".into(), "ohm".into());
-        assert_eq!(state.row.parameters["value"], meas(4700.0, "ohm"));
+        commit_measurement(&mut state.editor_mut(), "value".into(), "ohm".into());
+        assert_eq!(state.draft.row.parameters["value"], meas(4700.0, "ohm"));
     }
 
     /// A prefix picked while a letter is pending wins over the letter.
     #[test]
     fn a_picked_prefix_wins_over_a_pending_letter() {
         let mut state = state_with("value", meas(1000.0, "ohm"));
-        set_measurement_buf(&mut state, "value".into(), "2.2k".into(), None);
+        set_measurement_buf(&mut state.editor_mut(), "value".into(), "2.2k".into(), None);
         pick_prefix(
-            &mut state,
+            &mut state.editor_mut(),
             "value".into(),
             "ohm".into(),
             SiPrefix::Mega,
             None,
         );
-        assert_eq!(state.row.parameters["value"], meas(2.2e6, "ohm"));
+        assert_eq!(state.draft.row.parameters["value"], meas(2.2e6, "ohm"));
     }
 
     /// A slot's unit decides which letters count: `100u` on a farad slot
@@ -505,15 +539,25 @@ mod tests {
     fn a_slot_unit_decides_which_typed_prefix_letters_count() {
         let mut state = fixture();
         let cap = slot("value", "F");
-        set_measurement_buf(&mut state, "value".into(), "100u".into(), Some(cap.clone()));
-        assert!(state.params_error.is_empty());
-        commit_measurement(&mut state, "value".into(), "F".into());
-        assert_eq!(state.row.parameters["value"], meas(100e-6, "F"));
+        set_measurement_buf(
+            &mut state.editor_mut(),
+            "value".into(),
+            "100u".into(),
+            Some(cap.clone()),
+        );
+        assert!(state.gui.params_error.is_empty());
+        commit_measurement(&mut state.editor_mut(), "value".into(), "F".into());
+        assert_eq!(state.draft.row.parameters["value"], meas(100e-6, "F"));
 
-        set_measurement_buf(&mut state, "value".into(), "4.7k".into(), Some(cap));
-        assert!(state.params_error.contains_key("value"));
+        set_measurement_buf(
+            &mut state.editor_mut(),
+            "value".into(),
+            "4.7k".into(),
+            Some(cap),
+        );
+        assert!(state.gui.params_error.contains_key("value"));
         assert_eq!(
-            state.params_edit_buf.get("value").map(String::as_str),
+            state.gui.params_edit_buf.get("value").map(String::as_str),
             Some("4.7k")
         );
     }
@@ -522,16 +566,16 @@ mod tests {
     fn a_prefix_typed_into_the_number_field_is_refused() {
         for typed in ["4k7", "4.7uF"] {
             let mut state = state_with("value", meas(4700.0, "ohm"));
-            set_measurement_buf(&mut state, "value".into(), typed.into(), None);
-            commit_measurement(&mut state, "value".into(), "ohm".into());
+            set_measurement_buf(&mut state.editor_mut(), "value".into(), typed.into(), None);
+            commit_measurement(&mut state.editor_mut(), "value".into(), "ohm".into());
             assert_eq!(
-                state.row.parameters["value"],
+                state.draft.row.parameters["value"],
                 meas(4700.0, "ohm"),
                 "{typed}"
             );
-            assert!(!state.dirty, "{typed}");
+            assert!(!state.draft.dirty, "{typed}");
             assert_eq!(
-                state.params_edit_buf.get("value").map(String::as_str),
+                state.gui.params_edit_buf.get("value").map(String::as_str),
                 Some(typed)
             );
         }
@@ -540,35 +584,46 @@ mod tests {
     #[test]
     fn a_unit_without_prefixes_ignores_a_stale_pick() {
         let mut state = state_with("tolerance", meas(1.0, "%"));
-        set_measurement_buf(&mut state, "tolerance".into(), "5".into(), None);
+        set_measurement_buf(
+            &mut state.editor_mut(),
+            "tolerance".into(),
+            "5".into(),
+            None,
+        );
         pick_prefix(
-            &mut state,
+            &mut state.editor_mut(),
             "tolerance".into(),
             "%".into(),
             SiPrefix::Kilo,
             None,
         );
-        assert_eq!(state.row.parameters["tolerance"], meas(5.0, "%"));
+        assert_eq!(state.draft.row.parameters["tolerance"], meas(5.0, "%"));
     }
 
     #[test]
     fn picking_a_unit_stores_that_unit_token() {
         let mut state = state_with("gain", meas(0.0, ""));
-        pick_unit(&mut state, "gain".into(), "F".into());
-        assert_eq!(state.row.parameters["gain"], meas(0.0, "F"));
+        pick_unit(&mut state.editor_mut(), "gain".into(), "F".into());
+        assert_eq!(state.draft.row.parameters["gain"], meas(0.0, "F"));
         // A number typed before the pick is committed in the new unit.
-        set_measurement_buf(&mut state, "gain".into(), "100".into(), None);
-        pick_prefix(&mut state, "gain".into(), "F".into(), SiPrefix::Nano, None);
-        pick_unit(&mut state, "gain".into(), "H".into());
-        assert_eq!(state.row.parameters["gain"], meas(1e-7, "H"));
+        set_measurement_buf(&mut state.editor_mut(), "gain".into(), "100".into(), None);
+        pick_prefix(
+            &mut state.editor_mut(),
+            "gain".into(),
+            "F".into(),
+            SiPrefix::Nano,
+            None,
+        );
+        pick_unit(&mut state.editor_mut(), "gain".into(), "H".into());
+        assert_eq!(state.draft.row.parameters["gain"], meas(1e-7, "H"));
     }
 
     #[test]
     fn an_unknown_unit_keeps_the_text_editor_and_its_string() {
         let mut state = state_with("len", meas(1.5, "furlong"));
-        set_measurement_buf(&mut state, "len".into(), "2".into(), None);
-        commit_measurement(&mut state, "len".into(), "furlong".into());
-        assert_eq!(state.row.parameters["len"], meas(2.0, "furlong"));
+        set_measurement_buf(&mut state.editor_mut(), "len".into(), "2".into(), None);
+        commit_measurement(&mut state.editor_mut(), "len".into(), "furlong".into());
+        assert_eq!(state.draft.row.parameters["len"], meas(2.0, "furlong"));
     }
 
     fn slot(name: &str, unit: &str) -> signex_library::ParamSlot {
@@ -584,8 +639,13 @@ mod tests {
 
     /// Type `text` into a slot's field and press Enter.
     fn enter(state: &mut ComponentPreviewState, name: &str, unit: &str, text: &str) {
-        set_measurement_buf(state, name.into(), text.into(), Some(slot(name, unit)));
-        commit_measurement(state, name.into(), unit.into());
+        set_measurement_buf(
+            &mut state.editor_mut(),
+            name.into(),
+            text.into(),
+            Some(slot(name, unit)),
+        );
+        commit_measurement(&mut state.editor_mut(), name.into(), unit.into());
     }
 
     /// Zero on a capacitor slot is refused: nothing is stored, the field
@@ -594,36 +654,38 @@ mod tests {
     fn a_zero_capacitance_is_refused_and_blocks_save() {
         let mut state = fixture();
         enter(&mut state, "value", "F", "0");
-        assert!(!state.row.parameters.contains_key("value"));
-        assert!(!state.dirty);
+        assert!(!state.draft.row.parameters.contains_key("value"));
+        assert!(!state.draft.dirty);
         let why = state
+            .gui
             .params_error
             .get("value")
             .expect("the reason is shown");
         assert!(why.contains("zero not allowed"), "{why}");
-        let err = flush_edit_buffers(&mut state).unwrap_err();
+        let err = flush_edit_buffers(&mut state.editor_mut()).unwrap_err();
         assert!(
             err.contains("value") && err.contains("zero not allowed"),
             "{err}"
         );
         // Fixing it clears the reason and Save goes through.
         enter(&mut state, "value", "F", "100");
-        assert!(state.params_error.is_empty());
-        assert_eq!(flush_edit_buffers(&mut state), Ok(()));
+        assert!(state.gui.params_error.is_empty());
+        assert_eq!(flush_edit_buffers(&mut state.editor_mut()), Ok(()));
     }
 
     #[test]
     fn a_negative_resistance_is_refused_and_blocks_save() {
         let mut state = state_with("value", meas(4700.0, "ohm"));
         enter(&mut state, "value", "ohm", "-4.7");
-        assert_eq!(state.row.parameters["value"], meas(4700.0, "ohm"));
-        assert!(!state.dirty);
+        assert_eq!(state.draft.row.parameters["value"], meas(4700.0, "ohm"));
+        assert!(!state.draft.dirty);
         let why = state
+            .gui
             .params_error
             .get("value")
             .expect("the reason is shown");
         assert!(why.contains("negative not allowed"), "{why}");
-        assert!(flush_edit_buffers(&mut state).is_err());
+        assert!(flush_edit_buffers(&mut state.editor_mut()).is_err());
     }
 
     /// A slot that allows a negative (an offset) takes it.
@@ -632,9 +694,14 @@ mod tests {
         let mut state = fixture();
         let mut offset = slot("offset", "V");
         offset.allow_negative = true;
-        set_measurement_buf(&mut state, "offset".into(), "-5".into(), Some(offset));
-        commit_measurement(&mut state, "offset".into(), "V".into());
-        assert_eq!(state.row.parameters["offset"], meas(-5.0, "V"));
+        set_measurement_buf(
+            &mut state.editor_mut(),
+            "offset".into(),
+            "-5".into(),
+            Some(offset),
+        );
+        commit_measurement(&mut state.editor_mut(), "offset".into(), "V".into());
+        assert_eq!(state.draft.row.parameters["offset"], meas(-5.0, "V"));
     }
 
     /// Enter on a legacy wrong-unit value, number unchanged, rewrites
@@ -644,13 +711,13 @@ mod tests {
     fn enter_on_a_legacy_wrong_unit_value_does_not_rewrite_it() {
         let mut state = state_with("value", meas(4.7, "V"));
         enter(&mut state, "value", "ohm", "4.7");
-        assert_eq!(state.row.parameters["value"], meas(4.7, "V"));
-        assert!(!state.dirty);
-        assert!(state.params_error.is_empty());
+        assert_eq!(state.draft.row.parameters["value"], meas(4.7, "V"));
+        assert!(!state.draft.dirty);
+        assert!(state.gui.params_error.is_empty());
 
         enter(&mut state, "value", "ohm", "5.6");
-        assert_eq!(state.row.parameters["value"], meas(5.6, "ohm"));
-        assert!(state.dirty);
+        assert_eq!(state.draft.row.parameters["value"], meas(5.6, "ohm"));
+        assert!(state.draft.dirty);
     }
 
     /// `1e308` with the M prefix overflows: refused with a message and
@@ -659,42 +726,42 @@ mod tests {
     fn an_overflowing_edit_is_refused_and_blocks_save() {
         let mut state = state_with("value", meas(4700.0, "ohm"));
         set_measurement_buf(
-            &mut state,
+            &mut state.editor_mut(),
             "value".into(),
             "1e308".into(),
             Some(slot("value", "ohm")),
         );
         pick_prefix(
-            &mut state,
+            &mut state.editor_mut(),
             "value".into(),
             "ohm".into(),
             SiPrefix::Mega,
             Some(slot("value", "ohm")),
         );
-        assert_eq!(state.row.parameters["value"], meas(4700.0, "ohm"));
-        assert!(state.params_error.contains_key("value"));
-        let err = flush_edit_buffers(&mut state).unwrap_err();
+        assert_eq!(state.draft.row.parameters["value"], meas(4700.0, "ohm"));
+        assert!(state.gui.params_error.contains_key("value"));
+        let err = flush_edit_buffers(&mut state.editor_mut()).unwrap_err();
         assert!(err.contains("value"), "{err}");
-        assert_eq!(state.row.parameters["value"], meas(4700.0, "ohm"));
+        assert_eq!(state.draft.row.parameters["value"], meas(4700.0, "ohm"));
     }
 
     /// `4k7` shows its refusal as it is typed, before Enter or Save.
     #[test]
     fn a_prefix_typed_into_the_number_shows_the_refusal_at_once() {
         let mut state = state_with("value", meas(4700.0, "ohm"));
-        set_measurement_buf(&mut state, "value".into(), "4k7".into(), None);
-        assert!(state.params_error.contains_key("value"));
-        set_measurement_buf(&mut state, "value".into(), "4.7".into(), None);
-        assert!(state.params_error.is_empty());
+        set_measurement_buf(&mut state.editor_mut(), "value".into(), "4k7".into(), None);
+        assert!(state.gui.params_error.contains_key("value"));
+        set_measurement_buf(&mut state.editor_mut(), "value".into(), "4.7".into(), None);
+        assert!(state.gui.params_error.is_empty());
     }
 
     /// Picking the unit a row already has changes nothing, not even dirty.
     #[test]
     fn re_picking_the_same_unit_is_not_an_edit() {
         let mut state = state_with("gain", meas(4700.0, "ohm"));
-        pick_unit(&mut state, "gain".into(), "ohm".into());
-        assert_eq!(state.row.parameters["gain"], meas(4700.0, "ohm"));
-        assert!(!state.dirty);
+        pick_unit(&mut state.editor_mut(), "gain".into(), "ohm".into());
+        assert_eq!(state.draft.row.parameters["gain"], meas(4700.0, "ohm"));
+        assert!(!state.draft.dirty);
     }
 
     /// The component editor keeps the number and prefix on a unit pick,
@@ -703,14 +770,14 @@ mod tests {
     #[test]
     fn a_unit_pick_keeps_the_number_and_prefix() {
         let mut state = state_with("gain", meas(4.7, "kΩ"));
-        pick_unit(&mut state, "gain".into(), "V".into());
-        assert_eq!(state.row.parameters["gain"], meas(4700.0, "V"));
-        assert!(state.dirty);
+        pick_unit(&mut state.editor_mut(), "gain".into(), "V".into());
+        assert_eq!(state.draft.row.parameters["gain"], meas(4700.0, "V"));
+        assert!(state.draft.dirty);
 
         // Farad has no kilo: the shown 4.7 stays 4.7 F, not 4700 F.
         let mut state = state_with("gain", meas(4.7, "kΩ"));
-        pick_unit(&mut state, "gain".into(), "F".into());
-        assert_eq!(state.row.parameters["gain"], meas(4.7, "F"));
+        pick_unit(&mut state.editor_mut(), "gain".into(), "F".into());
+        assert_eq!(state.draft.row.parameters["gain"], meas(4.7, "F"));
     }
 
     /// Save on a slot row stored as a plain number commits it as a
@@ -720,43 +787,60 @@ mod tests {
     fn save_commits_a_plain_number_in_a_slot_like_enter() {
         let res = slot("value", "ohm");
         let mut state = state_with("value", ParamValue::Number(4.7));
-        set_measurement_buf(&mut state, "value".into(), "10".into(), Some(res.clone()));
-        state.params_prefix.insert("value".into(), SiPrefix::Kilo);
-        assert_eq!(flush_edit_buffers(&mut state), Ok(()));
-        assert_eq!(state.row.parameters["value"], meas(10_000.0, "ohm"));
-
-        let mut enter_state = state_with("value", ParamValue::Number(4.7));
-        enter_state
-            .params_prefix
-            .insert("value".into(), SiPrefix::Kilo);
         set_measurement_buf(
-            &mut enter_state,
+            &mut state.editor_mut(),
             "value".into(),
             "10".into(),
             Some(res.clone()),
         );
-        commit_measurement(&mut enter_state, "value".into(), "ohm".into());
+        state
+            .gui
+            .params_prefix
+            .insert("value".into(), SiPrefix::Kilo);
+        assert_eq!(flush_edit_buffers(&mut state.editor_mut()), Ok(()));
+        assert_eq!(state.draft.row.parameters["value"], meas(10_000.0, "ohm"));
+
+        let mut enter_state = state_with("value", ParamValue::Number(4.7));
+        enter_state
+            .gui
+            .params_prefix
+            .insert("value".into(), SiPrefix::Kilo);
+        set_measurement_buf(
+            &mut enter_state.editor_mut(),
+            "value".into(),
+            "10".into(),
+            Some(res.clone()),
+        );
+        commit_measurement(&mut enter_state.editor_mut(), "value".into(), "ohm".into());
         assert_eq!(
-            enter_state.row.parameters["value"],
-            state.row.parameters["value"]
+            enter_state.draft.row.parameters["value"],
+            state.draft.row.parameters["value"]
         );
 
         let mut negative = state_with("value", ParamValue::Number(4.7));
-        set_measurement_buf(&mut negative, "value".into(), "-5".into(), Some(res));
-        let err = flush_edit_buffers(&mut negative).unwrap_err();
+        set_measurement_buf(
+            &mut negative.editor_mut(),
+            "value".into(),
+            "-5".into(),
+            Some(res),
+        );
+        let err = flush_edit_buffers(&mut negative.editor_mut()).unwrap_err();
         assert!(err.contains("negative not allowed"), "{err}");
-        assert_eq!(negative.row.parameters["value"], ParamValue::Number(4.7));
+        assert_eq!(
+            negative.draft.row.parameters["value"],
+            ParamValue::Number(4.7)
+        );
 
         let mut zero = state_with("value", ParamValue::Number(1e-7));
         set_measurement_buf(
-            &mut zero,
+            &mut zero.editor_mut(),
             "value".into(),
             "0".into(),
             Some(slot("value", "F")),
         );
-        let err = flush_edit_buffers(&mut zero).unwrap_err();
+        let err = flush_edit_buffers(&mut zero.editor_mut()).unwrap_err();
         assert!(err.contains("zero not allowed"), "{err}");
-        assert_eq!(zero.row.parameters["value"], ParamValue::Number(1e-7));
+        assert_eq!(zero.draft.row.parameters["value"], ParamValue::Number(1e-7));
     }
 
     /// Enter on a slot value the field cannot express rewrites nothing: an
@@ -775,11 +859,11 @@ mod tests {
                 &signex_library::slot_unit(&slot).unwrap(),
             )
             .0;
-            set_measurement_buf(&mut state, "value".into(), seed, Some(slot));
-            commit_measurement(&mut state, "value".into(), unit.into());
-            assert_eq!(state.row.parameters["value"], stored);
-            assert!(!state.dirty, "{stored:?}");
-            assert!(state.params_error.is_empty(), "{stored:?}");
+            set_measurement_buf(&mut state.editor_mut(), "value".into(), seed, Some(slot));
+            commit_measurement(&mut state.editor_mut(), "value".into(), unit.into());
+            assert_eq!(state.draft.row.parameters["value"], stored);
+            assert!(!state.draft.dirty, "{stored:?}");
+            assert!(state.gui.params_error.is_empty(), "{stored:?}");
         }
     }
 
@@ -788,13 +872,16 @@ mod tests {
     #[test]
     fn a_unit_change_says_the_value_is_reinterpreted() {
         let mut state = state_with("gain", meas(4.7, "kΩ"));
-        pick_unit(&mut state, "gain".into(), "%".into());
-        assert!(state.params_error.is_empty(), "a notice is not a refusal");
-        let note = state.params_note.get("gain").expect("a notice");
+        pick_unit(&mut state.editor_mut(), "gain".into(), "%".into());
+        assert!(
+            state.gui.params_error.is_empty(),
+            "a notice is not a refusal"
+        );
+        let note = state.gui.params_note.get("gain").expect("a notice");
         assert!(note.contains("reinterpreted"), "{note}");
         let mut same = state_with("gain", meas(4.7, "kΩ"));
-        pick_unit(&mut same, "gain".into(), "ohm".into());
-        assert!(same.params_note.is_empty());
+        pick_unit(&mut same.editor_mut(), "gain".into(), "ohm".into());
+        assert!(same.gui.params_note.is_empty());
     }
 
     /// Picking a prefix with nothing typed commits the number the field
@@ -805,19 +892,19 @@ mod tests {
         for stored in [ParamValue::Number(4.7), meas(4.7, "meg")] {
             let mut state = state_with("value", stored.clone());
             pick_prefix(
-                &mut state,
+                &mut state.editor_mut(),
                 "value".into(),
                 "ohm".into(),
                 SiPrefix::Kilo,
                 Some(slot("value", "ohm")),
             );
             assert_eq!(
-                state.row.parameters["value"],
+                state.draft.row.parameters["value"],
                 meas(4700.0, "ohm"),
                 "{stored:?}"
             );
-            assert!(state.dirty, "{stored:?}");
-            assert!(state.params_edit_buf.is_empty());
+            assert!(state.draft.dirty, "{stored:?}");
+            assert!(state.gui.params_edit_buf.is_empty());
             assert!(state.has_unsaved_edits());
         }
     }
@@ -828,36 +915,36 @@ mod tests {
     #[test]
     fn half_typed_name_and_override_text_count_as_edits() {
         let mut state = fixture();
-        let start = state.edit_epoch;
+        let start = state.draft.edit_epoch;
         super::super::apply_inline_edit(
-            &mut state,
+            &mut state.editor_mut(),
             crate::library::messages::EditorMsg::ParamNewNameChanged("Tol".into()),
         );
-        assert_eq!(state.edit_epoch, start + 1);
-        assert!(!state.dirty);
+        assert_eq!(state.draft.edit_epoch, start + 1);
+        assert!(!state.draft.dirty);
 
         super::super::apply_inline_edit(
-            &mut state,
+            &mut state.editor_mut(),
             crate::library::messages::EditorMsg::PinMapOpenOverrideEdit("1".into()),
         );
-        let opened = state.edit_epoch;
+        let opened = state.draft.edit_epoch;
         super::super::apply_inline_edit(
-            &mut state,
+            &mut state.editor_mut(),
             crate::library::messages::EditorMsg::PinMapOverrideBufChanged {
                 pin: "1".into(),
                 value: "A".into(),
             },
         );
-        assert_eq!(state.edit_epoch, opened + 1);
+        assert_eq!(state.draft.edit_epoch, opened + 1);
         // A row that is not open takes nothing and is no edit.
         super::super::apply_inline_edit(
-            &mut state,
+            &mut state.editor_mut(),
             crate::library::messages::EditorMsg::PinMapOverrideBufChanged {
                 pin: "2".into(),
                 value: "B".into(),
             },
         );
-        assert_eq!(state.edit_epoch, opened + 1);
-        assert!(!state.dirty);
+        assert_eq!(state.draft.edit_epoch, opened + 1);
+        assert!(!state.draft.dirty);
     }
 }

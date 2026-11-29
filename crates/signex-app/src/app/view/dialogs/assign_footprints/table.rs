@@ -123,7 +123,7 @@ fn row_area<'a>(
     let fill = state
         .selected
         .contains(&index)
-        .then(|| crate::panels::graphite::selection_fill(tokens));
+        .then(|| crate::panels::graphite::selected_row_fill(tokens));
     let edge = (state.preview_row == Some(index)).then_some(ti(tokens.accent));
     let cell = container(part_row(state, index, part, i18n, tokens))
         .padding([SP.s, SP.m])
@@ -162,7 +162,14 @@ fn part_row<'a>(
 ) -> Element<'a, Message> {
     let r = tokens::resolve(tokens);
     let editable = part.access == PartAccess::Editable;
-    let ink = if editable { ti(tokens.text) } else { r.ink3 };
+    // A ticked row is on the `selected` fill (#3245): its text takes the
+    // `selected` inks.
+    let ink = match (state.selected.contains(&index), editable) {
+        (true, true) => r.selected_ink,
+        (true, false) => r.selected_ink_muted,
+        (false, true) => ti(tokens.text),
+        (false, false) => r.ink3,
+    };
     let mut tick = checkbox(state.selected.contains(&index))
         .style(crate::panels::form_look::checkbox_style)
         .size(TS.body);
@@ -220,6 +227,12 @@ fn row_cell<'a>(
     tokens: &ThemeTokens,
 ) -> Element<'a, Message> {
     let r = tokens::resolve(tokens);
+    // On a ticked row's `selected` fill the label and the link take its inks.
+    let (quiet, link) = if state.selected.contains(&index) {
+        (r.selected_ink_muted, r.selected_ink)
+    } else {
+        (r.ink3, r.accent_text)
+    };
     let label: signex_widgets::Label<'a> = match &part.row_label {
         Some(label) => UserText::new(label.clone()).into(),
         None => t!(i18n, ids::DIALOG_ASSIGN_FOOTPRINTS_NO_ROW).into(),
@@ -228,7 +241,7 @@ fn row_cell<'a>(
         .push(
             text(label)
                 .size(TS.body)
-                .color(r.ink3)
+                .color(quiet)
                 .font(super::super::graphite::mono())
                 .boxed(),
         )
@@ -241,7 +254,7 @@ fn row_cell<'a>(
             signex_widgets::button(
                 text(t!(i18n, ids::DIALOG_ASSIGN_FOOTPRINTS_SAME_ROW))
                     .size(TS.caption)
-                    .color(r.accent_text),
+                    .color(link),
             )
             .padding(0)
             .on_press(af(AssignFootprintsMsg::SameRowTicked(index)))
@@ -263,6 +276,12 @@ fn footprint_cell<'a>(
     tokens: &ThemeTokens,
 ) -> Element<'a, Message> {
     let r = tokens::resolve(tokens);
+    // On a ticked row's `selected` fill the faint text takes its muted ink.
+    let faint = if state.selected.contains(&index) {
+        r.selected_ink_muted
+    } else {
+        r.ink4
+    };
     let mono = super::super::graphite::mono();
     let mut cell = Row::<Element<'a, Message>>::new()
         .spacing(SP.s)
@@ -273,7 +292,7 @@ fn footprint_cell<'a>(
             .push(
                 text(UserText::new(part.current.clone()))
                     .size(TS.body)
-                    .color(r.ink4)
+                    .color(faint)
                     .font(mono)
                     .boxed(),
             )
@@ -282,7 +301,6 @@ fn footprint_cell<'a>(
     }
     let changed = state.is_changed(index);
     if changed {
-        let faint = r.ink4;
         let old = span::<()>(UserText::new(part.current.clone()))
             .strikethrough(true)
             .color(faint)

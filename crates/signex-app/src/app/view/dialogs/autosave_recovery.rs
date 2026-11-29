@@ -16,7 +16,7 @@ use signex_types::theme::ThemeTokens;
 use signex_widgets::{Label, text};
 
 use super::graphite_list::{
-    LIST_TILE_ROW_H, TILE_W, accent_pill, kind_code, kind_tile, list_box, list_row,
+    LIST_TILE_ROW_H, TILE_W, kind_code, kind_tile, list_box, list_row, status_pill,
 };
 use crate::autosave::{AutosaveMsg, RecoveryChoice, RecoveryOffer, describe_age};
 use crate::styles::{
@@ -111,7 +111,7 @@ fn version_row<'a>(
             .boxed(),
     );
     if newer {
-        cells.push(accent_pill(t!(i18n, ids::DIALOG_RECOVERY_NEWER), tokens));
+        cells.push(status_pill(t!(i18n, ids::DIALOG_RECOVERY_NEWER), tokens));
     }
     list_row(cells, LIST_TILE_ROW_H)
 }
@@ -284,7 +284,7 @@ impl Signex {
             .find(|(address, _)| address.synthetic_tab_path() == offer.path)
             .map(|(address, editor)| {
                 (
-                    editor.row.internal_pn.as_str().to_string(),
+                    editor.draft.row.internal_pn.as_str().to_string(),
                     self.library.library_label(&address.library_path),
                 )
             })

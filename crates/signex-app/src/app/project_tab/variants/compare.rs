@@ -251,7 +251,7 @@ fn parameter_words(m: &Manager<'_>, side: &PartInVariant, name: &str) -> String 
 
 fn parameter_tone(name: &str) -> PillTone {
     if name == VALUE_PARAMETER {
-        PillTone::Accent
+        PillTone::Neutral
     } else {
         PillTone::Info
     }

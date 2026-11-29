@@ -14,14 +14,14 @@ use signex_widgets::{raw, text, text_input};
 
 use super::super::messages::{EditorMsg, LibraryMessage};
 use super::super::prefix_picker::prefix_picker;
-use super::super::state::{ComponentPreviewState, EditorAddress};
+use super::super::state::{EditorAddress, RowEditor};
 
 const TS: crate::styles::TypeScale = crate::styles::TypeScale::DEFAULT;
 const SP: crate::styles::Spacing = crate::styles::Spacing::DEFAULT;
 
 /// The unit token the row edits in: the slot's, else the stored value's.
 fn row_unit(
-    state: &ComponentPreviewState,
+    state: RowEditor<'_>,
     name: &str,
     unit: Option<String>,
     slot: Option<&ParamSlot>,
@@ -29,7 +29,7 @@ fn row_unit(
     if let Some(u) = slot.and_then(|s| s.unit.clone()) {
         return u;
     }
-    match (unit, state.row.parameters.get(name)) {
+    match (unit, state.draft.row.parameters.get(name)) {
         (Some(u), _) => u,
         (None, Some(ParamValue::Measurement { unit, .. })) => unit.clone(),
         _ => String::new(),
@@ -39,19 +39,19 @@ fn row_unit(
 /// What the number field shows: the pending buffer, else the stored
 /// value's number in the prefix the picker shows.
 fn field_text(
-    state: &ComponentPreviewState,
+    state: RowEditor<'_>,
     name: &str,
     typed_unit: bool,
     slot_unit: Option<&Unit>,
 ) -> String {
-    if let Some(buf) = state.params_edit_buf.get(name) {
+    if let Some(buf) = state.gui.params_edit_buf.get(name) {
         return buf.clone();
     }
     // A slot's field shows the seed the commit compares against.
-    if let (Some(unit), Some(v)) = (slot_unit, state.row.parameters.get(name)) {
+    if let (Some(unit), Some(v)) = (slot_unit, state.draft.row.parameters.get(name)) {
         return signex_library::slot_field_seed(v, unit).0;
     }
-    match state.row.parameters.get(name) {
+    match state.draft.row.parameters.get(name) {
         Some(v) if typed_unit && v.measurement_parts().is_some() => v
             .measurement_parts()
             .map(|p| p.mantissa)
@@ -63,7 +63,7 @@ fn field_text(
 }
 
 pub(super) fn view<'a>(
-    state: &'a ComponentPreviewState,
+    state: RowEditor<'a>,
     name: &str,
     unit: Option<String>,
     slot: Option<&ParamSlot>,
@@ -91,7 +91,7 @@ pub(super) fn view<'a>(
     let (input_address, input_name) = (address.clone(), name.to_string());
     // A pending edit that does not parse gets the error outline:
     // the header pill focuses this field by its id.
-    let refused = state.params_error.contains_key(name);
+    let refused = state.gui.params_error.contains_key(name);
     let error_c = theme_ext::error_color(tokens);
     let field = text_input(raw(""), buf)
         .id(super::unparsed_field_id(address, name))
@@ -144,14 +144,14 @@ pub(super) fn view<'a>(
         None => field.boxed(),
     };
     let mut lines = column![line].spacing(SP.xs).width(Length::Fill);
-    if let Some(why) = state.params_error.get(name) {
+    if let Some(why) = state.gui.params_error.get(name) {
         lines = lines.push(
             text(raw(why.clone()))
                 .size(TS.caption)
                 .color(theme_ext::error_color(tokens))
                 .boxed(),
         );
-    } else if let Some(note) = state.params_note.get(name) {
+    } else if let Some(note) = state.gui.params_note.get(name) {
         lines = lines.push(
             text(raw(note.clone()))
                 .size(TS.caption)

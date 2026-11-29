@@ -103,7 +103,7 @@ pub const DEFAULT_COMPONENT_CLASSES: &[(&str, &str)] = &[
     ("generic", "Generic"),
 ];
 
-pub use crate::app::core::component_class::ComponentClassEntry;
+pub use component_class::ComponentClassEntry;
 
 /// Materialise the seed list as owned `ComponentClassEntry` values.
 pub fn default_component_classes() -> Vec<ComponentClassEntry> {
@@ -753,6 +753,8 @@ mod agent_modes;
 mod board_views;
 pub mod bundled;
 pub mod catalog;
+mod component_class;
+mod components_views;
 mod dock_layout;
 pub mod document_report;
 mod erc;
@@ -793,6 +795,7 @@ pub use prefs_file::{
 
 pub use agent_modes::*;
 pub use board_views::*;
+pub use components_views::*;
 pub use dock_layout::*;
 pub use erc::*;
 pub use extension_prefs::*;

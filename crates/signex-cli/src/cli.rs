@@ -57,7 +57,7 @@ OPTIONS (run):
     --dry-run               run every command with dry_run=true (a wire or bus run
                             reports and changes nothing); not with --save
     --allow <caps>          also allow capabilities: read, edit, save, export,
-                            delete, library-write (default: read,edit)
+                            delete, library-write, run-cells (default: read,edit)
     --allow-path <dir>      also allow paths inside <dir> (repeatable)
     --max-line-bytes <n>    longest command line (default 65536)
     --max-commands <n>      most commands per run (default 10000)

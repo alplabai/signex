@@ -58,6 +58,8 @@ pub fn kind_glyph(kind: &TabKind) -> signex_i18n::MessageId {
         TabKind::LayerStack => ids::PCB_STACK_TAB_KIND,
         TabKind::PinTable => ids::EDITORS_PIN_TABLE_TAB_KIND,
         TabKind::VariantManager(_) => ids::VARIANT_MANAGER_TAB_KIND,
+        TabKind::OutputJob => ids::PANELS_TAB_KIND_OUTPUT_JOB,
+        TabKind::DesignChecklist(_) => ids::CHECKLIST_TAB_KIND,
         TabKind::BlockDiagram(_) => ids::BLOCK_DIAGRAM_TAB_KIND,
         TabKind::Notebook(_) => ids::NOTEBOOK_TAB_KIND,
     }
@@ -69,7 +71,7 @@ pub(super) fn mono() -> iced::Font {
 }
 
 /// Pill colours: the active tab is the `panel` fill, the others are clear
-/// so the strip shows through. A dragged tab is tinted with the accent.
+/// so the strip shows through. A dragged tab takes the `selected` fill.
 pub fn pill_style(
     tokens: &ThemeTokens,
     is_active: bool,
@@ -78,7 +80,7 @@ pub fn pill_style(
 ) -> TabPillStyle {
     let accent = ti(tokens.accent);
     let fill = if is_dragging {
-        Color { a: 0.22, ..accent }
+        resolve(tokens).selected
     } else if is_active {
         ti(tokens.panel_bg)
     } else {
@@ -181,6 +183,8 @@ pub struct TabFace<'t> {
     pub kind: &'t TabKind,
     pub title: String,
     pub is_active: bool,
+    /// The tab in flight: its text takes the `selected` inks.
+    pub is_dragging: bool,
     pub is_dirty: bool,
     pub read_only: bool,
 }
@@ -203,7 +207,12 @@ pub fn tab_inner(
     tokens: &ThemeTokens,
     i18n: &signex_i18n::I18n,
 ) -> Element<'static, TabMessage> {
-    let (title_ink, quiet_ink) = tab_inks(tokens, face.is_active);
+    let (title_ink, quiet_ink) = if face.is_dragging {
+        let r = resolve(tokens);
+        (r.selected_ink, r.selected_ink_muted)
+    } else {
+        tab_inks(tokens, face.is_active)
+    };
     let mut content = row![
         text(signex_i18n::t!(i18n, kind_glyph(face.kind)))
             .size(TS.caption)

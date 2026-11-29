@@ -61,6 +61,10 @@ mod reference_operands {
     ];
 }
 
+/// `run_notebook_cells`: the cell by its label (all when absent), or
+/// `stop=true`.
+const RUN_NOTEBOOK_CELLS: &[Operand] = &[DOCUMENT, text("cell", false), text("stop", false)];
+
 pub(super) const NOTEBOOK: &[CommandMetadata] = &[
     // Project ▸ Design Notebook, Add New ▸ Design Notebook and a palette
     // search for "notebook" or "wiki" (mockup rows 195 and 60b).
@@ -207,6 +211,21 @@ pub(super) const NOTEBOOK: &[CommandMetadata] = &[
         enable: Enablement::Always,
         flags: CommandFlags::NONE,
         operands: super::operands::NOTEBOOK_VIEW,
+        ..CommandMetadata::DEFAULT
+    },
+    // #2977, mockup row 200: Run cell (`cell` names its label), Run all (no
+    // `cell`) and Esc (`stop=true`) of the notebook tab. Cells run in their
+    // own sandboxed process; an agent runs them only when Preferences ▸
+    // Notebook allows it, and a CLI run needs the `run-cells` capability.
+    CommandMetadata {
+        id: "run_notebook_cells",
+        category: "design",
+        label: command_ids::CMD_RUN_NOTEBOOK_CELLS,
+        menu_label: None,
+        group: CommandGroup::General,
+        enable: Enablement::Always,
+        flags: CommandFlags::NONE,
+        operands: RUN_NOTEBOOK_CELLS,
         ..CommandMetadata::DEFAULT
     },
     // The bench commands (mockup row 199): the readings, a target's
