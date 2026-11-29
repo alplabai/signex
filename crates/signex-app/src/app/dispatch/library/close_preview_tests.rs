@@ -25,7 +25,7 @@ fn open_preview(dirty: bool) -> (Signex, EditorAddress) {
     let mut preview = ComponentPreviewState::from_row(row);
     if dirty {
         apply_inline_edit(
-            &mut preview,
+            &mut preview.editor_mut(),
             EditorMsg::SetLifecycle(LifecycleState::Obsolete),
         );
         assert!(preview.draft.dirty, "the edit marks the copy dirty");

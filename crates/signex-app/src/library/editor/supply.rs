@@ -29,7 +29,7 @@ use signex_widgets::theme_ext;
 use signex_widgets::{Label, raw, text, text_input};
 
 use super::super::messages::{EditorMsg, LibraryMessage};
-use super::super::state::{ComponentPreviewState, EditorAddress};
+use super::super::state::{EditorAddress, RowEditor};
 use super::kit::{self, SP, TS};
 use super::params::editor_event;
 use crate::library::alternate_supply_words::{SupplyValue, lifecycle_words, source_line};
@@ -169,7 +169,7 @@ fn empty_text(listings: bool) -> signex_i18n::MessageId {
 /// The tab. `fetched` is what a distributor refresh stored for the row's
 /// alternates (`OpenLibrary::alternate_supply`), `None` when nothing was.
 pub fn view<'a>(
-    state: &'a ComponentPreviewState,
+    state: RowEditor<'a>,
     fetched: Option<&RowAlternateSupply>,
     tokens: &'a ThemeTokens,
     i18n: &I18n,
@@ -239,7 +239,7 @@ fn blank<'a>() -> Element<'a, LibraryMessage> {
 // ─────────────────────── Manufacturer parts grid ───────────────────────
 
 fn parts_section<'a>(
-    state: &'a ComponentPreviewState,
+    state: RowEditor<'a>,
     fetched: Option<&RowAlternateSupply>,
     tokens: &'a ThemeTokens,
     i18n: &I18n,
@@ -500,7 +500,7 @@ fn source_caption<'a>(
 // ──────────────────────── Distributor listings ─────────────────────────
 
 fn listings_section<'a>(
-    state: &'a ComponentPreviewState,
+    state: RowEditor<'a>,
     tokens: &'a ThemeTokens,
     i18n: &I18n,
     address: &EditorAddress,

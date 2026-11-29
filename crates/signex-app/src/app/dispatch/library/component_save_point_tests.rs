@@ -72,9 +72,9 @@ fn undo_back_to_the_row_that_was_saved_reads_clean() {
     set_lifecycle(&mut app, &address, LifecycleState::Deprecated);
     let preview = editor(&mut app, &address);
     assert!(preview.draft.dirty);
-    assert!(preview.step_history(true));
+    assert!(preview.editor_mut().step_history(true));
     assert!(!preview.draft.dirty, "undo returned to the saved row");
-    assert!(preview.step_history(true));
+    assert!(preview.editor_mut().step_history(true));
     assert!(preview.draft.dirty, "the opened row is not what was saved");
 }
 
@@ -91,7 +91,7 @@ fn an_edit_made_while_the_write_runs_keeps_the_row_dirty() {
         preview.draft.dirty,
         "the saved copy is not the row on screen"
     );
-    assert!(preview.step_history(true));
+    assert!(preview.editor_mut().step_history(true));
     assert!(!preview.draft.dirty, "undo returns to the saved row");
 }
 
@@ -103,7 +103,7 @@ fn an_outside_write_to_a_dirty_row_makes_undo_stay_dirty() {
     let _ = app.refresh_clean_editors(&root, &[address.row_id]);
 
     let preview = editor(&mut app, &address);
-    assert!(preview.step_history(true));
+    assert!(preview.editor_mut().step_history(true));
     assert!(
         preview.draft.dirty,
         "the saved position names replaced disk content"
@@ -117,7 +117,10 @@ fn a_reload_starts_clean_with_no_history() {
     app.library.reload_editor_blocking(&address, false);
     let preview = editor(&mut app, &address);
     assert!(!preview.draft.dirty);
-    assert!(!preview.step_history(true), "the reload dropped the steps");
+    assert!(
+        !preview.editor_mut().step_history(true),
+        "the reload dropped the steps"
+    );
 }
 
 /// Open a Component editor tab for `address` as the main window's active tab,
@@ -211,7 +214,7 @@ fn an_edit_typed_before_an_outside_write_reload_lands_cannot_undo_clean() {
     let _reload = app.refresh_clean_editors(&root, &[address.row_id]);
     set_lifecycle(&mut app, &address, LifecycleState::Released);
     let preview = editor(&mut app, &address);
-    assert!(preview.step_history(true));
+    assert!(preview.editor_mut().step_history(true));
     assert!(
         preview.draft.dirty,
         "the library was written behind this editor"

@@ -210,7 +210,7 @@ fn open_row(app: &mut Signex) -> (EditorAddress, crate::app::ComponentEditorTab)
 fn give_row_a_step(app: &mut Signex, address: &EditorAddress) {
     let row = app.library.editors.get_mut(address).unwrap();
     crate::library::component_preview::apply_inline_edit(
-        row,
+        &mut row.editor_mut(),
         crate::library::messages::EditorMsg::SetLifecycle(signex_library::LifecycleState::Released),
     );
 }
