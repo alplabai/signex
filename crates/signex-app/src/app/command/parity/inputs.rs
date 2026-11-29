@@ -188,10 +188,17 @@ pub(super) const FACTS: &[(&str, &[Input], Set)] = {
 };
 
 /// How many of [`FACTS`] were listed when `enablement.golden.tsv` was
-/// written. Those draw from the first sample stream and any later fact
-/// from a second, so adding a fact leaves the golden row of every gate that
-/// does not read it as it was.
+/// written. Those draw from the first sample stream; each later fact draws
+/// from a stream of its own, so adding a fact leaves the golden row of every
+/// gate that does not read it as it was.
 const FACTS_OF_THE_GOLDEN: usize = 47;
+
+/// The seed of the stream of the fact at `index` past the golden's facts.
+/// The first of them keeps the seed the single later stream had.
+fn later_seed(index: usize) -> u64 {
+    let offset = (index - FACTS_OF_THE_GOLDEN) as u64;
+    0xD1B5_4A32_D192_ED03 ^ offset.wrapping_mul(0x9E37_79B9_7F4A_7C15)
+}
 
 /// One xorshift step of `state`; the new state's low bit is a fact's value.
 fn next_bit(state: &mut u64) -> bool {
@@ -211,14 +218,16 @@ const SAMPLES: usize = 1024;
 /// Random contexts, the same on every run (fixed xorshift seeds).
 pub(super) fn samples() -> impl Iterator<Item = CommandContext> {
     let mut first: u64 = 0x9E37_79B9_7F4A_7C15;
-    let mut later: u64 = 0xD1B5_4A32_D192_ED03;
+    let mut later: Vec<u64> = (FACTS_OF_THE_GOLDEN..FACTS.len().max(FACTS_OF_THE_GOLDEN))
+        .map(later_seed)
+        .collect();
     (0..SAMPLES).map(move |_| {
         let mut ctx = CommandContext::default();
         for (index, (_, _, set)) in FACTS.iter().enumerate() {
             let stream = if index < FACTS_OF_THE_GOLDEN {
                 &mut first
             } else {
-                &mut later
+                &mut later[index - FACTS_OF_THE_GOLDEN]
             };
             set(&mut ctx, next_bit(stream));
         }

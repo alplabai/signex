@@ -264,9 +264,10 @@ impl Signex {
     /// Why the table `table` of the library at `library_path` cannot be
     /// renamed now, or `None` (#3260). A row save writes into its table by
     /// name on a worker, and its result settles the draft by its address:
-    /// a rename meanwhile strands both. Any library write, PDF store, commit
-    /// or copy of the library holds the rename too, as it holds a library
-    /// rename.
+    /// a rename meanwhile strands both. Other library writes (a table
+    /// created just before, say) queue in order on the library's write
+    /// turn, so they do not hold the rename (Caner (2026-11-29): only a row
+    /// being saved does).
     fn table_rename_refusal(&self, library_path: &std::path::Path, table: &str) -> Option<String> {
         let row_saving = self
             .document_state
@@ -276,8 +277,7 @@ impl Signex {
                 address.library_path == library_path
                     && (draft.saving_row.is_some() || draft.binding_primitive)
             });
-        let fold = self.identity_fold_for(library_path);
-        if !row_saving && !self.library_background_write_running(library_path, fold) {
+        if !row_saving {
             return None;
         }
         Some(self.ui_state.i18n.message_plain(
