@@ -437,3 +437,130 @@ fn quoted_fields_keep_commas_quotes_and_line_breaks() {
         ]
     );
 }
+
+/// A parameter whose name reads as a fixed column (`Sheet`, `Unique Id`)
+/// goes out behind the prefix and comes back as that parameter, in both
+/// scopes, so an export always reads back (#2964).
+#[test]
+fn a_parameter_named_like_a_fixed_column_reads_back() {
+    let fields = [("Sheet", "2"), ("Unique Id", "u"), ("MPN", "X")];
+    let exported_doc = sheet(vec![part(1, "R1", &fields)]);
+    let now = sheet(vec![part(
+        1,
+        "R1",
+        &[("Sheet", "2"), ("Unique Id", "u"), ("MPN", "Y")],
+    )]);
+    for with_sheet in [false, true] {
+        let bytes = export(&[listed("power.snxsch", &exported_doc)], with_sheet).expect("export");
+        let csv = parse(&bytes).expect("an export reads back");
+        assert_eq!(
+            csv.keys,
+            vec!["MPN".to_string(), "Sheet".into(), "Unique Id".into()]
+        );
+        let plan = plan_import(&[listed("power.snxsch", &now)], &csv);
+        assert_eq!(
+            targets(&plan),
+            vec![(0, Uuid::from_u128(1), "X")],
+            "with_sheet {with_sheet}"
+        );
+        assert_eq!(plan.changes[0].key, "MPN");
+    }
+    let text = String::from_utf8(exported(&exported_doc)).expect("utf-8");
+    assert!(
+        text.starts_with(
+            "\u{feff}Unique Id,Reference,Value,Footprint,MPN,Parameter: Sheet,Parameter: Unique Id\r\n"
+        ),
+        "{text}"
+    );
+}
+
+/// A name that starts with the prefix itself gets one more, so no two
+/// parameters share a title and each comes back as it was.
+#[test]
+fn a_parameter_starting_with_the_prefix_reads_back() {
+    let doc = sheet(vec![part(
+        1,
+        "R1",
+        &[
+            ("Parameter: Sheet", "a"),
+            ("sheet ", "b"),
+            ("Parameter: ", "c"),
+        ],
+    )]);
+    let csv = parse(&exported(&doc)).expect("parse");
+    assert_eq!(
+        csv.keys,
+        vec![
+            "Parameter: ".to_string(),
+            "Parameter: Sheet".into(),
+            "sheet ".into()
+        ]
+    );
+    assert_eq!(
+        csv.rows[0].values,
+        vec![Some("c".to_string()), Some("a".into()), Some("b".into())]
+    );
+    assert_eq!(
+        plan_import(&[listed("power.snxsch", &doc)], &csv),
+        ImportPlan::default()
+    );
+}
+
+/// A hand-made file may name a parameter behind the prefix; a bare `Sheet`
+/// title stays the sheet column.
+#[test]
+fn a_prefixed_title_is_a_parameter_and_a_bare_sheet_is_the_sheet_column() {
+    let csv =
+        parse(b"Reference,Sheet,Parameter: Sheet,Parameter: \nR1,a.snxsch,2,x\n").expect("parse");
+    assert_eq!(csv.keys, vec!["Sheet".to_string()]);
+    assert_eq!(csv.rows[0].sheet, "a.snxsch");
+    assert_eq!(csv.rows[0].values, vec![Some("2".to_string())]);
+    assert_eq!(
+        parse(b"Reference,Parameter: MPN,Parameter: MPN\n"),
+        Err(ParameterCsvError::DuplicateColumn(
+            "Parameter: MPN".to_string()
+        ))
+    );
+}
+
+/// Unmatched lines are named once each, in file order, and a reference
+/// shared by many parts still goes line by line to the next free one.
+#[test]
+fn many_lines_plan_against_many_parts() {
+    let symbols: Vec<Symbol> = (1..=200)
+        .map(|n| part(n, if n % 2 == 0 { "U1" } else { "R1" }, &[]))
+        .collect();
+    let doc = sheet(symbols);
+    let mut text = String::from("Reference,MPN\n");
+    for n in 0..120 {
+        text.push_str(&format!("U1,u{n}\n"));
+    }
+    for n in 0..3 {
+        text.push_str(&format!("Q{n},x\nQ{n},y\n"));
+    }
+    let plan = plan_of(&doc, &text);
+    assert_eq!(plan.changes.len(), 100, "one line per U1 part");
+    assert_eq!(plan.changes[0].symbol, Uuid::from_u128(2));
+    assert_eq!(plan.changes[99].symbol, Uuid::from_u128(200));
+    assert_eq!(plan.unmatched_lines, 26);
+    assert_eq!(
+        plan.unmatched,
+        vec!["U1".to_string(), "Q0".into(), "Q1".into(), "Q2".into()]
+    );
+}
+
+/// The one CSV reader the parameter import and a typed table's import both
+/// read with: quoted line breaks, doubled quotes, a lone carriage return and
+/// a byte-order mark.
+#[test]
+fn records_read_quoted_breaks_doubled_quotes_a_lone_cr_and_a_bom() {
+    let rows = records("\u{feff}a,\"b\r\nc\",\"say \"\"hi\"\"\"\r\nx\ry,\"in\rquote\"\r\n\r\n,\n");
+    assert_eq!(
+        rows,
+        vec![
+            vec!["a".to_string(), "b\r\nc".into(), "say \"hi\"".into()],
+            vec!["xy".to_string(), "in\rquote".into()],
+            vec![String::new(), String::new()],
+        ]
+    );
+}
