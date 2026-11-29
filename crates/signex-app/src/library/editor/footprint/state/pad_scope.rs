@@ -40,8 +40,9 @@ pub struct PadScopePrompt {
 /// shape replaces it; the pick waits until the user says so.
 #[derive(Debug, Clone, PartialEq)]
 pub struct CustomShapeChange {
-    /// The pad, an index into the editor's pad list.
-    pub pad_idx: usize,
+    /// The pad, by its sketch point: an index into the pad list would name
+    /// another pad after an undo, a delete or a bake that reorders the list.
+    pub pad_entity: signex_sketch::id::SketchEntityId,
     /// The shape that was picked.
     pub shape: signex_library::PadShape,
 }

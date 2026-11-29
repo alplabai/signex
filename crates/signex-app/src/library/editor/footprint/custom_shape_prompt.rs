@@ -29,7 +29,8 @@ pub fn overlay<'a>(
     let designator = editor
         .state
         .pads
-        .get(held.pad_idx)
+        .iter()
+        .find(|pad| pad.sketch_entity_id == Some(held.pad_entity))
         .map_or("", |pad| pad.number.as_str());
     let answer = |replace: bool| {
         Some(LibraryMessage::PrimitiveEditorEvent {

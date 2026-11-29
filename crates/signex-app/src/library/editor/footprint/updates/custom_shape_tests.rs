@@ -167,6 +167,57 @@ fn replace_keeps_the_old_profile_lines_as_unassigned_geometry() {
     );
 }
 
+/// Replace follows the pad, not its place in the list: a pad inserted ahead
+/// of it between the pick and the answer does not take the shape.
+#[test]
+fn replace_gives_the_shape_to_the_picked_pad_after_the_list_reorders() {
+    let (mut editor, centre) = l_shaped_profile_pad();
+    assert!(hold_custom_shape_change(
+        Some(&mut editor),
+        0,
+        &LibPadShape::Round
+    ));
+    let mut ahead = editor.state.pads[0].clone();
+    ahead.sketch_entity_id = None;
+    editor.state.pads.insert(0, ahead);
+
+    apply(&mut editor, true);
+
+    let attr = editor
+        .primitive()
+        .sketch
+        .as_ref()
+        .unwrap()
+        .entities
+        .iter()
+        .find(|e| e.id == centre)
+        .and_then(|e| e.pad.as_ref())
+        .expect("the pad stays");
+    assert_eq!(attr.shape, PadShape::Round, "the picked pad got the shape");
+}
+
+/// An undo between the pick and Replace takes the pad away: the pick drops
+/// and nothing is written or recorded.
+#[test]
+fn an_undo_between_the_pick_and_replace_drops_the_pick() {
+    let (mut editor, _) = l_shaped_profile_pad();
+    assert!(hold_custom_shape_change(
+        Some(&mut editor),
+        0,
+        &LibPadShape::Round
+    ));
+    assert!(editor.undo(), "the role pick is undone: the pad is gone");
+    assert!(editor.state.pads.is_empty());
+    let sketch = editor.primitive().sketch.clone();
+    let steps = editor.history.undo_len();
+
+    apply(&mut editor, true);
+
+    assert!(editor.state.custom_shape_change.is_none());
+    assert_eq!(editor.primitive().sketch, sketch, "nothing written");
+    assert_eq!(editor.history.undo_len(), steps, "nothing recorded");
+}
+
 #[test]
 fn a_pad_that_is_no_profile_pad_takes_a_shape_pick_at_once() {
     let mut fp = Footprint::empty("plain");

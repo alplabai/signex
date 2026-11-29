@@ -33,8 +33,12 @@ pub(crate) fn hold_custom_shape_change(
     if pad.shape == *shape || !is_sketch_profile_pad(pad, editor.primitive()) {
         return false;
     }
+    // A profile pad always has its sketch point (`is_sketch_profile_pad`).
+    let Some(pad_entity) = pad.sketch_entity_id else {
+        return false;
+    };
     editor.state.custom_shape_change = Some(Box::new(CustomShapeChange {
-        pad_idx: idx,
+        pad_entity,
         shape: shape.clone(),
     }));
     editor.canvas_cache.clear();
@@ -50,13 +54,19 @@ pub(super) fn apply(editor: &mut FootprintDocument, replace: bool) {
     if !replace {
         return;
     }
-    let Some(mut pad) = editor.state.pads.get(held.pad_idx).cloned() else {
+    // Find the pad again: an undo, a delete or a bake may have moved or
+    // removed it since the pick; a pad that is gone drops the pick.
+    let centre = held.pad_entity;
+    let Some(mut pad) = editor
+        .state
+        .pads
+        .iter()
+        .find(|pad| pad.sketch_entity_id == Some(centre))
+        .cloned()
+    else {
         return;
     };
     pad.shape = held.shape;
-    let Some(centre) = pad.sketch_entity_id else {
-        return;
-    };
     editor.record_edit(None, |editor| {
         let before = editor.primitive().sketch.clone();
         let solved = editor.with_parts(|state, fp| {
