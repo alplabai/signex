@@ -58,8 +58,9 @@ file(s) it derives from in its header.
   - Libertinus Serif: SIL Open Font License 1.1,
     `OFL-LibertinusSerif.md`. Copyright © 2012-2024 The Libertinus Project
     Authors, with Reserved Font Name "Linux Libertine", "Biolinum", "STIX Fonts".
-  - New Computer Modern (NewCM10, NewCMMath): GUST Font License 1.0,
-    `GUST-NewComputerModern.md`.
+  - New Computer Modern Math (NewCMMath): GUST Font License 1.0,
+    `GUST-NewComputerModern.md`. The NewCM10 text family is not shipped:
+    NewCM10-Regular is GPL-3.0-or-later with font exceptions (#3081).
   - DejaVu Sans Mono: the Bitstream Vera and Arev font licences,
     `BitstreamVera-DejaVuSansMono.md`. Copyright (c) 2003 by Bitstream, Inc.;
     Copyright (c) 2006 by Tavmjong Bah; DejaVu changes are in the public domain.

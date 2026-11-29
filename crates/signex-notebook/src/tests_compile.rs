@@ -177,36 +177,87 @@ fn a_diagnostic_is_a_json_object() {
     assert_eq!(json["line"], 1);
 }
 
-/// #3023: every font family typst-assets embeds ships with its licence: a
+/// #3023, #3081: every embedded font file ships with its own licence: a
 /// file in `fonts/`, which the release packages copy, named in
-/// THIRD_PARTY_NOTICES.md. A family added by a typst-assets update fails
-/// here until its licence is added.
+/// THIRD_PARTY_NOTICES.md, and checked per file against the font's family.
 #[test]
-fn every_embedded_font_family_ships_its_licence() {
+fn every_embedded_font_file_ships_its_licence() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let notices = std::fs::read_to_string(root.join("../../THIRD_PARTY_NOTICES.md"))
         .expect("THIRD_PARTY_NOTICES.md");
+    for font in &crate::fonts::BUNDLED_FONTS {
+        let families: Vec<String> = typst::text::FontInfo::iter(font.data)
+            .map(|info| info.family)
+            .collect();
+        assert!(!families.is_empty(), "{} parses", font.file);
+        for family in &families {
+            let licence = if family.starts_with("Libertinus Serif") {
+                "OFL-LibertinusSerif.md"
+            } else if family == "New Computer Modern Math" {
+                "GUST-NewComputerModern.md"
+            } else if family.starts_with("DejaVu Sans Mono") {
+                "BitstreamVera-DejaVuSansMono.md"
+            } else {
+                panic!("{} ({family}) has no known licence", font.file);
+            };
+            assert_eq!(font.licence, licence, "{}", font.file);
+        }
+        assert!(
+            root.join("fonts").join(font.licence).is_file(),
+            "{}",
+            font.licence
+        );
+        assert!(
+            notices.contains(font.licence),
+            "{} in THIRD_PARTY_NOTICES.md",
+            font.licence
+        );
+    }
+}
+
+/// #3081: no GPL font is embedded. NewCM10-Regular (GPL-3.0-or-later with
+/// font exceptions) and the rest of its text family are left out, no licence
+/// shipped is a GPL text, and typst-assets' `fonts` feature, which would
+/// embed it, stays off.
+#[test]
+fn no_embedded_font_is_gpl() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    assert!(
+        typst_assets::fonts().next().is_none(),
+        "typst-assets' fonts feature is off"
+    );
+    for font in &crate::fonts::BUNDLED_FONTS {
+        assert!(!font.file.starts_with("NewCM10"), "{}", font.file);
+        for info in typst::text::FontInfo::iter(font.data) {
+            assert_ne!(info.family, "New Computer Modern", "{}", font.file);
+        }
+        let licence =
+            std::fs::read_to_string(root.join("fonts").join(font.licence)).expect("licence text");
+        assert!(
+            !licence.contains("GNU GENERAL PUBLIC LICENSE")
+                && !licence.contains("GNU General Public License"),
+            "{} is not a GPL text",
+            font.licence
+        );
+    }
+}
+
+/// #3081: the page, math and monospace fonts are still embedded, so math
+/// compiles without the GPL text family.
+#[test]
+fn math_compiles_with_the_bundled_fonts() {
+    compiled(&one_file("$ x^2 + y^2 = r^2 $\n"));
     let mut families = std::collections::BTreeSet::new();
-    for data in typst_assets::fonts() {
-        for info in typst::text::FontInfo::iter(data) {
+    for font in &crate::fonts::BUNDLED_FONTS {
+        for info in typst::text::FontInfo::iter(font.data) {
             families.insert(info.family);
         }
     }
-    assert!(!families.is_empty(), "the fonts feature is on");
-    for family in &families {
-        let licence = if family.starts_with("Libertinus") {
-            "OFL-LibertinusSerif.md"
-        } else if family.starts_with("New Computer Modern") {
-            "GUST-NewComputerModern.md"
-        } else if family.starts_with("DejaVu") {
-            "BitstreamVera-DejaVuSansMono.md"
-        } else {
-            panic!("{family} has no licence file in crates/signex-notebook/fonts");
-        };
-        assert!(root.join("fonts").join(licence).is_file(), "{licence}");
-        assert!(
-            notices.contains(licence),
-            "{licence} in THIRD_PARTY_NOTICES.md"
-        );
+    for family in [
+        "Libertinus Serif",
+        "New Computer Modern Math",
+        "DejaVu Sans Mono",
+    ] {
+        assert!(families.contains(family), "{family}");
     }
 }

@@ -147,14 +147,15 @@ signex-notebook = { path = "crates/signex-notebook" }
 signex-cell-runtime = { path = "crates/signex-cell-runtime" }
 
 # Design Notebook: the Typst compiler, its paged layout, PDF and raster
-# exporters (Apache-2.0; DECISIONS, Typst row) and typst-assets' fonts, which
-# carry their own licences (OFL-1.1, GUST, Bitstream Vera), shipped from
-# crates/signex-notebook/fonts and listed in THIRD_PARTY_NOTICES.md (#3023).
+# exporters (Apache-2.0; DECISIONS, Typst row). typst-assets' `fonts` feature
+# stays OFF: it would embed NewCM10-Regular (GPL-3.0+FE, #3081). The notebook
+# embeds a permissive subset copied into crates/signex-notebook/fonts with
+# their licences (OFL-1.1, GUST, Bitstream Vera; THIRD_PARTY_NOTICES.md).
 typst = "0.15.1"
 typst-layout = "0.15.1"
 typst-pdf = "0.15.1"
 typst-render = "0.15.1"
-typst-assets = { version = "0.15.1", features = ["fonts"] }
+typst-assets = "0.15.1"
 
 # Library subsystem (v0.9 plan, restored at v0.11)
 chrono = { version = "0.4", features = ["serde"] }
