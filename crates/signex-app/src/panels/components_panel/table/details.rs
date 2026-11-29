@@ -89,14 +89,29 @@ pub(crate) fn details_extras<'a>(
     let details = &table.cache.details;
     if !details.references.is_empty() {
         col = col.push(title(ids::PANELS_COMPONENTS_DETAILS_REFERENCES));
-        for reference in &details.references {
-            col = col.push(
-                text(user_text(reference.clone()))
+        // A reference is a link: pressing it opens the document.
+        let link = resolve(tokens).accent_text;
+        let links = details.references.iter().map(|reference| {
+            button(
+                text(user_text(reference.label.clone()))
                     .size(ROW_TEXT_SIZE)
-                    .color(ink)
-                    .boxed(),
-            );
-        }
+                    .color(link),
+            )
+            .padding(0)
+            .on_press(msg(ComponentsTableMsg::DocumentOpened(reference.index)))
+            .style(move |_: &iced::Theme, _: button::Status| button::Style {
+                background: None,
+                text_color: link,
+                ..button::Style::default()
+            })
+            .boxed()
+        });
+        col = col.push(
+            iced::widget::row(links)
+                .spacing(SP.m)
+                .wrap()
+                .vertical_spacing(SP.xs),
+        );
     }
     if !details.choices.is_empty() {
         col = col.push(title(ids::PANELS_COMPONENTS_DETAILS_CHOICES));

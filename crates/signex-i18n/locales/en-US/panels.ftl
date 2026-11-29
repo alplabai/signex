@@ -1605,6 +1605,9 @@ panels-components-show-all = Show all ({ $count })
 panels-components-show-less = Show less
 # Section labels of the selected component's details, in capitals.
 panels-components-details-references = REFERENCES
+# The details buttons beside Place: open the part's datasheet, or its distributor page.
+panels-components-details-datasheet = Datasheet
+panels-components-details-distributor = Distributor
 panels-components-details-choices = PART CHOICES
 # A part choice's stock: $count parts, or none.
 panels-components-in-stock = { $count } in stock

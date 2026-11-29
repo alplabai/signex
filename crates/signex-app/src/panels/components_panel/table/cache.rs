@@ -12,7 +12,7 @@
 //! 3. lines: the open groups flattened (the open set).
 
 use std::cmp::Ordering;
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 
 use signex_i18n::I18n;
@@ -27,6 +27,8 @@ use uuid::Uuid;
 use super::category::{CategoryEntry, categories_of};
 use super::state::{CategoryKey, ComponentsTable};
 use super::templates::{RowTemplates, class_columns, class_view, recent_view};
+use super::text_values::{TextColumn, text_columns};
+use crate::library::placed_part::web_link;
 use crate::library::range_filter::FilterColumn;
 use crate::library::state::{ComponentsPanelRowKey, OpenLibrary, PanelRows};
 
@@ -93,6 +95,15 @@ pub struct PartChoice {
     pub price: Option<(f64, String)>,
 }
 
+/// One document under Details' References.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DetailReference {
+    /// Index into `ComponentRow::documents`, what pressing it opens.
+    pub index: usize,
+    /// The document's label, else its link or file.
+    pub label: String,
+}
+
 /// The selected part's Details lists.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct DetailsCache {
@@ -103,8 +114,14 @@ pub struct DetailsCache {
     /// The "≥ low" / "≤ high" text of each min-to-max pair with one end
     /// set, by name.
     pub half_set: BTreeMap<String, String>,
-    /// Datasheet and other document labels or links.
-    pub references: Vec<String>,
+    /// The documents the part lists (datasheet and others) that have a
+    /// link or file, primary first.
+    pub references: Vec<DetailReference>,
+    /// The primary document is set: the Datasheet button can open it.
+    pub has_datasheet: bool,
+    /// The first listed distributor page that is a web link: the
+    /// Distributor button opens it.
+    pub distributor_page: Option<String>,
     pub choices: Vec<PartChoice>,
     /// The part's category view and offered columns, so a pin starts the
     /// category's saved setup from them.
@@ -127,6 +144,8 @@ struct ArrangeInputs {
     sort: Vec<SortKey>,
     group: Vec<SortKey>,
     filters: Vec<(String, RangeFilter, RangeOn)>,
+    /// The text chips picked, by column key.
+    text: Vec<(String, BTreeSet<String>)>,
     in_stock: bool,
     /// Recently placed with no sort or grouping: the log's order.
     keep_order: bool,
@@ -156,6 +175,8 @@ pub struct TableCache {
     pub coverage: HashMap<ColumnKey, usize>,
     /// Measurement columns a range filter can go on.
     pub(crate) range_columns: Vec<FilterColumn>,
+    /// Text columns a value chip can go on, with their values.
+    pub text_columns: Vec<TextColumn>,
     /// Indices into `base` that pass the search and the filters.
     pub shown: Vec<usize>,
     /// Parts each range filter dropped for having no comparable value.
@@ -188,6 +209,11 @@ pub(crate) fn sync(table: &mut ComponentsTable, src: &TableSource<'_>, i18n: &I1
         sort: table.cache.setup.sort.clone(),
         group: table.cache.setup.group.clone(),
         filters: filters.range.active_on(),
+        text: filters
+            .text
+            .iter()
+            .map(|(column, chips)| (column.clone(), chips.clone()))
+            .collect(),
         in_stock: filters.in_stock,
         keep_order: table.category == CategoryKey::Recent
             && table.cache.setup.sort.is_empty()
@@ -251,6 +277,13 @@ impl TableCache {
             })
             .collect();
         self.range_columns = range_columns(self, libraries, i18n);
+        self.text_columns = text_columns(
+            &self.offered,
+            &self.base,
+            libraries,
+            &self.templates,
+            i18n,
+        );
     }
 
     /// The template `r` reads.
@@ -286,6 +319,13 @@ impl TableCache {
                     return false;
                 }
                 let mut keep = true;
+                for (key, chips) in &inputs.text {
+                    let column = ColumnKey::from(key.clone());
+                    let cell = column_value(row, &r.facts, templates.get(r.template), &column);
+                    if !cell.text_chip_key().is_some_and(|k| chips.contains(&k)) {
+                        keep = false;
+                    }
+                }
                 for (key, filter, on) in &inputs.filters {
                     let column = ColumnKey::from(key.clone());
                     let cell = column_value(row, &r.facts, templates.get(r.template), &column);
@@ -571,13 +611,18 @@ fn sync_details(table: &mut ComponentsTable, src: &TableSource<'_>, i18n: &I18n)
             .filter(|r| r.class == row.class);
         offered_columns(template, rows)
     };
-    let mut references = Vec::new();
-    if !row.datasheet.is_empty() {
-        references.push(reference_text(&row.datasheet_label, &row.datasheet));
-    }
-    for doc in &row.more_datasheets {
-        references.push(reference_text(&doc.label, &doc.source));
-    }
+    let references = row
+        .documents()
+        .iter()
+        .enumerate()
+        .filter(|(_, doc)| !doc.source.is_empty())
+        .map(|(index, doc)| DetailReference {
+            index,
+            label: reference_text(&doc.label, &doc.source),
+        })
+        .collect();
+    let has_datasheet = !row.datasheet.is_empty();
+    let distributor_page = row.supply.iter().find_map(|l| web_link(l.url.as_deref()?));
     let choices = part_choices(lib, row);
     let parameters = detail_parameters(row, template, &pinned);
     let half_set = parameters
@@ -596,6 +641,8 @@ fn sync_details(table: &mut ComponentsTable, src: &TableSource<'_>, i18n: &I18n)
         parameters,
         half_set,
         references,
+        has_datasheet,
+        distributor_page,
         choices,
         view,
         offered,
@@ -603,7 +650,7 @@ fn sync_details(table: &mut ComponentsTable, src: &TableSource<'_>, i18n: &I18n)
     };
 }
 
-fn row_at<'a>(
+pub(crate) fn row_at<'a>(
     libraries: &'a [OpenLibrary],
     key: &ComponentsPanelRowKey,
 ) -> Option<(&'a OpenLibrary, &'a ComponentRow)> {

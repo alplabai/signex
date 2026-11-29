@@ -129,17 +129,27 @@ setup (pins other than the template's stay). Filters are not saved.
 | Group line click | `GroupToggled` | open or close by path |
 | "+ Group", chip arrow, chip ✕ | `GroupAdded` / `GroupFlipped` / `GroupRemoved` | the setup's group levels |
 | Columns picker | `ColumnShown` / `ColumnMoved` / `ResetPressed` | show, hide, ↑ ↓ (a visible column swaps with the next visible one of its kind, a hidden one with the next hidden one), Reset to category default |
-| Filter popover | `RangeFilter`, `BoundPrefixPicked`, `RangeTargetPicked`, `InStockToggled` | a new range filter starts on Any prefix and a min-to-max one on Covers |
+| Filter popover range filters | `RangeFilter`, `BoundPrefixPicked`, `RangeTargetPicked`, `InStockToggled` | a new range filter starts on Any prefix and a min-to-max one on Covers |
 | Row press, right press, double-click | `ComponentsPanelRowPressed` / `RowRightClicked` / `ComponentsPanelPlace` | select and arm a drag, the row menu, place |
 | Hover Place (first column) | `ComponentsPanelPlace` | place |
 | Previews switch | `ComponentsPanelRowStylePicked` | thumbnail column and taller rows, saved as a preference |
 | Esc with a popover open | `PopoverDismissed` | closes the popover before anything else Esc does in the panel (`dispatch/escape.rs`) while the panel is shown (in front in the dock, or the detached window the key was typed in, #3236); not from a detached modal's window, nor while a dialog takes the Esc |
 | Details star | `PinToggled` | pin for the part's category |
+| Filter popover text chip | `TextFilterToggled` | pick or drop one value of a text column (Manufacturer, Package, ...); a part passes a column when it holds any picked value, and every column with a chip must pass. Session-scoped like the range filters |
+| Details Datasheet button, a link under References | `DocumentOpened` | open the primary document (index 0) or the document at that index of the row, through the datasheet opener, off the update thread; drawn without a press when the part has none |
+| Details Distributor button | `DistributorOpened` | open the first distributor page of the row that is a web link (`DistributorListing::url`) in the browser; drawn without a press when there is none |
+| Details 2D / 3D switch | `FootprintViewPicked` | the footprint preview draws flat (the default) or isometric (`PreviewFootprint::isometric`) |
 
-Not built yet (#3199): dragging a header onto the group bar, the text-value
-filter chips, the Datasheet and Distributor buttons, the 2D / 3D footprint
-toggle and clickable references. The header menu, the Columns picker's ↑ ↓
-and "+ Group" cover the same edits meanwhile.
+Not built yet (#3199): dragging a header onto the group bar; the header
+menu and "+ Group" cover it meanwhile. Also not built: placed-part
+references in Details (a reference that opens its sheet and selects the
+placed part, #3283); References lists documents only.
+
+A text chip's key is `CellValue::text_chip_key` (trimmed, lower-cased; an
+empty key is the "Not set" chip), so "SOT-23" and "sot-23" are one chip. The
+text columns offered are Manufacturer and the category's text parameters; the
+part number, description, symbol and footprint names, stock, price and the
+measured and min-to-max columns are not (`table/text_values.rs`).
 
 ## Display rules
 

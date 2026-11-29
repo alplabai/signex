@@ -3,7 +3,7 @@
 //! sorted, grouped and filtered rows live in [`TableCache`], rebuilt in
 //! `update` only (docs/architecture/library-scale-bench.md).
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use signex_library::components_view::{GroupPath, ViewSetup};
 use signex_library::templates::ColumnKey;
@@ -51,20 +51,46 @@ impl CategoryKey {
     }
 }
 
-/// The filters of one category: its range filters and In stock only.
-/// Session-scoped; only column, sort and group setups are saved
-/// (mockup row 52).
+/// The filters of one category: its range filters, its text-value chips
+/// and In stock only. Session-scoped; only column, sort and group setups
+/// are saved (mockup row 52).
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct TableFilters {
     pub range: RangeFilters,
+    /// The chips picked per text column, by column key
+    /// (`ColumnKey::as_str`), each chip a `CellValue::text_chip_key`. A
+    /// part passes a column when its value is any of the column's chips.
+    /// A column without a chip has no entry.
+    pub text: BTreeMap<String, BTreeSet<String>>,
     pub in_stock: bool,
 }
 
 impl TableFilters {
-    /// How many filters are active, for the Filter button's badge.
+    /// How many filters are active, for the Filter button's badge: each
+    /// range filter, each text column with a chip, and In stock only.
     pub fn active_count(&self) -> usize {
-        self.range.active().len() + usize::from(self.in_stock)
+        self.range.active().len() + self.text.len() + usize::from(self.in_stock)
     }
+
+    /// Pick or drop the chip `value` of text column `column`.
+    pub(super) fn toggle_text(&mut self, column: &str, value: &str) {
+        let chips = self.text.entry(column.to_owned()).or_default();
+        if !chips.remove(value) {
+            chips.insert(value.to_owned());
+        }
+        if chips.is_empty() {
+            self.text.remove(column);
+        }
+    }
+}
+
+/// How the Details footprint preview draws (mockup row 52's 2D / 3D
+/// switch). Session-scoped, like the list-only switch.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum FootprintView {
+    #[default]
+    Flat,
+    Isometric,
 }
 
 /// The popover open over the table, if any.
@@ -149,6 +175,8 @@ pub struct ComponentsTable {
     pub list_only: bool,
     /// Details lists every parameter, not only the pinned ones.
     pub show_all_parameters: bool,
+    /// The Details footprint preview: flat (2D) or isometric (3D).
+    pub footprint_view: FootprintView,
     pub cache: TableCache,
 }
 

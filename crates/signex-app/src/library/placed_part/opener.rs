@@ -129,10 +129,37 @@ pub fn open_task(
     show: OpenDatasheet,
     opener: Opener,
 ) -> Task<Message> {
+    launch_task(move || show(&location, &part, opener))
+}
+
+/// Open the distributor page `url` of `part` in the browser, off the
+/// update thread. A failure is reported like a datasheet's.
+pub fn open_page_task(url: String, part: String, opener: Opener) -> Task<Message> {
+    launch_task(move || open_page(&url, &part, opener))
+}
+
+/// Open the distributor page `url` of `part`: it must be an `http(s)`
+/// link. Blocks on the launcher: call it from a worker.
+pub fn open_page(url: &str, part: &str, opener: Opener) -> Result<(), String> {
+    if super::web_link(url).is_none() {
+        return Err(format!(
+            "Fix the distributor link of {part}: it must start with https:// or http://."
+        ));
+    }
+    opener.browse(url.trim()).map_err(|e| match e {
+        OpenError::Refused => format!("The distributor page of {part} was not opened: {e}."),
+        OpenError::Failed(e) => format!(
+            "Set a default browser to open the distributor page of {part}: it did not launch ({e})."
+        ),
+    })
+}
+
+/// Run `launch` on a worker; a failure comes back as the advice line.
+fn launch_task(launch: impl FnOnce() -> Result<(), String> + Send + 'static) -> Task<Message> {
     Task::future(async move {
-        tokio::task::spawn_blocking(move || show(&location, &part, opener))
+        tokio::task::spawn_blocking(launch)
             .await
-            .unwrap_or_else(|e| Err(format!("The datasheet launcher did not finish: {e}")))
+            .unwrap_or_else(|e| Err(format!("The launcher did not finish: {e}")))
             .err()
     })
     .then(|failure| match failure {
@@ -314,5 +341,28 @@ mod tests {
         let path = l.assets.join("ok.pdf");
         std::fs::write(&path, b"%PDF-1.7 fine").unwrap();
         assert!(check_pinned(&path, &l.assets).is_ok());
+    }
+
+    /// #3199: the Distributor button hands the browser web links only, and
+    /// says so in words that name the part, never echoing the link.
+    #[test]
+    fn a_distributor_page_must_be_a_web_link() {
+        for bad in ["file:///etc/passwd", "javascript:alert(1)", "shop.test/x"] {
+            let advice = open_page(bad, "R1", Opener::Refuse).unwrap_err();
+            assert!(
+                advice.starts_with("Fix the distributor link of R1"),
+                "{advice}"
+            );
+            assert!(!advice.contains(bad), "the link is not echoed: {advice}");
+        }
+    }
+
+    #[test]
+    fn a_headless_opener_refuses_a_distributor_page_and_says_why() {
+        let advice = open_page(" https://shop.test/r1 ", "R1", Opener::Refuse).unwrap_err();
+        assert!(
+            advice.starts_with("The distributor page of R1 was not opened: a headless run"),
+            "{advice}"
+        );
     }
 }

@@ -123,4 +123,17 @@ pub enum ComponentsTableMsg {
     PinToggled(String),
     /// Show all / Show less under the pinned Details parameters.
     ShowAllParametersToggled,
+    /// A text-value chip of the Filter popover was pressed: `value` (a
+    /// `CellValue::text_chip_key`) of the column `column` (a
+    /// `ColumnKey::as_str`) is picked or dropped.
+    TextFilterToggled { column: String, value: String },
+    /// The footprint preview's 2D / 3D switch was set.
+    FootprintViewPicked(crate::panels::components_panel::table::FootprintView),
+    /// A document of the selected part was pressed: the Datasheet button
+    /// (index 0, the primary) or a link under References; the index is
+    /// into `ComponentRow::documents`. Opened off the update thread.
+    DocumentOpened(usize),
+    /// The Distributor button was pressed: the selected part's first
+    /// listed distributor page opens.
+    DistributorOpened,
 }

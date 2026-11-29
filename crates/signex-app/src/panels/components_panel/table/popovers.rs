@@ -388,7 +388,8 @@ pub(super) fn default_summary(table: &ComponentsTable, i18n: &I18n) -> String {
 }
 
 /// The Filter popover: In stock only, the category's range filters and
-/// "Add range filter…", Clear filters and the part count.
+/// "Add range filter…", the text-value chips, Clear filters and the part
+/// count.
 fn filter_popover<'a>(
     table: &'a ComponentsTable,
     tokens: &'a ThemeTokens,
@@ -449,6 +450,9 @@ fn filter_popover<'a>(
                 .padding(SP.s)
                 .boxed(),
         );
+    }
+    for group in super::text_chips::groups(table, tokens, i18n) {
+        col = col.push(group);
     }
     let count = t!(i18n, ids::PANELS_COMPONENTS_FILTER_COUNT, "count" => table.cache.shown.len());
     col.push(
