@@ -89,6 +89,9 @@ fn unavailable_text(i18n: &I18n, why: &Unavailable) -> Localized {
         Unavailable::NoBoardChange => t!(i18n, ids::COMPARE_BOARD_UNAVAILABLE_NO_BOARD_CHANGE),
         Unavailable::Board(block) => super::super::update_pcb::texts::blocked(i18n, block),
         Unavailable::SchematicLater => t!(i18n, ids::COMPARE_BOARD_UNAVAILABLE_SCHEMATIC_LATER),
+        Unavailable::NoSchematicChange => {
+            t!(i18n, ids::COMPARE_BOARD_UNAVAILABLE_NO_SCHEMATIC_CHANGE)
+        }
         // Taking a board footprint into the schematic is follow-up #2653.
         Unavailable::Schematic(BackBlock::FootprintFromBoard) => {
             t!(i18n, ids::COMPARE_BOARD_UNAVAILABLE_FOOTPRINT_LATER)
@@ -492,7 +495,8 @@ fn action_line<'a>(
 
 /// Update PCB / Update schematic / Skip on a sunken track, the chosen one
 /// raised, every choice in the same selected style (decided 2026-11-19).
-/// Greyed and inert unless `live` (#2749).
+/// A kind that cannot be taken into the schematic has no Update schematic
+/// segment (#3240). Greyed and inert unless `live` (#2749).
 fn direction_control<'a>(
     row: &CompareRow,
     live: bool,
@@ -502,7 +506,7 @@ fn direction_control<'a>(
     let r = tokens::resolve(tokens);
     let m = SegmentedMetrics::from_text_size(TS.caption);
     let mut segments = Row::new().spacing(m.gap);
-    for direction in Direction::ALL {
+    for direction in Direction::ALL.into_iter().filter(|d| row.offers(*d)) {
         let is_on = row.direction == direction;
         let why = row.unavailable(direction);
         let can_pick = live && why.is_none();

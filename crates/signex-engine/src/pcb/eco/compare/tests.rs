@@ -478,6 +478,34 @@ fn a_blocked_side_keeps_its_reason_and_is_never_chosen() {
     );
 }
 
+/// #3240 (mockup row 162): only value and designator rows offer Update
+/// schematic; the kinds that cannot be taken into the schematic yet offer
+/// no dead choice. A value row Back Annotate has nothing for says so,
+/// rather than "not built".
+#[test]
+fn only_value_rows_offer_update_schematic() {
+    let report = sample();
+    for row in &report.rows {
+        assert_eq!(
+            row.offers(Direction::UpdateSchematic),
+            row.kind == CompareKind::ValueChange,
+            "{:?} {:?}",
+            row.kind,
+            row.object
+        );
+        assert!(row.offers(Direction::UpdatePcb) && row.offers(Direction::Skip));
+    }
+    let value = by_pcb(&report, &value_r4().key);
+    assert!(value.allows(Direction::UpdateSchematic), "wired");
+
+    let unpaired = compare(&eco_list(vec![value_r4()]), &back_list(Vec::new()));
+    assert_eq!(
+        unpaired.rows[0].unavailable(Direction::UpdateSchematic),
+        Some(Unavailable::NoSchematicChange)
+    );
+    assert!(unpaired.rows[0].offers(Direction::UpdateSchematic));
+}
+
 #[test]
 fn a_value_update_pcb_cannot_make_goes_to_the_schematic() {
     let blocked = value_r4().blocked(EcoBlock::PartNotRead);
