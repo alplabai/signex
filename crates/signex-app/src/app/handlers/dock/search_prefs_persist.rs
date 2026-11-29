@@ -81,7 +81,7 @@ impl Signex {
         if !self.prepare_quit() {
             return Task::none();
         }
-        for row in self.library.dirty_editors() {
+        for row in self.library.dirty_editors(&self.document_state.row_drafts) {
             crate::diagnostics::log_warning(format!(
                 "Headless session ended with unsaved changes in library row {} of {} in {}",
                 row.row_id,

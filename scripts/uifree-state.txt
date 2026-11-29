@@ -37,9 +37,9 @@ struct crates/signex-app/src/app/documents.rs SymbolDocument
 struct crates/signex-app/src/app/symbol_history.rs SymbolHistorySnapshot
 struct crates/signex-app/src/app/documents.rs FootprintDocument
 struct crates/signex-app/src/app/documents.rs FootprintHistorySnapshot
-# The component row draft (slice 4a, R1/R2b): the core half of a Component
-# Preview, held in LibraryState::row_drafts beside its GUI half
-# (RowEditorView, in LibraryState::editors, not scanned). The row, its
+# The component row draft (slice 4a, R1/R2b/R2c): the core half of a
+# Component Preview, held in the core map DocumentState::row_drafts; its GUI
+# half (RowEditorView, in LibraryState::editors) is not scanned. The row, its
 # undo history, dirty flag, staged PDFs, SPICE model and save bookkeeping.
 # Written by the inline edits (library/component_preview/updates/mod.rs),
 # the save (app/dispatch/library/datasheet_save.rs) and the reload

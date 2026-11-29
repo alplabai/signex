@@ -86,7 +86,9 @@ fn escape_closes_an_inline_editor_unit_menu() {
     let address = EditorAddress::new(root, "R".into(), signex_library::RowId(row.row_id));
     let mut editor = ComponentPreviewState::from_row(row);
     editor.gui.params_unit_menu = Some("value".into());
-    app.library.row_drafts.insert(address.clone(), editor.draft);
+    app.document_state
+        .row_drafts
+        .insert(address.clone(), editor.draft);
     app.library.editors.insert(address.clone(), editor.gui);
 
     assert!(app.close_measurement_menu_in(None));

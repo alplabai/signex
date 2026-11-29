@@ -144,7 +144,7 @@ pub struct PinMapInlineState {
 
 /// Component Preview tab state — one open row held whole, while it is
 /// opened or reloaded; open rows live as two halves in
-/// `LibraryState::row_drafts` and `LibraryState::editors` (`row_editor.rs`).
+/// `DocumentState::row_drafts` and `LibraryState::editors` (`row_editor.rs`).
 ///
 /// Per `v0.9-refactor-2-plan.md` §11: a row is the unit of storage
 /// (DBLib model). The preview surface is read-only for Symbol/Footprint;
@@ -282,11 +282,6 @@ impl ComponentPreviewState {
             draft: RowDraft::from_row(row),
             gui: RowEditorView::new(),
         }
-    }
-
-    /// [`RowEditor::has_unsaved_edits`] on a row held whole.
-    pub fn has_unsaved_edits(&self) -> bool {
-        self.editor().has_unsaved_edits()
     }
 }
 

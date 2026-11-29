@@ -73,8 +73,8 @@ fn fingerprint(app: &Signex) -> String {
             h.redo_len()
         ));
     }
-    for address in app.library.row_drafts.keys() {
-        let e = app.library.row_editor(address).expect("a view per draft");
+    for address in app.document_state.row_drafts.keys() {
+        let e = app.row_editor(address).expect("a view per draft");
         let h = &e.draft.history;
         parts.push(format!(
             "R {:?} {} {} buf={} dirty={}",
@@ -199,8 +199,7 @@ fn open_row(app: &mut Signex) -> (EditorAddress, crate::app::ComponentEditorTab)
     let library_path = PathBuf::from("/tmp/agree.snxlib");
     let row_id = signex_library::RowId::from_uuid(row.row_id);
     let address = EditorAddress::new(library_path.clone(), "R".into(), row_id);
-    app.library
-        .open_row_editor(address.clone(), ComponentPreviewState::from_row(row));
+    app.open_row_editor(address.clone(), ComponentPreviewState::from_row(row));
     let tab = crate::app::ComponentEditorTab {
         library_path,
         table: "R".into(),
@@ -210,7 +209,7 @@ fn open_row(app: &mut Signex) -> (EditorAddress, crate::app::ComponentEditorTab)
 }
 
 fn give_row_a_step(app: &mut Signex, address: &EditorAddress) {
-    let mut row = app.library.row_editor_mut(address).unwrap();
+    let mut row = app.row_editor_mut(address).unwrap();
     crate::library::component_preview::apply_inline_edit(
         &mut row,
         crate::library::messages::EditorMsg::SetLifecycle(signex_library::LifecycleState::Released),

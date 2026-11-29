@@ -156,7 +156,7 @@ pub enum WindowKind {
     /// reattaches the panel to its last dock region.
     DetachedPanel(crate::panels::PanelKind),
     /// v0.9-refactor-2 Component Preview — one window per open row.
-    /// The preview's state lives in `Signex::library.row_drafts` (the
+    /// The preview's state lives in `Signex::document_state.row_drafts` (the
     /// draft) and `Signex::library.editors` (its view), both keyed by
     /// `EditorAddress(library_path, table, row_id)`.
     ComponentEditor {
@@ -463,6 +463,11 @@ pub struct DocumentState {
     /// Per-tab state for open `.snxfpt` document tabs. Keyed the same
     /// way as `symbol_editors`.
     pub footprint_editors: std::collections::HashMap<PathBuf, super::FootprintDocument>,
+    /// The draft of each open Component row, by its address: the one owner
+    /// of which rows are open. Each draft's view sits in
+    /// `LibraryState::editors` under the same key and follows this map
+    /// (`library/state/row_editor.rs`).
+    pub row_drafts: crate::library::state::RowDrafts,
     /// The path of the schematic the main window is currently editing.
     /// `active_engine()` reads `engines.get(active_path)`. `None` means
     /// no schematic tab is active (e.g. a PCB tab is active, or nothing

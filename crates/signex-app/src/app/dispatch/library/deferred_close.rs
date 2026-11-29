@@ -11,7 +11,8 @@ impl Signex {
     /// its writes and say so in Messages.
     pub(super) fn close_library_or_defer(&mut self, root: &Path) {
         self.drop_symbol_delete_held_by(root);
-        self.library.close_library(root);
+        self.library
+            .close_library_with_drafts(root, &mut self.document_state.row_drafts);
         if self.library.is_closing(root) {
             crate::diagnostics::log_info(format!(
                 "Close Library waits for the writes of {}; it closes once they are done.",
@@ -83,11 +84,14 @@ impl Signex {
     /// Close Library raises.
     fn finish_deferred_close(&mut self, root: &Path) {
         let name = self.library.library_label(root);
-        let dirty = self.library.dirty_editors_for_library(root);
+        let dirty = self
+            .library
+            .dirty_editors_for_library(&self.document_state.row_drafts, root);
         let dirty_files = self.dirty_primitive_paths_of_library(root);
         if dirty.is_empty() && dirty_files.is_empty() {
             self.drop_symbol_delete_held_by(root);
-            self.library.close_library(root);
+            self.library
+                .close_library_with_drafts(root, &mut self.document_state.row_drafts);
             crate::diagnostics::log_info(format!("Library {name} closed: its writes are done."));
             return;
         }
