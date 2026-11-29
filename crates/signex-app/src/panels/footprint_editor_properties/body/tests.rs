@@ -338,8 +338,10 @@ fn nothing_selected_shows_the_snap_fields_and_the_grid_manager() {
         "GRID MANAGER",
         "+ Add",
         "Step",
+        "Name",
         "Display",
-        "Properties…",
+        // Properties sits in each row's ⋯ menu (#3284).
+        "⋯",
     ] {
         assert!(has(&texts, label), "{label:?} missing: {texts:#?}");
     }
