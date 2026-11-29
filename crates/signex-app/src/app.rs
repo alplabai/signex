@@ -154,6 +154,8 @@ pub(crate) mod cross_refs;
 mod draft_save_point_tests;
 #[cfg(test)]
 mod footprint_selection_undo_tests;
+#[cfg(test)]
+mod footprint_split_tests;
 pub(crate) mod stitched_netlist;
 mod symbol_draft;
 mod symbol_history;
