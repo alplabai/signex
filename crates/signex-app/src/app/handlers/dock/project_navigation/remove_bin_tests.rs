@@ -62,7 +62,7 @@ fn a_deleted_sheet_lands_in_the_bin_and_messages_say_where() {
     delete(&mut app, &sheet);
 
     assert!(!sheet.exists());
-    assert_eq!(fake.moved(), [sheet.clone()]);
+    assert_eq!(fake.moved(), std::slice::from_ref(&sheet));
     let landed = fake.stored_at(0, &sheet).expect("stored");
     assert_eq!(std::fs::read(landed).expect("read"), b"power");
     assert!(app.document_state.projects[0].data.sheets.is_empty());
