@@ -232,11 +232,18 @@ fn renumber_pads_in_pad_actions_starts_the_tool_with_its_key() {
         pick_of(&rows[position(&rows, "  Renumber Pads…")]),
         Some(SelectionAction::RenumberPads)
     );
+    // The hint is the key as this platform writes it: `Shift+R` on Windows
+    // and Linux, `⇧R` on macOS.
+    let shown = "Shift+R"
+        .parse::<crate::keymap::KeyStroke>()
+        .expect("a key stroke")
+        .to_string();
     let keyed = keyed_rows(&editor, &keymap);
     assert!(
         keyed
             .iter()
-            .any(|(label, _, keys)| label.contains("Renumber Pads…") && keys == "Shift+R")
+            .any(|(label, _, keys)| label.contains("Renumber Pads…") && *keys == shown),
+        "Renumber Pads… shows {shown:?}: {keyed:?}"
     );
 }
 

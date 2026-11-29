@@ -1,0 +1,22 @@
+# Seam tab-read count (scripts/check_seam_tab_reads.sh, #2326 D11). Uses of
+# `tabs` / `active_tab` in the production code of each seam module, directly
+# or through a call of a DocumentState tab reader one level deep; exact, and
+# only lowered: the PR that removes a use lowers its line. A raise needs an
+# `approved raise <module>:<count> <url>` line (the script header). Owned by
+# the maintainers (CODEOWNERS). Every line has a comment block right above it
+# with what:, evidence: and principle:.
+
+# what: uses in app/state/sheet_change/.
+# evidence: 2 on trunk e72fe7d47: group.rs:229 `self.tabs`, and group.rs:192
+#   `self.is_back_at_disk(..)`, a tab reader.
+# principle: D11 (#2326 comment 7239602985): tabs move in slice 6 and must
+#   leave before DocumentState lifts with the seams (ADR-0006 "Stage C").
+sheet_change 2
+
+# what: uses in app/state/document_load/.
+# evidence: 8 on trunk e72fe7d47: mod.rs:26 `self.tabs` and `self.active_tab`;
+#   open.rs:13 `self.tabs`, open.rs:19 `self.tabs` and `self.active_tab`; the
+#   tab readers `self.active_tab_path()` at install.rs:20 and open.rs:47 and
+#   `self.register_schematic_tab(..)` at open.rs:40.
+# principle: D11, as above.
+document_load 8
