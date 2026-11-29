@@ -137,13 +137,19 @@ fn manager_message(m: &Manager<'_>, msg: VariantManagerMsg) -> Message {
 }
 
 /// One style's card: its preview, name and number, and description. The
-/// drawn style's card is outlined in the accent; the others are greyed with
-/// the "Not built yet" tooltip.
+/// drawn style's card is the selected card, outlined in the accent; the
+/// others are greyed with the "Not built yet" tooltip.
 fn card<'a>(m: &Manager<'_>, look: NotFittedLook, number: usize) -> Element<'a, Message> {
     let r = resolve(m.tokens);
     let drawn = look == NotFittedLook::DRAWN;
     let (name, detail) = look.words();
-    let name_ink = if drawn { ti(m.tokens.text) } else { r.ink4 };
+    // The chosen card is a selected card (#3245): the `selected` fill and its
+    // inks, with the accent edge beside it.
+    let (name_ink, quiet_ink) = if drawn {
+        (r.selected_ink, r.selected_ink_muted)
+    } else {
+        (r.ink4, r.ink4)
+    };
     let face = column![
         preview(m, look),
         row![
@@ -154,11 +160,11 @@ fn card<'a>(m: &Manager<'_>, look: NotFittedLook, number: usize) -> Element<'a, 
             text(t!(m.i18n, ids::VARIANT_MANAGER_STYLE_NUMBER, "number" => number))
                 .size(TS.caption)
                 .font(mono())
-                .color(r.ink4),
+                .color(quiet_ink),
         ]
         .spacing(SP.s)
         .align_y(Alignment::Center),
-        text(t!(m.i18n, detail)).size(TS.caption).color(r.ink4),
+        text(t!(m.i18n, detail)).size(TS.caption).color(quiet_ink),
     ]
     .spacing(SP.xs);
     let edge = if drawn {
@@ -166,7 +172,11 @@ fn card<'a>(m: &Manager<'_>, look: NotFittedLook, number: usize) -> Element<'a, 
     } else {
         ti(m.tokens.border)
     };
-    let panel = ti(m.tokens.panel_bg);
+    let panel = if drawn {
+        r.selected
+    } else {
+        ti(m.tokens.panel_bg)
+    };
     let boxed = container(face)
         .padding(SP.s)
         .width(Length::Fixed(TS.body * CARD_EMS))
@@ -235,12 +245,13 @@ fn preview<'a>(m: &Manager<'_>, look: NotFittedLook) -> Element<'a, Message> {
         NotFittedLook::Delta => {
             layers.push(layer(BODY, ink));
             layers.push(labels(m, ink, true));
-            let accent = ti(m.tokens.accent);
+            // The Δ badge is a kind chip, as the variant markers draw it
+            // (`PillTone::Neutral`, #3245).
             layers.push(mark(
                 m,
                 ids::VARIANT_MARK_VALUE,
-                accent,
-                ti(m.tokens.panel_bg),
+                r.chip_neutral,
+                r.chip_neutral_ink,
             ));
         }
     }

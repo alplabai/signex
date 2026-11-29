@@ -156,6 +156,39 @@ fn the_previews_label_their_sample_part() {
     assert_eq!(in_its_preview, 1, "{texts:#?}");
 }
 
+/// #3245 on #3238: the chosen style's card is a selected card, its padding
+/// in the `selected` fill; a not-built card keeps the panel colour.
+#[test]
+fn the_chosen_style_card_takes_the_selected_fill() {
+    crate::layout_probe::load_app_fonts();
+    let (mut app, id, _dir) = app();
+    open_manager(&mut app, id);
+    let _ = manage(&mut app, id, VariantManagerMsg::SettingsOpened);
+    let texts = laid_out(&app, id, WINDOW);
+    let tokens = app.document_view.panel_ctx.tokens;
+    let r = crate::styles::tokens::resolve(&tokens);
+    let pixels = crate::layout_probe::draw_pixels(app.view_variant_manager_tab(id), WINDOW);
+    // Inside the card's padding, just left of its name.
+    let fill_at = |name: &str| {
+        let t = find(&texts, name);
+        let (x, y) = ((t.bounds.x - 2.0) as usize, t.bounds.center_y() as usize);
+        let i = (y * WINDOW.width as usize + x) * 4;
+        [pixels[i], pixels[i + 1], pixels[i + 2]]
+    };
+    let rgb = |c: iced::Color| {
+        let [r, g, b, _] = c.into_rgba8();
+        [r, g, b]
+    };
+    let near = |got: [u8; 3], want: [u8; 3]| got.iter().zip(want).all(|(g, w)| g.abs_diff(w) <= 2);
+    let chosen = fill_at("Grey + cross");
+    assert!(near(chosen, rgb(r.selected)), "chosen card: {chosen:?}");
+    let other = fill_at("Hidden");
+    assert!(
+        near(other, rgb(crate::styles::ti(tokens.panel_bg))),
+        "other card: {other:?}"
+    );
+}
+
 /// Opening one of Settings and Compare variants closes the other: one
 /// shows in place of the cards and the matrix at a time.
 #[test]
