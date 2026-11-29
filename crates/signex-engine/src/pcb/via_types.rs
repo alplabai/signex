@@ -10,16 +10,28 @@ use pcb_geom::ItemRef;
 use signex_types::format::parse_pcb_layer;
 use signex_types::pcb::{PcbBoard, Point, Via, ViaType};
 use signex_types::pcb_layer::{CopperLayer, PcbLayer};
-use signex_types::pcb_stack::board_copper_layers;
+use signex_types::pcb_stack::{LayerStack, board_copper_layers};
 use signex_types::pcb_via_protection::ViaProtection;
+use signex_types::project::FabTemplate;
 use uuid::Uuid;
 
 use super::primitive_edit::{PrimitiveEditRefusal, ViaEdit, edit_vias};
 use super::{BoardCommand, BoardItem};
 
-/// The copper a drilled via hole's wall is plated with, in mm: the finished
-/// hole is the drill less twice this.
+/// The copper a drilled via hole's wall is plated with when neither the
+/// layer stack nor the fab profile sets it, in mm (#2587).
 pub const VIA_PLATING_MM: f64 = 0.025;
+
+/// The via plating of `board`, in mm (#2587): its layer stack's, else the
+/// fab profile's (`fab`, the project's tier), else [`VIA_PLATING_MM`].
+pub fn via_plating_mm(board: &PcbBoard, fab: Option<FabTemplate>) -> f64 {
+    board
+        .stackup
+        .as_ref()
+        .and_then(LayerStack::plating_mm)
+        .or_else(|| fab.map(|tier| tier.capabilities().via_plating))
+        .unwrap_or(VIA_PLATING_MM)
+}
 
 /// Two via sizes closer than this are the same size, in mm (well under the
 /// 1 nm the file stores).
@@ -84,18 +96,18 @@ impl ViaTypeDef {
         }
     }
 
-    /// The finished hole after plating: the drill less twice
-    /// [`VIA_PLATING_MM`], never below zero.
-    pub fn finished_hole(drill: f64) -> f64 {
-        (drill - 2.0 * VIA_PLATING_MM).max(0.0)
+    /// The finished hole after `plating` ([`via_plating_mm`]): the drill
+    /// less twice the plating, never below zero.
+    pub fn finished_hole(drill: f64, plating: f64) -> f64 {
+        (drill - 2.0 * plating).max(0.0)
     }
 
-    /// The drill that leaves a `finished` hole after plating, to the whole
-    /// nanometre the file stores. A finished hole that is not positive is
-    /// returned as it is, for the via edit to refuse.
-    pub fn drill_for_finished(finished: f64) -> f64 {
+    /// The drill that leaves a `finished` hole after `plating`, to the
+    /// whole nanometre the file stores. A finished hole that is not
+    /// positive is returned as it is, for the via edit to refuse.
+    pub fn drill_for_finished(finished: f64, plating: f64) -> f64 {
         if finished > 0.0 {
-            ((finished + 2.0 * VIA_PLATING_MM) * 1e6).round() / 1e6
+            ((finished + 2.0 * plating) * 1e6).round() / 1e6
         } else {
             finished
         }

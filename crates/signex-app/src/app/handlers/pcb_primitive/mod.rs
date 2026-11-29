@@ -418,6 +418,12 @@ impl Signex {
         edit: PrimitiveEdit,
         what: MessageId,
     ) {
+        let plating = (self.document_state.pcb_board(&target.board))
+            .map(|board| self.board_via_plating(&target.board, board));
+        let edit = match plating {
+            Some(plating) => drill_of_finished_hole(edit, plating),
+            None => edit,
+        };
         if target.is_placement() {
             self.edit_board_tool_value(&edit, what);
             return;
@@ -629,6 +635,19 @@ fn track_edit(edit: &PrimitiveEdit) -> Option<TrackEdit> {
     })
 }
 
+/// A Finished Hole typed for vias as the drill that leaves it after
+/// `plating` mm, the board's (#2587); any other edit as it is.
+fn drill_of_finished_hole(edit: PrimitiveEdit, plating: f64) -> PrimitiveEdit {
+    use signex_engine::pcb::via_types::ViaTypeDef;
+    match edit {
+        PrimitiveEdit::Number(PrimitiveField::FinishedHole, v) => PrimitiveEdit::Number(
+            PrimitiveField::HoleSize,
+            ViaTypeDef::drill_for_finished(v, plating),
+        ),
+        other => other,
+    }
+}
+
 fn via_edit(edit: &PrimitiveEdit) -> Option<ViaEdit> {
     use PrimitiveField as F;
     Some(match *edit {
@@ -636,9 +655,6 @@ fn via_edit(edit: &PrimitiveEdit) -> Option<ViaEdit> {
         PrimitiveEdit::Number(F::Y, v) => ViaEdit::Y(v),
         PrimitiveEdit::Number(F::Diameter, v) => ViaEdit::Diameter(v),
         PrimitiveEdit::Number(F::HoleSize, v) => ViaEdit::HoleSize(v),
-        PrimitiveEdit::Number(F::FinishedHole, v) => {
-            ViaEdit::HoleSize(signex_engine::pcb::via_types::ViaTypeDef::drill_for_finished(v))
-        }
         PrimitiveEdit::Number(F::LayerSize(layer), v) => ViaEdit::LayerDiameter(layer, v),
         PrimitiveEdit::Net(net) => ViaEdit::Net(net),
         PrimitiveEdit::Span(top, bottom) => ViaEdit::Span(top, bottom),

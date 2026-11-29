@@ -978,3 +978,6 @@ fn the_mask_thickness_over_laminate_applies_on_enter_in_the_tab_unit() {
     assert!((mm - 0.03).abs() < 1e-12, "{mm}");
     assert_eq!(facts(&app).finish.draft, None);
 }
+
+#[path = "pcb_layer_stack_plating_tests.rs"]
+mod plating;

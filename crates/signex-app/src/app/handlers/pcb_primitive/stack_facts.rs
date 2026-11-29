@@ -77,13 +77,15 @@ fn type_choice(i18n: &I18n, def: &ViaTypeDef) -> ViaTypeChoice {
 /// board's types, the one the vias share, which sizes override its own,
 /// the drill pair, protection, finished hole, the minimum drill and the
 /// sides the vias reach. `rules` are the board's design rules, when they
-/// compile: the minimum drill is the one the check holds the vias to.
+/// compile: the minimum drill is the one the check holds the vias to. The
+/// finished hole is after `plating` mm (#2587).
 pub(super) fn fill_via_type_facts(
     facts: &mut ViaFacts,
     board: &PcbBoard,
     stack: &[CopperLayer],
     vias: &[&Via],
     rules: Option<&DrcRules>,
+    plating: f64,
     i18n: &I18n,
 ) {
     let defs = via_types(board);
@@ -102,7 +104,9 @@ pub(super) fn fill_via_type_facts(
         vias.iter().map(|v| pcb_geom::via_span(stack, v)).collect();
     facts.drill_pair = shared(vias.iter().map(|v| v.via_type).zip(spans.iter().copied()))
         .and_then(|(kind, span)| Some(drill_pair(i18n, kind, span?)));
-    facts.finished_hole = facts.hole.map(ViaTypeDef::finished_hole);
+    facts.finished_hole = facts
+        .hole
+        .map(|drill| ViaTypeDef::finished_hole(drill, plating));
     facts.min_drill = min_drill(board, vias, rules);
     let last = stack.len();
     facts.reaches = (

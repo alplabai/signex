@@ -204,6 +204,13 @@ pcb-stack-finish-yellow = Yellow
 pcb-stack-finish-purple = Purple
 pcb-stack-finish-note = Mask, silkscreen and finish are saved in the board. Undo works per edit.
 pcb-stack-finish-default = Not set yet: these are the defaults, and the first change saves them with the board.
+pcb-stack-finish-plating-title = Via plating
+# $unit is mm, µm or mil.
+pcb-stack-finish-plating = Plating thickness ({ $unit })
+# Shown in the empty plating field. $value is already formatted; $unit is mm, µm or mil.
+pcb-stack-finish-plating-profile = { $value } { $unit } from the fab profile
+pcb-stack-finish-plating-default = { $value } { $unit } by default
+pcb-stack-finish-plating-note = A via's finished hole is its drill less twice the plating. Leave it empty to use the fab profile's.
 pcb-stack-material-no-config = this system has no config folder to keep it in
 pcb-stack-col-df-stored-tip = Loss tangent of the layer, copied from the material library or typed here. 0 clears it.
 # $value is already formatted; $unit is mm, µm or mil.

@@ -14,13 +14,13 @@ use std::path::{Path, PathBuf};
 use iced::Task;
 use signex_engine::pcb::drill_pairs::{drill_pairs, via_type_counts};
 use signex_engine::pcb::stack_edit::{StackEdit, edit_stack};
-use signex_engine::pcb::via_types::{ViaTypeDef, via_types};
+use signex_engine::pcb::via_types::{VIA_PLATING_MM, ViaTypeDef, via_plating_mm, via_types};
 use signex_engine::pcb::{BoardCommand, items_on_layer};
 use signex_i18n::{I18n, ids, t};
 use signex_types::format::parse_pcb_layer;
 use signex_types::pcb::{PcbBoard, ViaType};
 use signex_types::pcb_stack::{LayerStack, clean_stack_name};
-use signex_types::project::{ProfileRef, resolve_profile};
+use signex_types::project::{FabTemplate, ProfileRef, resolve_profile};
 
 use crate::app::new_project::profile_name_id;
 use crate::app::state::ProjectId;
@@ -58,6 +58,8 @@ pub struct LayerStackPanel {
     pub material_draft: MaterialDraft,
     /// The mask thickness over laminate as typed, until Enter.
     pub finish_draft: Option<String>,
+    /// The via plating thickness as typed, until Enter (#2587).
+    pub plating_draft: Option<String>,
 }
 
 /// Writes of the user library, one at a time: an edit made while one is
@@ -188,6 +190,7 @@ impl Signex {
                     .drafts
                     .retain(|(_, field), _| *field != StackField::Thickness);
                 panel.finish_draft = None;
+                panel.plating_draft = None;
             }
             M::SubTabPicked { board, tab } => {
                 let panel = &mut self.interaction_state.pcb_layer_stack;
@@ -350,6 +353,7 @@ impl Signex {
         let names = row_names(i18n, &stack);
         let panel = &self.interaction_state.pcb_layer_stack;
         let ours = panel.board.as_deref() == Some(path.as_path());
+        let fab = self.board_fab_tier(&path);
         Some(LayerStackFacts {
             stored: board.stackup.is_some(),
             read_only: board.unknown.newer_minor_source.is_some(),
@@ -369,7 +373,7 @@ impl Signex {
                 StackSubTab::default()
             },
             drill_pairs: drill_pair_rows(i18n, board, &stack, &names),
-            via_types: via_type_rows(i18n, board),
+            via_types: via_type_rows(i18n, board, via_plating_mm(board, fab)),
             has_project: tab.project_id.is_some(),
             copper_use: copper_use(board, &stack),
             fab_profile: tab.project_id.and_then(|id| self.fab_profile_name(id)),
@@ -378,6 +382,11 @@ impl Signex {
                 finish: stack.shown_finish(),
                 stored: stack.finish.is_some(),
                 draft: panel.finish_draft.clone().filter(|_| ours),
+                plating_draft: panel.plating_draft.clone().filter(|_| ours),
+                plating_fallback_mm: fab.map_or(VIA_PLATING_MM, |tier| {
+                    tier.capabilities().via_plating
+                }),
+                plating_from_profile: fab.is_some(),
             },
             names,
             stack,
@@ -398,6 +407,26 @@ impl Signex {
             ProfileRef::User(profile) => profile.name.clone(),
         };
         Some(name)
+    }
+
+    /// The fab tier of the project that owns the board at `path` (#2587):
+    /// a built-in tier, as shipped or edited. `None` for a saved profile of
+    /// the user's, a project that names none, or no project.
+    pub(crate) fn board_fab_tier(&self, path: &Path) -> Option<FabTemplate> {
+        let project = self.owning_project(path)?;
+        let token = project.data.project_defaults.profile.as_deref()?;
+        match resolve_profile(token, &self.document_state.setup_profiles)? {
+            ProfileRef::BuiltIn(tier) | ProfileRef::Edited { profile: tier, .. } => {
+                tier.fab_template()
+            }
+            ProfileRef::User(_) => None,
+        }
+    }
+
+    /// The via plating of `board`, at `path`, in mm (#2587): its stack's,
+    /// else its project's tier's, else the default.
+    pub(crate) fn board_via_plating(&self, path: &Path, board: &PcbBoard) -> f64 {
+        via_plating_mm(board, self.board_fab_tier(path))
     }
 }
 
@@ -498,8 +527,9 @@ fn drill_pair_rows(
         .collect()
 }
 
-/// The Via types table, from the types the Via panel picks.
-fn via_type_rows(i18n: &I18n, board: &PcbBoard) -> Vec<ViaTypeRow> {
+/// The Via types table, from the types the Via panel picks; the finished
+/// hole after `plating` mm (#2587).
+fn via_type_rows(i18n: &I18n, board: &PcbBoard, plating: f64) -> Vec<ViaTypeRow> {
     let types = via_types(board);
     let counts = via_type_counts(board, &types);
     types
@@ -520,7 +550,7 @@ fn via_type_rows(i18n: &I18n, board: &PcbBoard) -> Vec<ViaTypeRow> {
                 name: t!(i18n, span, "from" => from, "to" => to).into_string(),
                 pair: pair_name(i18n, def.kind, def.span),
                 drill_mm: def.drill,
-                finished_mm: ViaTypeDef::finished_hole(def.drill),
+                finished_mm: ViaTypeDef::finished_hole(def.drill, plating),
                 pad_mm: def.diameter,
                 protection,
                 used,

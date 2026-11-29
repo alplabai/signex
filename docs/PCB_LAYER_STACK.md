@@ -102,8 +102,16 @@ Stack. A `SetLayerStack` sent without a finish (an agent's row list) keeps
 the board's. Board materials lists each set of dielectric and mask values
 the rows store, once.
 
-A board with a finish or any row Df writes `snxpcb/1.10`; a board without
-either keeps its lower token, byte for byte (`docs/FORMAT_VERSIONS.md`).
+Via plating (#2587) is the copper plated onto a via hole's wall, typed in
+the tab's unit and applied on Enter as one undo step; it is saved as
+`plating_thickness` in `[stackup.finish]` and must be positive. Empty, the
+field names the plating the board takes instead, the project's fab tier's
+(`docs/DRC_RULES.md`, "Fab profiles") or 0.025 mm, and Enter on an empty
+field clears the board's own.
+
+A board with a finish or any row Df writes `snxpcb/1.10`; one whose finish
+sets a via plating writes `snxpcb/1.15`; a board without either keeps its
+lower token, byte for byte (`docs/FORMAT_VERSIONS.md`).
 Sides are stored as fab data only: they do not add or remove stack rows.
 
 ## Per-layer sizes {#sizes}
@@ -161,8 +169,10 @@ its type's is an override: that size is in bold with a reset arrow, and its
 "from type" note goes. Which size differs is the engine's judgement alone
 (`via_types::overridden_fields`, sizes within 1e-7 mm are the same, #2735);
 the panel reads it and does not compare values itself. Typing the type's
-value clears the override. The finished hole is the drill less twice
-`VIA_PLATING_MM` (0.025 mm), and typing one sets the drill that leaves it.
+value clears the override. The finished hole is the drill less twice the
+board's via plating (`via_types::via_plating_mm`, #2587: the stack's, else
+the project's fab tier's, else `VIA_PLATING_MM`, 0.025 mm), here and in the
+Via types table, and typing one sets the drill that leaves it.
 
 A drill below the via's minimum shows a warning. The minimum is the one the
 design rule check holds that via to, a written `via` rule's `drill >=` for
