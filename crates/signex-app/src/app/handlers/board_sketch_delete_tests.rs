@@ -12,7 +12,7 @@ use signex_types::pcb::{Point, Segment};
 use uuid::Uuid;
 
 use super::tests::{send, sketching_with};
-use crate::app::Signex;
+use crate::app::{BoardSketchMsg, Message, PcbMsg, Signex};
 use crate::library::editor::footprint::sketch_dispatch::apply_sketch_edit_with_warnings;
 use crate::library::editor::footprint::sketch_mode::SketchEdit;
 
@@ -131,4 +131,25 @@ fn ctrl_a_then_delete_in_board_sketch_deletes_the_sketch_selection_not_the_board
         "Delete took the selected sketch point"
     );
     assert!(app.interaction_state.board_sketch.is_some(), "still on");
+}
+
+/// With sketch mode off, the same keys select and delete the board's items.
+#[test]
+fn ctrl_a_then_delete_with_sketch_mode_off_deletes_the_board_items() {
+    let (mut app, _tmp) = board_with_track();
+    send(
+        &mut app,
+        Message::Pcb(PcbMsg::Sketch(BoardSketchMsg::ModeToggled)),
+    );
+    assert!(app.interaction_state.board_sketch.is_none(), "left");
+    assert!(has_track(&app));
+
+    stroke(&mut app, &ctrl_a());
+    assert!(
+        !app.interaction_state.pcb_selection.selection().is_empty(),
+        "Select All selects the board's items"
+    );
+    stroke(&mut app, &delete());
+
+    assert!(!has_track(&app), "Delete took the track");
 }

@@ -14,16 +14,12 @@ impl Signex {
                 // v0.20 — if the active tab is a footprint editor,
                 // route the Delete key to FootprintDeleteSelected so
                 // the selected pad / silk graphic is removed via the
-                // footprint dispatcher. Otherwise fall through to
-                // the schematic engine's delete (Component Preview
-                // is read-only, so it's a no-op there).
-                let footprint_path = self
-                    .document_state
-                    .tabs
-                    .get(self.document_state.active_tab)
-                    .and_then(|t| t.kind.as_footprint_editor())
-                    .cloned();
-                let task = if let Some(path) = footprint_path {
+                // footprint dispatcher. A board in sketch mode deletes
+                // the sketch selection the same way, never the board
+                // items hidden under it (#3246). Otherwise fall through
+                // to the board's or the schematic engine's delete
+                // (Component Preview is read-only, so it's a no-op there).
+                let task = if let Some(path) = self.footprint_key_target() {
                     self.update(Message::Library(
                         crate::library::messages::LibraryMessage::PrimitiveEditorEvent {
                             path,

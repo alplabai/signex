@@ -718,7 +718,10 @@ impl Signex {
         // deletable or a paste target (#2405).
         let read_only = board.unknown.newer_minor_source.is_some();
         let pasteable = self.interaction_state.pcb_clipboard.is_some() && !read_only;
-        let Some(selection) = selection.filter(|s| !s.is_empty()) else {
+        // In sketch mode the sketch holds the selection: the board's, hidden
+        // under it, offers no command, and Delete takes the sketch's (#3246).
+        let sketching = undocked.is_none() && self.board_sketch_in_view().is_some();
+        let Some(selection) = selection.filter(|s| !s.is_empty() && !sketching) else {
             return PcbTargets {
                 shown: true,
                 pasteable,
@@ -727,6 +730,7 @@ impl Signex {
                 read_only,
                 hovered,
                 net: hover.is_some_and(has_net),
+                deletable: sketching && self.board_sketch_has_selection(),
                 ..PcbTargets::default()
             };
         };
