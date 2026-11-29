@@ -104,7 +104,8 @@ fn storing_protecting_and_removing_a_via_type_are_one_step_each() {
     undo(&mut app);
     assert_eq!(snapshot(&app, &path), stored, "one step: the type and its vias");
 
-    let key = super::via_type_rows(&app.ui_state.i18n, board_of(&app, &path), VIA_PLATING_MM)[0].key;
+    let key =
+        super::via_type_rows(&app.ui_state.i18n, board_of(&app, &path), VIA_PLATING_MM)[0].key;
     send(
         &mut app,
         ViaTypesMsg::Removed {

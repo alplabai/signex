@@ -11,12 +11,10 @@
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
-use thiserror::Error;
 use uuid::Uuid;
 
 #[cfg(test)]
-use crate::format_version::FormatVersion;
-use crate::format_version::FormatVersionError;
+use crate::format_version::{FormatVersion, FormatVersionError};
 use crate::pcb::{PcbBoard, Zone};
 use crate::schematic::SchematicSheet;
 
@@ -29,6 +27,7 @@ mod board_sketch;
 mod board_teardrops;
 mod body_storage;
 mod drawn_copper;
+mod error;
 mod extras;
 mod finite_toml;
 mod header_id;
@@ -191,6 +190,7 @@ mod zone_unfilled_tests;
 pub use board_dimension::{board_uses_dimension_style, dimension_uses_style};
 pub use body_storage::BodyStorage;
 pub use drawn_copper::board_has_drawn_copper;
+pub use error::FormatError;
 pub use header_id::document_id_in_header;
 pub use load_repair::{RepairedObject, SheetLoadRepair};
 pub use pcb_rows::{
@@ -205,9 +205,9 @@ pub use pcb_token::{
 };
 pub use sch_rows::{SchComponentRow, SchJunctionRow, SchLabelRow, SchWireRow};
 pub use sch_token::{
-    SNXSCH_FORMAT_BLANKET_POURS, SNXSCH_FORMAT_BUS_STYLE, SNXSCH_FORMAT_CURVES, SNXSCH_FORMAT_EXPLICIT_NO_FILL,
-    SNXSCH_FORMAT_NO_ERC_RULES, SNXSCH_FORMAT_PROJECT_BODIES, SNXSCH_FORMAT_REFINEMENT,
-    SNXSCH_FORMAT_V1, SNXSCH_VERSION, snxsch_token,
+    SNXSCH_FORMAT_BLANKET_POURS, SNXSCH_FORMAT_BUS_STYLE, SNXSCH_FORMAT_CURVES,
+    SNXSCH_FORMAT_EXPLICIT_NO_FILL, SNXSCH_FORMAT_NO_ERC_RULES, SNXSCH_FORMAT_PROJECT_BODIES,
+    SNXSCH_FORMAT_REFINEMENT, SNXSCH_FORMAT_V1, SNXSCH_VERSION, snxsch_token,
 };
 pub use text_size_repair::MAX_TEXT_SIZE_MM;
 pub use tsv::{parse_tsv_block, write_tsv_block};
@@ -230,163 +230,8 @@ use sch_rows::{
 };
 use tsv::{parse_optional_block, write_tsv_section};
 
-// The format version tokens are in `pcb_token` and `sch_token`.
-
-// ---------------------------------------------------------------------------
-// Error type
-// ---------------------------------------------------------------------------
-
-#[derive(Debug, Error)]
-pub enum FormatError {
-    #[error("toml serialisation failed: {0}")]
-    TomlSerialize(#[from] toml::ser::Error),
-    #[error("toml deserialisation failed: {0}")]
-    TomlDeserialize(#[from] toml::de::Error),
-    #[error("non-finite number (nan/inf) at `{path}`; fix the value to open this file")]
-    NonFiniteNumber { path: String },
-    #[error(transparent)]
-    Version(#[from] FormatVersionError),
-    #[error(
-        "footprints {first:?} and {second:?} share uuid {uuid}; pads are keyed by footprint \
-         uuid, so their pads cannot be told apart"
-    )]
-    DuplicateFootprintUuid {
-        uuid: String,
-        first: String,
-        second: String,
-    },
-    #[error("stackup lists {types} layer_types for {layers} layers")]
-    LayerTypesExceedLayers { layers: usize, types: usize },
-    #[error("stackup lists {ids} layer_ids for {layers} layers")]
-    LayerIdsLengthMismatch { layers: usize, ids: usize },
-    #[error("stackup layer_ids repeat id {id}; each layer needs a distinct id")]
-    DuplicateLayerId { id: u8 },
-    #[error(
-        "TSV block {block:?}: header has {expected} columns ({columns:?}), data row {row} has {got}"
-    )]
-    TsvCellCountMismatch {
-        block: String,
-        row: usize,
-        got: usize,
-        expected: usize,
-        columns: Vec<String>,
-    },
-    #[error(
-        "TSV block {block:?}: header has {got_count} columns, the first {} of them {got:?}, \
-         and lacks a known column of {expected:?}",
-        got.len()
-    )]
-    TsvHeaderMismatch {
-        block: String,
-        /// The first few header names, each cut to a short prefix, so a
-        /// hostile header cannot flood the Messages panel.
-        got: Vec<String>,
-        /// How many columns the header really has.
-        got_count: usize,
-        expected: Vec<String>,
-    },
-    #[error("TSV block {block:?}: header repeats column {column:?}")]
-    TsvDuplicateColumn {
-        block: String,
-        /// Cut to a short prefix; the name is untrusted.
-        column: String,
-    },
-    #[error(
-        "TSV block {block:?}: {count} foreign columns exceeds the limit of {max}; \
-         the first column over the limit is {first_over:?}...{} \
-         (refusing rather than drop columns)",
-        unknown_columns::objects_clause(objects, *more_objects)
-    )]
-    TsvTooManyForeignColumns {
-        block: String,
-        count: usize,
-        max: usize,
-        /// First characters of the first foreign column past the cap, so
-        /// the user can tell which rows to remove.
-        first_over: String,
-        /// Objects (uuid, plus designator/kind where the row has them)
-        /// carrying a column past the cap, bounded; empty on the read
-        /// side, where no object exists yet.
-        objects: Vec<String>,
-        /// Objects past the bounded list in `objects`.
-        more_objects: usize,
-    },
-    #[error(
-        "TSV block {block:?}: foreign column {column:?} has the name of a known column \
-         (refusing to write a header the loader would reject)"
-    )]
-    TsvForeignColumnShadowsKnown { block: String, column: String },
-    /// #2212: the sheet never got its project's bodies, so it cannot embed them.
-    #[error("the sheet's library symbol bodies were not read from its project; not saved")]
-    BodiesNotLoaded,
-    /// #2212: a refs-only save would leave out a body the project lacks.
-    #[error("the project lacks the library symbol body {body_ref}; the sheet was not saved")]
-    BodyNotInProject { body_ref: String },
-    #[error(
-        "TSV block {block:?}: foreign column name {prefix:?}... is {len} bytes, \
-         over the limit of {max} (refusing to load rather than truncate it)"
-    )]
-    TsvForeignColumnNameTooLong {
-        block: String,
-        /// First characters of the name, for identification only.
-        prefix: String,
-        len: usize,
-        max: usize,
-    },
-    #[error("block {block:?}: row {row} field {field:?} value {value:?} cannot be saved: {why}")]
-    UnwritableField {
-        block: String,
-        row: usize,
-        field: String,
-        value: String,
-        why: String,
-    },
-    #[error("TSV block {block:?}: row {row} field {field:?} parse error: {message}")]
-    TsvFieldParse {
-        block: String,
-        row: usize,
-        field: String,
-        message: String,
-    },
-    #[error(
-        "block {block:?}: row {row} field {field:?} holds a non-finite or out-of-range number; \
-         it cannot be saved"
-    )]
-    NonFiniteField {
-        block: String,
-        row: usize,
-        field: String,
-    },
-    #[error(
-        "block {block:?}: row {row} field {field:?} is {nm} nm, beyond the range the file \
-         can save; fix the value to open this file"
-    )]
-    CoordinateOutOfRange {
-        block: String,
-        row: usize,
-        field: String,
-        nm: i64,
-    },
-    /// A serde-written TOML table (manifest, stackup, zones, extras) holds
-    /// NaN or infinity. `path` starts with the table: `manifest.thickness`.
-    #[error("field {path:?} holds a non-finite number (NaN or infinity); it cannot be saved")]
-    NonFiniteTomlField { path: String },
-    #[error("TSV block {block:?}: TSV body is empty — at minimum a header row is required")]
-    TsvEmpty { block: String },
-    /// A table keyed by object uuid holds a key that is not one.
-    #[error("[{table}] key {key:?} is not a uuid; fix or remove the entry to open this file")]
-    KeyNotAUuid { table: &'static str, key: String },
-}
-
-impl From<crate::numeric::TomlFiniteError> for FormatError {
-    fn from(e: crate::numeric::TomlFiniteError) -> Self {
-        use crate::numeric::TomlFiniteError as E;
-        match e {
-            E::Toml(e) => Self::TomlDeserialize(e),
-            E::NonFinite { path } => Self::NonFiniteNumber { path },
-        }
-    }
-}
+// The format version tokens are in `pcb_token` and `sch_token`; the error
+// type is in `error`.
 
 // ---------------------------------------------------------------------------
 // SnxTable trait — manual row schemas (no derive macro for simplicity).
