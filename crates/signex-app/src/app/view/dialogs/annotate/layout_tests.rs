@@ -101,7 +101,7 @@ fn the_filter_field_shows_its_whole_placeholder() {
     .to_string()
     .replace(['\u{2068}', '\u{2069}'], "");
     let needed = natural::<()>(
-        signex_widgets::text(signex_widgets::raw(placeholder.as_str()))
+        signex_widgets::text(signex_i18n::UserText::new(placeholder.clone()))
             .size(TS.body)
             .boxed(),
         &placeholder,
