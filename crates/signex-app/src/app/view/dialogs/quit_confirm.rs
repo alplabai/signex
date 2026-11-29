@@ -242,7 +242,7 @@ impl Signex {
         QuitEntry {
             group: QuitGroupKey::Libraries,
             kind: Some(ids::PANELS_TAB_KIND_COMPONENT),
-            name: self.library.row_editor(address).map_or_else(
+            name: self.row_editor(address).map_or_else(
                 || address.row_id.to_string(),
                 |editor| editor.draft.row.internal_pn.as_str().to_string(),
             ),

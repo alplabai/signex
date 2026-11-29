@@ -169,7 +169,7 @@ fn mirror_sent_to_a_component_preview_arms_no_card_and_opens_no_editor() {
         RowId::from_uuid(row.row_id),
     );
     let preview = ComponentPreviewState::from_row(row);
-    app.library.open_row_editor(address.clone(), preview);
+    app.open_row_editor(address.clone(), preview);
 
     for msg in mirror_messages() {
         drop(app.update(Message::Library(LibraryMessage::EditorEvent {
@@ -182,5 +182,5 @@ fn mirror_sent_to_a_component_preview_arms_no_card_and_opens_no_editor() {
 
     assert!(app.library.mirror_cards.is_empty());
     assert!(app.document_state.footprint_editors.is_empty());
-    assert!(!app.library.row_drafts[&address].dirty);
+    assert!(!app.document_state.row_drafts[&address].dirty);
 }

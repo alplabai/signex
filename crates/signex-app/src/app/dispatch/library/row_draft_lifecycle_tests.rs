@@ -137,7 +137,7 @@ pub(super) fn open_from_browser(f: &mut Fixture, row: usize) -> EditorAddress {
     );
     let address = f.address(row);
     assert!(
-        f.app.library.row_drafts.contains_key(&address),
+        f.app.document_state.row_drafts.contains_key(&address),
         "draft open"
     );
     address
@@ -186,8 +186,7 @@ pub(super) fn type_param(f: &mut Fixture, address: &EditorAddress, text: &str) {
 }
 
 pub(super) fn typed(app: &Signex, address: &EditorAddress) -> Option<String> {
-    app.library
-        .row_editor(address)
+    app.row_editor(address)
         .and_then(|editor| editor.gui.params_edit_buf.get(PARAM).cloned())
 }
 
@@ -267,7 +266,7 @@ fn a_confirmed_reload_replaces_the_draft_with_the_stored_row_and_drops_undo() {
 
     edit(&mut f, &address, EditorMsg::ReloadConfirmed);
 
-    let editor = f.app.library.row_editor(&address).unwrap();
+    let editor = f.app.row_editor(&address).unwrap();
     assert!(!editor.gui.reload_confirming);
     assert_ne!(editor.draft.row.primary_mpn.mpn, EDITED_MPN);
     assert_eq!(seen(&mut f.app, &address), CLEAN);
@@ -282,7 +281,7 @@ fn a_cancelled_reload_keeps_the_edit() {
 
     edit(&mut f, &address, EditorMsg::ReloadCancelled);
 
-    let editor = f.app.library.row_editor(&address).unwrap();
+    let editor = f.app.row_editor(&address).unwrap();
     assert!(!editor.gui.reload_confirming);
     assert_eq!(editor.draft.row.primary_mpn.mpn, EDITED_MPN);
     assert_eq!(seen(&mut f.app, &address), EDITED);
@@ -346,7 +345,7 @@ fn an_outside_write_leaves_a_draft_with_typed_text_on_its_old_row() {
     let task = f.app.land_pending_refresh(&f.file);
     run_task(&mut f.app, task);
 
-    let editor = f.app.library.row_editor(&address).unwrap();
+    let editor = f.app.row_editor(&address).unwrap();
     assert_eq!(typed(&f.app, &address).as_deref(), Some(VALID));
     assert_ne!(
         editor.draft.row.internal_pn.as_str(),
@@ -433,7 +432,10 @@ fn reopening_a_parked_edited_draft_keeps_its_edit() {
     park_and_reopen(&mut f, &address);
 
     assert_eq!(
-        f.app.library.row_drafts[&address].row.primary_mpn.mpn,
+        f.app.document_state.row_drafts[&address]
+            .row
+            .primary_mpn
+            .mpn,
         EDITED_MPN
     );
     assert_eq!(seen(&mut f.app, &address), EDITED);
@@ -460,7 +462,7 @@ fn reopening_a_clean_parked_draft_reads_the_newer_stored_row() {
     edit(&mut f, &address, EditorMsg::CloseEditor);
     save_all(&mut f);
     assert!(
-        f.app.library.row_drafts.contains_key(&address),
+        f.app.document_state.row_drafts.contains_key(&address),
         "the saved draft stays parked, clean"
     );
     // Another writer moves the stored row on behind the parked draft.
@@ -473,7 +475,7 @@ fn reopening_a_clean_parked_draft_reads_the_newer_stored_row() {
 
     let reopened = open_from_browser(&mut f, 0);
 
-    let editor = f.app.library.row_editor(&reopened).unwrap();
+    let editor = f.app.row_editor(&reopened).unwrap();
     assert_eq!(editor.draft.row.description, "WRITTEN-ELSEWHERE");
     assert_eq!(editor.draft.row.primary_mpn.mpn, EDITED_MPN);
     assert_eq!(seen(&mut f.app, &reopened), CLEAN);
@@ -562,7 +564,7 @@ fn undoing_the_only_edit_makes_every_reader_clean_again() {
     run_task(&mut f.app, task);
 
     assert_eq!(
-        f.app.library.row_drafts[&address].row.state,
+        f.app.document_state.row_drafts[&address].row.state,
         stored_at(&f.file, TABLE, f.rows[0]).state
     );
     assert_eq!(

@@ -44,7 +44,7 @@ impl Signex {
         if let Some(editor) = self.dirty_editors_under(target, fold).first() {
             return Some(format!(
                 "Deleting the library would discard unsaved edits to {}. Save or close it first.",
-                self.library.editor_label(editor)
+                crate::library::state::editor_label(&self.document_state.row_drafts, editor)
             ));
         }
         let dirty = Self::library_folder_roots(target)
@@ -65,7 +65,9 @@ impl Signex {
         fold: CaseFold,
     ) -> Vec<crate::library::state::EditorAddress> {
         self.library
-            .dirty_editors_matching(|root| path_is_under(root, target, fold))
+            .dirty_editors_matching(&self.document_state.row_drafts, |root| {
+                path_is_under(root, target, fold)
+            })
     }
 
     /// Say in Messages which unsaved editors closing the finished delete of
@@ -79,7 +81,8 @@ impl Signex {
         deleted: bool,
     ) {
         for editor in self.dirty_editors_under(target, fold) {
-            let label = self.library.editor_label(&editor);
+            let label =
+                crate::library::state::editor_label(&self.document_state.row_drafts, &editor);
             let line = if deleted {
                 format!(
                     "Deleted library {}: unsaved edits to {label} were discarded with it.",

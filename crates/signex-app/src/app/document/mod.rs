@@ -1,7 +1,7 @@
 //! The `Document` trait: one question every open document answers.
 //!
 //! Kind state lives in different maps (engines, symbol and footprint
-//! editors, `library.row_drafts`, the dirty path set), so there is no boxing:
+//! editors, `row_drafts`, the dirty path set), so there is no boxing:
 //! a [`DocumentKey`] names the owner and [`Signex::document`] borrows
 //! it as a [`DocumentRef`]. Only the dirty query lives here so far.
 
@@ -85,9 +85,10 @@ pub(crate) enum DocumentRef<'a> {
         path: &'a Path,
         draft: &'a FootprintDocument,
     },
-    /// An open Component row: its draft, and the library state holding its
-    /// draft and view, which the unsaved-work gate reads (`row_editor.rs`).
+    /// An open Component row: its draft, and the core map and library state
+    /// the unsaved-work gate reads it through (`row_editor.rs`).
     Row {
+        docs: &'a DocumentState,
         library: &'a LibraryState,
         address: &'a EditorAddress,
         draft: &'a RowDraft,
@@ -113,8 +114,15 @@ impl Document for DocumentRef<'_> {
     fn has_unsaved_input(&self) -> bool {
         match self {
             Self::Row {
-                library, address, ..
-            } => library.row_has_unsaved_edits(address),
+                docs,
+                library,
+                address,
+                ..
+            } => crate::library::state::row_has_unsaved_edits(
+                &docs.row_drafts,
+                &library.editors,
+                address,
+            ),
             other => other.is_dirty(),
         }
     }
@@ -137,16 +145,12 @@ pub(crate) fn resolve_document<'a>(
     key: &'a DocumentKey,
 ) -> Option<DocumentRef<'a>> {
     match key {
-        DocumentKey::Row(address) => {
-            library
-                .row_drafts
-                .get(address)
-                .map(|draft| DocumentRef::Row {
-                    library,
-                    address,
-                    draft,
-                })
-        }
+        DocumentKey::Row(address) => docs.row_drafts.get(address).map(|draft| DocumentRef::Row {
+            docs,
+            library,
+            address,
+            draft,
+        }),
         DocumentKey::Schematic(path) => Some(DocumentRef::Schematic { docs, path }),
         DocumentKey::Pcb(path) => Some(DocumentRef::Pcb { docs, path }),
         DocumentKey::Project(id) => {

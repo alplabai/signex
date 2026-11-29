@@ -574,7 +574,7 @@ impl Signex {
             .map(Message::Library)
             .boxed(),
             ModalId::LibraryCloseConfirm => crate::library::close_prompt::view(
-                lib,
+                &self.document_state.row_drafts,
                 lib.close_library_confirm.as_ref()?,
                 tokens,
                 &self.ui_state.i18n,

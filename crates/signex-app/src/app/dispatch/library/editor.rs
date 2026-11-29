@@ -481,7 +481,12 @@ impl Signex {
         let fold = self.identity_fold_for(path);
         Task::batch([
             self.refresh_library_task(&root, RefreshFollowUp::Nothing),
-            crate::library::preview_refresh::preview_refresh_task(&mut self.library, path, fold),
+            crate::library::preview_refresh::preview_refresh_task(
+                &mut self.library,
+                &self.document_state.row_drafts,
+                path,
+                fold,
+            ),
         ])
     }
 
@@ -504,7 +509,8 @@ impl Signex {
             lib.reload_primitives(adapter);
         }
         let fold = self.identity_fold_for(path);
-        self.library.refresh_loaded_previews(path, fold);
+        self.library
+            .refresh_loaded_previews(&mut self.document_state.row_drafts, path, fold);
         // Rows bound to a symbol this save removed now read as missing.
         self.library.sweep_dangling_refs();
         self.library.drift.check_pending = true;

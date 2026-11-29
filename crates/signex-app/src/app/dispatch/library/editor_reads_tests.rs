@@ -97,8 +97,7 @@ fn fixture() -> Fixture {
         display: LibraryDisplaySettings::default(),
         provenance: Default::default(),
     });
-    app.library
-        .open_row_editor(address.clone(), ComponentPreviewState::from_row(copy));
+    app.open_row_editor(address.clone(), ComponentPreviewState::from_row(copy));
     Fixture {
         app,
         root,
@@ -113,7 +112,7 @@ impl Fixture {
     }
 
     fn preview(&self) -> RowEditor<'_> {
-        self.app.library.row_editor(&self.address).unwrap()
+        self.app.row_editor(&self.address).unwrap()
     }
 }
 
@@ -179,7 +178,7 @@ fn a_confirmed_reload_keeps_what_is_typed_after_the_confirm() {
 fn a_confirmed_reload_keeps_a_simulation_edit_typed_after_the_confirm() {
     let mut f = fixture();
     edit(&mut f, LifecycleState::Deprecated);
-    let preview = f.app.library.row_editor_mut(&f.address).expect("preview");
+    let preview = f.app.row_editor_mut(&f.address).expect("preview");
     preview.draft.sim = Some(signex_library::SimModel::empty(
         "Deck",
         signex_library::SimKind::Spice3,
@@ -255,7 +254,7 @@ fn undoing_an_edit_made_after_an_alternate_add_stays_dirty() {
     assert_eq!(f.preview().draft.row.alternate_symbols.len(), 1);
     edit(&mut f, LifecycleState::Deprecated);
 
-    let mut preview = f.app.library.row_editor_mut(&f.address).unwrap();
+    let mut preview = f.app.row_editor_mut(&f.address).unwrap();
     assert!(preview.step_history(true));
     assert_eq!(preview.draft.row.alternate_symbols.len(), 1);
     assert!(preview.draft.dirty, "the alternate is not on disk");
@@ -268,7 +267,6 @@ fn undoing_an_edit_made_after_an_alternate_add_stays_dirty() {
 fn a_failed_bind_write_leaves_the_row_dirty() {
     let mut f = fixture();
     f.app
-        .library
         .row_editor_mut(&f.address)
         .unwrap()
         .draft
@@ -335,10 +333,10 @@ fn an_alternate_pick_does_not_land_on_a_preview_closed_while_it_was_read() {
     );
     // The preview is closed and reopened, as the same address, before the
     // answer arrives: the answer belongs to the preview that was closed.
-    f.app.library.close_row_editor(&f.address);
+    f.app.close_row_editor(&f.address);
     f.app.library.alternate_generations.clear();
     let fresh = ComponentPreviewState::from_row(test_row());
-    f.app.library.open_row_editor(f.address.clone(), fresh);
+    f.app.open_row_editor(f.address.clone(), fresh);
     settle_task(&mut f.app, pick);
 
     assert!(f.preview().draft.row.alternate_symbols.is_empty());
@@ -403,7 +401,7 @@ fn a_bind_started_after_a_reload_was_asked_is_not_undone_by_it() {
         picked,
     );
     // The bind finishes before the read lands.
-    let preview = f.app.library.row_editor_mut(&f.address).expect("preview");
+    let preview = f.app.row_editor_mut(&f.address).expect("preview");
     preview.draft.binding_primitive = false;
     settle_task(&mut f.app, reload);
 
@@ -505,7 +503,6 @@ fn an_alternate_pick_planned_against_another_default_symbol_is_refused() {
     );
     // The row's default symbol changes under the read (a reload or a rebase).
     f.app
-        .library
         .row_editor_mut(&f.address)
         .expect("preview")
         .draft

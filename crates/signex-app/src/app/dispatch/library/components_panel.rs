@@ -491,7 +491,11 @@ impl Signex {
         };
         // Mount the library — same idempotent path the legacy
         // File ▸ Library ▸ Open Library… flow uses.
-        if let Err(e) = commands::open_library(&mut self.library, path.clone()) {
+        if let Err(e) = commands::open_library_with_drafts(
+            &mut self.library,
+            path.clone(),
+            &mut self.document_state.row_drafts,
+        ) {
             tracing::warn!(
                 target: "signex::library",
                 error = %e,

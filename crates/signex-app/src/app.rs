@@ -95,6 +95,7 @@ pub(crate) mod projector;
 pub(crate) mod rail_rename;
 pub use rail_rename::RailRenameMsg;
 pub(crate) mod rooms;
+mod row_editors;
 mod rules_tab;
 pub(crate) mod sch_tables;
 pub(crate) mod sheet_numbering;
@@ -256,7 +257,7 @@ impl Signex {
             self.expire_replay_pending();
         }
         // A row view exists exactly when its draft does (#2326 slice 4a).
-        self.library.reconcile_row_views();
+        self.reconcile_row_views();
         // Text typed into a note that is no longer selected (another pick, a
         // tab switch) goes to its own sheet as one edit.
         self.settle_owed_note_drafts();

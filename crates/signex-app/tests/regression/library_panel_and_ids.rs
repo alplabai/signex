@@ -303,7 +303,11 @@ fn two_sources(
 fn land(app: &mut Signex, path: &Path, project_paths: &[PathBuf]) -> Result<(), String> {
     let prepared = signex_app::library::mount::prepare_mount(path).expect("prepare");
     app.library
-        .mount_prepared_among(prepared, project_paths)
+        .mount_prepared_among_with_drafts(
+            prepared,
+            project_paths,
+            &mut app.document_state.row_drafts,
+        )
         .map_err(|e| e.to_string())
 }
 
@@ -383,13 +387,13 @@ fn a_replacement_closes_a_library_whose_open_row_is_clean() {
         two_sources(&tmp, Source::Project, Source::Installed);
     land(&mut app, &weak, &project_paths).expect("weak mounts first");
     let (address, editor) = open_clean_row(&app, &weak);
-    app.library.open_row_editor(address.clone(), editor);
+    app.open_row_editor(address.clone(), editor);
 
     assert!(land(&mut app, &strong, &project_paths).is_ok());
     assert!(app.library.library_at(&weak).is_none());
     assert!(app.library.library_at(&strong).is_some());
     assert!(
-        !app.library.row_drafts.contains_key(&address),
+        !app.document_state.row_drafts.contains_key(&address),
         "the clean row closed with its library"
     );
 }
@@ -408,12 +412,12 @@ fn a_replacement_never_drops_a_library_whose_row_holds_only_typed_text() {
         .gui
         .params_edit_buf
         .insert("tcr".into(), "1.2.3".into());
-    app.library.open_row_editor(address.clone(), editor);
+    app.open_row_editor(address.clone(), editor);
 
     assert!(land(&mut app, &strong, &project_paths).is_err());
     assert!(app.library.library_at(&weak).is_some());
     assert!(app.library.library_at(&strong).is_none());
-    assert!(!app.library.row_drafts[&address].dirty);
+    assert!(!app.document_state.row_drafts[&address].dirty);
     assert_eq!(
         app.library.editors[&address]
             .params_edit_buf
@@ -437,7 +441,7 @@ fn a_replacement_never_drops_a_library_with_unsaved_edits() {
     let row = app.library.library_at(&weak).unwrap().tables[&key.table][0].clone();
     let mut editor = signex_app::library::state::ComponentPreviewState::from_row(row);
     editor.draft.dirty = true;
-    app.library.open_row_editor(address, editor);
+    app.open_row_editor(address, editor);
 
     assert!(land(&mut app, &strong, &project_paths).is_err());
     assert!(app.library.library_at(&weak).is_some());
@@ -456,7 +460,7 @@ fn open_library_refuses_to_replace_a_library_with_a_dirty_row() {
     land(&mut app, &weak, &project_paths).expect("weak mounts first");
     let (address, mut editor) = open_clean_row(&app, &weak);
     editor.draft.dirty = true;
-    app.library.open_row_editor(address.clone(), editor);
+    app.open_row_editor(address.clone(), editor);
 
     settle(
         &mut app,
@@ -465,7 +469,10 @@ fn open_library_refuses_to_replace_a_library_with_a_dirty_row() {
 
     assert!(app.library.library_at(&weak).is_some());
     assert!(app.library.library_at(&strong).is_none());
-    assert!(app.library.row_drafts[&address].dirty, "the edit is kept");
+    assert!(
+        app.document_state.row_drafts[&address].dirty,
+        "the edit is kept"
+    );
 }
 
 /// #2326 slice 4a (R2c characterization): through Open Library, a global
@@ -477,7 +484,7 @@ fn open_library_replaces_a_library_whose_open_row_is_clean() {
         two_sources(&tmp, Source::Installed, Source::Global);
     land(&mut app, &weak, &project_paths).expect("weak mounts first");
     let (address, editor) = open_clean_row(&app, &weak);
-    app.library.open_row_editor(address.clone(), editor);
+    app.open_row_editor(address.clone(), editor);
 
     settle(
         &mut app,
@@ -487,7 +494,7 @@ fn open_library_replaces_a_library_whose_open_row_is_clean() {
     assert!(app.library.library_at(&weak).is_none());
     assert!(app.library.library_at(&strong).is_some());
     assert!(
-        !app.library.row_drafts.contains_key(&address),
+        !app.document_state.row_drafts.contains_key(&address),
         "the clean row closed with its library"
     );
 }

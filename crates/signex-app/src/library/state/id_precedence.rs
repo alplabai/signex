@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 
 use signex_library::LibraryError;
 
-use super::{ComponentsMountSource, LibraryState};
+use super::{ComponentsMountSource, LibraryState, RowDrafts};
 
 /// A library kept out of the mounted set because another one shares its
 /// `library_id`; shown in the Components panel until dismissed.
@@ -54,12 +54,15 @@ impl LibraryState {
     /// mounted. `Ok` when the id is free, or when the library mounted under
     /// it was closed because `root` outranks it; the caller then mounts
     /// `root`. `Err(Conflict)` when `root` must not mount. Either way a
-    /// clash leaves an [`IdClashNotice`].
+    /// clash leaves an [`IdClashNotice`]. `drafts` is the core map of open
+    /// rows: the other library is kept while any of its rows holds unsaved
+    /// work, and its rows close with it otherwise.
     pub(crate) fn resolve_id_clash(
         &mut self,
         root: &Path,
         library_id: uuid::Uuid,
         project_paths: &[PathBuf],
+        drafts: &mut RowDrafts,
     ) -> Result<(), LibraryError> {
         let Some(other) = self
             .open_libraries
@@ -88,7 +91,7 @@ impl LibraryState {
         if !outranks {
             return keep_other(self, "");
         }
-        if !self.dirty_editors_for_library(&other).is_empty() {
+        if !self.dirty_editors_for_library(drafts, &other).is_empty() {
             return keep_other(self, " and has unsaved edits");
         }
         // A close under a running write only defers; refuse `root` and leave
@@ -96,7 +99,7 @@ impl LibraryState {
         if self.writes.pending(&other) > 0 {
             return keep_other(self, " and is still being written");
         }
-        self.close_library(&other);
+        self.close_library_with_drafts(&other, drafts);
         self.push_id_clash_notice(IdClashNotice {
             kept: root.to_path_buf(),
             set_aside: other,

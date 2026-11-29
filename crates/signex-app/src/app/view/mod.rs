@@ -84,7 +84,7 @@ impl Signex {
                         table.clone(),
                         *row_id,
                     );
-                    if let Some(editor) = self.library.row_editor(&address) {
+                    if let Some(editor) = self.row_editor(&address) {
                         crate::library::editor::view(
                             editor,
                             &self.library,

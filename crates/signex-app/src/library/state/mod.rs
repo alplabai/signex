@@ -511,12 +511,9 @@ pub struct LibraryState {
     /// root path. The adapter for each entry is mounted on `set`
     /// under its `library_id`.
     pub open_libraries: Vec<OpenLibrary>,
-    /// The drafts of the open Component Preview rows, keyed by
-    /// `(library_path, table, row_id)` per the DBLib row identity. Which
-    /// rows are open is decided here; see `row_editor.rs`.
-    pub row_drafts: HashMap<EditorAddress, RowDraft>,
-    /// The view of each open row, one per draft under the same key
-    /// (`row_editor.rs`). Component Preview tabs are read-only for
+    /// The view of each open Component Preview row, one per draft in
+    /// `DocumentState::row_drafts` under the same `(library_path, table,
+    /// row_id)` key (`row_editor.rs`). Component Preview tabs are read-only for
     /// Symbol+Footprint; editing happens via standalone `.snxsym` /
     /// `.snxfpt` document tabs.
     pub editors: HashMap<EditorAddress, RowEditorView>,
@@ -1118,8 +1115,11 @@ pub use preview_history::{EditScope, RowHistory};
 pub use refresh::{LibrarySnapshot, RefreshFinish, RefreshStart};
 pub use relocate::rebase_path;
 pub use row_draft::RowDraft;
-pub(crate) use row_editor::row_editor_mut;
-pub use row_editor::{RowEditor, RowEditorMut};
+pub use row_editor::{RowDrafts, RowEditor, RowEditorMut};
+pub(crate) use row_editor::{
+    close_row_editor, close_rows_of_library, dirty_rows, open_row_editor, reconcile_views,
+    row_editor, row_editor_mut, row_has_unsaved_edits,
+};
 pub use stock_copy::STOCK_LIBRARY_ID;
 pub use symbol_choice::SymbolChoiceRequests;
 pub use uncommitted::{CommitNowReport, UncommittedState};

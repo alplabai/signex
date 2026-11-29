@@ -37,9 +37,12 @@ impl Signex {
         if as_project {
             project_paths.push(path.clone());
         }
-        if let Err(e) =
-            commands::open_library_among(&mut self.library, path.clone(), &project_paths)
-        {
+        if let Err(e) = commands::open_library_among_with_drafts(
+            &mut self.library,
+            path.clone(),
+            &project_paths,
+            &mut self.document_state.row_drafts,
+        ) {
             tracing::warn!(target: "signex::library", error = %e, path = %path.display(), "open_library failed");
             // Recoverable failures open their recovery dialog; anything
             // else must still reach the user, so raise the error card.
@@ -198,7 +201,11 @@ impl Signex {
                 let library_id = prepared.entry.library_id;
                 let newly_mounted = self.library.library_at(&prepared.entry.root).is_none();
                 let project_paths = self.open_project_library_paths();
-                if let Err(e) = self.library.mount_prepared_among(prepared, &project_paths) {
+                if let Err(e) = self.library.mount_prepared_among_with_drafts(
+                    prepared,
+                    &project_paths,
+                    &mut self.document_state.row_drafts,
+                ) {
                     report(self, &path, &e);
                     return self.readmit_stock_copies(&path);
                 }
@@ -255,7 +262,9 @@ impl Signex {
     /// Component Preview editor against it is dirty, so the user can Save
     /// All / Discard All / Cancel rather than lose the edits silently.
     pub(crate) fn handle_close_library(&mut self, path: std::path::PathBuf) -> Task<Message> {
-        let dirty = self.library.dirty_editors_for_library(&path);
+        let dirty = self
+            .library
+            .dirty_editors_for_library(&self.document_state.row_drafts, &path);
         if dirty.is_empty() && self.dirty_primitive_paths_of_library(&path).is_empty() {
             self.close_library_or_defer(&path);
         } else {
@@ -387,9 +396,10 @@ impl Signex {
                 // Discard only what the user was shown: an edit made since
                 // is not in the list, so the prompt is raised again with
                 // the live list and nothing is discarded.
-                let live_rows = self
-                    .library
-                    .dirty_editors_for_library(&confirm.library_path);
+                let live_rows = self.library.dirty_editors_for_library(
+                    &self.document_state.row_drafts,
+                    &confirm.library_path,
+                );
                 let live_paths = self.dirty_primitive_paths_of_library(&confirm.library_path);
                 if live_rows.iter().any(|r| !confirm.dirty_editors.contains(r))
                     || live_paths.iter().any(|p| !confirm.dirty_paths.contains(p))
@@ -406,7 +416,7 @@ impl Signex {
                 // writes must not find the discarded drafts dirty and ask
                 // again when it comes due.
                 let root = &confirm.library_path;
-                self.library
+                self.document_state
                     .row_drafts
                     .retain(|key, _| key.library_path != *root);
                 self.library

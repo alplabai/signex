@@ -18,7 +18,7 @@ pub struct ComponentEditorTab {
 // for the existing `engines` HashMap and dirty-paths machinery;
 // `ComponentEditor` carries its own `(library_path, table, row_id)`
 // payload that the dispatcher uses to look the editor state up out
-// of `LibraryState.row_drafts` and `editors`. The synthetic `TabInfo.path` for
+// of `DocumentState.row_drafts` and `LibraryState.editors`. The synthetic `TabInfo.path` for
 // ComponentEditor tabs is `<library_path>/<table>.tsv#<row_id>`
 // (table-fragment notation, see
 // `LibraryState::component_tab_path`) so undock / "is this tab
@@ -243,7 +243,7 @@ pub struct TabInfo {
     /// What kind of document this tab is hosting. Schematic / PCB
     /// tabs continue to use `path` for engine + dirty-paths bookkeeping;
     /// ComponentEditor tabs carry the `(library_path, table, row_id)`
-    /// triple that resolves into `LibraryState.row_drafts` and `editors`.
+    /// triple that resolves into `DocumentState.row_drafts` and `LibraryState.editors`.
     pub kind: TabKind,
 }
 

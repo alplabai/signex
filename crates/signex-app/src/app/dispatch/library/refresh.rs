@@ -86,7 +86,9 @@ impl Signex {
         readout: crate::library::preview_refresh::PreviewReadoutCell,
     ) {
         match readout.take() {
-            Some(Some(readout)) => self.library.apply_preview_readout(readout),
+            Some(Some(readout)) => self
+                .library
+                .apply_preview_readout(&mut self.document_state.row_drafts, readout),
             Some(None) => crate::diagnostics::log_warning(
                 "[library] re-reading previews after a primitive save did not finish; \
                  open previews may show the earlier copy",
@@ -115,14 +117,22 @@ impl Signex {
             None => return Task::none(),
         };
         let address = outcome.address().clone();
-        match self.library.apply_editor_reload(outcome) {
+        match self
+            .library
+            .apply_editor_reload(&mut self.document_state.row_drafts, outcome)
+        {
             ReloadApplied::Failed | ReloadApplied::Refused => {
                 self.sync_diagnostics_panel_ctx();
                 Task::none()
             }
             ReloadApplied::Replaced {
                 resolve_tab: Some(tab),
-            } => crate::library::preview_reads::tab_resolve_task(&mut self.library, &address, tab),
+            } => crate::library::preview_reads::tab_resolve_task(
+                &mut self.library,
+                &self.document_state.row_drafts,
+                &address,
+                tab,
+            ),
             ReloadApplied::Replaced { resolve_tab: None }
             | ReloadApplied::Rebased
             | ReloadApplied::Dropped => Task::none(),
@@ -137,7 +147,9 @@ impl Signex {
         >,
     ) {
         match readout.take() {
-            Some(Some(outcome)) => self.library.apply_tab_resolve(outcome),
+            Some(Some(outcome)) => self
+                .library
+                .apply_tab_resolve(&mut self.document_state.row_drafts, outcome),
             Some(None) => crate::diagnostics::log_warning(
                 "[library] looking up a component preview's primitives did not finish; \
                  switch tabs to try again",
