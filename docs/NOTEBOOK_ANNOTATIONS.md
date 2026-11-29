@@ -248,8 +248,9 @@ Signex Standard profile) hides or shows them on every sheet.
 - One badge per part, at its top-right corner, and one on each label of a
   net. A badge is a pole with a notched pennant that holds how many blocks
   name the part (or one of its pins) or the net. A block naming the part
-  twice (`#component("U1")` and `#pin("U1", "3")`) counts once. Power
-  ports carry none.
+  twice (`#component("U1")` and `#pin("U1", "3")`) counts once, and so do
+  blocks under one id in several files; of those, the one with the worst
+  status is the one the badge shows (#3021, #3082). Power ports carry none.
 - The colour is the worst status of those blocks: red for a failing
   measurement, else amber for an open issue, else green when there are
   measurements and every one passes, else blue (notes and calculations
