@@ -13,7 +13,9 @@ use signex_widgets::{button, text, theme_ext};
 use crate::panels::components_panel::details::symbol_canvas::SheetGrid;
 
 use super::super::messages::{EditorMsg, LibraryMessage};
-use super::super::state::{ComponentPreviewState, EditorAddress, LibraryState};
+#[cfg(test)]
+use super::super::state::ComponentPreviewState;
+use super::super::state::{EditorAddress, LibraryState, RowEditor};
 use super::kit::{self, SP, TS};
 use super::preview::{PinLine, editor_event, pin_lines, pin_map_counts};
 use crate::styles::PillTone;
@@ -53,7 +55,7 @@ fn file_name(path: Option<std::path::PathBuf>) -> String {
     reason = "the editor views take the language handle beside their existing seven inputs (#2225)"
 )]
 pub(crate) fn view<'a>(
-    state: &'a ComponentPreviewState,
+    state: RowEditor<'a>,
     library_state: &'a LibraryState,
     tokens: &'a ThemeTokens,
     canvas_colors: &CanvasColors,
@@ -127,7 +129,7 @@ fn mono_caption<'a>(caption: Localized, tokens: &ThemeTokens) -> Element<'a, Lib
 }
 
 fn symbol_column<'a>(
-    state: &'a ComponentPreviewState,
+    state: RowEditor<'a>,
     library_state: &LibraryState,
     tokens: &'a ThemeTokens,
     i18n: &I18n,
@@ -209,7 +211,7 @@ fn symbol_column<'a>(
 }
 
 fn footprint_column<'a>(
-    state: &'a ComponentPreviewState,
+    state: RowEditor<'a>,
     library_state: &LibraryState,
     tokens: &'a ThemeTokens,
     i18n: &I18n,
@@ -301,7 +303,7 @@ fn empty_tile_text<'a>(
 }
 
 fn where_used_line<'a>(
-    state: &'a ComponentPreviewState,
+    state: RowEditor<'a>,
     library_state: &'a LibraryState,
     tokens: &ThemeTokens,
     i18n: &I18n,
@@ -322,7 +324,7 @@ fn where_used_line<'a>(
 /// The PIN TO PAD column: caption with the matched pill, the boxed table
 /// (scrolling inside the column) and the override hint.
 fn pin_to_pad_column<'a>(
-    state: &'a ComponentPreviewState,
+    state: RowEditor<'a>,
     tokens: &'a ThemeTokens,
     i18n: &I18n,
     address: &EditorAddress,
@@ -468,7 +470,7 @@ fn pin_widths() -> [Length; 5] {
     reason = "one table row over the editor, the pin line and the theme"
 )]
 fn pin_row<'a>(
-    state: &'a ComponentPreviewState,
+    state: RowEditor<'a>,
     line: &PinLine,
     direction: Option<signex_i18n::MessageId>,
     index: usize,
@@ -526,7 +528,7 @@ fn pin_row<'a>(
 
 /// How the pin found its pad: ok (a pad of its number), override, or no pad.
 fn match_pill<'a>(
-    state: &ComponentPreviewState,
+    state: RowEditor<'_>,
     line: &PinLine,
     tokens: &ThemeTokens,
     i18n: &I18n,
@@ -610,7 +612,7 @@ mod tests {
         let canvas = signex_types::theme::canvas_colors(signex_types::theme::ThemeId::GraphiteDark);
         crate::layout_probe::lay_out_texts(
             view(
-                state,
+                state.editor(),
                 &library,
                 &tokens,
                 &canvas,

@@ -14,14 +14,14 @@ use signex_widgets::{raw, text, text_input};
 
 use super::super::messages::{EditorMsg, LibraryMessage};
 use super::super::prefix_picker::prefix_picker;
-use super::super::state::{ComponentPreviewState, EditorAddress};
+use super::super::state::{EditorAddress, RowEditor};
 
 const TS: crate::styles::TypeScale = crate::styles::TypeScale::DEFAULT;
 const SP: crate::styles::Spacing = crate::styles::Spacing::DEFAULT;
 
 /// The unit token the row edits in: the slot's, else the stored value's.
 fn row_unit(
-    state: &ComponentPreviewState,
+    state: RowEditor<'_>,
     name: &str,
     unit: Option<String>,
     slot: Option<&ParamSlot>,
@@ -39,7 +39,7 @@ fn row_unit(
 /// What the number field shows: the pending buffer, else the stored
 /// value's number in the prefix the picker shows.
 fn field_text(
-    state: &ComponentPreviewState,
+    state: RowEditor<'_>,
     name: &str,
     typed_unit: bool,
     slot_unit: Option<&Unit>,
@@ -63,7 +63,7 @@ fn field_text(
 }
 
 pub(super) fn view<'a>(
-    state: &'a ComponentPreviewState,
+    state: RowEditor<'a>,
     name: &str,
     unit: Option<String>,
     slot: Option<&ParamSlot>,

@@ -277,38 +277,19 @@ impl ComponentPreviewState {
         }
     }
 
-    /// The prefix the picker beside a measurement's number shows: the one
-    /// picked, else the one the stored value displays with, else none.
+    /// [`RowEditor::measurement_prefix`] on a row held whole.
     pub fn measurement_prefix(&self, name: &str) -> signex_types::quantity::SiPrefix {
-        self.gui
-            .params_prefix
-            .get(name)
-            .copied()
-            .or_else(|| {
-                self.draft
-                    .row
-                    .parameters
-                    .get(name)
-                    .and_then(|v| v.measurement_parts())
-                    .map(|p| p.prefix)
-            })
-            .unwrap_or(signex_types::quantity::SiPrefix::One)
+        self.editor().measurement_prefix(name)
     }
 
-    /// The first parameter (by name) whose pending edit does not parse, with
-    /// why. Save stays disabled while there is one.
+    /// [`RowEditor::first_unparsed_field`] on a row held whole.
     pub fn first_unparsed_field(&self) -> Option<(&str, &str)> {
-        self.gui
-            .params_error
-            .iter()
-            .min_by(|a, b| a.0.cmp(b.0))
-            .map(|(name, why)| (name.as_str(), why.as_str()))
+        self.editor().first_unparsed_field()
     }
 
-    /// Unsaved work: the dirty flag, or a half-typed numeric value still in
-    /// an edit buffer (those do not set `dirty` until they parse).
+    /// [`RowEditor::has_unsaved_edits`] on a row held whole.
     pub fn has_unsaved_edits(&self) -> bool {
-        self.draft.dirty || !self.gui.params_edit_buf.is_empty()
+        self.editor().has_unsaved_edits()
     }
 }
 

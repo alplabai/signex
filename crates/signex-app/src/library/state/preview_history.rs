@@ -10,7 +10,7 @@ use signex_history::History;
 use signex_library::ComponentRow;
 
 use super::preview::PinMapInlineState;
-use super::{ComponentPreviewState, RowDraft};
+use super::{ComponentPreviewState, RowDraft, RowEditor, RowEditorMut};
 
 /// Depth cap of the undo and redo stacks.
 const HISTORY_DEPTH: usize = signex_history::DEFAULT_UNDO_DEPTH;
@@ -179,17 +179,7 @@ impl RowDraft {
     }
 }
 
-impl ComponentPreviewState {
-    fn clear_edit_buffers(&mut self) {
-        let gui = &mut self.gui;
-        gui.params_edit_buf.clear();
-        gui.params_prefix.clear();
-        gui.params_slot.clear();
-        gui.params_error.clear();
-        gui.params_note.clear();
-        gui.pin_map_state = PinMapInlineState::default();
-    }
-
+impl RowEditor<'_> {
     /// Whether Undo has something to do: an edit, or half-typed text to drop.
     pub fn can_undo_step(&self) -> bool {
         self.draft.history.can_undo() || !self.gui.params_edit_buf.is_empty()
@@ -198,6 +188,18 @@ impl ComponentPreviewState {
     /// Whether Redo has something to do: never with half-typed text.
     pub fn can_redo_step(&self) -> bool {
         self.draft.history.can_redo() && self.gui.params_edit_buf.is_empty()
+    }
+}
+
+impl RowEditorMut<'_> {
+    fn clear_edit_buffers(&mut self) {
+        let gui = &mut *self.gui;
+        gui.params_edit_buf.clear();
+        gui.params_prefix.clear();
+        gui.params_slot.clear();
+        gui.params_error.clear();
+        gui.params_note.clear();
+        gui.pin_map_state = PinMapInlineState::default();
     }
 
     /// Undo or redo one edit. `false` when there is nothing to step to.
@@ -214,7 +216,7 @@ impl ComponentPreviewState {
             self.draft.note_edit();
             return true;
         }
-        let draft = &mut self.draft;
+        let draft = &mut *self.draft;
         let Some(mut target) = draft.history.step(draft.row.clone(), undo) else {
             return false;
         };
@@ -225,6 +227,23 @@ impl ComponentPreviewState {
         self.draft.note_edit();
         self.draft.sync_dirty();
         true
+    }
+}
+
+impl ComponentPreviewState {
+    /// [`RowEditor::can_undo_step`] on a row held whole.
+    pub fn can_undo_step(&self) -> bool {
+        self.editor().can_undo_step()
+    }
+
+    /// [`RowEditor::can_redo_step`] on a row held whole.
+    pub fn can_redo_step(&self) -> bool {
+        self.editor().can_redo_step()
+    }
+
+    /// [`RowEditorMut::step_history`] on a row held whole.
+    pub fn step_history(&mut self, undo: bool) -> bool {
+        self.editor_mut().step_history(undo)
     }
 }
 
@@ -243,7 +262,7 @@ mod tests {
     }
 
     fn set_state(state: &mut ComponentPreviewState, lifecycle: LifecycleState) {
-        apply_inline_edit(state, EditorMsg::SetLifecycle(lifecycle));
+        apply_inline_edit(&mut state.editor_mut(), EditorMsg::SetLifecycle(lifecycle));
     }
 
     #[test]
@@ -368,7 +387,10 @@ mod tests {
             .push(AlternateSymbol::new(alt, "", "IEC"));
         row.alternate_symbols[0].symbol_version = "0.0.1".into();
         let mut state = ComponentPreviewState::from_row(row.clone());
-        apply_inline_edit(&mut state, EditorMsg::AlternateSymbolRemoved { idx: 0 });
+        apply_inline_edit(
+            &mut state.editor_mut(),
+            EditorMsg::AlternateSymbolRemoved { idx: 0 },
+        );
         let mut stored = row;
         stored.alternate_symbols[0].symbol_version = "0.0.2".into();
         stored.server_revision = Some(9);

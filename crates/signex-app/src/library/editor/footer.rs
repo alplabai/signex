@@ -13,7 +13,9 @@ use signex_widgets::{button, text, theme_ext, tooltip};
 
 use super::kit::{self, SP, TS};
 use crate::library::messages::{EditorMsg, LibraryMessage};
-use crate::library::state::{ComponentPreviewState, EditorAddress};
+#[cfg(test)]
+use crate::library::state::ComponentPreviewState;
+use crate::library::state::{EditorAddress, RowEditor};
 
 /// What each footer action does now: `None` leaves the button disabled.
 #[derive(Debug, Clone)]
@@ -36,7 +38,7 @@ fn event(address: &EditorAddress, msg: EditorMsg) -> LibraryMessage {
 /// The footer's actions for an editable row. Save and Save & Close wait
 /// until every field parses; Reload saved version needs something to drop
 /// (unsaved edits, or a save refused because the stored row moved on).
-pub(super) fn actions(state: &ComponentPreviewState, address: &EditorAddress) -> FooterActions {
+pub(super) fn actions(state: RowEditor<'_>, address: &EditorAddress) -> FooterActions {
     let parses = state.first_unparsed_field().is_none();
     let reloadable = state.has_unsaved_edits() || state.draft.stale_base;
     FooterActions {
@@ -48,7 +50,7 @@ pub(super) fn actions(state: &ComponentPreviewState, address: &EditorAddress) ->
 }
 
 pub(super) fn view<'a>(
-    state: &'a ComponentPreviewState,
+    state: RowEditor<'a>,
     tokens: &'a signex_types::theme::ThemeTokens,
     i18n: &I18n,
     address: &EditorAddress,
@@ -101,7 +103,7 @@ fn read_only_line<'a>(
 }
 
 fn editable_line<'a>(
-    state: &'a ComponentPreviewState,
+    state: RowEditor<'a>,
     tokens: &'a signex_types::theme::ThemeTokens,
     i18n: &I18n,
     address: &EditorAddress,
@@ -250,7 +252,7 @@ mod tests {
     #[test]
     fn save_is_disabled_while_a_field_does_not_parse() {
         let (mut state, address) = editor();
-        let acts = actions(&state, &address);
+        let acts = actions(state.editor(), &address);
         assert!(is_editor_msg(&acts.save, |m| matches!(
             m,
             EditorMsg::SaveDraft
@@ -263,7 +265,7 @@ mod tests {
             .gui
             .params_error
             .insert("value".into(), "not a number".into());
-        let acts = actions(&state, &address);
+        let acts = actions(state.editor(), &address);
         assert!(acts.save.is_none());
         assert!(acts.save_and_close.is_none());
         assert_eq!(
@@ -271,7 +273,7 @@ mod tests {
             Some(("value", "not a number"))
         );
         state.gui.params_error.clear();
-        assert!(actions(&state, &address).save.is_some());
+        assert!(actions(state.editor(), &address).save.is_some());
     }
 
     /// The footer's Reload saved version is the old header Discard: it
@@ -280,14 +282,15 @@ mod tests {
     #[test]
     fn reload_saved_version_is_the_old_discard() {
         let (mut state, address) = editor();
-        assert!(actions(&state, &address).reload.is_none());
+        assert!(actions(state.editor(), &address).reload.is_none());
         state.draft.dirty = true;
-        assert!(is_editor_msg(&actions(&state, &address).reload, |m| {
-            matches!(m, EditorMsg::ReloadRequested)
-        }));
+        assert!(is_editor_msg(
+            &actions(state.editor(), &address).reload,
+            |m| { matches!(m, EditorMsg::ReloadRequested) }
+        ));
         state.draft.dirty = false;
         state.draft.stale_base = true;
-        assert!(actions(&state, &address).reload.is_some());
+        assert!(actions(state.editor(), &address).reload.is_some());
     }
 
     /// A read-only library's Copy to Library… is drawn but sends nothing:
@@ -299,7 +302,7 @@ mod tests {
         let i18n = I18n::en_us();
         let label = t!(i18n, ids::EDITORS_COMPONENT_COPY_TO_LIBRARY).to_string();
         let clicked = crate::layout_probe::messages_on_click(
-            view(&state, &tokens, &i18n, &address, true),
+            view(state.editor(), &tokens, &i18n, &address, true),
             iced::Size::new(900.0, 80.0),
             &label,
         );
@@ -319,7 +322,7 @@ mod tests {
         let i18n = I18n::en_us();
         let width = super::super::MIN_EDITOR_W;
         let texts = crate::layout_probe::lay_out_texts(
-            view(&state, &tokens, &i18n, &address, false),
+            view(state.editor(), &tokens, &i18n, &address, false),
             iced::Size::new(width, 80.0),
         );
         for id in [ids::EDITORS_COMPONENT_CANCEL, ids::EDITORS_COMPONENT_SAVE] {
@@ -337,8 +340,9 @@ mod tests {
     #[test]
     fn cancel_closes_through_the_editor_close_path() {
         let (state, address) = editor();
-        assert!(is_editor_msg(&actions(&state, &address).cancel, |m| {
-            matches!(m, EditorMsg::CloseEditor)
-        }));
+        assert!(is_editor_msg(
+            &actions(state.editor(), &address).cancel,
+            |m| { matches!(m, EditorMsg::CloseEditor) }
+        ));
     }
 }

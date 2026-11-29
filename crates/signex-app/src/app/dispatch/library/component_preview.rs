@@ -190,7 +190,7 @@ impl Signex {
             return Task::none();
         };
         state.draft.home_library_id = home;
-        apply_inline_edit(state, msg);
+        apply_inline_edit(&mut state.editor_mut(), msg);
         Task::none()
     }
 
@@ -211,13 +211,12 @@ impl Signex {
     /// The header's parse pill (mockup row 128): switch to the Parameters tab, where
     /// every field that can fail to parse lives, and focus the first one.
     fn show_first_unparsed_field(&mut self, address: &EditorAddress) -> Task<Message> {
-        let Some(name) = self
-            .library
-            .editors
-            .get(address)
-            .and_then(|state| state.first_unparsed_field())
-            .map(|(name, _)| name.to_string())
-        else {
+        let Some(name) = self.library.editors.get(address).and_then(|state| {
+            state
+                .editor()
+                .first_unparsed_field()
+                .map(|(name, _)| name.to_string())
+        }) else {
             return Task::none();
         };
         let shown = self.handle_select_preview_tab(address, PreviewTab::Parameters);
@@ -418,7 +417,7 @@ impl Signex {
         use anyhow::Context as _;
         if state.draft.saving_row.is_none() {
             // A typed number still in its edit buffer is part of the row.
-            crate::library::component_preview::updates::flush_edit_buffers(state)
+            crate::library::component_preview::updates::flush_edit_buffers(&mut state.editor_mut())
                 .map_err(anyhow::Error::msg)?;
         }
         let mut row = state
