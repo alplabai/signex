@@ -430,7 +430,11 @@ fn dragging_a_grid_card_reorders_the_priority_as_one_undo_step() {
 
     panel(&mut app, PcbBoardMsg::GridDragStarted(first));
     assert_eq!(app.ui_state.pcb_board_panel.grid_drag, Some(first));
-    panel(&mut app, PcbBoardMsg::GridDragEnded);
+    // The release arrives as the window's `UiMsg::DragEnd`, as no view
+    // sends a grid-specific one.
+    let _ = app.update(Message::Ui(crate::app::UiMsg::DragEnd(
+        iced::window::Id::unique(),
+    )));
     assert_eq!(app.ui_state.pcb_board_panel.grid_drag, None);
     assert_eq!(
         order(&app),

@@ -105,7 +105,6 @@ impl Signex {
                     view.grid_hover = None;
                 }
             }
-            PcbBoardMsg::GridDragEnded => self.end_pcb_grid_drag(),
             PcbBoardMsg::GridDropped { from, to } => {
                 self.end_pcb_grid_drag();
                 self.drop_pcb_grid(*from, *to);

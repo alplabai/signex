@@ -211,8 +211,6 @@ pub enum PcbBoardMsg {
     /// The pointer entered or left a grid card.
     GridRowEntered(Uuid),
     GridRowLeft(Uuid),
-    /// The button was released anywhere: the drag ends, nothing moves.
-    GridDragEnded,
     /// The drag was released over grid `to`: grid `from` takes its place in
     /// the priority order, one undo step.
     GridDropped {
@@ -297,8 +295,7 @@ impl PcbBoardMsg {
             | Self::GridOriginToggled(_)
             | Self::GridDragStarted(_)
             | Self::GridRowEntered(_)
-            | Self::GridRowLeft(_)
-            | Self::GridDragEnded => false,
+            | Self::GridRowLeft(_) => false,
         }
     }
 }
