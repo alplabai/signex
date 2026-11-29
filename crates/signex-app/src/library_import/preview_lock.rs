@@ -7,7 +7,8 @@
 //! (`flock` on Unix, `LockFileEx` on Windows, through std) until the
 //! preview is discarded, moved into place or dropped; the system releases
 //! the lock when the process ends, a crash included. A sweep that can take
-//! the lock knows the owner is gone; one that cannot leaves the preview.
+//! the lock knows the owner is gone; one that finds it held, or cannot open
+//! the file, leaves the preview ([`owner_of`], #3246).
 
 use std::fs::{File, OpenOptions, TryLockError};
 use std::io::{self, ErrorKind};
@@ -24,7 +25,8 @@ pub fn lock_path_for(staging: &Path) -> PathBuf {
     PathBuf::from(name)
 }
 
-/// A locked lock file: removed, then closed (which releases the lock),
+/// A lock file held open, locked unless a sweep found it unlockable
+/// ([`Owner::Untold`]): removed, then closed (which releases any lock),
 /// when dropped.
 #[derive(Debug)]
 pub(super) struct HeldLock {
@@ -112,25 +114,28 @@ pub(super) enum Owner {
     /// The owner is gone; the sweep now holds the lock, and dropping it
     /// removes the lock file.
     Gone(HeldLock),
-    /// A running process holds the lock, or the lock file cannot be read
-    /// as one: the preview stays.
+    /// The lock file opened for writing, but the lock failed for another
+    /// reason than a holder (#3246: a file system without the lock). No
+    /// owner can hold it there either, so the age alone decides, and
+    /// dropping it removes the lock file with the folder.
+    Untold(HeldLock),
+    /// The lock file is readable but sits on a read-only file system
+    /// (#3246): nothing there can be removed, so the sweep leaves the
+    /// preview without trying and without calling it in use.
+    ReadOnly,
+    /// A running process holds the lock, or the lock file cannot be opened
+    /// or read as one (Caner, 2026-11-29): the preview stays.
     Alive,
 }
 
 /// The owner of the staging folder `staging`, by its lock file. The file
-/// is opened without following a link and must be a plain file.
+/// is opened for reading and writing (a Linux NFS client takes the lock
+/// through `fcntl`, which refuses a read-only descriptor, #3246), without
+/// following a link, and must be a plain file.
 pub(super) fn owner_of(staging: &Path) -> Owner {
     let path = lock_path_for(staging);
-    let mut options = OpenOptions::new();
-    options.read(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt as _;
-        options.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
-    }
-    let file = match options.open(&path) {
-        Err(e) if e.kind() == ErrorKind::NotFound => return Owner::Unknown,
-        Err(_) => return Owner::Alive,
+    let file = match open_lock(&path, true) {
+        Err(e) => return owner_after_open_error(&e, || open_lock(&path, false).is_ok()),
         Ok(file) => file,
     };
     let plain = std::fs::symlink_metadata(&path)
@@ -138,8 +143,53 @@ pub(super) fn owner_of(staging: &Path) -> Owner {
     if !plain || !file.metadata().is_ok_and(|meta| meta.is_file()) {
         return Owner::Alive;
     }
-    match file.try_lock() {
+    let locked = file.try_lock();
+    owner_after_try_lock(locked, path, file)
+}
+
+/// Open the lock file `path` for reading, and for writing when `write`,
+/// never following a link and never waiting on it.
+fn open_lock(path: &Path, write: bool) -> io::Result<File> {
+    let mut options = OpenOptions::new();
+    options.read(true).write(write);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt as _;
+        options.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
+    }
+    options.open(path)
+}
+
+/// The owner when the read and write open of its lock file failed with
+/// `error`. No file is unknown; a read-only file system whose lock file is
+/// still `readable` is [`Owner::ReadOnly`]; any other failure, a file this
+/// account cannot open included, keeps the preview as alive.
+pub(super) fn owner_after_open_error(error: &io::Error, readable: impl FnOnce() -> bool) -> Owner {
+    match error.kind() {
+        ErrorKind::NotFound => Owner::Unknown,
+        ErrorKind::ReadOnlyFilesystem if readable() => Owner::ReadOnly,
+        _ => Owner::Alive,
+    }
+}
+
+/// The owner once the lock file `path` is open as `file` and the lock was
+/// tried: only a holder ([`TryLockError::WouldBlock`]) keeps it alive.
+/// The lock file is removed later only through a returned [`HeldLock`],
+/// never on the alive path.
+pub(super) fn owner_after_try_lock(
+    locked: Result<(), TryLockError>,
+    path: PathBuf,
+    file: File,
+) -> Owner {
+    match locked {
         Ok(()) => Owner::Gone(HeldLock { path, file }),
-        Err(_) => Owner::Alive,
+        Err(TryLockError::WouldBlock) => Owner::Alive,
+        Err(TryLockError::Error(e)) => {
+            log::info!(
+                "library import: the preview lock {} cannot be taken ({e}); its age decides",
+                path.display()
+            );
+            Owner::Untold(HeldLock { path, file })
+        }
     }
 }
