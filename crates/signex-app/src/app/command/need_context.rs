@@ -18,6 +18,12 @@
 //! unsaved work. A board sketch is board work, so the facts stay core;
 //! `a_board_sketch_session_is_the_known_interaction_read_of_the_core_facts`
 //! pins the dirty-board read, so moving the session turns it red.
+//!
+//! Second known exception (#3222, Caner 2026-11-29): `has_dirty_documents`
+//! counts a title-block field, sheet variable or note text typed without
+//! Enter, whose drafts live in the document view, so Save All commits them;
+//! `a_typed_sheet_draft_is_the_known_document_view_read_of_unsaved_work`
+//! pins it until those drafts move to document state.
 
 use super::CommandContext;
 use signex_commands::PcbTargets;
