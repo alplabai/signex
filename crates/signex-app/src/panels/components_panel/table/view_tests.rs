@@ -148,6 +148,9 @@ fn a_part_row_publishes_press_right_click_and_double_click_place() {
                 LibraryMessage::ComponentsPanelRowEntered(_)
                     | LibraryMessage::ComponentsPanelRowExited(_)
                     | LibraryMessage::ComponentsTable(M::Scrolled { .. })
+                    // The table's pointer-over flag (keyboard focus, #3199).
+                    | LibraryMessage::ComponentsTable(M::PointerEntered)
+                    | LibraryMessage::ComponentsTable(M::PointerLeft)
             )
         });
         published

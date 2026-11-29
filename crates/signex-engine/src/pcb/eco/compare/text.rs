@@ -51,6 +51,17 @@ impl CompareReport {
                     "    Update schematic blocked: {}",
                     back_block_text(why)
                 );
+            } else if let Some(why @ super::Unavailable::AssignFootprints) =
+                row.unavailable(Direction::UpdateSchematic)
+            {
+                // #2653: a footprint row keeps its blocked line (the CLI
+                // keeps the reason, #3240); the reason now names Assign
+                // Footprints and the assign_footprint command.
+                let _ = writeln!(
+                    out,
+                    "    Update schematic blocked: {}",
+                    super::answer::unavailable_text(&why)
+                );
             }
         }
         if !self.eco_notes().is_empty() || !self.back_notes().is_empty() {

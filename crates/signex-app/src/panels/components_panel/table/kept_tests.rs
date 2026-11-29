@@ -185,6 +185,9 @@ fn row_press(button: iced::mouse::Button, label: &str) -> Vec<LibraryMessage> {
             LibraryMessage::ComponentsPanelRowEntered(_)
                 | LibraryMessage::ComponentsPanelRowExited(_)
                 | LibraryMessage::ComponentsTable(M::Scrolled { .. })
+                // The table's pointer-over flag (keyboard focus, #3199).
+                | LibraryMessage::ComponentsTable(M::PointerEntered)
+                | LibraryMessage::ComponentsTable(M::PointerLeft)
         )
     });
     published

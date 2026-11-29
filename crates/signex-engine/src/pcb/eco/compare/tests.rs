@@ -721,8 +721,10 @@ fn the_report_text_lists_each_kind_and_choice() {
     );
     assert!(
         text.contains(
-            "Update schematic blocked: taking a footprint from the board is not built yet"
-        )
+            "Update schematic blocked: the schematic takes the board's footprint in Assign \
+             Footprints (the assign_footprint command sets it headless)"
+        ),
+        "{text}"
     );
     assert_eq!(text, report.report_text(), "the same bytes every time");
 }

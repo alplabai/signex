@@ -67,7 +67,12 @@ impl ComponentsTable {
                 });
             }
             ComponentsTableMsg::HeaderDragEntered(target) => {
-                if let Some(TableDrag::Column { over, .. }) = self.drag.as_mut() {
+                if let Some(TableDrag::Column { column, over, left }) = self.drag.as_mut() {
+                    // Entering another header means the pressed one was
+                    // left, even if its exit event came late or not at all.
+                    if &target != column {
+                        *left = true;
+                    }
                     *over = Some(target);
                 }
             }

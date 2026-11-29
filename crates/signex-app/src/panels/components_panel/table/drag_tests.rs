@@ -19,9 +19,12 @@ fn p(name: &str) -> ColumnKey {
     ColumnKey::param(name)
 }
 
+/// A press on `from`, then (with `onto`) the pointer leaving it and entering
+/// `onto`, as the mouse areas report a real drag, then the release.
 fn drag_header(state: &mut LibraryState, from: ColumnKey, onto: Option<ColumnKey>) -> TableEffects {
     apply(state, M::HeaderDragStarted(from));
     if let Some(onto) = onto {
+        apply(state, M::HeaderDragLeft);
         apply(state, M::HeaderDragEntered(onto));
     }
     apply(state, M::DragEnded)
