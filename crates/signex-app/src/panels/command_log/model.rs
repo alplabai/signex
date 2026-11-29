@@ -67,9 +67,20 @@ pub enum LogSource {
         client: Option<String>,
         pid: Option<u32>,
     },
+    /// An installed extension's own command (`ext.<name>.<command>`),
+    /// whatever surface ran it (#2692).
+    Extension { name: String },
 }
 
 impl LogSource {
+    /// The source of `command` when it is an extension's own command: the
+    /// extension it belongs to. `None` for a built-in id.
+    pub fn of_extension_command(command: &str) -> Option<Self> {
+        let id = signex_commands::AppCommandId::new(command).ok()?;
+        let name = id.extension_name()?.to_string();
+        Some(Self::Extension { name })
+    }
+
     /// The source of an agent request from `client` (process `pid`): the CLI
     /// names itself `signex-cli`, every other client is an agent.
     pub fn of_agent(client: Option<String>, pid: Option<u32>) -> Self {
@@ -84,26 +95,34 @@ impl LogSource {
             Self::Gui { .. } => SourceKind::Gui,
             Self::Cli { .. } => SourceKind::Cli,
             Self::Agent { .. } => SourceKind::Agent,
+            Self::Extension { .. } => SourceKind::Extension,
         }
     }
 }
 
-/// The three source filters.
+/// The source filters.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum SourceKind {
     Gui,
     Cli,
     Agent,
+    Extension,
 }
 
 impl SourceKind {
-    pub const ALL: [SourceKind; 3] = [SourceKind::Gui, SourceKind::Cli, SourceKind::Agent];
+    pub const ALL: [SourceKind; 4] = [
+        SourceKind::Gui,
+        SourceKind::Cli,
+        SourceKind::Agent,
+        SourceKind::Extension,
+    ];
 
     fn key(self) -> &'static str {
         match self {
             Self::Gui => "gui",
             Self::Cli => "cli",
             Self::Agent => "agent",
+            Self::Extension => "extension",
         }
     }
 }
@@ -187,6 +206,9 @@ pub struct LogRow {
     pub view_only: bool,
     /// When an undo of its document took it back.
     pub undone_at: Option<DateTime<Local>>,
+    /// What its answer said that matters, shown under the command: where a
+    /// part was placed, how many edits ran ([`result_line_of`]).
+    pub result_line: Option<String>,
 }
 
 impl LogRow {
@@ -200,12 +222,7 @@ impl LogRow {
     /// Each operand as `name` and the text the CLI takes for it. A GUI row's
     /// recorded targets are not an operand.
     pub fn argument_pairs(&self) -> Vec<(&str, String)> {
-        let is_gui = matches!(self.source, LogSource::Gui { .. });
-        self.operands
-            .iter()
-            .filter(|(name, _)| {
-                !(is_gui && matches!(name.as_str(), RECORDED_TARGETS | RECORDED_INPUT))
-            })
+        self.given()
             .map(|(name, value)| (name.as_str(), operand_text(value)))
             .collect()
     }
@@ -213,6 +230,22 @@ impl LogRow {
     /// Whether it ran with operands of its own, to run through their handler.
     pub fn has_given_operands(&self) -> bool {
         !self.argument_pairs().is_empty()
+    }
+
+    /// The operands it was given, as their JSON values; a GUI row's recorded
+    /// targets and input are left out, as in [`Self::argument_pairs`].
+    pub fn given_operands(&self) -> Map<String, Value> {
+        self.given()
+            .map(|(name, value)| (name.clone(), value.clone()))
+            .collect()
+    }
+
+    /// The operands, less a GUI row's recorded targets and input.
+    fn given(&self) -> impl Iterator<Item = (&String, &Value)> {
+        let is_gui = matches!(self.source, LogSource::Gui { .. });
+        self.operands.iter().filter(move |(name, _)| {
+            !(is_gui && matches!(name.as_str(), RECORDED_TARGETS | RECORDED_INPUT))
+        })
     }
 
     /// The Arguments cell: `name=value` pairs two spaces apart; empty when
@@ -287,7 +320,14 @@ impl LogRow {
     fn haystack(&self) -> String {
         // A search key, never shown, so no language case rules apply.
         // ast-grep-ignore: no-case-in-view
-        format!("{} {} {}", self.label, self.command, self.arguments_text()).to_lowercase()
+        format!(
+            "{} {} {} {}",
+            self.label,
+            self.command,
+            self.arguments_text(),
+            self.result_line.as_deref().unwrap_or_default()
+        )
+        .to_lowercase()
     }
 
     /// One JSON Lines record of the saved log.
@@ -316,12 +356,18 @@ impl LogRow {
                     object.insert("pid".into(), (*pid).into());
                 }
             }
+            LogSource::Extension { name } => {
+                object.insert("extension".into(), name.clone().into());
+            }
         }
         object.insert("id".into(), self.command.clone().into());
         object.insert("args".into(), Value::Object(self.operands.clone()));
         object.insert("result".into(), self.outcome.key().into());
         if let Some(text) = self.outcome.text() {
             object.insert("text".into(), text.into());
+        }
+        if let Some(line) = &self.result_line {
+            object.insert("result_line".into(), line.clone().into());
         }
         let took_ms = u64::try_from(self.took.as_millis()).unwrap_or(u64::MAX);
         object.insert("took_ms".into(), took_ms.into());
@@ -377,6 +423,44 @@ pub fn operand_text(value: &Value) -> String {
     }
 }
 
+/// The fields of an answer the result line shows, in this order: what was
+/// made and where, how many, and a summary the command wrote.
+const RESULT_KEYS: [&str; 6] = ["designator", "unit", "at", "path", "edits", "summary"];
+
+/// The result line of an answer (#2692): its [`RESULT_KEYS`] fields that
+/// hold a word, a number or a point, as `name=value`, and those of each
+/// entry of its `results` list (an `apply_edits` answer), entries apart by
+/// `; `. `None` when the answer holds none of them.
+pub fn result_line_of(answer: &Value) -> Option<String> {
+    let mut parts = Vec::new();
+    if let Some(own) = result_fields(answer) {
+        parts.push(own);
+    }
+    if let Some(Value::Array(results)) = answer.get("results") {
+        parts.extend(results.iter().filter_map(result_fields));
+    }
+    (!parts.is_empty()).then(|| parts.join("; "))
+}
+
+/// The [`RESULT_KEYS`] fields of one answer object, two spaces apart.
+fn result_fields(answer: &Value) -> Option<String> {
+    let object = answer.as_object()?;
+    let fields: Vec<String> = RESULT_KEYS
+        .iter()
+        .filter_map(|key| {
+            let value = object.get(*key)?;
+            let shown = match value {
+                Value::String(text) if !text.trim().is_empty() => text.clone(),
+                Value::Number(_) | Value::Bool(_) => value.to_string(),
+                Value::Array(_) if point_of(value).is_some() => operand_text(value),
+                _ => return None,
+            };
+            Some(format!("{key}={shown}"))
+        })
+        .collect();
+    (!fields.is_empty()).then(|| fields.join("  "))
+}
+
 /// `text` as one shell word: as it is when it holds only safe characters,
 /// else in single quotes.
 fn shell_word(text: &str) -> String {
@@ -404,11 +488,14 @@ pub enum ResultFilter {
 /// The panel's filters.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LogFilters {
-    /// The sources shown; all three at first.
+    /// The sources shown; all of them at first.
     pub sources: BTreeSet<SourceKind>,
     pub result: ResultFilter,
-    /// Matched case-insensitively against label, id and arguments.
+    /// Matched case-insensitively against label, id, arguments and the
+    /// result line.
     pub query: String,
+    /// Only the rows that acted on this document; `None` lists every row.
+    pub document: Option<PathBuf>,
 }
 
 impl Default for LogFilters {
@@ -417,6 +504,7 @@ impl Default for LogFilters {
             sources: SourceKind::ALL.into_iter().collect(),
             result: ResultFilter::All,
             query: String::new(),
+            document: None,
         }
     }
 }
@@ -427,6 +515,7 @@ pub struct LogCounts {
     pub gui: usize,
     pub cli: usize,
     pub agent: usize,
+    pub extension: usize,
     pub failed: usize,
     pub undone: usize,
     /// Every row the view-command switch leaves in.
@@ -439,6 +528,7 @@ impl LogCounts {
             SourceKind::Gui => self.gui,
             SourceKind::Cli => self.cli,
             SourceKind::Agent => self.agent,
+            SourceKind::Extension => self.extension,
         }
     }
 }
@@ -473,8 +563,8 @@ impl CommandLog {
         self.rows.is_empty()
     }
 
-    /// Add `row` with the next sequence number, and apply what an `undo` or
-    /// `redo` it records does to the rows before it. Returns its number, or
+    /// Add `row` with the next sequence number, and apply what an `undo`,
+    /// `revert` or `redo` it records does to the rows before it. Returns its number, or
     /// `None` while paused.
     pub fn record(&mut self, mut row: LogRow) -> Option<u64> {
         if self.paused {
@@ -485,7 +575,9 @@ impl CommandLog {
         row.undone_at = None;
         if !row.outcome.is_failed() {
             match row.command.as_str() {
-                "undo" => self.mark_undone(row.document.as_ref(), row.at),
+                // An agent's `revert` takes back the newest step of its
+                // document, as an undo does (#2692).
+                "undo" | "revert" => self.mark_undone(row.document.as_ref(), row.at),
                 "redo" => self.mark_redone(row.document.as_ref()),
                 _ => {}
             }
@@ -561,6 +653,25 @@ impl CommandLog {
         }
     }
 
+    /// Show `line` under the command of row `seq`.
+    pub fn set_result_line(&mut self, seq: u64, line: String) {
+        if let Some(row) = self.rows.iter_mut().find(|row| row.seq == seq) {
+            Arc::make_mut(row).result_line = Some(line);
+        }
+    }
+
+    /// Every document a row acted on, and the one the filter is on, once
+    /// each, sorted: what the document filter offers, so a filter left on
+    /// after its rows went always shows and can be turned off.
+    pub fn documents(&self) -> Vec<PathBuf> {
+        let named: BTreeSet<&PathBuf> = self
+            .rows()
+            .filter_map(|row| row.document.as_ref())
+            .chain(self.filters.document.as_ref())
+            .collect();
+        named.into_iter().cloned().collect()
+    }
+
     /// Row `seq` is an agent request of `pid` for `id` whose reply comes later.
     pub fn await_reply(&mut self, pid: Option<u32>, id: &str, seq: u64) {
         self.awaiting.push_back((pid, id.to_string(), seq));
@@ -604,6 +715,12 @@ impl CommandLog {
                 ResultFilter::Failed => row.outcome.is_failed(),
                 ResultFilter::Undone => row.undone_at.is_some(),
             })
+            .filter(|row| {
+                self.filters
+                    .document
+                    .as_ref()
+                    .is_none_or(|document| row.document.as_ref() == Some(document))
+            })
             .filter(|row| query.is_empty() || row.haystack().contains(&query))
             .collect()
     }
@@ -617,6 +734,7 @@ impl CommandLog {
                 SourceKind::Gui => counts.gui += 1,
                 SourceKind::Cli => counts.cli += 1,
                 SourceKind::Agent => counts.agent += 1,
+                SourceKind::Extension => counts.extension += 1,
             }
             counts.failed += usize::from(row.outcome.is_failed());
             counts.undone += usize::from(row.undone_at.is_some());
@@ -670,6 +788,7 @@ mod tests {
             undoable: false,
             view_only: false,
             undone_at: None,
+            result_line: None,
         }
     }
 

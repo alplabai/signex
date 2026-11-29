@@ -20,6 +20,7 @@ use signex_widgets::{Label, button, text, text_input, theme_ext};
 
 use super::SketchParametersMsg;
 use super::state::{DisplayUnit, ParametersTableState, display_value, suggestions};
+use crate::active_bar::ActiveBarSize;
 use crate::app::FootprintDocument;
 use crate::library::messages::{FootprintEditorMsg, LibraryMessage, PrimitiveEdit};
 use crate::library::state::PrimitivePickerTarget;
@@ -37,9 +38,17 @@ const MENU_EM: f32 = 2.0;
 /// The tallest the row list grows, in body heights; the rows scroll
 /// sooner so the live preview keeps its room.
 const ROWS_MAX_EM: f32 = 18.0;
-/// The panel's distance from the canvas top: under the mode switcher and
-/// the sketch info bar.
+/// The panel's distance from the canvas top under the Small Active Bar:
+/// under the mode switcher and the sketch info bar.
 pub const TOP_CLEARANCE_EM: f32 = 7.0;
+
+/// The panel's distance from the canvas top under an Active Bar drawn at
+/// `bar_size` (#2710): [`TOP_CLEARANCE_EM`] body heights, plus how far the
+/// larger bar pushes the editor bar down.
+pub fn top_clearance(bar_size: ActiveBarSize) -> f32 {
+    let band = |size: ActiveBarSize| crate::active_bar::bar_band_bottom(&size.metrics());
+    TS.body * TOP_CLEARANCE_EM + band(bar_size) - band(ActiveBarSize::Small)
+}
 /// The panel's distance from the canvas bottom: the sketch mode bar
 /// (Bake preview · Discard changes · Bake) and a gap, so the bar stays in
 /// reach on both hosts.
@@ -126,11 +135,13 @@ impl Look {
     }
 }
 
-/// The table panel, or nothing while it is closed.
+/// The table panel, or nothing while it is closed. It starts under an
+/// Active Bar drawn at `bar_size`.
 pub fn overlay<'a>(
     editor: &'a FootprintDocument,
     tokens: &'a ThemeTokens,
     i18n: &I18n,
+    bar_size: ActiveBarSize,
 ) -> Element<'a, LibraryMessage> {
     let Some(table) = editor.state.parameters_table.as_deref() else {
         return Space::new().boxed();
@@ -176,7 +187,7 @@ pub fn overlay<'a>(
     .capture_scroll(true)
     .boxed();
     container(column![
-        Space::new().height(TS.body * TOP_CLEARANCE_EM),
+        Space::new().height(top_clearance(bar_size)),
         panel,
         Space::new().height(bottom_clearance()),
     ])

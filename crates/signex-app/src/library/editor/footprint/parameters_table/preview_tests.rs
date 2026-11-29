@@ -27,6 +27,7 @@ use super::preview::{
 };
 use super::preview_canvas::{PreviewDrawing, arrow_head, dimension_label, label_rect};
 use super::view::problems_of;
+use crate::active_bar::ActiveBarSize;
 use crate::app::FootprintDocument;
 use crate::library::editor::footprint::sketch_solve_task::{
     SolveOutcome, dispatch_pending, run_solve, run_solve_with, snapshot_request,
@@ -212,8 +213,8 @@ fn the_table_is_a_panel_across_the_canvas_with_the_preview_beside_live_checks() 
     let tokens = theme_tokens(ThemeId::GraphiteDark);
     let i18n = signex_i18n::I18n::en_us();
     let window = iced::Size::new(1600.0, 1000.0);
-    let texts =
-        crate::layout_probe::lay_out_texts(super::view::overlay(&editor, &tokens, &i18n), window);
+    let table = super::view::overlay(&editor, &tokens, &i18n, ActiveBarSize::Small);
+    let texts = crate::layout_probe::lay_out_texts(table, window);
     let find = |label: &str| {
         texts
             .iter()
@@ -266,7 +267,7 @@ fn table_over_a_probe<'a>(
         .height(iced::Length::Fill)
         .push(below.boxed())
         .push(
-            super::view::overlay(editor, tokens, i18n)
+            super::view::overlay(editor, tokens, i18n, ActiveBarSize::Small)
                 .map(|_| Probe::Table)
                 .boxed(),
         )
@@ -322,7 +323,12 @@ fn the_sketch_mode_bar_stays_in_reach_under_the_open_table() {
         .width(iced::Length::Fill)
         .height(iced::Length::Fill)
         .push(footprint_overlay(&editor, &tokens, &i18n))
-        .push(super::view::overlay(&editor, &tokens, &i18n))
+        .push(super::view::overlay(
+            &editor,
+            &tokens,
+            &i18n,
+            ActiveBarSize::Small,
+        ))
         .boxed();
     let clicked = crate::layout_probe::messages_on_click(both, window, "Bake");
     assert!(
@@ -582,7 +588,7 @@ fn card_texts(editor: &FootprintDocument) -> Vec<String> {
     let tokens = theme_tokens(ThemeId::GraphiteDark);
     let i18n = signex_i18n::I18n::en_us();
     crate::layout_probe::lay_out_texts(
-        super::view::overlay(editor, &tokens, &i18n),
+        super::view::overlay(editor, &tokens, &i18n, ActiveBarSize::Small),
         iced::Size::new(1600.0, 1000.0),
     )
     .into_iter()

@@ -89,6 +89,35 @@ fn label_lefts(tabs: usize) -> Vec<(String, f32)> {
     lefts
 }
 
+/// Mockup row 5 (#2697): a Project tab's menu offers Pin Tab, or Unpin Tab
+/// once pinned, right under Open In New Window, with a glyph; the row sends
+/// the tab's pin toggle. Any other tab has no pin row.
+#[test]
+fn a_project_tab_menu_offers_pin_or_unpin_under_open_in_new_window() {
+    for (pinned, label) in [(false, "Pin Tab"), (true, "Unpin Tab")] {
+        let rows = tab_menu(&super::super::menus::TabMenuFacts {
+            pin: Some(pinned),
+            ..tab_facts("proj — Project", 0, 3)
+        });
+        let names = labels(&rows);
+        let open = names
+            .iter()
+            .position(|n| n == "Open In New Window")
+            .expect("the Open In New Window row");
+        assert_eq!(names.get(open + 1).map(String::as_str), Some(label));
+        let row = item_of(&rows, label);
+        assert!(row.icon.is_some(), "{label} has a glyph");
+        assert!(matches!(
+            row.on_press,
+            Some(Message::ContextMenu(ContextMenuMsg::TabAction(
+                crate::app::TabContextAction::TogglePin(0)
+            )))
+        ));
+    }
+    let sheet = tab_menu(&tab_facts("power.snxsch", 0, 3));
+    assert!(!has_row(&sheet, "Pin Tab") && !has_row(&sheet, "Unpin Tab"));
+}
+
 #[test]
 fn every_tab_menu_label_starts_at_the_same_x() {
     for tabs in [1, 3] {

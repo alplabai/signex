@@ -534,6 +534,11 @@ cmd-set-image = Set one field of a placed image
 cmd-relink-image = Point images at another image file
 cmd-show-image-in-folder = Show an image's file in its folder
 cmd-list-image-assets = List the project's image assets
+# The Start screen project row actions (#2696).
+cmd-show-project-in-folder = Show a recent or pinned project in its folder
+cmd-copy-project-path = Copy the path of a recent or pinned project
+cmd-remove-recent-project = Remove a project from the recent list
+cmd-locate-project = Point a recent or pinned project at its moved file
 cmd-set-net-tie = Mark a placed part as a net tie
 cmd-menu-assign-net-class = Assign Net Class...
 cmd-place-component = Place component

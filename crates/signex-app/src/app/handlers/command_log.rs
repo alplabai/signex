@@ -21,6 +21,7 @@ use crate::panels::PanelMsg;
 use crate::panels::command_log::RecordedTargets;
 use crate::panels::command_log::{
     COPIED_FOR, CommandLogMsg, CopyTarget, JumpTarget, LogOutcome, LogRow, LogSource,
+    result_line_of,
 };
 
 #[path = "command_log_replay/mod.rs"]
@@ -143,7 +144,9 @@ impl Signex {
         if let Some(took) = self.command_log_leave(ticket) {
             let logged = dispatch_outcome(command.as_str(), &outcome);
             let ran = !logged.is_failed();
-            let source = self.dispatch_source(window);
+            // An extension's own command is a source of its own (#2692).
+            let source = LogSource::of_extension_command(command.as_str())
+                .unwrap_or_else(|| self.dispatch_source(window));
             let document = if targets.is_some() || captured.is_some() {
                 document
             } else {
@@ -152,6 +155,9 @@ impl Signex {
             let seq =
                 self.record_command(command.as_str(), operands, logged, took, source, document);
             if let Some(seq) = seq {
+                if let CommandOutcome::Answered(answer) = &outcome {
+                    self.note_result_line(seq, Some(answer));
+                }
                 self.keep_replay_input(seq, command, targets, captured, ran);
                 if let Some(guard) = target_guard {
                     self.keep_target_guard(seq, guard);
@@ -171,7 +177,7 @@ impl Signex {
         pid: Option<u32>,
         input: &crate::app::agent::Input,
         id: Option<&str>,
-        (status, reason): (crate::app::agent::Status, Option<String>),
+        (status, reason, answer): (crate::app::agent::Status, Option<String>, Option<&Value>),
         waits: bool,
     ) {
         let took = self.command_log_leave(ticket);
@@ -197,23 +203,41 @@ impl Signex {
         let document = self.named_document(&operands);
         let source = LogSource::of_agent(client, pid);
         let seq = self.record_command(id, operands, outcome, took, source, document);
-        if waits && let Some(seq) = seq {
+        let Some(seq) = seq else {
+            return;
+        };
+        if waits {
             self.ui_state.command_log.log.await_reply(pid, id, seq);
+        } else {
+            self.note_result_line(seq, answer);
         }
     }
 
     /// A waiting agent request of `pid` for `id` was answered: its row takes
-    /// the outcome.
+    /// the outcome, and the result line of `answer`.
     pub(crate) fn settle_agent_log_row(
         &mut self,
         pid: Option<u32>,
         id: &str,
         status: crate::app::agent::Status,
         reason: Option<&str>,
+        answer: Option<&Value>,
     ) {
         let log = &mut self.ui_state.command_log.log;
         if let Some(seq) = log.take_awaiting(pid, id) {
             log.settle(seq, verdict_outcome(status, reason.map(str::to_string)));
+            if let Some(line) = answer.and_then(result_line_of) {
+                log.set_result_line(seq, line);
+            }
+            self.sync_command_log_panel_ctx();
+        }
+    }
+
+    /// Show what `answer` said that matters under the command of row `seq`
+    /// (#2692); nothing when it says none of it.
+    fn note_result_line(&mut self, seq: u64, answer: Option<&Value>) {
+        if let Some(line) = answer.and_then(result_line_of) {
+            self.ui_state.command_log.log.set_result_line(seq, line);
             self.sync_command_log_panel_ctx();
         }
     }
@@ -294,6 +318,7 @@ impl Signex {
             undoable,
             view_only,
             undone_at: None,
+            result_line: None,
         };
         let seq = self.ui_state.command_log.log.record(row);
         if seq.is_some() {
@@ -348,7 +373,15 @@ impl Signex {
                 Task::none()
             }
             CommandLogMsg::RowSelected(seq) => {
-                state.selected = Some(seq);
+                state.pick_row(seq);
+                Task::none()
+            }
+            CommandLogMsg::RowToggled(seq) => {
+                state.toggle_row(seq);
+                Task::none()
+            }
+            CommandLogMsg::DocumentFilterPicked(document) => {
+                state.log.filters.document = document;
                 Task::none()
             }
             CommandLogMsg::PauseToggled => {
@@ -357,7 +390,10 @@ impl Signex {
             }
             CommandLogMsg::Cleared => {
                 state.log.clear();
+                // A document filter outlives no rows of its own (#2692).
+                state.log.filters.document = None;
                 state.selected = None;
+                state.picked.clear();
                 state.copied = None;
                 Task::none()
             }
@@ -381,6 +417,7 @@ impl Signex {
             }
             CommandLogMsg::CopyCliRequested(seq) => self.copy_from_row(seq, CopyTarget::Cli),
             CommandLogMsg::CopyErrorRequested(seq) => self.copy_from_row(seq, CopyTarget::Error),
+            CommandLogMsg::CopyScriptRequested => self.copy_script(),
             CommandLogMsg::ReplayRequested(seq) => self.replay_logged_command(seq),
             CommandLogMsg::JumpRequested(seq) => {
                 self.jump_to_logged_object(seq);
@@ -409,7 +446,25 @@ impl Signex {
                 row.cli_line(&placeholder)
             }
             CopyTarget::Error => row.outcome.text().unwrap_or_default().to_string(),
+            // A row has no script of its own; the picked rows do.
+            CopyTarget::Script => return Task::none(),
         };
+        self.copy_with_flash(copied, target)
+    }
+
+    /// Copy as script (#2692): the picked rows as one JSON Lines script on
+    /// the clipboard. Nothing when it would hold no command.
+    fn copy_script(&mut self) -> Task<Message> {
+        let script = self.ui_state.command_log.script();
+        if script.commands == 0 {
+            return Task::none();
+        }
+        self.copy_with_flash(script.text, CopyTarget::Script)
+    }
+
+    /// Put `copied` on the clipboard and show "Copied" on `target`'s button
+    /// for a moment.
+    fn copy_with_flash(&mut self, copied: String, target: CopyTarget) -> Task<Message> {
         let flash = self.ui_state.command_log.start_flash(target);
         Task::batch([
             iced::clipboard::write(copied).discard(),

@@ -9,6 +9,7 @@ mod check_erc;
 mod check_requirements;
 #[cfg(unix)]
 mod client;
+mod command_log_script;
 mod deferred;
 #[cfg(unix)]
 mod hold;

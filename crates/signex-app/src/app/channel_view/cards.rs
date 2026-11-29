@@ -27,17 +27,20 @@ const BODY_ROWS: usize = 9;
 /// Gap between the designator lines of a card: 2 px at the 12 px body.
 const LINE_GAP: f32 = TS.body * 2.0 / 12.0;
 
-/// Height the floating Active Bar takes from the top of the canvas region:
-/// its top margin and its own height, read from the bar's layout.
-fn bar_clearance() -> f32 {
-    let metrics = signex_widgets::active_bar::Metrics::GRAPHITE;
+/// Height the floating Active Bar drawn at `bar_size` takes from the top of
+/// the canvas region: its top margin and its own height, read from the
+/// bar's layout.
+fn bar_clearance(bar_size: crate::active_bar::ActiveBarSize) -> f32 {
+    let metrics = bar_size.metrics();
     crate::active_bar::bar_top_margin() + crate::active_bar::bar_height_for(&metrics)
 }
 
+/// The channel cards, starting under an Active Bar drawn at `bar_size`.
 pub(super) fn view<'a>(
     ctx: &'a PanelContext,
     view: &'a ChannelStripView,
     active: u32,
+    bar_size: crate::active_bar::ActiveBarSize,
 ) -> Element<'a, Message> {
     let sunken = resolve(&ctx.tokens).sunken;
     let mut grid: Column<Element<'a, Message>> = Column::new().spacing(GAP);
@@ -59,7 +62,7 @@ pub(super) fn view<'a>(
     // The schematic's floating Active Bar sits over the top of this view;
     // the grid starts under it so no card header is covered (mockup row 151).
     let inset = Padding {
-        top: bar_clearance() + GAP,
+        top: bar_clearance(bar_size) + GAP,
         ..Padding::new(GAP)
     };
     container(scrollable(

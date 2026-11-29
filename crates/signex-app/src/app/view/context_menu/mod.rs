@@ -26,6 +26,7 @@ pub(crate) use placement::{menu_scrim, menu_scrim_fill};
 mod project_tree;
 mod start_row;
 mod submenu;
+mod tab_menu;
 mod variant_fit;
 #[cfg(test)]
 mod variant_fit_tests;

@@ -23,6 +23,7 @@ mod libraries;
 mod look;
 mod open;
 mod parameters;
+pub(crate) mod pin;
 mod preview_ui;
 mod rails;
 mod requirements;
@@ -45,6 +46,8 @@ mod bom_alternates_tests;
 mod commands_tests;
 #[cfg(test)]
 mod open_command_tests;
+#[cfg(test)]
+mod pin_tests;
 #[cfg(test)]
 mod save_point_tests;
 #[cfg(test)]
@@ -235,6 +238,10 @@ pub struct ProjectTabState {
     pub parameter_rename_refused: bool,
     /// A Sheets or Libraries row held by its grip (mockup rows 31 and 33).
     pub row_drag: Option<RowDrag>,
+    /// The tab is pinned (mockup row 5): it stays first on the strip, before
+    /// every unpinned tab, and shows a pin in place of its close cross.
+    /// Session only; kept while the tab is closed, so it reopens pinned.
+    pub pinned: bool,
 }
 
 /// Messages of a Project tab, namespaced under `ProjectMsg::Tab`. Each

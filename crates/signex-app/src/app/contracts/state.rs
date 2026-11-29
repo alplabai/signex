@@ -442,6 +442,8 @@ pub enum TabContextAction {
     /// Show the Projects panel with the file of the tab at this index
     /// selected in its tree.
     RevealInProjects(usize),
+    /// Pin or unpin the Project tab at this index (mockup row 5).
+    TogglePin(usize),
 }
 
 /// Concrete actions dispatched when the user picks a menu item in the

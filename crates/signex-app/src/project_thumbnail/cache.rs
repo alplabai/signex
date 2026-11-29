@@ -95,6 +95,17 @@ pub fn write_listed(
     thumbnail: &Thumbnail,
 ) -> Result<WrittenThumbnail, ThumbnailWriteFailure> {
     let listed_as = crate::recent_projects::RecentProjects::spelling_of(project);
+    write_as(project, listed_as, thumbnail)
+}
+
+/// Write the render of `project` under `listed_as`, the spelling the recent
+/// and pinned lists use, into the per-user config root. Blocking. A failure
+/// still carries that spelling.
+pub fn write_as(
+    project: &Path,
+    listed_as: PathBuf,
+    thumbnail: &Thumbnail,
+) -> Result<WrittenThumbnail, ThumbnailWriteFailure> {
     let written = crate::config_root::config_root()
         .ok_or_else(|| "this system has no per-user configuration folder".to_string())
         .and_then(|root| write(&root, &listed_as, thumbnail));

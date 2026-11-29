@@ -649,6 +649,7 @@ impl Signex {
             drag_wiring: self.interaction_state.drag_wiring,
             current_tool: self.interaction_state.current_tool,
             window_width: self.ui_state.size_of_window(window).0,
+            active_bar_size: self.ui_state.active_bar_size,
             swallow_right_release: self.interaction_state.swallow_right_release,
             wire_color_overrides: self.net_colors_shown_in(window),
             wire_class_styles: self.ui_state.net_class_styles.styles_in(placement.as_ref()),

@@ -307,8 +307,10 @@ theme (Graphite Light or Graphite Dark), the UI font, the interface scale,
 **Selected option** (how every selected chip, row, tab and cell looks, in
 both themes: Neutral, the default, a neutral fill a step stronger than the
 selection, or Accent, the solid accent with white text; in the dark theme it
-also sets the picked option of an Off / On / Mono style switch), the grid
-style of the schematic and of the symbol editor (dots, lines or
+also sets the picked option of an Off / On / Mono style switch), **Active bar
+size** (Small, the default, Medium or Large: the floating Active Bar's
+buttons, icons and menus in every editor grow with the interface type scale),
+the grid style of the schematic and of the symbol editor (dots, lines or
 small crosses, shown side by side in the grid preview), the symbol editor's
 default grid, pin selection, the GPU render and anti-aliasing, the mouse
 wheel (Zoom or Scroll), two-finger scroll panning and zoom speed. A setting
@@ -324,6 +326,16 @@ marked **Restart** applies the next time Signex starts.
   longer fit, the strip ends in a
   **+N** button; it lists the hidden tabs, and picking one brings it to the
   front.
+- **Find a tab:** with two tabs or more, the field at the right of the tab
+  strip filters the strip to the tabs whose name or kind code (SCH, PCB, …)
+  holds what you type. Enter brings the first match to the front and empties
+  the field; the cross in the field empties it.
+- **Pinning the Project tab:** right-click a Project tab and pick **Pin Tab**.
+  A pinned tab stays first on the strip, shows a pin where its close button
+  was, and comes back first when you open it again. **Unpin Tab** lets it
+  move again; Close in the same menu still closes it.
+- **Unsaved pill:** while any document has unsaved changes, the title bar
+  shows **● N unsaved** left of the theme switch. Click it to save all.
 - **Panel tabs:** right-click a panel's tab to float it (**Undock / Float**),
   move it to another dock, or close it. While you drag a floating panel, the
   docks it can go into are outlined and the one it would land in is filled.
@@ -359,6 +371,17 @@ is tinted red; an undone one is struck through.
   leaves your selection as it was. If one of those items is gone or its
   document is closed, Replay says what is missing and changes nothing;
   **Jump to** shows the part, net or point it named.
+- Once a command acted on a document, the **Document** list narrows the log
+  to one document. An extension's own commands are listed under an
+  **Extension** source of their own.
+- A command whose answer says something that matters (where a part was
+  placed, how many edits ran) prints it under the command.
+- Ctrl+click (Cmd on macOS) picks several rows. **Copy as script** copies
+  them, oldest first, as a script for `signex-cli run <project> <
+  script.jsonl`, which makes the same edits on a copy of the project; rows a
+  script cannot repeat (failed, undone, or acting on your selection) are
+  listed as left out. Undo, redo and revert are left out too: the script
+  holds only the commands still in effect.
 - Zoom, pan and selection commands are hidden until you press **More** and turn
   on the **Show view commands** switch.
 - **Pause logging**, **Save log as…** (a `.jsonl` file), **Clear** and

@@ -557,6 +557,7 @@ impl Signex {
                 overlays::read_only_badge::read_only_badge(
                     &self.document_view.panel_ctx.tokens,
                     &self.ui_state.i18n,
+                    self.ui_state.active_bar_size,
                 )
             } else {
                 iced::widget::Space::new().boxed()
@@ -662,10 +663,11 @@ impl Signex {
             let tokens = &self.document_view.panel_ctx.tokens;
             let i18n = &self.ui_state.i18n;
             match Surface::select(self.document_state.active_project.is_some()) {
-                Surface::ProjectHint => start_screen::hint_view(
+                Surface::ProjectHint => start_screen::hint_view_with_recent(
                     tokens,
                     i18n,
                     HintFacts::of(self.document_state.active_loaded_project()),
+                    self.hint_recent(),
                 ),
                 Surface::Start => start_screen::view(
                     tokens,
@@ -767,6 +769,8 @@ mod active_bar_dismiss_tests;
 mod canvas_wheel_tests;
 #[cfg(test)]
 mod dock_layout_tests;
+#[cfg(test)]
+mod editor_bar_size_tests;
 #[cfg(test)]
 mod editor_bar_wheel_tests;
 #[cfg(test)]

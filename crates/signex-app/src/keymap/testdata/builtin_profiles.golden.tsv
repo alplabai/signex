@@ -725,6 +725,10 @@ signex_standard	hint	-	-	bom_remove_alternate
 signex_standard	hint	-	-	bom_set_alternate_order
 signex_standard	hint	-	-	query_bom
 signex_standard	hint	-	-	search_parts
+signex_standard	hint	-	-	show_project_in_folder
+signex_standard	hint	-	-	copy_project_path
+signex_standard	hint	-	-	remove_recent_project
+signex_standard	hint	-	-	locate_project
 classic	bind	Pcb	Q	command:cycle_unit
 classic	bind	Global	/	command:switch_segment_posture
 classic	bind	Global	A	command:place_symbol
@@ -1453,3 +1457,7 @@ classic	hint	-	-	bom_remove_alternate
 classic	hint	-	-	bom_set_alternate_order
 classic	hint	-	-	query_bom
 classic	hint	-	-	search_parts
+classic	hint	-	-	show_project_in_folder
+classic	hint	-	-	copy_project_path
+classic	hint	-	-	remove_recent_project
+classic	hint	-	-	locate_project

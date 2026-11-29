@@ -153,6 +153,17 @@ fn details<'a>(
             None => text(t!(i18n, ids::COMMAND_LOG_DONE)),
         };
         col = col.push(result.size(TS.body).color(ti(tokens.text)).boxed());
+        if let Some(said) = &row.result_line {
+            col = col.push(gap(SP.xs));
+            col = col.push(
+                text(UserText::new(said.clone()))
+                    .size(MONO_SIZE)
+                    .font(mono())
+                    .color(r.ink3)
+                    .width(Length::Fill)
+                    .boxed(),
+            );
+        }
     }
     col = col.push(gap(SECTION_GAP + SP.xs));
     col = col.push(section(tokens, i18n, ids::COMMAND_LOG_COPY_AS_CLI));
@@ -243,7 +254,7 @@ fn error_section<'a>(
         .boxed()
 }
 
-fn gap<'a>(height: f32) -> Element<'a, PanelMsg> {
+pub(super) fn gap<'a>(height: f32) -> Element<'a, PanelMsg> {
     Space::new().height(height).boxed()
 }
 
@@ -326,6 +337,7 @@ fn facts<'a>(ctx: &'a PanelContext, row: &'a super::LogRow) -> Element<'a, Panel
             client: None,
             pid: None,
         } => plain(t!(i18n, ids::COMMAND_LOG_NO_VALUE)),
+        LogSource::Extension { name } => code(name.clone()),
     };
     let undo = if row.outcome.is_failed() {
         t!(i18n, ids::COMMAND_LOG_UNDO_NOTHING_CHANGED)
@@ -368,8 +380,8 @@ fn facts<'a>(ctx: &'a PanelContext, row: &'a super::LogRow) -> Element<'a, Panel
     grid.boxed()
 }
 
-/// The arguments as indented JSON on the sunken surface.
-fn code_block<'a>(tokens: &ThemeTokens, json: String) -> Element<'a, PanelMsg> {
+/// The arguments (or a script) as mono text on the sunken surface.
+pub(super) fn code_block<'a>(tokens: &ThemeTokens, json: String) -> Element<'a, PanelMsg> {
     let r = resolve(tokens);
     let (fill, line) = (r.sunken, ti(tokens.border));
     let body = text(UserText::new(json))

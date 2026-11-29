@@ -222,17 +222,19 @@ impl Signex {
             has_selection,
             has_net_colors,
             &|id| self.keymap_shortcut_label(id),
+            ui.active_bar_size,
         )
         .map(Message::ActiveBar)
         .boxed();
-        let metrics = signex_widgets::active_bar::Metrics::GRAPHITE;
+        let metrics = ui.active_bar_size.metrics();
         let x_off = crate::active_bar::dropdown_x_offset(ab_menu, &metrics);
         // Bar bottom: MENU_BAR_HEIGHT + tabs + top margin + bar height,
         // plus a small gap so the dropdown visually touches.
         let ab_y: f32 = canvas_region::chrome_top(&document.panel_ctx.tokens)
             + crate::active_bar::bar_top_margin()
             + crate::active_bar::bar_height_for(&metrics)
-            + crate::active_bar::BAR_DROPDOWN_GAP_PX;
+            + ui.active_bar_size
+                .px(crate::active_bar::BAR_DROPDOWN_GAP_PX);
         let (ww, _) = ui.size_of_window(window_id);
         let adjusted_x =
             x_off + crate::active_bar::bar_left_in_window(interaction.current_tool, ww, &metrics);
