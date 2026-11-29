@@ -256,10 +256,13 @@ fn undoing_an_edit_made_after_an_alternate_add_stays_dirty() {
     edit(&mut f, LifecycleState::Deprecated);
 
     let preview = f.app.library.editors.get_mut(&f.address).unwrap();
-    assert!(preview.step_history(true));
+    assert!(preview.editor_mut().step_history(true));
     assert_eq!(preview.draft.row.alternate_symbols.len(), 1);
     assert!(preview.draft.dirty, "the alternate is not on disk");
-    assert!(preview.step_history(true), "the add itself is undoable");
+    assert!(
+        preview.editor_mut().step_history(true),
+        "the add itself is undoable"
+    );
     assert!(preview.draft.row.alternate_symbols.is_empty());
     assert!(!preview.draft.dirty, "back at the opened row");
 }

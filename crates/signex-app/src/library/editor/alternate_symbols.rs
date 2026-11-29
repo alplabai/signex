@@ -12,7 +12,7 @@ use signex_widgets::theme_ext;
 use signex_widgets::{raw, text, text_input};
 
 use super::super::messages::{EditorMsg, LibraryMessage};
-use super::super::state::{ComponentPreviewState, EditorAddress, PrimitivePickerTarget};
+use super::super::state::{EditorAddress, PrimitivePickerTarget, RowEditor};
 use super::kit::{self, SP, TS};
 
 /// Shown when the row has no alternate drawings.
@@ -25,7 +25,7 @@ const COLUMNS: [Length; 3] = [
 ];
 
 pub fn view<'a>(
-    state: &'a ComponentPreviewState,
+    state: RowEditor<'a>,
     tokens: &'a ThemeTokens,
     i18n: &signex_i18n::I18n,
     address: &EditorAddress,
