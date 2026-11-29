@@ -6,6 +6,7 @@
 use signex_engine::pcb::eco::{ChangeReason, EcoBlock, EcoChange, EcoNote};
 use signex_i18n::{I18n, Localized, MessageId, ids, t};
 use signex_types::pcb::PadNet;
+use signex_types::pcb_copper_order::CopperOrder;
 
 use crate::app::update_pcb::{RowAction, TableGroup};
 
@@ -37,12 +38,12 @@ fn net_name(i18n: &I18n, net: &Option<PadNet>) -> String {
     }
 }
 
-/// A pour's layer by its catalog name; a token this build does not know as
-/// it is stored.
-fn layer(i18n: &I18n, token: &str) -> String {
+/// A pour's layer by its board name (copper by stack place, #2569); a token
+/// this build does not know as it is stored.
+fn layer(i18n: &I18n, copper: &CopperOrder, token: &str) -> String {
     signex_types::format::parse_pcb_layer(token).map_or_else(
         || token.to_string(),
-        |l| crate::pcb_canvas::layer_style::layer_name(i18n, l).into_string(),
+        |l| crate::pcb_canvas::layer_style::layer_name(i18n, copper, l).into_string(),
     )
 }
 
@@ -59,7 +60,7 @@ fn net_priority(i18n: &I18n, net: &str, priority: u32) -> String {
 
 /// The row's Detail column: the footprint (with the value unless it is the
 /// placeholder), or what changes from what to what.
-pub(super) fn detail(i18n: &I18n, change: &EcoChange) -> String {
+pub(super) fn detail(i18n: &I18n, copper: &CopperOrder, change: &EcoChange) -> String {
     let from_to = |id: MessageId, from: &str, to: &str| {
         t!(i18n, id, "from" => from.to_string(), "to" => to.to_string()).into_string()
     };
@@ -105,7 +106,7 @@ pub(super) fn detail(i18n: &I18n, change: &EcoChange) -> String {
         EcoChange::AddPour { zone } => t!(
             i18n,
             ids::UPDATE_PCB_DETAIL_POUR,
-            "layer" => layer(i18n, &zone.layer),
+            "layer" => layer(i18n, copper, &zone.layer),
             "priority" => zone.priority
         )
         .into_string(),
@@ -120,7 +121,7 @@ pub(super) fn detail(i18n: &I18n, change: &EcoChange) -> String {
             &net_priority(i18n, from_net, *from_priority),
             &net_priority(i18n, to_net, *to_priority),
         ),
-        EcoChange::RemovePour { layer: on, .. } => layer(i18n, on),
+        EcoChange::RemovePour { layer: on, .. } => layer(i18n, copper, on),
     }
 }
 
@@ -143,7 +144,7 @@ pub(super) fn problem(i18n: &I18n, why: &EcoBlock) -> Localized {
 }
 
 /// What one row does, as a sentence (the row's tooltip).
-pub(super) fn change(i18n: &I18n, change: &EcoChange) -> Localized {
+pub(super) fn change(i18n: &I18n, copper: &CopperOrder, change: &EcoChange) -> Localized {
     match change {
         EcoChange::AddFootprint { footprint } => t!(
             i18n,
@@ -226,7 +227,7 @@ pub(super) fn change(i18n: &I18n, change: &EcoChange) -> Localized {
             i18n,
             ids::UPDATE_PCB_ROW_ADD_POUR,
             "net" => zone.net_name.clone(),
-            "layer" => layer(i18n, &zone.layer),
+            "layer" => layer(i18n, copper, &zone.layer),
             "priority" => zone.priority
         ),
         EcoChange::ChangePour {
@@ -239,7 +240,7 @@ pub(super) fn change(i18n: &I18n, change: &EcoChange) -> Localized {
         } => t!(
             i18n,
             ids::UPDATE_PCB_ROW_CHANGE_POUR,
-            "layer" => layer(i18n, on),
+            "layer" => layer(i18n, copper, on),
             "from" => net_priority(i18n, from_net, *from_priority),
             "to" => net_priority(i18n, to_net, *to_priority)
         ),
@@ -247,7 +248,7 @@ pub(super) fn change(i18n: &I18n, change: &EcoChange) -> Localized {
             i18n,
             ids::UPDATE_PCB_ROW_REMOVE_POUR,
             "net" => net.clone(),
-            "layer" => layer(i18n, on)
+            "layer" => layer(i18n, copper, on)
         ),
     }
 }
