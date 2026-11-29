@@ -3,7 +3,7 @@
 //! file, newest first, filtered by kind, part, status, date and text. A row
 //! shows the block's typed id, and expanded its review record (mockup row
 //! 198, `fields`). A reference chip goes to its part or net. A pure view
-//! over [`AnnotationsView`], which `app/handlers/annotations.rs` builds from
+//! over [`AnnotationsView`], which `app/handlers/annotations/` builds from
 //! the last scan and the filters; the grammar the scan reads is in
 //! `docs/NOTEBOOK_ANNOTATIONS.md`.
 

@@ -13,7 +13,7 @@ text editor.
 
 The reading rules live in the UI-free crate `signex-notebook`
 (`crates/signex-notebook`); the panel is `panels/annotations/` and its scan
-and actions are `app/handlers/annotations.rs`.
+and actions are `app/handlers/annotations/`.
 
 ## The file
 
