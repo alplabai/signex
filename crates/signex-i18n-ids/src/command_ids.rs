@@ -736,6 +736,8 @@ define_ids! {
         CMD_FOOTPRINT_RECOMPUTE_COURTYARD_OUTLINE = "cmd-footprint-recompute-courtyard-outline";
         CMD_FOOTPRINT_ATTACH_STEP = "cmd-footprint-attach-step";
         CMD_MENU_FOOTPRINT_ATTACH_STEP = "cmd-menu-footprint-attach-step";
+        CMD_FOOTPRINT_RENUMBER_PADS = "cmd-footprint-renumber-pads";
+        CMD_MENU_FOOTPRINT_RENUMBER_PADS = "cmd-menu-footprint-renumber-pads";
         CMD_CATEGORY_EDIT = "cmd-category-edit";
         CMD_CATEGORY_MODIFY = "cmd-category-modify";
         CMD_CATEGORY_INTERACTIVE = "cmd-category-interactive";

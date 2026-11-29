@@ -593,6 +593,9 @@ footprint_mode_view_3d	headless_refusal	headless_refusal	gui	none	routing
 footprint_recompute_courtyard_outline	bridge	Input(FootprintCourtyardOutlineRequested)	core	active document	handler
 footprint_recompute_courtyard_outline	in_window_rewrite	document_window	gui	window	routing
 footprint_recompute_courtyard_outline	headless_refusal	headless_refusal	core	none	routing
+footprint_renumber_pads	bridge	Input(FootprintRenumberRequested)	gui	active document	handler
+footprint_renumber_pads	in_window_rewrite	document_window	gui	window	routing
+footprint_renumber_pads	headless_refusal	headless_refusal	gui	none	routing
 force_annotate_all_schematics	bridge	Annotate(Run(ResetAndRenumber))	core	active document,dialog answer	handler
 force_annotate_all_schematics	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,origin	handler
 force_annotate_all_schematics	in_window_rewrite	document_window	gui	window	routing

@@ -152,5 +152,8 @@ pub(super) fn selection_message(
         Pick::EditPadInSketch(pad_idx) => FootprintEditorMsg::PadLink(
             crate::library::editor::footprint::state::PadLinkMsg::EditInSketchPressed { pad_idx },
         ),
+        Pick::RenumberPads => {
+            FootprintEditorMsg::Renumber(crate::library::editor::footprint::RenumberMsg::Started)
+        }
     }
 }

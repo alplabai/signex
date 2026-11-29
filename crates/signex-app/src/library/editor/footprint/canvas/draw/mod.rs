@@ -36,6 +36,7 @@ mod layers;
 mod overlays;
 mod pad;
 mod pad_hole;
+mod renumber;
 mod scene;
 mod silk;
 mod sketch;

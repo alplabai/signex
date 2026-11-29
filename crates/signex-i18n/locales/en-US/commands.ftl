@@ -763,6 +763,9 @@ cmd-footprint-recompute-courtyard-outline = Recompute footprint courtyard outlin
 # #3132: picks a .step / .stp file and embeds it in the footprint file.
 cmd-footprint-attach-step = Attach a STEP model to the footprint being edited
 cmd-menu-footprint-attach-step = Attach STEP Model…
+# Mockup row 220: Pad Actions ▸ Renumber Pads…, the tool that renumbers pads by click or in one go.
+cmd-footprint-renumber-pads = Renumber the pads of the footprint being edited
+cmd-menu-footprint-renumber-pads = Renumber Pads…
 
 cmd-category-edit = Edit
 cmd-category-modify = Modify

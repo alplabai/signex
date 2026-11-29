@@ -154,6 +154,8 @@ fn reset_mode_ui(editor: &mut crate::app::FootprintDocument) {
     editor.state.active_bar_menu = None;
     // mockup row 192 — a mode change ends the Edit in Sketch focus.
     editor.state.pad_link = None;
+    // mockup row 220 — the Renumber Pads tool belongs to Pads mode.
+    editor.state.renumber = None;
     // and closes the sketch canvas overlays, so a hidden value edit
     // cannot keep the keyboard in another mode.
     editor.state.sketch_overlay = Default::default();
@@ -175,6 +177,8 @@ fn set_pads_tool(
     tool: crate::library::editor::footprint::state::PadsTool,
 ) {
     editor.state.pads_tool = tool;
+    // Picking another tool ends the Renumber Pads tool (mockup row 220).
+    editor.state.renumber = None;
     // v0.18.15.1 — leaving the PlaceTrack tool clears the
     // in-flight gesture so re-entering doesn't start
     // mid-segment from a stale anchor.
@@ -255,6 +259,12 @@ fn tool_escape(editor: &mut crate::app::FootprintDocument) {
     if editor.state.context_menu.is_some() {
         editor.state.context_menu = None;
         editor.canvas_cache.clear();
+        return;
+    }
+    // Esc finishes the Renumber Pads tool (mockup row 220); the selection and
+    // the numbers stay.
+    if editor.state.renumber.is_some() {
+        super::renumber::end(editor);
         return;
     }
     // A centre pick from the Pattern form (Re-pick, or the switch to

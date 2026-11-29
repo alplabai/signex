@@ -120,6 +120,7 @@ signex_standard	bind	Board3d	F	command:flip_board_3d
 signex_standard	bind	Footprint	1	command:footprint_mode_sketch
 signex_standard	bind	Footprint	2	command:footprint_mode_pads
 signex_standard	bind	Footprint	3	command:footprint_mode_view_3d
+signex_standard	bind	Footprint	⇧R	command:footprint_renumber_pads
 signex_standard	hint	-	⌘N	new_document
 signex_standard	hint	-	-	new_project_with_profile
 signex_standard	hint	-	-	new_schematic_sheet
@@ -588,6 +589,7 @@ signex_standard	hint	-	1	footprint_mode_sketch
 signex_standard	hint	-	3	footprint_mode_view_3d
 signex_standard	hint	-	-	footprint_recompute_courtyard_outline
 signex_standard	hint	-	-	footprint_attach_step
+signex_standard	hint	-	⇧R	footprint_renumber_pads
 signex_standard	hint	-	⇧⌘P	open_command_palette
 signex_standard	hint	-	⌘,	open_preferences
 signex_standard	hint	-	T P	open_schematic_preferences
@@ -1240,6 +1242,7 @@ classic	hint	-	1	footprint_mode_sketch
 classic	hint	-	3	footprint_mode_view_3d
 classic	hint	-	-	footprint_recompute_courtyard_outline
 classic	hint	-	-	footprint_attach_step
+classic	hint	-	-	footprint_renumber_pads
 classic	hint	-	⇧⌘P	open_command_palette
 classic	hint	-	⌘,	open_preferences
 classic	hint	-	-	open_schematic_preferences

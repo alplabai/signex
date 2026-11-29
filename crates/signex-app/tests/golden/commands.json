@@ -830,6 +830,11 @@
     "category": "library"
   },
   {
+    "id": "footprint_renumber_pads",
+    "group": "ThreeD",
+    "category": "library"
+  },
+  {
     "id": "force_annotate_all_schematics",
     "group": "Schematic",
     "category": "design"

@@ -25,6 +25,7 @@ mod layer_graphics_tests;
 mod no_edit_tests;
 mod pad_reset;
 mod pad_scope;
+mod renumber;
 mod selection;
 mod sketch;
 #[cfg(test)]
@@ -573,6 +574,7 @@ fn route_primitive_edit(editor: &mut crate::app::FootprintDocument, msg: Footpri
         // The tab's host answers it (`dispatch/library/step_model.rs`): the
         // file dialog and read are IO, the refusals need the catalog.
         FootprintEditorMsg::StepModel(_) => {}
+        FootprintEditorMsg::Renumber(msg) => renumber::apply(editor, msg),
     }
 }
 
@@ -790,6 +792,8 @@ fn mutates_footprint_state(msg: &FootprintEditorMsg) -> bool {
         // Attaching or removing a model records its own step, only when it
         // changes the footprint.
         StepModel(_) => false,
+        // Each click and Apply record their own step; the rest is tool state.
+        Renumber(_) => false,
         // The Mirror card's own state; its OK is `SketchMirrorApplied`.
         SketchMirrorCard(_) => false,
         // All other variants either add/remove/move geometry,

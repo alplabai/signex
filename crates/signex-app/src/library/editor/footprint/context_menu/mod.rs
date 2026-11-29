@@ -243,8 +243,8 @@ fn pad_rows(menu: &mut Menu<'_>, header: String, pad_idx: usize, has_clipboard: 
         ic::icon_dd_properties(ICON_THEME),
         FootprintEditorMsg::CloseContextMenu,
     );
-    // Pad Actions ▸: rotate, flip and Custom Pad (a jump to the sketch)
-    // wired; Thermal Connection Points waits for its subsystem.
+    // Pad Actions ▸: rotate, flip, Custom Pad (a jump to the sketch) and
+    // Renumber Pads… wired; Thermal Connection Points waits for its subsystem.
     if menu.submenu(
         menu_ids::CTX_FP_PAD_ACTIONS,
         ic::icon_dd_part_actions(ICON_THEME),
@@ -278,6 +278,15 @@ fn pad_rows(menu: &mut Menu<'_>, header: String, pad_idx: usize, has_clipboard: 
             let text = menu.text(label);
             menu.child(text, keys, msg);
         }
+        // Mockup row 220: the key shown is the active keymap's.
+        let label = menu.command_label("footprint_renumber_pads");
+        menu.command_child(
+            label,
+            "footprint_renumber_pads",
+            action(FootprintContextAction::OnSelection(
+                SelectionAction::RenumberPads,
+            )),
+        );
     }
     menu.command_row(
         "cut",

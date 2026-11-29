@@ -214,6 +214,7 @@ pub(super) fn resolve(command: &AppCommandId, args: &CommandArgs) -> Option<Mess
             Message::Input(InputMsg::FootprintCourtyardOutlineRequested)
         }
         "footprint_attach_step" => Message::Input(InputMsg::FootprintStepAttachRequested),
+        "footprint_renumber_pads" => Message::Input(InputMsg::FootprintRenumberRequested),
         "footprint_mode_view_3d" => {
             Message::Input(InputMsg::FootprintModeShortcut(EditorMode::View3d))
         }

@@ -688,4 +688,7 @@ pub enum FootprintEditorMsg {
     /// and Tools ▸ Attach STEP Model…, the file pick and read, and Remove.
     /// Answered by the host before the router.
     StepModel(crate::library::editor::footprint::step_attach::StepModelMsg),
+    /// The Renumber Pads tool (mockup row 220): its start, settings, clicks,
+    /// Apply and finish. It records its own undo steps.
+    Renumber(crate::library::editor::footprint::RenumberMsg),
 }

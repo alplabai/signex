@@ -99,4 +99,16 @@ pub(super) const LIBRARY: &[CommandMetadata] = &[
         flags: CommandFlags::GUI_ONLY,
         ..CommandMetadata::DEFAULT
     },
+    // Mockup row 220 (#3256): Pad Actions ▸ Renumber Pads…, a tool mode of the
+    // footprint editor.
+    CommandMetadata {
+        id: "footprint_renumber_pads",
+        category: "library",
+        label: command_ids::CMD_FOOTPRINT_RENUMBER_PADS,
+        menu_label: Some(command_ids::CMD_MENU_FOOTPRINT_RENUMBER_PADS),
+        group: CommandGroup::ThreeD,
+        enable: Enablement::RequiresDocument(DocumentKind::Footprint),
+        flags: CommandFlags::GUI_ONLY,
+        ..CommandMetadata::DEFAULT
+    },
 ];
