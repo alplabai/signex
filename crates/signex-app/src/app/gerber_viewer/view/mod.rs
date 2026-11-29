@@ -200,6 +200,8 @@ fn drop_frame<'a>(
                     radius: SP.xs.into(),
                     ..Border::default()
                 },
+                // A drop target keeps the copper, like the dock drop zones.
+                // ast-grep-ignore: no-copper-wash
                 background: Some(Background::Color(iced::Color { a: 0.06, ..accent })),
                 ..Default::default()
             });

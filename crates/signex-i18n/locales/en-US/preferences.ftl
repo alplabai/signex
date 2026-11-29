@@ -502,11 +502,11 @@ preferences-layer-switcher-label = Layer switcher
 preferences-layer-switcher-strip = Strip
 preferences-layer-switcher-dropdown = Dropdown
 preferences-layer-switcher-help = Strip: layer tabs under the board. Dropdown: the status bar's Layer pill opens a list of the visible layers.
-# How the selected option of a segmented control looks.
+# How a selected option looks: every selected chip, row, tab and cell, and the segmented control.
 preferences-selected-segment-label = Selected option
 preferences-selected-segment-neutral = Neutral
 preferences-selected-segment-accent = Accent
-preferences-selected-segment-help = How the selected option of a segmented control looks in Graphite Dark. Neutral: fill #3D4047, text #FFFFFF, with the chip shadow. Accent: fill #C2552D, text #FFFFFF, no shadow. Graphite Light is unchanged under both.
+preferences-selected-segment-help = How every selected chip, row, tab and cell looks, and the selected option of a segmented control. Neutral: a neutral fill, #E9E6DF with dark text in Graphite Light and #3D4047 with text #FFFFFF in Graphite Dark. Accent: fill #C2552D, text #FFFFFF. The segmented control follows in Graphite Dark only, with the chip shadow under Neutral and none under Accent; Graphite Light keeps its own segmented chip.
 # How large the floating Active Bar over the canvas draws.
 preferences-active-bar-size-label = Active bar size
 preferences-active-bar-size-small = Small

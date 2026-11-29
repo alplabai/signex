@@ -186,7 +186,7 @@ pub(in crate::panels) fn hover_linked<'a>(
     row: Element<'a, PanelMsg>,
 ) -> Element<'a, PanelMsg> {
     let lit = ctx.selection_form.hover.is_field_highlighted(&field);
-    let wash = crate::styles::tokens::resolve(&ctx.tokens).accent_soft;
+    let wash = crate::styles::tokens::resolve(&ctx.tokens).selected_hover;
     let row = container(row)
         .width(Length::Fill)
         .style(move |_: &Theme| container::Style {

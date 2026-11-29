@@ -654,3 +654,28 @@ fn the_copper_area_rows_share_the_hatched_area_glyph() {
         assert_eq!(handle, &area, "{command}: the button");
     }
 }
+
+/// #3264: Interactive Routing and Length Tuning draw the mockup's route and
+/// length-tune glyphs, in the bar button and in their menu rows.
+#[test]
+fn interactive_routing_and_length_tuning_use_the_mockup_glyphs() {
+    let app = board_app();
+    let tid = app.ui_state.effective_theme_id();
+    let route = ic::icon_pcb_route(tid);
+    let ActiveBarIcon::Svg(button) = tool_icon(BoardPlaceTool::InteractiveRouting, tid) else {
+        panic!("Interactive Routing: an SVG icon");
+    };
+    assert_eq!(button, route, "the bar button");
+    assert_ne!(button, ic::icon_wire(tid), "not the schematic wire step");
+    let rows_of = |group| rows(&app, PcbBarMenu::Group(group));
+    let routing = rows_of(PcbBarGroup::Route)
+        .into_iter()
+        .find(|row| row.label == "Interactive Routing")
+        .expect("an Interactive Routing row");
+    assert_eq!(routing.icon, Some(route), "the menu row");
+    let tuning = rows_of(PcbBarGroup::Tune)
+        .into_iter()
+        .find(|row| row.command_id == Some("tune_net_length"))
+        .expect("a Length Tuning row");
+    assert_eq!(tuning.icon, Some(ic::icon_pcb_length_tune(tid)));
+}

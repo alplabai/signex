@@ -159,19 +159,19 @@ pub(super) fn check_disc<'a, M: 'a>(picked: bool, tokens: &ThemeTokens) -> Eleme
         .boxed()
 }
 
-/// The accent "edited" pill beside an edited built-in's title.
+/// The neutral "edited" status pill beside an edited built-in's title.
 pub(super) fn edited_pill<'a, M: 'a>(i18n: &I18n, tokens: &ThemeTokens) -> Element<'a, M> {
     let r = tokens::resolve(tokens);
     container(
         text(t!(i18n, ids::DIALOG_NEW_PROJECT_CARD_EDITED))
             .size(TS.caption)
-            .color(r.accent_text),
+            .color(r.chip_neutral_ink),
     )
     .height(Length::Fixed(PILL_H))
     .padding([0.0, SP.s + SP.xs])
     .center_y(Length::Fixed(PILL_H))
     .style(move |_: &Theme| container::Style {
-        background: Some(r.accent_soft.into()),
+        background: Some(r.chip_neutral.into()),
         border: Border {
             radius: Radii::GRAPHITE.pill.into(),
             ..Border::default()

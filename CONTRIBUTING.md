@@ -528,7 +528,7 @@ similar functionality. Free, non-commercial redistribution
 is allowed. Each release becomes Apache-2.0 two years after it ships.
 Releases published before the change stay Apache-2.0, and contributions made
 before it (#2344) remain licensed under Apache-2.0
-([LICENSE-APACHE](LICENSE-APACHE)).
+([LICENSES/Apache-2.0.txt](LICENSES/Apache-2.0.txt)).
 
 Contributions are made under Apache-2.0 (inbound), while Signex is
 distributed under FSL-1.1-ALv2 (outbound): by submitting a pull request, you

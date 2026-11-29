@@ -549,7 +549,7 @@ impl Signex {
 
     /// UI chrome tokens for a given theme id — the token twin of
     /// [`Self::canvas_colors_for`]. The saved "Selected option" preference
-    /// sets the selected-segment tokens.
+    /// sets the `selected` and selected-segment tokens (#3245).
     pub(crate) fn tokens_for(&self, id: ThemeId) -> signex_types::theme::ThemeTokens {
         self.ui_state
             .selected_segment

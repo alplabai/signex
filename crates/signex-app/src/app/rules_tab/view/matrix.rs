@@ -361,13 +361,23 @@ fn pair_row<'a>(frame: &Frame<'a>, key: CellKey, whole: Option<&CellKey>) -> Ele
         .align_x(iced::alignment::Horizontal::Right)
         .width(clearance_width(m))
         .style(crate::panels::form_look::text_input_style);
+    let is_pinned = frame
+        .state
+        .matrix_pin
+        .as_ref()
+        .is_some_and(|pin| pin.same_as(&key));
+    let r = resolve(tokens);
     let clear: Element<'a, Message> = if written.is_some() {
         let tip = if whole.is_some() {
             ids::RULES_MATRIX_CLEAR_PAIR
         } else {
             ids::RULES_MATRIX_CLEAR_CELL
         };
-        let ink = tokens::muted_text(tokens);
+        let ink = if is_pinned {
+            r.selected_ink_muted
+        } else {
+            tokens::muted_text(tokens)
+        };
         let glyph = svg(UNDO.clone())
             .width(TS.body)
             .height(TS.body)
@@ -390,12 +400,7 @@ fn pair_row<'a>(frame: &Frame<'a>, key: CellKey, whole: Option<&CellKey>) -> Ele
     } else {
         Space::new().width(m.row_height).boxed()
     };
-    let is_pinned = frame
-        .state
-        .matrix_pin
-        .as_ref()
-        .is_some_and(|pin| pin.same_as(&key));
-    let wash = resolve(tokens).accent_soft;
+    let (wash, wash_ink) = (r.selected, r.selected_ink);
     let line = container(
         Row::new()
             .spacing(SP.s)
@@ -406,6 +411,8 @@ fn pair_row<'a>(frame: &Frame<'a>, key: CellKey, whole: Option<&CellKey>) -> Ele
     )
     .style(move |_: &Theme| container::Style {
         background: is_pinned.then_some(Background::Color(wash)),
+        // The pair label on the pinned row's fill takes its ink.
+        text_color: is_pinned.then_some(wash_ink),
         border: Border {
             radius: Radii::GRAPHITE.small.into(),
             ..Border::default()

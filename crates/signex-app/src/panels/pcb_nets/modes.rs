@@ -57,7 +57,13 @@ pub(super) fn classes_mode<'a>(
 /// gap and width it keeps. A click selects it.
 fn pair_row<'a>(ctx: &'a PanelContext, pair: &'a PcbDiffPairRow) -> Element<'a, PanelMsg> {
     let i18n = &*ctx.i18n;
-    let muted = resolve(&ctx.tokens).ink3;
+    let is_selected = ctx.pcb_panel.pair.as_deref() == Some(pair.name.as_str());
+    // The selected pair is on the `selected` fill: its text takes the inks.
+    let (ink, muted) = if is_selected {
+        crate::panels::graphite::selected_row_inks(&ctx.tokens)
+    } else {
+        (ti(ctx.tokens.text), resolve(&ctx.tokens).ink3)
+    };
     let caption = |label: Label<'a>| text(label).size(TS.caption).color(muted).boxed();
     let class = first_matching_class(board_classes(ctx), &pair.positive);
     let (gap, width) = pair_rules(i18n, class);
@@ -70,7 +76,7 @@ fn pair_row<'a>(ctx: &'a PanelContext, pair: &'a PcbDiffPairRow) -> Element<'a, 
             text(UserText::new(pair.name.as_str()))
                 .size(TS.body)
                 .font(semibold())
-                .color(ti(ctx.tokens.text))
+                .color(ink)
                 .boxed(),
             Space::new().width(Length::Fill).boxed(),
             caption(skew.into()),
@@ -95,7 +101,6 @@ fn pair_row<'a>(ctx: &'a PanelContext, pair: &'a PcbDiffPairRow) -> Element<'a, 
         caption(t!(i18n, ids::PANELS_PCB_PAIRS_RULES, "gap" => gap, "width" => width).into()),
     ]
     .spacing(SP.xs);
-    let is_selected = ctx.pcb_panel.pair.as_deref() == Some(pair.name.as_str());
     button(lines)
         .width(Length::Fill)
         .padding([SP.s, SP.l])
@@ -249,13 +254,28 @@ fn pour_row<'a>(
     } else {
         UserText::new(pour.net.clone()).into()
     };
-    let (state, state_ink) = if pour.shelved {
-        (
-            ids::PANELS_PCB_POURS_SHELVED,
-            signex_widgets::theme_ext::warning_color(&ctx.tokens),
-        )
+    let is_selected = ctx.pcb_panel.pour == Some(pour.zone);
+    // The selected pour is on the `selected` fill: its text takes the inks,
+    // and the shelved warning stays a warning where it reads at 4.5:1.
+    let (ink, muted) = if is_selected {
+        (r.selected_ink, r.selected_ink_muted)
     } else {
-        (ids::PANELS_PCB_POURS_POURED, r.ink3)
+        (ti(ctx.tokens.text), r.ink3)
+    };
+    let (state, state_ink) = if pour.shelved {
+        let warn = signex_widgets::theme_ext::warning_color(&ctx.tokens);
+        let warn = if is_selected {
+            crate::styles::tokens::status_on_selected(
+                warn,
+                &ctx.tokens,
+                crate::styles::tokens::MIN_TEXT_CONTRAST,
+            )
+        } else {
+            warn
+        };
+        (ids::PANELS_PCB_POURS_SHELVED, warn)
+    } else {
+        (ids::PANELS_PCB_POURS_POURED, muted)
     };
     let layer = layer_text(i18n, &pour.layer);
     let placement = t!(
@@ -270,7 +290,7 @@ fn pour_row<'a>(
                 layer_swatch(ctx, &pour.layer),
                 text(net)
                     .size(TS.body)
-                    .color(ti(ctx.tokens.text))
+                    .color(ink)
                     .width(Length::Fill)
                     .boxed(),
                 text(t!(i18n, state))
@@ -281,17 +301,14 @@ fn pour_row<'a>(
             .spacing(SP.s)
             .align_y(iced::Alignment::Center)
             .boxed(),
-            text(placement).size(TS.caption).color(r.ink3).boxed(),
+            text(placement).size(TS.caption).color(muted).boxed(),
         ]
         .spacing(SP.xs),
     )
     .width(Length::Fill)
     .padding([SP.s, SP.s])
     .on_press(msg(PcbPanelMsg::PourClicked(pour.zone)))
-    .style(crate::styles::hover_row(
-        &ctx.tokens,
-        ctx.pcb_panel.pour == Some(pour.zone),
-    ));
+    .style(crate::styles::hover_row(&ctx.tokens, is_selected));
     let target = board.map(|board| pour_target(board, pour));
     let repour = target
         .clone()
