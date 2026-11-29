@@ -41,6 +41,8 @@ mod pad;
 mod pad_hole;
 mod renumber;
 mod scene;
+#[cfg(test)]
+mod scene_tests;
 mod silk;
 mod sketch;
 

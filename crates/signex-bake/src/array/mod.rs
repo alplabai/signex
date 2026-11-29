@@ -56,7 +56,7 @@ mod suppressed_numbers_tests;
 mod suppressed_pads;
 mod walk;
 
-pub use instance_at::instance_at;
+pub use instance_at::{instance_at, instance_position};
 pub use kind_switch::{
     KindSwitchRefused, KindSwitched, KindTarget, PatternKind, kind_switch_refusal,
     remove_unused_point, switch_pattern_kind,

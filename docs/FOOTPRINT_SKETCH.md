@@ -984,8 +984,10 @@ pattern") above the table gives back every one, each one undo step
 (`pad_reset::reset_overrides`, through the override store above; the stack
 is stored whole, so a reset puts back only its own parts of it). X and Y
 stay read-only on a patterned pad: the pattern places it. The canvas draws a
-small dot at the top-right corner of a pad whose instance holds an override
-(plain patterns). The pad form ends with "Pad numbers map to symbol pins by
+small dot at the top-right corner of a pad whose instance holds an override,
+whatever pattern places it: a plain array, a pattern of a pattern or a mirror
+(#3279). It finds the pad through `signex_bake::instance_position`, the
+inverse of `instance_at`: the place an override key's pad bakes at. The pad form ends with "Pad numbers map to symbol pins by
 number."
 
 ## Suppressed pads in a pattern's numbering {#suppressed-pads}
