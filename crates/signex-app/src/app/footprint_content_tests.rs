@@ -1,166 +1,158 @@
 //! #3314: the footprint editor's pad list and sketch solve state before they
-//! move from the view into the draft. Every test drives the editor through
-//! the messages the app sends; only the read helpers below name where the
-//! pads and the solve live, so the move changes those helpers and no
-//! assertion. The owed solve settling before a save is pinned by
-//! `primitive_save_tests::a_footprint_save_settles_the_drag_solve_it_owes`;
-//! a recovery copy of a pad edit by the autosave regression tests; a switch
-//! forgetting the centres a Polar switch minted by
-//! `sch_library::footprint::pattern_kind::tests::a_switch_forgets_which_centres_a_polar_switch_minted`.
-
-use std::path::{Path, PathBuf};
+//! move from the view into the draft. Every test drives the app through the
+//! messages the GUI sends (`footprint_test_support`); only that module's read
+//! helpers name where the pads and the solve live, so the move changes those
+//! helpers and no assertion. The owed solve settling before a save is pinned
+//! by `primitive_save_tests::a_footprint_save_settles_the_drag_solve_it_owes`;
+//! a recovery copy of a placed pad by the autosave regression tests; the
+//! other paths that read or rebuild the pads by `footprint_paths_tests`.
 
 use signex_library::FootprintFile;
-use signex_library::primitive::footprint::Footprint;
-use signex_sketch::SketchData;
-use signex_sketch::entity::{Entity, EntityKind};
-use signex_sketch::id::SketchEntityId;
-use signex_sketch::plane::{Plane, PlaneId, PlaneKind};
 
-use super::FootprintDocument;
-use crate::app::{Message, Signex, TabInfo, TabKind};
-use crate::library::editor::footprint::apply_footprint_primitive_edit;
+use super::footprint_test_support::{
+    drag, editor, file_pad_positions, has_solve, on_disk, one_point_footprint, open_footprint,
+    pad_count, pad_position, point_at, redo, save, send, send_before_the_solve_lands,
+    sketch_pad_footprint, solve_owed, takes_open_solve, undo,
+};
 use crate::library::editor::footprint::sketch_solve_task::{run_solve, snapshot_display_request};
 use crate::library::messages::FootprintEditorMsg;
 
-// ─── Read helpers: the only code that names where pads and solve live ───
-
-fn pad_count(editor: &FootprintDocument) -> usize {
-    editor.gui.state.pads.len()
+fn place_pad(x_mm: f64) -> FootprintEditorMsg {
+    FootprintEditorMsg::AddPad { x_mm, y_mm: 0.0 }
 }
 
-fn has_solve(editor: &FootprintDocument) -> bool {
-    editor.gui.state.last_solve.is_some()
+fn undo_len(app: &crate::app::Signex, path: &std::path::Path) -> usize {
+    editor(app, path).draft.history.undo_len()
 }
 
-fn solve_owed(editor: &FootprintDocument) -> bool {
-    editor.gui.state.sketch_solve.is_solve_owed()
+/// Pad centres in the view and in the file.
+type Pads = (Vec<(f64, f64)>, Vec<(f64, f64)>);
+
+fn pads(app: &crate::app::Signex, path: &std::path::Path) -> Pads {
+    let e = editor(app, path);
+    let view = (0..pad_count(e)).map(|i| pad_position(e, i)).collect();
+    (view, file_pad_positions(e))
 }
 
-/// Takes the open display solve the editor owes, as the runtime does.
-fn takes_open_solve(editor: &mut FootprintDocument) -> bool {
-    editor.gui.state.sketch_solve.take_open_solve()
-}
-
-fn file_pad_count(editor: &FootprintDocument) -> usize {
-    editor.primitive().pads.len()
-}
-
-// ─── Setup through real messages ──────────────────────────────────
-
-fn send(editor: &mut FootprintDocument, msg: FootprintEditorMsg) {
-    apply_footprint_primitive_edit(editor, msg);
-}
-
-fn place_pad(editor: &mut FootprintDocument, x_mm: f64) {
-    send(editor, FootprintEditorMsg::AddPad { x_mm, y_mm: 0.0 });
-}
-
-/// An editor on a footprint whose sketch holds one free Point.
-fn sketch_editor() -> (FootprintDocument, SketchEntityId) {
-    let (plane, point) = (PlaneId::new(), SketchEntityId::new());
-    let mut fp = Footprint::empty("Fp");
-    fp.sketch = Some(SketchData {
-        planes: vec![Plane {
-            id: plane,
-            kind: PlaneKind::BoardTop,
-        }],
-        entities: vec![Entity::new(
-            point,
-            plane,
-            EntityKind::Point { x: 0.0, y: 0.0 },
-        )],
-        ..SketchData::default()
-    });
-    let editor = FootprintDocument::new(
-        PathBuf::from("Lib.snxfpt"),
-        FootprintFile::from_footprint(fp),
-    );
-    (editor, point)
-}
-
-/// A drag tick on `point`: the geometry moves and a solve is owed.
-fn drag(editor: &mut FootprintDocument, point: SketchEntityId) {
-    send(
-        editor,
-        FootprintEditorMsg::SketchMovePoint {
-            id: point,
-            dx: 1.0,
-            dy: 0.0,
-        },
-    );
-}
-
-/// The open display solve's answer, as the task would deliver it.
-fn display_answer(editor: &FootprintDocument) -> FootprintEditorMsg {
-    run_solve(snapshot_display_request(editor).expect("a sketch"))
-}
-
-// ─── Tests ────────────────────────────────────────────────────────
-
+/// A drag tick moves a pad's centre Point but not the pad; the pad placed
+/// next settles the drag's solve first, whose bake moves pad 1, so the
+/// placed pad's undo step holds the baked pad. Undo removes only the placed
+/// pad; a second Undo takes the drag back.
 #[test]
-fn a_placed_pad_is_one_undo_step_and_settles_an_owed_solve_first() {
-    let (mut editor, point) = sketch_editor();
-    drag(&mut editor, point);
-    assert!(solve_owed(&editor), "the drag owes a solve");
+fn a_placed_pad_settles_the_drag_solve_before_its_undo_step() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (fp, centre) = sketch_pad_footprint("Fp");
+    let (mut app, path) =
+        open_footprint(dir.path(), "Lib.snxfpt", &FootprintFile::from_footprint(fp));
+    send_before_the_solve_lands(&mut app, &path, drag(centre, 2.0));
+    assert_eq!(
+        point_at(editor(&app, &path), centre),
+        (2.0, 0.0),
+        "the tick moved the Point"
+    );
+    assert_eq!(pads(&app, &path), (vec![], vec![]), "but baked no pad");
+    assert!(solve_owed(editor(&app, &path)), "the drag owes a solve");
 
-    place_pad(&mut editor, 1.0);
-    assert!(!solve_owed(&editor), "the pad edit settled the solve first");
-    assert!(has_solve(&editor));
-    assert_eq!((pad_count(&editor), file_pad_count(&editor)), (1, 1));
+    send(&mut app, &path, place_pad(10.0));
+    let placed = pads(&app, &path);
+    assert_eq!(placed.0, placed.1, "the view and the file agree");
+    assert!(
+        placed.0.contains(&(2.0, 0.0)),
+        "the settled solve baked pad 1: {placed:?}"
+    );
+    assert_eq!(placed.0.len(), 2, "and the placed pad");
+    assert!(!solve_owed(editor(&app, &path)));
+    assert_eq!(undo_len(&app, &path), 2, "the drag and the pad");
 
-    assert!(editor.undo());
-    assert_eq!((pad_count(&editor), file_pad_count(&editor)), (0, 0));
-    assert!(!solve_owed(&editor));
-    assert!(has_solve(&editor), "a step restores no solve");
-    assert!(editor.redo());
-    assert_eq!((pad_count(&editor), file_pad_count(&editor)), (1, 1));
+    undo(&mut app);
+    assert_eq!(
+        pads(&app, &path),
+        (vec![(2.0, 0.0)], vec![(2.0, 0.0)]),
+        "the placed pad's step holds the baked pad"
+    );
+    assert_eq!(undo_len(&app, &path), 1);
+    assert!(!solve_owed(editor(&app, &path)));
+    assert!(has_solve(editor(&app, &path)), "a step restores no solve");
+
+    undo(&mut app);
+    assert_eq!(
+        point_at(editor(&app, &path), centre),
+        (0.0, 0.0),
+        "the drag is undone"
+    );
+    assert_eq!(pads(&app, &path), (vec![], vec![]));
+    assert_eq!(undo_len(&app, &path), 0);
+
+    redo(&mut app);
+    redo(&mut app);
+    assert_eq!(pads(&app, &path), placed);
+    let after = editor(&app, &path);
+    assert!(!solve_owed(after), "a redo owes no solve");
+    assert!(has_solve(after));
 }
 
 #[test]
 fn is_unchanged_since_sees_a_placed_pad_and_its_undo() {
-    let (mut editor, _) = sketch_editor();
-    let snap = editor.begin_edit();
-    assert!(editor.is_unchanged_since(&snap));
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (fp, _) = one_point_footprint("Fp");
+    let (mut app, path) =
+        open_footprint(dir.path(), "Lib.snxfpt", &FootprintFile::from_footprint(fp));
+    let snap = app
+        .document_state
+        .footprint_editors
+        .get_mut(&path)
+        .expect("open")
+        .begin_edit();
+    assert!(editor(&app, &path).is_unchanged_since(&snap));
 
-    place_pad(&mut editor, 1.0);
-    assert!(!editor.is_unchanged_since(&snap));
+    send(&mut app, &path, place_pad(1.0));
+    assert!(!editor(&app, &path).is_unchanged_since(&snap));
 
-    assert!(editor.undo());
-    assert!(editor.is_unchanged_since(&snap), "undo gave the pads back");
+    undo(&mut app);
+    assert!(
+        editor(&app, &path).is_unchanged_since(&snap),
+        "undo gave the pads back"
+    );
 }
 
 /// A footprint switch, there and back: the view is rebuilt from the file
 /// each time, the solve is dropped, and no open solve is owed again.
 #[test]
 fn a_footprint_switch_rebuilds_pads_from_the_file_and_drops_the_solve() {
-    let (mut editor, _) = sketch_editor();
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (fp, _) = one_point_footprint("Fp");
+    let (mut app, path) =
+        open_footprint(dir.path(), "Lib.snxfpt", &FootprintFile::from_footprint(fp));
     assert!(
-        takes_open_solve(&mut editor),
-        "opening owes a display solve"
+        has_solve(editor(&app, &path)),
+        "the open display solve landed"
     );
-    let answer = display_answer(&editor);
-    send(&mut editor, answer);
-    assert!(has_solve(&editor), "the display solve landed");
-    place_pad(&mut editor, 1.0);
+    send(&mut app, &path, place_pad(1.0));
 
-    send(&mut editor, FootprintEditorMsg::AddNewSibling);
-    assert_eq!((pad_count(&editor), file_pad_count(&editor)), (0, 0));
-    assert!(!has_solve(&editor), "the switch dropped the solve");
-
-    send(&mut editor, FootprintEditorMsg::SelectActiveIdx(0));
+    send(&mut app, &path, FootprintEditorMsg::AddNewSibling);
+    let on_sibling = editor(&app, &path);
     assert_eq!(
-        (pad_count(&editor), file_pad_count(&editor)),
+        (pad_count(on_sibling), file_pad_positions(on_sibling).len()),
+        (0, 0)
+    );
+    assert!(!has_solve(on_sibling), "the switch dropped the solve");
+
+    send(&mut app, &path, FootprintEditorMsg::SelectActiveIdx(0));
+    let back = editor(&app, &path);
+    assert_eq!(
+        (pad_count(back), file_pad_positions(back).len()),
         SWITCHED_BACK,
         "the placed pad after leaving its footprint and coming back"
     );
+    assert!(!has_solve(back), "coming back does not restore the solve");
+    assert!(!solve_owed(back));
+    let editor_mut = app
+        .document_state
+        .footprint_editors
+        .get_mut(&path)
+        .expect("open");
     assert!(
-        !has_solve(&editor),
-        "coming back does not restore the solve"
-    );
-    assert!(!solve_owed(&editor));
-    assert!(
-        !takes_open_solve(&mut editor),
+        !takes_open_solve(editor_mut),
         "a switch owes no open display solve, unlike opening the file"
     );
 }
@@ -172,72 +164,50 @@ const SWITCHED_BACK: (usize, usize) = (1, 1);
 /// replaced; it is dropped even when footprint and generation match.
 #[test]
 fn a_solve_answer_from_before_a_switch_is_not_applied() {
-    let (mut control, _) = sketch_editor();
-    let answer = display_answer(&control);
-    send(&mut control, answer);
+    let dir = tempfile::tempdir().expect("tempdir");
+    let file = FootprintFile::from_footprint(one_point_footprint("Fp").0);
+    let display_answer = |app: &crate::app::Signex, path: &std::path::Path| {
+        run_solve(snapshot_display_request(editor(app, path)).expect("a sketch"))
+    };
+    let away_and_back = |app: &mut crate::app::Signex, path: &std::path::Path| {
+        send(app, path, FootprintEditorMsg::AddNewSibling);
+        send(app, path, FootprintEditorMsg::SelectActiveIdx(0));
+    };
+    let (mut control, control_path) = open_footprint(dir.path(), "Control.snxfpt", &file);
+    away_and_back(&mut control, &control_path);
+    let answer = display_answer(&control, &control_path);
+    send(&mut control, &control_path, answer);
     assert!(
-        has_solve(&control),
-        "the same answer lands without a switch"
+        has_solve(editor(&control, &control_path)),
+        "an answer for the current state lands"
     );
 
-    let (mut editor, _) = sketch_editor();
-    let stale = display_answer(&editor);
-    send(&mut editor, FootprintEditorMsg::AddNewSibling);
-    send(&mut editor, FootprintEditorMsg::SelectActiveIdx(0));
+    let (mut app, path) = open_footprint(dir.path(), "Lib.snxfpt", &file);
+    away_and_back(&mut app, &path);
+    let stale = display_answer(&app, &path);
+    away_and_back(&mut app, &path);
+    assert!(!has_solve(editor(&app, &path)));
 
-    send(&mut editor, stale);
-    assert!(!has_solve(&editor), "the stale answer changed nothing");
-}
-
-// ─── Save through the app ─────────────────────────────────────────
-
-fn land(app: &mut Signex, task: iced::Task<Message>) {
-    for message in crate::persist::run_task::outputs(task) {
-        let _ = app.update(message);
-    }
-}
-
-fn app_with_footprint(dir: &Path) -> (Signex, PathBuf) {
-    let mut app =
-        crate::app::handlers::menu::export::tests::app_workspace(&dir.to_string_lossy(), &[]);
-    let path = dir.join("Lib.snxfpt");
-    let file = FootprintFile::from_footprint(Footprint::empty("F"));
-    std::fs::write(&path, file.to_toml_string().expect("encode")).expect("write");
-    app.document_state
-        .footprint_editors
-        .insert(path.clone(), FootprintDocument::new(path.clone(), file));
-    app.document_state.tabs.push(TabInfo {
-        title: "Lib".into(),
-        path: path.clone(),
-        project_id: None,
-        kind: TabKind::FootprintEditor(path.clone()),
-    });
-    app.document_state.active_tab = app.document_state.tabs.len() - 1;
-    (app, path)
+    send(&mut app, &path, stale);
+    assert!(
+        !has_solve(editor(&app, &path)),
+        "the stale answer changed nothing"
+    );
 }
 
 #[test]
 fn a_save_writes_a_placed_pad() {
     let dir = tempfile::tempdir().expect("tempdir");
-    let (mut app, path) = app_with_footprint(dir.path());
-    let _ = app.update(Message::Library(
-        crate::library::messages::LibraryMessage::PrimitiveEditorEvent {
-            path: path.clone(),
-            msg: crate::library::messages::PrimitiveEdit::Footprint(FootprintEditorMsg::AddPad {
-                x_mm: 2.5,
-                y_mm: 0.0,
-            }),
-        },
-    ));
+    let file = FootprintFile::from_footprint(signex_library::Footprint::empty("F"));
+    let (mut app, path) = open_footprint(dir.path(), "Lib.snxfpt", &file);
+    send(&mut app, &path, place_pad(2.5));
     assert!(app.document_state.is_document_dirty(&path));
 
-    let task = app.save_primitive_tab_at(&path).expect("save starts");
-    land(&mut app, task);
+    save(&mut app);
 
-    let text = std::fs::read_to_string(&path).expect("read");
-    let on_disk = FootprintFile::from_toml_str(&text).expect("parse");
-    assert_eq!(on_disk.footprints[0].pads.len(), 1, "the pad was written");
-    assert_eq!(on_disk.footprints[0].pads[0].position[0], 2.5);
+    let written = on_disk(&path);
+    assert_eq!(written.footprints[0].pads.len(), 1, "the pad was written");
+    assert_eq!(written.footprints[0].pads[0].position[0], 2.5);
     assert!(!app.document_state.is_document_dirty(&path));
 }
 
@@ -247,12 +217,16 @@ fn a_save_writes_a_placed_pad() {
 fn a_board_sketch_session_opens_solved_with_no_pads_and_nothing_owed() {
     let board: signex_types::pcb::PcbBoard =
         serde_json::from_value(serde_json::json!({ "uuid": uuid::Uuid::nil() })).expect("a board");
-    let session = crate::app::BoardSketchSession::open(Path::new("Board.snxpcb"), &board);
+    let session =
+        crate::app::BoardSketchSession::open(std::path::Path::new("Board.snxpcb"), &board);
     let editor = &session.editor;
 
     assert!(has_solve(editor), "solved once so the DOF row has a state");
     assert!(!solve_owed(editor));
-    assert_eq!((pad_count(editor), file_pad_count(editor)), (0, 0));
+    assert_eq!(
+        (pad_count(editor), file_pad_positions(editor).len()),
+        (0, 0)
+    );
     assert!(!editor.is_dirty(), "the first solve is not an edit");
     assert!(!session.has_changes());
 }
