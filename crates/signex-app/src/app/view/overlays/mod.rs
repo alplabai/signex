@@ -294,7 +294,7 @@ impl Signex {
             if !overflow.is_empty() {
                 return overflow;
             }
-            return self.dock_tab_context_menu_overlay();
+            return self.dock_tab_context_menu_overlay(window_id);
         };
         // Only the main window's tab strip opens this menu, so only the main
         // window paints it (#2037).
@@ -308,11 +308,18 @@ impl Signex {
         )
     }
 
-    /// Dock panel tab right-click menu: dismiss layer, then the placed menu.
-    fn dock_tab_context_menu_overlay(&self) -> Vec<Element<'_, Message>> {
+    /// Dock panel tab right-click menu or title-bar ⋯ menu: dismiss layer,
+    /// then the placed menu, in the window that opened it only.
+    fn dock_tab_context_menu_overlay(
+        &self,
+        window_id: iced::window::Id,
+    ) -> Vec<Element<'_, Message>> {
         let Some(menu_ctx) = self.document_view.dock.tab_menu else {
             return Vec::new();
         };
+        if !self.overlay_belongs_to(menu_ctx.window, window_id) {
+            return Vec::new();
+        }
         Self::menu_overlay(
             Message::Dock(crate::dock::DockMessage::TabMenuDismissed),
             self.view_dock_tab_context_menu(),

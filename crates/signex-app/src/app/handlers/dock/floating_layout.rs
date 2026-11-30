@@ -53,6 +53,7 @@ impl Signex {
                     x,
                     y,
                     rows: DockMenuRows::Tab(*position),
+                    window: None,
                 });
                 true
             }
