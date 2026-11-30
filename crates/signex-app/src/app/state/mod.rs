@@ -53,6 +53,7 @@ mod project_bodies;
 pub(crate) mod project_case;
 pub(crate) mod project_fs;
 pub(crate) mod project_hierarchy;
+mod row_retable;
 mod reference_policy;
 pub(crate) mod rule_profile_ui;
 pub(crate) mod rules_history;

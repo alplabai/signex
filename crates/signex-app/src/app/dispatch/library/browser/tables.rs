@@ -243,11 +243,11 @@ impl Signex {
         }
         // Every open row of the table moves to the new name, so its edit can
         // still be saved (#3260).
-        let moved = self.library.retable_rows_with_drafts(
+        let moved = self.document_state.retable_rows(
+            &mut self.library,
             &library_path,
             &old_name,
             &new_name,
-            &mut self.document_state.row_drafts,
         );
         self.retable_row_documents(&moved);
         let refresh = self.refresh_library_task(&library_path, RefreshFollowUp::Nothing);
@@ -340,13 +340,10 @@ impl Signex {
                     editor.table = to.table.clone();
                 }
             }
-            if self.document_state.active_path.as_deref() == Some(old_path.as_path()) {
-                self.document_state.active_path = Some(new_path.clone());
-            }
-            self.document_state
-                .rekey_document_dirty(&old_path, &new_path);
-            self.rekey_undocked_windows(&old_path, &new_path);
-            self.document_state.autosave.rekey(&old_path, &new_path);
+            // The tab moved above keeps its row title; `rekey_document` finds
+            // no tab left at the old path and moves the active path, the
+            // dirty mark, an undocked window and the recovery copy.
+            self.rekey_document(&old_path, &new_path);
         }
     }
 
