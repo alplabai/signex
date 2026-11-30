@@ -376,6 +376,7 @@ impl Signex {
                 panel_list_open: false,
                 grid_snap_popover: None,
                 board_status: Box::default(),
+                variant_popover: None,
                 preferences_open: false,
                 keyboard_shortcuts_open: false,
                 shortcut_sections: None,

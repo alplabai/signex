@@ -161,6 +161,9 @@ pub struct UiState {
     /// The board counters' open popover and the time their DRC age is read
     /// against (#2460). Boxed to keep `UiState` under its size ceiling.
     pub board_status: Box<crate::status_bar::BoardStatusUi>,
+    /// The Variant segment's popover (#3152, mockup row 59 a); `None` while
+    /// closed. Boxed to keep `UiState` under its size ceiling.
+    pub variant_popover: Option<Box<crate::status_bar::VariantPopover>>,
     pub preferences_open: bool,
     /// Help ▸ Keyboard Shortcuts modal — reference table over the
     /// active keyboard-shortcut profile. Toggled from the Help menu

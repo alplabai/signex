@@ -41,6 +41,11 @@ impl OpenOverlays {
                     crate::app::PaneMsg::MenuDismissed,
                 ))
             }),
+            OverlayId::VariantPopover => self.variant_popover_open.then(|| {
+                Message::Ui(UiMsg::StatusBar(StatusBarRequest::Variant(
+                    crate::status_bar::VariantEvent::Dismissed,
+                )))
+            }),
             _ => None,
         }
     }

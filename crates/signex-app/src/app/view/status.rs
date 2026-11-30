@@ -69,6 +69,7 @@ impl Signex {
                     0
                 },
                 focused_pin,
+                variant: self.status_variant(window_id),
             },
             &self.ui_state.i18n,
         );
