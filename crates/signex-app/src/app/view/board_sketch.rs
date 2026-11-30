@@ -60,7 +60,9 @@ impl Signex {
         let mut layers = stack![docked];
         // Over everything: the sketch waits for Import or Cancel (mockup row 179c).
         if let Some(dialog) = session.dxf_dialog.as_deref() {
+            let target = crate::app::state::DxfSketchTarget::Board(session.board_path.clone());
             layers = layers.push(super::board_sketch_dxf::overlay(
+                &target,
                 dialog,
                 tokens,
                 &self.ui_state.i18n,

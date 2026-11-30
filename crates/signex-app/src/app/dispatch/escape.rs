@@ -140,6 +140,14 @@ impl Signex {
                 if let Some(overlay_msg) = self.undocked_tab_escape_overlay_message() {
                     return self.update(overlay_msg);
                 }
+                // An undocked footprint's Import DXF card is this window's to
+                // close, whatever the main window shows (mockup row 219).
+                if let Some(footprint) = window.and_then(|id| self.footprint_dxf_in_window(id)) {
+                    let target = crate::app::state::DxfSketchTarget::Footprint(footprint);
+                    return self.update(crate::app::handlers::pcb_dxf_sketch::dialog_cancelled(
+                        target,
+                    ));
+                }
                 // A board window clears its own selection, drag and Move,
                 // never the board the main window shows (#2240).
                 if let Some(id) =
@@ -354,8 +362,11 @@ impl Signex {
             return self.update(msg);
         }
         // A footprint's Import DXF card answers Esc first (mockup row 219).
-        if self.footprint_dxf_in_view().is_some() {
-            return self.update(crate::app::handlers::pcb_dxf_sketch::dialog_cancelled());
+        if let Some(footprint) = self.footprint_dxf_in_view() {
+            let target = crate::app::state::DxfSketchTarget::Footprint(footprint);
+            return self.update(crate::app::handlers::pcb_dxf_sketch::dialog_cancelled(
+                target,
+            ));
         }
         let footprint_path = self
             .document_state

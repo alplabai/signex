@@ -108,7 +108,11 @@ impl Signex {
             let Some(dialog) = self.interaction_state.footprint_dxf_dialogs.get(path) else {
                 return Some(surface);
             };
-            let card = super::board_sketch_dxf::overlay(dialog, tokens, &self.ui_state.i18n);
+            // Its buttons name this footprint, so they act on it in an
+            // undocked window too, whatever the main window shows.
+            let target = crate::app::state::DxfSketchTarget::Footprint(path.clone());
+            let card =
+                super::board_sketch_dxf::overlay(&target, dialog, tokens, &self.ui_state.i18n);
             return Some(stack![surface, card].boxed());
         }
         let path = tab.kind.as_library_browser()?;

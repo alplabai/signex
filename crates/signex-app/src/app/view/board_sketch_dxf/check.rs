@@ -3,7 +3,7 @@
 //! landed and Done.
 
 use iced::widget::{Column, column, row, scrollable};
-use iced::{Alignment, Element, Length, Widget as _};
+use iced::{Alignment, Length, Widget as _};
 use signex_i18n::{I18n, Localized, ids, t};
 use signex_sketch::heal::HEAL_TOLERANCE_MM;
 use signex_types::pcb::Point;
@@ -11,8 +11,7 @@ use signex_types::sketch::SketchHost;
 use signex_types::theme::ThemeTokens;
 use signex_widgets::{text, text_input, theme_ext};
 
-use super::{LABEL_EM, LAYERS_MAX_EM, SP, TS, heading, send};
-use crate::app::Message;
+use super::{Card, LABEL_EM, LAYERS_MAX_EM, SP, TS, heading};
 use crate::app::state::{DxfImportMode, SketchDxfDialog, SketchDxfMsg, SketchDxfResult};
 use crate::library::editor::footprint::format_check_mm as mm;
 use crate::library::editor::footprint::parameters_table::view::field_style;
@@ -70,7 +69,7 @@ pub(super) fn check_card<'a>(
     dialog: &'a SketchDxfDialog,
     tokens: &'a ThemeTokens,
     i18n: &I18n,
-) -> Element<'a, Message> {
+) -> Card<'a> {
     let report = &dialog.report;
     let profiles = report.profiles.len();
     let title = if report.problems() > 0 {
@@ -86,7 +85,7 @@ pub(super) fn check_card<'a>(
             theme_ext::success_color(tokens),
         )
     };
-    let mut list: Column<Element<'a, Message>> = Column::new().spacing(SP.xs);
+    let mut list: Column<Card<'a>> = Column::new().spacing(SP.xs);
     for (line, problem) in check_lines(dialog, i18n) {
         let color = if problem {
             theme_ext::error_color(tokens)
@@ -106,13 +105,13 @@ pub(super) fn check_card<'a>(
             dialog_button(
                 t!(i18n, ids::BOARD_SKETCH_DXF_HEAL),
                 DialogButtonKind::Primary,
-                Some(send(SketchDxfMsg::Confirmed(DxfImportMode::HealAndMerge))),
+                Some(SketchDxfMsg::Confirmed(DxfImportMode::HealAndMerge)),
                 tokens,
             ),
             dialog_button(
                 t!(i18n, ids::BOARD_SKETCH_DXF_AS_IS),
                 DialogButtonKind::Secondary,
-                Some(send(SketchDxfMsg::Confirmed(DxfImportMode::AsIs))),
+                Some(SketchDxfMsg::Confirmed(DxfImportMode::AsIs)),
                 tokens,
             ),
         ]
@@ -124,9 +123,9 @@ pub(super) fn check_card<'a>(
 }
 
 /// Heal under: the one heal tolerance, shared with Close gap, read only.
-fn heal_row<'a>(tokens: &ThemeTokens, i18n: &I18n) -> Element<'a, Message> {
+fn heal_row<'a>(tokens: &ThemeTokens, i18n: &I18n) -> Card<'a> {
     // No on_input: the field shows the tolerance and takes no edit.
-    let value: text_input::TextInput<'a, Message> = text_input(
+    let value: text_input::TextInput<'a, SketchDxfMsg> = text_input(
         t!(i18n, ids::BOARD_SKETCH_DXF_HEAL_UNDER),
         mm(HEAL_TOLERANCE_MM, 2),
     )
@@ -156,7 +155,7 @@ pub(super) fn result_card<'a>(
     host: SketchHost,
     tokens: &'a ThemeTokens,
     i18n: &I18n,
-) -> Element<'a, Message> {
+) -> Card<'a> {
     let check = result.check;
     let body = |line: Localized| {
         text(line)
@@ -173,7 +172,7 @@ pub(super) fn result_card<'a>(
     } else {
         t!(i18n, ids::BOARD_SKETCH_DXF_RESULT_PROFILES, "profiles" => result.others)
     };
-    let mut card: Column<Element<'a, Message>> = Column::new()
+    let mut card: Column<Card<'a>> = Column::new()
         .spacing(SP.s)
         .push(heading(title, theme_ext::success_color(tokens)));
     if on_board && result.others > 0 {
@@ -198,7 +197,7 @@ pub(super) fn result_card<'a>(
         .push(dialog_button(
             t!(i18n, ids::BOARD_SKETCH_DXF_DONE),
             DialogButtonKind::Primary,
-            Some(send(SketchDxfMsg::Dismissed)),
+            Some(SketchDxfMsg::Dismissed),
             tokens,
         ));
     card.boxed()

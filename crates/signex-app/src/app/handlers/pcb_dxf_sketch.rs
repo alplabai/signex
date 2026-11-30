@@ -12,7 +12,7 @@ use std::sync::Arc;
 
 use iced::Task;
 use signex_engine::pcb::dxf::DxfSource;
-use signex_i18n::{RenderTranslatable as _, Translatable, ids, t};
+use signex_i18n::{MessageId, RenderTranslatable as _, Translatable, ids, t};
 use signex_sketch::import::ImportCheck;
 use signex_sketch::plane::PlaneId;
 
@@ -29,9 +29,16 @@ fn dxf(event: DxfImportMsg) -> Message {
     Message::Pcb(PcbMsg::DxfImport(event))
 }
 
-/// The message Esc sends while the dialog is open.
-pub(crate) fn dialog_cancelled() -> Message {
-    dxf(DxfImportMsg::SketchDialog(SketchDxfMsg::Cancelled))
+/// `event` in the Import DXF card over `target`'s sketch: the card carries
+/// its sketch, so a footprint's card acts on that footprint in whichever
+/// window shows it.
+pub(crate) fn dialog_event(target: DxfSketchTarget, event: SketchDxfMsg) -> Message {
+    dxf(DxfImportMsg::SketchDialog { target, event })
+}
+
+/// The message Esc sends while `target`'s dialog is open.
+pub(crate) fn dialog_cancelled(target: DxfSketchTarget) -> Message {
+    dialog_event(target, SketchDxfMsg::Cancelled)
 }
 
 /// Read and parse the picked file off the UI thread.
@@ -124,7 +131,8 @@ impl Signex {
     }
 
     /// The file was read: open the dialog over its sketch, or say why it was
-    /// not imported. A sketch that ended meanwhile takes nothing.
+    /// not imported. A sketch that ended meanwhile takes nothing; a
+    /// footprint's says so in Messages.
     pub(super) fn open_sketch_dxf(
         &mut self,
         target: DxfSketchTarget,
@@ -144,18 +152,32 @@ impl Signex {
         match target {
             DxfSketchTarget::Board(board) => self.open_board_sketch_dxf(&board, file, source),
             DxfSketchTarget::Footprint(footprint) => {
-                if self
-                    .document_state
-                    .footprint_editors
-                    .contains_key(&footprint)
-                {
+                if self.footprint_takes_dxf(&footprint) {
                     let dialog = SketchDxfDialog::open_on_footprint(file, source);
                     self.interaction_state
                         .footprint_dxf_dialogs
                         .insert(footprint, Box::new(dialog));
+                } else {
+                    let line = Translatable::new(ids::BOARD_SKETCH_DXF_READ_DROPPED)
+                        .arg("file", file)
+                        .arg("footprint", file_label(&footprint));
+                    crate::diagnostics::log_warning(line.render_en_us());
                 }
             }
         }
+    }
+
+    /// Whether the footprint at `path` still takes a read DXF: its tab is
+    /// open, not parked with unsaved edits after a close, and in sketch mode.
+    fn footprint_takes_dxf(&self, path: &Path) -> bool {
+        use crate::library::editor::footprint::EditorMode;
+        let tabbed = self
+            .document_state
+            .tabs
+            .iter()
+            .any(|tab| tab.kind.as_footprint_editor().is_some_and(|p| p == path));
+        let editor = self.document_state.footprint_editors.get(path);
+        tabbed && editor.is_some_and(|e| e.gui.state.mode == EditorMode::Sketch)
     }
 
     fn open_board_sketch_dxf(&mut self, board: &Path, file: String, source: Arc<DxfSource>) {
@@ -196,13 +218,45 @@ impl Signex {
             .contains_key(path)
     }
 
-    /// A choice in the Import DXF card in view: the footprint tab's, else the
-    /// board sketch's.
-    pub(super) fn apply_sketch_dxf(&mut self, event: SketchDxfMsg) -> Task<Message> {
-        if let Some(footprint) = self.footprint_dxf_in_view() {
-            return self.apply_footprint_sketch_dxf(&footprint, event);
+    /// The footprint whose Import DXF card the undocked `window` shows.
+    pub(crate) fn footprint_dxf_in_window(&self, window: iced::window::Id) -> Option<PathBuf> {
+        let tab = self
+            .document_state
+            .tab_shown_in_window(window, &self.ui_state)?;
+        tab.kind
+            .as_footprint_editor()
+            .filter(|path| self.footprint_dxf_holds(path))
+            .cloned()
+    }
+
+    /// The footprint at `from` is now at `to` (Save As, its rollback, a
+    /// rename): its Import DXF card follows it, so the new path keeps the
+    /// card and the old one holds nothing.
+    pub(crate) fn rekey_footprint_dxf(&mut self, from: &Path, to: &Path) {
+        if from == to {
+            return;
         }
-        let Some(session) = self.interaction_state.board_sketch.as_mut() else {
+        let dialogs = &mut self.interaction_state.footprint_dxf_dialogs;
+        if let Some(dialog) = dialogs.remove(from) {
+            dialogs.insert(to.to_path_buf(), dialog);
+        }
+    }
+
+    /// A choice in the Import DXF card over `target`'s sketch, whatever tab
+    /// the main window shows.
+    pub(super) fn apply_sketch_dxf(
+        &mut self,
+        target: DxfSketchTarget,
+        event: SketchDxfMsg,
+    ) -> Task<Message> {
+        let board = match target {
+            DxfSketchTarget::Footprint(footprint) => {
+                return self.apply_footprint_sketch_dxf(&footprint, event);
+            }
+            DxfSketchTarget::Board(board) => board,
+        };
+        let sketch = self.interaction_state.board_sketch.as_mut();
+        let Some(session) = sketch.filter(|s| s.board_path == board) else {
             return Task::none();
         };
         match event {
@@ -270,32 +324,43 @@ impl Signex {
 
     /// The footprint tab's Heal and merge, or Import as is: the geometry
     /// joins its sketch as one undo step, which marks the footprint dirty.
+    /// The card holds the sketch, so it steps aside while its own import
+    /// lands through [`Self::footprint_editor_at_mut`], and comes back to
+    /// show what landed.
     fn confirm_footprint_sketch_dxf(
         &mut self,
         footprint: &Path,
         mode: DxfImportMode,
     ) -> Task<Message> {
-        if !self.editor_edit_allowed(footprint) {
-            return Task::none();
-        }
-        let Some(editor) = self.document_state.footprint_editors.get_mut(footprint) else {
-            return Task::none();
-        };
         let dialogs = &mut self.interaction_state.footprint_dxf_dialogs;
-        let Some(dialog) = dialogs.get_mut(footprint) else {
+        let Some(mut dialog) = dialogs.remove(footprint) else {
             return Task::none();
         };
-        let Some(landed) = land_dialog(editor, dialog, mode) else {
-            return Task::none();
-        };
-        if !landed {
-            dialogs.remove(footprint);
+        let landing = self.footprint_editor_at_mut(footprint).and_then(|editor| {
+            let landed = land_dialog(editor, dialog.as_mut(), mode)?;
+            let solve = dispatch_pending(editor, footprint).map(Message::Library);
+            let redundancy = dispatch_redundancy(editor, footprint).map(Message::Library);
+            Some((landed, Task::batch([solve, redundancy])))
+        });
+        // An import that landed nothing drops the card; else it comes back.
+        if landing.as_ref().is_none_or(|(landed, _)| *landed) {
+            self.interaction_state
+                .footprint_dxf_dialogs
+                .insert(footprint.to_path_buf(), dialog);
         }
-        let solve = dispatch_pending(editor, footprint).map(Message::Library);
-        let redundancy = dispatch_redundancy(editor, footprint).map(Message::Library);
+        let Some((_, tasks)) = landing else {
+            return Task::none();
+        };
         self.refresh_panel_ctx();
-        Task::batch([solve, redundancy])
+        tasks
     }
+}
+
+/// A Messages line `id` about the footprint at `footprint`, by its file
+/// name; Messages stays en-US whatever the UI language.
+pub(crate) fn log_footprint_line(id: MessageId, footprint: &Path) {
+    let line = Translatable::new(id).arg("footprint", file_label(footprint));
+    crate::diagnostics::log_warning(line.render_en_us());
 }
 
 /// Messages stays en-US whatever the UI language.

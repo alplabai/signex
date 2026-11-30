@@ -65,6 +65,8 @@ define_ids! {
     BOARD_SKETCH_DXF_CANCEL = "board-sketch-dxf-cancel";
     BOARD_SKETCH_DXF_IMPORTED = "board-sketch-dxf-imported";
     BOARD_SKETCH_DXF_REJECTED = "board-sketch-dxf-rejected";
+    BOARD_SKETCH_DXF_HELD_DELETE = "board-sketch-dxf-held-delete";
+    BOARD_SKETCH_DXF_READ_DROPPED = "board-sketch-dxf-read-dropped";
     BOARD_SKETCH_BAKE_TITLE = "board-sketch-bake-title";
     BOARD_SKETCH_BAKE_STATUS = "board-sketch-bake-status";
     BOARD_SKETCH_BAKE_SOLVE = "board-sketch-bake-solve";

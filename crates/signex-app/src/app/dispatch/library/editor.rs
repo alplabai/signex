@@ -377,11 +377,18 @@ impl Signex {
         if matches!(msg, FootprintEditorMsg::SketchImportDxfRequested) {
             return self.request_footprint_sketch_dxf_file(path);
         }
-        // The Import DXF card holds the sketch; only the answer of a solve
-        // already running still lands, or that solve would never finish.
+        // The Import DXF card holds the sketch; only the answer of work
+        // already running still lands: a solve, or that solve would never
+        // finish, and a STEP model's picked file and read, which attach a
+        // model and leave the sketch alone (#2818).
+        use crate::library::editor::footprint::step_attach::StepModelMsg;
         let answer = matches!(
             msg,
-            FootprintEditorMsg::SketchSolved { .. } | FootprintEditorMsg::RedundancyChecked { .. }
+            FootprintEditorMsg::SketchSolved { .. }
+                | FootprintEditorMsg::RedundancyChecked { .. }
+                | FootprintEditorMsg::StepModel(
+                    StepModelMsg::FilePicked { .. } | StepModelMsg::FileRead { .. }
+                )
         );
         if !answer && self.footprint_dxf_holds(&path) {
             return Task::none();
