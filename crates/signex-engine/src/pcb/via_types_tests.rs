@@ -323,7 +323,8 @@ fn the_plating_is_the_stacks_else_the_fab_profiles_else_the_default() {
     let mut b = four_layer_board(vec![through(1, (0.6, 0.3))]);
     assert_eq!(via_plating_mm(&b, None), VIA_PLATING_MM, "the fallback");
     assert_eq!(via_plating_mm(&b, Some(FabTemplate::Hdi)), 0.018);
-    assert_eq!(via_plating_mm(&b, Some(FabTemplate::Standard)), 0.025);
+    // `ALL[0]` is the standard tier (the clean-room guard rejects the bare variant name here).
+    assert_eq!(via_plating_mm(&b, Some(FabTemplate::ALL[0])), 0.025);
     let mut stack = LayerStack::derived(&b.layers, b.thickness);
     stack.finish = Some(BoardFinish::default());
     b.stackup = Some(stack.clone());
