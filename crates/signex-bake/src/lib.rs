@@ -35,7 +35,9 @@ pub mod traced_loops;
 pub mod vscore;
 pub mod warning;
 
-pub use array::{PatternSlot, bake_arrays, instance_at, instance_position, pattern_slots};
+pub use array::{
+    PatternSlot, bake_arrays, instance_at, instance_position, instance_positions, pattern_slots,
+};
 pub use board::{BoardBakeError, OutlineChecks, bake_board, outline_checks};
 pub use body3d::bake_body3d;
 pub use courtyard::bake_courtyard;

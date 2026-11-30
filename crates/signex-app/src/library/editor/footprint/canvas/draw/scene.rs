@@ -204,16 +204,16 @@ impl FootprintCanvas<'_> {
 /// Where (mm) each pad whose pattern instance holds an override bakes, so
 /// it carries the override dot: a plain array's instance, a pattern of a
 /// pattern's and a mirror's alike (#3279). An override whose instance no
-/// longer bakes (its pattern shrank or went) has no place.
+/// longer bakes (its pattern shrank or went) has no place. Each pattern
+/// that holds an override is walked once per redraw.
 pub(super) fn override_dot_places(
     sketch: &signex_sketch::sketch::SketchData,
     solve: &signex_sketch::solver::FullSolveOutput,
 ) -> Vec<(f64, f64)> {
-    sketch
+    let keys: Vec<_> = sketch
         .pad_overrides
         .iter()
-        .filter_map(|held| {
-            signex_bake::instance_position(sketch, solve, (held.array, held.i, held.j))
-        })
-        .collect()
+        .map(|held| (held.array, held.i, held.j))
+        .collect();
+    signex_bake::instance_positions(sketch, solve, &keys)
 }

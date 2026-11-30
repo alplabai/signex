@@ -191,6 +191,111 @@ fn instance_position_is_none_for_a_pattern_the_sketch_lacks() {
     );
 }
 
+/// Review of #3316: the override dots of many overrides come from one walk
+/// of each pattern, in the bake's order; a key no pad bakes under has none.
+#[test]
+fn instance_positions_places_every_key_in_one_walk() {
+    let f = fixture();
+    let solved = solve(&f.sketch);
+    let keys = [
+        (f.polar, 2, 0),
+        (f.polar, 1, 0),
+        (f.polar, 9, 0),
+        (f.mirror, 2, 0),
+    ];
+    let places = super::instance_positions(&f.sketch, &solved, &keys);
+    assert_eq!(places.len(), 3, "{places:?}");
+    assert_near(places.first().copied(), (0.0, 1.0));
+    assert_near(places.get(1).copied(), (-1.0, 0.0));
+    assert_near(places.get(2).copied(), (11.0, 0.0));
+}
+
+/// Review of #3316: a pad whose copper is a rectangle profile bakes at the
+/// profile's centre shifted by the instance's offset, not at its point, and
+/// `instance_position` and `instance_at` place it there too.
+#[test]
+fn a_rectangle_profile_pad_is_placed_at_its_profile_centre() {
+    use std::collections::HashMap;
+
+    use signex_sketch::attr::CustomPadShape;
+
+    let plane = PlaneId::new();
+    let mut sketch = SketchData {
+        planes: vec![Plane {
+            id: plane,
+            kind: PlaneKind::BoardTop,
+        }],
+        ..SketchData::default()
+    };
+    let point = |sketch: &mut SketchData, x, y| {
+        let id = SketchEntityId::new();
+        sketch
+            .entities
+            .push(Entity::new(id, plane, EntityKind::Point { x, y }));
+        id
+    };
+    let corners = [(2.0, 1.0), (4.0, 1.0), (4.0, 3.0), (2.0, 3.0)];
+    let ids: Vec<SketchEntityId> = corners
+        .iter()
+        .map(|&(x, y)| point(&mut sketch, x, y))
+        .collect();
+    let mut edges = Vec::new();
+    for k in 0..ids.len() {
+        let id = SketchEntityId::new();
+        sketch.entities.push(Entity::new(
+            id,
+            plane,
+            EntityKind::Line {
+                start: ids[k],
+                end: ids[(k + 1) % ids.len()],
+            },
+        ));
+        edges.push(id);
+    }
+    let source = point(&mut sketch, 0.0, 0.0);
+    sketch.entities.last_mut().unwrap().pad = Some(PadAttr {
+        number: "1".into(),
+        kind: PadKind::Smd,
+        side: PadSide::Top,
+        shape: PadShape::Custom(CustomPadShape::SketchProfile {
+            source: vec![edges[0]],
+        }),
+        size_x_expr: "1mm".into(),
+        size_y_expr: "1mm".into(),
+        ..PadAttr::default()
+    });
+    let line = ArrayId::new();
+    sketch.arrays.push(Array {
+        id: line,
+        kind: ArrayKind::Linear {
+            source,
+            count_expr: "3".into(),
+            dx_expr: "10mm".into(),
+            dy_expr: "0mm".into(),
+            depopulation: None,
+        },
+        numbering: NumberingScheme::default(),
+        suppressed_pads: Default::default(),
+    });
+    let solved = solve(&sketch);
+    let place = instance_position(&sketch, &solved, (line, 1, 0));
+    assert_near(place, (13.0, 2.0));
+    assert_eq!(
+        instance_at(&sketch, &solved, (13.0, 2.0)),
+        Some((line, 1, 0))
+    );
+    let mut baked = Vec::new();
+    let mut warnings = Vec::new();
+    crate::array::bake_arrays(&sketch, &solved, &HashMap::new(), &mut baked, &mut warnings)
+        .expect("bake ok");
+    assert!(
+        baked
+            .iter()
+            .any(|p| (p.position[0] - 13.0).abs() < 1e-9 && (p.position[1] - 2.0).abs() < 1e-9),
+        "the bake places it there too: {baked:?} {warnings:?}"
+    );
+}
+
 #[test]
 fn instance_at_of_instance_position_gives_back_every_key() {
     let f = fixture();

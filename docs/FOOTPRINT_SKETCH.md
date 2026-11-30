@@ -989,7 +989,11 @@ stay read-only on a patterned pad: the pattern places it. The canvas draws a
 small dot at the top-right corner of a pad whose instance holds an override,
 whatever pattern places it: a plain array, a pattern of a pattern or a mirror
 (#3279). It finds the pad through `signex_bake::instance_position`, the
-inverse of `instance_at`: the place an override key's pad bakes at. The pad form ends with "Pad numbers map to symbol pins by
+inverse of `instance_at`: the place an override key's pad bakes at (a
+profile pad that bakes as a rectangle or a slot at its profile's centre
+shifted by the instance's offset, as the bake places it). The canvas takes
+every override's place from `signex_bake::instance_positions`, which walks
+each pattern holding an override once per redraw. The pad form ends with "Pad numbers map to symbol pins by
 number."
 
 ## Suppressed pads in a pattern's numbering {#suppressed-pads}

@@ -2,7 +2,10 @@
 //! override of that pad is stored under, and the other way, where the pad
 //! of a key bakes.
 
+use std::collections::HashSet;
+
 use signex_sketch::array::ArrayId;
+use signex_sketch::attr::PadKind;
 use signex_sketch::expr::eval::EvalContext;
 use signex_sketch::sketch::SketchData;
 use signex_sketch::solver::FullSolveOutput;
@@ -11,6 +14,7 @@ use signex_sketch::solver::state::point_xy;
 use super::links::Walk;
 use super::overrides::attr_for;
 use crate::eval_util::opt_eval_length;
+use crate::pad_profile::standard_pad;
 
 /// How close (mm) a pad must sit to an instance's place to be it: well
 /// under any pitch, well over the float noise of two placements.
@@ -30,7 +34,7 @@ pub fn instance_at(
     solve: &FullSolveOutput,
     position: (f64, f64),
 ) -> Option<InstanceKey> {
-    find_instance(sketch, solve, None, |key, (x, y)| {
+    find_instance(sketch, solve, |_| true, |key, (x, y)| {
         ((x - position.0).abs() < SAME_PLACE_MM && (y - position.1).abs() < SAME_PLACE_MM)
             .then_some(key)
     })
@@ -47,18 +51,51 @@ pub fn instance_position(
     solve: &FullSolveOutput,
     key: InstanceKey,
 ) -> Option<(f64, f64)> {
-    find_instance(sketch, solve, Some(key.0), |at_key, at| {
-        (at_key == key).then_some(at)
-    })
+    find_instance(
+        sketch,
+        solve,
+        |id| id == key.0,
+        |at_key, at| (at_key == key).then_some(at),
+    )
 }
 
-/// Walk the instances each pattern bakes itself (every pattern, or only
-/// `only`), in the bake's order, with the place its pad bakes at, and
-/// return the first `pick` takes.
+/// Where the pads of instances `keys` bake, mm, as [`instance_position`]
+/// places each, walking each pattern `keys` names once (so a redraw with
+/// many overrides walks a pattern once, not once per override). A key
+/// whose pattern does not expand or places no pad under it has no place;
+/// the places come in the bake's order.
+pub fn instance_positions(
+    sketch: &SketchData,
+    solve: &FullSolveOutput,
+    keys: &[InstanceKey],
+) -> Vec<(f64, f64)> {
+    let wanted: HashSet<InstanceKey> = keys.iter().copied().collect();
+    let patterns: HashSet<ArrayId> = keys.iter().map(|k| k.0).collect();
+    let mut places = Vec::new();
+    find_instance(
+        sketch,
+        solve,
+        |id| patterns.contains(&id),
+        |key, at| {
+            if wanted.contains(&key) {
+                places.push(at);
+            }
+            None::<()>
+        },
+    );
+    places
+}
+
+/// Walk the instances each pattern `only` takes bakes itself, in the bake's
+/// order, with the place its pad bakes at, and return the first `pick`
+/// takes. The place is the pad's own: a profile pad that bakes as a
+/// standard shape (a rectangle or a slot) bakes at its profile's centre
+/// shifted by the instance's offset, as `pad::bake_one_pad` places it;
+/// any other pad at the instance's point plus its offset.
 fn find_instance<T>(
     sketch: &SketchData,
     solve: &FullSolveOutput,
-    only: Option<ArrayId>,
+    only: impl Fn(ArrayId) -> bool,
     mut pick: impl FnMut(InstanceKey, (f64, f64)) -> Option<T>,
 ) -> Option<T> {
     let resolved = signex_sketch::parameter::resolve(&sketch.parameters).ok()?;
@@ -69,7 +106,7 @@ fn find_instance<T>(
         .iter()
         .map(|a| a.id)
         .chain(sketch.pattern_mirrors.iter().map(|m| m.id))
-        .filter(|id| only.is_none_or(|o| o == *id));
+        .filter(|id| only(*id));
     for id in patterns {
         let Some(source) = sketch.innermost_source(id) else {
             continue;
@@ -96,10 +133,21 @@ fn find_instance<T>(
         for instance in expansion.instances.iter().filter(|x| x.own) {
             ctx.array_index = Some(instance.index);
             let attr = attr_for(sketch, instance, pad);
-            let ox = opt_eval_length(&attr.offset_x_expr, &ctx).ok().flatten();
-            let oy = opt_eval_length(&attr.offset_y_expr, &ctx).ok().flatten();
-            let (x, y) = instance.place.apply(at);
-            let placed = (x + ox.unwrap_or(0.0), y + oy.unwrap_or(0.0));
+            let standard = (attr.kind != PadKind::Fiducial)
+                .then(|| standard_pad(&attr, sketch, solve))
+                .flatten();
+            let placed = match standard {
+                Some(s) => {
+                    let (dx, dy) = instance.place.offset_from(at);
+                    (s.centre[0] + dx, s.centre[1] + dy)
+                }
+                None => {
+                    let ox = opt_eval_length(&attr.offset_x_expr, &ctx).ok().flatten();
+                    let oy = opt_eval_length(&attr.offset_y_expr, &ctx).ok().flatten();
+                    let (x, y) = instance.place.apply(at);
+                    (x + ox.unwrap_or(0.0), y + oy.unwrap_or(0.0))
+                }
+            };
             if let Some(found) = pick(instance.key, placed) {
                 return Some(found);
             }
