@@ -511,6 +511,7 @@ fn a_refused_pocket_depth_leaves_the_cutout_as_it_was() {
     assert_eq!(cutout(&app, &path, id).depth_expr.as_deref(), Some("0.5"));
     assert!(
         !editor(&app, &path)
+            .gui
             .state
             .numeric_buffers
             .contains_key(&depth_buffer_key(id))
