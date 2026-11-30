@@ -567,6 +567,10 @@ pub enum DxfImportMsg {
         path: std::path::PathBuf,
         source: Result<std::sync::Arc<signex_engine::pcb::dxf::DxfSource>, String>,
     },
-    /// A choice, Import or Cancel in the Import DXF dialog in view.
-    SketchDialog(crate::app::state::SketchDxfMsg),
+    /// A choice, Import or Cancel in the Import DXF dialog over `target`'s
+    /// sketch, whichever window shows it.
+    SketchDialog {
+        target: crate::app::state::DxfSketchTarget,
+        event: crate::app::state::SketchDxfMsg,
+    },
 }

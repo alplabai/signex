@@ -29,9 +29,16 @@ fn dxf(event: DxfImportMsg) -> Message {
     Message::Pcb(PcbMsg::DxfImport(event))
 }
 
-/// The message Esc sends while the dialog is open.
-pub(crate) fn dialog_cancelled() -> Message {
-    dxf(DxfImportMsg::SketchDialog(SketchDxfMsg::Cancelled))
+/// `event` in the Import DXF card over `target`'s sketch: the card carries
+/// its sketch, so a footprint's card acts on that footprint in whichever
+/// window shows it.
+pub(crate) fn dialog_event(target: DxfSketchTarget, event: SketchDxfMsg) -> Message {
+    dxf(DxfImportMsg::SketchDialog { target, event })
+}
+
+/// The message Esc sends while `target`'s dialog is open.
+pub(crate) fn dialog_cancelled(target: DxfSketchTarget) -> Message {
+    dialog_event(target, SketchDxfMsg::Cancelled)
 }
 
 /// Read and parse the picked file off the UI thread.
@@ -196,13 +203,32 @@ impl Signex {
             .contains_key(path)
     }
 
-    /// A choice in the Import DXF card in view: the footprint tab's, else the
-    /// board sketch's.
-    pub(super) fn apply_sketch_dxf(&mut self, event: SketchDxfMsg) -> Task<Message> {
-        if let Some(footprint) = self.footprint_dxf_in_view() {
-            return self.apply_footprint_sketch_dxf(&footprint, event);
-        }
-        let Some(session) = self.interaction_state.board_sketch.as_mut() else {
+    /// The footprint whose Import DXF card the undocked `window` shows.
+    pub(crate) fn footprint_dxf_in_window(&self, window: iced::window::Id) -> Option<PathBuf> {
+        let tab = self
+            .document_state
+            .tab_shown_in_window(window, &self.ui_state)?;
+        tab.kind
+            .as_footprint_editor()
+            .filter(|path| self.footprint_dxf_holds(path))
+            .cloned()
+    }
+
+    /// A choice in the Import DXF card over `target`'s sketch, whatever tab
+    /// the main window shows.
+    pub(super) fn apply_sketch_dxf(
+        &mut self,
+        target: DxfSketchTarget,
+        event: SketchDxfMsg,
+    ) -> Task<Message> {
+        let board = match target {
+            DxfSketchTarget::Footprint(footprint) => {
+                return self.apply_footprint_sketch_dxf(&footprint, event);
+            }
+            DxfSketchTarget::Board(board) => board,
+        };
+        let sketch = self.interaction_state.board_sketch.as_mut();
+        let Some(session) = sketch.filter(|s| s.board_path == board) else {
             return Task::none();
         };
         match event {

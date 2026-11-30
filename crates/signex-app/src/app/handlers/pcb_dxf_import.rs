@@ -53,7 +53,7 @@ impl Signex {
                 self.open_sketch_dxf(target, &path, source);
                 Task::none()
             }
-            DxfImportMsg::SketchDialog(event) => self.apply_sketch_dxf(event),
+            DxfImportMsg::SketchDialog { target, event } => self.apply_sketch_dxf(target, event),
             DxfImportMsg::Picked {
                 board,
                 target,

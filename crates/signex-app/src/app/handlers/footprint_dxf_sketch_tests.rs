@@ -2,15 +2,20 @@
 //! board sketch's flow. The card changes nothing, Cancel and Esc drop it, and
 //! Import is one undo step that marks the footprint dirty.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use iced::Task;
 use signex_engine::pcb::dxf::DxfSource;
 use signex_library::{Footprint, FootprintFile};
 
-use crate::app::state::{DxfImportMode, DxfSketchTarget, SketchDxfMsg, SketchDxfStep};
-use crate::app::{DxfImportMsg, FootprintDocument, Message, PcbMsg, Signex, TabInfo, TabKind};
+use signex_types::pcb::PcbBoard;
+use uuid::Uuid;
+
+use crate::app::state::{DxfImportMode, DxfSketchTarget, SketchDxfMsg, SketchDxfStep, WindowKind};
+use crate::app::{
+    BoardSketchMsg, DxfImportMsg, FootprintDocument, Message, PcbMsg, Signex, TabInfo, TabKind,
+};
 use crate::library::editor::footprint::SketchTool;
 use crate::library::messages::{FootprintEditorMsg, LibraryMessage, PrimitiveEdit};
 
@@ -69,8 +74,14 @@ fn send(app: &mut Signex, msg: FootprintEditorMsg) -> Task<Message> {
     }))
 }
 
+/// `event` in the card over the footprint at [`tab_path`].
 fn choose(app: &mut Signex, event: SketchDxfMsg) {
-    drop(app.update(dxf(DxfImportMsg::SketchDialog(event))));
+    choose_on(app, &tab_path(), event);
+}
+
+fn choose_on(app: &mut Signex, footprint: &Path, event: SketchDxfMsg) {
+    let target = DxfSketchTarget::Footprint(footprint.to_path_buf());
+    drop(app.update(dxf(DxfImportMsg::SketchDialog { target, event })));
 }
 
 fn editor(app: &Signex) -> &FootprintDocument {
@@ -197,4 +208,89 @@ fn the_open_card_holds_the_footprint_sketch_still() {
         FootprintEditorMsg::ActiveBarSetSketchTool(SketchTool::Line),
     ));
     assert_eq!(editor(&app).gui.state.active_tool, before);
+}
+
+/// Undock the footprint tab into its own window, then open a board in sketch
+/// mode in main with its own Import DXF card. Hands back the window and the
+/// board.
+fn undock_beside_a_board_card(app: &mut Signex) -> (iced::window::Id, PathBuf) {
+    let window = iced::window::Id::unique();
+    app.ui_state.windows.insert(
+        window,
+        WindowKind::UndockedTab {
+            path: tab_path(),
+            title: "LID".into(),
+        },
+    );
+    let board: PcbBoard =
+        serde_json::from_value(serde_json::json!({ "uuid": Uuid::nil() })).expect("a board");
+    let board_path = PathBuf::from("dxf-card-2818.snxpcb");
+    app.open_pcb_tab(board_path.clone(), "board".into(), board);
+    drop(app.update(Message::Pcb(PcbMsg::Sketch(BoardSketchMsg::ModeToggled))));
+    let source = DxfSource::read(FILE).expect("the file reads");
+    drop(app.update(dxf(DxfImportMsg::SketchRead {
+        target: DxfSketchTarget::Board(board_path.clone()),
+        path: PathBuf::from("board.dxf"),
+        source: Ok(Arc::new(source)),
+    })));
+    (window, board_path)
+}
+
+fn board_card_step(app: &Signex) -> Option<SketchDxfStep> {
+    let session = app.interaction_state.board_sketch.as_ref()?;
+    session.dxf_dialog.as_ref().map(|dialog| dialog.step)
+}
+
+fn board_entity_count(app: &Signex) -> usize {
+    let session = app.interaction_state.board_sketch.as_ref().expect("on");
+    session.working_sketch().entities.len()
+}
+
+/// #3316 review: the card's buttons name its footprint, so in an undocked
+/// window they act on that footprint, not on the board card main shows.
+#[test]
+fn an_undocked_footprint_card_acts_on_its_footprint_beside_a_board_card() {
+    let mut app = with_dialog();
+    let (_window, _board) = undock_beside_a_board_card(&mut app);
+    assert!(
+        app.footprint_dxf_in_view().is_none(),
+        "main shows the board"
+    );
+    assert_eq!(board_card_step(&app), Some(SketchDxfStep::Mapping));
+
+    choose(&mut app, SketchDxfMsg::CheckRequested);
+    assert_eq!(dialog_step(&app), Some(SketchDxfStep::Checking));
+    assert_eq!(board_card_step(&app), Some(SketchDxfStep::Mapping));
+
+    choose(
+        &mut app,
+        SketchDxfMsg::Confirmed(DxfImportMode::HealAndMerge),
+    );
+    assert!(entity_count(&app) > 0, "the footprint takes the import");
+    assert!(matches!(
+        dialog_step(&app),
+        Some(SketchDxfStep::Imported(_))
+    ));
+    assert_eq!(board_entity_count(&app), 0, "the board takes nothing");
+    assert_eq!(board_card_step(&app), Some(SketchDxfStep::Mapping));
+
+    choose(&mut app, SketchDxfMsg::Dismissed);
+    assert!(dialog_step(&app).is_none());
+    assert_eq!(
+        board_card_step(&app),
+        Some(SketchDxfStep::Mapping),
+        "the board's card stays open"
+    );
+}
+
+/// Esc in the undocked footprint's window closes that window's card, and
+/// leaves the board card main shows alone.
+#[test]
+fn esc_in_an_undocked_footprint_window_closes_its_card() {
+    let mut app = with_dialog();
+    let (window, _board) = undock_beside_a_board_card(&mut app);
+    drop(app.handle_escape_pressed(Some(window)));
+    assert!(dialog_step(&app).is_none(), "the window's card closes");
+    assert_eq!(entity_count(&app), 0);
+    assert_eq!(board_card_step(&app), Some(SketchDxfStep::Mapping));
 }
