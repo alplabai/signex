@@ -741,6 +741,9 @@ const GRAPHITE_BOARD_LAYERS: BoardLayerColors = BoardLayerColors {
     multi_layer: c(0xC0, 0xC0, 0xC0),
 };
 
+mod board_layers;
+pub use board_layers::BoardLayerPalette;
+
 /// The share of the top colour's channels the bottom layer of a pair keeps,
 /// in fifths: 4/5, the same hue at 80 % of its lightness.
 const PAIR_BOTTOM_FIFTHS: u16 = 4;

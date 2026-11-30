@@ -1,22 +1,19 @@
 //! The colour a board layer is drawn in, and listed with in the Layers
-//! panel (#2387): one lookup for both, from the board palette.
+//! panel (#2387): one lookup for both, `signex_types::theme::BoardLayerPalette`
+//! (#2562), fed this theme's layer table and its edge and keep-out slots.
 
 use signex_gfx::style::ColorSlot;
-use signex_types::pcb_layer::{PcbLayer, TechnicalLayer};
-use signex_types::theme::{BoardLayerColors, Color, pair_bottom};
+use signex_types::pcb_layer::PcbLayer;
+use signex_types::theme::BoardLayerPalette;
 
-use super::{BOARD_OUTLINE, CopperInk, copper_slot};
-use crate::theme::{ResolvedTheme, to_rgba};
-
-/// The bottom keep-out layer is the keep-out colour at this share of its
-/// channels, as `pair_bottom` darkens every other pair's bottom.
-const PAIR_BOTTOM_SHARE: f32 = 0.8;
+use super::CopperInk;
+use crate::theme::ResolvedTheme;
 
 impl ResolvedTheme {
     /// The colour of `layer`: the one the view gave it (#2363), at the
     /// palette colour's alpha, else the palette's.
     pub fn board_layer_color(&self, layer: PcbLayer) -> [f32; 4] {
-        let palette = self.palette_layer_color(layer);
+        let palette = self.board_layer_palette().layer_rgba(layer);
         match self.paint().colour(layer) {
             Some([r, g, b]) => [
                 f32::from(r) / 255.0,
@@ -37,63 +34,51 @@ impl ResolvedTheme {
         }
     }
 
-    /// The palette colour of `layer`. Copper, the Board Outline and the
-    /// keep-out layers take the slots their own geometry is drawn in.
-    fn palette_layer_color(&self, layer: PcbLayer) -> [f32; 4] {
-        use TechnicalLayer as T;
-        let colors = self.board_layers();
-        match layer {
-            _ if layer == BOARD_OUTLINE => self.color(ColorSlot::BoardEdge),
-            PcbLayer::Technical(T::KeepoutTop) => self.color(ColorSlot::Keepout),
-            PcbLayer::Technical(T::KeepoutBottom) => {
-                let [r, g, b, a] = self.color(ColorSlot::Keepout);
-                let dim = PAIR_BOTTOM_SHARE;
-                [r * dim, g * dim, b * dim, a]
-            }
-            PcbLayer::Copper(copper) => self.color(copper_slot(copper)),
-            PcbLayer::Mechanical(m) => {
-                to_rgba(colors.layer_cycle[usize::from(m.index()) % colors.layer_cycle.len()])
-            }
-            PcbLayer::Technical(t) => match technical_colour(colors, t) {
-                Some(c) => to_rgba(c),
-                None => self.color(ColorSlot::BoardEdge),
-            },
+    /// This theme's board palette: its layer table, and the Board Outline and
+    /// keep-out layers in the slots their own geometry is drawn in.
+    pub fn board_layer_palette(&self) -> BoardLayerPalette {
+        BoardLayerPalette {
+            layers: *self.board_layers(),
+            edge: self.color(ColorSlot::BoardEdge),
+            keepout: self.color(ColorSlot::Keepout),
         }
     }
 }
 
-/// A technical layer's own palette colour; `None` for the layers drawn in a
-/// slot of their own.
-fn technical_colour(colors: &BoardLayerColors, layer: TechnicalLayer) -> Option<Color> {
-    use TechnicalLayer as T;
-    let t = &colors.technical;
-    Some(match layer {
-        T::Margin => colors.margin,
-        T::SilkscreenTop => colors.silkscreen,
-        T::SilkscreenBottom => pair_bottom(colors.silkscreen),
-        T::SolderMaskTop => colors.solder_mask,
-        T::SolderMaskBottom => pair_bottom(colors.solder_mask),
-        T::PasteTop => colors.paste,
-        T::PasteBottom => pair_bottom(colors.paste),
-        T::AdhesiveTop => t.adhesive.top,
-        T::AdhesiveBottom => t.adhesive.bottom,
-        T::FabTop => t.fab.top,
-        T::FabBottom => t.fab.bottom,
-        T::AssemblyTop => t.assembly.top,
-        T::AssemblyBottom => t.assembly.bottom,
-        T::CourtyardTop => t.courtyard.top,
-        T::CourtyardBottom => t.courtyard.bottom,
-        T::Body3dTop => t.body_3d.top,
-        T::Body3dBottom => t.body_3d.bottom,
-        T::FiducialTop => t.fiducial.top,
-        T::FiducialBottom => t.fiducial.bottom,
-        T::DesignatorTop => t.designator.top,
-        T::DesignatorBottom => t.designator.bottom,
-        T::Dimensions => t.dimensions,
-        T::Notes => t.notes,
-        T::DrillDrawing => t.drill_drawing,
-        T::Eco1 => t.eco_1,
-        T::Eco2 => t.eco_2,
-        T::EdgeCuts | T::KeepoutTop | T::KeepoutBottom => return None,
-    })
+#[cfg(test)]
+mod tests {
+    use signex_types::theme::{ThemeId, canvas_colors};
+
+    use super::*;
+
+    /// The renderer draws every layer in the colour the signex-types lookup
+    /// gives for the same canvas colours (#2562).
+    #[test]
+    fn every_layer_is_drawn_in_the_shared_lookup_colour() {
+        for id in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
+            let canvas = canvas_colors(id);
+            let theme = ResolvedTheme::from_canvas_colors(canvas);
+            let shared = BoardLayerPalette::from_canvas(&canvas);
+            for layer in PcbLayer::all() {
+                assert_eq!(
+                    theme.board_layer_color(layer),
+                    shared.layer_rgba(layer),
+                    "{id:?} {layer:?}"
+                );
+            }
+        }
+    }
+
+    /// Copper takes the colour of the slot copper geometry is drawn in.
+    #[test]
+    fn copper_matches_its_copper_slot() {
+        let theme = ResolvedTheme::from_theme_id(ThemeId::GraphiteDark);
+        for copper in signex_types::pcb_layer::CopperLayer::all() {
+            assert_eq!(
+                theme.board_layer_color(PcbLayer::Copper(copper)),
+                theme.color(super::super::copper_slot(copper)),
+                "{copper:?}"
+            );
+        }
+    }
 }
