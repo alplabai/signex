@@ -46,10 +46,10 @@ fn open_rename_on_top(app: &mut Signex) -> iced::Task<Message> {
     )))
 }
 
-/// The widget operations `task` hands the runtime without waiting on
-/// anything (work still running is left).
+/// The widget operations `task` hands the runtime, in order, until nothing
+/// more arrives (work that never finishes is left).
 fn ready_operations(task: iced::Task<Message>) -> Vec<Box<dyn Operation>> {
-    use futures::{FutureExt as _, StreamExt as _};
+    use futures::StreamExt as _;
     let Some(mut stream) = iced_runtime::task::into_stream(task) else {
         return Vec::new();
     };
@@ -58,13 +58,19 @@ fn ready_operations(task: iced::Task<Message>) -> Vec<Box<dyn Operation>> {
         .build()
         .expect("runtime");
     let _entered = runtime.enter();
-    let mut operations = Vec::new();
-    while let Some(Some(action)) = stream.next().now_or_never() {
-        if let iced_runtime::Action::Widget(operation) = action {
-            operations.push(operation);
+    // Poll as the runtime does: an item still pending (other work the open
+    // started) does not stop the operations queued behind it; give up only
+    // when nothing arrives for a while.
+    runtime.block_on(async {
+        let mut operations = Vec::new();
+        let wait = std::time::Duration::from_millis(500);
+        while let Ok(Some(action)) = tokio::time::timeout(wait, stream.next()).await {
+            if let iced_runtime::Action::Widget(operation) = action {
+                operations.push(operation);
+            }
         }
-    }
-    operations
+        operations
+    })
 }
 
 /// The interface of `window` laid out at `size`, reusing `cache`.
