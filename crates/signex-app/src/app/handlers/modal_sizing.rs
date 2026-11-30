@@ -413,9 +413,13 @@ impl Signex {
                 } else {
                     0.0
                 };
-                callouts.iter().fold(fixed.height + hint_line, |height, text| {
-                    height + SHEET_CALLOUT_HEIGHT + note_growth(fixed.width - 2.0 * pad, pad, text)
-                })
+                callouts
+                    .iter()
+                    .fold(fixed.height + hint_line, |height, text| {
+                        height
+                            + SHEET_CALLOUT_HEIGHT
+                            + note_growth(fixed.width - 2.0 * pad, pad, text)
+                    })
             }),
             ModalId::LibraryStockCopy => self.library.stock_copy.as_ref().map(|c| {
                 use crate::library::stock_copy::{intro_texts, list_height, previous_note};
