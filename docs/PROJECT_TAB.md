@@ -449,8 +449,8 @@ before a compile. Code: `crates/signex-app/src/app/variant_part_edit/`.
   RES-0402-10K) in Variant 1."), else by its value alone, else as "the alternate part" (#3139).
 - **Canvas marks.** In the active variant a part with an alternate draws a
   small `alt` tag by its designator, and a part with a value of its own a
-  `Δ` by its value; the value itself draws in the accent (the theme's
-  selection colour) in place of the sheet's, on the CPU replay and the GPU
+  `Δ` by its value; the value itself draws in the chrome accent (the theme's
+  accent text, #3140) in place of the sheet's, on the CPU replay and the GPU
   path from the one content scene. Hovering a mark names the variant, what it sets and the Base
   value. The marks are a layer of widgets over the canvas, placed through
   the live camera; Base marks nothing.
