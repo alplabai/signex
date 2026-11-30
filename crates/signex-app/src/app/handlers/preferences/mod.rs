@@ -5,6 +5,9 @@ mod active_bar_size_tests;
 mod body_fill;
 mod committed_writes;
 mod component_classes;
+mod defaults;
+#[cfg(test)]
+mod defaults_tests;
 mod drafts;
 mod keymap;
 #[cfg(test)]
@@ -152,6 +155,8 @@ impl Signex {
         self.ui_state.preferences_draft_autosave_enabled = self.ui_state.autosave_enabled;
         self.ui_state.preferences_draft_agent_connections_enabled =
             self.ui_state.agent_connections_enabled;
+        // #2274: the mode of the project in view when the dialog opens.
+        self.ui_state.preferences_pages.agent_mode = self.agent_mode_draft();
         // #629 — the three Symbol Editor settings. Before they had
         // committed fields there was nothing to seed them from, so a
         // Discard left them showing (and rendering) the abandoned value.
@@ -343,6 +348,7 @@ impl Signex {
                 return Task::batch([saved, self.handle_preferences_close_requested()]);
             }
             PrefMsg::Save => return self.handle_preferences_save(),
+            PrefMsg::RestoreDefaults(page) => self.restore_preferences_page_defaults(page),
             // The drafts and the component-class edits live in `drafts`.
             // Listed one by one rather than caught by a `_ =>`, so this
             // match stays exhaustive over `PrefMsg`: a new variant is a
@@ -371,6 +377,7 @@ impl Signex {
             | PrefMsg::DraftWindowControlsPlacement(..)
             | PrefMsg::DraftAutosaveEnabled(..)
             | PrefMsg::DraftAgentConnectionsEnabled(..)
+            | PrefMsg::DraftAgentPermissionMode(..)
             | PrefMsg::DraftSymbolGridSize(..)
             | PrefMsg::DraftFastGrid(..)
             | PrefMsg::DraftSymbolGridStyle(..)
@@ -385,6 +392,10 @@ impl Signex {
             | PrefMsg::ComponentClassRemove { .. }
             | PrefMsg::ComponentClassResetDefaults) => {
                 return self.handle_preferences_draft(msg);
+            }
+            // #2274: live, for this session only, so not a draft.
+            PrefMsg::AgentConnectionModeChosen(peer, mode) => {
+                return self.choose_agent_connection_mode(peer, mode);
             }
             PrefMsg::PcbDefaults(msg) => self.handle_pcb_defaults_message(msg),
             PrefMsg::Profiles(msg) => return self.handle_profiles_message(msg),

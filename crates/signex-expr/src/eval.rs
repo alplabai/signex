@@ -144,8 +144,9 @@ impl Evaluator<'_> {
             });
         }
         let resolver = self.resolver;
+        let frames_left = MAX_EVAL_DEPTH.saturating_sub(self.depth);
         let binding = resolver
-            .resolve(name)?
+            .resolve_within(name, frames_left)?
             .ok_or_else(|| ExprError::Unknown(name.to_string()))?;
         self.active.push(name.to_string());
         let result = match binding {
@@ -159,12 +160,13 @@ impl Evaluator<'_> {
 
     /// Evaluate a stored field text under the `=` / `==` rule: an
     /// expression is parsed and evaluated, anything else must be a literal
-    /// quantity.
+    /// quantity. The parse is charged against the budget left (#2682).
     #[inline(never)]
     fn eval_text(&mut self, text: &str) -> Result<Quantity, ExprError> {
         match classify(text) {
             FieldText::Expression(body) => {
-                let node = crate::parse::parse(body)?;
+                let frames_left = MAX_EVAL_DEPTH.saturating_sub(self.depth);
+                let node = crate::parse::parse_within(body, frames_left)?;
                 self.eval(&node)
             }
             FieldText::Literal(literal) => Ok(parse_quantity(literal)?),

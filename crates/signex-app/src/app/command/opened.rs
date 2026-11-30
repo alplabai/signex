@@ -80,11 +80,7 @@ impl Signex {
             asked
                 .as_deref()
                 .zip(entry.path.as_deref())
-                .is_some_and(|(want, got)| {
-                    let fold = self.identity_fold_for(got);
-                    crate::app::state::scope::path_key_with(want, fold)
-                        == crate::app::state::scope::path_key_with(got, fold)
-                })
+                .is_some_and(|(want, got)| self.is_same_document_file(got, want))
         };
         let created = |entry: &&DocumentEntry| {
             entry.kind == DocumentKind::Project && !before.contains(&entry.path)

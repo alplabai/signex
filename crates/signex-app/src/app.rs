@@ -91,6 +91,7 @@ mod pin_table_tab;
 mod polygon_manager_tab;
 // #1313: the power tree run behind `query_power_tree`.
 mod power_tree;
+pub(crate) mod project_bodies;
 pub mod project_entry_disk;
 pub(crate) mod project_git;
 pub(crate) mod project_save_as;
@@ -98,6 +99,7 @@ mod project_tab;
 pub(crate) mod projector;
 pub(crate) mod rail_rename;
 pub use rail_rename::RailRenameMsg;
+pub(crate) mod reserved_variables;
 // Mockup row 203 (#1114): rich text notes, their compiles and the editor.
 pub mod rich_note;
 pub(crate) mod rooms;

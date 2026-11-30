@@ -222,6 +222,7 @@ define_ids! {
     START_THUMBNAIL_MISSING_HINT = "start-thumbnail-missing-hint";
     START_THUMBNAIL_WRITE_FAILED = "start-thumbnail-write-failed";
     START_THUMBNAIL_READ_FAILED = "start-thumbnail-read-failed";
+    START_THUMBNAIL_REFRESH_FAILED = "start-thumbnail-refresh-failed";
     START_SHOW_ALL = "start-show-all";
     START_SOON = "start-soon";
     START_ROW_KEY = "start-row-key";
@@ -333,6 +334,10 @@ define_ids! {
     PANELS_MESSAGES_PIN_DOT_REFUSED_ONE = "panels-messages-pin-dot-refused-one";
     PANELS_MESSAGES_PIN_DOT_REFUSED_MANY = "panels-messages-pin-dot-refused-many";
     PANELS_MESSAGES_PIN_DOT_REFUSED_ENTRY = "panels-messages-pin-dot-refused-entry";
+    PANELS_MESSAGES_PIN_LEFT_BARE_ONE = "panels-messages-pin-left-bare-one";
+    PANELS_MESSAGES_PIN_LEFT_BARE_MANY = "panels-messages-pin-left-bare-many";
+    PANELS_MESSAGES_PIN_LEFT_BARE_ENTRY = "panels-messages-pin-left-bare-entry";
+    PANELS_MESSAGES_MOVE_REFUSED = "panels-messages-move-refused";
     PANELS_MESSAGES_PINS_NOT_KEPT_ONE = "panels-messages-pins-not-kept-one";
     PANELS_MESSAGES_PINS_NOT_KEPT_MANY = "panels-messages-pins-not-kept-many";
     PANELS_MESSAGES_UNNAMED_NET = "panels-messages-unnamed-net";

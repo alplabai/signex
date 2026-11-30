@@ -88,6 +88,7 @@ fn app_with_gated_sheet(dir: &Path, path: &Path) -> (Signex, mpsc::Receiver<()>,
             fab_outputs: None,
             router_tool_diameter: None,
             bom_alternates: Vec::new(),
+            lib_symbols: Default::default(),
             requirements: Default::default(),
             parameters: Default::default(),
             unknown: Default::default(),
@@ -227,9 +228,11 @@ fn a_history_restore_clicked_during_an_in_flight_save_is_refused_and_lands_after
         restored,
         "the restore landed after the save"
     );
+    // #2668 (Caner 2026-11-29): the restored engine is what the file now
+    // holds, so the sheet reads clean, as the PCB and primitive restores do.
     assert!(
-        app.document_state.is_document_dirty(&path),
-        "the restored engine is not what the saved snapshot wrote"
+        !app.document_state.is_document_dirty(&path),
+        "the restored engine matches the restored file"
     );
 }
 

@@ -1,7 +1,8 @@
 //! The ODB++ matrix: the job's layers in physical order top to bottom
 //! (top components, legend, paste, mask, the copper and dielectric rows of
-//! the stack, the bottom's in reverse), then the drill layers, then the
-//! outline's rout layer and the drawing layers. Each board layer's type
+//! the stack, the bottom's in reverse), then the drill layers, a rout layer
+//! per side with pockets, the V-score layer, then the outline's rout layer
+//! and the drawing layers. Each board layer's type
 //! comes from `fab::roles`.
 
 use signex_types::format::pcb_layer_token;
@@ -20,6 +21,8 @@ pub(crate) enum Source {
     Board(PcbLayer),
     Dielectric,
     Components(Face),
+    /// The pockets cut from one side (#2595).
+    DepthRout(Face),
     VScore,
     Drill(DrillFile),
 }
@@ -44,6 +47,8 @@ pub(crate) struct MatrixPlan<'a> {
     pub used: Vec<PcbLayer>,
     /// Whether parts sit on the top, and on the bottom.
     pub parts_on: [bool; 2],
+    /// The sides that have pockets, top first.
+    pub depth_rout: Vec<Face>,
     pub v_score: bool,
     pub drills: &'a [DrillFile],
 }
@@ -82,6 +87,7 @@ impl MatrixPlan<'_> {
             push_components(&mut out, Face::Bottom);
         }
         self.add_drills(&mut out);
+        self.add_depth_routs(&mut out);
         if self.v_score {
             let name = unique(&out, "vscore".into(), Some("v_score".into()));
             out.push(MatrixLayer {
@@ -195,6 +201,27 @@ impl MatrixPlan<'_> {
                 context: "BOARD",
                 kind: LayerRole::Drill.odb_matrix_type(),
                 span: Some(span),
+            });
+        }
+    }
+}
+
+impl MatrixPlan<'_> {
+    /// One rout layer per side with pockets (#2595), on that side's outer
+    /// copper: the cut starts there and stops at the pocket's depth.
+    fn add_depth_routs(&self, out: &mut Vec<MatrixLayer>) {
+        for face in &self.depth_rout {
+            let (wanted, n) = match face {
+                Face::Top => ("depth_rout_top", 1),
+                Face::Bottom => ("depth_rout_bot", self.copper.count()),
+            };
+            let copper = self.copper_name(out, n);
+            out.push(MatrixLayer {
+                name: unique(out, wanted.into(), None),
+                source: Source::DepthRout(*face),
+                context: "BOARD",
+                kind: "ROUT",
+                span: Some((copper.clone(), copper)),
             });
         }
     }

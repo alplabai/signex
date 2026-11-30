@@ -346,9 +346,7 @@ fn dropdown_trigger_items(
                 // A footprint has no separate move tool: pad movement IS
                 // drag-under-Select (see `active_bar_dropdowns.rs`'s
                 // `place_entries` — every row in this menu arms Select).
-                // Left-click therefore arms Select directly instead of
-                // routing through `ActiveBarStub`, which only logged
-                // "coming soon" and never opened the menu either.
+                // Left-click therefore arms Select directly.
                 Some(FootprintEditorMsg::SetPadsTool(
                     crate::library::editor::footprint::state::PadsTool::Select,
                 )),

@@ -1,13 +1,18 @@
 //! Deleting a library from disk without touching anything that is not one.
 //!
 //! A library is `<dir>/<name>.snxlib` plus known sub-folders of primitives
-//! (`signex-library`, `adapters/local_git`). Delete removes the manifest and
-//! the files of known library kinds inside the known folders, then each
-//! emptied folder with a non-recursive `remove_dir`. Everything else (user
-//! files, `.git`, `.gitattributes`) stays and is reported back.
+//! (`signex-library`, `adapters/local_git`). Delete moves the manifest, its
+//! lock files and the files of known library kinds inside the known folders
+//! to the OS bin, then each folder that is empty once they are gone (#2652:
+//! nothing is removed permanently). Everything else (user files, `.git`,
+//! `.gitattributes`) stays and is reported back.
 
 use std::fs;
 use std::path::{Path, PathBuf};
+
+use signex_i18n::{RenderTranslatable, Translatable, ids};
+
+use crate::io_ports::{BinRefusal, RecycleBin};
 
 /// Extensions of the files that may be removed from a library sub-folder.
 fn folder_extensions(folder: &str) -> &'static [&'static str] {
@@ -36,33 +41,41 @@ pub(crate) fn known_folders() -> Vec<(&'static str, &'static [&'static str])> {
 /// Parent folders emptied last, innermost first.
 const KNOWN_PARENTS: &[&str] = &["assets"];
 
-/// Delete the library whose manifest is `manifest`. `library_dir` is the
-/// folder cleaned up after it: `None` skips the clean-up (the folder is the
-/// project's, or another library shares it) and leaves every folder alone.
-/// Returns the paths that were left on disk.
+/// Move the library whose manifest is `manifest` to `bin`. `library_dir` is
+/// the folder cleaned up after it: `None` skips the clean-up (the folder is
+/// the project's, or another library shares it) and leaves every folder
+/// alone. Returns the paths that were left on disk. A bin that refuses the
+/// manifest refuses the whole delete: nothing has moved.
 pub(crate) fn delete_library(
     manifest: &Path,
     library_dir: Option<&Path>,
-) -> Result<Vec<PathBuf>, String> {
+    bin: &RecycleBin,
+) -> Result<Vec<PathBuf>, BinRefusal> {
     // Named after this library, so safe to remove even beside a sibling.
     let sidecars = lock_sidecars(manifest);
-    fs::remove_file(manifest).map_err(|e| e.to_string())?;
+    bin.move_to_bin(manifest)?;
     let mut warned = Vec::new();
     for sidecar in sidecars {
         // Usually absent (a git library keeps its lock elsewhere).
-        if let Err(e) = fs::remove_file(&sidecar)
-            && e.kind() != std::io::ErrorKind::NotFound
-        {
-            // Reported here with its reason; not repeated in the leftovers.
-            crate::diagnostics::log_warning(format!(
-                "Could not remove {} beside the deleted library: {e}",
-                sidecar.display()
-            ));
-            warned.push(sidecar);
-        }
+        let Ok(meta) = fs::symlink_metadata(&sidecar) else {
+            continue;
+        };
+        // A lock is a plain file; anything else there is not ours to move.
+        let why = if !meta.is_file() {
+            Translatable::new(ids::NOTICE_DELETE_SIDECAR_NOT_A_FILE)
+        } else if let Err(refusal) = bin.move_to_bin(&sidecar) {
+            let why = Translatable::new(ids::NOTICE_DELETE_SIDECAR_LEFT);
+            why.arg("error", refusal.to_string())
+        } else {
+            continue;
+        };
+        // Reported here with its reason; not repeated in the leftovers.
+        let why = why.arg("path", sidecar.display().to_string());
+        crate::diagnostics::log_warning(why.render_en_us());
+        warned.push(sidecar);
     }
     let mut left = match library_dir {
-        Some(dir) => remove_known_artifacts(dir),
+        Some(dir) => remove_known_artifacts(dir, bin),
         // Skipped: the folders are the project's or shared, not left over.
         None => Vec::new(),
     };
@@ -111,9 +124,15 @@ fn is_real_dir(path: &Path) -> bool {
     fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_dir())
 }
 
-/// Remove the known artifacts under `dir`, then `dir` itself if that left it
-/// empty. Best effort: a failure leaves the entry and lists it.
-pub(crate) fn remove_known_artifacts(dir: &Path) -> Vec<PathBuf> {
+/// Is `folder` empty? One that cannot be listed counts as not empty.
+fn is_empty_dir(folder: &Path) -> bool {
+    let entries = fs::read_dir(folder);
+    entries.is_ok_and(|mut entries| entries.next().is_none())
+}
+
+/// Move the known artifacts under `dir` to `bin`, then `dir` itself if that
+/// left it empty. Best effort: a failure leaves the entry and lists it.
+pub(crate) fn remove_known_artifacts(dir: &Path, bin: &RecycleBin) -> Vec<PathBuf> {
     let mut leftovers = Vec::new();
     for (folder, extensions) in known_folders() {
         let path = dir.join(folder);
@@ -125,11 +144,11 @@ pub(crate) fn remove_known_artifacts(dir: &Path) -> Vec<PathBuf> {
             }
             continue;
         }
-        remove_known_files(&path, extensions, &mut leftovers);
-        remove_if_empty(&path, &mut leftovers);
+        remove_known_files(&path, extensions, bin, &mut leftovers);
+        remove_if_empty(&path, bin, &mut leftovers);
     }
     for folder in KNOWN_PARENTS {
-        remove_if_empty(&dir.join(folder), &mut leftovers);
+        remove_if_empty(&dir.join(folder), bin, &mut leftovers);
     }
     // `.git` and `.gitattributes` are never removed here.
     let mut remaining = false;
@@ -142,14 +161,19 @@ pub(crate) fn remove_known_artifacts(dir: &Path) -> Vec<PathBuf> {
             }
         }
     }
-    if !remaining && fs::remove_dir(dir).is_err() {
+    if !remaining && bin.move_to_bin(dir).is_err() {
         leftovers.push(dir.to_path_buf());
     }
     leftovers.sort();
     leftovers
 }
 
-fn remove_known_files(folder: &Path, extensions: &[&str], leftovers: &mut Vec<PathBuf>) {
+fn remove_known_files(
+    folder: &Path,
+    extensions: &[&str],
+    bin: &RecycleBin,
+    leftovers: &mut Vec<PathBuf>,
+) {
     let Ok(entries) = fs::read_dir(folder) else {
         return;
     };
@@ -161,17 +185,18 @@ fn remove_known_files(folder: &Path, extensions: &[&str], leftovers: &mut Vec<Pa
             .extension()
             .and_then(|e| e.to_str())
             .is_some_and(|e| extensions.iter().any(|k| k.eq_ignore_ascii_case(e)));
-        if is_file && known && fs::remove_file(&path).is_ok() {
+        if is_file && known && bin.move_to_bin(&path).is_ok() {
             continue;
         }
         leftovers.push(path);
     }
 }
 
-/// Non-recursive: refuses (and the folder stays) when anything is inside.
-fn remove_if_empty(folder: &Path, leftovers: &mut Vec<PathBuf>) {
+/// Moves `folder` to the bin only when it is empty: anything inside keeps
+/// the folder where it is.
+fn remove_if_empty(folder: &Path, bin: &RecycleBin, leftovers: &mut Vec<PathBuf>) {
     if is_real_dir(folder)
-        && fs::remove_dir(folder).is_err()
+        && !(is_empty_dir(folder) && bin.move_to_bin(folder).is_ok())
         && !leftovers.iter().any(|p| p.starts_with(folder))
     {
         leftovers.push(folder.to_path_buf());
@@ -181,6 +206,66 @@ fn remove_if_empty(folder: &Path, leftovers: &mut Vec<PathBuf>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::io_ports::FakeBin;
+
+    /// Delete through a test build's default bin, a fake that removes what it
+    /// is given; the paths left on disk.
+    fn deleted(manifest: &Path, library_dir: Option<&Path>) -> Vec<PathBuf> {
+        let bin = RecycleBin::default();
+        delete_library(manifest, library_dir, &bin).expect("deleted")
+    }
+
+    /// #2652: a library delete moves the manifest, its lock files, its known
+    /// files and its emptied folders to the bin, and nothing else.
+    #[test]
+    fn the_manifest_its_lock_files_and_its_known_files_go_to_the_bin() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let dir = tmp.path().join("lib");
+        fs::create_dir_all(dir.join("symbols")).unwrap();
+        let manifest = dir.join("lib.snxlib");
+        let lock = dir.join(".lib.snxlib.signex-writelock");
+        let queue = dir.join(".lib.snxlib.signex-writelock.queue");
+        fs::write(&manifest, b"m").unwrap();
+        fs::write(&lock, b"").unwrap();
+        fs::write(&queue, b"").unwrap();
+        fs::write(dir.join("symbols/a.snxsym"), b"s").unwrap();
+        let fake = FakeBin::storing(&tmp.path().join("bin"));
+        let storing = RecycleBin::Fake(fake.clone());
+
+        let left = delete_library(&manifest, Some(&dir), &storing).unwrap();
+
+        assert!(left.is_empty(), "{left:?}");
+        let moved = fake.moved();
+        assert_eq!(moved[..3], [manifest.clone(), lock, queue]);
+        assert!(moved.contains(&dir.join("symbols/a.snxsym")), "{moved:?}");
+        assert!(moved.contains(&dir.join("symbols")), "{moved:?}");
+        assert_eq!(moved.last(), Some(&dir), "the emptied folder goes last");
+        let landed = fake.stored_at(0, &manifest).expect("stored");
+        assert_eq!(
+            fs::read(landed).unwrap(),
+            b"m",
+            "kept in the bin, not discarded"
+        );
+    }
+
+    /// #2652: a bin that refuses the manifest refuses the delete, and every
+    /// file stays.
+    #[test]
+    fn a_bin_that_refuses_the_manifest_keeps_every_file() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let dir = tmp.path().join("lib");
+        fs::create_dir_all(dir.join("symbols")).unwrap();
+        let manifest = dir.join("lib.snxlib");
+        fs::write(&manifest, b"m").unwrap();
+        fs::write(dir.join("symbols/a.snxsym"), b"s").unwrap();
+        let no_bin = RecycleBin::Fake(FakeBin::refusing(BinRefusal::NoBin));
+
+        let refusal = delete_library(&manifest, Some(&dir), &no_bin).unwrap_err();
+
+        assert_eq!(refusal, BinRefusal::NoBin);
+        assert!(manifest.exists());
+        assert!(dir.join("symbols/a.snxsym").exists());
+    }
 
     #[test]
     fn unknown_files_survive_and_known_ones_go() {
@@ -194,7 +279,7 @@ mod tests {
         fs::write(dir.join("assets/datasheets/h.pdf"), b"p").unwrap();
         fs::write(dir.join("README.md"), b"mine").unwrap();
 
-        let left = delete_library(&dir.join("lib.snxlib"), Some(&dir)).unwrap();
+        let left = deleted(&dir.join("lib.snxlib"), Some(&dir));
 
         assert!(!dir.join("lib.snxlib").exists());
         assert!(!dir.join("symbols/a.snxsym").exists());
@@ -214,7 +299,7 @@ mod tests {
         fs::write(dir.join("models/x.step"), b"pcb").unwrap();
         fs::write(dir.join("3dmodels/y.step"), b"lib").unwrap();
 
-        delete_library(&dir.join("lib.snxlib"), Some(&dir)).unwrap();
+        deleted(&dir.join("lib.snxlib"), Some(&dir));
 
         assert!(dir.join("models/x.step").exists());
         assert!(!dir.join("3dmodels").exists());
@@ -236,7 +321,7 @@ mod tests {
         fs::write(dir.join("lib.snxlib"), b"m").unwrap();
         fs::write(dir.join("footprints/f.snxfpt"), b"f").unwrap();
 
-        let left = delete_library(&dir.join("lib.snxlib"), Some(&dir)).unwrap();
+        let left = deleted(&dir.join("lib.snxlib"), Some(&dir));
 
         assert!(left.is_empty());
         assert!(!dir.exists());
@@ -252,7 +337,7 @@ mod tests {
         fs::write(dir.join("symbols/b.snxsym"), b"s").unwrap();
         assert!(holds_other_library(&dir, &dir.join("A.snxlib")));
 
-        let left = delete_library(&dir.join("A.snxlib"), None).unwrap();
+        let left = deleted(&dir.join("A.snxlib"), None);
 
         assert!(!dir.join("A.snxlib").exists());
         assert!(dir.join("B.snxlib").exists());
@@ -269,7 +354,7 @@ mod tests {
         fs::write(dir.join(".lib.snxlib.signex-writelock"), b"").unwrap();
         fs::write(dir.join(".lib.snxlib.signex-writelock.queue"), b"").unwrap();
 
-        let left = delete_library(&dir.join("lib.snxlib"), Some(&dir)).unwrap();
+        let left = deleted(&dir.join("lib.snxlib"), Some(&dir));
 
         assert!(left.is_empty(), "{left:?}");
         assert!(!dir.exists());
@@ -287,7 +372,7 @@ mod tests {
         let stuck = dir.join(".lib.snxlib.signex-writelock");
         fs::create_dir_all(&stuck).unwrap();
 
-        let left = delete_library(&dir.join("lib.snxlib"), Some(&dir)).unwrap();
+        let left = deleted(&dir.join("lib.snxlib"), Some(&dir));
 
         assert!(!left.contains(&stuck), "listed twice: {left:?}");
         let shown = stuck.display().to_string();
@@ -311,7 +396,7 @@ mod tests {
         fs::write(dir.join("lib.snxlib"), b"m").unwrap();
         std::os::unix::fs::symlink(&shared, dir.join("symbols")).unwrap();
 
-        let left = delete_library(&dir.join("lib.snxlib"), Some(&dir)).unwrap();
+        let left = deleted(&dir.join("lib.snxlib"), Some(&dir));
 
         assert!(shared.join("x.snxsym").exists());
         assert!(left.contains(&dir.join("symbols")));

@@ -111,7 +111,8 @@ fn setup(kind: Kind, project_dirty: bool, missing: bool) -> Fx {
     if matches!(kind, Kind::Pcb) {
         let engine = signex_engine::pcb::BoardEngine::new(board(), 1);
         app.document_state
-            .push_pcb_tab(t.title, t.path, t.project_id, engine);
+            .push_pcb_tab(t.title, t.path, t.project_id, engine)
+            .expect("the path holds no board");
     } else {
         app.document_state.tabs.push(t);
     }

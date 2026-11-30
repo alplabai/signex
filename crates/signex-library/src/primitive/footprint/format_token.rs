@@ -11,8 +11,10 @@
 //! with any 1.9 content (`FootprintFile::needs_1_9`, #3257) writes
 //! [`SNXFPT_FORMAT_V1_9`]; one whose Grid Manager list differs from the
 //! defaults (`FootprintFile::needs_1_10`, #3284) writes
-//! [`SNXFPT_FORMAT_V1_10`].
-//! `snxfpt/1.6` belongs to another change.
+//! [`SNXFPT_FORMAT_V1_10`]; one with a pocket depth writes
+//! [`SNXFPT_FORMAT_POCKETS`], `snxfpt/1.11` (#2595), whatever else it holds.
+//! `snxfpt/1.6` is retired: it is not read here, so a file carrying it is
+//! refused by name.
 
 use signex_types::format_version::{FormatVersion, MissingToken, NewerMinor};
 
@@ -68,13 +70,20 @@ pub(super) const SNXFPT_FORMAT_V1_9: &str = "snxfpt/1.9";
 /// over every lower token. The minor compares as a number: 1.10 is above 1.9.
 pub(super) const SNXFPT_FORMAT_V1_10: &str = "snxfpt/1.10";
 
+/// Written while a cutout is a pocket with a depth or a bottom side
+/// (#2595), on the baked cutout or its sketch attribute, whatever else the
+/// file holds. Every build released without pockets reads at most 1.10, so
+/// it refuses the file by name rather than drop both on save and cut the
+/// pocket through (Caner, 2026-11-29). Above 1.9 and 1.10 (L5+L6); this
+/// constant is the only place the number is set.
+pub(super) const SNXFPT_FORMAT_POCKETS: &str = "snxfpt/1.11";
+
 /// `.snxfpt` version policy. A newer token, minor included, is refused by
 /// name: an older build cannot tell which of its shapes it would misread.
-// `snxfpt/1.6` belongs to another batch and is not on this branch yet: add it
-// to `readable` (between 1.5 and 1.7) when that batch merges; `current`
-// stays 1.10.
+/// `snxfpt/1.6` (retired) is not in the list, so a file carrying it is
+/// refused by name too.
 pub(super) const FOOTPRINT_FILE_VERSION: FormatVersion = FormatVersion {
-    current: SNXFPT_FORMAT_V1_10,
+    current: SNXFPT_FORMAT_POCKETS,
     readable: &[
         "snxfpt/1",
         SNXFPT_FORMAT_V1_1,
@@ -86,16 +95,33 @@ pub(super) const FOOTPRINT_FILE_VERSION: FormatVersion = FormatVersion {
         SNXFPT_FORMAT_V1_8,
         SNXFPT_FORMAT_V1_9,
         SNXFPT_FORMAT_V1_10,
+        SNXFPT_FORMAT_POCKETS,
     ],
     newer_minor: NewerMinor::Refused,
     missing: MissingToken::Refused,
 };
 
+/// Whether `fp` holds pocket data (#2595): a baked cutout or a sketch
+/// cutout attribute with a depth or a bottom side.
+fn has_pocket_data(fp: &Footprint) -> bool {
+    fp.cutouts.iter().any(super::FpCutout::has_pocket_data)
+        || fp.sketch.as_ref().is_some_and(|sketch| {
+            sketch
+                .entities
+                .iter()
+                .filter_map(|e| e.board_cutout.as_ref())
+                .any(|attr| attr.has_pocket_data())
+        })
+}
+
 impl FootprintFile {
     /// The lowest token that holds this file's content. From content, so a
-    /// file whose last model, link, sweep or generated feature goes drops
-    /// back down.
+    /// file whose last pocket, model, link, sweep or generated feature goes
+    /// drops back down.
     pub fn format_token(&self) -> &'static str {
+        if self.footprints.iter().any(has_pocket_data) {
+            return SNXFPT_FORMAT_POCKETS;
+        }
         if self.needs_1_10() {
             return SNXFPT_FORMAT_V1_10;
         }

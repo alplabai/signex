@@ -337,6 +337,12 @@ pub struct KeepoutSummary {
 pub struct CutoutSummary {
     pub edge_radius_expr: Option<String>,
     pub through: bool,
+    /// #2595 — the pocket depth as written, and the face it is cut from.
+    pub depth_expr: Option<String>,
+    pub side: signex_sketch::attr::PocketSide,
+    /// The thickness of the board whose sketch this is; `None` in a
+    /// footprint.
+    pub board_thickness_mm: Option<f64>,
 }
 
 /// Most pattern instances the Properties drawing draws one by one.
@@ -366,8 +372,14 @@ pub struct ArraySummary {
     /// suppressed instance. The form shows it as `suppressed_pads` numbers it
     /// (`signex_bake::array::numbered_by`).
     pub preview: signex_bake::array::ArrayPreview,
-    /// What the numbering does with suppressed instances (#3257).
+    /// What the numbering does with suppressed instances as the bake draws
+    /// them (#3257, `signex_bake::array::drawn_suppressed_pads`): Skip for a
+    /// pattern of a pattern, whatever it stores.
     pub suppressed_pads: signex_sketch::array::SuppressedPads,
+    /// The pattern repeats another pattern, so the Numbering Mask writes a
+    /// suppressed instance by row and column (#3280) and Close up does not
+    /// apply.
+    pub is_pattern_of_pattern: bool,
     /// Number of the source pad (`PadAttr::number`); empty when the source
     /// carries no pad.
     pub source_number: String,

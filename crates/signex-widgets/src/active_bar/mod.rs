@@ -221,9 +221,28 @@ pub fn view<'a, M>(
 where
     M: 'static + Clone,
 {
+    view_with_ids(items.into_iter().map(|item| (item, None)), tokens, m)
+}
+
+/// [`view`], each slot paired with the widget id its button carries, so a
+/// selector finds the button by name. A slot with `Some(id)` is wrapped in
+/// a shrink container with that id (the button widget takes none); the
+/// layout is the same as [`view`]'s.
+pub fn view_with_ids<'a, M>(
+    items: impl IntoIterator<Item = (ActiveBarItem<M>, Option<iced::widget::Id>)>,
+    tokens: &'a ThemeTokens,
+    m: &Metrics,
+) -> Element<'a, M>
+where
+    M: 'static + Clone,
+{
     let mut row_widget = row![].spacing(m.spacing).align_y(iced::Alignment::Center);
-    for item in items {
-        row_widget = row_widget.push(view_item(item, tokens, m));
+    for (item, id) in items {
+        let slot = view_item(item, tokens, m);
+        row_widget = row_widget.push(match id {
+            Some(id) => container(slot).id(id).boxed(),
+            None => slot,
+        });
     }
     bar_shell(row_widget.boxed(), iced::Padding::new(m.padding), tokens)
 }

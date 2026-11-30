@@ -118,6 +118,8 @@ notice-sheet-name-taken = Another sheet symbol in this project is already named 
 notice-sheet-file-outside = '{ $file }' points outside the sheet's folder. A sheet file must live beside, or below, the sheet that references it.
 # $file is a sheet file reference.
 notice-sheet-file-taken = Another sheet symbol in this project already references '{ $file }'.
+# $file is a sheet file reference as typed or browsed.
+notice-sheet-file-self = '{ $file }' is the sheet this symbol is placed on. A sheet symbol cannot point at its own sheet.
 # $name is the sheet symbol's name.
 notice-child-sheet-no-folder = Sheet '{ $name }' has no file yet, and its parent sheet is not saved, so there is no folder to create it in. Save the parent sheet first.
 # $path is the sheet file.
@@ -142,6 +144,25 @@ notice-project-still-saving = The project file is still being saved; try again i
 notice-delete-outside-project = "{ $name }" is a shared library or lives outside this project's folder, so it was not deleted from disk. It has only been removed from the project.
 # $name is the document's name; $error is the system's reason, in English.
 notice-delete-failed = Could not delete "{ $name }": { $error }
+# Delete never removes a file permanently (#2652). $name is the document's
+# name; $bin is the platform's bin (dialog-recycle-bin-windows or
+# dialog-recycle-bin-other); $reason is the system's reason, in English.
+notice-delete-not-binned = "{ $name }" was not deleted: it could not be moved to the { $bin } ({ $reason }). Signex does not delete files permanently, so it is left where it was.
+# $name is the document's name; $bin is the platform's bin.
+notice-delete-no-bin = "{ $name }" was not deleted: its folder has no { $bin } (a network share has none). Signex does not delete files permanently, so it is left where it was.
+# Messages, after a delete. $path is the deleted file or folder; $bin is the
+# platform's bin.
+notice-delete-moved-to-bin = Moved { $path } to the { $bin }.
+# Messages, after a library delete that cleared the library's own folder.
+# $path is the library file; $folder is the folder whose symbol, footprint,
+# simulation and datasheet files went too; $bin is the platform's bin.
+notice-delete-library-moved-to-bin = Moved { $path } and the library files in { $folder } to the { $bin }.
+# Messages: a deleted library's lock file stayed. $path is the lock file;
+# $error is the system's reason, in English.
+notice-delete-sidecar-left = Could not remove { $path } beside the deleted library: { $error }
+# Messages: something other than a file sits where a deleted library's lock
+# file belongs, so it stayed. $path is that entry.
+notice-delete-sidecar-not-a-file = Could not remove { $path } beside the deleted library: it is not a file.
 # $path is the file still opening; $name is the document's name.
 notice-delete-still-opening = { $path } is still opening, so { $name } was not deleted. Delete it again once it has opened.
 # $path is the file being restored; $name is the document's name.
@@ -338,7 +359,7 @@ notice-save-failed-file = { $file } could not be written.
 ## A project written by a newer version opens read-only (#2904)
 
 # The Save Failed card. $project is the project's name; $format is the
-# format it was written in, such as "snxprj/1.2".
+# format it was written in, such as "snxprj/1.5".
 notice-project-read-only-save = '{ $project }' was written by a newer { -brand-name } ({ $format }) and is read-only in this build, so it was not saved. Edit it in that version.
 # The Rename dialog's error. $project is the project's name; $format is the
 # format it was written in.

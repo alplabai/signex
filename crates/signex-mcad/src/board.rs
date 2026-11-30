@@ -14,13 +14,22 @@ use crate::naming::{FaceName, NameTable};
 use crate::solid::Solid;
 use crate::topology::{complete_trim_curves, face_vertex_points};
 
-/// A hole through the board, in the outline's frame (mm).
+/// A hole in the board, in the outline's frame (mm).
 #[derive(Debug, Clone, PartialEq)]
 pub enum Hole {
     /// A round drilled hole.
     Round { center: [f64; 2], diameter: f64 },
     /// A cut-out bounded by a closed polygon.
     Polygon(Vec<[f64; 2]>),
+    /// A pocket (#2595): a polygon cut `depth` mm into the board from its
+    /// top face, or from its bottom face when `from_bottom`. The depth is
+    /// finite and strictly between zero and the board's thickness, so the
+    /// cut leaves a floor and the board stays one solid.
+    Pocket {
+        outline: Vec<[f64; 2]>,
+        depth: f64,
+        from_bottom: bool,
+    },
 }
 
 /// Two points closer than this (mm) are the same point.
@@ -38,19 +47,22 @@ pub(crate) fn new_kernel() -> Kernel {
 
 /// Builds the board body: `outline` (a closed polygon, mm, the closing point
 /// may be repeated or left out) extruded from z = 0 to `thickness_mm`, with
-/// every hole cut through.
+/// every hole cut through and every pocket cut to its depth.
 ///
 /// Faces are named [`FaceName::Top`], [`FaceName::Bottom`],
 /// [`FaceName::OutlineSide`] per outline segment, and
-/// [`FaceName::HoleWall`] / [`FaceName::CutoutWall`] per hole.
+/// [`FaceName::HoleWall`] / [`FaceName::CutoutWall`] per hole; a pocket's
+/// walls are [`FaceName::CutoutWall`] and its floor
+/// [`FaceName::PocketFloor`].
 ///
 /// # Errors
 ///
 /// [`McadError::InvalidInput`] for a thickness that is not finite and
-/// positive, an outline or cut-out with fewer than three distinct points, no
-/// area or a non-finite coordinate, or a hole diameter that is not finite and
-/// positive; [`McadError::Kernel`] / [`McadError::KernelPanicked`] when the
-/// kernel fails.
+/// positive, an outline, cut-out or pocket with fewer than three distinct
+/// points, no area or a non-finite coordinate, a hole diameter that is not
+/// finite and positive, or a pocket depth that is not finite and strictly
+/// between zero and the thickness; [`McadError::Kernel`] /
+/// [`McadError::KernelPanicked`] when the kernel fails.
 pub fn board_body(
     outline: &[[f64; 2]],
     holes: &[Hole],
@@ -78,6 +90,8 @@ fn build(outline: &[[f64; 2]], holes: &[Hole], thickness: f64) -> Result<Solid, 
     let mut round_holes = Vec::with_capacity(holes.len());
     for (index, hole) in holes.iter().enumerate() {
         let index = u32::try_from(index).map_err(|_| McadError::invalid(OP, "too many holes"))?;
+        // The pocket's floor height, whose face is named apart.
+        let mut floor = None;
         let (mut tool, name) = match hole {
             Hole::Round { center, diameter } => {
                 let radius = round_hole_radius(*center, *diameter)?;
@@ -94,9 +108,34 @@ fn build(outline: &[[f64; 2]], holes: &[Hole], thickness: f64) -> Result<Solid, 
                 let tool = prism(&mut kernel, &ring, -margin, thickness + 2.0 * margin)?;
                 (tool, FaceName::CutoutWall(index))
             }
+            Hole::Pocket {
+                outline,
+                depth,
+                from_bottom,
+            } => {
+                let ring = profile_ring("pocket", outline)?;
+                let z = pocket_floor(*depth, *from_bottom, thickness)?;
+                round_holes.push(None);
+                // From the floor out past the face it is cut from.
+                let z0 = if *from_bottom { -margin } else { z };
+                let tool = prism(&mut kernel, &ring, z0, depth + margin)?;
+                floor = Some(z);
+                (tool, FaceName::CutoutWall(index))
+            }
         };
         for f in tool.face_list().to_vec() {
-            names.tag(&mut tool, f, name)?;
+            let at_floor = match floor {
+                Some(z) => face_vertex_points(&tool, f)?
+                    .iter()
+                    .all(|p| (p[2] - z).abs() <= SAME_POINT_MM),
+                None => false,
+            };
+            let face = if at_floor {
+                FaceName::PocketFloor(index)
+            } else {
+                name
+            };
+            names.tag(&mut tool, f, face)?;
         }
         let blank = body;
         body = kernel_call("cut hole", || boolean_difference(&mut kernel, blank, tool))?;
@@ -106,6 +145,22 @@ fn build(outline: &[[f64; 2]], holes: &[Hole], thickness: f64) -> Result<Solid, 
         brep: body,
         names,
         round_holes,
+    })
+}
+
+/// The height of a pocket's floor: `depth` in from the bottom face
+/// (`from_bottom`) or from the top face of a board `thickness` thick.
+fn pocket_floor(depth: f64, from_bottom: bool, thickness: f64) -> Result<f64, McadError> {
+    if !depth.is_finite() || depth <= 0.0 || depth >= thickness {
+        return Err(McadError::invalid(
+            "pocket",
+            "depth must be finite, above zero and less than the board thickness",
+        ));
+    }
+    Ok(if from_bottom {
+        depth
+    } else {
+        thickness - depth
     })
 }
 

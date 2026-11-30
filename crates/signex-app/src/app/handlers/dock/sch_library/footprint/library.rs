@@ -79,6 +79,15 @@ impl Signex {
         idx: &usize,
     ) -> bool {
         if let Some(path) = self.active_footprint_editor_path() {
+            // The Import DXF card holds the sketch it lands in (#2818): a
+            // delete under it would move the import onto another footprint.
+            if self.footprint_dxf_holds(&path) {
+                crate::app::handlers::pcb_dxf_sketch::log_footprint_line(
+                    signex_i18n::ids::BOARD_SKETCH_DXF_HELD_DELETE,
+                    &path,
+                );
+                return true;
+            }
             if let Some(editor) = self.document_state.footprint_editors.get_mut(&path) {
                 let last = editor.draft.file.footprints.len();
                 if last > 1 && *idx < last {

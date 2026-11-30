@@ -259,6 +259,8 @@ impl Signex {
         if !self.note_project_write_result(path, sequence, result) {
             return Task::none();
         }
+        // The file holds these library symbol bodies now (#2212).
+        self.note_project_bodies_written(project_id, path, &bytes);
         let newest = self
             .document_state
             .document_saves

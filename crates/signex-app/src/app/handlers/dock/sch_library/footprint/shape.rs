@@ -302,6 +302,88 @@ impl Signex {
         true
     }
 
+    /// #2595 — the pocket's Depth field. A taken depth is one undo step
+    /// (typing into the field coalesces); a refused one stays in the field
+    /// with its reason and leaves the cutout as it was. On a board sketch
+    /// the depth must also be less than the board's thickness.
+    pub(crate) fn fp_editor_set_cutout_depth(
+        &mut self,
+        id: signex_sketch::id::SketchEntityId,
+        value: &str,
+    ) -> bool {
+        use crate::library::editor::footprint::cutout_depth::{
+            DepthEntry, depth_buffer_key, read_depth,
+        };
+        let thickness = self.pocket_board_thickness();
+        let entry = read_depth(value, thickness);
+        if let Some(editor) = self.active_footprint_editor_mut() {
+            let key = depth_buffer_key(id);
+            let depth = match entry {
+                DepthEntry::Refused(_) => {
+                    editor
+                        .gui
+                        .state
+                        .numeric_buffers
+                        .insert(key.clone(), value.to_owned());
+                    None
+                }
+                DepthEntry::Clear => Some(None),
+                DepthEntry::Expr(expr) => Some(Some(expr)),
+            };
+            if let Some(depth) = depth {
+                editor.gui.state.numeric_buffers.remove(&key);
+                editor.record_edit(Some(("cutout_depth", id.0.as_u128())), |editor| {
+                    let Some(c) =
+                        sketch_entity_mut(editor, id).and_then(|e| e.board_cutout.as_mut())
+                    else {
+                        return false;
+                    };
+                    if c.depth_expr == depth {
+                        return false;
+                    }
+                    c.depth_expr = depth;
+                    rebuild_sketch(editor);
+                    true
+                });
+            }
+        }
+        self.refresh_panel_ctx();
+        true
+    }
+
+    /// #2595 — the face the pocket is cut from, one undo step.
+    pub(crate) fn fp_editor_set_cutout_side(
+        &mut self,
+        id: signex_sketch::id::SketchEntityId,
+        value: signex_sketch::attr::PocketSide,
+    ) -> bool {
+        if let Some(editor) = self.active_footprint_editor_mut() {
+            editor.record_edit(None, |editor| {
+                let Some(c) = sketch_entity_mut(editor, id).and_then(|e| e.board_cutout.as_mut())
+                else {
+                    return false;
+                };
+                if c.side == value {
+                    return false;
+                }
+                c.side = value;
+                rebuild_sketch(editor);
+                true
+            });
+        }
+        self.refresh_panel_ctx();
+        true
+    }
+
+    /// The thickness of the board whose sketch is in view; `None` for a
+    /// footprint, which has no board.
+    pub(crate) fn pocket_board_thickness(&self) -> Option<f64> {
+        let session = self.board_sketch_in_view()?;
+        self.document_state
+            .pcb_board(&session.board_path)
+            .map(|board| board.thickness)
+    }
+
     /// v0.23 — Pattern sub-form text-input edit. Walks `sketch.arrays`
     /// to find the array, mutates the field identified by
     /// `ArrayParamField`, then runs `SketchEdit::ForceRebuild` so the

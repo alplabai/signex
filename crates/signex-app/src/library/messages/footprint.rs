@@ -308,12 +308,6 @@ pub enum FootprintEditorMsg {
     /// Close any open active-bar dropdown (item picked / click-outside).
     CloseActiveBarMenu,
 
-    /// Stub for "coming soon" Place / Move / Drag / Selection / 3D
-    /// Body / Text / Shapes dropdown items. Carries the label so the
-    /// dispatcher can log a single warn() per click without minting
-    /// a separate variant per item.
-    ActiveBarStub(&'static str),
-
     /// v0.14 (Task 6) — apply footprint filter preset `idx` from the
     /// persisted `footprint_filter_presets` list. No-op if `idx` is
     /// out of range.
@@ -692,8 +686,8 @@ pub enum FootprintEditorMsg {
         seed: signex_sketch::id::SketchEntityId,
         role: RoleTag,
     },
-    /// Import DXF… was pressed on a board sketch's bar (mockup row 179c).
-    /// The board host answers it with the file dialog.
+    /// Import DXF… was pressed on a sketch bar (mockup rows 179c and 219).
+    /// The board host or the footprint tab answers it with the file dialog.
     SketchImportDxfRequested,
     /// The Mirror options card (mockup row 191): answered by
     /// `sketch_mode::mirror_card::route` before the editor; the editor

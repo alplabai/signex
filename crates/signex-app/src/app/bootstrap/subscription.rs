@@ -305,6 +305,7 @@ impl OpenOverlays {
             // when both are open. Arguably a fix — align does paint on
             // top — but a behaviour change, and part 2 is a derivation.
             OverlayId::PlacementPaused
+            | OverlayId::AgentApproval
             | OverlayId::SchematicActiveBar
             | OverlayId::CanvasZoomPill
             | OverlayId::CanvasOrientation
@@ -767,11 +768,14 @@ impl Signex {
                 .any(|fp| fp.dragging)
             // A BOM column resize, docked or detached: its handle is 4 px
             // wide, so the release usually lands elsewhere and only the
-            // global `DragEnd` can end it.
+            // global `DragEnd` can end it. A column drag (a head or a
+            // Columns-tab grip) likewise ends on a release anywhere (#2616).
             || self.document_view
                 .bom_preview
                 .as_ref()
-                .is_some_and(|preview| preview.column_resize.is_some())
+                .is_some_and(|preview| {
+                    preview.column_resize.is_some() || preview.column_drag.is_some()
+                })
             // Mockup row 207: a splitter between document panes.
             || self.ui_state.workspace_layouts.panes.splitter_drag.is_some()
     }

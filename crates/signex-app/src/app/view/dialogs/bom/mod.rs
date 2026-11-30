@@ -21,7 +21,7 @@ mod toolbar;
 #[cfg(test)]
 mod view_tests;
 
-pub(in crate::app) use table::{default_column_width, sorted_row_order};
+pub(in crate::app) use table::{default_column_width, line_height, sorted_row_order};
 
 /// Width of the Properties sidebar, as drawn.
 const SIDEBAR_W: f32 = 300.0;

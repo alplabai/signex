@@ -3,6 +3,7 @@
 //! are described with. UI-free: front ends convert their toolkit's input into
 //! these types on their side.
 
+pub mod capability;
 pub mod catalog;
 mod command_id;
 mod document_target;
@@ -10,6 +11,7 @@ mod document_target;
 mod modifier_tests;
 mod outcome;
 mod pcb_targets;
+pub mod permission;
 mod platform;
 mod shortcut;
 #[cfg(test)]

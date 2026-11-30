@@ -91,6 +91,8 @@ define_ids! {
     OUTPUT_JOB_FORM_GERBER_LAYER_PASTE_TOP = "output-job-form-gerber-layer-paste-top";
     OUTPUT_JOB_FORM_GERBER_LAYER_PASTE_BOTTOM = "output-job-form-gerber-layer-paste-bottom";
     OUTPUT_JOB_FORM_GERBER_LAYER_PROFILE = "output-job-form-gerber-layer-profile";
+    OUTPUT_JOB_FORM_GERBER_LAYER_DEPTHROUT_TOP = "output-job-form-gerber-layer-depthrout-top";
+    OUTPUT_JOB_FORM_GERBER_LAYER_DEPTHROUT_BOTTOM = "output-job-form-gerber-layer-depthrout-bottom";
     OUTPUT_JOB_FORM_GERBER_LAYER_VSCORE = "output-job-form-gerber-layer-vscore";
     OUTPUT_JOB_FORM_GERBER_LAYERS_NOTE = "output-job-form-gerber-layers-note";
     OUTPUT_JOB_FORM_GERBER_APERTURES = "output-job-form-gerber-apertures";
@@ -231,4 +233,6 @@ define_ids! {
     OUTPUT_JOB_PACKAGE_DELETE_FAILED = "output-job-package-delete-failed";
     OUTPUT_JOB_PACKAGE_ZIP_NO_NAME = "output-job-package-zip-no-name";
     OUTPUT_JOB_PACKAGE_UNFINISHED = "output-job-package-unfinished";
+    OUTPUT_JOB_PACKAGE_WRITTEN_LIST_UNREAD = "output-job-package-written-list-unread";
+    OUTPUT_JOB_PACKAGE_WRITTEN_LIST_UNSAVED = "output-job-package-written-list-unsaved";
 }

@@ -896,6 +896,7 @@ impl Signex {
                 cross_select: Default::default(),
                 board_sketch: None,
                 board_sketch_hint_said: false,
+                footprint_dxf_dialogs: std::collections::HashMap::new(),
                 board_3d: None,
                 pcb_footprint_draft: None,
                 pcb_component: Default::default(),
@@ -986,7 +987,10 @@ impl Signex {
                 ..Default::default()
             },
             native_menu: Default::default(),
-            agent: crate::app::agent::AgentState::new(),
+            // The person's agent permission mode per project (#2274).
+            agent: crate::app::agent::AgentState::with_permission_modes(
+                crate::fonts::read_agent_modes_from(prefs),
+            ),
             pan_zoom_bench: None,
             extensions: Default::default(),
         });
@@ -1063,6 +1067,7 @@ impl Signex {
             app.check_pinned_projects(),
             app.check_recent_projects(),
             app.load_project_thumbnails(),
+            app.refresh_project_thumbnails(),
             app.prune_project_thumbnails(),
         ]);
         // The panel context above was seeded with Signex tokens; point it at the

@@ -117,3 +117,62 @@ fn esc_after_typing_a_position_places_nothing_and_restores_the_form() {
         "the typed position is gone"
     );
 }
+
+/// #2842 (Caner, 2026-11-27): a pause belongs to the window that started
+/// it, for every sheet tool. A wire paused in main ignores an undocked
+/// window's Esc and clicks; main's Esc resumes it with the tool kept.
+#[test]
+fn a_wire_paused_in_main_ignores_an_undocked_windows_esc_and_clicks() {
+    let mut app = app_with_empty_sheet();
+    app.ui_state.first_run_tour_open = false;
+    app.ui_state.main_window_id = Some(iced::window::Id::unique());
+    let main_sheet = app.document_state.active_path.clone();
+    let other = crate::placement_session::second_sheet(&mut app);
+    let idx = app
+        .document_state
+        .tabs
+        .iter()
+        .position(|t| t.path == other)
+        .expect("tab of the second sheet");
+    let _ = app.update(Message::Window(signex_app::app::WindowMsg::UndockTab(idx)));
+    let window = *app.ui_state.windows.keys().next().expect("undocked window");
+    let _ = app.update(Message::Window(
+        signex_app::app::WindowMsg::UndockedTabOpened {
+            path: other.clone(),
+            id: window,
+        },
+    ));
+    app.document_state.active_path = main_sheet;
+    let _ = app.update(Message::Tool(ToolMessage::SelectTool(Tool::Wire)));
+    let _ = app.update(Message::Tool(ToolMessage::PrePlacementTab));
+    assert!(app.interaction_state.active_canvas().placement_paused);
+
+    let _ = app.update(Message::Input(InputMsg::EscapePressed {
+        window: Some(window),
+    }));
+    assert!(
+        app.interaction_state.active_canvas().placement_paused,
+        "the window's Esc leaves main's pause alone"
+    );
+    for (x, y) in [(10.0, 20.0), (30.0, 20.0)] {
+        let _ = app.update(Message::CanvasEventInWindow {
+            window_id: window,
+            event: signex_app::canvas::CanvasEvent::Clicked {
+                world_x: x,
+                world_y: y,
+            },
+        });
+    }
+    assert!(!app.interaction_state.wire_drawing, "no wire started there");
+    assert!(
+        app.document_state.engines[&other]
+            .document()
+            .wires
+            .is_empty()
+    );
+
+    esc(&mut app);
+    assert!(!app.interaction_state.active_canvas().placement_paused);
+    assert!(app.interaction_state.placement_pause.is_none());
+    assert_eq!(app.interaction_state.current_tool, Tool::Wire);
+}

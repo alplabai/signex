@@ -1,11 +1,12 @@
-New Computer Modern (NewCM10 and NewCMMath), as bundled by typst-assets 0.15.1
-(files/fonts/NewCM*.otf) and compiled into Signex for the Design Notebook.
+New Computer Modern Math (NewCMMath-Regular, NewCMMath-Book, NewCMMath-Bold),
+copied from typst-assets 0.15.1 (files/fonts/NewCMMath-*.otf) into this folder
+and compiled into Signex for the Design Notebook.
 
 typst-assets' NOTICE says: "The GUST Font License Version 1.0 applies to:
 NewComputerModern fonts other than NewCM10-Regular in files/fonts/NewCM*.otf".
-It names no other licence for NewCM10-Regular; the New Computer Modern
-project releases the whole family under the GUST Font License, so it is
-listed here with the rest.
+NewCM10-Regular is distributed under GPL-3.0-or-later with the Font and
+Distribution Exceptions, so Signex leaves the NewCM10 text family out of the
+notebook fonts entirely (#3081); only the math fonts above are shipped.
 
 The licence, verbatim:
 

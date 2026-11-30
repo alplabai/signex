@@ -12,7 +12,7 @@ use signex_widgets::property_illustration::{
 use super::super::super::SketchPadAttrSummary;
 use super::super::pad::layer_title;
 use super::drawing::{canvas, centred, corner_note, label};
-use super::expansion::literal_mm;
+use crate::library::editor::footprint::length_literal::literal_mm;
 use crate::pcb_canvas::layer_style::layer_name;
 use crate::styles::board_palette::BoardPalette;
 

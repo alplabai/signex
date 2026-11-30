@@ -121,6 +121,7 @@ pub enum AttributeField {
     ThermalGap,
     ThermalSpokeWidth,
     CutoutEdgeRadius,
+    CutoutDepth,
     MountingHoleDrill,
     VScoreDepth,
     VScoreMinWeb,
@@ -450,8 +451,9 @@ macro_rules! expression_walker {
                     visit_some!(visit, site(AttributeField::PourClearance), clearance_expr);
                     visit_some!(visit, site(AttributeField::PourMinThickness), min_thickness_expr);
                 }
-                if let Some(BoardCutoutAttr { edge_radius_expr: Some(source), through: _ }) = board_cutout {
-                    visit(site(AttributeField::CutoutEdgeRadius), source);
+                if let Some(BoardCutoutAttr { edge_radius_expr, through: _, depth_expr, side: _ }) = board_cutout {
+                    visit_some!(visit, site(AttributeField::CutoutEdgeRadius), edge_radius_expr);
+                    visit_some!(visit, site(AttributeField::CutoutDepth), depth_expr);
                 }
                 if let Some(MountingHoleAttr { drill_expr: Some(source), plated: _, net: _ }) = mounting_hole {
                     visit(site(AttributeField::MountingHoleDrill), source);

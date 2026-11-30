@@ -268,3 +268,48 @@ fn only_this_one_is_not_offered_for_an_instance_that_is_current() {
         );
     }
 }
+
+/// #2212: both versions of a two-version sheet migrate into a project's body
+/// table and come back from it; a `snxsch/1.6` copy opened without its
+/// project is read-only and ERC reports its parts' bodies missing.
+#[test]
+fn two_versions_migrate_into_a_project_table_and_a_copy_alone_is_read_only() {
+    use signex_types::format::{BodyStorage, SnxSchematic};
+    use signex_types::project::ProjectLibSymbols;
+
+    let (_f, app) = two_versions();
+    let sheet = doc(&app).clone();
+    let mut table = ProjectLibSymbols::default();
+    assert_eq!(table.hoist_sheets([("sheet.snxsch", &sheet)]), Ok(2));
+    let lib_id = sheet.symbols[0].lib_id.clone();
+    assert!(table.is_mixed(&lib_id), "migration keeps both versions");
+    assert_eq!(table.current_ref(&lib_id), None, "no current is guessed");
+    let text = SnxSchematic::new(sheet.clone())
+        .write_string_as(BodyStorage::Project {
+            table: &table,
+            project_file: "Proj.snxprj",
+        })
+        .unwrap();
+
+    let dir = tempfile::tempdir().unwrap();
+    let alone = dir.path().join("sheet.snxsch");
+    std::fs::write(&alone, &text).unwrap();
+    let opened = signex_engine::Engine::open(&alone).unwrap();
+    let copy = opened.document();
+    assert!(copy.is_read_only(), "its project is not there");
+    assert!(copy.lib_symbols.is_empty());
+    let missing = signex_erc::run(copy)
+        .iter()
+        .filter(|v| v.rule == signex_erc::RuleKind::PartWithoutLibraryBody)
+        .count();
+    assert!(missing >= 1, "ERC reports the missing bodies");
+
+    let mut back = SnxSchematic::parse(&text).unwrap().sheet;
+    table.hydrate(&mut back);
+    assert!(!back.is_read_only());
+    let pins = |s: &signex_types::schematic::SchematicSheet, i: usize| {
+        s.body_of(&s.symbols[i]).unwrap().pins.len()
+    };
+    assert_eq!(pins(&back, 0), pins(&sheet, 0));
+    assert_eq!(pins(&back, 1), pins(&sheet, 1));
+}

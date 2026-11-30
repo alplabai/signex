@@ -63,27 +63,26 @@ fn caption_and_parameters<'a>(
         )),
     };
     let table_open = editor.gui.state.parameters_table.is_some();
-    let mut bar = row![
+    let bar = row![
         text(caption)
             .size(TS.caption)
             .color(theme_ext::text_secondary(tokens)),
     ]
     .spacing(SP.m)
     .align_y(Alignment::Center);
-    // Mockup row 179: Import DXF… beside Parameters, on a board only.
-    if editor.gui.state.sketch_host() == SketchHost::Board {
-        let import = LibraryMessage::PrimitiveEditorEvent {
-            path: editor.path.clone(),
-            msg: PrimitiveEdit::Footprint(FootprintEditorMsg::SketchImportDxfRequested),
-        };
-        bar = bar.push(bar_button(
-            t!(i18n, ids::BOARD_SKETCH_DXF_OPEN),
-            false,
-            import,
-            tokens,
-        ));
-    }
+    // Mockup rows 179 and 219: Import DXF… beside Parameters, on a board and
+    // a footprint sketch alike.
+    let import = LibraryMessage::PrimitiveEditorEvent {
+        path: editor.path.clone(),
+        msg: PrimitiveEdit::Footprint(FootprintEditorMsg::SketchImportDxfRequested),
+    };
     bar.push(bar_button(
+        t!(i18n, ids::BOARD_SKETCH_DXF_OPEN),
+        false,
+        import,
+        tokens,
+    ))
+    .push(bar_button(
         t!(i18n, ids::SKETCH_INFO_PARAMETERS),
         table_open,
         parameters,
@@ -272,10 +271,10 @@ mod tests {
         }
     }
 
-    /// Mockup row 179: Import DXF… sits before Parameters on a board sketch
-    /// and a footprint sketch has none.
+    /// Mockup rows 179 and 219 (#2818): Import DXF… sits before Parameters on
+    /// a board sketch and on a footprint sketch.
     #[test]
-    fn only_a_board_sketch_offers_import_dxf() {
+    fn both_sketch_bars_offer_import_dxf_before_parameters() {
         let board: signex_types::pcb::PcbBoard =
             serde_json::from_value(serde_json::json!({ "uuid": uuid::Uuid::nil() }))
                 .expect("a board");
@@ -291,7 +290,34 @@ mod tests {
         let parameters = find(&texts, "Parameters").bounds;
         assert!(import.x < parameters.x);
         let footprint = bar_texts(EditorMode::Sketch);
-        assert!(!footprint.iter().any(|t| t.text == "Import DXF…"));
+        let import = find(&footprint, "Import DXF…").bounds;
+        let parameters = find(&footprint, "Parameters").bounds;
+        assert!(import.x < parameters.x);
+    }
+
+    /// Import DXF… in a footprint's sketch bar sends the message the
+    /// footprint tab answers with the file dialog (mockup row 219).
+    #[test]
+    fn the_footprint_import_dxf_button_asks_the_tab_for_the_file() {
+        let path = std::path::PathBuf::from("bar.snxfpt");
+        let file =
+            signex_library::FootprintFile::from_footprint(signex_library::Footprint::empty("bar"));
+        let mut editor = FootprintDocument::new(path.clone(), file);
+        editor.gui.state.mode = EditorMode::Sketch;
+        let tokens = theme_tokens(ThemeId::GraphiteDark);
+        let i18n = signex_i18n::I18n::en_us();
+        let bar = super::editor_bar_items(&editor, &tokens, &i18n).expect("in sketch mode");
+        let window = iced::Size::new(1400.0, 900.0);
+        let sent = crate::layout_probe::messages_on_click(bar, window, "Import DXF…");
+        assert!(matches!(
+            sent.as_slice(),
+            [crate::library::messages::LibraryMessage::PrimitiveEditorEvent {
+                path: sent_path,
+                msg: crate::library::messages::PrimitiveEdit::Footprint(
+                    crate::library::messages::FootprintEditorMsg::SketchImportDxfRequested
+                ),
+            }] if *sent_path == path
+        ));
     }
 
     #[test]

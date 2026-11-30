@@ -89,6 +89,8 @@ pub(super) fn drawing(pattern: &ArraySummary, preview: &ArrayPreview, i18n: &I18
         offset_mm: [0.0, 0.0],
         number: pattern.source_number.clone(),
         is_skipped: false,
+        is_masked: false,
+        override_number: None,
     }];
     let (instances, note) = match preview {
         ArrayPreview::Instances(all) if !all.is_empty() => {

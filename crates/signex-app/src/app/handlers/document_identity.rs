@@ -18,6 +18,17 @@ impl Signex {
         old_path: &std::path::Path,
         new_path: &std::path::Path,
     ) {
+        // A board already held at `new_path`: moving this one there would
+        // part it from its tab or lose one of the two, so nothing moves and
+        // the board stays whole at its old path (#2971).
+        if self.document_state.pcb_path_clash(old_path, new_path) {
+            crate::diagnostics::log_warning(format!(
+                "{} was not moved to {}: a board is already open there",
+                old_path.display(),
+                new_path.display()
+            ));
+            return;
+        }
         let new_title = new_path
             .file_stem()
             .and_then(|s| s.to_str())
@@ -45,6 +56,8 @@ impl Signex {
         self.rekey_output_job(old_path, new_path);
         // Pending drafts belong to the sheet, not to the name it had.
         self.document_view.drafts.rekey(old_path, new_path);
+        self.rekey_zone_drafts(old_path, new_path);
+        self.rekey_note_drafts(old_path, new_path);
         if let Some(mut engine) = self.document_state.remove_engine(old_path) {
             // `Engine::save` writes to its own path; leaving the old one
             // would write the renamed sheet back under its old filename.
@@ -100,6 +113,7 @@ impl Signex {
         self.document_state
             .rekey_parked_pcb_board(old_path, new_path);
         self.rekey_board_sketch(old_path, new_path);
+        self.rekey_footprint_dxf(old_path, new_path);
         self.rekey_board_3d(old_path, new_path);
         self.rekey_only_unrouted(old_path, new_path);
         self.document_state.autosave.rekey(old_path, new_path);
@@ -108,5 +122,6 @@ impl Signex {
         // placement no longer reaches this file.
         self.document_view.tab_placements.forget(old_path);
         self.rekey_undocked_windows(old_path, new_path);
+        self.rekey_message_links(old_path, new_path);
     }
 }

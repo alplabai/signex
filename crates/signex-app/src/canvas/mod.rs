@@ -5,6 +5,8 @@
 //!   and rebuilt when its inputs change;
 //! - content (`content_surface`): retained across pans and moved by a
 //!   translation; cleared when the document changes (see `draw::retained`);
+//! - rotated and oversize texts (`outline_text_surface`): retained like the
+//!   content, on a layer of their own above it (#2128);
 //! - autofocus dim: drawn over the content when autofocus is active;
 //! - selection overlay (`overlay_cache`): cached, cleared on input events and
 //!   whenever the camera differs from `overlay_cache_camera`;
@@ -176,6 +178,9 @@ pub struct CanvasSlot {
     pub content_cache: canvas::Cache,
     /// The CPU content layer, retained across pans (#2078).
     content_surface: std::cell::RefCell<draw::RetainedContent>,
+    /// The rotated and oversize texts of the CPU content, on a layer of their
+    /// own above it and retained the same way (#2128).
+    outline_text_surface: std::cell::RefCell<draw::RetainedContent>,
     /// The rotated-text layer of a GPU-mounted sheet, retained across pans
     /// the same way (#2128); apart from `content_surface`, which holds
     /// everything else.
@@ -379,6 +384,7 @@ impl CanvasSlot {
             bg_cache: canvas::Cache::default(),
             content_cache: canvas::Cache::default(),
             content_surface: std::cell::RefCell::new(Default::default()),
+            outline_text_surface: std::cell::RefCell::new(Default::default()),
             gpu_text_surface: std::cell::RefCell::new(Default::default()),
             background_surface: std::cell::RefCell::new(Default::default()),
             overlay_cache: canvas::Cache::default(),
@@ -468,6 +474,7 @@ impl CanvasSlot {
         }
         self.content_cache.clear();
         self.content_surface.get_mut().clear();
+        self.outline_text_surface.get_mut().clear();
         self.gpu_text_surface.get_mut().clear();
         self.content_scene.get_mut().invalidate();
         self.drag_layers.get_mut().clear();
@@ -1127,6 +1134,8 @@ mod pan_reuse_tests;
 pub(crate) mod render_bench_tests;
 #[cfg(test)]
 mod rotated_label_pixel_tests;
+#[cfg(test)]
+mod rotated_text_reuse_tests;
 #[cfg(test)]
 mod sheet_color_tests;
 #[cfg(test)]

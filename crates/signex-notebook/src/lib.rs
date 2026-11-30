@@ -92,6 +92,7 @@ mod document;
 mod file;
 mod filter;
 mod fix;
+mod fonts;
 mod header;
 mod highlight;
 mod id;

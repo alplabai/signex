@@ -111,6 +111,7 @@ fn a_clean_rectangle_with_its_openings_inside_passes() {
     s.get(cutout[0]).board_cutout = Some(BoardCutoutAttr {
         edge_radius_expr: None,
         through: true,
+        ..BoardCutoutAttr::default()
     });
     let keepout = s.circle(40.0, 15.0, 4.0);
     s.get(keepout).keepout = Some(KeepoutAttr {
@@ -300,6 +301,7 @@ fn a_cutout_crossing_the_edge_is_named_by_its_seed_edge() {
     s.get(cutout[1]).board_cutout = Some(BoardCutoutAttr {
         edge_radius_expr: None,
         through: true,
+        ..BoardCutoutAttr::default()
     });
 
     let checks = s.checks();
@@ -526,6 +528,7 @@ fn every_corner_of_a_cutout_is_checked_and_its_edge_radius_counts() {
     s.get(cutout[0]).board_cutout = Some(BoardCutoutAttr {
         edge_radius_expr: None,
         through: true,
+        ..BoardCutoutAttr::default()
     });
 
     let found = corners(&s.checks_with_router(Some(2.0)));
@@ -535,6 +538,7 @@ fn every_corner_of_a_cutout_is_checked_and_its_edge_radius_counts() {
     s.get(cutout[0]).board_cutout = Some(BoardCutoutAttr {
         edge_radius_expr: Some("1.2mm".into()),
         through: true,
+        ..BoardCutoutAttr::default()
     });
     assert_eq!(
         s.checks_with_router(Some(2.0)).inside_corners,
@@ -551,6 +555,7 @@ fn a_round_cutout_smaller_than_the_tool_is_named_and_a_drilled_hole_is_not() {
     s.get(cutout).board_cutout = Some(BoardCutoutAttr {
         edge_radius_expr: None,
         through: true,
+        ..BoardCutoutAttr::default()
     });
     let hole = s.circle(40.0, 10.0, 0.3);
     s.get(hole).mounting_hole = Some(MountingHoleAttr::default());

@@ -39,6 +39,7 @@ mod links;
 mod links_tests;
 #[cfg(test)]
 mod literal_context_tests;
+mod number_mask;
 mod numbering;
 #[cfg(test)]
 mod one_walk_tests;
@@ -56,20 +57,21 @@ mod suppressed_numbers_tests;
 mod suppressed_pads;
 mod walk;
 
-pub use instance_at::instance_at;
+pub use instance_at::{instance_at, instance_position, instance_positions};
 pub use kind_switch::{
     KindSwitchRefused, KindSwitched, KindTarget, PatternKind, kind_switch_refusal,
     remove_unused_point, switch_pattern_kind,
 };
-pub use numbering::{
-    NumberMaskRefusal, instances_numbered, number_mask_entries, suppressed_numbers,
-};
+pub use number_mask::{MaskPlaces, NumberMask, NumberMaskRefusal, number_mask_entries};
 pub(crate) use placements::{
     InstanceBudget, PlacesRefused, SourcePlace, is_patterned, source_places,
 };
 pub use preview::{ArrayPreview, InstancePreview, preview_array};
 pub use slots::{PatternSlot, pattern_slots};
-pub use suppressed_pads::{SuppressedPads, number_indices, numbered_by, pads_changing_number};
+pub use suppressed_pads::{
+    SuppressedPads, drawn_suppressed_pads, is_pattern_of_pattern, number_indices, numbered_by,
+    pads_changing_number,
+};
 
 /// How a bake warning names a pattern source: its kind and where it sits,
 /// not its id (mockup row 179e, #2772).

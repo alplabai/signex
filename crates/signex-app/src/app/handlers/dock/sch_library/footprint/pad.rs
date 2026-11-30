@@ -49,8 +49,9 @@ impl Signex {
                 crate::app::TabKind::FootprintEditor(p) => Some(p.clone()),
                 _ => None,
             })?;
-        // Refused while the editor's library is being deleted.
-        if !self.editor_edit_allowed(&path) {
+        // Refused while the editor's library is being deleted, or while its
+        // Import DXF card holds the sketch (#2818).
+        if !self.editor_edit_allowed(&path) || self.footprint_dxf_holds(&path) {
             return None;
         }
         self.document_state.footprint_editors.get_mut(&path)
@@ -92,7 +93,7 @@ impl Signex {
             }
             return Some(&mut *session.editor);
         }
-        if !self.editor_edit_allowed(target) {
+        if !self.editor_edit_allowed(target) || self.footprint_dxf_holds(target) {
             return None;
         }
         self.document_state.footprint_editors.get_mut(target)

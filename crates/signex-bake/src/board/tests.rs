@@ -539,6 +539,7 @@ fn a_cutout_is_an_opening_with_its_edge_radius() {
     s.get(edges[1]).board_cutout = Some(BoardCutoutAttr {
         edge_radius_expr: Some("0.5mm".into()),
         through: false,
+        ..BoardCutoutAttr::default()
     });
     let cutouts = s.bake().unwrap().cutouts;
     assert_eq!(cutouts.len(), 1);
@@ -563,11 +564,45 @@ fn a_cutout_radius_that_does_not_evaluate_is_refused() {
     s.get(edges[0]).board_cutout = Some(BoardCutoutAttr {
         edge_radius_expr: Some("= missing".into()),
         through: true,
+        ..BoardCutoutAttr::default()
     });
     assert!(matches!(
         s.bake(),
         Err(BoardBakeError::Expression {
             what: "cutout edge radius",
+            ..
+        })
+    ));
+}
+
+/// #2595 — a board sketch pocket bakes its depth and side; a depth that is
+/// not above zero is refused, never baked as a through cut.
+#[test]
+fn a_board_pocket_bakes_its_depth_and_side() {
+    use signex_sketch::attr::PocketSide;
+    let mut s = Sketch::new();
+    board_outline(&mut s);
+    let edges = s.rect(20.0, 10.0, 25.0, 15.0);
+    s.get(edges[1]).board_cutout = Some(BoardCutoutAttr {
+        through: false,
+        depth_expr: Some("0.6mm".into()),
+        side: PocketSide::Bottom,
+        ..BoardCutoutAttr::default()
+    });
+    let cutouts = s.bake().unwrap().cutouts;
+    assert_eq!(cutouts.len(), 1);
+    assert_eq!(cutouts[0].depth, Some(0.6));
+    assert_eq!(cutouts[0].side, PocketSide::Bottom);
+
+    s.get(edges[1]).board_cutout = Some(BoardCutoutAttr {
+        through: false,
+        depth_expr: Some("0mm".into()),
+        ..BoardCutoutAttr::default()
+    });
+    assert!(matches!(
+        s.bake(),
+        Err(BoardBakeError::Expression {
+            what: "pocket depth",
             ..
         })
     ));

@@ -3,10 +3,32 @@
 //! the kept instances one after another. This is the one place that decides
 //! it; the Properties previews and the Renumber Pads tool (#3256) read it.
 
-use signex_sketch::array::GridSweep;
 pub use signex_sketch::array::SuppressedPads;
+use signex_sketch::array::{Array, ArrayId, GridSweep};
+use signex_sketch::sketch::SketchData;
 
 use super::preview::ArrayPreview;
+
+/// Whether pattern `id` repeats another pattern (an array or a mirror)
+/// rather than only its own source.
+pub fn is_pattern_of_pattern(sketch: &SketchData, id: ArrayId) -> bool {
+    sketch
+        .pattern_source_of(id)
+        .is_some_and(|inner| sketch.is_pattern(inner))
+}
+
+/// What `array`'s suppressed instances do to the numbers as the bake draws
+/// them: its own choice, but Skip for a pattern of a pattern, which the bake
+/// always numbers with the gaps (`links`). The Numbering Mask, the chips and
+/// the form read this, not the stored choice, so they follow the numbers the
+/// canvas draws.
+pub fn drawn_suppressed_pads(sketch: &SketchData, array: &Array) -> SuppressedPads {
+    if is_pattern_of_pattern(sketch, array.id) {
+        SuppressedPads::Skip
+    } else {
+        array.suppressed_pads
+    }
+}
 
 /// The bake's Close up: the rank of each of `places` (the place in the
 /// numbering's order of each kept instance) among them, so the kept
@@ -104,6 +126,8 @@ mod tests {
                     offset_mm: [i as f64, j as f64],
                     number: (j * 4 + i + 1).to_string(),
                     is_skipped: j == 1 && (i == 1 || i == 2),
+                    is_masked: false,
+                    override_number: None,
                 });
             }
         }

@@ -152,7 +152,7 @@ fn chips<'a>(
 }
 
 /// Scale factor of one zoom-pill click, the symbol editor's step.
-const ZOOM_PILL_STEP: f32 = 1.25;
+pub(crate) const ZOOM_PILL_STEP: f32 = 1.25;
 
 /// The Graphite zoom pill at the canvas's bottom right: `-` / `+` zoom about
 /// the canvas centre, Fit arms the one-shot fit. The readout is the model's

@@ -776,9 +776,11 @@ impl SchematicSheet {
     /// True when the sheet was written by a newer Signex than this build.
     /// It loads for viewing but must not be edited or saved: the writer would
     /// drop content this build has no field for. The one rule every edit,
-    /// save and bulk pass asks.
+    /// save and bulk pass asks. A `snxsch/1.6` sheet still waiting for its
+    /// project's library symbol bodies (#2212) is read-only too: its parts
+    /// have no pins until the table is read.
     pub fn is_read_only(&self) -> bool {
-        self.unknown.newer_minor_source.is_some()
+        self.unknown.newer_minor_source.is_some() || self.unknown.bodies_pending
     }
 
     /// Take what loading repaired in this sheet (see

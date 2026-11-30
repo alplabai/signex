@@ -105,9 +105,19 @@ impl Catalog {
             ),
             section::view("Chips and mode switch", tokens, crate::chips::view(tokens)),
             section::view(
-                "BOM modal — Altium-style layout (table + properties sidebar)",
+                "BOM export dialog: issue chips, flagged and selected lines, Properties sidebar",
                 tokens,
-                bom_modal::view(tokens),
+                bom_modal::view(tokens, bom_modal::BomState::Issues),
+            ),
+            section::view(
+                "BOM export dialog: a filter that matches no line, second variant",
+                tokens,
+                bom_modal::view(tokens, bom_modal::BomState::Empty),
+            ),
+            section::view(
+                "BOM export dialog: many lines (the body scrolls)",
+                tokens,
+                bom_modal::view(tokens, bom_modal::BomState::ManyLines),
             ),
             section::view("Flow progress", tokens, crate::flow_progress::view(tokens)),
             section::view(

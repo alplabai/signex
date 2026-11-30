@@ -92,6 +92,12 @@ impl GridStyle {
     pub fn metrics(&self) -> GridMetrics {
         GridMetrics::for_text(self.text_size)
     }
+
+    /// The face of the column titles, for a table that reuses the grid's
+    /// look without its cells (the BOM lines, #2608).
+    pub fn header_font(&self) -> Font {
+        super::cell::strong_font()
+    }
 }
 
 /// Sizes of the grid in px, all derived from the text size.

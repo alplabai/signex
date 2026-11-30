@@ -9,7 +9,10 @@ impl Signex {
         world_x: f64,
         world_y: f64,
     ) -> Task<Message> {
-        if self.is_annotation_pause_of_another(None) {
+        // One pause check for every tool (#2842): a paused canvas, or a
+        // pause that belongs to another window, takes no double-click, so it
+        // reaches no tool and ends no wire.
+        if self.is_canvas_input_paused(None) {
             return Task::none();
         }
         // In Select mode, double-clicking a child-sheet symbol
@@ -83,10 +86,6 @@ impl Signex {
             | Tool::RoundRectangle
             | Tool::LinearDimension
             | Tool::AlignedDimension) => {
-                // The single-click path has this gate too: a pause takes no point.
-                if self.interaction_state.active_canvas().placement_paused {
-                    return Task::none();
-                }
                 let p = signex_types::schematic::Point::new(snapped_x, snapped_y);
                 self.annotation_tool_point(tool, p);
                 return Task::none();

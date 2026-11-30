@@ -5,8 +5,9 @@
 //! Zoom with Other Pane, Equal Pane Sizes), open to agents by the
 //! maintainer's rule that everything is AI-controllable. They name no
 //! document, run the same handler as the menu row (the operand handler for
-//! the dock) and answer with what they left. See `docs/AGENT_SOCKET.md`,
-//! "Allowlist".
+//! the dock) and answer with what they left. `view_rotate` (#2550) names the
+//! board whose view turns, in the window that shows it, and answers its
+//! angle. See `docs/AGENT_SOCKET.md`, "Allowlist".
 
 use iced::Task;
 use serde_json::{Value, json};
@@ -50,6 +51,12 @@ impl Signex {
     ) -> (CommandOutcome, Task<Message>) {
         // A greyed row's refusal is the command's own, not an access event.
         self.agent.reached_handler = true;
+        // It names its board (#2550): the window that shows it turns, whatever
+        // the main window shows, so the main window's greyed row is not its
+        // gate.
+        if super::allow::names_its_view(command) {
+            return self.run_operands(command, args);
+        }
         let context = self.command_context(None);
         if let Some(reason) = disabled_reason(command, &context) {
             let outcome = CommandOutcome::Disabled {

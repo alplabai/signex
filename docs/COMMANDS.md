@@ -427,7 +427,7 @@ Ids and where each file kind stores one: [DOCUMENT_IDS.md](DOCUMENT_IDS.md).
 | `edit_blanket` | Edit net blanket parameters | place | — | — |
 | `edit_no_erc_rules` | Edit No ERC rules | place | — | — |
 | `edit_rich_note` | Edit a rich text note in place | edit | — | — |
-| `export_parameters` | Export the active sheet's parameters to a CSV file | design | — | — |
+| `export_parameters` | Export the parameters of the sheets the Parameter Manager lists to a CSV file | design | — | — |
 | `export_schematic_pdf` | Export the schematic's sheets to a PDF file | reports | — | — |
 | `export_sheet_png` | Export the schematic's pages as PNG images | reports | — | — |
 | `flip_selected_x` | Flip selected x | modify | — | — |
@@ -513,7 +513,7 @@ Ids and where each file kind stores one: [DOCUMENT_IDS.md](DOCUMENT_IDS.md).
 | `send_to_back_of` | Send to back of | modify | — | — |
 | `set_image` | Set one field of a placed image | edit | — | — |
 | `set_net_tie` | Mark a placed part as a net tie | edit | — | — |
-| `set_object_position` | Set the position of a placed object | edit | — | — |
+| `set_object_position` | Set the position of a placed object (a wire's or bus's start) | edit | — | — |
 | `set_object_rotation` | Set the rotation of a placed part or label | edit | — | — |
 | `set_object_text` | Set a part's designator or value, a label's name or a text note's text | edit | — | — |
 | `set_selection_filters` | Set the schematic selection filter | select | — | — |

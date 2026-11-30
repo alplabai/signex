@@ -393,6 +393,7 @@ fn board_cutout_through_round_trip() {
     let a = BoardCutoutAttr {
         edge_radius_expr: Some("0.8mm".into()),
         through: true,
+        ..BoardCutoutAttr::default()
     };
     let s = toml::to_string(&a).unwrap();
     let back: BoardCutoutAttr = toml::from_str(&s).unwrap();
@@ -404,6 +405,7 @@ fn board_cutout_sharp_round_trip() {
     let a = BoardCutoutAttr {
         edge_radius_expr: None,
         through: true,
+        ..BoardCutoutAttr::default()
     };
     let s = toml::to_string(&a).unwrap();
     let back: BoardCutoutAttr = toml::from_str(&s).unwrap();

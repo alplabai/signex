@@ -363,6 +363,7 @@ fn board_with_slot(width: f64) -> (SketchData, SketchEntityId) {
     entity.board_cutout = Some(signex_sketch::attr::BoardCutoutAttr {
         edge_radius_expr: None,
         through: true,
+        ..signex_sketch::attr::BoardCutoutAttr::default()
     });
     entity.board_slot = Some(signex_types::sketch::board_attr::BoardSlotAttr::default());
     (sketch, seed)

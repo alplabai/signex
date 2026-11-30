@@ -39,7 +39,7 @@ pub use ast::{BinOp, ExprNode, Func, UnaryOp};
 pub use deps::{dependency_order, references};
 pub use dimension::{Dimension, MAX_DIM_EXPONENT};
 pub use eval::eval;
-pub use parse::{RESERVED_CONSTANTS, is_reserved_constant, parse, parse_with};
+pub use parse::{RESERVED_CONSTANTS, is_reserved_constant, parse, parse_with, parse_within};
 pub use rename::{
     inline_reference, is_identifier, reads_reference, referenced_names, rename_reference,
 };
@@ -68,6 +68,16 @@ pub const MAX_EXPR_CHAIN: usize = 256;
 /// budget is sized to fit a 1 MiB thread stack in a debug build (the Windows
 /// main thread); twice the full tree depth did not.
 pub const MAX_EVAL_DEPTH: usize = 2 * MAX_EXPR_CHAIN + MAX_EXPR_DEPTH / 2;
+
+/// Evaluator levels of [`MAX_EVAL_DEPTH`] that one parser nesting level
+/// costs. A body the evaluator parses when it follows a reference is
+/// charged against the budget left, so a body that is deep to parse, met at
+/// the end of a long reference chain, is [`ExprError::TooDeep`] and not a
+/// stack overflow (#2682). The weight must be at least the stack bytes of
+/// one nesting level over those of one evaluator level in a debug build.
+/// It is an estimate, checked by a boundary test: see
+/// `docs/architecture/signex-expr.md`, "Parse weight".
+pub const PARSE_FRAME_WEIGHT: usize = 4;
 
 /// Longest expression source, in bytes, the parser accepts.
 pub const MAX_EXPR_LEN: usize = 4096;
@@ -129,7 +139,8 @@ pub enum ExprError {
 
     /// Expression nesting exceeds [`MAX_EXPR_DEPTH`], a reference chain is
     /// longer than [`MAX_EXPR_DEPTH`], or one evaluation, across the
-    /// references it follows, walks deeper than [`MAX_EVAL_DEPTH`].
+    /// references it follows and the bodies it parses on the way
+    /// ([`PARSE_FRAME_WEIGHT`]), walks deeper than [`MAX_EVAL_DEPTH`].
     #[error("expression nests deeper than {max} levels")]
     TooDeep { max: usize },
 

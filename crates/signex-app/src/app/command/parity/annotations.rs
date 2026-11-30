@@ -552,6 +552,13 @@ pub(super) const ANNOTATIONS: &[(&[&str], Form, &[Input])] = &[
         &[Window, ActiveDocument],
     ),
     (&["set_dock_panel"], Operand, &[Window, ActiveDocument]),
+    // #2550: the window that shows the named board turns its view; the
+    // main window's active tab is only read to find it.
+    (
+        &["view_rotate"],
+        AgentWindowLayout,
+        &[Window, ActiveDocument],
+    ),
     // The listings narrow to an agent's documents (`document_entries`).
     (&["list_documents", "resolve"], Query, &[Origin]),
     // The grid the copy is stored on (`copy_selection`).

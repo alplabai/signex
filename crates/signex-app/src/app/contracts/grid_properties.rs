@@ -4,6 +4,7 @@
 //! (`view::dialogs::grid_properties::preview`) only lays them out.
 
 use iced::Point;
+use iced::keyboard::{Key, Modifiers, key::Named};
 use signex_i18n::I18n;
 use signex_types::coord::Unit;
 use signex_types::measure::length_field_text;
@@ -130,6 +131,35 @@ impl GridPropertiesState {
             other => other,
         };
         self.commit_label_event(event, &kinds, &labels)
+    }
+
+    /// The label event a key press means here (#2601). With a label open,
+    /// Tab and Shift+Tab move to the next or previous label, wrapping, and
+    /// Esc closes it; Esc also lets go of a held handle. With none open,
+    /// Tab from the form opens the step label and Shift+Tab the last one,
+    /// so the order is the form, the step label, then the coarse label.
+    pub(crate) fn preview_key_message(
+        &self,
+        key: &Key,
+        modifiers: Modifiers,
+    ) -> Option<DimensionLabelMessage> {
+        if let Some(message) = self.preview_labels.key_message(key, modifiers) {
+            return Some(message);
+        }
+        let bare_or_shift = modifiers.is_empty() || modifiers == Modifiers::SHIFT;
+        if !matches!(key, Key::Named(Named::Tab))
+            || !bare_or_shift
+            || self.preview_labels.dragging_index().is_some()
+        {
+            return None;
+        }
+        let count = self.preview_label_values().len();
+        let index = if modifiers.shift() {
+            count.checked_sub(1)?
+        } else {
+            (count > 0).then_some(0)?
+        };
+        Some(DimensionLabelMessage::LabelPressed(index))
     }
 
     /// Hands `event` to the labels and writes a committed value into the

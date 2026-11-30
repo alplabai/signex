@@ -205,6 +205,30 @@ pub fn log_error_line(message: impl AsRef<str>) {
     error!("{}", message.as_ref());
 }
 
+/// Point every logged link that acts on the document at `from` to `to`,
+/// after a rename or a Save As moved it (#2684), so a Messages row repairs
+/// the sheet under its new name.
+pub fn rekey_links(from: &std::path::Path, to: &std::path::Path) {
+    let mut ring = entries().lock().expect("diagnostics mutex poisoned");
+    rekey_entry_links(ring.iter_mut(), from, to);
+}
+
+/// [`rekey_links`] over a copy of the ring, such as the Messages panel's.
+pub fn rekey_entry_links<'a>(
+    entries: impl IntoIterator<Item = &'a mut DiagnosticEntry>,
+    from: &std::path::Path,
+    to: &std::path::Path,
+) {
+    for entry in entries {
+        match &mut entry.link {
+            Some(MessageLink::RepairPinJunctions(path)) if path.as_path() == from => {
+                *path = to.to_path_buf();
+            }
+            Some(MessageLink::RepairPinJunctions(_)) | None => {}
+        }
+    }
+}
+
 pub fn recent_entries() -> Vec<DiagnosticEntry> {
     entries()
         .lock()
@@ -680,6 +704,22 @@ mod ring_order_tests {
             ids.windows(2).all(|pair| pair[0] < pair[1]),
             "the ring must be in strictly increasing id order"
         );
+    }
+
+    /// A test that compares line counts reads its own thread's count, so
+    /// tests logging beside it in the same process cannot move it (#2544).
+    #[test]
+    fn another_threads_lines_leave_this_threads_count_alone() {
+        let before = said_on_this_thread();
+        if configured_level() < LevelFilter::Warn {
+            return;
+        }
+        std::thread::spawn(|| log_warning("said on another thread (#2544)"))
+            .join()
+            .expect("logging thread");
+        assert_eq!(said_on_this_thread(), before);
+        log_warning("said on this thread (#2544)");
+        assert_eq!(said_on_this_thread(), before + 1);
     }
 }
 

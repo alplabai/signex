@@ -129,8 +129,8 @@ mod tests {
     use std::collections::BTreeSet;
 
     use super::*;
-    use crate::capability::Capability;
     use crate::cli::{Invocation, Route};
+    use signex_app::keymap::capability::Capability;
 
     fn notebook(args: &[&str]) -> Result<RunOptions, String> {
         match super::super::parse(

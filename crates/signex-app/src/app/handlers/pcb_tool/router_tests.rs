@@ -281,3 +281,24 @@ fn interactive_routing_shows_the_track_form_and_routes_with_its_width() {
     assert!(!tracks.is_empty(), "the route lands");
     assert!(tracks.iter().all(|t| t.width == 0.4), "{tracks:?}");
 }
+
+/// #2632: the 90° / 45° / Any pill picked mid-route takes the path Space
+/// takes, so the leg on the pointer is routed again for the new corner at
+/// once, not when the pointer next moves.
+#[test]
+fn the_corner_pill_mid_route_reroutes_the_leg_on_the_pointer() {
+    use signex_types::corner::CornerMode;
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, _path) = app_with(dir.path(), Vec::new(), Vec::new());
+    run(&mut app, "place_board_route");
+    click(&mut app, 0.0, 0.0);
+    hover(&mut app, 4.0, 3.0);
+    assert!(app.is_routing_board_track());
+    let picked = crate::active_bar::ActiveBarMsg::CornerModePicked(CornerMode::FreeAngle);
+    let _ = app.update(crate::app::Message::ActiveBar(picked));
+    let routed_for = (app.interaction_state.pcb_tool.as_ref())
+        .and_then(|session| session.router.as_ref())
+        .and_then(|router| router.preview.as_ref())
+        .map(|preview| preview.key.corner.mode);
+    assert_eq!(routed_for, Some(CornerMode::FreeAngle));
+}

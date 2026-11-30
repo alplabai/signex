@@ -238,8 +238,6 @@ define_ids! {
     EDITORS_FP_PAD_DRIVEN_INSTANCE = "editors-fp-pad-driven-instance";
     EDITORS_FP_PAD_DRIVEN_SINGLE = "editors-fp-pad-driven-single";
     EDITORS_FP_PAD_DRIVEN_PATTERN = "editors-fp-pad-driven-pattern";
-    EDITORS_FP_PAD_DRIVEN_SIZE = "editors-fp-pad-driven-size";
-    EDITORS_FP_PAD_DRIVEN_SIZE_VALUE = "editors-fp-pad-driven-size-value";
     EDITORS_FP_PAD_PILL_NPTH = "editors-fp-pad-pill-npth";
     EDITORS_FP_PAD_SECTION_PROPERTIES = "editors-fp-pad-section-properties";
     EDITORS_FP_PAD_SECTION_PAD_TOP = "editors-fp-pad-section-pad-top";
@@ -334,6 +332,11 @@ define_ids! {
     EDITORS_ROLE_CUTOUT_BOARD = "editors-role-cutout-board";
     EDITORS_ROLE_CUTOUT_RADIUS_CALLOUT = "editors-role-cutout-radius-callout";
     EDITORS_ROLE_CUTOUT_RADIUS_SHARP = "editors-role-cutout-radius-sharp";
+    EDITORS_ROLE_CUTOUT_DEPTH = "editors-role-cutout-depth";
+    EDITORS_ROLE_CUTOUT_SIDE = "editors-role-cutout-side";
+    EDITORS_ROLE_CUTOUT_SIDE_TOP = "editors-role-cutout-side-top";
+    EDITORS_ROLE_CUTOUT_SIDE_BOTTOM = "editors-role-cutout-side-bottom";
+    EDITORS_ROLE_CUTOUT_DEPTH_TOO_DEEP = "editors-role-cutout-depth-too-deep";
     EDITORS_ROLE_PATTERN_TITLE = "editors-role-pattern-title";
     EDITORS_ROLE_PATTERN_INSTANCES = "editors-role-pattern-instances";
     EDITORS_ROLE_PATTERN_RANGE = "editors-role-pattern-range";
@@ -495,9 +498,14 @@ define_ids! {
     EDITORS_ROLE_PATTERN_NUMBER_MASK_UNKNOWN = "editors-role-pattern-number-mask-unknown";
     EDITORS_ROLE_PATTERN_NUMBER_MASK_UNRESOLVED = "editors-role-pattern-number-mask-unresolved";
     EDITORS_ROLE_PATTERN_NUMBER_MASK_SOURCE = "editors-role-pattern-number-mask-source";
+    EDITORS_ROLE_PATTERN_NUMBER_MASK_PLACES = "editors-role-pattern-number-mask-places";
+    EDITORS_ROLE_PATTERN_NUMBER_MASK_NO_PLACE = "editors-role-pattern-number-mask-no-place";
+    EDITORS_ROLE_PATTERN_NUMBER_MASK_SOURCE_PLACE = "editors-role-pattern-number-mask-source-place";
+    EDITORS_ROLE_PATTERN_NUMBER_MASK_PLACE_NEEDS_ROW = "editors-role-pattern-number-mask-place-needs-row";
     EDITORS_ROLE_PATTERN_SUPPRESSED = "editors-role-pattern-suppressed";
     EDITORS_ROLE_PATTERN_SUPPRESSED_CHIP_CELL = "editors-role-pattern-suppressed-chip-cell";
     EDITORS_ROLE_PATTERN_SUPPRESSED_CHIP_NUMBER = "editors-role-pattern-suppressed-chip-number";
+    EDITORS_ROLE_PATTERN_SUPPRESSED_CHIP_PLACE = "editors-role-pattern-suppressed-chip-place";
     EDITORS_ROLE_PATTERN_PIN_HINT = "editors-role-pattern-pin-hint";
     EDITORS_ROLE_PATTERN_SUPPRESSED_PADS = "editors-role-pattern-suppressed-pads";
     EDITORS_ROLE_PATTERN_SUPPRESSED_SKIP = "editors-role-pattern-suppressed-skip";
@@ -505,6 +513,7 @@ define_ids! {
     EDITORS_ROLE_PATTERN_SUPPRESSED_PREVIEW_SKIP = "editors-role-pattern-suppressed-preview-skip";
     EDITORS_ROLE_PATTERN_SUPPRESSED_PREVIEW_CLOSE = "editors-role-pattern-suppressed-preview-close";
     EDITORS_ROLE_PATTERN_SUPPRESSED_CHANGES = "editors-role-pattern-suppressed-changes";
+    EDITORS_ROLE_PATTERN_SUPPRESSED_CLOSE_NOT_APPLICABLE = "editors-role-pattern-suppressed-close-not-applicable";
     // pin-table-tab
     EDITORS_PIN_TABLE_PAGE = "editors-pin-table-page";
     EDITORS_PIN_TABLE_TAB_TITLE = "editors-pin-table-tab-title";

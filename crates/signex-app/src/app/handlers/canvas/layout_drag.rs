@@ -67,7 +67,8 @@ impl Signex {
 
     /// True while any pointer-driven drag that `handle_layout_drag_moved` or
     /// the auto-detach checks act on is in flight (panel splitter, modal,
-    /// document tab, dock tab, floating panel, BOM column resize, PDF pan).
+    /// document tab, dock tab, floating panel, BOM column resize or drag, PDF
+    /// pan).
     /// When false a cursor move only needs to refresh `last_mouse_pos`.
     pub fn is_layout_drag_active(&self) -> bool {
         self.interaction_state.dragging.is_some()
@@ -85,7 +86,7 @@ impl Signex {
                 .document_view
                 .bom_preview
                 .as_ref()
-                .is_some_and(|p| p.column_resize.is_some())
+                .is_some_and(|p| p.column_resize.is_some() || p.column_drag.is_some())
             || self
                 .document_view
                 .preview
@@ -324,6 +325,8 @@ impl Signex {
         if let Some(preview) = self.document_view.bom_preview.as_mut() {
             preview.column_resize = None;
         }
+        // A BOM column drag ends on any release, not only on a head (#2616).
+        self.end_bom_column_drag();
         // Same belt-and-braces release for the PDF preview pan
         // drag — the on_release on the viewport mouse_area can miss
         // when the cursor leaves the modal during a fast drag.

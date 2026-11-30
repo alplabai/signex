@@ -203,6 +203,11 @@ fn unconvertible(what: &'static str, value: impl Into<String>) -> FootprintResol
     }
 }
 
+/// What a footprint pocket is refused as when it is placed on a board: a
+/// board takes pockets from its own sketch only until #3201.
+pub(crate) const POCKETS_NOT_PLACED: &str =
+    "footprint pocket cutouts (a footprint pocket is not placed on a board yet, #3201)";
+
 /// A board footprint holds pads, graphics and texts only. Copper pours,
 /// keepouts, cutouts, v-scores and standalone mask or paste shapes would be
 /// lost, so a footprint that has any is refused, not carried over without.
@@ -216,6 +221,7 @@ fn refuse_unheld_features(footprint: &Footprint) -> Result<(), FootprintResolveE
     let features = [
         ("footprint copper pours", footprint.pours.len()),
         ("footprint keepouts", footprint.keepouts.len()),
+        (POCKETS_NOT_PLACED, pocket_count(footprint)),
         ("footprint cutouts", footprint.cutouts.len()),
         ("footprint v-scores", footprint.v_scores.len()),
         ("footprint mask openings", footprint.mask_openings.len()),
@@ -226,6 +232,25 @@ fn refuse_unheld_features(footprint: &Footprint) -> Result<(), FootprintResolveE
         Some((what, count)) => Err(unconvertible(what, count.to_string())),
         None => Ok(()),
     }
+}
+
+/// The pockets (#2595) `footprint` would place, named apart from through
+/// cutouts since placing one is follow-up #3201. A pocket is a cutout not
+/// through the board, with or without a depth yet; a through cutout that
+/// kept a stale side or depth is a cutout. A sketch cutout marked as a
+/// pocket counts even when its bake left no cutout (a depth that failed to
+/// evaluate, #3301), so such a footprint is refused, not placed whole.
+fn pocket_count(footprint: &Footprint) -> usize {
+    let baked = footprint.cutouts.iter().filter(|c| !c.through).count();
+    let sketched = footprint.sketch.as_ref().is_some_and(|sketch| {
+        sketch
+            .entities
+            .iter()
+            .filter(|e| !e.bake_skipped())
+            .filter_map(|e| e.board_cutout.as_ref())
+            .any(|attr| !attr.through)
+    });
+    baked.max(usize::from(sketched))
 }
 
 fn point(xy: [f64; 2]) -> Point {

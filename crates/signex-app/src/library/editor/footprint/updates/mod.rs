@@ -535,7 +535,6 @@ fn route_primitive_edit(editor: &mut crate::app::FootprintDocument, msg: Footpri
         | FootprintEditorMsg::ContextMenuAction(..) => context_menu::apply(editor, msg),
         FootprintEditorMsg::ToggleActiveBarMenu(..)
         | FootprintEditorMsg::CloseActiveBarMenu
-        | FootprintEditorMsg::ActiveBarStub(..)
         | FootprintEditorMsg::ApplyFilterPreset(..)
         | FootprintEditorMsg::ToggleAllFilters
         | FootprintEditorMsg::CaptureFilterPreset
@@ -578,8 +577,8 @@ fn route_primitive_edit(editor: &mut crate::app::FootprintDocument, msg: Footpri
         FootprintEditorMsg::SketchProfileRolePicked { seed, role } => {
             sketch::profile_roles::apply(editor, seed, role)
         }
-        // The board host answers it before this router; a footprint has no
-        // such button.
+        // Either host answers it before this router (`pcb_dxf_sketch.rs`):
+        // the file dialog and read are IO, the card is app state.
         FootprintEditorMsg::SketchImportDxfRequested => {}
         // The tab's host answers it (`dispatch/library/step_model.rs`): the
         // file dialog and read are IO, the refusals need the catalog.
@@ -652,7 +651,6 @@ fn mutates_footprint_state(msg: &FootprintEditorMsg) -> bool {
         | ToolEscape
         | ToggleActiveBarMenu(_)
         | CloseActiveBarMenu
-        | ActiveBarStub(_)
         | ActiveBarToggleSnap(_)
         | ActiveBarSetSnappingMode(_)
         | ActiveBarSetSnapSubTab(_)

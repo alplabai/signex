@@ -339,6 +339,7 @@ fn a_standing_bake_warning_is_not_relogged_by_a_rejected_edit() {
     entity.board_cutout = Some(BoardCutoutAttr {
         edge_radius_expr: None,
         through: true,
+        ..BoardCutoutAttr::default()
     });
     fp.sketch.as_mut().expect("sketch").entities.push(entity);
 

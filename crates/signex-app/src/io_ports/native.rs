@@ -1,15 +1,16 @@
 //! The native adapters: the only code that opens an OS file dialog, a
-//! browser or a launcher process (`scripts/check_io_ports.sh`).
+//! browser or a launcher process (`scripts/check_io_ports.sh`), or moves a
+//! file to the OS bin (#2652).
 
 #![allow(
     clippy::disallowed_methods,
     clippy::disallowed_types,
-    reason = "the native adapter is the one place that may open dialogs, browsers and launchers"
+    reason = "the native adapter is the one place that may open dialogs, browsers and launchers, or use the OS bin"
 )]
 
 use std::path::{Path, PathBuf};
 
-use super::FileDialog;
+use super::{BinRefusal, FileDialog};
 
 fn rfd_dialog(dialog: &FileDialog) -> rfd::AsyncFileDialog {
     let mut native = rfd::AsyncFileDialog::new().set_title(&dialog.title);
@@ -59,6 +60,35 @@ pub(super) async fn ask_two(title: &str, description: &str, yes: &str, no: &str)
         .show()
         .await;
     answer == rfd::MessageDialogResult::Custom(yes.to_string())
+}
+
+/// Move `path` to the platform's Recycle Bin or Trash (#2652); a folder moves
+/// whole. Never a permanent delete: a volume with no bin is refused before
+/// anything moves.
+pub(super) fn move_to_trash(path: &Path) -> Result<(), BinRefusal> {
+    if has_no_bin(path) {
+        return Err(BinRefusal::NoBin);
+    }
+    let moved = trash::delete(path);
+    moved.map_err(|e| BinRefusal::Failed(e.to_string()))
+}
+
+/// A Windows network share has no Recycle Bin, and the shell deletes from one
+/// permanently, so it is refused here. Elsewhere the `trash` crate reports a
+/// volume it has no trash folder for as an error.
+#[cfg(target_os = "windows")]
+fn has_no_bin(path: &Path) -> bool {
+    use std::path::{Component, Prefix};
+    matches!(
+        path.components().next(),
+        Some(Component::Prefix(prefix))
+            if matches!(prefix.kind(), Prefix::UNC(..) | Prefix::VerbatimUNC(..))
+    )
+}
+
+#[cfg(not(target_os = "windows"))]
+fn has_no_bin(_path: &Path) -> bool {
+    false
 }
 
 pub(super) fn browse(url: &str) -> std::io::Result<()> {

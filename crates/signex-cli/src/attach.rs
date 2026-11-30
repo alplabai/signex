@@ -4,7 +4,10 @@
 //!
 //! The run's own policy (capabilities, `--save`, path confinement) is applied
 //! to every command before it is sent; the app's agent allowlist and its own
-//! refusals apply on top, and come back with the app's reason. Nothing is
+//! refusals apply on top, and come back with the app's reason. So does the
+//! app's permission mode (#2274): each request names the run's `--mode` and
+//! the app applies the stricter of it and its person's, so a Manual mode on
+//! either side asks the person before an edit. Nothing is
 //! written to disk from here: what an edit changes stays unsaved in the app.
 
 use std::path::{Path, PathBuf};
@@ -15,12 +18,12 @@ use signex_app::headless::names_document_on_channel;
 
 use signex_app::keymap::OperandKind;
 
-use crate::capability::{Capability, capability_of};
 use crate::edits::{authorize_edits, named_document_paths, scrub_sheets};
 use crate::policy::{Approved, Policy};
 use crate::protocol::{Mode, Request, ResultLine, Status};
 use crate::roots::folder_and_roots;
 use crate::scrub::{scrub_changed, scrub_data, unknown_id};
+use signex_app::keymap::capability::{Capability, capability_of};
 
 pub struct Attached {
     connection: Connection,
@@ -306,6 +309,7 @@ mod tests {
 
     fn approved(root: &Path, id: &str, args: &[String]) -> Approved {
         let policy = Policy {
+            mode: signex_app::keymap::permission::AgentPermissionMode::FullAuto,
             capabilities: Capability::ALL.into_iter().collect(),
             allow_paths: Vec::new(),
             limits: Limits::default(),

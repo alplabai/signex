@@ -120,3 +120,21 @@ fn a_block_copied_under_its_id_counts_once() {
     assert_eq!(r7.blocks.len(), 1);
     assert_eq!(r7.blocks[0].file, "design.snxnbk");
 }
+
+/// #3082: a second block under the same id that fails is not hidden by a
+/// passing one read first: the badge counts one block and turns red.
+#[test]
+fn a_failing_copy_under_the_same_id_is_not_hidden_by_a_passing_one() {
+    let passing = "#measurement(id: \"MEAS-001\", status: \"done\", target: net(\"VBUS\"), value: 5.0, nominal: 5.0, tolerance: 5%)\n";
+    let failing = "#measurement(id: \"MEAS-001\", status: \"done\", target: net(\"VBUS\"), value: 4.5, nominal: 5.0, tolerance: 5%)\n";
+    let (first, _) = scan(passing);
+    let (second, _) = scan(failing);
+    let found = badges([
+        ("design.snxnbk", first.as_slice()),
+        ("chapters/bench.snxnbk", second.as_slice()),
+    ]);
+    let vbus = badge_of(&found, &BadgeTarget::Net("VBUS".into())).expect("VBUS");
+    assert_eq!(vbus.count(), 1, "one block under one id");
+    assert_eq!(vbus.tone, BadgeTone::Failing);
+    assert_eq!(vbus.blocks[0].file, "chapters/bench.snxnbk");
+}

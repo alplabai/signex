@@ -9,7 +9,7 @@
 
 use std::ffi::OsString;
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 /// Paths named on the command line, made absolute against `cwd`, the
 /// working directory, or the error reading it.
@@ -36,18 +36,33 @@ where
 }
 
 /// `path` as an absolute path, or why it cannot be made one.
+///
+/// A drive-relative Windows path (`C:foo`, a prefix without a root) is
+/// resolved against that drive's working directory: `cwd.join` would
+/// replace `cwd` with it and leave it relative.
 fn absolute(path: PathBuf, cwd: Result<&Path, &io::Error>) -> Result<PathBuf, String> {
     if path.is_absolute() {
         return Ok(path);
     }
-    match cwd {
-        Ok(cwd) => Ok(cwd.join(path)),
-        Err(why) => Err(format!(
-            "cannot open {}: it is a relative path and the working directory \
-             cannot be read ({why}); pass an absolute path",
-            path.display()
-        )),
+    let cwd = cwd.map_err(|why| unresolved(&path, "the working directory cannot be read", why))?;
+    if matches!(path.components().next(), Some(Component::Prefix(_))) {
+        return std::path::absolute(&path).map_err(|why| {
+            unresolved(
+                &path,
+                "its drive's working directory cannot be resolved",
+                &why,
+            )
+        });
     }
+    Ok(cwd.join(path))
+}
+
+/// Why the relative `path` cannot be made absolute: `cause` says what failed.
+fn unresolved(path: &Path, cause: &str, why: &io::Error) -> String {
+    format!(
+        "cannot open {}: it is a relative path and {cause} ({why}); pass an absolute path",
+        path.display()
+    )
 }
 
 /// What the command line asks the process to do.
@@ -265,6 +280,24 @@ mod tests {
             panic!("expected a launch");
         };
         assert!(paths.iter().all(|path| path.is_absolute()), "{paths:?}");
+    }
+
+    /// #2646: a drive-relative path (`C:foo`) is made absolute too; a
+    /// rooted path takes the working directory's drive, and UNC and
+    /// verbatim paths pass through unchanged.
+    #[cfg(windows)]
+    #[test]
+    fn windows_path_shapes_launch_absolute() {
+        let cwd = std::env::current_dir().expect("working directory");
+        let resolve = |arg: &str| absolute(PathBuf::from(arg), Ok(cwd.as_path()));
+        let drive_relative = resolve("C:foo.snxsch").expect("resolved");
+        assert!(drive_relative.is_absolute(), "{drive_relative:?}");
+        assert!(drive_relative.ends_with("foo.snxsch"), "{drive_relative:?}");
+        let rooted = resolve(r"\foo.snxsch").expect("resolved");
+        assert!(rooted.is_absolute(), "{rooted:?}");
+        for kept in [r"\\server\share\foo.snxsch", r"\\?\C:\foo.snxsch"] {
+            assert_eq!(resolve(kept), Ok(PathBuf::from(kept)));
+        }
     }
 
     #[test]

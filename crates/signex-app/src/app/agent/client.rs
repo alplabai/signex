@@ -17,6 +17,7 @@ use super::registry::{self, Entry, Kind, Owner};
 use super::reply::{MessageLine, Status};
 use super::token::boot_id;
 use super::transport::endpoint_name;
+use crate::keymap::permission::AgentPermissionMode;
 
 /// How long a reply may take before the client gives up. The app answers
 /// inside its update loop, so a long edit list can take a while.
@@ -328,6 +329,9 @@ pub struct Connection {
     /// The client name and rights sent with every request, for the app's
     /// access journal (#2253).
     identity: Option<(String, Vec<String>)>,
+    /// The run's permission mode, sent with every request (#2274): the app
+    /// applies the stricter of it and the person's.
+    mode: Option<AgentPermissionMode>,
 }
 
 impl Connection {
@@ -345,6 +349,7 @@ impl Connection {
             timeout: REPLY_TIMEOUT,
             broken: false,
             identity: None,
+            mode: None,
         })
     }
 
@@ -354,6 +359,13 @@ impl Connection {
     #[must_use]
     pub fn with_identity(mut self, client: String, grants: Vec<String>) -> Self {
         self.identity = Some((client, grants));
+        self
+    }
+
+    /// Send `mode` with every request; the app can only make it stricter.
+    #[must_use]
+    pub fn with_mode(mut self, mode: AgentPermissionMode) -> Self {
+        self.mode = Some(mode);
         self
     }
 
@@ -376,7 +388,7 @@ impl Connection {
                     .into(),
             );
         }
-        let line = request_line_as(&self.token, id, operands, self.identity.as_ref())?;
+        let line = request_line_with(&self.token, id, operands, self.identity.as_ref(), self.mode)?;
         let outcome = self.exchange(id, &line);
         self.broken = outcome.is_err();
         outcome
@@ -463,6 +475,17 @@ pub fn request_line_as(
     operands: &[(String, String)],
     identity: Option<&(String, Vec<String>)>,
 ) -> Result<String, String> {
+    request_line_with(token, id, operands, identity, None)
+}
+
+/// [`request_line_as`] that also names the run's permission mode.
+fn request_line_with(
+    token: &str,
+    id: &str,
+    operands: &[(String, String)],
+    identity: Option<&(String, Vec<String>)>,
+    mode: Option<AgentPermissionMode>,
+) -> Result<String, String> {
     let mut args = Map::new();
     for (name, text) in operands {
         let value = if name == "edits" {
@@ -476,6 +499,9 @@ pub fn request_line_as(
     if let (Some((client, grants)), Some(object)) = (identity, request.as_object_mut()) {
         object.insert("client".into(), Value::String(client.clone()));
         object.insert("grants".into(), serde_json::json!(grants));
+    }
+    if let (Some(mode), Some(object)) = (mode, request.as_object_mut()) {
+        object.insert("mode".into(), Value::String(mode.name().to_string()));
     }
     Ok(request.to_string())
 }
@@ -707,6 +733,34 @@ mod tests {
         assert!(value.get("client").is_none() && value.get("grants").is_none());
         let bare = super::super::wire::parse_request(&plain).unwrap();
         assert!(bare.client.is_none() && bare.grants.is_empty());
+    }
+
+    /// #2274: a run's permission mode rides on the request by its name and
+    /// the app's wire reads it back; a name that is no mode is refused.
+    #[test]
+    fn a_request_may_name_the_runs_mode_and_the_app_reads_it() {
+        let line = request_line_with(
+            "tok",
+            "list_documents",
+            &[],
+            None,
+            Some(AgentPermissionMode::AutoEdit),
+        )
+        .unwrap();
+        let value: Value = serde_json::from_str(&line).unwrap();
+        assert_eq!(value["mode"], "auto-edit");
+        let read = super::super::wire::parse_request(&line).unwrap();
+        assert_eq!(read.mode, Some(AgentPermissionMode::AutoEdit));
+        let plain = request_line("tok", "list_documents", &[]).unwrap();
+        assert!(
+            super::super::wire::parse_request(&plain)
+                .unwrap()
+                .mode
+                .is_none()
+        );
+        let bad = r#"{"token":"tok","id":"list_documents","mode":"yolo"}"#;
+        let why = super::super::wire::parse_request(bad).unwrap_err();
+        assert!(why.contains("`yolo`"), "{why}");
     }
 
     #[test]

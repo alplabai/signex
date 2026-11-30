@@ -56,8 +56,9 @@ fn a_newer_snxfpt_format_is_refused_by_name() {
     // and #3107/#3108 (embedded STEP models); 1.5 since #2688; 1.7 since
     // #3133 (graphics on other board layers); 1.8 since #2687 (a suppressed
     // sketch constraint); 1.9 since #3255/#3257 (pad names, Close up); 1.10
-    // since #3284 (the Grid Manager's list).
-    for newer in ["snxfpt/1.11", "snxfpt/2"] {
+    // since #3284 (the Grid Manager's list); 1.11 since #2595 (pocket depth;
+    // 1.6 is retired), so the first newer minor is 1.12.
+    for newer in ["snxfpt/1.12", "snxfpt/2"] {
         match FootprintFile::from_toml_str(&file_text(newer)) {
             Err(error @ FootprintFileError::UnsupportedFormat { .. }) => {
                 let message = error.to_string();
