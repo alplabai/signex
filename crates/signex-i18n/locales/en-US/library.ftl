@@ -1268,6 +1268,14 @@ library-step-too-large = { $file } was not attached: it is { $size } bytes, over
 # $why is the system's reason.
 library-step-unreadable = { $file } was not attached: { $why }
 library-step-footprint-gone = { $file } was not attached: its footprint is no longer open.
+# library-browser-narrow
+# Tooltips of the toggle on the rail a narrow Library Browser folds its
+# preview pane into (#2701).
+library-browser-preview-show = Show preview
+library-browser-preview-hide = Hide preview
+# Tooltip of a read-only library's icon on the rail a narrow Library Browser
+# folds its sidebar into (#2701). $name is the library's name.
+library-browser-rail-read-only = { $name } · read-only
 
 ## Project-wide Update from library and the project's body table (#2212)
 

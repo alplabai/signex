@@ -137,6 +137,16 @@ impl Signex {
                 {
                     return self.update(dismiss);
                 }
+                // An undocked footprint's Import DXF card is this window's to
+                // close, whatever the main window shows (mockup row 219). It
+                // goes before the overlay ladder, which reads the main
+                // window's overlays (a board sketch's own card among them).
+                if let Some(footprint) = window.and_then(|id| self.footprint_dxf_in_window(id)) {
+                    let target = crate::app::state::DxfSketchTarget::Footprint(footprint);
+                    return self.update(crate::app::handlers::pcb_dxf_sketch::dialog_cancelled(
+                        target,
+                    ));
+                }
                 if let Some(overlay_msg) = self.undocked_tab_escape_overlay_message() {
                     return self.update(overlay_msg);
                 }
@@ -353,6 +363,13 @@ impl Signex {
         // A board in sketch mode: cancel the sketch tool, then leave (#2234).
         if let Some(msg) = self.board_sketch_escape() {
             return self.update(msg);
+        }
+        // A footprint's Import DXF card answers Esc first (mockup row 219).
+        if let Some(footprint) = self.footprint_dxf_in_view() {
+            let target = crate::app::state::DxfSketchTarget::Footprint(footprint);
+            return self.update(crate::app::handlers::pcb_dxf_sketch::dialog_cancelled(
+                target,
+            ));
         }
         let footprint_path = self
             .document_state

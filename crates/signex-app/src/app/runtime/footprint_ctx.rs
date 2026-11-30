@@ -618,7 +618,8 @@ pub(super) fn build_footprint_editor_panel_ctx(
                 _ => None,
             },
             preview,
-            suppressed_pads: array.suppressed_pads,
+            suppressed_pads: signex_bake::array::drawn_suppressed_pads(sketch, array),
+            is_pattern_of_pattern: signex_bake::array::is_pattern_of_pattern(sketch, array.id),
             source_number: source
                 .and_then(|e| e.pad.as_ref())
                 .map(|p| p.number.clone())

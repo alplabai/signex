@@ -190,3 +190,66 @@ fn flagged_lines_are_tinted_and_selection_stays_neutral() {
         assert_eq!(flag_ink(&t, None), None);
     }
 }
+
+/// #2608 (retargeted 2026-11-29): the BOM lines reuse the constraint grid's
+/// style and metrics, as the Parameter Manager does: its row height, cell
+/// padding, header fill, rules, inks and title face, with the app's mono
+/// face for numbers. The grid itself stays a typed-value grid.
+#[test]
+fn the_bom_lines_reuse_the_constraint_grid_style_and_metrics() {
+    use signex_widgets::constraint_grid::{GridMetrics, GridStyle};
+    let body = crate::styles::TypeScale::DEFAULT.body;
+    assert_eq!(super::line_height(), GridMetrics::for_text(body).row_height);
+    assert_eq!(super::table_metrics(), GridMetrics::for_text(body));
+    for id in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
+        let t = theme_tokens(id);
+        let grid = GridStyle::from_tokens(&t, body);
+        let style = super::table_style(&t);
+        assert_eq!(style.header_fill, grid.header_fill, "{id:?}");
+        assert_eq!(style.line, grid.line, "{id:?}");
+        assert_eq!(style.ink, grid.ink, "{id:?}");
+        assert_eq!(style.muted_ink, grid.muted_ink, "{id:?}");
+        assert_eq!(style.faint_ink, grid.faint_ink, "{id:?}");
+        assert_eq!(style.metrics(), grid.metrics(), "{id:?}");
+        assert_eq!(style.header_font(), grid.header_font(), "{id:?}");
+        assert_eq!(style.mono, super::super::super::graphite::mono(), "{id:?}");
+
+        // Head inks: sorted in full ink, the rest muted, the arrow in the
+        // accent; a dragged head takes the neutral `selected` ink (#3245).
+        assert_eq!(
+            super::head_inks(style, false, true),
+            (grid.ink, grid.accent)
+        );
+        assert_eq!(
+            super::head_inks(style, false, false),
+            (grid.muted_ink, grid.accent)
+        );
+        assert_eq!(
+            super::head_inks(style, true, true),
+            (grid.selected_ink, grid.selected_ink)
+        );
+        assert_eq!(style.selected, grid.selected, "{id:?}");
+    }
+}
+
+/// #2615: a sideways wheel, touchpad or touch scroll over the header strip
+/// drives the lines; the strip following the lines through `scroll_to` is
+/// not sent back, so the two never bounce.
+#[test]
+fn a_user_scroll_over_the_header_drives_the_lines_and_a_follow_does_not() {
+    use crate::app::{BomPreviewMsg, Message, UiMsg};
+    use iced::widget::scrollable::Source;
+    for source in [Source::Wheel, Source::Touch, Source::Scrollbar] {
+        assert!(
+            matches!(
+                super::header_scrolled(source, 48.0),
+                Message::BomPreview(BomPreviewMsg::HeaderScrolled(x)) if x == 48.0
+            ),
+            "{source:?}"
+        );
+    }
+    assert!(matches!(
+        super::header_scrolled(Source::Operation, 48.0),
+        Message::Ui(UiMsg::Noop)
+    ));
+}

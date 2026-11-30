@@ -42,18 +42,18 @@ impl Signex {
             DxfImportMsg::Requested { outline } => self.request_dxf_file(outline),
             DxfImportMsg::SketchPicked { path: None, .. } => Task::none(),
             DxfImportMsg::SketchPicked {
-                board,
+                target,
                 path: Some(path),
-            } => super::pcb_dxf_sketch::read_sketch_dxf(board, path),
+            } => super::pcb_dxf_sketch::read_sketch_dxf(target, path),
             DxfImportMsg::SketchRead {
-                board,
+                target,
                 path,
                 source,
             } => {
-                self.open_sketch_dxf(&board, &path, source);
+                self.open_sketch_dxf(target, &path, source);
                 Task::none()
             }
-            DxfImportMsg::SketchDialog(event) => self.apply_sketch_dxf(event),
+            DxfImportMsg::SketchDialog { target, event } => self.apply_sketch_dxf(target, event),
             DxfImportMsg::Picked {
                 board,
                 target,

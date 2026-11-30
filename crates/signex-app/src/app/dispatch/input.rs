@@ -67,6 +67,7 @@
 //! this module rather than inventing a parallel one.
 
 mod components_table;
+mod grid_properties_preview;
 mod key_repeat;
 mod symbol_editor_keys;
 mod text_edit_tab;
@@ -155,7 +156,8 @@ enum InputConsumer {
     CommandPalette,
     /// Tab, Shift+Tab and Esc on a Rules tab or Project tab drawing's open
     /// value label or held handle (#2530, #2685), and Esc on the Project
-    /// tab's larger preview window; passes when none is open.
+    /// tab's larger preview window; passes when none is open. In Grid
+    /// Properties, Tab from the form also opens the first label (#2601).
     RulePreview,
     /// The Esc ladder (#535 / #547 / #554), resolved in `escape.rs`.
     Escape,
@@ -416,6 +418,9 @@ impl Signex {
                     Some(SetupPreviewKey::Consume(message)) => return Claim::consume(*message),
                     Some(SetupPreviewKey::Swallow) => return Claim::Swallow,
                     None => {}
+                }
+                if let Some(message) = self.grid_properties_preview_key(target, event) {
+                    return Claim::consume(message);
                 }
                 // The Differential Pair Classes dialog sits above the tabs.
                 let key = self

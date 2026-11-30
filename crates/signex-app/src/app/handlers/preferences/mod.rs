@@ -5,6 +5,9 @@ mod active_bar_size_tests;
 mod body_fill;
 mod committed_writes;
 mod component_classes;
+mod defaults;
+#[cfg(test)]
+mod defaults_tests;
 mod drafts;
 mod keymap;
 #[cfg(test)]
@@ -345,6 +348,7 @@ impl Signex {
                 return Task::batch([saved, self.handle_preferences_close_requested()]);
             }
             PrefMsg::Save => return self.handle_preferences_save(),
+            PrefMsg::RestoreDefaults(page) => self.restore_preferences_page_defaults(page),
             // The drafts and the component-class edits live in `drafts`.
             // Listed one by one rather than caught by a `_ =>`, so this
             // match stays exhaustive over `PrefMsg`: a new variant is a

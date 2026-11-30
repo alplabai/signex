@@ -103,7 +103,7 @@ pub(super) fn layer_caption(dialog: &SketchDxfDialog, i18n: &I18n) -> String {
                 .into_string(),
             Some(_) => t!(i18n, ids::BOARD_SKETCH_DXF_LAYER_TARGET,
                 "layer" => row.name.clone(),
-                "target" => target_label(*target, i18n))
+                "target" => target_label(*target, dialog.host, i18n))
             .into_string(),
         })
         .collect();
