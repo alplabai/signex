@@ -20,6 +20,8 @@ fn arc() -> TrackArc {
         width: 0.25,
         layer: "TopCopper".into(),
         net: 1,
+        locked: false,
+        end_cap: Default::default(),
     }
 }
 

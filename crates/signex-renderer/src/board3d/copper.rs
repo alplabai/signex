@@ -394,6 +394,25 @@ pub(super) fn capsule(a: [f32; 2], b: [f32; 2], radius: f32) -> Vec<[f32; 2]> {
     points
 }
 
+/// The ring of a stroke from `a` to `b`, `radius` either side, cut square
+/// at both points: a Square or Flat track end (#2575), whose reach the
+/// emitter has already added.
+pub(super) fn bar(a: [f32; 2], b: [f32; 2], radius: f32) -> Vec<[f32; 2]> {
+    let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
+    let len = (dx * dx + dy * dy).sqrt();
+    let (nx, ny) = if len > 0.0 {
+        (-dy / len * radius, dx / len * radius)
+    } else {
+        (0.0, radius)
+    };
+    vec![
+        [a[0] - nx, a[1] - ny],
+        [b[0] - nx, b[1] - ny],
+        [b[0] + nx, b[1] + ny],
+        [a[0] + nx, a[1] + ny],
+    ]
+}
+
 /// The box round the copper, with a margin, as a ring; `None` with none.
 fn copper_box(every: &PcbSnapshot) -> Option<Vec<[f32; 2]>> {
     let points = every

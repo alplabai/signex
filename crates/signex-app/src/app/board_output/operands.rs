@@ -367,9 +367,11 @@ pub(crate) fn export_board_pdf(app: &mut Signex, args: &CommandArgs) -> Ran {
     write_command_file(app, args, file)
 }
 
-/// `export_board_step document=<board> path=<file> [schema=ap214|ap242]`:
-/// the board and its parts as a STEP model, made and written off the UI
-/// thread; the answer says what is written where.
+/// `export_board_step document=<board> path=<file> [schema=ap214|ap242]
+/// [vias=true|false]`: the board and its parts as a STEP model, made and
+/// written off the UI thread, the via drills left out with `vias=false`
+/// (#2498); the answer says what is written where. Refused while another
+/// STEP export runs.
 pub(crate) fn export_board_step(app: &mut Signex, args: &CommandArgs) -> Ran {
     let board = match app.named_output_board(args) {
         Ok(board) => board,
@@ -388,11 +390,18 @@ pub(crate) fn export_board_step(app: &mut Signex, args: &CommandArgs) -> Ran {
             }
         },
     };
+    if app.ui_state.board_output.step_export.is_some() {
+        return refused(
+            signex_i18n::Translatable::new(signex_i18n::ids::BOARD_STEP_RUNNING).render_en_us(),
+        );
+    }
+    let include_vias = flag(args, "vias").unwrap_or(true);
     let answer = json!({
         "document": board.display().to_string(),
         "path": path.display().to_string(),
         "schema": schema.id(),
+        "vias": include_vias,
     });
-    let task = app.build_board_step(&board, path, schema);
+    let task = app.build_board_step(&board, path, schema, include_vias);
     (CommandOutcome::Answered(answer), task)
 }

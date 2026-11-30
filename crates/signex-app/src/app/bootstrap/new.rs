@@ -780,6 +780,7 @@ impl Signex {
                     annotations: Default::default(),
                     notebook_badges: Default::default(),
                     pcb_board: None,
+                    pcb_frame_text: None,
                     layer_stack: None,
                     polygons: None,
                     length_matching: None,

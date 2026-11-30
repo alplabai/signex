@@ -13,6 +13,7 @@ use signex_types::pcb_dimension_kind::DimensionKind;
 use signex_types::pcb_dimension_style::{
     ArrowStyle, BoardFont, DimensionTextPosition, DimensionUnits,
 };
+use signex_types::pcb_end_cap::EndCap;
 use signex_types::pcb_graphic::BoardGraphicKind;
 use signex_types::pcb_layer::{BoardSide, CopperLayer, PcbLayer};
 use signex_types::pcb_stack::StackMode;
@@ -252,7 +253,8 @@ pub enum Editability {
     Editable,
     /// A pad's footprint is locked.
     Locked,
-    /// A selected track or via is locked (#2378): only its Lock box acts.
+    /// A selected track or via (#2378), arc, string, dimension, drawing or
+    /// copper area (#2582) is locked: only its lock acts.
     ItemLocked,
     /// The board opened read-only (a newer format).
     ReadOnly,
@@ -301,6 +303,9 @@ pub struct PrimitiveCommon {
     /// Locked and total items of a selection only partly locked; `None`
     /// when all or none are locked, or the kind stores no lock.
     pub locked_count: Option<(usize, usize)>,
+    /// The lock the selected items share (#2582); `None` where they
+    /// differ. `Some(false)` for a kind that stores no lock.
+    pub locked: Option<bool>,
 }
 
 impl PrimitiveCommon {
@@ -308,7 +313,7 @@ impl PrimitiveCommon {
         self.editability == Editability::Editable
     }
 
-    /// Whether the Lock box of a track or via acts: anything but a
+    /// Whether the lock of the selected items acts: anything but a
     /// read-only board.
     pub fn can_toggle_lock(&self) -> bool {
         matches!(
@@ -336,6 +341,8 @@ pub struct TrackFacts {
     /// The board's copper layers, top to bottom.
     pub layers: Vec<LayerChoice>,
     pub width: Option<f64>,
+    /// The end cap the tracks share (#2575); `None` where they differ.
+    pub end_cap: Option<EndCap>,
     pub start: (Option<f64>, Option<f64>),
     pub end: (Option<f64>, Option<f64>),
     pub length_mm: Option<f64>,
@@ -387,8 +394,8 @@ pub struct ViaFacts {
     pub top: MaskSideFacts,
     pub bottom: MaskSideFacts,
     pub from_hole_edge: Option<bool>,
-    /// The board's via types (mockup row 96), derived from its vias until the Layer
-    /// Stack Manager stores them; through types first.
+    /// The board's via types (mockup row 96): those the Layer Stack stores,
+    /// then those derived from its other vias, through types first (#2576).
     pub types: Vec<ViaTypeChoice>,
     /// The type the vias share; `None` when they differ or match none.
     pub via_type: Option<ViaTypeChoice>,
@@ -400,8 +407,8 @@ pub struct ViaFacts {
     /// (`via_types::overridden_fields`, #2735): what the Diameter and Drill
     /// rows read. Filled with `overridden`, from the same judgement.
     pub overridden_sizes: Option<SizeOverride>,
-    /// The protection the vias share (IPC-4761); fill and cap read as none
-    /// until the board stores them.
+    /// The protection the vias share (IPC-4761): fill, plug side, cap and
+    /// tenting, each stored per via (#2576).
     pub protection: Option<ViaProtection>,
     /// The drill pair, "Through 1–4".
     pub drill_pair: Option<String>,
@@ -506,6 +513,8 @@ pub struct ArcFacts {
     pub start_angle: Option<f64>,
     pub end_angle: Option<f64>,
     pub width: Option<f64>,
+    /// The end cap the arcs share (#2575); `None` where they differ.
+    pub end_cap: Option<EndCap>,
     pub length_mm: Option<f64>,
     /// How the Arc tool draws its next arc; `None` for placed arcs.
     pub mode: Option<ArcMode>,
@@ -595,6 +604,8 @@ pub struct GraphicFacts {
     /// The layers a drawing can move to.
     pub layers: Vec<AreaLayerChoice>,
     pub width: Option<f64>,
+    /// The end cap the lines share (#2575); `None` where they differ.
+    pub end_cap: Option<EndCap>,
     pub start: (Option<f64>, Option<f64>),
     pub end: (Option<f64>, Option<f64>),
     pub center: (Option<f64>, Option<f64>),

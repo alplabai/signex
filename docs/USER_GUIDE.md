@@ -409,6 +409,12 @@ written like this:
   design no longer has. A net chip highlights that net.
 - The panel reads the files when it opens and when you open a project;
   press the refresh button beside the search field after editing a file.
+- Above the notebook's files, the panel lists the notes placed on the
+  design: each text note on a sheet (**Sheet note**) and each string on the
+  board's Notes layer (**Board note**), grouped by sheet and board. Click
+  one to open its sheet or board with the note selected and the view
+  centred on it. Notes you add or change on an open sheet or board show at
+  once.
   Anything it cannot read is listed in the Messages panel with the file and
   the line.
 

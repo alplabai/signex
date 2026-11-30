@@ -164,6 +164,8 @@ pub struct PcbComponentFacts {
     pub rotation: Shared<f64>,
     pub locked: Shared<bool>,
     pub side: Shared<BoardSide>,
+    /// The board's copper by stack place: the Layer choices' names (#2569).
+    pub copper: signex_types::pcb_copper_order::CopperOrder,
     pub designator: Shared<String>,
     /// `None` when a component has no designator text on the board.
     pub designator_shown: Option<Shared<bool>>,

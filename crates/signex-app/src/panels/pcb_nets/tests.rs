@@ -170,17 +170,41 @@ fn a_drilled_or_multi_layer_pad_reads_multi() {
         layers: layers.iter().map(|l| (*l).to_owned()).collect(),
         is_through,
     };
-    let top = layer_text(i18n, "TopCopper");
+    let copper = signex_types::pcb_copper_order::CopperOrder::default();
+    let top = layer_text(i18n, &copper, "TopCopper");
+    assert_eq!(top.as_str(), "L1 (Top)", "#2569: the stack name");
     assert_eq!(
-        pad_layer(i18n, &pad(&["TopCopper"], false)).as_str(),
+        pad_layer(i18n, &copper, &pad(&["TopCopper"], false)).as_str(),
         top.as_str()
     );
     assert_eq!(
-        pad_layer(i18n, &pad(&["TopCopper"], true)).as_str(),
+        pad_layer(i18n, &copper, &pad(&["TopCopper"], true)).as_str(),
         "Multi"
     );
     let both = pad(&["TopCopper", "BottomCopper"], false);
-    assert_eq!(pad_layer(i18n, &both).as_str(), "Multi");
+    assert_eq!(pad_layer(i18n, &copper, &both).as_str(), "Multi");
+}
+
+/// #2569: the panel names a 4-layer board's bottom copper L4.
+#[test]
+fn the_nets_panel_names_copper_by_stack_place() {
+    let i18n = I18n::en_us_ref();
+    let inner = |n| {
+        signex_types::pcb_layer::CopperLayer::Inner(
+            signex_types::pcb_layer::InnerCopper::new(n).expect("inner"),
+        )
+    };
+    let copper = signex_types::pcb_copper_order::CopperOrder::from_layers([
+        signex_types::pcb_layer::CopperLayer::Top,
+        inner(1),
+        inner(2),
+        signex_types::pcb_layer::CopperLayer::Bottom,
+    ]);
+    assert_eq!(layer_text(i18n, &copper, "Inner2Copper").as_str(), "L3");
+    assert_eq!(
+        layer_text(i18n, &copper, "BottomCopper").as_str(),
+        "L4 (Bottom)"
+    );
 }
 
 #[test]

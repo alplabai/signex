@@ -236,6 +236,13 @@ impl I18n {
             .replace(['\u{2068}', '\u{2069}'], "")
     }
 
+    /// [`Self::message_plain`] as [`Localized`]: for a short name made of a
+    /// word and a number, such as a copper layer's `L2` (#2569), that is
+    /// shown, searched and compared as one name.
+    pub fn name_plain(&self, id: MessageId, args: &[(&str, Arg)]) -> Localized {
+        Localized::new(self.message_plain(id, args))
+    }
+
     fn finish(&self, id: MessageId, done: bundle::Rendered) -> Localized {
         if let Some(problems) = &done.problems {
             self.report_once(Problem::BadFormat, id, || {

@@ -78,4 +78,18 @@ define_ids! {
     PCB_REANNOTATE_BACK_ANNOTATE = "pcb-reannotate-back-annotate";
     // mockup rows 81 and 82
     UPDATE_PCB_VALIDATED = "update-pcb-validated";
+    // #2664: Net Blanket board pours
+    UPDATE_PCB_TABLE_POURS = "update-pcb-table-pours";
+    UPDATE_PCB_DETAIL_POUR = "update-pcb-detail-pour";
+    UPDATE_PCB_POUR_NET_PRIORITY = "update-pcb-pour-net-priority";
+    UPDATE_PCB_PROBLEM_POUR_NET = "update-pcb-problem-pour-net";
+    UPDATE_PCB_PROBLEM_NO_OUTLINE = "update-pcb-problem-no-outline";
+    UPDATE_PCB_ROW_ADD_POUR = "update-pcb-row-add-pour";
+    UPDATE_PCB_ROW_CHANGE_POUR = "update-pcb-row-change-pour";
+    UPDATE_PCB_ROW_REMOVE_POUR = "update-pcb-row-remove-pour";
+    UPDATE_PCB_BLOCKED_POUR_NET = "update-pcb-blocked-pour-net";
+    UPDATE_PCB_BLOCKED_NO_OUTLINE = "update-pcb-blocked-no-outline";
+    // #2582 x #2664: a locked pour keeps its Change / Remove row blocked
+    UPDATE_PCB_PROBLEM_POUR_LOCKED = "update-pcb-problem-pour-locked";
+    UPDATE_PCB_BLOCKED_POUR_LOCKED = "update-pcb-blocked-pour-locked";
 }

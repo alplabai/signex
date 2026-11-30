@@ -89,6 +89,19 @@ fn a_45_degree_bend_is_filled_on_its_outer_corner() {
     assert!(drawn(&tris, &camera, [10.172, -0.416]));
 }
 
+/// #2575: a flat-ended line stops at its points with square corners.
+#[test]
+fn a_flat_ended_track_stops_square_at_its_ends() {
+    let flat = LineSegment {
+        style: LineSegment::STYLE_FLAT_ENDS,
+        ..track([0.0, 20.0], [10.0, 20.0])
+    };
+    let (tris, camera) = triangles(&[flat]);
+    assert!(!drawn(&tris, &camera, [10.3, 20.0]), "nothing past the end");
+    assert!(drawn(&tris, &camera, [9.9, 20.4]), "a square corner");
+    assert!(drawn(&tris, &camera, [5.0, 20.4]), "the body");
+}
+
 #[test]
 fn a_track_end_is_round() {
     let (tris, camera) = triangles(&[track([0.0, 20.0], [10.0, 20.0])]);

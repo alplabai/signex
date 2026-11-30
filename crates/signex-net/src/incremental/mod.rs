@@ -11,10 +11,11 @@
 //! The answer is the one `net_signatures` gives, for any sheet: a sheet the
 //! base cannot judge (changed library symbols, repeated element ids) is
 //! derived in full. What "reach" means, and why it is enough, is written up in
-//! `docs/INCREMENTAL_NETS.md`.
+//! `docs/INCREMENTAL_NETS.md`; signal harness joins are in `harness.rs`.
 
 mod delta;
 mod derive;
+mod harness;
 mod level1;
 mod merge;
 mod records;
@@ -55,6 +56,8 @@ pub struct NetBase {
     sheet_pins: Kind<Point>,
     /// Every union-find node to its root.
     root: HashMap<Key, Key>,
+    /// The signal harness joins of the base's entry points.
+    harness: harness::Joins,
     clusters: HashMap<Key, Cluster>,
     /// Elements by the root of each key they sit on (a symbol under each of
     /// its pin tips, connected or not).
@@ -194,10 +197,14 @@ impl NetBase {
         let kinds = Kinds::of(sheet, &pins);
         let Level1 {
             mut parent,
-            clusters,
+            mut clusters,
             index,
         } = derive_level1(sheet, &pins, &|_| true);
         let root = compress(&mut parent);
+        let joins = crate::harness::entry_joins(sheet);
+        harness::tag(&mut clusters, joins.iter().map(|(k, j)| (*k, *j)), |k| {
+            root.get(&k).copied().unwrap_or(k)
+        });
         let buckets = kinds.buckets(|k| root.get(&k).copied().unwrap_or(k));
         let items = kinds.items();
         let names = delta::BaseNets::new(sheet, &clusters);
@@ -211,6 +218,7 @@ impl NetBase {
             symbols: kinds.symbols,
             sheet_pins: kinds.sheet_pins,
             root,
+            harness: joins,
             clusters,
             buckets,
             segments: index,

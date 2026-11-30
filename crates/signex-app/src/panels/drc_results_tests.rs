@@ -287,9 +287,11 @@ fn a_row_names_its_layer_place_and_objects() {
         DrcFilter::default(),
     );
     let shown = texts(&ctx);
-    let layer = crate::pcb_canvas::layer_style::copper_name(&ctx.i18n, CopperLayer::Top)
+    let order = signex_types::pcb_copper_order::CopperOrder::default();
+    let layer = crate::pcb_canvas::layer_style::copper_name(&ctx.i18n, &order, CopperLayer::Top)
         .into_string()
         .replace(['\u{2068}', '\u{2069}'], "");
+    assert_eq!(layer, "L1 (Top)", "#2569: the stack name");
     let line = format!("{layer} · 1.000, 2.000 mm · 2 objects");
     assert!(shown.contains(&line), "{line}: {shown:?}");
 }

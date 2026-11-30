@@ -31,6 +31,17 @@ pub enum McadError {
     /// A solid holds geometry the STEP writer cannot describe exactly.
     #[error("STEP export: {reason}")]
     StepExport { reason: String },
+    /// The caller's [`crate::BuildWatch`] asked to stop (#2498).
+    #[error("{operation} was cancelled")]
+    Cancelled { operation: &'static str },
+}
+
+impl McadError {
+    /// Whether the kernel, not the input or the caller, ended the
+    /// operation: another way of building the same shape may still work.
+    pub(crate) fn is_kernel_failure(&self) -> bool {
+        matches!(self, Self::Kernel { .. } | Self::KernelPanicked { .. })
+    }
 }
 
 impl McadError {

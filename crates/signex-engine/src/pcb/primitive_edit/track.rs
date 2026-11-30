@@ -1,7 +1,9 @@
-//! Track fields: location, width, ends, layer, net, lock and mask settings.
+//! Track fields: location, width, ends, end cap, layer, net, lock and mask
+//! settings.
 
 use signex_types::format::pcb_layer_token;
 use signex_types::pcb::{MaskExpansion, PcbBoard, Point, Segment};
+use signex_types::pcb_end_cap::EndCap;
 use signex_types::pcb_layer::{CopperLayer, PcbLayer};
 use uuid::Uuid;
 
@@ -26,6 +28,8 @@ pub enum TrackEdit {
     Locked(bool),
     PasteMask(MaskExpansion),
     SolderMask(MaskExpansion),
+    /// How the track ends (#2575).
+    EndCap(EndCap),
 }
 
 /// Where a selection of tracks is: the lower-left corner, as the screen shows
@@ -94,6 +98,7 @@ fn apply(s: &mut Segment, edit: TrackEdit, corner: Point) -> Result<(), Primitiv
         TrackEdit::Locked(locked) => s.locked = locked,
         TrackEdit::PasteMask(mask) => s.attributes.paste_mask = finite_mask(mask)?,
         TrackEdit::SolderMask(mask) => s.attributes.solder_mask = finite_mask(mask)?,
+        TrackEdit::EndCap(cap) => s.attributes.end_cap = cap,
     }
     Ok(())
 }

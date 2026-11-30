@@ -155,6 +155,7 @@ fn silk_stands_on_the_mask_and_stays_out_of_its_openings() {
         width_mm: 0.2,
         filled: false,
         dimmed: false,
+        flat_ends: false,
     });
     let heights = StackHeights::of(&board, 1.6);
     let outline: [[f32; 2]; 4] = [[0.0, 0.0], [50.0, 0.0], [50.0, -30.0], [0.0, -30.0]];

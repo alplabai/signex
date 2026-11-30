@@ -901,6 +901,8 @@ mod tests {
             points: Vec::new(),
             text: "NOTE".to_owned(),
             font_size: 1.0,
+            locked: false,
+            end_cap: Default::default(),
         };
         let mut board = board();
         board.graphics = vec![drawing(20, "text_frame"), drawing(21, "line")];
@@ -1068,6 +1070,8 @@ mod tests {
             fill_mode: Default::default(),
             hatch_width: 0.0,
             hatch_gap: 0.0,
+            blanket: None,
+            locked: false,
             unknown: Default::default(),
         }];
         let mut state = PcbSelectionState::default();

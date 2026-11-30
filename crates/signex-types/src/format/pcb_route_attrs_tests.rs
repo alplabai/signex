@@ -54,7 +54,13 @@ fn default_settings_write_no_new_column() {
     board.segments.push(track(1, TrackAttributes::default()));
     board.vias.push(via(1, ViaAttributes::default()));
     let text = SnxPcb::new(board).write_string().unwrap();
-    for column in ["locked", "paste_mask", "solder_mask", "tented_top"] {
+    for column in [
+        "locked",
+        "paste_mask",
+        "solder_mask",
+        "tented_top",
+        "end_cap",
+    ] {
         assert!(!text.contains(column), "{column} written: {text}");
     }
     assert_eq!(SnxPcb::parse(&text).unwrap().write_string().unwrap(), text);
@@ -65,6 +71,7 @@ fn track_and_via_settings_round_trip_beside_default_neighbours() {
     let locked_track = TrackAttributes {
         paste_mask: MaskExpansion::Manual { mm: 0.05 },
         solder_mask: MaskExpansion::Manual { mm: -0.1 },
+        ..TrackAttributes::default()
     };
     let tented_via = ViaAttributes {
         top: ViaMaskSide {
@@ -76,6 +83,7 @@ fn track_and_via_settings_round_trip_beside_default_neighbours() {
             tented: true,
         },
         from_hole_edge: true,
+        ..ViaAttributes::default()
     };
     let mut board = empty_board();
     board.segments.push(track(1, TrackAttributes::default()));

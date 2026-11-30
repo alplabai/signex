@@ -133,6 +133,51 @@ fn teardrops_are_added_once_and_removed_in_one_step() {
 }
 
 #[test]
+fn locked_teardrops_are_skipped_by_remove_and_by_a_rerun_of_add() {
+    let added = add_teardrops(&board(), None, gap, ids(500)).expect("added");
+    let mut after = one_step(added);
+    let drop = after
+        .zones
+        .iter_mut()
+        .find(|z| z.is_teardrop())
+        .expect("a teardrop");
+    drop.locked = true;
+    let locked = drop.clone();
+
+    // Remove Teardrops has only the locked one: refused, naming it.
+    let names = vec![format!("area {}", locked.uuid)];
+    let refusal = ToolRefusal::Placement(crate::pcb::placement::PlacementRefusal::Locked(names));
+    assert_eq!(remove_teardrops(&after, None), Err(refusal));
+
+    // Adding again neither removes it nor lays a second one on it.
+    let again = add_teardrops(&after, None, gap, ids(600)).expect("again");
+    assert!(again.report.removed.is_empty(), "the locked one stays");
+    assert!(again.report.added.is_empty(), "no second teardrop on it");
+    assert_eq!(again.report.skipped, 1, "the locked teardrop is reported");
+    assert!(again.commands.is_empty(), "nothing to do");
+
+    // With an unlocked teardrop beside it, Remove takes only that one.
+    let mut two = after.clone();
+    let mut other = locked.clone();
+    other.uuid = id(700);
+    other.locked = false;
+    two.zones.push(other);
+    let removal = remove_teardrops(&two, None).expect("the unlocked one");
+    assert_eq!(removal.report.removed, vec![id(700)]);
+    assert_eq!(removal.report.skipped, 1);
+    let mut engine = BoardEngine::new(two, 1);
+    engine.execute_batch(removal.commands).expect("applies");
+    let drops: Vec<_> = engine
+        .board()
+        .zones
+        .iter()
+        .filter(|z| z.is_teardrop())
+        .map(|z| z.uuid)
+        .collect();
+    assert_eq!(drops, vec![locked.uuid]);
+}
+
+#[test]
 fn glossing_a_bent_route_is_one_step() {
     let selected: BTreeSet<Uuid> = [id(30), id(31)].into();
     let edit = gloss_tracks(&board(), &selected, gap).expect("glossed");
