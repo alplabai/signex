@@ -529,6 +529,7 @@ fn every_row_acts_or_is_greyed_with_a_reason(target: FootprintContextTarget) {
         let (mut app, path) = app_with_menu_open_on(target);
         let before = effects(&app, &path);
         let submenu_before = app.document_state.footprint_editors[&path]
+            .gui
             .state
             .context_menu
             .as_ref()
@@ -559,6 +560,7 @@ fn grid_opens_the_grid_picker_on_this_editor() {
     assert_eq!(picker.owner, None, "the row was clicked in the main window");
     assert!(
         app.document_state.footprint_editors[&path]
+            .gui
             .state
             .context_menu
             .is_none()
@@ -603,6 +605,7 @@ fn properties_on_a_pad_shows_the_properties_panel() {
     assert!(app.is_panel_open(crate::panels::PanelKind::Properties));
     assert!(
         app.document_state.footprint_editors[&path]
+            .gui
             .state
             .context_menu
             .is_none()
