@@ -472,9 +472,34 @@ A behaviour test states what the application does for whoever drives it, in the 
 - **Given, when, then, in domain words.** *Given* a start state reached the way a person or a second driver reaches it (open a sheet, place a part, select it), *when* one action happens (rotate, undo, save), *then* the observable result holds (the part's orientation, the file on the test host, the message the person sees). The steps are visible in the test body, not hidden in a per-file fixture.
 - **Observable, not structural.** A test checks a query result, a returned effect, an event or what the view shows, never which field or private method holds the answer. It survives a refactor that keeps the behaviour (Beck's "structure-insensitive"; "the ideal test is unchanging"), which is exactly what every slice of this record does to the fields. Internal state is an implementation detail: a test may read it through a read helper while no query exists, but never sets it.
 - **One behaviour per test, named for it.** The name is the rule being pinned (`undo_after_rotate_restores_the_selection`), so a failure reads as a broken behaviour, not a broken function.
-- **No Gherkin.** The scenarios are plain Rust over the DSL. Studies of BDD frameworks show the benefit is shared vocabulary, not more defects found, and `cucumber-rs` does not run under nextest.
+- **No Gherkin.** The scenarios are plain Rust over the DSL; the next section says why.
 
 For example, rather than writing `app.interaction_state.active_canvas_mut().selected = vec![id]` and then calling the rotate handler, a test says: open a sheet with one resistor, select it, press Rotate, and expect the resistor turned 90° and one undo step recorded.
+
+### Why a DSL in code, not Gherkin
+
+Gherkin (`.feature` files of Given/When/Then sentences, bound to step functions by `cucumber`) pays off where the people who write or read the scenarios are not developers: product owners and analysts writing business rules, a specification that must double as an audit document, several teams implementing one behaviour on different platforms. Its measured benefit is that shared vocabulary; studies of BDD suites found the usual test upkeep, scenarios nobody dares to touch, and no gain in defects found (Binamungu et al.; the 2023 mapping study reports a shortage of such evidence).
+
+None of those conditions hold here: the tests are written and read by developers and agents, and the vocabulary already lives in the code and the command catalog. The costs would all apply:
+
+- **A second layer to maintain.** Every scenario exists as text and as step code.
+- **No compiler on the text.** Sentences bind to steps by string or regex, so a rename or refactor is not checked, which is the opposite of a test that survives the slices.
+- **Step sprawl.** Near-identical sentences multiply, and the step library becomes its own program.
+- **Outside the gate.** `cucumber` needs its own `harness = false` binary and does not run under nextest (cucumber-rs/cucumber#370), so it would sit outside `--profile ci`.
+
+The alternatives, and where each one goes:
+
+| Technique | Good for | Cost | Here |
+|---|---|---|---|
+| DSL in code (Farley's DSL over protocol drivers) | Behaviour scenarios that read like Given/When/Then and stay type-checked | One DSL and one driver per tier to own | **The default for behaviour tests** |
+| Specification by example, without a tool | Agreeing on rules with examples in the issue or doc | The examples and the tests can drift | Examples in issues; tests implement them |
+| Table-driven tests (`rstest`, a loop over cases) | One behaviour over many inputs (angles, units, layers) | Little | Inside DSL tests and domain tests |
+| Property and state-machine tests (`proptest`, `proptest-state-machine`) | Rules over any command sequence: undo then redo restores the document, a selection never names a missing object | New dev-dependencies; shrinking takes design | Later, a separate decision (#2966) |
+| Snapshot / golden tests (`insta`, the repo's golden files) | Large outputs: netlists, SVG, the command catalog | Easy to approve a wrong output | Kept where they are |
+| Mutation testing (`cargo-mutants`) | Measuring whether tests catch anything | Slow on `signex-app`; local, not CI | The pilot's success measure |
+| Gherkin (`cucumber`) | Scenarios owned by non-developers | The four costs above | Not used |
+
+So the proposal keeps what Gherkin is for, scenarios in domain words with visible Given/When/Then steps, and drops what it costs: the scenarios are Rust, checked by the compiler, run by nextest, and refactored with the code.
 
 ### Rules
 
@@ -503,6 +528,9 @@ The shape of the command-id lock (`scripts/check_catalog_ids.sh`): an ast-grep r
 - Fowler and Vocke, [The Practical Test Pyramid](https://martinfowler.com/articles/practical-test-pyramid.html): the push-down rule; test observable behaviour. Fowler, [Subcutaneous Test](https://martinfowler.com/bliki/SubcutaneousTest.html): a tier just under the UI, and what it leaves out.
 - Farley, [Acceptance testing for continuous delivery](https://edinburgh.bcs.org/events/2015/acceptance_testing_for_continuous_delivery.pdf): a domain-language layer over protocol drivers.
 - [Software Engineering at Google, ch. 12](https://abseil.io/resources/swe-book/html/ch12.html): "the ideal test is unchanging"; test through public APIs.
+- Kent Beck, [Test Desiderata](https://testdesiderata.com/): structure-insensitive tests.
+- Binamungu et al., [Maintaining behaviour driven development specifications](https://lepebina.github.io/maintaining.pdf): BDD suites carry the usual test upkeep; the benefit reported is communication. [A 2023 mapping study](https://arxiv.org/abs/2305.05567): little evidence on BDD's effect. Keogh, [BDD before the tools](https://lizkeogh.com/2013/10/24/bdd-before-the-tools/): the conversation matters more than the tool.
+- [cucumber-rs/cucumber#370](https://github.com/cucumber-rs/cucumber/issues/370): no nextest support.
 
 ## Alternatives considered
 
