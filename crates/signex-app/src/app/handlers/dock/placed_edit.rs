@@ -133,6 +133,15 @@ impl Signex {
         }
     }
 
+    /// A sheet was renamed or moved: its typed note and power port boxes in
+    /// every window's Properties follow it, so they are written there.
+    pub(crate) fn rekey_note_drafts(&mut self, old: &Path, new: &Path) {
+        let docs = &mut self.document_view;
+        std::iter::once(&mut docs.panel_ctx.placed)
+            .chain(docs.window_panel_ctx.values_mut().map(|c| &mut c.placed))
+            .for_each(|placed| placed.rekey_sheet(old, new));
+    }
+
     /// Drop the typed note and power port boxes of the sheets `matches`
     /// picks, unapplied: a discard throws them away with the sheet's other
     /// edits, along with a rail rename still waiting on its reads.
@@ -294,6 +303,14 @@ impl Signex {
         let unit = self.ui_state.unit;
         let typed = signex_types::measure::parse_length_field_mm(text, unit)
             .ok_or_else(|| PlacedRefusal::new(format!("`{}` is not a number", text.trim())))?;
+        // A length the file cannot store would leave the sheet unsaveable
+        // (#2640): the one bound the Tab form's OK uses.
+        let too_far = || {
+            let why = t!(self.ui_state.i18n, ids::PROPERTIES_PLACED_COORDINATE_TOO_FAR,
+                "text" => text.trim().to_string());
+            PlacedRefusal::new(why.into_string())
+        };
+        let typed = signex_types::measure::storable_coordinate_mm(typed).ok_or_else(too_far)?;
         let engine = self
             .document_state
             .edit_engine()

@@ -152,6 +152,7 @@ fn read_sheet(path: &Path) -> Result<signex_types::schematic::SchematicSheet, St
     sheet.unknown.source_hash = Some(Box::new(
         crate::persist::ContentHash::of(text.as_bytes()).to_raw(),
     ));
+    crate::app::project_bodies::hydrate_from_disk(&mut sheet, path);
     Ok(sheet)
 }
 

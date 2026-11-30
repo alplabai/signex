@@ -453,27 +453,32 @@ impl LibraryState {
         self.history_missing.contains(root) && self.is_read_only(root)
     }
 
-    /// True when `path` is, or lies inside, a library mounted read-only
-    /// because its Git history is missing.
+    /// True when `path` is one of the files a library mounted read-only
+    /// because its Git history is missing lists: a symbol, footprint or
+    /// sim file in its primitive folders.
     pub fn is_history_missing_target(&self, path: &Path) -> bool {
         let path = resolved_path(path);
-        self.open_libraries.iter().any(|lib| {
-            self.is_history_missing(&lib.root)
-                && lib
-                    .root_dir()
-                    .is_some_and(|dir| path.starts_with(resolved_path(dir)))
-        })
+        self.open_libraries
+            .iter()
+            .any(|lib| self.is_history_missing(&lib.root) && lib_contains(lib, &path))
     }
 
     /// Display name of a library mounted read-only because its Git history
-    /// is missing whose `.snxlib` is `path` or lies under the folder `path`,
-    /// so deleting `path` would remove it.
-    pub fn history_missing_library_under(&self, path: &Path) -> Option<String> {
+    /// is missing that `path` touches either way: `path` is a file the
+    /// library lists, or its `.snxlib` or one of its primitive folders is
+    /// `path` or lies under the folder `path`. Deleting or moving `path`
+    /// would then write into that library. Other files in the library's
+    /// folder, such as project sheets beside a `.snxlib` in the project
+    /// root, are not the library's (Caner, 2026-11-27).
+    pub fn history_missing_library_touching(&self, path: &Path) -> Option<String> {
         let path = resolved_path(path);
         self.open_libraries
             .iter()
             .find(|lib| {
-                self.is_history_missing(&lib.root) && resolved_path(&lib.root).starts_with(&path)
+                self.is_history_missing(&lib.root)
+                    && (resolved_path(&lib.root).starts_with(&path)
+                        || primitive_dirs(lib).any(|dir| dir.starts_with(&path))
+                        || lib_contains(lib, &path))
             })
             .map(|lib| lib.display_name.clone())
     }
@@ -995,6 +1000,22 @@ impl std::fmt::Debug for OpenLibrary {
             .field("total_rows", &self.total_rows())
             .finish()
     }
+}
+
+/// True when the already resolved `path` lies inside one of `lib`'s
+/// primitive folders, among the files the library lists.
+fn lib_contains(lib: &OpenLibrary, path: &Path) -> bool {
+    primitive_dirs(lib).any(|dir| path.starts_with(dir))
+}
+
+/// `lib`'s resolved symbol, footprint and sim folders.
+fn primitive_dirs(lib: &OpenLibrary) -> impl Iterator<Item = PathBuf> + '_ {
+    use signex_library::writer::{FOOTPRINTS_DIR, SIMS_DIR, SYMBOLS_DIR};
+    lib.root_dir().into_iter().flat_map(|dir| {
+        [SYMBOLS_DIR, FOOTPRINTS_DIR, SIMS_DIR]
+            .into_iter()
+            .map(move |sub| resolved_path(&dir.join(sub)))
+    })
 }
 
 /// `path` with symlinks, `..` and case differences resolved. A path

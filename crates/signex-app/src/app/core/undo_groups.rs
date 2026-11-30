@@ -54,6 +54,8 @@ pub enum UndoGroupKind {
     ImageRelink,
     /// A Parameter Manager edit across several sheets (#1784).
     Parameters,
+    /// Update from library across the sheets of a project (#2212).
+    LibraryUpdate,
 }
 
 impl UndoGroupSheets {
@@ -72,6 +74,7 @@ impl UndoGroupSheets {
             UndoGroupKind::RailRename => "power rail rename",
             UndoGroupKind::ImageRelink => "image relink",
             UndoGroupKind::Parameters => "parameter edit",
+            UndoGroupKind::LibraryUpdate => "library update",
         }
     }
 
@@ -99,6 +102,7 @@ impl UndoGroupSheets {
             UndoGroupKind::RailRename => "Rename power rail",
             UndoGroupKind::ImageRelink => "Relink image",
             UndoGroupKind::Parameters => "Parameter Manager",
+            UndoGroupKind::LibraryUpdate => "Update from library",
         }
     }
 

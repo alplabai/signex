@@ -1,22 +1,7 @@
-//! Signex native file formats — `.snxsch` (schematic) and `.snxpcb` (PCB).
-//!
-//! Wire format: TOML envelope + TSV bulk-block pattern (matches
-//! `.snxlib` / `.snxsym` / `.snxfpt` from the v0.9 library refactor).
-//! The first lines of every file are a TOML manifest (`format`, IDs).
-//! For each bulk entity type, a single TOML table emits a `content`
-//! key whose value is a literal multi-line TSV string — the first row
-//! is the column header, subsequent rows are data, columns are
-//! whitespace-separated. Hierarchical or rare-field data (zone
-//! polygons, the stackup, custom properties) lives in regular TOML
-//! sub-tables alongside the TSV blocks.
-//!
-//! `.snxprj` (project) is the one native format that is not TOML+TSV: it
-//! is pretty-printed JSON (`crate::project`). The v0.9 cutover scoped
-//! itself to document formats and left the project file alone; JSON
-//! persistence for it landed afterwards (0222a07c) with no recorded reason
-//! to prefer JSON. It is a small flat pointer record with no bulk rows, so
-//! the TSV blocks would add nothing. It carries a `snxprj/1` format token
-//! and preserves unknown keys (#788). See `docs/architecture/snxprj-format.md`.
+//! Signex native file formats — `.snxsch` (schematic) and `.snxpcb` (PCB):
+//! a TOML manifest with TSV bulk blocks. Wire format: `docs/FORMAT_VERSIONS.md`,
+//! "Wire format of `.snxsch` and `.snxpcb`". `.snxprj` is JSON
+//! (`docs/architecture/snxprj-format.md`).
 //!
 //! These types are the canonical Signex schema. Standard I/O — when it
 //! returns via the `signex-standard-import` companion repo (GPL-3.0) —
@@ -42,6 +27,7 @@ mod board_options;
 mod board_panel;
 mod board_sketch;
 mod board_teardrops;
+mod body_storage;
 mod drawn_copper;
 mod extras;
 mod finite_toml;
@@ -164,6 +150,8 @@ mod pcb_stack_tests;
 #[cfg(test)]
 mod pcb_uuid_repair_tests;
 #[cfg(test)]
+mod pocket_depth_tests;
+#[cfg(test)]
 mod pour_cutouts_tests;
 #[cfg(test)]
 mod refinement_tests;
@@ -197,6 +185,7 @@ mod zone_unfilled_tests;
 // Public API re-exports — preserve the `format::…` import paths that
 // signex-app / signex-engine / signex-output rely on.
 pub use board_dimension::{board_uses_dimension_style, dimension_uses_style};
+pub use body_storage::BodyStorage;
 pub use drawn_copper::board_has_drawn_copper;
 pub use header_id::document_id_in_header;
 pub use load_repair::{RepairedObject, SheetLoadRepair};
@@ -204,16 +193,16 @@ pub use pcb_rows::{
     PcbFootprintRow, PcbPadRow, PcbTrackRow, PcbViaRow, parse_pcb_layer, pcb_layer_token,
 };
 pub use pcb_token::{
-    SNXPCB_FORMAT_BOARD_SKETCH_TARGETS, SNXPCB_FORMAT_LAYER_COLORS, SNXPCB_FORMAT_ROOMS,
-    SNXPCB_FORMAT_V1, SNXPCB_FORMAT_V1_8, SNXPCB_FORMAT_V1_9, SNXPCB_FORMAT_V1_10,
-    SNXPCB_FORMAT_V1_11, SNXPCB_FORMAT_V1_12, SNXPCB_FORMAT_V1_13, SNXPCB_VERSION,
-    snxpcb_opens_read_only, snxpcb_read, snxpcb_refuse_save, snxpcb_token,
+    SNXPCB_FORMAT_BOARD_SKETCH_TARGETS, SNXPCB_FORMAT_LAYER_COLORS, SNXPCB_FORMAT_POCKETS,
+    SNXPCB_FORMAT_ROOMS, SNXPCB_FORMAT_V1, SNXPCB_FORMAT_V1_8, SNXPCB_FORMAT_V1_9,
+    SNXPCB_FORMAT_V1_10, SNXPCB_FORMAT_V1_11, SNXPCB_FORMAT_V1_12, SNXPCB_FORMAT_V1_13,
+    SNXPCB_VERSION, snxpcb_opens_read_only, snxpcb_read, snxpcb_refuse_save, snxpcb_token,
 };
 pub use sch_rows::{SchComponentRow, SchJunctionRow, SchLabelRow, SchWireRow};
 pub use sch_token::{
     SNXSCH_FORMAT_BUS_STYLE, SNXSCH_FORMAT_CURVES, SNXSCH_FORMAT_EXPLICIT_NO_FILL,
-    SNXSCH_FORMAT_NO_ERC_RULES, SNXSCH_FORMAT_REFINEMENT, SNXSCH_FORMAT_V1, SNXSCH_VERSION,
-    snxsch_token,
+    SNXSCH_FORMAT_NO_ERC_RULES, SNXSCH_FORMAT_PROJECT_BODIES, SNXSCH_FORMAT_REFINEMENT,
+    SNXSCH_FORMAT_V1, SNXSCH_VERSION, snxsch_token,
 };
 pub use text_size_repair::MAX_TEXT_SIZE_MM;
 pub use tsv::{parse_tsv_block, write_tsv_block};
@@ -322,6 +311,12 @@ pub enum FormatError {
          (refusing to write a header the loader would reject)"
     )]
     TsvForeignColumnShadowsKnown { block: String, column: String },
+    /// #2212: the sheet never got its project's bodies, so it cannot embed them.
+    #[error("the sheet's library symbol bodies were not read from its project; not saved")]
+    BodiesNotLoaded,
+    /// #2212: a refs-only save would leave out a body the project lacks.
+    #[error("the project lacks the library symbol body {body_ref}; the sheet was not saved")]
+    BodyNotInProject { body_ref: String },
     #[error(
         "TSV block {block:?}: foreign column name {prefix:?}... is {len} bytes, \
          over the limit of {max} (refusing to load rather than truncate it)"
@@ -445,15 +440,10 @@ pub trait SnxTable: Sized {
 // .snxsch — schematic file
 // ---------------------------------------------------------------------------
 
-/// On-disk representation of a `.snxsch` file.
-///
-/// Internally constructed from a [`SchematicSheet`] via
-/// [`SnxSchematic::new`] (which decomposes the sheet into bulk TSV
-/// rows + an extras-TOML auxiliary table that captures every field
-/// the row schema doesn't cover) and rebuilt via [`SnxSchematic::parse`]
-/// (which round-trips back to a fully-populated [`SchematicSheet`]).
-///
-/// Callers that just want the in-memory sheet read `self.sheet`.
+/// On-disk representation of a `.snxsch` file: built from a
+/// [`SchematicSheet`] by [`SnxSchematic::new`] (bulk TSV rows plus an extras
+/// table for every field the rows lack) and read back whole by
+/// [`SnxSchematic::parse`]. Callers that want the sheet read `self.sheet`.
 #[derive(Debug, Clone)]
 pub struct SnxSchematic {
     pub format: String,
@@ -481,11 +471,22 @@ impl SnxSchematic {
     /// build knows: it loaded for viewing but `write_string` refuses to
     /// save it (unknown content would be lost); the caller should warn.
     pub fn is_from_newer_minor(&self) -> bool {
-        SNXSCH_VERSION.is_newer_minor(&self.format) || self.sheet.is_read_only()
+        SNXSCH_VERSION.is_newer_minor(&self.format)
+            || self.sheet.unknown.newer_minor_source.is_some()
     }
 
-    /// Serialise to a TOML+TSV string for writing to disk.
+    /// Serialise to a TOML+TSV string for writing to disk, the bodies
+    /// embedded (a `snxsch/1.6` sheet never hydrated is written as read).
     pub fn write_string(&self) -> Result<String, FormatError> {
+        self.write_with(body_storage::as_read(&self.sheet))
+    }
+
+    /// [`Self::write_string`] with the bodies stored as `storage` says (#2212).
+    pub fn write_string_as(&self, storage: BodyStorage<'_>) -> Result<String, FormatError> {
+        self.write_with(body_storage::plan(&self.sheet, storage)?)
+    }
+
+    fn write_with(&self, bodies: body_storage::BodyWrite<'_>) -> Result<String, FormatError> {
         SNXSCH_VERSION.refuse_save(&self.format)?;
         if let Some(src) = &self.sheet.unknown.newer_minor_source {
             SNXSCH_VERSION.refuse_save(src)?;
@@ -494,14 +495,15 @@ impl SnxSchematic {
 
         // Manifest header — emit as a small TOML document.
         let manifest = SchManifest {
-            format: snxsch_token(&self.sheet).to_string(),
+            format: bodies.token(&self.sheet).to_string(),
+            body_table: bodies.pointer(),
             schematic_id: self.sheet.uuid,
             version: self.sheet.version,
             generator: self.sheet.generator.clone(),
             generator_version: self.sheet.generator_version.clone(),
             paper_size: self.sheet.paper_size.clone(),
             root_sheet_page: self.sheet.root_sheet_page.clone(),
-            unknown: self.sheet.unknown.manifest.clone(),
+            unknown: bodies.manifest_unknown(&self.sheet),
         };
         finite_toml::ensure_finite_manifest(&manifest)?;
         out.push_str(&toml::to_string_pretty(&manifest)?);
@@ -533,19 +535,13 @@ impl SnxSchematic {
             out.push_str(&toml::to_string_pretty(&wrapper)?);
         }
 
-        // Extras: auxiliary TOML tables for fields the bulk row
-        // doesn't carry. Wrap the whole extras tree in a single
-        // serializable struct so toml::to_string_pretty emits the
-        // correct nested-table headers (`[extras.symbols.<uuid>]`,
-        // `[extras.symbols.<uuid>.fields]`, `[extras.sheet]`, …).
-        // Hand-rolled per-section serialization breaks here because
-        // the inner HashMaps render as their own `[fields]` sub-
-        // tables which would attach to the wrong parent path.
+        // Extras: the fields the bulk rows do not carry, as one struct so the
+        // nested table headers come out right (`docs/FORMAT_VERSIONS.md`).
         let symbols_extras: BTreeMap<String, SymbolExtras> = self
             .sheet
             .symbols
             .iter()
-            .map(|s| (s.uuid.to_string(), SymbolExtras::from_symbol(s)))
+            .map(|s| (s.uuid.to_string(), bodies.symbol_extras(&self.sheet, s)))
             .filter(|(_, e)| !e.is_default())
             .collect();
 
@@ -557,7 +553,7 @@ impl SnxSchematic {
             .filter(|(_, e)| !e.is_default())
             .collect();
 
-        let sheet_extras = SheetExtras::from_sheet(&self.sheet);
+        let sheet_extras = bodies.sheet_extras(&self.sheet);
         let sheet_extras_opt = if sheet_extras.is_default() {
             None
         } else {
@@ -750,12 +746,20 @@ impl SnxSchematic {
                     .then(|| format.clone()),
                 load_repairs: Vec::new(),
                 source_hash: None,
+                bodies_pending: false,
+                body_table: None,
                 note_formats: unread_note_formats,
                 note_layouts: unread_note_layouts,
             },
         };
+        body_storage::on_read(&mut sheet, &format, raw.body_table);
         sheet.upgrade_unversioned_bodies();
-        let body_repairs = sheet.repair_dangling_body_refs();
+        // A 1.6 sheet's bodies are in its project: they dangle until hydrated.
+        let body_repairs = if sheet.unknown.bodies_pending {
+            Vec::new()
+        } else {
+            sheet.repair_dangling_body_refs()
+        };
         sheet.unknown.load_repairs = uuid_repair::repair_duplicate_uuids(&mut sheet);
         sheet.unknown.load_repairs.splice(0..0, body_repairs);
         let dangling = refinement_extras::drop_dangling_references(&mut sheet);
@@ -785,6 +789,9 @@ struct SchManifest {
     paper_size: String,
     #[serde(default)]
     root_sheet_page: String,
+    /// The `.snxprj` holding a `snxsch/1.6` sheet's bodies (#2212).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    body_table: Option<String>,
     /// Foreign manifest keys, re-emitted verbatim (see [`UnknownFields`]).
     #[serde(flatten)]
     unknown: UnknownFields,
@@ -825,6 +832,8 @@ struct SchRaw {
     paper_size: String,
     #[serde(default)]
     root_sheet_page: String,
+    #[serde(default)]
+    body_table: Option<String>,
     #[serde(default)]
     sheets: SchSheetsRaw,
     #[serde(default)]

@@ -25,8 +25,11 @@ pub enum FaceName {
     OutlineSide(u32),
     /// The wall of round hole `n` of the board's hole list.
     HoleWall(u32),
-    /// A wall of polygon cut-out `n` of the board's hole list.
+    /// A wall of polygon cut-out or pocket `n` of the board's hole list.
     CutoutWall(u32),
+    /// The floor of pocket `n` of the board's hole list (#2595): the board
+    /// face the cut stops at.
+    PocketFloor(u32),
 }
 
 /// The persistent name of an edge: the primary names of the faces it joins,

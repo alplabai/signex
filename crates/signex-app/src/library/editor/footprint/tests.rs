@@ -179,7 +179,7 @@ fn apply_filter_preset_sets_state_filter() {
 // Issue #375 — the Place / Move active-bar button's left-click must
 // arm PadsTool::Select (a footprint has no separate move tool; pad
 // movement is drag-under-Select — see `active_bar_dropdowns.rs`'s
-// `place_entries`), not fall through to the `ActiveBarStub` no-op.
+// `place_entries`), not do nothing.
 //
 // Pinned by POSITION, not by tooltip text: `dropdown_trigger_items`
 // puts Filter, Snap, Place, Select, Align, Body3d, Text, Shapes in

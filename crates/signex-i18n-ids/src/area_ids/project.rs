@@ -71,6 +71,9 @@ define_ids! {
     PROJECT_PARAMETER_NAME_INVALID = "project-parameter-name-invalid";
     PROJECT_PARAMETER_NAME_TITLE_BLOCK = "project-parameter-name-title-block";
     PROJECT_PARAMETER_NAME_TAKEN = "project-parameter-name-taken";
+    PROJECT_PARAMETER_NAME_RESERVED = "project-parameter-name-reserved";
+    PROJECT_PARAMETER_NOT_ADDED_RESERVED = "project-parameter-not-added-reserved";
+    PROJECT_PARAMETER_RESERVED_ON_OPEN = "project-parameter-reserved-on-open";
     PROJECT_PARAMETER_RENAME_REFERENCES = "project-parameter-rename-references";
     PROJECT_PARAMETER_SHOWS = "project-parameter-shows";
     PROJECT_PARAMETER_ERROR = "project-parameter-error";

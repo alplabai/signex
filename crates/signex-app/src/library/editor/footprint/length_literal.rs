@@ -1,4 +1,6 @@
-//! Reading a length expression the sub-forms show as a number.
+//! Reading a length expression that needs no parameter as a number: the
+//! one reader the Properties sub-forms, the cutout Depth field and the
+//! pad-to-sketch seeding share.
 
 use signex_sketch::expr::eval::{EvalContext, eval};
 use signex_sketch::expr::parse::parse;
@@ -6,7 +8,7 @@ use signex_sketch::expr::parse::parse;
 /// The value in mm of a length expression that needs no parameter
 /// (`0.05mm`, `0.05`, `=-0.04mm`); a plain number reads as mm. `None` for an
 /// expression that names a parameter or does not parse.
-pub(super) fn literal_mm(expr: &str) -> Option<f64> {
+pub fn literal_mm(expr: &str) -> Option<f64> {
     let body = expr.trim().trim_start_matches('=').trim();
     let quantity = parse(body)
         .ok()

@@ -138,6 +138,10 @@ iced_vello_cpu = "0.15.0-dev"
 # The GPU renderer, built headlessly, so a pixel test can run the real
 # `stack!` of the GPU-mounted schematic (`canvas::gpu_mount_tests`, #199).
 iced_wgpu = "0.15.0-dev"
+# Draws a widget tree headlessly, finds a widget by its stable id and clicks
+# it (`active_bar::toolbar_simulator_tests`, #2426). Its selectors come
+# re-exported as `iced_test::selector`.
+iced_test = "0.15.0-dev"
 futures = "0.3"
 
 [target.'cfg(windows)'.build-dependencies]

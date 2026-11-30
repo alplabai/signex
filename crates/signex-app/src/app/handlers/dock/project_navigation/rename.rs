@@ -287,6 +287,21 @@ impl Signex {
         if self.project_library_kind(&state).is_some() {
             return self.begin_library_rename(&state, new_path);
         }
+        // No writes into a library open read-only for want of its Git
+        // history (mockup row 138): moving a loose file inside it is one.
+        if let Some(library) = self
+            .library
+            .history_missing_library_touching(&state.target_path)
+        {
+            let reason = self.history_missing_reason(&library);
+            self.set_rename_error(&reason);
+            crate::diagnostics::log_warning(format!(
+                "[rename] refused: {library} is open read-only without its Git history"
+            ));
+            self.document_view.error_notice =
+                Some(crate::app::state::ErrorNotice::history_missing(&library));
+            return iced::Task::none();
+        }
         // The move also rewrites the saved `.snxprj`: a read-only project
         // refuses it before the file moves (#2904).
         if let Some(refusal) =

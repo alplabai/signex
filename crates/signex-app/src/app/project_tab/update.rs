@@ -149,12 +149,25 @@ impl Signex {
                     .project_by_id(project_id)
                     .is_none_or(|p| p.data.parameters.contains_key(&name));
                 // A parameter is a variable (#1987): `${NAME}` and an
-                // expression can only name an identifier.
-                if !name.is_empty() && !signex_types::variables::is_variable_name(&name) {
-                    crate::diagnostics::log_warning(format!(
+                // expression can only name an identifier, and never read
+                // one named after a constant (`pi`, #2684).
+                let refusal = if name.is_empty() {
+                    None
+                } else if !signex_types::variables::is_variable_name(&name) {
+                    Some(format!(
                         "Parameter '{name}' was not added: a name is letters, digits and _, \
                          and does not start with a digit."
-                    ));
+                    ))
+                } else if !exists && signex_types::variables::is_reserved_variable_name(&name) {
+                    let id = signex_i18n::ids::PROJECT_PARAMETER_NOT_ADDED_RESERVED;
+                    // A Messages line: plain text, no bidi isolation marks.
+                    let name = signex_i18n::Arg::from(name.clone());
+                    Some(self.ui_state.i18n.message_plain(id, &[("name", name)]))
+                } else {
+                    None
+                };
+                if let Some(refusal) = refusal {
+                    crate::diagnostics::log_warning(refusal);
                     // The refused name stays typed, to be corrected.
                     if let Some(tab) = self.document_view.project_tabs.get_mut(&project_id) {
                         tab.new_parameter_name = name;

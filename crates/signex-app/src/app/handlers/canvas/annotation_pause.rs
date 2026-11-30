@@ -1,26 +1,17 @@
-//! A paused dimension or Bezier belongs to its window (mockup row 157): only
-//! that window's Esc acts on it, other canvases ignore clicks, other
-//! Properties forms are read-only, a detached Properties follows it, and
-//! picking another tool ends it.
+//! A paused sheet tool belongs to its window (mockup row 157), whatever the
+//! tool: wires, parts, labels, shapes, Beziers and dimensions alike (#2842).
+//! Only that window's Esc acts on it, other canvases ignore clicks, other
+//! Properties forms are read-only, a detached Properties follows it (its Tab
+//! included), and picking another tool from any window ends it. The pause
+//! is read through [`InteractionState::pause_owner`].
 
 use super::super::super::*;
-use crate::app::state::{InteractionState, SheetPlacementPause};
-use crate::panels::{DimensionToolForm, PanelContext, PanelKind};
+use crate::app::state::{InteractionState, WindowKind};
+use crate::panels::{
+    DimensionToolForm, PanelContext, PanelKind, PrePlacementData, PrePlacementKind,
+};
 
 impl InteractionState {
-    /// The window of a paused dimension or Bezier: `None` when neither is
-    /// paused, `Some(None)` for main.
-    pub(crate) fn paused_annotation_window(&self) -> Option<Option<iced::window::Id>> {
-        let is_annotation = matches!(
-            self.current_tool,
-            Tool::Bezier | Tool::LinearDimension | Tool::AlignedDimension
-        );
-        match self.placement_pause {
-            Some(SheetPlacementPause::Sheet { window, .. }) if is_annotation => Some(window),
-            _ => None,
-        }
-    }
-
     /// No placement tool is armed, so a stored pre-placement form waits for
     /// the next one instead of taking Properties.
     pub(crate) fn is_placement_form_idle(&self) -> bool {
@@ -30,27 +21,42 @@ impl InteractionState {
 
 /// What every Properties context is brought in line with.
 struct ToolFormSync {
-    /// The window of a paused dimension or Bezier.
+    /// The window of the paused sheet tool.
     pause_owner: Option<Option<iced::window::Id>>,
     is_dimension: bool,
     /// No placement tool is armed: a stored form waits, unshown.
     is_form_idle: bool,
+    /// The kind of form a Tab would build for the armed tool.
+    form_kind: Option<PrePlacementKind>,
     /// The holder of an unpaused dimension, and the form for everyone else.
     held: Option<(Option<iced::window::Id>, Box<DimensionToolForm>)>,
 }
 
+/// Whether `form` was built for another kind of tool than the armed one, so
+/// it is not shown until such a tool is armed again (#2842). Tools that
+/// share a kind (every tool of `PrePlacementKind::Other`) share its form.
+fn is_form_of_another_tool(
+    form: Option<&PrePlacementData>,
+    armed: Option<PrePlacementKind>,
+) -> bool {
+    form.zip(armed)
+        .is_some_and(|(form, kind)| form.kind != kind)
+}
+
 /// One Properties context's view of the tool; `this` is its window.
 fn sync_form(ctx: &mut PanelContext, this: Option<iced::window::Id>, sync: &ToolFormSync) {
+    let is_stale_form = is_form_of_another_tool(ctx.pre_placement.as_ref(), sync.form_kind);
     let annotation = &mut ctx.annotation;
     let owner = sync.pause_owner;
     annotation.is_tool_paused_elsewhere = owner.is_some_and(|owner| owner != this);
-    annotation.is_placement_form_idle = sync.is_form_idle;
+    annotation.is_placement_form_idle = sync.is_form_idle || is_stale_form;
     if !sync.is_dimension {
         annotation.dimension_tool = None;
         annotation.draft.take_if(|(id, _, _)| id.is_nil());
         return;
     }
-    if let Some((_, form)) = sync.held.as_ref().filter(|(holder, _)| *holder != this)
+    let held_elsewhere = sync.held.as_ref().filter(|(holder, _)| *holder != this);
+    if let Some((_, form)) = held_elsewhere
         && annotation.dimension_tool.is_some()
     {
         annotation.dimension_tool = Some(form.clone());
@@ -58,6 +64,7 @@ fn sync_form(ctx: &mut PanelContext, this: Option<iced::window::Id>, sync: &Tool
     }
     if let Some(form) = annotation.dimension_tool.as_mut() {
         form.is_paused = owner == Some(this);
+        form.is_held_elsewhere = held_elsewhere.is_some();
     }
 }
 
@@ -71,21 +78,41 @@ impl Signex {
             .or(window.filter(|id| main != Some(*id)))
     }
 
-    /// Whether a paused dimension or Bezier belongs to a window other than
-    /// the one this input came from.
-    pub(crate) fn is_annotation_pause_of_another(&self, window: Option<iced::window::Id>) -> bool {
+    /// Whether a paused sheet tool belongs to a window other than the one
+    /// this input came from.
+    pub(crate) fn is_pause_of_another(&self, window: Option<iced::window::Id>) -> bool {
         self.interaction_state
-            .paused_annotation_window()
+            .pause_owner()
             .is_some_and(|owner| owner != self.input_window(window))
     }
 
-    /// Esc in `window` with a dimension or Bezier paused: the owner resumes,
-    /// any other window leaves it alone. `None` when neither is paused.
-    pub(in crate::app) fn escape_annotation_pause(
+    /// Whether a canvas input from `window` meets a pause: its own canvas is
+    /// paused, or the pause belongs to another window. Either way no tool
+    /// takes it.
+    pub(crate) fn is_canvas_input_paused(&self, window: Option<iced::window::Id>) -> bool {
+        self.interaction_state.active_canvas().placement_paused || self.is_pause_of_another(window)
+    }
+
+    /// Whether a Properties form is shown for no tool: none is armed, or it
+    /// was built for another tool than the armed one.
+    pub(crate) fn is_placement_form_idle_for(&self, form: Option<&PrePlacementData>) -> bool {
+        self.interaction_state.is_placement_form_idle()
+            || is_form_of_another_tool(form, self.armed_form_kind())
+    }
+
+    /// The kind of form a Tab would build for the armed tool; `None` with no
+    /// tool armed.
+    fn armed_form_kind(&self) -> Option<PrePlacementKind> {
+        (self.interaction_state.current_tool != Tool::Select).then(|| self.tab_form_fields(None).0)
+    }
+
+    /// Esc in `window` with a sheet tool paused: the owner resumes, any
+    /// other window leaves it alone. `None` when nothing is paused.
+    pub(in crate::app) fn escape_sheet_pause(
         &mut self,
         window: Option<iced::window::Id>,
     ) -> Option<Task<Message>> {
-        let owner = self.interaction_state.paused_annotation_window()?;
+        let owner = self.interaction_state.pause_owner()?;
         let typed_in = self.input_window(window);
         if owner != typed_in {
             if typed_in.is_none() && self.has_active_pcb() {
@@ -101,12 +128,12 @@ impl Signex {
         })
     }
 
-    /// Another tool was picked: the pause ends and its window unfreezes.
-    /// Main's slot is out of reach while a window acts:
+    /// Another tool was picked, in any window: the pause ends and its window
+    /// unfreezes. Main's slot is out of reach while a window acts:
     /// `end_main_canvas_work` clears it.
-    pub(crate) fn end_annotation_pause(&mut self) {
+    pub(crate) fn end_sheet_pause(&mut self) {
         let state = &mut self.interaction_state;
-        let Some(owner) = state.paused_annotation_window() else {
+        let Some(owner) = state.pause_owner() else {
             return;
         };
         state.placement_pause = None;
@@ -130,12 +157,13 @@ impl Signex {
             return;
         }
         let sync = ToolFormSync {
-            pause_owner: state.paused_annotation_window(),
+            pause_owner: state.pause_owner(),
             is_dimension: matches!(
                 state.current_tool,
                 Tool::LinearDimension | Tool::AlignedDimension
             ),
             is_form_idle: state.is_placement_form_idle(),
+            form_kind: self.armed_form_kind(),
             held: self.form_for_other_windows(),
         };
         let document = &mut self.document_view;
@@ -148,9 +176,33 @@ impl Signex {
     /// The undocked window whose pause a detached Properties follows.
     pub(crate) fn detached_properties_owner(&self, kind: PanelKind) -> Option<iced::window::Id> {
         (kind == PanelKind::Properties)
-            .then(|| self.interaction_state.paused_annotation_window())
+            .then(|| self.interaction_state.pause_owner())
             .flatten()
             .flatten()
             .filter(|window| self.is_document_window(*window))
+    }
+
+    /// The window a command typed in `window` runs for. Tab in a detached
+    /// Properties that follows an undocked window's pause runs in that
+    /// window, as Enter in its form does (#2842); anything else stays.
+    pub(in crate::app) fn command_window(
+        &self,
+        message: &Message,
+        window: Option<iced::window::Id>,
+    ) -> Option<iced::window::Id> {
+        let is_tab = matches!(message, Message::Tool(ToolMessage::PrePlacementTab));
+        let from_detached_properties = window.is_some_and(|id| {
+            matches!(
+                self.ui_state.windows.get(&id),
+                Some(WindowKind::DetachedPanel(PanelKind::Properties))
+            )
+        });
+        if is_tab
+            && from_detached_properties
+            && let Some(owner) = self.detached_properties_owner(PanelKind::Properties)
+        {
+            return Some(owner);
+        }
+        window
     }
 }

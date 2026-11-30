@@ -314,6 +314,48 @@ fn the_pad_stack_check_sits_above_every_section() {
     assert!(has(&texts, "Keep as is"));
 }
 
+/// #2597 — Fix sits on the offer's action row beside Restore and Keep as
+/// is, and the no-paste warning carries its own Fix below it.
+#[test]
+fn the_pad_stack_check_offers_fix_beside_restore_and_under_the_warning() {
+    let app = app_with_eight_pads();
+    let fixes = |texts: &[LaidOutText]| -> Vec<f32> {
+        texts
+            .iter()
+            .filter(|t| t.text == "Fix")
+            .map(|t| t.bounds.y)
+            .collect()
+    };
+
+    let mut fp = panel_ctx(&app);
+    fp.legacy_pad_stack_offer = Some(3);
+    fp.paste_disabled_smd_pads.clear();
+    let offer = texts(&app, &fp);
+    let restore = top_of(&offer, "Enable paste and thermal relief on 3 pads");
+    assert_eq!(fixes(&offer), [restore], "{offer:#?}");
+    assert_eq!(top_of(&offer, "Keep as is"), restore);
+
+    let mut fp = panel_ctx(&app);
+    fp.legacy_pad_stack_offer = None;
+    fp.paste_disabled_smd_pads = vec!["1".into(), "2".into()];
+    let warning = texts(&app, &fp);
+    let warned = warning
+        .iter()
+        .find(|t| t.text.starts_with("Warning: 2 SMD pads"))
+        .unwrap_or_else(|| panic!("warning missing: {warning:#?}"))
+        .bounds
+        .y;
+    let fix = fixes(&warning);
+    assert_eq!(fix.len(), 1, "{warning:#?}");
+    assert!(fix[0] > warned, "Fix sits under the warning");
+    assert!(!has(&warning, "Keep as is"));
+
+    let mut fp = panel_ctx(&app);
+    fp.legacy_pad_stack_offer = None;
+    fp.paste_disabled_smd_pads.clear();
+    assert!(fixes(&texts(&app, &fp)).is_empty(), "no problem, no Fix");
+}
+
 #[test]
 fn nothing_selected_shows_the_snap_fields_and_the_grid_manager() {
     let app = app_with_eight_pads();

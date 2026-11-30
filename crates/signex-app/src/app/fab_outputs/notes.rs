@@ -6,6 +6,8 @@ use signex_i18n::{I18n, Localized, MessageId, Translatable, ids, t};
 use signex_output::fab::{DrawnCopperFault, DrawnCopperItem, FabError, FabNote};
 use signex_types::pcb_graphic::BoardGraphicKind;
 use signex_types::pcb_layer::CopperLayer;
+use signex_types::pcb_sketch::PocketFault;
+use signex_types::sketch::attr::PocketSide;
 
 use super::{FabProblem, FabWritten};
 
@@ -15,6 +17,9 @@ pub enum BoardNote {
     /// Holes left out of the STEP board body, each meeting a hole cut
     /// before it, as in the 3D view.
     HolesLeftOut(usize),
+    /// Pockets the STEP board body does not cut (#2595): no depth, or one
+    /// not inside the board's thickness.
+    PocketsLeftOut(usize),
     /// A part's model could not be read; the STEP model holds its plain
     /// body. The model's source as text, and why.
     ModelUnread { source: String, why: String },
@@ -84,6 +89,32 @@ pub(crate) fn note_text(note: FabNote, i18n: &I18n) -> Localized {
         FabNote::DrawnCopperSkipped { item, layer, fault } => {
             drawn_copper_text(item, layer, fault, i18n)
         }
+        FabNote::PocketSkipped { id, fault } => {
+            let fault = match fault {
+                PocketFault::NoDepth => "no-depth",
+                PocketFault::NotFinite => "not-finite",
+                PocketFault::NotPositive => "not-positive",
+                PocketFault::NotLessThanThickness => "too-deep",
+            };
+            t!(
+                i18n,
+                ids::FAB_OUTPUTS_NOTE_POCKET,
+                "id" => id.to_string(),
+                "fault" => fault
+            )
+        }
+        FabNote::PocketImageNotListed { side } => {
+            let (side, layer) = match side {
+                PocketSide::Top => ("top", "depthrout-top"),
+                PocketSide::Bottom => ("bottom", "depthrout-bottom"),
+            };
+            t!(
+                i18n,
+                ids::FAB_OUTPUTS_NOTE_POCKET_IMAGE,
+                "side" => side,
+                "layer" => layer
+            )
+        }
     }
 }
 
@@ -135,6 +166,9 @@ pub(crate) fn board_note_text(note: &BoardNote, i18n: &I18n) -> Localized {
     match note {
         BoardNote::HolesLeftOut(count) => {
             t!(i18n, ids::FAB_OUTPUTS_NOTE_HOLES, "count" => *count)
+        }
+        BoardNote::PocketsLeftOut(count) => {
+            t!(i18n, ids::FAB_OUTPUTS_NOTE_POCKETS, "count" => *count)
         }
         BoardNote::ModelUnread { source, why } => t!(
             i18n,

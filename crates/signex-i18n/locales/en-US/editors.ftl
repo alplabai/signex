@@ -556,6 +556,8 @@ editors-fp-props-pad-stack-restore = { $count ->
        *[other] Enable paste and thermal relief on { $count } pads
     }
 editors-fp-props-pad-stack-keep = Keep as is
+# Applies the recommended values for every reported pad stack problem.
+editors-fp-props-pad-stack-fix = Fix
 # $pads lists the pad numbers.
 editors-fp-props-pad-stack-no-paste = { $count ->
         [one] Warning: 1 SMD pad has paste disabled on its copper side and gets no stencil opening: { $pads }
@@ -960,6 +962,13 @@ editors-role-cutout-board = board
 # Drawing callout; $radius is the edge radius expression as written.
 editors-role-cutout-radius-callout = Edge radius { $radius }
 editors-role-cutout-radius-sharp = Edge radius sharp
+# Pocket fields: how deep the pocket goes and the face it is cut from.
+editors-role-cutout-depth = Depth
+editors-role-cutout-side = Cut from
+editors-role-cutout-side-top = Top
+editors-role-cutout-side-bottom = Bottom
+# A refused pocket depth: it would cut through the board.
+editors-role-cutout-depth-too-deep = Must be less than the board thickness
 editors-role-pattern-title = Pattern
 editors-role-pattern-instances = { $count ->
     [one] { $count } instance

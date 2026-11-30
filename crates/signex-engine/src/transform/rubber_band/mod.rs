@@ -86,7 +86,7 @@ mod guard_local;
 mod intent;
 mod wire_contacts;
 
-pub use intent::pin_dots_to_keep;
+pub use intent::{pin_dots_to_keep, plain_pin_dots_left_out};
 pub use wire_contacts::{
     WireContact, bailing_wires, carried_points, carry_points, follow_wire_grip, held_at,
     moved_wire_contacts, wire_axis, wire_contact_points,

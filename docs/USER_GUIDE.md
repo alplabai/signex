@@ -741,6 +741,11 @@ attached:
   nothing. The wire tool takes a Start and an End and places one straight
   wire between them. A typed position is used once; the object after it
   starts from the cursor again. Every placement tool has this form.
+- With a sheet undocked into its own window, a paused tool belongs to the
+  window you pressed `Tab` in, whatever the tool. Only that window's `Esc`
+  resumes it; clicks and double-clicks on other sheets are ignored, and their
+  Properties show the form read-only. `Tab` in a detached Properties acts on
+  that window. Picking another tool in any window ends the pause.
 - Click to place it. One click is one **Undo** step. The part stays on the
   cursor, and each further click places another copy with the next free
   designator (R1, R2, R3...). A designator typed in the `Tab` form is used for
@@ -970,7 +975,8 @@ exporting are unchanged, and hiding is not an undo step. Details:
 [SCHEMATIC_UNIONS.md](SCHEMATIC_UNIONS.md).
 
 **Paste array** (from the command palette, `Ctrl+Shift+P`) places many copies
-of what you copied in a row or grid. Set **Copies** (up to 1000) and the X and
+of what you copied in a row or grid. Set **Copies**, the new copies placed
+beside the original (1 to 999, so Copies 3 gives four in all), and the X and
 Y **Spacing**, typed in the display unit; copy *k* sits *k* spacings from the
 copied original. Under **Numbering**, **Count up label numbers** moves the
 numbers in labels by the **Text increment step** per copy, and **Designators**
@@ -1569,7 +1575,11 @@ project's **Project** tab (project tree, **Project Options**) and choose
 date, company, drawn by, checked by, approved by, author, engineer,
 organization and address 1 to 4) applies to every sheet, and
 the **Variables** group holds your own name/value pairs (the project
-variables). A name is letters, digits and `_`, not starting with a digit. Add
+variables). A name is letters, digits and `_`, not starting with a digit, and
+is not `pi`: expressions read that as the constant π, so a new variable named
+`pi` is refused with a line in **Messages** (this holds for sheet variables
+too). A file that already has one keeps its value, and **Messages** says so
+each time the file opens; rename it to use its value. Add
 one with the Name field and **Add** at the end of the list, remove one with ×
 on its row, and rename one by typing over its name and pressing Enter. A value
 that is an `=` expression shows what it evaluates to, or why it does not, under

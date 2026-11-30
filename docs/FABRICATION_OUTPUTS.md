@@ -100,6 +100,7 @@ Generate's goes to Messages. The operands and the answer:
 | `<name>-soldermask-<top\|bottom>.gbr` | mask openings (negative polarity) |
 | `<name>-paste-<top\|bottom>.gbr` | paste apertures |
 | `<name>-profile.gbr` | board outline and through cutouts |
+| `<name>-depthrout-<top\|bottom>.gbr` | pockets cut from that side to a depth, when there are any (#2595) |
 | `<name>-vscore.gbr` | V-score lines, when there are any (#2410) |
 | `<name>-pth.drl`, `<name>-npth.drl` | plated and non-plated holes and slots through the whole stack |
 | `<name>-blind-l<i>-l<j>.drl`, `<name>-buried-l<i>-l<j>.drl` | plated holes of a blind or buried via span, one file per span |
@@ -209,6 +210,42 @@ as one board (every copy, the frame as the profile, the routed edges, the
 fiducials, the tooling and bite holes in the non-plated drill file, and the
 panel's V-scores). Unticked, the board alone is written. A panel that does
 not lay out on the board's outline is refused with the reason.
+
+## Pockets (#2595)
+
+A board sketch cutout that is not through the board is a pocket: it is
+cut from one side (Top unless set to Bottom) to a depth in mm. A pocket is
+not on the profile. Each side with pockets has its own image,
+`<name>-depthrout-<top|bottom>.gbr` (`.FileFunction` `Depthrout,Top` or
+`Depthrout,Bot`), one filled region per pocket with the user object
+attribute `PocketDepth` holding the depth in mm (X2 has no standard one).
+IPC-2581 declares a `ROUT` layer per side (`DepthRout_Top`,
+`DepthRout_Bottom`) whose contours carry a `NonstandardAttribute`
+`POCKET_DEPTH`; ODB++ adds a `ROUT` matrix layer per side
+(`depth_rout_top`, `depth_rout_bot`) that starts and ends on that side's
+outer copper, its surfaces carrying the `pocket_depth` attribute, which
+the job declares in `misc/userattr` (a `FLOAT` on `FEATURE`, from 0 to
+the board thickness) whenever it has pockets.
+
+A pocket is written only with a depth above zero and less than the board
+thickness (`PcbCutout::pocket_cut_depth`; a board with no thickness is
+checked at the default 1.6 mm). A pocket with no depth, or a depth at or
+past the thickness (a parameter-driven depth, or a board made thinner
+after), is left off the depth-routing image, and the result names it by
+its cutout id with the reason (`FabNote::PocketSkipped`). The 3D view and
+the STEP model make the same check and do not cut it either. They also
+leave out a pocket that crosses the board outline (an edge rebate) or
+meets a cutout or pocket before it (a top and a bottom pocket over the
+same area), and count it with the pockets left out, never with the holes
+(#3301). Footprint pockets do not reach a board yet: a footprint with
+cutouts is refused on placement, a pocket whose depth failed to bake
+included, since its sketch still marks it a pocket (#3301).
+
+An Export Job's Gerber layer list names the images it writes. A list
+saved before the `depthrout-top` / `depthrout-bottom` ids existed names
+neither, and the list does not record when it was saved, so a pocket
+image the list leaves out is not added back: the result says so instead,
+per side that has pockets (`FabNote::PocketImageNotListed`, #3301).
 
 ## Drill
 

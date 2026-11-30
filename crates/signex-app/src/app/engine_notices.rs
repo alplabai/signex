@@ -2,7 +2,7 @@
 //! the catalog for the Messages panel (ADR-0006: the core says what
 //! happened, the view words it).
 
-use signex_engine::{EngineNotice, RefusedPinDot};
+use signex_engine::{BarePin, EngineNotice, RefusedPinDot};
 use signex_i18n::{Arg, I18n, MessageId, ids};
 
 /// How many names a line lists before "and N more".
@@ -31,7 +31,20 @@ pub(crate) fn notice_line(i18n: &I18n, notice: &EngineNotice) -> String {
             ids::PANELS_MESSAGES_HELD_PINS_ONE,
             ids::PANELS_MESSAGES_HELD_PINS_MANY,
         ),
+        EngineNotice::MoveRefused { pin, net } => i18n.message_plain(
+            ids::PANELS_MESSAGES_MOVE_REFUSED,
+            &[
+                ("pin", Arg::from(pin.as_str())),
+                (
+                    "net",
+                    Arg::from(net.clone().unwrap_or_else(|| {
+                        i18n.message_plain(ids::PANELS_MESSAGES_UNNAMED_NET, &[])
+                    })),
+                ),
+            ],
+        ),
         EngineNotice::PinDotRefused { pins } => refused_line(i18n, pins),
+        EngineNotice::PinsLeftBare { pins } => left_bare_line(i18n, pins),
         EngineNotice::PinsNotKept { pins } => pins_not_kept_line(i18n, pins),
     }
 }
@@ -134,6 +147,35 @@ fn refused_line(i18n: &I18n, pins: &[RefusedPinDot]) -> String {
     )
 }
 
+/// The line for pins "keep wires" left unconnected instead of on another
+/// net (#2680, #3198).
+fn left_bare_line(i18n: &I18n, pins: &[BarePin]) -> String {
+    let net = |name: &Option<String>| {
+        name.clone()
+            .unwrap_or_else(|| i18n.message_plain(ids::PANELS_MESSAGES_UNNAMED_NET, &[]))
+    };
+    let args = |b: &BarePin| {
+        [
+            ("pin", Arg::from(b.pin.as_str())),
+            ("other", Arg::from(net(&b.other_net))),
+            ("net", Arg::from(net(&b.was_on))),
+        ]
+    };
+    if let [only] = pins {
+        return i18n.message_plain(ids::PANELS_MESSAGES_PIN_LEFT_BARE_ONE, &args(only));
+    }
+    let entries: Vec<String> = (pins.iter())
+        .map(|b| i18n.message_plain(ids::PANELS_MESSAGES_PIN_LEFT_BARE_ENTRY, &args(b)))
+        .collect();
+    i18n.message_plain(
+        ids::PANELS_MESSAGES_PIN_LEFT_BARE_MANY,
+        &[
+            ("count", Arg::from(pins.len())),
+            ("names", Arg::from(shown(i18n, &entries))),
+        ],
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -178,6 +220,34 @@ mod tests {
             notice_line(en(), &refused),
             "could not join TP1 pin 1 to the wires it ends on: they carry two nets, \
              A and an unnamed net"
+        );
+        let bare = |pin: &str| BarePin {
+            pin: pin.to_string(),
+            other_net: Some("GND".to_string()),
+            was_on: Some("+5V".to_string()),
+        };
+        let one = EngineNotice::PinsLeftBare {
+            pins: vec![bare("C1 pin 1")],
+        };
+        assert_eq!(
+            notice_line(en(), &one),
+            "left C1 pin 1 unconnected instead of joining GND; it was on +5V"
+        );
+        let two = EngineNotice::PinsLeftBare {
+            pins: vec![bare("C1 pin 1"), bare("C2 pin 1")],
+        };
+        assert_eq!(
+            notice_line(en(), &two),
+            "left 2 pins unconnected instead of joining other nets: \
+             C1 pin 1 (GND, was +5V), C2 pin 1 (GND, was +5V)"
+        );
+        let refused = EngineNotice::MoveRefused {
+            pin: "J1 pin 1".to_string(),
+            net: Some("GND".to_string()),
+        };
+        assert_eq!(
+            notice_line(en(), &refused),
+            "J1 pin 1 would join GND; move refused"
         );
     }
 }

@@ -23,6 +23,8 @@ Two commands, both with capability `edit` in `signex-cli`:
                                                 "document": "power.snxsch"}}]}}
 ```
 
+On the agent socket both are edits for the person's permission mode, which may ask them first (#2274, [AGENT_SOCKET.md](AGENT_SOCKET.md), "Permission modes").
+
 ## apply_edits
 
 - `edits` is a list of existing catalog commands with their operands, the same
@@ -52,11 +54,26 @@ Two commands, both with capability `edit` in `signex-cli`:
   `create_rooms_from_sheets`, `arrange_in_room`, `auto_place`, #2457,
   #2941): each is one step on the named board. A command
   that takes a file path (`place_design_block`, `import_graphics`, #1667)
-  is refused: an edit list does not read a file it names. The drawing order
-  (`bring_drawings_forward`, `bring_drawings_to_front`,
-  `send_drawings_backward`, `send_drawings_to_back`) and `delete_selection`
-  run by uuid as their own command (#2326 slice 6.P2b) but a list does not
-  carry them yet: whether it may is #2877. A test pins the set.
+  is refused: an edit list does not read a file it names. The schematic
+  swaps (`swap_schematic_pins`, `swap_schematic_gates`, #1261) run as their
+  own command; a list does not carry them yet. A test pins the set.
+- **Drawing order and Delete in a list (#2877).** A list carries the drawing
+  order (`bring_drawings_forward`, `bring_drawings_to_front`,
+  `send_drawings_backward`, `send_drawings_to_back`) and `delete_selection`.
+  A step names its items by uuid in its `ids` operand, as the command run on
+  its own does (#2326 slice 6.P2b); a list step never reads the person's
+  selection. Each step runs in list order inside the list's one undo group,
+  so it sees what the steps before it did: a reorder after another reorder
+  acts on the order that one left, and a step naming an item an earlier
+  step deleted is refused. A uuid that names nothing on the sheet refuses
+  the whole list with the step's position (`edit N (`<id>`)`), and nothing
+  is applied. The ids must name items that exist when the list is sent: a
+  step cannot name an item an earlier step of the same list creates, whose
+  uuid the agent learns only from the answer, so such a change runs in two
+  calls (current behaviour; whether a list may name an item it creates is
+  still open on #2877). `delete_selection` whose `document` names a board,
+  loaded or only referenced by the project, is refused in a list with the board edit's reason (it edits a board, which no sheet's
+  undo step covers); on its own it deletes board items as one board step.
 - An edit acts on the call's `document`, or on the sheet its own `document`
   names (an id or a path). Where a command takes a `document` operand
   (`color_net`, the placements), the call's is filled in when the edit names

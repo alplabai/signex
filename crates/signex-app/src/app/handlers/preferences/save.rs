@@ -88,6 +88,8 @@ impl Signex {
         // and hand new libraries the same values so none of them reads
         // `prefs.json` while those writes are in flight.
         writes.extend(self.committed_pref_writes());
+        // #2274: the agent permission mode of the project the page showed.
+        writes.extend(self.commit_agent_mode_draft());
         // #2977: Notebook ▸ Python cells, written when it changed.
         writes.push(self.commit_notebook_cells_prefs());
         self.library.new_library_defaults = crate::library::NewLibraryDefaults {

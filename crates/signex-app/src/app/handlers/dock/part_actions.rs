@@ -117,6 +117,26 @@ impl Signex {
         self.show_panel(PanelKind::NetInspector)
     }
 
+    /// Esc closes the part's open ⋯ menu in Properties, and nothing behind
+    /// it (#2640). A menu a detached Properties window shows is that
+    /// window's Esc, not the main window's (#3251).
+    pub(crate) fn part_menu_escape(&self) -> Option<Message> {
+        let is_detached = self.part_menu_site().is_some_and(|site| {
+            matches!(
+                self.ui_state.windows.get(&site.window),
+                Some(crate::app::state::WindowKind::DetachedPanel(_))
+            )
+        });
+        let shows = self.document_view.panel_ctx.part_panel.menu_for.is_some()
+            && self.document_view.dock.is_frontmost(PanelKind::Properties)
+            && !is_detached;
+        shows.then(|| {
+            Message::Dock(crate::dock::DockMessage::Panel(
+                crate::panels::PanelMsg::Part(PartPanelMsg::MenuDismissed),
+            ))
+        })
+    }
+
     /// Fold the part sections while a pin of the selected part is focused,
     /// and give the user's state back when the focus ends.
     pub(crate) fn sync_pin_focus_sections(&mut self, is_pin_focused: bool) {

@@ -23,9 +23,10 @@ use super::layers::{CopperStack, FabLayer};
 use super::marks::Mark;
 use super::notes::Tally;
 use super::parts::Parts;
+use super::pockets::pocket_faces;
 use super::roles::board_stack;
 use eda::{CopperFeatures, Eda};
-use features::{Features, round_symbol};
+use features::{Features, pocket_depth_userattr, round_symbol};
 use matrix::{MatrixPlan, Source, write_matrix};
 use text::{entity_name, um};
 
@@ -74,6 +75,7 @@ pub(crate) fn write_odb(
                 .iter()
                 .any(|p| p.package.is_some() && Side::of_layer(&p.footprint.layer) == side)
         }),
+        depth_rout: pocket_faces(&images),
         v_score: images.contains_key(&FabLayer::VScore),
         drills: &drills,
     };
@@ -88,12 +90,22 @@ pub(crate) fn write_odb(
             profile(board, frame, &mut tally.skipped),
         ),
     ];
+    // The pockets' depth is a user attribute, declared once (#2595).
+    if !plan.depth_rout.is_empty() {
+        files.push((
+            "misc/userattr".into(),
+            pocket_depth_userattr(board.effective_thickness_mm()),
+        ));
+    }
     let mut copper_features = Vec::new();
     for layer in &layers {
         let dir = format!("{step}/layers/{}", layer.name);
         let marks: &[Mark] = match layer.source {
             Source::Board(board_layer) => board_marks(&images, &documents, board_layer),
             Source::VScore => images.get(&FabLayer::VScore).map_or(&[][..], Vec::as_slice),
+            Source::DepthRout(face) => images
+                .get(&FabLayer::DepthRout(face))
+                .map_or(&[][..], Vec::as_slice),
             Source::Dielectric => &[],
             Source::Drill(file) => {
                 files.push((format!("{dir}/features"), drill_features(file, &holes)));

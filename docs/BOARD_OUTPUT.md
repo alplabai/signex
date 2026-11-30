@@ -211,8 +211,12 @@ board as it is in memory and changes nothing.
   the 3D view frames it) extruded from z = 0 to the board thickness, which
   the board engine keeps equal to the layer stack's total. The cutouts,
   mounting holes, pad drills and via drills inside the outline are cut
-  through; a hole that meets one cut before it is left out, as in the 3D
-  view, and the export warns how many. The body is built on the MCAD kernel
+  through; a pocket (a cutout not through the board, #2595) is cut blind
+  from its side to its depth, leaving a floor face named `Pocket <n>
+  floor`, and a drill in its floor is cut through the floor. A pocket with
+  no depth, or with a depth not less than the board thickness, is not cut
+  and the export warns how many. A hole that meets one cut
+  before it is left out, as in the 3D view, and the export warns how many. The body is built on the MCAD kernel
   (`signex_mcad::board_body`) and written exactly: flat faces on a `PLANE`,
   hole walls on a `CYLINDRICAL_SURFACE`, straight edges on a `LINE`, hole
   rims on a `CIRCLE`. Each face is named after its persistent name (`Top`,

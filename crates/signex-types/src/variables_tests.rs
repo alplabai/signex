@@ -117,3 +117,52 @@ fn variable_names_are_identifiers() {
     assert!(!is_variable_name("a b"));
     assert!(!is_variable_name("R1.Value"));
 }
+
+/// #2684: with both `MPN` and `Mpn` on a part, `= mpn` reads the same field
+/// on every run, whatever order a fresh map holds them in, and the one the
+/// BOM reads (`part_field_text`).
+#[test]
+fn a_case_insensitive_lookup_reads_the_same_field_every_run() {
+    let mut symbol = crate::schematic::Symbol::default();
+    let mut answers = std::collections::BTreeSet::new();
+    for _ in 0..100 {
+        let mut fields: HashMap<String, String> = HashMap::new();
+        fields.insert("Mpn".to_string(), "20".to_string());
+        fields.insert("MPN".to_string(), "10".to_string());
+        let shown = display_text("= mpn", &TextTable(&fields)).expect("evaluates");
+        answers.insert(shown);
+        symbol.fields = fields;
+    }
+    assert_eq!(answers.len(), 1, "{answers:?}");
+    let bom = crate::part_fields::part_field_text(&symbol, "mpn").expect("a field");
+    assert_eq!(answers.first().map(String::as_str), Some(bom));
+}
+
+/// #2684: a sheet or project variable named `pi` is never read by an
+/// expression, which reads the constant, so it is reported, literal or not,
+/// as a sketch parameter of that name is refused.
+#[test]
+fn a_variable_named_pi_is_reported_as_reserved() {
+    let project = table(&[("pi", "3"), ("TAU", "= 2 * pi")]);
+    let issues = project_variable_issues(&project);
+    assert_eq!(issues.len(), 1, "{issues:?}");
+    assert_eq!(issues[0].name, "pi");
+    assert_eq!(issues[0].error, ExprError::ReservedName("pi".to_string()));
+
+    let sheet = table(&[("pi", "= 3")]);
+    let issues = sheet_variable_issues(&sheet, &BTreeMap::new());
+    assert_eq!(issues.len(), 1, "{issues:?}");
+    assert_eq!(issues[0].scope, VariableScope::Sheet);
+    assert_eq!(issues[0].error, ExprError::ReservedName("pi".to_string()));
+    assert_eq!(reserved_variable_names(&project), ["pi"]);
+    let near = table(&[("PI", "3"), ("pin", "1")]);
+    assert!(
+        reserved_variable_names(&near).is_empty(),
+        "only `pi` itself"
+    );
+    // The constant wins in an expression: TAU reads 2π, not 2 × 3.
+    assert_eq!(
+        variable_text(&TextTable(&project), "TAU"),
+        Some(Ok("6.28319".to_string()))
+    );
+}

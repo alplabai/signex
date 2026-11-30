@@ -337,6 +337,12 @@ pub struct KeepoutSummary {
 pub struct CutoutSummary {
     pub edge_radius_expr: Option<String>,
     pub through: bool,
+    /// #2595 — the pocket depth as written, and the face it is cut from.
+    pub depth_expr: Option<String>,
+    pub side: signex_sketch::attr::PocketSide,
+    /// The thickness of the board whose sketch this is; `None` in a
+    /// footprint.
+    pub board_thickness_mm: Option<f64>,
 }
 
 /// Most pattern instances the Properties drawing draws one by one.

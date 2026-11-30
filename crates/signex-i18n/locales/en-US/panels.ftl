@@ -1172,6 +1172,17 @@ panels-messages-pin-dot-refused-one = could not join { $pin } to the wires it en
 panels-messages-pin-dot-refused-many = could not join { $count } pins to wires of two nets they end on: { $names }
 # One entry of that list: a pin and the two nets.
 panels-messages-pin-dot-refused-entry = { $pin } ({ $through }, { $other })
+# "Keep wires" left a pin as a plain move where it would have joined another
+# net, and left it on no net instead. $other is the net it would have
+# joined, $net the net the pin was on before the move.
+panels-messages-pin-left-bare-one = left { $pin } unconnected instead of joining { $other }; it was on { $net }
+# The same for several pins; each entry of $names is "C1 pin 1 (GND, was +5V)".
+panels-messages-pin-left-bare-many = left { $count } pins unconnected instead of joining other nets: { $names }
+# One entry of that list: a pin, the net it would have joined and its old net.
+panels-messages-pin-left-bare-entry = { $pin } ({ $other }, was { $net })
+# A "keep wires" move was refused and changed nothing: left as a plain move,
+# $pin would join $net through the end of one of its wires.
+panels-messages-move-refused = { $pin } would join { $net }; move refused
 # "Keep wires" left a connected pin as a plain move: keeping it connected
 # would cross another net.
 panels-messages-pins-not-kept-one = could not keep { $name } connected without crossing another net

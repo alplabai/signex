@@ -5,9 +5,9 @@ use signex_types::format::parse_pcb_layer;
 use signex_types::pcb::PcbBoard;
 use signex_types::pcb_layer::{BoardSide, CopperLayer, PcbLayer, TechnicalLayer};
 
-/// One Gerber image: a copper layer, a side's legend, mask or paste, or
-/// the board profile, or the V-score lines. Ordered the way the files are
-/// written.
+/// One Gerber image: a copper layer, a side's legend, mask or paste, the
+/// board profile, a side's pockets, or the V-score lines. Ordered the way
+/// the files are written.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum FabLayer {
     Copper(CopperLayer),
@@ -15,6 +15,8 @@ pub(crate) enum FabLayer {
     Mask(Face),
     Paste(Face),
     Profile,
+    /// The pockets cut from one side to a depth (#2595).
+    DepthRout(Face),
     /// The V-score lines (#2410): the board sketch's and a panel's.
     VScore,
 }
@@ -51,6 +53,27 @@ impl Face {
     }
 }
 
+/// Every image a board can have but the inner copper layers, which depend
+/// on the stack: the outer copper, each side's legend, mask, paste and
+/// pockets, the profile and the V-score lines. `listed_layers_cover_every_kind`
+/// fails to build until a new kind of image is added here.
+pub(crate) fn listed_layers() -> Vec<FabLayer> {
+    let mut layers = vec![
+        FabLayer::Copper(CopperLayer::Top),
+        FabLayer::Copper(CopperLayer::Bottom),
+    ];
+    for face in [Face::Top, Face::Bottom] {
+        layers.extend([
+            FabLayer::Legend(face),
+            FabLayer::Mask(face),
+            FabLayer::Paste(face),
+            FabLayer::DepthRout(face),
+        ]);
+    }
+    layers.extend([FabLayer::Profile, FabLayer::VScore]);
+    layers
+}
+
 impl FabLayer {
     /// The image a board layer goes to; `None` for a layer that is not part
     /// of the fabrication data (assembly, courtyard, documentation, ...).
@@ -76,6 +99,12 @@ impl FabLayer {
 
     pub(crate) fn is_copper(self) -> bool {
         matches!(self, FabLayer::Copper(_))
+    }
+
+    /// Whether the image's marks carry object attributes: copper (net and
+    /// pin) and the depth-routing images (a pocket's depth, #2595).
+    pub(crate) fn has_object_attributes(self) -> bool {
+        matches!(self, FabLayer::Copper(_) | FabLayer::DepthRout(_))
     }
 }
 
@@ -133,6 +162,7 @@ pub(crate) fn file_function(layer: FabLayer, stack: &CopperStack) -> String {
         FabLayer::Mask(face) => format!("Soldermask,{}", face.word()),
         FabLayer::Paste(face) => format!("Paste,{}", face.word()),
         FabLayer::Profile => "Profile,NP".to_string(),
+        FabLayer::DepthRout(face) => format!("Depthrout,{}", face.word()),
         FabLayer::VScore => "Vcut".to_string(),
     }
 }
@@ -145,7 +175,6 @@ pub(crate) fn file_polarity(layer: FabLayer) -> &'static str {
     }
 }
 
-/// The file-name suffix of an image, before `.gbr`.
 /// The id an Export Job's Gerber layer list names the image by (#1299):
 /// the file suffix without the copper layer's number, so an id keeps its
 /// layer when the stack changes (`copper-top`, `copper-inner2`,
@@ -159,10 +188,12 @@ pub(crate) fn layer_id(layer: FabLayer) -> String {
         FabLayer::Mask(face) => format!("soldermask-{}", face.file_word()),
         FabLayer::Paste(face) => format!("paste-{}", face.file_word()),
         FabLayer::Profile => "profile".to_string(),
+        FabLayer::DepthRout(face) => format!("depthrout-{}", face.file_word()),
         FabLayer::VScore => "vscore".to_string(),
     }
 }
 
+/// The file-name suffix of an image, before `.gbr`.
 pub(crate) fn file_suffix(layer: FabLayer, stack: &CopperStack) -> String {
     match layer {
         FabLayer::Copper(copper) => {
@@ -178,6 +209,7 @@ pub(crate) fn file_suffix(layer: FabLayer, stack: &CopperStack) -> String {
         FabLayer::Mask(face) => format!("soldermask-{}", face.file_word()),
         FabLayer::Paste(face) => format!("paste-{}", face.file_word()),
         FabLayer::Profile => "profile".to_string(),
+        FabLayer::DepthRout(face) => format!("depthrout-{}", face.file_word()),
         FabLayer::VScore => "vscore".to_string(),
     }
 }
@@ -220,5 +252,49 @@ mod tests {
         assert_eq!(FabLayer::of(PcbLayer::Technical(T::CourtyardTop)), None);
         assert_eq!(FabLayer::of_token("EdgeCuts"), Some(FabLayer::Profile));
         assert_eq!(FabLayer::of_token("NoSuchLayer"), None);
+    }
+
+    /// Every kind of image is in [`listed_layers`], each side of a sided kind
+    /// included: the match has no wildcard, so a new kind does not build
+    /// until it is listed (#2595, #1299).
+    #[test]
+    fn listed_layers_cover_every_kind() {
+        let listed = listed_layers();
+        let kinds = [
+            FabLayer::Copper(CopperLayer::Top),
+            FabLayer::Legend(Face::Top),
+            FabLayer::Mask(Face::Top),
+            FabLayer::Paste(Face::Top),
+            FabLayer::Profile,
+            FabLayer::DepthRout(Face::Top),
+            FabLayer::VScore,
+        ];
+        for kind in kinds {
+            let wanted: Vec<FabLayer> = match kind {
+                FabLayer::Copper(_) => vec![
+                    FabLayer::Copper(CopperLayer::Top),
+                    FabLayer::Copper(CopperLayer::Bottom),
+                ],
+                FabLayer::Legend(_) => {
+                    vec![FabLayer::Legend(Face::Top), FabLayer::Legend(Face::Bottom)]
+                }
+                FabLayer::Mask(_) => vec![FabLayer::Mask(Face::Top), FabLayer::Mask(Face::Bottom)],
+                FabLayer::Paste(_) => {
+                    vec![FabLayer::Paste(Face::Top), FabLayer::Paste(Face::Bottom)]
+                }
+                FabLayer::DepthRout(_) => vec![
+                    FabLayer::DepthRout(Face::Top),
+                    FabLayer::DepthRout(Face::Bottom),
+                ],
+                FabLayer::Profile | FabLayer::VScore => vec![kind],
+            };
+            for layer in wanted {
+                assert!(listed.contains(&layer), "{layer:?} is not listed");
+            }
+        }
+        assert_eq!(
+            layer_id(FabLayer::DepthRout(Face::Bottom)),
+            "depthrout-bottom"
+        );
     }
 }

@@ -131,6 +131,8 @@ impl Signex {
             window_controls_restart_note: self.window_controls_needs_restart(),
             draft_autosave_enabled: ui.preferences_draft_autosave_enabled,
             draft_agent_connections_enabled: ui.preferences_draft_agent_connections_enabled,
+            agent_mode: ui.preferences_pages.agent_mode.as_ref(),
+            agent_peers: &self.agent.permission.peers,
             i18n: &ui.i18n,
             draft_language: &ui.preferences_pages.draft_language,
             // The preview is built when the dialog opens; until then the

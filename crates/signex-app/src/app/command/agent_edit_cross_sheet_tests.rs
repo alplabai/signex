@@ -496,3 +496,43 @@ fn a_revert_naming_every_sheet_takes_the_group_back_on_both() {
     assert_eq!(done["sheets"].as_array().map(Vec::len), Some(2), "{done}");
     assert_eq!((junctions(&app, &top), junctions(&app, &kid)), (0, 0));
 }
+
+/// #2877: a list that deletes an item on each sheet by its uuid is one
+/// group on both, as any list across sheets; one revert naming both takes
+/// it back on both.
+#[test]
+fn a_delete_on_each_sheet_in_one_list_is_one_group_on_both() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = two_sheets(&dir);
+    let (top, kid) = (top(&dir), kid(&dir));
+    answered(apply_both(&mut app, &dir, junction_on_both(&dir)));
+    let junction = |app: &Signex, path: &Path| {
+        let sheet = app.document_state.engines[path].document();
+        sheet.junctions[0].uuid.to_string()
+    };
+    let (on_top, on_kid) = (junction(&app, &top), junction(&app, &kid));
+    let before = [state(&app, &top), state(&app, &kid)];
+    let answer = answered(apply_both(
+        &mut app,
+        &dir,
+        json!([
+            {"id": "delete_selection", "args": {"ids": [on_top]}},
+            {"id": "delete_selection", "args": {"ids": [on_kid], "document": quoted(&kid)}},
+        ]),
+    ));
+    let group = answer["group"].as_u64().expect("a group");
+    let listed = answer["sheets"].as_array().map(Vec::len);
+    assert_eq!(listed, Some(2), "{answer}");
+    for (path, was) in [&top, &kid].into_iter().zip(&before) {
+        let engine = &app.document_state.engines[path];
+        assert_eq!(engine.next_undo_group().map(|g| g.get()), Some(group));
+        assert_eq!(engine.undo_position(), was.1 + 1, "one step each");
+        assert_eq!(junctions(&app, path), 0);
+    }
+    let record = &app.document_state.undo_groups[&signex_engine::UndoGroupId::new(group)];
+    assert_eq!(record.live.len(), 2);
+
+    let done = answered(revert_all(&mut app, &[&top, &kid], group));
+    assert_eq!(done["reverted"], true, "{done}");
+    assert_eq!((junctions(&app, &top), junctions(&app, &kid)), (1, 1));
+}

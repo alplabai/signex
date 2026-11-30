@@ -91,6 +91,8 @@ define_ids! {
     OUTPUT_JOB_FORM_GERBER_LAYER_PASTE_TOP = "output-job-form-gerber-layer-paste-top";
     OUTPUT_JOB_FORM_GERBER_LAYER_PASTE_BOTTOM = "output-job-form-gerber-layer-paste-bottom";
     OUTPUT_JOB_FORM_GERBER_LAYER_PROFILE = "output-job-form-gerber-layer-profile";
+    OUTPUT_JOB_FORM_GERBER_LAYER_DEPTHROUT_TOP = "output-job-form-gerber-layer-depthrout-top";
+    OUTPUT_JOB_FORM_GERBER_LAYER_DEPTHROUT_BOTTOM = "output-job-form-gerber-layer-depthrout-bottom";
     OUTPUT_JOB_FORM_GERBER_LAYER_VSCORE = "output-job-form-gerber-layer-vscore";
     OUTPUT_JOB_FORM_GERBER_LAYERS_NOTE = "output-job-form-gerber-layers-note";
     OUTPUT_JOB_FORM_GERBER_APERTURES = "output-job-form-gerber-apertures";

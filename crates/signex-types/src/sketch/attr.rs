@@ -659,10 +659,83 @@ pub struct BoardCutoutAttr {
     pub edge_radius_expr: Option<String>,
     #[serde(default = "default_through")]
     pub through: bool,
+    /// Pocket depth (#2595): how far the cut goes in from [`Self::side`],
+    /// in mm once evaluated. Read only while `through` is false; `None`
+    /// is a pocket with no depth given yet.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub depth_expr: Option<String>,
+    /// The side a pocket is cut from (#2595). Written only when Bottom.
+    #[serde(default, skip_serializing_if = "PocketSide::is_top")]
+    pub side: PocketSide,
+}
+
+impl Default for BoardCutoutAttr {
+    /// A sharp-cornered cutout through the board.
+    fn default() -> Self {
+        Self {
+            edge_radius_expr: None,
+            through: true,
+            depth_expr: None,
+            side: PocketSide::Top,
+        }
+    }
+}
+
+impl BoardCutoutAttr {
+    /// Whether the attribute holds pocket data an older build would drop:
+    /// a depth or a bottom side (#2595).
+    pub fn has_pocket_data(&self) -> bool {
+        self.depth_expr.is_some() || !self.side.is_top()
+    }
 }
 
 fn default_through() -> bool {
     true
+}
+
+/// The board side a depth-limited cutout (pocket) is cut from (#2595).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase")]
+pub enum PocketSide {
+    #[default]
+    Top,
+    Bottom,
+}
+
+impl PocketSide {
+    /// `skip_serializing_if` helper: the default side is not written.
+    pub fn is_top(&self) -> bool {
+        matches!(self, Self::Top)
+    }
+}
+
+/// Why a pocket depth cannot be used (#2595): the boundary check every
+/// writer of a depth runs.
+#[derive(Clone, Copy, Debug, PartialEq, thiserror::Error)]
+pub enum PocketDepthError {
+    #[error("the pocket depth is not a finite number")]
+    NotFinite,
+    #[error("the pocket depth must be greater than zero")]
+    NotPositive,
+    #[error("the pocket depth {depth} mm is not less than the board thickness {thickness} mm")]
+    NotLessThanThickness { depth: f64, thickness: f64 },
+}
+
+/// Check a pocket depth in mm: finite, above zero and, when the board
+/// thickness is known, below it.
+pub fn check_pocket_depth(depth: f64, thickness: Option<f64>) -> Result<f64, PocketDepthError> {
+    if !depth.is_finite() {
+        return Err(PocketDepthError::NotFinite);
+    }
+    if depth <= 0.0 {
+        return Err(PocketDepthError::NotPositive);
+    }
+    if let Some(thickness) = thickness.filter(|t| t.is_finite() && *t > 0.0)
+        && depth >= thickness
+    {
+        return Err(PocketDepthError::NotLessThanThickness { depth, thickness });
+    }
+    Ok(depth)
 }
 
 /// Circle entity attribute on a board sketch: this circle is a mounting

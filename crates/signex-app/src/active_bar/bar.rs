@@ -312,6 +312,48 @@ pub(super) fn bar_items(
     items
 }
 
+/// The command each group button is named by in its widget id
+/// (`docs/WIDGET_IDS.md`): the command of the group's default left click.
+/// A button's left click follows the group's last-used tool, so the id
+/// keys on the group, not on that click. Net Color, whose left click is
+/// the Select tool's, is named by its palette.
+pub(super) const GROUP_COMMANDS: [(ActiveBarMenu, &str); 13] = [
+    (ActiveBarMenu::Filter, "open_selection_filter"),
+    (ActiveBarMenu::Select, "move_object"),
+    (ActiveBarMenu::SelectMode, "tool_select"),
+    (ActiveBarMenu::Align, "align_to_grid"),
+    (ActiveBarMenu::Wiring, "draw_wire"),
+    (ActiveBarMenu::Power, "place_power_symbol"),
+    (ActiveBarMenu::Harness, "place_signal_harness"),
+    (ActiveBarMenu::SheetSymbol, "place_sheet_symbol"),
+    (ActiveBarMenu::Port, "place_port"),
+    (ActiveBarMenu::Directives, "place_no_erc"),
+    (ActiveBarMenu::TextTools, "place_text_string"),
+    (ActiveBarMenu::Shapes, "draw_line"),
+    (ActiveBarMenu::NetColor, "open_net_color_palette"),
+];
+
+/// The stable widget id of each slot of `items`, in order: a group button
+/// carries `active_bar.<its group's command>`; a separator and the corner
+/// pill carry none.
+pub(super) fn slot_ids(items: &[ActiveBarItem<ActiveBarMsg>]) -> Vec<Option<iced::widget::Id>> {
+    use crate::widget_ids::{ChromeSurface, command_widget_id};
+    items
+        .iter()
+        .map(|item| {
+            let ActiveBarItem::Button(button) = item else {
+                return None;
+            };
+            let Some(ActiveBarMsg::ToggleMenu(menu)) = button.on_right_press else {
+                return None;
+            };
+            let (_, command) = GROUP_COMMANDS.iter().find(|(group, _)| *group == menu)?;
+            let command = crate::keymap::AppCommandId::new(*command).ok()?;
+            Some(command_widget_id(ChromeSurface::ActiveBar, &command))
+        })
+        .collect()
+}
+
 /// The bar a test draws for `tool`: nothing selected, no net colour, no
 /// group used yet.
 #[cfg(test)]

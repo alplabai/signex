@@ -89,6 +89,13 @@ project-parameter-name-empty = Enter a parameter name.
 project-parameter-name-invalid = A parameter name is letters, digits and _, and does not start with a digit.
 project-parameter-name-title-block = { $name } is a title block field; choose another name.
 project-parameter-name-taken = The project already has a parameter named { $name }.
+# A name that is a constant in expressions, `pi` (#2684): under a name box
+# being renamed, and after "was not added" in Messages.
+project-parameter-name-reserved = { $name } is a constant in expressions, so no expression would read this parameter; choose another name.
+project-parameter-not-added-reserved = Parameter { $name } was not added: { $name } is a constant in expressions, so no expression would read it; choose another name.
+# Said once when a project that already has such a parameter opens (#2684);
+# $project is the project's name.
+project-parameter-reserved-on-open = { $project }: the parameter { $name } keeps its value, but expressions read the constant { $name } instead; rename the parameter to use its value.
 project-parameter-rename-references = Sheet text that uses { $name } as a special string, and sheet values named { $name }, keep the old name: they stop showing this value. Press Enter to rename anyway.
 # What a project variable's `=` expression evaluates to. $value is the
 # result, such as 1.65V.
@@ -575,7 +582,7 @@ variant-manager-value-tip = Value override in { $variant }
 # evaluate (mockup row 30); the reason is in the Error line under the row.
 project-parameter-unresolved = ?
 # The banner over the Project tab of a project written by a newer version
-# (#2904). $format is the format it was written in, such as "snxprj/1.2".
+# (#2904). $format is the format it was written in, such as "snxprj/1.5".
 project-read-only-banner = Read-only: this project was written by a newer { -brand-name } ({ $format }). Its changes cannot be saved in this build; edit it in that version.
 
 # Fonts section (#1178, mockup row 205): font files stored with the project.

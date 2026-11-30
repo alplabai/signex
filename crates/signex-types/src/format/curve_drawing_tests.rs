@@ -120,9 +120,9 @@ fn a_1_4_build_sees_a_newer_minor_and_refuses_the_curve_sheet() {
 
 /// What a 1.4 reader really does with a curve sheet (#3251), shown with this
 /// build's own reader on the same situation: a newer-minor token (1.9, which
-/// this build would open read-only) over a drawing `type` its closed drawing
-/// enum lacks. The parse fails with `unknown variant`; no read-only fallback
-/// catches an unknown drawing type.
+/// this build would open read-only; 1.6 and 1.7 are its own) over a drawing
+/// `type` its closed drawing enum lacks. The parse fails with `unknown
+/// variant`; no read-only fallback catches an unknown drawing type.
 #[test]
 fn an_unknown_drawing_type_fails_the_parse_even_under_a_newer_minor() {
     let text = save(&sheet_of(vec![curve(1, ellipse())]));

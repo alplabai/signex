@@ -657,6 +657,22 @@ preferences-general-intro = Settings that cover every editor: recovery copies of
 preferences-net-hover-help-summary = Resting the pointer on a wire, pin or label shows a card with the net's name, net class and pins.
 ## Rule Profiles page (mockup row 148): the action that asks before it deletes.
 preferences-profiles-delete-action = Delete…
+## System ▸ General page (#2274): what agents may do in the project in view,
+## and a mode for one connection while it lasts.
+preferences-agent-mode-label = Agent permission mode
+# $project is the project's name.
+preferences-agent-mode-help = What an agent may do in { $project } without asking you. Plan: it only reads and proposes. Manual: it asks before each edit and each write. Auto-edit: it edits, and asks before it writes to disk. Full auto: it edits and writes inside the project's folders. Kept in your preferences, not in the project. Manual unless you pick another mode.
+preferences-agent-mode-no-project = Open a project to choose what agents may do in it.
+preferences-agent-mode-plan = Plan
+preferences-agent-mode-manual = Manual
+preferences-agent-mode-auto-edit = Auto-edit
+preferences-agent-mode-full-auto = Full auto
+preferences-agent-peers-heading = Connected agents
+preferences-agent-peers-help = A mode for one connection until it closes; Project follows the mode above. An agent cannot change either.
+preferences-agent-peers-none = No agent is connected.
+preferences-agent-peer-project = Project
+# One connected agent's row; $client is its name or process.
+preferences-agent-peer = { $client }
 ## Notebook ▸ Python cells (mockup row 200, #2977): the runtime, the time limits, agents, and the run answers.
 preferences-group-notebook = Notebook
 preferences-group-notebook-heading = NOTEBOOK

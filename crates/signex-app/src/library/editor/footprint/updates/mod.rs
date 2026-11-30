@@ -535,7 +535,6 @@ fn route_primitive_edit(editor: &mut crate::app::FootprintDocument, msg: Footpri
         | FootprintEditorMsg::ContextMenuAction(..) => context_menu::apply(editor, msg),
         FootprintEditorMsg::ToggleActiveBarMenu(..)
         | FootprintEditorMsg::CloseActiveBarMenu
-        | FootprintEditorMsg::ActiveBarStub(..)
         | FootprintEditorMsg::ApplyFilterPreset(..)
         | FootprintEditorMsg::ToggleAllFilters
         | FootprintEditorMsg::CaptureFilterPreset
@@ -652,7 +651,6 @@ fn mutates_footprint_state(msg: &FootprintEditorMsg) -> bool {
         | ToolEscape
         | ToggleActiveBarMenu(_)
         | CloseActiveBarMenu
-        | ActiveBarStub(_)
         | ActiveBarToggleSnap(_)
         | ActiveBarSetSnappingMode(_)
         | ActiveBarSetSnapSubTab(_)

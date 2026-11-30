@@ -513,7 +513,7 @@ Ids and where each file kind stores one: [DOCUMENT_IDS.md](DOCUMENT_IDS.md).
 | `send_to_back_of` | Send to back of | modify | — | — |
 | `set_image` | Set one field of a placed image | edit | — | — |
 | `set_net_tie` | Mark a placed part as a net tie | edit | — | — |
-| `set_object_position` | Set the position of a placed object | edit | — | — |
+| `set_object_position` | Set the position of a placed object (a wire's or bus's start) | edit | — | — |
 | `set_object_rotation` | Set the rotation of a placed part or label | edit | — | — |
 | `set_object_text` | Set a part's designator or value, a label's name or a text note's text | edit | — | — |
 | `set_selection_filters` | Set the schematic selection filter | select | — | — |

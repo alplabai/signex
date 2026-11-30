@@ -104,7 +104,7 @@ pub(crate) fn needs_operands_reason(command: &AppCommandId) -> Option<&'static s
         ),
         "set_object_position" => Some(
             "`set_object_position` needs the operands `id` and `at` — \
-             use the Position row in Properties",
+             use the Position row in Properties (a wire's or bus's Start row)",
         ),
         "set_object_rotation" => Some(
             "`set_object_rotation` needs the operands `id` and `rotation` — \

@@ -146,6 +146,9 @@ pub(crate) struct Attributes {
     /// The pad a flash is, for the exports that tie copper to its pin; no
     /// Gerber attribute carries it.
     pub pad: Option<PadKey>,
+    /// A pocket's depth in nm (#2595), on the depth-routing images: the
+    /// Gerber user attribute `PocketDepth`, in mm.
+    pub depth: Option<i64>,
 }
 
 impl Attributes {
@@ -157,7 +160,7 @@ impl Attributes {
     }
 
     pub(crate) fn is_empty(&self) -> bool {
-        self.net.is_none() && self.pin.is_none()
+        self.net.is_none() && self.pin.is_none() && self.depth.is_none()
     }
 }
 

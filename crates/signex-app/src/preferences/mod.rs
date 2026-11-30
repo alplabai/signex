@@ -279,6 +279,16 @@ pub enum PrefMsg {
     /// Toggle "Allow agent connections" (#1924). Persisted on Save; turning it
     /// off closes the listener and drops its connections.
     DraftAgentConnectionsEnabled(bool),
+    /// Pick the agent permission mode of the project in view (#2274).
+    /// Persisted on Save.
+    DraftAgentPermissionMode(crate::keymap::permission::AgentPermissionMode),
+    /// Give one connected agent a mode of its own for this session, or
+    /// (`None`) put it back on the project's. Applies at once, as the
+    /// connection is live; nothing is saved.
+    AgentConnectionModeChosen(
+        crate::app::agent::AgentPeer,
+        Option<crate::keymap::permission::AgentPermissionMode>,
+    ),
     /// Update the default symbol-editor grid size. Persisted on Save.
     DraftSymbolGridSize(f32),
     /// Text typed into the Fast grid 1 (`0`) or Fast grid 2 (`1`) field,
@@ -459,6 +469,13 @@ pub struct PrefsView<'a> {
     pub window_controls_restart_note: bool,
     pub draft_autosave_enabled: bool,
     pub draft_agent_connections_enabled: bool,
+    /// The agent permission mode draft of the project in view (#2274).
+    pub agent_mode: Option<&'a crate::app::agent::AgentModeDraft>,
+    /// The connected agents and the mode each has of its own (#2274).
+    pub agent_peers: &'a std::collections::BTreeMap<
+        crate::app::agent::AgentPeer,
+        Option<crate::keymap::permission::AgentPermissionMode>,
+    >,
     /// The language the labels read in.
     pub i18n: &'a signex_i18n::I18n,
     /// The drafted interface language (mockup row 144a).

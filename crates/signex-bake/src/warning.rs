@@ -194,6 +194,12 @@ pub enum BakeWarning {
         entity: SketchEntityId,
         detail: String,
     },
+    /// A pocket whose depth expression gives no usable depth (#2595): the
+    /// cutout is skipped, as one with an unevaluable radius is.
+    CutoutDepthFailed {
+        entity: SketchEntityId,
+        detail: String,
+    },
     PourClearanceFailed {
         entity: SketchEntityId,
         detail: String,

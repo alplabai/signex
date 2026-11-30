@@ -156,3 +156,33 @@ fn a_pin_every_unit_carries_wired_on_one_unit_is_not_also_unconnected() {
     assert_eq!(open, ["7"], "pin 8 is wired on unit 1, so it is not open");
     assert_eq!(u1.pin_count(), 3, "pins 1, 7 and 8, each once");
 }
+
+/// [`two_units_sharing_a_pin`] with pin 8 of unit 2 wired too, to `net`.
+fn two_units_wiring_pin_8(net: &str) -> SchematicSheet {
+    let mut s = two_units_sharing_a_pin();
+    // Unit 2 sits at x = 100, so its pin 8 is at (100, 50).
+    s.wires.push(wire(pt(100.0, 50.0), pt(105.0, 50.0)));
+    s.labels
+        .push(label(net, pt(105.0, 50.0), LabelType::Global));
+    s
+}
+
+/// #2632: pin 8 wired on both units is reported per unit (each unit's
+/// anchor finds its own pin), and still counts as one pin.
+#[test]
+fn a_pin_every_unit_carries_wired_on_both_units_is_one_pin() {
+    let parts = indexed(&two_units_wiring_pin_8("VCC")).components();
+    let u1 = parts.iter().find(|p| p.designator == "U1").expect("U1");
+    assert_eq!(pins(u1), [("1", "SIG"), ("8", "VCC"), ("8", "VCC")]);
+    let units: HashSet<Uuid> = (u1.pins.iter())
+        .filter(|p| p.pin == "8")
+        .map(|p| p.anchor.id)
+        .collect();
+    assert_eq!(units, HashSet::from([id(11), id(12)]));
+    assert_eq!(u1.pin_count(), 3, "pins 1, 7 and 8, each once");
+
+    let parts = indexed(&two_units_wiring_pin_8("GND")).components();
+    let u1 = parts.iter().find(|p| p.designator == "U1").expect("U1");
+    assert_eq!(pins(u1), [("1", "SIG"), ("8", "GND"), ("8", "VCC")]);
+    assert_eq!(u1.pin_count(), 3);
+}

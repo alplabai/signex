@@ -537,3 +537,132 @@ fn a_pin_dot_takes_its_id_from_the_host_source() {
     assert!(dot.minted);
     assert_eq!(dot.uuid, Uuid::from_u128(1), "the host's first id");
 }
+
+/// #2684: a moved part's pin end is a contact the edit made, even where
+/// another part's pin already sat bare at that point: its dot is minted.
+#[test]
+fn a_moved_pin_gets_its_dot_where_another_pin_already_sat_bare() {
+    let mut sheet = test_sheet();
+    let j1 = add_pin(&mut sheet, "J1", (0.0, 40.0));
+    add_wire(&mut sheet, (0.0, 40.0), (100.0, 40.0));
+    add_pin(&mut sheet, "TP2", (50.0, 40.0));
+    let tp1 = add_pin(&mut sheet, "TP1", (50.0, 10.0));
+    let mut engine = Engine::new(sheet).unwrap();
+    assert_eq!(
+        bare_pin_taps(engine.document()),
+        vec![Point::new(50.0, 40.0)]
+    );
+
+    let part = SelectedItem::new(tp1, SelectedKind::Symbol);
+    mv(&mut engine, vec![part], 0.0, 30.0, false);
+    assert_eq!(dots(&engine), vec![Point::new(50.0, 40.0)]);
+    assert!(
+        one_net(engine.document(), &[tp1, j1]),
+        "TP1 joins J1's wire"
+    );
+    assert!(crossed_notices(&mut engine).is_empty());
+}
+
+/// #2684: the refused-dot notice names the part the user moved before a
+/// part whose pin already sat bare at the point.
+#[test]
+fn the_refused_dot_notice_names_the_moved_part_first() {
+    let mut sheet = test_sheet();
+    two_net_overlap(&mut sheet);
+    add_pin(&mut sheet, "TP2", (50.0, 40.0));
+    let tp1 = add_pin(&mut sheet, "TP1", (50.0, 10.0));
+    let mut engine = Engine::new(sheet).unwrap();
+
+    let part = SelectedItem::new(tp1, SelectedKind::Symbol);
+    mv(&mut engine, vec![part], 0.0, 30.0, false);
+    assert!(dots(&engine).is_empty(), "no dot: {:?}", dots(&engine));
+    let notices = crossed_notices(&mut engine);
+    assert_eq!(notices.len(), 1, "{notices:?}");
+    let pins: Vec<&str> = notices[0].iter().map(|r| r.pin.as_str()).collect();
+    assert_eq!(pins, ["TP1 pin 1", "TP2 pin 1"], "{notices:?}");
+}
+
+/// #2684: a power flag names no net, so its bare pin in the middle of a wire
+/// is not another net: a part moved onto it gets its dot, with no notice.
+#[test]
+fn a_power_flag_mid_wire_does_not_refuse_the_dot() {
+    let mut sheet = test_sheet();
+    let j1 = add_pin(&mut sheet, "J1", (0.0, 40.0));
+    add_wire(&mut sheet, (0.0, 40.0), (100.0, 40.0));
+    let flag_lib = "power:PWR_FLAG";
+    sheet.lib_symbols.insert(
+        flag_lib.to_string(),
+        lib_symbol(flag_lib, vec![lib_pin("1", 0.0)]),
+    );
+    let flag = place(&mut sheet, "#FLG1", flag_lib, Point::new(50.0, 40.0));
+    let port = sheet
+        .symbols
+        .iter_mut()
+        .find(|s| s.uuid == flag)
+        .expect("flag");
+    port.is_power = true;
+    port.value = "PWR_FLAG".to_string();
+    let tp1 = add_pin(&mut sheet, "TP1", (50.0, 10.0));
+    let mut engine = Engine::new(sheet).unwrap();
+
+    let part = SelectedItem::new(tp1, SelectedKind::Symbol);
+    mv(&mut engine, vec![part], 0.0, 30.0, false);
+    assert_eq!(dots(&engine), vec![Point::new(50.0, 40.0)]);
+    assert!(one_net(engine.document(), &[tp1, j1]));
+    assert!(crossed_notices(&mut engine).is_empty());
+}
+
+/// #2684: turning a part about its own pin that already sat bare inside a
+/// wire does not make that contact, so no dot is minted and it is still
+/// reported for Repair Pin Junctions.
+#[test]
+fn turning_a_part_about_its_own_bare_pin_leaves_it_bare() {
+    let mut sheet = test_sheet();
+    add_pin(&mut sheet, "J1", (0.0, 40.0));
+    add_wire(&mut sheet, (0.0, 40.0), (100.0, 40.0));
+    let tp1 = add_pin(&mut sheet, "TP1", (50.0, 40.0));
+    let mut engine = Engine::new(sheet).unwrap();
+    assert_eq!(
+        bare_pin_taps(engine.document()),
+        vec![Point::new(50.0, 40.0)]
+    );
+
+    engine
+        .execute(Command::TransformSelection {
+            items: vec![SelectedItem::new(tp1, SelectedKind::Symbol)],
+            centre: Point::new(50.0, 40.0),
+            transform: crate::SelectionTransform::RotateCounterclockwise,
+            keep_wires: false,
+        })
+        .unwrap();
+    assert!(dots(&engine).is_empty(), "no dot: {:?}", dots(&engine));
+    assert_eq!(
+        bare_pin_taps(engine.document()),
+        vec![Point::new(50.0, 40.0)]
+    );
+}
+
+/// #2684: a moved part's dot joins every pin end at its point. R2's pin 2
+/// ends J1's wire and its pin 1 sits bare inside it, left so R2 is not
+/// shorted; TP1 moved onto pin 1 gets no dot, and R2 stays unshorted.
+#[test]
+fn a_moved_pin_gets_no_dot_that_would_short_the_part_already_there() {
+    let mut sheet = test_sheet();
+    add_pin(&mut sheet, "J1", (0.0, 40.0));
+    add_wire(&mut sheet, (0.0, 40.0), (60.0, 40.0));
+    let r2 = add_resistor(&mut sheet, "R2", Point::new(55.0, 40.0)); // pins 50, 60
+    let tp1 = add_pin(&mut sheet, "TP1", (50.0, 10.0));
+    let mut engine = Engine::new(sheet).unwrap();
+    assert!(
+        bare_pin_taps(engine.document()).is_empty(),
+        "a short, not a tap"
+    );
+
+    let part = SelectedItem::new(tp1, SelectedKind::Symbol);
+    mv(&mut engine, vec![part], 0.0, 30.0, false);
+    assert!(dots(&engine).is_empty(), "no dot: {:?}", dots(&engine));
+    let shorted = net_shape(engine.document()).into_iter().any(|(_, pins)| {
+        pins.contains(&(r2, "1".to_string())) && pins.contains(&(r2, "2".to_string()))
+    });
+    assert!(!shorted, "R2 is not shorted");
+}

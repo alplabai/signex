@@ -305,6 +305,7 @@ impl OpenOverlays {
             // when both are open. Arguably a fix — align does paint on
             // top — but a behaviour change, and part 2 is a derivation.
             OverlayId::PlacementPaused
+            | OverlayId::AgentApproval
             | OverlayId::SchematicActiveBar
             | OverlayId::CanvasZoomPill
             | OverlayId::CanvasOrientation

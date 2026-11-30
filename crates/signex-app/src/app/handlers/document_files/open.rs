@@ -437,6 +437,13 @@ impl Signex {
                 project_path.display()
             ));
         }
+        // A parameter named `pi` keeps its value and is said once (#2684).
+        let reserved = crate::app::reserved_variables::project_lines(
+            &data.name,
+            &data.parameters,
+            &self.ui_state.i18n,
+        );
+        crate::app::reserved_variables::report(reserved);
         // A project an older build wrote has no id yet: it gets one now and
         // the next save writes it (#2172). Not an edit, so not dirty.
         data.document_id
@@ -804,7 +811,8 @@ fn read_and_parse_schematic(
         .with_context(|| format!("read schematic {}", path.display()))
         .and_then(|text| {
             let disk = crate::persist::DiskRead::of(path, &text);
-            signex_types::format::SnxSchematic::parse(&text)
+            // A 1.6 sheet's bodies are in its project file (#2212).
+            crate::app::project_bodies::parse_sheet(&text, path)
                 .with_context(|| format!("parse schematic {}", path.display()))
                 .map(|schematic| (schematic.sheet, disk))
         })

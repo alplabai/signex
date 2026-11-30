@@ -590,6 +590,10 @@ fn a_token_straddling_the_length_cut_leaves_no_prefix_in_either_journal() {
 
     for pad in 990..1_030 {
         let client = format!("{}{token}", "z".repeat(pad));
+        // A process keeps the name it gave first until it closes (#3301), so
+        // each name comes on a connection of its own.
+        f.send(AgentMsg::ConnectionClosed { pid: Some(4242) });
+        f.send(AgentMsg::ConnectionOpened { pid: Some(4242) });
         // An access line (the rights of this client) and an edit line.
         for (id, args) in [
             ("document_info", json!({"document": doc})),

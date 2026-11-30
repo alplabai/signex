@@ -367,3 +367,153 @@ fn half_typed_offset_or_tolerance_on_a_sketch_pad_keeps_the_value() {
     );
     assert_eq!(pad.hole_tolerance_plus_mm, None);
 }
+
+/// #2595 — a closed 3 x 3 square whose first edge is tagged as a pocket
+/// (a cutout not through the board) with no depth yet.
+fn pocket_footprint() -> (Footprint, SketchEntityId) {
+    use signex_sketch::attr::BoardCutoutAttr;
+    let plane = PlaneId::new();
+    let mut sketch = SketchData::default();
+    sketch.planes.push(Plane {
+        id: plane,
+        kind: PlaneKind::BoardTop,
+    });
+    let corners: Vec<SketchEntityId> = [(0.0, 0.0), (3.0, 0.0), (3.0, 3.0), (0.0, 3.0)]
+        .into_iter()
+        .map(|(x, y)| {
+            let id = SketchEntityId::new();
+            sketch
+                .entities
+                .push(Entity::new(id, plane, EntityKind::Point { x, y }));
+            id
+        })
+        .collect();
+    let mut seed = None;
+    for i in 0..4 {
+        let id = SketchEntityId::new();
+        let mut edge = Entity::new(
+            id,
+            plane,
+            EntityKind::Line {
+                start: corners[i],
+                end: corners[(i + 1) % 4],
+            },
+        );
+        if i == 0 {
+            edge.board_cutout = Some(BoardCutoutAttr {
+                through: false,
+                ..BoardCutoutAttr::default()
+            });
+            seed = Some(id);
+        }
+        sketch.entities.push(edge);
+    }
+    let mut footprint = Footprint::empty("pocket");
+    footprint.sketch = Some(sketch);
+    (footprint, seed.unwrap())
+}
+
+fn cutout<'a>(
+    app: &'a Signex,
+    path: &PathBuf,
+    id: SketchEntityId,
+) -> &'a signex_sketch::attr::BoardCutoutAttr {
+    entity(app, path, id).board_cutout.as_ref().unwrap()
+}
+
+/// #2595 — a pocket depth entered in Properties is saved and comes back on
+/// reopen, on the sketch attribute and the baked cutout, as `snxfpt/1.11`.
+#[test]
+fn a_pocket_depth_survives_save_and_reopen() {
+    use signex_sketch::attr::PocketSide;
+    let (footprint, id) = pocket_footprint();
+    let (mut app, path) = open_editor("pocket-depth", footprint);
+
+    panel(
+        &mut app,
+        PanelMsg::FpEditorSetCutoutDepth {
+            id,
+            value: "0.6mm".into(),
+        },
+    );
+    assert_eq!(cutout(&app, &path, id).depth_expr.as_deref(), Some("0.6mm"));
+    assert!(editor(&app, &path).is_dirty());
+    assert_eq!(
+        editor(&app, &path).draft.history.undo_len(),
+        1,
+        "one undo step"
+    );
+    panel(
+        &mut app,
+        PanelMsg::FpEditorSetCutoutSide {
+            id,
+            value: PocketSide::Bottom,
+        },
+    );
+    assert_eq!(cutout(&app, &path, id).side, PocketSide::Bottom);
+
+    let saved = FootprintFile::from_footprint(editor(&app, &path).primitive().clone())
+        .to_toml_string()
+        .expect("serialise");
+    assert!(saved.starts_with("format = \"snxfpt/1.11\""), "{saved}");
+    let (app, path) = open_editor(
+        "pocket-depth-reopened",
+        FootprintFile::from_toml_str(&saved)
+            .expect("reopens")
+            .footprints
+            .remove(0),
+    );
+    let attr = cutout(&app, &path, id);
+    assert_eq!(attr.depth_expr.as_deref(), Some("0.6mm"));
+    assert_eq!(attr.side, PocketSide::Bottom);
+    let baked = &editor(&app, &path).primitive().cutouts;
+    assert_eq!(baked.len(), 1, "{baked:?}");
+    assert_eq!(baked[0].depth_mm, Some(0.6));
+    assert_eq!(baked[0].side, PocketSide::Bottom);
+}
+
+/// #2595 — a depth that is not above zero is a field error: the text stays
+/// in the field, the cutout and its undo history are untouched.
+#[test]
+fn a_refused_pocket_depth_leaves_the_cutout_as_it_was() {
+    use signex_app::library::editor::footprint::cutout_depth::depth_buffer_key;
+    let (footprint, id) = pocket_footprint();
+    let (mut app, path) = open_editor("pocket-refused", footprint);
+
+    panel(
+        &mut app,
+        PanelMsg::FpEditorSetCutoutDepth {
+            id,
+            value: "0".into(),
+        },
+    );
+    assert_eq!(cutout(&app, &path, id).depth_expr, None);
+    assert_eq!(editor(&app, &path).draft.history.undo_len(), 0);
+    assert_eq!(
+        editor(&app, &path)
+            .gui
+            .state
+            .numeric_buffers
+            .get(&depth_buffer_key(id))
+            .map(String::as_str),
+        Some("0"),
+        "the refused text stays in the field"
+    );
+
+    // A good depth takes it and clears the field error.
+    panel(
+        &mut app,
+        PanelMsg::FpEditorSetCutoutDepth {
+            id,
+            value: "0.5".into(),
+        },
+    );
+    assert_eq!(cutout(&app, &path, id).depth_expr.as_deref(), Some("0.5"));
+    assert!(
+        !editor(&app, &path)
+            .gui
+            .state
+            .numeric_buffers
+            .contains_key(&depth_buffer_key(id))
+    );
+}

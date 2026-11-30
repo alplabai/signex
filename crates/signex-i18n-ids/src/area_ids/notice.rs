@@ -63,6 +63,7 @@ define_ids! {
     NOTICE_SHEET_NAME_TAKEN = "notice-sheet-name-taken";
     NOTICE_SHEET_FILE_OUTSIDE = "notice-sheet-file-outside";
     NOTICE_SHEET_FILE_TAKEN = "notice-sheet-file-taken";
+    NOTICE_SHEET_FILE_SELF = "notice-sheet-file-self";
     NOTICE_CHILD_SHEET_NO_FOLDER = "notice-child-sheet-no-folder";
     NOTICE_PASTE_READ_ONLY = "notice-paste-read-only";
     NOTICE_NOT_EXCLUDED = "notice-not-excluded";

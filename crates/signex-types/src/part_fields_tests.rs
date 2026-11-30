@@ -183,3 +183,47 @@ fn a_case_insensitive_lookup_is_deterministic() {
         assert_eq!(part_field_text(&shuffled, "mPN"), Some("from MPN"));
     }
 }
+
+/// `R0`'s value evaluated on a 1 MiB thread, the CI test profile's smallest
+/// main-thread stack. An overflow aborts the test binary.
+fn r0_on_small_stack(symbols: Vec<Symbol>) -> Option<Result<String, ExprError>> {
+    std::thread::Builder::new()
+        .stack_size(1 << 20)
+        .spawn(move || value_of(&symbols, 0))
+        .unwrap()
+        .join()
+        .expect("the evaluation returned instead of overflowing")
+}
+
+#[test]
+fn a_deep_part_field_body_at_the_end_of_two_full_chain_links_is_too_deep() {
+    // #3301: two part-field links of 255-operator bodies, then a body that
+    // is deep to parse (or deep to qualify), are charged to the budget left
+    // like the evaluator's own parse (#2682).
+    let tail = "+0".repeat(signex_expr::MAX_EXPR_CHAIN - 1);
+    let ends = [
+        format!("= {}1{}", "(".repeat(31), ")".repeat(31)),
+        format!("= 1{tail}"),
+    ];
+    for end in ends {
+        let symbols = vec![
+            part("R0", &format!("= R1.Value{tail}")),
+            part("R1", &format!("= R2.Value{tail}")),
+            part("R2", &end),
+        ];
+        let result = r0_on_small_stack(symbols);
+        assert!(
+            matches!(result, Some(Err(ExprError::TooDeep { .. }))),
+            "{end}: {result:?}"
+        );
+    }
+}
+
+#[test]
+fn a_shallow_link_to_a_deep_part_field_body_still_evaluates() {
+    let symbols = vec![
+        part("R0", "= R2.Value"),
+        part("R2", &format!("= {}1{}", "(".repeat(31), ")".repeat(31))),
+    ];
+    assert!(matches!(r0_on_small_stack(symbols), Some(Ok(_))));
+}
