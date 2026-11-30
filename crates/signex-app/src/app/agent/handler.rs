@@ -644,14 +644,21 @@ impl Signex {
         (Some(id), verdict, Task::batch([task, identity]))
     }
 
-    /// The client's name goes on the origin of this request; what it says it
-    /// may do is recorded when it first says it or changes it.
+    /// The client's name goes on the origin of this request, the one its
+    /// process gave first (#3301); what it says it may do is recorded when it
+    /// first says it or changes it.
     fn note_agent_identity(&mut self, request: &Request) -> Task<Message> {
-        let super::Origin::Agent { pid, client } = &mut self.agent.origin else {
+        let super::Origin::Agent { pid, .. } = self.agent.origin else {
             return Task::none();
         };
-        *client = request.client.clone();
-        let (pid, client) = (*pid, client.clone());
+        let named = self
+            .agent
+            .permission
+            .client_name(pid, request.client.as_deref());
+        if let super::Origin::Agent { client, .. } = &mut self.agent.origin {
+            *client = named.clone();
+        }
+        let client = named;
         self.note_agent_peer((pid, client.clone()));
         if request.grants.is_empty() {
             return Task::none();
