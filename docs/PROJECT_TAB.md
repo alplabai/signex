@@ -438,6 +438,18 @@ Not built: the toast with Undo after Apply, which waits for the shared
 toast surface of #3002 (Messages says what changed meanwhile), and the stock
 and lifecycle of a manufacturer alternate (the library keeps them per row).
 
+The active variant on screen (#3152, mockup row 59 a): the status bar of a
+project's sheet or board reads "Variant: <name>"; its popover picks the
+active variant (the Variant Manager's Active variant select), and opens
+Compare variants… and the Variant Manager. While a variant other than Base
+is active the canvas carries a tag with its name in the top-left corner, and
+Print Preview and the PDF print the same tag (`docs/PDF_EXPORT.md`, "Variant
+tag"). The board draws a footprint the active variant leaves out faint under
+a cross (`docs/RENDERING_RULES.md`, "pcb-not-fitted"). Code:
+`crates/signex-app/src/status_bar/variant.rs`,
+`crates/signex-app/src/app/view/variant_tag.rs`,
+`crates/signex-app/src/app/runtime/board_not_fitted.rs`.
+
 ## Commands
 
 `project_settings document=<project or any of its documents>` answers every
