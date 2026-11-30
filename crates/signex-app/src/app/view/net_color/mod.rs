@@ -6,6 +6,9 @@ mod chooser_press_tests;
 mod custom_picker;
 mod palette;
 mod row_flyout;
+mod window;
+#[cfg(test)]
+mod window_tests;
 
 use iced::widget::canvas::{self, Frame, Path, Stroke};
 use iced::widget::{Space, Widget, canvas as canvas_widget, container};
