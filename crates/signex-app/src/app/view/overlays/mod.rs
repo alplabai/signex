@@ -228,9 +228,9 @@ impl Signex {
         .boxed();
         let metrics = ui.active_bar_size.metrics();
         let x_off = crate::active_bar::dropdown_x_offset(ab_menu, &metrics);
-        // Bar bottom: MENU_BAR_HEIGHT + tabs + top margin + bar height,
-        // plus a small gap so the dropdown visually touches.
-        let ab_y: f32 = canvas_region::chrome_top(&document.panel_ctx.tokens)
+        // Bar bottom: the canvas top (under a tiled pane's strip) + top
+        // margin + bar height, plus a small gap so the dropdown touches.
+        let ab_y: f32 = self.active_bar_canvas_top(window_id)
             + crate::active_bar::bar_top_margin()
             + crate::active_bar::bar_height_for(&metrics)
             + ui.active_bar_size

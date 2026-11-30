@@ -167,7 +167,7 @@ impl Signex {
         let ui = &self.ui_state;
         let document = &self.document_view;
         let interaction = &self.interaction_state;
-        let y_offset: f32 = canvas_region::chrome_top(&document.panel_ctx.tokens);
+        let y_offset: f32 = self.active_bar_canvas_top(window_id);
         let bar_has_selection = !interaction.canvas_for_window(window_id).selected.is_empty();
         let bar_has_net_colors = !ui.net_colors.is_empty();
         let bar = crate::active_bar::view_bar(
@@ -194,10 +194,10 @@ impl Signex {
         Some(signex_widgets::Translate::new(super::scroll_guard(bar), (left, top)).boxed())
     }
 
-    /// v0.13 — footprint editor active bar (+ its dropdown overlay)
-    /// mounted at the SAME app-view layer as the schematic's, so both
-    /// share identical `Space::height(y_offset + 4.0)` math and land on
-    /// a pixel-identical screen y.
+    /// The footprint editor's Active Bar (+ its dropdown overlay), mounted
+    /// at the same app-view layer as the schematic's: a `Translate` placed
+    /// at the canvas top plus the bar margin, so every editor's bar lands
+    /// on the same screen y.
     pub(in crate::app::view) fn footprint_active_bar_overlay(
         &self,
         window_id: iced::window::Id,
@@ -208,10 +208,7 @@ impl Signex {
             return Vec::new();
         };
         let mut out: Vec<Element<'_, Message>> = Vec::new();
-        // The top of the canvas the bar spans: under the focused pane's tab
-        // strip in a tiled main window, else under the chrome.
-        let undocked = (self.ui_state.main_window_id != Some(window_id)).then_some(window_id);
-        let y_offset: f32 = self.canvas_bounds_in(undocked).y;
+        let y_offset: f32 = self.active_bar_canvas_top(window_id);
         let bar_margin = crate::active_bar::bar_top_margin();
         let theme_id = self.ui_state.effective_theme_id();
         let tokens = &document.panel_ctx.tokens;
@@ -274,6 +271,15 @@ impl Signex {
     ) -> crate::active_bar::BarSpan {
         let undocked = (self.ui_state.main_window_id != Some(window_id)).then_some(window_id);
         self.active_bar_span_in(undocked)
+    }
+
+    /// Window y of the top of the canvas `window_id`'s Active Bar floats
+    /// over: under the focused pane's tab strip in a tiled main window, else
+    /// under the chrome. The canvas right-click band is measured from the
+    /// same edge.
+    pub(in crate::app) fn active_bar_canvas_top(&self, window_id: iced::window::Id) -> f32 {
+        let undocked = (self.ui_state.main_window_id != Some(window_id)).then_some(window_id);
+        self.canvas_bounds_in(undocked).y
     }
 
     /// [`Self::active_bar_span`] of `window` (`None`: the main window).
@@ -404,7 +410,7 @@ impl Signex {
             return Vec::new();
         };
         let mut out: Vec<Element<'_, Message>> = Vec::new();
-        let y_offset: f32 = canvas_region::chrome_top(&document.panel_ctx.tokens);
+        let y_offset: f32 = self.active_bar_canvas_top(window_id);
         // Below the editor's own toolbar strip so the bar never covers it.
         let bar_margin = crate::active_bar::bar_top_margin()
             + crate::active_bar::symbol_editor_bar_drop(&document.panel_ctx.tokens);

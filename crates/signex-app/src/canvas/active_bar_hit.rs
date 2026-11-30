@@ -8,6 +8,16 @@ use iced::widget::canvas::Program as _;
 
 const WINDOW_WIDTH: f32 = 1400.0;
 
+/// The span of a canvas docked `canvas_left` px from the window's left edge
+/// and `canvas_width` wide: the bar centres on it (#2854).
+fn canvas_span(canvas_left: f32, canvas_width: f32) -> crate::active_bar::BarSpan {
+    crate::active_bar::BarSpan {
+        x: canvas_left,
+        width: canvas_width,
+        window_width: WINDOW_WIDTH,
+    }
+}
+
 /// Right-press at `window_x` (canvas docked `canvas_left` px from the
 /// window's left edge) and return the published message.
 fn right_press_at(
@@ -38,7 +48,7 @@ fn sized_right_press_at(
     let filters = std::collections::HashSet::new();
     let mut prefs = test_prefs(&overrides, &filters);
     prefs.current_tool = tool;
-    prefs.active_bar_span = crate::active_bar::BarSpan::window(WINDOW_WIDTH);
+    prefs.active_bar_span = canvas_span(canvas_left, canvas_width);
     prefs.active_bar_size = size;
     prefs.graphite = GraphiteCanvasInk::from_tokens(&signex_types::theme::theme_tokens(
         signex_types::theme::ThemeId::DEFAULT,
@@ -63,7 +73,9 @@ fn sized_right_press_at(
 }
 
 fn assert_every_drawn_button_resolves(tool: crate::app::Tool, canvas_left: f32, canvas_width: f32) {
-    for (menu, centre) in crate::active_bar::drawn_trigger_centres(tool, WINDOW_WIDTH) {
+    let span = canvas_span(canvas_left, canvas_width);
+    let tid = signex_types::theme::ThemeId::DEFAULT;
+    for (menu, centre) in crate::active_bar::drawn_trigger_centres_in(tool, span, tid) {
         let message = right_press_at(tool, canvas_left, canvas_width, centre);
         assert!(
             matches!(
@@ -85,8 +97,8 @@ fn right_click_resolves_drawn_buttons_while_the_pill_is_shown() {
 
 #[test]
 fn right_click_resolves_drawn_buttons_with_docked_side_panels() {
-    // Left panel 300 px, right panel 180 px: the canvas centre is no
-    // longer the window centre, but the bar still is.
+    // Left panel 300 px, right panel 180 px: the bar centres on the canvas
+    // between them, not on the window (#2854), and the hit-test follows it.
     for tool in [crate::app::Tool::Select, crate::app::Tool::Wire] {
         assert_every_drawn_button_resolves(tool, 300.0, WINDOW_WIDTH - 300.0 - 180.0);
     }
