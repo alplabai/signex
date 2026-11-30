@@ -184,7 +184,7 @@ mod tests {
     /// sits above Other; `with_target` false leaves the target out.
     fn sections(with_target: bool) -> Element<'static, ()> {
         let target: Element<'static, ()> = if with_target {
-            iced::widget::container(text(raw("target")))
+            iced::widget::container(iced::widget::Space::new().height(200))
                 .id(PANEL_SECTION_ID)
                 .height(200)
                 .boxed()
