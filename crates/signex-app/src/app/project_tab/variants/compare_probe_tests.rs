@@ -7,6 +7,7 @@ use std::path::PathBuf;
 
 use signex_output::{RowChannel, VariantComparison, VariantCost};
 use signex_types::pcb::SymbolLink;
+use signex_types::project::PartRef;
 use signex_types::schematic::{
     ChildSheet, FillType, InstancePath, Point, SchematicSheet, SelectedKind, Symbol,
 };
@@ -17,7 +18,9 @@ use super::manager::VariantManagerMsg;
 use super::manager_tests::{app, manage, open_manager};
 use crate::app::handlers::menu::export::tests::{app_workspace, open_with};
 use crate::app::state::ProjectId;
-use crate::app::{Signex, TabInfo, TabKind};
+use crate::app::{Message, Signex, TabInfo, TabKind};
+use crate::dock::DockMessage;
+use crate::panels::{PanelMsg, VariantsPanelMsg};
 
 fn plain(text: String) -> String {
     text.replace(['\u{2068}', '\u{2069}'], "")
@@ -267,4 +270,63 @@ fn a_copy_of_an_unknown_channel_opens_on_the_first_channel_tab() {
     let _ = manage(&mut app, id, copy_clicked("CH9", 9));
     assert_eq!(app.shown_channel(&a), Some(1));
     assert_eq!(selected_symbols(&app), [unit()]);
+}
+
+/// The Variants panel's change row (#3153) for the part a compared line
+/// `clicked` names: the panel goes to a part through the same routine.
+fn panel_row_pressed(clicked: VariantManagerMsg) -> Message {
+    let VariantManagerMsg::ComparedPartClicked {
+        designator,
+        link,
+        channel,
+    } = clicked
+    else {
+        panic!("a compared line's click");
+    };
+    let pressed = VariantsPanelMsg::ChangePressed {
+        part: PartRef::new(designator, link),
+        channel,
+    };
+    Message::Dock(DockMessage::Panel(PanelMsg::Variants(pressed)))
+}
+
+/// Laptop call (2026-11-30), #3153: a Variants panel row of a channel's copy
+/// opens that copy's own channel tab with the part selected.
+#[test]
+fn a_variants_panel_row_of_a_channel_copy_opens_its_channel_tab_selected() {
+    let (mut app, _id, a, _dir) = channel_app();
+    let _ = app.update(panel_row_pressed(copy_clicked("CH3", 3)));
+    assert_eq!(app.document_state.active_path.as_deref(), Some(a.as_path()));
+    assert_eq!(app.shown_channel(&a), Some(3));
+    assert_eq!(selected_symbols(&app), [unit()]);
+}
+
+/// A Variants panel row of a part on a plain sheet opens the sheet with the
+/// part selected.
+#[test]
+fn a_variants_panel_row_selects_its_part_on_its_sheet() {
+    let (mut app, id, dir) = app();
+    open_manager(&mut app, id);
+    let sheet = dir.path().join("a.snxsch");
+    give_tab(&mut app, id, &sheet);
+    let link = app.document_view.project_tabs[&id]
+        .variant_parts
+        .as_deref()
+        .expect("the parts were read")
+        .as_ref()
+        .expect("the parts were read without a problem")
+        .rows
+        .iter()
+        .find(|row| row.designator == "R2")
+        .and_then(|row| row.link.clone())
+        .expect("R2 was read with its placed part");
+    let r2 = link.units.first().copied().expect("a placed unit");
+    let clicked = VariantManagerMsg::ComparedPartClicked {
+        designator: "R2".into(),
+        link: Some(link),
+        channel: None,
+    };
+    let _ = app.update(panel_row_pressed(clicked));
+    assert_eq!(app.document_state.active_path.as_deref(), Some(sheet.as_path()));
+    assert_eq!(selected_symbols(&app), [r2]);
 }

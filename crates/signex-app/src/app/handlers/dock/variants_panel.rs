@@ -4,17 +4,11 @@
 //! Variant Manager's own: a variant picked in the panel is the Variant
 //! Manager's `ActiveVariantPicked`.
 
-use std::path::PathBuf;
-
 use iced::Task;
 use signex_i18n::{ids, t};
 use signex_output::RowChannel;
 use signex_types::project::PartRef;
-use signex_types::schematic::{SelectedItem, SelectedKind};
 
-use crate::app::compiled_design::channel_tab_of;
-use crate::app::handlers::canvas::{AfterOpen, SheetOpen};
-use crate::app::project_sheets::project_root_sheet_path;
 use crate::app::project_tab::parts_read_holds;
 use crate::app::state::ProjectId;
 use crate::app::{Message, ProjectTabMsg, ProjectTabState, Signex};
@@ -176,85 +170,30 @@ impl Signex {
         self.dispatch_project_tab_message(ProjectTabMsg::VariantPartsReadRequested { project_id })
     }
 
-    /// A change row was clicked: open the sheet that places the part,
-    /// through its placement, and select it. A channel's copy on a repeated
-    /// sheet opens on its own channel's tab, or the first when the sheet no
-    /// longer has that channel (laptop call, 2026-11-30, as #3136). A part
-    /// the project's sheets no longer place is said in Messages.
+    /// A change row was clicked: go to its part as Compare variants does
+    /// (`reveal_variant_part`), in the project in view: its sheet opens and
+    /// the part is selected; a channel's copy on a repeated sheet opens on
+    /// its own channel's tab, or the first when the sheet no longer has that
+    /// channel (laptop call, 2026-11-30, as #3136). A part the project's
+    /// sheets no longer place is said in Messages.
     fn go_to_variant_part(
         &mut self,
         part: &PartRef,
         channel: Option<&RowChannel>,
     ) -> Task<Message> {
-        let site = match channel {
-            // The copies share the repeated sheet: it is found at the
-            // repeated placement, not at the channel's.
-            Some(channel) => self.variant_part_site(&PartRef::new(
-                channel.designator.clone(),
-                Some(channel.part.clone()),
-            )),
-            None => self.variant_part_site(part),
-        };
-        let Some((path, placement, unit)) = site else {
-            crate::diagnostics::log_warning(
-                t!(
-                    self.ui_state.i18n,
-                    ids::PANELS_VARIANTS_PART_NOT_FOUND,
-                    "designator" => part.designator.clone()
-                )
-                .into_string(),
-            );
-            return Task::none();
-        };
-        let item = Some(SelectedItem::new(unit, SelectedKind::Symbol));
-        let open = match channel {
-            Some(channel) => {
-                let tab = channel_tab_of(&self.sheet_channels(&path), &channel.name);
-                let tabs = &mut self.ui_state.compiled_design.channel_tabs;
-                match tab {
-                    Some(index) => tabs.insert(path.clone(), index),
-                    None => tabs.remove(&path),
-                };
-                SheetOpen::plain()
-            }
-            None => SheetOpen::at(Some(placement)),
-        };
-        self.open_sheet(path, open.then(AfterOpen::Reveal { item }))
-    }
-
-    /// The sheet file, placement and unit of `part`, from the hierarchy of
-    /// the project in view: of the files at its placement, the one holding
-    /// the unit when it is open, else the first.
-    fn variant_part_site(
-        &self,
-        part: &PartRef,
-    ) -> Option<(PathBuf, signex_types::schematic::InstancePath, uuid::Uuid)> {
-        let link = part.part.as_ref()?;
-        let unit = *link.units.first()?;
-        let project = self.document_state.project_by_id(self.compile_target()?)?;
-        let root = project_root_sheet_path(project)?;
-        let candidates: Vec<PathBuf> = self
-            .hierarchy_describing(&root)
-            .map(|(hierarchy, _)| {
-                hierarchy
-                    .paths_at(&link.sheet)
-                    .into_iter()
-                    .map(std::path::Path::to_path_buf)
-                    .collect()
-            })
-            .unwrap_or_default();
-        let holds_unit = |path: &PathBuf| {
-            self.document_state
-                .engines
-                .get(path)
-                .is_some_and(|engine| engine.document().symbols.iter().any(|s| s.uuid == unit))
-        };
-        let path = candidates
-            .iter()
-            .find(|path| holds_unit(path))
-            .or_else(|| candidates.first())
-            .cloned()
-            .or_else(|| link.sheet.is_root().then_some(root))?;
-        Some((path, link.sheet.clone(), unit))
+        if let Some(project_id) = self.compile_target()
+            && let Some(task) = self.reveal_variant_part(project_id, part.part.as_ref(), channel)
+        {
+            return task;
+        }
+        crate::diagnostics::log_warning(
+            t!(
+                self.ui_state.i18n,
+                ids::PANELS_VARIANTS_PART_NOT_FOUND,
+                "designator" => part.designator.clone()
+            )
+            .into_string(),
+        );
+        Task::none()
     }
 }

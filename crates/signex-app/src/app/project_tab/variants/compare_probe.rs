@@ -30,26 +30,39 @@ impl Signex {
         link: Option<SymbolLink>,
         channel: Option<RowChannel>,
     ) -> Task<Message> {
+        if let Some(task) = self.reveal_variant_part(project_id, link.as_ref(), channel.as_ref()) {
+            return task;
+        }
+        let line = t!(
+            self.ui_state.i18n,
+            ids::VARIANT_MANAGER_COMPARE_PART_GONE,
+            "designator" => designator
+        );
+        crate::diagnostics::log_info(line.into_string());
+        Task::none()
+    }
+
+    /// Open the sheet of the placed part `link` of `project_id`, select it
+    /// and zoom to it; `channel` is set for a channel's copy of a part on a
+    /// repeated sheet, which opens on its own channel's tab, else the
+    /// sheet's first. `None` when the part is not found: the caller says so
+    /// in Messages. Compare variants and the Variants panel both go to a
+    /// part through here.
+    pub(crate) fn reveal_variant_part(
+        &mut self,
+        project_id: ProjectId,
+        link: Option<&SymbolLink>,
+        channel: Option<&RowChannel>,
+    ) -> Option<Task<Message>> {
         // A channel's copy is placed on the repeated sheet's own placement.
-        let placement = match (&channel, link.as_ref()) {
-            (Some(channel), _) => Some(&channel.part.sheet),
-            (None, Some(link)) => Some(&link.sheet),
-            (None, None) => None,
+        let placement = match (channel, link) {
+            (Some(channel), _) => channel.part.sheet.clone(),
+            (None, Some(link)) => link.sheet.clone(),
+            (None, None) => return None,
         };
-        let unit = link.as_ref().and_then(|link| link.units.first().copied());
-        let found = placement.zip(unit).and_then(|(placement, unit)| {
-            let path = self.compared_part_sheet(project_id, placement, unit)?;
-            Some((placement.clone(), unit, path))
-        });
-        let Some((placement, unit, path)) = found else {
-            let line = t!(
-                self.ui_state.i18n,
-                ids::VARIANT_MANAGER_COMPARE_PART_GONE,
-                "designator" => designator
-            );
-            crate::diagnostics::log_info(line.into_string());
-            return Task::none();
-        };
+        let placed = link.or(channel.map(|channel| &channel.part))?;
+        let unit = placed.units.first().copied()?;
+        let path = self.compared_part_sheet(project_id, &placement, unit)?;
         let index =
             channel.and_then(|channel| channel_tab_of(&self.sheet_channels(&path), &channel.name));
         let tabs = &mut self.ui_state.compiled_design.channel_tabs;
@@ -64,7 +77,7 @@ impl Signex {
             }
         };
         let item = Some(SelectedItem::new(unit, SelectedKind::Symbol));
-        self.open_sheet(path, open.then(AfterOpen::Reveal { item }))
+        Some(self.open_sheet(path, open.then(AfterOpen::Reveal { item })))
     }
 
     /// The sheet file of the part with the unit `unit` placed at
