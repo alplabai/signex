@@ -132,7 +132,7 @@ fn complete_rkm_properties_are_isolated_in_the_encoder_tab() {
     control.update(CalculatorMessage::RkmEncoder(
         RkmEncoderMessage::ProductionMonthChanged(ProductionMonth::July),
     ));
-    assert_eq!(control.rkm_encoder.code().to_string(), "4K7FM 0W63");
+    assert_eq!(control.rkm_encoder.code().to_string(), "4K70F M 0W63");
     assert_eq!(
         control
             .rkm_encoder

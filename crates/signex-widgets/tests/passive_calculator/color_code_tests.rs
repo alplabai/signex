@@ -222,7 +222,7 @@ fn rkm_code_formats_the_complete_resistor_example() {
     )
     .with_temperature_coefficient(TemperatureCoefficient::Ppm5)
     .with_rated_power(RatedPower::Watts0_63);
-    assert_eq!(code.to_string(), "4K7FM 0W63");
+    assert_eq!(code.to_string(), "4K7F M 0W63");
 }
 
 #[test]
@@ -240,10 +240,11 @@ fn rkm_value_letters_follow_the_component_convention() {
     }
 }
 
-/// #2901: the short form, with no trailing zero and the tolerance letter
-/// right after the value ("4K7F", not "4K70 F").
+/// #2901: the tolerance letter follows the value directly ("4K7F", not
+/// "4K7 F"), and every figure of the value is kept ("4K70F", "1K00F";
+/// Caner 2026-11-30).
 #[test]
-fn rkm_codes_use_the_short_form() {
+fn rkm_codes_join_the_tolerance_letter_and_keep_every_figure() {
     use ComponentKind::{Capacitor, Inductor, Resistor};
     let component = |significand: u16, decimal_places: u8, decade: i8| PreferredComponent {
         number: PreferredNumber {
@@ -253,32 +254,32 @@ fn rkm_codes_use_the_short_form() {
         decade,
     };
     for (kind, value, tolerance, expected) in [
-        (Resistor, component(470, 2, 3), Tolerance::Percent1, "4K7F"),
+        (Resistor, component(470, 2, 3), Tolerance::Percent1, "4K70F"),
         (Resistor, e24_component(47, 3), Tolerance::Percent1, "4K7F"),
-        (Resistor, component(100, 2, 3), Tolerance::Percent1, "1K0F"),
+        (Resistor, component(100, 2, 3), Tolerance::Percent1, "1K00F"),
         (Resistor, component(10, 1, 4), Tolerance::Percent5, "10KJ"),
         (Resistor, component(10, 1, 1), Tolerance::Percent5, "10RJ"),
         (Resistor, component(100, 2, 2), Tolerance::Percent5, "100RJ"),
-        (Resistor, component(120, 2, 0), Tolerance::Percent10, "1R2K"),
-        (Resistor, component(100, 2, -1), Tolerance::Percent1, "R10F"),
+        (Resistor, component(120, 2, 0), Tolerance::Percent10, "1R20K"),
+        (Resistor, component(100, 2, -1), Tolerance::Percent1, "R100F"),
         (
             Resistor,
             component(499, 2, 3),
             Tolerance::Percent0_1,
             "4K99B",
         ),
-        (Resistor, component(330, 2, 6), Tolerance::Percent2, "3M3G"),
+        (Resistor, component(330, 2, 6), Tolerance::Percent2, "3M30G"),
         (
             Capacitor,
             component(100, 2, -6),
             Tolerance::Percent10,
-            "1u0K",
+            "1u00K",
         ),
         (
             Inductor,
             component(220, 2, -6),
             Tolerance::Percent20,
-            "2R2M",
+            "2R20M",
         ),
     ] {
         let code = RkmCode::for_component(kind, value, tolerance);
