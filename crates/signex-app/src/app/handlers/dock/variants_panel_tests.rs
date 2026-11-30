@@ -128,6 +128,65 @@ fn the_open_panel_reads_the_parts_and_follows_the_active_variant() {
     assert_eq!(changes, [("R2", &PartChange::NotFitted)]);
 }
 
+/// Land the parts read the panel started: R1 fitted in both, R2 left out
+/// of Lite.
+fn land_read(app: &mut Signex, id: ProjectId) {
+    let generation = app.document_view.project_tabs[&id].variant_parts_generation;
+    let matrix = VariantMatrix {
+        variants: vec!["Lite".into()],
+        rows: vec![row("R1", [true, true]), row("R2", [true, false])],
+    };
+    let epoch = app.document_state.sheet_content_epoch;
+    let _ = app.update(Message::Project(ProjectMsg::Tab(
+        ProjectTabMsg::VariantPartsRead {
+            project_id: id,
+            generation,
+            epoch,
+            parts: Arc::new(Ok(matrix)),
+        },
+    )));
+    let _ = app.finish_update();
+}
+
+fn shown_facts(app: &Signex) -> &crate::panels::variants::VariantsFacts {
+    match &app.document_view.panel_ctx.variants.status {
+        VariantsStatus::Ready(facts) => facts,
+        VariantsStatus::NoProject => panic!("the panel shows the project"),
+    }
+}
+
+/// Ruling U4/U5 (Caner, 2026-11-30): a read that no longer holds is not
+/// shown. After a sheet edit the panel shows no counts, cost or changes,
+/// and reads again; the new read's counts show once it lands.
+#[test]
+fn after_a_sheet_edit_the_panel_shows_no_counts_or_cost_until_the_new_read_lands() {
+    let (mut app, id, _dir) = app();
+    app.document_state.projects[0].data.active_variant = Some("Lite".to_string());
+    app.document_view.dock.show_panel(PanelKind::Variants);
+    let _ = app.finish_update();
+    land_read(&mut app, id);
+    let facts = shown_facts(&app);
+    assert_eq!(facts.total, Some(2));
+    assert!(facts.cost.is_some(), "a cost line once the parts are read");
+    let first = app.document_view.project_tabs[&id].variant_parts_generation;
+
+    app.document_state.note_sheet_edit();
+    let _ = app.finish_update();
+    let tab = &app.document_view.project_tabs[&id];
+    assert!(tab.variant_parts_reading, "the panel reads again");
+    assert!(tab.variant_parts_generation > first);
+    let facts = shown_facts(&app);
+    assert_eq!(facts.total, None, "no count from the stale read");
+    assert_eq!(facts.cost, None, "no cost from the stale read");
+    assert!(facts.variants.iter().all(|v| v.fitted.is_none()));
+    assert!(facts.changes.is_empty());
+
+    land_read(&mut app, id);
+    let facts = shown_facts(&app);
+    assert_eq!(facts.total, Some(2));
+    assert_eq!(facts.variants[1].fitted, Some(1));
+}
+
 /// Caner (2026-11-30), #3153: with a project open and no schematic, the
 /// open panel shows the project.
 #[test]

@@ -85,12 +85,13 @@ impl Signex {
     /// What the panel of `project_id` is built from now.
     fn variants_panel_key(&self, project_id: ProjectId) -> Option<VariantsPanelKey> {
         let data = &self.document_state.project_by_id(project_id)?.data;
-        let parts = self
-            .document_view
-            .project_tabs
-            .get(&project_id)
-            .and_then(|tab| tab.variant_parts.as_ref())
-            .map(|parts| std::sync::Arc::as_ptr(parts) as usize);
+        let tab = self.document_view.project_tabs.get(&project_id);
+        let read = (
+            tab.map_or(0, |tab| tab.variant_parts_generation),
+            tab.map_or(0, |tab| tab.variant_parts_epoch),
+            tab.is_some_and(|tab| tab.variant_parts_reading),
+            self.current_variant_parts(project_id).is_some(),
+        );
         let libraries = &self.library.open_libraries;
         let priced = libraries.iter().map(|open| open.pricing.len()).sum();
         Some(VariantsPanelKey {
@@ -98,7 +99,7 @@ impl Signex {
             definitions: data.variant_definitions.clone(),
             active: data.active_variant.clone(),
             settings: data.variant_settings.clone(),
-            parts,
+            read,
             prices: (
                 libraries.len(),
                 priced,
@@ -116,11 +117,9 @@ impl Signex {
         let Some(project) = self.document_state.project_by_id(project_id) else {
             return VariantsPanelView::default();
         };
-        let parts = self
-            .document_view
-            .project_tabs
-            .get(&project_id)
-            .and_then(|tab| tab.variant_parts.as_deref());
+        // Only a read that holds is shown: after a sheet edit the panel says
+        // it is reading until the new read lands, never the old one.
+        let parts = self.current_variant_parts(project_id);
         let matrix = parts.and_then(|parts| parts.as_ref().ok());
         // The price book only matters once there are parts to price.
         let book = match matrix {

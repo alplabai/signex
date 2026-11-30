@@ -19,8 +19,11 @@ pub(crate) struct VariantsPanelKey {
     pub definitions: Vec<String>,
     pub active: Option<String>,
     pub settings: VariantSettings,
-    /// The parts read, by its allocation: each read is a new one.
-    pub parts: Option<usize>,
+    /// The Variant Manager's parts read: its generation, the sheet content
+    /// count it was read at, whether a read is running and whether the
+    /// last one holds now (`parts_read_holds`); one that does not hold is
+    /// not shown.
+    pub read: (u64, u64, bool, bool),
     /// The open libraries' prices: libraries, priced rows and refreshes.
     pub prices: (usize, usize, u64),
     pub boards: u32,
@@ -37,9 +40,10 @@ pub(crate) struct VariantsSource<'a> {
     /// The default variant's definition; `None` is Base.
     pub default: Option<&'a str>,
     pub settings: &'a VariantSettings,
-    /// The Variant Manager's parts read, when it read the parts.
+    /// The Variant Manager's parts read, while it holds; `None` before it
+    /// lands or after a sheet edit, never a stale one.
     pub matrix: Option<&'a VariantMatrix>,
-    /// The last parts read failed.
+    /// The last parts read failed, and still holds.
     pub read_failed: bool,
     pub book: &'a PriceBook,
     /// How many boards are built: the quantity parts are priced at.
