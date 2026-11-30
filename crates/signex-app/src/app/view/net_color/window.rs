@@ -3,7 +3,7 @@
 //! title bar and the body stay that size, a card centred on the theme scrim,
 //! instead of stretching across the window.
 
-use iced::widget::container;
+use iced::widget::{Widget, container};
 use iced::{Element, Length, Size, Theme};
 
 use crate::app::state::ModalId;
