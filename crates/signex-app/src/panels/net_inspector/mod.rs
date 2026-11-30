@@ -12,6 +12,8 @@ mod by_net;
 #[cfg(test)]
 mod member_cap_tests;
 mod model;
+#[cfg(test)]
+mod states_tests;
 
 use iced::widget::{Space, column, container, row, scrollable};
 use iced::{Background, Element, Length, Theme, Widget as _};
