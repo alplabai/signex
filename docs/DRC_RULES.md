@@ -172,6 +172,18 @@ finding naming the part, the room and the distance ("R2 is 1.2 mm outside
 room dcdc"). A board without such rooms gets the report it got before. Rooms:
 [PCB_ROOMS.md](PCB_ROOMS.md#design-rule).
 
+**Pocket overlap** (`builtin::pocket_overlap`) and **Pocket through copper**
+(`builtin::pocket_copper`, #3201) are built-in kinds with no rule text: error
+by default, their severity set like any built-in's. A pocket (a cutout milled
+to a depth) that shares a point with another cutout or pocket is a pocket
+overlap; one is reported only where at least one of the two is a placed
+part's own, and it names the parts. A pocket over copper on the face it is
+milled from (top copper for a pocket cut from the top) is a pocket through
+copper, naming the part (for a part's own pocket) and the copper. Inner
+layers a deep pocket reaches are not checked yet, and two board sketch
+cutouts are not checked against each other (a board sketch cutout has no
+item to name). A board without pockets gets the report it got before.
+
 ## Component height and 3D body clearance
 
 Two limits of the `component` target (#2939) check the parts' 3D bodies.

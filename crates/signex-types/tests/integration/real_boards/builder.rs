@@ -266,6 +266,7 @@ impl Builder {
             pads,
             graphics,
             properties: Vec::new(),
+            cutouts: Vec::new(),
             schematic_link: None,
             library_ref: None,
             component: Default::default(),

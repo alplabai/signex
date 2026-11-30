@@ -14,6 +14,7 @@ pub use crate::pcb_route_attrs::{MaskExpansion, TrackAttributes, ViaAttributes, 
 pub use crate::schematic::Point;
 pub use room::{Room, RoomBounds, RoomLayer, RoomOutline, RoomShape, RoomSource};
 
+mod footprint_cutouts;
 pub mod room;
 
 // ---------------------------------------------------------------------------
@@ -331,6 +332,14 @@ pub struct Footprint {
     pub pads: Vec<Pad>,
     #[serde(default)]
     pub graphics: Vec<FpGraphic>,
+    /// The part's own cutouts and pockets (#3201), in the footprint's frame
+    /// like its pads, so they move, turn and flip with it and an update from
+    /// the library replaces them. A pocket's `side` is the board face it is
+    /// cut from; a flip swaps it as it swaps the pad layers. The board form
+    /// is [`Footprint::placed_cutouts`]. A board with any writes
+    /// `snxpcb/1.16`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub cutouts: Vec<crate::pcb_sketch::PcbCutout>,
     #[serde(default)]
     pub properties: Vec<PcbProperty>,
     /// The schematic symbol this footprint is the board side of; `None` for

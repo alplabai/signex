@@ -304,6 +304,7 @@ mod tests {
             rotation,
             layer: layer.into(),
             locked: false,
+            cutouts: Vec::new(),
             schematic_link: None,
             library_ref: None,
             component: Default::default(),

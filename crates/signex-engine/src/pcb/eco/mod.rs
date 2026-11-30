@@ -56,7 +56,7 @@ pub use compare::{
     compare, unavailable_text,
 };
 pub use diff::diff_board;
-pub(crate) use diff::remint_pads;
+pub(crate) use diff::remint_pads_and_cutouts;
 pub use lower::{EcoRefusal, check, lower};
 pub use nets::refresh_nets;
 pub use report::{blocked_text, note_text, report_text};
