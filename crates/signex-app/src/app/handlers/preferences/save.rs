@@ -1,9 +1,10 @@
 //! Preferences Save (Apply, and OK with unsaved changes): commit every
-//! draft, start its `prefs.json` writes, switch the language, and persist
-//! the keymap working copy. Split out of `mod.rs`.
+//! draft, start its `prefs.json` writes, switch the language, and start the
+//! keymap working copy's write (`keymap_save`). Split out of `mod.rs`.
 
 use iced::Task;
 
+use super::keymap_save::KeymapCommit;
 use super::super::super::*;
 
 impl Signex {
@@ -101,13 +102,20 @@ impl Signex {
         // next frame, no restart. Its write is one more background task.
         // Before the keymap below, which compiles its labels in it.
         writes.push(self.set_language(self.ui_state.preferences_pages.draft_language.clone()));
-        if !self.commit_keymap_draft() {
-            // The prefs writes above are already started, so this early
-            // return still has to report a file that broke since the dialog
-            // opened (#602).
-            self.recompute_preferences_dirty();
-            return self.save_follow_up(writes, ui_scale_changed);
-        }
+        let keymap_writing = match self.commit_keymap_draft() {
+            KeymapCommit::Unchanged => false,
+            KeymapCommit::Writing(write) => {
+                writes.push(write);
+                true
+            }
+            KeymapCommit::Refused => {
+                // The prefs writes above are already started, so this early
+                // return still has to report a file that broke since the
+                // dialog opened (#602).
+                self.recompute_preferences_dirty();
+                return self.save_follow_up(writes, ui_scale_changed);
+            }
+        };
         // Every prefs write in this arm has been started, and
         // `save_follow_up` asks the file whether they landed once they all
         // finish (#602, #1351). It is the only probe on the path a user takes
@@ -120,6 +128,11 @@ impl Signex {
         // file broken beyond use raises the banner through the probe.
         self.ui_state.preferences_dirty = false;
         self.ui_state.preferences_pages.dirty_pages.clear();
+        if keymap_writing {
+            // The keyboard page stays unsaved until its write lands (#2969).
+            self.ui_state.preferences_pages.dirty_pages = vec![crate::preferences::PrefNav::Keyboard];
+            self.ui_state.preferences_dirty = true;
+        }
         self.save_follow_up(writes, ui_scale_changed)
     }
 
@@ -135,81 +148,5 @@ impl Signex {
         // A saved row is no longer the added one: its key stops following
         // its label, and the dedupe above may have moved it (mockup row 150).
         self.ui_state.preferences_pages.classes_view.new_row = None;
-    }
-
-    /// Commit the keymap working copy: persist it first, then swap it into
-    /// the live set and recompile so the running dispatch bridge
-    /// (`ui_state.active_keymap`) picks up the rebinds at once. `false` when
-    /// it was not saved; the reason is in the status line and the dialog
-    /// stays dirty, so nothing is silently lost.
-    fn commit_keymap_draft(&mut self) -> bool {
-        let keymap_profiles = self
-            .ui_state
-            .preferences_keymap_editor
-            .clone()
-            .into_profiles();
-        // The running set is the built-in fallback whenever the saved file
-        // could not be honoured at boot, and only custom profiles are
-        // serialised — so saving now would land a custom-profile-free
-        // document over profiles the user still has on disk. Copy the file
-        // aside first, and refuse to save at all if that copy cannot be
-        // made: overwriting after a failed backup is the bug (#595).
-        use signex_i18n::{Translatable, shortcut_ids as sids};
-        let mut backup_note: signex_i18n::Arg = String::new().into();
-        if self.ui_state.keymap_load_error.is_some() {
-            match crate::keymap::back_up_profile_file() {
-                Ok(Some(bak)) => {
-                    self.ui_state.keymap_backup = Some(bak.display().to_string());
-                    backup_note = super::keymap::keymap_path_status(
-                        sids::PREF_KEYMAP_STATUS_SAVED_KEPT,
-                        &bak,
-                    )
-                    .into();
-                }
-                Ok(None) => {}
-                Err(error) => {
-                    // Reason first, and short: Messages cuts at 157 bytes.
-                    tracing::error!(
-                        target: "signex::keymap",
-                        "keymap backup failed, file left untouched: {error}"
-                    );
-                    self.ui_state
-                        .preferences_keymap_status
-                        .set(super::keymap::keymap_failure(
-                            sids::PREF_KEYMAP_STATUS_BACKUP_FAILED,
-                            error,
-                        ));
-                    return false;
-                }
-            }
-        }
-        match crate::keymap::save_profile_set(&keymap_profiles) {
-            Ok(()) => {
-                self.ui_state.set_keymap_profiles(keymap_profiles);
-                self.ui_state.active_keymap = std::sync::Arc::new(
-                    self.ui_state
-                        .keymap_profiles
-                        .compile_active_in(&self.ui_state.i18n),
-                );
-                self.ui_state.preferences_keymap_recorder = None;
-                self.ui_state.preferences_keymap_status.set(
-                    Translatable::new(sids::PREF_KEYMAP_STATUS_SAVED).arg("kept", backup_note),
-                );
-                // The file on disk is now valid and written by this process,
-                // so the boot-time failure no longer holds: drop the banner
-                // and let the next Apply be an ordinary save.
-                self.ui_state.keymap_load_error = None;
-                true
-            }
-            Err(error) => {
-                self.ui_state
-                    .preferences_keymap_status
-                    .set(super::keymap::keymap_failure(
-                        sids::PREF_KEYMAP_STATUS_SAVE_FAILED,
-                        error,
-                    ));
-                false
-            }
-        }
     }
 }

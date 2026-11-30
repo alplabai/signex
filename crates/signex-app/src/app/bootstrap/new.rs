@@ -500,6 +500,7 @@ impl Signex {
                 preferences_keymap_search: String::new(),
                 preferences_nav_search: String::new(),
                 preferences_keymap_recorder: None,
+                preferences_keymap_writing: None,
                 preferences_dirty: false,
                 rename_dialog: None,
                 remove_dialog: None,

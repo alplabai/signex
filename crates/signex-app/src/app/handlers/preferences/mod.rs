@@ -10,6 +10,9 @@ mod defaults;
 mod defaults_tests;
 mod drafts;
 mod keymap;
+mod keymap_save;
+#[cfg(test)]
+mod keymap_save_tests;
 #[cfg(test)]
 mod keymap_tests;
 pub(crate) mod language;
@@ -345,9 +348,18 @@ impl Signex {
                 if held {
                     return saved;
                 }
+                // The keyboard shortcuts are still being written: close when
+                // that lands (#2969), or stay open on the error.
+                if let Some(writing) = self.ui_state.preferences_keymap_writing.as_mut() {
+                    writing.close_after = true;
+                    return saved;
+                }
                 return Task::batch([saved, self.handle_preferences_close_requested()]);
             }
             PrefMsg::Save => return self.handle_preferences_save(),
+            PrefMsg::KeymapDraftWritten(written) => {
+                return self.handle_keymap_draft_written(*written);
+            }
             PrefMsg::RestoreDefaults(page) => self.restore_preferences_page_defaults(page),
             // The drafts and the component-class edits live in `drafts`.
             // Listed one by one rather than caught by a `_ =>`, so this
