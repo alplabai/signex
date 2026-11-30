@@ -1284,10 +1284,6 @@ library-update-project-done = Update from library: { $name } changed on { $sheet
     [one] 1 sheet
    *[other] { $sheets } sheets
 } of the project, as one undo step; save the sheets to keep them.
-# $name is the library symbol. Every other sheet of the project the update
-# reached was read-only or could not be read, and was named in its own line;
-# only the sheet the update ran on changed (#3320).
-library-update-project-done-own-only = Update from library: { $name } changed on this sheet only; the other sheets of the project named above were left as they were. Save the sheet to keep it.
 # $path is the sheet that stopped the update; nothing was changed.
 library-update-project-busy = Update from library changed nothing: { $path } is being saved or moved.
 library-update-project-read-only = Update from library changed nothing: { $path } is read-only.

@@ -1,11 +1,14 @@
 //! #3320: a closed sheet of the project that could not be read makes the
-//! Update the project's even when it is the only other sheet, and the done
-//! line then says only the sheet the Update ran on changed.
+//! Update the project's even when it is the only other sheet, as a
+//! read-only one does (#3301): the done line counts the sheets of the
+//! project that changed.
 
 use std::path::{Path, PathBuf};
 
 use serde_json::json;
-use signex_types::schematic::{LibSymbol, SchematicSheet, Symbol};
+use signex_types::schematic::{
+    LibPin, LibSymbol, Pin, PinDirection, PinShapeStyle, Point, SchematicSheet, Symbol,
+};
 
 use crate::app::Signex;
 use crate::app::handlers::menu::export::tests::{app_workspace, open_with};
@@ -13,8 +16,29 @@ use crate::library::drift::ClosedRead;
 
 const LIB_ID: &str = "Lib3320:U3320";
 
+/// One-unit library symbol: its pin is on unit 1, the unit `U1` is placed
+/// as, so an Update to it is not refused as removing that unit.
 fn body(description: &str) -> LibSymbol {
-    serde_json::from_value(json!({ "id": LIB_ID, "description": description })).expect("lib symbol")
+    let mut symbol: LibSymbol =
+        serde_json::from_value(json!({ "id": LIB_ID, "description": description }))
+            .expect("lib symbol");
+    symbol.pins.push(LibPin {
+        unit: 1,
+        body_style: 1,
+        pin: Pin {
+            direction: PinDirection::Passive,
+            shape_style: PinShapeStyle::Plain,
+            position: Point::new(0.0, 0.0),
+            rotation: 0.0,
+            length: 2.54,
+            name: "A".into(),
+            number: "1".into(),
+            visible: true,
+            name_visible: true,
+            number_visible: true,
+        },
+    });
+    symbol
 }
 
 /// A project of `a.snxsch` (open, placing the old body) and `b.snxsch`.
@@ -60,7 +84,7 @@ fn an_unreadable_only_follower_makes_the_update_the_projects() {
 }
 
 #[test]
-fn the_done_line_says_only_this_sheet_changed() {
+fn the_done_line_reports_the_projects_update() {
     let _ = crate::diagnostics::init_logging();
     let (mut app, sheet) = project();
     let fresh = body("new");
@@ -78,11 +102,7 @@ fn the_done_line_says_only_this_sheet_changed() {
     assert!(
         lines
             .iter()
-            .any(|m| m.contains("changed on this sheet only")),
-        "{lines:?}"
-    );
-    assert!(
-        !lines.iter().any(|m| m.contains("as one undo step")),
-        "no line counts sheets of the project as changed: {lines:?}"
+            .any(|m| m.contains("changed on 1 sheet of the project")),
+        "reported as the project's Update, as for a read-only sheet: {lines:?}"
     );
 }

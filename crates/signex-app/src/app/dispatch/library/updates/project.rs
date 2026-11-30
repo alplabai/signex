@@ -215,7 +215,6 @@ impl Signex {
         if self.project_table_collides(sheet, &fresh) {
             return false;
         }
-        let own_only = followers.open.is_empty() && followers.closed.is_empty();
         let edits = self.project_update_edits(sheet, &fresh, stamps, &part_syncs, &followers);
         let write = SheetWrite {
             label: "Update from library",
@@ -241,22 +240,14 @@ impl Signex {
                     .library
                     .drift
                     .display_name(&fresh.id, &self.library.open_libraries);
-                // Every follower was left as it was (read-only, or not
-                // read): only this sheet changed, and the line says so.
-                let text = if own_only {
-                    t!(
-                        self.ui_state.i18n,
-                        ids::LIBRARY_UPDATE_PROJECT_DONE_OWN_ONLY,
-                        "name" => name
-                    )
-                } else {
-                    t!(
-                        self.ui_state.i18n,
-                        ids::LIBRARY_UPDATE_PROJECT_DONE,
-                        "name" => name,
-                        "sheets" => count
-                    )
-                }
+                // A follower left as it was (read-only, or not read) still
+                // makes this the project's Update (#3301, #3320).
+                let text = t!(
+                    self.ui_state.i18n,
+                    ids::LIBRARY_UPDATE_PROJECT_DONE,
+                    "name" => name,
+                    "sheets" => count
+                )
                 .into_string();
                 crate::diagnostics::log_info(text);
                 true
