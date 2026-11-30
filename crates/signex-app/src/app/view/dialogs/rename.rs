@@ -365,6 +365,7 @@ mod tests {
             is_project_rename,
             placing_symbols: Vec::new(),
             name_clash: None,
+            placing_known: true,
         }));
         app
     }
@@ -453,8 +454,8 @@ mod tests {
 
     /// Mockup row 23: renaming a project's sheet that no symbol places says
     /// so, from the catalog, and the window grows to hold the line. A sheet
-    /// of no known project, a project rename and a file other than a sheet
-    /// do not say it.
+    /// of no known project, one whose hierarchy walk has not landed, a
+    /// project rename and a file other than a sheet do not say it.
     #[test]
     fn a_sheet_nobody_places_says_no_sheet_symbols_place_it() {
         use crate::app::state::ModalId;
@@ -484,6 +485,17 @@ mod tests {
         assert!(
             window + 2.0 >= drawn,
             "the window grows {window} for {drawn} of content"
+        );
+
+        // A walk that has not landed rules nothing out: no line, no growth.
+        let mut walking = rename_app("/w/a", false);
+        let dialog = walking.ui_state.rename_dialog.as_mut().expect("dialog");
+        dialog.project_id = Some(id);
+        dialog.placing_known = false;
+        assert!(!texts(&walking).iter().any(|s| s == NONE));
+        assert_eq!(
+            walking.modal_window_size(ModalId::RenameDialog),
+            unowned.modal_window_size(ModalId::RenameDialog)
         );
 
         let mut project = rename_app("/w/a", true);

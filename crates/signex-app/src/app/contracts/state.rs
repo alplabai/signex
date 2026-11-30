@@ -637,6 +637,9 @@ pub struct RenameDialogState {
     /// folder already has it. Set on every edit; Rename is withheld while it
     /// stands.
     pub name_clash: Option<String>,
+    /// Every hierarchy was walked when the dialog opened, so an empty
+    /// `placing_symbols` means no symbol places the file.
+    pub placing_known: bool,
 }
 
 /// One file/directory entry surfaced on the Enable Version Control

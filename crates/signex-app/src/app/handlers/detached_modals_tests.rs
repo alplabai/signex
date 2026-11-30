@@ -40,6 +40,7 @@ fn open(app: &mut Signex, modal: ModalId) {
                 is_project_rename: false,
                 placing_symbols: Vec::new(),
                 name_clash: None,
+                placing_known: true,
             }))
         }
         ModalId::RemoveDialog => {
