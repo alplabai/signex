@@ -110,6 +110,11 @@ impl Signex {
         window: Option<iced::window::Id>,
     ) -> Result<(), String> {
         let target = self.fit_target(window)?;
+        // These rows set a plain sheet's part; a repeated sheet's copies are
+        // set through its channel rows.
+        if !self.sheet_channels(&target.path).is_empty() {
+            return Err(self.said(menu_ids::CTX_IN_VARIANT_COMPILE_FIRST));
+        }
         let placement = self
             .shown_placement(&target.path)
             .unwrap_or_else(InstancePath::root);
@@ -181,6 +186,9 @@ impl Signex {
             .strip
             .as_ref()
             .filter(|strip| strip.sheet == target.path);
+        // The strip describes only the main window's sheet: a repeated sheet
+        // in another window or pane has no copies to set (#3137).
+        let is_repeated = strip.is_some() || !self.sheet_channels(&target.path).is_empty();
         let placement = self
             .shown_placement(&target.path)
             .unwrap_or_else(InstancePath::root);
@@ -199,6 +207,7 @@ impl Signex {
             };
             let found = match strip {
                 Some(strip) => copy_fits(strip, symbol, settings, variant),
+                None if is_repeated => None,
                 None => {
                     let fit = plain_fit(sheet, symbol, &placement, settings, variant);
                     Some(vec![fit])

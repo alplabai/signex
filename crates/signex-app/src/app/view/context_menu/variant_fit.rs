@@ -23,7 +23,9 @@ use signex_widgets::active_bar_dropdown::DropdownEntry;
 
 impl Signex {
     /// The copies of the part selected in `window_id`, when its sheet is
-    /// the repeated sheet the channel strip shows; `None` on a plain sheet.
+    /// the repeated sheet the channel strip shows; none listed (the rows
+    /// greyed) on a repeated sheet the strip does not describe, as in an
+    /// undocked window; `None` on a plain sheet.
     pub(crate) fn canvas_menu_channel_copies(
         &self,
         window_id: iced::window::Id,
@@ -36,10 +38,12 @@ impl Signex {
             .panel_ctx
             .compiled_design
             .strip
-            .as_ref()?;
-        if strip.sheet != *path {
-            return None;
-        }
+            .as_ref()
+            .filter(|strip| strip.sheet == *path);
+        let Some(strip) = strip else {
+            let is_repeated = !self.sheet_channels(path).is_empty();
+            return is_repeated.then(ChannelCopies::default);
+        };
         let engine = self
             .document_state
             .engine_for_window(window_id, &self.ui_state)?;
