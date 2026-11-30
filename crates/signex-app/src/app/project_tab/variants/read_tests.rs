@@ -126,7 +126,7 @@ fn switching_the_active_variant_reads_the_parts_again() {
     assert_eq!(data(&app).active_variant.as_deref(), Some("Lite"));
     let tab = &app.document_view.project_tabs[&id];
     assert!(
-        tab.variant_parts_generation > before || tab.variant_parts_reading,
+        tab.variant_parts_generation > before,
         "the switch started a read"
     );
 }
