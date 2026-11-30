@@ -453,6 +453,9 @@ const COMMAND_ROW_NAMES: &[(&str, &str)] = &[
     // #2486: fixture name only.
     ("export_assembly_svg", "ExportAssemblySvg"),
     ("export_board_step", "ExportBoardStep"),
+    // #2923, mockup row 4: fixture names only.
+    ("board_print", "BoardPrint"),
+    ("export_net_lengths_csv", "ExportNetLengthsCsv"),
     ("back_annotate_schematics", "BackAnnotate"),
     ("cross_probe", "CrossProbe"),
     ("toggle_cross_select_mode", "ToggleCrossSelectMode"),
@@ -836,9 +839,13 @@ fn reports_and_window_are_submenus_of_tools_and_view() {
             "Netlist (.NET)...",
             "ERC Report…",
             "---",
+            // #2923, mockup row 4 (Caner 2026-11-30): Board Print first,
+            // the net lengths CSV after Net Lengths.
+            "Board Print…",
             "Board Bill of Materials…",
             "Board Netlist…",
             "Net Lengths…",
+            "Export Net Lengths (CSV)…",
             "Component Report…",
             "Export Report as CSV…",
             "Assembly Drawings as SVG…",

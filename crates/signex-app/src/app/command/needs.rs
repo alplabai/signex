@@ -554,7 +554,9 @@ pub(crate) fn needs(command: &AppCommandId) -> Option<Needs> {
         | "export_board_pdf"
         | "export_assembly_svg"
         | "board_assembly_drawing"
-        | "export_board_step" => Needs::Pcb,
+        | "export_board_step"
+        | "board_print"
+        | "export_net_lengths_csv" => Needs::Pcb,
         "measure_distance" => Needs::MeasureTarget,
         // #2410: panelisation acts on the board in view.
         "panelize_board" | "remove_board_panel" | "set_board_panel" => Needs::Pcb,

@@ -170,6 +170,7 @@ fn command_outputs_shown_board(message: &Message) -> bool {
         Message::Pcb(PcbMsg::Output(
             Output::ReportRequested(_)
                 | Output::CsvExportRequested
+                | Output::KindCsvExportRequested(_)
                 | Output::PrintRequested
                 | Output::AssemblyPrintRequested(_)
                 | Output::SvgExportRequested
