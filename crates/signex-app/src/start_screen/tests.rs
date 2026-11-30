@@ -510,9 +510,10 @@ fn every_button_label_fits_at_small_window_sizes() {
                 "{label:?} overflows {window:?}: {bounds:?}"
             );
         }
+        // Each row names its project on line 1 and its path below (#3308).
         let mut names: Vec<_> = texts
             .iter()
-            .filter(|t| t.text.starts_with("proj"))
+            .filter(|t| t.text.starts_with("proj") && !t.text.ends_with(".snxprj"))
             .map(|t| t.text.as_str())
             .collect();
         names.dedup();

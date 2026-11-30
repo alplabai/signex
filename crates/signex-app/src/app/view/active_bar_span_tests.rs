@@ -116,10 +116,12 @@ fn right_press() -> [iced::Event; 1] {
     ))]
 }
 
-fn left_press() -> [iced::Event; 1] {
-    [iced::Event::Mouse(iced::mouse::Event::ButtonPressed(
-        Button::Left,
-    ))]
+/// A left click: a button publishes on the release.
+fn left_click() -> [iced::Event; 2] {
+    [
+        iced::Event::Mouse(iced::mouse::Event::ButtonPressed(Button::Left)),
+        iced::Event::Mouse(iced::mouse::Event::ButtonReleased(Button::Left)),
+    ]
 }
 
 // ─── Schematic ───────────────────────────────────────────────
@@ -405,7 +407,7 @@ fn assert_place_pin_takes_a_press(app: &Signex, main: iced::window::Id, window: 
         let layers = app.symbol_editor_active_bar_overlay(main);
         iced::widget::Stack::with_children(layers).boxed()
     };
-    let clicked = messages_for_events(overlay(), window, at, &left_press());
+    let clicked = messages_for_events(overlay(), window, at, &left_click());
     assert!(
         symbol_msgs(&clicked)
             .iter()
@@ -559,7 +561,7 @@ fn board_click(app: &Signex, main: iced::window::Id, window: Size, index: usize)
     let (_, _, slots) = board_bar(app, main);
     let at = Point::new(slots[index] + Metrics::GRAPHITE.btn / 2.0, board_bar_y(app));
     let overlay = app.pcb_active_bar_overlay(main).expect("the board bar");
-    messages_for_events(overlay, window, at, &left_press())
+    messages_for_events(overlay, window, at, &left_click())
 }
 
 /// The first button opens the Selection Filter.

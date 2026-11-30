@@ -79,9 +79,10 @@ fn show_all_appears_only_when_recent_has_more_than_five() {
     let link = find(&texts, &label).bounds;
     assert!((link.center_y() - header.center_y()).abs() < BASE);
     assert!(link.x > header.x + header.width);
+    // Each row names its project on line 1 and its path below (#3308).
     let names = texts
         .iter()
-        .filter(|t| t.text.starts_with("proj"))
+        .filter(|t| t.text.starts_with("proj") && !t.text.ends_with(".snxprj"))
         .map(|t| t.text.as_str())
         .collect::<std::collections::BTreeSet<_>>();
     assert_eq!(names.len(), MAX_START_RECENT, "Home lists five: {names:?}");
@@ -181,9 +182,10 @@ fn the_projects_page_lists_everything_and_says_when_nothing_matches() {
         &[("count", (MAX_START_RECENT + 2).into())],
     );
     assert!(texts.iter().any(|t| t.text == all), "{texts:#?}");
+    // Each row names its project on line 1 and its path below (#3308).
     let names = texts
         .iter()
-        .filter(|t| t.text.starts_with("proj"))
+        .filter(|t| t.text.starts_with("proj") && !t.text.ends_with(".snxprj"))
         .map(|t| t.text.as_str())
         .collect::<std::collections::BTreeSet<_>>();
     assert_eq!(names.len(), MAX_START_RECENT + 2);
