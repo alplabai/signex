@@ -81,7 +81,7 @@ pub(crate) fn drop_stale_centre_pick(editor: &mut FootprintDocument) -> bool {
     let ToolPending::RepickPolarCenter {
         array_id,
         is_kind_switch,
-    } = editor.state.tool_pending
+    } = editor.gui.state.tool_pending
     else {
         return false;
     };
@@ -95,8 +95,8 @@ pub(crate) fn drop_stale_centre_pick(editor: &mut FootprintDocument) -> bool {
     if applies {
         return false;
     }
-    editor.state.tool_pending = ToolPending::Idle;
-    editor.canvas_cache.clear();
+    editor.gui.state.tool_pending = ToolPending::Idle;
+    editor.gui.canvas_cache.clear();
     true
 }
 

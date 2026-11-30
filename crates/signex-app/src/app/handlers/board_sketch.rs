@@ -203,7 +203,7 @@ impl Signex {
     /// Whether the board sketch in view has a selection for Delete to take.
     pub(crate) fn board_sketch_has_selection(&self) -> bool {
         self.board_sketch_in_view().is_some_and(|session| {
-            let state = &session.editor.state;
+            let state = &session.editor.gui.state;
             state.selected_sketch.is_some()
                 || state.selected_sketch_secondary.is_some()
                 || !state.selected_sketch_extra.is_empty()
