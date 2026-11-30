@@ -158,7 +158,13 @@ fn a_line_click_selects_its_part_on_its_sheet() {
             .and_then(|row| row.link.as_ref())
             .and_then(|link| link.units.first().copied())
             .expect("R2 was read with its placed part");
-        (r2, probe_message(&m, "R2"))
+        let compared = base_against_lite(&app, id);
+        let line = compared
+            .parts
+            .iter()
+            .find(|part| part.designator == "R2")
+            .expect("R2 differs");
+        (r2, probe_message(&m, line))
     };
     let _ = app.update(click);
     assert_eq!(app.document_state.active_path.as_deref(), Some(sheet.as_path()));

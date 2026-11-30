@@ -129,18 +129,16 @@ fn amount(per_board: f64, currency: &str) -> String {
     format!("{} {currency}", signex_output::bom::money(per_board))
 }
 
-/// What a line's click sends: the part `designator` names, with the placed
-/// part and channel the parts read gives it.
-pub(super) fn probe_message(m: &Manager<'_>, designator: &str) -> Message {
-    let row = m
-        .matrix()
-        .and_then(|matrix| matrix.rows.iter().find(|row| row.designator == designator));
+/// What a line's click sends: the line's own placed part and channel, as
+/// the parts read gives them, so a designator two parts share (`R?`) still
+/// goes to the part on that line.
+pub(super) fn probe_message(m: &Manager<'_>, part: &ComparedPart) -> Message {
     manager_message(
         m,
         VariantManagerMsg::ComparedPartClicked {
-            designator: designator.to_string(),
-            link: row.and_then(|row| row.link.clone()),
-            channel: row.and_then(|row| row.channel.clone()),
+            designator: part.designator.clone(),
+            link: part.link.clone(),
+            channel: part.channel.clone(),
         },
     )
 }
@@ -302,7 +300,7 @@ fn difference<'a>(
         .padding(0.0)
         .width(Length::Fill)
         .style(crate::styles::ghost_button(m.tokens))
-        .on_press(probe_message(m, &part.designator))
+        .on_press(probe_message(m, part))
         .boxed()
 }
 

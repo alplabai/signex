@@ -12,6 +12,7 @@ use signex_types::project::{
     FOOTPRINT_PARAMETER, PlacedPart, VALUE_PARAMETER, VariantSettings, is_base_variant,
 };
 
+use super::channels::RowChannel;
 use super::matrix::{VariantMatrix, VariantRow};
 
 /// One part in one variant, as the comparison shows it.
@@ -41,6 +42,13 @@ pub struct ComparedPart {
     pub from: PartInVariant,
     pub to: PartInVariant,
     pub changes: Vec<PartChange>,
+    /// The placed part, as the matrix row has it: what a click goes to, so
+    /// two parts sharing a designator (`R?`) are told apart.
+    #[serde(skip)]
+    pub link: Option<signex_types::pcb::SymbolLink>,
+    /// The channel, for one channel's copy of a part on a repeated sheet.
+    #[serde(skip)]
+    pub channel: Option<RowChannel>,
 }
 
 /// Two variants side by side: the parts they differ on, in designator order,
@@ -99,6 +107,8 @@ impl VariantMatrix {
                     from,
                     to,
                     changes,
+                    link: row.link.clone(),
+                    channel: row.channel.clone(),
                 })
             })
             .collect();
