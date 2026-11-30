@@ -8,6 +8,7 @@ use signex_types::pcb::{BoardGraphic, BoardText, PCB_DEFAULT_TEXT_SIZE_MM, PcbBo
 use signex_types::schematic::HAlign;
 
 use crate::copper::{CopperItem, layer_mask};
+use crate::end_cap::board_graphic_strokes;
 use crate::graphic::{board_graphic_placement, board_text_placement, is_polygon_token};
 use crate::graphic_index::copper_graphic_strokes;
 use crate::index::ItemRef;
@@ -89,7 +90,7 @@ pub fn board_graphic_copper(graphic: &BoardGraphic) -> Result<Vec<Shape>, DrawnC
         return Err(DrawnCopperFault::UnknownKind);
     }
     let placed = board_graphic_placement(graphic)?.ok_or(DrawnCopperFault::MissingPoints)?;
-    let mut shapes = copper_graphic_strokes(&placed);
+    let mut shapes = board_graphic_strokes(graphic, &placed, copper_graphic_strokes(&placed));
     let size = text_frame_size_mm(graphic);
     for line in text_frame_lines(graphic)? {
         let strokes = text_strokes_within(

@@ -289,8 +289,9 @@ pub(super) const PROPERTIES: &[CommandMetadata] = &[
         operands: operands::NET_TIE,
         ..CommandMetadata::DEFAULT
     },
-    // #2407: lock or unlock the selected tracks and vias (the board menu's
-    // rows), or the ones `ids` names on `document`. One undo step.
+    // #2407, #2582: lock or unlock the selected tracks, vias, arcs, strings,
+    // dimensions, drawings and copper areas (the board menu's rows), or the
+    // ones `ids` names on `document`. One undo step.
     CommandMetadata {
         id: "lock_board_items",
         category: "modify",

@@ -109,7 +109,7 @@ pcb-stack-preview-hint = follows the stack
 pcb-stack-drill-pairs = Drill pairs
 pcb-stack-drill-pairs-hint = from the board's vias · depth through the stack
 pcb-stack-via-types = Via types
-pcb-stack-via-types-hint = the types the Via panel picks from
+pcb-stack-via-types-hint = the types the Via panel picks from · stored with the stack, then read from the other vias
 pcb-stack-col-from = From
 pcb-stack-col-to = To
 pcb-stack-col-kind = Kind
@@ -123,6 +123,17 @@ pcb-stack-col-finished = Finished hole ({ $unit })
 pcb-stack-col-pad = Pad ({ $unit })
 pcb-stack-col-protection = Protection (IPC-4761)
 pcb-stack-col-used = Used
+# Whether a via type is stored with the stack or read from the vias (#2576).
+pcb-stack-col-source-type = Source
+pcb-stack-via-type-stored = Stored
+pcb-stack-via-type-from-vias = From vias
+pcb-stack-store-via-type = Store
+pcb-stack-store-via-type-tip = Stores this type with the layer stack: its size and protection stay as set here, whatever its vias do.
+pcb-stack-remove-via-type = Remove
+pcb-stack-remove-via-type-tip = Removes this type from the layer stack. Its vias keep their span, size and protection and read as a type of their own.
+pcb-stack-via-type-protection-tip = The IPC-4761 type of the stored via type. Picking one sets it on the type and on every via of the type that is not locked, in one step.
+# The undo label of a via type change.
+pcb-stack-via-type-edit = Via Type
 # $value is already formatted.
 pcb-stack-aspect-value = { $value } : 1
 
@@ -204,6 +215,13 @@ pcb-stack-finish-yellow = Yellow
 pcb-stack-finish-purple = Purple
 pcb-stack-finish-note = Mask, silkscreen and finish are saved in the board. Undo works per edit.
 pcb-stack-finish-default = Not set yet: these are the defaults, and the first change saves them with the board.
+pcb-stack-finish-plating-title = Via plating
+# $unit is mm, µm or mil.
+pcb-stack-finish-plating = Plating thickness ({ $unit })
+# Shown in the empty plating field. $value is already formatted; $unit is mm, µm or mil.
+pcb-stack-finish-plating-profile = { $value } { $unit } from the fab profile
+pcb-stack-finish-plating-default = { $value } { $unit } by default
+pcb-stack-finish-plating-note = A via's finished hole is its drill less twice the plating. Leave it empty to use the fab profile's.
 pcb-stack-material-no-config = this system has no config folder to keep it in
 pcb-stack-col-df-stored-tip = Loss tangent of the layer, copied from the material library or typed here. 0 clears it.
 # $value is already formatted; $unit is mm, µm or mil.

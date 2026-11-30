@@ -1,8 +1,9 @@
 //! Screenshots of the board 3D view (mockup row 175): copy to the clipboard or save a
-//! PNG. The view hides its toolbar and overlays, the next frame is captured
-//! from the main window and cropped to the view, and the copy or the write
-//! runs as a Task; Messages says how it went. See `docs/RENDERING_RULES.md`,
-//! "board-3d".
+//! PNG, over the backdrop or, with the menu's Transparent background on,
+//! over none (#2624). The view hides its toolbar and overlays, the next
+//! frame is captured from the main window and cropped to the view, and the
+//! copy or the write runs as a Task; Messages says how it went. See
+//! `docs/RENDERING_RULES.md`, "board-3d".
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -16,9 +17,8 @@ use crate::app::state::{Board3dSession, CaptureResult};
 use crate::app::{Board3dMsg, Board3dShot, Message, Signex};
 
 impl Signex {
-    /// Save PNG… or Save with transparent backdrop… (`transparent`): ask
-    /// where, off the update thread. The menu closes.
-    pub(super) fn ask_board_3d_png(&mut self, transparent: bool) -> Task<Message> {
+    /// Save PNG…: ask where, off the update thread. The menu closes.
+    pub(super) fn ask_board_3d_png(&mut self) -> Task<Message> {
         let Some(session) = self.board_3d_in_view_mut() else {
             return Task::none();
         };
@@ -43,21 +43,16 @@ impl Signex {
                 }
                 dialog.save_file().await
             },
-            move |path| {
-                board_3d_message(if transparent {
-                    Board3dMsg::ScreenshotTransparentSavePicked(path)
-                } else {
-                    Board3dMsg::ScreenshotSavePicked(path)
-                })
-            },
+            |path| board_3d_message(Board3dMsg::ScreenshotSavePicked(path)),
         )
     }
 
     /// Start a screenshot of the 3D view in view: copied when `save_to` is
-    /// `None`, else written there, over a transparent backdrop when
-    /// `transparent`. One under way runs to its end; a save asked for
-    /// meanwhile is not written, and Messages says why.
-    pub(super) fn start_board_3d_capture(&mut self, save_to: Option<PathBuf>, transparent: bool) {
+    /// `None`, else written there, over a transparent backdrop while the
+    /// menu's Transparent background is on (#2624). One under way runs to
+    /// its end; a save asked for meanwhile is not written, and Messages
+    /// says why.
+    pub(super) fn start_board_3d_capture(&mut self, save_to: Option<PathBuf>) {
         if self.board_3d_is_capturing() {
             if let Some(path) = save_to.as_deref() {
                 let why = t!(self.ui_state.i18n, ids::PCB_3D_SHOT_BUSY).into_string();
@@ -68,9 +63,10 @@ impl Signex {
         let Some(session) = self.board_3d_in_view_mut() else {
             return;
         };
-        match save_to {
-            Some(path) if transparent => session.begin_transparent_capture(path),
-            save_to => session.begin_capture(save_to),
+        if session.shot_transparent {
+            session.begin_transparent_capture(save_to);
+        } else {
+            session.begin_capture(save_to);
         }
     }
 
@@ -144,10 +140,13 @@ impl Signex {
             CaptureResult::Matte { black, white } => match matte(&black, &white) {
                 Some(matted) => Some(Arc::new(matted)),
                 None => {
-                    if let Some(path) = save_to.as_deref() {
-                        let why =
-                            t!(self.ui_state.i18n, ids::PCB_3D_SHOT_MATTE_RESIZED).into_string();
-                        self.report_board_3d_save(path, Some(why.as_str()));
+                    let i18n = &self.ui_state.i18n;
+                    let why = t!(i18n, ids::PCB_3D_SHOT_MATTE_RESIZED).into_string();
+                    match save_to.as_deref() {
+                        Some(path) => self.report_board_3d_save(path, Some(why.as_str())),
+                        None => crate::diagnostics::log_warning(
+                            t!(i18n, ids::PCB_3D_SHOT_COPY_FAILED, "why" => why).into_string(),
+                        ),
                     }
                     return Task::none();
                 }
@@ -427,6 +426,53 @@ mod tests {
         );
     }
 
+    /// #2624, no fringe at the board's edge: an anti-aliased edge pixel of
+    /// any colour at any coverage, captured over black and over white,
+    /// mattes to that coverage, and the matted pixel laid over any picture
+    /// is what the board drawn over that picture would be, within rounding,
+    /// so the edge is neither darkened (a black halo) nor lightened (a
+    /// white one).
+    #[test]
+    fn an_anti_aliased_edge_mattes_with_no_dark_or_light_fringe() {
+        let over = |colour: f32, coverage: f32, backdrop: f32| {
+            colour * coverage / 255.0 + backdrop * (1.0 - coverage / 255.0)
+        };
+        let byte = |v: f32| v.round().clamp(0.0, 255.0) as u8;
+        let colours = [
+            [0.0, 0.0, 0.0],
+            [255.0, 255.0, 255.0],
+            [20.0, 90.0, 40.0],
+            [200.0, 170.0, 60.0],
+            [250.0, 5.0, 128.0],
+        ];
+        for colour in colours {
+            for coverage in (1..=255u8).map(f32::from) {
+                let pass = |backdrop: f32| {
+                    let [r, g, b] = colour.map(|c| byte(over(c, coverage, backdrop)));
+                    [r, g, b, 255]
+                };
+                let matted = matte(&row_shot(&[pass(0.0)]), &row_shot(&[pass(255.0)]))
+                    .expect("same size")
+                    .rgba;
+                let alpha = f32::from(matted[3]);
+                assert!(
+                    (alpha - coverage).abs() <= 1.0,
+                    "{colour:?} at {coverage}: alpha {alpha}"
+                );
+                for backdrop in [0.0, 64.0, 128.0, 255.0] {
+                    for c in 0..3 {
+                        let laid = over(f32::from(matted[c]), alpha, backdrop);
+                        let drawn = over(colour[c], coverage, backdrop);
+                        assert!(
+                            (laid - drawn).abs() <= 2.0,
+                            "{colour:?} at {coverage} over {backdrop}: {laid} for {drawn}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+
     /// The view changed size between the two passes: nothing is matted.
     #[test]
     fn passes_of_different_sizes_do_not_matte() {
@@ -444,7 +490,7 @@ mod tests {
 
         let target = PathBuf::from("board-3d.png");
         let mut session = Board3dSession::open(Path::new("board.snxpcb"));
-        session.begin_transparent_capture(target.clone());
+        session.begin_transparent_capture(Some(target.clone()));
         assert_eq!(session.matte_backdrop(), Some(MatteBackdrop::Black));
         assert_eq!(session.take_capture(), Some(Some(target.clone())));
 
@@ -481,7 +527,7 @@ mod tests {
         );
         assert!(!session.is_capturing());
 
-        session.begin_transparent_capture(PathBuf::from("board-3d.png"));
+        session.begin_transparent_capture(Some(PathBuf::from("board-3d.png")));
         assert_eq!(session.finish_pass(None), CaptureResult::Plain(None));
         assert!(!session.is_capturing());
     }
@@ -550,13 +596,35 @@ mod tests {
         drive(app, task);
     }
 
+    /// A pass of a copy's capture. The clipboard task it returns is not
+    /// run: the test has no clipboard.
+    fn copy_pass(app: &mut Signex, pixels: &[[u8; 4]]) {
+        let _ = view_3d(
+            app,
+            Board3dMsg::ScreenshotTaken {
+                save_to: None,
+                shot: Some(Arc::new(row_shot(pixels))),
+            },
+        );
+    }
+
+    /// #2624: Transparent background ticked in the screenshot menu, then
+    /// `target` picked in Save PNG…'s dialog.
+    fn save_transparent(app: &mut Signex, target: &Path) {
+        let _ = view_3d(app, Board3dMsg::ScreenshotTransparentToggled(true));
+        let _ = view_3d(
+            app,
+            Board3dMsg::ScreenshotSavePicked(Some(target.to_path_buf())),
+        );
+    }
+
     fn reason(id: signex_i18n::MessageId) -> String {
         t!(I18n::en_us_ref(), id).into_string()
     }
 
-    /// Mockup row 175, Save with transparent backdrop, through `update`:
-    /// the picked path starts a capture over black, the next frame captures
-    /// over white, and the matted PNG is written there.
+    /// Mockup row 175 and #2624, Save PNG… with Transparent background on,
+    /// through `update`: the picked path starts a capture over black, the
+    /// next frame captures over white, and the matted PNG is written there.
     #[test]
     fn a_transparent_save_through_update_writes_the_matted_png() {
         use crate::app::state::MatteBackdrop;
@@ -564,10 +632,7 @@ mod tests {
         let dir = tempfile::tempdir().expect("a folder");
         let mut app = app_in_3d(dir.path());
         let target = dir.path().join("board-3d.png");
-        let _ = view_3d(
-            &mut app,
-            Board3dMsg::ScreenshotTransparentSavePicked(Some(target.clone())),
-        );
+        save_transparent(&mut app, &target);
         assert_eq!(session(&app).matte_backdrop(), Some(MatteBackdrop::Black));
         frame(&mut app);
         assert!(!session(&app).needs_frames(), "the first pass was taken");
@@ -587,6 +652,41 @@ mod tests {
         assert_eq!(png.dimensions(), (2, 1));
         assert_eq!(png.into_raw(), [[10, 20, 30, 255], [0, 0, 0, 0]].concat());
         assert!(!session(&app).is_capturing(), "the chrome shows again");
+    }
+
+    /// #2624 (Caner, 2026-11-29): the one Transparent background option
+    /// covers Copy as well as Save. Off, Copy captures once over the
+    /// lighting backdrop, as before; on, Copy captures over black, then over
+    /// white, and the two passes end the capture with the matted copy.
+    #[test]
+    fn transparent_background_covers_copy_and_off_leaves_it_unchanged() {
+        use crate::app::state::MatteBackdrop;
+
+        let dir = tempfile::tempdir().expect("a folder");
+        let mut app = app_in_3d(dir.path());
+        assert!(!session(&app).shot_transparent, "off when the view opens");
+        let _ = view_3d(&mut app, Board3dMsg::ScreenshotCopyRequested);
+        assert!(session(&app).is_capturing());
+        assert_eq!(session(&app).matte_backdrop(), None, "the backdrop shows");
+        frame(&mut app);
+        copy_pass(&mut app, &[[1, 2, 3, 255]]);
+        assert!(!session(&app).is_capturing(), "one pass ends a plain copy");
+
+        let _ = view_3d(&mut app, Board3dMsg::ScreenshotTransparentToggled(true));
+        assert!(session(&app).shot_transparent);
+        let _ = view_3d(&mut app, Board3dMsg::ScreenshotCopyRequested);
+        assert_eq!(session(&app).matte_backdrop(), Some(MatteBackdrop::Black));
+        frame(&mut app);
+        copy_pass(&mut app, &[[10, 20, 30, 255], [0, 0, 0, 255]]);
+        assert_eq!(session(&app).matte_backdrop(), Some(MatteBackdrop::White));
+        assert!(session(&app).needs_frames(), "the next frame is captured");
+        frame(&mut app);
+        copy_pass(&mut app, &[[10, 20, 30, 255], [255, 255, 255, 255]]);
+        assert!(!session(&app).is_capturing(), "the copy is matted and sent");
+
+        let _ = view_3d(&mut app, Board3dMsg::ScreenshotTransparentToggled(false));
+        let _ = view_3d(&mut app, Board3dMsg::ScreenshotCopyRequested);
+        assert_eq!(session(&app).matte_backdrop(), None, "off again");
     }
 
     /// Messages cuts a line at 160 bytes: a failed save names its reason
@@ -609,10 +709,7 @@ mod tests {
         let dir = tempfile::tempdir().expect("a folder");
         let mut app = app_in_3d(dir.path());
         let target = dir.path().join("board-3d.png");
-        let _ = view_3d(
-            &mut app,
-            Board3dMsg::ScreenshotTransparentSavePicked(Some(target.clone())),
-        );
+        save_transparent(&mut app, &target);
         frame(&mut app);
         pass(&mut app, &target, &[[0, 0, 0, 255]]);
         frame(&mut app);
@@ -640,10 +737,7 @@ mod tests {
         let dir = tempfile::tempdir().expect("a folder");
         let mut app = app_in_3d(dir.path());
         let target = dir.path().join("board-3d.png");
-        let _ = view_3d(
-            &mut app,
-            Board3dMsg::ScreenshotTransparentSavePicked(Some(target.clone())),
-        );
+        save_transparent(&mut app, &target);
         frame(&mut app);
 
         let lighting = session(&app).lighting;
@@ -688,10 +782,7 @@ mod tests {
         assert_ne!(turned, before, "an orbit turns the view");
 
         let target = dir.path().join("board-3d.png");
-        let _ = view_3d(
-            &mut app,
-            Board3dMsg::ScreenshotTransparentSavePicked(Some(target)),
-        );
+        save_transparent(&mut app, &target);
         let _ = view_3d(&mut app, orbit());
         assert_eq!(session(&app).camera, turned, "the capture keeps its view");
     }

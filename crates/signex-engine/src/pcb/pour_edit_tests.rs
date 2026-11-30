@@ -120,6 +120,33 @@ fn a_slice_splits_the_pour_it_crosses() {
     );
 }
 
+/// #2664: a sliced Net Blanket pour keeps its link on the piece that keeps
+/// its uuid; the new piece is a plain pour, so it never gets a second
+/// pour following one blanket.
+#[test]
+fn a_sliced_blanket_pour_keeps_its_link_on_one_piece_only() {
+    let mut b = with_pour();
+    let link = signex_types::zone_blanket::BlanketPourLink::new(
+        signex_types::schematic::InstancePath::default(),
+        Uuid::from_u128(0xb1a),
+    );
+    b.zones[0].blanket = Some(link.clone());
+    let commands = slice_pours(
+        &b,
+        CopperLayer::Bottom,
+        Point::new(6.0, -2.0),
+        Point::new(6.0, 12.0),
+        ids(),
+    );
+    let mut engine = BoardEngine::new(b, 1);
+    engine.execute_batch(commands).expect("applies");
+    let zones = &engine.board().zones;
+    assert_eq!(zones.len(), 2);
+    assert_eq!(zones[0].uuid, id(ZONE_1));
+    assert_eq!(zones[0].blanket, Some(link), "the kept piece follows it");
+    assert_eq!(zones[1].blanket, None, "the new piece is the user's");
+}
+
 /// #2523: Shelve all and Unshelve all set every pour in one step, leave
 /// other zones as they are, and change nothing when already done.
 #[test]

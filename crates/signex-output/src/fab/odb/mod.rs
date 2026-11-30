@@ -26,7 +26,7 @@ use super::parts::Parts;
 use super::pockets::pocket_faces;
 use super::roles::board_stack;
 use eda::{CopperFeatures, Eda};
-use features::{Features, pocket_depth_userattr, round_symbol};
+use features::{Features, ipc_4761_userattr, pocket_depth_userattr, round_symbol};
 use matrix::{MatrixPlan, Source, write_matrix};
 use text::{entity_name, um};
 
@@ -90,12 +90,17 @@ pub(crate) fn write_odb(
             profile(board, frame, &mut tally.skipped),
         ),
     ];
-    // The pockets' depth is a user attribute, declared once (#2595).
+    // The pockets' depth (#2595) and the vias' IPC-4761 type (#2576) are
+    // user attributes, each declared once.
+    let mut userattr = String::new();
     if !plan.depth_rout.is_empty() {
-        files.push((
-            "misc/userattr".into(),
-            pocket_depth_userattr(board.effective_thickness_mm()),
-        ));
+        userattr.push_str(&pocket_depth_userattr(board.effective_thickness_mm()));
+    }
+    if holes.iter().any(|hole| hole.protection.is_some()) {
+        userattr.push_str(&ipc_4761_userattr());
+    }
+    if !userattr.is_empty() {
+        files.push(("misc/userattr".into(), userattr));
     }
     let mut copper_features = Vec::new();
     for layer in &layers {
@@ -191,7 +196,7 @@ fn drill_features(file: DrillFile, holes: &[Hole]) -> String {
     for hole in holes.iter().filter(|hole| file.holds(hole)) {
         match hole.slot_to {
             Some(to) => features.line(hole.at, to, hole.diameter),
-            None => features.pad(hole.at, round_symbol(hole.diameter), 0, None),
+            None => features.hole(hole.at, round_symbol(hole.diameter), hole.protection),
         }
     }
     features.finish()

@@ -18,8 +18,9 @@ The full derive is one union-find over wire ends, dots, labels, pins and ports.
    cluster. A cluster only depends on elements at its own points.
 2. **Nets** (`incremental/merge.rs`): clusters joined by name, with the
    netlist's rules (`Net` / `Global` / `Power` labels of one text; `Global` /
-   `Power` labels with power ports of one value), then named by the best label
-   or port value. This runs over every cluster on each derive: it costs the
+   `Power` labels with power ports of one value) and by signal harness joins
+   (see "Signal harnesses" below), then named by the best label or port
+   value. This runs over every cluster on each derive: it costs the
    number of clusters, not the geometry.
 
 `NetBase::new` runs level one over the whole pre-move sheet and keeps the
@@ -54,6 +55,29 @@ clusters whose points it touches; a point inside a wire is covered by taking
 the wires through every dirty key and the items under every dirty wire. Name
 joins are not physical, so they are not part of the region: level two redoes
 them for all clusters.
+
+## Signal harnesses
+
+The full derive joins the nets wired to same-path entries of a harness bundle
+(`harness::join_entry_nets`, #1280). Both derives read one rule for it,
+`harness::entry_joins`: every leaf entry point mapped to the least entry
+point of its joined set. It reads only harness objects (harness wires,
+connectors, typed sheet entries, harness ports), never net wires, and it is
+run whole on each derive; a sheet without connectors returns at once.
+
+- Each cluster carries the joins of the entry points on it
+  (`incremental/harness.rs`), and level two joins clusters that share one, as
+  it joins them by name (`GroupKey::Harness`).
+- An entry point with no cluster (a bare wire run, or the point alone) gets
+  an empty one. It is still part of the joined net, and its root can be the
+  least point of that net, so the net's id matches the full derive's.
+- Every entry point whose join differs between the base and the sheet (gone,
+  new, or in another set) is a dirty key. So a cluster outside the region
+  keeps the base's joins, which is what the delta derive's closure needs: a
+  replaced cluster's base joins reach the outside clusters it was joined to,
+  and a rebuilt cluster's joins reach those it is joined to now.
+
+A harness edit is therefore derived from the base, not in full (#2657).
 
 ## Queried points
 
@@ -145,6 +169,9 @@ from-scratch path the commit takes now runs in about 8.3 ms).
 
 - `signex-net` `build::tests::incremental`: targeted edits and a random-edit
   property test against `net_signatures_at`, queried points included.
+- `signex-net` `build::tests::incremental_harness`: harness edits (wires,
+  connectors, entry names, nesting) and net edits around them, one at a time
+  and piled up on one base, against the full derive and through the delta.
 - `signex-engine` `transform::dot_verdicts::tests`: every kept verdict equals
   judging the dot again after random wire edits, and the scanning index
   judges as the gridded one.

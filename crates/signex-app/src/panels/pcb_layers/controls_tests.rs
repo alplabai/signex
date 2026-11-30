@@ -32,7 +32,7 @@ const fn row(label: &'static str, live: bool, greyed: bool) -> Expected {
 /// Layers & Colors, System Colors open: a row of each kind, then every
 /// System Colors row.
 const LAYERS_AND_COLORS: &[Expected] = &[
-    row("Bottom Layer", true, false),
+    row("L2 (Bottom)", true, false),
     row("Courtyard", true, false),
     // Its dots: the board's keepout regions keep the palette colour.
     row("Keep-Out", true, true),

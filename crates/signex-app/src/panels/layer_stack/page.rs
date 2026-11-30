@@ -296,6 +296,7 @@ mod tests {
                 })
                 .collect(),
             finish: None,
+            via_types: Vec::new(),
         }
     }
 

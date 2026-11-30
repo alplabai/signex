@@ -109,7 +109,7 @@ struct RowFace {
 /// name for a layer this build knows, else the id as written.
 fn other_face(row: &OtherLayerRow, i18n: &I18n) -> RowFace {
     let name: Label<'static> = match row.layer {
-        Some(layer) => crate::pcb_canvas::layer_style::layer_name(i18n, layer).into(),
+        Some(layer) => crate::pcb_canvas::layer_style::role_layer_name(i18n, layer).into(),
         None => UserText::new(row.id.clone()).into(),
     };
     RowFace {

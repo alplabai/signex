@@ -4,7 +4,9 @@
 
 use super::tests::empty_sheet;
 use super::*;
-use crate::schematic::{BlanketPour, NetRules, Point, SchDirective, SchematicSheet};
+use crate::schematic::{
+    BlanketBoardPour, BlanketPour, NetRules, Point, SchDirective, SchematicSheet,
+};
 
 fn load(text: &str) -> SchematicSheet {
     SnxSchematic::parse(text).unwrap().sheet
@@ -28,6 +30,7 @@ fn all_three() -> Vec<SchDirective> {
             track_width: None,
             pour: BlanketPour::Normal,
             include_edge_nets: false,
+            board_pour: None,
         },
         SchDirective::CompileMask {
             uuid: Uuid::from_u128(0x0192_a8c0_0004_7000_8000_0000_0000_0002),
@@ -54,6 +57,7 @@ fn every_new_field() -> Vec<SchDirective> {
             track_width: Some(1.0),
             pour: BlanketPour::KeepShort,
             include_edge_nets: true,
+            board_pour: None,
         },
         SchDirective::DiffPair {
             uuid: Uuid::from_u128(0x0192_a8c0_0004_7000_8000_0000_0000_0012),
@@ -148,6 +152,7 @@ fn a_blanket_without_parameters_writes_only_its_region() {
         track_width: None,
         pour: BlanketPour::Normal,
         include_edge_nets: false,
+        board_pour: None,
     }];
 
     let text = save(&sheet);
@@ -157,6 +162,7 @@ fn a_blanket_without_parameters_writes_only_its_region() {
         "track_width",
         "pour",
         "include_edge_nets",
+        "board_pour",
     ] {
         assert!(!text.contains(key), "`{key}` written in {text}");
     }
@@ -189,6 +195,86 @@ fn a_blanket_and_a_pair_saved_before_net_parameters_load_and_resave_unchanged() 
     ));
     assert!(loaded.directives.iter().all(|d| !d.needs_format_1_3()));
     assert_eq!(save(&loaded), old_text);
+}
+
+fn blanket_with_pour(board_pour: Option<BlanketBoardPour>) -> SchDirective {
+    SchDirective::Blanket {
+        uuid: Uuid::from_u128(0x0192_a8c0_0004_7000_8000_0000_0000_0021),
+        start: Point::new(10.16, 12.7),
+        end: Point::new(50.8, 38.1),
+        net_class: None,
+        erc_exclusions: Vec::new(),
+        track_width: None,
+        pour: BlanketPour::Normal,
+        include_edge_nets: false,
+        board_pour,
+    }
+}
+
+fn gnd_pour() -> BlanketBoardPour {
+    BlanketBoardPour {
+        net: "GND".to_string(),
+        layers: vec!["TopCopper".to_string(), "BottomCopper".to_string()],
+        priority: 3,
+    }
+}
+
+fn token_of(text: &str) -> &str {
+    let first = text.lines().next().unwrap_or_default();
+    first
+        .strip_prefix("format = \"")
+        .and_then(|rest| rest.strip_suffix('"'))
+        .unwrap_or_default()
+}
+
+/// #2664: a Net Blanket's board pour round-trips and writes `snxsch/1.8`;
+/// taking it off writes the sheet's earlier bytes again.
+#[test]
+fn a_blanket_board_pour_round_trips_and_writes_1_8() {
+    let mut sheet = empty_sheet();
+    sheet.directives = vec![blanket_with_pour(None)];
+    let before = save(&sheet);
+    assert_eq!(token_of(&before), SNXSCH_FORMAT_V1);
+
+    sheet.directives = vec![blanket_with_pour(Some(gnd_pour()))];
+    let text = save(&sheet);
+    assert_eq!(token_of(&text), SNXSCH_FORMAT_BLANKET_POURS);
+    for key in ["net = \"GND\"", "\"BottomCopper\"", "priority = 3"] {
+        assert!(text.contains(key), "missing `{key}` in {text}");
+    }
+    let again = load(&text);
+    assert_eq!(again.directives, sheet.directives);
+    assert_eq!(save(&again), text);
+
+    sheet.directives = vec![blanket_with_pour(None)];
+    assert_eq!(save(&sheet), before);
+}
+
+/// #2664: a build that reads up to 1.7 opens a sheet with a board pour
+/// read-only and refuses its saves instead of dropping the pour.
+#[test]
+fn an_older_build_opens_a_blanket_board_pour_sheet_read_only() {
+    let up_to_1_7 = crate::format_version::FormatVersion {
+        current: SNXSCH_FORMAT_EXPLICIT_NO_FILL,
+        readable: &[
+            "snxsch/1",
+            SNXSCH_FORMAT_V1,
+            SNXSCH_FORMAT_NO_ERC_RULES,
+            SNXSCH_FORMAT_REFINEMENT,
+            SNXSCH_FORMAT_BUS_STYLE,
+            SNXSCH_FORMAT_CURVES,
+            SNXSCH_FORMAT_PROJECT_BODIES,
+            SNXSCH_FORMAT_EXPLICIT_NO_FILL,
+        ],
+        ..SNXSCH_VERSION
+    };
+    let mut sheet = empty_sheet();
+    sheet.directives = vec![blanket_with_pour(Some(gnd_pour()))];
+    let text = save(&sheet);
+    let token = token_of(&text);
+    assert!(up_to_1_7.is_newer_minor(token), "{token}");
+    assert!(up_to_1_7.refuse_save(token).is_err(), "{token}");
+    assert!(!SnxSchematic::parse(&text).unwrap().is_from_newer_minor());
 }
 
 #[test]

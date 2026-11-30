@@ -25,6 +25,7 @@ mod dimension;
 mod dimension_style;
 mod drawing;
 mod facts;
+mod frame_text;
 mod graphic;
 mod linked;
 mod mask;
@@ -36,6 +37,7 @@ mod stack_rows;
 mod track;
 mod unstored;
 mod via;
+mod via_protection;
 mod zone;
 
 use std::path::PathBuf;
@@ -46,6 +48,7 @@ use signex_engine::pcb::draw::ArcMode;
 use signex_engine::pcb::primitive_edit::DimensionStyleEdit;
 use signex_i18n::{Localized, MessageId, ids, t};
 use signex_types::pcb::PadShape;
+use signex_types::pcb_end_cap::EndCap;
 use signex_types::pcb_layer::{CopperLayer, PcbLayer};
 use signex_types::pcb_stack::StackMode;
 use signex_types::zone_pour_shape::{PourCorners, PourFillMode};
@@ -63,9 +66,10 @@ pub use facts::{
     PrimitiveCommon, PrimitiveField, PrimitiveFlag, PrimitiveTarget, ShapeChoice, TextFacts,
     TrackFacts, ViaFacts, ZoneFacts, ZoneKind, shared,
 };
-pub use linked::{EndChoice, end_choices, ends_tip};
+pub use frame_text::FrameTextBox;
+pub use linked::{EndChoice, end_choices};
 pub use via::ViaMsg;
-pub(crate) use via::class_short;
+pub(crate) use via_protection::{class_label, class_short};
 pub use zone::PourMsg;
 pub(crate) use zone::unfilled_reason;
 
@@ -107,6 +111,12 @@ pub enum PcbPrimitiveMsg {
         target: PrimitiveTarget,
         field: PrimitiveField,
     },
+    /// An edit, cursor move or selection in a text frame's multi-line Text
+    /// box (#2586); an edit makes the box's text the Text draft.
+    FrameTextActed {
+        target: PrimitiveTarget,
+        action: iced::widget::text_editor::Action,
+    },
     LayerPicked {
         target: PrimitiveTarget,
         layer: CopperLayer,
@@ -134,6 +144,11 @@ pub enum PcbPrimitiveMsg {
     PourFillPicked {
         target: PrimitiveTarget,
         fill: PourFillMode,
+    },
+    /// An Ends segment was picked (#2575): one undo step.
+    EndCapPicked {
+        target: PrimitiveTarget,
+        cap: EndCap,
     },
     /// A pour's Thermal Relief switch was turned on or off (#2580).
     ThermalReliefToggled {
@@ -240,7 +255,13 @@ pub fn view<'a>(ctx: &'a PanelContext, facts: &'a PcbPrimitiveFacts) -> Element<
     if common.picking_net {
         notes = notes.push(note(ids::PCB_PRIM_PICKING_NET));
     }
-    if !common.drafts.is_empty() {
+    // A text frame's Text box is multi-line: Ctrl+Enter applies it (#2586).
+    let frame = matches!(facts, PcbPrimitiveFacts::Graphic(_));
+    let frame_text = frame && common.drafts.contains_key(&PrimitiveField::Text);
+    if frame_text {
+        notes = notes.push(note(ids::PCB_PRIM_FRAME_TEXT_HINT));
+    }
+    if common.drafts.len() > usize::from(frame_text) {
         notes = notes.push(note(ids::PCB_PRIM_ENTER_HINT));
     }
     column![
@@ -408,43 +429,36 @@ fn pill<'a>(look: rows::Look<'a>, label: Localized, tone: PillTone) -> Element<'
     .boxed()
 }
 
-/// The lock icon at the header's right (mockup rows 95, 96): live for tracks and
-/// vias (filled while locked, a dash for a selection partly locked);
-/// a pad's lock is its footprint's; the other kinds store no lock and grey
-/// it with the reason.
+/// The lock icon at the header's right (mockup rows 95, 96): live for
+/// tracks and vias (#2407), arcs, strings, dimensions, drawings and copper
+/// areas (#2582), filled while locked, a dash for a selection partly
+/// locked; a pad's lock is its footprint's, so it is greyed with the
+/// reason.
 fn lock_icon<'a>(look: rows::Look<'a>, facts: &'a PcbPrimitiveFacts) -> Element<'a, PanelMsg> {
     let common = facts.common();
     let r = resolve(look.tokens());
     let (locked, live) = match facts {
         PcbPrimitiveFacts::Track(f) => (f.locked, true),
         PcbPrimitiveFacts::Via(f) => (f.locked, true),
-        _ => (Some(false), false),
-    };
-    let tip: Localized = match facts {
-        PcbPrimitiveFacts::Track(_) | PcbPrimitiveFacts::Via(_) => match common.locked_count {
-            Some((locked, total)) if locked > 0 => t!(
-                look.ctx.i18n,
-                ids::PCB_PRIM_LOCKED_COUNT,
-                "locked" => locked,
-                "total" => total
-            ),
-            _ => look.t(ids::PCB_PRIM_LOCK_TIP),
-        },
-        PcbPrimitiveFacts::Pad(_) => look.t(ids::PCB_PRIM_PAD_LOCK_TIP),
-        PcbPrimitiveFacts::Zone(_) => look.t(ids::PCB_PRIM_AREA_LOCK_UNSUPPORTED),
-        PcbPrimitiveFacts::Arc(_)
+        PcbPrimitiveFacts::Pad(_) => (Some(false), false),
+        PcbPrimitiveFacts::Zone(_)
+        | PcbPrimitiveFacts::Arc(_)
         | PcbPrimitiveFacts::Text(_)
         | PcbPrimitiveFacts::Dimension(_)
-        | PcbPrimitiveFacts::Graphic(_) => look.t(ids::PCB_PRIM_LOCK_UNSUPPORTED),
+        | PcbPrimitiveFacts::Graphic(_) => (common.locked, true),
+    };
+    let tip: Localized = match (facts, common.locked_count) {
+        (PcbPrimitiveFacts::Pad(_), _) => look.t(ids::PCB_PRIM_PAD_LOCK_TIP),
+        (_, Some((locked, total))) if locked > 0 => t!(
+            look.ctx.i18n,
+            ids::PCB_PRIM_LOCKED_COUNT,
+            "locked" => locked,
+            "total" => total
+        ),
+        _ => look.t(ids::PCB_PRIM_LOCK_TIP),
     };
     let is_locked = locked == Some(true);
-    let ink = match facts {
-        _ if is_locked => r.selected_ink,
-        PcbPrimitiveFacts::Track(_) | PcbPrimitiveFacts::Via(_) | PcbPrimitiveFacts::Pad(_) => {
-            r.ink3
-        }
-        _ => r.ink4,
-    };
+    let ink = if is_locked { r.selected_ink } else { r.ink3 };
     let theme = look.ctx.theme_id;
     let handle = if locked.is_none() {
         crate::icons::icon_chrome_lock_mixed(theme)

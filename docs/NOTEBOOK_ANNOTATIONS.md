@@ -13,7 +13,7 @@ text editor.
 
 The reading rules live in the UI-free crate `signex-notebook`
 (`crates/signex-notebook`); the panel is `panels/annotations/` and its scan
-and actions are `app/handlers/annotations.rs`.
+and actions are `app/handlers/annotations/`.
 
 ## The file
 
@@ -232,7 +232,39 @@ line:
   project in view.
 - **Footer:** "N of M annotations" and the number of notebook files.
 - **No notebook:** with no `notebook/` folder, or no `.snxnbk` file in it,
-  the panel shows "No notebook in this project" at the top.
+  the panel shows "No notebook in this project" at the top, unless the
+  design has notes on its sheets or board, which are then listed.
+
+## Notes on sheets and boards
+
+The panel also lists the notes placed on the design itself (#2679, decision
+2026-11-29), above the notebook's files:
+
+- **What counts:** every text note on a sheet of the project (plain or rich;
+  marked **Sheet note**) and every string on the board's **Notes** layer
+  (marked **Board note**). A string on any other board layer (silkscreen,
+  copper, fabrication) is part of the product, not a note about it, and is
+  not listed. The UI-free rule is `signex_notebook::{sheet_notes,
+  board_notes}`.
+- **Groups:** one header per sheet, then the board, each with its file name
+  and how many rows it shows; a sheet or board without notes has no header.
+  A row shows the kind marker, the note's first line that is not blank and
+  the lines after it on one line.
+- **When:** the same read as the notebook files reads the sheets (open ones
+  with their unsaved edits) and the project's board (the open board, else
+  its file). While the panel is shown, a note added, edited or deleted on an
+  open sheet or board shows at once; a closed one is read again on Refresh.
+  A board file that cannot be read is a Messages line.
+- **Filters:** the search field reads a note's whole text. A placed note
+  names no part, has no status and is undated, so the Part, Status and Date
+  filters leave it out; the kind chips are the notebook's kinds and do not
+  apply to it.
+- **A row click** goes to the note: a sheet note opens its sheet, selects
+  the note and centres the view on it; a board note opens the board (or
+  brings its tab forward), selects the string and centres the view on it.
+  A note on a hidden layer is centred but not selected, and Messages says
+  so; a note deleted since the read is a Messages line.
+- **Footer:** "N of M annotations" counts the placed notes with the blocks.
 
 Kind colours: Note the secondary ink, Calculation the info blue,
 Measurement the success green, Issue the error red, Decision purple (Light

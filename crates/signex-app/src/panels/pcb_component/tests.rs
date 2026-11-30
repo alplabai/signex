@@ -25,6 +25,7 @@ pub(crate) fn one_component(designator: &str, footprint: &str) -> PcbComponentFa
         rotation: Shared::Same(90.0),
         locked: Shared::Same(false),
         side: Shared::Same(BoardSide::Top),
+        copper: Default::default(),
         designator: Shared::Same(designator.into()),
         designator_shown: Some(Shared::Same(true)),
         comment: Shared::Same("10k".into()),
@@ -151,8 +152,8 @@ fn one_component_lists_every_section_and_its_rows() {
         "°",
         "Locked",
         "Layer",
-        "Top Layer",
-        "Bottom Layer",
+        "L1 (Top)",
+        "L2 (Bottom)",
         "Designator",
         "Comment",
         "Description",
@@ -353,7 +354,7 @@ fn the_lock_checkboxes_and_change_button_send_their_edits() {
         )),
         "{change:?}"
     );
-    let bottom = clicks(&ctx, "Bottom Layer");
+    let bottom = clicks(&ctx, "L2 (Bottom)");
     assert!(
         bottom.iter().any(|m| matches!(
             m,

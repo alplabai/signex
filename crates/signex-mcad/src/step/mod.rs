@@ -17,6 +17,7 @@ mod shape;
 
 use crate::error::McadError;
 use crate::solid::Solid;
+use crate::watch::{BuildWatch, Unwatched};
 
 use p21::{Data, Ref, refs, string};
 
@@ -99,6 +100,24 @@ pub struct StepModel<'a> {
 /// [`McadError::Kernel`] / [`McadError::KernelPanicked`] when reading a
 /// solid fails in the kernel.
 pub fn write_step(model: &StepModel<'_>) -> Result<Vec<u8>, McadError> {
+    write_step_watched(model, &mut Unwatched)
+}
+
+/// [`write_step`], telling `watch` how many of the solids' faces are
+/// written ([`crate::BuildStage::StepFaces`]) and stopping when it asks to.
+///
+/// # Errors
+///
+/// Those of [`write_step`]; [`McadError::Cancelled`] when `watch` asks to
+/// stop.
+pub fn write_step_watched(
+    model: &StepModel<'_>,
+    watch: &mut dyn BuildWatch,
+) -> Result<Vec<u8>, McadError> {
+    let mut faces = brep::FaceCount {
+        done: 0,
+        total: model.solids.iter().map(|s| s.solid.face_count()).sum(),
+    };
     let mut data = Data::default();
     let frame = context::product(&mut data, model.schema, &model.product);
     let shape = data.add(format!(
@@ -114,7 +133,9 @@ pub fn write_step(model: &StepModel<'_>) -> Result<Vec<u8>, McadError> {
 
     let mut solids: Vec<Ref> = Vec::new();
     for item in &model.solids {
-        solids.extend(brep::write_solid(&mut data, item.solid, item.name)?);
+        solids.extend(brep::write_solid(
+            &mut data, item.solid, item.name, &mut faces, watch,
+        )?);
     }
     if !solids.is_empty() {
         solids.push(frame.origin);

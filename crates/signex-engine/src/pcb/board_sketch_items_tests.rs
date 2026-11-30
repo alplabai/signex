@@ -429,3 +429,51 @@ fn an_unshelved_pour_re_bakes_as_before() {
     engine.execute(bake(sketch(), items(7.0))).unwrap();
     assert_eq!(*pour(&engine), zone(POUR, 7.0));
 }
+
+/// #2575: a sketch-owned line keeps the end cap set on the board across a
+/// re-bake, as it keeps its lock (#2582).
+#[test]
+fn a_re_bake_keeps_a_sketch_owned_lines_end_cap_and_lock() {
+    use signex_types::pcb_end_cap::EndCap;
+    let mut engine = engine();
+    engine.execute(bake(sketch(), items(2.0))).unwrap();
+    let mut board = engine.board().clone();
+    let line = board
+        .graphics
+        .iter_mut()
+        .find(|g| g.uuid == DRAWING)
+        .unwrap();
+    line.end_cap = EndCap::Square;
+    line.locked = true;
+    let mut engine = BoardEngine::new(board, 1);
+    engine.execute(bake(sketch(), items(7.0))).unwrap();
+    let line = engine
+        .board()
+        .graphics
+        .iter()
+        .find(|g| g.uuid == DRAWING)
+        .unwrap();
+    assert_eq!(line.end_cap, EndCap::Square);
+    assert!(line.locked);
+    let other = engine
+        .board()
+        .graphics
+        .iter()
+        .find(|g| g.uuid != DRAWING)
+        .unwrap();
+    assert_eq!(
+        other.end_cap,
+        EndCap::Round,
+        "the board's own drawing is untouched"
+    );
+}
+
+/// Caner (2026-11-29): a re-bake still regenerates a locked sketch-owned
+/// pour; the lock guards hand edits, and the sketch owns the shape.
+#[test]
+fn a_re_bake_regenerates_a_locked_sketch_owned_pour() {
+    let mut engine = baked_then(|z| z.locked = true);
+    engine.execute(bake(sketch(), items(7.0))).unwrap();
+    assert!(pour(&engine).locked, "the lock is kept");
+    assert_eq!(pour(&engine).outline[0].x, 7.0, "the new outline");
+}

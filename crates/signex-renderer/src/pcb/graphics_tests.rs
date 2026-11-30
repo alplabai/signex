@@ -240,6 +240,7 @@ fn circles_draw_as_rings_or_discs_and_arcs_as_chords() {
         width_mm: 0.1,
         filled: false,
         dimmed: false,
+        flat_ends: false,
     };
     let disc = GraphicInput {
         filled: true,

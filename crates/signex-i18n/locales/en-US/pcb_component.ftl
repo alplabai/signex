@@ -36,8 +36,6 @@ pcb-component-locked-tip = A locked component cannot be moved, turned, flipped o
 
 # Properties rows.
 pcb-component-layer = Layer
-pcb-component-layer-top = Top Layer
-pcb-component-layer-bottom = Bottom Layer
 pcb-component-comment = Comment
 # The Comment field of several components whose comments differ.
 pcb-component-comments-differ = Different comments

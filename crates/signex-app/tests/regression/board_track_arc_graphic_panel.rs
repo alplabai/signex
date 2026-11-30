@@ -1,7 +1,7 @@
 //! #2523 (mockup rows 95, 98, 102): the track, arc and drawing panels, driven through
 //! `Signex::update` with the messages the panels send. A hovered row lights
 //! its illustration callout and a hovered callout its row; the Ends row
-//! keeps Round with Square and Flat greyed; the Arc form's Placement pick
+//! stores the picked cap as one step (#2575); the Arc form's Placement pick
 //! sets how the armed tool draws; a picked value is one undo step; a
 //! selection partly locked counts its locks for the header icon; a picked
 //! location moves several tracks at once.
@@ -13,16 +13,16 @@ use signex_app::dock::DockMessage;
 use signex_app::keymap::AppCommandId;
 use signex_app::menu_bar::MenuMessage;
 use signex_app::panels::pcb_primitive_properties::{
-    Editability, PcbPrimitiveFacts, PrimitiveField, PrimitiveTarget, end_choices, ends_tip,
+    Editability, PcbPrimitiveFacts, PrimitiveField, PrimitiveTarget, end_choices,
 };
 use signex_app::panels::{PanelMsg, PcbPrimitiveMsg};
 use signex_app::pcb_canvas::PcbCanvasMsg;
 use signex_app::test_adapter::BoardEngines;
 use signex_engine::pcb::draw::ArcMode;
-use signex_i18n::ids;
 use signex_types::format::SnxPcb;
 use signex_types::pcb::{PcbBoard, Point};
-use signex_widgets::property_illustration::{Cap, FieldId, IllustrationMsg};
+use signex_types::pcb_end_cap::EndCap;
+use signex_widgets::property_illustration::{FieldId, IllustrationMsg};
 use uuid::Uuid;
 
 const ARC: Uuid = Uuid::from_u128(0x501);
@@ -140,16 +140,74 @@ fn hovering_a_row_lights_its_callout() {
     assert!(!lit(&f.app, &WIDTH), "leaving the row puts it out");
 }
 
+/// Was `the_ends_row_keeps_round_and_greys_square_and_flat`; Square and
+/// Flat are stored and live since #2575, greyed only while placing.
 #[test]
-fn the_ends_row_keeps_round_and_greys_square_and_flat() {
-    let choices = end_choices();
-    assert_eq!(choices.map(|c| c.cap), [Cap::Round, Cap::Square, Cap::Flat]);
-    assert!(choices[0].is_on && choices[0].is_enabled, "Round is chosen");
-    for greyed in &choices[1..] {
+fn the_ends_row_offers_every_cap_and_greys_square_and_flat_while_placing() {
+    let choices = end_choices(Some(EndCap::Square), false);
+    let caps = [EndCap::Round, EndCap::Square, EndCap::Flat];
+    assert_eq!(choices.map(|c| c.cap), caps);
+    assert!(choices.iter().all(|c| c.is_enabled), "every cap is live");
+    assert_eq!(choices.map(|c| c.is_on), [false, true, false]);
+    let mixed = end_choices(None, false);
+    assert!(
+        mixed.iter().all(|c| !c.is_on),
+        "a mixed selection shows none"
+    );
+    let placing = end_choices(None, true);
+    assert!(placing[0].is_on && placing[0].is_enabled, "Round is placed");
+    for greyed in &placing[1..] {
         assert!(!greyed.is_on && !greyed.is_enabled, "{:?}", greyed.cap);
     }
-    assert_eq!(ends_tip(true), ids::PCB_PRIM_ENDS_COPPER_TIP);
-    assert_eq!(ends_tip(false), ids::PCB_PRIM_ENDS_UNSTORED_TIP);
+}
+
+/// #2575: picking an end cap stores it on the selected track as one undo
+/// step, and the panel shows it; a locked track refuses it.
+#[test]
+fn a_picked_end_cap_is_stored_as_one_undo_step() {
+    let mut f = open_board();
+    click(&mut f.app, Point::new(5.0, 10.0), ClickMode::Replace);
+    let target = PrimitiveTarget {
+        board: f.path.clone(),
+        items: vec![ItemRef::Track(FREE)],
+    };
+    assert_eq!(facts(&f.app).common().target, target);
+    let before = snapshot(&f.app);
+    let pick = |cap| {
+        panel(PcbPrimitiveMsg::EndCapPicked {
+            target: target.clone(),
+            cap,
+        })
+    };
+    send(&mut f.app, pick(EndCap::Square));
+    let track = |app: &Signex| {
+        live(app)
+            .segments
+            .iter()
+            .find(|s| s.uuid == FREE)
+            .map(|s| s.attributes.end_cap)
+    };
+    assert_eq!(track(&f.app), Some(EndCap::Square));
+    let PcbPrimitiveFacts::Track(shown) = facts(&f.app) else {
+        panic!("the track panel shows");
+    };
+    assert_eq!(shown.end_cap, Some(EndCap::Square));
+    send(&mut f.app, Message::Edit(EditMsg::Undo));
+    assert_eq!(snapshot(&f.app), before, "one undo restores Round");
+
+    click(&mut f.app, Point::new(5.0, 0.0), ClickMode::Replace);
+    let locked = PrimitiveTarget {
+        board: f.path.clone(),
+        items: vec![ItemRef::Track(LOCKED)],
+    };
+    send(
+        &mut f.app,
+        panel(PcbPrimitiveMsg::EndCapPicked {
+            target: locked,
+            cap: EndCap::Flat,
+        }),
+    );
+    assert_eq!(snapshot(&f.app), before, "a locked track keeps its ends");
 }
 
 #[test]

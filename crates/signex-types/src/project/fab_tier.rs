@@ -29,6 +29,10 @@ pub struct FabCapabilities {
     pub router_tool_diameter: f64,
     /// The narrowest slot the maker routes, across (mockup row 179d).
     pub min_slot: f64,
+    /// The copper the maker plates onto a via hole's wall (#2587): a via's
+    /// finished hole is its drill less twice this, unless the board's
+    /// layer stack sets its own.
+    pub via_plating: f64,
 }
 
 /// When the tier numbers were last checked.
@@ -52,6 +56,7 @@ impl FabTemplate {
                 silk_to_pad: 0.15,
                 router_tool_diameter: 2.0,
                 min_slot: 0.8,
+                via_plating: 0.025,
             },
             Self::Advanced => FabCapabilities {
                 clearance: 0.1,
@@ -66,6 +71,7 @@ impl FabTemplate {
                 silk_to_pad: 0.1,
                 router_tool_diameter: 1.6,
                 min_slot: 0.6,
+                via_plating: 0.025,
             },
             Self::Hdi => FabCapabilities {
                 clearance: 0.075,
@@ -80,6 +86,7 @@ impl FabTemplate {
                 silk_to_pad: 0.075,
                 router_tool_diameter: 1.0,
                 min_slot: 0.5,
+                via_plating: 0.018,
             },
         }
     }

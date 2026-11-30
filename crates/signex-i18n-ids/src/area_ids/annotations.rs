@@ -88,4 +88,10 @@ define_ids! {
     ANNOTATIONS_JUMP_NET_OPEN_SHEET = "annotations-jump-net-open-sheet";
     // annotations-panel
     ANNOTATIONS_NEW_NEEDS_NOTEBOOK = "annotations-new-needs-notebook";
+    ANNOTATIONS_PLACED_SHEET_NOTE = "annotations-placed-sheet-note";
+    ANNOTATIONS_PLACED_BOARD_NOTE = "annotations-placed-board-note";
+    ANNOTATIONS_PLACED_GO_TO = "annotations-placed-go-to";
+    ANNOTATIONS_PLACED_EMPTY = "annotations-placed-empty";
+    ANNOTATIONS_PLACED_GONE = "annotations-placed-gone";
+    ANNOTATIONS_PLACED_HIDDEN = "annotations-placed-hidden";
 }

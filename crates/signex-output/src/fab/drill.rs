@@ -6,6 +6,7 @@ use pcb_geom::{
     GeomError, PointNm, layer_bit, mm_to_nm, pad_world_center, pad_world_rotation_deg, via_layers,
 };
 use signex_types::pcb::{Footprint, Pad, PadType, PcbBoard, Via};
+use signex_types::pcb_via_protection::{Ipc4761, ViaProtection};
 
 use super::frame::{FabFrame, mm3};
 use super::gerber::GENERATION_SOFTWARE;
@@ -27,6 +28,41 @@ pub(crate) struct Hole {
     pub span: Span,
     /// The far end of a slot: the tool runs from `at` to here.
     pub slot_to: Option<PointNm>,
+    /// A via's IPC-4761 protection type (#2576), when it is a numbered
+    /// one; `None` for an open via and every other hole.
+    pub protection: Option<Ipc4761>,
+}
+
+/// The X2 drill-file word for an IPC-4761 type (`ViaDrill,IVa`); `None`
+/// for a type the board cannot make (II) and for open or custom.
+pub(crate) fn x2_ipc4761(class: Ipc4761) -> Option<&'static str> {
+    Some(match class {
+        Ipc4761::IA => "Ia",
+        Ipc4761::IB => "Ib",
+        Ipc4761::IIIA => "IIIa",
+        Ipc4761::IIIB => "IIIb",
+        Ipc4761::IVA => "IVa",
+        Ipc4761::IVB => "IVb",
+        Ipc4761::V => "V",
+        Ipc4761::VIA => "VIa",
+        Ipc4761::VIB => "VIb",
+        Ipc4761::VII => "VII",
+        Ipc4761::Open | Ipc4761::II | Ipc4761::Custom => return None,
+    })
+}
+
+/// The IPC-4761 type a via's hole is written with: its class when the
+/// drill files can name it, and only for a via with a fill, plug side or
+/// cap (#2576). Tenting alone (I-a, I-b) writes nothing new, so a board
+/// without that data gets the fab outputs it got before #2576, byte for
+/// byte.
+fn via_protection(via: &Via) -> Option<Ipc4761> {
+    let protection = ViaProtection::of_via(via);
+    if !protection.has_hole_protection() {
+        return None;
+    }
+    let class = protection.class();
+    x2_ipc4761(class).map(|_| class)
 }
 
 /// What a drill file holds, in the X2 words.
@@ -128,16 +164,16 @@ pub(crate) fn collect_holes(
             Err(_) => *skipped += 1,
         }
     }
-    let vias = board
-        .vias
-        .iter()
-        .map(|via| (via.position, via.drill, true, via_span(via, stack)));
+    let vias = board.vias.iter().map(|via| {
+        let span = via_span(via, stack);
+        (via.position, via.drill, true, span, via_protection(via))
+    });
     let mounting = board
         .sketch
         .iter()
         .flat_map(|s| s.holes.iter())
-        .map(|hole| (hole.position, hole.drill, hole.plated, Some(through)));
-    for (position, drill, plated, span) in vias.chain(mounting) {
+        .map(|hole| (hole.position, hole.drill, hole.plated, Some(through), None));
+    for (position, drill, plated, span, protection) in vias.chain(mounting) {
         let built = PointNm::from_mm(position, "hole.position")
             .and_then(|at| Ok((at, mm_to_nm(drill, "hole.drill")?.abs())));
         match (built, span) {
@@ -148,6 +184,7 @@ pub(crate) fn collect_holes(
                 plated,
                 span,
                 slot_to: None,
+                protection,
             }),
             (Ok(_), None) | (Err(_), _) => *skipped += 1,
         }
@@ -197,6 +234,7 @@ fn pad_hole(
             plated,
             span,
             slot_to: None,
+            protection: None,
         }));
     }
     let (sin, cos) = pad_world_rotation_deg(footprint, pad)?
@@ -213,6 +251,7 @@ fn pad_hole(
         plated,
         span,
         slot_to: Some(frame.point(center.plus(tip))),
+        protection: None,
     }))
 }
 
@@ -234,15 +273,48 @@ pub(crate) fn drill_files(holes: &[Hole], layers: usize) -> Vec<DrillFile> {
     files
 }
 
-/// The tools of one file: each distinct diameter, smallest first.
-fn tools(holes: &[&Hole]) -> Vec<i64> {
-    let mut tools: Vec<i64> = holes.iter().map(|h| h.diameter).collect();
-    tools.sort_unstable();
+/// One tool of a drill file: a diameter, and the IPC-4761 type of the vias
+/// it drills (#2576). Vias of one size but different protection take
+/// different tools, so the fabricator can tell them apart.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Tool {
+    diameter: i64,
+    protection: Option<Ipc4761>,
+}
+
+impl Tool {
+    fn of(hole: &Hole) -> Self {
+        Self {
+            diameter: hole.diameter,
+            protection: hole.protection,
+        }
+    }
+
+    /// Smallest first; at one size, the unprotected holes first, then the
+    /// types in the standard's order.
+    fn order(&self) -> (i64, Option<usize>) {
+        let rank = self
+            .protection
+            .map(|p| Ipc4761::ALL.iter().position(|c| *c == p).unwrap_or(0));
+        (self.diameter, rank)
+    }
+
+    fn drills(&self, hole: &Hole) -> bool {
+        Self::of(hole) == *self
+    }
+}
+
+/// The tools of one file: each distinct diameter and protection, smallest
+/// first.
+fn tools(holes: &[&Hole]) -> Vec<Tool> {
+    let mut tools: Vec<Tool> = holes.iter().map(|h| Tool::of(h)).collect();
+    tools.sort_unstable_by_key(Tool::order);
     tools.dedup();
     tools
 }
 
-/// The Excellon file of `file`'s holes.
+/// The Excellon file of `file`'s holes. A tool of protected vias carries
+/// the X2 `ViaDrill` function with the IPC-4761 type (#2576).
 pub(crate) fn write_drill(holes: &[Hole], file: DrillFile, layers: usize) -> String {
     let mine: Vec<&Hole> = holes.iter().filter(|h| file.holds(h)).collect();
     let tools = tools(&mine);
@@ -255,13 +327,20 @@ pub(crate) fn write_drill(holes: &[Hole], file: DrillFile, layers: usize) -> Str
         file.function(layers)
     ));
     out.push_str("FMAT,2\nMETRIC\n");
-    for (index, diameter) in tools.iter().enumerate() {
-        out.push_str(&format!("T{}C{}\n", index + 1, mm3(*diameter)));
+    for (index, tool) in tools.iter().enumerate() {
+        let word = tool.protection.and_then(x2_ipc4761);
+        if let Some(word) = word {
+            out.push_str(&format!("; #@! TA.AperFunction,ViaDrill,{word}\n"));
+        }
+        out.push_str(&format!("T{}C{}\n", index + 1, mm3(tool.diameter)));
+        if word.is_some() {
+            out.push_str("; #@! TD\n");
+        }
     }
     out.push_str("%\nG90\nG05\n");
-    for (index, diameter) in tools.iter().enumerate() {
+    for (index, tool) in tools.iter().enumerate() {
         out.push_str(&format!("T{}\n", index + 1));
-        for hole in mine.iter().filter(|h| h.diameter == *diameter) {
+        for hole in mine.iter().filter(|h| tool.drills(h)) {
             let at = format!("X{}Y{}", mm3(hole.at.x), mm3(hole.at.y));
             match hole.slot_to {
                 Some(to) => {
@@ -276,22 +355,31 @@ pub(crate) fn write_drill(holes: &[Hole], file: DrillFile, layers: usize) -> Str
 }
 
 /// The drill table: one row per tool of each file, with its hole and slot
-/// counts.
+/// counts. A board with protected vias (#2576) adds an `IPC-4761` column,
+/// the type each tool's vias have (`IV-a`), empty for the other tools; a
+/// board without keeps the five columns it had.
 pub(crate) fn write_table(holes: &[Hole], files: &[DrillFile], layers: usize) -> String {
-    let mut out = String::from("File,Tool,Diameter (mm),Holes,Slots\n");
+    let protected = holes.iter().any(|h| h.protection.is_some());
+    let mut out = String::from("File,Tool,Diameter (mm),Holes,Slots");
+    out.push_str(if protected { ",IPC-4761\n" } else { "\n" });
     for file in files {
         let mine: Vec<&Hole> = holes.iter().filter(|h| file.holds(h)).collect();
         let word = file.table_word(layers);
-        for (index, diameter) in tools(&mine).iter().enumerate() {
-            let of_tool = mine.iter().filter(|h| h.diameter == *diameter);
+        for (index, tool) in tools(&mine).iter().enumerate() {
+            let of_tool = mine.iter().filter(|h| tool.drills(h));
             let slots = of_tool.clone().filter(|h| h.slot_to.is_some()).count();
             let all = of_tool.count();
             out.push_str(&format!(
-                "{word},T{},{},{},{slots}\n",
+                "{word},T{},{},{},{slots}",
                 index + 1,
-                mm3(*diameter),
+                mm3(tool.diameter),
                 all - slots
             ));
+            if protected {
+                let code = tool.protection.and_then(Ipc4761::code).unwrap_or_default();
+                out.push_str(&format!(",{code}"));
+            }
+            out.push('\n');
         }
     }
     out

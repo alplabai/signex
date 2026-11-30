@@ -41,6 +41,10 @@ pub struct TraceInput {
     /// The View Options row it belongs to, Tracks or Arcs: its
     /// transparency (#2363).
     pub object: BoardObject,
+    /// Cut square at `p0` and `p1` instead of round past them: a piece of a
+    /// Square or Flat track or arc (#2575), its square reach already in the
+    /// points.
+    pub flat_ends: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -583,6 +587,7 @@ mod tests {
                     dimmed: false,
                     ink: CopperInk::Unknown,
                     object: super::BoardObject::Tracks,
+                    flat_ends: false,
                 })
                 .collect(),
             ..PcbSnapshot::default()

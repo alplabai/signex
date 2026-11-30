@@ -22,7 +22,7 @@ use super::helpers::{
     Segment, caption, example_input, field_row, form, header, illustration, input, is_open,
     section_header, segmented, value_box,
 };
-use crate::pcb_canvas::layer_style::layer_name;
+use crate::pcb_canvas::layer_style::role_layer_name;
 use crate::styles::board_palette::BoardPalette;
 
 pub(super) const NET: FieldId = FieldId::new("pour.net");
@@ -48,7 +48,7 @@ pub(super) fn view<'a>(
     collapsed: &'a CollapsedSections,
     i18n: &I18n,
 ) -> Element<'a, PanelMsg> {
-    let layer = layer_name(i18n, pour.layer);
+    let layer = role_layer_name(i18n, pour.layer);
     let region_caption = t!(
         i18n,
         ids::EDITORS_ROLE_REGION_CAPTION,

@@ -33,6 +33,9 @@ pub(super) struct Cluster {
     pub(super) sheet_pins: Vec<Uuid>,
     /// Power-port pins that name and join a net by value: `(symbol, value)`.
     pub(super) ports: Vec<(Uuid, String)>,
+    /// The harness joins (`crate::harness::entry_joins` values) of the entry
+    /// points on the cluster, sorted, once each (`incremental/harness.rs`).
+    pub(super) harness: Vec<Key>,
 }
 
 /// The physical union-find of a (part of a) sheet and its clusters by root.
