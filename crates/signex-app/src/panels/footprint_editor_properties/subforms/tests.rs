@@ -87,7 +87,7 @@ fn ctx_in_mode(
     let mut footprint = Footprint::empty("roles");
     footprint.sketch = Some(sketch);
     let mut editor = FootprintDocument::new(path.clone(), FootprintFile::from_footprint(footprint));
-    editor.state.mode = mode;
+    editor.gui.state.mode = mode;
     let (mut app, _task) = Signex::new();
     app.document_state
         .footprint_editors

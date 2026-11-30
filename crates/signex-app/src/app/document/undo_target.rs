@@ -85,7 +85,7 @@ impl Signex {
                     .footprint_editors
                     .get(path)
                     .map_or((false, false), |e| {
-                        (e.history.can_undo(), e.history.can_redo())
+                        (e.draft.history.can_undo(), e.draft.history.can_redo())
                     }),
                 DocumentKey::Row(address) => self.component_history_of(address),
                 DocumentKey::Project(id) => self.project_history_available(*id),

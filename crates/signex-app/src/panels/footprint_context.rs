@@ -50,11 +50,11 @@ pub struct FootprintEditorPanelContext {
     /// Read-only summary of the primary selected sketch entity —
     /// populated when in Sketch mode and an entity is selected.
     pub selected_sketch_entity: Option<FootprintSketchEntitySummary>,
-    /// Mirrors `editor.state.auto_fit_courtyard`. v0.14.2 — drives
+    /// Mirrors `editor.gui.state.auto_fit_courtyard`. v0.14.2 — drives
     /// the Properties panel's Auto-fit Courtyard toggle (the
     /// equivalent active-bar button stays for quick access).
     pub auto_fit_courtyard: bool,
-    /// Mirrors `editor.state.layer_visibility` — drives the Layers panel eyes.
+    /// Mirrors `editor.gui.state.layer_visibility` — drives the Layers panel eyes.
     pub layer_visibility: crate::library::editor::footprint::layers::LayerVisibility,
     /// One Layers panel row per board layer the footprint's graphics on
     /// other layers use (#3133), with whether it is shown.
@@ -142,7 +142,7 @@ pub struct FootprintEditorPanelContext {
     /// `Pad::rotation` so the saved file carries the value.
     pub next_pad_rotation_deg: f64,
     /// v0.20 — Altium-parity pad-stack defaults for the next placed
-    /// pad. Mirrors `editor.state.next_pad_defaults.stack` for the
+    /// pad. Mirrors `editor.gui.state.next_pad_defaults.stack` for the
     /// Properties panel "Pad Stack" section. UI mutates these via
     /// `FpEditorSetNextPad*` messages; the dispatcher writes the
     /// value back so `add_pad_at` picks it up on the next click.
@@ -224,15 +224,15 @@ pub struct FootprintEditorPanelContext {
     pub snap_subtab: crate::library::editor::footprint::state::SnapSubTab,
     pub snapping_mode: crate::library::editor::footprint::state::SnappingMode,
     /// v0.18.20 — Altium-style guide lines visible to the Guide
-    /// Manager UI table. Cloned out of `editor.state.guides` so the
+    /// Manager UI table. Cloned out of `editor.gui.state.guides` so the
     /// panel can iterate them without holding a borrow into the
     /// document state.
     pub guides: Vec<crate::library::editor::footprint::state::Guide>,
     /// v0.18.21 — Altium grid table rows. Cloned out of
-    /// `editor.state.grids`; the active row is `active_grid_idx`.
+    /// `editor.gui.state.grids`; the active row is `active_grid_idx`.
     pub grids: Vec<crate::library::editor::footprint::state::GridDef>,
     /// v0.18.21 — index into `grids` of the active row (mirror of
-    /// `editor.state.active_grid_idx`).
+    /// `editor.gui.state.active_grid_idx`).
     pub active_grid_idx: usize,
     /// The Grid Manager's open menus, fields and drag (#3284).
     pub grid_view: crate::library::editor::footprint::GridManagerView,
@@ -260,7 +260,7 @@ pub struct FootprintEditorPanelContext {
     /// shared sketch parameter without entering Sketch mode.
     pub selected_pad_shape_params: Vec<PadShapeParamSummary>,
     /// The field or callout under the pointer (mirror of
-    /// `editor.state.properties_hover`).
+    /// `editor.gui.state.properties_hover`).
     pub illustration_hover: signex_widgets::property_illustration::IllustrationHover,
     /// Extent of the courtyard in mm, `[min_x, min_y, max_x, max_y]`: the
     /// generated rectangle, else the outline-following polygon's extent;

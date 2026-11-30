@@ -144,25 +144,25 @@ impl Rig {
     /// How far the drawing puts `b` from the origin: where the last applied
     /// solve put it. A solve never writes into the point as authored.
     fn b_distance(&self) -> f64 {
-        let solve = self.editor().state.last_solve.as_ref().expect("solved");
+        let solve = self.editor().gui.state.last_solve.as_ref().expect("solved");
         let (state, index) = (&solve.result.state, &solve.result.index);
         let (x, y) = point_xy(self.b, state, index, self.sketch()).expect("b");
         x.hypot(y)
     }
 
     fn undo_steps(&self) -> usize {
-        self.editor().history.undo_len()
+        self.editor().draft.history.undo_len()
     }
 }
 
 #[test]
 fn parameters_opens_the_table_and_close_or_esc_closes_it() {
     let mut rig = rig();
-    assert!(rig.editor().state.parameters_table.is_none());
+    assert!(rig.editor().gui.state.parameters_table.is_none());
     rig.send(SketchParametersMsg::TableToggled);
-    assert!(rig.editor().state.parameters_table.is_some());
+    assert!(rig.editor().gui.state.parameters_table.is_some());
     rig.send(SketchParametersMsg::TableClosed);
-    assert!(rig.editor().state.parameters_table.is_none());
+    assert!(rig.editor().gui.state.parameters_table.is_none());
     rig.send(SketchParametersMsg::TableToggled);
     rig.send(SketchParametersMsg::RowMenuToggled { name: "w".into() });
     edit(
@@ -170,7 +170,13 @@ fn parameters_opens_the_table_and_close_or_esc_closes_it() {
         &rig.path.clone(),
         FootprintEditorMsg::ToolEscape,
     );
-    let table = rig.editor().state.parameters_table.as_ref().expect("open");
+    let table = rig
+        .editor()
+        .gui
+        .state
+        .parameters_table
+        .as_ref()
+        .expect("open");
     assert_eq!(table.menu, None, "Esc closes the row menu first");
     edit(
         &mut rig.app,
@@ -178,7 +184,7 @@ fn parameters_opens_the_table_and_close_or_esc_closes_it() {
         FootprintEditorMsg::ToolEscape,
     );
     assert!(
-        rig.editor().state.parameters_table.is_none(),
+        rig.editor().gui.state.parameters_table.is_none(),
         "then the table"
     );
     assert_eq!(rig.undo_steps(), 0, "opening and closing is not an edit");
@@ -193,7 +199,7 @@ fn add_parameter_adds_a_unique_focused_row_as_one_undo_step() {
     rig.send(SketchParametersMsg::AddClicked);
     assert_eq!(rig.parameter("param_1").as_deref(), Some("1mm"));
     assert_eq!(rig.parameter("param_2").as_deref(), Some("1mm"));
-    let table = rig.editor().state.parameters_table.as_ref().unwrap();
+    let table = rig.editor().gui.state.parameters_table.as_ref().unwrap();
     assert_eq!(table.focus.as_deref(), Some("param_2"));
     assert_eq!(rig.undo_steps(), before + 2);
     assert!(rig.editor_mut().undo());
@@ -227,7 +233,7 @@ fn typing_re_solves_and_an_error_keeps_the_last_good_solve() {
     );
     let rows = resolve_rows(&rig.sketch().parameters);
     assert!(matches!(rows["w"], RowValue::Error(_)));
-    let table = rig.editor().state.parameters_table.as_ref().unwrap();
+    let table = rig.editor().gui.state.parameters_table.as_ref().unwrap();
     assert_eq!(table.focus.as_deref(), Some("w"));
     let last = table.last_good.get("w").expect("remembered");
     assert!((last.value - 3.0).abs() < 1e-9);
@@ -260,7 +266,7 @@ fn rename_renames_every_reference_as_one_undo_step() {
     assert_eq!(rig.parameter("width").as_deref(), Some("2mm"));
     assert_eq!(rig.target(1), DimTarget::Expr("width".into()));
     assert_eq!(rig.undo_steps(), before + 1);
-    let table = rig.editor().state.parameters_table.as_ref().unwrap();
+    let table = rig.editor().gui.state.parameters_table.as_ref().unwrap();
     assert_eq!(table.rename, None);
     assert_eq!(table.focus.as_deref(), Some("width"));
     assert!(rig.editor_mut().undo());
@@ -278,7 +284,7 @@ fn a_refused_rename_says_why_and_changes_nothing() {
     rig.send(SketchParametersMsg::RenameSubmitted);
     assert_eq!(rig.sketch(), &before);
     assert_eq!(rig.undo_steps(), steps);
-    let table = rig.editor().state.parameters_table.as_ref().unwrap();
+    let table = rig.editor().gui.state.parameters_table.as_ref().unwrap();
     let rename = table.rename.as_ref().expect("still renaming");
     assert_eq!(
         rename.error,
@@ -286,7 +292,7 @@ fn a_refused_rename_says_why_and_changes_nothing() {
     );
     // Typing again clears the refusal.
     rig.send(SketchParametersMsg::RenameDraftChanged("p".into()));
-    let table = rig.editor().state.parameters_table.as_ref().unwrap();
+    let table = rig.editor().gui.state.parameters_table.as_ref().unwrap();
     assert_eq!(table.rename.as_ref().unwrap().error, None);
 }
 
@@ -296,7 +302,7 @@ fn deleting_a_used_parameter_asks_and_replace_with_value_inlines_it() {
     rig.send(SketchParametersMsg::TableToggled);
     let steps = rig.undo_steps();
     rig.send(SketchParametersMsg::DeleteRequested { name: "w".into() });
-    let table = rig.editor().state.parameters_table.as_ref().unwrap();
+    let table = rig.editor().gui.state.parameters_table.as_ref().unwrap();
     assert_eq!(table.delete_prompt.as_deref(), Some("w"), "asks first");
     assert!(rig.parameter("w").is_some(), "nothing deleted yet");
     rig.send(SketchParametersMsg::DeleteCancelled);
@@ -330,14 +336,14 @@ fn deleting_an_unused_parameter_needs_no_answer() {
         name: "param_1".into(),
     });
     assert_eq!(rig.parameter("param_1"), None);
-    let table = rig.editor().state.parameters_table.as_ref().unwrap();
+    let table = rig.editor().gui.state.parameters_table.as_ref().unwrap();
     assert_eq!(table.delete_prompt, None);
 }
 
 #[test]
 fn make_parameter_names_a_dimension_as_one_undo_step_and_opens_the_table() {
     let mut rig = rig();
-    assert!(rig.editor().state.parameters_table.is_none());
+    assert!(rig.editor().gui.state.parameters_table.is_none());
     let steps = rig.undo_steps();
     let constraint = rig.literal;
     rig.send(SketchParametersMsg::ParameterFromConstraintRequested { constraint });
@@ -346,6 +352,7 @@ fn make_parameter_names_a_dimension_as_one_undo_step_and_opens_the_table() {
     assert_eq!(rig.undo_steps(), steps + 1);
     let table = rig
         .editor()
+        .gui
         .state
         .parameters_table
         .as_ref()
@@ -366,6 +373,7 @@ fn make_parameter_on_a_dimension_that_reads_one_keeps_it_and_records_nothing() {
     assert_eq!(rig.target(1), DimTarget::Expr("w".into()));
     let table = rig
         .editor()
+        .gui
         .state
         .parameters_table
         .as_ref()
@@ -392,7 +400,7 @@ fn on_a_board_esc_closes_the_table_before_discard() {
             .interaction_state
             .board_sketch
             .as_ref()
-            .is_some_and(|s| s.editor.state.parameters_table.is_some())
+            .is_some_and(|s| s.editor.gui.state.parameters_table.is_some())
     };
     assert!(table_open(&f));
     send(
@@ -419,7 +427,7 @@ fn importing_parameters_copies_the_ticked_ones_as_one_undo_step() {
         ],
     });
     assert_eq!(rig.undo_steps(), steps, "listing copies nothing");
-    let table = rig.editor().state.parameters_table.as_ref().unwrap();
+    let table = rig.editor().gui.state.parameters_table.as_ref().unwrap();
     let import = table.import.as_ref().expect("the list is open");
     let ticked: Vec<&str> = import.picked().map(|r| r.name.as_str()).collect();
     assert_eq!(ticked, ["pitch", "span"], "a name in use is not offered");
@@ -438,7 +446,7 @@ fn importing_parameters_copies_the_ticked_ones_as_one_undo_step() {
     assert_eq!(rig.parameter("pitch").as_deref(), Some("0.65mm"));
     assert_eq!(rig.parameter("span"), None, "unticked");
     assert_eq!(rig.undo_steps(), steps + 1);
-    let table = rig.editor().state.parameters_table.as_ref().unwrap();
+    let table = rig.editor().gui.state.parameters_table.as_ref().unwrap();
     assert!(table.import.is_none(), "the list closed");
     assert!(rig.editor_mut().undo());
     assert_eq!(rig.parameter("pitch"), None);

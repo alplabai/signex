@@ -15,7 +15,7 @@ fn editor_with_three_pads() -> FootprintDocument {
     let file = FootprintFile::from_footprint(Footprint::empty("Fp"));
     let mut editor = FootprintDocument::new(PathBuf::from("Lib.snxfpt"), file);
     for x in [0.0, 2.0, 4.0] {
-        editor.state.add_pad_at(x, 0.0);
+        editor.gui.state.add_pad_at(x, 0.0);
     }
     editor.set_dirty(false);
     editor
@@ -42,14 +42,14 @@ fn select(editor: &mut FootprintDocument, pad: Option<usize>) -> Picks {
         Some(SketchEntityId::new()),
         Some(SketchEntityId::new()),
     );
-    editor.state.selected_pad = picks.0;
-    editor.state.selected_sketch = picks.1;
-    editor.state.selected_sketch_secondary = picks.2;
+    editor.gui.state.selected_pad = picks.0;
+    editor.gui.state.selected_sketch = picks.1;
+    editor.gui.state.selected_sketch_secondary = picks.2;
     picks
 }
 
 fn picks(editor: &FootprintDocument) -> Picks {
-    let state = &editor.state;
+    let state = &editor.gui.state;
     (
         state.selected_pad,
         state.selected_sketch,
@@ -135,19 +135,19 @@ fn a_pad_pick_is_an_index_given_back_as_held_even_past_the_last_pad() {
     let mut editor = editor_with_three_pads();
     let past_the_end = select(&mut editor, Some(9));
     editor.record_edit(None, |e| {
-        e.state.pads.pop();
-        e.state.selected_pad = None;
+        e.gui.state.pads.pop();
+        e.gui.state.selected_pad = None;
         e.mark_dirty();
         true
     });
     let gone_third = select(&mut editor, Some(2));
     assert!(editor.undo());
-    assert_eq!(editor.state.pads.len(), 3);
+    assert_eq!(editor.gui.state.pads.len(), 3);
     assert_eq!(picks(&editor), past_the_end, "not checked against the pads");
 
     assert!(editor.redo());
 
-    assert_eq!(editor.state.pads.len(), 2);
+    assert_eq!(editor.gui.state.pads.len(), 2);
     assert_eq!(picks(&editor), gone_third, "pad 2 is gone, the index stays");
 }
 
@@ -156,15 +156,15 @@ fn a_step_keeps_the_extra_picks_and_clears_the_silk_pick() {
     let mut editor = editor_with_three_pads();
     rename(&mut editor, "A");
     let extra_sketch = vec![SketchEntityId::new()];
-    editor.state.selected_pads_extra = vec![1, 2];
-    editor.state.selected_sketch_extra = extra_sketch.clone();
-    editor.state.selected_silk_f = Some(0);
+    editor.gui.state.selected_pads_extra = vec![1, 2];
+    editor.gui.state.selected_sketch_extra = extra_sketch.clone();
+    editor.gui.state.selected_silk_f = Some(0);
 
     assert!(editor.undo());
 
-    assert_eq!(editor.state.selected_pads_extra, vec![1, 2]);
-    assert_eq!(editor.state.selected_sketch_extra, extra_sketch);
-    assert_eq!(editor.state.selected_silk_f, None);
+    assert_eq!(editor.gui.state.selected_pads_extra, vec![1, 2]);
+    assert_eq!(editor.gui.state.selected_sketch_extra, extra_sketch);
+    assert_eq!(editor.gui.state.selected_silk_f, None);
 }
 
 #[test]
@@ -186,7 +186,7 @@ fn coalesced_typing_gives_back_the_selection_before_the_first_keystroke() {
     assert!(editor.undo());
 
     assert_eq!(picks(&editor), before);
-    assert_eq!(editor.history.undo_len(), 0, "one coalesced step");
+    assert_eq!(editor.draft.history.undo_len(), 0, "one coalesced step");
 }
 
 #[test]
@@ -195,20 +195,20 @@ fn undo_after_switching_footprint_gives_back_the_selection_of_the_step() {
     use crate::library::messages::FootprintEditorMsg;
 
     let mut editor = editor_with_three_pads();
-    editor.file.footprints.push(Footprint::empty("Other"));
+    editor.draft.file.footprints.push(Footprint::empty("Other"));
     let on_first = select(&mut editor, Some(1));
     rename(&mut editor, "A");
     let at_undo = select(&mut editor, Some(2));
     apply_footprint_primitive_edit(&mut editor, FootprintEditorMsg::SelectActiveIdx(1));
-    assert_eq!(editor.active_idx, 1);
+    assert_eq!(editor.draft.active_idx, 1);
     assert_eq!(
-        editor.state.selected_pad, None,
+        editor.gui.state.selected_pad, None,
         "the switch clears the pick"
     );
 
     assert!(editor.undo());
 
-    assert_eq!(editor.active_idx, 0);
+    assert_eq!(editor.draft.active_idx, 0);
     assert_eq!(picks(&editor), on_first);
     assert!(editor.redo());
     assert_eq!(picks(&editor), (None, None, None), "the pick held at undo");

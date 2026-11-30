@@ -25,7 +25,7 @@ fn app_with(model: Option<&[u8]>, mode: EditorMode) -> Signex {
         file.attach_step_model(uuid, "R0603.step", bytes);
     }
     let mut editor = FootprintDocument::new(path.clone(), file);
-    editor.state.mode = mode;
+    editor.gui.state.mode = mode;
     let (mut app, _task) = Signex::new();
     app.document_state
         .footprint_editors
@@ -149,6 +149,6 @@ fn the_section_buttons_reach_the_editor() {
         .get(&PathBuf::from(PATH));
     let editor = editor.expect("the tab's editor");
     assert!(editor.primitive().step_attachment.is_none());
-    assert!(editor.history.can_undo());
+    assert!(editor.draft.history.can_undo());
     assert_eq!(panel_ctx(&app).step_model, None, "the section follows");
 }

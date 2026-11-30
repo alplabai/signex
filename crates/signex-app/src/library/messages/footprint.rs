@@ -102,7 +102,7 @@ pub enum FootprintEditorMsg {
     /// active bar. Mirrors the panel-side
     /// `PanelMsg::FpEditorToggleSelectionFilter` but flows through
     /// the per-tab editor dispatch so the active bar can mutate
-    /// `editor.state.selection_filter` directly.
+    /// `editor.gui.state.selection_filter` directly.
     ToggleSelectionFilter(crate::library::editor::footprint::state::SelectionFilterKind),
 
     /// Drag the pad at `idx` to a new world position. With

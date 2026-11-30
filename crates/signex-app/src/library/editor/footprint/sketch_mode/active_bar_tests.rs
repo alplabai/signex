@@ -20,7 +20,7 @@ fn board_sketch() -> FootprintDocument {
     let pcb = signex_types::project::SetupProfile::Standard
         .pcb(2)
         .new_board();
-    editor.state.board_backdrop = Some(std::sync::Arc::new(
+    editor.gui.state.board_backdrop = Some(std::sync::Arc::new(
         crate::library::editor::footprint::BoardBackdrop::from_board(&pcb),
     ));
     editor
@@ -78,9 +78,9 @@ fn a_selected_point_lights_fix_alone_and_the_strip_stays_whole() {
         .and_then(|sketch| sketch.entities.last())
         .map(|entity| entity.id)
         .expect("the point");
-    editor.state.selected_sketch = Some(point);
-    editor.state.selected_sketch_secondary = None;
-    editor.state.selected_sketch_extra.clear();
+    editor.gui.state.selected_sketch = Some(point);
+    editor.gui.state.selected_sketch_secondary = None;
+    editor.gui.state.selected_sketch_extra.clear();
 
     let strip = strip(&editor);
     assert_eq!(strip.len(), 19);

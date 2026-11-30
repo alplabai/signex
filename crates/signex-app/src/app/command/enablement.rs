@@ -594,6 +594,7 @@ mod tests {
 
         assert!(
             !app.document_state.footprint_editors[&path]
+                .draft
                 .history
                 .can_undo()
         );
@@ -1089,6 +1090,7 @@ mod tests {
         assert!(engine.can_redo(), "the undocked sheet was undone");
         assert!(
             app.document_state.footprint_editors[&footprint]
+                .draft
                 .history
                 .can_undo(),
             "the main window's footprint editor kept its step"

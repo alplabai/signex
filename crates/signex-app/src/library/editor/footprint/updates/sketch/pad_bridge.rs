@@ -53,6 +53,7 @@ fn set_role(
         .map(|e| e.pad.is_some())
         .unwrap_or(false);
     let existing_idx = editor
+        .gui
         .state
         .pads
         .iter()
@@ -74,7 +75,7 @@ fn set_role(
                     (x, y, num)
                 })
                 .unwrap_or((0.0, 0.0, String::new()));
-            editor.state.pads.push(EditorPad {
+            editor.gui.state.pads.push(EditorPad {
                 number,
                 position_mm: (x, y),
                 size_mm: (1.0, 1.0),
@@ -104,18 +105,18 @@ fn set_role(
             });
         }
         (false, Some(idx)) => {
-            editor.state.pads.remove(idx);
-            if editor.state.selected_pad == Some(idx) {
-                editor.state.selected_pad = None;
-            } else if let Some(sel) = editor.state.selected_pad
+            editor.gui.state.pads.remove(idx);
+            if editor.gui.state.selected_pad == Some(idx) {
+                editor.gui.state.selected_pad = None;
+            } else if let Some(sel) = editor.gui.state.selected_pad
                 && sel > idx
             {
-                editor.state.selected_pad = Some(sel - 1);
+                editor.gui.state.selected_pad = Some(sel - 1);
             }
         }
         _ => {}
     }
-    editor.canvas_cache.clear();
+    editor.gui.canvas_cache.clear();
     editor.mark_dirty();
 }
 
@@ -146,9 +147,10 @@ fn set_role(
 //   briefly so a solve fires, then retry. (Auto-mint paths on entry to
 //   Sketch mode already trigger a solve, so this is rare.)
 pub(super) fn make_pad_from_profile(editor: &mut crate::app::FootprintDocument) {
-    editor.state.active_bar_menu = None;
+    editor.gui.state.active_bar_menu = None;
     // A board has no pads (#2518): the menu greys the row there.
     if !editor
+        .gui
         .state
         .sketch_host()
         .offers(signex_types::sketch::SketchAction::MakePadFromProfile)
@@ -180,11 +182,12 @@ pub(super) fn make_pad_from_profile(editor: &mut crate::app::FootprintDocument) 
                 .map(|e| e.kind.clone())
         };
         let selection: Vec<SketchEntityId> = editor
+            .gui
             .state
             .selected_sketch
             .into_iter()
-            .chain(editor.state.selected_sketch_secondary)
-            .chain(editor.state.selected_sketch_extra.iter().copied())
+            .chain(editor.gui.state.selected_sketch_secondary)
+            .chain(editor.gui.state.selected_sketch_extra.iter().copied())
             .collect();
 
         // First pass — a Line or Arc directly in the selection.
@@ -225,10 +228,11 @@ pub(super) fn make_pad_from_profile(editor: &mut crate::app::FootprintDocument) 
             Some(id) => id,
             None => {
                 editor
+                    .gui
                     .state
                     .solve_warnings
                     .push(ToolRefusal::MakePadNoLines.into());
-                editor.canvas_cache.clear();
+                editor.gui.canvas_cache.clear();
                 return;
             }
         }
@@ -236,14 +240,15 @@ pub(super) fn make_pad_from_profile(editor: &mut crate::app::FootprintDocument) 
 
     // Walk the loop to compute the centroid; needs a fresh
     // solve so vertex positions are accurate.
-    let solve = match editor.state.last_solve.as_ref() {
+    let solve = match editor.gui.state.last_solve.as_ref() {
         Some(s) => s,
         None => {
             editor
+                .gui
                 .state
                 .solve_warnings
                 .push(ToolRefusal::MakePadNoSolve.into());
-            editor.canvas_cache.clear();
+            editor.gui.canvas_cache.clear();
             return;
         }
     };
@@ -258,10 +263,10 @@ pub(super) fn make_pad_from_profile(editor: &mut crate::app::FootprintDocument) 
             signex_bake::closed_profiles::profile_pad(sketch_for_walk, &profile).map(|e| e.id)
         });
     if let Some(pad) = owning_pad {
-        editor.state.selected_sketch = Some(pad);
-        editor.state.selected_sketch_secondary = None;
-        editor.state.selected_sketch_extra.clear();
-        editor.canvas_cache.clear();
+        editor.gui.state.selected_sketch = Some(pad);
+        editor.gui.state.selected_sketch_secondary = None;
+        editor.gui.state.selected_sketch_extra.clear();
+        editor.gui.canvas_cache.clear();
         return;
     }
 
@@ -274,18 +279,20 @@ pub(super) fn make_pad_from_profile(editor: &mut crate::app::FootprintDocument) 
         Ok(v) if v.len() >= 3 => v,
         Ok(_) => {
             editor
+                .gui
                 .state
                 .solve_warnings
                 .push(ToolRefusal::MakePadTooFewVertices.into());
-            editor.canvas_cache.clear();
+            editor.gui.canvas_cache.clear();
             return;
         }
         Err(e) => {
             editor
+                .gui
                 .state
                 .solve_warnings
                 .push(ToolRefusal::MakePadWalkFailed(e).into());
-            editor.canvas_cache.clear();
+            editor.gui.canvas_cache.clear();
             return;
         }
     };
@@ -409,11 +416,11 @@ pub(super) fn make_pad_from_profile(editor: &mut crate::app::FootprintDocument) 
     // on the freshly-minted centre. Clearing extras avoids
     // a confusing "primary is the centre but extras still
     // point at the loop's lines" state right after Make Pad.
-    editor.state.selected_sketch = Some(centre_id);
-    editor.state.selected_sketch_secondary = None;
-    editor.state.selected_sketch_extra.clear();
+    editor.gui.state.selected_sketch = Some(centre_id);
+    editor.gui.state.selected_sketch_secondary = None;
+    editor.gui.state.selected_sketch_extra.clear();
     editor.mark_dirty();
-    editor.canvas_cache.clear();
+    editor.gui.canvas_cache.clear();
 }
 
 // v0.24 Phase 3 (Track A3) — split a RoundRect pad's shared
@@ -444,8 +451,13 @@ fn unlink_corner_radius(
     let arc_id_str = arc_entity_id.0.simple().to_string();
 
     // Locate the pad + corner this arc belongs to.
-    let pad_corner: Option<(usize, &'static str)> =
-        editor.state.pads.iter().enumerate().find_map(|(idx, pad)| {
+    let pad_corner: Option<(usize, &'static str)> = editor
+        .gui
+        .state
+        .pads
+        .iter()
+        .enumerate()
+        .find_map(|(idx, pad)| {
             let arc_keys: [(&str, &str); 4] = [
                 ("corner_r_ne_arc", "corner_r_ne"),
                 ("corner_r_se_arc", "corner_r_se"),
@@ -472,7 +484,7 @@ fn unlink_corner_radius(
     };
 
     // Already unlinked → no-op (idempotent).
-    if editor.state.pads[pad_idx]
+    if editor.gui.state.pads[pad_idx]
         .shape_params
         .contains_key(corner_key)
     {
@@ -485,7 +497,7 @@ fn unlink_corner_radius(
     }
 
     // Resolve the shared parameter name + current value.
-    let shared_name = match editor.state.pads[pad_idx]
+    let shared_name = match editor.gui.state.pads[pad_idx]
         .shape_params
         .get("corner_r")
         .cloned()
@@ -533,5 +545,5 @@ fn unlink_corner_radius(
         apply_sketch_edit_with_warnings(state, primitive, SketchEdit::ForceRebuild);
     });
     editor.mark_dirty();
-    editor.canvas_cache.clear();
+    editor.gui.canvas_cache.clear();
 }

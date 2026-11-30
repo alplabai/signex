@@ -469,11 +469,11 @@ pub(super) fn apply_sketch_edit_deferred(
 /// `None` when it has no sketch.
 pub fn snapshot_request(editor: &crate::app::FootprintDocument) -> Option<SketchSolveRequest> {
     Some(SketchSolveRequest {
-        instance: editor.state.sketch_solve.instance,
-        generation: editor.state.sketch_solve.generation,
-        footprint_idx: editor.active_idx,
+        instance: editor.gui.state.sketch_solve.instance,
+        generation: editor.gui.state.sketch_solve.generation,
+        footprint_idx: editor.draft.active_idx,
         sketch: editor.primitive().sketch.clone()?,
-        solver: editor.state.sketch_solver.clone(),
+        solver: editor.gui.state.sketch_solver.clone(),
         purpose: SolvePurpose::Edit,
     })
 }
@@ -506,7 +506,7 @@ pub(crate) fn dispatch_open_solve(
     editor: &mut crate::app::FootprintDocument,
     path: &Path,
 ) -> Task<LibraryMessage> {
-    if !editor.state.sketch_solve.take_open_solve() {
+    if !editor.gui.state.sketch_solve.take_open_solve() {
         return Task::none();
     }
     let Some(request) = snapshot_display_request(editor) else {
@@ -529,12 +529,12 @@ pub(crate) fn dispatch_pending(
     editor: &mut crate::app::FootprintDocument,
     path: &Path,
 ) -> Task<LibraryMessage> {
-    let slot = &editor.state.sketch_solve;
+    let slot = &editor.gui.state.sketch_solve;
     if !slot.wanted || slot.in_flight.is_some() {
         return Task::none();
     }
     let request = snapshot_request(editor);
-    let slot = &mut editor.state.sketch_solve;
+    let slot = &mut editor.gui.state.sketch_solve;
     slot.wanted = false;
     let Some(request) = request else {
         return Task::none();

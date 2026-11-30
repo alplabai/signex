@@ -95,7 +95,7 @@ fn set_tool(app: &mut Signex, path: &Path, tool: SketchTool) {
 
 fn active_tool(app: &Signex) -> SketchTool {
     let session = app.interaction_state.board_sketch.as_ref().expect("on");
-    session.editor.state.active_tool
+    session.editor.gui.state.active_tool
 }
 
 fn dialog_open(app: &Signex) -> bool {

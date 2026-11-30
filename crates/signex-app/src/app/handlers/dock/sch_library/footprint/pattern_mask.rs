@@ -81,6 +81,7 @@ impl Signex {
     ) -> bool {
         if let Some(editor) = self.active_footprint_editor_mut() {
             editor
+                .gui
                 .state
                 .numeric_buffers
                 .insert(number_mask_buffer_key(array_id), value.clone());
@@ -227,7 +228,7 @@ mod tests {
         app.fp_editor_set_array_number_mask(array_id, "4,5".into());
         assert_eq!(suppressed(&app, &path, array_id), vec![(1, 1), (0, 2)]);
         let editor = app.document_state.footprint_editors.get_mut(&path).unwrap();
-        assert_eq!(editor.history.undo_len(), 1);
+        assert_eq!(editor.draft.history.undo_len(), 1);
         assert!(editor.undo());
         assert!(suppressed(&app, &path, array_id).is_empty());
     }
@@ -239,9 +240,10 @@ mod tests {
         app.fp_editor_set_array_number_mask(array_id, "4,B4".into());
         assert!(suppressed(&app, &path, array_id).is_empty());
         let editor = &app.document_state.footprint_editors[&path];
-        assert_eq!(editor.history.undo_len(), 0);
+        assert_eq!(editor.draft.history.undo_len(), 0);
         assert_eq!(
             editor
+                .gui
                 .state
                 .numeric_buffers
                 .get(&number_mask_buffer_key(array_id))
@@ -261,7 +263,7 @@ mod tests {
         app.fp_editor_set_array_number_mask(array_id, "4,1".into());
         assert!(suppressed(&app, &path, array_id).is_empty());
         let editor = &app.document_state.footprint_editors[&path];
-        assert_eq!(editor.history.undo_len(), 0);
+        assert_eq!(editor.draft.history.undo_len(), 0);
     }
 
     /// The field's hint never suggests a number the field refuses: not "1",
@@ -306,6 +308,7 @@ mod tests {
         app.fp_editor_set_array_number_mask(array_id, "4,5".into());
         assert_eq!(suppressed(&app, &path, array_id), vec![(1, 1), (0, 2)]);
         let undo_before = app.document_state.footprint_editors[&path]
+            .draft
             .history
             .undo_len();
         let chip = PanelMsg::FpEditorToggleArrayInstance {
@@ -317,7 +320,7 @@ mod tests {
         assert!(app.handle_dock_sch_library_message(&chip).is_some());
         assert_eq!(suppressed(&app, &path, array_id), vec![(0, 2)]);
         let editor = &app.document_state.footprint_editors[&path];
-        assert_eq!(editor.history.undo_len(), undo_before + 1);
+        assert_eq!(editor.draft.history.undo_len(), undo_before + 1);
     }
 
     /// Mockup row 221: Close up renumbers the kept pads one after another,

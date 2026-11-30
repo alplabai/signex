@@ -109,7 +109,7 @@ impl Signex {
         self.document_state
             .footprint_editors
             .get(&picker.target)
-            .map(|e| e.state.snap_options.grid_step_mm)
+            .map(|e| e.gui.state.snap_options.grid_step_mm)
     }
 
     /// The step the picker's preview draws, with its caption: the hovered
@@ -364,7 +364,7 @@ mod tests {
         let file =
             signex_library::FootprintFile::from_footprint(signex_library::Footprint::empty("fp"));
         let mut editor = crate::app::FootprintDocument::new(path.clone(), file);
-        editor.state.snap_options.grid_step_mm = 1.27;
+        editor.gui.state.snap_options.grid_step_mm = 1.27;
         app.document_state.footprint_editors.insert(path, editor);
         let preview = |app: &Signex| {
             app.grid_preview_of().map(|(step, caption)| {

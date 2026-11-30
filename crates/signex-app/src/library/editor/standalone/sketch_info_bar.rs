@@ -45,11 +45,11 @@ fn caption_and_parameters<'a>(
     tokens: &'a ThemeTokens,
     i18n: &I18n,
 ) -> Element<'a, LibraryMessage> {
-    let caption_id = match editor.state.sketch_host() {
+    let caption_id = match editor.gui.state.sketch_host() {
         SketchHost::Footprint => ids::SKETCH_INFO_FOOTPRINT,
         SketchHost::Board => ids::SKETCH_INFO_BOARD,
     };
-    let (grid, _) = display_value(Quantity::length(editor.state.snap_options.grid_step_mm));
+    let (grid, _) = display_value(Quantity::length(editor.gui.state.snap_options.grid_step_mm));
     let caption = t!(
         i18n,
         caption_id,
@@ -62,7 +62,7 @@ fn caption_and_parameters<'a>(
             SketchParametersMsg::TableToggled,
         )),
     };
-    let table_open = editor.state.parameters_table.is_some();
+    let table_open = editor.gui.state.parameters_table.is_some();
     let bar = row![
         text(caption)
             .size(TS.caption)
@@ -126,7 +126,8 @@ pub fn editor_bar_items<'a>(
     tokens: &'a ThemeTokens,
     i18n: &I18n,
 ) -> Option<Element<'a, LibraryMessage>> {
-    (editor.state.mode == EditorMode::Sketch).then(|| caption_and_parameters(editor, tokens, i18n))
+    (editor.gui.state.mode == EditorMode::Sketch)
+        .then(|| caption_and_parameters(editor, tokens, i18n))
 }
 
 /// The framed bar of a board sketch, unplaced: the board sketch's chrome row
@@ -176,7 +177,7 @@ mod tests {
         let file =
             signex_library::FootprintFile::from_footprint(signex_library::Footprint::empty("bar"));
         let mut editor = FootprintDocument::new(path, file);
-        editor.state.mode = mode;
+        editor.gui.state.mode = mode;
         let tokens = theme_tokens(ThemeId::GraphiteDark);
         let i18n = signex_i18n::I18n::en_us();
         let trailing = editor_bar_items(&editor, &tokens, &i18n);

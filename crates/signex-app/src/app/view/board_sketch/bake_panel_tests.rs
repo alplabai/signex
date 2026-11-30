@@ -357,7 +357,7 @@ fn an_entity_click_keeps_the_panel() {
     panel(&mut app, PanelMsg::FpEditorSelectSketchEntity { id: hole });
     let session = app.interaction_state.board_sketch.as_ref().expect("on");
     assert_eq!(
-        session.editor.state.selected_sketch,
+        session.editor.gui.state.selected_sketch,
         Some(hole),
         "highlighted"
     );
@@ -387,7 +387,7 @@ fn a_failed_check_in_the_panel_selects_its_place() {
     ));
     panel(&mut app, select);
     let session = app.interaction_state.board_sketch.as_ref().expect("on");
-    assert_eq!(session.editor.state.selected_sketch, Some(stray[0]));
+    assert_eq!(session.editor.gui.state.selected_sketch, Some(stray[0]));
     assert!(props(&app).bake.is_some(), "the panel stays");
 }
 
@@ -517,7 +517,7 @@ fn a_failing_corner_and_add_fillets_are_in_the_panel() {
     // The board has no project; give the session the Standard router tool
     // as the project would, after the toggle re-read the project's.
     let session = app.interaction_state.board_sketch.as_mut().expect("on");
-    session.editor.state.sketch_exit.router_tool_diameter = Some(2.0);
+    session.editor.gui.state.sketch_exit.router_tool_diameter = Some(2.0);
     app.refresh_panel_ctx();
     assert!(props(&app).bake.is_some(), "the preview is open");
     let texts = panel_texts(&app);

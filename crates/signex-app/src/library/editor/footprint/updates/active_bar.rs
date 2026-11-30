@@ -56,21 +56,21 @@ fn toggle_active_bar_menu(
     editor: &mut crate::app::FootprintDocument,
     menu: crate::library::editor::footprint::state::FpActiveBarMenu,
 ) {
-    editor.state.active_bar_menu = match editor.state.active_bar_menu {
+    editor.gui.state.active_bar_menu = match editor.gui.state.active_bar_menu {
         Some(m) if m == menu => None,
         _ => Some(menu),
     };
 }
 
 fn close_active_bar_menu(editor: &mut crate::app::FootprintDocument) {
-    editor.state.active_bar_menu = None;
+    editor.gui.state.active_bar_menu = None;
 }
 
 fn active_bar_stub(editor: &mut crate::app::FootprintDocument, label: &'static str) {
     crate::diagnostics::log_info(format!(
         "Active bar: {label} — coming soon (footprint Altium parity)"
     ));
-    editor.state.active_bar_menu = None;
+    editor.gui.state.active_bar_menu = None;
 }
 
 // Task 6 — apply footprint filter preset `idx` from `presets`, the
@@ -82,19 +82,22 @@ pub(crate) fn apply_filter_preset(
     idx: usize,
 ) {
     if let Some(preset) = presets.get(idx) {
-        crate::library::editor::footprint::filter_presets::apply_preset(&mut editor.state, preset);
+        crate::library::editor::footprint::filter_presets::apply_preset(
+            &mut editor.gui.state,
+            preset,
+        );
     }
-    editor.state.active_bar_menu = None;
-    editor.canvas_cache.clear();
+    editor.gui.state.active_bar_menu = None;
+    editor.gui.canvas_cache.clear();
 }
 
 // Task 6 — Filter dropdown's "All - On / All - Off" chip.
 fn toggle_all_filters(editor: &mut crate::app::FootprintDocument) {
     let all_on = crate::library::editor::footprint::state::SelectionFilterKind::ALL
         .iter()
-        .all(|&k| editor.state.selection_filter.get(k));
-    editor.state.selection_filter.set_all(!all_on);
-    editor.canvas_cache.clear();
+        .all(|&k| editor.gui.state.selection_filter.get(k));
+    editor.gui.state.selection_filter.set_all(!all_on);
+    editor.gui.canvas_cache.clear();
 }
 
 // Task 6 — minimal capture affordance: snapshot the current
@@ -106,13 +109,13 @@ pub(crate) fn capture_filter_preset(
     editor: &mut crate::app::FootprintDocument,
     presets: &[crate::active_bar::FootprintFilterPreset],
 ) -> Option<Vec<crate::active_bar::FootprintFilterPreset>> {
-    editor.state.active_bar_menu = None;
+    editor.gui.state.active_bar_menu = None;
     if presets.len() >= crate::active_bar::CUSTOM_FILTER_PRESET_LIMIT {
         return None;
     }
     let name = format!("Filter {}", presets.len() + 1);
     let preset =
-        crate::library::editor::footprint::filter_presets::capture_preset(&editor.state, name);
+        crate::library::editor::footprint::filter_presets::capture_preset(&editor.gui.state, name);
     let mut next = presets.to_vec();
     next.push(preset);
     Some(next)
@@ -123,7 +126,7 @@ fn active_bar_toggle_snap(
     flag: crate::panels::SnapOptionFlag,
 ) {
     use crate::panels::SnapOptionFlag;
-    let opts = &mut editor.state.snap_options;
+    let opts = &mut editor.gui.state.snap_options;
     match flag {
         SnapOptionFlag::PointHit => opts.point_hit = !opts.point_hit,
         SnapOptionFlag::HorizontalVertical => opts.horizontal_vertical = !opts.horizontal_vertical,
@@ -147,23 +150,23 @@ fn active_bar_toggle_snap(
         SnapOptionFlag::SnapToGuides => opts.snap_to_guides = !opts.snap_to_guides,
         SnapOptionFlag::SnapToAxes => opts.snap_to_axes = !opts.snap_to_axes,
     }
-    editor.canvas_cache.clear();
+    editor.gui.canvas_cache.clear();
 }
 
 fn active_bar_set_snapping_mode(
     editor: &mut crate::app::FootprintDocument,
     mode: crate::library::editor::footprint::state::SnappingMode,
 ) {
-    editor.state.snapping_mode = mode;
-    editor.canvas_cache.clear();
+    editor.gui.state.snapping_mode = mode;
+    editor.gui.canvas_cache.clear();
 }
 
 fn active_bar_set_snap_sub_tab(
     editor: &mut crate::app::FootprintDocument,
     sub: crate::library::editor::footprint::state::SnapSubTab,
 ) {
-    editor.state.snap_subtab = sub;
-    editor.canvas_cache.clear();
+    editor.gui.state.snap_subtab = sub;
+    editor.gui.canvas_cache.clear();
 }
 
 // v0.28 — Rotate / Flip / Align-to-Grid / Move-origin-to-Grid act on the
@@ -181,7 +184,7 @@ fn active_bar_rotate_selection(editor: &mut crate::app::FootprintDocument) {
     // the document), then rotate EVERY selected pad (#390 multi-select)
     // and re-mint each pad's derived sketch geometry through its one
     // owner so positions off the moved frame follow it (#433).
-    if !editor.state.selected_pad_indices().is_empty() {
+    if !editor.gui.state.selected_pad_indices().is_empty() {
         editor.push_history();
         editor.with_parts(|state, primitive| {
             for idx in state.selected_pad_indices() {
@@ -195,10 +198,10 @@ fn active_bar_rotate_selection(editor: &mut crate::app::FootprintDocument) {
             }
             FootprintEditorState::sync_pads_to_primitive(state, primitive);
         });
-        editor.canvas_cache.clear();
+        editor.gui.canvas_cache.clear();
         editor.mark_dirty();
     }
-    editor.state.active_bar_menu = None;
+    editor.gui.state.active_bar_menu = None;
 }
 
 fn active_bar_flip_selection(editor: &mut crate::app::FootprintDocument) {
@@ -213,7 +216,7 @@ fn active_bar_flip_selection(editor: &mut crate::app::FootprintDocument) {
     // mirrored (this flips each pad in place, not the footprint about
     // its origin). The re-mint refreshes the sketch `PadAttr`, so the
     // bake reads the swapped chamfer corners, not the pre-flip ones.
-    if !editor.state.selected_pad_indices().is_empty() {
+    if !editor.gui.state.selected_pad_indices().is_empty() {
         editor.push_history();
         editor.with_parts(|state, primitive| {
             for idx in state.selected_pad_indices() {
@@ -228,10 +231,10 @@ fn active_bar_flip_selection(editor: &mut crate::app::FootprintDocument) {
             }
             FootprintEditorState::sync_pads_to_primitive(state, primitive);
         });
-        editor.canvas_cache.clear();
+        editor.gui.canvas_cache.clear();
         editor.mark_dirty();
     }
-    editor.state.active_bar_menu = None;
+    editor.gui.state.active_bar_menu = None;
 }
 
 fn active_bar_nudge_selection(editor: &mut crate::app::FootprintDocument) {
@@ -239,31 +242,31 @@ fn active_bar_nudge_selection(editor: &mut crate::app::FootprintDocument) {
     // combined selection by one active grid step in +X and +Y.
     // Shares geometry + sketch-mirror + history with the
     // typed-delta Move-By modal via `footprint_nudge_selection`.
-    let step = editor.state.snap_options.grid_step_mm.max(0.001);
+    let step = editor.gui.state.snap_options.grid_step_mm.max(0.001);
     footprint_nudge_selection(editor, step, step);
-    editor.state.active_bar_menu = None;
+    editor.gui.state.active_bar_menu = None;
 }
 
 fn move_by_open(editor: &mut crate::app::FootprintDocument) {
-    editor.state.move_by_modal = Some(Default::default());
-    editor.state.active_bar_menu = None;
+    editor.gui.state.move_by_modal = Some(Default::default());
+    editor.gui.state.active_bar_menu = None;
 }
 
 fn move_by_set_x(editor: &mut crate::app::FootprintDocument, v: String) {
-    if let Some(m) = editor.state.move_by_modal.as_mut() {
+    if let Some(m) = editor.gui.state.move_by_modal.as_mut() {
         m.dx_buf = v;
     }
 }
 
 fn move_by_set_y(editor: &mut crate::app::FootprintDocument, v: String) {
-    if let Some(m) = editor.state.move_by_modal.as_mut() {
+    if let Some(m) = editor.gui.state.move_by_modal.as_mut() {
         m.dy_buf = v;
     }
 }
 
 fn move_by_confirm(editor: &mut crate::app::FootprintDocument) {
     use crate::library::editor::footprint::state::MoveByInput;
-    let Some(modal) = editor.state.move_by_modal.as_ref() else {
+    let Some(modal) = editor.gui.state.move_by_modal.as_ref() else {
         return;
     };
     match modal.parsed() {
@@ -274,11 +277,11 @@ fn move_by_confirm(editor: &mut crate::app::FootprintDocument) {
         MoveByInput::Refused => return,
         MoveByInput::NotANumber => {}
     }
-    editor.state.move_by_modal = None;
+    editor.gui.state.move_by_modal = None;
 }
 
 fn move_by_cancel(editor: &mut crate::app::FootprintDocument) {
-    editor.state.move_by_modal = None;
+    editor.gui.state.move_by_modal = None;
 }
 
 // #370 — "Align…" dialog. Open/edit/cancel mutate only the
@@ -286,15 +289,15 @@ fn move_by_cancel(editor: &mut crate::app::FootprintDocument) {
 // per-axis ops over the SAME `align_pads` helper the concrete
 // `AlignPads` rows use, under exactly one history snapshot.
 fn align_open(editor: &mut crate::app::FootprintDocument) {
-    editor.state.align_modal = Some(Default::default());
-    editor.state.active_bar_menu = None;
+    editor.gui.state.align_modal = Some(Default::default());
+    editor.gui.state.active_bar_menu = None;
 }
 
 fn align_set_horizontal(
     editor: &mut crate::app::FootprintDocument,
     op: Option<crate::library::editor::footprint::state::AlignOp>,
 ) {
-    if let Some(m) = editor.state.align_modal.as_mut() {
+    if let Some(m) = editor.gui.state.align_modal.as_mut() {
         m.horizontal = op;
     }
 }
@@ -303,7 +306,7 @@ fn align_set_vertical(
     editor: &mut crate::app::FootprintDocument,
     op: Option<crate::library::editor::footprint::state::AlignOp>,
 ) {
-    if let Some(m) = editor.state.align_modal.as_mut() {
+    if let Some(m) = editor.gui.state.align_modal.as_mut() {
         m.vertical = op;
     }
 }
@@ -313,18 +316,19 @@ fn align_confirm(editor: &mut crate::app::FootprintDocument) {
     // selection is too small for is skipped, as its own row skips it, and
     // with none left nothing is recorded (`pad_moves`).
     let (chosen_h, chosen_v) = editor
+        .gui
         .state
         .align_modal
         .as_ref()
         .map(|m| (m.horizontal, m.vertical))
         .unwrap_or((None, None));
-    let indices = editor.state.selected_pad_indices();
+    let indices = editor.gui.state.selected_pad_indices();
     super::pad_moves::align_pads_on_axes(editor, &indices, chosen_h, chosen_v);
-    editor.state.align_modal = None;
+    editor.gui.state.align_modal = None;
 }
 
 fn align_cancel(editor: &mut crate::app::FootprintDocument) {
-    editor.state.align_modal = None;
+    editor.gui.state.align_modal = None;
 }
 
 fn active_bar_align_selection_to_grid(editor: &mut crate::app::FootprintDocument) {
@@ -332,7 +336,7 @@ fn active_bar_align_selection_to_grid(editor: &mut crate::app::FootprintDocument
     // rotate), then snap EVERY selected pad to the grid (#390 multi-
     // select) and mirror each snap into the sketch so the construction
     // outline + centre Point follow the pad (v0.23).
-    if !editor.state.selected_pad_indices().is_empty() {
+    if !editor.gui.state.selected_pad_indices().is_empty() {
         editor.push_history();
         editor.with_parts(|state, primitive| {
             let step = state.snap_options.grid_step_mm.max(0.001);
@@ -352,16 +356,16 @@ fn active_bar_align_selection_to_grid(editor: &mut crate::app::FootprintDocument
             }
             FootprintEditorState::sync_pads_to_primitive(state, primitive);
         });
-        editor.canvas_cache.clear();
+        editor.gui.canvas_cache.clear();
         editor.mark_dirty();
     }
-    editor.state.active_bar_menu = None;
+    editor.gui.state.active_bar_menu = None;
 }
 
 fn active_bar_move_origin_to_grid(editor: &mut crate::app::FootprintDocument) {
     // #146 — snapshot + dirty only when there is at least one
     // pad to move; an empty footprint must stay clean.
-    if !editor.state.pads.is_empty() {
+    if !editor.gui.state.pads.is_empty() {
         editor.push_history();
         editor.with_parts(|state, primitive| {
             let step = state.snap_options.grid_step_mm.max(0.001);
@@ -380,10 +384,10 @@ fn active_bar_move_origin_to_grid(editor: &mut crate::app::FootprintDocument) {
             }
             FootprintEditorState::sync_pads_to_primitive(state, primitive);
         });
-        editor.canvas_cache.clear();
+        editor.gui.canvas_cache.clear();
         editor.mark_dirty();
     }
-    editor.state.active_bar_menu = None;
+    editor.gui.state.active_bar_menu = None;
 }
 
 fn active_bar_select_all(editor: &mut crate::app::FootprintDocument) {
@@ -391,10 +395,10 @@ fn active_bar_select_all(editor: &mut crate::app::FootprintDocument) {
     // pad in Pads mode; Sketch mode still picks the first
     // entity (sketch-side multi-select is a v0.28 follow-up).
     use crate::library::editor::footprint::state::EditorMode;
-    match editor.state.mode {
+    match editor.gui.state.mode {
         EditorMode::Sketch => {
-            if editor.state.selected_sketch.is_none() {
-                editor.state.selected_sketch = editor
+            if editor.gui.state.selected_sketch.is_none() {
+                editor.gui.state.selected_sketch = editor
                     .primitive()
                     .sketch
                     .as_ref()
@@ -402,26 +406,26 @@ fn active_bar_select_all(editor: &mut crate::app::FootprintDocument) {
             }
         }
         EditorMode::Normal => {
-            if !editor.state.pads.is_empty() {
-                editor.state.selected_pad = Some(0);
-                editor.state.selected_pads_extra = (1..editor.state.pads.len()).collect();
+            if !editor.gui.state.pads.is_empty() {
+                editor.gui.state.selected_pad = Some(0);
+                editor.gui.state.selected_pads_extra = (1..editor.gui.state.pads.len()).collect();
             }
         }
         EditorMode::View3d => {}
     }
-    editor.canvas_cache.clear();
-    editor.state.active_bar_menu = None;
+    editor.gui.canvas_cache.clear();
+    editor.gui.state.active_bar_menu = None;
 }
 
 fn active_bar_clear_selection(editor: &mut crate::app::FootprintDocument) {
-    editor.state.selected_pad = None;
-    editor.state.selected_pads_extra.clear();
-    editor.state.selected_sketch = None;
-    editor.state.selected_sketch_secondary = None;
-    editor.state.selected_sketch_extra.clear();
-    editor.state.selected_silk_f = None;
-    editor.canvas_cache.clear();
-    editor.state.active_bar_menu = None;
+    editor.gui.state.selected_pad = None;
+    editor.gui.state.selected_pads_extra.clear();
+    editor.gui.state.selected_sketch = None;
+    editor.gui.state.selected_sketch_secondary = None;
+    editor.gui.state.selected_sketch_extra.clear();
+    editor.gui.state.selected_silk_f = None;
+    editor.gui.canvas_cache.clear();
+    editor.gui.state.active_bar_menu = None;
 }
 
 fn active_bar_set_sketch_tool(
@@ -431,14 +435,14 @@ fn active_bar_set_sketch_tool(
     // Switch to Sketch mode if not already there, then arm the
     // selected sketch tool. Cancels any in-flight gesture.
     use crate::library::editor::footprint::state::{EditorMode, ToolPending};
-    if editor.state.mode != EditorMode::Sketch {
-        editor.state.mode = EditorMode::Sketch;
+    if editor.gui.state.mode != EditorMode::Sketch {
+        editor.gui.state.mode = EditorMode::Sketch;
         crate::library::editor::footprint::sketch_mode::exit::begin(editor);
     }
-    editor.state.active_tool = tool;
-    editor.state.tool_pending = ToolPending::Idle;
-    editor.state.active_bar_menu = None;
-    editor.canvas_cache.clear();
+    editor.gui.state.active_tool = tool;
+    editor.gui.state.tool_pending = ToolPending::Idle;
+    editor.gui.state.active_bar_menu = None;
+    editor.gui.canvas_cache.clear();
 }
 
 /// Swap a layer between the front and back side. Anything without an

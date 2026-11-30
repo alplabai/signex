@@ -25,14 +25,16 @@ pub(in crate::library::editor::footprint::updates) fn apply(
     else {
         unreachable!("non-RedundancyChecked variant routed to sketch/redundancy.rs");
     };
-    if instance != editor.state.sketch_solve.instance() {
+    if instance != editor.gui.state.sketch_solve.instance() {
         return;
     }
-    editor.state.sketch_solve.finish_redundancy();
-    if generation != editor.state.sketch_solve.generation() || footprint_idx != editor.active_idx {
+    editor.gui.state.sketch_solve.finish_redundancy();
+    if generation != editor.gui.state.sketch_solve.generation()
+        || footprint_idx != editor.draft.active_idx
+    {
         return;
     }
-    editor.state.sketch_solve.clear_redundancy_owed();
+    editor.gui.state.sketch_solve.clear_redundancy_owed();
     let report = match report {
         Ok(report) => report,
         Err(failure) => {
@@ -40,28 +42,32 @@ pub(in crate::library::editor::footprint::updates) fn apply(
             return;
         }
     };
-    let Some(solve) = editor.state.last_solve.as_mut() else {
+    let Some(solve) = editor.gui.state.last_solve.as_mut() else {
         return;
     };
     solve.redundant_constraints = report.redundant_constraints.clone();
     solve.redundancy_pending = false;
     for warning in &report.warnings {
         let warning = SketchWarning::Solve(*warning);
-        if !editor.state.solve_warnings.contains(&warning) {
-            editor.state.solve_warnings.push(warning);
+        if !editor.gui.state.solve_warnings.contains(&warning) {
+            editor.gui.state.solve_warnings.push(warning);
         }
     }
     // A pass that completed ends the skip: a later skip is news again.
     if !report.warnings.contains(&SolveWarning::RedundancySkipped) {
         let skip = logged_redundancy_skip();
-        editor.state.logged_solve_warnings.retain(|w| *w != skip);
+        editor
+            .gui
+            .state
+            .logged_solve_warnings
+            .retain(|w| *w != skip);
     }
     // The Messages panel, like every other solve warning (the bake does the same).
     for warning in take_unlogged_warnings(
-        &editor.state.solve_warnings,
-        &mut editor.state.logged_solve_warnings,
+        &editor.gui.state.solve_warnings,
+        &mut editor.gui.state.logged_solve_warnings,
     ) {
         crate::diagnostics::log_warning(warning.log_line());
     }
-    editor.canvas_cache.clear();
+    editor.gui.canvas_cache.clear();
 }
