@@ -137,16 +137,18 @@ impl Signex {
                 {
                     return self.update(dismiss);
                 }
-                if let Some(overlay_msg) = self.undocked_tab_escape_overlay_message() {
-                    return self.update(overlay_msg);
-                }
                 // An undocked footprint's Import DXF card is this window's to
-                // close, whatever the main window shows (mockup row 219).
+                // close, whatever the main window shows (mockup row 219). It
+                // goes before the overlay ladder, which reads the main
+                // window's overlays (a board sketch's own card among them).
                 if let Some(footprint) = window.and_then(|id| self.footprint_dxf_in_window(id)) {
                     let target = crate::app::state::DxfSketchTarget::Footprint(footprint);
                     return self.update(crate::app::handlers::pcb_dxf_sketch::dialog_cancelled(
                         target,
                     ));
+                }
+                if let Some(overlay_msg) = self.undocked_tab_escape_overlay_message() {
+                    return self.update(overlay_msg);
                 }
                 // A board window clears its own selection, drag and Move,
                 // never the board the main window shows (#2240).
