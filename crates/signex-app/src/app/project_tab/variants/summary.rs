@@ -222,6 +222,7 @@ mod tests {
         let tokens = theme_tokens(tid);
         let active = active.and_then(|name| definitions.iter().find(|d| *d == name));
         let settings = VariantSettings::default();
+        let library = crate::library::LibraryState::default();
         let m = Manager {
             project_id: ProjectId::test_id(32),
             definitions: &definitions,
@@ -235,6 +236,8 @@ mod tests {
             settings: &settings,
             settings_locked: false,
             stale: false,
+            library: &library,
+            requirements: &[],
             i18n: signex_i18n::I18n::en_us_ref(),
             tokens: &tokens,
         };
