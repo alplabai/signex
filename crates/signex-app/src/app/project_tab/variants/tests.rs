@@ -211,7 +211,7 @@ fn a_parameter_step_makes_the_read_not_current() {
 
     assert!(app.step_project_tab_history(id, true));
     assert_eq!(app.document_state.projects[0].data.parameters["VCC"], "5V");
-    let epoch = app.document_state.sheet_edit_epoch;
+    let epoch = app.document_state.sheet_content_epoch;
     assert!(!super::read_holds(
         tab(&app, id),
         matrix(&app, id),
@@ -412,14 +412,14 @@ fn a_sheet_edit_makes_the_read_stale_and_an_older_read_is_dropped() {
     let _ = app.read_variant_parts(id, false);
     assert_eq!(tab(&app, id).variant_parts_generation, first);
 
-    app.document_state.sheet_edit_epoch += 1;
+    app.document_state.note_sheet_edit();
     let _ = app.read_variant_parts(id, false);
     assert_eq!(tab(&app, id).variant_parts_generation, first + 1);
     assert!(tab(&app, id).variant_parts_reading);
 
     // The first read's result lands late: it is dropped.
     let late = Arc::new(Err(super::PartsReadError::NoRootSheet));
-    let epoch = app.document_state.sheet_edit_epoch;
+    let epoch = app.document_state.sheet_content_epoch;
     app.install_variant_parts(id, first, epoch, late);
     assert!(
         tab(&app, id)

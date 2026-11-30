@@ -4,7 +4,7 @@
 //! by variants matrix by `signex_output::variant_matrix`. Off the UI thread;
 //! the result lands as `ProjectTabMsg::VariantPartsRead`.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -23,9 +23,34 @@ use crate::app::project_sheets::{
     project_pages, project_root_sheet_path, project_roots, sheet_key_with,
 };
 use crate::app::saved_channel_naming::SavedChannelNaming;
-use crate::app::state::ProjectId;
 use crate::app::state::scope::CaseFold;
+use crate::app::state::{LoadedProject, ProjectId};
 use crate::app::{Message, Signex};
+
+/// What a parts read depends on besides the sheets' content: a project edit
+/// that changes any of it makes the read not current, while a variant
+/// setting edit (Set as default, a fit pick) leaves it current (#3135).
+#[derive(Debug, Clone, PartialEq)]
+pub struct PartsReadInputs {
+    parameters: BTreeMap<String, String>,
+    name: String,
+    pages: Vec<PathBuf>,
+    root: Option<PathBuf>,
+    naming: SavedChannelNaming,
+}
+
+impl PartsReadInputs {
+    /// The inputs `project` gives a parts read now.
+    pub(super) fn of(project: &LoadedProject) -> Self {
+        Self {
+            parameters: project.data.parameters.clone(),
+            name: project.data.name.clone(),
+            pages: project_pages(Some(project)),
+            root: project_root_sheet_path(project),
+            naming: SavedChannelNaming::of(&project.data),
+        }
+    }
+}
 
 /// What the read needs, captured from memory.
 struct PartsRead {
@@ -45,14 +70,14 @@ struct PartsRead {
 impl Signex {
     /// Read the project's parts for the Variant Manager. Without `force`,
     /// only while its tab is open and when the last read no longer holds
-    /// (another sheet edit count, other variant names or other project
-    /// parameters). A closed project reads nothing.
+    /// (another sheet content count, other variant names or other project
+    /// inputs). A closed project reads nothing.
     pub(in crate::app::project_tab) fn read_variant_parts(
         &mut self,
         project_id: ProjectId,
         force: bool,
     ) -> Task<Message> {
-        let epoch = self.document_state.sheet_edit_epoch;
+        let epoch = self.document_state.sheet_content_epoch;
         let shown = self.variant_manager_is_open(project_id);
         let Some(project) = self.document_state.project_by_id(project_id) else {
             return Task::none();
@@ -72,12 +97,12 @@ impl Signex {
         if current && !force {
             return Task::none();
         }
-        let parameters = project.data.parameters.clone();
+        let inputs = PartsReadInputs::of(project);
         let read = self.parts_read_of(project);
         let Some(tab) = self.document_view.project_tabs.get_mut(&project_id) else {
             return Task::none();
         };
-        tab.variant_parts_parameters = Some(parameters);
+        tab.variant_parts_inputs = Some(inputs);
         tab.variant_parts_generation += 1;
         tab.variant_parts_reading = true;
         let generation = tab.variant_parts_generation;

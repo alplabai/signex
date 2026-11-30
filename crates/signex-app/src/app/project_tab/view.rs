@@ -67,7 +67,7 @@ impl Signex {
             ProjectSection::Variants => variants::view(
                 project,
                 tab,
-                self.document_state.sheet_edit_epoch,
+                self.variant_manager_sources(),
                 i18n,
                 tokens,
             ),

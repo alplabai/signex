@@ -45,6 +45,10 @@ pub struct VariantRow {
     /// Set when the row is one channel's copy of a part in a repeated sheet
     /// (#2662).
     pub channel: Option<RowChannel>,
+    /// The library row the part was placed from
+    /// ([`signex_bom::library_row_key`]), as the BOM keys it: what a cost
+    /// is priced from first (#3136).
+    pub library_row: Option<String>,
 }
 
 impl VariantRow {
@@ -192,6 +196,9 @@ pub fn variant_matrix_in_channels(
                     .collect(),
                 parameters: part_parameters(&units),
                 overridden: vec![false; columns.len()],
+                library_row: units[0].library_id.zip(units[0].row_id).map(|(library, row)| {
+                    signex_bom::library_row_key(&library.to_string(), &row.to_string())
+                }),
             }
         })
         .collect();

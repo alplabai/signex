@@ -189,6 +189,27 @@ shows nothing until the first probe answers.
   variant) gives it; Base, or a cleared value, draws the sheet's value
   again (#2948). Choosing a not-fitted style, alternate parts, the cell menu and
   the sheet preview are not built yet.
+  The parts read is stale only when what it was read from changes (#3135):
+  a sheet's content (`DocumentState::sheet_content_epoch`, which every sheet
+  edit moves and a project history step does not), or a project input of
+  the read (its parameters, name, sheet list, root sheet or channel naming).
+  Set as default, a fit pick, a parameter override and their undo edit the
+  variant settings, which the views lay over the read as it is shown, so
+  they never offer Read again; ERC still counts them through
+  `sheet_edit_epoch`. Compare variants' footer adds the cost of a board on
+  each side (#3136, "cost 4.86 EUR → 3.71 EUR"): the fitted parts grouped
+  into purchase lines and priced from the BOM price book (the open
+  libraries' cached prices, as BOM Studio) at the board quantity, then
+  divided by it; the board quantity is the first enabled BOM cost
+  requirement's, else one board, and the line says "cost per board at N
+  boards" when it is more than one. Parts priced in more than one currency
+  read "mixed" and are not added up; parts with no cached price are left
+  out and counted ("+ 2 parts unpriced"), and a side with no price at all
+  says "no prices" (`VariantMatrix::cost`). A line's click selects the part
+  on its sheet and zooms to it, as a reference jump does; a channel's copy
+  of a part on a repeated sheet opens on its channel's tab (the first
+  channel when the sheet no longer has that channel), never on Editor. A
+  part found on no sheet of the project is said in Messages.
 - **Libraries** — the project's libraries in list order, with the path as
   stored (cut from the start so the file name stays visible; Name takes
   three parts of the free width to Location's two, so a typical name shows

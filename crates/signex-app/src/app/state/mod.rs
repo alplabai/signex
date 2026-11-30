@@ -407,9 +407,15 @@ pub struct DocumentState {
     /// Counts the changes that can alter an ERC finding: an edit to a sheet
     /// (through the engine, or Annotate, Replace, library update and the like),
     /// a project-file change, and a sheet written behind the engines. Each calls
-    /// [`DocumentState::note_sheet_edit`], mostly via `mark_document_dirty`.
+    /// [`DocumentState::note_sheet_edit`], mostly via `mark_document_dirty`, or
+    /// [`DocumentState::note_project_edit`] for a project history step.
     /// ERC compares it with the count its results were read at (#1768).
     pub sheet_edit_epoch: u64,
+    /// Counts the changes to the sheets' content only: every
+    /// [`DocumentState::note_sheet_edit`], never a project history step
+    /// (#3135). The Variant Manager's parts read compares it, so a variant
+    /// setting edit does not make the read stale.
+    pub sheet_content_epoch: u64,
     /// Symbol editors opened so far; see [`DocumentState::next_symbol_history_base`].
     pub symbol_editors_opened: u64,
     /// Off-thread document writes: per-path ordering, in-flight tracking and

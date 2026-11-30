@@ -163,8 +163,18 @@ impl DocumentState {
         base
     }
 
-    /// A schematic sheet changed: ERC results taken earlier no longer describe it.
+    /// A schematic sheet changed: ERC results and the Variant Manager's parts
+    /// read taken earlier no longer describe it.
     pub fn note_sheet_edit(&mut self) {
+        self.sheet_edit_epoch += 1;
+        self.sheet_content_epoch += 1;
+    }
+
+    /// A project history step changed the project's settings, not a sheet:
+    /// ERC results taken earlier may no longer hold (rules, the sheet list),
+    /// while a parts read checks the project inputs it was read with itself
+    /// (#3135).
+    pub fn note_project_edit(&mut self) {
         self.sheet_edit_epoch += 1;
     }
 

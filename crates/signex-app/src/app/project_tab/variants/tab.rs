@@ -58,6 +58,14 @@ impl Signex {
         self.read_variant_parts(id, existing.is_none())
     }
 
+    /// What every Variant Manager view reads from outside its project.
+    pub(in crate::app::project_tab) fn variant_manager_sources(&self) -> super::ManagerSources<'_> {
+        super::ManagerSources {
+            sheet_epoch: self.document_state.sheet_content_epoch,
+            library: &self.library,
+        }
+    }
+
     /// The project whose Variant Manager tab the main window shows. Like the
     /// Project tab, it is not undocked.
     pub(crate) fn variant_manager_tab_in_window(&self, is_main: bool) -> Option<ProjectId> {
@@ -88,7 +96,7 @@ impl Signex {
         let body = super::shell(
             project,
             tab,
-            self.document_state.sheet_edit_epoch,
+            self.variant_manager_sources(),
             self.ui_state.i18n.as_ref(),
             tokens,
         );

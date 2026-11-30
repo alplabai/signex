@@ -202,6 +202,7 @@ mod tests {
             fitted,
             parameters: Vec::new(),
             channel: None,
+            library_row: None,
         };
         VariantMatrix {
             variants: variants.to_vec(),
