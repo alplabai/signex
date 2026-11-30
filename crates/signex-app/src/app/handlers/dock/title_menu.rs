@@ -27,28 +27,41 @@ impl Signex {
                     x,
                     y,
                     rows: DockMenuRows::Title,
+                    // An undocked window stamps itself once this has run
+                    // (`handle_dock_message_in_window`).
+                    window: None,
                 });
                 Some(Task::none())
             }
             DockMessage::TitleMenuRowPicked(row) => {
                 let menu = self.document_view.dock.tab_menu.take();
-                let kind = menu
-                    .filter(|menu| menu.rows == DockMenuRows::Title)
-                    .map(|menu| menu.kind);
-                let task = kind.map_or_else(Task::none, |kind| self.run_title_row(kind, *row));
-                Some(task)
+                let Some(menu) = menu.filter(|menu| menu.rows == DockMenuRows::Title) else {
+                    return Some(Task::none());
+                };
+                Some(self.run_title_row(menu.kind, *row, menu.window))
             }
             _ => None,
         }
     }
 
-    /// Run `row` of the ⋯ menu of `kind`. A command row runs its catalog
-    /// command as the palette does, so it is gated and logged the same.
-    fn run_title_row(&mut self, kind: PanelKind, row: PanelTitleRow) -> Task<Message> {
+    /// Run `row` of the ⋯ menu of `kind`, opened in `window` (`None`: the
+    /// main window). A command row runs its catalog command as the palette
+    /// does, gated and run in that window; a fold row runs against that
+    /// window's panels.
+    fn run_title_row(
+        &mut self,
+        kind: PanelKind,
+        row: PanelTitleRow,
+        window: Option<iced::window::Id>,
+    ) -> Task<Message> {
         let unions = |msg| Message::Edit(EditMsg::Unions(msg));
         let message = match (kind, row) {
-            (_, PanelTitleRow::CompileProject) => return self.run_title_command("compile_project"),
-            (_, PanelTitleRow::CreateUnion) => return self.run_title_command("create_union"),
+            (_, PanelTitleRow::CompileProject) => {
+                return self.run_title_command("compile_project", window);
+            }
+            (_, PanelTitleRow::CreateUnion) => {
+                return self.run_title_command("create_union", window);
+            }
             (PanelKind::CompiledDesign, PanelTitleRow::ExpandAll) => {
                 Message::from(CompiledDesignMsg::AllRowsExpanded)
             }
@@ -62,12 +75,19 @@ impl Signex {
             // No other panel lists these rows.
             _ => return Task::none(),
         };
-        self.update(message)
+        match window.filter(|w| self.is_document_window(*w)) {
+            Some(window) => self.run_in_window_document(window, |app| app.update(message)),
+            None => self.update(message),
+        }
     }
 
-    fn run_title_command(&mut self, id: &'static str) -> Task<Message> {
+    fn run_title_command(
+        &mut self,
+        id: &'static str,
+        window: Option<iced::window::Id>,
+    ) -> Task<Message> {
         match AppCommandId::new(id) {
-            Ok(id) => self.dispatch_command(&id, CommandArgs::default(), None),
+            Ok(id) => self.dispatch_command(&id, CommandArgs::default(), window),
             Err(_) => Task::none(),
         }
     }

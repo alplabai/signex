@@ -85,6 +85,9 @@ pub struct DockTabMenu {
     pub x: f32,
     pub y: f32,
     pub rows: DockMenuRows,
+    /// The undocked window it opened in (`x`, `y` are in its coordinates);
+    /// `None` for the main window. Only that window paints it.
+    pub window: Option<iced::window::Id>,
 }
 
 /// What a dock panel menu lists.

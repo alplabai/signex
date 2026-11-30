@@ -107,7 +107,7 @@ fn the_unions_facts_follow_the_plus_and_the_groups() {
     let unions = &mut app.document_view.panel_ctx.unions;
     unions.has_sheet = true;
     unions.can_create = false;
-    let facts = app.title_menu_facts(PanelKind::Unions);
+    let facts = app.title_menu_facts(PanelKind::Unions, None);
     assert!(!facts.command_live && !facts.can_fold);
     app.document_view.panel_ctx.unions.groups = vec![crate::app::unions::UnionGroup {
         sheet: "/p/a.snxsch".into(),
@@ -115,7 +115,7 @@ fn the_unions_facts_follow_the_plus_and_the_groups() {
         rows: Vec::new(),
         folded: false,
     }];
-    assert!(app.title_menu_facts(PanelKind::Unions).can_fold);
+    assert!(app.title_menu_facts(PanelKind::Unions, None).can_fold);
 }
 
 /// Compiled Design: the fold rows need a compile on screen.
@@ -123,9 +123,10 @@ fn the_unions_facts_follow_the_plus_and_the_groups() {
 fn the_compiled_design_fold_rows_need_a_compile() {
     use crate::panels::compiled_design::CompiledStatus;
     let (mut app, _boot) = crate::app::Signex::new();
-    let facts = app.title_menu_facts(PanelKind::CompiledDesign);
+    let facts = app.title_menu_facts(PanelKind::CompiledDesign, None);
     assert!(!facts.command_live, "no project is open");
     assert!(!facts.can_fold);
     app.document_view.panel_ctx.compiled_design.panel.status = CompiledStatus::Ready;
-    assert!(app.title_menu_facts(PanelKind::CompiledDesign).can_fold);
+    let facts = app.title_menu_facts(PanelKind::CompiledDesign, None);
+    assert!(facts.can_fold);
 }

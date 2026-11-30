@@ -28,6 +28,9 @@ fn dock_message_runs_in_window(message: &crate::dock::DockMessage) -> bool {
                 | LibraryMessage::ComponentsPanelRowRightClicked(_)
                 | LibraryMessage::ComponentsPanelRowMenuPicked(_)
         ),
+        // A dock menu opened in a window belongs to it: only it paints the
+        // menu, at its own pointer.
+        D::TabContextMenuRequested(..) | D::TitleMenuRequested(..) => true,
         D::SelectTab(..)
         | D::ToggleCollapse(..)
         | D::ClosePanel(..)
@@ -41,10 +44,8 @@ fn dock_message_runs_in_window(message: &crate::dock::DockMessage) -> bool {
         | D::FloatingDragEnd(..)
         | D::DockFloating(..)
         | D::DockFloatingTo(..)
-        | D::TabContextMenuRequested(..)
         | D::TabMenuDismissed
         | D::TabMenuActionPicked(..)
-        | D::TitleMenuRequested(..)
         | D::TitleMenuRowPicked(..)
         // An extension's own message: it acts on no sheet.
         | D::Extension(..)
@@ -336,6 +337,10 @@ impl Signex {
             message,
             DockMessage::Library(LibraryMessage::ComponentsPanelRowRightClicked(_))
         );
+        let opens_dock_menu = matches!(
+            message,
+            DockMessage::TabContextMenuRequested(..) | DockMessage::TitleMenuRequested(_)
+        );
         // Opening the window's ⋯ menu closes every other menu, the main
         // window's part menu too: during the swap that one is out of reach.
         if let DockMessage::Panel(crate::panels::PanelMsg::Part(
@@ -353,6 +358,9 @@ impl Signex {
             drag.window = owner;
         }
         if opens_row_menu && let Some(menu) = self.library.components_panel.row_menu.as_mut() {
+            menu.window = owner;
+        }
+        if opens_dock_menu && let Some(menu) = self.document_view.dock.tab_menu.as_mut() {
             menu.window = owner;
         }
         task

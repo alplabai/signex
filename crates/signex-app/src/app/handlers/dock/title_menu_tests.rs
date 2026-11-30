@@ -43,6 +43,7 @@ fn the_menu_opens_at_the_cursor_and_a_pick_closes_it() {
         x: 0.0,
         y: 0.0,
         rows: DockMenuRows::Tab(PanelPosition::Left),
+        window: None,
     });
     open(&mut app, PanelKind::CompiledDesign);
     assert_eq!(
@@ -52,6 +53,7 @@ fn the_menu_opens_at_the_cursor_and_a_pick_closes_it() {
             x: 300.0,
             y: 40.0,
             rows: DockMenuRows::Title,
+            window: None,
         })
     );
     pick(&mut app, PanelTitleRow::CollapseAll);
@@ -70,6 +72,7 @@ fn a_pick_runs_only_from_an_open_title_menu() {
         x: 0.0,
         y: 0.0,
         rows: DockMenuRows::Tab(PanelPosition::Right),
+        window: None,
     });
     pick(&mut app, PanelTitleRow::CollapseAll);
     assert!(app.ui_state.unions.folded.is_empty());

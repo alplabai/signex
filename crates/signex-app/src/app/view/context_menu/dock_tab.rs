@@ -124,18 +124,24 @@ impl Signex {
         let entries = match menu.rows {
             DockMenuRows::Tab(position) => dock_tab_menu_entries(i18n, tid, position),
             DockMenuRows::Title => {
-                title_menu_entries(i18n, tid, menu.kind, &self.title_menu_facts(menu.kind))
+                let facts = self.title_menu_facts(menu.kind, menu.window);
+                title_menu_entries(i18n, tid, menu.kind, &facts)
             }
         };
         super::placement::menu_card(entries, &panel_ctx.tokens, &panel_ctx.ui_font_name).element
     }
 
-    /// [`TitleMenuFacts`] of `kind` in the main window: the command row
-    /// follows the title-bar button it stands beside and the command's own
-    /// rule; the fold rows need a compile, or sheet groups in Project scope.
-    pub(super) fn title_menu_facts(&self, kind: PanelKind) -> TitleMenuFacts {
+    /// [`TitleMenuFacts`] of `kind` in `window` (`None`: the main window):
+    /// the command row follows the title-bar button it stands beside and the
+    /// command's own rule; the fold rows need a compile, or sheet groups in
+    /// Project scope.
+    pub(super) fn title_menu_facts(
+        &self,
+        kind: PanelKind,
+        window: Option<iced::window::Id>,
+    ) -> TitleMenuFacts {
         use crate::panels::compiled_design::CompiledStatus;
-        let ctx = &self.document_view.panel_ctx;
+        let ctx = window.map_or(&self.document_view.panel_ctx, |w| self.panel_ctx_for(w));
         let (command, applies, can_fold) = match kind {
             PanelKind::CompiledDesign => {
                 let status = ctx.compiled_design.panel.status;
@@ -152,8 +158,9 @@ impl Signex {
             ),
             _ => return TitleMenuFacts::default(),
         };
-        let allowed = crate::keymap::AppCommandId::new(command)
-            .is_ok_and(|id| crate::app::command::is_enabled(&id, &self.command_context(None)));
+        let allowed = crate::keymap::AppCommandId::new(command).is_ok_and(|id| {
+            crate::app::command::is_enabled(&id, &self.command_context(window))
+        });
         TitleMenuFacts {
             command_live: applies && allowed,
             can_fold,
