@@ -644,7 +644,11 @@ fn a_project_without_a_profile_names_the_tier_in_force() {
     use signex_types::project::{DrcRuleSet, FabTemplate, ProjectRules};
     let dir = tempfile::tempdir().unwrap();
     let mut app = app_workspace(&dir.path().to_string_lossy(), &[]);
-    app.open_pcb_tab(dir.path().join("board.snxpcb"), "board".into(), board(false));
+    app.open_pcb_tab(
+        dir.path().join("board.snxpcb"),
+        "board".into(),
+        board(false),
+    );
     let project = app.document_state.projects[0].id;
     let at = app.document_state.active_tab;
     app.document_state.tabs[at].project_id = Some(project);

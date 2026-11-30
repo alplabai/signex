@@ -266,8 +266,14 @@ fn tile_beside(app: &mut Signex) {
 /// below the pane's tab strip, where the canvas right-click band is.
 fn assert_on_the_right_panes_canvas(app: &Signex, main: iced::window::Id, untiled_top: f32) {
     let canvas = app.canvas_bounds();
-    assert!(canvas.y > untiled_top, "the pane's tab strip is above its canvas");
-    assert!(canvas.x > WINDOW.width / 2.0 - LEFT, "the right pane: {canvas:?}");
+    assert!(
+        canvas.y > untiled_top,
+        "the pane's tab strip is above its canvas"
+    );
+    assert!(
+        canvas.x > WINDOW.width / 2.0 - LEFT,
+        "the right pane: {canvas:?}"
+    );
     assert_eq!(app.active_bar_canvas_top(main), canvas.y);
     assert_eq!(app.active_bar_span(main).x, canvas.x);
 }
@@ -286,7 +292,9 @@ fn in_a_tiled_window_the_schematic_bar_sits_on_its_panes_canvas() {
     assert!(
         matches!(
             message,
-            Some(Message::ActiveBar(ActiveBarMsg::ToggleMenu(ActiveBarMenu::Filter)))
+            Some(Message::ActiveBar(ActiveBarMsg::ToggleMenu(
+                ActiveBarMenu::Filter
+            )))
         ),
         "{message:?}"
     );
